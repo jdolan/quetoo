@@ -751,6 +751,8 @@ void Cl_Frame(const uint32_t msec) {
     return;
   }
 
+  Cl_PollConsoleInput();
+
   Cl_UpdateVoice();
 
   // paused demo playback is a stopped world, so the clocks the world is drawn from stop with

@@ -21,10 +21,29 @@
 
 #include "cl_local.h"
 
+#if defined(_WIN32)
+  #include <windows.h>
+#else
+  #include <errno.h>
+  #include <fcntl.h>
+  #include <unistd.h>
+#endif
+
 Console clientConsole;
 
 Cvar *cl_consoleHeight;
 Cvar *cl_drawConsoleBackgroundAlpha;
+
+static struct {
+  bool enabled;
+  char buffer[MAX_STRING_CHARS];
+  size_t length;
+  bool discarding;
+#if defined(_WIN32)
+  HANDLE handle;
+  bool pipe;
+#endif
+} module;
 
 /**
  * @brief Outputs a stripped (color-code-free) console string to stdout.
@@ -34,6 +53,103 @@ static void Cl_Print(const ConsoleString *str) {
 
   Str_StripColors(str->chars, stripped);
   fputs(stripped, stdout);
+  fflush(stdout);
+}
+
+/**
+ * @brief Adds one complete command received from standard input to the command buffer.
+ */
+static void Cl_QueueInput(void) {
+
+  if (!module.length) {
+    return;
+  }
+
+  module.buffer[module.length] = '\0';
+  Cbuf_AddText(module.buffer);
+  Cbuf_AddText("\n");
+  module.length = 0;
+}
+
+/**
+ * @brief Appends bytes received from standard input to the line buffer.
+ */
+static void Cl_AppendInput(const byte *bytes, const size_t length) {
+
+  for (size_t i = 0; i < length; i++) {
+    const byte c = bytes[i];
+
+    if (c == '\r') {
+      continue;
+    }
+
+    if (c == '\n') {
+      Cl_QueueInput();
+      module.discarding = false;
+      continue;
+    }
+
+    if (module.discarding) {
+      continue;
+    }
+
+    if (module.length < sizeof(module.buffer) - 1) {
+      module.buffer[module.length++] = c;
+    } else {
+      Com_Warn("Standard input command exceeded %zu characters\n", sizeof(module.buffer) - 1);
+      module.length = 0;
+      module.discarding = true;
+    }
+  }
+}
+
+/**
+ * @brief Reads commands from a redirected standard input without blocking the client frame.
+ */
+void Cl_PollConsoleInput(void) {
+
+  if (!module.enabled) {
+    return;
+  }
+
+  for (;;) {
+    byte bytes[4096];
+
+#if defined(_WIN32)
+    DWORD count = sizeof(bytes);
+
+    // a pipe is read only as far as it holds data, so that the read can't block. A file can't
+    if (module.pipe) {
+      DWORD available;
+      if (!PeekNamedPipe(module.handle, NULL, 0, NULL, &available, NULL)) {
+        break;
+      }
+      if (!available) {
+        return;
+      }
+      count = SDL_min(count, available);
+    }
+
+    DWORD bytesRead;
+    if (!ReadFile(module.handle, bytes, count, &bytesRead, NULL) || !bytesRead) {
+      break;
+    }
+#else
+    const ssize_t bytesRead = read(STDIN_FILENO, bytes, sizeof(bytes));
+    if (bytesRead < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+      return;
+    }
+    if (bytesRead <= 0) {
+      break;
+    }
+#endif
+
+    Cl_AppendInput(bytes, (size_t) bytesRead);
+  }
+
+  // the input has ended, so a final command without a newline runs now
+  Cl_QueueInput();
+  module.enabled = false;
 }
 
 /**
@@ -87,6 +203,23 @@ static void Cl_Error_f(void) {
 void Cl_InitConsole(void) {
 
   memset(&clientConsole, 0, sizeof(clientConsole));
+  memset(&module, 0, sizeof(module));
+
+#if defined(_WIN32)
+  module.handle = GetStdHandle(STD_INPUT_HANDLE);
+  if (module.handle && module.handle != INVALID_HANDLE_VALUE) {
+    const DWORD type = GetFileType(module.handle);
+    module.pipe = type == FILE_TYPE_PIPE;
+    module.enabled = module.pipe || type == FILE_TYPE_DISK;
+  }
+#else
+  if (!isatty(STDIN_FILENO)) {
+    const int flags = fcntl(STDIN_FILENO, F_GETFL, 0);
+    if (flags != -1 && fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK) != -1) {
+      module.enabled = true;
+    }
+  }
+#endif
 
   clientConsole.echo = true;
 
