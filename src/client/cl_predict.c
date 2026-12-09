@@ -42,7 +42,8 @@ static int32_t Cl_HullForEntity(const EntityState *s) {
     case SOLID_BSP: {
       const CollisionModel *mod = cl.collisionModels[s->model1];
       if (!mod) {
-        Com_Error(ERROR_DROP, "SOLID_BSP with no model\n");
+        Com_Error(ERROR_DROP, "SOLID_BSP with no model: entity %u, model %u (%s)\n",
+                  s->number, s->model1, cl.configStrings[CS_MODELS + s->model1]);
       }
       return mod->headNode;
     }

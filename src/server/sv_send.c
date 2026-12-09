@@ -305,14 +305,19 @@ void Sv_SendClientPackets(void) {
   byte demoBuffer[MAX_MSG_SIZE];
   size_t demoSize = 0;
 
+  // a client that has not begun hasn't loaded the media that a frame refers to. But a demo with
+  // no keyframe index carries its setup in its frames, and a demo that failed to load has none,
+  // so their clients can't begin: they take frames from the moment they connect
+  const ServerClientState demoState = sv.numDemoKeyframes ? SV_CLIENT_ACTIVE : SV_CLIENT_CONNECTED;
+
   if (svs.state == SV_ACTIVE_DEMO) {
 
     // an unwatched demo server shouldn't burn through its recording, or advance a playlist,
-    // with nobody connected to see it
+    // with nobody connected to see it, or only a client that is still loading
     bool demoWatched = false;
     const ServerClient *c = svs.clients;
     for (int32_t i = 0; i < sv_maxClients->integer; i++, c++) {
-      if (c->state != SV_CLIENT_FREE && !svs.clients[i].gclient->ai) {
+      if (c->state >= demoState && !svs.clients[i].gclient->ai) {
         demoWatched = true;
         break;
       }
@@ -341,7 +346,7 @@ void Sv_SendClientPackets(void) {
       continue;
     }
 
-    if (svs.state == SV_ACTIVE_DEMO) { // send the demo packet
+    if (svs.state == SV_ACTIVE_DEMO && cl->state >= demoState) { // send the demo packet
       if (!Sv_SendDemoPacket(cl, demoBuffer, demoSize)) {
         break; // recording is done, so we're done
       }

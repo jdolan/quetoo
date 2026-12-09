@@ -183,7 +183,10 @@ static void Sv_Begin_f(void) {
     return;
   }
 
+  // a demo client has loaded the recording's media, and can now be sent its frames. The demo's
+  // spawn count is the one it was recorded with, and the game module has no part in playback
   if (svs.state == SV_ACTIVE_DEMO) {
+    serverClient->state = SV_CLIENT_ACTIVE;
     return;
   }
 
@@ -377,6 +380,10 @@ void Sv_ParseClientMessage(ServerClient *cl) {
       }
 
       case CL_CMD_MOVE: {
+
+        if (svs.state == SV_ACTIVE_DEMO) { // a demo client's movement drives nothing
+          return;
+        }
 
         if (cl->state != SV_CLIENT_ACTIVE) {
           // Stale in-flight packets from the previous map arrive during level transitions
