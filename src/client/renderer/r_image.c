@@ -126,27 +126,16 @@ static SDL_Surface *R_ReadTexture(const Texture *texture) {
     return NULL;
   }
 
-  const int32_t red = texture->format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM ? 0 : 2;
-  const int32_t blue = 2 - red;
-
   const int32_t w = texture->size.w, h = texture->size.h;
 
-  byte *pixels = $(texture, downloadPixels);
-
   SDL_Surface *surface = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_BGR24);
-
-  for (int32_t y = 0; y < h; y++) {
-    const byte *src = pixels + y * w * 4;
-    byte *dst = (byte *) surface->pixels + (h - y - 1) * surface->pitch;
-
-    for (int32_t x = 0; x < w; x++, src += 4, dst += 3) {
-      dst[0] = src[blue];
-      dst[1] = src[1];
-      dst[2] = src[red];
-    }
+  if (!surface) {
+    return NULL;
   }
 
-  free(pixels);
+  $(texture, downloadSurface, surface);
+
+  SDL_FlipSurface(surface, SDL_FLIP_VERTICAL);
 
   return surface;
 }
