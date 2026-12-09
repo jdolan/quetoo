@@ -225,60 +225,15 @@ void Sv_SendDemoInfo(void) {
 }
 
 /**
- * @brief Advances to the next demo in the playlist or restarts from the beginning.
- */
-static void Sv_DemoCompleted(void) {
-
-  if (sv_demoList->string[0]) {
-
-    const char *currentDemo = sv.name;
-    const char *nextDemo = Str_Find(sv_demoList->string, currentDemo);
-    char demoToken[MAX_QPATH];
-
-    if (!nextDemo) {
-
-      nextDemo = sv_demoList->string;
-    } else {
-
-      nextDemo += Str_Length(currentDemo);
-
-      if (nextDemo[0] == ' ') {
-        nextDemo++;
-      } else if (!nextDemo[0]) {
-        nextDemo = sv_demoList->string;
-      }
-    }
-
-    const char *space = Str_FindChar(nextDemo, ' ') ? : (nextDemo + Str_Length(nextDemo));
-    size_t len = space - nextDemo;
-
-    Str_Copy(demoToken, nextDemo, len + 1);
-
-    if (demoToken[0]) {
-      Sv_InitServer(demoToken, NULL, SV_ACTIVE_DEMO);
-    } else {
-      Sv_ShutdownServer("Demo complete\n");
-    }
-  } else {
-    Sv_ShutdownServer("Demo complete\n");
-  }
-}
-
-/**
  * @brief Handles reaching the end of the recording. Interactive playback holds on the last frame,
- * paused, so the viewer can scrub back and watch it again rather than being dropped to the menus;
- * a playlist-driven demo server still moves on to the next demo, and a timed one shuts down so
- * that the client reports the run.
+ * paused, so an external controller can issue the next `demo` command without restarting Quetoo.
  */
 static void Sv_DemoEnded(void) {
 
+  Com_Print("Demo %s completed\n", sv.name);
+
   if (timeDemo->value && !dedicated->value) {
     Sv_ShutdownServer("Time demo benchmark complete\n");
-    return;
-  }
-
-  if (sv_demoList->string[0]) {
-    Sv_DemoCompleted();
     return;
   }
 
@@ -298,7 +253,7 @@ static size_t Sv_GetDemoMessage(byte *buffer, int32_t *frameNum) {
   int64_t r;
 
   if (!sv.demoFile) { // failed to open, or failed header validation
-    Sv_DemoCompleted();
+    Sv_ShutdownServer("Demo failed\n");
     return 0;
   }
 
@@ -322,7 +277,7 @@ static size_t Sv_GetDemoMessage(byte *buffer, int32_t *frameNum) {
   // Only -1 (already handled above) is a legitimate non-positive value here.
   if (size <= 0 || size > MAX_MSG_PAYLOAD) { // corrupt demo file
     Com_Warn("Corrupt demo file: invalid chunk size %d\n", size);
-    Sv_DemoCompleted();
+    Sv_ShutdownServer("Demo failed\n");
     return 0;
   }
 
@@ -330,7 +285,7 @@ static size_t Sv_GetDemoMessage(byte *buffer, int32_t *frameNum) {
 
   if (r != 1) {
     Com_Warn("Incomplete or corrupt demo file\n");
-    Sv_DemoCompleted();
+    Sv_ShutdownServer("Demo failed\n");
     return 0;
   }
 
@@ -344,7 +299,7 @@ static size_t Sv_GetDemoMessage(byte *buffer, int32_t *frameNum) {
 
   if (r != 1) {
     Com_Warn("Incomplete or corrupt demo file\n");
-    Sv_DemoCompleted();
+    Sv_ShutdownServer("Demo failed\n");
     return 0;
   }
 

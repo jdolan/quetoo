@@ -29,7 +29,6 @@ int32_t Sv_InstallerFrame(const InstallerStatus *s);
 void Sv_Frame(const uint32_t msec);
 
 #if defined(__SV_LOCAL_H__)
-extern Cvar *sv_demoList;
 extern Cvar *sv_enforceTime;
 extern Cvar *sv_guid;
 extern Cvar *sv_hostname;
