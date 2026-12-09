@@ -314,7 +314,7 @@ static bool Cl_HandleSystemEvent(const SDL_Event *event) {
       return true;
 
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-      if (cls.keyState.dest == KEY_GAME) {
+      if (cls.keyState.dest == KEY_GAME && !cl.demoServer) {
         Cl_SetKeyDest(KEY_UI);
       }
       return false;
