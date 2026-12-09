@@ -167,6 +167,106 @@ void R_Screenshot(void) {
 }
 
 /**
+ * @brief The most rendered frames whose download may be in flight at once.
+ */
+#define MAX_VIDEO_FRAMES 4
+
+/**
+ * @brief A rendered frame whose download may still be in flight.
+ */
+typedef struct {
+  SDL_Surface *surface;
+  Fence *fence;
+  uint64_t timestamp;
+} RenderVideoFrame;
+
+static struct {
+  RenderVideoFrameFunc callback;
+  void *data;
+  RenderVideoFrame frames[MAX_VIDEO_FRAMES];
+  int32_t numFrames;
+} video;
+
+/**
+ * @brief Delivers downloaded frames to the video frame callback, in the order they were rendered.
+ * @param block True to wait for every frame in flight, false to stop at the first still in flight.
+ */
+static void R_DeliverVideoFrames(bool block) {
+
+  while (video.numFrames) {
+    const RenderVideoFrame frame = video.frames[0];
+
+    bool downloaded = true;
+    if (block) {
+      downloaded = $(frame.fence, wait);
+    } else if (!$(frame.fence, query)) {
+      break;
+    }
+
+    release(frame.fence);
+
+    video.numFrames--;
+    memmove(video.frames, video.frames + 1, video.numFrames * sizeof(RenderVideoFrame));
+
+    if (downloaded && video.callback) {
+      video.callback(frame.surface, frame.timestamp, video.data);
+    } else {
+      SDL_DestroySurface(frame.surface);
+    }
+  }
+}
+
+/**
+ * @brief Sets the callback that receives each rendered frame, or `NULL` to stop reading them back.
+ * @details Frames still in flight are first delivered to the current callback. The callback is
+ * kept across a renderer restart.
+ */
+void R_SetVideoFrameCallback(RenderVideoFrameFunc callback, void *data) {
+
+  R_DeliverVideoFrames(true);
+
+  video.callback = callback;
+  video.data = data;
+}
+
+/**
+ * @brief Delivers the frames whose download has completed, and, if a video frame callback is set,
+ * begins downloading the frame just rendered.
+ */
+void R_ReadVideoFrame(void) {
+
+  R_DeliverVideoFrames(false);
+
+  if (!video.callback || video.numFrames == MAX_VIDEO_FRAMES) {
+    return;
+  }
+
+  const Texture *texture = $(renderContext.device->framebuffer, resolveColorTexture, 0);
+  if (!texture) {
+    return;
+  }
+
+  SDL_Surface *surface = SDL_CreateSurface(texture->size.w, texture->size.h, SDL_PIXELFORMAT_BGR24);
+  if (!surface) {
+    Com_Warn("Couldn't create video frame surface: %s\n", SDL_GetError());
+    return;
+  }
+
+  video.frames[video.numFrames++] = (RenderVideoFrame) {
+    .surface = surface,
+    .fence = $(texture, downloadSurfaceAsync, surface),
+    .timestamp = SDL_GetTicksNS(),
+  };
+}
+
+/**
+ * @brief Waits for the frames in flight and delivers them, before the render device goes away.
+ */
+void R_FlushVideoFrames(void) {
+  R_DeliverVideoFrames(true);
+}
+
+/**
  * @brief Sets the screenshot type for this frame.
  */
 void R_Screenshot_f(void) {

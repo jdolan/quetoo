@@ -30,6 +30,8 @@ static struct {
   SDL_AudioStream *playback;
   SDL_AudioStream *capture;
   bool captureFailed;
+  SoundAudioFrameFunc audioFrame;
+  void *audioFrameData;
 } module;
 
 Cvar *s_bufferFrames;
@@ -90,6 +92,9 @@ static void S_RenderSamples(void *data, SDL_AudioStream *stream, int32_t additio
     const int32_t samples = bytes / S_FRAME_SIZE;
 
     alcRenderSamplesSOFT(soundContext.device, buffer, samples);
+    if (module.audioFrame) {
+      module.audioFrame(buffer, samples * S_FRAME_SIZE, module.audioFrameData);
+    }
     SDL_PutAudioStreamData(stream, buffer, samples * (int32_t) S_FRAME_SIZE);
 
     additional -= samples * (int32_t) S_FRAME_SIZE;
@@ -188,6 +193,26 @@ void S_ShutdownPlayback(void) {
   if (module.playback) {
     SDL_DestroyAudioStream(module.playback);
     module.playback = NULL;
+  }
+}
+
+/**
+ * @brief Sets the callback that receives each block of mixed playback audio, or `NULL` to clear it.
+ * @details The callback runs on the audio thread. SDL calls the playback stream's callback with the
+ * stream locked, so once this returns, the previous callback is not called again. The callback is
+ * kept across a sound restart.
+ */
+void S_SetAudioFrameCallback(SoundAudioFrameFunc callback, void *data) {
+
+  if (module.playback) {
+    SDL_LockAudioStream(module.playback);
+  }
+
+  module.audioFrame = callback;
+  module.audioFrameData = data;
+
+  if (module.playback) {
+    SDL_UnlockAudioStream(module.playback);
   }
 }
 
