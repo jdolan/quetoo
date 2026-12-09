@@ -326,6 +326,12 @@ typedef struct {
   bool initialized;
 
   /**
+   * @brief The sample rate that the device renders at, in Hz. `s_rate` can differ from it until
+   * `s_restart`.
+   */
+  int32_t rate;
+
+  /**
    * @brief The renderer string reported by the AL driver.
    */
   const char *renderer;

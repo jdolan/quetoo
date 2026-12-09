@@ -23,6 +23,7 @@ noinst_HEADERS = \
 	cl_screen.h \
 	cl_server.h \
 	cl_sound.h \
+	cl_video.h \
 	cl_types.h \
 	client.h
 
@@ -47,7 +48,8 @@ libclient_la_SOURCES = \
 	cl_renderer.c \
 	cl_screen.c \
 	cl_server.c \
-	cl_sound.c
+	cl_sound.c \
+	cl_video.c
 
 libclient_la_CFLAGS = \
 	-I$(top_srcdir)/src \

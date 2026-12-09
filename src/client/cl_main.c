@@ -901,6 +901,7 @@ void Cl_Init(void) {
   Cl_InitConsole();
 
   Cl_InitLocal();
+  Cl_InitVideo();
 
   Cl_InitKeys();
 
@@ -946,6 +947,8 @@ void Cl_Shutdown(void) {
   Cl_ShutdownCgame();
 
   Ui_Shutdown();
+
+  Cl_ShutdownVideo();
 
   S_Shutdown();
 

@@ -32,6 +32,8 @@ void Cl_S_Restart_f(void) {
     return;
   }
 
+  Cl_CheckVideoCaptureRate();
+
   S_Shutdown();
 
   S_Init();

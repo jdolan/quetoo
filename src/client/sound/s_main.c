@@ -368,6 +368,8 @@ void S_Init(void) {
     return;
   }
 
+  soundContext.rate = s_rate->integer;
+
   const int efxSupported = alcIsExtensionPresent(soundContext.device, "ALC_EXT_EFX");
 
   soundContext.renderer = (const char *) alGetString(AL_RENDERER);

@@ -165,13 +165,13 @@ dnl ------------------------
 dnl Check for Objectively
 dnl ------------------------
 
-PKG_CHECK_MODULES([OBJECTIVELY], [Objectively >= 2.4.0])
+PKG_CHECK_MODULES([OBJECTIVELY], [Objectively >= 2.5.0])
 
 dnl ------------------------
 dnl Check for ObjectivelyGPU
 dnl ------------------------
 
-PKG_CHECK_MODULES([OBJECTIVELYGPU], [ObjectivelyGPU >= 2.2.0])
+PKG_CHECK_MODULES([OBJECTIVELYGPU], [ObjectivelyGPU >= 2.3.0])
 
 dnl ------------------------
 dnl Check for ObjectivelyMVC
