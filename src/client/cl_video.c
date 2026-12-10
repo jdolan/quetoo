@@ -256,11 +256,15 @@ static bool Cl_WriteVideoFrame(ClientVideoWriter *writer, ClientVideoFrame *fram
     surface = scaled;
   }
 
+  // SDL pads each row to 4 bytes, but FFmpeg reads packed rows, so a padded surface is written
+  // one row at a time
   const size_t rowBytes = (size_t) surface->w * 3;
+  const int32_t rows = (size_t) surface->pitch == rowBytes ? surface->h : 1;
+
   for (uint64_t i = 0; i < frame->count; i++) {
-    for (int32_t y = 0; y < surface->h; y++) {
-      const byte *row = (const byte *) surface->pixels + (size_t) y * surface->pitch;
-      if (!Cl_WriteVideoProcess(&writer->video, row, rowBytes)) {
+    for (int32_t y = 0; y < surface->h; y += rows) {
+      const byte *data = (const byte *) surface->pixels + (size_t) y * surface->pitch;
+      if (!Cl_WriteVideoProcess(&writer->video, data, rows * rowBytes)) {
         SDL_DestroySurface(scaled);
         return false;
       }
