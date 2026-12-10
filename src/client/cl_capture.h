@@ -22,6 +22,6 @@
 
 #include "cl_types.h"
 
-void Cl_InitVideo(void);
-void Cl_CheckVideoCaptureRate(void);
-void Cl_ShutdownVideo(void);
+void Cl_InitCapture(void);
+void Cl_CheckCaptureRate(void);
+void Cl_ShutdownCapture(void);

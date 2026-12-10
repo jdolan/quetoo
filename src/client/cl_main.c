@@ -252,7 +252,7 @@ void Cl_ClearState(void) {
   }
 
   if (cls.demo.file) {
-    Cl_Stop_f();
+    Cl_DemoStopRecording_f();
   }
 
   if (cls.download.file) {
@@ -629,13 +629,13 @@ static void Cl_InitLocal(void) {
   // register our commands
   Cmd_Add("ping", Cl_Ping_f, CMD_CLIENT, NULL);
   Cmd_Add("servers", Cl_Servers_f, CMD_CLIENT, NULL);
-  Cmd_Add("record", Cl_Record_f, CMD_CLIENT, NULL);
   Cmd_Add("serverList", Cl_ServerList_f, CMD_CLIENT, NULL);
   Cmd_Add("demoPlaybackFaster", Cl_DemoPlaybackFaster_f, CMD_CLIENT, NULL);
   Cmd_Add("demoPlaybackSlower", Cl_DemoPlaybackSlower_f, CMD_CLIENT, NULL);
-  Cmd_Add("demoPlaybackSpeed", Cl_SetDemoPlaybackSpeed_f, CMD_CLIENT, NULL);
+  Cmd_Add("demoPlaybackSpeed", Cl_DemoPlaybackSpeed_f, CMD_CLIENT, NULL);
   Cmd_Add("demoPause", Cl_DemoPause_f, CMD_CLIENT, NULL);
-  Cmd_Add("stop", Cl_Stop_f, CMD_CLIENT, NULL);
+  Cmd_Add("record", Cl_DemoStartRecording_f, CMD_CLIENT, NULL);
+  Cmd_Add("stop", Cl_DemoStopRecording_f, CMD_CLIENT, NULL);
   Cmd_Add("connect", Cl_Connect_f, CMD_CLIENT, NULL);
   Cmd_Add("reconnect", Cl_Reconnect_f, CMD_CLIENT, NULL);
   Cmd_Add("disconnect", Cl_Disconnect_f, CMD_CLIENT, NULL);
@@ -901,7 +901,7 @@ void Cl_Init(void) {
   Cl_InitConsole();
 
   Cl_InitLocal();
-  Cl_InitVideo();
+
 
   Cl_InitKeys();
 
@@ -920,6 +920,8 @@ void Cl_Init(void) {
   Cl_InitInput();
 
   Cl_ClearState();
+
+  Cl_InitCapture();
 
   Cl_InitCgame();
 
@@ -946,9 +948,9 @@ void Cl_Shutdown(void) {
 
   Cl_ShutdownCgame();
 
-  Ui_Shutdown();
+  Cl_ShutdownCapture();
 
-  Cl_ShutdownVideo();
+  Ui_Shutdown();
 
   S_Shutdown();
 

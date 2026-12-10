@@ -46,4 +46,4 @@
 #include "cl_server.h"
 #include "cl_sound.h"
 #include "cl_types.h"
-#include "cl_video.h"
+#include "cl_capture.h"
