@@ -43,45 +43,45 @@
  */
 #define VIDEO_MAX_AUDIO_LEAD 100000000ll
 
-typedef struct ClientVideoFrame ClientVideoFrame;
-typedef struct ClientAudioFrame ClientAudioFrame;
+typedef struct VideoFrame VideoFrame;
+typedef struct AudioFrame AudioFrame;
 
 /**
  * @brief A rendered frame, written `count` times so that a late frame fills its interval.
  */
-struct ClientVideoFrame {
+struct VideoFrame {
   SDL_Surface *surface;
   uint64_t count;
   uint64_t timestamp;
-  ClientVideoFrame *next;
+  VideoFrame *next;
 };
 
 /**
  * @brief A block of mixed audio, as interleaved stereo S16.
  */
-struct ClientAudioFrame {
+struct AudioFrame {
   uint32_t bytes;
   uint64_t timestamp;
-  ClientAudioFrame *next;
+  AudioFrame *next;
   byte data[];
 };
 
 /**
- * @brief An FFmpeg process, and the error output it has written.
+ * @brief An FFmpeg encoder process, and the error output it has written.
  */
 typedef struct {
   Process *process;
   const char *label;
   char errorText[2048];
   size_t errorLength;
-} ClientVideoCapture;
+} VideoEncoder;
 
 /**
  * @brief The encoders for one capture, and the files they write.
  */
 typedef struct {
-  ClientVideoCapture video;
-  ClientVideoCapture audio;
+  VideoEncoder video;
+  VideoEncoder audio;
   char outputPath[MAX_OS_PATH];
   char videoPath[MAX_OS_PATH];
   char audioPath[MAX_OS_PATH];
@@ -92,7 +92,7 @@ typedef struct {
   uint64_t frames;
   uint64_t audioBytes;
   bool failed;
-} ClientVideoWriter;
+} VideoWriter;
 
 static struct {
   Cvar *width;
@@ -108,35 +108,35 @@ static struct {
   uint64_t nextVideo;
   uint64_t nextAudio;
   uint64_t audioTicks;
-  ClientVideoFrame *video;
-  ClientAudioFrame *audio;
+  VideoFrame *video;
+  AudioFrame *audio;
   size_t numFrames;
   size_t audioBytes;
-  ClientVideoWriter writer;
+  VideoWriter writer;
 } module;
 
 /**
  * @brief Reads whatever the process has written to its error stream.
  */
-static void Cl_DrainVideoProcess(ClientVideoCapture *capture) {
+static void Cl_DrainEncoder(VideoEncoder *en) {
 
-  if (!capture->process || !capture->process->error) {
+  if (!en->process || !en->process->error) {
     return;
   }
 
   byte buffer[256];
   for (;;) {
-    const size_t bytes = $(capture->process->error, read, buffer, sizeof(buffer));
+    const size_t bytes = $(en->process->error, read, buffer, sizeof(buffer));
     if (!bytes) {
       break;
     }
 
-    const size_t available = sizeof(capture->errorText) - 1 - capture->errorLength;
+    const size_t available = sizeof(en->errorText) - 1 - en->errorLength;
     const size_t copy = bytes < available ? bytes : available;
     if (copy) {
-      memcpy(capture->errorText + capture->errorLength, buffer, copy);
-      capture->errorLength += copy;
-      capture->errorText[capture->errorLength] = '\0';
+      memcpy(en->errorText + en->errorLength, buffer, copy);
+      en->errorLength += copy;
+      en->errorText[en->errorLength] = '\0';
     }
   }
 }
@@ -145,28 +145,27 @@ static void Cl_DrainVideoProcess(ClientVideoCapture *capture) {
  * @brief Starts FFmpeg with the given arguments. Its output is discarded, and its input is kept
  * only if `withInput` is true.
  */
-static bool Cl_StartVideoProcess(ClientVideoCapture *process, const char * const *args,
-                                 const char *label, bool withInput) {
+static bool Cl_StartEncoder(VideoEncoder *en, const char * const *args, const char *label, bool withInput) {
 
-  memset(process, 0, sizeof(*process));
-  process->label = label;
+  memset(en, 0, sizeof(*en));
+  en->label = label;
 
-  process->process = $(alloc(Process), initWithArguments, args);
-  if (!process->process) {
+  en->process = $(alloc(Process), initWithArguments, args);
+  if (!en->process) {
     Com_Warn("Couldn't start FFmpeg %s\n", label);
     return false;
   }
 
-  process->process->output = release(process->process->output);
-  if (!withInput && process->process->input) {
-    $(process->process->input, close);
-    process->process->input = release(process->process->input);
+  en->process->output = release(en->process->output);
+  if (!withInput && en->process->input) {
+    $(en->process->input, close);
+    en->process->input = release(en->process->input);
   }
 
-  if ((withInput && !process->process->input) || !process->process->error) {
+  if ((withInput && !en->process->input) || !en->process->error) {
     Com_Warn("Couldn't open FFmpeg %s I/O\n", label);
-    process->process = release(process->process);
-    memset(process, 0, sizeof(*process));
+    en->process = release(en->process);
+    memset(en, 0, sizeof(*en));
     return false;
   }
 
@@ -176,9 +175,9 @@ static bool Cl_StartVideoProcess(ClientVideoCapture *process, const char * const
 /**
  * @brief Writes all of `data` to the process's input, or fails if the process exits.
  */
-static bool Cl_WriteVideoProcess(ClientVideoCapture *process, const void *data, size_t size) {
+static bool Cl_WriteEncoderData(VideoEncoder *en, const void *data, size_t size) {
 
-  if (!process->process || !process->process->input) {
+  if (!en->process || !en->process->input) {
     return false;
   }
 
@@ -186,18 +185,18 @@ static bool Cl_WriteVideoProcess(ClientVideoCapture *process, const void *data, 
   size_t written = 0;
 
   while (written < size) {
-    const size_t count = $(process->process->input, write, bytes + written, size - written);
+    const size_t count = $(en->process->input, write, bytes + written, size - written);
     if (count) {
       written += count;
       continue;
     }
 
-    const StreamStatus status = process->process->input->status;
+    const StreamStatus status = en->process->input->status;
     if (status == StreamStatusError || status == StreamStatusEOF) {
       return false;
     }
 
-    if ($(process->process, wait, false)) {
+    if ($(en->process, wait, false)) {
       return false;
     }
 
@@ -211,29 +210,29 @@ static bool Cl_WriteVideoProcess(ClientVideoCapture *process, const void *data, 
  * @brief Closes the process's input and waits for it to exit, killing it first if `force` is true.
  * @return True if the process exited successfully.
  */
-static bool Cl_FinishVideoProcess(ClientVideoCapture *process, bool force) {
+static bool Cl_FinishEncoder(VideoEncoder *en, bool force) {
 
-  if (!process->process) {
+  if (!en->process) {
     return !force;
   }
 
-  process->process->input = release(process->process->input);
+  en->process->input = release(en->process->input);
 
   if (force) {
-    $(process->process, kill);
+    $(en->process, kill);
   }
 
-  const bool waited = $(process->process, wait, true);
-  const int exitCode = process->process->exitCode;
-  Cl_DrainVideoProcess(process);
+  const bool waited = $(en->process, wait, true);
+  const int exitCode = en->process->exitCode;
+  Cl_DrainEncoder(en);
 
-  process->process = release(process->process);
+  en->process = release(en->process);
 
   if (!waited || force || exitCode) {
-    if (process->errorLength) {
-      Com_Warn("FFmpeg %s failed: %s", process->label, process->errorText);
+    if (en->errorLength) {
+      Com_Warn("FFmpeg %s failed: %s", en->label, en->errorText);
     } else {
-      Com_Warn("FFmpeg %s failed with exit code %d\n", process->label, exitCode);
+      Com_Warn("FFmpeg %s failed with exit code %d\n", en->label, exitCode);
     }
     return false;
   }
@@ -244,7 +243,7 @@ static bool Cl_FinishVideoProcess(ClientVideoCapture *process, bool force) {
 /**
  * @brief Writes the frame to the video encoder, scaled to the capture size.
  */
-static bool Cl_WriteVideoFrame(ClientVideoWriter *writer, ClientVideoFrame *frame) {
+static bool Cl_WriteVideoFrame(VideoWriter *writer, VideoFrame *frame) {
 
   SDL_Surface *surface = frame->surface;
   SDL_Surface *scaled = NULL;
@@ -264,7 +263,7 @@ static bool Cl_WriteVideoFrame(ClientVideoWriter *writer, ClientVideoFrame *fram
   for (uint64_t i = 0; i < frame->count; i++) {
     for (int32_t y = 0; y < surface->h; y += rows) {
       const byte *data = (const byte *) surface->pixels + (size_t) y * surface->pitch;
-      if (!Cl_WriteVideoProcess(&writer->video, data, rows * rowBytes)) {
+      if (!Cl_WriteEncoderData(&writer->video, data, rows * rowBytes)) {
         SDL_DestroySurface(scaled);
         return false;
       }
@@ -279,14 +278,14 @@ static bool Cl_WriteVideoFrame(ClientVideoWriter *writer, ClientVideoFrame *fram
 /**
  * @brief Writes the block of audio to the audio encoder.
  */
-static bool Cl_WriteVideoAudio(ClientVideoWriter *writer, ClientAudioFrame *audio) {
-  return !audio->bytes || Cl_WriteVideoProcess(&writer->audio, audio->data, audio->bytes);
+static bool Cl_WriteAudioFrame(VideoWriter *writer, AudioFrame *audio) {
+  return !audio->bytes || Cl_WriteEncoderData(&writer->audio, audio->data, audio->bytes);
 }
 
 /**
  * @brief Muxes the encoded video and audio into the output file.
  */
-static bool Cl_MuxVideo(ClientVideoWriter *writer) {
+static bool Cl_MuxVideo(VideoWriter *writer) {
 
   const char *args[] = {
     "ffmpeg",
@@ -303,21 +302,21 @@ static bool Cl_MuxVideo(ClientVideoWriter *writer) {
     NULL
   };
 
-  ClientVideoCapture process;
-  if (!Cl_StartVideoProcess(&process, args, "muxer", false)) {
+  VideoEncoder en;
+  if (!Cl_StartEncoder(&en, args, "muxer", false)) {
     return false;
   }
 
-  return Cl_FinishVideoProcess(&process, false);
+  return Cl_FinishEncoder(&en, false);
 }
 
 /**
  * @brief Finishes both encoders, muxes their output, and removes the intermediate files.
  */
-static void Cl_CloseVideoWriter(ClientVideoWriter *writer) {
+static void Cl_CloseVideoWriter(VideoWriter *writer) {
 
-  const bool videoOk = Cl_FinishVideoProcess(&writer->video, writer->failed);
-  const bool audioOk = Cl_FinishVideoProcess(&writer->audio, writer->failed);
+  const bool videoOk = Cl_FinishEncoder(&writer->video, writer->failed);
+  const bool audioOk = Cl_FinishEncoder(&writer->audio, writer->failed);
   const bool failed = writer->failed || !videoOk || !audioOk || !Cl_MuxVideo(writer);
 
   SDL_RemovePath(writer->videoPath);
@@ -338,7 +337,7 @@ static void Cl_CloseVideoWriter(ClientVideoWriter *writer) {
 /**
  * @brief Starts the video and audio encoders for a capture to `path`.
  */
-static bool Cl_OpenVideoWriter(ClientVideoWriter *writer, const char *path,
+static bool Cl_OpenVideoWriter(VideoWriter *writer, const char *path,
                                uint32_t width, uint32_t height, uint32_t fps,
                                uint32_t rate) {
 
@@ -349,10 +348,8 @@ static bool Cl_OpenVideoWriter(ClientVideoWriter *writer, const char *path,
   writer->rate = rate;
 
   Str_Copy(writer->outputPath, Fs_RealPath(path), sizeof(writer->outputPath));
-  Str_Format(writer->videoPath, sizeof(writer->videoPath), "%s.video.mp4",
-             writer->outputPath);
-  Str_Format(writer->audioPath, sizeof(writer->audioPath), "%s.audio.aac",
-             writer->outputPath);
+  Str_Format(writer->videoPath, sizeof(writer->videoPath), "%s.video.mp4", writer->outputPath);
+  Str_Format(writer->audioPath, sizeof(writer->audioPath), "%s.audio.aac", writer->outputPath);
 
   SDL_RemovePath(writer->videoPath);
   SDL_RemovePath(writer->audioPath);
@@ -378,7 +375,7 @@ static bool Cl_OpenVideoWriter(ClientVideoWriter *writer, const char *path,
     NULL
   };
 
-  if (!Cl_StartVideoProcess(&writer->video, videoArgs, "video encoder", true)) {
+  if (!Cl_StartEncoder(&writer->video, videoArgs, "video encoder", true)) {
     return false;
   }
 
@@ -397,8 +394,8 @@ static bool Cl_OpenVideoWriter(ClientVideoWriter *writer, const char *path,
     NULL
   };
 
-  if (!Cl_StartVideoProcess(&writer->audio, audioArgs, "audio encoder", true)) {
-    Cl_FinishVideoProcess(&writer->video, true);
+  if (!Cl_StartEncoder(&writer->audio, audioArgs, "audio encoder", true)) {
+    Cl_FinishEncoder(&writer->video, true);
     SDL_RemovePath(writer->videoPath);
     return false;
   }
@@ -412,8 +409,8 @@ static bool Cl_OpenVideoWriter(ClientVideoWriter *writer, const char *path,
 static ident Cl_VideoWriterThread(Thread *thread) {
 
   for (;;) {
-    ClientVideoFrame *video = NULL;
-    ClientAudioFrame *audio = NULL;
+    VideoFrame *video = NULL;
+    AudioFrame *audio = NULL;
 
     SDL_LockMutex(module.mutex);
     while (!module.stopping && !module.video && !module.audio) {
@@ -443,7 +440,7 @@ static ident Cl_VideoWriterThread(Thread *thread) {
       SDL_DestroySurface(video->surface);
       free(video);
     } else {
-      if (!module.writer.failed && !Cl_WriteVideoAudio(&module.writer, audio)) {
+      if (!module.writer.failed && !Cl_WriteAudioFrame(&module.writer, audio)) {
         module.writer.failed = true;
       }
       module.writer.audioBytes += audio->bytes;
@@ -456,16 +453,16 @@ static ident Cl_VideoWriterThread(Thread *thread) {
 }
 
 /**
- * @brief Queues a frame for the writer, or returns false if the queue is full.
+ * @brief Enqueues a frame for the writer, or returns false if the queue is full.
  */
-static bool Cl_QueueVideoFrame(SDL_Surface *surface, uint64_t count, uint64_t timestamp) {
+static bool Cl_EnqueueVideoFrame(SDL_Surface *surface, uint64_t count, uint64_t timestamp) {
 
-  ClientVideoFrame *frame = malloc(sizeof(*frame));
+  VideoFrame *frame = malloc(sizeof(*frame));
   if (!frame) {
     return false;
   }
 
-  *frame = (ClientVideoFrame) {
+  *frame = (VideoFrame) {
     .surface = surface,
     .count = count,
     .timestamp = timestamp,
@@ -478,7 +475,7 @@ static bool Cl_QueueVideoFrame(SDL_Surface *surface, uint64_t count, uint64_t ti
     return false;
   }
 
-  ClientVideoFrame **tail = &module.video;
+  VideoFrame **tail = &module.video;
   while (*tail) {
     tail = &(*tail)->next;
   }
@@ -513,7 +510,7 @@ static void Cl_CaptureVideoFrame(SDL_Surface *surface, uint64_t timestamp, void 
 
   const uint64_t count = frame - module.nextVideo + 1;
 
-  if (!Cl_QueueVideoFrame(surface, count, module.nextVideo * 1000000ull / module.captureFps)) {
+  if (!Cl_EnqueueVideoFrame(surface, count, module.nextVideo * 1000000ull / module.captureFps)) {
     SDL_DestroySurface(surface);
     return;
   }
@@ -530,7 +527,7 @@ static void Cl_CaptureAudioFrame(const void *samples, size_t bytes, void *data) 
     return;
   }
 
-  ClientAudioFrame *audio = malloc(sizeof(*audio) + bytes);
+  AudioFrame *audio = malloc(sizeof(*audio) + bytes);
   if (!audio) {
     return;
   }
@@ -550,7 +547,7 @@ static void Cl_CaptureAudioFrame(const void *samples, size_t bytes, void *data) 
   module.nextAudio += bytes / (sizeof(int16_t) * 2);
   module.audioTicks = SDL_GetTicksNS();
 
-  ClientAudioFrame **tail = &module.audio;
+  AudioFrame **tail = &module.audio;
   while (*tail) {
     tail = &(*tail)->next;
   }
