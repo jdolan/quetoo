@@ -30,7 +30,7 @@ static struct {
   SDL_AudioStream *playback;
   SDL_AudioStream *capture;
   bool captureFailed;
-  SoundAudioFrameFunc audioFrame;
+  SoundAudioFrameCallback audioFrame;
   void *audioFrameData;
 } module;
 
@@ -202,7 +202,7 @@ void S_ShutdownPlayback(void) {
  * stream locked, so once this returns, the previous callback is not called again. The callback is
  * kept across a sound restart.
  */
-void S_SetAudioFrameCallback(SoundAudioFrameFunc callback, void *data) {
+void S_SetAudioFrameCallback(SoundAudioFrameCallback callback, void *data) {
 
   if (module.playback) {
     SDL_LockAudioStream(module.playback);

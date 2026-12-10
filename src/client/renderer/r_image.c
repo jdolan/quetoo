@@ -181,7 +181,7 @@ typedef struct {
 } RenderVideoFrame;
 
 static struct {
-  RenderVideoFrameFunc callback;
+  RenderVideoFrameCallback callback;
   RenderVideoFrameFilter filter;
   void *data;
   RenderVideoFrame frames[MAX_VIDEO_FRAMES];
@@ -223,7 +223,7 @@ static void R_DeliverVideoFrames(bool block) {
  * @details Frames still in flight are first delivered to the current callback. The callback is
  * kept across a renderer restart.
  */
-void R_SetVideoFrameCallback(RenderVideoFrameFunc callback, RenderVideoFrameFilter filter, void *data) {
+void R_SetVideoFrameCallback(RenderVideoFrameCallback callback, RenderVideoFrameFilter filter, void *data) {
 
   R_DeliverVideoFrames(true);
 

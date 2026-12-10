@@ -150,7 +150,7 @@ struct SoundStage;
 /**
  * @brief Receives mixed stereo audio frames from the playback device.
  */
-typedef void (*SoundAudioFrameFunc)(const void *samples, size_t bytes, void *data);
+typedef void (*SoundAudioFrameCallback)(const void *samples, size_t bytes, void *data);
 
 /**
  * @brief Think function for sound samples to update effects, pitch, etc.. per frame.

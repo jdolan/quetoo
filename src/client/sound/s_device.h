@@ -27,7 +27,7 @@ extern Cvar *s_bufferFrames;
 extern Cvar *s_captureDevice;
 extern Cvar *s_playbackDevice;
 
-void S_SetAudioFrameCallback(SoundAudioFrameFunc callback, void *data);
+void S_SetAudioFrameCallback(SoundAudioFrameCallback callback, void *data);
 
 #if defined(__S_LOCAL_H__)
 bool S_InitPlayback(void);
