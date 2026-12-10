@@ -105,6 +105,7 @@ static struct {
   bool stopping;
   bool capturing;
   uint32_t captureFps;
+  uint64_t nextRead;
   uint64_t nextVideo;
   uint64_t nextAudio;
   uint64_t audioTicks;
@@ -487,23 +488,49 @@ static bool Cl_EnqueueVideoFrame(SDL_Surface *surface, uint64_t count, uint64_t 
 }
 
 /**
- * @brief `RenderVideoFrameFunc` that queues each rendered frame for the capture frame rate.
+ * @brief `RenderVideoFrameFilter` that reads back the first frame rendered in each interval of the
+ * capture frame rate, and retimes it in nanoseconds on the audio clock.
  * @details Video is paced by the audio clock, not by wall time, because the audio device's clock
  * can run fast or slow; SDL's dummy driver runs about 4% slow. A frame is placed on the audio
  * timeline by its time since the most recent block of audio. One whose interval is already filled
- * is dropped, and one that arrives late is repeated, as through a stall.
+ * is skipped before it is read back. The frame keeps the time it is given here, so that
+ * `Cl_CaptureVideoFrame` places it in the same interval, however much audio has been mixed since.
  */
-static void Cl_CaptureVideoFrame(SDL_Surface *surface, uint64_t timestamp, void *data) {
+static bool Cl_FilterVideoFrame(uint64_t *timestamp, void *data) {
+
+  if (!module.capturing) {
+    return false;
+  }
 
   SDL_LockMutex(module.mutex);
   const uint64_t samples = module.nextAudio;
-  const int64_t elapsed = SDL_min((int64_t) (timestamp - module.audioTicks), VIDEO_MAX_AUDIO_LEAD);
+  const int64_t elapsed = SDL_min((int64_t) (*timestamp - module.audioTicks), VIDEO_MAX_AUDIO_LEAD);
   SDL_UnlockMutex(module.mutex);
 
-  const double seconds = (double) samples / module.writer.rate + elapsed / 1000000000.0;
-  const int64_t frame = (int64_t) (seconds * module.captureFps);
+  const int64_t time = (int64_t) (samples * 1000000000ull / module.writer.rate) + elapsed;
+  if (time < 0) {
+    return false;
+  }
 
-  if (!module.capturing || frame < (int64_t) module.nextVideo) {
+  const uint64_t frame = (uint64_t) time * module.captureFps / 1000000000ull;
+  if (frame < module.nextRead) {
+    return false;
+  }
+
+  module.nextRead = frame + 1;
+  *timestamp = (uint64_t) time;
+  return true;
+}
+
+/**
+ * @brief `RenderVideoFrameFunc` that queues each frame read back. A frame that follows an interval
+ * with none, as through a stall, is repeated to fill it.
+ */
+static void Cl_CaptureVideoFrame(SDL_Surface *surface, uint64_t timestamp, void *data) {
+
+  const uint64_t frame = timestamp * module.captureFps / 1000000000ull;
+
+  if (!module.capturing || frame < module.nextVideo) {
     SDL_DestroySurface(surface);
     return;
   }
@@ -614,13 +641,14 @@ static void Cl_VideoCaptureStart_f(void) {
   module.stopping = false;
   module.capturing = true;
   module.captureFps = fps;
+  module.nextRead = 0;
   module.nextVideo = 0;
   module.nextAudio = 0;
   module.audioTicks = SDL_GetTicksNS();
   module.thread = $(alloc(Thread), initWithFunction, Cl_VideoWriterThread, NULL);
   $(module.thread, start);
 
-  R_SetVideoFrameCallback(Cl_CaptureVideoFrame, NULL);
+  R_SetVideoFrameCallback(Cl_CaptureVideoFrame, Cl_FilterVideoFrame, NULL);
   S_SetAudioFrameCallback(Cl_CaptureAudioFrame, NULL);
 
   Com_Print("Video capture started: %s (%ux%u @ %u fps)\n", path, width, height, fps);
@@ -636,7 +664,7 @@ static void Cl_VideoCaptureStop_f(void) {
     return;
   }
 
-  R_SetVideoFrameCallback(NULL, NULL);
+  R_SetVideoFrameCallback(NULL, NULL, NULL);
   S_SetAudioFrameCallback(NULL, NULL);
 
   SDL_LockMutex(module.mutex);
