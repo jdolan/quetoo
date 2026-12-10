@@ -517,6 +517,7 @@ void R_EndFrame(void) {
 
   if (renderContext.device->commands) {
     $(renderContext.device, endFrame);
+    R_ReadVideoFrame();
   }
 }
 
@@ -669,6 +670,8 @@ void R_Init(void) {
 void R_Shutdown(void) {
 
   Cmd_RemoveAll(CMD_RENDERER);
+
+  R_FlushVideoFrames();
 
   R_ShutdownDraw3D();
   R_ShutdownPost();

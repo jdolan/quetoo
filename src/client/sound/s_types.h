@@ -148,6 +148,11 @@ struct SoundPlaySample;
 struct SoundStage;
 
 /**
+ * @brief Receives mixed stereo audio frames from the playback device.
+ */
+typedef void (*SoundAudioFrameCallback)(const void *samples, size_t bytes, void *data);
+
+/**
  * @brief Think function for sound samples to update effects, pitch, etc.. per frame.
  */
 typedef void (*PlaySampleThink)(const struct SoundStage *stage, struct SoundPlaySample *play);
@@ -319,6 +324,12 @@ typedef struct {
    * @brief True once SDL audio is up, whether or not OpenAL initialization went on to succeed.
    */
   bool initialized;
+
+  /**
+   * @brief The sample rate that the device renders at, in Hz. `s_rate` can differ from it until
+   * `s_restart`.
+   */
+  int32_t rate;
 
   /**
    * @brief The renderer string reported by the AL driver.

@@ -69,6 +69,9 @@
     <ClInclude Include="..\..\src\client\cl_sound.h">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\src\client\cl_capture.h">
+      <Filter>src</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\src\client\cl_analytics.c">
@@ -120,6 +123,9 @@
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\client\cl_sound.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\cl_capture.c">
       <Filter>src</Filter>
     </ClCompile>
   </ItemGroup>

@@ -25,10 +25,10 @@
 
 #if defined(__CL_LOCAL_H__)
 void Cl_WriteDemoMessage(void);
-void Cl_Record_f(void);
-void Cl_Stop_f(void);
-void Cl_SetDemoPlaybackSpeed_f(void);
 void Cl_DemoPlaybackFaster_f(void);
 void Cl_DemoPlaybackSlower_f(void);
+void Cl_DemoPlaybackSpeed_f(void);
 void Cl_DemoPause_f(void);
+void Cl_DemoStartRecording_f(void);
+void Cl_DemoStopRecording_f(void);
 #endif

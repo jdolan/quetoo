@@ -659,6 +659,8 @@
 		CE3CFB6E25A10AAC003D6148 /* cl_renderer.c in Sources */ = {isa = PBXBuildFile; fileRef = CE3CFB6C25A10AAC003D6148 /* cl_renderer.c */; };
 		CE3CFBF825A10D9B003D6148 /* cl_sound.h in Headers */ = {isa = PBXBuildFile; fileRef = CE3CFBF625A10D9B003D6148 /* cl_sound.h */; };
 		CE3CFBF925A10D9B003D6148 /* cl_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CE3CFBF725A10D9B003D6148 /* cl_sound.c */; };
+		CE3CFBFA25A10D9B003D6148 /* cl_capture.h in Headers */ = {isa = PBXBuildFile; fileRef = CE3CFBFC25A10D9B003D6148 /* cl_capture.h */; };
+		CE3CFBFB25A10D9B003D6148 /* cl_capture.c in Sources */ = {isa = PBXBuildFile; fileRef = CE3CFBFD25A10D9B003D6148 /* cl_capture.c */; };
 		CE4898D11D8B9DE100EEACA5 /* libnet.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE661C5E431000A21A51 /* libnet.a */; };
 		CE49FD4730083ADD00B90D43 /* bsp_fs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE49FD4230083A4500B90D43 /* bsp_fs_alpha_test.metal */; };
 		CE49FD4830083B0000B90D43 /* mesh_fs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE49FD4330083A4500B90D43 /* mesh_fs_alpha_test.metal */; };
@@ -2943,6 +2945,8 @@
 		CE3CFB6C25A10AAC003D6148 /* cl_renderer.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_renderer.c; sourceTree = "<group>"; };
 		CE3CFBF625A10D9B003D6148 /* cl_sound.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_sound.h; sourceTree = "<group>"; };
 		CE3CFBF725A10D9B003D6148 /* cl_sound.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_sound.c; sourceTree = "<group>"; };
+		CE3CFBFC25A10D9B003D6148 /* cl_capture.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_capture.h; sourceTree = "<group>"; };
+		CE3CFBFD25A10D9B003D6148 /* cl_capture.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_capture.c; sourceTree = "<group>"; };
 		CE3CFD3525A29932003D6148 /* common.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = common.glsl; sourceTree = "<group>"; };
 		CE42657321C3CD7D00F768DD /* map.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = map.h; sourceTree = "<group>"; };
 		CE42657421C3EDB400F768DD /* face.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = face.h; sourceTree = "<group>"; };
@@ -4222,6 +4226,8 @@
 				24281E30C5869DF85EACFC22 /* cl_analytics.h */,
 				3B5E2E164CF77588FE00447F /* cl_analytics.c */,
 				CE12D5851C5C58C300CD0B13 /* cl_binds.h */,
+				CE3CFBFC25A10D9B003D6148 /* cl_capture.h */,
+				CE3CFBFD25A10D9B003D6148 /* cl_capture.c */,
 				CE12D5871C5C58C300CD0B13 /* cl_cgame.h */,
 				CE12D5861C5C58C300CD0B13 /* cl_cgame.c */,
 				CE12D5891C5C58C300CD0B13 /* cl_cmd.h */,
@@ -5753,6 +5759,7 @@
 				CE7FCDD82596996600E49A2D /* cl_screen.h in Headers */,
 				CE80FF901C5E49E700A21A51 /* cl_server.h in Headers */,
 				CE3CFBF825A10D9B003D6148 /* cl_sound.h in Headers */,
+				CE3CFBFA25A10D9B003D6148 /* cl_capture.h in Headers */,
 				CE80FF911C5E49E700A21A51 /* cl_types.h in Headers */,
 				CE80FF931C5E49E700A21A51 /* client.h in Headers */,
 			);
@@ -7633,6 +7640,7 @@
 				CE7FCDD72596996600E49A2D /* cl_screen.c in Sources */,
 				CE80FF401C5E473500A21A51 /* cl_server.c in Sources */,
 				CE3CFBF925A10D9B003D6148 /* cl_sound.c in Sources */,
+				CE3CFBFB25A10D9B003D6148 /* cl_capture.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

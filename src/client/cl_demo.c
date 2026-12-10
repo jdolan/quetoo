@@ -230,7 +230,7 @@ void Cl_WriteDemoMessage(void) {
 /**
  * @brief Stop recording a demo
  */
-void Cl_Stop_f(void) {
+void Cl_DemoStopRecording_f(void) {
   int32_t len = -1;
 
   if (!cls.demo.file) {
@@ -284,7 +284,7 @@ void Cl_Stop_f(void) {
  *
  * Begin recording a demo from the current frame until `stop` is issued.
  */
-void Cl_Record_f(void) {
+void Cl_DemoStartRecording_f(void) {
 
   if (Cmd_Argc() > 2) {
     Com_Print("Usage: %s [demo name]\n", Cmd_Argv(0));
@@ -375,7 +375,7 @@ static size_t Cl_DemoPlaybackSpeedIndex(void) {
 /**
  * @brief
  */
-void Cl_SetDemoPlaybackSpeed_f(void) {
+void Cl_DemoPlaybackSpeed_f(void) {
 
   const char *arg = Cmd_Argv(1);
 

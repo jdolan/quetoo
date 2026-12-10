@@ -204,7 +204,7 @@ START_TEST(check_R_QualityBudgets) {
     ck_assert_int_eq((int32_t) (scales[i] * 16), 4 << (R_QualityLevel(&quality) - 1));
   }
 
-  ck_assert_int_eq(416, sizeof(renderUniforms.block));
+  ck_assert_int_eq(420, sizeof(renderUniforms.block));
   ck_assert_int_eq(384, offsetof(struct RenderUniformBlock, shadowSamples));
   ck_assert_int_eq(388, offsetof(struct RenderUniformBlock, parallaxShadow));
   ck_assert_int_eq(392, offsetof(struct RenderUniformBlock, parallaxSamples));

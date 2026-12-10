@@ -126,27 +126,16 @@ static SDL_Surface *R_ReadTexture(const Texture *texture) {
     return NULL;
   }
 
-  const int32_t red = texture->format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM ? 0 : 2;
-  const int32_t blue = 2 - red;
-
   const int32_t w = texture->size.w, h = texture->size.h;
 
-  byte *pixels = $(texture, downloadPixels);
-
   SDL_Surface *surface = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_BGR24);
-
-  for (int32_t y = 0; y < h; y++) {
-    const byte *src = pixels + y * w * 4;
-    byte *dst = (byte *) surface->pixels + (h - y - 1) * surface->pitch;
-
-    for (int32_t x = 0; x < w; x++, src += 4, dst += 3) {
-      dst[0] = src[blue];
-      dst[1] = src[1];
-      dst[2] = src[red];
-    }
+  if (!surface) {
+    return NULL;
   }
 
-  free(pixels);
+  $(texture, downloadSurface, surface);
+
+  SDL_FlipSurface(surface, SDL_FLIP_VERTICAL);
 
   return surface;
 }
@@ -175,6 +164,114 @@ void R_Screenshot(void) {
   }
 
   pendingScreenshot = SCREENSHOT_NONE;
+}
+
+/**
+ * @brief The most rendered frames whose download may be in flight at once.
+ */
+#define MAX_VIDEO_FRAMES 4
+
+/**
+ * @brief A rendered frame whose download may still be in flight.
+ */
+typedef struct {
+  SDL_Surface *surface;
+  Fence *fence;
+  uint64_t timestamp;
+} RenderVideoFrame;
+
+static struct {
+  RenderVideoFrameCallback callback;
+  RenderVideoFrameFilter filter;
+  void *data;
+  RenderVideoFrame frames[MAX_VIDEO_FRAMES];
+  int32_t numFrames;
+} video;
+
+/**
+ * @brief Delivers downloaded frames to the video frame callback, in the order they were rendered.
+ * @param block True to wait for every frame in flight, false to stop at the first still in flight.
+ */
+static void R_DeliverVideoFrames(bool block) {
+
+  while (video.numFrames) {
+    const RenderVideoFrame frame = video.frames[0];
+
+    bool downloaded = true;
+    if (block) {
+      downloaded = $(frame.fence, wait);
+    } else if (!$(frame.fence, query)) {
+      break;
+    }
+
+    release(frame.fence);
+
+    video.numFrames--;
+    memmove(video.frames, video.frames + 1, video.numFrames * sizeof(RenderVideoFrame));
+
+    if (downloaded && video.callback) {
+      video.callback(frame.surface, frame.timestamp, video.data);
+    } else {
+      SDL_DestroySurface(frame.surface);
+    }
+  }
+}
+
+/**
+ * @brief Sets the callback that receives each rendered frame, or `NULL` to stop reading them back.
+ * @param filter Decides which frames to read back, or `NULL` to read back every frame.
+ * @details Frames still in flight are first delivered to the current callback. The callback is
+ * kept across a renderer restart.
+ */
+void R_SetVideoFrameCallback(RenderVideoFrameCallback callback, RenderVideoFrameFilter filter, void *data) {
+
+  R_DeliverVideoFrames(true);
+
+  video.callback = callback;
+  video.filter = filter;
+  video.data = data;
+}
+
+/**
+ * @brief Delivers the frames whose download has completed, and, if a video frame callback is set,
+ * begins downloading the frame just rendered, unless the filter skips it.
+ */
+void R_ReadVideoFrame(void) {
+
+  R_DeliverVideoFrames(false);
+
+  if (!video.callback || video.numFrames == MAX_VIDEO_FRAMES) {
+    return;
+  }
+
+  uint64_t timestamp = SDL_GetTicksNS();
+  if (video.filter && !video.filter(&timestamp, video.data)) {
+    return;
+  }
+
+  const Texture *texture = $(renderContext.device->framebuffer, resolveColorTexture, 0);
+  if (!texture) {
+    return;
+  }
+
+  SDL_Surface *surface = SDL_CreateSurface(texture->size.w, texture->size.h, SDL_PIXELFORMAT_BGR24);
+  if (!surface) {
+    Com_Warn("Couldn't create video frame surface: %s\n", SDL_GetError());
+    return;
+  }
+
+  video.frames[video.numFrames++] = (RenderVideoFrame) {
+    .surface = surface,
+    .fence = $(texture, downloadSurfaceAsync, surface),
+    .timestamp = timestamp,
+  };
+}
+
+/**
+ * @brief Waits for the frames in flight and delivers them, before the render device goes away.
+ */
+void R_FlushVideoFrames(void) {
+  R_DeliverVideoFrames(true);
 }
 
 /**

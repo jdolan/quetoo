@@ -26,11 +26,11 @@
  */
 void Cl_S_Restart_f(void) {
 
-  if (cls.state == CL_CONNECTING ||
-    cls.state == CL_CONNECTED ||
-    cls.state == CL_LOADING) {
+  if (cls.state == CL_CONNECTING || cls.state == CL_CONNECTED || cls.state == CL_LOADING) {
     return;
   }
+
+  Cl_CheckCaptureRate();
 
   S_Shutdown();
 

@@ -344,11 +344,6 @@ void Cl_ParseFrame(void) {
       cls.state = CL_ACTIVE;
 
       Cl_SetKeyDest(KEY_GAME);
-
-      // pause local demo playback on initial load
-      if (cl.demoServer && !timeDemo->value && cls.netChan.remoteAddress.type == NA_LOOP) {
-        Cbuf_AddText("demoPause\n");
-      }
     }
 
     Cl_CheckPredictionError();

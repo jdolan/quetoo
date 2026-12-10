@@ -31,7 +31,6 @@ Server sv; // per-level server info
 
 ServerClient *serverClient; // current client
 
-Cvar *sv_demoList;
 Cvar *sv_enforceTime;
 Cvar *sv_guid;
 Cvar *sv_hostname;
@@ -1012,7 +1011,6 @@ void Sv_Frame(const uint32_t msec) {
  */
 static void Sv_InitLocal(void) {
 
-  sv_demoList = Cvar_Add("sv_demoList", "", CVAR_SERVER_INFO, "A list of demo names to cycle through.");
   sv_enforceTime = Cvar_Add("sv_enforceTime", va("%d", CMD_MSEC_MAX_DRIFT_ERRORS), 0, "Prevents the most blatant form of speed cheating, disable at your own risk.");
   sv_hostname = Cvar_Add("sv_hostname", "Quetoo", CVAR_SERVER_INFO | CVAR_ARCHIVE, "The server hostname, visible in the server browser.");
   sv_map = Cvar_Add("sv_map", "", CVAR_SERVER_INFO | CVAR_NO_SET, "The name of the current map.");

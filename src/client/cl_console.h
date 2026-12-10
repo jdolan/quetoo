@@ -32,4 +32,5 @@ extern Cvar *cl_drawConsoleBackgroundAlpha;
 void Cl_ToggleConsole_f(void);
 void Cl_InitConsole(void);
 void Cl_ShutdownConsole(void);
+void Cl_PollConsoleInput(void);
 #endif
