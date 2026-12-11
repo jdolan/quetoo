@@ -1360,7 +1360,7 @@ static void Cg_RippleEffect(const RenderBspBrushSide *side, const Vec3 org, floa
  */
 static void Cg_RippleSplashEffect(const Vec3 org, const Vec3 dir, int32_t brushSide, float size, bool splash) {
 
-  if (brushSide < 0 || brushSide > cgi.WorldModel()->bsp->numBrushSides) {
+  if (brushSide < 0 || brushSide >= cgi.WorldModel()->bsp->numBrushSides) {
     Cg_Warn("Invalid brush side %d\n", brushSide);
     return;
   }
