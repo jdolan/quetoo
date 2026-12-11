@@ -1263,17 +1263,43 @@ static void Cg_SplashEffect_Think(CGameSprite *s, float life, float delta) {
 }
 
 /**
+ * @brief Think callback that frees splash droplets when they descend back down to the water surface.
+ */
+static void Cg_SplashEffect_DropletThink(CGameSprite *s, float life, float delta) {
+
+  const float z = (float) (intptr_t) s->data;
+  if (s->origin.z < z && cgi.PointContents(s->origin) & CONTENTS_MASK_LIQUID) {
+
+    s->lifetime = 0; // free the droplet
+
+    if (Randomb()) {
+      Cg_AddSprite(&(CGameSprite) {
+        .atlasImage = cgameMedia.sprites.waterRing,
+        .lifetime = 300,
+        .origin = s->origin,
+        .size = 4.f,
+        .sizeVelocity = 4.f * 6.f,
+        .rotation = RandomRadian(),
+        .dir = Vec3_Up(),
+        .color = MakeVec3(1.f, 1.f, 1.f),
+        .lighting = 1.f
+      });
+    }
+  }
+}
+
+/**
  * @brief Spawns a vertical splash column sprite and droplet particles at a liquid surface impact.
  */
 static void Cg_SplashEffect(const RenderBspBrushSide *side, const Vec3 org, const Vec3 dir, float size) {
 
   // vertical spray
 
-  const Vec3 color = side->material->color.vec3;
+  const Vec3 color = Vec3_Scale(side->material->color.vec3, 0.5f);
 
-  const float scale = Clampf01(size / 64.f);
+  const float scale = Clampf01(size / 128.f);
 
-  const uint32_t lifetime = 1800 * scale;
+  const uint32_t lifetime = 400 + 1600 * scale;
 
   Cg_AddSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.splash0203,
@@ -1288,16 +1314,19 @@ static void Cg_SplashEffect(const RenderBspBrushSide *side, const Vec3 org, cons
 
   // splash droplets
 
-  for (int32_t i = 0; i < 64 * scale; i++) {
+  for (int32_t i = 0; i < 256 * scale; i++) {
     CGameSprite *p = Cg_AddSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.particle,
-      .lifetime = RandomRangeu(0, lifetime),
+      .lifetime = INT32_MAX,
       .origin = org,
       .size = RandomRangef(1.f, 3.f),
-      .velocity = Vec3_Scale(Vec3_RandomizeDir(dir, 0.33f), RandomRangef(100.f, 200.f)),
-      .acceleration.z = -SPRITE_GRAVITY,
+      .velocity = Vec3_Scale(Vec3_RandomizeDir(dir, 0.125f), 100.f + RandomRangef(200.f, 400.f) * scale),
+      .acceleration.z = -SPRITE_GRAVITY * 3.f,
       .color = color,
-      .lighting = 1.f
+      .lighting = 1.f,
+      .Think = Cg_SplashEffect_DropletThink,
+      .data = (void *) (intptr_t) (org.z - 1.f),
+      .flags = SPRITE_DATA_NO_FREE
     });
 
     if (!p) {
