@@ -1325,30 +1325,34 @@ static void Cg_RippleEffect(const RenderBspBrushSide *side, const Vec3 org, floa
   }
 
   // center decal
-  Cg_AddSprite(&(CGameSprite) {
-    .animation = cgameMedia.sprites.poof01,
-    .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.poof01, 30.0f) * (viscosity * .1f),
-    .origin = org,
-    .size = size * 8.f,
-    .sizeVelocity = size,
-    .dir = Vec3_Up(),
-    .rotation = RandomRadian(),
-    .color = color,
-    .lighting = 1.f
-  });
+  if (Randomb()) {
+    Cg_AddSprite(&(CGameSprite) {
+      .animation = cgameMedia.sprites.poof01,
+      .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.poof01, 30.0f) * (viscosity * .1f),
+      .origin = org,
+      .size = size * 8.f,
+      .sizeVelocity = size,
+      .dir = Vec3_Up(),
+      .rotation = RandomRadian(),
+      .color = color,
+      .lighting = 1.f
+    });
+  }
 
   // ring decal
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.waterRing,
-    .lifetime = 1000.f,
-    .origin = org,
-    .size = size * 4.f,
-    .sizeVelocity = size * 6.f,
-    .rotation = RandomRadian(),
-    .dir = Vec3_Up(),
-    .color = color,
-    .lighting = 1.f
-  });
+  if (Randomb()) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.waterRing,
+      .lifetime = 1000.f,
+      .origin = org,
+      .size = size * 4.f,
+      .sizeVelocity = size * 6.f,
+      .rotation = RandomRadian(),
+      .dir = Vec3_Up(),
+      .color = color,
+      .lighting = 1.f
+    });
+  }
 }
 
 /**
