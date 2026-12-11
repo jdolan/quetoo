@@ -605,9 +605,12 @@ void G_Damage(const GameDamage *dmg) {
  * @brief Deals damage and knockback to all damageable entities within the radius of the inflictor,
  * measured to their bounding radius. Both fall by half a point for each unit of that distance, so
  * that the splash reaches no farther than the radius, nor than twice the larger of the two.
+ * A blast that breaks the surface of a liquid also emits a ripple there.
  */
 void G_RadiusDamage(GameEntity *inflictor, GameEntity *attacker, GameEntity *ignore, int32_t damage,
                     int32_t knockback, float radius, GameMeansOfDeath mod) {
+
+  G_BlastRipple(inflictor->s.origin, radius);
 
   G_ForEachEntity(ent, {
     if (ent == ignore) {
