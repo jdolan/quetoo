@@ -106,7 +106,7 @@ CGameSprite *Cg_FreeSprite(CGameSprite *s) {
 
   Cg_PushSprite(s, &freeSprites);
 
-  if (s->data && !(s->flags & SPRITE_DATA_NOFREE)) {
+  if (s->data && !(s->flags & SPRITE_DATA_NO_FREE)) {
     cgi.Free(s->data);
     s->data = NULL;
   }
@@ -124,7 +124,7 @@ void Cg_FreeSpritesByData(const void *data) {
   CGameSprite *s = activeSprites;
   while (s) {
     if (s->data == data) {
-      s->flags |= SPRITE_DATA_NOFREE;
+      s->flags |= SPRITE_DATA_NO_FREE;
       s = Cg_FreeSprite(s);
     } else {
       s = s->next;

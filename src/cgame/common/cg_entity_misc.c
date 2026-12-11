@@ -306,7 +306,7 @@ static CGameSprite *Cg_misc_dust_SpawnSprite(CGameDust *dust, uint32_t ageMsec) 
   s.lifetime = RandomRangeu(s.lifetime * .666f, s.lifetime * 1.333f);
   s.Think = Cg_misc_dust_SpriteThink;
   s.data = dust;
-  s.flags |= SPRITE_DATA_NOFREE;
+  s.flags |= SPRITE_DATA_NO_FREE;
 
   CGameSprite *emitted = Cg_AddSprite(&s);
   if (!emitted) {
@@ -1069,7 +1069,7 @@ static CGameSprite *Cg_misc_weather_SpawnSprite(CGameEntity *self, CGameWeather 
     .origin = pos,
     .Think = Cg_misc_weather_SpriteThink,
     .data = weather,
-    .flags = SPRITE_DATA_NOFREE,
+    .flags = SPRITE_DATA_NO_FREE,
   };
 
   if (weather->weather & WEATHER_RAIN) {

@@ -67,7 +67,7 @@ enum {
   /**
    * @brief Data is not heap-allocated, so don't free.
    */
-  SPRITE_DATA_NOFREE = SPRITE_CGAME << 2,
+  SPRITE_DATA_NO_FREE = SPRITE_CGAME << 2,
 
   /**
    * @brief Sprite is relative to entity ID specified in the structure.
@@ -213,7 +213,7 @@ struct CGameSprite {
 
   /**
    * @brief Custom data allocated on a sprite. Automatically freed unless
-   * `SPRITE_DATA_NOFREE` is set.
+   * `SPRITE_DATA_NO_FREE` is set.
    */
   void *data;
 
