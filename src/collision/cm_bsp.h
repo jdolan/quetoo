@@ -67,9 +67,10 @@
 #define BSP_VOXEL_SIZE 32.f
 
 /**
- * @brief Largest voxel texture width in voxels (8192 / 32 = 256).
+ * @brief Largest voxel texture width in voxels. This is not derived from the world bounds,
+ * which outgrew it: a dense grid that spanned them would not fit `MAX_BSP_VOXELS_SIZE`.
  */
-#define MAX_BSP_VOXELS_AXIAL (MAX_WORLD_AXIAL / BSP_VOXEL_SIZE)
+#define MAX_BSP_VOXELS_AXIAL 256
 
 /**
  * @brief Largest voxel texture size in voxels.

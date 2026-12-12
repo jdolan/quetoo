@@ -273,18 +273,19 @@ typedef enum {
 #define SURF_MASK_NO_DRAW_ELEMENTS (SURF_NO_DRAW | SURF_HINT)
 
 /**
- * @brief The absolute world bounds is +/- 4096. This is the largest box we can
- * safely encode using 16 bit integers (float * 8.0).
+ * @brief The absolute world bounds is +/- 16384. Positions are sent as floats, so the bound is the
+ * map compiler's, sized for large outdoor maps. The float step at the edge is 1/512, still far
+ * below `TRACE_EPSILON`.
  */
-#define MIN_WORLD_COORD -4096.0
-#define MAX_WORLD_COORD  4096.0
+#define MIN_WORLD_COORD -16384.0
+#define MAX_WORLD_COORD  16384.0
 #define MAX_WORLD_AXIAL (MAX_WORLD_COORD - MIN_WORLD_COORD)
 
 /**
  * @brief Therefore, the maximum distance across the world is the
- * sqrtf((2 * 4096.0)^2 + (2 * 4096.0)^2) = 11585.237
+ * sqrtf((2 * 16384.0)^2 + (2 * 16384.0)^2) = 46340.950
  */
-#define MAX_WORLD_DIST 11586.0
+#define MAX_WORLD_DIST 46341.0
 
 /** @brief Near plane distance. */
 #define NEAR_DIST 1.f
