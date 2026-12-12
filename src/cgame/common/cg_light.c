@@ -255,9 +255,42 @@ void Cg_AddDynamicLights(void) {
 }
 
 /**
- * @brief Adds all BSP and allocated dynamic lights to the current view.
+ * @brief Adds the sun, a directional light, from worldspawn's `sun_angles`, `sun_color` and
+ * `sun_intensity`. A map without `sun_angles` has no sun.
+ * @details `sun_angles` is the direction the sunlight travels, as a pitch and a yaw, the way a
+ * spotlight is aimed: "60 45" shines down at 60 degrees from the horizon, toward a yaw of 45.
+ */
+static void Cg_AddSunLight(void) {
+
+  const Entity *worldspawn = editor->value
+    ? cgameEditor.entities[0].def
+    : cgi.WorldModel()->bsp->collision->entities[0];
+
+  const Entity *angles = cgi.EntityValue(worldspawn, "sun_angles");
+  if (!(angles->parsed & (ENTITY_VEC2 | ENTITY_VEC3))) {
+    return;
+  }
+
+  Vec3 direction;
+  Vec3_Vectors(MakeVec3(angles->vec2.x, angles->vec2.y, 0.f), &direction, NULL, NULL);
+
+  const Entity *color = cgi.EntityValue(worldspawn, "sun_color");
+  const Entity *intensity = cgi.EntityValue(worldspawn, "sun_intensity");
+
+  cgi.AddLight(cgi.view, &(const RenderLight) {
+    .flags = R_LIGHT_DIRECTIONAL,
+    .direction = direction,
+    .color = (color->parsed & ENTITY_VEC3) ? color->vec3 : Vec3_One(),
+    .intensity = (intensity->parsed & ENTITY_FLOAT) ? intensity->value : 1.f,
+  });
+}
+
+/**
+ * @brief Adds the sun, and all BSP and allocated dynamic lights, to the current view.
  */
 void Cg_AddLights(void) {
+
+  Cg_AddSunLight();
 
   Cg_AddBspLights();
 
