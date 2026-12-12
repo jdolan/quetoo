@@ -231,7 +231,7 @@ void Cg_CameraModeCycle_f(void) {
  * @brief Update the third person offset, if any. This is used as a client-side
  * option, as the default chase camera view, and as the follow camera.
  */
-static void Cg_UpdateThirdPerson(const PlayerState *ps) {
+static void Cg_UpdateThirdPerson_Common(const PlayerState *ps) {
   Vec3 forward, right, up, origin, point;
 
   const Box3 bounds = Box3f(32.f, 32.f, 32.f);
@@ -306,6 +306,8 @@ static void Cg_UpdateThirdPerson(const PlayerState *ps) {
 
   Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
 }
+
+CGameUpdateThirdPersonHook Cg_UpdateThirdPerson = Cg_UpdateThirdPerson_Common;
 
 /**
  * @brief Periodically calculates the player's horizontal speed, and interpolates it

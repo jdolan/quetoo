@@ -277,6 +277,18 @@ typedef void (*GamePrepareMoveHook)(GameClient *cl, PMove *pm);
 extern GamePrepareMoveHook G_PrepareMove;
 
 /**
+ * @brief Sets the angles of the client's entity, which others see them by, once
+ * the client has moved. The default turns a person to the yaw they face, tilts
+ * them by a fraction of their pitch, and leans them into their movement. Tail in
+ * g_client_view.c.
+ * @details Chainable. A feature whose clients are not people, such as aircraft,
+ * sets the angles otherwise and does not defer to previous.
+ */
+typedef void (*GameClientWorldAnglesHook)(GameClient *cl);
+
+extern GameClientWorldAnglesHook G_ClientWorldAngles;
+
+/**
  * @brief Decides whether `ent` clips a trace made on behalf of `mover`, after the
  * server has applied its own skip rules. There is no tail: the chain is `NULL`
  * until a feature installs a link, and the server does not call an empty one.

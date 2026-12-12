@@ -31,7 +31,7 @@ extern CGameButtons cgameButtons;
 const char *Cg_KeyBind(const char *bind);
 void Cg_HandleEvent(const SDL_Event *event);
 void Cg_ParseViewKick(void);
-void Cg_Look(PMoveCmd *cmd);
+void Cg_ExportLook(PMoveCmd *cmd);
 void Cg_ExportMove(PMoveCmd *cmd);
 void Cg_ExportBindKeys(void);
 void Cg_ClearInput(void);

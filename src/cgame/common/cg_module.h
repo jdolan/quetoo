@@ -170,6 +170,32 @@ typedef void (*CGameMoveHook)(PMoveCmd *cmd);
 extern CGameMoveHook Cg_Move;
 
 /**
+ * @brief Augments the view angles for the command, which the client has turned
+ * by the mouse, before they are written to it as `cgi.client->angles`. It runs
+ * every frame, so that the command is predicted as soon as it is begun, where
+ * `Cg_Move` runs only as the command is sent. The default adds the view and
+ * weapon kick.
+ * @details Chainable. A feature that reads the mouse otherwise, such as a flight
+ * stick, replaces `cgi.client->angles` after deferring to previous.
+ */
+typedef void (*CGameLookHook)(PMoveCmd *cmd);
+
+extern CGameLookHook Cg_Look;
+
+/**
+ * @brief Moves the view out of the subject's eyes, for a third person or a chase
+ * camera, and sets `cgi.client->thirdPerson` to say whether it did. The view's
+ * origin and angles are the subject's when it is called. The default places the
+ * camera at the `cg_thirdPerson*` offset, or where the follow camera holds it.
+ * Tail in cg_view.c.
+ * @details Chainable. A module whose subjects are seen otherwise, such as an
+ * aircraft that rolls, places its own camera and does not defer to previous.
+ */
+typedef void (*CGameUpdateThirdPersonHook)(const PlayerState *ps);
+
+extern CGameUpdateThirdPersonHook Cg_UpdateThirdPerson;
+
+/**
  * @brief A pending command with time is about to be run through `Pm_Move` for
  * prediction. The move is set up once from the last server frame and carried
  * through every pending command, so whatever a feature sets on it here stays

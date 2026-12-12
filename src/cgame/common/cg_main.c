@@ -708,7 +708,7 @@ CGameExport *Cg_LoadCgame(CGameImport *import) {
   cge.Voice = Cg_Voice;
 
   cge.HandleEvent = Cg_HandleEvent;
-  cge.Look = Cg_Look;
+  cge.Look = Cg_ExportLook;
   cge.Move = Cg_ExportMove;
   cge.BindKeys = Cg_ExportBindKeys;
 

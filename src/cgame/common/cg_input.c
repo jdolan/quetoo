@@ -318,7 +318,7 @@ static void Cg_WeaponKick(const PMoveCmd *cmd) {
  * @brief Augments the view offset and angles for the specified command.
  * @see Cl_Look(PMoveCmd)
  */
-void Cg_Look(PMoveCmd *cmd) {
+static void Cg_Look_Common(PMoveCmd *cmd) {
 
   if (cgi.client->demoServer && cgameState.spectate.detached) {
     return; // a camera that has left the recorded player behind does not take their recoil
@@ -327,6 +327,17 @@ void Cg_Look(PMoveCmd *cmd) {
   Cg_ViewKick(cmd);
 
   Cg_WeaponKick(cmd);
+}
+
+CGameLookHook Cg_Look = Cg_Look_Common;
+
+/**
+ * @brief The `Look` export. The client holds this rather than the chain head, so
+ * that the chain a module installs from `Cg_Module_Init` is the one that gets
+ * called.
+ */
+void Cg_ExportLook(PMoveCmd *cmd) {
+  Cg_Look(cmd);
 }
 
 /**
