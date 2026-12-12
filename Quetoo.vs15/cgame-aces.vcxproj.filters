@@ -797,25 +797,10 @@
     <ClCompile Include="..\deps\discord-rpc\src\serialization.cpp">
       <Filter>deps\discord-rpc\src</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\game\common\bg_pmove.c">
-      <Filter>src\game\common</Filter>
+    <ClCompile Include="..\src\game\aces\bg_pmove.c">
+      <Filter>src\game\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\common\bg_nav.c">
-      <Filter>src\game\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\game\common\bg_pmove_quetoo.c">
-      <Filter>src\game\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\game\common\bg_pmove_quake.c">
-      <Filter>src\game\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\game\common\bg_pmove_quake2.c">
-      <Filter>src\game\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\game\common\bg_pmove_race.c">
-      <Filter>src\game\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\game\common\bg_pmove_quake3.c">
       <Filter>src\game\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_item.c">

@@ -61,6 +61,10 @@ static void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
   params->speedAir = ACES_SPEED;
   params->speedSpectator = ACES_SPEED;
 
+  // friction acts on no less than the stop speed, which at its default of 100 outweighs all the
+  // acceleration that a top speed of 44.7 allows; it keeps the default's proportion to top speed
+  params->speedStop = ACES_SPEED * PM_SPEED_STOP / PM_SPEED_RUN;
+
   params->bounds = ACES_BOUNDS;
   params->boundsDucked = ACES_BOUNDS;
   params->boundsDead = ACES_BOUNDS;

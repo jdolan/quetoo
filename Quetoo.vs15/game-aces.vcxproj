@@ -28,11 +28,16 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\src\game\aces\bg_item.c" />
+    <ClCompile Include="..\src\game\aces\bg_pmove.c" />
     <ClCompile Include="..\src\game\aces\g_module.c" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <ProjectGuid>{9151f0ed-ae2b-43c6-89ce-1910705cbef6}</ProjectGuid>
     <RootNamespace>game-aces</RootNamespace>
+  </PropertyGroup>
+  <!-- Leaves common's movement out of game_common.props, for the module's own. -->
+  <PropertyGroup>
+    <QuetooGameOwnPmove>true</QuetooGameOwnPmove>
   </PropertyGroup>
   <ImportGroup Label="PropertySheets">
     <Import Project="build_settings.props" />

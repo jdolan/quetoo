@@ -26,13 +26,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\src\game\aces\bg_item.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove.c" />
+    <ClCompile Include="..\src\game\aces\bg_pmove.c" />
     <ClCompile Include="..\src\game\common\bg_nav.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_quetoo.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_quake.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_quake2.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_race.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_quake3.c" />
     <ClCompile Include="..\src\cgame\aces\cg_module.c" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
