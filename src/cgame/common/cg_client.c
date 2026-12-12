@@ -31,7 +31,7 @@
 
 // where a standing box may plausibly sit and how much it may span, against a garbled field
 #define MAX_CLIENT_INFO_EXTENT 128.f
-#define MIN_CLIENT_INFO_HEIGHT 16.f
+#define MIN_CLIENT_INFO_HEIGHT 1.f
 
 #define DEFAULT_MODEL "enforcer"
 #define DEFAULT_SKIN "default"
