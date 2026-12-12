@@ -57,7 +57,8 @@
 #define MAX_BSP_BLOCK_VOXELS  0x800000
 
 /**
- * @brief The BSP block node size.
+ * @brief The default BSP block node size. A map may set a larger one with the worldspawn key
+ * `block_size`, so that a large map still fits in `MAX_BSP_BLOCKS`.
  */
 #define BSP_BLOCK_SIZE 512.f
 
