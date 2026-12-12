@@ -523,11 +523,18 @@ static void Cg_misc_model_Init(CGameEntity *self) {
 }
 
 /**
- * @brief Adds the `misc_model` entity's render entity to the view each frame.
+ * @brief Adds the `misc_model` entity's render entity to the view each frame, unless it is beyond
+ * `cg_entityDistance`.
  */
 static void Cg_misc_model_Think(CGameEntity *self) {
 
   const RenderEntity *entity = self->data;
+
+  // a large outdoor map may hold thousands, of which only those near enough to see are drawn
+  const float distance = cg_entityDistance->value;
+  if (distance > 0.f && Vec3_DistanceSquared(cgi.view->origin, entity->origin) > distance * distance) {
+    return;
+  }
 
   if (entity->model) {
     RenderEntity *out = cgi.AddEntity(cgi.view, entity);

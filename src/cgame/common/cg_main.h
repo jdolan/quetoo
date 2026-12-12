@@ -74,6 +74,7 @@ extern Cvar *cg_drawWeaponY;
 extern Cvar *cg_drawWeaponZ;
 extern Cvar *cg_drawVitalsPulse;
 extern Cvar *cg_entityBob;
+extern Cvar *cg_entityDistance;
 extern Cvar *cg_entityRotate;
 extern Cvar *cg_forceSkin;
 extern Cvar *cg_fov;
