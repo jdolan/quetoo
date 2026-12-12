@@ -222,7 +222,7 @@ dnl ---------------------------------
 
 AC_MSG_CHECKING(which game modules to build)
 
-GAME_MODULES="ctf default lithium race"
+GAME_MODULES="aces ctf default lithium race"
 
 AC_ARG_WITH(games,
 	AS_HELP_STRING([--with-games='default ...'],
@@ -405,6 +405,7 @@ AC_CONFIG_FILES([
 	src/Makefile
 	src/collision/Makefile
 	src/cgame/Makefile
+	src/cgame/aces/Makefile
 	src/cgame/default/Makefile
 	src/cgame/ctf/Makefile
 	src/cgame/lithium/Makefile
@@ -416,6 +417,7 @@ AC_CONFIG_FILES([
 	src/client/ui/Makefile
 	src/common/Makefile
 	src/game/Makefile
+	src/game/aces/Makefile
 	src/game/default/Makefile
 	src/game/ctf/Makefile
 	src/game/lithium/Makefile
