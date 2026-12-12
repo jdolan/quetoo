@@ -23,7 +23,26 @@
 
 /*
  * A directional light's shadow map holds the rasterized depth of an orthographic projection,
- * which is linear, so there is nothing to write.
+ * which is linear, so there is nothing to write. The alpha-test variant discards the transparent
+ * texels of foliage, fences and grates, which would otherwise cast a solid silhouette.
  */
+#ifdef ALPHA_TEST
+#include "uniforms.glsl"
+
+layout (location = 0) in vec2 inDiffusemap;
+
+layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform shadowMaterialBlock {
+  float alphaTest;
+};
+
+layout (set = SAMPLER_SET, binding = 0) uniform sampler2DArray textureMaterial;
+#endif
+
 void main(void) {
+
+#ifdef ALPHA_TEST
+  if (texture(textureMaterial, vec3(inDiffusemap, 0)).a < alphaTest) {
+    discard;
+  }
+#endif
 }

@@ -44,11 +44,11 @@ VERTEX_SHADERS = depth_pass_vs draw_3d_vs post_vs bsp_vs mesh_vs shadow_vs shado
 FRAGMENT_SHADERS = depth_pass_fs draw_3d_fs post_fs bsp_fs mesh_fs shadow_fs shadow_clear_fs shadow_directional_fs sky_fs sprite_fs decal_fs
 
 # Fragment shaders with an ALPHA_TEST compile-time variant due to the implications of discard.
-ALPHA_TEST_FRAGMENT_SHADERS = bsp_fs mesh_fs shadow_fs
+ALPHA_TEST_FRAGMENT_SHADERS = bsp_fs mesh_fs shadow_fs shadow_directional_fs
 
 # Vertex shaders with an ALPHA_TEST compile-time variant that also passes
 # through diffusemap texcoords for their fragment-stage counterpart.
-ALPHA_TEST_VERTEX_SHADERS = shadow_vs
+ALPHA_TEST_VERTEX_SHADERS = shadow_vs shadow_directional_vs
 
 shaders_DATA += \
 	$(VERTEX_SHADERS:=.spv) \

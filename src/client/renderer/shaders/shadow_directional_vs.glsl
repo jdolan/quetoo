@@ -30,6 +30,9 @@
 
 layout (location = 0) in vec3 inPosition;
 layout (location = 1) in vec3 inNextPosition;
+#ifdef ALPHA_TEST
+layout (location = 2) in vec2 inDiffusemap;
+#endif
 
 /**
  * @brief Per-draw model transform, and the transform from world space to the shadow map.
@@ -40,12 +43,20 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock
   float lerp;
 };
 
+#ifdef ALPHA_TEST
+layout (location = 0) out vec2 outDiffusemap;
+#endif
+
 invariant gl_Position;
 
 /**
  * @brief Outputs the caster's position in the shadow map, whose depth is linear.
  */
 void main(void) {
+
+#ifdef ALPHA_TEST
+  outDiffusemap = inDiffusemap;
+#endif
 
   gl_Position = shadow * model * vec4(mix(inPosition, inNextPosition, lerp), 1.0);
 }

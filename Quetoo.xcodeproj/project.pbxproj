@@ -832,6 +832,8 @@
 		CE1643F22FFB3A8600863996 /* shadow_clear_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643EF2FFB3A0300863996 /* shadow_clear_vs.metal */; };
 		ACE5D1000000000000000005 /* shadow_directional_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000002 /* shadow_directional_fs.metal */; };
 		ACE5D1000000000000000006 /* shadow_directional_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000004 /* shadow_directional_vs.metal */; };
+		ACE5D1000000000000000009 /* shadow_directional_fs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000007 /* shadow_directional_fs_alpha_test.metal */; };
+		ACE5D100000000000000000A /* shadow_directional_vs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000008 /* shadow_directional_vs_alpha_test.metal */; };
 		CE1643F52FFB571100863996 /* r_occlude.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1643F42FFB571100863996 /* r_occlude.c */; };
 		CE1643F62FFB571100863996 /* r_occlude.h in Headers */ = {isa = PBXBuildFile; fileRef = CE1643F32FFB571100863996 /* r_occlude.h */; };
 		CE1A28311F75FC1D005F62A9 /* PlayerModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A282D1F75FC1D005F62A9 /* PlayerModelView.c */; };
@@ -2361,7 +2363,9 @@
 				CE1643F12FFB3A7800863996 /* shadow_clear_fs.metal in CopyFiles */,
 				CE1643F22FFB3A8600863996 /* shadow_clear_vs.metal in CopyFiles */,
 				ACE5D1000000000000000005 /* shadow_directional_fs.metal in CopyFiles */,
+				ACE5D1000000000000000009 /* shadow_directional_fs_alpha_test.metal in CopyFiles */,
 				ACE5D1000000000000000006 /* shadow_directional_vs.metal in CopyFiles */,
+				ACE5D100000000000000000A /* shadow_directional_vs_alpha_test.metal in CopyFiles */,
 				CE1643A62FF69B6700863996 /* shadow_fs.metal in CopyFiles */,
 				CE1643A52FF69B6100863996 /* shadow_vs.metal in CopyFiles */,
 				CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */,
@@ -3109,6 +3113,8 @@
 		ACE5D1000000000000000002 /* shadow_directional_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_fs.metal; sourceTree = "<group>"; };
 		ACE5D1000000000000000003 /* shadow_directional_vs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = shadow_directional_vs.glsl; sourceTree = "<group>"; };
 		ACE5D1000000000000000004 /* shadow_directional_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_vs.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000007 /* shadow_directional_fs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_fs_alpha_test.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000008 /* shadow_directional_vs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_vs_alpha_test.metal; sourceTree = "<group>"; };
 		CE1643F32FFB571100863996 /* r_occlude.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = r_occlude.h; sourceTree = "<group>"; };
 		CE1643F42FFB571100863996 /* r_occlude.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = r_occlude.c; sourceTree = "<group>"; };
 		CE1A282D1F75FC1D005F62A9 /* PlayerModelView.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = PlayerModelView.c; sourceTree = "<group>"; };
@@ -4695,8 +4701,10 @@
 				CE1643EF2FFB3A0300863996 /* shadow_clear_vs.metal */,
 				ACE5D1000000000000000001 /* shadow_directional_fs.glsl */,
 				ACE5D1000000000000000002 /* shadow_directional_fs.metal */,
+				ACE5D1000000000000000007 /* shadow_directional_fs_alpha_test.metal */,
 				ACE5D1000000000000000003 /* shadow_directional_vs.glsl */,
 				ACE5D1000000000000000004 /* shadow_directional_vs.metal */,
+				ACE5D1000000000000000008 /* shadow_directional_vs_alpha_test.metal */,
 				CEF7B4A52ED94FED00B551CA /* shadow_fs.glsl */,
 				CE16439F2FF6962600863996 /* shadow_fs.metal */,
 				CEF7B4A62ED94FED00B551CA /* shadow_vs.glsl */,
