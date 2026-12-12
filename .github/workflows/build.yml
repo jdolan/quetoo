@@ -242,6 +242,7 @@ jobs:
         New-Item -ItemType Directory -Force -Path "$staging\bin" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\default\shaders" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\default\ui" | Out-Null
+        New-Item -ItemType Directory -Force -Path "$staging\lib\aces" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\ctf" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\lithium" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\race" | Out-Null
@@ -259,6 +260,10 @@ jobs:
         Copy-Item "Quetoo.vs15\bin\x64Release\cgame.pdb" "$staging\lib\default\"
         Copy-Item "Quetoo.vs15\bin\x64Release\game.dll" "$staging\lib\default\"
         Copy-Item "Quetoo.vs15\bin\x64Release\game.pdb" "$staging\lib\default\"
+        Copy-Item "Quetoo.vs15\bin\x64Release\aces\cgame.dll" "$staging\lib\aces\"
+        Copy-Item "Quetoo.vs15\bin\x64Release\aces\cgame.pdb" "$staging\lib\aces\"
+        Copy-Item "Quetoo.vs15\bin\x64Release\aces\game.dll" "$staging\lib\aces\"
+        Copy-Item "Quetoo.vs15\bin\x64Release\aces\game.pdb" "$staging\lib\aces\"
         Copy-Item "Quetoo.vs15\bin\x64Release\ctf\cgame.dll" "$staging\lib\ctf\"
         Copy-Item "Quetoo.vs15\bin\x64Release\ctf\cgame.pdb" "$staging\lib\ctf\"
         Copy-Item "Quetoo.vs15\bin\x64Release\ctf\game.dll" "$staging\lib\ctf\"
@@ -273,7 +278,7 @@ jobs:
         Copy-Item "Quetoo.vs15\bin\x64Release\race\game.pdb" "$staging\lib\race\"
 
         # Game descriptions, beside each game module
-        foreach ($module in @("default", "ctf", "lithium", "race")) {
+        foreach ($module in @("default", "aces", "ctf", "lithium", "race")) {
           Copy-Item "src\game\$module\game.lst" "$staging\lib\$module\"
         }
 
