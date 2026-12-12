@@ -601,6 +601,22 @@ static void R_LoadBspOcclusionQueries(RenderBspModel *bsp) {
 static void R_LoadBspVoxels(RenderModel *mod) {
 
   const BspVoxels *in = mod->bsp->collision->file->voxels;
+
+  // the lump packs, per voxel, caustics (3 bytes), light data (2 ints), occlusion and exposure
+  union {
+    BspVoxels header;
+    byte data[sizeof(BspVoxels) + 3 + sizeof(int32_t) * 2 + 2];
+  } neutral = { 0 };
+
+  // a map compiled without voxels gets one spanning the world, open to the sky and touched by
+  // no light, so that every lookup, which clamps to the grid, is neutral
+  if (!in) {
+    neutral.header.size = MakeVec3i(1, 1, 1);
+    neutral.header.bounds = mod->bsp->collision->file->models[0].bounds;
+    neutral.data[sizeof(neutral.data) - 1] = 255;
+    in = &neutral.header;
+  }
+
   const byte *data = (byte *) in + sizeof(BspVoxels);
 
   RenderBspVoxels *out = &mod->bsp->voxels;
