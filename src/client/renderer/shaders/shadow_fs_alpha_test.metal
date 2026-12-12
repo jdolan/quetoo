@@ -16,6 +16,13 @@ struct Voxels
     float4 size;
 };
 
+struct DirectionalLight
+{
+    float4 direction;
+    float4 color;
+    float4x4 shadow;
+};
+
 struct uniformsBlock
 {
     int4 viewport;
@@ -42,6 +49,8 @@ struct uniformsBlock
     int developer;
     int wireframe;
     int drawVoxels;
+    int numDirectionalLights;
+    DirectionalLight directionalLights[2];
 };
 
 struct main0_out

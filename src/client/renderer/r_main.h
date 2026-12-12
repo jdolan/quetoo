@@ -49,6 +49,7 @@ extern Cvar *r_screenshotFormat;
 extern Cvar *r_shadows;
 extern Cvar *r_shadowQuality;
 extern Cvar *r_shadowTileSize;
+extern Cvar *r_shadowDirectionalSize;
 extern Cvar *r_specularity;
 extern Cvar *r_swapInterval;
 extern Cvar *r_windowHeight;
@@ -145,6 +146,27 @@ typedef struct {
    */
   Vec4 size;
 } RenderVoxels;
+
+/**
+ * @brief Mirrors the GLSL DirectionalLight in uniforms.glsl.
+ */
+typedef struct {
+  /**
+   * @brief The direction toward the light, and the world size of a shadow map texel, or 0 if
+   * the light casts no shadows.
+   */
+  Vec4 direction;
+
+  /**
+   * @brief The light color (xyz) and intensity (w).
+   */
+  Vec4 color;
+
+  /**
+   * @brief The transform from world space to the light's shadow map.
+   */
+  Mat4 shadow;
+} RenderDirectionalLightUniform;
 
 /**
  * @brief The uniforms block type.
@@ -270,6 +292,21 @@ typedef struct {
      * @brief The voxel light heatmap mode: 0 is off, 1 flat shades, and 2 tints the diffuse color.
      */
     int32_t drawVoxels;
+
+    /**
+     * @brief The count of directional lights.
+     */
+    int32_t numDirectionalLights;
+
+    /**
+     * @brief Pads the directional lights to std140's 16 byte alignment for structs.
+     */
+    int32_t directionalLightsPadding[2];
+
+    /**
+     * @brief The directional lights.
+     */
+    RenderDirectionalLightUniform directionalLights[MAX_DIRECTIONAL_LIGHTS];
   } block;
 
 } RenderUniforms;

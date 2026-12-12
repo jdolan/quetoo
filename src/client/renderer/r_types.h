@@ -2017,6 +2017,17 @@ typedef struct RenderEntity {
 #define R_LIGHT_NO_SHADOW (1 << 0)
 
 /**
+ * @brief A directional light, such as the sun: it lights everything from `direction`, with no
+ * origin, radius or falloff, and casts its shadows into a map of its own.
+ */
+#define R_LIGHT_DIRECTIONAL (1 << 1)
+
+/**
+ * @brief Directional light sources per scene: the sun, and perhaps the moon.
+ */
+#define MAX_DIRECTIONAL_LIGHTS 2
+
+/**
  * @brief Hardware light sources.
  */
 typedef struct {
@@ -2029,6 +2040,11 @@ typedef struct {
    * @brief The light origin.
    */
   Vec3 origin;
+
+  /**
+   * @brief The direction a directional light travels, for `R_LIGHT_DIRECTIONAL`.
+   */
+  Vec3 direction;
 
   /**
    * @brief The light color.
@@ -2360,6 +2376,16 @@ typedef struct RenderView {
    * @brief The count of lights.
    */
   int32_t numLights;
+
+  /**
+   * @brief The directional lights to render for the current frame.
+   */
+  RenderLight directionalLights[MAX_DIRECTIONAL_LIGHTS];
+
+  /**
+   * @brief The count of directional lights.
+   */
+  int32_t numDirectionalLights;
 
   /**
    * @brief New decals added this frame, to be processed during `R_UpdateDecals`.

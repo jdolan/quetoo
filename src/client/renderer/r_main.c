@@ -67,6 +67,7 @@ Cvar *r_screenshotFormat;
 Cvar *r_shadows;
 Cvar *r_shadowQuality;
 Cvar *r_shadowTileSize;
+Cvar *r_shadowDirectionalSize;
 Cvar *r_specularity;
 Cvar *r_swapInterval;
 Cvar *r_windowHeight;
@@ -342,6 +343,7 @@ void R_InitView(RenderView *view) {
   view->clipPlane = Vec4_Zero();
   view->numEntities = 0;
   view->numLights = 0;
+  view->numDirectionalLights = 0;
   view->numSprites = 0;
   view->numSpriteInstances = 0;
   view->numDecals = 0;
@@ -568,6 +570,7 @@ static void R_InitLocal(void) {
   r_shadows = Cvar_Add("r_shadows", "1", CVAR_ARCHIVE, "Controls shadowmap rendering.");
   r_shadowQuality = Cvar_Add("r_shadowQuality", "3", CVAR_ARCHIVE, "Shadow PCF quality: 1 = 2, 2 = 4, 3 = 8 taps maximum.");
   r_shadowTileSize = Cvar_Add("r_shadowTileSize", "256", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls shadow atlas tile resolution (128-512).");
+  r_shadowDirectionalSize = Cvar_Add("r_shadowDirectionalSize", "4096", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the resolution of directional light shadow maps, such as the sun's (1024-8192).");
   r_specularity = Cvar_Add("r_specularity", "1", CVAR_ARCHIVE, "Controls the specularity of bump-mapping effects.");
   r_swapInterval = Cvar_Add("r_swapInterval", "1", CVAR_ARCHIVE, "Controls vertical refresh synchronization. 0 disables, 1 enables, -1 enables mailbox (low latency, no tearing).");
   r_windowHeight = Cvar_Add("r_windowHeight", "1080", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the window height for windowed mode.");

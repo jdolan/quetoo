@@ -18,9 +18,11 @@
 #include "r_local.h"
 
 /**
- * @brief Mesh has no samplers beyond the shared family (r_material.h).
+ * @brief Mesh has one sampler beyond the shared family (r_material.h): the directional lights'
+ * shadow maps.
  */
-#define MESH_NUM_SAMPLERS R_SAMPLER_MATERIAL_TOTAL
+#define MESH_SAMPLER_DIRECTIONAL_SHADOWS R_SAMPLER_MATERIAL_TOTAL
+#define MESH_NUM_SAMPLERS (MESH_SAMPLER_DIRECTIONAL_SHADOWS + 1)
 
 /**
  * @brief mesh_vs only samples the voxel caustics/occlusion and sky textures
@@ -636,6 +638,11 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
     { .texture = renderContext.nullTexture->texture, .sampler = module.repeatSampler->sampler },
     { .texture = renderContext.nullTexture->texture, .sampler = module.repeatSampler->sampler },
   }, 2);
+
+  $(pass, bindFragmentSamplers, MESH_SAMPLER_DIRECTIONAL_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
+    .texture = renderShadowAtlas.directional->texture,
+    .sampler = renderShadowAtlas.sampler->sampler,
+  }, 1);
 
   SDL_GPUBuffer *storage[] = {
     renderLights.bspBuffer->buffer,

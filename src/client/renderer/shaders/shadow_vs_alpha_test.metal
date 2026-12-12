@@ -19,6 +19,13 @@ struct Voxels
     float4 size;
 };
 
+struct DirectionalLight
+{
+    float4 direction;
+    float4 color;
+    float4x4 shadow;
+};
+
 struct uniformsBlock
 {
     int4 viewport;
@@ -45,6 +52,8 @@ struct uniformsBlock
     int developer;
     int wireframe;
     int drawVoxels;
+    int numDirectionalLights;
+    DirectionalLight directionalLights[2];
 };
 
 struct main0_out
@@ -62,17 +71,17 @@ struct main0_in
     float2 inDiffusemap [[attribute(2)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _71 [[buffer(0)]], constant localsBlock& _14 [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _74 [[buffer(0)]], constant localsBlock& _14 [[buffer(1)]])
 {
     main0_out out = {};
     float3 position = float3((_14.model * float4(mix(in.inPosition, in.inNextPosition, float3(_14.lerp)), 1.0)).xyz) - _14.lightOrigin.xyz;
     out.outPosition = position;
     out.outLightRadius = _14.lightOrigin.w;
     out.outDiffusemap = in.inDiffusemap;
-    float4x4 _78 = _71.lightProjection * _14.lightView;
-    float4 _83 = float4(position, 1.0);
-    float4 _84 = _78 * _83;
-    out.gl_Position = _84;
+    float4x4 _81 = _74.lightProjection * _14.lightView;
+    float4 _86 = float4(position, 1.0);
+    float4 _87 = _81 * _86;
+    out.gl_Position = _87;
     return out;
 }
 

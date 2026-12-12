@@ -36,7 +36,8 @@
 
 #include "uniforms.glsl"
 
-#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS 12
+#define BINDING_SAMPLER_DIRECTIONAL_SHADOWS 12
+#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS 13
 #define BINDING_UNIFORMS_MATERIAL           2
 
 #include "common.glsl"
@@ -46,6 +47,11 @@
 layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform meshLocalsBlock {
   uvec4 activeDynamicLights[MAX_DYNAMIC_LIGHTS / 128];
 };
+
+/**
+ * @brief The directional lights' shadow maps, one layer per light.
+ */
+layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DIRECTIONAL_SHADOWS) uniform sampler2DArrayShadow textureDirectionalShadows;
 
 #include "light.glsl"
 

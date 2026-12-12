@@ -20,6 +20,8 @@ shaders_DATA = \
 	post_vs.glsl \
 	shadow_clear_fs.glsl \
 	shadow_clear_vs.glsl \
+	shadow_directional_fs.glsl \
+	shadow_directional_vs.glsl \
 	shadow_fs.glsl \
 	shadow_vs.glsl \
 	sky_fs.glsl \
@@ -38,8 +40,8 @@ shaders_DATA = \
 # DXIL is neither generated nor shipped: D3D12 is unusable pending an SDL_gpu
 # fix, so only Vulkan and Metal are supported.
 
-VERTEX_SHADERS = depth_pass_vs draw_3d_vs post_vs bsp_vs mesh_vs shadow_vs shadow_clear_vs sky_vs sprite_vs decal_vs occlude_vs
-FRAGMENT_SHADERS = depth_pass_fs draw_3d_fs post_fs bsp_fs mesh_fs shadow_fs shadow_clear_fs sky_fs sprite_fs decal_fs
+VERTEX_SHADERS = depth_pass_vs draw_3d_vs post_vs bsp_vs mesh_vs shadow_vs shadow_clear_vs shadow_directional_vs sky_vs sprite_vs decal_vs occlude_vs
+FRAGMENT_SHADERS = depth_pass_fs draw_3d_fs post_fs bsp_fs mesh_fs shadow_fs shadow_clear_fs shadow_directional_fs sky_fs sprite_fs decal_fs
 
 # Fragment shaders with an ALPHA_TEST compile-time variant due to the implications of discard.
 ALPHA_TEST_FRAGMENT_SHADERS = bsp_fs mesh_fs shadow_fs

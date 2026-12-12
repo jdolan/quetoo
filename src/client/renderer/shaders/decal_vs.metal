@@ -38,6 +38,13 @@ struct Voxels
     float4 size;
 };
 
+struct DirectionalLight
+{
+    float4 direction;
+    float4 color;
+    float4x4 shadow;
+};
+
 struct uniformsBlock
 {
     int4 viewport;
@@ -64,6 +71,8 @@ struct uniformsBlock
     int developer;
     int wireframe;
     int drawVoxels;
+    int numDirectionalLights;
+    DirectionalLight directionalLights[2];
 };
 
 struct localsBlock
@@ -86,7 +95,7 @@ struct main0_in
     uint inInstance [[attribute(1)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _59 [[buffer(0)]], constant localsBlock& _86 [[buffer(1)]], const device decalInstancesBlock& _17 [[buffer(2)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _62 [[buffer(0)]], constant localsBlock& _89 [[buffer(1)]], const device decalInstancesBlock& _17 [[buffer(2)]])
 {
     main0_out out = {};
     uint _24 = in.inInstance & 16777215u;
@@ -98,20 +107,20 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _59 [[b
     instance.texcoords = _17.decalInstances[_24].texcoords;
     instance.color = _17.decalInstances[_24].color;
     instance.params = _17.decalInstances[_24].params;
-    uint age = uint(_59.ticks) - instance.params.x;
+    uint age = uint(_62.ticks) - instance.params.x;
     uint lifetime = instance.params.y;
     float4 position = float4(in.inPosition, 1.0);
-    out.outModelPosition = float3((_86.model * position).xyz);
-    out.outModelNormal = fast::normalize(float3((_86.model * float4(instance.normal.xyz, 0.0)).xyz));
+    out.outModelPosition = float3((_89.model * position).xyz);
+    out.outModelNormal = fast::normalize(float3((_89.model * float4(instance.normal.xyz, 0.0)).xyz));
     float3 delta = in.inPosition - instance.origin.xyz;
     float2 st = ((float2(dot(delta, instance.tangent.xyz), dot(delta, instance.bitangent.xyz)) / float2(instance.origin.w)) * 0.5) + float2(0.5);
     out.outTexcoord = mix(instance.texcoords.xy, instance.texcoords.zw, st);
     out.outColor = instance.color;
     out.outColor.w *= (1.0 - fast::clamp(float(age) / float(lifetime), 0.0, 1.0));
-    float4x4 _177 = _59.projection3D * _59.view;
-    float4x4 _180 = _177 * _86.model;
-    float4 _182 = _180 * position;
-    out.gl_Position = _182;
+    float4x4 _180 = _62.projection3D * _62.view;
+    float4x4 _183 = _180 * _89.model;
+    float4 _185 = _183 * position;
+    out.gl_Position = _185;
     if ((in.inInstance >> uint(24)) != instance.params.z)
     {
         out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);

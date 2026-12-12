@@ -59,6 +59,13 @@ struct Voxels
     float4 size;
 };
 
+struct DirectionalLight
+{
+    float4 direction;
+    float4 color;
+    float4x4 shadow;
+};
+
 struct uniformsBlock
 {
     int4 viewport;
@@ -85,6 +92,8 @@ struct uniformsBlock
     int developer;
     int wireframe;
     int drawVoxels;
+    int numDirectionalLights;
+    DirectionalLight directionalLights[2];
 };
 
 struct voxelLightDataBlock
@@ -135,23 +144,23 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-int3 decalVoxelXyz(thread const float3& position, constant uniformsBlock& _56)
+int3 decalVoxelXyz(thread const float3& position, constant uniformsBlock& _59)
 {
-    float3 pos = position - _56.voxels.mins.xyz;
+    float3 pos = position - _59.voxels.mins.xyz;
     int3 voxel = int3(floor(pos / float3(32.0)));
-    return clamp(voxel, int3(0), int3(_56.voxels.size.xyz) - int3(1));
+    return clamp(voxel, int3(0), int3(_59.voxels.size.xyz) - int3(1));
 }
 
 static inline __attribute__((always_inline))
-float3 lightColor(thread const Light& l, constant uniformsBlock& _56)
+float3 lightColor(thread const Light& l, constant uniformsBlock& _59)
 {
-    float3 color = (l.color.xyz * l.color.w) * _56.modulate;
+    float3 color = (l.color.xyz * l.color.w) * _59.modulate;
     float luma = dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
-    return mix(float3(luma), color, float3(_56.saturation));
+    return mix(float3(luma), color, float3(_59.saturation));
 }
 
 static inline __attribute__((always_inline))
-float3 decalLight(thread const Light& light, thread const float3& normal, constant uniformsBlock& _56, thread float3& inModelPosition)
+float3 decalLight(thread const Light& light, thread const float3& normal, constant uniformsBlock& _59, thread float3& inModelPosition)
 {
     float3 dir = light.origin.xyz - inModelPosition;
     float dist = length(dir);
@@ -163,7 +172,7 @@ float3 decalLight(thread const Light& light, thread const float3& normal, consta
     }
     float lambert = fast::max(0.0, dot(normal, dir / float3(dist)));
     Light param = light;
-    return (lightColor(param, _56) * atten) * lambert;
+    return (lightColor(param, _59) * atten) * lambert;
 }
 
 static inline __attribute__((always_inline))
@@ -172,50 +181,50 @@ bool dynamicLightActive(thread const spvUnsafeArray<uint4, 4>& mask, thread cons
     return (mask[j >> 7][(j >> 5) & 3] & (1u << uint(j & 31))) != 0u;
 }
 
-fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _56 [[buffer(0)]], constant decalLocalsBlock& _295 [[buffer(1)]], const device bspLightsBlock& _258 [[buffer(2)]], const device dynamicLightsBlock& _288 [[buffer(3)]], const device voxelLightDataBlock& _219 [[buffer(4)]], const device voxelLightIndicesBlock& _247 [[buffer(5)]], texture2d<float> textureDiffusemap [[texture(0)]], sampler textureDiffusemapSmplr [[sampler(0)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _59 [[buffer(0)]], constant decalLocalsBlock& _297 [[buffer(1)]], const device bspLightsBlock& _260 [[buffer(2)]], const device dynamicLightsBlock& _290 [[buffer(3)]], const device voxelLightDataBlock& _221 [[buffer(4)]], const device voxelLightIndicesBlock& _249 [[buffer(5)]], texture2d<float> textureDiffusemap [[texture(0)]], sampler textureDiffusemapSmplr [[sampler(0)]])
 {
     main0_out out = {};
     float4 diffuse = textureDiffusemap.sample(textureDiffusemapSmplr, in.inTexcoord);
     float3 normal = fast::normalize(in.inModelNormal);
-    float3 light = float3(_56.ambient);
+    float3 light = float3(_59.ambient);
     float3 param = in.inModelPosition;
-    int3 voxel = decalVoxelXyz(param, _56);
-    int voxelIndex = (((voxel.z * int(_56.voxels.size.y)) + voxel.y) * int(_56.voxels.size.x)) + voxel.x;
-    int2 data = int2(_219.voxelLightDataElements[(voxelIndex * 2) + 0], _219.voxelLightDataElements[(voxelIndex * 2) + 1]);
+    int3 voxel = decalVoxelXyz(param, _59);
+    int voxelIndex = (((voxel.z * int(_59.voxels.size.y)) + voxel.y) * int(_59.voxels.size.x)) + voxel.x;
+    int2 data = int2(_221.voxelLightDataElements[(voxelIndex * 2) + 0], _221.voxelLightDataElements[(voxelIndex * 2) + 1]);
     Light param_1;
     for (int i = 0; i < data.y; i++)
     {
-        int index = _247.voxelLightIndices[data.x + i];
-        param_1.origin = _258.bspLights[index].origin;
-        param_1.color = _258.bspLights[index].color;
-        param_1.tile = _258.bspLights[index].tile;
+        int index = _249.voxelLightIndices[data.x + i];
+        param_1.origin = _260.bspLights[index].origin;
+        param_1.color = _260.bspLights[index].color;
+        param_1.tile = _260.bspLights[index].tile;
         float3 param_2 = normal;
-        light += decalLight(param_1, param_2, _56, in.inModelPosition);
+        light += decalLight(param_1, param_2, _59, in.inModelPosition);
     }
     spvUnsafeArray<uint4, 4> param_3;
     Light param_5;
-    for (int j = 0; j < _288.numDynamicLights; j++)
+    for (int j = 0; j < _290.numDynamicLights; j++)
     {
-        param_3[0] = _295.activeDynamicLights[0];
-        param_3[1] = _295.activeDynamicLights[1];
-        param_3[2] = _295.activeDynamicLights[2];
-        param_3[3] = _295.activeDynamicLights[3];
+        param_3[0] = _297.activeDynamicLights[0];
+        param_3[1] = _297.activeDynamicLights[1];
+        param_3[2] = _297.activeDynamicLights[2];
+        param_3[3] = _297.activeDynamicLights[3];
         int param_4 = j;
         if (dynamicLightActive(param_3, param_4))
         {
-            param_5.origin = _288.dynamicLights[j].origin;
-            param_5.color = _288.dynamicLights[j].color;
-            param_5.tile = _288.dynamicLights[j].tile;
+            param_5.origin = _290.dynamicLights[j].origin;
+            param_5.color = _290.dynamicLights[j].color;
+            param_5.tile = _290.dynamicLights[j].tile;
             float3 param_6 = normal;
-            light += decalLight(param_5, param_6, _56, in.inModelPosition);
+            light += decalLight(param_5, param_6, _59, in.inModelPosition);
         }
     }
     out.outColor = diffuse * in.inColor;
-    float4 _339 = out.outColor;
-    float3 _341 = _339.xyz * light;
-    out.outColor.x = _341.x;
-    out.outColor.y = _341.y;
-    out.outColor.z = _341.z;
+    float4 _341 = out.outColor;
+    float3 _343 = _341.xyz * light;
+    out.outColor.x = _343.x;
+    out.outColor.y = _343.y;
+    out.outColor.z = _343.z;
     return out;
 }
 

@@ -50,6 +50,7 @@
 #define MAX_BSP_LIGHTS 512
 #define MAX_DYNAMIC_LIGHTS 512
 #define MAX_LIGHTS (MAX_BSP_LIGHTS + MAX_DYNAMIC_LIGHTS)
+#define MAX_DIRECTIONAL_LIGHTS 2
 
 #define CONTENTS_NONE       0x0
 #define CONTENTS_SOLID      0x1
@@ -86,6 +87,27 @@ struct Voxels {
    * @brief Voxel grid size.
    */
   vec4 size;
+};
+
+/**
+ * @brief A directional light, such as the sun. Mirrors the C RenderDirectionalLightUniform.
+ */
+struct DirectionalLight {
+  /**
+   * @brief The direction toward the light (xyz), and the world size of a shadow map texel (w),
+   * or 0 if the light casts no shadows.
+   */
+  vec4 direction;
+
+  /**
+   * @brief The light color (xyz) and intensity (w).
+   */
+  vec4 color;
+
+  /**
+   * @brief The transform from world space to the light's shadow map.
+   */
+  mat4 shadow;
 };
 
 /**
@@ -207,6 +229,16 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
    * @brief Voxel light heatmap mode: 0 is off, 1 flat shades, and 2 tints the diffuse color.
    */
   int drawVoxels;
+
+  /**
+   * @brief The count of directional lights.
+   */
+  int numDirectionalLights;
+
+  /**
+   * @brief The directional lights.
+   */
+  DirectionalLight directionalLights[MAX_DIRECTIONAL_LIGHTS];
 };
 
 #endif // _UNIFORMS_GLSL_

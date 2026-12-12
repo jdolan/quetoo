@@ -607,6 +607,9 @@ static void R_UpdateSubviewScene(const RenderView *view, RenderView *out) {
   memcpy(out->lights, view->lights, view->numLights * sizeof(out->lights[0]));
   out->numLights = view->numLights;
 
+  memcpy(out->directionalLights, view->directionalLights, view->numDirectionalLights * sizeof(out->directionalLights[0]));
+  out->numDirectionalLights = view->numDirectionalLights;
+
   memcpy(out->sprites, view->sprites, view->numSprites * sizeof(out->sprites[0]));
   out->numSprites = view->numSprites;
 

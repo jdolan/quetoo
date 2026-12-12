@@ -39,6 +39,12 @@
     <None Include="..\..\src\client\renderer\shaders\mesh_vs.glsl">
       <Filter>src\shaders</Filter>
     </None>
+    <None Include="..\..\src\client\renderer\shaders\shadow_directional_fs.glsl">
+      <Filter>src\shaders</Filter>
+    </None>
+    <None Include="..\..\src\client\renderer\shaders\shadow_directional_vs.glsl">
+      <Filter>src\shaders</Filter>
+    </None>
     <None Include="..\..\src\client\renderer\shaders\shadow_fs.glsl">
       <Filter>src\shaders</Filter>
     </None>
