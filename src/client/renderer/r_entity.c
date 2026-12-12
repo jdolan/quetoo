@@ -64,8 +64,8 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
   assert(view);
   assert(ent);
 
-  if (view->numEntities == MAX_ENTITIES) {
-    Com_Warn("MAX_ENTITIES\n");
+  if (view->numEntities == MAX_VIEW_ENTITIES) {
+    Com_Warn("MAX_VIEW_ENTITIES\n");
     return NULL;
   }
 

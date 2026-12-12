@@ -2007,6 +2007,12 @@ typedef struct RenderEntity {
 #define MAX_LIGHTS (MAX_BSP_LIGHTS + MAX_DYNAMIC_LIGHTS)
 
 /**
+ * @brief Entities per view. The game's entities are but a few of them: most of a large outdoor
+ * map's are the client game's own, such as its misc_models.
+ */
+#define MAX_VIEW_ENTITIES 8192
+
+/**
  * @brief The maximum number of shadow-caster entity references per frame.
  */
 #define MAX_SHADOW_CASTERS (MAX_ENTITIES * 4)
@@ -2298,7 +2304,7 @@ typedef struct RenderView {
   /**
    * @brief The entities to render for the current frame.
    */
-  RenderEntity entities[MAX_ENTITIES];
+  RenderEntity entities[MAX_VIEW_ENTITIES];
 
   /**
    * @brief The count of entities.
