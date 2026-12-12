@@ -435,6 +435,9 @@
     <ClInclude Include="..\src\game\common\bg_pmove_local.h">
       <Filter>src\game\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\aces\bg_flight.h">
+      <Filter>src\game\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\aces\bg_item.h">
       <Filter>src\game\aces</Filter>
     </ClInclude>

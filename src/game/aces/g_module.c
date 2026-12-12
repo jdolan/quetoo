@@ -46,8 +46,7 @@ static struct {
 static bool installed;
 
 /**
- * @brief Moves the client at the size and speed of a WW1 fighter, so that the scale of the world
- * can be judged. There is no flight model yet: in noClip, the client flies as a spectator does.
+ * @brief Moves the client at the size of a WW1 fighter. A spectator flies at its speed.
  */
 static void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
 
@@ -71,6 +70,13 @@ static void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
 }
 
 /**
+ * @brief An aircraft is seen at the angles it flies at, through any loop or roll.
+ */
+static void G_ClientWorldAngles_Aces(GameClient *cl) {
+  cl->entity->s.angles = cl->angles;
+}
+
+/**
  * @brief Module initialization and hook registration.
  */
 void G_Module_Init(void) {
@@ -82,6 +88,8 @@ void G_Module_Init(void) {
 
     previous.PrepareMove = G_PrepareMove;
     G_PrepareMove = G_PrepareMove_Aces;
+
+    G_ClientWorldAngles = G_ClientWorldAngles_Aces;
   }
 }
 

@@ -1253,9 +1253,9 @@ typedef struct {
   } GameTeam;
 
 /**
- * @brief The default player model
+ * @brief The default player model: in aces, the aircraft they fly.
  */
-#define DEFAULT_USER_MODEL "enforcer"
+#define DEFAULT_USER_MODEL "spad7"
 
 /**
  * @brief The default player skin

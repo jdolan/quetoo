@@ -18,6 +18,9 @@
     <ClInclude Include="..\src\game\game.h">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\aces\bg_flight.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\aces\bg_item.h">
       <Filter>src\aces</Filter>
     </ClInclude>

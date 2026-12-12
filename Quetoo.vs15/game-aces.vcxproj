@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\game\game.h" />
+    <ClInclude Include="..\src\game\aces\bg_flight.h" />
     <ClInclude Include="..\src\game\aces\bg_item.h" />
     <ClInclude Include="..\src\game\aces\g_types.h" />
   </ItemGroup>
