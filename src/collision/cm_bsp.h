@@ -33,8 +33,8 @@
 /**
  * @brief BSP file format limits.
  */
-#define MAX_BSP_ENTITIES_SIZE 0x40000
-#define MAX_BSP_ENTITIES      0x800
+#define MAX_BSP_ENTITIES_SIZE 0x200000
+#define MAX_BSP_ENTITIES      0x2000
 #define MAX_BSP_MATERIALS     0x400
 #define MAX_BSP_PLANES        0x20000
 #define MAX_BSP_BRUSH_SIDES   0x20000
