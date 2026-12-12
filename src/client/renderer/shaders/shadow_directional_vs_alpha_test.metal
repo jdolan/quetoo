@@ -22,7 +22,8 @@ struct DirectionalLight
 {
     float4 direction;
     float4 color;
-    float4x4 shadow;
+    float4 texels;
+    float4x4 shadows[4];
 };
 
 struct uniformsBlock

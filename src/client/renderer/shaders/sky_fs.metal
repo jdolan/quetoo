@@ -87,7 +87,8 @@ struct DirectionalLight
 {
     float4 direction;
     float4 color;
-    float4x4 shadow;
+    float4 texels;
+    float4x4 shadows[4];
 };
 
 struct uniformsBlock
@@ -120,7 +121,7 @@ struct uniformsBlock
     DirectionalLight directionalLights[2];
 };
 
-constant spvUnsafeArray<float, 8> _277 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float, 8> _279 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -143,45 +144,45 @@ float2 directionToAzimuthalEquidistant(thread const float3& direction)
 }
 
 static inline __attribute__((always_inline))
-float2 transformStageUv(thread float2& uv, constant materialBlock& material, constant uniformsBlock& _115)
+float2 transformStageUv(thread float2& uv, constant materialBlock& material, constant uniformsBlock& _117)
 {
     if ((material.flags & 128) == 128)
     {
         float2 center = uv - float2(0.5);
-        float theta = ((float(_115.ticks) * 0.001000000047497451305389404296875) * material.rotate) * 6.283185482025146484375;
+        float theta = ((float(_117.ticks) * 0.001000000047497451305389404296875) * material.rotate) * 6.283185482025146484375;
         center = float2x2(float2(cos(theta), -sin(theta)), float2(sin(theta), cos(theta))) * center;
         uv = center + float2(0.5);
     }
     if ((material.flags & 8) == 8)
     {
-        uv.x += ((material.scroll.x * float(_115.ticks)) * 0.001000000047497451305389404296875);
+        uv.x += ((material.scroll.x * float(_117.ticks)) * 0.001000000047497451305389404296875);
     }
     if ((material.flags & 16) == 16)
     {
-        uv.y += ((material.scroll.y * float(_115.ticks)) * 0.001000000047497451305389404296875);
+        uv.y += ((material.scroll.y * float(_117.ticks)) * 0.001000000047497451305389404296875);
     }
     if ((material.flags & 96) != 0)
     {
         float2 center_1 = uv - float2(0.5);
-        float _199;
+        float _201;
         if ((material.flags & 32) == 32)
         {
-            _199 = material.scale.x;
+            _201 = material.scale.x;
         }
         else
         {
-            _199 = 1.0;
+            _201 = 1.0;
         }
-        float _212;
+        float _214;
         if ((material.flags & 64) == 64)
         {
-            _212 = material.scale.y;
+            _214 = material.scale.y;
         }
         else
         {
-            _212 = 1.0;
+            _214 = 1.0;
         }
-        center_1 /= float2(_199, _212);
+        center_1 /= float2(_201, _214);
         uv = center_1 + float2(0.5);
     }
     return uv;
@@ -197,10 +198,10 @@ float4 sampleMaterialStage(thread const float2& texcoord, constant materialBlock
     return textureStage.sample(textureStageSmplr, texcoord);
 }
 
-fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _115 [[buffer(0)]], constant materialBlock& material [[buffer(1)]], texturecube<float> textureSky [[texture(9)]], texture2d<float> textureStage [[texture(10)]], texture2d<float> textureStageNext [[texture(11)]], sampler textureSkySmplr [[sampler(9)]], sampler textureStageSmplr [[sampler(10)]], sampler textureStageNextSmplr [[sampler(11)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _117 [[buffer(0)]], constant materialBlock& material [[buffer(1)]], texturecube<float> textureSky [[texture(9)]], texture2d<float> textureStage [[texture(10)]], texture2d<float> textureStageNext [[texture(11)]], sampler textureSkySmplr [[sampler(9)]], sampler textureStageSmplr [[sampler(10)]], sampler textureStageNextSmplr [[sampler(11)]])
 {
     main0_out out = {};
-    if (_115.wireframe != 0)
+    if (_117.wireframe != 0)
     {
         out.outColor = float4(1.0);
         return out;
@@ -214,8 +215,8 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _115 
         float3 param = fast::normalize(in.cubemapCoord);
         float2 st = directionToAzimuthalEquidistant(param);
         float2 param_1 = st;
-        float2 _261 = transformStageUv(param_1, material, _115);
-        st = _261;
+        float2 _263 = transformStageUv(param_1, material, _117);
+        st = _263;
         float2 param_2 = st;
         out.outColor = sampleMaterialStage(param_2, material, textureStage, textureStageSmplr, textureStageNext, textureStageNextSmplr) * in.stageColor;
     }

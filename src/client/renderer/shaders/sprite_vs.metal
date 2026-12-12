@@ -63,7 +63,8 @@ struct DirectionalLight
 {
     float4 direction;
     float4 color;
-    float4x4 shadow;
+    float4 texels;
+    float4x4 shadows[4];
 };
 
 struct uniformsBlock
@@ -155,8 +156,8 @@ struct spriteInstancesBlock
     SpriteInstance_1 spriteInstances[1];
 };
 
-constant spvUnsafeArray<float2, 4> _338 = spvUnsafeArray<float2, 4>({ float2(1.0, -1.0), float2(1.0), float2(-1.0, 1.0), float2(-1.0) });
-constant spvUnsafeArray<float2, 4> _373 = spvUnsafeArray<float2, 4>({ float2(0.0), float2(1.0, 0.0), float2(1.0), float2(0.0, 1.0) });
+constant spvUnsafeArray<float2, 4> _339 = spvUnsafeArray<float2, 4>({ float2(1.0, -1.0), float2(1.0), float2(-1.0, 1.0), float2(-1.0) });
+constant spvUnsafeArray<float2, 4> _374 = spvUnsafeArray<float2, 4>({ float2(0.0), float2(1.0, 0.0), float2(1.0), float2(0.0, 1.0) });
 
 struct main0_out
 {
@@ -170,28 +171,28 @@ struct main0_out
 };
 
 static inline __attribute__((always_inline))
-int3 spriteVoxelXyz(thread const float3& position, constant uniformsBlock& _63)
+int3 spriteVoxelXyz(thread const float3& position, constant uniformsBlock& _64)
 {
-    float3 pos = position - _63.voxels.mins.xyz;
+    float3 pos = position - _64.voxels.mins.xyz;
     int3 voxel = int3(floor(pos / float3(32.0)));
-    return clamp(voxel, int3(0), int3(_63.voxels.size.xyz) - int3(1));
+    return clamp(voxel, int3(0), int3(_64.voxels.size.xyz) - int3(1));
 }
 
 static inline __attribute__((always_inline))
-float3 lightColor(thread const Light& l, constant uniformsBlock& _63)
+float3 lightColor(thread const Light& l, constant uniformsBlock& _64)
 {
-    float3 color = (l.color.xyz * l.color.w) * _63.modulate;
+    float3 color = (l.color.xyz * l.color.w) * _64.modulate;
     float luma = dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
-    return mix(float3(luma), color, float3(_63.saturation));
+    return mix(float3(luma), color, float3(_64.saturation));
 }
 
 static inline __attribute__((always_inline))
-float3 spriteLight(thread const Light& light, thread const float3& position, constant uniformsBlock& _63)
+float3 spriteLight(thread const Light& light, thread const float3& position, constant uniformsBlock& _64)
 {
     float dist = distance(light.origin.xyz, position);
     float atten = fast::clamp(1.0 - (dist / light.origin.w), 0.0, 1.0);
     Light param = light;
-    return lightColor(param, _63) * atten;
+    return lightColor(param, _64) * atten;
 }
 
 static inline __attribute__((always_inline))
@@ -201,69 +202,69 @@ bool dynamicLightActive(thread const spvUnsafeArray<uint4, 4>& mask, thread cons
 }
 
 static inline __attribute__((always_inline))
-float3 spriteLighting(thread const float3& position, constant uniformsBlock& _63, const device voxelLightDataBlock& _185, const device bspLightsBlock& _213, const device voxelLightIndicesBlock& _217, const device dynamicLightsBlock& _252, constant spriteLocalsBlock& _259)
+float3 spriteLighting(thread const float3& position, constant uniformsBlock& _64, const device voxelLightDataBlock& _186, const device bspLightsBlock& _214, const device voxelLightIndicesBlock& _218, const device dynamicLightsBlock& _253, constant spriteLocalsBlock& _260)
 {
     float3 diffuse = float3(0.0);
     float3 param = position;
-    int3 voxel = spriteVoxelXyz(param, _63);
-    int index = (((voxel.z * int(_63.voxels.size.y)) + voxel.y) * int(_63.voxels.size.x)) + voxel.x;
-    int2 data = int2(_185.voxelLightDataElements[(index * 2) + 0], _185.voxelLightDataElements[(index * 2) + 1]);
+    int3 voxel = spriteVoxelXyz(param, _64);
+    int index = (((voxel.z * int(_64.voxels.size.y)) + voxel.y) * int(_64.voxels.size.x)) + voxel.x;
+    int2 data = int2(_186.voxelLightDataElements[(index * 2) + 0], _186.voxelLightDataElements[(index * 2) + 1]);
     Light param_1;
     for (int i = 0; i < data.y; i++)
     {
-        int _221 = data.x + i;
-        param_1.origin = _213.bspLights[_217.voxelLightIndices[_221]].origin;
-        param_1.color = _213.bspLights[_217.voxelLightIndices[_221]].color;
-        param_1.tile = _213.bspLights[_217.voxelLightIndices[_221]].tile;
+        int _222 = data.x + i;
+        param_1.origin = _214.bspLights[_218.voxelLightIndices[_222]].origin;
+        param_1.color = _214.bspLights[_218.voxelLightIndices[_222]].color;
+        param_1.tile = _214.bspLights[_218.voxelLightIndices[_222]].tile;
         float3 param_2 = position;
-        diffuse += spriteLight(param_1, param_2, _63);
+        diffuse += spriteLight(param_1, param_2, _64);
     }
     spvUnsafeArray<uint4, 4> param_3;
     Light param_5;
-    for (int j = 0; j < _252.numDynamicLights; j++)
+    for (int j = 0; j < _253.numDynamicLights; j++)
     {
-        param_3[0] = _259.activeDynamicLights[0];
-        param_3[1] = _259.activeDynamicLights[1];
-        param_3[2] = _259.activeDynamicLights[2];
-        param_3[3] = _259.activeDynamicLights[3];
+        param_3[0] = _260.activeDynamicLights[0];
+        param_3[1] = _260.activeDynamicLights[1];
+        param_3[2] = _260.activeDynamicLights[2];
+        param_3[3] = _260.activeDynamicLights[3];
         int param_4 = j;
         if (dynamicLightActive(param_3, param_4))
         {
-            param_5.origin = _252.dynamicLights[j].origin;
-            param_5.color = _252.dynamicLights[j].color;
-            param_5.tile = _252.dynamicLights[j].tile;
+            param_5.origin = _253.dynamicLights[j].origin;
+            param_5.color = _253.dynamicLights[j].color;
+            param_5.tile = _253.dynamicLights[j].tile;
             float3 param_6 = position;
-            diffuse += spriteLight(param_5, param_6, _63);
+            diffuse += spriteLight(param_5, param_6, _64);
         }
     }
     return diffuse;
 }
 
-vertex main0_out main0(constant uniformsBlock& _63 [[buffer(0)]], constant spriteLocalsBlock& _259 [[buffer(1)]], const device bspLightsBlock& _213 [[buffer(2)]], const device dynamicLightsBlock& _252 [[buffer(3)]], const device voxelLightDataBlock& _185 [[buffer(4)]], const device voxelLightIndicesBlock& _217 [[buffer(5)]], const device spriteInstancesBlock& _311 [[buffer(6)]], uint gl_VertexIndex [[vertex_id]])
+vertex main0_out main0(constant uniformsBlock& _64 [[buffer(0)]], constant spriteLocalsBlock& _260 [[buffer(1)]], const device bspLightsBlock& _214 [[buffer(2)]], const device dynamicLightsBlock& _253 [[buffer(3)]], const device voxelLightDataBlock& _186 [[buffer(4)]], const device voxelLightIndicesBlock& _218 [[buffer(5)]], const device spriteInstancesBlock& _312 [[buffer(6)]], uint gl_VertexIndex [[vertex_id]])
 {
     main0_out out = {};
     uint corner = uint(int(gl_VertexIndex)) & 3u;
-    uint _314 = uint(int(gl_VertexIndex)) >> uint(2);
+    uint _315 = uint(int(gl_VertexIndex)) >> uint(2);
     SpriteInstance instance;
-    instance.center = _311.spriteInstances[_314].center;
-    instance.a = _311.spriteInstances[_314].a;
-    instance.b = _311.spriteInstances[_314].b;
-    instance.texcoords = _311.spriteInstances[_314].texcoords;
-    instance.nextTexcoords = _311.spriteInstances[_314].nextTexcoords;
-    instance.color = _311.spriteInstances[_314].color;
-    float2 signs = _338[corner];
+    instance.center = _312.spriteInstances[_315].center;
+    instance.a = _312.spriteInstances[_315].a;
+    instance.b = _312.spriteInstances[_315].b;
+    instance.texcoords = _312.spriteInstances[_315].texcoords;
+    instance.nextTexcoords = _312.spriteInstances[_315].nextTexcoords;
+    instance.color = _312.spriteInstances[_315].color;
+    float2 signs = _339[corner];
     float3 position = (instance.center.xyz + (instance.a.xyz * signs.x)) + (instance.b.xyz * signs.y);
-    out.outDiffusemap = mix(instance.texcoords.xy, instance.texcoords.zw, _373[corner]);
-    out.outNextDiffusemap = mix(instance.nextTexcoords.xy, instance.nextTexcoords.zw, _373[corner]);
+    out.outDiffusemap = mix(instance.texcoords.xy, instance.texcoords.zw, _374[corner]);
+    out.outNextDiffusemap = mix(instance.nextTexcoords.xy, instance.nextTexcoords.zw, _374[corner]);
     out.outColor = instance.color.xyz;
     out.outLerp = instance.center.w;
     out.outLighting = instance.a.w;
     float3 param = position;
-    out.outDiffuse = spriteLighting(param, _63, _185, _213, _217, _252, _259);
-    float4x4 _416 = _63.projection3D * _63.view;
-    float4 _421 = float4(position, 1.0);
-    float4 _422 = _416 * _421;
-    out.gl_Position = _422;
+    out.outDiffuse = spriteLighting(param, _64, _186, _214, _218, _253, _260);
+    float4x4 _417 = _64.projection3D * _64.view;
+    float4 _422 = float4(position, 1.0);
+    float4 _423 = _417 * _422;
+    out.gl_Position = _423;
     return out;
 }
 

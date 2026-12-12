@@ -49,6 +49,7 @@ extern Cvar *r_screenshotFormat;
 extern Cvar *r_shadows;
 extern Cvar *r_shadowQuality;
 extern Cvar *r_shadowTileSize;
+extern Cvar *r_shadowDirectionalDistance;
 extern Cvar *r_shadowDirectionalSize;
 extern Cvar *r_specularity;
 extern Cvar *r_swapInterval;
@@ -152,8 +153,7 @@ typedef struct {
  */
 typedef struct {
   /**
-   * @brief The direction toward the light, and the world size of a shadow map texel, or 0 if
-   * the light casts no shadows.
+   * @brief The direction toward the light.
    */
   Vec4 direction;
 
@@ -163,10 +163,18 @@ typedef struct {
   Vec4 color;
 
   /**
-   * @brief The transform from world space to the light's shadow map.
+   * @brief The world size of a shadow map texel in each cascade, or 0 if the light casts no
+   * shadows.
    */
-  Mat4 shadow;
+  Vec4 texels;
+
+  /**
+   * @brief The transforms from world space to each cascade's shadow map.
+   */
+  Mat4 shadows[DIRECTIONAL_SHADOW_CASCADES];
 } RenderDirectionalLightUniform;
+
+_Static_assert(DIRECTIONAL_SHADOW_CASCADES == 4, "texels holds one cascade per component");
 
 /**
  * @brief The uniforms block type.

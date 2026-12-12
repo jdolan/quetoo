@@ -15,7 +15,8 @@ struct DirectionalLight
 {
     float4 direction;
     float4 color;
-    float4x4 shadow;
+    float4 texels;
+    float4x4 shadows[4];
 };
 
 struct uniformsBlock
@@ -60,14 +61,14 @@ struct main0_in
     float3 inMaxs [[attribute(2)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _36 [[buffer(0)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _38 [[buffer(0)]])
 {
     main0_out out = {};
     float3 position = mix(in.inMins, in.inMaxs, in.inCorner);
-    float4x4 _44 = _36.projection3D * _36.view;
-    float4 _50 = float4(position, 1.0);
-    float4 _51 = _44 * _50;
-    out.gl_Position = _51;
+    float4x4 _46 = _38.projection3D * _38.view;
+    float4 _52 = float4(position, 1.0);
+    float4 _53 = _46 * _52;
+    out.gl_Position = _53;
     return out;
 }
 

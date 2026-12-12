@@ -452,35 +452,43 @@ void fragmentLighting(in CommonVertex v, inout CommonFragment f) {
 
 #if defined(BINDING_SAMPLER_DIRECTIONAL_SHADOWS)
 /**
- * @brief Samples a directional light's shadow map with a 3x3 PCF kernel.
+ * @brief Samples a directional light's shadow map with a 3x3 PCF kernel, in the first, and so the
+ * sharpest, of its cascades that holds the fragment and the kernel.
  * @return The fraction of the fragment that the light reaches.
  */
 float sampleDirectionalShadow(in int index, in DirectionalLight light, in CommonVertex v) {
 
-  const float texel = light.direction.w;
-  if (texel <= 0.0) {
-    return 1.0;
-  }
-
-  // offset along the normal by a texel, so that a lit surface clears its own depth
-  const vec3 position = v.modelPosition + normalize(v.modelNormal) * texel;
-  const vec4 coord = light.shadow * vec4(position, 1.0);
-
-  const vec2 uv = vec2(coord.x * 0.5 + 0.5, 0.5 - coord.y * 0.5);
-  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+  if (light.texels.x <= 0.0) {
     return 1.0;
   }
 
   const vec2 size = 1.0 / vec2(textureSize(textureDirectionalShadows, 0).xy);
+  const vec3 normal = normalize(v.modelNormal);
 
-  float lit = 0.0;
-  for (int x = -1; x <= 1; x++) {
-    for (int y = -1; y <= 1; y++) {
-      lit += texture(textureDirectionalShadows, vec4(uv + vec2(x, y) * size, float(index), coord.z));
+  for (int c = 0; c < DIRECTIONAL_SHADOW_CASCADES; c++) {
+
+    // offset along the normal by a texel, so that a lit surface clears its own depth
+    const vec3 position = v.modelPosition + normal * light.texels[c];
+    const vec4 coord = light.shadows[c] * vec4(position, 1.0);
+
+    const vec2 uv = vec2(coord.x * 0.5 + 0.5, 0.5 - coord.y * 0.5);
+    if (any(lessThan(uv, size * 2.0)) || any(greaterThan(uv, 1.0 - size * 2.0))) {
+      continue;
     }
+
+    const float layer = float(index * DIRECTIONAL_SHADOW_CASCADES + c);
+
+    float lit = 0.0;
+    for (int x = -1; x <= 1; x++) {
+      for (int y = -1; y <= 1; y++) {
+        lit += texture(textureDirectionalShadows, vec4(uv + vec2(x, y) * size, layer, coord.z));
+      }
+    }
+
+    return lit / 9.0;
   }
 
-  return lit / 9.0;
+  return 1.0;
 }
 #endif
 

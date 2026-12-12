@@ -2040,6 +2040,12 @@ typedef struct RenderEntity {
 #define MAX_DIRECTIONAL_LIGHTS 2
 
 /**
+ * @brief The shadow maps of a directional light: each but the last fits a farther slice of the
+ * view, and the last fits the whole world.
+ */
+#define DIRECTIONAL_SHADOW_CASCADES 4
+
+/**
  * @brief Hardware light sources.
  */
 typedef struct {
