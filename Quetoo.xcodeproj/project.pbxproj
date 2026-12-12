@@ -820,6 +820,8 @@
 		CE1643A42FF69B3F00863996 /* mesh_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16439D2FF6962600863996 /* mesh_vs.metal */; };
 		CE1643A52FF69B6100863996 /* shadow_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643A12FF6962600863996 /* shadow_vs.metal */; };
 		CE1643A62FF69B6700863996 /* shadow_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16439F2FF6962600863996 /* shadow_fs.metal */; };
+		ACE5D1000000000000000012 /* shadow_fs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000010 /* shadow_fs_alpha_test.metal */; };
+		ACE5D1000000000000000013 /* shadow_vs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000011 /* shadow_vs_alpha_test.metal */; };
 		CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643A82FF6B48600863996 /* sky_fs.metal */; };
 		CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AA2FF6B48600863996 /* sky_vs.metal */; };
 		CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AE2FF6BBF200863996 /* sprite_fs.metal */; };
@@ -2367,7 +2369,9 @@
 				ACE5D1000000000000000006 /* shadow_directional_vs.metal in CopyFiles */,
 				ACE5D100000000000000000A /* shadow_directional_vs_alpha_test.metal in CopyFiles */,
 				CE1643A62FF69B6700863996 /* shadow_fs.metal in CopyFiles */,
+				ACE5D1000000000000000012 /* shadow_fs_alpha_test.metal in CopyFiles */,
 				CE1643A52FF69B6100863996 /* shadow_vs.metal in CopyFiles */,
+				ACE5D1000000000000000013 /* shadow_vs_alpha_test.metal in CopyFiles */,
 				CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */,
 				CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */,
 				CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */,
@@ -3097,6 +3101,8 @@
 		CE16439D2FF6962600863996 /* mesh_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = mesh_vs.metal; sourceTree = "<group>"; };
 		CE16439F2FF6962600863996 /* shadow_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_fs.metal; sourceTree = "<group>"; };
 		CE1643A12FF6962600863996 /* shadow_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_vs.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000010 /* shadow_fs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_fs_alpha_test.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000011 /* shadow_vs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_vs_alpha_test.metal; sourceTree = "<group>"; };
 		CE1643A82FF6B48600863996 /* sky_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_fs.metal; sourceTree = "<group>"; };
 		CE1643AA2FF6B48600863996 /* sky_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_vs.metal; sourceTree = "<group>"; };
 		CE1643AE2FF6BBF200863996 /* sprite_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_fs.metal; sourceTree = "<group>"; };
@@ -4707,8 +4713,10 @@
 				ACE5D1000000000000000008 /* shadow_directional_vs_alpha_test.metal */,
 				CEF7B4A52ED94FED00B551CA /* shadow_fs.glsl */,
 				CE16439F2FF6962600863996 /* shadow_fs.metal */,
+				ACE5D1000000000000000010 /* shadow_fs_alpha_test.metal */,
 				CEF7B4A62ED94FED00B551CA /* shadow_vs.glsl */,
 				CE1643A12FF6962600863996 /* shadow_vs.metal */,
+				ACE5D1000000000000000011 /* shadow_vs_alpha_test.metal */,
 				CE8FD2FA23D70A1E002FD074 /* sky_fs.glsl */,
 				CE1643A82FF6B48600863996 /* sky_fs.metal */,
 				CE8FD2F923D70A11002FD074 /* sky_vs.glsl */,
