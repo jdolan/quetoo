@@ -78,7 +78,7 @@
  * @brief Protocol limits.
  */
 #define MAX_CLIENTS  64 // this can be increased with minimal effort
-#define MAX_ENTITIES 1024 // this can be increased with minimal effort
+#define MAX_ENTITIES 8192 // entity numbers are uint16_t on the wire
 #define MAX_MODELS   1024 // model and sound indices are uint16_t on the wire
 #define MAX_SOUNDS   1024
 #define MAX_MUSICS   8 // per level

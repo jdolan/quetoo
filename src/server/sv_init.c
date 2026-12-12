@@ -184,7 +184,7 @@ static void Sv_InitClients(void) {
  * @brief Allocates the entity state ring buffer used for delta compression.
  */
 static void Sv_InitEntityState(void) {
-  svs.numEntityStates = PACKET_BACKUP * MAX_ENTITIES;
+  svs.numEntityStates = ENTITY_STATE_BACKUP;
   svs.entityStates = Mem_TagMalloc(sizeof(EntityState) * svs.numEntityStates, MEM_TAG_SERVER);
 }
 

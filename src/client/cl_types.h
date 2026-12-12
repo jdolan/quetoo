@@ -300,12 +300,6 @@ typedef struct {
 } ClientPredictedState;
 
 /**
- * @brief We accumulate a large buffer of entity states for each entity in order to calculate delta compression.
- */
-#define ENTITY_STATE_BACKUP (PACKET_BACKUP * MAX_ENTITIES)
-#define ENTITY_STATE_MASK (ENTITY_STATE_BACKUP - 1)
-
-/**
  * @brief The client structure is cleared at each level load, and is exposed to
  * the client game module to provide access to media and other client state.
  */

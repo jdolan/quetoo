@@ -120,6 +120,11 @@ void Sv_WriteClientFrame(ServerClient *client, NetMessage *msg) {
     // client hasn't gotten a good message through in a long time
     deltaFrame = NULL;
     deltaFrameNum = -1;
+  } else if (svs.nextEntityState - client->frames[client->lastFrame & PACKET_MASK].entityState > ENTITY_STATE_BACKUP - MAX_ENTITIES) {
+    // the ring is shared by every client, and has since overwritten, or may yet overwrite while
+    // the client decodes this frame, the entity states we would delta from
+    deltaFrame = NULL;
+    deltaFrameNum = -1;
   } else {
     // we have a valid message to delta from
     deltaFrame = &client->frames[client->lastFrame & PACKET_MASK];
