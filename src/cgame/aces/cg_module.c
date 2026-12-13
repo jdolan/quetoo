@@ -220,10 +220,12 @@ static float bombScale;
 #define CG_CHASE_HEIGHT 3.5f
 
 /**
- * @brief The near clipping distance, in metres, from the cockpit, which draws its coaming and its
- * instruments at a little more than arm's length.
+ * @brief The near clipping distance, in metres, from the cockpit. The windscreen, the guns' butts
+ * and the coaming are within a hand's breadth of the pilot's eye, and nearer as head tracking leans
+ * him forward, so it is short. Depth is resolved to about a centimetre at 100 m, and a metre at
+ * 1 km, which nothing in the world is layered more finely than.
  */
-#define CG_COCKPIT_NEAR .2f
+#define CG_COCKPIT_NEAR .05f
 
 static Cvar *cg_stickCentering;
 static Cvar *cg_stickRange;
