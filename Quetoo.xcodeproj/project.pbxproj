@@ -423,6 +423,8 @@
 		ACE5000000000000000000B9 /* UpdateViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAD8FB82F93A4990087A850 /* UpdateViewController.c */; };
 		ACE5000000000000000000BA /* bg_item.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000002 /* bg_item.c */; };
 		ACE5D8000000000000000003 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
+		ACE5E0000000000000000003 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000001 /* hud.json */; };
+		ACE5E0000000000000000004 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000002 /* hud.json */; };
 		ACE5000000000000000000BB /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
 		ACE5000000000000000000BC /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
 		ACE5000000000000000000C2 /* cg_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D55E1C5C58C300CD0B13 /* cg_client.c */; };
@@ -2250,6 +2252,26 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		ACE5E0000000000000000005 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/hud/default;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5E0000000000000000003 /* hud.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5E0000000000000000006 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/hud/chrome;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5E0000000000000000004 /* hud.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		0FB222CA4FDE0CA9865D5486 /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -2748,6 +2770,8 @@
 		ACE5D4000000000000000001 /* bg_flight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_flight.h; sourceTree = "<group>"; };
 		ACE500000000000000000002 /* bg_item.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_item.c; sourceTree = "<group>"; };
 		ACE5D8000000000000000001 /* bg_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_flight.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000001 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000002 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
 		ACE5D2000000000000000001 /* bg_pmove.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_pmove.c; sourceTree = "<group>"; };
 		ACE500000000000000000003 /* g_module.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_module.c; sourceTree = "<group>"; };
 		ACE500000000000000000004 /* g_types.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_types.h; sourceTree = "<group>"; };
@@ -4343,8 +4367,42 @@
 			children = (
 				ACE500000000000000000008 /* cg_module.c */,
 				ACE500000000000000000009 /* Makefile.am */,
+				ACE5E000000000000000000A /* ui */,
 			);
 			path = aces;
+			sourceTree = "<group>";
+		};
+		ACE5E000000000000000000A /* ui */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000009 /* hud */,
+			);
+			path = ui;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000009 /* hud */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000008 /* chrome */,
+				ACE5E0000000000000000007 /* default */,
+			);
+			path = hud;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000008 /* chrome */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000002 /* hud.json */,
+			);
+			path = chrome;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000007 /* default */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000001 /* hud.json */,
+			);
+			path = default;
 			sourceTree = "<group>";
 		};
 		C023233C4867F860B4702F9D /* ui */ = {
@@ -6534,6 +6592,8 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = ACE500000000000000000064 /* Build configuration list for PBXNativeTarget "cgame-aces" */;
 			buildPhases = (
+				ACE5E0000000000000000006 /* CopyFiles */,
+				ACE5E0000000000000000005 /* CopyFiles */,
 				ACE500000000000000000068 /* Sources */,
 				ACE5000000000000000000E2 /* Frameworks */,
 				ACE5000000000000000000EA /* Headers */,

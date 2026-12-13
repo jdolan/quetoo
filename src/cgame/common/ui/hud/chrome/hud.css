@@ -604,3 +604,33 @@ VoiceView Text {
   font-style: regular;
   font-size: 16;
 }
+
+/* aces: an aviator's instruments, small, in a row along the bottom, and the scores small */
+
+#hud #instruments {
+  alignment: bottom-center;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  padding-bottom: 20;
+  spacing: 36;
+}
+
+#hud #instruments CounterView,
+#hud #instruments CounterView > .caption,
+#hud #instruments CounterView > .value {
+  alignment: center;
+}
+
+#hud #instruments .caption {
+  font-size: 12;
+}
+
+#hud #instruments .number {
+  font-family: Share Tech Mono;
+  font-style: regular;
+  font-size: 24;
+}
+
+#hud.aces #stats .number {
+  font-size: 22;
+}

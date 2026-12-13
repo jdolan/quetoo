@@ -22,6 +22,8 @@
 #include "cg_local.h"
 #include "bg_flight.h"
 
+#include "CounterView.h"
+
 /**
  * @file
  * @brief Aces flies at the scale of the real world, a unit to a metre. A player flies an aircraft:
@@ -955,6 +957,126 @@ static bool Cg_UsePrediction_Aces(void) {
 
   return previous.UsePrediction();
 }
+
+#define _Class _InstrumentView
+
+/**
+ * @brief The readings an InstrumentView shows.
+ */
+typedef enum {
+  INSTRUMENT_AIRSPEED,
+  INSTRUMENT_HEADING,
+  INSTRUMENT_ALTITUDE,
+  INSTRUMENT_BULLETS,
+  INSTRUMENT_BOMBS,
+} Instrument;
+
+static const EnumName instrumentNames[] = MakeEnumNames(
+  MakeEnumAlias(INSTRUMENT_AIRSPEED, airspeed),
+  MakeEnumAlias(INSTRUMENT_HEADING, heading),
+  MakeEnumAlias(INSTRUMENT_ALTITUDE, altitude),
+  MakeEnumAlias(INSTRUMENT_BULLETS, bullets),
+  MakeEnumAlias(INSTRUMENT_BOMBS, bombs)
+);
+
+typedef struct InstrumentViewInterface InstrumentViewInterface;
+
+/**
+ * @brief A captioned reading of the aircraft in view: its airspeed, its heading, its altitude, or
+ * what it has left to fire. Configured in JSON by `caption` and `instrument`.
+ * @extends CounterView
+ */
+typedef struct {
+  CounterView counterView;
+  InstrumentViewInterface *interface[0];
+  Instrument instrument;
+} InstrumentView;
+
+struct InstrumentViewInterface {
+  CounterViewInterface counterViewInterface;
+};
+
+Class *_InstrumentView(void);
+
+static void InstrumentView_awakeWithDictionary(View *self, const Dictionary *dictionary) {
+
+  super(View, self, awakeWithDictionary, dictionary);
+
+  InstrumentView *this = (InstrumentView *) self;
+
+  const Inlet inlets[] = MakeInlets(
+    MakeInlet("instrument", InletTypeEnum, &this->instrument, (ident) instrumentNames)
+  );
+
+  $(self, bind, inlets, dictionary);
+}
+
+static View *InstrumentView_init(View *self) {
+  return (View *) $((CounterView *) self, initWithCaption, NULL, COUNTER_VIEW_NO_STAT);
+}
+
+/**
+ * @brief Reads the instrument: the airspeed in km/h, the compass heading in degrees from north,
+ * the altitude in metres, or the bullets or the bombs left.
+ */
+static const char *InstrumentView_textForFrame(CounterView *self, const ClientFrame *frame) {
+
+  const InstrumentView *this = (InstrumentView *) self;
+  const PlayerState *ps = &frame->ps;
+
+  if (ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE]) {
+    return " ";
+  }
+
+  switch (this->instrument) {
+    case INSTRUMENT_AIRSPEED:
+      snprintf(self->text, sizeof(self->text), "%d km/h", (int32_t) lroundf(Vec3_Length(ps->pmState.velocity) * 3.6f));
+      break;
+    case INSTRUMENT_HEADING: {
+      const int32_t heading = (int32_t) lroundf(90.f - ps->pmState.viewAngles.y);
+      snprintf(self->text, sizeof(self->text), "%03d", ((heading % 360) + 360) % 360);
+      break;
+    }
+    case INSTRUMENT_ALTITUDE:
+      snprintf(self->text, sizeof(self->text), "%d m", (int32_t) lroundf(ps->pmState.origin.z));
+      break;
+    case INSTRUMENT_BULLETS:
+      snprintf(self->text, sizeof(self->text), "%d", ps->inventory[AMMO_BULLETS]);
+      break;
+    case INSTRUMENT_BOMBS:
+      snprintf(self->text, sizeof(self->text), "%d", ps->inventory[AMMO_BOMBS]);
+      break;
+  }
+
+  return self->text;
+}
+
+static void InstrumentView_initialize(Class *clazz) {
+
+  ((ViewInterface *) clazz->interface)->awakeWithDictionary = InstrumentView_awakeWithDictionary;
+  ((ViewInterface *) clazz->interface)->init = InstrumentView_init;
+
+  ((CounterViewInterface *) clazz->interface)->textForFrame = InstrumentView_textForFrame;
+}
+
+Class *_InstrumentView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "InstrumentView",
+      .superclass = _CounterView(),
+      .instanceSize = sizeof(InstrumentView),
+      .interfaceSize = sizeof(InstrumentViewInterface),
+      .initialize = InstrumentView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
 
 /**
  * @brief Installs the flight controls, the aircraft, and the cockpit and chase cameras.
