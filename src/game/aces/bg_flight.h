@@ -178,12 +178,27 @@ typedef enum {
 /**
  * @brief The boxes an aircraft's parts may be described by.
  */
-#define MAX_AIRCRAFT_HIT_BOXES 12
+#define MAX_AIRCRAFT_HIT_BOXES 20
 
 /**
- * @brief The points of an aircraft that may strike the world: its nose, its wingtips and its tail.
+ * @brief The points of an aircraft that may strike the world: its noses, its wingtips and its tail.
  */
-#define MAX_AIRCRAFT_EXTREMITIES 24
+#define MAX_AIRCRAFT_EXTREMITIES 48
+
+/**
+ * @brief The propellers an aircraft may have.
+ */
+#define MAX_AIRCRAFT_PROPELLERS 3
+
+/**
+ * @brief A propeller: its model, in its aircraft's directory, without its extension; its hub, which
+ * it spins about; and the way it turns, 1 or -1.
+ */
+typedef struct {
+  const char *model;
+  Vec3 hub;
+  float spin;
+} PMovePropeller;
 
 /**
  * @brief An aircraft: the spec sheet the flight model is fitted to, its parts, and the
@@ -291,9 +306,11 @@ typedef struct {
   float crashSpeed;
 
   /**
-   * @brief Its propeller's hub, which it spins about.
+   * @brief Its propellers, one on each of its engines. Its engines are as one: together they make
+   * its power, at one speed.
    */
-  Vec3 hub;
+  PMovePropeller propellers[MAX_AIRCRAFT_PROPELLERS];
+  int32_t numPropellers;
 
   /**
    * @brief Its guns' muzzles.
@@ -339,8 +356,8 @@ typedef struct {
   float radius;
 
   /**
-   * @brief The corners of its parts that reach farthest, its wingtips and its tail, and its
-   * propeller's hub, which strike the world before the rest of it. Solved from its parts.
+   * @brief The corners of its parts that reach farthest, its noses, its wingtips and its tail, and
+   * its propellers' hubs, which strike the world before the rest of it. Solved from its parts.
    */
   Vec3 extremities[MAX_AIRCRAFT_EXTREMITIES];
   int32_t numExtremities;

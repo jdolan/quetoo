@@ -58,7 +58,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 35.f,
     .gLimit = 6.f,
     .crashSpeed = 4.f,
-    .hub = { { 2.953f, 0.f, .129f } },
+    .propellers = { { "propeller", { { 2.953f, 0.f, .129f } }, 1.f } },
+    .numPropellers = 1,
     .guns = { { { 2.25f, -.12f, .45f } } },
     .numGuns = 1,
     .hitBoxes = {
@@ -100,7 +101,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 50.f,
     .gLimit = 6.f,
     .crashSpeed = 4.f,
-    .hub = { { 2.834f, .003f, .073f } },
+    .propellers = { { "propeller", { { 2.834f, .003f, .073f } }, 1.f } },
+    .numPropellers = 1,
     .guns = { { { 2.23f, .15f, .63f } }, { { 2.23f, -.15f, .63f } } },
     .numGuns = 2,
     .hitBoxes = {
@@ -143,7 +145,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 45.f,
     .gLimit = 5.f,
     .crashSpeed = 4.f,
-    .hub = { { 3.504f, 0.f, .141f } },
+    .propellers = { { "propeller", { { 3.504f, 0.f, .141f } }, 1.f } },
+    .numPropellers = 1,
     .guns = { { { 3.16f, -.05f, .73f } } },
     .numGuns = 1,
     .hitBoxes = {
@@ -186,7 +189,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 30.f,
     .gLimit = 4.5f,
     .crashSpeed = 3.5f,
-    .hub = { { 3.745f, 0.f, .213f } },
+    .propellers = { { "propeller", { { 3.745f, 0.f, .213f } }, 1.f } },
+    .numPropellers = 1,
     .numGuns = 0,
     .hitBoxes = {
       { { { 1.586f, -.32f, -.146f } }, { { 2.286f, .32f, .958f } } },
@@ -255,15 +259,21 @@ static void Pm_AddExtremity(PMoveAircraft *a, const Vec3 point) {
 }
 
 /**
- * @brief Solves the aircraft's reach from its parts: the farthest any corner of their boxes is from
- * its middle; and its extremities: its propeller's hub, the corners at its wingtips, and the
- * corners at its tail.
+ * @brief Solves the aircraft's reach from its parts: the farthest any corner of their boxes, or any
+ * of its propellers' hubs, is from its middle; and its extremities: its hubs, and the corners at its
+ * wingtips, its nose and its tail.
  */
 static void Pm_InitAircraftReach(PMoveAircraft *a) {
 
-  float span = 0.f, tail = 0.f;
+  float span = 0.f, nose = 0.f, tail = 0.f;
 
-  a->radius = Vec3_Length(a->hub);
+  a->radius = 0.f;
+  a->numExtremities = 0;
+
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    a->radius = Maxf(a->radius, Vec3_Length(a->propellers[i].hub));
+    Pm_AddExtremity(a, a->propellers[i].hub);
+  }
 
   for (int32_t i = 0; i < a->numHitBoxes; i++) {
     Vec3 corners[8];
@@ -272,20 +282,19 @@ static void Pm_InitAircraftReach(PMoveAircraft *a) {
     for (size_t j = 0; j < lengthof(corners); j++) {
       a->radius = Maxf(a->radius, Vec3_Length(corners[j]));
       span = Maxf(span, fabsf(corners[j].y));
+      nose = Maxf(nose, corners[j].x);
       tail = Minf(tail, corners[j].x);
     }
   }
-
-  a->numExtremities = 0;
-  Pm_AddExtremity(a, a->hub);
 
   for (int32_t i = 0; i < a->numHitBoxes; i++) {
     Vec3 corners[8];
     Box3_ToPoints(a->hitBoxes[i], corners);
 
     for (size_t j = 0; j < lengthof(corners); j++) {
-      if (fabsf(corners[j].y) > span - .01f || corners[j].x < tail + .01f) {
-        Pm_AddExtremity(a, corners[j]);
+      const Vec3 c = corners[j];
+      if (fabsf(c.y) > span - .01f || c.x > nose - .01f || c.x < tail + .01f) {
+        Pm_AddExtremity(a, c);
       }
     }
   }

@@ -41,7 +41,8 @@
 /**
  * @brief Each aircraft's airframe and propeller, which spins about its hub.
  */
-static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT], *propellerModels[CG_MAX_AIRCRAFT];
+static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT];
+static const RenderModel *propellerModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
 
 /**
  * @brief The rate at which the throttle opens and closes, in its travel per second.
@@ -814,22 +815,43 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   Vec3 forward, right, up;
   Vec3_Vectors(e.angles, &forward, &right, &up);
 
-  // the engine sits just behind the propeller's hub
-  Vec3 engine = Vec3_Fmaf(e.origin, a->hub.x - .8f, forward);
-  engine = Vec3_Fmaf(engine, -a->hub.y, right);
-  engine = Vec3_Fmaf(engine, a->hub.z, up);
+  // each engine smokes and burns from its own part, and the first sounds for them all
+  bool sounded = false;
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] != PM_ZONE_ENGINE) {
+      continue;
+    }
 
-  Cg_EngineTrail(ent, engine);
-  Cg_EngineSound(ent, index, engine, rpm, power);
+    const Vec3 c = Box3_Center(a->hitBoxes[i]);
 
-  if (propellerModels[index]) {
+    Vec3 engine = Vec3_Fmaf(e.origin, c.x, forward);
+    engine = Vec3_Fmaf(engine, -c.y, right);
+    engine = Vec3_Fmaf(engine, c.z, up);
 
-    e.model = propellerModels[index];
-    e.origin = Vec3_Fmaf(e.origin, a->hub.x, forward);
-    e.origin = Vec3_Fmaf(e.origin, -a->hub.y, right);
-    e.origin = Vec3_Fmaf(e.origin, a->hub.z, up);
+    Cg_EngineTrail(ent, engine);
 
-    e.angles.z += fmodf(cgi.client->unclampedTime / 1000.f * rpm * 6.f, 360.f);
+    if (!sounded) {
+      Cg_EngineSound(ent, index, engine, rpm, power);
+      sounded = true;
+    }
+  }
+
+  const Vec3 origin = e.origin, angles = e.angles;
+
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    const PMovePropeller *propeller = &a->propellers[i];
+
+    if (!propellerModels[index][i]) {
+      continue;
+    }
+
+    e.model = propellerModels[index][i];
+    e.origin = Vec3_Fmaf(origin, propeller->hub.x, forward);
+    e.origin = Vec3_Fmaf(e.origin, -propeller->hub.y, right);
+    e.origin = Vec3_Fmaf(e.origin, propeller->hub.z, up);
+
+    e.angles = angles;
+    e.angles.z += propeller->spin * fmodf(cgi.client->unclampedTime / 1000.f * rpm * 6.f, 360.f);
 
     cgi.AddEntity(cgi.view, &e);
   }
@@ -854,7 +876,13 @@ static void Cg_MediaDidLoad_Aces(void) {
       Cg_Warn("Aircraft %s has no eye in its model.cfg, so its cockpit is its middle\n", name);
     }
 
-    propellerModels[i] = cgi.LoadModel(va("models/aircraft/%s/propeller.obj", name));
+    for (int32_t j = 0; j < Pm_Aircraft(i)->numPropellers; j++) {
+      const char *model = Pm_Aircraft(i)->propellers[j].model;
+      propellerModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", name, model));
+      if (!propellerModels[i][j]) {
+        Cg_Warn("Failed to load %s's %s\n", name, model);
+      }
+    }
   }
 
   numBullets = 0;
