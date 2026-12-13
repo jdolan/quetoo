@@ -464,15 +464,11 @@ float sampleDirectionalShadow(in int index, in DirectionalLight light, in Common
 
   const vec2 size = 1.0 / vec2(textureSize(textureDirectionalShadows, 0).xy);
   const vec3 normal = normalize(v.modelNormal);
-  const float cosine = dot(normal, normalize(light.direction.xyz));
 
   for (int c = 0; c < DIRECTIONAL_SHADOW_CASCADES; c++) {
 
-    // offset along the normal, so that a lit surface clears its own depth: by half a texel facing
-    // the light, and by up to two at a glancing angle, where the kernel's outer taps, a texel
-    // away across the surface, fall farthest from the fragment's plane
-    const float sine = sqrt(clamp(1.0 - cosine * cosine, 0.0, 1.0));
-    const vec3 position = v.modelPosition + normal * light.texels[c] * (0.5 + 1.5 * sine);
+    // offset along the normal by a texel, so that a lit surface clears its own depth
+    const vec3 position = v.modelPosition + normal * light.texels[c];
     const vec4 coord = light.shadows[c] * vec4(position, 1.0);
 
     const vec2 uv = vec2(coord.x * 0.5 + 0.5, 0.5 - coord.y * 0.5);
