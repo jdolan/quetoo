@@ -202,7 +202,7 @@ terrainfu heights.png ... \
   | sceneryfu --scatter models/mapobjects/pine/pine.obj --game target/aces --count 1200 \
       --height 15 25 --clusters 6 --cluster-radius 100 400 --cluster-share 0.7 --margin 50 \
       --keep-out 3600 -300 80 --seed 1 \
-  | sceneryfu --include hand.map -o aces-box.map
+  | sceneryfu --include hand.map -o cappy.map
 ```
 
 The ground is found from the map itself. A vertical ray at each point meets the world's brushes,
@@ -239,12 +239,12 @@ rivers. Only G is read yet; R and B are reserved for roads and rivers, to keep s
 Generates a 16 bit grayscale heightmap from fractal noise, for terrainfu. It writes the PNG with Pillow.
 
 ```sh
-heightfu --preset farmland --size 16224 --pixels 1024 aces-box-heightmap.png
+heightfu --preset farmland --size 16224 --pixels 1024 cappy-heightmap.png
 ```
 
 The land is fractal value noise, and a few valleys meander across it along the warped zero contours
 of a broader noise. A preset holds the land's shape and its seed; `farmland`, the rolling country of
-aces-box, is the only one yet. Wavelengths are measured across `--size`, the terrain's extent, so a
+cappy, is the only one yet. Wavelengths are measured across `--size`, the terrain's extent, so a
 larger image is the same land in finer detail. Black is the lowest ground and white the highest:
 terrainfu's `--z-range` sets the heights they stand for.
 

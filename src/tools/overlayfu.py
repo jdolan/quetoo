@@ -24,7 +24,7 @@ import sys
 import numpy as np
 
 PRESETS = {
-  # the rolling, wooded farmland of the Western Front, as in aces-box
+  # the rolling, wooded farmland of the Western Front, as in cappy
   "farmland": {
     "seed": 1916,
     "rivers_area": 20e6,  # the land a river drains, in square units, before it shows

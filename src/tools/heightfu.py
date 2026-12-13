@@ -20,7 +20,7 @@ import sys
 from array import array
 
 PRESETS = {
-  # rolling farmland cut by a few river valleys, as in aces-box
+  # rolling farmland cut by a few river valleys, as in cappy
   "farmland": {
     "seed": 1915,
     "land": (8000, 4000, 2000, 1000, 500, 250),
