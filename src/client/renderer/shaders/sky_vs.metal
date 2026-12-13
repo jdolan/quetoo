@@ -68,6 +68,8 @@ struct uniformsBlock
     float4x4 skyProjection;
     float4x4 lightProjection;
     Voxels voxels;
+    float4 fogColor;
+    float4 fogParams;
     float2 depthRange;
     int viewType;
     int ticks;

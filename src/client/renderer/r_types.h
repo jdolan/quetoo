@@ -2320,6 +2320,20 @@ typedef struct RenderView {
   Vec3 ambient;
 
   /**
+   * @brief The fog the view sees through: its color, and the distances, in units, at which it
+   * begins and at which it hides everything. No fog is drawn unless the far distance is beyond the
+   * near one.
+   */
+  Vec3 fogColor;
+  float fogNear, fogFar;
+
+  /**
+   * @brief The elevation, in degrees, to which the fog hazes the sky above the horizon, so that the
+   * fogged distance meets the sky in the fog's color.
+   */
+  float fogHaze;
+
+  /**
    * @brief The entities to render for the current frame.
    */
   RenderEntity entities[MAX_VIEW_ENTITIES];

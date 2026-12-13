@@ -239,6 +239,8 @@ void main(void) {
     outColor.rgb *= (fragment.ambient + fragment.diffuse);
     outColor.rgb += fragment.specular;
 
+    outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist));
+
   } else {
 
     // a `portal` or `reflect` stage draws the subview its face shows, in place of a texture.
@@ -329,6 +331,9 @@ void main(void) {
     if ((material.flags & STAGE_EMISSIVE) == STAGE_EMISSIVE) {
       outColor.rgb += fragment.diffuseSample.rgb * material.emissive;
     }
+
+    // a stage is drawn over the fogged base, so the fog takes its part rather than tinting it
+    outColor.rgb *= 1.0 - fogFactor(fragment.viewDist);
   }
 
   if (drawVoxels == 1) {

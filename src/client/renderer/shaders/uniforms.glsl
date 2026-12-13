@@ -151,6 +151,17 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
   Voxels voxels;
 
   /**
+   * @brief The fog's color, its alpha 1 when there is fog, and 0 when there is none.
+   */
+  vec4 fogColor;
+
+  /**
+   * @brief The distances at which the fog begins and hides everything, and the sine of the
+   * elevation to which it hazes the sky.
+   */
+  vec4 fogParams;
+
+  /**
    * @brief View depth range in world units.
    */
   vec2 depthRange;
@@ -246,5 +257,20 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
    */
   DirectionalLight directionalLights[MAX_DIRECTIONAL_LIGHTS];
 };
+
+/**
+ * @return How much of the fog lies between the eye and a point at the distance, from 0 to 1.
+ */
+float fogFactor(in float dist) {
+  return fogColor.a * smoothstep(fogParams.x, max(fogParams.y, fogParams.x + 1.0), dist);
+}
+
+/**
+ * @return How much the fog hazes the sky in the direction: all of it at and below the horizon,
+ * and none above the haze's elevation.
+ */
+float hazeFactor(in vec3 dir) {
+  return fogColor.a * (1.0 - smoothstep(0.0, max(fogParams.z, 0.001), normalize(dir).z));
+}
 
 #endif // _UNIFORMS_GLSL_

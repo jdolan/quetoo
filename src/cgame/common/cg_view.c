@@ -623,6 +623,25 @@ static void Cg_UpdateAmbient(void) {
 }
 
 /**
+ * @brief Updates the view's fog from the worldspawn entity definition: `fog_color`, `fog_near`
+ * and `fog_far`, and `fog_haze`, the elevation in degrees to which it hazes the sky, 8 if unset.
+ */
+static void Cg_UpdateFog(void) {
+
+  const Entity *worldspawn = editor->value
+  ? cgameEditor.entities[0].def
+  : cgi.WorldModel()->bsp->collision->entities[0];
+
+  const Entity *color = cgi.EntityValue(worldspawn, "fog_color");
+  const Entity *haze = cgi.EntityValue(worldspawn, "fog_haze");
+
+  cgi.view->fogColor = (color->parsed & ENTITY_VEC3) ? color->vec3 : Vec3_One();
+  cgi.view->fogNear = cgi.EntityValue(worldspawn, "fog_near")->value;
+  cgi.view->fogFar = cgi.EntityValue(worldspawn, "fog_far")->value;
+  cgi.view->fogHaze = (haze->parsed & ENTITY_FLOAT) ? haze->value : 8.f;
+}
+
+/**
  * @brief Updates the view origin, angles, and field of view.
  */
 void Cg_PrepareView(const ClientFrame *frame) {
@@ -663,6 +682,7 @@ void Cg_PrepareView(const ClientFrame *frame) {
   Cg_UpdateBob(ps1);
 
   Cg_UpdateAmbient();
+  Cg_UpdateFog();
 
   cgi.view->contents = cgi.PointContents(cgi.view->origin);
 

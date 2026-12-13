@@ -43,6 +43,7 @@ layout (location = 2) in vec3 inColor;
 layout (location = 3) in float inLerp;
 layout (location = 4) in float inLighting;
 layout (location = 5) in vec3 inDiffuse;
+layout (location = 6) in float inFog;
 
 layout (location = 0) out vec4 outColor;
 
@@ -65,4 +66,7 @@ void main(void) {
   float softness = viewType == VIEW_SUBVIEW ? 1.0 : soften();
 
   outColor = vec4(textureColor * color * softness, 1.0);
+
+  // sprites add their light, so the fog takes its part
+  outColor.rgb *= 1.0 - inFog;
 }

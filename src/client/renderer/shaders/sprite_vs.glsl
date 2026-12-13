@@ -86,6 +86,7 @@ layout (location = 2) out vec3 outColor;
 layout (location = 3) out float outLerp;
 layout (location = 4) out float outLighting;
 layout (location = 5) out vec3 outDiffuse;
+layout (location = 6) out float outFog;
 
 invariant gl_Position;
 
@@ -151,4 +152,6 @@ void main(void) {
   outDiffuse = spriteLighting(position);
 
   gl_Position = projection3D * view * vec4(position, 1.0);
+
+  outFog = fogFactor(length((view * vec4(position, 1.0)).xyz));
 }

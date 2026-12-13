@@ -29,6 +29,8 @@ struct uniformsBlock
     float4x4 skyProjection;
     float4x4 lightProjection;
     Voxels voxels;
+    float4 fogColor;
+    float4 fogParams;
     float2 depthRange;
     int viewType;
     int ticks;
@@ -64,6 +66,7 @@ struct main0_in
     float inLerp [[user(locn3)]];
     float inLighting [[user(locn4)]];
     float3 inDiffuse [[user(locn5)]];
+    float inFog [[user(locn6)]];
 };
 
 static inline __attribute__((always_inline))
@@ -101,6 +104,11 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _31 [
     }
     float softness = _136;
     out.outColor = float4((textureColor * color) * softness, 1.0);
+    float4 _156 = out.outColor;
+    float3 _158 = _156.xyz * (1.0 - in.inFog);
+    out.outColor.x = _158.x;
+    out.outColor.y = _158.y;
+    out.outColor.z = _158.z;
     return out;
 }
 

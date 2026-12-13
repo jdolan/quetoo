@@ -191,6 +191,10 @@ void R_UpdateUniforms(const RenderView *view) {
     out->viewType = view->type;
     out->ticks = view->ticks;
     out->ambient = Vec3_Scale(view->ambient, r_ambient->value);
+
+    const bool fog = view->fogFar > view->fogNear;
+    out->fogColor = Vec3_ToVec4(view->fogColor, fog ? 1.f : 0.f);
+    out->fogParams = MakeVec4(view->fogNear, view->fogFar, sinf(Radians(view->fogHaze)), 0.f);
     out->modulate = r_modulate->value;
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;

@@ -216,6 +216,17 @@ typedef struct {
     RenderVoxels voxels;
 
     /**
+     * @brief The fog's color, its alpha 1 when there is fog and 0 when there is none.
+     */
+    Vec4 fogColor;
+
+    /**
+     * @brief The distances at which the fog begins and hides everything, and the sine of the
+     * elevation to which it hazes the sky.
+     */
+    Vec4 fogParams;
+
+    /**
      * @brief The depth range (near, far) in world units.
      */
     Vec2 depthRange;

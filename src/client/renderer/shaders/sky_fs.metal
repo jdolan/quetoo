@@ -44,6 +44,54 @@ struct spvUnsafeArray
     }
 };
 
+struct Voxels
+{
+    float4 mins;
+    float4 maxs;
+    float4 viewCoordinate;
+    float4 size;
+};
+
+struct DirectionalLight
+{
+    float4 direction;
+    float4 color;
+    float4 texels;
+    float4x4 shadows[4];
+};
+
+struct uniformsBlock
+{
+    int4 viewport;
+    float4x4 projection3D;
+    float4x4 view;
+    float4x4 skyProjection;
+    float4x4 lightProjection;
+    Voxels voxels;
+    float4 fogColor;
+    float4 fogParams;
+    float2 depthRange;
+    int viewType;
+    int ticks;
+    packed_float3 ambient;
+    float modulate;
+    float saturation;
+    float caustics;
+    float ambientOcclusion;
+    float lightingDistance;
+    int shadowSamples;
+    int parallaxShadow;
+    float parallaxSamples;
+    float parallaxShadowSamples;
+    int parallaxRefineSteps;
+    int editor;
+    int developer;
+    int wireframe;
+    int drawVoxels;
+    int numDirectionalLights;
+    DirectionalLight directionalLights[2];
+};
+
 struct materialBlock
 {
     float4 color;
@@ -75,53 +123,7 @@ struct materialBlock
     float padding3;
 };
 
-struct Voxels
-{
-    float4 mins;
-    float4 maxs;
-    float4 viewCoordinate;
-    float4 size;
-};
-
-struct DirectionalLight
-{
-    float4 direction;
-    float4 color;
-    float4 texels;
-    float4x4 shadows[4];
-};
-
-struct uniformsBlock
-{
-    int4 viewport;
-    float4x4 projection3D;
-    float4x4 view;
-    float4x4 skyProjection;
-    float4x4 lightProjection;
-    Voxels voxels;
-    float2 depthRange;
-    int viewType;
-    int ticks;
-    packed_float3 ambient;
-    float modulate;
-    float saturation;
-    float caustics;
-    float ambientOcclusion;
-    float lightingDistance;
-    int shadowSamples;
-    int parallaxShadow;
-    float parallaxSamples;
-    float parallaxShadowSamples;
-    int parallaxRefineSteps;
-    int editor;
-    int developer;
-    int wireframe;
-    int drawVoxels;
-    int numDirectionalLights;
-    DirectionalLight directionalLights[2];
-};
-
-constant spvUnsafeArray<float, 8> _279 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float, 8> _331 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -135,6 +137,12 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
+float hazeFactor(thread const float3& dir, constant uniformsBlock& _40)
+{
+    return _40.fogColor.w * (1.0 - smoothstep(0.0, fast::max(_40.fogParams.z, 0.001000000047497451305389404296875), fast::normalize(dir).z));
+}
+
+static inline __attribute__((always_inline))
 float2 directionToAzimuthalEquidistant(thread const float3& direction)
 {
     float theta = acos(fast::clamp(direction.z, -1.0, 1.0));
@@ -144,45 +152,45 @@ float2 directionToAzimuthalEquidistant(thread const float3& direction)
 }
 
 static inline __attribute__((always_inline))
-float2 transformStageUv(thread float2& uv, constant materialBlock& material, constant uniformsBlock& _117)
+float2 transformStageUv(thread float2& uv, constant uniformsBlock& _40, constant materialBlock& material)
 {
     if ((material.flags & 128) == 128)
     {
         float2 center = uv - float2(0.5);
-        float theta = ((float(_117.ticks) * 0.001000000047497451305389404296875) * material.rotate) * 6.283185482025146484375;
+        float theta = ((float(_40.ticks) * 0.001000000047497451305389404296875) * material.rotate) * 6.283185482025146484375;
         center = float2x2(float2(cos(theta), -sin(theta)), float2(sin(theta), cos(theta))) * center;
         uv = center + float2(0.5);
     }
     if ((material.flags & 8) == 8)
     {
-        uv.x += ((material.scroll.x * float(_117.ticks)) * 0.001000000047497451305389404296875);
+        uv.x += ((material.scroll.x * float(_40.ticks)) * 0.001000000047497451305389404296875);
     }
     if ((material.flags & 16) == 16)
     {
-        uv.y += ((material.scroll.y * float(_117.ticks)) * 0.001000000047497451305389404296875);
+        uv.y += ((material.scroll.y * float(_40.ticks)) * 0.001000000047497451305389404296875);
     }
     if ((material.flags & 96) != 0)
     {
         float2 center_1 = uv - float2(0.5);
-        float _201;
+        float _222;
         if ((material.flags & 32) == 32)
         {
-            _201 = material.scale.x;
+            _222 = material.scale.x;
         }
         else
         {
-            _201 = 1.0;
+            _222 = 1.0;
         }
-        float _214;
+        float _235;
         if ((material.flags & 64) == 64)
         {
-            _214 = material.scale.y;
+            _235 = material.scale.y;
         }
         else
         {
-            _214 = 1.0;
+            _235 = 1.0;
         }
-        center_1 /= float2(_201, _214);
+        center_1 /= float2(_222, _235);
         uv = center_1 + float2(0.5);
     }
     return uv;
@@ -198,10 +206,10 @@ float4 sampleMaterialStage(thread const float2& texcoord, constant materialBlock
     return textureStage.sample(textureStageSmplr, texcoord);
 }
 
-fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _117 [[buffer(0)]], constant materialBlock& material [[buffer(1)]], texturecube<float> textureSky [[texture(9)]], texture2d<float> textureStage [[texture(10)]], texture2d<float> textureStageNext [[texture(11)]], sampler textureSkySmplr [[sampler(9)]], sampler textureStageSmplr [[sampler(10)]], sampler textureStageNextSmplr [[sampler(11)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _40 [[buffer(0)]], constant materialBlock& material [[buffer(1)]], texturecube<float> textureSky [[texture(9)]], texture2d<float> textureStage [[texture(10)]], texture2d<float> textureStageNext [[texture(11)]], sampler textureSkySmplr [[sampler(9)]], sampler textureStageSmplr [[sampler(10)]], sampler textureStageNextSmplr [[sampler(11)]])
 {
     main0_out out = {};
-    if (_117.wireframe != 0)
+    if (_40.wireframe != 0)
     {
         out.outColor = float4(1.0);
         return out;
@@ -209,16 +217,28 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _117 
     if (material.flags == 0)
     {
         out.outColor = textureSky.sample(textureSkySmplr, fast::normalize(in.cubemapCoord));
+        float4 _276 = out.outColor;
+        float3 param = in.cubemapCoord;
+        float3 _286 = mix(_276.xyz, _40.fogColor.xyz, float3(hazeFactor(param, _40)));
+        out.outColor.x = _286.x;
+        out.outColor.y = _286.y;
+        out.outColor.z = _286.z;
     }
     else
     {
-        float3 param = fast::normalize(in.cubemapCoord);
-        float2 st = directionToAzimuthalEquidistant(param);
-        float2 param_1 = st;
-        float2 _263 = transformStageUv(param_1, material, _117);
-        st = _263;
+        float3 param_1 = fast::normalize(in.cubemapCoord);
+        float2 st = directionToAzimuthalEquidistant(param_1);
         float2 param_2 = st;
-        out.outColor = sampleMaterialStage(param_2, material, textureStage, textureStageSmplr, textureStageNext, textureStageNextSmplr) * in.stageColor;
+        float2 _302 = transformStageUv(param_2, _40, material);
+        st = _302;
+        float2 param_3 = st;
+        out.outColor = sampleMaterialStage(param_3, material, textureStage, textureStageSmplr, textureStageNext, textureStageNextSmplr) * in.stageColor;
+        float3 param_4 = in.cubemapCoord;
+        float4 _314 = out.outColor;
+        float3 _316 = _314.xyz * (1.0 - hazeFactor(param_4, _40));
+        out.outColor.x = _316.x;
+        out.outColor.y = _316.y;
+        out.outColor.z = _316.z;
     }
     return out;
 }

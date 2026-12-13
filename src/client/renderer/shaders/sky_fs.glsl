@@ -96,6 +96,7 @@ void main(void) {
   if (material.flags == STAGE_NONE) {
 
     outColor = texture(textureSky, normalize(cubemapCoord));
+    outColor.rgb = mix(outColor.rgb, fogColor.rgb, hazeFactor(cubemapCoord));
 
   } else {
 
@@ -103,5 +104,6 @@ void main(void) {
     st = transformStageUv(st);
 
     outColor = sampleMaterialStage(st) * stageColor;
+    outColor.rgb *= 1.0 - hazeFactor(cubemapCoord);
   }
 }
