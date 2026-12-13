@@ -1,11 +1,13 @@
+import math
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
 import aircraftfu
-from aircraftfu import (BG_FLIGHT, eye_origin, glob_match, gun_convergence, gun_direction, gun_target, internal_faces,
-                        is_internal_face, parse_aircraft_table, select_aircraft, set_eye_origin, visible_faces)
+from aircraftfu import (BG_FLIGHT, DATA, DRIVERS, eye_origin, gl_matrix, glob_match, gun_convergence, gun_direction,
+                        gun_target, internal_faces, is_internal_face, parse_aircraft_table, parse_deflections,
+                        parse_parts, part_degrees, part_pose, select_aircraft, set_eye_origin, visible_faces)
 
 CONFIG = '''// the aircraft's own
 {
@@ -163,6 +165,180 @@ class ConfigTest(unittest.TestCase):
         a, b = original.splitlines(), moved.splitlines()
         self.assertEqual(len(a), len(b))
         self.assertEqual(sum(x != y for x, y in zip(a, b)), 1)
+
+
+PARTS = '''// the SPAD's surfaces, and a part nested in another, as acparts.py writes them
+{
+"part" "rudder"
+"model" "rudder.obj"
+"driver" "rudder"
+"pivot" "-2.4206 0 0.6311"
+"axis" "0 0 1"
+"table" "-1 -15 1 15"
+}
+{
+"part" "elevator"
+"model" "elevator.obj"
+"driver" "elevator"
+"pivot" "-2.3156 0 0.5031"
+"axis" "0 1 0"
+"table" "-1 -15 1 15"
+}
+{
+"part" "aileron-left"
+"model" "aileron-left.obj"
+"driver" "aileron"
+"pivot" "1.3044 2.965 0.9091"
+"axis" "0 1 0"
+"table" "-0.75 15 0 0 0.75 -15"
+}
+{
+"part" "aileron-right"
+"model" "aileron-right.obj"
+"driver" "aileron"
+"pivot" "1.3044 -2.965 0.9091"
+"axis" "0 1 0"
+"table" "-0.75 -15 0 0 0.75 15"
+}
+{
+"part" "warp"
+"driver" "aileron"
+"pivot" "0 0 0"
+"axis" "1 0 0"
+"table" "-1 -1 1 1"
+}
+{
+"part" "warp-tip"
+"model" "warp-tip.obj"
+"driver" "aileron"
+"pivot" "0 3 0"
+"axis" "0 0 2"
+"table" "-1 -2 1 2"
+"parent" "warp"
+}
+'''
+
+NEUTRAL = dict.fromkeys(DRIVERS, 0.0)
+
+
+def apply(pose, point):
+  """Returns where the pose carries a point of the part's model."""
+  axes, t = pose
+  return tuple(sum(axes[j][k] * point[j] for j in range(3)) + t[k] for k in range(3))
+
+
+def distance(a, b):
+  return math.dist(a, b)
+
+
+class PartsTest(unittest.TestCase):
+  def test_parse(self):
+    parts = parse_parts(PARTS)
+    self.assertEqual([p.name for p in parts], ["rudder", "elevator", "aileron-left", "aileron-right", "warp", "warp-tip"])
+    elevator = parts[1]
+    self.assertEqual((elevator.model, elevator.driver, elevator.pivot, elevator.axis), ("elevator.obj", "elevator", (-2.3156, 0.0, 0.5031), (0.0, 1.0, 0.0)))
+    self.assertEqual(elevator.table, [(-1.0, -15.0), (1.0, 15.0)])
+    self.assertEqual(parts[2].table, [(-0.75, 15.0), (0.0, 0.0), (0.75, -15.0)])
+    self.assertEqual(parts[4].model, "")
+    self.assertEqual(parts[5].parent, 4)
+    self.assertAlmostEqual(parts[5].axis[2], 1.0)  # normalized
+    self.assertEqual(parse_parts(""), [])
+
+  def test_parse_refuses(self):
+    one = '{ "part" "a" "driver" "rudder" "pivot" "0 0 0" "axis" "0 0 1" "table" "-1 -1 1 1" %s }'
+    self.assertEqual(len(parse_parts(one % "")), 1)
+    for bad in ('{ "part" "a" "driver" "flaps" "pivot" "0 0 0" "axis" "0 0 1" "table" "-1 -1 1 1" }',
+                one % '"pivot" "0 0"', one % '"axis" "0 0 0"', one % '"table" "-1 -1 1"', one % '"table" "1 -1 -1 1"',
+                one % '"parent" "b"', one % '"color" "red"', one[:-2],
+                '{ "part" "a" "driver" "rudder" "pivot" "0 0 0" "axis" "0 0 1" }',
+                (one % "") + (one % ""),  # a name twice
+                "part"):
+      with self.subTest(bad=bad):
+        with self.assertRaisesRegex(ValueError, "^line "):
+          parse_parts(bad)
+
+  def test_real_parts_configs(self):
+    # the data's, where this is run beside it
+    found = list((DATA / "aces" / "models" / "aircraft").glob("*/parts.cfg"))
+    for path in found:
+      with self.subTest(path=path.parent.name):
+        for part in parse_parts(path.read_text()):
+          if part.model:
+            self.assertTrue((path.parent / part.model).is_file(), part.model)
+
+  def test_degrees(self):
+    elevator, left, right = parse_parts(PARTS)[1:4]
+    self.assertAlmostEqual(part_degrees(elevator, 0.0), 0.0)
+    self.assertAlmostEqual(part_degrees(elevator, 0.5), 7.5)
+    self.assertAlmostEqual(part_degrees(elevator, -1.0), -15.0)
+    self.assertAlmostEqual(part_degrees(elevator, 3.0), 15.0)
+    self.assertAlmostEqual(part_degrees(right, 0.375), 7.5)
+    self.assertAlmostEqual(part_degrees(right, 1.0), 15.0)
+    self.assertAlmostEqual(part_degrees(left, 1.0), -15.0)
+    self.assertAlmostEqual(part_degrees(left, -0.375), 7.5)
+
+  def test_deflections(self):
+    self.assertEqual(parse_deflections(""), NEUTRAL)
+    self.assertEqual(parse_deflections("elevator=1, aileron=-1,rudder=.5"), {"elevator": 1.0, "aileron": -1.0, "rudder": 0.5})
+    self.assertEqual(parse_deflections("elevator=7")["elevator"], 1.0)
+    for bad in ("flaps=1", "elevator=up", "1"):
+      with self.assertRaises(ValueError):
+        parse_deflections(bad)
+
+  def test_surfaces_turn_the_right_way(self):
+    parts = parse_parts(PARTS)
+    aft = {0: (-2.4206 - 0.3, 0.0, 0.6311), 1: (-2.3156 - 0.3, 0.0, 0.5031),
+           2: (1.3044 - 0.3, 2.965, 0.9091), 3: (1.3044 - 0.3, -2.965, 0.9091)}
+    for i, trailing in aft.items():
+      part = parts[i]
+      full = dict(NEUTRAL, **{part.driver: 1.0})
+      rest = apply(part_pose(parts, i, NEUTRAL), trailing)
+      self.assertLess(distance(rest, trailing), 1e-9)
+      moved = apply(part_pose(parts, i, full), trailing)
+      # the hinge does not move, and the edge swings through the travel
+      self.assertLess(distance(apply(part_pose(parts, i, full), part.pivot), part.pivot), 1e-9)
+      self.assertAlmostEqual(distance(moved, rest), 2 * 0.3 * math.sin(math.radians(abs(part_degrees(part, 1.0))) / 2), 6)
+      dx, dy, dz = (m - r for m, r in zip(moved, rest))
+      if i == 0:
+        self.assertLess(dy, -0.05)   # a right rudder takes its trailing edge to the right, which is -y
+      elif i in (1, 3):
+        self.assertGreater(dz, 0.05)  # stick aft raises the elevator's, stick right the right aileron's
+      else:
+        self.assertLess(dz, -0.05)   # and lowers the left's
+
+  def test_nested(self):
+    parts = parse_parts(PARTS)
+    deflections = dict(NEUTRAL, aileron=1.0)
+    point = (1.0, 4.0, 0.0)
+    got = apply(part_pose(parts, 5, deflections), point)
+    a, b = math.radians(2), math.radians(1)
+    x, y, z = point[0], point[1] - 3, point[2]
+    x, y = x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
+    y += 3
+    y, z = y * math.cos(b) - z * math.sin(b), y * math.sin(b) + z * math.cos(b)
+    self.assertLess(distance(got, (x, y, z)), 1e-9)
+    self.assertLess(distance(apply(part_pose(parts, 4, deflections), point), (1.0, 4 * math.cos(b), 4 * math.sin(b))), 1e-9)
+
+  def test_gl_matrix(self):
+    parts = parse_parts(PARTS)
+    pose = part_pose(parts, 1, dict(NEUTRAL, elevator=1.0))
+    m = gl_matrix(pose)
+    self.assertEqual(len(m), 16)
+    self.assertEqual(m[3], 0.0)
+    self.assertEqual(m[15], 1.0)
+    point = (-2.6, 0.2, 0.5)
+    # column-major: the matrix times the point
+    got = tuple(m[0 + k] * point[0] + m[4 + k] * point[1] + m[8 + k] * point[2] + m[12 + k] for k in range(3))
+    self.assertLess(distance(got, apply(pose, point)), 1e-12)
+
+  def test_label_shows_surfaces(self):
+    class View:
+      saved_eye, eye, parts = None, (0.0, 0.0, 0.0), [1]
+      class aircraft:
+        name = "spad7"
+    self.assertIn("ele +1.00", aircraftfu.label(View, False, dict(NEUTRAL, elevator=1.0)))
+    View.parts = []
+    self.assertNotIn("ele", aircraftfu.label(View, False, dict(NEUTRAL, elevator=1.0)))
 
 
 if __name__ == "__main__":
