@@ -267,6 +267,8 @@ void Cl_InitCgame(void) {
   import.SetCvarValue = Cvar_SetValue;
   import.ForceSetCvarString = Cvar_ForceSetString;
   import.ForceSetCvarValue = Cvar_ForceSetValue;
+  import.SetCvarDefault = Cvar_SetDefault;
+  import.RestoreCvarDefault = Cvar_RestoreDefault;
   import.ToggleCvar = Cvar_Toggle;
   import.AddCmd = Cmd_Add;
   import.Argv = Cmd_Argv;

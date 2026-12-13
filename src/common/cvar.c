@@ -443,6 +443,59 @@ Cvar *Cvar_ForceSetValue(const char *name, float value) {
 }
 
 /**
+ * @brief Gives the existing cvar a new default, which its value follows if it was still at the old
+ * one: a player's own value is theirs to keep.
+ */
+static Cvar *Cvar_SetDefault_(const char *name, const char *value) {
+
+  Cvar *var = Cvar_Get(name);
+  if (!var) {
+    Com_Warn("%s has not been registered, so its default can not be set\n", name);
+    return NULL;
+  }
+
+  const bool unchanged = !Str_Compare(var->string, var->defaultString);
+
+  Mem_Free((void *) var->defaultString);
+  var->defaultString = Mem_Link(Mem_TagCopyString(value, MEM_TAG_CVAR), var);
+
+  if (unchanged) {
+    Cvar_Set_(name, value, 0, true);
+  }
+
+  return var;
+}
+
+/**
+ * @brief Gives the cvar a client game's default, for that game's own scale or style, as aces' metre
+ * for Quetoo's inch. While the cvar is at that default, quetoo.cfg does not save it, so that it does
+ * not follow the player into another game.
+ */
+Cvar *Cvar_SetDefault(const char *name, const char *value) {
+
+  Cvar *var = Cvar_SetDefault_(name, value);
+  if (var) {
+    var->flags |= CVAR_MODULE_DEFAULT;
+  }
+
+  return var;
+}
+
+/**
+ * @brief Gives the cvar back the engine's default, which a client game's `Cvar_SetDefault` replaced,
+ * as that game unloads.
+ */
+Cvar *Cvar_RestoreDefault(const char *name, const char *value) {
+
+  Cvar *var = Cvar_SetDefault_(name, value);
+  if (var) {
+    var->flags &= ~CVAR_MODULE_DEFAULT;
+  }
+
+  return var;
+}
+
+/**
  * @brief Toggles an integer cvar between 0 and 1, creating it at 0 if it does not exist.
  */
 Cvar *Cvar_Toggle(const char *name) {
@@ -690,6 +743,12 @@ char *Cvar_ServerInfo(void) {
  * @brief Enumeration helper for `Cl_WriteVariables`.
  */
 static void Cvar_WriteAll_enumerate(Cvar *var, void *data) {
+
+  // at a client game's own default, it is not the player's choice, and must not follow them into
+  // another game
+  if ((var->flags & CVAR_MODULE_DEFAULT) && !Str_Compare(var->string, var->defaultString)) {
+    return;
+  }
 
   if (var->flags & CVAR_ARCHIVE) {
     Fs_Print((File *) data, "set %s \"%s\"\n", var->name, var->string);

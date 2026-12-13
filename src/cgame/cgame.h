@@ -38,7 +38,7 @@
 #include <Objectively/RESTClient.h>
 #include <Objectively/Vector.h>
 
-#define CGAME_API_VERSION 82
+#define CGAME_API_VERSION 83
 
 /**
  * @brief The client game import struct imports engine functionailty to the client game.
@@ -383,6 +383,19 @@ typedef struct {
    * @return The modified variable.
    */
   Cvar *(*ForceSetCvarValue)(const char *name, float value);
+
+  /**
+   * @brief Gives the console variable by `name` this client game's default, for its own scale or
+   * style. Its value follows unless the player changed it, and quetoo.cfg does not save it at it.
+   * @return The variable, or `NULL` if it has not been registered.
+   */
+  Cvar *(*SetCvarDefault)(const char *name, const char *value);
+
+  /**
+   * @brief Gives the console variable by `name` back the engine's default, `value`, which
+   * `SetCvarDefault` replaced, as this client game shuts down.
+   */
+  Cvar *(*RestoreCvarDefault)(const char *name, const char *value);
 
   /**
    * @brief Toggles the console variable by `name`.

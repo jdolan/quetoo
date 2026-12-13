@@ -125,6 +125,7 @@
 #define CVAR_R_MEDIA     0x100 // affects renderer media filtering
 #define CVAR_S_DEVICE    0x200 // affects sound device parameters
 #define CVAR_S_MEDIA     0x400 // affects sound media
+#define CVAR_MODULE_DEFAULT 0x800 // its default is a client game's, and quetoo.cfg does not save it at it
 #define CVAR_R_MASK      (CVAR_R_CONTEXT | CVAR_R_MEDIA)
 #define CVAR_S_MASK      (CVAR_S_DEVICE | CVAR_S_MEDIA)
 

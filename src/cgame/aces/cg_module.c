@@ -1327,6 +1327,19 @@ Class *_InstrumentView(void) {
 #undef _Class
 
 /**
+ * @brief The engine's cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces',
+ * a metre: a tree 256 m away is far enough to light by its vertices. Each engine default is kept, to
+ * be restored as the client game shuts down.
+ */
+static struct {
+  const char *name;
+  const char *value;
+  char engine[MAX_STRING_CHARS];
+} defaults[] = {
+  { .name = "r_lightingDistance", .value = "256" },
+};
+
+/**
  * @brief Engages or releases the auto-level.
  */
 static void Cg_AutoLevel_f(void) {
@@ -1350,6 +1363,14 @@ static void Cg_BindKeys_Aces(void) {
  * @brief Installs the flight controls, the aircraft, and the cockpit and chase cameras.
  */
 void Cg_Module_Init(void) {
+
+  for (size_t i = 0; i < lengthof(defaults); i++) {
+    const Cvar *var = cgi.GetCvar(defaults[i].name);
+    if (var) {
+      Str_Copy(defaults[i].engine, var->defaultString, sizeof(defaults[i].engine));
+      cgi.SetCvarDefault(defaults[i].name, defaults[i].value);
+    }
+  }
 
   cg_stickCentering = cgi.AddCvar("cg_stickCentering", "0.4", CVAR_ARCHIVE, "The time, in seconds, in which the mouse stick eases most of the way back to the middle, or 0 to hold it where it is left.");
   cg_stickRange = cgi.AddCvar("cg_stickRange", "15", CVAR_ARCHIVE, "The mouse movement, in degrees of looking around, that deflects the stick fully.");
@@ -1403,7 +1424,14 @@ void Cg_Module_Init(void) {
 }
 
 /**
- * @brief Aces holds nothing of its own to release.
+ * @brief Restores the engine's defaults that aces replaced.
  */
 void Cg_Module_Shutdown(void) {
+
+  for (size_t i = 0; i < lengthof(defaults); i++) {
+    if (*defaults[i].engine) {
+      cgi.RestoreCvarDefault(defaults[i].name, defaults[i].engine);
+      *defaults[i].engine = '\0';
+    }
+  }
 }

@@ -127,6 +127,51 @@ START_TEST(check_Cvar_WriteAll) {
 } END_TEST
 
 /**
+ * @brief A client game's default replaces the engine's: an untouched value follows it, a player's own
+ * does not, and while at it quetoo.cfg does not save it, so that it can not follow the player into
+ * another game. Restored, the engine's default is back, and saved as before.
+ */
+START_TEST(check_Cvar_SetDefault) {
+
+  Cvar *untouched = Cvar_Add("untouched", "2048", CVAR_ARCHIVE, __func__);
+  Cvar *chosen = Cvar_Add("chosen", "2048", CVAR_ARCHIVE, __func__);
+  Cvar_SetString("chosen", "1000");
+
+  ck_assert(Cvar_SetDefault("untouched", "256") == untouched);
+  ck_assert(Cvar_SetDefault("chosen", "256") == chosen);
+  ck_assert(Cvar_SetDefault("unregistered", "256") == NULL);
+
+  ck_assert_str_eq(untouched->string, "256");
+  ck_assert_str_eq(untouched->defaultString, "256");
+  ck_assert_str_eq(chosen->string, "1000");
+  ck_assert(untouched->flags & CVAR_MODULE_DEFAULT);
+
+  File *file = Fs_OpenWrite(__func__);
+  ck_assert(file);
+  Cvar_WriteAll(file);
+  Fs_Close(file);
+
+  file = Fs_OpenRead(__func__);
+  ck_assert(file);
+  char line[MAX_STRING_CHARS];
+  bool wroteUntouched = false, wroteChosen = false;
+  while (Fs_ReadLine(file, line, sizeof(line))) {
+    wroteUntouched |= !strncmp(line, "set untouched ", 14);
+    wroteChosen |= !strcmp(line, "set chosen \"1000\"");
+  }
+  Fs_Close(file);
+
+  ck_assert(!wroteUntouched);
+  ck_assert(wroteChosen);
+
+  Cvar_RestoreDefault("untouched", "2048");
+  ck_assert_str_eq(untouched->string, "2048");
+  ck_assert_str_eq(untouched->defaultString, "2048");
+  ck_assert(!(untouched->flags & CVAR_MODULE_DEFAULT));
+
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -138,6 +183,7 @@ int32_t main(int32_t argc, char **argv) {
 
   tcase_add_test(tcase, check_Cvar_Get);
   tcase_add_test(tcase, check_Cvar_WriteAll);
+  tcase_add_test(tcase, check_Cvar_SetDefault);
 
   Suite *suite = suite_create("check_cvar");
   suite_add_tcase(suite, tcase);
