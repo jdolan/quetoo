@@ -1107,6 +1107,33 @@ START_TEST(check_Aces_AircraftData) {
 } END_TEST
 
 /**
+ * @brief In team play each side flies its own aircraft, every aircraft has a side and a title, and
+ * only bots fly the bombers made for them.
+ */
+START_TEST(check_Aces_AircraftAllowed) {
+
+  const int32_t spad7 = Pm_AircraftIndex("spad7"), dr1 = Pm_AircraftIndex("dr1");
+  const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+
+  ck_assert(Pm_AircraftAllowed(spad7, TEAM_RED, false));
+  ck_assert(!Pm_AircraftAllowed(spad7, TEAM_BLUE, false));
+  ck_assert(Pm_AircraftAllowed(dr1, TEAM_BLUE, false));
+  ck_assert(!Pm_AircraftAllowed(dr1, TEAM_RED, false));
+  ck_assert(Pm_AircraftAllowed(dr1, TEAM_NONE, false));
+
+  ck_assert(!Pm_AircraftAllowed(gotha, TEAM_BLUE, false));
+  ck_assert(!Pm_AircraftAllowed(gotha, TEAM_NONE, false));
+  ck_assert(Pm_AircraftAllowed(gotha, TEAM_BLUE, true));
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    ck_assert_msg(a->title && *a->title, "%s has no title", a->name);
+    ck_assert_msg(Pm_AircraftAllowed(i, TEAM_RED, true) != Pm_AircraftAllowed(i, TEAM_BLUE, true),
+                  "%s flies for neither side, or both", a->name);
+  }
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -1118,6 +1145,7 @@ int32_t main(int32_t argc, char **argv) {
 
   tcase_add_test(tcase, check_Aces_Controls);
   tcase_add_test(tcase, check_Aces_AircraftData);
+  tcase_add_test(tcase, check_Aces_AircraftAllowed);
   tcase_add_test(tcase, check_Aces_EngineOverspeeds);
   tcase_add_test(tcase, check_Aces_MaxSpeed);
   tcase_add_test(tcase, check_Aces_ClimbRate);

@@ -38,6 +38,7 @@ static PMoveAircraft aircraft[] = {
   {
     // SPAD S.VII, Hispano-Suiza 8Aa, 110 kW (150 hp)
     .name = "spad7",
+    .title = "SPAD S.VII",
     .faction = PM_FACTION_ENTENTE,
     .mass = 705.f,
     .wingArea = 17.85f,
@@ -84,6 +85,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Fokker Dr.I, Oberursel Ur.II rotary, 82 kW (110 hp)
     .name = "dr1",
+    .title = "Fokker Dr.I",
     .faction = PM_FACTION_CENTRAL,
     .mass = 586.f,
     .wingArea = 18.7f,
@@ -131,6 +133,7 @@ static PMoveAircraft aircraft[] = {
     // Fokker E.III, Oberursel U.I rotary, 75 kW (100 hp); it rolls by warping its wings, whose
     // outer panels are its ailerons' zones
     .name = "fokker-e3",
+    .title = "Fokker E.III",
     .faction = PM_FACTION_CENTRAL,
     .mass = 610.f,
     .wingArea = 16.f,
@@ -178,6 +181,7 @@ static PMoveAircraft aircraft[] = {
     // Albatros B.II, Mercedes D.II, 89 kW (120 hp); unarmed, its pilot in front, as its model
     // has him
     .name = "albatros",
+    .title = "Albatros B.II",
     .faction = PM_FACTION_CENTRAL,
     .mass = 1071.f,
     .wingArea = 41.9f,
@@ -226,6 +230,7 @@ static PMoveAircraft aircraft[] = {
     // at a little more speed, 3-5 mph faster level, climbing a little slower, with less rudder. Its
     // 88 kW (118 hp) lies between its two engines', the Le Rhone 9J's and the Clerget 9B's
     .name = "camel",
+    .title = "Sopwith Camel",
     .faction = PM_FACTION_ENTENTE,
     .mass = 659.f,
     .wingArea = 21.5f,
@@ -275,6 +280,7 @@ static PMoveAircraft aircraft[] = {
     // Nieuport 11 Bebe, Le Rhone 9C rotary, 60 kW (80 hp); its Lewis on the upper wing, firing
     // over the propeller
     .name = "nieuport11",
+    .title = "Nieuport 11",
     .faction = PM_FACTION_ENTENTE,
     .mass = 480.f,
     .wingArea = 13.3f,
@@ -324,6 +330,7 @@ static PMoveAircraft aircraft[] = {
     // RAF S.E.5a, Hispano-Suiza 8A, 112 kW (150 hp); its Lewis on the upper wing, and its Vickers,
     // which its model lacks, where it would be
     .name = "se5a",
+    .title = "RAF S.E.5a",
     .faction = PM_FACTION_ENTENTE,
     .mass = 902.f,
     .wingArea = 22.7f,
@@ -372,6 +379,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Breguet 14 B.2, Renault 12Fcx, 224 kW (300 hp); its model carries no guns
     .name = "breguet14",
+    .title = "Breguet 14",
     .faction = PM_FACTION_ENTENTE,
     .mass = 1769.f,
     .wingArea = 49.f,
@@ -421,6 +429,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Caudron G.3, Le Rhone 9C rotary, 60 kW (80 hp); unarmed, its pilot behind its observer
     .name = "caudron-g3",
+    .title = "Caudron G.3",
     .faction = PM_FACTION_ENTENTE,
     .mass = 710.f,
     .wingArea = 27.f,
@@ -474,6 +483,7 @@ static PMoveAircraft aircraft[] = {
     // Caudron G.4, two Le Rhone 9C rotaries, 60 kW (80 hp) each; unarmed, its pilot behind its
     // observer
     .name = "caudron-g4",
+    .title = "Caudron G.4",
     .faction = PM_FACTION_ENTENTE,
     .mass = 1180.f,
     .wingArea = 46.f,
@@ -528,6 +538,7 @@ static PMoveAircraft aircraft[] = {
     // Caproni Ca.3, three Isotta-Fraschini V.4B, 112 kW (150 hp) each: two tractors and a pusher;
     // its gunners' guns are not its pilots'
     .name = "ca3",
+    .title = "Caproni Ca.3",
     .faction = PM_FACTION_ENTENTE,
     .mass = 3800.f,
     .wingArea = 95.6f,
@@ -591,6 +602,7 @@ static PMoveAircraft aircraft[] = {
     // Gotha G.V, two Mercedes D.IVa, 194 kW (260 hp) each, pushing; a bomber that the AI flies,
     // its propellers turning opposite ways, as its model has them
     .name = "gotha-g5",
+    .title = "Gotha G.V",
     .faction = PM_FACTION_CENTRAL,
     .aiOnly = true,
     .mass = 3975.f,
@@ -645,6 +657,7 @@ static PMoveAircraft aircraft[] = {
     // Handley Page O/400, two Rolls-Royce Eagle VIII, 268 kW (360 hp) each; a bomber that the AI
     // flies, though its model is the airliner, and unarmed
     .name = "hp-o400",
+    .title = "Handley Page O/400",
     .faction = PM_FACTION_ENTENTE,
     .aiOnly = true,
     .mass = 6060.f,
@@ -699,6 +712,7 @@ static PMoveAircraft aircraft[] = {
     // Airco DH.2, Gnome Monosoupape rotary, 75 kW (100 hp), pushing; its Lewis in the nose of its
     // nacelle, its tail on booms
     .name = "dh2",
+    .title = "Airco DH.2",
     .faction = PM_FACTION_ENTENTE,
     .mass = 654.f,
     .wingArea = 21.2f,
@@ -752,6 +766,7 @@ static PMoveAircraft aircraft[] = {
     // Ansaldo SVA.5, SPA 6A, 153 kW (205 hp); its two Vickers, which its model lacks, where they
     // would be
     .name = "sva5",
+    .title = "Ansaldo SVA.5",
     .faction = PM_FACTION_ENTENTE,
     .mass = 1050.f,
     .wingArea = 26.9f,
@@ -967,6 +982,27 @@ int32_t Pm_AircraftIndex(const char *name) {
   }
 
   return 0;
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_AircraftAllowed(int32_t index, int32_t team, bool ai) {
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  if (a->aiOnly && !ai) {
+    return false;
+  }
+
+  switch (team) {
+    case TEAM_RED:
+      return a->faction == PM_FACTION_ENTENTE;
+    case TEAM_BLUE:
+      return a->faction == PM_FACTION_CENTRAL;
+    default:
+      return true;
+  }
 }
 
 /**

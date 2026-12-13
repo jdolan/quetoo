@@ -251,23 +251,9 @@ static void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
  */
 static bool G_AircraftAllowed(const GameClient *cl, int32_t index) {
 
-  const PMoveAircraft *a = Pm_Aircraft(index);
-
-  if (a->aiOnly && !cl->ai) {
-    return false;
-  }
-
   const GameTeam *team = cl->persistent.team;
-  if (gameLevel.teams && team) {
-    if (team->id == TEAM_RED) {
-      return a->faction == PM_FACTION_ENTENTE;
-    }
-    if (team->id == TEAM_BLUE) {
-      return a->faction == PM_FACTION_CENTRAL;
-    }
-  }
 
-  return true;
+  return Pm_AircraftAllowed(index, gameLevel.teams && team ? team->id : TEAM_NONE, cl->ai);
 }
 
 /**

@@ -247,6 +247,11 @@ typedef struct {
   const char *name;
 
   /**
+   * @brief Its name as its pilots knew it, for menus.
+   */
+  const char *title;
+
+  /**
    * @brief The side that flew it, which alone may fly it in team play; and whether only bots fly
    * it, as the heavy bombers, made to draw a fight rather than to be flown.
    */
@@ -430,6 +435,13 @@ int32_t Pm_AircraftIndex(const char *name);
  * @return The count of aircraft.
  */
 int32_t Pm_NumAircraft(void);
+
+/**
+ * @return True if a pilot of the team may fly the aircraft: in team play, only one their own side
+ * flew, the Entente for the first team and the Central Powers for the second; and one only bots fly
+ * only if they are one. Outside team play, `team` is `TEAM_NONE`.
+ */
+bool Pm_AircraftAllowed(int32_t index, int32_t team, bool ai);
 
 /**
  * @return The controls that the command carries.
