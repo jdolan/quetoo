@@ -84,6 +84,20 @@
 #define PM_BULLET_LIFE 3000
 
 /**
+ * @brief Set by the flight model while the wing is stalled: pulled past its stalling angle for
+ * longer than it lifts on there, until it is eased well below it. The flags of the walking
+ * movement's trick jump and hook, which flight never sets, are reused.
+ */
+#define PMF_STALLED (PMF_GAME << 7)
+
+/**
+ * @brief Set by the flight model while the stalled aircraft spins, autorotating toward the wing
+ * that stalled the deeper, to the right if PMF_SPIN_RIGHT is set.
+ */
+#define PMF_SPINNING (PMF_GAME << 13)
+#define PMF_SPIN_RIGHT (PMF_GAME << 12)
+
+/**
  * @brief Set by the flight model when the aircraft strikes the world harder than its landing gear
  * survives, or with a wing or its nose. Cleared as the aircraft enters the world.
  */

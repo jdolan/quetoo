@@ -241,14 +241,15 @@ START_TEST(check_Aces_StallSpeed) {
 } END_TEST
 
 /**
- * @brief From its maximum speed in level flight, each aircraft loops with the stick held back.
+ * @brief From its maximum speed in level flight, each aircraft loops with the stick held back, short
+ * of the stall.
  */
 START_TEST(check_Aces_Loop) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     Test_Flight t;
     Test_Launch(&t, i, Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
-    t.controls.elevator = 1.f;
+    t.controls.elevator = .7f;
 
     float travel = 0.f, last = 0.f, slowest = FLT_MAX;
     int32_t j;
@@ -268,6 +269,105 @@ START_TEST(check_Aces_Loop) {
     printf("%s: loops %.0f degrees in %.1f s, at %.1f m/s at the slowest\n", t.aircraft->name, travel, j * TEST_MSEC / 1000.f, slowest);
 
     ck_assert(travel >= 360.f);
+    ck_assert(!(t.pm.s.flags & PMF_STALLED));
+  }
+} END_TEST
+
+/**
+ * @return The load factor, in g, that the wing pulls through the step, from the change in velocity.
+ */
+static float Test_LoadFactor(const Test_Flight *t, const Vec3 previousVelocity) {
+
+  const Vec3 acceleration = Vec3_Scale(Vec3_Subtract(t->pm.s.velocity, previousVelocity), 1000.f / TEST_MSEC);
+
+  Vec3 up;
+  Vec3_Vectors(t->pm.s.viewAngles, NULL, NULL, &up);
+
+  return Vec3_Dot(Vec3_Add(acceleration, MakeVec3(0.f, 0.f, PM_GRAVITY)), up) / PM_GRAVITY;
+}
+
+/**
+ * @brief Pulled fully back at cruise, each aircraft turns harder, for a moment, than its wing can
+ * hold, and then stalls.
+ */
+START_TEST(check_Aces_SnapPull) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Launch(&t, i, .85f * Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
+    t.controls.elevator = 1.f;
+
+    const float speed = Test_Speed(&t);
+    const float sustained = .5f * PM_AIR_DENSITY * Pm_AirDensity(1000.f) * speed * speed * t.aircraft->wingArea * t.aircraft->liftMax / (t.aircraft->mass * PM_GRAVITY);
+
+    float peak = 0.f;
+    int32_t j;
+    for (j = 0; j < 2 * 1000 / TEST_MSEC && !(t.pm.s.flags & PMF_STALLED); j++) {
+      const Vec3 velocity = t.pm.s.velocity;
+      Test_Step(&t);
+      peak = Maxf(peak, Test_LoadFactor(&t, velocity));
+    }
+
+    printf("%s: snaps to %.1f g, past the %.1f g its wing holds, and stalls in %.2f s\n", t.aircraft->name, peak, sustained, j * TEST_MSEC / 1000.f);
+
+    ck_assert(peak > 1.05f * sustained);
+    ck_assert(t.pm.s.flags & PMF_STALLED);
+  }
+} END_TEST
+
+/**
+ * @brief Held fully back with the rudder over, each aircraft stalls and spins, falling as it turns.
+ * The rudder held against the spin stops it, and the stick eased forward then unstalls the wing.
+ */
+START_TEST(check_Aces_Spin) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Launch(&t, i, .85f * Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
+    t.controls.elevator = 1.f;
+    t.controls.rudder = .5f;
+
+    for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    ck_assert(t.pm.s.flags & PMF_SPINNING);
+
+    // developed, it turns and falls
+    const float altitude = t.pm.s.origin.z;
+    float turned = 0.f, last = t.pm.s.viewAngles.y;
+    for (int32_t j = 0; j < 3 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+
+      turned += fabsf(fmodf(t.pm.s.viewAngles.y - last + 540.f, 360.f) - 180.f);
+      last = t.pm.s.viewAngles.y;
+    }
+
+    const float sink = (altitude - t.pm.s.origin.z) / 3.f;
+
+    // opposite rudder until it stops turning, and then the stick forward
+    t.controls.rudder = (t.pm.s.flags & PMF_SPIN_RIGHT) ? -1.f : 1.f;
+
+    int32_t j;
+    for (j = 0; j < 5 * 1000 / TEST_MSEC && (t.pm.s.flags & PMF_SPINNING); j++) {
+      Test_Step(&t);
+    }
+
+    t.controls.rudder = 0.f;
+    t.controls.elevator = -.5f;
+
+    int32_t k;
+    for (k = 0; k < 5 * 1000 / TEST_MSEC && (t.pm.s.flags & PMF_STALLED); k++) {
+      Test_Step(&t);
+    }
+
+    printf("%s: spins %.0f degrees in 3 s, sinking %.0f m/s; stops in %.1f s, and unstalls in %.1f s\n",
+           t.aircraft->name, turned, sink, j * TEST_MSEC / 1000.f, k * TEST_MSEC / 1000.f);
+
+    ck_assert(turned > 270.f);
+    ck_assert(sink > 15.f);
+    ck_assert(!(t.pm.s.flags & PMF_SPINNING));
+    ck_assert(!(t.pm.s.flags & PMF_STALLED));
   }
 } END_TEST
 
@@ -498,6 +598,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_ClimbRate);
   tcase_add_test(tcase, check_Aces_StallSpeed);
   tcase_add_test(tcase, check_Aces_Loop);
+  tcase_add_test(tcase, check_Aces_SnapPull);
+  tcase_add_test(tcase, check_Aces_Spin);
   tcase_add_test(tcase, check_Aces_StallsInAClimb);
   tcase_add_test(tcase, check_Aces_RollRate);
   tcase_add_test(tcase, check_Aces_Rudder);
