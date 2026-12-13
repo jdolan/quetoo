@@ -158,6 +158,12 @@ PMoveLocals pmoveLocals;
 #define PM_SPIN_ALPHA .7f
 
 /**
+ * @brief How many times faster than the rudder can unwind it a spin dies away once its wing flies
+ * again, so that it stops quickly but not in one step.
+ */
+#define PM_SPIN_DECAY 3
+
+/**
  * @brief The angle of attack, in radians, at which the tailplane holds the nose, hands off.
  */
 #define PM_TRIM_ANGLE .07f
@@ -206,9 +212,18 @@ static float Pm_Stat(int32_t stat, float fallback) {
 }
 
 /**
+ * @return How deeply a stalled wing is stalled at the angle of attack: none at all where it flies
+ * again, and fully at its stalling angle. Between, its lift and drag pass from a flying wing's to
+ * a stalled wing's, so that it neither lurches as it flies again nor loses its lift in one step.
+ */
+static float Pm_StallDepth(const PMoveAircraft *a, float angle) {
+  return Clampf01((angle - PM_STALL_RECOVERY * a->stallAngle) / ((1.f - PM_STALL_RECOVERY) * a->stallAngle));
+}
+
+/**
  * @return The lift coefficient at the angle of attack. A wing that has not yet stalled lifts in
  * proportion to its angle, past its stalling angle to PM_ELEVATOR_STALL of it. A stalled wing
- * loses much of its lift at once, and the rest as the angle grows.
+ * loses much of its lift at its stalling angle, and the rest as the angle grows.
  */
 static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps, bool stalled) {
 
@@ -219,8 +234,11 @@ static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps
     return copysignf(PM_LIFT_SLOPE * Minf(angle, PM_ELEVATOR_STALL * a->stallAngle), alpha) + extra;
   }
 
-  const float lift = .6f * a->liftMax * cosf(Maxf(0.f, angle - a->stallAngle));
-  return copysignf(Minf(PM_LIFT_SLOPE * angle, Maxf(0.f, lift)), alpha) + .5f * extra;
+  const float flying = PM_LIFT_SLOPE * angle;
+  const float lift = Minf(flying, Maxf(0.f, .6f * a->liftMax * cosf(Maxf(0.f, angle - a->stallAngle))));
+
+  const float depth = Pm_StallDepth(a, angle);
+  return copysignf(Mixf(flying, lift, depth), alpha) + Mixf(1.f, .5f, depth) * extra;
 }
 
 /**
@@ -229,7 +247,7 @@ static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps
  * the bank to one side spins the aircraft, toward the wing the rudder retreats, the aileron lowers,
  * or the bank lowers, which stalls the deeper, as the wing stalls. The spin develops, and the
  * rudder held against it unwinds it, which gives the elevator back the nose. A wing that flies
- * again can not autorotate, so the spin ends there, and the stall with it. The movement's time
+ * again can not autorotate, so the spin dies away there, and the stall with it. The movement's time
  * counts the wing past its stalling angle, then the stall, and then the spin's development.
  */
 static void Pm_Stall(const PMoveAircraft *a, const PMoveControls *controls, float alpha, float roll) {
@@ -239,8 +257,10 @@ static void Pm_Stall(const PMoveAircraft *a, const PMoveControls *controls, floa
 
   if (pm->s.flags & PMF_SPINNING) {
     if (angle < PM_STALL_RECOVERY * a->stallAngle) {
-      pm->s.flags &= ~(PMF_SPINNING | PMF_SPIN_RIGHT | PMF_STALLED);
-      pm->s.time = 0;
+      pm->s.time = (uint16_t) Maxi(0, pm->s.time - PM_SPIN_DECAY * msec);
+      if (pm->s.time == 0) {
+        pm->s.flags &= ~(PMF_SPINNING | PMF_SPIN_RIGHT | PMF_STALLED);
+      }
       return;
     }
 
@@ -526,7 +546,7 @@ static void Pm_FlightMove(void) {
     float drag = a->dragZero + a->dragInduced * lift * lift + flaps * PM_FLAPS_DRAG + radiator * PM_RADIATOR_DRAG;
     drag += PM_SLIP_DRAG * sinf(beta) * sinf(beta);
     if (stalled) {
-      drag += PM_STALL_DRAG * sinf(alpha) * sinf(alpha);
+      drag += Pm_StallDepth(a, fabsf(alpha)) * PM_STALL_DRAG * sinf(alpha) * sinf(alpha);
     }
     force = Vec3_Fmaf(force, -pressure * a->wingArea * drag, dir);
   }
@@ -540,17 +560,20 @@ static void Pm_FlightMove(void) {
   const float alphaUp = Minf(PM_ELEVATOR_STALL * a->stallAngle, liftLimit);
   const float alphaDown = -Minf(.8f * a->stallAngle, .6f * liftLimit);
 
-  // a stalled wing's ailerons do little, but the elevator holds the nose up as well as ever
+  // a stalled wing's ailerons do little, as deeply as it is stalled, but the elevator holds the
+  // nose up as well as ever
+  const float stall = stalled ? Pm_StallDepth(a, fabsf(alpha)) : 0.f;
   const float elevator = controls.elevator * authority * Pm_Stat(STAT_ELEVATOR, 1.f);
-  const float aileron = controls.aileron * authority * (stalled ? .4f : 1.f) * Pm_Stat(STAT_AILERONS, 1.f);
+  const float aileron = controls.aileron * authority * Mixf(1.f, .4f, stall) * Pm_Stat(STAT_AILERONS, 1.f);
   const float rudder = controls.rudder * authority * Pm_Stat(STAT_RUDDER, 1.f);
 
   float alphaCommand = PM_TRIM_ANGLE + elevator * (elevator > 0.f ? alphaUp - PM_TRIM_ANGLE : PM_TRIM_ANGLE - alphaDown);
 
-  // a spinning aircraft holds its own nose up, as far as the spin has developed, whatever the
-  // elevator does; the rudder against the spin unwinds it, and gives the elevator the nose back
+  // a developed spin holds its own nose up, whatever the elevator does; the rudder against the
+  // spin unwinds it, and gives the elevator the nose back as it does
   if (pm->s.flags & PMF_SPINNING) {
-    alphaCommand = Maxf(alphaCommand, PM_SPIN_ALPHA * pm->s.time / (float) PM_SPIN_TIME);
+    const float development = pm->s.time / (float) PM_SPIN_TIME;
+    alphaCommand = Mixf(alphaCommand, Maxf(alphaCommand, PM_SPIN_ALPHA), development);
   }
 
   const float pitchMax = Radians(a->pitchRate);
