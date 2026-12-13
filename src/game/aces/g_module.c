@@ -195,7 +195,6 @@ static struct {
   GameConfigureLevelHook ConfigureLevel;
   GameInitItemHook InitItem;
   GameInitEntityHook InitEntity;
-  GameClientDidChangeUserInfoHook ClientDidChangeUserInfo;
 } previous;
 
 static bool installed;
@@ -567,7 +566,7 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
 
-  ent->s.data = Pm_PackAircraftData(&controls, s->rpm);
+  ent->s.data = Pm_PackAircraftData(&controls, s->rpm, s->index);
 
   ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE);
   if (s->fire) {
@@ -667,24 +666,6 @@ static void G_AircraftHit(const Vec3 point, const Vec3 normal) {
   gi.WritePosition(point);
   gi.WriteDir(normal);
   gi.Multicast(point, MULTICAST_PHS);
-}
-
-/**
- * @brief A pilot who changes their skin to another aircraft is respawned in it. An aircraft is taken
- * up only as its pilot spawns, so until then they would fly, and sit in the cockpit of, the one they
- * had, while everyone else saw the new one. A pilot dead or spectating takes it up as they spawn.
- */
-static void G_ClientDidChangeUserInfo_Aces(GameClient *cl) {
-
-  previous.ClientDidChangeUserInfo(cl);
-
-  if (!cl->entity || !cl->entity->inUse || cl->entity->dead || cl->ps.pmState.type != PM_NORMAL) {
-    return;
-  }
-
-  if (G_AircraftIndex(cl) != aircraft[cl->ps.client].index) {
-    G_ClientRespawn(cl, false);
-  }
 }
 
 /**
@@ -1389,9 +1370,6 @@ void G_Module_Init(void) {
     G_InitEntity = G_InitEntity_Aces;
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
-
-    previous.ClientDidChangeUserInfo = G_ClientDidChangeUserInfo;
-    G_ClientDidChangeUserInfo = G_ClientDidChangeUserInfo_Aces;
 
     G_InitInventory = G_InitInventory_Aces;
 

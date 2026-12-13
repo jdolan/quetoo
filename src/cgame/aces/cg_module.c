@@ -457,26 +457,12 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
  */
 static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
 
-  const CGameClientInfo *ci = Cg_ClientInfo(ent);
+  PMoveControls controls;
+  float rpm;
+  int32_t index;
+  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm, &index);
 
-  // the info is the team, the name and the model/skin, separated by backslashes
-  const char *info = ci->info;
-  for (int32_t i = 0; i < 2 && info; i++) {
-    info = strchr(info, '\\');
-    info = info ? info + 1 : NULL;
-  }
-
-  char model[MAX_QPATH] = "";
-  if (info) {
-    Str_Copy(model, info, sizeof(model));
-
-    char *slash = Str_FindChar(model, '/');
-    if (slash) {
-      *slash = '\0';
-    }
-  }
-
-  return Pm_AircraftIndex(model);
+  return Mini(index, Pm_NumAircraft() - 1);
 }
 
 /**
@@ -920,7 +906,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   // makes we know only for our own
   PMoveControls controls;
   float rpm, power = 1.f;
-  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm);
+  int32_t flown;
+  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm, &flown);
 
   RenderEntity e = {
     .id = ent,

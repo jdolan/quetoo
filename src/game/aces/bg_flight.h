@@ -449,16 +449,17 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
 
 /**
  * @return The aircraft's entity data, which other clients draw and sound it by: its elevator, its
- * ailerons and its rudder, each a signed byte of its deflection, and its engine's speed, a byte of
- * tens of rpm.
+ * ailerons and its rudder, each seven signed bits of its deflection, its engine's speed, seven bits
+ * of twenties of rpm, and which aircraft it is, four bits, so that clients draw the aircraft it
+ * flies whatever its pilot's skin says.
  */
-uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm);
+uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm, int32_t aircraft);
 
 /**
- * @brief Reads an aircraft's entity data into the deflections of its controls and its engine's
- * speed, in rpm.
+ * @brief Reads an aircraft's entity data into the deflections of its controls, its engine's speed,
+ * in rpm, and which aircraft it is.
  */
-void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm);
+void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, int32_t *aircraft);
 
 /**
  * @return The density of the air at the altitude, in metres, as a fraction of that at sea level.

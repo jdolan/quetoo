@@ -1076,24 +1076,34 @@ START_TEST(check_Aces_WingtipStrike) {
 } END_TEST
 
 /**
- * @brief The controls' deflections and the engine's speed survive their entity data, to a byte.
+ * @brief The controls' deflections, the engine's speed and which aircraft it is survive their entity
+ * data: the deflections to a 63rd, the speed to 20 rpm, and every aircraft.
  */
 START_TEST(check_Aces_AircraftData) {
 
-  const PMoveControls controls = { .elevator = -1.f, .aileron = .5f, .rudder = 1.f };
-  const uint32_t data = Pm_PackAircraftData(&controls, 1903.f);
+  const PMoveControls controls = { .elevator = -1.f, .aileron = .5f, .rudder = .3f };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const uint32_t data = Pm_PackAircraftData(&controls, 1313.f, i);
+
+    PMoveControls unpacked;
+    float rpm;
+    int32_t aircraft;
+    Pm_UnpackAircraftData(data, &unpacked, &rpm, &aircraft);
+
+    ck_assert_float_eq_tol(unpacked.elevator, controls.elevator, .01f);
+    ck_assert_float_eq_tol(unpacked.aileron, controls.aileron, .01f);
+    ck_assert_float_eq_tol(unpacked.rudder, controls.rudder, .01f);
+    ck_assert_float_eq_tol(rpm, 1320.f, .1f);
+    ck_assert_int_eq(aircraft, i);
+  }
 
   PMoveControls unpacked;
   float rpm;
-  Pm_UnpackAircraftData(data, &unpacked, &rpm);
-
-  ck_assert_float_eq_tol(unpacked.elevator, controls.elevator, .01f);
-  ck_assert_float_eq_tol(unpacked.aileron, controls.aileron, .01f);
-  ck_assert_float_eq_tol(unpacked.rudder, controls.rudder, .01f);
-  ck_assert_float_eq_tol(rpm, 1900.f, .1f);
-
-  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 99999.f), &unpacked, &rpm);
-  ck_assert_float_eq_tol(rpm, 2550.f, .1f);
+  int32_t aircraft;
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 99999.f, 3), &unpacked, &rpm, &aircraft);
+  ck_assert_float_eq_tol(rpm, 2540.f, .1f);
+  ck_assert_int_eq(aircraft, 3);
 } END_TEST
 
 /**
