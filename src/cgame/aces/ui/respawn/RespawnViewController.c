@@ -32,11 +32,23 @@
 #define MAX_RESPAWN_AERODROMES 8
 
 /**
+ * @brief The most aircraft the menu offers.
+ */
+#define MAX_RESPAWN_AIRCRAFT 32
+
+/**
  * @brief The Options' values, which they hold by reference: each aircraft's skin, and each of the
  * side's aerodromes' names.
  */
-static char skins[16][MAX_QPATH];
+static char skins[MAX_RESPAWN_AIRCRAFT][MAX_QPATH];
 static char aerodromes[MAX_RESPAWN_AERODROMES][MAX_QPATH];
+
+/**
+ * @brief The aircraft and the spawn the pilot last chose for each side, by its team, the first for
+ * none, which the menu offers again as they choose that side again.
+ */
+static char chosenSkins[MAX_TEAMS + 1][MAX_QPATH];
+static char chosenSpawns[MAX_TEAMS + 1][MAX_QPATH];
 
 /**
  * @return The team whose aerodrome the field is, by the team spawn points that stand on it, as the
@@ -87,8 +99,16 @@ static int32_t requestedTeam(const char *name, bool *chosen) {
 }
 
 /**
- * @brief Offers the aircraft the side flew, each by its skin: the pilot's own, where it is of that
- * aircraft, so that its variant is kept, or else its default. Until a side is chosen, none.
+ * @brief Orders aircraft, by their indices, by their titles.
+ */
+static int compareTitles(const void *a, const void *b) {
+  return Str_Compare(Pm_Aircraft(*(const int32_t *) a)->title, Pm_Aircraft(*(const int32_t *) b)->title);
+}
+
+/**
+ * @brief Offers the aircraft the side flew, by their titles, each by its skin: the pilot's own, where
+ * it is of that aircraft, so that its variant is kept, or else its default. Until a side is chosen,
+ * none.
  */
 static void reloadAircraft(RespawnViewController *self, int32_t team, bool chosen) {
 
@@ -98,13 +118,23 @@ static void reloadAircraft(RespawnViewController *self, int32_t team, bool chose
     return;
   }
 
+  if (Pm_NumAircraft() > MAX_RESPAWN_AIRCRAFT) {
+    Cg_Warn("%d aircraft, but the respawn menu offers %d\n", Pm_NumAircraft(), MAX_RESPAWN_AIRCRAFT);
+  }
+
+  int32_t offered[MAX_RESPAWN_AIRCRAFT], count = 0;
+  for (int32_t i = 0; i < Mini(Pm_NumAircraft(), MAX_RESPAWN_AIRCRAFT); i++) {
+    if (Pm_AircraftAllowed(i, team, false)) {
+      offered[count++] = i;
+    }
+  }
+
+  qsort(offered, count, sizeof(offered[0]), compareTitles);
+
   const char *skin = cgi.GetCvar("skin")->string;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (!Pm_AircraftAllowed(i, team, false)) {
-      continue;
-    }
-
+  for (int32_t j = 0; j < count; j++) {
+    const int32_t i = offered[j];
     const PMoveAircraft *a = Pm_Aircraft(i);
     const size_t length = strlen(a->name);
 
@@ -173,12 +203,54 @@ static void selectOffered(Select *select) {
 }
 
 /**
- * @brief Offers the aircraft and the spawn points of the side the `team` setting names.
+ * @brief Selects the Option whose value is the one given, if the variable's value is not offered, as
+ * the aircraft the pilot last chose for a side, when they choose it again.
+ */
+static void selectChosen(Select *select, const char *value) {
+
+  if ($(select, selectedOption) || !*value) {
+    return;
+  }
+
+  const Array *options = (Array *) select->options;
+  for (size_t i = 0; i < options->count; i++) {
+    Option *option = $(options, objectAtIndex, i);
+    if (!Str_Compare((const char *) option->value, value)) {
+      $(select, selectOption, option);
+      return;
+    }
+  }
+}
+
+/**
+ * @brief Remembers the Option selected, as the one the pilot chose for the side.
+ */
+static void rememberChosen(const Select *select, char *chosen) {
+
+  const Option *option = $(select, selectedOption);
+  if (option) {
+    Str_Copy(chosen, (const char *) option->value, MAX_QPATH);
+  }
+}
+
+/**
+ * @return The slot of the side the `team` setting names, in which its choices are remembered.
+ */
+static int32_t chosenSlot(void) {
+
+  bool chosen;
+  return requestedTeam(cgi.GetCvar("team")->string, &chosen) + 1;
+}
+
+/**
+ * @brief Offers the aircraft and the spawn points of the side the `team` setting names: those the
+ * pilot has set, if the side offers them, or else those they last chose for it, or else its first.
  */
 static void reloadForTeam(RespawnViewController *self, const char *name) {
 
   bool chosen;
   const int32_t team = requestedTeam(name, &chosen);
+  const int32_t slot = team + 1;
 
   reloadAircraft(self, team, chosen);
   reloadSpawnPoints(self, team);
@@ -186,8 +258,14 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
   $((View *) self->aircraft, updateBindings, NULL);
   $((View *) self->spawnPoint, updateBindings, NULL);
 
+  selectChosen(self->aircraft, chosenSkins[slot]);
+  selectChosen(self->spawnPoint, chosenSpawns[slot]);
+
   selectOffered(self->aircraft);
   selectOffered(self->spawnPoint);
+
+  rememberChosen(self->aircraft, chosenSkins[slot]);
+  rememberChosen(self->spawnPoint, chosenSpawns[slot]);
 }
 
 #pragma mark - Delegates
@@ -197,6 +275,20 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
  */
 static void didSelectTeam(Select *select, Option *option) {
   reloadForTeam(select->delegate.self, option->value);
+}
+
+/**
+ * @brief SelectDelegate for the aircraft, which is remembered for the side.
+ */
+static void didSelectAircraft(Select *select, Option *option) {
+  Str_Copy(chosenSkins[chosenSlot()], (const char *) option->value, MAX_QPATH);
+}
+
+/**
+ * @brief SelectDelegate for the spawn, which is remembered for the side.
+ */
+static void didSelectSpawnPoint(Select *select, Option *option) {
+  Str_Copy(chosenSpawns[chosenSlot()], (const char *) option->value, MAX_QPATH);
 }
 
 /**
@@ -250,6 +342,9 @@ static void loadView(ViewController *self) {
 
   this->team->delegate.didSelectOption = didSelectTeam;
   this->team->delegate.self = self;
+
+  this->aircraft->delegate.didSelectOption = didSelectAircraft;
+  this->spawnPoint->delegate.didSelectOption = didSelectSpawnPoint;
 
   $(self, setView, view);
   release(view);
