@@ -173,6 +173,11 @@ typedef struct {
    * @brief Whether the pilot, dead, asked to fly again, from the respawn menu, as soon as they may.
    */
   bool respawn;
+
+  /**
+   * @brief Whether the aircraft crashed, which it does once, and then lies burning.
+   */
+  bool crashed;
 } GameAircraftState;
 
 static GameAircraftState aircraft[MAX_CLIENTS];
@@ -203,6 +208,8 @@ static struct {
   GameHandleClientCommandHook HandleClientCommand;
   GameClientWillThinkHook ClientWillThink;
 } previous;
+
+static void G_AircraftCrash(const Vec3 origin);
 
 static bool installed;
 
@@ -367,6 +374,7 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   GameAircraftState *s = &aircraft[cl->ps.client];
   s->index = G_SpawnAircraft(cl);
   s->respawn = false;
+  s->crashed = false;
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
@@ -713,6 +721,13 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
       .mod = MOD_FALLING,
     });
   }
+
+  // it crashes once, alive or dead, in a burst of flame, and its wreck burns where it lies
+  if ((cl->ps.pmState.flags & PMF_CRASHED) && !s->crashed) {
+    s->crashed = true;
+    s->fire = true;
+    G_AircraftCrash(ent->s.origin);
+  }
 }
 
 /**
@@ -779,6 +794,17 @@ static void G_AircraftHit(const Vec3 point, const Vec3 normal) {
   gi.WritePosition(point);
   gi.WriteDir(normal);
   gi.Multicast(point, MULTICAST_PHS);
+}
+
+/**
+ * @brief An aircraft crashing: a burst of flame and smoke, where it struck.
+ */
+static void G_AircraftCrash(const Vec3 origin) {
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(AE_CRASH);
+  gi.WritePosition(origin);
+  gi.Multicast(origin, MULTICAST_PHS);
 }
 
 /**
@@ -1445,6 +1471,17 @@ static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 }
 
 /**
+ * @brief An aircraft whose pilot dies is its own wreck: it stays, and their view with it, and it
+ * falls out of the sky, spinning in, to crash and burn. It leaves no corpse and no giblets.
+ */
+static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
+
+  if (!(cl->ps.pmState.flags & (PMF_CRASHED | PMF_ON_GROUND))) {
+    G_AircraftSpinIn(cl);
+  }
+}
+
+/**
  * @brief Answers `respawn`, which the respawn menu sends: a dead pilot flies again as soon as their
  * respawn delay allows, as though they had pressed fire then, with the aircraft and the spawn they
  * chose by their user info.
@@ -1518,6 +1555,9 @@ void G_Module_Init(void) {
 
     previous.ClientWillThink = G_ClientWillThink;
     G_ClientWillThink = G_ClientWillThink_Aces;
+
+    G_ClientLeaveBody = G_ClientLeaveBody_Aces;
+
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
 

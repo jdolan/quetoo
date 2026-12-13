@@ -82,6 +82,7 @@ typedef enum {
   AE_GUNFIRE, // [short] entity, [byte] gun, [position] the bullet's velocity
   AE_HIT, // [position] point, [dir] normal: a bullet striking the world or an aircraft
   AE_BURST, // [position] origin: a bomb bursting
+  AE_CRASH, // [position] origin: an aircraft crashing
 } GameAircraftEffect;
 
 /**

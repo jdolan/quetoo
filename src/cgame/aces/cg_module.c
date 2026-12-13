@@ -280,6 +280,13 @@ static struct {
   RespawnViewController *respawn;
   uint32_t died;
   bool respawnOpened;
+
+  /**
+   * @brief Whether the camera follows our wreck, and the way it looks at it: the way we headed as we
+   * died, level.
+   */
+  bool wrecked;
+  Vec3 wreckForward;
 } module = {
   .controls = { .throttle = .8f },
 };
@@ -672,6 +679,7 @@ static void Cg_AddBullets(void) {
 static void Cg_UpdateRespawn(void) {
 
   const PlayerState *ps = &cgi.client->frame.ps;
+
   const bool dead = ps->pmState.type == PM_DEAD && !ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE] &&
                     !cgi.client->demoServer;
 
@@ -809,6 +817,53 @@ static void Cg_Burst(const Vec3 origin) {
 }
 
 /**
+ * @brief An aircraft crashing: a flash, a fireball and black smoke, smaller than a bomb's burst. Its
+ * wreck burns on, by its engine's fire.
+ */
+static void Cg_Crash(const Vec3 origin) {
+
+  const Vec3 center = Vec3_Add(origin, MakeVec3(0.f, 0.f, 1.f));
+
+  Cg_AddLight(&(const CGameLight) {
+    .origin = center,
+    .radius = 25.f,
+    .color = MakeVec3(1.f, .55f, .25f),
+    .intensity = 2.f,
+    .decay = 800,
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.explosion,
+    .origin = center,
+    .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, 30),
+    .size = 6.f,
+    .sizeVelocity = 3.f,
+    .rotation = RandomRadian(),
+    .color = MakeVec3(1.f, 1.f, 1.f),
+  });
+
+  for (int32_t i = 0; i < 6; i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(center, Vec3_RandomRange(-1.5f, 1.5f)),
+      .velocity = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), RandomRangef(3.f, 8.f)),
+      .size = RandomRangef(2.f, 3.5f),
+      .sizeVelocity = 1.5f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.3f, .3f),
+      .lifetime = RandomRangef(2500.f, 4000.f),
+      .color = MakeVec3(.08f, .07f, .06f),
+      .lighting = 1.f,
+    });
+  }
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .origin = origin,
+    .sample = cgameMedia.sounds.explosion,
+  });
+}
+
+/**
  * @brief Parses the effects of aircraft and their weapons.
  */
 static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
@@ -844,6 +899,9 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     }
     case AE_BURST:
       Cg_Burst(cgi.ReadPosition());
+      break;
+    case AE_CRASH:
+      Cg_Crash(cgi.ReadPosition());
       break;
     default:
       Cg_Error("Bad aircraft effect %d\n", effect);
@@ -1161,10 +1219,50 @@ static void Cg_MediaDidLoad_Aces(void) {
 }
 
 /**
+ * @brief The camera's place while our pilot is dead, in metres: behind and above the way they
+ * headed as they died.
+ */
+#define CG_WRECK_DISTANCE 30.f
+#define CG_WRECK_HEIGHT 10.f
+
+/**
+ * @brief Follows our wreck down, from behind and above the way we headed as we died, level, so that
+ * it does not turn with the wreck's spin, and watches it crash and burn.
+ */
+static void Cg_WreckCamera(void) {
+
+  const ClientEntity *wreck = cgi.client->entity;
+
+  if (!module.wrecked) {
+    module.wrecked = true;
+    const float yaw = Radians(module.attitude.y);
+    module.wreckForward = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+  }
+
+  cgi.client->thirdPerson = true;
+
+  Vec3 origin = Vec3_Fmaf(wreck->origin, -CG_WRECK_DISTANCE, module.wreckForward);
+  origin.z += CG_WRECK_HEIGHT;
+
+  const CollisionTrace tr = cgi.Trace(wreck->origin, origin, Box3f(1.f, 1.f, 1.f), wreck, CONTENTS_MASK_SOLID);
+  cgi.view->origin = tr.end;
+
+  cgi.view->angles = Vec3_Euler(Vec3_Normalize(Vec3_Subtract(wreck->origin, cgi.view->origin)));
+  Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
+}
+
+/**
  * @brief Places the camera, from our aircraft's middle and its attitude: in the cockpit, at the
- * pilot's eye that its model names; or behind and above it, chasing it.
+ * pilot's eye that its model names; or behind and above it, chasing it. Dead, it follows our wreck.
  */
 static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
+
+  if (ps->pmState.type == PM_DEAD && !ps->stats[STAT_CHASE]) {
+    Cg_WreckCamera();
+    return;
+  }
+
+  module.wrecked = false;
 
   if (!Cg_IsFlying()) {
     previous.UpdateThirdPerson(ps);
