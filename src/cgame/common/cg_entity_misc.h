@@ -27,10 +27,10 @@
 extern const CGameEntityClass cgameMiscDust;
 extern const CGameEntityClass cgameMiscFlame;
 extern const CGameEntityClass cgameMiscModel;
-extern const CGameEntityClass cgameMiscScatter;
 extern const CGameEntityClass cgameMiscSound;
 extern const CGameEntityClass cgameMiscSparks;
 extern const CGameEntityClass cgameMiscSprite;
 extern const CGameEntityClass cgameMiscSteam;
+extern const CGameEntityClass cgameMiscVegetation;
 extern const CGameEntityClass cgameMiscWeather;
 #endif

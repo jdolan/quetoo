@@ -523,24 +523,29 @@ static void Cg_misc_model_Init(CGameEntity *self) {
 }
 
 /**
- * @brief Adds the `misc_model` entity's render entity to the view each frame, unless it is beyond
- * `cg_entityDistance`.
+ * @brief Adds a map's model, a misc_model or a misc_vegetation's, to the view, unless it is beyond
+ * `cg_entityDistance`: a large outdoor map may hold thousands, of which only those near enough to
+ * see are drawn.
+ * @return The entity added, or NULL.
+ */
+static RenderEntity *Cg_AddMapModel(const RenderEntity *entity) {
+
+  const float distance = cg_entityDistance->value;
+  if (distance > 0.f && Vec3_DistanceSquared(cgi.view->origin, entity->origin) > distance * distance) {
+    return NULL;
+  }
+
+  return entity->model ? cgi.AddEntity(cgi.view, entity) : NULL;
+}
+
+/**
+ * @brief Adds the `misc_model` entity's render entity to the view each frame.
  */
 static void Cg_misc_model_Think(CGameEntity *self) {
 
-  const RenderEntity *entity = self->data;
-
-  // a large outdoor map may hold thousands, of which only those near enough to see are drawn
-  const float distance = cg_entityDistance->value;
-  if (distance > 0.f && Vec3_DistanceSquared(cgi.view->origin, entity->origin) > distance * distance) {
-    return;
-  }
-
-  if (entity->model) {
-    RenderEntity *out = cgi.AddEntity(cgi.view, entity);
-    if (out) {
-      self->bounds = out->absModelBounds;
-    }
+  const RenderEntity *out = Cg_AddMapModel(self->data);
+  if (out) {
+    self->bounds = out->absModelBounds;
   }
 }
 
@@ -555,16 +560,18 @@ const CGameEntityClass cgameMiscModel = {
 };
 
 /**
- * @brief The most keep-out circles a `misc_scatter` takes.
+ * @brief The most keep-out circles a `misc_vegetation` takes.
  */
-#define MAX_SCATTER_KEEP_OUTS 16
+#define MAX_VEGETATION_KEEP_OUTS 16
 
 /**
- * @brief The `misc_scatter` type: one model scattered over the ground, as sceneryfu scatters
- * misc_models, but as the level loads, so that a map holds one entity rather than thousands, and
- * each player may thin or thicken them with `cg_scatterDensity`. The models are placed by a seeded
- * sequence of tries, the same for every player, so that a lower density places the first of the
- * same models.
+ * @brief The `misc_vegetation` type: a species of tree, or another plant, scattered over the ground
+ * as sceneryfu scatters misc_models, but as the level loads, so that a map holds one entity rather
+ * than thousands, and each player may thin or thicken them with `cg_vegetationDensity`. The models
+ * are placed by a seeded sequence of tries, the same for every player, so that a lower density
+ * places the first of the same models. It keeps them itself, rather than as a misc_model each, so
+ * that they keep clear of the map's misc_models without testing each other, and a change of
+ * density may place them again in the middle of the entities' frame.
  */
 typedef struct {
   /**
@@ -599,7 +606,7 @@ typedef struct {
   /**
    * @brief Circles, as x, y and radius, in which none stands.
    */
-  Vec3 keepOuts[MAX_SCATTER_KEEP_OUTS];
+  Vec3 keepOuts[MAX_VEGETATION_KEEP_OUTS];
   int32_t numKeepOuts;
 
   /**
@@ -613,12 +620,12 @@ typedef struct {
   RenderEntity *entities;
   int32_t numEntities;
   float density;
-} CGameMiscScatter;
+} CGameMiscVegetation;
 
 /**
  * @return The next number of the sequence `state`, from 0 to 1, by splitmix64.
  */
-static float Cg_misc_scatter_random(uint64_t *state) {
+static float Cg_misc_vegetation_random(uint64_t *state) {
 
   uint64_t z = (*state += 0x9e3779b97f4a7c15ull);
   z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
@@ -632,9 +639,9 @@ static float Cg_misc_scatter_random(uint64_t *state) {
  * @return The mask's value, from 0 to 1, at `fx` east and `fy` north across its extent, between its
  * pixels. Its top row lies to the north, and its corner pixels' centers on the extent's corners.
  */
-static float Cg_misc_scatter_mask(const CGameMiscScatter *scatter, float fx, float fy) {
+static float Cg_misc_vegetation_mask(const CGameMiscVegetation *vegetation, float fx, float fy) {
 
-  const int32_t w = scatter->maskWidth, h = scatter->maskHeight;
+  const int32_t w = vegetation->maskWidth, h = vegetation->maskHeight;
 
   const float px = Clampf(fx, 0.f, 1.f) * (w - 1);
   const float py = Clampf(1.f - fy, 0.f, 1.f) * (h - 1);
@@ -642,7 +649,7 @@ static float Cg_misc_scatter_mask(const CGameMiscScatter *scatter, float fx, flo
   const int32_t x0 = (int32_t) px, y0 = (int32_t) py;
   const int32_t x1 = Mini(x0 + 1, w - 1), y1 = Mini(y0 + 1, h - 1);
 
-  #define MASK(x, y) (scatter->mask[(y) * w + (x)] / 255.f)
+  #define MASK(x, y) (vegetation->mask[(y) * w + (x)] / 255.f)
 
   const float top = Mixf(MASK(x0, y0), MASK(x1, y0), px - x0);
   const float bottom = Mixf(MASK(x0, y1), MASK(x1, y1), px - x0);
@@ -655,7 +662,7 @@ static float Cg_misc_scatter_mask(const CGameMiscScatter *scatter, float fx, flo
 /**
  * @return True if a `misc_model` stands within `clearance` of the point, as a building does.
  */
-static bool Cg_misc_scatter_occupied(const Vec3 point, float clearance) {
+static bool Cg_misc_vegetation_occupied(const Vec3 point, float clearance) {
 
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
     const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
@@ -675,49 +682,49 @@ static bool Cg_misc_scatter_occupied(const Vec3 point, float clearance) {
 }
 
 /**
- * @brief Places the scatter's models at the density, from the first of its tries, on the ground
+ * @brief Places the vegetation's models at the density, from the first of its tries, on the ground
  * beneath its origin: by the mask, on slopes no steeper than it allows, outside its keep-outs, and
  * clear of the map's models.
  */
-static void Cg_misc_scatter_place(CGameEntity *self, float density) {
+static void Cg_misc_vegetation_place(CGameEntity *self, float density) {
 
-  CGameMiscScatter *scatter = self->data;
+  CGameMiscVegetation *vegetation = self->data;
 
-  if (scatter->entities) {
-    cgi.Free(scatter->entities);
-    scatter->entities = NULL;
+  if (vegetation->entities) {
+    cgi.Free(vegetation->entities);
+    vegetation->entities = NULL;
   }
 
-  scatter->numEntities = 0;
-  scatter->density = density;
+  vegetation->numEntities = 0;
+  vegetation->density = density;
 
-  const int32_t count = (int32_t) lroundf(scatter->count * Maxf(density, 0.f));
-  if (count == 0 || !scatter->model) {
+  const int32_t count = (int32_t) lroundf(vegetation->count * Maxf(density, 0.f));
+  if (count == 0 || !vegetation->model) {
     return;
   }
 
-  scatter->entities = cgi.LinkMalloc(count * sizeof(RenderEntity), self->data);
+  vegetation->entities = cgi.LinkMalloc(count * sizeof(RenderEntity), self->data);
 
-  const Vec2 mins = Vec2_Subtract(Vec3_XY(self->origin), Vec2_Scale(scatter->size, .5f));
+  const Vec2 mins = Vec2_Subtract(Vec3_XY(self->origin), Vec2_Scale(vegetation->size, .5f));
 
-  uint64_t state = scatter->seed;
+  uint64_t state = vegetation->seed;
   const int32_t tries = 100 * count + 1000;
 
-  for (int32_t i = 0; i < tries && scatter->numEntities < count; i++) {
+  for (int32_t i = 0; i < tries && vegetation->numEntities < count; i++) {
 
-    const float fx = Cg_misc_scatter_random(&state), fy = Cg_misc_scatter_random(&state);
-    const float chance = Cg_misc_scatter_random(&state), yaw = Cg_misc_scatter_random(&state) * 360.f;
-    const float height = Mixf(scatter->heights.x, scatter->heights.y, Cg_misc_scatter_random(&state));
+    const float fx = Cg_misc_vegetation_random(&state), fy = Cg_misc_vegetation_random(&state);
+    const float chance = Cg_misc_vegetation_random(&state), yaw = Cg_misc_vegetation_random(&state) * 360.f;
+    const float height = Mixf(vegetation->heights.x, vegetation->heights.y, Cg_misc_vegetation_random(&state));
 
-    if (scatter->mask && chance >= Cg_misc_scatter_mask(scatter, fx, fy)) {
+    if (vegetation->mask && chance >= Cg_misc_vegetation_mask(vegetation, fx, fy)) {
       continue;
     }
 
-    const Vec3 point = MakeVec3(mins.x + fx * scatter->size.x, mins.y + fy * scatter->size.y, self->origin.z);
+    const Vec3 point = MakeVec3(mins.x + fx * vegetation->size.x, mins.y + fy * vegetation->size.y, self->origin.z);
 
     bool kept = false;
-    for (int32_t k = 0; k < scatter->numKeepOuts && !kept; k++) {
-      const Vec3 keep = scatter->keepOuts[k];
+    for (int32_t k = 0; k < vegetation->numKeepOuts && !kept; k++) {
+      const Vec3 keep = vegetation->keepOuts[k];
       kept = Vec2_Distance(Vec3_XY(point), Vec3_XY(keep)) <= keep.z;
     }
     if (kept) {
@@ -726,21 +733,21 @@ static void Cg_misc_scatter_place(CGameEntity *self, float density) {
 
     const Vec3 below = MakeVec3(point.x, point.y, -MAX_WORLD_COORD);
     const CollisionTrace tr = cgi.Trace(point, below, Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
-    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < scatter->steepest) {
+    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < vegetation->steepest) {
       continue;
     }
 
-    if (Cg_misc_scatter_occupied(tr.end, 2.f)) {
+    if (Cg_misc_vegetation_occupied(tr.end, 2.f)) {
       continue;
     }
 
-    RenderEntity *e = &scatter->entities[scatter->numEntities++];
+    RenderEntity *e = &vegetation->entities[vegetation->numEntities++];
 
     *e = (RenderEntity) {
-      .model = scatter->model,
+      .model = vegetation->model,
       .origin = tr.end,
       .angles = MakeVec3(0.f, yaw, 0.f),
-      .scale = scatter->modelHeight > 0.f ? height / scatter->modelHeight : 1.f,
+      .scale = vegetation->modelHeight > 0.f ? height / vegetation->modelHeight : 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
     };
@@ -749,28 +756,28 @@ static void Cg_misc_scatter_place(CGameEntity *self, float density) {
     e->absBounds = Box3_Translate(e->bounds, e->origin);
   }
 
-  if (scatter->numEntities < count) {
-    Cg_Warn("%s @ %s: placed only %d of %d in %d tries\n", self->clazz->classname, vtos(self->origin), scatter->numEntities, count, tries);
+  if (vegetation->numEntities < count) {
+    Cg_Warn("%s @ %s: placed only %d of %d in %d tries\n", self->clazz->classname, vtos(self->origin), vegetation->numEntities, count, tries);
   }
 }
 
 /**
- * @brief Initializes a `misc_scatter` from its definition. Its models are placed as it first
+ * @brief Initializes a `misc_vegetation` from its definition. Its models are placed as it first
  * thinks, once the map's models are loaded, so that they keep clear of them.
  */
-static void Cg_misc_scatter_Init(CGameEntity *self) {
+static void Cg_misc_vegetation_Init(CGameEntity *self) {
 
-  CGameMiscScatter *scatter = self->data;
+  CGameMiscVegetation *vegetation = self->data;
 
-  scatter->density = -1.f;
-  scatter->count = (int32_t) cgi.EntityValue(self->def, "count")->value;
+  vegetation->density = -1.f;
+  vegetation->count = (int32_t) cgi.EntityValue(self->def, "count")->value;
 
   const Entity *size = cgi.EntityValue(self->def, "size");
   if (!(size->parsed & ENTITY_VEC2) || size->vec2.x <= 0.f || size->vec2.y <= 0.f) {
     Cg_Warn("%s @ %s has no size, the ground's extent it scatters over\n", self->clazz->classname, vtos(self->origin));
     return;
   }
-  scatter->size = size->vec2;
+  vegetation->size = size->vec2;
 
   const Entity *model = cgi.EntityValue(self->def, "model");
   if (!(model->parsed & ENTITY_STRING)) {
@@ -778,19 +785,19 @@ static void Cg_misc_scatter_Init(CGameEntity *self) {
     return;
   }
 
-  scatter->model = cgi.LoadModel(model->string);
-  if (!scatter->model) {
+  vegetation->model = cgi.LoadModel(model->string);
+  if (!vegetation->model) {
     Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), model->string);
     return;
   }
 
-  scatter->modelHeight = scatter->model->bounds.maxs.z;
+  vegetation->modelHeight = vegetation->model->bounds.maxs.z;
 
   const Entity *heights = cgi.EntityValue(self->def, "height");
   if (heights->parsed & ENTITY_VEC2) {
-    scatter->heights = heights->vec2;
+    vegetation->heights = heights->vec2;
   } else {
-    scatter->heights = MakeVec2(scatter->modelHeight, scatter->modelHeight);
+    vegetation->heights = MakeVec2(vegetation->modelHeight, vegetation->modelHeight);
   }
 
   // the mask's one channel is kept with the level, to place the models again as the density changes
@@ -799,7 +806,7 @@ static void Cg_misc_scatter_Init(CGameEntity *self) {
     SDL_Surface *surface = cgi.LoadSurface(mask->string);
     if (!surface) {
       Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), mask->string);
-      scatter->model = NULL;
+      vegetation->model = NULL;
       return;
     }
 
@@ -808,14 +815,14 @@ static void Cg_misc_scatter_Init(CGameEntity *self) {
     const char *c = (channel->parsed & ENTITY_STRING) ? strchr(channels, tolower(*channel->string)) : NULL;
     const int32_t offset = c && *c ? (int32_t) (c - channels) : 1;
 
-    scatter->maskWidth = surface->w;
-    scatter->maskHeight = surface->h;
-    scatter->mask = cgi.LinkMalloc(surface->w * surface->h, self->data);
+    vegetation->maskWidth = surface->w;
+    vegetation->maskHeight = surface->h;
+    vegetation->mask = cgi.LinkMalloc(surface->w * surface->h, self->data);
 
     const byte *pixels = surface->pixels;
     for (int32_t y = 0; y < surface->h; y++) {
       for (int32_t x = 0; x < surface->w; x++) {
-        scatter->mask[y * surface->w + x] = pixels[y * surface->pitch + x * 4 + offset];
+        vegetation->mask[y * surface->w + x] = pixels[y * surface->pitch + x * 4 + offset];
       }
     }
 
@@ -823,54 +830,46 @@ static void Cg_misc_scatter_Init(CGameEntity *self) {
   }
 
   const float slope = cgi.EntityValue(self->def, "max_slope")->value ?: 90.f;
-  scatter->steepest = cosf(Radians(slope)) - 1e-6f;
+  vegetation->steepest = cosf(Radians(slope)) - 1e-6f;
 
   const Entity *keepOut = cgi.EntityValue(self->def, "keep_out");
   if (keepOut->parsed & ENTITY_STRING) {
     Parser parser = Parse_Init(keepOut->string, PARSER_NO_COMMENTS);
-    while (scatter->numKeepOuts < MAX_SCATTER_KEEP_OUTS &&
-           Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, scatter->keepOuts[scatter->numKeepOuts].xyz, 3) == 3) {
-      scatter->numKeepOuts++;
+    while (vegetation->numKeepOuts < MAX_VEGETATION_KEEP_OUTS &&
+           Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, vegetation->keepOuts[vegetation->numKeepOuts].xyz, 3) == 3) {
+      vegetation->numKeepOuts++;
     }
   }
 
-  scatter->seed = (uint64_t) cgi.EntityValue(self->def, "seed")->integer;
+  vegetation->seed = (uint64_t) cgi.EntityValue(self->def, "seed")->integer;
 }
 
 /**
- * @brief Places the `misc_scatter`'s models when it first thinks, and again when
- * `cg_scatterDensity` changes, and adds those within `cg_entityDistance` to the view.
+ * @brief Places the `misc_vegetation`'s models when it first thinks, and again when
+ * `cg_vegetationDensity` changes, and adds those within `cg_entityDistance` to the view.
  */
-static void Cg_misc_scatter_Think(CGameEntity *self) {
+static void Cg_misc_vegetation_Think(CGameEntity *self) {
 
-  CGameMiscScatter *scatter = self->data;
+  CGameMiscVegetation *vegetation = self->data;
 
-  if (scatter->density != cg_scatterDensity->value) {
-    Cg_misc_scatter_place(self, cg_scatterDensity->value);
+  if (vegetation->density != cg_vegetationDensity->value) {
+    Cg_misc_vegetation_place(self, cg_vegetationDensity->value);
   }
 
-  const float distance = cg_entityDistance->value;
-
-  for (int32_t i = 0; i < scatter->numEntities; i++) {
-    const RenderEntity *e = &scatter->entities[i];
-
-    if (distance > 0.f && Vec3_DistanceSquared(cgi.view->origin, e->origin) > distance * distance) {
-      continue;
-    }
-
-    cgi.AddEntity(cgi.view, e);
+  for (int32_t i = 0; i < vegetation->numEntities; i++) {
+    Cg_AddMapModel(&vegetation->entities[i]);
   }
 }
 
 /**
- * @brief The client-side entity class descriptor for `misc_scatter`, a model scattered over the
+ * @brief The client-side entity class descriptor for `misc_vegetation`, a species scattered over the
  * ground as the level loads.
  */
-const CGameEntityClass cgameMiscScatter = {
-  .classname = "misc_scatter",
-  .Init = Cg_misc_scatter_Init,
-  .Think = Cg_misc_scatter_Think,
-  .dataSize = sizeof(CGameMiscScatter)
+const CGameEntityClass cgameMiscVegetation = {
+  .classname = "misc_vegetation",
+  .Init = Cg_misc_vegetation_Init,
+  .Think = Cg_misc_vegetation_Think,
+  .dataSize = sizeof(CGameMiscVegetation)
 };
 
 /**
