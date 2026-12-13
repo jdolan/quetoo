@@ -212,7 +212,7 @@ struct bspLocalsBlock
 };
 
 constant spvUnsafeArray<float2, 16> _1211 = spvUnsafeArray<float2, 16>({ float2(0.2770744860172271728515625, 0.69514548778533935546875), float2(-0.59327852725982666015625, -0.1203283965587615966796875), float2(0.449474990367889404296875, 0.246909797191619873046875), float2(-0.1460638940334320068359375, -0.5679666996002197265625), float2(0.64004981517791748046875, -0.407194793224334716796875), float2(-0.3631913959980010986328125, 0.79357779026031494140625), float2(0.124885700643062591552734375, -0.897523820400238037109375), float2(-0.7720317840576171875, 0.443845808506011962890625), float2(0.88518059253692626953125, 0.1653372943401336669921875), float2(-0.52380120754241943359375, -0.726029574871063232421875), float2(0.3642682135105133056640625, 0.596805393695831298828125), float2(-0.833170115947723388671875, -0.33283460140228271484375), float2(0.552725970745086669921875, -0.698580920696258544921875), float2(-0.24071229994297027587890625, 0.3153156936168670654296875), float2(0.72694051265716552734375, -0.14306400716304779052734375), float2(-0.64446747303009033203125, 0.64446747303009033203125) });
-constant spvUnsafeArray<float, 8> _3083 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float, 8> _3102 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -261,17 +261,17 @@ static inline __attribute__((always_inline))
 void parallaxOcclusionMapping(thread const CommonVertex& vertex0, thread CommonFragment& fragment0, constant uniformsBlock& _218, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material)
 {
     fragment0.parallax = vertex0.diffusemap;
-    bool _2285 = material.parallax == 0.0;
-    bool _2295;
-    if (!_2285)
+    bool _2304 = material.parallax == 0.0;
+    bool _2314;
+    if (!_2304)
     {
-        _2295 = fragment0.viewDist >= (_218.lightingDistance + 128.0);
+        _2314 = fragment0.viewDist >= (_218.lightingDistance + 128.0);
     }
     else
     {
-        _2295 = _2285;
+        _2314 = _2304;
     }
-    if (_2295)
+    if (_2314)
     {
         return;
     }
@@ -465,22 +465,24 @@ float sampleDirectionalShadow(thread const int& index, thread const DirectionalL
     }
     float2 size = float2(1.0) / float2(int3(textureDirectionalShadows.get_width(), textureDirectionalShadows.get_height(), textureDirectionalShadows.get_array_size()).xy);
     float3 normal = fast::normalize(v.modelNormal);
+    float cosine = dot(normal, fast::normalize(light.direction.xyz));
     for (int c = 0; c < 4; c++)
     {
-        float3 position = v.modelPosition + (normal * light.texels[c]);
+        float sine = sqrt(fast::clamp(1.0 - (cosine * cosine), 0.0, 1.0));
+        float3 position = v.modelPosition + ((normal * light.texels[c]) * (0.5 + (1.5 * sine)));
         float4 coord = light.shadows[c] * float4(position, 1.0);
         float2 uv = float2((coord.x * 0.5) + 0.5, 0.5 - (coord.y * 0.5));
-        bool _1936 = any(uv < (size * 2.0));
-        bool _1947;
-        if (!_1936)
+        bool _1955 = any(uv < (size * 2.0));
+        bool _1966;
+        if (!_1955)
         {
-            _1947 = any(uv > (float2(1.0) - (size * 2.0)));
+            _1966 = any(uv > (float2(1.0) - (size * 2.0)));
         }
         else
         {
-            _1947 = _1936;
+            _1966 = _1955;
         }
-        if (_1947)
+        if (_1966)
         {
             continue;
         }
@@ -490,8 +492,8 @@ float sampleDirectionalShadow(thread const int& index, thread const DirectionalL
         {
             for (int y = -1; y <= 1; y++)
             {
-                float4 _1990 = float4(uv + (float2(float(x), float(y)) * size), layer, coord.z);
-                lit += textureDirectionalShadows.sample_compare(textureDirectionalShadowsSmplr, _1990.xy, uint(rint(_1990.z)), _1990.w);
+                float4 _2009 = float4(uv + (float2(float(x), float(y)) * size), layer, coord.z);
+                lit += textureDirectionalShadows.sample_compare(textureDirectionalShadowsSmplr, _2009.xy, uint(rint(_2009.z)), _2009.w);
             }
         }
         return lit / 9.0;
@@ -520,7 +522,7 @@ void fragmentDirectionalLighting(thread const CommonVertex& v, thread CommonFrag
     bool isLiquid = (material.surface & 8) != int(0u);
     bool isStage = material.flags != 0;
     DirectionalLight light;
-    float _2078;
+    float _2097;
     for (int i = 0; i < _218.numDirectionalLights; i++)
     {
         light.direction = _218.directionalLights[i].direction;
@@ -534,13 +536,13 @@ void fragmentDirectionalLighting(thread const CommonVertex& v, thread CommonFrag
         float lambert = dot(dir, f.normalSample);
         if ((isBlend || isLiquid) || isStage)
         {
-            _2078 = abs(lambert);
+            _2097 = abs(lambert);
         }
         else
         {
-            _2078 = fast::max(0.0, lambert);
+            _2097 = fast::max(0.0, lambert);
         }
-        lambert = _2078;
+        lambert = _2097;
         if (lambert <= 0.0)
         {
             continue;
@@ -1178,51 +1180,51 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _218 
         out.outColor = float4(1.0);
         return out;
     }
-    bool _2522 = material.flags == 0;
-    bool _2530;
-    if (_2522)
+    bool _2541 = material.flags == 0;
+    bool _2549;
+    if (_2541)
     {
-        _2530 = (material.surface & 24576) != 0;
+        _2549 = (material.surface & 24576) != 0;
     }
     else
     {
-        _2530 = _2522;
+        _2549 = _2541;
     }
-    bool _2537;
-    if (_2530)
+    bool _2556;
+    if (_2549)
     {
-        _2537 = (material.surface & 112) == 0;
+        _2556 = (material.surface & 112) == 0;
     }
     else
     {
-        _2537 = _2530;
+        _2556 = _2549;
     }
-    bool _2543;
-    if (_2537)
+    bool _2562;
+    if (_2556)
     {
-        _2543 = _1828.subviewLayer >= 0;
+        _2562 = _1828.subviewLayer >= 0;
     }
     else
     {
-        _2543 = _2537;
+        _2562 = _2556;
     }
-    if (_2543)
+    if (_2562)
     {
         float2 st = gl_FragCoord.xy / float2(_218.viewport.zw);
         if (_1828.subviewMirrored != 0)
         {
             st.x = 1.0 - st.x;
         }
-        float3 _2572 = float3(st, float(_1828.subviewLayer));
-        out.outColor = float4(textureSubviews.sample(textureSubviewsSmplr, _2572.xy, uint(rint(_2572.z))).xyz, 1.0);
+        float3 _2591 = float3(st, float(_1828.subviewLayer));
+        out.outColor = float4(textureSubviews.sample(textureSubviewsSmplr, _2591.xy, uint(rint(_2591.z))).xyz, 1.0);
         return out;
     }
     fragment0.viewDir = fast::normalize(-vertex0.position);
     fragment0.viewDist = length(vertex0.position);
-    float2 _2600;
-    _2600.x = textureMaterial.calculate_clamped_lod(textureMaterialSmplr, vertex0.diffusemap);
-    _2600.y = textureMaterial.calculate_unclamped_lod(textureMaterialSmplr, vertex0.diffusemap);
-    fragment0.texLod = _2600.y;
+    float2 _2619;
+    _2619.x = textureMaterial.calculate_clamped_lod(textureMaterialSmplr, vertex0.diffusemap);
+    _2619.y = textureMaterial.calculate_unclamped_lod(textureMaterialSmplr, vertex0.diffusemap);
+    fragment0.texLod = _2619.y;
     CommonVertex param = vertex0;
     CommonFragment param_1 = fragment0;
     parallaxOcclusionMapping(param, param_1, _218, textureMaterial, textureMaterialSmplr, material);
@@ -1242,10 +1244,10 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _218 
         {
             float3 param_3 = vertex0.modelPosition;
             float3 param_4 = fragment0.diffuseSample.xyz;
-            float3 _2649 = voxelHeatTint(param_3, param_4, _218, _643);
-            fragment0.diffuseSample.x = _2649.x;
-            fragment0.diffuseSample.y = _2649.y;
-            fragment0.diffuseSample.z = _2649.z;
+            float3 _2668 = voxelHeatTint(param_3, param_4, _218, _643);
+            fragment0.diffuseSample.x = _2668.x;
+            fragment0.diffuseSample.y = _2668.y;
+            fragment0.diffuseSample.z = _2668.z;
         }
         out.outColor = fragment0.diffuseSample;
         out.outColor *= vertex0.color;
@@ -1253,70 +1255,70 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _218 
         CommonFragment param_6 = fragment0;
         fragmentLightingLod(param_5, param_6, _218, textureMaterial, textureMaterialSmplr, material, _643, _661, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr, textureSky, textureSkySmplr, _1791, _1821, _1828, textureDirectionalShadows, textureDirectionalShadowsSmplr);
         fragment0 = param_6;
-        float4 _2673 = out.outColor;
-        float3 _2675 = _2673.xyz * (fragment0.ambient + fragment0.diffuse);
-        out.outColor.x = _2675.x;
-        out.outColor.y = _2675.y;
-        out.outColor.z = _2675.z;
-        float4 _2684 = out.outColor;
-        float3 _2686 = _2684.xyz + fragment0.specular;
-        out.outColor.x = _2686.x;
-        out.outColor.y = _2686.y;
-        out.outColor.z = _2686.z;
-        float4 _2693 = out.outColor;
+        float4 _2692 = out.outColor;
+        float3 _2694 = _2692.xyz * (fragment0.ambient + fragment0.diffuse);
+        out.outColor.x = _2694.x;
+        out.outColor.y = _2694.y;
+        out.outColor.z = _2694.z;
+        float4 _2703 = out.outColor;
+        float3 _2705 = _2703.xyz + fragment0.specular;
+        out.outColor.x = _2705.x;
+        out.outColor.y = _2705.y;
+        out.outColor.z = _2705.z;
+        float4 _2712 = out.outColor;
         float param_7 = fragment0.viewDist;
-        float3 _2703 = mix(_2693.xyz, _218.fogColor.xyz, float3(fogFactor(param_7, _218)));
-        out.outColor.x = _2703.x;
-        out.outColor.y = _2703.y;
-        out.outColor.z = _2703.z;
+        float3 _2722 = mix(_2712.xyz, _218.fogColor.xyz, float3(fogFactor(param_7, _218)));
+        out.outColor.x = _2722.x;
+        out.outColor.y = _2722.y;
+        out.outColor.z = _2722.z;
     }
     else
     {
-        bool _2716 = (material.flags & 6291456) != 0;
-        bool _2722;
-        if (_2716)
+        bool _2735 = (material.flags & 6291456) != 0;
+        bool _2741;
+        if (_2735)
         {
-            _2722 = _1828.subviewLayer >= 0;
+            _2741 = _1828.subviewLayer >= 0;
         }
         else
         {
-            _2722 = _2716;
+            _2741 = _2735;
         }
-        bool subview = _2722;
-        bool _2730;
+        bool subview = _2741;
+        bool _2749;
         if (subview)
         {
-            _2730 = _1828.subviewMirrored != 0;
+            _2749 = _1828.subviewMirrored != 0;
         }
         else
         {
-            _2730 = subview;
+            _2749 = subview;
         }
-        bool mirrored = _2730;
-        float2 _2733;
+        bool mirrored = _2749;
+        float2 _2752;
         if (subview)
         {
-            _2733 = gl_FragCoord.xy / float2(_218.viewport.zw);
+            _2752 = gl_FragCoord.xy / float2(_218.viewport.zw);
         }
         else
         {
-            _2733 = fragment0.parallax;
+            _2752 = fragment0.parallax;
         }
-        float2 st_1 = _2733;
+        float2 st_1 = _2752;
         if (mirrored)
         {
             st_1.x = 1.0 - st_1.x;
         }
-        bool _2762;
+        bool _2781;
         if (subview)
         {
-            _2762 = (material.flags & 16384) == 16384;
+            _2781 = (material.flags & 16384) == 16384;
         }
         else
         {
-            _2762 = subview;
+            _2781 = subview;
         }
-        if (_2762)
+        if (_2781)
         {
             float3 normal = fast::normalize(vertex0.normal);
             float2 param_8 = fragment0.parallax;
@@ -1332,16 +1334,16 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _218 
         }
         if ((material.flags & 32768) == 32768)
         {
-            float2 _2824;
+            float2 _2843;
             if (subview)
             {
-                _2824 = vertex0.diffusemap;
+                _2843 = vertex0.diffusemap;
             }
             else
             {
-                _2824 = st_1;
+                _2843 = st_1;
             }
-            float2 texcoord = _2824;
+            float2 texcoord = _2843;
             float2 offset_1 = (textureWarp.sample(textureWarpSmplr, (texcoord + float2((float(_218.ticks) * material.warp.x) * 0.00012500000593718141317367553710938))).xy - float2(0.5)) * material.warp.y;
             if (subview)
             {
@@ -1365,8 +1367,8 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _218 
         }
         if (subview)
         {
-            float3 _2938 = float3(st_1, float(_1828.subviewLayer));
-            fragment0.diffuseSample = float4(textureSubviews.sample(textureSubviewsSmplr, _2938.xy, uint(rint(_2938.z))).xyz, 1.0);
+            float3 _2957 = float3(st_1, float(_1828.subviewLayer));
+            fragment0.diffuseSample = float4(textureSubviews.sample(textureSubviewsSmplr, _2957.xy, uint(rint(_2957.z))).xyz, 1.0);
         }
         else
         {
@@ -1378,10 +1380,10 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _218 
         {
             float3 param_11 = vertex0.modelPosition;
             float3 param_12 = fragment0.diffuseSample.xyz;
-            float3 _2969 = voxelHeatTint(param_11, param_12, _218, _643);
-            fragment0.diffuseSample.x = _2969.x;
-            fragment0.diffuseSample.y = _2969.y;
-            fragment0.diffuseSample.z = _2969.z;
+            float3 _2988 = voxelHeatTint(param_11, param_12, _218, _643);
+            fragment0.diffuseSample.x = _2988.x;
+            fragment0.diffuseSample.y = _2988.y;
+            fragment0.diffuseSample.z = _2988.z;
         }
         out.outColor = fragment0.diffuseSample;
         if ((material.flags & 65536) == 65536)
@@ -1390,39 +1392,39 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _218 
             CommonFragment param_14 = fragment0;
             fragmentLightingLod(param_13, param_14, _218, textureMaterial, textureMaterialSmplr, material, _643, _661, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr, textureSky, textureSkySmplr, _1791, _1821, _1828, textureDirectionalShadows, textureDirectionalShadowsSmplr);
             fragment0 = param_14;
-            float4 _3000 = out.outColor;
-            float3 _3002 = _3000.xyz * mix(float3(1.0), fragment0.ambient + fragment0.diffuse, float3(material.lighting));
-            out.outColor.x = _3002.x;
-            out.outColor.y = _3002.y;
-            out.outColor.z = _3002.z;
-            float4 _3014 = out.outColor;
-            float3 _3016 = _3014.xyz + (fragment0.specular * material.lighting);
-            out.outColor.x = _3016.x;
-            out.outColor.y = _3016.y;
-            out.outColor.z = _3016.z;
+            float4 _3019 = out.outColor;
+            float3 _3021 = _3019.xyz * mix(float3(1.0), fragment0.ambient + fragment0.diffuse, float3(material.lighting));
+            out.outColor.x = _3021.x;
+            out.outColor.y = _3021.y;
+            out.outColor.z = _3021.z;
+            float4 _3033 = out.outColor;
+            float3 _3035 = _3033.xyz + (fragment0.specular * material.lighting);
+            out.outColor.x = _3035.x;
+            out.outColor.y = _3035.y;
+            out.outColor.z = _3035.z;
         }
         if ((material.flags & 262144) == 262144)
         {
-            float4 _3036 = out.outColor;
-            float3 _3038 = _3036.xyz + (fragment0.diffuseSample.xyz * material.emissive);
-            out.outColor.x = _3038.x;
-            out.outColor.y = _3038.y;
-            out.outColor.z = _3038.z;
+            float4 _3055 = out.outColor;
+            float3 _3057 = _3055.xyz + (fragment0.diffuseSample.xyz * material.emissive);
+            out.outColor.x = _3057.x;
+            out.outColor.y = _3057.y;
+            out.outColor.z = _3057.z;
         }
         float param_15 = fragment0.viewDist;
-        float4 _3050 = out.outColor;
-        float3 _3052 = _3050.xyz * (1.0 - fogFactor(param_15, _218));
-        out.outColor.x = _3052.x;
-        out.outColor.y = _3052.y;
-        out.outColor.z = _3052.z;
+        float4 _3069 = out.outColor;
+        float3 _3071 = _3069.xyz * (1.0 - fogFactor(param_15, _218));
+        out.outColor.x = _3071.x;
+        out.outColor.y = _3071.y;
+        out.outColor.z = _3071.z;
     }
     if (_218.drawVoxels == 1)
     {
         float3 param_16 = vertex0.modelPosition;
-        float3 _3067 = voxelHeat(param_16, _218, _643);
-        out.outColor.x = _3067.x;
-        out.outColor.y = _3067.y;
-        out.outColor.z = _3067.z;
+        float3 _3086 = voxelHeat(param_16, _218, _643);
+        out.outColor.x = _3086.x;
+        out.outColor.y = _3086.y;
+        out.outColor.z = _3086.z;
     }
     return out;
 }
