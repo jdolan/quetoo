@@ -27,6 +27,13 @@ Box > .contentView > Input > TextView {
   stretch: true;
 }
 
+/* A command may be bound to more keys than its field has room to name, so the field takes the width
+   its row leaves it, rather than the width of its text, which it clips */
+
+BindTextView {
+  autoresizing-mask: none;
+}
+
 Checkbox > Control {
   background-color: #dedede10;
 }

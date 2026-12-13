@@ -2,8 +2,15 @@
   autoresizing-mask: contain | width;
 }
 
-/* A device's name heads its axes, which each take a row: its name, its position, its function and
-   whether it is inverted */
+/* The boxes span the tab, and each axis's slider takes the width that its name, function and
+   invert leave */
+
+.joysticks > .container,
+.joysticks > .container > Box {
+  autoresizing-mask: contain | width;
+}
+
+/* A device's name heads its axes */
 
 .joystickName > Text {
   font-size: 18;
@@ -20,6 +27,5 @@ JoystickAxisView > .axisName {
 }
 
 JoystickAxisView > Slider {
-  min-width: 320;
-  max-width: 320;
+  stretch: true;
 }
