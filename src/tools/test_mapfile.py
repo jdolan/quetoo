@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 import mapfile
-from mapfile import Entity, MapError, block_size, box_brush, brush_planes, brush_vertices, format_map, parse_map
+from mapfile import Entity, MapError, block_size, box_brush, brush_planes, brush_vertices, format_map, parse_map, \
+  prism_brush
 
 try:
   from PIL import Image
@@ -87,6 +88,18 @@ class MapfileTest(unittest.TestCase):
     corners = {tuple(round(c, 6) for c in v) for v in brush_vertices(planes)}
     self.assertEqual(corners, {(x, y, z) for x in (-8, 8) for y in (-4.5, 4.5) for z in (0, 2.6)})
     self.assertIn("0.03125 0.03125 0 0 0", lines[0])
+
+  def test_prism_brush_stands_over_its_outline(self):
+    outline = [(10, 0), (17.071, 7.071), (10, 14.142), (2.929, 7.071)]
+    planes = brush_planes(prism_brush(outline, -3, 9.5, "common/clip"))
+    self.assertEqual({p.texture for p in planes}, {"common/clip"})
+    self.assertEqual(planes[0].normal, (0.0, 0.0, 1.0))
+    self.assertEqual(planes[1].normal, (0.0, 0.0, -1.0))
+    # each side faces out, away from the outline's middle
+    for p in planes[2:]:
+      self.assertLess(p.normal[0] * 10 + p.normal[1] * 7.071, p.dist)
+    corners = {tuple(round(c, 3) for c in v) for v in brush_vertices(planes)}
+    self.assertEqual(corners, {(x, y, z) for x, y in outline for z in (-3, 9.5)})
 
   def test_block_size_keeps_the_blocks_few(self):
     self.assertEqual(block_size((-8176, -8176, -64), (8176, 8176, 6064)), 2048)

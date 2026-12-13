@@ -5,7 +5,8 @@ from pathlib import Path
 
 import mapfile
 import sceneryfu
-from mapfile import CAULK, SKY, Entity, box_brush, parse_map
+import terrainfu
+from mapfile import CAULK, CLIP, SKY, Entity, box_brush, brush_planes, brush_vertices, parse_map
 from sceneryfu import Ground, Scatter, SceneryError, include, scatter
 
 try:
@@ -77,6 +78,19 @@ class GroundTest(unittest.TestCase):
     entities = world(flat(0, 0, 10, 10)) + [Entity({"classname": "func_group"}, [flat(0, 0, 10, 10, 20)]),
                                            Entity({"classname": "func_door"}, [flat(0, 0, 10, 10, 90)])]
     self.assertAlmostEqual(Ground(entities).at(5, 5)[0], 20)
+
+  def test_the_lowest_ground_may_lie_inside_an_outline(self):
+    # a valley's floor crosses the outline, and is lower than its corners
+    ground = Ground(world(ramp(0, 50, 0, 50, 20, 0), ramp(50, 100, 0, 50, 0, 20)))
+    self.assertAlmostEqual(ground.lowest([(40, 10), (60, 10), (60, 30), (40, 30)]), 0)
+    self.assertAlmostEqual(ground.lowest([(52, 10), (60, 10), (60, 30), (52, 30)]), 0.8)
+    # a pit's bottom, a corner of the terrain's brushes, lies inside it
+    pit = terrainfu.build_terrain(lambda fx, fy: 2 * math.hypot(fx - 0.5, fy - 0.5), (200, 200), 100, (0, 100))
+    ground = Ground(terrainfu.terrain_map(pit, GRASS, 1))
+    outline = [(-20, -20), (20, -20), (20, 20), (-20, 20)]
+    self.assertGreater(min(ground.at(x, y)[0] for x, y in outline), 10)
+    self.assertAlmostEqual(ground.lowest(outline), 0)
+    self.assertIsNone(ground.lowest([(500, 500), (510, 500), (510, 510)]))
 
   def test_a_map_without_ground_is_refused(self):
     with self.assertRaises(SceneryError):
@@ -240,10 +254,26 @@ class ManifestTest(unittest.TestCase):
       Path(path).write_text(json.dumps(MANIFEST[:1]))
       self.assertEqual(len(sceneryfu.load_manifest(path)), 1)
       for bad in ([], [{"model": "m.obj", "category": "house"}], [{"model": "m.obj", "footprint": [1, 1]}],
-                  [{"model": "m.obj", "category": "house", "footprint": [0, 4]}]):
+                  [{"model": "m.obj", "category": "house", "footprint": [0, 4]}],
+                  [{"model": "m.obj", "category": "house", "footprint": [4, 4]}]):
         Path(path).write_text(json.dumps(bad))
         with self.assertRaises(SceneryError):
           sceneryfu.load_manifest(path)
+
+  def test_entries_may_give_a_hull_and_the_manifest_a_foundation(self):
+    import json
+    mill = {"name": "mill", "model": "models/mill.obj", "category": "mill", "footprint": [15, 20], "height": 20,
+            "hull": {"x": [-4.7, 0.9], "y": [-2.8, 2.8], "height": 11.9}}
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "buildings.json"
+      path.write_text(json.dumps({"foundation": 0.75, "buildings": [MANIFEST[0], mill]}))
+      house, windmill = sceneryfu.load_manifest(str(path))
+      self.assertEqual((house.hull, house.foundation), (None, 0.75))
+      self.assertEqual((windmill.hull, windmill.foundation), ((-4.7, -2.8, 0.9, 2.8, 11.9), 0.75))
+      for hull in ({"x": [-4.7, 0.9], "y": [-2.8, 2.8]}, {"x": [1, 1], "y": [-1, 1], "height": 3}, [1, 2]):
+        path.write_text(json.dumps([dict(mill, hull=hull)]))
+        with self.assertRaises(SceneryError):
+          sceneryfu.load_manifest(str(path))
 
   def test_lots_overlap_by_their_separating_axes(self):
     a = sceneryfu.Lot(0, 0, 0, 5, 3)
@@ -254,6 +284,28 @@ class ManifestTest(unittest.TestCase):
     self.assertFalse(a.overlaps(sceneryfu.Lot(8.5, 0, math.pi / 2, 5, 3)))
     self.assertTrue(a.contains(4.9, 2.9))
     self.assertFalse(a.contains(5.1, 0))
+
+
+class HullTest(unittest.TestCase):
+  def test_the_hull_turns_with_the_building_and_reaches_below_the_lowest_ground(self):
+    ground = Ground(world(ramp(-100, 100, -100, 100, 0, 20)))
+    mill = sceneryfu.Building("mill", "models/mill.obj", "mill", 15, 20, 20, (-4.7, -2.8, 0.9, 2.8, 11.9), 0.75)
+    entity = Entity({"classname": "misc_model", "model": mill.model, "origin": "10 20 11", "angles": "0 90 0"})
+    planes = brush_planes(sceneryfu.hull(entity, mill, ground))
+    self.assertEqual({p.texture for p in planes}, {CLIP})
+    # turned a quarter, the hull's x runs north and its y west; the ground is lowest on its west side, at
+    # 10.72, and the hull reaches its foundation below that, to the unit
+    corners = {tuple(round(c, 3) for c in v) for v in brush_vertices(planes)}
+    self.assertEqual(corners, {(x, y, z) for x in (7.2, 12.8) for y in (15.3, 20.9) for z in (9, 22.9)})
+    # with no hull of its own, it is its footprint, to its height
+    house = sceneryfu.Building("house", "models/house.obj", "house", 8, 10, 7)
+    entity = Entity({"classname": "misc_model", "model": house.model, "origin": "0 0 10", "angles": "0 0 0"})
+    planes = brush_planes(sceneryfu.hull(entity, house, ground))
+    corners = {tuple(round(c, 3) for c in v) for v in brush_vertices(planes)}
+    self.assertEqual(corners, {(x, y, z) for x in (-4, 4) for y in (-5, 5) for z in (9, 17)})
+    entity.keys["origin"] = "500 500 0"
+    with self.assertRaises(SceneryError):
+      sceneryfu.hull(entity, house, ground)
 
 
 @unittest.skipUnless(np is not None, "buildings need numpy, scipy and scikit-image")
@@ -342,8 +394,11 @@ class BuildingsTest(unittest.TestCase):
       Image.fromarray(np.round(road_map() * 255).astype(np.uint8), "RGB").save(scenery)
       args = ["-i", terrain, "-o", out, "--buildings", manifest, "--scenery", scenery, "--setback", "6"]
       self.assertEqual(sceneryfu.main(args + ["--weight", "barn", "0", "0"]), 0)
-      placed = [e for e in mapfile.read_map(out) if e.classname == "misc_model"]
+      entities = mapfile.read_map(out)
+      placed = [e for e in entities if e.classname == "misc_model"]
       self.assertGreater(len(placed), 20)
+      hulls = [b for b in entities[0].brushes if {p.texture for p in brush_planes(b)} == {CLIP}]
+      self.assertEqual(len(hulls), len(placed))
       self.assertNotIn("models/barn.obj", {e.keys["model"] for e in placed})
       with self.assertRaises(SystemExit):
         sceneryfu.parse_args(["--buildings", manifest])

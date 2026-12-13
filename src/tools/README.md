@@ -245,8 +245,9 @@ sceneryfu --buildings models/mapobjects/buildings/buildings.json --scenery scene
 ```
 
 The manifest is a JSON list of entries, or an object holding one as `buildings`. Each gives a `model`,
-a `category` and a `footprint` in units, `[x, y]`; the model's front faces `+X`, and its origin is the
-middle of its footprint on the ground.
+a `category`, a `footprint` in units, `[x, y]`, and a `height`; the model's front faces `+X`, and its
+origin is the middle of its footprint on the ground. The object may give the models' `foundation`, how
+far their walls reach below the ground.
 
 - Each building fronts a road at `--setback` (default 4) from its edge, turned to face it, clear of the
   roads, the rivers, the woods and every other building by `--gap` (default 2).
@@ -262,6 +263,12 @@ middle of its footprint on the ground.
 - Trees and other models standing where a building goes are cleared, and buildings already in the map
   stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply as to a
   scatter.
+- Each building stands in a hull, a brush of `common/clip` in worldspawn, which aircraft strike and
+  nothing draws. It is the footprint, turned as the building stands, from the `foundation` below the
+  lowest ground under it up to the `height`. Where the footprint takes in more than should be struck,
+  such as a windmill's sails, an entry's `hull` gives the box about the model's origin instead:
+  `{"x": [x0, x1], "y": [y0, y1], "height": top}`. In the BSP a hull takes six brush sides, or ten if
+  it is turned off the axes, for quemap's axial bevels.
 
 Buildings need numpy, scipy and scikit-image, as the other image tools do.
 

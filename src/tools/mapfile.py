@@ -15,6 +15,7 @@ from itertools import combinations
 
 HEADER = "// Game: Quetoo\n// Format: Quake3 (Valve)\n"
 CAULK = "common/caulk"
+CLIP = "common/clip"
 SKY = "common/sky"
 SCALE = 0.25
 
@@ -93,6 +94,22 @@ def box_brush(mins, maxs, textures, scale: float) -> list:
     line((x2, y2, z2), (x2 + 1, y2, z2), (x2, y2, z2 + 1), textures[4], (1, 0, 0), (0, 0, -1)),
     line((x2, y2, z2), (x2, y2, z2 + 1), (x2, y2 + 1, z2), textures[5], (0, 1, 0), (0, 0, -1)),
   ]
+
+
+def prism_brush(outline, bottom, top, texture: str, scale: float = SCALE) -> list:
+  """The lines of an upright prism over a convex outline, its corners counterclockwise from above, from
+  `bottom` to `top`. Every face takes `texture`, with neutral, axial alignment."""
+  over = [(x, y, top) for x, y in outline]
+  under = [(x, y, bottom) for x, y in outline]
+  faces = [((0, 0, 1), (over[0], over[2], over[1])), ((0, 0, -1), tuple(under[:3]))]
+  for k, (p, q) in enumerate(zip(outline, outline[1:] + outline[:1])):
+    faces.append(((q[1] - p[1], p[0] - q[0], 0), (over[k], over[(k + 1) % len(outline)], under[k])))
+  lines = []
+  for normal, triple in faces:
+    points = " ".join("( %s )" % " ".join(fmt(c) for c in p) for p in triple)
+    u, v = axial_axes(normal)
+    lines.append(f"{points} {texture} [ {u} 0 ] [ {v} 0 ] 0 {fmt(scale)} {fmt(scale)}")
+  return lines
 
 
 def block_size(mins, maxs) -> int:

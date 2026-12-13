@@ -21,8 +21,10 @@ import os
 import random
 import sys
 from dataclasses import dataclass, field
+from itertools import combinations
 
-from mapfile import Entity, MapError, brush_planes, brush_vertices, fmt, load_image, read_map, write_map
+from mapfile import CLIP, Entity, MapError, brush_planes, brush_vertices, fmt, load_image, prism_brush, read_map, \
+  write_map
 
 # the size of the grid cells by which brushes and models are found near a point
 GRID = 256.0
@@ -80,6 +82,44 @@ class Ground:
         if normal and low <= top + 1e-6 and (best is None or top > best[0]):
           best = (top, normal)
     return best
+
+  def lowest(self, outline):
+    """The lowest ground under a convex outline, its corners counterclockwise; None if there is none.
+
+    A brush's top is lowest at a corner of where the brush and the outline overlap: a corner of either, or
+    where an upright side of the brush crosses an edge of the outline. So this is exact for brushes of
+    upright sides that do not overlap, as terrainfu's are.
+    """
+    edges = list(zip(outline, outline[1:] + outline[:1]))
+
+    def inside(x, y):
+      return all((bx - ax) * (y - ay) - (by - ay) * (x - ax) >= -1e-9 for (ax, ay), (bx, by) in edges)
+
+    points, seen = list(outline), set()
+    xs, ys = [x for x, _ in outline], [y for _, y in outline]
+    for i in range(math.floor(min(xs) / GRID), math.floor(max(xs) / GRID) + 1):
+      for j in range(math.floor(min(ys) / GRID), math.floor(max(ys) / GRID) + 1):
+        for planes in self.cells.get((i, j), ()):
+          if id(planes) in seen:
+            continue
+          seen.add(id(planes))
+          sides = [p for p in planes if abs(p.normal[2]) <= 1e-9]
+          for p in sides:
+            nx, ny, _ = p.normal
+            for (ax, ay), (bx, by) in edges:
+              sa, sb = nx * ax + ny * ay - p.dist, nx * bx + ny * by - p.dist
+              if (sa < 0) != (sb < 0):
+                t = sa / (sa - sb)
+                points.append((ax + t * (bx - ax), ay + t * (by - ay)))
+          for p, q in combinations(sides, 2):
+            det = p.normal[0] * q.normal[1] - p.normal[1] * q.normal[0]
+            if abs(det) > 1e-9:
+              x = (p.dist * q.normal[1] - q.dist * p.normal[1]) / det
+              y = (p.normal[0] * q.dist - q.normal[0] * p.dist) / det
+              if inside(x, y):
+                points.append((x, y))
+    heights = [hit[0] for hit in (self.at(x, y) for x, y in points) if hit]
+    return min(heights) if heights else None
 
 
 def model_height(game: str, model: str) -> float:
@@ -239,18 +279,26 @@ LANDMARKS = ("church", "chapel", "mill", "windmill", "watermill", "chateau", "to
 
 @dataclass
 class Building:
-  """A building model from the manifest. Its front faces +X: its depth runs along X, its width along Y."""
+  """A building model from the manifest. Its front faces +X: its depth runs along X, its width along Y.
+
+  Its hull is the box that aircraft strike, (x0, y0, x1, y1, top) about its origin: by default its footprint,
+  up to its height. Its walls reach `foundation` below the ground.
+  """
   name: str
   model: str
   category: str
   depth: float
   width: float
   height: float
+  hull: tuple = None
+  foundation: float = 0.0
 
 
 def load_manifest(path: str) -> list:
-  """Reads a buildings manifest: a JSON list of entries, or an object holding one as "buildings". Each entry
-  gives a model, a category and a footprint, [x, y] or {"x": x, "y": y}, in units."""
+  """Reads a buildings manifest: a JSON list of entries, or an object holding one as "buildings", and the
+  depth of the models' "foundation" below the ground. Each entry gives a model, a category, a footprint,
+  [x, y] or {"x": x, "y": y}, and a height, in units, and may give a "hull" of {"x": [x0, x1], "y": [y0, y1],
+  "height": top} where the footprint takes in more than aircraft should strike, such as a windmill's sails."""
   import json
   try:
     with open(path) as f:
@@ -260,17 +308,32 @@ def load_manifest(path: str) -> list:
   entries = data.get("buildings") if isinstance(data, dict) else data
   if not isinstance(entries, list) or not entries:
     raise SceneryError(f"{path} lists no buildings")
+  try:
+    foundation = float(data.get("foundation", 0.0)) if isinstance(data, dict) else 0.0
+  except (TypeError, ValueError) as err:
+    raise SceneryError(f"{path}: the foundation is not a depth ({err})") from err
   out = []
   for k, e in enumerate(entries):
     try:
       footprint = e["footprint"]
       x, y = (footprint["x"], footprint["y"]) if isinstance(footprint, dict) else footprint
       out.append(Building(str(e.get("name", e["model"])), str(e["model"]), str(e["category"]).lower(),
-                          float(x), float(y), float(e.get("height", 0.0))))
+                          float(x), float(y), float(e.get("height", 0.0)), foundation=foundation))
     except (KeyError, TypeError, ValueError) as err:
       raise SceneryError(f"{path}: entry {k} lacks a model, a category or a footprint of x and y ({err})") from err
-    if out[-1].depth <= 0 or out[-1].width <= 0:
-      raise SceneryError(f"{path}: {out[-1].name} has no footprint")
+    building = out[-1]
+    if building.depth <= 0 or building.width <= 0:
+      raise SceneryError(f"{path}: {building.name} has no footprint")
+    if building.height <= 0:
+      raise SceneryError(f"{path}: {building.name} has no height, which its hull needs")
+    if "hull" in e:
+      try:
+        (x0, x1), (y0, y1) = e["hull"]["x"], e["hull"]["y"]
+        building.hull = (float(x0), float(y0), float(x1), float(y1), float(e["hull"]["height"]))
+      except (KeyError, TypeError, ValueError) as err:
+        raise SceneryError(f"{path}: {building.name}'s hull lacks x and y ranges or a height ({err})") from err
+      if building.hull[0] >= building.hull[2] or building.hull[1] >= building.hull[3] or building.hull[4] <= 0:
+        raise SceneryError(f"{path}: {building.name}'s hull is empty")
   return out
 
 
@@ -564,6 +627,22 @@ def build(entities, ground: Ground, scenery: SceneryMap, b: Buildings) -> tuple:
   return placed, counts
 
 
+def hull(entity, building: Building, ground: Ground) -> list:
+  """The lines of a building's hull, a brush of clip that aircraft strike and nothing draws: its box, turned
+  as the building stands, from its foundation below the lowest ground under it to its top."""
+  x, y, z = (float(v) for v in entity.keys["origin"].split())
+  yaw = math.radians(float(entity.keys["angles"].split()[1]))
+  c, s = math.cos(yaw), math.sin(yaw)
+  x0, y0, x1, y1, top = building.hull or (-building.depth / 2, -building.width / 2, building.depth / 2,
+                                          building.width / 2, building.height)
+  outline = [(round(x + c * u - s * v, 3), round(y + s * u + c * v, 3))
+             for u, v in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+  low = ground.lowest(outline)
+  if low is None:
+    raise SceneryError(f"no ground under the {building.name} at {fmt(x)} {fmt(y)}, for its hull")
+  return prism_brush(outline, math.floor(low - building.foundation), round(z + top, 2), CLIP)
+
+
 def load_scenery(path: str, bounds):
   try:
     import numpy as np
@@ -613,7 +692,8 @@ def parse_args(argv=None):
   p.add_argument("--mask", metavar="IMAGE", help="scatter: a density mask over the ground's extent")
   p.add_argument("--channel", choices=("R", "G", "B"), default="G", help="scatter: the mask's channel (default G)")
   p.add_argument("--buildings", metavar="MANIFEST",
-                 help="stand buildings from this manifest along the roads of the --scenery map, facing them")
+                 help="stand buildings from this manifest along the roads of the --scenery map, facing them, each "
+                      "in a hull of clip that aircraft strike")
   p.add_argument("--scenery", metavar="IMAGE",
                  help="buildings: the scenery map over the ground's extent, of roads (R), woods (G) and rivers (B)")
   p.add_argument("--setback", type=float, help="buildings: from the road's edge to a building's front (default 4)")
@@ -691,11 +771,15 @@ def main(argv=None) -> int:
       for name in ("setback", "gap", "village_radius", "village_density", "farm_density"):
         if getattr(args, name) is not None:
           setattr(b, name, getattr(args, name))
+      if entities[0].classname != "worldspawn":
+        raise SceneryError("the map does not begin with its worldspawn, to hold the buildings' hulls")
       placed, counts = build(entities, ground, load_scenery(args.scenery, ground.bounds), b)
+      by_model = {building.model: building for building in manifest}
+      entities[0].brushes.extend(hull(e, by_model[e.keys["model"]], ground) for e in placed)
       entities.extend(placed)
-      print(f"sceneryfu: stood {len(placed)} buildings: {counts['village']} houses and {counts['landmarks']} "
-            f"landmarks in {counts['villages']} villages, {counts['countryside']} in the countryside; cleared "
-            f"{counts['cleared']} models from their ground", file=sys.stderr)
+      print(f"sceneryfu: stood {len(placed)} buildings, each in a hull of clip: {counts['village']} houses and "
+            f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['countryside']} in the "
+            f"countryside; cleared {counts['cleared']} models from their ground", file=sys.stderr)
 
     write_map(entities, args.output)
   except (SceneryError, MapError, OSError) as e:
