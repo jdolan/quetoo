@@ -168,6 +168,11 @@ typedef struct {
   float airframe;
   GameEntity *attacker;
   uint32_t attacked;
+
+  /**
+   * @brief Whether the pilot, dead, asked to fly again, from the respawn menu, as soon as they may.
+   */
+  bool respawn;
 } GameAircraftState;
 
 static GameAircraftState aircraft[MAX_CLIENTS];
@@ -195,6 +200,8 @@ static struct {
   GameConfigureLevelHook ConfigureLevel;
   GameInitItemHook InitItem;
   GameInitEntityHook InitEntity;
+  GameHandleClientCommandHook HandleClientCommand;
+  GameClientWillThinkHook ClientWillThink;
 } previous;
 
 static bool installed;
@@ -359,6 +366,7 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 
   GameAircraftState *s = &aircraft[cl->ps.client];
   s->index = G_SpawnAircraft(cl);
+  s->respawn = false;
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
@@ -1437,6 +1445,37 @@ static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 }
 
 /**
+ * @brief Answers `respawn`, which the respawn menu sends: a dead pilot flies again as soon as their
+ * respawn delay allows, as though they had pressed fire then, with the aircraft and the spawn they
+ * chose by their user info.
+ */
+static bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
+
+  if (!Str_CaseCompare(cmd, "respawn")) {
+    if (cl->entity && cl->entity->dead) {
+      aircraft[cl->ps.client].respawn = true;
+    }
+    return true;
+  }
+
+  return previous.HandleClientCommand(cl, cmd);
+}
+
+/**
+ * @brief Presses fire for a dead pilot who asked to respawn, each command until they do, since they
+ * may ask before their delay is up. A packet carries the request and the user info that names their
+ * choice on its reliable channel, ahead of the commands that think, so the spawn sees the choice.
+ */
+static void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd) {
+
+  previous.ClientWillThink(cl, cmd);
+
+  if (aircraft[cl->ps.client].respawn && cl->entity->dead) {
+    cl->latchedButtons |= BUTTON_ATTACK;
+  }
+}
+
+/**
  * @brief Module initialization and hook registration.
  */
 void G_Module_Init(void) {
@@ -1473,6 +1512,12 @@ void G_Module_Init(void) {
 
     previous.InitEntity = G_InitEntity;
     G_InitEntity = G_InitEntity_Aces;
+
+    previous.HandleClientCommand = G_HandleClientCommand;
+    G_HandleClientCommand = G_HandleClientCommand_Aces;
+
+    previous.ClientWillThink = G_ClientWillThink;
+    G_ClientWillThink = G_ClientWillThink_Aces;
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
 
