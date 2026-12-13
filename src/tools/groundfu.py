@@ -10,14 +10,17 @@ crops, fallow, meadow and ploughed earth, in greens, yellows and browns; wet mea
 dark water in them, forest floor under the woods, pale dirt roads, and bare chalky earth on the steepest
 slopes. The scenery map's channels are roads (R), woods (G) and rivers (B), as overlayfu writes them.
 
-No light is painted in: the engine lights the ground, and casts the sun's shadows on it. Colours vary
-only gently, from field to field and across the land.
+No light is painted in: the engine lights the ground, and casts the sun's shadows on it. The colours are
+those of an aerial photograph of farmland (FlightGear's uk_countryside textures were measured for them):
+saturated greens, straw, and pinkish-brown earth, with wide differences of lightness from field to field.
+Each field has its own texture too: mottled patches, rows of crop or furrows that run with its strips,
+the pale tramlines of the sprayer, fine grain, and a hedge along most of its edges.
 
 It may write the mega-map's normal map and specular map too, which the engine finds by their _norm and
 _spec suffixes and stores in the layers it gives every material, so that they cost no more memory. The
 normal map shows the relief finer than the terrain's cells, which its faces already show: the land's
-smaller rises and hollows, the woods standing above the fields, and the rivers and roads sunk into
-them. The specular map shines the water, the roads a little, and the fields and woods hardly at all.
+smaller rises and hollows, the crops' rows and furrows, the hedges and the woods standing above the
+fields, and the rivers and roads sunk into them. The specular map shines the water, the roads a little, and the fields and woods hardly at all.
 
 Reading and writing the images needs Pillow, and the rest numpy and scipy.
 """
@@ -31,31 +34,42 @@ PRESETS = {
   # the fields, woods, roads and rivers of the Western Front
   "farmland": {
     "seed": 1918,
-    "parcel": 450.0,  # the spacing of the parcels of land, in units
-    "strips": 0.75,  # the share of parcels farmed in strips
-    "strip_width": (25.0, 90.0),
+    "parcel": 520.0,  # the spacing of the parcels of land, in units
+    "strips": 0.6,  # the share of parcels farmed in strips
+    "strip_width": (40.0, 120.0),
     "strip_turn": 0.3,  # how far, in radians, a parcel's strips turn from the run of the land's
     "crops_per_parcel": 3,
-    "contrast": 0.7,  # how far the crops' colours stand from their mean
-    # the crops, as colours, how common they are, and how tall they stand, in units
+    "main_crop": 0.55,  # the share of a parcel's strips in its first crop, the rest sharing the others
+    "contrast": 1.0,  # how far the crops' colours stand from their mean
+    # the crops, as colours, how common they are, how tall they stand, in units, and how plainly their rows
+    # show, from 0 to 1
     "crops": (
-      ((178, 160, 98), 0.17, 1.0),  # ripe wheat
-      ((112, 128, 64), 0.13, 0.7),  # green wheat
-      ((160, 150, 92), 0.10, 0.8),  # oats and barley
-      ((80, 102, 54), 0.09, 0.4),  # beet and potatoes
-      ((100, 124, 66), 0.16, 0.3),  # meadow
-      ((138, 136, 92), 0.11, 0.2),  # fallow
-      ((122, 101, 76), 0.12, 0.0),  # ploughed loam
-      ((150, 133, 106), 0.05, 0.0),  # ploughed over chalk
-      ((92, 118, 72), 0.07, 0.4),  # clover and lucerne
+      ((172, 152, 104), 0.16, 1.0, 0.7),  # ripe wheat
+      ((80, 106, 46), 0.09, 0.7, 0.6),  # green wheat
+      ((134, 128, 82), 0.14, 0.8, 0.7),  # oats and barley
+      ((62, 86, 36), 0.08, 0.4, 1.0),  # beet and potatoes
+      ((86, 112, 52), 0.10, 0.3, 0.1),  # meadow
+      ((120, 122, 76), 0.14, 0.2, 0.2),  # fallow
+      ((130, 106, 82), 0.12, 0.0, 1.0),  # ploughed loam
+      ((170, 150, 120), 0.05, 0.0, 0.9),  # ploughed over chalk
+      ((70, 98, 42), 0.06, 0.4, 0.3),  # clover and lucerne
     ),
     "wet_meadow": (84, 114, 60),
-    "forest_floor": (64, 74, 44),
+    "forest_floor": (46, 66, 30),
     "road": (186, 176, 150),
     "water": (52, 62, 60),
     "chalk": (164, 156, 132),
     "bare_slope": (24.0, 40.0),  # degrees, from where the earth begins to show to where it is bare
-    "variation": 0.06,  # the variation of colour across the land, and half of it from strip to strip
+    "variation": 0.09,  # the variation of colour across the land, and half of it from strip to strip
+    # the texture within a field: the mottling's strength, from patch to grain; the rows' and the
+    # tramlines' strength; and the hedges' colour, half-width and height, in units
+    "mottle": 0.17,
+    "grain": 0.045,
+    "rows": 0.10,
+    "tramlines": 0.12,
+    "hedge": ((38, 58, 24), 4.5, 3.0),
+    "row_relief": 0.18,  # the rows' depth, in units
+    "row_spacing": (12.0, 18.0),  # the distance between rows, in units, from field to field
     # the relief, in units: the land's, exaggerated by this; the woods' canopy, and its lumps, a crown
     # across; the rivers' and the roads' depth; and the land's undulation, which fields hardly hide
     "relief": 1.5,
@@ -145,25 +159,29 @@ class Fields:
     self.striped = rng.random(shape) < preset["strips"]
     self.phase = rng.random(shape)
     self.tint = rng.uniform(-1, 1, shape).astype(np.float32)
-    colours = np.array([c for c, _, _ in preset["crops"]], dtype=np.float32) / 255.0
+    self.spacings = rng.uniform(*preset["row_spacing"], shape).astype(np.float32)
+    colours = np.array([c[0] for c in preset["crops"]], dtype=np.float32) / 255.0
     self.colours = colours.mean(axis=0) + preset["contrast"] * (colours - colours.mean(axis=0))
-    self.heights = np.array([h for _, _, h in preset["crops"]], dtype=np.float32)
-    weights = np.cumsum([w for _, w, _ in preset["crops"]])
+    self.heights = np.array([c[2] for c in preset["crops"]], dtype=np.float32)
+    self.rows = np.array([c[3] for c in preset["crops"]], dtype=np.float32)
+    weights = np.cumsum([c[1] for c in preset["crops"]])
     self.grown = np.searchsorted(weights / weights[-1], rng.random((shape[0] * shape[1], preset["crops_per_parcel"])))
 
   def crop(self, cx, cy, strip):
-    """The colour of a strip of a parcel, and the height of its crop, as RGBH."""
+    """The colour of a strip of a parcel, the height of its crop, and how plainly its rows show, as RGBHR."""
     parcel = cy.astype(np.int64) * self.span[0] + cx
     h = (parcel * 73856093) ^ ((strip + 1000003) * 19349663)
     h = (h ^ (h >> 13)) * 1274126177
     h = (h ^ (h >> 16)) & 0x7fffffff
-    crop = self.grown[parcel, h % self.preset["crops_per_parcel"]]
+    pick = np.where((h >> 9) % 1000 < self.preset["main_crop"] * 1000, 0, h % self.preset["crops_per_parcel"])
+    crop = self.grown[parcel, pick]
     shade = 1.0 + self.preset["variation"] * (0.5 * ((h >> 17) % 1000 / 500.0 - 1.0) + 0.5 * self.tint[cy, cx])
-    return np.concatenate((self.colours[crop] * shade[..., None], self.heights[crop][..., None]), axis=-1)
+    return np.concatenate((self.colours[crop] * shade[..., None], self.heights[crop][..., None],
+                           self.rows[crop][..., None]), axis=-1)
 
   def parcel(self, cx, cy, x, y, texel):
-    """The colour of a parcel at each point, and its crops' height, as RGBH, its strips' edges smoothed
-    over a texel."""
+    """The colour of a parcel at each point, its crops' height, and how plainly their rows show, as RGBHR,
+    its strips' edges smoothed over a texel."""
     theta = self.angle[cy, cx]
     width = self.width[cy, cx]
     along = (x * np.cos(theta) + y * np.sin(theta)) / width + self.phase[cy, cx]
@@ -176,8 +194,9 @@ class Fields:
     return self.crop(cx, cy, strip) * cover[..., None] + self.crop(cx, cy, beside) * (1 - cover[..., None])
 
   def colour(self, x, y, texel):
-    """The colour of the fields at each point, and their crops' height, as RGBH, the parcels' edges
-    smoothed over a texel."""
+    """The colour of the fields at each point, their crops' height, and how plainly their rows show, as
+    RGBHR, the parcels' edges smoothed over a texel; then, of the nearest parcel, the distance to its
+    edge, the point's distance across its rows, the rows' spacing and the parcel's tint, from -1 to 1."""
     gx, gy = x / self.spacing, y / self.spacing
     ax, ay = np.floor(gx).astype(np.int32), np.floor(gy).astype(np.int32)
     inf = np.full(x.shape, np.inf, dtype=np.float32)
@@ -202,16 +221,22 @@ class Fields:
     apart = np.hypot(px2 - px1, py2 - py1)
     edge = (second - best) / (2 * np.maximum(apart, 1e-6)) * self.spacing
     cover = np.clip(0.5 + edge / texel, 0.5, 1.0)[..., None]
-    return self.parcel(cx1, cy1, x, y, texel) * cover + self.parcel(cx2, cy2, x, y, texel) * (1 - cover)
+    blend = self.parcel(cx1, cy1, x, y, texel) * cover + self.parcel(cx2, cy2, x, y, texel) * (1 - cover)
+    theta = self.angle[cy1, cx1]
+    across = x * np.cos(theta) + y * np.sin(theta)
+    extra = np.stack((edge, across, self.spacings[cy1, cx1], self.tint[cy1, cx1]), axis=-1)
+    return np.concatenate((blend, extra.astype(np.float32)), axis=-1)
 
 
 def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int):
-  """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops at its
-  texels; and the scenery map's roads, woods and rivers at them, as the woods are painted, or None
-  without a scenery map."""
+  """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
+  and the hedges at its texels, in units; and the scenery map's roads, woods and rivers at them, as the
+  woods are painted, or None without a scenery map."""
+  from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed)
   sx, sy = size
   lo, hi = z_range
+  big = max(sx, sy)
 
   # the texels' centers in the world, rows from the north, painted a band of rows at a time
   xs = (-sx / 2 + (np.arange(pixels) + 0.5) / pixels * sx).astype(np.float32)
@@ -220,18 +245,55 @@ def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int
   farm = Fields(rng, size, preset)
   colour = np.empty((pixels, pixels, 3), dtype=np.float32)
   crops = np.empty((pixels, pixels), dtype=np.float32)
+  amplitude = np.empty((pixels, pixels), dtype=np.float32)
+  edges = np.empty((pixels, pixels), dtype=np.float32)
+  furrows = np.empty((pixels, pixels), dtype=np.float32)
+  tramlines = np.empty((pixels, pixels), dtype=np.float32)
   for row in range(0, pixels, 256):
     x, y = np.meshgrid(xs, ys[row:row + 256])
-    rgbh = farm.colour(x, y, texel)
-    colour[row:row + 256], crops[row:row + 256] = rgbh[..., :3], rgbh[..., 3]
+    f = farm.colour(x, y, texel)
+    band = slice(row, row + 256)
+    colour[band], crops[band], edges[band] = f[..., :3], f[..., 3], f[..., 5]
+    amplitude[band] = 0.7 + 0.5 * f[..., 8]
+    # rows run with the strips, a crop's as ridges, a ploughed field's as furrows; the sprayer's
+    # tramlines run every eighth row, in the crops that stand
+    turns = f[..., 6] / f[..., 7]
+    furrows[band] = f[..., 4] * np.cos(2 * np.pi * turns)
+    tramlines[band] = f[..., 4] * smoothstep(0.9, 1.0, np.cos(2 * np.pi * turns / 8)) * np.minimum(1.0, f[..., 3] * 2)
+  del x, y, f
 
-  vary = 1.0 + preset["variation"] * (noise(rng, pixels, max(sx, sy), 1200.0) +
-                                      0.5 * noise(rng, pixels, max(sx, sy), 250.0))
+  vary = 1.0 + preset["variation"] * (noise(rng, pixels, big, 1200.0) + 0.5 * noise(rng, pixels, big, 250.0))
   colour *= vary[..., None]
+  del vary
+
+  # the fields' own texture: patches of lighter, warmer, drier ground and darker, greener, damper, then
+  # fine grain, each field with a strength of its own
+  mottle = 0.5 * noise(rng, pixels, big, 500.0) + 0.8 * noise(rng, pixels, big, 150.0) + \
+           0.6 * noise(rng, pixels, big, 45.0) + 0.4 * noise(rng, pixels, big, 14.0)
+  mottle *= preset["mottle"] * amplitude
+  del amplitude
+  grain = gaussian_filter(rng.standard_normal((pixels, pixels)).astype(np.float32), 0.6)
+  grain *= preset["grain"] / grain.std()
+  light = 1.0 + mottle + grain + preset["rows"] * furrows + preset["tramlines"] * tramlines
+  warm = 0.2 * mottle
+  colour[..., 0] *= light + warm
+  colour[..., 1] *= light
+  colour[..., 2] *= light - warm
+  del mottle, grain, light, warm
+  crops += preset["row_relief"] * furrows
+  del furrows, tramlines
 
   def paint(where, rgb):
     nonlocal colour
     colour += (np.asarray(rgb, dtype=np.float32) / 255.0 - colour) * where[..., None]
+
+  # a hedge along the edges of the parcels, with gaps
+  hedge_colour, half, tall = preset["hedge"]
+  hedge = smoothstep(half, 0.3 * half, edges) * smoothstep(-0.6, 0.0, noise(rng, pixels, big, 300.0))
+  hedge *= 0.8 + 0.2 * noise(rng, pixels, big, 20.0)
+  paint(hedge * 0.9, hedge_colour)
+  crops += hedge * tall
+  del edges, hedge
 
   # the slope of the ground, in degrees
   h, w = heights.shape
@@ -241,7 +303,6 @@ def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int
   del slope
 
   if scenery is not None:
-    from scipy.ndimage import gaussian_filter
     scene = at_texels(scenery, pixels)
     roads, woods, rivers = scene[..., 0], scene[..., 1], scene[..., 2]
     banks = np.clip(gaussian_filter(rivers, 20.0 * pixels / sx) * 4.0, 0.0, 1.0)
@@ -251,7 +312,11 @@ def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int
     from scipy.ndimage import maximum_filter
     near = np.maximum(roads, rivers) > 0.02
     woods = np.where(near, maximum_filter(woods, size=7), woods)
-    paint(smoothstep(0.3, 0.7, woods) * (0.85 + 0.15 * noise(rng, pixels, max(sx, sy), 60.0)), preset["forest_floor"])
+    canopy = smoothstep(0.3, 0.7, woods)
+    paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
+    # the crowns, dappled
+    colour *= (1.0 + canopy * (0.35 * noise(rng, pixels, big, 18.0) + 0.2 * noise(rng, pixels, big, 7.0)))[..., None]
+    del canopy
     paint(smoothstep(0.25, 0.75, roads), preset["road"])
     paint(smoothstep(0.25, 0.75, rivers), preset["water"])
     return np.clip(colour, 0.0, 1.0), crops, (roads, woods, rivers)

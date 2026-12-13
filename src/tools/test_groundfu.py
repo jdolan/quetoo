@@ -25,15 +25,30 @@ class GroundfuTest(unittest.TestCase):
     self.assertEqual(rgb.shape, (128, 128, 3))
     self.assertEqual(crops_height.shape, (128, 128))
     self.assertIsNone(masks)
-    heights = [h for _, _, h in self.preset["crops"]]
-    self.assertTrue(np.all((crops_height >= min(heights)) & (crops_height <= max(heights))))
-    crops = np.array([c for c, _, _ in self.preset["crops"]]) / 255.0
-    lo, hi = crops.min(axis=0) * 0.8, crops.max(axis=0) * 1.2
-    self.assertTrue(np.all((rgb >= lo) & (rgb <= hi)))
+    # the crops stand, with their rows' ridges and the hedges' height on them, and not much beyond
+    heights = [c[2] for c in self.preset["crops"]]
+    slack = self.preset["row_relief"] + self.preset["hedge"][2]
+    self.assertTrue(np.all((crops_height >= min(heights) - slack) & (crops_height <= max(heights) + slack)))
+    # their texture and hedges move each colour about the crops', but the fields stay the crops' colours on
+    # the whole
+    crops = np.array([c[0] for c in self.preset["crops"]]) / 255.0
+    np.testing.assert_allclose(rgb.reshape(-1, 3).mean(axis=0), crops.mean(axis=0), atol=0.1)
+    self.assertTrue(np.all((rgb >= 0.0) & (rgb <= 1.0)))
     # many fields and strips, not one colour
     self.assertGreater(len(np.unique(np.round(rgb.reshape(-1, 3) * 64), axis=0)), 20)
     self.assertTrue(np.array_equal(rgb, groundfu.ground(np.zeros((16, 16)), None, (4000, 4000), (0, 100), 128,
                                                         self.preset, 1)[0]))
+
+  def test_fields_have_texture_within_them(self):
+    rgb, crops_height, _ = groundfu.ground(np.zeros((16, 16)), None, (4000, 4000), (0, 100), 512, self.preset, 1)
+    # the grain, the rows and the mottling leave a field's texels unlike their neighbours, as a flat
+    # colour per strip would not: the finest differences, from a texel to the next, are plain
+    step = np.abs(np.diff(rgb.mean(axis=2), axis=1))
+    self.assertGreater(float(np.median(step)), 0.005)
+    # the rows are in the relief too, for the normal map
+    self.assertGreater(float(np.abs(np.diff(crops_height, axis=1)).mean()), 0.01)
+    # and hedges darken the parcels' edges
+    self.assertLess(float(rgb.min()), 0.2)
 
   def test_scenery_paints_woods_water_and_roads_where_its_texels_lie(self):
     scenery = np.zeros((65, 65, 3))
@@ -42,7 +57,7 @@ class GroundfuTest(unittest.TestCase):
     scenery[50:55, :, 0] = 1.0  # a road running east and west, in the south
     rgb, _, _ = groundfu.ground(np.zeros((16, 16)), scenery, (6400, 6400), (0, 100), 128, self.preset, 2)
     # a texel's center at column c samples the scenery map at (c + 0.5) / 128 * 64
-    np.testing.assert_allclose(rgb[10:40, 5:30].mean(axis=(0, 1)), self.colour("forest_floor"), atol=0.05)
+    np.testing.assert_allclose(rgb[10:40, 5:30].mean(axis=(0, 1)), self.colour("forest_floor"), atol=0.1)  # dappled
     np.testing.assert_allclose(rgb[10:40, 84:86].mean(axis=(0, 1)), self.colour("water"), atol=0.01)
     np.testing.assert_allclose(rgb[102:108, 50:70].mean(axis=(0, 1)), self.colour("road"), atol=0.01)
 
