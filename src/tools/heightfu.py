@@ -10,6 +10,9 @@ highest; terrainfu's --z-range sets the heights they stand for.
 Wavelengths are in units across --size, the terrain's extent, so a larger image is the same land in
 finer detail. A preset holds the land's shape and its seed.
 
+--flatten levels a rectangle of the land, centred on X and Y across the extent, which is centred on 0,
+to its mean height, as an airfield is levelled, easing back to the land around it over --falloff.
+
 Writing the PNG needs Pillow.
 """
 
@@ -122,6 +125,38 @@ def heightmap(preset: dict, size: float, pixels: int, seed: int) -> list:
   return [[(h - low) / (high - low) for h in row] for row in land]
 
 
+def smoothstep(e0: float, e1: float, x: float) -> float:
+  t = min(max((x - e0) / (e1 - e0), 0.0), 1.0)
+  return t * t * (3 - 2 * t)
+
+
+def flatten(heights: list, size: float, field: tuple, falloff: float) -> None:
+  """Levels the rectangle `field`, (x, y, width, height) in units, of heights over the extent `size`,
+  centred on 0, to its mean, easing back to the land over `falloff` units outside it. The first row
+  lies to the north, and the corner pixels' centres on the extent's corners."""
+  pixels = len(heights)
+  unit = (pixels - 1) / size
+  x, y, width, height = field
+  x0, x1 = x - width / 2, x + width / 2
+  y0, y1 = y - height / 2, y + height / 2
+
+  def at(c, r):
+    return -size / 2 + c / unit, size / 2 - r / unit
+
+  inside = [heights[r][c] for r in range(pixels) for c in range(pixels)
+            if x0 <= at(c, r)[0] <= x1 and y0 <= at(c, r)[1] <= y1]
+  if not inside:
+    raise ValueError(f"the field at {x:g} {y:g} covers no pixel of the land")
+  level = sum(inside) / len(inside)
+
+  for r in range(pixels):
+    for c in range(pixels):
+      px, py = at(c, r)
+      dx, dy = max(x0 - px, 0.0, px - x1), max(y0 - py, 0.0, py - y1)
+      weight = 1.0 - smoothstep(0.0, falloff, math.hypot(dx, dy)) if falloff > 0 else float(dx == dy == 0)
+      heights[r][c] += (level - heights[r][c]) * weight
+
+
 def write_png(path: str, heights: list) -> None:
   """Writes heights from 0 to 1 as a 16 bit grayscale PNG."""
   try:
@@ -143,6 +178,10 @@ def parse_args(argv=None):
                  help="the terrain's extent in units, which the preset's wavelengths are measured across")
   p.add_argument("--pixels", type=int, default=1024, help="the image's width and height (default 1024)")
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
+  p.add_argument("--flatten", type=float, nargs=4, action="append", default=[], metavar=("X", "Y", "W", "H"),
+                 help="level a field W by H units, centred on X and Y, to its mean height; may be given again")
+  p.add_argument("--falloff", type=float, default=150.0,
+                 help="the distance in units over which a flattened field eases back to the land (default 150)")
   return p.parse_args(argv)
 
 
@@ -153,8 +192,15 @@ def main(argv=None) -> int:
     return 1
   preset = PRESETS[args.preset]
   seed = preset["seed"] if args.seed is None else args.seed
+  heights = heightmap(preset, args.size, args.pixels, seed)
   try:
-    write_png(args.output, heightmap(preset, args.size, args.pixels, seed))
+    for field in args.flatten:
+      flatten(heights, args.size, tuple(field), args.falloff)
+  except ValueError as e:
+    print(f"heightfu: {e}", file=sys.stderr)
+    return 1
+  try:
+    write_png(args.output, heights)
   except OSError as e:
     print(f"heightfu: cannot write {args.output}: {e}", file=sys.stderr)
     return 1

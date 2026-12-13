@@ -20,6 +20,30 @@ class HeightfuTest(unittest.TestCase):
     self.assertEqual(a, heightfu.heightmap(preset, 16224, 48, 1))
     self.assertNotEqual(a, heightfu.heightmap(preset, 16224, 48, 2))
 
+  def test_flatten_levels_a_field_and_eases_back_to_the_land(self):
+    preset = heightfu.PRESETS["farmland"]
+    size, pixels = 4000.0, 81
+    land = heightfu.heightmap(preset, size, pixels, 3)
+    heights = [row[:] for row in land]
+    # a field 1000 by 500 units, centred 500 east and 1000 north of the middle, easing back over 200
+    heightfu.flatten(heights, size, (500.0, 1000.0, 1000.0, 500.0), 200.0)
+
+    unit = (pixels - 1) / size
+
+    def at(x, y):
+      return heights[int(round((size / 2 - y) * unit))][int(round((x + size / 2) * unit))]
+
+    level = at(500, 1000)
+    for x in (0, 250, 750, 1000):
+      for y in (750, 1000, 1250):
+        self.assertAlmostEqual(at(x, y), level, places=9)
+    # beyond the falloff the land is as it was; within it, between the two
+    r, c = int(round((size / 2 - 1000) * unit)), int(round((1300 + size / 2) * unit))
+    self.assertEqual(heights[r][c], land[r][c])
+    self.assertNotEqual(land[r][c], level)
+    with self.assertRaises(ValueError):
+      heightfu.flatten(heights, size, (9000.0, 0.0, 10.0, 10.0), 200.0)
+
   @unittest.skipUnless(Image, "Pillow is not installed")
   def test_main_writes_a_16_bit_png(self):
     with tempfile.TemporaryDirectory() as d:
