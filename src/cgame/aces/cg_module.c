@@ -44,6 +44,30 @@
 static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT];
 static const RenderModel *propellerModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
 
+/**
+ * @brief The most a propeller turns in a frame, in degrees. Any faster, its blades step so far
+ * between frames that they strobe, or seem to turn slowly backward, as on film. So it turns no
+ * faster than this, and a trail of fainter blades behind them shows its speed instead.
+ */
+#define CG_PROPELLER_STEP 12.f
+
+/**
+ * @brief The arc, in degrees, that a propeller's trail of fainter blades covers at speed, and how
+ * many blades it has.
+ */
+#define CG_PROPELLER_TRAIL 30.f
+#define CG_PROPELLER_GHOSTS 6
+
+/**
+ * @brief How much of a propeller's opacity its blades lose at speed, where they blur, so that its
+ * pilot sees through them as through a real propeller's.
+ */
+#define CG_PROPELLER_BLUR .75f
+
+/**
+ * @brief Each aircraft's propellers' turn, in degrees, by entity.
+ */
+static float propellerAngles[MAX_ENTITIES];
 
 /**
  * @brief The rate at which the throttle opens and closes, in its travel per second.
@@ -903,7 +927,16 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     }
   }
 
+  // the propellers turn no faster than they can be drawn without strobing, and trail their speed
+  const float speed = rpm * 6.f * cgi.client->worldMsec / 1000.f;
+  const float trail = Minf(speed, CG_PROPELLER_TRAIL);
+  const float blur = CG_PROPELLER_BLUR * Smoothf(speed, CG_PROPELLER_STEP, 2.f * CG_PROPELLER_TRAIL);
+
+  float *phase = &propellerAngles[ent->current.number];
+  *phase = fmodf(*phase + Minf(speed, CG_PROPELLER_STEP), 360.f);
+
   const Vec3 origin = e.origin, angles = e.angles;
+  const int32_t effects = e.effects;
 
   for (int32_t i = 0; i < a->numPropellers; i++) {
     const PMovePropeller *propeller = &a->propellers[i];
@@ -917,10 +950,16 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     e.origin = Vec3_Fmaf(e.origin, -propeller->hub.y, right);
     e.origin = Vec3_Fmaf(e.origin, propeller->hub.z, up);
 
-    e.angles = angles;
-    e.angles.z += propeller->spin * fmodf(cgi.client->unclampedTime / 1000.f * rpm * 6.f, 360.f);
+    // the blades, and then fainter blades behind them, when they turn fast enough to trail any
+    const int32_t ghosts = trail < 1.f ? 0 : CG_PROPELLER_GHOSTS;
+    for (int32_t j = 0; j <= ghosts; j++) {
+      e.angles = angles;
+      e.angles.z += propeller->spin * (*phase - trail * j / CG_PROPELLER_GHOSTS);
+      e.color.w = (1.f - blur) * (j ? .6f * (1.f - j / (CG_PROPELLER_GHOSTS + 1.f)) : 1.f);
+      e.effects = e.color.w < 1.f ? effects | EF_BLEND : effects;
 
-    cgi.AddEntity(cgi.view, &e);
+      cgi.AddEntity(cgi.view, &e);
+    }
   }
 }
 
