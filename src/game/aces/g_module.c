@@ -84,11 +84,16 @@
 
 /**
  * @brief How much of the airframe a point of a bullet's damage breaks, so that ten hits on the wings
- * and the fuselage break it up; and how long, in milliseconds, after it is last hit, an aircraft's
- * crash is credited to the one that hit it.
+ * and the fuselage break it up.
  */
 #define G_AIRFRAME_DAMAGE .01f
-#define G_CREDIT_MILLIS 15000
+
+/**
+ * @brief The points a pilot scores for an aircraft they did the most harm to, which they are
+ * credited with downing however it came down, and for one they did less harm to, an assist.
+ */
+#define G_KILL_POINTS 5
+#define G_ASSIST_POINTS 1
 
 /**
  * @brief What a burning engine loses of its health each second, and its pilot of theirs.
@@ -162,12 +167,16 @@ typedef struct {
   float burns;
 
   /**
-   * @brief What is left of the airframe, its wings and fuselage, from 1, whole, to 0, broken up; and
-   * the last aircraft to hit it, and when, which a crash soon after is credited to.
+   * @brief What is left of the airframe, its wings and fuselage, from 1, whole, to 0, broken up.
    */
   float airframe;
-  GameEntity *attacker;
-  uint32_t attacked;
+
+  /**
+   * @brief The harm each other client has done it since it spawned, in points of damage, by their
+   * number: its death, however it comes, is credited to the one who did the most, and an assist to
+   * every other. A teammate's harm is not counted.
+   */
+  float harm[MAX_CLIENTS];
 
   /**
    * @brief Whether the pilot, dead, asked to fly again, from the respawn menu, as soon as they may.
@@ -201,6 +210,8 @@ static struct {
   GameInitItemHook InitItem;
   GameInitEntityHook InitEntity;
   GameHandleClientCommandHook HandleClientCommand;
+  GameClientScoreKillHook ClientScoreKill;
+  GameClientWillDisconnectHook ClientWillDisconnect;
   GameClientWillThinkHook ClientWillThink;
 } previous;
 
@@ -386,8 +397,7 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   s->arsonist = NULL;
   s->burns = 0.f;
   s->airframe = 1.f;
-  s->attacker = NULL;
-  s->attacked = 0;
+  memset(s->harm, 0, sizeof(s->harm));
 
   pilots[cl->ps.client] = (GameAiPilot) { 0 };
 }
@@ -716,14 +726,11 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
     G_CollideAircraft(cl);
   }
 
-  // a crash soon after it was hit is the hit's: whoever shot it up, or chased it into the ground
+  // a crash kills its pilot, and is credited as any death is, to whoever did them the most harm
   if ((cl->ps.pmState.flags & PMF_CRASHED) && !ent->dead) {
-    const GameAircraftState *s = &aircraft[cl->ps.client];
-    const bool credited = s->attacker && s->attacker->inUse && gameLevel.time - s->attacked < G_CREDIT_MILLIS;
-
     G_Damage(&(GameDamage) {
       .target = ent,
-      .attacker = credited ? s->attacker : NULL,
+      .attacker = NULL,
       .dir = Vec3_Down(),
       .point = ent->s.origin,
       .damage = INT16_MAX,
@@ -839,6 +846,13 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
 
   dmg->knockback = 0;
 
+  // the harm another does it, by bullets, fire or bombs, credits its death; a god takes none
+  GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
+  if (attacker && attacker != cl && !G_OnSameTeam(attacker, cl) && dmg->damage > 0 &&
+      !((dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD))) {
+    aircraft[cl->ps.client].harm[attacker->ps.client] += dmg->damage;
+  }
+
   if (!(dmg->flags & DMG_BULLET)) {
     return;
   }
@@ -858,10 +872,6 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
   const bool god = (dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD);
   const float damage = god ? 0.f : dmg->damage;
 
-  if (dmg->attacker && dmg->attacker != dmg->target) {
-    s->attacker = dmg->attacker;
-    s->attacked = gameLevel.time;
-  }
 
   switch (zone) {
     case PM_ZONE_PILOT:
@@ -1559,6 +1569,75 @@ static void G_Wreck_Fall(GameEntity *ent) {
 }
 
 /**
+ * @return Whoever did the dead pilot the most harm since they spawned, who is credited with downing
+ * them however they came down; or, if no other harmed them, whoever dealt the blow.
+ */
+static GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t mod) {
+
+  const GameAircraftState *s = &aircraft[cl->ps.client];
+
+  GameEntity *killer = NULL;
+  float most = 0.f;
+
+  G_ForEachClient(other, {
+    if (other != cl && other->entity && other->entity->inUse && s->harm[other->ps.client] > most) {
+      most = s->harm[other->ps.client];
+      killer = other->entity;
+    }
+  });
+
+  return killer ?: attacker;
+}
+
+/**
+ * @brief Adds the points to the client's score, and their team's, which is the sum of theirs.
+ */
+static void G_ScorePoints(GameClient *cl, int32_t points) {
+
+  cl->persistent.score += points;
+
+  if (gameLevel.teams && cl->persistent.team) {
+    cl->persistent.team->frags += points;
+  }
+}
+
+/**
+ * @brief Scores a downed aircraft: a kill, and its points, to whoever did it the most harm, and an
+ * assist's to every other who harmed it. A suicide, a crash nobody else had a hand in, or a
+ * teammate's kill, scores as ever.
+ */
+static void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
+
+  if (!killer || !killer->client || killer->client == cl || G_OnSameTeam(killer->client, cl)) {
+    previous.ClientScoreKill(cl, killer, mod);
+    return;
+  }
+
+  killer->client->persistent.frags++;
+  G_ScorePoints(killer->client, G_KILL_POINTS);
+
+  const GameAircraftState *s = &aircraft[cl->ps.client];
+
+  G_ForEachClient(other, {
+    if (other != cl && other != killer->client && other->entity && other->entity->inUse && s->harm[other->ps.client] > 0.f) {
+      G_ScorePoints(other, G_ASSIST_POINTS);
+    }
+  });
+}
+
+/**
+ * @brief A client who leaves took their harm with them: it credits no one who takes their place.
+ */
+static void G_ClientWillDisconnect_Aces(GameClient *cl) {
+
+  previous.ClientWillDisconnect(cl);
+
+  for (int32_t i = 0; i < MAX_CLIENTS; i++) {
+    aircraft[i].harm[cl->ps.client] = 0.f;
+  }
+}
+
+/**
  * @brief An aircraft whose pilot dies leaves its wreck, its own entity, which their view follows
  * while they are dead. It falls out of the sky, spinning in, however long that takes, crashes in a
  * burst of flame, and burns where it lies for a while after they respawn. It leaves no giblets.
@@ -1768,6 +1847,14 @@ void G_Module_Init(void) {
     G_ClientRequestTeam = G_ClientRequestTeam_Aces;
 
     G_ClientSkin = G_ClientSkin_Aces;
+
+    G_ClientKiller = G_ClientKiller_Aces;
+
+    previous.ClientScoreKill = G_ClientScoreKill;
+    G_ClientScoreKill = G_ClientScoreKill_Aces;
+
+    previous.ClientWillDisconnect = G_ClientWillDisconnect;
+    G_ClientWillDisconnect = G_ClientWillDisconnect_Aces;
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
 
