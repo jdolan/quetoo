@@ -21,6 +21,7 @@ Run any of the installed commands:
 - `brushfu`
 - `terrainfu`
 - `sceneryfu`
+- `heightfu`
 - `matfu`
 - `unpak`
 - `mdl2obj`
@@ -39,6 +40,7 @@ Run any of the installed commands:
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu.py`: build terrain from a heightmap as integer-exact brushwork, optionally boxed in sky
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
+- `heightfu.py`: generate a heightmap from fractal noise, for terrainfu
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
@@ -222,6 +224,20 @@ A mask is an image over the ground's extent, with its top row to `+Y` and the ce
 pixels on the extent's corners, as a heightmap covers terrainfu's `--size`. A channel's value is the
 chance that a model is kept there. By convention the channels are **R** roads, **G** trees and **B**
 rivers. Only G is read yet; R and B are reserved for roads and rivers, to keep scenery off them.
+
+## heightfu
+
+Generates a 16 bit grayscale heightmap from fractal noise, for terrainfu. It writes the PNG with Pillow.
+
+```sh
+heightfu --preset farmland --size 16224 --pixels 1024 aces-box-heightmap.png
+```
+
+The land is fractal value noise, and a few valleys meander across it along the warped zero contours
+of a broader noise. A preset holds the land's shape and its seed; `farmland`, the rolling country of
+aces-box, is the only one yet. Wavelengths are measured across `--size`, the terrain's extent, so a
+larger image is the same land in finer detail. Black is the lowest ground and white the highest:
+terrainfu's `--z-range` sets the heights they stand for.
 
 ## md32obj
 

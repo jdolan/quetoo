@@ -4,6 +4,8 @@ EXTRA_DIST = \
 	ai_profile.py \
 	brushfu.py \
 	test_brushfu.py \
+	heightfu.py \
+	test_heightfu.py \
 	mapfile.py \
 	test_mapfile.py \
 	sceneryfu.py \
