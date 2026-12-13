@@ -1345,6 +1345,12 @@ typedef struct {
    * @brief The elements pointer in the shared mesh VAO.
    */
   void *indices;
+
+  /**
+   * @brief True if the face is seen only from inside the model, as a cockpit's instruments are,
+   * by the `internal` block of its `model.cfg`: it is drawn only for an `EF_SELF` entity.
+   */
+  bool internal;
 } RenderMeshFace;
 
 /**

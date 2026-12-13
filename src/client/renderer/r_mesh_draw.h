@@ -31,13 +31,17 @@ void R_UpdateMeshPipeline(void);
 
 /**
  * @brief Resolves the material to draw for the given face of a mesh entity.
- * @return The material to draw, or `NULL` if the entity has an explicit
- * per-face skins array (`hasSkins` is `true`) and this face has no skin
- * assigned, meaning it should not be drawn at all.
+ * @return The material to draw, or `NULL` if the face should not be drawn at all: the entity has
+ * an explicit per-face skins array (`hasSkins` is `true`) and this face has no skin assigned, or
+ * the face is internal, seen only from inside, and the entity is not the view's own (`EF_SELF`).
+ * Every pass, shadows included, skips such a face.
  */
 static inline const RenderMaterial *R_MeshEntityFaceMaterial(const RenderEntity *e,
                                                             const RenderMeshFace *face,
                                                             int32_t i) {
+  if (face->internal && !(e->effects & EF_SELF)) {
+    return NULL;
+  }
   if (e->hasSkins) {
     return e->skins[i];
   }
