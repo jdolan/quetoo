@@ -58,9 +58,9 @@ struct RespawnViewController {
   Label *status;
 
   /**
-   * @brief The side the pilot flies for, which sets their `faction`, and which they must choose.
+   * @brief The side the pilot flies for, which sets their `team`, and which they must choose.
    */
-  Select *faction;
+  Select *team;
 
   /**
    * @brief The aircraft the pilot's side flew, which sets their `skin`.

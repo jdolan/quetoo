@@ -444,12 +444,6 @@ int32_t Pm_NumAircraft(void);
 bool Pm_AircraftAllowed(int32_t index, int32_t team, bool ai);
 
 /**
- * @return The team that flies for the side a pilot's `faction` user info names: the first for
- * `entente`, the second for `central`; or `TEAM_NONE`, for anything else, as one not yet chosen.
- */
-int32_t Pm_FactionTeam(const char *faction);
-
-/**
  * @return The controls that the command carries.
  */
 PMoveControls Pm_Controls(const PMoveCmd *cmd);

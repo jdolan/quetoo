@@ -69,19 +69,21 @@ static int32_t aerodromeTeam(const Box3 field) {
 }
 
 /**
- * @return The team of the side the `faction` names, which outside team play is none, and whether a
- * side is chosen, which outside team play it need not be.
+ * @return The team the `team` setting names, as the server finds it, by its name, which outside team
+ * play is none; and whether a side is chosen, which outside team play it need not be.
  */
-static int32_t factionTeam(const char *faction, bool *chosen) {
+static int32_t requestedTeam(const char *name, bool *chosen) {
 
-  if (!cgameState.numTeams) {
-    *chosen = true;
-    return TEAM_NONE;
+  *chosen = !cgameState.numTeams;
+
+  for (int32_t i = 0; i < cgameState.numTeams; i++) {
+    if (!Str_ColorCompare(cgameState.teams[i].name, name)) {
+      *chosen = true;
+      return cgameState.teams[i].id;
+    }
   }
 
-  const int32_t team = Pm_FactionTeam(faction);
-  *chosen = team != TEAM_NONE;
-  return team;
+  return TEAM_NONE;
 }
 
 /**
@@ -171,12 +173,12 @@ static void selectOffered(Select *select) {
 }
 
 /**
- * @brief Offers the aircraft and the spawn points of the side the `faction` names.
+ * @brief Offers the aircraft and the spawn points of the side the `team` setting names.
  */
-static void reloadForFaction(RespawnViewController *self, const char *faction) {
+static void reloadForTeam(RespawnViewController *self, const char *name) {
 
   bool chosen;
-  const int32_t team = factionTeam(faction, &chosen);
+  const int32_t team = requestedTeam(name, &chosen);
 
   reloadAircraft(self, team, chosen);
   reloadSpawnPoints(self, team);
@@ -193,8 +195,8 @@ static void reloadForFaction(RespawnViewController *self, const char *faction) {
 /**
  * @brief SelectDelegate for the side, which the aircraft and the spawn points follow.
  */
-static void didSelectFaction(Select *select, Option *option) {
-  reloadForFaction(select->delegate.self, option->value);
+static void didSelectTeam(Select *select, Option *option) {
+  reloadForTeam(select->delegate.self, option->value);
 }
 
 /**
@@ -230,7 +232,7 @@ static void loadView(ViewController *self) {
 
   Outlet outlets[] = MakeOutlets(
     MakeOutlet("status", &this->status),
-    MakeOutlet("faction", &this->faction),
+    MakeOutlet("team", &this->team),
     MakeOutlet("aircraft", &this->aircraft),
     MakeOutlet("spawnPoint", &this->spawnPoint),
     MakeOutlet("spawn", &this->spawn),
@@ -246,11 +248,8 @@ static void loadView(ViewController *self) {
   this->menu->delegate.didClick = didClickMenu;
   this->menu->delegate.self = self;
 
-  $(this->faction, addOption, "Entente", "entente");
-  $(this->faction, addOption, "Central Powers", "central");
-
-  this->faction->delegate.didSelectOption = didSelectFaction;
-  this->faction->delegate.self = self;
+  this->team->delegate.didSelectOption = didSelectTeam;
+  this->team->delegate.self = self;
 
   $(self, setView, view);
   release(view);
@@ -268,9 +267,15 @@ static void viewWillAppear(ViewController *self) {
 
   RespawnViewController *this = (RespawnViewController *) self;
 
-  $((View *) this->faction, updateBindings, NULL);
+  // the sides, by the names the server gives them, which the team setting holds
+  $(this->team, removeAllOptions);
+  for (int32_t i = 0; i < cgameState.numTeams; i++) {
+    $(this->team, addOption, cgameState.teams[i].name, cgameState.teams[i].name);
+  }
 
-  reloadForFaction(this, cgi.GetCvar("faction")->string);
+  $((View *) this->team, updateBindings, NULL);
+
+  reloadForTeam(this, cgi.GetCvar("team")->string);
 
   $(this, update);
 }
@@ -286,7 +291,7 @@ static void update(RespawnViewController *self) {
   const int32_t seconds = cgi.client->frame.ps.stats[STAT_RESPAWN];
 
   bool chosen;
-  factionTeam(cgi.GetCvar("faction")->string, &chosen);
+  requestedTeam(cgi.GetCvar("team")->string, &chosen);
 
   const char *text;
   if (!chosen) {

@@ -1108,7 +1108,7 @@ START_TEST(check_Aces_AircraftData) {
 
 /**
  * @brief In team play each side flies its own aircraft, every aircraft has a side and a title, and
- * only bots fly the bombers made for them. A pilot's faction names their side.
+ * only bots fly the bombers made for them.
  */
 START_TEST(check_Aces_AircraftAllowed) {
 
@@ -1124,11 +1124,6 @@ START_TEST(check_Aces_AircraftAllowed) {
   ck_assert(!Pm_AircraftAllowed(gotha, TEAM_BLUE, false));
   ck_assert(!Pm_AircraftAllowed(gotha, TEAM_NONE, false));
   ck_assert(Pm_AircraftAllowed(gotha, TEAM_BLUE, true));
-
-  ck_assert_int_eq(Pm_FactionTeam("entente"), TEAM_RED);
-  ck_assert_int_eq(Pm_FactionTeam("Central"), TEAM_BLUE);
-  ck_assert_int_eq(Pm_FactionTeam("none"), TEAM_NONE);
-  ck_assert_int_eq(Pm_FactionTeam(""), TEAM_NONE);
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     const PMoveAircraft *a = Pm_Aircraft(i);

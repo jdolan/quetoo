@@ -19,8 +19,8 @@
         },
         "control": {
           "class": "CvarSelect",
-          "identifier": "faction",
-          "var": "faction",
+          "identifier": "team",
+          "var": "team",
           "expectsStringValue": true
         }
       },

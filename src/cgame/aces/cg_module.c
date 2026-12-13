@@ -1558,8 +1558,6 @@ void Cg_Module_Init(void) {
 
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
-  cgi.AddCvar("faction", "none", CVAR_USER_INFO, "Your side: entente, or central, for the Central Powers. You choose it in the respawn menu, as you join.");
-
   cg_spawn = cgi.AddCvar("spawn", "any", CVAR_USER_INFO, "Where to spawn in team play: the name of one of your side's aerodromes, to start on its field, air, to start in the air, or any, anywhere your side spawns.");
 
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");

@@ -1483,10 +1483,18 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
 
 /**
  * @return True for a bot, which joins the smaller side; a player chooses their side in the respawn
- * menu, by their `faction`.
+ * menu, by their `team`.
  */
 static bool G_AutoJoin_Aces(const GameClient *cl) {
   return cl->ai;
+}
+
+/**
+ * @brief A pilot who asks for another side, by their `team`, joins it as they next spawn, from the
+ * respawn menu, with the aircraft they choose there. Changing sides in the air would leave them
+ * flying the other side's aircraft.
+ */
+static void G_ClientRequestTeam_Aces(GameClient *cl) {
 }
 
 /**
@@ -1504,19 +1512,16 @@ static bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
     return true;
   }
 
-  // the side their user info names, which they join, or change to while they are dead
-  char faction[MAX_QPATH];
-  InfoString_Get(cl->persistent.userInfo, "faction", faction, sizeof(faction));
-
-  const int32_t team = Pm_FactionTeam(faction);
-  if (gameLevel.teams && team == TEAM_NONE) {
+  // the side their team names, which they join, or change to while they are dead
+  const GameTeam *team = G_RequestedTeam(cl);
+  if (gameLevel.teams && !team) {
     gi.ClientPrint(cl, PRINT_HIGH, "Choose a side first\n");
     return true;
   }
 
   if (cl->persistent.spectator) {
     if (gameLevel.teams) {
-      G_AddClientToTeam(cl, gameTeamList[team].name);
+      G_AddClientToTeam(cl, team->name);
     }
     cl->persistent.spectator = false;
     G_ClientRespawn(cl, true);
@@ -1524,8 +1529,8 @@ static bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
   }
 
   if (cl->entity->dead) {
-    if (gameLevel.teams && cl->persistent.team != &gameTeamList[team]) {
-      G_AddClientToTeam(cl, gameTeamList[team].name);
+    if (gameLevel.teams && cl->persistent.team != team) {
+      G_AddClientToTeam(cl, team->name);
     }
     aircraft[cl->ps.client].respawn = true;
   }
@@ -1594,6 +1599,8 @@ void G_Module_Init(void) {
     G_ClientLeaveBody = G_ClientLeaveBody_Aces;
 
     G_AutoJoin = G_AutoJoin_Aces;
+
+    G_ClientRequestTeam = G_ClientRequestTeam_Aces;
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
 
