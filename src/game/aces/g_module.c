@@ -156,6 +156,20 @@ typedef struct {
 
 static GameAircraftState aircraft[MAX_CLIENTS];
 
+/**
+ * @brief A bot pilot's mind: the aircraft it hunts, where it patrols, and what it last decided.
+ */
+typedef struct {
+  const GameEntity *target;
+  Vec3 waypoint;
+  uint32_t nextDecision;
+  Vec3 direction;
+  float throttle;
+  bool fire;
+} GameAiPilot;
+
+static GameAiPilot pilots[MAX_CLIENTS];
+
 static struct {
   GamePrepareMoveHook PrepareMove;
   GamePrepareSpawnHook PrepareSpawn;
@@ -236,6 +250,8 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   s->fire = false;
   s->arsonist = NULL;
   s->burns = 0.f;
+
+  pilots[cl->ps.client] = (GameAiPilot) { 0 };
 }
 
 /**
@@ -1070,6 +1086,219 @@ static bool G_InitEntity_Aces(GameEntity *ent) {
 }
 
 /**
+ * @brief How often, in milliseconds, a bot pilot decides; how far, in metres, it sees an aircraft,
+ * short of the fog; how near, in metres, it fires at one; the height, in metres, above the ground it
+ * keeps; how far ahead, in seconds of flight, it looks for the ground; how far, in metres, from the
+ * middle of the map it flies before turning back; and the heights, in metres, it patrols between.
+ */
+#define G_AI_DECISION_MILLIS 100
+#define G_AI_SIGHT 3000.f
+#define G_AI_FIRE_RANGE 350.f
+#define G_AI_FLOOR 150.f
+#define G_AI_LOOK_AHEAD 4.f
+#define G_AI_EDGE 6500.f
+#define G_AI_PATROL_LOW 900.f
+#define G_AI_PATROL_HIGH 1500.f
+
+/**
+ * @return True if the client flies an aircraft that a bot may hunt: alive, in the world.
+ */
+static bool G_Ai_IsFlying(const GameClient *cl) {
+  return cl->inUse && cl->entity && cl->entity->inUse && !cl->entity->dead && cl->ps.pmState.type == PM_NORMAL;
+}
+
+/**
+ * @return True if the bot sees the other aircraft: near enough, with nothing solid between them.
+ */
+static bool G_Ai_Sees(const GameClient *cl, const GameClient *other) {
+
+  const Vec3 a = cl->entity->s.origin, b = other->entity->s.origin;
+  if (Vec3_Distance(a, b) > G_AI_SIGHT) {
+    return false;
+  }
+
+  return gi.Trace(a, b, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f;
+}
+
+/**
+ * @return The enemy aircraft the bot hunts: the one it hunts already, while it still sees it, or
+ * else the nearest it sees, or NULL.
+ */
+static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p) {
+
+  if (p->target && p->target->client && G_Ai_IsFlying(p->target->client) && G_Ai_Sees(cl, p->target->client)) {
+    return p->target;
+  }
+
+  const GameEntity *nearest = NULL;
+  float distance = FLT_MAX;
+
+  G_ForEachClient(other, {
+    if (other == cl || !G_Ai_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
+      continue;
+    }
+    const float d = Vec3_Distance(cl->entity->s.origin, other->entity->s.origin);
+    if (d < distance) {
+      distance = d;
+      nearest = other->entity;
+    }
+  });
+
+  return nearest;
+}
+
+/**
+ * @return The direction in which the bot's guns must point to hit the target: where it will be when
+ * the bullets, leaving at their speed on top of the bot's own velocity, reach it, falling as they go.
+ */
+static Vec3 G_Ai_Lead(const GameClient *cl, const GameClient *target) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 relative = Vec3_Subtract(target->ps.pmState.velocity, cl->ps.pmState.velocity);
+
+  Vec3 aim = Vec3_Subtract(target->entity->s.origin, origin);
+  for (int32_t i = 0; i < 2; i++) {
+    const float t = Vec3_Length(aim) / PM_BULLET_SPEED;
+    aim = Vec3_Subtract(target->entity->s.origin, origin);
+    aim = Vec3_Fmaf(aim, t, relative);
+    aim.z += .5f * PM_GRAVITY * t * t;
+  }
+
+  return Vec3_Normalize(aim);
+}
+
+/**
+ * @brief Decides where the bot flies, how fast, and whether it fires: away from the ground first,
+ * then back from the map's edge, then after the enemy it hunts, and otherwise on patrol.
+ */
+static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 velocity = cl->ps.pmState.velocity;
+  const float speed = Vec3_Length(velocity);
+
+  Vec3 forward;
+  Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
+
+  const Vec3 level = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
+  const float bestClimb = asinf(Clampf(a->climbRate / a->climbSpeed, 0.f, 1.f));
+
+  p->fire = false;
+  p->target = G_Ai_SelectTarget(cl, p);
+
+  // the ground beneath it, and ahead of it along its flight path
+  const Vec3 below = Vec3_Fmaf(origin, -2.f * G_AI_FLOOR, Vec3_Up());
+  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * 2.f * G_AI_FLOOR;
+
+  const Vec3 ahead = Vec3_Fmaf(origin, G_AI_LOOK_AHEAD, velocity);
+  const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, CONTENTS_MASK_SOLID).fraction < 1.f;
+
+  if (height < G_AI_FLOOR || closing) {
+    const float climb = speed > 1.3f * a->stallSpeed ? 2.f * bestClimb : .8f * bestClimb;
+    p->direction = Vec3_Fmaf(Vec3_Scale(level, cosf(climb)), sinf(climb), Vec3_Up());
+    p->throttle = 1.f;
+    return;
+  }
+
+  if (fabsf(origin.x) > G_AI_EDGE || fabsf(origin.y) > G_AI_EDGE) {
+    p->direction = Vec3_Normalize(MakeVec3(-origin.x, -origin.y, 0.f));
+    p->throttle = .9f;
+    return;
+  }
+
+  if (p->target) {
+    const GameClient *target = p->target->client;
+    const float distance = Vec3_Distance(origin, p->target->s.origin);
+    const Vec3 aim = G_Ai_Lead(cl, target);
+
+    // too near, and closing, it breaks away to its side and up, rather than colliding
+    const Vec3 toward = Vec3_Normalize(Vec3_Subtract(p->target->s.origin, origin));
+    if (distance < 60.f && Vec3_Dot(Vec3_Subtract(velocity, target->ps.pmState.velocity), toward) > 0.f) {
+      p->direction = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(toward, Vec3_Up()), .5f, Vec3_Up()));
+      p->throttle = 1.f;
+      return;
+    }
+
+    // it keeps out of a dive it can not pull out of above the ground
+    p->direction = aim;
+    if (height < 4.f * G_AI_FLOOR) {
+      p->direction.z = Maxf(p->direction.z, -.4f);
+    }
+    p->throttle = 1.f;
+
+    // it fires within range when its guns bear on the target's span
+    const float bearing = acosf(Clampf(Vec3_Dot(forward, aim), -1.f, 1.f));
+    p->fire = distance < G_AI_FIRE_RANGE && bearing < atanf(4.f / Maxf(distance, 1.f));
+    return;
+  }
+
+  if (Vec3_Equal(p->waypoint, Vec3_Zero()) || Vec3_Distance(origin, p->waypoint) < 400.f) {
+    p->waypoint = MakeVec3(RandomRangef(-G_AI_EDGE, G_AI_EDGE) * .85f, RandomRangef(-G_AI_EDGE, G_AI_EDGE) * .85f,
+                           RandomRangef(G_AI_PATROL_LOW, G_AI_PATROL_HIGH));
+  }
+
+  Vec3 dir = Vec3_Normalize(Vec3_Subtract(p->waypoint, origin));
+  dir.z = Clampf(dir.z, -sinf(Radians(20.f)), sinf(.8f * bestClimb));
+  p->direction = Vec3_Normalize(dir);
+  p->throttle = .85f;
+}
+
+/**
+ * @brief Flies the bot as a pilot would: it decides, now and then, where to fly and whether to fire,
+ * and works the stick toward it each pass, levers set as the client game sets a player's. On the
+ * ground, it runs to fly off; stalled or spinning, the auto-level recovers it. Dead, it keeps
+ * pressing the trigger, to spawn again.
+ */
+static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
+
+  if (cl->entity->dead) {
+    if (gameLevel.frameNum & 1) {
+      cmd->buttons = BUTTON_ATTACK;
+    }
+    return;
+  }
+
+  if (cl->ps.pmState.type != PM_NORMAL) {
+    return;
+  }
+
+  GameAiPilot *p = &pilots[cl->ps.client];
+  const GameAircraftState *s = &aircraft[cl->ps.client];
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  if (gameLevel.time >= p->nextDecision) {
+    G_Ai_Decide(cl, p, a);
+    p->nextDecision = gameLevel.time + G_AI_DECISION_MILLIS;
+  }
+
+  const float middle = .5f * (a->temperatureMin + a->temperatureMax);
+
+  PMoveControls controls = {
+    .throttle = p->throttle,
+    .mixture = Pm_IdealMixture(cl->entity->s.origin.z),
+    .radiator = Clampf(.5f + 2.f * (s->temperature - middle) / (a->temperatureMax - a->temperatureMin), 0.f, 1.f),
+  };
+
+  if (cl->ps.pmState.flags & PMF_ON_GROUND) {
+    const float speed = Vec3_Length(cl->ps.pmState.velocity);
+    controls.throttle = 1.f;
+    controls.elevator = speed > 1.1f * a->stallSpeed ? .5f : .2f;
+  } else {
+    Pm_FlyToward(a, &cl->ps.pmState, p->direction, &controls);
+  }
+
+  Pm_EncodeControls(&controls, cmd);
+
+  if (cl->ps.pmState.flags & (PMF_STALLED | PMF_SPINNING)) {
+    cmd->buttons |= BUTTON_AUTO_LEVEL;
+  }
+
+  if (p->fire) {
+    cmd->buttons |= BUTTON_ATTACK;
+  }
+}
+
+/**
  * @brief Module initialization and hook registration.
  */
 void G_Module_Init(void) {
@@ -1106,6 +1335,8 @@ void G_Module_Init(void) {
 
     previous.InitEntity = G_InitEntity;
     G_InitEntity = G_InitEntity_Aces;
+
+    G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
 
     G_InitInventory = G_InitInventory_Aces;
 
