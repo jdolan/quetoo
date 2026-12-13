@@ -173,11 +173,6 @@ typedef struct {
    * @brief Whether the pilot, dead, asked to fly again, from the respawn menu, as soon as they may.
    */
   bool respawn;
-
-  /**
-   * @brief Whether the aircraft crashed, which it does once, and then lies burning.
-   */
-  bool crashed;
 } GameAircraftState;
 
 static GameAircraftState aircraft[MAX_CLIENTS];
@@ -209,7 +204,6 @@ static struct {
   GameClientWillThinkHook ClientWillThink;
 } previous;
 
-static void G_AircraftCrash(const Vec3 origin);
 
 static bool installed;
 
@@ -374,7 +368,6 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   GameAircraftState *s = &aircraft[cl->ps.client];
   s->index = G_SpawnAircraft(cl);
   s->respawn = false;
-  s->crashed = false;
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
@@ -672,15 +665,15 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   previous.ClientDidMove(cl, cmd);
 
-  const PMoveType type = cl->ps.pmState.type;
-  if (type != PM_NORMAL && type != PM_DEAD) {
+  // a dead pilot's aircraft is their wreck, which falls on its own
+  if (cl->ps.pmState.type != PM_NORMAL || cl->entity->dead) {
     return;
   }
 
   GameEntity *ent = cl->entity;
   GameAircraftState *s = &aircraft[cl->ps.client];
 
-  const PMoveControls controls = ent->dead ? (PMoveControls) { 0 } : Pm_Controls(cmd);
+  const PMoveControls controls = Pm_Controls(cmd);
   const float dt = cmd->msec / 1000.f;
 
   G_RunEngine(cl, s, &controls, dt);
@@ -702,7 +695,7 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   ent->bounds = Box3fv(Vec3_Scale(Vec3_One(), 2.f * radius));
   gi.LinkEntity(ent);
 
-  if (type == PM_NORMAL && !(cl->ps.pmState.flags & PMF_CRASHED)) {
+  if (!(cl->ps.pmState.flags & PMF_CRASHED)) {
     G_CollideAircraft(cl);
   }
 
@@ -720,13 +713,6 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
       .flags = DMG_NO_ARMOR | DMG_NO_GOD,
       .mod = MOD_FALLING,
     });
-  }
-
-  // it crashes once, alive or dead, in a burst of flame, and its wreck burns where it lies
-  if ((cl->ps.pmState.flags & PMF_CRASHED) && !s->crashed) {
-    s->crashed = true;
-    s->fire = true;
-    G_AircraftCrash(ent->s.origin);
   }
 }
 
@@ -1472,14 +1458,144 @@ static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 }
 
 /**
- * @brief An aircraft whose pilot dies is its own wreck: it stays, and their view with it, and it
- * falls out of the sky, spinning in, to crash and burn. It leaves no corpse and no giblets.
+ * @brief How a wreck falls: no faster than a spinning aircraft descends, in metres per second; its
+ * spin, in degrees per second, and the pitch and bank its nose falls to as it spins; and how long it
+ * burns where it crashed, in milliseconds, before it is cleared away.
+ */
+#define G_WRECK_DESCENT 55.f
+#define G_WRECK_SPIN 150.f
+#define G_WRECK_PITCH 60.f
+#define G_WRECK_BANK 30.f
+#define G_WRECK_BURN_MILLIS 30000
+
+/**
+ * @return The angle, in degrees, that `from` turns by the shortest way to reach `to`.
+ */
+static float G_Wreck_AngleTo(float from, float to) {
+  return ClampEuler(to - from + 180.f) - 180.f;
+}
+
+/**
+ * @brief Clears a wreck away, once its pilot no longer watches it: they respawned, or left.
+ */
+static void G_Wreck_Burnout(GameEntity *ent) {
+
+  if (ent->owner && ent->owner->inUse && ent->owner->client && ent->owner->client->corpse == ent) {
+    ent->nextThink = gameLevel.time + 1000;
+    return;
+  }
+
+  G_FreeEntity(ent);
+}
+
+/**
+ * @brief The wreck strikes the ground, or anything solid: it stops, a burst of flame and smoke goes
+ * up, and it lies burning.
+ */
+static void G_Wreck_Crash(GameEntity *ent) {
+
+  ent->velocity = Vec3_Zero();
+  ent->s.effects = (ent->s.effects & ~EF_ENGINE_SMOKE) | EF_ENGINE_FIRE;
+
+  G_AircraftCrash(ent->s.origin);
+
+  ent->Think = G_Wreck_Burnout;
+  ent->nextThink = gameLevel.time + G_WRECK_BURN_MILLIS;
+}
+
+/**
+ * @brief The wreck falls, spinning, its nose dropping, as fast as gravity and its drag allow, until
+ * it strikes something.
+ */
+static void G_Wreck_Fall(GameEntity *ent) {
+
+  const float dt = QUETOO_TICK_SECONDS;
+
+  // drag that grows as the square of its speed holds it to its descent
+  Vec3 velocity = ent->velocity;
+  velocity.z -= PM_GRAVITY * dt;
+
+  const float drag = PM_GRAVITY * Vec3_Length(velocity) / (G_WRECK_DESCENT * G_WRECK_DESCENT);
+  velocity = Vec3_Scale(velocity, Maxf(0.f, 1.f - drag * dt));
+
+  const float down = G_Wreck_AngleTo(0.f, Vec3_Euler(Vec3_Down()).x);
+  const float pitch = down * G_WRECK_PITCH / 90.f;
+  const float bank = copysignf(G_WRECK_BANK, ent->avelocity.y);
+
+  ent->s.angles.x += G_Wreck_AngleTo(ent->s.angles.x, pitch) * Minf(1.f, dt);
+  ent->s.angles.y = ClampEuler(ent->s.angles.y + ent->avelocity.y * dt);
+  ent->s.angles.z += G_Wreck_AngleTo(ent->s.angles.z, bank) * Minf(1.f, dt);
+
+  const Vec3 end = Vec3_Fmaf(ent->s.origin, dt, velocity);
+  const CollisionTrace tr = gi.Trace(ent->s.origin, end, Box3f(1.f, 1.f, 1.f), ent, CONTENTS_MASK_SOLID);
+
+  ent->s.origin = tr.end;
+  ent->velocity = velocity;
+
+  if (tr.fraction < 1.f || tr.startSolid) {
+    G_Wreck_Crash(ent);
+  } else {
+    ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+  }
+
+  gi.LinkEntity(ent);
+}
+
+/**
+ * @brief An aircraft whose pilot dies leaves its wreck, its own entity, which their view follows
+ * while they are dead. It falls out of the sky, spinning in, however long that takes, crashes in a
+ * burst of flame, and burns where it lies for a while after they respawn. It leaves no giblets.
  */
 static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
 
-  if (!(cl->ps.pmState.flags & (PMF_CRASHED | PMF_ON_GROUND))) {
-    G_AircraftSpinIn(cl);
+  GameEntity *ent = cl->entity;
+  const GameAircraftState *s = &aircraft[cl->ps.client];
+
+  GameEntity *wreck = G_AllocEntity("aircraft_wreck");
+
+  wreck->s.origin = ent->s.origin;
+  wreck->s.angles = ent->s.angles;
+  wreck->s.model1 = ent->s.model1;
+  wreck->s.client = cl->persistent.corpseSlot;
+  wreck->s.effects = EF_CLIENT | EF_CORPSE | (ent->s.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE));
+  wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, 0.f, s->index);
+
+  wreck->bounds = ent->bounds;
+  wreck->solid = SOLID_NOT;
+  wreck->moveType = MOVE_TYPE_NONE;
+  wreck->clipMask = CONTENTS_MASK_SOLID;
+  wreck->velocity = velocity;
+
+  // it spins the way it was spinning, if it was, or else either way
+  const bool right = (cl->ps.pmState.flags & PMF_SPINNING) ? (cl->ps.pmState.flags & PMF_SPIN_RIGHT) : Randomf() < .5f;
+  wreck->avelocity.y = right ? -G_WRECK_SPIN : G_WRECK_SPIN;
+
+  wreck->owner = ent;
+  wreck->Think = G_Wreck_Fall;
+  wreck->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+
+  gi.LinkEntity(wreck);
+
+  // one that crashed while it was flown crashes where it struck
+  if (cl->ps.pmState.flags & PMF_CRASHED) {
+    G_Wreck_Crash(wreck);
   }
+
+  // the pilot watches their wreck, and their own entity, hidden, is carried along with it
+  cl->corpse = wreck;
+  cl->ps.entity = wreck->s.number;
+
+  ent->solid = SOLID_NOT;
+  ent->serverFlags |= SVF_NO_CLIENT;
+
+  ent->s.event = EV_NONE;
+  ent->s.effects = 0;
+  ent->s.trail = TRAIL_NONE;
+  ent->s.model1 = 0;
+  ent->s.model2 = 0;
+  ent->s.model3 = 0;
+  ent->s.model4 = 0;
+  ent->s.sound = 0;
 }
 
 /**
