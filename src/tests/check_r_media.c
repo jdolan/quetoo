@@ -204,14 +204,14 @@ START_TEST(check_R_QualityBudgets) {
     ck_assert_int_eq((int32_t) (scales[i] * 16), 4 << (R_QualityLevel(&quality) - 1));
   }
 
-  ck_assert_int_eq(1088, sizeof(renderUniforms.block));
-  ck_assert_int_eq(432, offsetof(struct RenderUniformBlock, shadowSamples));
-  ck_assert_int_eq(436, offsetof(struct RenderUniformBlock, parallaxShadow));
-  ck_assert_int_eq(440, offsetof(struct RenderUniformBlock, parallaxSamples));
-  ck_assert_int_eq(444, offsetof(struct RenderUniformBlock, parallaxShadowSamples));
-  ck_assert_int_eq(448, offsetof(struct RenderUniformBlock, parallaxRefineSteps));
-  ck_assert_int_eq(468, offsetof(struct RenderUniformBlock, numDirectionalLights));
-  ck_assert_int_eq(480, offsetof(struct RenderUniformBlock, directionalLights));
+  ck_assert_int_eq(1040, sizeof(renderUniforms.block));
+  ck_assert_int_eq(384, offsetof(struct RenderUniformBlock, shadowSamples));
+  ck_assert_int_eq(388, offsetof(struct RenderUniformBlock, parallaxShadow));
+  ck_assert_int_eq(392, offsetof(struct RenderUniformBlock, parallaxSamples));
+  ck_assert_int_eq(396, offsetof(struct RenderUniformBlock, parallaxShadowSamples));
+  ck_assert_int_eq(400, offsetof(struct RenderUniformBlock, parallaxRefineSteps));
+  ck_assert_int_eq(420, offsetof(struct RenderUniformBlock, numDirectionalLights));
+  ck_assert_int_eq(432, offsetof(struct RenderUniformBlock, directionalLights));
   ck_assert_int_eq(304, sizeof(RenderDirectionalLightUniform));
 } END_TEST
 
@@ -220,7 +220,7 @@ START_TEST(check_R_QualityUniforms) {
     &r_ambient, &r_modulate, &r_saturation, &r_caustics, &r_ambientOcclusion,
     &r_lightingDistance, &r_drawWireframe, &r_parallaxShadow, &r_shadowQuality,
     &r_parallaxQuality, &r_parallaxShadowQuality, &r_parallax, &r_alphaTest,
-    &r_roughness, &r_hardness, &r_specularity, &r_fog, &r_fogNear, &r_fogFar,
+    &r_roughness, &r_hardness, &r_specularity,
   };
   Cvar *previous[lengthof(variables)];
   Cvar values[lengthof(variables)];

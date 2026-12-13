@@ -2352,12 +2352,6 @@ typedef struct RenderView {
   float fogHaze;
 
   /**
-   * @brief The distance, in units, over which the world fades into the fog as it nears its
-   * horizontal bounds, or 0 for no edge fog.
-   */
-  float fogEdge;
-
-  /**
    * @brief The entities to render for the current frame.
    */
   RenderEntity entities[MAX_VIEW_ENTITIES];
