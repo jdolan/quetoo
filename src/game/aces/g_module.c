@@ -1499,12 +1499,10 @@ static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   };
 
   if (cl->ps.pmState.flags & PMF_ON_GROUND) {
-    const float speed = Vec3_Length(cl->ps.pmState.velocity);
     controls.throttle = 1.f;
-    controls.elevator = speed > 1.1f * a->stallSpeed ? .5f : .2f;
-  } else {
-    Pm_FlyToward(a, &cl->ps.pmState, p->direction, &controls);
   }
+
+  Pm_FlyToward(a, &cl->ps.pmState, p->direction, &controls);
 
   Pm_EncodeControls(&controls, cmd);
 
