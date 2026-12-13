@@ -50,6 +50,9 @@ Cvar *r_bloom;
 Cvar *r_bloomIterations;
 Cvar *r_bloomThreshold;
 Cvar *r_caustics;
+Cvar *r_fog;
+Cvar *r_fogNear;
+Cvar *r_fogFar;
 Cvar *r_framebufferScale;
 Cvar *r_fullscreen;
 Cvar *r_gpuDriver;
@@ -192,9 +195,12 @@ void R_UpdateUniforms(const RenderView *view) {
     out->ticks = view->ticks;
     out->ambient = Vec3_Scale(view->ambient, r_ambient->value);
 
-    const bool fog = view->fogFar > view->fogNear;
-    out->fogColor = Vec3_ToVec4(view->fogColor, fog ? 1.f : 0.f);
-    out->fogParams = MakeVec4(view->fogNear, view->fogFar, sinf(Radians(view->fogHaze)), 0.f);
+    // the map's fog, which the cvars may thin, or bring nearer or push farther
+    const float fogNear = r_fogNear->value < 0.f ? view->fogNear : r_fogNear->value;
+    const float fogFar = r_fogFar->value < 0.f ? view->fogFar : r_fogFar->value;
+    const bool fog = view->fogFar > view->fogNear && fogFar > fogNear;
+    out->fogColor = Vec3_ToVec4(view->fogColor, fog ? Clampf01(r_fog->value) : 0.f);
+    out->fogParams = MakeVec4(fogNear, fogFar, sinf(Radians(view->fogHaze)), 0.f);
     out->modulate = r_modulate->value;
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;
@@ -562,6 +568,9 @@ static void R_InitLocal(void) {
   r_bloomIterations = Cvar_Add("r_bloomIterations", "8", CVAR_ARCHIVE, "Controls the number of bloom blur iterations. Higher values produce softer, wider bloom.");
   r_bloomThreshold = Cvar_Add("r_bloomThreshold", "1.0", CVAR_ARCHIVE, "Controls the luminance threshold above which bloom is applied.");
   r_caustics = Cvar_Add("r_caustics", "1", CVAR_ARCHIVE, "Controls the intensity of liquid caustic effects.");
+  r_fog = Cvar_Add("r_fog", "1", CVAR_ARCHIVE, "Scales the density of the map's fog, from 0 for none to 1 for as the map sets it.");
+  r_fogNear = Cvar_Add("r_fogNear", "-1", 0, "Overrides the distance at which the map's fog begins, unless negative.");
+  r_fogFar = Cvar_Add("r_fogFar", "-1", 0, "Overrides the distance at which the map's fog hides everything, unless negative.");
   r_framebufferScale = Cvar_Add("r_framebufferScale", "1", CVAR_ARCHIVE, "Controls the render scale of 3D elements.");
   r_fullscreen = Cvar_Add("r_fullscreen", "1", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls fullscreen mode. 1 = borderless, 2 = exclusive.");
   r_gpuDriver = Cvar_Add("r_gpuDriver", "", CVAR_NO_SET, "Forces the SDL_gpu backend driver: \"vulkan\", \"direct3d12\" or \"metal\". Empty lets SDL choose. Set via +set at the command line.");
