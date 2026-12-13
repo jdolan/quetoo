@@ -100,6 +100,12 @@ static float bombScale;
 #define CG_CHASE_DISTANCE 14.f
 #define CG_CHASE_HEIGHT 3.5f
 
+/**
+ * @brief The near clipping distance, in metres, from the cockpit, which draws its coaming and its
+ * instruments at a little more than arm's length.
+ */
+#define CG_COCKPIT_NEAR .2f
+
 static Cvar *cg_stickCentering;
 static Cvar *cg_stickRange;
 
@@ -111,14 +117,17 @@ static struct {
   CGameUpdateThirdPersonHook UpdateThirdPerson;
   CGameParseServerCommandHook ParseServerCommand;
   CGameSceneDidPopulateHook SceneDidPopulate;
+  CGameUsePredictionHook UsePrediction;
+  CGameUpdateBobHook UpdateBob;
 } previous;
 
 static bool installed;
 
 /**
  * @brief The controls, which persist from command to command as a stick and throttle do; the
- * angles last written to the client, from which the mouse moved since; and the intentions last
- * written to the command, which the keys add to.
+ * angles last written to the client, from which the mouse moved since; the intentions last
+ * written to the command, which the keys add to; and where our aircraft is, and its attitude, as
+ * the camera was placed from it this frame, where it is drawn.
  */
 static struct {
   PMoveControls controls;
@@ -126,6 +135,7 @@ static struct {
   int16_t forward, right;
   uint32_t time;
   bool flying;
+  Vec3 origin, attitude;
 } module = {
   .controls = { .throttle = .8f },
 };
@@ -652,7 +662,8 @@ static void Cg_AddBomb(ClientEntity *ent) {
 
 /**
  * @brief Presents a player as the aircraft they fly, at the angles it flies at, with its propeller
- * spinning. Our own is where we are predicted to be, and is not drawn around the cockpit.
+ * spinning. Our own is where the camera was placed from, so that the two never part, and is drawn
+ * around the cockpit as well as from behind.
  */
 static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
@@ -692,16 +703,15 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     .effects = ent->current.effects,
   };
 
-  if (ent == cgi.client->entity) {
-    const ClientPredictedState *pr = &cgi.client->predictedState;
-
-    e.origin = pr->view.origin;
-    e.angles = pr->view.angles;
+  if (ent == cgi.client->entity && Cg_IsFlying()) {
+    e.origin = module.origin;
+    e.angles = module.attitude;
 
     rpm = cgi.client->frame.ps.stats[STAT_ENGINE_RPM];
 
+    // from the cockpit, it is all around us
     if (Cg_ViewIsSelf()) {
-      e.effects |= EF_SELF | EF_NO_DRAW;
+      e.effects |= EF_SELF;
     }
   }
 
@@ -745,6 +755,8 @@ static void Cg_MediaDidLoad_Aces(void) {
     aircraftModels[i] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", name, name));
     if (!aircraftModels[i]) {
       Cg_Warn("Failed to load aircraft %s\n", name);
+    } else if (Vec3_Equal(aircraftModels[i]->mesh->eye, Vec3_Zero())) {
+      Cg_Warn("Aircraft %s has no eye in its model.cfg, so its cockpit is its middle\n", name);
     }
 
     propellerModels[i] = cgi.LoadModel(va("models/aircraft/%s/propeller.obj", name));
@@ -762,42 +774,76 @@ static void Cg_MediaDidLoad_Aces(void) {
 }
 
 /**
- * @brief Chases the aircraft from behind and above, rolling with it, unless the camera is in the
- * cockpit.
+ * @brief Places the camera, from our aircraft's middle and its attitude: in the cockpit, at the
+ * pilot's eye that its model names; or behind and above it, chasing it.
  */
 static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
-  if (!Cg_IsFlying() || cgameState.cameraMode == CAMERA_FIRST_PERSON) {
+  if (!Cg_IsFlying()) {
     previous.UpdateThirdPerson(ps);
+    return;
+  }
+
+  module.origin = cgi.view->origin;
+  module.attitude = cgi.view->angles;
+
+  if (cgameState.cameraMode == CAMERA_FIRST_PERSON) {
+    cgi.client->thirdPerson = false;
+
+    const RenderModel *model = aircraftModels[Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1)];
+    const Vec3 eye = model ? model->mesh->eye : Vec3_Zero();
+
+    Vec3 origin = Vec3_Fmaf(module.origin, eye.x, cgi.view->forward);
+    origin = Vec3_Fmaf(origin, -eye.y, cgi.view->right);
+    cgi.view->origin = Vec3_Fmaf(origin, eye.z, cgi.view->up);
+
+    cgi.view->nearDistance = CG_COCKPIT_NEAR;
     return;
   }
 
   cgi.client->thirdPerson = true;
 
-  // the view is the pilot's eye; the camera is placed from the aircraft's middle
-  const Vec3 center = cgi.client->predictedState.view.origin;
-
-  Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
-
-  Vec3 origin = Vec3_Fmaf(center, -CG_CHASE_DISTANCE, cgi.view->forward);
+  Vec3 origin = Vec3_Fmaf(module.origin, -CG_CHASE_DISTANCE, cgi.view->forward);
   origin = Vec3_Fmaf(origin, CG_CHASE_HEIGHT, cgi.view->up);
 
-  const CollisionTrace tr = cgi.Trace(center, origin, Box3f(1.f, 1.f, 1.f), NULL, CONTENTS_MASK_CLIP_PLAYER);
+  const CollisionTrace tr = cgi.Trace(module.origin, origin, Box3f(1.f, 1.f, 1.f), NULL, CONTENTS_MASK_CLIP_PLAYER);
   cgi.view->origin = tr.end;
 }
 
 /**
- * @brief Installs the flight controls, the aircraft and the chase camera, which is the camera a
- * player starts with.
+ * @brief An aircraft does not walk, so its cockpit does not bob.
+ */
+static void Cg_UpdateBob_Aces(const PlayerState *ps) {
+
+  if (Cg_IsFlying()) {
+    cgameView.bob = 0.f;
+    return;
+  }
+
+  previous.UpdateBob(ps);
+}
+
+/**
+ * @brief Predicts our aircraft from the chase camera as from the cockpit. The common client game
+ * predicts only in the first person, where the view is the player's own; the chase camera only
+ * places the camera.
+ */
+static bool Cg_UsePrediction_Aces(void) {
+
+  if (Cg_IsFlying()) {
+    return cg_predict->value && cgi.client->deltaFrame;
+  }
+
+  return previous.UsePrediction();
+}
+
+/**
+ * @brief Installs the flight controls, the aircraft, and the cockpit and chase cameras.
  */
 void Cg_Module_Init(void) {
 
   cg_stickCentering = cgi.AddCvar("cg_stickCentering", "0.4", CVAR_ARCHIVE, "The time, in seconds, in which the mouse stick eases most of the way back to the middle, or 0 to hold it where it is left.");
   cg_stickRange = cgi.AddCvar("cg_stickRange", "15", CVAR_ARCHIVE, "The mouse movement, in degrees of looking around, that deflects the stick fully.");
-
-  if (cg_cameraMode->integer == CAMERA_FIRST_PERSON) {
-    cgi.SetCvarInteger(cg_cameraMode->name, CAMERA_THIRD_PERSON);
-  }
 
   // Cg_Init runs each time the client game loads, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.
@@ -824,6 +870,12 @@ void Cg_Module_Init(void) {
 
     previous.SceneDidPopulate = Cg_SceneDidPopulate;
     Cg_SceneDidPopulate = Cg_SceneDidPopulate_Aces;
+
+    previous.UsePrediction = Cg_UsePrediction;
+    Cg_UsePrediction = Cg_UsePrediction_Aces;
+
+    previous.UpdateBob = Cg_UpdateBob;
+    Cg_UpdateBob = Cg_UpdateBob_Aces;
   }
 }
 

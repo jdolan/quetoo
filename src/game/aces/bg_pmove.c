@@ -416,7 +416,8 @@ static void Pm_FlightMove(void) {
     pm->s.time = 0;
   }
 
-  pm->s.viewOffset = Vec3_Add(Vec3_Add(Vec3_Scale(forward, a->eye.x), Vec3_Scale(right, -a->eye.y)), Vec3_Scale(up, a->eye.z));
+  // the client game places the pilot's eye, from the aircraft's model
+  pm->s.viewOffset = Vec3_Zero();
 
   // a wreck falls, and stops where it lands
   if (pm->s.flags & PMF_CRASHED) {

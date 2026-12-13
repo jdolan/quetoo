@@ -533,7 +533,6 @@ const GameItemDef gameItemDefs[] = {
   {
     .classname = "weapon_guns",
     .pickupSound = "weapons/common/pickup.wav",
-    .model = "models/weapons/machinegun/tris.obj",
     .icon = "pics/machinegun",
     .name = "Guns",
     .quantity = 1,

@@ -707,6 +707,21 @@ static bool G_ProjectileMove(GameEntity *ent, float drag, CollisionTrace *trace)
 }
 
 /**
+ * @return The top of the aircraft's pilot, in its space, from which the flare pistol is fired.
+ */
+static Vec3 G_AircraftPilot(const PMoveAircraft *a) {
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_PILOT) {
+      const Vec3 center = Box3_Center(a->hitBoxes[i]);
+      return MakeVec3(center.x, center.y, a->hitBoxes[i].maxs.z);
+    }
+  }
+
+  return Vec3_Zero();
+}
+
+/**
  * @brief A flare arcs, and comes to rest where it lands, until it burns out.
  */
 static void G_FlareThink(GameEntity *ent) {
@@ -742,7 +757,7 @@ static void G_FireFlarePistol(GameClient *cl) {
   GameEntity *flare = G_AllocEntity(__func__);
 
   flare->owner = cl->entity;
-  flare->s.origin = G_AircraftPoint(cl, Vec3_Add(a->eye, MakeVec3(0.f, 0.f, .5f)));
+  flare->s.origin = G_AircraftPoint(cl, Vec3_Add(G_AircraftPilot(a), MakeVec3(0.f, 0.f, .3f)));
   flare->velocity = Vec3_Fmaf(Vec3_Fmaf(cl->ps.pmState.velocity, .6f * G_FLARE_SPEED, forward), .8f * G_FLARE_SPEED, up);
   flare->bounds = Box3f(.2f, .2f, .2f);
   flare->clipMask = CONTENTS_MASK_SOLID;

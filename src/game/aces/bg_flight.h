@@ -286,11 +286,6 @@ typedef struct {
   float crashSpeed;
 
   /**
-   * @brief Its pilot's eyes.
-   */
-  Vec3 eye;
-
-  /**
    * @brief Its propeller's hub, which it spins about.
    */
   Vec3 hub;
