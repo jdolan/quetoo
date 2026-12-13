@@ -167,6 +167,7 @@ static struct {
   CGameUpdateBobHook UpdateBob;
   CGamePredictionDidCompleteHook PredictionDidComplete;
   CGameUpdateHeadPoseHook UpdateHeadPose;
+  CGameClipClientEntityHook ClipEntity;
 } previous;
 
 static bool installed;
@@ -923,7 +924,8 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
   Vec3 origin = Vec3_Fmaf(module.origin, -CG_CHASE_DISTANCE, cgi.view->forward);
   origin = Vec3_Fmaf(origin, CG_CHASE_HEIGHT, cgi.view->up);
 
-  const CollisionTrace tr = cgi.Trace(module.origin, origin, Box3f(1.f, 1.f, 1.f), NULL, CONTENTS_MASK_CLIP_PLAYER);
+  // the camera meets the world, not our own aircraft's reach, nor another's
+  const CollisionTrace tr = cgi.Trace(module.origin, origin, Box3f(1.f, 1.f, 1.f), cgi.client->entity, CONTENTS_MASK_SOLID);
   cgi.view->origin = tr.end;
 }
 
@@ -952,6 +954,19 @@ static void Cg_UpdateHeadPose_Aces(const PlayerState *ps) {
   if (!cgi.client->thirdPerson) {
     Cg_ApplyHeadPose(1.f);
   }
+}
+
+/**
+ * @brief Our own aircraft, predicted, passes through other aircraft, as the game moves it with a clip
+ * mask clear of them: they meet only by their parts.
+ */
+static bool Cg_ClipEntity_Aces(const ClientEntity *mover, const ClientEntity *ent) {
+
+  if (mover && mover == cgi.client->entity && Cg_IsFlying() && (ent->current.effects & EF_CLIENT)) {
+    return false;
+  }
+
+  return previous.ClipEntity ? previous.ClipEntity(mover, ent) : true;
 }
 
 /**
@@ -1146,6 +1161,9 @@ void Cg_Module_Init(void) {
 
     previous.UpdateHeadPose = Cg_UpdateHeadPose;
     Cg_UpdateHeadPose = Cg_UpdateHeadPose_Aces;
+
+    previous.ClipEntity = Cg_ClipEntity;
+    Cg_ClipEntity = Cg_ClipEntity_Aces;
   }
 }
 

@@ -57,7 +57,8 @@ static CollisionTrace Test_Trace(const Vec3 start, const Vec3 end, const Box3 bo
 }
 
 /**
- * @brief A field: nothing but the ground at z = 0.
+ * @brief A field: nothing but the ground at z = 0. A box that starts in the ground starts solid, as
+ * the engine's trace reports it.
  */
 static CollisionTrace Test_TraceField(const Vec3 start, const Vec3 end, const Box3 bounds) {
 
@@ -66,7 +67,13 @@ static CollisionTrace Test_TraceField(const Vec3 start, const Vec3 end, const Bo
   const float from = start.z + bounds.mins.z;
   const float to = end.z + bounds.mins.z;
 
-  if (to < 0.f && from >= 0.f) {
+  if (from < -.001f) {
+    trace.startSolid = true;
+    trace.allSolid = to < -.001f;
+    trace.fraction = 0.f;
+    trace.end = start;
+    trace.plane.normal = Vec3_Up();
+  } else if (to < 0.f) {
     trace.fraction = from / (from - to);
     trace.end = Vec3_Mix(start, end, trace.fraction);
     trace.plane.normal = Vec3_Up();
@@ -615,6 +622,29 @@ START_TEST(check_Aces_SpinShortCommands) {
 } END_TEST
 
 /**
+ * @brief Banked steeply a little above the ground, each aircraft strikes it with a wingtip, though
+ * its box is clear of the ground, and is wrecked.
+ */
+START_TEST(check_Aces_WingtipStrike) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, a->maxSpeed, 0.f, -a->bounds.mins.z + .5f);
+    t.pm.Trace = Test_TraceField;
+    t.pm.s.viewAngles.z = 70.f;
+
+    Test_Step(&t);
+
+    printf("%s: banked 70 degrees, its box 0.5 m above the ground, %s\n", a->name,
+           (t.pm.s.flags & PMF_CRASHED) ? "strikes a wingtip" : "flies on");
+
+    ck_assert(t.pm.s.flags & PMF_CRASHED);
+  }
+} END_TEST
+
+/**
  * @brief The controls' deflections and the engine's speed survive their entity data, to a byte.
  */
 START_TEST(check_Aces_AircraftData) {
@@ -661,6 +691,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_HandsOff);
   tcase_add_test(tcase, check_Aces_ElevatorShotAway);
   tcase_add_test(tcase, check_Aces_Landing);
+  tcase_add_test(tcase, check_Aces_WingtipStrike);
 
   Suite *suite = suite_create("check_aces");
   suite_add_tcase(suite, tcase);

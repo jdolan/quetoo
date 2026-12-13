@@ -193,6 +193,10 @@ static void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
   params->bounds = a->bounds;
   params->boundsDucked = a->bounds;
   params->boundsDead = a->bounds;
+
+  // an aircraft's movement meets the world, and passes through other aircraft, which meet it only
+  // by their parts; the client game's Cg_ClipEntity rule predicts the same
+  cl->entity->clipMask = CONTENTS_MASK_CLIP_CORPSE;
 }
 
 /**
@@ -373,6 +377,118 @@ static void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
 }
 
 /**
+ * @brief Gives the client's aircraft its parts' boxes in the world: each box's centre, its axes, and
+ * its half extents along them.
+ */
+static void G_AircraftBoxes(const GameClient *cl, const PMoveAircraft *a, Vec3 *centers, Vec3 axes[3], Vec3 *extents) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
+
+  axes[0] = forward;
+  axes[1] = Vec3_Negate(right);
+  axes[2] = up;
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    const Vec3 c = Box3_Center(a->hitBoxes[i]);
+
+    Vec3 center = Vec3_Fmaf(cl->ps.pmState.origin, c.x, axes[0]);
+    center = Vec3_Fmaf(center, c.y, axes[1]);
+    centers[i] = Vec3_Fmaf(center, c.z, axes[2]);
+
+    extents[i] = Vec3_Scale(Box3_Size(a->hitBoxes[i]), .5f);
+  }
+}
+
+/**
+ * @return True if the oriented boxes overlap, by the separating axis test: they do unless some
+ * axis of either, or some cross of an axis of each, separates their projections.
+ */
+static bool G_BoxesOverlap(const Vec3 ca, const Vec3 aa[3], const Vec3 ea, const Vec3 cb, const Vec3 ab[3], const Vec3 eb) {
+
+  const Vec3 d = Vec3_Subtract(cb, ca);
+
+  Vec3 tests[15];
+  int32_t count = 0;
+
+  for (int32_t i = 0; i < 3; i++) {
+    tests[count++] = aa[i];
+    tests[count++] = ab[i];
+  }
+
+  for (int32_t i = 0; i < 3; i++) {
+    for (int32_t j = 0; j < 3; j++) {
+      const Vec3 cross = Vec3_Cross(aa[i], ab[j]);
+      if (Vec3_Length(cross) > .0001f) {
+        tests[count++] = Vec3_Normalize(cross);
+      }
+    }
+  }
+
+  for (int32_t i = 0; i < count; i++) {
+    const Vec3 l = tests[i];
+
+    const float ra = ea.x * fabsf(Vec3_Dot(aa[0], l)) + ea.y * fabsf(Vec3_Dot(aa[1], l)) + ea.z * fabsf(Vec3_Dot(aa[2], l));
+    const float rb = eb.x * fabsf(Vec3_Dot(ab[0], l)) + eb.y * fabsf(Vec3_Dot(ab[1], l)) + eb.z * fabsf(Vec3_Dot(ab[2], l));
+
+    if (fabsf(Vec3_Dot(d, l)) > ra + rb) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @brief Wrecks the client's aircraft and every other that one of its parts meets one of theirs:
+ * a collision in the air.
+ */
+static void G_CollideAircraft(GameClient *cl) {
+
+  const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
+
+  Vec3 centersA[MAX_AIRCRAFT_HIT_BOXES], axesA[3], extentsA[MAX_AIRCRAFT_HIT_BOXES];
+  bool boxed = false;
+
+  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
+    GameClient *other = ge.clients[i];
+
+    if (other == cl || !other->entity || !other->entity->inUse || other->ps.pmState.type != PM_NORMAL) {
+      continue;
+    }
+
+    if (other->ps.pmState.flags & PMF_CRASHED) {
+      continue;
+    }
+
+    const PMoveAircraft *b = Pm_Aircraft(aircraft[other->ps.client].index);
+
+    if (Vec3_Distance(cl->ps.pmState.origin, other->ps.pmState.origin) > a->radius + b->radius) {
+      continue;
+    }
+
+    if (!boxed) {
+      G_AircraftBoxes(cl, a, centersA, axesA, extentsA);
+      boxed = true;
+    }
+
+    Vec3 centersB[MAX_AIRCRAFT_HIT_BOXES], axesB[3], extentsB[MAX_AIRCRAFT_HIT_BOXES];
+    G_AircraftBoxes(other, b, centersB, axesB, extentsB);
+
+    for (int32_t j = 0; j < a->numHitBoxes; j++) {
+      for (int32_t k = 0; k < b->numHitBoxes; k++) {
+        if (G_BoxesOverlap(centersA[j], axesA, extentsA[j], centersB[k], axesB, extentsB[k])) {
+          cl->ps.pmState.flags |= PMF_CRASHED;
+          other->ps.pmState.flags |= PMF_CRASHED;
+          j = a->numHitBoxes;
+          break;
+        }
+      }
+    }
+  }
+}
+
+/**
  * @brief Runs the client's aircraft for the command they flew, and kills a pilot who crashed it.
  */
 static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
@@ -401,6 +517,16 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
     ent->s.effects |= EF_ENGINE_FIRE;
   } else if (s->engine < G_ENGINE_SMOKE) {
     ent->s.effects |= EF_ENGINE_SMOKE;
+  }
+
+  // its entity is a cube of its reach, so that an attack along any line through it meets a part
+  // of it, or passes on through
+  const float radius = Pm_Aircraft(s->index)->radius;
+  ent->bounds = Box3fv(Vec3_Scale(Vec3_One(), 2.f * radius));
+  gi.LinkEntity(ent);
+
+  if (type == PM_NORMAL && !(cl->ps.pmState.flags & PMF_CRASHED)) {
+    G_CollideAircraft(cl);
   }
 
   if ((cl->ps.pmState.flags & PMF_CRASHED) && !ent->dead) {
@@ -812,7 +938,8 @@ static void G_DropBomb(GameClient *cl) {
   bomb->s.angles = cl->angles;
   bomb->velocity = cl->ps.pmState.velocity;
   bomb->bounds = Box3f(.25f, .25f, .25f);
-  bomb->clipMask = CONTENTS_MASK_CLIP_PROJECTILE;
+  // a bomb meets the world; an aircraft's entity is a cube of its reach, mostly empty air
+  bomb->clipMask = CONTENTS_MASK_SOLID;
   bomb->s.effects = EF_BOMB;
   bomb->Think = G_BombThink;
   bomb->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;

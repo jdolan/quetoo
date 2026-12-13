@@ -239,6 +239,59 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed) {
 }
 
 /**
+ * @brief Adds the point to the aircraft's extremities, unless it is one already.
+ */
+static void Pm_AddExtremity(PMoveAircraft *a, const Vec3 point) {
+
+  for (int32_t i = 0; i < a->numExtremities; i++) {
+    if (Vec3_Distance(a->extremities[i], point) < .01f) {
+      return;
+    }
+  }
+
+  if (a->numExtremities < MAX_AIRCRAFT_EXTREMITIES) {
+    a->extremities[a->numExtremities++] = point;
+  }
+}
+
+/**
+ * @brief Solves the aircraft's reach from its parts: the farthest any corner of their boxes is from
+ * its middle; and its extremities: its propeller's hub, the corners at its wingtips, and the
+ * corners at its tail.
+ */
+static void Pm_InitAircraftReach(PMoveAircraft *a) {
+
+  float span = 0.f, tail = 0.f;
+
+  a->radius = Vec3_Length(a->hub);
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    Vec3 corners[8];
+    Box3_ToPoints(a->hitBoxes[i], corners);
+
+    for (size_t j = 0; j < lengthof(corners); j++) {
+      a->radius = Maxf(a->radius, Vec3_Length(corners[j]));
+      span = Maxf(span, fabsf(corners[j].y));
+      tail = Minf(tail, corners[j].x);
+    }
+  }
+
+  a->numExtremities = 0;
+  Pm_AddExtremity(a, a->hub);
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    Vec3 corners[8];
+    Box3_ToPoints(a->hitBoxes[i], corners);
+
+    for (size_t j = 0; j < lengthof(corners); j++) {
+      if (fabsf(corners[j].y) > span - .01f || corners[j].x < tail + .01f) {
+        Pm_AddExtremity(a, corners[j]);
+      }
+    }
+  }
+}
+
+/**
  * @brief Solves the aircraft's coefficients from its spec sheet. Its stalling speed sets its
  * maximum lift. Its drag is solved so that, at full power at sea level, thrust meets drag at its
  * maximum speed, and the power to spare at its best climbing speed lifts it at its best climb.
@@ -273,6 +326,8 @@ static void Pm_InitAircraft(PMoveAircraft *a) {
   if (a->engine == PM_ENGINE_INLINE) {
     a->dragZero -= PM_RADIATOR_DRAG;
   }
+
+  Pm_InitAircraftReach(a);
 }
 
 /**

@@ -331,8 +331,40 @@ static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) 
 }
 
 /**
+ * @return True if an extremity of the aircraft, its nose, a wingtip or its tail, is in the world,
+ * as a wingtip is that banks into the ground: traced from its middle to each, which it reaches
+ * through. None is while all of its reach is clear of the world.
+ */
+static bool Pm_StrikesWorld(const PMoveAircraft *a) {
+
+  const Vec3 origin = pm->s.origin;
+
+  const CollisionTrace reach = pm->Trace(origin, origin, Box3fv(Vec3_Scale(Vec3_One(), 2.f * a->radius)));
+  if (!reach.startSolid && !reach.allSolid) {
+    return false;
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(pm->s.viewAngles, &forward, &right, &up);
+
+  for (int32_t i = 0; i < a->numExtremities; i++) {
+    const Vec3 e = a->extremities[i];
+
+    Vec3 point = Vec3_Fmaf(origin, e.x, forward);
+    point = Vec3_Fmaf(point, -e.y, right);
+    point = Vec3_Fmaf(point, e.z, up);
+
+    if (pm->Trace(origin, point, Box3_Zero()).fraction < 1.f) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * @brief Moves the aircraft along its velocity, sliding along what it strikes, slowing as it rolls
- * on the ground, and wrecked if it strikes it badly.
+ * on the ground, and wrecked if it strikes it badly, or with its nose, a wingtip or its tail.
  */
 static void Pm_FlightClipMove(const PMoveAircraft *a) {
 
@@ -351,7 +383,7 @@ static void Pm_FlightClipMove(const PMoveAircraft *a) {
     pm->s.origin = trace.end;
 
     if (trace.fraction == 1.f) {
-      return;
+      break;
     }
 
     if (trace.ent && pm->numTouched < PM_MAX_TOUCHS) {
@@ -381,6 +413,11 @@ static void Pm_FlightClipMove(const PMoveAircraft *a) {
         pm->s.velocity = Vec3_Scale(pm->s.velocity, slowed / speed);
       }
     }
+  }
+
+  if (!(pm->s.flags & PMF_CRASHED) && Pm_StrikesWorld(a)) {
+    pm->s.flags |= PMF_CRASHED;
+    pm->s.velocity = Vec3_Zero();
   }
 }
 

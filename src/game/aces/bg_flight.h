@@ -181,6 +181,11 @@ typedef enum {
 #define MAX_AIRCRAFT_HIT_BOXES 12
 
 /**
+ * @brief The points of an aircraft that may strike the world: its nose, its wingtips and its tail.
+ */
+#define MAX_AIRCRAFT_EXTREMITIES 24
+
+/**
  * @brief An aircraft: the spec sheet the flight model is fitted to, its parts, and the
  * coefficients solved from it. Its space is that of its model: forward, left and up from its
  * middle, in metres.
@@ -326,6 +331,19 @@ typedef struct {
    * maximum speed and its climb.
    */
   float dragZero, dragInduced;
+
+  /**
+   * @brief Its reach: the farthest any of its parts is from its middle, so that a cube twice
+   * as wide about it encloses it at any attitude. Solved from its parts.
+   */
+  float radius;
+
+  /**
+   * @brief The corners of its parts that reach farthest, its wingtips and its tail, and its
+   * propeller's hub, which strike the world before the rest of it. Solved from its parts.
+   */
+  Vec3 extremities[MAX_AIRCRAFT_EXTREMITIES];
+  int32_t numExtremities;
 } PMoveAircraft;
 
 /**
