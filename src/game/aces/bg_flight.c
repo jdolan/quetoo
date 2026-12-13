@@ -994,6 +994,48 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed) {
 }
 
 /**
+ * @return The net turn of the aircraft's propellers, from -1 to 1: each carries its engine's share of
+ * the power.
+ */
+static float Pm_PropellerSpin(const PMoveAircraft *a) {
+
+  float spin = 0.f;
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    spin += a->propellers[i].spin;
+  }
+
+  return a->numPropellers ? spin / a->numPropellers : 0.f;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_PropellerTorque(const PMoveAircraft *a, float output) {
+
+  const float omega = a->rpm * 2.f * (float) M_PI / 60.f;
+  const float torque = output * a->power * 1000.f / omega;
+
+  return Pm_PropellerSpin(a) * torque / (a->mass * PM_GRAVITY) / PM_TORQUE_UNIT;
+}
+
+/**
+ * @brief The engine power times its speed, per kilogram of the aircraft, of a Camel's.
+ */
+#define PM_GYRO_UNIT 150.f
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_EngineGyro(const PMoveAircraft *a, float rpm) {
+
+  if (a->engine != PM_ENGINE_ROTARY) {
+    return 0.f;
+  }
+
+  return Pm_PropellerSpin(a) * a->power * rpm / a->mass / PM_GYRO_UNIT;
+}
+
+/**
  * @brief Adds the point to the aircraft's extremities, unless it is one already.
  */
 static void Pm_AddExtremity(PMoveAircraft *a, Vec3 point) {

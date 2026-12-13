@@ -457,7 +457,9 @@ void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
  * @brief Works the stick, as a pilot flying the aircraft in the state toward `direction` would: it
  * rolls its lift toward the side the direction lies, pulls toward it as the wings come round, short
  * of the stall, and pushes gently for a direction a little below the nose. Near the direction, it
- * holds the wings level. The rudder is left centred, and the levers to the caller.
+ * holds the wings level. The rudder is left centred, and the levers to the caller. On the ground, it
+ * holds the nose to the direction, as far as it lies along the ground, with the rudder, against the
+ * propeller's swing, and the stick back, to fly off on its three-point attitude.
  */
 void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls);
 
@@ -548,3 +550,27 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed);
  * overspeeds it.
  */
 float Pm_EngineRpm(const PMoveAircraft *aircraft, bool running, float output, float speed);
+
+/**
+ * @brief The torque, in newton metres, of a propeller turned at a power, per newton of the aircraft's
+ * weight and per metre of arm, that a pilot feels as the strongest of a fighter's: the Camel's, at
+ * full power. The torque of an aircraft is given in units of it, so that 1 is a Camel's.
+ */
+#define PM_TORQUE_UNIT .1f
+
+/**
+ * @return The torque reaction of the aircraft's propellers at the fraction of its engines' rated
+ * power, in units of a Camel's at full power, which is 1. Positive for propellers that turn clockwise
+ * as the pilot sees them, which roll the aircraft to the left; negative for the other way. The
+ * propellers of a multi-engine aircraft share its power, so those that turn opposite ways cancel.
+ */
+float Pm_PropellerTorque(const PMoveAircraft *aircraft, float output);
+
+/**
+ * @return The gyroscopic coupling of the aircraft's engine, in units of a Camel's, which is 1:
+ * positive when the engine turns clockwise as the pilot sees it, which yaws the nose to the right as
+ * it pitches up and pitches it down as it yaws to the right; negative the other way. Only a rotary
+ * engine, whose cylinders and crankcase turn with the propeller, has any: the rpm is the engine's
+ * speed in revolutions per minute.
+ */
+float Pm_EngineGyro(const PMoveAircraft *aircraft, float rpm);

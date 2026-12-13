@@ -906,31 +906,218 @@ START_TEST(check_Aces_GroundStart) {
 } END_TEST
 
 /**
- * @brief From rest on the field, at full throttle with the stick a little back, each aircraft rolls,
- * gathers speed as its wing takes its weight off its wheels, and flies off within a few hundred
- * metres.
+ * @return The net turn of the aircraft's propellers: 1 if they turn clockwise as its pilot sees them,
+ * -1 if the other way, and 0 if they cancel.
+ */
+static float Test_NetSpin(const PMoveAircraft *a) {
+
+  float spin = 0.f;
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    spin += a->propellers[i].spin;
+  }
+
+  return spin / a->numPropellers;
+}
+
+/**
+ * @brief The range, in metres, in which an aircraft lifts off the field, in still air, on its
+ * three-point attitude: a light single-engined aircraft in about 50 to 260 m, and a heavy one in about
+ * 100 to 450 m. The only published figure found is an estimate, of 140 m, for the Camel at its
+ * maximum weight at sea level, by aircraftinvestigation.info. Pilots took off into the wind, which
+ * shortens the run by a third or more, so the figures that they quote are shorter than still air's.
+ */
+static void Test_TakeOffRange(const PMoveAircraft *a, float *min, float *max) {
+  *min = a->mass > 1300.f ? 100.f : 50.f;
+  *max = a->mass > 1300.f ? 450.f : 260.f;
+}
+
+/**
+ * @brief From rest on the field, at full throttle, each aircraft, flown as a bot flies it, holds its
+ * nose straight with the rudder against the propeller's swing, rolls, gathers speed as its wing
+ * takes its weight off its wheels, lifts off within the range of a WWI aircraft's take-off, and
+ * climbs through 10 m.
  */
 START_TEST(check_Aces_TakeOff) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
-    t.controls.elevator = .5f;
 
     const float rest = t.pm.s.origin.z;
 
+    float run = 0.f, liftSpeed = 0.f, liftTime = 0.f, drift = 0.f;
+    bool lifted = false;
+
     int32_t j;
     for (j = 0; j < 60 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 10.f; j++) {
+
+      // a bot on the ground, and then the stick a little back, and the wings held level against the
+      // torque, which rolls the aircraft as it lifts off
+      if (t.pm.s.flags & PMF_ON_GROUND) {
+        Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+      } else {
+        Test_HoldWings(&t);
+        t.controls.rudder = 0.f;
+      }
       Test_Step(&t);
       ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+
+      if (!lifted) {
+        drift = Maxf(drift, fabsf(t.pm.s.viewAngles.y));
+        if (!(t.pm.s.flags & PMF_ON_GROUND) && j > 0) {
+          lifted = true;
+          run = t.pm.s.origin.x;
+          liftSpeed = Test_Speed(&t);
+          liftTime = j * TEST_MSEC / 1000.f;
+        }
+      }
     }
 
-    printf("%s: flies off in %.0f m and %.1f s, climbing through 10 m at %.1f m/s\n", t.aircraft->name,
+    printf("%s: lifts off in %.0f m and %.1f s at %.1f m/s, holding its nose within %.1f degrees, "
+           "and climbs through 10 m in %.0f m and %.1f s at %.1f m/s\n", t.aircraft->name, run, liftTime, liftSpeed, drift,
            t.pm.s.origin.x, j * TEST_MSEC / 1000.f, Test_Speed(&t));
 
+    float min, max;
+    Test_TakeOffRange(t.aircraft, &min, &max);
+
+    ck_assert(lifted);
     ck_assert_float_gt(t.pm.s.origin.z, rest + 10.f);
-    ck_assert_float_lt(t.pm.s.origin.x, 600.f);
+    ck_assert_float_ge(run, min);
+    ck_assert_float_le(run, max);
+    ck_assert_float_lt(drift, 10.f);
+    ck_assert_float_ge(liftSpeed, .8f * t.aircraft->stallSpeed);
+    ck_assert_float_le(liftSpeed, 1.5f * t.aircraft->stallSpeed);
   }
+} END_TEST
+
+/**
+ * @brief On the takeoff roll at full power with no rudder, each aircraft swings, to the side opposite
+ * its propeller's turn: left for one that turns clockwise as its pilot sees it. Propellers that turn
+ * opposite ways cancel, and hold it straight.
+ */
+START_TEST(check_Aces_TakeOffSwing) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Ground(&t, i, 0.f);
+    t.controls.elevator = .5f;
+
+    float swing = 0.f;
+    for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC && (j == 0 || (t.pm.s.flags & PMF_ON_GROUND)); j++) {
+      Test_Step(&t);
+      swing = t.pm.s.viewAngles.y;
+    }
+
+    const float spin = Test_NetSpin(t.aircraft);
+
+    printf("%s: with no rudder, swings %.1f degrees to the %s in 6 s of its takeoff roll\n", t.aircraft->name,
+           fabsf(swing), swing > 0.f ? "left" : "right");
+
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+    if (fabsf(spin) > .5f) {
+      ck_assert_float_gt(spin * swing, 5.f);
+    } else {
+      ck_assert_float_lt(fabsf(swing), 2.f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief Hands off at full power and low speed, as in a climb, each aircraft rolls against its
+ * propeller's turn: to the left for one that turns clockwise.
+ */
+START_TEST(check_Aces_TorqueRoll) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, 1.3f * a->stallSpeed, 0.f, 500.f);
+
+    float roll = 0.f;
+    for (int32_t j = 0; j < 3 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+      roll = t.pm.s.viewAngles.z;
+    }
+
+    const float spin = Test_NetSpin(a);
+
+    printf("%s: hands off at full power at 1.3 times its stalling speed, rolls %.1f degrees to the %s in 3 s\n", a->name, fabsf(roll),
+           roll > 0.f ? "right" : "left");
+
+    if (fabsf(spin) > .5f) {
+      ck_assert_float_gt(-spin * roll, 1.f);
+    } else {
+      ck_assert_float_lt(fabsf(roll), 1.f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief Pitched up at cruise, a rotary engine's aircraft yaws toward the side that its propeller turns
+ * toward at the top, to the right for one that turns clockwise as its pilot sees it; an inline's does
+ * not yaw at all.
+ */
+START_TEST(check_Aces_Precession) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .85f * a->maxSpeed, 0.f, 500.f);
+    t.controls.throttle = .8f;
+    t.controls.elevator = .3f;
+
+    for (int32_t j = 0; j < 1500 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    const float yaw = t.pm.s.viewAngles.y;
+    const float spin = Test_NetSpin(a);
+
+    printf("%s: pitched up for 1.5 s, yaws %.2f degrees to the %s\n", a->name, fabsf(yaw), yaw > 0.f ? "left" : "right");
+
+    if (a->engine == PM_ENGINE_ROTARY && fabsf(spin) > .5f) {
+      ck_assert_float_gt(-spin * yaw, .1f);
+    } else {
+      ck_assert_float_lt(fabsf(yaw), .01f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief The Camel, whose rotary turns clockwise, turns right quicker than left: pulled as hard to
+ * either side at the same bank, it comes round further to the right.
+ */
+START_TEST(check_Aces_CamelTurns) {
+
+  const int32_t camel = Pm_AircraftIndex("camel");
+  const PMoveAircraft *a = Pm_Aircraft(camel);
+
+  float turned[2];
+  for (int32_t side = 0; side < 2; side++) {
+    Test_Flight t;
+    Test_Launch(&t, camel, .8f * a->maxSpeed, 0.f, 1500.f);
+
+    // right, then left, banked to 60 degrees and held there, pulling
+    const float bank = side ? -60.f : 60.f;
+    float heading = 0.f, last = 0.f;
+    for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+      t.controls.aileron = Clampf(.05f * (bank - t.pm.s.viewAngles.z), -1.f, 1.f);
+      t.controls.elevator = j * TEST_MSEC > 1000 ? .5f : 0.f;
+      Test_Step(&t);
+
+      const float yaw = t.pm.s.viewAngles.y;
+      heading += fmodf(yaw - last + 540.f, 360.f) - 180.f;
+      last = yaw;
+    }
+
+    turned[side] = fabsf(heading);
+  }
+
+  printf("camel: turns %.0f degrees to the right and %.0f degrees to the left in 6 s at 60 degrees of bank\n", turned[0], turned[1]);
+
+  ck_assert_float_gt(turned[0], turned[1] + 5.f);
 } END_TEST
 
 /**
@@ -1532,6 +1719,10 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_Landing);
   tcase_add_test(tcase, check_Aces_GroundStart);
   tcase_add_test(tcase, check_Aces_TakeOff);
+  tcase_add_test(tcase, check_Aces_TakeOffSwing);
+  tcase_add_test(tcase, check_Aces_TorqueRoll);
+  tcase_add_test(tcase, check_Aces_Precession);
+  tcase_add_test(tcase, check_Aces_CamelTurns);
   tcase_add_test(tcase, check_Aces_WoundedPilot);
   tcase_add_test(tcase, check_Aces_AutoLevel);
   tcase_add_test(tcase, check_Aces_FlyToward);
