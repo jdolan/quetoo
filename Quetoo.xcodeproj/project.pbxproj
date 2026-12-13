@@ -458,6 +458,7 @@
 		ACE5000000000000000000DB /* cg_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CEBDD1B525A0C2710055860E /* cg_sound.c */; };
 		ACE5000000000000000000DC /* cg_sprite.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAC32B7242124BB007E1253 /* cg_sprite.c */; };
 		ACE5000000000000000000DD /* cg_module.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000008 /* cg_module.c */; };
+		ACE5D9000000000000000003 /* cg_parts.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D9000000000000000001 /* cg_parts.c */; };
 		ACE5000000000000000000DE /* cg_temp_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D57B1C5C58C300CD0B13 /* cg_temp_entity.c */; };
 		ACE5000000000000000000DF /* cg_ui.c in Sources */ = {isa = PBXBuildFile; fileRef = CE6EE40F1F72919800FBC830 /* cg_ui.c */; };
 		ACE5000000000000000000E0 /* cg_view.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D57E1C5C58C300CD0B13 /* cg_view.c */; };
@@ -2798,6 +2799,8 @@
 		ACE500000000000000000005 /* game.lst */ = {isa = PBXFileReference; lastKnownFileType = text; path = game.lst; sourceTree = "<group>"; };
 		ACE500000000000000000006 /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
 		ACE500000000000000000008 /* cg_module.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_module.c; sourceTree = "<group>"; };
+		ACE5D9000000000000000001 /* cg_parts.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_parts.c; sourceTree = "<group>"; };
+		ACE5D9000000000000000002 /* cg_parts.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_parts.h; sourceTree = "<group>"; };
 		ACE500000000000000000009 /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
 		ACE50000000000000000000F /* game-aces.so */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = "game-aces.so"; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACE500000000000000000067 /* cgame-aces.so */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = "cgame-aces.so"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -4388,6 +4391,8 @@
 			isa = PBXGroup;
 			children = (
 				ACE500000000000000000008 /* cg_module.c */,
+				ACE5D9000000000000000001 /* cg_parts.c */,
+				ACE5D9000000000000000002 /* cg_parts.h */,
 				ACE500000000000000000009 /* Makefile.am */,
 				ACE5E000000000000000000A /* ui */,
 			);
@@ -7834,6 +7839,7 @@
 				ACE5000000000000000000DB /* cg_sound.c in Sources */,
 				ACE5000000000000000000DC /* cg_sprite.c in Sources */,
 				ACE5000000000000000000DD /* cg_module.c in Sources */,
+				ACE5D9000000000000000003 /* cg_parts.c in Sources */,
 				ACE5E0000000000000000014 /* RespawnViewController.c in Sources */,
 				ACE5000000000000000000DE /* cg_temp_entity.c in Sources */,
 				ACE5000000000000000000DF /* cg_ui.c in Sources */,

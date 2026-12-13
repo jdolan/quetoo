@@ -21,6 +21,7 @@
   <ItemGroup>
     <ClInclude Include="..\src\cgame\cgame.h" />
     <ClInclude Include="..\src\game\aces\bg_flight.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_parts.h" />
     <ClInclude Include="..\src\game\aces\bg_item.h" />
     <ClInclude Include="..\src\game\common\bg_pmove.h" />
     <ClInclude Include="..\src\game\common\bg_nav.h" />
@@ -32,6 +33,7 @@
     <ClCompile Include="..\src\game\aces\bg_pmove.c" />
     <ClCompile Include="..\src\game\common\bg_nav.c" />
     <ClCompile Include="..\src\cgame\aces\cg_module.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_parts.c" />
     <ClCompile Include="..\src\cgame\aces\ui\respawn\RespawnViewController.c" />
   </ItemGroup>
   <PropertyGroup Label="Globals">

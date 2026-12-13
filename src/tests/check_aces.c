@@ -22,6 +22,7 @@
 #include "tests.h"
 
 #include "bg_flight.h"
+#include "cg_parts.h"
 
 Quetoo quetoo;
 
@@ -1171,6 +1172,248 @@ START_TEST(check_Aces_FlownControls) {
 } END_TEST
 
 /**
+ * @brief The SPAD's parts.cfg, and a part nested in another, as `acparts.py` writes them.
+ */
+static const char *Test_PartsConfig =
+  "{\n\"part\" \"rudder\"\n\"model\" \"rudder.obj\"\n\"driver\" \"rudder\"\n\"pivot\" \"-2.4206 0 0.6311\"\n"
+  "\"axis\" \"0 0 1\"\n\"table\" \"-1 -15 1 15\"\n}\n"
+  "{\n\"part\" \"elevator\"\n\"model\" \"elevator.obj\"\n\"driver\" \"elevator\"\n\"pivot\" \"-2.3156 0 0.5031\"\n"
+  "\"axis\" \"0 1 0\"\n\"table\" \"-1 -15 1 15\"\n}\n"
+  "{\n\"part\" \"aileron-left\"\n\"model\" \"aileron-left.obj\"\n\"driver\" \"aileron\"\n\"pivot\" \"1.3044 2.965 0.9091\"\n"
+  "\"axis\" \"0 1 0\"\n\"table\" \"-0.75 15 0 0 0.75 -15\"\n}\n"
+  "{\n\"part\" \"aileron-right\"\n\"model\" \"aileron-right.obj\"\n\"driver\" \"aileron\"\n\"pivot\" \"1.3044 -2.965 0.9091\"\n"
+  "\"axis\" \"0 1 0\"\n\"table\" \"-0.75 -15 0 0 0.75 15\"\n}\n"
+  "// a part that only turns the part nested in it\n"
+  "{\n\"part\" \"warp\"\n\"driver\" \"aileron\"\n\"pivot\" \"0 0 0\"\n\"axis\" \"1 0 0\"\n\"table\" \"-1 -1 1 1\"\n}\n"
+  "{\n\"part\" \"warp-tip\"\n\"model\" \"warp-tip.obj\"\n\"driver\" \"aileron\"\n\"pivot\" \"0 3 0\"\n\"axis\" \"0 0 2\"\n"
+  "\"table\" \"-1 -2 1 2\"\n\"parent\" \"warp\"\n}\n";
+
+/**
+ * @return Where the part's model's point is in the world, for an entity at the origin and angles.
+ */
+static Vec3 Test_PartPoint(const Vec3 point, const Vec3 origin, const Vec3 angles) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  return Vec3_Add(origin, Vec3_Add(Vec3_Add(Vec3_Scale(forward, point.x), Vec3_Scale(right, -point.y)), Vec3_Scale(up, point.z)));
+}
+
+/**
+ * @brief A parts.cfg gives each part's model, driver, hinge and travel, and a part nests in one
+ * given before it. Anything else is refused, and says where.
+ */
+START_TEST(check_Aces_PartsConfig) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+
+  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+  ck_assert_int_eq(parts.numParts, 6);
+
+  const CGamePart *elevator = &parts.parts[1];
+  ck_assert_str_eq(elevator->name, "elevator");
+  ck_assert_str_eq(elevator->model, "elevator.obj");
+  ck_assert_int_eq(elevator->driver, CG_DEFLECTION_ELEVATOR);
+  ck_assert_float_eq_tol(elevator->pivot.x, -2.3156f, 1e-5f);
+  ck_assert_float_eq_tol(elevator->pivot.z, .5031f, 1e-5f);
+  ck_assert_float_eq_tol(elevator->axis.y, 1.f, 1e-5f);
+  ck_assert_int_eq(elevator->parent, -1);
+
+  ck_assert_int_eq(parts.parts[3].driver, CG_DEFLECTION_AILERON);
+  ck_assert_int_eq(parts.parts[3].numTable, 3);
+
+  ck_assert_str_eq(parts.parts[4].model, "");
+  ck_assert_int_eq(parts.parts[5].parent, 4);
+  ck_assert_float_eq_tol(parts.parts[5].axis.z, 1.f, 1e-5f);                // normalized
+
+  // an empty file has no parts
+  ck_assert(Cg_ParseParts("", &parts, error, sizeof(error)));
+  ck_assert_int_eq(parts.numParts, 0);
+
+  const char *invalid[] = {
+    "{ \"part\" \"a\" \"driver\" \"flaps\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }",
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }",
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 0\" \"table\" \"-1 -1 1 1\" }",
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1\" }",
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"1 -1 -1 1\" }",
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" }",
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" \"parent\" \"b\" }",
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" \"color\" \"red\" }",
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\"",
+    ("{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }"      // a name twice
+     "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }"),
+    "part",
+  };
+
+  for (size_t i = 0; i < lengthof(invalid); i++) {
+    ck_assert_msg(!Cg_ParseParts(invalid[i], &parts, error, sizeof(error)), "%s", invalid[i]);
+    ck_assert_msg(strstr(error, "line "), "%s", error);
+  }
+} END_TEST
+
+/**
+ * @brief A part's degrees are its table's, linear between its entries and held beyond them.
+ */
+START_TEST(check_Aces_PartDegrees) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const CGamePart *elevator = &parts.parts[1], *left = &parts.parts[2], *right = &parts.parts[3];
+
+  ck_assert_float_eq_tol(Cg_PartDegrees(elevator, 0.f), 0.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(elevator, .5f), 7.5f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(elevator, -1.f), -15.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(elevator, 3.f), 15.f, 1e-5f);
+
+  // an aileron's travel is full at three quarters of the stick, and opposite on the other wing
+  ck_assert_float_eq_tol(Cg_PartDegrees(right, .375f), 7.5f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(right, 1.f), 15.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(left, 1.f), -15.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(left, -.375f), 7.5f, 1e-5f);
+} END_TEST
+
+/**
+ * @brief Each surface turns about its hinge, the right way: at a stick aft the elevator's trailing
+ * edge rises and its hinge stays where it is; at a stick right the right aileron's trailing edge
+ * rises and the left's falls; at a right rudder the rudder's trailing edge goes right. An aircraft
+ * flown at any attitude carries its surfaces with it.
+ */
+START_TEST(check_Aces_PartPose) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const Vec3 attitudes[] = {
+    Vec3_Zero(), MakeVec3(-20.f, 130.f, 35.f), MakeVec3(80.f, -40.f, 170.f), MakeVec3(0.f, 0.f, 180.f)
+  };
+  const Vec3 origin = MakeVec3(100.f, -50.f, 300.f);
+
+  // a trailing edge point of each: 0.3 m aft of its hinge
+  const Vec3 aft[] = {
+    [0] = MakeVec3(-2.4206f - .3f, 0.f, .6311f),                    // the rudder
+    [1] = MakeVec3(-2.3156f - .3f, 0.f, .5031f),                    // the elevator
+    [2] = MakeVec3(1.3044f - .3f, 2.965f, .9091f),                  // the left aileron
+    [3] = MakeVec3(1.3044f - .3f, -2.965f, .9091f),                 // the right aileron
+  };
+
+  for (size_t a = 0; a < lengthof(attitudes); a++) {
+    Vec3 forward, right, up;
+    Vec3_Vectors(attitudes[a], &forward, &right, &up);
+
+    for (int32_t i = 0; i < 4; i++) {
+      const CGamePart *part = &parts.parts[i];
+
+      float rest[CG_NUM_DEFLECTIONS] = { 0.f }, full[CG_NUM_DEFLECTIONS] = { 0.f };
+      full[part->driver] = 1.f;
+
+      Vec3 o, r;
+      Cg_PartPose(&parts, i, rest, origin, attitudes[a], &o, &r);
+      const Vec3 neutral = Test_PartPoint(aft[i], o, r);
+      ck_assert_float_lt(Vec3_Distance(neutral, Test_PartPoint(aft[i], origin, attitudes[a])), 1e-3f);
+
+      Cg_PartPose(&parts, i, full, origin, attitudes[a], &o, &r);
+      const Vec3 deflected = Test_PartPoint(aft[i], o, r);
+
+      // the hinge stays put, and the point swings 0.3 m about it, through its travel
+      const Vec3 hinge = Test_PartPoint(MakeVec3(part->pivot.x, part->pivot.y, part->pivot.z), o, r);
+      ck_assert_float_lt(Vec3_Distance(hinge, Test_PartPoint(part->pivot, origin, attitudes[a])), 1e-3f);
+
+      const float radians = Radians(fabsf(Cg_PartDegrees(part, 1.f)));
+      ck_assert_float_eq_tol(Vec3_Distance(deflected, neutral), 2.f * .3f * sinf(radians / 2.f), 1e-3f);
+
+      const Vec3 moved = Vec3_Subtract(deflected, neutral);
+      switch (i) {
+        case 0:
+          ck_assert_float_gt(Vec3_Dot(moved, right), .05f);         // to the right
+          break;
+        case 1:
+        case 3:
+          ck_assert_float_gt(Vec3_Dot(moved, up), .05f);            // up
+          break;
+        case 2:
+          ck_assert_float_lt(Vec3_Dot(moved, up), -.05f);           // down
+          break;
+      }
+
+      // and the other way, the other way
+      float opposite[CG_NUM_DEFLECTIONS] = { 0.f };
+      opposite[part->driver] = -1.f;
+      Cg_PartPose(&parts, i, opposite, origin, attitudes[a], &o, &r);
+      const Vec3 back = Vec3_Subtract(Test_PartPoint(aft[i], o, r), neutral);
+      ck_assert_float_lt(Vec3_Dot(back, moved), 0.f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief A part nested in another is turned about its own hinge, and then the parent's: its point
+ * lands where the two turns, in that order, put it.
+ */
+START_TEST(check_Aces_PartPoseNested) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const float deflections[CG_NUM_DEFLECTIONS] = { 0.f, 1.f, 0.f };
+  const Vec3 point = MakeVec3(1.f, 4.f, 0.f);
+
+  Vec3 o, r;
+  Cg_PartPose(&parts, 5, deflections, Vec3_Zero(), Vec3_Zero(), &o, &r);
+  const Vec3 got = Test_PartPoint(point, o, r);
+
+  // the tip's own turn, 2 degrees about the vertical through (0, 3, 0), and then the parent's,
+  // 1 degree about the x axis through the origin
+  const float a = Radians(2.f), b = Radians(1.f);
+  Vec3 p = MakeVec3(point.x, point.y - 3.f, point.z);
+  p = MakeVec3(p.x * cosf(a) - p.y * sinf(a), p.x * sinf(a) + p.y * cosf(a), p.z);
+  p.y += 3.f;
+  p = MakeVec3(p.x, p.y * cosf(b) - p.z * sinf(b), p.y * sinf(b) + p.z * cosf(b));
+
+  ck_assert_float_lt(Vec3_Distance(got, p), 1e-4f);
+
+  // the part that only turns another has no model, but poses the same
+  Cg_PartPose(&parts, 4, deflections, Vec3_Zero(), Vec3_Zero(), &o, &r);
+  const Vec3 turned = Test_PartPoint(point, o, r);
+  ck_assert_float_lt(Vec3_Distance(turned, MakeVec3(1.f, 4.f * cosf(b), 4.f * sinf(b))), 1e-4f);
+} END_TEST
+
+/**
+ * @brief A surface eases to the deflection it is flown at, in a few frames, by no more than the
+ * stick can move, and not past it.
+ */
+START_TEST(check_Aces_SmoothDeflection) {
+
+  float d = 0.f;
+  for (int32_t i = 0; i < 1000; i++) {
+    const float next = Cg_SmoothDeflection(d, 1.f, .01f);
+    ck_assert_float_ge(next, d);
+    ck_assert_float_le(next, 1.f);
+    ck_assert_float_le(next - d, 6.f * .01f + 1e-6f);
+    d = next;
+  }
+  ck_assert_float_eq_tol(d, 1.f, 1e-4f);
+
+  // from one stop to the other takes about a third of a second, as quickly as the stick may move
+  d = -1.f;
+  int32_t frames = 0;
+  while (d < .99f && frames < 1000) {
+    d = Cg_SmoothDeflection(d, 1.f, .01f);
+    frames++;
+  }
+  ck_assert_int_ge(frames, 33);
+  ck_assert_int_le(frames, 50);
+
+  // a long frame does not overshoot
+  ck_assert_float_le(Cg_SmoothDeflection(0.f, .2f, 10.f), .2f);
+  ck_assert_float_eq(Cg_SmoothDeflection(.4f, .4f, .02f), .4f);
+} END_TEST
+
+/**
  * @brief In team play each side flies its own aircraft, every aircraft has a side and a title, and
  * only bots fly the bombers made for them.
  */
@@ -1208,7 +1451,12 @@ int32_t main(int32_t argc, char **argv) {
   tcase_set_timeout(tcase, 60);
 
   tcase_add_test(tcase, check_Aces_Controls);
-  tcase_add_test(tcase, check_Aces_AircraftData);  tcase_add_test(tcase, check_Aces_FlownControls);
+  tcase_add_test(tcase, check_Aces_AircraftData);  tcase_add_test(tcase, check_Aces_FlownControls);  tcase_add_test(tcase, check_Aces_PartsConfig);
+  tcase_add_test(tcase, check_Aces_PartDegrees);
+  tcase_add_test(tcase, check_Aces_PartPose);
+  tcase_add_test(tcase, check_Aces_PartPoseNested);
+  tcase_add_test(tcase, check_Aces_SmoothDeflection);
+
 
   tcase_add_test(tcase, check_Aces_AircraftAllowed);
   tcase_add_test(tcase, check_Aces_EngineOverspeeds);

@@ -59,10 +59,12 @@ noinst_PROGRAMS = $(TESTS)
 
 check_aces_SOURCES = \
 	check_aces.c \
+	$(top_srcdir)/src/cgame/aces/cg_parts.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
 	$(top_srcdir)/src/game/aces/bg_pmove.c
 check_aces_CFLAGS = \
 	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/cgame/aces \
 	-I$(top_srcdir)/src/game/aces \
 	-I$(top_srcdir)/src/game/common \
 	-fms-extensions \

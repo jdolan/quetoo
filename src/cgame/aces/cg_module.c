@@ -21,6 +21,7 @@
 
 #include "cg_local.h"
 #include "bg_flight.h"
+#include "cg_parts.h"
 
 #include "CounterView.h"
 #include "RespawnViewController.h"
@@ -55,6 +56,21 @@ static const RenderModel *pilotModels[CG_MAX_AIRCRAFT];
  * It turns as the blades do, but is drawn whole, because it does not blur as they do.
  */
 static const RenderModel *propellerHubModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
+
+/**
+ * @brief Each aircraft's control surfaces, as its `parts.cfg` has them, and their models.
+ */
+static CGameParts aircraftParts[CG_MAX_AIRCRAFT];
+static const RenderModel *partModels[CG_MAX_AIRCRAFT][CG_MAX_PARTS];
+
+/**
+ * @brief Each aircraft's control surfaces' deflections as they are drawn, by entity, and the frame
+ * they were last drawn in, so that a surface that was not drawn is not eased from where it was.
+ */
+static struct {
+  int32_t frameNum;
+  float deflections[CG_NUM_DEFLECTIONS];
+} surfaces[MAX_ENTITIES];
 
 /**
  * @brief The most a propeller turns in a frame, in degrees. Any faster, its blades step so far
@@ -277,6 +293,7 @@ static struct {
   uint32_t time;
   bool flying;
   Vec3 predicted;
+  PMoveControls flown;
   Vec3 origin, attitude;
 
   /**
@@ -1126,6 +1143,69 @@ static void Cg_AddBomb(ClientEntity *ent) {
 }
 
 /**
+ * @brief Draws an aircraft's control surfaces, each as an entity of its own, turned about its hinge
+ * by the deflection its pilot flies. Our own aircraft's are those we flew in our last predicted move,
+ * which no network delay or loss has touched; another's are in its entity's data, which arrives
+ * 25 ms apart, and are mixed by the frame's lerp. Either way a surface moves toward what is flown
+ * and does not jump to it, as a pilot's stick does not.
+ * @param aircraft The aircraft's entity, as it is drawn, whose pose and effects the parts take.
+ */
+static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderEntity *aircraft) {
+
+  const CGameParts *parts = &aircraftParts[index];
+  if (!parts->numParts) {
+    return;
+  }
+
+  PMoveControls flown;
+  if (ent == cgi.client->entity && Cg_IsFlying() && Cg_UsePrediction()) {
+    flown = module.flown;
+  } else {
+    PMoveControls previousControls, currentControls;
+    float rpm;
+    int32_t unused;
+    Pm_UnpackAircraftData(ent->prev.data, &previousControls, &rpm, &unused);
+    Pm_UnpackAircraftData(ent->current.data, &currentControls, &rpm, &unused);
+
+    const float lerp = cgi.client->lerp;
+    flown.elevator = Mixf(previousControls.elevator, currentControls.elevator, lerp);
+    flown.aileron = Mixf(previousControls.aileron, currentControls.aileron, lerp);
+    flown.rudder = Mixf(previousControls.rudder, currentControls.rudder, lerp);
+  }
+
+  const float target[CG_NUM_DEFLECTIONS] = {
+    [CG_DEFLECTION_ELEVATOR] = flown.elevator,
+    [CG_DEFLECTION_AILERON] = flown.aileron,
+    [CG_DEFLECTION_RUDDER] = flown.rudder,
+  };
+
+  // an entity not drawn last frame, or new to this client, starts where it is flown
+  float *drawn = surfaces[ent->current.number].deflections;
+  const int32_t frameNum = cgi.client->frame.frameNum;
+  if (frameNum - surfaces[ent->current.number].frameNum > 2) {
+    memcpy(drawn, target, sizeof(target));
+  } else {
+    const float seconds = cgi.client->worldMsec / 1000.f;
+    for (int32_t i = 0; i < CG_NUM_DEFLECTIONS; i++) {
+      drawn[i] = Cg_SmoothDeflection(drawn[i], target[i], seconds);
+    }
+  }
+  surfaces[ent->current.number].frameNum = frameNum;
+
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    if (!partModels[index][i]) {
+      continue;
+    }
+
+    RenderEntity part = *aircraft;
+    part.model = partModels[index][i];
+    Cg_PartPose(parts, i, drawn, aircraft->origin, aircraft->angles, &part.origin, &part.angles);
+
+    cgi.AddEntity(cgi.view, &part);
+  }
+}
+
+/**
  * @brief Presents a player as the aircraft they fly, at the angles it flies at, with its propeller
  * spinning. Our own is where the camera was placed from, so that the two never part, and is drawn
  * around the cockpit as well as from behind.
@@ -1193,6 +1273,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     crew.model = pilotModels[index];
     cgi.AddEntity(cgi.view, &crew);
   }
+
+  Cg_AddSurfaces(ent, index, &e);
 
   Vec3 forward, right, up;
   Vec3_Vectors(e.angles, &forward, &right, &up);
@@ -1286,6 +1368,30 @@ static void Cg_MediaDidLoad_Aces(void) {
     pilotModels[i] = cgi.LoadModel(va("models/aircraft/%s/pilot.obj", name));
     if (!pilotModels[i]) {
       Cg_Warn("Failed to load %s's pilot\n", name);
+    }
+
+    // its control surfaces, which are drawn apart from it, if its data has them
+    memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
+    memset(partModels[i], 0, sizeof(partModels[i]));
+
+    void *cfg;
+    if (cgi.LoadFile(va("models/aircraft/%s/parts.cfg", name), &cfg) != -1) {
+      char error[MAX_STRING_CHARS];
+      if (Cg_ParseParts(cfg, &aircraftParts[i], error, sizeof(error))) {
+        for (int32_t j = 0; j < aircraftParts[i].numParts; j++) {
+          const CGamePart *part = &aircraftParts[i].parts[j];
+          if (*part->model) {
+            partModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s", name, part->model));
+            if (!partModels[i][j]) {
+              Cg_Warn("Failed to load %s's %s\n", name, part->model);
+            }
+          }
+        }
+      } else {
+        Cg_Warn("Invalid parts.cfg for %s: %s\n", name, error);
+        memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
+      }
+      cgi.FreeFile(cfg);
     }
 
     for (int32_t j = 0; j < Pm_Aircraft(i)->numPropellers; j++) {
@@ -1422,6 +1528,7 @@ static void Cg_PredictionDidComplete_Aces(const PMove *pm) {
   previous.PredictionDidComplete(pm);
 
   module.predicted = pm->s.viewAngles;
+  module.flown = Pm_FlownControls();
 }
 
 /**

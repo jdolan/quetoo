@@ -82,6 +82,7 @@ cgame_la_SOURCES = \
 	cg_main.c \
 	cg_media.c \
 	cg_module.c \
+	cg_parts.c \
 	cg_muzzle_flash.c \
 	cg_nav.c \
 	cg_portal.c \
