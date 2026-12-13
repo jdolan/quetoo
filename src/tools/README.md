@@ -18,6 +18,7 @@ source .venv/bin/activate
 Run any of the installed commands:
 
 - `ai-profile`
+- `aircraftfu`
 - `brushfu`
 - `terrainfu`
 - `sceneryfu`
@@ -39,6 +40,7 @@ Run any of the installed commands:
 ## Tool scripts
 
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
+- `aircraftfu.py`: aces aircraft viewer with pilot, propellers and gun markers, and eye editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu.py`: build terrain from a heightmap as integer-exact brushwork, optionally boxed in sky
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
@@ -338,6 +340,20 @@ md32obj pickup.md3 --frame 0 -o tris.obj
 
 Some Q2PRO packs name their MD3 replacements `tris.md2`. Check the file magic,
 not the extension, before choosing `md32obj` versus `md22obj`.
+
+## aircraftfu
+
+View the aces aircraft as the game draws them, and place each pilot's eye:
+
+```sh
+aircraftfu                   # every aircraft; Tab, PgUp and PgDn cycle them
+aircraftfu 'camel' 'spad*'
+```
+
+`V` toggles the external and cockpit views, `M` the eye and gun markers, `B` the hit boxes.
+The arrow keys and `R`/`F` nudge the eye (`Shift` for coarse steps), `0` resets it and `Ctrl+S`
+writes it into the aircraft's `model.cfg`, changing only the eye's origin. Propellers and guns come
+from `src/game/aces/bg_flight.c`; propellers are drawn at rest.
 
 ## objfu
 

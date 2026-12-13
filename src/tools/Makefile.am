@@ -2,6 +2,8 @@ EXTRA_DIST = \
 	README.md \
 	__init__.py \
 	ai_profile.py \
+	aircraftfu.py \
+	test_aircraftfu.py \
 	brushfu.py \
 	test_brushfu.py \
 	groundfu.py \
