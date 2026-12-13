@@ -244,6 +244,7 @@ static struct {
   CGameMediaDidLoadHook MediaDidLoad;
   CGameUpdateThirdPersonHook UpdateThirdPerson;
   CGameParseServerCommandHook ParseServerCommand;
+  CGameSceneWillPopulateHook SceneWillPopulate;
   CGameSceneDidPopulateHook SceneDidPopulate;
   CGameUsePredictionHook UsePrediction;
   CGameUpdateBobHook UpdateBob;
@@ -722,6 +723,14 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
   previous.SceneDidPopulate(frame);
 
   Cg_AddBullets();
+}
+
+/**
+ * @brief Opens, updates and closes the respawn menu, on the main thread, as a menu must be.
+ */
+static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
+
+  previous.SceneWillPopulate(frame);
 
   Cg_UpdateRespawn();
 }
@@ -1476,6 +1485,9 @@ void Cg_Module_Init(void) {
 
     previous.ParseServerCommand = Cg_ParseServerCommand;
     Cg_ParseServerCommand = Cg_ParseServerCommand_Aces;
+
+    previous.SceneWillPopulate = Cg_SceneWillPopulate;
+    Cg_SceneWillPopulate = Cg_SceneWillPopulate_Aces;
 
     previous.SceneDidPopulate = Cg_SceneDidPopulate;
     Cg_SceneDidPopulate = Cg_SceneDidPopulate_Aces;

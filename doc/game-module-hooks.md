@@ -371,6 +371,7 @@ and make the block additive instead.
 | `ParseConfigString` | `cg_main.c` | vote, race |
 | `StateDidClear` | `cg_main.c` | — |
 | `MediaDidLoad` | `cg_media.c` | race |
+| `SceneWillPopulate` | `cg_main.c` | — |
 | `SceneDidPopulate` | `cg_main.c` | — |
 | `ScreenDidUpdate` | `cg_main.c` | — |
 | `AddEntity` | `cg_entity.c` | race |

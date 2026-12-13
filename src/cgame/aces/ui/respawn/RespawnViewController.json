@@ -8,10 +8,7 @@
     "subviews": [
       {
         "class": "Label",
-        "identifier": "status",
-        "text": {
-          "text": ""
-        }
+        "identifier": "status"
       },
       {
         "class": "Input",

@@ -626,7 +626,17 @@ static void Cg_PrepareScene(const ClientFrame *frame) {
   Cg_PrepareNav(frame);
 
   Cg_Practice_CheckPause();
+
+  Cg_SceneWillPopulate(frame);
 }
+
+/**
+ * @brief The tail of the `Cg_SceneWillPopulate` chain: a notification, so it does nothing.
+ */
+static void Cg_SceneWillPopulate_Common(const ClientFrame *frame) {
+}
+
+CGameSceneWillPopulateHook Cg_SceneWillPopulate = Cg_SceneWillPopulate_Common;
 
 /**
  * @brief Populates the scene with entities, sprites, samples, etc.. for the interpolated frame.

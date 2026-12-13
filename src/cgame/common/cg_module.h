@@ -308,6 +308,17 @@ typedef void (*CGameMediaDidLoadHook)(void);
 extern CGameMediaDidLoadHook Cg_MediaDidLoad;
 
 /**
+ * @brief The view is prepared for this frame, and the scene is about to be
+ * populated. Called on the main thread each frame the client is active, with
+ * a menu up or not, so a feature that opens, updates or closes a menu of its
+ * own does so here; the scene is populated on another thread.
+ * @details Notification; the tail does nothing.
+ */
+typedef void (*CGameSceneWillPopulateHook)(const ClientFrame *frame);
+
+extern CGameSceneWillPopulateHook Cg_SceneWillPopulate;
+
+/**
  * @brief The scene holds every entity, effect, flare, sprite and light the
  * client game adds for this frame. A feature adds its own here.
  * @details Notification; the tail does nothing.
