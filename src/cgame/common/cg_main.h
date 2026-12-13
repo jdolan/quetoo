@@ -84,6 +84,7 @@ extern Cvar *cg_hitSound;
 extern Cvar *cg_predict;
 extern Cvar *cg_quickJoinMaxPing;
 extern Cvar *cg_quickJoinMinClients;
+extern Cvar *cg_scatterDensity;
 extern Cvar *cg_spritePhysics;
 extern Cvar *cg_cameraMode;
 extern Cvar *cg_thirdPerson;

@@ -555,6 +555,325 @@ const CGameEntityClass cgameMiscModel = {
 };
 
 /**
+ * @brief The most keep-out circles a `misc_scatter` takes.
+ */
+#define MAX_SCATTER_KEEP_OUTS 16
+
+/**
+ * @brief The `misc_scatter` type: one model scattered over the ground, as sceneryfu scatters
+ * misc_models, but as the level loads, so that a map holds one entity rather than thousands, and
+ * each player may thin or thicken them with `cg_scatterDensity`. The models are placed by a seeded
+ * sequence of tries, the same for every player, so that a lower density places the first of the
+ * same models.
+ */
+typedef struct {
+  /**
+   * @brief The model, and its height, from which its scale is taken.
+   */
+  const RenderModel *model;
+  float modelHeight;
+
+  /**
+   * @brief How many to place at a density of 1, and how tall they stand.
+   */
+  int32_t count;
+  Vec2 heights;
+
+  /**
+   * @brief The ground's extent, about the entity's origin, which the mask covers.
+   */
+  Vec2 size;
+
+  /**
+   * @brief The density mask, its channel's values in rows from the north, and its size, or NULL to
+   * place them anywhere.
+   */
+  byte *mask;
+  int32_t maskWidth, maskHeight;
+
+  /**
+   * @brief The cosine of the steepest slope a model stands on.
+   */
+  float steepest;
+
+  /**
+   * @brief Circles, as x, y and radius, in which none stands.
+   */
+  Vec3 keepOuts[MAX_SCATTER_KEEP_OUTS];
+  int32_t numKeepOuts;
+
+  /**
+   * @brief The seed of the tries.
+   */
+  uint64_t seed;
+
+  /**
+   * @brief The models placed, and the density at which they were, or a negative one before any.
+   */
+  RenderEntity *entities;
+  int32_t numEntities;
+  float density;
+} CGameMiscScatter;
+
+/**
+ * @return The next number of the sequence `state`, from 0 to 1, by splitmix64.
+ */
+static float Cg_misc_scatter_random(uint64_t *state) {
+
+  uint64_t z = (*state += 0x9e3779b97f4a7c15ull);
+  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+  z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+  z ^= z >> 31;
+
+  return (float) (z >> 40) / (float) (1ull << 24);
+}
+
+/**
+ * @return The mask's value, from 0 to 1, at `fx` east and `fy` north across its extent, between its
+ * pixels. Its top row lies to the north, and its corner pixels' centers on the extent's corners.
+ */
+static float Cg_misc_scatter_mask(const CGameMiscScatter *scatter, float fx, float fy) {
+
+  const int32_t w = scatter->maskWidth, h = scatter->maskHeight;
+
+  const float px = Clampf(fx, 0.f, 1.f) * (w - 1);
+  const float py = Clampf(1.f - fy, 0.f, 1.f) * (h - 1);
+
+  const int32_t x0 = (int32_t) px, y0 = (int32_t) py;
+  const int32_t x1 = Mini(x0 + 1, w - 1), y1 = Mini(y0 + 1, h - 1);
+
+  #define MASK(x, y) (scatter->mask[(y) * w + (x)] / 255.f)
+
+  const float top = Mixf(MASK(x0, y0), MASK(x1, y0), px - x0);
+  const float bottom = Mixf(MASK(x0, y1), MASK(x1, y1), px - x0);
+
+  #undef MASK
+
+  return Mixf(top, bottom, py - y0);
+}
+
+/**
+ * @return True if a `misc_model` stands within `clearance` of the point, as a building does.
+ */
+static bool Cg_misc_scatter_occupied(const Vec3 point, float clearance) {
+
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+    const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
+    if (ent->clazz != &cgameMiscModel) {
+      continue;
+    }
+
+    const RenderEntity *e = ent->data;
+    if (e->model &&
+        point.x > e->absBounds.mins.x - clearance && point.x < e->absBounds.maxs.x + clearance &&
+        point.y > e->absBounds.mins.y - clearance && point.y < e->absBounds.maxs.y + clearance) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief Places the scatter's models at the density, from the first of its tries, on the ground
+ * beneath its origin: by the mask, on slopes no steeper than it allows, outside its keep-outs, and
+ * clear of the map's models.
+ */
+static void Cg_misc_scatter_place(CGameEntity *self, float density) {
+
+  CGameMiscScatter *scatter = self->data;
+
+  if (scatter->entities) {
+    cgi.Free(scatter->entities);
+    scatter->entities = NULL;
+  }
+
+  scatter->numEntities = 0;
+  scatter->density = density;
+
+  const int32_t count = (int32_t) lroundf(scatter->count * Maxf(density, 0.f));
+  if (count == 0 || !scatter->model) {
+    return;
+  }
+
+  scatter->entities = cgi.LinkMalloc(count * sizeof(RenderEntity), self->data);
+
+  const Vec2 mins = Vec2_Subtract(Vec3_XY(self->origin), Vec2_Scale(scatter->size, .5f));
+
+  uint64_t state = scatter->seed;
+  const int32_t tries = 100 * count + 1000;
+
+  for (int32_t i = 0; i < tries && scatter->numEntities < count; i++) {
+
+    const float fx = Cg_misc_scatter_random(&state), fy = Cg_misc_scatter_random(&state);
+    const float chance = Cg_misc_scatter_random(&state), yaw = Cg_misc_scatter_random(&state) * 360.f;
+    const float height = Mixf(scatter->heights.x, scatter->heights.y, Cg_misc_scatter_random(&state));
+
+    if (scatter->mask && chance >= Cg_misc_scatter_mask(scatter, fx, fy)) {
+      continue;
+    }
+
+    const Vec3 point = MakeVec3(mins.x + fx * scatter->size.x, mins.y + fy * scatter->size.y, self->origin.z);
+
+    bool kept = false;
+    for (int32_t k = 0; k < scatter->numKeepOuts && !kept; k++) {
+      const Vec3 keep = scatter->keepOuts[k];
+      kept = Vec2_Distance(Vec3_XY(point), Vec3_XY(keep)) <= keep.z;
+    }
+    if (kept) {
+      continue;
+    }
+
+    const Vec3 below = MakeVec3(point.x, point.y, -MAX_WORLD_COORD);
+    const CollisionTrace tr = cgi.Trace(point, below, Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < scatter->steepest) {
+      continue;
+    }
+
+    if (Cg_misc_scatter_occupied(tr.end, 2.f)) {
+      continue;
+    }
+
+    RenderEntity *e = &scatter->entities[scatter->numEntities++];
+
+    *e = (RenderEntity) {
+      .model = scatter->model,
+      .origin = tr.end,
+      .angles = MakeVec3(0.f, yaw, 0.f),
+      .scale = scatter->modelHeight > 0.f ? height / scatter->modelHeight : 1.f,
+      .lerp = 1.f,
+      .color = Vec4_One(),
+    };
+
+    e->bounds = Box3_Scale(e->model->bounds, e->scale);
+    e->absBounds = Box3_Translate(e->bounds, e->origin);
+  }
+
+  if (scatter->numEntities < count) {
+    Cg_Warn("%s @ %s: placed only %d of %d in %d tries\n", self->clazz->classname, vtos(self->origin), scatter->numEntities, count, tries);
+  }
+}
+
+/**
+ * @brief Initializes a `misc_scatter` from its definition. Its models are placed as it first
+ * thinks, once the map's models are loaded, so that they keep clear of them.
+ */
+static void Cg_misc_scatter_Init(CGameEntity *self) {
+
+  CGameMiscScatter *scatter = self->data;
+
+  scatter->density = -1.f;
+  scatter->count = (int32_t) cgi.EntityValue(self->def, "count")->value;
+
+  const Entity *size = cgi.EntityValue(self->def, "size");
+  if (!(size->parsed & ENTITY_VEC2) || size->vec2.x <= 0.f || size->vec2.y <= 0.f) {
+    Cg_Warn("%s @ %s has no size, the ground's extent it scatters over\n", self->clazz->classname, vtos(self->origin));
+    return;
+  }
+  scatter->size = size->vec2;
+
+  const Entity *model = cgi.EntityValue(self->def, "model");
+  if (!(model->parsed & ENTITY_STRING)) {
+    Cg_Warn("%s @ %s has no model specified\n", self->clazz->classname, vtos(self->origin));
+    return;
+  }
+
+  scatter->model = cgi.LoadModel(model->string);
+  if (!scatter->model) {
+    Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), model->string);
+    return;
+  }
+
+  scatter->modelHeight = scatter->model->bounds.maxs.z;
+
+  const Entity *heights = cgi.EntityValue(self->def, "height");
+  if (heights->parsed & ENTITY_VEC2) {
+    scatter->heights = heights->vec2;
+  } else {
+    scatter->heights = MakeVec2(scatter->modelHeight, scatter->modelHeight);
+  }
+
+  // the mask's one channel is kept with the level, to place the models again as the density changes
+  const Entity *mask = cgi.EntityValue(self->def, "mask");
+  if (mask->parsed & ENTITY_STRING) {
+    SDL_Surface *surface = cgi.LoadSurface(mask->string);
+    if (!surface) {
+      Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), mask->string);
+      scatter->model = NULL;
+      return;
+    }
+
+    const Entity *channel = cgi.EntityValue(self->def, "channel");
+    const char *channels = "rgb";
+    const char *c = (channel->parsed & ENTITY_STRING) ? strchr(channels, tolower(*channel->string)) : NULL;
+    const int32_t offset = c && *c ? (int32_t) (c - channels) : 1;
+
+    scatter->maskWidth = surface->w;
+    scatter->maskHeight = surface->h;
+    scatter->mask = cgi.LinkMalloc(surface->w * surface->h, self->data);
+
+    const byte *pixels = surface->pixels;
+    for (int32_t y = 0; y < surface->h; y++) {
+      for (int32_t x = 0; x < surface->w; x++) {
+        scatter->mask[y * surface->w + x] = pixels[y * surface->pitch + x * 4 + offset];
+      }
+    }
+
+    SDL_DestroySurface(surface);
+  }
+
+  const float slope = cgi.EntityValue(self->def, "max_slope")->value ?: 90.f;
+  scatter->steepest = cosf(Radians(slope)) - 1e-6f;
+
+  const Entity *keepOut = cgi.EntityValue(self->def, "keep_out");
+  if (keepOut->parsed & ENTITY_STRING) {
+    Parser parser = Parse_Init(keepOut->string, PARSER_NO_COMMENTS);
+    while (scatter->numKeepOuts < MAX_SCATTER_KEEP_OUTS &&
+           Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, scatter->keepOuts[scatter->numKeepOuts].xyz, 3) == 3) {
+      scatter->numKeepOuts++;
+    }
+  }
+
+  scatter->seed = (uint64_t) cgi.EntityValue(self->def, "seed")->integer;
+}
+
+/**
+ * @brief Places the `misc_scatter`'s models when it first thinks, and again when
+ * `cg_scatterDensity` changes, and adds those within `cg_entityDistance` to the view.
+ */
+static void Cg_misc_scatter_Think(CGameEntity *self) {
+
+  CGameMiscScatter *scatter = self->data;
+
+  if (scatter->density != cg_scatterDensity->value) {
+    Cg_misc_scatter_place(self, cg_scatterDensity->value);
+  }
+
+  const float distance = cg_entityDistance->value;
+
+  for (int32_t i = 0; i < scatter->numEntities; i++) {
+    const RenderEntity *e = &scatter->entities[i];
+
+    if (distance > 0.f && Vec3_DistanceSquared(cgi.view->origin, e->origin) > distance * distance) {
+      continue;
+    }
+
+    cgi.AddEntity(cgi.view, e);
+  }
+}
+
+/**
+ * @brief The client-side entity class descriptor for `misc_scatter`, a model scattered over the
+ * ground as the level loads.
+ */
+const CGameEntityClass cgameMiscScatter = {
+  .classname = "misc_scatter",
+  .Init = Cg_misc_scatter_Init,
+  .Think = Cg_misc_scatter_Think,
+  .dataSize = sizeof(CGameMiscScatter)
+};
+
+/**
  * @brief The `misc_sound` type.
  */
 typedef struct {
