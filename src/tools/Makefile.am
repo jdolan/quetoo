@@ -6,6 +6,8 @@ EXTRA_DIST = \
 	test_brushfu.py \
 	mapfile.py \
 	test_mapfile.py \
+	sceneryfu.py \
+	test_sceneryfu.py \
 	terrainfu.py \
 	test_terrainfu.py \
 	tools-env.sh \

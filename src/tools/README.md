@@ -20,6 +20,7 @@ Run any of the installed commands:
 - `ai-profile`
 - `brushfu`
 - `terrainfu`
+- `sceneryfu`
 - `matfu`
 - `unpak`
 - `mdl2obj`
@@ -37,6 +38,7 @@ Run any of the installed commands:
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu.py`: build terrain from a heightmap as integer-exact brushwork, optionally boxed in sky
+- `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
@@ -177,6 +179,49 @@ quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_
 
 From Python, `build_terrain(load_image(png), ...)` makes a `Terrain`, whose `z(x, y)` is the height
 of the surface on the same triangles as the brushes.
+
+## sceneryfu
+
+Reads a `.map` (`-i`, or standard input), adds to it, and writes it (`-o`, or standard output), so
+that passes chain through pipes. Each pass merges any `--include` maps first, then makes one
+`--scatter`.
+
+```sh
+terrainfu heights.png ... \
+  | sceneryfu --scatter models/mapobjects/pine/pine.obj --game target/aces --count 1200 \
+      --height 15 25 --clusters 6 --cluster-radius 100 400 --cluster-share 0.7 --margin 50 \
+      --keep-out 3600 -300 80 --seed 1 \
+  | sceneryfu --include hand.map -o aces-box.map
+```
+
+The ground is found from the map itself. A vertical ray at each point meets the world's brushes,
+worldspawn's and func_groups', and the highest top it meets is the ground. A brush whose faces are
+all tool textures (`common/`, such as sky, caulk and clip) is not ground. So scenery stands on any
+map's brushes, not only terrainfu's, and the ground's extent is that of those brushes.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--include FILE` | none | merge a map: its worldspawn keys (which win) and brushes into worldspawn, its other entities after the map's; repeatable |
+| `--scatter MODEL` | none | place `misc_model`s of this model, a path in the game |
+| `--count` | required | how many to place |
+| `--height MIN MAX`, `--game DIR` | none | their heights in units, each scaled from the model's own height, read from the OBJ under `DIR` |
+| `--spacing` | 0 | the least distance between two `misc_model`s, these or any already in the map |
+| `--max-slope` | 90 | the steepest ground to stand on, in degrees from level |
+| `--clusters N`, `--cluster-radius MIN MAX` | 0 | clusters at random places, of random radii |
+| `--cluster-at X Y R` | none | a cluster here, besides the random ones; repeatable |
+| `--cluster-share` | 1 | the share of the models placed in clusters, in a normal spread of half the radius about each center; the rest stand anywhere |
+| `--keep-out X Y R` | none | place nothing within `R` of this point; repeatable |
+| `--margin` | 0 | place nothing within this distance of the ground's edges |
+| `--mask IMAGE`, `--channel R\|G\|B` | none, G | a density mask |
+| `--seed` | 0 | the random seed |
+
+Each model takes a random yaw, and is written with `classname`, `model`, `origin` (whole x and y, and
+z on the ground), `angles` and, with `--height`, `scale`.
+
+A mask is an image over the ground's extent, with its top row to `+Y` and the centers of its corner
+pixels on the extent's corners, as a heightmap covers terrainfu's `--size`. A channel's value is the
+chance that a model is kept there. By convention the channels are **R** roads, **G** trees and **B**
+rivers. Only G is read yet; R and B are reserved for roads and rivers, to keep scenery off them.
 
 ## md32obj
 
