@@ -267,6 +267,7 @@ static struct {
   CGameUpdateThirdPersonHook UpdateThirdPerson;
   CGameParseServerCommandHook ParseServerCommand;
   CGameSceneWillPopulateHook SceneWillPopulate;
+  CGameParseConfigStringHook ParseConfigString;
   CGameSceneDidPopulateHook SceneDidPopulate;
   CGameUsePredictionHook UsePrediction;
   CGameUpdateBobHook UpdateBob;
@@ -499,15 +500,11 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
 }
 
 /**
- * @return The aircraft the entity is: its player's model, by their client info, or for a wreck its
- * corpse's. The server publishes a pilot's skin as the aircraft they fly.
+ * @return The aircraft a client's or a corpse's info names, by its model.
  */
-static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
-
-  const CGameClientInfo *ci = Cg_ClientInfo(ent);
+static int32_t Cg_InfoAircraft(const char *info) {
 
   // the info is the team, the name and the model/skin, separated by backslashes
-  const char *info = ci->info;
   for (int32_t i = 0; i < 2 && info; i++) {
     info = strchr(info, '\\');
     info = info ? info + 1 : NULL;
@@ -524,6 +521,14 @@ static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
   }
 
   return Pm_AircraftIndex(model);
+}
+
+/**
+ * @return The aircraft the entity is: its player's model, by their client info, or for a wreck its
+ * corpse's. The server publishes a pilot's skin as the aircraft they fly.
+ */
+static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
+  return Cg_InfoAircraft(Cg_ClientInfo(ent)->info);
 }
 
 /**
@@ -1360,7 +1365,113 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 }
 
 /**
- * @brief Loads the aircraft.
+ * @brief Whether each aircraft's media is loaded for this level.
+ */
+static bool aircraftLoaded[CG_MAX_AIRCRAFT];
+
+/**
+ * @brief Loads the aircraft's media, unless it is loaded: its model, its pilot, its control surfaces,
+ * its propellers and its engine's sounds. An aircraft is loaded as an entity that is it may first be
+ * seen, as a client's or a corpse's info names it, rather than every one as the level loads.
+ */
+static void Cg_LoadAircraft(int32_t i) {
+
+  if (i < 0 || i >= Pm_NumAircraft() || aircraftLoaded[i]) {
+    return;
+  }
+
+  aircraftLoaded[i] = true;
+
+  const char *name = Pm_Aircraft(i)->name;
+
+  aircraftModels[i] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", name, name));
+  if (!aircraftModels[i]) {
+    Cg_Warn("Failed to load aircraft %s\n", name);
+  } else if (Vec3_Equal(aircraftModels[i]->mesh->eye, Vec3_Zero())) {
+    Cg_Warn("Aircraft %s has no eye in its model.cfg, so its cockpit is its middle\n", name);
+  }
+
+  pilotModels[i] = cgi.LoadModel(va("models/aircraft/%s/pilot.obj", name));
+  if (!pilotModels[i]) {
+    Cg_Warn("Failed to load %s's pilot\n", name);
+  }
+
+  // its control surfaces, which are drawn apart from it, if its data has them
+  memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
+  memset(partModels[i], 0, sizeof(partModels[i]));
+
+  void *cfg;
+  if (cgi.LoadFile(va("models/aircraft/%s/parts.cfg", name), &cfg) != -1) {
+    char error[MAX_STRING_CHARS];
+    if (Cg_ParseParts(cfg, &aircraftParts[i], error, sizeof(error))) {
+      for (int32_t j = 0; j < aircraftParts[i].numParts; j++) {
+        const CGamePart *part = &aircraftParts[i].parts[j];
+        if (*part->model) {
+          partModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s", name, part->model));
+          if (!partModels[i][j]) {
+            Cg_Warn("Failed to load %s's %s\n", name, part->model);
+          }
+        }
+      }
+    } else {
+      Cg_Warn("Invalid parts.cfg for %s: %s\n", name, error);
+      memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
+    }
+    cgi.FreeFile(cfg);
+  }
+
+  for (int32_t j = 0; j < Pm_Aircraft(i)->numPropellers; j++) {
+    const char *model = Pm_Aircraft(i)->propellers[j].model;
+    propellerModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", name, model));
+    if (!propellerModels[i][j]) {
+      Cg_Warn("Failed to load %s's %s\n", name, model);
+    }
+
+    // a propeller with nothing but blades has no hub
+    const char *hub = va("models/aircraft/%s/%s-hub.obj", name, model);
+    propellerHubModels[i][j] = cgi.LoadFile(hub, NULL) == -1 ? NULL : cgi.LoadModel(hub);
+  }
+
+  for (size_t j = 0; j < lengthof(engineSounds); j++) {
+    const CGameEngineSound *sound = &engineSounds[j];
+    if (Str_Compare(sound->aircraft, name)) {
+      continue;
+    }
+
+    engines[i].sound = sound;
+    engines[i].running = cgi.LoadSample(sound->running.sample, ASSET_CONTEXT_SOUNDS);
+    if (sound->idle.sample) {
+      engines[i].idle = cgi.LoadSample(sound->idle.sample, ASSET_CONTEXT_SOUNDS);
+    }
+  }
+}
+
+/**
+ * @brief Loads the aircraft that a client's or a corpse's info names, if it names one.
+ */
+static void Cg_LoadAircraftByInfo(const char *info) {
+
+  if (*info) {
+    Cg_LoadAircraft(Cg_InfoAircraft(info));
+  }
+}
+
+/**
+ * @brief Loads the aircraft that a client's or a corpse's changed info names, if it is new to the
+ * level, and leaves the info itself to the built-in handling.
+ */
+static bool Cg_ParseConfigString_Aces(int32_t index) {
+
+  if ((index >= CS_CLIENTS && index < CS_CLIENTS + MAX_CLIENTS) ||
+      (index >= CS_CORPSES && index < CS_CORPSES + MAX_CORPSES)) {
+    Cg_LoadAircraftByInfo(cgi.ConfigString(index));
+  }
+
+  return previous.ParseConfigString(index);
+}
+
+/**
+ * @brief Loads the aircraft that the level's clients and wrecks are, and the bomb.
  */
 static void Cg_MediaDidLoad_Aces(void) {
 
@@ -1368,76 +1479,25 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   assert(Pm_NumAircraft() <= CG_MAX_AIRCRAFT);
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    const char *name = Pm_Aircraft(i)->name;
+  // the level's media are new: only the aircraft its clients and its wrecks are, are loaded
+  memset(aircraftLoaded, 0, sizeof(aircraftLoaded));
+  memset(aircraftModels, 0, sizeof(aircraftModels));
+  memset(pilotModels, 0, sizeof(pilotModels));
+  memset(propellerModels, 0, sizeof(propellerModels));
+  memset(propellerHubModels, 0, sizeof(propellerHubModels));
+  memset(aircraftParts, 0, sizeof(aircraftParts));
+  memset(partModels, 0, sizeof(partModels));
+  memset(engines, 0, sizeof(engines));
 
-    aircraftModels[i] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", name, name));
-    if (!aircraftModels[i]) {
-      Cg_Warn("Failed to load aircraft %s\n", name);
-    } else if (Vec3_Equal(aircraftModels[i]->mesh->eye, Vec3_Zero())) {
-      Cg_Warn("Aircraft %s has no eye in its model.cfg, so its cockpit is its middle\n", name);
-    }
+  for (int32_t i = 0; i < MAX_CLIENTS; i++) {
+    Cg_LoadAircraftByInfo(cgi.ConfigString(CS_CLIENTS + i));
+  }
 
-    pilotModels[i] = cgi.LoadModel(va("models/aircraft/%s/pilot.obj", name));
-    if (!pilotModels[i]) {
-      Cg_Warn("Failed to load %s's pilot\n", name);
-    }
-
-    // its control surfaces, which are drawn apart from it, if its data has them
-    memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
-    memset(partModels[i], 0, sizeof(partModels[i]));
-
-    void *cfg;
-    if (cgi.LoadFile(va("models/aircraft/%s/parts.cfg", name), &cfg) != -1) {
-      char error[MAX_STRING_CHARS];
-      if (Cg_ParseParts(cfg, &aircraftParts[i], error, sizeof(error))) {
-        for (int32_t j = 0; j < aircraftParts[i].numParts; j++) {
-          const CGamePart *part = &aircraftParts[i].parts[j];
-          if (*part->model) {
-            partModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s", name, part->model));
-            if (!partModels[i][j]) {
-              Cg_Warn("Failed to load %s's %s\n", name, part->model);
-            }
-          }
-        }
-      } else {
-        Cg_Warn("Invalid parts.cfg for %s: %s\n", name, error);
-        memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
-      }
-      cgi.FreeFile(cfg);
-    }
-
-    for (int32_t j = 0; j < Pm_Aircraft(i)->numPropellers; j++) {
-      const char *model = Pm_Aircraft(i)->propellers[j].model;
-      propellerModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", name, model));
-      if (!propellerModels[i][j]) {
-        Cg_Warn("Failed to load %s's %s\n", name, model);
-      }
-
-      // a propeller with nothing but blades has no hub
-      const char *hub = va("models/aircraft/%s/%s-hub.obj", name, model);
-      propellerHubModels[i][j] = cgi.LoadFile(hub, NULL) == -1 ? NULL : cgi.LoadModel(hub);
-    }
+  for (int32_t i = 0; i < MAX_CORPSES; i++) {
+    Cg_LoadAircraftByInfo(cgi.ConfigString(CS_CORPSES + i));
   }
 
   numBullets = 0;
-
-  memset(engines, 0, sizeof(engines));
-
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    for (size_t j = 0; j < lengthof(engineSounds); j++) {
-      const CGameEngineSound *sound = &engineSounds[j];
-      if (Str_Compare(sound->aircraft, Pm_Aircraft(i)->name)) {
-        continue;
-      }
-
-      engines[i].sound = sound;
-      engines[i].running = cgi.LoadSample(sound->running.sample, ASSET_CONTEXT_SOUNDS);
-      if (sound->idle.sample) {
-        engines[i].idle = cgi.LoadSample(sound->idle.sample, ASSET_CONTEXT_SOUNDS);
-      }
-    }
-  }
 
   bombModel = cgi.LoadModel("models/projectiles/grenade/tris.obj");
   if (bombModel) {
@@ -1814,6 +1874,9 @@ void Cg_Module_Init(void) {
 
     previous.ParseServerCommand = Cg_ParseServerCommand;
     Cg_ParseServerCommand = Cg_ParseServerCommand_Aces;
+
+    previous.ParseConfigString = Cg_ParseConfigString;
+    Cg_ParseConfigString = Cg_ParseConfigString_Aces;
 
     previous.SceneWillPopulate = Cg_SceneWillPopulate;
     Cg_SceneWillPopulate = Cg_SceneWillPopulate_Aces;
