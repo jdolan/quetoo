@@ -154,7 +154,10 @@ void R_UpdateUniforms(const RenderView *view) {
 
     const float aspect = view->viewport.z / (float) view->viewport.w;
 
-    const float ymax = tanf(Radians(view->fov.y));
+    const float nearDistance = view->nearDistance ?: NEAR_DIST;
+
+    // the frustum's extents are at its near plane
+    const float ymax = nearDistance * tanf(Radians(view->fov.y));
     const float ymin = -ymax;
 
     const float xmin = ymin * aspect;
@@ -168,8 +171,6 @@ void R_UpdateUniforms(const RenderView *view) {
     });
 
     out->view = Mat4_LookAt(view->origin, Vec3_Add(view->origin, view->forward), view->up);
-
-    const float nearDistance = view->nearDistance ?: NEAR_DIST;
 
     Mat4 projection = Mat4_FromFrustum(xmin, xmax, ymin, ymax, nearDistance, MAX_WORLD_DIST);
 
