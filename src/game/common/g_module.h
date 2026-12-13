@@ -259,6 +259,20 @@ typedef bool (*GameModifyDamageHook)(GameEntity *target, GameEntity *attacker, i
 extern GameModifyDamageHook G_ModifyDamage;
 
 /**
+ * @brief Resolves the part of the target an attack strikes, by where it lands and
+ * from which way, and what it does there: a head that takes more of the damage,
+ * say, or an aircraft's engine, which takes it in place of its pilot. `dmg` holds
+ * the damage and the knockback the target is about to take, after every modifier,
+ * friendly fire and self damage; the link sets what the target's health and
+ * velocity take instead. The default strikes the target as a whole.
+ * @details Chainable. A feature whose targets have parts finds the part with
+ * `G_HitBox`, and acts on it. One that leaves the target whole defers to previous.
+ */
+typedef void (*GameLocateDamageHook)(GameDamage *dmg);
+
+extern GameLocateDamageHook G_LocateDamage;
+
+/**
  * @}
  * @defgroup hooks-movement Movement
  * @brief How a client moves. Tails in g_client.c.
