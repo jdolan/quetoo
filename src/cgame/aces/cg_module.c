@@ -248,6 +248,11 @@ static const CGameEngineSound engineSounds[] = {
     .running = { "aircraft/spad7/running", 0.f, .00066f, 0.f, 2.f },
     .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
     .crossing = 1100.f,
+  },  {
+    .aircraft = "spad13",
+    .running = { "aircraft/spad7/running", 0.f, .00066f, 0.f, 2.f },
+    .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
+    .crossing = 1100.f,
   },
 };
 
