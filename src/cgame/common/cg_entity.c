@@ -90,6 +90,7 @@ CGameEntity *Cg_EntityForDefinition(const Entity *e) {
 }
 
 const CGameEntityClass *cgameEntityClasses[] = {
+  &cgameLightSun,
   &cgameMiscDust,
   &cgameMiscFlame,
   &cgameMiscModel,
