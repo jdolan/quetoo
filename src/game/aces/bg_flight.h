@@ -75,6 +75,15 @@
 #define PM_RADIATOR_DRAG .004f
 
 /**
+ * @brief A bullet's speed, in metres per second, leaving the muzzle, as a .303's; the drag, per
+ * metre it flies, that slows it to three quarters of that in 300 m; and how long, in milliseconds,
+ * it flies before it is spent.
+ */
+#define PM_BULLET_SPEED 744.f
+#define PM_BULLET_DRAG .00095f
+#define PM_BULLET_LIFE 3000
+
+/**
  * @brief Set by the flight model when the aircraft strikes the world harder than its landing gear
  * survives, or with a wing or its nose. Cleared as the aircraft enters the world.
  */
@@ -356,6 +365,13 @@ float Pm_MixtureEfficiency(float mixture, float altitude);
  * condition, from `STAT_ENGINE_POWER`, the throttle, the mixture and the altitude.
  */
 float Pm_EngineOutput(const PMoveControls *controls, float altitude, float condition);
+
+/**
+ * @brief Moves a projectile for the time, in seconds: it falls, and the air slows it by its drag,
+ * per metre it flies. The game and the client game move each bullet alike, so that one strikes
+ * where the other draws it.
+ */
+void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds);
 
 /**
  * @return The thrust, in newtons, of the propeller driven at the fraction of its engine's rated

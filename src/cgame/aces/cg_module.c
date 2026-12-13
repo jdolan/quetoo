@@ -63,10 +63,25 @@ static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT], *propellerModels[CG_M
 #define CG_FLARE_TRAIL_INTERVAL 50
 
 /**
- * @brief A tracer's speed, in metres per second, and its length, in metres.
+ * @brief The bullets in flight that the client game draws, the spacing, in metres, of the smoke a
+ * bullet leaves, and the length, in metres, of a tracer's streak.
  */
-#define CG_TRACER_SPEED 800.f
-#define CG_TRACER_LENGTH 8.f
+#define CG_MAX_BULLETS 512
+#define CG_BULLET_SMOKE 10.f
+#define CG_TRACER_LENGTH 15.f
+
+/**
+ * @brief A bullet in flight, as the game moves it, from the time it was fired.
+ */
+typedef struct {
+  Vec3 muzzle, origin, velocity;
+  uint32_t time, stepped;
+  float smoke;
+  bool tracer;
+} CGameBullet;
+
+static CGameBullet bullets[CG_MAX_BULLETS];
+static int32_t numBullets;
 
 /**
  * @brief A bomb's length, in metres.
@@ -95,6 +110,7 @@ static struct {
   CGameMediaDidLoadHook MediaDidLoad;
   CGameUpdateThirdPersonHook UpdateThirdPerson;
   CGameParseServerCommandHook ParseServerCommand;
+  CGameSceneDidPopulateHook SceneDidPopulate;
 } previous;
 
 static bool installed;
@@ -341,12 +357,12 @@ static void Cg_EngineTrail(ClientEntity *ent, const Vec3 engine) {
 }
 
 /**
- * @brief A gun's flash, its tracer and its report.
+ * @brief A gun's flash and its report, and the bullet it fires, which the client game moves as the
+ * game does.
  */
-static void Cg_Gunfire(const ClientEntity *ent, const Vec3 muzzle, const Vec3 end) {
+static void Cg_Gunfire(const ClientEntity *ent, const Vec3 muzzle, const Vec3 velocity, bool tracer) {
 
-  float distance;
-  const Vec3 dir = Vec3_NormalizeLength(Vec3_Subtract(end, muzzle), &distance);
+  const Vec3 dir = Vec3_Normalize(velocity);
 
   Cg_AddLight(&(const CGameLight) {
     .origin = muzzle,
@@ -365,29 +381,104 @@ static void Cg_Gunfire(const ClientEntity *ent, const Vec3 muzzle, const Vec3 en
     .color = MakeVec3(1.f, .9f, .7f),
   });
 
-  if (distance > CG_TRACER_LENGTH) {
-    Cg_AddSprite(&(CGameSprite) {
-      .type = SPRITE_BEAM,
-      .image = cgameMedia.beams.tracer,
-      .origin = muzzle,
-      .termination = Vec3_Fmaf(muzzle, CG_TRACER_LENGTH, dir),
-      .size = .1f,
-      .velocity = Vec3_Scale(dir, CG_TRACER_SPEED),
-      .lifetime = SECONDS_TO_MILLIS((distance - CG_TRACER_LENGTH) / CG_TRACER_SPEED),
-      .color = MakeVec3(1.f, .9f, .6f),
-    });
-  }
-
   Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
-    .origin = ent ? ent->origin : muzzle,
+    .origin = ent->origin,
     .entity = ent,
     .sample = cgameMedia.sounds.machinegunFire[RandomRangeu(0, lengthof(cgameMedia.sounds.machinegunFire))],
     .pitch = RandomRangei(-5, 6),
   });
+
+  if (numBullets == CG_MAX_BULLETS) {
+    return;
+  }
+
+  bullets[numBullets++] = (CGameBullet) {
+    .muzzle = muzzle,
+    .origin = muzzle,
+    .velocity = velocity,
+    .time = cgi.client->unclampedTime,
+    .stepped = cgi.client->unclampedTime,
+    .tracer = tracer,
+  };
 }
 
 /**
- * @brief A round striking: a spark, and a puff of dust or splinters.
+ * @brief Moves the bullets in flight, and draws their trails: faint smoke behind each, and a
+ * burning streak behind a tracer, whose head glows large enough to be seen far off. A bullet that
+ * strikes the world, or is spent, is done.
+ */
+static void Cg_AddBullets(void) {
+
+  const uint32_t time = cgi.client->unclampedTime;
+
+  for (int32_t i = 0; i < numBullets; i++) {
+    CGameBullet *b = &bullets[i];
+
+    Vec3 origin = b->origin, velocity = b->velocity;
+    Pm_ProjectileMove(&origin, &velocity, PM_BULLET_DRAG, (time - b->stepped) / 1000.f);
+
+    const CollisionTrace tr = cgi.Trace(b->origin, origin, Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+    const bool done = tr.fraction < 1.f || time - b->time > PM_BULLET_LIFE;
+
+    float length;
+    const Vec3 dir = Vec3_NormalizeLength(Vec3_Subtract(tr.end, b->origin), &length);
+
+    for (b->smoke += length; b->smoke > CG_BULLET_SMOKE; b->smoke -= CG_BULLET_SMOKE) {
+      Cg_AddSprite(&(CGameSprite) {
+        .atlasImage = cgameMedia.sprites.smoke,
+        .origin = Vec3_Fmaf(tr.end, -b->smoke, dir),
+        .size = .15f,
+        .sizeVelocity = .4f,
+        .rotation = RandomRadian(),
+        .lifetime = 1500,
+        .color = MakeVec3(.2f, .2f, .2f),
+        .lighting = 1.f,
+      });
+    }
+
+    if (b->tracer) {
+      const float distance = Vec3_Distance(tr.end, cgi.view->origin);
+      const Vec3 color = MakeVec3(1.f, .45f, .15f);
+
+      cgi.AddBeam(cgi.view, &(RenderBeam) {
+        .start = tr.end,
+        .end = Vec3_Fmaf(tr.end, -Minf(CG_TRACER_LENGTH, Vec3_Distance(tr.end, b->muzzle)), dir),
+        .size = Maxf(.08f, distance * .0015f),
+        .image = cgameMedia.beams.tracer,
+        .color = color,
+      });
+
+      cgi.AddSprite(cgi.view, &(RenderSprite) {
+        .media = (RenderMedia *) cgameMedia.sprites.explosionGlow,
+        .origin = tr.end,
+        .size = Maxf(.6f, distance * .008f),
+        .color = color,
+      });
+    }
+
+    if (done) {
+      bullets[i--] = bullets[--numBullets];
+      continue;
+    }
+
+    b->origin = origin;
+    b->velocity = velocity;
+    b->stepped = time;
+  }
+}
+
+/**
+ * @brief Adds the bullets in flight to the scene.
+ */
+static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
+
+  previous.SceneDidPopulate(frame);
+
+  Cg_AddBullets();
+}
+
+/**
+ * @brief A bullet striking: a spark, and a puff of dust or splinters.
  */
 static void Cg_Hit(const Vec3 point, const Vec3 normal) {
 
@@ -473,12 +564,13 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     case AE_GUNFIRE: {
       const int32_t entity = cgi.ReadShort();
       const Vec3 muzzle = cgi.ReadPosition();
-      const Vec3 end = cgi.ReadPosition();
+      const Vec3 velocity = cgi.ReadPosition();
+      const bool tracer = cgi.ReadByte();
       if (entity < 0 || entity >= MAX_ENTITIES) {
         Cg_Warn("Bad entity %d\n", entity);
         return true;
       }
-      Cg_Gunfire(&cgi.client->entities[entity], muzzle, end);
+      Cg_Gunfire(&cgi.client->entities[entity], muzzle, velocity, tracer);
       break;
     }
     case AE_HIT: {
@@ -658,6 +750,8 @@ static void Cg_MediaDidLoad_Aces(void) {
     propellerModels[i] = cgi.LoadModel(va("models/aircraft/%s/propeller.obj", name));
   }
 
+  numBullets = 0;
+
   bombModel = cgi.LoadModel("models/projectiles/grenade/tris.obj");
   if (bombModel) {
     const Vec3 size = Box3_Size(bombModel->bounds);
@@ -727,6 +821,9 @@ void Cg_Module_Init(void) {
 
     previous.ParseServerCommand = Cg_ParseServerCommand;
     Cg_ParseServerCommand = Cg_ParseServerCommand_Aces;
+
+    previous.SceneDidPopulate = Cg_SceneDidPopulate;
+    Cg_SceneDidPopulate = Cg_SceneDidPopulate_Aces;
   }
 }
 

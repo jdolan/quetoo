@@ -537,11 +537,11 @@ const GameItemDef gameItemDefs[] = {
     .icon = "pics/machinegun",
     .name = "Guns",
     .quantity = 1,
-    .ammo = AMMO_ROUNDS,
+    .ammo = AMMO_BULLETS,
     .type = ITEM_TYPE_WEAPON,
     .tag = WEAPON_GUNS,
     .effectColor = { { 0.739f, 0.556f, 0.032f, 1.f } },
-    .flags = WF_HITSCAN | WF_MED_RANGE | WF_LONG_RANGE,
+    .flags = WF_PROJECTILE | WF_MED_RANGE | WF_LONG_RANGE,
     .priority = 0.30,
     .precaches = "weapons/machinegun/fire_1.wav weapons/machinegun/fire_2.wav "
     "weapons/machinegun/fire_3.wav"
@@ -865,21 +865,6 @@ const GameItemDef gameItemDefs[] = {
     .type = ITEM_TYPE_AMMO,
     .tag = AMMO_QUAKE2_SLUGS,
     .effectColor = { { 0.040f, 0.082f, 0.587f, 1.f } },
-    .priority = 0.15,
-    .precaches = ""
-  },
-
-  {
-    .classname = "ammo_rounds",
-    .pickupSound = "ammo/common/pickup.wav",
-    .model = "models/ammo/bullets/tris.md3",
-    .icon = "pics/machinegun",
-    .name = "Rounds",
-    .quantity = 500,
-    .max = 2000,
-    .type = ITEM_TYPE_AMMO,
-    .tag = AMMO_ROUNDS,
-    .effectColor = { { 0.739f, 0.556f, 0.032f, 1.f } },
     .priority = 0.15,
     .precaches = ""
   },

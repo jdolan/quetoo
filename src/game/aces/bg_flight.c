@@ -126,6 +126,23 @@ static PMoveAircraft aircraft[] = {
 /**
  * @see bg_flight.h
  */
+void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds) {
+
+  const int32_t steps = (int32_t) ceilf(seconds / .005f);
+
+  for (int32_t i = 0; i < steps; i++) {
+    const float dt = seconds / steps;
+
+    *velocity = Vec3_Scale(*velocity, 1.f / (1.f + drag * Vec3_Length(*velocity) * dt));
+    velocity->z -= PM_GRAVITY * dt;
+
+    *origin = Vec3_Fmaf(*origin, dt, *velocity);
+  }
+}
+
+/**
+ * @see bg_flight.h
+ */
 float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed) {
 
   const float power = PM_PROPELLER_EFFICIENCY * aircraft->power * 1000.f * output;
