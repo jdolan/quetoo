@@ -483,7 +483,7 @@ static void G_RestartGame(bool teamz) {
 
       if (!cl->persistent.team) {
         if (G_AutoJoin(cl)) {
-          G_AddClientToTeam(cl, G_SmallestTeam()->name);
+          G_AddClientToTeam(cl, (G_RequestedTeam(cl) ?: G_SmallestTeam())->name);
         } else {
           cl->persistent.spectator = true;
         }

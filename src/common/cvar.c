@@ -698,7 +698,9 @@ static void Cvar_List_f(void) {
  */
 static void Cvar_UserInfo_enumerate(Cvar *var, void *data) {
 
-  if (var->flags & CVAR_USER_INFO) {
+  // an empty value is left out, as no value: the info string would otherwise end in a backslash,
+  // which escapes the quote that closes it on the connect command, and the server would read none
+  if ((var->flags & CVAR_USER_INFO) && *var->string) {
     InfoString_Set((char *) data, var->name, var->string);
   }
 }

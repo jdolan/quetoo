@@ -602,6 +602,17 @@ GameTeam *G_TeamByName(const char *c) {
 }
 
 /**
+ * @return The team the client's `team` user info names, or NULL if it names none.
+ */
+GameTeam *G_RequestedTeam(const GameClient *cl) {
+
+  char name[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "team", name, sizeof(name));
+
+  return G_TeamByName(name);
+}
+
+/**
  * @brief Returns the number of players currently assigned to the given team.
  */
 size_t G_TeamSize(const GameTeam *team) {

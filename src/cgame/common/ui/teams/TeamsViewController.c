@@ -90,11 +90,12 @@ static void didClickJoin(Button *button) {
   IndexPath *path = $(paths, firstObject);
 
   if (path) {
+    // asking for another team joins it; one already asked for, as after spectating, is rejoined
     const CGameTeamInfo *team = objectForItemAtIndexPath(this->teamsCollectionView, path);
-    if (team) {
-      cgi.Cbuf(va("team %s\n", team->name));
+    if (team && Str_ColorCompare(cgi.GetCvar("team")->string, team->name)) {
+      cgi.SetCvarString("team", team->name);
     } else {
-      cgi.Cbuf(va("join\n"));
+      cgi.Cbuf("join\n");
     }
 
     cgi.SetKeyDest(KEY_GAME);

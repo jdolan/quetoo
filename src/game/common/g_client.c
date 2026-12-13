@@ -1769,7 +1769,7 @@ void G_ClientBegin(GameClient *cl) {
   else {
     if (gameLevel.teams) {
       if (G_AutoJoin(cl)) {
-        G_AddClientToTeam(cl, G_SmallestTeam()->name);
+        G_AddClientToTeam(cl, (G_RequestedTeam(cl) ?: G_SmallestTeam())->name);
       } else {
         cl->persistent.spectator = true;
       }
@@ -1810,12 +1810,36 @@ void G_ClientBegin(GameClient *cl) {
 }
 
 /**
- * @brief The tail of the `G_AutoJoin` chain: a bot joins a team, and a player when
- * `g_autoJoin` is set.
+ * @brief The tail of the `G_AutoJoin` chain: a bot joins a team, and a player who
+ * asked for one by their `team`, or when `g_autoJoin` is set.
  */
 static bool G_AutoJoin_Common(const GameClient *cl) {
-  return cl->ai || g_autoJoin->integer;
+  return cl->ai || G_RequestedTeam(cl) || g_autoJoin->integer;
 }
+
+/**
+ * @brief The tail of the `G_ClientRequestTeam` chain: the client joins the team they
+ * asked for, and respawns on it, as soon as they ask.
+ */
+static void G_ClientRequestTeam_Common(GameClient *cl) {
+
+  if (!gameLevel.teams) {
+    return;
+  }
+
+  char name[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "team", name, sizeof(name));
+
+  if (!*name) {
+    return;
+  }
+
+  if (G_AddClientToTeam(cl, name)) {
+    G_ClientRespawn(cl, true);
+  }
+}
+
+GameClientRequestTeamHook G_ClientRequestTeam = G_ClientRequestTeam_Common;
 
 GameAutoJoinHook G_AutoJoin = G_AutoJoin_Common;
 
@@ -1869,6 +1893,9 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   char name[MAX_NET_NAME];
 
   G_ClientWillChangeUserInfo(cl, userInfo);
+
+  char asked[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "team", asked, sizeof(asked));
 
   // check for malformed or illegal info strings
   if (!InfoString_Validate(userInfo)) {
@@ -2062,6 +2089,13 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   InfoString_Get(userInfo, "guid", cl->persistent.guid, sizeof(cl->persistent.guid));
 
   G_ClientDidChangeUserInfo(cl);
+
+  // a client in the game who asks for another team, by their team, is answered as the module
+  // decides; one who is connecting is answered as they begin
+  InfoString_Get(userInfo, "team", s, sizeof(s));
+  if (Str_Compare(asked, s) && cl->entity && !gameLevel.intermission.time) {
+    G_ClientRequestTeam(cl);
+  }
 }
 
 /**

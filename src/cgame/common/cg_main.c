@@ -237,6 +237,8 @@ static void Cg_Init(void) {
   cg_skin = cgi.AddCvar("skin", "enforcer/default", CVAR_USER_INFO | CVAR_ARCHIVE, "Your player model and skin.");
   cg_skin->Autocomplete = Cg_SkinAutocomplete_f;
 
+  cgi.AddCvar("team", "", CVAR_USER_INFO, "The team you play for, by its name, in team play. Empty, the server assigns you one, or you spectate until you choose.");
+
   editor = cgi.GetCvar("editor");
 
   // add forward to server commands for tab completion
@@ -251,7 +253,6 @@ static void Cg_Init(void) {
   cgi.AddCmd("give", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("god", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("noClip", NULL, CMD_CGAME, NULL);
-  cgi.AddCmd("team", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("teamName", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("teamSkin", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("spectate", NULL, CMD_CGAME, NULL);

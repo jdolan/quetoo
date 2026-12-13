@@ -172,6 +172,29 @@ START_TEST(check_Cvar_SetDefault) {
 } END_TEST
 
 /**
+ * @brief A user info variable with no value is left out of the user info, which would otherwise end
+ * in a backslash, and escape the quote that closes it on the connect command.
+ */
+START_TEST(check_Cvar_UserInfo) {
+
+  Cvar_Add("skin", "enforcer/default", CVAR_USER_INFO, __func__);
+  Cvar *team = Cvar_Add("team", "", CVAR_USER_INFO, __func__);
+
+  char value[MAX_INFO_STRING_VALUE];
+
+  const char *info = Cvar_UserInfo();
+  ck_assert(!Str_Find(info, "team"));
+  ck_assert(info[Str_Length(info) - 1] != '\\');
+  InfoString_Get(info, "skin", value, sizeof(value));
+  ck_assert_str_eq(value, "enforcer/default");
+
+  Cvar_SetString(team->name, "Entente");
+  InfoString_Get(Cvar_UserInfo(), "team", value, sizeof(value));
+  ck_assert_str_eq(value, "Entente");
+
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -184,6 +207,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cvar_Get);
   tcase_add_test(tcase, check_Cvar_WriteAll);
   tcase_add_test(tcase, check_Cvar_SetDefault);
+  tcase_add_test(tcase, check_Cvar_UserInfo);
 
   Suite *suite = suite_create("check_cvar");
   suite_add_tcase(suite, tcase);

@@ -288,6 +288,7 @@ have produced a module that did not compile.
 | `ClientWillBegin` | `g_client.c` | — |
 | `ClientDidBegin` | `g_client.c` | — |
 | `AutoJoin` | `g_client.c` | aces |
+| `ClientRequestTeam` | `g_client.c` | aces |
 | `ClientLeaveBody` | `g_client.c` | aces |
 | `ClientWillChangeUserInfo` | `g_client.c` | — |
 | `ClientDidChangeUserInfo` | `g_client.c` | — |

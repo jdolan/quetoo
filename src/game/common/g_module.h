@@ -602,6 +602,17 @@ typedef bool (*GameAutoJoinHook)(const GameClient *cl);
 extern GameAutoJoinHook G_AutoJoin;
 
 /**
+ * @brief A client in the game asked for another team, by their `team` user info,
+ * which `G_RequestedTeam` resolves: by default they join it and respawn on it, at
+ * once. A connecting client is answered as they begin, by `G_AutoJoin`.
+ * @details Replaceable. A module that joins a client to their team at another moment,
+ * as when they next spawn, replaces it and does not call previous.
+ */
+typedef void (*GameClientRequestTeamHook)(GameClient *cl);
+
+extern GameClientRequestTeamHook G_ClientRequestTeam;
+
+/**
  * @brief Handles a command the client sent, ahead of the built-in commands.
  * @details Chainable. A feature that adds commands answers true for the ones it
  * owns and defers to previous for the rest; one that overrides a built-in
