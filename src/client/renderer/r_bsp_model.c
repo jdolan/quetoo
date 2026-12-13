@@ -613,6 +613,10 @@ static void R_LoadBspVoxels(RenderModel *mod) {
   if (!in) {
     neutral.header.size = MakeVec3i(1, 1, 1);
     neutral.header.bounds = mod->bsp->collision->file->models[0].bounds;
+
+    // caustics are a signed direction, so no caustics is the middle of each byte, as quemap writes
+    // it; zeros decode to full caustics pointing down and back
+    memset(neutral.data + sizeof(BspVoxels), 127, 3);
     neutral.data[sizeof(neutral.data) - 1] = 255;
     in = &neutral.header;
   }
