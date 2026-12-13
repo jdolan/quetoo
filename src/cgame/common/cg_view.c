@@ -351,7 +351,7 @@ static float Cg_BobSpeedModulus(const PlayerState *ps) {
  * simple sin function. The player's speed, as well as whether or not they
  * are on the ground, determine the bob frequency and amplitude.
  */
-static void Cg_UpdateBob(const PlayerState *ps) {
+static void Cg_UpdateBob_Common(const PlayerState *ps) {
   static uint32_t time;
   static float bob;
 
@@ -405,6 +405,8 @@ static void Cg_UpdateBob(const PlayerState *ps) {
   cgi.view->origin = Vec3_Fmaf(cgi.view->origin,  cgameView.bob, cgi.view->right);
   cgi.view->origin = Vec3_Fmaf(cgi.view->origin,  cgameView.bob, cgi.view->up);
 }
+
+CGameUpdateBobHook Cg_UpdateBob = Cg_UpdateBob_Common;
 
 /**
  * @brief Resolves the view origin for the pending frame.

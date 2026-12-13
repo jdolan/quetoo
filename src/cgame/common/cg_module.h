@@ -196,6 +196,17 @@ typedef void (*CGameUpdateThirdPersonHook)(const PlayerState *ps);
 extern CGameUpdateThirdPersonHook Cg_UpdateThirdPerson;
 
 /**
+ * @brief Bobs the first person view, after the camera is placed, and sets `cgameView.bob`,
+ * which the weapon bobs by. The default bobs to the player's gait, as `cg_bob` scales it.
+ * Tail in cg_view.c.
+ * @details Chainable. A module whose camera holds steady, such as a cockpit's, zeroes
+ * `cgameView.bob` and does not defer to previous.
+ */
+typedef void (*CGameUpdateBobHook)(const PlayerState *ps);
+
+extern CGameUpdateBobHook Cg_UpdateBob;
+
+/**
  * @brief A pending command with time is about to be run through `Pm_Move` for
  * prediction. The move is set up once from the last server frame and carried
  * through every pending command, so whatever a feature sets on it here stays
