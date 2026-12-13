@@ -591,6 +591,26 @@ typedef void (*GameClientLeaveBodyHook)(GameClient *cl, uint32_t mod, const Vec3
 extern GameClientLeaveBodyHook G_ClientLeaveBody;
 
 /**
+ * @return The entity credited with the client's death, which the obituary names and
+ * `G_ClientScoreKill` scores: by default the attacker that dealt the killing blow.
+ * @details Replaceable. A module that credits a death otherwise, as to whoever did the
+ * victim the most harm, replaces it.
+ */
+typedef GameEntity *(*GameClientKillerHook)(GameClient *cl, GameEntity *attacker, uint32_t mod);
+
+extern GameClientKillerHook G_ClientKiller;
+
+/**
+ * @brief Scores the client's death, which `attacker`, as `G_ClientKiller` credits it, is
+ * credited with: by default a frag and a point to them, and their team, or from them for a
+ * teammate; or from the client and their team for a suicide.
+ * @details Replaceable. A module that scores otherwise, as with assists, replaces it.
+ */
+typedef void (*GameClientScoreKillHook)(GameClient *cl, GameEntity *attacker, uint32_t mod);
+
+extern GameClientScoreKillHook G_ClientScoreKill;
+
+/**
  * @return True if the client joins a team without choosing one, as they begin, as the
  * level changes and when they `join`: by default a bot always does, and a player when
  * `g_autoJoin` is set.

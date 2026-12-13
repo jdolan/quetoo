@@ -82,6 +82,52 @@ static bool G_IsDeathCamMod(uint32_t mod) {
 }
 
 /**
+ * @brief The tail of the `G_ClientKiller` chain: the attacker that dealt the killing blow.
+ */
+static GameEntity *G_ClientKiller_Common(GameClient *cl, GameEntity *attacker, uint32_t mod) {
+  return attacker;
+}
+
+GameClientKillerHook G_ClientKiller = G_ClientKiller_Common;
+
+/**
+ * @brief The tail of the `G_ClientScoreKill` chain: a frag and a point to the killer, or from
+ * them for a teammate, and their team's; or from the client, and their team, for a suicide.
+ */
+static void G_ClientScoreKill_Common(GameClient *cl, GameEntity *attacker, uint32_t mod) {
+
+  const bool frag = attacker && attacker->client && attacker->client != cl;
+  const bool friendlyFire = (mod & MOD_FRIENDLY_FIRE) == MOD_FRIENDLY_FIRE;
+
+  if (frag) {
+    if (friendlyFire) {
+      attacker->client->persistent.frags--;
+      attacker->client->persistent.score--;
+    } else {
+      attacker->client->persistent.frags++;
+      attacker->client->persistent.score++;
+    }
+
+    if (gameLevel.teams && cl->persistent.team && attacker->client->persistent.team) {
+      if (friendlyFire) {
+        attacker->client->persistent.team->frags--;
+      } else {
+        attacker->client->persistent.team->frags++;
+      }
+    }
+  } else {
+    cl->persistent.frags--;
+    cl->persistent.score--;
+
+    if (gameLevel.teams && cl->persistent.team) {
+      cl->persistent.team->frags--;
+    }
+  }
+}
+
+GameClientScoreKillHook G_ClientScoreKill = G_ClientScoreKill_Common;
+
+/**
  * @brief Make a tasteless death announcement and record scores.
  */
 static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod) {
@@ -436,30 +482,7 @@ static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod)
     }
   }
 
-  if (frag) {
-    if (friendlyFire) {
-      attacker->client->persistent.frags--;
-      attacker->client->persistent.score--;
-    } else {
-      attacker->client->persistent.frags++;
-      attacker->client->persistent.score++;
-    }
-
-    if (gameLevel.teams && cl->persistent.team && attacker->client->persistent.team) {
-      if (friendlyFire) {
-        attacker->client->persistent.team->frags--;
-      } else {
-        attacker->client->persistent.team->frags++;
-      }
-    }
-  } else {
-    cl->persistent.frags--;
-    cl->persistent.score--;
-
-    if (gameLevel.teams && cl->persistent.team) {
-      cl->persistent.team->frags--;
-    }
-  }
+  G_ClientScoreKill(cl, attacker, mod);
 }
 
 /**
@@ -1050,6 +1073,9 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
   // gibbing randomizes the corpse velocity, so seed the death camera from the
   // velocity we actually died with
   const Vec3 velocity = ent->velocity;
+
+  // the one credited with the death, whom the obituary names and scores
+  attacker = G_ClientKiller(cl, attacker, mod);
 
   G_ClientWillDie(cl, attacker, mod);
 
