@@ -73,7 +73,7 @@ static CollisionTrace Test_TraceField(const Vec3 start, const Vec3 end, const Bo
     trace.fraction = 0.f;
     trace.end = start;
     trace.plane.normal = Vec3_Up();
-  } else if (to < 0.f) {
+  } else if (to < 0.f && to < from) {
     trace.fraction = from / (from - to);
     trace.end = Vec3_Mix(start, end, trace.fraction);
     trace.plane.normal = Vec3_Up();
@@ -624,6 +624,70 @@ START_TEST(check_Aces_Landing) {
 } END_TEST
 
 /**
+ * @brief Puts the aircraft at rest on the field, on its wheels.
+ */
+static void Test_Ground(Test_Flight *t, int32_t index, float speed) {
+
+  Test_Launch(t, index, speed, 0.f, 0.f);
+
+  t->pm.Trace = Test_TraceField;
+  t->pm.bounds = t->aircraft->bounds;
+  t->pm.s.params.bounds = t->aircraft->bounds;
+  t->pm.s.origin.z = -t->aircraft->bounds.mins.z;
+}
+
+/**
+ * @brief From rest on the field, at full throttle with the stick a little back, each aircraft rolls,
+ * gathers speed as its wing takes its weight off its wheels, and flies off within a few hundred
+ * metres.
+ */
+START_TEST(check_Aces_TakeOff) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Ground(&t, i, 0.f);
+    t.controls.elevator = .5f;
+
+    const float rest = t.pm.s.origin.z;
+
+    int32_t j;
+    for (j = 0; j < 60 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 10.f; j++) {
+      Test_Step(&t);
+      ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+    }
+
+    printf("%s: flies off in %.0f m and %.1f s, climbing through 10 m at %.1f m/s\n", t.aircraft->name,
+           t.pm.s.origin.x, j * TEST_MSEC / 1000.f, Test_Speed(&t));
+
+    ck_assert_float_gt(t.pm.s.origin.z, rest + 10.f);
+    ck_assert_float_lt(t.pm.s.origin.x, 600.f);
+  }
+} END_TEST
+
+/**
+ * @brief Touching down at a little over its stalling speed with the throttle closed, each aircraft
+ * rolls to a stop, as an aircraft without brakes does, on its tail skid.
+ */
+START_TEST(check_Aces_Rollout) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Ground(&t, i, 1.1f * Pm_Aircraft(i)->stallSpeed);
+    t.controls.throttle = 0.f;
+
+    int32_t j;
+    for (j = 0; j < 60 * 1000 / TEST_MSEC && Test_Speed(&t) > .5f; j++) {
+      Test_Step(&t);
+    }
+
+    printf("%s: rolls to a stop in %.0f m and %.1f s\n", t.aircraft->name, t.pm.s.origin.x, j * TEST_MSEC / 1000.f);
+
+    ck_assert_float_lt(Test_Speed(&t), .5f);
+    ck_assert_float_lt(t.pm.s.origin.x, 400.f);
+  }
+} END_TEST
+
+/**
  * @brief Commands as short as a fast client's still unwind a spin, with the rudder only a little more
  * than half against it.
  */
@@ -791,6 +855,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_HandsOff);
   tcase_add_test(tcase, check_Aces_ElevatorShotAway);
   tcase_add_test(tcase, check_Aces_Landing);
+  tcase_add_test(tcase, check_Aces_TakeOff);
+  tcase_add_test(tcase, check_Aces_Rollout);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
 
   Suite *suite = suite_create("check_aces");

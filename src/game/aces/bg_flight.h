@@ -306,6 +306,12 @@ typedef struct {
   float crashSpeed;
 
   /**
+   * @brief The lowest points of its main wheels and of its tail skid, on its centre line, which it
+   * rests on, measured from its model.
+   */
+  Vec3 wheels, skid;
+
+  /**
    * @brief Its propellers, one on each of its engines. Its engines are as one: together they make
    * its power, at one speed.
    */
@@ -342,6 +348,12 @@ typedef struct {
    * @brief Its wing's angle of attack, in radians, at which it stalls.
    */
   float stallAngle;
+
+  /**
+   * @brief Its pitch, in degrees, nose up, at rest on its wheels and its tail skid: its three-point
+   * attitude. Solved from them.
+   */
+  float groundPitch;
 
   /**
    * @brief Its drag coefficient at zero lift, and its induced drag factor, solved from its

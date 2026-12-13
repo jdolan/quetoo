@@ -58,6 +58,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 35.f,
     .gLimit = 6.f,
     .crashSpeed = 4.f,
+    .wheels = { { 2.3f, 0.f, -1.32f } },
+    .skid = { { -2.09f, 0.f, -.17f } },
     .propellers = { { "propeller", { { 2.953f, 0.f, .129f } }, 1.f } },
     .numPropellers = 1,
     .guns = { { { 2.25f, -.12f, .45f } } },
@@ -101,6 +103,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 50.f,
     .gLimit = 6.f,
     .crashSpeed = 4.f,
+    .wheels = { { 2.14f, 0.f, -1.48f } },
+    .skid = { { -2.07f, 0.f, -.21f } },
     .propellers = { { "propeller", { { 2.834f, .003f, .073f } }, 1.f } },
     .numPropellers = 1,
     .guns = { { { 2.23f, .15f, .63f } }, { { 2.23f, -.15f, .63f } } },
@@ -145,6 +149,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 45.f,
     .gLimit = 5.f,
     .crashSpeed = 4.f,
+    .wheels = { { 2.53f, 0.f, -1.34f } },
+    .skid = { { -3.17f, 0.f, -.34f } },
     .propellers = { { "propeller", { { 3.504f, 0.f, .141f } }, 1.f } },
     .numPropellers = 1,
     .guns = { { { 3.16f, -.05f, .73f } } },
@@ -189,6 +195,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 30.f,
     .gLimit = 4.5f,
     .crashSpeed = 3.5f,
+    .wheels = { { 2.37f, 0.f, -1.55f } },
+    .skid = { { -2.95f, 0.f, -.54f } },
     .propellers = { { "propeller", { { 3.745f, 0.f, .213f } }, 1.f } },
     .numPropellers = 1,
     .numGuns = 0,
@@ -231,6 +239,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 60.f,
     .gLimit = 6.f,
     .crashSpeed = 4.f,
+    .wheels = { { 1.97f, 0.f, -1.48f } },
+    .skid = { { -2.45f, 0.f, -.31f } },
     .propellers = {
       { "propeller", { { 2.781f, -.002f, .055f } }, 1.f },
     },
@@ -277,6 +287,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 50.f,
     .gLimit = 5.5f,
     .crashSpeed = 4.f,
+    .wheels = { { 2.15f, 0.f, -1.3f } },
+    .skid = { { -2.18f, 0.f, -.15f } },
     .propellers = {
       { "propeller", { { 2.842f, 0.f, .077f } }, 1.f },
     },
@@ -323,6 +335,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 40.f,
     .gLimit = 6.5f,
     .crashSpeed = 4.f,
+    .wheels = { { 1.84f, 0.f, -1.49f } },
+    .skid = { { -2.9f, 0.f, -.49f } },
     .propellers = {
       { "propeller", { { 3.101f, 0.f, .035f } }, -1.f },
     },
@@ -368,6 +382,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 35.f,
     .gLimit = 4.5f,
     .crashSpeed = 3.5f,
+    .wheels = { { 2.86f, 0.f, -1.65f } },
+    .skid = { { -3.83f, 0.f, -.28f } },
     .propellers = {
       { "propeller", { { 4.274f, 0.f, .134f } }, 1.f },
     },
@@ -414,6 +430,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 30.f,
     .gLimit = 4.f,
     .crashSpeed = 3.5f,
+    .wheels = { { 2.53f, 0.f, -1.59f } },
+    .skid = { { -2.61f, 0.f, -.83f } },
     .propellers = {
       { "propeller", { { 3.318f, 0.f, .269f } }, 1.f },
     },
@@ -464,6 +482,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 25.f,
     .gLimit = 4.f,
     .crashSpeed = 3.5f,
+    .wheels = { { 2.73f, 0.f, -1.59f } },
+    .skid = { { -2.75f, 0.f, -.66f } },
     .propellers = {
       { "propeller-left", { { 3.552f, 1.562f, .269f } }, 1.f },
       { "propeller-right", { { 3.552f, -1.562f, .269f } }, 1.f },
@@ -515,6 +535,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 20.f,
     .gLimit = 3.5f,
     .crashSpeed = 3.f,
+    .wheels = { { 1.88f, 0.f, -1.96f } },
+    .skid = { { -4.81f, 0.f, -.78f } },
     .propellers = {
       { "propeller", { { -.329f, 0.f, -.104f } }, 1.f },
       { "propeller-left", { { 2.849f, 2.09f, -.112f } }, 1.f },
@@ -575,6 +597,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 20.f,
     .gLimit = 3.5f,
     .crashSpeed = 3.f,
+    .wheels = { { 3.12f, 0.f, -2.23f } },
+    .skid = { { -4.54f, 0.f, -.58f } },
     .propellers = {
       { "propeller-left", { { 1.621f, 2.155f, .249f } }, 1.f },
       { "propeller-right", { { 1.621f, -2.155f, .249f } }, -1.f },
@@ -625,6 +649,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 15.f,
     .gLimit = 3.f,
     .crashSpeed = 3.f,
+    .wheels = { { 5.23f, 0.f, -3.35f } },
+    .skid = { { -7.38f, 0.f, -1.27f } },
     .propellers = {
       { "propeller-left", { { 6.952f, 2.38f, -.245f } }, 1.f },
       { "propeller-right", { { 6.952f, -2.38f, -.245f } }, 1.f },
@@ -675,6 +701,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 50.f,
     .gLimit = 5.f,
     .crashSpeed = 4.f,
+    .wheels = { { 1.87f, 0.f, -1.48f } },
+    .skid = { { -3.28f, 0.f, -.48f } },
     .propellers = {
       { "propeller", { { .701f, 0.f, .204f } }, -1.f },
     },
@@ -725,6 +753,8 @@ static PMoveAircraft aircraft[] = {
     .yawRate = 35.f,
     .gLimit = 5.f,
     .crashSpeed = 4.f,
+    .wheels = { { 2.74f, 0.f, -1.69f } },
+    .skid = { { -2.97f, 0.f, -.58f } },
     .propellers = {
       { "propeller", { { 3.955f, 0.f, .136f } }, 1.f },
     },
@@ -783,7 +813,14 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed) {
 /**
  * @brief Adds the point to the aircraft's extremities, unless it is one already.
  */
-static void Pm_AddExtremity(PMoveAircraft *a, const Vec3 point) {
+static void Pm_AddExtremity(PMoveAircraft *a, Vec3 point) {
+
+  // nothing behind its wheels hangs below the line from them to its tail skid, the lowest point
+  // aft, though the corners of its parts' boxes do
+  if (point.x < a->wheels.x && a->wheels.x > a->skid.x) {
+    const float slope = (a->skid.z - a->wheels.z) / (a->skid.x - a->wheels.x);
+    point.z = Maxf(point.z, a->wheels.z + (point.x - a->wheels.x) * slope);
+  }
 
   for (int32_t i = 0; i < a->numExtremities; i++) {
     if (Vec3_Distance(a->extremities[i], point) < .01f) {
@@ -799,7 +836,7 @@ static void Pm_AddExtremity(PMoveAircraft *a, const Vec3 point) {
 /**
  * @brief Solves the aircraft's reach from its parts: the farthest any corner of their boxes, or any
  * of its propellers' hubs, is from its middle; and its extremities: its hubs, and the corners at its
- * wingtips, its nose and its tail.
+ * wingtips, its nose and its tail, none below the line from its wheels to its tail skid.
  */
 static void Pm_InitAircraftReach(PMoveAircraft *a) {
 
@@ -850,6 +887,7 @@ static void Pm_InitAircraft(PMoveAircraft *a) {
 
   a->liftMax = 2.f * weight / (PM_AIR_DENSITY * area * a->stallSpeed * a->stallSpeed);
   a->stallAngle = a->liftMax / PM_LIFT_SLOPE;
+  a->groundPitch = Degrees(atan2f(a->skid.z - a->wheels.z, a->wheels.x - a->skid.x));
 
   // drag times speed, the power it takes, is dragZero * q S V + dragInduced * W^2 V / (q S)
   const float qm = .5f * PM_AIR_DENSITY * a->maxSpeed * a->maxSpeed;

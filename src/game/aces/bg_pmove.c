@@ -200,9 +200,23 @@ PMoveLocals pmoveLocals;
 #define PM_FLAPS_DRAG .03f
 
 /**
- * @brief The deceleration, in metres per second squared, of an aircraft rolling on the ground.
+ * @brief The rolling resistance of an aircraft's wheels on the ground, and the drag of its tail
+ * skid while its tail is down, per the weight that its wing does not lift.
  */
-#define PM_GROUND_FRICTION 3.f
+#define PM_WHEEL_FRICTION .05f
+#define PM_SKID_FRICTION .12f
+
+/**
+ * @brief How far, in metres, below the aircraft the ground is sought, and the rate, per second, at
+ * which its tail settles onto its skid when the air over its tailplane does not hold it up.
+ */
+#define PM_GROUND_PROBE .05f
+
+/**
+ * @brief The most, in metres, that an aircraft rises in a move onto its wheels as its tail rises.
+ */
+#define PM_GROUND_RISE .5f
+#define PM_TAIL_SETTLE 3.f
 
 /**
  * @return The statistic, in thousandths, as a fraction, or `fallback` if the move has none.
@@ -380,6 +394,16 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
   Vec3 forward, right, up;
   Vec3_Vectors(pm->s.viewAngles, &forward, &right, &up);
 
+  // wings level, and the nose between level and ten degrees past the three-point attitude, its
+  // wheels and its tail skid meet the ground before anything else. Its parts' boxes are coarser
+  // than it is, their corners aft of the skid lower than its real tail, and a tail skid scraping
+  // as the aircraft rotates to fly off, or flares to land, wrecks nothing
+  const float pitch = Degrees(asinf(Clampf(forward.z, -1.f, 1.f)));
+  const float roll = Degrees(atan2f(-right.z, up.z));
+  if (pitch > -1.f && pitch < a->groundPitch + 10.f && fabsf(roll) < 5.f) {
+    return false;
+  }
+
   for (int32_t i = 0; i < a->numExtremities; i++) {
     const Vec3 e = a->extremities[i];
 
@@ -396,12 +420,24 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
 }
 
 /**
+ * @return The height, below the aircraft's middle, of the lower of its wheels and its tail skid,
+ * pitched nose up by `pitch` degrees, its wings level.
+ */
+static float Pm_GroundHeight(const PMoveAircraft *a, float pitch) {
+
+  const float s = sinf(Radians(pitch)), c = cosf(Radians(pitch));
+
+  return Minf(a->wheels.x * s + a->wheels.z * c, a->skid.x * s + a->skid.z * c);
+}
+
+/**
  * @brief Moves the aircraft along its velocity, sliding along what it strikes, slowing as it rolls
  * on the ground, and wrecked if it strikes it badly, or with its nose, a wingtip or its tail.
  */
-static void Pm_FlightClipMove(const PMoveAircraft *a) {
+static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling) {
 
   float time = pmoveLocals.time;
+  bool grounded = false;
 
   for (int32_t i = 0; i < 4 && time > 0.f; i++) {
 
@@ -439,12 +475,15 @@ static void Pm_FlightClipMove(const PMoveAircraft *a) {
 
     pm->s.velocity = Vec3_Fmaf(pm->s.velocity, Maxf(0.f, impact) * 1.001f, normal);
 
-    if (normal.z > .7f) {
-      const float speed = Vec3_Length(pm->s.velocity);
-      if (speed > 0.f) {
-        const float slowed = Maxf(0.f, speed - PM_GROUND_FRICTION * pmoveLocals.time);
-        pm->s.velocity = Vec3_Scale(pm->s.velocity, slowed / speed);
-      }
+    grounded |= normal.z > .7f;
+  }
+
+  // once in the move, however many times it touched the ground
+  if (grounded) {
+    const float speed = Vec3_Length(pm->s.velocity);
+    if (speed > 0.f) {
+      const float slowed = Maxf(0.f, speed - rolling * pmoveLocals.time);
+      pm->s.velocity = Vec3_Scale(pm->s.velocity, slowed / speed);
     }
   }
 
@@ -493,7 +532,7 @@ static void Pm_FlightMove(void) {
   // a wreck falls, and stops where it lands
   if (pm->s.flags & PMF_CRASHED) {
     pm->s.velocity = MakeVec3(0.f, 0.f, pm->s.velocity.z - pm->s.params.gravity * dt);
-    Pm_FlightClipMove(a);
+    Pm_FlightClipMove(a, 0.f);
     return;
   }
 
@@ -520,7 +559,30 @@ static void Pm_FlightMove(void) {
     beta = atan2f(Vec3_Dot(velocity, right), Vec3_Dot(velocity, forward));
   }
 
-  Pm_Stall(a, &controls, alpha, Degrees(atan2f(-right.z, up.z)));
+  // it rests on its wheels and its tail skid, the lower of them at its pitch, and on the ground
+  // its wing can not stall
+  pm->bounds.mins.z = Pm_GroundHeight(a, Degrees(asinf(Clampf(forward.z, -1.f, 1.f))));
+
+  // as its tail rises, its wheels reach lower, and it rises on them
+  if (pm->Trace(pm->s.origin, pm->s.origin, pm->bounds).startSolid) {
+    const Vec3 above = Vec3_Fmaf(pm->s.origin, PM_GROUND_RISE, Vec3_Up());
+    const CollisionTrace rise = pm->Trace(above, pm->s.origin, pm->bounds);
+    if (!rise.startSolid) {
+      pm->s.origin = rise.end;
+    }
+  }
+
+  const Vec3 below = Vec3_Fmaf(pm->s.origin, -PM_GROUND_PROBE, Vec3_Up());
+  const CollisionTrace ground = pm->Trace(pm->s.origin, below, pm->bounds);
+  const bool grounded = !ground.allSolid && ground.fraction < 1.f && ground.plane.normal.z > .7f;
+
+  if (grounded) {
+    pm->s.flags |= PMF_ON_GROUND;
+    pm->s.flags &= ~(PMF_STALLED | PMF_SPINNING | PMF_SPIN_RIGHT);
+    pm->s.time = 0;
+  } else {
+    Pm_Stall(a, &controls, alpha, Degrees(atan2f(-right.z, up.z)));
+  }
 
   const bool stalled = pm->s.flags & PMF_STALLED;
   const float flaps = a->flaps ? controls.flaps : 0.f;
@@ -534,11 +596,13 @@ static void Pm_FlightMove(void) {
   force = Vec3_Fmaf(force, thrust, forward);
 
   Vec3 liftDir = up;
+  float lifted = 0.f;
   if (speed > 1.f) {
     const float lift = Pm_LiftCoefficient(a, alpha, flaps, stalled);
 
     liftDir = Vec3_Normalize(Vec3_Subtract(up, Vec3_Scale(dir, Vec3_Dot(up, dir))));
     force = Vec3_Fmaf(force, pressure * a->wingArea * lift, liftDir);
+    lifted = pressure * a->wingArea * lift * liftDir.z;
 
     const Vec3 sideDir = Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir))));
     force = Vec3_Fmaf(force, -pressure * a->wingArea * PM_SIDE_SLOPE * beta, sideDir);
@@ -606,12 +670,29 @@ static void Pm_FlightMove(void) {
   right = Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(forward, Vec3_Dot(right, forward))));
   up = Vec3_Cross(right, forward);
 
+  // on the ground, its wheels hold its wings level, and its tail skid holds its nose up no
+  // further than its three-point attitude, where its tail settles until the air holds it up
+  float rolling = 0.f;
+  if (grounded) {
+    const float yaw = Degrees(atan2f(forward.y, forward.x));
+
+    float pitch = Degrees(asinf(Clampf(forward.z, -1.f, 1.f)));
+    pitch += (a->groundPitch - pitch) * Minf(1.f, PM_TAIL_SETTLE * (1.f - airflow) * dt);
+    pitch = Clampf(pitch, 0.f, a->groundPitch);
+
+    Vec3_Vectors(MakeVec3(-pitch, yaw, 0.f), &forward, &right, &up);
+
+    const float load = Clampf01(1.f - lifted / weight);
+    const float skid = a->groundPitch > 0.f ? pitch / a->groundPitch : 0.f;
+    rolling = pm->s.params.gravity * load * (PM_WHEEL_FRICTION + PM_SKID_FRICTION * skid);
+  }
+
   pm->s.viewAngles = Pm_Angles(forward, right, up);
   pm->angles = pm->s.viewAngles;
 
   pm->s.velocity = Vec3_Fmaf(velocity, dt / a->mass, force);
 
-  Pm_FlightClipMove(a);
+  Pm_FlightClipMove(a, rolling);
 }
 
 /**
