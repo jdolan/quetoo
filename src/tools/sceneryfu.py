@@ -29,6 +29,9 @@ from mapfile import CLIP, Entity, MapError, brush_planes, brush_vertices, fmt, l
 # the size of the grid cells by which brushes and models are found near a point
 GRID = 256.0
 
+# the length of the engine's game paths, MAX_QPATH, with their terminator
+MAX_QPATH = 64
+
 
 class SceneryError(ValueError):
   pass
@@ -324,6 +327,10 @@ def load_manifest(path: str) -> list:
     building = out[-1]
     if building.depth <= 0 or building.width <= 0:
       raise SceneryError(f"{path}: {building.name} has no footprint")
+    # the engine's game paths hold 63 characters, and a longer one is cut short and not found
+    if len(building.model) > MAX_QPATH - 1:
+      raise SceneryError(f"{path}: {building.name}'s model path is {len(building.model)} characters, past the "
+                         f"engine's {MAX_QPATH - 1}: {building.model}")
     if building.height <= 0:
       raise SceneryError(f"{path}: {building.name} has no height, which its hull needs")
     if "hull" in e:

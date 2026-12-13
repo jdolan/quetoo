@@ -255,7 +255,9 @@ class ManifestTest(unittest.TestCase):
       self.assertEqual(len(sceneryfu.load_manifest(path)), 1)
       for bad in ([], [{"model": "m.obj", "category": "house"}], [{"model": "m.obj", "footprint": [1, 1]}],
                   [{"model": "m.obj", "category": "house", "footprint": [0, 4]}],
-                  [{"model": "m.obj", "category": "house", "footprint": [4, 4]}]):
+                  [{"model": "m.obj", "category": "house", "footprint": [4, 4]}],
+                  [{"model": "models/mapobjects/buildings/farmhouse4_stone/farmhouse4_stone.obj",
+                    "category": "house", "footprint": [4, 4], "height": 5}]):
         Path(path).write_text(json.dumps(bad))
         with self.assertRaises(SceneryError):
           sceneryfu.load_manifest(path)
