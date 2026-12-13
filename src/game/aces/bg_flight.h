@@ -476,6 +476,13 @@ Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const
 Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up);
 
 /**
+ * @return The deflections of the elevator, the ailerons and the rudder that the last `Pm_Move`
+ * flew, from -1 to 1: the command's, as the auto-level and the pilot's wounds changed them, and
+ * zero if the aircraft flew none, as a wreck. Other levers are not carried.
+ */
+PMoveControls Pm_FlownControls(void);
+
+/**
  * @return The aircraft's entity data, which other clients draw and sound it by: its elevator, its
  * ailerons and its rudder, each seven signed bits of its deflection, its engine's speed, seven bits
  * of twenties of rpm, and which aircraft it is, four bits, so that clients draw the aircraft it

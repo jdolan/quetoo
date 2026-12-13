@@ -1107,6 +1107,70 @@ START_TEST(check_Aces_AircraftData) {
 } END_TEST
 
 /**
+ * @brief The deflections an aircraft flew, which the other clients draw, are the commanded ones
+ * as the pilot's wounds scale them, the auto-level's when it flies for the pilot, and none for a
+ * wreck.
+ */
+START_TEST(check_Aces_FlownControls) {
+
+  Test_Flight t;
+  Test_Launch(&t, Pm_AircraftIndex("spad7"), 40.f, 0.f, 1500.f);
+
+  t.controls.elevator = .5f;
+  t.controls.aileron = -.4f;
+  t.controls.rudder = .8f;
+  Test_Step(&t);
+
+  PMoveControls flown = Pm_FlownControls();
+  ck_assert_float_eq_tol(flown.elevator, .5f, .01f);
+  ck_assert_float_eq_tol(flown.aileron, -.4f, .01f);
+  ck_assert_float_eq_tol(flown.rudder, .8f, .01f);
+
+  // a wounded pilot works half the stick
+  t.stats[STAT_HEALTH] = (int16_t) (PM_PILOT_HEALTH * .5f);
+  Test_Step(&t);
+
+  flown = Pm_FlownControls();
+  ck_assert_float_eq_tol(flown.elevator, .25f, .01f);
+  ck_assert_float_eq_tol(flown.aileron, -.2f, .01f);
+  ck_assert_float_eq_tol(flown.rudder, .4f, .01f);
+
+  // the auto-level flies a banked aircraft's ailerons whatever the stick says
+  t.stats[STAT_HEALTH] = (int16_t) PM_PILOT_HEALTH;
+  t.pm.s.viewAngles.z = 60.f;
+  t.controls = (PMoveControls) { .throttle = 1.f, .rudder = .5f };
+  t.buttons = BUTTON_AUTO_LEVEL;
+  Test_Step(&t);
+
+  flown = Pm_FlownControls();
+  ck_assert_float_lt(flown.aileron, -.1f);
+  ck_assert_float_eq_tol(flown.rudder, 0.f, .001f);
+
+  // a wreck flies none
+  t.pm.s.flags |= PMF_CRASHED;
+  t.controls.elevator = 1.f;
+  Test_Step(&t);
+
+  flown = Pm_FlownControls();
+  ck_assert_float_eq(flown.elevator, 0.f);
+  ck_assert_float_eq(flown.aileron, 0.f);
+  ck_assert_float_eq(flown.rudder, 0.f);
+
+  // and what is packed is what was flown
+  t.pm.s.flags &= ~PMF_CRASHED;
+  t.buttons = 0;
+  t.controls = (PMoveControls) { .throttle = 1.f, .elevator = -1.f };
+  Test_Step(&t);
+  flown = Pm_FlownControls();
+
+  PMoveControls unpacked;
+  float rpm;
+  int32_t aircraft;
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&flown, 0.f, 2), &unpacked, &rpm, &aircraft);
+  ck_assert_float_eq_tol(unpacked.elevator, -1.f, .01f);
+} END_TEST
+
+/**
  * @brief In team play each side flies its own aircraft, every aircraft has a side and a title, and
  * only bots fly the bombers made for them.
  */
@@ -1144,7 +1208,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_set_timeout(tcase, 60);
 
   tcase_add_test(tcase, check_Aces_Controls);
-  tcase_add_test(tcase, check_Aces_AircraftData);
+  tcase_add_test(tcase, check_Aces_AircraftData);  tcase_add_test(tcase, check_Aces_FlownControls);
+
   tcase_add_test(tcase, check_Aces_AircraftAllowed);
   tcase_add_test(tcase, check_Aces_EngineOverspeeds);
   tcase_add_test(tcase, check_Aces_MaxSpeed);

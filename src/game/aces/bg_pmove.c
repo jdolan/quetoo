@@ -108,6 +108,12 @@ PMove *pm;
 PMoveLocals pmoveLocals;
 
 /**
+ * @brief The deflections the last move flew, which are not the command's: the auto-level works the
+ * stick and rudder for a pilot who engages it, and a wounded pilot works less of them.
+ */
+static PMoveControls flownControls;
+
+/**
  * @brief The rate, per second, at which the nose turns into the airflow, and to the sideslip the
  * rudder holds it at.
  */
@@ -912,6 +918,11 @@ static void Pm_FlightMove(void) {
   if (pm->s.type != PM_DEAD) {
     Pm_AutoLevel(a, &controls, right, up, alphaUp);
   }
+  flownControls = (PMoveControls) {
+    .elevator = controls.elevator * pilot,
+    .aileron = controls.aileron * pilot,
+    .rudder = controls.rudder * pilot,
+  };
   const float elevator = controls.elevator * authority * pilot * Pm_Stat(STAT_ELEVATOR, 1.f);
   const float aileron = controls.aileron * authority * pilot * Mixf(1.f, .4f, stall) * Pm_Stat(STAT_AILERONS, 1.f);
   const float rudder = controls.rudder * authority * pilot * Pm_Stat(STAT_RUDDER, 1.f);
@@ -1072,11 +1083,20 @@ static void Pm_Init(void) {
 }
 
 /**
+ * @see bg_flight.h
+ */
+PMoveControls Pm_FlownControls(void) {
+  return flownControls;
+}
+
+/**
  * @brief Called by the game and the client game to update the player's
  * authoritative or predicted movement state, respectively.
  */
 void Pm_Move(PMove *move) {
   pm = move;
+
+  flownControls = (PMoveControls) { 0 };
 
   Pm_Init();
 

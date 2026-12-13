@@ -680,7 +680,9 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
 
-  ent->s.data = Pm_PackAircraftData(&controls, s->rpm, s->index);
+  // what was flown, not what was commanded: the auto-level and the pilot's wounds changed it
+  const PMoveControls flown = Pm_FlownControls();
+  ent->s.data = Pm_PackAircraftData(&flown, s->rpm, s->index);
 
   ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE);
   if (s->fire) {
