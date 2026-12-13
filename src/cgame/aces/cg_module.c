@@ -61,7 +61,7 @@ static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT], *propellerModels[CG_M
 
 /**
  * @brief The bullets in flight that the client game draws, the spacing, in metres, of the smoke a
- * bullet leaves, and the length, in metres, of a tracer's streak.
+ * bullet leaves, and the length, in metres, of its tracer's streak.
  */
 #define CG_MAX_BULLETS 512
 #define CG_BULLET_SMOKE 10.f
@@ -74,7 +74,6 @@ typedef struct {
   Vec3 muzzle, origin, velocity;
   uint32_t time, stepped;
   float smoke;
-  bool tracer;
 } CGameBullet;
 
 static CGameBullet bullets[CG_MAX_BULLETS];
@@ -410,7 +409,7 @@ static void Cg_EngineTrail(ClientEntity *ent, const Vec3 engine) {
  * @brief A gun's flash and its report, and the bullet it fires, which the client game moves as the
  * game does.
  */
-static void Cg_Gunfire(const ClientEntity *ent, const Vec3 muzzle, const Vec3 velocity, bool tracer) {
+static void Cg_Gunfire(const ClientEntity *ent, const Vec3 muzzle, const Vec3 velocity) {
 
   const Vec3 dir = Vec3_Normalize(velocity);
 
@@ -448,14 +447,13 @@ static void Cg_Gunfire(const ClientEntity *ent, const Vec3 muzzle, const Vec3 ve
     .velocity = velocity,
     .time = cgi.client->unclampedTime,
     .stepped = cgi.client->unclampedTime,
-    .tracer = tracer,
   };
 }
 
 /**
- * @brief Moves the bullets in flight, and draws their trails: faint smoke behind each, and a
- * burning streak behind a tracer, whose head glows large enough to be seen far off. A bullet that
- * strikes the world, or is spent, is done.
+ * @brief Moves the bullets in flight, and draws their trails: each is a tracer, a burning streak
+ * whose head glows large enough to be seen far off, and leaves faint smoke. A bullet that strikes
+ * the world, or is spent, is done.
  */
 static void Cg_AddBullets(void) {
 
@@ -486,25 +484,23 @@ static void Cg_AddBullets(void) {
       });
     }
 
-    if (b->tracer) {
-      const float distance = Vec3_Distance(tr.end, cgi.view->origin);
-      const Vec3 color = MakeVec3(1.f, .45f, .15f);
+    const float distance = Vec3_Distance(tr.end, cgi.view->origin);
+    const Vec3 color = MakeVec3(1.f, .45f, .15f);
 
-      cgi.AddBeam(cgi.view, &(RenderBeam) {
-        .start = tr.end,
-        .end = Vec3_Fmaf(tr.end, -Minf(CG_TRACER_LENGTH, Vec3_Distance(tr.end, b->muzzle)), dir),
-        .size = Maxf(.08f, distance * .0015f),
-        .image = cgameMedia.beams.tracer,
-        .color = color,
-      });
+    cgi.AddBeam(cgi.view, &(RenderBeam) {
+      .start = tr.end,
+      .end = Vec3_Fmaf(tr.end, -Minf(CG_TRACER_LENGTH, Vec3_Distance(tr.end, b->muzzle)), dir),
+      .size = Maxf(.08f, distance * .0015f),
+      .image = cgameMedia.beams.tracer,
+      .color = color,
+    });
 
-      cgi.AddSprite(cgi.view, &(RenderSprite) {
-        .media = (RenderMedia *) cgameMedia.sprites.explosionGlow,
-        .origin = tr.end,
-        .size = Maxf(.6f, distance * .008f),
-        .color = color,
-      });
-    }
+    cgi.AddSprite(cgi.view, &(RenderSprite) {
+      .media = (RenderMedia *) cgameMedia.sprites.explosionGlow,
+      .origin = tr.end,
+      .size = Maxf(.6f, distance * .008f),
+      .color = color,
+    });
 
     if (done) {
       bullets[i--] = bullets[--numBullets];
@@ -615,12 +611,11 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
       const int32_t entity = cgi.ReadShort();
       const Vec3 muzzle = cgi.ReadPosition();
       const Vec3 velocity = cgi.ReadPosition();
-      const bool tracer = cgi.ReadByte();
       if (entity < 0 || entity >= MAX_ENTITIES) {
         Cg_Warn("Bad entity %d\n", entity);
         return true;
       }
-      Cg_Gunfire(&cgi.client->entities[entity], muzzle, velocity, tracer);
+      Cg_Gunfire(&cgi.client->entities[entity], muzzle, velocity);
       break;
     }
     case AE_HIT: {

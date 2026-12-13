@@ -87,14 +87,13 @@
 
 /**
  * @brief The guns: each bullet's damage, their spread in radians, which is about a third of a
- * degree, their interval in milliseconds, which is 450 bullets a minute, the bullets each carries,
- * and how many of an aircraft's bullets are loaded to each tracer.
+ * degree, their interval in milliseconds, which is 450 bullets a minute, and the bullets each
+ * carries.
  */
 #define G_GUN_DAMAGE 10
 #define G_GUN_SPREAD .006f
 #define G_GUN_INTERVAL 133
 #define G_GUN_BULLETS 500
-#define G_GUN_TRACER 4
 
 /**
  * @brief The flare pistol: its flares' speed, their drag, per metre, which lets one fall at no
@@ -138,11 +137,6 @@ typedef struct {
   bool fire;
   GameEntity *arsonist;
   float burns;
-
-  /**
-   * @brief The bullets its guns have fired, of which every G_GUN_TRACER-th is a tracer.
-   */
-  int32_t bullets;
 } GameAircraftState;
 
 static GameAircraftState aircraft[MAX_CLIENTS];
@@ -635,15 +629,11 @@ static void G_BulletThink(GameEntity *ent) {
  */
 static void G_FireBullet(GameClient *cl, const Vec3 muzzle, const Vec3 dir) {
 
-  GameAircraftState *s = &aircraft[cl->ps.client];
-
   Vec3 right, up;
   Vec3_Vectors(Vec3_Euler(dir), NULL, &right, &up);
 
   Vec3 spread = Vec3_Fmaf(dir, RandomRangef(-G_GUN_SPREAD, G_GUN_SPREAD), right);
   spread = Vec3_Normalize(Vec3_Fmaf(spread, RandomRangef(-G_GUN_SPREAD, G_GUN_SPREAD), up));
-
-  const bool tracer = (s->bullets++ % G_GUN_TRACER) == 0;
 
   GameEntity *bullet = G_AllocEntity(__func__);
 
@@ -659,7 +649,6 @@ static void G_FireBullet(GameClient *cl, const Vec3 muzzle, const Vec3 dir) {
   gi.WriteShort(cl->entity->s.number);
   gi.WritePosition(muzzle);
   gi.WritePosition(bullet->velocity);
-  gi.WriteByte(tracer);
   gi.Multicast(muzzle, MULTICAST_PHS);
 }
 

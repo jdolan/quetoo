@@ -10,10 +10,6 @@
       "identifier": "layout",
       "subviews": [
         {
-          "class": "CrosshairView",
-          "identifier": "crosshair"
-        },
-        {
           "class": "View",
           "identifier": "centerPrintAnchor",
           "subviews": [

@@ -79,7 +79,7 @@ typedef enum {
  * in metres, where the common ones are drawn to a player's.
  */
 typedef enum {
-  AE_GUNFIRE, // [short] entity, [position] muzzle, [position] the bullet's velocity, [byte] true if it is a tracer
+  AE_GUNFIRE, // [short] entity, [position] muzzle, [position] the bullet's velocity
   AE_HIT, // [position] point, [dir] normal: a bullet striking the world or an aircraft
   AE_BURST, // [position] origin: a bomb bursting
 } GameAircraftEffect;
