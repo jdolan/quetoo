@@ -87,8 +87,7 @@ static int32_t numBullets;
 
 /**
  * @brief A loop of an engine running, and how the engine's speed pitches it: `offset` plus `factor`
- * times its rpm, from `min` to `max`, as FlightGear's sound configuration for the aircraft
- * pitches it.
+ * times its rpm, from `min` to `max`. The docs of each aircraft's sounds say where it comes from.
  */
 typedef struct {
   const char *sample;
@@ -114,7 +113,7 @@ static const CGameEngineSound engineSounds[] = {
   },
   {
     .aircraft = "dr1",
-    .running = { "aircraft/dr1/engine", .4f, .0004f, .4f, 1.2f },
+    .running = { "aircraft/dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f },
   },
 };
 
