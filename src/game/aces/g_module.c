@@ -56,6 +56,36 @@
 #define G_ROTARY_FUEL .55f
 
 /**
+ * @brief The health that each point of a bullet's damage takes from the engine, and from a control
+ * surface it strikes.
+ */
+#define G_ENGINE_DAMAGE .004f
+#define G_SURFACE_DAMAGE .01f
+
+/**
+ * @brief The chance that a bullet striking the engine sets it alight.
+ */
+#define G_FIRE_CHANCE .05f
+
+/**
+ * @brief What a burning engine loses of its health each second, and its pilot of theirs.
+ */
+#define G_FIRE_WEAR .03f
+#define G_FIRE_BURN 5.f
+
+/**
+ * @brief The chance each second that a dive past this fraction of the never-exceed speed blows the
+ * fire out.
+ */
+#define G_FIRE_BLOWOUT .5f
+#define G_FIRE_BLOWOUT_SPEED .85f
+
+/**
+ * @brief The engine's health below which it smokes.
+ */
+#define G_ENGINE_SMOKE .5f
+
+/**
  * @brief The condition of the aircraft a client flies, which the server keeps, and sends in the
  * statistics.
  */
@@ -67,6 +97,14 @@ typedef struct {
   float elevator, ailerons, rudder;
   float fuel;
   float power;
+
+  /**
+   * @brief True while the engine burns, the entity that set it alight, and the burns its pilot has
+   * taken that do not yet add up to a point of damage.
+   */
+  bool fire;
+  GameEntity *arsonist;
+  float burns;
 } GameAircraftState;
 
 static GameAircraftState aircraft[MAX_CLIENTS];
@@ -76,6 +114,7 @@ static struct {
   GamePrepareSpawnHook PrepareSpawn;
   GameClientDidMoveHook ClientDidMove;
   GameWriteStatsHook WriteStats;
+  GameLocateDamageHook LocateDamage;
 } previous;
 
 static bool installed;
@@ -140,6 +179,9 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   s->elevator = s->ailerons = s->rudder = 1.f;
   s->fuel = a->fuel;
   s->power = 1.f;
+  s->fire = false;
+  s->arsonist = NULL;
+  s->burns = 0.f;
 }
 
 /**
@@ -247,6 +289,51 @@ static void G_RunAirframe(GameClient *cl, GameAircraftState *s, float dt) {
 }
 
 /**
+ * @brief Burns the engine, and its pilot, until a fast enough dive blows the fire out. The burns are
+ * credited to whoever set it alight.
+ */
+static void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
+
+  if (!s->fire) {
+    return;
+  }
+
+  GameEntity *ent = cl->entity;
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  s->engine = Maxf(0.f, s->engine - G_FIRE_WEAR * dt);
+
+  if (Vec3_Length(ent->velocity) > G_FIRE_BLOWOUT_SPEED * a->vne && Randomf() < G_FIRE_BLOWOUT * dt) {
+    s->fire = false;
+    return;
+  }
+
+  if (ent->dead) {
+    return;
+  }
+
+  s->burns += G_FIRE_BURN * dt;
+  if (s->burns < 1.f) {
+    return;
+  }
+
+  const int32_t damage = (int32_t) s->burns;
+  s->burns -= damage;
+
+  GameEntity *arsonist = s->arsonist && s->arsonist->inUse ? s->arsonist : NULL;
+
+  G_Damage(&(GameDamage) {
+    .target = ent,
+    .attacker = arsonist,
+    .dir = Vec3_Up(),
+    .point = ent->s.origin,
+    .damage = damage,
+    .flags = DMG_NO_ARMOR,
+    .mod = MOD_FIREBALL,
+  });
+}
+
+/**
  * @brief Runs the client's aircraft for the command they flew, and kills a pilot who crashed it.
  */
 static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
@@ -266,6 +353,14 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   G_RunEngine(cl, s, &controls, dt);
   G_RunAirframe(cl, s, dt);
+  G_RunFire(cl, s, dt);
+
+  ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE);
+  if (s->fire) {
+    ent->s.effects |= EF_ENGINE_FIRE;
+  } else if (s->engine < G_ENGINE_SMOKE) {
+    ent->s.effects |= EF_ENGINE_SMOKE;
+  }
 
   if ((cl->ps.pmState.flags & PMF_CRASHED) && !ent->dead) {
     G_Damage(&(GameDamage) {
@@ -296,6 +391,86 @@ static void G_WriteStats_Aces(GameClient *cl) {
   cl->ps.stats[STAT_ELEVATOR] = (int16_t) lroundf(s->elevator * 1000.f);
   cl->ps.stats[STAT_AILERONS] = (int16_t) lroundf(s->ailerons * 1000.f);
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
+  cl->ps.stats[STAT_ENGINE_FIRE] = s->fire;
+}
+
+/**
+ * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes one of its parts:
+ * the pilot takes its damage, and the engine and the control surfaces their own, and a hole in the
+ * fabric is only a hole. A bullet through the gaps between them strikes nothing at all. Anything
+ * else, a blast or a fire, reaches the pilot.
+ */
+static void G_LocateDamage_Aces(GameDamage *dmg) {
+
+  previous.LocateDamage(dmg);
+
+  GameClient *cl = dmg->target->client;
+  if (!cl || cl->ps.pmState.type != PM_NORMAL) {
+    return;
+  }
+
+  dmg->knockback = 0;
+
+  if (!(dmg->flags & DMG_BULLET)) {
+    return;
+  }
+
+  GameAircraftState *s = &aircraft[cl->ps.client];
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  // the fuselage and the wings enclose the parts, and are struck only where no part is
+  Box3 parts[MAX_AIRCRAFT_HIT_BOXES], airframe[MAX_AIRCRAFT_HIT_BOXES];
+  PMoveZone zones[MAX_AIRCRAFT_HIT_BOXES];
+  int32_t numParts = 0, numAirframe = 0;
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_AIRFRAME) {
+      airframe[numAirframe++] = a->hitBoxes[i];
+    } else {
+      parts[numParts] = a->hitBoxes[i];
+      zones[numParts++] = a->hitZones[i];
+    }
+  }
+
+  PMoveZone zone;
+
+  const int32_t part = G_HitBox(dmg->target, dmg->point, dmg->dir, parts, numParts);
+  if (part != -1) {
+    zone = zones[part];
+  } else if (G_HitBox(dmg->target, dmg->point, dmg->dir, airframe, numAirframe) != -1) {
+    zone = PM_ZONE_AIRFRAME;
+  } else {
+    dmg->damage = 0;
+    return;
+  }
+
+  const float damage = dmg->damage;
+
+  switch (zone) {
+    case PM_ZONE_PILOT:
+      return;
+    case PM_ZONE_ENGINE:
+      s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
+      if (!s->fire && Randomf() < G_FIRE_CHANCE) {
+        s->fire = true;
+        s->arsonist = dmg->attacker;
+      }
+      break;
+    case PM_ZONE_ELEVATOR:
+      s->elevator = Maxf(0.f, s->elevator - damage * G_SURFACE_DAMAGE);
+      break;
+    case PM_ZONE_AILERONS:
+      s->ailerons = Maxf(0.f, s->ailerons - damage * G_SURFACE_DAMAGE);
+      break;
+    case PM_ZONE_RUDDER:
+      s->rudder = Maxf(0.f, s->rudder - damage * G_SURFACE_DAMAGE);
+      break;
+    case PM_ZONE_AIRFRAME:
+      break;
+  }
+
+  G_SpawnDamage(TE_BULLET, dmg->point, dmg->normal, dmg->damage);
+  dmg->damage = 0;
 }
 
 /**
@@ -326,6 +501,9 @@ void G_Module_Init(void) {
 
     previous.WriteStats = G_WriteStats;
     G_WriteStats = G_WriteStats_Aces;
+
+    previous.LocateDamage = G_LocateDamage;
+    G_LocateDamage = G_LocateDamage_Aces;
 
     G_ClientWorldAngles = G_ClientWorldAngles_Aces;
   }

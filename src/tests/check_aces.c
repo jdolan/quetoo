@@ -56,6 +56,25 @@ static CollisionTrace Test_Trace(const Vec3 start, const Vec3 end, const Box3 bo
 }
 
 /**
+ * @brief A field: nothing but the ground at z = 0.
+ */
+static CollisionTrace Test_TraceField(const Vec3 start, const Vec3 end, const Box3 bounds) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+
+  const float from = start.z + bounds.mins.z;
+  const float to = end.z + bounds.mins.z;
+
+  if (to < 0.f && from >= 0.f) {
+    trace.fraction = from / (from - to);
+    trace.end = Vec3_Mix(start, end, trace.fraction);
+    trace.plane.normal = Vec3_Up();
+  }
+
+  return trace;
+}
+
+/**
  * @brief Puts the aircraft in the air at the speed, along its nose.
  */
 static void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float altitude) {
@@ -388,6 +407,44 @@ START_TEST(check_Aces_Controls) {
 } END_TEST
 
 /**
+ * @brief Sets the aircraft down on a field, at the speed, the sink and the roll, and reports whether
+ * it crashed.
+ */
+static bool Test_Landing(int32_t index, float sink, float roll) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, 0.f, 0.f, 0.f);
+
+  t.pm.Trace = Test_TraceField;
+  t.pm.bounds = t.aircraft->bounds;
+  t.pm.s.params.bounds = t.aircraft->bounds;
+  t.pm.s.origin.z = -t.aircraft->bounds.mins.z + .5f;
+  t.pm.s.viewAngles = MakeVec3(-5.f, 0.f, roll);
+  t.pm.s.velocity = MakeVec3(1.2f * t.aircraft->stallSpeed, 0.f, -sink);
+  t.controls.throttle = 0.f;
+
+  for (int32_t j = 0; j < 1000 / TEST_MSEC; j++) {
+    Test_Step(&t);
+  }
+
+  return t.pm.s.flags & PMF_CRASHED;
+}
+
+/**
+ * @brief A landing wings level, gently, survives; one too hard, or banked, crashes.
+ */
+START_TEST(check_Aces_Landing) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    ck_assert(!Test_Landing(i, .5f * a->crashSpeed, 0.f));
+    ck_assert(Test_Landing(i, 2.f * a->crashSpeed, 0.f));
+    ck_assert(Test_Landing(i, .5f * a->crashSpeed, 45.f));
+  }
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -407,6 +464,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_RollRate);
   tcase_add_test(tcase, check_Aces_HandsOff);
   tcase_add_test(tcase, check_Aces_ElevatorShotAway);
+  tcase_add_test(tcase, check_Aces_Landing);
 
   Suite *suite = suite_create("check_aces");
   suite_add_tcase(suite, tcase);

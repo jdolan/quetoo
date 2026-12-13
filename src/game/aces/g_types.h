@@ -387,6 +387,8 @@ typedef enum {
 #define EF_CORPSE          (EF_GAME << 4) // to differentiate own corpse from self
 #define EF_SPAWN_PROTECTION (EF_GAME << 5) // yellow shell
 #define EF_QUAD            (EF_GAME << 6) // blue-green shell
+#define EF_ENGINE_SMOKE    (EF_GAME << 7) // an aircraft's engine smokes, worn or damaged
+#define EF_ENGINE_FIRE     (EF_GAME << 8) // an aircraft's engine burns
 #define EF_DESPAWN         (EF_GAME << 11) // translucent
 #define EF_LIGHT           (EF_GAME << 12) // colored light
 #define EF_LIGHT_PULSE     (EF_GAME << 13) // pulse EF_LIGHT radius

@@ -52,6 +52,11 @@ static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT], *propellerModels[CG_M
 #define CG_PROPELLER_SPEED 3600.f
 
 /**
+ * @brief The interval, in milliseconds, at which a smoking or burning engine leaves its trail.
+ */
+#define CG_ENGINE_TRAIL_INTERVAL 40
+
+/**
  * @brief The chase camera's place, behind and above the aircraft, in metres.
  */
 #define CG_CHASE_DISTANCE 14.f
@@ -269,6 +274,49 @@ static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
 }
 
 /**
+ * @brief Trails smoke behind an engine that is worn or damaged, and flames and black smoke behind
+ * one that burns, from just behind its propeller.
+ */
+static void Cg_EngineTrail(ClientEntity *ent, const Vec3 engine) {
+
+  if (!(ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE))) {
+    return;
+  }
+
+  if (ent->timestamp > cgi.client->unclampedTime) {
+    return;
+  }
+
+  ent->timestamp = cgi.client->unclampedTime + CG_ENGINE_TRAIL_INTERVAL;
+
+  const bool fire = ent->current.effects & EF_ENGINE_FIRE;
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = Vec3_Add(engine, Vec3_RandomRange(-.3f, .3f)),
+    .velocity = Vec3_RandomRange(-.5f, .5f),
+    .acceleration.z = .5f,
+    .lifetime = 3000 + Randomf() * 1000,
+    .size = RandomRangef(1.f, 1.5f),
+    .sizeVelocity = 2.f,
+    .rotationVelocity = RandomRangef(-.5f, .5f),
+    .color = fire ? MakeVec3(.08f, .08f, .08f) : MakeVec3(.45f, .45f, .45f),
+  });
+
+  if (fire) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.flame,
+      .origin = Vec3_Add(engine, Vec3_RandomRange(-.2f, .2f)),
+      .velocity = Vec3_RandomRange(-.5f, .5f),
+      .lifetime = 300 + Randomf() * 200,
+      .size = RandomRangef(.8f, 1.6f),
+      .sizeVelocity = -1.f,
+      .color = ColorHSV(RandomRangef(20.f, 45.f), 1.f, 1.f).vec3,
+    });
+  }
+}
+
+/**
  * @brief Presents a player as the aircraft they fly, at the angles it flies at, with its propeller
  * spinning. Our own is where we are predicted to be, and is not drawn around the cockpit.
  */
@@ -315,9 +363,17 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   cgi.AddEntity(cgi.view, &e);
 
+  Vec3 forward, right, up;
+  Vec3_Vectors(e.angles, &forward, &right, &up);
+
+  // the engine sits just behind the propeller's hub
+  Vec3 engine = Vec3_Fmaf(e.origin, a->hub.x - .8f, forward);
+  engine = Vec3_Fmaf(engine, -a->hub.y, right);
+  engine = Vec3_Fmaf(engine, a->hub.z, up);
+
+  Cg_EngineTrail(ent, engine);
+
   if (propellerModels[index]) {
-    Vec3 forward, right, up;
-    Vec3_Vectors(e.angles, &forward, &right, &up);
 
     e.model = propellerModels[index];
     e.origin = Vec3_Fmaf(e.origin, a->hub.x, forward);
