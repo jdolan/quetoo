@@ -76,10 +76,10 @@ static void Sv_WriteEntities(ServerClientFrame *from, ServerClientFrame *to, Net
     }
 
     if (newNum > oldNum) { // the old entity isn't present in the new message
-      const int16_t bits = U_REMOVE;
+      const uint32_t bits = U_REMOVE;
 
       Net_WriteShort(msg, oldNum);
-      Net_WriteShort(msg, bits);
+      Net_WriteLong(msg, bits);
 
       oldIndex++;
       continue;
