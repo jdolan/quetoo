@@ -117,6 +117,7 @@ void Cg_PredictMovement(const Vector *cmds) {
   // copy current state to into the move
   PMove pm = {};
   pm.s = cgi.client->frame.ps.pmState;
+  pm.stats = cgi.client->frame.ps.stats;
 
   pm.ground = pr->ground;
 #if defined(G_HOOK)

@@ -2202,6 +2202,7 @@ static void G_ClientMove(GameClient *cl, PMoveCmd *cmd) {
 
   pm.cmd = *cmd;
   pm.ground = ent->ground;
+  pm.stats = cl->ps.stats;
 
   pm.PointContents = gi.PointContents;
   pm.BoxContents = gi.BoxContents;

@@ -201,6 +201,10 @@ typedef struct {
 
   CollisionTrace ground; // (in / out)
 
+  // the player's statistics, which a module's movement may read, such as an aircraft's engine,
+  // or NULL (in)
+  const int16_t *stats;
+
   int32_t waterType; // water type and level (out)
   PMoveWaterLevel waterLevel;
 
