@@ -1676,9 +1676,17 @@ static void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd) {
  */
 void G_Module_Init(void) {
 
-  // the war's two sides fly for the first two teams, each from its own end of a map
-  Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
-  Str_Copy(gameTeamList[TEAM_BLUE].name, "Central Powers", sizeof(gameTeamList[TEAM_BLUE].name));
+  // the war's two sides fly for the first two teams, each from its own end of a map: the Entente
+  // in blue, and the Central Powers in red, whatever the teams are called elsewhere
+  GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+
+  Str_Copy(entente->name, "Entente", sizeof(entente->name));
+  entente->color = TEAM_COLOR_BLUE;
+  entente->shirt = entente->pants = entente->helmet = Color4f(0.f, 0.f, 1.f, 1.f);
+
+  Str_Copy(central->name, "Central Powers", sizeof(central->name));
+  central->color = TEAM_COLOR_RED;
+  central->shirt = central->pants = central->helmet = Color4f(1.f, 0.f, 0.f, 1.f);
 
   // G_Init runs on every server initialization, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.
