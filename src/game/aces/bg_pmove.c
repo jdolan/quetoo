@@ -152,6 +152,12 @@ PMoveLocals pmoveLocals;
 #define PM_SPIN_TIME 1500
 
 /**
+ * @brief The angle of attack, in radians, at which a developed spin holds the nose, far past the
+ * stall, where the wing's drag slows the fall and turns it straight down.
+ */
+#define PM_SPIN_ALPHA .7f
+
+/**
  * @brief The angle of attack, in radians, at which the tailplane holds the nose, hands off.
  */
 #define PM_TRIM_ANGLE .07f
@@ -179,7 +185,7 @@ PMoveLocals pmoveLocals;
 /**
  * @brief The drag coefficient per sin^2 of the angle of attack of a stalled wing.
  */
-#define PM_STALL_DRAG 1.2f
+#define PM_STALL_DRAG 2.f
 
 /**
  * @brief What the flaps add, fully down, to the lift and the drag coefficients.
@@ -222,7 +228,8 @@ static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps
  * on there, and flies it again when eased well below it. A stall with the rudder, the aileron or
  * the bank to one side spins the aircraft, toward the wing the rudder retreats, the aileron lowers,
  * or the bank lowers, which stalls the deeper, as the wing stalls. The spin develops, and the
- * rudder held against it unwinds it; until it does, the wing stays stalled. The movement's time
+ * rudder held against it unwinds it, which gives the elevator back the nose. A wing that flies
+ * again can not autorotate, so the spin ends there, and the stall with it. The movement's time
  * counts the wing past its stalling angle, then the stall, and then the spin's development.
  */
 static void Pm_Stall(const PMoveAircraft *a, const PMoveControls *controls, float alpha, float roll) {
@@ -231,6 +238,12 @@ static void Pm_Stall(const PMoveAircraft *a, const PMoveControls *controls, floa
   const float angle = fabsf(alpha);
 
   if (pm->s.flags & PMF_SPINNING) {
+    if (angle < PM_STALL_RECOVERY * a->stallAngle) {
+      pm->s.flags &= ~(PMF_SPINNING | PMF_SPIN_RIGHT | PMF_STALLED);
+      pm->s.time = 0;
+      return;
+    }
+
     const float direction = (pm->s.flags & PMF_SPIN_RIGHT) ? 1.f : -1.f;
     const float against = Clampf(-direction * controls->rudder * Pm_Stat(STAT_RUDDER, 1.f), 0.f, 1.f);
 
@@ -534,9 +547,10 @@ static void Pm_FlightMove(void) {
 
   float alphaCommand = PM_TRIM_ANGLE + elevator * (elevator > 0.f ? alphaUp - PM_TRIM_ANGLE : PM_TRIM_ANGLE - alphaDown);
 
-  // a spinning aircraft holds its own nose up, past the stall, whatever the elevator does
+  // a spinning aircraft holds its own nose up, as far as the spin has developed, whatever the
+  // elevator does; the rudder against the spin unwinds it, and gives the elevator the nose back
   if (pm->s.flags & PMF_SPINNING) {
-    alphaCommand = Maxf(alphaCommand, PM_ELEVATOR_STALL * a->stallAngle);
+    alphaCommand = Maxf(alphaCommand, PM_SPIN_ALPHA * pm->s.time / (float) PM_SPIN_TIME);
   }
 
   const float pitchMax = Radians(a->pitchRate);

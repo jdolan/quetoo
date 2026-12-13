@@ -651,6 +651,74 @@ START_TEST(check_Aces_SpinShortCommands) {
 } END_TEST
 
 /**
+ * @brief The stick forward alone does not recover a developed spin: the spin holds the nose up.
+ * With the rudder full against it as well, each aircraft unwinds and flies again, and pulls out of
+ * the dive without spinning again, though its pilot holds the rudder against the spin for a second
+ * after it stops, as pilots do.
+ */
+START_TEST(check_Aces_SpinRecovery) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Launch(&t, i, .85f * Pm_Aircraft(i)->maxSpeed, 0.f, 3000.f);
+    t.controls.elevator = 1.f;
+    t.controls.rudder = .5f;
+
+    for (int32_t j = 0; j < 10 * 1000 / TEST_MSEC && !(t.pm.s.flags & PMF_SPINNING); j++) {
+      Test_Step(&t);
+    }
+
+    for (int32_t j = 0; j < 3 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    ck_assert(t.pm.s.flags & PMF_SPINNING);
+
+    // the stick forward, the rudder still with the spin
+    t.controls.elevator = -1.f;
+    for (int32_t j = 0; j < 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    ck_assert(t.pm.s.flags & PMF_SPINNING);
+
+    // and now the rudder full against it
+    const float against = (t.pm.s.flags & PMF_SPIN_RIGHT) ? -1.f : 1.f;
+    t.controls.rudder = against;
+
+    int32_t j;
+    for (j = 0; j < 5 * 1000 / TEST_MSEC && (t.pm.s.flags & (PMF_SPINNING | PMF_STALLED)); j++) {
+      Test_Step(&t);
+    }
+
+    ck_assert(!(t.pm.s.flags & (PMF_SPINNING | PMF_STALLED)));
+    const float recovered = j * TEST_MSEC / 1000.f;
+
+    for (j = 0; j < 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+      ck_assert(!(t.pm.s.flags & PMF_SPINNING));
+    }
+
+    // the rudder centred, and the stick back to pull out of the dive
+    t.controls.rudder = 0.f;
+    t.controls.elevator = .6f;
+
+    float pitch = -90.f;
+    for (j = 0; j < 8 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+      ck_assert(!(t.pm.s.flags & PMF_SPINNING));
+      pitch = Maxf(pitch, -t.pm.s.viewAngles.x);
+    }
+
+    printf("%s: flies again %.1f s after the rudder goes against the spin, and pulls out to %.0f degrees\n",
+           t.aircraft->name, recovered, pitch);
+
+    ck_assert_float_lt(recovered, 2.f);
+    ck_assert_float_gt(pitch, 0.f);
+  }
+} END_TEST
+
+/**
  * @brief Banked steeply a little above the ground, each aircraft strikes it with a wingtip, though
  * its box is clear of the ground, and is wrecked.
  */
@@ -714,6 +782,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_SnapPull);
   tcase_add_test(tcase, check_Aces_Spin);
   tcase_add_test(tcase, check_Aces_SpinShortCommands);
+  tcase_add_test(tcase, check_Aces_SpinRecovery);
   tcase_add_test(tcase, check_Aces_StallsInAClimb);
   tcase_add_test(tcase, check_Aces_RollRate);
   tcase_add_test(tcase, check_Aces_Rudder);
