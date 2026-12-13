@@ -237,7 +237,7 @@ static void Cg_Init(void) {
   cg_skin = cgi.AddCvar("skin", "enforcer/default", CVAR_USER_INFO | CVAR_ARCHIVE, "Your player model and skin.");
   cg_skin->Autocomplete = Cg_SkinAutocomplete_f;
 
-  cgi.AddCvar("team", "", CVAR_USER_INFO, "The team you play for, by its name, in team play. Empty, the server assigns you one, or you spectate until you choose.");
+  cgi.AddCvar("team", "", CVAR_USER_INFO | CVAR_ARCHIVE, "The team you play for, by its name, in team play. Empty, the server assigns you one, or you spectate until you choose.");
 
   editor = cgi.GetCvar("editor");
 
