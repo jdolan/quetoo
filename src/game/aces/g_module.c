@@ -83,6 +83,14 @@
 #define G_FIRE_CHANCE .05f
 
 /**
+ * @brief How much of the airframe a point of a bullet's damage breaks, so that ten hits on the wings
+ * and the fuselage break it up; and how long, in milliseconds, after it is last hit, an aircraft's
+ * crash is credited to the one that hit it.
+ */
+#define G_AIRFRAME_DAMAGE .01f
+#define G_CREDIT_MILLIS 15000
+
+/**
  * @brief What a burning engine loses of its health each second, and its pilot of theirs.
  */
 #define G_FIRE_WEAR .03f
@@ -152,6 +160,14 @@ typedef struct {
   bool fire;
   GameEntity *arsonist;
   float burns;
+
+  /**
+   * @brief What is left of the airframe, its wings and fuselage, from 1, whole, to 0, broken up; and
+   * the last aircraft to hit it, and when, which a crash soon after is credited to.
+   */
+  float airframe;
+  GameEntity *attacker;
+  uint32_t attacked;
 } GameAircraftState;
 
 static GameAircraftState aircraft[MAX_CLIENTS];
@@ -250,6 +266,9 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   s->fire = false;
   s->arsonist = NULL;
   s->burns = 0.f;
+  s->airframe = 1.f;
+  s->attacker = NULL;
+  s->attacked = 0;
 
   pilots[cl->ps.client] = (GameAiPilot) { 0 };
 }
@@ -566,9 +585,14 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
     G_CollideAircraft(cl);
   }
 
+  // a crash soon after it was hit is the hit's: whoever shot it up, or chased it into the ground
   if ((cl->ps.pmState.flags & PMF_CRASHED) && !ent->dead) {
+    const GameAircraftState *s = &aircraft[cl->ps.client];
+    const bool credited = s->attacker && s->attacker->inUse && gameLevel.time - s->attacked < G_CREDIT_MILLIS;
+
     G_Damage(&(GameDamage) {
       .target = ent,
+      .attacker = credited ? s->attacker : NULL,
       .dir = Vec3_Down(),
       .point = ent->s.origin,
       .damage = INT16_MAX,
@@ -645,10 +669,21 @@ static void G_AircraftHit(const Vec3 point, const Vec3 normal) {
 }
 
 /**
+ * @brief Throws the aircraft into a developed spin, as when its pilot is killed or its airframe
+ * breaks up: no hand on the stick holds the rudder against it, so it spins in.
+ */
+static void G_AircraftSpinIn(GameClient *cl) {
+
+  cl->ps.pmState.flags |= PMF_STALLED | PMF_SPINNING | (Randomf() < .5f ? PMF_SPIN_RIGHT : 0);
+  cl->ps.pmState.time = PM_SPIN_TIME;
+}
+
+/**
  * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes one of its parts:
- * the pilot takes its damage, and the engine and the control surfaces their own, and a hole in the
- * fabric is only a hole. A bullet through the gaps between them strikes nothing at all. Anything
- * else, a blast or a fire, reaches the pilot.
+ * the pilot takes its damage, the engine and the control surfaces their own, and the wings and the
+ * fuselage break up after enough of them. A pilot killed, or an airframe broken up, spins in. A
+ * bullet through the gaps between them strikes nothing at all. Anything else, a blast or a fire,
+ * reaches the pilot. Each hit is remembered, for the credit of a crash soon after.
  */
 static void G_LocateDamage_Aces(GameDamage *dmg) {
 
@@ -677,8 +712,16 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
   const bool god = (dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD);
   const float damage = god ? 0.f : dmg->damage;
 
+  if (dmg->attacker && dmg->attacker != dmg->target) {
+    s->attacker = dmg->attacker;
+    s->attacked = gameLevel.time;
+  }
+
   switch (zone) {
     case PM_ZONE_PILOT:
+      if (damage >= dmg->target->health) {
+        G_AircraftSpinIn(cl);
+      }
       return;
     case PM_ZONE_ENGINE:
       s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
@@ -697,6 +740,16 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
       s->rudder = Maxf(0.f, s->rudder - damage * G_SURFACE_DAMAGE);
       break;
     case PM_ZONE_AIRFRAME:
+      s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE);
+
+      // broken up, it spins in, and its pilot with it
+      if (s->airframe == 0.f && !god) {
+        G_AircraftHit(dmg->point, dmg->normal);
+        G_AircraftSpinIn(cl);
+        dmg->damage = dmg->target->health;
+        dmg->flags |= DMG_NO_ARMOR;
+        return;
+      }
       break;
   }
 
@@ -1148,26 +1201,6 @@ static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPil
 }
 
 /**
- * @return The direction in which the bot's guns must point to hit the target: where it will be when
- * the bullets, leaving at their speed on top of the bot's own velocity, reach it, falling as they go.
- */
-static Vec3 G_Ai_Lead(const GameClient *cl, const GameClient *target) {
-
-  const Vec3 origin = cl->entity->s.origin;
-  const Vec3 relative = Vec3_Subtract(target->ps.pmState.velocity, cl->ps.pmState.velocity);
-
-  Vec3 aim = Vec3_Subtract(target->entity->s.origin, origin);
-  for (int32_t i = 0; i < 2; i++) {
-    const float t = Vec3_Length(aim) / PM_BULLET_SPEED;
-    aim = Vec3_Subtract(target->entity->s.origin, origin);
-    aim = Vec3_Fmaf(aim, t, relative);
-    aim.z += .5f * PM_GRAVITY * t * t;
-  }
-
-  return Vec3_Normalize(aim);
-}
-
-/**
  * @brief Decides where the bot flies, how fast, and whether it fires: away from the ground first,
  * then back from the map's edge, then after the enemy it hunts, and otherwise on patrol.
  */
@@ -1209,7 +1242,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   if (p->target) {
     const GameClient *target = p->target->client;
     const float distance = Vec3_Distance(origin, p->target->s.origin);
-    const Vec3 aim = G_Ai_Lead(cl, target);
+    const Vec3 aim = Pm_GunLead(origin, velocity, p->target->s.origin, target->ps.pmState.velocity);
 
     // too near, and closing, it breaks away to its side and up, rather than colliding
     const Vec3 toward = Vec3_Normalize(Vec3_Subtract(p->target->s.origin, origin));
