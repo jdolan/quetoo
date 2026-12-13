@@ -1383,6 +1383,51 @@ START_TEST(check_Aces_PartPoseNested) {
 } END_TEST
 
 /**
+ * @brief Where the data is installed, if the environment says: each aircraft's parts.cfg parses, and
+ * every model in it is there. Set `QUETOO_DATA` to the data's `target`, as `aircraftfu.py` has it.
+ */
+START_TEST(check_Aces_PartsData) {
+
+  const char *data = getenv("QUETOO_DATA");
+  if (!data) {
+    return;
+  }
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const char *name = Pm_Aircraft(i)->name;
+    const char *path = va("%s/aces/models/aircraft/%s/parts.cfg", data, name);
+
+    FILE *file = fopen(path, "r");
+    ck_assert_msg(file, "%s", path);
+
+    char text[16384];
+    const size_t length = fread(text, 1, sizeof(text) - 1, file);
+    text[length] = '\0';
+    ck_assert(feof(file));
+    fclose(file);
+
+    CGameParts parts;
+    char error[MAX_STRING_CHARS];
+    ck_assert_msg(Cg_ParseParts(text, &parts, error, sizeof(error)), "%s: %s", path, error);
+    ck_assert_int_ge(parts.numParts, 3);
+
+    for (int32_t j = 0; j < parts.numParts; j++) {
+      const CGamePart *part = &parts.parts[j];
+
+      if (*part->model) {
+        const char *model = va("%s/aces/models/aircraft/%s/%s", data, name, part->model);
+        FILE *obj = fopen(model, "r");
+        ck_assert_msg(obj, "%s", model);
+        fclose(obj);
+      }
+
+      ck_assert_int_lt(part->parent, j);
+      ck_assert_float_ge(fabsf(Cg_PartDegrees(part, 1.f)) + fabsf(Cg_PartDegrees(part, -1.f)), 1.f);
+    }
+  }
+} END_TEST
+
+/**
  * @brief A surface eases to the deflection it is flown at, in a few frames, by no more than the
  * stick can move, and not past it.
  */
@@ -1455,6 +1500,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_PartDegrees);
   tcase_add_test(tcase, check_Aces_PartPose);
   tcase_add_test(tcase, check_Aces_PartPoseNested);
+  tcase_add_test(tcase, check_Aces_PartsData);
   tcase_add_test(tcase, check_Aces_SmoothDeflection);
 
 
