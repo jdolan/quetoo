@@ -44,6 +44,7 @@
 static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT];
 static const RenderModel *propellerModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
 
+
 /**
  * @brief The rate at which the throttle opens and closes, in its travel per second.
  */
@@ -453,24 +454,50 @@ static void Cg_EngineTrail(ClientEntity *ent, const Vec3 engine) {
 }
 
 /**
- * @brief A gun's flash and its report, and the bullet it fires, which the client game moves as the
- * game does.
+ * @return The point, in the aircraft's own frame, where the client game draws it: our own where we
+ * predict it, and the others where they are interpolated.
  */
-static void Cg_Gunfire(const ClientEntity *ent, const Vec3 muzzle, const Vec3 velocity) {
+static Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point) {
 
+  Vec3 origin = ent->origin, angles = ent->angles;
+
+  if (ent == cgi.client->entity && Cg_IsFlying()) {
+    origin = module.origin;
+    angles = module.attitude;
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  Vec3 p = Vec3_Fmaf(origin, point.x, forward);
+  p = Vec3_Fmaf(p, -point.y, right);
+  return Vec3_Fmaf(p, point.z, up);
+}
+
+/**
+ * @brief A gun's flash and its report, and the bullet it fires, which the client game moves as the
+ * game does. The flash flies on with the aircraft, ahead of the pilot, rather than hanging where it
+ * fired while the aircraft flies through it.
+ */
+static void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, const Vec3 velocity) {
+
+  const Vec3 muzzle = Cg_AircraftPoint(ent, gun);
   const Vec3 dir = Vec3_Normalize(velocity);
+  const Vec3 aircraftVelocity = Vec3_Fmaf(velocity, -PM_BULLET_SPEED, dir);
 
+  // in daylight, a gun's flash lights little beyond its own barrel and cowling
   Cg_AddLight(&(const CGameLight) {
     .origin = muzzle,
-    .radius = 4.f,
+    .radius = 1.5f,
     .color = MakeVec3(.9f, .8f, .5f),
-    .intensity = 2.f,
-    .decay = 80,
+    .intensity = 1.f,
+    .decay = 40,
   });
 
   Cg_AddSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.impactSpark01,
     .origin = Vec3_Fmaf(muzzle, .2f, dir),
+    .velocity = aircraftVelocity,
     .rotation = RandomRadian(),
     .size = .5f,
     .lifetime = 60,
@@ -656,13 +683,19 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
   switch (effect) {
     case AE_GUNFIRE: {
       const int32_t entity = cgi.ReadShort();
-      const Vec3 muzzle = cgi.ReadPosition();
+      const int32_t gun = cgi.ReadByte();
       const Vec3 velocity = cgi.ReadPosition();
       if (entity < 0 || entity >= MAX_ENTITIES) {
         Cg_Warn("Bad entity %d\n", entity);
         return true;
       }
-      Cg_Gunfire(&cgi.client->entities[entity], muzzle, velocity);
+      const ClientEntity *ent = &cgi.client->entities[entity];
+      const PMoveAircraft *a = Pm_Aircraft(Cg_AircraftIndex(ent));
+      if (gun >= a->numGuns) {
+        Cg_Warn("Bad gun %d for %s\n", gun, a->name);
+        return true;
+      }
+      Cg_Gunfire(ent, a->guns[gun], velocity);
       break;
     }
     case AE_HIT: {

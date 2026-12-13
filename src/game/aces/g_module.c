@@ -749,11 +749,13 @@ static void G_BulletThink(GameEntity *ent) {
 }
 
 /**
- * @brief Fires a bullet from the muzzle along the direction, within the guns' spread, at the
+ * @brief Fires a bullet from the gun's muzzle along the direction, within the guns' spread, at the
  * aircraft's speed and the bullet's own. It flies, falling and slowing, as the client game draws it,
- * which is told of it once, as it is fired.
+ * which is told of it once, as it is fired. It is told which gun fired, not where, because it draws
+ * the flash and the tracer from the gun on the aircraft as it draws it, which is ahead of where the
+ * game fired it by the time it hears.
  */
-static void G_FireBullet(GameClient *cl, const Vec3 muzzle, const Vec3 dir) {
+static void G_FireBullet(GameClient *cl, int32_t gun, const Vec3 muzzle, const Vec3 dir) {
 
   Vec3 right, up;
   Vec3_Vectors(Vec3_Euler(dir), NULL, &right, &up);
@@ -773,7 +775,7 @@ static void G_FireBullet(GameClient *cl, const Vec3 muzzle, const Vec3 dir) {
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_GUNFIRE);
   gi.WriteShort(cl->entity->s.number);
-  gi.WritePosition(muzzle);
+  gi.WriteByte(gun);
   gi.WritePosition(bullet->velocity);
   gi.Multicast(muzzle, MULTICAST_PHS);
 }
@@ -797,7 +799,7 @@ static void G_FireGuns(GameClient *cl) {
   for (int32_t i = 0; i < a->numGuns && cl->inventory[AMMO_BULLETS] > fired; i++, fired++) {
     const Vec3 muzzle = G_AircraftPoint(cl, a->guns[i]);
 
-    G_FireBullet(cl, muzzle, forward);
+    G_FireBullet(cl, i, muzzle, forward);
   }
 
   G_WeaponFired(cl, G_GUN_INTERVAL, fired);
