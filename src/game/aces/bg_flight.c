@@ -124,6 +124,20 @@ static PMoveAircraft aircraft[] = {
 };
 
 /**
+ * @see bg_flight.h
+ */
+float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed) {
+
+  const float power = PM_PROPELLER_EFFICIENCY * aircraft->power * 1000.f * output;
+
+  if (speed < aircraft->maxSpeed) {
+    return power * (2.f - speed / aircraft->maxSpeed) / aircraft->maxSpeed;
+  }
+
+  return power / speed;
+}
+
+/**
  * @brief Solves the aircraft's coefficients from its spec sheet. Its stalling speed sets its
  * maximum lift. Its drag is solved so that, at full power at sea level, thrust meets drag at its
  * maximum speed, and the power to spare at its best climbing speed lifts it at its best climb.
@@ -132,7 +146,6 @@ static void Pm_InitAircraft(PMoveAircraft *a) {
 
   const float weight = a->mass * PM_GRAVITY;
   const float area = a->wingArea;
-  const float power = a->power * 1000.f * PM_PROPELLER_EFFICIENCY;
 
   a->liftMax = 2.f * weight / (PM_AIR_DENSITY * area * a->stallSpeed * a->stallSpeed);
   a->stallAngle = a->liftMax / PM_LIFT_SLOPE;
@@ -147,7 +160,8 @@ static void Pm_InitAircraft(PMoveAircraft *a) {
   const float a11 = qm * area * a->maxSpeed, a12 = weight * weight * a->maxSpeed / (qm * area);
   const float a21 = qy * area * a->climbSpeed, a22 = climbLift * climbLift * a->climbSpeed / (qy * area);
 
-  const float b1 = power, b2 = power - weight * a->climbRate;
+  const float b1 = Pm_Thrust(a, 1.f, a->maxSpeed) * a->maxSpeed;
+  const float b2 = Pm_Thrust(a, 1.f, a->climbSpeed) * a->climbSpeed - weight * a->climbRate;
 
   const float det = a11 * a22 - a12 * a21;
 

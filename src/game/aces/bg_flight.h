@@ -64,7 +64,8 @@
 #define PM_LIFT_SLOPE 5.f
 
 /**
- * @brief The fraction of the engine's power that its propeller turns into thrust.
+ * @brief The fraction of the engine's power that its propeller turns into thrust, at its
+ * aircraft's maximum speed.
  */
 #define PM_PROPELLER_EFFICIENCY .75f
 
@@ -355,6 +356,14 @@ float Pm_MixtureEfficiency(float mixture, float altitude);
  * condition, from `STAT_ENGINE_POWER`, the throttle, the mixture and the altitude.
  */
 float Pm_EngineOutput(const PMoveControls *controls, float altitude, float condition);
+
+/**
+ * @return The thrust, in newtons, of the propeller driven at the fraction of its engine's rated
+ * power, at the airspeed. A fixed-pitch propeller is pitched for its aircraft's maximum speed,
+ * where it turns PM_PROPELLER_EFFICIENCY of the power into thrust. Slower, it slips, so that its
+ * thrust grows only to twice that, standing still.
+ */
+float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed);
 
 /**
  * @return The speed, in revolutions per minute, that the engine settles to at the throttle and

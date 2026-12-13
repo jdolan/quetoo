@@ -121,7 +121,17 @@ PMoveLocals pmoveLocals;
 /**
  * @brief The rate, per second, at which dihedral rolls a sideslipping wing back up.
  */
-#define PM_DIHEDRAL 4.f
+#define PM_DIHEDRAL 1.5f
+
+/**
+ * @brief The sideslip, in radians, at which the rudder, fully deflected, holds the nose.
+ */
+#define PM_SLIP_ANGLE .26f
+
+/**
+ * @brief The drag coefficient per sin^2 of the sideslip, of the fuselage pushed sideways.
+ */
+#define PM_SLIP_DRAG .5f
 
 /**
  * @brief The side force coefficient, per radian of sideslip.
@@ -207,9 +217,14 @@ static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) 
     return true;
   }
 
+  // the attitude is read from the axes, because the view angles arrive from the network in
+  // [0, 360), where a level wing may read 359 degrees
   if (normal.z > .7f) {
-    const Vec3 angles = pm->s.viewAngles;
-    return fabsf(angles.z) > 30.f || angles.x > 15.f;
+    Vec3 forward, right, up;
+    Vec3_Vectors(pm->s.viewAngles, &forward, &right, &up);
+
+    const float roll = Degrees(atan2f(-right.z, up.z));
+    return fabsf(roll) > 30.f || forward.z < -sinf(Radians(15.f));
   }
 
   return false;
@@ -274,7 +289,9 @@ static void Pm_FlightClipMove(const PMoveAircraft *a) {
  * its controls turn it, at rates that grow with the air flowing over them.
  * @details The elevator holds the nose at an angle of attack: up to the stall, or to the angle at
  * which the wing pulls the aircraft's g limit, whichever comes first, so that it may be stalled at
- * low speed but not broken at high speed. A stalled wing loses most of its lift, and its controls
+ * low speed but not broken at high speed. The rudder holds the nose at a sideslip, up to
+ * PM_SLIP_ANGLE, which turns the flight path, rolls the aircraft by its dihedral, and slows it.
+ * A stalled wing loses most of its lift, and its controls
  * most of their effect, so that the nose drops. Below about seven tenths of its stalling speed, its
  * controls do nothing at all, and they have their full effect from its stalling speed. A control surface shot away, by its statistic, does nothing either.
  *
@@ -337,7 +354,7 @@ static void Pm_FlightMove(void) {
   Vec3 force = MakeVec3(0.f, 0.f, -weight);
 
   const float output = Pm_EngineOutput(&controls, altitude, Pm_Stat(STAT_ENGINE_POWER, 1.f));
-  const float thrust = PM_PROPELLER_EFFICIENCY * a->power * 1000.f * output / Maxf(speed, a->stallSpeed);
+  const float thrust = Pm_Thrust(a, output, speed);
   force = Vec3_Fmaf(force, thrust, forward);
 
   Vec3 liftDir = up;
@@ -351,14 +368,16 @@ static void Pm_FlightMove(void) {
     force = Vec3_Fmaf(force, -pressure * a->wingArea * PM_SIDE_SLOPE * beta, sideDir);
 
     float drag = a->dragZero + a->dragInduced * lift * lift + flaps * PM_FLAPS_DRAG + radiator * PM_RADIATOR_DRAG;
+    drag += PM_SLIP_DRAG * sinf(beta) * sinf(beta);
     if (stalled) {
       drag += PM_STALL_DRAG * sinf(alpha) * sinf(alpha);
     }
     force = Vec3_Fmaf(force, -pressure * a->wingArea * drag, dir);
   }
 
-  // the rate at which the flight path turns, nose up, which the nose follows
+  // the rates at which the flight path turns, nose up and to the right, which the nose follows
   const float pathRate = speed > 1.f ? Vec3_Dot(force, liftDir) / (a->mass * speed) : 0.f;
+  const float slipRate = speed > 1.f ? Vec3_Dot(force, Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir))))) / (a->mass * speed) : 0.f;
 
   // the angles of attack at which the wing stalls, or pulls the g limit, nose up and nose down
   const float liftLimit = a->gLimit * weight / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
@@ -375,7 +394,10 @@ static void Pm_FlightMove(void) {
 
   const float pitchMax = Radians(a->pitchRate);
   const float pitchRate = airflow * (pathRate + Clampf((alphaCommand - alpha) * PM_STABILITY, -pitchMax, pitchMax));
-  const float yawRate = airflow * beta * PM_STABILITY + rudder * Radians(a->yawRate);
+  const float betaCommand = -rudder * PM_SLIP_ANGLE;
+
+  const float yawMax = Radians(a->yawRate);
+  const float yawRate = airflow * (slipRate + Clampf((beta - betaCommand) * PM_STABILITY, -yawMax, yawMax));
   const float rollRate = aileron * Radians(a->rollRate) - airflow * beta * PM_DIHEDRAL;
 
   // pitching up turns about right, yawing right about down, and rolling right about forward

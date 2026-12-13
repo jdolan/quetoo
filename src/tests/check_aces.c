@@ -46,6 +46,7 @@ typedef struct {
   PMoveControls controls;
   int16_t stats[MAX_STATS];
   float integral;
+  float trim;
 } Test_Flight;
 
 /**
@@ -142,14 +143,22 @@ static void Test_HoldAltitude(Test_Flight *t, float altitude) {
 }
 
 /**
- * @brief Holds the airspeed with the elevator, pulling up to slow and pushing down to speed up.
+ * @brief Holds the airspeed as a pilot does: climbing more steeply to slow and less to speed up,
+ * and flying the climb with the elevator.
  */
 static void Test_HoldSpeed(Test_Flight *t, float speed) {
 
-  const float error = Test_Speed(t) - speed;
-  t->integral = Clampf(t->integral + error * TEST_MSEC / 1000.f, -50.f, 50.f);
+  const float dt = TEST_MSEC / 1000.f;
 
-  t->controls.elevator = Clampf(.05f * error + .02f * t->integral, -1.f, 1.f);
+  const float error = Test_Speed(t) - speed;
+  t->integral = Clampf(t->integral + error * dt, -20.f, 20.f);
+
+  const float climb = Clampf(.03f * error + .01f * t->integral, -.3f, .6f);
+  const float path = asinf(Clampf(t->pm.s.velocity.z / Maxf(Test_Speed(t), 1.f), -1.f, 1.f));
+
+  t->trim = Clampf(t->trim + (climb - path) * dt, -1.f, 1.f);
+
+  t->controls.elevator = Clampf(t->trim + 2.f * (climb - path), -1.f, 1.f);
   Test_HoldWings(t);
 }
 
@@ -232,13 +241,13 @@ START_TEST(check_Aces_StallSpeed) {
 } END_TEST
 
 /**
- * @brief From a shallow dive at full throttle, each aircraft loops with the stick held back.
+ * @brief From its maximum speed in level flight, each aircraft loops with the stick held back.
  */
 START_TEST(check_Aces_Loop) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     Test_Flight t;
-    Test_Launch(&t, i, 1.15f * Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
+    Test_Launch(&t, i, Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
     t.controls.elevator = 1.f;
 
     float travel = 0.f, last = 0.f, slowest = FLT_MAX;
@@ -315,6 +324,35 @@ START_TEST(check_Aces_RollRate) {
     printf("%s: rolls 360 degrees in %.2f s, rated %.2f s\n", t.aircraft->name, seconds, 360.f / t.aircraft->rollRate);
 
     ck_assert_float_eq_tol(seconds, 360.f / t.aircraft->rollRate, .25f * 360.f / t.aircraft->rollRate);
+  }
+} END_TEST
+
+/**
+ * @brief With the rudder fully over and the wings held level, each aircraft skids its nose well
+ * off its path and turns flat, slowly.
+ */
+START_TEST(check_Aces_Rudder) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Launch(&t, i, .85f * Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
+    t.controls.rudder = 1.f;
+
+    float slip = 0.f;
+    for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
+      Test_HoldAltitude(&t, 1000.f);
+      Test_Step(&t);
+
+      Vec3 forward, right;
+      Vec3_Vectors(t.pm.s.viewAngles, &forward, &right, NULL);
+      slip = Maxf(slip, -Degrees(atan2f(Vec3_Dot(t.pm.s.velocity, right), Vec3_Dot(t.pm.s.velocity, forward))));
+    }
+
+    const float heading = Degrees(atan2f(t.pm.s.velocity.y, t.pm.s.velocity.x));
+    printf("%s: full rudder for 5 s slips %.1f degrees and turns %.0f degrees\n", t.aircraft->name, slip, -heading);
+
+    ck_assert(slip > 10.f);
+    ck_assert(-heading > 25.f);
   }
 } END_TEST
 
@@ -462,6 +500,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_Loop);
   tcase_add_test(tcase, check_Aces_StallsInAClimb);
   tcase_add_test(tcase, check_Aces_RollRate);
+  tcase_add_test(tcase, check_Aces_Rudder);
   tcase_add_test(tcase, check_Aces_HandsOff);
   tcase_add_test(tcase, check_Aces_ElevatorShotAway);
   tcase_add_test(tcase, check_Aces_Landing);
