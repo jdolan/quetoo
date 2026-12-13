@@ -28,6 +28,8 @@ bool G_PickupWeapon(GameClient *cl, GameEntity *other);
 void G_AutoSwitchWeapon(GameClient *cl, const GameItem *weapon, bool hadWeapon);
 void G_UseBestWeapon(GameClient *cl);
 void G_UseWeapon(GameClient *cl, const GameItem *item);
+bool G_FireWeapon(GameClient *cl);
+void G_WeaponFired(GameClient *cl, uint32_t interval, uint32_t ammoNeeded);
 GameEntity *G_DropWeapon(GameClient *cl, const GameItem *item);
 GameEntity *G_TossWeapon(GameClient *cl);
 GameEntity *G_DropBackpack(GameClient *cl, bool allWeapons);
