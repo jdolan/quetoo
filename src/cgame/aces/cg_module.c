@@ -529,7 +529,7 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
 }
 
 /**
- * @return The aircraft a client's or a corpse's info names, by its model.
+ * @return The aircraft a client's or a corpse's info names, by its model, or -1 if it names none.
  */
 static int32_t Cg_InfoAircraft(const char *info) {
 
@@ -549,12 +549,19 @@ static int32_t Cg_InfoAircraft(const char *info) {
     }
   }
 
-  return Pm_AircraftIndex(model);
+  // a spectator's info names no aircraft
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (!Str_CaseCompare(model, Pm_Aircraft(i)->name)) {
+      return i;
+    }
+  }
+
+  return -1;
 }
 
 /**
  * @return The aircraft the entity is: its player's model, by their client info, or for a wreck its
- * corpse's. The server publishes a pilot's skin as the aircraft they fly.
+ * corpse's, or -1 if it is none. The server publishes a pilot's skin as the aircraft they fly.
  */
 static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
   return Cg_InfoAircraft(Cg_ClientInfo(ent)->info);
@@ -1122,7 +1129,12 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
         return true;
       }
       const ClientEntity *ent = &cgi.client->entities[entity];
-      const PMoveAircraft *a = Pm_Aircraft(Cg_AircraftIndex(ent));
+      const int32_t index = Cg_AircraftIndex(ent);
+      if (index < 0) {
+        Cg_Warn("Gunfire from %d, which is no aircraft\n", entity);
+        return true;
+      }
+      const PMoveAircraft *a = Pm_Aircraft(index);
       if (gun >= a->numGuns) {
         Cg_Warn("Bad gun %d for %s\n", gun, a->name);
         return true;
@@ -1382,12 +1394,18 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     return;
   }
 
-  const int32_t index = Cg_AircraftIndex(ent);
-  const PMoveAircraft *a = Pm_Aircraft(index);
-
-  if (!aircraftModels[index]) {
+  // a client in the world, or their wreck, is an aircraft; a spectator, whose own entity is sent to
+  // them all the same, or the dead, who watch their wreck, are not drawn at all
+  if (ent->current.model1 != MODEL_CLIENT) {
     return;
   }
+
+  const int32_t index = Cg_AircraftIndex(ent);
+  if (index < 0 || !aircraftModels[index]) {
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
 
   // the propeller turns at the engine's speed, which its entity carries; the power the engine
   // makes we know only for our own

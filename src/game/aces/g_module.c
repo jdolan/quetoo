@@ -1638,6 +1638,12 @@ static void G_ClientRequestTeam_Aces(GameClient *cl) {
  */
 static void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *skin, size_t size) {
 
+  // a spectator flies nothing until they join from the respawn menu, and is published as none
+  if (cl->persistent.spectator) {
+    *skin = '\0';
+    return;
+  }
+
   const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
   const size_t length = strlen(a->name);
 
