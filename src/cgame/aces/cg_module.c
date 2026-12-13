@@ -45,6 +45,12 @@ static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT];
 static const RenderModel *propellerModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
 
 /**
+ * @brief What turns with each propeller but its blades: its boss or spinner, and a rotary engine.
+ * It turns as the blades do, but is drawn whole, because it does not blur as they do.
+ */
+static const RenderModel *propellerHubModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
+
+/**
  * @brief The most a propeller turns in a frame, in degrees. Any faster, its blades step so far
  * between frames that they strobe, or seem to turn slowly backward, as on film. So it turns no
  * faster than this, and a trail of fainter blades behind them shows its speed instead.
@@ -967,6 +973,16 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
       cgi.AddEntity(cgi.view, &e);
     }
+
+    if (propellerHubModels[index][i]) {
+      e.model = propellerHubModels[index][i];
+      e.angles = angles;
+      e.angles.z += propeller->spin * *phase;
+      e.color.w = 1.f;
+      e.effects = effects;
+
+      cgi.AddEntity(cgi.view, &e);
+    }
   }
 }
 
@@ -995,6 +1011,10 @@ static void Cg_MediaDidLoad_Aces(void) {
       if (!propellerModels[i][j]) {
         Cg_Warn("Failed to load %s's %s\n", name, model);
       }
+
+      // a propeller with nothing but blades has no hub
+      const char *hub = va("models/aircraft/%s/%s-hub.obj", name, model);
+      propellerHubModels[i][j] = cgi.LoadFile(hub, NULL) == -1 ? NULL : cgi.LoadModel(hub);
     }
   }
 
