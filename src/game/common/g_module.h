@@ -613,6 +613,17 @@ typedef void (*GameClientRequestTeamHook)(GameClient *cl);
 extern GameClientRequestTeamHook G_ClientRequestTeam;
 
 /**
+ * @brief Writes the skin the client is published as, in their client info and their
+ * corpses', which everyone draws them by: by default the one their user info asks for,
+ * and on a team its model's default skin. Called as their user info changes.
+ * @details Replaceable. A module whose players' models are what the server gives them,
+ * rather than what they ask for, replaces it, and publishes it again as that changes.
+ */
+typedef void (*GameClientSkinHook)(const GameClient *cl, const char *userInfo, char *skin, size_t size);
+
+extern GameClientSkinHook G_ClientSkin;
+
+/**
  * @brief Handles a command the client sent, ahead of the built-in commands.
  * @details Chainable. A feature that adds commands answers true for the ones it
  * owns and defers to previous for the rest; one that overrides a built-in

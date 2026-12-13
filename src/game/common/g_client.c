@@ -1863,6 +1863,27 @@ static const char *G_ClientTintString(const Color color) {
 }
 
 /**
+ * @brief The tail of the `G_ClientSkin` chain: the skin the client's user info asks for; on a
+ * team, its model's default skin, which the team's colors tint.
+ */
+static void G_ClientSkin_Common(const GameClient *cl, const char *userInfo, char *skin, size_t size) {
+
+  InfoString_Get(userInfo, "skin", skin, size);
+
+  if (cl->persistent.team) {
+    char *p;
+    if (skin[0] && (p = Str_FindChar(skin, '/'))) {
+      *p = '\0';
+      Str_Copy(skin, va("%s/%s", skin, DEFAULT_USER_SKIN), size);
+    } else {
+      Str_Copy(skin, va("%s/%s", DEFAULT_USER_MODEL, DEFAULT_USER_SKIN), size);
+    }
+  }
+}
+
+GameClientSkinHook G_ClientSkin = G_ClientSkin_Common;
+
+/**
  * @brief Writes the client info that the corpses of @p cl wear to @p info.
  * @details This is the CS_CLIENTS string without the team and the effect hue. The client game
  * resolves both by client number, and never through a corpse, so a change to either MUST NOT
@@ -1957,20 +1978,8 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
 
   const GameTeam *team = cl->persistent.team;
 
-  // set skin; a team wears the model's default skin, and the team colors tint it
-  if (team) {
-    InfoString_Get(userInfo, "skin", s, sizeof(s));
-
-    char *p;
-    if (s[0] && (p = Str_FindChar(s, '/'))) {
-      *p = '\0';
-      Str_Copy(s, va("%s/%s", s, DEFAULT_USER_SKIN), sizeof(s));
-    } else {
-      Str_Copy(s, va("%s/%s", DEFAULT_USER_MODEL, DEFAULT_USER_SKIN), sizeof(s));
-    }
-  } else {
-    InfoString_Get(userInfo, "skin", s, sizeof(s));
-  }
+  // set skin, which everyone draws the client by
+  G_ClientSkin(cl, userInfo, s, sizeof(s));
 
   if (Str_Length(s) && !Str_Find(s, "..")) { // something valid-ish was provided
     Str_Copy(cl->persistent.skin, s, sizeof(cl->persistent.skin));
