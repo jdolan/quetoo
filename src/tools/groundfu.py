@@ -13,6 +13,12 @@ slopes. The scenery map's channels are roads (R), woods (G) and rivers (B), as o
 No light is painted in: the engine lights the ground, and casts the sun's shadows on it. Colours vary
 only gently, from field to field and across the land.
 
+It may write the mega-map's normal map and specular map too, which the engine finds by their _norm and
+_spec suffixes and stores in the layers it gives every material, so that they cost no more memory. The
+normal map shows the relief finer than the terrain's cells, which its faces already show: the land's
+smaller rises and hollows, the woods standing above the fields, and the rivers and roads sunk into
+them. The specular map shines the water, the roads a little, and the fields and woods hardly at all.
+
 Reading and writing the images needs Pillow, and the rest numpy and scipy.
 """
 
@@ -31,17 +37,17 @@ PRESETS = {
     "strip_turn": 0.3,  # how far, in radians, a parcel's strips turn from the run of the land's
     "crops_per_parcel": 3,
     "contrast": 0.7,  # how far the crops' colours stand from their mean
-    # the crops, as colours and how common they are
+    # the crops, as colours, how common they are, and how tall they stand, in units
     "crops": (
-      ((178, 160, 98), 0.17),  # ripe wheat
-      ((112, 128, 64), 0.13),  # green wheat
-      ((160, 150, 92), 0.10),  # oats and barley
-      ((80, 102, 54), 0.09),  # beet and potatoes
-      ((100, 124, 66), 0.16),  # meadow
-      ((138, 136, 92), 0.11),  # fallow
-      ((122, 101, 76), 0.12),  # ploughed loam
-      ((150, 133, 106), 0.05),  # ploughed over chalk
-      ((92, 118, 72), 0.07),  # clover and lucerne
+      ((178, 160, 98), 0.17, 1.0),  # ripe wheat
+      ((112, 128, 64), 0.13, 0.7),  # green wheat
+      ((160, 150, 92), 0.10, 0.8),  # oats and barley
+      ((80, 102, 54), 0.09, 0.4),  # beet and potatoes
+      ((100, 124, 66), 0.16, 0.3),  # meadow
+      ((138, 136, 92), 0.11, 0.2),  # fallow
+      ((122, 101, 76), 0.12, 0.0),  # ploughed loam
+      ((150, 133, 106), 0.05, 0.0),  # ploughed over chalk
+      ((92, 118, 72), 0.07, 0.4),  # clover and lucerne
     ),
     "wet_meadow": (84, 114, 60),
     "forest_floor": (64, 74, 44),
@@ -50,6 +56,15 @@ PRESETS = {
     "chalk": (164, 156, 132),
     "bare_slope": (24.0, 40.0),  # degrees, from where the earth begins to show to where it is bare
     "variation": 0.06,  # the variation of colour across the land, and half of it from strip to strip
+    # the relief, in units: the land's, exaggerated by this; the woods' canopy, and its lumps, a crown
+    # across; the rivers' and the roads' depth; and the land's undulation, which fields hardly hide
+    "relief": 1.5,
+    "canopy": (10.0, 2.5, 14.0),
+    "river_depth": 1.5,
+    "road_depth": 0.25,
+    "undulation": (0.4, 40.0),
+    # the specular maps' shine, from 0 to 1, of the fields, the woods, the roads and the water
+    "shine": {"fields": 0.10, "woods": 0.04, "roads": 0.22, "water": 0.85},
   },
 }
 
@@ -80,17 +95,17 @@ def load_rgb(path: str):
   return np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
 
 
-def at_texels(image, pixels: int):
+def at_texels(image, pixels: int, order: int = 1):
   """Samples an image whose corner pixels' centers lie on the terrain's corners at the centers of a
-  texture's texels, whose edges lie on them, bilinearly."""
+  texture's texels, whose edges lie on them, bilinearly, or by the spline of the order."""
   from scipy.ndimage import map_coordinates
   h, w = image.shape[:2]
   rows = (np.arange(pixels) + 0.5) / pixels * (h - 1)
   cols = (np.arange(pixels) + 0.5) / pixels * (w - 1)
   r, c = np.meshgrid(rows.astype(np.float32), cols.astype(np.float32), indexing="ij")
   if image.ndim == 2:
-    return map_coordinates(image, (r, c), order=1, mode="nearest").astype(np.float32)
-  return np.dstack([map_coordinates(image[..., k], (r, c), order=1, mode="nearest") for k in range(image.shape[2])])
+    return map_coordinates(image, (r, c), order=order, mode="nearest").astype(np.float32)
+  return np.dstack([map_coordinates(image[..., k], (r, c), order=order, mode="nearest") for k in range(image.shape[2])])
 
 
 def smoothstep(e0, e1, x):
@@ -130,23 +145,25 @@ class Fields:
     self.striped = rng.random(shape) < preset["strips"]
     self.phase = rng.random(shape)
     self.tint = rng.uniform(-1, 1, shape).astype(np.float32)
-    colours = np.array([c for c, _ in preset["crops"]], dtype=np.float32) / 255.0
+    colours = np.array([c for c, _, _ in preset["crops"]], dtype=np.float32) / 255.0
     self.colours = colours.mean(axis=0) + preset["contrast"] * (colours - colours.mean(axis=0))
-    weights = np.cumsum([w for _, w in preset["crops"]])
+    self.heights = np.array([h for _, _, h in preset["crops"]], dtype=np.float32)
+    weights = np.cumsum([w for _, w, _ in preset["crops"]])
     self.grown = np.searchsorted(weights / weights[-1], rng.random((shape[0] * shape[1], preset["crops_per_parcel"])))
 
   def crop(self, cx, cy, strip):
-    """The colour of a strip of a parcel."""
+    """The colour of a strip of a parcel, and the height of its crop, as RGBH."""
     parcel = cy.astype(np.int64) * self.span[0] + cx
     h = (parcel * 73856093) ^ ((strip + 1000003) * 19349663)
     h = (h ^ (h >> 13)) * 1274126177
     h = (h ^ (h >> 16)) & 0x7fffffff
     crop = self.grown[parcel, h % self.preset["crops_per_parcel"]]
     shade = 1.0 + self.preset["variation"] * (0.5 * ((h >> 17) % 1000 / 500.0 - 1.0) + 0.5 * self.tint[cy, cx])
-    return self.colours[crop] * shade[..., None]
+    return np.concatenate((self.colours[crop] * shade[..., None], self.heights[crop][..., None]), axis=-1)
 
   def parcel(self, cx, cy, x, y, texel):
-    """The colour of a parcel at each point, its strips' edges smoothed over a texel."""
+    """The colour of a parcel at each point, and its crops' height, as RGBH, its strips' edges smoothed
+    over a texel."""
     theta = self.angle[cy, cx]
     width = self.width[cy, cx]
     along = (x * np.cos(theta) + y * np.sin(theta)) / width + self.phase[cy, cx]
@@ -159,7 +176,8 @@ class Fields:
     return self.crop(cx, cy, strip) * cover[..., None] + self.crop(cx, cy, beside) * (1 - cover[..., None])
 
   def colour(self, x, y, texel):
-    """The colour of the fields at each point, the parcels' edges smoothed over a texel."""
+    """The colour of the fields at each point, and their crops' height, as RGBH, the parcels' edges
+    smoothed over a texel."""
     gx, gy = x / self.spacing, y / self.spacing
     ax, ay = np.floor(gx).astype(np.int32), np.floor(gy).astype(np.int32)
     inf = np.full(x.shape, np.inf, dtype=np.float32)
@@ -188,7 +206,9 @@ class Fields:
 
 
 def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int):
-  """The mega-map, `pixels` square, as an array of RGB from 0 to 1."""
+  """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops at its
+  texels; and the scenery map's roads, woods and rivers at them, as the woods are painted, or None
+  without a scenery map."""
   rng = np.random.default_rng(seed)
   sx, sy = size
   lo, hi = z_range
@@ -199,9 +219,11 @@ def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int
   texel = sx / pixels
   farm = Fields(rng, size, preset)
   colour = np.empty((pixels, pixels, 3), dtype=np.float32)
+  crops = np.empty((pixels, pixels), dtype=np.float32)
   for row in range(0, pixels, 256):
     x, y = np.meshgrid(xs, ys[row:row + 256])
-    colour[row:row + 256] = farm.colour(x, y, texel)
+    rgbh = farm.colour(x, y, texel)
+    colour[row:row + 256], crops[row:row + 256] = rgbh[..., :3], rgbh[..., 3]
 
   vary = 1.0 + preset["variation"] * (noise(rng, pixels, max(sx, sy), 1200.0) +
                                       0.5 * noise(rng, pixels, max(sx, sy), 250.0))
@@ -232,8 +254,53 @@ def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int
     paint(smoothstep(0.3, 0.7, woods) * (0.85 + 0.15 * noise(rng, pixels, max(sx, sy), 60.0)), preset["forest_floor"])
     paint(smoothstep(0.25, 0.75, roads), preset["road"])
     paint(smoothstep(0.25, 0.75, rivers), preset["water"])
+    return np.clip(colour, 0.0, 1.0), crops, (roads, woods, rivers)
 
-  return np.clip(colour, 0.0, 1.0)
+  return np.clip(colour, 0.0, 1.0), crops, None
+
+
+def relief(heights, crops, scenery, size, z_range, cell: float, pixels: int, preset: dict, seed: int):
+  """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1.
+
+  The normal map is in the texture's space, its red along the texture's s, east, and its green along
+  its t, south, down the image, as the engine's tangents run. Its relief is the land's finer than its
+  cells, whose faces show the rest, and what stands on it or is sunk into it: the crops, the woods,
+  and the rivers and roads.
+  """
+  from scipy.ndimage import gaussian_filter
+  rng = np.random.default_rng(seed + 1)
+  sx, sy = size
+  lo, hi = z_range
+  texel = sx / pixels
+
+  land = lo + (hi - lo) * at_texels(heights, pixels, order=3)
+  height = (land - gaussian_filter(land, 0.5 * cell / texel)) * preset["relief"]
+  del land
+
+  amplitude, wavelength = preset["undulation"]
+  height += amplitude * noise(rng, pixels, max(sx, sy), wavelength) + crops
+
+  shine = preset["shine"]
+  specular = np.full((pixels, pixels), shine["fields"], dtype=np.float32)
+
+  if scenery is not None:
+    roads, woods, rivers = scenery
+    stand, lumps, crown = preset["canopy"]
+    canopy = gaussian_filter(smoothstep(0.3, 0.7, woods), 1.5)
+    height += canopy * (stand + lumps * noise(rng, pixels, max(sx, sy), crown))
+    height -= gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.0) * preset["river_depth"]
+    height -= gaussian_filter(smoothstep(0.25, 0.75, roads), 1.0) * preset["road_depth"]
+
+    specular += (shine["woods"] - specular) * canopy
+    specular += (shine["roads"] - specular) * smoothstep(0.25, 0.75, roads)
+    specular += (shine["water"] - specular) * smoothstep(0.25, 0.75, rivers)
+
+  south, east = np.gradient(height, texel)
+  del height
+  normal = np.dstack((-east, -south, np.ones_like(east)))
+  normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+
+  return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2)
 
 
 def parse_args(argv=None):
@@ -251,7 +318,17 @@ def parse_args(argv=None):
   p.add_argument("--preset", choices=sorted(PRESETS), default="farmland", help="the ground's kind (default farmland)")
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
+  p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
+  p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
+  p.add_argument("--cell", type=float, default=128.0,
+                 help="the terrain's cell, as terrainfu's, whose relief its faces show, and the normal map does "
+                      "not (default 128)")
   return p.parse_args(argv)
+
+
+def save(rgb, path: str, quality: int):
+  from PIL import Image
+  Image.fromarray(np.round(np.clip(rgb, 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(path, quality=quality, optimize=True)
 
 
 def main(argv=None) -> int:
@@ -261,11 +338,19 @@ def main(argv=None) -> int:
   try:
     if args.pixels < 16:
       raise GroundError("the texture needs at least 16 pixels across")
+    if args.cell <= 0:
+      raise GroundError("the cell must be larger than 0")
     heights = load_gray(args.heightmap)
     scenery = load_rgb(args.scenery) if args.scenery else None
-    rgb = ground(heights, scenery, args.size, args.z_range, args.pixels, preset, seed)
-    from PIL import Image
-    Image.fromarray(np.round(rgb * 255).astype(np.uint8), "RGB").save(args.output, quality=args.quality, optimize=True)
+    rgb, crops, masks = ground(heights, scenery, args.size, args.z_range, args.pixels, preset, seed)
+    save(rgb, args.output, args.quality)
+    del rgb
+    if args.normalmap or args.specularmap:
+      normal, specular = relief(heights, crops, masks, args.size, args.z_range, args.cell, args.pixels, preset, seed)
+      if args.normalmap:
+        save(normal, args.normalmap, args.quality)
+      if args.specularmap:
+        save(specular, args.specularmap, args.quality)
   except (GroundError, OSError) as e:
     print(f"groundfu: {e}", file=sys.stderr)
     return 1
