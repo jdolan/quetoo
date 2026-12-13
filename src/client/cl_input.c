@@ -86,6 +86,7 @@ void Cl_KeyUp(InputButton *b) {
 
   if (Cmd_Argc() < 2) { // typed manually at the console, assume for un-sticking, so clear all
     b->keys[0] = b->keys[1] = 0;
+    b->state &= ~(BUTTON_STATE_HELD | BUTTON_STATE_DOWN);
     return;
   }
 
