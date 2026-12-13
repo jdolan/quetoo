@@ -96,6 +96,12 @@
 #define PM_GUN_CONVERGENCE 100.f
 
 /**
+ * @brief The time, in milliseconds, in which a spin develops, or in which the rudder against it
+ * stops it.
+ */
+#define PM_SPIN_TIME 1500
+
+/**
  * @brief Set by the flight model while the wing is stalled: pulled past its stalling angle for
  * longer than it lifts on there, until it is eased well below it. The flags of the walking
  * movement's trick jump and hook, which flight never sets, are reused.
@@ -426,6 +432,14 @@ void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
  * holds the wings level. The rudder is left centred, and the levers to the caller.
  */
 void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls);
+
+/**
+ * @return The direction in which to point the guns of an aircraft at `origin`, moving at `velocity`,
+ * to hit one at `target`, moving at `targetVelocity`: where the target will be when the bullets reach
+ * it, leaving at their speed on top of the aircraft's own, slowed by their drag and falling as they
+ * go. The target is taken to hold its velocity.
+ */
+Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const Vec3 targetVelocity);
 
 /**
  * @return The direction in which the aircraft's gun, of its guns, fires, at the attitude whose axes

@@ -818,6 +818,41 @@ START_TEST(check_Aces_FlyToward) {
 } END_TEST
 
 /**
+ * @brief A bullet fired along Pm_GunLead from a moving aircraft, flown with the bullets' own drag and
+ * gravity, passes within half a metre of a target holding its velocity: crossing, closing, climbing
+ * away and far off.
+ */
+START_TEST(check_Aces_GunLead) {
+
+  const struct {
+    const char *name;
+    Vec3 target, targetVelocity;
+  } cases[] = {
+    { "crossing at 200 m", { { 200.f, 0.f, 1000.f } }, { { 0.f, -45.f, 0.f } } },
+    { "closing head on at 300 m", { { 300.f, 20.f, 1010.f } }, { { -50.f, 0.f, 0.f } } },
+    { "climbing away at 150 m", { { 150.f, -30.f, 1020.f } }, { { 40.f, 10.f, 8.f } } },
+    { "crossing at 400 m", { { 400.f, 50.f, 980.f } }, { { 5.f, 50.f, -5.f } } },
+  };
+
+  const Vec3 origin = MakeVec3(0.f, 0.f, 1000.f), velocity = MakeVec3(45.f, 0.f, 0.f);
+
+  for (size_t i = 0; i < lengthof(cases); i++) {
+    const Vec3 guns = Pm_GunLead(origin, velocity, cases[i].target, cases[i].targetVelocity);
+
+    Vec3 bullet = origin, speed = Vec3_Fmaf(velocity, PM_BULLET_SPEED, guns), target = cases[i].target;
+    float nearest = FLT_MAX;
+    for (int32_t j = 0; j < PM_BULLET_LIFE / 2; j++) {
+      Pm_ProjectileMove(&bullet, &speed, PM_BULLET_DRAG, .002f);
+      target = Vec3_Fmaf(target, .002f, cases[i].targetVelocity);
+      nearest = Minf(nearest, Vec3_Distance(bullet, target));
+    }
+
+    printf("lead, %s: passes %.2f m from the target\n", cases[i].name, nearest);
+    ck_assert_float_lt(nearest, .5f);
+  }
+} END_TEST
+
+/**
  * @brief Puts the aircraft at rest on the field, on its wheels.
  */
 static void Test_Ground(Test_Flight *t, int32_t index, float speed) {
@@ -1083,6 +1118,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_SpinShortCommands);
   tcase_add_test(tcase, check_Aces_SpinRecovery);
   tcase_add_test(tcase, check_Aces_GunsConverge);
+  tcase_add_test(tcase, check_Aces_GunLead);
   tcase_add_test(tcase, check_Aces_PulsedPullStalls);
   tcase_add_test(tcase, check_Aces_StallsInAClimb);
   tcase_add_test(tcase, check_Aces_RollRate);

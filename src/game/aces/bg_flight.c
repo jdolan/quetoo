@@ -1017,6 +1017,36 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
 }
 
 /**
+ * @see bg_flight.h
+ */
+Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const Vec3 targetVelocity) {
+
+  // the bullet's path, which leaves at its speed along the guns on top of the aircraft's velocity,
+  // is a line in the world, its speed falling by its drag with each metre: so the time it takes to
+  // fly a distance is (e^(drag s) - 1) / (drag speed), and the guns point where, added to the
+  // aircraft's velocity, they send it along the line to where the target will be
+  Vec3 path = Vec3_Normalize(Vec3_Subtract(target, origin)), guns = path;
+
+  float t = 0.f;
+  for (int32_t i = 0; i < 4; i++) {
+    Vec3 meet = Vec3_Fmaf(target, t, targetVelocity);
+    meet.z += .5f * PM_GRAVITY * t * t;
+
+    const Vec3 line = Vec3_Subtract(meet, origin);
+    const float distance = Vec3_Length(line);
+    path = Vec3_Scale(line, 1.f / Maxf(distance, .001f));
+
+    const float along = Vec3_Dot(path, velocity);
+    const float speed = along + sqrtf(Maxf(0.f, along * along - Vec3_Dot(velocity, velocity) + PM_BULLET_SPEED * PM_BULLET_SPEED));
+
+    guns = Vec3_Normalize(Vec3_Subtract(Vec3_Scale(path, speed), velocity));
+    t = (expf(PM_BULLET_DRAG * distance) - 1.f) / (PM_BULLET_DRAG * Maxf(speed, 1.f));
+  }
+
+  return guns;
+}
+
+/**
  * @return The deflection, from -1 to 1, as a signed byte.
  */
 static uint32_t Pm_PackDeflection(float deflection) {

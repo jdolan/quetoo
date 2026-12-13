@@ -145,11 +145,9 @@ PMoveLocals pmoveLocals;
 #define PM_SPIN_ASYMMETRY .15f
 
 /**
- * @brief The rate, in radians per second, at which a spin turns the aircraft about its flight path,
- * and the time, in milliseconds, in which it develops, or in which the rudder against it stops it.
+ * @brief The rate, in radians per second, at which a spin turns the aircraft about its flight path.
  */
 #define PM_SPIN_RATE 3.f
-#define PM_SPIN_TIME 1500
 
 /**
  * @brief The angle of attack, in radians, at which a developed spin holds the nose, far past the
