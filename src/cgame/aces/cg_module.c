@@ -333,12 +333,13 @@ static struct {
   Vec3 origin, attitude;
 
   /**
-   * @brief The respawn menu; when the pilot died, or began to wait to join, or 0 while they fly; and
-   * whether the menu was opened for this wait, which they may leave for good, with its Menu button.
+   * @brief The respawn menu; when the pilot died, or began to wait to join, or 0 while they fly;
+   * whether the menu was opened for this wait; and whether it has been seen since it was opened,
+   * after which Escape may hide it.
    */
   RespawnViewController *respawn;
   uint32_t died;
-  bool respawnOpened;
+  bool respawnOpened, respawnShown;
 
   /**
    * @brief Whether the camera follows our wreck, and the way it looks at it: the way we headed as we
@@ -848,9 +849,11 @@ static void Cg_AddBullets(void) {
 
 /**
  * @brief Opens the respawn menu as the pilot joins, as a spectator who has not chosen their side,
- * or a moment after they die; counts down in it while it is up; and closes it once they fly. They
- * may hide it with Escape, as any menu, or leave it for the main menu, and a dead pilot may press
- * fire to respawn as ever.
+ * or a moment after they die; counts down in it while it is up; and closes it once they fly. It
+ * takes the keys from the game the first time it may: at once, or as the console that had them
+ * closes. Once seen, Escape hides it, as any menu, and brings it back. They may leave it for the
+ * main menu, and it comes back as they return to the game, so that a spectator, who has no other
+ * way in, is never stranded. A dead pilot may press fire to respawn as ever.
  */
 static void Cg_UpdateRespawn(void) {
 
@@ -861,6 +864,7 @@ static void Cg_UpdateRespawn(void) {
 
   if (cgi.client->demoServer || !(joining || dead)) {
     module.died = 0;
+    module.respawnShown = false;
     if (module.respawnOpened) {
       module.respawnOpened = false;
       if (cgi.TopViewController() == (ViewController *) module.respawn) {
@@ -877,23 +881,36 @@ static void Cg_UpdateRespawn(void) {
     module.died = cgi.client->unclampedTime ?: 1;
   }
 
-  if (!module.respawnOpened) {
-    if (dead && cgi.client->unclampedTime - module.died < CG_RESPAWN_MENU_DELAY) {
-      return;
+  // a dead pilot sees their end before it first opens
+  if (!module.respawnOpened && dead && cgi.client->unclampedTime - module.died < CG_RESPAWN_MENU_DELAY) {
+    return;
+  }
+
+  if (!module.respawn) {
+    module.respawn = (RespawnViewController *) $((ViewController *) alloc(RespawnViewController), init);
+  }
+
+  const ViewController *menu = (ViewController *) module.respawn;
+
+  // as the wait begins, and as they return to the game from the main menu they left it for
+  if (!menu->parentViewController && (!module.respawnOpened || cgi.GetKeyDest() == KEY_GAME)) {
+    if (!module.respawnOpened) {
+      module.respawn->requested = false;
     }
 
-    if (!module.respawn) {
-      module.respawn = (RespawnViewController *) $((ViewController *) alloc(RespawnViewController), init);
-    }
-
-    module.respawn->requested = false;
     cgi.PushViewController((ViewController *) module.respawn);
 
-    if (cgi.GetKeyDest() == KEY_GAME) {
-      cgi.SetKeyDest(KEY_UI);
-    }
-
     module.respawnOpened = true;
+    module.respawnShown = false;
+  }
+
+  if (cgi.TopViewController() == menu) {
+    if (cgi.GetKeyDest() == KEY_UI) {
+      module.respawnShown = true;
+    } else if (!module.respawnShown && cgi.GetKeyDest() == KEY_GAME) {
+      cgi.SetKeyDest(KEY_UI);
+      module.respawnShown = true;
+    }
   }
 
   $(module.respawn, update);
@@ -2074,7 +2091,7 @@ void Cg_Module_Init(void) {
 void Cg_Module_Shutdown(void) {
 
   module.respawn = release(module.respawn);
-  module.respawnOpened = false;
+  module.respawnOpened = module.respawnShown = false;
   module.died = 0;
 
   for (size_t i = 0; i < lengthof(defaults); i++) {
