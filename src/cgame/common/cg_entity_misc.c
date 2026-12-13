@@ -583,10 +583,13 @@ typedef struct {
 
   /**
    * @brief The density mask, its channel's values in rows from the north, and its size, or NULL to
-   * place them anywhere.
+   * place them anywhere; and the image and channel it was read from, so that every vegetation of
+   * the same mask shares one copy of it.
    */
   byte *mask;
   int32_t maskWidth, maskHeight;
+  char maskName[MAX_QPATH];
+  int32_t maskChannel;
 
   /**
    * @brief The cosine of the steepest slope a model stands on.
@@ -791,20 +794,40 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
     vegetation->heights = MakeVec2(vegetation->modelHeight, vegetation->modelHeight);
   }
 
-  // the mask's one channel is kept with the level, to place the models again as the density changes
+  // the mask's one channel is kept with the level, to place the models again as the density changes,
+  // and shared by every vegetation that reads the same one, as each species of a wood does
   const Entity *mask = cgi.EntityValue(self->def, "mask");
   if (mask->parsed & ENTITY_STRING) {
-    SDL_Surface *surface = cgi.LoadSurface(mask->string);
-    if (!surface) {
-      Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), mask->string);
-      vegetation->model = NULL;
-      return;
-    }
-
     const Entity *channel = cgi.EntityValue(self->def, "channel");
     const char *channels = "rgb";
     const char *c = (channel->parsed & ENTITY_STRING) ? strchr(channels, tolower(*channel->string)) : NULL;
     const int32_t offset = c && *c ? (int32_t) (c - channels) : 1;
+
+    Str_Copy(vegetation->maskName, mask->string, sizeof(vegetation->maskName));
+    vegetation->maskChannel = offset;
+
+    for (uint32_t i = 0; i < cgameEntities->count && !vegetation->mask; i++) {
+      const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
+      if (ent->clazz == &cgameMiscVegetation) {
+        const CGameMiscVegetation *other = ent->data;
+        if (other->mask && other->maskChannel == offset && !Str_Compare(other->maskName, vegetation->maskName)) {
+          vegetation->mask = other->mask;
+          vegetation->maskWidth = other->maskWidth;
+          vegetation->maskHeight = other->maskHeight;
+        }
+      }
+    }
+  }
+
+  if (vegetation->maskName[0] && !vegetation->mask) {
+    SDL_Surface *surface = cgi.LoadSurface(vegetation->maskName);
+    if (!surface) {
+      Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), vegetation->maskName);
+      vegetation->model = NULL;
+      return;
+    }
+
+    const int32_t offset = vegetation->maskChannel;
 
     vegetation->maskWidth = surface->w;
     vegetation->maskHeight = surface->h;
