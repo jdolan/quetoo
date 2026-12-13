@@ -207,6 +207,17 @@ typedef void (*CGameUpdateBobHook)(const PlayerState *ps);
 extern CGameUpdateBobHook Cg_UpdateBob;
 
 /**
+ * @brief Turns and moves the first person view by the player's head, as a head tracker reads
+ * it, after the camera is placed. The default applies `cgi.client->headPose` by
+ * Cg_ApplyHeadPose, at a unit to the inch, and not to a third person view. Tail in cg_view.c.
+ * @details Chainable. A module of another scale, such as one whose unit is a metre, applies
+ * the pose itself and does not defer to previous.
+ */
+typedef void (*CGameUpdateHeadPoseHook)(const PlayerState *ps);
+
+extern CGameUpdateHeadPoseHook Cg_UpdateHeadPose;
+
+/**
  * @brief A pending command with time is about to be run through `Pm_Move` for
  * prediction. The move is set up once from the last server frame and carried
  * through every pending command, so whatever a feature sets on it here stays

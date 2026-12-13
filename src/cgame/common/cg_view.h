@@ -35,6 +35,8 @@ typedef struct {
   float bob;
 } CGameView;
 
+void Cg_ApplyHeadPose(float unitsPerMetre);
+
 extern CGameView cgameView;
 
 void Cg_PrepareView(const ClientFrame *frame);

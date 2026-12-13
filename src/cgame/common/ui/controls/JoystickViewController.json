@@ -67,6 +67,72 @@
               }
             ]
           }
+        },
+        {
+          "class": "Box",
+          "label": {
+            "text": {
+              "text": "Head Tracking"
+            }
+          },
+          "contentView": {
+            "subviews": [
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Enable head tracking"
+                  }
+                },
+                "control": {
+                  "class": "CvarCheckbox",
+                  "var": "cl_headTracking"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Lean left and right (X)"
+                  }
+                },
+                "control": {
+                  "class": "CvarCheckbox",
+                  "var": "cl_headTrackingX"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Rise and lower (Y)"
+                  }
+                },
+                "control": {
+                  "class": "CvarCheckbox",
+                  "var": "cl_headTrackingY"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Lean forward and back (Z)"
+                  }
+                },
+                "control": {
+                  "class": "CvarCheckbox",
+                  "var": "cl_headTrackingZ"
+                }
+              },
+              {
+                "class": "Label",
+                "text": {
+                  "text": "Reads OpenTrack's \"UDP over network\" output, sent to 127.0.0.1 on port 4242 (cl_headTrackingPort)."
+                }
+              }
+            ]
+          }
         }
       ]
     }

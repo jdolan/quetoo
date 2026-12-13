@@ -409,6 +409,97 @@ static void Cg_UpdateBob_Common(const PlayerState *ps) {
 CGameUpdateBobHook Cg_UpdateBob = Cg_UpdateBob_Common;
 
 /**
+ * @brief The world units in a metre, a unit being about an inch, by which the default moves the
+ * view with the head.
+ */
+#define CG_UNITS_PER_METRE 39.37f
+
+/**
+ * @return The vector `v` rotated by `radians` about the unit `axis`.
+ */
+static Vec3 Cg_RotateVector(const Vec3 v, const Vec3 axis, float radians) {
+
+  float s, c;
+  SinCosf(radians, &s, &c);
+
+  return Vec3_Add(Vec3_Add(Vec3_Scale(v, c), Vec3_Scale(Vec3_Cross(axis, v), s)),
+                  Vec3_Scale(axis, Vec3_Dot(axis, v) * (1.f - c)));
+}
+
+/**
+ * @return The Euler angles of the orthonormal axes, which may pitch and roll through any angle.
+ */
+static Vec3 Cg_AnglesForAxes(const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  const float horizontal = sqrtf(forward.x * forward.x + forward.y * forward.y);
+  const float pitch = -Degrees(atan2f(forward.z, horizontal));
+
+  // looking straight up or down, the yaw is the right axis's, and there is no roll
+  if (horizontal < .0001f) {
+    return MakeVec3(pitch, Degrees(atan2f(right.x, -right.y)), 0.f);
+  }
+
+  return MakeVec3(pitch, Degrees(atan2f(forward.y, forward.x)), Degrees(atan2f(-right.z, up.z)));
+}
+
+/**
+ * @brief Turns and moves the view by the player's head. The head moves in the view's frame, and
+ * then turns within it: it yaws about the view's up, pitches about its turned right, and rolls
+ * about its turned forward, so that a head turns as it does in a seat that is itself rolled.
+ * @param unitsPerMetre The world units in a metre, by which the head's position is scaled.
+ */
+void Cg_ApplyHeadPose(float unitsPerMetre) {
+
+  const ClientHeadPose *pose = &cgi.client->headPose;
+  if (!pose->active) {
+    return;
+  }
+
+  Vec3 forward = cgi.view->forward, right = cgi.view->right, up = cgi.view->up;
+
+  Vec3 origin = Vec3_Fmaf(cgi.view->origin, pose->position.x * unitsPerMetre, forward);
+  origin = Vec3_Fmaf(origin, -pose->position.y * unitsPerMetre, right);
+  cgi.view->origin = Vec3_Fmaf(origin, pose->position.z * unitsPerMetre, up);
+
+  const float yaw = Radians(pose->angles.y);
+  forward = Cg_RotateVector(forward, up, yaw);
+  right = Cg_RotateVector(right, up, yaw);
+
+  const float pitch = -Radians(pose->angles.x);
+  forward = Cg_RotateVector(forward, right, pitch);
+  up = Cg_RotateVector(up, right, pitch);
+
+  const float roll = Radians(pose->angles.z);
+  right = Cg_RotateVector(right, forward, roll);
+  up = Cg_RotateVector(up, forward, roll);
+
+  cgi.view->forward = forward;
+  cgi.view->right = right;
+  cgi.view->up = up;
+
+  cgi.view->angles = Cg_AnglesForAxes(forward, right, up);
+}
+
+/**
+ * @brief Applies the head's pose to a first person view, at a unit to the inch. A third person
+ * view, and a demo's free camera, hold still.
+ */
+static void Cg_UpdateHeadPose_Common(const PlayerState *ps) {
+
+  if (cgi.client->thirdPerson) {
+    return;
+  }
+
+  if (cgi.client->demoServer && cgameState.spectate.detached) {
+    return;
+  }
+
+  Cg_ApplyHeadPose(CG_UNITS_PER_METRE);
+}
+
+CGameUpdateHeadPoseHook Cg_UpdateHeadPose = Cg_UpdateHeadPose_Common;
+
+/**
  * @brief Resolves the view origin for the pending frame.
  * @param ps0 The player state to interpolate from.
  * @param ps1 The player state to interpolate to.
@@ -564,6 +655,8 @@ void Cg_PrepareView(const ClientFrame *frame) {
   Cg_UpdateAngles(ps0, ps1);
 
   Cg_UpdateThirdPerson(ps1);
+
+  Cg_UpdateHeadPose(ps1);
 
   Cg_UpdateFov();
 

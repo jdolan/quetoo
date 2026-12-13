@@ -486,6 +486,8 @@ void Cl_HandleEvents(void) {
 
   // the joysticks' and gamepads' state is current once their events are drained
   Cl_UpdateJoysticks();
+
+  Cl_UpdateHeadTracking();
 }
 
 /**

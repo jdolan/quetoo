@@ -905,6 +905,8 @@ void Cl_Init(void) {
 
   Cl_InitJoysticks();
 
+  Cl_InitHeadTracking();
+
   Cl_InitKeys();
 
   Net_Config(NS_UDP_CLIENT, true);
@@ -963,6 +965,8 @@ void Cl_Shutdown(void) {
   Cl_WriteConfiguration();
 
   Cl_ShutdownJoysticks();
+
+  Cl_ShutdownHeadTracking();
 
   Cl_ShutdownKeys();
 

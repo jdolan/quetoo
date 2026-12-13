@@ -430,6 +430,27 @@ typedef struct {
 } ClientAnalogState;
 
 /**
+ * @brief The pose of the player's head, from where it rests, as a head tracker reads it.
+ */
+typedef struct {
+  /**
+   * @brief True while a head tracker sends a pose.
+   */
+  bool active;
+
+  /**
+   * @brief The head's offset, in metres: forward, left and up.
+   */
+  Vec3 position;
+
+  /**
+   * @brief The head's turn, in degrees, as a view's angles are: its pitch down, its yaw to the
+   * left, and its roll to the right.
+   */
+  Vec3 angles;
+} ClientHeadPose;
+
+/**
  * @brief The client structure is cleared at each level load, and is exposed to
  * the client game module to provide access to media and other client state.
  */
@@ -611,6 +632,12 @@ typedef struct {
    * while the console or a menu has the keys.
    */
   ClientAnalogState analog;
+
+  /**
+   * @brief The pose of the player's head, which the client game turns and moves the first
+   * person view by.
+   */
+  ClientHeadPose headPose;
 } Client;
 
 typedef enum {
