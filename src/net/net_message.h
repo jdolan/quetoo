@@ -75,6 +75,7 @@
 #define U_REMOVE      (1 << 13)
 #define U_SPAWN_ID    (1 << 14)
 #define U_STEP_OFFSET (1 << 15)
+#define U_DATA        (1 << 16)
 
 /**
  * @brief Message writing and reading facilities.
@@ -111,4 +112,4 @@ Vec3 Net_ReadDir(NetMessage *msg);
 Box3 Net_ReadBounds(NetMessage *msg);
 void Net_ReadDeltaMoveCmd(NetMessage *msg, const PMoveCmd *from, PMoveCmd *to);
 void Net_ReadDeltaPlayerState(NetMessage *msg, const PlayerState *from, PlayerState *to);
-void Net_ReadDeltaEntity(NetMessage *msg, const EntityState *from, EntityState *to, int16_t number, uint16_t bits);
+void Net_ReadDeltaEntity(NetMessage *msg, const EntityState *from, EntityState *to, int16_t number, uint32_t bits);

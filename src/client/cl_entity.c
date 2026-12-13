@@ -86,7 +86,7 @@ static void Cl_ResetTrails(ClientEntity *ent) {
  * @brief Reads deltas from the given base and adds the resulting entity to the
  * current frame.
  */
-static void Cl_ReadDeltaEntity(ClientFrame *frame, const EntityState *from, int16_t number, uint16_t bits) {
+static void Cl_ReadDeltaEntity(ClientFrame *frame, const EntityState *from, int16_t number, uint32_t bits) {
 
   ClientEntity *ent = &cl.entities[number];
 
@@ -200,7 +200,7 @@ static void Cl_ParseEntities(const ClientFrame *deltaFrame, ClientFrame *frame) 
     }
 
     // now deal with the new entity
-    const uint16_t bits = Net_ReadShort(&netMessage);
+    const uint32_t bits = Net_ReadLong(&netMessage);
 
     if (bits & U_REMOVE) { // remove it, no delta
 

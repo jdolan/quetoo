@@ -243,6 +243,12 @@ typedef struct {
    * @brief Vertical position offset from stair-step interpolation.
    */
   int8_t stepOffset;
+
+  /**
+   * @brief State that the game module defines, and that the engine carries without reading it,
+   * such as an aircraft's control surfaces.
+   */
+  uint32_t data;
 } EntityState;
 
 /**

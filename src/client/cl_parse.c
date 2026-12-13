@@ -193,7 +193,7 @@ static void Cl_ParseBaseline(void) {
   static EntityState nullState;
 
   const int16_t number = Net_ReadShort(&netMessage);
-  const uint16_t bits = Net_ReadShort(&netMessage);
+  const uint32_t bits = Net_ReadLong(&netMessage);
 
   if (number < 0 || number >= MAX_ENTITIES) {
     Com_Error(ERROR_DROP, "Invalid entity number: %d\n", number);

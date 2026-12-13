@@ -209,13 +209,36 @@ START_TEST(check_EntityState_Media_RoundTrip) {
     to.model1 = to.model2 = to.model3 = to.model4 = to.sound = indices[i];
     Net_WriteDeltaEntity(&buf, &from, &to, true);
     const uint16_t number = Net_ReadShort(&buf);
-    const uint16_t bits = Net_ReadShort(&buf);
+    const uint32_t bits = Net_ReadLong(&buf);
     Net_ReadDeltaEntity(&buf, &from, &result, number, bits);
     ck_assert_uint_eq(result.model1, indices[i]);
     ck_assert_uint_eq(result.model2, indices[i]);
     ck_assert_uint_eq(result.model3, indices[i]);
     ck_assert_uint_eq(result.model4, indices[i]);
     ck_assert_uint_eq(result.sound, indices[i]);
+    ck_assert_uint_eq(buf.read, buf.size);
+    from = to;
+  }
+} END_TEST
+
+/**
+ * @brief A game module's entity data crosses the network whole, and only when it changes.
+ */
+START_TEST(check_EntityState_Data_RoundTrip) {
+  const uint32_t values[] = { 0x01020304, 0xffffffff, 0xffffffff, 0 };
+  EntityState from = { .number = 1 };
+  for (size_t i = 0; i < lengthof(values); i++) {
+    byte buffer[MAX_MSG_SIZE];
+    MemBuf buf;
+    Mem_InitBuffer(&buf, buffer, sizeof(buffer));
+    EntityState to = from, result;
+    to.data = values[i];
+    Net_WriteDeltaEntity(&buf, &from, &to, true);
+    const uint16_t number = Net_ReadShort(&buf);
+    const uint32_t bits = Net_ReadLong(&buf);
+    ck_assert_uint_eq(!!(bits & U_DATA), from.data != to.data);
+    Net_ReadDeltaEntity(&buf, &from, &result, number, bits);
+    ck_assert_uint_eq(result.data, values[i]);
     ck_assert_uint_eq(buf.read, buf.size);
     from = to;
   }
@@ -237,6 +260,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_PlayerState_Inventory_RoundTrip);
   tcase_add_test(tcase, check_PlayerState_Inventory_DeltaCompressed);
   tcase_add_test(tcase, check_EntityState_Media_RoundTrip);
+  tcase_add_test(tcase, check_EntityState_Data_RoundTrip);
 
   Suite *suite = suite_create("check_net_message");
   suite_add_tcase(suite, tcase);

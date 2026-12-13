@@ -424,7 +424,7 @@ void Net_WriteDeltaPlayerState(NetMessage *msg, const PlayerState *from, const P
  */
 void Net_WriteDeltaEntity(NetMessage *msg, const EntityState *from, const EntityState *to, bool force) {
 
-  uint16_t bits = 0;
+  uint32_t bits = 0;
 
   if (to->number >= MAX_ENTITIES) {
     Com_Error(ERROR_FATAL, "Entity number >= MAX_ENTITIES\n");
@@ -491,6 +491,10 @@ void Net_WriteDeltaEntity(NetMessage *msg, const EntityState *from, const Entity
     bits |= U_BOUNDS;
   }
 
+  if (to->data != from->data) {
+    bits |= U_DATA;
+  }
+
   if (!bits && !force) {
     return; // nothing to send
   }
@@ -498,10 +502,14 @@ void Net_WriteDeltaEntity(NetMessage *msg, const EntityState *from, const Entity
   // write the message
 
   Net_WriteShort(msg, to->number);
-  Net_WriteShort(msg, bits);
+  Net_WriteLong(msg, bits);
 
   if (bits & U_STEP_OFFSET) {
     Net_WriteByte(msg, to->stepOffset);
+  }
+
+  if (bits & U_DATA) {
+    Net_WriteLong(msg, to->data);
   }
 
   if (bits & U_SPAWN_ID) {
@@ -917,7 +925,7 @@ void Net_ReadDeltaPlayerState(NetMessage *msg, const PlayerState *from, PlayerSt
  * @brief Reads delta-compressed entity state fields into `to`, starting from the baseline in `from`.
  */
 void Net_ReadDeltaEntity(NetMessage *msg, const EntityState *from, EntityState *to,
-                         int16_t number, uint16_t bits) {
+                         int16_t number, uint32_t bits) {
 
   *to = *from;
 
@@ -925,6 +933,10 @@ void Net_ReadDeltaEntity(NetMessage *msg, const EntityState *from, EntityState *
 
   if (bits & U_STEP_OFFSET) {
     to->stepOffset = Net_ReadByte(msg);
+  }
+
+  if (bits & U_DATA) {
+    to->data = Net_ReadLong(msg);
   }
 
   if (bits & U_SPAWN_ID) {
