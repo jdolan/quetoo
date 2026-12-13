@@ -1,0 +1,67 @@
+{
+  "class": "Panel",
+  "identifier": "respawn",
+  "classNames": [
+    "menu"
+  ],
+  "contentView": {
+    "subviews": [
+      {
+        "class": "Label",
+        "identifier": "status",
+        "text": {
+          "text": ""
+        }
+      },
+      {
+        "class": "Input",
+        "label": {
+          "text": {
+            "text": "Aircraft"
+          }
+        },
+        "control": {
+          "class": "CvarSelect",
+          "identifier": "aircraft",
+          "var": "skin",
+          "expectsStringValue": true
+        }
+      },
+      {
+        "class": "Input",
+        "label": {
+          "text": {
+            "text": "Spawn"
+          }
+        },
+        "control": {
+          "class": "CvarSelect",
+          "identifier": "spawnPoint",
+          "var": "spawn",
+          "expectsStringValue": true
+        }
+      }
+    ]
+  },
+  "accessoryView": {
+    "style": {
+      "visibility": "visible"
+    },
+    "subviews": [
+      {
+        "class": "Button",
+        "identifier": "menu",
+        "title": {
+          "text": "Menu"
+        }
+      },
+      {
+        "class": "Button",
+        "identifier": "spawn",
+        "title": {
+          "text": "Spawn"
+        }
+      }
+    ]
+  }
+}

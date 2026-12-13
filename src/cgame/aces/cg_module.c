@@ -23,6 +23,7 @@
 #include "bg_flight.h"
 
 #include "CounterView.h"
+#include "RespawnViewController.h"
 
 /**
  * @file
@@ -270,6 +271,14 @@ static struct {
   bool flying;
   Vec3 predicted;
   Vec3 origin, attitude;
+
+  /**
+   * @brief The respawn menu; when the pilot died, or 0 while they live; and whether the menu was
+   * opened for this death, which they may leave for good, with its Menu button.
+   */
+  RespawnViewController *respawn;
+  uint32_t died;
+  bool respawnOpened;
 } module = {
   .controls = { .throttle = .8f },
 };
@@ -649,6 +658,63 @@ static void Cg_AddBullets(void) {
 }
 
 /**
+ * @brief How long after the pilot dies the respawn menu opens, in milliseconds, so that they see
+ * their end first.
+ */
+#define CG_RESPAWN_MENU_DELAY 1500
+
+/**
+ * @brief Opens the respawn menu a moment after the pilot dies, counts down in it while it is up,
+ * and closes it once they fly again. They may hide it with Escape, as any menu, or leave it for the
+ * main menu, and press fire to respawn as ever.
+ */
+static void Cg_UpdateRespawn(void) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+  const bool dead = ps->pmState.type == PM_DEAD && !ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE] &&
+                    !cgi.client->demoServer;
+
+  if (!dead) {
+    module.died = 0;
+    if (module.respawnOpened) {
+      module.respawnOpened = false;
+      if (cgi.TopViewController() == (ViewController *) module.respawn) {
+        cgi.PopViewController();
+        if (cgi.GetKeyDest() == KEY_UI) {
+          cgi.SetKeyDest(KEY_GAME);
+        }
+      }
+    }
+    return;
+  }
+
+  if (!module.died) {
+    module.died = cgi.client->unclampedTime ?: 1;
+  }
+
+  if (!module.respawnOpened) {
+    if (cgi.client->unclampedTime - module.died < CG_RESPAWN_MENU_DELAY) {
+      return;
+    }
+
+    if (!module.respawn) {
+      module.respawn = (RespawnViewController *) $((ViewController *) alloc(RespawnViewController), init);
+    }
+
+    module.respawn->requested = false;
+    cgi.PushViewController((ViewController *) module.respawn);
+
+    if (cgi.GetKeyDest() == KEY_GAME) {
+      cgi.SetKeyDest(KEY_UI);
+    }
+
+    module.respawnOpened = true;
+  }
+
+  $(module.respawn, update);
+}
+
+/**
  * @brief Adds the bullets in flight to the scene.
  */
 static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
@@ -656,6 +722,8 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
   previous.SceneDidPopulate(frame);
 
   Cg_AddBullets();
+
+  Cg_UpdateRespawn();
 }
 
 /**
@@ -1433,9 +1501,13 @@ void Cg_Module_Init(void) {
 }
 
 /**
- * @brief Restores the engine's defaults that aces replaced.
+ * @brief Releases the respawn menu, and restores the engine's defaults that aces replaced.
  */
 void Cg_Module_Shutdown(void) {
+
+  module.respawn = release(module.respawn);
+  module.respawnOpened = false;
+  module.died = 0;
 
   for (size_t i = 0; i < lengthof(defaults); i++) {
     if (*defaults[i].engine) {

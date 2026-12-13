@@ -425,6 +425,9 @@
 		ACE5D8000000000000000003 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
 		ACE5E0000000000000000003 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000001 /* hud.json */; };
 		ACE5E0000000000000000004 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000002 /* hud.json */; };
+		ACE5E0000000000000000014 /* RespawnViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000010 /* RespawnViewController.c */; };
+		ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000012 /* RespawnViewController.json */; };
+		ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000013 /* RespawnViewController.css */; };
 		ACE5000000000000000000BB /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
 		ACE5000000000000000000BC /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
 		ACE5000000000000000000C2 /* cg_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D55E1C5C58C300CD0B13 /* cg_client.c */; };
@@ -2649,6 +2652,17 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ACE5E0000000000000000018 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/respawn;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */,
+				ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -2774,6 +2788,10 @@
 		ACE5D8000000000000000001 /* bg_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_flight.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000001 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000002 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000010 /* RespawnViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = RespawnViewController.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000011 /* RespawnViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RespawnViewController.h; sourceTree = "<group>"; };
+		ACE5E0000000000000000012 /* RespawnViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = RespawnViewController.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000013 /* RespawnViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = RespawnViewController.css; sourceTree = "<group>"; };
 		ACE5D2000000000000000001 /* bg_pmove.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_pmove.c; sourceTree = "<group>"; };
 		ACE500000000000000000003 /* g_module.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_module.c; sourceTree = "<group>"; };
 		ACE500000000000000000004 /* g_types.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_types.h; sourceTree = "<group>"; };
@@ -4380,8 +4398,20 @@
 			isa = PBXGroup;
 			children = (
 				ACE5E0000000000000000009 /* hud */,
+				ACE5E0000000000000000017 /* respawn */,
 			);
 			path = ui;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000017 /* respawn */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000013 /* RespawnViewController.css */,
+				ACE5E0000000000000000010 /* RespawnViewController.c */,
+				ACE5E0000000000000000011 /* RespawnViewController.h */,
+				ACE5E0000000000000000012 /* RespawnViewController.json */,
+			);
+			path = respawn;
 			sourceTree = "<group>";
 		};
 		ACE5E0000000000000000009 /* hud */ = {
@@ -6601,6 +6631,7 @@
 			buildPhases = (
 				ACE5E0000000000000000006 /* CopyFiles */,
 				ACE5E0000000000000000005 /* CopyFiles */,
+				ACE5E0000000000000000018 /* CopyFiles */,
 				ACE500000000000000000068 /* Sources */,
 				ACE5000000000000000000E2 /* Frameworks */,
 				ACE5000000000000000000EA /* Headers */,
@@ -7803,6 +7834,7 @@
 				ACE5000000000000000000DB /* cg_sound.c in Sources */,
 				ACE5000000000000000000DC /* cg_sprite.c in Sources */,
 				ACE5000000000000000000DD /* cg_module.c in Sources */,
+				ACE5E0000000000000000014 /* RespawnViewController.c in Sources */,
 				ACE5000000000000000000DE /* cg_temp_entity.c in Sources */,
 				ACE5000000000000000000DF /* cg_ui.c in Sources */,
 				ACE5000000000000000000E0 /* cg_view.c in Sources */,
@@ -9292,6 +9324,7 @@
 					"$(SRCROOT)/src/cgame",
 					"$(SRCROOT)/src/cgame/common",
 					"$(SRCROOT)/src/cgame/aces",
+					"$(SRCROOT)/src/cgame/aces/ui/respawn",
 					"$(SRCROOT)/src/game/common",
 					"$(SRCROOT)/src/game/aces",
 					"$(SRCROOT)/src/cgame/common/ui",
@@ -9328,6 +9361,7 @@
 					"$(SRCROOT)/src/cgame",
 					"$(SRCROOT)/src/cgame/common",
 					"$(SRCROOT)/src/cgame/aces",
+					"$(SRCROOT)/src/cgame/aces/ui/respawn",
 					"$(SRCROOT)/src/game/common",
 					"$(SRCROOT)/src/game/aces",
 					"$(SRCROOT)/src/cgame/common/ui",

@@ -19,6 +19,7 @@ AM_CPPFLAGS = \
 	-I$(CGAME_COMMON_DIR)/ui/settings \
 	-I$(CGAME_COMMON_DIR)/ui/teams \
 	-I$(CGAME_COMMON_DIR)/ui/vote \
+	-I$(srcdir)/ui/respawn \
 	-I$(GAME_DIR) \
 	-I$(GAME_COMMON_DIR)
 
@@ -43,6 +44,13 @@ cguihudchromedir = \
 
 cguihudchrome_DATA = \
 	ui/hud/chrome/hud.json
+
+cguirespawndir = \
+	@PKGLIBDIR@/aces/ui/respawn
+
+cguirespawn_DATA = \
+	ui/respawn/RespawnViewController.css \
+	ui/respawn/RespawnViewController.json
 
 cgamelibdir = \
 	@PKGLIBDIR@/aces
@@ -169,6 +177,8 @@ cgame_la_SOURCES = \
 	ui/settings/SettingsViewController.c \
 	ui/teams/TeamPlayerView.c \
 	ui/teams/TeamView.c \
+	ui/respawn/RespawnViewController.c \
+	ui/respawn/RespawnViewController.h \
 	ui/teams/TeamsViewController.c \
 	ui/vote/VoteViewController.c
 

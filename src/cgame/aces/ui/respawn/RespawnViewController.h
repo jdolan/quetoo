@@ -1,0 +1,109 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#pragma once
+
+#include "cg_types.h"
+
+#include <ObjectivelyMVC.h>
+
+/**
+ * @file
+ * @brief The respawn menu: a dead pilot chooses their next aircraft and where to spawn.
+ */
+
+typedef struct RespawnViewController RespawnViewController;
+typedef struct RespawnViewControllerInterface RespawnViewControllerInterface;
+
+/**
+ * @brief The RespawnViewController type.
+ * @extends ViewController
+ */
+struct RespawnViewController {
+
+  /**
+   * @brief The superclass.
+   * @private
+   */
+  ViewController viewController;
+
+  /**
+   * @brief The interface type.
+   * @private
+   */
+  RespawnViewControllerInterface *interface[0];
+
+  /**
+   * @brief The countdown to the respawn, or what the pilot is waiting for.
+   */
+  Label *status;
+
+  /**
+   * @brief The aircraft the pilot may fly, which sets their `skin`.
+   */
+  Select *aircraft;
+
+  /**
+   * @brief Where the pilot may spawn, which sets their `spawn`.
+   */
+  Select *spawnPoint;
+
+  /**
+   * @brief The Spawn Button, which asks the server to respawn the pilot as soon as it may.
+   */
+  Button *spawn;
+
+  /**
+   * @brief The Menu Button, which leaves this for the main menu.
+   */
+  Button *menu;
+
+  /**
+   * @brief True once the pilot has asked to spawn.
+   */
+  bool requested;
+};
+
+/**
+ * @brief The RespawnViewController interface.
+ */
+struct RespawnViewControllerInterface {
+
+  /**
+   * @brief The superclass interface.
+   */
+  ViewControllerInterface viewControllerInterface;
+
+  /**
+   * @fn void RespawnViewController::update(RespawnViewController *self)
+   * @brief Updates the countdown, each frame the menu is up.
+   * @memberof RespawnViewController
+   */
+  void (*update)(RespawnViewController *self);
+};
+
+/**
+ * @fn Class *RespawnViewController::_RespawnViewController(void)
+ * @brief The RespawnViewController archetype.
+ * @return The RespawnViewController Class.
+ * @memberof RespawnViewController
+ */
+CGAME_EXPORT Class *_RespawnViewController(void);

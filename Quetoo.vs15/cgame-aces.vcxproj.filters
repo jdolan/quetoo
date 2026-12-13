@@ -49,6 +49,9 @@
     <Filter Include="src\aces">
       <UniqueIdentifier>{3403429e-c621-4f3e-a123-efb7e3834d1f}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\aces\ui\respawn">
+      <UniqueIdentifier>{2a5061fa-1e7b-4fc3-aedb-9966f03a8de6}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src\game">
       <UniqueIdentifier>{92a36082-a73f-542f-bf4c-5190a8a06168}</UniqueIdentifier>
     </Filter>
@@ -218,6 +221,9 @@
     </ClInclude>
     <ClInclude Include="..\src\cgame\common\ui\hud\ChaseView.h">
       <Filter>src\common\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\RespawnViewController.h">
+      <Filter>src\aces\ui\respawn</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\common\ui\hud\CounterView.h">
       <Filter>src\common\ui\hud</Filter>
@@ -457,6 +463,9 @@
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_module.c">
       <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\RespawnViewController.c">
+      <Filter>src\aces\ui\respawn</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_client.c">
       <Filter>src\common</Filter>

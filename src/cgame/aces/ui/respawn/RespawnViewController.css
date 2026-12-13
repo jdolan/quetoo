@@ -1,0 +1,15 @@
+#respawn {
+  alignment: middle-center;
+}
+
+#respawn > StackView > .contentView {
+  spacing: 8;
+}
+
+#status > Text {
+  font-style: bold;
+}
+
+#respawn Select {
+  min-width: 240;
+}
