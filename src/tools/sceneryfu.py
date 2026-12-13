@@ -291,7 +291,8 @@ def main(argv=None) -> int:
                   load_image(args.mask, args.channel) if args.mask else None, args.seed)
       placed, centers = scatter(entities, Ground(entities), s)
       entities.extend(placed)
-      print(f"sceneryfu: placed {len(placed)} {args.scatter} in {len(centers)} clusters and alone", file=sys.stderr)
+      where = f" in {len(centers)} clusters and alone" if centers else ""
+      print(f"sceneryfu: placed {len(placed)} {args.scatter}{where}", file=sys.stderr)
 
     write_map(entities, args.output)
   except (SceneryError, MapError, OSError) as e:
