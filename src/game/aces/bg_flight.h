@@ -484,17 +484,16 @@ PMoveControls Pm_FlownControls(void);
 
 /**
  * @return The aircraft's entity data, which other clients draw and sound it by: its elevator, its
- * ailerons and its rudder, each seven signed bits of its deflection, its engine's speed, seven bits
- * of twenties of rpm, and which aircraft it is, four bits, so that clients draw the aircraft it
- * flies whatever its pilot's skin says.
+ * ailerons and its rudder, each eight signed bits of its deflection, and its engine's speed, eight
+ * bits of tens of rpm. Which aircraft it is, is its pilot's published skin.
  */
-uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm, int32_t aircraft);
+uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm);
 
 /**
- * @brief Reads an aircraft's entity data into the deflections of its controls, its engine's speed,
- * in rpm, and which aircraft it is.
+ * @brief Reads an aircraft's entity data into the deflections of its controls, and its engine's
+ * speed, in rpm.
  */
-void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, int32_t *aircraft);
+void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm);
 
 /**
  * @return The density of the air at the altitude, in metres, as a fraction of that at sea level.

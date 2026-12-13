@@ -208,12 +208,12 @@ static struct {
 static bool installed;
 
 /**
- * @return The aircraft the client flies, by their model.
+ * @return The aircraft the client asks to fly, by the model their user info's skin names.
  */
 static int32_t G_AircraftIndex(const GameClient *cl) {
 
   char model[MAX_QPATH];
-  Str_Copy(model, cl->persistent.skin, sizeof(model));
+  InfoString_Get(cl->persistent.userInfo, "skin", model, sizeof(model));
 
   char *slash = Str_FindChar(model, '/');
   if (slash) {
@@ -367,6 +367,11 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 
   GameAircraftState *s = &aircraft[cl->ps.client];
   s->index = G_SpawnAircraft(cl);
+
+  // their skin is the aircraft they fly now, which everyone draws them, and their wreck, by
+  char *userInfo = Str_Duplicate(cl->persistent.userInfo);
+  G_ClientUserInfoChanged(cl, userInfo);
+  free(userInfo);
   s->respawn = false;
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
@@ -682,7 +687,7 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   // what was flown, not what was commanded: the auto-level and the pilot's wounds changed it
   const PMoveControls flown = Pm_FlownControls();
-  ent->s.data = Pm_PackAircraftData(&flown, s->rpm, s->index);
+  ent->s.data = Pm_PackAircraftData(&flown, s->rpm);
 
   ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE);
   if (s->fire) {
@@ -1551,7 +1556,6 @@ static void G_Wreck_Fall(GameEntity *ent) {
 static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
 
   GameEntity *ent = cl->entity;
-  const GameAircraftState *s = &aircraft[cl->ps.client];
 
   GameEntity *wreck = G_AllocEntity("aircraft_wreck");
 
@@ -1560,7 +1564,7 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
   wreck->s.model1 = ent->s.model1;
   wreck->s.client = cl->persistent.corpseSlot;
   wreck->s.effects = EF_CLIENT | EF_CORPSE | (ent->s.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE));
-  wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, 0.f, s->index);
+  wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, 0.f);
 
   wreck->bounds = ent->bounds;
   wreck->solid = SOLID_NOT;
@@ -1614,6 +1618,24 @@ static bool G_AutoJoin_Aces(const GameClient *cl) {
  * flying the other side's aircraft.
  */
 static void G_ClientRequestTeam_Aces(GameClient *cl) {
+}
+
+/**
+ * @brief A pilot is published as the aircraft they fly, which they chose as they spawned, rather
+ * than the one they ask for: a skin they choose in the air waits for their next spawn, and one of
+ * the other side's aircraft is not theirs to fly. Their own skin of it, if they asked for one of
+ * it, or else its default.
+ */
+static void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *skin, size_t size) {
+
+  const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
+  const size_t length = strlen(a->name);
+
+  InfoString_Get(userInfo, "skin", skin, size);
+
+  if (Str_CaseCompareN(skin, a->name, length) || skin[length] != '/') {
+    Str_Format(skin, size, "%s/default", a->name);
+  }
 }
 
 /**
@@ -1728,6 +1750,8 @@ void G_Module_Init(void) {
     G_AutoJoin = G_AutoJoin_Aces;
 
     G_ClientRequestTeam = G_ClientRequestTeam_Aces;
+
+    G_ClientSkin = G_ClientSkin_Aces;
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
 

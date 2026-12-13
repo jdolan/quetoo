@@ -1010,8 +1010,6 @@ bool Pm_AircraftAllowed(int32_t index, int32_t team, bool ai) {
  */
 int32_t Pm_NumAircraft(void) {
 
-  // the entity data carries which aircraft each one is in four bits
-  _Static_assert(lengthof(aircraft) <= 16, "Pm_PackAircraftData carries at most 16 aircraft");
 
   return lengthof(aircraft);
 }
@@ -1104,45 +1102,43 @@ Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const
 }
 
 /**
- * @return The deflection, from -1 to 1, as seven signed bits.
+ * @return The deflection, from -1 to 1, as eight signed bits.
  */
 static uint32_t Pm_PackDeflection(float deflection) {
-  return (uint32_t) lroundf(Clampf(deflection, -1.f, 1.f) * 63.f) & 0x7f;
+  return (uint32_t) lroundf(Clampf(deflection, -1.f, 1.f) * 127.f) & 0xff;
 }
 
 /**
- * @return The seven signed bits as a deflection, from -1 to 1.
+ * @return The eight signed bits as a deflection, from -1 to 1.
  */
 static float Pm_UnpackDeflection(uint32_t bits) {
-  const int32_t value = (int32_t) (bits & 0x7f) - ((bits & 0x40) ? 0x80 : 0);
-  return Clampf(value / 63.f, -1.f, 1.f);
+  const int32_t value = (int32_t) (bits & 0xff) - ((bits & 0x80) ? 0x100 : 0);
+  return Clampf(value / 127.f, -1.f, 1.f);
 }
 
 /**
  * @see bg_flight.h
  */
-uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm, int32_t aircraft) {
+uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm) {
 
-  const uint32_t speed = (uint32_t) Clampf(lroundf(rpm / 20.f), 0.f, 0x7f);
+  const uint32_t speed = (uint32_t) Clampf(lroundf(rpm / 10.f), 0.f, 0xff);
 
   return Pm_PackDeflection(controls->elevator) |
-         Pm_PackDeflection(controls->aileron) << 7 |
-         Pm_PackDeflection(controls->rudder) << 14 |
-         speed << 21 |
-         ((uint32_t) aircraft & 0xf) << 28;
+         Pm_PackDeflection(controls->aileron) << 8 |
+         Pm_PackDeflection(controls->rudder) << 16 |
+         speed << 24;
 }
 
 /**
  * @see bg_flight.h
  */
-void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, int32_t *aircraft) {
+void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm) {
 
   controls->elevator = Pm_UnpackDeflection(data);
-  controls->aileron = Pm_UnpackDeflection(data >> 7);
-  controls->rudder = Pm_UnpackDeflection(data >> 14);
+  controls->aileron = Pm_UnpackDeflection(data >> 8);
+  controls->rudder = Pm_UnpackDeflection(data >> 16);
 
-  *rpm = ((data >> 21) & 0x7f) * 20.f;
-  *aircraft = (int32_t) (data >> 28);
+  *rpm = ((data >> 24) & 0xff) * 10.f;
 }
 
 /**

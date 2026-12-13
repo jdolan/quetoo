@@ -38,7 +38,7 @@
 /**
  * @brief The aircraft that may be drawn.
  */
-#define CG_MAX_AIRCRAFT 16
+#define CG_MAX_AIRCRAFT 32
 
 /**
  * @brief Each aircraft's airframe and propeller, which spins about its hub.
@@ -499,16 +499,31 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
 }
 
 /**
- * @return The aircraft that the entity's player flies, by the model their info names.
+ * @return The aircraft the entity is: its player's model, by their client info, or for a wreck its
+ * corpse's. The server publishes a pilot's skin as the aircraft they fly.
  */
 static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
 
-  PMoveControls controls;
-  float rpm;
-  int32_t index;
-  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm, &index);
+  const CGameClientInfo *ci = Cg_ClientInfo(ent);
 
-  return Mini(index, Pm_NumAircraft() - 1);
+  // the info is the team, the name and the model/skin, separated by backslashes
+  const char *info = ci->info;
+  for (int32_t i = 0; i < 2 && info; i++) {
+    info = strchr(info, '\\');
+    info = info ? info + 1 : NULL;
+  }
+
+  char model[MAX_QPATH] = "";
+  if (info) {
+    Str_Copy(model, info, sizeof(model));
+
+    char *slash = Str_FindChar(model, '/');
+    if (slash) {
+      *slash = '\0';
+    }
+  }
+
+  return Pm_AircraftIndex(model);
 }
 
 /**
@@ -1163,9 +1178,8 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
   } else {
     PMoveControls previousControls, currentControls;
     float rpm;
-    int32_t unused;
-    Pm_UnpackAircraftData(ent->prev.data, &previousControls, &rpm, &unused);
-    Pm_UnpackAircraftData(ent->current.data, &currentControls, &rpm, &unused);
+    Pm_UnpackAircraftData(ent->prev.data, &previousControls, &rpm);
+    Pm_UnpackAircraftData(ent->current.data, &currentControls, &rpm);
 
     const float lerp = cgi.client->lerp;
     flown.elevator = Mixf(previousControls.elevator, currentControls.elevator, lerp);
@@ -1238,8 +1252,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   // makes we know only for our own
   PMoveControls controls;
   float rpm, power = 1.f;
-  int32_t flown;
-  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm, &flown);
+  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm);
 
   RenderEntity e = {
     .id = ent,

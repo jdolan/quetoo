@@ -1077,34 +1077,26 @@ START_TEST(check_Aces_WingtipStrike) {
 } END_TEST
 
 /**
- * @brief The controls' deflections, the engine's speed and which aircraft it is survive their entity
- * data: the deflections to a 63rd, the speed to 20 rpm, and every aircraft.
+ * @brief The controls' deflections and the engine's speed survive their entity data: the
+ * deflections to a 127th, and the speed to 10 rpm, up to 2550.
  */
 START_TEST(check_Aces_AircraftData) {
 
   const PMoveControls controls = { .elevator = -1.f, .aileron = .5f, .rudder = .3f };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    const uint32_t data = Pm_PackAircraftData(&controls, 1313.f, i);
-
-    PMoveControls unpacked;
-    float rpm;
-    int32_t aircraft;
-    Pm_UnpackAircraftData(data, &unpacked, &rpm, &aircraft);
-
-    ck_assert_float_eq_tol(unpacked.elevator, controls.elevator, .01f);
-    ck_assert_float_eq_tol(unpacked.aileron, controls.aileron, .01f);
-    ck_assert_float_eq_tol(unpacked.rudder, controls.rudder, .01f);
-    ck_assert_float_eq_tol(rpm, 1320.f, .1f);
-    ck_assert_int_eq(aircraft, i);
-  }
-
   PMoveControls unpacked;
   float rpm;
-  int32_t aircraft;
-  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 99999.f, 3), &unpacked, &rpm, &aircraft);
-  ck_assert_float_eq_tol(rpm, 2540.f, .1f);
-  ck_assert_int_eq(aircraft, 3);
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 1313.f), &unpacked, &rpm);
+
+  ck_assert_float_eq_tol(unpacked.elevator, controls.elevator, .005f);
+  ck_assert_float_eq_tol(unpacked.aileron, controls.aileron, .005f);
+  ck_assert_float_eq_tol(unpacked.rudder, controls.rudder, .005f);
+  ck_assert_float_eq_tol(rpm, 1310.f, .1f);
+
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&(const PMoveControls) { .elevator = 1.f, .rudder = -1.f }, 99999.f), &unpacked, &rpm);
+  ck_assert_float_eq_tol(unpacked.elevator, 1.f, .001f);
+  ck_assert_float_eq_tol(unpacked.rudder, -1.f, .001f);
+  ck_assert_float_eq_tol(rpm, 2550.f, .1f);
 } END_TEST
 
 /**
@@ -1166,8 +1158,7 @@ START_TEST(check_Aces_FlownControls) {
 
   PMoveControls unpacked;
   float rpm;
-  int32_t aircraft;
-  Pm_UnpackAircraftData(Pm_PackAircraftData(&flown, 0.f, 2), &unpacked, &rpm, &aircraft);
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&flown, 0.f), &unpacked, &rpm);
   ck_assert_float_eq_tol(unpacked.elevator, -1.f, .01f);
 } END_TEST
 
