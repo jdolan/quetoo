@@ -45,6 +45,11 @@ static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT];
 static const RenderModel *propellerModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
 
 /**
+ * @brief Each aircraft's crew, seated in it in its own model space, which is drawn at its pose.
+ */
+static const RenderModel *pilotModels[CG_MAX_AIRCRAFT];
+
+/**
  * @brief What turns with each propeller but its blades: its boss or spinner, and a rotary engine.
  * It turns as the blades do, but is drawn whole, because it does not blur as they do.
  */
@@ -936,6 +941,13 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   cgi.AddEntity(cgi.view, &e);
 
+  // its crew sits in it, seen from anywhere but its own pilot's eyes
+  if (pilotModels[index] && !(e.effects & EF_SELF)) {
+    RenderEntity crew = e;
+    crew.model = pilotModels[index];
+    cgi.AddEntity(cgi.view, &crew);
+  }
+
   Vec3 forward, right, up;
   Vec3_Vectors(e.angles, &forward, &right, &up);
 
@@ -1023,6 +1035,11 @@ static void Cg_MediaDidLoad_Aces(void) {
       Cg_Warn("Failed to load aircraft %s\n", name);
     } else if (Vec3_Equal(aircraftModels[i]->mesh->eye, Vec3_Zero())) {
       Cg_Warn("Aircraft %s has no eye in its model.cfg, so its cockpit is its middle\n", name);
+    }
+
+    pilotModels[i] = cgi.LoadModel(va("models/aircraft/%s/pilot.obj", name));
+    if (!pilotModels[i]) {
+      Cg_Warn("Failed to load %s's pilot\n", name);
     }
 
     for (int32_t j = 0; j < Pm_Aircraft(i)->numPropellers; j++) {
