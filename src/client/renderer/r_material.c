@@ -205,7 +205,7 @@ static SDL_Surface *R_CreateSpecularmap(const SDL_Surface *diffusemap) {
 
   for (int32_t i = 0; i < diffusemap->w; i++) {
     for (int32_t j = 0; j < diffusemap->h; j++, in++, out++) {
-      out->r = out->g = out->b = (byte) (in->r + in->g + in->b) / 3.f;
+      out->r = out->g = out->b = (byte) ((in->r + in->g + in->b) / 3.f);
       out->a = 255;
     }
   }
