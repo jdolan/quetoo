@@ -999,6 +999,21 @@ void Pm_EncodeControls(const PMoveControls *c, PMoveCmd *cmd) {
 }
 
 /**
+ * @see bg_flight.h
+ */
+Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  // a gun's point is along the nose, to the left, and up, as the aircraft's extremities are
+  const Vec3 g = a->guns[gun];
+
+  Vec3 dir = Vec3_Scale(forward, PM_GUN_CONVERGENCE - g.x);
+  dir = Vec3_Fmaf(dir, g.y, right);
+  dir = Vec3_Fmaf(dir, -g.z, up);
+
+  return Vec3_Normalize(dir);
+}
+
+/**
  * @return The deflection, from -1 to 1, as a signed byte.
  */
 static uint32_t Pm_PackDeflection(float deflection) {

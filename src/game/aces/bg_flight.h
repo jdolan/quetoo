@@ -75,19 +75,25 @@
 #define PM_RADIATOR_DRAG .004f
 
 /**
- * @brief A bullet's speed, in metres per second, leaving the muzzle, as a .303's; the drag, per
- * metre it flies, that slows it to three quarters of that in 300 m; and how long, in milliseconds,
- * it flies before it is spent.
- */
-/**
  * @brief A pilot's full health, as the game spawns them. A wounded pilot works the stick and the
  * rudder only as far as their health allows.
  */
 #define PM_PILOT_HEALTH 100.f
 
+/**
+ * @brief A bullet's speed, in metres per second, leaving the muzzle, as a .303's; the drag, per
+ * metre it flies, that slows it to three quarters of that in 300 m; and how long, in milliseconds,
+ * it flies before it is spent.
+ */
 #define PM_BULLET_SPEED 744.f
 #define PM_BULLET_DRAG .00095f
 #define PM_BULLET_LIFE 3000
+
+/**
+ * @brief The distance, in metres, ahead of the aircraft along its nose at which every aircraft's
+ * guns are harmonised to converge.
+ */
+#define PM_GUN_CONVERGENCE 100.f
 
 /**
  * @brief Set by the flight model while the wing is stalled: pulled past its stalling angle for
@@ -412,6 +418,12 @@ PMoveControls Pm_Controls(const PMoveCmd *cmd);
  * @brief Writes the controls into the command.
  */
 void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
+
+/**
+ * @return The direction in which the aircraft's gun, of its guns, fires, at the attitude whose axes
+ * are given: toward the point `PM_GUN_CONVERGENCE` ahead along its nose, where its guns converge.
+ */
+Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up);
 
 /**
  * @return The aircraft's entity data, which other clients draw and sound it by: its elevator, its

@@ -803,8 +803,8 @@ static void G_FireBullet(GameClient *cl, int32_t gun, const Vec3 muzzle, const V
 }
 
 /**
- * @brief Fires the aircraft's guns, each from its own muzzle along the nose, as long as the bullets
- * last.
+ * @brief Fires the aircraft's guns, each from its own muzzle toward the point ahead where they
+ * converge, as long as the bullets last.
  */
 static void G_FireGuns(GameClient *cl) {
 
@@ -814,14 +814,14 @@ static void G_FireGuns(GameClient *cl) {
 
   const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
 
-  Vec3 forward;
-  Vec3_Vectors(cl->angles, &forward, NULL, NULL);
+  Vec3 forward, right, up;
+  Vec3_Vectors(cl->angles, &forward, &right, &up);
 
   int32_t fired = 0;
   for (int32_t i = 0; i < a->numGuns && cl->inventory[AMMO_BULLETS] > fired; i++, fired++) {
     const Vec3 muzzle = G_AircraftPoint(cl, a->guns[i]);
 
-    G_FireBullet(cl, i, muzzle, forward);
+    G_FireBullet(cl, i, muzzle, Pm_GunDirection(a, i, forward, right, up));
   }
 
   G_WeaponFired(cl, G_GUN_INTERVAL, fired);

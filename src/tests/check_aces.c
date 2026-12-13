@@ -442,6 +442,35 @@ START_TEST(check_Aces_PulsedPullStalls) {
 } END_TEST
 
 /**
+ * @brief Each aircraft's guns converge on its nose's line, PM_GUN_CONVERGENCE ahead, whatever its
+ * attitude: a bullet fired from each muzzle along its direction reaches that point.
+ */
+START_TEST(check_Aces_GunsConverge) {
+
+  const Vec3 angles = MakeVec3(-20.f, 75.f, 30.f);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  const Vec3 convergence = Vec3_Scale(forward, PM_GUN_CONVERGENCE);
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    for (int32_t j = 0; j < a->numGuns; j++) {
+      const Vec3 g = a->guns[j];
+      const Vec3 muzzle = Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, g.x), -g.y, right), g.z, up);
+
+      const Vec3 dir = Pm_GunDirection(a, j, forward, right, up);
+      ck_assert_float_eq_tol(Vec3_Length(dir), 1.f, 1e-5f);
+
+      const Vec3 reached = Vec3_Fmaf(muzzle, Vec3_Distance(muzzle, convergence), dir);
+      ck_assert_float_lt(Vec3_Distance(reached, convergence), .01f);
+    }
+  }
+} END_TEST
+
+/**
  * @brief Held straight up, each aircraft can not hang on its propeller: it slows until its controls
  * no longer hold it, and stalls; and, if it is built for 4 g or more, its nose falls through the
  * horizon. A heavy bomber slides back on its tail.
@@ -960,6 +989,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_Spin);
   tcase_add_test(tcase, check_Aces_SpinShortCommands);
   tcase_add_test(tcase, check_Aces_SpinRecovery);
+  tcase_add_test(tcase, check_Aces_GunsConverge);
   tcase_add_test(tcase, check_Aces_PulsedPullStalls);
   tcase_add_test(tcase, check_Aces_StallsInAClimb);
   tcase_add_test(tcase, check_Aces_RollRate);
