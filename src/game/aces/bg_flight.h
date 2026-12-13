@@ -79,6 +79,12 @@
  * metre it flies, that slows it to three quarters of that in 300 m; and how long, in milliseconds,
  * it flies before it is spent.
  */
+/**
+ * @brief A pilot's full health, as the game spawns them. A wounded pilot works the stick and the
+ * rudder only as far as their health allows.
+ */
+#define PM_PILOT_HEALTH 100.f
+
 #define PM_BULLET_SPEED 744.f
 #define PM_BULLET_DRAG .00095f
 #define PM_BULLET_LIFE 3000

@@ -226,6 +226,14 @@ static float Pm_Stat(int32_t stat, float fallback) {
 }
 
 /**
+ * @return How much of the stick and the rudder the pilot can work: all of it at full health, and
+ * less as they are wounded.
+ */
+static float Pm_Pilot(void) {
+  return pm->stats ? Clampf01(pm->stats[STAT_HEALTH] / PM_PILOT_HEALTH) : 1.f;
+}
+
+/**
  * @return How deeply a stalled wing is stalled at the angle of attack: none at all where it flies
  * again, and fully at its stalling angle. Between, its lift and drag pass from a flying wing's to
  * a stalled wing's, so that it neither lurches as it flies again nor loses its lift in one step.
@@ -279,7 +287,7 @@ static void Pm_Stall(const PMoveAircraft *a, const PMoveControls *controls, floa
     }
 
     const float direction = (pm->s.flags & PMF_SPIN_RIGHT) ? 1.f : -1.f;
-    const float against = Clampf(-direction * controls->rudder * Pm_Stat(STAT_RUDDER, 1.f), 0.f, 1.f);
+    const float against = Clampf(-direction * controls->rudder * Pm_Stat(STAT_RUDDER, 1.f) * Pm_Pilot(), 0.f, 1.f);
 
     // rounded, not truncated, so that a short command with the rudder half over still counts
     const int32_t time = pm->s.time + (int32_t) lroundf(msec * (1.f - 2.f * against));
@@ -627,9 +635,10 @@ static void Pm_FlightMove(void) {
   // a stalled wing's ailerons do little, as deeply as it is stalled, but the elevator holds the
   // nose up as well as ever
   const float stall = stalled ? Pm_StallDepth(a, fabsf(alpha)) : 0.f;
-  const float elevator = controls.elevator * authority * Pm_Stat(STAT_ELEVATOR, 1.f);
-  const float aileron = controls.aileron * authority * Mixf(1.f, .4f, stall) * Pm_Stat(STAT_AILERONS, 1.f);
-  const float rudder = controls.rudder * authority * Pm_Stat(STAT_RUDDER, 1.f);
+  const float pilot = Pm_Pilot();
+  const float elevator = controls.elevator * authority * pilot * Pm_Stat(STAT_ELEVATOR, 1.f);
+  const float aileron = controls.aileron * authority * pilot * Mixf(1.f, .4f, stall) * Pm_Stat(STAT_AILERONS, 1.f);
+  const float rudder = controls.rudder * authority * pilot * Pm_Stat(STAT_RUDDER, 1.f);
 
   float alphaCommand = PM_TRIM_ANGLE + elevator * (elevator > 0.f ? alphaUp - PM_TRIM_ANGLE : PM_TRIM_ANGLE - alphaDown);
 

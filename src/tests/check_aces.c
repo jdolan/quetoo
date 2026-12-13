@@ -96,6 +96,7 @@ static void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch,
   t->stats[STAT_ELEVATOR] = 1000;
   t->stats[STAT_AILERONS] = 1000;
   t->stats[STAT_RUDDER] = 1000;
+  t->stats[STAT_HEALTH] = (int16_t) PM_PILOT_HEALTH;
 
   t->pm.s.type = PM_NORMAL;
   t->pm.s.params.gravity = PM_GRAVITY;
@@ -624,6 +625,31 @@ START_TEST(check_Aces_Landing) {
 } END_TEST
 
 /**
+ * @brief A wounded pilot works the stick only as far as their health allows: at half health, each
+ * aircraft rolls about half as far in a second.
+ */
+START_TEST(check_Aces_WoundedPilot) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    float rolled[2];
+    for (int32_t j = 0; j < 2; j++) {
+      Test_Flight t;
+      Test_Launch(&t, i, Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
+      t.stats[STAT_HEALTH] = (int16_t) (PM_PILOT_HEALTH / (j + 1));
+      t.controls.aileron = 1.f;
+
+      for (int32_t k = 0; k < 500 / TEST_MSEC; k++) {
+        Test_Step(&t);
+      }
+
+      rolled[j] = fabsf(t.pm.s.viewAngles.z);
+    }
+
+    ck_assert_float_eq_tol(rolled[1] / rolled[0], .5f, .1f);
+  }
+} END_TEST
+
+/**
  * @brief Puts the aircraft at rest on the field, on its wheels.
  */
 static void Test_Ground(Test_Flight *t, int32_t index, float speed) {
@@ -856,6 +882,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_ElevatorShotAway);
   tcase_add_test(tcase, check_Aces_Landing);
   tcase_add_test(tcase, check_Aces_TakeOff);
+  tcase_add_test(tcase, check_Aces_WoundedPilot);
   tcase_add_test(tcase, check_Aces_Rollout);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
 
