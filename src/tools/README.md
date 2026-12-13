@@ -195,7 +195,7 @@ of the surface on the same triangles as the brushes.
 
 Reads a `.map` (`-i`, or standard input), adds to it, and writes it (`-o`, or standard output), so
 that passes chain through pipes. Each pass merges any `--include` maps first, then makes one
-`--scatter`.
+`--scatter` of a model, or stands `--buildings` along the roads.
 
 ```sh
 terrainfu heights.png ... \
@@ -232,7 +232,38 @@ z on the ground), `angles` and, with `--height`, `scale`.
 A mask is an image over the ground's extent, with its top row to `+Y` and the centers of its corner
 pixels on the extent's corners, as a heightmap covers terrainfu's `--size`. A channel's value is the
 chance that a model is kept there. By convention the channels are **R** roads, **G** trees and **B**
-rivers. Only G is read yet; R and B are reserved for roads and rivers, to keep scenery off them.
+rivers. A scatter reads the channel it is given; buildings read all three.
+
+### Buildings
+
+`--buildings MANIFEST --scenery IMAGE` stands buildings along the roads of a scenery map, as overlayfu
+writes one, drawing each from the manifest by its kind:
+
+```sh
+sceneryfu --buildings models/mapobjects/buildings/buildings.json --scenery scenery.png \
+  --max-slope 15 --margin 50 --seed 6
+```
+
+The manifest is a JSON list of entries, or an object holding one as `buildings`. Each gives a `model`,
+a `category` and a `footprint` in units, `[x, y]`; the model's front faces `+X`, and its origin is the
+middle of its footprint on the ground.
+
+- Each building fronts a road at `--setback` (default 4) from its edge, turned to face it, clear of the
+  roads, the rivers, the woods and every other building by `--gap` (default 2).
+- Villages stand where a road widens into a square, as overlayfu's villages do, and where roads meet.
+  Within `--village-radius` (default 220) houses line every road and square but a few: `--village-density`
+  (default 0.85) is the share of the frontage built on, and a barn or a shed stands behind half of them.
+  One landmark (a church, chapel, mill, chateau, tower or hall) stands in each village, as near its
+  center as it fits.
+- Between villages, farms and barns stand thinly: `--farm-density` (default 1.5) to a kilometre of each
+  side of the road.
+- `--weight KIND VILLAGE COUNTRYSIDE` sets how often a kind is drawn in each; by default houses fill the
+  villages and farms and barns the countryside. A kind with no weight is never drawn.
+- Trees and other models standing where a building goes are cleared, and buildings already in the map
+  stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply as to a
+  scatter.
+
+Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
 ## heightfu
 

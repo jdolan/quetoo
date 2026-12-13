@@ -223,7 +223,363 @@ def include(entities, other) -> tuple:
   return len(other) - sum(1 for e in other if e.classname == "worldspawn"), brushes
 
 
-SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "keep_out", "mask")
+# how often each kind of building is drawn, in a village and in the countryside. A kind that the manifest
+# holds but this does not name is never drawn, unless --weight names it
+CATEGORY_WEIGHTS = {
+  "house": (10.0, 2.0),
+  "barn": (2.0, 4.0),
+  "farm": (1.0, 4.0),
+  "shed": (1.0, 2.0),
+  "ruin": (1.0, 1.0),
+}
+
+# the kinds of building that stand at most once in a village, as near its center as they fit
+LANDMARKS = ("church", "chapel", "mill", "windmill", "watermill", "chateau", "tower", "hall")
+
+
+@dataclass
+class Building:
+  """A building model from the manifest. Its front faces +X: its depth runs along X, its width along Y."""
+  name: str
+  model: str
+  category: str
+  depth: float
+  width: float
+  height: float
+
+
+def load_manifest(path: str) -> list:
+  """Reads a buildings manifest: a JSON list of entries, or an object holding one as "buildings". Each entry
+  gives a model, a category and a footprint, [x, y] or {"x": x, "y": y}, in units."""
+  import json
+  try:
+    with open(path) as f:
+      data = json.load(f)
+  except (OSError, ValueError) as e:
+    raise SceneryError(f"cannot read the buildings manifest {path}: {e}") from e
+  entries = data.get("buildings") if isinstance(data, dict) else data
+  if not isinstance(entries, list) or not entries:
+    raise SceneryError(f"{path} lists no buildings")
+  out = []
+  for k, e in enumerate(entries):
+    try:
+      footprint = e["footprint"]
+      x, y = (footprint["x"], footprint["y"]) if isinstance(footprint, dict) else footprint
+      out.append(Building(str(e.get("name", e["model"])), str(e["model"]), str(e["category"]).lower(),
+                          float(x), float(y), float(e.get("height", 0.0))))
+    except (KeyError, TypeError, ValueError) as err:
+      raise SceneryError(f"{path}: entry {k} lacks a model, a category or a footprint of x and y ({err})") from err
+    if out[-1].depth <= 0 or out[-1].width <= 0:
+      raise SceneryError(f"{path}: {out[-1].name} has no footprint")
+  return out
+
+
+@dataclass
+class Lot:
+  """Where a building stands: the center of its footprint, the yaw of its front, in radians, and its half
+  extents along its front and its side."""
+  x: float
+  y: float
+  yaw: float
+  hx: float
+  hy: float
+
+  def axes(self):
+    c, s = math.cos(self.yaw), math.sin(self.yaw)
+    return (c, s), (-s, c)
+
+  def points(self):
+    """Its corners, the middles of its sides, and its center."""
+    (ux, uy), (vx, vy) = self.axes()
+    return [(self.x + a * self.hx * ux + b * self.hy * vx, self.y + a * self.hx * uy + b * self.hy * vy)
+            for a in (-1, 0, 1) for b in (-1, 0, 1)]
+
+  def reach(self, nx, ny):
+    (ux, uy), (vx, vy) = self.axes()
+    return self.hx * abs(ux * nx + uy * ny) + self.hy * abs(vx * nx + vy * ny)
+
+  def overlaps(self, other, gap: float = 0.0) -> bool:
+    """Whether the two footprints come within `gap` of each other, by their separating axes."""
+    for nx, ny in self.axes() + other.axes():
+      if abs((self.x - other.x) * nx + (self.y - other.y) * ny) >= self.reach(nx, ny) + other.reach(nx, ny) + gap:
+        return False
+    return True
+
+  def contains(self, x, y, margin: float = 0.0) -> bool:
+    (ux, uy), (vx, vy) = self.axes()
+    dx, dy = x - self.x, y - self.y
+    return abs(dx * ux + dy * uy) <= self.hx + margin and abs(dx * vx + dy * vy) <= self.hy + margin
+
+
+class SceneryMap:
+  """A scenery map over the ground's extent: its roads (R), woods (G) and rivers (B), the edges of its roads,
+  where buildings front them, and its villages, where its roads widen into squares or meet."""
+
+  def __init__(self, rgb, bounds):
+    import numpy as np
+    from scipy.ndimage import binary_dilation, convolve, distance_transform_edt, gaussian_filter, maximum_filter
+    from skimage.morphology import skeletonize
+
+    self.rgb = np.asarray(rgb, dtype=np.float64)
+    self.bounds = bounds
+    self.h, self.w = self.rgb.shape[:2]
+    self.unit = (bounds[2] - bounds[0]) / (self.w - 1)
+
+    # a thin road, drawn smooth, may dip below one half between the cells of a diagonal: a quarter takes
+    # in all of it, so that the cells just off it lie off it
+    roads = self.rgb[..., 0]
+    road = roads > 0.25
+    if not road.any():
+      raise SceneryError("the scenery map has no roads")
+
+    # the edges of the roads: from each cell just off a road, the way out from it, and the road's edge, where
+    # its density is a half, found by stepping back toward the road. A cell whose way out does not lead away
+    # from the road, as where two roads nearly meet, is passed over
+    smooth = gaussian_filter(roads, 1.0)
+    gy, gx = np.gradient(smooth)
+    ring = binary_dilation(road, structure=np.ones((3, 3))) & ~road
+    self.edges = []
+    for row, col in zip(*np.nonzero(ring)):
+      g = math.hypot(gx[row, col], gy[row, col])
+      if g < 1e-6:
+        continue
+      nx, ny = -gx[row, col] / g, gy[row, col] / g
+      x, y = self.world(col, row)
+      if self.sample(x - nx * self.unit, y - ny * self.unit)[0] <= self.sample(x + nx * self.unit, y + ny * self.unit)[0]:
+        continue
+      for step in range(1, 9):
+        back = step * self.unit / 4
+        if self.sample(x - nx * back, y - ny * back)[0] >= 0.5:
+          self.edges.append((x - nx * back, y - ny * back, nx, ny))
+          break
+
+    # villages: where a road widens into a square, and where roads meet
+    inside = distance_transform_edt(road)
+    typical = float(np.median(inside[road]))
+    squares = (inside == maximum_filter(inside, size=5)) & (inside >= max(3.0, 2.5 * typical))
+    skeleton = skeletonize(road)
+    degree = convolve(skeleton.astype(np.int32), np.ones((3, 3), dtype=np.int32), mode="constant") - 1
+    junctions = skeleton & (degree >= 3)
+    self.squares = [self.world(c, r) + (float(inside[r, c]),) for r, c in zip(*np.nonzero(squares))]
+    self.junctions = [self.world(c, r) for r, c in zip(*np.nonzero(junctions))]
+
+  def world(self, col, row):
+    x0, y0, x1, y1 = self.bounds
+    return x0 + col / (self.w - 1) * (x1 - x0), y1 - row / (self.h - 1) * (y1 - y0)
+
+  def sample(self, x, y):
+    """The channels at (x, y), bilinearly; zero off the map."""
+    x0, y0, x1, y1 = self.bounds
+    px, py = (x - x0) / (x1 - x0) * (self.w - 1), (y1 - y) / (y1 - y0) * (self.h - 1)
+    if not (0 <= px <= self.w - 1 and 0 <= py <= self.h - 1):
+      return (0.0, 0.0, 0.0)
+    c0, r0 = min(int(px), self.w - 2), min(int(py), self.h - 2)
+    tx, ty = px - c0, py - r0
+    q = self.rgb[r0:r0 + 2, c0:c0 + 2]
+    top = q[0, 0] * (1 - tx) + q[0, 1] * tx
+    bottom = q[1, 0] * (1 - tx) + q[1, 1] * tx
+    return tuple(top * (1 - ty) + bottom * ty)
+
+  def villages(self, radius: float) -> list:
+    """The villages' centers: its squares first, the widest first, then the meetings of its roads, each
+    farther than `radius` from those already taken."""
+    out = []
+    for x, y, *_ in sorted(self.squares, key=lambda s: -s[2]) + [(x, y) for x, y in self.junctions]:
+      if all(math.hypot(x - vx, y - vy) > radius for vx, vy in out):
+        out.append((x, y))
+    return out
+
+
+@dataclass
+class Buildings:
+  """A pass of buildings along the roads: what to draw from, and how close to the roads and each other."""
+  manifest: list
+  setback: float = 4.0
+  gap: float = 2.0
+  village_radius: float = 220.0
+  village_density: float = 0.85
+  farm_density: float = 1.5
+  weights: dict = field(default_factory=lambda: dict(CATEGORY_WEIGHTS))
+  max_slope: float = 90.0
+  keep_out: list = field(default_factory=list)
+  margin: float = 0.0
+  seed: int = 0
+
+
+def build(entities, ground: Ground, scenery: SceneryMap, b: Buildings) -> tuple:
+  """Stands buildings along the roads, facing them, clear of the roads, the rivers, the woods and each other.
+
+  In a village, houses line every road and square edge but a few; one landmark, such as a church, stands as
+  near the village's center as it fits. Between villages, farms and barns stand thinly, `farm_density` to a
+  kilometre of each side of the road. Trees and other models standing where a building goes are cleared.
+  Returns the buildings' entities, the villages, and how many models were cleared.
+  """
+  rng = random.Random(b.seed)
+  gx0, gy0, gx1, gy1 = ground.bounds
+  steepest = math.tan(math.radians(min(b.max_slope, 89.9)))
+  by_model = {building.model: building for building in b.manifest}
+
+  def pool(column):
+    entries = [(building, b.weights.get(building.category, (0.0, 0.0))[column]) for building in b.manifest]
+    return [e for e in entries if e[1] > 0]
+
+  village_pool, country_pool = pool(0), pool(1)
+  landmarks = [building for building in b.manifest if building.category in LANDMARKS]
+  if not village_pool and not country_pool and not landmarks:
+    raise SceneryError("no building in the manifest is of a weighted kind; name one with --weight")
+
+  lots, near = [], {}
+  cell = 64.0
+
+  def neighbours(lot):
+    i, j = math.floor(lot.x / cell), math.floor(lot.y / cell)
+    for di in (-1, 0, 1):
+      for dj in (-1, 0, 1):
+        yield from near.get((i + di, j + dj), ())
+
+  def keep(lot):
+    lots.append(lot)
+    near.setdefault((math.floor(lot.x / cell), math.floor(lot.y / cell)), []).append(lot)
+
+  # the buildings already in the map stand in the way
+  for entity in entities:
+    building = by_model.get(entity.keys.get("model"))
+    if entity.classname == "misc_model" and building:
+      x, y = (float(v) for v in entity.keys["origin"].split()[:2])
+      yaw = math.radians(float(entity.keys.get("angles", "0 0 0").split()[1]))
+      keep(Lot(x, y, yaw, building.depth / 2, building.width / 2))
+  existing = len(lots)
+
+  def fit(building, edge):
+    """The building fronting the road at this edge, or None if it may not stand there."""
+    ex, ey, nx, ny = edge
+    lot = Lot(ex + nx * (b.setback + building.depth / 2), ey + ny * (b.setback + building.depth / 2),
+              math.atan2(-ny, -nx), building.depth / 2, building.width / 2)
+    if lot.x - lot.hx < gx0 + b.margin or lot.x + lot.hx > gx1 - b.margin or \
+       lot.y - lot.hy < gy0 + b.margin or lot.y + lot.hy > gy1 - b.margin:
+      return None
+    if any(math.hypot(lot.x - kx, lot.y - ky) <= kr + max(lot.hx, lot.hy) for kx, ky, kr in b.keep_out):
+      return None
+    for px, py in lot.points():
+      r, g, w = scenery.sample(px, py)
+      if r > 0.35 or w > 0.35 or g > 0.5:
+        return None
+    heights = []
+    for px, py in lot.points()[::2]:
+      hit = ground.at(px, py)
+      if hit is None:
+        return None
+      heights.append(hit[0])
+    if max(heights) - min(heights) > steepest * 2 * max(lot.hx, lot.hy):
+      return None
+    if any(lot.overlaps(other, b.gap) for other in neighbours(lot)):
+      return None
+    return lot, min(heights)
+
+  placed = []
+
+  def place(building, edge):
+    found = fit(building, edge)
+    if found is None:
+      return None
+    lot, z = found
+    keep(lot)
+    placed.append(Entity({"classname": "misc_model", "model": building.model,
+                          "origin": f"{fmt(round(lot.x, 1))} {fmt(round(lot.y, 1))} {fmt(round(z, 2))}",
+                          "angles": f"0 {fmt(round(math.degrees(lot.yaw) % 360, 1))} 0"}))
+    return lot
+
+  def draw(choices):
+    return rng.choices([c for c, _ in choices], weights=[w for _, w in choices])[0]
+
+  villages = scenery.villages(b.village_radius)
+
+  def village_of(x, y):
+    best = None
+    for k, (vx, vy) in enumerate(villages):
+      d = math.hypot(x - vx, y - vy)
+      if d <= b.village_radius and (best is None or d < best[1]):
+        best = (k, d)
+    return best
+
+  in_village, in_country = [], []
+  for edge in scenery.edges:
+    (in_village if village_of(edge[0], edge[1]) else in_country).append(edge)
+
+  # one landmark to a village, as near its center as it fits
+  landmarks_placed = 0
+  if landmarks:
+    for vx, vy in villages:
+      building = rng.choice(landmarks)
+      for edge in sorted(in_village, key=lambda e: math.hypot(e[0] - vx, e[1] - vy)):
+        if math.hypot(edge[0] - vx, edge[1] - vy) > b.village_radius / 2:
+          break
+        if place(building, edge):
+          landmarks_placed += 1
+          break
+
+  # the village's houses, in two sweeps along its frontage, so that the second fills what the first left;
+  # behind half of them stands a barn or a shed, across a yard
+  yard_pool = [(building, w) for building, w in village_pool if building.category in ("barn", "shed")]
+  village_placed = 0
+  if village_pool:
+    for sweep in range(2):
+      rng.shuffle(in_village)
+      for edge in in_village:
+        if rng.random() >= b.village_density:
+          continue
+        lot = place(draw(village_pool), edge)
+        if lot is None:
+          continue
+        village_placed += 1
+        if yard_pool and rng.random() < 0.5:
+          (ux, uy), _ = lot.axes()
+          back = (lot.x - ux * (lot.hx + b.gap * 2 - b.setback), lot.y - uy * (lot.hx + b.gap * 2 - b.setback), -ux, -uy)
+          if place(draw(yard_pool), back):
+            village_placed += 1
+
+  rng.shuffle(in_country)
+  chance = b.farm_density * scenery.unit / 1000.0
+  country_placed = 0
+  if country_pool:
+    for edge in in_country:
+      if rng.random() < chance and place(draw(country_pool), edge):
+        country_placed += 1
+
+  # clear the trees and the like that stand where the new buildings do
+  new = {id(lot) for lot in lots[existing:]}
+  cleared = []
+  for entity in entities:
+    if entity.classname == "misc_model" and entity.keys.get("model") not in by_model and "origin" in entity.keys:
+      x, y = (float(v) for v in entity.keys["origin"].split()[:2])
+      i, j = math.floor(x / cell), math.floor(y / cell)
+      if any(lot.contains(x, y, b.gap) for di in (-1, 0, 1) for dj in (-1, 0, 1)
+             for lot in near.get((i + di, j + dj), ()) if id(lot) in new):
+        cleared.append(entity)
+  for entity in cleared:
+    entities.remove(entity)
+
+  counts = {"villages": len(villages), "landmarks": landmarks_placed, "village": village_placed,
+            "countryside": country_placed, "cleared": len(cleared)}
+  return placed, counts
+
+
+def load_scenery(path: str, bounds):
+  try:
+    import numpy as np
+    from PIL import Image
+  except ImportError:
+    raise SceneryError("buildings need numpy, scipy, scikit-image and Pillow, which are not installed") from None
+  try:
+    image = Image.open(path)
+    image.load()
+  except OSError as e:
+    raise SceneryError(f"cannot read the scenery map {path}: {e}") from e
+  return SceneryMap(np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0, bounds)
+
+
+SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "mask")
+BUILDING_OPTIONS = ("scenery", "setback", "gap", "village_radius", "village_density", "farm_density", "weight")
 
 
 def parse_args(argv=None):
@@ -246,7 +602,7 @@ def parse_args(argv=None):
   p.add_argument("--spacing", type=float, default=0.0,
                  help="scatter: the least distance between two misc_models, these or the map's (default 0)")
   p.add_argument("--max-slope", type=float, default=90.0,
-                 help="scatter: the steepest ground to stand on, in degrees from level (default 90)")
+                 help="the steepest ground to stand on, in degrees from level (default 90)")
   p.add_argument("--clusters", type=int, default=0, help="scatter: how many clusters to place at random (default 0)")
   p.add_argument("--cluster-radius", type=float, nargs=2, metavar=("MIN", "MAX"),
                  help="scatter: the range of the random clusters' radii")
@@ -254,14 +610,32 @@ def parse_args(argv=None):
                  help="scatter: the share of the models placed in clusters, the rest anywhere (default 1)")
   p.add_argument("--cluster-at", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="scatter: a cluster at this point, of this radius, besides the random ones; repeatable")
-  p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
-                 help="scatter: place nothing within R of this point; repeatable")
-  p.add_argument("--margin", type=float, default=0.0,
-                 help="scatter: place nothing within this distance of the ground's edges (default 0)")
   p.add_argument("--mask", metavar="IMAGE", help="scatter: a density mask over the ground's extent")
   p.add_argument("--channel", choices=("R", "G", "B"), default="G", help="scatter: the mask's channel (default G)")
-  p.add_argument("--seed", type=int, default=0, help="scatter: the random seed (default 0)")
+  p.add_argument("--buildings", metavar="MANIFEST",
+                 help="stand buildings from this manifest along the roads of the --scenery map, facing them")
+  p.add_argument("--scenery", metavar="IMAGE",
+                 help="buildings: the scenery map over the ground's extent, of roads (R), woods (G) and rivers (B)")
+  p.add_argument("--setback", type=float, help="buildings: from the road's edge to a building's front (default 4)")
+  p.add_argument("--gap", type=float, help="buildings: the least distance between two buildings (default 2)")
+  p.add_argument("--village-radius", type=float,
+                 help="buildings: how far a village reaches from its square or crossroads (default 220)")
+  p.add_argument("--village-density", type=float,
+                 help="buildings: the share of a village's road frontage that is built on, from 0 to 1 (default 0.85)")
+  p.add_argument("--farm-density", type=float,
+                 help="buildings: farms and barns to a kilometre of each side of the road between villages "
+                      "(default 1.5)")
+  p.add_argument("--weight", nargs=3, action="append", default=[], metavar=("KIND", "VILLAGE", "COUNTRYSIDE"),
+                 help="buildings: how often a kind of building is drawn in a village and in the countryside, over "
+                      "the defaults; repeatable")
+  p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
+                 help="place nothing within R of this point; repeatable")
+  p.add_argument("--margin", type=float, default=0.0,
+                 help="place nothing within this distance of the ground's edges (default 0)")
+  p.add_argument("--seed", type=int, default=0, help="the random seed (default 0)")
   args = p.parse_args(argv)
+  if args.scatter and args.buildings:
+    p.error("a pass either scatters a model or stands buildings, not both")
   if not args.scatter:
     given = [name for name in SCATTER_OPTIONS if getattr(args, name) not in (None, [], 0, 0.0)]
     if given:
@@ -270,6 +644,12 @@ def parse_args(argv=None):
     p.error("--scatter needs --count")
   elif args.height and not args.game:
     p.error("--height needs --game, to read the model's own height")
+  if not args.buildings:
+    given = [name for name in BUILDING_OPTIONS if getattr(args, name) not in (None, [])]
+    if given:
+      p.error(f"--{given[0].replace('_', '-')} needs --buildings")
+  elif not args.scenery:
+    p.error("--buildings needs --scenery, for its roads")
   return args
 
 
@@ -293,6 +673,29 @@ def main(argv=None) -> int:
       entities.extend(placed)
       where = f" in {len(centers)} clusters and alone" if centers else ""
       print(f"sceneryfu: placed {len(placed)} {args.scatter}{where}", file=sys.stderr)
+
+    if args.buildings:
+      weights = dict(CATEGORY_WEIGHTS)
+      for kind, village, country in args.weight:
+        try:
+          weights[kind.lower()] = (float(village), float(country))
+        except ValueError:
+          raise SceneryError(f"--weight {kind} needs two numbers, not {village} {country}") from None
+      manifest = load_manifest(args.buildings)
+      unweighted = sorted({b.category for b in manifest} - set(weights) - set(LANDMARKS))
+      if unweighted:
+        print(f"sceneryfu: never drawing {', '.join(unweighted)}, which --weight does not name", file=sys.stderr)
+      ground = Ground(entities)
+      b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
+                    margin=args.margin, seed=args.seed)
+      for name in ("setback", "gap", "village_radius", "village_density", "farm_density"):
+        if getattr(args, name) is not None:
+          setattr(b, name, getattr(args, name))
+      placed, counts = build(entities, ground, load_scenery(args.scenery, ground.bounds), b)
+      entities.extend(placed)
+      print(f"sceneryfu: stood {len(placed)} buildings: {counts['village']} houses and {counts['landmarks']} "
+            f"landmarks in {counts['villages']} villages, {counts['countryside']} in the countryside; cleared "
+            f"{counts['cleared']} models from their ground", file=sys.stderr)
 
     write_map(entities, args.output)
   except (SceneryError, MapError, OSError) as e:

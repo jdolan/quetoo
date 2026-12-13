@@ -13,6 +13,13 @@ try:
 except ImportError:
   Image = None
 
+try:
+  import numpy as np
+  import scipy  # noqa: F401
+  import skimage  # noqa: F401
+except ImportError:
+  np = None
+
 GRASS = "aces/grass"
 
 
@@ -189,6 +196,161 @@ class MainTest(unittest.TestCase):
       self.assertEqual(sceneryfu.main(["-i", terrain, "-o", out, "--scatter", "m.obj", "--count", "100",
                                        "--mask", mask, "--channel", "R"]), 0)
       self.assertTrue(all(x > 490 for x, _, _ in models(mapfile.read_map(out))))
+
+
+MANIFEST = [
+  {"name": "house", "model": "models/house.obj", "category": "house", "footprint": [8, 10], "height": 7},
+  {"name": "barn", "model": "models/barn.obj", "category": "barn", "footprint": {"x": 12, "y": 18}, "height": 9},
+  {"name": "church", "model": "models/church.obj", "category": "church", "footprint": [30, 14], "height": 20},
+]
+
+
+def road_map(pixels=401, extent=2000):
+  """A scenery map of a road running east and west through the middle, 12 units wide, with a square 50
+  units across at its center, at 5 units a pixel."""
+  half = extent / 2
+  rgb = np.zeros((pixels, pixels, 3))
+  ys = half - np.arange(pixels) / (pixels - 1) * extent
+  xs = -half + np.arange(pixels) / (pixels - 1) * extent
+  x, y = np.meshgrid(xs, ys)
+  rgb[..., 0] = ((np.abs(y) <= 6) | (np.hypot(x, y) <= 50)).astype(float)
+  return rgb
+
+
+def lots(placed, manifest):
+  out = []
+  by_model = {b.model: b for b in manifest}
+  for e in placed:
+    b = by_model[e.keys["model"]]
+    x, y, _ = (float(v) for v in e.keys["origin"].split())
+    yaw = math.radians(float(e.keys["angles"].split()[1]))
+    out.append((sceneryfu.Lot(x, y, yaw, b.depth / 2, b.width / 2), b))
+  return out
+
+
+class ManifestTest(unittest.TestCase):
+  def test_entries_give_their_model_kind_and_footprint(self):
+    with tempfile.TemporaryDirectory() as d:
+      path = str(Path(d) / "buildings.json")
+      import json
+      Path(path).write_text(json.dumps({"buildings": MANIFEST}))
+      manifest = sceneryfu.load_manifest(path)
+      self.assertEqual([(b.name, b.category, b.depth, b.width) for b in manifest],
+                       [("house", "house", 8, 10), ("barn", "barn", 12, 18), ("church", "church", 30, 14)])
+      Path(path).write_text(json.dumps(MANIFEST[:1]))
+      self.assertEqual(len(sceneryfu.load_manifest(path)), 1)
+      for bad in ([], [{"model": "m.obj", "category": "house"}], [{"model": "m.obj", "footprint": [1, 1]}],
+                  [{"model": "m.obj", "category": "house", "footprint": [0, 4]}]):
+        Path(path).write_text(json.dumps(bad))
+        with self.assertRaises(SceneryError):
+          sceneryfu.load_manifest(path)
+
+  def test_lots_overlap_by_their_separating_axes(self):
+    a = sceneryfu.Lot(0, 0, 0, 5, 3)
+    self.assertTrue(a.overlaps(sceneryfu.Lot(9, 0, 0, 5, 3)))
+    self.assertFalse(a.overlaps(sceneryfu.Lot(11, 0, 0, 5, 3)))
+    self.assertTrue(a.overlaps(sceneryfu.Lot(11, 0, 0, 5, 3), gap=2))
+    # turned a quarter, the second reaches only 3 toward the first
+    self.assertFalse(a.overlaps(sceneryfu.Lot(8.5, 0, math.pi / 2, 5, 3)))
+    self.assertTrue(a.contains(4.9, 2.9))
+    self.assertFalse(a.contains(5.1, 0))
+
+
+@unittest.skipUnless(np is not None, "buildings need numpy, scipy and scikit-image")
+class BuildingsTest(unittest.TestCase):
+  @classmethod
+  def setUpClass(cls):
+    cls.manifest = [sceneryfu.Building(e["name"], e["model"], e["category"],
+                                       *(e["footprint"] if isinstance(e["footprint"], list)
+                                         else (e["footprint"]["x"], e["footprint"]["y"])), e["height"])
+                    for e in MANIFEST]
+    cls.entities = world(flat(-1000, -1000, 1000, 1000))
+    cls.ground = Ground(cls.entities)
+    cls.scenery = sceneryfu.SceneryMap(road_map(), cls.ground.bounds)
+    cls.placed, cls.counts = sceneryfu.build(cls.entities, cls.ground, cls.scenery,
+                                             sceneryfu.Buildings(cls.manifest, farm_density=4.0, seed=3))
+    cls.lots = lots(cls.placed, cls.manifest)
+
+  def test_the_square_is_a_village(self):
+    self.assertEqual(self.counts["villages"], 1)
+    (vx, vy), = self.scenery.villages(220)
+    self.assertLess(math.hypot(vx, vy), 10)
+
+  def test_buildings_face_the_road(self):
+    self.assertGreater(len(self.lots), 30)
+    for lot, b in self.lots:
+      (ux, uy), _ = lot.axes()
+      ahead = self.scenery.sample(lot.x + ux * (lot.hx + 6), lot.y + uy * (lot.hx + 6))[0]
+      behind = self.scenery.sample(lot.x - ux * lot.hx, lot.y - uy * lot.hx)[0]
+      if b.category != "barn":
+        self.assertGreater(ahead, 0.5, (lot, b.name))
+      self.assertLess(behind, 0.35)
+    # along the straight road, they face due north or south
+    for lot, _ in self.lots:
+      if abs(lot.x) > 300:
+        self.assertAlmostEqual(abs(math.sin(lot.yaw)), 1.0, places=2)
+
+  def test_buildings_keep_off_the_road_and_apart(self):
+    for lot, _ in self.lots:
+      for x, y in lot.points():
+        self.assertLessEqual(self.scenery.sample(x, y)[0], 0.35)
+        if abs(lot.x) > 300:
+          self.assertGreaterEqual(abs(y), 6 + 4 - 1)
+    for k, (a, _) in enumerate(self.lots):
+      for b, _ in self.lots[k + 1:]:
+        self.assertFalse(a.overlaps(b, 2.0 - 1e-6), (a, b))
+
+  def test_one_landmark_stands_near_the_village_center(self):
+    churches = [lot for lot, b in self.lots if b.category == "church"]
+    self.assertEqual(len(churches), 1)
+    self.assertLess(math.hypot(churches[0].x, churches[0].y), 110)
+
+  def test_the_village_is_dense_and_the_countryside_thin(self):
+    village = sum(1 for lot, _ in self.lots if math.hypot(lot.x, lot.y) <= 220)
+    country = sum(1 for lot, _ in self.lots if math.hypot(lot.x, lot.y) > 260)
+    road = 2 * (1000 - 50 - 260)  # units of road on either side of the village, on the map
+    self.assertGreater(village / (2 * 2 * 220), 2 * country / (2 * road))
+    self.assertLess(country, 4.0 * 2 * road / 1000 * 2)
+    self.assertGreater(country, 0)
+
+  def test_trees_where_buildings_stand_are_cleared_and_buildings_already_there_kept_clear_of(self):
+    entities = world(flat(-1000, -1000, 1000, 1000))
+    trees = [Entity({"classname": "misc_model", "model": "tree.obj", "origin": f"{x} {y} 0"})
+             for x in range(-900, 901, 6) for y in (14, 18, -14, -18)]
+    first, _ = sceneryfu.build(entities, self.ground, self.scenery, sceneryfu.Buildings(self.manifest, seed=4))
+    entities += trees + first
+    placed, counts = sceneryfu.build(entities, self.ground, self.scenery,
+                                     sceneryfu.Buildings(self.manifest, village_density=1.0, seed=5))
+    self.assertGreater(counts["cleared"], 0)
+    standing = [e for e in entities if e.keys.get("model") == "tree.obj"]
+    self.assertEqual(len(standing), len(trees) - counts["cleared"])
+    new = [lot for lot, _ in lots(placed, self.manifest)]
+    old = [lot for lot, _ in lots(first, self.manifest)]
+    for lot in new:
+      self.assertFalse(any(lot.overlaps(o, 2.0 - 1e-6) for o in old))
+      for t in standing:
+        x, y, _ = (float(v) for v in t.keys["origin"].split())
+        self.assertFalse(lot.contains(x, y))
+
+  @unittest.skipUnless(Image, "Pillow is not installed")
+  def test_main_stands_buildings(self):
+    import json
+    with tempfile.TemporaryDirectory() as d:
+      terrain, out, manifest, scenery = (str(Path(d) / n) for n in ("t.map", "o.map", "b.json", "s.png"))
+      mapfile.write_map(world(flat(-1000, -1000, 1000, 1000)), terrain)
+      Path(manifest).write_text(json.dumps(MANIFEST))
+      Image.fromarray(np.round(road_map() * 255).astype(np.uint8), "RGB").save(scenery)
+      args = ["-i", terrain, "-o", out, "--buildings", manifest, "--scenery", scenery, "--setback", "6"]
+      self.assertEqual(sceneryfu.main(args + ["--weight", "barn", "0", "0"]), 0)
+      placed = [e for e in mapfile.read_map(out) if e.classname == "misc_model"]
+      self.assertGreater(len(placed), 20)
+      self.assertNotIn("models/barn.obj", {e.keys["model"] for e in placed})
+      with self.assertRaises(SystemExit):
+        sceneryfu.parse_args(["--buildings", manifest])
+      with self.assertRaises(SystemExit):
+        sceneryfu.parse_args(["--setback", "4"])
+      with self.assertRaises(SystemExit):
+        sceneryfu.parse_args(["--buildings", manifest, "--scenery", scenery, "--scatter", "m.obj", "--count", "1"])
 
 
 if __name__ == "__main__":
