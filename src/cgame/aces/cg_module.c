@@ -119,6 +119,7 @@ static struct {
   CGameSceneDidPopulateHook SceneDidPopulate;
   CGameUsePredictionHook UsePrediction;
   CGameUpdateBobHook UpdateBob;
+  CGamePredictionDidCompleteHook PredictionDidComplete;
 } previous;
 
 static bool installed;
@@ -126,8 +127,9 @@ static bool installed;
 /**
  * @brief The controls, which persist from command to command as a stick and throttle do; the
  * angles last written to the client, from which the mouse moved since; the intentions last
- * written to the command, which the keys add to; and where our aircraft is, and its attitude, as
- * the camera was placed from it this frame, where it is drawn.
+ * written to the command, which the keys add to; our aircraft's attitude, as last predicted; and
+ * where our aircraft is, and its attitude, as the camera was placed from it this frame, where it
+ * is drawn.
  */
 static struct {
   PMoveControls controls;
@@ -135,6 +137,7 @@ static struct {
   int16_t forward, right;
   uint32_t time;
   bool flying;
+  Vec3 predicted;
   Vec3 origin, attitude;
 } module = {
   .controls = { .throttle = .8f },
@@ -784,6 +787,12 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
     return;
   }
 
+  // the view's predicted angles are the command's, which carry the controls, not the attitude
+  if (Cg_UsePrediction()) {
+    cgi.view->angles = module.predicted;
+    Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
+  }
+
   module.origin = cgi.view->origin;
   module.attitude = cgi.view->angles;
 
@@ -808,6 +817,17 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
   const CollisionTrace tr = cgi.Trace(module.origin, origin, Box3f(1.f, 1.f, 1.f), NULL, CONTENTS_MASK_CLIP_PLAYER);
   cgi.view->origin = tr.end;
+}
+
+/**
+ * @brief Keeps our aircraft's predicted attitude, which the movement holds in its view angles,
+ * for the camera.
+ */
+static void Cg_PredictionDidComplete_Aces(const PMove *pm) {
+
+  previous.PredictionDidComplete(pm);
+
+  module.predicted = pm->s.viewAngles;
 }
 
 /**
@@ -876,6 +896,9 @@ void Cg_Module_Init(void) {
 
     previous.UpdateBob = Cg_UpdateBob;
     Cg_UpdateBob = Cg_UpdateBob_Aces;
+
+    previous.PredictionDidComplete = Cg_PredictionDidComplete;
+    Cg_PredictionDidComplete = Cg_PredictionDidComplete_Aces;
   }
 }
 
