@@ -47,11 +47,6 @@ static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT], *propellerModels[CG_M
 #define CG_THROTTLE_RATE .5f
 
 /**
- * @brief The propeller's speed, in degrees per second.
- */
-#define CG_PROPELLER_SPEED 3600.f
-
-/**
  * @brief The interval, in milliseconds, at which a smoking or burning engine leaves its trail.
  */
 #define CG_ENGINE_TRAIL_INTERVAL 40
@@ -87,6 +82,47 @@ static int32_t numBullets;
  * @brief A bomb's length, in metres.
  */
 #define CG_BOMB_LENGTH .6f
+
+/**
+ * @brief A loop of an engine running, and how the engine's speed pitches it: `offset` plus `factor`
+ * times its rpm, from `min` to `max`, as FlightGear's sound configuration for the aircraft
+ * pitches it.
+ */
+typedef struct {
+  const char *sample;
+  float offset, factor, min, max;
+} CGameEngineLoop;
+
+/**
+ * @brief An aircraft's engine: the loop it runs on, and the loop it idles on, if it has one, which
+ * gives way to the other across the 400 rpm about `crossing`.
+ */
+typedef struct {
+  const char *aircraft;
+  CGameEngineLoop running, idle;
+  float crossing;
+} CGameEngineSound;
+
+static const CGameEngineSound engineSounds[] = {
+  {
+    .aircraft = "spad7",
+    .running = { "aircraft/spad7/running", 0.f, .00066f, 0.f, 2.f },
+    .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
+    .crossing = 1100.f,
+  },
+  {
+    .aircraft = "dr1",
+    .running = { "aircraft/dr1/engine", .4f, .0004f, .4f, 1.2f },
+  },
+};
+
+/**
+ * @brief Each aircraft's engine sound, and its loops' samples, as loaded.
+ */
+static struct {
+  const CGameEngineSound *sound;
+  SoundSample *running, *idle;
+} engines[CG_MAX_AIRCRAFT];
 
 /**
  * @brief The model a falling bomb is drawn with, and its scale.
@@ -603,6 +639,49 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
 }
 
 /**
+ * @brief Plays one of an engine's loops this frame, at the engine, pitched by its speed.
+ */
+static void Cg_EngineLoop(const ClientEntity *ent, const Vec3 engine, SoundSample *sample, const CGameEngineLoop *loop, float rpm, float gain) {
+
+  if (!sample || gain < .01f) {
+    return;
+  }
+
+  const float pitch = Maxf(Clampf(loop->offset + loop->factor * rpm, loop->min, loop->max), .05f);
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .sample = sample,
+    .origin = engine,
+    .entity = ent,
+    .flags = S_PLAY_LOOP | S_PLAY_FRAME,
+    .pitch = (int32_t) lroundf(log2f(pitch) * TONES_PER_OCTAVE),
+    .gain = gain,
+  });
+}
+
+/**
+ * @brief Sounds an aircraft's engine, at its speed, and as loud as the power it makes: its idle
+ * loop giving way to its running loop as it speeds up. A stopped engine is silent.
+ */
+static void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float power) {
+
+  const CGameEngineSound *sound = engines[index].sound;
+  if (!sound || power <= 0.f) {
+    return;
+  }
+
+  const float gain = .4f + .6f * Minf(power, 1.f);
+
+  float running = 1.f;
+  if (engines[index].idle) {
+    running = Clampf((rpm - sound->crossing + 200.f) / 400.f, 0.f, 1.f);
+    Cg_EngineLoop(ent, engine, engines[index].idle, &sound->idle, rpm, gain * (1.f - running));
+  }
+
+  Cg_EngineLoop(ent, engine, engines[index].running, &sound->running, rpm, gain * running);
+}
+
+/**
  * @brief Presents a signal flare: a red light, burning, that trails white smoke.
  */
 static void Cg_AddFlare(ClientEntity *ent) {
@@ -692,8 +771,9 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     return;
   }
 
-  // the propeller turns at the engine's speed, which we know only for our own
-  float rpm = CG_PROPELLER_SPEED / 6.f;
+  // the propeller turns at the engine's speed, and the engine makes its power, which we know only
+  // for our own
+  float rpm = a->rpm, power = 1.f;
 
   RenderEntity e = {
     .id = ent,
@@ -711,6 +791,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     e.angles = module.attitude;
 
     rpm = cgi.client->frame.ps.stats[STAT_ENGINE_RPM];
+    power = cgi.client->frame.ps.stats[STAT_ENGINE_POWER] / 1000.f;
 
     // from the cockpit, it is all around us
     if (Cg_ViewIsSelf()) {
@@ -729,6 +810,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   engine = Vec3_Fmaf(engine, a->hub.z, up);
 
   Cg_EngineTrail(ent, engine);
+  Cg_EngineSound(ent, index, engine, rpm, power);
 
   if (propellerModels[index]) {
 
@@ -766,6 +848,23 @@ static void Cg_MediaDidLoad_Aces(void) {
   }
 
   numBullets = 0;
+
+  memset(engines, 0, sizeof(engines));
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    for (size_t j = 0; j < lengthof(engineSounds); j++) {
+      const CGameEngineSound *sound = &engineSounds[j];
+      if (Str_Compare(sound->aircraft, Pm_Aircraft(i)->name)) {
+        continue;
+      }
+
+      engines[i].sound = sound;
+      engines[i].running = cgi.LoadSample(sound->running.sample, ASSET_CONTEXT_SOUNDS);
+      if (sound->idle.sample) {
+        engines[i].idle = cgi.LoadSample(sound->idle.sample, ASSET_CONTEXT_SOUNDS);
+      }
+    }
+  }
 
   bombModel = cgi.LoadModel("models/projectiles/grenade/tris.obj");
   if (bombModel) {
