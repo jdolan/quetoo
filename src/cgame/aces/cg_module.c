@@ -156,6 +156,7 @@ static struct {
   CGameUsePredictionHook UsePrediction;
   CGameUpdateBobHook UpdateBob;
   CGamePredictionDidCompleteHook PredictionDidComplete;
+  CGameUpdateHeadPoseHook UpdateHeadPose;
 } previous;
 
 static bool installed;
@@ -928,6 +929,22 @@ static void Cg_PredictionDidComplete_Aces(const PMove *pm) {
 }
 
 /**
+ * @brief The head turns and moves within the cockpit, a unit being a metre; the chase camera holds
+ * still.
+ */
+static void Cg_UpdateHeadPose_Aces(const PlayerState *ps) {
+
+  if (!Cg_IsFlying()) {
+    previous.UpdateHeadPose(ps);
+    return;
+  }
+
+  if (!cgi.client->thirdPerson) {
+    Cg_ApplyHeadPose(1.f);
+  }
+}
+
+/**
  * @brief An aircraft does not walk, so its cockpit does not bob.
  */
 static void Cg_UpdateBob_Aces(const PlayerState *ps) {
@@ -1116,6 +1133,9 @@ void Cg_Module_Init(void) {
 
     previous.PredictionDidComplete = Cg_PredictionDidComplete;
     Cg_PredictionDidComplete = Cg_PredictionDidComplete_Aces;
+
+    previous.UpdateHeadPose = Cg_UpdateHeadPose;
+    Cg_UpdateHeadPose = Cg_UpdateHeadPose_Aces;
   }
 }
 
