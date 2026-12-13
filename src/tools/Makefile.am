@@ -8,6 +8,8 @@ EXTRA_DIST = \
 	test_heightfu.py \
 	mapfile.py \
 	test_mapfile.py \
+	overlayfu.py \
+	test_overlayfu.py \
 	sceneryfu.py \
 	test_sceneryfu.py \
 	terrainfu.py \

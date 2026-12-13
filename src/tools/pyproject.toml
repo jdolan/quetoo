@@ -21,6 +21,7 @@ dependencies = [
 ai-profile = "ai_profile:main"
 brushfu = "brushfu:main"
 heightfu = "heightfu:main"
+overlayfu = "overlayfu:main"
 sceneryfu = "sceneryfu:main"
 terrainfu = "terrainfu:main"
 matfu = "matfu:main"
@@ -37,4 +38,4 @@ symbolicate-dmp = "symbolicate_dmp:main"
 verify-projects = "verify_projects:main"
 
 [tool.setuptools]
-py-modules = ["ai_profile", "brushfu", "heightfu", "mapfile", "sceneryfu", "terrainfu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "verify_projects"]
+py-modules = ["ai_profile", "brushfu", "heightfu", "mapfile", "overlayfu", "sceneryfu", "terrainfu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "verify_projects"]

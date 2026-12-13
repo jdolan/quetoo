@@ -22,6 +22,7 @@ Run any of the installed commands:
 - `terrainfu`
 - `sceneryfu`
 - `heightfu`
+- `overlayfu`
 - `matfu`
 - `unpak`
 - `mdl2obj`
@@ -41,6 +42,7 @@ Run any of the installed commands:
 - `terrainfu.py`: build terrain from a heightmap as integer-exact brushwork, optionally boxed in sky
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
 - `heightfu.py`: generate a heightmap from fractal noise, for terrainfu
+- `overlayfu.py`: make a heightmap's scenery map, an overlay of roads, woods and rivers
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
@@ -238,6 +240,27 @@ of a broader noise. A preset holds the land's shape and its seed; `farmland`, th
 aces-box, is the only one yet. Wavelengths are measured across `--size`, the terrain's extent, so a
 larger image is the same land in finer detail. Black is the lowest ground and white the highest:
 terrainfu's `--z-range` sets the heights they stand for.
+
+## overlayfu
+
+Makes a heightmap's scenery map: an RGB overlay of roads (R), woods (G) and rivers (B), each a density
+from 0 to 1, over the heightmap's extent. groundfu colours the ground by it, and sceneryfu plants trees
+by its green with `--mask IMAGE --channel G`.
+
+```sh
+overlayfu heights.png scenery.png --size 16224 16224 --z-range 0 800 --wood 4079 61 400
+```
+
+- Rivers run where water gathers: the heightmap is filled so that every point drains to its edge, and
+  the cells that drain enough of the land are rivers, wider as they gather more.
+- Roads join a few villages on gentle ground by the paths of least effort, which climb little, cross
+  rivers rarely and skirt woods, and a few run on off the map.
+- Woods are patches of ragged outline, a few hundred units across, kept off the roads and rivers;
+  `--wood X Y R` places one, besides the random ones. Elsewhere green holds a low density, for trees
+  standing alone in the fields.
+
+`--pixels` (default 2048), `--seed` and `--preset` (`farmland`) shape it. It needs numpy, scipy and
+scikit-image, as the other image tools do.
 
 ## md32obj
 
