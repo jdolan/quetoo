@@ -164,6 +164,7 @@ static struct {
   GameLocateDamageHook LocateDamage;
   GameConfigureLevelHook ConfigureLevel;
   GameInitItemHook InitItem;
+  GameInitEntityHook InitEntity;
 } previous;
 
 static bool installed;
@@ -1033,6 +1034,41 @@ static void G_ClientWorldAngles_Aces(GameClient *cl) {
   cl->entity->s.angles = cl->angles;
 }
 
+/*QUAKED func_aerodrome (0 .5 0) ?
+ An aerodrome: the field a team's aircraft take off from, which its brush bounds. Its team's
+ ground spawn points stand on it. For now it only marks and names the field: bombers will damage it,
+ and a damaged aerodrome will not spawn its team.
+
+ -------- Keys --------
+ name : The aerodrome's name, for the waypoints that will show the way to it, e.g. "Bertangles".
+*/
+static void G_func_aerodrome(GameEntity *ent) {
+
+  ent->solid = SOLID_NOT;
+  ent->moveType = MOVE_TYPE_NONE;
+  ent->serverFlags |= SVF_NO_CLIENT;
+
+  gi.SetModel(ent, ent->model);
+  gi.LinkEntity(ent);
+
+  if (!(gi.EntityValue(ent->def, "name")->parsed & ENTITY_STRING)) {
+    G_Warn("%s @ %s has no name\n", ent->classname, vtos(ent->s.origin));
+  }
+}
+
+/**
+ * @brief Aces's own entity classes, ahead of the common ones.
+ */
+static bool G_InitEntity_Aces(GameEntity *ent) {
+
+  if (!Str_Compare(ent->classname, "func_aerodrome")) {
+    G_func_aerodrome(ent);
+    return true;
+  }
+
+  return previous.InitEntity(ent);
+}
+
 /**
  * @brief Module initialization and hook registration.
  */
@@ -1067,6 +1103,9 @@ void G_Module_Init(void) {
 
     previous.InitItem = G_InitItem;
     G_InitItem = G_InitItem_Aces;
+
+    previous.InitEntity = G_InitEntity;
+    G_InitEntity = G_InitEntity_Aces;
 
     G_InitInventory = G_InitInventory_Aces;
 
