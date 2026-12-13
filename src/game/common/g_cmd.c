@@ -665,7 +665,7 @@ static void G_Spectate_f(GameClient *cl) {
     }
 
     if (gameLevel.teams) {
-      if (g_autoJoin->value) { // assign them to a team
+      if (G_AutoJoin(cl)) { // assign them to a team
         G_AddClientToTeam(cl, G_SmallestTeam()->name);
       } else { // or ask them to pick
         gi.ClientPrint(cl, PRINT_HIGH, "Use team <team name> to join the game\n");

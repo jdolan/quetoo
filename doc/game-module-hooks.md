@@ -287,6 +287,8 @@ have produced a module that did not compile.
 | `PrepareSpawn` | `g_client.c` | race |
 | `ClientWillBegin` | `g_client.c` | — |
 | `ClientDidBegin` | `g_client.c` | — |
+| `AutoJoin` | `g_client.c` | aces |
+| `ClientLeaveBody` | `g_client.c` | aces |
 | `ClientWillChangeUserInfo` | `g_client.c` | — |
 | `ClientDidChangeUserInfo` | `g_client.c` | — |
 | `ClientWillDisconnect` | `g_client.c` | race |

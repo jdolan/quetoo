@@ -578,6 +578,30 @@ typedef void (*GameClientDidMoveHook)(GameClient *cl, const PMoveCmd *cmd);
 extern GameClientDidMoveHook G_ClientDidMove;
 
 /**
+ * @brief The client has died and leaves their body: by default a corpse, or giblets if
+ * they were overkilled, which their view follows while their own entity is hidden, and
+ * a death camera that watches it after certain deaths. `velocity` is what they died
+ * with.
+ * @details Replaceable. A module whose dead are not left as a body replaces it and
+ * does not call previous: the client is dead, takes no damage, and respawns as ever,
+ * but their entity stays as it is, and their view with it.
+ */
+typedef void (*GameClientLeaveBodyHook)(GameClient *cl, uint32_t mod, const Vec3 velocity);
+
+extern GameClientLeaveBodyHook G_ClientLeaveBody;
+
+/**
+ * @return True if the client joins a team without choosing one, as they begin, as the
+ * level changes and when they `join`: by default a bot always does, and a player when
+ * `g_autoJoin` is set.
+ * @details Replaceable. A module whose players must choose their team answers false
+ * for them.
+ */
+typedef bool (*GameAutoJoinHook)(const GameClient *cl);
+
+extern GameAutoJoinHook G_AutoJoin;
+
+/**
  * @brief Handles a command the client sent, ahead of the built-in commands.
  * @details Chainable. A feature that adds commands answers true for the ones it
  * owns and defers to previous for the rest; one that overrides a built-in

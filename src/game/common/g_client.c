@@ -953,63 +953,15 @@ static GameEntity *G_ClientCorpse(GameClient *cl) {
 #define CLIENT_CORPSE_HEALTH 80
 
 /**
- * @brief A client's health is less than or equal to zero. Render death effects, drop
- * certain items we're holding and force the client into a temporary spectator
- * state with the scoreboard shown.
+ * @brief The tail of the `G_ClientLeaveBody` chain: the client leaves a corpse, or giblets if they
+ * were overkilled, which their view follows while their own entity is hidden; and a death camera
+ * watches it after certain deaths.
  */
-static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
+static void G_ClientLeaveBody_Common(GameClient *cl, uint32_t mod, const Vec3 velocity) {
 
-  GameClient *cl = ent->client;
-
-  // gibbing randomizes the corpse velocity, so seed the death camera from the
-  // velocity we actually died with
-  const Vec3 velocity = ent->velocity;
-
-  G_ClientWillDie(cl, attacker, mod);
-
-  G_ClientObituary(cl, attacker, mod);
-
-  G_Ai_Profile_Killed(cl, attacker, mod);
-
-  G_TossInventory(cl);
-  G_TossInvisibility(cl);
-  G_TossInvulnerability(cl);
-
-  if ((gameLevel.gameplay & ~GAMEPLAY_TEAMS) == GAMEPLAY_DEATHMATCH && mod != MOD_TRIGGER_HURT) {
-    const int32_t backpackMode = G_DropBackpackMode();
-    if (backpackMode) {
-      G_DropBackpack(cl, backpackMode == 2);
-    } else {
-      G_TossWeapon(cl);
-    }
-  }
+  GameEntity *ent = cl->entity;
 
   const bool gibbed = ent->health <= -CLIENT_CORPSE_HEALTH;
-
-  uint32_t nadeHoldTime = cl->grenadeHoldTime;
-
-  if (nadeHoldTime != 0) {
-
-    G_ClientProjectile(cl, NULL, NULL, NULL, &ent->s.origin, 1.0);
-
-    G_HandGrenadeProjectile(
-        ent,          // player
-        cl->heldGrenade, // the grenade
-        ent->s.origin,      // starting point
-        Vec3_Up(),        // direction
-        0,            // how fast it flies
-        120,          // damage dealt
-        120,          // knockback
-        cl->heldGrenade->mod == MOD_QUAKE2_HANDGRENADE ? 160.f : 240.f, // blast radius
-        Clampf(3000 - (int32_t) (gameLevel.time - nadeHoldTime), 1, 3000) // time before explode (next think)
-    );
-  }
-
-  cl->grenadeHoldTime = 0;
-  cl->grenadeHoldFrame = 0;
-  cl->heldGrenade = NULL;
-
-  ent->dead = true;
 
   if (gibbed) {
     G_ClientCorpse_Watch(cl, G_Giblets(&(const GameGiblets) {
@@ -1056,19 +1008,7 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
   ent->s.model4 = 0;
   ent->s.sound = 0;
 
-  ent->takeDamage = false;
-  ent->Die = NULL;
-  ent->Pain = NULL;
-
   ent->clipMask = CONTENTS_MASK_CLIP_CORPSE;
-  const float delay = Maxf(0.f, g_respawnDelay->value);
-  cl->respawnTime = gameLevel.time + SECONDS_TO_MILLIS(delay);
-  cl->forceRespawnTime = g_forceRespawn->value > 0.f ?
-    gameLevel.time + SECONDS_TO_MILLIS(Maxf(g_forceRespawn->value, delay)) : 0;
-  cl->pickupMsgTime = 0;
-  cl->ps.stats[STAT_PICKUP] = 0;
-  cl->showScores = true;
-  cl->persistent.deaths++;
 
   if (g_deathCam->integer && G_IsDeathCamMod(mod)) {
 
@@ -1094,6 +1034,81 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
   } else {
     G_ClientDamageKick(cl, cl->right, 60.0);
   }
+}
+
+GameClientLeaveBodyHook G_ClientLeaveBody = G_ClientLeaveBody_Common;
+
+/**
+ * @brief A client's health is less than or equal to zero. Render death effects, drop
+ * certain items we're holding, leave a body by `G_ClientLeaveBody`, and force the
+ * client into a temporary spectator state with the scoreboard shown.
+ */
+static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
+
+  GameClient *cl = ent->client;
+
+  // gibbing randomizes the corpse velocity, so seed the death camera from the
+  // velocity we actually died with
+  const Vec3 velocity = ent->velocity;
+
+  G_ClientWillDie(cl, attacker, mod);
+
+  G_ClientObituary(cl, attacker, mod);
+
+  G_Ai_Profile_Killed(cl, attacker, mod);
+
+  G_TossInventory(cl);
+  G_TossInvisibility(cl);
+  G_TossInvulnerability(cl);
+
+  if ((gameLevel.gameplay & ~GAMEPLAY_TEAMS) == GAMEPLAY_DEATHMATCH && mod != MOD_TRIGGER_HURT) {
+    const int32_t backpackMode = G_DropBackpackMode();
+    if (backpackMode) {
+      G_DropBackpack(cl, backpackMode == 2);
+    } else {
+      G_TossWeapon(cl);
+    }
+  }
+
+  uint32_t nadeHoldTime = cl->grenadeHoldTime;
+
+  if (nadeHoldTime != 0) {
+
+    G_ClientProjectile(cl, NULL, NULL, NULL, &ent->s.origin, 1.0);
+
+    G_HandGrenadeProjectile(
+        ent,          // player
+        cl->heldGrenade, // the grenade
+        ent->s.origin,      // starting point
+        Vec3_Up(),        // direction
+        0,            // how fast it flies
+        120,          // damage dealt
+        120,          // knockback
+        cl->heldGrenade->mod == MOD_QUAKE2_HANDGRENADE ? 160.f : 240.f, // blast radius
+        Clampf(3000 - (int32_t) (gameLevel.time - nadeHoldTime), 1, 3000) // time before explode (next think)
+    );
+  }
+
+  cl->grenadeHoldTime = 0;
+  cl->grenadeHoldFrame = 0;
+  cl->heldGrenade = NULL;
+
+  ent->dead = true;
+
+  G_ClientLeaveBody(cl, mod, velocity);
+
+  ent->takeDamage = false;
+  ent->Die = NULL;
+  ent->Pain = NULL;
+
+  const float delay = Maxf(0.f, g_respawnDelay->value);
+  cl->respawnTime = gameLevel.time + SECONDS_TO_MILLIS(delay);
+  cl->forceRespawnTime = g_forceRespawn->value > 0.f ?
+    gameLevel.time + SECONDS_TO_MILLIS(Maxf(g_forceRespawn->value, delay)) : 0;
+  cl->pickupMsgTime = 0;
+  cl->ps.stats[STAT_PICKUP] = 0;
+  cl->showScores = true;
+  cl->persistent.deaths++;
 
   gi.LinkEntity(ent);
 }
@@ -1753,7 +1768,7 @@ void G_ClientBegin(GameClient *cl) {
   }
   else {
     if (gameLevel.teams) {
-      if (g_autoJoin->value || cl->ai) {
+      if (G_AutoJoin(cl)) {
         G_AddClientToTeam(cl, G_SmallestTeam()->name);
       } else {
         cl->persistent.spectator = true;
@@ -1793,6 +1808,16 @@ void G_ClientBegin(GameClient *cl) {
 
   G_ClientDidBegin(cl);
 }
+
+/**
+ * @brief The tail of the `G_AutoJoin` chain: a bot joins a team, and a player when
+ * `g_autoJoin` is set.
+ */
+static bool G_AutoJoin_Common(const GameClient *cl) {
+  return cl->ai || g_autoJoin->integer;
+}
+
+GameAutoJoinHook G_AutoJoin = G_AutoJoin_Common;
 
 /**
  * @brief The client's standing box, which the client game sizes their model by:
