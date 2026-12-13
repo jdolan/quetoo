@@ -3975,11 +3975,27 @@ static void G_Ai_ValidateEntityGoal(const GameClient *cl, const char *field, Gam
 #endif
 
 /**
+ * @brief The tail of the `G_Ai_PrepareCommand` chain: the functional goals that are due run in turn,
+ * each returning when it runs next.
+ */
+static void G_Ai_PrepareCommand_Common(GameClient *cl, PMoveCmd *cmd) {
+
+  for (int32_t i = 0; i < AI_FUNC_GOAL_TOTAL; i++) {
+
+    if (cl->ai->funcGoalNextThinks[i] <= gameLevel.time) {
+      cl->ai->funcGoalNextThinks[i] = gameLevel.time + aiGoalFuncs[i](cl, cmd);
+    }
+  }
+}
+
+GameAiPrepareCommandHook G_Ai_PrepareCommand = G_Ai_PrepareCommand_Common;
+
+/**
  * @brief Called in each pass of `G_Ai_ClientThink` for every AI. A dead bot drops its goals. With
  * `AI_GOAL_HARDENING`, an entity goal whose entity was freed or reused, or whose cached pointer no
- * longer matches the entity of its slot, is dropped too (#960). The functional goals that are due
- * run in turn, each returning when it runs next, and then the player moves. A trick jump ends when
- * the bot lands: near its landing, the bot turns to the next node first.
+ * longer matches the entity of its slot, is dropped too (#960). The bot's command is prepared, by
+ * the common goals or a module's own, and then the player moves. A trick jump ends when the bot
+ * lands: near its landing, the bot turns to the next node first.
  */
 static void G_Ai_Think(GameClient *cl, PMoveCmd *cmd) {
 
@@ -3993,12 +4009,7 @@ static void G_Ai_Think(GameClient *cl, PMoveCmd *cmd) {
   G_Ai_ValidateEntityGoal(cl, "move_target", &cl->ai->moveTarget);
 #endif
 
-  for (int32_t i = 0; i < AI_FUNC_GOAL_TOTAL; i++) {
-
-    if (cl->ai->funcGoalNextThinks[i] <= gameLevel.time) {
-      cl->ai->funcGoalNextThinks[i] = gameLevel.time + aiGoalFuncs[i](cl, cmd);
-    }
-  }
+  G_Ai_PrepareCommand(cl, cmd);
 
   G_ClientThink(cl, cmd);
 

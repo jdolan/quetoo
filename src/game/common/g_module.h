@@ -352,6 +352,17 @@ typedef bool (*GameAiTaskHook)(const GameClient *cl, GameAiTask *task);
 extern GameAiTaskHook G_Ai_Task;
 
 /**
+ * @brief Writes the bot's command for one pass of its think, as a player's would be written, before
+ * it moves. The tail, in g_ai_main.c, runs the common goals: targeting, state, weaponry, acrobatics,
+ * turning and moving, for a bot that walks.
+ * @details Chainable. A module whose players do not walk, as aces' fly, writes its bots' commands
+ * itself, and need not defer to previous.
+ */
+typedef void (*GameAiPrepareCommandHook)(GameClient *cl, PMoveCmd *cmd);
+
+extern GameAiPrepareCommandHook G_Ai_PrepareCommand;
+
+/**
  * @}
  * @defgroup hooks-rules Rules
  * @brief The rules a module enforces, once per frame or once per level. Tails in
