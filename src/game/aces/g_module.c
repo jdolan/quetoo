@@ -624,8 +624,43 @@ static bool G_BoxesOverlap(const Vec3 ca, const Vec3 aa[3], const Vec3 ea, const
   return true;
 }
 
+static void G_AircraftCrash(const Vec3 origin);
+
 /**
- * @brief Wrecks the client's aircraft and every other that one of its parts meets one of theirs:
+ * @brief Two aircraft meet in the air: they tangle, with a burst of flame where they met, and fall
+ * together, sharing what momentum they had, and both their pilots die. Their wrecks fall until they
+ * strike the ground, as any other.
+ */
+static void G_AircraftCollide(GameClient *a, GameClient *b) {
+
+  const float ma = Pm_Aircraft(aircraft[a->ps.client].index)->mass;
+  const float mb = Pm_Aircraft(aircraft[b->ps.client].index)->mass;
+
+  const Vec3 momentum = Vec3_Add(Vec3_Scale(a->entity->velocity, ma), Vec3_Scale(b->entity->velocity, mb));
+  const Vec3 shared = Vec3_Scale(momentum, 1.f / (ma + mb));
+
+  G_AircraftCrash(Vec3_Mix(a->entity->s.origin, b->entity->s.origin, .5f));
+
+  GameClient *pilots[] = { a, b };
+  for (size_t i = 0; i < lengthof(pilots); i++) {
+    GameEntity *ent = pilots[i]->entity;
+    ent->velocity = shared;
+
+    if (!ent->dead) {
+      G_Damage(&(GameDamage) {
+        .target = ent,
+        .dir = Vec3_Down(),
+        .point = ent->s.origin,
+        .damage = INT16_MAX,
+        .flags = DMG_NO_ARMOR | DMG_NO_GOD,
+        .mod = MOD_FALLING,
+      });
+    }
+  }
+}
+
+/**
+ * @brief Wrecks the client's aircraft and the first other that one of its parts meets one of theirs:
  * a collision in the air.
  */
 static void G_CollideAircraft(GameClient *cl) {
@@ -663,10 +698,8 @@ static void G_CollideAircraft(GameClient *cl) {
     for (int32_t j = 0; j < a->numHitBoxes; j++) {
       for (int32_t k = 0; k < b->numHitBoxes; k++) {
         if (G_BoxesOverlap(centersA[j], axesA, extentsA[j], centersB[k], axesB, extentsB[k])) {
-          cl->ps.pmState.flags |= PMF_CRASHED;
-          other->ps.pmState.flags |= PMF_CRASHED;
-          j = a->numHitBoxes;
-          break;
+          G_AircraftCollide(cl, other);
+          return;
         }
       }
     }
