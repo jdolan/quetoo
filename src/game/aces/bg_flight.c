@@ -38,6 +38,7 @@ static PMoveAircraft aircraft[] = {
   {
     // SPAD S.VII, Hispano-Suiza 8Aa, 110 kW (150 hp)
     .name = "spad7",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 705.f,
     .wingArea = 17.85f,
     .bounds = { { { -3.f, -3.f, -1.3f } }, { { 3.f, 3.f, 1.2f } } },
@@ -83,6 +84,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Fokker Dr.I, Oberursel Ur.II rotary, 82 kW (110 hp)
     .name = "dr1",
+    .faction = PM_FACTION_CENTRAL,
     .mass = 586.f,
     .wingArea = 18.7f,
     .bounds = { { { -2.85f, -2.85f, -1.45f } }, { { 2.85f, 2.85f, 1.45f } } },
@@ -129,6 +131,7 @@ static PMoveAircraft aircraft[] = {
     // Fokker E.III, Oberursel U.I rotary, 75 kW (100 hp); it rolls by warping its wings, whose
     // outer panels are its ailerons' zones
     .name = "fokker-e3",
+    .faction = PM_FACTION_CENTRAL,
     .mass = 610.f,
     .wingArea = 16.f,
     .bounds = { { { -3.6f, -3.6f, -1.34f } }, { { 3.6f, 3.6f, 1.34f } } },
@@ -175,6 +178,7 @@ static PMoveAircraft aircraft[] = {
     // Albatros B.II, Mercedes D.II, 89 kW (120 hp); unarmed, its pilot in front, as its model
     // has him
     .name = "albatros",
+    .faction = PM_FACTION_CENTRAL,
     .mass = 1071.f,
     .wingArea = 41.9f,
     .bounds = { { { -3.8f, -3.8f, -1.54f } }, { { 3.8f, 3.8f, 1.54f } } },
@@ -222,6 +226,7 @@ static PMoveAircraft aircraft[] = {
     // at a little more speed, 3-5 mph faster level, climbing a little slower, with less rudder. Its
     // 88 kW (118 hp) lies between its two engines', the Le Rhone 9J's and the Clerget 9B's
     .name = "camel",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 659.f,
     .wingArea = 21.5f,
     .bounds = { { { -2.9f, -2.9f, -1.47f } }, { { 2.9f, 2.9f, 1.47f } } },
@@ -270,6 +275,7 @@ static PMoveAircraft aircraft[] = {
     // Nieuport 11 Bebe, Le Rhone 9C rotary, 60 kW (80 hp); its Lewis on the upper wing, firing
     // over the propeller
     .name = "nieuport11",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 480.f,
     .wingArea = 13.3f,
     .bounds = { { { -2.9f, -2.9f, -1.28f } }, { { 2.9f, 2.9f, 1.28f } } },
@@ -318,6 +324,7 @@ static PMoveAircraft aircraft[] = {
     // RAF S.E.5a, Hispano-Suiza 8A, 112 kW (150 hp); its Lewis on the upper wing, and its Vickers,
     // which its model lacks, where it would be
     .name = "se5a",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 902.f,
     .wingArea = 22.7f,
     .bounds = { { { -3.2f, -3.2f, -1.48f } }, { { 3.2f, 3.2f, 1.48f } } },
@@ -365,6 +372,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Breguet 14 B.2, Renault 12Fcx, 224 kW (300 hp); its model carries no guns
     .name = "breguet14",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 1769.f,
     .wingArea = 49.f,
     .bounds = { { { -4.4f, -4.4f, -1.65f } }, { { 4.4f, 4.4f, 1.65f } } },
@@ -413,6 +421,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Caudron G.3, Le Rhone 9C rotary, 60 kW (80 hp); unarmed, its pilot behind its observer
     .name = "caudron-g3",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 710.f,
     .wingArea = 27.f,
     .bounds = { { { -3.4f, -3.4f, -1.59f } }, { { 3.4f, 3.4f, 1.59f } } },
@@ -465,6 +474,7 @@ static PMoveAircraft aircraft[] = {
     // Caudron G.4, two Le Rhone 9C rotaries, 60 kW (80 hp) each; unarmed, its pilot behind its
     // observer
     .name = "caudron-g4",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 1180.f,
     .wingArea = 46.f,
     .bounds = { { { -3.6f, -3.6f, -1.59f } }, { { 3.6f, 3.6f, 1.59f } } },
@@ -518,6 +528,7 @@ static PMoveAircraft aircraft[] = {
     // Caproni Ca.3, three Isotta-Fraschini V.4B, 112 kW (150 hp) each: two tractors and a pusher;
     // its gunners' guns are not its pilots'
     .name = "ca3",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 3800.f,
     .wingArea = 95.6f,
     .bounds = { { { -5.9f, -5.9f, -1.85f } }, { { 5.9f, 5.9f, 2.06f } } },
@@ -580,6 +591,8 @@ static PMoveAircraft aircraft[] = {
     // Gotha G.V, two Mercedes D.IVa, 194 kW (260 hp) each, pushing; a bomber that the AI flies,
     // its propellers turning opposite ways, as its model has them
     .name = "gotha-g5",
+    .faction = PM_FACTION_CENTRAL,
+    .aiOnly = true,
     .mass = 3975.f,
     .wingArea = 89.5f,
     .bounds = { { { -6.3f, -6.3f, -2.21f } }, { { 6.3f, 6.3f, 2.21f } } },
@@ -632,6 +645,8 @@ static PMoveAircraft aircraft[] = {
     // Handley Page O/400, two Rolls-Royce Eagle VIII, 268 kW (360 hp) each; a bomber that the AI
     // flies, though its model is the airliner, and unarmed
     .name = "hp-o400",
+    .faction = PM_FACTION_ENTENTE,
+    .aiOnly = true,
     .mass = 6060.f,
     .wingArea = 153.f,
     .bounds = { { { -9.6f, -9.6f, -3.34f } }, { { 9.6f, 9.6f, 3.34f } } },
@@ -684,6 +699,7 @@ static PMoveAircraft aircraft[] = {
     // Airco DH.2, Gnome Monosoupape rotary, 75 kW (100 hp), pushing; its Lewis in the nose of its
     // nacelle, its tail on booms
     .name = "dh2",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 654.f,
     .wingArea = 21.2f,
     .bounds = { { { -4.3f, -4.3f, -1.48f } }, { { 4.3f, 4.3f, 1.48f } } },
@@ -736,6 +752,7 @@ static PMoveAircraft aircraft[] = {
     // Ansaldo SVA.5, SPA 6A, 153 kW (205 hp); its two Vickers, which its model lacks, where they
     // would be
     .name = "sva5",
+    .faction = PM_FACTION_ENTENTE,
     .mass = 1050.f,
     .wingArea = 26.9f,
     .bounds = { { { -4.55f, -4.55f, -1.69f } }, { { 4.55f, 4.55f, 1.69f } } },

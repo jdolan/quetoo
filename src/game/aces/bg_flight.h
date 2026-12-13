@@ -184,6 +184,15 @@ typedef enum {
 } PMoveEngineType;
 
 /**
+ * @brief The sides of the war, which fly their own aircraft: the Entente for team 1, and the
+ * Central Powers for team 2.
+ */
+typedef enum {
+  PM_FACTION_ENTENTE = 1,
+  PM_FACTION_CENTRAL,
+} PMoveFaction;
+
+/**
  * @brief The parts of an aircraft that an attack may strike.
  */
 typedef enum {
@@ -236,6 +245,13 @@ typedef struct {
    * flies it.
    */
   const char *name;
+
+  /**
+   * @brief The side that flew it, which alone may fly it in team play; and whether only bots fly
+   * it, as the heavy bombers, made to draw a fight rather than to be flown.
+   */
+  PMoveFaction faction;
+  bool aiOnly;
 
   /**
    * @brief Its mass, in kilograms, loaded.

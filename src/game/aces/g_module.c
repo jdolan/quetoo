@@ -246,14 +246,133 @@ static void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
 }
 
 /**
- * @brief An aircraft enters the world whole, its engine warm, and its tanks full.
+ * @return True if the client may fly the aircraft: in team play, only one their own side flew, and
+ * an aircraft only bots fly only if they are one.
+ */
+static bool G_AircraftAllowed(const GameClient *cl, int32_t index) {
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  if (a->aiOnly && !cl->ai) {
+    return false;
+  }
+
+  const GameTeam *team = cl->persistent.team;
+  if (gameLevel.teams && team) {
+    if (team->id == TEAM_RED) {
+      return a->faction == PM_FACTION_ENTENTE;
+    }
+    if (team->id == TEAM_BLUE) {
+      return a->faction == PM_FACTION_CENTRAL;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @return The aircraft the client flies as they spawn: the one their skin names, if they may fly it,
+ * or else an armed one their side flew, a bot's at random and a player's the first.
+ */
+static int32_t G_SpawnAircraft(const GameClient *cl) {
+
+  const int32_t chosen = G_AircraftIndex(cl);
+  if (G_AircraftAllowed(cl, chosen)) {
+    return chosen;
+  }
+
+  int32_t allowed[16], count = 0;
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (G_AircraftAllowed(cl, i) && Pm_Aircraft(i)->numGuns > 0) {
+      allowed[count++] = i;
+    }
+  }
+
+  if (!count) {
+    return chosen;
+  }
+
+  return cl->ai ? allowed[RandomRangeu(0, count)] : allowed[0];
+}
+
+/**
+ * @return The aerodrome whose field the point stands on, or NULL.
+ */
+static const GameEntity *G_Aerodrome(const Vec3 point) {
+
+  GameEntity *ent = NULL;
+  while ((ent = G_Find(ent, EOFS(classname), "func_aerodrome")) != NULL) {
+    if (Box3_ContainsPoint(ent->absBounds, point)) {
+      return ent;
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @brief Moves the spawn to where the client chose, by their `spawn` user info, among their team's
+ * spawn points: onto the field of the aerodrome it names, or into the air, for `air`. A spawn point
+ * another aircraft is near is passed over. Without a choice, or a free spawn point that suits it,
+ * the spawn stays where it was chosen for them.
+ */
+static void G_SpawnChoice(const GameClient *cl, GameClientSpawn *spawn) {
+
+  if (!gameLevel.teams || !cl->persistent.team) {
+    return;
+  }
+
+  char choice[MAX_QPATH];
+  InfoString_Get(cl->persistent.userInfo, "spawn", choice, sizeof(choice));
+  if (!*choice) {
+    return;
+  }
+
+  const bool air = !Str_CaseCompare(choice, "air");
+
+  const GameSpawnPoints *points = &cl->persistent.team->spawnPoints;
+  GameEntity *suits[points->count ?: 1];
+  uint32_t count = 0;
+
+  for (uint32_t i = 0; i < points->count; i++) {
+    GameEntity *spot = points->spots[i];
+    const GameEntity *field = G_Aerodrome(spot->s.origin);
+
+    if (air ? field != NULL : (!field || Str_CaseCompare(gi.EntityValue(field->def, "name")->string, choice))) {
+      continue;
+    }
+
+    bool taken = false;
+    G_ForEachClient(other, {
+      if (other != cl && other->entity && other->entity->inUse && Vec3_Distance(other->entity->s.origin, spot->s.origin) < 30.f) {
+        taken = true;
+      }
+    });
+
+    if (!taken) {
+      suits[count++] = spot;
+    }
+  }
+
+  if (count) {
+    const GameEntity *spot = suits[RandomRangeu(0, count)];
+    spawn->origin = spot->s.origin;
+    spawn->angles = spot->s.angles;
+  }
+}
+
+/**
+ * @brief An aircraft enters the world whole, its engine warm, and its tanks full, where its pilot
+ * chose to spawn, and one that they may fly.
  */
 static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 
   previous.PrepareSpawn(cl, spawn);
 
+  G_SpawnChoice(cl, spawn);
+
   GameAircraftState *s = &aircraft[cl->ps.client];
-  s->index = G_AircraftIndex(cl);
+  s->index = G_SpawnAircraft(cl);
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 

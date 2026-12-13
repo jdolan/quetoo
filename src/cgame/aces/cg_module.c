@@ -227,6 +227,7 @@ static float bombScale;
  */
 #define CG_COCKPIT_NEAR .05f
 
+static Cvar *cg_spawn;
 static Cvar *cg_stickCentering;
 static Cvar *cg_stickRange;
 
@@ -1361,6 +1362,8 @@ void Cg_Module_Init(void) {
 
   cg_stickCentering = cgi.AddCvar("cg_stickCentering", "0.4", CVAR_ARCHIVE, "The time, in seconds, in which the mouse stick eases most of the way back to the middle, or 0 to hold it where it is left.");
   cg_stickRange = cgi.AddCvar("cg_stickRange", "15", CVAR_ARCHIVE, "The mouse movement, in degrees of looking around, that deflects the stick fully.");
+
+  cg_spawn = cgi.AddCvar("spawn", "", CVAR_USER_INFO, "Where to spawn in team play: the name of one of your side's aerodromes, to start on its field, or air, to start in the air. Empty, anywhere your side spawns.");
 
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
 
