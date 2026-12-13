@@ -507,6 +507,7 @@ static void Cg_misc_model_Init(CGameEntity *self) {
   entity->scale = cgi.EntityValue(self->def, "scale")->value ?: 1.f;
   entity->lerp = 1.f;
   entity->color = Vec4_One();
+  entity->effects = EF_SCENERY;
 
   const Entity *model = cgi.EntityValue(self->def, "model");
   if (model->parsed & ENTITY_STRING) {
@@ -523,29 +524,18 @@ static void Cg_misc_model_Init(CGameEntity *self) {
 }
 
 /**
- * @brief Adds a map's model, a misc_model or a misc_vegetation's, to the view, unless it is beyond
- * `cg_entityDistance`: a large outdoor map may hold thousands, of which only those near enough to
- * see are drawn.
- * @return The entity added, or NULL.
- */
-static RenderEntity *Cg_AddMapModel(const RenderEntity *entity) {
-
-  const float distance = cg_entityDistance->value;
-  if (distance > 0.f && Vec3_DistanceSquared(cgi.view->origin, entity->origin) > distance * distance) {
-    return NULL;
-  }
-
-  return entity->model ? cgi.AddEntity(cgi.view, entity) : NULL;
-}
-
-/**
- * @brief Adds the `misc_model` entity's render entity to the view each frame.
+ * @brief Adds the `misc_model` entity's render entity to the view each frame. It is scenery, which
+ * the renderer draws only within `r_entityDistance`.
  */
 static void Cg_misc_model_Think(CGameEntity *self) {
 
-  const RenderEntity *out = Cg_AddMapModel(self->data);
-  if (out) {
-    self->bounds = out->absModelBounds;
+  const RenderEntity *entity = self->data;
+
+  if (entity->model) {
+    const RenderEntity *out = cgi.AddEntity(cgi.view, entity);
+    if (out) {
+      self->bounds = out->absModelBounds;
+    }
   }
 }
 
@@ -750,6 +740,7 @@ static void Cg_misc_vegetation_place(CGameEntity *self, float density) {
       .scale = vegetation->modelHeight > 0.f ? height / vegetation->modelHeight : 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
+      .effects = EF_SCENERY,
     };
 
     e->bounds = Box3_Scale(e->model->bounds, e->scale);
@@ -846,7 +837,8 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
 
 /**
  * @brief Places the `misc_vegetation`'s models when it first thinks, and again when
- * `cg_vegetationDensity` changes, and adds those within `cg_entityDistance` to the view.
+ * `cg_vegetationDensity` changes, and adds them to the view. They are scenery, which the renderer
+ * draws only within `r_entityDistance`.
  */
 static void Cg_misc_vegetation_Think(CGameEntity *self) {
 
@@ -857,7 +849,7 @@ static void Cg_misc_vegetation_Think(CGameEntity *self) {
   }
 
   for (int32_t i = 0; i < vegetation->numEntities; i++) {
-    Cg_AddMapModel(&vegetation->entities[i]);
+    cgi.AddEntity(cgi.view, &vegetation->entities[i]);
   }
 }
 

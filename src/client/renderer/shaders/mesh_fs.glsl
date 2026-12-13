@@ -46,6 +46,7 @@
 
 layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform meshLocalsBlock {
   uvec4 activeDynamicLights[MAX_DYNAMIC_LIGHTS / 128];
+  float dissolve;
 };
 
 /**
@@ -77,6 +78,11 @@ void meshFragmentLighting(in CommonVertex vertex, inout CommonFragment fragment)
 void main(void) {
 
   outDepth = gl_FragCoord.z;
+
+  // a map's model dissolves toward the entity distance, solid but for a share of its pixels
+  if (dissolve > 0.0 && dither(gl_FragCoord.xy) < dissolve) {
+    discard;
+  }
 
   if (wireframe != 0) {
     outColor = vec4(1.0);

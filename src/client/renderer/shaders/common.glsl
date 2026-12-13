@@ -23,6 +23,14 @@
 #define _COMMON_GLSL_
 
 /**
+ * @return Interleaved gradient noise, from 0 to 1, by the fragment's position on the screen: a
+ * dither that hides its own pattern, by which a dissolving model discards its share of pixels.
+ */
+float dither(vec2 fragCoord) {
+  return fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715))));
+}
+
+/**
  * @brief Returns the maximum component of a vec2.
  */
 float hmax(vec2 v) {

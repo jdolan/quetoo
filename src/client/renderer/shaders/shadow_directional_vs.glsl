@@ -35,17 +35,21 @@ layout (location = 2) in vec2 inDiffusemap;
 #endif
 
 /**
- * @brief Per-draw model transform, and the transform from world space to the shadow map.
+ * @brief Per-draw model transform, the transform from world space to the shadow map, and the share
+ * of a dissolving map model's shadow discarded with it.
  */
 layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock {
   mat4 model;
   mat4 shadow;
   float lerp;
+  float dissolve;
 };
 
 #ifdef ALPHA_TEST
 layout (location = 0) out vec2 outDiffusemap;
 #endif
+
+layout (location = 1) flat out float outDissolve;
 
 invariant gl_Position;
 
@@ -57,6 +61,8 @@ void main(void) {
 #ifdef ALPHA_TEST
   outDiffusemap = inDiffusemap;
 #endif
+
+  outDissolve = dissolve;
 
   gl_Position = shadow * model * vec4(mix(inPosition, inNextPosition, lerp), 1.0);
 }

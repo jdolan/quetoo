@@ -55,12 +55,14 @@ typedef struct {
 } RenderDirectionalCascades;
 
 /**
- * @brief Per-draw directional shadow uniform locals, pushed to vertex uniform slot 1.
+ * @brief Per-draw directional shadow uniform locals, pushed to vertex uniform slot 1, and the share
+ * of a dissolving map model's shadow discarded with it.
  */
 typedef struct {
   Mat4 model;
   Mat4 shadow;
   float lerp;
+  float dissolve;
 } RenderDirectionalShadowLocals;
 
 /**
@@ -735,6 +737,7 @@ static GraphicsPipeline *R_DrawDirectionalMeshEntityShadow(const RenderEntity *e
     .model = e->matrix,
     .shadow = shadow,
     .lerp = e->lerp,
+    .dissolve = e->dissolve,
   }, sizeof(RenderDirectionalShadowLocals));
 
   const uint32_t stride = sizeof(RenderMeshVertex);

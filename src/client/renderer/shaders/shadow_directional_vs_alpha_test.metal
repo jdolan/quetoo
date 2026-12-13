@@ -8,6 +8,7 @@ struct localsBlock
     float4x4 model;
     float4x4 shadow;
     float lerp;
+    float dissolve;
 };
 
 struct Voxels
@@ -61,6 +62,7 @@ struct uniformsBlock
 struct main0_out
 {
     float2 outDiffusemap [[user(locn0)]];
+    float outDissolve [[user(locn1)]];
     float4 gl_Position [[position, invariant]];
 };
 
@@ -71,19 +73,20 @@ struct main0_in
     float2 inDiffusemap [[attribute(2)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant localsBlock& _25 [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant localsBlock& _19 [[buffer(1)]])
 {
     main0_out out = {};
     out.outDiffusemap = in.inDiffusemap;
-    float4x4 _32 = _25.shadow * _25.model;
-    float3 _43 = float3(_25.lerp);
-    float3 _44 = mix(in.inPosition, in.inNextPosition, _43);
-    float _46 = _44.x;
-    float _47 = _44.y;
-    float _48 = _44.z;
-    float4 _49 = float4(_46, _47, _48, 1.0);
-    float4 _50 = _32 * _49;
-    out.gl_Position = _50;
+    out.outDissolve = _19.dissolve;
+    float4x4 _38 = _19.shadow * _19.model;
+    float3 _48 = float3(_19.lerp);
+    float3 _49 = mix(in.inPosition, in.inNextPosition, _48);
+    float _51 = _49.x;
+    float _52 = _49.y;
+    float _53 = _49.z;
+    float4 _54 = float4(_51, _52, _53, 1.0);
+    float4 _55 = _38 * _54;
+    out.gl_Position = _55;
     return out;
 }
 

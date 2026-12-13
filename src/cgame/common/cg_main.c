@@ -60,7 +60,6 @@ Cvar *cg_drawWeaponY;
 Cvar *cg_drawWeaponZ;
 Cvar *cg_drawVitalsPulse;
 Cvar *cg_entityBob;
-Cvar *cg_entityDistance;
 Cvar *cg_entityRotate;
 Cvar *cg_forceSkin;
 Cvar *cg_fov;
@@ -201,7 +200,6 @@ static void Cg_Init(void) {
   cg_drawWeaponZ = cgi.AddCvar("cg_drawWeaponZ", "0", CVAR_ARCHIVE, "The z offset for drawing the weapon model.");
   cg_drawVitalsPulse = cgi.AddCvar("cg_drawVitalsPulse", "1", CVAR_ARCHIVE, "Pulse the vitals when low");
   cg_entityBob = cgi.AddCvar("cg_entityBob", "1", CVAR_ARCHIVE, "Controls the bobbing of items");
-  cg_entityDistance = cgi.AddCvar("cg_entityDistance", "4096", CVAR_ARCHIVE, "The distance beyond which map models (misc_model) are not drawn, or 0 to draw them at any distance");
   cg_entityRotate = cgi.AddCvar("cg_entityRotate", "1", CVAR_ARCHIVE, "Controls the rotation of items");
   cg_forceSkin = cgi.AddCvar("cg_forceSkin", "", CVAR_ARCHIVE | CVAR_R_MEDIA, "Force all other players to use this model/skin (e.g. \"enforcer/default\").");
   cg_fov = cgi.AddCvar("cg_fov", "110", CVAR_ARCHIVE, "Horizontal field of view, in degrees, at a 16:9 reference aspect ratio. Automatically scaled for your display's actual aspect ratio.");

@@ -38,6 +38,7 @@ extern Cvar *r_framebufferScale;
 extern Cvar *r_fullscreen;
 extern Cvar *r_gpuDriver;
 extern Cvar *r_hardness;
+extern Cvar *r_entityDistance;
 extern Cvar *r_lightingDistance;
 extern Cvar *r_modulate;
 extern Cvar *r_modulateMesh;

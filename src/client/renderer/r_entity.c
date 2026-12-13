@@ -57,12 +57,30 @@ RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e) {
 }
 
 /**
+ * @brief The share of `r_entityDistance`, at its end, over which a map's model dissolves.
+ */
+#define R_ENTITY_DISSOLVE .125f
+
+/**
  * @brief Adds an entity to the view and returns the copied entry.
  */
 RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
 
   assert(view);
   assert(ent);
+
+  // a map's model beyond the entity distance is not drawn, and dissolves over the last of it, so
+  // that a large outdoor map's thousands do not snap in and out of sight
+  float dissolve = 0.f;
+  if ((ent->effects & EF_SCENERY) && r_entityDistance->value > 0.f) {
+    const float distance = Vec3_Distance(view->origin, ent->origin);
+    if (distance >= r_entityDistance->value) {
+      return NULL;
+    }
+
+    const float band = r_entityDistance->value * R_ENTITY_DISSOLVE;
+    dissolve = Clampf((distance - (r_entityDistance->value - band)) / band, 0.f, 1.f);
+  }
 
   if (view->numEntities == MAX_VIEW_ENTITIES) {
     Com_Warn("MAX_VIEW_ENTITIES\n");
@@ -71,6 +89,8 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
 
   RenderEntity *e = &view->entities[view->numEntities];
   *e = *ent;
+
+  e->dissolve = dissolve;
 
   e->matrix = Mat4_FromRotationTranslationScale(e->angles, e->origin, e->scale);
 

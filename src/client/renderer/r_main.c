@@ -57,6 +57,7 @@ Cvar *r_framebufferScale;
 Cvar *r_fullscreen;
 Cvar *r_gpuDriver;
 Cvar *r_hardness;
+Cvar *r_entityDistance;
 Cvar *r_lightingDistance;
 Cvar *r_modulate;
 Cvar *r_modulateMesh;
@@ -575,6 +576,7 @@ static void R_InitLocal(void) {
   r_fullscreen = Cvar_Add("r_fullscreen", "1", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls fullscreen mode. 1 = borderless, 2 = exclusive.");
   r_gpuDriver = Cvar_Add("r_gpuDriver", "", CVAR_NO_SET, "Forces the SDL_gpu backend driver: \"vulkan\", \"direct3d12\" or \"metal\". Empty lets SDL choose. Set via +set at the command line.");
   r_hardness = Cvar_Add("r_hardness", "1", CVAR_ARCHIVE, "Controls the hardness of bump-mapping effects.");
+  r_entityDistance = Cvar_Add("r_entityDistance", "4096", CVAR_ARCHIVE, "The distance beyond which a map's models (misc_model, misc_vegetation) are not drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
   r_lightingDistance = Cvar_Add("r_lightingDistance", "2048", CVAR_ARCHIVE, "Distance threshold for vertex lighting.");
   r_modulate = Cvar_Add("r_modulate", "1", CVAR_ARCHIVE, "Controls the brightness of static lighting.");
   r_modulateMesh = Cvar_Add("r_modulateMesh", "1", CVAR_ARCHIVE, "Controls the brightness of players and items, to increase their visibility.");

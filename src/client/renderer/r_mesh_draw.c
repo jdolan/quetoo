@@ -119,6 +119,8 @@ typedef struct {
  */
 typedef struct {
   RenderActiveDynamicLights activeDynamicLights;
+  float dissolve;
+  float padding[3];
 } RenderMeshFragmentLocals;
 
 /**
@@ -486,7 +488,7 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
     });
   }
 
-  RenderMeshFragmentLocals fragmentLocals = { 0 };
+  RenderMeshFragmentLocals fragmentLocals = { .dissolve = e->dissolve };
   memcpy(&fragmentLocals.activeDynamicLights, &e->activeDynamicLights, sizeof(fragmentLocals.activeDynamicLights));
   $(pass->commands, pushFragmentUniformData, MESH_UNIFORMS_LOCALS, &fragmentLocals, sizeof(fragmentLocals));
 

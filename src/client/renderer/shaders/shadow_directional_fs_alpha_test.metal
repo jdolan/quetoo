@@ -1,3 +1,5 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+
 #include <metal_stdlib>
 #include <simd/simd.h>
 
@@ -59,12 +61,34 @@ struct uniformsBlock
 struct main0_in
 {
     float2 inDiffusemap [[user(locn0)]];
+    float inDissolve [[user(locn1), flat]];
 };
 
-fragment void main0(main0_in in [[stage_in]], constant shadowMaterialBlock& _28 [[buffer(1)]], texture2d_array<float> textureMaterial [[texture(0)]], sampler textureMaterialSmplr [[sampler(0)]])
+static inline __attribute__((always_inline))
+float dither(thread const float2& fragCoord)
 {
-    float3 _20 = float3(in.inDiffusemap, 0.0);
-    if (textureMaterial.sample(textureMaterialSmplr, _20.xy, uint(rint(_20.z))).w < _28.alphaTest)
+    return fract(52.98291778564453125 * fract(dot(fragCoord, float2(0.067110560834407806396484375, 0.005837149918079376220703125))));
+}
+
+fragment void main0(main0_in in [[stage_in]], constant shadowMaterialBlock& _63 [[buffer(1)]], texture2d_array<float> textureMaterial [[texture(0)]], sampler textureMaterialSmplr [[sampler(0)]], float4 gl_FragCoord [[position]])
+{
+    bool _29 = in.inDissolve > 0.0;
+    bool _41;
+    if (_29)
+    {
+        float2 param = gl_FragCoord.xy;
+        _41 = dither(param) < in.inDissolve;
+    }
+    else
+    {
+        _41 = _29;
+    }
+    if (_41)
+    {
+        discard_fragment();
+    }
+    float3 _56 = float3(in.inDiffusemap, 0.0);
+    if (textureMaterial.sample(textureMaterialSmplr, _56.xy, uint(rint(_56.z))).w < _63.alphaTest)
     {
         discard_fragment();
     }

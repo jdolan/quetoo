@@ -1882,6 +1882,12 @@ typedef struct {
 #define EF_NO_DRAW   (1 << 28)
 
 /**
+ * @brief A map's model, a misc_model or a misc_vegetation's, which is drawn only within
+ * `r_entityDistance`, and dissolves over the last of it rather than vanishing.
+ */
+#define EF_SCENERY   (1 << 29)
+
+/**
  * @brief A renderable entity instance.
  */
 typedef struct RenderEntity {
@@ -1989,6 +1995,12 @@ typedef struct RenderEntity {
    * @brief The entity effects (`EF_NO_DRAW`, `EF_WEAPON`, ..).
    */
   int32_t effects;
+
+  /**
+   * @brief The share of the entity's pixels, from 0 to 1, discarded as an `EF_SCENERY` model
+   * dissolves toward `r_entityDistance`. Set as the entity is added.
+   */
+  float dissolve;
 
   /**
    * @brief The entity shade color.
