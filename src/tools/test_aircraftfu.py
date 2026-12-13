@@ -247,9 +247,11 @@ class PartsTest(unittest.TestCase):
   def test_parse_refuses(self):
     one = '{ "part" "a" "driver" "rudder" "pivot" "0 0 0" "axis" "0 0 1" "table" "-1 -1 1 1" %s }'
     self.assertEqual(len(parse_parts(one % "")), 1)
+    self.assertFalse(parse_parts(one % "")[0].fixed)
+    self.assertTrue(parse_parts(one % '"fixed" "1"')[0].fixed)
     for bad in ('{ "part" "a" "driver" "flaps" "pivot" "0 0 0" "axis" "0 0 1" "table" "-1 -1 1 1" }',
                 one % '"pivot" "0 0"', one % '"axis" "0 0 0"', one % '"table" "-1 -1 1"', one % '"table" "1 -1 -1 1"',
-                one % '"parent" "b"', one % '"color" "red"', one[:-2],
+                one % '"parent" "b"', one % '"color" "red"', one % '"fixed" "yes"', one[:-2],
                 '{ "part" "a" "driver" "rudder" "pivot" "0 0 0" "axis" "0 0 1" }',
                 (one % "") + (one % ""),  # a name twice
                 "part"):

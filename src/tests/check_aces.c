@@ -1077,8 +1077,9 @@ START_TEST(check_Aces_WingtipStrike) {
 } END_TEST
 
 /**
- * @brief The controls' deflections and the engine's speed survive their entity data: the
- * deflections to a 127th, and the speed to 10 rpm, up to 2550.
+ * @brief The controls' deflections, the engine's speed and the surfaces lost survive their entity
+ * data: the deflections to a 127th, the speed to 10 rpm, up to 2550, and a lost surface as none,
+ * which no full deflection is taken for.
  */
 START_TEST(check_Aces_AircraftData) {
 
@@ -1086,17 +1087,27 @@ START_TEST(check_Aces_AircraftData) {
 
   PMoveControls unpacked;
   float rpm;
-  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 1313.f), &unpacked, &rpm);
+  int32_t lost;
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 1313.f, 0), &unpacked, &rpm, &lost);
 
   ck_assert_float_eq_tol(unpacked.elevator, controls.elevator, .005f);
   ck_assert_float_eq_tol(unpacked.aileron, controls.aileron, .005f);
   ck_assert_float_eq_tol(unpacked.rudder, controls.rudder, .005f);
   ck_assert_float_eq_tol(rpm, 1310.f, .1f);
+  ck_assert_int_eq(lost, 0);
 
-  Pm_UnpackAircraftData(Pm_PackAircraftData(&(const PMoveControls) { .elevator = 1.f, .rudder = -1.f }, 99999.f), &unpacked, &rpm);
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&(const PMoveControls) { .elevator = 1.f, .rudder = -1.f }, 99999.f, 0), &unpacked, &rpm, &lost);
   ck_assert_float_eq_tol(unpacked.elevator, 1.f, .001f);
   ck_assert_float_eq_tol(unpacked.rudder, -1.f, .001f);
   ck_assert_float_eq_tol(rpm, 2550.f, .1f);
+  ck_assert_int_eq(lost, 0);
+
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 1313.f, PM_LOST_ELEVATOR | PM_LOST_RUDDER), &unpacked, &rpm, &lost);
+  ck_assert_int_eq(lost, PM_LOST_ELEVATOR | PM_LOST_RUDDER);
+  ck_assert_float_eq(unpacked.elevator, 0.f);
+  ck_assert_float_eq(unpacked.rudder, 0.f);
+  ck_assert_float_eq_tol(unpacked.aileron, controls.aileron, .005f);
+  ck_assert_float_eq_tol(rpm, 1310.f, .1f);
 } END_TEST
 
 /**
@@ -1158,7 +1169,8 @@ START_TEST(check_Aces_FlownControls) {
 
   PMoveControls unpacked;
   float rpm;
-  Pm_UnpackAircraftData(Pm_PackAircraftData(&flown, 0.f), &unpacked, &rpm);
+  int32_t lost;
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&flown, 0.f, 0), &unpacked, &rpm, &lost);
   ck_assert_float_eq_tol(unpacked.elevator, -1.f, .01f);
 } END_TEST
 
@@ -1414,6 +1426,10 @@ START_TEST(check_Aces_PartsData) {
 
       ck_assert_int_lt(part->parent, j);
       ck_assert_float_ge(fabsf(Cg_PartDegrees(part, 1.f)) + fabsf(Cg_PartDegrees(part, -1.f)), 1.f);
+
+      // only the E.III's warping wings stay on when their control is lost; any other part is shed
+      const bool warps = !Str_Compare(name, "fokker-e3") && part->driver == CG_DEFLECTION_AILERON;
+      ck_assert_msg(part->fixed == warps, "%s's %s is %sfixed", name, part->name, part->fixed ? "" : "not ");
     }
   }
 } END_TEST

@@ -483,17 +483,27 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
 PMoveControls Pm_FlownControls(void);
 
 /**
- * @return The aircraft's entity data, which other clients draw and sound it by: its elevator, its
- * ailerons and its rudder, each eight signed bits of its deflection, and its engine's speed, eight
- * bits of tens of rpm. Which aircraft it is, is its pilot's published skin.
+ * @brief The control surfaces an aircraft has lost, shot or torn away, as a mask.
  */
-uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm);
+typedef enum {
+  PM_LOST_ELEVATOR = 1 << 0,
+  PM_LOST_AILERONS = 1 << 1,
+  PM_LOST_RUDDER = 1 << 2,
+} PMoveLostSurfaces;
 
 /**
- * @brief Reads an aircraft's entity data into the deflections of its controls, and its engine's
- * speed, in rpm.
+ * @return The aircraft's entity data, which other clients draw and sound it by: its elevator, its
+ * ailerons and its rudder, each eight signed bits of its deflection, or -128, which no deflection
+ * is, if it is lost; and its engine's speed, eight bits of tens of rpm. Which aircraft it is, is its
+ * pilot's published skin.
  */
-void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm);
+uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm, int32_t lost);
+
+/**
+ * @brief Reads an aircraft's entity data into the deflections of its controls, a lost surface's none,
+ * its engine's speed, in rpm, and the surfaces it has lost.
+ */
+void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, int32_t *lost);
 
 /**
  * @return The density of the air at the altitude, in metres, as a fraction of that at sea level.

@@ -165,6 +165,11 @@ bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size
           }
         }
         tabled = true;
+      } else if (!Str_Compare(key, "fixed")) {
+        if (Str_Compare(token, "0") && Str_Compare(token, "1")) {
+          return Cg_ParsePartsError(error, size, parser.position.row, "fixed is not 0 or 1: %s", token);
+        }
+        part->fixed = !Str_Compare(token, "1");
       } else if (!Str_Compare(key, "parent")) {
         for (int32_t i = 0; i < parts->numParts; i++) {
           if (!Str_Compare(parts->parts[i].name, token)) {

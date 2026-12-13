@@ -275,6 +275,7 @@ class Part:
   table: list  # (deflection, degrees), rising
   model: str = ""
   parent: int = -1
+  fixed: bool = False  # stays on when its control is shot away, as a warping wing
 
 
 def parse_parts(text):
@@ -314,7 +315,7 @@ def parse_parts(text):
         fail(number, f"{key} has no value")
       number, value = tokens[i]
       i += 1
-      if key not in ("part", "model", "driver", "pivot", "axis", "table", "parent"):
+      if key not in ("part", "model", "driver", "pivot", "axis", "table", "parent", "fixed"):
         fail(number, f"unknown key {key}")
       fields[key] = (number, value)
     if not closed:
@@ -343,8 +344,11 @@ def parse_parts(text):
       parent = next((k for k, p in enumerate(parts) if p.name == fields["parent"][1]), -1)
       if parent < 0:
         fail(fields["parent"][0], f"parent {fields['parent'][1]} is not a part given before it")
+    fixed = fields.get("fixed", (0, "0"))
+    if fixed[1] not in ("0", "1"):
+      fail(fixed[0], f"fixed is not 0 or 1: {fixed[1]}")
     parts.append(Part(name, driver, tuple(numbers(*fields["pivot"], 3, "pivot")), tuple(x / length for x in axis),
-                      table, fields.get("model", (0, ""))[1], parent))
+                      table, fields.get("model", (0, ""))[1], parent, fixed[1] == "1"))
   return parts
 
 

@@ -664,6 +664,16 @@ static void G_CollideAircraft(GameClient *cl) {
 }
 
 /**
+ * @return The control surfaces the aircraft has lost: those with nothing left of them, shot away or
+ * torn off, which everyone sees gone.
+ */
+static int32_t G_LostSurfaces(const GameAircraftState *s) {
+  return (s->elevator <= 0.f ? PM_LOST_ELEVATOR : 0) |
+         (s->ailerons <= 0.f ? PM_LOST_AILERONS : 0) |
+         (s->rudder <= 0.f ? PM_LOST_RUDDER : 0);
+}
+
+/**
  * @brief Runs the client's aircraft for the command they flew, and kills a pilot who crashed it.
  */
 static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
@@ -687,7 +697,7 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   // what was flown, not what was commanded: the auto-level and the pilot's wounds changed it
   const PMoveControls flown = Pm_FlownControls();
-  ent->s.data = Pm_PackAircraftData(&flown, s->rpm);
+  ent->s.data = Pm_PackAircraftData(&flown, s->rpm, G_LostSurfaces(s));
 
   ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE);
   if (s->fire) {
@@ -1564,7 +1574,7 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
   wreck->s.model1 = ent->s.model1;
   wreck->s.client = cl->persistent.corpseSlot;
   wreck->s.effects = EF_CLIENT | EF_CORPSE | (ent->s.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE));
-  wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, 0.f);
+  wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, 0.f, G_LostSurfaces(&aircraft[cl->ps.client]));
 
   wreck->bounds = ent->bounds;
   wreck->solid = SOLID_NOT;

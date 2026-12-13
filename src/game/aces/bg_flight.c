@@ -1102,6 +1102,11 @@ Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const
 }
 
 /**
+ * @brief The eight bits of a lost surface's deflection, -128, which no deflection is.
+ */
+#define PM_LOST_DEFLECTION 0x80
+
+/**
  * @return The deflection, from -1 to 1, as eight signed bits.
  */
 static uint32_t Pm_PackDeflection(float deflection) {
@@ -1119,24 +1124,37 @@ static float Pm_UnpackDeflection(uint32_t bits) {
 /**
  * @see bg_flight.h
  */
-uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm) {
+uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm, int32_t lost) {
 
   const uint32_t speed = (uint32_t) Clampf(lroundf(rpm / 10.f), 0.f, 0xff);
 
-  return Pm_PackDeflection(controls->elevator) |
-         Pm_PackDeflection(controls->aileron) << 8 |
-         Pm_PackDeflection(controls->rudder) << 16 |
-         speed << 24;
+  const uint32_t elevator = (lost & PM_LOST_ELEVATOR) ? PM_LOST_DEFLECTION : Pm_PackDeflection(controls->elevator);
+  const uint32_t aileron = (lost & PM_LOST_AILERONS) ? PM_LOST_DEFLECTION : Pm_PackDeflection(controls->aileron);
+  const uint32_t rudder = (lost & PM_LOST_RUDDER) ? PM_LOST_DEFLECTION : Pm_PackDeflection(controls->rudder);
+
+  return elevator | aileron << 8 | rudder << 16 | speed << 24;
 }
 
 /**
  * @see bg_flight.h
  */
-void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm) {
+void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, int32_t *lost) {
 
-  controls->elevator = Pm_UnpackDeflection(data);
-  controls->aileron = Pm_UnpackDeflection(data >> 8);
-  controls->rudder = Pm_UnpackDeflection(data >> 16);
+  *lost = 0;
+
+  if ((data & 0xff) == PM_LOST_DEFLECTION) {
+    *lost |= PM_LOST_ELEVATOR;
+  }
+  if (((data >> 8) & 0xff) == PM_LOST_DEFLECTION) {
+    *lost |= PM_LOST_AILERONS;
+  }
+  if (((data >> 16) & 0xff) == PM_LOST_DEFLECTION) {
+    *lost |= PM_LOST_RUDDER;
+  }
+
+  controls->elevator = (*lost & PM_LOST_ELEVATOR) ? 0.f : Pm_UnpackDeflection(data);
+  controls->aileron = (*lost & PM_LOST_AILERONS) ? 0.f : Pm_UnpackDeflection(data >> 8);
+  controls->rudder = (*lost & PM_LOST_RUDDER) ? 0.f : Pm_UnpackDeflection(data >> 16);
 
   *rpm = ((data >> 24) & 0xff) * 10.f;
 }

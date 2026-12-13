@@ -79,6 +79,12 @@ typedef struct {
    * or -1.
    */
   int32_t parent;
+
+  /**
+   * @brief True if the part stays on when its control is shot away, and goes slack, as a warping
+   * wing's, which is the wing itself. Any other is shed.
+   */
+  bool fixed;
 } CGamePart;
 
 /**
@@ -92,8 +98,8 @@ typedef struct {
 /**
  * @brief Parses an aircraft's `parts.cfg`: blocks of quoted keys and values, one for each part, which
  * name its `part`, optionally its `model`, its `driver` (elevator, aileron or rudder), its `pivot`
- * and `axis`, its `table` of deflections and degrees, and optionally the `parent` part, which must
- * be one given before it.
+ * and `axis`, its `table` of deflections and degrees, optionally the `parent` part, which must be
+ * one given before it, and optionally whether it is `fixed`, 0 or 1.
  * @param error Receives the reason, and where, if the text is not valid.
  * @return True if the text was parsed in full.
  */

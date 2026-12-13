@@ -65,12 +65,36 @@ static const RenderModel *partModels[CG_MAX_AIRCRAFT][CG_MAX_PARTS];
 
 /**
  * @brief Each aircraft's control surfaces' deflections as they are drawn, by entity, and the frame
- * they were last drawn in, so that a surface that was not drawn is not eased from where it was.
+ * they were last drawn in, so that a surface that was not drawn is not eased from where it was; and
+ * the surfaces it had lost then, so that one it loses is seen to go.
  */
 static struct {
   int32_t frameNum;
   float deflections[CG_NUM_DEFLECTIONS];
+  int32_t lost;
 } surfaces[MAX_ENTITIES];
+
+/**
+ * @brief The most pieces shed from aircraft that fall at once; the fastest a piece falls, tumbling, in
+ * metres per second; and how long one lies where it fell, in milliseconds.
+ */
+#define CG_MAX_DEBRIS 64
+#define CG_DEBRIS_DESCENT 20.f
+#define CG_DEBRIS_LIFETIME 20000
+
+/**
+ * @brief A piece shot or torn off an aircraft, a control surface, which tumbles down and lies where
+ * it falls for a while.
+ */
+typedef struct {
+  RenderEntity e;
+  Vec3 velocity, spin;
+  uint32_t time;
+  bool landed;
+} CGameDebris;
+
+static CGameDebris debris[CG_MAX_DEBRIS];
+static int32_t nextDebris;
 
 /**
  * @brief The most a propeller turns in a frame, in degrees. Any faster, its blades step so far
@@ -858,6 +882,66 @@ static void Cg_UpdateRespawn(void) {
 }
 
 /**
+ * @brief Throws a part off an aircraft, from where it was drawn: it carries on at the aircraft's
+ * speed, kicked away from it, and tumbles.
+ */
+static void Cg_ShedPart(const RenderEntity *part, const Vec3 velocity) {
+
+  CGameDebris *d = &debris[nextDebris];
+  nextDebris = (nextDebris + 1) % CG_MAX_DEBRIS;
+
+  *d = (CGameDebris) {
+    .e = *part,
+    .velocity = Vec3_Add(velocity, MakeVec3(RandomRangef(-3.f, 3.f), RandomRangef(-3.f, 3.f), RandomRangef(1.f, 4.f))),
+    .spin = MakeVec3(RandomRangef(-360.f, 360.f), RandomRangef(-360.f, 360.f), RandomRangef(-360.f, 360.f)),
+    .time = cgi.client->unclampedTime,
+  };
+
+  d->e.id = d;
+  d->e.effects &= ~EF_SELF;
+}
+
+/**
+ * @brief Moves the pieces shed from aircraft, which fall, tumbling, no faster than their drag lets
+ * them, until they strike something, and adds them to the scene. A piece lies where it fell for a
+ * while, and then is gone.
+ */
+static void Cg_AddDebris(void) {
+
+  const float dt = cgi.client->worldMsec / 1000.f;
+
+  for (int32_t i = 0; i < CG_MAX_DEBRIS; i++) {
+    CGameDebris *d = &debris[i];
+    if (!d->e.model) {
+      continue;
+    }
+
+    if (cgi.client->unclampedTime - d->time > CG_DEBRIS_LIFETIME) {
+      d->e.model = NULL;
+      continue;
+    }
+
+    if (!d->landed) {
+      d->velocity.z -= PM_GRAVITY * dt;
+
+      // drag that grows as the square of its speed holds it to its descent
+      const float drag = PM_GRAVITY * Vec3_Length(d->velocity) / (CG_DEBRIS_DESCENT * CG_DEBRIS_DESCENT);
+      d->velocity = Vec3_Scale(d->velocity, Maxf(0.f, 1.f - drag * dt));
+
+      d->e.angles = Vec3_ClampEuler(Vec3_Fmaf(d->e.angles, dt, d->spin));
+
+      const Vec3 end = Vec3_Fmaf(d->e.origin, dt, d->velocity);
+      const CollisionTrace tr = cgi.Trace(d->e.origin, end, Box3f(.2f, .2f, .2f), NULL, CONTENTS_MASK_SOLID);
+
+      d->e.origin = tr.end;
+      d->landed = tr.fraction < 1.f || tr.startSolid;
+    }
+
+    cgi.AddEntity(cgi.view, &d->e);
+  }
+}
+
+/**
  * @brief Adds the bullets in flight to the scene.
  */
 static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
@@ -865,6 +949,8 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
   previous.SceneDidPopulate(frame);
 
   Cg_AddBullets();
+
+  Cg_AddDebris();
 }
 
 /**
@@ -1163,6 +1249,28 @@ static void Cg_AddBomb(ClientEntity *ent) {
 }
 
 /**
+ * @return True if the part is shed by the lost surfaces: its control is lost, or that of a part it is
+ * nested in, and it is not fixed, as a warping wing is.
+ */
+static bool Cg_PartShed(const CGameParts *parts, int32_t i, int32_t lost) {
+
+  static const int32_t drivers[CG_NUM_DEFLECTIONS] = {
+    [CG_DEFLECTION_ELEVATOR] = PM_LOST_ELEVATOR,
+    [CG_DEFLECTION_AILERON] = PM_LOST_AILERONS,
+    [CG_DEFLECTION_RUDDER] = PM_LOST_RUDDER,
+  };
+
+  for (; i >= 0; i = parts->parts[i].parent) {
+    const CGamePart *part = &parts->parts[i];
+    if (!part->fixed && (lost & drivers[part->driver])) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * @brief Draws an aircraft's control surfaces, each as an entity of its own, turned about its hinge
  * by the deflection its pilot flies. Our own aircraft's are those we flew in our last predicted move,
  * which no network delay or loss has touched; another's are in its entity's data, which arrives
@@ -1177,20 +1285,26 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
     return;
   }
 
+  PMoveControls previousControls, currentControls;
+  float rpm;
+  int32_t previousLost, lost;
+  Pm_UnpackAircraftData(ent->prev.data, &previousControls, &rpm, &previousLost);
+  Pm_UnpackAircraftData(ent->current.data, &currentControls, &rpm, &lost);
+
   PMoveControls flown;
   if (ent == cgi.client->entity && Cg_IsFlying() && Cg_UsePrediction()) {
     flown = module.flown;
   } else {
-    PMoveControls previousControls, currentControls;
-    float rpm;
-    Pm_UnpackAircraftData(ent->prev.data, &previousControls, &rpm);
-    Pm_UnpackAircraftData(ent->current.data, &currentControls, &rpm);
-
     const float lerp = cgi.client->lerp;
     flown.elevator = Mixf(previousControls.elevator, currentControls.elevator, lerp);
     flown.aileron = Mixf(previousControls.aileron, currentControls.aileron, lerp);
     flown.rudder = Mixf(previousControls.rudder, currentControls.rudder, lerp);
   }
+
+  // a lost control turns nothing: a fixed part it turned goes slack
+  flown.elevator = (lost & PM_LOST_ELEVATOR) ? 0.f : flown.elevator;
+  flown.aileron = (lost & PM_LOST_AILERONS) ? 0.f : flown.aileron;
+  flown.rudder = (lost & PM_LOST_RUDDER) ? 0.f : flown.rudder;
 
   const float target[CG_NUM_DEFLECTIONS] = {
     [CG_DEFLECTION_ELEVATOR] = flown.elevator,
@@ -1198,10 +1312,16 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
     [CG_DEFLECTION_RUDDER] = flown.rudder,
   };
 
-  // an entity not drawn last frame, or new to this client, starts where it is flown
+  // an entity not drawn last frame, or new to this client, starts where it is flown, and with the
+  // surfaces it has lost already gone; one that loses a surface as it is drawn is seen to shed it
   float *drawn = surfaces[ent->current.number].deflections;
   const int32_t frameNum = cgi.client->frame.frameNum;
-  if (frameNum - surfaces[ent->current.number].frameNum > 2) {
+  const bool fresh = frameNum - surfaces[ent->current.number].frameNum > 2;
+
+  const int32_t shed = fresh ? 0 : lost & ~surfaces[ent->current.number].lost;
+  surfaces[ent->current.number].lost = lost;
+
+  if (fresh) {
     memcpy(drawn, target, sizeof(target));
   } else {
     const float seconds = cgi.client->worldMsec / 1000.f;
@@ -1211,8 +1331,15 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
   }
   surfaces[ent->current.number].frameNum = frameNum;
 
+  const Vec3 velocity = Vec3_Scale(Vec3_Subtract(ent->current.origin, ent->prev.origin), 1.f / QUETOO_TICK_SECONDS);
+
   for (int32_t i = 0; i < parts->numParts; i++) {
     if (!partModels[index][i]) {
+      continue;
+    }
+
+    const bool gone = Cg_PartShed(parts, i, lost);
+    if (gone && !Cg_PartShed(parts, i, shed)) {
       continue;
     }
 
@@ -1220,7 +1347,11 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
     part.model = partModels[index][i];
     Cg_PartPose(parts, i, drawn, aircraft->origin, aircraft->angles, &part.origin, &part.angles);
 
-    cgi.AddEntity(cgi.view, &part);
+    if (gone) {
+      Cg_ShedPart(&part, velocity);
+    } else {
+      cgi.AddEntity(cgi.view, &part);
+    }
   }
 }
 
@@ -1257,7 +1388,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   // makes we know only for our own
   PMoveControls controls;
   float rpm, power = 1.f;
-  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm);
+  int32_t lost;
+  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm, &lost);
 
   RenderEntity e = {
     .id = ent,
@@ -1498,6 +1630,9 @@ static void Cg_MediaDidLoad_Aces(void) {
   }
 
   numBullets = 0;
+
+  // pieces shed on the last level hold its models, which are gone
+  memset(debris, 0, sizeof(debris));
 
   bombModel = cgi.LoadModel("models/projectiles/grenade/tris.obj");
   if (bombModel) {
