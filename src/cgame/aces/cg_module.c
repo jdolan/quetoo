@@ -274,8 +274,8 @@ static struct {
   Vec3 origin, attitude;
 
   /**
-   * @brief The respawn menu; when the pilot died, or 0 while they live; and whether the menu was
-   * opened for this death, which they may leave for good, with its Menu button.
+   * @brief The respawn menu; when the pilot died, or began to wait to join, or 0 while they fly; and
+   * whether the menu was opened for this wait, which they may leave for good, with its Menu button.
    */
   RespawnViewController *respawn;
   uint32_t died;
@@ -672,18 +672,19 @@ static void Cg_AddBullets(void) {
 #define CG_RESPAWN_MENU_DELAY 1500
 
 /**
- * @brief Opens the respawn menu a moment after the pilot dies, counts down in it while it is up,
- * and closes it once they fly again. They may hide it with Escape, as any menu, or leave it for the
- * main menu, and press fire to respawn as ever.
+ * @brief Opens the respawn menu as the pilot joins, as a spectator who has not chosen their side,
+ * or a moment after they die; counts down in it while it is up; and closes it once they fly. They
+ * may hide it with Escape, as any menu, or leave it for the main menu, and a dead pilot may press
+ * fire to respawn as ever.
  */
 static void Cg_UpdateRespawn(void) {
 
   const PlayerState *ps = &cgi.client->frame.ps;
 
-  const bool dead = ps->pmState.type == PM_DEAD && !ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE] &&
-                    !cgi.client->demoServer;
+  const bool joining = ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE] && ps->pmState.type != PM_FREEZE;
+  const bool dead = ps->pmState.type == PM_DEAD && !ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE];
 
-  if (!dead) {
+  if (cgi.client->demoServer || !(joining || dead)) {
     module.died = 0;
     if (module.respawnOpened) {
       module.respawnOpened = false;
@@ -702,7 +703,7 @@ static void Cg_UpdateRespawn(void) {
   }
 
   if (!module.respawnOpened) {
-    if (cgi.client->unclampedTime - module.died < CG_RESPAWN_MENU_DELAY) {
+    if (dead && cgi.client->unclampedTime - module.died < CG_RESPAWN_MENU_DELAY) {
       return;
     }
 
@@ -1557,6 +1558,8 @@ void Cg_Module_Init(void) {
 
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
+  cgi.AddCvar("faction", "none", CVAR_USER_INFO, "Your side: entente, or central, for the Central Powers. You choose it in the respawn menu, as you join.");
+
   cg_spawn = cgi.AddCvar("spawn", "any", CVAR_USER_INFO, "Where to spawn in team play: the name of one of your side's aerodromes, to start on its field, air, to start in the air, or any, anywhere your side spawns.");
 
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");

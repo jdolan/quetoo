@@ -1482,20 +1482,55 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
 }
 
 /**
- * @brief Answers `respawn`, which the respawn menu sends: a dead pilot flies again as soon as their
- * respawn delay allows, as though they had pressed fire then, with the aircraft and the spawn they
- * chose by their user info.
+ * @return True for a bot, which joins the smaller side; a player chooses their side in the respawn
+ * menu, by their `faction`.
+ */
+static bool G_AutoJoin_Aces(const GameClient *cl) {
+  return cl->ai;
+}
+
+/**
+ * @brief Answers `respawn`, which the respawn menu sends, with the side, the aircraft and the spawn
+ * the pilot chose by their user info: a spectator joins their side and spawns, and a dead pilot
+ * flies again as soon as their respawn delay allows, as though they had pressed fire then.
  */
 static bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
 
-  if (!Str_CaseCompare(cmd, "respawn")) {
-    if (cl->entity && cl->entity->dead) {
-      aircraft[cl->ps.client].respawn = true;
-    }
+  if (Str_CaseCompare(cmd, "respawn")) {
+    return previous.HandleClientCommand(cl, cmd);
+  }
+
+  if (gameLevel.intermission.time || !cl->entity) {
     return true;
   }
 
-  return previous.HandleClientCommand(cl, cmd);
+  // the side their user info names, which they join, or change to while they are dead
+  char faction[MAX_QPATH];
+  InfoString_Get(cl->persistent.userInfo, "faction", faction, sizeof(faction));
+
+  const int32_t team = Pm_FactionTeam(faction);
+  if (gameLevel.teams && team == TEAM_NONE) {
+    gi.ClientPrint(cl, PRINT_HIGH, "Choose a side first\n");
+    return true;
+  }
+
+  if (cl->persistent.spectator) {
+    if (gameLevel.teams) {
+      G_AddClientToTeam(cl, gameTeamList[team].name);
+    }
+    cl->persistent.spectator = false;
+    G_ClientRespawn(cl, true);
+    return true;
+  }
+
+  if (cl->entity->dead) {
+    if (gameLevel.teams && cl->persistent.team != &gameTeamList[team]) {
+      G_AddClientToTeam(cl, gameTeamList[team].name);
+    }
+    aircraft[cl->ps.client].respawn = true;
+  }
+
+  return true;
 }
 
 /**
@@ -1558,6 +1593,7 @@ void G_Module_Init(void) {
 
     G_ClientLeaveBody = G_ClientLeaveBody_Aces;
 
+    G_AutoJoin = G_AutoJoin_Aces;
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
 

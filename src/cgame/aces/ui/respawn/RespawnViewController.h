@@ -27,7 +27,8 @@
 
 /**
  * @file
- * @brief The respawn menu: a dead pilot chooses their next aircraft and where to spawn.
+ * @brief The respawn menu: a pilot joining, or dead, chooses their side, their aircraft and where to
+ * spawn.
  */
 
 typedef struct RespawnViewController RespawnViewController;
@@ -57,7 +58,12 @@ struct RespawnViewController {
   Label *status;
 
   /**
-   * @brief The aircraft the pilot may fly, which sets their `skin`.
+   * @brief The side the pilot flies for, which sets their `faction`, and which they must choose.
+   */
+  Select *faction;
+
+  /**
+   * @brief The aircraft the pilot's side flew, which sets their `skin`.
    */
   Select *aircraft;
 

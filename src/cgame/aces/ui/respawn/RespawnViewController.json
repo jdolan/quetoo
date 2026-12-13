@@ -14,6 +14,20 @@
         "class": "Input",
         "label": {
           "text": {
+            "text": "Side"
+          }
+        },
+        "control": {
+          "class": "CvarSelect",
+          "identifier": "faction",
+          "var": "faction",
+          "expectsStringValue": true
+        }
+      },
+      {
+        "class": "Input",
+        "label": {
+          "text": {
             "text": "Aircraft"
           }
         },

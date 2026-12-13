@@ -1008,6 +1008,22 @@ bool Pm_AircraftAllowed(int32_t index, int32_t team, bool ai) {
 /**
  * @see bg_flight.h
  */
+int32_t Pm_FactionTeam(const char *faction) {
+
+  if (!Str_CaseCompare(faction, "entente")) {
+    return TEAM_RED;
+  }
+
+  if (!Str_CaseCompare(faction, "central")) {
+    return TEAM_BLUE;
+  }
+
+  return TEAM_NONE;
+}
+
+/**
+ * @see bg_flight.h
+ */
 int32_t Pm_NumAircraft(void) {
 
   // the entity data carries which aircraft each one is in four bits

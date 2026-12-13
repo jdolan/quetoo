@@ -69,14 +69,33 @@ static int32_t aerodromeTeam(const Box3 field) {
 }
 
 /**
- * @brief Offers the aircraft the pilot's side may fly, each by its skin: the pilot's own, where it
- * is of that aircraft, so that its variant is kept, or else its default.
+ * @return The team of the side the `faction` names, which outside team play is none, and whether a
+ * side is chosen, which outside team play it need not be.
  */
-static void reloadAircraft(RespawnViewController *self) {
+static int32_t factionTeam(const char *faction, bool *chosen) {
+
+  if (!cgameState.numTeams) {
+    *chosen = true;
+    return TEAM_NONE;
+  }
+
+  const int32_t team = Pm_FactionTeam(faction);
+  *chosen = team != TEAM_NONE;
+  return team;
+}
+
+/**
+ * @brief Offers the aircraft the side flew, each by its skin: the pilot's own, where it is of that
+ * aircraft, so that its variant is kept, or else its default. Until a side is chosen, none.
+ */
+static void reloadAircraft(RespawnViewController *self, int32_t team, bool chosen) {
 
   $(self->aircraft, removeAllOptions);
 
-  const int32_t team = cgi.client->frame.ps.stats[STAT_TEAM];
+  if (!chosen) {
+    return;
+  }
+
   const char *skin = cgi.GetCvar("skin")->string;
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
@@ -101,12 +120,11 @@ static void reloadAircraft(RespawnViewController *self) {
  * @brief Offers anywhere; and in team play, where alone a choice is honoured, each of the side's
  * aerodromes, and the air.
  */
-static void reloadSpawnPoints(RespawnViewController *self) {
+static void reloadSpawnPoints(RespawnViewController *self, int32_t team) {
 
   $(self->spawnPoint, removeAllOptions);
   $(self->spawnPoint, addOption, "Anywhere", "any");
 
-  const int32_t team = cgi.client->frame.ps.stats[STAT_TEAM];
   if (team == TEAM_NONE) {
     return;
   }
@@ -152,7 +170,32 @@ static void selectOffered(Select *select) {
   }
 }
 
+/**
+ * @brief Offers the aircraft and the spawn points of the side the `faction` names.
+ */
+static void reloadForFaction(RespawnViewController *self, const char *faction) {
+
+  bool chosen;
+  const int32_t team = factionTeam(faction, &chosen);
+
+  reloadAircraft(self, team, chosen);
+  reloadSpawnPoints(self, team);
+
+  $((View *) self->aircraft, updateBindings, NULL);
+  $((View *) self->spawnPoint, updateBindings, NULL);
+
+  selectOffered(self->aircraft);
+  selectOffered(self->spawnPoint);
+}
+
 #pragma mark - Delegates
+
+/**
+ * @brief SelectDelegate for the side, which the aircraft and the spawn points follow.
+ */
+static void didSelectFaction(Select *select, Option *option) {
+  reloadForFaction(select->delegate.self, option->value);
+}
 
 /**
  * @brief ButtonDelegate for Spawn: the pilot spawns as soon as their delay allows, and the menu
@@ -187,6 +230,7 @@ static void loadView(ViewController *self) {
 
   Outlet outlets[] = MakeOutlets(
     MakeOutlet("status", &this->status),
+    MakeOutlet("faction", &this->faction),
     MakeOutlet("aircraft", &this->aircraft),
     MakeOutlet("spawnPoint", &this->spawnPoint),
     MakeOutlet("spawn", &this->spawn),
@@ -201,6 +245,12 @@ static void loadView(ViewController *self) {
 
   this->menu->delegate.didClick = didClickMenu;
   this->menu->delegate.self = self;
+
+  $(this->faction, addOption, "Entente", "entente");
+  $(this->faction, addOption, "Central Powers", "central");
+
+  this->faction->delegate.didSelectOption = didSelectFaction;
+  this->faction->delegate.self = self;
 
   $(self, setView, view);
   release(view);
@@ -218,13 +268,9 @@ static void viewWillAppear(ViewController *self) {
 
   RespawnViewController *this = (RespawnViewController *) self;
 
-  reloadAircraft(this);
-  reloadSpawnPoints(this);
+  $((View *) this->faction, updateBindings, NULL);
 
-  $(self->view, updateBindings, NULL);
-
-  selectOffered(this->aircraft);
-  selectOffered(this->spawnPoint);
+  reloadForFaction(this, cgi.GetCvar("faction")->string);
 
   $(this, update);
 }
@@ -239,8 +285,13 @@ static void update(RespawnViewController *self) {
 
   const int32_t seconds = cgi.client->frame.ps.stats[STAT_RESPAWN];
 
+  bool chosen;
+  factionTeam(cgi.GetCvar("faction")->string, &chosen);
+
   const char *text;
-  if (seconds > 0) {
+  if (!chosen) {
+    text = "Choose your side";
+  } else if (seconds > 0) {
     text = va(self->requested ? "Spawning in %d" : "Respawn in %d", seconds);
   } else {
     text = self->requested ? "Spawning" : "Ready";
