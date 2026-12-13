@@ -36,7 +36,7 @@
 /**
  * @brief The aircraft that may be drawn.
  */
-#define CG_MAX_AIRCRAFT 8
+#define CG_MAX_AIRCRAFT 16
 
 /**
  * @brief Each aircraft's airframe and propeller, which spins about its hub.
@@ -113,6 +113,16 @@ static const CGameEngineSound engineSounds[] = {
   {
     .aircraft = "dr1",
     .running = { "aircraft/dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f },
+  },
+  {
+    .aircraft = "fokker-e3",
+    .running = { "aircraft/dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f },
+  },
+  {
+    .aircraft = "albatros",
+    .running = { "aircraft/spad7/running", 0.f, .00066f, 0.f, 2.f },
+    .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
+    .crossing = 1000.f,
   },
 };
 

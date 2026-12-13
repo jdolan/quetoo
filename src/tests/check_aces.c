@@ -241,14 +241,17 @@ START_TEST(check_Aces_StallSpeed) {
 } END_TEST
 
 /**
- * @brief From its maximum speed in level flight, each aircraft loops with the stick held back, short
- * of the stall.
+ * @brief Each aircraft loops with the stick held back, short of the stall, from its maximum speed
+ * in level flight, or, if it is weak, from two and a half times its stalling speed, to which its
+ * pilot dives first.
  */
 START_TEST(check_Aces_Loop) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
     Test_Flight t;
-    Test_Launch(&t, i, Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
+    Test_Launch(&t, i, Maxf(a->maxSpeed, 2.5f * a->stallSpeed), 0.f, 1000.f);
     t.controls.elevator = .7f;
 
     float travel = 0.f, last = 0.f, slowest = FLT_MAX;
