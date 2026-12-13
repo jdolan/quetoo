@@ -47,7 +47,22 @@
 #define G_INLINE_AIRFLOW 1.92f
 #define G_ROTARY_HEAT 7.7f
 #define G_ROTARY_COOLING .0267f
-#define G_ROTARY_AIRFLOW .875f
+
+/**
+ * @brief How a rotary's cooling grows: its cylinders spin with its propeller, so they cool
+ * themselves at rest, and more as the engine turns faster, and the air of its flight adds a little.
+ * At full power it runs at the top of its range standing still, in the upper middle climbing, and
+ * in the middle at its maximum speed.
+ */
+#define G_ROTARY_AIRFLOW 1.3f
+#define G_ROTARY_SPIN .33f
+#define G_ROTARY_SPEED .25f
+
+/**
+ * @brief The wear, per degree above its maximum temperature and per second, that an overheated
+ * engine takes. It loses power at once, as it overheats, and its health over minutes.
+ */
+#define G_OVERHEAT_WEAR .0002f
 
 /**
  * @brief The fuel each kind of engine burns, in litres per kilowatt hour.
@@ -272,7 +287,7 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
   float heat, cooling;
   if (a->engine == PM_ENGINE_ROTARY) {
     heat = G_ROTARY_HEAT * burn;
-    cooling = G_ROTARY_COOLING * (G_ROTARY_AIRFLOW + speed / a->maxSpeed);
+    cooling = G_ROTARY_COOLING * (G_ROTARY_AIRFLOW + G_ROTARY_SPIN * s->rpm / a->rpmMax + G_ROTARY_SPEED * speed / a->maxSpeed);
   } else {
     heat = G_INLINE_HEAT * burn;
     cooling = G_INLINE_COOLING * (G_INLINE_AIRFLOW + speed / a->maxSpeed) * (.15f + .85f * controls->radiator);
@@ -297,7 +312,7 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
   }
 
   if (s->temperature > a->temperatureMax) {
-    wear += .002f * (s->temperature - a->temperatureMax);
+    wear += G_OVERHEAT_WEAR * (s->temperature - a->temperatureMax);
   }
 
   if (s->temperature < a->temperatureMin && output > .5f) {
@@ -312,7 +327,10 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
     wear += .05f * (rich - .15f);
   }
 
-  s->engine = Maxf(0.f, s->engine - wear * dt);
+  // a god's engine runs hot and loses power as any other, but never wears
+  if (!(ent->flags & FL_GOD_MODE)) {
+    s->engine = Maxf(0.f, s->engine - wear * dt);
+  }
 }
 
 /**
@@ -344,7 +362,9 @@ static void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
   GameEntity *ent = cl->entity;
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
-  s->engine = Maxf(0.f, s->engine - G_FIRE_WEAR * dt);
+  if (!(ent->flags & FL_GOD_MODE)) {
+    s->engine = Maxf(0.f, s->engine - G_FIRE_WEAR * dt);
+  }
 
   if (Vec3_Length(ent->velocity) > G_FIRE_BLOWOUT_SPEED * a->vne && Randomf() < G_FIRE_BLOWOUT * dt) {
     s->fire = false;
@@ -636,14 +656,16 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
-  const float damage = dmg->damage;
+  // a god's aircraft is struck, but takes no harm in any part, and does not catch fire
+  const bool god = (dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD);
+  const float damage = god ? 0.f : dmg->damage;
 
   switch (zone) {
     case PM_ZONE_PILOT:
       return;
     case PM_ZONE_ENGINE:
       s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
-      if (!s->fire && Randomf() < G_FIRE_CHANCE) {
+      if (!god && !s->fire && Randomf() < G_FIRE_CHANCE) {
         s->fire = true;
         s->arsonist = dmg->attacker;
       }
