@@ -444,15 +444,38 @@ static void R_DrawMeshEntityFaceMaterialStages(const RenderView *view,
 }
 
 /**
- * @brief Draws a mesh entity.
+ * @return True if the face draws blended: its material is translucent, or its entity is.
  */
-static void R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, RenderPass *pass) {
+static bool R_MeshEntityFaceBlends(const RenderEntity *e, const RenderMaterial *material) {
+  return (material->def->surface & SURF_MASK_BLEND) || (e->effects & EF_BLEND);
+}
+
+/**
+ * @brief Draws a mesh entity's opaque faces, alpha-tested faces and their material stages, or,
+ * if `blend`, its blended faces, which are drawn after every mesh's opaque faces.
+ * @return True if the entity has blended faces.
+ */
+static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, RenderPass *pass, bool blend) {
 
   const RenderMeshModel *mesh = e->model->mesh;
   assert(mesh);
 
   if (!mesh->vertexBuffer) {
-    return;
+    return false;
+  }
+
+  bool blends = false;
+  const RenderMeshFace *face = mesh->faces;
+  for (int32_t i = 0; i < mesh->numFaces; i++, face++) {
+    const RenderMaterial *material = R_MeshEntityFaceMaterial(e, face, i);
+    if (material && R_MeshEntityFaceBlends(e, material)) {
+      blends = true;
+      break;
+    }
+  }
+
+  if (blend && !blends) {
+    return false;
   }
 
   if (e->effects & EF_WEAPON) {
@@ -473,15 +496,15 @@ static void R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
     .buffer = mesh->elementsBuffer->buffer
   }, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
-  const RenderMeshFace *face = mesh->faces;
-  for (int32_t i = 0; i < mesh->numFaces; i++, face++) {
+  face = mesh->faces;
+  for (int32_t i = 0; i < mesh->numFaces && !blend; i++, face++) {
 
     const RenderMaterial *material = R_MeshEntityFaceMaterial(e, face, i);
     if (!material) {
       continue;
     }
 
-    if ((material->def->surface & SURF_MASK_BLEND) || (e->effects & EF_BLEND)) {
+    if (R_MeshEntityFaceBlends(e, material)) {
       continue;
     }
 
@@ -501,14 +524,14 @@ static void R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
   }
 
   face = mesh->faces;
-  for (int32_t i = 0; i < mesh->numFaces; i++, face++) {
+  for (int32_t i = 0; i < mesh->numFaces && !blend; i++, face++) {
 
     const RenderMaterial *material = R_MeshEntityFaceMaterial(e, face, i);
     if (!material) {
       continue;
     }
 
-    if ((material->def->surface & SURF_MASK_BLEND) || (e->effects & EF_BLEND)) {
+    if (R_MeshEntityFaceBlends(e, material)) {
       continue;
     }
 
@@ -527,7 +550,7 @@ static void R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
     R_DrawMeshEntityFace(view, e, mesh, face, pass);
   }
 
-  if (r_drawMaterialStages->integer) {
+  if (r_drawMaterialStages->integer && !blend) {
 
     face = mesh->faces;
     for (int32_t i = 0; i < mesh->numFaces; i++, face++) {
@@ -537,7 +560,7 @@ static void R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
         continue;
       }
 
-      if ((material->def->surface & SURF_MASK_BLEND) || (e->effects & EF_BLEND)) {
+      if (R_MeshEntityFaceBlends(e, material)) {
         continue;
       }
 
@@ -551,14 +574,14 @@ static void R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
   }
 
   face = mesh->faces;
-  for (int32_t i = 0; i < mesh->numFaces; i++, face++) {
+  for (int32_t i = 0; i < mesh->numFaces && blend; i++, face++) {
 
     const RenderMaterial *material = R_MeshEntityFaceMaterial(e, face, i);
     if (!material) {
       continue;
     }
 
-    if (!((material->def->surface & SURF_MASK_BLEND) || (e->effects & EF_BLEND))) {
+    if (!R_MeshEntityFaceBlends(e, material)) {
       continue;
     }
 
@@ -582,7 +605,28 @@ static void R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
     });
   }
 
-  renderDiagnostics->meshModels++;
+  if (!blend) {
+    renderDiagnostics->meshModels++;
+  }
+
+  return blends;
+}
+
+/**
+ * @brief A mesh entity with blended faces, and its distance from the view, so that the farthest
+ * are blended first.
+ */
+typedef struct {
+  const RenderEntity *entity;
+  float distance;
+} RenderMeshBlend;
+
+/**
+ * @brief Sorts blended mesh entities farthest first.
+ */
+static int32_t R_DrawMeshEntities_comparator(const void *a, const void *b) {
+  const float da = ((const RenderMeshBlend *) a)->distance, db = ((const RenderMeshBlend *) b)->distance;
+  return (da < db) - (da > db);
 }
 
 /**
@@ -653,6 +697,9 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   $(pass, bindFragmentStorageBuffers, R_STORAGE_BSP_LIGHTS, storage, R_STORAGE_MATERIAL_TOTAL);
   $(pass, bindVertexStorageBuffers, R_STORAGE_BSP_LIGHTS, storage, R_STORAGE_MATERIAL_TOTAL);
 
+  static RenderMeshBlend blended[MAX_VIEW_ENTITIES];
+  int32_t numBlended = 0;
+
   const RenderEntity *e = view->entities;
   for (int32_t i = 0; i < view->numEntities; i++, e++) {
 
@@ -671,7 +718,19 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
       continue;
     }
 
-    R_DrawMeshEntity(view, e, pass);
+    if (R_DrawMeshEntity(view, e, pass, false)) {
+      blended[numBlended++] = (RenderMeshBlend) {
+        .entity = e,
+        .distance = Vec3_DistanceSquared(e->origin, view->origin),
+      };
+    }
+  }
+
+  // blended faces are drawn after every mesh's opaque faces, which they must not hide, farthest first
+  qsort(blended, numBlended, sizeof(RenderMeshBlend), R_DrawMeshEntities_comparator);
+
+  for (int32_t i = 0; i < numBlended; i++) {
+    R_DrawMeshEntity(view, blended[i].entity, pass, true);
   }
 }
 
@@ -752,7 +811,11 @@ void R_InitMeshPipeline(void) {
 
   info.fragment_shader = fragmentShader->shader;
 
+  // blended faces test the depth of what is behind them, but neither write it nor hide what is
+  // drawn after them, and leave the linear depth to the opaque surface behind them
   colorTargets[0].blend_state = GPU_BlendStateAlpha;
+  colorTargets[1].blend_state = (SDL_GPUColorTargetBlendState) { .enable_color_write_mask = true, .color_write_mask = 0 };
+  info.depth_stencil_state.enable_depth_write = false;
 
   module.blendPipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
