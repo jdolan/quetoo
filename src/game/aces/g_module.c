@@ -86,6 +86,34 @@
 #define G_ENGINE_SMOKE .5f
 
 /**
+ * @brief The guns: each round's damage, their spread in radians, which is about a third of a
+ * degree, the range in metres beyond which a round is spent, their interval in milliseconds, which
+ * is 450 rounds a minute, and the rounds each carries.
+ */
+#define G_GUN_DAMAGE 10
+#define G_GUN_SPREAD .006f
+#define G_GUN_RANGE 1000.f
+#define G_GUN_INTERVAL 133
+#define G_GUN_ROUNDS 500
+
+/**
+ * @brief The flare pistol: its flares' speed, how long each burns, its interval, and the flares.
+ */
+#define G_FLARE_SPEED 40.f
+#define G_FLARE_LIFE 8000
+#define G_FLARE_INTERVAL 1000
+#define G_FLARES 6
+
+/**
+ * @brief The 20 lb bombs: each one's damage and blast radius, the interval between them, and the
+ * bombs.
+ */
+#define G_BOMB_DAMAGE 200
+#define G_BOMB_RADIUS 30.f
+#define G_BOMB_INTERVAL 500
+#define G_BOMBS 4
+
+/**
  * @brief The condition of the aircraft a client flies, which the server keeps, and sends in the
  * statistics.
  */
@@ -95,7 +123,7 @@ typedef struct {
   float temperature;
   float engine;
   float elevator, ailerons, rudder;
-  float fuel;
+  float fuelBurned;
   float power;
 
   /**
@@ -115,6 +143,8 @@ static struct {
   GameClientDidMoveHook ClientDidMove;
   GameWriteStatsHook WriteStats;
   GameLocateDamageHook LocateDamage;
+  GameConfigureLevelHook ConfigureLevel;
+  GameInitItemHook InitItem;
 } previous;
 
 static bool installed;
@@ -177,7 +207,7 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
   s->engine = 1.f;
   s->elevator = s->ailerons = s->rudder = 1.f;
-  s->fuel = a->fuel;
+  s->fuelBurned = 0.f;
   s->power = 1.f;
   s->fire = false;
   s->arsonist = NULL;
@@ -215,7 +245,7 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
   const float speed = Vec3_Length(ent->velocity);
   const float ambient = 15.f - .0065f * altitude;
 
-  const bool running = s->engine > 0.f && s->fuel > 0.f && Pm_MixtureEfficiency(controls->mixture, altitude) > 0.f;
+  const bool running = s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && Pm_MixtureEfficiency(controls->mixture, altitude) > 0.f;
 
   s->power = running ? s->engine * G_TemperatureEfficiency(a, s->temperature) : 0.f;
 
@@ -242,9 +272,14 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
 
   s->temperature += (heat - cooling * (s->temperature - ambient)) * dt;
 
+  // the fuel is in centilitres, and burned a fraction at a time
   if (running) {
     const float rate = a->engine == PM_ENGINE_ROTARY ? G_ROTARY_FUEL : G_INLINE_FUEL;
-    s->fuel = Maxf(0.f, s->fuel - rate * a->power * output / 3600.f * dt);
+    s->fuelBurned += 100.f * rate * a->power * output / 3600.f * dt;
+
+    const int16_t burned = (int16_t) s->fuelBurned;
+    s->fuelBurned -= burned;
+    cl->inventory[AMMO_FUEL] = Maxi(0, cl->inventory[AMMO_FUEL] - burned);
   }
 
   float wear = 0.f;
@@ -395,6 +430,18 @@ static void G_WriteStats_Aces(GameClient *cl) {
 }
 
 /**
+ * @brief Sparks where a round strikes the world or an aircraft.
+ */
+static void G_AircraftHit(const Vec3 point, const Vec3 normal) {
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(AE_HIT);
+  gi.WritePosition(point);
+  gi.WriteDir(normal);
+  gi.Multicast(point, MULTICAST_PHS);
+}
+
+/**
  * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes one of its parts:
  * the pilot takes its damage, and the engine and the control surfaces their own, and a hole in the
  * fabric is only a hole. A bullet through the gaps between them strikes nothing at all. Anything
@@ -469,8 +516,234 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
       break;
   }
 
-  G_SpawnDamage(TE_BULLET, dmg->point, dmg->normal, dmg->damage);
+  G_AircraftHit(dmg->point, dmg->normal);
   dmg->damage = 0;
+}
+
+/**
+ * @return The point, in the client's aircraft's space, in the world.
+ */
+static Vec3 G_AircraftPoint(const GameClient *cl, const Vec3 point) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(cl->angles, &forward, &right, &up);
+
+  Vec3 p = Vec3_Fmaf(cl->entity->s.origin, point.x, forward);
+  p = Vec3_Fmaf(p, -point.y, right);
+  return Vec3_Fmaf(p, point.z, up);
+}
+
+/**
+ * @brief Fires a round from the muzzle along the direction, within the guns' spread. A round flies
+ * straight and arrives at once, so that a pilot leads a target by its turn, but not by its speed.
+ */
+static void G_FireRound(GameEntity *ent, const Vec3 muzzle, const Vec3 dir) {
+
+  Vec3 right, up;
+  Vec3_Vectors(Vec3_Euler(dir), NULL, &right, &up);
+
+  Vec3 spread = Vec3_Fmaf(dir, RandomRangef(-G_GUN_SPREAD, G_GUN_SPREAD), right);
+  spread = Vec3_Normalize(Vec3_Fmaf(spread, RandomRangef(-G_GUN_SPREAD, G_GUN_SPREAD), up));
+
+  const Vec3 end = Vec3_Fmaf(muzzle, G_GUN_RANGE, spread);
+  const CollisionTrace tr = gi.Trace(muzzle, end, Box3_Zero(), ent, CONTENTS_MASK_CLIP_PROJECTILE);
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(AE_GUNFIRE);
+  gi.WriteShort(ent->s.number);
+  gi.WritePosition(muzzle);
+  gi.WritePosition(tr.end);
+  gi.Multicast(muzzle, MULTICAST_PHS);
+
+  if (tr.fraction == 1.f) {
+    return;
+  }
+
+  if (G_IsStructural(&tr)) {
+    G_AircraftHit(tr.end, tr.plane.normal);
+  }
+
+  G_Damage(&(GameDamage) {
+    .target = tr.ent,
+    .inflictor = ent,
+    .attacker = ent,
+    .dir = spread,
+    .point = tr.end,
+    .normal = tr.plane.normal,
+    .damage = G_GUN_DAMAGE,
+    .flags = DMG_BULLET,
+    .mod = MOD_MACHINEGUN,
+  });
+}
+
+/**
+ * @brief Fires the aircraft's guns, each from its own muzzle along the nose, as long as the rounds
+ * last.
+ */
+static void G_FireGuns(GameClient *cl) {
+
+  if (!G_FireWeapon(cl)) {
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
+  GameEntity *ent = cl->entity;
+
+  Vec3 forward;
+  Vec3_Vectors(cl->angles, &forward, NULL, NULL);
+
+  int32_t fired = 0;
+  for (int32_t i = 0; i < a->numGuns && cl->inventory[AMMO_ROUNDS] > fired; i++, fired++) {
+    const Vec3 muzzle = G_AircraftPoint(cl, a->guns[i]);
+
+    G_FireRound(ent, muzzle, forward);
+  }
+
+  G_WeaponFired(cl, G_GUN_INTERVAL, fired);
+}
+
+/**
+ * @brief Fires a signal flare up and ahead of the cockpit. It burns as it arcs, and falls.
+ */
+static void G_FireFlarePistol(GameClient *cl) {
+
+  if (!G_FireWeapon(cl)) {
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
+  GameEntity *ent = cl->entity;
+
+  Vec3 forward, up;
+  Vec3_Vectors(cl->angles, &forward, NULL, &up);
+
+  GameEntity *flare = G_AllocEntity(__func__);
+
+  flare->owner = ent;
+  flare->s.origin = G_AircraftPoint(cl, Vec3_Add(a->eye, MakeVec3(0.f, 0.f, .5f)));
+  flare->velocity = Vec3_Fmaf(Vec3_Fmaf(ent->velocity, .6f * G_FLARE_SPEED, forward), .8f * G_FLARE_SPEED, up);
+  flare->bounds = Box3f(.2f, .2f, .2f);
+  flare->solid = SOLID_NOT;
+  flare->clipMask = CONTENTS_MASK_SOLID;
+  flare->moveType = MOVE_TYPE_BOUNCE;
+  flare->s.effects = EF_FLARE;
+  flare->Think = G_FreeEntity;
+  flare->nextThink = gameLevel.time + G_FLARE_LIFE;
+
+  gi.LinkEntity(flare);
+
+  G_WeaponFired(cl, G_FLARE_INTERVAL, 1);
+}
+
+/**
+ * @brief Bursts the bomb where it is.
+ */
+static void G_BombExplode(GameEntity *ent) {
+
+  G_RadiusDamage(ent, ent->owner, NULL, G_BOMB_DAMAGE, 0, G_BOMB_RADIUS, MOD_EXPLOSIVE);
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(AE_BURST);
+  gi.WritePosition(ent->s.origin);
+  gi.Multicast(ent->s.origin, MULTICAST_PHS);
+
+  G_FreeEntity(ent);
+}
+
+/**
+ * @brief A bomb bursts on whatever it strikes but the aircraft that dropped it.
+ */
+static void G_BombTouch(GameEntity *ent, GameEntity *other, const CollisionTrace *trace) {
+
+  if (other == ent->owner) {
+    return;
+  }
+
+  G_BombExplode(ent);
+}
+
+/**
+ * @brief Drops a bomb from beneath the fuselage. It falls with the aircraft's speed, and bursts on
+ * what it strikes.
+ */
+static void G_DropBomb(GameClient *cl) {
+
+  if (!G_FireWeapon(cl)) {
+    return;
+  }
+
+  GameEntity *ent = cl->entity;
+  GameEntity *bomb = G_AllocEntity(__func__);
+
+  bomb->owner = ent;
+  bomb->s.origin = G_AircraftPoint(cl, MakeVec3(.5f, 0.f, -.7f));
+  bomb->s.angles = cl->angles;
+  bomb->velocity = ent->velocity;
+  bomb->bounds = Box3f(.25f, .25f, .25f);
+  bomb->solid = SOLID_PROJECTILE;
+  bomb->clipMask = CONTENTS_MASK_CLIP_PROJECTILE;
+  bomb->moveType = MOVE_TYPE_BOUNCE;
+  bomb->s.effects = EF_BOMB;
+  bomb->Touch = G_BombTouch;
+  bomb->Think = G_BombExplode;
+  bomb->nextThink = gameLevel.time + 60000;
+
+  gi.LinkEntity(bomb);
+
+  G_WeaponFired(cl, G_BOMB_INTERVAL, 1);
+}
+
+/**
+ * @brief The aircraft's weapons are used as any is, fire by their own means, and are not dropped.
+ * Every other item is the common one.
+ */
+static void G_InitItem_Aces(GameItem *it) {
+
+  switch (it->def.tag) {
+    case WEAPON_GUNS:
+      it->Think = G_FireGuns;
+      break;
+    case WEAPON_FLARE_PISTOL:
+      it->Think = G_FireFlarePistol;
+      break;
+    case WEAPON_BOMBS:
+      it->Think = G_DropBomb;
+      break;
+    default:
+      previous.InitItem(it);
+      return;
+  }
+
+  it->Use = G_UseWeapon;
+}
+
+/**
+ * @brief An aircraft carries its guns, their rounds, a flare pistol, bombs and its fuel, and flies
+ * with its guns at the ready.
+ */
+static void G_InitInventory_Aces(GameClient *cl) {
+
+  const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
+
+  cl->inventory[WEAPON_GUNS] = 1;
+  cl->inventory[AMMO_ROUNDS] = G_GUN_ROUNDS * a->numGuns;
+  cl->inventory[WEAPON_FLARE_PISTOL] = 1;
+  cl->inventory[AMMO_FLARES] = G_FLARES;
+  cl->inventory[WEAPON_BOMBS] = 1;
+  cl->inventory[AMMO_BOMBS] = G_BOMBS;
+  cl->inventory[AMMO_FUEL] = (int16_t) lroundf(a->fuel * 100.f);
+
+  G_UseWeapon(cl, &gameItems[WEAPON_GUNS]);
+}
+
+/**
+ * @brief Everything falls as it does on Earth, a unit being a metre.
+ */
+static void G_ConfigureLevel_Aces(void) {
+
+  previous.ConfigureLevel();
+
+  gameLevel.gravity = PM_GRAVITY;
 }
 
 /**
@@ -504,6 +777,14 @@ void G_Module_Init(void) {
 
     previous.LocateDamage = G_LocateDamage;
     G_LocateDamage = G_LocateDamage_Aces;
+
+    previous.ConfigureLevel = G_ConfigureLevel;
+    G_ConfigureLevel = G_ConfigureLevel_Aces;
+
+    previous.InitItem = G_InitItem;
+    G_InitItem = G_InitItem_Aces;
+
+    G_InitInventory = G_InitInventory_Aces;
 
     G_ClientWorldAngles = G_ClientWorldAngles_Aces;
   }

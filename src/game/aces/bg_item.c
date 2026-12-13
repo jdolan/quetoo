@@ -531,6 +531,55 @@ const GameItemDef gameItemDefs[] = {
   },
 
   {
+    .classname = "weapon_guns",
+    .pickupSound = "weapons/common/pickup.wav",
+    .model = "models/weapons/machinegun/tris.obj",
+    .icon = "pics/machinegun",
+    .name = "Guns",
+    .quantity = 1,
+    .ammo = AMMO_ROUNDS,
+    .type = ITEM_TYPE_WEAPON,
+    .tag = WEAPON_GUNS,
+    .effectColor = { { 0.739f, 0.556f, 0.032f, 1.f } },
+    .flags = WF_HITSCAN | WF_MED_RANGE | WF_LONG_RANGE,
+    .priority = 0.30,
+    .precaches = "weapons/machinegun/fire_1.wav weapons/machinegun/fire_2.wav "
+    "weapons/machinegun/fire_3.wav"
+  },
+
+  {
+    .classname = "weapon_flare_pistol",
+    .pickupSound = "weapons/common/pickup.wav",
+    .model = "models/weapons/blaster/tris.obj",
+    .icon = "pics/blaster",
+    .name = "Flare Pistol",
+    .quantity = 1,
+    .ammo = AMMO_FLARES,
+    .type = ITEM_TYPE_WEAPON,
+    .tag = WEAPON_FLARE_PISTOL,
+    .effectColor = { { 0.9f, 0.2f, 0.1f, 1.f } },
+    .flags = WF_PROJECTILE | WF_SHORT_RANGE,
+    .priority = 0.05,
+    .precaches = ""
+  },
+
+  {
+    .classname = "weapon_bombs",
+    .pickupSound = "weapons/common/pickup.wav",
+    .model = "models/weapons/grenadelauncher/tris.obj",
+    .icon = "pics/grenadelauncher",
+    .name = "Bombs",
+    .quantity = 1,
+    .ammo = AMMO_BOMBS,
+    .type = ITEM_TYPE_WEAPON,
+    .tag = WEAPON_BOMBS,
+    .effectColor = { { 0.3f, 0.3f, 0.3f, 1.f } },
+    .flags = WF_PROJECTILE | WF_EXPLOSIVE,
+    .priority = 0.10,
+    .precaches = ""
+  },
+
+  {
     .classname = "ammo_shells",
     .pickupSound = "ammo/common/pickup.wav",
     .model = "models/ammo/shells/tris.md3",
@@ -817,6 +866,66 @@ const GameItemDef gameItemDefs[] = {
     .tag = AMMO_QUAKE2_SLUGS,
     .effectColor = { { 0.040f, 0.082f, 0.587f, 1.f } },
     .priority = 0.15,
+    .precaches = ""
+  },
+
+  {
+    .classname = "ammo_rounds",
+    .pickupSound = "ammo/common/pickup.wav",
+    .model = "models/ammo/bullets/tris.md3",
+    .icon = "pics/machinegun",
+    .name = "Rounds",
+    .quantity = 500,
+    .max = 2000,
+    .type = ITEM_TYPE_AMMO,
+    .tag = AMMO_ROUNDS,
+    .effectColor = { { 0.739f, 0.556f, 0.032f, 1.f } },
+    .priority = 0.15,
+    .precaches = ""
+  },
+
+  {
+    .classname = "ammo_flares",
+    .pickupSound = "ammo/common/pickup.wav",
+    .model = "models/ammo/bullets/tris.md3",
+    .icon = "pics/blaster",
+    .name = "Flares",
+    .quantity = 6,
+    .max = 12,
+    .type = ITEM_TYPE_AMMO,
+    .tag = AMMO_FLARES,
+    .effectColor = { { 0.9f, 0.2f, 0.1f, 1.f } },
+    .priority = 0.05,
+    .precaches = ""
+  },
+
+  {
+    .classname = "ammo_bombs",
+    .pickupSound = "ammo/common/pickup.wav",
+    .model = "models/ammo/grenades/tris.md3",
+    .icon = "pics/grenadelauncher",
+    .name = "Bomb Load",
+    .quantity = 4,
+    .max = 4,
+    .type = ITEM_TYPE_AMMO,
+    .tag = AMMO_BOMBS,
+    .effectColor = { { 0.3f, 0.3f, 0.3f, 1.f } },
+    .priority = 0.10,
+    .precaches = ""
+  },
+
+  {
+    .classname = "ammo_fuel",
+    .pickupSound = "ammo/common/pickup.wav",
+    .model = "models/ammo/cells/tris.md3",
+    .icon = "pics/hyperblaster",
+    .name = "Fuel",
+    .quantity = 10000,
+    .max = 30000,
+    .type = ITEM_TYPE_AMMO,
+    .tag = AMMO_FUEL,
+    .effectColor = { { 0.8f, 0.6f, 0.2f, 1.f } },
+    .priority = 0.05,
     .precaches = ""
   },
 

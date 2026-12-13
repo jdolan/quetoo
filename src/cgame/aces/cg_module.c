@@ -57,6 +57,29 @@ static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT], *propellerModels[CG_M
 #define CG_ENGINE_TRAIL_INTERVAL 40
 
 /**
+ * @brief A flare's light, in metres, and the interval at which it leaves its smoke.
+ */
+#define CG_FLARE_RADIUS 60.f
+#define CG_FLARE_TRAIL_INTERVAL 50
+
+/**
+ * @brief A tracer's speed, in metres per second, and its length, in metres.
+ */
+#define CG_TRACER_SPEED 800.f
+#define CG_TRACER_LENGTH 8.f
+
+/**
+ * @brief A bomb's length, in metres.
+ */
+#define CG_BOMB_LENGTH .6f
+
+/**
+ * @brief The model a falling bomb is drawn with, and its scale.
+ */
+static const RenderModel *bombModel;
+static float bombScale;
+
+/**
  * @brief The chase camera's place, behind and above the aircraft, in metres.
  */
 #define CG_CHASE_DISTANCE 14.f
@@ -71,6 +94,7 @@ static struct {
   CGameAddEntityHook AddEntity;
   CGameMediaDidLoadHook MediaDidLoad;
   CGameUpdateThirdPersonHook UpdateThirdPerson;
+  CGameParseServerCommandHook ParseServerCommand;
 } previous;
 
 static bool installed;
@@ -317,10 +341,238 @@ static void Cg_EngineTrail(ClientEntity *ent, const Vec3 engine) {
 }
 
 /**
+ * @brief A gun's flash, its tracer and its report.
+ */
+static void Cg_Gunfire(const ClientEntity *ent, const Vec3 muzzle, const Vec3 end) {
+
+  float distance;
+  const Vec3 dir = Vec3_NormalizeLength(Vec3_Subtract(end, muzzle), &distance);
+
+  Cg_AddLight(&(const CGameLight) {
+    .origin = muzzle,
+    .radius = 4.f,
+    .color = MakeVec3(.9f, .8f, .5f),
+    .intensity = 2.f,
+    .decay = 80,
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.impactSpark01,
+    .origin = Vec3_Fmaf(muzzle, .2f, dir),
+    .rotation = RandomRadian(),
+    .size = .5f,
+    .lifetime = 60,
+    .color = MakeVec3(1.f, .9f, .7f),
+  });
+
+  if (distance > CG_TRACER_LENGTH) {
+    Cg_AddSprite(&(CGameSprite) {
+      .type = SPRITE_BEAM,
+      .image = cgameMedia.beams.tracer,
+      .origin = muzzle,
+      .termination = Vec3_Fmaf(muzzle, CG_TRACER_LENGTH, dir),
+      .size = .1f,
+      .velocity = Vec3_Scale(dir, CG_TRACER_SPEED),
+      .lifetime = SECONDS_TO_MILLIS((distance - CG_TRACER_LENGTH) / CG_TRACER_SPEED),
+      .color = MakeVec3(1.f, .9f, .6f),
+    });
+  }
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .origin = ent ? ent->origin : muzzle,
+    .entity = ent,
+    .sample = cgameMedia.sounds.machinegunFire[RandomRangeu(0, lengthof(cgameMedia.sounds.machinegunFire))],
+    .pitch = RandomRangei(-5, 6),
+  });
+}
+
+/**
+ * @brief A round striking: a spark, and a puff of dust or splinters.
+ */
+static void Cg_Hit(const Vec3 point, const Vec3 normal) {
+
+  Cg_AddSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.impactSpark01,
+    .origin = Vec3_Fmaf(point, .05f, normal),
+    .rotation = RandomRadian(),
+    .size = .6f,
+    .lifetime = 200,
+    .color = MakeVec3(1.f, 1.f, 1.f),
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.puffCloud,
+    .origin = Vec3_Fmaf(point, .2f, normal),
+    .velocity = normal,
+    .size = RandomRangef(.6f, 1.f),
+    .sizeVelocity = 1.5f,
+    .rotation = RandomRadian(),
+    .lifetime = 900,
+    .color = MakeVec3(.35f, .3f, .22f),
+    .lighting = 1.f,
+  });
+}
+
+/**
+ * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke.
+ */
+static void Cg_Burst(const Vec3 origin) {
+
+  const Vec3 center = Vec3_Add(origin, MakeVec3(0.f, 0.f, 2.f));
+
+  Cg_AddLight(&(const CGameLight) {
+    .origin = center,
+    .radius = 40.f,
+    .color = MakeVec3(1.f, .6f, .3f),
+    .intensity = 3.f,
+    .decay = 600,
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.explosion,
+    .origin = center,
+    .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, 30),
+    .size = 10.f,
+    .sizeVelocity = 4.f,
+    .rotation = RandomRadian(),
+    .color = MakeVec3(1.f, 1.f, 1.f),
+  });
+
+  for (int32_t i = 0; i < 8; i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(center, Vec3_RandomRange(-2.f, 2.f)),
+      .velocity = MakeVec3(RandomRangef(-3.f, 3.f), RandomRangef(-3.f, 3.f), RandomRangef(4.f, 12.f)),
+      .size = RandomRangef(3.f, 5.f),
+      .sizeVelocity = 2.f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.3f, .3f),
+      .lifetime = RandomRangef(3000.f, 5000.f),
+      .color = MakeVec3(.25f, .22f, .18f),
+      .lighting = 1.f,
+    });
+  }
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .origin = origin,
+    .sample = cgameMedia.sounds.explosion,
+  });
+}
+
+/**
+ * @brief Parses the effects of aircraft and their weapons.
+ */
+static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
+
+  if (cmd != SV_CMD_AIRCRAFT_EFFECT) {
+    return previous.ParseServerCommand(cmd);
+  }
+
+  const GameAircraftEffect effect = cgi.ReadByte();
+  switch (effect) {
+    case AE_GUNFIRE: {
+      const int32_t entity = cgi.ReadShort();
+      const Vec3 muzzle = cgi.ReadPosition();
+      const Vec3 end = cgi.ReadPosition();
+      if (entity < 0 || entity >= MAX_ENTITIES) {
+        Cg_Warn("Bad entity %d\n", entity);
+        return true;
+      }
+      Cg_Gunfire(&cgi.client->entities[entity], muzzle, end);
+      break;
+    }
+    case AE_HIT: {
+      const Vec3 point = cgi.ReadPosition();
+      const Vec3 normal = cgi.ReadDir();
+      Cg_Hit(point, normal);
+      break;
+    }
+    case AE_BURST:
+      Cg_Burst(cgi.ReadPosition());
+      break;
+    default:
+      Cg_Error("Bad aircraft effect %d\n", effect);
+  }
+
+  return true;
+}
+
+/**
+ * @brief Presents a signal flare: a red light, burning, that trails white smoke.
+ */
+static void Cg_AddFlare(ClientEntity *ent) {
+
+  const Vec3 color = MakeVec3(1.f, .25f, .1f);
+
+  cgi.AddLight(cgi.view, &(const RenderLight) {
+    .origin = ent->origin,
+    .radius = CG_FLARE_RADIUS,
+    .color = color,
+    .intensity = 1.5f,
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.flame,
+    .origin = ent->origin,
+    .lifetime = 60,
+    .size = RandomRangef(.8f, 1.2f),
+    .color = color,
+  });
+
+  if (ent->timestamp > cgi.client->unclampedTime) {
+    return;
+  }
+
+  ent->timestamp = cgi.client->unclampedTime + CG_FLARE_TRAIL_INTERVAL;
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = ent->origin,
+    .velocity = Vec3_RandomRange(-.3f, .3f),
+    .lifetime = 4000 + Randomf() * 1000,
+    .size = .5f,
+    .sizeVelocity = 1.f,
+    .color = MakeVec3(.9f, .9f, .9f),
+  });
+}
+
+/**
+ * @brief Presents a falling bomb, nose down along its fall.
+ */
+static void Cg_AddBomb(ClientEntity *ent) {
+
+  if (!bombModel) {
+    return;
+  }
+
+  const Vec3 velocity = Vec3_Subtract(ent->current.origin, ent->prev.origin);
+
+  cgi.AddEntity(cgi.view, &(const RenderEntity) {
+    .id = ent,
+    .model = bombModel,
+    .origin = ent->origin,
+    .angles = Vec3_Equal(velocity, Vec3_Zero()) ? ent->angles : Vec3_Euler(Vec3_Normalize(velocity)),
+    .scale = bombScale,
+    .lerp = 1.f,
+    .color = Vec4_One(),
+  });
+}
+
+/**
  * @brief Presents a player as the aircraft they fly, at the angles it flies at, with its propeller
  * spinning. Our own is where we are predicted to be, and is not drawn around the cockpit.
  */
 static void Cg_AddEntity_Aces(ClientEntity *ent) {
+
+  if (ent->current.effects & EF_FLARE) {
+    Cg_AddFlare(ent);
+    return;
+  }
+
+  if (ent->current.effects & EF_BOMB) {
+    Cg_AddBomb(ent);
+    return;
+  }
 
   if (!(ent->current.effects & EF_CLIENT)) {
     previous.AddEntity(ent);
@@ -405,6 +657,14 @@ static void Cg_MediaDidLoad_Aces(void) {
 
     propellerModels[i] = cgi.LoadModel(va("models/aircraft/%s/propeller.obj", name));
   }
+
+  bombModel = cgi.LoadModel("models/projectiles/grenade/tris.obj");
+  if (bombModel) {
+    const Vec3 size = Box3_Size(bombModel->bounds);
+    bombScale = CG_BOMB_LENGTH / Maxf(Maxf(size.x, size.y), Maxf(size.z, 1.f));
+  } else {
+    Cg_Warn("Failed to load the bomb\n");
+  }
 }
 
 /**
@@ -464,6 +724,9 @@ void Cg_Module_Init(void) {
 
     previous.UpdateThirdPerson = Cg_UpdateThirdPerson;
     Cg_UpdateThirdPerson = Cg_UpdateThirdPerson_Aces;
+
+    previous.ParseServerCommand = Cg_ParseServerCommand;
+    Cg_ParseServerCommand = Cg_ParseServerCommand_Aces;
   }
 }
 

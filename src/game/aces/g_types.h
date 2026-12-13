@@ -71,7 +71,18 @@ typedef enum {
   SV_CMD_SCORES,
   SV_CMD_SNAP_ANGLES,
   SV_CMD_MATCH_STATS, // [long] damage dealt, [long] damage taken, [byte] count, then [byte] tag, [long] shots, [long] hits, [long] damage, [short] kills each
+  SV_CMD_AIRCRAFT_EFFECT, // [byte] GameAircraftEffect, then its payload
 } GameServerPacketCmd;
+
+/**
+ * @brief The effects of aircraft and their weapons, which the client game draws to their scale,
+ * in metres, where the common ones are drawn to a player's.
+ */
+typedef enum {
+  AE_GUNFIRE, // [short] entity, [position] muzzle, [position] where the round struck or was spent
+  AE_HIT, // [position] point, [dir] normal: a round striking the world or an aircraft
+  AE_BURST, // [position] origin: a bomb bursting
+} GameAircraftEffect;
 
 /**
  * @brief Game-specific client protocol commands. These are parsed directly by
@@ -389,6 +400,8 @@ typedef enum {
 #define EF_QUAD            (EF_GAME << 6) // blue-green shell
 #define EF_ENGINE_SMOKE    (EF_GAME << 7) // an aircraft's engine smokes, worn or damaged
 #define EF_ENGINE_FIRE     (EF_GAME << 8) // an aircraft's engine burns
+#define EF_FLARE           (EF_GAME << 9) // a signal flare, burning
+#define EF_BOMB            (EF_GAME << 10) // a bomb, falling
 #define EF_DESPAWN         (EF_GAME << 11) // translucent
 #define EF_LIGHT           (EF_GAME << 12) // colored light
 #define EF_LIGHT_PULSE     (EF_GAME << 13) // pulse EF_LIGHT radius
