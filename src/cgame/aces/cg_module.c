@@ -125,6 +125,40 @@ static const CGameEngineSound engineSounds[] = {
     .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
     .crossing = 1000.f,
   },
+  { .aircraft = "camel", .running = { "aircraft/dr1/engine", 0.f, 1.f / 1250.f, .3f, 1.4f } },
+  { .aircraft = "nieuport11", .running = { "aircraft/dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f } },
+  { .aircraft = "caudron-g3", .running = { "aircraft/dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f } },
+  { .aircraft = "caudron-g4", .running = { "aircraft/dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f } },
+  {
+    .aircraft = "se5a",
+    .running = { "aircraft/spad7/running", 0.f, .00066f, 0.f, 2.f },
+    .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
+    .crossing = 1100.f,
+  },
+  {
+    .aircraft = "breguet14",
+    .running = { "aircraft/spad7/running", 0.f, .00066f, 0.f, 2.f },
+    .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
+    .crossing = 1000.f,
+  },
+  {
+    .aircraft = "ca3",
+    .running = { "aircraft/spad7/running", 0.f, .00066f, 0.f, 2.f },
+    .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
+    .crossing = 900.f,
+  },
+  {
+    .aircraft = "gotha-g5",
+    .running = { "aircraft/spad7/running", 0.f, .00066f, 0.f, 2.f },
+    .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
+    .crossing = 900.f,
+  },
+  {
+    .aircraft = "hp-o400",
+    .running = { "aircraft/spad7/running", 0.f, .00066f, 0.f, 2.f },
+    .idle = { "aircraft/spad7/slowrunning", 0.f, .0006f, .4f, 3.f },
+    .crossing = 1100.f,
+  },
 };
 
 /**

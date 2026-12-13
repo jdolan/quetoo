@@ -248,14 +248,17 @@ START_TEST(check_Aces_StallSpeed) {
 } END_TEST
 
 /**
- * @brief Each aircraft loops with the stick held back, short of the stall, from its maximum speed
- * in level flight, or, if it is weak, from two and a half times its stalling speed, to which its
- * pilot dives first.
+ * @brief Each aircraft built for 4 g or more loops with the stick held back, short of the stall,
+ * from its maximum speed in level flight, or, if it is weak, from two and a half times its
+ * stalling speed, to which its pilot dives first. A heavy bomber does not loop.
  */
 START_TEST(check_Aces_Loop) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->gLimit < 4.f) {
+      continue;
+    }
 
     Test_Flight t;
     Test_Launch(&t, i, Maxf(a->maxSpeed, 2.5f * a->stallSpeed), 0.f, 1000.f);
@@ -337,20 +340,33 @@ START_TEST(check_Aces_Spin) {
     t.controls.elevator = 1.f;
     t.controls.rudder = .5f;
 
-    for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+    // a fast aircraft bleeds its speed for longer before it stalls
+    for (int32_t j = 0; j < 10 * 1000 / TEST_MSEC && !(t.pm.s.flags & PMF_SPINNING); j++) {
       Test_Step(&t);
     }
 
     ck_assert(t.pm.s.flags & PMF_SPINNING);
 
-    // developed, it turns and falls
+    for (int32_t j = 0; j < 3 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    // developed, it turns about its flight path, which its heading shows only once that is vertical
     const float altitude = t.pm.s.origin.z;
-    float turned = 0.f, last = t.pm.s.viewAngles.y;
+
+    Vec3 right;
+    Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, NULL);
+
+    float turned = 0.f;
     for (int32_t j = 0; j < 3 * 1000 / TEST_MSEC; j++) {
       Test_Step(&t);
 
-      turned += fabsf(fmodf(t.pm.s.viewAngles.y - last + 540.f, 360.f) - 180.f);
-      last = t.pm.s.viewAngles.y;
+      Vec3 r;
+      Vec3_Vectors(t.pm.s.viewAngles, NULL, &r, NULL);
+
+      const Vec3 dir = Vec3_Normalize(t.pm.s.velocity);
+      turned += fabsf(Degrees(atan2f(Vec3_Dot(Vec3_Cross(right, r), dir), Vec3_Dot(right, r))));
+      right = r;
     }
 
     const float sink = (altitude - t.pm.s.origin.z) / 3.f;
@@ -383,7 +399,8 @@ START_TEST(check_Aces_Spin) {
 
 /**
  * @brief Held straight up, each aircraft can not hang on its propeller: it slows until its controls
- * no longer hold it, stalls, and its nose falls through the horizon.
+ * no longer hold it, and stalls; and, if it is built for 4 g or more, its nose falls through the
+ * horizon. A heavy bomber slides back on its tail.
  */
 START_TEST(check_Aces_StallsInAClimb) {
 
@@ -408,12 +425,15 @@ START_TEST(check_Aces_StallsInAClimb) {
     printf("%s: slows to %.1f m/s held straight up, the nose falling to %.0f degrees\n", t.aircraft->name, slowest, Degrees(asinf(lowest)));
 
     ck_assert_float_lt(slowest, .5f * t.aircraft->stallSpeed);
-    ck_assert_float_lt(lowest, -.25f);
+    if (t.aircraft->gLimit >= 4.f) {
+      ck_assert_float_lt(lowest, -.25f);
+    }
   }
 } END_TEST
 
 /**
- * @brief Each aircraft rolls through 360 degrees about as fast as it is rated to.
+ * @brief Each aircraft rolls through 360 degrees about as fast as it is rated to, about its own
+ * nose: its Euler roll, which a slow roller's falling nose mixes with its yaw, would overstate it.
  */
 START_TEST(check_Aces_RollRate) {
 
@@ -422,12 +442,21 @@ START_TEST(check_Aces_RollRate) {
     Test_Launch(&t, i, Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
     t.controls.aileron = 1.f;
 
-    float travel = 0.f, last = 0.f;
+    Vec3 right;
+    Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, NULL);
+
+    float travel = 0.f;
     int32_t j;
-    for (j = 0; j < 10 * 1000 / TEST_MSEC && travel < 360.f; j++) {
+    const int32_t steps = (int32_t) (Maxf(10.f, 2.f * 360.f / t.aircraft->rollRate) * 1000 / TEST_MSEC);
+    for (j = 0; j < steps && travel < 360.f; j++) {
       Test_Step(&t);
-      travel += fmodf(t.pm.s.viewAngles.z - last + 540.f, 360.f) - 180.f;
-      last = t.pm.s.viewAngles.z;
+
+      Vec3 f, r;
+      Vec3_Vectors(t.pm.s.viewAngles, &f, &r, NULL);
+
+      // the turn of the right wing about the nose, this step
+      travel += Degrees(atan2f(Vec3_Dot(Vec3_Cross(right, r), f), Vec3_Dot(right, r)));
+      right = r;
     }
 
     const float seconds = j * TEST_MSEC / 1000.f;
