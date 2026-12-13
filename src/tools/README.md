@@ -34,7 +34,8 @@ Run any of the installed commands:
 ## Tool scripts
 
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
-- `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
+- `brushfu.py`: generate curved and straight arched-hallway brushwork, and terrain from a heightmap, as
+  integer-exact Valve 220 `.map` entities
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
 - `mdl2obj.py`: Quake MDL v6 to OBJ
@@ -65,6 +66,7 @@ required:
   and turns toward `-X`.
 - `--straight LENGTH` extrudes it along `X` from `-LENGTH / 2` to `LENGTH / 2`,
   centered on `Y`. The length and `--width` must be even.
+- `--terrain HEIGHTMAP` builds terrain from an image instead: see [Terrain](#terrain).
 
 `--width` and `--height` are the finished group's outside dimensions, so its
 bounding box is `--width` by `--height` (a curve's is that much wider around its
@@ -132,6 +134,38 @@ the same on every ring at a joint, so the texture runs straight across either en
 cleanly; the cost is that it stretches across the width of the bend, and texels
 are square only along the middle ring. In a straight hallway it is the distance
 along `X`.
+
+### Terrain
+
+`--terrain HEIGHTMAP` builds terrain from a grayscale image, 16 or 8 bit, instead of a hallway.
+It reads the image with Pillow, which only this mode needs.
+
+```sh
+brushfu --terrain heights.png --size 16224 16224 --cell 184 --z-range 0 160 \
+  --texture aces/aerial_grass_rock --texture-scale 0.0018310546875 -o floor.map
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--size X Y` | required | the terrain's extent, even, centered on the origin |
+| `--cell` | 128 | the grid's spacing, adjusted so that it divides `--size` evenly |
+| `--z-range MIN MAX` | 0 128 | the z of the heightmap's black and white |
+| `--base` | 64 below `MIN` | the z of every brush's flat bottom |
+| `--texture`, `--texture-scale` | caulk, 0.25 | texture the top, projected straight down |
+
+The image covers `--size` with its top row to `+Y`, and the centers of its corner pixels on the
+terrain's corners. Each grid point takes the image's height there, sampled bilinearly and rounded
+to an integer, so neighbouring cells share their edges exactly. Each cell is two triangular prisms:
+a sloped top on the surface, vertical sides and a flat bottom at `--base`. Every face but the top is
+caulk. A cell folds along the diagonal whose midpoint is nearer the image's height at the cell's
+center, so that the folds follow ridges and valleys instead of notching across them; where both are
+as near, the diagonals alternate, so that flat ground has no grain. The image's size matters only
+to its detail: an 8192 by 8192 image takes under a second.
+
+`build_terrain` and `load_heightmap` make the same `Terrain` from Python, and its `z(x, y)` is the
+height of the surface on the same triangles as the brushes, for placing models on it. quemap adds
+three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES` (0x20000): a
+16 km square fits at most 90 by 90 cells, of about 180 units.
 
 ## md32obj
 
