@@ -234,7 +234,8 @@ static void Pm_Stall(const PMoveAircraft *a, const PMoveControls *controls, floa
     const float direction = (pm->s.flags & PMF_SPIN_RIGHT) ? 1.f : -1.f;
     const float against = Clampf(-direction * controls->rudder * Pm_Stat(STAT_RUDDER, 1.f), 0.f, 1.f);
 
-    const int32_t time = pm->s.time + (int32_t) (msec * (1.f - 2.f * against));
+    // rounded, not truncated, so that a short command with the rudder half over still counts
+    const int32_t time = pm->s.time + (int32_t) lroundf(msec * (1.f - 2.f * against));
     if (time <= 0) {
       pm->s.flags &= ~(PMF_SPINNING | PMF_SPIN_RIGHT);
       pm->s.time = PM_STALL_DELAY;

@@ -583,6 +583,35 @@ START_TEST(check_Aces_Landing) {
 } END_TEST
 
 /**
+ * @brief Commands as short as a fast client's still unwind a spin, with the rudder only a little more
+ * than half against it.
+ */
+START_TEST(check_Aces_SpinShortCommands) {
+
+  Test_Flight t;
+  Test_Launch(&t, 0, .85f * Pm_Aircraft(0)->maxSpeed, 0.f, 1000.f);
+  t.controls.elevator = 1.f;
+  t.controls.rudder = .5f;
+
+  for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+    Test_Step(&t);
+  }
+
+  ck_assert(t.pm.s.flags & PMF_SPINNING);
+
+  t.controls.rudder = (t.pm.s.flags & PMF_SPIN_RIGHT) ? -.55f : .55f;
+
+  int32_t j;
+  for (j = 0; j < 30 * 1000 / TEST_MSEC && (t.pm.s.flags & PMF_SPINNING); j++) {
+    Test_Step(&t);
+  }
+
+  printf("spad7: the rudder 0.55 against the spin stops it in %.1f s\n", j * TEST_MSEC / 1000.f);
+
+  ck_assert(!(t.pm.s.flags & PMF_SPINNING));
+} END_TEST
+
+/**
  * @brief The controls' deflections and the engine's speed survive their entity data, to a byte.
  */
 START_TEST(check_Aces_AircraftData) {
@@ -622,6 +651,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_Loop);
   tcase_add_test(tcase, check_Aces_SnapPull);
   tcase_add_test(tcase, check_Aces_Spin);
+  tcase_add_test(tcase, check_Aces_SpinShortCommands);
   tcase_add_test(tcase, check_Aces_StallsInAClimb);
   tcase_add_test(tcase, check_Aces_RollRate);
   tcase_add_test(tcase, check_Aces_Rudder);
