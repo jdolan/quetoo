@@ -1012,6 +1012,57 @@ static PMoveAircraft aircraft[] = {
     },
     .numHitBoxes = 8,
   },
+  {
+    // Sopwith Triplane, Clerget 9B rotary, 97 kW (130 hp), its ailerons on all three wings and its
+    // one Vickers on the centre line. Its mass, wing area, maximum speed and climb are the
+    // published ones, for 699 kg gross, 21.46 m^2 (231 square feet), 117 mph and 1,000 feet a
+    // minute; its stalling speed, rates, limits and fuel (158 pounds) are estimates. It was known
+    // for its climb and its roll, and for wings that did not take a long dive well.
+    .name = "triplane",
+    .title = "Sopwith Triplane",
+    .faction = PM_FACTION_ENTENTE,
+    .mass = 699.f,
+    .wingArea = 21.46f,
+    .bounds = { { { -3.f, -3.f, -1.68f } }, { { 3.f, 3.f, 1.68f } } },
+    .engine = PM_ENGINE_ROTARY,
+    .power = 97.f,
+    .rpm = 1250.f,
+    .rpmMax = 1350.f,
+    .temperatureMin = 130.f,
+    .temperatureMax = 210.f,
+    .fuel = 100.f,
+    .stallSpeed = 19.f,
+    .maxSpeed = 52.3f,
+    .climbRate = 5.1f,
+    .climbSpeed = 27.f,
+    .vne = 75.f,
+    .rollRate = 150.f,
+    .pitchRate = 100.f,
+    .yawRate = 45.f,
+    .gLimit = 5.5f,
+    .crashSpeed = 4.f,
+    .wheels = { { 2.f, 0.f, -1.667f } },
+    .skid = { { -2.559f, 0.f, -.289f } },
+    .propellers = { { "propeller", { { 2.862f, -.038f, -.163f } }, 1.f } },
+    .numPropellers = 1,
+    .guns = { { { 2.275f, -.029f, .454f } } },
+    .numGuns = 1,
+    .hitBoxes = {
+      { { { .833f, -.285f, -.424f } }, { { 1.921f, .228f, .532f } } },
+      { { { 2.25f, -.5f, -.67f } }, { { 2.95f, .5f, .4f } } },
+      { { { -2.86f, -1.2f, .2f } }, { { -1.6f, 1.2f, .5f } } },
+      { { { -2.95f, -.1f, -.2f } }, { { -2.1f, .1f, 1.05f } } },
+      { { { .6f, 2.5f, -.3f } }, { { 1.86f, 4.02f, 1.68f } } },
+      { { { .6f, -4.02f, -.3f } }, { { 1.86f, -2.5f, 1.68f } } },
+      { { { -2.66f, -.5f, -.67f } }, { { 2.25f, .5f, .45f } } },
+      { { { .6f, -4.06f, -.4f } }, { { 2.45f, 4.06f, 1.68f } } },
+    },
+    .hitZones = {
+      PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ELEVATOR, PM_ZONE_RUDDER,
+      PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
+    },
+    .numHitBoxes = 8,
+  },
 };
 
 /**
