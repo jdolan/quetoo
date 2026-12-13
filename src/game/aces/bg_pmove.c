@@ -227,11 +227,12 @@ static PMoveControls flownControls;
 #define PM_FLAPS_DRAG .03f
 
 /**
- * @brief The rolling resistance of an aircraft's wheels on the ground, and the drag of its tail
- * skid while its tail is down, per the weight that its wing does not lift.
+ * @brief The rolling resistance of an aircraft's wheels on turf, and the drag of its tail skid while
+ * its tail is down, per the weight that its wing does not lift. The skid carries a tenth or so of the
+ * weight, and drags at a third or so of that, so it adds a few hundredths to the wheels'.
  */
-#define PM_WHEEL_FRICTION .05f
-#define PM_SKID_FRICTION .12f
+#define PM_WHEEL_FRICTION .04f
+#define PM_SKID_FRICTION .035f
 
 /**
  * @brief How far, in metres, below the aircraft the ground is sought, and the rate, per second, at
@@ -937,7 +938,15 @@ static void Pm_FlightMove(void) {
   }
 
   const float pitchMax = Radians(a->pitchRate);
-  const float pitchRate = airflow * (pathRate + Clampf((alphaCommand - alpha) * PM_PITCH_RESPONSE, -pitchMax, pitchMax));
+  // its tail stays on its skid until its wing flies it off, or the pilot pushes the stick forward
+  // to raise it: the trim angle, which an elevator without the air to work it leaves the nose at,
+  // would lower a nose that sits up on its wheels; and the ground holds up the weight that its wing
+  // does not, so the flight path does not curve down
+  float pursuit = Clampf((alphaCommand - alpha) * PM_PITCH_RESPONSE, -pitchMax, pitchMax);
+  if (grounded && controls.elevator >= 0.f) {
+    pursuit = Maxf(0.f, pursuit);
+  }
+  const float pitchRate = airflow * ((grounded ? Maxf(0.f, pathRate) : pathRate) + pursuit);
   const float betaCommand = -rudder * PM_SLIP_ANGLE;
 
   const float yawMax = Radians(a->yawRate);
