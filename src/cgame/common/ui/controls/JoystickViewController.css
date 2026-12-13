@@ -29,3 +29,10 @@ JoystickAxisView > .axisName {
 JoystickAxisView > Slider {
   stretch: true;
 }
+
+/* The calibrate button, and what to do, side by side */
+
+.calibration {
+  axis: horizontal;
+  spacing: 12;
+}

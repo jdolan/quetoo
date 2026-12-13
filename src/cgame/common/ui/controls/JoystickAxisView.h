@@ -99,6 +99,18 @@ struct JoystickAxisView {
    * @brief Whether the axis reads the other way.
    */
   Checkbox *invert;
+
+  /**
+   * @brief True while the axis is calibrated: moved through its whole travel, whose ends it
+   * records.
+   */
+  bool calibrating;
+
+  /**
+   * @brief The raw readings at the ends of the axis's travel, as last calibrated, which a binding
+   * made later takes; or both 0.
+   */
+  float min, max;
 };
 
 /**
@@ -118,6 +130,21 @@ struct JoystickAxisViewInterface {
    * @memberof JoystickAxisView
    */
   JoystickAxisView *(*initWithAxis)(JoystickAxisView *self, const ClientJoystickInfo *info, int32_t index);
+
+  /**
+   * @fn void JoystickAxisView::beginCalibration(JoystickAxisView *self)
+   * @brief Begins recording the ends of the axis's travel, as it is moved through it.
+   * @memberof JoystickAxisView
+   */
+  void (*beginCalibration)(JoystickAxisView *self);
+
+  /**
+   * @fn void JoystickAxisView::endCalibration(JoystickAxisView *self)
+   * @brief Ends recording, and calibrates the axis's binding by the ends it reached, if it was
+   * moved across enough of its travel to tell.
+   * @memberof JoystickAxisView
+   */
+  void (*endCalibration)(JoystickAxisView *self);
 };
 
 /**

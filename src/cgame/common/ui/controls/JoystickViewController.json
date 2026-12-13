@@ -14,6 +14,35 @@
           "class": "Box",
           "label": {
             "text": {
+              "text": "Calibration"
+            }
+          },
+          "contentView": {
+            "classNames": [
+              "calibration"
+            ],
+            "subviews": [
+              {
+                "identifier": "calibrate",
+                "class": "Button",
+                "title": {
+                  "text": "Calibrate"
+                }
+              },
+              {
+                "identifier": "calibrationHint",
+                "class": "Label",
+                "text": {
+                  "text": "Calibrate if an axis does not reach the ends of its travel."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "class": "Box",
+          "label": {
+            "text": {
               "text": "Axes"
             }
           },

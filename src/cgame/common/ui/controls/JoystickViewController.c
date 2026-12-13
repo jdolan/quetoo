@@ -31,7 +31,22 @@
 /**
  * @brief Lists the connected devices, each by its name, and a row for each of its axes.
  */
+/**
+ * @brief Shows whether the axes are calibrated.
+ */
+static void updateCalibration(JoystickViewController *self) {
+
+  $(self->calibrate->title, setText, self->calibrating ? "Done" : "Calibrate");
+  $(self->calibrationHint->text, setText, self->calibrating ?
+    "Move every axis through its whole travel, center the sticks, and press Done." :
+    "Calibrate if an axis does not reach the ends of its travel.");
+}
+
 static void reloadAxes(JoystickViewController *self) {
+
+  // the rows that were calibrating are gone, and with them what they recorded
+  self->calibrating = false;
+  updateCalibration(self);
 
   $(self->axes, removeAllSubviews);
 
@@ -78,6 +93,34 @@ static void relayEvent(View *view, ident data) {
   $(view, respondToEvent, (const SDL_Event *) data);
 }
 
+static void beginCalibration(View *view, ident data) {
+  $((JoystickAxisView *) view, beginCalibration);
+}
+
+static void endCalibration(View *view, ident data) {
+  $((JoystickAxisView *) view, endCalibration);
+}
+
+/**
+ * @brief ButtonDelegate callback for the Calibrate button: begins calibrating every axis, and then
+ * ends it, calibrating their bindings.
+ */
+static void didClickCalibrate(Button *button) {
+
+  JoystickViewController *this = button->delegate.self;
+  View *view = ((ViewController *) this)->view;
+
+  this->calibrating = !this->calibrating;
+
+  if (this->calibrating) {
+    $(view, enumerateSelection, "JoystickAxisView", beginCalibration, NULL);
+  } else {
+    $(view, enumerateSelection, "JoystickAxisView", endCalibration, NULL);
+  }
+
+  updateCalibration(this);
+}
+
 #pragma mark - ViewController
 
 /**
@@ -90,7 +133,9 @@ static void loadView(ViewController *self) {
   JoystickViewController *this = (JoystickViewController *) self;
 
   Outlet outlets[] = MakeOutlets(
-    MakeOutlet("axes", &this->axes)
+    MakeOutlet("axes", &this->axes),
+    MakeOutlet("calibrate", &this->calibrate),
+    MakeOutlet("calibrationHint", &this->calibrationHint)
   );
 
   $(self->view, awakeWithResourceName, "ui/controls/JoystickViewController.json");
@@ -98,6 +143,9 @@ static void loadView(ViewController *self) {
 
   self->view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/controls/JoystickViewController.css");
   assert(self->view->stylesheet);
+
+  this->calibrate->delegate.self = this;
+  this->calibrate->delegate.didClick = didClickCalibrate;
 
   reloadAxes(this);
 }

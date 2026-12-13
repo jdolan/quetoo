@@ -371,6 +371,12 @@ typedef struct {
    * @brief True if the axis reads the other way.
    */
   bool invert;
+
+  /**
+   * @brief The axis's raw readings at either end of its travel, as calibrated, which are read as
+   * the ends of the function's; or both 0, uncalibrated, so that the ends of its range are.
+   */
+  float min, max;
 } ClientAxisBinding;
 
 /**

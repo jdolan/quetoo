@@ -23,6 +23,8 @@
 
 #include "cg_types.h"
 
+#include <ObjectivelyMVC/Button.h>
+#include <ObjectivelyMVC/Label.h>
 #include <ObjectivelyMVC/ViewController.h>
 
 /**
@@ -54,6 +56,21 @@ struct JoystickViewController {
    * @brief The rows of the connected devices' axes.
    */
   View *axes;
+
+  /**
+   * @brief Begins calibrating the axes, and ends it.
+   */
+  Button *calibrate;
+
+  /**
+   * @brief What to do to calibrate them.
+   */
+  Label *calibrationHint;
+
+  /**
+   * @brief True while the axes are calibrated.
+   */
+  bool calibrating;
 };
 
 /**

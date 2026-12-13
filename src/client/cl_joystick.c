@@ -236,6 +236,25 @@ static const ClientJoystick *Cl_AxisBindingDevice(const ClientAxisBinding *b) {
 }
 
 /**
+ * @return The axis's raw reading, read across its calibrated travel: from its rest to each of its
+ * ends, so that a stick whose ends differ still reads nothing at rest; or, for an axis that rests
+ * at one end, as a trigger does, from end to end.
+ */
+static float Cl_CalibrateAxis(const ClientAxisBinding *b, float value, bool unipolar) {
+
+  if (b->max <= b->min) {
+    return value;
+  }
+
+  if (unipolar || b->min >= 0.f || b->max <= 0.f) {
+    const float fraction = Clampf((value - b->min) / (b->max - b->min), 0.f, 1.f);
+    return unipolar ? fraction : 2.f * fraction - 1.f;
+  }
+
+  return value >= 0.f ? value / b->max : value / -b->min;
+}
+
+/**
  * @brief Reads a bound axis, and adds its response to its function.
  */
 static void Cl_UpdateAxisBinding(const ClientAxisBinding *b) {
@@ -263,7 +282,7 @@ static void Cl_UpdateAxisBinding(const ClientAxisBinding *b) {
     value = SDL_GetJoystickAxis(device->joystick, axis) / (float) SDL_JOYSTICK_AXIS_MAX;
   }
 
-  value = Clampf(value, -1.f, 1.f);
+  value = Clampf(Cl_CalibrateAxis(b, value, unipolar), -1.f, 1.f);
 
   if (b->invert) {
     value = unipolar ? 1.f - value : -value;
@@ -362,11 +381,25 @@ static ClientAxisBinding *Cl_AxisBinding(const char *device, const char *axis) {
 }
 
 /**
+ * @return The command that binds the binding, its calibration only if it has one.
+ */
+static const char *Cl_AxisBindingCommand(const ClientAxisBinding *b) {
+
+  const char *command = va("bindAxis \"%s\" %s %s deadzone %g curve %g scale %g invert %d",
+                           b->device, b->axis, analogNames[b->function], b->deadzone, b->curve, b->scale, b->invert);
+
+  if (b->max > b->min) {
+    return va("%s min %g max %g\n", command, b->min, b->max);
+  }
+
+  return va("%s\n", command);
+}
+
+/**
  * @brief Prints the binding, as the command that binds it.
  */
 static void Cl_PrintAxisBinding(const ClientAxisBinding *b) {
-  Com_Print("bindAxis \"%s\" %s %s deadzone %g curve %g scale %g invert %d\n",
-            b->device, b->axis, analogNames[b->function], b->deadzone, b->curve, b->scale, b->invert);
+  Com_Print("%s", Cl_AxisBindingCommand(b));
 }
 
 /**
@@ -375,7 +408,7 @@ static void Cl_PrintAxisBinding(const ClientAxisBinding *b) {
 static void Cl_BindAxis_f(void) {
 
   if (Cmd_Argc() < 3) {
-    Com_Print("Usage: %s <device> <axis> [function [deadzone <d>] [curve <c>] [scale <s>] [invert <0|1>]]\n", Cmd_Argv(0));
+    Com_Print("Usage: %s <device> <axis> [function [deadzone <d>] [curve <c>] [scale <s>] [invert <0|1>] [min <raw> max <raw>]]\n", Cmd_Argv(0));
     Com_Print("  device: \"" GAMEPAD "\", or a joystick's name, which axisList prints\n");
     Com_Print("  axis: a gamepad axis (leftx, lefty, rightx, righty, lefttrigger, righttrigger), or a joystick axis's number\n");
     Com_Print("  function:");
@@ -439,8 +472,12 @@ static void Cl_BindAxis_f(void) {
       binding.scale = strtof(value, NULL);
     } else if (!Str_CaseCompare(key, "invert")) {
       binding.invert = strtol(value, NULL, 10) != 0;
+    } else if (!Str_CaseCompare(key, "min")) {
+      binding.min = strtof(value, NULL);
+    } else if (!Str_CaseCompare(key, "max")) {
+      binding.max = strtof(value, NULL);
     } else {
-      Com_Print("\"%s\" isn't an axis attribute: deadzone, curve, scale or invert\n", key);
+      Com_Print("\"%s\" isn't an axis attribute: deadzone, curve, scale, invert, min or max\n", key);
       return;
     }
   }
@@ -630,9 +667,7 @@ void Cl_WriteAxisBindings(File *f) {
   Fs_Print(f, "unbindAllAxes\n");
 
   for (int32_t i = 0; i < module.numBindings; i++) {
-    const ClientAxisBinding *b = &module.bindings[i];
-    Fs_Print(f, "bindAxis \"%s\" %s %s deadzone %g curve %g scale %g invert %d\n",
-             b->device, b->axis, analogNames[b->function], b->deadzone, b->curve, b->scale, b->invert);
+    Fs_Print(f, "%s", Cl_AxisBindingCommand(&module.bindings[i]));
   }
 }
 

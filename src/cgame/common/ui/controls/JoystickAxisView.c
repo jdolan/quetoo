@@ -78,21 +78,27 @@ static void dealloc(Object *self) {
  */
 static bool respondToEvent(View *self, const SDL_Event *event) {
 
-  const JoystickAxisView *this = (JoystickAxisView *) self;
+  JoystickAxisView *this = (JoystickAxisView *) self;
 
+  bool moved = false;
   switch (event->type) {
     case SDL_EVENT_JOYSTICK_AXIS_MOTION:
-      if (!this->gamepad && event->jaxis.which == this->id && event->jaxis.axis == this->index) {
-        $(self, updateBindings, NULL);
-      }
+      moved = !this->gamepad && event->jaxis.which == this->id && event->jaxis.axis == this->index;
       break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-      if (this->gamepad && event->gaxis.which == this->id && event->gaxis.axis == this->index) {
-        $(self, updateBindings, NULL);
-      }
+      moved = this->gamepad && event->gaxis.which == this->id && event->gaxis.axis == this->index;
       break;
     default:
       break;
+  }
+
+  if (moved) {
+    if (this->calibrating) {
+      const float value = cgi.JoystickAxis(this->device, this->axis);
+      this->min = Minf(this->min, value);
+      this->max = Maxf(this->max, value);
+    }
+    $(self, updateBindings, NULL);
   }
 
   return super(View, self, respondToEvent, event);
@@ -107,10 +113,19 @@ static void updateBindings(View *self, ident data) {
 
   JoystickAxisView *this = (JoystickAxisView *) self;
 
-  $(this->position, setValue, cgi.JoystickAxis(this->device, this->axis));
-
   ClientAxisBinding binding;
   const bool bound = cgi.AxisBinding(this->device, this->axis, &binding);
+
+  // a calibrated axis's slider spans its own travel, so that it reaches both ends
+  if (!this->calibrating && bound && binding.max > binding.min) {
+    this->position->min = binding.min;
+    this->position->max = binding.max;
+  } else {
+    this->position->min = -1.0;
+    this->position->max = 1.0;
+  }
+
+  $(this->position, setValue, cgi.JoystickAxis(this->device, this->axis));
 
   const ClientAnalog function = bound ? binding.function : FUNCTION_NONE;
 
@@ -150,6 +165,8 @@ static void rebind(JoystickAxisView *self) {
         .deadzone = .05f,
         .curve = 1.f,
         .scale = 1.f,
+        .min = self->min,
+        .max = self->max,
       };
       Str_Copy(binding.device, self->device, sizeof(binding.device));
       Str_Copy(binding.axis, self->axis, sizeof(binding.axis));
@@ -182,6 +199,45 @@ static void didToggleInvert(Checkbox *checkbox) {
  * @fn JoystickAxisView *JoystickAxisView::initWithAxis(JoystickAxisView *self, const ClientJoystickInfo *info, int32_t index)
  * @memberof JoystickAxisView
  */
+/**
+ * @fn void JoystickAxisView::beginCalibration(JoystickAxisView *self)
+ * @memberof JoystickAxisView
+ */
+static void beginCalibration(JoystickAxisView *self) {
+
+  self->calibrating = true;
+  self->min = self->max = cgi.JoystickAxis(self->device, self->axis);
+
+  $((View *) self, updateBindings, NULL);
+}
+
+/**
+ * @fn void JoystickAxisView::endCalibration(JoystickAxisView *self)
+ * @memberof JoystickAxisView
+ */
+static void endCalibration(JoystickAxisView *self) {
+
+  if (!self->calibrating) {
+    return;
+  }
+
+  self->calibrating = false;
+
+  // an axis left alone, or barely moved, keeps the calibration it had
+  if (self->max - self->min < .5f) {
+    self->min = self->max = 0.f;
+  } else {
+    ClientAxisBinding binding;
+    if (cgi.AxisBinding(self->device, self->axis, &binding)) {
+      binding.min = self->min;
+      binding.max = self->max;
+      cgi.BindAxis(&binding);
+    }
+  }
+
+  $((View *) self, updateBindings, NULL);
+}
+
 static JoystickAxisView *initWithAxis(JoystickAxisView *self, const ClientJoystickInfo *info, int32_t index) {
 
   self = (JoystickAxisView *) super(StackView, self, initWithFrame, NULL);
@@ -266,6 +322,8 @@ static void initialize(Class *clazz) {
   ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
 
   ((JoystickAxisViewInterface *) clazz->interface)->initWithAxis = initWithAxis;
+  ((JoystickAxisViewInterface *) clazz->interface)->beginCalibration = beginCalibration;
+  ((JoystickAxisViewInterface *) clazz->interface)->endCalibration = endCalibration;
 }
 
 /**
