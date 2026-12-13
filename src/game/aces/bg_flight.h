@@ -420,6 +420,14 @@ PMoveControls Pm_Controls(const PMoveCmd *cmd);
 void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
 
 /**
+ * @brief Works the stick, as a pilot flying the aircraft in the state toward `direction` would: it
+ * rolls its lift toward the side the direction lies, pulls toward it as the wings come round, short
+ * of the stall, and pushes gently for a direction a little below the nose. Near the direction, it
+ * holds the wings level. The rudder is left centred, and the levers to the caller.
+ */
+void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls);
+
+/**
  * @return The direction in which the aircraft's gun, of its guns, fires, at the attitude whose axes
  * are given: toward the point `PM_GUN_CONVERGENCE` ahead along its nose, where its guns converge.
  */

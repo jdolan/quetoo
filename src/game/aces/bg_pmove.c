@@ -176,6 +176,22 @@ PMoveLocals pmoveLocals;
 #define PM_AUTO_LEVEL_CLIMB .15f
 
 /**
+ * @brief Pm_FlyToward's time, in seconds, to roll most of the way to the wanted bank; its elevator,
+ * as a share of its travel, for each radian the direction lies above the nose; the angles, in
+ * radians, from the direction within which it holds the wings level, and beyond which it banks
+ * toward it; the angle below the nose within which it pushes rather than rolling inverted to pull;
+ * the bank, in degrees, of its turn toward a direction behind its wings; and the share of the
+ * stalling angle short of which it pulls.
+ */
+#define PM_FLY_ROLL .3f
+#define PM_FLY_PULL 4.f
+#define PM_FLY_LEVEL .035f
+#define PM_FLY_BANK .17f
+#define PM_FLY_INVERT 1.f
+#define PM_FLY_HARD_BANK 70.f
+#define PM_FLY_STALL_MARGIN .85f
+
+/**
  * @brief The rate, per second, at which dihedral rolls a sideslipping wing back up.
  */
 #define PM_DIHEDRAL 1.5f
@@ -588,6 +604,53 @@ static void Pm_AutoLevel(const PMoveAircraft *a, PMoveControls *controls, const 
 
   const float ceiling = Clampf((PM_STALL_RECOVERY * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
   controls->elevator = Clampf(-pm->s.velocity.z * PM_AUTO_LEVEL_CLIMB, -1.f, ceiling) * Maxf(0.f, up.z);
+  controls->rudder = 0.f;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(s->viewAngles, &forward, &right, &up);
+
+  const Vec3 dir = Vec3_Normalize(direction);
+  const float dx = Vec3_Dot(dir, forward), dy = Vec3_Dot(dir, right), dz = Vec3_Dot(dir, up);
+  const float error = acosf(Clampf(dx, -1.f, 1.f));
+
+  // far from the direction, the lift is rolled toward it, inverted to pull down into a steep dive;
+  // a little below the nose, it banks only for the direction's side, and pushes for the rest; near
+  // it, the wings come level, so that it is held without wandering
+  const bool below = dz < 0.f && error < PM_FLY_INVERT;
+  const float roll = Degrees(atan2f(-right.z, up.z));
+  const float toward = atan2f(dy, below ? -dz : dz);
+  const float level = -Radians(roll);
+  const float offset = below ? fabsf(atan2f(dy, dx)) : error;
+  const float bank = Clampf((offset - PM_FLY_LEVEL) / (PM_FLY_BANK - PM_FLY_LEVEL), 0.f, 1.f);
+  float rollError = Mixf(level, toward, bank);
+
+  // behind the wings, it turns hard toward the direction's side, or the way it already banks, rather
+  // than looping, which a weak aircraft can not fly over the top
+  if (dx < 0.f) {
+    const float side = fabsf(dy) > .05f ? copysignf(1.f, dy) : (roll < 0.f ? -1.f : 1.f);
+    rollError = Radians(side * PM_FLY_HARD_BANK - roll);
+  }
+
+  controls->aileron = Clampf(Degrees(rollError) / (a->rollRate * PM_FLY_ROLL), -1.f, 1.f);
+
+  // the elevator, short of the stall at the speed, pulls toward the direction as the wings come
+  // round to it, and pushes, more gently, for a direction below the nose
+  const float speed = Vec3_Length(s->velocity);
+  const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(s->origin.z) * speed * speed;
+  const float liftLimit = a->gLimit * a->mass * PM_GRAVITY / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
+  const float alphaUp = Minf(PM_ELEVATOR_STALL * a->stallAngle, liftLimit);
+  const float ceiling = Clampf((PM_FLY_STALL_MARGIN * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
+
+  const float pitchError = dx < 0.f ? error : atan2f(dz, dx);
+  const float aligned = cosf(Clampf(rollError, -(float) M_PI_2, (float) M_PI_2));
+  controls->elevator = Clampf(pitchError * PM_FLY_PULL * aligned, -.6f, ceiling);
+
   controls->rudder = 0.f;
 }
 
