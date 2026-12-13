@@ -185,6 +185,21 @@
               "class": "InstrumentView",
               "caption": "Bombs",
               "instrument": "bombs"
+            },
+            {
+              "class": "InstrumentView",
+              "caption": "Fuel",
+              "instrument": "fuel"
+            },
+            {
+              "class": "InstrumentView",
+              "caption": "RPM",
+              "instrument": "rpm"
+            },
+            {
+              "class": "InstrumentView",
+              "caption": "Engine",
+              "instrument": "temperature"
             }
           ]
         }

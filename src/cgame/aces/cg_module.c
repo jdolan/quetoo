@@ -1170,6 +1170,9 @@ typedef enum {
   INSTRUMENT_ALTITUDE,
   INSTRUMENT_BULLETS,
   INSTRUMENT_BOMBS,
+  INSTRUMENT_FUEL,
+  INSTRUMENT_RPM,
+  INSTRUMENT_TEMPERATURE,
 } Instrument;
 
 static const EnumName instrumentNames[] = MakeEnumNames(
@@ -1177,7 +1180,10 @@ static const EnumName instrumentNames[] = MakeEnumNames(
   MakeEnumAlias(INSTRUMENT_HEADING, heading),
   MakeEnumAlias(INSTRUMENT_ALTITUDE, altitude),
   MakeEnumAlias(INSTRUMENT_BULLETS, bullets),
-  MakeEnumAlias(INSTRUMENT_BOMBS, bombs)
+  MakeEnumAlias(INSTRUMENT_BOMBS, bombs),
+  MakeEnumAlias(INSTRUMENT_FUEL, fuel),
+  MakeEnumAlias(INSTRUMENT_RPM, rpm),
+  MakeEnumAlias(INSTRUMENT_TEMPERATURE, temperature)
 );
 
 typedef struct InstrumentViewInterface InstrumentViewInterface;
@@ -1218,7 +1224,9 @@ static View *InstrumentView_init(View *self) {
 
 /**
  * @brief Reads the instrument: the airspeed in km/h, the compass heading in degrees from north,
- * the altitude in metres, or the bullets or the bombs left.
+ * the altitude in metres, the bullets or the bombs left, the fuel left in litres, the engine's
+ * speed in RPM, or its temperature. The engine's health and the pilot's are never shown: a failing
+ * engine shows in its speed and its heat, and a wounded pilot in how the aircraft answers them.
  */
 static const char *InstrumentView_textForFrame(CounterView *self, const ClientFrame *frame) {
 
@@ -1246,6 +1254,15 @@ static const char *InstrumentView_textForFrame(CounterView *self, const ClientFr
       break;
     case INSTRUMENT_BOMBS:
       snprintf(self->text, sizeof(self->text), "%d", ps->inventory[AMMO_BOMBS]);
+      break;
+    case INSTRUMENT_FUEL:
+      snprintf(self->text, sizeof(self->text), "%d L", ps->inventory[AMMO_FUEL] / 100);
+      break;
+    case INSTRUMENT_RPM:
+      snprintf(self->text, sizeof(self->text), "%d", ps->stats[STAT_ENGINE_RPM]);
+      break;
+    case INSTRUMENT_TEMPERATURE:
+      snprintf(self->text, sizeof(self->text), "%d\u00b0C", (int32_t) lroundf(ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f));
       break;
   }
 
