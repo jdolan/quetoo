@@ -25,7 +25,9 @@
 /**
  * @file
  * @brief Aces flies at the scale of the real world, a unit to a metre. A player flies an aircraft:
- * the mouse is its stick, the movement keys its throttle and rudder, and the camera chases it.
+ * the mouse is its stick, the movement keys its throttle and rudder, and the camera chases it. An
+ * axis bound to `pitch`, `roll`, `yaw` or `throttle`, such as a flight stick's, sets that control
+ * instead.
  */
 
 /**
@@ -149,6 +151,20 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     controls->aileron *= ease;
   }
 
+  const ClientAnalogState *analog = &cgi.client->analog;
+
+  if (analog->bound[ANALOG_PITCH]) {
+    controls->elevator = Clampf(analog->value[ANALOG_PITCH], -1.f, 1.f);
+  }
+
+  if (analog->bound[ANALOG_ROLL]) {
+    controls->aileron = Clampf(analog->value[ANALOG_ROLL], -1.f, 1.f);
+  }
+
+  if (analog->bound[ANALOG_THROTTLE]) {
+    controls->throttle = Clampf(analog->value[ANALOG_THROTTLE], 0.f, 1.f);
+  }
+
   module.time = time;
   module.flying = true;
 
@@ -168,11 +184,20 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
   }
 
   PMoveControls *controls = &module.controls;
+  const ClientAnalogState *analog = &cgi.client->analog;
 
-  const float forward = cmd->forward / (cgi.GetCvarValue("cl_forwardSpeed") * cmd->msec);
-  controls->throttle = Clampf(controls->throttle + forward * CG_THROTTLE_RATE * cmd->msec / 1000.f, 0.f, 1.f);
+  if (analog->bound[ANALOG_THROTTLE]) {
+    controls->throttle = Clampf(analog->value[ANALOG_THROTTLE], 0.f, 1.f);
+  } else {
+    const float forward = cmd->forward / (cgi.GetCvarValue("cl_forwardSpeed") * cmd->msec);
+    controls->throttle = Clampf(controls->throttle + forward * CG_THROTTLE_RATE * cmd->msec / 1000.f, 0.f, 1.f);
+  }
 
-  controls->rudder = Clampf(cmd->right / (cgi.GetCvarValue("cl_rightSpeed") * cmd->msec), -1.f, 1.f);
+  if (analog->bound[ANALOG_YAW]) {
+    controls->rudder = Clampf(analog->value[ANALOG_YAW], -1.f, 1.f);
+  } else {
+    controls->rudder = Clampf(cmd->right / (cgi.GetCvarValue("cl_rightSpeed") * cmd->msec), -1.f, 1.f);
+  }
 
   cmd->forward = cmd->up = 0;
   cmd->right = controls->rudder * PM_CONTROL_RUDDER;
