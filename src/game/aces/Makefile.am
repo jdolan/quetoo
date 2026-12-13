@@ -25,6 +25,7 @@ gamelib_DATA = \
 	game.lst
 
 game_la_SOURCES = \
+	bg_flight.c \
 	bg_item.c \
 	bg_nav.c \
 	bg_pmove.c \

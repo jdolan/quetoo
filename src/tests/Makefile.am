@@ -30,6 +30,7 @@ libtests_la_LIBADD = \
 	$(top_builddir)/src/common/libcommon.la
 
 TESTS = \
+	check_aces \
 	check_archive \
 	check_atlas \
 	check_box \
@@ -55,6 +56,21 @@ TESTS = \
 	check_winding
 
 noinst_PROGRAMS = $(TESTS)
+
+check_aces_SOURCES = \
+	check_aces.c \
+	$(top_srcdir)/src/game/aces/bg_flight.c \
+	$(top_srcdir)/src/game/aces/bg_pmove.c
+check_aces_CFLAGS = \
+	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/game/aces \
+	-I$(top_srcdir)/src/game/common \
+	-fms-extensions \
+	-Wno-microsoft-anon-tag \
+	$(TESTS_CFLAGS)
+check_aces_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
 
 check_archive_SOURCES = \
 	check_archive.c

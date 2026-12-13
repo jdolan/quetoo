@@ -21,14 +21,16 @@
 
 #pragma once
 
-#include "bg_pmove.h"
+#include "g_types.h"
 
 /**
  * @file
- * @brief The controls of an aircraft, which the aces client game writes into each movement
- * command and its flight model reads back. The stick and the throttle travel in the command's
- * angles, which the client sets every frame, so that a command is predicted as soon as it is
- * begun. The rudder travels in its rightward intention.
+ * @brief Aircraft: the spec sheet each is described by, and the coefficients the flight model is
+ * fitted to it with; and the controls of an aircraft, which each movement command carries.
+ * @details The controls travel in the command: the stick and the throttle in its angles, which the
+ * client sets every frame, so that a command is predicted as soon as it is begun; the rudder in
+ * its rightward intention; the mixture in its forward intention; and the radiator and the flaps in
+ * its upward intention, a byte each.
  */
 
 /**
@@ -40,6 +42,42 @@
  * @brief The rightward intention of the rudder fully deflected.
  */
 #define PM_CONTROL_RUDDER 1000.f
+
+/**
+ * @brief The forward intention of the mixture at its richest.
+ */
+#define PM_CONTROL_MIXTURE 30000.f
+
+/**
+ * @brief Gravity, in metres per second squared, which the spec sheets are fitted under.
+ */
+#define PM_GRAVITY 10
+
+/**
+ * @brief The density of air at sea level, kg/m^3.
+ */
+#define PM_AIR_DENSITY 1.225f
+
+/**
+ * @brief The slope of a biplane's lift coefficient, per radian of angle of attack.
+ */
+#define PM_LIFT_SLOPE 5.f
+
+/**
+ * @brief The fraction of the engine's power that its propeller turns into thrust.
+ */
+#define PM_PROPELLER_EFFICIENCY .75f
+
+/**
+ * @brief What the radiator adds, fully open, to the drag coefficient.
+ */
+#define PM_RADIATOR_DRAG .004f
+
+/**
+ * @brief Set by the flight model when the aircraft strikes the world harder than its landing gear
+ * survives, or with a wing or its nose. Cleared as the aircraft enters the world.
+ */
+#define PMF_CRASHED (PMF_GAME << 15)
 
 /**
  * @brief The controls of an aircraft, each a fraction of its travel.
@@ -64,33 +102,263 @@ typedef struct {
    * @brief The throttle, from 0, closed, to 1, open.
    */
   float throttle;
+
+  /**
+   * @brief The radiator's shutters, from 0, closed, to 1, open.
+   */
+  float radiator;
+
+  /**
+   * @brief The mixture, from 0, cut off, to 1, full rich.
+   */
+  float mixture;
+
+  /**
+   * @brief The flaps, from 0, up, to 1, down.
+   */
+  float flaps;
 } PMoveControls;
 
 /**
- * @return The command angles that carry the stick and the throttle of `controls`. A nose up
- * elevator is a negative pitch, as looking up is.
+ * @brief The kinds of engine.
  */
-static inline Vec3 Pm_ControlAngles(const PMoveControls *controls) {
-  return MakeVec3(-controls->elevator * PM_CONTROL_ANGLE,
-                  controls->throttle * PM_CONTROL_ANGLE,
-                  controls->aileron * PM_CONTROL_ANGLE);
-}
+typedef enum {
+  /**
+   * @brief A water-cooled engine, whose radiator's shutters set how hard it is cooled.
+   */
+  PM_ENGINE_INLINE,
+
+  /**
+   * @brief A rotary engine, whose cylinders spin in the air, and which has no radiator.
+   */
+  PM_ENGINE_ROTARY,
+} PMoveEngineType;
 
 /**
- * @return The controls that `cmd` carries.
+ * @brief The parts of an aircraft that an attack may strike.
  */
-static inline PMoveControls Pm_Controls(const PMoveCmd *cmd) {
+typedef enum {
+  PM_ZONE_AIRFRAME,
+  PM_ZONE_ENGINE,
+  PM_ZONE_PILOT,
+  PM_ZONE_ELEVATOR,
+  PM_ZONE_AILERONS,
+  PM_ZONE_RUDDER,
+} PMoveZone;
 
-  // angles travel as 0 to 360, and a stick deflected nose up or left arrives near 360
-  Vec3 angles = cmd->angles;
-  for (int32_t i = 0; i < 3; i++) {
-    angles.xyz[i] = fmodf(angles.xyz[i] + 540.f, 360.f) - 180.f;
-  }
+/**
+ * @brief The guns an aircraft may carry.
+ */
+#define MAX_AIRCRAFT_GUNS 4
 
-  return (PMoveControls) {
-    .elevator = Clampf(-angles.x / PM_CONTROL_ANGLE, -1.f, 1.f),
-    .aileron = Clampf(angles.z / PM_CONTROL_ANGLE, -1.f, 1.f),
-    .rudder = Clampf(cmd->right / PM_CONTROL_RUDDER, -1.f, 1.f),
-    .throttle = Clampf(angles.y / PM_CONTROL_ANGLE, 0.f, 1.f),
-  };
-}
+/**
+ * @brief The boxes an aircraft's parts may be described by.
+ */
+#define MAX_AIRCRAFT_HIT_BOXES 12
+
+/**
+ * @brief An aircraft: the spec sheet the flight model is fitted to, its parts, and the
+ * coefficients solved from it. Its space is that of its model: forward, left and up from its
+ * middle, in metres.
+ */
+typedef struct {
+  /**
+   * @brief Its name, which is its directory under `models/aircraft`, and the player model that
+   * flies it.
+   */
+  const char *name;
+
+  /**
+   * @brief Its mass, in kilograms, loaded.
+   */
+  float mass;
+
+  /**
+   * @brief The area of its wings, in square metres.
+   */
+  float wingArea;
+
+  /**
+   * @brief Its bounds.
+   */
+  Box3 bounds;
+
+  /**
+   * @brief True if it has flaps.
+   */
+  bool flaps;
+
+  /**
+   * @brief Its engine.
+   */
+  PMoveEngineType engine;
+
+  /**
+   * @brief Its engine's rated power, in kilowatts, at sea level.
+   */
+  float power;
+
+  /**
+   * @brief Its engine's speed, in revolutions per minute, at full throttle in level flight at its
+   * maximum speed.
+   */
+  float rpm;
+
+  /**
+   * @brief The fastest its engine turns safely, in revolutions per minute.
+   */
+  float rpmMax;
+
+  /**
+   * @brief The range of its engine's temperature, in degrees Celsius, in which it runs best: its
+   * coolant's, or a rotary's cylinders'.
+   */
+  float temperatureMin, temperatureMax;
+
+  /**
+   * @brief Its fuel, in litres.
+   */
+  float fuel;
+
+  /**
+   * @brief Its stalling speed, in metres per second, power off, at sea level.
+   */
+  float stallSpeed;
+
+  /**
+   * @brief Its maximum speed, in metres per second, in level flight at sea level.
+   */
+  float maxSpeed;
+
+  /**
+   * @brief Its best rate of climb, in metres per second, at sea level.
+   */
+  float climbRate;
+
+  /**
+   * @brief The speed at which it climbs best, in metres per second.
+   */
+  float climbSpeed;
+
+  /**
+   * @brief The speed it must never exceed, in metres per second, beyond which it comes apart.
+   */
+  float vne;
+
+  /**
+   * @brief Its rates of roll, pitch and yaw, in degrees per second, its controls fully deflected
+   * and with the air to move them.
+   */
+  float rollRate, pitchRate, yawRate;
+
+  /**
+   * @brief The load factor it is built to, in g.
+   */
+  float gLimit;
+
+  /**
+   * @brief The rate of descent, in metres per second, that its landing gear survives.
+   */
+  float crashSpeed;
+
+  /**
+   * @brief Its pilot's eyes.
+   */
+  Vec3 eye;
+
+  /**
+   * @brief Its propeller's hub, which it spins about.
+   */
+  Vec3 hub;
+
+  /**
+   * @brief Its guns' muzzles.
+   */
+  Vec3 guns[MAX_AIRCRAFT_GUNS];
+
+  /**
+   * @brief The count of its guns.
+   */
+  int32_t numGuns;
+
+  /**
+   * @brief Its parts, which an attack may strike, each a box and what it is.
+   */
+  Box3 hitBoxes[MAX_AIRCRAFT_HIT_BOXES];
+  PMoveZone hitZones[MAX_AIRCRAFT_HIT_BOXES];
+
+  /**
+   * @brief The count of its parts' boxes.
+   */
+  int32_t numHitBoxes;
+
+  /**
+   * @brief Its maximum lift coefficient, solved from its stalling speed.
+   */
+  float liftMax;
+
+  /**
+   * @brief Its wing's angle of attack, in radians, at which it stalls.
+   */
+  float stallAngle;
+
+  /**
+   * @brief Its drag coefficient at zero lift, and its induced drag factor, solved from its
+   * maximum speed and its climb.
+   */
+  float dragZero, dragInduced;
+} PMoveAircraft;
+
+/**
+ * @return The aircraft at the index, or the first if there is none.
+ */
+const PMoveAircraft *Pm_Aircraft(int32_t index);
+
+/**
+ * @return The index of the aircraft named, or 0, the first, if none is.
+ */
+int32_t Pm_AircraftIndex(const char *name);
+
+/**
+ * @return The count of aircraft.
+ */
+int32_t Pm_NumAircraft(void);
+
+/**
+ * @return The controls that the command carries.
+ */
+PMoveControls Pm_Controls(const PMoveCmd *cmd);
+
+/**
+ * @brief Writes the controls into the command.
+ */
+void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
+
+/**
+ * @return The density of the air at the altitude, in metres, as a fraction of that at sea level.
+ */
+float Pm_AirDensity(float altitude);
+
+/**
+ * @return The mixture the engine runs best on at the altitude, in metres.
+ */
+float Pm_IdealMixture(float altitude);
+
+/**
+ * @return The fraction of the engine's best power that the mixture delivers at the altitude, or
+ * 0 if it is so lean or so rich that the engine stops.
+ */
+float Pm_MixtureEfficiency(float mixture, float altitude);
+
+/**
+ * @return The fraction of its rated power that the engine delivers to the propeller, by its
+ * condition, from `STAT_ENGINE_POWER`, the throttle, the mixture and the altitude.
+ */
+float Pm_EngineOutput(const PMoveControls *controls, float altitude, float condition);
+
+/**
+ * @return The speed, in revolutions per minute, that the engine settles to at the throttle and
+ * the airspeed, the propeller driven by the engine's output and by the air. A dive at full throttle
+ * overspeeds it.
+ */
+float Pm_EngineRpm(const PMoveAircraft *aircraft, bool running, float output, float speed);

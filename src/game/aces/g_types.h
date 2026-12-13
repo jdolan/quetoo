@@ -134,7 +134,47 @@ typedef enum {
   STAT_SPECTATOR,
   STAT_TEAM,
   STAT_TIME,
-  STAT_WEAPON
+  STAT_WEAPON,
+
+  /**
+   * @brief The aircraft the client flies, its index in the aircraft table.
+   */
+  STAT_AIRCRAFT,
+
+  /**
+   * @brief The fraction, in thousandths, of its rated power that the engine can deliver as it is:
+   * worn, hot or cold, or out of fuel. The throttle, the mixture and the altitude are the flight
+   * model's own.
+   */
+  STAT_ENGINE_POWER,
+
+  /**
+   * @brief The engine's health, in thousandths: what wear and damage have left of its peak power.
+   */
+  STAT_ENGINE_HEALTH,
+
+  /**
+   * @brief The engine's speed, in revolutions per minute.
+   */
+  STAT_ENGINE_RPM,
+
+  /**
+   * @brief The engine's temperature, in tenths of a degree Celsius: its coolant's, or a rotary's
+   * cylinders'.
+   */
+  STAT_ENGINE_TEMPERATURE,
+
+  /**
+   * @brief Nonzero while the engine burns.
+   */
+  STAT_ENGINE_FIRE,
+
+  /**
+   * @brief The health of the control surfaces, in thousandths: none is shot away.
+   */
+  STAT_ELEVATOR,
+  STAT_AILERONS,
+  STAT_RUDDER,
 } GameStat;
 
 /**

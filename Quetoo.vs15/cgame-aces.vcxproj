@@ -27,6 +27,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\src\game\aces\bg_item.c" />
+    <ClCompile Include="..\src\game\aces\bg_flight.c" />
     <ClCompile Include="..\src\game\aces\bg_pmove.c" />
     <ClCompile Include="..\src\game\common\bg_nav.c" />
     <ClCompile Include="..\src\cgame\aces\cg_module.c" />

@@ -108,66 +108,64 @@ PMove *pm;
 PMoveLocals pmoveLocals;
 
 /**
- * @brief The airframe of a SPAD VII: its mass, wing and engine, and how it answers its controls.
+ * @brief The rate, per second, at which the nose turns to the angle of attack the elevator holds it
+ * at, or into the airflow.
  */
-static const struct {
-  float mass; // kg
-  float wingArea; // m^2
-  float power; // W delivered to the air by the propeller, at 80% of the engine's 112 kW
-  float thrustSpeed; // m/s, below which thrust no longer grows as the aircraft slows
-  float liftSlope; // per radian of angle of attack
-  float stallAngle; // radians
-  float dragZeroLift; // the drag coefficient of the airframe, its wires and struts
-  float dragInduced; // the drag coefficient per lift coefficient squared, 1 / (pi * e * AR)
-  float dragStalled; // the drag coefficient per sin^2 of angle of attack, when stalled
-  float sideSlope; // the side force coefficient per radian of sideslip
-  float pitchRate, rollRate, yawRate; // radians per second, the controls fully deflected
-  float stability; // per second, the rate at which the nose turns into the airflow
-  float dihedral; // per second, the rate at which a sideslip rolls the wing into it back up
-  float trimAngle; // radians, the angle of attack the airflow holds the nose at, hands off
-  float controlSpeed; // m/s, at and above which the controls have their full authority
-  float launchSpeed; // m/s, at which the aircraft enters the world
-  float groundFriction; // m/s^2, sliding on the ground
-} airframe = {
-  .mass = 705.f,
-  .wingArea = 17.85f,
-  .power = 90000.f,
-  .thrustSpeed = 25.f,
-  .liftSlope = 4.5f,
-  .stallAngle = .26f,
-  .dragZeroLift = .048f,
-  .dragInduced = .134f,
-  .dragStalled = 1.2f,
-  .sideSlope = 1.f,
-  .pitchRate = 1.2f,
-  .rollRate = 2.6f,
-  .yawRate = .6f,
-  .stability = 5.f,
-  .dihedral = 4.f,
-  .trimAngle = .07f,
-  .controlSpeed = 35.f,
-  .launchSpeed = 45.f,
-  .groundFriction = 3.f,
-};
+#define PM_STABILITY 6.f
 
 /**
- * @brief The density of air at sea level, kg/m^3.
+ * @brief The angle of attack, in radians, at which the tailplane holds the nose, hands off.
  */
-#define PM_AIR_DENSITY 1.225f
+#define PM_TRIM_ANGLE .07f
+
+/**
+ * @brief The rate, per second, at which dihedral rolls a sideslipping wing back up.
+ */
+#define PM_DIHEDRAL 4.f
+
+/**
+ * @brief The side force coefficient, per radian of sideslip.
+ */
+#define PM_SIDE_SLOPE 1.f
+
+/**
+ * @brief The drag coefficient per sin^2 of the angle of attack of a stalled wing.
+ */
+#define PM_STALL_DRAG 1.2f
+
+/**
+ * @brief What the flaps add, fully down, to the lift and the drag coefficients.
+ */
+#define PM_FLAPS_LIFT .45f
+#define PM_FLAPS_DRAG .03f
+
+/**
+ * @brief The deceleration, in metres per second squared, of an aircraft rolling on the ground.
+ */
+#define PM_GROUND_FRICTION 3.f
+
+/**
+ * @return The statistic, in thousandths, as a fraction, or `fallback` if the move has none.
+ */
+static float Pm_Stat(int32_t stat, float fallback) {
+  return pm->stats ? pm->stats[stat] / 1000.f : fallback;
+}
 
 /**
  * @return The lift coefficient at the angle of attack. Past the stall the wing loses much of its
  * lift at once, and the rest as the angle grows.
  */
-static float Pm_LiftCoefficient(float alpha) {
+static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps) {
 
-  const float a = fabsf(alpha);
-  if (a <= airframe.stallAngle) {
-    return airframe.liftSlope * alpha;
+  const float angle = fabsf(alpha);
+  const float extra = flaps * PM_FLAPS_LIFT;
+
+  if (angle <= a->stallAngle) {
+    return PM_LIFT_SLOPE * alpha + extra;
   }
 
-  const float stalled = .6f * airframe.liftSlope * airframe.stallAngle * cosf(a - airframe.stallAngle);
-  return copysignf(Maxf(0.f, stalled), alpha);
+  const float stalled = .6f * a->liftMax * cosf(angle - a->stallAngle);
+  return copysignf(Maxf(0.f, stalled), alpha) + .5f * extra;
 }
 
 /**
@@ -200,10 +198,28 @@ static Vec3 Pm_Angles(const Vec3 forward, const Vec3 right, const Vec3 up) {
 }
 
 /**
- * @brief Moves the aircraft along its velocity, sliding along what it strikes, and slowing as it
- * slides along the ground.
+ * @return True if striking a surface of the normal at the speed, with the aircraft as it is, wrecks
+ * it: anything but a landing, wings level and nose up, on gear that takes the descent.
  */
-static void Pm_FlightClipMove(void) {
+static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) {
+
+  if (impact > a->crashSpeed) {
+    return true;
+  }
+
+  if (normal.z > .7f) {
+    const Vec3 angles = pm->s.viewAngles;
+    return fabsf(angles.z) > 30.f || angles.x > 15.f;
+  }
+
+  return false;
+}
+
+/**
+ * @brief Moves the aircraft along its velocity, sliding along what it strikes, slowing as it rolls
+ * on the ground, and wrecked if it strikes it badly.
+ */
+static void Pm_FlightClipMove(const PMoveAircraft *a) {
 
   float time = pmoveLocals.time;
 
@@ -230,12 +246,23 @@ static void Pm_FlightClipMove(void) {
     time -= time * trace.fraction;
 
     const Vec3 normal = trace.plane.normal;
-    pm->s.velocity = Vec3_Subtract(pm->s.velocity, Vec3_Scale(normal, Minf(0.f, Vec3_Dot(pm->s.velocity, normal)) * 1.001f));
+    const float impact = -Vec3_Dot(pm->s.velocity, normal);
+
+    if (!(pm->s.flags & PMF_CRASHED) && Pm_Crashes(a, normal, impact)) {
+      pm->s.flags |= PMF_CRASHED;
+    }
+
+    if (pm->s.flags & PMF_CRASHED) {
+      pm->s.velocity = Vec3_Zero();
+      return;
+    }
+
+    pm->s.velocity = Vec3_Fmaf(pm->s.velocity, Maxf(0.f, impact) * 1.001f, normal);
 
     if (normal.z > .7f) {
       const float speed = Vec3_Length(pm->s.velocity);
       if (speed > 0.f) {
-        const float slowed = Maxf(0.f, speed - airframe.groundFriction * pmoveLocals.time);
+        const float slowed = Maxf(0.f, speed - PM_GROUND_FRICTION * pmoveLocals.time);
         pm->s.velocity = Vec3_Scale(pm->s.velocity, slowed / speed);
       }
     }
@@ -243,16 +270,21 @@ static void Pm_FlightClipMove(void) {
 }
 
 /**
- * @brief Flies the aircraft. The controls turn it, at rates that grow with the air flowing over
- * them, while the airflow turns its nose into the wind. Thrust, lift, drag and gravity then
- * accelerate it.
- * @details The orientation is the movement's own, in its view angles, and is not the command's:
- * the command carries the controls. It is turned as axes, so that the aircraft may loop and roll
- * through any angle, and stored back as Euler angles.
+ * @brief Flies the aircraft by its spec sheet: thrust, lift, drag and gravity accelerate it, and
+ * its controls turn it, at rates that grow with the air flowing over them.
+ * @details The elevator holds the nose at an angle of attack: up to the stall, or to the angle at
+ * which the wing pulls the aircraft's g limit, whichever comes first, so that it may be stalled at
+ * low speed but not broken at high speed. A stalled wing loses most of its lift, and its controls
+ * most of their effect, so that the nose drops. Below about seven tenths of its stalling speed, its
+ * controls do nothing at all, and they have their full effect from its stalling speed. A control surface shot away, by its statistic, does nothing either.
+ *
+ * The orientation is the movement's own, in its view angles, and is not the command's: the command
+ * carries the controls. It is turned as axes, so that the aircraft may loop and roll through any
+ * angle, and stored back as Euler angles.
  */
 static void Pm_FlightMove(void) {
 
-  const PMoveControls controls = pm->s.type == PM_DEAD ? (PMoveControls) { 0 } : Pm_Controls(&pm->cmd);
+  const PMoveAircraft *a = Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
   const float dt = pmoveLocals.time;
 
   Vec3 forward, right, up;
@@ -260,27 +292,91 @@ static void Pm_FlightMove(void) {
 
   // a new arrival enters the world in flight
   if (pm->s.flags & PMF_TIME_TELEPORT) {
-    pm->s.velocity = Vec3_Scale(forward, airframe.launchSpeed);
-    pm->s.flags &= ~PMF_TIME_MASK;
+    pm->s.velocity = Vec3_Scale(forward, .85f * a->maxSpeed);
+    pm->s.flags &= ~(PMF_TIME_MASK | PMF_CRASHED);
     pm->s.time = 0;
   }
 
+  pm->s.viewOffset = Vec3_Add(Vec3_Add(Vec3_Scale(forward, a->eye.x), Vec3_Scale(right, -a->eye.y)), Vec3_Scale(up, a->eye.z));
+
+  // a wreck falls, and stops where it lands
+  if (pm->s.flags & PMF_CRASHED) {
+    pm->s.velocity = MakeVec3(0.f, 0.f, pm->s.velocity.z - pm->s.params.gravity * dt);
+    Pm_FlightClipMove(a);
+    return;
+  }
+
+  const PMoveControls controls = pm->s.type == PM_DEAD ? (PMoveControls) { 0 } : Pm_Controls(&pm->cmd);
+
+  const float altitude = pm->s.origin.z;
+  const float density = PM_AIR_DENSITY * Pm_AirDensity(altitude);
+
   const Vec3 velocity = pm->s.velocity;
   const float speed = Vec3_Length(velocity);
-  const float pressure = .5f * PM_AIR_DENSITY * speed * speed;
+  const float pressure = .5f * density * speed * speed;
 
+  // the air acts on the controls, as on the wing, by its pressure; the stall comes at that of the
+  // stalling speed at sea level, at any altitude
+  const float stallPressure = .5f * PM_AIR_DENSITY * a->stallSpeed * a->stallSpeed;
+  const float airflow = Minf(1.f, pressure / stallPressure);
+  const float authority = Clampf((pressure - .5f * stallPressure) / (.5f * stallPressure), 0.f, 1.f);
+
+  Vec3 dir = forward;
   float alpha = 0.f, beta = 0.f;
   if (speed > 1.f) {
+    dir = Vec3_Scale(velocity, 1.f / speed);
     alpha = atan2f(-Vec3_Dot(velocity, up), Vec3_Dot(velocity, forward));
     beta = atan2f(Vec3_Dot(velocity, right), Vec3_Dot(velocity, forward));
   }
 
-  const float controlPressure = .5f * PM_AIR_DENSITY * airframe.controlSpeed * airframe.controlSpeed;
-  const float authority = Minf(1.f, pressure / controlPressure);
+  const bool stalled = fabsf(alpha) > a->stallAngle;
+  const float flaps = a->flaps ? controls.flaps : 0.f;
+  const float radiator = a->engine == PM_ENGINE_INLINE ? controls.radiator : 0.f;
 
-  const float pitchRate = (controls.elevator * airframe.pitchRate - (alpha - airframe.trimAngle) * airframe.stability) * authority;
-  const float yawRate = (controls.rudder * airframe.yawRate + beta * airframe.stability) * authority;
-  const float rollRate = (controls.aileron * airframe.rollRate - beta * airframe.dihedral) * authority;
+  const float weight = a->mass * pm->s.params.gravity;
+  Vec3 force = MakeVec3(0.f, 0.f, -weight);
+
+  const float output = Pm_EngineOutput(&controls, altitude, Pm_Stat(STAT_ENGINE_POWER, 1.f));
+  const float thrust = PM_PROPELLER_EFFICIENCY * a->power * 1000.f * output / Maxf(speed, a->stallSpeed);
+  force = Vec3_Fmaf(force, thrust, forward);
+
+  Vec3 liftDir = up;
+  if (speed > 1.f) {
+    const float lift = Pm_LiftCoefficient(a, alpha, flaps);
+
+    liftDir = Vec3_Normalize(Vec3_Subtract(up, Vec3_Scale(dir, Vec3_Dot(up, dir))));
+    force = Vec3_Fmaf(force, pressure * a->wingArea * lift, liftDir);
+
+    const Vec3 sideDir = Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir))));
+    force = Vec3_Fmaf(force, -pressure * a->wingArea * PM_SIDE_SLOPE * beta, sideDir);
+
+    float drag = a->dragZero + a->dragInduced * lift * lift + flaps * PM_FLAPS_DRAG + radiator * PM_RADIATOR_DRAG;
+    if (stalled) {
+      drag += PM_STALL_DRAG * sinf(alpha) * sinf(alpha);
+    }
+    force = Vec3_Fmaf(force, -pressure * a->wingArea * drag, dir);
+  }
+
+  // the rate at which the flight path turns, nose up, which the nose follows
+  const float pathRate = speed > 1.f ? Vec3_Dot(force, liftDir) / (a->mass * speed) : 0.f;
+
+  // the angles of attack at which the wing stalls, or pulls the g limit, nose up and nose down
+  const float liftLimit = a->gLimit * weight / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
+  const float alphaUp = Minf(1.1f * a->stallAngle, liftLimit);
+  const float alphaDown = -Minf(.6f * a->stallAngle, .5f * liftLimit);
+
+  const float stall = stalled ? .4f : 1.f;
+
+  const float elevator = controls.elevator * authority * stall * Pm_Stat(STAT_ELEVATOR, 1.f);
+  const float aileron = controls.aileron * authority * stall * Pm_Stat(STAT_AILERONS, 1.f);
+  const float rudder = controls.rudder * authority * Pm_Stat(STAT_RUDDER, 1.f);
+
+  const float alphaCommand = PM_TRIM_ANGLE + elevator * (elevator > 0.f ? alphaUp - PM_TRIM_ANGLE : PM_TRIM_ANGLE - alphaDown);
+
+  const float pitchMax = Radians(a->pitchRate);
+  const float pitchRate = airflow * (pathRate + Clampf((alphaCommand - alpha) * PM_STABILITY, -pitchMax, pitchMax));
+  const float yawRate = airflow * beta * PM_STABILITY + rudder * Radians(a->yawRate);
+  const float rollRate = aileron * Radians(a->rollRate) - airflow * beta * PM_DIHEDRAL;
 
   // pitching up turns about right, yawing right about down, and rolling right about forward
   const Vec3 rotation = Vec3_Add(Vec3_Add(Vec3_Scale(right, pitchRate), Vec3_Scale(up, -yawRate)), Vec3_Scale(forward, rollRate));
@@ -299,36 +395,9 @@ static void Pm_FlightMove(void) {
   pm->s.viewAngles = Pm_Angles(forward, right, up);
   pm->angles = pm->s.viewAngles;
 
-  const float gravity = pm->s.params.gravity;
+  pm->s.velocity = Vec3_Fmaf(velocity, dt / a->mass, force);
 
-  Vec3 force = MakeVec3(0.f, 0.f, -gravity * airframe.mass);
-
-  const float thrust = controls.throttle * airframe.power / Maxf(speed, airframe.thrustSpeed);
-  force = Vec3_Fmaf(force, thrust, forward);
-
-  if (speed > 1.f) {
-    const Vec3 dir = Vec3_Scale(velocity, 1.f / speed);
-
-    const float lift = Pm_LiftCoefficient(alpha);
-    const Vec3 liftDir = Vec3_Normalize(Vec3_Subtract(up, Vec3_Scale(dir, Vec3_Dot(up, dir))));
-    force = Vec3_Fmaf(force, pressure * airframe.wingArea * lift, liftDir);
-
-    const Vec3 sideDir = Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir))));
-    force = Vec3_Fmaf(force, -pressure * airframe.wingArea * airframe.sideSlope * beta, sideDir);
-
-    float drag = airframe.dragZeroLift + airframe.dragInduced * lift * lift;
-    if (fabsf(alpha) > airframe.stallAngle) {
-      drag += airframe.dragStalled * sinf(alpha) * sinf(alpha);
-    }
-    force = Vec3_Fmaf(force, -pressure * airframe.wingArea * drag, dir);
-  }
-
-  pm->s.velocity = Vec3_Fmaf(velocity, dt / airframe.mass, force);
-
-  // the pilot sits behind and above the middle of the aircraft
-  pm->s.viewOffset = Vec3_Add(Vec3_Scale(forward, -.8f), Vec3_Scale(up, .9f));
-
-  Pm_FlightClipMove();
+  Pm_FlightClipMove(a);
 }
 
 /**

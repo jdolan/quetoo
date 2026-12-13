@@ -267,6 +267,7 @@
 		AC814FDD1291470DA9883B6C /* ChatView.c in Sources */ = {isa = PBXBuildFile; fileRef = 2EA8B25732BD4FBCA2BCECC4 /* ChatView.c */; };
 		ACE500000000000000000011 /* game.lst in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000005 /* game.lst */; };
 		ACE500000000000000000013 /* bg_item.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000002 /* bg_item.c */; };
+		ACE5D8000000000000000002 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
 		ACE500000000000000000014 /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
 		ACE50000000000000000001A /* g_ai_combat.c in Sources */ = {isa = PBXBuildFile; fileRef = C81D850BEE668DE6AAC93A05 /* g_ai_combat.c */; };
 		ACE50000000000000000001B /* g_ai_goal.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F127BDA2AE003D56AC /* g_ai_goal.c */; };
@@ -421,6 +422,7 @@
 		ACE5000000000000000000B8 /* MapshotThumbnailView.c in Sources */ = {isa = PBXBuildFile; fileRef = 2ED568F0033A530D0DF9F821 /* MapshotThumbnailView.c */; };
 		ACE5000000000000000000B9 /* UpdateViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAD8FB82F93A4990087A850 /* UpdateViewController.c */; };
 		ACE5000000000000000000BA /* bg_item.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000002 /* bg_item.c */; };
+		ACE5D8000000000000000003 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
 		ACE5000000000000000000BB /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
 		ACE5000000000000000000BC /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
 		ACE5000000000000000000C2 /* cg_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D55E1C5C58C300CD0B13 /* cg_client.c */; };
@@ -2745,6 +2747,7 @@
 		ACE500000000000000000001 /* bg_item.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_item.h; sourceTree = "<group>"; };
 		ACE5D4000000000000000001 /* bg_flight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_flight.h; sourceTree = "<group>"; };
 		ACE500000000000000000002 /* bg_item.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_item.c; sourceTree = "<group>"; };
+		ACE5D8000000000000000001 /* bg_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_flight.c; sourceTree = "<group>"; };
 		ACE5D2000000000000000001 /* bg_pmove.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_pmove.c; sourceTree = "<group>"; };
 		ACE500000000000000000003 /* g_module.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_module.c; sourceTree = "<group>"; };
 		ACE500000000000000000004 /* g_types.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_types.h; sourceTree = "<group>"; };
@@ -4325,6 +4328,7 @@
 				ACE5D4000000000000000001 /* bg_flight.h */,
 				ACE500000000000000000001 /* bg_item.h */,
 				ACE500000000000000000002 /* bg_item.c */,
+				ACE5D8000000000000000001 /* bg_flight.c */,
 				ACE5D2000000000000000001 /* bg_pmove.c */,
 				ACE500000000000000000003 /* g_module.c */,
 				ACE500000000000000000004 /* g_types.h */,
@@ -7574,6 +7578,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ACE500000000000000000013 /* bg_item.c in Sources */,
+				ACE5D8000000000000000002 /* bg_flight.c in Sources */,
 				ACE500000000000000000014 /* bg_pmove.c in Sources */,
 				ACE50000000000000000001A /* g_ai_combat.c in Sources */,
 				ACE50000000000000000001B /* g_ai_goal.c in Sources */,
@@ -7700,6 +7705,7 @@
 				ACE5000000000000000000B8 /* MapshotThumbnailView.c in Sources */,
 				ACE5000000000000000000B9 /* UpdateViewController.c in Sources */,
 				ACE5000000000000000000BA /* bg_item.c in Sources */,
+				ACE5D8000000000000000003 /* bg_flight.c in Sources */,
 				ACE5000000000000000000BB /* bg_pmove.c in Sources */,
 				ACE5000000000000000000BC /* bg_nav.c in Sources */,
 				ACE5000000000000000000C2 /* cg_client.c in Sources */,

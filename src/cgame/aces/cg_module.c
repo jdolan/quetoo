@@ -26,37 +26,20 @@
  * @file
  * @brief Aces flies at the scale of the real world, a unit to a metre. A player flies an aircraft:
  * the mouse is its stick, the movement keys its throttle and rudder, and the camera chases it. An
- * axis bound to `pitch`, `roll`, `yaw` or `throttle`, such as a flight stick's, sets that control
- * instead.
+ * axis bound to `pitch`, `roll`, `yaw`, `throttle`, `radiator`, `mixture` or `flaps`, such as a
+ * flight stick's, sets that control instead. Unbound, the mixture follows the altitude, the radiator
+ * keeps the engine at its best temperature, and the flaps stay up.
  */
 
 /**
- * @brief An aircraft that players may fly, which their player model names.
+ * @brief The aircraft that may be drawn.
  */
-typedef struct {
-  /**
-   * @brief The aircraft's name, which is its directory under `models/aircraft`.
-   */
-  const char *name;
-
-  /**
-   * @brief The propeller's hub, in the aircraft's space: forward, left and up, in metres.
-   */
-  Vec3 hub;
-
-  /**
-   * @brief The airframe and the propeller, which spins about its hub.
-   */
-  const RenderModel *model, *propeller;
-} CGameAircraft;
+#define CG_MAX_AIRCRAFT 8
 
 /**
- * @brief The aircraft, the first of which flies for a player whose model is none of them.
+ * @brief Each aircraft's airframe and propeller, which spins about its hub.
  */
-static CGameAircraft aircraft[] = {
-  { .name = "spad7", .hub = { { 2.953f, 0.f, .129f } } },
-  { .name = "dr1", .hub = { { 2.834f, .003f, .073f } } },
-};
+static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT], *propellerModels[CG_MAX_AIRCRAFT];
 
 /**
  * @brief The rate at which the throttle opens and closes, in its travel per second.
@@ -88,12 +71,14 @@ static struct {
 static bool installed;
 
 /**
- * @brief The controls, which persist from command to command as a stick and throttle do, and
- * the angles last written to the client, from which the mouse moved since.
+ * @brief The controls, which persist from command to command as a stick and throttle do; the
+ * angles last written to the client, from which the mouse moved since; and the intentions last
+ * written to the command, which the keys add to.
  */
 static struct {
   PMoveControls controls;
   Vec3 angles;
+  int16_t forward, right;
   uint32_t time;
   bool flying;
 } module = {
@@ -105,6 +90,51 @@ static struct {
  */
 static bool Cg_IsFlying(void) {
   return cgi.client->frame.ps.pmState.type == PM_NORMAL && !cgi.client->demoServer;
+}
+
+/**
+ * @brief Sets the radiator, the mixture and the flaps, by the axes bound to them, or else for the
+ * pilot: the mixture to the altitude's, the radiator to hold the engine in the middle of its range,
+ * and the flaps up.
+ */
+static void Cg_SetLevers(PMoveControls *controls) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+  const ClientAnalogState *analog = &cgi.client->analog;
+
+  const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
+
+  if (analog->bound[ANALOG_MIXTURE]) {
+    controls->mixture = Clampf(analog->value[ANALOG_MIXTURE], 0.f, 1.f);
+  } else {
+    controls->mixture = Pm_IdealMixture(cgi.client->predictedState.view.origin.z);
+  }
+
+  if (analog->bound[ANALOG_RADIATOR]) {
+    controls->radiator = Clampf(analog->value[ANALOG_RADIATOR], 0.f, 1.f);
+  } else {
+    const float temperature = ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f;
+    const float middle = .5f * (a->temperatureMin + a->temperatureMax);
+    controls->radiator = Clampf(.5f + 2.f * (temperature - middle) / (a->temperatureMax - a->temperatureMin), 0.f, 1.f);
+  }
+
+  if (analog->bound[ANALOG_FLAPS]) {
+    controls->flaps = Clampf(analog->value[ANALOG_FLAPS], 0.f, 1.f);
+  } else {
+    controls->flaps = 0.f;
+  }
+}
+
+/**
+ * @brief Writes the controls into the command, and remembers the intentions written, which the
+ * keys add to as the command is sent.
+ */
+static void Cg_EncodeControls(PMoveCmd *cmd) {
+
+  Pm_EncodeControls(&module.controls, cmd);
+
+  module.forward = cmd->forward;
+  module.right = cmd->right;
 }
 
 /**
@@ -165,15 +195,25 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     controls->throttle = Clampf(analog->value[ANALOG_THROTTLE], 0.f, 1.f);
   }
 
+  if (analog->bound[ANALOG_YAW]) {
+    controls->rudder = Clampf(analog->value[ANALOG_YAW], -1.f, 1.f);
+  }
+
+  Cg_SetLevers(controls);
+
   module.time = time;
   module.flying = true;
 
-  module.angles = cgi.client->angles = Pm_ControlAngles(controls);
+  // the command is predicted as it is begun, so it carries every control from the first
+  Cg_EncodeControls(cmd);
+
+  module.angles = cgi.client->angles = cmd->angles;
 }
 
 /**
  * @brief Opens and closes the throttle as forward and back are held, and sets the rudder by left
- * and right, which travel as fractions of their key's travel this command.
+ * and right. The keys add to the intentions written to the command, and travel as fractions of
+ * their travel this command.
  */
 static void Cg_Move_Aces(PMoveCmd *cmd) {
 
@@ -186,48 +226,46 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
   PMoveControls *controls = &module.controls;
   const ClientAnalogState *analog = &cgi.client->analog;
 
-  if (analog->bound[ANALOG_THROTTLE]) {
-    controls->throttle = Clampf(analog->value[ANALOG_THROTTLE], 0.f, 1.f);
-  } else {
-    const float forward = cmd->forward / (cgi.GetCvarValue("cl_forwardSpeed") * cmd->msec);
+  const float forward = (cmd->forward - module.forward) / (cgi.GetCvarValue("cl_forwardSpeed") * cmd->msec);
+  const float right = (cmd->right - module.right) / (cgi.GetCvarValue("cl_rightSpeed") * cmd->msec);
+
+  if (!analog->bound[ANALOG_THROTTLE]) {
     controls->throttle = Clampf(controls->throttle + forward * CG_THROTTLE_RATE * cmd->msec / 1000.f, 0.f, 1.f);
   }
 
-  if (analog->bound[ANALOG_YAW]) {
-    controls->rudder = Clampf(analog->value[ANALOG_YAW], -1.f, 1.f);
-  } else {
-    controls->rudder = Clampf(cmd->right / (cgi.GetCvarValue("cl_rightSpeed") * cmd->msec), -1.f, 1.f);
+  if (!analog->bound[ANALOG_YAW]) {
+    controls->rudder = Clampf(right, -1.f, 1.f);
   }
 
-  cmd->forward = cmd->up = 0;
-  cmd->right = controls->rudder * PM_CONTROL_RUDDER;
-  cmd->angles = Pm_ControlAngles(controls);
+  Cg_SetLevers(controls);
+  Cg_EncodeControls(cmd);
 }
 
 /**
  * @return The aircraft that the entity's player flies, by the model their info names.
  */
-static const CGameAircraft *Cg_Aircraft(const ClientEntity *ent) {
+static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
 
   const CGameClientInfo *ci = Cg_ClientInfo(ent);
 
   // the info is the team, the name and the model/skin, separated by backslashes
-  const char *model = ci->info;
-  for (int32_t i = 0; i < 2 && model; i++) {
-    model = strchr(model, '\\');
-    model = model ? model + 1 : NULL;
+  const char *info = ci->info;
+  for (int32_t i = 0; i < 2 && info; i++) {
+    info = strchr(info, '\\');
+    info = info ? info + 1 : NULL;
   }
 
-  if (model) {
-    for (size_t i = 0; i < lengthof(aircraft); i++) {
-      const size_t len = strlen(aircraft[i].name);
-      if (!strncmp(model, aircraft[i].name, len) && model[len] == '/') {
-        return &aircraft[i];
-      }
+  char model[MAX_QPATH] = "";
+  if (info) {
+    Str_Copy(model, info, sizeof(model));
+
+    char *slash = Str_FindChar(model, '/');
+    if (slash) {
+      *slash = '\0';
     }
   }
 
-  return &aircraft[0];
+  return Pm_AircraftIndex(model);
 }
 
 /**
@@ -241,14 +279,19 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     return;
   }
 
-  const CGameAircraft *a = Cg_Aircraft(ent);
-  if (!a->model) {
+  const int32_t index = Cg_AircraftIndex(ent);
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  if (!aircraftModels[index]) {
     return;
   }
 
+  // the propeller turns at the engine's speed, which we know only for our own
+  float rpm = CG_PROPELLER_SPEED / 6.f;
+
   RenderEntity e = {
     .id = ent,
-    .model = a->model,
+    .model = aircraftModels[index],
     .origin = ent->origin,
     .angles = ent->angles,
     .scale = 1.f,
@@ -263,6 +306,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     e.origin = pr->view.origin;
     e.angles = pr->view.angles;
 
+    rpm = cgi.client->frame.ps.stats[STAT_ENGINE_RPM];
+
     if (Cg_ViewIsSelf()) {
       e.effects |= EF_SELF | EF_NO_DRAW;
     }
@@ -270,15 +315,16 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   cgi.AddEntity(cgi.view, &e);
 
-  if (a->propeller) {
+  if (propellerModels[index]) {
     Vec3 forward, right, up;
     Vec3_Vectors(e.angles, &forward, &right, &up);
 
-    e.model = a->propeller;
+    e.model = propellerModels[index];
     e.origin = Vec3_Fmaf(e.origin, a->hub.x, forward);
     e.origin = Vec3_Fmaf(e.origin, -a->hub.y, right);
     e.origin = Vec3_Fmaf(e.origin, a->hub.z, up);
-    e.angles.z += fmodf(cgi.client->unclampedTime * CG_PROPELLER_SPEED / 1000.f, 360.f);
+
+    e.angles.z += fmodf(cgi.client->unclampedTime / 1000.f * rpm * 6.f, 360.f);
 
     cgi.AddEntity(cgi.view, &e);
   }
@@ -291,15 +337,17 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   previous.MediaDidLoad();
 
-  for (size_t i = 0; i < lengthof(aircraft); i++) {
-    CGameAircraft *a = &aircraft[i];
+  assert(Pm_NumAircraft() <= CG_MAX_AIRCRAFT);
 
-    a->model = cgi.LoadModel(va("models/aircraft/%s/%s.obj", a->name, a->name));
-    if (!a->model) {
-      Cg_Warn("Failed to load aircraft %s\n", a->name);
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const char *name = Pm_Aircraft(i)->name;
+
+    aircraftModels[i] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", name, name));
+    if (!aircraftModels[i]) {
+      Cg_Warn("Failed to load aircraft %s\n", name);
     }
 
-    a->propeller = cgi.LoadModel(va("models/aircraft/%s/propeller.obj", a->name));
+    propellerModels[i] = cgi.LoadModel(va("models/aircraft/%s/propeller.obj", name));
   }
 }
 
