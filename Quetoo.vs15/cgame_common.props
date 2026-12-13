@@ -105,6 +105,10 @@
     <ClInclude Include="..\src\cgame\common\ui\controls\CrosshairHudViewController.h" />
     <ClCompile Include="..\src\cgame\common\ui\controls\CrosshairPreviewView.c" />
     <ClInclude Include="..\src\cgame\common\ui\controls\CrosshairPreviewView.h" />
+    <ClCompile Include="..\src\cgame\common\ui\controls\JoystickAxisView.c" />
+    <ClInclude Include="..\src\cgame\common\ui\controls\JoystickAxisView.h" />
+    <ClCompile Include="..\src\cgame\common\ui\controls\JoystickViewController.c" />
+    <ClInclude Include="..\src\cgame\common\ui\controls\JoystickViewController.h" />
     <ClCompile Include="..\src\cgame\common\ui\controls\MovementCombatViewController.c" />
     <ClInclude Include="..\src\cgame\common\ui\controls\MovementCombatViewController.h" />
     <ClCompile Include="..\src\cgame\common\ui\editor\EditorViewController.c" />

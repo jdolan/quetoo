@@ -1,0 +1,45 @@
+{
+  "identifier": "Joysticks",
+  "classNames": [
+    "joysticks"
+  ],
+  "subviews": [
+    {
+      "class": "StackView",
+      "classNames": [
+        "container"
+      ],
+      "subviews": [
+        {
+          "class": "Box",
+          "label": {
+            "text": {
+              "text": "Axes"
+            }
+          },
+          "contentView": {
+            "identifier": "axes"
+          }
+        },
+        {
+          "class": "Box",
+          "label": {
+            "text": {
+              "text": "Buttons"
+            }
+          },
+          "contentView": {
+            "subviews": [
+              {
+                "class": "Label",
+                "text": {
+                  "text": "Bind buttons and switches in the other tabs, as you bind keys: they read as Joy 1 Button 1, Pad a, and so on."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

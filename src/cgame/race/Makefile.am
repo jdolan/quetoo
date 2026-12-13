@@ -109,6 +109,8 @@ cgame_la_SOURCES = \
 	ui/controls/ControlsViewController.c \
 	ui/controls/CrosshairHudViewController.c \
 	ui/controls/CrosshairPreviewView.c \
+	ui/controls/JoystickAxisView.c \
+	ui/controls/JoystickViewController.c \
 	ui/controls/MovementCombatViewController.c \
 	ui/editor/EditorViewController.c \
 	ui/editor/EntityView.c \

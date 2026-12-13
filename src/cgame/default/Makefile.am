@@ -80,6 +80,8 @@ cguicontrols_DATA = \
 	$(CGUI_DIR)/controls/ControlsViewController.json \
 	$(CGUI_DIR)/controls/CrosshairHudViewController.css \
 	$(CGUI_DIR)/controls/CrosshairHudViewController.json \
+	$(CGUI_DIR)/controls/JoystickViewController.css \
+	$(CGUI_DIR)/controls/JoystickViewController.json \
 	$(CGUI_DIR)/controls/MovementCombatViewController.css \
 	$(CGUI_DIR)/controls/MovementCombatViewController.json
 
@@ -260,6 +262,8 @@ cgame_la_SOURCES = \
 	ui/controls/ControlsViewController.c \
 	ui/controls/CrosshairHudViewController.c \
 	ui/controls/CrosshairPreviewView.c \
+	ui/controls/JoystickAxisView.c \
+	ui/controls/JoystickViewController.c \
 	ui/controls/MovementCombatViewController.c \
 	ui/editor/EditorViewController.c \
 	ui/editor/EntityView.c \

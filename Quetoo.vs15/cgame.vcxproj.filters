@@ -201,6 +201,12 @@
     <ClInclude Include="..\src\cgame\common\ui\controls\CrosshairPreviewView.h">
       <Filter>src\common\ui\controls</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\controls\JoystickAxisView.h">
+      <Filter>src\common\ui\controls</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\controls\JoystickViewController.h">
+      <Filter>src\common\ui\controls</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\common\ui\controls\MovementCombatViewController.h">
       <Filter>src\common\ui\controls</Filter>
     </ClInclude>
@@ -570,6 +576,12 @@
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\controls\CrosshairPreviewView.c">
+      <Filter>src\common\ui\controls</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\controls\JoystickAxisView.c">
+      <Filter>src\common\ui\controls</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\controls\JoystickViewController.c">
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\controls\MovementCombatViewController.c">

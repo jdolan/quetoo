@@ -1,0 +1,25 @@
+.joysticks {
+  autoresizing-mask: contain | width;
+}
+
+/* A device's name heads its axes, which each take a row: its name, its position, its function and
+   whether it is inverted */
+
+.joystickName > Text {
+  font-size: 18;
+}
+
+JoystickAxisView {
+  autoresizing-mask: contain | width;
+  axis: horizontal;
+  spacing: 12;
+}
+
+JoystickAxisView > .axisName {
+  min-width: 120;
+}
+
+JoystickAxisView > Slider {
+  min-width: 320;
+  max-width: 320;
+}
