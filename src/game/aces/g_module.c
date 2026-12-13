@@ -1038,6 +1038,10 @@ static void G_ClientWorldAngles_Aces(GameClient *cl) {
  */
 void G_Module_Init(void) {
 
+  // the war's two sides fly for the first two teams, each from its own end of a map
+  Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+  Str_Copy(gameTeamList[TEAM_BLUE].name, "Central Powers", sizeof(gameTeamList[TEAM_BLUE].name));
+
   // G_Init runs on every server initialization, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.
   if (!installed) {
