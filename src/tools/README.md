@@ -23,6 +23,7 @@ Run any of the installed commands:
 - `sceneryfu`
 - `heightfu`
 - `overlayfu`
+- `groundfu`
 - `matfu`
 - `unpak`
 - `mdl2obj`
@@ -43,6 +44,7 @@ Run any of the installed commands:
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
 - `heightfu.py`: generate a heightmap from fractal noise, for terrainfu
 - `overlayfu.py`: make a heightmap's scenery map, an overlay of roads, woods and rivers
+- `groundfu.py`: paint a terrain's whole ground into one texture, from its heightmap and scenery map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
@@ -261,6 +263,26 @@ overlayfu heights.png scenery.png --size 16224 16224 --z-range 0 800 --wood 4079
 
 `--pixels` (default 2048), `--seed` and `--preset` (`farmland`) shape it. It needs numpy, scipy and
 scikit-image, as the other image tools do.
+
+## groundfu
+
+Paints the ground of a whole terrain into one texture, a mega-map, from its heightmap and, optionally,
+its scenery map, and writes it as a JPEG. Stretch it over the terrain with terrainfu's `--texture-span`:
+it then shows no repeat from any height.
+
+```sh
+groundfu heights.png ground.jpg --size 16224 16224 --z-range 0 800 --scenery scenery.png --pixels 4096
+```
+
+The `farmland` preset paints the Western Front: a patchwork of fields, most of them in long strips of
+crops, fallow, meadow and ploughed earth running with the lie of the land; wet meadow along the rivers,
+dark water in them, forest floor under the woods, pale dirt roads, and bare chalky earth on the steepest
+slopes. No light is painted in, since the engine lights the ground; colours vary only gently. Edges are
+smoothed over a texel, so that strips and fields do not step.
+
+A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
+video memory, and an 8192 one four times that. A material stage can lay a small tiling texture over the
+mega-map for the grain seen up close.
 
 ## md32obj
 
