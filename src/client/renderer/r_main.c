@@ -169,7 +169,9 @@ void R_UpdateUniforms(const RenderView *view) {
 
     out->view = Mat4_LookAt(view->origin, Vec3_Add(view->origin, view->forward), view->up);
 
-    Mat4 projection = Mat4_FromFrustum(xmin, xmax, ymin, ymax, NEAR_DIST, MAX_WORLD_DIST);
+    const float nearDistance = view->nearDistance ?: NEAR_DIST;
+
+    Mat4 projection = Mat4_FromFrustum(xmin, xmax, ymin, ymax, nearDistance, MAX_WORLD_DIST);
 
     // skewed before the clip matrix, whose depth remap the formula's frustum terms do not survive
     if (!Vec4_Equal(view->clipPlane, Vec4_Zero())) {
@@ -183,7 +185,7 @@ void R_UpdateUniforms(const RenderView *view) {
 
     out->lightProjection = Mat4_Concat(clip, Mat4_FromFrustum(-1.f, 1.f, -1.f, 1.f, NEAR_DIST, MAX_WORLD_DIST));
 
-    out->depthRange.x = NEAR_DIST;
+    out->depthRange.x = nearDistance;
     out->depthRange.y = MAX_WORLD_DIST;
     out->viewType = view->type;
     out->ticks = view->ticks;
@@ -348,6 +350,7 @@ void R_InitView(RenderView *view) {
   view->numSprites = 0;
   view->numSpriteInstances = 0;
   view->numDecals = 0;
+  view->nearDistance = 0.f;
 
   memset(&view->diagnostics, 0, sizeof(view->diagnostics));
 }

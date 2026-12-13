@@ -92,7 +92,7 @@ void R_LoadMeshConfigs(RenderModel *mod) {
   RenderMeshConfig *configs[] = {
     &mod->mesh->config.world, &mod->mesh->config.link, &mod->mesh->config.view
   };
-  const char *names[] = { "world", "link", "view", "muzzle" };
+  const char *names[] = { "world", "link", "view", "muzzle", "eye" };
   for (size_t i = 0; i < lengthof(configs); i++) {
     memset(configs[i], 0, sizeof(*configs[i]));
     configs[i]->transform = Mat4_Identity();
@@ -105,9 +105,9 @@ void R_LoadMeshConfigs(RenderModel *mod) {
   }
   Parser parser = Parse_Init(buf, PARSER_ALL_COMMENTS);
   char token[MAX_STRING_CHARS];
-  bool seen[4] = { false };
+  bool seen[5] = { false };
   bool valid = true;
-  Vec3 muzzle = Vec3_Zero();
+  Vec3 muzzle = Vec3_Zero(), eye = Vec3_Zero();
   while (Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token))) {
     if (Str_Compare(token, "{") ||
         !Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token)) || Str_Compare(token, "type") ||
@@ -129,9 +129,10 @@ void R_LoadMeshConfigs(RenderModel *mod) {
     if (i < lengthof(configs)) {
       valid = R_LoadMeshConfig(configs[i], &parser);
     } else {
+      Vec3 *origin = !Str_Compare(names[i], "eye") ? &eye : &muzzle;
       valid = Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token)) && !Str_Compare(token, "origin") &&
               Parse_Primitive(&parser, PARSE_DEFAULT | PARSE_WITHIN_QUOTES | PARSE_NO_WRAP,
-                              PARSE_FLOAT, muzzle.xyz, 3) == 3 &&
+                              PARSE_FLOAT, origin->xyz, 3) == 3 &&
               Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token)) && !Str_Compare(token, "}");
     }
     if (!valid) {
@@ -144,6 +145,7 @@ void R_LoadMeshConfigs(RenderModel *mod) {
   for (size_t i = 0; i < lengthof(configs); i++) {
     configs[i]->muzzle = muzzle;
   }
+  mod->mesh->eye = eye;
   Fs_Free(buf);
 }
 

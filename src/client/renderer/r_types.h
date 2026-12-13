@@ -1540,6 +1540,12 @@ typedef struct {
   } config;
 
   /**
+   * @brief The point of view of whoever drives the model, such as an aircraft's pilot, in the
+   * model's own space, from the `eye` block of its `model.cfg`; or zero if it has none.
+   */
+  Vec3 eye;
+
+  /**
    * @brief The GPU vertex buffer holding all frames of all faces.
    */
   Buffer *vertexBuffer;
@@ -2419,6 +2425,13 @@ typedef struct RenderView {
    * @brief The view frustum, for box and sphere culling.
    */
   CollisionPlane frustum[4];
+
+  /**
+   * @brief The distance of the near clipping plane, or 0 for `NEAR_DIST`. A view from within
+   * a model, such as a cockpit, draws nearer than a player's, at the cost of depth precision far
+   * off. Reset each frame.
+   */
+  float nearDistance;
 
   /**
    * @brief Draw statistics for the most recent render of this view.
