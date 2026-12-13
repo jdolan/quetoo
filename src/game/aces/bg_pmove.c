@@ -267,6 +267,12 @@ PMoveLocals pmoveLocals;
 #define PM_GEAR_STEP .25f
 
 /**
+ * @brief How far, in metres, below the step height that every spawn is lifted by, a spawn point may
+ * stand above the ground for its aircraft to start there at rest rather than in flight.
+ */
+#define PM_GROUND_START 8.f
+
+/**
  * @return The statistic, in thousandths, as a fraction, or `fallback` if the move has none.
  */
 static float Pm_Stat(int32_t stat, float fallback) {
@@ -697,11 +703,29 @@ static void Pm_FlightMove(void) {
   Vec3 forward, right, up;
   Vec3_Vectors(pm->s.viewAngles, &forward, &right, &up);
 
-  // a new arrival enters the world in flight
+  // a new arrival enters the world in flight; or, from a spawn point on the ground, at rest on its
+  // wheels and its tail skid, at its three-point attitude to the ground's slope. Every spawn is
+  // lifted by the step height, so the ground is sought below that
   if (pm->s.flags & PMF_TIME_TELEPORT) {
-    pm->s.velocity = Vec3_Scale(forward, .85f * a->maxSpeed);
     pm->s.flags &= ~(PMF_TIME_MASK | PMF_CRASHED | PMF_STALLED | PMF_SPINNING | PMF_SPIN_RIGHT);
     pm->s.time = 0;
+
+    const Vec3 below = Vec3_Fmaf(pm->s.origin, -(PM_STEP_HEIGHT + PM_GROUND_START), Vec3_Up());
+    const CollisionTrace ground = pm->Trace(pm->s.origin, below, Box3_Zero());
+
+    if (ground.fraction < 1.f && ground.plane.normal.z > .7f) {
+      const Vec2 slope = Pm_GroundSlope(forward, ground.plane.normal);
+      const float yaw = Degrees(atan2f(forward.y, forward.x));
+
+      Vec3_Vectors(MakeVec3(-(a->groundPitch + slope.x), yaw, slope.y), &forward, &right, &up);
+      pm->s.viewAngles = Pm_Angles(forward, right, up);
+
+      const Box3 gear = Pm_GearBounds(a, forward, up, ground.plane.normal);
+      pm->s.origin = Vec3_Fmaf(ground.end, -gear.mins.z, Vec3_Up());
+      pm->s.velocity = Vec3_Zero();
+    } else {
+      pm->s.velocity = Vec3_Scale(forward, .85f * a->maxSpeed);
+    }
   }
 
   // the client game places the pilot's eye, from the aircraft's model

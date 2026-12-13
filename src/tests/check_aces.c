@@ -777,6 +777,45 @@ static void Test_Ground(Test_Flight *t, int32_t index, float speed) {
 }
 
 /**
+ * @brief Each aircraft arriving at a spawn point on the field, lifted by the step height as every
+ * spawn is, starts at rest on its wheels and its tail skid, at its three-point attitude, and stays
+ * there; arriving at a spawn point high above it, it starts in flight, at 85% of its top speed.
+ */
+START_TEST(check_Aces_GroundStart) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Launch(&t, i, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
+    t.pm.Trace = Test_TraceField;
+    t.pm.s.flags |= PMF_TIME_TELEPORT;
+    t.controls.throttle = 0.f;
+
+    for (int32_t j = 0; j < 2000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    Vec3 forward;
+    Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+    const float pitch = Degrees(asinf(forward.z));
+
+    printf("%s: starts on the field at %.2f m/s, its nose %.1f degrees up, rated %.1f\n", t.aircraft->name, Test_Speed(&t), pitch, t.aircraft->groundPitch);
+
+    ck_assert(t.pm.s.flags & PMF_ON_GROUND);
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+    ck_assert_float_lt(Test_Speed(&t), .5f);
+    ck_assert_float_eq_tol(pitch, t.aircraft->groundPitch, 1.f);
+
+    Test_Launch(&t, i, 0.f, 0.f, 1000.f);
+    t.pm.Trace = Test_TraceField;
+    t.pm.s.flags |= PMF_TIME_TELEPORT;
+    Test_Step(&t);
+
+    ck_assert(!(t.pm.s.flags & PMF_ON_GROUND));
+    ck_assert_float_gt(Test_Speed(&t), .8f * t.aircraft->maxSpeed);
+  }
+} END_TEST
+
+/**
  * @brief From rest on the field, at full throttle with the stick a little back, each aircraft rolls,
  * gathers speed as its wing takes its weight off its wheels, and flies off within a few hundred
  * metres.
@@ -997,6 +1036,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_HandsOff);
   tcase_add_test(tcase, check_Aces_ElevatorShotAway);
   tcase_add_test(tcase, check_Aces_Landing);
+  tcase_add_test(tcase, check_Aces_GroundStart);
   tcase_add_test(tcase, check_Aces_TakeOff);
   tcase_add_test(tcase, check_Aces_WoundedPilot);
   tcase_add_test(tcase, check_Aces_AutoLevel);
