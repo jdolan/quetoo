@@ -400,6 +400,8 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
 
+  ent->s.data = Pm_PackAircraftData(&controls, s->rpm);
+
   ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE);
   if (s->fire) {
     ent->s.effects |= EF_ENGINE_FIRE;

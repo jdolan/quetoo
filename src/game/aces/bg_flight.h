@@ -354,6 +354,19 @@ PMoveControls Pm_Controls(const PMoveCmd *cmd);
 void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
 
 /**
+ * @return The aircraft's entity data, which other clients draw and sound it by: its elevator, its
+ * ailerons and its rudder, each a signed byte of its deflection, and its engine's speed, a byte of
+ * tens of rpm.
+ */
+uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm);
+
+/**
+ * @brief Reads an aircraft's entity data into the deflections of its controls and its engine's
+ * speed, in rpm.
+ */
+void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm);
+
+/**
  * @return The density of the air at the altitude, in metres, as a fraction of that at sea level.
  */
 float Pm_AirDensity(float altitude);

@@ -273,6 +273,45 @@ void Pm_EncodeControls(const PMoveControls *c, PMoveCmd *cmd) {
 }
 
 /**
+ * @return The deflection, from -1 to 1, as a signed byte.
+ */
+static uint32_t Pm_PackDeflection(float deflection) {
+  return (uint8_t) (int8_t) lroundf(Clampf(deflection, -1.f, 1.f) * INT8_MAX);
+}
+
+/**
+ * @return The signed byte as a deflection, from -1 to 1.
+ */
+static float Pm_UnpackDeflection(uint32_t byte) {
+  return Clampf((int8_t) (uint8_t) byte / (float) INT8_MAX, -1.f, 1.f);
+}
+
+/**
+ * @see bg_flight.h
+ */
+uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm) {
+
+  const uint32_t speed = (uint32_t) Clampf(lroundf(rpm / 10.f), 0.f, UINT8_MAX);
+
+  return Pm_PackDeflection(controls->elevator) |
+         Pm_PackDeflection(controls->aileron) << 8 |
+         Pm_PackDeflection(controls->rudder) << 16 |
+         speed << 24;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm) {
+
+  controls->elevator = Pm_UnpackDeflection(data & 0xff);
+  controls->aileron = Pm_UnpackDeflection((data >> 8) & 0xff);
+  controls->rudder = Pm_UnpackDeflection((data >> 16) & 0xff);
+
+  *rpm = (data >> 24) * 10.f;
+}
+
+/**
  * @see bg_flight.h
  */
 float Pm_AirDensity(float altitude) {

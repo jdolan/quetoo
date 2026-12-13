@@ -583,6 +583,27 @@ START_TEST(check_Aces_Landing) {
 } END_TEST
 
 /**
+ * @brief The controls' deflections and the engine's speed survive their entity data, to a byte.
+ */
+START_TEST(check_Aces_AircraftData) {
+
+  const PMoveControls controls = { .elevator = -1.f, .aileron = .5f, .rudder = 1.f };
+  const uint32_t data = Pm_PackAircraftData(&controls, 1903.f);
+
+  PMoveControls unpacked;
+  float rpm;
+  Pm_UnpackAircraftData(data, &unpacked, &rpm);
+
+  ck_assert_float_eq_tol(unpacked.elevator, controls.elevator, .01f);
+  ck_assert_float_eq_tol(unpacked.aileron, controls.aileron, .01f);
+  ck_assert_float_eq_tol(unpacked.rudder, controls.rudder, .01f);
+  ck_assert_float_eq_tol(rpm, 1900.f, .1f);
+
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 99999.f), &unpacked, &rpm);
+  ck_assert_float_eq_tol(rpm, 2550.f, .1f);
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -593,6 +614,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_set_timeout(tcase, 60);
 
   tcase_add_test(tcase, check_Aces_Controls);
+  tcase_add_test(tcase, check_Aces_AircraftData);
   tcase_add_test(tcase, check_Aces_EngineOverspeeds);
   tcase_add_test(tcase, check_Aces_MaxSpeed);
   tcase_add_test(tcase, check_Aces_ClimbRate);

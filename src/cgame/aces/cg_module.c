@@ -773,9 +773,11 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     return;
   }
 
-  // the propeller turns at the engine's speed, and the engine makes its power, which we know only
-  // for our own
-  float rpm = a->rpm, power = 1.f;
+  // the propeller turns at the engine's speed, which its entity carries; the power the engine
+  // makes we know only for our own
+  PMoveControls controls;
+  float rpm, power = 1.f;
+  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm);
 
   RenderEntity e = {
     .id = ent,
