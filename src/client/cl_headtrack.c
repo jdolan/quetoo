@@ -139,11 +139,12 @@ void Cl_UpdateHeadTracking(void) {
   cl.headPose.active = true;
 
   // OpenTrack's x is to the right, its y up and its z back from the screen, in centimetres, as
-  // TrackIR's are, which its FreeTrack output passes through unchanged
+  // TrackIR's are, which its FreeTrack output passes through unchanged; each is scaled by its
+  // variable, which turns it off at 0, and turns it around for a tracker that has it backward
   cl.headPose.position = MakeVec3(
-    cl_headTrackingZ->integer ? (float) -pose[2] / 100.f : 0.f,
-    cl_headTrackingX->integer ? (float) -pose[0] / 100.f : 0.f,
-    cl_headTrackingY->integer ? (float) pose[1] / 100.f : 0.f
+    cl_headTrackingZ->value * (float) -pose[2] / 100.f,
+    cl_headTrackingX->value * (float) -pose[0] / 100.f,
+    cl_headTrackingY->value * (float) pose[1] / 100.f
   );
 
   // its yaw is to the right, its pitch up and its roll to the right, in degrees
@@ -159,11 +160,11 @@ void Cl_InitHeadTracking(void) {
   cl_headTracking = Cvar_Add("cl_headTracking", "0", CVAR_ARCHIVE,
                              "Turns the view with the head, as OpenTrack's \"UDP over network\" output sends its pose to cl_headTrackingPort");
   cl_headTrackingX = Cvar_Add("cl_headTrackingX", "1", CVAR_ARCHIVE,
-                              "Moves the view as the head leans left and right");
+                              "Scales how the view moves as the head leans left and right: 1 as it leans, 0 not at all, -1 the other way, 2 twice as far");
   cl_headTrackingY = Cvar_Add("cl_headTrackingY", "1", CVAR_ARCHIVE,
-                              "Moves the view as the head rises and lowers");
+                              "Scales how the view moves as the head rises and lowers: 1 as it moves, 0 not at all, -1 the other way, 2 twice as far");
   cl_headTrackingZ = Cvar_Add("cl_headTrackingZ", "1", CVAR_ARCHIVE,
-                              "Moves the view as the head leans forward and back");
+                              "Scales how the view moves as the head leans forward and back: 1 as it leans, 0 not at all, -1 the other way, 2 twice as far");
   cl_headTrackingPort = Cvar_Add("cl_headTrackingPort", "4242", CVAR_ARCHIVE,
                                  "The local UDP port that OpenTrack sends the head's pose to");
 
