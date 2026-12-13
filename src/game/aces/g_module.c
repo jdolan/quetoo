@@ -313,8 +313,8 @@ static const GameEntity *G_Aerodrome(const Vec3 point) {
 /**
  * @brief Moves the spawn to where the client chose, by their `spawn` user info, among their team's
  * spawn points: onto the field of the aerodrome it names, or into the air, for `air`. A spawn point
- * another aircraft is near is passed over. Without a choice, or a free spawn point that suits it,
- * the spawn stays where it was chosen for them.
+ * another aircraft is near is passed over. With `any`, or without a free spawn point that suits the
+ * choice, the spawn stays where it was chosen for them.
  */
 static void G_SpawnChoice(const GameClient *cl, GameClientSpawn *spawn) {
 
@@ -324,7 +324,7 @@ static void G_SpawnChoice(const GameClient *cl, GameClientSpawn *spawn) {
 
   char choice[MAX_QPATH];
   InfoString_Get(cl->persistent.userInfo, "spawn", choice, sizeof(choice));
-  if (!*choice) {
+  if (!*choice || !Str_CaseCompare(choice, "any")) {
     return;
   }
 
