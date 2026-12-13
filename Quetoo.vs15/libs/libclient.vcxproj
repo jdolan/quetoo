@@ -28,6 +28,7 @@
     <ClInclude Include="..\..\src\client\cl_demo.h" />
     <ClInclude Include="..\..\src\client\cl_entity.h" />
     <ClInclude Include="..\..\src\client\cl_input.h" />
+    <ClInclude Include="..\..\src\client\cl_joystick.h" />
     <ClInclude Include="..\..\src\client\cl_keys.h" />
     <ClInclude Include="..\..\src\client\cl_local.h" />
     <ClInclude Include="..\..\src\client\cl_main.h" />
@@ -50,6 +51,7 @@
     <ClCompile Include="..\..\src\client\cl_demo.c" />
     <ClCompile Include="..\..\src\client\cl_entity.c" />
     <ClCompile Include="..\..\src\client\cl_input.c" />
+    <ClCompile Include="..\..\src\client\cl_joystick.c" />
     <ClCompile Include="..\..\src\client\cl_keys.c" />
     <ClCompile Include="..\..\src\client\cl_main.c" />
     <ClCompile Include="..\..\src\client\cl_media.c" />

@@ -1053,6 +1053,7 @@
 		CE80FF341C5E473500A21A51 /* cl_demo.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D58C1C5C58C300CD0B13 /* cl_demo.c */; };
 		CE80FF351C5E473500A21A51 /* cl_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D58E1C5C58C300CD0B13 /* cl_entity.c */; };
 		CE80FF371C5E473500A21A51 /* cl_input.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5921C5C58C300CD0B13 /* cl_input.c */; };
+		ACE5D5000000000000000003 /* cl_joystick.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D5000000000000000001 /* cl_joystick.c */; };
 		CE80FF381C5E473500A21A51 /* cl_keys.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5941C5C58C300CD0B13 /* cl_keys.c */; };
 		CE80FF391C5E473500A21A51 /* cl_main.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5971C5C58C300CD0B13 /* cl_main.c */; };
 		CE80FF3A1C5E473500A21A51 /* cl_media.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5991C5C58C300CD0B13 /* cl_media.c */; };
@@ -1068,6 +1069,7 @@
 		CE80FF841C5E49E700A21A51 /* cl_demo.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D58D1C5C58C300CD0B13 /* cl_demo.h */; };
 		CE80FF851C5E49E700A21A51 /* cl_entity.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D58F1C5C58C300CD0B13 /* cl_entity.h */; };
 		CE80FF871C5E49E700A21A51 /* cl_input.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5931C5C58C300CD0B13 /* cl_input.h */; };
+		ACE5D5000000000000000004 /* cl_joystick.h in Headers */ = {isa = PBXBuildFile; fileRef = ACE5D5000000000000000002 /* cl_joystick.h */; };
 		CE80FF881C5E49E700A21A51 /* cl_keys.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5951C5C58C300CD0B13 /* cl_keys.h */; };
 		CE80FF891C5E49E700A21A51 /* cl_local.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5961C5C58C300CD0B13 /* cl_local.h */; };
 		CE80FF8A1C5E49E700A21A51 /* cl_main.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5981C5C58C300CD0B13 /* cl_main.h */; };
@@ -2862,6 +2864,8 @@
 		CE12D58F1C5C58C300CD0B13 /* cl_entity.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_entity.h; sourceTree = "<group>"; };
 		CE12D5921C5C58C300CD0B13 /* cl_input.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; lineEnding = 0; path = cl_input.c; sourceTree = "<group>"; xcLanguageSpecificationIdentifier = xcode.lang.c; };
 		CE12D5931C5C58C300CD0B13 /* cl_input.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_input.h; sourceTree = "<group>"; };
+		ACE5D5000000000000000001 /* cl_joystick.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_joystick.c; sourceTree = "<group>"; };
+		ACE5D5000000000000000002 /* cl_joystick.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_joystick.h; sourceTree = "<group>"; };
 		CE12D5941C5C58C300CD0B13 /* cl_keys.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_keys.c; sourceTree = "<group>"; };
 		CE12D5951C5C58C300CD0B13 /* cl_keys.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_keys.h; sourceTree = "<group>"; };
 		CE12D5961C5C58C300CD0B13 /* cl_local.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_local.h; sourceTree = "<group>"; };
@@ -4571,6 +4575,8 @@
 				CE12D58E1C5C58C300CD0B13 /* cl_entity.c */,
 				CE12D5931C5C58C300CD0B13 /* cl_input.h */,
 				CE12D5921C5C58C300CD0B13 /* cl_input.c */,
+				ACE5D5000000000000000002 /* cl_joystick.h */,
+				ACE5D5000000000000000001 /* cl_joystick.c */,
 				CE12D5951C5C58C300CD0B13 /* cl_keys.h */,
 				CE12D5941C5C58C300CD0B13 /* cl_keys.c */,
 				CE12D5961C5C58C300CD0B13 /* cl_local.h */,
@@ -6167,6 +6173,7 @@
 				CE80FF841C5E49E700A21A51 /* cl_demo.h in Headers */,
 				CE80FF851C5E49E700A21A51 /* cl_entity.h in Headers */,
 				CE80FF871C5E49E700A21A51 /* cl_input.h in Headers */,
+				ACE5D5000000000000000004 /* cl_joystick.h in Headers */,
 				CE80FF881C5E49E700A21A51 /* cl_keys.h in Headers */,
 				CE80FF891C5E49E700A21A51 /* cl_local.h in Headers */,
 				CE80FF8A1C5E49E700A21A51 /* cl_main.h in Headers */,
@@ -8284,6 +8291,7 @@
 				CE80FF341C5E473500A21A51 /* cl_demo.c in Sources */,
 				CE80FF351C5E473500A21A51 /* cl_entity.c in Sources */,
 				CE80FF371C5E473500A21A51 /* cl_input.c in Sources */,
+				ACE5D5000000000000000003 /* cl_joystick.c in Sources */,
 				CE80FF381C5E473500A21A51 /* cl_keys.c in Sources */,
 				CE80FF391C5E473500A21A51 /* cl_main.c in Sources */,
 				CE80FF3A1C5E473500A21A51 /* cl_media.c in Sources */,

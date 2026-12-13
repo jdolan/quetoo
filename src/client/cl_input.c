@@ -52,7 +52,7 @@ void Cl_KeyDown(InputButton *b) {
   if (c[0]) {
     k = atoi(c);
   } else {
-    k = SDL_SCANCODE_COUNT; // typed manually at the console for continuous down
+    k = MAX_KEYS; // typed manually at the console for continuous down
   }
 
   if (k == (SDL_Scancode) b->keys[0] || k == (SDL_Scancode) b->keys[1]) {
@@ -313,6 +313,13 @@ static bool Cl_HandleSystemEvent(const SDL_Event *event) {
       Cmd_ExecuteString("quit");
       return true;
 
+    case SDL_EVENT_JOYSTICK_ADDED:
+    case SDL_EVENT_JOYSTICK_REMOVED:
+    case SDL_EVENT_GAMEPAD_ADDED:
+    case SDL_EVENT_GAMEPAD_REMOVED:
+      Cl_JoystickEvent(event);
+      return true;
+
     case SDL_EVENT_WINDOW_FOCUS_LOST:
       if (cls.keyState.dest == KEY_GAME && !cl.demoServer) {
         Cl_SetKeyDest(KEY_UI);
@@ -475,6 +482,9 @@ void Cl_HandleEvents(void) {
       break;
     }
   }
+
+  // the joysticks' and gamepads' state is current once their events are drained
+  Cl_UpdateJoysticks();
 }
 
 /**
@@ -513,12 +523,15 @@ void Cl_Look(PMoveCmd *cmd) {
 
   cmd->up += cl_upSpeed->value * cmd->msec * Cl_KeyState(&buttons.up, cmd->msec);
   cmd->up -= cl_upSpeed->value * cmd->msec * Cl_KeyState(&buttons.down, cmd->msec);
+  cmd->up += cl_upSpeed->value * cmd->msec * cl.analog.value[ANALOG_MOVE_UP];
 
   cl.angles.y -= cl_yawSpeed->value * cmd->msec * Cl_KeyState(&buttons.right, cmd->msec);
   cl.angles.y += cl_yawSpeed->value * cmd->msec * Cl_KeyState(&buttons.left, cmd->msec);
+  cl.angles.y -= cl_yawSpeed->value * cmd->msec * cl.analog.value[ANALOG_LOOK_YAW];
 
   cl.angles.x -= cl_pitchSpeed->value * cmd->msec * Cl_KeyState(&buttons.lookUp, cmd->msec);
   cl.angles.x += cl_pitchSpeed->value * cmd->msec * Cl_KeyState(&buttons.lookDown, cmd->msec);
+  cl.angles.x += cl_pitchSpeed->value * cmd->msec * cl.analog.value[ANALOG_LOOK_PITCH];
 
   cls.cgame->Look(cmd);
 
@@ -536,9 +549,11 @@ void Cl_Move(PMoveCmd *cmd) {
 
   cmd->forward += cl_forwardSpeed->value * cmd->msec * Cl_KeyState(&buttons.forward, cmd->msec);
   cmd->forward -= cl_forwardSpeed->value * cmd->msec * Cl_KeyState(&buttons.back, cmd->msec);
+  cmd->forward += cl_forwardSpeed->value * cmd->msec * Clampf(cl.analog.value[ANALOG_MOVE_FORWARD], -1.f, 1.f);
 
   cmd->right += cl_rightSpeed->value * cmd->msec * Cl_KeyState(&buttons.moveRight, cmd->msec);
   cmd->right -= cl_rightSpeed->value * cmd->msec * Cl_KeyState(&buttons.moveLeft, cmd->msec);
+  cmd->right += cl_rightSpeed->value * cmd->msec * Clampf(cl.analog.value[ANALOG_MOVE_RIGHT], -1.f, 1.f);
 
   // pass to cgame
   cls.cgame->Move(cmd);

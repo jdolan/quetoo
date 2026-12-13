@@ -300,6 +300,39 @@ typedef struct {
 } ClientPredictedState;
 
 /**
+ * @brief The functions that a joystick or gamepad axis may be bound to, with `bindAxis`.
+ * @details The client moves and looks by the first five, as it does by the keys. The rest are
+ * the positions of a vehicle's controls, which the client game reads, in `Client::analog`.
+ */
+typedef enum {
+  ANALOG_MOVE_FORWARD,
+  ANALOG_MOVE_RIGHT,
+  ANALOG_MOVE_UP,
+  ANALOG_LOOK_PITCH,
+  ANALOG_LOOK_YAW,
+  ANALOG_PITCH,
+  ANALOG_ROLL,
+  ANALOG_YAW,
+  ANALOG_THROTTLE,
+  ANALOG_TOTAL
+} ClientAnalog;
+
+/**
+ * @brief The positions of the analog functions, this frame.
+ */
+typedef struct {
+  /**
+   * @brief Each function's position: from -1 to 1, or 0 to 1 for the throttle, scaled.
+   */
+  float value[ANALOG_TOTAL];
+
+  /**
+   * @brief True for each function that an axis of a connected device is bound to.
+   */
+  bool bound[ANALOG_TOTAL];
+} ClientAnalogState;
+
+/**
  * @brief The client structure is cleared at each level load, and is exposed to
  * the client game module to provide access to media and other client state.
  */
@@ -475,6 +508,12 @@ typedef struct {
    * as they do for paused demo playback.
    */
   bool paused;
+
+  /**
+   * @brief The joysticks' and gamepads' axes, by the functions they are bound to. They rest at 0
+   * while the console or a menu has the keys.
+   */
+  ClientAnalogState analog;
 } Client;
 
 typedef enum {
@@ -511,8 +550,38 @@ typedef enum {
   SDL_SCANCODE_MOUSE15,
 
   SDL_SCANCODE_MWHEELUP,
-  SDL_SCANCODE_MWHEELDOWN
+  SDL_SCANCODE_MWHEELDOWN,
+
+  /**
+   * @brief The buttons of a gamepad, in `SDL_GamepadButton` order, and then its triggers.
+   */
+  SDL_SCANCODE_PAD1,
+
+  /**
+   * @brief The buttons of the joysticks, and the four directions of each one's first hat.
+   */
+  SDL_SCANCODE_JOY1 = SDL_SCANCODE_PAD1 + SDL_GAMEPAD_BUTTON_COUNT + 2,
 } SDL_Buttoncode;
+
+/**
+ * @brief The joysticks whose buttons may be bound, by their names in order.
+ */
+#define MAX_JOYSTICKS 4
+
+/**
+ * @brief The buttons of a joystick that may be bound.
+ */
+#define MAX_JOYSTICK_BUTTONS 32
+
+/**
+ * @brief The keys of a joystick: its buttons, and its first hat's four directions.
+ */
+#define JOYSTICK_KEYS (MAX_JOYSTICK_BUTTONS + 4)
+
+/**
+ * @brief The keys that may be bound: the keyboard's, the mouse's, a gamepad's and the joysticks'.
+ */
+#define MAX_KEYS (SDL_SCANCODE_JOY1 + MAX_JOYSTICKS * JOYSTICK_KEYS)
 
 enum {
   SDLK_MOUSE1 = SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_MOUSE1),
@@ -540,17 +609,17 @@ typedef struct {
   /**
    * @brief Key binding strings, indexed by `SDL_Scancode`.
    */
-  char *binds[SDL_SCANCODE_COUNT];
+  char *binds[MAX_KEYS];
 
   /**
    * @brief True if the key is currently held down.
    */
-  bool down[SDL_SCANCODE_COUNT];
+  bool down[MAX_KEYS];
 
   /**
    * @brief True if the key was pressed this frame.
    */
-  bool latched[SDL_SCANCODE_COUNT];
+  bool latched[MAX_KEYS];
 } ClientKeyState;
 
 typedef struct {

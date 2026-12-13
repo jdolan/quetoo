@@ -39,6 +39,7 @@ libclient_la_SOURCES = \
 	cl_demo.c \
 	cl_entity.c \
 	cl_input.c \
+	cl_joystick.c \
 	cl_keys.c \
 	cl_main.c \
 	cl_media.c \

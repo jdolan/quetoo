@@ -35,6 +35,7 @@
 #include "cl_demo.h"
 #include "cl_entity.h"
 #include "cl_input.h"
+#include "cl_joystick.h"
 #include "cl_keys.h"
 #include "cl_main.h"
 #include "cl_media.h"

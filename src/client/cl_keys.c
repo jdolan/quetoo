@@ -42,7 +42,7 @@ void Cl_SetKeyDest(ClientKeyDest dest) {
   if (cls.keyState.dest == KEY_GAME) {
     SDL_Event e = { .type = SDL_EVENT_KEY_UP };
 
-    for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < SDL_SCANCODE_COUNT; k++) {
+    for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < MAX_KEYS; k++) {
       if (cls.keyState.down[k]) {
         if (cls.keyState.binds[k] && cls.keyState.binds[k][0] == '+') {
           e.key.scancode = k;
@@ -277,7 +277,7 @@ static void Cl_KeyGame(const SDL_Event *event) {
  */
 const char *Cl_KeyName(SDL_Scancode key) {
 
-  if (key == SDL_SCANCODE_UNKNOWN || key >= SDL_SCANCODE_COUNT) {
+  if (key == SDL_SCANCODE_UNKNOWN || key >= MAX_KEYS) {
     return va("<unknown %d>", key);
   }
 
@@ -290,10 +290,10 @@ const char *Cl_KeyName(SDL_Scancode key) {
 SDL_Scancode Cl_KeyForName(const char *name) {
 
   if (!name || !name[0]) {
-    return SDL_SCANCODE_COUNT;
+    return MAX_KEYS;
   }
 
-  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < SDL_SCANCODE_COUNT; k++) {
+  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < MAX_KEYS; k++) {
     if (keyNames[k]) {
       if (!Str_CaseCompare(name, keyNames[k])) {
         return k;
@@ -301,7 +301,7 @@ SDL_Scancode Cl_KeyForName(const char *name) {
     }
   }
 
-  return SDL_SCANCODE_COUNT;
+  return MAX_KEYS;
 }
 
 /**
@@ -309,7 +309,7 @@ SDL_Scancode Cl_KeyForName(const char *name) {
  */
 SDL_Scancode Cl_KeyForBind(SDL_Scancode from, const char *binding) {
 
-  for (SDL_Scancode k = from + 1; k < SDL_SCANCODE_COUNT; k++) {
+  for (SDL_Scancode k = from + 1; k < MAX_KEYS; k++) {
     if (Str_Compare(binding, cls.keyState.binds[k]) == 0) {
       return k;
     }
@@ -323,7 +323,7 @@ SDL_Scancode Cl_KeyForBind(SDL_Scancode from, const char *binding) {
  */
 void Cl_Bind(SDL_Scancode key, const char *bind) {
 
-  if (key == SDL_SCANCODE_UNKNOWN || key >= SDL_SCANCODE_COUNT) {
+  if (key == SDL_SCANCODE_UNKNOWN || key >= MAX_KEYS) {
     return;
   }
 
@@ -350,7 +350,7 @@ void Cl_BindDefault(const char *key, const char *bind) {
 
   const SDL_Scancode k = Cl_KeyForName(key);
 
-  if (k == SDL_SCANCODE_COUNT) {
+  if (k == MAX_KEYS) {
     Com_Warn("\"%s\" isn't a valid key\n", key);
     return;
   }
@@ -374,7 +374,7 @@ static void Cl_Unbind_f(void) {
 
   const SDL_Scancode k = Cl_KeyForName(Cmd_Argv(1));
 
-  if (k == SDL_SCANCODE_COUNT) {
+  if (k == MAX_KEYS) {
     Com_Print("\"%s\" isn't a valid key\n", Cmd_Argv(1));
     return;
   }
@@ -387,7 +387,7 @@ static void Cl_Unbind_f(void) {
  */
 static void Cl_UnbindAll_f(void) {
 
-  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < SDL_SCANCODE_COUNT; k++) {
+  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < MAX_KEYS; k++) {
     if (cls.keyState.binds[k]) {
       Cl_Bind(k, NULL);
     }
@@ -405,7 +405,7 @@ static void Cl_Bind_Autocomplete_f(const uint32_t argi, List *matches) {
 
   const char *pattern = va("%s*", Cmd_Argv(argi));
 
-  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < SDL_SCANCODE_COUNT; k++) {
+  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < MAX_KEYS; k++) {
     if (keyNames[k]) {
       const char *keyName = keyNames[k];
 
@@ -430,7 +430,7 @@ static void Cl_Bind_f(void) {
 
   const SDL_Scancode k = Cl_KeyForName(Cmd_Argv(1));
 
-  if (k == SDL_SCANCODE_COUNT) {
+  if (k == MAX_KEYS) {
     Com_Print("\"%s\" isn't a valid key\n", Cmd_Argv(1));
     return;
   }
@@ -467,7 +467,7 @@ static void Cl_Bind_f(void) {
  */
 void Cl_WriteBindings(File *f) {
 
-  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < SDL_SCANCODE_COUNT; k++) {
+  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < MAX_KEYS; k++) {
     if (cls.keyState.binds[k] && cls.keyState.binds[k][0]) {
       Fs_Print(f, "bind \"%s\" \"%s\"\n", Cl_KeyName(k), cls.keyState.binds[k]);
     }
@@ -479,7 +479,7 @@ void Cl_WriteBindings(File *f) {
  */
 static void Cl_BindList_f(void) {
 
-  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < SDL_SCANCODE_COUNT; k++) {
+  for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < MAX_KEYS; k++) {
     if (cls.keyState.binds[k] && cls.keyState.binds[k][0]) {
       Com_Print("\"%s\" \"%s\"\n", Cl_KeyName(k), cls.keyState.binds[k]);
     }
@@ -493,7 +493,7 @@ static void Cl_BindList_f(void) {
  */
 void Cl_InitKeys(void) {
 
-  keyNames = Mem_TagMalloc(SDL_SCANCODE_COUNT * sizeof(char *), MEM_TAG_CLIENT);
+  keyNames = Mem_TagMalloc(MAX_KEYS * sizeof(char *), MEM_TAG_CLIENT);
 
   for (SDL_Scancode k = SDL_SCANCODE_UNKNOWN; k < SDL_SCANCODE_COUNT; k++) {
     const char *name = SDL_GetScancodeName(k);
@@ -510,6 +510,35 @@ void Cl_InitKeys(void) {
 
   keyNames[SDL_SCANCODE_MWHEELUP] = Mem_Link(Mem_TagCopyString("Mouse Wheel Up", MEM_TAG_CLIENT), keyNames);
   keyNames[SDL_SCANCODE_MWHEELDOWN] = Mem_Link(Mem_TagCopyString("Mouse Wheel Down", MEM_TAG_CLIENT), keyNames);
+
+  // a gamepad's buttons and triggers take SDL's names for them, as its mappings do
+  for (int32_t b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
+    const char *string = SDL_GetGamepadStringForButton((SDL_GamepadButton) b);
+    const char *name = string ? va("Pad %s", string) : va("Pad Button %d", b + 1);
+    keyNames[SDL_SCANCODE_PAD1 + b] = Mem_Link(Mem_TagCopyString(name, MEM_TAG_CLIENT), keyNames);
+  }
+
+  for (int32_t t = 0; t < 2; t++) {
+    const SDL_GamepadAxis axis = t ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER;
+    const char *name = va("Pad %s", SDL_GetGamepadStringForAxis(axis));
+    keyNames[SDL_SCANCODE_PAD1 + SDL_GAMEPAD_BUTTON_COUNT + t] = Mem_Link(Mem_TagCopyString(name, MEM_TAG_CLIENT), keyNames);
+  }
+
+  static const char *hats[] = { "Up", "Down", "Left", "Right" };
+
+  for (int32_t j = 0; j < MAX_JOYSTICKS; j++) {
+    const SDL_Scancode first = SDL_SCANCODE_JOY1 + j * JOYSTICK_KEYS;
+
+    for (int32_t b = 0; b < MAX_JOYSTICK_BUTTONS; b++) {
+      const char *name = va("Joy %d Button %d", j + 1, b + 1);
+      keyNames[first + b] = Mem_Link(Mem_TagCopyString(name, MEM_TAG_CLIENT), keyNames);
+    }
+
+    for (int32_t h = 0; h < 4; h++) {
+      const char *name = va("Joy %d Hat %s", j + 1, hats[h]);
+      keyNames[first + MAX_JOYSTICK_BUTTONS + h] = Mem_Link(Mem_TagCopyString(name, MEM_TAG_CLIENT), keyNames);
+    }
+  }
 
   memset(&cls.keyState, 0, sizeof(ClientKeyState));
 

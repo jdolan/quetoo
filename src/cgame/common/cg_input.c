@@ -643,6 +643,16 @@ static void Cg_BindKeys_Common(void) {
     { "left alt", "+ZOOM" },
 
     { "p", "toggle sv_paused" },
+
+    // a gamepad's sticks move and look by the client's default axis bindings
+    { "pad righttrigger", "+attack" },
+    { "pad lefttrigger", "+hook" },
+    { "pad a", "+moveUp" },
+    { "pad b", "+moveDown" },
+    { "pad x", "use" },
+    { "pad rightshoulder", "cg_weaponNext" },
+    { "pad leftshoulder", "cg_weaponPrevious" },
+    { "pad back", "+score" },
   };
 
   cgi.Cbuf("alias +ZOOM \""

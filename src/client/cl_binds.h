@@ -31,6 +31,12 @@ static const char *DEFAULT_BINDS =
     "bind f11 \"r_screenshot view\"\n"
     "bind f12 r_screenshot\n"
 
+    // a gamepad moves and looks; the client game binds its buttons
+    "bindAxis gamepad leftx moveRight deadzone 0.15\n"
+    "bindAxis gamepad lefty moveForward deadzone 0.15 invert 1\n"
+    "bindAxis gamepad rightx lookYaw deadzone 0.1 curve 2\n"
+    "bindAxis gamepad righty lookPitch deadzone 0.1 curve 2\n"
+
     "exec quetoo.cfg\n"
 
     // bind these last so they are guaranteed to work
