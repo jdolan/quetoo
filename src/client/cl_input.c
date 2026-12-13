@@ -318,7 +318,7 @@ static bool Cl_HandleSystemEvent(const SDL_Event *event) {
     case SDL_EVENT_GAMEPAD_ADDED:
     case SDL_EVENT_GAMEPAD_REMOVED:
       Cl_JoystickEvent(event);
-      return true;
+      return false; // and on to the menus, which may list the devices
 
     case SDL_EVENT_WINDOW_FOCUS_LOST:
       if (cls.keyState.dest == KEY_GAME && !cl.demoServer) {

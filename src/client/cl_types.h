@@ -314,8 +314,99 @@ typedef enum {
   ANALOG_ROLL,
   ANALOG_YAW,
   ANALOG_THROTTLE,
+  ANALOG_RADIATOR,
+  ANALOG_MIXTURE,
+  ANALOG_FLAPS,
   ANALOG_TOTAL
 } ClientAnalog;
+
+/**
+ * @return True if the function is a lever, such as a throttle, which rests at one end of its travel
+ * and reads from 0 to 1 across all of it, rather than from -1 to 1 about its middle.
+ */
+static inline bool Cl_AnalogIsLever(ClientAnalog function) {
+  return function >= ANALOG_THROTTLE && function < ANALOG_TOTAL;
+}
+
+/**
+ * @brief The axes of a joystick or gamepad that may be bound.
+ */
+#define MAX_JOYSTICK_AXES 16
+
+/**
+ * @brief An axis bound to an analog function.
+ */
+typedef struct {
+  /**
+   * @brief "gamepad", or a joystick's name.
+   */
+  char device[MAX_QPATH];
+
+  /**
+   * @brief A gamepad axis's name, such as `leftx`, or a joystick axis's number, from 0.
+   */
+  char axis[MAX_QPATH];
+
+  /**
+   * @brief The function the axis is bound to.
+   */
+  ClientAnalog function;
+
+  /**
+   * @brief The fraction of the axis's travel, about its rest, that is read as none.
+   */
+  float deadzone;
+
+  /**
+   * @brief The exponent of the response: 1 is linear, and more is finer about the middle.
+   */
+  float curve;
+
+  /**
+   * @brief The multiple of the response.
+   */
+  float scale;
+
+  /**
+   * @brief True if the axis reads the other way.
+   */
+  bool invert;
+} ClientAxisBinding;
+
+/**
+ * @brief A connected joystick or gamepad, as a menu shows it.
+ */
+typedef struct {
+  /**
+   * @brief Its SDL instance, which its events name, until it is disconnected.
+   */
+  SDL_JoystickID id;
+
+  /**
+   * @brief True if it is a gamepad, whose events are SDL's gamepad events.
+   */
+  bool gamepad;
+
+  /**
+   * @brief The name its axes are bound by: "gamepad", or its own.
+   */
+  char name[MAX_QPATH];
+
+  /**
+   * @brief Its own name, such as the manufacturer's.
+   */
+  char label[MAX_QPATH];
+
+  /**
+   * @brief The names its axes are bound by.
+   */
+  char axes[MAX_JOYSTICK_AXES][MAX_QPATH];
+
+  /**
+   * @brief The count of its axes.
+   */
+  int32_t numAxes;
+} ClientJoystickInfo;
 
 /**
  * @brief The positions of the analog functions, this frame.

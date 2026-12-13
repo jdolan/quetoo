@@ -30,5 +30,11 @@ void Cl_ShutdownJoysticks(void);
 void Cl_JoystickEvent(const SDL_Event *event);
 void Cl_UpdateJoysticks(void);
 void Cl_WriteAxisBindings(File *f);
+int32_t Cl_NumJoysticks(void);
+bool Cl_JoystickInfo(int32_t index, ClientJoystickInfo *info);
+float Cl_JoystickAxis(const char *device, const char *axis);
+bool Cl_GetAxisBinding(const char *device, const char *axis, ClientAxisBinding *binding);
+void Cl_BindAxis(const ClientAxisBinding *binding);
+void Cl_UnbindAxis(const char *device, const char *axis);
 
 #endif

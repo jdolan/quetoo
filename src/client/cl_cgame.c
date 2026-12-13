@@ -287,6 +287,12 @@ void Cl_InitCgame(void) {
   import.KeyForBind = Cl_KeyForBind;
   import.KeyName = Cl_KeyName;
   import.BindKey = Cl_Bind;
+  import.NumJoysticks = Cl_NumJoysticks;
+  import.JoystickInfo = Cl_JoystickInfo;
+  import.JoystickAxis = Cl_JoystickAxis;
+  import.AxisBinding = Cl_GetAxisBinding;
+  import.BindAxis = Cl_BindAxis;
+  import.UnbindAxis = Cl_UnbindAxis;
   import.BindDefault = Cl_BindDefault;
   import.SetKeyDest = Cl_SetKeyDest;
   import.GetKeyDest = Cl_GetKeyDest;

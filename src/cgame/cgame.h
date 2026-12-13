@@ -38,7 +38,7 @@
 #include <Objectively/RESTClient.h>
 #include <Objectively/Vector.h>
 
-#define CGAME_API_VERSION 76
+#define CGAME_API_VERSION 77
 
 /**
  * @brief The client game import struct imports engine functionailty to the client game.
@@ -520,6 +520,39 @@ typedef struct {
    * @param bind The binding.
    */
   void (*BindDefault)(const char *key, const char *bind);
+
+  /**
+   * @return The count of connected joysticks and gamepads.
+   */
+  int32_t (*NumJoysticks)(void);
+
+  /**
+   * @brief Describes the connected joystick or gamepad at `index`, for a menu.
+   * @return True if there is one.
+   */
+  bool (*JoystickInfo)(int32_t index, ClientJoystickInfo *info);
+
+  /**
+   * @return The position of the `device`'s `axis`, from -1 to 1, or from 0 to 1 for a trigger, as
+   * it reads before any binding, or 0 if the device is not connected.
+   */
+  float (*JoystickAxis)(const char *device, const char *axis);
+
+  /**
+   * @brief Copies the binding of the `device`'s `axis`.
+   * @return True if it is bound.
+   */
+  bool (*AxisBinding)(const char *device, const char *axis, ClientAxisBinding *binding);
+
+  /**
+   * @brief Binds the axis that `binding` names, replacing any binding it has.
+   */
+  void (*BindAxis)(const ClientAxisBinding *binding);
+
+  /**
+   * @brief Unbinds the `device`'s `axis`.
+   */
+  void (*UnbindAxis)(const char *device, const char *axis);
 
   /**
    * @brief Set the keyboard input destination.

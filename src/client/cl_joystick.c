@@ -49,46 +49,6 @@
 #define GAMEPAD "gamepad"
 
 /**
- * @brief An axis bound to an analog function.
- */
-typedef struct {
-  /**
-   * @brief `GAMEPAD`, or a joystick's name.
-   */
-  char device[MAX_QPATH];
-
-  /**
-   * @brief A gamepad axis's name, such as `leftx`, or a joystick axis's number, from 0.
-   */
-  char axis[MAX_QPATH];
-
-  /**
-   * @brief The function the axis is bound to.
-   */
-  ClientAnalog function;
-
-  /**
-   * @brief The fraction of the axis's travel, about its rest, that is read as none.
-   */
-  float deadzone;
-
-  /**
-   * @brief The exponent of the response: 1 is linear, and more is finer about the middle.
-   */
-  float curve;
-
-  /**
-   * @brief The multiple of the response.
-   */
-  float scale;
-
-  /**
-   * @brief True if the axis reads the other way.
-   */
-  bool invert;
-} ClientAxisBinding;
-
-/**
  * @brief A connected joystick, which may be a gamepad.
  */
 typedef struct {
@@ -103,6 +63,11 @@ static struct {
 
   ClientJoystick devices[MAX_DEVICES];
   int32_t numDevices;
+
+  /**
+   * @brief The pad and joystick keys held down, as their events were posted.
+   */
+  bool down[MAX_KEYS];
 } module;
 
 /**
@@ -118,27 +83,36 @@ static const char *analogNames[ANALOG_TOTAL] = {
   [ANALOG_ROLL] = "roll",
   [ANALOG_YAW] = "yaw",
   [ANALOG_THROTTLE] = "throttle",
+  [ANALOG_RADIATOR] = "radiator",
+  [ANALOG_MIXTURE] = "mixture",
+  [ANALOG_FLAPS] = "flaps",
 };
 
 /**
- * @brief Sends a pad or joystick key's change of state, as a key event.
+ * @brief Posts a pad or joystick key's change of state as a key event, which takes the path that a
+ * keyboard's does: to a menu's focused control, such as one binding a key, and then to the binds.
  */
 static void Cl_JoystickKey(SDL_Scancode key, bool down) {
 
-  if (cls.keyState.down[key] == down) {
+  if (module.down[key] == down) {
     return;
   }
 
-  const SDL_Event event = {
+  module.down[key] = down;
+
+  SDL_Event event = {
     .key = {
       .type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP,
+      .timestamp = SDL_GetTicksNS(),
       .scancode = key,
       .key = SDL_SCANCODE_TO_KEYCODE(key),
+      .down = down,
     }
   };
 
-  Cl_KeyEvent(&event);
-  Cl_UpdateKeyState(&event);
+  if (!SDL_PushEvent(&event)) {
+    Com_Warn("Failed to post %s: %s\n", Cl_KeyName(key), SDL_GetError());
+  }
 }
 
 /**
@@ -297,8 +271,8 @@ static void Cl_UpdateAxisBinding(const ClientAxisBinding *b) {
 
   const float deadzone = Clampf(b->deadzone, 0.f, .99f);
 
-  // a throttle rests at its end, and reads from 0 to 1 across its whole travel
-  if (b->function == ANALOG_THROTTLE) {
+  // a lever rests at its end, and reads from 0 to 1 across its whole travel
+  if (Cl_AnalogIsLever(b->function)) {
     if (!unipolar) {
       value = (value + 1.f) * .5f;
     }
@@ -529,6 +503,121 @@ static void Cl_AxisList_f(void) {
 
   for (int32_t i = 0; i < module.numBindings; i++) {
     Cl_PrintAxisBinding(&module.bindings[i]);
+  }
+}
+
+/**
+ * @return The count of connected joysticks and gamepads.
+ */
+int32_t Cl_NumJoysticks(void) {
+  return module.numDevices;
+}
+
+/**
+ * @brief Describes the connected joystick or gamepad at the index, for a menu.
+ * @return True if there is one.
+ */
+bool Cl_JoystickInfo(int32_t index, ClientJoystickInfo *info) {
+
+  if (index < 0 || index >= module.numDevices) {
+    return false;
+  }
+
+  const ClientJoystick *device = &module.devices[index];
+
+  memset(info, 0, sizeof(*info));
+
+  info->id = SDL_GetJoystickID(device->joystick);
+  info->gamepad = device->gamepad != NULL;
+
+  Str_Copy(info->name, device->gamepad ? GAMEPAD : device->name, sizeof(info->name));
+  Str_Copy(info->label, device->name, sizeof(info->label));
+
+  if (device->gamepad) {
+    for (int32_t i = 0; i < SDL_GAMEPAD_AXIS_COUNT && i < MAX_JOYSTICK_AXES; i++) {
+      Str_Copy(info->axes[i], SDL_GetGamepadStringForAxis((SDL_GamepadAxis) i), sizeof(info->axes[i]));
+      info->numAxes++;
+    }
+  } else {
+    const int32_t axes = Mini(SDL_GetNumJoystickAxes(device->joystick), MAX_JOYSTICK_AXES);
+    for (int32_t i = 0; i < axes; i++) {
+      Str_Format(info->axes[i], sizeof(info->axes[i]), "%d", i);
+      info->numAxes++;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @return The position of the device's axis, from -1 to 1, or from 0 to 1 for a trigger, as it
+ * reads before any binding, or 0 if it is not connected.
+ */
+float Cl_JoystickAxis(const char *device, const char *axis) {
+
+  ClientAxisBinding b = { .function = ANALOG_MOVE_FORWARD };
+
+  Str_Copy(b.device, device, sizeof(b.device));
+  Str_Copy(b.axis, axis, sizeof(b.axis));
+
+  const ClientJoystick *d = Cl_AxisBindingDevice(&b);
+  if (!d) {
+    return 0.f;
+  }
+
+  if (d->gamepad && !Str_CaseCompare(device, GAMEPAD)) {
+    const SDL_GamepadAxis a = SDL_GetGamepadAxisFromString(axis);
+    return a == SDL_GAMEPAD_AXIS_INVALID ? 0.f : SDL_GetGamepadAxis(d->gamepad, a) / (float) SDL_JOYSTICK_AXIS_MAX;
+  }
+
+  const int32_t a = (int32_t) strtol(axis, NULL, 10);
+  if (a < 0 || a >= SDL_GetNumJoystickAxes(d->joystick)) {
+    return 0.f;
+  }
+
+  return Clampf(SDL_GetJoystickAxis(d->joystick, a) / (float) SDL_JOYSTICK_AXIS_MAX, -1.f, 1.f);
+}
+
+/**
+ * @brief Copies the binding of the device's axis.
+ * @return True if it is bound.
+ */
+bool Cl_GetAxisBinding(const char *device, const char *axis, ClientAxisBinding *binding) {
+
+  const ClientAxisBinding *b = Cl_AxisBinding(device, axis);
+  if (b) {
+    *binding = *b;
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * @brief Binds the axis that the binding names, replacing any binding it has.
+ */
+void Cl_BindAxis(const ClientAxisBinding *binding) {
+
+  ClientAxisBinding *b = Cl_AxisBinding(binding->device, binding->axis);
+  if (!b) {
+    if (module.numBindings == MAX_AXIS_BINDINGS) {
+      Com_Warn("No more than %d axes may be bound\n", MAX_AXIS_BINDINGS);
+      return;
+    }
+    b = &module.bindings[module.numBindings++];
+  }
+
+  *b = *binding;
+}
+
+/**
+ * @brief Unbinds the device's axis.
+ */
+void Cl_UnbindAxis(const char *device, const char *axis) {
+
+  ClientAxisBinding *b = Cl_AxisBinding(device, axis);
+  if (b) {
+    *b = module.bindings[--module.numBindings];
   }
 }
 
