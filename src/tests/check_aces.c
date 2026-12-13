@@ -300,14 +300,16 @@ static float Test_LoadFactor(const Test_Flight *t, const Vec3 previousVelocity) 
 }
 
 /**
- * @brief Pulled fully back at cruise, each aircraft turns harder, for a moment, than its wing can
- * hold, and then stalls.
+ * @brief Pulled fully back at cruise, or below the speed at which it would pull its g limit first,
+ * each aircraft turns harder, for a moment, than its wing can hold, and then stalls.
  */
 START_TEST(check_Aces_SnapPull) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
     Test_Flight t;
-    Test_Launch(&t, i, .85f * Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
+    Test_Launch(&t, i, Minf(.85f * a->maxSpeed, .9f * a->stallSpeed * sqrtf(a->gLimit)), 0.f, 1000.f);
     t.controls.elevator = 1.f;
 
     const float speed = Test_Speed(&t);
