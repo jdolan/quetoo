@@ -402,6 +402,46 @@ START_TEST(check_Aces_Spin) {
 } END_TEST
 
 /**
+ * @brief Each aircraft's wing stalls if it is pulled past its stalling angle in pulses, each
+ * shorter than the wing lifts there, eased below it only for a moment between them: the time the
+ * wing has spent past it recovers no faster than it was spent, so pulsing the stick can not hold a
+ * pull past the stall for longer than a steady one.
+ */
+START_TEST(check_Aces_PulsedPullStalls) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Launch(&t, i, 1.4f * Pm_Aircraft(i)->stallSpeed, 0.f, 1500.f);
+
+    int32_t above = 0, j;
+    bool easing = false;
+    for (j = 0; j < 6 * 1000 / TEST_MSEC && !(t.pm.s.flags & PMF_STALLED); j++) {
+
+      Vec3 forward, up;
+      Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, &up);
+      const float alpha = atan2f(-Vec3_Dot(t.pm.s.velocity, up), Vec3_Dot(t.pm.s.velocity, forward));
+
+      // pull until the wing has been past its stalling angle for 280 ms, and then ease it below
+      if (easing) {
+        easing = alpha > t.aircraft->stallAngle;
+      } else if (alpha > t.aircraft->stallAngle) {
+        above += TEST_MSEC;
+        easing = above >= 280;
+      }
+      if (!easing && above >= 280) {
+        above = 0;
+      }
+
+      t.controls.elevator = easing ? -1.f : 1.f;
+      Test_Step(&t);
+    }
+
+    printf("%s: pulsed past its stalling angle, stalls in %.1f s\n", t.aircraft->name, j * TEST_MSEC / 1000.f);
+    ck_assert(t.pm.s.flags & PMF_STALLED);
+  }
+} END_TEST
+
+/**
  * @brief Held straight up, each aircraft can not hang on its propeller: it slows until its controls
  * no longer hold it, and stalls; and, if it is built for 4 g or more, its nose falls through the
  * horizon. A heavy bomber slides back on its tail.
@@ -920,6 +960,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_Spin);
   tcase_add_test(tcase, check_Aces_SpinShortCommands);
   tcase_add_test(tcase, check_Aces_SpinRecovery);
+  tcase_add_test(tcase, check_Aces_PulsedPullStalls);
   tcase_add_test(tcase, check_Aces_StallsInAClimb);
   tcase_add_test(tcase, check_Aces_RollRate);
   tcase_add_test(tcase, check_Aces_Rudder);

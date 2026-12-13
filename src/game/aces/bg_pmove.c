@@ -318,7 +318,8 @@ static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps
  * or the bank lowers, which stalls the deeper, as the wing stalls. The spin develops, and the
  * rudder held against it unwinds it, which gives the elevator back the nose. A wing that flies
  * again can not autorotate, so the spin dies away there, and the stall with it. The movement's time
- * counts the wing past its stalling angle, then the stall, and then the spin's development.
+ * counts the wing past its stalling angle, recovering as it is eased below it, then the stall, and
+ * then the spin's development.
  */
 static void Pm_Stall(const PMoveAircraft *a, const PMoveControls *controls, float alpha, float roll) {
 
@@ -369,7 +370,9 @@ static void Pm_Stall(const PMoveAircraft *a, const PMoveControls *controls, floa
         pm->s.time = 0;
       }
     } else {
-      pm->s.time = 0;
+      // the wing recovers from its time past the stalling angle no faster than it spent it, so
+      // that pulsing the stick can not hold it there longer than a steady pull
+      pm->s.time = (uint16_t) Maxi(0, pm->s.time - msec);
     }
     return;
   }
