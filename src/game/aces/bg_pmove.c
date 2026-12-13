@@ -169,6 +169,13 @@ PMoveLocals pmoveLocals;
 #define PM_TRIM_ANGLE .07f
 
 /**
+ * @brief The auto-level's time, in seconds, to roll the wings most of the way level, and its
+ * elevator, as a share of its travel, for each metre per second the aircraft climbs or sinks.
+ */
+#define PM_AUTO_LEVEL_ROLL .5f
+#define PM_AUTO_LEVEL_CLIMB .15f
+
+/**
  * @brief The rate, per second, at which dihedral rolls a sideslipping wing back up.
  */
 #define PM_DIHEDRAL 1.5f
@@ -549,6 +556,33 @@ static bool Pm_StepGear(float time) {
 }
 
 /**
+ * @brief Works the stick and rudder for a pilot who engages the auto-level, in the air: the
+ * ailerons roll the wings level, the shortest way, and the elevator holds the flight path level as
+ * far as the wing lifts short of the stall, and only as the wings come upright, so that it does not
+ * pull an inverted or a banked aircraft toward the ground. In a spin, it holds the rudder against
+ * the spin and the stick neutral, which unwinds it.
+ */
+static void Pm_AutoLevel(const PMoveAircraft *a, PMoveControls *controls, const Vec3 right, const Vec3 up, float alphaUp) {
+
+  if (!(pm->cmd.buttons & BUTTON_AUTO_LEVEL) || (pm->s.flags & PMF_ON_GROUND)) {
+    return;
+  }
+
+  if (pm->s.flags & PMF_SPINNING) {
+    controls->rudder = (pm->s.flags & PMF_SPIN_RIGHT) ? -1.f : 1.f;
+    controls->elevator = controls->aileron = 0.f;
+    return;
+  }
+
+  const float roll = Degrees(atan2f(-right.z, up.z));
+  controls->aileron = Clampf(-roll / (a->rollRate * PM_AUTO_LEVEL_ROLL), -1.f, 1.f);
+
+  const float ceiling = Clampf((PM_STALL_RECOVERY * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
+  controls->elevator = Clampf(-pm->s.velocity.z * PM_AUTO_LEVEL_CLIMB, -1.f, ceiling) * Maxf(0.f, up.z);
+  controls->rudder = 0.f;
+}
+
+/**
  * @brief Moves the aircraft along its velocity, sliding along what it strikes, slowing as it rolls
  * on the ground, and wrecked if it strikes it badly, or with its nose, a wingtip or its tail.
  */
@@ -677,7 +711,7 @@ static void Pm_FlightMove(void) {
     return;
   }
 
-  const PMoveControls controls = pm->s.type == PM_DEAD ? (PMoveControls) { 0 } : Pm_Controls(&pm->cmd);
+  PMoveControls controls = pm->s.type == PM_DEAD ? (PMoveControls) { 0 } : Pm_Controls(&pm->cmd);
 
   const float altitude = pm->s.origin.z;
   const float density = PM_AIR_DENSITY * Pm_AirDensity(altitude);
@@ -786,6 +820,10 @@ static void Pm_FlightMove(void) {
   // nose up as well as ever
   const float stall = stalled ? Pm_StallDepth(a, fabsf(alpha)) : 0.f;
   const float pilot = Pm_Pilot();
+
+  if (pm->s.type != PM_DEAD) {
+    Pm_AutoLevel(a, &controls, right, up, alphaUp);
+  }
   const float elevator = controls.elevator * authority * pilot * Pm_Stat(STAT_ELEVATOR, 1.f);
   const float aileron = controls.aileron * authority * pilot * Mixf(1.f, .4f, stall) * Pm_Stat(STAT_AILERONS, 1.f);
   const float rudder = controls.rudder * authority * pilot * Pm_Stat(STAT_RUDDER, 1.f);

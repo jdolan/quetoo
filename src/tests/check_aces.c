@@ -38,12 +38,13 @@ Quetoo quetoo;
 #define TEST_MSEC 8
 
 /**
- * @brief An aircraft in flight, its controls and its statistics.
+ * @brief An aircraft in flight, its controls, the buttons its pilot holds, and its statistics.
  */
 typedef struct {
   const PMoveAircraft *aircraft;
   PMove pm;
   PMoveControls controls;
+  uint8_t buttons;
   int16_t stats[MAX_STATS];
   float integral;
   float trim;
@@ -122,7 +123,7 @@ static void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch,
  */
 static void Test_Step(Test_Flight *t) {
 
-  t->pm.cmd = (PMoveCmd) { .msec = TEST_MSEC };
+  t->pm.cmd = (PMoveCmd) { .msec = TEST_MSEC, .buttons = t->buttons };
   Pm_EncodeControls(&t->controls, &t->pm.cmd);
 
   Pm_Move(&t->pm);
@@ -650,6 +651,50 @@ START_TEST(check_Aces_WoundedPilot) {
 } END_TEST
 
 /**
+ * @brief From a diving bank, inverted, or a climbing bank, each aircraft with the auto-level
+ * engaged and its throttle three quarters open rolls its wings level and holds its flight path
+ * nearly level, without stalling, while its pilot's stick is centred.
+ */
+START_TEST(check_Aces_AutoLevel) {
+
+  const Vec3 attitudes[] = {
+    MakeVec3(20.f, 0.f, 60.f),
+    MakeVec3(0.f, 0.f, 180.f),
+    MakeVec3(-25.f, 0.f, -45.f),
+  };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    for (size_t j = 0; j < lengthof(attitudes); j++) {
+      Test_Flight t;
+      Test_Launch(&t, i, .8f * Pm_Aircraft(i)->maxSpeed, 0.f, 1500.f);
+
+      t.pm.s.viewAngles = attitudes[j];
+      Vec3 forward;
+      Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+      t.pm.s.velocity = Vec3_Scale(forward, .8f * t.aircraft->maxSpeed);
+
+      t.controls.throttle = .75f;
+      t.buttons = BUTTON_AUTO_LEVEL;
+
+      for (int32_t k = 0; k < 20 * 1000 / TEST_MSEC; k++) {
+        Test_Step(&t);
+      }
+
+      Vec3 right, up;
+      Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, &up);
+      const float roll = Degrees(atan2f(-right.z, up.z));
+
+      printf("%s from %g %g: roll %.1f, climbing %.2f m/s at %.0f m/s, %.0f m\n", t.aircraft->name,
+             attitudes[j].x, attitudes[j].z, roll, t.pm.s.velocity.z, Test_Speed(&t), t.pm.s.origin.z);
+
+      ck_assert(!(t.pm.s.flags & (PMF_CRASHED | PMF_STALLED | PMF_SPINNING)));
+      ck_assert_float_lt(fabsf(roll), 3.f);
+      ck_assert_float_lt(fabsf(t.pm.s.velocity.z), 2.f);
+    }
+  }
+} END_TEST
+
+/**
  * @brief Puts the aircraft at rest on the field, on its wheels.
  */
 static void Test_Ground(Test_Flight *t, int32_t index, float speed) {
@@ -883,6 +928,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_Landing);
   tcase_add_test(tcase, check_Aces_TakeOff);
   tcase_add_test(tcase, check_Aces_WoundedPilot);
+  tcase_add_test(tcase, check_Aces_AutoLevel);
   tcase_add_test(tcase, check_Aces_Rollout);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
 

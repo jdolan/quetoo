@@ -243,19 +243,21 @@ static struct {
   CGamePredictionDidCompleteHook PredictionDidComplete;
   CGameUpdateHeadPoseHook UpdateHeadPose;
   CGameClipClientEntityHook ClipEntity;
+  CGameBindKeysHook BindKeys;
 } previous;
 
 static bool installed;
 
 /**
- * @brief The controls, which persist from command to command as a stick and throttle do; the
- * angles last written to the client, from which the mouse moved since; the intentions last
- * written to the command, which the keys add to; our aircraft's attitude, as last predicted; and
- * where our aircraft is, and its attitude, as the camera was placed from it this frame, where it
- * is drawn.
+ * @brief The controls, which persist from command to command as a stick and throttle do; whether
+ * the pilot has engaged the auto-level; the angles last written to the client, from which the
+ * mouse moved since; the intentions last written to the command, which the keys add to; our
+ * aircraft's attitude, as last predicted; and where our aircraft is, and its attitude, as the
+ * camera was placed from it this frame, where it is drawn.
  */
 static struct {
   PMoveControls controls;
+  bool autoLevel;
   Vec3 angles;
   int16_t forward, right;
   uint32_t time;
@@ -274,9 +276,18 @@ static bool Cg_IsFlying(void) {
 }
 
 /**
+ * @return True if the keys, the mouse and the axes fly the aircraft. While the console, chat or a
+ * menu has them, the client rests every axis, the throttle's among them, so the controls are held
+ * where they were left, and the auto-level flies.
+ */
+static bool Cg_HasControls(void) {
+  return cgi.GetKeyDest() == KEY_GAME;
+}
+
+/**
  * @brief Sets the radiator, the mixture and the flaps, by the axes bound to them, or else for the
  * pilot: the mixture to the altitude's, the radiator to hold the engine in the middle of its range,
- * and the flaps up.
+ * and the flaps up. A bound axis that does not have the controls holds its lever where it is.
  */
 static void Cg_SetLevers(PMoveControls *controls) {
 
@@ -284,15 +295,20 @@ static void Cg_SetLevers(PMoveControls *controls) {
   const ClientAnalogState *analog = &cgi.client->analog;
 
   const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
+  const bool hasControls = Cg_HasControls();
 
   if (analog->bound[ANALOG_MIXTURE]) {
-    controls->mixture = Clampf(analog->value[ANALOG_MIXTURE], 0.f, 1.f);
+    if (hasControls) {
+      controls->mixture = Clampf(analog->value[ANALOG_MIXTURE], 0.f, 1.f);
+    }
   } else {
     controls->mixture = Pm_IdealMixture(cgi.client->predictedState.view.origin.z);
   }
 
   if (analog->bound[ANALOG_RADIATOR]) {
-    controls->radiator = Clampf(analog->value[ANALOG_RADIATOR], 0.f, 1.f);
+    if (hasControls) {
+      controls->radiator = Clampf(analog->value[ANALOG_RADIATOR], 0.f, 1.f);
+    }
   } else {
     const float temperature = ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f;
     const float middle = .5f * (a->temperatureMin + a->temperatureMax);
@@ -300,19 +316,26 @@ static void Cg_SetLevers(PMoveControls *controls) {
   }
 
   if (analog->bound[ANALOG_FLAPS]) {
-    controls->flaps = Clampf(analog->value[ANALOG_FLAPS], 0.f, 1.f);
+    if (hasControls) {
+      controls->flaps = Clampf(analog->value[ANALOG_FLAPS], 0.f, 1.f);
+    }
   } else {
     controls->flaps = 0.f;
   }
 }
 
 /**
- * @brief Writes the controls into the command, and remembers the intentions written, which the
- * keys add to as the command is sent.
+ * @brief Writes the controls into the command, and the auto-level, engaged by the pilot or while
+ * the controls are away, and remembers the intentions written, which the keys add to as the
+ * command is sent.
  */
 static void Cg_EncodeControls(PMoveCmd *cmd) {
 
   Pm_EncodeControls(&module.controls, cmd);
+
+  if (module.autoLevel || !Cg_HasControls()) {
+    cmd->buttons |= BUTTON_AUTO_LEVEL;
+  }
 
   module.forward = cmd->forward;
   module.right = cmd->right;
@@ -350,6 +373,14 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
   }
 
   PMoveControls *controls = &module.controls;
+
+  if (!Cg_HasControls()) {
+    module.time = time;
+    Cg_SetLevers(controls);
+    Cg_EncodeControls(cmd);
+    module.angles = cgi.client->angles = cmd->angles;
+    return;
+  }
 
   const float range = Maxf(1.f, cg_stickRange->value);
   controls->elevator = Clampf(controls->elevator - delta.x / range, -1.f, 1.f);
@@ -1297,12 +1328,34 @@ Class *_InstrumentView(void) {
 #undef _Class
 
 /**
+ * @brief Engages or releases the auto-level.
+ */
+static void Cg_AutoLevel_f(void) {
+
+  module.autoLevel = !module.autoLevel;
+
+  cgi.Print("Auto-level %s\n", module.autoLevel ? "engaged" : "released");
+}
+
+/**
+ * @brief Binds the auto-level, after the common binds.
+ */
+static void Cg_BindKeys_Aces(void) {
+
+  previous.BindKeys();
+
+  cgi.BindDefault("l", "autoLevel");
+}
+
+/**
  * @brief Installs the flight controls, the aircraft, and the cockpit and chase cameras.
  */
 void Cg_Module_Init(void) {
 
   cg_stickCentering = cgi.AddCvar("cg_stickCentering", "0.4", CVAR_ARCHIVE, "The time, in seconds, in which the mouse stick eases most of the way back to the middle, or 0 to hold it where it is left.");
   cg_stickRange = cgi.AddCvar("cg_stickRange", "15", CVAR_ARCHIVE, "The mouse movement, in degrees of looking around, that deflects the stick fully.");
+
+  cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level. It flies while the console or a menu is up, too.");
 
   // Cg_Init runs each time the client game loads, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.
@@ -1344,6 +1397,9 @@ void Cg_Module_Init(void) {
 
     previous.ClipEntity = Cg_ClipEntity;
     Cg_ClipEntity = Cg_ClipEntity_Aces;
+
+    previous.BindKeys = Cg_BindKeys;
+    Cg_BindKeys = Cg_BindKeys_Aces;
   }
 }
 

@@ -110,6 +110,13 @@
 #define PMF_CRASHED (PMF_GAME << 15)
 
 /**
+ * @brief The button that engages the auto-level: the aircraft works its own stick and rudder to
+ * roll its wings level and hold its flight path level, as far as its wing allows short of the
+ * stall. The throttle stays the pilot's.
+ */
+#define BUTTON_AUTO_LEVEL (1 << 4)
+
+/**
  * @brief The controls of an aircraft, each a fraction of its travel.
  */
 typedef struct {
