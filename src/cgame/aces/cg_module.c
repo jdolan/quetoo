@@ -106,12 +106,18 @@ static float propellerAngles[MAX_ENTITIES];
 #define CG_TRACER_LENGTH 15.f
 
 /**
+ * @brief Gravity, in metres per second squared, for the debris a bullet throws.
+ */
+#define CG_DEBRIS_GRAVITY 9.8f
+
+/**
  * @brief A bullet in flight, as the game moves it, from the time it was fired.
  */
 typedef struct {
   Vec3 muzzle, origin, velocity;
   uint32_t time, stepped;
   float smoke;
+  bool wet;
 } CGameBullet;
 
 static CGameBullet bullets[CG_MAX_BULLETS];
@@ -603,6 +609,83 @@ static void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, const Vec3 veloc
 }
 
 /**
+ * @brief A bullet striking the ground or a building: a spark, a small puff of dust and a few
+ * flecks of earth that fall.
+ */
+static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
+
+  Cg_AddSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.impactSpark01,
+    .origin = Vec3_Fmaf(point, .05f, normal),
+    .rotation = RandomRadian(),
+    .size = .3f,
+    .lifetime = 120,
+    .color = MakeVec3(1.f, .9f, .7f),
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.puffCloud,
+    .origin = Vec3_Fmaf(point, .1f, normal),
+    .velocity = Vec3_Scale(normal, .6f),
+    .size = RandomRangef(.3f, .5f),
+    .sizeVelocity = 1.f,
+    .rotation = RandomRadian(),
+    .lifetime = 700,
+    .color = MakeVec3(.4f, .35f, .28f),
+    .lighting = 1.f,
+  });
+
+  for (int32_t i = 0; i < 4; i++) {
+    const uint32_t lifetime = RandomRangeu(400, 700);
+    const float size = RandomRangef(.08f, .14f);
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = Vec3_Fmaf(point, .05f, normal),
+      .velocity = Vec3_Add(Vec3_Scale(normal, RandomRangef(2.f, 5.f)), Vec3_RandomRange(-2.f, 2.f)),
+      .acceleration.z = -CG_DEBRIS_GRAVITY,
+      .size = size,
+      .sizeVelocity = -size / MILLIS_TO_SECONDS(lifetime),
+      .lifetime = lifetime,
+      .color = MakeVec3(.3f, .25f, .18f),
+      .lighting = 1.f,
+    });
+  }
+}
+
+/**
+ * @brief A bullet entering water: a small ring and a few droplets.
+ */
+static void Cg_BulletSplash(const Vec3 point) {
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.waterRing,
+    .origin = Vec3_Add(point, MakeVec3(0.f, 0.f, .05f)),
+    .size = .2f,
+    .sizeVelocity = 1.5f,
+    .lifetime = 500,
+    .color = MakeVec3(.8f, .9f, 1.f),
+  });
+
+  for (int32_t i = 0; i < 4; i++) {
+    const uint32_t lifetime = RandomRangeu(400, 700);
+    const float size = RandomRangef(.08f, .14f);
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = point,
+      .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(2.f, 5.f)),
+      .acceleration.z = -CG_DEBRIS_GRAVITY,
+      .size = size,
+      .sizeVelocity = -size / MILLIS_TO_SECONDS(lifetime),
+      .lifetime = lifetime,
+      .color = MakeVec3(.8f, .9f, 1.f),
+      .lighting = 1.f,
+    });
+  }
+}
+
+/**
  * @brief Moves the bullets in flight, and draws their trails: each is a tracer, a burning streak
  * whose head glows large enough to be seen far off, and leaves faint smoke. A bullet that strikes
  * the world, or is spent, is done.
@@ -619,6 +702,19 @@ static void Cg_AddBullets(void) {
 
     const CollisionTrace tr = cgi.Trace(b->origin, origin, Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
     const bool done = tr.fraction < 1.f || time - b->time > PM_BULLET_LIFE;
+
+    // a bullet enters water once, and the game does not stop it there
+    if (!b->wet) {
+      const CollisionTrace water = cgi.Trace(b->origin, tr.end, Box3_Zero(), NULL, CONTENTS_MASK_LIQUID);
+      if (water.fraction < 1.f && !water.startSolid) {
+        b->wet = true;
+        Cg_BulletSplash(water.end);
+      }
+    }
+
+    if (tr.fraction < 1.f && !(tr.surface & SURF_SKY) && !(cgi.PointContents(tr.end) & CONTENTS_MASK_LIQUID)) {
+      Cg_BulletImpact(tr.end, tr.plane.normal);
+    }
 
     float length;
     const Vec3 dir = Vec3_NormalizeLength(Vec3_Subtract(tr.end, b->origin), &length);
@@ -745,7 +841,8 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 }
 
 /**
- * @brief A bullet striking: a spark, and a puff of dust or splinters.
+ * @brief A bullet striking an aircraft: a flash, and a few flecks of fabric, splinters and dark
+ * bits that fall away.
  */
 static void Cg_Hit(const Vec3 point, const Vec3 normal) {
 
@@ -753,22 +850,35 @@ static void Cg_Hit(const Vec3 point, const Vec3 normal) {
     .animation = cgameMedia.sprites.impactSpark01,
     .origin = Vec3_Fmaf(point, .05f, normal),
     .rotation = RandomRadian(),
-    .size = .6f,
-    .lifetime = 200,
-    .color = MakeVec3(1.f, 1.f, 1.f),
+    .size = .25f,
+    .lifetime = 100,
+    .color = MakeVec3(1.f, .9f, .7f),
   });
 
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.puffCloud,
-    .origin = Vec3_Fmaf(point, .2f, normal),
-    .velocity = normal,
-    .size = RandomRangef(.6f, 1.f),
-    .sizeVelocity = 1.5f,
-    .rotation = RandomRadian(),
-    .lifetime = 900,
-    .color = MakeVec3(.35f, .3f, .22f),
-    .lighting = 1.f,
-  });
+  static const Vec3 colors[] = {
+    { .x = .75f, .y = .68f, .z = .5f }, // fabric
+    { .x = .55f, .y = .38f, .z = .2f }, // splinters
+    { .x = .12f, .y = .1f, .z = .08f }, // dark bits
+  };
+
+  for (int32_t i = 0; i < 8; i++) {
+    const uint32_t lifetime = RandomRangeu(600, 1000);
+    const float size = RandomRangef(.08f, .16f);
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = Vec3_Fmaf(point, .05f, normal),
+      .velocity = Vec3_Add(Vec3_Scale(normal, RandomRangef(1.f, 4.f)), Vec3_RandomRange(-3.f, 3.f)),
+      .acceleration.z = -CG_DEBRIS_GRAVITY,
+      .size = size,
+      .sizeVelocity = -size / MILLIS_TO_SECONDS(lifetime),
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-10.f, 10.f),
+      .lifetime = lifetime,
+      .color = colors[i % lengthof(colors)],
+      .lighting = 1.f,
+    });
+  }
 }
 
 /**

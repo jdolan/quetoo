@@ -502,6 +502,7 @@ void G_Damage(const GameDamage *dmg) {
 
   damage = located.damage;
   knockback = located.knockback;
+  dflags = located.flags;
 
   GameClient *client = target->client;
 
@@ -547,7 +548,9 @@ void G_Damage(const GameDamage *dmg) {
   if ((target->flags & FL_GOD_MODE) && !(dflags & DMG_NO_GOD)) {
     damageArmor = damage;
     damageHealth = 0;
-    G_SpawnDamage(TE_BLOOD, pos, normal, damage);
+    if (!(dflags & DMG_NO_BLOOD)) {
+      G_SpawnDamage(TE_BLOOD, pos, normal, damage);
+    }
   } else { // or armor protection
     damageArmor = G_CheckArmor(target, pos, normal, damage, dflags);
     damageHealth = damage - damageArmor;
@@ -566,7 +569,9 @@ void G_Damage(const GameDamage *dmg) {
   // do the damage
   if (damageHealth && (target->health || target->dead)) {
     if (G_IsMeat(target)) {
-      G_SpawnDamage(TE_BLOOD, pos, normal, damageHealth);
+      if (!(dflags & DMG_NO_BLOOD)) {
+        G_SpawnDamage(TE_BLOOD, pos, normal, damageHealth);
+      }
     } else if (dflags & DMG_BULLET) {
       G_SpawnDamage(TE_BULLET, pos, normal, damageHealth);
     } else {

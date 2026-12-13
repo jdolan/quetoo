@@ -80,7 +80,7 @@ typedef enum {
  */
 typedef enum {
   AE_GUNFIRE, // [short] entity, [byte] gun, [position] the bullet's velocity
-  AE_HIT, // [position] point, [dir] normal: a bullet striking the world or an aircraft
+  AE_HIT, // [position] point, [dir] normal: a bullet striking an aircraft; the client game draws those striking the world itself
   AE_BURST, // [position] origin: a bomb bursting
   AE_CRASH, // [position] origin: an aircraft crashing
 } GameAircraftEffect;
@@ -1152,6 +1152,7 @@ typedef struct {
 #define DMG_BULLET   0x4  // damage is from a bullet
 #define DMG_NO_ARMOR 0x8  // armor does not protect from this damage
 #define DMG_NO_GOD   0x10  // armor and god mode have no effect
+#define DMG_NO_BLOOD 0x20  // damage to a client spawns no blood
 
 /**
  * @brief Damage parameters for `G_Damage`.

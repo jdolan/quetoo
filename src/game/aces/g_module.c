@@ -785,7 +785,8 @@ static int32_t G_AircraftZone(const GameEntity *target, const Vec3 point, const 
 }
 
 /**
- * @brief Sparks where a bullet strikes the world or an aircraft.
+ * @brief Debris where a bullet strikes an aircraft. The client game draws a bullet's strike on the
+ * world itself, as it flies the bullet.
  */
 static void G_AircraftHit(const Vec3 point, const Vec3 normal) {
 
@@ -839,6 +840,9 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
+  // a pilot's aircraft throws debris, not blood
+  dmg->flags |= DMG_NO_BLOOD;
+
   GameAircraftState *s = &aircraft[cl->ps.client];
 
   const int32_t zone = G_AircraftZone(dmg->target, dmg->point, dmg->dir);
@@ -858,6 +862,7 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
 
   switch (zone) {
     case PM_ZONE_PILOT:
+      G_AircraftHit(dmg->point, dmg->normal);
       if (damage >= dmg->target->health) {
         G_AircraftSpinIn(cl);
       }
@@ -948,10 +953,6 @@ static void G_BulletThink(GameEntity *ent) {
 
   CollisionTrace trace;
   if (G_BulletStrikes(ent, ent->s.origin, origin, &trace)) {
-
-    if (G_IsStructural(&trace)) {
-      G_AircraftHit(trace.end, trace.plane.normal);
-    }
 
     G_Damage(&(GameDamage) {
       .target = trace.ent,

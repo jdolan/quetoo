@@ -1096,6 +1096,7 @@ typedef struct {
 #define DMG_BULLET   0x4  // damage is from a bullet
 #define DMG_NO_ARMOR 0x8  // armor does not protect from this damage
 #define DMG_NO_GOD   0x10  // armor and god mode have no effect
+#define DMG_NO_BLOOD 0x20  // damage to a client spawns no blood
 
 /**
  * @brief Damage parameters for `G_Damage`.
