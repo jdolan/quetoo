@@ -278,7 +278,7 @@ static bool Cg_IsFlying(void) {
 /**
  * @return True if the keys, the mouse and the axes fly the aircraft. While the console, chat or a
  * menu has them, the client rests every axis, the throttle's among them, so the controls are held
- * where they were left, and the auto-level flies.
+ * where they were left. Only the pilot engages the auto-level.
  */
 static bool Cg_HasControls(void) {
   return cgi.GetKeyDest() == KEY_GAME;
@@ -325,15 +325,14 @@ static void Cg_SetLevers(PMoveControls *controls) {
 }
 
 /**
- * @brief Writes the controls into the command, and the auto-level, engaged by the pilot or while
- * the controls are away, and remembers the intentions written, which the keys add to as the
- * command is sent.
+ * @brief Writes the controls into the command, and the auto-level if the pilot has engaged it, and
+ * remembers the intentions written, which the keys add to as the command is sent.
  */
 static void Cg_EncodeControls(PMoveCmd *cmd) {
 
   Pm_EncodeControls(&module.controls, cmd);
 
-  if (module.autoLevel || !Cg_HasControls()) {
+  if (module.autoLevel) {
     cmd->buttons |= BUTTON_AUTO_LEVEL;
   }
 
@@ -1355,7 +1354,7 @@ void Cg_Module_Init(void) {
   cg_stickCentering = cgi.AddCvar("cg_stickCentering", "0.4", CVAR_ARCHIVE, "The time, in seconds, in which the mouse stick eases most of the way back to the middle, or 0 to hold it where it is left.");
   cg_stickRange = cgi.AddCvar("cg_stickRange", "15", CVAR_ARCHIVE, "The mouse movement, in degrees of looking around, that deflects the stick fully.");
 
-  cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level. It flies while the console or a menu is up, too.");
+  cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
 
   // Cg_Init runs each time the client game loads, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.
