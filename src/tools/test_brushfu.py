@@ -7,12 +7,7 @@ from itertools import combinations
 from pathlib import Path
 
 import brushfu
-from brushfu import BrushError, Hallway, build_curve, build_section, build_straight, build_terrain, terrain_brushes
-
-try:
-  from PIL import Image
-except ImportError:
-  Image = None
+from brushfu import BrushError, Hallway, build_curve, build_section, build_straight
 
 FACE = re.compile(r"\(\s*(-?\d+)\s+(-?\d+)\s+(-?\d+)\s*\)\s*\(\s*(-?\d+)\s+(-?\d+)\s+(-?\d+)\s*\)\s*"
                   r"\(\s*(-?\d+)\s+(-?\d+)\s+(-?\d+)\s*\)")
@@ -297,131 +292,6 @@ class BrushfuTest(unittest.TestCase):
         self.assertEqual(brushes, [str(i) for i in range(len(brushes))])
     with self.assertRaises(SystemExit):
       brushfu.parse_args([])
-
-
-def hills(fx, fy):
-  """A smooth surface from 0 to 1, with ridges and valleys running every which way."""
-  return 0.5 + 0.25 * math.sin(7 * fx + 2 * fy) + 0.25 * math.cos(3 * fx - 5 * fy)
-
-
-def plane_z(triangle, x, y):
-  """The height of the plane through a triangle's corners at (x, y), exactly."""
-  a, b, c = triangle
-  n = cross(sub(b, a), sub(c, a))
-  return Fraction(dot(n, a) - n[0] * x - n[1] * y, n[2])
-
-
-def contains(triangle, x, y):
-  (ax, ay, _), (bx, by, _), (cx, cy, _) = triangle
-  edges = ((ax, ay, bx, by), (bx, by, cx, cy), (cx, cy, ax, ay))
-  return all((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) >= 0 for x0, y0, x1, y1 in edges)
-
-
-class TerrainTest(unittest.TestCase):
-  @classmethod
-  def setUpClass(cls):
-    cls.terrain = build_terrain(hills, (1000, 600), 96, (-40, 200))
-    cls.brushes = terrain_brushes(cls.terrain, TEXTURE, 0.5)
-
-  def test_grid_divides_the_size_evenly_about_the_origin(self):
-    t = self.terrain
-    self.assertEqual((t.xs[0], t.xs[-1], t.ys[0], t.ys[-1]), (-500, 500, -300, 300))
-    self.assertEqual((len(t.xs), len(t.ys)), (11, 7))
-    self.assertLessEqual(max(b - a for a, b in zip(t.xs, t.xs[1:])) - min(b - a for a, b in zip(t.xs, t.xs[1:])), 1)
-    self.assertEqual(t.base, -104)
-
-  def test_each_cell_is_two_integer_prisms(self):
-    self.assertEqual(len(self.brushes), 2 * 10 * 6)
-    for brush in self.brushes:
-      self.assertEqual(len(brush.lines), 5)
-      corners = brush_vertices(parse_planes(brush.lines))
-      self.assertTrue(all(c.denominator == 1 for p in corners for c in p), brush.lines)
-      self.assertEqual({tuple(int(c) for c in p) for p in corners}, set(brush.points))
-      self.assertEqual(sorted(p[2] for p in brush.points)[:3], [self.terrain.base] * 3)
-      self.assertGreater(volume(brush), 0)
-
-  def test_tops_tile_the_terrain_exactly(self):
-    edges, area = {}, 0
-    for brush in self.brushes:
-      top = brush.points[:3]
-      area += cross(sub(top[1], top[0]), sub(top[2], top[0]))[2]
-      for k in range(3):
-        edge = tuple(sorted((top[k], top[(k + 1) % 3])))
-        edges[edge] = edges.get(edge, 0) + 1
-    self.assertEqual(area, 2 * 1000 * 600)
-    outline = 2 * (10 + 6)
-    self.assertEqual(sum(1 for n in edges.values() if n == 1), outline)
-    self.assertEqual(set(edges.values()), {1, 2})
-
-  def test_only_the_tops_are_textured_and_project_straight_down(self):
-    for brush in self.brushes:
-      self.assertIn(f"{TEXTURE} [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 0.5 0.5", brush.lines[0])
-      self.assertTrue(all(brushfu.CAULK in line for line in brush.lines[1:]))
-
-  def test_z_lies_on_the_brushes_tops(self):
-    triangles = [brush.points[:3] for brush in self.brushes]
-    for x, y in ((-500, -300), (500, 300), (0, 0), (-123, 77), (499, -299), (3.5, -250.25), (-404, 11)):
-      top = next(t for t in triangles if contains(t, x, y))
-      self.assertAlmostEqual(self.terrain.z(x, y), float(plane_z(top, Fraction(x), Fraction(y))), places=9)
-    with self.assertRaises(BrushError):
-      self.terrain.z(501, 0)
-
-  def test_heights_round_the_samples_into_the_range(self):
-    t = build_terrain(lambda fx, fy: fx, (200, 100), 50, (10, 50))
-    self.assertEqual(t.zs[0], [10, 20, 30, 40, 50])
-    self.assertEqual(t.zs[0], t.zs[-1])
-
-  def test_each_cell_folds_along_the_diagonal_nearer_the_surface(self):
-    valley = lambda fx, fy: 0.0 if abs(fx - fy) < 1e-9 else 1.0
-    self.assertEqual(build_terrain(valley, (100, 100), 100, (0, 100)).flip, [[False]])
-    valley = lambda fx, fy: 0.0 if abs(fx + fy - 1) < 1e-9 else 1.0
-    self.assertEqual(build_terrain(valley, (100, 100), 100, (0, 100)).flip, [[True]])
-    flat = build_terrain(lambda fx, fy: 0.5, (300, 200), 100, (0, 100))
-    self.assertEqual(flat.flip, [[False, True, False], [True, False, True]])
-
-  def test_rejects_bad_parameters(self):
-    for size, cell, z_range, base in (((101, 100), 10, (0, 1), None), ((100, 0), 10, (0, 1), None),
-                                      ((100, 100), 0, (0, 1), None), ((100, 100), 10, (5, 4), None),
-                                      ((100, 100), 10, (0, 1), 0)):
-      with self.assertRaises(BrushError):
-        build_terrain(hills, size, cell, z_range, base)
-    with self.assertRaises(BrushError):
-      terrain_brushes(self.terrain, TEXTURE, 0)
-
-  @unittest.skipUnless(Image, "Pillow is not installed")
-  def test_heightmap_samples_bilinearly_with_north_at_the_top(self):
-    with tempfile.TemporaryDirectory() as d:
-      wide = str(Path(d) / "wide.png")
-      Image.frombytes("I;16", (3, 2), bytes([0, 0, 0, 128, 255, 255, 255, 255, 0, 64, 0, 0])).save(wide)
-      sample = brushfu.load_heightmap(wide)
-      self.assertAlmostEqual(sample(0, 1), 0)
-      self.assertAlmostEqual(sample(1, 1), 1)
-      self.assertAlmostEqual(sample(0, 0), 1)
-      self.assertAlmostEqual(sample(0.5, 1), 0x8000 / 65535)
-      self.assertAlmostEqual(sample(0.25, 0.5), (0 + 0x8000 + 0xffff + 0x4000) / 4 / 65535)
-
-      narrow = str(Path(d) / "narrow.png")
-      Image.frombytes("L", (2, 1), bytes([51, 255])).save(narrow)
-      sample = brushfu.load_heightmap(narrow)
-      self.assertAlmostEqual(sample(0, 0), 0.2)
-      self.assertAlmostEqual(sample(0.5, 0.7), 0.6)
-
-      with self.assertRaises(BrushError):
-        brushfu.load_heightmap(str(Path(d) / "missing.png"))
-
-  @unittest.skipUnless(Image, "Pillow is not installed")
-  def test_main_writes_terrain(self):
-    with tempfile.TemporaryDirectory() as d:
-      heightmap, path = str(Path(d) / "heights.png"), str(Path(d) / "terrain.map")
-      Image.frombytes("L", (4, 4), bytes(range(0, 256, 16))).save(heightmap)
-      args = ["--terrain", heightmap, "--size", "256", "256", "--cell", "64", "--z-range", "0", "64"]
-      self.assertEqual(brushfu.main(args + ["--texture", TEXTURE, "-o", path]), 0)
-      text = Path(path).read_text()
-      self.assertEqual(text.count('"classname" "func_group"'), 1)
-      self.assertEqual(len(re.findall(r"// brush (\d+)", text)), 32)
-      self.assertEqual(text.count(TEXTURE), 32)
-      self.assertEqual(brushfu.main(["--terrain", heightmap, "-o", path]), 1)
-      self.assertEqual(brushfu.main(args + ["--base", "0", "-o", path]), 1)
 
 
 if __name__ == "__main__":

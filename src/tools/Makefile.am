@@ -4,6 +4,10 @@ EXTRA_DIST = \
 	ai_profile.py \
 	brushfu.py \
 	test_brushfu.py \
+	mapfile.py \
+	test_mapfile.py \
+	terrainfu.py \
+	test_terrainfu.py \
 	tools-env.sh \
 	matfu.py \
 	test_matfu.py \

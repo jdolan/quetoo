@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate arched hallways and heightmap terrain as integer-exact Valve 220 brushwork.
+"""Generate arched hallways as integer-exact Valve 220 brushwork.
 
 The hallway cross section is a rectangle with an elliptical arch on top and, optionally, another below,
 and the two may differ. `--curve` sweeps it around a vertical pivot at the origin, and `--straight`
@@ -14,22 +14,16 @@ cell, one piece of the profile in one slice, is the convex hull of its corners: 
 neighbours overlap it in slivers, never leaving a gap. A straight hallway needs no hulls; it is one
 prism per wall and per arch facet, and shares its cross section with the curve exactly.
 
-`--terrain` reads a grayscale heightmap instead, and lays a grid over it centered on the origin. Each
-grid point takes the image's height there, rounded to an integer, and each cell is two triangular
-prisms: a sloped top on the surface, vertical sides, and a flat bottom at a common base. Neighbouring
-cells share their edges exactly, as the hallways' cells do. `Terrain.z` gives the surface's height at
-any point, on the same triangles, for placing things on it.
 """
 
 import argparse
 import math
-import os
 import sys
-import tempfile
-from bisect import bisect_right
 from dataclasses import dataclass, replace
 from itertools import combinations
-from math import atan2, cos, floor, gcd, hypot, radians, sin
+from math import atan2, cos, gcd, hypot, radians, sin
+
+from mapfile import CAULK, SCALE, Brush, Entity, Face, cross3, dot3, face_line, sub3, write_map
 
 
 class BrushError(ValueError):
@@ -194,26 +188,6 @@ def build_section(h: Hallway) -> Section:
   return Section(pieces, rhos, visible, chain)
 
 
-def cross3(a, b):
-  return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
-
-
-def sub3(a, b):
-  return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-
-def dot3(a, b):
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-@dataclass
-class Face:
-  normal: tuple
-  dist: int
-  points: list
-  triple: tuple
-
-
 def hull_faces(points):
   """Exact convex hull of integer points: every supporting plane with at least three of them."""
   points = sorted(set(points))
@@ -261,36 +235,10 @@ def check_convex(points, faces):
 
 
 @dataclass
-class Brush:
-  lines: list
-  points: list
-  faces: list
-
-
-@dataclass
 class Hall:
   """The brushes of a hallway, grouped as they are written: one group per slice of a curve."""
   groups: list
   stats: dict
-
-
-CAULK = "common/caulk"
-SCALE = 0.25
-
-
-def axial_axes(n):
-  ax, ay, az = abs(n[0]), abs(n[1]), abs(n[2])
-  if az >= ax and az >= ay:
-    return "1 0 0", "0 -1 0"
-  if ax >= ay:
-    return "0 1 0", "0 0 -1"
-  return "1 0 0", "0 0 -1"
-
-
-def face_line(face) -> str:
-  pts = " ".join(f"( {p[0]} {p[1]} {p[2]} )" for p in face.triple)
-  u, v = axial_axes(face.normal)
-  return f"{pts} {CAULK} [ {u} 0 ] [ {v} 0 ] 0 {SCALE} {SCALE}"
 
 
 def ring_paths(rhos, count, angle):
@@ -517,216 +465,21 @@ def build_straight(h: Hallway, length: int, texture: str = None, scale: float = 
   return Hall([brushes], {"radial": 0.0, "inverted": 0})
 
 
-# how far the terrain's base lies below the bottom of its height range, unless it is given
-TERRAIN_DEPTH = 64
-
-
-def load_heightmap(path: str):
-  """Reads a grayscale image, and returns a function that samples it bilinearly at (fx, fy) in [0, 1].
-
-  Heights run from 0 for black to 1 for white, in 16 bits or 8; any other image is read as 8 bit gray.
-  The centers of the corner pixels are the terrain's corners, with the top row at the north (fy = 1).
-  """
-  try:
-    from PIL import Image
-  except ImportError:
-    raise BrushError("--terrain reads its heightmap with Pillow, which is not installed: pip install pillow") from None
-  try:
-    image = Image.open(path)
-    image.load()
-  except (OSError, Image.DecompressionBombError) as e:
-    raise BrushError(f"cannot read heightmap {path}: {e}") from e
-
-  if image.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
-    peak = 65535.0
-  else:
-    if image.mode != "L":
-      image = image.convert("L")
-    peak = 255.0
-  pixels = image.load()
-  w, h = image.size
-
-  def sample(fx: float, fy: float) -> float:
-    px, py = fx * (w - 1), (1.0 - fy) * (h - 1)
-    x0, y0 = min(int(px), w - 1), min(int(py), h - 1)
-    x1, y1 = min(x0 + 1, w - 1), min(y0 + 1, h - 1)
-    tx, ty = px - x0, py - y0
-    top = pixels[x0, y0] * (1 - tx) + pixels[x1, y0] * tx
-    bottom = pixels[x0, y1] * (1 - tx) + pixels[x1, y1] * tx
-    return (top * (1 - ty) + bottom * ty) / peak
-
-  return sample
-
-
-@dataclass
-class Terrain:
-  """A surface on a grid of integer vertices, two triangles a cell.
-
-  `xs` and `ys` are the grid lines, west to east and south to north, and `zs[j][i]` is the height at
-  (xs[i], ys[j]). A cell's diagonal runs from its south-west corner to its north-east corner, or, where
-  `flip[j][i]` is set, from its south-east corner to its north-west corner. Brushes reach down to `base`.
-  """
-  xs: list
-  ys: list
-  zs: list
-  flip: list
-  base: int
-
-  def corner(self, i: int, j: int) -> tuple:
-    return (self.xs[i], self.ys[j], self.zs[j][i])
-
-  def triangles(self):
-    """Every surface triangle, as its corners counterclockwise seen from above."""
-    for j in range(len(self.ys) - 1):
-      for i in range(len(self.xs) - 1):
-        sw, se, nw, ne = self.corner(i, j), self.corner(i + 1, j), self.corner(i, j + 1), self.corner(i + 1, j + 1)
-        if self.flip[j][i]:
-          yield sw, se, nw
-          yield se, ne, nw
-        else:
-          yield sw, se, ne
-          yield sw, ne, nw
-
-  def z(self, x: float, y: float) -> float:
-    """The surface's height at (x, y), on the triangles that the brushes' tops lie on."""
-    xs, ys = self.xs, self.ys
-    if not (xs[0] <= x <= xs[-1] and ys[0] <= y <= ys[-1]):
-      raise BrushError(f"({x}, {y}) is outside the terrain")
-    i = min(bisect_right(xs, x) - 1, len(xs) - 2)
-    j = min(bisect_right(ys, y) - 1, len(ys) - 2)
-    u = (x - xs[i]) / (xs[i + 1] - xs[i])
-    v = (y - ys[j]) / (ys[j + 1] - ys[j])
-    sw, se = self.zs[j][i], self.zs[j][i + 1]
-    nw, ne = self.zs[j + 1][i], self.zs[j + 1][i + 1]
-    if self.flip[j][i]:
-      if u + v <= 1:
-        return sw + u * (se - sw) + v * (nw - sw)
-      return ne + (1 - u) * (nw - ne) + (1 - v) * (se - ne)
-    if u >= v:
-      return sw + u * (se - sw) + v * (ne - se)
-    return sw + v * (nw - sw) + u * (ne - nw)
-
-
-def grid_lines(size: int, cell: int) -> list:
-  """Integer grid lines across `size`, centered on zero, as near `cell` apart as divide it evenly."""
-  count = max(1, round(size / cell))
-  return [-size // 2 + (2 * k * size + count) // (2 * count) for k in range(count + 1)]
-
-
-def build_terrain(sample, size, cell: int, z_range, base: int = None) -> Terrain:
-  """Lays a grid of `cell` over `size` (x, y), centered on the origin, onto the heights from `sample`.
-
-  `sample(fx, fy)` gives a height from 0 to 1 at a fraction of the way across the terrain, as
-  `load_heightmap` does, and `z_range` maps it to z. Each grid point's height is rounded to an integer.
-  Each cell is folded along the diagonal whose midpoint is nearer the sampled height at its center, so
-  that the folds follow the ridges and valleys instead of notching across them; where both are as near,
-  the diagonals alternate, so that flat ground has no grain.
-  """
-  sx, sy = size
-  lo, hi = z_range
-  if sx <= 0 or sy <= 0 or sx % 2 or sy % 2:
-    raise BrushError("the terrain size must be positive and even")
-  if cell <= 0:
-    raise BrushError("the cell size must be positive")
-  if hi < lo:
-    raise BrushError("the top of the height range must not be below its bottom")
-  base = lo - TERRAIN_DEPTH if base is None else base
-  if base >= lo:
-    raise BrushError("the base must be below the bottom of the height range")
-
-  xs, ys = grid_lines(sx, cell), grid_lines(sy, cell)
-  height = lambda x, y: lo + (hi - lo) * sample((x - xs[0]) / sx, (y - ys[0]) / sy)
-  zs = [[floor(height(x, y) + 0.5) for x in xs] for y in ys]
-
-  flip = []
-  for j in range(len(ys) - 1):
-    row = []
-    for i in range(len(xs) - 1):
-      center = height((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2)
-      rising = abs((zs[j][i] + zs[j + 1][i + 1]) / 2 - center)
-      falling = abs((zs[j][i + 1] + zs[j + 1][i]) / 2 - center)
-      row.append(falling < rising or (falling == rising and (i + j) % 2 == 1))
-    flip.append(row)
-  return Terrain(xs, ys, zs, flip, base)
-
-
-def prism(top, base: int, texture: str, scale: float) -> Brush:
-  """The brush under a surface triangle, counterclockwise from above: vertical sides down to a flat base.
-
-  The top takes `texture`, projected straight down so that it runs on unbroken from cell to cell.
-  """
-  a, b, c = top
-  under = [(p[0], p[1], base) for p in top]
-  normal = cross3(sub3(b, a), sub3(c, a))
-  faces = [Face(normal, dot3(normal, a), list(top), (a, c, b)),
-           Face((0, 0, -1), -base, under, tuple(under))]
-  for k in range(3):
-    p, q = top[k], top[(k + 1) % 3]
-    n = (q[1] - p[1], p[0] - q[0], 0)
-    faces.append(Face(n, dot3(n, p), [p, q, under[(k + 1) % 3], under[k]], (p, q, under[k])))
-
-  lines = [face_line(f) for f in faces]
-  if texture:
-    pts = " ".join(f"( {p[0]} {p[1]} {p[2]} )" for p in faces[0].triple)
-    lines[0] = f"{pts} {texture} [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 {scale:g} {scale:g}"
-  return Brush(lines, list(top) + under, faces)
-
-
-def terrain_brushes(terrain: Terrain, texture: str = None, scale: float = SCALE) -> list:
-  check_texture_scale(scale)
-  return [prism(t, terrain.base, texture, scale) for t in terrain.triangles()]
-
-
-def render_entities(hall: Hall) -> str:
-  out = ["// entity 0\n{\n\"classname\" \"func_group\"\n"]
-  brushes = [brush for group in hall.groups for brush in group]
-  for n, brush in enumerate(brushes):
-    out.append(f"// brush {n}\n{{\n" + "\n".join(brush.lines) + "\n}\n")
-  out.append("}\n")
-  return "".join(out)
-
-
-HEADER = "// Game: Quetoo\n// Format: Quake3 (Valve)\n"
-WORLDSPAWN = "// entity 0\n{\n\"mapversion\" \"220\"\n\"classname\" \"worldspawn\"\n}\n"
-
-
-def renumber(text: str) -> str:
-  count = iter(range(1 << 30))
-  return "".join(f"// entity {next(count)}\n" if line == "// entity 0\n" else line for line in text.splitlines(True))
-
-
-def write_atomic(path: str, text: str) -> None:
-  directory = os.path.dirname(os.path.abspath(path))
-  fd, temp = tempfile.mkstemp(dir=directory, suffix=".tmp")
-  try:
-    with os.fdopen(fd, "w") as f:
-      f.write(text)
-    os.replace(temp, path)
-  except BaseException:
-    if os.path.exists(temp):
-      os.unlink(temp)
-    raise
+def hall_entities(hall: Hall) -> list:
+  """A worldspawn, and a func_group holding every brush of the hallway."""
+  brushes = [brush.lines for group in hall.groups for brush in group]
+  return [Entity({"mapversion": "220", "classname": "worldspawn"}), Entity({"classname": "func_group"}, brushes)]
 
 
 def parse_args(argv=None):
   p = argparse.ArgumentParser(
-    description="Generate an arched hallway, or terrain from a heightmap, as integer-exact Valve 220 brushwork, "
-                "centered on the origin.",
+    description="Generate an arched hallway as integer-exact Valve 220 brushwork, centered on the origin.",
     epilog="A curve enters across y = 0 heading +Y, with its pivot at the origin, and turns toward -X. "
-           "A straight hallway runs along X. Terrain spans --size, with the heightmap's top row to +Y. "
-           "Move and rotate the result in the editor.")
+           "A straight hallway runs along X. Move and rotate the result in the editor.")
   shape = p.add_mutually_exclusive_group(required=True)
   shape.add_argument("--curve", nargs="?", type=float, const=90.0, metavar="DEGREES",
                      help="a curved hallway turning this many degrees (default 90)")
   shape.add_argument("--straight", type=int, metavar="LENGTH", help="a straight hallway of this length")
-  shape.add_argument("--terrain", metavar="HEIGHTMAP", help="terrain from a grayscale image, 8 or 16 bit (needs Pillow)")
-  p.add_argument("--size", type=int, nargs=2, metavar=("X", "Y"), help="terrain: its extent along X and Y, even")
-  p.add_argument("--cell", type=int, default=128,
-                 help="terrain: the grid's spacing, adjusted to divide --size evenly (default 128)")
-  p.add_argument("--z-range", type=int, nargs=2, default=(0, 128), metavar=("MIN", "MAX"),
-                 help="terrain: the z of the heightmap's black and white (default 0 128)")
-  p.add_argument("--base", type=int,
-                 help=f"terrain: the z of the brushes' flat bottoms (default {TERRAIN_DEPTH} below the --z-range MIN)")
   p.add_argument("--width", type=int, default=320, help="overall width, outside to outside (default 320)")
   p.add_argument("--wall", type=int, default=32, help="wall thickness (default 32)")
   p.add_argument("--height", type=int, default=240,
@@ -739,10 +492,8 @@ def parse_args(argv=None):
   p.add_argument("--segments", type=int, default=8, help="slices in a curve (default 8)")
   p.add_argument("--radius", type=int, default=0, help="curve: pivot to the back of the inner wall (default 0)")
   p.add_argument("--no-merge", action="store_true", help="curve: tile each cell with tetrahedra instead of one hull brush")
-  p.add_argument("--texture", help="texture for the interior surface, or the terrain's top, continuous across every "
-                                   "seam (default: caulk)")
-  p.add_argument("--texture-scale", type=float, default=SCALE,
-                 help="texture scale of the interior surface, or the terrain's top (default 0.25)")
+  p.add_argument("--texture", help="texture for the interior surface, continuous across every seam (default: caulk)")
+  p.add_argument("--texture-scale", type=float, default=SCALE, help="texture scale of the interior surface (default 0.25)")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
   return p.parse_args(argv)
 
@@ -752,12 +503,7 @@ def main(argv=None) -> int:
   hallway = Hallway(args.width, args.wall, args.height, arch_top=args.arch_top, arch_bottom=args.arch_bottom,
                     facets_top=args.facets_top, facets_bottom=args.facets_bottom, radius=args.radius)
   try:
-    if args.terrain is not None:
-      if not args.size:
-        raise BrushError("--terrain needs --size")
-      terrain = build_terrain(load_heightmap(args.terrain), args.size, args.cell, args.z_range, args.base)
-      hall = Hall([terrain_brushes(terrain, args.texture, args.texture_scale)], {"inverted": 0})
-    elif args.straight is not None:
+    if args.straight is not None:
       hall = build_straight(hallway, args.straight, args.texture, args.texture_scale)
     else:
       hall = build_curve(hallway, args.curve, args.segments, args.texture, args.texture_scale, merge=not args.no_merge)
@@ -765,20 +511,10 @@ def main(argv=None) -> int:
     print(f"brushfu: {e}", file=sys.stderr)
     return 1
 
-  text = renumber(HEADER + WORLDSPAWN + render_entities(hall))
-  if args.output:
-    write_atomic(args.output, text)
-  else:
-    sys.stdout.write(text)
+  write_map(hall_entities(hall), args.output)
 
   brushes = sum(len(g) for g in hall.groups)
-  if args.terrain is not None:
-    heights = [z for row in terrain.zs for z in row]
-    print(f"brushfu: terrain of {len(terrain.xs) - 1} x {len(terrain.ys) - 1} cells of about "
-          f"{args.size[0] / (len(terrain.xs) - 1):g} x {args.size[1] / (len(terrain.ys) - 1):g} units, {brushes} "
-          f"brushes, z {min(heights)} to {max(heights)} over a base at {terrain.base}, all vertices integer",
-          file=sys.stderr)
-  elif args.straight is not None:
+  if args.straight is not None:
     print(f"brushfu: straight hallway, {brushes} brushes, all vertices integer", file=sys.stderr)
   else:
     print(f"brushfu: {len(hall.groups)} segments, {brushes} brushes, all vertices integer, worst radial "

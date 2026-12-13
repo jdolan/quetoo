@@ -1,0 +1,293 @@
+"""Read and write Quake .map files in the Valve 220 format, for brushfu, terrainfu and sceneryfu.
+
+A map is a list of entities, each an ordered dictionary of keys and a list of brushes. A brush is kept
+as its lines, verbatim, so that a map passes through these tools unchanged but for what each one adds.
+The brushes that the tools make have integer points wherever they can, so that neighbours meet exactly.
+"""
+
+import math
+import os
+import re
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from itertools import combinations
+
+HEADER = "// Game: Quetoo\n// Format: Quake3 (Valve)\n"
+CAULK = "common/caulk"
+SKY = "common/sky"
+SCALE = 0.25
+
+# quemap halves any node larger than the block size, and MAX_BSP_BLOCKS is 0x400
+BLOCK_SIZES = (512, 1024, 2048, 4096, 8192, 16384)
+MAX_BLOCKS = 512
+
+
+class MapError(ValueError):
+  pass
+
+
+def cross3(a, b):
+  return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def sub3(a, b):
+  return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def dot3(a, b):
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+@dataclass
+class Face:
+  """A brush face: its outward normal and distance, the points on it, and the three that define it."""
+  normal: tuple
+  dist: int
+  points: list
+  triple: tuple
+
+
+@dataclass
+class Brush:
+  """A brush that a tool made: its face lines, its corners and its faces."""
+  lines: list
+  points: list
+  faces: list
+
+
+def axial_axes(n):
+  ax, ay, az = abs(n[0]), abs(n[1]), abs(n[2])
+  if az >= ax and az >= ay:
+    return "1 0 0", "0 -1 0"
+  if ax >= ay:
+    return "0 1 0", "0 0 -1"
+  return "1 0 0", "0 0 -1"
+
+
+def face_line(face: Face, texture: str = CAULK, scale: float = SCALE) -> str:
+  """A face with neutral, axial texture alignment."""
+  pts = " ".join(f"( {p[0]} {p[1]} {p[2]} )" for p in face.triple)
+  u, v = axial_axes(face.normal)
+  return f"{pts} {texture} [ {u} 0 ] [ {v} 0 ] 0 {scale} {scale}"
+
+
+def fmt(v: float) -> str:
+  return ("%.6f" % v).rstrip("0").rstrip(".")
+
+
+def box_brush(mins, maxs, textures, scale: float) -> list:
+  """The lines of an axial box. `textures` gives each face its texture, in the order -x -y -z +z +y +x."""
+  (x1, y1, z1), (x2, y2, z2) = mins, maxs
+
+  def line(p0, p1, p2, texture, u, v):
+    points = " ".join("( %s )" % " ".join(fmt(c) for c in p) for p in (p0, p1, p2))
+    axes = "[ %s 0 ] [ %s 0 ]" % (" ".join(fmt(c) for c in u), " ".join(fmt(c) for c in v))
+    return "%s %s %s 0 %s %s 0 0 0" % (points, texture, axes, fmt(scale), fmt(scale))
+
+  return [
+    line((x1, y1, z1), (x1, y1 + 1, z1), (x1, y1, z1 + 1), textures[0], (0, 1, 0), (0, 0, -1)),
+    line((x1, y1, z1), (x1, y1, z1 + 1), (x1 + 1, y1, z1), textures[1], (1, 0, 0), (0, 0, -1)),
+    line((x1, y1, z1), (x1 + 1, y1, z1), (x1, y1 + 1, z1), textures[2], (1, 0, 0), (0, -1, 0)),
+    line((x2, y2, z2), (x2, y2 + 1, z2), (x2 + 1, y2, z2), textures[3], (1, 0, 0), (0, -1, 0)),
+    line((x2, y2, z2), (x2 + 1, y2, z2), (x2, y2, z2 + 1), textures[4], (1, 0, 0), (0, 0, -1)),
+    line((x2, y2, z2), (x2, y2, z2 + 1), (x2, y2 + 1, z2), textures[5], (0, 1, 0), (0, 0, -1)),
+  ]
+
+
+def block_size(mins, maxs) -> int:
+  """The smallest `block_size` for which quemap splits a map of these bounds into few enough blocks.
+
+  quemap grows the root volume by a unit on each side, then halves each axis until it fits.
+  """
+  def count(size):
+    total = 1
+    for extent in (maxs[k] - mins[k] + 2 for k in range(3)):
+      total *= 2 ** max(0, math.ceil(math.log2(extent / size)))
+    return total
+
+  for size in BLOCK_SIZES:
+    if count(size) <= MAX_BLOCKS:
+      return size
+  raise MapError("the map is too large for any block_size")
+
+
+@dataclass
+class Entity:
+  """An entity's keys, in order, and its brushes, each a list of lines."""
+  keys: dict = field(default_factory=dict)
+  brushes: list = field(default_factory=list)
+
+  @property
+  def classname(self) -> str:
+    return self.keys.get("classname", "")
+
+
+KEY = re.compile(r'^"((?:[^"\\]|\\.)*)"\s+"((?:[^"\\]|\\.)*)"$')
+
+
+def parse_map(text: str) -> list:
+  """Parses a .map into entities. Comments are dropped; each brush keeps its lines verbatim."""
+  entities, entity, brush, depth = [], None, None, 0
+  for number, raw in enumerate(text.splitlines(), 1):
+    line = raw.strip()
+    if brush is not None:
+      if line == "{":
+        depth += 1
+      elif line == "}":
+        depth -= 1
+        if depth == 1:
+          entity.brushes.append(brush)
+          brush = None
+          continue
+      brush.append(raw.rstrip())
+      continue
+    if not line or line.startswith("//"):
+      continue
+    if entity is None:
+      if line != "{":
+        raise MapError(f"line {number}: expected an entity, found {line!r}")
+      entity, depth = Entity(), 1
+    elif line == "{":
+      brush, depth = [], 2
+    elif line == "}":
+      entities.append(entity)
+      entity, depth = None, 0
+    else:
+      match = KEY.match(line)
+      if not match:
+        raise MapError(f"line {number}: expected a key and value, found {line!r}")
+      entity.keys[match.group(1)] = match.group(2)
+  if entity is not None or brush is not None:
+    raise MapError("the map ends inside an entity")
+  return entities
+
+
+def format_map(entities) -> str:
+  """Writes entities as TrenchBroom does, numbering the entities and each entity's brushes."""
+  out = [HEADER]
+  for n, entity in enumerate(entities):
+    out.append(f"// entity {n}\n{{\n")
+    out.extend(f'"{key}" "{value}"\n' for key, value in entity.keys.items())
+    for b, brush in enumerate(entity.brushes):
+      out.append(f"// brush {b}\n{{\n" + "".join(line + "\n" for line in brush) + "}\n")
+    out.append("}\n")
+  return "".join(out)
+
+
+def read_map(path: str = None) -> list:
+  """Reads a .map from `path`, or from standard input if it is None or '-'."""
+  if path in (None, "-"):
+    return parse_map(sys.stdin.read())
+  with open(path) as f:
+    return parse_map(f.read())
+
+
+def write_atomic(path: str, text: str) -> None:
+  directory = os.path.dirname(os.path.abspath(path))
+  fd, temp = tempfile.mkstemp(dir=directory, suffix=".tmp")
+  try:
+    with os.fdopen(fd, "w") as f:
+      f.write(text)
+    os.replace(temp, path)
+  except BaseException:
+    if os.path.exists(temp):
+      os.unlink(temp)
+    raise
+
+
+def write_map(entities, path: str = None) -> None:
+  """Writes entities to `path`, or to standard output if it is None or '-'."""
+  text = format_map(entities)
+  if path in (None, "-"):
+    sys.stdout.write(text)
+  else:
+    write_atomic(path, text)
+
+
+NUMBER = r"\s*([-+.\deE]+)"
+FACE_LINE = re.compile(r"^\s*" + r"\s*".join([r"\(" + NUMBER * 3 + r"\s*\)"] * 3) + r"\s*(\S+)")
+
+
+@dataclass
+class Plane:
+  """A brush face's plane: its unit outward normal, its distance, and its texture."""
+  normal: tuple
+  dist: float
+  texture: str
+
+
+def brush_planes(lines) -> list:
+  """The planes of a brush's face lines; a patch, which has none, gives an empty list."""
+  planes = []
+  for line in lines:
+    match = FACE_LINE.match(line)
+    if not match:
+      continue
+    v = [float(g) for g in match.groups()[:9]]
+    a, b, c = tuple(v[0:3]), tuple(v[3:6]), tuple(v[6:9])
+    # Quake plane points run (a, b, c) with the outward normal along (c - a) x (b - a)
+    n = cross3(sub3(c, a), sub3(b, a))
+    length = math.sqrt(dot3(n, n))
+    if length == 0:
+      raise MapError(f"a face's three points are collinear: {line.strip()!r}")
+    n = (n[0] / length, n[1] / length, n[2] / length)
+    planes.append(Plane(n, dot3(n, a), match.group(10)))
+  return planes
+
+
+def brush_vertices(planes, epsilon: float = 1e-3) -> list:
+  """The corners of a convex brush, where three of its planes meet inside all of the others."""
+  corners = []
+  for p, q, r in combinations(planes, 3):
+    det = dot3(p.normal, cross3(q.normal, r.normal))
+    if abs(det) < 1e-9:
+      continue
+    v = tuple((p.dist * cross3(q.normal, r.normal)[k] + q.dist * cross3(r.normal, p.normal)[k] +
+               r.dist * cross3(p.normal, q.normal)[k]) / det for k in range(3))
+    if all(dot3(s.normal, v) <= s.dist + epsilon for s in planes):
+      corners.append(v)
+  return corners
+
+
+def load_image(path: str, channel: str = None):
+  """Reads an image, and returns a function that samples it bilinearly at (fx, fy) in [0, 1].
+
+  Without a channel, the image is read as gray, in 16 bits or 8; with one, R, G or B, as that channel
+  of the image in 8 bits. Values run from 0 to 1. The centers of the corner pixels lie on the corners of
+  the area the image covers, with its top row at the north (fy = 1).
+  """
+  try:
+    from PIL import Image
+  except ImportError:
+    raise MapError(f"reading {path} needs Pillow, which is not installed: pip install pillow") from None
+  try:
+    image = Image.open(path)
+    image.load()
+  except (OSError, Image.DecompressionBombError) as e:
+    raise MapError(f"cannot read image {path}: {e}") from e
+
+  if channel:
+    if channel not in ("R", "G", "B"):
+      raise MapError(f"channel must be R, G or B, not {channel}")
+    image = image.convert("RGB").getchannel(channel)
+    peak = 255.0
+  elif image.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
+    peak = 65535.0
+  else:
+    if image.mode != "L":
+      image = image.convert("L")
+    peak = 255.0
+  pixels = image.load()
+  w, h = image.size
+
+  def sample(fx: float, fy: float) -> float:
+    px, py = fx * (w - 1), (1.0 - fy) * (h - 1)
+    x0, y0 = min(int(px), w - 1), min(int(py), h - 1)
+    x1, y1 = min(x0 + 1, w - 1), min(y0 + 1, h - 1)
+    tx, ty = px - x0, py - y0
+    top = pixels[x0, y0] * (1 - tx) + pixels[x1, y0] * tx
+    bottom = pixels[x0, y1] * (1 - tx) + pixels[x1, y1] * tx
+    return (top * (1 - ty) + bottom * ty) / peak
+
+  return sample
