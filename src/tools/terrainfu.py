@@ -123,10 +123,11 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None) -> Terrain
   return Terrain(xs, ys, zs, flip, base)
 
 
-def prism(top, base: int, texture: str, scale: float) -> Brush:
+def prism(top, base: int, texture: str, axes: str) -> Brush:
   """The brush under a surface triangle, counterclockwise from above: vertical sides down to a flat base.
 
-  The top takes `texture`, projected straight down so that it runs on unbroken from cell to cell.
+  The top takes `texture`, projected straight down along `axes`, so that it runs on unbroken from cell to
+  cell.
   """
   a, b, c = top
   under = [(p[0], p[1], base) for p in top]
@@ -140,16 +141,34 @@ def prism(top, base: int, texture: str, scale: float) -> Brush:
 
   lines = [face_line(f) for f in faces]
   pts = " ".join(f"( {p[0]} {p[1]} {p[2]} )" for p in faces[0].triple)
-  lines[0] = f"{pts} {texture} [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 {scale:g} {scale:g}"
+  lines[0] = f"{pts} {texture} {axes}"
   return Brush(lines, list(top) + under, faces)
 
 
-def terrain_brushes(terrain: Terrain, texture: str, scale: float = SCALE) -> list:
+def texture_axes(terrain: Terrain, scale: float = SCALE, span=None) -> str:
+  """The Valve 220 axes, shifts and scales that project the top's texture straight down.
+
+  With `span`, the texture's size in pixels, one copy of it is stretched over the whole terrain: its
+  first texel's corner lies at the terrain's north-west corner, where a heightmap's first pixel lies, and
+  its last at the south-east corner. Otherwise it tiles at `scale`, from the origin.
+  """
+  if span is None:
+    if scale <= 0:
+      raise TerrainError("texture scale must be positive")
+    return f"[ 1 0 0 0 ] [ 0 -1 0 0 ] 0 {scale:g} {scale:g}"
+  if span[0] <= 0 or span[1] <= 0:
+    raise TerrainError("the texture's span must be a positive size in pixels")
+  x0, x1, y0, y1 = terrain.xs[0], terrain.xs[-1], terrain.ys[0], terrain.ys[-1]
+  sx, sy = (x1 - x0) / span[0], (y1 - y0) / span[1]
+  g = lambda v: format(v, ".10g")
+  return f"[ 1 0 0 {g(-x0 / sx)} ] [ 0 -1 0 {g(y1 / sy)} ] 0 {g(sx)} {g(sy)}"
+
+
+def terrain_brushes(terrain: Terrain, texture: str, scale: float = SCALE, span=None) -> list:
   if not texture:
     raise TerrainError("the terrain needs a texture for its top")
-  if scale <= 0:
-    raise TerrainError("texture scale must be positive")
-  return [prism(t, terrain.base, texture, scale) for t in terrain.triangles()]
+  axes = texture_axes(terrain, scale, span)
+  return [prism(t, terrain.base, texture, axes) for t in terrain.triangles()]
 
 
 def sky_box(terrain: Terrain, ceiling: int, wall: int = WALL) -> list:
@@ -170,10 +189,10 @@ def sky_box(terrain: Terrain, ceiling: int, wall: int = WALL) -> list:
 
 
 def terrain_map(terrain: Terrain, texture: str, scale: float, ceiling: int = None, wall: int = WALL,
-                keys=()) -> list:
+                keys=(), span=None) -> list:
   """The map: a worldspawn with `keys`, the terrain's brushes, the sky box if there is a ceiling, and a
   `block_size` for its bounds, unless `keys` gives one."""
-  brushes = [brush.lines for brush in terrain_brushes(terrain, texture, scale)]
+  brushes = [brush.lines for brush in terrain_brushes(terrain, texture, scale, span)]
   x0, x1, y0, y1 = terrain.xs[0], terrain.xs[-1], terrain.ys[0], terrain.ys[-1]
   mins = (x0, y0, terrain.base)
   maxs = (x1, y1, max(z for row in terrain.zs for z in row))
@@ -203,7 +222,10 @@ def parse_args(argv=None):
                  help="the z of the heightmap's black and white (default 0 128)")
   p.add_argument("--base", type=int, help=f"the z of the brushes' flat bottoms (default {DEPTH} below the --z-range MIN)")
   p.add_argument("--texture", required=True, help="the texture of the terrain's top, projected straight down")
-  p.add_argument("--texture-scale", type=float, default=SCALE, help="the texture's scale (default 0.25)")
+  p.add_argument("--texture-scale", type=float, help=f"the texture's scale, tiling it (default {SCALE})")
+  p.add_argument("--texture-span", type=int, nargs=2, metavar=("WIDTH", "HEIGHT"),
+                 help="stretch one copy of the texture, of this size in pixels, over the whole terrain, its first "
+                      "texel at the north-west corner, where the heightmap's first pixel lies")
   p.add_argument("--sky-box", type=int, metavar="CEILING",
                  help="enclose the terrain in sky walls from its base, under a sky ceiling at this z")
   p.add_argument("--wall", type=int, default=WALL, help=f"the sky box's thickness (default {WALL})")
@@ -216,8 +238,11 @@ def parse_args(argv=None):
 def main(argv=None) -> int:
   args = parse_args(argv)
   try:
+    if args.texture_scale is not None and args.texture_span:
+      raise TerrainError("a texture either tiles at a --texture-scale or spans the terrain, not both")
     terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base)
-    entities = terrain_map(terrain, args.texture, args.texture_scale, args.sky_box, args.wall, args.key)
+    scale = SCALE if args.texture_scale is None else args.texture_scale
+    entities = terrain_map(terrain, args.texture, scale, args.sky_box, args.wall, args.key, args.texture_span)
     write_map(entities, args.output)
   except (TerrainError, MapError, OSError) as e:
     print(f"terrainfu: {e}", file=sys.stderr)

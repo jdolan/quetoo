@@ -162,6 +162,7 @@ terrainfu heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--z-range MIN MAX` | 0 128 | the z of the heightmap's black and white |
 | `--base` | 64 below `MIN` | the z of every brush's flat bottom |
 | `--texture`, `--texture-scale` | required, 0.25 | texture the top, projected straight down |
+| `--texture-span WIDTH HEIGHT` | none | stretch one copy of the texture, of this size in pixels, over the whole terrain, instead of tiling it |
 | `--sky-box CEILING` | none | enclose the terrain in sky, under a ceiling at this z |
 | `--wall` | 64 | the sky box's thickness |
 | `--key KEY VALUE` | none | a worldspawn key, such as `message`, `sky`, `ambient` or `fog_far`; repeatable |
@@ -182,6 +183,10 @@ that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
 (0x20000): a 16 km square fits at most 90 by 90 cells, of about 180 units.
+
+`--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
+heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
+heightmap, as groundfu paints one, lies on the ground exactly.
 
 From Python, `build_terrain(load_image(png), ...)` makes a `Terrain`, whose `z(x, y)` is the height
 of the surface on the same triangles as the brushes.

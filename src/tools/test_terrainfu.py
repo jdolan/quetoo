@@ -119,6 +119,21 @@ class TerrainTest(unittest.TestCase):
     with self.assertRaises(TerrainError):
       sky_box(self.terrain, 150)
 
+  def test_a_spanned_texture_lies_once_over_the_whole_terrain(self):
+    brushes = terrain_brushes(self.terrain, TEXTURE, span=(256, 128))
+    for brush in brushes:
+      fields = brush.lines[0].split()
+      self.assertEqual(fields[15], TEXTURE)
+      axes = [float(v) for v in fields[17:21] + fields[23:27]]
+      scale = (float(fields[29]), float(fields[30]))
+      u = lambda p: (axes[0] * p[0] + axes[1] * p[1] + axes[2] * p[2]) / scale[0] + axes[3]
+      v = lambda p: (axes[4] * p[0] + axes[5] * p[1] + axes[6] * p[2]) / scale[1] + axes[7]
+      # texel (0, 0) is the north-west corner, and (256, 128) the south-east, as in a heightmap
+      self.assertEqual((u((-500, 300, 0)), v((-500, 300, 0))), (0, 0))
+      self.assertEqual((u((500, -300, 0)), v((500, -300, 0))), (256, 128))
+    with self.assertRaises(TerrainError):
+      terrain_brushes(self.terrain, TEXTURE, span=(0, 128))
+
   def test_a_given_block_size_wins(self):
     world = terrain_map(self.terrain, TEXTURE, 0.5, keys=[("block_size", "1024")])[0]
     self.assertEqual(world.keys["block_size"], "1024")
@@ -150,6 +165,9 @@ class TerrainTest(unittest.TestCase):
       self.assertEqual(len(entities[0].brushes), 32 + 5)
       self.assertEqual(Path(path).read_text().count(TEXTURE), 32)
       self.assertEqual(terrainfu.main(args + ["--base", "0", "-o", path]), 1)
+      self.assertEqual(terrainfu.main(args + ["--texture-span", "64", "64", "--texture-scale", "2", "-o", path]), 1)
+      self.assertEqual(terrainfu.main(args + ["--texture-span", "64", "64", "-o", path]), 0)
+      self.assertIn(f"{TEXTURE} [ 1 0 0 32 ] [ 0 -1 0 32 ] 0 4 4", Path(path).read_text())
       self.assertEqual(terrainfu.main(args + ["--sky-box", "10", "-o", path]), 1)
       self.assertEqual(terrainfu.main([str(Path(d) / "missing.png")] + args[1:] + ["-o", path]), 1)
 
