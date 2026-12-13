@@ -97,7 +97,7 @@ void main(void) {
 
   gl_Position = projection3D * view * model * position;
 
-  outFog = fogFactor(length((view * model * position).xyz));
+  outFog = fogFactor(length((view * model * position).xyz), outModelPosition);
 
   /*
    * An instance slot is reclaimed once the ring wraps onto it, so a vertex can

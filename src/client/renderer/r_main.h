@@ -225,10 +225,15 @@ typedef struct {
     Vec4 fogColor;
 
     /**
-     * @brief The distances at which the fog begins and hides everything, and the sine of the
-     * elevation to which it hazes the sky.
+     * @brief The distances at which the fog begins and hides everything, the sine of the
+     * elevation to which it hazes the sky, and the distance over which the world's edges fade.
      */
     Vec4 fogParams;
+
+    /**
+     * @brief The world's horizontal bounds (mins.xy, maxs.xy), which the edge fog fades toward.
+     */
+    Vec4 fogBounds;
 
     /**
      * @brief The depth range (near, far) in world units.

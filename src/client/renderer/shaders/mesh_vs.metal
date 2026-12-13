@@ -182,6 +182,7 @@ struct uniformsBlock
     Voxels voxels;
     float4 fogColor;
     float4 fogParams;
+    float4 fogBounds;
     float2 depthRange;
     int viewType;
     int ticks;
@@ -445,16 +446,16 @@ float3 vertexLight(thread const CommonVertex& v, thread const Light& light, cons
     }
     lightDir = fast::normalize(lightDir);
     float lambert = dot(v.modelNormal, lightDir);
-    float _733;
+    float _732;
     if ((material.surface & 120) != int(0u))
     {
-        _733 = abs(lambert);
+        _732 = abs(lambert);
     }
     else
     {
-        _733 = fast::max(0.0, lambert);
+        _732 = fast::max(0.0, lambert);
     }
-    lambert = _733;
+    lambert = _732;
     Light param = light;
     return (lightColor(param, _189) * atten) * lambert;
 }

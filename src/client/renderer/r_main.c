@@ -199,9 +199,21 @@ void R_UpdateUniforms(const RenderView *view) {
     // the map's fog, which the cvars may thin, or bring nearer or push farther
     const float fogNear = r_fogNear->value < 0.f ? view->fogNear : r_fogNear->value;
     const float fogFar = r_fogFar->value < 0.f ? view->fogFar : r_fogFar->value;
-    const bool fog = view->fogFar > view->fogNear && fogFar > fogNear;
+    const bool distanceFog = view->fogFar > view->fogNear && fogFar > fogNear;
+    const bool edgeFog = view->fogEdge > 0.f && renderModels.world;
+    const bool fog = distanceFog || edgeFog;
     out->fogColor = Vec3_ToVec4(view->fogColor, fog ? Clampf01(r_fog->value) : 0.f);
-    out->fogParams = MakeVec4(fogNear, fogFar, sinf(Radians(view->fogHaze)), 0.f);
+
+    // without distance fog, push its ramp beyond anything that can be seen
+    out->fogParams = MakeVec4(distanceFog ? fogNear : MAX_WORLD_DIST * 2.f,
+                              distanceFog ? fogFar : MAX_WORLD_DIST * 4.f,
+                              sinf(Radians(view->fogHaze)),
+                              edgeFog ? view->fogEdge : 0.f);
+
+    out->fogBounds = edgeFog
+      ? MakeVec4(renderModels.world->bounds.mins.x, renderModels.world->bounds.mins.y,
+                 renderModels.world->bounds.maxs.x, renderModels.world->bounds.maxs.y)
+      : Vec4_Zero();
     out->modulate = r_modulate->value;
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;
