@@ -555,7 +555,7 @@ static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *
 
   const float distance = Maxf(NEAR_DIST * 2.f, r_shadowDirectionalDistance->value);
 
-  float near = NEAR_DIST;
+  float sliceNear = NEAR_DIST;
   for (int32_t i = 0; i < DIRECTIONAL_SHADOW_CASCADES; i++) {
 
     Box3 bounds = world;
@@ -565,12 +565,12 @@ static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *
 
       // split mostly logarithmically, eased toward evenly, so that the nearer slices are shallow
       const float t = (i + 1) / (float) (DIRECTIONAL_SHADOW_CASCADES - 1);
-      const float far = Mixf(Mixf(NEAR_DIST, distance, t), NEAR_DIST * powf(distance / NEAR_DIST, t), .75f);
+      const float sliceFar = Mixf(Mixf(NEAR_DIST, distance, t), NEAR_DIST * powf(distance / NEAR_DIST, t), .75f);
 
       // the center of the smallest sphere about the slice, along the view's axis
-      const float d = Minf(far, (far + near) * (1.f + slope) * .5f);
-      const float radius = sqrtf(Maxf((far - d) * (far - d) + slope * far * far,
-                                      (d - near) * (d - near) + slope * near * near));
+      const float d = Minf(sliceFar, (sliceFar + sliceNear) * (1.f + slope) * .5f);
+      const float radius = sqrtf(Maxf((sliceFar - d) * (sliceFar - d) + slope * sliceFar * sliceFar,
+                                      (d - sliceNear) * (d - sliceNear) + slope * sliceNear * sliceNear));
 
       texel = 2.f * radius / size;
 
@@ -583,7 +583,7 @@ static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *
       bounds.maxs.x = center.x + radius;
       bounds.maxs.y = center.y + radius;
 
-      near = far;
+      sliceNear = sliceFar;
     } else {
       const Vec3 extent = Box3_Size(world);
       texel = Maxf(extent.x, extent.y) / size;

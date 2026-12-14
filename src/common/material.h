@@ -313,12 +313,12 @@ typedef struct {
   /**
    * @brief The distance, in world units, within which the stage is at full strength.
    */
-  float near;
+  float start;
 
   /**
    * @brief The distance, in world units, beyond which the stage is gone.
    */
-  float far;
+  float end;
 } MaterialStageFade;
 
 /**

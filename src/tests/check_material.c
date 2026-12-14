@@ -231,8 +231,8 @@ START_TEST(check_Material_Load_fade) {
 	const MaterialStage *s = m->stages;
 	ck_assert_ptr_nonnull(s);
 	ck_assert(s->flags & STAGE_FADE);
-	ck_assert_float_eq(s->fade.near, 15.f);
-	ck_assert_float_eq(s->fade.far, 50.f);
+	ck_assert_float_eq(s->fade.start, 15.f);
+	ck_assert_float_eq(s->fade.end, 50.f);
 
 	// far must exceed near, and both values are required: a bad fade leaves the stage unfaded
 	s = s->next;
@@ -249,8 +249,8 @@ START_TEST(check_Material_Load_fade) {
 	m = Material_Load("check_fade", ASSET_CONTEXT_NONE);
 	ck_assert_ptr_nonnull(m);
 	ck_assert(m->stages->flags & STAGE_FADE);
-	ck_assert_float_eq(m->stages->fade.near, 15.f);
-	ck_assert_float_eq(m->stages->fade.far, 50.f);
+	ck_assert_float_eq(m->stages->fade.start, 15.f);
+	ck_assert_float_eq(m->stages->fade.end, 50.f);
 	ck_assert(m->stageFlags & STAGE_FADE);
 
 	Material_Free(m);

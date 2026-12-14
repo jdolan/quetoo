@@ -472,16 +472,16 @@ static bool Material_ParseStage(Material *m, MaterialStage *s, Parser *parser) {
 
     if (!Str_Compare(token, "fade")) {
 
-      if (Parse_Primitive(parser, PARSE_NO_WRAP, PARSE_FLOAT, &s->fade.near, 1) != 1 ||
-          Parse_Primitive(parser, PARSE_NO_WRAP, PARSE_FLOAT, &s->fade.far, 1) != 1) {
+      if (Parse_Primitive(parser, PARSE_NO_WRAP, PARSE_FLOAT, &s->fade.start, 1) != 1 ||
+          Parse_Primitive(parser, PARSE_NO_WRAP, PARSE_FLOAT, &s->fade.end, 1) != 1) {
         Material_Warn(m, parser, "Missing fade near or far distance");
-        s->fade.near = s->fade.far = 0.f;
+        s->fade.start = s->fade.end = 0.f;
         continue;
       }
 
-      if (s->fade.near < 0.f || s->fade.far <= s->fade.near) {
+      if (s->fade.start < 0.f || s->fade.end <= s->fade.start) {
         Material_Warn(m, parser, "fade requires 0 <= near < far");
-        s->fade.near = s->fade.far = 0.f;
+        s->fade.start = s->fade.end = 0.f;
         continue;
       }
 
@@ -1325,7 +1325,7 @@ static void Material_WriteStage(const Material *material, const MaterialStage *s
   }
 
   if (stage->flags & STAGE_FADE) {
-    Fs_Print(file, "\t\tfade %0.3f %0.3f\n", stage->fade.near, stage->fade.far);
+    Fs_Print(file, "\t\tfade %0.3f %0.3f\n", stage->fade.start, stage->fade.end);
   }
 
   if (stage->flags & STAGE_ANIMATION) {

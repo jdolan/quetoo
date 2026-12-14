@@ -559,8 +559,8 @@ bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const R
   out->shell = def->shell.radius;
   out->envmap = def->envmap.amount;
 
-  out->fadeNear = def->fade.near;
-  out->fadeFar = def->fade.far;
+  out->fadeNear = def->fade.start;
+  out->fadeFar = def->fade.end;
   out->fadeColor = out->fadeAlpha = 0.f;
 
   if (stage->flags & STAGE_FADE) {

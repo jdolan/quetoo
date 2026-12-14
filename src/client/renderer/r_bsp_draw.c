@@ -393,7 +393,7 @@ static void R_DrawBspDrawElementsMaterialStages(const RenderView *view,
         blockDistance = Vec3_Distance(closest, view->origin);
       }
 
-      if (blockDistance > stage->def->fade.far) {
+      if (blockDistance > stage->def->fade.end) {
         continue;
       }
     }

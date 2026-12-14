@@ -989,8 +989,8 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
   // near the slot it keeps within a few degrees of the leader's heading, and far from it, turns freely
   Vec3 dir = wantedSpeed > 1.f ? Vec3_Scale(wanted, 1.f / wantedSpeed) : heading;
 
-  const float far = Clampf01((distance - PM_FORM_NEAR) / (PM_FORM_FAR - PM_FORM_NEAR));
-  float turn = PM_FORM_TURN_NEAR + (PM_FORM_TURN_FAR - PM_FORM_TURN_NEAR) * far;
+  const float strayed = Clampf01((distance - PM_FORM_NEAR) / (PM_FORM_FAR - PM_FORM_NEAR));
+  float turn = PM_FORM_TURN_NEAR + (PM_FORM_TURN_FAR - PM_FORM_TURN_NEAR) * strayed;
   if (Vec3_Length(avoid) > 0.f) {
     turn = Maxf(turn, PM_FORM_TURN_AVOID);
   }
