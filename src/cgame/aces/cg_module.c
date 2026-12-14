@@ -110,8 +110,8 @@ static int32_t nextDebris;
 #define CG_PROPELLER_STEP 12.f
 
 /**
- * @brief The arc, in degrees, that a propeller's trail of fainter blades covers at speed, and how
- * many blades it has.
+ * @brief The arc, in degrees, that our own propeller's trail of fainter blades covers at speed, and
+ * how many blades it has.
  */
 #define CG_PROPELLER_TRAIL 30.f
 #define CG_PROPELLER_GHOSTS 6
@@ -1680,8 +1680,10 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     e.origin = Vec3_Fmaf(e.origin, -propeller->hub.y, right);
     e.origin = Vec3_Fmaf(e.origin, propeller->hub.z, up);
 
-    // the blades, and then fainter blades behind them, when they turn fast enough to trail any
-    const int32_t ghosts = trail < 1.f ? 0 : CG_PROPELLER_GHOSTS;
+    // the blades, and then fainter blades behind them, when they turn fast enough to trail any. Only
+    // our own propeller trails: it is the one seen close, from the cockpit or the chase camera, and the
+    // trail is six more entities and draws for each propeller, which other aircraft cannot spare
+    const int32_t ghosts = trail < 1.f || ent != cgi.client->entity ? 0 : CG_PROPELLER_GHOSTS;
     for (int32_t j = 0; j <= ghosts; j++) {
       e.angles = angles;
       e.angles.z += propeller->spin * (*phase - trail * j / CG_PROPELLER_GHOSTS);
