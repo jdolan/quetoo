@@ -112,6 +112,11 @@ static struct {
   GraphicsPipeline *directionalMeshAlphaTestPipeline;
 
   /**
+   * @brief The directional shadow maps' depth format.
+   */
+  SDL_GPUTextureFormat directionalFormat;
+
+  /**
    * @brief The single texel bound as the directional shadow maps until they are allocated.
    */
   Texture *directionalFallback;
@@ -523,9 +528,8 @@ static void R_DrawMeshEntitiesShadows(const RenderView *view, const RenderLight 
 /**
  * @brief Finds the depth, along the light, of the part of the world within a cascade's footprint.
  * @details The world's bounds, taken whole, span kilometres of depth along the light on a large
- * map, and a 16-bit shadow map spreads its depth over that span: a step of the depth buffer is
- * then wider than a nearer cascade's texels, and every surface shadows itself in stripes. The
- * world is convex, so its depth within the footprint is bounded by its edges clipped to the
+ * map, and the shadow map spreads its depth over that span, which a cascade near the view needs
+ * only a little of. The world is convex, so its depth within the footprint is bounded by its edges clipped to the
  * footprint, and by the light's rays through the footprint's corners.
  * @param view The transform from world space to the light's space.
  * @param world The world's bounds, in world space.
@@ -905,7 +909,7 @@ static Texture *R_CreateDirectionalShadowTexture(Uint32 size, Uint32 layers) {
 
   Texture *texture = $(renderContext.device, createTexture, &(SDL_GPUTextureCreateInfo) {
     .type = SDL_GPU_TEXTURETYPE_2D_ARRAY,
-    .format = SDL_GPU_TEXTUREFORMAT_D16_UNORM,
+    .format = module.directionalFormat,
     .usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
     .width = size,
     .height = size,
@@ -1112,11 +1116,40 @@ void R_ClearShadows(void) {
 }
 
 /**
+ * @return The finest depth format the device can render and sample the directional shadow maps in.
+ * @details The cascades follow the view and refit their depth along the light as they go, so with
+ * 16 bits the steps of the depth buffer moved nearly every frame, and where caster and receiver
+ * meet at almost the same depth, as at the foot of a wall, the shadow flickered. A float's steps
+ * are far finer than any bias, and 24 bits' fine enough; every device has one or the other, as a
+ * depth target at least.
+ */
+static SDL_GPUTextureFormat R_DirectionalShadowFormat(void) {
+
+  const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+
+  const SDL_GPUTextureFormat formats[] = {
+    SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
+    SDL_GPU_TEXTUREFORMAT_D24_UNORM,
+  };
+
+  for (size_t i = 0; i < lengthof(formats); i++) {
+    if ($(renderContext.device, textureSupportsFormat, formats[i], SDL_GPU_TEXTURETYPE_2D_ARRAY, usage)) {
+      return formats[i];
+    }
+  }
+
+  Com_Warn("Neither 32-bit float nor 24-bit depth can be sampled; the sun's shadows may flicker\n");
+  return SDL_GPU_TEXTUREFORMAT_D16_UNORM;
+}
+
+/**
  * @brief Initializes shadow atlas textures, samplers, and pipelines.
  */
 void R_InitShadows(void) {
 
   memset(&module, 0, sizeof(module));
+
+  module.directionalFormat = R_DirectionalShadowFormat();
 
   memset(&renderShadowAtlas, 0, sizeof(renderShadowAtlas));
 
@@ -1271,6 +1304,7 @@ void R_InitShadows(void) {
   directionalInfo.rasterizer_state.enable_depth_bias = true;
   directionalInfo.rasterizer_state.depth_bias_constant_factor = 1.f;
   directionalInfo.rasterizer_state.depth_bias_slope_factor = 3.f;
+  directionalInfo.target_info.depth_stencil_format = module.directionalFormat;
   directionalInfo.target_info.has_depth_stencil_target = true;
 
   directionalInfo.vertex_input_state = (SDL_GPUVertexInputState) {
