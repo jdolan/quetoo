@@ -960,6 +960,58 @@ static PMoveAircraft aircraft[] = {
     },
     .numHitBoxes = 8,
   },
+  {
+    // Albatros D.Va, Mercedes D.IIIa, 134 kW (180 hp), its ailerons on the upper wing alone. Its mass
+    // of 937 kg, wing area of 21.2 m^2, maximum speed of 187 km/h and initial climb of 4.17 m/s (821
+    // feet a minute) are the published ones. The D.IIIaue was rated up to 150 kW (200 hp): the lower
+    // figure is kept, as the D.VII's engine, whose sound it shares. Its stall speed is an estimate. Its
+    // vne is modest: the D.V's lower wing failed in dives, and the D.Va's stronger spars and ribs did
+    // not entirely cure it. Its controls were heavy, so its rates are low.
+    .name = "albatros-d5",
+    .title = "Albatros D.Va",
+    .faction = PM_FACTION_CENTRAL,
+    .mass = 937.f,
+    .wingArea = 21.2f,
+    .bounds = { { { -3.73f, -3.73f, -1.53f } }, { { 3.73f, 3.73f, 1.53f } } },
+    .engine = PM_ENGINE_INLINE,
+    .power = 134.f,
+    .rpm = 1400.f,
+    .rpmMax = 1500.f,
+    .temperatureMin = 60.f,
+    .temperatureMax = 85.f,
+    .fuel = 100.f,
+    .stallSpeed = 23.f,
+    .maxSpeed = 51.9f,
+    .climbRate = 4.17f,
+    .climbSpeed = 28.f,
+    .vne = 65.f,
+    .rollRate = 65.f,
+    .pitchRate = 55.f,
+    .yawRate = 33.f,
+    .gLimit = 5.f,
+    .crashSpeed = 4.f,
+    .wheels = { { 2.2f, 0.f, -1.533f } },
+    .skid = { { -2.907f, 0.f, -.423f } },
+    .propellers = { { "propeller", { { 3.404f, 0.f, .133f } }, 1.f } },
+    .numPropellers = 1,
+    .guns = { { { 2.32f, .2f, .745f } }, { { 2.32f, -.2f, .745f } } },
+    .numGuns = 2,
+    .hitBoxes = {
+      { { { .55f, -.27f, 0.f } }, { { 1.65f, .27f, .98f } } },
+      { { { 2.f, -.4f, -.35f } }, { { 3.5f, .4f, .95f } } },
+      { { { -3.74f, -1.21f, .1f } }, { { -2.9f, 1.21f, .32f } } },
+      { { { -3.3f, -.12f, .3f } }, { { -2.2f, .12f, 1.22f } } },
+      { { { .7f, 2.1f, 1.f } }, { { 1.36f, 4.48f, 1.2f } } },
+      { { { .7f, -4.48f, 1.f } }, { { 1.36f, -2.1f, 1.2f } } },
+      { { { -3.4f, -.45f, -.45f } }, { { 2.f, .45f, .95f } } },
+      { { { .7f, -4.48f, -.42f } }, { { 2.4f, 4.48f, 1.25f } } },
+    },
+    .hitZones = {
+      PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ELEVATOR, PM_ZONE_RUDDER,
+      PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
+    },
+    .numHitBoxes = 8,
+  },
 };
 
 /**
