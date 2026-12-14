@@ -90,7 +90,7 @@ typedef struct {
   float shell;
   float envmap;
   float fadeNear, fadeFar;
-  float fadeColor, fadeAlpha;
+  float neutralColor, neutralAlpha;
 } RenderMaterialUniforms;
 
 void R_MaterialUniforms(const RenderMaterial *material, int32_t surface, RenderMaterialUniforms *out);

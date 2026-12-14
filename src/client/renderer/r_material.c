@@ -561,12 +561,9 @@ bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const R
 
   out->fadeNear = def->fade.start;
   out->fadeFar = def->fade.end;
-  out->fadeColor = out->fadeAlpha = 0.f;
-
-  if (stage->flags & STAGE_FADE) {
-    if (!R_StageFadeNeutral(def->blend, &out->fadeColor, &out->fadeAlpha)) {
-      out->fadeColor = -1.f;
-    }
+  // the fog takes its part of every stage, and a fading stage fades, by approaching this value
+  if (!R_StageFadeNeutral(def->blend, &out->neutralColor, &out->neutralAlpha)) {
+    out->neutralColor = -1.f;
   }
 
   *texture = NULL;

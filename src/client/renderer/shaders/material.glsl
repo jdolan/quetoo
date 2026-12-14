@@ -281,9 +281,9 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
 
   /**
    * @brief The stage color and alpha that leave the destination unchanged under the stage's blend
-   * function, which a fading stage approaches. A negative fadeColor means no such value exists.
+   * function, which the fog and a fading stage approach. A negative neutralColor means none exists.
    */
-  float fadeColor, fadeAlpha;
+  float neutralColor, neutralAlpha;
 
 #if defined(MATERIAL_TINTS)
   /**

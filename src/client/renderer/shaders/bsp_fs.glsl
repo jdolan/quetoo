@@ -333,22 +333,27 @@ void main(void) {
       outColor.rgb += fragment.diffuseSample.rgb * material.emissive;
     }
 
-    // a stage is drawn over the fogged base, so the fog takes its part rather than tinting it
-    outColor.rgb *= (1.0 - fogFactor(fragment.viewDist)) * (1.0 - horizonFactor(vertex.modelPosition));
+    // a stage is drawn over the fogged base, so the fog takes its part of it, as a fading stage's
+    // distance does, by approaching the value that leaves the destination as it is, which the
+    // blend function decides: scaling its color alone would darken the base under an alpha blend,
+    // and blacken it under a multiplicative one
+    const float fog = fogFactor(fragment.viewDist), horizon = horizonFactor(vertex.modelPosition);
 
-    // a fading stage approaches the value that leaves the destination as it is, which the blend
-    // function decides: zero would brighten a multiplicative stage and darken nothing else
+    float fade = 1.0;
     if ((material.flags & STAGE_FADE) == STAGE_FADE) {
-      const float fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, fragment.viewDist);
+      fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, fragment.viewDist);
+    }
 
-      if (material.fadeColor < 0.0) {
-        // opaque overwrite cannot fade, only drop out
-        if (fade < 0.5) {
-          discard;
-        }
-      } else {
-        outColor = mix(vec4(vec3(material.fadeColor), material.fadeAlpha), outColor, fade);
+    if (material.neutralColor < 0.0) {
+      // an opaque stage replaces the base, so it is fogged as the base is, and fading, which it
+      // can not, it drops out
+      if (fade < 0.5) {
+        discard;
       }
+      outColor.rgb = mix(outColor.rgb, fogColor.rgb, fog);
+      outColor.rgb = mix(outColor.rgb, skyColor(vertex.modelPosition), horizon);
+    } else {
+      outColor = mix(vec4(vec3(material.neutralColor), material.neutralAlpha), outColor, (1.0 - fog) * (1.0 - horizon) * fade);
     }
   }
 

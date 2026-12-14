@@ -104,6 +104,14 @@ void main(void) {
     st = transformStageUv(st);
 
     outColor = sampleMaterialStage(st) * stageColor;
-    outColor.rgb *= 1.0 - hazeFactor(cubemapCoord);
+
+    // the haze takes its part of a stage drawn over the hazed sky, by approaching the value that
+    // leaves the sky as it is, as the fog does a stage over the world; an opaque one is hazed
+    const float haze = hazeFactor(cubemapCoord);
+    if (material.neutralColor < 0.0) {
+      outColor.rgb = mix(outColor.rgb, fogColor.rgb, haze);
+    } else {
+      outColor = mix(vec4(vec3(material.neutralColor), material.neutralAlpha), outColor, 1.0 - haze);
+    }
   }
 }
