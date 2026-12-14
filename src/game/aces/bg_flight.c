@@ -1201,7 +1201,14 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed) {
   const float power = PM_PROPELLER_EFFICIENCY * aircraft->power * 1000.f * output;
 
   if (speed < aircraft->maxSpeed) {
-    return power * (2.f - speed / aircraft->maxSpeed) / aircraft->maxSpeed;
+
+    // a propeller on the ground, its pitch fine for the take-off, bites the still air harder than
+    // a fixed pitch for the top speed would, until the climbing speed, where the fit to the
+    // aircraft's climb is made
+    const float standing = Clampf01(1.f - speed / aircraft->climbSpeed);
+    const float bite = 1.f + PM_STATIC_THRUST * standing * standing;
+
+    return bite * power * (2.f - speed / aircraft->maxSpeed) / aircraft->maxSpeed;
   }
 
   return power / speed;
@@ -1326,6 +1333,9 @@ static void Pm_InitAircraft(PMoveAircraft *a) {
 
   a->liftMax = 2.f * weight / (PM_AIR_DENSITY * area * a->stallSpeed * a->stallSpeed);
   a->stallAngle = a->liftMax / PM_LIFT_SLOPE;
+  const float top = PM_TRIM_TOP * a->maxSpeed;
+  a->trimAngle = Maxf(PM_TRIM_ANGLE, a->stallAngle * (a->stallSpeed * a->stallSpeed) / (top * top));
+  a->takeoffAngle = Maxf(a->trimAngle, a->stallAngle / (PM_TRIM_SPEED * PM_TRIM_SPEED));
   a->groundPitch = Degrees(atan2f(a->skid.z - a->wheels.z, a->wheels.x - a->skid.x));
 
   // drag times speed, the power it takes, is dragZero * q S V + dragInduced * W^2 V / (q S)

@@ -64,10 +64,36 @@
 #define PM_LIFT_SLOPE 5.f
 
 /**
+ * @brief The angle of attack, in radians, at which an aircraft's tailplane holds the nose, hands
+ * off, at speed, unless it can not reach the speed at which that carries its weight, as a share
+ * PM_TRIM_TOP of its maximum speed.
+ */
+#define PM_TRIM_ANGLE .07f
+#define PM_TRIM_TOP .9f
+
+/**
+ * @brief The stick's travel, as the reciprocal of the share of it, past which the stick leaves no
+ * more of the trim than its own scale.
+ */
+#define PM_TRIM_FADE 4.f
+
+/**
+ * @brief How many times its stalling speed an aircraft is lifted off the ground at, with the stick
+ * centred: the speed at which its tailplane's highest angle carries its weight.
+ */
+#define PM_TRIM_SPEED 1.5f
+
+/**
  * @brief The fraction of the engine's power that its propeller turns into thrust, at its
  * aircraft's maximum speed.
  */
 #define PM_PROPELLER_EFFICIENCY .75f
+
+/**
+ * @brief How much more, as a share, a propeller thrusts at a standstill than the fit to its
+ * aircraft's top speed gives, falling away to none at its climbing speed.
+ */
+#define PM_STATIC_THRUST 1.6f
 
 /**
  * @brief What the radiator adds, fully open, to the drag coefficient.
@@ -396,6 +422,15 @@ typedef struct {
   float stallAngle;
 
   /**
+   * @brief The angle of attack, in radians, at which its tailplane holds the nose, hands off, at
+   * speed: PM_TRIM_ANGLE, or more if it could not reach the speed at which that carries its weight.
+   * And the angle it holds the nose up to, with the stick centred on the ground, the air too slow
+   * for its wing to carry its weight at the least, so that the centred stick flies it off at
+   * PM_TRIM_SPEED times its stalling speed.
+   */
+  float trimAngle, takeoffAngle;
+
+  /**
    * @brief Its pitch, in degrees, nose up, at rest on its wheels and its tail skid: its three-point
    * attitude. Solved from them.
    */
@@ -540,7 +575,8 @@ void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds);
  * @return The thrust, in newtons, of the propeller driven at the fraction of its engine's rated
  * power, at the airspeed. A fixed-pitch propeller is pitched for its aircraft's maximum speed,
  * where it turns PM_PROPELLER_EFFICIENCY of the power into thrust. Slower, it slips, so that its
- * thrust grows only to twice that, standing still.
+ * thrust grows to twice that, standing still, and by PM_STATIC_THRUST more, falling away to none at
+ * the aircraft's climbing speed, which a take-off wants.
  */
 float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed);
 

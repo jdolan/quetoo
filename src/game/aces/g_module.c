@@ -31,9 +31,11 @@
  */
 
 /**
- * @brief The rate, per second, at which the engine's speed follows the throttle.
+ * @brief The rate, per second, at which the engine's speed follows the throttle: a third of a
+ * second to come most of the way, as a rotary or an inline in a fighter does when the throttle
+ * is opened, so that the gauge and the sound keep up with the thrust that follows the throttle.
  */
-#define G_RPM_RATE 1.f
+#define G_RPM_RATE 3.f
 
 /**
  * @brief How hard each kind of engine heats, in degrees per second at full power, and how hard the

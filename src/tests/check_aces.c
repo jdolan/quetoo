@@ -858,12 +858,23 @@ START_TEST(check_Aces_GunLead) {
  */
 static void Test_Ground(Test_Flight *t, int32_t index, float speed) {
 
-  Test_Launch(t, index, speed, 0.f, 0.f);
+  Test_Launch(t, index, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
 
   t->pm.Trace = Test_TraceField;
   t->pm.bounds = t->aircraft->bounds;
   t->pm.s.params.bounds = t->aircraft->bounds;
-  t->pm.s.origin.z = -t->aircraft->bounds.mins.z;
+
+  // arriving at a spawn point settles it on its wheels and tail skid, as the game does, where it
+  // would otherwise start a hair above the ground, in flight
+  t->pm.s.flags |= PMF_TIME_TELEPORT;
+  const float throttle = t->controls.throttle;
+  t->controls.throttle = 0.f;
+  Test_Step(t);
+  t->controls.throttle = throttle;
+
+  Vec3 forward;
+  Vec3_Vectors(t->pm.s.viewAngles, &forward, NULL, NULL);
+  t->pm.s.velocity = Vec3_Scale(Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f)), speed);
 }
 
 /**
@@ -987,6 +998,176 @@ START_TEST(check_Aces_TakeOff) {
     ck_assert_float_lt(drift, 10.f);
     ck_assert_float_ge(liftSpeed, .8f * t.aircraft->stallSpeed);
     ck_assert_float_le(liftSpeed, 1.5f * t.aircraft->stallSpeed);
+  }
+} END_TEST
+
+/**
+ * @brief From rest on the field at full throttle, with the stick centred and the rudder holding the
+ * nose straight, each aircraft raises its tail as the air builds over its tailplane and flies off
+ * once its wing carries it, at about PM_TRIM_SPEED times its stalling speed, and climbs away rather
+ * than settling back: it needs no up-elevator to leave the ground.
+ */
+START_TEST(check_Aces_TakeOffCentred) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Ground(&t, i, 0.f);
+
+    const float rest = t.pm.s.origin.z;
+
+    float run = 0.f, liftSpeed = 0.f, liftTime = 0.f, tail = 90.f;
+    bool lifted = false;
+
+    int32_t j;
+    for (j = 0; j < 90 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 10.f; j++) {
+
+      if (t.pm.s.flags & PMF_ON_GROUND) {
+        Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+        t.controls.elevator = 0.f;
+      } else {
+        Test_HoldWings(&t);
+        t.controls.rudder = 0.f;
+      }
+      Test_Step(&t);
+      ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+
+      if (!lifted) {
+        Vec3 forward;
+        Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+        tail = Minf(tail, Degrees(asinf(forward.z)));
+
+        if (!(t.pm.s.flags & PMF_ON_GROUND)) {
+          lifted = true;
+          run = t.pm.s.origin.x;
+          liftSpeed = Test_Speed(&t);
+          liftTime = j * TEST_MSEC / 1000.f;
+        }
+      }
+    }
+
+    printf("%s: with the stick centred, lifts off in %.0f m and %.1f s at %.1f m/s, its nose down to %.1f degrees "
+           "from its three-point %.1f\n", t.aircraft->name, run, liftTime, liftSpeed, tail, t.aircraft->groundPitch);
+
+    ck_assert(lifted);
+    ck_assert_float_gt(t.pm.s.origin.z, rest + 10.f);
+
+    // its tail came up from its skid
+    ck_assert_float_lt(tail, t.aircraft->groundPitch - 1.f);
+    ck_assert_float_ge(liftSpeed, .9f * t.aircraft->stallSpeed);
+    ck_assert_float_le(liftSpeed, 1.8f * t.aircraft->stallSpeed);
+    ck_assert_float_le(run, 600.f);
+  }
+} END_TEST
+
+/**
+ * @brief The ground at z = 0 as far as the edge, at x = 100, and beyond it a slope that falls away at
+ * the given tangent, or a cliff if it is steep.
+ */
+static float testEdgeSlope;
+
+static float Test_EdgeHeight(float x) {
+  return x < 100.f ? 0.f : -(x - 100.f) * testEdgeSlope;
+}
+
+static CollisionTrace Test_TraceEdge(const Vec3 start, const Vec3 end, const Box3 bounds) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+
+  if (start.z + bounds.mins.z < Test_EdgeHeight(start.x) - .001f) {
+    trace.startSolid = true;
+    trace.allSolid = end.z + bounds.mins.z < Test_EdgeHeight(end.x) - .001f;
+    trace.fraction = 0.f;
+    trace.end = start;
+    trace.plane.normal = Vec3_Up();
+    return trace;
+  }
+
+  float clear = 0.f;
+  for (int32_t i = 1; i <= 64; i++) {
+    const Vec3 point = Vec3_Mix(start, end, i / 64.f);
+    if (point.z + bounds.mins.z < Test_EdgeHeight(point.x) - .001f) {
+
+      float hit = i / 64.f;
+      for (int32_t j = 0; j < 12; j++) {
+        const float mid = .5f * (clear + hit);
+        const Vec3 p = Vec3_Mix(start, end, mid);
+        if (p.z + bounds.mins.z < Test_EdgeHeight(p.x) - .001f) {
+          hit = mid;
+        } else {
+          clear = mid;
+        }
+      }
+
+      trace.fraction = clear;
+      trace.end = Vec3_Mix(start, end, clear);
+      trace.plane.normal = Vec3_Normalize(MakeVec3(trace.end.x < 100.f ? 0.f : testEdgeSlope, 0.f, 1.f));
+      return trace;
+    }
+    clear = i / 64.f;
+  }
+
+  return trace;
+}
+
+/**
+ * @brief Rolling at a flyable speed, 1.5 times its stalling speed, off a crest, down a steep slope or
+ * off a cliff, an aircraft leaves the ground and flies its own path: it is not on the ground .3 to .6 s after
+ * its wheels pass the edge, its descent is not the ground's, which it would follow if the ground
+ * snapped it back, and it is not wrecked.
+ */
+START_TEST(check_Aces_LeavesTheGround) {
+
+  const float slopes[] = { .05f, .1f, .27f, .7f, 100.f };
+
+  for (size_t k = 0; k < lengthof(slopes); k++) {
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+
+      testEdgeSlope = slopes[k];
+
+      Test_Flight t;
+      Test_Ground(&t, i, 0.f);
+      t.pm.Trace = Test_TraceEdge;
+      t.pm.s.origin.x = 40.f;
+      t.pm.s.velocity = MakeVec3(1.5f * t.aircraft->stallSpeed, 0.f, 0.f);
+
+      float since = -1.f, drop = 0.f, ground = 0.f;
+      for (int32_t j = 0; j < 12 * 1000 / TEST_MSEC && since < 1.f; j++) {
+        if (t.pm.s.flags & PMF_ON_GROUND) {
+          Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+          t.controls.elevator = 0.f;
+        }
+        Test_Step(&t);
+        ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+
+        // measured from where its wheels are well past the edge
+        if (t.pm.s.origin.x > 100.f + 1.f) {
+          if (since < 0.f) {
+            since = 0.f;
+          }
+          since += TEST_MSEC / 1000.f;
+
+          // after a moment to clear the edge it is airborne; a gentle slope may let it settle back
+          // on to the ground later, but not snap it there
+          if (since > .3f && since < .6f && (t.pm.s.flags & PMF_ON_GROUND)) {
+            ground = since;
+          }
+          drop = Test_EdgeHeight(t.pm.s.origin.x) - (t.pm.s.origin.z + t.aircraft->bounds.mins.z);
+        }
+      }
+
+      printf("%s: off an edge falling away at %.2f it flies %.1f m clear of the ground after 1 s%s\n", t.aircraft->name, slopes[k], -drop,
+             ground > 0.f ? ", and is back on it" : "");
+      fflush(stdout);
+
+      ck_assert(since >= 1.f);
+
+      // snapped back to the ground it would follow it down, and be on it; flying its own path it is
+      // clear of it by the ground's fall less its own, which a slope of a few degrees leaves little of
+      ck_assert_msg(ground == 0.f, "%s is on the ground at %.1f s off the edge", t.aircraft->name, ground);
+      if (slopes[k] >= .27f) {
+        ck_assert_float_gt(-drop, 1.f);
+      }
+    }
   }
 } END_TEST
 
@@ -1139,7 +1320,7 @@ START_TEST(check_Aces_Rollout) {
     printf("%s: rolls to a stop in %.0f m and %.1f s\n", t.aircraft->name, t.pm.s.origin.x, j * TEST_MSEC / 1000.f);
 
     ck_assert_float_lt(Test_Speed(&t), .5f);
-    ck_assert_float_lt(t.pm.s.origin.x, 400.f);
+    ck_assert_float_lt(t.pm.s.origin.x, 450.f);
   }
 } END_TEST
 
@@ -1719,6 +1900,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_Landing);
   tcase_add_test(tcase, check_Aces_GroundStart);
   tcase_add_test(tcase, check_Aces_TakeOff);
+  tcase_add_test(tcase, check_Aces_TakeOffCentred);
+  tcase_add_test(tcase, check_Aces_LeavesTheGround);
   tcase_add_test(tcase, check_Aces_TakeOffSwing);
   tcase_add_test(tcase, check_Aces_TorqueRoll);
   tcase_add_test(tcase, check_Aces_Precession);

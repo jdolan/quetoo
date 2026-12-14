@@ -168,11 +168,6 @@ static PMoveControls flownControls;
 #define PM_SPIN_DECAY 3
 
 /**
- * @brief The angle of attack, in radians, at which the tailplane holds the nose, hands off.
- */
-#define PM_TRIM_ANGLE .07f
-
-/**
  * @brief The auto-level's time, in seconds, to roll the wings most of the way level, and its
  * elevator, as a share of its travel, for each metre per second the aircraft climbs or sinks.
  */
@@ -240,8 +235,8 @@ static PMoveControls flownControls;
  * its tail is down, per the weight that its wing does not lift. The skid carries a tenth or so of the
  * weight, and drags at a third or so of that, so it adds a few hundredths to the wheels'.
  */
-#define PM_WHEEL_FRICTION .04f
-#define PM_SKID_FRICTION .035f
+#define PM_WHEEL_FRICTION .03f
+#define PM_SKID_FRICTION .025f
 
 /**
  * @brief The rigging that trims an aircraft's propeller torque out for cruise: the engine output, and
@@ -306,11 +301,13 @@ static PMoveControls flownControls;
 
 /**
  * @brief How far, in metres, below the aircraft the ground is sought, and the rate, per second, at
- * which its tail settles onto its skid when the air over its tailplane does not hold it up. A move
- * that meets the ground stops the world's trace epsilon short of it, at most TRACE_EPSILON, so the
- * probe must reach further.
+ * which its tail settles onto its skid when the air over its tailplane does not hold it up. An
+ * aircraft is on the ground only while its landing gear touches it, within the hair that a move
+ * stops short of it, a world's trace epsilon: aces's worlds set it to a centimetre. A probe that
+ * reached further would snap an aircraft that crests a rise, or rolls off an edge, back onto the
+ * ground, and have it clip along there in a flight that should leave it.
  */
-#define PM_GROUND_PROBE (TRACE_EPSILON * 2.f)
+#define PM_GROUND_PROBE .05f
 #define PM_TAIL_SETTLE 3.f
 
 /**
@@ -340,6 +337,12 @@ static PMoveControls flownControls;
  */
 #define PM_GEAR_RESTITUTION .5f
 #define PM_GEAR_BOUNCE .5f
+
+/**
+ * @brief The rate, in metres per second, at which the landing gear settles onto ground that it
+ * hangs a hair above, when it comes down gently.
+ */
+#define PM_GEAR_SETTLE 1.f
 
 /**
  * @brief The rate, per second, at which the ground rolls a landed aircraft's wings to its slope.
@@ -608,7 +611,11 @@ static Box3 Pm_GearBounds(const PMoveAircraft *a, const Vec3 forward, const Vec3
   const Vec3 wheels = Vec3_Fmaf(Vec3_Scale(forward, a->wheels.x), a->wheels.z, up);
   const Vec3 skid = Vec3_Fmaf(Vec3_Scale(forward, a->skid.x), a->skid.z, up);
 
-  const float depth = -Minf(Vec3_Dot(wheels, normal), Vec3_Dot(skid, normal)) / Maxf(normal.z, .5f);
+  // a slope under its middle that its tail is not over, as at a crest, would reach its gear into
+  // the ground beyond what a move lifts it clear of, and stand it there; so the slope deepens it
+  // by less than that
+  const float level = -Minf(wheels.z, skid.z);
+  const float depth = Minf(-Minf(Vec3_Dot(wheels, normal), Vec3_Dot(skid, normal)) / Maxf(normal.z, .5f), level + .5f * PM_GROUND_RISE);
 
   return MakeBox3(MakeVec3(-PM_GEAR_WIDTH, -PM_GEAR_WIDTH, -depth), MakeVec3(PM_GEAR_WIDTH, PM_GEAR_WIDTH, a->bounds.maxs.z));
 }
@@ -629,9 +636,15 @@ static void Pm_RestOnGear(const PMoveAircraft *a, const Vec3 forward, const Vec3
     if (!rise.startSolid) {
       pm->s.origin = rise.end;
 
-      // lifted onto its gear, it moves no further into the ground
+      // lifted onto its gear, it moves no further into the ground, and what it came down at may
+      // wreck it: a short probe does not see it come, as a deep one did
       const float into = -Vec3_Dot(pm->s.velocity, normal);
       if (into > 0.f) {
+        if (Pm_Crashes(a, normal, into)) {
+          pm->s.flags |= PMF_CRASHED;
+          pm->s.velocity = Vec3_Zero();
+          return;
+        }
         pm->s.velocity = Vec3_Fmaf(pm->s.velocity, into, normal);
       }
     }
@@ -927,7 +940,7 @@ static void Pm_FlightMove(void) {
 
   // sought from above, so that standing on it, it is the world's trace epsilon above it, however
   // near it came
-  const Vec3 above = Vec3_Fmaf(pm->s.origin, TRACE_EPSILON, Vec3_Up());
+  const Vec3 above = Vec3_Fmaf(pm->s.origin, PM_GROUND_PROBE, Vec3_Up());
   const Vec3 below = Vec3_Fmaf(pm->s.origin, -PM_GROUND_PROBE, Vec3_Up());
   const CollisionTrace ground = pm->Trace(above, below, pm->bounds);
   const bool grounded = !ground.allSolid && ground.fraction < 1.f && ground.plane.normal.z > .7f;
@@ -946,7 +959,15 @@ static void Pm_FlightMove(void) {
         pm->s.velocity = Vec3_Zero();
         return;
       }
-      pm->s.origin = ground.end;
+
+      // a gentle contact lowers it onto the ground at a rate, rather than snapping it down the
+      // hair that its wheels hang, which a hop over a crease in the ground would show as a pop
+      const float gap = Maxf(0.f, pm->s.origin.z - ground.end.z);
+      if (impact > PM_GEAR_BOUNCE) {
+        pm->s.origin = ground.end;
+      } else {
+        pm->s.origin.z -= Minf(gap, PM_GEAR_SETTLE * dt);
+      }
       pm->s.velocity = Vec3_Fmaf(pm->s.velocity, impact, normal);
       if (impact > PM_GEAR_BOUNCE) {
         pm->s.velocity = Vec3_Fmaf(pm->s.velocity, impact * PM_GEAR_RESTITUTION, normal);
@@ -1030,7 +1051,14 @@ static void Pm_FlightMove(void) {
   const float rpm = Pm_EngineRpm(a, output > 0.f, output, speed);
   const float gyro = Pm_EngineGyro(a, rpm);
 
-  float alphaCommand = PM_TRIM_ANGLE + elevator * (elevator > 0.f ? alphaUp - PM_TRIM_ANGLE : PM_TRIM_ANGLE - alphaDown);
+  // with the stick centred, the tailplane holds the nose at its trim: on the ground at power, higher as
+  // the air is too slow for the wing to carry the weight at the hands-off trim, to the angle that
+  // flies the aircraft off; a stick moved a quarter of its travel either way holds it by its own
+  // scale instead, so that how hard it pulls and how it stalls do not hang on the trim
+  const float carries = weight / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
+  const float held = grounded ? Mixf(a->trimAngle, Clampf(carries, a->trimAngle, a->takeoffAngle), output) : a->trimAngle;
+  const float trim = PM_TRIM_ANGLE + (held - PM_TRIM_ANGLE) * Clampf01(1.f - PM_TRIM_FADE * fabsf(elevator));
+  float alphaCommand = trim + elevator * (elevator > 0.f ? alphaUp - trim : trim - alphaDown);
 
   // a developed spin holds its own nose up, whatever the elevator does; the rudder against the
   // spin unwinds it, and gives the elevator the nose back as it does
@@ -1039,15 +1067,18 @@ static void Pm_FlightMove(void) {
     alphaCommand = Mixf(alphaCommand, Maxf(alphaCommand, PM_SPIN_ALPHA), development);
   }
 
-  // its tail stays on its skid until its wing flies it off, or the pilot pushes the stick forward
-  // to raise it: the trim angle, which an elevator without the air to work it leaves the nose at,
-  // would lower a nose that sits up on its wheels; and the ground holds up the weight that its wing
-  // does not, so the flight path does not curve down
+  // its tail rises as the air over its tailplane builds, to the angle the elevator holds, which
+  // with the stick centred is the trim angle, and with it back is its three-point attitude, where
+  // the ground stops its nose: it flies off once its wing carries it, sooner with the stick back.
+  // The ground holds up the weight that its wing does not, so the flight path does not curve down
   const float pitchMax = Radians(a->pitchRate);
   const float path = grounded ? Maxf(0.f, pathRate) : pathRate;
   float pursuit = Clampf((alphaCommand - alpha) * PM_PITCH_RESPONSE, -pitchMax, pitchMax);
+
+  // with the engine closed, the tail stays on its skid unless the pilot pushes the stick forward to
+  // raise it: the slipstream that lifts it at power is not there to
   if (grounded && controls.elevator >= 0.f) {
-    pursuit = Maxf(0.f, pursuit);
+    pursuit = Maxf(pursuit, -pitchMax * output);
   }
   float pitchRate = airflow * (path + pursuit);
 
