@@ -1779,6 +1779,12 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
   cgi.client->thirdPerson = true;
 
+  // the common camera's turn about its subject, in degrees, turns the chase about our aircraft
+  cgi.view->angles = Vec3_ClampEuler(MakeVec3(module.attitude.x + cg_thirdPersonPitch->value,
+                                              module.attitude.y + cg_thirdPersonYaw->value,
+                                              module.attitude.z));
+  Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
+
   Vec3 origin = Vec3_Fmaf(module.origin, -CG_CHASE_DISTANCE, cgi.view->forward);
   origin = Vec3_Fmaf(origin, CG_CHASE_HEIGHT, cgi.view->up);
 
