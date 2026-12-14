@@ -1556,6 +1556,117 @@ START_TEST(check_Aces_Blip) {
 } END_TEST
 
 /**
+ * @brief The side of a building beside the flight path: solid where x is at least 0 and y at most
+ * testWallY, from the ground to the sky, and clear everywhere else, the ground included.
+ */
+static float testWallY;
+
+static CollisionTrace Test_TraceWall(const Vec3 start, const Vec3 end, const Box3 bounds) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+
+  // the wall grown by the box, which the box's center meets as a ray would the wall
+  const float minX = -bounds.maxs.x, maxY = testWallY - bounds.mins.y;
+
+  const bool inStart = start.x >= minX && start.y <= maxY;
+  const bool inEnd = end.x >= minX && end.y <= maxY;
+
+  if (inStart) {
+    trace.startSolid = true;
+    trace.allSolid = inEnd;
+    trace.fraction = 0.f;
+    trace.end = start;
+    trace.plane.normal = MakeVec3(0.f, 1.f, 0.f);
+    return trace;
+  }
+
+  // the latest of the two faces' entries, if the ray is within the other face when it enters
+  const Vec3 delta = Vec3_Subtract(end, start);
+
+  float enter = -1.f;
+  Vec3 normal = Vec3_Zero();
+
+  if (start.x < minX && delta.x > 0.f) {
+    const float t = (minX - start.x) / delta.x;
+    if (t > enter) {
+      enter = t;
+      normal = MakeVec3(-1.f, 0.f, 0.f);
+    }
+  }
+  if (start.y > maxY && delta.y < 0.f) {
+    const float t = (maxY - start.y) / delta.y;
+    if (t > enter) {
+      enter = t;
+      normal = MakeVec3(0.f, 1.f, 0.f);
+    }
+  }
+
+  if (enter >= 0.f && enter <= 1.f) {
+    const Vec3 p = Vec3_Fmaf(start, enter, delta);
+    if (p.x >= minX - .001f && p.y <= maxY + .001f) {
+      trace.fraction = Maxf(0.f, enter - .001f);
+      trace.end = Vec3_Fmaf(start, trace.fraction, delta);
+      trace.plane.normal = normal;
+    }
+  }
+
+  return trace;
+}
+
+/**
+ * @brief Flown level, with the wings level, past the corner of a building close enough that a
+ * wingtip passes into its side while the aircraft's own box passes it by, each aircraft is wrecked:
+ * the attitude in which its gear and tail skid may scrape the ground excuses no part that meets a
+ * wall.
+ */
+START_TEST(check_Aces_WingtipStrikesWall) {
+
+  int32_t tested = 0;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    // the right wingtip, which is the farthest extremity to the right, at -y as the aircraft flies +x
+    float wingtip = 0.f;
+    for (int32_t k = 0; k < a->numExtremities; k++) {
+      wingtip = Maxf(wingtip, -a->extremities[k].y);
+    }
+
+    // a wall the box reaches is struck by the box, which is not what this tests
+    const float box = -a->bounds.mins.y;
+    if (wingtip < box + .5f) {
+      continue;
+    }
+
+    testWallY = -.5f * (box + wingtip);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .8f * a->maxSpeed, 0.f, 50.f);
+    t.pm.Trace = Test_TraceWall;
+    t.pm.s.origin.x = -60.f;
+
+    // flown along y = 0, toward a point ahead on it, so that no swing carries it clear of the wall
+    bool crashed = false;
+    float closest = FLT_MAX;
+    for (int32_t j = 0; j < 4000 / TEST_MSEC && !crashed; j++) {
+      const Vec3 ahead = MakeVec3(t.pm.s.origin.x + 50.f, 0.f, 50.f);
+      Pm_FlyToward(a, &t.pm.s, Vec3_Normalize(Vec3_Subtract(ahead, t.pm.s.origin)), &t.controls);
+      Test_Step(&t);
+      crashed = t.pm.s.flags & PMF_CRASHED;
+      if (t.pm.s.origin.x > 0.f) {
+        closest = Minf(closest, t.pm.s.origin.y);
+      }
+    }
+
+    ck_assert_msg(crashed, "%s's wingtip passes into the wall at y %.2f, its box reaching %.2f, flying as near as y %.2f",
+                  a->name, testWallY, -box, closest);
+    tested++;
+  }
+
+  ck_assert_int_gt(tested, 0);
+} END_TEST
+
+/**
  * @brief At rest with the throttle closed on a slope of 8.5 degrees, steeper than its wheels and skid
  * drag it rolling, each aircraft stays where it stands: its skid has settled into the turf.
  */
@@ -2562,6 +2673,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_Formation);
   tcase_add_test(tcase, check_Aces_Rollout);
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
+  tcase_add_test(tcase, check_Aces_WingtipStrikesWall);
   tcase_add_test(tcase, check_Aces_EngineOff);
   tcase_add_test(tcase, check_Aces_Blip);
   tcase_add_test(tcase, check_Aces_WingtipStrike);

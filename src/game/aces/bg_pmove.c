@@ -662,13 +662,13 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
   // wings level, and the nose between level and ten degrees past the three-point attitude, its
   // wheels and its tail skid meet the ground before anything else. Its parts' boxes are coarser
   // than it is, their corners aft of the skid lower than its real tail, and a tail skid scraping
-  // as the aircraft rotates to fly off, or flares to land, wrecks nothing
+  // the ground as the aircraft rotates to fly off, or flares to land, wrecks nothing. A part that
+  // meets a wall, or a building's side, is wrecked however the aircraft is held: its own box is
+  // narrower than its wings, and would let a level wingtip pass into one
   const Vec2 slope = (pm->s.flags & PMF_ON_GROUND) ? Pm_GroundSlope(forward, pmoveLocals.ground.plane.normal) : Vec2_Zero();
   const float pitch = Degrees(asinf(Clampf(forward.z, -1.f, 1.f))) - slope.x;
   const float roll = Degrees(atan2f(-right.z, up.z)) - slope.y;
-  if (pitch > -1.f && pitch < a->groundPitch + 10.f && fabsf(roll) < 5.f) {
-    return false;
-  }
+  const bool landing = pitch > -1.f && pitch < a->groundPitch + 10.f && fabsf(roll) < 5.f;
 
   for (int32_t i = 0; i < a->numExtremities; i++) {
     const Vec3 e = a->extremities[i];
@@ -677,7 +677,8 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
     point = Vec3_Fmaf(point, -e.y, right);
     point = Vec3_Fmaf(point, e.z, up);
 
-    if (pm->Trace(origin, point, Box3_Zero()).fraction < 1.f) {
+    const CollisionTrace trace = pm->Trace(origin, point, Box3_Zero());
+    if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > .7f)) {
       return true;
     }
   }
