@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the grass misc_grass grows: its models from a pack of grass textures, and its density mask.
 
-  pack   makes a crossed-quad model, a material and a recoloured texture for each texture set of a pack
+  pack   makes a crossed-quad model, a material and a grey texture for each texture set of a pack
          of grass cards, as Nobiax's Grass Pack #01 (CC0, https://opengameart.org/content/grass-pack-01)
          lays them out: grass_01/diffus.tga and so on, the alpha of each diffuse being the card's opacity.
   mask   makes a density mask of the fields, from a scenery map of roads (R), woods (G) and rivers (B),
@@ -13,9 +13,11 @@ the units of its file: metres, as aces's are. misc_grass scales each clump to th
 windings are written, because the engine culls the back faces, and the normals point up, so that a card is
 lit as the ground beside it is, whichever way it faces the sun.
 
-The pack's tufts are dry and yellow, so `pack` turns their hue toward green (`--hue`, the degrees it is
-turned), and takes up their saturation and brightness (with a gamma that lifts the dark feet), keeping the alpha. The colour of the opaque edge
-pixels is spread under the transparent ones, so that mipmaps do not leave dark halos.
+The pack's tufts are dry and yellow, so `pack` makes them light grey, neutral in hue (`--brightness` is the
+scale of the grey), keeping the alpha. misc_grass tints each clump by the colour of the ground
+it stands on, so the grey is what that colour is multiplied into: green over a green field, straw over a
+dry one. The grey's colour at the opaque edge pixels is spread under the transparent ones, so that mipmaps
+do not leave dark halos.
 
 It needs numpy, scipy and Pillow, as the other image tools do.
 """
@@ -47,57 +49,29 @@ def load_image(path):
   return image
 
 
-def recolour(rgba, hue, saturation, value):
-  """Turns the hue of an RGBA image's colours by `hue` degrees and scales its saturation and value, keeping the alpha.
+def grey(rgba, brightness):
+  """Makes an RGBA image's colours neutral grey, of the tuft's own lights and darks, and returns it as floats from 0 to 1.
 
-  Returns an image the same shape, as floats from 0 to 1. The colour under transparent pixels is not
-  the card's own, so it is spread from the nearest opaque pixel.
+  The grey is each pixel's brightest channel, lifted by a gamma, which raises the dark foot of a tuft that the
+  lighting will darken further, and scaled so that the opaque pixels would average `brightness`, and clipped at white, which the brightest tufts reach. The alpha is kept,
+  and the grey of the nearest opaque pixel is spread under the transparent ones, which the card's own
+  colour does not fill.
   """
   from scipy import ndimage
 
-  rgb = rgba[..., :3]
   alpha = rgba[..., 3]
-
-  r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-  high = np.maximum(np.maximum(r, g), b)
-  low = np.minimum(np.minimum(r, g), b)
-  chroma = high - low
-
-  h = np.zeros_like(high)
-  nonzero = chroma > 1e-6
-  safe = np.where(nonzero, chroma, 1.0)
-  h = np.where(high == r, ((g - b) / safe) % 6.0, h)
-  h = np.where(high == g, (b - r) / safe + 2.0, h)
-  h = np.where(high == b, (r - g) / safe + 4.0, h)
-  h = np.where(nonzero, h / 6.0, 0.0)
-
-  s = np.where(high > 1e-6, chroma / np.where(high > 1e-6, high, 1.0), 0.0)
-  v = high
-
-  h = (h + hue / 360.0) % 1.0
-  s = np.clip(s * saturation, 0.0, 1.0)
-  # a gamma lifts the dark foot of a tuft, which the lighting will darken further
-  v = np.clip(v ** 0.7 * value, 0.0, 1.0)
-
-  # back to RGB
-  i = np.floor(h * 6.0).astype(int) % 6
-  f = h * 6.0 - np.floor(h * 6.0)
-  p, q, t = v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f))
-  out = np.empty_like(rgb)
-  for k, (cr, cg, cb) in enumerate(((v, t, p), (q, v, p), (p, v, t), (p, q, v), (t, p, v), (v, p, q))):
-    pick = i == k
-    out[..., 0] = np.where(pick, cr, out[..., 0])
-    out[..., 1] = np.where(pick, cg, out[..., 1])
-    out[..., 2] = np.where(pick, cb, out[..., 2])
-
-  # spread the opaque colour under the transparent pixels
   solid = alpha > 0.5
+
+  lift = rgba[..., :3].max(axis=-1) ** 0.7
+  if solid.any():
+    lift = lift * brightness / max(lift[solid].mean(), 1e-6)
+  lift = lift.clip(0.0, 1.0)
+
   if solid.any() and not solid.all():
     _, (iy, ix) = ndimage.distance_transform_edt(~solid, return_indices=True)
-    spread = out[iy, ix]
-    out = np.where((alpha > 0.02)[..., None], out, spread)
+    lift = np.where(alpha > 0.02, lift, lift[iy, ix])
 
-  return np.dstack([out.clip(0.0, 1.0), alpha])
+  return np.dstack([lift, lift, lift, alpha])
 
 
 def card_obj(name, height):
@@ -122,7 +96,7 @@ def card_material(name, alpha_test):
           f"\talpha_test {alpha_test:g}\n}}\n")
 
 
-def pack(source, output, height, hue, saturation, value, alpha_test):
+def pack(source, output, height, brightness, alpha_test):
   """Writes grass1, grass2 and grass3 under `output`, and returns their paths."""
   from PIL import Image
 
@@ -133,7 +107,7 @@ def pack(source, output, height, hue, saturation, value, alpha_test):
       raise GrassError(f"{path} is not there: {source} is not the unpacked Grass Pack #01")
 
     rgba = np.asarray(load_image(path).convert("RGBA"), dtype=np.float64) / 255.0
-    coloured = recolour(rgba, hue, saturation, value)
+    coloured = grey(rgba, brightness)
 
     directory = Path(output) / f"grass{n}"
     directory.mkdir(parents=True, exist_ok=True)
@@ -183,9 +157,7 @@ def main(argv=None):
   p.add_argument("source", help="the unpacked pack, which holds grass_01/diffus.tga and so on")
   p.add_argument("output", help="the directory to write grass1, grass2 and grass3 in, models/mapobjects/grass")
   p.add_argument("--height", type=float, default=0.4, help="the models' height and width, in metres (default 0.4)")
-  p.add_argument("--hue", type=float, default=38.0, help="the degrees the colours' hue is turned toward green (default 38)")
-  p.add_argument("--saturation", type=float, default=1.15, help="the multiple of the colours' saturation (default 1.15)")
-  p.add_argument("--value", type=float, default=1.1, help="the multiple of the colours' brightness, after a gamma of 0.7 (default 1.1)")
+  p.add_argument("--brightness", type=float, default=1.1, help="the grey the opaque pixels average before the top is clipped; they average 0.87 after (default 1.1)")
   p.add_argument("--alpha-test", type=float, default=0.4, help="the opacity below which the material discards (default 0.4)")
 
   m = commands.add_parser("mask", help="make a density mask of the fields from a scenery map")
@@ -197,8 +169,7 @@ def main(argv=None):
 
   try:
     if args.command == "pack":
-      for directory in pack(args.source, args.output, args.height, args.hue, args.saturation, args.value,
-                            args.alpha_test):
+      for directory in pack(args.source, args.output, args.height, args.brightness, args.alpha_test):
         print(f"grassfu: wrote {directory}", file=sys.stderr)
     else:
       density = mask(args.scenery, args.output, args.margin)

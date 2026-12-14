@@ -214,6 +214,119 @@ START_TEST(check_Cg_MaskSample) {
 } END_TEST
 
 /**
+ * @brief A colour map's pixels are rows from the north, and the corners and the center of its extent
+ * fall on the pixels' centers, or between them.
+ */
+START_TEST(check_Cg_ColorMapSample) {
+
+  // rows from the north: red and green over blue and white
+  const byte rgb[] = { 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255 };
+  const Vec3 colors[] = { MakeVec3(1.f, 0.f, 0.f), MakeVec3(0.f, 1.f, 0.f), MakeVec3(0.f, 0.f, 1.f), MakeVec3(1.f, 1.f, 1.f) };
+
+  // north-west, north-east, south-west, south-east
+  const float corners[][2] = { { 0.f, 1.f }, { 1.f, 1.f }, { 0.f, 0.f }, { 1.f, 0.f } };
+
+  for (int32_t i = 0; i < 4; i++) {
+    const Vec3 c = Cg_ColorMapSample(rgb, 2, 2, corners[i][0], corners[i][1]);
+    ck_assert_float_eq(colors[i].x, c.x);
+    ck_assert_float_eq(colors[i].y, c.y);
+    ck_assert_float_eq(colors[i].z, c.z);
+  }
+
+  // the center is the mean of all four, and the middle of an edge the mean of its two
+  Vec3 c = Cg_ColorMapSample(rgb, 2, 2, .5f, .5f);
+  ck_assert_float_eq_tol(.5f, c.x, 1e-6f);
+  ck_assert_float_eq_tol(.5f, c.y, 1e-6f);
+  ck_assert_float_eq_tol(.5f, c.z, 1e-6f);
+
+  c = Cg_ColorMapSample(rgb, 2, 2, .5f, 1.f);
+  ck_assert_float_eq_tol(.5f, c.x, 1e-6f);
+  ck_assert_float_eq_tol(.5f, c.y, 1e-6f);
+  ck_assert_float_eq_tol(0.f, c.z, 1e-6f);
+
+  // a quarter of the way between red and green along the north edge
+  c = Cg_ColorMapSample(rgb, 2, 2, .25f, 1.f);
+  ck_assert_float_eq_tol(.75f, c.x, 1e-6f);
+  ck_assert_float_eq_tol(.25f, c.y, 1e-6f);
+
+  // and it holds at its edge beyond them
+  c = Cg_ColorMapSample(rgb, 2, 2, -3.f, 7.f);
+  ck_assert_float_eq(1.f, c.x);
+  ck_assert_float_eq(0.f, c.y);
+} END_TEST
+
+/**
+ * @brief A colour map larger than its longest side is scaled down to it, in proportion, and one no
+ * larger is left alone.
+ */
+START_TEST(check_Cg_ColorMapSize) {
+
+  int32_t w, h;
+
+  Cg_ColorMapSize(4096, 4096, 1024, &w, &h);
+  ck_assert_int_eq(1024, w);
+  ck_assert_int_eq(1024, h);
+
+  Cg_ColorMapSize(4096, 2048, 1024, &w, &h);
+  ck_assert_int_eq(1024, w);
+  ck_assert_int_eq(512, h);
+
+  Cg_ColorMapSize(100, 8000, 1024, &w, &h);
+  ck_assert_int_eq(13, w);
+  ck_assert_int_eq(1024, h);
+
+  Cg_ColorMapSize(1, 5000, 1024, &w, &h);
+  ck_assert_int_eq(1, w);
+  ck_assert_int_eq(1024, h);
+
+  Cg_ColorMapSize(1024, 300, 1024, &w, &h);
+  ck_assert_int_eq(1024, w);
+  ck_assert_int_eq(300, h);
+} END_TEST
+
+/**
+ * @brief The shrunken map's pixels are the means of the pixels they cover.
+ */
+START_TEST(check_Cg_ColorMapShrink) {
+
+  // 4 by 2, to 2 by 1: each result pixel is the mean of a 2 by 2 block
+  const byte src[] = {
+    0, 0, 0,     100, 50, 10,    200, 200, 200,  255, 255, 255,
+    100, 50, 30, 200, 100, 0,    0, 0, 0,        255, 255, 255,
+  };
+
+  byte dst[2 * 1 * 3];
+  Cg_ColorMapShrink(src, 4 * 3, 3, 4, 2, dst, 2, 1);
+
+  ck_assert_int_eq(100, dst[0]);
+  ck_assert_int_eq(50, dst[1]);
+  ck_assert_int_eq(10, dst[2]);
+  ck_assert_int_eq(178, dst[3]);
+  ck_assert_int_eq(178, dst[4]);
+  ck_assert_int_eq(178, dst[5]);
+
+  // 3 by 1 to 2 by 1: the middle pixel is shared, half to each
+  const byte row[] = { 0, 0, 0, 90, 90, 90, 180, 180, 180 };
+  Cg_ColorMapShrink(row, 3 * 3, 3, 3, 1, dst, 2, 1);
+
+  ck_assert_int_eq(30, dst[0]);
+  ck_assert_int_eq(150, dst[3]);
+
+  // rows padded, and pixels four bytes apart, as a decoded image's are
+  const byte padded[] = { 90, 0, 0, 255, 0, 90, 0, 255, 0, 0, 90, 255, 7, 7 };
+  byte one[3];
+  Cg_ColorMapShrink(padded, 14, 4, 3, 1, one, 1, 1);
+  ck_assert_int_eq(30, one[0]);
+  ck_assert_int_eq(30, one[1]);
+  ck_assert_int_eq(30, one[2]);
+
+  // to its own size, it is itself
+  byte same[sizeof(row)];
+  Cg_ColorMapShrink(row, 3 * 3, 3, 3, 1, same, 3, 1);
+  ck_assert(!memcmp(row, same, sizeof(row)));
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -231,6 +344,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_GrassCells);
   tcase_add_test(tcase, check_Cg_GrassAhead);
   tcase_add_test(tcase, check_Cg_MaskSample);
+  tcase_add_test(tcase, check_Cg_ColorMapSample);
+  tcase_add_test(tcase, check_Cg_ColorMapSize);
+  tcase_add_test(tcase, check_Cg_ColorMapShrink);
 
   Suite *suite = suite_create("check_grass");
   suite_add_tcase(suite, tcase);

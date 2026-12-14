@@ -954,6 +954,31 @@ static byte *Cg_LoadMask(const char *name, int32_t channel, void *owner, int32_t
 }
 
 /**
+ * @brief Reads an image as a colour map, in rows from the north, scaled down by a box filter to no more
+ * than `GRASS_COLORMAP_SIZE` along its longer side, and keeps it with the owner, which frees it. The
+ * full image is never copied: a ground of 4096 by 4096 pixels would be 48 MB as RGB, and the map kept
+ * is a sixteenth of it.
+ * @return The map's RGB pixels, or `NULL` if the image could not be loaded.
+ */
+static byte *Cg_LoadColorMap(const char *name, void *owner, int32_t *width, int32_t *height) {
+
+  SDL_Surface *surface = cgi.LoadSurface(name);
+  if (!surface) {
+    return NULL;
+  }
+
+  Cg_ColorMapSize(surface->w, surface->h, GRASS_COLORMAP_SIZE, width, height);
+
+  byte *colormap = cgi.LinkMalloc((size_t) *width * *height * 3, owner);
+
+  Cg_ColorMapShrink(surface->pixels, surface->pitch, 4, surface->w, surface->h, colormap, *width, *height);
+
+  SDL_DestroySurface(surface);
+
+  return colormap;
+}
+
+/**
  * @return True if a `misc_model` stands within `clearance` of the point, as a building does.
  */
 static bool Cg_misc_vegetation_occupied(const Vec3 point, float clearance) {
@@ -1372,6 +1397,10 @@ typedef struct {
  * wants it. The tiles that lie ahead of the camera are built before it reaches them, into a cache that gives up the least recently used.
  * One entity grows one model, as `misc_vegetation` grows one species: a map that wants a meadow of
  * several places an entity for each, with seeds that differ.
+ *
+ * The tufts are grey, and each clump is tinted by the colour of the ground it stands on: the `colormap`
+ * image, laid over the extent as the mask is, is sampled at the clump, so that grass is green over a
+ * green field and straw over a dry one. Without one, the `color` key tints them all.
  */
 typedef struct {
 
@@ -1407,6 +1436,16 @@ typedef struct {
   byte *mask;
   int32_t maskWidth, maskHeight;
   Vec2 origin, size;
+
+  /**
+   * @brief The colour map over the same extent, or `NULL` for none, shared by every `misc_grass` that
+   * names the same image, and the name it was loaded by; and the colour that tints every clump when
+   * there is none.
+   */
+  byte *colormap;
+  int32_t colormapWidth, colormapHeight;
+  char colormapName[MAX_QPATH];
+  Vec3 color;
 
   /**
    * @brief The height from which the ground beneath a tile is sought: the entity's own, which stands
@@ -1632,8 +1671,14 @@ static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
 
     const float height = Mixf(grass->heights.x, grass->heights.y, s.height) * grass->unitsPerMetre;
 
-    Vec4 color = Vec4_Scale(Vec4_One(), Mixf(.8f, 1.f, s.tint));
-    color.w = 1.f;
+    // the ground's colour beneath the clump, if there is a map of it, by the clump's own brightness
+    Vec3 tint = grass->color;
+    if (grass->colormap) {
+      tint = Cg_ColorMapSample(grass->colormap, grass->colormapWidth, grass->colormapHeight,
+                               (s.point.x - mins.x) / grass->size.x, (s.point.y - mins.y) / grass->size.y);
+    }
+
+    const Vec4 color = Vec3_ToVec4(Vec3_Scale(tint, Mixf(.8f, 1.f, s.tint)), 1.f);
 
     // sunk a little, so that the foot of a clump does not show on a slope
     grass->placed[grass->count++] = (RenderInstance) {
@@ -1837,15 +1882,28 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   const float slope = cgi.EntityValue(self->def, "max_slope")->value ?: 45.f;
   grass->steepest = cosf(Radians(slope)) - 1e-6f;
 
+  // the green the tufts were painted before they were made grey, so that a map that names no colour
+  // looks as it did
+  const Entity *color = cgi.EntityValue(self->def, "color");
+  grass->color = (color->parsed & ENTITY_VEC3) ? color->vec3 : MakeVec3(.44f, .58f, .33f);
+
   const Entity *mask = cgi.EntityValue(self->def, "mask");
-  if (mask->parsed & ENTITY_STRING) {
+  const Entity *colormap = cgi.EntityValue(self->def, "colormap");
+
+  if ((mask->parsed | colormap->parsed) & ENTITY_STRING) {
 
     const Entity *size = cgi.EntityValue(self->def, "size");
     if (!(size->parsed & ENTITY_VEC2) || size->vec2.x <= 0.f || size->vec2.y <= 0.f) {
-      Cg_Warn("%s @ %s has a mask but no size, the ground's extent it covers\n", self->clazz->classname, vtos(self->origin));
+      Cg_Warn("%s @ %s has a mask or colormap but no size, the ground's extent it covers\n", self->clazz->classname, vtos(self->origin));
       grass->model = NULL;
       return;
     }
+
+    grass->origin = Vec3_XY(self->origin);
+    grass->size = size->vec2;
+  }
+
+  if (mask->parsed & ENTITY_STRING) {
 
     grass->mask = Cg_LoadMask(mask->string, Cg_MaskChannel(cgi.EntityValue(self->def, "channel")), self->data,
                               &grass->maskWidth, &grass->maskHeight);
@@ -1854,9 +1912,33 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
       grass->model = NULL;
       return;
     }
+  }
 
-    grass->origin = Vec3_XY(self->origin);
-    grass->size = size->vec2;
+  // the colour map is shared by every grass that names it, as the three kinds of a meadow do
+  if (colormap->parsed & ENTITY_STRING) {
+
+    Str_Copy(grass->colormapName, colormap->string, sizeof(grass->colormapName));
+
+    for (uint32_t i = 0; i < cgameEntities->count && !grass->colormap; i++) {
+      const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
+      if (ent != self && ent->clazz == &cgameMiscGrass) {
+        const CGameMiscGrass *other = ent->data;
+        if (other->colormap && !Str_Compare(other->colormapName, grass->colormapName)) {
+          grass->colormap = other->colormap;
+          grass->colormapWidth = other->colormapWidth;
+          grass->colormapHeight = other->colormapHeight;
+        }
+      }
+    }
+
+    if (!grass->colormap) {
+      grass->colormap = Cg_LoadColorMap(grass->colormapName, self->data, &grass->colormapWidth, &grass->colormapHeight);
+      if (!grass->colormap) {
+        Cg_Warn("%s @ %s: Failed to load colormap %s\n", self->clazz->classname, vtos(self->origin), grass->colormapName);
+        grass->model = NULL;
+        return;
+      }
+    }
   }
 
   // enough slots for the tiles in range of the camera and of where it is going, and a few over

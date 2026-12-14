@@ -29,18 +29,18 @@ class GrassfuTest(unittest.TestCase):
     self.assertLess(density[20, 11], 0.5, "its margin is kept clear")
     self.assertGreater(density[20, 20], 0.99, "lone trees are not woods")
 
-  def test_recolouring_turns_yellow_to_green_and_keeps_the_alpha(self):
+  def test_grey_is_neutral_averages_the_brightness_and_keeps_the_alpha(self):
     yellow = np.zeros((4, 4, 4))
     yellow[..., :3] = (0.4, 0.4, 0.2)
     yellow[..., 3] = 1.0
     yellow[0, 0, 3] = 0.0
 
-    out = grassfu.recolour(yellow, 38.0, 1.0, 1.0)
+    out = grassfu.grey(yellow, 0.5)
 
     self.assertTrue(np.array_equal(out[..., 3], yellow[..., 3]))
-    self.assertGreater(out[2, 2, 1], out[2, 2, 0], "greener than red")
-    self.assertGreater(out[2, 2, 1], out[2, 2, 2])
-    self.assertTrue(np.allclose(out[0, 0, :3], out[1, 1, :3]), "the colour is spread under a transparent pixel")
+    self.assertTrue(np.array_equal(out[..., 0], out[..., 1]) and np.array_equal(out[..., 1], out[..., 2]), "neutral")
+    self.assertAlmostEqual(out[2, 2, 0], 0.5, places=6)
+    self.assertEqual(out[0, 0, 0], out[1, 1, 0], "the grey is spread under a transparent pixel")
 
   def test_card_is_two_crossed_quads_with_both_windings(self):
     obj = grassfu.card_obj("mapobjects/grass/grass1/grass1", 0.4)
@@ -56,7 +56,7 @@ class GrassfuTest(unittest.TestCase):
         (source / name).mkdir(parents=True)
         Image.fromarray(np.full((8, 8, 4), 128, np.uint8), "RGBA").save(source / name / "diffus.tga")
 
-      written = grassfu.pack(source, output, 0.4, 38.0, 1.15, 1.1, 0.4)
+      written = grassfu.pack(source, output, 0.4, 1.1, 0.4)
 
       self.assertEqual(len(written), 3)
       for n in (1, 2, 3):
@@ -66,7 +66,7 @@ class GrassfuTest(unittest.TestCase):
   def test_pack_names_what_is_missing(self):
     with tempfile.TemporaryDirectory() as tmp:
       with self.assertRaises(grassfu.GrassError):
-        grassfu.pack(tmp, Path(tmp) / "out", 0.4, 38.0, 1.15, 1.1, 0.4)
+        grassfu.pack(tmp, Path(tmp) / "out", 0.4, 1.1, 0.4)
 
 
 if __name__ == "__main__":
