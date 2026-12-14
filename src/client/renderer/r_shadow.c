@@ -521,112 +521,6 @@ static void R_DrawMeshEntitiesShadows(const RenderView *view, const RenderLight 
 }
 
 /**
- * @brief Finds the depth, along the light, of the part of the world within a cascade's footprint.
- * @details The world's bounds, taken whole, span kilometres of depth along the light on a large
- * map, and a 16-bit shadow map spreads its depth over that span: a step of the depth buffer is
- * then wider than a nearer cascade's texels, and every surface shadows itself in stripes. The
- * world is convex, so its depth within the footprint is bounded by its edges clipped to the
- * footprint, and by the light's rays through the footprint's corners.
- * @param view The transform from world space to the light's space.
- * @param world The world's bounds, in world space.
- * @param footprint The cascade's extents across the light, in the light's space.
- * @param range Receives the least and greatest depth, in the light's space.
- * @return False if the footprint holds none of the world.
- */
-static bool R_DirectionalDepthRange(const Mat4 view, const Box3 world, const Box3 footprint, Vec2 *range) {
-
-  const float parallel = 1e-6f;
-
-  Vec3 points[8];
-  Box3_ToPoints(world, points);
-
-  for (int32_t i = 0; i < 8; i++) {
-    points[i] = Mat4_Transform(view, points[i]);
-  }
-
-  float lo = FLT_MAX, hi = -FLT_MAX;
-
-  // the world's edges, clipped to the footprint
-  for (int32_t i = 0; i < 8; i++) {
-    for (int32_t axis = 1; axis < 8; axis <<= 1) {
-
-      if (i & axis) {
-        continue;
-      }
-
-      const Vec3 a = points[i], b = points[i | axis];
-      const Vec3 d = Vec3_Subtract(b, a);
-
-      float t0 = 0.f, t1 = 1.f;
-      bool inside = true;
-
-      for (int32_t k = 0; k < 2 && inside; k++) {
-        const float p = k ? d.y : d.x;
-        const float o = k ? a.y : a.x;
-        const float min = k ? footprint.mins.y : footprint.mins.x;
-        const float max = k ? footprint.maxs.y : footprint.maxs.x;
-
-        if (fabsf(p) < parallel) {
-          inside = o >= min && o <= max;
-        } else {
-          const float u = (min - o) / p, v = (max - o) / p;
-          t0 = Maxf(t0, Minf(u, v));
-          t1 = Minf(t1, Maxf(u, v));
-          inside = t0 <= t1;
-        }
-      }
-
-      if (inside) {
-        const float z0 = a.z + d.z * t0, z1 = a.z + d.z * t1;
-        lo = Minf(lo, Minf(z0, z1));
-        hi = Maxf(hi, Maxf(z0, z1));
-      }
-    }
-  }
-
-  // the light's rays through the footprint's corners, which may cross the world's faces
-  const Mat4 inverse = Mat4_Inverse(view);
-
-  for (int32_t i = 0; i < 4; i++) {
-    const float x = (i & 1) ? footprint.maxs.x : footprint.mins.x;
-    const float y = (i & 2) ? footprint.maxs.y : footprint.mins.y;
-
-    const Vec3 origin = Mat4_Transform(inverse, MakeVec3(x, y, 0.f));
-    const Vec3 dir = Vec3_Subtract(Mat4_Transform(inverse, MakeVec3(x, y, 1.f)), origin);
-
-    float t0 = -FLT_MAX, t1 = FLT_MAX;
-    bool hit = true;
-
-    for (int32_t axis = 0; axis < 3 && hit; axis++) {
-      const float o = origin.xyz[axis], p = dir.xyz[axis];
-      const float min = world.mins.xyz[axis], max = world.maxs.xyz[axis];
-
-      if (fabsf(p) < parallel) {
-        hit = o >= min && o <= max;
-      } else {
-        const float u = (min - o) / p, v = (max - o) / p;
-        t0 = Maxf(t0, Minf(u, v));
-        t1 = Minf(t1, Maxf(u, v));
-        hit = t0 <= t1;
-      }
-    }
-
-    // the direction is a unit vector, so the ray's parameter is the depth
-    if (hit) {
-      lo = Minf(lo, t0);
-      hi = Maxf(hi, t1);
-    }
-  }
-
-  if (lo > hi) {
-    return false;
-  }
-
-  *range = MakeVec2(lo, hi);
-  return true;
-}
-
-/**
  * @brief Fits the light's cascades to the view: each but the last to a farther slice of the view,
  * out to `r_shadowDirectionalDistance`, and the last to the whole world.
  * @details A slice is fit with the sphere about it, whose size does not change as the view turns,
@@ -688,14 +582,6 @@ static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *
       bounds.mins.y = center.y - radius;
       bounds.maxs.x = center.x + radius;
       bounds.maxs.y = center.y + radius;
-
-      // spend the depth buffer on the part of the world this cascade can see, padded by the
-      // cascade's own width for casters, such as aircraft, that rise above the world's bounds
-      Vec2 depth;
-      if (R_DirectionalDepthRange(out->view, renderModels.world->bounds, bounds, &depth)) {
-        bounds.mins.z = Maxf(world.mins.z, depth.x - radius * 2.f);
-        bounds.maxs.z = Minf(world.maxs.z, depth.y + radius * 2.f);
-      }
 
       near = far;
     } else {
@@ -1264,13 +1150,13 @@ void R_InitShadows(void) {
 
   // a directional map's depth is the rasterized depth of an orthographic projection, and so
   // linear; the slope-scaled bias keeps surfaces at a glancing angle to the light clear of their
-  // own shadow, across the 3x3 kernel and the receiver's normal offset
+  // own shadow
   SDL_GPUGraphicsPipelineCreateInfo directionalInfo = info;
   directionalInfo.vertex_shader = directionalVertexShader->shader;
   directionalInfo.fragment_shader = directionalFragmentShader->shader;
   directionalInfo.rasterizer_state.enable_depth_bias = true;
   directionalInfo.rasterizer_state.depth_bias_constant_factor = 1.f;
-  directionalInfo.rasterizer_state.depth_bias_slope_factor = 3.f;
+  directionalInfo.rasterizer_state.depth_bias_slope_factor = 2.f;
   directionalInfo.target_info.has_depth_stencil_target = true;
 
   directionalInfo.vertex_input_state = (SDL_GPUVertexInputState) {
