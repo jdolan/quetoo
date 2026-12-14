@@ -849,6 +849,10 @@ Material *Material_Load(const char *name, AssetContext context) {
       if (!Parse_Token(&parser, PARSE_NO_WRAP, m->normalmap.name, sizeof(m->normalmap.name))) {
         Material_Warn(m, &parser, "Invalid normalmap path");
       }
+    } else if (!Str_Compare(token, "heightmap")) {
+      if (!Parse_Token(&parser, PARSE_NO_WRAP, m->heightmap.name, sizeof(m->heightmap.name))) {
+        Material_Warn(m, &parser, "Invalid heightmap path");
+      }
     } else if (!Str_Compare(token, "specularmap")) {
       if (!Parse_Token(&parser, PARSE_NO_WRAP, m->specularmap.name, sizeof(m->specularmap.name))) {
         Material_Warn(m, &parser, "Invalid specularmap path");
@@ -1250,6 +1254,7 @@ bool Material_Resolve(Material *m) {
   }
 
   Material_ResolveSuffixedAsset(m, &m->normalmap, (const char *[]) { "_norm", NULL });
+  Material_ResolveSuffixedAsset(m, &m->heightmap, (const char *[]) { "_height", NULL });
   Material_ResolveSuffixedAsset(m, &m->specularmap, (const char *[]) { "_spec", NULL });
 
   if (m->context == ASSET_CONTEXT_PLAYERS || m->context == ASSET_CONTEXT_MODELS) {
@@ -1403,6 +1408,9 @@ static void Material_Write(const Material *material, File *file) {
 
   if (*material->normalmap.name && Str_CompareN(material->normalmap.name, material->basename, Str_Length(material->basename))) {
     Fs_Print(file, "\tnormalmap %s\n", material->normalmap.name);
+  }
+  if (*material->heightmap.name && Str_CompareN(material->heightmap.name, material->basename, Str_Length(material->basename))) {
+    Fs_Print(file, "\theightmap %s\n", material->heightmap.name);
   }
   if (*material->specularmap.name && Str_CompareN(material->specularmap.name, material->basename, Str_Length(material->basename))) {
     Fs_Print(file, "\tspecularmap %s\n", material->specularmap.name);
