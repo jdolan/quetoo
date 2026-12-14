@@ -40,12 +40,14 @@ static Cvar *cl_headTrackingZ;
 static Cvar *cl_headTrackingPort;
 
 /**
- * @brief The socket the poses arrive on, or -1; when the last arrived; and the last.
+ * @brief The socket the poses arrive on, or -1; when the last arrived; the last; and whether a pose
+ * that was not all numbers was warned of.
  */
 static struct {
   int32_t sock;
   uint32_t time;
   double pose[6];
+  bool warned;
 } module = {
   .sock = -1,
 };
@@ -125,8 +127,22 @@ void Cl_UpdateHeadTracking(void) {
 
   while ((len = Net_Recv(module.sock, packet, sizeof(packet))) > 0) {
     if (len == HEAD_TRACKING_POSE_SIZE) {
-      memcpy(module.pose, packet, sizeof(module.pose));
-      module.time = quetoo.ticks;
+      double pose[lengthof(module.pose)];
+      memcpy(pose, packet, sizeof(pose));
+
+      // a pose that is not all numbers would carry the view to nowhere, culling and all
+      bool finite = true;
+      for (size_t i = 0; i < lengthof(pose); i++) {
+        finite &= isfinite(pose[i]);
+      }
+
+      if (finite) {
+        memcpy(module.pose, pose, sizeof(module.pose));
+        module.time = quetoo.ticks;
+      } else if (!module.warned) {
+        Com_Warn("Head tracking: ignoring a pose that is not all numbers\n");
+        module.warned = true;
+      }
     }
   }
 
@@ -142,9 +158,9 @@ void Cl_UpdateHeadTracking(void) {
   // TrackIR's are, which its FreeTrack output passes through unchanged; each is scaled by its
   // variable, which turns it off at 0, and turns it around for a tracker that has it backward
   cl.headPose.position = MakeVec3(
-    cl_headTrackingZ->value * (float) -pose[2] / 100.f,
-    cl_headTrackingX->value * (float) -pose[0] / 100.f,
-    cl_headTrackingY->value * (float) pose[1] / 100.f
+    cl_headTrackingZ->value ? cl_headTrackingZ->value * (float) -pose[2] / 100.f : 0.f,
+    cl_headTrackingX->value ? cl_headTrackingX->value * (float) -pose[0] / 100.f : 0.f,
+    cl_headTrackingY->value ? cl_headTrackingY->value * (float) pose[1] / 100.f : 0.f
   );
 
   // its yaw is to the right, its pitch up and its roll to the right, in degrees
