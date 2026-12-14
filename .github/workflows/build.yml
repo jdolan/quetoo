@@ -282,12 +282,13 @@ jobs:
           Copy-Item "src\game\$module\game.lst" "$staging\lib\$module\"
         }
 
-        # Module HUD layouts, one directory per variant
-        foreach ($module in @("ctf", "lithium", "race")) {
-          $hudSource = "src\cgame\$module\ui\hud"
-          Get-ChildItem -Path $hudSource -Include "*.css","*.json" -Recurse -File | ForEach-Object {
-            $relativePath = $_.FullName.Substring((Resolve-Path $hudSource).Path.Length).TrimStart('\')
-            $destPath = Join-Path "$staging\lib\$module\ui\hud" $relativePath
+        # Module UI resources: the HUD layouts, one directory per variant, and any views of the
+        # module's own, such as aces's respawn menu, at the paths the module loads them from
+        foreach ($module in @("aces", "ctf", "lithium", "race")) {
+          $uiSource = "src\cgame\$module\ui"
+          Get-ChildItem -Path $uiSource -Include "*.css","*.json" -Recurse -File | ForEach-Object {
+            $relativePath = $_.FullName.Substring((Resolve-Path $uiSource).Path.Length).TrimStart('\')
+            $destPath = Join-Path "$staging\lib\$module\ui" $relativePath
             $destDir = Split-Path $destPath -Parent
             if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
             Copy-Item $_.FullName -Destination $destPath
