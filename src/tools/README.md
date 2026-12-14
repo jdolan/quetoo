@@ -25,6 +25,7 @@ Run any of the installed commands:
 - `heightfu`
 - `overlayfu`
 - `groundfu`
+- `grassfu`
 - `matfu`
 - `unpak`
 - `mdl2obj`
@@ -47,6 +48,7 @@ Run any of the installed commands:
 - `heightfu.py`: generate a heightmap from fractal noise, for terrainfu
 - `overlayfu.py`: make a heightmap's scenery map, an overlay of roads, woods and rivers
 - `groundfu.py`: paint a terrain's whole ground into one texture, from its heightmap and scenery map
+- `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a scenery map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
@@ -308,6 +310,29 @@ overlayfu heights.png scenery.png --size 16224 16224 --z-range 0 800 --wood 4079
 
 `--pixels` (default 2048), `--seed` and `--preset` (`farmland`) shape it. It needs numpy, scipy and
 scikit-image, as the other image tools do.
+
+## grassfu
+
+Makes what `misc_grass` grows grass from. `pack` makes a model, a material and a texture for each of the
+three texture sets of Nobiax's Grass Pack #01 (CC0, opengameart.org/content/grass-pack-01), and `mask`
+makes a density mask of the fields from a scenery map.
+
+```sh
+grassfu pack grass-pack-01/ quetoo-data/target/aces/models/mapobjects/grass
+grassfu mask cappy-scenery.png cappy-grass.png
+```
+
+- A model is two quads crossed at right angles, `--height` metres tall and as wide (default 0.4), with
+  both windings, because the engine culls back faces, and its normals straight up, so that a card is lit
+  as the ground is. The pack's normal and specular maps are not used.
+- The pack's tufts are dry and yellow. `--hue` (default 38), `--saturation` and `--value` turn them to
+  the green of summer turf, keeping the alpha, and the colour of their edges is spread under the
+  transparent pixels so that mipmaps leave no halos.
+- The scenery map has no channel for fields. The mask is what remains of it once the roads and villages
+  (R), the woods (G, apart from the few 255ths that hold lone trees) and the rivers (B) are taken, and
+  `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
+
+It needs numpy, scipy and Pillow.
 
 ## groundfu
 

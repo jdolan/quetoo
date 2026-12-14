@@ -6,6 +6,8 @@ EXTRA_DIST = \
 	test_aircraftfu.py \
 	brushfu.py \
 	test_brushfu.py \
+	grassfu.py \
+	test_grassfu.py \
 	groundfu.py \
 	test_groundfu.py \
 	heightfu.py \
