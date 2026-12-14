@@ -24,6 +24,7 @@
 #include "cg_parts.h"
 
 #include "CounterView.h"
+#include "AircraftModelView.h"
 #include "RespawnViewController.h"
 
 /**
@@ -1651,6 +1652,89 @@ static void Cg_LoadAircraft(int32_t i) {
     engines[i].running = cgi.LoadSample(sound->running.sample, ASSET_CONTEXT_SOUNDS);
     if (sound->idle.sample) {
       engines[i].idle = cgi.LoadSample(sound->idle.sample, ASSET_CONTEXT_SOUNDS);
+    }
+  }
+}
+
+/**
+ * @brief Loads the aircraft's media, if it is not loaded, for the respawn menu's preview of it.
+ * @return The aircraft's model, or `NULL` if it has none.
+ */
+const RenderModel *Cg_LoadAircraftModel(int32_t index) {
+
+  if (index < 0 || index >= Pm_NumAircraft()) {
+    return NULL;
+  }
+
+  Cg_LoadAircraft(index);
+
+  return aircraftModels[index];
+}
+
+/**
+ * @brief Adds an aircraft to a view as it is at rest: its crew, its control surfaces undeflected,
+ * and its propellers turned to the angle, which are drawn whole, without the blur of speed.
+ */
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const Vec3 origin, const Vec3 angles, float propeller) {
+
+  if (!Cg_LoadAircraftModel(index)) {
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  RenderEntity e = {
+    .model = aircraftModels[index],
+    .origin = origin,
+    .angles = angles,
+    .scale = 1.f,
+    .lerp = 1.f,
+    .color = Vec4_One(),
+  };
+
+  cgi.AddEntity(view, &e);
+
+  if (pilotModels[index]) {
+    RenderEntity crew = e;
+    crew.model = pilotModels[index];
+    cgi.AddEntity(view, &crew);
+  }
+
+  const CGameParts *parts = &aircraftParts[index];
+  const float deflections[CG_NUM_DEFLECTIONS] = { 0.f };
+
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    if (!partModels[index][i]) {
+      continue;
+    }
+
+    RenderEntity part = e;
+    part.model = partModels[index][i];
+    Cg_PartPose(parts, i, deflections, origin, angles, &part.origin, &part.angles);
+
+    cgi.AddEntity(view, &part);
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    const PMovePropeller *blades = &a->propellers[i];
+
+    RenderEntity p = e;
+    p.origin = Vec3_Fmaf(origin, blades->hub.x, forward);
+    p.origin = Vec3_Fmaf(p.origin, -blades->hub.y, right);
+    p.origin = Vec3_Fmaf(p.origin, blades->hub.z, up);
+    p.angles.z += blades->spin * propeller;
+
+    if (propellerModels[index][i]) {
+      p.model = propellerModels[index][i];
+      cgi.AddEntity(view, &p);
+    }
+
+    if (propellerHubModels[index][i]) {
+      p.model = propellerHubModels[index][i];
+      cgi.AddEntity(view, &p);
     }
   }
 }

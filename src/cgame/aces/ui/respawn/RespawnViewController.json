@@ -11,46 +11,66 @@
         "identifier": "status"
       },
       {
-        "class": "Input",
-        "label": {
-          "text": {
-            "text": "Side"
+        "class": "StackView",
+        "classNames": [
+          "body"
+        ],
+        "subviews": [
+          {
+            "class": "StackView",
+            "classNames": [
+              "form"
+            ],
+            "subviews": [
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Side"
+                  }
+                },
+                "control": {
+                  "class": "CvarSelect",
+                  "identifier": "team",
+                  "var": "team",
+                  "expectsStringValue": true
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Aircraft"
+                  }
+                },
+                "control": {
+                  "class": "CvarSelect",
+                  "identifier": "aircraft",
+                  "var": "skin",
+                  "expectsStringValue": true
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Spawn"
+                  }
+                },
+                "control": {
+                  "class": "CvarSelect",
+                  "identifier": "spawnPoint",
+                  "var": "spawn",
+                  "expectsStringValue": true
+                }
+              }
+            ]
+          },
+          {
+            "class": "AircraftModelView",
+            "identifier": "preview"
           }
-        },
-        "control": {
-          "class": "CvarSelect",
-          "identifier": "team",
-          "var": "team",
-          "expectsStringValue": true
-        }
-      },
-      {
-        "class": "Input",
-        "label": {
-          "text": {
-            "text": "Aircraft"
-          }
-        },
-        "control": {
-          "class": "CvarSelect",
-          "identifier": "aircraft",
-          "var": "skin",
-          "expectsStringValue": true
-        }
-      },
-      {
-        "class": "Input",
-        "label": {
-          "text": {
-            "text": "Spawn"
-          }
-        },
-        "control": {
-          "class": "CvarSelect",
-          "identifier": "spawnPoint",
-          "var": "spawn",
-          "expectsStringValue": true
-        }
+        ]
       }
     ]
   },

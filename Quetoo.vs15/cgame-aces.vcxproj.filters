@@ -222,6 +222,9 @@
     <ClInclude Include="..\src\cgame\common\ui\hud\ChaseView.h">
       <Filter>src\common\ui\hud</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h">
+      <Filter>src\aces\ui\respawn</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\respawn\RespawnViewController.h">
       <Filter>src\aces\ui\respawn</Filter>
     </ClInclude>
@@ -469,6 +472,9 @@
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_parts.c">
       <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c">
+      <Filter>src\aces\ui\respawn</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\respawn\RespawnViewController.c">
       <Filter>src\aces\ui\respawn</Filter>

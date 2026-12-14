@@ -25,6 +25,8 @@
 
 #include <ObjectivelyMVC.h>
 
+#include "AircraftModelView.h"
+
 /**
  * @file
  * @brief The respawn menu: a pilot joining, or dead, chooses their side, their aircraft and where to
@@ -66,6 +68,11 @@ struct RespawnViewController {
    * @brief The aircraft the pilot's side flew, which sets their `skin`.
    */
   Select *aircraft;
+
+  /**
+   * @brief The turning preview of the aircraft selected.
+   */
+  AircraftModelView *preview;
 
   /**
    * @brief Where the pilot may spawn, which sets their `spawn`.

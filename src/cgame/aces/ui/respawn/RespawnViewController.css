@@ -3,13 +3,54 @@
 }
 
 #respawn > StackView > .contentView {
-  spacing: 8;
+  spacing: 12;
 }
 
 #status > Text {
   font-style: bold;
 }
 
-#respawn Select {
-  min-width: 240;
+/* The form and its preview sit side by side */
+
+#respawn .body {
+  axis: horizontal;
+  spacing: 24;
+}
+
+#respawn .form {
+  spacing: 12;
+}
+
+/* The labels share one width, and the selects another, so that the fields share a left and a right
+   edge; a Select sizes itself to its widest option, so its width is pinned with min and max */
+
+#respawn .form > Input {
+  autoresizing-mask: contain;
+  spacing: 12;
+}
+
+#respawn .form > Input > Label {
+  min-width: 96;
+  min-height: 48;
+}
+
+#respawn .form > Input > Select {
+  min-width: 260;
+  max-width: 260;
+  min-height: 48;
+}
+
+/* The preview is as tall as the form: three rows of 48 and two gaps of 12 */
+
+#respawn AircraftModelView {
+  autoresizing-mask: none;
+  width: 320;
+  height: 168;
+  background-color: #08151a99;
+  border-color: #8fc7dc40;
+  border-width: 1;
+}
+
+#respawn AircraftModelView > .modelView {
+  autoresizing-mask: fill;
 }

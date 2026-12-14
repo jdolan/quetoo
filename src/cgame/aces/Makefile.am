@@ -178,6 +178,8 @@ cgame_la_SOURCES = \
 	ui/settings/SettingsViewController.c \
 	ui/teams/TeamPlayerView.c \
 	ui/teams/TeamView.c \
+	ui/respawn/AircraftModelView.c \
+	ui/respawn/AircraftModelView.h \
 	ui/respawn/RespawnViewController.c \
 	ui/respawn/RespawnViewController.h \
 	ui/teams/TeamsViewController.c \

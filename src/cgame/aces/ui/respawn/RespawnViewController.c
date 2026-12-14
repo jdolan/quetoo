@@ -22,6 +22,7 @@
 #include "cg_local.h"
 #include "bg_flight.h"
 
+#include "AircraftModelView.h"
 #include "RespawnViewController.h"
 
 #define _Class _RespawnViewController
@@ -266,6 +267,9 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
 
   rememberChosen(self->aircraft, chosenSkins[slot]);
   rememberChosen(self->spawnPoint, chosenSpawns[slot]);
+
+  const Option *option = $(self->aircraft, selectedOption);
+  $(self->preview, setAircraft, option ? (const char *) option->value : NULL);
 }
 
 #pragma mark - Delegates
@@ -278,10 +282,13 @@ static void didSelectTeam(Select *select, Option *option) {
 }
 
 /**
- * @brief SelectDelegate for the aircraft, which is remembered for the side.
+ * @brief SelectDelegate for the aircraft, which is remembered for the side, and previewed.
  */
 static void didSelectAircraft(Select *select, Option *option) {
   Str_Copy(chosenSkins[chosenSlot()], (const char *) option->value, MAX_QPATH);
+
+  RespawnViewController *this = select->delegate.self;
+  $(this->preview, setAircraft, (const char *) option->value);
 }
 
 /**
@@ -326,6 +333,7 @@ static void loadView(ViewController *self) {
     MakeOutlet("status", &this->status),
     MakeOutlet("team", &this->team),
     MakeOutlet("aircraft", &this->aircraft),
+    MakeOutlet("preview", &this->preview),
     MakeOutlet("spawnPoint", &this->spawnPoint),
     MakeOutlet("spawn", &this->spawn),
     MakeOutlet("menu", &this->menu)
@@ -344,6 +352,7 @@ static void loadView(ViewController *self) {
   this->team->delegate.self = self;
 
   this->aircraft->delegate.didSelectOption = didSelectAircraft;
+  this->aircraft->delegate.self = self;
   this->spawnPoint->delegate.didSelectOption = didSelectSpawnPoint;
 
   $(self, setView, view);
