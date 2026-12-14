@@ -293,12 +293,6 @@ static const RenderModel *bombModel;
 static float bombScale;
 
 /**
- * @brief The chase camera's place, behind and above the aircraft, in metres.
- */
-#define CG_CHASE_DISTANCE 14.f
-#define CG_CHASE_HEIGHT 3.5f
-
-/**
  * @brief The furthest, in degrees, that the mouse pitches the pilot's head up or down.
  */
 #define CG_LOOK_PITCH 80.f
@@ -1839,8 +1833,9 @@ static void Cg_WreckCamera(void) {
 
 /**
  * @brief Places the camera, from our aircraft's middle and its attitude: in the cockpit, at the
- * pilot's eye that its model names; or behind and above it, chasing it, in any camera mode but
- * first person, or with `cg_thirdPerson`. Dead, it follows our wreck.
+ * pilot's eye that its model names; or chasing it, offset by `cg_thirdPersonX`, `Y` and `Z` in
+ * metres along its axes, in any camera mode but first person, or with `cg_thirdPerson`. Dead, it
+ * follows our wreck.
  */
 static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
@@ -1888,8 +1883,9 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
                                               module.attitude.z));
   Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
 
-  Vec3 origin = Vec3_Fmaf(module.origin, -CG_CHASE_DISTANCE, cgi.view->forward);
-  origin = Vec3_Fmaf(origin, CG_CHASE_HEIGHT, cgi.view->up);
+  Vec3 origin = Vec3_Fmaf(module.origin, cg_thirdPersonX->value, cgi.view->forward);
+  origin = Vec3_Fmaf(origin, cg_thirdPersonY->value, cgi.view->right);
+  origin = Vec3_Fmaf(origin, cg_thirdPersonZ->value, cgi.view->up);
 
   // the camera meets the world, not our own aircraft's reach, nor another's
   const CollisionTrace tr = cgi.Trace(module.origin, origin, Box3f(1.f, 1.f, 1.f), cgi.client->entity, CONTENTS_MASK_SOLID);
@@ -2129,9 +2125,10 @@ Class *_InstrumentView(void) {
 #undef _Class
 
 /**
- * @brief The engine's cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces',
- * a metre: a tree 256 m away is far enough to light by its vertices. Each engine default is kept, to
- * be restored as the client game shuts down.
+ * @brief The cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces', a metre:
+ * a tree 256 m away is far enough to light by its vertices, and the chase camera sits 14 m behind
+ * the aircraft and 3.5 m above it. Each default is kept, to be restored as the client game shuts
+ * down.
  */
 static struct {
   const char *name;
@@ -2139,6 +2136,9 @@ static struct {
   char engine[MAX_STRING_CHARS];
 } defaults[] = {
   { .name = "r_lightingDistance", .value = "256" },
+  { .name = "cg_thirdPersonX", .value = "-14" },
+  { .name = "cg_thirdPersonY", .value = "0" },
+  { .name = "cg_thirdPersonZ", .value = "3.5" },
 };
 
 /**
