@@ -363,9 +363,13 @@ class GroundTest(unittest.TestCase):
     terrain[:, :20, 1] = 1.0  # woods in the west
     terrain[:, 40:45, 2] = 1.0  # a river running north and south
     _, crops, masks = ground.ground(np.zeros((16, 16)), terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
-    normal, specular = ground.relief(np.zeros((16, 16)), crops, masks, (6400, 6400), (0, 100), 184.0, 128,
-                                       self.preset, 4)
-    self.assertEqual((normal.shape, specular.shape), ((128, 128, 3), (128, 128, 3)))
+    normal, specular, height = ground.relief(np.zeros((16, 16)), crops, masks, (6400, 6400), (0, 100), 184.0, 128,
+                                               self.preset, 4)
+    self.assertEqual((normal.shape, specular.shape, height.shape), ((128, 128, 3), (128, 128, 3), (128, 128)))
+    # the height runs from 0 to 1, the woods standing above the river sunk into the ground
+    self.assertAlmostEqual(float(height.min()), 0.0)
+    self.assertAlmostEqual(float(height.max()), 1.0)
+    self.assertGreater(float(height[10:100, 5:15].mean()), float(height[10:100, 84:86].mean()))
     n = normal * 2 - 1
     np.testing.assert_allclose(np.linalg.norm(n, axis=2), 1.0, atol=1e-5)
     self.assertTrue(np.all(n[..., 2] > 0))

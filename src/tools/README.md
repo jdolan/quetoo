@@ -256,6 +256,11 @@ dark water in them, forest floor under the woods, pale dirt roads, and bare chal
 slopes. No light is painted in, since the engine lights the ground; colours vary only gently. Edges are
 smoothed over a texel, so that strips and fields do not step.
 
+`--normalmap` and `--specularmap` also write the mega-map's normal and specular maps, and `--height`
+its relief's height, grayscale: name them `ground_norm.jpg`, `ground_spec.jpg` and `ground_height.jpg`
+beside it. A JPEG normal map has no alpha to hold the height that parallax reads, so the engine writes a
+material's `_height` map into its normal map's alpha as the material loads.
+
 A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
 video memory, and an 8192 one four times that. A material stage can lay a small tiling texture over the
 mega-map for the grain seen up close.

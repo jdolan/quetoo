@@ -324,7 +324,9 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
 
 def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int):
-  """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1.
+  """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1, and its
+  height, from 0, the lowest, to 1, the highest, which parallax reads: a JPEG normal map has no alpha to
+  hold it.
 
   The normal map is in the texture's space, its red along the texture's s, east, and its green along
   its t, south, down the image, as the engine's tangents run. Its relief is the land's finer than its
@@ -360,12 +362,20 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
     specular += (shine["water"] - specular) * smoothstep(0.25, 0.75, rivers)
 
   south, east = np.gradient(height, texel)
-  del height
   normal = np.dstack((-east, -south, np.ones_like(east)))
   normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
-  return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2)
+  lowest, highest = float(height.min()), float(height.max())
+  height = ((height - lowest) / (highest - lowest)) if highest > lowest else np.zeros_like(height)
 
+  return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), height.astype(np.float32)
+
+
+
+def save_gray(gray, path: str, quality: int) -> None:
+  """Writes an array of values from 0 to 1 as a grayscale JPEG."""
+  from PIL import Image
+  Image.fromarray(np.round(np.clip(gray, 0.0, 1.0) * 255).astype(np.uint8), "L").save(path, quality=quality, optimize=True)
 
 EPILOG = ("The texture's first texel lies at the terrain's north-west corner, where the heightmap's first pixel "
           "lies. Stretch it over the terrain with `terrainfu brushes --texture-span`.")
@@ -384,6 +394,8 @@ def add_arguments(p):
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
+  p.add_argument("--height", metavar="JPEG",
+                 help="also write the mega-map's relief's height, grayscale, which a material's _height map gives parallax")
   p.add_argument("--cell", type=float, default=128.0,
                  help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
                       "not (default 128)")
@@ -407,12 +419,14 @@ def run(args) -> int:
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed)
     save(rgb, args.output, args.quality)
     del rgb
-    if args.normalmap or args.specularmap:
-      normal, specular = relief(heights, crops, masks, args.size, args.z_range, args.cell, args.pixels, preset, seed)
+    if args.normalmap or args.specularmap or args.height:
+      normal, specular, height = relief(heights, crops, masks, args.size, args.z_range, args.cell, args.pixels, preset, seed)
       if args.normalmap:
         save(normal, args.normalmap, args.quality)
       if args.specularmap:
         save(specular, args.specularmap, args.quality)
+      if args.height:
+        save_gray(height, args.height, args.quality)
   except (GroundError, OSError) as e:
     print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1
