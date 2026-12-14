@@ -53,6 +53,14 @@ RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e) {
     return VISIBILITY_CULLED;
   }
 
+  // a client, and a corpse, which is one too, are never occluded: the block queries are the world's
+  // alone, so they hide a box that lies in no visible block, as one beyond the world or in the sky
+  // above it does, and they lag a fast mover by a frame or two. They are culled by the frustum only,
+  // and not by distance, which is `EF_SCENERY`'s alone.
+  if (e->effects & EF_CLIENT) {
+    return R_CullBox(view, e->absModelBounds) ? VISIBILITY_CULLED : VISIBILITY_VISIBLE;
+  }
+
   return R_CulludeBox(view, e->absModelBounds);
 }
 
