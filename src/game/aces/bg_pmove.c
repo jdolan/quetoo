@@ -330,10 +330,11 @@ static PMoveControls flownControls;
 /**
  * @brief The rolling resistance of an aircraft's wheels on turf, and the drag of its tail skid while
  * its tail is down, per the weight that its wing does not lift. The skid carries a tenth or so of the
- * weight, and drags at a third or so of that, so it adds a few hundredths to the wheels'.
+ * weight, and ploughs the turf at nearly that, so it adds most of a tenth to the wheels': with no
+ * brakes, it is what stops an aircraft that has landed.
  */
-#define PM_WHEEL_FRICTION .03f
-#define PM_SKID_FRICTION .025f
+#define PM_WHEEL_FRICTION .05f
+#define PM_SKID_FRICTION .08f
 
 /**
  * @brief The rigging that trims an aircraft's propeller torque out for cruise: the engine output, and
@@ -458,6 +459,12 @@ static PMoveControls flownControls;
  * drives harder than its wheels and skid grip.
  */
 #define PM_GEAR_HOLD .5f
+
+/**
+ * @brief How much harder the wheels and the tail skid hold an aircraft at rest than they drag it
+ * rolling: a skid that has stopped settles into the turf, and must be broken out of it.
+ */
+#define PM_GEAR_STATIC 1.5f
 
 /**
  * @brief The height, in metres, of a step in the ground that the landing gear rolls over: the seams
@@ -924,7 +931,7 @@ static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive
   // wheels and skid grip, it is held where it stands, even on a slope
   if (rolling > 0.f) {
     const float speed = Vec3_Length(pm->s.velocity);
-    if (speed < PM_GEAR_HOLD && drive < rolling) {
+    if (speed < PM_GEAR_HOLD && drive < PM_GEAR_STATIC * rolling) {
       pm->s.velocity = Vec3_Zero();
     } else if (speed > 0.f) {
       const float slowed = Maxf(0.f, speed - rolling * pmoveLocals.time);

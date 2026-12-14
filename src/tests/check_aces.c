@@ -1367,7 +1367,35 @@ START_TEST(check_Aces_Rollout) {
     printf("%s: rolls to a stop in %.0f m and %.1f s\n", t.aircraft->name, t.pm.s.origin.x, j * TEST_MSEC / 1000.f);
 
     ck_assert_float_lt(Test_Speed(&t), .5f);
-    ck_assert_float_lt(t.pm.s.origin.x, 450.f);
+    ck_assert_float_lt(t.pm.s.origin.x, 300.f);
+  }
+} END_TEST
+
+/**
+ * @brief At rest with the throttle closed on a slope of 8.5 degrees, steeper than its wheels and skid
+ * drag it rolling, each aircraft stays where it stands: its skid has settled into the turf.
+ */
+START_TEST(check_Aces_HoldOnSlope) {
+
+  testEdgeSlope = .15f;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Launch(&t, i, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
+    t.pm.s.origin.x = 300.f;
+    t.pm.s.origin.z += Test_EdgeHeight(300.f);
+    t.pm.Trace = Test_TraceEdge;
+    t.pm.bounds = t.aircraft->bounds;
+    t.pm.s.params.bounds = t.aircraft->bounds;
+    t.pm.s.flags |= PMF_TIME_TELEPORT;
+    t.controls.throttle = 0.f;
+
+    for (int32_t j = 0; j < 20 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    ck_assert_msg(Test_Speed(&t) < .5f, "%s rolls down the slope at %.1f m/s", t.aircraft->name, Test_Speed(&t));
+    ck_assert_float_lt(fabsf(t.pm.s.origin.x - 300.f), 2.f);
   }
 } END_TEST
 
@@ -2348,6 +2376,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_AutoLevel);
   tcase_add_test(tcase, check_Aces_FlyToward);
   tcase_add_test(tcase, check_Aces_Rollout);
+  tcase_add_test(tcase, check_Aces_HoldOnSlope);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
 
   Suite *suite = suite_create("check_aces");
