@@ -509,6 +509,53 @@ void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
 void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls);
 
 /**
+ * @brief A wingman's memory of how to hold station: the throttle trim it has found, as a share of the
+ * throttle, and the climb it has found that cancels the sink that Pm_FlyToward leaves, in metres per
+ * second, which it learns as a pilot learns the power and the trim that match a leader.
+ */
+typedef struct {
+  float trim;
+  bool trimmed;
+  float sink;
+} PMoveFormation;
+
+/**
+ * @return The speed, in metres per second, at which a flight cruises, so that its slowest aircraft,
+ * which tops out at `slowestTop`, keeps up at a throttle to spare, and its aircraft that stalls at the
+ * highest speed, `highestStall`, keeps well clear of its stall; or zero if no such speed exists, and the
+ * aircraft can not fly together.
+ */
+float Pm_FormationSpeed(float slowestTop, float highestStall);
+
+/**
+ * @return The unit direction `direction`, turned no more than `degrees` from the unit `heading`, so
+ * that an aircraft flown toward it banks gently: a few degrees of error is a gentle turn, and the
+ * aircraft's own rolling and pulling are never asked of it hard.
+ */
+Vec3 Pm_LimitTurn(const Vec3 heading, const Vec3 direction, float degrees);
+
+/**
+ * @return The aircraft's wingspan, in metres, from its farthest wingtip to its other.
+ */
+float Pm_Wingspan(const PMoveAircraft *a);
+
+/**
+ * @return How hard to turn away from another aircraft, as a vector of at most unit length, or zero if
+ * the two will pass the `keep` distance apart, in metres, within three seconds at their velocities.
+ */
+Vec3 Pm_Separation(const Vec3 origin, const Vec3 velocity, const Vec3 otherOrigin, const Vec3 otherVelocity, float keep);
+
+/**
+ * @brief Works out the course and throttle that hold the aircraft at a station off a leader, for
+ * Pm_FlyToward to fly. It closes on the slot at a speed that grows with its distance, matching the
+ * leader's velocity, and turns from the leader's heading by only a few degrees near the slot, so
+ * that an aircraft that is unstable if it is pushed hard is never asked to roll hard beside another.
+ * Far from the slot, it turns toward it freely. `avoid`, from Pm_Separation, pushes it clear of
+ * another aircraft. It runs every `dt` seconds.
+ */
+void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle);
+
+/**
  * @return The direction in which to point the guns of an aircraft at `origin`, moving at `velocity`,
  * to hit one at `target`, moving at `targetVelocity`: where the target will be when the bullets reach
  * it, leaving at their speed on top of the aircraft's own, slowed by their drag and falling as they

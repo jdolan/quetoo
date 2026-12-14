@@ -860,6 +860,164 @@ void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direct
 }
 
 /**
+ * @brief Pm_FormationCourse's gain, in metres per second of closing speed for each metre from the slot;
+ * the most it closes at near the slot and the share of the distance it adds to that, in metres per
+ * second; the heading, in degrees, it may turn from the leader's near the slot and the further turn
+ * it is given as it is far, over PM_FORM_FAR metres, beyond PM_FORM_NEAR; the turn, in degrees, it is
+ * given to avoid another aircraft; the cruising speed of a flight, as a share of its slowest aircraft's top
+ * speed, and the least of it, as a multiple of its highest stalling speed, and the most it may need; how fast it pushes clear of one, in metres per second; the speed it
+ * keeps above its stall, as a share of its stalling speed; and its throttle's
+ * gain on its speed's error, per metre per second, and its trim's; and the rate at which it learns the
+ * sink to cancel, per second, and the most of it, in metres per second.
+ */
+#define PM_FORM_GAIN .12f
+#define PM_FORM_CLOSE 6.f
+#define PM_FORM_CLOSE_RATE .1f
+#define PM_FORM_NEAR 80.f
+#define PM_FORM_FAR 250.f
+#define PM_FORM_TURN_NEAR 22.f
+#define PM_FORM_TURN_FAR 68.f
+#define PM_FORM_TURN_AVOID 55.f
+#define PM_FORM_AVOID 25.f
+#define PM_FORM_SPEED_FLOOR 1.3f
+#define PM_FORM_THROTTLE .04f
+#define PM_FORM_TRIM .02f
+#define PM_FORM_CRUISE .75f
+#define PM_FORM_CRUISE_FLOOR 1.4f
+#define PM_FORM_CRUISE_CEILING .75f
+#define PM_FORM_SINK .03f
+#define PM_FORM_SINK_MAX 3.f
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_FormationSpeed(float slowestTop, float highestStall) {
+
+  const float floor = PM_FORM_CRUISE_FLOOR * highestStall;
+  if (floor > PM_FORM_CRUISE_CEILING * slowestTop) {
+    return 0.f;
+  }
+
+  return Maxf(PM_FORM_CRUISE * slowestTop, floor);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_LimitTurn(const Vec3 heading, const Vec3 direction, float degrees) {
+
+  const float off = acosf(Clampf(Vec3_Dot(direction, heading), -1.f, 1.f));
+  if (off <= Radians(degrees)) {
+    return direction;
+  }
+
+  const Vec3 side = Vec3_Normalize(Vec3_Fmaf(direction, -Vec3_Dot(direction, heading), heading));
+  return Vec3_Normalize(Vec3_Fmaf(Vec3_Scale(heading, cosf(Radians(degrees))), sinf(Radians(degrees)), side));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_Wingspan(const PMoveAircraft *a) {
+
+  float span = 0.f;
+  for (int32_t i = 0; i < a->numExtremities; i++) {
+    span = Maxf(span, fabsf(a->extremities[i].y));
+  }
+
+  return 2.f * span;
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_Separation(const Vec3 origin, const Vec3 velocity, const Vec3 otherOrigin, const Vec3 otherVelocity, float keep) {
+
+  const Vec3 r = Vec3_Subtract(origin, otherOrigin);
+  const Vec3 v = Vec3_Subtract(velocity, otherVelocity);
+
+  const float vv = Vec3_Dot(v, v);
+  const float t = vv > 1.f ? Clampf(-Vec3_Dot(r, v) / vv, 0.f, 3.f) : 0.f;
+
+  Vec3 closest = Vec3_Fmaf(r, t, v);
+  const float distance = Vec3_Length(closest);
+  if (distance >= keep) {
+    return Vec3_Zero();
+  }
+
+  // dead on, it breaks to its side of the other's path, rather than choosing no way
+  if (distance < .5f) {
+    closest = Vec3_Cross(v, Vec3_Up());
+    if (Vec3_Length(closest) < .01f) {
+      closest = Vec3_Up();
+    }
+  }
+
+  Vec3 away = Vec3_Normalize(closest);
+  away.z *= .5f;
+
+  return Vec3_Scale(away, (keep - distance) / keep);
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle) {
+
+  const Vec3 error = Vec3_Subtract(slot, s->origin);
+  const float distance = Vec3_Length(error);
+
+  const float leaderSpeed = Vec3_Length(slotVelocity);
+  const Vec3 heading = leaderSpeed > 1.f ? Vec3_Scale(slotVelocity, 1.f / leaderSpeed) : Vec3_Normalize(s->velocity);
+
+  Vec3 close = Vec3_Scale(error, PM_FORM_GAIN);
+  const float most = PM_FORM_CLOSE + PM_FORM_CLOSE_RATE * Minf(distance, PM_FORM_FAR);
+  if (Vec3_Length(close) > most) {
+    close = Vec3_Scale(Vec3_Normalize(close), most);
+  }
+
+  // the stick leaves a steady sink, which it learns near the slot and forgets far from it
+  if (distance < PM_FORM_FAR) {
+    f->sink = Clampf(f->sink + PM_FORM_SINK * dt * error.z, -PM_FORM_SINK_MAX, PM_FORM_SINK_MAX);
+  } else {
+    f->sink = 0.f;
+  }
+
+  const Vec3 wanted = Vec3_Fmaf(Vec3_Add(Vec3_Add(slotVelocity, close), Vec3_Scale(Vec3_Up(), f->sink)), PM_FORM_AVOID, avoid);
+  const float wantedSpeed = Vec3_Length(wanted);
+
+  // near the slot it keeps within a few degrees of the leader's heading, and far from it, turns freely
+  Vec3 dir = wantedSpeed > 1.f ? Vec3_Scale(wanted, 1.f / wantedSpeed) : heading;
+
+  const float far = Clampf01((distance - PM_FORM_NEAR) / (PM_FORM_FAR - PM_FORM_NEAR));
+  float turn = PM_FORM_TURN_NEAR + (PM_FORM_TURN_FAR - PM_FORM_TURN_NEAR) * far;
+  if (Vec3_Length(avoid) > 0.f) {
+    turn = Maxf(turn, PM_FORM_TURN_AVOID);
+  }
+
+  dir = Pm_LimitTurn(heading, dir, turn);
+
+  *direction = dir;
+
+  // the throttle holds the speed the closing asks of it, never slower than it can fly, and saturates
+  // where the aircraft has no more to give
+  const float wantSpeed = Maxf(wantedSpeed, PM_FORM_SPEED_FLOOR * a->stallSpeed);
+  const float speedError = wantSpeed - Vec3_Length(s->velocity);
+
+  if (!f->trimmed) {
+    f->trim = Clampf01(powf(wantSpeed / a->maxSpeed, 3.f));
+    f->trimmed = true;
+  }
+
+  *throttle = Clampf(f->trim + PM_FORM_THROTTLE * speedError, 0.f, 1.f);
+
+  // its trim stops climbing once the throttle is full, or falling once it is closed
+  if ((*throttle < 1.f || speedError < 0.f) && (*throttle > 0.f || speedError > 0.f)) {
+    f->trim = Clampf(f->trim + PM_FORM_TRIM * speedError * dt, 0.f, 1.f);
+  }
+}
+
+/**
  * @brief Moves the aircraft along its velocity, sliding along what it strikes, slowing as it rolls
  * on the ground, and wrecked if it strikes it badly, or with its nose, a wingtip or its tail.
  */

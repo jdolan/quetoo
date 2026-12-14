@@ -827,6 +827,133 @@ START_TEST(check_Aces_FlyToward) {
 } END_TEST
 
 /**
+ * @brief Flies a wingman, by Pm_FormationCourse and Pm_FlyToward, at its slot off a leader that flies
+ * toward the direction at the speed, turning gently as it does when it leads a flight, and a decision
+ * every 100 ms, as the bots make. Reports the worst error from the slot over the last ten seconds, the
+ * least distance between the two over the flight, in metres, and whether either left controlled flight.
+ */
+static void Test_Formation(Test_Flight *leader, Test_Flight *wing, PMoveFormation *f, const Vec3 direction, float speed, float back, float side, float seconds, float *worst, float *closest, bool *unstable) {
+
+  const float steps = seconds * 1000.f / TEST_MSEC;
+  const int32_t decide = 100 / TEST_MSEC;
+
+  Vec3 course = Vec3_Normalize(wing->pm.s.velocity);
+  float throttle = wing->controls.throttle;
+
+  *worst = 0.f;
+
+  for (int32_t k = 0; k < steps; k++) {
+
+    leader->controls.throttle = Clampf(.7f + .06f * (speed - Test_Speed(leader)), .2f, 1.f);
+    Pm_FlyToward(leader->aircraft, &leader->pm.s, Pm_LimitTurn(Vec3_Normalize(leader->pm.s.velocity), direction, 5.f), &leader->controls);
+    Test_Step(leader);
+
+    if (k % decide == 0) {
+      const Vec3 velocity = leader->pm.s.velocity;
+      const Vec3 forward = Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f));
+      const Vec3 right = Vec3_Cross(forward, Vec3_Up());
+
+      Vec3 slot = Vec3_Fmaf(leader->pm.s.origin, -back, forward);
+      slot = Vec3_Fmaf(slot, side, right);
+
+      const float keep = 2.5f * Maxf(Pm_Wingspan(leader->aircraft), Pm_Wingspan(wing->aircraft));
+      const Vec3 avoid = Pm_Separation(wing->pm.s.origin, wing->pm.s.velocity, leader->pm.s.origin, velocity, keep);
+
+      Pm_FormationCourse(wing->aircraft, &wing->pm.s, slot, velocity, avoid, .1f, f, &course, &throttle);
+    }
+
+    wing->controls.throttle = throttle;
+    Pm_FlyToward(wing->aircraft, &wing->pm.s, course, &wing->controls);
+    Test_Step(wing);
+
+    const float distance = Vec3_Distance(leader->pm.s.origin, wing->pm.s.origin);
+    *closest = Minf(*closest, distance);
+
+    *unstable |= (wing->pm.s.flags & (PMF_SPINNING | PMF_STALLED | PMF_CRASHED)) != 0;
+    *unstable |= (leader->pm.s.flags & (PMF_SPINNING | PMF_STALLED | PMF_CRASHED)) != 0;
+
+    if (k >= steps - 10 * 1000 / TEST_MSEC) {
+      const Vec3 velocity = leader->pm.s.velocity;
+      const Vec3 forward = Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f));
+      const Vec3 right = Vec3_Cross(forward, Vec3_Up());
+
+      Vec3 slot = Vec3_Fmaf(leader->pm.s.origin, -back, forward);
+      slot = Vec3_Fmaf(slot, side, right);
+
+      *worst = Maxf(*worst, Vec3_Distance(slot, wing->pm.s.origin));
+    }
+  }
+}
+
+/**
+ * @brief A wingman flown by Pm_FormationCourse, starting off station, closes on its slot off a leader
+ * that flies straight and then turns, and holds it within a few wingspans (four straight, eight in the
+ * turn, where the outside wingman lags), never nearer the leader than two, and never stalling, spinning
+ * or crashing. Every aircraft that can fly with another is flown beside itself, the slowest and the
+ * fastest, left and right. Those whose speeds are too far apart, or too near their stall, are not
+ * asked to: Pm_FormationSpeed finds no speed for them, and the bots do not form them into flights.
+ */
+START_TEST(check_Aces_Formation) {
+
+  int32_t slowest = 0, fastest = 0;
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->maxSpeed < Pm_Aircraft(slowest)->maxSpeed) {
+      slowest = i;
+    }
+    if (Pm_Aircraft(i)->maxSpeed > Pm_Aircraft(fastest)->maxSpeed) {
+      fastest = i;
+    }
+  }
+
+  int32_t flown = 0;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const int32_t leaders[] = { i, slowest, fastest };
+
+    for (size_t l = 0; l < lengthof(leaders); l++) {
+      for (int32_t side = -1; side <= 1; side += 2) {
+
+        const PMoveAircraft *lead = Pm_Aircraft(leaders[l]), *follow = Pm_Aircraft(i);
+
+        const float cruise = Pm_FormationSpeed(Minf(lead->maxSpeed, follow->maxSpeed), Maxf(lead->stallSpeed, follow->stallSpeed));
+        if (cruise == 0.f) {
+          continue;
+        }
+        flown++;
+
+        Test_Flight leader, wing;
+        Test_Launch(&leader, leaders[l], cruise, 0.f, 1500.f);
+        Test_Launch(&wing, i, cruise, 0.f, 1500.f);
+
+        const float span = Maxf(Pm_Wingspan(lead), Pm_Wingspan(follow));
+        const float back = 2.5f * span, lateral = 4.f * span * side;
+
+        // it starts well off its slot, behind and to the side, and a little low
+        wing.pm.s.origin = Vec3_Add(leader.pm.s.origin, MakeVec3(-150.f, -120.f * side, -20.f));
+
+        PMoveFormation f = { 0 };
+        float closest = FLT_MAX, straight, turning;
+        bool unstable = false;
+
+        Test_Formation(&leader, &wing, &f, MakeVec3(1.f, 0.f, 0.f), cruise, back, lateral, 60.f, &straight, &closest, &unstable);
+        Test_Formation(&leader, &wing, &f, MakeVec3(0.f, 1.f, 0.f), cruise, back, lateral, 40.f, &turning, &closest, &unstable);
+
+        printf("%s beside %s, %s: %.0f m off its slot straight, %.0f m turning, %.0f m at the nearest, "
+               "span %.1f m%s\n", wing.aircraft->name, leader.aircraft->name, side < 0 ? "left" : "right",
+               straight, turning, closest, span, unstable ? ", UNSTABLE" : "");
+
+        ck_assert(!unstable);
+        ck_assert_float_gt(closest, 2.f * span);
+        ck_assert_float_lt(straight, 4.f * span);
+        ck_assert_float_lt(turning, 8.f * span);
+      }
+    }
+  }
+
+  ck_assert_int_gt(flown, 2 * Pm_NumAircraft());
+} END_TEST
+
+/**
  * @brief A bullet fired along Pm_GunLead from a moving aircraft, flown with the bullets' own drag and
  * gravity, passes within half a metre of a target holding its velocity: crossing, closing, climbing
  * away and far off.
@@ -2403,6 +2530,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_WoundedPilot);
   tcase_add_test(tcase, check_Aces_AutoLevel);
   tcase_add_test(tcase, check_Aces_FlyToward);
+  tcase_add_test(tcase, check_Aces_Formation);
   tcase_add_test(tcase, check_Aces_Rollout);
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
   tcase_add_test(tcase, check_Aces_EngineOff);
