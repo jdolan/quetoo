@@ -1905,6 +1905,13 @@ typedef struct {
 #define EF_SCENERY   (1 << 29)
 
 /**
+ * @brief An entity that no subview draws: not a mirror's or water's reflection, nor a portal's view.
+ * Grass, a great many small clumps, would cost a reflection a second drawing of them all, for little
+ * that shows in one.
+ */
+#define EF_NO_SUBVIEW (1 << 30)
+
+/**
  * @brief One placement of a mesh model that a `RenderInstanceBuffer` draws, in a single draw call
  * with the others: a tree in a wood, a clump of grass.
  */

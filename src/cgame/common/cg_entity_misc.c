@@ -1589,7 +1589,7 @@ static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int
       .scale = 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
-      .effects = EF_SCENERY | EF_NO_SHADOW,
+      .effects = EF_SCENERY | EF_NO_SHADOW | EF_NO_SUBVIEW,
       .fadeDistance = grass->radius,
     };
   }

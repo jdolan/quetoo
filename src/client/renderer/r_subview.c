@@ -599,8 +599,8 @@ static void R_UpdateSubviewScene(const RenderView *view, RenderView *out) {
   for (int32_t j = 0; j < view->numEntities; j++, e++) {
 
     // the view weapon is placed relative to the camera it was added for, so it would appear
-    // adrift in the world of any other view
-    if (e->effects & EF_WEAPON) {
+    // adrift in the world of any other view; and what asks not to be drawn in one is not
+    if (e->effects & (EF_WEAPON | EF_NO_SUBVIEW)) {
       continue;
     }
 
