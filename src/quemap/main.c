@@ -234,7 +234,6 @@ static void PrintHelpMessage(void) {
   Com_Print(" --no-liquid - skip liquid brushes\n");
   Com_Print(" --no-phong - don't apply Phong shading\n");
   Com_Print(" --no-tjunc - don't fix T-junctions\n");
-  Com_Print(" --only-ents - only update the entity string from the .map\n");
   Com_Print("\n");
 
   Com_Print("-zip               ZIP stage options:\n");
