@@ -205,6 +205,58 @@ START_TEST(check_Material_Load_pulse_drift_ignored) {
 
 } END_TEST
 
+START_TEST(check_Material_Load_fade) {
+
+	Test_WriteFile("check_fade.mat",
+		"{\n"
+		"	{\n"
+		"		texture check_fade\n"
+		"		blend zero one_minus_src_color\n"
+		"		fade 15 50\n"
+		"	}\n"
+		"	{\n"
+		"		texture check_fade\n"
+		"		fade 50 15\n"
+		"	}\n"
+		"	{\n"
+		"		texture check_fade\n"
+		"		fade 10\n"
+		"	}\n"
+		"}\n"
+	);
+
+	Material *m = Material_Load("check_fade", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+
+	const MaterialStage *s = m->stages;
+	ck_assert_ptr_nonnull(s);
+	ck_assert(s->flags & STAGE_FADE);
+	ck_assert_float_eq(s->fade.near, 15.f);
+	ck_assert_float_eq(s->fade.far, 50.f);
+
+	// far must exceed near, and both values are required: a bad fade leaves the stage unfaded
+	s = s->next;
+	ck_assert_ptr_nonnull(s);
+	ck_assert(!(s->flags & STAGE_FADE));
+
+	s = s->next;
+	ck_assert_ptr_nonnull(s);
+	ck_assert(!(s->flags & STAGE_FADE));
+
+	ck_assert(Material_Save(m));
+	Material_Free(m);
+
+	m = Material_Load("check_fade", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert(m->stages->flags & STAGE_FADE);
+	ck_assert_float_eq(m->stages->fade.near, 15.f);
+	ck_assert_float_eq(m->stages->fade.far, 50.f);
+	ck_assert(m->stageFlags & STAGE_FADE);
+
+	Material_Free(m);
+
+} END_TEST
+
 START_TEST(check_Material_ResolveStageFlags) {
 
 	Test_WriteFile("check_flags.mat",
@@ -311,6 +363,7 @@ int32_t main(int32_t argc, char **argv) {
 	tcase_add_test(tcase, check_Material_Save_light);
 	tcase_add_test(tcase, check_Material_Load_envmap);
 	tcase_add_test(tcase, check_Material_Load_pulse_drift_ignored);
+	tcase_add_test(tcase, check_Material_Load_fade);
 	tcase_add_test(tcase, check_Material_ResolveStageFlags);
 	tcase_add_test(tcase, check_Material_Load_light_only_stage);
 	tcase_add_test(tcase, check_Material_AddStage_RemoveStage);

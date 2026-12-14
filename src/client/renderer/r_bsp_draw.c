@@ -351,9 +351,12 @@ static void R_DrawBspDrawElementsMaterialStage(const RenderView *view,
 
 /**
  * @brief Draws all active material stages for a BSP draw batch.
+ * @param block The worldspawn block that holds @p draw, or `NULL`. Its bounds are in world space,
+ * so a fading stage can be skipped for a block that lies wholly beyond the stage's far distance.
  */
 static void R_DrawBspDrawElementsMaterialStages(const RenderView *view,
                                                 const RenderEntity *entity,
+                                                const RenderBspBlock *block,
                                                 const RenderBspDrawElements *draw,
                                                 bool depthWrite,
                                                 RenderPass *pass) {
@@ -375,10 +378,24 @@ static void R_DrawBspDrawElementsMaterialStages(const RenderView *view,
 
   R_PushBspSubviewLayer(view, draw, pass);
 
+  float blockDistance = -1.f;
+
   for (const RenderStage *stage = material->stages; stage; stage = stage->next) {
 
     if (!(stage->def->flags & STAGE_DRAW)) {
       continue;
+    }
+
+    if (block && (stage->def->flags & STAGE_FADE)) {
+
+      if (blockDistance < 0.f) {
+        const Vec3 closest = Box3_ClampPoint(block->visibleBounds, view->origin);
+        blockDistance = Vec3_Distance(closest, view->origin);
+      }
+
+      if (blockDistance > stage->def->fade.far) {
+        continue;
+      }
     }
 
     R_DrawBspDrawElementsMaterialStage(view, entity, draw, stage, depthWrite, pass);
@@ -421,7 +438,7 @@ static void R_DrawBspEntityMaterialStages(const RenderView *view, const RenderEn
         continue;
       }
 
-      R_DrawBspDrawElementsMaterialStages(view, entity, draw, true, pass);
+      R_DrawBspDrawElementsMaterialStages(view, entity, IS_WORLDSPAWN(entity->model) ? block : NULL, draw, true, pass);
     }
   }
 }
@@ -714,7 +731,7 @@ static void R_DrawBlendBspBlock(const RenderView *view, const RenderEntity *enti
     renderDiagnostics->bspDrawElements++;
 
     if (r_drawMaterialStages->integer) {
-      R_DrawBspDrawElementsMaterialStages(view, entity, draw, false, pass);
+      R_DrawBspDrawElementsMaterialStages(view, entity, IS_WORLDSPAWN(entity->model) ? block : NULL, draw, false, pass);
 
       module.material = NULL;
     }

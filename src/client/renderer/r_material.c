@@ -481,6 +481,58 @@ float R_StageDriftHash(const void *a, const void *b) {
 }
 
 /**
+ * @return The weight of a blend factor, given the source color and alpha and a destination color.
+ */
+static float R_StageBlendWeight(MaterialBlend blend, float color, float alpha, float dest) {
+  switch (blend) {
+    case BLEND_ZERO:                return 0.f;
+    case BLEND_ONE:                 return 1.f;
+    case BLEND_SRC_COLOR:           return color;
+    case BLEND_ONE_MINUS_SRC_COLOR: return 1.f - color;
+    case BLEND_SRC_ALPHA:           return alpha;
+    case BLEND_ONE_MINUS_SRC_ALPHA: return 1.f - alpha;
+    case BLEND_DST_COLOR:           return dest;
+    default:                        return 1.f;
+  }
+}
+
+/**
+ * @brief Finds the stage color and alpha under which @p blend leaves the destination unchanged.
+ * @details A stage fades by approaching this value, because what "gone" means depends on the
+ * blend function: black for an additive stage, white for a multiplicative one, zero alpha for an
+ * alpha blended one. Opaque overwrite (`one zero`) has none, and `false` is returned.
+ */
+static bool R_StageFadeNeutral(MaterialStageBlend blend, float *color, float *alpha) {
+
+  static const float candidates[] = { 0.f, 1.f, .5f };
+
+  for (size_t i = 0; i < lengthof(candidates); i++) {
+    for (size_t j = 0; j < lengthof(candidates); j++) {
+
+      const float c = candidates[i], a = candidates[j];
+      bool neutral = true;
+
+      for (float dest = .25f; dest < 1.f; dest += .5f) {
+        const float result = c * R_StageBlendWeight(blend.src, c, a, dest) +
+                             dest * R_StageBlendWeight(blend.dest, c, a, dest);
+        if (fabsf(result - dest) > 1e-4f) {
+          neutral = false;
+          break;
+        }
+      }
+
+      if (neutral) {
+        *color = c;
+        *alpha = a;
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
  * @brief Populates stage uniforms and resolves stage textures.
  */
 bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const RenderBspDrawElements *draw, const RenderStage *stage,
@@ -506,6 +558,16 @@ bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const R
   out->emissive = def->emissive;
   out->shell = def->shell.radius;
   out->envmap = def->envmap.amount;
+
+  out->fadeNear = def->fade.near;
+  out->fadeFar = def->fade.far;
+  out->fadeColor = out->fadeAlpha = 0.f;
+
+  if (stage->flags & STAGE_FADE) {
+    if (!R_StageFadeNeutral(def->blend, &out->fadeColor, &out->fadeAlpha)) {
+      out->fadeColor = -1.f;
+    }
+  }
 
   *texture = NULL;
   *textureNext = NULL;

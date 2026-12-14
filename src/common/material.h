@@ -298,8 +298,28 @@ typedef enum {
    */
   STAGE_LIGHT         = (1 << 23),
 
+  /**
+   * @brief A stage that fades out with distance from the eye.
+   */
+  STAGE_FADE          = (1 << 24),
+
   STAGE_DRAW          = (1 << 30),
 } MaterialStageFlags;
+
+/**
+ * @brief Distance fade parameters.
+ */
+typedef struct {
+  /**
+   * @brief The distance, in world units, within which the stage is at full strength.
+   */
+  float near;
+
+  /**
+   * @brief The distance, in world units, beyond which the stage is gone.
+   */
+  float far;
+} MaterialStageFade;
 
 /**
  * @brief The stage keywords that draw a subview, rather than an asset of their own.
@@ -399,6 +419,11 @@ typedef struct MaterialStage {
    * @brief The stage light parameters.
    */
   MaterialStageLight light;
+
+  /**
+   * @brief The stage distance fade parameters.
+   */
+  MaterialStageFade fade;
 
   /**
    * @brief The next stage, or `NULL`.

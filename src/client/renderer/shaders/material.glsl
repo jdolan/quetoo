@@ -66,6 +66,7 @@
 
 #define STAGE_MASK_SUBVIEW  (STAGE_PORTAL | STAGE_REFLECT)
 
+#define STAGE_FADE          (1 << 24)
 #define STAGE_DRAW          (1 << 30)
 
 const float PI = 3.141592653589793115997963468544185161590576171875;
@@ -274,10 +275,15 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
   float envmap;
 
   /**
-   * @brief Pads the block to a multiple of 16 bytes, so that the tint colors that follow it in
-   * the mesh program align as they do in RenderMaterialUniforms.
+   * @brief The stage fade distances: full strength within fadeNear, gone beyond fadeFar.
    */
-  float padding0, padding1, padding2, padding3;
+  float fadeNear, fadeFar;
+
+  /**
+   * @brief The stage color and alpha that leave the destination unchanged under the stage's blend
+   * function, which a fading stage approaches. A negative fadeColor means no such value exists.
+   */
+  float fadeColor, fadeAlpha;
 
 #if defined(MATERIAL_TINTS)
   /**

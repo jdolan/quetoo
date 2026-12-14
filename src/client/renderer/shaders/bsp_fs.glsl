@@ -335,6 +335,21 @@ void main(void) {
 
     // a stage is drawn over the fogged base, so the fog takes its part rather than tinting it
     outColor.rgb *= (1.0 - fogFactor(fragment.viewDist)) * (1.0 - horizonFactor(vertex.modelPosition));
+
+    // a fading stage approaches the value that leaves the destination as it is, which the blend
+    // function decides: zero would brighten a multiplicative stage and darken nothing else
+    if ((material.flags & STAGE_FADE) == STAGE_FADE) {
+      const float fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, fragment.viewDist);
+
+      if (material.fadeColor < 0.0) {
+        // opaque overwrite cannot fade, only drop out
+        if (fade < 0.5) {
+          discard;
+        }
+      } else {
+        outColor = mix(vec4(vec3(material.fadeColor), material.fadeAlpha), outColor, fade);
+      }
+    }
   }
 
   if (drawVoxels == 1) {
