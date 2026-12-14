@@ -409,12 +409,6 @@ static void Cg_UpdateBob_Common(const PlayerState *ps) {
 CGameUpdateBobHook Cg_UpdateBob = Cg_UpdateBob_Common;
 
 /**
- * @brief The world units in a metre, a unit being about an inch, by which the default moves the
- * view with the head.
- */
-#define CG_UNITS_PER_METRE 39.37f
-
-/**
  * @return The vector `v` rotated by `radians` about the unit `axis`.
  */
 static Vec3 Cg_RotateVector(const Vec3 v, const Vec3 axis, float radians) {

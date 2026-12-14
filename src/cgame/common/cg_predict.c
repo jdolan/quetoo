@@ -158,8 +158,11 @@ void Cg_PredictMovement(const Vector *cmds) {
 
   Cg_PredictionDidComplete(&pm);
 
-  // save for rendering
-  if (Vec3_Distance(pr->view.origin, pm.s.origin) > TRACE_EPSILON) {
+  // save for rendering, unless it moved less than a trace epsilon in the default's scale, about
+  // 3 mm, which a player backed up against a wall vibrates by: in a module built a unit to a
+  // metre, a trace epsilon is 12.5 cm, and the view moved in steps of it
+  const float still = TRACE_EPSILON * cgameUnitsPerMetre / CG_UNITS_PER_METRE;
+  if (Vec3_Distance(pr->view.origin, pm.s.origin) > still) {
     pr->view.origin = pm.s.origin;
   }
   pr->view.offset = pm.s.viewOffset;

@@ -2038,6 +2038,8 @@ static void Cg_BindKeys_Aces(void) {
  */
 void Cg_Module_Init(void) {
 
+  cgameUnitsPerMetre = 1.f;
+
   for (size_t i = 0; i < lengthof(defaults); i++) {
     const Cvar *var = cgi.GetCvar(defaults[i].name);
     if (var) {

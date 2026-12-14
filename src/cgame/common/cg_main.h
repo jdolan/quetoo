@@ -37,6 +37,17 @@ void Cg_LoadGameInfo(GameInfo *info, const char *game, const char *dir);
 float Cg_GetHookPullSpeed(void);
 #endif
 
+/**
+ * @brief The world units in a metre by default, a unit being about an inch.
+ */
+#define CG_UNITS_PER_METRE 39.37f
+
+/**
+ * @brief The world units in a metre, CG_UNITS_PER_METRE unless the module's world is built to
+ * another scale, as aces's is, a unit to a metre, which it sets in Cg_Module_Init.
+ */
+extern float cgameUnitsPerMetre;
+
 extern Cvar *cg_addAtmospheric;
 extern Cvar *cg_addDecals;
 extern Cvar *cg_addEntities;

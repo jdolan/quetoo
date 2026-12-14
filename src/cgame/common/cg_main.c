@@ -22,6 +22,8 @@
 #include "cg_local.h"
 
 CGameState cgameState;
+
+float cgameUnitsPerMetre = CG_UNITS_PER_METRE;
 GameInfo cgameInfo;
 
 Cvar *cg_addAtmospheric;
