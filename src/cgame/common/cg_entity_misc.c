@@ -1359,6 +1359,14 @@ const CGameEntityClass cgameMiscVegetation = {
 #define GRASS_LEAD_SECONDS 1.f
 
 /**
+ * @brief What the ground's colour is multiplied by to tint a clump. The tufts are a grey of about 0.865,
+ * and each clump's own brightness averages 0.9, so the ground's colour alone left a clump at 0.78 of
+ * the ground beneath it, darker than it and hard to see against it; this lifts it to about 1.05, a
+ * little brighter, so that the grass stands out from the ground it grows on.
+ */
+#define GRASS_COLORMAP_GAIN 1.35f
+
+/**
  * @brief A tile of grass: the clumps that stand in a square of the ground, drawn as the
  * instances of one buffer.
  */
@@ -1676,6 +1684,7 @@ static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
     if (grass->colormap) {
       tint = Cg_ColorMapSample(grass->colormap, grass->colormapWidth, grass->colormapHeight,
                                (s.point.x - mins.x) / grass->size.x, (s.point.y - mins.y) / grass->size.y);
+      tint = Vec3_Scale(tint, GRASS_COLORMAP_GAIN);
     }
 
     const Vec4 color = Vec3_ToVec4(Vec3_Scale(tint, Mixf(.8f, 1.f, s.tint)), 1.f);
