@@ -43,6 +43,7 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
 
   static uint32_t time;
   static char name[MAX_INFO_STRING_VALUE];
+  static const CGameTeamInfo *team;
 
   if (!cg_drawTargetName->integer) {
     return NULL;
@@ -65,13 +66,45 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
 
       const CGameClientInfo *client = Cg_ClientInfo(ent);
 
-      Str_Copy(name, client->name, sizeof(name));
+      team = client->team;
+
+      // in team play the team's color names them, and not the colors of their own name
+      if (team) {
+        char *plain = MVC_StripColorEscapes(client->name);
+        Str_Copy(name, plain, sizeof(name));
+        free(plain);
+      } else {
+        Str_Copy(name, client->name, sizeof(name));
+      }
+
       time = cgi.client->unclampedTime;
     }
   }
 
   if (cgi.client->unclampedTime - time > 500) {
     return NULL;
+  }
+
+  TargetNameView *this = (TargetNameView *) self;
+  View *view = (View *) self;
+
+  // the color is a style attribute: it is the one thing here that changes with the target
+  if (team) {
+    const Color32 rgba = Color_Color32(team->color);
+    const SDL_Color tint = { rgba.r, rgba.g, rgba.b, 255 };
+
+    if (!this->tinted || memcmp(&tint, &this->tint, sizeof(tint))) {
+      this->tinted = true;
+      this->tint = tint;
+
+      $(view->style, addColorAttribute, "color", &tint);
+      $(view, invalidateStyle);
+    }
+  } else if (this->tinted) {
+    this->tinted = false;
+
+    $(view->style, removeAttribute, "color");
+    $(view, invalidateStyle);
   }
 
   return *name ? name : NULL;

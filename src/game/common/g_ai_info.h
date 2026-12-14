@@ -29,6 +29,15 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info);
 const GameAiRoster *G_Ai_FindRoster(const char *name);
 
 /**
+ * @brief Gives the prefix of an AI player's name the color of its team: the prefix's red, which
+ * `g_aiNamePrefix` documents, becomes the team's. Outside team play, or for any other client, or
+ * when the name no longer begins with the prefix, it leaves the name as it is.
+ * @param cl The client.
+ * @param name The client's name, which the color escape replaces in place.
+ */
+void G_Ai_ColorNamePrefix(const GameClient *cl, char *name);
+
+/**
  * @return The highest skill of the AI players that join: `g_aiMaxSkill`, from 0 to 1, or 1 in a
  * practice match, whose ladder names its AI players.
  */

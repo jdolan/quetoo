@@ -256,6 +256,69 @@ void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *i
 }
 
 /**
+ * @return The color escape whose color is nearest the hue.
+ */
+static int32_t G_Ai_HueEscape(int32_t hue) {
+
+  static const struct {
+    int32_t hue;
+    int32_t escape;
+  } palette[] = {
+    { 0, ESC_COLOR_RED },
+    { 30, ESC_COLOR_ORANGE },
+    { 60, ESC_COLOR_YELLOW },
+    { 120, ESC_COLOR_GREEN },
+    { 180, ESC_COLOR_CYAN },
+    { 240, ESC_COLOR_BLUE },
+    { 300, ESC_COLOR_MAGENTA },
+  };
+
+  hue = ((hue % 360) + 360) % 360;
+
+  int32_t escape = ESC_COLOR_RED, nearest = INT32_MAX;
+  for (size_t i = 0; i < lengthof(palette); i++) {
+    const int32_t delta = abs(hue - palette[i].hue);
+    const int32_t distance = delta < 360 - delta ? delta : 360 - delta;
+    if (distance < nearest) {
+      nearest = distance;
+      escape = palette[i].escape;
+    }
+  }
+
+  return escape;
+}
+
+/**
+ * @see g_ai_info.h
+ */
+void G_Ai_ColorNamePrefix(const GameClient *cl, char *name) {
+
+  if (!cl->ai || !gameLevel.teams || !cl->persistent.team) {
+    return;
+  }
+
+  const char *prefix = g_aiNamePrefix->string;
+  const size_t length = Str_Length(prefix);
+
+  if (length == 0 || Str_CompareN(name, prefix, length)) {
+    return;
+  }
+
+  // the prefix's red is the one that follows the team, and any other color stays as it is
+  const int32_t escape = G_Ai_HueEscape(cl->persistent.team->color);
+
+  for (char *c = name; c < name + length; c++) {
+    if (Str_IsColor(c)) {
+      if (c[1] == '0' + ESC_COLOR_RED) {
+        c[1] = (char) ('0' + escape);
+        return;
+      }
+      c++;
+    }
+  }
+}
+
+/**
  * @see g_ai_info.h
  */
 float G_Ai_MaxSkill(void) {
@@ -475,7 +538,8 @@ void G_Ai_PrintRoster(void) {
  * @brief Initializes the AI name prefix and skill cap console variables, and loads the roster.
  */
 void G_Ai_InitSkins(void) {
-  g_aiNamePrefix = gi.AddCvar("g_aiNamePrefix", "^0[^1BOT^0] ^7", 0, NULL);
+  g_aiNamePrefix = gi.AddCvar("g_aiNamePrefix", "^0[^1BOT^0] ^7", 0, "The prefix of the AI players' names. "
+                              "In team play its red takes the color of the AI player's team.");
   g_aiMaxSkill = gi.AddCvar("g_aiMaxSkill", "1", 0, "The highest skill, from 0 to 1, of the AI "
                             "players that join, for a server that is friendly to new players. "
                             "Practice matches ignore it.");

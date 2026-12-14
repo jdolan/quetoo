@@ -1993,9 +1993,12 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
     Str_Append(name, "^7", sizeof(name));
   }
 
+  G_Ai_ColorNamePrefix(cl, name);
+
   if (Str_CompareN(cl->persistent.netName, name, sizeof(cl->persistent.netName))) {
 
-    if (*cl->persistent.netName != '\0') {
+    // an AI player's name changes color with its team, which no one needs to be told
+    if (*cl->persistent.netName != '\0' && !cl->ai) {
       gi.BroadcastPrint(PRINT_MEDIUM, "%s changed name to %s\n", cl->persistent.netName, name);
     }
 

@@ -32,7 +32,8 @@ typedef struct TargetNameView TargetNameView;
 typedef struct TargetNameViewInterface TargetNameViewInterface;
 
 /**
- * @brief The name of the player under the crosshair, for half a second after.
+ * @brief The name of the player under the crosshair, for half a second after. In team play it
+ * is drawn in the team's color, in place of the colors of the player's own name.
  * @extends OverlayText
  */
 struct TargetNameView {
@@ -47,6 +48,13 @@ struct TargetNameView {
    * @protected
    */
   TargetNameViewInterface *interface[0];
+
+  /**
+   * @brief True while the name is drawn in a team's color, which is `tint`.
+   * @private
+   */
+  bool tinted;
+  SDL_Color tint;
 };
 
 struct TargetNameViewInterface {
