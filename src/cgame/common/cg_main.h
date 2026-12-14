@@ -48,6 +48,12 @@ float Cg_GetHookPullSpeed(void);
  */
 extern float cgameUnitsPerMetre;
 
+/**
+ * @brief The distances, in world units, within which a sound is at full volume and beyond which it
+ * is silent, or 0 for the default's at the module's scale. A module sets them in Cg_Module_Init.
+ */
+extern float cgameSoundReference, cgameSoundMax;
+
 extern Cvar *cg_addAtmospheric;
 extern Cvar *cg_addDecals;
 extern Cvar *cg_addEntities;

@@ -24,6 +24,8 @@
 CGameState cgameState;
 
 float cgameUnitsPerMetre = CG_UNITS_PER_METRE;
+
+float cgameSoundReference, cgameSoundMax;
 GameInfo cgameInfo;
 
 Cvar *cg_addAtmospheric;
@@ -290,6 +292,8 @@ static void Cg_Init(void) {
 
   // the sound distances follow the module's scale, which it has just set
   cgi.stage->unitsPerMetre = cgameUnitsPerMetre;
+  cgi.stage->referenceDistance = cgameSoundReference;
+  cgi.stage->maxDistance = cgameSoundMax;
 
   Cg_Practice_Init();
 
@@ -318,6 +322,7 @@ static void Cg_Shutdown(void) {
   Cg_Module_Shutdown();
 
   cgi.stage->unitsPerMetre = 0.f;
+  cgi.stage->referenceDistance = cgi.stage->maxDistance = 0.f;
 
   cgi.FreeTag(MEM_TAG_CGAME_LEVEL);
   cgi.FreeTag(MEM_TAG_CGAME);

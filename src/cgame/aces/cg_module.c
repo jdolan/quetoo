@@ -2489,6 +2489,11 @@ void Cg_Module_Init(void) {
 
   cgameUnitsPerMetre = 1.f;
 
+  // an aircraft's engine carries far beyond a footstep's 52 m: full within 15 m, half at about
+  // 400 m and silent at 800 m, so an enemy closing is heard and a distant furball is not a roar
+  cgameSoundReference = 15.f;
+  cgameSoundMax = 800.f;
+
   for (size_t i = 0; i < lengthof(defaults); i++) {
     const Cvar *var = cgi.GetCvar(defaults[i].name);
     if (var) {

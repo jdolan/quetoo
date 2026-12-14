@@ -251,8 +251,8 @@ void S_MixChannels(SoundStage *stage) {
       }
 
       alSourcef(src, AL_ROLLOFF_FACTOR, 1.f);
-      alSourcef(src, AL_REFERENCE_DISTANCE, SOUND_REFERENCE_DISTANCE * scale);
-      alSourcef(src, AL_MAX_DISTANCE, SOUND_MAX_DISTANCE * scale);
+      alSourcef(src, AL_REFERENCE_DISTANCE, stage->referenceDistance > 0.f ? stage->referenceDistance : SOUND_REFERENCE_DISTANCE * scale);
+      alSourcef(src, AL_MAX_DISTANCE, stage->maxDistance > 0.f ? stage->maxDistance : SOUND_MAX_DISTANCE * scale);
 
       if (ch->play.flags & S_PLAY_LOOP) {
         alSourcei(src, AL_LOOPING, 1);

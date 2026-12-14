@@ -489,6 +489,13 @@ typedef struct SoundStage {
   float unitsPerMetre;
 
   /**
+   * @brief The distances, in the module's units, within which a sound is at full volume and beyond
+   * which it is silent, or 0 for the default's, scaled by `unitsPerMetre`. The default's suit a
+   * player's footsteps and guns; a module whose loudest sounds are aircraft engines hears farther.
+   */
+  float referenceDistance, maxDistance;
+
+  /**
    * @brief Statistics for the most recent render of this stage.
    */
   SoundDiagnostics diagnostics;
