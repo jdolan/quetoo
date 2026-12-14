@@ -267,6 +267,10 @@ void Net_WriteDeltaPlayerState(NetMessage *msg, const PlayerState *from, const P
     bits |= PS_PM_VELOCITY;
   }
 
+  if (!Vec3_Equal(to->pmState.angularVelocity, from->pmState.angularVelocity)) {
+    bits |= PS_PM_ANGULAR_VELOCITY;
+  }
+
   if (to->pmState.flags != from->pmState.flags) {
     bits |= PS_PM_FLAGS;
   }
@@ -332,6 +336,10 @@ void Net_WriteDeltaPlayerState(NetMessage *msg, const PlayerState *from, const P
 
   if (bits & PS_PM_VELOCITY) {
     Net_WritePosition(msg, to->pmState.velocity);
+  }
+
+  if (bits & PS_PM_ANGULAR_VELOCITY) {
+    Net_WritePosition(msg, to->pmState.angularVelocity);
   }
 
   if (bits & PS_PM_FLAGS) {
@@ -847,6 +855,10 @@ void Net_ReadDeltaPlayerState(NetMessage *msg, const PlayerState *from, PlayerSt
 
   if (bits & PS_PM_VELOCITY) {
     to->pmState.velocity = Net_ReadPosition(msg);
+  }
+
+  if (bits & PS_PM_ANGULAR_VELOCITY) {
+    to->pmState.angularVelocity = Net_ReadPosition(msg);
   }
 
   if (bits & PS_PM_FLAGS) {

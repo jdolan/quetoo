@@ -163,6 +163,39 @@ START_TEST(check_PlayerState_Movement_DeltaCompressed) {
 } END_TEST
 
 /**
+ * @brief The angular velocity of a movement that carries its rotation from one move to the next
+ * crosses the wire exactly, for client prediction to replay, and costs nothing while it is zero, as
+ * it is for every movement that has none.
+ */
+START_TEST(check_PlayerState_AngularVelocity_DeltaCompressed) {
+  byte bufA[MAX_MSG_SIZE], bufB[MAX_MSG_SIZE];
+  MemBuf spinning, unchanged;
+  Mem_InitBuffer(&spinning, bufA, sizeof(bufA));
+  Mem_InitBuffer(&unchanged, bufB, sizeof(bufB));
+
+  PlayerState from;
+  memset(&from, 0, sizeof(from));
+
+  PlayerState to = from;
+  to.pmState.angularVelocity = MakeVec3(.125f, -2.75f, 3.0625f);
+
+  Net_WriteDeltaPlayerState(&spinning, &from, &to);
+  Net_WriteDeltaPlayerState(&unchanged, &from, &from);
+
+  ck_assert_msg(spinning.size == unchanged.size + 3 * sizeof(float),
+                "a change in the angular velocity should cost three floats over no change (%zu vs %zu)",
+                spinning.size, unchanged.size);
+
+  spinning.read = 0;
+
+  PlayerState result = from;
+  Net_ReadDeltaPlayerState(&spinning, &from, &result);
+
+  ck_assert(Vec3_Equal(result.pmState.angularVelocity, to.pmState.angularVelocity));
+  ck_assert(Vec3_Equal(result.pmState.velocity, from.pmState.velocity));
+} END_TEST
+
+/**
  * @brief Inventory deltas span all four mask blocks, including clearing high slots.
  */
 START_TEST(check_PlayerState_Inventory_RoundTrip) {
@@ -257,6 +290,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_PlayerState_Params_RoundTrip);
   tcase_add_test(tcase, check_PlayerState_Params_DeltaCompressed);
   tcase_add_test(tcase, check_PlayerState_Movement_DeltaCompressed);
+  tcase_add_test(tcase, check_PlayerState_AngularVelocity_DeltaCompressed);
   tcase_add_test(tcase, check_PlayerState_Inventory_RoundTrip);
   tcase_add_test(tcase, check_PlayerState_Inventory_DeltaCompressed);
   tcase_add_test(tcase, check_EntityState_Media_RoundTrip);

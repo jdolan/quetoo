@@ -42,6 +42,7 @@
 #define PS_PM_HOOK_LENGTH   (1 << 13)
 #define PS_PM_STEP_OFFSET   (1 << 14)
 #define PS_PM_PARAMS        (1 << 15)
+#define PS_PM_ANGULAR_VELOCITY (1 << 16)
 
 /**
  * @brief Delta compression flags for `user_cmd_t`.

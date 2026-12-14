@@ -338,6 +338,8 @@ typedef struct {
   PMoveType type;
   Vec3 origin;
   Vec3 velocity;
+  Vec3 angularVelocity; // turn rates about the view's right, up and forward axes, for a game whose
+                        // movement carries its rotation from one move to the next; zero otherwise
   uint16_t flags; // game-specific state flags
   uint16_t time; // duration for temporal state flags
   PMoveParams params; // server-tunable movement parameters (incl. gravity)
