@@ -25,7 +25,7 @@
 #include "collision/cm_types.h"
 #include <Objectively/Vector.h>
 
-#define GAME_API_VERSION 53
+#define GAME_API_VERSION 51
 
 /**
  * @brief Server flags for `GameEntity`.
