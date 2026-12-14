@@ -172,7 +172,7 @@ class MainTest(unittest.TestCase):
       (game / "models").mkdir(parents=True)
       (game / "models" / "tree.obj").write_text("v 0 0 0\nv 1 4 1\nf 1 2 2\n")
       terrain, first, second = (str(Path(d) / n) for n in ("terrain.map", "first.map", "second.map"))
-      hand = str(Path(d) / "hand.map")
+      hand = str(Path(d) / "entities.map")
       mapfile.write_map(world(ramp(0, 1000, 0, 1000, 0, 100)), terrain)
       mapfile.write_map([Entity({"classname": "worldspawn", "fog_far": "4096"}),
                          Entity({"classname": "info_player_start", "origin": "500 500 300", "angle": "37"})], hand)

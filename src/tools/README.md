@@ -206,7 +206,7 @@ terrainfu heights.png ... \
   | sceneryfu --scatter models/mapobjects/pine/pine.obj --game target/aces --count 1200 \
       --height 15 25 --clusters 6 --cluster-radius 100 400 --cluster-share 0.7 --margin 50 \
       --keep-out 3600 -300 80 --seed 1 \
-  | sceneryfu --include hand.map -o cappy.map
+  | sceneryfu --include entities.map -o cappy.map
 ```
 
 The ground is found from the map itself. A vertical ray at each point meets the world's brushes,
