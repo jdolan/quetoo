@@ -24,6 +24,39 @@
 
 #include "shared/shared.h"
 
+START_TEST(check_Sound_Attenuation) {
+
+  // the default scale is exactly 1, so Quetoo's sounds are as they always were
+  ck_assert_float_eq(Sound_DistanceScale(0.f), 1.f);
+  ck_assert_float_eq(Sound_DistanceScale(UNITS_PER_METRE), 1.f);
+  ck_assert_float_eq(SOUND_REFERENCE_DISTANCE * Sound_DistanceScale(UNITS_PER_METRE), 256.f);
+  ck_assert_float_eq(SOUND_MAX_DISTANCE * Sound_DistanceScale(UNITS_PER_METRE), 2048.f);
+
+  // Quetoo: full within 256 units, half at 1152, silent at 2048
+  ck_assert_float_eq(Sound_Attenuation(100.f, 256.f, 2048.f), 1.f);
+  ck_assert_float_eq_tol(Sound_Attenuation(1152.f, 256.f, 2048.f), .5f, 1e-6f);
+  ck_assert_float_eq(Sound_Attenuation(2048.f, 256.f, 2048.f), 0.f);
+  ck_assert_float_eq(Sound_Attenuation(9999.f, 256.f, 2048.f), 0.f);
+
+  // aces, a metre to a unit: the same 6.5 m, 29.3 m and 52 m
+  const float scale = Sound_DistanceScale(1.f);
+  const float ref = SOUND_REFERENCE_DISTANCE * scale, max = SOUND_MAX_DISTANCE * scale;
+
+  ck_assert_float_eq_tol(ref, 6.502f, 1e-3f);
+  ck_assert_float_eq_tol(max, 52.019f, 1e-3f);
+  ck_assert_float_eq_tol(Sound_Attenuation(ref + (max - ref) * .5f, ref, max), .5f, 1e-6f);
+  ck_assert_float_eq_tol((ref + max) * .5f, 29.26f, 1e-2f);
+
+  // an aircraft 500 m away, which the old distances left at 0.86, is silent
+  ck_assert_float_eq_tol(Sound_Attenuation(500.f, SOUND_REFERENCE_DISTANCE, SOUND_MAX_DISTANCE), .8638f, 1e-3f);
+  ck_assert_float_eq(Sound_Attenuation(500.f, ref, max), 0.f);
+
+  // and every distance is the same fraction of its range as in Quetoo's own world
+  ck_assert_float_eq_tol(Sound_Attenuation(20.f * UNITS_PER_METRE, 256.f, 2048.f),
+                         Sound_Attenuation(20.f, ref, max), 1e-5f);
+
+} END_TEST
+
 START_TEST(check_Str_HasToken) {
   ck_assert(Str_HasToken("dm ctf race", "dm"));
   ck_assert(Str_HasToken("dm ctf race", "ctf"));
@@ -125,6 +158,7 @@ START_TEST(check_InfoString_Get) {
 int32_t main(int32_t argc, char **argv) {
 
   TCase *tcase = tcase_create("check_shared");
+  tcase_add_test(tcase, check_Sound_Attenuation);
   tcase_add_test(tcase, check_Str_HasToken);
   tcase_add_test(tcase, check_InfoString_Get);
   tcase_add_test(tcase, check_Str_KeyModifiers);

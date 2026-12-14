@@ -40,7 +40,7 @@ float Cg_GetHookPullSpeed(void);
 /**
  * @brief The world units in a metre by default, a unit being about an inch.
  */
-#define CG_UNITS_PER_METRE 39.37f
+#define CG_UNITS_PER_METRE UNITS_PER_METRE
 
 /**
  * @brief The world units in a metre, CG_UNITS_PER_METRE unless the module's world is built to

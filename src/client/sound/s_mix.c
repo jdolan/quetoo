@@ -148,6 +148,14 @@ void S_MixChannels(SoundStage *stage) {
     s_doppler->modified = false;
   }
 
+  // the distances are in the client game's units, which a module may scale to its own world
+  const float scale = Sound_DistanceScale(stage->unitsPerMetre);
+
+  if (scale != soundContext.distanceScale) {
+    soundContext.distanceScale = scale;
+    alSpeedOfSound(343.3f * 40.f * scale);
+  }
+
   alListenerfv(AL_POSITION, stage->origin.xyz);
 
   alListenerfv(AL_ORIENTATION, (float []) {
@@ -226,7 +234,7 @@ void S_MixChannels(SoundStage *stage) {
 
     if (soundContext.effects.loaded) {
       alSourcei(src, AL_DIRECT_FILTER, (ALint) ch->filter);
-      alSourcef(src, AL_AIR_ABSORPTION_FACTOR, 0.025f); // 0.05 dB/m × (1 m / 40 units)
+      alSourcef(src, AL_AIR_ABSORPTION_FACTOR, 0.025f / scale); // 0.05 dB/m × (1 m / 40 units)
       const ALuint send = (ch->play.flags & S_PLAY_UI) ? AL_EFFECTSLOT_NULL : (ALuint) soundContext.effects.reverbSlot;
       alSource3i(src, AL_AUXILIARY_SEND_FILTER, (ALint) send, 0, (ALint) ch->filter);
     }
@@ -243,8 +251,8 @@ void S_MixChannels(SoundStage *stage) {
       }
 
       alSourcef(src, AL_ROLLOFF_FACTOR, 1.f);
-      alSourcef(src, AL_REFERENCE_DISTANCE, 256.f);
-      alSourcef(src, AL_MAX_DISTANCE, 2048.f);
+      alSourcef(src, AL_REFERENCE_DISTANCE, SOUND_REFERENCE_DISTANCE * scale);
+      alSourcef(src, AL_MAX_DISTANCE, SOUND_MAX_DISTANCE * scale);
 
       if (ch->play.flags & S_PLAY_LOOP) {
         alSourcei(src, AL_LOOPING, 1);

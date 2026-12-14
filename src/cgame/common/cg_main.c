@@ -288,6 +288,9 @@ static void Cg_Init(void) {
 
   Cg_Module_Init();
 
+  // the sound distances follow the module's scale, which it has just set
+  cgi.stage->unitsPerMetre = cgameUnitsPerMetre;
+
   Cg_Practice_Init();
 
   cge.ClipEntity = Cg_ClipEntity;
@@ -313,6 +316,8 @@ static void Cg_Shutdown(void) {
   Cg_ShutdownDiscord();
 
   Cg_Module_Shutdown();
+
+  cgi.stage->unitsPerMetre = 0.f;
 
   cgi.FreeTag(MEM_TAG_CGAME_LEVEL);
   cgi.FreeTag(MEM_TAG_CGAME);

@@ -352,6 +352,37 @@ typedef struct {
 } PMoveState;
 
 /**
+ * @brief The world units in a metre by default, a unit being about an inch.
+ */
+#define UNITS_PER_METRE 39.37f
+
+/**
+ * @brief The distance, in default units (about 6.5 m), within which a sound is at full volume, and
+ * the distance (about 52 m) beyond which it is silent.
+ */
+#define SOUND_REFERENCE_DISTANCE 256.f
+#define SOUND_MAX_DISTANCE 2048.f
+
+/**
+ * @param unitsPerMetre The world units in a metre, or 0 for `UNITS_PER_METRE`.
+ * @return The factor by which the sound distances, which are in default units, scale to a world
+ * built to `unitsPerMetre`. It is exactly 1 for the default, so that the default sounds as it always did.
+ */
+static inline float Sound_DistanceScale(float unitsPerMetre) {
+  return unitsPerMetre > 0.f ? unitsPerMetre / UNITS_PER_METRE : 1.f;
+}
+
+/**
+ * @return The gain, in [0, 1], that OpenAL's clamped linear distance model gives a source at
+ * `distance`, with a rolloff factor of 1: full within `reference`, none beyond `max`, and a straight
+ * line between.
+ */
+static inline float Sound_Attenuation(float distance, float reference, float max) {
+  const float d = distance < reference ? reference : (distance > max ? max : distance);
+  return 1.f - (d - reference) / (max - reference);
+}
+
+/**
  * @brief The max number of generic stats the server can communicate to a client.
  */
 #define MAX_STATS 32
