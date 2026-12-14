@@ -315,6 +315,7 @@ static GraphicsPipeline *R_DrawBspDrawElementsShadow(RenderPass *pass, const Ren
 
   const uint32_t firstIndex = (uint32_t) ((uintptr_t) draw->elements / sizeof(uint32_t));
   $(pass, drawIndexedPrimitives, draw->numElements, 1, firstIndex, 0, 0);
+  renderDiagnostics->shadowDraws++;
 
   return pipeline;
 }
@@ -486,6 +487,7 @@ static void R_DrawMeshEntityShadow(const RenderView *view, const RenderLight *l,
 
     const uint32_t firstIndex = (uint32_t) ((uintptr_t) face->indices / sizeof(uint32_t));
     $(pass, drawIndexedPrimitives, face->numElements, 1, firstIndex, 0, 0);
+    renderDiagnostics->shadowDraws++;
   }
 }
 
@@ -710,6 +712,7 @@ static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderEntity *e,
 
       const uint32_t firstIndex = (uint32_t) ((uintptr_t) draw->elements / sizeof(uint32_t));
       $(pass, drawIndexedPrimitives, draw->numElements, 1, firstIndex, 0, 0);
+      renderDiagnostics->shadowDraws++;
     }
   }
 
@@ -779,6 +782,7 @@ static GraphicsPipeline *R_DrawDirectionalMeshEntityShadow(const RenderEntity *e
 
     const uint32_t firstIndex = (uint32_t) ((uintptr_t) face->indices / sizeof(uint32_t));
     $(pass, drawIndexedPrimitives, face->numElements, 1, firstIndex, 0, 0);
+    renderDiagnostics->shadowDraws++;
   }
 
   return pipeline;

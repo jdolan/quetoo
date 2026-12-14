@@ -2262,6 +2262,16 @@ typedef struct {
   int32_t meshTriangles;
 
   /**
+   * @brief The count of mesh instances drawn, and of the instanced draws that drew them.
+   */
+  int32_t meshInstances, meshInstancedDraws;
+
+  /**
+   * @brief The count of draws into shadow maps, the point lights' and the directional lights'.
+   */
+  int32_t shadowDraws;
+
+  /**
    * @brief The count of rendered sprite draw element batches.
    */
   int32_t spriteDrawElements;

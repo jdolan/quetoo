@@ -868,7 +868,12 @@ static void Cg_misc_vegetation_Think(CGameEntity *self) {
   CGameMiscVegetation *vegetation = self->data;
 
   if (vegetation->density != cg_vegetationDensity->value) {
+    const uint64_t start = SDL_GetTicksNS();
+
     Cg_misc_vegetation_place(self, cg_vegetationDensity->value);
+
+    Cg_Debug("%s @ %s: placed %d at density %g in %.1f ms\n", self->clazz->classname, vtos(self->origin),
+             vegetation->numEntities, vegetation->density, (SDL_GetTicksNS() - start) / 1e6);
   }
 
   for (int32_t i = 0; i < vegetation->numEntities; i++) {
