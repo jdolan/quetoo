@@ -4,8 +4,9 @@ The terrain map covers the same extent as the heightmap, with its top row to the
 of its corner pixels on the terrain's corners, so that `terrainfu ground` colours the ground by it and sceneryfu
 plants trees by its green.
 
-- Rivers run where water gathers. The heightmap is filled so that every point drains to its edge, and
-  the cells that drain enough of the land are the rivers, wider as they gather more.
+- Rivers run where water gathers, and down every ravine from its head. Water drains from every point to
+  the edge, out of a hollow along its floor and over its lowest lip, and the cells that drain enough of the
+  land are the rivers, wider as they gather more; on a ravine's floor, a little is enough.
 - Roads join a few villages on gentle ground, by the paths of least effort: they climb as little as
   they can, cross rivers rarely and skirt woods.
 - Woods are patches of irregular outline, kept off the roads and rivers. Elsewhere green holds a low
@@ -27,7 +28,12 @@ PRESETS = {
   "farmland": {
     "seed": 1916,
     "rivers_area": 20e6,  # the land a river drains, in square units, before it shows
-    "river_width": (8, 30),  # its width, in units, where it shows and at its widest
+    "river_width": (24, 32),  # its width, in units, where it shows and at its widest
+    "ravine_depth": 120,  # how far a ravine's floor lies below the ground within ravine_reach of it, in units
+    "ravine_reach": 600,
+    "ravine_area": 0.2e6,  # the land a river drains before it shows on a ravine's floor
+    "hollow_depth": 100,  # the deepest hollow, in units below its lip, that a river runs on through
+    "tributary_length": 1000,  # the least length, in units, of a river that joins another
     "villages": 6,
     "village_spacing": 3000,
     "village_slope": 6,  # degrees
@@ -41,7 +47,11 @@ PRESETS = {
   },
 }
 
-WORK = 512  # the cells across which rivers and roads are found
+WORK = 512  # the cells across which roads are found
+
+# the most cells across which rivers are found, finer than the roads, so that a river keeps to the floor of
+# its valley: a heightmap's own pixels, if it has fewer
+RIVER_WORK = 1024
 
 
 class TerrainMapError(ValueError):
@@ -77,23 +87,20 @@ def slopes(z, cell):
   return np.degrees(np.arctan(np.hypot(gx, gy)))
 
 
-def drainage(z):
-  """Fills the ground's hollows so that it drains to its edges, and returns, for each cell, the cell it
-  drains into (-1 at the edges) and how many cells drain through it."""
+def flood(z, outlets):
+  """Floods the ground from its `outlets`, the lowest cell next, and returns, for each cell, the cell the flood
+  reached it from (-1 at an outlet), and the cells in the order the flood reached them."""
   n, m = z.shape
   flat = z.ravel()
   receiver = np.full(n * m, -1, dtype=np.int64)
   visited = np.zeros(n * m, dtype=bool)
-  heap = []
-  for idx in range(n * m):
-    i, j = divmod(idx, m)
-    if i in (0, n - 1) or j in (0, m - 1):
-      heapq.heappush(heap, (flat[idx], idx))
-      visited[idx] = True
+  heap = [(flat[idx], idx) for idx in outlets]
+  heapq.heapify(heap)
+  visited[outlets] = True
   order = []
   neighbours = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
   while heap:
-    h, idx = heapq.heappop(heap)
+    _, idx = heapq.heappop(heap)
     order.append(idx)
     i, j = divmod(idx, m)
     for di, dj in neighbours:
@@ -103,8 +110,36 @@ def drainage(z):
         if not visited[k]:
           visited[k] = True
           receiver[k] = idx
-          # a filled hollow keeps a little slope toward its outlet, so that its water finds the way
-          heapq.heappush(heap, (max(flat[k], h + 1e-9), k))
+          heapq.heappush(heap, (flat[k], k))
+  return receiver, order
+
+
+def drainage(z, deepest=math.inf):
+  """For each cell, the cell it drains into (-1 at an outlet) and how many cells drain through it.
+
+  The ground is flooded from its edges, and each cell drains into the one the flood reached it from. Water
+  leaves a hollow by the least-cost path, along its floor and over its lowest lip, and so a river keeps to
+  the floor of a valley that rises and falls. Filling the hollow instead would send it across the flat in a
+  straight line from the lip, along a side of the valley as often as not. A hollow deeper than `deepest`
+  below its lip is an outlet, as the edges are: it would be a lake, and the rivers that run into it end there
+  rather than climbing out over a lip far above them."""
+  n, m = z.shape
+  edges = [idx for idx in range(n * m) if idx // m in (0, n - 1) or idx % m in (0, m - 1)]
+  receiver, order = flood(z, edges)
+  if deepest < math.inf:
+    from scipy.ndimage import label, minimum, minimum_position
+    # the height of the lip that each cell's water leaves over, and the hollows below their lips
+    flat, lip = z.ravel(), z.ravel().copy()
+    for idx in order:
+      if receiver[idx] >= 0:
+        lip[idx] = max(lip[idx], lip[receiver[idx]])
+    lip = lip.reshape(z.shape)
+    hollows, count = label(lip > z, structure=np.ones((3, 3)))
+    if count:
+      index = np.arange(1, count + 1)
+      floors = minimum_position(z, hollows, index)
+      deep = [r * m + c for (r, c), low in zip(floors, minimum(z, hollows, index)) if lip[r, c] - low > deepest]
+      receiver, order = flood(z, edges + deep)
   area = np.ones(n * m)
   for idx in reversed(order):
     if receiver[idx] >= 0:
@@ -132,27 +167,60 @@ def chaikin(points, rounds: int = 2):
   return points
 
 
-def rivers(receiver, area, cell_area, threshold, m):
-  """The rivers as polylines of work cells, from their sources to the edge or to a bigger river, each with
-  the area it drains at its mouth."""
-  big = area * cell_area >= threshold
+def ravines(z, cell, reach, depth):
+  """Where the ground lies at least `depth` below the ground within `reach` of it each way, as a ravine's
+  floor and its lower sides do."""
+  from scipy.ndimage import grey_closing
+  size = (2 * max(1, round(reach / cell[1])) + 1, 2 * max(1, round(reach / cell[0])) + 1)
+  return grey_closing(z, size=size) - z >= depth
+
+
+def rivers(receiver, area, cell, threshold, m, ravine=None, shortest=0.0):
+  """The rivers as polylines of cells `cell` units across, from their sources to the edge or to a bigger
+  river, each with the area it drains at its mouth. A cell that drains `threshold` of the land is a river's,
+  and so is any `ravine` cell. Where rivers meet, the one with the longer course above the junction goes on,
+  and the other ends there, a tributary, which is a gully down a valley's side if it is under `shortest`
+  long, and is left out."""
+  big = area * cell[0] * cell[1] >= threshold
+  if ravine is not None:
+    big |= ravine.ravel()
   # a source is a river cell that no other river cell drains into
   fed = np.zeros(len(area), dtype=bool)
   for idx in np.nonzero(big)[0]:
     r = receiver[idx]
     if r >= 0 and big[r]:
       fed[r] = True
-  out, drawn = [], np.zeros(len(area), dtype=bool)
   sources = [idx for idx in np.nonzero(big & ~fed)[0]]
   sources.sort(key=lambda idx: -area[idx])
+
+  # every cell a river runs through on its way to the edge; then, upstream cells first, since a cell drains
+  # more than any above it, the longest course of river down to each, and the cell it comes down through
+  wet = np.zeros(len(area), dtype=bool)
   for idx in sources:
-    path = []
-    while idx >= 0:
-      path.append(idx)
-      if drawn[idx]:
-        break
-      drawn[idx] = True
+    while idx >= 0 and not wet[idx]:
+      wet[idx] = True
       idx = receiver[idx]
+  cells = np.nonzero(wet)[0]
+  above, main = np.zeros(len(area)), np.full(len(area), -1)
+
+  def step(a, b):
+    return math.hypot((a % m - b % m) * cell[0], (a // m - b // m) * cell[1])
+
+  for idx in cells[np.argsort(area[cells], kind="stable")]:
+    r = receiver[idx]
+    if r >= 0 and above[idx] + step(idx, r) > above[r]:
+      above[r], main[r] = above[idx] + step(idx, r), idx
+
+  out = []
+  for idx in sources:
+    path = [idx]
+    while receiver[idx] >= 0 and main[receiver[idx]] == idx:
+      idx = receiver[idx]
+      path.append(idx)
+    if receiver[idx] >= 0:
+      if above[idx] + step(idx, receiver[idx]) < shortest:
+        continue
+      path.append(receiver[idx])
     if len(path) > 1:
       out.append(([(p % m, p // m) for p in path], [area[p] for p in path]))
   return out
@@ -238,22 +306,26 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
   def reduce(image):
     return np.asarray(image.reduce(2))
 
-  # rivers, wider as they drain more. The ground is roughened by a few units first, so that water
-  # finds its way across a filled hollow in a meander rather than a straight line
-  receiver, area = drainage(z + 2.0 * smooth_noise(rng, z.shape, 3))
+  # rivers, wider as they drain more, down every ravine and wherever enough water gathers
+  fine = min(max(heights.shape), RIVER_WORK)
+  zf = lo + (hi - lo) * resample(heights, fine)
+  fcell = (sx / (fine - 1), sy / (fine - 1))
+  receiver, area = drainage(zf, preset["hollow_depth"])
+  floor = ravines(zf, fcell, preset["ravine_reach"], preset["ravine_depth"]) & \
+    (area.reshape(fine, fine) * fcell[0] * fcell[1] >= preset["ravine_area"])
   blue = canvas()
   draw = ImageDraw.Draw(blue)
   w0, w1 = preset["river_width"]
-  largest = area.max() * cell[0] * cell[1]
-  river_cells = np.zeros(WORK * WORK, dtype=bool)
-  for path, drained in rivers(receiver, area, cell[0] * cell[1], preset["rivers_area"], WORK):
-    points = chaikin([(2 * x * to_pixels, 2 * y * to_pixels) for x, y in path])
-    share = math.sqrt((drained[-1] * cell[0] * cell[1] - preset["rivers_area"]) /
+  largest = area.max() * fcell[0] * fcell[1]
+  river_cells = np.zeros((WORK, WORK), dtype=bool)
+  scale = (pixels - 1) / (fine - 1)
+  for path, drained in rivers(receiver, area, fcell, preset["rivers_area"], fine, floor, preset["tributary_length"]):
+    points = chaikin([(2 * x * scale, 2 * y * scale) for x, y in path])
+    share = math.sqrt(max(drained[-1] * fcell[0] * fcell[1] - preset["rivers_area"], 0.0) /
                       max(largest - preset["rivers_area"], 1.0))
     draw.line(points, fill=1.0, width=max(1, round(2 * (w0 + (w1 - w0) * share) * unit)), joint="curve")
     for x, y in path:
-      river_cells[y * WORK + x] = True
-  river_cells = river_cells.reshape(WORK, WORK)
+      river_cells[round(y * (WORK - 1) / (fine - 1)), round(x * (WORK - 1) / (fine - 1))] = True
 
   # villages on gentle ground, away from the rivers and the edges, joined by roads
   from scipy.ndimage import distance_transform_edt

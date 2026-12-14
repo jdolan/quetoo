@@ -638,6 +638,72 @@ class TerrainMapTest(unittest.TestCase):
     self.assertGreater((floor.max(axis=0) > 0.5).mean(), 0.4, "the river runs much of the way along the floor")
     self.assertLess(blue[:60].max(), 0.5, "no river runs high on the valley's side")
 
+  def test_water_leaves_a_hollow_along_its_floor(self):
+    # a valley that bends, its floor falling east but for a hollow in its middle, deepest at its bend. Filled,
+    # the hollow would drain in a straight line from its lip, across the inside of the bend
+    n = 96
+    y, x = np.mgrid[0:n, 0:n] / (n - 1)
+    centre = 0.5 + 0.25 * np.sin(np.pi * x)
+    z = 0.3 * (1 - x) - 0.2 * np.exp(-((x - 0.5) / 0.12) ** 2) + 2 * np.abs(y - centre) + 0.2
+    receiver, _ = terrainmap.drainage(z)
+    idx, off = round(centre[0, 9] * (n - 1)) * n + 9, []
+    while idx >= 0:
+      row, col = divmod(idx, n)
+      if 0.3 < col / (n - 1) < 0.7:
+        off.append(abs(row - centre[0, col] * (n - 1)))
+      idx = receiver[idx]
+    self.assertGreater(len(off), 20)
+    self.assertLessEqual(max(off), 1.5)
+
+  def test_a_deep_hollow_ends_the_rivers_that_run_into_it(self):
+    # a valley that falls gently east, with a hollow in it 0.28 below the lip on its east side
+    n = 65
+    y, x = np.mgrid[0:n, 0:n] / (n - 1)
+    z = 0.7 - 0.1 * x - 0.3 * np.exp(-((x - 0.4) / 0.08) ** 2) + 2 * np.abs(y - 0.5)
+    floor, upstream = int(np.argmin(z)), (n // 2) * n + 5
+
+    def end(receiver, idx):
+      while receiver[idx] >= 0:
+        idx = receiver[idx]
+      return idx
+
+    # a hollow shallower than `deepest` drains on over its lip to an edge; a deeper one holds what runs into it
+    self.assertEqual(end(terrainmap.drainage(z, 0.5)[0], upstream) % n, n - 1)
+    deep = terrainmap.drainage(z, 0.2)[0]
+    self.assertEqual((end(deep, upstream), deep[floor]), (floor, -1))
+
+  def test_a_ravine_has_a_river_though_it_drains_little(self):
+    # a ravine 240 m deep across a map 4 km square, all of which drains less than a river needs to show
+    n = 128
+    y, x = np.mgrid[0:n, 0:n] / (n - 1)
+    z = 0.6 + 0.3 * x - 0.6 * np.exp(-((y - 0.5) / 0.04) ** 2)
+    self.assertLess(16e6, self.preset["rivers_area"])
+    blue = terrainmap.overlay(z, (4000, 4000), (0, 400), 256, self.preset, 7)[0][..., 2]
+    # it rises where its floor drains a fifth of a square kilometre, a few hundred metres below the head
+    wet = np.nonzero(blue[120:136, :].max(axis=0) > 0.5)[0]
+    self.assertEqual((wet[0], len(wet)), (0, wet[-1] + 1), "the river runs on unbroken from the west edge")
+    self.assertLess((255 - wet[-1]) * 4000 / 255, 600, "to within a few hundred metres of the head")
+    self.assertLess(np.delete(blue, np.s_[112:144], axis=0).max(), 0.5, "and nowhere else")
+
+  def test_a_gully_too_short_to_be_a_tributary_is_left_out(self):
+    # a river along a row, 100 m cells, to the west edge, fed by gullies from the south 200 m and 400 m long
+    m = 20
+    receiver, wet = np.full(m * m, -1), np.zeros((m, m), dtype=bool)
+    for c in range(1, m):
+      receiver[5 * m + c] = 5 * m + c - 1
+    for col, rows in ((5, 2), (10, 4)):
+      for r in range(6, 6 + rows):
+        receiver[r * m + col] = (r - 1) * m + col
+    wet[5, :], wet[6:8, 5], wet[6:10, 10] = True, True, True
+    area = np.zeros(m * m)
+    for idx in range(m * m):
+      while idx >= 0:
+        area[idx] += 1
+        idx = receiver[idx]
+    paths = [path for path, _ in terrainmap.rivers(receiver, area, (100, 100), 1e12, m, wet, 250)]
+    stem, gully = [(c, 5) for c in range(m - 1, -1, -1)], [(10, r) for r in range(9, 4, -1)]
+    self.assertEqual(sorted(paths), sorted([stem, gully]))
+
   def test_woods_stand_off_the_water_and_the_roads(self):
     green, wet, roads = self.rgb[..., 1], self.rgb[..., 2], self.rgb[..., 0]
     self.assertTrue(np.all(green[(wet > 0.5) | (roads > 0.5)] == 0))

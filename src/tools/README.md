@@ -182,8 +182,15 @@ by its green with `--mask IMAGE --channel G`.
 terrainfu map heights.png terrain.png --size 16224 16224 --z-range 0 800 --wood 4079 61 400
 ```
 
-- Rivers run where water gathers: the heightmap is filled so that every point drains to its edge, and
-  the cells that drain enough of the land are rivers, wider as they gather more.
+- Rivers run where water gathers, and down every ravine. Every point drains to the edge, and out of a
+  hollow along its floor and over its lowest lip, the path of least cost, so that a river keeps to the
+  floor of a valley that rises and falls. A hollow more than 100 m below its lip would be a lake: the
+  rivers that run into it end there. The cells that drain enough of the land are rivers, and so is a
+  ravine's floor, 120 m or more below the ground within 600 m of it, once it drains a fifth of a square
+  kilometre: a river rises a few hundred metres below the head of its ravine, and on either side of a
+  divide along it. Where rivers meet, the one with the longer course goes on, and a tributary under 1 km
+  long, a gully down a valley's side, is left out. Rivers are found on the heightmap's own pixels, up to
+  1024 across, and drawn from 24 to 32 m wide, wider as they gather more.
 - Roads join a few villages on gentle ground by the paths of least effort, which climb little, cross
   rivers rarely and skirt woods, and a few run on off the map.
 - Woods are patches of ragged outline, a few hundred units across, kept off the roads and rivers;
@@ -241,8 +248,9 @@ that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
 (0x40000): a 16 km square fits at most 128 by 128 cells, of about 130 units, before `MAX_BSP_BRUSHES` (0x8000)
-runs out too. Cappy's water refines 431 cells four ways, which with the water's 2,276 brushes comes to 30,699 brushes and
-245,338 sides, 94% of either limit.
+runs out too. Cappy's rivers, which run the length of its ravines, refine 764 cells three ways, which with the water's
+2,734 brushes comes to 30,451 brushes and about 244,000 sides, 93% of either limit; four ways would need 42,000
+brushes.
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
 heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
