@@ -52,11 +52,32 @@ static void setDelegate(View *view, ident data) {
 #pragma mark - FlightControlsViewController
 
 /**
+ * @brief Moves a Box of the adopted view into a column of the tab, so that the tab's columns stack
+ * their boxes evenly, rather than the adopted view's rows starting below the tab's tallest box.
+ */
+static void adoptBox(View *view, const View *adopted, const char *box, const char *column) {
+
+  View *subview = $(adopted, descendantWithIdentifier, box);
+  assert(subview);
+
+  View *superview = $(view, descendantWithIdentifier, column);
+  assert(superview);
+
+  // the old superview holds the only reference, which removing the box from it would drop
+  retain(subview);
+
+  $(subview, removeFromSuperview);
+  $(superview, addSubview, subview);
+
+  release(subview);
+}
+
+/**
  * @brief Adds a tab of binds and cvars, which a JSON layout describes, to the tab view. Such a tab
  * needs no code of its own: a command added to aces is a row in its tab's JSON.
- * @param child A ViewController whose view is laid out below the tab's own rows, or `NULL`.
+ * @param adopted A ViewController whose boxes the View tab takes, or `NULL`.
  */
-static void addTab(TabViewController *tabViewController, const char *name, ViewController *child) {
+static void addTab(TabViewController *tabViewController, const char *name, ViewController *adopted) {
 
   View *view = $$(View, viewWithResourceName, name, NULL);
   assert(view);
@@ -64,6 +85,16 @@ static void addTab(TabViewController *tabViewController, const char *name, ViewC
   view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/controls/FlightControlsViewController.css");
   assert(view->stylesheet);
 
+  if (adopted) {
+    $(adopted, loadViewIfNeeded);
+
+    adoptBox(view, adopted->view, "communication", "cameraColumn");
+    adoptBox(view, adopted->view, "vote", "seatColumn");
+    adoptBox(view, adopted->view, "capture", "timeColumn");
+  }
+
+  // after the boxes are adopted, so that a bind in any of them refreshes this tab's bindings, not
+  // the emptied view's it came from
   $(view, enumerateSelection, "BindTextView", setDelegate, view);
 
   ViewController *viewController = $(alloc(ViewController), init);
@@ -71,10 +102,6 @@ static void addTab(TabViewController *tabViewController, const char *name, ViewC
 
   $(viewController, setView, view);
   release(view);
-
-  if (child) {
-    $(viewController, addChildViewController, child);
-  }
 
   $((ViewController *) tabViewController, addChildViewController, viewController);
   release(viewController);
@@ -114,8 +141,8 @@ static void loadView(ViewController *self) {
 
   addTab(this->tabViewController, "ui/controls/FlightTab.json", NULL);
 
-  // the common communication and capture rows are the pilot's as much as a marine's, so they sit
-  // below the view's own, in the same tab, rather than in a tab of their own
+  // the common communication, vote and capture boxes are the pilot's as much as a marine's, so the
+  // View tab takes them into its columns rather than copying their rows
   ViewController *communication = $((ViewController *) alloc(CommunicationCaptureViewController), init);
   assert(communication);
 

@@ -25,6 +25,7 @@
               ],
               "subviews": [
                 {
+                  "identifier": "communication",
                   "class": "Box",
                   "label": {
                     "text": {
@@ -82,6 +83,7 @@
               ],
               "subviews": [
                 {
+                  "identifier": "vote",
                   "class": "Box",
                   "label": {
                     "text": {
@@ -127,6 +129,7 @@
               ],
               "subviews": [
                 {
+                  "identifier": "capture",
                   "class": "Box",
                   "label": {
                     "text": {
