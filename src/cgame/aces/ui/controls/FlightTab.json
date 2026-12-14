@@ -1,0 +1,285 @@
+{
+  "identifier": "Flight",
+  "classNames": [
+    "flightControls"
+  ],
+  "subviews": [
+    {
+      "class": "StackView",
+      "classNames": [
+        "container"
+      ],
+      "subviews": [
+        {
+          "class": "StackView",
+          "classNames": [
+            "columns",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "StackView",
+              "classNames": [
+                "column",
+                "container"
+              ],
+              "subviews": [
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Stick"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Nose up"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+lookUp"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Nose down"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+lookDown"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Roll left"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+left"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Roll right"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+right"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Throttle and rudder"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Throttle up"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+forward"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Throttle down"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+back"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Rudder left"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+moveLeft"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Rudder right"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+moveRight"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Auto-level"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Auto-level"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "autoLevel"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "classNames": [
+                "column",
+                "container"
+              ],
+              "subviews": [
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Mouse stick"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Sensitivity"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarSlider",
+                          "min": 0.125,
+                          "max": 6,
+                          "var": "m_sensitivity"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Invert mouse"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarCheckbox",
+                          "var": "m_invert"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Stick range"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarSlider",
+                          "min": 5,
+                          "max": 45,
+                          "var": "cg_stickRange",
+                          "step": 1
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Centering time"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarSlider",
+                          "min": 0,
+                          "max": 2,
+                          "var": "cg_stickCentering",
+                          "step": 0.05
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Axes"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Label",
+                        "text": {
+                          "text": "Bind a joystick or gamepad axis to pitch, roll,"
+                        }
+                      },
+                      {
+                        "class": "Label",
+                        "text": {
+                          "text": "yaw, throttle, mixture, radiator or flaps in the"
+                        }
+                      },
+                      {
+                        "class": "Label",
+                        "text": {
+                          "text": "Joysticks tab. The flaps have no key."
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

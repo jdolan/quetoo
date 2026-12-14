@@ -1919,6 +1919,12 @@
 		ACE5D37D19FC332843B4CB8F /* SDL3_image.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601C42FE711B7005C680C /* SDL3_image.xcframework */; };
 		FC50131A3C56E2363DB2272D /* VoteView.c in Sources */ = {isa = PBXBuildFile; fileRef = D7275B0BE3C194B1854A8FD6 /* VoteView.c */; };
 		FE14562A6928D2D3C96B4543 /* CameraControlsView.c in Sources */ = {isa = PBXBuildFile; fileRef = C22C8B9ED966181A40EEE5A3 /* CameraControlsView.c */; };
+		ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000040 /* FlightControlsViewController.c */; };
+		ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000042 /* FlightControlsViewController.css */; };
+		ACE5E0000000000000000052 /* EngineTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000043 /* EngineTab.json */; };
+		ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000044 /* FlightTab.json */; };
+		ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000045 /* ViewTab.json */; };
+		ACE5E0000000000000000055 /* WeaponsTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000046 /* WeaponsTab.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2708,6 +2714,20 @@
 			files = (
 				ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */,
 				ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5E0000000000000000061 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/controls;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5E0000000000000000052 /* EngineTab.json in CopyFiles */,
+				ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */,
+				ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */,
+				ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */,
+				ACE5E0000000000000000055 /* WeaponsTab.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3783,6 +3803,13 @@
 		F9C8530409A93832A522641A /* DemosViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DemosViewController.h; sourceTree = "<group>"; };
 		FC6374C1D47393EA62C8EC20 /* CounterView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CounterView.h; sourceTree = "<group>"; };
 		FCD76A809F00440F99BC0068 /* cg_inventory.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = cg_inventory.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000040 /* FlightControlsViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = FlightControlsViewController.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000041 /* FlightControlsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FlightControlsViewController.h; sourceTree = "<group>"; };
+		ACE5E0000000000000000042 /* FlightControlsViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = FlightControlsViewController.css; sourceTree = "<group>"; };
+		ACE5E0000000000000000043 /* EngineTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = EngineTab.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000044 /* FlightTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = FlightTab.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000045 /* ViewTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ViewTab.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000046 /* WeaponsTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = WeaponsTab.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -4482,10 +4509,25 @@
 		ACE5E000000000000000000A /* ui */ = {
 			isa = PBXGroup;
 			children = (
+				ACE5E0000000000000000060 /* controls */,
 				ACE5E0000000000000000009 /* hud */,
 				ACE5E0000000000000000017 /* respawn */,
 			);
 			path = ui;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000060 /* controls */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000043 /* EngineTab.json */,
+				ACE5E0000000000000000040 /* FlightControlsViewController.c */,
+				ACE5E0000000000000000042 /* FlightControlsViewController.css */,
+				ACE5E0000000000000000041 /* FlightControlsViewController.h */,
+				ACE5E0000000000000000044 /* FlightTab.json */,
+				ACE5E0000000000000000045 /* ViewTab.json */,
+				ACE5E0000000000000000046 /* WeaponsTab.json */,
+			);
+			path = controls;
 			sourceTree = "<group>";
 		};
 		ACE5E0000000000000000017 /* respawn */ = {
@@ -6735,6 +6777,7 @@
 				ACE5E0000000000000000006 /* CopyFiles */,
 				ACE5E0000000000000000005 /* CopyFiles */,
 				ACE5E0000000000000000018 /* CopyFiles */,
+				ACE5E0000000000000000061 /* CopyFiles */,
 				ACE500000000000000000068 /* Sources */,
 				ACE5000000000000000000E2 /* Frameworks */,
 				ACE5000000000000000000EA /* Headers */,
@@ -7960,6 +8003,7 @@
 				ACE5000000000000000000DD /* cg_module.c in Sources */,
 				ACE5D9000000000000000003 /* cg_parts.c in Sources */,
 				ACE5E0000000000000000021 /* AircraftModelView.c in Sources */,
+				ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */,
 				ACE5E0000000000000000014 /* RespawnViewController.c in Sources */,
 				ACE5000000000000000000DE /* cg_temp_entity.c in Sources */,
 				ACE5000000000000000000DF /* cg_ui.c in Sources */,
@@ -9470,6 +9514,7 @@
 					"$(SRCROOT)/src/cgame",
 					"$(SRCROOT)/src/cgame/common",
 					"$(SRCROOT)/src/cgame/aces",
+					"$(SRCROOT)/src/cgame/aces/ui/controls",
 					"$(SRCROOT)/src/cgame/aces/ui/respawn",
 					"$(SRCROOT)/src/game/common",
 					"$(SRCROOT)/src/game/aces",
@@ -9507,6 +9552,7 @@
 					"$(SRCROOT)/src/cgame",
 					"$(SRCROOT)/src/cgame/common",
 					"$(SRCROOT)/src/cgame/aces",
+					"$(SRCROOT)/src/cgame/aces/ui/controls",
 					"$(SRCROOT)/src/cgame/aces/ui/respawn",
 					"$(SRCROOT)/src/game/common",
 					"$(SRCROOT)/src/game/aces",

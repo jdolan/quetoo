@@ -27,6 +27,7 @@
 #include "ScoreboardView.h"
 #include "AircraftModelView.h"
 #include "MainViewController.h"
+#include "FlightControlsViewController.h"
 #include "RespawnViewController.h"
 
 /**
@@ -2518,6 +2519,13 @@ static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
 }
 
 /**
+ * @brief A pilot's controls are not a marine's: the Controls menu is the aces one.
+ */
+static Class *Cg_ControlsViewController_Aces(void) {
+  return _FlightControlsViewController();
+}
+
+/**
  * @brief Installs the flight controls, the aircraft, and the cockpit and chase cameras.
  */
 void Cg_Module_Init(void) {
@@ -2615,6 +2623,8 @@ void Cg_Module_Init(void) {
 
     previous.MainMenuDidLoad = Cg_MainMenuDidLoad;
     Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Aces;
+
+    Cg_ControlsViewController = Cg_ControlsViewController_Aces;
   }
 }
 

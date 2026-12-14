@@ -19,6 +19,7 @@ AM_CPPFLAGS = \
 	-I$(CGAME_COMMON_DIR)/ui/settings \
 	-I$(CGAME_COMMON_DIR)/ui/teams \
 	-I$(CGAME_COMMON_DIR)/ui/vote \
+	-I$(srcdir)/ui/controls \
 	-I$(srcdir)/ui/respawn \
 	-I$(GAME_DIR) \
 	-I$(GAME_COMMON_DIR)
@@ -46,6 +47,16 @@ cguihudchromedir = \
 cguihudchrome_DATA = \
 	ui/hud/chrome/hud.json \
 	ui/hud/chrome/scoreboard.json
+
+cguicontrolsdir = \
+	@PKGLIBDIR@/aces/ui/controls
+
+cguicontrols_DATA = \
+	ui/controls/EngineTab.json \
+	ui/controls/FlightControlsViewController.css \
+	ui/controls/FlightTab.json \
+	ui/controls/ViewTab.json \
+	ui/controls/WeaponsTab.json
 
 cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn
@@ -108,6 +119,8 @@ cgame_la_SOURCES = \
 	ui/MapshotThumbnailView.c \
 	ui/controls/CommunicationCaptureViewController.c \
 	ui/controls/ControlsViewController.c \
+	ui/controls/FlightControlsViewController.c \
+	ui/controls/FlightControlsViewController.h \
 	ui/controls/CrosshairHudViewController.c \
 	ui/controls/CrosshairPreviewView.c \
 	ui/controls/JoystickAxisView.c \

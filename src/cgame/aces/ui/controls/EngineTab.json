@@ -1,0 +1,199 @@
+{
+  "identifier": "Engine",
+  "classNames": [
+    "engineControls"
+  ],
+  "subviews": [
+    {
+      "class": "StackView",
+      "classNames": [
+        "container"
+      ],
+      "subviews": [
+        {
+          "class": "StackView",
+          "classNames": [
+            "columns",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "StackView",
+              "classNames": [
+                "column",
+                "container"
+              ],
+              "subviews": [
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Ignition"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Start engine"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "engineStart"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Stop engine"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "engineStop"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Toggle engine"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "engineToggle"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Blip switch"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+blipEngine"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "classNames": [
+                "column",
+                "container"
+              ],
+              "subviews": [
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Mixture"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Richer"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "mixtureUp"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Leaner"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "mixtureDown"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Automatic"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "autoMixture"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Radiator"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Open"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "radiatorUp"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Close"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "radiatorDown"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Automatic"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "autoRadiator"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

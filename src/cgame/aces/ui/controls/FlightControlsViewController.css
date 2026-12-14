@@ -1,0 +1,6 @@
+.flightControls,
+.engineControls,
+.weaponsControls,
+.viewControls {
+  autoresizing-mask: contain | width;
+}
