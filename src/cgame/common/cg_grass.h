@@ -86,6 +86,23 @@ static inline uint64_t Cg_GrassHash(uint64_t seed, int32_t tx, int32_t ty) {
 }
 
 /**
+ * @brief The most squares a tile is split into along each axis.
+ */
+#define GRASS_MAX_CELLS 128
+
+/**
+ * @return The squares, along each axis, that a tile of `tileMetres` is split into, one try each, for
+ * clumps `spacing` metres apart at the density. Above 1, the density packs the tries closer, by its
+ * square root along each axis; at 1 or below, it thins them by chance instead, so that a lower density
+ * keeps some of the same clumps as a higher one.
+ */
+static inline int32_t Cg_GrassCells(float tileMetres, float spacing, float density) {
+  const float tries = tileMetres / spacing * sqrtf(density > 1.f ? density : 1.f);
+  const int32_t cells = (int32_t) lroundf(tries);
+  return cells < 1 ? 1 : (cells > GRASS_MAX_CELLS ? GRASS_MAX_CELLS : cells);
+}
+
+/**
  * @return The tile, along one axis, that the coordinate lies in.
  */
 static inline int32_t Cg_GrassTile(float coordinate, float tileSize) {

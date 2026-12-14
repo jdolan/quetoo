@@ -1389,9 +1389,11 @@ typedef struct {
   Vec2 heights;
 
   /**
-   * @brief The tile is split into `cells` by `cells` squares, each of which makes one try.
+   * @brief The clumps' spacing, in metres; and the squares, `cells` by `cells`, that a tile is split
+   * into at the density built, one try each, for which `placed` has room for `placedCapacity`.
    */
-  int32_t cells;
+  float spacing;
+  int32_t cells, placedCapacity;
 
   /**
    * @brief The density, which the cvar multiplies, and the seed.
@@ -1594,7 +1596,8 @@ static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
 
     const CGameGrassSample s = Cg_GrassSample(grass->seed, tile->tx, tile->ty, grass->cursor, grass->cells, grass->tileSize);
 
-    float chance = density;
+    // above 1, the density has packed the tries closer, and each stands as at 1
+    float chance = Minf(density, 1.f);
 
     if (grass->mask) {
       const float fx = (s.point.x - mins.x) / grass->size.x, fy = (s.point.y - mins.y) / grass->size.y;
@@ -1692,11 +1695,23 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
     return;
   }
 
+  // a density above 1 packs the tries closer, so the tiles are built again at their new spacing
   if (density != grass->builtDensity) {
     for (int32_t i = 0; i < grass->numTiles; i++) {
       grass->tiles[i].used = grass->tiles[i].ready = false;
     }
     grass->builtDensity = density;
+
+    grass->cells = Cg_GrassCells(GRASS_TILE_METRES, grass->spacing, density);
+
+    const int32_t capacity = grass->cells * grass->cells;
+    if (capacity > grass->placedCapacity) {
+      if (grass->placed) {
+        cgi.Free(grass->placed);
+      }
+      grass->placed = cgi.LinkMalloc(capacity * sizeof(RenderInstance), self->data);
+      grass->placedCapacity = capacity;
+    }
   }
 
   grass->frame++;
@@ -1809,8 +1824,7 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   grass->tileSize = GRASS_TILE_METRES * grass->unitsPerMetre;
   grass->radius = (cgi.EntityValue(self->def, "radius")->value ?: 150.f) * grass->unitsPerMetre;
 
-  const float spacing = cgi.EntityValue(self->def, "spacing")->value ?: 2.f;
-  grass->cells = Mini(Maxi((int32_t) lroundf(GRASS_TILE_METRES / spacing), 1), 128);
+  grass->spacing = cgi.EntityValue(self->def, "spacing")->value ?: 2.f;
 
   const Entity *heights = cgi.EntityValue(self->def, "height");
   grass->heights = (heights->parsed & ENTITY_VEC2) ? heights->vec2 : MakeVec2(.25f, .6f);
@@ -1849,9 +1863,6 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   const int32_t across = 2 * (int32_t) ceilf((grass->radius + grass->tileSize) / grass->tileSize) + 1;
   grass->numTiles = across * across + 2 * across;
   grass->tiles = cgi.LinkMalloc(grass->numTiles * sizeof(CGameGrassTile), self->data);
-
-  const int32_t capacity = grass->cells * grass->cells;
-  grass->placed = cgi.LinkMalloc(capacity * sizeof(RenderInstance), self->data);
 
   grass->builtDensity = -1.f;
 }

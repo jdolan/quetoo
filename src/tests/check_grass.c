@@ -37,6 +37,22 @@ void teardown(void) {
 }
 
 /**
+ * @brief A density above 1 packs a tile's tries closer, by its square root along each axis, so that it
+ * thickens the grass; at 1 or below it leaves them, and thins them by chance. The squares stay
+ * between 1 and GRASS_MAX_CELLS along each axis.
+ */
+START_TEST(check_Cg_GrassCells) {
+
+  ck_assert_int_eq(Cg_GrassCells(64.f, 2.f, 1.f), 32);
+  ck_assert_int_eq(Cg_GrassCells(64.f, 2.f, 4.f), 64);
+  ck_assert_int_eq(Cg_GrassCells(64.f, 2.f, .25f), 32);
+  ck_assert_int_eq(Cg_GrassCells(64.f, 3.5f, 1.f), 18);
+  ck_assert_int_eq(Cg_GrassCells(64.f, 3.5f, 3.f), 32);
+  ck_assert_int_eq(Cg_GrassCells(64.f, .1f, 100.f), GRASS_MAX_CELLS);
+  ck_assert_int_eq(Cg_GrassCells(64.f, 1000.f, 1.f), 1);
+} END_TEST
+
+/**
  * @brief The sequence misc_vegetation placed its trees by before it shared it with the grass. A map's
  * trees stand where they did only if it still draws the same numbers.
  */
@@ -212,6 +228,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_GrassTile);
   tcase_add_test(tcase, check_Cg_GrassSample);
   tcase_add_test(tcase, check_Cg_GrassDensity);
+  tcase_add_test(tcase, check_Cg_GrassCells);
   tcase_add_test(tcase, check_Cg_GrassAhead);
   tcase_add_test(tcase, check_Cg_MaskSample);
 
