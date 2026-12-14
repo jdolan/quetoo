@@ -1618,6 +1618,18 @@ float Pm_MixtureEfficiency(float mixture, float altitude) {
 /**
  * @see bg_flight.h
  */
+bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons) {
+
+  if (buttons & BUTTON_ENGINE_OFF) {
+    return false;
+  }
+
+  return !(aircraft->engine == PM_ENGINE_ROTARY && (buttons & BUTTON_BLIP));
+}
+
+/**
+ * @see bg_flight.h
+ */
 float Pm_EngineOutput(const PMoveControls *controls, float altitude, float condition) {
 
   // an engine without a supercharger breathes thinner air as it climbs

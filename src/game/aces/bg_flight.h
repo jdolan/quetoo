@@ -150,11 +150,18 @@
 #define BUTTON_AUTO_LEVEL (1 << 4)
 
 /**
- * @brief Set in every command while the pilot has switched the engine's ignition off, so that a
- * command lost on the way does not switch it back on: the engine delivers no power, and turns over
- * only as the air windmills its propeller, until the ignition is switched on again.
+ * @brief Set in every command while the pilot has switched the engine's magnetos off, so that a
+ * command lost on the way does not switch them back on: the engine delivers no power, and turns over
+ * only as the air windmills its propeller, until they are switched on again.
  */
 #define BUTTON_ENGINE_OFF (1 << 5)
+
+/**
+ * @brief Set while the pilot holds a rotary engine's blip switch, which interrupts its ignition
+ * circuit, the magnetos still on: it delivers no power while held, and catches again as it is let
+ * go. An engine with a throttle has no blip switch, and ignores it.
+ */
+#define BUTTON_BLIP (1 << 6)
 
 /**
  * @brief The controls of an aircraft, each a fraction of its travel.
@@ -614,6 +621,12 @@ float Pm_IdealMixture(float altitude);
  * 0 if it is so lean or so rich that the engine stops.
  */
 float Pm_MixtureEfficiency(float mixture, float altitude);
+
+/**
+ * @return True if the aircraft's engine fires for the command's buttons: its magnetos are on, and its
+ * blip switch, if it has one, is not held.
+ */
+bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons);
 
 /**
  * @return The fraction of its rated power that the engine delivers to the propeller, by its

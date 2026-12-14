@@ -791,7 +791,7 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const PMoveControls controls = Pm_Controls(cmd);
   const float dt = cmd->msec / 1000.f;
 
-  G_RunEngine(cl, s, &controls, !(cmd->buttons & BUTTON_ENGINE_OFF), dt);
+  G_RunEngine(cl, s, &controls, Pm_Ignition(Pm_Aircraft(s->index), cmd->buttons), dt);
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
 
