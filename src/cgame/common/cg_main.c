@@ -274,8 +274,6 @@ static void Cg_Init(void) {
 
   Cg_InitGameInfo();
 
-  Cg_InitUi();
-
   Cg_InitHud();
 
   Cg_InitDiscord();
@@ -291,6 +289,10 @@ static void Cg_Init(void) {
   Cg_Intermission_Init();
 
   Cg_Module_Init();
+
+  // the main menu builds its buttons, and calls Cg_MainMenuDidLoad, as it is pushed, so it reads
+  // the hooks the module has just installed
+  Cg_InitUi();
 
   // the sound distances follow the module's scale, which it has just set
   cgi.stage->unitsPerMetre = cgameUnitsPerMetre;
