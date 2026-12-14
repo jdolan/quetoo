@@ -452,7 +452,7 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
   const float burn = load * (1.f + 3.f * lean) * Maxf(.5f, 1.f - rich);
 
   float heat, cooling;
-  if (a->engine == PM_ENGINE_ROTARY) {
+  if (a->engine != PM_ENGINE_INLINE) {
     heat = G_ROTARY_HEAT * burn;
     cooling = G_ROTARY_COOLING * (G_ROTARY_AIRFLOW + G_ROTARY_SPIN * s->rpm / a->rpmMax + G_ROTARY_SPEED * speed / a->maxSpeed);
   } else {
@@ -464,7 +464,7 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
 
   // the fuel is in centilitres, and burned a fraction at a time
   if (running) {
-    const float rate = a->engine == PM_ENGINE_ROTARY ? G_ROTARY_FUEL : G_INLINE_FUEL;
+    const float rate = a->engine != PM_ENGINE_INLINE ? G_ROTARY_FUEL : G_INLINE_FUEL;
     s->fuelBurned += 100.f * rate * a->power * output / 3600.f * dt;
 
     const int16_t burned = (int16_t) s->fuelBurned;

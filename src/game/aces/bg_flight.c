@@ -1066,32 +1066,30 @@ static PMoveAircraft aircraft[] = {
   {
     // Siemens-Schuckert D.IV, Siemens-Halske Sh.III, 120 kW (160 PS is 117.7 kW), its ailerons on both
     // wings. Its mass of 735 kg, wing area of 15.1 m^2 and maximum speed of 190 km/h are the published
-    // ones. Its published climb, 1000 m in 1 minute 54 seconds (8.8 m/s on average), is more than the
-    // drag solver allows at that speed and power (it goes negative above about 7.7 m/s): its 7.2 m/s
-    // is the most, with the lightest induced drag of the fleet, and the best climb in it. The Sh.III
-    // was an 11-cylinder counter-rotary, crankshaft and cylinders turning opposite ways at 900 rpm each,
-    // driving a four-bladed propeller. That cancels its gyroscopic couple, which only a rotary type
-    // has here, and most of its torque: it is an INLINE engine, with no gyro, at 1800 rpm, the speed
-    // of its crankshaft against its cylinders, so that Pm_PropellerTorque (power over speed) is the
-    // mild one of an inline engine and not that of a 900 rpm propeller. It is air-cooled, but the
-    // INLINE cooling's radiator is set by the pilot's automatic lever. Its stall speed, rates, g limit
-    // and fuel are estimates, and its vne is the lowest that its engine's overspeed check allows.
+    // ones. Its published climb is 1000 m in 1 minute 54 seconds (8.8 m/s on average); 8 m/s, the best
+    // of the fleet, is as much as the drag fit allows with an induced drag as low as the lightest
+    // others' (more leaves it next to none). The Sh.III was an 11-cylinder counter-rotary, crankshaft
+    // and cylinders turning opposite ways at 900 rpm each, driving a large four-bladed propeller, to
+    // which that climb is owed. Its rpm is the 1800 of the one against the other, so that its torque
+    // (power over speed) is the mild one that the two turning opposite ways leave. Its stall speed,
+    // rates, g limit and fuel are estimates, and its vne is the lowest that its engine's overspeed
+    // check allows.
     .name = "siemens-schuckert-d4",
     .title = "Siemens-Schuckert D.IV",
     .faction = PM_FACTION_CENTRAL,
     .mass = 735.f,
     .wingArea = 15.1f,
     .bounds = { { { -2.87f, -2.87f, -1.58f } }, { { 2.87f, 2.87f, 1.58f } } },
-    .engine = PM_ENGINE_INLINE,
+    .engine = PM_ENGINE_COUNTER_ROTARY,
     .power = 120.f,
     .rpm = 1800.f,
     .rpmMax = 1930.f,
-    .temperatureMin = 60.f,
-    .temperatureMax = 85.f,
+    .temperatureMin = 130.f,
+    .temperatureMax = 210.f,
     .fuel = 85.f,
     .stallSpeed = 22.f,
     .maxSpeed = 52.8f,
-    .climbRate = 7.2f,
+    .climbRate = 8.f,
     .climbSpeed = 30.f,
     .vne = 70.f,
     .rollRate = 100.f,
@@ -1194,6 +1192,14 @@ void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds) 
 }
 
 /**
+ * @brief How much more thrust a counter-rotary's slower, larger propeller keeps than another's
+ * between standing and the maximum speed: a tenth more at the climbing speed, where the climb is
+ * fit. Standing, it is held to another's, which a take-off's bite already multiplies, so that it
+ * can not hang on its propeller; and at the maximum speed it is the same, and joins it smoothly.
+ */
+#define PM_COUNTER_ROTARY_GRIP 1.75f
+
+/**
  * @see bg_flight.h
  */
 float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed) {
@@ -1208,7 +1214,15 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed) {
     const float standing = Clampf01(1.f - speed / aircraft->climbSpeed);
     const float bite = 1.f + PM_STATIC_THRUST * standing * standing;
 
-    return bite * power * (2.f - speed / aircraft->maxSpeed) / aircraft->maxSpeed;
+    // its thrust is its thrust at the maximum speed, times 1 + s, where s is how far short of it it
+    // flies; a counter-rotary's propeller adds to that between the two ends, as far as the climb
+    const float slip = 1.f - speed / aircraft->maxSpeed;
+    float slipping = 1.f + slip;
+    if (aircraft->engine == PM_ENGINE_COUNTER_ROTARY) {
+      slipping += PM_COUNTER_ROTARY_GRIP * slip * slip * (1.f - slip);
+    }
+
+    return bite * power * slipping / aircraft->maxSpeed;
   }
 
   return power / speed;

@@ -680,7 +680,7 @@ static void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Ve
   const float speed = Clampf01(rpm / a->rpmMax);
   const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
 
-  const Vec3 tint = a->engine == PM_ENGINE_ROTARY ? MakeVec3(.80f, .88f, 1.f) : MakeVec3(.9f, .9f, .9f);
+  const Vec3 tint = a->engine != PM_ENGINE_INLINE ? MakeVec3(.80f, .88f, 1.f) : MakeVec3(.9f, .9f, .9f);
 
   Cg_AddSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,

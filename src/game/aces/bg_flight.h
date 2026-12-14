@@ -209,6 +209,14 @@ typedef enum {
    * @brief A rotary engine, whose cylinders spin in the air, and which has no radiator.
    */
   PM_ENGINE_ROTARY,
+
+  /**
+   * @brief A counter-rotary engine, whose cylinders spin one way and its crankshaft the other, each at
+   * half its rated speed, which is the one against the other. It is cooled, and burns its fuel, as a
+   * rotary does, but the two cancel each other's gyroscopic couple. Its propeller, turning at half
+   * the speed of another engine's, is larger, and slips less in the climb.
+   */
+  PM_ENGINE_COUNTER_ROTARY,
 } PMoveEngineType;
 
 /**
@@ -584,7 +592,8 @@ void Pm_SpinIn(PMoveState *s, bool right);
  * power, at the airspeed. A fixed-pitch propeller is pitched for its aircraft's maximum speed,
  * where it turns PM_PROPELLER_EFFICIENCY of the power into thrust. Slower, it slips, so that its
  * thrust grows to twice that, standing still, and by PM_STATIC_THRUST more, falling away to none at
- * the aircraft's climbing speed, which a take-off wants.
+ * the aircraft's climbing speed, which a take-off wants. A counter-rotary's slower, larger propeller
+ * slips less between the two, and keeps more of its power in the climb.
  */
 float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed);
 
