@@ -2207,29 +2207,6 @@ static void Cg_RadiatorDown_f(void) {
 }
 
 /**
- * @brief Moves the mixture up, or with Shift held, the radiator: two levers on one pair of keys, as
- * Shift promotes the talk key to the team channel.
- */
-static void Cg_LeverUp_f(void) {
-  if (SDL_GetModState() & SDL_KMOD_SHIFT) {
-    Cg_RadiatorUp_f();
-  } else {
-    Cg_MixtureUp_f();
-  }
-}
-
-/**
- * @brief Moves the mixture down, or with Shift held, the radiator.
- */
-static void Cg_LeverDown_f(void) {
-  if (SDL_GetModState() & SDL_KMOD_SHIFT) {
-    Cg_RadiatorDown_f();
-  } else {
-    Cg_MixtureDown_f();
-  }
-}
-
-/**
  * @brief Gives the mixture back to its automatic setting, or takes it from it where it is.
  */
 static void Cg_AutoMixture_f(void) {
@@ -2268,7 +2245,7 @@ static void Cg_SeatLeft_f(void) { Cg_MoveSeat(MakeVec3(0.f, CG_SEAT_STEP, 0.f));
 static void Cg_SeatRight_f(void) { Cg_MoveSeat(MakeVec3(0.f, -CG_SEAT_STEP, 0.f)); }
 
 /**
- * @brief Binds the auto-level, the time scale, the levers and the seat, after the common binds.
+ * @brief Binds the auto-level, the time scale, the mixture and radiator levers and the seat, after the common binds.
  */
 static void Cg_BindKeys_Aces(void) {
 
@@ -2277,10 +2254,12 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("[", "timeScaleDown");
   cgi.BindDefault("]", "timeScaleUp");
-  cgi.BindDefault("m", "autoMixture");
-  cgi.BindDefault("r", "autoRadiator");
-  cgi.BindDefault("=", "leverUp");
-  cgi.BindDefault("-", "leverDown");
+  cgi.BindDefault("=", "mixtureUp");
+  cgi.BindDefault("-", "mixtureDown");
+  cgi.BindDefault("shift+=", "radiatorUp");
+  cgi.BindDefault("shift+-", "radiatorDown");
+  cgi.BindDefault("shift+m", "autoMixture");
+  cgi.BindDefault("shift+r", "autoRadiator");
   cgi.BindDefault("PageUp", "seatUp");
   cgi.BindDefault("PageDown", "seatDown");
   cgi.BindDefault("Home", "seatForward");
@@ -2316,8 +2295,6 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("radiatorDown", Cg_RadiatorDown_f, CMD_CGAME, "Close the radiator, taking it from the automatic for this flight.");
   cgi.AddCmd("autoMixture", Cg_AutoMixture_f, CMD_CGAME, "Give the mixture back to its automatic setting, or take it from it where it is.");
   cgi.AddCmd("autoRadiator", Cg_AutoRadiator_f, CMD_CGAME, "Give the radiator back to its automatic setting, or take it from it where it is.");
-  cgi.AddCmd("leverUp", Cg_LeverUp_f, CMD_CGAME, "Richen the mixture, or with Shift held, open the radiator.");
-  cgi.AddCmd("leverDown", Cg_LeverDown_f, CMD_CGAME, "Lean the mixture, or with Shift held, close the radiator.");
   cgi.AddCmd("seatUp", Cg_SeatUp_f, CMD_CGAME, "Raise the pilot's seat, for this flight.");
   cgi.AddCmd("seatDown", Cg_SeatDown_f, CMD_CGAME, "Lower the pilot's seat, for this flight.");
   cgi.AddCmd("seatForward", Cg_SeatForward_f, CMD_CGAME, "Move the pilot's seat forward, for this flight.");
