@@ -697,7 +697,7 @@ static void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smok
   const int32_t effects = ent->current.effects;
 
   const bool fire = effects & EF_ENGINE_FIRE;
-  const bool heavy = effects & EF_ENGINE_HEAVY;
+  const bool heavy = (effects & EF_ENGINE_STATE) == EF_ENGINE_HEAVY;
 
   if (steam) {
     Cg_AddSprite(&(CGameSprite) {
@@ -1603,11 +1603,11 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   // from the cockpit, our own exhaust and steam would only fog the view; the damage smoke is left
   const bool own = e.effects & EF_SELF;
   const float distance = Vec3_Distance(e.origin, cgi.view->origin);
-  const bool running = !(ent->current.effects & EF_ENGINE_OUT) && rpm > 0.f;
+  const bool running = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT && rpm > 0.f;
 
   const bool exhaust = !own && running && distance < CG_EXHAUST_RANGE &&
                        Cg_TrailDue(&exhaustTimes[ent->current.number], Cg_ExhaustInterval(distance));
-  const bool steam = !own && (ent->current.effects & EF_ENGINE_STEAM) && distance < CG_EXHAUST_RANGE &&
+  const bool steam = !own && (ent->current.effects & EF_ENGINE_STATE) == EF_ENGINE_STEAM && distance < CG_EXHAUST_RANGE &&
                      Cg_TrailDue(&steamTimes[ent->current.number], CG_EXHAUST_INTERVAL_STEAM);
   const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) &&
                      Cg_TrailDue(&ent->timestamp, CG_ENGINE_TRAIL_INTERVAL);

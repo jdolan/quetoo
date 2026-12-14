@@ -411,9 +411,13 @@ typedef enum {
 #define EF_INVULNERABILITY (EF_GAME << 16) // invulnerability shell
 #define EF_MODULATE        (EF_GAME << 17) // boost mesh brightness; mirrored in r_types.h
 #define EF_HEAD            (EF_GAME << 18) // a client's head giblet, whose client is s.client
-#define EF_ENGINE_HEAVY    (EF_GAME << 19) // with EF_ENGINE_SMOKE, an engine that is nearly destroyed
-#define EF_ENGINE_STEAM    (EF_GAME << 20) // an aircraft's water-cooled engine is above its safe temperature
-#define EF_ENGINE_OUT      (EF_GAME << 21) // an aircraft's engine delivers no power
+// an aircraft's engine's condition, one at a time: nearly destroyed, with EF_ENGINE_SMOKE; above its
+// safe temperature, if water-cooled; or delivering no power, both bits. The game's bits end at
+// EF_GAME << 20: the renderer's own begin with EF_SELF, at 1 << 23, which entity effects reach
+#define EF_ENGINE_HEAVY    (EF_GAME << 19)
+#define EF_ENGINE_STEAM    (EF_GAME << 20)
+#define EF_ENGINE_OUT      (EF_ENGINE_HEAVY | EF_ENGINE_STEAM)
+#define EF_ENGINE_STATE    EF_ENGINE_OUT
 
 /**
  * @brief The lightning gun overrides animation1 to inform the client what
