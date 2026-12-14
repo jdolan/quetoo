@@ -499,7 +499,10 @@ def build(entities, ground: Ground, scenery: SceneryMap, b: Buildings) -> tuple:
     raise SceneryError("no building in the manifest is of a weighted kind; name one with --weight")
 
   lots, near = [], {}
-  cell = 64.0
+  # two footprints, however they turn, overlap only if their centers are within both their circumradii and the
+  # gap, so a cell that wide puts every candidate in the cell of a lot, or in one beside it. A tree to clear
+  # lies within one circumradius and the gap of the center
+  cell = max(1.0, 2 * max((math.hypot(building.depth, building.width) / 2 for building in b.manifest), default=0.0) + b.gap)
 
   def neighbours(lot):
     i, j = math.floor(lot.x / cell), math.floor(lot.y / cell)

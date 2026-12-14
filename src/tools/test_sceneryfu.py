@@ -386,6 +386,26 @@ class BuildingsTest(unittest.TestCase):
         x, y, _ = (float(v) for v in t.keys["origin"].split())
         self.assertFalse(lot.contains(x, y))
 
+  def test_buildings_wider_than_the_search_cell_still_keep_apart_and_clear_their_corners(self):
+    hall = sceneryfu.Building("hall", "models/hall.obj", "house", 200, 200, 20)
+    entities = world(flat(-1000, -1000, 1000, 1000))
+    options = dict(village_density=1.0, farm_density=4.0, seed=6)
+    placed, _ = sceneryfu.build(entities, self.ground, self.scenery, sceneryfu.Buildings([hall], **options))
+    halls = [lot for lot, _ in lots(placed, [hall])]
+    self.assertGreater(len(halls), 2)
+    for i, lot in enumerate(halls):
+      for other in halls[i + 1:]:
+        self.assertFalse(lot.overlaps(other, 2.0 - 1e-6))
+
+    # the trees at the corners of the lots lie more than a cell from their centers
+    corners = [(lot.x + a * 95 * lot.axes()[0][0] + b * 95 * lot.axes()[1][0],
+                lot.y + a * 95 * lot.axes()[0][1] + b * 95 * lot.axes()[1][1])
+               for lot in halls for a in (-1, 1) for b in (-1, 1)]
+    trees = [Entity({"classname": "misc_model", "model": "tree.obj", "origin": f"{x} {y} 0"}) for x, y in corners]
+    entities += trees
+    sceneryfu.build(entities, self.ground, self.scenery, sceneryfu.Buildings([hall], **options))
+    self.assertEqual([e for e in entities if e.keys.get("model") == "tree.obj"], [])
+
   @unittest.skipUnless(Image, "Pillow is not installed")
   def test_main_stands_buildings(self):
     import json
