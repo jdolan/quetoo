@@ -411,7 +411,7 @@ CGameUpdateBobHook Cg_UpdateBob = Cg_UpdateBob_Common;
 /**
  * @return The vector `v` rotated by `radians` about the unit `axis`.
  */
-static Vec3 Cg_RotateVector(const Vec3 v, const Vec3 axis, float radians) {
+Vec3 Cg_RotateVector(const Vec3 v, const Vec3 axis, float radians) {
 
   float s, c;
   SinCosf(radians, &s, &c);
@@ -423,7 +423,7 @@ static Vec3 Cg_RotateVector(const Vec3 v, const Vec3 axis, float radians) {
 /**
  * @return The Euler angles of the orthonormal axes, which may pitch and roll through any angle.
  */
-static Vec3 Cg_AnglesForAxes(const Vec3 forward, const Vec3 right, const Vec3 up) {
+Vec3 Cg_AnglesForAxes(const Vec3 forward, const Vec3 right, const Vec3 up) {
 
   const float horizontal = sqrtf(forward.x * forward.x + forward.y * forward.y);
   const float pitch = -Degrees(atan2f(forward.z, horizontal));

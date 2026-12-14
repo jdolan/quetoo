@@ -31,7 +31,8 @@
  * @brief Aces flies at the scale of the real world, a unit to a metre. A player flies an aircraft:
  * the mouse is its stick, the movement keys its throttle and rudder, and the camera chases it. An
  * axis bound to `pitch`, `roll`, `yaw`, `throttle`, `radiator`, `mixture` or `flaps`, such as a
- * flight stick's, sets that control instead. Unbound, the mixture follows the altitude, the radiator
+ * flight stick's, sets that control instead; with both `pitch` and `roll` bound, the mouse turns the
+ * pilot's head, to look about. Unbound, the mixture follows the altitude, the radiator
  * keeps the engine at its best temperature, and the flaps stay up.
  */
 
@@ -297,6 +298,11 @@ static float bombScale;
 #define CG_CHASE_HEIGHT 3.5f
 
 /**
+ * @brief The furthest, in degrees, that the mouse pitches the pilot's head up or down.
+ */
+#define CG_LOOK_PITCH 80.f
+
+/**
  * @brief The near clipping distance, in metres, from the cockpit. The windscreen, the guns' butts
  * and the coaming are within a hand's breadth of the pilot's eye, and nearer as head tracking leans
  * him forward, so it is short. Depth is resolved to about a centimetre at 100 m, and a metre at
@@ -332,8 +338,9 @@ static bool installed;
  * @brief The controls, which persist from command to command as a stick and throttle do; whether
  * the pilot has engaged the auto-level; the angles last written to the client, from which the
  * mouse moved since; the intentions last written to the command, which the keys add to; our
- * aircraft's attitude, as last predicted; and where our aircraft is, and its attitude, as the
- * camera was placed from it this frame, where it is drawn.
+ * aircraft's attitude, as last predicted; where our aircraft is, and its attitude, as the camera
+ * was placed from it this frame, where it is drawn; and how far, in degrees of pitch and yaw, the
+ * mouse has turned the pilot's head, while a stick's axes fly the aircraft.
  */
 static struct {
   PMoveControls controls;
@@ -345,6 +352,7 @@ static struct {
   Vec3 predicted;
   PMoveControls flown;
   Vec3 origin, attitude;
+  Vec3 look;
 
   /**
    * @brief The respawn menu; when the pilot died, or began to wait to join, or 0 while they fly;
@@ -448,6 +456,7 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
 
   if (!Cg_IsFlying()) {
     module.flying = false;
+    module.look = Vec3_Zero();
     return;
   }
 
@@ -478,6 +487,16 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     return;
   }
 
+  const ClientAnalogState *analog = &cgi.client->analog;
+
+  // a stick's axes fly the aircraft, so the mouse turns the pilot's head, to look about
+  if (analog->bound[ANALOG_PITCH] && analog->bound[ANALOG_ROLL]) {
+    module.look.x = Clampf(module.look.x + delta.x, -CG_LOOK_PITCH, CG_LOOK_PITCH);
+    module.look.y = fmodf(module.look.y + delta.y + 540.f, 360.f) - 180.f;
+  } else {
+    module.look = Vec3_Zero();
+  }
+
   const float range = Maxf(1.f, cg_stickRange->value);
   controls->elevator = Clampf(controls->elevator - delta.x / range, -1.f, 1.f);
   controls->aileron = Clampf(controls->aileron - delta.y / range, -1.f, 1.f);
@@ -488,8 +507,6 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     controls->elevator *= ease;
     controls->aileron *= ease;
   }
-
-  const ClientAnalogState *analog = &cgi.client->analog;
 
   if (analog->bound[ANALOG_PITCH]) {
     controls->elevator = Clampf(analog->value[ANALOG_PITCH], -1.f, 1.f);
@@ -1782,8 +1799,8 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
   cgi.client->thirdPerson = true;
 
   // the common camera's turn about its subject, in degrees, turns the chase about our aircraft
-  cgi.view->angles = Vec3_ClampEuler(MakeVec3(module.attitude.x + cg_thirdPersonPitch->value,
-                                              module.attitude.y + cg_thirdPersonYaw->value,
+  cgi.view->angles = Vec3_ClampEuler(MakeVec3(module.attitude.x + cg_thirdPersonPitch->value + module.look.x,
+                                              module.attitude.y + cg_thirdPersonYaw->value + module.look.y,
                                               module.attitude.z));
   Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
 
@@ -1808,6 +1825,32 @@ static void Cg_PredictionDidComplete_Aces(const PMove *pm) {
 }
 
 /**
+ * @brief Turns the cockpit view by the pilot's head, as the mouse has turned it: it yaws about the
+ * aircraft's up, then pitches about its turned right, as Cg_ApplyHeadPose turns it by the tracker.
+ */
+static void Cg_LookAbout(void) {
+
+  if (Vec3_Equal(module.look, Vec3_Zero())) {
+    return;
+  }
+
+  Vec3 forward = cgi.view->forward, right = cgi.view->right, up = cgi.view->up;
+
+  const float yaw = Radians(module.look.y);
+  forward = Cg_RotateVector(forward, up, yaw);
+  right = Cg_RotateVector(right, up, yaw);
+
+  const float pitch = Radians(module.look.x);
+  forward = Cg_RotateVector(forward, right, pitch);
+  up = Cg_RotateVector(up, right, pitch);
+
+  cgi.view->forward = forward;
+  cgi.view->right = right;
+  cgi.view->up = up;
+  cgi.view->angles = Cg_AnglesForAxes(forward, right, up);
+}
+
+/**
  * @brief The head turns and moves within the cockpit, a unit being a metre; the chase camera holds
  * still.
  */
@@ -1819,6 +1862,7 @@ static void Cg_UpdateHeadPose_Aces(const PlayerState *ps) {
   }
 
   if (!cgi.client->thirdPerson) {
+    Cg_LookAbout();
     Cg_ApplyHeadPose(1.f);
   }
 }

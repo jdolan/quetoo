@@ -35,6 +35,8 @@ typedef struct {
   float bob;
 } CGameView;
 
+Vec3 Cg_RotateVector(const Vec3 v, const Vec3 axis, float radians);
+Vec3 Cg_AnglesForAxes(const Vec3 forward, const Vec3 right, const Vec3 up);
 void Cg_ApplyHeadPose(float unitsPerMetre);
 
 extern CGameView cgameView;
