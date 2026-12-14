@@ -8,22 +8,44 @@ their edges exactly. Every face but the top is caulk.
 `--sky-box CEILING` encloses the terrain in sky: walls around it from the base to the ceiling, and a
 ceiling above. The map's `block_size` is chosen so that quemap splits it into few enough blocks.
 `Terrain.z` gives the surface's height at any point, on the same triangles as the brushes.
+
+`--water IMAGE` lays sheets of water on the ground where an image's blue channel is high, as a terrain map's
+is for rivers: thin convex brushes, each a piece of a rectangle of water on one terrain triangle, lying on
+the triangle's plane a little above it. The terrain's cells cannot hold a river's channel, so the water lies
+on the ground instead. The texture's material makes the brushes water; they are plain brushes here.
 """
 
 import argparse
 import sys
-from bisect import bisect_right
+import re
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
+from fractions import Fraction
 from math import floor
 
-from mapfile import SCALE, SKY, Brush, Entity, Face, MapError, block_size, box_brush, cross3, dot3, face_line, \
-  load_image, sub3, write_map
+from mapfile import SCALE, SKY, Brush, Entity, Face, MapError, axial_axes, block_size, box_brush, cross3, dot3, \
+  face_line, fmt, load_image, sub3, write_map
 
 # how far the terrain's base lies below the bottom of its height range, unless it is given
 DEPTH = 64
 
 # the thickness of the sky box's walls and ceiling
 WALL = 64
+
+
+# a unit is a metre here and about an inch in Quetoo, so a water texture of 256 pixels spans 6.5 m, as it
+# does in Quetoo, and its material's stage scales keep their meaning
+WATER_SCALE = 1 / 39.37
+
+# the water's top lies above the ground so that the two never z-fight, and its bottom lies well inside the
+# ground so that no gap shows under a sheet's edge
+WATER_OFFSET = 0.05
+WATER_DEPTH = 1.0
+
+# quemap subtracts the ground from the water, which leaves a slab as thick as the offset, and warns of
+# any brush under a volume of 0.125; a piece whose slab would be under twice that is a sliver at a
+# triangle's corner, and is dropped
+WATER_MIN_VOLUME = 0.25
 
 
 class TerrainError(ValueError):
@@ -47,17 +69,18 @@ class Terrain:
   def corner(self, i: int, j: int) -> tuple:
     return (self.xs[i], self.ys[j], self.zs[j][i])
 
+  def cell_triangles(self, i: int, j: int):
+    """A cell's two surface triangles, as their corners counterclockwise seen from above."""
+    sw, se, nw, ne = self.corner(i, j), self.corner(i + 1, j), self.corner(i, j + 1), self.corner(i + 1, j + 1)
+    if self.flip[j][i]:
+      return (sw, se, nw), (se, ne, nw)
+    return (sw, se, ne), (sw, ne, nw)
+
   def triangles(self):
     """Every surface triangle, as its corners counterclockwise seen from above."""
     for j in range(len(self.ys) - 1):
       for i in range(len(self.xs) - 1):
-        sw, se, nw, ne = self.corner(i, j), self.corner(i + 1, j), self.corner(i, j + 1), self.corner(i + 1, j + 1)
-        if self.flip[j][i]:
-          yield sw, se, nw
-          yield se, ne, nw
-        else:
-          yield sw, se, ne
-          yield sw, ne, nw
+        yield from self.cell_triangles(i, j)
 
   def z(self, x: float, y: float) -> float:
     """The surface's height at (x, y), on the triangles that the brushes' tops lie on."""
@@ -170,6 +193,155 @@ def terrain_brushes(terrain: Terrain, texture: str, scale: float = SCALE, span=N
   return [prism(t, terrain.base, texture, axes) for t in terrain.triangles()]
 
 
+def water_runs(path: str, threshold: float):
+  """The runs of water in an image's blue channel, and the image's width and height.
+
+  Water is where the channel exceeds `threshold`, from 0 to 1. A run is (row, first column, last column),
+  the top row first.
+  """
+  try:
+    from PIL import Image
+  except ImportError:
+    raise MapError(f"reading {path} needs Pillow, which is not installed: pip install pillow") from None
+  try:
+    image = Image.open(path)
+    image.load()
+  except (OSError, Image.DecompressionBombError) as e:
+    raise MapError(f"cannot read image {path}: {e}") from e
+  w, h = image.size
+  if w < 2 or h < 2:
+    raise TerrainError(f"the water image {path} must be at least 2 pixels each way")
+  blue = image.convert("RGB").getchannel("B").point(lambda v: 1 if v / 255 > threshold else 0).tobytes()
+  runs = []
+  for row in range(h):
+    for m in re.finditer(b"\x01+", blue[row * w:(row + 1) * w]):
+      runs.append((row, m.start(), m.end() - 1))
+  return runs, w, h
+
+
+def water_rectangles(terrain: Terrain, runs, w: int, h: int) -> list:
+  """The rectangles of water, as integer (x0, y0, x1, y1), from the runs of an image whose corner pixels'
+  centers lie on the terrain's corners.
+
+  A run covers its pixels' whole cells, and its edges are rounded to whole units the same way for every
+  row that shares them, so that rows meet exactly. Consecutive rows whose runs span the same x make one
+  rectangle, which a river running straight along an axis needs.
+  """
+  x0, y1 = terrain.xs[0], terrain.ys[-1]
+  sx, sy = (terrain.xs[-1] - x0) / (w - 1), (y1 - terrain.ys[0]) / (h - 1)
+  east = lambda column: floor(x0 + (column - 0.5) * sx + 0.5)
+  north = lambda row: floor(y1 - (row - 0.5) * sy + 0.5)
+
+  rows = {}
+  for row, first, last in runs:
+    rows.setdefault(row, set()).add((east(first), east(last + 1)))
+
+  # each open rectangle is [x0, y0, x1, y1, the last row it covers]
+  rectangles, open_ = [], {}
+  for row in sorted(rows):
+    for span in [span for span, rect in open_.items() if rect[4] != row - 1 or span not in rows[row]]:
+      rectangles.append(open_.pop(span)[:4])
+    for span in sorted(rows[row]):
+      if span in open_:
+        open_[span][1], open_[span][4] = north(row + 1), row
+      else:
+        open_[span] = [span[0], north(row + 1), span[1], north(row), row]
+  rectangles.extend(rect[:4] for rect in open_.values())
+  return [tuple(r) for r in rectangles]
+
+
+def clip_polygon(polygon, line):
+  """Clips a convex polygon to the left of `line`, Sutherland-Hodgman, exactly.
+
+  The polygon is a list of (point, edge), the edge running from its point to the next, identified by the
+  integer line it lies on, (p, q). `line` is the same, and keeps the polygon on its left, as the terrain's
+  triangles are counterclockwise. The clip's own edge takes `line` for its identity, so every edge of the
+  result still says which line a vertical face stands on.
+  """
+  (px, py), (qx, qy) = line
+  side = lambda v: (qx - px) * (v[1] - py) - (qy - py) * (v[0] - px)
+  out = []
+  for k, (v, edge) in enumerate(polygon):
+    w = polygon[(k + 1) % len(polygon)][0]
+    s, e = side(v), side(w)
+    cut = None
+    if (s > 0 > e) or (s < 0 < e):
+      t = Fraction(s) / (s - e)
+      cut = (v[0] + t * (w[0] - v[0]), v[1] + t * (w[1] - v[1]))
+    if s >= 0:
+      # a polygon that leaves the line's side runs along the line from there, even from a corner on it
+      out.append((v, line if e < 0 and s == 0 else edge))
+    if cut is not None:
+      out.append((cut, line if s > 0 else edge))
+  return out
+
+
+def water_brush(triangle, polygon, texture: str, scale: float, offset: Fraction, depth: Fraction) -> Brush:
+  """The brush of a convex `polygon` on a terrain triangle.
+
+  Every face is a plane. The vertical ones pass through the integer lines the polygon's edges lie on, so
+  that two brushes that meet at a triangle's edge, or at a rectangle's, share it exactly. The top is the
+  triangle's plane raised by `offset`, and the bottom is `depth` below the top, parallel to it; the brush's
+  points are wherever its planes meet.
+  """
+  a, b, c = triangle
+  n = cross3(sub3(b, a), sub3(c, a))
+  axes = "[ 1 0 0 0 ] [ 0 -1 0 0 ]"
+
+  def face(points, axes):
+    triple = " ".join("( " + " ".join(fmt(float(v)) for v in p) + " )" for p in points)
+    return f"{triple} {texture} {axes} 0 {fmt(scale)} {fmt(scale)}"
+
+  raised = lambda dz: [(p[0], p[1], p[2] + dz) for p in (a, b, c)]
+  top, under = raised(offset), raised(offset - depth)
+  lines = [face((top[0], top[2], top[1]), axes), face(under, axes)]
+  for _, ((px, py), (qx, qy)) in polygon:
+    u, v = axial_axes((qy - py, px - qx, 0))
+    lines.append(face(((px, py, 0), (qx, qy, 0), (px, py, -1)), f"[ {u} 0 ] [ {v} 0 ]"))
+
+  over = [(x, y, Fraction(dot3(n, a) - n[0] * x - n[1] * y, n[2]) + offset) for (x, y), _ in polygon]
+  return Brush(lines, over + [(x, y, z - depth) for x, y, z in over], [])
+
+
+def water_brushes(terrain: Terrain, rectangles, texture: str, scale: float = WATER_SCALE,
+                  offset: float = WATER_OFFSET, depth: float = WATER_DEPTH) -> list:
+  """The brushes of the water: each rectangle, split among the terrain triangles it covers and clipped to
+  each, so that the pieces tile it, however its pixels fall among the triangles.
+
+  A rectangle is (x0, y0, x1, y1) in whole units. A piece under WATER_MIN_VOLUME, as a slab `offset` thick, is dropped.
+  """
+  if not texture:
+    raise TerrainError("the water needs a texture")
+  if scale <= 0:
+    raise TerrainError("the water's texture scale must be positive")
+  if offset <= 0 or depth <= 0:
+    raise TerrainError("the water's offset and depth must be positive")
+  offset, depth = Fraction(offset).limit_denominator(10 ** 6), Fraction(depth).limit_denominator(10 ** 6)
+
+  xs, ys = terrain.xs, terrain.ys
+  brushes = []
+  for x0, y0, x1, y1 in rectangles:
+    sw, se, ne, nw = (x0, y0), (x1, y0), (x1, y1), (x0, y1)
+    rectangle = [((Fraction(x), Fraction(y)), (p, q)) for (x, y), p, q in
+                 ((sw, sw, se), (se, se, ne), (ne, ne, nw), (nw, nw, sw))]
+    for j in range(max(0, bisect_right(ys, y0) - 1), min(len(ys) - 1, bisect_left(ys, y1))):
+      for i in range(max(0, bisect_right(xs, x0) - 1), min(len(xs) - 1, bisect_left(xs, x1))):
+        for triangle in terrain.cell_triangles(i, j):
+          polygon = rectangle
+          for k in range(3):
+            p, q = triangle[k], triangle[(k + 1) % 3]
+            polygon = clip_polygon(polygon, ((p[0], p[1]), (q[0], q[1])))
+            if len(polygon) < 3:
+              break
+          if len(polygon) < 3:
+            continue
+          vs = [v for v, _ in polygon]
+          area = sum(v[0] * w[1] - w[0] * v[1] for v, w in zip(vs, vs[1:] + vs[:1])) / 2
+          if area * offset >= WATER_MIN_VOLUME:
+            brushes.append(water_brush(triangle, polygon, texture, scale, offset, depth))
+  return brushes
+
+
 def sky_box(terrain: Terrain, ceiling: int, wall: int = WALL) -> list:
   """The lines of the sky brushes around the terrain: four walls from its base, and a ceiling over them."""
   x0, x1, y0, y1, z0 = terrain.xs[0], terrain.xs[-1], terrain.ys[0], terrain.ys[-1], terrain.base
@@ -188,9 +360,11 @@ def sky_box(terrain: Terrain, ceiling: int, wall: int = WALL) -> list:
 
 
 def terrain_map(terrain: Terrain, texture: str, scale: float, ceiling: int = None, wall: int = WALL,
-                keys=(), span=None) -> list:
-  """The map: a worldspawn with `keys`, the terrain's brushes, the sky box if there is a ceiling, and a
-  `block_size` for its bounds, unless `keys` gives one."""
+                keys=(), span=None, water=()) -> list:
+  """The map: a worldspawn with `keys`, the terrain's brushes, the sky box if there is a ceiling, then
+  the `water` brushes, and a `block_size` for its bounds, unless `keys` gives one.
+
+  The water comes last so that it leaves the others as they are."""
   brushes = [brush.lines for brush in terrain_brushes(terrain, texture, scale, span)]
   x0, x1, y0, y1 = terrain.xs[0], terrain.xs[-1], terrain.ys[0], terrain.ys[-1]
   mins = (x0, y0, terrain.base)
@@ -198,6 +372,7 @@ def terrain_map(terrain: Terrain, texture: str, scale: float, ceiling: int = Non
   if ceiling is not None:
     brushes += sky_box(terrain, ceiling, wall)
     mins, maxs = (x0 - wall, y0 - wall, terrain.base), (x1 + wall, y1 + wall, ceiling + wall)
+  brushes += [brush.lines for brush in water]
 
   worldspawn = Entity({"classname": "worldspawn"}, brushes)
   for key, value in keys:
@@ -209,7 +384,7 @@ def terrain_map(terrain: Terrain, texture: str, scale: float, ceiling: int = Non
 
 
 EPILOG = ("The heightmap covers --size, with its top row to +Y. Each grid cell is two triangular prisms; every "
-          "face but the top is caulk. Reading the heightmap needs Pillow.")
+          "face but the top is caulk. --water adds sheets of water on the ground. Reading the heightmap needs Pillow.")
 
 
 def add_arguments(p):
@@ -227,6 +402,17 @@ def add_arguments(p):
   p.add_argument("--sky-box", type=int, metavar="CEILING",
                  help="enclose the terrain in sky walls from its base, under a sky ceiling at this z")
   p.add_argument("--wall", type=int, default=WALL, help=f"the sky box's thickness (default {WALL})")
+  p.add_argument("--water", metavar="IMAGE",
+                 help="lay water on the ground wherever this image's blue channel exceeds --water-threshold, as a "
+                      "terrain map's does for rivers; it covers --size as the heightmap does")
+  p.add_argument("--water-texture", help="the texture of every face of the water, a material that makes it water")
+  p.add_argument("--water-texture-scale", type=float, default=WATER_SCALE,
+                 help=f"the water texture's scale (default {WATER_SCALE:.4f}, so that 256 pixels span 6.5 m)")
+  p.add_argument("--water-threshold", type=float, default=0.5, help="the blue, from 0 to 1, above which there is water (default 0.5)")
+  p.add_argument("--water-offset", type=float, default=WATER_OFFSET,
+                 help=f"how far the water's top lies above the ground (default {WATER_OFFSET})")
+  p.add_argument("--water-depth", type=float, default=WATER_DEPTH,
+                 help=f"how far the water's bottom lies below its top (default {WATER_DEPTH})")
   p.add_argument("--key", nargs=2, action="append", default=[], metavar=("KEY", "VALUE"),
                  help="a worldspawn key, such as message, sky or fog_far; repeatable")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
@@ -236,9 +422,20 @@ def run(args) -> int:
   try:
     if args.texture_scale is not None and args.texture_span:
       raise TerrainError("a texture either tiles at a --texture-scale or spans the terrain, not both")
+    if args.water_texture and not args.water:
+      raise TerrainError("--water-texture needs --water, the image that says where the water lies")
+    if args.water and not args.water_texture:
+      raise TerrainError("--water needs a --water-texture")
     terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base)
     scale = SCALE if args.texture_scale is None else args.texture_scale
-    entities = terrain_map(terrain, args.texture, scale, args.sky_box, args.wall, args.key, args.texture_span)
+    water = []
+    if args.water:
+      if not 0 <= args.water_threshold < 1:
+        raise TerrainError("the water's threshold must be from 0 up to 1")
+      runs, w, h = water_runs(args.water, args.water_threshold)
+      water = water_brushes(terrain, water_rectangles(terrain, runs, w, h), args.water_texture,
+                            args.water_texture_scale, args.water_offset, args.water_depth)
+    entities = terrain_map(terrain, args.texture, scale, args.sky_box, args.wall, args.key, args.texture_span, water)
     write_map(entities, args.output)
   except (TerrainError, MapError, OSError) as e:
     print(f"terrainfu brushes: {e}", file=sys.stderr)
@@ -247,7 +444,7 @@ def run(args) -> int:
   heights = [z for row in terrain.zs for z in row]
   print(f"terrainfu brushes: {len(terrain.xs) - 1} x {len(terrain.ys) - 1} cells of about "
         f"{args.size[0] / (len(terrain.xs) - 1):g} x {args.size[1] / (len(terrain.ys) - 1):g} units, "
-        f"{len(entities[0].brushes)} brushes, z {min(heights)} to {max(heights)} over a base at {terrain.base}, "
+        f"{len(entities[0].brushes)} brushes{f' ({len(water)} of them water)' if water else ''}, z {min(heights)} to {max(heights)} over a base at {terrain.base}, "
         f"block_size {entities[0].keys['block_size']}", file=sys.stderr)
   return 0
 

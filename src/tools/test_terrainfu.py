@@ -1,15 +1,18 @@
 import contextlib
 import io
 import math
+import re
 import tempfile
 import unittest
+from bisect import bisect_right
 from fractions import Fraction
 from pathlib import Path
 
 import mapfile
 import terrainfu
 import terrainfu.heights
-from terrainfu.brushes import TerrainError, build_terrain, sky_box, terrain_brushes, terrain_map
+from terrainfu.brushes import TerrainError, build_terrain, sky_box, terrain_brushes, terrain_map, water_brushes, \
+  water_rectangles, water_runs
 from test_brushfu import brush_vertices, cross, dot, parse_planes, sub, volume
 
 try:
@@ -186,6 +189,183 @@ class BrushesTest(unittest.TestCase):
       self.assertIn(f"{TEXTURE} [ 1 0 0 32 ] [ 0 -1 0 32 ] 0 4 4", Path(path).read_text())
       self.assertEqual(terrainfu.main(args + ["--sky-box", "10", "-o", path]), 1)
       self.assertEqual(terrainfu.main(["brushes", str(Path(d) / "missing.png")] + args[2:] + ["-o", path]), 1)
+
+
+NUMBER = r"(-?\d+(?:\.\d+)?)"
+POINT = r"\(\s*" + r"\s+".join([NUMBER] * 3) + r"\s*\)"
+WATER_FACE = re.compile(r"\s*".join([POINT] * 3))
+
+
+def water_planes(lines):
+  """The exact planes of a water brush's face lines, whose points are decimals."""
+  planes = []
+  for line in lines:
+    v = [Fraction(c) for c in WATER_FACE.match(line).groups()]
+    a, b, c = tuple(v[0:3]), tuple(v[3:6]), tuple(v[6:9])
+    n = cross(sub(c, a), sub(b, a))
+    planes.append((n, dot(n, a)))
+  return planes
+
+
+@unittest.skipUnless(Image, "Pillow is not installed")
+class WaterTest(unittest.TestCase):
+  OFFSET = Fraction(1, 20)
+
+  @classmethod
+  def setUpClass(cls):
+    # the images are 101 by 61 pixels, 10 m apart, over a 1000 by 600 terrain
+    cls.terrain = build_terrain(hills, (1000, 600), 96, (-40, 200))
+    cls.dir = tempfile.TemporaryDirectory()
+    # a river running west to east, a slanting one whose banks step across the triangles' diagonals, and a pond
+    cls.wet = {"straight": lambda c, r: 27 <= r <= 31,
+               "slanting": lambda c, r: abs(r - (5 + c // 2)) <= 1,
+               "pond": lambda c, r: (c - 50) ** 2 + (r - 30) ** 2 <= 100}
+    cls.paths = {}
+    for name, wet in cls.wet.items():
+      image = Image.new("RGB", (101, 61))
+      # red everywhere and green in the dry, so that only blue says where the water is
+      image.putdata([(255, 0, 255) if wet(c, r) else (255, 255, 0) for r in range(61) for c in range(101)])
+      cls.paths[name] = str(Path(cls.dir.name) / f"{name}.png")
+      image.save(cls.paths[name])
+
+  @classmethod
+  def tearDownClass(cls):
+    cls.dir.cleanup()
+
+  def brushes(self, name, **kwargs):
+    runs, w, h = water_runs(self.paths[name], 0.5)
+    return water_brushes(self.terrain, water_rectangles(self.terrain, runs, w, h), "aces/water", **kwargs)
+
+  def test_water_is_where_the_blue_exceeds_the_threshold(self):
+    runs, w, h = water_runs(self.paths["straight"], 0.5)
+    self.assertEqual((w, h), (101, 61))
+    self.assertEqual(runs, [(r, 0, 100) for r in range(27, 32)])
+    self.assertEqual(len(water_runs(self.paths["straight"], 0.99)[0]), 5)
+    self.assertEqual(water_runs(self.paths["straight"], 1.0)[0], [])
+    pond = sum(1 for r in range(61) for c in range(101) if self.wet["pond"](c, r))
+    self.assertEqual(sum(b - a + 1 for _, a, b in water_runs(self.paths["pond"], 0.5)[0]), pond)
+
+  def test_rows_of_the_same_span_are_one_rectangle(self):
+    runs, w, h = water_runs(self.paths["straight"], 0.5)
+    self.assertEqual(len(water_rectangles(self.terrain, runs, w, h)), 1)
+    runs, w, h = water_runs(self.paths["slanting"], 0.5)
+    self.assertGreater(len(water_rectangles(self.terrain, runs, w, h)), 10)
+
+  def test_water_brushes_are_convex_and_whole(self):
+    for name in self.paths:
+      brushes = self.brushes(name)
+      self.assertGreater(len(brushes), 0)
+      for brush in brushes:
+        planes = water_planes(brush.lines)
+        corners = brush_vertices(planes)
+        # every plane bounds the brush, and its corners are the ones the polygon says
+        self.assertEqual(corners, set(brush.points), brush.lines)
+        self.assertEqual(len(corners), 2 * (len(planes) - 2))
+        for n, d in planes:
+          self.assertGreaterEqual(sum(1 for p in corners if dot(n, p) == d), 3, brush.lines)
+        self.assertTrue(all("aces/water " in line for line in brush.lines))
+
+  def test_each_top_lies_on_its_triangle_raised_by_the_offset(self):
+    triangles = list(self.terrain.triangles())
+    for name in ("slanting", "pond"):
+      for brush in self.brushes(name):
+        top = brush.points[:len(brush.points) // 2]
+        x, y = sum(p[0] for p in top) / len(top), sum(p[1] for p in top) / len(top)
+        a, b, c = next(t for t in triangles if contains(t, x, y))
+        for px, py, pz in top:
+          self.assertEqual(pz, plane_z((a, b, c), px, py) + self.OFFSET)
+        (n, _), (bn, _) = water_planes(brush.lines)[:2]
+        # the top is parallel to the triangle and faces up; the bottom is parallel and faces down
+        self.assertEqual(cross(n, cross(sub(b, a), sub(c, a))), (0, 0, 0))
+        self.assertEqual(cross(bn, n), (0, 0, 0))
+        self.assertGreater(n[2], 0)
+        self.assertLess(bn[2], 0)
+
+  def test_the_bottom_lies_a_depth_below_the_top(self):
+    for brush in self.brushes("pond", depth=2, offset=0.25):
+      half = len(brush.points) // 2
+      top, bottom = brush.points[:half], brush.points[half:]
+      self.assertEqual([p[:2] for p in top], [p[:2] for p in bottom])
+      self.assertEqual({t[2] - b[2] for t, b in zip(top, bottom)}, {2})
+
+  def covering(self, brushes, x, y):
+    """How many brushes hold the point (x, y), halfway up the sheet of water there."""
+    p = (x, y, Fraction(self.terrain.z(float(x), float(y))) + self.OFFSET / 2)
+    # only the brushes whose corners' extent holds it can: the exact test is slow
+    near = [b for b in brushes if min(c[0] for c in b.points) <= x <= max(c[0] for c in b.points)
+            and min(c[1] for c in b.points) <= y <= max(c[1] for c in b.points)]
+    return sum(1 for b in near if all(dot(n, p) < d for n, d in water_planes(b.lines)))
+
+  def test_a_river_has_no_gaps_and_no_overlaps_across_triangle_edges(self):
+    xs, ys = self.terrain.xs, self.terrain.ys
+    for name, wet in self.wet.items():
+      brushes = self.brushes(name)
+      cells = set()
+      for row in range(61):
+        for column in range(101):
+          # a little off the pixel's center, so that no sample lies on a triangle's edge
+          x, y = Fraction(-500 + 10 * column) + Fraction(37, 100), Fraction(300 - 10 * row) - Fraction(21, 100)
+          if x > 500 or y < -300:
+            continue
+          held = self.covering(brushes, x, y)
+          self.assertEqual(held, 1 if wet(column, row) else 0, (name, column, row))
+          if held:
+            cells.add((bisect_right(xs, x), bisect_right(ys, y)))
+      self.assertGreater(len(cells), 5, name)
+
+  def test_water_stays_over_the_terrain(self):
+    for brush in self.brushes("straight"):
+      self.assertGreaterEqual(min(p[0] for p in brush.points), -500)
+      self.assertLessEqual(max(p[0] for p in brush.points), 500)
+
+  def test_rejects_bad_water(self):
+    for kwargs in ({"offset": 0}, {"depth": 0}, {"scale": 0}):
+      with self.assertRaises(TerrainError):
+        self.brushes("pond", **kwargs)
+    with self.assertRaises(TerrainError):
+      water_brushes(self.terrain, [(0, 0, 10, 10)], "")
+
+  def run_main(self, d, *extra, name="out.map"):
+    heightmap, path = str(Path(d) / "heights.png"), str(Path(d) / name)
+    Image.frombytes("L", (4, 4), bytes(range(0, 256, 16))).save(heightmap)
+    args = ["brushes", heightmap, "--size", "256", "256", "--cell", "64", "--z-range", "0", "64", "--texture", TEXTURE,
+            "--sky-box", "512", "-o", path]
+    with contextlib.redirect_stderr(io.StringIO()):
+      return terrainfu.main(args + list(extra)), path
+
+  def test_no_water_without_water(self):
+    with tempfile.TemporaryDirectory() as d:
+      code, path = self.run_main(d)
+      self.assertEqual(code, 0)
+      self.assertNotIn("aces/water", Path(path).read_text())
+
+  def test_water_is_added_to_the_terrain_which_is_left_as_it_was(self):
+    with tempfile.TemporaryDirectory() as d:
+      code, without = self.run_main(d)
+      self.assertEqual(code, 0)
+      image = str(Path(d) / "water.png")
+      Image.new("RGB", (16, 16), (0, 0, 255)).save(image)
+      code, with_ = self.run_main(d, "--water", image, "--water-texture", "aces/water", name="water.map")
+      self.assertEqual(code, 0)
+      before, after = mapfile.read_map(without)[0], mapfile.read_map(with_)[0]
+      self.assertEqual(after.keys, before.keys)
+      self.assertEqual(after.brushes[:len(before.brushes)], before.brushes)
+      added = after.brushes[len(before.brushes):]
+      self.assertGreater(len(added), 0)
+      self.assertTrue(all("aces/water" in line for brush in added for line in brush))
+      # byte for byte: the file without water is the start of the file with it, up to the worldspawn's end
+      text = Path(without).read_text()
+      self.assertTrue(Path(with_).read_text().startswith(text[:text.rindex("}\n", 0, text.rindex("}\n"))]))
+
+  def test_water_options_need_each_other_and_sense(self):
+    with tempfile.TemporaryDirectory() as d:
+      image = str(Path(d) / "water.png")
+      Image.new("RGB", (4, 4), (0, 0, 255)).save(image)
+      self.assertEqual(self.run_main(d, "--water", image)[0], 1)
+      self.assertEqual(self.run_main(d, "--water-texture", "aces/water")[0], 1)
+      self.assertEqual(self.run_main(d, "--water", image, "--water-texture", "aces/water", "--water-offset", "0")[0], 1)
+      self.assertEqual(self.run_main(d, "--water", image, "--water-texture", "aces/water", "--water-threshold", "1")[0], 1)
+      self.assertEqual(self.run_main(d, "--water", str(Path(d) / "missing.png"), "--water-texture", "aces/water")[0], 1)
 
 
 class UsageTest(unittest.TestCase):

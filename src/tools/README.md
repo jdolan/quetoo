@@ -213,6 +213,12 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--texture`, `--texture-scale` | required, 0.25 | texture the top, projected straight down |
 | `--texture-span WIDTH HEIGHT` | none | stretch one copy of the texture, of this size in pixels, over the whole terrain, instead of tiling it |
 | `--sky-box CEILING` | none | enclose the terrain in sky, under a ceiling at this z |
+| `--water IMAGE` | none | lay water on the ground where the image's blue channel exceeds `--water-threshold`, as a terrain map's does for rivers |
+| `--water-texture` | required with `--water` | the texture of every water face, a material whose `contents "water"` makes it water |
+| `--water-texture-scale` | 1 / 39.37 | the water texture's scale, so that 256 pixels span 6.5 m in a world of metres, as they do in Quetoo |
+| `--water-threshold` | 0.5 | the blue, from 0 to 1, above which there is water |
+| `--water-offset` | 0.05 | how far the water's top lies above the ground |
+| `--water-depth` | 1 | how far the water's bottom lies below its top |
 | `--wall` | 64 | the sky box's thickness |
 | `--key KEY VALUE` | none | a worldspawn key, such as `message`, `sky`, `ambient` or `fog_far`; repeatable |
 
@@ -231,11 +237,24 @@ bounds, unless `--key block_size` gives one. Keep the box inside about `±8176` 
 that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
-(0x20000): a 16 km square fits at most 90 by 90 cells, of about 180 units.
+(0x40000): a 16 km square fits at most 128 by 128 cells, of about 130 units, before `MAX_BSP_BRUSHES` (0x8000)
+runs out too. The water of cappy's rivers and pond adds about 1,700 brushes and 14,000 sides.
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
 heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
 heightmap, as `terrainfu ground` paints one, lies on the ground exactly.
+
+`--water` reads the image as the heightmap is read, its corner pixels' centers on the terrain's corners.
+The pixels above the threshold become rectangles, one per run in a pixel row, and rows with the same run
+are one. Each rectangle is cut to every terrain triangle it covers (Sutherland-Hodgman, exactly) and each
+piece is a convex brush: its top is the triangle's plane raised by `--water-offset`, its bottom is
+`--water-depth` below that, and its sides are vertical through the rectangle's integer edges and the
+triangle's. The sheet follows the ground with no steps, a piece on each side of a triangle's edge meets
+the other at the same height there, and the bottoms lie inside the terrain's prisms, so no gap shows. Edges
+are rounded to whole units, and a piece whose slab, as thick as the offset, has under 0.25 cubic units (5 square
+units at the default offset) is dropped, since quemap would warn of a microvolume. The water goes in worldspawn after
+the sky box, so the terrain's brushes are the same with and without it. Its brushes count against
+`MAX_BSP_BRUSHES` and `MAX_BSP_BRUSH_SIDES`.
 
 From Python, `build_terrain(load_image(png), ...)` makes a `Terrain`, whose `z(x, y)` is the height
 of the surface on the same triangles as the brushes.
