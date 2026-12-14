@@ -120,11 +120,11 @@ struct materialBlock
     float envmap;
     float fadeNear;
     float fadeFar;
-    float fadeColor;
-    float fadeAlpha;
+    float neutralColor;
+    float neutralAlpha;
 };
 
-constant spvUnsafeArray<float, 8> _336 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float, 8> _362 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -239,11 +239,19 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _40 [
         float2 param_3 = st;
         out.outColor = sampleMaterialStage(param_3, material, textureStage, textureStageSmplr, textureStageNext, textureStageNextSmplr) * in.stageColor;
         float3 param_4 = in.cubemapCoord;
-        float4 _319 = out.outColor;
-        float3 _321 = _319.xyz * (1.0 - hazeFactor(param_4, _40));
-        out.outColor.x = _321.x;
-        out.outColor.y = _321.y;
-        out.outColor.z = _321.z;
+        float haze = hazeFactor(param_4, _40);
+        if (material.neutralColor < 0.0)
+        {
+            float4 _324 = out.outColor;
+            float3 _331 = mix(_324.xyz, _40.fogColor.xyz, float3(haze));
+            out.outColor.x = _331.x;
+            out.outColor.y = _331.y;
+            out.outColor.z = _331.z;
+        }
+        else
+        {
+            out.outColor = mix(float4(float3(material.neutralColor), material.neutralAlpha), out.outColor, float4(1.0 - haze));
+        }
     }
     return out;
 }

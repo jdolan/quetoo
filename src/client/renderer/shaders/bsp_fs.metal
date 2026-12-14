@@ -171,8 +171,8 @@ struct materialBlock
     float envmap;
     float fadeNear;
     float fadeFar;
-    float fadeColor;
-    float fadeAlpha;
+    float neutralColor;
+    float neutralAlpha;
 };
 
 struct voxelLightDataBlock
@@ -213,7 +213,7 @@ struct bspLocalsBlock
 };
 
 constant spvUnsafeArray<float2, 16> _1336 = spvUnsafeArray<float2, 16>({ float2(0.2770744860172271728515625, 0.69514548778533935546875), float2(-0.59327852725982666015625, -0.1203283965587615966796875), float2(0.449474990367889404296875, 0.246909797191619873046875), float2(-0.1460638940334320068359375, -0.5679666996002197265625), float2(0.64004981517791748046875, -0.407194793224334716796875), float2(-0.3631913959980010986328125, 0.79357779026031494140625), float2(0.124885700643062591552734375, -0.897523820400238037109375), float2(-0.7720317840576171875, 0.443845808506011962890625), float2(0.88518059253692626953125, 0.1653372943401336669921875), float2(-0.52380120754241943359375, -0.726029574871063232421875), float2(0.3642682135105133056640625, 0.596805393695831298828125), float2(-0.833170115947723388671875, -0.33283460140228271484375), float2(0.552725970745086669921875, -0.698580920696258544921875), float2(-0.24071229994297027587890625, 0.3153156936168670654296875), float2(0.72694051265716552734375, -0.14306400716304779052734375), float2(-0.64446747303009033203125, 0.64446747303009033203125) });
-constant spvUnsafeArray<float, 8> _3251 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float, 8> _3276 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -1443,35 +1443,44 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _227 
             out.outColor.z = _3159.z;
         }
         float param_17 = fragment0.viewDist;
+        float fog = fogFactor(param_17, _227);
         float3 param_18 = vertex0.modelPosition;
-        float4 _3177 = out.outColor;
-        float3 _3179 = _3177.xyz * ((1.0 - fogFactor(param_17, _227)) * (1.0 - horizonFactor(param_18, _227)));
-        out.outColor.x = _3179.x;
-        out.outColor.y = _3179.y;
-        out.outColor.z = _3179.z;
+        float horizon = horizonFactor(param_18, _227);
+        float fade = 1.0;
         if ((material.flags & 16777216) == 16777216)
         {
-            float fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, fragment0.viewDist);
-            if (material.fadeColor < 0.0)
+            fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, fragment0.viewDist);
+        }
+        if (material.neutralColor < 0.0)
+        {
+            if (fade < 0.5)
             {
-                if (fade < 0.5)
-                {
-                    discard_fragment();
-                }
+                discard_fragment();
             }
-            else
-            {
-                out.outColor = mix(float4(float3(material.fadeColor), material.fadeAlpha), out.outColor, float4(fade));
-            }
+            float4 _3203 = out.outColor;
+            float3 _3210 = mix(_3203.xyz, _227.fogColor.xyz, float3(fog));
+            out.outColor.x = _3210.x;
+            out.outColor.y = _3210.y;
+            out.outColor.z = _3210.z;
+            float4 _3217 = out.outColor;
+            float3 param_19 = vertex0.modelPosition;
+            float3 _3225 = mix(_3217.xyz, skyColor(param_19, _227, textureSky, textureSkySmplr), float3(horizon));
+            out.outColor.x = _3225.x;
+            out.outColor.y = _3225.y;
+            out.outColor.z = _3225.z;
+        }
+        else
+        {
+            out.outColor = mix(float4(float3(material.neutralColor), material.neutralAlpha), out.outColor, float4(((1.0 - fog) * (1.0 - horizon)) * fade));
         }
     }
     if (_227.drawVoxels == 1)
     {
-        float3 param_19 = vertex0.modelPosition;
-        float3 _3235 = voxelHeat(param_19, _227, _771);
-        out.outColor.x = _3235.x;
-        out.outColor.y = _3235.y;
-        out.outColor.z = _3235.z;
+        float3 param_20 = vertex0.modelPosition;
+        float3 _3260 = voxelHeat(param_20, _227, _771);
+        out.outColor.x = _3260.x;
+        out.outColor.y = _3260.y;
+        out.outColor.z = _3260.z;
     }
     return out;
 }

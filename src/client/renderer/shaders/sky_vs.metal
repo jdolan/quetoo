@@ -120,8 +120,8 @@ struct materialBlock
     float envmap;
     float fadeNear;
     float fadeFar;
-    float fadeColor;
-    float fadeAlpha;
+    float neutralColor;
+    float neutralAlpha;
 };
 
 constant spvUnsafeArray<float, 8> _123 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });

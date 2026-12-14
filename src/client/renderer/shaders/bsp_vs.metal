@@ -152,8 +152,8 @@ struct materialBlock
     float envmap;
     float fadeNear;
     float fadeFar;
-    float fadeColor;
-    float fadeAlpha;
+    float neutralColor;
+    float neutralAlpha;
 };
 
 struct Voxels
