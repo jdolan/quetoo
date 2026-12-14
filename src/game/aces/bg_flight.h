@@ -122,21 +122,16 @@
 #define PM_GUN_CONVERGENCE 100.f
 
 /**
- * @brief The time, in milliseconds, in which a spin develops, or in which the rudder against it
- * stops it.
- */
-#define PM_SPIN_TIME 1500
-
-/**
- * @brief Set by the flight model while the wing is stalled: pulled past its stalling angle for
- * longer than it lifts on there, until it is eased well below it. The flags of the walking
- * movement's trick jump and hook, which flight never sets, are reused.
+ * @brief Set by the flight model while the wing is stalled: pulled through the peak of its lift,
+ * until it is eased well below it. The flags of the walking movement's trick jump and hook, which
+ * flight never sets, are reused. This and the spin's are derived from the aircraft's angle of attack
+ * and its rotation, which are the state, for the HUD, the sounds and the bots.
  */
 #define PMF_STALLED (PMF_GAME << 7)
 
 /**
- * @brief Set by the flight model while the stalled aircraft spins, autorotating toward the wing
- * that stalled the deeper, to the right if PMF_SPIN_RIGHT is set.
+ * @brief Set by the flight model while the stalled aircraft spins: its autorotation has taken hold,
+ * toward the wing that stalled the deeper, to the right if PMF_SPIN_RIGHT is set.
  */
 #define PMF_SPINNING (PMF_GAME << 13)
 #define PMF_SPIN_RIGHT (PMF_GAME << 12)
@@ -570,6 +565,12 @@ float Pm_EngineOutput(const PMoveControls *controls, float altitude, float condi
  * where the other draws it.
  */
 void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds);
+
+/**
+ * @brief Throws the aircraft into a developed spin, as when its pilot is killed or its airframe
+ * breaks up: no hand on the stick holds the rudder against it, so it spins in.
+ */
+void Pm_SpinIn(PMoveState *s, bool right);
 
 /**
  * @return The thrust, in newtons, of the propeller driven at the fraction of its engine's rated

@@ -22,6 +22,7 @@
 #include "bg_flight.h"
 #include "bg_pmove_local.h"
 
+
 /**
  * @file
  * @brief Aces flies, and has one movement. A player flies an aircraft, by a flight model that
@@ -114,35 +115,105 @@ PMoveLocals pmoveLocals;
 static PMoveControls flownControls;
 
 /**
- * @brief The rate, per second, at which the nose turns into the airflow, and to the sideslip the
- * rudder holds it at.
+ * @brief How an aircraft turns about each of its axes, which it does as a body with inertia does,
+ * so that it overshoots what it is turned to, and wallows. The rates that the controls and the
+ * airflow ask for are targets, which its angular velocity, kept in its movement's state, approaches
+ * as a second-order system: its angular acceleration is a natural frequency squared times the
+ * error, less a damping of its rate. A damping ratio of 1 is a rate that arrives without
+ * overshoot, as the old movement's did; below it the nose rings, with an overshoot of
+ * exp(-pi z / sqrt(1 - z^2)), 16% at .5 and 37% at .3, at a period of 2 pi / (w sqrt(1 - z^2)).
+ *
+ * To tune it, raise the damping ratios for a stiffer, more modern feel, and lower them for a
+ * soft one that wallows; lower the natural frequencies for a slower, heavier one, and raise them for
+ * a crisper one. The pitch axis is the short period, the nose bobbing against the airflow when
+ * the elevator moves it; the yaw axis is the nose's swing against the airflow, which couples
+ * with the dihedral's roll into a Dutch roll at about the yaw's natural frequency. The roll
+ * is a rate that the ailerons ask for, and approaches it with a time constant of
+ * 1 / (2 z w); it has no angle to ring against of its own, and what shows of it is
+ * the overshoot as the aircraft's yaw and sideslip answer the roll, and the dihedral rolls it
+ * back.
  */
-#define PM_STABILITY 6.f
+#define PM_PITCH_NATURAL 8.f
+#define PM_PITCH_DAMPING .55f
+#define PM_YAW_NATURAL 3.4f
+#define PM_YAW_DAMPING .4f
+#define PM_ROLL_NATURAL 6.f
+#define PM_ROLL_DAMPING .55f
 
 /**
- * @brief The rate, per second, at which the nose turns to the angle of attack the elevator holds
- * it at.
+ * @brief The roll rate, as a share of its rated, that the ailerons ask for when fully over: the dihedral
+ * and the slip that the ailerons make take it back to about the rated rate, after a peak above it.
  */
-#define PM_PITCH_RESPONSE 10.f
+#define PM_AILERON_GAIN 1.12f
 
 /**
- * @brief The angle of attack, a fraction of the stalling angle, at which the elevator, fully back,
- * holds the nose. Past the stalling angle the wing lifts on, to as much more, for PM_STALL_DELAY,
- * and then stalls.
+ * @brief The least share of the airflow that damps a rotation, so that an aircraft that has stopped
+ * flying still stops turning.
+ */
+#define PM_ROTATION_DRAG .25f
+
+/**
+ * @brief How hard the ailerons yaw the nose away from the roll they ask for, in radians per second
+ * squared for each radian per second of that roll, when the wing lifts at its most, and the share of
+ * it that they yaw it at when it lifts nothing: they drag the wing they raise the less, and drag it
+ * most as the wing lifts most, at low speed and high angle of attack. It scales with the roll
+ * rather than the stick so that a slow roller is not rolled back by the slip it makes.
+ */
+#define PM_ADVERSE_YAW 1.7f
+#define PM_ADVERSE_YAW_FLOOR .35f
+
+/**
+ * @brief The rate, per second, at which the nose on the ground turns to the angle of attack that
+ * the elevator holds it at.
+ */
+#define PM_GROUND_PITCH_RESPONSE 10.f
+
+/**
+ * @brief The angle of attack, a fraction of the stalling angle, at which the elevator holds the nose
+ * at most, short of the last of its travel, and the angle at which it holds it fully back, past where
+ * the wing's lift peaks, so that an aircraft pulled hard enough rides over the top of its lift and
+ * stalls. The last of the travel, from PM_ELEVATOR_OVER_START of it, takes the nose over the top.
  */
 #define PM_ELEVATOR_STALL 1.25f
+#define PM_ELEVATOR_OVER 1.5f
+#define PM_ELEVATOR_OVER_START .8f
 
 /**
- * @brief The time, in milliseconds, that a wing pulled past its stalling angle lifts on before it
- * stalls.
+ * @brief The lift curve, as fractions of the stalling angle. Lift is proportional to the angle up
+ * to PM_BUFFET_ONSET, where the wing begins to buffet, and then rounds off to its peak at
+ * PM_LIFT_PEAK, PM_LIFT_OVERSHOOT of the lift that the aircraft's stalling speed is made at, which
+ * is as much as it lifts for a moment, in a snap pull, more than it holds. Beyond the peak
+ * it falls, over PM_STALL_BREAK, to PM_STALLED_LIFT of the stalling speed's. A wing is called stalled from
+ * PM_STALL_ONSET, where its drag and its loss of aileron begin, to PM_STALL_FULL, where it is
+ * fully stalled and autorotates.
  */
-#define PM_STALL_DELAY 400
+#define PM_BUFFET_ONSET .75f
+#define PM_LIFT_PEAK 1.25f
+#define PM_STALL_BREAK .5f
+#define PM_STALLED_LIFT .6f
+#define PM_LIFT_OVERSHOOT 1.15f
+#define PM_STALL_ONSET .9f
+#define PM_STALL_FULL 1.5f
 
 /**
- * @brief The angle of attack, a fraction of the stalling angle, below which a stalled wing flies
- * again.
+ * @brief The depth of the stall, from none to full, at which the flight model calls the wing
+ * stalled, and at which it calls it flying again; the gap is so that the flag does not chatter.
  */
-#define PM_STALL_RECOVERY .8f
+#define PM_STALLED_ON .35f
+#define PM_STALLED_OFF .15f
+
+/**
+ * @brief How hard a wing buffets, in radians per second squared, at its worst, through the band
+ * before its stall, and the distance, in metres, over which its shaking goes through a cycle.
+ */
+#define PM_BUFFET 1.2f
+#define PM_BUFFET_WAVELENGTH 9.f
+
+/**
+ * @brief How hard a wing drops toward the side that is stalling the deeper, in radians per second
+ * squared, as the stall comes on.
+ */
+#define PM_WING_DROP 2.f
 
 /**
  * @brief The rudder, the aileron and the bank, together, that stall one wing deeper than the other,
@@ -162,10 +233,25 @@ static PMoveControls flownControls;
 #define PM_SPIN_ALPHA .7f
 
 /**
- * @brief How many times faster than the rudder can unwind it a spin dies away once its wing flies
- * again, so that it stops quickly but not in one step.
+ * @brief How a spin builds and dies. A stalled wing autorotates: the faster it turns, the harder the
+ * stalled wing is driven round, by PM_SPIN_AUTOROTATION, which is more than 1, so that it feeds on
+ * itself. The rudder, the aileron and the bank that favour it add to the drive, by
+ * PM_SPIN_FAVOUR each, and those against it take away, so that a rudder against it by
+ * (PM_SPIN_AUTOROTATION - 1) / PM_SPIN_FAVOUR, half, unwinds a developed spin. A stalled spin
+ * rate approaches the drive at PM_SPIN_BUILD per second, and a spin whose wing flies again dies away
+ * at PM_SPIN_DECAY per second.
  */
-#define PM_SPIN_DECAY 3
+#define PM_SPIN_AUTOROTATION 2.f
+#define PM_SPIN_FAVOUR 2.f
+#define PM_SPIN_BUILD 1.6f
+#define PM_SPIN_DECAY 4.f
+
+/**
+ * @brief The share of PM_SPIN_RATE at which the aircraft is called spinning, and at which it is
+ * called to have stopped.
+ */
+#define PM_SPINNING_ON .3f
+#define PM_SPINNING_OFF .12f
 
 /**
  * @brief The auto-level's time, in seconds, to roll the wings most of the way level, and its
@@ -175,17 +261,28 @@ static PMoveControls flownControls;
 #define PM_AUTO_LEVEL_CLIMB .15f
 
 /**
- * @brief Pm_FlyToward's time, in seconds, to roll most of the way to the wanted bank; its elevator,
- * as a share of its travel, for each radian the direction lies above the nose; the angles, in
- * radians, from the direction within which it holds the wings level, and beyond which it banks
- * toward it; the angle below the nose within which it pushes rather than rolling inverted to pull;
+ * @brief Pm_FlyToward's time, in seconds, to roll most of the way to the wanted bank, for a slow roller,
+ * and for a fast one, which turns by inertia and wants longer, from PM_FLY_QUICK_FROM degrees per
+ * second of rated roll rate, over PM_FLY_QUICK_RANGE of it; its damping of that roll rate, as a share
+ * of its aileron for each share of its rated roll rate that it rolls at; its rudder, as a share of
+ * its travel, for each radian per second of the roll that its aileron asks for; its elevator, as a share of
+ * its travel, for each radian the direction lies above the nose; the angles, in radians, from the
+ * direction within which it holds the wings level, and beyond which it banks toward it; the bank, in
+ * radians, that it allows for each radian that it is off the direction, so that it can roll out of it
+ * in time; the angle below the nose within which it pushes rather than rolling inverted to pull;
  * the bank, in degrees, of its turn toward a direction behind its wings; and the share of the
  * stalling angle short of which it pulls.
  */
-#define PM_FLY_ROLL .3f
+#define PM_FLY_ROLL .4f
+#define PM_FLY_ROLL_FAST .6f
+#define PM_FLY_QUICK_FROM 25.f
+#define PM_FLY_QUICK_RANGE 90.f
+#define PM_FLY_DAMP_ROLL 1.f
+#define PM_FLY_COORDINATE .35f
 #define PM_FLY_PULL 4.f
 #define PM_FLY_LEVEL .035f
 #define PM_FLY_BANK .17f
+#define PM_FLY_BANK_GAIN 3.f
 #define PM_FLY_INVERT 1.f
 #define PM_FLY_HARD_BANK 70.f
 #define PM_FLY_STALL_MARGIN .85f
@@ -202,7 +299,7 @@ static PMoveControls flownControls;
 /**
  * @brief The rate, per second, at which dihedral rolls a sideslipping wing back up.
  */
-#define PM_DIHEDRAL 1.5f
+#define PM_DIHEDRAL 2.2f
 
 /**
  * @brief The sideslip, in radians, at which the rudder, fully deflected, holds the nose.
@@ -382,6 +479,14 @@ static float Pm_Deadband(float value, float width) {
 }
 
 /**
+ * @return The smooth step from 0 to 1 as `t` goes from 0 to 1, level at both ends.
+ */
+static float Pm_Smoothstep(float t) {
+  t = Clampf01(t);
+  return t * t * (3.f - 2.f * t);
+}
+
+/**
  * @return How much of the stick and the rudder the pilot can work: all of it at full health, and
  * less as they are wounded.
  */
@@ -390,106 +495,72 @@ static float Pm_Pilot(void) {
 }
 
 /**
- * @return How deeply a stalled wing is stalled at the angle of attack: none at all where it flies
- * again, and fully at its stalling angle. Between, its lift and drag pass from a flying wing's to
- * a stalled wing's, so that it neither lurches as it flies again nor loses its lift in one step.
+ * @return How deeply the wing is stalled at the angle of attack: none at all short of PM_STALL_ONSET
+ * of its stalling angle, and fully at PM_STALL_FULL, rising smoothly between, so that it neither
+ * lurches as it stalls nor as it flies again.
  */
 static float Pm_StallDepth(const PMoveAircraft *a, float angle) {
-  return Clampf01((angle - PM_STALL_RECOVERY * a->stallAngle) / ((1.f - PM_STALL_RECOVERY) * a->stallAngle));
+  return Pm_Smoothstep((angle / a->stallAngle - PM_STALL_ONSET) / (PM_STALL_FULL - PM_STALL_ONSET));
 }
 
 /**
- * @return The lift coefficient at the angle of attack. A wing that has not yet stalled lifts in
- * proportion to its angle, past its stalling angle to PM_ELEVATOR_STALL of it. A stalled wing
- * loses much of its lift at its stalling angle, and the rest as the angle grows.
+ * @return The share of the buffet that the wing shakes the aircraft with at the angle of attack:
+ * none while it is well short of the stall, most through the band before and as it stalls, and less
+ * as it is stalled through.
  */
-static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps, bool stalled) {
+static float Pm_BuffetDepth(const PMoveAircraft *a, float angle) {
+  const float x = angle / a->stallAngle;
+  return Pm_Smoothstep((x - PM_BUFFET_ONSET) / (PM_LIFT_PEAK - PM_BUFFET_ONSET))
+       * (1.f - Pm_Smoothstep((x - PM_LIFT_PEAK) / (PM_STALL_FULL + .4f - PM_LIFT_PEAK)));
+}
+
+/**
+ * @return The lift coefficient at the angle of attack, which follows a curve with no corner in it:
+ * the wing lifts in proportion to its angle until the angle at which it begins to buffet, and its lift
+ * rounds off to its peak at about its stalling angle, and then falls away as the flow leaves the wing,
+ * to a little over half. The lift of an aircraft pulled to and through the peak does not stop, but
+ * eases, and is not found again by easing the stick in one step, but as the nose comes down.
+ */
+static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps) {
 
   const float angle = fabsf(alpha);
-  const float extra = flaps * PM_FLAPS_LIFT;
+  const float x = angle / a->stallAngle;
 
-  if (!stalled) {
-    return copysignf(PM_LIFT_SLOPE * Minf(angle, PM_ELEVATOR_STALL * a->stallAngle), alpha) + extra;
+  float lift;
+  if (x <= PM_BUFFET_ONSET) {
+    lift = x;
+  } else if (x <= PM_LIFT_PEAK) {
+
+    // a cubic from the end of the straight line, with its slope, to the peak, level
+    const float width = PM_LIFT_PEAK - PM_BUFFET_ONSET;
+    const float t = (x - PM_BUFFET_ONSET) / width;
+    const float t2 = t * t, t3 = t2 * t;
+    lift = (2.f * t3 - 3.f * t2 + 1.f) * PM_BUFFET_ONSET + (t3 - 2.f * t2 + t) * width + (3.f * t2 - 2.f * t3) * PM_LIFT_OVERSHOOT;
+  } else {
+    lift = Mixf(PM_LIFT_OVERSHOOT, PM_STALLED_LIFT, Pm_Smoothstep((x - PM_LIFT_PEAK) / PM_STALL_BREAK))
+         * cosf(Minf(Maxf(0.f, angle - (PM_LIFT_PEAK + PM_STALL_BREAK) * a->stallAngle), (float) M_PI_2));
   }
-
-  const float flying = PM_LIFT_SLOPE * angle;
-  const float lift = Minf(flying, Maxf(0.f, .6f * a->liftMax * cosf(Maxf(0.f, angle - a->stallAngle))));
 
   const float depth = Pm_StallDepth(a, angle);
-  return copysignf(Mixf(flying, lift, depth), alpha) + Mixf(1.f, .5f, depth) * extra;
+  return copysignf(a->liftMax * lift, alpha) + Mixf(1.f, .5f, depth) * flaps * PM_FLAPS_LIFT;
 }
 
 /**
- * @brief Stalls the wing when it has been pulled past its stalling angle for longer than it lifts
- * on there, and flies it again when eased well below it. A stall with the rudder, the aileron or
- * the bank to one side spins the aircraft, toward the wing the rudder retreats, the aileron lowers,
- * or the bank lowers, which stalls the deeper, as the wing stalls. The spin develops, and the
- * rudder held against it unwinds it, which gives the elevator back the nose. A wing that flies
- * again can not autorotate, so the spin dies away there, and the stall with it. The movement's time
- * counts the wing past its stalling angle, recovering as it is eased below it, then the stall, and
- * then the spin's development.
+ * @brief The spin's rate, which the movement keeps in its state's time: a signed fraction of one and
+ * a half times PM_SPIN_RATE, to the right if it is positive.
  */
-static void Pm_Stall(const PMoveAircraft *a, const PMoveControls *controls, float alpha, float roll) {
+#define PM_SPIN_SCALE (1.5f * PM_SPIN_RATE / INT16_MAX)
 
-  const int32_t msec = pm->cmd.msec;
-  const float angle = fabsf(alpha);
+/**
+ * @return The rate, in radians per second, at which the aircraft spins about its flight path, to
+ * the right if it is positive.
+ */
+static float Pm_SpinRate(void) {
+  return (int16_t) pm->s.time * PM_SPIN_SCALE;
+}
 
-  if (pm->s.flags & PMF_SPINNING) {
-    if (angle < PM_STALL_RECOVERY * a->stallAngle) {
-      pm->s.time = (uint16_t) Maxi(0, pm->s.time - PM_SPIN_DECAY * msec);
-      if (pm->s.time == 0) {
-        pm->s.flags &= ~(PMF_SPINNING | PMF_SPIN_RIGHT | PMF_STALLED);
-      }
-      return;
-    }
-
-    const float direction = (pm->s.flags & PMF_SPIN_RIGHT) ? 1.f : -1.f;
-    const float against = Clampf(-direction * controls->rudder * Pm_Stat(STAT_RUDDER, 1.f) * Pm_Pilot(), 0.f, 1.f);
-
-    // rounded, not truncated, so that a short command with the rudder half over still counts
-    const int32_t time = pm->s.time + (int32_t) lroundf(msec * (1.f - 2.f * against));
-    if (time <= 0) {
-      pm->s.flags &= ~(PMF_SPINNING | PMF_SPIN_RIGHT);
-      pm->s.time = PM_STALL_DELAY;
-    } else {
-      pm->s.time = Mini(time, PM_SPIN_TIME);
-    }
-    return;
-  }
-
-  if (pm->s.flags & PMF_STALLED) {
-    if (angle < PM_STALL_RECOVERY * a->stallAngle) {
-      pm->s.flags &= ~PMF_STALLED;
-      pm->s.time = 0;
-      return;
-    }
-
-    // only a wing stalling spins; one that has stalled, or has stopped spinning, mushes
-    if (pm->s.time >= PM_STALL_DELAY) {
-      return;
-    }
-
-    pm->s.time = Mini(pm->s.time + msec, PM_STALL_DELAY);
-  } else {
-    if (angle > a->stallAngle) {
-      pm->s.time = Mini(pm->s.time + msec, UINT16_MAX);
-      if (pm->s.time >= PM_STALL_DELAY) {
-        pm->s.flags |= PMF_STALLED;
-        pm->s.time = 0;
-      }
-    } else {
-      // the wing recovers from its time past the stalling angle no faster than it spent it, so
-      // that pulsing the stick can not hold it there longer than a steady pull
-      pm->s.time = (uint16_t) Maxi(0, pm->s.time - msec);
-    }
-    return;
-  }
-
-  const float asymmetry = controls->rudder - .5f * controls->aileron + .5f * sinf(Radians(roll));
-  if (fabsf(asymmetry) > PM_SPIN_ASYMMETRY) {
-    pm->s.flags |= PMF_SPINNING | (asymmetry > 0.f ? PMF_SPIN_RIGHT : 0);
-    pm->s.time = 0;
-  }
+static void Pm_SetSpinRate(float rate) {
+  pm->s.time = (uint16_t) (int16_t) lroundf(Clampf(rate / PM_SPIN_SCALE, -INT16_MAX, INT16_MAX));
 }
 
 /**
@@ -698,7 +769,7 @@ static void Pm_AutoLevel(const PMoveAircraft *a, PMoveControls *controls, const 
   const float roll = Degrees(atan2f(-right.z, up.z));
   controls->aileron = Clampf(-roll / (a->rollRate * PM_AUTO_LEVEL_ROLL), -1.f, 1.f);
 
-  const float ceiling = Clampf((PM_STALL_RECOVERY * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
+  const float ceiling = Clampf((PM_BUFFET_ONSET * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
   controls->elevator = Clampf(-pm->s.velocity.z * PM_AUTO_LEVEL_CLIMB, -1.f, ceiling) * Maxf(0.f, up.z);
   controls->rudder = 0.f;
 }
@@ -738,6 +809,13 @@ void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direct
   const float bank = Clampf((offset - PM_FLY_LEVEL) / (PM_FLY_BANK - PM_FLY_LEVEL), 0.f, 1.f);
   float rollError = Mixf(level, toward, bank);
 
+  // it banks no more than the error allows, which it can roll out of by the time that it is on the
+  // direction: an aircraft that turns by inertia, and rolls slowly, swings through it, banked, otherwise
+  if (!below && dx > 0.f) {
+    const float limit = PM_FLY_BANK_GAIN * offset;
+    rollError = Clampf(Radians(roll) + rollError, -limit, limit) - Radians(roll);
+  }
+
   // behind the wings, it turns hard toward the direction's side, or the way it already banks, rather
   // than looping, which a weak aircraft can not fly over the top
   if (dx < 0.f) {
@@ -745,7 +823,10 @@ void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direct
     rollError = Radians(side * PM_FLY_HARD_BANK - roll);
   }
 
-  controls->aileron = Clampf(Degrees(rollError) / (a->rollRate * PM_FLY_ROLL), -1.f, 1.f);
+  // an aircraft that turns by inertia is aimed with its rates as well as its errors, as a pilot leads
+  // it, so that it comes onto the direction rather than swinging through it and back
+  const float quick = Clampf01((a->rollRate - PM_FLY_QUICK_FROM) / PM_FLY_QUICK_RANGE);
+  controls->aileron = Clampf(Degrees(rollError) / (a->rollRate * Mixf(PM_FLY_ROLL, PM_FLY_ROLL_FAST, quick)) - quick * PM_FLY_DAMP_ROLL * s->angularVelocity.z / Radians(a->rollRate), -1.f, 1.f);
 
   // the elevator, short of the stall at the speed, pulls toward the direction as the wings come
   // round to it, and pushes, more gently, for a direction below the nose
@@ -759,7 +840,9 @@ void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direct
   const float aligned = cosf(Clampf(rollError, -(float) M_PI_2, (float) M_PI_2));
   controls->elevator = Clampf(pitchError * PM_FLY_PULL * aligned, -.6f, ceiling);
 
-  controls->rudder = 0.f;
+  // and it coordinates the turn with the rudder, which holds the nose to the roll against the yaw
+  // that the ailerons make
+  controls->rudder = Clampf(PM_FLY_COORDINATE * Radians(a->rollRate) * controls->aileron, -.7f, .7f);
 }
 
 /**
@@ -849,18 +932,35 @@ static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive
 }
 
 /**
+ * @see bg_flight.h
+ */
+void Pm_SpinIn(PMoveState *s, bool right) {
+
+  s->time = (uint16_t) (int16_t) lroundf((right ? INT16_MAX : -INT16_MAX) / 1.5f);
+  s->flags |= PMF_STALLED | PMF_SPINNING | (right ? PMF_SPIN_RIGHT : 0);
+}
+
+/**
  * @brief Flies the aircraft by its spec sheet: thrust, lift, drag and gravity accelerate it, and
  * its controls turn it, at rates that grow with the air flowing over them.
- * @details The elevator holds the nose at an angle of attack: fully back, past the stalling angle,
- * or at the angle at which the wing pulls the aircraft's g limit, whichever comes first, so that
- * it may be stalled at low speed but not broken at high speed. Pulled past its stalling angle, the
- * wing lifts on for a moment, so that the aircraft turns its hardest, and then stalls, losing most
- * of its lift and its ailerons most of their effect. A stall with the controls or the bank to one
- * side spins the aircraft, until the rudder stops it and the elevator, eased forward, unstalls it.
+ * @details The elevator holds the nose at an angle of attack: at most, short of the last of its
+ * travel, at the angle at which the wing lifts most or pulls the aircraft's g limit, whichever comes
+ * first, so that it may be pulled hard at low speed but not broken at high speed; and with the last
+ * of it, over the top of the wing's lift, to stall it. The lift curve rounds off into the peak
+ * through a buffeting band, falls from it as the stall comes on, and rises again as the nose comes
+ * down, without a step in it. A stall with the controls or the bank to one side drops a wing and
+ * spins the aircraft, which builds as the autorotation takes hold and dies away as the rudder against
+ * it unwinds it and the elevator, eased forward, unstalls the wing.
  * The rudder holds the nose at a sideslip, up to PM_SLIP_ANGLE, which turns the flight path, rolls
  * the aircraft by its dihedral, and slows it. Below about seven tenths of its stalling speed, its
  * controls do nothing at all, and they have their full effect from its stalling speed. A control
  * surface shot away, by its statistic, does nothing either.
+ *
+ * It turns as a body with inertia does. What the controls and the airflow ask of its pitch, yaw and
+ * roll are targets, which its angular velocity approaches as an underdamped second-order system, so
+ * that its nose rocks about the airflow and its wings about its roll, and the ailerons, which yaw
+ * it away from the roll as they roll it, set up a Dutch roll that the rudder must work against. The
+ * flags that mark it stalled and spinning follow from its state.
  *
  * The orientation is the movement's own, in its view angles, and is not the command's: the command
  * carries the controls. It is turned as axes, so that the aircraft may loop and roll through any
@@ -880,6 +980,7 @@ static void Pm_FlightMove(void) {
   if (pm->s.flags & PMF_TIME_TELEPORT) {
     pm->s.flags &= ~(PMF_TIME_MASK | PMF_CRASHED | PMF_STALLED | PMF_SPINNING | PMF_SPIN_RIGHT);
     pm->s.time = 0;
+    pm->s.angularVelocity = Vec3_Zero();
 
     const Vec3 below = Vec3_Fmaf(pm->s.origin, -(PM_STEP_HEIGHT + PM_GROUND_START), Vec3_Up());
     const CollisionTrace ground = pm->Trace(pm->s.origin, below, Box3_Zero());
@@ -904,6 +1005,7 @@ static void Pm_FlightMove(void) {
 
   // a wreck falls, and stops where it lands
   if (pm->s.flags & PMF_CRASHED) {
+    pm->s.angularVelocity = Vec3_Zero();
     pm->s.velocity = MakeVec3(0.f, 0.f, pm->s.velocity.z - pm->s.params.gravity * dt);
     Pm_FlightClipMove(a, 0.f, 0.f);
     return;
@@ -978,11 +1080,11 @@ static void Pm_FlightMove(void) {
     pm->s.flags |= PMF_ON_GROUND;
     pm->s.flags &= ~(PMF_STALLED | PMF_SPINNING | PMF_SPIN_RIGHT);
     pm->s.time = 0;
-  } else {
-    Pm_Stall(a, &controls, alpha, Degrees(atan2f(-right.z, up.z)));
   }
 
-  const bool stalled = pm->s.flags & PMF_STALLED;
+  // on the ground its wing can not stall, and in the air how deeply it has is the angle's alone
+  const float stall = grounded ? 0.f : Pm_StallDepth(a, fabsf(alpha));
+  const float buffet = grounded ? 0.f : Pm_BuffetDepth(a, fabsf(alpha));
   const float flaps = a->flaps ? controls.flaps : 0.f;
   const float radiator = a->engine == PM_ENGINE_INLINE ? controls.radiator : 0.f;
 
@@ -994,9 +1096,10 @@ static void Pm_FlightMove(void) {
   force = Vec3_Fmaf(force, thrust, forward);
 
   Vec3 liftDir = up;
-  float lifted = 0.f;
+  float lifted = 0.f, liftCoefficient = 0.f;
   if (speed > 1.f) {
-    const float lift = Pm_LiftCoefficient(a, alpha, flaps, stalled);
+    const float lift = Pm_LiftCoefficient(a, grounded ? Clampf(alpha, -PM_LIFT_PEAK * a->stallAngle, PM_LIFT_PEAK * a->stallAngle) : alpha, flaps);
+    liftCoefficient = lift;
 
     liftDir = Vec3_Normalize(Vec3_Subtract(up, Vec3_Scale(dir, Vec3_Dot(up, dir))));
     force = Vec3_Fmaf(force, pressure * a->wingArea * lift, liftDir);
@@ -1007,9 +1110,7 @@ static void Pm_FlightMove(void) {
 
     float drag = a->dragZero + a->dragInduced * lift * lift + flaps * PM_FLAPS_DRAG + radiator * PM_RADIATOR_DRAG;
     drag += PM_SLIP_DRAG * sinf(beta) * sinf(beta);
-    if (stalled) {
-      drag += Pm_StallDepth(a, fabsf(alpha)) * PM_STALL_DRAG * sinf(alpha) * sinf(alpha);
-    }
+    drag += stall * PM_STALL_DRAG * sinf(alpha) * sinf(alpha);
     force = Vec3_Fmaf(force, -pressure * a->wingArea * drag, dir);
   }
 
@@ -1020,11 +1121,11 @@ static void Pm_FlightMove(void) {
   // the angles of attack at which the wing stalls, or pulls the g limit, nose up and nose down
   const float liftLimit = a->gLimit * weight / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
   const float alphaUp = Minf(PM_ELEVATOR_STALL * a->stallAngle, liftLimit);
+  const float alphaOver = Minf(PM_ELEVATOR_OVER * a->stallAngle, liftLimit);
   const float alphaDown = -Minf(.8f * a->stallAngle, .6f * liftLimit);
 
   // a stalled wing's ailerons do little, as deeply as it is stalled, but the elevator holds the
   // nose up as well as ever
-  const float stall = stalled ? Pm_StallDepth(a, fabsf(alpha)) : 0.f;
   const float pilot = Pm_Pilot();
 
   if (pm->s.type != PM_DEAD) {
@@ -1060,49 +1161,95 @@ static void Pm_FlightMove(void) {
   const float trim = PM_TRIM_ANGLE + (held - PM_TRIM_ANGLE) * Clampf01(1.f - PM_TRIM_FADE * fabsf(elevator));
   float alphaCommand = trim + elevator * (elevator > 0.f ? alphaUp - trim : trim - alphaDown);
 
+  // the last of the stick's travel pulls the nose on over the top of the wing's lift, to stall it
+  alphaCommand += Maxf(0.f, alphaOver - alphaUp) * Pm_Smoothstep((elevator - PM_ELEVATOR_OVER_START) / (1.f - PM_ELEVATOR_OVER_START));
+
+  const float pitchMax = Radians(a->pitchRate), yawMax = Radians(a->yawRate), rollMax = Radians(a->rollRate);
+
+  // the aircraft's rotation is its angular velocity, in the movement's state: its pitch rate, nose up,
+  // its yaw rate, nose right, and its roll rate, right wing down. A spin turns it about its flight
+  // path as well, at a rate of its own, which is kept apart so that the damping of the other
+  // rotations does not fight it
+  const Vec3 spinAxis = speed > 1.f ? dir : forward;
+  float spinRate = Pm_SpinRate();
+  Vec3 omega = pm->s.angularVelocity;
+
   // a developed spin holds its own nose up, whatever the elevator does; the rudder against the
   // spin unwinds it, and gives the elevator the nose back as it does
-  if (pm->s.flags & PMF_SPINNING) {
-    const float development = pm->s.time / (float) PM_SPIN_TIME;
-    alphaCommand = Mixf(alphaCommand, Maxf(alphaCommand, PM_SPIN_ALPHA), development);
-  }
+  alphaCommand = Mixf(alphaCommand, Maxf(alphaCommand, PM_SPIN_ALPHA), Clampf01(fabsf(spinRate) / PM_SPIN_RATE));
 
   // its tail rises as the air over its tailplane builds, to the angle the elevator holds, which
   // with the stick centred is the trim angle, and with it back is its three-point attitude, where
   // the ground stops its nose: it flies off once its wing carries it, sooner with the stick back.
   // The ground holds up the weight that its wing does not, so the flight path does not curve down
-  const float pitchMax = Radians(a->pitchRate);
   const float path = grounded ? Maxf(0.f, pathRate) : pathRate;
-  float pursuit = Clampf((alphaCommand - alpha) * PM_PITCH_RESPONSE, -pitchMax, pitchMax);
-
-  // with the engine closed, the tail stays on its skid unless the pilot pushes the stick forward to
-  // raise it: the slipstream that lifts it at power is not there to
-  if (grounded && controls.elevator >= 0.f) {
-    pursuit = Maxf(pursuit, -pitchMax * output);
-  }
-  float pitchRate = airflow * (path + pursuit);
 
   // the rotary engine's precession: pitching up yaws the nose toward the side of the propeller's
-  // turn, which holds it at a slip that turns the flight path
-  const float betaCommand = -rudder * PM_SLIP_ANGLE - gyro * PM_GYRO_SLIP * Pm_Deadband(pitchRate, PM_GYRO_DEADBAND) + torque * PM_TORQUE_SLIP * excess;
-
-  const float yawMax = Radians(a->yawRate);
-  float yawRate = airflow * (slipRate + Clampf((beta - betaCommand) * PM_STABILITY, -yawMax, yawMax));
-
-  // and yawing it to that side pitches the nose down, to the angle of attack that the elevator holds
-  // it at less
+  // turn, which holds it at a slip that turns the flight path, and yawing it to that side pitches
+  // the nose down, to the angle of attack that the elevator holds it at less
+  const float betaCommand = -rudder * PM_SLIP_ANGLE - gyro * PM_GYRO_SLIP * Pm_Deadband(omega.x, PM_GYRO_DEADBAND) + torque * PM_TORQUE_SLIP * excess;
   if (gyro != 0.f && !grounded) {
-    alphaCommand -= gyro * PM_GYRO_PITCH * Pm_Deadband(yawRate, PM_GYRO_DEADBAND);
-    pursuit = Clampf((alphaCommand - alpha) * PM_PITCH_RESPONSE, -pitchMax, pitchMax);
-    pitchRate = airflow * (path + pursuit);
+    alphaCommand -= gyro * PM_GYRO_PITCH * Pm_Deadband(omega.y, PM_GYRO_DEADBAND);
   }
 
-  float rollRate = aileron * Radians(a->rollRate) - airflow * beta * PM_DIHEDRAL - airflow * torque * PM_TORQUE_ROLL * Radians(a->rollRate) * excess;
+  // the air damps what turns it, and the elevator and the airflow's stability hold the nose to an
+  // angle of attack and a sideslip as springs do: a rate that follows the error, which carries it
+  // past, as a body with inertia is
+  const float damped = Maxf(airflow, PM_ROTATION_DRAG);
+
+  const float pitchLimit = pitchMax * 2.f * PM_PITCH_DAMPING / PM_PITCH_NATURAL;
+  const float pitchError = Clampf(alphaCommand - alpha, -pitchLimit, pitchLimit);
+  float pitchAccel = airflow * PM_PITCH_NATURAL * PM_PITCH_NATURAL * pitchError
+                   - 2.f * PM_PITCH_DAMPING * PM_PITCH_NATURAL * damped * (omega.x - airflow * path);
+
+  const float yawLimit = yawMax * 2.f * PM_YAW_DAMPING / PM_YAW_NATURAL;
+  const float yawError = Clampf(beta - betaCommand, -yawLimit, yawLimit);
+  float yawAccel = airflow * PM_YAW_NATURAL * PM_YAW_NATURAL * yawError
+                 - 2.f * PM_YAW_DAMPING * PM_YAW_NATURAL * damped * (omega.y - airflow * slipRate);
+
+  // the ailerons drag the wing they raise the less, and yaw the nose away from the roll, more as the
+  // wing lifts more
+  yawAccel -= PM_ADVERSE_YAW * aileron * rollMax * Mixf(PM_ADVERSE_YAW_FLOOR, 1.f, Clampf01(fabsf(liftCoefficient) / a->liftMax));
+
+  // the ailerons ask for a roll rate, which the dihedral and the propeller's torque take from
+  const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL - airflow * torque * PM_TORQUE_ROLL * rollMax * excess;
+  float rollAccel = 2.f * PM_ROLL_DAMPING * PM_ROLL_NATURAL * damped * (rollTarget - omega.z);
+
+  // the wing buffets through the band before the stall, and drops toward the side that stalls the
+  // deeper as the stall comes on: the side that the rudder, the aileron or the bank favours
+  const float rudderCommand = controls.rudder * pilot * Pm_Stat(STAT_RUDDER, 1.f);
+  const float aileronCommand = controls.aileron * pilot * Pm_Stat(STAT_AILERONS, 1.f);
+  const float asymmetry = rudderCommand - .5f * aileronCommand + .5f * Clampf(-right.z, -1.f, 1.f);
+
+  const float shake = 2.f * (float) M_PI * Vec3_Dot(pm->s.origin, MakeVec3(.57f, .74f, .35f)) / PM_BUFFET_WAVELENGTH;
+  pitchAccel += PM_BUFFET * buffet * sinf(shake);
+  rollAccel += PM_BUFFET * buffet * .8f * sinf(1.7f * shake + 1.f);
+
+  const float drop = Clampf01((fabsf(alpha) / a->stallAngle - PM_BUFFET_ONSET) / (PM_STALL_FULL - PM_BUFFET_ONSET));
+  if (!grounded) {
+    rollAccel += PM_WING_DROP * drop * Clampf(asymmetry / (2.f * PM_SPIN_ASYMMETRY), -1.f, 1.f);
+  }
+
+  // a stalled wing autorotates, and the spin feeds on itself and on whatever favours it: the faster
+  // it turns, the harder the stalled wing is driven round. With the wing flying again it dies away
+  float spinAccel = 0.f;
+  if (!grounded) {
+    const float side = fabsf(spinRate) > .05f * PM_SPIN_RATE ? copysignf(1.f, spinRate) : (fabsf(asymmetry) > PM_SPIN_ASYMMETRY ? copysignf(1.f, asymmetry) : 0.f);
+    const float drive = Clampf01(PM_SPIN_AUTOROTATION * fabsf(spinRate) / PM_SPIN_RATE + PM_SPIN_FAVOUR * side * asymmetry);
+
+    spinAccel = stall * PM_SPIN_BUILD * (side * PM_SPIN_RATE * drive - spinRate) - (1.f - stall) * PM_SPIN_DECAY * spinRate;
+  }
+
+  omega.x = Clampf(omega.x + pitchAccel * dt, -2.f * pitchMax, 2.f * pitchMax);
+  omega.y = Clampf(omega.y + yawAccel * dt, -2.f * yawMax, 2.f * yawMax);
+  omega.z = Clampf(omega.z + rollAccel * dt, -2.f * rollMax, 2.f * rollMax);
+  spinRate += spinAccel * dt;
 
   // on the ground, the wheels hold it to its heading, and what turns it is the swing of the
   // propeller and the rudder: the torque presses one wheel harder, the slipstream's spiral strikes
   // the fin and the P-factor of the tail-down propeller pulls it round, all to the side opposite its
-  // turn, and the tail skid's friction resists with the tail down
+  // turn, and the tail skid's friction resists with the tail down. Its nose chases the angle the
+  // elevator holds, and what turns it is not carried from move to move
   if (grounded) {
     const float down = a->groundPitch > 0.f ? Clampf01(Degrees(asinf(Clampf(forward.z, -1.f, 1.f))) / a->groundPitch) : 0.f;
     const float load = Clampf01(1.f - lifted / weight);
@@ -1111,19 +1258,33 @@ static void Pm_FlightMove(void) {
     const float swing = -Pm_PropellerTorque(a, output) * PM_SWING_RATE * (PM_SWING_TORQUE * load + PM_SWING_SPIRAL * spiral + PM_SWING_PFACTOR * down)
                         * (1.f - PM_SKID_HOLD * down);
 
-    yawRate = swing + rudder * yawMax;
-    rollRate = 0.f;
+    // with the engine closed, the tail stays on its skid unless the pilot pushes the stick forward to
+    // raise it: the slipstream that lifts it at power is not there to
+    float pursuit = Clampf((alphaCommand - alpha) * PM_GROUND_PITCH_RESPONSE, -pitchMax, pitchMax);
+    if (controls.elevator >= 0.f) {
+      pursuit = Maxf(pursuit, -pitchMax * output);
+    }
+
+    omega = MakeVec3(airflow * (path + pursuit), swing + rudder * yawMax, 0.f);
+    spinRate = 0.f;
   }
 
-  // pitching up turns about right, yawing right about down, and rolling right about forward
-  Vec3 rotation = Vec3_Add(Vec3_Add(Vec3_Scale(right, pitchRate), Vec3_Scale(up, -yawRate)), Vec3_Scale(forward, rollRate));
+  pm->s.angularVelocity = omega;
+  Pm_SetSpinRate(spinRate);
 
-  // a spin autorotates the aircraft about its flight path, which keeps the wing stalled
-  if (pm->s.flags & PMF_SPINNING) {
-    const float direction = (pm->s.flags & PMF_SPIN_RIGHT) ? 1.f : -1.f;
-    const float development = pm->s.time / (float) PM_SPIN_TIME;
+  // pitching up turns about right, yawing right about down, and rolling right about forward, and a
+  // spin autorotates the aircraft about its flight path, which keeps the wing stalled
+  const Vec3 rotation = Vec3_Fmaf(Vec3_Add(Vec3_Add(Vec3_Scale(right, omega.x), Vec3_Scale(up, -omega.y)), Vec3_Scale(forward, omega.z)), spinRate, spinAxis);
 
-    rotation = Vec3_Fmaf(rotation, direction * development * PM_SPIN_RATE, dir);
+  // the flags that the HUD, the sounds and the bots read follow from how it flies, with some
+  // hysteresis so that they do not chatter at their thresholds: a wing is stalled as it passes the
+  // peak of its lift, and the aircraft spinning as its autorotation takes hold
+  if (!grounded) {
+    const bool spinning = fabsf(spinRate) > (pm->s.flags & PMF_SPINNING ? PM_SPINNING_OFF : PM_SPINNING_ON) * PM_SPIN_RATE;
+    const bool stalled = spinning || stall > ((pm->s.flags & PMF_STALLED) ? PM_STALLED_OFF : PM_STALLED_ON);
+
+    pm->s.flags &= ~(PMF_STALLED | PMF_SPINNING | PMF_SPIN_RIGHT);
+    pm->s.flags |= (stalled ? PMF_STALLED : 0) | (spinning ? PMF_SPINNING : 0) | (spinning && spinRate > 0.f ? PMF_SPIN_RIGHT : 0);
   }
 
   float rate;

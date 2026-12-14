@@ -148,7 +148,13 @@ static void Test_HoldWings(Test_Flight *t) {
  * @brief Holds the altitude with the elevator.
  */
 static void Test_HoldAltitude(Test_Flight *t, float altitude) {
-  t->controls.elevator = Clampf(.05f * (altitude - t->pm.s.origin.z) - .2f * t->pm.s.velocity.z, -1.f, 1.f);
+
+  // an aircraft turns by inertia, which a pilot leads with the climb rate rather than the height, and
+  // trims out the steady sink of with an integral
+  const float error = altitude - t->pm.s.origin.z;
+  t->trim = Clampf(t->trim + .006f * error * TEST_MSEC / 1000.f, -.5f, .5f);
+
+  t->controls.elevator = Clampf(.03f * error - .08f * t->pm.s.velocity.z + t->trim, -1.f, 1.f);
   Test_HoldWings(t);
 }
 
@@ -236,7 +242,9 @@ START_TEST(check_Aces_StallSpeed) {
       Test_HoldAltitude(&t, 500.f);
       Test_Step(&t);
 
-      if (t.pm.s.velocity.z < -2.f) {
+      // not in the first moments, while the nose, which turns by inertia, comes up to the angle
+      // that holds the altitude from the zero that it was launched at
+      if (j > 3000 / TEST_MSEC && t.pm.s.velocity.z < -2.f) {
         speed = Test_Speed(&t);
         break;
       }
@@ -403,10 +411,10 @@ START_TEST(check_Aces_Spin) {
 } END_TEST
 
 /**
- * @brief Each aircraft's wing stalls if it is pulled past its stalling angle in pulses, each
- * shorter than the wing lifts there, eased below it only for a moment between them: the time the
- * wing has spent past it recovers no faster than it was spent, so pulsing the stick can not hold a
- * pull past the stall for longer than a steady one.
+ * @brief Each aircraft's wing stalls if it is pulled past its stalling angle in pulses, each shorter
+ * than a stall takes to come on, eased below it only for a moment between them: the nose has
+ * inertia, and does not come down in a moment, so pulsing the stick can not hold the pull short of
+ * the stall for longer than a steady one.
  */
 START_TEST(check_Aces_PulsedPullStalls) {
 
@@ -1861,6 +1869,391 @@ START_TEST(check_Aces_AircraftAllowed) {
 } END_TEST
 
 /**
+ * @brief An aircraft in level flight at cruise, trimmed and settled: at a good speed, with its
+ * altitude held for a few seconds, which is where the step responses begin.
+ */
+static void Test_Cruise(Test_Flight *t, int32_t index, float speed) {
+
+  Test_Launch(t, index, speed, 0.f, 1000.f);
+  t->controls.throttle = .8f;
+
+  for (int32_t j = 0; j < 4000 / TEST_MSEC; j++) {
+    Test_HoldAltitude(t, 1000.f);
+    Test_Step(t);
+  }
+
+  t->controls.elevator = t->controls.aileron = t->controls.rudder = 0.f;
+}
+
+/**
+ * @return The rate, in degrees per second, at which the right wing turned about the nose in the last
+ * step: the roll about the aircraft's own axis, which its Euler roll does not give once its nose is
+ * pitched or yawed away.
+ */
+static float Test_RollRate(Test_Flight *t, Vec3 *right) {
+
+  Vec3 f, r;
+  Vec3_Vectors(t->pm.s.viewAngles, &f, &r, NULL);
+
+  const float rate = Degrees(atan2f(Vec3_Dot(Vec3_Cross(*right, r), f), Vec3_Dot(*right, r))) / (TEST_MSEC / 1000.f);
+  *right = r;
+
+  return rate;
+}
+
+/**
+ * @return The nose's sideslip against its flight path, in degrees, positive as the air comes from
+ * the right.
+ */
+static float Test_Slip(const Test_Flight *t) {
+
+  Vec3 f, r;
+  Vec3_Vectors(t->pm.s.viewAngles, &f, &r, NULL);
+
+  return Degrees(atan2f(Vec3_Dot(t->pm.s.velocity, r), Vec3_Dot(t->pm.s.velocity, f)));
+}
+
+/**
+ * @brief With the ailerons put fully over, a fighter's roll rate climbs to its rated rate, and
+ * overshoots it: the yaw that the ailerons make, and the dihedral's roll against the slip that the
+ * yaw makes, take it back, and it rocks about the rate that it settles at. A bomber does too, but
+ * its rate is too slow to show it.
+ */
+START_TEST(check_Aces_RollStep) {
+
+  float fast = 0.f;
+  int32_t numFast = 0;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Cruise(&t, i, Maxf(.7f * a->maxSpeed, 1.8f * a->stallSpeed));
+
+    Vec3 right;
+    Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, NULL);
+
+    t.controls.aileron = 1.f;
+
+    float rates[500];
+    const int32_t steps = lengthof(rates);
+    for (int32_t j = 0; j < steps; j++) {
+      Test_Step(&t);
+      rates[j] = Test_RollRate(&t, &right);
+    }
+
+    // it settles to the mean of the last half second, and peaks above it after the first tenth
+    float settled = 0.f, peak = 0.f;
+    for (int32_t j = steps - 62; j < steps; j++) {
+      settled += rates[j] / 62.f;
+    }
+    for (int32_t j = 12; j < steps; j++) {
+      peak = Maxf(peak, rates[j]);
+    }
+
+    int32_t rise = 0, last = 0;
+    while (rise < steps && rates[rise] < .9f * settled) {
+      rise++;
+    }
+    for (int32_t j = 0; j < steps; j++) {
+      if (fabsf(rates[j] - settled) > .05f * settled) {
+        last = j;
+      }
+    }
+
+    const float overshoot = 100.f * (peak - settled) / settled;
+    printf("%s: ailerons over, rolls at %.0f of %.0f degrees per second: 90%% in %.2f s, %.0f%% overshoot, within 5%% after %.1f s\n",
+           a->name, settled, a->rollRate, rise * TEST_MSEC / 1000.f, overshoot, (last + 1) * TEST_MSEC / 1000.f);
+    fflush(stdout);
+
+    ck_assert_float_ge(settled, .75f * a->rollRate);
+    ck_assert_float_le(settled, 1.25f * a->rollRate);
+
+    // quickly, not at once
+    ck_assert_float_lt(rise * TEST_MSEC / 1000.f, .6f);
+    ck_assert_float_gt(rise * TEST_MSEC / 1000.f, .08f);
+
+    if (a->rollRate >= 90.f) {
+      ck_assert_float_gt(overshoot, 1.f);
+      ck_assert_float_lt(overshoot, 50.f);
+
+      fast += overshoot;
+      numFast++;
+    }
+  }
+
+  ck_assert_float_gt(fast / numFast, 6.f);
+} END_TEST
+
+/**
+ * @brief The ailerons yaw the nose away from the roll, so that a turn needs rudder: put fully over,
+ * the air comes from the side that the wing is rolling toward, and more so at low speed and high
+ * angle of attack than at high speed.
+ */
+START_TEST(check_Aces_AdverseYaw) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    float slips[2][2];
+    const float speeds[] = { 1.35f * a->stallSpeed, Maxf(.8f * a->maxSpeed, 2.2f * a->stallSpeed) };
+    for (int32_t j = 0; j < 2; j++) {
+      for (int32_t side = 0; side < 2; side++) {
+        Test_Flight t;
+        Test_Cruise(&t, i, speeds[j]);
+        t.controls.aileron = side ? -1.f : 1.f;
+
+        float slip = 0.f;
+        for (int32_t k = 0; k < 1000 / TEST_MSEC; k++) {
+          Test_Step(&t);
+          slip = side ? Minf(slip, Test_Slip(&t)) : Maxf(slip, Test_Slip(&t));
+        }
+        slips[j][side] = slip;
+      }
+    }
+
+    printf("%s: ailerons over for a second slip the nose %.1f degrees off its path at %.0f m/s, and %.1f at %.0f m/s\n",
+           a->name, slips[0][0], speeds[0], slips[1][0], speeds[1]);
+    fflush(stdout);
+
+    // a roll to the right yaws the nose to the left, so the air comes from the right, and a roll to the
+    // left the other way
+    ck_assert_float_gt(slips[0][0], 1.f);
+    ck_assert_float_lt(slips[0][1], -1.f);
+    ck_assert_float_gt(slips[0][0], slips[1][0]);
+  }
+} END_TEST
+
+/**
+ * @brief The nose rocks about the air: kicked with the rudder, it swings back past where it began and
+ * again, in a Dutch roll that the yaw's damping brings to rest over some cycles, at a period of a
+ * few seconds.
+ */
+START_TEST(check_Aces_DutchRoll) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Cruise(&t, i, Maxf(.7f * a->maxSpeed, 1.8f * a->stallSpeed));
+
+    // the rudder, over for half a second, and then let go
+    t.controls.rudder = .6f;
+    for (int32_t j = 0; j < 500 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+    t.controls.rudder = 0.f;
+
+    // the sideslip's extremes after that, which alternate
+    float extremes[8], times[8];
+    int32_t n = 0;
+
+    float previous = Test_Slip(&t), slope = 0.f;
+    for (int32_t j = 0; j < 14 * 1000 / TEST_MSEC && n < 6; j++) {
+      Test_Step(&t);
+
+      const float slip = Test_Slip(&t);
+      const float rate = slip - previous;
+      if (slope != 0.f && rate * slope < 0.f && fabsf(previous) > .1f) {
+        extremes[n] = previous;
+        times[n++] = j * TEST_MSEC / 1000.f;
+      }
+      if (fabsf(rate) > 1e-5f) {
+        slope = rate;
+      }
+      previous = slip;
+    }
+
+    // the period from every other extreme, and the damping ratio from the ratio of their sizes
+    float period = 0.f, damping = 0.f;
+    if (n >= 3) {
+      period = times[2] - times[0];
+      const float decay = logf(fabsf(extremes[2] / extremes[0]));
+      damping = -decay / sqrtf(4.f * (float) M_PI * (float) M_PI + decay * decay);
+    }
+
+    printf("%s: kicked with the rudder, its slip rocks %d times, with a period of %.1f s and a damping ratio of %.2f:",
+           a->name, n, period, damping);
+    for (int32_t j = 0; j < n && j < 5; j++) {
+      printf(" %.1f", extremes[j]);
+    }
+    printf("\n");
+    fflush(stdout);
+
+    // it rocks back past zero at least once, which a nose with no inertia does not
+    ck_assert_int_ge(n, 3);
+    ck_assert(extremes[0] * extremes[1] < 0.f);
+    ck_assert_float_gt(period, .8f);
+    ck_assert_float_lt(period, 8.f);
+    ck_assert_float_gt(damping, 0.f);
+    ck_assert_float_lt(damping, .8f);
+  }
+} END_TEST
+
+/**
+ * @return The spin's turn about its flight path, in degrees per second, from the step that the
+ * aircraft's right wing took about it.
+ */
+static float Test_SpinTurn(Test_Flight *t, Vec3 *right) {
+
+  Vec3 r;
+  Vec3_Vectors(t->pm.s.viewAngles, NULL, &r, NULL);
+
+  const Vec3 dir = Vec3_Normalize(t->pm.s.velocity);
+  const float rate = Degrees(atan2f(Vec3_Dot(Vec3_Cross(*right, r), dir), Vec3_Dot(*right, r))) / (TEST_MSEC / 1000.f);
+  *right = r;
+
+  return rate;
+}
+
+/**
+ * @brief A spin builds and dies away gradually, through the rate of its turn, rather than being on or
+ * off: stalled with the rudder over, the turn takes a good part of a second to come from a tenth of
+ * its rate to nine tenths, in no step more than a few percent of it; and held against by the rudder,
+ * with the stick forward, it dies away as slowly.
+ */
+START_TEST(check_Aces_SpinIsGradual) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .85f * a->maxSpeed, 0.f, 3000.f);
+    t.controls.elevator = 1.f;
+    t.controls.rudder = .5f;
+
+    Vec3 right;
+    Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, NULL);
+
+    // the rate of its turn, from the stall to a developed spin and out of it
+    float rates[2000];
+    int32_t n = 0, spinning = -1;
+    for (int32_t j = 0; j < 16 * 1000 / TEST_MSEC; j++) {
+      if (spinning >= 0 && n - spinning == 3000 / TEST_MSEC) {
+        t.controls.elevator = -1.f;
+        t.controls.rudder = (t.pm.s.flags & PMF_SPIN_RIGHT) ? -1.f : 1.f;
+      }
+
+      Test_Step(&t);
+      rates[n++] = fabsf(Test_SpinTurn(&t, &right));
+
+      if (spinning < 0 && (t.pm.s.flags & PMF_SPINNING)) {
+        spinning = n;
+      }
+    }
+
+    ck_assert(spinning >= 0);
+
+    // smoothed over a twentieth of a second, which is as fast as the rate is read
+    float smooth[2000];
+    for (int32_t j = 0; j < n; j++) {
+      float sum = 0.f;
+      int32_t count = 0;
+      for (int32_t k = Maxi(0, j - 6); k <= j; k++, count++) {
+        sum += rates[k];
+      }
+      smooth[j] = sum / count;
+    }
+
+    // its developed rate is the most that it reaches before the recovery
+    const int32_t recovery = spinning + 3000 / TEST_MSEC;
+    float developed = 0.f;
+    for (int32_t j = 0; j < recovery; j++) {
+      developed = Maxf(developed, smooth[j]);
+    }
+
+    // entry, from a tenth to nine tenths of the developed rate
+    int32_t from = 0, to;
+    while (from < n && smooth[from] < .1f * developed) {
+      from++;
+    }
+    to = from;
+    while (to < n && smooth[to] < .9f * developed) {
+      to++;
+    }
+    const float entry = (to - from) * TEST_MSEC / 1000.f;
+
+    // and out, from nine tenths of the rate at the start of the recovery to a tenth of it
+    const float held = smooth[recovery];
+    int32_t out = recovery, end;
+    while (out < n && smooth[out] > .9f * held) {
+      out++;
+    }
+    end = out;
+    while (end < n && smooth[end] > .1f * held) {
+      end++;
+    }
+    const float exit = (end - out) * TEST_MSEC / 1000.f;
+
+    // the biggest change from one step to the next, as a share of the developed rate
+    float jump = 0.f;
+    for (int32_t j = 1; j < n; j++) {
+      jump = Maxf(jump, fabsf(smooth[j] - smooth[j - 1]) / developed);
+    }
+
+    printf("%s: spins up from 10%% to 90%% of %.0f degrees per second in %.2f s, and out in %.2f s, in no step more than %.1f%%\n",
+           a->name, developed, entry, exit, 100.f * jump);
+    fflush(stdout);
+
+    ck_assert_float_gt(developed, 100.f);
+    ck_assert_float_gt(entry, .25f);
+    ck_assert_float_gt(exit, .2f);
+    ck_assert_float_lt(jump, .06f);
+  }
+} END_TEST
+
+/**
+ * @brief The lift that the wing makes does not step as it stalls, or as it flies again: pulled slowly
+ * through the peak of its lift and eased back, the load on the aircraft, from one step to the next,
+ * never changes by more than a part of a g, where a stall that turned on and off would change it by
+ * several.
+ */
+START_TEST(check_Aces_StallIsMush) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, 1.3f * a->stallSpeed, 0.f, 2000.f);
+    t.controls.throttle = .6f;
+
+    float biggest = 0.f, peak = 0.f, low = 1000.f, previous = 1.f;
+    bool stalled = false, recovered = false;
+
+    // the stick slowly back through the stall, and then forward again
+    for (int32_t j = 0; j < 14 * 1000 / TEST_MSEC; j++) {
+      const float seconds = j * TEST_MSEC / 1000.f;
+      t.controls.elevator = seconds < 6.f ? Minf(1.f, seconds / 4.f) : Maxf(-.3f, 1.f - (seconds - 6.f) / 1.5f);
+
+      const Vec3 velocity = t.pm.s.velocity;
+      Test_Step(&t);
+
+      const float load = Test_LoadFactor(&t, velocity);
+      if (j > 1) {
+        biggest = Maxf(biggest, fabsf(load - previous));
+      }
+      previous = load;
+      peak = Maxf(peak, load);
+
+      if (t.pm.s.flags & PMF_STALLED) {
+        stalled = true;
+        low = Minf(low, load);
+      } else if (stalled) {
+        recovered = true;
+      }
+    }
+
+    printf("%s: through the stall and out of it, the load peaks at %.1f g, falls to %.1f g, and changes by %.2f g in a step at most\n",
+           a->name, peak, low, biggest);
+    fflush(stdout);
+
+    ck_assert(stalled);
+    ck_assert(recovered);
+    ck_assert_float_lt(biggest, .35f);
+  }
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -1871,6 +2264,11 @@ int32_t main(int32_t argc, char **argv) {
   tcase_set_timeout(tcase, 60);
 
   tcase_add_test(tcase, check_Aces_Controls);
+  tcase_add_test(tcase, check_Aces_RollStep);
+  tcase_add_test(tcase, check_Aces_AdverseYaw);
+  tcase_add_test(tcase, check_Aces_DutchRoll);
+  tcase_add_test(tcase, check_Aces_SpinIsGradual);
+  tcase_add_test(tcase, check_Aces_StallIsMush);
   tcase_add_test(tcase, check_Aces_AircraftData);  tcase_add_test(tcase, check_Aces_FlownControls);  tcase_add_test(tcase, check_Aces_PartsConfig);
   tcase_add_test(tcase, check_Aces_PartDegrees);
   tcase_add_test(tcase, check_Aces_PartPose);

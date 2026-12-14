@@ -859,8 +859,7 @@ static void G_AircraftCrash(const Vec3 origin) {
  */
 static void G_AircraftSpinIn(GameClient *cl) {
 
-  cl->ps.pmState.flags |= PMF_STALLED | PMF_SPINNING | (Randomf() < .5f ? PMF_SPIN_RIGHT : 0);
-  cl->ps.pmState.time = PM_SPIN_TIME;
+  Pm_SpinIn(&cl->ps.pmState, Randomf() < .5f);
 }
 
 /**
