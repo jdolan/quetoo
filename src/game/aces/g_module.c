@@ -400,6 +400,25 @@ static void G_SpawnChoice(const GameClient *cl, GameClientSpawn *spawn) {
 }
 
 /**
+ * @brief Writes the client's aircraft to their statistics, which the movement and the client read.
+ */
+static void G_WriteAircraftStats(GameClient *cl) {
+
+  const GameAircraftState *s = &aircraft[cl->ps.client];
+
+  cl->ps.stats[STAT_AIRCRAFT] = s->index;
+  cl->ps.stats[STAT_ENGINE_POWER] = (int16_t) lroundf(s->power * 1000.f);
+  cl->ps.stats[STAT_ENGINE_HEALTH] = (int16_t) lroundf(s->engine * 1000.f);
+  cl->ps.stats[STAT_ENGINE_RPM] = (int16_t) lroundf(s->rpm);
+  cl->ps.stats[STAT_ENGINE_TEMPERATURE] = (int16_t) lroundf(Clampf(s->temperature, -999.f, 999.f) * 10.f);
+  cl->ps.stats[STAT_ELEVATOR] = (int16_t) lroundf(s->elevator * 1000.f);
+  cl->ps.stats[STAT_AILERONS] = (int16_t) lroundf(s->ailerons * 1000.f);
+  cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
+  cl->ps.stats[STAT_ENGINE_FIRE] = s->fire;
+  cl->ps.stats[STAT_SCORE] = cl->persistent.score;
+}
+
+/**
  * @brief An aircraft enters the world whole, its engine warm, and its tanks full, where its pilot
  * chose to spawn, and one that they may fly.
  */
@@ -433,6 +452,11 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   memset(s->harm, 0, sizeof(s->harm));
 
   pilots[cl->ps.client] = (GameAiPilot) { 0 };
+
+  // the respawn has cleared the statistics, from which the movement reads the aircraft, and they
+  // are not written again until the frame ends: without them, the moves until then fly aircraft 0,
+  // and settle the new arrival on that one's landing gear, which may bury another's in the ground
+  G_WriteAircraftStats(cl);
 }
 
 /**
@@ -818,24 +842,13 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 }
 
 /**
- * @brief Writes the client's aircraft to their statistics, which the movement and the client read.
+ * @brief Writes the common statistics, and the client's aircraft.
  */
 static void G_WriteStats_Aces(GameClient *cl) {
 
   previous.WriteStats(cl);
 
-  const GameAircraftState *s = &aircraft[cl->ps.client];
-
-  cl->ps.stats[STAT_AIRCRAFT] = s->index;
-  cl->ps.stats[STAT_ENGINE_POWER] = (int16_t) lroundf(s->power * 1000.f);
-  cl->ps.stats[STAT_ENGINE_HEALTH] = (int16_t) lroundf(s->engine * 1000.f);
-  cl->ps.stats[STAT_ENGINE_RPM] = (int16_t) lroundf(s->rpm);
-  cl->ps.stats[STAT_ENGINE_TEMPERATURE] = (int16_t) lroundf(Clampf(s->temperature, -999.f, 999.f) * 10.f);
-  cl->ps.stats[STAT_ELEVATOR] = (int16_t) lroundf(s->elevator * 1000.f);
-  cl->ps.stats[STAT_AILERONS] = (int16_t) lroundf(s->ailerons * 1000.f);
-  cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
-  cl->ps.stats[STAT_ENGINE_FIRE] = s->fire;
-  cl->ps.stats[STAT_SCORE] = cl->persistent.score;
+  G_WriteAircraftStats(cl);
 }
 
 /**
