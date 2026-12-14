@@ -2159,6 +2159,8 @@ static void Cg_BindKeys_Aces(void) {
   previous.BindKeys();
 
   cgi.BindDefault("l", "autoLevel");
+  cgi.BindDefault("[", "timeScaleDown");
+  cgi.BindDefault("]", "timeScaleUp");
 }
 
 /**

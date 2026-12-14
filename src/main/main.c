@@ -61,6 +61,35 @@ static void Main_Verbose(const char *msg);
 static void Main_Warn(const char *msg);
 
 /**
+ * @brief The least and greatest time scale, between which timeScaleUp and timeScaleDown double and
+ * halve it.
+ */
+#define TIME_SCALE_MIN .25f
+#define TIME_SCALE_MAX 8.f
+
+/**
+ * @brief Console command to double the time scale, up to TIME_SCALE_MAX.
+ */
+static void Main_TimeScaleUp_f(void) {
+
+  const float value = Minf(timeScale->value * 2.f, TIME_SCALE_MAX);
+
+  Cvar_SetValue(timeScale->name, value);
+  Com_Print("Time scale %g\n", value);
+}
+
+/**
+ * @brief Console command to halve the time scale, down to TIME_SCALE_MIN.
+ */
+static void Main_TimeScaleDown_f(void) {
+
+  const float value = Maxf(timeScale->value * .5f, TIME_SCALE_MIN);
+
+  Cvar_SetValue(timeScale->name, value);
+  Com_Print("Time scale %g\n", value);
+}
+
+/**
  * @brief Console command to set or toggle active debug categories.
  */
 static void Main_Debug_f(void) {
@@ -453,6 +482,8 @@ static void Main_Init(void) {
   Cmd_Add("memStats", Main_MemStats_f, CMD_SYSTEM, "Print memory stats.");
   Cmd_Add("debug", Main_Debug_f, CMD_SYSTEM, "Control debugging output.");
   Cmd_Add("quit", Main_Quit_f, CMD_SYSTEM, "Quit Quetoo.");
+  Cmd_Add("timeScaleUp", Main_TimeScaleUp_f, CMD_SYSTEM, "Double the time scale, up to 8.");
+  Cmd_Add("timeScaleDown", Main_TimeScaleDown_f, CMD_SYSTEM, "Halve the time scale, down to 0.25.");
 
   NetChan_Init();
 
@@ -643,7 +674,7 @@ int32_t main(int32_t argc, char *argv[]) {
 
     if (timeScale->modified) {
       timeScale->modified = false;
-      timeScale->value = Clampf(timeScale->value, 0.25, 3.0);
+      timeScale->value = Clampf(timeScale->value, TIME_SCALE_MIN, TIME_SCALE_MAX);
     }
 
     do {
