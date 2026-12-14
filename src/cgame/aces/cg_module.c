@@ -1736,7 +1736,8 @@ static void Cg_WreckCamera(void) {
 
 /**
  * @brief Places the camera, from our aircraft's middle and its attitude: in the cockpit, at the
- * pilot's eye that its model names; or behind and above it, chasing it. Dead, it follows our wreck.
+ * pilot's eye that its model names; or behind and above it, chasing it, in any camera mode but
+ * first person, or with `cg_thirdPerson`. Dead, it follows our wreck.
  */
 static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
@@ -1761,7 +1762,8 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
   module.origin = cgi.view->origin;
   module.attitude = cgi.view->angles;
 
-  if (cgameState.cameraMode == CAMERA_FIRST_PERSON) {
+  // the common camera's own switch chases too, as it does every other client game's player
+  if (cgameState.cameraMode == CAMERA_FIRST_PERSON && !cg_thirdPerson->value) {
     cgi.client->thirdPerson = false;
 
     const RenderModel *model = aircraftModels[Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1)];
