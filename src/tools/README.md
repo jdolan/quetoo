@@ -46,9 +46,9 @@ Run any of the installed commands:
 - `terrainfu.py`: build terrain from a heightmap as integer-exact brushwork, optionally boxed in sky
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
 - `heightfu.py`: generate a heightmap from fractal noise, for terrainfu
-- `overlayfu.py`: make a heightmap's scenery map, an overlay of roads, woods and rivers
-- `groundfu.py`: paint a terrain's whole ground into one texture, from its heightmap and scenery map
-- `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a scenery map
+- `overlayfu.py`: make a heightmap's terrain map, an overlay of roads, woods and rivers
+- `groundfu.py`: paint a terrain's whole ground into one texture, from its heightmap and terrain map
+- `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
@@ -240,11 +240,11 @@ rivers. A scatter reads the channel it is given; buildings read all three.
 
 ### Buildings
 
-`--buildings MANIFEST --scenery IMAGE` stands buildings along the roads of a scenery map, as overlayfu
+`--buildings MANIFEST --terrain IMAGE` stands buildings along the roads of a terrain map, as overlayfu
 writes one, drawing each from the manifest by its kind:
 
 ```sh
-sceneryfu --buildings models/mapobjects/buildings/buildings.json --scenery scenery.png \
+sceneryfu --buildings models/mapobjects/buildings/buildings.json --terrain terrain.png \
   --max-slope 15 --margin 50 --seed 6
 ```
 
@@ -292,12 +292,12 @@ terrainfu's `--z-range` sets the heights they stand for.
 
 ## overlayfu
 
-Makes a heightmap's scenery map: an RGB overlay of roads (R), woods (G) and rivers (B), each a density
+Makes a heightmap's terrain map: an RGB overlay of roads (R), woods (G) and rivers (B), each a density
 from 0 to 1, over the heightmap's extent. groundfu colours the ground by it, and sceneryfu plants trees
 by its green with `--mask IMAGE --channel G`.
 
 ```sh
-overlayfu heights.png scenery.png --size 16224 16224 --z-range 0 800 --wood 4079 61 400
+overlayfu heights.png terrain.png --size 16224 16224 --z-range 0 800 --wood 4079 61 400
 ```
 
 - Rivers run where water gathers: the heightmap is filled so that every point drains to its edge, and
@@ -315,11 +315,11 @@ scikit-image, as the other image tools do.
 
 Makes what `misc_grass` grows grass from. `pack` makes a model, a material and a texture for each of the
 three texture sets of Nobiax's Grass Pack #01 (CC0, opengameart.org/content/grass-pack-01), and `mask`
-makes a density mask of the fields from a scenery map.
+makes a density mask of the fields from a terrain map.
 
 ```sh
 grassfu pack grass-pack-01/ quetoo-data/target/aces/models/mapobjects/grass
-grassfu mask cappy-scenery.png cappy-grass.png
+grassfu mask cappy-terrain.png cappy-grass.png
 ```
 
 - A model is two quads crossed at right angles, `--height` metres tall and as wide (default 0.4), with
@@ -328,7 +328,7 @@ grassfu mask cappy-scenery.png cappy-grass.png
 - The pack's tufts are dry and yellow. `--hue` (default 38), `--saturation` and `--value` turn them to
   the green of summer turf, keeping the alpha, and the colour of their edges is spread under the
   transparent pixels so that mipmaps leave no halos.
-- The scenery map has no channel for fields. The mask is what remains of it once the roads and villages
+- The terrain map has no channel for fields. The mask is what remains of it once the roads and villages
   (R), the woods (G, apart from the few 255ths that hold lone trees) and the rivers (B) are taken, and
   `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
 
@@ -337,11 +337,11 @@ It needs numpy, scipy and Pillow.
 ## groundfu
 
 Paints the ground of a whole terrain into one texture, a mega-map, from its heightmap and, optionally,
-its scenery map, and writes it as a JPEG. Stretch it over the terrain with terrainfu's `--texture-span`:
+its terrain map, and writes it as a JPEG. Stretch it over the terrain with terrainfu's `--texture-span`:
 it then shows no repeat from any height.
 
 ```sh
-groundfu heights.png ground.jpg --size 16224 16224 --z-range 0 800 --scenery scenery.png --pixels 4096
+groundfu heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png --pixels 4096
 ```
 
 The `farmland` preset paints the Western Front: a patchwork of fields, most of them in long strips of

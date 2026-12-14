@@ -14,13 +14,13 @@ except ImportError:
 @unittest.skipUnless(grassfu, "grassfu needs numpy, scipy and Pillow")
 class GrassfuTest(unittest.TestCase):
   def test_fields_are_what_roads_woods_and_rivers_leave(self):
-    scenery = np.zeros((64, 64, 3))
-    scenery[:, 10, 0] = 1.0  # a road
-    scenery[30:40, 30:40, 1] = 1.0  # a wood
-    scenery[:, 55, 2] = 1.0  # a river
-    scenery[..., 1] = np.maximum(scenery[..., 1], 3 / 255)  # lone trees between the woods
+    terrain = np.zeros((64, 64, 3))
+    terrain[:, 10, 0] = 1.0  # a road
+    terrain[30:40, 30:40, 1] = 1.0  # a wood
+    terrain[:, 55, 2] = 1.0  # a river
+    terrain[..., 1] = np.maximum(terrain[..., 1], 3 / 255)  # lone trees between the woods
 
-    density = grassfu.fields(scenery, 1)
+    density = grassfu.fields(terrain, 1)
 
     self.assertGreater(density[5, 30], 0.99, "open field is grass")
     self.assertLess(density[20, 10], 0.1, "a road is not")

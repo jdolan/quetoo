@@ -4,8 +4,8 @@
   pack   makes a crossed-quad model, a material and a grey texture for each texture set of a pack
          of grass cards, as Nobiax's Grass Pack #01 (CC0, https://opengameart.org/content/grass-pack-01)
          lays them out: grass_01/diffus.tga and so on, the alpha of each diffuse being the card's opacity.
-  mask   makes a density mask of the fields, from a scenery map of roads (R), woods (G) and rivers (B),
-         as overlayfu writes it. The scenery map has no channel of its own for fields, which are
+  mask   makes a density mask of the fields, from a terrain map of roads (R), woods (G) and rivers (B),
+         as overlayfu writes it. The terrain map has no channel of its own for fields, which are
          what is left once the roads, woods, rivers and villages (which overlayfu paints as road) are taken.
 
 Each model is two quads crossed at right angles, standing on the origin, `--height` tall and as wide, in
@@ -121,15 +121,15 @@ def pack(source, output, height, brightness, alpha_test):
   return written
 
 
-def fields(scenery, margin):
-  """The density of grass over a scenery map's extent, from 0 to 1: 1 in the fields, and 0 on the roads, in the
+def fields(terrain, margin):
+  """The density of grass over a terrain map's extent, from 0 to 1: 1 in the fields, and 0 on the roads, in the
   villages, under the woods and in the rivers, and for `margin` pixels about them, softened at their edges.
 
-  The green of the lone trees the scenery map holds between its woods is a few 255ths, which is not a wood.
+  The green of the lone trees the terrain map holds between its woods is a few 255ths, which is not a wood.
   """
   from scipy import ndimage
 
-  red, green, blue = scenery[..., 0], scenery[..., 1], scenery[..., 2]
+  red, green, blue = terrain[..., 0], terrain[..., 1], terrain[..., 2]
 
   taken = np.maximum.reduce([np.clip(red * 2.0, 0.0, 1.0), np.clip(blue * 2.0, 0.0, 1.0),
                              np.clip((green - 0.05) * 2.5, 0.0, 1.0)])
@@ -139,11 +139,11 @@ def fields(scenery, margin):
   return (1.0 - ndimage.gaussian_filter(taken, 0.7)).clip(0.0, 1.0)
 
 
-def mask(scenery_path, output, margin):
+def mask(terrain_path, output, margin):
   from PIL import Image
 
-  scenery = np.asarray(load_image(scenery_path).convert("RGB"), dtype=np.float64) / 255.0
-  density = np.rint(fields(scenery, margin) * 255.0).astype(np.uint8)
+  terrain = np.asarray(load_image(terrain_path).convert("RGB"), dtype=np.float64) / 255.0
+  density = np.rint(fields(terrain, margin) * 255.0).astype(np.uint8)
 
   Image.fromarray(np.dstack([density] * 3), "RGB").save(output, optimize=True)
   return density
@@ -160,8 +160,8 @@ def main(argv=None):
   p.add_argument("--brightness", type=float, default=1.1, help="the grey the opaque pixels average before the top is clipped; they average 0.87 after (default 1.1)")
   p.add_argument("--alpha-test", type=float, default=0.4, help="the opacity below which the material discards (default 0.4)")
 
-  m = commands.add_parser("mask", help="make a density mask of the fields from a scenery map")
-  m.add_argument("scenery", help="the scenery map: roads R, woods G, rivers B")
+  m = commands.add_parser("mask", help="make a density mask of the fields from a terrain map")
+  m.add_argument("terrain", help="the terrain map: roads R, woods G, rivers B")
   m.add_argument("output", help="the mask to write, grass in every channel")
   m.add_argument("--margin", type=int, default=1, help="the pixels kept clear about roads, woods and rivers (default 1)")
 
@@ -172,7 +172,7 @@ def main(argv=None):
       for directory in pack(args.source, args.output, args.height, args.brightness, args.alpha_test):
         print(f"grassfu: wrote {directory}", file=sys.stderr)
     else:
-      density = mask(args.scenery, args.output, args.margin)
+      density = mask(args.terrain, args.output, args.margin)
       print(f"grassfu: wrote {args.output}, {(density > 127).mean():.0%} of it grass", file=sys.stderr)
   except GrassError as e:
     sys.exit(f"grassfu: {e}")

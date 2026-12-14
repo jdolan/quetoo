@@ -220,7 +220,7 @@ MANIFEST = [
 
 
 def road_map(pixels=401, extent=2000):
-  """A scenery map of a road running east and west through the middle, 12 units wide, with a square 50
+  """A terrain map of a road running east and west through the middle, 12 units wide, with a square 50
   units across at its center, at 5 units a pixel."""
   half = extent / 2
   rgb = np.zeros((pixels, pixels, 3))
@@ -320,22 +320,22 @@ class BuildingsTest(unittest.TestCase):
                     for e in MANIFEST]
     cls.entities = world(flat(-1000, -1000, 1000, 1000))
     cls.ground = Ground(cls.entities)
-    cls.scenery = sceneryfu.SceneryMap(road_map(), cls.ground.bounds)
-    cls.placed, cls.counts = sceneryfu.build(cls.entities, cls.ground, cls.scenery,
+    cls.terrain = sceneryfu.TerrainMap(road_map(), cls.ground.bounds)
+    cls.placed, cls.counts = sceneryfu.build(cls.entities, cls.ground, cls.terrain,
                                              sceneryfu.Buildings(cls.manifest, farm_density=4.0, seed=3))
     cls.lots = lots(cls.placed, cls.manifest)
 
   def test_the_square_is_a_village(self):
     self.assertEqual(self.counts["villages"], 1)
-    (vx, vy), = self.scenery.villages(220)
+    (vx, vy), = self.terrain.villages(220)
     self.assertLess(math.hypot(vx, vy), 10)
 
   def test_buildings_face_the_road(self):
     self.assertGreater(len(self.lots), 30)
     for lot, b in self.lots:
       (ux, uy), _ = lot.axes()
-      ahead = self.scenery.sample(lot.x + ux * (lot.hx + 6), lot.y + uy * (lot.hx + 6))[0]
-      behind = self.scenery.sample(lot.x - ux * lot.hx, lot.y - uy * lot.hx)[0]
+      ahead = self.terrain.sample(lot.x + ux * (lot.hx + 6), lot.y + uy * (lot.hx + 6))[0]
+      behind = self.terrain.sample(lot.x - ux * lot.hx, lot.y - uy * lot.hx)[0]
       if b.category != "barn":
         self.assertGreater(ahead, 0.5, (lot, b.name))
       self.assertLess(behind, 0.35)
@@ -347,7 +347,7 @@ class BuildingsTest(unittest.TestCase):
   def test_buildings_keep_off_the_road_and_apart(self):
     for lot, _ in self.lots:
       for x, y in lot.points():
-        self.assertLessEqual(self.scenery.sample(x, y)[0], 0.35)
+        self.assertLessEqual(self.terrain.sample(x, y)[0], 0.35)
         if abs(lot.x) > 300:
           self.assertGreaterEqual(abs(y), 6 + 4 - 1)
     for k, (a, _) in enumerate(self.lots):
@@ -371,9 +371,9 @@ class BuildingsTest(unittest.TestCase):
     entities = world(flat(-1000, -1000, 1000, 1000))
     trees = [Entity({"classname": "misc_model", "model": "tree.obj", "origin": f"{x} {y} 0"})
              for x in range(-900, 901, 6) for y in (14, 18, -14, -18)]
-    first, _ = sceneryfu.build(entities, self.ground, self.scenery, sceneryfu.Buildings(self.manifest, seed=4))
+    first, _ = sceneryfu.build(entities, self.ground, self.terrain, sceneryfu.Buildings(self.manifest, seed=4))
     entities += trees + first
-    placed, counts = sceneryfu.build(entities, self.ground, self.scenery,
+    placed, counts = sceneryfu.build(entities, self.ground, self.terrain,
                                      sceneryfu.Buildings(self.manifest, village_density=1.0, seed=5))
     self.assertGreater(counts["cleared"], 0)
     standing = [e for e in entities if e.keys.get("model") == "tree.obj"]
@@ -390,7 +390,7 @@ class BuildingsTest(unittest.TestCase):
     hall = sceneryfu.Building("hall", "models/hall.obj", "house", 200, 200, 20)
     entities = world(flat(-1000, -1000, 1000, 1000))
     options = dict(village_density=1.0, farm_density=4.0, seed=6)
-    placed, _ = sceneryfu.build(entities, self.ground, self.scenery, sceneryfu.Buildings([hall], **options))
+    placed, _ = sceneryfu.build(entities, self.ground, self.terrain, sceneryfu.Buildings([hall], **options))
     halls = [lot for lot, _ in lots(placed, [hall])]
     self.assertGreater(len(halls), 2)
     for i, lot in enumerate(halls):
@@ -403,18 +403,18 @@ class BuildingsTest(unittest.TestCase):
                for lot in halls for a in (-1, 1) for b in (-1, 1)]
     trees = [Entity({"classname": "misc_model", "model": "tree.obj", "origin": f"{x} {y} 0"}) for x, y in corners]
     entities += trees
-    sceneryfu.build(entities, self.ground, self.scenery, sceneryfu.Buildings([hall], **options))
+    sceneryfu.build(entities, self.ground, self.terrain, sceneryfu.Buildings([hall], **options))
     self.assertEqual([e for e in entities if e.keys.get("model") == "tree.obj"], [])
 
   @unittest.skipUnless(Image, "Pillow is not installed")
   def test_main_stands_buildings(self):
     import json
     with tempfile.TemporaryDirectory() as d:
-      terrain, out, manifest, scenery = (str(Path(d) / n) for n in ("t.map", "o.map", "b.json", "s.png"))
-      mapfile.write_map(world(flat(-1000, -1000, 1000, 1000)), terrain)
+      ground, out, manifest, terrain = (str(Path(d) / n) for n in ("g.map", "o.map", "b.json", "t.png"))
+      mapfile.write_map(world(flat(-1000, -1000, 1000, 1000)), ground)
       Path(manifest).write_text(json.dumps(MANIFEST))
-      Image.fromarray(np.round(road_map() * 255).astype(np.uint8), "RGB").save(scenery)
-      args = ["-i", terrain, "-o", out, "--buildings", manifest, "--scenery", scenery, "--setback", "6"]
+      Image.fromarray(np.round(road_map() * 255).astype(np.uint8), "RGB").save(terrain)
+      args = ["-i", ground, "-o", out, "--buildings", manifest, "--terrain", terrain, "--setback", "6"]
       self.assertEqual(sceneryfu.main(args + ["--weight", "barn", "0", "0"]), 0)
       entities = mapfile.read_map(out)
       placed = [e for e in entities if e.classname == "misc_model"]
@@ -427,7 +427,7 @@ class BuildingsTest(unittest.TestCase):
       with self.assertRaises(SystemExit):
         sceneryfu.parse_args(["--setback", "4"])
       with self.assertRaises(SystemExit):
-        sceneryfu.parse_args(["--buildings", manifest, "--scenery", scenery, "--scatter", "m.obj", "--count", "1"])
+        sceneryfu.parse_args(["--buildings", manifest, "--terrain", terrain, "--scatter", "m.obj", "--count", "1"])
 
 
 if __name__ == "__main__":

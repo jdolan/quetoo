@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Paint the ground of a whole terrain into one texture, a mega-map, from its heightmap and scenery map.
+"""Paint the ground of a whole terrain into one texture, a mega-map, from its heightmap and terrain map.
 
 The mega-map is stretched once over the terrain, by terrainfu's --texture-span, so it shows no repeat
 from any height. Its first texel lies at the terrain's north-west corner, where the heightmap's first
-pixel lies, and each texel is coloured by the heightmap and the scenery map at its center.
+pixel lies, and each texel is coloured by the heightmap and the terrain map at its center.
 
 The farmland preset paints the Western Front: a patchwork of fields, most of them in long strips of
 crops, fallow, meadow and ploughed earth, in greens, yellows and browns; wet meadow along the rivers,
 dark water in them, forest floor under the woods, pale dirt roads, and bare chalky earth on the steepest
-slopes. The scenery map's channels are roads (R), woods (G) and rivers (B), as overlayfu writes them.
+slopes. The terrain map's channels are roads (R), woods (G) and rivers (B), as overlayfu writes them.
 
 No light is painted in: the engine lights the ground, and casts the sun's shadows on it. The colours are
 those of an aerial photograph of farmland (FlightGear's uk_countryside textures were measured for them):
@@ -228,10 +228,10 @@ class Fields:
     return np.concatenate((blend, extra.astype(np.float32)), axis=-1)
 
 
-def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int):
+def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
-  and the hedges at its texels, in units; and the scenery map's roads, woods and rivers at them, as the
-  woods are painted, or None without a scenery map."""
+  and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
+  woods are painted, or None without a terrain map."""
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed)
   sx, sy = size
@@ -302,12 +302,12 @@ def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int
   paint(smoothstep(*preset["bare_slope"], slope) * 0.7, preset["chalk"])
   del slope
 
-  if scenery is not None:
-    scene = at_texels(scenery, pixels)
+  if terrain is not None:
+    scene = at_texels(terrain, pixels)
     roads, woods, rivers = scene[..., 0], scene[..., 1], scene[..., 2]
     banks = np.clip(gaussian_filter(rivers, 20.0 * pixels / sx) * 4.0, 0.0, 1.0)
     paint(banks * 0.8, preset["wet_meadow"])
-    # the scenery map keeps its woods off the roads and rivers that cross them, but the forest floor runs
+    # the terrain map keeps its woods off the roads and rivers that cross them, but the forest floor runs
     # on under their edges, so that the water and the roads, painted over it, meet it without a seam
     from scipy.ndimage import maximum_filter
     near = np.maximum(roads, rivers) > 0.02
@@ -324,7 +324,7 @@ def ground(heights, scenery, size, z_range, pixels: int, preset: dict, seed: int
   return np.clip(colour, 0.0, 1.0), crops, None
 
 
-def relief(heights, crops, scenery, size, z_range, cell: float, pixels: int, preset: dict, seed: int):
+def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int):
   """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1.
 
   The normal map is in the texture's space, its red along the texture's s, east, and its green along
@@ -348,8 +348,8 @@ def relief(heights, crops, scenery, size, z_range, cell: float, pixels: int, pre
   shine = preset["shine"]
   specular = np.full((pixels, pixels), shine["fields"], dtype=np.float32)
 
-  if scenery is not None:
-    roads, woods, rivers = scenery
+  if terrain is not None:
+    roads, woods, rivers = terrain
     stand, lumps, crown = preset["canopy"]
     canopy = gaussian_filter(smoothstep(0.3, 0.7, woods), 1.5)
     height += canopy * (stand + lumps * noise(rng, pixels, max(sx, sy), crown))
@@ -370,7 +370,7 @@ def relief(heights, crops, scenery, size, z_range, cell: float, pixels: int, pre
 
 def parse_args(argv=None):
   p = argparse.ArgumentParser(
-    description="Paint the ground of a whole terrain into one texture, from its heightmap and scenery map.",
+    description="Paint the ground of a whole terrain into one texture, from its heightmap and terrain map.",
     epilog="The texture's first texel lies at the terrain's north-west corner, where the heightmap's first pixel "
            "lies. Stretch it over the terrain with terrainfu --texture-span.")
   p.add_argument("heightmap", help="a grayscale heightmap, 16 or 8 bit")
@@ -378,7 +378,7 @@ def parse_args(argv=None):
   p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent")
   p.add_argument("--z-range", type=float, nargs=2, required=True, metavar=("MIN", "MAX"),
                  help="the z of the heightmap's black and white")
-  p.add_argument("--scenery", help="a scenery map over the same extent: roads (R), woods (G), rivers (B)")
+  p.add_argument("--terrain", help="a terrain map over the same extent: roads (R), woods (G), rivers (B)")
   p.add_argument("--pixels", type=int, default=4096, help="the texture's width and height (default 4096)")
   p.add_argument("--preset", choices=sorted(PRESETS), default="farmland", help="the ground's kind (default farmland)")
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
@@ -406,8 +406,8 @@ def main(argv=None) -> int:
     if args.cell <= 0:
       raise GroundError("the cell must be larger than 0")
     heights = load_gray(args.heightmap)
-    scenery = load_rgb(args.scenery) if args.scenery else None
-    rgb, crops, masks = ground(heights, scenery, args.size, args.z_range, args.pixels, preset, seed)
+    terrain = load_rgb(args.terrain) if args.terrain else None
+    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:

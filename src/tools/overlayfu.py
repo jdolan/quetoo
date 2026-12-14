@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Make a scenery map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B).
+"""Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B).
 
-The scenery map covers the same extent as the heightmap, with its top row to the north and the centers
+The terrain map covers the same extent as the heightmap, with its top row to the north and the centers
 of its corner pixels on the terrain's corners, so that groundfu colours the ground by it and sceneryfu
 plants trees by its green.
 
@@ -217,7 +217,7 @@ def smooth_noise(rng, shape, sigma):
 
 
 def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
-  """The scenery map, an array of `pixels` square by 3 channels of densities from 0 to 1."""
+  """The terrain map, an array of `pixels` square by 3 channels of densities from 0 to 1."""
   from PIL import Image, ImageDraw
   rng = np.random.default_rng(seed)
   sx, sy = size
@@ -305,15 +305,15 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
 
 def parse_args(argv=None):
   p = argparse.ArgumentParser(
-    description="Make a scenery map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B).",
+    description="Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B).",
     epilog="The map covers the heightmap's extent, top row to +Y. Each channel is a density from 0 to 1.")
   p.add_argument("heightmap", help="a grayscale heightmap, 16 or 8 bit")
   p.add_argument("output", help="the PNG to write")
   p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent")
   p.add_argument("--z-range", type=float, nargs=2, required=True, metavar=("MIN", "MAX"),
                  help="the z of the heightmap's black and white")
-  p.add_argument("--pixels", type=int, default=2048, help="the scenery map's width and height (default 2048)")
-  p.add_argument("--preset", choices=sorted(PRESETS), default="farmland", help="the scenery's kind (default farmland)")
+  p.add_argument("--pixels", type=int, default=2048, help="the terrain map's width and height (default 2048)")
+  p.add_argument("--preset", choices=sorted(PRESETS), default="farmland", help="the terrain map's kind (default farmland)")
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
   p.add_argument("--wood", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="a wood centered here, of this radius, besides the random ones; repeatable")
@@ -326,7 +326,7 @@ def main(argv=None) -> int:
   seed = preset["seed"] if args.seed is None else args.seed
   try:
     if args.pixels < 64:
-      raise OverlayError("the scenery map needs at least 64 pixels across")
+      raise OverlayError("the terrain map needs at least 64 pixels across")
     heights = load_heights(args.heightmap)
     rgb, villages, woods = overlay(heights, args.size, args.z_range, args.pixels, preset, seed, args.wood)
     from PIL import Image

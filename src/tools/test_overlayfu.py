@@ -60,7 +60,7 @@ class OverlayfuTest(unittest.TestCase):
 
   def test_main_writes_an_rgb_png(self):
     with tempfile.TemporaryDirectory() as d:
-      heights, out = str(Path(d) / "heights.png"), str(Path(d) / "scenery.png")
+      heights, out = str(Path(d) / "heights.png"), str(Path(d) / "terrain.png")
       Image.fromarray(np.round(valley() * 65535).astype("<u2"), "I;16").save(heights)
       self.assertEqual(overlayfu.main([heights, out, "--size", "8000", "8000", "--z-range", "0", "200",
                                        "--pixels", "128", "--seed", "3"]), 0)

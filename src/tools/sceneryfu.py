@@ -381,8 +381,8 @@ class Lot:
     return abs(dx * ux + dy * uy) <= self.hx + margin and abs(dx * vx + dy * vy) <= self.hy + margin
 
 
-class SceneryMap:
-  """A scenery map over the ground's extent: its roads (R), woods (G) and rivers (B), the edges of its roads,
+class TerrainMap:
+  """A terrain map over the ground's extent: its roads (R), woods (G) and rivers (B), the edges of its roads,
   where buildings front them, and its villages, where its roads widen into squares or meet."""
 
   def __init__(self, rgb, bounds):
@@ -400,7 +400,7 @@ class SceneryMap:
     roads = self.rgb[..., 0]
     road = roads > 0.25
     if not road.any():
-      raise SceneryError("the scenery map has no roads")
+      raise SceneryError("the terrain map has no roads")
 
     # the edges of the roads: from each cell just off a road, the way out from it, and the road's edge, where
     # its density is a half, found by stepping back toward the road. A cell whose way out does not lead away
@@ -476,7 +476,7 @@ class Buildings:
   seed: int = 0
 
 
-def build(entities, ground: Ground, scenery: SceneryMap, b: Buildings) -> tuple:
+def build(entities, ground: Ground, terrain: TerrainMap, b: Buildings) -> tuple:
   """Stands buildings along the roads, facing them, clear of the roads, the rivers, the woods and each other.
 
   In a village, houses line every road and square edge but a few; one landmark, such as a church, stands as
@@ -534,7 +534,7 @@ def build(entities, ground: Ground, scenery: SceneryMap, b: Buildings) -> tuple:
     if any(math.hypot(lot.x - kx, lot.y - ky) <= kr + max(lot.hx, lot.hy) for kx, ky, kr in b.keep_out):
       return None
     for px, py in lot.points():
-      r, g, w = scenery.sample(px, py)
+      r, g, w = terrain.sample(px, py)
       if r > 0.35 or w > 0.35 or g > 0.5:
         return None
     heights = []
@@ -565,7 +565,7 @@ def build(entities, ground: Ground, scenery: SceneryMap, b: Buildings) -> tuple:
   def draw(choices):
     return rng.choices([c for c, _ in choices], weights=[w for _, w in choices])[0]
 
-  villages = scenery.villages(b.village_radius)
+  villages = terrain.villages(b.village_radius)
 
   def village_of(x, y):
     best = None
@@ -576,7 +576,7 @@ def build(entities, ground: Ground, scenery: SceneryMap, b: Buildings) -> tuple:
     return best
 
   in_village, in_country = [], []
-  for edge in scenery.edges:
+  for edge in terrain.edges:
     (in_village if village_of(edge[0], edge[1]) else in_country).append(edge)
 
   # one landmark to a village, as near its center as it fits
@@ -612,7 +612,7 @@ def build(entities, ground: Ground, scenery: SceneryMap, b: Buildings) -> tuple:
             village_placed += 1
 
   rng.shuffle(in_country)
-  chance = b.farm_density * scenery.unit / 1000.0
+  chance = b.farm_density * terrain.unit / 1000.0
   country_placed = 0
   if country_pool:
     for edge in in_country:
@@ -653,7 +653,7 @@ def hull(entity, building: Building, ground: Ground) -> list:
   return prism_brush(outline, math.floor(low - building.foundation), round(z + top, 2), CLIP)
 
 
-def load_scenery(path: str, bounds):
+def load_terrain(path: str, bounds):
   try:
     import numpy as np
     from PIL import Image
@@ -663,12 +663,12 @@ def load_scenery(path: str, bounds):
     image = Image.open(path)
     image.load()
   except OSError as e:
-    raise SceneryError(f"cannot read the scenery map {path}: {e}") from e
-  return SceneryMap(np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0, bounds)
+    raise SceneryError(f"cannot read the terrain map {path}: {e}") from e
+  return TerrainMap(np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0, bounds)
 
 
 SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "mask")
-BUILDING_OPTIONS = ("scenery", "setback", "gap", "village_radius", "village_density", "farm_density", "weight")
+BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_density", "farm_density", "weight")
 
 
 def parse_args(argv=None):
@@ -702,10 +702,10 @@ def parse_args(argv=None):
   p.add_argument("--mask", metavar="IMAGE", help="scatter: a density mask over the ground's extent")
   p.add_argument("--channel", choices=("R", "G", "B"), default="G", help="scatter: the mask's channel (default G)")
   p.add_argument("--buildings", metavar="MANIFEST",
-                 help="stand buildings from this manifest along the roads of the --scenery map, facing them, each "
+                 help="stand buildings from this manifest along the roads of the --terrain map, facing them, each "
                       "in a hull of clip that aircraft strike")
-  p.add_argument("--scenery", metavar="IMAGE",
-                 help="buildings: the scenery map over the ground's extent, of roads (R), woods (G) and rivers (B)")
+  p.add_argument("--terrain", metavar="IMAGE",
+                 help="buildings: the terrain map over the ground's extent, of roads (R), woods (G) and rivers (B)")
   p.add_argument("--setback", type=float, help="buildings: from the road's edge to a building's front (default 4)")
   p.add_argument("--gap", type=float, help="buildings: the least distance between two buildings (default 2)")
   p.add_argument("--village-radius", type=float,
@@ -738,8 +738,8 @@ def parse_args(argv=None):
     given = [name for name in BUILDING_OPTIONS if getattr(args, name) not in (None, [])]
     if given:
       p.error(f"--{given[0].replace('_', '-')} needs --buildings")
-  elif not args.scenery:
-    p.error("--buildings needs --scenery, for its roads")
+  elif not args.terrain:
+    p.error("--buildings needs --terrain, for its roads")
   return args
 
 
@@ -783,7 +783,7 @@ def main(argv=None) -> int:
           setattr(b, name, getattr(args, name))
       if entities[0].classname != "worldspawn":
         raise SceneryError("the map does not begin with its worldspawn, to hold the buildings' hulls")
-      placed, counts = build(entities, ground, load_scenery(args.scenery, ground.bounds), b)
+      placed, counts = build(entities, ground, load_terrain(args.terrain, ground.bounds), b)
       by_model = {building.model: building for building in manifest}
       entities[0].brushes.extend(hull(e, by_model[e.keys["model"]], ground) for e in placed)
       entities.extend(placed)
