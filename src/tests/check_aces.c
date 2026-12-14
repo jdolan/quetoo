@@ -1010,6 +1010,45 @@ START_TEST(check_Aces_TakeOff) {
 } END_TEST
 
 /**
+ * @brief From rest on the field at full throttle, with the rudder holding the nose straight on the
+ * ground, the stick half back once the aircraft nears its flying speed, and the ailerons never
+ * touched, each aircraft flies off without striking a wingtip: the torque its wheels bore takes it
+ * as the ground falls away, over PM_LIFT_OFF_HEIGHT, not in one step as the gear leaves it, so that
+ * a pilot has the height in which to answer it.
+ */
+START_TEST(check_Aces_TakeOffTorque) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Ground(&t, i, 0.f);
+
+    const float rest = t.pm.s.origin.z;
+    float bank = 0.f;
+
+    for (int32_t j = 0; j < 60 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 3.f; j++) {
+
+      if (t.pm.s.flags & PMF_ON_GROUND) {
+        Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+      } else {
+        t.controls.rudder = 0.f;
+      }
+      t.controls.elevator = Test_Speed(&t) > .9f * t.aircraft->stallSpeed ? .5f : 0.f;
+      t.controls.aileron = 0.f;
+
+      Test_Step(&t);
+      ck_assert_msg(!(t.pm.s.flags & PMF_CRASHED), "%s crashed flying off", t.aircraft->name);
+
+      bank = Maxf(bank, fabsf(t.pm.s.viewAngles.z));
+    }
+
+    printf("%s: flown off with the ailerons untouched, banks %.1f degrees at most below 3 m\n", t.aircraft->name, bank);
+
+    ck_assert_float_gt(t.pm.s.origin.z, rest + 3.f);
+    ck_assert_float_lt(bank, 10.f);
+  }
+} END_TEST
+
+/**
  * @brief From rest on the field at full throttle, with the stick centred and the rudder holding the
  * nose straight, each aircraft raises its tail as the air builds over its tailplane and flies off
  * once its wing carries it, at about PM_TRIM_SPEED times its stalling speed, and climbs away rather
@@ -2299,6 +2338,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_GroundStart);
   tcase_add_test(tcase, check_Aces_TakeOff);
   tcase_add_test(tcase, check_Aces_TakeOffCentred);
+  tcase_add_test(tcase, check_Aces_TakeOffTorque);
   tcase_add_test(tcase, check_Aces_LeavesTheGround);
   tcase_add_test(tcase, check_Aces_TakeOffSwing);
   tcase_add_test(tcase, check_Aces_TorqueRoll);

@@ -360,6 +360,13 @@ static PMoveControls flownControls;
 #define PM_TORQUE_SLIP .15f
 
 /**
+ * @brief The height, in metres, of its landing gear above the ground over which an aircraft that has
+ * just flown off passes from the ground's hold to the air's: the torque that its wheels bore comes
+ * to roll and slip it, and the trim passes from the attitude it flew off at to its hands-off trim.
+ */
+#define PM_LIFT_OFF_HEIGHT 6.f
+
+/**
  * @brief The slip, in radians, that a rotary engine of a Camel's gyroscopic coupling makes for each
  * radian per second that it pitches, and the angle of attack, in radians, that it takes from the
  * nose for each radian per second that it yaws.
@@ -1147,7 +1154,17 @@ static void Pm_FlightMove(void) {
   const float torque = Pm_PropellerTorque(a, 1.f);
   const float cruise = Maxf(PM_RIG_SPEED * a->maxSpeed, PM_RIG_STALL * a->stallSpeed);
   const float rigged = PM_RIG_OUTPUT * a->stallSpeed * a->stallSpeed / (cruise * cruise);
-  const float excess = grounded ? 0.f : Maxf(0.f, output / Maxf(pressure / stallPressure, PM_TORQUE_PRESSURE_MIN) - rigged);
+  // just flown off, the wheels have only now left the ground: the torque they bore takes the
+  // aircraft as the ground falls away, and the trim passes from its flying-off attitude to its
+  // hands-off trim, so that the pilot has the height in which to answer the torque, and a stick
+  // held centred climbs away, rather than the air's trim setting it back on the ground
+  float aloft = 0.f;
+  if (!grounded) {
+    const CollisionTrace clearance = pm->Trace(pm->s.origin, Vec3_Fmaf(pm->s.origin, -PM_LIFT_OFF_HEIGHT, Vec3_Up()), pm->bounds);
+    aloft = clearance.startSolid ? 0.f : Pm_Smoothstep(clearance.fraction);
+  }
+
+  const float excess = aloft * Maxf(0.f, output / Maxf(pressure / stallPressure, PM_TORQUE_PRESSURE_MIN) - rigged);
 
   const float rpm = Pm_EngineRpm(a, output > 0.f, output, speed);
   const float gyro = Pm_EngineGyro(a, rpm);
@@ -1157,7 +1174,8 @@ static void Pm_FlightMove(void) {
   // flies the aircraft off; a stick moved a quarter of its travel either way holds it by its own
   // scale instead, so that how hard it pulls and how it stalls do not hang on the trim
   const float carries = weight / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
-  const float held = grounded ? Mixf(a->trimAngle, Clampf(carries, a->trimAngle, a->takeoffAngle), output) : a->trimAngle;
+  const float onGround = Mixf(a->trimAngle, Clampf(carries, a->trimAngle, a->takeoffAngle), output);
+  const float held = Mixf(onGround, a->trimAngle, aloft);
   const float trim = PM_TRIM_ANGLE + (held - PM_TRIM_ANGLE) * Clampf01(1.f - PM_TRIM_FADE * fabsf(elevator));
   float alphaCommand = trim + elevator * (elevator > 0.f ? alphaUp - trim : trim - alphaDown);
 
