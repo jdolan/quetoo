@@ -169,10 +169,10 @@ struct materialBlock
     float lerp;
     float shell;
     float envmap;
-    float padding0;
-    float padding1;
-    float padding2;
-    float padding3;
+    float fadeNear;
+    float fadeFar;
+    float fadeColor;
+    float fadeAlpha;
     float4 tintColors[3];
 };
 
@@ -212,7 +212,7 @@ struct meshLocalsBlock
 };
 
 constant spvUnsafeArray<float2, 16> _1314 = spvUnsafeArray<float2, 16>({ float2(0.2770744860172271728515625, 0.69514548778533935546875), float2(-0.59327852725982666015625, -0.1203283965587615966796875), float2(0.449474990367889404296875, 0.246909797191619873046875), float2(-0.1460638940334320068359375, -0.5679666996002197265625), float2(0.64004981517791748046875, -0.407194793224334716796875), float2(-0.3631913959980010986328125, 0.79357779026031494140625), float2(0.124885700643062591552734375, -0.897523820400238037109375), float2(-0.7720317840576171875, 0.443845808506011962890625), float2(0.88518059253692626953125, 0.1653372943401336669921875), float2(-0.52380120754241943359375, -0.726029574871063232421875), float2(0.3642682135105133056640625, 0.596805393695831298828125), float2(-0.833170115947723388671875, -0.33283460140228271484375), float2(0.552725970745086669921875, -0.698580920696258544921875), float2(-0.24071229994297027587890625, 0.3153156936168670654296875), float2(0.72694051265716552734375, -0.14306400716304779052734375), float2(-0.64446747303009033203125, 0.64446747303009033203125) });
-constant spvUnsafeArray<float, 8> _2600 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float, 8> _2641 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -1191,14 +1191,29 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _213 
         out.outColor.x = _2569.x;
         out.outColor.y = _2569.y;
         out.outColor.z = _2569.z;
+        if ((material.flags & 16777216) == 16777216)
+        {
+            float fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, fragment0.viewDist);
+            if (material.fadeColor < 0.0)
+            {
+                if (fade < 0.5)
+                {
+                    discard_fragment();
+                }
+            }
+            else
+            {
+                out.outColor = mix(float4(float3(material.fadeColor), material.fadeAlpha), out.outColor, float4(fade));
+            }
+        }
     }
     if (_213.drawVoxels == 1)
     {
         float3 param_17 = vertex0.modelPosition;
-        float3 _2584 = voxelHeat(param_17, _213, _749);
-        out.outColor.x = _2584.x;
-        out.outColor.y = _2584.y;
-        out.outColor.z = _2584.z;
+        float3 _2625 = voxelHeat(param_17, _213, _749);
+        out.outColor.x = _2625.x;
+        out.outColor.y = _2625.y;
+        out.outColor.z = _2625.z;
     }
     return out;
 }

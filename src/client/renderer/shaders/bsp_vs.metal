@@ -150,10 +150,10 @@ struct materialBlock
     float lerp;
     float shell;
     float envmap;
-    float padding0;
-    float padding1;
-    float padding2;
-    float padding3;
+    float fadeNear;
+    float fadeFar;
+    float fadeColor;
+    float fadeAlpha;
 };
 
 struct Voxels
