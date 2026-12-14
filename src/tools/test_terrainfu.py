@@ -384,6 +384,22 @@ class GroundTest(unittest.TestCase):
     self.assertAlmostEqual(float(specular[10:100, 10:30, 0].mean()), shine["woods"], delta=0.02)
     self.assertLess(specular[10:100, 60:70, 0].mean(), shine["roads"])
 
+  def test_main_writes_the_height_into_a_png_normal_map(self):
+    import tempfile, os
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as d:
+      heights = os.path.join(d, "heights.png")
+      Image.fromarray((np.tile(np.linspace(0, 255, 16), (16, 1))).astype(np.uint8), "L").save(heights)
+      png, jpg = os.path.join(d, "ground_norm.png"), os.path.join(d, "ground_norm.jpg")
+      for normalmap in (png, jpg):
+        self.assertEqual(terrainfu.main(["ground", heights, os.path.join(d, "ground.jpg"), "--size", "1000",
+                                         "1000", "--z-range", "0", "100", "--pixels", "64", "--normalmap", normalmap]), 0)
+      # the PNG holds the height in its alpha, from the lowest to the highest; the JPEG holds none
+      alpha = np.asarray(Image.open(png))[..., 3]
+      self.assertEqual(Image.open(png).mode, "RGBA")
+      self.assertEqual((int(alpha.min()), int(alpha.max())), (0, 255))
+      self.assertEqual(Image.open(jpg).mode, "RGB")
+
   def test_main_writes_a_jpeg(self):
     with tempfile.TemporaryDirectory() as d:
       heights, terrain, out = (str(Path(d) / n) for n in ("heights.png", "terrain.png", "ground.jpg"))
