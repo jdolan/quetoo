@@ -47,7 +47,7 @@
  * of core net messages or serialized data types change. The game and client
  * game maintain `PROTOCOL_MINOR` as well.
  */
-#define PROTOCOL_MAJOR 2042
+#define PROTOCOL_MAJOR 2040
 
 /**
  * @brief The IP address of the master server, where the authoritative list of
@@ -80,12 +80,11 @@
 #define PACKET_MASK   (PACKET_BACKUP - 1)
 
 /**
- * @brief The entity states retained for delta compression. A frame holds only the entities its
- * client can see, which are far fewer than `MAX_ENTITIES`, so this does not provide for
- * `PACKET_BACKUP` frames of all of them; the server sends a frame uncompressed rather than delta
+ * @brief The entity states retained for delta compression: `PACKET_BACKUP` frames of every entity.
+ * The server's ring is shared by every client, so it sends a frame uncompressed rather than delta
  * it from states that may have been overwritten.
  */
-#define ENTITY_STATE_BACKUP (PACKET_BACKUP * 1024)
+#define ENTITY_STATE_BACKUP (PACKET_BACKUP * MAX_ENTITIES)
 #define ENTITY_STATE_MASK   (ENTITY_STATE_BACKUP - 1)
 
 /**
