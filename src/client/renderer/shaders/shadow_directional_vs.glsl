@@ -24,9 +24,16 @@
 /**
  * @file shadow_directional_vs.glsl
  * @brief Transforms shadow caster vertices into a directional light's orthographic shadow map.
+ * @remarks Compiled with -DINSTANCED, it draws a placement of the caster for each instance of a
+ * third vertex buffer (see instance.glsl), and collapses those beyond the entity's fade distance,
+ * dissolving the shadows of those nearing it with them, by placement, as mesh_vs does.
  */
 
 #include "uniforms.glsl"
+
+#ifdef INSTANCED
+#include "instance.glsl"
+#endif
 
 layout (location = 0) in vec3 inPosition;
 layout (location = 1) in vec3 inNextPosition;
@@ -39,10 +46,17 @@ layout (location = 2) in vec2 inDiffusemap;
  * of a dissolving map model's shadow discarded with it.
  */
 layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock {
+#ifdef INSTANCED
+  mat4 entityModel;
+#else
   mat4 model;
+#endif
   mat4 shadow;
   float lerp;
   float dissolve;
+#ifdef INSTANCED
+  vec4 fade;
+#endif
 };
 
 #ifdef ALPHA_TEST
@@ -62,7 +76,18 @@ void main(void) {
   outDiffusemap = inDiffusemap;
 #endif
 
+#ifdef INSTANCED
+  outDissolve = instanceDissolve(fade, inInstanceOrigin.xyz);
+
+  if (outDissolve >= 1.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  const mat4 model = instanceMatrix() * entityModel;
+#else
   outDissolve = dissolve;
+#endif
 
   gl_Position = shadow * model * vec4(mix(inPosition, inNextPosition, lerp), 1.0);
 }

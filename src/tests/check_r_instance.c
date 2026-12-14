@@ -29,8 +29,11 @@ Cvar *editor;
 
 static Cvar instances = { .integer = 1, .value = 1.f };
 static Cvar entityDistance;
+static Cvar alphaTest = { .integer = 1, .value = 1.f };
+static Cvar lightingDistance = { .integer = 2048, .value = 2048.f };
+static Cvar shadows = { .integer = 1, .value = 1.f };
 
-static Cvar *previousInstances, *previousEntityDistance;
+static Cvar *previousInstances, *previousEntityDistance, *previousAlphaTest, *previousLightingDistance, *previousShadows;
 
 /**
  * @brief Setup fixture.
@@ -49,8 +52,15 @@ void setup(void) {
   instances = (Cvar) { .integer = 1, .value = 1.f };
   entityDistance = (Cvar) { 0 };
 
+  previousAlphaTest = r_alphaTest;
+  previousLightingDistance = r_lightingDistance;
+  previousShadows = r_shadows;
+
   r_instances = &instances;
   r_entityDistance = &entityDistance;
+  r_alphaTest = &alphaTest;
+  r_lightingDistance = &lightingDistance;
+  r_shadows = &shadows;
 
   R_InitMedia();
 }
@@ -64,6 +74,9 @@ void teardown(void) {
 
   r_instances = previousInstances;
   r_entityDistance = previousEntityDistance;
+  r_alphaTest = previousAlphaTest;
+  r_lightingDistance = previousLightingDistance;
+  r_shadows = previousShadows;
 
   Mem_Shutdown();
 }
@@ -268,6 +281,66 @@ START_TEST(check_R_AddInstancedEntity) {
 } END_TEST
 
 /**
+ * @brief A light caches its shadow tile while its hash holds still, so the hash must change with
+ * whatever an instanced caster draws: its buffer, the placements in it, and how many.
+ */
+START_TEST(check_R_InstanceShadowHash) {
+  RenderMeshModel mesh = { 0 };
+  RenderModel *model = Test_Model(&mesh);
+
+  const RenderInstance placements[] = {
+    { .origin = MakeVec3(0.f, 0.f, 0.f), .scale = 1.f, .color = Vec4_One() },
+    { .origin = MakeVec3(100.f, 0.f, 0.f), .scale = 1.f, .color = Vec4_One() },
+  };
+
+  RenderInstanceBuffer *a = Test_Buffer(placements, lengthof(placements));
+  RenderInstanceBuffer *b = Test_Buffer(placements, lengthof(placements));
+
+  static RenderView view;
+  memset(&view, 0, sizeof(view));
+
+  static RenderDiagnostics diagnostics;
+  renderDiagnostics = &diagnostics;
+
+  RenderEntity ent = { .model = model, .instances = a, .scale = 1.f, .color = Vec4_One() };
+  ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
+
+  RenderLight light = { .origin = MakeVec3(50.f, 0.f, 20.f), .radius = 300.f };
+  light.bounds = Box3_FromCenterRadius(light.origin, light.radius);
+
+  R_UpdateLightEntities(&view, &light, 0);
+  ck_assert_int_eq(1, light.numEntities);
+
+  const uint64_t hash = light.hash;
+  ck_assert_uint_ne(0, hash);
+
+  R_UpdateLightEntities(&view, &light, 0);
+  ck_assert_uint_eq(hash, light.hash);
+
+  a->generation++;
+  R_UpdateLightEntities(&view, &light, 0);
+  ck_assert_uint_ne(hash, light.hash);
+
+  const uint64_t last = light.hash;
+
+  a->count--;
+  R_UpdateLightEntities(&view, &light, 0);
+  ck_assert_uint_ne(last, light.hash);
+  a->count++;
+
+  // another buffer of the same placements is another draw, and a refilled one cannot be mistaken for
+  // the one it was
+  a->generation--;
+  view.numEntities = 0;
+  ent.instances = b;
+  ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
+  R_UpdateLightEntities(&view, &light, 0);
+  ck_assert_uint_ne(hash, light.hash);
+
+  renderDiagnostics = NULL;
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -280,6 +353,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_R_InstanceBounds);
   tcase_add_test(tcase, check_R_InstanceMatrix);
   tcase_add_test(tcase, check_R_AddInstancedEntity);
+  tcase_add_test(tcase, check_R_InstanceShadowHash);
 
   Suite *suite = suite_create("check_r_instance");
   suite_add_tcase(suite, tcase);

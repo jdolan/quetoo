@@ -53,9 +53,9 @@ ALPHA_TEST_VERTEX_SHADERS = shadow_vs shadow_directional_vs
 
 # Shaders that draw a mesh once for each placement in a vertex buffer, compiled with INSTANCED.
 # The variants of the alpha-tested ones are named for both, as in `mesh_fs_alpha_test_instanced`.
-INSTANCED_VERTEX_SHADERS = mesh_vs
+INSTANCED_VERTEX_SHADERS = mesh_vs shadow_vs shadow_directional_vs
 INSTANCED_FRAGMENT_SHADERS = mesh_fs
-INSTANCED_ALPHA_TEST_VERTEX_SHADERS =
+INSTANCED_ALPHA_TEST_VERTEX_SHADERS = shadow_vs shadow_directional_vs
 INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS = mesh_fs
 
 shaders_DATA += \
