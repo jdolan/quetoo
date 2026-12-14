@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Build terrain from a heightmap as integer-exact Valve 220 brushwork, optionally boxed in sky.
 
 A grid centered on the origin is laid over a grayscale heightmap. Each grid point takes the image's
@@ -209,12 +208,11 @@ def terrain_map(terrain: Terrain, texture: str, scale: float, ceiling: int = Non
   return [worldspawn]
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(
-    description="Build terrain from a grayscale heightmap as integer-exact Valve 220 brushwork, centered on the "
-                "origin, and optionally enclose it in a box of sky.",
-    epilog="The heightmap covers --size, with its top row to +Y. Each grid cell is two triangular prisms; every "
-           "face but the top is caulk. Reading the heightmap needs Pillow.")
+EPILOG = ("The heightmap covers --size, with its top row to +Y. Each grid cell is two triangular prisms; every "
+          "face but the top is caulk. Reading the heightmap needs Pillow.")
+
+
+def add_arguments(p):
   p.add_argument("heightmap", help="a grayscale image, 16 or 8 bit")
   p.add_argument("--size", type=int, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent, even")
   p.add_argument("--cell", type=int, default=128, help="the grid's spacing, adjusted to divide --size evenly (default 128)")
@@ -232,11 +230,9 @@ def parse_args(argv=None):
   p.add_argument("--key", nargs=2, action="append", default=[], metavar=("KEY", "VALUE"),
                  help="a worldspawn key, such as message, sky or fog_far; repeatable")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
-  return p.parse_args(argv)
 
 
-def main(argv=None) -> int:
-  args = parse_args(argv)
+def run(args) -> int:
   try:
     if args.texture_scale is not None and args.texture_span:
       raise TerrainError("a texture either tiles at a --texture-scale or spans the terrain, not both")
@@ -245,16 +241,13 @@ def main(argv=None) -> int:
     entities = terrain_map(terrain, args.texture, scale, args.sky_box, args.wall, args.key, args.texture_span)
     write_map(entities, args.output)
   except (TerrainError, MapError, OSError) as e:
-    print(f"terrainfu: {e}", file=sys.stderr)
+    print(f"terrainfu brushes: {e}", file=sys.stderr)
     return 1
 
   heights = [z for row in terrain.zs for z in row]
-  print(f"terrainfu: {len(terrain.xs) - 1} x {len(terrain.ys) - 1} cells of about "
+  print(f"terrainfu brushes: {len(terrain.xs) - 1} x {len(terrain.ys) - 1} cells of about "
         f"{args.size[0] / (len(terrain.xs) - 1):g} x {args.size[1] / (len(terrain.ys) - 1):g} units, "
         f"{len(entities[0].brushes)} brushes, z {min(heights)} to {max(heights)} over a base at {terrain.base}, "
         f"block_size {entities[0].keys['block_size']}", file=sys.stderr)
   return 0
 
-
-if __name__ == "__main__":
-  sys.exit(main())

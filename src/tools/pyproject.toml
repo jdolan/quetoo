@@ -22,9 +22,6 @@ ai-profile = "ai_profile:main"
 aircraftfu = "aircraftfu:main"
 brushfu = "brushfu:main"
 grassfu = "grassfu:main"
-groundfu = "groundfu:main"
-heightfu = "heightfu:main"
-overlayfu = "overlayfu:main"
 sceneryfu = "sceneryfu:main"
 terrainfu = "terrainfu:main"
 matfu = "matfu:main"
@@ -41,4 +38,5 @@ symbolicate-dmp = "symbolicate_dmp:main"
 verify-projects = "verify_projects:main"
 
 [tool.setuptools]
-py-modules = ["ai_profile", "aircraftfu", "brushfu", "grassfu", "groundfu", "heightfu", "mapfile", "overlayfu", "sceneryfu", "terrainfu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "verify_projects"]
+packages = ["terrainfu"]
+py-modules = ["ai_profile", "aircraftfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "verify_projects"]

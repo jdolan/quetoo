@@ -8,17 +8,17 @@ EXTRA_DIST = \
 	test_brushfu.py \
 	grassfu.py \
 	test_grassfu.py \
-	groundfu.py \
-	test_groundfu.py \
-	heightfu.py \
-	test_heightfu.py \
 	mapfile.py \
 	test_mapfile.py \
-	overlayfu.py \
-	test_overlayfu.py \
 	sceneryfu.py \
 	test_sceneryfu.py \
-	terrainfu.py \
+	terrainfu/__init__.py \
+	terrainfu/__main__.py \
+	terrainfu/brushes.py \
+	terrainfu/ground.py \
+	terrainfu/heights.py \
+	terrainfu/mask.py \
+	terrainfu/terrainmap.py \
 	test_terrainfu.py \
 	tools-env.sh \
 	matfu.py \

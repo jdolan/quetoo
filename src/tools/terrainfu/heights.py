@@ -1,11 +1,10 @@
-#!/usr/bin/env python3
-"""Generate a heightmap from fractal noise, as a 16 bit grayscale PNG for terrainfu.
+"""Generate a heightmap from fractal noise, as a 16 bit grayscale PNG for `terrainfu brushes`.
 
 The land is fractal value noise: random heights on ever finer lattices, each interpolated bicubically
 and weighted less than the one before. Valleys follow the zero contours of a broader noise, stretched
 along X and warped by another, so that a few of them meander across the map as rivers do, and they are
 cut into the land with steep sides and gentle shoulders. Black is the lowest ground and white the
-highest; terrainfu's --z-range sets the heights they stand for.
+highest; `terrainfu brushes`'s --z-range sets the heights they stand for.
 
 Wavelengths are in units across --size, the terrain's extent, so a larger image is the same land in
 finer detail. A preset holds the land's shape and its seed.
@@ -162,7 +161,7 @@ def write_png(path: str, heights: list) -> None:
   try:
     from PIL import Image
   except ImportError:
-    raise SystemExit("heightfu: writing the PNG needs Pillow, which is not installed: pip install pillow") from None
+    raise SystemExit("terrainfu heights: writing the PNG needs Pillow, which is not installed: pip install pillow") from None
   pixels = len(heights)
   values = array("H", (round(h * 65535) for row in heights for h in row))
   if sys.byteorder == "big":
@@ -170,8 +169,7 @@ def write_png(path: str, heights: list) -> None:
   Image.frombytes("I;16", (pixels, pixels), values.tobytes()).save(path, optimize=True)
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(description="Generate a 16 bit grayscale heightmap from fractal noise, for terrainfu.")
+def add_arguments(p):
   p.add_argument("output", help="the PNG to write")
   p.add_argument("--preset", choices=sorted(PRESETS), default="farmland", help="the land's shape (default farmland)")
   p.add_argument("--size", type=float, required=True,
@@ -182,13 +180,11 @@ def parse_args(argv=None):
                  help="level a field W by H units, centred on X and Y, to its mean height; may be given again")
   p.add_argument("--falloff", type=float, default=150.0,
                  help="the distance in units over which a flattened field eases back to the land (default 150)")
-  return p.parse_args(argv)
 
 
-def main(argv=None) -> int:
-  args = parse_args(argv)
+def run(args) -> int:
   if args.pixels < 2 or args.size <= 0:
-    print("heightfu: the image needs at least 2 pixels, and the size must be positive", file=sys.stderr)
+    print("terrainfu heights: the image needs at least 2 pixels, and the size must be positive", file=sys.stderr)
     return 1
   preset = PRESETS[args.preset]
   seed = preset["seed"] if args.seed is None else args.seed
@@ -197,16 +193,13 @@ def main(argv=None) -> int:
     for field in args.flatten:
       flatten(heights, args.size, tuple(field), args.falloff)
   except ValueError as e:
-    print(f"heightfu: {e}", file=sys.stderr)
+    print(f"terrainfu heights: {e}", file=sys.stderr)
     return 1
   try:
     write_png(args.output, heights)
   except OSError as e:
-    print(f"heightfu: cannot write {args.output}: {e}", file=sys.stderr)
+    print(f"terrainfu heights: cannot write {args.output}: {e}", file=sys.stderr)
     return 1
-  print(f"heightfu: wrote {args.output}, {args.pixels} x {args.pixels}, {args.preset}, seed {seed}", file=sys.stderr)
+  print(f"terrainfu heights: wrote {args.output}, {args.pixels} x {args.pixels}, {args.preset}, seed {seed}", file=sys.stderr)
   return 0
 
-
-if __name__ == "__main__":
-  sys.exit(main())

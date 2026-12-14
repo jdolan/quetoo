@@ -5,7 +5,7 @@ from pathlib import Path
 
 import mapfile
 import sceneryfu
-import terrainfu
+from terrainfu import brushes as terrain_brushes
 from mapfile import CAULK, CLIP, SKY, Entity, box_brush, brush_planes, brush_vertices, parse_map
 from sceneryfu import Ground, Scatter, SceneryError, include, scatter
 
@@ -85,8 +85,8 @@ class GroundTest(unittest.TestCase):
     self.assertAlmostEqual(ground.lowest([(40, 10), (60, 10), (60, 30), (40, 30)]), 0)
     self.assertAlmostEqual(ground.lowest([(52, 10), (60, 10), (60, 30), (52, 30)]), 0.8)
     # a pit's bottom, a corner of the terrain's brushes, lies inside it
-    pit = terrainfu.build_terrain(lambda fx, fy: 2 * math.hypot(fx - 0.5, fy - 0.5), (200, 200), 100, (0, 100))
-    ground = Ground(terrainfu.terrain_map(pit, GRASS, 1))
+    pit = terrain_brushes.build_terrain(lambda fx, fy: 2 * math.hypot(fx - 0.5, fy - 0.5), (200, 200), 100, (0, 100))
+    ground = Ground(terrain_brushes.terrain_map(pit, GRASS, 1))
     outline = [(-20, -20), (20, -20), (20, 20), (-20, 20)]
     self.assertGreater(min(ground.at(x, y)[0] for x, y in outline), 10)
     self.assertAlmostEqual(ground.lowest(outline), 0)

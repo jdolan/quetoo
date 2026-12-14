@@ -1,14 +1,13 @@
-#!/usr/bin/env python3
 """Paint the ground of a whole terrain into one texture, a mega-map, from its heightmap and terrain map.
 
-The mega-map is stretched once over the terrain, by terrainfu's --texture-span, so it shows no repeat
+The mega-map is stretched once over the terrain, by `terrainfu brushes`'s --texture-span, so it shows no repeat
 from any height. Its first texel lies at the terrain's north-west corner, where the heightmap's first
 pixel lies, and each texel is coloured by the heightmap and the terrain map at its center.
 
 The farmland preset paints the Western Front: a patchwork of fields, most of them in long strips of
 crops, fallow, meadow and ploughed earth, in greens, yellows and browns; wet meadow along the rivers,
 dark water in them, forest floor under the woods, pale dirt roads, and bare chalky earth on the steepest
-slopes. The terrain map's channels are roads (R), woods (G) and rivers (B), as overlayfu writes them.
+slopes. The terrain map's channels are roads (R), woods (G) and rivers (B), as `terrainfu map` writes them.
 
 No light is painted in: the engine lights the ground, and casts the sun's shadows on it. The colours are
 those of an aerial photograph of farmland (FlightGear's uk_countryside textures were measured for them):
@@ -368,11 +367,11 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2)
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(
-    description="Paint the ground of a whole terrain into one texture, from its heightmap and terrain map.",
-    epilog="The texture's first texel lies at the terrain's north-west corner, where the heightmap's first pixel "
-           "lies. Stretch it over the terrain with terrainfu --texture-span.")
+EPILOG = ("The texture's first texel lies at the terrain's north-west corner, where the heightmap's first pixel "
+          "lies. Stretch it over the terrain with `terrainfu brushes --texture-span`.")
+
+
+def add_arguments(p):
   p.add_argument("heightmap", help="a grayscale heightmap, 16 or 8 bit")
   p.add_argument("output", help="the JPEG to write")
   p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent")
@@ -386,9 +385,8 @@ def parse_args(argv=None):
   p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
   p.add_argument("--cell", type=float, default=128.0,
-                 help="the terrain's cell, as terrainfu's, whose relief its faces show, and the normal map does "
+                 help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
                       "not (default 128)")
-  return p.parse_args(argv)
 
 
 def save(rgb, path: str, quality: int):
@@ -396,8 +394,7 @@ def save(rgb, path: str, quality: int):
   Image.fromarray(np.round(np.clip(rgb, 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(path, quality=quality, optimize=True)
 
 
-def main(argv=None) -> int:
-  args = parse_args(argv)
+def run(args) -> int:
   preset = PRESETS[args.preset]
   seed = preset["seed"] if args.seed is None else args.seed
   try:
@@ -417,11 +414,8 @@ def main(argv=None) -> int:
       if args.specularmap:
         save(specular, args.specularmap, args.quality)
   except (GroundError, OSError) as e:
-    print(f"groundfu: {e}", file=sys.stderr)
+    print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1
-  print(f"groundfu: wrote {args.output}, {args.pixels} x {args.pixels}, {args.preset}, seed {seed}", file=sys.stderr)
+  print(f"terrainfu ground: wrote {args.output}, {args.pixels} x {args.pixels}, {args.preset}, seed {seed}", file=sys.stderr)
   return 0
 
-
-if __name__ == "__main__":
-  sys.exit(main())

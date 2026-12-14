@@ -3,7 +3,7 @@
 
 Each pass reads a map, adds to it and writes it, so that passes chain through pipes:
 
-  terrainfu.py heights.png ... | sceneryfu.py --scatter models/pine.obj ... | sceneryfu.py --include entities.map
+  terrainfu brushes heights.png ... | sceneryfu.py --scatter models/pine.obj ... | sceneryfu.py --include entities.map
 
 The ground is found from the map itself. A vertical ray at (x, y) meets the world's brushes, those of
 worldspawn and of func_groups, and the highest top it meets is the ground there. A brush whose faces are

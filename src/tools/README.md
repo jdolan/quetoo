@@ -22,9 +22,6 @@ Run any of the installed commands:
 - `brushfu`
 - `terrainfu`
 - `sceneryfu`
-- `heightfu`
-- `overlayfu`
-- `groundfu`
 - `grassfu`
 - `matfu`
 - `unpak`
@@ -43,11 +40,8 @@ Run any of the installed commands:
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
 - `aircraftfu.py`: aces aircraft viewer with pilot, propellers, deflected control surfaces and gun markers, and eye editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
-- `terrainfu.py`: build terrain from a heightmap as integer-exact brushwork, optionally boxed in sky
+- `terrainfu/`: make a map's terrain, one subcommand a step: `heights`, `map`, `brushes`, `ground` and `mask`
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
-- `heightfu.py`: generate a heightmap from fractal noise, for terrainfu
-- `overlayfu.py`: make a heightmap's terrain map, an overlay of roads, woods and rivers
-- `groundfu.py`: paint a terrain's whole ground into one texture, from its heightmap and terrain map
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `matfu.py`: Quetoo material authoring GUI
@@ -150,11 +144,62 @@ along `X`.
 
 ## terrainfu
 
+Makes a map's terrain, one subcommand a step. Each reads what the one before made; `terrainfu SUBCOMMAND --help`
+lists a subcommand's options.
+
+| Subcommand | Makes | From |
+|---|---|---|
+| `terrainfu heights` | the heightmap, a 16 bit grayscale PNG | fractal noise |
+| `terrainfu map` | the terrain map, of roads (R), woods (G) and rivers (B) | the heightmap |
+| `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
+| `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
+| `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
+
+It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
+installed script, run it as `PYTHONPATH=src/tools python3 -m terrainfu SUBCOMMAND`.
+
+### terrainfu heights
+
+Generates a 16 bit grayscale heightmap from fractal noise, for `terrainfu brushes`. It writes the PNG with Pillow.
+
+```sh
+terrainfu heights --preset farmland --size 16224 --pixels 1024 cappy-heightmap.png
+```
+
+The land is fractal value noise, and a few valleys meander across it along the warped zero contours
+of a broader noise. A preset holds the land's shape and its seed; `farmland`, the rolling country of
+cappy, is the only one yet. Wavelengths are measured across `--size`, the terrain's extent, so a
+larger image is the same land in finer detail. Black is the lowest ground and white the highest:
+`terrainfu brushes --z-range` sets the heights they stand for.
+
+### terrainfu map
+
+Makes a heightmap's terrain map: an RGB overlay of roads (R), woods (G) and rivers (B), each a density
+from 0 to 1, over the heightmap's extent. `terrainfu ground` colours the ground by it, and sceneryfu plants trees
+by its green with `--mask IMAGE --channel G`.
+
+```sh
+terrainfu map heights.png terrain.png --size 16224 16224 --z-range 0 800 --wood 4079 61 400
+```
+
+- Rivers run where water gathers: the heightmap is filled so that every point drains to its edge, and
+  the cells that drain enough of the land are rivers, wider as they gather more.
+- Roads join a few villages on gentle ground by the paths of least effort, which climb little, cross
+  rivers rarely and skirt woods, and a few run on off the map.
+- Woods are patches of ragged outline, a few hundred units across, kept off the roads and rivers;
+  `--wood X Y R` places one, besides the random ones. Elsewhere green holds a low density, for trees
+  standing alone in the fields.
+
+`--pixels` (default 2048), `--seed` and `--preset` (`farmland`) shape it. It needs numpy, scipy and
+scikit-image, as the other image tools do.
+
+### terrainfu brushes
+
 Builds terrain from a grayscale heightmap, 16 or 8 bit, as Valve 220 brushwork in worldspawn, and
 writes the `.map` to `-o` or standard output. It reads the image with Pillow.
 
 ```sh
-terrainfu heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
+terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
   --texture aces/aerial_grass_rock --texture-scale 0.0018310546875 \
   --sky-box 6000 --key message "Aces Box" --key sky miramar -o floor.map
 ```
@@ -190,10 +235,44 @@ quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
 heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
-heightmap, as groundfu paints one, lies on the ground exactly.
+heightmap, as `terrainfu ground` paints one, lies on the ground exactly.
 
 From Python, `build_terrain(load_image(png), ...)` makes a `Terrain`, whose `z(x, y)` is the height
 of the surface on the same triangles as the brushes.
+
+### terrainfu ground
+
+Paints the ground of a whole terrain into one texture, a mega-map, from its heightmap and, optionally,
+its terrain map, and writes it as a JPEG. Stretch it over the terrain with `terrainfu brushes --texture-span`:
+it then shows no repeat from any height.
+
+```sh
+terrainfu ground heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png --pixels 4096
+```
+
+The `farmland` preset paints the Western Front: a patchwork of fields, most of them in long strips of
+crops, fallow, meadow and ploughed earth running with the lie of the land; wet meadow along the rivers,
+dark water in them, forest floor under the woods, pale dirt roads, and bare chalky earth on the steepest
+slopes. No light is painted in, since the engine lights the ground; colours vary only gently. Edges are
+smoothed over a texel, so that strips and fields do not step.
+
+A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
+video memory, and an 8192 one four times that. A material stage can lay a small tiling texture over the
+mega-map for the grain seen up close.
+
+### terrainfu mask
+
+Makes the density mask `misc_grass` grows grass by, from a terrain map.
+
+```sh
+terrainfu mask cappy-terrain.png cappy-grass.png
+```
+
+- The terrain map has no channel for fields. The mask is what remains of it once the roads and villages
+  (R), the woods (G, apart from the few 255ths that hold lone trees) and the rivers (B) are taken, and
+  `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
+
+It needs numpy, scipy and Pillow.
 
 ## sceneryfu
 
@@ -202,7 +281,7 @@ that passes chain through pipes. Each pass merges any `--include` maps first, th
 `--scatter` of a model, or stands `--buildings` along the roads.
 
 ```sh
-terrainfu heights.png ... \
+terrainfu brushes heights.png ... \
   | sceneryfu --scatter models/mapobjects/pine/pine.obj --game target/aces --count 1200 \
       --height 15 25 --clusters 6 --cluster-radius 100 400 --cluster-share 0.7 --margin 50 \
       --keep-out 3600 -300 80 --seed 1 \
@@ -212,7 +291,7 @@ terrainfu heights.png ... \
 The ground is found from the map itself. A vertical ray at each point meets the world's brushes,
 worldspawn's and func_groups', and the highest top it meets is the ground. A brush whose faces are
 all tool textures (`common/`, such as sky, caulk and clip) is not ground. So scenery stands on any
-map's brushes, not only terrainfu's, and the ground's extent is that of those brushes.
+map's brushes, not only `terrainfu brushes`'s, and the ground's extent is that of those brushes.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -234,13 +313,13 @@ Each model takes a random yaw, and is written with `classname`, `model`, `origin
 z on the ground), `angles` and, with `--height`, `scale`.
 
 A mask is an image over the ground's extent, with its top row to `+Y` and the centers of its corner
-pixels on the extent's corners, as a heightmap covers terrainfu's `--size`. A channel's value is the
+pixels on the extent's corners, as a heightmap covers `terrainfu brushes`'s `--size`. A channel's value is the
 chance that a model is kept there. By convention the channels are **R** roads, **G** trees and **B**
 rivers. A scatter reads the channel it is given; buildings read all three.
 
 ### Buildings
 
-`--buildings MANIFEST --terrain IMAGE` stands buildings along the roads of a terrain map, as overlayfu
+`--buildings MANIFEST --terrain IMAGE` stands buildings along the roads of a terrain map, as `terrainfu map`
 writes one, drawing each from the manifest by its kind:
 
 ```sh
@@ -255,7 +334,7 @@ far their walls reach below the ground.
 
 - Each building fronts a road at `--setback` (default 4) from its edge, turned to face it, clear of the
   roads, the rivers, the woods and every other building by `--gap` (default 2).
-- Villages stand where a road widens into a square, as overlayfu's villages do, and where roads meet.
+- Villages stand where a road widens into a square, as `terrainfu map`'s villages do, and where roads meet.
   Within `--village-radius` (default 220) houses line every road and square but a few: `--village-density`
   (default 0.85) is the share of the frontage built on, and a barn or a shed stands behind half of them.
   One landmark (a church, chapel, mill, chateau, tower or hall) stands in each village, as near its
@@ -276,50 +355,13 @@ far their walls reach below the ground.
 
 Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
-## heightfu
-
-Generates a 16 bit grayscale heightmap from fractal noise, for terrainfu. It writes the PNG with Pillow.
-
-```sh
-heightfu --preset farmland --size 16224 --pixels 1024 cappy-heightmap.png
-```
-
-The land is fractal value noise, and a few valleys meander across it along the warped zero contours
-of a broader noise. A preset holds the land's shape and its seed; `farmland`, the rolling country of
-cappy, is the only one yet. Wavelengths are measured across `--size`, the terrain's extent, so a
-larger image is the same land in finer detail. Black is the lowest ground and white the highest:
-terrainfu's `--z-range` sets the heights they stand for.
-
-## overlayfu
-
-Makes a heightmap's terrain map: an RGB overlay of roads (R), woods (G) and rivers (B), each a density
-from 0 to 1, over the heightmap's extent. groundfu colours the ground by it, and sceneryfu plants trees
-by its green with `--mask IMAGE --channel G`.
-
-```sh
-overlayfu heights.png terrain.png --size 16224 16224 --z-range 0 800 --wood 4079 61 400
-```
-
-- Rivers run where water gathers: the heightmap is filled so that every point drains to its edge, and
-  the cells that drain enough of the land are rivers, wider as they gather more.
-- Roads join a few villages on gentle ground by the paths of least effort, which climb little, cross
-  rivers rarely and skirt woods, and a few run on off the map.
-- Woods are patches of ragged outline, a few hundred units across, kept off the roads and rivers;
-  `--wood X Y R` places one, besides the random ones. Elsewhere green holds a low density, for trees
-  standing alone in the fields.
-
-`--pixels` (default 2048), `--seed` and `--preset` (`farmland`) shape it. It needs numpy, scipy and
-scikit-image, as the other image tools do.
-
 ## grassfu
 
 Makes what `misc_grass` grows grass from. `pack` makes a model, a material and a texture for each of the
-three texture sets of Nobiax's Grass Pack #01 (CC0, opengameart.org/content/grass-pack-01), and `mask`
-makes a density mask of the fields from a terrain map.
+three texture sets of Nobiax's Grass Pack #01 (CC0, opengameart.org/content/grass-pack-01).
 
 ```sh
 grassfu pack grass-pack-01/ quetoo-data/target/aces/models/mapobjects/grass
-grassfu mask cappy-terrain.png cappy-grass.png
 ```
 
 - A model is two quads crossed at right angles, `--height` metres tall and as wide (default 0.4), with
@@ -328,31 +370,8 @@ grassfu mask cappy-terrain.png cappy-grass.png
 - The pack's tufts are dry and yellow. `--hue` (default 38), `--saturation` and `--value` turn them to
   the green of summer turf, keeping the alpha, and the colour of their edges is spread under the
   transparent pixels so that mipmaps leave no halos.
-- The terrain map has no channel for fields. The mask is what remains of it once the roads and villages
-  (R), the woods (G, apart from the few 255ths that hold lone trees) and the rivers (B) are taken, and
-  `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
 
 It needs numpy, scipy and Pillow.
-
-## groundfu
-
-Paints the ground of a whole terrain into one texture, a mega-map, from its heightmap and, optionally,
-its terrain map, and writes it as a JPEG. Stretch it over the terrain with terrainfu's `--texture-span`:
-it then shows no repeat from any height.
-
-```sh
-groundfu heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png --pixels 4096
-```
-
-The `farmland` preset paints the Western Front: a patchwork of fields, most of them in long strips of
-crops, fallow, meadow and ploughed earth running with the lie of the land; wet meadow along the rivers,
-dark water in them, forest floor under the woods, pale dirt roads, and bare chalky earth on the steepest
-slopes. No light is painted in, since the engine lights the ground; colours vary only gently. Edges are
-smoothed over a texel, so that strips and fields do not step.
-
-A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
-video memory, and an 8192 one four times that. A material stage can lay a small tiling texture over the
-mega-map for the grain seen up close.
 
 ## md32obj
 

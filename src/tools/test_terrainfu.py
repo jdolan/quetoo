@@ -1,3 +1,5 @@
+import contextlib
+import io
 import math
 import tempfile
 import unittest
@@ -6,13 +8,27 @@ from pathlib import Path
 
 import mapfile
 import terrainfu
-from terrainfu import TerrainError, build_terrain, sky_box, terrain_brushes, terrain_map
+import terrainfu.heights
+from terrainfu.brushes import TerrainError, build_terrain, sky_box, terrain_brushes, terrain_map
 from test_brushfu import brush_vertices, cross, dot, parse_planes, sub, volume
 
 try:
   from PIL import Image
 except ImportError:
   Image = None
+
+try:
+  import numpy as np
+  import scipy  # noqa: F401
+  from terrainfu import ground, mask
+except ImportError:
+  ground = mask = None
+
+try:
+  import skimage  # noqa: F401
+  from terrainfu import terrainmap
+except ImportError:
+  terrainmap = None
 
 TEXTURE = "quake/city2_6"
 
@@ -35,7 +51,7 @@ def contains(triangle, x, y):
   return all((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) >= 0 for x0, y0, x1, y1 in edges)
 
 
-class TerrainTest(unittest.TestCase):
+class BrushesTest(unittest.TestCase):
   @classmethod
   def setUpClass(cls):
     cls.terrain = build_terrain(hills, (1000, 600), 96, (-40, 200))
@@ -157,7 +173,7 @@ class TerrainTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as d:
       heightmap, path = str(Path(d) / "heights.png"), str(Path(d) / "terrain.map")
       Image.frombytes("L", (4, 4), bytes(range(0, 256, 16))).save(heightmap)
-      args = [heightmap, "--size", "256", "256", "--cell", "64", "--z-range", "0", "64", "--texture", TEXTURE]
+      args = ["brushes", heightmap, "--size", "256", "256", "--cell", "64", "--z-range", "0", "64", "--texture", TEXTURE]
       self.assertEqual(terrainfu.main(args + ["--sky-box", "512", "--key", "sky", "miramar", "-o", path]), 0)
       entities = mapfile.read_map(path)
       self.assertEqual(len(entities), 1)
@@ -169,7 +185,246 @@ class TerrainTest(unittest.TestCase):
       self.assertEqual(terrainfu.main(args + ["--texture-span", "64", "64", "-o", path]), 0)
       self.assertIn(f"{TEXTURE} [ 1 0 0 32 ] [ 0 -1 0 32 ] 0 4 4", Path(path).read_text())
       self.assertEqual(terrainfu.main(args + ["--sky-box", "10", "-o", path]), 1)
-      self.assertEqual(terrainfu.main([str(Path(d) / "missing.png")] + args[1:] + ["-o", path]), 1)
+      self.assertEqual(terrainfu.main(["brushes", str(Path(d) / "missing.png")] + args[2:] + ["-o", path]), 1)
+
+
+class UsageTest(unittest.TestCase):
+  def test_a_subcommand_is_needed_and_must_be_known(self):
+    with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+      self.assertEqual(terrainfu.main([]), 2)
+      self.assertEqual(terrainfu.main(["scenery"]), 2)
+      self.assertEqual(terrainfu.main(["--help"]), 0)
+    for name in terrainfu.COMMANDS:
+      self.assertIn(name, out.getvalue())
+
+
+class HeightsTest(unittest.TestCase):
+  def test_heights_span_0_to_1_and_follow_the_seed(self):
+    preset = terrainfu.heights.PRESETS["farmland"]
+    a = terrainfu.heights.heightmap(preset, 16224, 48, 1)
+    self.assertEqual((len(a), len(a[0])), (48, 48))
+    values = [h for row in a for h in row]
+    self.assertEqual((min(values), max(values)), (0.0, 1.0))
+    self.assertEqual(a, terrainfu.heights.heightmap(preset, 16224, 48, 1))
+    self.assertNotEqual(a, terrainfu.heights.heightmap(preset, 16224, 48, 2))
+
+  def test_flatten_levels_a_field_and_eases_back_to_the_land(self):
+    preset = terrainfu.heights.PRESETS["farmland"]
+    size, pixels = 4000.0, 81
+    land = terrainfu.heights.heightmap(preset, size, pixels, 3)
+    heights = [row[:] for row in land]
+    # a field 1000 by 500 units, centred 500 east and 1000 north of the middle, easing back over 200
+    terrainfu.heights.flatten(heights, size, (500.0, 1000.0, 1000.0, 500.0), 200.0)
+
+    unit = (pixels - 1) / size
+
+    def at(x, y):
+      return heights[int(round((size / 2 - y) * unit))][int(round((x + size / 2) * unit))]
+
+    level = at(500, 1000)
+    for x in (0, 250, 750, 1000):
+      for y in (750, 1000, 1250):
+        self.assertAlmostEqual(at(x, y), level, places=9)
+    # beyond the falloff the land is as it was; within it, between the two
+    r, c = int(round((size / 2 - 1000) * unit)), int(round((1300 + size / 2) * unit))
+    self.assertEqual(heights[r][c], land[r][c])
+    self.assertNotEqual(land[r][c], level)
+    with self.assertRaises(ValueError):
+      terrainfu.heights.flatten(heights, size, (9000.0, 0.0, 10.0, 10.0), 200.0)
+
+  @unittest.skipUnless(Image, "Pillow is not installed")
+  def test_main_writes_a_16_bit_png(self):
+    with tempfile.TemporaryDirectory() as d:
+      path = str(Path(d) / "heights.png")
+      self.assertEqual(terrainfu.main(["heights", path, "--size", "4000", "--pixels", "32"]), 0)
+      image = Image.open(path)
+      self.assertEqual((image.mode, image.size), ("I;16", (32, 32)))
+      self.assertEqual(image.getextrema(), (0, 65535))
+      self.assertEqual(terrainfu.main(["heights", path, "--size", "4000", "--pixels", "1"]), 1)
+
+
+def valley(n=128):
+  """Heights of a valley running west to east, its floor falling to the east edge, its sides gentle."""
+  y, x = np.mgrid[0:n, 0:n] / (n - 1)
+  return np.clip(0.6 * np.abs(y - 0.5) * 2 + 0.3 * (1 - x), 0, 1)
+
+
+@unittest.skipUnless(terrainmap, "terrainfu map needs numpy, scipy, scikit-image and Pillow")
+class TerrainMapTest(unittest.TestCase):
+  @classmethod
+  def setUpClass(cls):
+    cls.preset = terrainmap.PRESETS["farmland"]
+    cls.rgb, cls.villages, cls.woods = terrainmap.overlay(valley(), (8000, 8000), (0, 200), 256, cls.preset, 7,
+                                                         [(2000, 2500, 300)])
+
+  def test_densities_fill_the_extent(self):
+    self.assertEqual(self.rgb.shape, (256, 256, 3))
+    self.assertGreaterEqual(self.rgb.min(), 0.0)
+    self.assertLessEqual(self.rgb.max(), 1.0)
+
+  def test_a_river_runs_down_the_valley_floor_to_the_edge(self):
+    blue = self.rgb[..., 2]
+    floor = blue[118:138, :]
+    self.assertGreater(floor[:, -8:].max(), 0.5, "the river reaches the east edge")
+    self.assertGreater((floor.max(axis=0) > 0.5).mean(), 0.4, "the river runs much of the way along the floor")
+    self.assertLess(blue[:60].max(), 0.5, "no river runs high on the valley's side")
+
+  def test_woods_stand_off_the_water_and_the_roads(self):
+    green, wet, roads = self.rgb[..., 1], self.rgb[..., 2], self.rgb[..., 0]
+    self.assertTrue(np.all(green[(wet > 0.5) | (roads > 0.5)] == 0))
+    self.assertGreater((green > 0.5).mean(), 0.0)
+    self.assertAlmostEqual(np.median(green[green < 0.5]), self.preset["lone_trees"], places=6)
+
+  def test_a_wood_is_where_it_is_asked_for(self):
+    self.assertEqual(self.woods[0], (2000, 2500, 300))
+    # (2000, 2500) lies a quarter of the way from the east edge, and less than that from the north
+    px, py = round((2000 + 4000) / 8000 * 255), round((4000 - 2500) / 8000 * 255)
+    self.assertGreater(self.rgb[py, px, 1], 0.5)
+    self.assertEqual(len(self.woods), self.preset["woods"] + 1)
+
+  def test_roads_join_the_villages(self):
+    self.assertGreaterEqual(len(self.villages), 2)
+    roads = self.rgb[..., 0]
+    for x, y in self.villages:
+      px, py = round(x * 255 / 511), round(y * 255 / 511)
+      self.assertGreater(roads[max(0, py - 2):py + 3, max(0, px - 2):px + 3].max(), 0.5)
+
+  def test_main_writes_an_rgb_png(self):
+    with tempfile.TemporaryDirectory() as d:
+      heights, out = str(Path(d) / "heights.png"), str(Path(d) / "terrain.png")
+      Image.fromarray(np.round(valley() * 65535).astype("<u2"), "I;16").save(heights)
+      self.assertEqual(terrainfu.main(["map", heights, out, "--size", "8000", "8000", "--z-range", "0", "200",
+                                   "--pixels", "128", "--seed", "3"]), 0)
+      self.assertEqual(Image.open(out).mode, "RGB")
+      self.assertEqual(Image.open(out).size, (128, 128))
+      self.assertEqual(terrainfu.main(["map", str(Path(d) / "missing.png"), out, "--size", "8000", "8000",
+                                   "--z-range", "0", "200"]), 1)
+
+
+@unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
+class GroundTest(unittest.TestCase):
+  @classmethod
+  def setUpClass(cls):
+    cls.preset = ground.PRESETS["farmland"]
+
+  def colour(self, name):
+    return np.array(self.preset[name]) / 255.0
+
+  def test_fields_are_painted_from_the_crops(self):
+    rgb, crops_height, masks = ground.ground(np.zeros((16, 16)), None, (4000, 4000), (0, 100), 128, self.preset, 1)
+    self.assertEqual(rgb.shape, (128, 128, 3))
+    self.assertEqual(crops_height.shape, (128, 128))
+    self.assertIsNone(masks)
+    # the crops stand, with their rows' ridges and the hedges' height on them, and not much beyond
+    heights = [c[2] for c in self.preset["crops"]]
+    slack = self.preset["row_relief"] + self.preset["hedge"][2]
+    self.assertTrue(np.all((crops_height >= min(heights) - slack) & (crops_height <= max(heights) + slack)))
+    # their texture and hedges move each colour about the crops', but the fields stay the crops' colours on
+    # the whole
+    crops = np.array([c[0] for c in self.preset["crops"]]) / 255.0
+    np.testing.assert_allclose(rgb.reshape(-1, 3).mean(axis=0), crops.mean(axis=0), atol=0.1)
+    self.assertTrue(np.all((rgb >= 0.0) & (rgb <= 1.0)))
+    # many fields and strips, not one colour
+    self.assertGreater(len(np.unique(np.round(rgb.reshape(-1, 3) * 64), axis=0)), 20)
+    self.assertTrue(np.array_equal(rgb, ground.ground(np.zeros((16, 16)), None, (4000, 4000), (0, 100), 128,
+                                                        self.preset, 1)[0]))
+
+  def test_fields_have_texture_within_them(self):
+    rgb, crops_height, _ = ground.ground(np.zeros((16, 16)), None, (4000, 4000), (0, 100), 512, self.preset, 1)
+    # the grain, the rows and the mottling leave a field's texels unlike their neighbours, as a flat
+    # colour per strip would not: the finest differences, from a texel to the next, are plain
+    step = np.abs(np.diff(rgb.mean(axis=2), axis=1))
+    self.assertGreater(float(np.median(step)), 0.005)
+    # the rows are in the relief too, for the normal map
+    self.assertGreater(float(np.abs(np.diff(crops_height, axis=1)).mean()), 0.01)
+    # and hedges darken the parcels' edges
+    self.assertLess(float(rgb.min()), 0.2)
+
+  def test_terrain_map_paints_woods_water_and_roads_where_its_texels_lie(self):
+    terrain = np.zeros((65, 65, 3))
+    terrain[:, :20, 1] = 1.0  # woods in the west
+    terrain[:, 40:45, 2] = 1.0  # a river running north and south
+    terrain[50:55, :, 0] = 1.0  # a road running east and west, in the south
+    rgb, _, _ = ground.ground(np.zeros((16, 16)), terrain, (6400, 6400), (0, 100), 128, self.preset, 2)
+    # a texel's center at column c samples the terrain map at (c + 0.5) / 128 * 64
+    np.testing.assert_allclose(rgb[10:40, 5:30].mean(axis=(0, 1)), self.colour("forest_floor"), atol=0.1)  # dappled
+    np.testing.assert_allclose(rgb[10:40, 84:86].mean(axis=(0, 1)), self.colour("water"), atol=0.01)
+    np.testing.assert_allclose(rgb[102:108, 50:70].mean(axis=(0, 1)), self.colour("road"), atol=0.01)
+
+  def test_the_steepest_slopes_are_bare(self):
+    ramp = np.tile(np.linspace(0, 1, 16), (16, 1))
+    steep, _, _ = ground.ground(ramp, None, (1000, 1000), (0, 2000), 64, self.preset, 3)
+    flat, _, _ = ground.ground(ramp, None, (1000, 1000), (0, 10), 64, self.preset, 3)
+    chalk = self.colour("chalk")
+    self.assertLess(np.abs(steep - chalk).mean(), np.abs(flat - chalk).mean() * 0.5)
+
+  def test_relief_raises_the_woods_and_shines_the_water(self):
+    terrain = np.zeros((65, 65, 3))
+    terrain[:, :20, 1] = 1.0  # woods in the west
+    terrain[:, 40:45, 2] = 1.0  # a river running north and south
+    _, crops, masks = ground.ground(np.zeros((16, 16)), terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
+    normal, specular = ground.relief(np.zeros((16, 16)), crops, masks, (6400, 6400), (0, 100), 184.0, 128,
+                                       self.preset, 4)
+    self.assertEqual((normal.shape, specular.shape), ((128, 128, 3), (128, 128, 3)))
+    n = normal * 2 - 1
+    np.testing.assert_allclose(np.linalg.norm(n, axis=2), 1.0, atol=1e-5)
+    self.assertTrue(np.all(n[..., 2] > 0))
+    # the woods' east edge, at column 40, falls away eastward, so its normals lean east there, red above
+    # the middle, and nowhere else
+    lean = n[20:100, 30:48, 0].mean(axis=0)
+    self.assertIn(int(np.argmax(lean)) + 30, range(37, 41))
+    self.assertGreater(lean.max(), 0.03)
+    self.assertLess(np.abs(lean[:4]).max(), 0.005)
+    shine = self.preset["shine"]
+    self.assertAlmostEqual(float(specular[10:100, 84:86, 0].mean()), shine["water"], delta=0.05)
+    self.assertAlmostEqual(float(specular[10:100, 10:30, 0].mean()), shine["woods"], delta=0.02)
+    self.assertLess(specular[10:100, 60:70, 0].mean(), shine["roads"])
+
+  def test_main_writes_a_jpeg(self):
+    with tempfile.TemporaryDirectory() as d:
+      heights, terrain, out = (str(Path(d) / n) for n in ("heights.png", "terrain.png", "ground.jpg"))
+      Image.fromarray(np.zeros((8, 8), dtype=np.uint8), "L").save(heights)
+      Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8), "RGB").save(terrain)
+      args = ["ground", heights, out, "--size", "2000", "2000", "--z-range", "0", "50", "--terrain", terrain]
+      self.assertEqual(terrainfu.main(args + ["--pixels", "64"]), 0)
+      image = Image.open(out)
+      self.assertEqual((image.format, image.size), ("JPEG", (64, 64)))
+      self.assertEqual(terrainfu.main(args + ["--pixels", "8"]), 1)
+
+      maps = [str(Path(d) / n) for n in ("ground_norm.jpg", "ground_spec.jpg")]
+      self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--normalmap", maps[0], "--specularmap", maps[1]]), 0)
+      for path in maps:
+        self.assertEqual(Image.open(path).size, (64, 64))
+
+
+@unittest.skipUnless(mask, "terrainfu mask needs numpy, scipy and Pillow")
+class MaskTest(unittest.TestCase):
+  def test_fields_are_what_roads_woods_and_rivers_leave(self):
+    terrain = np.zeros((64, 64, 3))
+    terrain[:, 10, 0] = 1.0  # a road
+    terrain[30:40, 30:40, 1] = 1.0  # a wood
+    terrain[:, 55, 2] = 1.0  # a river
+    terrain[..., 1] = np.maximum(terrain[..., 1], 3 / 255)  # lone trees between the woods
+
+    density = mask.fields(terrain, 1)
+
+    self.assertGreater(density[5, 30], 0.99, "open field is grass")
+    self.assertLess(density[20, 10], 0.1, "a road is not")
+    self.assertLess(density[35, 35], 0.1, "a wood is not")
+    self.assertLess(density[20, 55], 0.1, "a river is not")
+    self.assertLess(density[20, 11], 0.5, "its margin is kept clear")
+    self.assertGreater(density[20, 20], 0.99, "lone trees are not woods")
+
+  @unittest.skipUnless(Image, "Pillow is not installed")
+  def test_main_writes_a_grayscale_rgb_mask(self):
+    with tempfile.TemporaryDirectory() as d:
+      source, out = str(Path(d) / "terrain.png"), str(Path(d) / "grass.png")
+      Image.fromarray(np.zeros((16, 16, 3), dtype=np.uint8), "RGB").save(source)
+      self.assertEqual(terrainfu.main(["mask", source, out]), 0)
+      image = Image.open(out)
+      self.assertEqual((image.mode, image.size), ("RGB", (16, 16)))
+      self.assertEqual(image.getextrema(), ((255, 255),) * 3)
+      self.assertEqual(terrainfu.main(["mask", str(Path(d) / "missing.png"), out]), 1)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
 """Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B).
 
 The terrain map covers the same extent as the heightmap, with its top row to the north and the centers
-of its corner pixels on the terrain's corners, so that groundfu colours the ground by it and sceneryfu
+of its corner pixels on the terrain's corners, so that `terrainfu ground` colours the ground by it and sceneryfu
 plants trees by its green.
 
 - Rivers run where water gathers. The heightmap is filled so that every point drains to its edge, and
@@ -45,7 +44,7 @@ PRESETS = {
 WORK = 512  # the cells across which rivers and roads are found
 
 
-class OverlayError(ValueError):
+class TerrainMapError(ValueError):
   pass
 
 
@@ -54,12 +53,12 @@ def load_heights(path: str):
   try:
     from PIL import Image
   except ImportError:
-    raise OverlayError("reading the heightmap needs Pillow, which is not installed: pip install pillow") from None
+    raise TerrainMapError("reading the heightmap needs Pillow, which is not installed: pip install pillow") from None
   try:
     image = Image.open(path)
     image.load()
   except OSError as e:
-    raise OverlayError(f"cannot read heightmap {path}: {e}") from e
+    raise TerrainMapError(f"cannot read heightmap {path}: {e}") from e
   if image.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
     return np.asarray(image, dtype=np.float64) / 65535.0
   return np.asarray(image.convert("L"), dtype=np.float64) / 255.0
@@ -303,10 +302,10 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
   return np.dstack([red, green, blue]).clip(0.0, 1.0), villages, spots
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(
-    description="Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B).",
-    epilog="The map covers the heightmap's extent, top row to +Y. Each channel is a density from 0 to 1.")
+EPILOG = "The map covers the heightmap's extent, top row to +Y. Each channel is a density from 0 to 1."
+
+
+def add_arguments(p):
   p.add_argument("heightmap", help="a grayscale heightmap, 16 or 8 bit")
   p.add_argument("output", help="the PNG to write")
   p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent")
@@ -317,27 +316,22 @@ def parse_args(argv=None):
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
   p.add_argument("--wood", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="a wood centered here, of this radius, besides the random ones; repeatable")
-  return p.parse_args(argv)
 
 
-def main(argv=None) -> int:
-  args = parse_args(argv)
+def run(args) -> int:
   preset = PRESETS[args.preset]
   seed = preset["seed"] if args.seed is None else args.seed
   try:
     if args.pixels < 64:
-      raise OverlayError("the terrain map needs at least 64 pixels across")
+      raise TerrainMapError("the terrain map needs at least 64 pixels across")
     heights = load_heights(args.heightmap)
     rgb, villages, woods = overlay(heights, args.size, args.z_range, args.pixels, preset, seed, args.wood)
     from PIL import Image
     Image.fromarray(np.round(rgb * 255).astype(np.uint8), "RGB").save(args.output, optimize=True)
-  except (OverlayError, OSError) as e:
-    print(f"overlayfu: {e}", file=sys.stderr)
+  except (TerrainMapError, OSError) as e:
+    print(f"terrainfu map: {e}", file=sys.stderr)
     return 1
-  print(f"overlayfu: wrote {args.output}, {args.pixels} x {args.pixels}, {len(villages)} villages, {len(woods)} woods",
+  print(f"terrainfu map: wrote {args.output}, {args.pixels} x {args.pixels}, {len(villages)} villages, {len(woods)} woods",
         file=sys.stderr)
   return 0
 
-
-if __name__ == "__main__":
-  sys.exit(main())
