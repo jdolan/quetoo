@@ -30,6 +30,7 @@ typedef struct CGameEntity CGameEntity;
 typedef void (*CGameEntityInit)(CGameEntity *self);
 typedef void (*CGameEntityFree)(CGameEntity *self);
 typedef void (*CGameEntityThink)(CGameEntity *self);
+typedef void (*CGameEntityPostInit)(void);
 
 /**
  * @brief The client game entity class type.
@@ -56,6 +57,13 @@ typedef struct {
    * @brief The think function, called once per client frame.
    */
   CGameEntityThink Think;
+
+  /**
+   * @brief The post-initialization function, called once per level, after every entity of every
+   * class has been initialized, and in the loading pass, so that the media it creates are kept
+   * with the level. A class that places or batches its entities among the others does so here.
+   */
+  CGameEntityPostInit PostInit;
 
   /**
    * @brief The size of the opaque data.

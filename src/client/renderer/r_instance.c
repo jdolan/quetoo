@@ -211,7 +211,7 @@ void R_UpdateInstanceBuffer(RenderInstanceBuffer *buffer, const RenderInstance *
     Mem_Free(buffer->instances);
     buffer->instances = grown;
     buffer->capacity = count;
-  } else {
+  } else if (count) {
     memmove(buffer->instances, instances, count * sizeof(RenderInstance));
   }
 

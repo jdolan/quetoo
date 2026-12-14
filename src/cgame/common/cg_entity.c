@@ -163,6 +163,12 @@ void Cg_LoadEntities(void) {
       }
     }
   }
+
+  for (size_t i = 0; i < cgameNumEntityClasses; i++) {
+    if (cgameEntityClasses[i]->PostInit) {
+      cgameEntityClasses[i]->PostInit();
+    }
+  }
 }
 
 /**

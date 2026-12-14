@@ -550,9 +550,58 @@ const CGameEntityClass cgameMiscModel = {
 };
 
 /**
+ * @brief The edge of the grid cell in which models that stand in no BSP block are batched.
+ */
+#define CG_BATCH_CELL 2048.f
+
+/**
+ * @return The key of the batch a model standing at the point belongs to: the BSP block that holds
+ * it, so that the batch lies in one block, and the renderer's occlusion test of its bounds is as
+ * exact as the block's own; or, where it stands in no block, or `cell` is given, the grid cell of
+ * that edge, whose key is negative.
+ */
+static int64_t Cg_EntityBatchKey(const Vec3 point, float cell) {
+
+  if (cell <= 0.f) {
+    const RenderBspModel *bsp = cgi.WorldModel()->bsp;
+
+    const RenderBspBlock *block = bsp->blocks;
+    for (int32_t i = 0; i < bsp->numBlocks; i++, block++) {
+      if (Box3_ContainsPoint(block->node->bounds, point)) {
+        return i;
+      }
+    }
+
+    cell = CG_BATCH_CELL;
+  }
+
+  const int64_t x = (int64_t) floorf(point.x / cell), y = (int64_t) floorf(point.y / cell);
+
+  return -1 - ((((x + 0x8000) & 0xffff) << 16) | ((y + 0x8000) & 0xffff));
+}
+
+/**
  * @brief The most keep-out circles a `misc_vegetation` takes.
  */
 #define MAX_VEGETATION_KEEP_OUTS 16
+
+/**
+ * @brief The models of a `misc_vegetation` that stand in one BSP block, drawn as the instances of
+ * one buffer.
+ */
+typedef struct {
+  /**
+   * @brief The block's index, or a negative key for a grid cell (see `Cg_EntityBatchKey`).
+   */
+  int64_t key;
+
+  /**
+   * @brief The instances, which are freed when the models are drawn as entities of their own, and
+   * the entity that draws them.
+   */
+  RenderInstanceBuffer *buffer;
+  RenderEntity entity;
+} CGameVegetationBatch;
 
 /**
  * @brief The `misc_vegetation` type: a species of tree, or another plant, scattered over the ground
@@ -561,7 +610,8 @@ const CGameEntityClass cgameMiscModel = {
  * are placed by a seeded sequence of tries, the same for every player, so that a lower density
  * places the first of the same models. It keeps them itself, rather than as a misc_model each, so
  * that they keep clear of the map's misc_models without testing each other, and a change of
- * density may place them again in the middle of the entities' frame.
+ * density may place them again in the middle of the entities' frame. They are drawn in batches, one
+ * for each BSP block they stand in, which is one draw for the many.
  */
 typedef struct {
   /**
@@ -608,11 +658,41 @@ typedef struct {
   uint64_t seed;
 
   /**
-   * @brief The models placed, and the density at which they were, or a negative one before any.
+   * @brief The edge of the grid cells the models are batched in, if the entity asks for them
+   * instead of the BSP blocks (`batch`).
    */
-  RenderEntity *entities;
-  int32_t numEntities;
+  float cell;
+
+  /**
+   * @brief Every model placed, in the order of the tries, and the batch of each; and the state of
+   * the sequence, and the count of tries, where the last left off. A lower density takes the first
+   * of them, and a higher one places more from there, so that neither places any twice.
+   */
+  RenderInstance *placed;
+  int32_t *batchOf;
+  int32_t numPlaced, capacity;
+  uint64_t state;
+  int32_t tries;
+
+  /**
+   * @brief The batches, by the blocks the models stand in.
+   */
+  CGameVegetationBatch *batches;
+  int32_t numBatches, numBatchesCapacity;
+
+  /**
+   * @brief The count of the placed models at the density, which are those drawn, and the density
+   * at which that was found, or a negative one before any.
+   */
+  int32_t active;
   float density;
+
+  /**
+   * @brief The count of models the batches hold, and those that stand as entities of their own, for
+   * `cg_vegetationInstances 0`, or a negative one for none.
+   */
+  int32_t batched, expanded;
+  RenderEntity *entities;
 } CGameMiscVegetation;
 
 /**
@@ -675,39 +755,94 @@ static bool Cg_misc_vegetation_occupied(const Vec3 point, float clearance) {
 }
 
 /**
- * @brief Places the vegetation's models at the density, from the first of its tries, on the ground
- * beneath its origin: by the mask, on slopes no steeper than it allows, outside its keep-outs, and
- * clear of the map's models.
+ * @brief Grows an array owned by the entity, keeping what it held.
  */
-static void Cg_misc_vegetation_place(CGameEntity *self, float density) {
+static void *Cg_misc_vegetation_grow(CGameEntity *self, void *array, size_t size, size_t newSize) {
+
+  void *grown = cgi.LinkMalloc(newSize, self->data);
+
+  if (array) {
+    memcpy(grown, array, size);
+    cgi.Free(array);
+  }
+
+  return grown;
+}
+
+/**
+ * @return The batch of the models that stand in the block, or cell, of the key, which is made if
+ * the vegetation has none yet.
+ */
+static int32_t Cg_misc_vegetation_batch(CGameEntity *self, int64_t key) {
 
   CGameMiscVegetation *vegetation = self->data;
 
-  if (vegetation->entities) {
-    cgi.Free(vegetation->entities);
-    vegetation->entities = NULL;
+  for (int32_t i = 0; i < vegetation->numBatches; i++) {
+    if (vegetation->batches[i].key == key) {
+      return i;
+    }
   }
 
-  vegetation->numEntities = 0;
-  vegetation->density = density;
+  if (vegetation->numBatches == vegetation->numBatchesCapacity) {
+    const int32_t capacity = Maxi(vegetation->numBatchesCapacity * 2, 16);
 
-  const int32_t count = (int32_t) lroundf(vegetation->count * Maxf(density, 0.f));
-  if (count == 0 || !vegetation->model) {
-    return;
+    vegetation->batches = Cg_misc_vegetation_grow(self, vegetation->batches,
+                                                  vegetation->numBatches * sizeof(CGameVegetationBatch),
+                                                  capacity * sizeof(CGameVegetationBatch));
+    vegetation->numBatchesCapacity = capacity;
   }
 
-  vegetation->entities = cgi.LinkMalloc(count * sizeof(RenderEntity), self->data);
+  CGameVegetationBatch *batch = &vegetation->batches[vegetation->numBatches];
+
+  *batch = (CGameVegetationBatch) {
+    .key = key,
+    .entity = {
+      .model = vegetation->model,
+      .scale = 1.f,
+      .lerp = 1.f,
+      .color = Vec4_One(),
+      .effects = EF_SCENERY,
+    },
+  };
+
+  return vegetation->numBatches++;
+}
+
+/**
+ * @brief Places models until `count` of them are placed, or its tries, which are a hundred for each
+ * and a thousand more, are spent: from where the last left off, so that the first are the same for
+ * every count. The models stand on the ground beneath the entity's origin, by the mask, on slopes
+ * no steeper than it allows, outside its keep-outs, and clear of the map's models.
+ */
+static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
+
+  CGameMiscVegetation *vegetation = self->data;
+
+  if (count > vegetation->capacity) {
+    const int32_t capacity = Maxi(count, vegetation->capacity + vegetation->capacity / 2);
+
+    vegetation->placed = Cg_misc_vegetation_grow(self, vegetation->placed,
+                                                 vegetation->numPlaced * sizeof(RenderInstance),
+                                                 capacity * sizeof(RenderInstance));
+    vegetation->batchOf = Cg_misc_vegetation_grow(self, vegetation->batchOf,
+                                                  vegetation->numPlaced * sizeof(int32_t),
+                                                  capacity * sizeof(int32_t));
+    vegetation->capacity = capacity;
+  }
 
   const Vec2 mins = Vec2_Subtract(Vec3_XY(self->origin), Vec2_Scale(vegetation->size, .5f));
 
-  uint64_t state = vegetation->seed;
   const int32_t tries = 100 * count + 1000;
 
-  for (int32_t i = 0; i < tries && vegetation->numEntities < count; i++) {
+  while (vegetation->numPlaced < count && vegetation->tries < tries) {
 
-    const float fx = Cg_misc_vegetation_random(&state), fy = Cg_misc_vegetation_random(&state);
-    const float chance = Cg_misc_vegetation_random(&state), yaw = Cg_misc_vegetation_random(&state) * 360.f;
-    const float height = Mixf(vegetation->heights.x, vegetation->heights.y, Cg_misc_vegetation_random(&state));
+    vegetation->tries++;
+
+    uint64_t *state = &vegetation->state;
+
+    const float fx = Cg_misc_vegetation_random(state), fy = Cg_misc_vegetation_random(state);
+    const float chance = Cg_misc_vegetation_random(state), yaw = Cg_misc_vegetation_random(state) * 360.f;
+    const float height = Mixf(vegetation->heights.x, vegetation->heights.y, Cg_misc_vegetation_random(state));
 
     if (vegetation->mask && chance >= Cg_misc_vegetation_mask(vegetation, fx, fy)) {
       continue;
@@ -724,8 +859,9 @@ static void Cg_misc_vegetation_place(CGameEntity *self, float density) {
       continue;
     }
 
+    // the world alone: this runs as the level loads, when the frame has no entities to trace
     const Vec3 below = MakeVec3(point.x, point.y, -MAX_WORLD_COORD);
-    const CollisionTrace tr = cgi.Trace(point, below, Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+    const CollisionTrace tr = cgi.BoxTrace(point, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
     if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < vegetation->steepest) {
       continue;
     }
@@ -734,13 +870,119 @@ static void Cg_misc_vegetation_place(CGameEntity *self, float density) {
       continue;
     }
 
-    RenderEntity *e = &vegetation->entities[vegetation->numEntities++];
+    vegetation->batchOf[vegetation->numPlaced] = Cg_misc_vegetation_batch(self, Cg_EntityBatchKey(tr.end, vegetation->cell));
 
-    *e = (RenderEntity) {
-      .model = vegetation->model,
+    vegetation->placed[vegetation->numPlaced++] = (RenderInstance) {
       .origin = tr.end,
       .angles = MakeVec3(0.f, yaw, 0.f),
       .scale = vegetation->modelHeight > 0.f ? height / vegetation->modelHeight : 1.f,
+      .color = Vec4_One(),
+    };
+  }
+
+  if (vegetation->numPlaced < count) {
+    Cg_Warn("%s @ %s: placed only %d of %d in %d tries\n", self->clazz->classname, vtos(self->origin), vegetation->numPlaced, count, vegetation->tries);
+  }
+}
+
+/**
+ * @brief Gives each batch the first `vegetation->active` models placed that stand in its block, as
+ * its instances. A batch is made as its first model is, and grows or shrinks with the density,
+ * through the renderer's buffer, whose in-flight frames keep what they were given.
+ */
+static void Cg_misc_vegetation_batch_fill(CGameEntity *self) {
+
+  CGameMiscVegetation *vegetation = self->data;
+
+  int32_t *counts = cgi.Malloc(Maxi(vegetation->numBatches, 1) * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
+  RenderInstance **instances = cgi.Malloc(Maxi(vegetation->numBatches, 1) * sizeof(RenderInstance *), MEM_TAG_CGAME_LEVEL);
+
+  for (int32_t i = 0; i < vegetation->active; i++) {
+    counts[vegetation->batchOf[i]]++;
+  }
+
+  for (int32_t b = 0; b < vegetation->numBatches; b++) {
+    instances[b] = counts[b] ? cgi.Malloc(counts[b] * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL) : NULL;
+    counts[b] = 0;
+  }
+
+  for (int32_t i = 0; i < vegetation->active; i++) {
+    const int32_t b = vegetation->batchOf[i];
+    instances[b][counts[b]++] = vegetation->placed[i];
+  }
+
+  for (int32_t b = 0; b < vegetation->numBatches; b++) {
+
+    CGameVegetationBatch *batch = &vegetation->batches[b];
+
+    if (!batch->buffer && counts[b]) {
+      batch->buffer = cgi.CreateInstanceBuffer(instances[b], counts[b]);
+    } else if (batch->buffer) {
+      cgi.UpdateInstanceBuffer(batch->buffer, instances[b], counts[b]);
+    }
+
+    batch->entity.id = batch;
+    batch->entity.instances = batch->buffer;
+
+    if (instances[b]) {
+      cgi.Free(instances[b]);
+    }
+  }
+
+  cgi.Free(counts);
+  cgi.Free(instances);
+
+  vegetation->batched = vegetation->active;
+}
+
+/**
+ * @brief Frees the batches' instances, which the models drawn as entities of their own do not use.
+ */
+static void Cg_misc_vegetation_batch_free(CGameEntity *self) {
+
+  CGameMiscVegetation *vegetation = self->data;
+
+  for (int32_t b = 0; b < vegetation->numBatches; b++) {
+
+    CGameVegetationBatch *batch = &vegetation->batches[b];
+
+    if (batch->buffer) {
+      cgi.FreeInstanceBuffer(batch->buffer);
+      batch->buffer = NULL;
+    }
+
+    batch->entity.instances = NULL;
+  }
+
+  vegetation->batched = -1;
+}
+
+/**
+ * @brief Makes the models placed an entity each, as they were before they were batched.
+ */
+static void Cg_misc_vegetation_expand(CGameEntity *self) {
+
+  CGameMiscVegetation *vegetation = self->data;
+
+  if (vegetation->entities) {
+    cgi.Free(vegetation->entities);
+    vegetation->entities = NULL;
+  }
+
+  if (vegetation->active) {
+    vegetation->entities = cgi.LinkMalloc(vegetation->active * sizeof(RenderEntity), self->data);
+  }
+
+  for (int32_t i = 0; i < vegetation->active; i++) {
+
+    const RenderInstance *in = &vegetation->placed[i];
+    RenderEntity *e = &vegetation->entities[i];
+
+    *e = (RenderEntity) {
+      .model = vegetation->model,
+      .origin = in->origin,
+      .angles = in->angles,
+      .scale = in->scale,
       .lerp = 1.f,
       .color = Vec4_One(),
       .effects = EF_SCENERY,
@@ -750,9 +992,31 @@ static void Cg_misc_vegetation_place(CGameEntity *self, float density) {
     e->absBounds = Box3_Translate(e->bounds, e->origin);
   }
 
-  if (vegetation->numEntities < count) {
-    Cg_Warn("%s @ %s: placed only %d of %d in %d tries\n", self->clazz->classname, vtos(self->origin), vegetation->numEntities, count, tries);
+  vegetation->expanded = vegetation->active;
+}
+
+/**
+ * @brief Finds the models at the density, which places those it has not, and drops the batches and
+ * entities made for another.
+ */
+static void Cg_misc_vegetation_density(CGameEntity *self, float density) {
+
+  CGameMiscVegetation *vegetation = self->data;
+
+  const uint64_t start = SDL_GetTicksNS();
+
+  vegetation->density = density;
+
+  const int32_t count = (int32_t) lroundf(vegetation->count * Maxf(density, 0.f));
+
+  if (count > 0 && vegetation->model) {
+    Cg_misc_vegetation_place(self, count);
   }
+
+  vegetation->active = vegetation->model ? Mini(count, vegetation->numPlaced) : 0;
+
+  Cg_Debug("%s @ %s: %d of %d placed at density %g in %.1f ms\n", self->clazz->classname, vtos(self->origin),
+           vegetation->active, vegetation->numPlaced, density, (SDL_GetTicksNS() - start) / 1e6);
 }
 
 /**
@@ -764,6 +1028,7 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
   CGameMiscVegetation *vegetation = self->data;
 
   vegetation->density = -1.f;
+  vegetation->batched = vegetation->expanded = -1;
   vegetation->count = (int32_t) cgi.EntityValue(self->def, "count")->value;
 
   const Entity *size = cgi.EntityValue(self->def, "size");
@@ -856,27 +1121,71 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
   }
 
   vegetation->seed = (uint64_t) cgi.EntityValue(self->def, "seed")->integer;
+  vegetation->state = vegetation->seed;
+
+  vegetation->cell = cgi.EntityValue(self->def, "batch")->value;
 }
 
 /**
- * @brief Places the `misc_vegetation`'s models when it first thinks, and again when
- * `cg_vegetationDensity` changes, and adds them to the view. They are scenery, which the renderer
- * draws only within `r_entityDistance`.
+ * @brief Places the `misc_vegetation`s' models, and batches them, as the level loads, once the map's
+ * models are all loaded, so that they keep clear of them, and the loading screen hides the traces.
+ */
+static void Cg_misc_vegetation_PostInit(void) {
+
+  cgi.LoadingProgress(-1, "vegetation");
+
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+
+    CGameEntity *self = VectorElement(cgameEntities, CGameEntity, i);
+    if (self->clazz != &cgameMiscVegetation) {
+      continue;
+    }
+
+    Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
+
+    if (cg_vegetationInstances->integer) {
+      Cg_misc_vegetation_batch_fill(self);
+    }
+  }
+}
+
+/**
+ * @brief Finds the `misc_vegetation`'s models again when `cg_vegetationDensity` changes, and adds
+ * them to the view: a batch for each block they stand in, or, with `cg_vegetationInstances 0`, each
+ * as an entity of its own. They are scenery, which the renderer draws only within `r_entityDistance`.
  */
 static void Cg_misc_vegetation_Think(CGameEntity *self) {
 
   CGameMiscVegetation *vegetation = self->data;
 
   if (vegetation->density != cg_vegetationDensity->value) {
-    const uint64_t start = SDL_GetTicksNS();
-
-    Cg_misc_vegetation_place(self, cg_vegetationDensity->value);
-
-    Cg_Debug("%s @ %s: placed %d at density %g in %.1f ms\n", self->clazz->classname, vtos(self->origin),
-             vegetation->numEntities, vegetation->density, (SDL_GetTicksNS() - start) / 1e6);
+    Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
   }
 
-  for (int32_t i = 0; i < vegetation->numEntities; i++) {
+  if (cg_vegetationInstances->integer) {
+
+    if (vegetation->batched != vegetation->active) {
+      Cg_misc_vegetation_batch_fill(self);
+    }
+
+    for (int32_t i = 0; i < vegetation->numBatches; i++) {
+      if (vegetation->batches[i].buffer) {
+        cgi.AddEntity(cgi.view, &vegetation->batches[i].entity);
+      }
+    }
+
+    return;
+  }
+
+  if (vegetation->batched != -1) {
+    Cg_misc_vegetation_batch_free(self);
+  }
+
+  if (vegetation->expanded != vegetation->active) {
+    Cg_misc_vegetation_expand(self);
+  }
+
+  for (int32_t i = 0; i < vegetation->active; i++) {
     cgi.AddEntity(cgi.view, &vegetation->entities[i]);
   }
 }
@@ -889,6 +1198,7 @@ const CGameEntityClass cgameMiscVegetation = {
   .classname = "misc_vegetation",
   .Init = Cg_misc_vegetation_Init,
   .Think = Cg_misc_vegetation_Think,
+  .PostInit = Cg_misc_vegetation_PostInit,
   .dataSize = sizeof(CGameMiscVegetation)
 };
 

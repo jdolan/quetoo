@@ -102,6 +102,7 @@ extern Cvar *cg_quickJoinMaxPing;
 extern Cvar *cg_quickJoinMinClients;
 extern Cvar *cg_spritePhysics;
 extern Cvar *cg_vegetationDensity;
+extern Cvar *cg_vegetationInstances;
 extern Cvar *cg_cameraMode;
 extern Cvar *cg_thirdPerson;
 extern Cvar *cg_thirdPersonX;
