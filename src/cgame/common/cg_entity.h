@@ -61,7 +61,7 @@ typedef struct {
   /**
    * @brief The post-initialization function, called once per level, after every entity of every
    * class has been initialized, and in the loading pass, so that the media it creates are kept
-   * with the level. A class that places or batches its entities among the others does so here.
+   * with the level. A class that places or instances its entities among the others does so here.
    */
   CGameEntityPostInit PostInit;
 

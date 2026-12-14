@@ -497,17 +497,17 @@ const CGameEntityClass cgameMiscFlame = {
 };
 
 /**
- * @brief The edge of the grid cell in which models that stand in no BSP block are batched.
+ * @brief The edge of the grid cell in which models that stand in no BSP block are instanced together.
  */
-#define CG_BATCH_CELL 2048.f
+#define CG_INSTANCED_CELL 2048.f
 
 /**
- * @return The key of the batch a model standing at the point belongs to: the BSP block that holds
- * it, so that the batch lies in one block, and the renderer's occlusion test of its bounds is as
- * exact as the block's own; or, where it stands in no block, or `cell` is given, the grid cell of
- * that edge, whose key is negative.
+ * @return The key of the instanced entity a model standing at the point is drawn by: the BSP block
+ * that holds it, so that the entity lies in one block, and the renderer's occlusion test of its
+ * bounds is as exact as the block's own; or, where it stands in no block, or `cell` is given, the
+ * grid cell of that edge, whose key is negative.
  */
-static int64_t Cg_EntityBatchKey(const Vec3 point, float cell) {
+static int64_t Cg_EntityInstancedKey(const Vec3 point, float cell) {
 
   if (cell <= 0.f) {
     const RenderBspModel *bsp = cgi.WorldModel()->bsp;
@@ -519,7 +519,7 @@ static int64_t Cg_EntityBatchKey(const Vec3 point, float cell) {
       }
     }
 
-    cell = CG_BATCH_CELL;
+    cell = CG_INSTANCED_CELL;
   }
 
   const int64_t x = (int64_t) floorf(point.x / cell), y = (int64_t) floorf(point.y / cell);
@@ -537,11 +537,11 @@ typedef struct {
   RenderEntity entity;
 
   /**
-   * @brief Whether the model is drawn with others, as an instance of a batch, instead. The first of a
-   * batch's models, its leader, holds the batch's entity, which it adds for them all.
+   * @brief Whether the model is drawn with others, as an instance of an instanced entity, instead. The
+   * first of their models, its leader, holds the instanced entity, which it adds for them all.
    */
-  bool batched;
-  RenderEntity *batch;
+  bool instanced;
+  RenderEntity *instancedEntity;
 } CGameMiscModel;
 
 /**
@@ -574,12 +574,12 @@ static void Cg_misc_model_Init(CGameEntity *self) {
 }
 
 /**
- * @return True if the `misc_model` may be drawn with others of its model, as an instance of a batch:
+ * @return True if the `misc_model` may be drawn with others of its model, as an instance of one entity:
  * if nothing about it varies from frame to frame, or is not an instance's to vary, and what the
  * instanced draw omits, which is the material stages, the faces that blend, and the frames of an
  * animation, its model does not have.
  */
-static bool Cg_misc_model_Batchable(const CGameEntity *self) {
+static bool Cg_misc_model_Instancable(const CGameEntity *self) {
 
   const CGameMiscModel *misc = self->data;
   const RenderEntity *entity = &misc->entity;
@@ -623,10 +623,10 @@ typedef struct {
   int32_t count;
   RenderInstance *instances;
   int32_t numInstances;
-} CGameMiscModelBatch;
+} CGameMiscModelInstanced;
 
 /**
- * @brief Draws the map's static `misc_model`s in batches, one for each model in each BSP block, as
+ * @brief Draws the map's static `misc_model`s instanced, an entity for each model in each BSP block, as
  * the level loads, so that a map with hundreds of buildings draws a few dozen entities, in a few
  * dozen draws, for them. The rest, which have effects, a target, animation or a state, or
  * materials the instanced draw omits, stay as entities of their own; so do any in the editor,
@@ -647,9 +647,9 @@ static void Cg_misc_model_PostInit(void) {
     return;
   }
 
-  CGameMiscModelBatch *batches = cgi.Malloc(numModels * sizeof(*batches), MEM_TAG_CGAME_LEVEL);
-  int32_t *batchOf = cgi.Malloc(numModels * sizeof(*batchOf), MEM_TAG_CGAME_LEVEL);
-  int32_t numBatches = 0;
+  CGameMiscModelInstanced *instanced = cgi.Malloc(numModels * sizeof(*instanced), MEM_TAG_CGAME_LEVEL);
+  int32_t *instancedOf = cgi.Malloc(numModels * sizeof(*instancedOf), MEM_TAG_CGAME_LEVEL);
+  int32_t numInstanced = 0;
 
   int32_t m = 0;
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
@@ -659,31 +659,31 @@ static void Cg_misc_model_PostInit(void) {
       continue;
     }
 
-    batchOf[m] = -1;
+    instancedOf[m] = -1;
 
-    if (Cg_misc_model_Batchable(self)) {
+    if (Cg_misc_model_Instancable(self)) {
 
       const CGameMiscModel *misc = self->data;
-      const int64_t key = Cg_EntityBatchKey(misc->entity.origin, 0.f);
+      const int64_t key = Cg_EntityInstancedKey(misc->entity.origin, 0.f);
 
       int32_t b = 0;
-      while (b < numBatches && (batches[b].key != key || batches[b].model != misc->entity.model)) {
+      while (b < numInstanced && (instanced[b].key != key || instanced[b].model != misc->entity.model)) {
         b++;
       }
 
-      if (b == numBatches) {
-        batches[numBatches++] = (CGameMiscModelBatch) { .key = key, .model = misc->entity.model, .leader = self };
+      if (b == numInstanced) {
+        instanced[numInstanced++] = (CGameMiscModelInstanced) { .key = key, .model = misc->entity.model, .leader = self };
       }
 
-      batches[b].count++;
-      batchOf[m] = b;
+      instanced[b].count++;
+      instancedOf[m] = b;
     }
 
     m++;
   }
 
-  for (int32_t b = 0; b < numBatches; b++) {
-    batches[b].instances = batches[b].count > 1 ? cgi.Malloc(batches[b].count * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL) : NULL;
+  for (int32_t b = 0; b < numInstanced; b++) {
+    instanced[b].instances = instanced[b].count > 1 ? cgi.Malloc(instanced[b].count * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL) : NULL;
   }
 
   m = 0;
@@ -694,73 +694,74 @@ static void Cg_misc_model_PostInit(void) {
       continue;
     }
 
-    CGameMiscModelBatch *batch = batchOf[m] >= 0 ? &batches[batchOf[m]] : NULL;
+    CGameMiscModelInstanced *group = instancedOf[m] >= 0 ? &instanced[instancedOf[m]] : NULL;
     m++;
 
     // a model alone in its block is drawn as it is
-    if (!batch || batch->count < 2) {
+    if (!group || group->count < 2) {
       continue;
     }
 
     CGameMiscModel *misc = self->data;
 
-    batch->instances[batch->numInstances++] = (RenderInstance) {
+    group->instances[group->numInstances++] = (RenderInstance) {
       .origin = misc->entity.origin,
       .angles = misc->entity.angles,
       .scale = misc->entity.scale,
       .color = Vec4_One(),
     };
 
-    misc->batched = true;
+    misc->instanced = true;
     self->bounds = misc->entity.absBounds;
   }
 
-  int32_t numBatched = 0, numInstances = 0;
+  int32_t numEntities = 0, numInstances = 0;
 
-  for (int32_t b = 0; b < numBatches; b++) {
+  for (int32_t b = 0; b < numInstanced; b++) {
 
-    const CGameMiscModelBatch *batch = &batches[b];
-    if (batch->count < 2) {
+    const CGameMiscModelInstanced *group = &instanced[b];
+    if (group->count < 2) {
       continue;
     }
 
-    CGameMiscModel *leader = batch->leader->data;
+    CGameMiscModel *leader = group->leader->data;
 
-    leader->batch = cgi.LinkMalloc(sizeof(RenderEntity), leader);
-    *leader->batch = (RenderEntity) {
+    leader->instancedEntity = cgi.LinkMalloc(sizeof(RenderEntity), leader);
+    *leader->instancedEntity = (RenderEntity) {
       .id = leader,
-      .model = batch->model,
-      .instances = cgi.CreateInstanceBuffer(batch->instances, batch->count),
+      .model = group->model,
+      .instances = cgi.CreateInstanceBuffer(group->instances, group->count),
       .scale = 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
       .effects = EF_SCENERY,
     };
 
-    numBatched++;
-    numInstances += batch->count;
+    numEntities++;
+    numInstances += group->count;
 
-    cgi.Free(batch->instances);
+    cgi.Free(group->instances);
   }
 
-  cgi.Free(batches);
-  cgi.Free(batchOf);
+  cgi.Free(instanced);
+  cgi.Free(instancedOf);
 
-  Cg_Debug("%d of %d models in %d batches\n", numInstances, numModels, numBatched);
+  Cg_Debug("%d of %d models in %d instanced entities\n", numInstances, numModels, numEntities);
 }
 
 /**
- * @brief Adds the `misc_model` entity's render entity to the view each frame, or the batch it leads.
+ * @brief Adds the `misc_model` entity's render entity to the view each frame, or the instanced entity it
+ * leads.
  * It is scenery, which the renderer draws only within `r_entityDistance`.
  */
 static void Cg_misc_model_Think(CGameEntity *self) {
 
   const CGameMiscModel *misc = self->data;
 
-  if (misc->batched) {
+  if (misc->instanced) {
 
-    if (misc->batch) {
-      cgi.AddEntity(cgi.view, misc->batch);
+    if (misc->instancedEntity) {
+      cgi.AddEntity(cgi.view, misc->instancedEntity);
     }
 
     return;
@@ -796,7 +797,7 @@ const CGameEntityClass cgameMiscModel = {
  */
 typedef struct {
   /**
-   * @brief The block's index, or a negative key for a grid cell (see `Cg_EntityBatchKey`).
+   * @brief The block's index, or a negative key for a grid cell (see `Cg_EntityInstancedKey`).
    */
   int64_t key;
 
@@ -806,7 +807,7 @@ typedef struct {
    */
   RenderInstanceBuffer *buffer;
   RenderEntity entity;
-} CGameVegetationBatch;
+} CGameVegetationInstanced;
 
 /**
  * @brief The `misc_vegetation` type: a species of tree, or another plant, scattered over the ground
@@ -815,8 +816,8 @@ typedef struct {
  * are placed by a seeded sequence of tries, the same for every player, so that a lower density
  * places the first of the same models. It keeps them itself, rather than as a misc_model each, so
  * that they keep clear of the map's misc_models without testing each other, and a change of
- * density may place them again in the middle of the entities' frame. They are drawn in batches, one
- * for each BSP block they stand in, which is one draw for the many.
+ * density may place them again in the middle of the entities' frame. They are drawn instanced, an
+ * entity for each BSP block they stand in, which is one draw for the many.
  */
 typedef struct {
   /**
@@ -863,27 +864,27 @@ typedef struct {
   uint64_t seed;
 
   /**
-   * @brief The edge of the grid cells the models are batched in, if the entity asks for them
-   * instead of the BSP blocks (`batch`).
+   * @brief The edge of the grid cells the models are instanced together in, if the entity asks for
+   * them instead of the BSP blocks (`cell`).
    */
   float cell;
 
   /**
-   * @brief Every model placed, in the order of the tries, and the batch of each; and the state of
+   * @brief Every model placed, in the order of the tries, and the instanced entity of each; and the state of
    * the sequence, and the count of tries, where the last left off. A lower density takes the first
    * of them, and a higher one places more from there, so that neither places any twice.
    */
   RenderInstance *placed;
-  int32_t *batchOf;
+  int32_t *instancedOf;
   int32_t numPlaced, capacity;
   uint64_t state;
   int32_t tries;
 
   /**
-   * @brief The batches, by the blocks the models stand in.
+   * @brief The instanced entities, by the blocks the models stand in.
    */
-  CGameVegetationBatch *batches;
-  int32_t numBatches, numBatchesCapacity;
+  CGameVegetationInstanced *instanced;
+  int32_t numInstanced, numInstancedCapacity;
 
   /**
    * @brief The count of the placed models at the density, which are those drawn, and the density
@@ -893,9 +894,9 @@ typedef struct {
   float density;
 
   /**
-   * @brief The count of models the batches hold, or a negative one before they are filled.
+   * @brief The count of models the instanced entities hold, or a negative one before they are filled.
    */
-  int32_t batched;
+  int32_t instancedModels;
 } CGameMiscVegetation;
 
 /**
@@ -1016,31 +1017,31 @@ static void *Cg_misc_vegetation_grow(CGameEntity *self, void *array, size_t size
 }
 
 /**
- * @return The batch of the models that stand in the block, or cell, of the key, which is made if
+ * @return The instanced entity of the models that stand in the block, or cell, of the key, made if
  * the vegetation has none yet.
  */
-static int32_t Cg_misc_vegetation_batch(CGameEntity *self, int64_t key) {
+static int32_t Cg_misc_vegetation_instanced(CGameEntity *self, int64_t key) {
 
   CGameMiscVegetation *vegetation = self->data;
 
-  for (int32_t i = 0; i < vegetation->numBatches; i++) {
-    if (vegetation->batches[i].key == key) {
+  for (int32_t i = 0; i < vegetation->numInstanced; i++) {
+    if (vegetation->instanced[i].key == key) {
       return i;
     }
   }
 
-  if (vegetation->numBatches == vegetation->numBatchesCapacity) {
-    const int32_t capacity = Maxi(vegetation->numBatchesCapacity * 2, 16);
+  if (vegetation->numInstanced == vegetation->numInstancedCapacity) {
+    const int32_t capacity = Maxi(vegetation->numInstancedCapacity * 2, 16);
 
-    vegetation->batches = Cg_misc_vegetation_grow(self, vegetation->batches,
-                                                  vegetation->numBatches * sizeof(CGameVegetationBatch),
-                                                  capacity * sizeof(CGameVegetationBatch));
-    vegetation->numBatchesCapacity = capacity;
+    vegetation->instanced = Cg_misc_vegetation_grow(self, vegetation->instanced,
+                                                  vegetation->numInstanced * sizeof(CGameVegetationInstanced),
+                                                  capacity * sizeof(CGameVegetationInstanced));
+    vegetation->numInstancedCapacity = capacity;
   }
 
-  CGameVegetationBatch *batch = &vegetation->batches[vegetation->numBatches];
+  CGameVegetationInstanced *group = &vegetation->instanced[vegetation->numInstanced];
 
-  *batch = (CGameVegetationBatch) {
+  *group = (CGameVegetationInstanced) {
     .key = key,
     .entity = {
       .model = vegetation->model,
@@ -1051,7 +1052,7 @@ static int32_t Cg_misc_vegetation_batch(CGameEntity *self, int64_t key) {
     },
   };
 
-  return vegetation->numBatches++;
+  return vegetation->numInstanced++;
 }
 
 /**
@@ -1070,7 +1071,7 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
     vegetation->placed = Cg_misc_vegetation_grow(self, vegetation->placed,
                                                  vegetation->numPlaced * sizeof(RenderInstance),
                                                  capacity * sizeof(RenderInstance));
-    vegetation->batchOf = Cg_misc_vegetation_grow(self, vegetation->batchOf,
+    vegetation->instancedOf = Cg_misc_vegetation_grow(self, vegetation->instancedOf,
                                                   vegetation->numPlaced * sizeof(int32_t),
                                                   capacity * sizeof(int32_t));
     vegetation->capacity = capacity;
@@ -1116,7 +1117,7 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
       continue;
     }
 
-    vegetation->batchOf[vegetation->numPlaced] = Cg_misc_vegetation_batch(self, Cg_EntityBatchKey(tr.end, vegetation->cell));
+    vegetation->instancedOf[vegetation->numPlaced] = Cg_misc_vegetation_instanced(self, Cg_EntityInstancedKey(tr.end, vegetation->cell));
 
     vegetation->placed[vegetation->numPlaced++] = (RenderInstance) {
       .origin = tr.end,
@@ -1132,43 +1133,43 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
 }
 
 /**
- * @brief Gives each batch the first `vegetation->active` models placed that stand in its block, as
- * its instances. A batch is made as its first model is, and grows or shrinks with the density,
+ * @brief Gives each instanced entity the first `vegetation->active` models placed that stand in its
+ * block, as its instances. Each is made as its first model is, and grows or shrinks with the density,
  * through the renderer's buffer, whose in-flight frames keep what they were given.
  */
-static void Cg_misc_vegetation_batch_fill(CGameEntity *self) {
+static void Cg_misc_vegetation_instanced_fill(CGameEntity *self) {
 
   CGameMiscVegetation *vegetation = self->data;
 
-  int32_t *counts = cgi.Malloc(Maxi(vegetation->numBatches, 1) * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
-  RenderInstance **instances = cgi.Malloc(Maxi(vegetation->numBatches, 1) * sizeof(RenderInstance *), MEM_TAG_CGAME_LEVEL);
+  int32_t *counts = cgi.Malloc(Maxi(vegetation->numInstanced, 1) * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
+  RenderInstance **instances = cgi.Malloc(Maxi(vegetation->numInstanced, 1) * sizeof(RenderInstance *), MEM_TAG_CGAME_LEVEL);
 
   for (int32_t i = 0; i < vegetation->active; i++) {
-    counts[vegetation->batchOf[i]]++;
+    counts[vegetation->instancedOf[i]]++;
   }
 
-  for (int32_t b = 0; b < vegetation->numBatches; b++) {
+  for (int32_t b = 0; b < vegetation->numInstanced; b++) {
     instances[b] = counts[b] ? cgi.Malloc(counts[b] * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL) : NULL;
     counts[b] = 0;
   }
 
   for (int32_t i = 0; i < vegetation->active; i++) {
-    const int32_t b = vegetation->batchOf[i];
+    const int32_t b = vegetation->instancedOf[i];
     instances[b][counts[b]++] = vegetation->placed[i];
   }
 
-  for (int32_t b = 0; b < vegetation->numBatches; b++) {
+  for (int32_t b = 0; b < vegetation->numInstanced; b++) {
 
-    CGameVegetationBatch *batch = &vegetation->batches[b];
+    CGameVegetationInstanced *group = &vegetation->instanced[b];
 
-    if (!batch->buffer && counts[b]) {
-      batch->buffer = cgi.CreateInstanceBuffer(instances[b], counts[b]);
-    } else if (batch->buffer) {
-      cgi.UpdateInstanceBuffer(batch->buffer, instances[b], counts[b]);
+    if (!group->buffer && counts[b]) {
+      group->buffer = cgi.CreateInstanceBuffer(instances[b], counts[b]);
+    } else if (group->buffer) {
+      cgi.UpdateInstanceBuffer(group->buffer, instances[b], counts[b]);
     }
 
-    batch->entity.id = batch;
-    batch->entity.instances = batch->buffer;
+    group->entity.id = group;
+    group->entity.instances = group->buffer;
 
     if (instances[b]) {
       cgi.Free(instances[b]);
@@ -1178,12 +1179,12 @@ static void Cg_misc_vegetation_batch_fill(CGameEntity *self) {
   cgi.Free(counts);
   cgi.Free(instances);
 
-  vegetation->batched = vegetation->active;
+  vegetation->instancedModels = vegetation->active;
 }
 
 /**
- * @brief Finds the models at the density, which places those it has not, and drops the batches and
- * entities made for another.
+ * @brief Finds the models at the density, which places those it has not, and drops the instances made
+ * for another.
  */
 static void Cg_misc_vegetation_density(CGameEntity *self, float density) {
 
@@ -1214,7 +1215,7 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
   CGameMiscVegetation *vegetation = self->data;
 
   vegetation->density = -1.f;
-  vegetation->batched = -1;
+  vegetation->instancedModels = -1;
   vegetation->count = (int32_t) cgi.EntityValue(self->def, "count")->value;
 
   const Entity *size = cgi.EntityValue(self->def, "size");
@@ -1292,11 +1293,11 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
   vegetation->seed = (uint64_t) cgi.EntityValue(self->def, "seed")->integer;
   vegetation->state = vegetation->seed;
 
-  vegetation->cell = cgi.EntityValue(self->def, "batch")->value;
+  vegetation->cell = cgi.EntityValue(self->def, "cell")->value;
 }
 
 /**
- * @brief Places the `misc_vegetation`s' models, and batches them, as the level loads, once the map's
+ * @brief Places the `misc_vegetation`s' models, and instances them, as the level loads, once the map's
  * models are all loaded, so that they keep clear of them, and the loading screen hides the traces.
  */
 static void Cg_misc_vegetation_PostInit(void) {
@@ -1311,14 +1312,14 @@ static void Cg_misc_vegetation_PostInit(void) {
     }
 
     Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
-    Cg_misc_vegetation_batch_fill(self);
+    Cg_misc_vegetation_instanced_fill(self);
   }
 }
 
 /**
  * @brief Finds the `misc_vegetation`'s models again when `cg_vegetationDensity` changes, and adds
- * them to the view, a batch for each block they stand in. They are scenery, which the renderer draws
- * only within `r_entityDistance`.
+ * them to the view, an instanced entity for each block they stand in. They are scenery, which the
+ * renderer draws only within `r_entityDistance`.
  */
 static void Cg_misc_vegetation_Think(CGameEntity *self) {
 
@@ -1328,13 +1329,13 @@ static void Cg_misc_vegetation_Think(CGameEntity *self) {
     Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
   }
 
-  if (vegetation->batched != vegetation->active) {
-    Cg_misc_vegetation_batch_fill(self);
+  if (vegetation->instancedModels != vegetation->active) {
+    Cg_misc_vegetation_instanced_fill(self);
   }
 
-  for (int32_t i = 0; i < vegetation->numBatches; i++) {
-    if (vegetation->batches[i].buffer) {
-      cgi.AddEntity(cgi.view, &vegetation->batches[i].entity);
+  for (int32_t i = 0; i < vegetation->numInstanced; i++) {
+    if (vegetation->instanced[i].buffer) {
+      cgi.AddEntity(cgi.view, &vegetation->instanced[i].entity);
     }
   }
 }
