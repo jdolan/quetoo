@@ -1921,10 +1921,8 @@
 		FE14562A6928D2D3C96B4543 /* CameraControlsView.c in Sources */ = {isa = PBXBuildFile; fileRef = C22C8B9ED966181A40EEE5A3 /* CameraControlsView.c */; };
 		ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000040 /* FlightControlsViewController.c */; };
 		ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000042 /* FlightControlsViewController.css */; };
-		ACE5E0000000000000000052 /* EngineTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000043 /* EngineTab.json */; };
 		ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000044 /* FlightTab.json */; };
 		ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000045 /* ViewTab.json */; };
-		ACE5E0000000000000000055 /* WeaponsTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000046 /* WeaponsTab.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2723,11 +2721,9 @@
 			dstPath = aces/ui/controls;
 			dstSubfolderSpec = 16;
 			files = (
-				ACE5E0000000000000000052 /* EngineTab.json in CopyFiles */,
 				ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */,
 				ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */,
 				ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */,
-				ACE5E0000000000000000055 /* WeaponsTab.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3806,10 +3802,8 @@
 		ACE5E0000000000000000040 /* FlightControlsViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = FlightControlsViewController.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000041 /* FlightControlsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FlightControlsViewController.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000042 /* FlightControlsViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = FlightControlsViewController.css; sourceTree = "<group>"; };
-		ACE5E0000000000000000043 /* EngineTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = EngineTab.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000044 /* FlightTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = FlightTab.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000045 /* ViewTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ViewTab.json; sourceTree = "<group>"; };
-		ACE5E0000000000000000046 /* WeaponsTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = WeaponsTab.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -4519,13 +4513,11 @@
 		ACE5E0000000000000000060 /* controls */ = {
 			isa = PBXGroup;
 			children = (
-				ACE5E0000000000000000043 /* EngineTab.json */,
 				ACE5E0000000000000000040 /* FlightControlsViewController.c */,
 				ACE5E0000000000000000042 /* FlightControlsViewController.css */,
 				ACE5E0000000000000000041 /* FlightControlsViewController.h */,
 				ACE5E0000000000000000044 /* FlightTab.json */,
 				ACE5E0000000000000000045 /* ViewTab.json */,
-				ACE5E0000000000000000046 /* WeaponsTab.json */,
 			);
 			path = controls;
 			sourceTree = "<group>";

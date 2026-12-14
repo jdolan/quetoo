@@ -52,11 +52,9 @@ cguicontrolsdir = \
 	@PKGLIBDIR@/aces/ui/controls
 
 cguicontrols_DATA = \
-	ui/controls/EngineTab.json \
 	ui/controls/FlightControlsViewController.css \
 	ui/controls/FlightTab.json \
-	ui/controls/ViewTab.json \
-	ui/controls/WeaponsTab.json
+	ui/controls/ViewTab.json
 
 cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn

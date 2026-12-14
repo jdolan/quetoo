@@ -54,8 +54,9 @@ static void setDelegate(View *view, ident data) {
 /**
  * @brief Adds a tab of binds and cvars, which a JSON layout describes, to the tab view. Such a tab
  * needs no code of its own: a command added to aces is a row in its tab's JSON.
+ * @param child A ViewController whose view is laid out below the tab's own rows, or `NULL`.
  */
-static void addTab(TabViewController *tabViewController, const char *name) {
+static void addTab(TabViewController *tabViewController, const char *name, ViewController *child) {
 
   View *view = $$(View, viewWithResourceName, name, NULL);
   assert(view);
@@ -70,6 +71,10 @@ static void addTab(TabViewController *tabViewController, const char *name) {
 
   $(viewController, setView, view);
   release(view);
+
+  if (child) {
+    $(viewController, addChildViewController, child);
+  }
 
   $((ViewController *) tabViewController, addChildViewController, viewController);
   release(viewController);
@@ -107,21 +112,24 @@ static void loadView(ViewController *self) {
   this->tabViewController = $(alloc(TabViewController), init);
   assert(this->tabViewController);
 
-  addTab(this->tabViewController, "ui/controls/FlightTab.json");
-  addTab(this->tabViewController, "ui/controls/EngineTab.json");
-  addTab(this->tabViewController, "ui/controls/WeaponsTab.json");
-  addTab(this->tabViewController, "ui/controls/ViewTab.json");
+  addTab(this->tabViewController, "ui/controls/FlightTab.json", NULL);
 
-  // chat and joysticks are as much a pilot's as a marine's, so the common tabs serve as they are
-  ViewController *viewController, *tabViewController = (ViewController *) this->tabViewController;
+  // the common communication and capture rows are the pilot's as much as a marine's, so they sit
+  // below the view's own, in the same tab, rather than in a tab of their own
+  ViewController *communication = $((ViewController *) alloc(CommunicationCaptureViewController), init);
+  assert(communication);
 
-  viewController = $((ViewController *) alloc(CommunicationCaptureViewController), init);
-  $(tabViewController, addChildViewController, viewController);
-  release(viewController);
+  addTab(this->tabViewController, "ui/controls/ViewTab.json", communication);
+  release(communication);
 
-  viewController = $((ViewController *) alloc(JoystickViewController), init);
-  $(tabViewController, addChildViewController, viewController);
-  release(viewController);
+  // joysticks are as much a pilot's as a marine's, so the common tab serves as it is
+  ViewController *joystick = $((ViewController *) alloc(JoystickViewController), init);
+  assert(joystick);
+
+  ViewController *tabViewController = (ViewController *) this->tabViewController;
+
+  $(tabViewController, addChildViewController, joystick);
+  release(joystick);
 
   $(self, addChildViewController, tabViewController);
   $((View *) ((Panel *) view)->contentView, addSubview, tabViewController->view);

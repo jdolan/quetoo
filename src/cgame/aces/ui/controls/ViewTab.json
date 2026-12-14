@@ -1,300 +1,243 @@
 {
-  "identifier": "View",
+  "identifier": "View & communication",
+  "class": "StackView",
   "classNames": [
-    "viewControls"
+    "viewControls",
+    "container"
   ],
   "subviews": [
     {
       "class": "StackView",
       "classNames": [
+        "columns",
         "container"
       ],
       "subviews": [
         {
           "class": "StackView",
           "classNames": [
-            "columns",
+            "column",
             "container"
           ],
           "subviews": [
             {
-              "class": "StackView",
-              "classNames": [
-                "column",
-                "container"
-              ],
-              "subviews": [
-                {
-                  "class": "Box",
-                  "label": {
-                    "text": {
-                      "text": "Camera"
-                    }
-                  },
-                  "contentView": {
-                    "subviews": [
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Cycle camera"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "camera"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Chase camera"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarCheckbox",
-                          "var": "cg_thirdPerson"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Chase distance"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarSlider",
-                          "min": -40,
-                          "max": 0,
-                          "var": "cg_thirdPersonX",
-                          "step": 1
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Chase side"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarSlider",
-                          "min": -5,
-                          "max": 5,
-                          "var": "cg_thirdPersonY",
-                          "step": 0.5
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Chase height"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarSlider",
-                          "min": -5,
-                          "max": 15,
-                          "var": "cg_thirdPersonZ",
-                          "step": 0.5
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "class": "Box",
-                  "label": {
-                    "text": {
-                      "text": "Head tracking"
-                    }
-                  },
-                  "contentView": {
-                    "subviews": [
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Enable head tracking"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarCheckbox",
-                          "var": "cl_headTracking"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Lean left and right (X)"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarCheckbox",
-                          "var": "cl_headTrackingX"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Rise and lower (Y)"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarCheckbox",
-                          "var": "cl_headTrackingY"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Lean forward and back (Z)"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarCheckbox",
-                          "var": "cl_headTrackingZ"
-                        }
-                      }
-                    ]
-                  }
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Camera"
                 }
-              ]
-            },
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Cycle camera"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "camera"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Chase camera"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarCheckbox",
+                      "var": "cg_thirdPerson"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Distance"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": -40,
+                      "max": 0,
+                      "var": "cg_thirdPersonX",
+                      "step": 1
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Side"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": -5,
+                      "max": 5,
+                      "var": "cg_thirdPersonY",
+                      "step": 0.5
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Height"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": -5,
+                      "max": 15,
+                      "var": "cg_thirdPersonZ",
+                      "step": 0.5
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": [
             {
-              "class": "StackView",
-              "classNames": [
-                "column",
-                "container"
-              ],
-              "subviews": [
-                {
-                  "class": "Box",
-                  "label": {
-                    "text": {
-                      "text": "Seat"
-                    }
-                  },
-                  "contentView": {
-                    "subviews": [
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Seat up"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "seatUp"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Seat down"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "seatDown"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Seat forward"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "seatForward"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Seat back"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "seatBack"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Seat left"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "seatLeft"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Seat right"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "seatRight"
-                        }
-                      }
-                    ]
-                  }
-                },
-                {
-                  "class": "Box",
-                  "label": {
-                    "text": {
-                      "text": "Time"
-                    }
-                  },
-                  "contentView": {
-                    "subviews": [
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Slower"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "timeScaleDown"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Faster"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "timeScaleUp"
-                        }
-                      }
-                    ]
-                  }
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Seat"
                 }
-              ]
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Up"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatUp"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Down"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatDown"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Forward"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatForward"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Back"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatBack"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Left"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatLeft"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Right"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatRight"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Time"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Slower"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "timeScaleDown"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Faster"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "timeScaleUp"
+                    }
+                  }
+                ]
+              }
             }
           ]
         }
