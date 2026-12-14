@@ -2403,17 +2403,29 @@ static void Cg_MixtureDown_f(void) {
 }
 
 /**
- * @brief Opens the radiator.
+ * @return True if our aircraft's engine is water-cooled, and so has a radiator: a rotary's, and a
+ * counter-rotary's, cylinders are cooled by the air they spin through, and have none to work.
  */
-static void Cg_RadiatorUp_f(void) {
-  Cg_MoveLever(&module.controls.radiator, &module.manualRadiator, CG_LEVER_STEP, "Radiator");
+static bool Cg_HasRadiator(void) {
+  return Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT])->engine == PM_ENGINE_INLINE;
 }
 
 /**
- * @brief Closes the radiator.
+ * @brief Opens the radiator, if the engine has one.
+ */
+static void Cg_RadiatorUp_f(void) {
+  if (Cg_HasRadiator()) {
+    Cg_MoveLever(&module.controls.radiator, &module.manualRadiator, CG_LEVER_STEP, "Radiator");
+  }
+}
+
+/**
+ * @brief Closes the radiator, if the engine has one.
  */
 static void Cg_RadiatorDown_f(void) {
-  Cg_MoveLever(&module.controls.radiator, &module.manualRadiator, -CG_LEVER_STEP, "Radiator");
+  if (Cg_HasRadiator()) {
+    Cg_MoveLever(&module.controls.radiator, &module.manualRadiator, -CG_LEVER_STEP, "Radiator");
+  }
 }
 
 /**
@@ -2427,9 +2439,14 @@ static void Cg_AutoMixture_f(void) {
 }
 
 /**
- * @brief Gives the radiator back to its automatic setting, or takes it from it where it is.
+ * @brief Gives the radiator back to its automatic setting, or takes it from it where it is, if the
+ * engine has one.
  */
 static void Cg_AutoRadiator_f(void) {
+
+  if (!Cg_HasRadiator()) {
+    return;
+  }
 
   module.manualRadiator = !module.manualRadiator;
 
