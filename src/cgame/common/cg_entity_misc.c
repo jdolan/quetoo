@@ -1407,6 +1407,12 @@ typedef struct {
   Vec2 origin, size;
 
   /**
+   * @brief The height from which the ground beneath a tile is sought: the entity's own, which stands
+   * above the ground it covers and beneath the sky, as a `misc_vegetation`'s does.
+   */
+  float top;
+
+  /**
    * @brief The cosine of the steepest slope a clump stands on.
    */
   float steepest;
@@ -1541,7 +1547,9 @@ static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int
 
   grass->count = 0;
 
-  const Vec3 center = MakeVec3((tx + .5f) * grass->tileSize, (ty + .5f) * grass->tileSize, MAX_WORLD_COORD);
+  // sought from the entity's height, not the top of the world: a map enclosed in sky would give
+  // every tile the roof of its sky box for its ground, and grow its grass above the sky
+  const Vec3 center = MakeVec3((tx + .5f) * grass->tileSize, (ty + .5f) * grass->tileSize, grass->top);
   const Vec3 below = MakeVec3(center.x, center.y, -MAX_WORLD_COORD);
 
   // the world alone: the frame's entities are not what grass stands on
@@ -1795,6 +1803,7 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   }
 
   grass->modelHeight = grass->model->bounds.maxs.z;
+  grass->top = self->origin.z;
 
   grass->unitsPerMetre = cgi.EntityValue(self->def, "scale")->value ?: cgameUnitsPerMetre;
   grass->tileSize = GRASS_TILE_METRES * grass->unitsPerMetre;
