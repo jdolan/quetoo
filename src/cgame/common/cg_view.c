@@ -624,7 +624,8 @@ static void Cg_UpdateAmbient(void) {
 
 /**
  * @brief Updates the view's fog from the worldspawn entity definition: `fog_color`, `fog_near`
- * and `fog_far`, and `fog_haze`, the elevation in degrees to which it hazes the sky, 8 if unset.
+ * and `fog_far`, `fog_haze`, the elevation in degrees to which it hazes the sky, 8 if unset, and
+ * `fog_edge`, the distance over which the world fades into the fog at its horizontal bounds.
  */
 static void Cg_UpdateFog(void) {
 
@@ -639,6 +640,7 @@ static void Cg_UpdateFog(void) {
   cgi.view->fogNear = cgi.EntityValue(worldspawn, "fog_near")->value;
   cgi.view->fogFar = cgi.EntityValue(worldspawn, "fog_far")->value;
   cgi.view->fogHaze = (haze->parsed & ENTITY_FLOAT) ? haze->value : 8.f;
+  cgi.view->fogEdge = Maxf(0.f, cgi.EntityValue(worldspawn, "fog_edge")->value);
 }
 
 /**

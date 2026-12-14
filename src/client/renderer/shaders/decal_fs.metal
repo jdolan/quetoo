@@ -77,6 +77,7 @@ struct uniformsBlock
     Voxels voxels;
     float4 fogColor;
     float4 fogParams;
+    float4 fogBounds;
     float2 depthRange;
     int viewType;
     int ticks;

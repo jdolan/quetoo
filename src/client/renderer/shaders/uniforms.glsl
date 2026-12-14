@@ -156,10 +156,15 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
   vec4 fogColor;
 
   /**
-   * @brief The distances at which the fog begins and hides everything, and the sine of the
-   * elevation to which it hazes the sky.
+   * @brief The distances at which the fog begins and hides everything, the sine of the
+   * elevation to which it hazes the sky, and the distance over which the world's edges fade.
    */
   vec4 fogParams;
+
+  /**
+   * @brief The world's horizontal bounds (mins.xy, maxs.xy), which the edge fog fades toward.
+   */
+  vec4 fogBounds;
 
   /**
    * @brief View depth range in world units.
@@ -259,10 +264,22 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
 };
 
 /**
- * @return How much of the fog lies between the eye and a point at the distance, from 0 to 1.
+ * @return How much of the fog lies between the eye and a point at the distance, from 0 to 1: the
+ * greater of the distance fog, and the edge fog, which rises to all of it at the world's
+ * horizontal bounds, so that the land meets the hazed sky there.
+ * @param dist The distance from the eye to the point.
+ * @param position The point, in world space.
  */
-float fogFactor(in float dist) {
-  return fogColor.a * smoothstep(fogParams.x, max(fogParams.y, fogParams.x + 1.0), dist);
+float fogFactor(in float dist, in vec3 position) {
+
+  float fog = smoothstep(fogParams.x, max(fogParams.y, fogParams.x + 1.0), dist);
+
+  if (fogParams.w > 0.0) {
+    const vec2 inside = min(position.xy - fogBounds.xy, fogBounds.zw - position.xy);
+    fog = max(fog, 1.0 - smoothstep(0.0, fogParams.w, min(inside.x, inside.y)));
+  }
+
+  return fogColor.a * fog;
 }
 
 /**
