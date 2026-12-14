@@ -2500,7 +2500,7 @@ static void Cg_BindKeys_Aces(void) {
 
   cgi.BindDefault("shift+e", "engineToggle");
   cgi.BindDefault("b", "+blipEngine");
-  cgi.BindDefault("mouse 2", "+attack2");
+  cgi.BindDefault("x", "+attack2");
   cgi.BindDefault("f", "+attack3");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("[", "timeScaleDown");
