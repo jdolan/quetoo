@@ -27,13 +27,12 @@ Quetoo quetoo;
 Cvar *developer;
 Cvar *editor;
 
-static Cvar instances = { .integer = 1, .value = 1.f };
 static Cvar entityDistance;
 static Cvar alphaTest = { .integer = 1, .value = 1.f };
 static Cvar lightingDistance = { .integer = 2048, .value = 2048.f };
 static Cvar shadows = { .integer = 1, .value = 1.f };
 
-static Cvar *previousInstances, *previousEntityDistance, *previousAlphaTest, *previousLightingDistance, *previousShadows;
+static Cvar *previousEntityDistance, *previousAlphaTest, *previousLightingDistance, *previousShadows;
 
 /**
  * @brief Setup fixture.
@@ -46,17 +45,14 @@ void setup(void) {
 
   Mem_Init();
 
-  previousInstances = r_instances;
   previousEntityDistance = r_entityDistance;
 
-  instances = (Cvar) { .integer = 1, .value = 1.f };
   entityDistance = (Cvar) { 0 };
 
   previousAlphaTest = r_alphaTest;
   previousLightingDistance = r_lightingDistance;
   previousShadows = r_shadows;
 
-  r_instances = &instances;
   r_entityDistance = &entityDistance;
   r_alphaTest = &alphaTest;
   r_lightingDistance = &lightingDistance;
@@ -72,7 +68,6 @@ void teardown(void) {
 
   R_ShutdownMedia();
 
-  r_instances = previousInstances;
   r_entityDistance = previousEntityDistance;
   r_alphaTest = previousAlphaTest;
   r_lightingDistance = previousLightingDistance;
@@ -257,19 +252,19 @@ START_TEST(check_R_AddInstancedEntity) {
   ck_assert_ptr_null(R_AddEntity(&view, &ent));
   ent.model = model;
 
-  // `r_instances 0` expands the placements into entities of their own, to compare the draws
-  r_instances->integer = 0;
+  // each placement is where an entity of its own, placed the same, would be drawn
+  for (int32_t i = 0; i < (int32_t) lengthof(placements); i++) {
 
-  view.numEntities = 0;
-  e = R_AddEntity(&view, &ent);
-  ck_assert_ptr_nonnull(e);
-  ck_assert_int_eq(3, view.numEntities);
+    RenderEntity alone = ent;
+    alone.instances = NULL;
+    alone.fadeDistance = 0.f;
+    alone.origin = placements[i].origin;
+    alone.angles = placements[i].angles;
+    alone.scale = placements[i].scale;
 
-  for (int32_t i = 0; i < view.numEntities; i++) {
-    const RenderEntity *single = &view.entities[i];
-    ck_assert_ptr_null(single->instances);
-    ck_assert(Vec3_Equal(placements[i].origin, single->origin));
-    ck_assert_float_eq(placements[i].scale, single->scale);
+    view.numEntities = 0;
+    const RenderEntity *single = R_AddEntity(&view, &alone);
+    ck_assert_ptr_nonnull(single);
 
     const Mat4 matrix = R_InstanceMatrix(&placements[i]);
     for (int32_t r = 0; r < 4; r++) {

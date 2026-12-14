@@ -756,7 +756,7 @@ static void Cg_misc_model_Think(CGameEntity *self) {
 
   const CGameMiscModel *misc = self->data;
 
-  if (misc->batched && cg_vegetationInstances->integer) {
+  if (misc->batched) {
 
     if (misc->batch) {
       cgi.AddEntity(cgi.view, misc->batch);
@@ -892,11 +892,9 @@ typedef struct {
   float density;
 
   /**
-   * @brief The count of models the batches hold, and those that stand as entities of their own, for
-   * `cg_vegetationInstances 0`, or a negative one for none.
+   * @brief The count of models the batches hold, or a negative one before they are filled.
    */
-  int32_t batched, expanded;
-  RenderEntity *entities;
+  int32_t batched;
 } CGameMiscVegetation;
 
 /**
@@ -1140,66 +1138,6 @@ static void Cg_misc_vegetation_batch_fill(CGameEntity *self) {
 }
 
 /**
- * @brief Frees the batches' instances, which the models drawn as entities of their own do not use.
- */
-static void Cg_misc_vegetation_batch_free(CGameEntity *self) {
-
-  CGameMiscVegetation *vegetation = self->data;
-
-  for (int32_t b = 0; b < vegetation->numBatches; b++) {
-
-    CGameVegetationBatch *batch = &vegetation->batches[b];
-
-    if (batch->buffer) {
-      cgi.FreeInstanceBuffer(batch->buffer);
-      batch->buffer = NULL;
-    }
-
-    batch->entity.instances = NULL;
-  }
-
-  vegetation->batched = -1;
-}
-
-/**
- * @brief Makes the models placed an entity each, as they were before they were batched.
- */
-static void Cg_misc_vegetation_expand(CGameEntity *self) {
-
-  CGameMiscVegetation *vegetation = self->data;
-
-  if (vegetation->entities) {
-    cgi.Free(vegetation->entities);
-    vegetation->entities = NULL;
-  }
-
-  if (vegetation->active) {
-    vegetation->entities = cgi.LinkMalloc(vegetation->active * sizeof(RenderEntity), self->data);
-  }
-
-  for (int32_t i = 0; i < vegetation->active; i++) {
-
-    const RenderInstance *in = &vegetation->placed[i];
-    RenderEntity *e = &vegetation->entities[i];
-
-    *e = (RenderEntity) {
-      .model = vegetation->model,
-      .origin = in->origin,
-      .angles = in->angles,
-      .scale = in->scale,
-      .lerp = 1.f,
-      .color = Vec4_One(),
-      .effects = EF_SCENERY,
-    };
-
-    e->bounds = Box3_Scale(e->model->bounds, e->scale);
-    e->absBounds = Box3_Translate(e->bounds, e->origin);
-  }
-
-  vegetation->expanded = vegetation->active;
-}
-
-/**
  * @brief Finds the models at the density, which places those it has not, and drops the batches and
  * entities made for another.
  */
@@ -1232,7 +1170,7 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
   CGameMiscVegetation *vegetation = self->data;
 
   vegetation->density = -1.f;
-  vegetation->batched = vegetation->expanded = -1;
+  vegetation->batched = -1;
   vegetation->count = (int32_t) cgi.EntityValue(self->def, "count")->value;
 
   const Entity *size = cgi.EntityValue(self->def, "size");
@@ -1346,17 +1284,14 @@ static void Cg_misc_vegetation_PostInit(void) {
     }
 
     Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
-
-    if (cg_vegetationInstances->integer) {
-      Cg_misc_vegetation_batch_fill(self);
-    }
+    Cg_misc_vegetation_batch_fill(self);
   }
 }
 
 /**
  * @brief Finds the `misc_vegetation`'s models again when `cg_vegetationDensity` changes, and adds
- * them to the view: a batch for each block they stand in, or, with `cg_vegetationInstances 0`, each
- * as an entity of its own. They are scenery, which the renderer draws only within `r_entityDistance`.
+ * them to the view, a batch for each block they stand in. They are scenery, which the renderer draws
+ * only within `r_entityDistance`.
  */
 static void Cg_misc_vegetation_Think(CGameEntity *self) {
 
@@ -1366,31 +1301,14 @@ static void Cg_misc_vegetation_Think(CGameEntity *self) {
     Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
   }
 
-  if (cg_vegetationInstances->integer) {
+  if (vegetation->batched != vegetation->active) {
+    Cg_misc_vegetation_batch_fill(self);
+  }
 
-    if (vegetation->batched != vegetation->active) {
-      Cg_misc_vegetation_batch_fill(self);
+  for (int32_t i = 0; i < vegetation->numBatches; i++) {
+    if (vegetation->batches[i].buffer) {
+      cgi.AddEntity(cgi.view, &vegetation->batches[i].entity);
     }
-
-    for (int32_t i = 0; i < vegetation->numBatches; i++) {
-      if (vegetation->batches[i].buffer) {
-        cgi.AddEntity(cgi.view, &vegetation->batches[i].entity);
-      }
-    }
-
-    return;
-  }
-
-  if (vegetation->batched != -1) {
-    Cg_misc_vegetation_batch_free(self);
-  }
-
-  if (vegetation->expanded != vegetation->active) {
-    Cg_misc_vegetation_expand(self);
-  }
-
-  for (int32_t i = 0; i < vegetation->active; i++) {
-    cgi.AddEntity(cgi.view, &vegetation->entities[i]);
   }
 }
 

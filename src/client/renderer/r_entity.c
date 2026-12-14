@@ -83,33 +83,6 @@ static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *
     return NULL;
   }
 
-  // the instances may instead be drawn as entities of their own, to compare the two
-  if (!r_instances->integer) {
-
-    RenderEntity *first = NULL;
-
-    const RenderInstance *in = instances->instances;
-    for (int32_t i = 0; i < instances->count; i++, in++) {
-
-      if (ent->fadeDistance > 0.f && Vec3_Distance(view->origin, in->origin) >= ent->fadeDistance) {
-        continue;
-      }
-
-      RenderEntity single = *ent;
-      single.instances = NULL;
-      single.fadeDistance = 0.f;
-      single.origin = in->origin;
-      single.angles = in->angles;
-      single.scale = in->scale;
-      single.color = Vec4_Multiply(ent->color, in->color);
-
-      RenderEntity *e = R_AddEntity(view, &single);
-      first = first ?: e;
-    }
-
-    return first;
-  }
-
   if (view->numEntities == MAX_VIEW_ENTITIES) {
     Com_Warn("MAX_VIEW_ENTITIES\n");
     return NULL;

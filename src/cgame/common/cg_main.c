@@ -76,7 +76,6 @@ Cvar *cg_quickJoinMaxPing;
 Cvar *cg_quickJoinMinClients;
 Cvar *cg_spritePhysics;
 Cvar *cg_vegetationDensity;
-Cvar *cg_vegetationInstances;
 Cvar *cg_cameraMode;
 Cvar *cg_thirdPerson;
 Cvar *cg_thirdPersonX;
@@ -217,7 +216,6 @@ static void Cg_Init(void) {
   cg_quickJoinMinClients = cgi.AddCvar("cg_quickJoinMinClients", "1", CVAR_ARCHIVE, "Minimum clients allowed for quick join");
   cg_spritePhysics = cgi.AddCvar("cg_spritePhysics", "1", CVAR_ARCHIVE, "Whether to enable sprite physics or not.");
   cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "1", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
-  cg_vegetationInstances = cgi.AddCvar("cg_vegetationInstances", "1", CVAR_DEVELOPER, "Draws a map's trees and plants, and the models it places in the map, in batches, a draw for each. Zero draws each as an entity of its own, as before batching (temporary, for comparison).");
   // deliberately not archived: the server overrules this whenever it decides what, if anything,
   // is being watched, so a persisted value would be one the player never chose
   cg_cameraMode = cgi.AddCvar("cg_cameraMode", "0", 0,
