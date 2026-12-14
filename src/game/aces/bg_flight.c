@@ -37,7 +37,7 @@
 static PMoveAircraft aircraft[] = {
   {
     // SPAD S.VII, Hispano-Suiza 8Aa, 110 kW (150 hp)
-    .name = "spad7",
+    .name = "spad-s7",
     .title = "SPAD S.VII",
     .faction = PM_FACTION_ENTENTE,
     .mass = 705.f,
@@ -84,7 +84,7 @@ static PMoveAircraft aircraft[] = {
   },
   {
     // Fokker Dr.I, Oberursel Ur.II rotary, 82 kW (110 hp)
-    .name = "dr1",
+    .name = "fokker-dr1",
     .title = "Fokker Dr.I",
     .faction = PM_FACTION_CENTRAL,
     .mass = 586.f,
@@ -180,7 +180,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Albatros B.II, Mercedes D.II, 89 kW (120 hp); unarmed, its pilot in front, as its model
     // has him
-    .name = "albatros",
+    .name = "albatros-b2",
     .title = "Albatros B.II",
     .faction = PM_FACTION_CENTRAL,
     .mass = 1071.f,
@@ -229,7 +229,7 @@ static PMoveAircraft aircraft[] = {
     // terms, not to its spec sheet, on which it turned no better than the SPAD: as tight a turn,
     // at a little more speed, 3-5 mph faster level, climbing a little slower, with less rudder. Its
     // 88 kW (118 hp) lies between its two engines', the Le Rhone 9J's and the Clerget 9B's
-    .name = "camel",
+    .name = "sopwith-camel",
     .title = "Sopwith Camel",
     .faction = PM_FACTION_ENTENTE,
     .mass = 659.f,
@@ -279,7 +279,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Nieuport 11 Bebe, Le Rhone 9C rotary, 60 kW (80 hp); its Lewis on the upper wing, firing
     // over the propeller
-    .name = "nieuport11",
+    .name = "nieuport-11",
     .title = "Nieuport 11",
     .faction = PM_FACTION_ENTENTE,
     .mass = 480.f,
@@ -329,7 +329,7 @@ static PMoveAircraft aircraft[] = {
   {
     // RAF S.E.5a, Hispano-Suiza 8A, 112 kW (150 hp); its Lewis on the upper wing, and its Vickers,
     // which its model lacks, where it would be
-    .name = "se5a",
+    .name = "raf-se5a",
     .title = "RAF S.E.5a",
     .faction = PM_FACTION_ENTENTE,
     .mass = 902.f,
@@ -378,7 +378,7 @@ static PMoveAircraft aircraft[] = {
   },
   {
     // Breguet 14 B.2, Renault 12Fcx, 224 kW (300 hp); its model carries no guns
-    .name = "breguet14",
+    .name = "breguet-14",
     .title = "Breguet 14",
     .faction = PM_FACTION_ENTENTE,
     .mass = 1769.f,
@@ -537,7 +537,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Caproni Ca.3, three Isotta-Fraschini V.4B, 112 kW (150 hp) each: two tractors and a pusher;
     // its gunners' guns are not its pilots'
-    .name = "ca3",
+    .name = "caproni-ca3",
     .title = "Caproni Ca.3",
     .faction = PM_FACTION_ENTENTE,
     .mass = 3800.f,
@@ -656,7 +656,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Handley Page O/400, two Rolls-Royce Eagle VIII, 268 kW (360 hp) each; a bomber that the AI
     // flies, though its model is the airliner, and unarmed
-    .name = "hp-o400",
+    .name = "handley-page-o400",
     .title = "Handley Page O/400",
     .faction = PM_FACTION_ENTENTE,
     .aiOnly = true,
@@ -711,7 +711,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Airco DH.2, Gnome Monosoupape rotary, 75 kW (100 hp), pushing; its Lewis in the nose of its
     // nacelle, its tail on booms
-    .name = "dh2",
+    .name = "airco-dh2",
     .title = "Airco DH.2",
     .faction = PM_FACTION_ENTENTE,
     .mass = 654.f,
@@ -765,7 +765,7 @@ static PMoveAircraft aircraft[] = {
   {
     // Ansaldo SVA.5, SPA 6A, 153 kW (205 hp); its two Vickers, which its model lacks, where they
     // would be
-    .name = "sva5",
+    .name = "ansaldo-sva5",
     .title = "Ansaldo SVA.5",
     .faction = PM_FACTION_ENTENTE,
     .mass = 1050.f,
@@ -814,7 +814,7 @@ static PMoveAircraft aircraft[] = {
   },
   {
     // SPAD S.XIII, Hispano-Suiza 8Be, 164 kW (220 hp); its two Vickers sit on its cowl
-    .name = "spad13",
+    .name = "spad-s13",
     .title = "SPAD S.XIII",
     .faction = PM_FACTION_ENTENTE,
     .mass = 845.f,
@@ -1018,7 +1018,7 @@ static PMoveAircraft aircraft[] = {
     // published ones, for 699 kg gross, 21.46 m^2 (231 square feet), 117 mph and 1,000 feet a
     // minute; its stalling speed, rates, limits and fuel (158 pounds) are estimates. It was known
     // for its climb and its roll, and for wings that did not take a long dive well.
-    .name = "triplane",
+    .name = "sopwith-triplane",
     .title = "Sopwith Triplane",
     .faction = PM_FACTION_ENTENTE,
     .mass = 699.f,
@@ -1076,7 +1076,7 @@ static PMoveAircraft aircraft[] = {
     // mild one of an inline engine and not that of a 900 rpm propeller. It is air-cooled, but the
     // INLINE cooling's radiator is set by the pilot's automatic lever. Its stall speed, rates, g limit
     // and fuel are estimates, and its vne is the lowest that its engine's overspeed check allows.
-    .name = "siemens-d4",
+    .name = "siemens-schuckert-d4",
     .title = "Siemens-Schuckert D.IV",
     .faction = PM_FACTION_CENTRAL,
     .mass = 735.f,

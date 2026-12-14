@@ -347,7 +347,7 @@ View the aces aircraft as the game draws them, and place each pilot's eye:
 
 ```sh
 aircraftfu                   # every aircraft; Tab, PgUp and PgDn cycle them
-aircraftfu 'camel' 'spad*'
+aircraftfu 'sopwith-camel' 'spad-*'
 ```
 
 `V` toggles the external and cockpit views, `M` the eye and gun markers, `B` the hit boxes.

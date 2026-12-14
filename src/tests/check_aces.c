@@ -1091,13 +1091,13 @@ START_TEST(check_Aces_Precession) {
  */
 START_TEST(check_Aces_CamelTurns) {
 
-  const int32_t camel = Pm_AircraftIndex("camel");
-  const PMoveAircraft *a = Pm_Aircraft(camel);
+  const int32_t sopwithCamel = Pm_AircraftIndex("sopwith-camel");
+  const PMoveAircraft *a = Pm_Aircraft(sopwithCamel);
 
   float turned[2];
   for (int32_t side = 0; side < 2; side++) {
     Test_Flight t;
-    Test_Launch(&t, camel, .8f * a->maxSpeed, 0.f, 1500.f);
+    Test_Launch(&t, sopwithCamel, .8f * a->maxSpeed, 0.f, 1500.f);
 
     // right, then left, banked to 60 degrees and held there, pulling
     const float bank = side ? -60.f : 60.f;
@@ -1115,7 +1115,7 @@ START_TEST(check_Aces_CamelTurns) {
     turned[side] = fabsf(heading);
   }
 
-  printf("camel: turns %.0f degrees to the right and %.0f degrees to the left in 6 s at 60 degrees of bank\n", turned[0], turned[1]);
+  printf("sopwith-camel: turns %.0f degrees to the right and %.0f degrees to the left in 6 s at 60 degrees of bank\n", turned[0], turned[1]);
 
   ck_assert_float_gt(turned[0], turned[1] + 5.f);
 } END_TEST
@@ -1167,7 +1167,7 @@ START_TEST(check_Aces_SpinShortCommands) {
     Test_Step(&t);
   }
 
-  printf("spad7: the rudder 0.55 against the spin stops it in %.1f s\n", j * TEST_MSEC / 1000.f);
+  printf("spad-s7: the rudder 0.55 against the spin stops it in %.1f s\n", j * TEST_MSEC / 1000.f);
 
   ck_assert(!(t.pm.s.flags & PMF_SPINNING));
 } END_TEST
@@ -1305,7 +1305,7 @@ START_TEST(check_Aces_AircraftData) {
 START_TEST(check_Aces_FlownControls) {
 
   Test_Flight t;
-  Test_Launch(&t, Pm_AircraftIndex("spad7"), 40.f, 0.f, 1500.f);
+  Test_Launch(&t, Pm_AircraftIndex("spad-s7"), 40.f, 0.f, 1500.f);
 
   t.controls.elevator = .5f;
   t.controls.aileron = -.4f;
@@ -1658,14 +1658,14 @@ START_TEST(check_Aces_SmoothDeflection) {
  */
 START_TEST(check_Aces_AircraftAllowed) {
 
-  const int32_t spad7 = Pm_AircraftIndex("spad7"), dr1 = Pm_AircraftIndex("dr1");
+  const int32_t spadS7 = Pm_AircraftIndex("spad-s7"), fokkerDr1 = Pm_AircraftIndex("fokker-dr1");
   const int32_t gotha = Pm_AircraftIndex("gotha-g5");
 
-  ck_assert(Pm_AircraftAllowed(spad7, TEAM_RED, false));
-  ck_assert(!Pm_AircraftAllowed(spad7, TEAM_BLUE, false));
-  ck_assert(Pm_AircraftAllowed(dr1, TEAM_BLUE, false));
-  ck_assert(!Pm_AircraftAllowed(dr1, TEAM_RED, false));
-  ck_assert(Pm_AircraftAllowed(dr1, TEAM_NONE, false));
+  ck_assert(Pm_AircraftAllowed(spadS7, TEAM_RED, false));
+  ck_assert(!Pm_AircraftAllowed(spadS7, TEAM_BLUE, false));
+  ck_assert(Pm_AircraftAllowed(fokkerDr1, TEAM_BLUE, false));
+  ck_assert(!Pm_AircraftAllowed(fokkerDr1, TEAM_RED, false));
+  ck_assert(Pm_AircraftAllowed(fokkerDr1, TEAM_NONE, false));
 
   ck_assert(!Pm_AircraftAllowed(gotha, TEAM_BLUE, false));
   ck_assert(!Pm_AircraftAllowed(gotha, TEAM_NONE, false));

@@ -1312,7 +1312,7 @@ typedef struct {
 /**
  * @brief The default player model: in aces, the aircraft they fly.
  */
-#define DEFAULT_USER_MODEL "spad7"
+#define DEFAULT_USER_MODEL "spad-s7"
 
 /**
  * @brief The default player skin

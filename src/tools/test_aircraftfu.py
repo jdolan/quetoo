@@ -69,7 +69,7 @@ class TableTest(unittest.TestCase):
 
   def test_select(self):
     table = parse_aircraft_table(BG_FLIGHT.read_text())
-    self.assertEqual([a.name for a in select_aircraft(table, ["cam*"])], ["camel"])
+    self.assertEqual([a.name for a in select_aircraft(table, ["sopwith-c*"])], ["sopwith-camel"])
     with self.assertRaisesRegex(SystemExit, "no aircraft matches"):
       select_aircraft(table, ["nonesuch"])
 
@@ -106,8 +106,8 @@ class GlobTest(unittest.TestCase):
     self.assertFalse(glob_match("a.b", "axb"))
 
   def test_basename(self):
-    self.assertTrue(is_internal_face(["panel"], "aircraft/albatros/panel"))
-    self.assertFalse(is_internal_face(["albatros*"], "aircraft/albatros/panel"))
+    self.assertTrue(is_internal_face(["panel"], "aircraft/albatros-b2/panel"))
+    self.assertFalse(is_internal_face(["albatros-b2*"], "aircraft/albatros-b2/panel"))
 
   def test_visible_faces(self):
     faces = {"aircraft/x/panel": [1], "aircraft/x/skin": [2]}
@@ -337,7 +337,7 @@ class PartsTest(unittest.TestCase):
     class View:
       saved_eye, eye, parts = None, (0.0, 0.0, 0.0), [1]
       class aircraft:
-        name = "spad7"
+        name = "spad-s7"
     self.assertIn("ele +1.00", aircraftfu.label(View, False, dict(NEUTRAL, elevator=1.0)))
     View.parts = []
     self.assertNotIn("ele", aircraftfu.label(View, False, dict(NEUTRAL, elevator=1.0)))
