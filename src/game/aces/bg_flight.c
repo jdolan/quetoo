@@ -1063,6 +1063,67 @@ static PMoveAircraft aircraft[] = {
     },
     .numHitBoxes = 8,
   },
+  {
+    // Siemens-Schuckert D.IV, Siemens-Halske Sh.III, 120 kW (160 PS is 117.7 kW), its ailerons on both
+    // wings. Its mass of 735 kg, wing area of 15.1 m^2 and maximum speed of 190 km/h are the published
+    // ones. Its published climb, 1000 m in 1 minute 54 seconds (8.8 m/s on average), is more than the
+    // drag solver allows at that speed and power (it goes negative above about 7.7 m/s): its 7.2 m/s
+    // is the most, with the lightest induced drag of the fleet, and the best climb in it. The Sh.III
+    // was an 11-cylinder counter-rotary, crankshaft and cylinders turning opposite ways at 900 rpm each,
+    // driving a four-bladed propeller. That cancels its gyroscopic couple, which only a rotary type
+    // has here, and most of its torque: it is an INLINE engine, with no gyro, at 1800 rpm, the speed
+    // of its crankshaft against its cylinders, so that Pm_PropellerTorque (power over speed) is the
+    // mild one of an inline engine and not that of a 900 rpm propeller. It is air-cooled, but the
+    // INLINE cooling's radiator is set by the pilot's automatic lever. Its stall speed, rates, g limit
+    // and fuel are estimates, and its vne is the lowest that its engine's overspeed check allows.
+    .name = "siemens-d4",
+    .title = "Siemens-Schuckert D.IV",
+    .faction = PM_FACTION_CENTRAL,
+    .mass = 735.f,
+    .wingArea = 15.1f,
+    .bounds = { { { -2.87f, -2.87f, -1.58f } }, { { 2.87f, 2.87f, 1.58f } } },
+    .engine = PM_ENGINE_INLINE,
+    .power = 120.f,
+    .rpm = 1800.f,
+    .rpmMax = 1930.f,
+    .temperatureMin = 60.f,
+    .temperatureMax = 85.f,
+    .fuel = 85.f,
+    .stallSpeed = 22.f,
+    .maxSpeed = 52.8f,
+    .climbRate = 7.2f,
+    .climbSpeed = 30.f,
+    .vne = 70.f,
+    .rollRate = 100.f,
+    .pitchRate = 75.f,
+    .yawRate = 42.f,
+    .gLimit = 6.5f,
+    .crashSpeed = 4.f,
+    .wheels = { { 1.943f, 0.f, -1.579f } },
+    .skid = { { -2.04f, 0.f, -.384f } },
+    .propellers = { { "propeller", { { 2.601f, .005f, .153f } }, 1.f } },
+    .numPropellers = 1,
+    .guns = { { { 2.096f, .125f, .734f } }, { { 2.096f, -.125f, .734f } } },
+    .numGuns = 2,
+    .hitBoxes = {
+      { { { .39f, -.27f, 0.f } }, { { 1.48f, .27f, .96f } } },
+      { { { 1.5f, -.47f, -.4f } }, { { 2.87f, .47f, .85f } } },
+      { { { -2.84f, -1.06f, 0.f } }, { { -1.75f, 1.06f, .22f } } },
+      { { { -2.87f, -.12f, .25f } }, { { -1.72f, .12f, 1.28f } } },
+      { { { .9f, 2.68f, .95f } }, { { 1.51f, 4.2f, 1.15f } } },
+      { { { .9f, -4.2f, .95f } }, { { 1.51f, -2.68f, 1.15f } } },
+      { { { .64f, 2.68f, -.4f } }, { { 1.3f, 4.2f, -.2f } } },
+      { { { .64f, -4.2f, -.4f } }, { { 1.3f, -2.68f, -.2f } } },
+      { { { -2.45f, -.5f, -.42f } }, { { 1.5f, .5f, .85f } } },
+      { { { .6f, -4.2f, -.42f } }, { { 2.1f, 4.2f, 1.15f } } },
+    },
+    .hitZones = {
+      PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ELEVATOR, PM_ZONE_RUDDER,
+      PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AILERONS,
+      PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
+    },
+    .numHitBoxes = 10,
+  },
 };
 
 /**
