@@ -371,8 +371,9 @@ static bool installed;
  * aircraft's attitude, as last predicted; where our aircraft is, and its attitude, as the camera
  * was placed from it this frame, where it is drawn; how far, in degrees of pitch and yaw, the
  * mouse has turned the pilot's head, while a stick's axes fly the aircraft; whether the pilot has
- * taken the mixture or the radiator from its automatic setting this flight; and how far, in metres
- * along the aircraft's axes, they have moved their seat this flight.
+ * taken the mixture or the radiator from its automatic setting this flight; how far, in metres
+ * along the aircraft's axes, they have moved their seat this flight; and whether they have switched
+ * the engine off.
  */
 static struct {
   PMoveControls controls;
@@ -387,6 +388,7 @@ static struct {
   Vec3 look;
   bool manualMixture, manualRadiator;
   Vec3 seat;
+  bool engineOff;
 
   /**
    * @brief The respawn menu; when the pilot died, or began to wait to join, or 0 while they fly;
@@ -476,6 +478,10 @@ static void Cg_EncodeControls(PMoveCmd *cmd) {
     cmd->buttons |= BUTTON_AUTO_LEVEL;
   }
 
+  if (module.engineOff) {
+    cmd->buttons |= BUTTON_ENGINE_OFF;
+  }
+
   module.forward = cmd->forward;
   module.right = cmd->right;
 }
@@ -494,6 +500,7 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     module.look = Vec3_Zero();
     module.manualMixture = module.manualRadiator = false;
     module.seat = Vec3_Zero();
+    module.engineOff = false;
     return;
   }
 
@@ -2434,12 +2441,21 @@ static void Cg_SeatLeft_f(void) { Cg_MoveSeat(MakeVec3(0.f, CG_SEAT_STEP, 0.f));
 static void Cg_SeatRight_f(void) { Cg_MoveSeat(MakeVec3(0.f, -CG_SEAT_STEP, 0.f)); }
 
 /**
- * @brief Binds the auto-level, the time scale, the mixture and radiator levers and the seat, after the common binds.
+ * @brief Switches the engine's ignition on, so that the engine catches, standing or windmilling, if
+ * it has fuel and is not wrecked; off, so that it stops; or over.
+ */
+static void Cg_EngineStart_f(void) { module.engineOff = false; }
+static void Cg_EngineStop_f(void) { module.engineOff = true; }
+static void Cg_EngineToggle_f(void) { module.engineOff = !module.engineOff; }
+
+/**
+ * @brief Binds the auto-level, the time scale, the mixture and radiator levers, the seat and the
+ * ignition. They are bound before the common binds, which fill only the keys still unbound, so that
+ * the keys aces gives its own work to, such as Home and E, are not first taken for walking.
  */
 static void Cg_BindKeys_Aces(void) {
 
-  previous.BindKeys();
-
+  cgi.BindDefault("e", "engineToggle");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("[", "timeScaleDown");
   cgi.BindDefault("]", "timeScaleUp");
@@ -2453,6 +2469,8 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("PageDown", "seatDown");
   cgi.BindDefault("Home", "seatForward");
   cgi.BindDefault("End", "seatBack");
+
+  previous.BindKeys();
 }
 
 /**
@@ -2516,6 +2534,9 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("radiatorDown", Cg_RadiatorDown_f, CMD_CGAME, "Close the radiator, taking it from the automatic for this flight.");
   cgi.AddCmd("autoMixture", Cg_AutoMixture_f, CMD_CGAME, "Give the mixture back to its automatic setting, or take it from it where it is.");
   cgi.AddCmd("autoRadiator", Cg_AutoRadiator_f, CMD_CGAME, "Give the radiator back to its automatic setting, or take it from it where it is.");
+  cgi.AddCmd("engineStart", Cg_EngineStart_f, CMD_CGAME, "Switch the engine's ignition on.");
+  cgi.AddCmd("engineStop", Cg_EngineStop_f, CMD_CGAME, "Switch the engine's ignition off.");
+  cgi.AddCmd("engineToggle", Cg_EngineToggle_f, CMD_CGAME, "Switch the engine's ignition on or off.");
   cgi.AddCmd("seatUp", Cg_SeatUp_f, CMD_CGAME, "Raise the pilot's seat, for this flight.");
   cgi.AddCmd("seatDown", Cg_SeatDown_f, CMD_CGAME, "Lower the pilot's seat, for this flight.");
   cgi.AddCmd("seatForward", Cg_SeatForward_f, CMD_CGAME, "Move the pilot's seat forward, for this flight.");

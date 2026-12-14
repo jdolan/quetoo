@@ -1105,7 +1105,9 @@ static void Pm_FlightMove(void) {
   const float weight = a->mass * pm->s.params.gravity;
   Vec3 force = MakeVec3(0.f, 0.f, -weight);
 
-  const float output = Pm_EngineOutput(&controls, altitude, Pm_Stat(STAT_ENGINE_POWER, 1.f));
+  // the ignition switched off cuts the power at once, before the game's word of it arrives
+  const float power = (pm->cmd.buttons & BUTTON_ENGINE_OFF) ? 0.f : Pm_Stat(STAT_ENGINE_POWER, 1.f);
+  const float output = Pm_EngineOutput(&controls, altitude, power);
   const float thrust = Pm_Thrust(a, output, speed);
   force = Vec3_Fmaf(force, thrust, forward);
 

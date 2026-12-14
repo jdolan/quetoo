@@ -426,7 +426,7 @@ static float G_TemperatureEfficiency(const PMoveAircraft *a, float temperature) 
  * wear that abuse does it. Overspeeding it in a dive, letting it overheat, working it hard while it
  * is cold, or running it too lean or too rich, each wears away the power it can deliver.
  */
-static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, float dt) {
+static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float dt) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const GameEntity *ent = cl->entity;
@@ -435,7 +435,7 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
   const float speed = Vec3_Length(ent->velocity);
   const float ambient = 15.f - .0065f * altitude;
 
-  const bool running = s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && Pm_MixtureEfficiency(controls->mixture, altitude) > 0.f;
+  const bool running = ignition && s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && Pm_MixtureEfficiency(controls->mixture, altitude) > 0.f;
 
   s->power = running ? s->engine * G_TemperatureEfficiency(a, s->temperature) : 0.f;
 
@@ -736,7 +736,7 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const PMoveControls controls = Pm_Controls(cmd);
   const float dt = cmd->msec / 1000.f;
 
-  G_RunEngine(cl, s, &controls, dt);
+  G_RunEngine(cl, s, &controls, !(cmd->buttons & BUTTON_ENGINE_OFF), dt);
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
 

@@ -1372,6 +1372,34 @@ START_TEST(check_Aces_Rollout) {
 } END_TEST
 
 /**
+ * @brief With the ignition switched off, each aircraft at rest on the field stays there at full
+ * throttle, and switched on again, it moves off: the switch cuts the power at once, in the command
+ * that carries it, before the game's word of the engine arrives.
+ */
+START_TEST(check_Aces_EngineOff) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Ground(&t, i, 0.f);
+    t.controls.throttle = 1.f;
+    t.buttons = BUTTON_ENGINE_OFF;
+
+    for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    ck_assert_msg(Test_Speed(&t) < .5f, "%s rolls at %.1f m/s with its engine off", t.aircraft->name, Test_Speed(&t));
+
+    t.buttons = 0;
+    for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    ck_assert_msg(Test_Speed(&t) > 5.f, "%s does not move off with its engine on", t.aircraft->name);
+  }
+} END_TEST
+
+/**
  * @brief At rest with the throttle closed on a slope of 8.5 degrees, steeper than its wheels and skid
  * drag it rolling, each aircraft stays where it stands: its skid has settled into the turf.
  */
@@ -2377,6 +2405,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_FlyToward);
   tcase_add_test(tcase, check_Aces_Rollout);
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
+  tcase_add_test(tcase, check_Aces_EngineOff);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
 
   Suite *suite = suite_create("check_aces");

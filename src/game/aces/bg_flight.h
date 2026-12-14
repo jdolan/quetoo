@@ -150,6 +150,13 @@
 #define BUTTON_AUTO_LEVEL (1 << 4)
 
 /**
+ * @brief Set in every command while the pilot has switched the engine's ignition off, so that a
+ * command lost on the way does not switch it back on: the engine delivers no power, and turns over
+ * only as the air windmills its propeller, until the ignition is switched on again.
+ */
+#define BUTTON_ENGINE_OFF (1 << 5)
+
+/**
  * @brief The controls of an aircraft, each a fraction of its travel.
  */
 typedef struct {
