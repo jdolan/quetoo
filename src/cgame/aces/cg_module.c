@@ -2451,11 +2451,11 @@ static void Cg_EngineToggle_f(void) { module.engineOff = !module.engineOff; }
 /**
  * @brief Binds the auto-level, the time scale, the mixture and radiator levers, the seat and the
  * ignition. They are bound before the common binds, which fill only the keys still unbound, so that
- * the keys aces gives its own work to, such as Home and E, are not first taken for walking.
+ * the keys aces gives its own work to, such as Home, are not first taken for walking.
  */
 static void Cg_BindKeys_Aces(void) {
 
-  cgi.BindDefault("e", "engineToggle");
+  cgi.BindDefault("shift+e", "engineToggle");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("[", "timeScaleDown");
   cgi.BindDefault("]", "timeScaleUp");
