@@ -13,6 +13,7 @@ noinst_HEADERS = \
 	cl_entity.h \
 	cl_headtrack.h \
 	cl_input.h \
+	cl_joystick.h \
 	cl_keys.h \
 	cl_local.h \
 	cl_main.h \
