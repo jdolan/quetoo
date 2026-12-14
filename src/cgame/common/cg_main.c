@@ -69,7 +69,6 @@ Cvar *cg_forceSkin;
 Cvar *cg_fov;
 Cvar *cg_fovZoom;
 Cvar *cg_fovInterpolate;
-Cvar *cg_grassBudget;
 Cvar *cg_grassDensity;
 Cvar *cg_hitSound;
 Cvar *cg_hud;
@@ -211,7 +210,6 @@ static void Cg_Init(void) {
   cg_fov = cgi.AddCvar("cg_fov", "110", CVAR_ARCHIVE, "Horizontal field of view, in degrees, at a 16:9 reference aspect ratio. Automatically scaled for your display's actual aspect ratio.");
   cg_fovZoom = cgi.AddCvar("cg_fovZoom", "55", CVAR_ARCHIVE, "Zoomed in field of view");
   cg_fovInterpolate = cgi.AddCvar("cg_fovInterpolate", "1", CVAR_ARCHIVE, "Interpolate between field of view changes (default 1.0).");
-  cg_grassBudget = cgi.AddCvar("cg_grassBudget", "1", CVAR_ARCHIVE, "The milliseconds a frame that building the grass around the camera (misc_grass) may take. A lower budget builds it more slowly, behind a fast aircraft.");
   cg_grassDensity = cgi.AddCvar("cg_grassDensity", "1", CVAR_ARCHIVE, "The density of the grass a map grows around the camera (misc_grass), as a multiple of the map's, or 0 for none.");
   cg_hitSound = cgi.AddCvar("cg_hitSound", "1", CVAR_ARCHIVE, "Play a hit sound when damaging an enemy.");
   cg_hud = cgi.AddCvar("cg_hud", "default", CVAR_ARCHIVE, "The HUD variant: the ui/hud/<name> directory its layout and style are read from (Default is default)");

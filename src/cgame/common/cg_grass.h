@@ -26,8 +26,7 @@
 /**
  * @file
  * @brief The parts of `misc_grass` and `misc_vegetation` that need no renderer, level or client: the
- * seeded sequence, the density mask, the grass tiles' hashing and placement, and the budget of time
- * that building them is held to. They are here, apart from the entities, so that a test may run them.
+ * seeded sequence, the density mask, the grass tiles' hashing and placement. They are here, apart from the entities, so that a test may run them.
  */
 
 /**
@@ -121,10 +120,9 @@ typedef struct {
   float chance;
 
   /**
-   * @brief The clump's yaw in degrees, its height as a fraction of the range, its brightness as one,
-   * and the model that it takes as a fraction, from 0 to 1, of the models.
+   * @brief The clump's yaw in degrees, its height as a fraction of the range, and its brightness as one.
    */
-  float yaw, height, tint, pick;
+  float yaw, height, tint;
 } CGameGrassSample;
 
 /**
@@ -146,49 +144,7 @@ static inline CGameGrassSample Cg_GrassSample(uint64_t seed, int32_t tx, int32_t
     .yaw = Cg_SplitMix(&state) * 360.f,
     .height = Cg_SplitMix(&state),
     .tint = Cg_SplitMix(&state),
-    .pick = Cg_SplitMix(&state),
   };
-}
-
-/**
- * @brief The time that building grass may take in a frame, which the traces that find the ground are
- * the cost of. The builder charges it with what each step took, and stops once it is spent.
- */
-typedef struct {
-
-  /**
-   * @brief The time the frame is allowed, and the time spent, in nanoseconds.
-   */
-  uint64_t limit, spent;
-
-  /**
-   * @brief The tries made this frame, and the steps that were charged.
-   */
-  int32_t tries, steps;
-} CGameGrassBudget;
-
-/**
- * @brief Starts a frame's budget.
- */
-static inline void Cg_GrassBudgetBegin(CGameGrassBudget *budget, uint64_t limit) {
-  *budget = (CGameGrassBudget) { .limit = limit };
-}
-
-/**
- * @brief Charges a step of `tries` traces that took `nanoseconds`.
- */
-static inline void Cg_GrassBudgetCharge(CGameGrassBudget *budget, uint64_t nanoseconds, int32_t tries) {
-  budget->spent += nanoseconds;
-  budget->tries += tries;
-  budget->steps++;
-}
-
-/**
- * @return True if there is time left for another step. The first step of a frame is always allowed,
- * even of a budget of none, so that grass is built, however slowly, and never stalls.
- */
-static inline bool Cg_GrassBudgetAllows(const CGameGrassBudget *budget) {
-  return budget->steps == 0 || budget->spent < budget->limit;
 }
 
 /**

@@ -130,7 +130,7 @@ START_TEST(check_Cg_GrassSample) {
         ck_assert(s.chance >= 0.f && s.chance < 1.f);
         ck_assert(s.yaw >= 0.f && s.yaw < 360.f);
         ck_assert(s.height >= 0.f && s.height < 1.f);
-        ck_assert(s.pick >= 0.f && s.pick < 1.f);
+        ck_assert(s.tint >= 0.f && s.tint < 1.f);
       }
     }
   }
@@ -163,42 +163,6 @@ START_TEST(check_Cg_GrassDensity) {
     ck_assert(fabsf(count - density * cells * cells) < .08f * cells * cells);
     previous = count;
   }
-} END_TEST
-
-START_TEST(check_Cg_GrassBudget) {
-
-  CGameGrassBudget budget;
-
-  // a frame's first step is always allowed, even of no time, so that the grass is built at all
-  Cg_GrassBudgetBegin(&budget, 0);
-  ck_assert(Cg_GrassBudgetAllows(&budget));
-  Cg_GrassBudgetCharge(&budget, 10, 4);
-  ck_assert(!Cg_GrassBudgetAllows(&budget));
-
-  Cg_GrassBudgetBegin(&budget, 1000000);
-  int32_t steps = 0;
-  while (Cg_GrassBudgetAllows(&budget)) {
-    Cg_GrassBudgetCharge(&budget, 300000, 32);
-    steps++;
-  }
-
-  // steps are charged what they took, and the one that crosses the limit is the last
-  ck_assert_int_eq(4, steps);
-  ck_assert_int_eq(4, budget.steps);
-  ck_assert_int_eq(128, budget.tries);
-  ck_assert_uint_eq(1200000, budget.spent);
-
-  // a new frame starts afresh
-  Cg_GrassBudgetBegin(&budget, 1000000);
-  ck_assert_uint_eq(0, budget.spent);
-  ck_assert_int_eq(0, budget.tries);
-  ck_assert(Cg_GrassBudgetAllows(&budget));
-
-  // and a step that spends less than the limit leaves room for another
-  Cg_GrassBudgetCharge(&budget, 999999, 1);
-  ck_assert(Cg_GrassBudgetAllows(&budget));
-  Cg_GrassBudgetCharge(&budget, 1, 1);
-  ck_assert(!Cg_GrassBudgetAllows(&budget));
 } END_TEST
 
 START_TEST(check_Cg_GrassAhead) {
@@ -248,7 +212,6 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_GrassTile);
   tcase_add_test(tcase, check_Cg_GrassSample);
   tcase_add_test(tcase, check_Cg_GrassDensity);
-  tcase_add_test(tcase, check_Cg_GrassBudget);
   tcase_add_test(tcase, check_Cg_GrassAhead);
   tcase_add_test(tcase, check_Cg_MaskSample);
 

@@ -96,7 +96,6 @@ extern Cvar *cg_forceSkin;
 extern Cvar *cg_fov;
 extern Cvar *cg_fovZoom;
 extern Cvar *cg_fovInterpolate;
-extern Cvar *cg_grassBudget;
 extern Cvar *cg_grassDensity;
 extern Cvar *cg_hitSound;
 extern Cvar *cg_predict;

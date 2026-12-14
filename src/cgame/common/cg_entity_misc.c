@@ -1327,21 +1327,15 @@ const CGameEntityClass cgameMiscVegetation = {
 };
 
 /**
- * @brief The most models a `misc_grass` takes, and the most tiles it may find missing in a frame.
+ * @brief The most tiles a `misc_grass` may find missing in a frame, and the seconds ahead of the camera,
+ * at its speed, that tiles are built for.
  */
-#define MAX_GRASS_MODELS 4
 #define MAX_GRASS_MISSING 128
-
-/**
- * @brief The tries a step of the build makes before the time it took is charged, and the seconds
- * ahead of the camera, at its speed, that tiles are built for.
- */
-#define GRASS_STEP_TRIES 32
 #define GRASS_LEAD_SECONDS 1.f
 
 /**
- * @brief A tile of grass: the clumps of each model that stand in a square of the ground, drawn as
- * the instances of one buffer each.
+ * @brief A tile of grass: the clumps that stand in a square of the ground, drawn as the
+ * instances of one buffer.
  */
 typedef struct {
 
@@ -1351,7 +1345,7 @@ typedef struct {
   int32_t tx, ty;
 
   /**
-   * @brief Whether the slot holds a tile, which is ready once its buffers hold its clumps.
+   * @brief Whether the slot holds a tile, which is ready once its buffer holds its clumps.
    */
   bool used, ready;
 
@@ -1361,11 +1355,11 @@ typedef struct {
   int64_t frame;
 
   /**
-   * @brief The buffers, which the slot keeps for the tiles it holds in turn, and the entities that
-   * draw them.
+   * @brief The buffer, which the slot keeps for the tiles it holds in turn, and the entity that draws
+   * it.
    */
-  RenderInstanceBuffer *buffers[MAX_GRASS_MODELS];
-  RenderEntity entities[MAX_GRASS_MODELS];
+  RenderInstanceBuffer *buffer;
+  RenderEntity entity;
 } CGameGrassTile;
 
 /**
@@ -1374,17 +1368,18 @@ typedef struct {
  * `misc_vegetation` scatters trees, as the level loads, so the grass is built as the camera moves, in
  * tiles of the ground anchored at the world's origin. Each is placed by a sequence seeded from its
  * own coordinates, so that it comes back as it was, standing on the ground that a short trace finds
- * for each clump, a little time in each frame. The tiles that lie ahead of the camera are built before
- * it reaches them, into a cache that gives up the least recently used.
+ * for each clump. A trace costs a fraction of a microsecond, so a tile is built whole, in the frame that
+ * wants it. The tiles that lie ahead of the camera are built before it reaches them, into a cache that gives up the least recently used.
+ * One entity grows one model, as `misc_vegetation` grows one species: a map that wants a meadow of
+ * several places an entity for each, with seeds that differ.
  */
 typedef struct {
 
   /**
-   * @brief The models, one of which each clump takes, and their heights.
+   * @brief The model every clump is, and its height, or `NULL` for none, in which case there is no grass.
    */
-  const RenderModel *models[MAX_GRASS_MODELS];
-  float modelHeights[MAX_GRASS_MODELS];
-  int32_t numModels;
+  const RenderModel *model;
+  float modelHeight;
 
   /**
    * @brief The world units in a metre, the tiles' edge, and the distance the grass is drawn to, in
@@ -1426,14 +1421,14 @@ typedef struct {
 
   /**
    * @brief The tile being built, the try it has reached, the height of the ground at its center, the
-   * clumps found so far for each model, and the bounds of the map's models that stand in it, which
-   * the clumps keep clear of.
+   * clumps found so far, and the bounds of the map's models that stand in it, which the clumps keep
+   * clear of. They hold a tile only while it is built.
    */
   CGameGrassTile *building;
   int32_t cursor;
   float groundZ;
-  RenderInstance *placed[MAX_GRASS_MODELS];
-  int32_t counts[MAX_GRASS_MODELS];
+  RenderInstance *placed;
+  int32_t count;
   Box3 *occluders;
   int32_t numOccluders, occludersCapacity;
 
@@ -1444,10 +1439,9 @@ typedef struct {
   bool hasPrevious;
 
   /**
-   * @brief The frame count, and the budget of the frame.
+   * @brief The frame count.
    */
   int64_t frame;
-  CGameGrassBudget budget;
 } CGameMiscGrass;
 
 /**
@@ -1530,27 +1524,22 @@ static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int
 
   const int32_t capacity = grass->cells * grass->cells;
 
-  for (int32_t m = 0; m < grass->numModels; m++) {
+  if (!tile->buffer) {
+    tile->buffer = cgi.CreateInstanceBuffer(NULL, capacity);
 
-    if (!tile->buffers[m]) {
-      const int32_t room = Mini(capacity, capacity / grass->numModels + capacity / 4 + 8);
-
-      tile->buffers[m] = cgi.CreateInstanceBuffer(NULL, room);
-
-      tile->entities[m] = (RenderEntity) {
-        .id = &tile->entities[m],
-        .model = grass->models[m],
-        .instances = tile->buffers[m],
-        .scale = 1.f,
-        .lerp = 1.f,
-        .color = Vec4_One(),
-        .effects = EF_SCENERY | EF_NO_SHADOW,
-        .fadeDistance = grass->radius,
-      };
-    }
-
-    grass->counts[m] = 0;
+    tile->entity = (RenderEntity) {
+      .id = &tile->entity,
+      .model = grass->model,
+      .instances = tile->buffer,
+      .scale = 1.f,
+      .lerp = 1.f,
+      .color = Vec4_One(),
+      .effects = EF_SCENERY | EF_NO_SHADOW,
+      .fadeDistance = grass->radius,
+    };
   }
+
+  grass->count = 0;
 
   const Vec3 center = MakeVec3((tx + .5f) * grass->tileSize, (ty + .5f) * grass->tileSize, MAX_WORLD_COORD);
   const Vec3 below = MakeVec3(center.x, center.y, -MAX_WORLD_COORD);
@@ -1567,39 +1556,33 @@ static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int
 }
 
 /**
- * @brief Gives the tile its clumps, to its buffers, once all its tries are made.
+ * @brief Gives the tile its clumps, to its buffer, once all its tries are made.
  */
 static void Cg_misc_grass_finish(CGameMiscGrass *grass) {
 
   CGameGrassTile *tile = grass->building;
 
-  for (int32_t m = 0; m < grass->numModels; m++) {
-    cgi.UpdateInstanceBuffer(tile->buffers[m], grass->placed[m], grass->counts[m]);
-  }
+  cgi.UpdateInstanceBuffer(tile->buffer, grass->placed, grass->count);
 
   tile->ready = true;
   grass->building = NULL;
 }
 
 /**
- * @brief Makes `GRASS_STEP_TRIES` of the building tile's tries, or those that remain. A try finds its
- * clump by the mask and the density, outside the buildings, and then stands it on the ground beneath
- * it, by a trace from above to below the height of the tile's center.
- * @return The count of traces made.
+ * @brief Makes all the building tile's tries, and gives it its clumps. A try finds its clump by the
+ * mask and the density, outside the buildings, and then stands it on the ground beneath it, by a trace
+ * from above to below the height of the tile's center.
  */
-static int32_t Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
+static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
 
   const CGameGrassTile *tile = grass->building;
 
   const int32_t total = grass->cells * grass->cells;
-  const int32_t end = Mini(grass->cursor + GRASS_STEP_TRIES, total);
 
   const float reach = 0.75f * grass->tileSize;
   const Vec2 mins = Vec2_Subtract(grass->origin, Vec2_Scale(grass->size, .5f));
 
-  int32_t traces = 0;
-
-  for (; grass->cursor < end; grass->cursor++) {
+  for (; grass->cursor < total; grass->cursor++) {
 
     const CGameGrassSample s = Cg_GrassSample(grass->seed, tile->tx, tile->ty, grass->cursor, grass->cells, grass->tileSize);
 
@@ -1631,32 +1614,26 @@ static int32_t Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
     const Vec3 below = MakeVec3(s.point.x, s.point.y, grass->groundZ - reach);
 
     const CollisionTrace tr = cgi.BoxTrace(above, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
-    traces++;
 
     if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < grass->steepest) {
       continue;
     }
 
-    const int32_t m = Mini((int32_t) (s.pick * grass->numModels), grass->numModels - 1);
     const float height = Mixf(grass->heights.x, grass->heights.y, s.height) * grass->unitsPerMetre;
 
     Vec4 color = Vec4_Scale(Vec4_One(), Mixf(.8f, 1.f, s.tint));
     color.w = 1.f;
 
     // sunk a little, so that the foot of a clump does not show on a slope
-    grass->placed[m][grass->counts[m]++] = (RenderInstance) {
+    grass->placed[grass->count++] = (RenderInstance) {
       .origin = Vec3_Fmaf(tr.end, -.04f * height, Vec3_Up()),
       .angles = MakeVec3(0.f, s.yaw, 0.f),
-      .scale = grass->modelHeights[m] > 0.f ? height / grass->modelHeights[m] : 1.f,
+      .scale = grass->modelHeight > 0.f ? height / grass->modelHeight : 1.f,
       .color = color,
     };
   }
 
-  if (grass->cursor == total) {
-    Cg_misc_grass_finish(grass);
-  }
-
-  return traces;
+  Cg_misc_grass_finish(grass);
 }
 
 /**
@@ -1695,8 +1672,7 @@ static bool Cg_misc_grass_above(const Vec3 point, float reach) {
 }
 
 /**
- * @brief Draws the tiles in range, and builds those that are missing, nearest first, in the time of
- * the budget. The cache holds a tile as long as it is in range of where the camera is, or will be
+ * @brief Draws the tiles in range, and builds those that are missing, nearest first. The cache holds a tile as long as it is in range of where the camera is, or will be
  * in a second, and then lets it go as a new tile needs its slot.
  */
 static void Cg_misc_grass_Think(CGameEntity *self) {
@@ -1704,7 +1680,7 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
   CGameMiscGrass *grass = self->data;
 
   const float density = grass->density * cg_grassDensity->value;
-  if (!grass->numModels || density <= 0.f) {
+  if (!grass->model || density <= 0.f) {
     return;
   }
 
@@ -1712,7 +1688,6 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
     for (int32_t i = 0; i < grass->numTiles; i++) {
       grass->tiles[i].used = grass->tiles[i].ready = false;
     }
-    grass->building = NULL;
     grass->builtDensity = density;
   }
 
@@ -1736,10 +1711,6 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
       Cg_misc_grass_above(Vec3_Add(camera, MakeVec3(-grass->radius, 0.f, 0.f)), reach) &&
       Cg_misc_grass_above(Vec3_Add(camera, MakeVec3(0.f, grass->radius, 0.f)), reach) &&
       Cg_misc_grass_above(Vec3_Add(camera, MakeVec3(0.f, -grass->radius, 0.f)), reach)) {
-    if (grass->building) {
-      grass->building->used = false;
-      grass->building = NULL;
-    }
     return;
   }
 
@@ -1768,10 +1739,8 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
         tile->frame = grass->frame;
 
         if (tile->ready && distance <= grass->radius) {
-          for (int32_t m = 0; m < grass->numModels; m++) {
-            if (tile->buffers[m]->count) {
-              cgi.AddEntity(cgi.view, &tile->entities[m]);
-            }
+          if (tile->buffer->count) {
+            cgi.AddEntity(cgi.view, &tile->entity);
           }
         }
       } else if (numMissing < MAX_GRASS_MISSING) {
@@ -1780,42 +1749,29 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
     }
   }
 
-  // a tile that went out of range as it was built is let go
-  if (grass->building && grass->building->frame != grass->frame) {
-    grass->building->used = false;
-    grass->building = NULL;
-  }
+  // nearest first, each in the frame that wants it
+  for (;;) {
 
-  Cg_GrassBudgetBegin(&grass->budget, (uint64_t) (Maxf(cg_grassBudget->value, 0.f) * 1e6));
-
-  while (Cg_GrassBudgetAllows(&grass->budget)) {
-
-    if (!grass->building) {
-
-      int32_t next = -1;
-      for (int32_t i = 0; i < numMissing; i++) {
-        if (missing[i].distance >= 0.f && (next < 0 || missing[i].distance < missing[next].distance)) {
-          next = i;
-        }
+    int32_t next = -1;
+    for (int32_t i = 0; i < numMissing; i++) {
+      if (missing[i].distance >= 0.f && (next < 0 || missing[i].distance < missing[next].distance)) {
+        next = i;
       }
-
-      if (next < 0) {
-        break;
-      }
-
-      CGameGrassTile *tile = Cg_misc_grass_acquire(grass);
-      if (!tile) {
-        break;
-      }
-
-      Cg_misc_grass_start(grass, tile, missing[next].tx, missing[next].ty);
-      missing[next].distance = -1.f;
     }
 
-    const uint64_t start = SDL_GetTicksNS();
-    const int32_t traces = Cg_misc_grass_step(grass, density);
+    if (next < 0) {
+      break;
+    }
 
-    Cg_GrassBudgetCharge(&grass->budget, SDL_GetTicksNS() - start, traces);
+    CGameGrassTile *tile = Cg_misc_grass_acquire(grass);
+    if (!tile) {
+      break;
+    }
+
+    Cg_misc_grass_start(grass, tile, missing[next].tx, missing[next].ty);
+    missing[next].distance = -1.f;
+
+    Cg_misc_grass_step(grass, density);
   }
 }
 
@@ -1832,23 +1788,13 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
     return;
   }
 
-  Parser parser = Parse_Init(model->string, PARSER_NO_COMMENTS);
-  char name[MAX_QPATH];
-  while (grass->numModels < MAX_GRASS_MODELS && Parse_Token(&parser, PARSE_NO_WRAP, name, sizeof(name))) {
-
-    const RenderModel *loaded = cgi.LoadModel(name);
-    if (!loaded) {
-      Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), name);
-      continue;
-    }
-
-    grass->modelHeights[grass->numModels] = loaded->bounds.maxs.z;
-    grass->models[grass->numModels++] = loaded;
-  }
-
-  if (!grass->numModels) {
+  grass->model = cgi.LoadModel(model->string);
+  if (!grass->model) {
+    Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), model->string);
     return;
   }
+
+  grass->modelHeight = grass->model->bounds.maxs.z;
 
   grass->unitsPerMetre = cgi.EntityValue(self->def, "scale")->value ?: cgameUnitsPerMetre;
   grass->tileSize = GRASS_TILE_METRES * grass->unitsPerMetre;
@@ -1874,7 +1820,7 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
     const Entity *size = cgi.EntityValue(self->def, "size");
     if (!(size->parsed & ENTITY_VEC2) || size->vec2.x <= 0.f || size->vec2.y <= 0.f) {
       Cg_Warn("%s @ %s has a mask but no size, the ground's extent it covers\n", self->clazz->classname, vtos(self->origin));
-      grass->numModels = 0;
+      grass->model = NULL;
       return;
     }
 
@@ -1882,7 +1828,7 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
                               &grass->maskWidth, &grass->maskHeight);
     if (!grass->mask) {
       Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), mask->string);
-      grass->numModels = 0;
+      grass->model = NULL;
       return;
     }
 
@@ -1896,9 +1842,7 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   grass->tiles = cgi.LinkMalloc(grass->numTiles * sizeof(CGameGrassTile), self->data);
 
   const int32_t capacity = grass->cells * grass->cells;
-  for (int32_t m = 0; m < grass->numModels; m++) {
-    grass->placed[m] = cgi.LinkMalloc(capacity * sizeof(RenderInstance), self->data);
-  }
+  grass->placed = cgi.LinkMalloc(capacity * sizeof(RenderInstance), self->data);
 
   grass->builtDensity = -1.f;
 }
