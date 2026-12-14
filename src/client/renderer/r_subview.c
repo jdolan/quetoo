@@ -196,6 +196,14 @@ static bool R_AddSubview(RenderView *view, RenderSubview *subview, const Vec3 or
   pooled->ticks = view->ticks;
   pooled->ambient = view->ambient;
 
+  // the world seen in a mirror or through a portal is fogged as the outer view's is, or it would
+  // show clear where the view around it is hazed
+  pooled->fogColor = view->fogColor;
+  pooled->fogNear = view->fogNear;
+  pooled->fogFar = view->fogFar;
+  pooled->fogHaze = view->fogHaze;
+  pooled->fogEdge = view->fogEdge;
+
   pooled->origin = Mat4_Transform(matrix, origin);
   pooled->forward = Mat4_RotateVector(matrix, view->forward);
   pooled->right = Mat4_RotateVector(matrix, view->right);
