@@ -53,6 +53,12 @@ struct BindTextView {
    * @brief The bind (e.g. `+forward`).
    */
   char *bind;
+
+  /**
+   * @brief The modifier pressed and not yet released, or `SDL_SCANCODE_UNKNOWN`.
+   * @private
+   */
+  SDL_Scancode pendingModifier;
 };
 
 /**

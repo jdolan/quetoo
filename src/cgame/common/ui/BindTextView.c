@@ -100,67 +100,99 @@ static void updateBindings(View *self, ident data) {
 #pragma mark - Control
 
 /**
+ * @return True if the scancode is Shift, Ctrl or Alt.
+ */
+static bool isModifier(SDL_Scancode key) {
+
+  switch (key) {
+    case SDL_SCANCODE_LSHIFT:
+    case SDL_SCANCODE_RSHIFT:
+    case SDL_SCANCODE_LCTRL:
+    case SDL_SCANCODE_RCTRL:
+    case SDL_SCANCODE_LALT:
+    case SDL_SCANCODE_RALT:
+      return true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * @brief Binds, or with Backspace unbinds, the captured key, then ends the capture.
+ */
+static void bindCapturedKey(BindTextView *this, SDL_Scancode key, int32_t mods) {
+
+  if (key == SDL_SCANCODE_BACKSPACE) {
+    key = SDL_SCANCODE_UNKNOWN;
+    while (true) {
+      key = cgi.KeyForBind(key, this->bind);
+      if (key == SDL_SCANCODE_UNKNOWN) {
+        break;
+      }
+
+      cgi.BindKey(key, NULL);
+    }
+  } else {
+    cgi.BindKey(KEY_CHORD(key, mods), this->bind);
+  }
+
+  if (this->textView.delegate.didEndEditing) {
+    this->textView.delegate.didEndEditing(&this->textView);
+  }
+}
+
+/**
  * @see Control::captureEvent(Control *, const SDL_Event *)
  */
 static bool captureEvent(Control *self, const SDL_Event *event) {
 
-  if (self->state & ControlStateFocused) {
+  BindTextView *this = (BindTextView *) self;
 
-    if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+  if (!(self->state & ControlStateFocused)) {
+    this->pendingModifier = SDL_SCANCODE_UNKNOWN;
+    return super(Control, self, captureEvent, event);
+  }
 
-      SDL_Scancode key;
-      SDL_Keymod held;
-      if (event->type == SDL_EVENT_KEY_DOWN) {
-        key = event->key.scancode;
-        held = event->key.mod;
-      } else {
-        key = SDL_SCANCODE_MOUSE1 + (event->button.button - 1);
-        held = SDL_GetModState();
-      }
+  // a modifier is held back until it is released, so that a later key can chord with it
+  if (event->type == SDL_EVENT_KEY_UP && this->pendingModifier != SDL_SCANCODE_UNKNOWN &&
+      event->key.scancode == this->pendingModifier) {
+    bindCapturedKey(this, this->pendingModifier, 0);
+    this->pendingModifier = SDL_SCANCODE_UNKNOWN;
+    self->state &= ~ControlStateFocused;
+    return true;
+  }
 
-      // a modifier pressed alone binds the modifier, so only the other keys take a chord
-      int32_t mods = 0;
-      switch (key) {
-        case SDL_SCANCODE_LSHIFT:
-        case SDL_SCANCODE_RSHIFT:
-        case SDL_SCANCODE_LCTRL:
-        case SDL_SCANCODE_RCTRL:
-        case SDL_SCANCODE_LALT:
-        case SDL_SCANCODE_RALT:
-          break;
-        default:
-          mods |= (held & SDL_KMOD_SHIFT) ? KEY_MOD_SHIFT : 0;
-          mods |= (held & SDL_KMOD_CTRL) ? KEY_MOD_CTRL : 0;
-          mods |= (held & SDL_KMOD_ALT) ? KEY_MOD_ALT : 0;
-          break;
-      }
+  if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
 
-      BindTextView *this = (BindTextView *) self;
+    SDL_Scancode key;
+    SDL_Keymod held;
+    if (event->type == SDL_EVENT_KEY_DOWN) {
+      key = event->key.scancode;
+      held = event->key.mod;
+    } else {
+      key = SDL_SCANCODE_MOUSE1 + (event->button.button - 1);
+      held = SDL_GetModState();
+    }
 
-      if (key != SDL_SCANCODE_ESCAPE) {
-        
-        if (key == SDL_SCANCODE_BACKSPACE) {
-          key = SDL_SCANCODE_UNKNOWN;
-          while (true) {
-            key = cgi.KeyForBind(key, this->bind);
-            if (key == SDL_SCANCODE_UNKNOWN) {
-              break;
-            }
-
-            cgi.BindKey(key, NULL);
-          }
-        } else {
-          cgi.BindKey(KEY_CHORD(key, mods), this->bind);
-        }
-
-        if (this->textView.delegate.didEndEditing) {
-          this->textView.delegate.didEndEditing(&this->textView);
-        }
-      }
-
-      self->state &= ~ControlStateFocused;
+    if (isModifier(key)) {
+      this->pendingModifier = key;
       return true;
     }
+
+    this->pendingModifier = SDL_SCANCODE_UNKNOWN;
+
+    if (key != SDL_SCANCODE_ESCAPE) {
+
+      int32_t mods = 0;
+      mods |= (held & SDL_KMOD_SHIFT) ? KEY_MOD_SHIFT : 0;
+      mods |= (held & SDL_KMOD_CTRL) ? KEY_MOD_CTRL : 0;
+      mods |= (held & SDL_KMOD_ALT) ? KEY_MOD_ALT : 0;
+
+      bindCapturedKey(this, key, mods);
+    }
+
+    self->state &= ~ControlStateFocused;
+    return true;
   }
 
   return super(Control, self, captureEvent, event);
