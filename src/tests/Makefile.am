@@ -50,6 +50,7 @@ TESTS = \
 	check_net_chan \
 	check_net_message \
 	check_pmove \
+	check_r_instance \
 	check_r_media \
 	check_shared \
 	check_vector \
@@ -241,6 +242,16 @@ check_pmove_CFLAGS = \
 	$(TESTS_CFLAGS)
 check_pmove_LDADD = \
 	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
+
+check_r_instance_SOURCES = \
+	check_r_instance.c
+check_r_instance_CFLAGS = \
+	-I$(top_srcdir)/src/client/renderer \
+	$(TESTS_CFLAGS)
+check_r_instance_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/client/renderer/librenderer.la \
 	$(top_builddir)/src/collision/libcollision.la
 
 check_r_media_SOURCES = \

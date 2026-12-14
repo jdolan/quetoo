@@ -65,9 +65,86 @@ RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e) {
 }
 
 /**
- * @brief The share of `r_entityDistance`, at its end, over which a map's model dissolves.
+ * @brief Adds an entity with a buffer of instances to the view, to draw every instance in one
+ * call, and returns the copied entry. The entity's own origin, angles and scale are ignored, and
+ * its model is placed by the instances alone; it is culled as a whole, by the bounds of them all.
+ * @return The entry, or `NULL` if the entity is not added.
  */
-#define R_ENTITY_DISSOLVE .125f
+static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *ent) {
+
+  const RenderInstanceBuffer *instances = ent->instances;
+
+  if (!IS_MESH_MODEL(ent->model) || ent->parent || (ent->effects & EF_WEAPON)) {
+    Com_Warn("Instanced entity has no mesh model, or is linked: %s\n", ent->model ? ent->model->media.name : "NULL");
+    return NULL;
+  }
+
+  if (instances->count == 0) {
+    return NULL;
+  }
+
+  // the instances may instead be drawn as entities of their own, to compare the two
+  if (!r_instances->integer) {
+
+    RenderEntity *first = NULL;
+
+    const RenderInstance *in = instances->instances;
+    for (int32_t i = 0; i < instances->count; i++, in++) {
+
+      if (ent->fadeDistance > 0.f && Vec3_Distance(view->origin, in->origin) >= ent->fadeDistance) {
+        continue;
+      }
+
+      RenderEntity single = *ent;
+      single.instances = NULL;
+      single.fadeDistance = 0.f;
+      single.origin = in->origin;
+      single.angles = in->angles;
+      single.scale = in->scale;
+      single.color = Vec4_Multiply(ent->color, in->color);
+
+      RenderEntity *e = R_AddEntity(view, &single);
+      first = first ?: e;
+    }
+
+    return first;
+  }
+
+  if (view->numEntities == MAX_VIEW_ENTITIES) {
+    Com_Warn("MAX_VIEW_ENTITIES\n");
+    return NULL;
+  }
+
+  RenderEntity *e = &view->entities[view->numEntities];
+  *e = *ent;
+
+  e->matrix = Mat4_Identity();
+  R_ApplyMeshConfig(e);
+  e->inverseMatrix = Mat4_Inverse(e->matrix);
+
+  // the instances' bounds are of their origins alone
+  e->absModelBounds = Box3_Expand(instances->bounds, instances->maxScale * R_InstanceModelRadius(e));
+  e->absBounds = e->absModelBounds;
+  e->origin = Box3_Center(instances->bounds);
+
+  // an instance fades by its own distance on the GPU, so that the entity as a whole is culled only
+  // beyond the fade of its nearest
+  float fade = ent->fadeDistance;
+  if (fade <= 0.f && (ent->effects & EF_SCENERY)) {
+    fade = r_entityDistance->value;
+  }
+
+  if (fade > 0.f && Vec3_Distance(view->origin, Box3_ClampPoint(e->absModelBounds, view->origin)) >= fade) {
+    return NULL;
+  }
+
+  e->fadeDistance = fade;
+  e->dissolve = 0.f;
+
+  view->numEntities++;
+
+  return e;
+}
 
 /**
  * @brief Adds an entity to the view and returns the copied entry.
@@ -76,6 +153,10 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
 
   assert(view);
   assert(ent);
+
+  if (ent->instances) {
+    return R_AddInstancedEntity(view, ent);
+  }
 
   // a map's model beyond the entity distance is not drawn, and dissolves over the last of it, so
   // that a large outdoor map's thousands do not snap in and out of sight
@@ -130,6 +211,10 @@ void R_UpdateEntities(RenderView *view, CopyPass *pass) {
 
     if (e->model == NULL) {
       continue;
+    }
+
+    if (e->instances) {
+      R_UploadInstanceBuffer((RenderInstanceBuffer *) e->instances, pass);
     }
 
     R_ActiveDynamicLights(view, e->absModelBounds, &e->activeDynamicLights);

@@ -38,7 +38,7 @@
 #include <Objectively/RESTClient.h>
 #include <Objectively/Vector.h>
 
-#define CGAME_API_VERSION 84
+#define CGAME_API_VERSION 85
 
 /**
  * @brief The client game import struct imports engine functionailty to the client game.
@@ -1104,6 +1104,25 @@ typedef struct {
    * @return The world model for the currently loaded level.
    */
   RenderModel *(*WorldModel)(void);
+
+  /**
+   * @brief Creates a buffer of the instances, for an entity to draw its mesh model at every one of
+   * in a single call. The buffer is media, which the level's load pass frees unless it was created
+   * in it, and the next one's does.
+   * @param instances The instances, or `NULL` for a buffer of `count` room, for `UpdateInstanceBuffer`.
+   * @param count The count of instances, or of room for them.
+   */
+  RenderInstanceBuffer *(*CreateInstanceBuffer)(const RenderInstance *instances, int32_t count);
+
+  /**
+   * @brief Replaces the instances of the buffer, which grows as they require.
+   */
+  void (*UpdateInstanceBuffer)(RenderInstanceBuffer *buffer, const RenderInstance *instances, int32_t count);
+
+  /**
+   * @brief Frees the buffer at once, which no entity may draw again.
+   */
+  void (*FreeInstanceBuffer)(RenderInstanceBuffer *buffer);
 
   /**
    * @}

@@ -27,6 +27,12 @@
  * The two animation frames are supplied as two vertex buffer bindings (the same
  * model buffer at two frame offsets): locations 0..4 are the old frame, 5..8 the
  * current frame; diffusemap (4) does not animate.
+ *
+ * Compiled with -DINSTANCED, it draws one placement of the model per instance of a third vertex
+ * buffer (see instance.glsl), at locations 9..11, in a single draw. A placement's matrix then
+ * precedes the entity's, which is the model's own transform alone, and a placement beyond the
+ * entity's fade distance is collapsed away; the dissolve toward it is passed to the fragment
+ * stage, by placement, where an ordinary entity's is a uniform.
  */
 
 #include "uniforms.glsl"
@@ -37,6 +43,10 @@
 #include "common.glsl"
 #include "material.glsl"
 #include "voxel.glsl"
+
+#ifdef INSTANCED
+#include "instance.glsl"
+#endif
 
 layout (location = 0) in vec3 inPosition;
 layout (location = 1) in vec3 inNormal;
@@ -54,16 +64,27 @@ layout (location = 8) in vec3 inNextBitangent;
  * @remarks Uses scalar padding to stay std140-compatible with RenderMeshLocals.
  */
 layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock {
+#ifdef INSTANCED
+  mat4 entityModel;
+#else
   mat4 model;
+#endif
   float lerp;
   float padding0, padding1, padding2;
   vec4 color;
   uvec4 activeDynamicLights[MAX_DYNAMIC_LIGHTS / 128];
+#ifdef INSTANCED
+  vec4 fade;
+#endif
 };
 
 #include "light.glsl"
 
 layout (location = 0) out CommonVertex vertex;
+
+#ifdef INSTANCED
+layout (location = 12) flat out float outDissolve;
+#endif
 
 invariant gl_Position;
 
@@ -71,6 +92,17 @@ invariant gl_Position;
  * @brief Lerps the two animation frames and emits the shared CommonVertex.
  */
 void main(void) {
+
+#ifdef INSTANCED
+  outDissolve = instanceDissolve(fade, inInstanceOrigin.xyz);
+
+  if (outDissolve >= 1.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  const mat4 model = instanceMatrix() * entityModel;
+#endif
 
   mat4 viewModel = view * model;
 
@@ -89,7 +121,11 @@ void main(void) {
   vertex.bitangent = normalize(vec3(viewModel * bitangent));
   vertex.diffusemap = inDiffusemap;
   vertex.voxel = voxelUvw(vec3(model * position));
+#ifdef INSTANCED
+  vertex.color = color * inInstanceColor;
+#else
   vertex.color = color;
+#endif
 
   stageVertex(inPosition, position.xyz, normal.xyz, viewModel, vertex);
 

@@ -10,6 +10,7 @@ shaders_DATA = \
 	depth_pass_vs.glsl \
 	draw_3d_fs.glsl \
 	draw_3d_vs.glsl \
+	instance.glsl \
 	light.glsl \
 	light_types.glsl \
 	material.glsl \
@@ -50,6 +51,13 @@ ALPHA_TEST_FRAGMENT_SHADERS = bsp_fs mesh_fs shadow_fs shadow_directional_fs
 # through diffusemap texcoords for their fragment-stage counterpart.
 ALPHA_TEST_VERTEX_SHADERS = shadow_vs shadow_directional_vs
 
+# Shaders that draw a mesh once for each placement in a vertex buffer, compiled with INSTANCED.
+# The variants of the alpha-tested ones are named for both, as in `mesh_fs_alpha_test_instanced`.
+INSTANCED_VERTEX_SHADERS = mesh_vs
+INSTANCED_FRAGMENT_SHADERS = mesh_fs
+INSTANCED_ALPHA_TEST_VERTEX_SHADERS =
+INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS = mesh_fs
+
 shaders_DATA += \
 	$(VERTEX_SHADERS:=.spv) \
 	$(VERTEX_SHADERS:=.metal) \
@@ -58,7 +66,15 @@ shaders_DATA += \
 	$(ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test.spv) \
 	$(ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test.metal) \
 	$(ALPHA_TEST_VERTEX_SHADERS:=_alpha_test.spv) \
-	$(ALPHA_TEST_VERTEX_SHADERS:=_alpha_test.metal)
+	$(ALPHA_TEST_VERTEX_SHADERS:=_alpha_test.metal) \
+	$(INSTANCED_VERTEX_SHADERS:=_instanced.spv) \
+	$(INSTANCED_VERTEX_SHADERS:=_instanced.metal) \
+	$(INSTANCED_FRAGMENT_SHADERS:=_instanced.spv) \
+	$(INSTANCED_FRAGMENT_SHADERS:=_instanced.metal) \
+	$(INSTANCED_ALPHA_TEST_VERTEX_SHADERS:=_alpha_test_instanced.spv) \
+	$(INSTANCED_ALPHA_TEST_VERTEX_SHADERS:=_alpha_test_instanced.metal) \
+	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.spv) \
+	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.metal)
 
 EXTRA_DIST = $(shaders_DATA)
 
@@ -79,4 +95,20 @@ shaders:
 	for s in $(ALPHA_TEST_VERTEX_SHADERS); do \
 		$(GLSLC) -DVERTEX_SHADER -DALPHA_TEST -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_alpha_test.spv || exit 1; \
 		$(SHADERCROSS) $${s}_alpha_test.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_alpha_test.metal || exit 1; \
+	done
+	for s in $(INSTANCED_VERTEX_SHADERS); do \
+		$(GLSLC) -DVERTEX_SHADER -DINSTANCED -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_instanced.spv || exit 1; \
+		$(SHADERCROSS) $${s}_instanced.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_instanced.metal || exit 1; \
+	done
+	for s in $(INSTANCED_FRAGMENT_SHADERS); do \
+		$(GLSLC) -DFRAGMENT_SHADER -DINSTANCED -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_instanced.spv || exit 1; \
+		$(SHADERCROSS) $${s}_instanced.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_instanced.metal || exit 1; \
+	done
+	for s in $(INSTANCED_ALPHA_TEST_VERTEX_SHADERS); do \
+		$(GLSLC) -DVERTEX_SHADER -DALPHA_TEST -DINSTANCED -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_alpha_test_instanced.spv || exit 1; \
+		$(SHADERCROSS) $${s}_alpha_test_instanced.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_alpha_test_instanced.metal || exit 1; \
+	done
+	for s in $(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS); do \
+		$(GLSLC) -DFRAGMENT_SHADER -DALPHA_TEST -DINSTANCED -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_alpha_test_instanced.spv || exit 1; \
+		$(SHADERCROSS) $${s}_alpha_test_instanced.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_alpha_test_instanced.metal || exit 1; \
 	done

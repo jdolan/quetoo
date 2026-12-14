@@ -52,6 +52,7 @@ typedef enum {
   R_MEDIA_ANIMATION,
   R_MEDIA_MODEL,
   R_MEDIA_MATERIAL,
+  R_MEDIA_INSTANCES,
   R_MEDIA_TOTAL
 } RenderMediaType;
 
@@ -1904,6 +1905,69 @@ typedef struct {
 #define EF_SCENERY   (1 << 29)
 
 /**
+ * @brief One placement of a mesh model that a `RenderInstanceBuffer` draws, in a single draw call
+ * with the others: a tree in a wood, a clump of grass.
+ */
+typedef struct {
+  /**
+   * @brief The origin and angles of the placement, in world space.
+   */
+  Vec3 origin, angles;
+
+  /**
+   * @brief The scale of the placement.
+   */
+  float scale;
+
+  /**
+   * @brief The color the placement multiplies into its entity's.
+   */
+  Vec4 color;
+} RenderInstance;
+
+/**
+ * @brief Placements of one mesh model, kept in a vertex buffer, for an entity to draw all at once.
+ * @details The entity keeps the model, and the buffer the placements. The placements are also kept
+ * here, in memory, so that an update need not read them back and the entity may be drawn without
+ * instancing, for comparison. A buffer is media, which a level's load pass reaps once nothing
+ * registers it, so that the client game creates its own as the level loads.
+ */
+typedef struct RenderInstanceBuffer {
+
+  /**
+   * @brief The media.
+   */
+  RenderMedia media;
+
+  /**
+   * @brief The count of placements, and the count the buffer has room for.
+   */
+  int32_t count, capacity;
+
+  /**
+   * @brief The bounds of the placements' origins, and the greatest scale among them.
+   */
+  Box3 bounds;
+  float maxScale;
+
+  /**
+   * @brief Incremented as the placements change, for caches that hold what was drawn from them.
+   */
+  uint32_t generation;
+
+  /**
+   * @brief The placements, `capacity` of them.
+   */
+  RenderInstance *instances;
+
+  /**
+   * @brief The GPU buffer of the placements, and whether it lags behind them.
+   */
+  Buffer *buffer;
+  bool dirty;
+} RenderInstanceBuffer;
+
+/**
  * @brief A renderable entity instance.
  */
 typedef struct RenderEntity {
@@ -2032,6 +2096,19 @@ typedef struct RenderEntity {
    * @brief Tint maps allow users to customize their player skins.
    */
   Vec4 tints[TINT_TOTAL];
+
+  /**
+   * @brief The placements of the entity's mesh model, or `NULL` for the one at its own origin. The
+   * entity then draws every placement in one call, and its origin, angles and scale are ignored.
+   * Its model must be a mesh with one frame, and its faces opaque or alpha-tested.
+   */
+  const RenderInstanceBuffer *instances;
+
+  /**
+   * @brief The distance beyond which an instanced entity's placements are not drawn, dissolving
+   * over the last eighth of it, or 0 for `r_entityDistance`.
+   */
+  float fadeDistance;
 
 } RenderEntity;
 

@@ -49,6 +49,14 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform meshLocalsB
   float dissolve;
 };
 
+// an instanced draw's placements dissolve each by its own distance, which its vertex stage finds
+#ifdef INSTANCED
+layout (location = 12) flat in float inDissolve;
+#define DISSOLVE inDissolve
+#else
+#define DISSOLVE dissolve
+#endif
+
 /**
  * @brief The directional lights' shadow maps, one layer per light.
  */
@@ -80,7 +88,7 @@ void main(void) {
   outDepth = gl_FragCoord.z;
 
   // a map's model dissolves toward the entity distance, solid but for a share of its pixels
-  if (dissolve > 0.0 && dither(gl_FragCoord.xy) < dissolve) {
+  if (DISSOLVE > 0.0 && dither(gl_FragCoord.xy) < DISSOLVE) {
     discard;
   }
 

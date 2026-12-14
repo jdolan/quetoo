@@ -140,6 +140,56 @@ START_TEST(check_R_FreeMedia) {
 
 } END_TEST
 
+/**
+ * @brief An instance buffer is media like any other: the loading pass that creates it keeps it, and
+ * the next reaps it, which needs no device when it never made a GPU buffer, and a buffer may be freed
+ * before then.
+ */
+START_TEST(check_R_InstanceBufferMedia) {
+  R_BeginLoading();
+
+  RenderInstanceBuffer *kept = R_AllocInstanceBuffer(4);
+  R_RegisterMedia((RenderMedia *) kept);
+
+  RenderInstanceBuffer *reaped = R_AllocInstanceBuffer(8);
+  R_RegisterMedia((RenderMedia *) reaped);
+
+  RenderInstanceBuffer *freed = R_AllocInstanceBuffer(2);
+  R_RegisterMedia((RenderMedia *) freed);
+
+  char keptName[MAX_QPATH], reapedName[MAX_QPATH], freedName[MAX_QPATH];
+  Str_Copy(keptName, kept->media.name, sizeof(keptName));
+  Str_Copy(reapedName, reaped->media.name, sizeof(reapedName));
+  Str_Copy(freedName, freed->media.name, sizeof(freedName));
+
+  ck_assert_str_ne(keptName, reapedName);
+  ck_assert_str_ne(keptName, freedName);
+
+  R_EndLoading();
+
+  ck_assert_ptr_eq(kept, R_FindMedia(keptName, R_MEDIA_INSTANCES));
+  ck_assert_ptr_eq(reaped, R_FindMedia(reapedName, R_MEDIA_INSTANCES));
+
+  R_FreeInstanceBuffer(freed);
+  ck_assert_ptr_null(R_FindMedia(freedName, R_MEDIA_INSTANCES));
+
+  // the next pass keeps what is registered in it, and reaps the rest
+  R_BeginLoading();
+  R_RegisterMedia((RenderMedia *) kept);
+  R_EndLoading();
+
+  ck_assert_ptr_eq(kept, R_FindMedia(keptName, R_MEDIA_INSTANCES));
+  ck_assert_ptr_null(R_FindMedia(reapedName, R_MEDIA_INSTANCES));
+
+  R_BeginLoading();
+  R_EndLoading();
+
+  ck_assert_ptr_null(R_FindMedia(keptName, R_MEDIA_INSTANCES));
+
+  ck_assert_msg(Mem_Size() == 0, "Not all memory freed: %u", (uint32_t) Mem_Size());
+
+} END_TEST
+
 START_TEST(check_R_ModelConfig) {
   Fs_Init(FS_NONE);
   ck_assert(Fs_SetGame(TEST_GAME, NULL));
@@ -317,6 +367,7 @@ int32_t main(int32_t argc, char **argv) {
 
   tcase_add_test(tcase, check_R_RegisterMedia);
   tcase_add_test(tcase, check_R_FreeMedia);
+  tcase_add_test(tcase, check_R_InstanceBufferMedia);
   tcase_add_test(tcase, check_R_ModelConfig);
   tcase_add_test(tcase, check_R_QualityBudgets);
   tcase_add_test(tcase, check_R_QualityUniforms);

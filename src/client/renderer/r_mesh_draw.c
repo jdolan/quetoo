@@ -68,6 +68,13 @@ static struct {
   GraphicsPipeline *blendPipeline;
 
   /**
+   * @brief The opaque and alpha-test mesh pipelines for entities of instances, which read a third
+   * vertex buffer of them at the instance rate.
+   */
+  GraphicsPipeline *opaqueInstancedPipeline;
+  GraphicsPipeline *alphaTestInstancedPipeline;
+
+  /**
    * @brief Repeating linear sampler, for tiled material and stage textures.
    */
   Sampler *repeatSampler;
@@ -113,6 +120,22 @@ typedef struct {
   Vec4 color;
   RenderActiveDynamicLights activeDynamicLights;
 } RenderMeshLocals;
+
+/**
+ * @brief Per-entity mesh vertex uniforms of an entity of instances.
+ */
+typedef struct {
+  RenderMeshLocals locals;
+
+  /**
+   * @brief The distance beyond which an instance is not drawn, and the width of the band in which
+   * it dissolves, then the model's radius, and padding.
+   */
+  Vec4 fade;
+} RenderMeshInstancedLocals;
+
+static_assert(offsetof(RenderMeshInstancedLocals, fade) == 160 && sizeof(RenderMeshInstancedLocals) == 176,
+              "RenderMeshInstancedLocals must match localsBlock in mesh_vs.glsl");
 
 /**
  * @brief Per-entity fragment locals.
@@ -368,7 +391,15 @@ static void R_BindMeshEntityFace(const RenderEntity *e, const RenderMeshModel *m
       break;
   }
 
-  $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &locals, sizeof(locals));
+  if (e->instances) {
+    const RenderMeshInstancedLocals instancedLocals = {
+      .locals = locals,
+      .fade = MakeVec4(e->fadeDistance, e->fadeDistance * R_ENTITY_DISSOLVE, R_InstanceModelRadius(e), 0.f),
+    };
+    $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &instancedLocals, sizeof(instancedLocals));
+  } else {
+    $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &locals, sizeof(locals));
+  }
 
   const uint32_t stride = sizeof(RenderMeshVertex);
   const uint32_t oldOffset = (uint32_t) (face->baseVertex + e->oldFrame * face->numVertexes) * stride;
@@ -378,6 +409,10 @@ static void R_BindMeshEntityFace(const RenderEntity *e, const RenderMeshModel *m
     { .buffer = mesh->vertexBuffer->buffer, .offset = oldOffset },
     { .buffer = mesh->vertexBuffer->buffer, .offset = curOffset },
   }, 2);
+
+  if (e->instances) {
+    $(pass, bindVertexBuffers, 2, &(SDL_GPUBufferBinding) { .buffer = e->instances->buffer->buffer }, 1);
+  }
 }
 
 /**
@@ -414,10 +449,16 @@ static void R_DrawMeshEntityFace(const RenderView *view,
 
     const uint32_t firstIndex = (uint32_t) ((uintptr_t) face->indices / sizeof(uint32_t));
 
-    $(pass, drawIndexedPrimitives, face->numElements, 1, firstIndex, 0, 0);
+    const int32_t numInstances = e->instances ? e->instances->count : 1;
+
+    $(pass, drawIndexedPrimitives, face->numElements, numInstances, firstIndex, 0, 0);
 
     renderDiagnostics->meshDrawElements++;
-    renderDiagnostics->meshTriangles += face->numElements / 3;
+    renderDiagnostics->meshTriangles += face->numElements / 3 * numInstances;
+
+    if (e->instances) {
+      renderDiagnostics->meshInstancedDraws++;
+    }
   }
 
   if (module.drawStages) {
@@ -467,6 +508,14 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
     return false;
   }
 
+  // an entity of instances draws its opaque and alpha-tested faces, and neither material stages nor
+  // faces that blend, which would have to be sorted by instance
+  const bool instanced = e->instances != NULL;
+
+  if (instanced && (!e->instances->buffer || !e->instances->count)) {
+    return false;
+  }
+
   bool blends = false;
   const RenderMeshFace *face = mesh->faces;
   for (int32_t i = 0; i < mesh->numFaces; i++, face++) {
@@ -475,6 +524,11 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
       blends = true;
       break;
     }
+  }
+
+  if (instanced && blends) {
+    Com_Debug(DEBUG_RENDERER, "%s: Instanced entity has faces that blend, which are not drawn\n", e->model->media.name);
+    blends = false;
   }
 
   if (blend && !blends) {
@@ -519,7 +573,7 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
       continue;
     }
 
-    $(pass, bindPipeline, module.opaquePipeline);
+    $(pass, bindPipeline, instanced ? module.opaqueInstancedPipeline : module.opaquePipeline);
 
     module.material = material;
     module.drawStages = false;
@@ -546,14 +600,14 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
       continue;
     }
 
-    $(pass, bindPipeline, module.alphaTestPipeline);
+    $(pass, bindPipeline, instanced ? module.alphaTestInstancedPipeline : module.alphaTestPipeline);
 
     module.material = material;
     module.drawStages = false;
     R_DrawMeshEntityFace(view, e, mesh, face, pass);
   }
 
-  if (r_drawMaterialStages->integer && !blend) {
+  if (r_drawMaterialStages->integer && !blend && !instanced) {
 
     face = mesh->faces;
     for (int32_t i = 0; i < mesh->numFaces; i++, face++) {
@@ -610,6 +664,10 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
 
   if (!blend) {
     renderDiagnostics->meshModels++;
+
+    if (instanced) {
+      renderDiagnostics->meshInstances += e->instances->count;
+    }
   }
 
   return blends;
@@ -815,6 +873,74 @@ void R_InitMeshPipeline(void) {
 
   info.fragment_shader = fragmentShader->shader;
 
+  // an entity of instances reads their origin, angles, scale and color from a third vertex buffer,
+  // at the instance rate
+  Shader *instancedVertexShader = $(renderContext.device, loadShader, "shaders/mesh_vs_instanced", &(SDL_GPUShaderCreateInfo) {
+    .stage = SDL_GPU_SHADERSTAGE_VERTEX,
+    .num_samplers = MESH_NUM_VERTEX_SAMPLERS,
+    .num_storage_buffers = R_STORAGE_MATERIAL_TOTAL,
+    .num_uniform_buffers = MESH_NUM_UNIFORMS,
+  });
+
+  Shader *instancedFragmentShader = $(renderContext.device, loadShader, "shaders/mesh_fs_instanced", &(SDL_GPUShaderCreateInfo) {
+    .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
+    .num_samplers = MESH_NUM_SAMPLERS,
+    .num_storage_buffers = R_STORAGE_MATERIAL_TOTAL,
+    .num_uniform_buffers = MESH_NUM_UNIFORMS,
+  });
+
+  Shader *instancedAlphaTestFragmentShader = $(renderContext.device, loadShader, "shaders/mesh_fs_alpha_test_instanced", &(SDL_GPUShaderCreateInfo) {
+    .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
+    .num_samplers = MESH_NUM_SAMPLERS,
+    .num_storage_buffers = R_STORAGE_MATERIAL_TOTAL,
+    .num_uniform_buffers = MESH_NUM_UNIFORMS,
+  });
+
+  const SDL_GPUVertexInputState vertexInput = info.vertex_input_state;
+
+  info.vertex_shader = instancedVertexShader->shader;
+
+  info.vertex_input_state = (SDL_GPUVertexInputState) {
+    .vertex_buffer_descriptions = (SDL_GPUVertexBufferDescription[]) {
+      { .slot = 0, .pitch = sizeof(RenderMeshVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+      { .slot = 1, .pitch = sizeof(RenderMeshVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+      { .slot = 2, .pitch = RENDER_INSTANCE_DATA_SIZE, .input_rate = SDL_GPU_VERTEXINPUTRATE_INSTANCE },
+    },
+    .num_vertex_buffers = 3,
+    .vertex_attributes = (SDL_GPUVertexAttribute[]) {
+      { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
+      { .location = 1, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, normal) },
+      { .location = 2, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, tangent) },
+      { .location = 3, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, bitangent) },
+      { .location = 4, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = offsetof(RenderMeshVertex, diffusemap) },
+      { .location = 5, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
+      { .location = 6, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, normal) },
+      { .location = 7, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, tangent) },
+      { .location = 8, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, bitangent) },
+      { .location = 9, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 0 },
+      { .location = 10, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 16 },
+      { .location = 11, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 32 },
+    },
+    .num_vertex_attributes = 12,
+  };
+
+  info.fragment_shader = instancedAlphaTestFragmentShader->shader;
+  module.alphaTestInstancedPipeline = $(renderContext.device, createGraphicsPipeline, &info);
+
+  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+
+  info.fragment_shader = instancedFragmentShader->shader;
+  module.opaqueInstancedPipeline = $(renderContext.device, createGraphicsPipeline, &info);
+
+  release(instancedVertexShader);
+  release(instancedFragmentShader);
+  release(instancedAlphaTestFragmentShader);
+
+  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+  info.vertex_shader = vertexShader->shader;
+  info.vertex_input_state = vertexInput;
+  info.fragment_shader = fragmentShader->shader;
+
   // blended faces test the depth of what is behind them, but neither write it nor hide what is
   // drawn after them, and leave the linear depth to the opaque surface behind them
   colorTargets[0].blend_state = GPU_BlendStateAlpha;
@@ -859,6 +985,8 @@ void R_ShutdownMeshPipeline(void) {
   module.opaquePipeline = release(module.opaquePipeline);
   module.alphaTestPipeline = release(module.alphaTestPipeline);
   module.blendPipeline = release(module.blendPipeline);
+  module.opaqueInstancedPipeline = release(module.opaqueInstancedPipeline);
+  module.alphaTestInstancedPipeline = release(module.alphaTestInstancedPipeline);
   module.repeatSampler = release(module.repeatSampler);
   module.clampSampler = release(module.clampSampler);
   module.voxelCausticsFallback = release(module.voxelCausticsFallback);

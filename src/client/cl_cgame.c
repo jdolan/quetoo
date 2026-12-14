@@ -373,6 +373,9 @@ void Cl_InitCgame(void) {
   import.ReloadMaterialStages = R_ReloadMaterialStages;
   import.LoadModel = R_LoadModel;
   import.WorldModel = R_WorldModel;
+  import.CreateInstanceBuffer = R_CreateInstanceBuffer;
+  import.UpdateInstanceBuffer = R_UpdateInstanceBuffer;
+  import.FreeInstanceBuffer = R_FreeInstanceBuffer;
 
   import.InitView = R_InitView;
   import.AddEntity = R_AddEntity;
