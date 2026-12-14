@@ -11,8 +11,8 @@ from pathlib import Path
 import mapfile
 import terrainfu
 import terrainfu.heights
-from terrainfu.brushes import TerrainError, bevels, brush_budget, build_terrain, sky_box, terrain_brushes, \
-  terrain_map, water_brushes
+from terrainfu.brushes import MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES, TerrainError, bevels, brush_budget, \
+  build_terrain, sky_box, terrain_brushes, terrain_map, water_brushes
 from test_brushfu import brush_vertices, cross, dot, parse_planes, sub, volume
 
 try:
@@ -471,12 +471,13 @@ class WaterTest(unittest.TestCase):
 
   def test_too_many_brushes_are_refused(self):
     prism = terrain_brushes(build_terrain(lambda fx, fy: fx, (200, 100), 100, (0, 100)), TEXTURE, 0.5)[0].lines
-    # each prism is five faces and three bevels: as many as fit is the limit of both
-    brush_budget([prism] * 0x8000)
+    # each prism is five faces and three bevels, so as many as fit is the limit of both
+    self.assertEqual(MAX_BSP_BRUSHES * 8, MAX_BSP_BRUSH_SIDES)
+    brush_budget([prism] * MAX_BSP_BRUSHES)
     with self.assertRaises(TerrainError):
-      brush_budget([prism] * 0x8001)
+      brush_budget([prism] * (MAX_BSP_BRUSHES + 1))
     with self.assertRaises(TerrainError):
-      brush_budget([prism] * 0x7fff + [prism + [prism[0]]])
+      brush_budget([prism] * (MAX_BSP_BRUSHES - 1) + [prism + [prism[0]]])
 
   def test_rejects_bad_water(self):
     for kwargs in ({"river_depth": 0}, {"pond_depth": -1}, {"freeboard": 0}, {"threshold": 1}):

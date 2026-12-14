@@ -48,7 +48,7 @@ WATER_REFINE = 4
 WATER_MARGIN = 1
 
 # quemap's limits on a map's brushes and their sides, which src/collision/cm_bsp.h sets
-MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES = 0x8000, 0x40000
+MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES = 0x10000, 0x80000
 
 # the defaults of a WaterSpec, which are here because water.py needs numpy and this module need not
 WATER_RIVER_DEPTH, WATER_POND_DEPTH, WATER_FREEBOARD = 3.0, 10.0, 1.0
