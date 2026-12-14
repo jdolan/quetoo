@@ -2230,6 +2230,26 @@ static void Cg_LeverDown_f(void) {
 }
 
 /**
+ * @brief Gives the mixture back to its automatic setting, or takes it from it where it is.
+ */
+static void Cg_AutoMixture_f(void) {
+
+  module.manualMixture = !module.manualMixture;
+
+  cgi.Print("Automatic mixture %s\n", module.manualMixture ? "released" : "engaged");
+}
+
+/**
+ * @brief Gives the radiator back to its automatic setting, or takes it from it where it is.
+ */
+static void Cg_AutoRadiator_f(void) {
+
+  module.manualRadiator = !module.manualRadiator;
+
+  cgi.Print("Automatic radiator %s\n", module.manualRadiator ? "released" : "engaged");
+}
+
+/**
  * @brief Moves the pilot's seat by the step along the aircraft's axes, as far as CG_SEAT_RANGE from
  * where the model seats them.
  */
@@ -2257,6 +2277,8 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("[", "timeScaleDown");
   cgi.BindDefault("]", "timeScaleUp");
+  cgi.BindDefault("m", "autoMixture");
+  cgi.BindDefault("r", "autoRadiator");
   cgi.BindDefault("=", "leverUp");
   cgi.BindDefault("-", "leverDown");
   cgi.BindDefault("PageUp", "seatUp");
@@ -2292,6 +2314,8 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("mixtureDown", Cg_MixtureDown_f, CMD_CGAME, "Lean the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("radiatorUp", Cg_RadiatorUp_f, CMD_CGAME, "Open the radiator, taking it from the automatic for this flight.");
   cgi.AddCmd("radiatorDown", Cg_RadiatorDown_f, CMD_CGAME, "Close the radiator, taking it from the automatic for this flight.");
+  cgi.AddCmd("autoMixture", Cg_AutoMixture_f, CMD_CGAME, "Give the mixture back to its automatic setting, or take it from it where it is.");
+  cgi.AddCmd("autoRadiator", Cg_AutoRadiator_f, CMD_CGAME, "Give the radiator back to its automatic setting, or take it from it where it is.");
   cgi.AddCmd("leverUp", Cg_LeverUp_f, CMD_CGAME, "Richen the mixture, or with Shift held, open the radiator.");
   cgi.AddCmd("leverDown", Cg_LeverDown_f, CMD_CGAME, "Lean the mixture, or with Shift held, close the radiator.");
   cgi.AddCmd("seatUp", Cg_SeatUp_f, CMD_CGAME, "Raise the pilot's seat, for this flight.");
