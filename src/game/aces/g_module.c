@@ -744,11 +744,23 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const PMoveControls flown = Pm_FlownControls();
   ent->s.data = Pm_PackAircraftData(&flown, s->rpm, G_LostSurfaces(s));
 
-  ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE);
+  ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE | EF_ENGINE_HEAVY | EF_ENGINE_STEAM | EF_ENGINE_OUT);
   if (s->fire) {
     ent->s.effects |= EF_ENGINE_FIRE;
   } else if (s->engine < G_ENGINE_SMOKE) {
     ent->s.effects |= EF_ENGINE_SMOKE;
+    if (s->engine < .5f * G_ENGINE_SMOKE) {
+      ent->s.effects |= EF_ENGINE_HEAVY;
+    }
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+  if (a->engine == PM_ENGINE_INLINE && s->temperature > a->temperatureMax) {
+    ent->s.effects |= EF_ENGINE_STEAM;
+  }
+
+  if (s->power <= 0.f) {
+    ent->s.effects |= EF_ENGINE_OUT;
   }
 
   // its entity is a cube of its reach, so that an attack along any line through it meets a part
@@ -1684,7 +1696,7 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
   wreck->s.angles = ent->s.angles;
   wreck->s.model1 = ent->s.model1;
   wreck->s.client = cl->persistent.corpseSlot;
-  wreck->s.effects = EF_CLIENT | EF_CORPSE | (ent->s.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE));
+  wreck->s.effects = EF_CLIENT | EF_CORPSE | (ent->s.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE | EF_ENGINE_HEAVY));
   wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, 0.f, G_LostSurfaces(&aircraft[cl->ps.client]));
 
   wreck->bounds = ent->bounds;

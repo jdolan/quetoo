@@ -135,6 +135,28 @@ static float propellerAngles[MAX_ENTITIES];
 #define CG_ENGINE_TRAIL_INTERVAL 40
 
 /**
+ * @brief The exhaust a running engine leaves, which is seen from afar to find an aircraft by. Its
+ * puffs come every CG_EXHAUST_INTERVAL milliseconds within CG_EXHAUST_NEAR metres, at twice that
+ * within CG_EXHAUST_FAR, and at three times beyond, and are drawn no farther than CG_EXHAUST_RANGE.
+ * They grow up to CG_EXHAUST_MAX_SCALE times larger with distance, to stay seen, and last
+ * CG_EXHAUST_LIFETIME milliseconds, fading. CG_EXHAUST_INTENSITY is their brightness at full power;
+ * the sprites add their light, so it is faint.
+ */
+#define CG_EXHAUST_INTERVAL 60
+#define CG_EXHAUST_NEAR 150.f
+#define CG_EXHAUST_FAR 400.f
+#define CG_EXHAUST_RANGE 900.f
+#define CG_EXHAUST_MAX_SCALE 5.f
+#define CG_EXHAUST_LIFETIME 2500
+#define CG_EXHAUST_INTERVAL_STEAM 80
+#define CG_EXHAUST_INTENSITY .22f
+
+/**
+ * @brief The time, by entity, at which an aircraft's exhaust and its steam are next due.
+ */
+static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES];
+
+/**
  * @brief A flare's light, in metres, and the interval at which it leaves its smoke.
  */
 #define CG_FLARE_RADIUS 60.f
@@ -618,22 +640,80 @@ static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
 }
 
 /**
- * @brief Trails smoke behind an engine that is worn or damaged, and flames and black smoke behind
- * one that burns, from just behind its propeller.
+ * @return True if the entity's trail is due another puff at the interval, in milliseconds, and sets
+ * the time of the one after.
  */
-static void Cg_EngineTrail(ClientEntity *ent, const Vec3 engine) {
+static bool Cg_TrailDue(uint32_t *time, uint32_t interval) {
 
-  if (!(ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE))) {
-    return;
+  if (*time > cgi.client->unclampedTime) {
+    return false;
   }
 
-  if (ent->timestamp > cgi.client->unclampedTime) {
-    return;
+  *time = cgi.client->unclampedTime + interval;
+  return true;
+}
+
+/**
+ * @brief The interval, in milliseconds, at which an engine leaves its exhaust, which widens with the
+ * distance it is seen from, and the size its puffs grow to be seen at.
+ */
+static uint32_t Cg_ExhaustInterval(float distance) {
+  return distance < CG_EXHAUST_NEAR ? CG_EXHAUST_INTERVAL : distance < CG_EXHAUST_FAR ? 2 * CG_EXHAUST_INTERVAL : 3 * CG_EXHAUST_INTERVAL;
+}
+
+/**
+ * @brief A faint, thin exhaust that a running engine leaves behind it, so that others can find the
+ * aircraft. It thickens with the engine's speed, and a rotary's is bluish grey from its castor oil.
+ */
+static void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance) {
+
+  const float speed = Clampf01(rpm / a->rpmMax);
+  const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
+
+  const Vec3 tint = a->engine == PM_ENGINE_ROTARY ? MakeVec3(.80f, .88f, 1.f) : MakeVec3(.9f, .9f, .9f);
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = Vec3_Add(Vec3_Fmaf(engine, -1.f, forward), Vec3_RandomRange(-.1f, .1f)),
+    .velocity = Vec3_Scale(forward, -2.f),
+    .friction = 3.f,
+    .lifetime = CG_EXHAUST_LIFETIME + Randomf() * 400,
+    .size = RandomRangef(.4f, .6f) * (.6f + .6f * speed) * scale,
+    .sizeVelocity = .5f * scale,
+    .rotation = RandomRadian(),
+    .color = Vec3_Scale(tint, CG_EXHAUST_INTENSITY * (.3f + .7f * speed)),
+  });
+}
+
+/**
+ * @brief Trails smoke behind an engine that is worn or damaged, darker and thicker as it fails, and
+ * flames and black smoke behind one that burns, from just behind its propeller. A water-cooled engine
+ * above its safe temperature trails white steam.
+ */
+static void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smoke, bool steam) {
+
+  const int32_t effects = ent->current.effects;
+
+  const bool fire = effects & EF_ENGINE_FIRE;
+  const bool heavy = effects & EF_ENGINE_HEAVY;
+
+  if (steam) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(engine, Vec3_RandomRange(-.3f, .3f)),
+      .velocity = Vec3_Add(Vec3_RandomRange(-.6f, .6f), Vec3_Up()),
+      .acceleration.z = 1.f,
+      .lifetime = 1500 + Randomf() * 500,
+      .size = RandomRangef(.8f, 1.2f),
+      .sizeVelocity = 2.5f,
+      .rotationVelocity = RandomRangef(-.5f, .5f),
+      .color = MakeVec3(.7f, .72f, .75f),
+    });
   }
 
-  ent->timestamp = cgi.client->unclampedTime + CG_ENGINE_TRAIL_INTERVAL;
-
-  const bool fire = ent->current.effects & EF_ENGINE_FIRE;
+  if (!smoke) {
+    return;
+  }
 
   Cg_AddSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
@@ -641,10 +721,10 @@ static void Cg_EngineTrail(ClientEntity *ent, const Vec3 engine) {
     .velocity = Vec3_RandomRange(-.5f, .5f),
     .acceleration.z = .5f,
     .lifetime = 3000 + Randomf() * 1000,
-    .size = RandomRangef(1.f, 1.5f),
-    .sizeVelocity = 2.f,
+    .size = RandomRangef(1.f, 1.5f) * (heavy ? 1.6f : 1.f),
+    .sizeVelocity = heavy ? 3.f : 2.f,
     .rotationVelocity = RandomRangef(-.5f, .5f),
-    .color = fire ? MakeVec3(.08f, .08f, .08f) : MakeVec3(.45f, .45f, .45f),
+    .color = fire ? MakeVec3(.08f, .08f, .08f) : heavy ? MakeVec3(.18f, .17f, .16f) : MakeVec3(.45f, .45f, .45f),
   });
 
   if (fire) {
@@ -1518,6 +1598,18 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   Vec3 forward, right, up;
   Vec3_Vectors(e.angles, &forward, &right, &up);
 
+  // from the cockpit, our own exhaust and steam would only fog the view; the damage smoke is left
+  const bool own = e.effects & EF_SELF;
+  const float distance = Vec3_Distance(e.origin, cgi.view->origin);
+  const bool running = !(ent->current.effects & EF_ENGINE_OUT) && rpm > 0.f;
+
+  const bool exhaust = !own && running && distance < CG_EXHAUST_RANGE &&
+                       Cg_TrailDue(&exhaustTimes[ent->current.number], Cg_ExhaustInterval(distance));
+  const bool steam = !own && (ent->current.effects & EF_ENGINE_STEAM) && distance < CG_EXHAUST_RANGE &&
+                     Cg_TrailDue(&steamTimes[ent->current.number], CG_EXHAUST_INTERVAL_STEAM);
+  const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) &&
+                     Cg_TrailDue(&ent->timestamp, CG_ENGINE_TRAIL_INTERVAL);
+
   // each engine smokes and burns from its own part, and the first sounds for them all
   bool sounded = false;
   for (int32_t i = 0; i < a->numHitBoxes; i++) {
@@ -1531,7 +1623,13 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     engine = Vec3_Fmaf(engine, -c.y, right);
     engine = Vec3_Fmaf(engine, c.z, up);
 
-    Cg_EngineTrail(ent, engine);
+    if (smoke || steam) {
+      Cg_EngineTrail(ent, engine, smoke, steam);
+    }
+
+    if (exhaust) {
+      Cg_EngineExhaust(a, engine, forward, rpm, distance);
+    }
 
     if (!sounded) {
       Cg_EngineSound(ent, index, engine, rpm, power);

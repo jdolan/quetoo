@@ -411,6 +411,9 @@ typedef enum {
 #define EF_INVULNERABILITY (EF_GAME << 16) // invulnerability shell
 #define EF_MODULATE        (EF_GAME << 17) // boost mesh brightness; mirrored in r_types.h
 #define EF_HEAD            (EF_GAME << 18) // a client's head giblet, whose client is s.client
+#define EF_ENGINE_HEAVY    (EF_GAME << 19) // with EF_ENGINE_SMOKE, an engine that is nearly destroyed
+#define EF_ENGINE_STEAM    (EF_GAME << 20) // an aircraft's water-cooled engine is above its safe temperature
+#define EF_ENGINE_OUT      (EF_GAME << 21) // an aircraft's engine delivers no power
 
 /**
  * @brief The lightning gun overrides animation1 to inform the client what
