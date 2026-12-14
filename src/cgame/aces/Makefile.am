@@ -37,13 +37,15 @@ cguihuddefaultdir = \
 	@PKGLIBDIR@/aces/ui/hud/default
 
 cguihuddefault_DATA = \
-	ui/hud/default/hud.json
+	ui/hud/default/hud.json \
+	ui/hud/default/scoreboard.json
 
 cguihudchromedir = \
 	@PKGLIBDIR@/aces/ui/hud/chrome
 
 cguihudchrome_DATA = \
-	ui/hud/chrome/hud.json
+	ui/hud/chrome/hud.json \
+	ui/hud/chrome/scoreboard.json
 
 cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn

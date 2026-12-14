@@ -61,21 +61,10 @@
           ],
           "subviews": [
             {
-              "class": "CounterView",
-              "identifier": "frags",
-              "caption": "Frags",
-              "stat": "frags"
-            },
-            {
-              "classNames": [
-                "divider"
-              ]
-            },
-            {
-              "class": "CounterView",
-              "identifier": "deaths",
-              "caption": "Deaths",
-              "stat": "deaths"
+              "class": "InstrumentView",
+              "identifier": "score",
+              "caption": "Score",
+              "instrument": "score"
             }
           ]
         },

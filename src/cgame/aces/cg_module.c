@@ -24,6 +24,7 @@
 #include "cg_parts.h"
 
 #include "CounterView.h"
+#include "ScoreboardView.h"
 #include "AircraftModelView.h"
 #include "MainViewController.h"
 #include "RespawnViewController.h"
@@ -2118,6 +2119,7 @@ typedef enum {
   INSTRUMENT_FUEL,
   INSTRUMENT_RPM,
   INSTRUMENT_TEMPERATURE,
+  INSTRUMENT_SCORE,
 } Instrument;
 
 static const EnumName instrumentNames[] = MakeEnumNames(
@@ -2128,7 +2130,8 @@ static const EnumName instrumentNames[] = MakeEnumNames(
   MakeEnumAlias(INSTRUMENT_BOMBS, bombs),
   MakeEnumAlias(INSTRUMENT_FUEL, fuel),
   MakeEnumAlias(INSTRUMENT_RPM, rpm),
-  MakeEnumAlias(INSTRUMENT_TEMPERATURE, temperature)
+  MakeEnumAlias(INSTRUMENT_TEMPERATURE, temperature),
+  MakeEnumAlias(INSTRUMENT_SCORE, score)
 );
 
 typedef struct InstrumentViewInterface InstrumentViewInterface;
@@ -2209,6 +2212,9 @@ static const char *InstrumentView_textForFrame(CounterView *self, const ClientFr
     case INSTRUMENT_TEMPERATURE:
       snprintf(self->text, sizeof(self->text), "%d\u00b0C", (int32_t) lroundf(ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f));
       break;
+    case INSTRUMENT_SCORE:
+      snprintf(self->text, sizeof(self->text), "%d", ps->stats[STAT_SCORE]);
+      break;
   }
 
   return self->text;
@@ -2233,6 +2239,88 @@ Class *_InstrumentView(void) {
       .instanceSize = sizeof(InstrumentView),
       .interfaceSize = sizeof(InstrumentViewInterface),
       .initialize = InstrumentView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
+#define _Class _AcesScoreboardView
+
+/**
+ * @brief The scoreboard for aces, which counts points: a kill is worth five and an assist one, so
+ * frags say little. It shows the score and the deaths, and a team's total is its points.
+ * @extends ScoreboardView
+ */
+typedef struct AcesScoreboardViewInterface AcesScoreboardViewInterface;
+
+typedef struct {
+  ScoreboardView scoreboardView;
+  AcesScoreboardViewInterface *interface[0];
+} AcesScoreboardView;
+
+struct AcesScoreboardViewInterface {
+  ScoreboardViewInterface scoreboardViewInterface;
+};
+
+Class *_AcesScoreboardView(void);
+
+/**
+ * @see ScoreboardView::fields(const ScoreboardView *, const ScoreField **)
+ */
+static size_t AcesScoreboardView_fields(const ScoreboardView *self, const ScoreField **fields) {
+
+  static const ScoreField columns[] = {
+    { "score", 64 },
+    { "deaths", 64 },
+  };
+
+  *fields = columns;
+  return lengthof(columns);
+}
+
+/**
+ * @see ScoreboardView::teamTotal(const ScoreboardView *, const CGameTeamInfo *, const GameScore *)
+ */
+static const char *AcesScoreboardView_teamTotal(const ScoreboardView *self, const CGameTeamInfo *team, const GameScore *score) {
+  return va("%s^7 %d points", team->name, score->score);
+}
+
+/**
+ * @see ScoreboardView::valueForField(const ScoreboardView *, const GameScore *, size_t)
+ */
+static const char *AcesScoreboardView_valueForField(const ScoreboardView *self, const GameScore *score, size_t field) {
+
+  switch (field) {
+    case 0:
+      return va("%d", score->score);
+    case 1:
+      return va("%d", score->deaths);
+    default:
+      return "";
+  }
+}
+
+static void AcesScoreboardView_initialize(Class *clazz) {
+
+  ((ScoreboardViewInterface *) clazz->interface)->fields = AcesScoreboardView_fields;
+  ((ScoreboardViewInterface *) clazz->interface)->teamTotal = AcesScoreboardView_teamTotal;
+  ((ScoreboardViewInterface *) clazz->interface)->valueForField = AcesScoreboardView_valueForField;
+}
+
+Class *_AcesScoreboardView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "AcesScoreboardView",
+      .superclass = _ScoreboardView(),
+      .instanceSize = sizeof(AcesScoreboardView),
+      .interfaceSize = sizeof(AcesScoreboardViewInterface),
+      .initialize = AcesScoreboardView_initialize,
     });
   });
 

@@ -804,6 +804,7 @@ static void G_WriteStats_Aces(GameClient *cl) {
   cl->ps.stats[STAT_AILERONS] = (int16_t) lroundf(s->ailerons * 1000.f);
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
   cl->ps.stats[STAT_ENGINE_FIRE] = s->fire;
+  cl->ps.stats[STAT_SCORE] = cl->persistent.score;
 }
 
 /**

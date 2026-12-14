@@ -187,6 +187,12 @@ typedef enum {
   STAT_ELEVATOR,
   STAT_AILERONS,
   STAT_RUDDER,
+
+  /**
+   * @brief The client's points, which a kill and an assist add to: the HUD's one counter, in place of
+   * frags.
+   */
+  STAT_SCORE,
 } GameStat;
 
 /**
