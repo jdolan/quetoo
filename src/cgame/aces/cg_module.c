@@ -2053,7 +2053,9 @@ static void Cg_LookAbout(void) {
   forward = Vec3_RotateAxis(forward, up, yaw);
   right = Vec3_RotateAxis(right, up, yaw);
 
-  const float pitch = Radians(module.look.x);
+  // a positive pitch looks down, as the mouse turned the client's angles, which is a turn the
+  // other way about the right vector, as Cg_ApplyHeadPose's is; and as the chase camera's
+  const float pitch = -Radians(module.look.x);
   forward = Vec3_RotateAxis(forward, right, pitch);
   up = Vec3_RotateAxis(up, right, pitch);
 
