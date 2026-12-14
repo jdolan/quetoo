@@ -2493,8 +2493,9 @@ static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
 /**
  * @brief Binds the auto-level, the time scale, the mixture and radiator levers, the seat, the
- * ignition, the blip switch, the bombs and the flare pistol. They are bound before the common binds, which fill only the keys still unbound, so that
- * the keys aces gives its own work to, such as Home, are not first taken for walking.
+ * ignition, the blip switch, the bombs and the flare pistol, to keys no Quetoo game binds: every
+ * game shares one table of binds, and a default fills only a key still unbound, so a key both
+ * wanted would be whichever's ran first.
  */
 static void Cg_BindKeys_Aces(void) {
 
@@ -2513,8 +2514,8 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("shift+r", "autoRadiator");
   cgi.BindDefault("PageUp", "seatUp");
   cgi.BindDefault("PageDown", "seatDown");
-  cgi.BindDefault("Home", "seatForward");
-  cgi.BindDefault("End", "seatBack");
+  cgi.BindDefault("Insert", "seatForward");
+  cgi.BindDefault("Delete", "seatBack");
 
   previous.BindKeys();
 }
