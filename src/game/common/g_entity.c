@@ -100,6 +100,7 @@ static const GameEntityClass entityClasses[] = {
 
   { "misc_dust", G_FreeEntity },
   { "misc_flame", G_FreeEntity },
+  { "misc_grass", G_FreeEntity },
   { "misc_light", G_FreeEntity },
   { "misc_model", G_FreeEntity },
   { "misc_sound", G_FreeEntity },

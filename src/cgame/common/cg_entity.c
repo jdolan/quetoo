@@ -93,6 +93,7 @@ const CGameEntityClass *cgameEntityClasses[] = {
   &cgameLightSun,
   &cgameMiscDust,
   &cgameMiscFlame,
+  &cgameMiscGrass,
   &cgameMiscModel,
   &cgameMiscSound,
   &cgameMiscSparks,

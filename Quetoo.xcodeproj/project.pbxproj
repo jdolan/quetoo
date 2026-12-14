@@ -3455,6 +3455,7 @@
 		CE5CDBB41D9F45090034757D /* ui_types.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ui_types.h; sourceTree = "<group>"; };
 		CE5CDC321D9F51580034757D /* libclient-ui.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libclient-ui.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CE61772125C0D41F0087A5E7 /* cg_flare.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_flare.h; sourceTree = "<group>"; };
+		CE6A55F020260101000000A1 /* cg_grass.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_grass.h; sourceTree = "<group>"; };
 		CE61772225C0D41F0087A5E7 /* cg_flare.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_flare.c; sourceTree = "<group>"; };
 		CE67EF8A1E350D54009C2819 /* main.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = main.c; sourceTree = "<group>"; };
 		CE67EF8C1E350D54009C2819 /* Makefile.am */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
@@ -5751,6 +5752,7 @@
 				CE12D56B1C5C58C300CD0B13 /* cg_entity_trail.h */,
 				CE12D56A1C5C58C300CD0B13 /* cg_entity_trail.c */,
 				CE61772125C0D41F0087A5E7 /* cg_flare.h */,
+				CE6A55F020260101000000A1 /* cg_grass.h */,
 				CE61772225C0D41F0087A5E7 /* cg_flare.c */,
 				CE12D56D1C5C58C300CD0B13 /* cg_hud.h */,
 				CE12D56C1C5C58C300CD0B13 /* cg_hud.c */,

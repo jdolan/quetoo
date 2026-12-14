@@ -42,6 +42,7 @@ TESTS = \
 	check_entity_brushes \
 	check_filesystem \
 	check_g_race \
+	check_grass \
 	check_http \
 	check_manifest \
 	check_master \
@@ -169,6 +170,14 @@ check_g_race_CFLAGS = \
 check_g_race_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
+
+check_grass_SOURCES = \
+	check_grass.c
+check_grass_CFLAGS = \
+	-I$(top_srcdir)/src/cgame/common \
+	$(TESTS_CFLAGS)
+check_grass_LDADD = \
+	$(TESTS_LIBS)
 
 check_http_SOURCES = \
 	check_http.c
