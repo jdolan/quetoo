@@ -22,6 +22,7 @@
 #include "cg_local.h"
 
 #include "ui/DialogViewController.h"
+#include "ui/controls/ControlsViewController.h"
 #include "ui/main/MainViewController.h"
 #include "ui/main/LoadingViewController.h"
 #include "ui/main/UpdateViewController.h"
@@ -130,6 +131,15 @@ static void Cg_MainMenuDidLoad_Common(MainViewController *mainMenu) {
 }
 
 CGameMainMenuDidLoadHook Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Common;
+
+/**
+ * @brief The default of `Cg_ControlsViewController`: the common controls.
+ */
+static Class *Cg_ControlsViewController_Common(void) {
+  return _ControlsViewController();
+}
+
+CGameControlsViewControllerHook Cg_ControlsViewController = Cg_ControlsViewController_Common;
 
 void Cg_InitUi(void) {
 

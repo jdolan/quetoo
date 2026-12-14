@@ -319,6 +319,17 @@ typedef void (*CGameMainMenuDidLoadHook)(MainViewController *mainMenu);
 extern CGameMainMenuDidLoadHook Cg_MainMenuDidLoad;
 
 /**
+ * @brief The class of the view controller the main menu's Controls button opens. A module whose
+ * controls differ from the common ones, whose walking, weapons and crosshair a flight sim has no
+ * use for, returns its own.
+ * @details Replace it; it does not chain, because one menu opens. Defaults to the common
+ * `ControlsViewController`, in cg_ui.c.
+ */
+typedef Class *(*CGameControlsViewControllerHook)(void);
+
+extern CGameControlsViewControllerHook Cg_ControlsViewController;
+
+/**
  * @brief The view is prepared for this frame, and the scene is about to be
  * populated. Called on the main thread each frame the client is active, with
  * a menu up or not, so a feature that opens, updates or closes a menu of its

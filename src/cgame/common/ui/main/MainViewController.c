@@ -23,7 +23,6 @@
 
 #include "MainViewController.h"
 
-#include "ControlsViewController.h"
 #include "GamesViewController.h"
 #include "HomeViewController.h"
 #include "PlayViewController.h"
@@ -160,7 +159,7 @@ static void loadView(ViewController *self) {
   $(this, primaryButton, "Controls", &(const ButtonDelegate) {
     .didClick = didClickNavigateViewController,
     .self = self,
-    .data = _ControlsViewController()
+    .data = Cg_ControlsViewController()
   });
 
   $(this, primaryButton, "Settings", &(const ButtonDelegate) {
