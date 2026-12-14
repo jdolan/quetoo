@@ -517,10 +517,10 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
 
   s->temperature += (heat - cooling * (s->temperature - ambient)) * dt;
 
-  // the fuel is in centilitres, and burned a fraction at a time
+  // the fuel is in decilitres, so that the largest tank fits an int16_t, and burned a fraction at a time
   if (running) {
     const float rate = a->engine != PM_ENGINE_INLINE ? G_ROTARY_FUEL : G_INLINE_FUEL;
-    s->fuelBurned += 100.f * rate * a->power * output / 3600.f * dt;
+    s->fuelBurned += 10.f * rate * a->power * output / 3600.f * dt;
 
     const int16_t burned = (int16_t) s->fuelBurned;
     s->fuelBurned -= burned;
@@ -1324,7 +1324,7 @@ static void G_InitInventory_Aces(GameClient *cl) {
   cl->inventory[AMMO_FLARES] = G_FLARES;
   cl->inventory[WEAPON_BOMBS] = 1;
   cl->inventory[AMMO_BOMBS] = G_BOMBS;
-  cl->inventory[AMMO_FUEL] = (int16_t) lroundf(a->fuel * 100.f);
+  cl->inventory[AMMO_FUEL] = (int16_t) lroundf(a->fuel * 10.f);
 
   G_UseWeapon(cl, &gameItems[WEAPON_GUNS]);
 }

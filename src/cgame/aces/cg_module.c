@@ -2219,7 +2219,7 @@ static const char *InstrumentView_textForFrame(CounterView *self, const ClientFr
       snprintf(self->text, sizeof(self->text), "%d", ps->inventory[AMMO_BOMBS]);
       break;
     case INSTRUMENT_FUEL:
-      snprintf(self->text, sizeof(self->text), "%d L", ps->inventory[AMMO_FUEL] / 100);
+      snprintf(self->text, sizeof(self->text), "%d L", ps->inventory[AMMO_FUEL] / 10);
       break;
     case INSTRUMENT_RPM:
       snprintf(self->text, sizeof(self->text), "%d", ps->stats[STAT_ENGINE_RPM]);
