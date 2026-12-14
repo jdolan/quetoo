@@ -496,60 +496,6 @@ const CGameEntityClass cgameMiscFlame = {
 };
 
 /**
- * @brief Initializes a `misc_model` entity by loading its model from the entity definition.
- */
-static void Cg_misc_model_Init(CGameEntity *self) {
-
-  RenderEntity *entity = self->data;
-
-  entity->origin = self->origin;
-  entity->angles = cgi.EntityValue(self->def, "angles")->vec3;
-  entity->scale = cgi.EntityValue(self->def, "scale")->value ?: 1.f;
-  entity->lerp = 1.f;
-  entity->color = Vec4_One();
-  entity->effects = EF_SCENERY;
-
-  const Entity *model = cgi.EntityValue(self->def, "model");
-  if (model->parsed & ENTITY_STRING) {
-    entity->model = cgi.LoadModel(model->string);
-    if (entity->model) {
-      entity->bounds = Box3_Scale(entity->model->bounds, entity->scale);
-      entity->absBounds = Box3_Translate(entity->bounds, entity->origin);
-    } else {
-      Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), model->string);
-    }
-  } else {
-    Cg_Warn("%s @ %s has no model specified\n", self->clazz->classname, vtos(self->origin));
-  }
-}
-
-/**
- * @brief Adds the `misc_model` entity's render entity to the view each frame. It is scenery, which
- * the renderer draws only within `r_entityDistance`.
- */
-static void Cg_misc_model_Think(CGameEntity *self) {
-
-  const RenderEntity *entity = self->data;
-
-  if (entity->model) {
-    const RenderEntity *out = cgi.AddEntity(cgi.view, entity);
-    if (out) {
-      self->bounds = out->absModelBounds;
-    }
-  }
-}
-
-/**
- * @brief The client-side entity class descriptor for the `misc_model` static model renderer.
- */
-const CGameEntityClass cgameMiscModel = {
-  .classname = "misc_model",
-  .Init = Cg_misc_model_Init,
-  .Think = Cg_misc_model_Think,
-  .dataSize = sizeof(RenderEntity)
-};
-
-/**
  * @brief The edge of the grid cell in which models that stand in no BSP block are batched.
  */
 #define CG_BATCH_CELL 2048.f
@@ -579,6 +525,264 @@ static int64_t Cg_EntityBatchKey(const Vec3 point, float cell) {
 
   return -1 - ((((x + 0x8000) & 0xffff) << 16) | ((y + 0x8000) & 0xffff));
 }
+
+/**
+ * @brief The `misc_model` type.
+ */
+typedef struct {
+  /**
+   * @brief The model as an entity of its own.
+   */
+  RenderEntity entity;
+
+  /**
+   * @brief Whether the model is drawn with others, as an instance of a batch, instead. The first of a
+   * batch's models, its leader, holds the batch's entity, which it adds for them all.
+   */
+  bool batched;
+  RenderEntity *batch;
+} CGameMiscModel;
+
+/**
+ * @brief Initializes a `misc_model` entity by loading its model from the entity definition.
+ */
+static void Cg_misc_model_Init(CGameEntity *self) {
+
+  CGameMiscModel *misc = self->data;
+  RenderEntity *entity = &misc->entity;
+
+  entity->origin = self->origin;
+  entity->angles = cgi.EntityValue(self->def, "angles")->vec3;
+  entity->scale = cgi.EntityValue(self->def, "scale")->value ?: 1.f;
+  entity->lerp = 1.f;
+  entity->color = Vec4_One();
+  entity->effects = EF_SCENERY;
+
+  const Entity *model = cgi.EntityValue(self->def, "model");
+  if (model->parsed & ENTITY_STRING) {
+    entity->model = cgi.LoadModel(model->string);
+    if (entity->model) {
+      entity->bounds = Box3_Scale(entity->model->bounds, entity->scale);
+      entity->absBounds = Box3_Translate(entity->bounds, entity->origin);
+    } else {
+      Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), model->string);
+    }
+  } else {
+    Cg_Warn("%s @ %s has no model specified\n", self->clazz->classname, vtos(self->origin));
+  }
+}
+
+/**
+ * @return True if the `misc_model` may be drawn with others of its model, as an instance of a batch:
+ * if nothing about it varies from frame to frame, or is not an instance's to vary, and what the
+ * instanced draw omits, which is the material stages, the faces that blend, and the frames of an
+ * animation, its model does not have.
+ */
+static bool Cg_misc_model_Batchable(const CGameEntity *self) {
+
+  const CGameMiscModel *misc = self->data;
+  const RenderEntity *entity = &misc->entity;
+
+  if (!IS_MESH_MODEL(entity->model) || entity->model->mesh->numFrames != 1) {
+    return false;
+  }
+
+  if (entity->effects != EF_SCENERY || self->target) {
+    return false;
+  }
+
+  // a model that is another's target, a teammate or in any way given a state is left as it is
+  static const char *keys[] = { "target", "targetname", "team", "effects", "frame", "skin" };
+  for (size_t i = 0; i < lengthof(keys); i++) {
+    if (cgi.EntityValue(self->def, keys[i])->parsed) {
+      return false;
+    }
+  }
+
+  const RenderMeshFace *face = entity->model->mesh->faces;
+  for (int32_t i = 0; i < entity->model->mesh->numFaces; i++, face++) {
+
+    const Material *material = face->material ? face->material->def : NULL;
+    if (material && ((material->surface & (SURF_MASK_BLEND | SURF_MATERIAL)) || (material->stageFlags & STAGE_DRAW))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @brief A group of `misc_model`s of the same model that stand in the same block, which are drawn
+ * as the instances of one buffer.
+ */
+typedef struct {
+  int64_t key;
+  const RenderModel *model;
+  CGameEntity *leader;
+  int32_t count;
+  RenderInstance *instances;
+  int32_t numInstances;
+} CGameMiscModelBatch;
+
+/**
+ * @brief Draws the map's static `misc_model`s in batches, one for each model in each BSP block, as
+ * the level loads, so that a map with hundreds of buildings draws a few dozen entities, in a few
+ * dozen draws, for them. The rest, which have effects, a target, animation or a state, or
+ * materials the instanced draw omits, stay as entities of their own; so do any in the editor,
+ * which edits them.
+ */
+static void Cg_misc_model_PostInit(void) {
+
+  if (editor->value) {
+    return;
+  }
+
+  int32_t numModels = 0;
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+    numModels += VectorElement(cgameEntities, CGameEntity, i)->clazz == &cgameMiscModel;
+  }
+
+  if (numModels == 0) {
+    return;
+  }
+
+  CGameMiscModelBatch *batches = cgi.Malloc(numModels * sizeof(*batches), MEM_TAG_CGAME_LEVEL);
+  int32_t *batchOf = cgi.Malloc(numModels * sizeof(*batchOf), MEM_TAG_CGAME_LEVEL);
+  int32_t numBatches = 0;
+
+  int32_t m = 0;
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+
+    CGameEntity *self = VectorElement(cgameEntities, CGameEntity, i);
+    if (self->clazz != &cgameMiscModel) {
+      continue;
+    }
+
+    batchOf[m] = -1;
+
+    if (Cg_misc_model_Batchable(self)) {
+
+      const CGameMiscModel *misc = self->data;
+      const int64_t key = Cg_EntityBatchKey(misc->entity.origin, 0.f);
+
+      int32_t b = 0;
+      while (b < numBatches && (batches[b].key != key || batches[b].model != misc->entity.model)) {
+        b++;
+      }
+
+      if (b == numBatches) {
+        batches[numBatches++] = (CGameMiscModelBatch) { .key = key, .model = misc->entity.model, .leader = self };
+      }
+
+      batches[b].count++;
+      batchOf[m] = b;
+    }
+
+    m++;
+  }
+
+  for (int32_t b = 0; b < numBatches; b++) {
+    batches[b].instances = batches[b].count > 1 ? cgi.Malloc(batches[b].count * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL) : NULL;
+  }
+
+  m = 0;
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+
+    CGameEntity *self = VectorElement(cgameEntities, CGameEntity, i);
+    if (self->clazz != &cgameMiscModel) {
+      continue;
+    }
+
+    CGameMiscModelBatch *batch = batchOf[m] >= 0 ? &batches[batchOf[m]] : NULL;
+    m++;
+
+    // a model alone in its block is drawn as it is
+    if (!batch || batch->count < 2) {
+      continue;
+    }
+
+    CGameMiscModel *misc = self->data;
+
+    batch->instances[batch->numInstances++] = (RenderInstance) {
+      .origin = misc->entity.origin,
+      .angles = misc->entity.angles,
+      .scale = misc->entity.scale,
+      .color = Vec4_One(),
+    };
+
+    misc->batched = true;
+    self->bounds = misc->entity.absBounds;
+  }
+
+  int32_t numBatched = 0, numInstances = 0;
+
+  for (int32_t b = 0; b < numBatches; b++) {
+
+    const CGameMiscModelBatch *batch = &batches[b];
+    if (batch->count < 2) {
+      continue;
+    }
+
+    CGameMiscModel *leader = batch->leader->data;
+
+    leader->batch = cgi.LinkMalloc(sizeof(RenderEntity), leader);
+    *leader->batch = (RenderEntity) {
+      .id = leader,
+      .model = batch->model,
+      .instances = cgi.CreateInstanceBuffer(batch->instances, batch->count),
+      .scale = 1.f,
+      .lerp = 1.f,
+      .color = Vec4_One(),
+      .effects = EF_SCENERY,
+    };
+
+    numBatched++;
+    numInstances += batch->count;
+
+    cgi.Free(batch->instances);
+  }
+
+  cgi.Free(batches);
+  cgi.Free(batchOf);
+
+  Cg_Debug("%d of %d models in %d batches\n", numInstances, numModels, numBatched);
+}
+
+/**
+ * @brief Adds the `misc_model` entity's render entity to the view each frame, or the batch it leads.
+ * It is scenery, which the renderer draws only within `r_entityDistance`.
+ */
+static void Cg_misc_model_Think(CGameEntity *self) {
+
+  const CGameMiscModel *misc = self->data;
+
+  if (misc->batched && cg_vegetationInstances->integer) {
+
+    if (misc->batch) {
+      cgi.AddEntity(cgi.view, misc->batch);
+    }
+
+    return;
+  }
+
+  if (misc->entity.model) {
+    const RenderEntity *out = cgi.AddEntity(cgi.view, &misc->entity);
+    if (out) {
+      self->bounds = out->absModelBounds;
+    }
+  }
+}
+
+/**
+ * @brief The client-side entity class descriptor for the `misc_model` static model renderer.
+ */
+const CGameEntityClass cgameMiscModel = {
+  .classname = "misc_model",
+  .Init = Cg_misc_model_Init,
+  .Think = Cg_misc_model_Think,
+  .PostInit = Cg_misc_model_PostInit,
+  .dataSize = sizeof(CGameMiscModel)
+};
 
 /**
  * @brief The most keep-out circles a `misc_vegetation` takes.
@@ -743,7 +947,7 @@ static bool Cg_misc_vegetation_occupied(const Vec3 point, float clearance) {
       continue;
     }
 
-    const RenderEntity *e = ent->data;
+    const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
     if (e->model &&
         point.x > e->absBounds.mins.x - clearance && point.x < e->absBounds.maxs.x + clearance &&
         point.y > e->absBounds.mins.y - clearance && point.y < e->absBounds.maxs.y + clearance) {
