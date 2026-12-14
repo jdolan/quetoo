@@ -213,12 +213,16 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--texture`, `--texture-scale` | required, 0.25 | texture the top, projected straight down |
 | `--texture-span WIDTH HEIGHT` | none | stretch one copy of the texture, of this size in pixels, over the whole terrain, instead of tiling it |
 | `--sky-box CEILING` | none | enclose the terrain in sky, under a ceiling at this z |
-| `--water IMAGE` | none | lay water on the ground where the image's blue channel exceeds `--water-threshold`, as a terrain map's does for rivers |
+| `--water IMAGE` | none | carve rivers and ponds into the terrain where the image's blue channel exceeds `--water-threshold`, as a terrain map's does for rivers, and fill them with level water |
 | `--water-texture` | required with `--water` | the texture of every water face, a material whose `contents "water"` makes it water |
 | `--water-texture-scale` | 1 / 39.37 | the water texture's scale, so that 256 pixels span 6.5 m in a world of metres, as they do in Quetoo |
 | `--water-threshold` | 0.5 | the blue, from 0 to 1, above which there is water |
-| `--water-offset` | 0.05 | how far the water's top lies above the ground |
-| `--water-depth` | 1 | how far the water's bottom lies below its top |
+| `--water-river-depth` | 3 | how far a river's bed lies below its level where the blue is densest |
+| `--water-pond-depth` | 10 | the same for a pond, a body of water not much longer than it is wide |
+| `--water-freeboard` | 1 | how far a level lies below the lowest bank beside its reach |
+| `--water-step` | 4 | a river's levels are multiples of this, so it steps down in reaches that high |
+| `--water-refine` | 4 | how many finer cells across each cell that the water touches is split into |
+| `--water-margin` | 1 | how many cells more, all round, are refined |
 | `--wall` | 64 | the sky box's thickness |
 | `--key KEY VALUE` | none | a worldspawn key, such as `message`, `sky`, `ambient` or `fog_far`; repeatable |
 
@@ -238,23 +242,52 @@ that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
 (0x40000): a 16 km square fits at most 128 by 128 cells, of about 130 units, before `MAX_BSP_BRUSHES` (0x8000)
-runs out too. The water of cappy's rivers and pond adds about 1,700 brushes and 14,000 sides.
+runs out too. Cappy's water refines 431 cells four ways, which with the water's 2,249 brushes comes to 30,672 brushes and about
+245,000 sides, 94% and 93% of the limits.
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
 heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
 heightmap, as `terrainfu ground` paints one, lies on the ground exactly.
 
-`--water` reads the image as the heightmap is read, its corner pixels' centers on the terrain's corners.
-The pixels above the threshold become rectangles, one per run in a pixel row, and rows with the same run
-are one. Each rectangle is cut to every terrain triangle it covers (Sutherland-Hodgman, exactly) and each
-piece is a convex brush: its top is the triangle's plane raised by `--water-offset`, its bottom is
-`--water-depth` below that, and its sides are vertical through the rectangle's integer edges and the
-triangle's. The sheet follows the ground with no steps, a piece on each side of a triangle's edge meets
-the other at the same height there, and the bottoms lie inside the terrain's prisms, so no gap shows. Edges
-are rounded to whole units, and a piece whose slab, as thick as the offset, has under 0.25 cubic units (5 square
-units at the default offset) is dropped, since quemap would warn of a microvolume. The water goes in worldspawn after
-the sky box, so the terrain's brushes are the same with and without it. Its brushes count against
-`MAX_BSP_BRUSHES` and `MAX_BSP_BRUSH_SIDES`.
+`--water` reads the image as the heightmap is read, its corner pixels' centers on the terrain's corners, and
+needs numpy, scipy and scikit-image besides Pillow. The committed heightmap stays the land's shape: the
+carve is made in memory, as the terrain is built, and `terrainfu ground` paints the land as it was. Without
+`--water`, or where the image has no water, the map is byte for byte what it was.
+
+Each body of water, a connected region of blue, is made in three steps.
+
+1. **Carve, relative to the ground.** The body's mouth is its lowest ground, and its pixels are ordered from it
+   by geodesic distance within the body. Its banks are the lowest ground just outside it, a little smoothed.
+   A level can be no higher than the banks beside it less `--water-freeboard`, nor higher than any level
+   upstream of it, so that it never rises downstream: it is the lowest limit of the pixels upstream, within
+   reach of each other, and a branch that runs low holds down only the water below it. A river's levels are
+   rounded down to a multiple of `--water-step`, so that it falls in level reaches, and rivers that fall
+   through the same heights share levels; a pond, a body whose length is under eight times its width,
+   is one reach at the highest whole unit. The bed lies below the level by `--water-river-depth` or
+   `--water-pond-depth` where the blue is 1, less where it is thinner, so that the edges shelve up into banks.
+   The carved ground is `min(ground, bed)`; where the ground is already below the bed, as in a ravine, it is
+   left, and the water fills it. A bed reaches half a finest cell beyond the blue, so that a channel narrower
+   than a cell still has a vertex in it.
+2. **Refine the cells along the water.** Each cell that a bed reaches, and `--water-margin` cells more all round,
+   is split into `--water-refine` by `--water-refine` finer cells, whose vertices take the carved heights.
+   Where a refined cell borders a coarse one, its vertices lie exactly on the coarse edge's line, at heights
+   interpolated along it, so that no crack opens; those heights are fractions, and they are the one place that
+   a map point is not a whole number, written as the nearest decimal. T-junctions on faces are left to
+   quemap. The coarse cells, and every refined vertex away from the water, are as sampled before.
+3. **Fill with level water.** Over each refined triangle that has a vertex in a reach, the part of it below
+   the reach's level is a convex column: a flat top at the level and a bottom on the triangle's plane, which
+   the triangle cut by a line leaves convex. Its sides stand on the triangle's own edges, whole-number
+   lines, so that columns on either side of an edge share it exactly; reaches meet along them in short
+   vertical faces, and the shoreline is where the level meets the carved banks. A column under 0.25 cubic
+   units, a sliver at a shoreline, is dropped. The water goes in worldspawn after the sky box.
+
+Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x8000) and `MAX_BSP_BRUSH_SIDES`
+(0x40000), which is what limits `--water-refine`: each refined cell costs 2 * refine^2 brushes in place of two, and
+quemap adds three bevels to a brush's sides. `terrainfu brushes` stops with a message if its own brushes
+are over either, though the buildings' hulls that sceneryfu adds count too. A river drawn a pixel or three wide
+shows as water about two thirds of a cell wide, and a wider one as water a cell or so wider than it is drawn,
+so a finer `--water-refine` shows narrower rivers. Every level is a plane for `SURF_REFLECT`
+(`MAX_BSP_REFLECTIONS`, 64), and so is every vertical face at a step, if the material reflects.
 
 From Python, `build_terrain(load_image(png), ...)` makes a `Terrain`, whose `z(x, y)` is the height
 of the surface on the same triangles as the brushes.

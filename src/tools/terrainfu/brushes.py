@@ -9,17 +9,18 @@ their edges exactly. Every face but the top is caulk.
 ceiling above. The map's `block_size` is chosen so that quemap splits it into few enough blocks.
 `Terrain.z` gives the surface's height at any point, on the same triangles as the brushes.
 
-`--water IMAGE` lays sheets of water on the ground where an image's blue channel is high, as a terrain map's
-is for rivers: thin convex brushes, each a piece of a rectangle of water on one terrain triangle, lying on
-the triangle's plane a little above it. The terrain's cells cannot hold a river's channel, so the water lies
-on the ground instead. The texture's material makes the brushes water; they are plain brushes here.
+`--water IMAGE` makes rivers and ponds where an image's blue channel is high, as a terrain map's is. Each
+body of water is carved into the ground in memory, relative to the ground (see water.py). The cells it
+touches, and one more all round, are split into finer cells sampled from the carved ground, stitched to
+their coarse neighbours so that no crack opens. Level water then fills each reach down to the ground: convex
+brushes whose tops are flat and whose bottoms lie on the terrain's triangles. The texture's material makes
+the brushes water; they are plain brushes here.
 """
 
 import argparse
 import sys
-import re
-from bisect import bisect_left, bisect_right
-from dataclasses import dataclass
+from bisect import bisect_right
+from dataclasses import dataclass, field
 from fractions import Fraction
 from math import floor
 
@@ -37,15 +38,20 @@ WALL = 64
 # does in Quetoo, and its material's stage scales keep their meaning
 WATER_SCALE = 1 / 39.37
 
-# the water's top lies above the ground so that the two never z-fight, and its bottom lies well inside the
-# ground so that no gap shows under a sheet's edge
-WATER_OFFSET = 0.05
-WATER_DEPTH = 1.0
-
-# quemap subtracts the ground from the water, which leaves a slab as thick as the offset, and warns of
-# any brush under a volume of 0.125; a piece whose slab would be under twice that is a sliver at a
-# triangle's corner, and is dropped
+# quemap warns of any brush under a volume of 0.125; a piece of water under twice that is a sliver at a
+# shoreline, and is dropped
 WATER_MIN_VOLUME = 0.25
+
+# a refined cell is this many finer cells across, and the water refines this many cells about its carve
+WATER_REFINE = 4
+WATER_MARGIN = 1
+
+# quemap's limits on a map's brushes and their sides, which src/collision/cm_bsp.h sets, and the three
+# axial bevels it adds to each brush's sides
+MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES, BEVEL_SIDES = 0x8000, 0x40000, 3
+
+# the defaults of a WaterSpec, which are here because water.py needs numpy and this module need not
+WATER_RIVER_DEPTH, WATER_POND_DEPTH, WATER_FREEBOARD, WATER_STEP = 3.0, 10.0, 1.0, 4.0
 
 
 class TerrainError(ValueError):
@@ -59,12 +65,18 @@ class Terrain:
   `xs` and `ys` are the grid lines, west to east and south to north, and `zs[j][i]` is the height at
   (xs[i], ys[j]). A cell's diagonal runs from its south-west corner to its north-east corner, or, where
   `flip[j][i]` is set, from its south-east corner to its north-west corner. Brushes reach down to `base`.
+
+  A cell that water touches is refined: `children[(i, j)]` is a terrain of its own, of finer cells, that
+  stands in its place. Where it borders a coarse cell, its vertices lie on that cell's edge, so its heights
+  there are exact fractions, and `plan` is the water that carved and will fill it.
   """
   xs: list
   ys: list
   zs: list
   flip: list
   base: int
+  children: dict = field(default_factory=dict)
+  plan: object = None
 
   def corner(self, i: int, j: int) -> tuple:
     return (self.xs[i], self.ys[j], self.zs[j][i])
@@ -80,7 +92,15 @@ class Terrain:
     """Every surface triangle, as its corners counterclockwise seen from above."""
     for j in range(len(self.ys) - 1):
       for i in range(len(self.xs) - 1):
-        yield from self.cell_triangles(i, j)
+        child = self.children.get((i, j))
+        yield from child.triangles() if child else self.cell_triangles(i, j)
+
+  def bounds(self) -> tuple:
+    """The lowest and the highest vertex."""
+    heights = [z for row in self.zs for z in row]
+    for child in self.children.values():
+      heights += [z for row in child.zs for z in row]
+    return min(heights), max(heights)
 
   def z(self, x: float, y: float) -> float:
     """The surface's height at (x, y), on the triangles that the brushes' tops lie on."""
@@ -89,6 +109,8 @@ class Terrain:
       raise TerrainError(f"({x}, {y}) is outside the terrain")
     i = min(bisect_right(xs, x) - 1, len(xs) - 2)
     j = min(bisect_right(ys, y) - 1, len(ys) - 2)
+    if (i, j) in self.children:
+      return self.children[(i, j)].z(x, y)
     u = (x - xs[i]) / (xs[i + 1] - xs[i])
     v = (y - ys[j]) / (ys[j + 1] - ys[j])
     sw, se = self.zs[j][i], self.zs[j][i + 1]
@@ -108,7 +130,8 @@ def grid_lines(size: int, cell: int) -> list:
   return [-size // 2 + (2 * k * size + count) // (2 * count) for k in range(count + 1)]
 
 
-def build_terrain(sample, size, cell: int, z_range, base: int = None) -> Terrain:
+def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None, refine: int = WATER_REFINE,
+                  margin: int = WATER_MARGIN) -> Terrain:
   """Lays a grid of `cell` over `size` (x, y), centered on the origin, onto the heights from `sample`.
 
   `sample(fx, fy)` gives a height from 0 to 1 at a fraction of the way across the terrain, as
@@ -116,6 +139,9 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None) -> Terrain
   Each cell is folded along the diagonal whose midpoint is nearer the sampled height at its center, so
   that the folds follow the ridges and valleys instead of notching across them; where both are as near,
   the diagonals alternate, so that flat ground has no grain.
+
+  `water`, a `WaterSpec`, carves its bodies into the ground and refines the cells they touch into `refine`
+  by `refine` finer ones, and `margin` cells more all round, so that the brushes carry the channels.
   """
   sx, sy = size
   lo, hi = z_range
@@ -142,7 +168,85 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None) -> Terrain
       falling = abs((zs[j][i + 1] + zs[j + 1][i]) / 2 - center)
       row.append(falling < rising or (falling == rising and (i + j) % 2 == 1))
     flip.append(row)
-  return Terrain(xs, ys, zs, flip, base)
+  terrain = Terrain(xs, ys, zs, flip, base)
+  if water is not None:
+    refine_terrain(terrain, height, water, refine, margin)
+  return terrain
+
+
+def refine_terrain(terrain: Terrain, height, water, refine: int, margin: int) -> None:
+  """Carves `water` into the ground and splits the cells it touches, and `margin` more, into `refine` finer
+  cells across, taking their heights from the carved ground.
+
+  A vertex of a refined cell takes min(ground, bed), rounded to an integer. Where a refined cell borders a
+  coarse one, the vertices on their shared edge cannot be sampled, since the coarse cell has only its two
+  corners there: they take the heights along the line between the corners, exactly, so that the coarse
+  triangle and the fine ones beside it meet with no crack. Their heights are fractions, which the
+  brushes print as decimals. T-junctions on the faces are left to quemap.
+  """
+  from terrainfu.water import plan_water, refined_cells
+
+  if refine < 1 or margin < 0:
+    raise TerrainError("a cell refines into at least one, and the margin cannot be negative")
+  xs, ys = terrain.xs, terrain.ys
+  fine = min(min(b - a for a, b in zip(xs, xs[1:])), min(b - a for a, b in zip(ys, ys[1:]))) / refine
+  plan = plan_water(water, height, (xs[0], xs[-1]), (ys[0], ys[-1]), fine)
+  terrain.plan = plan
+  cells = refined_cells(plan, xs, ys, margin)
+  nx, ny = len(xs) - 1, len(ys) - 1
+
+  def lines(a, b):
+    if b - a < refine:
+      raise TerrainError(f"a cell {b - a} units across cannot refine into {refine}")
+    return [a + (2 * m * (b - a) + refine) // (2 * refine) for m in range(refine + 1)]
+
+  def carved(x, y):
+    return min(height(x, y), plan.bed_at(x, y))
+
+  for i, j in sorted(cells):
+    fx, fy = lines(xs[i], xs[i + 1]), lines(ys[j], ys[j + 1])
+    # which sides border a coarse cell, which the refined cell must stitch to
+    west = i > 0 and (i - 1, j) not in cells
+    east = i < nx - 1 and (i + 1, j) not in cells
+    south = j > 0 and (i, j - 1) not in cells
+    north = j < ny - 1 and (i, j + 1) not in cells
+    sw, se, nw, ne = terrain.zs[j][i], terrain.zs[j][i + 1], terrain.zs[j + 1][i], terrain.zs[j + 1][i + 1]
+
+    def along(z0, z1, t):
+      z = z0 + Fraction((z1 - z0) * t[0], t[1])
+      return int(z) if z.denominator == 1 else z
+
+    def vertex(m, n):
+      x, y = fx[m], fy[n]
+      u, v = (x - xs[i], xs[i + 1] - xs[i]), (y - ys[j], ys[j + 1] - ys[j])
+      if (m == 0 and west) or (m == refine and east):
+        return along(sw if m == 0 else se, nw if m == 0 else ne, v)
+      if (n == 0 and south) or (n == refine and north):
+        return along(sw if n == 0 else nw, se if n == 0 else ne, u)
+      if plan.bed_at(x, y) == float("inf"):
+        return floor(height(x, y) + 0.5)
+      return floor(carved(x, y) + 0.5)
+
+    zs = [[vertex(m, n) for m in range(refine + 1)] for n in range(refine + 1)]
+    flip = []
+    for n in range(refine):
+      row = []
+      for m in range(refine):
+        center = carved((fx[m] + fx[m + 1]) / 2, (fy[n] + fy[n + 1]) / 2)
+        rising = abs((zs[n][m] + zs[n + 1][m + 1]) / 2 - center)
+        falling = abs((zs[n][m + 1] + zs[n + 1][m]) / 2 - center)
+        row.append(bool(falling < rising or (falling == rising and (m + n) % 2 == 1)))
+      flip.append(row)
+    if min(min(row) for row in zs) <= terrain.base:
+      raise TerrainError("the water carves the ground down to the base; the base must be lower")
+    terrain.children[(i, j)] = Terrain(fx, fy, zs, flip, terrain.base)
+
+
+def coord(v) -> str:
+  """A coordinate as the map writes it: a whole number plain, a fraction as the nearest decimal."""
+  if isinstance(v, Fraction) and v.denominator != 1:
+    return repr(float(v))
+  return str(int(v)) if isinstance(v, Fraction) else str(v)
 
 
 def prism(top, base: int, texture: str, axes: str) -> Brush:
@@ -159,10 +263,13 @@ def prism(top, base: int, texture: str, axes: str) -> Brush:
   for k in range(3):
     p, q = top[k], top[(k + 1) % 3]
     n = (q[1] - p[1], p[0] - q[0], 0)
-    faces.append(Face(n, dot3(n, p), [p, q, under[(k + 1) % 3], under[k]], (p, q, under[k])))
+    # a fractional corner is not written, since the vertical face stands on the integer line below it
+    triple = (p, q, under[k]) if all(isinstance(z, int) for z in (p[2], q[2])) else \
+      (under[k], under[(k + 1) % 3], (p[0], p[1], base - 1))
+    faces.append(Face(n, dot3(n, p), [p, q, under[(k + 1) % 3], under[k]], triple))
 
   lines = [face_line(f) for f in faces]
-  pts = " ".join(f"( {p[0]} {p[1]} {p[2]} )" for p in faces[0].triple)
+  pts = " ".join("( " + " ".join(coord(v) for v in p) + " )" for p in faces[0].triple)
   lines[0] = f"{pts} {texture} {axes}"
   return Brush(lines, list(top) + under, faces)
 
@@ -193,153 +300,96 @@ def terrain_brushes(terrain: Terrain, texture: str, scale: float = SCALE, span=N
   return [prism(t, terrain.base, texture, axes) for t in terrain.triangles()]
 
 
-def water_runs(path: str, threshold: float):
-  """The runs of water in an image's blue channel, and the image's width and height.
+def water_brush(triangle, level: int, texture: str, scale: float):
+  """The brush of the water over a terrain triangle, or None if there is none to speak of.
 
-  Water is where the channel exceeds `threshold`, from 0 to 1. A run is (row, first column, last column),
-  the top row first.
-  """
-  try:
-    from PIL import Image
-  except ImportError:
-    raise MapError(f"reading {path} needs Pillow, which is not installed: pip install pillow") from None
-  try:
-    image = Image.open(path)
-    image.load()
-  except (OSError, Image.DecompressionBombError) as e:
-    raise MapError(f"cannot read image {path}: {e}") from e
-  w, h = image.size
-  if w < 2 or h < 2:
-    raise TerrainError(f"the water image {path} must be at least 2 pixels each way")
-  blue = image.convert("RGB").getchannel("B").point(lambda v: 1 if v / 255 > threshold else 0).tobytes()
-  runs = []
-  for row in range(h):
-    for m in re.finditer(b"\x01+", blue[row * w:(row + 1) * w]):
-      runs.append((row, m.start(), m.end() - 1))
-  return runs, w, h
-
-
-def water_rectangles(terrain: Terrain, runs, w: int, h: int) -> list:
-  """The rectangles of water, as integer (x0, y0, x1, y1), from the runs of an image whose corner pixels'
-  centers lie on the terrain's corners.
-
-  A run covers its pixels' whole cells, and its edges are rounded to whole units the same way for every
-  row that shares them, so that rows meet exactly. Consecutive rows whose runs span the same x make one
-  rectangle, which a river running straight along an axis needs.
-  """
-  x0, y1 = terrain.xs[0], terrain.ys[-1]
-  sx, sy = (terrain.xs[-1] - x0) / (w - 1), (y1 - terrain.ys[0]) / (h - 1)
-  east = lambda column: floor(x0 + (column - 0.5) * sx + 0.5)
-  north = lambda row: floor(y1 - (row - 0.5) * sy + 0.5)
-
-  rows = {}
-  for row, first, last in runs:
-    rows.setdefault(row, set()).add((east(first), east(last + 1)))
-
-  # each open rectangle is [x0, y0, x1, y1, the last row it covers]
-  rectangles, open_ = [], {}
-  for row in sorted(rows):
-    for span in [span for span, rect in open_.items() if rect[4] != row - 1 or span not in rows[row]]:
-      rectangles.append(open_.pop(span)[:4])
-    for span in sorted(rows[row]):
-      if span in open_:
-        open_[span][1], open_[span][4] = north(row + 1), row
-      else:
-        open_[span] = [span[0], north(row + 1), span[1], north(row), row]
-  rectangles.extend(rect[:4] for rect in open_.values())
-  return [tuple(r) for r in rectangles]
-
-
-def clip_polygon(polygon, line):
-  """Clips a convex polygon to the left of `line`, Sutherland-Hodgman, exactly.
-
-  The polygon is a list of (point, edge), the edge running from its point to the next, identified by the
-  integer line it lies on, (p, q). `line` is the same, and keeps the polygon on its left, as the terrain's
-  triangles are counterclockwise. The clip's own edge takes `line` for its identity, so every edge of the
-  result still says which line a vertical face stands on.
-  """
-  (px, py), (qx, qy) = line
-  side = lambda v: (qx - px) * (v[1] - py) - (qy - py) * (v[0] - px)
-  out = []
-  for k, (v, edge) in enumerate(polygon):
-    w = polygon[(k + 1) % len(polygon)][0]
-    s, e = side(v), side(w)
-    cut = None
-    if (s > 0 > e) or (s < 0 < e):
-      t = Fraction(s) / (s - e)
-      cut = (v[0] + t * (w[0] - v[0]), v[1] + t * (w[1] - v[1]))
-    if s >= 0:
-      # a polygon that leaves the line's side runs along the line from there, even from a corner on it
-      out.append((v, line if e < 0 and s == 0 else edge))
-    if cut is not None:
-      out.append((cut, line if s > 0 else edge))
-  return out
-
-
-def water_brush(triangle, polygon, texture: str, scale: float, offset: Fraction, depth: Fraction) -> Brush:
-  """The brush of a convex `polygon` on a terrain triangle.
-
-  Every face is a plane. The vertical ones pass through the integer lines the polygon's edges lie on, so
-  that two brushes that meet at a triangle's edge, or at a rectangle's, share it exactly. The top is the
-  triangle's plane raised by `offset`, and the bottom is `depth` below the top, parallel to it; the brush's
-  points are wherever its planes meet.
+  The water is the part of the triangle below `level`, which is the triangle cut by a line, and so convex: a
+  column whose top is the horizontal plane at `level` and whose bottom is the triangle's plane. Its vertical
+  faces stand on the triangle's own edges, integer lines, so that columns on either side of an edge share it
+  exactly, and none stands on the cut, where the bottom rises to meet the top.
   """
   a, b, c = triangle
+  below = [Fraction(p[2]) - level for p in triangle]
+
+  # Sutherland-Hodgman against the level, each vertex keeping the triangle edge that leaves it, or None
+  # where the cut does
+  polygon = []
+  for e in range(3):
+    s, t = triangle[e], triangle[(e + 1) % 3]
+    fs, ft = below[e], below[(e + 1) % 3]
+    cut = None
+    if (fs < 0 < ft) or (ft < 0 < fs):
+      u = fs / (fs - ft)
+      cut = (s[0] + u * (t[0] - s[0]), s[1] + u * (t[1] - s[1]))
+    if fs <= 0 and ft <= 0:
+      # an edge that lies at the level has no vertical face, since the top and bottom meet there
+      polygon.append(((Fraction(s[0]), Fraction(s[1])), None if fs == ft == 0 else e))
+    elif fs <= 0:
+      polygon.append(((Fraction(s[0]), Fraction(s[1])), e if fs < 0 else None))
+      if cut:
+        polygon.append((cut, None))
+    elif ft <= 0 and cut:
+      polygon.append((cut, e))
+  polygon = [v for k, v in enumerate(polygon) if v[0] != polygon[(k + 1) % len(polygon)][0]]
+  if len(polygon) < 3:
+    return None
+
+  vs = [v for v, _ in polygon]
+  area = sum(v[0] * w[1] - w[0] * v[1] for v, w in zip(vs, vs[1:] + vs[:1])) / 2
   n = cross3(sub3(b, a), sub3(c, a))
-  axes = "[ 1 0 0 0 ] [ 0 -1 0 0 ]"
+  plane = lambda x, y: (dot3(n, a) - n[0] * x - n[1] * y) / n[2]
+  centroid = (sum(v[0] for v in vs) / len(vs), sum(v[1] for v in vs) / len(vs))
+  # the column's volume is its area times the depth at its centroid, the surface being a plane
+  if area * (level - plane(*centroid)) < WATER_MIN_VOLUME:
+    return None
 
   def face(points, axes):
-    triple = " ".join("( " + " ".join(fmt(float(v)) for v in p) + " )" for p in points)
+    triple = " ".join("( " + " ".join(coord(v) for v in p) + " )" for p in points)
     return f"{triple} {texture} {axes} 0 {fmt(scale)} {fmt(scale)}"
 
-  raised = lambda dz: [(p[0], p[1], p[2] + dz) for p in (a, b, c)]
-  top, under = raised(offset), raised(offset - depth)
-  lines = [face((top[0], top[2], top[1]), axes), face(under, axes)]
-  for _, ((px, py), (qx, qy)) in polygon:
+  flat = "[ 1 0 0 0 ] [ 0 -1 0 0 ]"
+  lines = [face(((0, 0, level), (0, 1, level), (1, 0, level)), flat), face((a, b, c), flat)]
+  for _, e in polygon:
+    if e is None:
+      continue
+    (px, py, _), (qx, qy, _) = triangle[e], triangle[(e + 1) % 3]
     u, v = axial_axes((qy - py, px - qx, 0))
     lines.append(face(((px, py, 0), (qx, qy, 0), (px, py, -1)), f"[ {u} 0 ] [ {v} 0 ]"))
-
-  over = [(x, y, Fraction(dot3(n, a) - n[0] * x - n[1] * y, n[2]) + offset) for (x, y), _ in polygon]
-  return Brush(lines, over + [(x, y, z - depth) for x, y, z in over], [])
+  return Brush(lines, [(x, y, level) for x, y in vs] + [(x, y, plane(x, y)) for x, y in vs], [])
 
 
-def water_brushes(terrain: Terrain, rectangles, texture: str, scale: float = WATER_SCALE,
-                  offset: float = WATER_OFFSET, depth: float = WATER_DEPTH) -> list:
-  """The brushes of the water: each rectangle, split among the terrain triangles it covers and clipped to
-  each, so that the pieces tile it, however its pixels fall among the triangles.
+def water_brushes(terrain: Terrain, texture: str, scale: float = WATER_SCALE) -> list:
+  """The brushes of the terrain's water: over each refined triangle that has a vertex in a reach, the part
+  of it below that reach's level.
 
-  A rectangle is (x0, y0, x1, y1) in whole units. A piece under WATER_MIN_VOLUME, as a slab `offset` thick, is dropped.
+  A triangle with vertices in several reaches takes the lowest level, so that its water stays below the
+  banks of them all, and reaches meet along triangle edges in vertical faces.
   """
   if not texture:
     raise TerrainError("the water needs a texture")
   if scale <= 0:
     raise TerrainError("the water's texture scale must be positive")
-  if offset <= 0 or depth <= 0:
-    raise TerrainError("the water's offset and depth must be positive")
-  offset, depth = Fraction(offset).limit_denominator(10 ** 6), Fraction(depth).limit_denominator(10 ** 6)
-
-  xs, ys = terrain.xs, terrain.ys
+  plan = terrain.plan
+  if plan is None:
+    raise TerrainError("the terrain has no water to fill")
   brushes = []
-  for x0, y0, x1, y1 in rectangles:
-    sw, se, ne, nw = (x0, y0), (x1, y0), (x1, y1), (x0, y1)
-    rectangle = [((Fraction(x), Fraction(y)), (p, q)) for (x, y), p, q in
-                 ((sw, sw, se), (se, se, ne), (ne, ne, nw), (nw, nw, sw))]
-    for j in range(max(0, bisect_right(ys, y0) - 1), min(len(ys) - 1, bisect_left(ys, y1))):
-      for i in range(max(0, bisect_right(xs, x0) - 1), min(len(xs) - 1, bisect_left(xs, x1))):
-        for triangle in terrain.cell_triangles(i, j):
-          polygon = rectangle
-          for k in range(3):
-            p, q = triangle[k], triangle[(k + 1) % 3]
-            polygon = clip_polygon(polygon, ((p[0], p[1]), (q[0], q[1])))
-            if len(polygon) < 3:
-              break
-          if len(polygon) < 3:
-            continue
-          vs = [v for v, _ in polygon]
-          area = sum(v[0] * w[1] - w[0] * v[1] for v, w in zip(vs, vs[1:] + vs[:1])) / 2
-          if area * offset >= WATER_MIN_VOLUME:
-            brushes.append(water_brush(triangle, polygon, texture, scale, offset, depth))
+  for _, child in sorted(terrain.children.items()):
+    for triangle in child.triangles():
+      reaches = [r for r in (plan.reach_at(p[0], p[1]) for p in triangle) if r >= 0]
+      if reaches:
+        brush = water_brush(triangle, min(plan.levels[r] for r in reaches), texture, scale)
+        if brush:
+          brushes.append(brush)
   return brushes
+
+
+def brush_budget(brushes) -> None:
+  """Fails if the brushes, each a list of face lines, are more than quemap can hold, or have too many sides."""
+  sides = sum(len(lines) + BEVEL_SIDES for lines in brushes)
+  if len(brushes) > MAX_BSP_BRUSHES or sides > MAX_BSP_BRUSH_SIDES:
+    raise TerrainError(f"{len(brushes)} brushes of {sides} sides are more than quemap holds, {MAX_BSP_BRUSHES} brushes "
+                       f"of {MAX_BSP_BRUSH_SIDES} sides, and the map's other brushes count too: refine fewer cells "
+                       "(--water-refine, --water-margin) or use bigger ones (--cell)")
 
 
 def sky_box(terrain: Terrain, ceiling: int, wall: int = WALL) -> list:
@@ -368,7 +418,7 @@ def terrain_map(terrain: Terrain, texture: str, scale: float, ceiling: int = Non
   brushes = [brush.lines for brush in terrain_brushes(terrain, texture, scale, span)]
   x0, x1, y0, y1 = terrain.xs[0], terrain.xs[-1], terrain.ys[0], terrain.ys[-1]
   mins = (x0, y0, terrain.base)
-  maxs = (x1, y1, max(z for row in terrain.zs for z in row))
+  maxs = (x1, y1, terrain.bounds()[1])
   if ceiling is not None:
     brushes += sky_box(terrain, ceiling, wall)
     mins, maxs = (x0 - wall, y0 - wall, terrain.base), (x1 + wall, y1 + wall, ceiling + wall)
@@ -384,7 +434,7 @@ def terrain_map(terrain: Terrain, texture: str, scale: float, ceiling: int = Non
 
 
 EPILOG = ("The heightmap covers --size, with its top row to +Y. Each grid cell is two triangular prisms; every "
-          "face but the top is caulk. --water adds sheets of water on the ground. Reading the heightmap needs Pillow.")
+          "face but the top is caulk. --water carves rivers and ponds into the terrain and fills them with level water. Reading the heightmap needs Pillow; --water needs numpy, scipy and scikit-image too.")
 
 
 def add_arguments(p):
@@ -403,16 +453,26 @@ def add_arguments(p):
                  help="enclose the terrain in sky walls from its base, under a sky ceiling at this z")
   p.add_argument("--wall", type=int, default=WALL, help=f"the sky box's thickness (default {WALL})")
   p.add_argument("--water", metavar="IMAGE",
-                 help="lay water on the ground wherever this image's blue channel exceeds --water-threshold, as a "
-                      "terrain map's does for rivers; it covers --size as the heightmap does")
+                 help="carve rivers and ponds into the terrain wherever this image's blue channel exceeds "
+                      "--water-threshold, as a terrain map's does for rivers, and fill them with level water; it "
+                      "covers --size as the heightmap does")
   p.add_argument("--water-texture", help="the texture of every face of the water, a material that makes it water")
   p.add_argument("--water-texture-scale", type=float, default=WATER_SCALE,
                  help=f"the water texture's scale (default {WATER_SCALE:.4f}, so that 256 pixels span 6.5 m)")
   p.add_argument("--water-threshold", type=float, default=0.5, help="the blue, from 0 to 1, above which there is water (default 0.5)")
-  p.add_argument("--water-offset", type=float, default=WATER_OFFSET,
-                 help=f"how far the water's top lies above the ground (default {WATER_OFFSET})")
-  p.add_argument("--water-depth", type=float, default=WATER_DEPTH,
-                 help=f"how far the water's bottom lies below its top (default {WATER_DEPTH})")
+  p.add_argument("--water-river-depth", type=float, default=WATER_RIVER_DEPTH,
+                 help=f"how far a river's bed lies below its level where the blue is densest (default {WATER_RIVER_DEPTH:g})")
+  p.add_argument("--water-pond-depth", type=float, default=WATER_POND_DEPTH,
+                 help=f"the same for a pond, a body of water not much longer than it is wide (default {WATER_POND_DEPTH:g})")
+  p.add_argument("--water-freeboard", type=float, default=WATER_FREEBOARD,
+                 help=f"how far a level lies below the lowest bank beside its reach (default {WATER_FREEBOARD:g})")
+  p.add_argument("--water-step", type=float, default=WATER_STEP,
+                 help=f"how far the banks may rise above a reach's level before the next reach begins, a step "
+                      f"down the river (default {WATER_STEP:g})")
+  p.add_argument("--water-refine", type=int, default=WATER_REFINE,
+                 help=f"how many finer cells across each cell the water touches is split into (default {WATER_REFINE})")
+  p.add_argument("--water-margin", type=int, default=WATER_MARGIN,
+                 help=f"how many cells more, all round the water's, are refined (default {WATER_MARGIN})")
   p.add_argument("--key", nargs=2, action="append", default=[], metavar=("KEY", "VALUE"),
                  help="a worldspawn key, such as message, sky or fog_far; repeatable")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
@@ -426,25 +486,37 @@ def run(args) -> int:
       raise TerrainError("--water-texture needs --water, the image that says where the water lies")
     if args.water and not args.water_texture:
       raise TerrainError("--water needs a --water-texture")
-    terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base)
-    scale = SCALE if args.texture_scale is None else args.texture_scale
-    water = []
+    spec = None
     if args.water:
-      if not 0 <= args.water_threshold < 1:
-        raise TerrainError("the water's threshold must be from 0 up to 1")
-      runs, w, h = water_runs(args.water, args.water_threshold)
-      water = water_brushes(terrain, water_rectangles(terrain, runs, w, h), args.water_texture,
-                            args.water_texture_scale, args.water_offset, args.water_depth)
+      try:
+        from terrainfu.water import WaterSpec, read_blue
+      except ImportError as e:
+        raise MapError(f"--water needs numpy, scipy and scikit-image: {e}") from e
+      spec = WaterSpec(read_blue(args.water), args.water_threshold, args.water_river_depth, args.water_pond_depth,
+                       args.water_freeboard, args.water_step)
+    terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base, spec,
+                            args.water_refine, args.water_margin)
+    scale = SCALE if args.texture_scale is None else args.texture_scale
+    water = water_brushes(terrain, args.water_texture, args.water_texture_scale) if args.water else []
     entities = terrain_map(terrain, args.texture, scale, args.sky_box, args.wall, args.key, args.texture_span, water)
+    if args.water:
+      brush_budget(entities[0].brushes)
     write_map(entities, args.output)
   except (TerrainError, MapError, OSError) as e:
     print(f"terrainfu brushes: {e}", file=sys.stderr)
     return 1
 
-  heights = [z for row in terrain.zs for z in row]
+  low, high = terrain.bounds()
   print(f"terrainfu brushes: {len(terrain.xs) - 1} x {len(terrain.ys) - 1} cells of about "
         f"{args.size[0] / (len(terrain.xs) - 1):g} x {args.size[1] / (len(terrain.ys) - 1):g} units, "
-        f"{len(entities[0].brushes)} brushes{f' ({len(water)} of them water)' if water else ''}, z {min(heights)} to {max(heights)} over a base at {terrain.base}, "
+        f"{len(entities[0].brushes)} brushes{f' ({len(water)} of them water)' if water else ''}, z {low} to {high} over a base at {terrain.base}, "
         f"block_size {entities[0].keys['block_size']}", file=sys.stderr)
+  if terrain.plan:
+    print(f"terrainfu brushes: {len(terrain.children)} cells refined {args.water_refine} ways for "
+          f"{len(terrain.plan.bodies)} bodies of water, {len(set(terrain.plan.levels))} distinct levels", file=sys.stderr)
+    for n, body in enumerate(terrain.plan.bodies, 1):
+      print(f"terrainfu brushes: water {n}: {'river' if body.river else 'pond'}, {body.area:.0f} square units, "
+            f"{body.length:.0f} long, {body.depth:g} deep, {len(body.reaches)} reaches from {body.levels[0]} "
+            f"to {body.levels[-1]}", file=sys.stderr)
   return 0
 

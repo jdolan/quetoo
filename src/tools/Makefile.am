@@ -19,6 +19,7 @@ EXTRA_DIST = \
 	terrainfu/heights.py \
 	terrainfu/mask.py \
 	terrainfu/terrainmap.py \
+	terrainfu/water.py \
 	test_terrainfu.py \
 	tools-env.sh \
 	matfu.py \

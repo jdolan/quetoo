@@ -7,7 +7,7 @@
   mask     makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
 
 Each subcommand is a module of this package, imported only when it runs, so that `heights` and `brushes`
-need no numpy. `terrainfu SUBCOMMAND --help` says what its options are.
+need no numpy, unless `brushes` is given `--water`. `terrainfu SUBCOMMAND --help` says what its options are.
 """
 
 import argparse
