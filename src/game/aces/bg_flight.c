@@ -1124,6 +1124,56 @@ static PMoveAircraft aircraft[] = {
     },
     .numHitBoxes = 10,
   },
+  {
+    // Nieuport 17, Le Rhone 9J rotary, 82 kW (110 hp), its single Vickers on the cowl. Its mass of
+    // 560 kg (loaded), wing area of 14.75 m^2 and maximum speed of 170 km/h are the published ones; its
+    // climb is that of 2000 m in 5 minutes 30 seconds (6.1 m/s on average) and 3000 m in 9 minutes. Its
+    // stall speed, rates, vne, g limit and fuel are estimates.
+    .name = "nieuport-17",
+    .title = "Nieuport 17",
+    .faction = PM_FACTION_ENTENTE,
+    .mass = 560.f,
+    .wingArea = 14.75f,
+    .bounds = { { { -3.f, -3.f, -1.33f } }, { { 3.f, 3.f, 1.33f } } },
+    .engine = PM_ENGINE_ROTARY,
+    .power = 82.f,
+    .rpm = 1200.f,
+    .rpmMax = 1350.f,
+    .temperatureMin = 130.f,
+    .temperatureMax = 210.f,
+    .fuel = 70.f,
+    .stallSpeed = 20.f,
+    .maxSpeed = 47.2f,
+    .climbRate = 6.f,
+    .climbSpeed = 28.f,
+    .vne = 68.f,
+    .rollRate = 130.f,
+    .pitchRate = 100.f,
+    .yawRate = 50.f,
+    .gLimit = 5.5f,
+    .crashSpeed = 4.f,
+    .wheels = { { 2.236f, 0.f, -1.33f } },
+    .skid = { { -2.239f, 0.f, -.154f } },
+    .propellers = { { "propeller", { { 2.951f, 0.f, .119f } }, 1.f } },
+    .numPropellers = 1,
+    .guns = { { { 2.762f, 0.f, .668f } } },
+    .numGuns = 1,
+    .hitBoxes = {
+      { { { 1.01f, -.27f, -.15f } }, { { 1.95f, .27f, .85f } } },
+      { { { 2.46f, -.47f, -.33f } }, { { 3.05f, .47f, .59f } } },
+      { { { -2.58f, -1.23f, .12f } }, { { -1.67f, 1.23f, .52f } } },
+      { { { -3.05f, -.1f, .2f } }, { { -1.98f, .1f, 1.25f } } },
+      { { { .86f, 2.54f, .85f } }, { { 1.41f, 4.08f, 1.15f } } },
+      { { { .86f, -4.08f, .85f } }, { { 1.41f, -2.54f, 1.15f } } },
+      { { { -2.24f, -.52f, -.45f } }, { { 2.46f, .52f, .78f } } },
+      { { { .72f, -4.08f, -.35f } }, { { 2.5f, 4.08f, 1.13f } } },
+    },
+    .hitZones = {
+      PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ELEVATOR, PM_ZONE_RUDDER,
+      PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
+    },
+    .numHitBoxes = 8,
+  },
 };
 
 /**

@@ -277,6 +277,7 @@ static const CGameEngineSound engineSounds[] = {
     .crossing = 1000.f,
   },
   { .aircraft = "siemens-schuckert-d4", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1800.f, .3f, 1.4f } },
+  { .aircraft = "nieuport-17", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f } },
 };
 
 /**
