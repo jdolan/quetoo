@@ -14,55 +14,44 @@
           "class": "Box",
           "label": {
             "text": {
-              "text": "Calibration"
-            }
-          },
-          "contentView": {
-            "classNames": [
-              "calibration"
-            ],
-            "subviews": [
-              {
-                "identifier": "calibrate",
-                "class": "Button",
-                "title": {
-                  "text": "Calibrate"
-                }
-              },
-              {
-                "identifier": "calibrationHint",
-                "class": "Label",
-                "text": {
-                  "text": "Calibrate if an axis does not reach the ends of its travel."
-                }
-              }
-            ]
-          }
-        },
-        {
-          "class": "Box",
-          "label": {
-            "text": {
               "text": "Axes"
             }
           },
           "contentView": {
-            "identifier": "axes"
-          }
-        },
-        {
-          "class": "Box",
-          "label": {
-            "text": {
-              "text": "Buttons"
-            }
-          },
-          "contentView": {
             "subviews": [
+              {
+                "class": "StackView",
+                "classNames": [
+                  "calibration"
+                ],
+                "subviews": [
+                  {
+                    "identifier": "calibrate",
+                    "class": "Button",
+                    "title": {
+                      "text": "Calibrate"
+                    }
+                  },
+                  {
+                    "identifier": "calibrationHint",
+                    "class": "Label",
+                    "text": {
+                      "text": "Calibrate if an axis does not reach the ends of its travel."
+                    }
+                  }
+                ]
+              },
+              {
+                "identifier": "axes",
+                "class": "StackView",
+                "classNames": [
+                  "axes"
+                ]
+              },
               {
                 "class": "Label",
                 "text": {
-                  "text": "Bind buttons and switches in the other tabs, as you bind keys: they read as Joy 1 Button 1, Pad a, and so on."
+                  "text": "Bind buttons in the other tabs, as you bind keys: Joy 1 Button 1, Pad a."
                 }
               }
             ]
@@ -78,52 +67,60 @@
           "contentView": {
             "subviews": [
               {
-                "class": "Input",
-                "label": {
-                  "text": {
-                    "text": "Enable head tracking"
+                "class": "StackView",
+                "classNames": [
+                  "headTracking"
+                ],
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Enable head tracking"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarCheckbox",
+                      "var": "cl_headTracking"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Lean left and right (X)"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarCheckbox",
+                      "var": "cl_headTrackingX"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Rise and lower (Y)"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarCheckbox",
+                      "var": "cl_headTrackingY"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Lean forward and back (Z)"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarCheckbox",
+                      "var": "cl_headTrackingZ"
+                    }
                   }
-                },
-                "control": {
-                  "class": "CvarCheckbox",
-                  "var": "cl_headTracking"
-                }
-              },
-              {
-                "class": "Input",
-                "label": {
-                  "text": {
-                    "text": "Lean left and right (X)"
-                  }
-                },
-                "control": {
-                  "class": "CvarCheckbox",
-                  "var": "cl_headTrackingX"
-                }
-              },
-              {
-                "class": "Input",
-                "label": {
-                  "text": {
-                    "text": "Rise and lower (Y)"
-                  }
-                },
-                "control": {
-                  "class": "CvarCheckbox",
-                  "var": "cl_headTrackingY"
-                }
-              },
-              {
-                "class": "Input",
-                "label": {
-                  "text": {
-                    "text": "Lean forward and back (Z)"
-                  }
-                },
-                "control": {
-                  "class": "CvarCheckbox",
-                  "var": "cl_headTrackingZ"
-                }
+                ]
               },
               {
                 "class": "Label",

@@ -74,11 +74,24 @@ static void reloadAxes(JoystickViewController *self) {
     $(self->axes, addSubview, (View *) label);
     release(label);
 
+    // two axes to a row, so that a device's eight fit the page without scrolling
+    View *row = NULL;
+
     for (int32_t j = 0; j < info.numAxes; j++) {
+
+      if (j % 2 == 0) {
+        row = (View *) $(alloc(StackView), initWithFrame, NULL);
+        assert(row);
+
+        $(row, addClassName, "axisRow");
+        $(self->axes, addSubview, row);
+        release(row);
+      }
+
       JoystickAxisView *view = $(alloc(JoystickAxisView), initWithAxis, &info, j);
       assert(view);
 
-      $(self->axes, addSubview, (View *) view);
+      $(row, addSubview, (View *) view);
       release(view);
     }
   }

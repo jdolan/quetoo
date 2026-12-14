@@ -2,8 +2,7 @@
   autoresizing-mask: contain | width;
 }
 
-/* The boxes span the tab, and each axis's slider takes the width that its name, function and
-   invert leave */
+/* The boxes span the tab */
 
 .joysticks > .container,
 .joysticks > .container > Box {
@@ -16,23 +15,42 @@
   font-size: 18;
 }
 
-JoystickAxisView {
+/* Two axes to a row. The tab holds 1384 inside its boxes, so each axis takes 680 and the slider
+   takes what its name, value, function and invert leave. The width is fixed, so that a device with
+   an odd number of axes does not stretch its last one across the row. */
+
+.axisRow {
   autoresizing-mask: contain | width;
   axis: horizontal;
+  spacing: 24;
+}
+
+JoystickAxisView {
+  autoresizing-mask: contain;
+  axis: horizontal;
+  max-width: 680;
+  min-width: 680;
   spacing: 12;
 }
 
 JoystickAxisView > .axisName {
-  min-width: 120;
+  min-width: 90;
 }
 
 JoystickAxisView > Slider {
   stretch: true;
 }
 
-/* The calibrate button, and what to do, side by side */
+/* The calibrate button heads the axes, with what to do beside it */
 
 .calibration {
   axis: horizontal;
   spacing: 12;
+}
+
+/* The head tracking switches share a row */
+
+.headTracking {
+  axis: horizontal;
+  spacing: 24;
 }
