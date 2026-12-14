@@ -409,34 +409,6 @@ static void Cg_UpdateBob_Common(const PlayerState *ps) {
 CGameUpdateBobHook Cg_UpdateBob = Cg_UpdateBob_Common;
 
 /**
- * @return The vector `v` rotated by `radians` about the unit `axis`.
- */
-Vec3 Cg_RotateVector(const Vec3 v, const Vec3 axis, float radians) {
-
-  float s, c;
-  SinCosf(radians, &s, &c);
-
-  return Vec3_Add(Vec3_Add(Vec3_Scale(v, c), Vec3_Scale(Vec3_Cross(axis, v), s)),
-                  Vec3_Scale(axis, Vec3_Dot(axis, v) * (1.f - c)));
-}
-
-/**
- * @return The Euler angles of the orthonormal axes, which may pitch and roll through any angle.
- */
-Vec3 Cg_AnglesForAxes(const Vec3 forward, const Vec3 right, const Vec3 up) {
-
-  const float horizontal = sqrtf(forward.x * forward.x + forward.y * forward.y);
-  const float pitch = -Degrees(atan2f(forward.z, horizontal));
-
-  // looking straight up or down, the yaw is the right axis's, and there is no roll
-  if (horizontal < .0001f) {
-    return MakeVec3(pitch, Degrees(atan2f(right.x, -right.y)), 0.f);
-  }
-
-  return MakeVec3(pitch, Degrees(atan2f(forward.y, forward.x)), Degrees(atan2f(-right.z, up.z)));
-}
-
-/**
  * @brief Turns and moves the view by the player's head. The head moves in the view's frame, and
  * then turns within it: it yaws about the view's up, pitches about its turned right, and rolls
  * about its turned forward, so that a head turns as it does in a seat that is itself rolled.
@@ -456,22 +428,22 @@ void Cg_ApplyHeadPose(float unitsPerMetre) {
   cgi.view->origin = Vec3_Fmaf(origin, pose->position.z * unitsPerMetre, up);
 
   const float yaw = Radians(pose->angles.y);
-  forward = Cg_RotateVector(forward, up, yaw);
-  right = Cg_RotateVector(right, up, yaw);
+  forward = Vec3_RotateAxis(forward, up, yaw);
+  right = Vec3_RotateAxis(right, up, yaw);
 
   const float pitch = -Radians(pose->angles.x);
-  forward = Cg_RotateVector(forward, right, pitch);
-  up = Cg_RotateVector(up, right, pitch);
+  forward = Vec3_RotateAxis(forward, right, pitch);
+  up = Vec3_RotateAxis(up, right, pitch);
 
   const float roll = Radians(pose->angles.z);
-  right = Cg_RotateVector(right, forward, roll);
-  up = Cg_RotateVector(up, forward, roll);
+  right = Vec3_RotateAxis(right, forward, roll);
+  up = Vec3_RotateAxis(up, forward, roll);
 
   cgi.view->forward = forward;
   cgi.view->right = right;
   cgi.view->up = up;
 
-  cgi.view->angles = Cg_AnglesForAxes(forward, right, up);
+  cgi.view->angles = Vec3_EulerVectors(forward, right, up);
 }
 
 /**

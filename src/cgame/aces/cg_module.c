@@ -1837,17 +1837,17 @@ static void Cg_LookAbout(void) {
   Vec3 forward = cgi.view->forward, right = cgi.view->right, up = cgi.view->up;
 
   const float yaw = Radians(module.look.y);
-  forward = Cg_RotateVector(forward, up, yaw);
-  right = Cg_RotateVector(right, up, yaw);
+  forward = Vec3_RotateAxis(forward, up, yaw);
+  right = Vec3_RotateAxis(right, up, yaw);
 
   const float pitch = Radians(module.look.x);
-  forward = Cg_RotateVector(forward, right, pitch);
-  up = Cg_RotateVector(up, right, pitch);
+  forward = Vec3_RotateAxis(forward, right, pitch);
+  up = Vec3_RotateAxis(up, right, pitch);
 
   cgi.view->forward = forward;
   cgi.view->right = right;
   cgi.view->up = up;
-  cgi.view->angles = Cg_AnglesForAxes(forward, right, up);
+  cgi.view->angles = Vec3_EulerVectors(forward, right, up);
 }
 
 /**
