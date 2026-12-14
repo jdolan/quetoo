@@ -306,6 +306,12 @@ void R_UpdateLightEntities(const RenderView *view, RenderLight *l, int32_t index
         continue;
       }
 
+      // a light holds fewer casters than a view holds entities
+      if (l->numEntities == lengthof(l->entities)) {
+        Com_Debug(DEBUG_RENDERER, "Light @ %s has too many casters\n", vtos(l->origin));
+        break;
+      }
+
       l->entities[l->numEntities++] = e;
 
       hash = R_HashLightEntity(hash, e);

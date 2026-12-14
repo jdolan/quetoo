@@ -758,7 +758,7 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   $(pass, bindFragmentStorageBuffers, R_STORAGE_BSP_LIGHTS, storage, R_STORAGE_MATERIAL_TOTAL);
   $(pass, bindVertexStorageBuffers, R_STORAGE_BSP_LIGHTS, storage, R_STORAGE_MATERIAL_TOTAL);
 
-  static RenderMeshBlend blended[MAX_ENTITIES];
+  static RenderMeshBlend blended[MAX_VIEW_ENTITIES];
   int32_t numBlended = 0;
 
   const RenderEntity *e = view->entities;

@@ -2125,6 +2125,19 @@ typedef struct RenderEntity {
 #define MAX_LIGHTS (MAX_BSP_LIGHTS + MAX_DYNAMIC_LIGHTS)
 
 /**
+ * @brief Entities per view: the game's, and the client game's own. An aircraft in aces draws as
+ * fifteen to twenty, its body, crew, control surfaces and propeller blades, so 64 of them in a
+ * furball over a map's grass, trees and buildings far outnumber the game's 1024.
+ */
+#define MAX_VIEW_ENTITIES 4096
+
+/**
+ * @brief Shadow-casting entities per light. Each of a view's lights holds its own list, so this
+ * stays small.
+ */
+#define MAX_LIGHT_ENTITIES 1024
+
+/**
  * @brief The maximum number of shadow-caster entity references per frame.
  */
 #define MAX_SHADOW_CASTERS (MAX_ENTITIES * 4)
@@ -2208,7 +2221,7 @@ typedef struct {
   /**
    * @brief The shadow-casting entities intersecting this light.
    */
-  const RenderEntity *entities[MAX_ENTITIES];
+  const RenderEntity *entities[MAX_LIGHT_ENTITIES];
 
   /**
    * @brief The count of intersecting entities.
@@ -2452,7 +2465,7 @@ typedef struct RenderView {
   /**
    * @brief The entities to render for the current frame.
    */
-  RenderEntity entities[MAX_ENTITIES];
+  RenderEntity entities[MAX_VIEW_ENTITIES];
 
   /**
    * @brief The count of entities.

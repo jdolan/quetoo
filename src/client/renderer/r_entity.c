@@ -83,8 +83,8 @@ static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *
     return NULL;
   }
 
-  if (view->numEntities == MAX_ENTITIES) {
-    Com_Warn("MAX_ENTITIES\n");
+  if (view->numEntities == MAX_VIEW_ENTITIES) {
+    Com_Warn("MAX_VIEW_ENTITIES\n");
     return NULL;
   }
 
@@ -144,8 +144,8 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
     dissolve = Clampf((distance - (r_entityDistance->value - band)) / band, 0.f, 1.f);
   }
 
-  if (view->numEntities == MAX_ENTITIES) {
-    Com_Warn("MAX_ENTITIES\n");
+  if (view->numEntities == MAX_VIEW_ENTITIES) {
+    Com_Warn("MAX_VIEW_ENTITIES\n");
     return NULL;
   }
 
