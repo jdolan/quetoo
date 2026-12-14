@@ -158,6 +158,7 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
 
   SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
   info.multisample_state.sample_count = renderSceneSamples;
+  info.depth_stencil_state.compare_op = DEPTH_TEST;
   info.vertex_shader = vertexShader->shader;
   info.fragment_shader = fragmentShader->shader;
 
@@ -484,7 +485,7 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
     $(pass, setViewport, &(SDL_GPUViewport) {
       .x = 0.f, .y = 0.f,
       .w = (float) view->framebuffer->size.w, .h = (float) view->framebuffer->size.h,
-      .min_depth = 0.f, .max_depth = .1f,
+      .min_depth = .9f, .max_depth = 1.f,
     });
   }
 
@@ -757,6 +758,7 @@ void R_InitMeshPipeline(void) {
 
   SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
   info.multisample_state.sample_count = renderSceneSamples;
+  info.depth_stencil_state.compare_op = DEPTH_TEST;
   info.vertex_shader = vertexShader->shader;
   info.fragment_shader = fragmentShader->shader;
 

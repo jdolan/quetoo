@@ -233,6 +233,7 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
 
   SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
   info.multisample_state.sample_count = renderSceneSamples;
+  info.depth_stencil_state.compare_op = DEPTH_TEST;
   info.vertex_shader = vertexShader->shader;
   info.fragment_shader = fragmentShader->shader;
 
@@ -872,6 +873,7 @@ void R_InitBspPipeline(void) {
 
   SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
   info.multisample_state.sample_count = renderSceneSamples;
+  info.depth_stencil_state.compare_op = DEPTH_TEST;
   info.vertex_shader = vertexShader->shader;
   info.fragment_shader = fragmentShader->shader;
 

@@ -463,7 +463,7 @@ static void R_InitSpritePipeline(void) {
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
 
   info.depth_stencil_state = (SDL_GPUDepthStencilState) {
-    .compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
+    .compare_op = DEPTH_TEST,
     .enable_depth_test = true,
     .enable_depth_write = false,
   };

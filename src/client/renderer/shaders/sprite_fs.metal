@@ -73,7 +73,8 @@ struct main0_in
 static inline __attribute__((always_inline))
 float calcDepth(thread const float& z, constant uniformsBlock& _31)
 {
-    return (2.0 * _31.depthRange.x) / ((_31.depthRange.y + _31.depthRange.x) - (z * (_31.depthRange.y - _31.depthRange.x)));
+    float d = (_31.depthRange.x * _31.depthRange.y) / ((z * (_31.depthRange.y - _31.depthRange.x)) + _31.depthRange.x);
+    return (2.0 * d) / (d + _31.depthRange.y);
 }
 
 static inline __attribute__((always_inline))
@@ -94,22 +95,22 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _31 [
     {
         color = mix(color, color * in.inDiffuse, float3(in.inLighting));
     }
-    float _136;
+    float _143;
     if (_31.viewType == 3)
     {
-        _136 = 1.0;
+        _143 = 1.0;
     }
     else
     {
-        _136 = soften(_31, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
+        _143 = soften(_31, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
     }
-    float softness = _136;
+    float softness = _143;
     out.outColor = float4((textureColor * color) * softness, 1.0);
-    float4 _156 = out.outColor;
-    float3 _158 = _156.xyz * (1.0 - in.inFog);
-    out.outColor.x = _158.x;
-    out.outColor.y = _158.y;
-    out.outColor.z = _158.z;
+    float4 _163 = out.outColor;
+    float3 _165 = _163.xyz * (1.0 - in.inFog);
+    out.outColor.x = _165.x;
+    out.outColor.y = _165.y;
+    out.outColor.z = _165.z;
     return out;
 }
 

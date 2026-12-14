@@ -371,14 +371,14 @@ static void R_UpdateSubviewFramebuffer(void) {
       },
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
-        .clearColor = { 1.f, 1.f, 1.f, 1.f },
+        .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f },
         .doubleBuffered = true,
       },
     },
     .numColorTargets = 2,
     .depthAttachment = {
       .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
-      .clearDepth = 1.f
+      .clearDepth = DEPTH_FAR
     },
   });
 }

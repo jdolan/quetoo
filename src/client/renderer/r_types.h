@@ -32,6 +32,16 @@
 #include "collision/cm_bsp.h"
 
 /**
+ * @brief A view's depth is reversed: 1 at its near plane and 0 at its far plane, to which its
+ * depth attachment, and the copy of it that soft particles sample, are cleared; of two fragments,
+ * the nearer is the greater. A float's precision is finest near 0, so this spends it across the
+ * distance, where standard depth pressed everything beyond the near plane against 1: from a
+ * cockpit, its near plane a few centimetres from the eye, a kilometre away resolved to a metre.
+ */
+#define DEPTH_FAR 0.f
+#define DEPTH_TEST SDL_GPU_COMPAREOP_GREATER_OR_EQUAL
+
+/**
  * @brief Media types.
  */
 typedef enum {

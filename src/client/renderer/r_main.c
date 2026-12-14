@@ -174,6 +174,14 @@ void R_UpdateUniforms(const RenderView *view) {
       0.f, 0.f, .5f, 1.f
     });
 
+    // the view's depth is reversed (see DEPTH_FAR); the point lights' shadows keep their own
+    const Mat4 reversedClip = MakeMat4((const float[]) {
+      1.f, 0.f, 0.f, 0.f,
+      0.f, 1.f, 0.f, 0.f,
+      0.f, 0.f, -.5f, 0.f,
+      0.f, 0.f, .5f, 1.f
+    });
+
     out->view = Mat4_LookAt(view->origin, Vec3_Add(view->origin, view->forward), view->up);
 
     Mat4 projection = Mat4_FromFrustum(xmin, xmax, ymin, ymax, nearDistance, MAX_WORLD_DIST);
@@ -183,7 +191,7 @@ void R_UpdateUniforms(const RenderView *view) {
       projection = R_ObliqueProjection(projection, R_ViewClipPlane(view, out->view));
     }
 
-    out->projection3D = Mat4_Concat(clip, projection);
+    out->projection3D = Mat4_Concat(reversedClip, projection);
 
     out->skyProjection = Mat4_FromScale3(MakeVec3(-1.f, 1.f, 1.f));
     out->skyProjection = Mat4_ConcatTranslation(out->skyProjection, Vec3_Negate(view->origin));

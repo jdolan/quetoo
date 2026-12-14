@@ -621,13 +621,14 @@ static void R_InitDecalPipeline(void) {
 
   SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
   info.multisample_state.sample_count = renderSceneSamples;
+  info.depth_stencil_state.compare_op = DEPTH_TEST;
 
   info.depth_stencil_state.enable_depth_write = false;
 
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
   info.rasterizer_state.enable_depth_bias = true;
-  info.rasterizer_state.depth_bias_constant_factor = -1.f;
-  info.rasterizer_state.depth_bias_slope_factor = -1.f;
+  info.rasterizer_state.depth_bias_constant_factor = 1.f;
+  info.rasterizer_state.depth_bias_slope_factor = 1.f;
 
   info.vertex_input_state = (SDL_GPUVertexInputState) {
     .vertex_buffer_descriptions = &(SDL_GPUVertexBufferDescription) {

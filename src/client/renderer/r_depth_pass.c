@@ -86,14 +86,15 @@ void R_InitDepthPass(void) {
 
   SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
   info.multisample_state.sample_count = renderSceneSamples;
+  info.depth_stencil_state.compare_op = DEPTH_TEST;
   info.vertex_shader = vertexShader->shader;
   info.fragment_shader = fragmentShader->shader;
 
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
   info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
   info.rasterizer_state.enable_depth_bias = true;
-  info.rasterizer_state.depth_bias_constant_factor = 8.f;
-  info.rasterizer_state.depth_bias_slope_factor = 8.f;
+  info.rasterizer_state.depth_bias_constant_factor = -8.f;
+  info.rasterizer_state.depth_bias_slope_factor = -8.f;
 
   info.vertex_input_state = (SDL_GPUVertexInputState) {
     .vertex_buffer_descriptions = &(SDL_GPUVertexBufferDescription) {
