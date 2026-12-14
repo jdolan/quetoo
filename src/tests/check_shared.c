@@ -38,6 +38,33 @@ START_TEST(check_Str_HasToken) {
   ck_assert(!Str_HasToken("dm", NULL));
 } END_TEST
 
+START_TEST(check_Str_KeyModifiers) {
+  int32_t mods;
+  char out[32];
+
+  ck_assert_str_eq(Str_ParseKeyModifiers("ctrl+alt+shift+x", &mods), "x");
+  ck_assert_int_eq(mods, KEY_MOD_CTRL | KEY_MOD_ALT | KEY_MOD_SHIFT);
+  Str_FormatKeyModifiers(mods, out, sizeof(out));
+  ck_assert_str_eq(out, "ctrl+alt+shift+");
+
+  // case and order do not matter, and the key keeps its own case
+  ck_assert_str_eq(Str_ParseKeyModifiers("Shift+M", &mods), "M");
+  ck_assert_int_eq(mods, KEY_MOD_SHIFT);
+  ck_assert_str_eq(Str_ParseKeyModifiers("ALT+Shift+F1", &mods), "F1");
+  Str_FormatKeyModifiers(mods, out, sizeof(out));
+  ck_assert_str_eq(out, "alt+shift+");
+
+  // a key whose name has a plus, or that is a plus, is not a modifier
+  ck_assert_str_eq(Str_ParseKeyModifiers("Keypad +", &mods), "Keypad +");
+  ck_assert_int_eq(mods, 0);
+  ck_assert_str_eq(Str_ParseKeyModifiers("shift++", &mods), "+");
+  ck_assert_int_eq(mods, KEY_MOD_SHIFT);
+  ck_assert_str_eq(Str_ParseKeyModifiers("ctrl+", &mods), "");
+  ck_assert_str_eq(Str_ParseKeyModifiers("=", &mods), "=");
+  Str_FormatKeyModifiers(0, out, sizeof(out));
+  ck_assert_str_eq(out, "");
+} END_TEST
+
 START_TEST(check_Parse_Token_overrun) {
 
   Parser parser = Parse_Init("\"abcdefghijklmnop\" next", PARSER_NO_COMMENTS);
@@ -100,6 +127,7 @@ int32_t main(int32_t argc, char **argv) {
   TCase *tcase = tcase_create("check_shared");
   tcase_add_test(tcase, check_Str_HasToken);
   tcase_add_test(tcase, check_InfoString_Get);
+  tcase_add_test(tcase, check_Str_KeyModifiers);
   tcase_add_test(tcase, check_Parse_Token_overrun);
 
   Suite *suite = suite_create("check_shared");

@@ -109,10 +109,30 @@ static bool captureEvent(Control *self, const SDL_Event *event) {
     if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
 
       SDL_Scancode key;
+      SDL_Keymod held;
       if (event->type == SDL_EVENT_KEY_DOWN) {
         key = event->key.scancode;
+        held = event->key.mod;
       } else {
         key = SDL_SCANCODE_MOUSE1 + (event->button.button - 1);
+        held = SDL_GetModState();
+      }
+
+      // a modifier pressed alone binds the modifier, so only the other keys take a chord
+      int32_t mods = 0;
+      switch (key) {
+        case SDL_SCANCODE_LSHIFT:
+        case SDL_SCANCODE_RSHIFT:
+        case SDL_SCANCODE_LCTRL:
+        case SDL_SCANCODE_RCTRL:
+        case SDL_SCANCODE_LALT:
+        case SDL_SCANCODE_RALT:
+          break;
+        default:
+          mods |= (held & SDL_KMOD_SHIFT) ? KEY_MOD_SHIFT : 0;
+          mods |= (held & SDL_KMOD_CTRL) ? KEY_MOD_CTRL : 0;
+          mods |= (held & SDL_KMOD_ALT) ? KEY_MOD_ALT : 0;
+          break;
       }
 
       BindTextView *this = (BindTextView *) self;
@@ -130,7 +150,7 @@ static bool captureEvent(Control *self, const SDL_Event *event) {
             cgi.BindKey(key, NULL);
           }
         } else {
-          cgi.BindKey(key, this->bind);
+          cgi.BindKey(KEY_CHORD(key, mods), this->bind);
         }
 
         if (this->textView.delegate.didEndEditing) {

@@ -398,14 +398,15 @@ static bool Cl_HandleSystemEvent(const SDL_Event *event) {
 
       // for everything other than ESC, check for system-level command binds
 
-      SDL_Scancode key = event->key.scancode;
-      if (cls.keyState.binds[key]) {
+      int32_t mods;
+      const char *bind = Cl_BindForPress(event->key.scancode, &mods);
+      if (bind) {
         Cmd *cmd;
 
-        Cmd_TokenizeString(cls.keyState.binds[key]);
+        Cmd_TokenizeString(bind);
         if ((cmd = Cmd_Get(Cmd_Argv(0)))) {
           if (cmd->flags & CMD_SYSTEM) {
-            Cbuf_AddText(cls.keyState.binds[key]);
+            Cbuf_AddText(bind);
             Cbuf_Execute();
             return true;
           }

@@ -23,16 +23,17 @@
 
 #include "cl_types.h"
 
-const char *Cl_KeyName(SDL_Scancode key);
+const char *Cl_KeyName(SDL_Scancode chord);
 SDL_Scancode Cl_KeyForName(const char *name);
 SDL_Scancode Cl_KeyForBind(SDL_Scancode from, const char *bind);
-void Cl_Bind(SDL_Scancode key, const char *bind);
-void Cl_BindDefault(const char *key, const char *bind);
+void Cl_Bind(SDL_Scancode chord, const char *bind);
+void Cl_BindDefault(const char *chord, const char *bind);
 
 #if defined(__CL_LOCAL_H__)
 
 void Cl_SetKeyDest(ClientKeyDest dest);
 ClientKeyDest Cl_GetKeyDest(void);
+const char *Cl_BindForPress(SDL_Scancode key, int32_t *mods);
 void Cl_KeyEvent(const SDL_Event *event);
 void Cl_UpdateKeyState(const SDL_Event *event);
 void Cl_WriteBindings(File *f);

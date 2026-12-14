@@ -177,6 +177,27 @@ int32_t __attribute__ ((warn_unused_result)) Str_CaseCompare(const char *a, cons
 int32_t __attribute__ ((warn_unused_result)) Str_CaseCompareN(const char *a, const char *b, size_t n);
 
 /**
+ * @brief The modifier keys a key chord may hold. Left and right are one.
+ */
+#define KEY_MOD_SHIFT 0x1
+#define KEY_MOD_CTRL 0x2
+#define KEY_MOD_ALT 0x4
+#define KEY_MOD_MASK (KEY_MOD_SHIFT | KEY_MOD_CTRL | KEY_MOD_ALT)
+
+/**
+ * @brief Parses the modifier prefixes of a chord name, such as `Ctrl+alt+` of `Ctrl+alt+x`.
+ * @param name The chord name. Modifiers match case-insensitively, in any order.
+ * @param mods Receives the `KEY_MOD_*` bits found.
+ * @return The remainder of `name`, which is the key's own name.
+ */
+const char *Str_ParseKeyModifiers(const char *name, int32_t *mods);
+
+/**
+ * @brief Writes the canonical prefix of `mods`, `ctrl+alt+shift+`, to `out`. Empty for none.
+ */
+void Str_FormatKeyModifiers(int32_t mods, char *out, size_t size);
+
+/**
  * @brief Null-safe strdup using malloc. The caller must free() the result.
  * @return A heap copy of `s`, or NULL if `s` is NULL.
  */

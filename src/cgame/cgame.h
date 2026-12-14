@@ -516,20 +516,20 @@ typedef struct {
   SDL_Scancode (*KeyForBind)(SDL_Scancode from, const char *bind);
 
   /**
-   * @return The human readable name of the given `key`.
+   * @return The human readable name of the given `key`, or of a chord such as `shift+m`.
    */
   const char *(*KeyName)(SDL_Scancode key);
 
   /**
    * @brief Binds or unbinds `key`.
-   * @param key The key to bind or unbind.
+   * @param key The key or chord to bind or unbind. See `KEY_CHORD`.
    * @param bind The binding, or `NULL` to unbind.
    */
   void (*BindKey)(SDL_Scancode key, const char *bind);
 
   /**
    * @brief Binds `key` to `bind`, unless the player has bound it already.
-   * @param key The key name, as the `bind` command takes it (e.g. `"left shift"`).
+   * @param key The key or chord name, as the `bind` command takes it (e.g. `"left shift"`, `"shift+m"`).
    * @param bind The binding.
    */
   void (*BindDefault)(const char *key, const char *bind);

@@ -707,6 +707,14 @@ typedef enum {
  */
 #define MAX_KEYS (SDL_SCANCODE_JOY1 + MAX_JOYSTICKS * JOYSTICK_KEYS)
 
+/**
+ * @brief A key chord is a key and the `KEY_MOD_*` modifiers held with it, packed into one value
+ * that is passed where a key is. With no modifiers, a chord is its key.
+ */
+#define KEY_CHORD(key, mods) ((SDL_Scancode) ((key) | ((mods) << 16)))
+#define KEY_CHORD_KEY(chord) ((SDL_Scancode) ((chord) & 0xffff))
+#define KEY_CHORD_MODS(chord) (((chord) >> 16) & KEY_MOD_MASK)
+
 enum {
   SDLK_MOUSE1 = SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_MOUSE1),
   SDLK_MOUSE2 = SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_MOUSE2),
@@ -731,9 +739,10 @@ typedef struct {
   ClientKeyDest dest;
 
   /**
-   * @brief Key binding strings, indexed by `SDL_Scancode`.
+   * @brief Key binding strings, indexed by the `KEY_MOD_*` bits held and then by `SDL_Scancode`.
+   * @remarks `binds[0]` holds the plain binds, which are the fallback for a chord that has none.
    */
-  char *binds[MAX_KEYS];
+  char *binds[KEY_MOD_MASK + 1][MAX_KEYS];
 
   /**
    * @brief True if the key is currently held down.
@@ -744,6 +753,12 @@ typedef struct {
    * @brief True if the key was pressed this frame.
    */
   bool latched[MAX_KEYS];
+
+  /**
+   * @brief The modifiers of the bind that a latched key's press ran, so that its release runs the
+   * same one, whatever has been released since.
+   */
+  uint8_t latchedMods[MAX_KEYS];
 } ClientKeyState;
 
 typedef struct {
