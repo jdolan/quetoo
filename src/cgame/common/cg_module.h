@@ -170,6 +170,16 @@ typedef void (*CGameMoveHook)(PMoveCmd *cmd);
 extern CGameMoveHook Cg_Move;
 
 /**
+ * @brief Sets the buttons that are the game's own, those but attack and the scores, on the command
+ * `Cg_Move` builds. The default sets walk and the grapple's hook, which Quetoo's movement reads.
+ * @details Replaceable. A game whose movement reads none of them gives their bits its own meaning,
+ * and does not defer to previous, which would set them for walking and the hook.
+ */
+typedef void (*CGameEncodeButtonsHook)(PMoveCmd *cmd);
+
+extern CGameEncodeButtonsHook Cg_EncodeButtons;
+
+/**
  * @brief Augments the view angles for the command, which the client has turned
  * by the mouse, before they are written to it as `cgi.client->angles`. It runs
  * every frame, so that the command is predicted as soon as it is begun, where

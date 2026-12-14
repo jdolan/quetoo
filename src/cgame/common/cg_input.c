@@ -341,6 +341,28 @@ void Cg_ExportLook(PMoveCmd *cmd) {
 }
 
 /**
+ * @brief Sets walk and the grapple's hook, which Quetoo's movement reads.
+ */
+static void Cg_EncodeButtons_Common(PMoveCmd *cmd) {
+
+  if (cgameButtons.hook.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    cmd->buttons |= BUTTON_HOOK;
+  }
+
+  if (cg_run->value) {
+    if (cgameButtons.speed.state & BUTTON_STATE_HELD) {
+      cmd->buttons |= BUTTON_WALK;
+    }
+  } else {
+    if (!(cgameButtons.speed.state & BUTTON_STATE_HELD)) {
+      cmd->buttons |= BUTTON_WALK;
+    }
+  }
+}
+
+CGameEncodeButtonsHook Cg_EncodeButtons = Cg_EncodeButtons_Common;
+
+/**
  * @brief Accumulate movement and button interactions for the specified command.
  */
 static void Cg_Move_Common(PMoveCmd *cmd) {
@@ -378,25 +400,13 @@ static void Cg_Move_Common(PMoveCmd *cmd) {
     cgameButtons.hook.state &= ~BUTTON_STATE_DOWN;
   }
 
-  if (cgameButtons.hook.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
-    cmd->buttons |= BUTTON_HOOK;
-  }
+  Cg_EncodeButtons(cmd);
 
   if (cgameButtons.score.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
     cmd->buttons |= BUTTON_SCORE;
   }
 
   cgameButtons.attack.state &= ~BUTTON_STATE_DOWN;
-
-  if (cg_run->value) {
-    if (cgameButtons.speed.state & BUTTON_STATE_HELD) {
-      cmd->buttons |= BUTTON_WALK;
-    }
-  } else {
-    if (!(cgameButtons.speed.state & BUTTON_STATE_HELD)) {
-      cmd->buttons |= BUTTON_WALK;
-    }
-  }
 
   if (Cg_FollowEligible(&cgi.client->frame.ps)) {
     // +forward/+back are otherwise idle whenever the follow camera is active - a chasing
