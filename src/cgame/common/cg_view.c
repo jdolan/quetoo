@@ -619,7 +619,7 @@ static void Cg_UpdateAmbient(void) {
 /**
  * @brief Updates the view's fog from the worldspawn entity definition: `fog_color`, `fog_near`
  * and `fog_far`, `fog_haze`, the elevation in degrees to which it hazes the sky, 8 if unset, and
- * `fog_edge`, the distance over which the world fades into the fog at its horizontal bounds.
+ * `fog_edge`, the distance over which the world fades into the sky at its horizontal bounds.
  */
 static void Cg_UpdateFog(void) {
 

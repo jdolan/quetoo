@@ -123,7 +123,8 @@ void main(void) {
     outColor.rgb *= (fragment.ambient + fragment.diffuse);
     outColor.rgb += fragment.specular;
 
-    outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist, vertex.modelPosition));
+    outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist));
+    outColor.rgb = mix(outColor.rgb, skyColor(vertex.modelPosition), horizonFactor(vertex.modelPosition));
 
   } else {
 
@@ -146,7 +147,7 @@ void main(void) {
     }
 
     // a stage is drawn over the fogged base, so the fog takes its part rather than tinting it
-    outColor.rgb *= 1.0 - fogFactor(fragment.viewDist, vertex.modelPosition);
+    outColor.rgb *= (1.0 - fogFactor(fragment.viewDist)) * (1.0 - horizonFactor(vertex.modelPosition));
   }
 
   if (drawVoxels == 1) {

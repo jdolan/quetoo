@@ -64,6 +64,7 @@ layout (location = 1) in vec3 inModelNormal;
 layout (location = 2) in vec2 inTexcoord;
 layout (location = 3) in vec4 inColor;
 layout (location = 4) in float inFog;
+layout (location = 5) in float inHorizon;
 
 layout (location = 0) out vec4 outColor;
 
@@ -124,4 +125,7 @@ void main(void) {
   outColor = diffuse * inColor;
   outColor.rgb *= light;
   outColor.rgb = mix(outColor.rgb, fogColor.rgb, inFog);
+
+  // near the world's edge, the surface beneath fades into the sky, and the decal with it
+  outColor.a *= 1.0 - inHorizon;
 }

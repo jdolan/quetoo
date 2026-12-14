@@ -93,6 +93,7 @@ struct main0_out
     float2 outTexcoord [[user(locn2)]];
     float4 outColor [[user(locn3)]];
     float outFog [[user(locn4)]];
+    float outHorizon [[user(locn5)]];
     float4 gl_Position [[position, invariant]];
 };
 
@@ -103,9 +104,25 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-float edgeFogFactor(thread const float3& position, constant uniformsBlock& _35)
+float fogFactor(thread const float& dist, constant uniformsBlock& _35)
 {
-    float2 eye = -(transpose(float3x3(_35.view[0].xyz, _35.view[1].xyz, _35.view[2].xyz)) * _35.view[3].xyz).xy;
+    return _35.fogColor.w * smoothstep(_35.fogParams.x, fast::max(_35.fogParams.y, _35.fogParams.x + 1.0), dist);
+}
+
+static inline __attribute__((always_inline))
+float3 viewOrigin(constant uniformsBlock& _35)
+{
+    return -(transpose(float3x3(_35.view[0].xyz, _35.view[1].xyz, _35.view[2].xyz)) * _35.view[3].xyz);
+}
+
+static inline __attribute__((always_inline))
+float horizonFactor(thread const float3& position, constant uniformsBlock& _35)
+{
+    if (_35.fogParams.w <= 0.0)
+    {
+        return 0.0;
+    }
+    float2 eye = viewOrigin(_35).xy;
     float density = 0.0;
     for (int i = 0; i < 16; i++)
     {
@@ -114,50 +131,39 @@ float edgeFogFactor(thread const float3& position, constant uniformsBlock& _35)
         density += (1.0 - smoothstep(0.0, _35.fogParams.w, fast::min(inside.x, inside.y)));
     }
     float depth = (((6.0 * density) / 16.0) * distance(eye, position.xy)) / _35.fogParams.w;
-    return 1.0 - exp(-depth);
+    return _35.fogColor.w * (1.0 - exp(-depth));
 }
 
-static inline __attribute__((always_inline))
-float fogFactor(thread const float& dist, thread const float3& position, constant uniformsBlock& _35)
-{
-    float fog = smoothstep(_35.fogParams.x, fast::max(_35.fogParams.y, _35.fogParams.x + 1.0), dist);
-    if (_35.fogParams.w > 0.0)
-    {
-        float3 param = position;
-        fog = fast::max(fog, edgeFogFactor(param, _35));
-    }
-    return _35.fogColor.w * fog;
-}
-
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _35 [[buffer(0)]], constant localsBlock& _223 [[buffer(1)]], const device decalInstancesBlock& _171 [[buffer(2)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _35 [[buffer(0)]], constant localsBlock& _225 [[buffer(1)]], const device decalInstancesBlock& _173 [[buffer(2)]])
 {
     main0_out out = {};
-    uint _176 = in.inInstance & 16777215u;
+    uint _178 = in.inInstance & 16777215u;
     DecalInstance instance;
-    instance.origin = _171.decalInstances[_176].origin;
-    instance.normal = _171.decalInstances[_176].normal;
-    instance.tangent = _171.decalInstances[_176].tangent;
-    instance.bitangent = _171.decalInstances[_176].bitangent;
-    instance.texcoords = _171.decalInstances[_176].texcoords;
-    instance.color = _171.decalInstances[_176].color;
-    instance.params = _171.decalInstances[_176].params;
+    instance.origin = _173.decalInstances[_178].origin;
+    instance.normal = _173.decalInstances[_178].normal;
+    instance.tangent = _173.decalInstances[_178].tangent;
+    instance.bitangent = _173.decalInstances[_178].bitangent;
+    instance.texcoords = _173.decalInstances[_178].texcoords;
+    instance.color = _173.decalInstances[_178].color;
+    instance.params = _173.decalInstances[_178].params;
     uint age = uint(_35.ticks) - instance.params.x;
     uint lifetime = instance.params.y;
     float4 position = float4(in.inPosition, 1.0);
-    out.outModelPosition = float3((_223.model * position).xyz);
-    out.outModelNormal = fast::normalize(float3((_223.model * float4(instance.normal.xyz, 0.0)).xyz));
+    out.outModelPosition = float3((_225.model * position).xyz);
+    out.outModelNormal = fast::normalize(float3((_225.model * float4(instance.normal.xyz, 0.0)).xyz));
     float3 delta = in.inPosition - instance.origin.xyz;
     float2 st = ((float2(dot(delta, instance.tangent.xyz), dot(delta, instance.bitangent.xyz)) / float2(instance.origin.w)) * 0.5) + float2(0.5);
     out.outTexcoord = mix(instance.texcoords.xy, instance.texcoords.zw, st);
     out.outColor = instance.color;
     out.outColor.w *= (1.0 - fast::clamp(float(age) / float(lifetime), 0.0, 1.0));
-    float4x4 _307 = _35.projection3D * _35.view;
-    float4x4 _310 = _307 * _223.model;
-    float4 _312 = _310 * position;
-    out.gl_Position = _312;
-    float param = length(((_35.view * _223.model) * position).xyz);
+    float4x4 _309 = _35.projection3D * _35.view;
+    float4x4 _312 = _309 * _225.model;
+    float4 _314 = _312 * position;
+    out.gl_Position = _314;
+    float param = length(((_35.view * _225.model) * position).xyz);
+    out.outFog = fogFactor(param, _35);
     float3 param_1 = out.outModelPosition;
-    out.outFog = fogFactor(param, param_1, _35);
+    out.outHorizon = horizonFactor(param_1, _35);
     if ((in.inInstance >> uint(24)) != instance.params.z)
     {
         out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);

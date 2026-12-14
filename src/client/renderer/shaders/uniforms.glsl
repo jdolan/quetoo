@@ -263,57 +263,63 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
   DirectionalLight directionalLights[MAX_DIRECTIONAL_LIGHTS];
 };
 
-#define EDGE_FOG_SAMPLES 16
+/**
+ * @return The eye's position in world space, from the view matrix, which is rigid.
+ */
+vec3 viewOrigin(void) {
+  return -(transpose(mat3(view)) * view[3].xyz);
+}
+
+#define HORIZON_SAMPLES 16
 
 /**
- * @return How much of the edge fog lies between the eye and a point, from 0 to 1. The fog thickens
+ * @return How much of the sky covers a point near the world's edge, from 0 to 1. The sky thickens
  * across a band, fog_edge wide, inside the world's horizontal bounds, and gathers along the line
  * of sight through it, measured across the ground, so that what is near the eye stays clear
- * wherever it is, as does the ground below it, while the world's edge is hidden from anywhere.
- * Crossing the whole band leaves 5% of what lies beyond it.
+ * wherever it is, as does the ground below it, while the world's edge fades into the sky from
+ * anywhere. Crossing the whole band leaves 5% of what lies beyond it.
  * @param position The point, in world space.
  */
-float edgeFogFactor(in vec3 position) {
+float horizonFactor(in vec3 position) {
 
-  const vec2 eye = -(transpose(mat3(view)) * view[3].xyz).xy;
+  if (fogParams.w <= 0.0) {
+    return 0.0;
+  }
+
+  const vec2 eye = viewOrigin().xy;
 
   float density = 0.0;
-  for (int i = 0; i < EDGE_FOG_SAMPLES; i++) {
-    const vec2 p = mix(eye, position.xy, (float(i) + 0.5) / float(EDGE_FOG_SAMPLES));
+  for (int i = 0; i < HORIZON_SAMPLES; i++) {
+    const vec2 p = mix(eye, position.xy, (float(i) + 0.5) / float(HORIZON_SAMPLES));
     const vec2 inside = min(p - fogBounds.xy, fogBounds.zw - p);
     density += 1.0 - smoothstep(0.0, fogParams.w, min(inside.x, inside.y));
   }
 
   // the density averages one half across the band, so that crossing it is an optical depth of 3
-  const float depth = 6.0 * density / float(EDGE_FOG_SAMPLES) * distance(eye, position.xy) / fogParams.w;
+  const float depth = 6.0 * density / float(HORIZON_SAMPLES) * distance(eye, position.xy) / fogParams.w;
 
-  return 1.0 - exp(-depth);
+  return fogColor.a * (1.0 - exp(-depth));
 }
 
 /**
- * @return How much of the fog lies between the eye and a point at the distance, from 0 to 1: the
- * greater of the distance fog, and the edge fog, so that the land meets the hazed sky at the
- * world's horizontal bounds.
- * @param dist The distance from the eye to the point.
- * @param position The point, in world space.
+ * @return How much of the distance fog lies between the eye and a point at the distance, from 0
+ * to 1.
  */
-float fogFactor(in float dist, in vec3 position) {
-
-  float fog = smoothstep(fogParams.x, max(fogParams.y, fogParams.x + 1.0), dist);
-
-  if (fogParams.w > 0.0) {
-    fog = max(fog, edgeFogFactor(position));
-  }
-
-  return fogColor.a * fog;
+float fogFactor(in float dist) {
+  return fogColor.a * smoothstep(fogParams.x, max(fogParams.y, fogParams.x + 1.0), dist);
 }
 
 /**
- * @return How much the fog hazes the sky in the direction: all of it at and below the horizon,
- * and none above the haze's elevation.
+ * @return How much the distance fog hazes the sky in the direction: all of it at and below the
+ * horizon, and none above the haze's elevation. Without distance fog, there is no haze.
  */
 float hazeFactor(in vec3 dir) {
-  return fogColor.a * (1.0 - smoothstep(0.0, max(fogParams.z, 0.001), normalize(dir).z));
+
+  if (fogParams.z <= 0.0) {
+    return 0.0;
+  }
+
+  return fogColor.a * (1.0 - smoothstep(0.0, fogParams.z, normalize(dir).z));
 }
 
 #endif // _UNIFORMS_GLSL_

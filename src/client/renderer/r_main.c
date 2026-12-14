@@ -215,7 +215,7 @@ void R_UpdateUniforms(const RenderView *view) {
     // without distance fog, push its ramp beyond anything that can be seen
     out->fogParams = MakeVec4(distanceFog ? fogNear : MAX_WORLD_DIST * 2.f,
                               distanceFog ? fogFar : MAX_WORLD_DIST * 4.f,
-                              sinf(Radians(view->fogHaze)),
+                              distanceFog ? sinf(Radians(view->fogHaze)) : 0.f,
                               edgeFog ? view->fogEdge : 0.f);
 
     out->fogBounds = edgeFog

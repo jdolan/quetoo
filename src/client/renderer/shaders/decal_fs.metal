@@ -146,6 +146,7 @@ struct main0_in
     float2 inTexcoord [[user(locn2)]];
     float4 inColor [[user(locn3)]];
     float inFog [[user(locn4)]];
+    float inHorizon [[user(locn5)]];
 };
 
 static inline __attribute__((always_inline))
@@ -235,6 +236,7 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _60 [
     out.outColor.x = _362.x;
     out.outColor.y = _362.y;
     out.outColor.z = _362.z;
+    out.outColor.w *= (1.0 - in.inHorizon);
     return out;
 }
 

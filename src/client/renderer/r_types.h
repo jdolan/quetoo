@@ -2362,8 +2362,8 @@ typedef struct RenderView {
   float fogHaze;
 
   /**
-   * @brief The distance, in units, over which the world fades into the fog as it nears its
-   * horizontal bounds, or 0 for no edge fog.
+   * @brief The distance, in units, over which the world fades into the sky behind it as it nears
+   * its horizontal bounds, or 0 for none.
    */
   float fogEdge;
 

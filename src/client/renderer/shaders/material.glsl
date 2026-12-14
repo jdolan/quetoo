@@ -141,6 +141,17 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_VOXEL_OCCLUSION) uniform sa
  */
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_SKY) uniform samplerCube textureSky;
 
+#if defined(FRAGMENT_SHADER)
+/**
+ * @return The sky's color behind a point, along the line of sight from the eye, as the sky is
+ * drawn there: its cubemap is addressed with x mirrored (see skyProjection).
+ */
+vec3 skyColor(in vec3 position) {
+  const vec3 dir = position - viewOrigin();
+  return texture(textureSky, vec3(-dir.x, dir.y, dir.z)).rgb;
+}
+#endif
+
 /**
  * @brief Declares the shared material and stage uniform block.
  * @remarks Field order must stay std140-compatible with RenderMaterialUniforms.
