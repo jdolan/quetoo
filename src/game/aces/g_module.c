@@ -1778,11 +1778,49 @@ static void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *
 }
 
 /**
+ * @brief The speed, in metres per second, under which an aircraft on the ground is at rest.
+ */
+#define G_FINISH_FLIGHT_SPEED 2.f
+
+/**
+ * @brief Answers `finishFlight`: a pilot whose aircraft sits on the ground, at rest or nearly so,
+ * ends their flight and returns to the respawn menu, as a pilot does after a death, but with no
+ * death, no frags and no score lost, and no wreck left. They leave their side as any spectator
+ * does, and choose one again to fly.
+ */
+static void G_FinishFlight(GameClient *cl) {
+
+  if (gameLevel.intermission.time || !cl->entity) {
+    return;
+  }
+
+  if (cl->persistent.spectator || cl->entity->dead) {
+    gi.ClientPrint(cl, PRINT_HIGH, "You are not flying\n");
+    return;
+  }
+
+  if (!(cl->ps.pmState.flags & PMF_ON_GROUND) || Vec3_Length(cl->ps.pmState.velocity) >= G_FINISH_FLIGHT_SPEED) {
+    gi.ClientPrint(cl, PRINT_HIGH, "Land and stop first\n");
+    return;
+  }
+
+  // not voluntary, in the sense G_ClientRespawn means it: that clears the pilot's scores
+  G_ClientSpectate(cl, false);
+
+  gi.BroadcastPrint(PRINT_HIGH, "%s finished their flight\n", cl->persistent.netName);
+}
+
+/**
  * @brief Answers `respawn`, which the respawn menu sends, with the side, the aircraft and the spawn
  * the pilot chose by their user info: a spectator joins their side and spawns, and a dead pilot
  * flies again as soon as their respawn delay allows, as though they had pressed fire then.
  */
 static bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
+
+  if (!Str_CaseCompare(cmd, "finishFlight")) {
+    G_FinishFlight(cl);
+    return true;
+  }
 
   if (Str_CaseCompare(cmd, "respawn")) {
     return previous.HandleClientCommand(cl, cmd);

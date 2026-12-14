@@ -123,6 +123,14 @@ static void Cg_CacheFont(const char *path, const char *family) {
   }
 }
 
+/**
+ * @brief The tail of the `Cg_MainMenuDidLoad` chain: a notification, so it does nothing.
+ */
+static void Cg_MainMenuDidLoad_Common(MainViewController *mainMenu) {
+}
+
+CGameMainMenuDidLoadHook Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Common;
+
 void Cg_InitUi(void) {
 
   // The HUD's faces: M PLUS U for numbers, tabular digits and an unmarked zero; Barlow

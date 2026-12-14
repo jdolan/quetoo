@@ -809,6 +809,17 @@ void Cg_Practice_CheckPause(void) {
 }
 
 /**
+ * @brief Resumes a practice match that the open menu paused.
+ */
+void Cg_Practice_Resume(void) {
+
+  if (module.menuPaused) {
+    cgi.SetCvarInteger("sv_paused", 0);
+    module.menuPaused = false;
+  }
+}
+
+/**
  * @brief Ends this practice match.
  */
 void Cg_Practice_Exit(void) {

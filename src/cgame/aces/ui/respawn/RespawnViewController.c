@@ -306,6 +306,8 @@ static void didClickSpawn(Button *button) {
 
   RespawnViewController *this = button->delegate.self;
 
+  Cg_Practice_Resume();
+
   cgi.Cbuf("respawn\n");
 
   this->requested = true;

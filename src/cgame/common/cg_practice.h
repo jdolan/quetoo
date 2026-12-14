@@ -143,6 +143,13 @@ bool Cg_Practice_PlayNext(void);
  */
 void Cg_Practice_CheckPause(void);
 
+/**
+ * @brief Resumes a practice match that the open menu paused, for a menu that sends the game a
+ * command and stays open or closes with it: a paused server drops a command it does not own.
+ * @remarks A pause that the player made stays.
+ */
+void Cg_Practice_Resume(void);
+
 void Cg_Practice_Retry(void);
 void Cg_Practice_Exit(void);
 #endif

@@ -195,6 +195,8 @@ static void loadView(ViewController *self) {
   $(this->mainView->contentView, addSubview, this->navigationViewController->viewController.view);
 
   $(this, navigateToViewController, _HomeViewController());
+
+  Cg_MainMenuDidLoad(this);
 }
 
 /**

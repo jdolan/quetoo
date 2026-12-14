@@ -25,6 +25,7 @@
 
 #include "CounterView.h"
 #include "AircraftModelView.h"
+#include "MainViewController.h"
 #include "RespawnViewController.h"
 
 /**
@@ -357,6 +358,7 @@ static struct {
   CGameUpdateHeadPoseHook UpdateHeadPose;
   CGameClipClientEntityHook ClipEntity;
   CGameBindKeysHook BindKeys;
+  CGameMainMenuDidLoadHook MainMenuDidLoad;
 } previous;
 
 static bool installed;
@@ -2366,6 +2368,33 @@ static void Cg_BindKeys_Aces(void) {
 }
 
 /**
+ * @brief ButtonDelegate for Finish Flight: asks the game to end the flight, and returns to it, where
+ * the game's answer shows if it refuses. A practice match the menu paused resumes first, or the
+ * paused server would drop the command.
+ */
+static void Cg_FinishFlight_didClick(Button *button) {
+
+  Cg_Practice_Resume();
+
+  cgi.Cbuf("finishFlight\n");
+
+  cgi.SetKeyDest(KEY_GAME);
+}
+
+/**
+ * @brief Offers Finish Flight in the main menu, which a pilot lands and stops to use.
+ */
+static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
+
+  previous.MainMenuDidLoad(mainMenu);
+
+  $(mainMenu, secondaryButton, "Finish Flight", &(const ButtonDelegate) {
+    .didClick = Cg_FinishFlight_didClick,
+    .self = mainMenu
+  });
+}
+
+/**
  * @brief Installs the flight controls, the aircraft, and the cockpit and chase cameras.
  */
 void Cg_Module_Init(void) {
@@ -2450,6 +2479,9 @@ void Cg_Module_Init(void) {
 
     previous.BindKeys = Cg_BindKeys;
     Cg_BindKeys = Cg_BindKeys_Aces;
+
+    previous.MainMenuDidLoad = Cg_MainMenuDidLoad;
+    Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Aces;
   }
 }
 

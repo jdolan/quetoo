@@ -307,6 +307,17 @@ typedef void (*CGameMediaDidLoadHook)(void);
 
 extern CGameMediaDidLoadHook Cg_MediaDidLoad;
 
+typedef struct MainViewController MainViewController;
+
+/**
+ * @brief The main menu loaded its buttons. A feature adds a button of its own to it here, with
+ * `MainViewController::secondaryButton`, which the menu shows while a game is on.
+ * @details Notification; the tail does nothing. Tail in cg_ui.c.
+ */
+typedef void (*CGameMainMenuDidLoadHook)(MainViewController *mainMenu);
+
+extern CGameMainMenuDidLoadHook Cg_MainMenuDidLoad;
+
 /**
  * @brief The view is prepared for this frame, and the scene is about to be
  * populated. Called on the main thread each frame the client is active, with
