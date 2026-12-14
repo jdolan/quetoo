@@ -37,45 +37,12 @@
                         "class": "Input",
                         "label": {
                           "text": {
-                            "text": "Fire"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "+attack"
-                        }
-                      }
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "class": "StackView",
-              "classNames": [
-                "column",
-                "container"
-              ],
-              "subviews": [
-                {
-                  "class": "Box",
-                  "label": {
-                    "text": {
-                      "text": "Select"
-                    }
-                  },
-                  "contentView": {
-                    "subviews": [
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
                             "text": "Guns"
                           }
                         },
                         "control": {
                           "class": "BindTextView",
-                          "bind": "use guns"
+                          "bind": "+attack"
                         }
                       },
                       {
@@ -87,43 +54,19 @@
                         },
                         "control": {
                           "class": "BindTextView",
-                          "bind": "use bombs"
+                          "bind": "+attack2"
                         }
                       },
                       {
                         "class": "Input",
                         "label": {
                           "text": {
-                            "text": "Flare pistol"
+                            "text": "Flares"
                           }
                         },
                         "control": {
                           "class": "BindTextView",
-                          "bind": "use flare pistol"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Next weapon"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "cg_weaponNext"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Previous weapon"
-                          }
-                        },
-                        "control": {
-                          "class": "BindTextView",
-                          "bind": "cg_weaponPrevious"
+                          "bind": "+attack3"
                         }
                       }
                     ]

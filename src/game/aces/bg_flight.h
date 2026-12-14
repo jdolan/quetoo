@@ -143,6 +143,14 @@
 #define PMF_CRASHED (PMF_GAME << 15)
 
 /**
+ * @brief The buttons that release a bomb and fire a flare, one each press, apart from the guns'
+ * trigger and from each other. They take the bits of Quetoo's walk and grapple's hook, which the
+ * flight model does not read.
+ */
+#define BUTTON_ATTACK2 (1 << 1)
+#define BUTTON_ATTACK3 (1 << 2)
+
+/**
  * @brief The button that engages the auto-level: the aircraft works its own stick and rudder to
  * roll its wings level and hold its flight path level, as far as its wing allows short of the
  * stall. The throttle stays the pilot's.

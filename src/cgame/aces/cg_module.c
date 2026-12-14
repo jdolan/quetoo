@@ -374,8 +374,8 @@ static bool installed;
  * mouse has turned the pilot's head, while a stick's axes fly the aircraft; whether the pilot has
  * taken the mixture or the radiator from its automatic setting this flight; how far, in metres
  * along the aircraft's axes, they have moved their seat this flight; whether they have switched
- * the engine's magnetos off; and the blip switch, which a rotary's pilot holds to interrupt its
- * ignition.
+ * the engine's magnetos off; the blip switch, which a rotary's pilot holds to interrupt its
+ * ignition; and the bomb release and the flare pistol's trigger.
  */
 static struct {
   PMoveControls controls;
@@ -392,6 +392,7 @@ static struct {
   Vec3 seat;
   bool engineOff;
   InputButton blip;
+  InputButton attack2, attack3;
 
   /**
    * @brief The respawn menu; when the pilot died, or began to wait to join, or 0 while they fly;
@@ -2466,14 +2467,41 @@ static void Cg_BlipEngine_down_f(void) { cgi.KeyDown(&module.blip); }
 static void Cg_BlipEngine_up_f(void) { cgi.KeyUp(&module.blip); }
 
 /**
+ * @brief Presses and releases the bomb release, and the flare pistol's trigger.
+ */
+static void Cg_Attack2_down_f(void) { cgi.KeyDown(&module.attack2); }
+static void Cg_Attack2_up_f(void) { cgi.KeyUp(&module.attack2); }
+static void Cg_Attack3_down_f(void) { cgi.KeyDown(&module.attack3); }
+static void Cg_Attack3_up_f(void) { cgi.KeyUp(&module.attack3); }
+
+/**
+ * @brief Sets the bomb release and the flare pistol's trigger, in place of Quetoo's walk and hook,
+ * whose bits they take. A press shorter than a command still fires once.
+ */
+static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
+
+  if (module.attack2.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    cmd->buttons |= BUTTON_ATTACK2;
+  }
+  module.attack2.state &= ~BUTTON_STATE_DOWN;
+
+  if (module.attack3.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    cmd->buttons |= BUTTON_ATTACK3;
+  }
+  module.attack3.state &= ~BUTTON_STATE_DOWN;
+}
+
+/**
  * @brief Binds the auto-level, the time scale, the mixture and radiator levers, the seat, the
- * ignition and the blip switch. They are bound before the common binds, which fill only the keys still unbound, so that
+ * ignition, the blip switch, the bombs and the flare pistol. They are bound before the common binds, which fill only the keys still unbound, so that
  * the keys aces gives its own work to, such as Home, are not first taken for walking.
  */
 static void Cg_BindKeys_Aces(void) {
 
   cgi.BindDefault("shift+e", "engineToggle");
   cgi.BindDefault("b", "+blipEngine");
+  cgi.BindDefault("mouse 2", "+attack2");
+  cgi.BindDefault("f", "+attack3");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("[", "timeScaleDown");
   cgi.BindDefault("]", "timeScaleUp");
@@ -2564,6 +2592,10 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("engineToggle", Cg_EngineToggle_f, CMD_CGAME, "Switch the engine's magnetos on or off.");
   cgi.AddCmd("+blipEngine", Cg_BlipEngine_down_f, CMD_CGAME, "Hold a rotary engine's blip switch, which interrupts its ignition while it is held.");
   cgi.AddCmd("-blipEngine", Cg_BlipEngine_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("+attack2", Cg_Attack2_down_f, CMD_CGAME, "Release a bomb, one each press.");
+  cgi.AddCmd("-attack2", Cg_Attack2_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("+attack3", Cg_Attack3_down_f, CMD_CGAME, "Fire a signal flare, one each press.");
+  cgi.AddCmd("-attack3", Cg_Attack3_up_f, CMD_CGAME, NULL);
   cgi.AddCmd("seatUp", Cg_SeatUp_f, CMD_CGAME, "Raise the pilot's seat, for this flight.");
   cgi.AddCmd("seatDown", Cg_SeatDown_f, CMD_CGAME, "Lower the pilot's seat, for this flight.");
   cgi.AddCmd("seatForward", Cg_SeatForward_f, CMD_CGAME, "Move the pilot's seat forward, for this flight.");
@@ -2581,6 +2613,8 @@ void Cg_Module_Init(void) {
 
     previous.Move = Cg_Move;
     Cg_Move = Cg_Move_Aces;
+
+    Cg_EncodeButtons = Cg_EncodeButtons_Aces;
 
     previous.AddEntity = Cg_AddEntity;
     Cg_AddEntity = Cg_AddEntity_Aces;

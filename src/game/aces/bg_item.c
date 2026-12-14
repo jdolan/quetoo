@@ -547,38 +547,6 @@ const GameItemDef gameItemDefs[] = {
   },
 
   {
-    .classname = "weapon_flare_pistol",
-    .pickupSound = "weapons/common/pickup.wav",
-    .model = "models/weapons/blaster/tris.obj",
-    .icon = "pics/blaster",
-    .name = "Flare Pistol",
-    .quantity = 1,
-    .ammo = AMMO_FLARES,
-    .type = ITEM_TYPE_WEAPON,
-    .tag = WEAPON_FLARE_PISTOL,
-    .effectColor = { { 0.9f, 0.2f, 0.1f, 1.f } },
-    .flags = WF_PROJECTILE | WF_SHORT_RANGE,
-    .priority = 0.05,
-    .precaches = ""
-  },
-
-  {
-    .classname = "weapon_bombs",
-    .pickupSound = "weapons/common/pickup.wav",
-    .model = "models/weapons/grenadelauncher/tris.obj",
-    .icon = "pics/grenadelauncher",
-    .name = "Bombs",
-    .quantity = 1,
-    .ammo = AMMO_BOMBS,
-    .type = ITEM_TYPE_WEAPON,
-    .tag = WEAPON_BOMBS,
-    .effectColor = { { 0.3f, 0.3f, 0.3f, 1.f } },
-    .flags = WF_PROJECTILE | WF_EXPLOSIVE,
-    .priority = 0.10,
-    .precaches = ""
-  },
-
-  {
     .classname = "ammo_shells",
     .pickupSound = "ammo/common/pickup.wav",
     .model = "models/ammo/shells/tris.md3",

@@ -53,8 +53,7 @@ static void setDelegate(View *view, ident data) {
 
 /**
  * @brief Adds a tab of binds and cvars, which a JSON layout describes, to the tab view. Such a tab
- * needs no code of its own: a command added to aces, such as the planned `+attack2` and
- * `+attack3`, is a row in its tab's JSON.
+ * needs no code of its own: a command added to aces is a row in its tab's JSON.
  */
 static void addTab(TabViewController *tabViewController, const char *name) {
 

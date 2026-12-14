@@ -184,6 +184,11 @@ typedef struct {
    * @brief Whether the pilot, dead, asked to fly again, from the respawn menu, as soon as they may.
    */
   bool respawn;
+
+  /**
+   * @brief When the pilot may next fire a flare, and release a bomb.
+   */
+  uint32_t flareTime, bombTime;
 } GameAircraftState;
 
 static GameAircraftState aircraft[MAX_CLIENTS];
@@ -436,6 +441,7 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   G_ClientUserInfoChanged(cl, userInfo);
   free(userInfo);
   s->respawn = false;
+  s->flareTime = s->bombTime = 0;
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
@@ -773,8 +779,12 @@ static int32_t G_LostSurfaces(const GameAircraftState *s) {
          (s->rudder <= 0.f ? PM_LOST_RUDDER : 0);
 }
 
+static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s);
+static void G_DropBomb(GameClient *cl, GameAircraftState *s);
+
 /**
- * @brief Runs the client's aircraft for the command they flew, and kills a pilot who crashed it.
+ * @brief Runs the client's aircraft for the command they flew, fires the flares and drops the bombs
+ * it was asked to, and kills a pilot who crashed it.
  */
 static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
@@ -794,6 +804,9 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   G_RunEngine(cl, s, &controls, Pm_Ignition(Pm_Aircraft(s->index), cmd->buttons), dt);
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
+
+  G_FireFlarePistol(cl, s);
+  G_DropBomb(cl, s);
 
   // what was flown, not what was commanded: the auto-level and the pilot's wounds changed it
   const PMoveControls flown = Pm_FlownControls();
@@ -1194,16 +1207,22 @@ static void G_FlareThink(GameEntity *ent) {
 }
 
 /**
- * @brief Fires a signal flare up and ahead of the cockpit, one each press of the trigger. It burns
- * as it arcs, and falls.
+ * @brief Fires a signal flare up and ahead of the cockpit, one each press of its trigger, whatever
+ * the guns are doing. It burns as it arcs, and falls.
  */
-static void G_FireFlarePistol(GameClient *cl) {
+static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s) {
 
-  if (!(cl->latchedButtons & BUTTON_ATTACK) || !G_FireWeapon(cl)) {
+  if (!(cl->latchedButtons & BUTTON_ATTACK3)) {
     return;
   }
 
-  const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
+  cl->latchedButtons &= ~BUTTON_ATTACK3;
+
+  if (s->flareTime > gameLevel.time || cl->inventory[AMMO_FLARES] < 1) {
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
 
   Vec3 forward, up;
   Vec3_Vectors(cl->angles, &forward, NULL, &up);
@@ -1221,7 +1240,9 @@ static void G_FireFlarePistol(GameClient *cl) {
 
   gi.LinkEntity(flare);
 
-  G_WeaponFired(cl, G_FLARE_INTERVAL, 1);
+  cl->inventory[AMMO_FLARES]--;
+  cl->spawnProtectionTime = 0;
+  s->flareTime = gameLevel.time + G_FLARE_INTERVAL;
 }
 
 /**
@@ -1259,12 +1280,18 @@ static void G_BombThink(GameEntity *ent) {
 }
 
 /**
- * @brief Drops a bomb from beneath the fuselage, one each press of the trigger. It falls with the
- * aircraft's speed, and bursts on what it strikes.
+ * @brief Drops a bomb from beneath the fuselage, one each press of its release, whatever the guns
+ * are doing. It falls with the aircraft's speed, and bursts on what it strikes.
  */
-static void G_DropBomb(GameClient *cl) {
+static void G_DropBomb(GameClient *cl, GameAircraftState *s) {
 
-  if (!(cl->latchedButtons & BUTTON_ATTACK) || !G_FireWeapon(cl)) {
+  if (!(cl->latchedButtons & BUTTON_ATTACK2)) {
+    return;
+  }
+
+  cl->latchedButtons &= ~BUTTON_ATTACK2;
+
+  if (s->bombTime > gameLevel.time || cl->inventory[AMMO_BOMBS] < 1) {
     return;
   }
 
@@ -1283,24 +1310,21 @@ static void G_DropBomb(GameClient *cl) {
 
   gi.LinkEntity(bomb);
 
-  G_WeaponFired(cl, G_BOMB_INTERVAL, 1);
+  cl->inventory[AMMO_BOMBS]--;
+  cl->spawnProtectionTime = 0;
+  s->bombTime = gameLevel.time + G_BOMB_INTERVAL;
 }
 
 /**
- * @brief The aircraft's weapons are used as any is, fire by their own means, and are not dropped.
- * Every other item is the common one.
+ * @brief The guns are used as any weapon is, fire by their own means, and are not dropped. The
+ * flares and the bombs are no weapons to change to: they fire by buttons of their own, with the
+ * guns. Every other item is the common one.
  */
 static void G_InitItem_Aces(GameItem *it) {
 
   switch (it->def.tag) {
     case WEAPON_GUNS:
       it->Think = G_FireGuns;
-      break;
-    case WEAPON_FLARE_PISTOL:
-      it->Think = G_FireFlarePistol;
-      break;
-    case WEAPON_BOMBS:
-      it->Think = G_DropBomb;
       break;
     default:
       previous.InitItem(it);
@@ -1320,9 +1344,7 @@ static void G_InitInventory_Aces(GameClient *cl) {
 
   cl->inventory[WEAPON_GUNS] = 1;
   cl->inventory[AMMO_BULLETS] = G_GUN_BULLETS * a->numGuns;
-  cl->inventory[WEAPON_FLARE_PISTOL] = 1;
   cl->inventory[AMMO_FLARES] = G_FLARES;
-  cl->inventory[WEAPON_BOMBS] = 1;
   cl->inventory[AMMO_BOMBS] = G_BOMBS;
   cl->inventory[AMMO_FUEL] = (int16_t) lroundf(a->fuel * 10.f);
 
