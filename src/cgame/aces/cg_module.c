@@ -33,8 +33,9 @@
  * the mouse is its stick, the movement keys its throttle and rudder, and the camera chases it. An
  * axis bound to `pitch`, `roll`, `yaw`, `throttle`, `radiator`, `mixture` or `flaps`, such as a
  * flight stick's, sets that control instead; with both `pitch` and `roll` bound, the mouse turns the
- * pilot's head, to look about. Unbound, the mixture follows the altitude, the radiator
- * keeps the engine at its best temperature, and the flaps stay up.
+ * pilot's head, to look about. Unbound, the mixture follows the altitude and the radiator keeps
+ * the engine at its best temperature, until the pilot moves either with its keys, and the flaps
+ * stay up.
  */
 
 /**
@@ -298,6 +299,14 @@ static float bombScale;
 #define CG_LOOK_PITCH 80.f
 
 /**
+ * @brief How far, from 0 to 1, a press of its key moves the mixture or the radiator; and how far, in
+ * metres, a press moves the pilot's seat, and the furthest it moves from where the model seats them.
+ */
+#define CG_LEVER_STEP .1f
+#define CG_SEAT_STEP .02f
+#define CG_SEAT_RANGE .5f
+
+/**
  * @brief The near clipping distance, in metres, from the cockpit. The windscreen, the guns' butts
  * and the coaming are within a hand's breadth of the pilot's eye, and nearer as head tracking leans
  * him forward, so it is short. Depth is resolved to about a centimetre at 100 m, and a metre at
@@ -334,8 +343,10 @@ static bool installed;
  * the pilot has engaged the auto-level; the angles last written to the client, from which the
  * mouse moved since; the intentions last written to the command, which the keys add to; our
  * aircraft's attitude, as last predicted; where our aircraft is, and its attitude, as the camera
- * was placed from it this frame, where it is drawn; and how far, in degrees of pitch and yaw, the
- * mouse has turned the pilot's head, while a stick's axes fly the aircraft.
+ * was placed from it this frame, where it is drawn; how far, in degrees of pitch and yaw, the
+ * mouse has turned the pilot's head, while a stick's axes fly the aircraft; whether the pilot has
+ * taken the mixture or the radiator from its automatic setting this flight; and how far, in metres
+ * along the aircraft's axes, they have moved their seat this flight.
  */
 static struct {
   PMoveControls controls;
@@ -348,6 +359,8 @@ static struct {
   PMoveControls flown;
   Vec3 origin, attitude;
   Vec3 look;
+  bool manualMixture, manualRadiator;
+  Vec3 seat;
 
   /**
    * @brief The respawn menu; when the pilot died, or began to wait to join, or 0 while they fly;
@@ -387,7 +400,8 @@ static bool Cg_HasControls(void) {
 /**
  * @brief Sets the radiator, the mixture and the flaps, by the axes bound to them, or else for the
  * pilot: the mixture to the altitude's, the radiator to hold the engine in the middle of its range,
- * and the flaps up. A bound axis that does not have the controls holds its lever where it is.
+ * and the flaps up. A bound axis that does not have the controls holds its lever where it is, as
+ * does a lever the pilot has moved with its keys this flight.
  */
 static void Cg_SetLevers(PMoveControls *controls) {
 
@@ -401,7 +415,7 @@ static void Cg_SetLevers(PMoveControls *controls) {
     if (hasControls) {
       controls->mixture = Clampf(analog->value[ANALOG_MIXTURE], 0.f, 1.f);
     }
-  } else {
+  } else if (!module.manualMixture) {
     controls->mixture = Pm_IdealMixture(cgi.client->predictedState.view.origin.z);
   }
 
@@ -409,7 +423,7 @@ static void Cg_SetLevers(PMoveControls *controls) {
     if (hasControls) {
       controls->radiator = Clampf(analog->value[ANALOG_RADIATOR], 0.f, 1.f);
     }
-  } else {
+  } else if (!module.manualRadiator) {
     const float temperature = ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f;
     const float middle = .5f * (a->temperatureMin + a->temperatureMax);
     controls->radiator = Clampf(.5f + 2.f * (temperature - middle) / (a->temperatureMax - a->temperatureMin), 0.f, 1.f);
@@ -452,6 +466,8 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
   if (!Cg_IsFlying()) {
     module.flying = false;
     module.look = Vec3_Zero();
+    module.manualMixture = module.manualRadiator = false;
+    module.seat = Vec3_Zero();
     return;
   }
 
@@ -1865,7 +1881,7 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
     cgi.client->thirdPerson = false;
 
     const RenderModel *model = aircraftModels[Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1)];
-    const Vec3 eye = model ? model->mesh->eye : Vec3_Zero();
+    const Vec3 eye = Vec3_Add(model ? model->mesh->eye : Vec3_Zero(), module.seat);
 
     Vec3 origin = Vec3_Fmaf(module.origin, eye.x, cgi.view->forward);
     origin = Vec3_Fmaf(origin, -eye.y, cgi.view->right);
@@ -2152,7 +2168,87 @@ static void Cg_AutoLevel_f(void) {
 }
 
 /**
- * @brief Binds the auto-level, after the common binds.
+ * @brief Moves a lever by the delta, taking it from its automatic setting for the rest of the flight.
+ */
+static void Cg_MoveLever(float *lever, bool *manual, float delta, const char *name) {
+
+  *manual = true;
+  *lever = Clampf(*lever + delta, 0.f, 1.f);
+
+  cgi.Print("%s %d%%\n", name, (int32_t) lroundf(*lever * 100.f));
+}
+
+/**
+ * @brief Richens the mixture.
+ */
+static void Cg_MixtureUp_f(void) {
+  Cg_MoveLever(&module.controls.mixture, &module.manualMixture, CG_LEVER_STEP, "Mixture");
+}
+
+/**
+ * @brief Leans the mixture.
+ */
+static void Cg_MixtureDown_f(void) {
+  Cg_MoveLever(&module.controls.mixture, &module.manualMixture, -CG_LEVER_STEP, "Mixture");
+}
+
+/**
+ * @brief Opens the radiator.
+ */
+static void Cg_RadiatorUp_f(void) {
+  Cg_MoveLever(&module.controls.radiator, &module.manualRadiator, CG_LEVER_STEP, "Radiator");
+}
+
+/**
+ * @brief Closes the radiator.
+ */
+static void Cg_RadiatorDown_f(void) {
+  Cg_MoveLever(&module.controls.radiator, &module.manualRadiator, -CG_LEVER_STEP, "Radiator");
+}
+
+/**
+ * @brief Moves the mixture up, or with Shift held, the radiator: two levers on one pair of keys, as
+ * Shift promotes the talk key to the team channel.
+ */
+static void Cg_LeverUp_f(void) {
+  if (SDL_GetModState() & SDL_KMOD_SHIFT) {
+    Cg_RadiatorUp_f();
+  } else {
+    Cg_MixtureUp_f();
+  }
+}
+
+/**
+ * @brief Moves the mixture down, or with Shift held, the radiator.
+ */
+static void Cg_LeverDown_f(void) {
+  if (SDL_GetModState() & SDL_KMOD_SHIFT) {
+    Cg_RadiatorDown_f();
+  } else {
+    Cg_MixtureDown_f();
+  }
+}
+
+/**
+ * @brief Moves the pilot's seat by the step along the aircraft's axes, as far as CG_SEAT_RANGE from
+ * where the model seats them.
+ */
+static void Cg_MoveSeat(const Vec3 step) {
+
+  module.seat = Vec3_Clamp(Vec3_Add(module.seat, step), Vec3_Scale(Vec3_One(), -CG_SEAT_RANGE), Vec3_Scale(Vec3_One(), CG_SEAT_RANGE));
+
+  cgi.Print("Seat %+.2f %+.2f %+.2f m\n", module.seat.x, module.seat.y, module.seat.z);
+}
+
+static void Cg_SeatUp_f(void) { Cg_MoveSeat(MakeVec3(0.f, 0.f, CG_SEAT_STEP)); }
+static void Cg_SeatDown_f(void) { Cg_MoveSeat(MakeVec3(0.f, 0.f, -CG_SEAT_STEP)); }
+static void Cg_SeatForward_f(void) { Cg_MoveSeat(MakeVec3(CG_SEAT_STEP, 0.f, 0.f)); }
+static void Cg_SeatBack_f(void) { Cg_MoveSeat(MakeVec3(-CG_SEAT_STEP, 0.f, 0.f)); }
+static void Cg_SeatLeft_f(void) { Cg_MoveSeat(MakeVec3(0.f, CG_SEAT_STEP, 0.f)); }
+static void Cg_SeatRight_f(void) { Cg_MoveSeat(MakeVec3(0.f, -CG_SEAT_STEP, 0.f)); }
+
+/**
+ * @brief Binds the auto-level, the time scale, the levers and the seat, after the common binds.
  */
 static void Cg_BindKeys_Aces(void) {
 
@@ -2161,6 +2257,12 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("[", "timeScaleDown");
   cgi.BindDefault("]", "timeScaleUp");
+  cgi.BindDefault("=", "leverUp");
+  cgi.BindDefault("-", "leverDown");
+  cgi.BindDefault("PageUp", "seatUp");
+  cgi.BindDefault("PageDown", "seatDown");
+  cgi.BindDefault("Home", "seatForward");
+  cgi.BindDefault("End", "seatBack");
 }
 
 /**
@@ -2186,6 +2288,18 @@ void Cg_Module_Init(void) {
   cg_spawn = cgi.AddCvar("spawn", "any", CVAR_USER_INFO | CVAR_ARCHIVE, "Where to spawn in team play: the name of one of your side's aerodromes, to start on its field, air, to start in the air, or any, anywhere your side spawns.");
 
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
+  cgi.AddCmd("mixtureUp", Cg_MixtureUp_f, CMD_CGAME, "Richen the mixture, taking it from the automatic for this flight.");
+  cgi.AddCmd("mixtureDown", Cg_MixtureDown_f, CMD_CGAME, "Lean the mixture, taking it from the automatic for this flight.");
+  cgi.AddCmd("radiatorUp", Cg_RadiatorUp_f, CMD_CGAME, "Open the radiator, taking it from the automatic for this flight.");
+  cgi.AddCmd("radiatorDown", Cg_RadiatorDown_f, CMD_CGAME, "Close the radiator, taking it from the automatic for this flight.");
+  cgi.AddCmd("leverUp", Cg_LeverUp_f, CMD_CGAME, "Richen the mixture, or with Shift held, open the radiator.");
+  cgi.AddCmd("leverDown", Cg_LeverDown_f, CMD_CGAME, "Lean the mixture, or with Shift held, close the radiator.");
+  cgi.AddCmd("seatUp", Cg_SeatUp_f, CMD_CGAME, "Raise the pilot's seat, for this flight.");
+  cgi.AddCmd("seatDown", Cg_SeatDown_f, CMD_CGAME, "Lower the pilot's seat, for this flight.");
+  cgi.AddCmd("seatForward", Cg_SeatForward_f, CMD_CGAME, "Move the pilot's seat forward, for this flight.");
+  cgi.AddCmd("seatBack", Cg_SeatBack_f, CMD_CGAME, "Move the pilot's seat back, for this flight.");
+  cgi.AddCmd("seatLeft", Cg_SeatLeft_f, CMD_CGAME, "Move the pilot's seat left, for this flight.");
+  cgi.AddCmd("seatRight", Cg_SeatRight_f, CMD_CGAME, "Move the pilot's seat right, for this flight.");
 
   // Cg_Init runs each time the client game loads, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.
