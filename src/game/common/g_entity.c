@@ -730,7 +730,7 @@ int32_t G_worldspawn_MusicShuffle(const ident a, const ident b) {
 static void G_worldspawn_EnumerateMusic(const char *path, void *data) {
   Vector *tracks = (Vector *) data;
   char name[MAX_QPATH];
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
   if (Str_Compare(name, "gtdstudio-explore") == 0) {
     return;
   }

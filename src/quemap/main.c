@@ -350,16 +350,16 @@ int32_t main(int32_t argc, char **argv) {
   }
 
   // resolve the base name, used for all output files
-  StripExtension(Basename(filename), mapBase);
+  StripExtension(Basename(filename), mapBase, sizeof(mapBase));
 
-  StripExtension(filename, mapName);
+  StripExtension(filename, mapName, sizeof(mapName));
   Str_Append(mapName, ".map", sizeof(mapName));
 
   if (!Fs_Exists(mapName)) {
     Str_Format(mapName, sizeof(mapName), "maps/%s.map", mapBase);
   }
 
-  StripExtension(filename, bspName);
+  StripExtension(filename, bspName, sizeof(bspName));
   Str_Append(bspName, ".bsp", sizeof(bspName));
 
   if (!Fs_Exists(bspName)) {

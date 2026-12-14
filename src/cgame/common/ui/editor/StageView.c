@@ -444,7 +444,7 @@ static void completionsForStageTexture_enumerate(const char *path, void *data) {
       return;
     }
 
-    StripExtension(name, completion);
+    StripExtension(name, completion, sizeof(completion));
 
     const char *suffixes[] = { "_norm", "_spec", "_tint" };
     for (size_t i = 0; i < lengthof(suffixes); i++) {

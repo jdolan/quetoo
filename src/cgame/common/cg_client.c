@@ -475,7 +475,7 @@ static void Cg_SkinAutocomplete_SkinEnumerate(const char *path, void *data) {
   const CGameSkinAutocomplete *autocomplete = (CGameSkinAutocomplete *) data;
 
   char name[MAX_QPATH];
-  StripExtension(path + strlen("players/"), name);
+  StripExtension(path + strlen("players/"), name, sizeof(name));
 
   if (!Str_CaseCompareN(name, autocomplete->partial, strlen(autocomplete->partial))) {
     cgi.AutocompleteMatch(autocomplete->matches, name, NULL);

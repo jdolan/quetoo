@@ -601,7 +601,7 @@ static void Fs_CompleteFile_enumerate(const char *path, void *data) {
   List *matches = data;
 
   char name[MAX_OS_PATH];
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
 
   Con_AutocompleteMatch(matches, name, NULL);
 }

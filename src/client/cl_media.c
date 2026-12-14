@@ -109,7 +109,7 @@ static void Cl_Mapshots_enumerate(const char *path, void *data) {
 List *Cl_Mapshots(const char *mapname) {
 
   char map[MAX_QPATH];
-  StripExtension(mapname, map);
+  StripExtension(mapname, map, sizeof(map));
 
   List *list = $(alloc(List), init);
   list->destroy = free;

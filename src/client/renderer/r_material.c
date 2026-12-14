@@ -654,7 +654,7 @@ RenderMaterial *R_FindMaterial(const char *name, AssetContext context) {
   char key[MAX_QPATH];
   char basename[MAX_QPATH];
   
-  StripExtension(name, basename);
+  StripExtension(name, basename, sizeof(basename));
   Material_Path(basename, key, sizeof(key), context);
 
   return (RenderMaterial *) R_FindMedia(key, R_MEDIA_MATERIAL);

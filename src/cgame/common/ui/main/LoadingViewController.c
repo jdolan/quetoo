@@ -90,7 +90,7 @@ static const char *resolveMapTitle(void) {
   }
 
   char name[MAX_STRING_CHARS];
-  StripExtension(Basename(cgi.ConfigString(CS_BSP)), name);
+  StripExtension(Basename(cgi.ConfigString(CS_BSP)), name, sizeof(name));
 
   return va("%s", name);
 }

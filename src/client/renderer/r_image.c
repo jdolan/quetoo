@@ -320,7 +320,7 @@ RenderImage *R_LoadImage(const char *name, RenderImageType type) {
     Com_Error(ERROR_DROP, "NULL name\n");
   }
 
-  StripExtension(name, key);
+  StripExtension(name, key, sizeof(key));
 
   image = (RenderImage *) R_FindMedia(key, R_MEDIA_IMAGE);
   if (image) {

@@ -42,7 +42,7 @@ const char *DemoListItemName(const DemoListItemInfo *info) {
   }
 
   char map[MAX_QPATH];
-  StripExtension(Basename(info->map), map);
+  StripExtension(Basename(info->map), map, sizeof(map));
 
   return va("%s", map);
 }

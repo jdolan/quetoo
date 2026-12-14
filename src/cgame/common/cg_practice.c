@@ -301,7 +301,7 @@ static bool Cg_Practice_OffersChoice(bool teams) {
 static void Cg_Practice_LoadLadders_enumerate(const char *path, void *data) {
 
   char name[MAX_QPATH];
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
 
   const char *prefix = "practice-";
   if (strncmp(name, prefix, strlen(prefix)) || !name[strlen(prefix)]) {
@@ -620,7 +620,7 @@ const CGamePracticeEntry *Cg_Practice_Current(void) {
   }
 
   char name[MAX_QPATH];
-  StripExtension(Basename(cgi.ConfigString(CS_BSP)), name);
+  StripExtension(Basename(cgi.ConfigString(CS_BSP)), name, sizeof(name));
 
   const CGamePracticeEntry *entry = &module.ladder[index];
   return Str_Compare(entry->name, name) ? NULL : entry;

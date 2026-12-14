@@ -84,7 +84,7 @@ static bool S_LoadMusicFile(const char *name, SF_INFO *info, SNDFILE **snd, File
 
   *snd = NULL;
 
-  StripExtension(name, path);
+  StripExtension(name, path, sizeof(path));
   Str_Format(path, sizeof(path), "music/%s.ogg", name);
 
   if ((*file = Fs_OpenRead(path)) != NULL) {
@@ -142,7 +142,7 @@ SoundMusic *S_LoadMusic(const char *name) {
   char key[MAX_QPATH];
   SoundMusic *music = NULL;
 
-  StripExtension(name, key);
+  StripExtension(name, key, sizeof(key));
 
   if (!(music = (SoundMusic *) S_FindMedia(key, S_MEDIA_MUSIC))) {
     SF_INFO info;

@@ -146,7 +146,7 @@ static void createServer(Button *button) {
         const MapListItemInfo *info = (MapListItemInfo *) $(selectedMaps, get, i);
 
         char name[MAX_QPATH];
-        StripExtension(Basename(info->mapname), name);
+        StripExtension(Basename(info->mapname), name, sizeof(name));
 
         if (ai->length) {
           $(string, appendFormat, "{\n\tname %s\n\tai \"%s\"\n}\n", name, ai->chars);

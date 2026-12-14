@@ -127,7 +127,7 @@ void Cl_CheckOrDownloadFile(const char *filename) {
 
   // write to a temp file, then rename
   char tempname[MAX_OS_PATH];
-  StripExtension(filename, tempname);
+  StripExtension(filename, tempname, sizeof(tempname));
   Str_Append(tempname, ".tmp", sizeof(tempname));
 
   File *file = Fs_OpenWrite(tempname);

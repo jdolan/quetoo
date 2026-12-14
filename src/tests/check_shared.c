@@ -153,6 +153,42 @@ START_TEST(check_InfoString_Get) {
 } END_TEST
 
 /**
+ * @brief A path is copied without its extension, and one too long for the buffer is cut short to fit
+ * rather than written past it: a map once named three models in one key, 122 characters, and its
+ * client's stack was smashed loading them.
+ */
+START_TEST(check_StripExtension) {
+
+  char out[MAX_QPATH];
+
+  StripExtension("models/mapobjects/grass/grass1/grass1.obj", out, sizeof(out));
+  ck_assert_str_eq(out, "models/mapobjects/grass/grass1/grass1");
+
+  StripExtension("maps/edge", out, sizeof(out));
+  ck_assert_str_eq(out, "maps/edge");
+
+  char same[] = "maps/edge.bsp";
+  StripExtension(same, same, sizeof(same));
+  ck_assert_str_eq(same, "maps/edge");
+
+  struct {
+    char out[16];
+    char guard[16];
+  } small;
+  memset(&small, 'g', sizeof(small));
+
+  StripExtension("models/mapobjects/grass/grass1/grass1.obj models/mapobjects/grass/grass2/grass2.obj", small.out, sizeof(small.out));
+  ck_assert_int_eq((int32_t) strlen(small.out), 15);
+  for (size_t i = 0; i < sizeof(small.guard); i++) {
+    ck_assert_int_eq(small.guard[i], 'g');
+  }
+
+  out[0] = 'x';
+  StripExtension("maps/edge.bsp", out, 0);
+  ck_assert_int_eq(out[0], 'x');
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -163,6 +199,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_InfoString_Get);
   tcase_add_test(tcase, check_Str_KeyModifiers);
   tcase_add_test(tcase, check_Parse_Token_overrun);
+  tcase_add_test(tcase, check_StripExtension);
 
   Suite *suite = suite_create("check_shared");
   suite_add_tcase(suite, tcase);

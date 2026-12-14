@@ -782,7 +782,7 @@ static Material *Material_Alloc(const char *name, AssetContext context) {
   Material *mat = Mem_TagMalloc(sizeof(Material), MEM_TAG_MATERIAL);
 
   char stripped[MAX_QPATH];
-  StripExtension(name, stripped);
+  StripExtension(name, stripped, sizeof(stripped));
 
   Str_Copy(mat->name, stripped, sizeof(mat->name));
 

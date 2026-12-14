@@ -70,10 +70,10 @@ Image *Cg_LoadImage(const char *name) {
 static void Cg_AddEmoji(const char *path, void *data) {
 
   char name[MAX_OS_PATH];
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
 
   char resource[MAX_OS_PATH];
-  StripExtension(path, resource);
+  StripExtension(path, resource, sizeof(resource));
 
   Image *image = Cg_LoadImage(resource);
   if (image) {
@@ -91,7 +91,7 @@ static void Cg_AddEmoji(const char *path, void *data) {
 static void Cg_AddIcon(const char *path, void *data) {
 
   char resource[MAX_OS_PATH];
-  StripExtension(path, resource);
+  StripExtension(path, resource, sizeof(resource));
 
   Image *image = Cg_LoadImage(resource);
   if (image) {

@@ -590,7 +590,12 @@ typedef enum {
 bool GlobMatch(const char *pattern, const char *text, const GlobFlags flags);
 const char *Basename(const char *path);
 void Dirname(const char *in, char *out);
-void StripExtension(const char *in, char *out);
+
+/**
+ * @brief Copies the path `in` to `out`, of `size` bytes, without its extension: all after its last
+ * '.'. A path too long for `out` is cut short to fit, rather than written past its end.
+ */
+void StripExtension(const char *in, char *out, size_t size);
 
 /**
  * @brief Emoji escape sequence character.

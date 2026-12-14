@@ -107,7 +107,7 @@ static bool Add(const char *name) {
 static bool AddFirstWithExtensions(const char *name, const char **extensions) {
 	char base[MAX_QPATH];
 
-	StripExtension(name, base);
+	StripExtension(name, base, sizeof(base));
 
 	const char **ext = extensions;
 	while (*ext) {
