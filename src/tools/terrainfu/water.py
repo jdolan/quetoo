@@ -8,11 +8,11 @@ to an absolute low, so that a river on a hillside is a channel in the hill and n
      never to rise downstream.
   3. The water's height is a little below the banks, and falls along the course as they do, never rising
      downstream. A pond's is one height, so that it is flat.
-  4. The bed lies below the water, deeper where the blue is denser, so that the edges shelve up into banks.
+  4. The bed lies below the water, deeper where the blue is denser.
 
 The result is two rasters over the terrain map's pixels: the bed's height, and the water's. A pixel off the
-water takes the water's height of the nearest pixel on it. The terrain takes its carved height,
-min(ground, bed), where it has a vertex, and the water stands wherever its height is above that.
+water takes the water's height of the nearest pixel on it. `terrainfu brushes` lays the water over the
+vertices of its finest cells by them, and by the blue, which shows where the river's edges are painted.
 """
 
 from dataclasses import dataclass
@@ -66,8 +66,8 @@ class WaterPlan:
 
   `bed` is the lowest bed within reach of each pixel, +inf where there is none. A pixel's reach is as far as
   a vertex of the finest cells would reach, so that no channel falls between vertices. `level` is the
-  water's height: a body's own on its pixels, and elsewhere that of the nearest pixel of any body, so that
-  water stands wherever it is above the ground.
+  water's height: a body's own on its pixels, and elsewhere that of the nearest pixel of any body. `blue`
+  is the terrain map's, whose `threshold` is the painted edge of the water.
   """
   x0: float
   y1: float
@@ -76,6 +76,8 @@ class WaterPlan:
   bed: np.ndarray
   level: np.ndarray
   bodies: list
+  blue: np.ndarray
+  threshold: float
 
   def pixel(self, x, y):
     h, w = self.bed.shape
@@ -88,13 +90,18 @@ class WaterPlan:
   def level_at(self, x, y) -> float:
     return float(self.level[self.pixel(x, y)])
 
+  def blue_along(self, points) -> np.ndarray:
+    """The blue at each of `points`, an array of (x, y), bilinearly, as `terrainfu ground` paints it."""
+    rows, cols = (self.y1 - points[:, 1]) / self.sy, (points[:, 0] - self.x0) / self.sx
+    return ndimage.map_coordinates(self.blue, [rows, cols], order=1, mode="nearest")
+
 
 @dataclass
 class WaterSpec:
   """The water to carve: a terrain map's blue channel, from 0 to 1, and how deep to make it.
 
-  Water is where the blue exceeds `threshold`. A river's bed lies `river_depth` below its water at the
-  densest blue, a pond's `pond_depth`. The water lies `freeboard` below the banks.
+  Water is where the blue exceeds `threshold`. Away from its shores, a river's bed lies `river_depth` below
+  its water at the densest blue, a pond's `pond_depth`. The water lies `freeboard` below the banks.
   """
   blue: np.ndarray
   threshold: float = 0.5
@@ -136,15 +143,15 @@ def plan_water(spec: WaterSpec, height, x_range, y_range, fine: float) -> WaterP
   sx, sy = (x1 - x0) / (w - 1), (y1 - y0) / (h - 1)
   px = min(sx, sy)
   pool = max(1, ceil(fine / 2 / px))
-  # how far from the body a vertex beyond the carve can lie and still share a triangle with one in it: the
-  # carve's square of `pool` pixels, a finest cell's diagonal, and half a pixel each way about the vertices
+  # how far from the body a dry vertex can lie and still share a triangle with a wet one, which lies no further
+  # out than half a finest cell's diagonal: a diagonal and a half, and half a pixel each way about the vertices
   rim = sqrt(2) * (pool + 1 + fine / px)
   margin = ceil(rim) + 1
 
   labels, count = ndimage.label(blue > threshold, structure=np.ones((3, 3)))
   bed = np.full((h, w), np.inf, dtype=np.float32)
   level = np.full((h, w), np.nan)
-  plan = WaterPlan(x0, y1, sx, sy, bed, level, [])
+  plan = WaterPlan(x0, y1, sx, sy, bed, level, [], blue, threshold)
   for number, box in enumerate(ndimage.find_objects(labels), 1):
     r0, r1 = max(box[0].start - margin - 1, 0), min(box[0].stop + margin + 1, h)
     c0, c1 = max(box[1].start - margin - 1, 0), min(box[1].stop + margin + 1, w)
@@ -189,12 +196,11 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   smooth = np.where(weight > 0, mean / np.where(weight > 0, weight, 1), np.inf)
   limit = np.where(known, np.minimum(smooth - freeboard, bank - freeboard / 2), np.inf)
 
-  # a vertex beyond the carve but within `rim` of the body takes the water's height of the pixel nearest it,
-  # and the cells are too coarse to hold a bank between it and the carved vertices beside it, so its ground
-  # is a bank too, of that pixel alone: then the water never spills over it, and a ground that falls away
-  # downstream holds down only the water nearest it
-  carved = ndimage.maximum_filter(body, size=2 * pool + 1)
-  outside = ~carved & (dist <= rim)
+  # a dry vertex within `rim` of the body takes the water's height of the pixel nearest it, and the cells are
+  # too coarse to hold a bank between it and the wet vertices beside it, so its ground is a bank too, of that
+  # pixel alone: then the water never spills over it, and a ground that falls away downstream holds down only
+  # the water nearest it
+  outside = ~body & (dist <= rim)
   low = np.full(body.shape, np.inf)
   np.minimum.at(low, (nr[outside], nc[outside]), ground[outside])
   limit = np.where(body, np.minimum(limit, low - freeboard), np.inf)

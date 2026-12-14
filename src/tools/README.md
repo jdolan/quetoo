@@ -224,7 +224,7 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--water-texture` | required with `--water` | the texture of every water face, a material whose `contents "water"` makes it water |
 | `--water-texture-scale` | 1 / 39.37 | the water texture's scale, so that 256 pixels span 6.5 m in a world of metres, as they do in Quetoo |
 | `--water-threshold` | 0.5 | the blue, from 0 to 1, above which there is water |
-| `--water-river-depth` | 3 | how far a river's bed lies below its water where the blue is densest |
+| `--water-river-depth` | 3 | how far a river's bed lies below its water where the blue is densest, away from its shores |
 | `--water-pond-depth` | 10 | the same for a pond, a body of water not much longer than it is wide |
 | `--water-freeboard` | 1 | how far the water lies below the lowest bank beside it |
 | `--water-refine` | 4 | how many finer cells across each cell that the water touches is split into |
@@ -247,10 +247,10 @@ bounds, unless `--key block_size` gives one. Keep the box inside about `±8176` 
 that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
-(0x40000): a 16 km square fits at most 128 by 128 cells, of about 130 units, before `MAX_BSP_BRUSHES` (0x8000)
-runs out too. Cappy's rivers, which run the length of its ravines, refine 764 cells three ways, which with the water's
-2,734 brushes comes to 30,451 brushes and about 244,000 sides, 93% of either limit; four ways would need 42,000
-brushes.
+(0x80000): a 16 km square fits at most 181 by 181 cells, of about 90 units, before `MAX_BSP_BRUSHES` (0x10000)
+runs out too. Cappy's rivers, which run the length of its ravines, refine 739 cells four ways, which with the water's
+2,593 brushes and the buildings' hulls comes to 40,869 brushes and 335,811 sides in quemap, 62% and 64% of the
+limits; its planes, at 80% of `MAX_BSP_PLANES`, are nearest theirs.
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
 heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
@@ -263,46 +263,54 @@ carve is made in memory, as the terrain is built, and `terrainfu ground` paints 
 
 Each body of water, a connected region of blue, is made in three steps.
 
-1. **Carve, relative to the ground.** The body's mouth is its lowest ground, and its pixels are ordered from it
+1. **Plan, relative to the ground.** The body's mouth is its lowest ground, and its pixels are ordered from it
    by geodesic distance within the body. Its banks are the lowest ground just outside it, a little smoothed,
-   and the ground at every vertex that can share a triangle with the carve, which is a bank of the pixel of
-   the body nearest it alone. The water can be no higher than the banks beside it less `--water-freeboard`,
+   and the ground at every vertex outside it that can share a triangle with one in it, which is a bank of the
+   pixel of the body nearest it alone. The water can be no higher than the banks beside it less `--water-freeboard`,
    nor higher than any water upstream of it, so that it never rises downstream: it is the lowest limit of the
    pixels upstream, within reach of each other, and a branch that runs low holds down only the water below
    it. It is then smoothed along the course, each pixel taking the mean of the water within reach downstream
    of it, so that where a low bank holds the water down, it falls over a reach instead of at once. The water's
    height is in whole quarters of a unit, which quemap never takes two planes for one by. A pond, a body
    whose length is under eight times its width, takes the lowest of its limits, so that it is flat, as is
-   any water whose banks are level. The bed lies below the water by `--water-river-depth` or
-   `--water-pond-depth` where the blue is 1, less where it is thinner, so that the edges shelve up into banks.
-   The carved ground is `min(ground, bed)`; where the ground is already below the bed, as in a ravine, it is
-   left, and the water fills it. A bed reaches half a finest cell beyond the blue, so that a channel narrower
-   than a cell still has a vertex in it.
-2. **Refine the cells along the water.** Each cell that a bed reaches, and `--water-margin` cells more all round,
-   is split into `--water-refine` by `--water-refine` finer cells, whose vertices take the carved heights.
+   any water whose banks are level. A bed lies below the water by `--water-river-depth` or
+   `--water-pond-depth` where the blue is 1, away from the shores, and reaches half a finest cell beyond
+   the blue, so that the cells about it are refined.
+2. **Refine the cells along the water, and lay them along the rivers.** Each cell that a bed reaches, and
+   `--water-margin` cells more all round, is split into `--water-refine` by `--water-refine` finer cells.
    Where a refined cell borders a coarse one, its vertices lie exactly on the coarse edge's line, at heights
-   interpolated along it, so that no crack opens; those heights are fractions, and they are the one place that
-   a map point is not a whole number, written as the nearest decimal. T-junctions on faces are left to
-   quemap. The coarse cells, and every refined vertex away from the water, are as sampled before.
-3. **Fill with one surface of water.** Each refined vertex takes the water's height there, a pixel off the
-   water taking that of the nearest pixel on it, the same for every triangle that shares the vertex. Over
-   each triangle where a corner's water is above its ground, the water is a convex column: below the plane
-   through the water's heights at its three corners, above the triangle's own plane, and within its vertical
-   prism. Where the ground rises through the water, the two planes meet in the shoreline, a wedge that needs
-   no face. Its vertical faces stand on the triangle's own edges, and only where water stands on them, so
-   that quemap finds none of them a sliver to clip away. Neighbouring columns share their top's corners and
-   so every edge of the surface. A vertex that the carve does not reach, or on a seam with a coarse cell, is
-   kept dry, its water no higher than its ground, so that water never floods past a bank the cells are too
-   coarse to hold, nor stands against a cell without it. A column under 0.25 cubic units, a sliver at a
-   shoreline, is dropped. The water goes in worldspawn after the sky box.
+   interpolated along it, so that no crack opens; those heights are fractions, written as the nearest
+   decimal. T-junctions on faces are left to quemap. The vertex nearest each stretch of a river moves onto
+   its middle, halfway between its painted edges, to a whole unit and less than about half a finest cell, so
+   that the river runs through vertices and along the edges between them. The water is linear over a
+   triangle, so a river that crossed a triangle between two dry corners would leave the river beyond its
+   shore dry, and one that ran between vertices could not be wet at all without water on the land about
+   it. A vertex stays if that would leave a triangle with an angle under 15 degrees, a vertex on the
+   terrain's edge only slides along it, and the seams with coarse cells stay.
+3. **Fill with one surface of water, out to the painted edge.** A vertex inside a painted river is wet, and so
+   is the nearer end of an edge that crosses a river between two dry ends, so that the water runs on
+   unbroken. A wet vertex takes the water's height; over each triangle with a wet corner, the water is a
+   convex column below the plane through its corners' water heights, above the triangle's own plane, and
+   within its vertical prism. Where the ground rises through the water, the two planes meet in the shoreline,
+   a wedge that needs no face, which crosses an edge from a wet vertex to a dry one at the fraction
+   depth / (depth + the dry end's ground above its water). So the ground at each wet vertex lies up to
+   12 units below the water, and the water at each dry one up to 4 units above or below the water's
+   height there and below its ground, chosen in turn for each other until the shoreline falls nearest the
+   edge of the river as `terrainfu ground` paints it, where the blue is a half. The ground at a wet vertex
+   may so lie above the land, under the water; a wet vertex with no dry neighbour lies on the bed, and a dry
+   vertex keeps the land's height. The vertical faces stand on the triangle's own edges, and only where water
+   stands on them, so that quemap finds none of them a sliver to clip away, and neighbouring columns share
+   their top's corners and so every edge of the surface. Heights at wet vertices are in whole quarters, as
+   the water's are. A column under 0.25 cubic units, a sliver at a shoreline, is dropped. The water goes in
+   worldspawn after the sky box.
 
-Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x8000) and `MAX_BSP_BRUSH_SIDES`
-(0x40000), which is what limits `--water-refine`: each refined cell costs 2 * refine^2 brushes in place of two, and
+Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x10000) and `MAX_BSP_BRUSH_SIDES`
+(0x80000), which is what limits `--water-refine`: each refined cell costs 2 * refine^2 brushes in place of two, and
 quemap adds an axial bevel to a brush for each axis direction it has no face toward, three for a terrain prism and
 four to six for a column of water, whose top and bottom slope. `terrainfu brushes` stops with a message if its own
-brushes are over either, though the buildings' hulls that sceneryfu adds count too. A river drawn a pixel or three wide
-shows as water about two thirds of a cell wide, and a wider one as water a cell or so wider than it is drawn,
-so a finer `--water-refine` shows narrower rivers. Every sloped top is a plane of its own, so the water's
+brushes are over either, though the buildings' hulls that sceneryfu adds count too. On cappy, the shore lies a median
+0.8 units from the painted edge, and within 3 of it nine times in ten; where a narrow river runs between two
+rows of vertices, or two meet, the water still reaches a vertex beside it. Every sloped top is a plane of its own, so the water's
 material must not reflect: `SURF_REFLECT` holds `MAX_BSP_REFLECTIONS`, 64, planes.
 
 From Python, `build_terrain(load_image(png), ...)` makes a `Terrain`, whose `z(x, y)` is the height

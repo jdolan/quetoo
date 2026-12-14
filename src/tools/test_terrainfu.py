@@ -11,7 +11,8 @@ from pathlib import Path
 import mapfile
 import terrainfu
 import terrainfu.heights
-from terrainfu.brushes import MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES, TerrainError, bevels, brush_budget, \
+from terrainfu.brushes import MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES, WATER_DEEPEST, WATER_TILT, TerrainError, bevels, \
+  brush_budget, sliver, \
   build_terrain, sky_box, terrain_brushes, terrain_map, water_brushes
 from test_brushfu import brush_vertices, cross, dot, parse_planes, sub, volume
 
@@ -224,6 +225,10 @@ def river_at(c, r):
   return 27 <= r <= 31
 
 
+def gentle(fx, fy):
+  return 0.2 + 0.1 * fx
+
+
 @unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
 class WaterTest(unittest.TestCase):
   """Rivers and ponds on a 1000 by 600 terrain, from terrain maps of 101 by 61 pixels, 10 m apart."""
@@ -235,6 +240,8 @@ class WaterTest(unittest.TestCase):
     # rises 100 m and ripples, so that its banks fall and rise
     cls.pond = cls.build(tilt, pond_at)
     cls.river = cls.build(ripple, river_at)
+    # the same river on ground that falls gently west, so that its banks stand a little above its water
+    cls.stream = cls.build(gentle, river_at)
 
   @classmethod
   def tearDownClass(cls):
@@ -270,26 +277,36 @@ class WaterTest(unittest.TestCase):
       x, y = 105 * math.cos(math.radians(angle)), 105 * math.sin(math.radians(angle))
       self.assertGreater(tilt((x + 500) / 1000, (y + 300) / 600) * 200, body.low, (x, y))
     self.assertGreater(tilt(0.6, 0.5) * 200 - tilt(0.4, 0.5) * 200, 11)
-    # and every top is level at it, its banks being level
-    columns = self.columns(self.pond)
+    # and every top whose corners are all wet is level at it, its banks being level; a top over a dry corner
+    # tilts toward that bank, to put the shore on the painted edge, by no more than WATER_TILT
+    columns, level = self.columns(self.pond), 0
     self.assertGreater(len(columns), 20)
-    for _, planes, _ in columns:
-      n, d = planes[0]
-      self.assertEqual((n[0], n[1], d / n[2]), (0, 0, body.low))
+    for brush, planes, _ in columns:
+      (n, d), corners = planes[0], self.bottom(brush)
+      heights = [(d - n[0] * x - n[1] * y) / n[2] for x, y, _ in corners]
+      if all((x, y) in self.pond.wet for x, y, _ in corners):
+        self.assertEqual((n[0], n[1], d / n[2]), (0, 0, body.low))
+        level += 1
+      self.assertTrue(all(abs(h - body.low) <= WATER_TILT for h in heights), heights)
+    self.assertGreater(level, 20)
+
+  def bottom(self, brush):
+    groups = [Fraction(c) for c in WATER_FACE.match(brush.lines[1]).groups()]
+    return [tuple(groups[k:k + 3]) for k in (0, 3, 6)]
 
   def test_a_ponds_water_is_as_deep_as_its_bed(self):
     body = self.pond.plan.bodies[0]
-    # the bed lies a pond's depth below the water where the blue is densest, to the nearest whole unit, and the
-    # water fills it
+    # away from its shores, the bed lies a pond's depth below the water where the blue is densest, and the
+    # water fills it; at a shore, the bed lies as deep as puts the shore on the painted edge, within reason
     self.assertEqual(body.depth, 10)
-    self.assertLessEqual(abs(self.pond.z(0, 0) - (body.low - 10)), 0.5)
+    self.assertEqual(self.pond.z(0, 0), body.low - 10)
     depths = []
     for brush in self.water(self.pond):
       columns = {}
       for x, y, z in brush.points:
         columns.setdefault((x, y), []).append(z)
       depths += [max(zs) - min(zs) for zs in columns.values()]
-    self.assertLessEqual(abs(max(depths) - 10), 0.5)
+    self.assertLessEqual(max(depths), WATER_DEEPEST)
     self.assertEqual(min(depths), 0)
 
   def test_depths_are_set_by_the_options(self):
@@ -399,11 +416,13 @@ class WaterTest(unittest.TestCase):
         for x, y, z in triangle:
           w = (top[1] - top[0][0] * x - top[0][1] * y) / top[0][2]
           level = Fraction(plan.level_at(x, y))
-          if plan.bed_at(x, y) == math.inf or (x, y) in terrain.seams:
-            # beyond the carve, a corner is no wetter than its ground
-            self.assertEqual(w, min(level, Fraction(math.floor(4 * z), 4)))
-          else:
+          if (x, y) in terrain.wet:
             self.assertEqual(w, level)
+          else:
+            # a dry corner's water lies no higher than its ground, and within WATER_TILT of the water's height,
+            # unless its ground lies lower than that
+            self.assertLessEqual(w, z)
+            self.assertTrue(abs(w - level) <= WATER_TILT or w == Fraction(math.floor(4 * z), 4), (w, level, z))
         # every corner is on the top or the bottom, which meet at the shoreline, and the sides are vertical,
         # standing on the triangle's edges
         self.assertTrue(all(dot(top[0], c) == top[1] or dot(bottom[0], c) == bottom[1] for c in corners))
@@ -435,6 +454,53 @@ class WaterTest(unittest.TestCase):
         self.assertEqual(len(sides), 1 if border else 2, edge)
         self.assertEqual(len(sides[0]), 2)
         self.assertEqual(sides[0], sides[-1])
+
+  def test_the_shore_lands_on_the_painted_edge(self):
+    # the stream is painted from row 27 to row 31, so its edges, where the blue is a half, lie at y = 35 and -15
+    crossings = []
+    for child in self.stream.children.values():
+      for triangle in child.triangles():
+        depth = [self.stream.water[p[:2]] - p[2] for p in triangle]
+        for a, b, da, db in zip(triangle, triangle[1:] + triangle[:1], depth, depth[1:] + depth[:1]):
+          if (da > 0) != (db > 0) and da != db:
+            crossings.append(a[1] + da / (da - db) * (b[1] - a[1]))
+    self.assertGreater(len(crossings), 40)
+    self.assertLessEqual(max(min(abs(y - 35), abs(y + 15)) for y in crossings), 1)
+    # and the water stands all along it, to within two metres of its edges
+    triangles = list(self.stream.triangles())
+    for x in range(-495, 496, 5):
+      for y in (-13, 10, 33):
+        self.assertGreater(self.depth_at(self.stream, triangles, x, y), 0, (x, y))
+
+  def depth_at(self, terrain, triangles, x, y):
+    """The water's depth at (x, y), over the triangle there."""
+    for triangle in triangles:
+      if contains(triangle, x, y):
+        (ax, ay, _), (bx, by, _), (cx, cy, _) = triangle
+        area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+        u = Fraction((x - ax) * (cy - ay) - (cx - ax) * (y - ay), area)
+        v = Fraction((bx - ax) * (y - ay) - (x - ax) * (by - ay), area)
+        d = [terrain.water[p[:2]] - p[2] for p in triangle]
+        return d[0] + u * (d[1] - d[0]) + v * (d[2] - d[0])
+    raise AssertionError((x, y))
+
+  def test_vertices_move_onto_the_rivers_middle(self):
+    moved = [(child, (m, n), p) for child in self.stream.children.values() for (m, n), p in child.moved.items()]
+    self.assertGreater(len(moved), 20)
+    edges = (self.stream.xs[0], self.stream.xs[-1])
+    for child, (m, n), (x, y) in moved:
+      grid = (child.xs[m], child.ys[n])
+      # onto the middle, row 29, which the blue puts at y = 10, to a whole unit and a metre, and not so far that
+      # the cells about it lose their shape
+      self.assertLessEqual(abs(y - 10), 1)
+      self.assertEqual((type(x), type(y)), (int, int))
+      self.assertLess(math.hypot(x - grid[0], y - grid[1]), 0.55 * 25)
+      self.assertNotIn(grid, self.stream.seams)
+      if grid[0] in edges:
+        self.assertEqual(x, grid[0])
+    for child in self.stream.children.values():
+      for triangle in child.triangles():
+        self.assertFalse(sliver(triangle), triangle)
 
   def test_a_sloping_river_has_no_gaps(self):
     columns = self.columns(self.river)
