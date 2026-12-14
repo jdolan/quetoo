@@ -494,13 +494,6 @@ typedef struct Material {
   Asset normalmap;
 
   /**
-   * @brief The heightmap asset: a grayscale image whose brightness is the surface's height, which the
-   * renderer writes into the normalmap's alpha, where parallax reads it, for a normalmap that has none
-   * of its own, such as a JPEG.
-   */
-  Asset heightmap;
-
-  /**
    * @brief The specularmap asset.
    */
   Asset specularmap;

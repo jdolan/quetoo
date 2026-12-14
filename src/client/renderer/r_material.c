@@ -103,8 +103,8 @@ static ident R_LoadMaterialSurface(Thread *thread) {
 /**
  * @brief Decodes the named material surfaces, one ThreadPool job per surface.
  * @details Image decode is the dominant cost of a material load, and it touches
- * neither the GPU nor the media cache, so the diffusemap, normalmap, specularmap,
- * tintmap and heightmap are decoded concurrently.
+ * neither the GPU nor the media cache, so the diffusemap, normalmap, specularmap
+ * and tintmap are decoded concurrently.
  */
 static void R_LoadMaterialSurfaces(RenderMaterialSurface *surfaces, size_t count) {
 
@@ -287,7 +287,6 @@ static RenderMaterial *R_ResolveMaterial(Material *def) {
     { .asset = &def->normalmap },
     { .asset = &def->specularmap },
     { .asset = &def->tintmap },
-    { .asset = &def->heightmap },
   };
 
   R_LoadMaterialSurfaces(surfaces, layered ? lengthof(surfaces) : 1);
@@ -332,25 +331,6 @@ static RenderMaterial *R_ResolveMaterial(Material *def) {
       }
     } else {
       normalmap = R_CreateMaterialSurface(w, h, MakeColor32(127, 127, 255, 255));
-    }
-
-    // a heightmap of its own is the height that parallax reads, in the normalmap's alpha: a JPEG
-    // normalmap has no alpha to hold it
-    if (*def->heightmap.path) {
-      SDL_Surface *heightmap = surfaces[4].surface;
-      if (heightmap == NULL) {
-        Com_Warn("Failed to load heightmap %s for %s\n", def->heightmap.path, def->basename);
-      } else {
-        heightmap = R_ResizeMaterialSurface(heightmap, w, h, def->heightmap.path);
-
-        Color32 *out = normalmap->pixels;
-        const Color32 *in = heightmap->pixels;
-        for (int32_t i = 0; i < w * h; i++) {
-          out[i].a = in[i].r;
-        }
-
-        SDL_DestroySurface(heightmap);
-      }
     }
 
     R_NormalizeMaterialHeightmap(normalmap);
