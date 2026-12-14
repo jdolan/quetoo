@@ -464,6 +464,12 @@ typedef struct {
    */
   Voxel *voxels;
 
+  /**
+   * @brief The distance, in units, that a trace stops short of a brush it meets: the worldspawn's
+   * `trace_epsilon`, or TRACE_EPSILON.
+   */
+  float traceEpsilon;
+
 } CollisionBsp;
 
 /**

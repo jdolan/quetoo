@@ -42,6 +42,28 @@ static void Cm_LoadBspEntities(CollisionBsp *bsp) {
 }
 
 /**
+ * @brief Takes the distance traces stop short of brushes from the worldspawn's `trace_epsilon`, or
+ * else TRACE_EPSILON. TRACE_EPSILON is about 3 mm where a unit is about an inch; a world built a
+ * unit to a metre, as aces's are, is 12.5 cm, by which a resting aircraft sinks onto the ground
+ * and then pops back up as it moves, and so wants its own.
+ */
+static void Cm_LoadBspTraceEpsilon(CollisionBsp *bsp) {
+
+  bsp->traceEpsilon = TRACE_EPSILON;
+
+  if (bsp->numEntities) {
+    const Entity *epsilon = Entity_Value(bsp->entities[0], "trace_epsilon");
+    if (epsilon->parsed & ENTITY_FLOAT) {
+      if (epsilon->value > 0.f) {
+        bsp->traceEpsilon = epsilon->value;
+      } else {
+        Com_Warn("Ignoring trace_epsilon %g: it must be greater than 0\n", epsilon->value);
+      }
+    }
+  }
+}
+
+/**
  * @brief Loads and converts the planes lump into `collisionBsp.planes`.
  */
 static void Cm_LoadBspPlanes(CollisionBsp *bsp) {
@@ -279,6 +301,7 @@ CollisionModel *Cm_LoadBspFile(BspFile *file) {
 
   Cm_LoadBspMaterials(&collisionBsp);
   Cm_LoadBspEntities(&collisionBsp);
+  Cm_LoadBspTraceEpsilon(&collisionBsp);
   Cm_LoadBspPlanes(&collisionBsp);
   Cm_LoadBspNodes(&collisionBsp);
   Cm_LoadBspLeafs(&collisionBsp);
@@ -312,6 +335,7 @@ void Cm_FreeBspFile(BspFile *file) {
   Mem_Free(collisionBsp.voxels);
 
   memset(&collisionBsp, 0, sizeof(collisionBsp));
+  collisionBsp.traceEpsilon = TRACE_EPSILON;
 }
 
 /**

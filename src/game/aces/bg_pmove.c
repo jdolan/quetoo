@@ -307,7 +307,8 @@ static PMoveControls flownControls;
 /**
  * @brief How far, in metres, below the aircraft the ground is sought, and the rate, per second, at
  * which its tail settles onto its skid when the air over its tailplane does not hold it up. A move
- * that meets the ground stops TRACE_EPSILON short of it, so the probe must reach further.
+ * that meets the ground stops the world's trace epsilon short of it, at most TRACE_EPSILON, so the
+ * probe must reach further.
  */
 #define PM_GROUND_PROBE (TRACE_EPSILON * 2.f)
 #define PM_TAIL_SETTLE 3.f
@@ -616,7 +617,7 @@ static Box3 Pm_GearBounds(const PMoveAircraft *a, const Vec3 forward, const Vec3
  * @brief Meets the world with the landing gear, at the aircraft's attitude and the ground's
  * normal: as its gear reaches lower, by its tail rising or the ground's slope, it rises on it,
  * rather than starting its move in the ground. A box that only touches the ground starts in it,
- * though a trace to it stops at it, so it rises to TRACE_EPSILON above.
+ * though a trace to it stops at it, so it rises to the world's trace epsilon above.
  */
 static void Pm_RestOnGear(const PMoveAircraft *a, const Vec3 forward, const Vec3 up, const Vec3 normal) {
 
@@ -924,7 +925,7 @@ static void Pm_FlightMove(void) {
   const CollisionTrace footing = pm->Trace(pm->s.origin, beneath, Box3_Zero());
   Pm_RestOnGear(a, forward, up, footing.fraction < 1.f && footing.plane.normal.z > .7f ? footing.plane.normal : Vec3_Up());
 
-  // sought from TRACE_EPSILON above, so that standing on it, it is that far above it, however
+  // sought from above, so that standing on it, it is the world's trace epsilon above it, however
   // near it came
   const Vec3 above = Vec3_Fmaf(pm->s.origin, TRACE_EPSILON, Vec3_Up());
   const Vec3 below = Vec3_Fmaf(pm->s.origin, -PM_GROUND_PROBE, Vec3_Up());

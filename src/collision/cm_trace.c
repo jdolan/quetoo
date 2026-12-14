@@ -186,7 +186,7 @@ static void Cm_TraceToBrush_(CollisionTraceData *data, const CollisionBrush *bru
         enterFraction = f;
         plane = p;
         side = s;
-        nudgedEnterFraction = (d1 - TRACE_EPSILON) / d2d1Dist;
+        nudgedEnterFraction = (d1 - collisionBsp.traceEpsilon) / d2d1Dist;
       }
     } else { // leave
       const float f = d1 / d2d1Dist;
