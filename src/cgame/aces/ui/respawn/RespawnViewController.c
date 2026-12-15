@@ -320,7 +320,8 @@ static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_
 
 /**
  * @brief Offers the bombs the aircraft carries, from none to all of them: the pilot's own, if the
- * aircraft carries that many, or else all of them. An aircraft that carries none hides the row.
+ * aircraft carries that many, or else all of them. An aircraft that carries none shows the row
+ * disabled, at none, and leaves the pilot's setting as it is for the next aircraft that carries some.
  */
 static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
 
@@ -328,9 +329,32 @@ static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
 
   const int32_t max = aircraft < 0 ? 0 : Mini(Pm_Aircraft(aircraft)->maxBombs, MAX_RESPAWN_BOMBS);
 
-  $(((View *) self->bombs)->superview, setVisibility, max ? ViewVisibilityVisible : ViewVisibilityHidden);
+  Control *control = (Control *) self->bombs;
+  View *row = ((View *) self->bombs)->superview;
+
+  const unsigned int state = max ? control->state & ~ControlStateDisabled : control->state | ControlStateDisabled;
+  if (state != control->state) {
+    control->state = state;
+
+    // only stateDidChange recomputes the style that carries the disabled appearance
+    $(control, stateDidChange);
+  }
+
+  if (max) {
+    $(row, removeClassName, "disabled");
+  } else if (!$(row, hasClassName, "disabled")) {
+    $(row, addClassName, "disabled");
+  }
 
   if (!max) {
+
+    // None is the pilot's own setting, which selecting it would overwrite, so that the bindings
+    // find it selected and it is shown, and nothing is written
+    static char setting[MAX_STRING_CHARS];
+    Str_Copy(setting, cgi.GetCvar("bombs")->string, sizeof(setting));
+
+    $(self->bombs, addOption, "None", setting);
+    $((View *) self->bombs, updateBindings, NULL);
     return;
   }
 
