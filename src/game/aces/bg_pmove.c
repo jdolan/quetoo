@@ -1954,3 +1954,19 @@ void Pm_Move(PMove *move) {
     Pm_FlyMove();
   }
 }
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_FlyWreck(PMove *move, const PMoveControls *controls, uint8_t buttons, float dt) {
+
+  move->s.type = PM_NORMAL;
+
+  move->cmd = (PMoveCmd) {
+    .msec = (uint8_t) lroundf(dt * 1000.f),
+    .buttons = buttons & BUTTON_ENGINE_OFF,
+  };
+  Pm_EncodeControls(controls, &move->cmd);
+
+  Pm_Move(move);
+}

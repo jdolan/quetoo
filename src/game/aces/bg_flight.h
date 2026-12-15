@@ -125,6 +125,25 @@
 #define PM_PILOT_HEALTH 100.f
 
 /**
+ * @brief How a pilot who is killed slumps on the stick of an aircraft that flies on without them.
+ * The elevator goes forward, nose down, in this share of them, by an amount from the first limit to
+ * the second, and back, nose up, in the rest, by a lesser amount; the ailerons and the rudder stray no
+ * more than their limit. The stick then creeps toward nose down, at the rate in a second, no farther
+ * than the floor, so that a wreck that climbed or glided steadily comes down. After the time limit, in
+ * milliseconds, a wreck is flown no longer, and falls.
+ */
+#define PM_SLUMP_FORWARD .7f
+#define PM_SLUMP_PUSH_MIN .15f
+#define PM_SLUMP_PUSH_MAX .5f
+#define PM_SLUMP_PULL_MIN .1f
+#define PM_SLUMP_PULL_MAX .35f
+#define PM_SLUMP_ROLL .2f
+#define PM_SLUMP_YAW .2f
+#define PM_SLUMP_CREEP .03f
+#define PM_SLUMP_FLOOR -.6f
+#define PM_SLUMP_LIMIT 90000
+
+/**
  * @brief A bullet's speed, in metres per second, leaving the muzzle, as a .303's; the drag, per
  * metre it flies, that slows it to three quarters of that in 300 m; and how long, in milliseconds,
  * it flies before it is spent.
@@ -764,8 +783,28 @@ float Pm_EngineOutput(const PMoveAircraft *aircraft, const PMoveControls *contro
 void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds);
 
 /**
- * @brief Throws the aircraft into a developed spin, as when its pilot is killed or its airframe
- * breaks up: no hand on the stick holds the rudder against it, so it spins in.
+ * @brief The stick as a killed pilot's slump leaves it: the levers as they held them, the elevator
+ * thrown forward or back, and the ailerons and the rudder strayed, from the four `dice`, each in
+ * [0, 1): which way and how far the elevator goes, and how far, and which way, each of the others.
+ */
+PMoveControls Pm_Slump(const PMoveControls *held, const float dice[4]);
+
+/**
+ * @brief Creeps a slumped stick toward nose down, for `dt` seconds.
+ */
+void Pm_SlumpCreep(PMoveControls *controls, float dt);
+
+/**
+ * @brief Flies a wreck for `dt` seconds: the move, whose state is the aircraft's, is flown with the
+ * controls stuck as given, and the buttons, of which only the ignition's carry, as an aircraft's is.
+ * No pilot works them, and no aid does. The move's statistics must give a pilot who is whole, whose
+ * hand is on the stick, and its aircraft's engine and surfaces as they were.
+ */
+void Pm_FlyWreck(PMove *move, const PMoveControls *controls, uint8_t buttons, float dt);
+
+/**
+ * @brief Throws the aircraft into a developed spin, as when its airframe
+ * breaks up: it spins in.
  */
 void Pm_SpinIn(PMoveState *s, bool right);
 

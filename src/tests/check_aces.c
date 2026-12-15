@@ -715,6 +715,253 @@ START_TEST(check_Aces_Landing) {
 } END_TEST
 
 /**
+ * @brief What a wreck did, flown by `Pm_FlyWreck` from a slump to the ground, or to the cap.
+ */
+typedef struct {
+  bool grounded;
+  float seconds;
+  float angle;
+  float speed;
+  float spun;
+  float turned;
+  float elevator;
+} Test_WreckResult;
+
+/**
+ * @return A number in [0, 1), from a generator that every run of the tests shares.
+ */
+static float Test_Dice(uint32_t *seed) {
+  *seed = *seed * 1664525u + 1013904223u;
+  return (float) (*seed >> 8) / (float) (1 << 24);
+}
+
+/**
+ * @brief Flies the aircraft from the state, slumps its pilot's stick, and flies on as the game flies
+ * a wreck, until it meets the ground, or the cap passes.
+ */
+static Test_WreckResult Test_Wreck(int32_t index, float speed, float pitch, float bank, float altitude, int32_t lost, uint32_t *seed) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, speed, pitch, altitude);
+
+  t.pm.Trace = Test_TraceField;
+  t.pm.bounds = t.aircraft->bounds;
+  t.pm.s.params.bounds = t.aircraft->bounds;
+  t.pm.s.viewAngles.z = bank;
+
+  if (lost & PM_LOST_ELEVATOR) {
+    t.stats[STAT_ELEVATOR] = 0;
+  }
+  if (lost & PM_LOST_AILERONS) {
+    t.stats[STAT_AILERONS] = 0;
+  }
+  if (lost & PM_LOST_RUDDER) {
+    t.stats[STAT_RUDDER] = 0;
+  }
+
+  Vec3 forward;
+  Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+  t.pm.s.velocity = Vec3_Scale(forward, speed);
+
+  float dice[4];
+  for (int32_t i = 0; i < 4; i++) {
+    dice[i] = Test_Dice(seed);
+  }
+
+  PMoveControls controls = Pm_Slump(&t.controls, dice);
+
+  Test_WreckResult r = { 0 };
+  const float dt = TEST_MSEC / 1000.f;
+
+  while (r.seconds * 1000.f < PM_SLUMP_LIMIT) {
+    const Vec3 velocity = t.pm.s.velocity;
+    const float yaw = t.pm.s.viewAngles.y;
+
+    Pm_FlyWreck(&t.pm, &controls, 0, dt);
+    Pm_SlumpCreep(&controls, dt);
+
+    r.seconds += dt;
+    r.turned += fabsf(ClampEuler(t.pm.s.viewAngles.y - yaw + 180.f) - 180.f);
+
+    if (t.pm.s.flags & PMF_SPINNING) {
+      r.spun += dt;
+    }
+
+    if (t.pm.s.flags & (PMF_CRASHED | PMF_ON_GROUND)) {
+      r.grounded = true;
+      r.speed = Vec3_Length(velocity);
+      r.angle = Degrees(asinf(Clampf(-velocity.z / Maxf(r.speed, 1.f), -1.f, 1.f)));
+      break;
+    }
+  }
+
+  r.elevator = controls.elevator;
+  return r;
+}
+
+/**
+ * @brief The slump's elevator goes forward in about seven of ten, and back in three, each within
+ * its limits, and the other controls stray a little; the levers are held; and the creep takes the
+ * stick toward nose down, to its floor and no farther.
+ */
+START_TEST(check_Aces_Slump) {
+
+  const PMoveControls held = { .throttle = .8f, .mixture = .6f, .radiator = .3f, .flaps = .5f, .elevator = .9f };
+
+  uint32_t seed = 1;
+  int32_t forward = 0;
+  const int32_t n = 10000;
+
+  for (int32_t i = 0; i < n; i++) {
+    float dice[4];
+    for (int32_t j = 0; j < 4; j++) {
+      dice[j] = Test_Dice(&seed);
+    }
+
+    const PMoveControls c = Pm_Slump(&held, dice);
+
+    if (c.elevator < 0.f) {
+      forward++;
+      ck_assert(c.elevator <= -PM_SLUMP_PUSH_MIN && c.elevator >= -PM_SLUMP_PUSH_MAX);
+    } else {
+      ck_assert(c.elevator >= PM_SLUMP_PULL_MIN && c.elevator <= PM_SLUMP_PULL_MAX);
+    }
+
+    ck_assert(fabsf(c.aileron) <= PM_SLUMP_ROLL && fabsf(c.rudder) <= PM_SLUMP_YAW);
+    ck_assert(c.throttle == held.throttle && c.mixture == held.mixture);
+    ck_assert(c.radiator == held.radiator && c.flaps == held.flaps);
+  }
+
+  ck_assert(forward > .66f * n && forward < .74f * n);
+
+  PMoveControls c = held;
+  for (int32_t i = 0; i < 100000; i++) {
+    Pm_SlumpCreep(&c, .008f);
+  }
+  ck_assert(c.elevator == PM_SLUMP_FLOOR);
+} END_TEST
+
+/**
+ * @brief A slumped aircraft, flown on from combat states at 50 to 3000 metres, comes down within the
+ * cap, mostly in a dive that is not a spin. Prints what each state did.
+ */
+START_TEST(check_Aces_WreckFlies) {
+
+  const struct {
+    const char *name;
+    float speed, pitch, bank;
+  } states[] = {
+    { "level", .75f, 0.f, 0.f },
+    { "climbing", .6f, -15.f, 0.f },
+    { "diving", .9f, 35.f, 0.f },
+    { "turning", .7f, 0.f, 60.f },
+  };
+
+  const float altitudes[] = { 50.f, 500.f, 1500.f, 3000.f };
+
+  printf("\n%-9s %6s %5s %7s %7s %7s %7s %6s %6s %6s\n", "state", "alt", "n", "ground", "t med", "t max", "angle", "speed", "spun", "turn/s");
+
+  int32_t total = 0, grounded = 0, spun = 0;
+
+  for (size_t si = 0; si < lengthof(states); si++) {
+    for (size_t ai = 0; ai < lengthof(altitudes); ai++) {
+
+      float times[256];
+      int32_t n = 0, down = 0, spins = 0;
+      float angle = 0.f, speed = 0.f, turned = 0.f, seconds = 0.f, longest = 0.f;
+
+      uint32_t seed = 7 + (uint32_t) (si * 10 + ai);
+
+      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+        for (int32_t k = 0; k < 6; k++) {
+          const PMoveAircraft *a = Pm_Aircraft(i);
+          const Test_WreckResult r = Test_Wreck(i, states[si].speed * a->maxSpeed, states[si].pitch, states[si].bank, altitudes[ai], 0, &seed);
+
+          times[n++] = r.seconds;
+          longest = Maxf(longest, r.seconds);
+          if (r.grounded) {
+            down++;
+            angle += r.angle;
+            speed += r.speed;
+          }
+          if (r.spun > 3.f) {
+            spins++;
+          }
+          turned += r.turned;
+          seconds += r.seconds;
+        }
+      }
+
+      for (int32_t i = 0; i < n; i++) {
+        for (int32_t j = i + 1; j < n; j++) {
+          if (times[j] < times[i]) {
+            const float swap = times[i]; times[i] = times[j]; times[j] = swap;
+          }
+        }
+      }
+
+      printf("%-9s %6.0f %5d %6.0f%% %6.1fs %6.1fs %6.1f° %5.1fm/s %5.0f%% %6.1f\n", states[si].name, altitudes[ai], n,
+             100.f * down / n, times[n / 2], longest, down ? angle / down : 0.f, down ? speed / down : 0.f, 100.f * spins / n, turned / seconds);
+
+      total += n;
+      grounded += down;
+      spun += spins;
+    }
+  }
+
+  printf("total %d, grounded %d, spun %d\n", total, grounded, spun);
+
+  // an aircraft that lost control surfaces flies on as the movement flies it, with none of that surface;
+  // one that lost its elevator is shown, but the game lets it fall as it did
+  const struct {
+    const char *name;
+    int32_t lost;
+  } damaged[] = {
+    { "no elevator", PM_LOST_ELEVATOR },
+    { "no ailerons", PM_LOST_AILERONS },
+    { "no rudder", PM_LOST_RUDDER },
+    { "no surfaces", PM_LOST_ELEVATOR | PM_LOST_AILERONS | PM_LOST_RUDDER },
+  };
+
+  for (size_t di = 0; di < lengthof(damaged); di++) {
+    int32_t n = 0, down = 0, spins = 0;
+    float seconds = 0.f, angle = 0.f, speed = 0.f;
+    uint32_t seed = 99 + (uint32_t) di;
+
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      for (size_t ai = 0; ai < lengthof(altitudes); ai++) {
+        const PMoveAircraft *a = Pm_Aircraft(i);
+        const Test_WreckResult r = Test_Wreck(i, .75f * a->maxSpeed, 0.f, 0.f, altitudes[ai], damaged[di].lost, &seed);
+
+        n++;
+        seconds += r.seconds;
+        if (r.grounded) {
+          down++;
+          angle += r.angle;
+          speed += r.speed;
+        }
+        spins += r.spun > 3.f;
+      }
+    }
+
+    printf("%-12s n %3d  ground %3.0f%%  mean t %5.1fs  angle %5.1f°  speed %5.1fm/s  spun %3.0f%%\n", damaged[di].name, n,
+           100.f * down / n, seconds / n, down ? angle / down : 0.f, down ? speed / down : 0.f, 100.f * spins / n);
+
+    // without its elevator, nothing brings the nose down as the stick creeps: the game does not fly it
+    if (!(damaged[di].lost & PM_LOST_ELEVATOR)) {
+      total += n;
+      grounded += down;
+      spun += spins;
+    }
+  }
+
+  fflush(stdout);
+
+  ck_assert(grounded >= .98f * total);
+  ck_assert(spun <= .15f * total);
+} END_TEST
+
+/**
  * @brief A wounded pilot works the stick only as far as their health allows: at half health, each
  * aircraft rolls about half as far in a second.
  */
@@ -3677,6 +3924,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_BlipSpool);
   tcase_add_test(tcase, check_Aces_RotaryInertia);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
+  tcase_add_test(tcase, check_Aces_Slump);
+  tcase_add_test(tcase, check_Aces_WreckFlies);
 
   Suite *suite = suite_create("check_aces");
   suite_add_tcase(suite, tcase);

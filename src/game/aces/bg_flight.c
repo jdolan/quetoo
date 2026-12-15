@@ -2074,3 +2074,29 @@ float Pm_EngineSpool(const PMoveAircraft *a, float rpm, bool running, float outp
   // it turns toward that speed, and not past it, where a long command's step would carry it
   return rpm < settled ? Minf(next, settled) : Maxf(next, settled);
 }
+
+/**
+ * @see bg_flight.h
+ */
+PMoveControls Pm_Slump(const PMoveControls *held, const float dice[4]) {
+
+  PMoveControls controls = *held;
+
+  if (dice[0] < PM_SLUMP_FORWARD) {
+    controls.elevator = -Mixf(PM_SLUMP_PUSH_MIN, PM_SLUMP_PUSH_MAX, dice[1]);
+  } else {
+    controls.elevator = Mixf(PM_SLUMP_PULL_MIN, PM_SLUMP_PULL_MAX, dice[1]);
+  }
+
+  controls.aileron = (2.f * dice[2] - 1.f) * PM_SLUMP_ROLL;
+  controls.rudder = (2.f * dice[3] - 1.f) * PM_SLUMP_YAW;
+
+  return controls;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_SlumpCreep(PMoveControls *controls, float dt) {
+  controls->elevator = Maxf(PM_SLUMP_FLOOR, controls->elevator - PM_SLUMP_CREEP * dt);
+}

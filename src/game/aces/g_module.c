@@ -1006,8 +1006,8 @@ static void G_AircraftCrash(const Vec3 origin) {
 }
 
 /**
- * @brief Throws the aircraft into a developed spin, as when its pilot is killed or its airframe
- * breaks up: no hand on the stick holds the rudder against it, so it spins in.
+ * @brief Throws the aircraft into a developed spin, as when its airframe breaks up: it spins in. A
+ * pilot who is killed does not: their aircraft flies on, with the stick where they slumped on it.
  */
 static void G_AircraftSpinIn(GameClient *cl) {
 
@@ -1017,7 +1017,7 @@ static void G_AircraftSpinIn(GameClient *cl) {
 /**
  * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes one of its parts:
  * the pilot takes its damage, the engine and the control surfaces their own, and the wings and the
- * fuselage break up after enough of them. A pilot killed, or an airframe broken up, spins in. A
+ * fuselage break up after enough of them. An airframe broken up spins in. A
  * bullet through the gaps between them strikes nothing at all. Anything else, a blast or a fire,
  * reaches the pilot. Each hit is remembered, for the credit of a crash soon after.
  */
@@ -1062,9 +1062,6 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
   switch (zone) {
     case PM_ZONE_PILOT:
       G_AircraftHit(dmg->point, dmg->normal);
-      if (damage >= dmg->target->health) {
-        G_AircraftSpinIn(cl);
-      }
       return;
     case PM_ZONE_ENGINE:
       s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
@@ -2484,6 +2481,180 @@ static void G_Wreck_Fall(GameEntity *ent) {
 }
 
 /**
+ * @brief How long a wreck that comes to rest on its wheels, or rolls on them, lies there before it
+ * burns, in milliseconds, and the speed, in metres per second, below which it lies at once.
+ */
+#define G_WRECK_ROLL_MILLIS 4000
+#define G_WRECK_ROLL_SPEED 2.f
+
+/**
+ * @brief An aircraft whose pilot was killed, flying on without them: the state of its movement, the
+ * statistics that the movement reads its engine and surfaces by, the stick as the pilot slumped on
+ * it, and when it was last let go of. A wreck holds one while it flies, in the slot its `count` names.
+ */
+typedef struct {
+  GameEntity *wreck;
+  PMoveState s;
+  int16_t stats[MAX_STATS];
+  PMoveControls controls;
+  uint8_t buttons;
+  int32_t lost;
+  float rpm;
+  uint32_t flyTime;
+  uint32_t groundTime;
+} GameWreckFlight;
+
+static GameWreckFlight wreckFlights[MAX_CLIENTS];
+
+/**
+ * @brief The wreck that the move flies, which its trace does not strike.
+ */
+static GameEntity *flyingWreck;
+
+/**
+ * @brief Clips a wreck's move to the world, as an aircraft's, which other aircraft pass through.
+ */
+static CollisionTrace G_Wreck_FlyTrace(const Vec3 start, const Vec3 end, const Box3 bounds) {
+  return gi.Trace(start, end, bounds, flyingWreck, CONTENTS_MASK_CLIP_CORPSE);
+}
+
+/**
+ * @return The flight of the wreck, or NULL if it has none.
+ */
+static GameWreckFlight *G_Wreck_Flight(const GameEntity *wreck) {
+
+  if (wreck->count < 0 || wreck->count >= MAX_CLIENTS) {
+    return NULL;
+  }
+
+  GameWreckFlight *flight = &wreckFlights[wreck->count];
+  return flight->wreck == wreck ? flight : NULL;
+}
+
+/**
+ * @brief The wreck flies on, as its aircraft did, through the flight model, with the stick stuck
+ * where its pilot slumped on it, and creeping toward nose down, until it strikes the ground or the
+ * world, or lies on its wheels, or comes down in water. Past its time limit, it falls as one that
+ * the flight model can not fly does.
+ */
+static void G_Wreck_Fly(GameEntity *ent) {
+
+  GameWreckFlight *flight = G_Wreck_Flight(ent);
+  if (!flight) {
+    ent->Think = G_Wreck_Fall;
+    G_Wreck_Fall(ent);
+    return;
+  }
+
+  if (gameLevel.time - flight->flyTime > PM_SLUMP_LIMIT) {
+    flight->wreck = NULL;
+    ent->avelocity.y = Randomf() < .5f ? -G_WRECK_SPIN : G_WRECK_SPIN;
+    ent->Think = G_Wreck_Fall;
+    G_Wreck_Fall(ent);
+    return;
+  }
+
+  const float dt = QUETOO_TICK_SECONDS;
+
+  PMove pm = { 0 };
+  pm.s = flight->s;
+  pm.stats = flight->stats;
+  pm.PointContents = gi.PointContents;
+  pm.BoxContents = gi.BoxContents;
+  pm.Trace = G_Wreck_FlyTrace;
+
+  flyingWreck = ent;
+  Pm_FlyWreck(&pm, &flight->controls, flight->buttons, dt);
+  flyingWreck = NULL;
+
+  Pm_SlumpCreep(&flight->controls, dt);
+
+  flight->s = pm.s;
+
+  ent->s.origin = pm.s.origin;
+  ent->s.angles = pm.angles;
+  ent->velocity = pm.s.velocity;
+  ent->s.data = Pm_PackAircraftData(&flight->controls, flight->rpm, flight->lost);
+
+  gi.LinkEntity(ent);
+
+  // it ends where it strikes the ground or the world, or comes down in water, or lies on its wheels
+  const float speed = Vec3_Length(pm.s.velocity);
+
+  bool ends = (pm.s.flags & PMF_CRASHED) || (gi.PointContents(pm.s.origin) & CONTENTS_MASK_LIQUID);
+
+  if (pm.s.flags & PMF_ON_GROUND) {
+    if (!flight->groundTime) {
+      flight->groundTime = gameLevel.time;
+    }
+    ends |= speed < G_WRECK_ROLL_SPEED || gameLevel.time - flight->groundTime > G_WRECK_ROLL_MILLIS;
+  } else {
+    flight->groundTime = 0;
+  }
+
+  if (ends) {
+    flight->wreck = NULL;
+    G_Wreck_Crash(ent);
+  } else {
+    ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+  }
+}
+
+/**
+ * @brief Gives the wreck of the client's aircraft its flight, if the flight model can fly it: from
+ * the state of the aircraft as its pilot died, with the stick slumped. An aircraft that crashed
+ * while it was flown, or broke up, or lost its elevator, falls as the movement can not fly it.
+ * @return True if the wreck flies.
+ */
+static bool G_Wreck_BeginFlight(GameClient *cl, GameEntity *wreck, const Vec3 velocity) {
+
+  const GameAircraftState *s = &aircraft[cl->ps.client];
+
+  // one without its elevator holds its attitude, however the stick creeps, and may not come down
+  if ((cl->ps.pmState.flags & PMF_CRASHED) || s->airframe <= 0.f || s->elevator <= 0.f) {
+    return false;
+  }
+
+  GameWreckFlight *flight = NULL;
+  for (int32_t i = 0; i < MAX_CLIENTS && !flight; i++) {
+    const GameWreckFlight *f = &wreckFlights[i];
+    if (!f->wreck || !f->wreck->inUse || f->wreck->Think != G_Wreck_Fly || f->wreck->count != i) {
+      flight = &wreckFlights[i];
+      wreck->count = i;
+    }
+  }
+
+  if (!flight) {
+    return false;
+  }
+
+  G_WriteAircraftStats(cl);
+
+  memset(flight, 0, sizeof(*flight));
+  flight->wreck = wreck;
+  flight->s = cl->ps.pmState;
+  flight->s.origin = wreck->s.origin;
+  flight->s.velocity = velocity;
+  flight->s.flags &= ~PMF_TIME_TELEPORT;
+
+  memcpy(flight->stats, cl->ps.stats, sizeof(flight->stats));
+
+  // no hand on the stick: it is the pilot's whole, whatever they were wounded to
+  flight->stats[STAT_HEALTH] = (int16_t) PM_PILOT_HEALTH;
+
+  const float dice[] = { Randomf(), Randomf(), Randomf(), Randomf() };
+  const PMoveControls held = Pm_Controls(&cl->cmd);
+  flight->controls = Pm_Slump(&held, dice);
+  flight->buttons = cl->cmd.buttons;
+
+  flight->lost = G_LostSurfaces(s);
+  flight->rpm = s->power > 0.f ? s->rpm : 0.f;
+  flight->flyTime = gameLevel.time;
+
+  return true;
+}
+
+/**
  * @return Whoever did the dead pilot the most harm since they spawned, who is credited with downing
  * them however they came down; or, if no other harmed them, whoever dealt the blow.
  */
@@ -2554,8 +2725,9 @@ static void G_ClientWillDisconnect_Aces(GameClient *cl) {
 
 /**
  * @brief An aircraft whose pilot dies leaves its wreck, its own entity, which their view follows
- * while they are dead. It falls out of the sky, spinning in, however long that takes, crashes in a
- * burst of flame, and burns where it lies for a while after they respawn. It leaves no giblets.
+ * while they are dead. It flies on, without a pilot at the stick, down to the ground, or falls out of
+ * the sky, spinning in, if it can not be flown; it crashes in a burst of flame, and burns where it
+ * lies for a while after they respawn. It leaves no giblets.
  */
 static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
 
@@ -2584,6 +2756,11 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
   wreck->owner = ent;
   wreck->Think = G_Wreck_Fall;
   wreck->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+
+  // its aircraft flies on without its pilot, if the movement can fly it
+  if (G_Wreck_BeginFlight(cl, wreck, velocity)) {
+    wreck->Think = G_Wreck_Fly;
+  }
 
   gi.LinkEntity(wreck);
 
