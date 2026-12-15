@@ -446,8 +446,11 @@ static float bombScale;
 /**
  * @brief How far, from 0 to 1, a press of its key moves the mixture or the radiator; and how far, in
  * metres, a press moves the pilot's seat, and the furthest it moves from where the model seats them.
+ * The lever's step is fine enough to set a mixture by; a key held down repeats at the operating
+ * system's rate, typically thirty presses a second once it has begun, which sweeps the lever's
+ * whole travel in a second and a half.
  */
-#define CG_LEVER_STEP .1f
+#define CG_LEVER_STEP .025f
 #define CG_SEAT_STEP .02f
 #define CG_SEAT_RANGE .5f
 
