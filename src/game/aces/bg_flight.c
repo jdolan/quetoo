@@ -745,13 +745,12 @@ static PMoveAircraft aircraft[] = {
     .numHitBoxes = 18,
   },
   {
-    // Gotha G.V, two Mercedes D.IVa, 194 kW (260 hp) each, pushing; a bomber that the AI flies,
-    // its propellers turning opposite ways, as its model has them
+    // Gotha G.V, two Mercedes D.IVa, 194 kW (260 hp) each, pushing; a bomber, its propellers
+    // turning opposite ways, as its model has them, and no gun for its pilot
     .name = "gotha-g5",
     .autoMixture = true,
     .title = "Gotha G.V",
     .faction = PM_FACTION_CENTRAL,
-    .aiOnly = true,
     // Empty 2722 kg: its loaded mass less its crew, fuel, bullets and bombs (published: 2740 kg published empty).
     // Bombs: 14 bombs of 25 kg, 350 kg, spread over its 20 (Wikipedia).
     .mass = 3975.f,
@@ -809,12 +808,11 @@ static PMoveAircraft aircraft[] = {
     .numHitBoxes = 11,
   },
   {
-    // Handley Page O/400, two Rolls-Royce Eagle VIII, 268 kW (360 hp) each; a bomber that the AI
-    // flies, though its model is the airliner, and unarmed
+    // Handley Page O/400, two Rolls-Royce Eagle VIII, 268 kW (360 hp) each; a bomber, though its
+    // model is the airliner, and unarmed
     .name = "handley-page-o400",
     .title = "Handley Page O/400",
     .faction = PM_FACTION_ENTENTE,
-    .aiOnly = true,
     // Empty 3730 kg: its loaded mass less its crew, fuel, bullets and bombs (published: 3856 kg published empty).
     // Bombs: up to 910 kg (2000 lb) over its 20 (Wikipedia).
     .mass = 6060.f,

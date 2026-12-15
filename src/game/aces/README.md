@@ -51,7 +51,8 @@ There are currently 23 flyable aircraft, 14 Entente and 9 Central Powers:
 | Fokker D.VIIF | 1918 | The D.VII fitted with the BMW IIIa, an over-compressed engine that held its power at altitude and climbed far better. It reached Jasta 11 and other front-line units from mid-1918. |
 | Siemens-Schuckert D.IV | 1918 | A late-war German fighter, of which only 123 were completed. Its exceptional climb and high ceiling let it outperform the Fokker D.VII above about 4,000 metres. |
 
-The Gotha G.V and the Handley Page O/400 are bombers that only bots fly.
+The Gotha G.V and the Handley Page O/400 are bombers: big, slow targets that draw fighters to them,
+which players and bots alike may fly. Neither carries a gun for its pilot; they carry bombs.
 
 There is one map so far, **cappy**: rolling farmland on the Somme, 16 km across, with woods, villages,
 rivers and an aerodrome at each end (Bertangles for the Entente, Cappy for the Central Powers). Each
