@@ -287,12 +287,14 @@ typedef enum {
 
 /**
  * @brief A propeller: its model, in its aircraft's directory, without its extension; its hub, which
- * it spins about; and the way it turns, 1 or -1.
+ * it spins about; the way it turns, 1 or -1; and its radius, in metres, to its blades' tips,
+ * measured from its model.
  */
 typedef struct {
   const char *model;
   Vec3 hub;
   float spin;
+  float radius;
 } PMovePropeller;
 
 /**

@@ -122,7 +122,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.3f, 0.f, -1.32f } },
     .skid = { { -2.09f, 0.f, -.17f } },
     .track = 1.43f,
-    .propellers = { { "propeller", { { 2.953f, 0.f, .129f } }, 1.f } },
+    .propellers = { { "propeller", { { 2.953f, 0.f, .129f } }, 1.f, 1.193f } },
     .numPropellers = 1,
     .guns = { { { 2.25f, -.12f, .45f } } },
     .numGuns = 1,
@@ -175,7 +175,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.14f, 0.f, -1.48f } },
     .skid = { { -2.07f, 0.f, -.21f } },
     .track = 1.53f,
-    .propellers = { { "propeller", { { 2.834f, .003f, .073f } }, 1.f } },
+    .propellers = { { "propeller", { { 2.834f, .003f, .073f } }, 1.f, 1.153f } },
     .numPropellers = 1,
     .guns = { { { 2.23f, .15f, .63f } }, { { 2.23f, -.15f, .63f } } },
     .numGuns = 2,
@@ -229,7 +229,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.53f, 0.f, -1.34f } },
     .skid = { { -3.17f, 0.f, -.34f } },
     .track = 2.03f,
-    .propellers = { { "propeller", { { 3.504f, 0.f, .141f } }, 1.f } },
+    .propellers = { { "propeller", { { 3.504f, 0.f, .141f } }, 1.f, 1.197f } },
     .numPropellers = 1,
     .guns = { { { 3.16f, -.05f, .73f } } },
     .numGuns = 1,
@@ -283,7 +283,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.37f, 0.f, -1.55f } },
     .skid = { { -2.95f, 0.f, -.54f } },
     .track = 2.21f,
-    .propellers = { { "propeller", { { 3.745f, 0.f, .213f } }, 1.f } },
+    .propellers = { { "propeller", { { 3.745f, 0.f, .213f } }, 1.f, 1.328f } },
     .numPropellers = 1,
     .numGuns = 0,
     .maxBombs = 0,
@@ -342,7 +342,7 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -2.45f, 0.f, -.31f } },
     .track = 1.32f,
     .propellers = {
-      { "propeller", { { 2.781f, -.002f, .055f } }, 1.f },
+      { "propeller", { { 2.781f, -.002f, .055f } }, 1.f, 1.428f },
     },
     .numPropellers = 1,
     .guns = { { { 2.629f, .141f, .618f } }, { { 2.629f, -.145f, .618f } } },
@@ -398,7 +398,7 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -2.18f, 0.f, -.15f } },
     .track = 1.58f,
     .propellers = {
-      { "propeller", { { 2.842f, 0.f, .077f } }, 1.f },
+      { "propeller", { { 2.842f, 0.f, .077f } }, 1.f, 1.029f },
     },
     .numPropellers = 1,
     .guns = { { { 2.015f, 0.f, 1.23f } } },
@@ -456,7 +456,7 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -2.9f, 0.f, -.49f } },
     .track = 1.29f,
     .propellers = {
-      { "propeller", { { 3.101f, 0.f, .035f } }, -1.f },
+      { "propeller", { { 3.101f, 0.f, .035f } }, -1.f, 1.273f },
     },
     .numPropellers = 1,
     .guns = { { { 2.85f, .12f, .55f } }, { { 1.68f, 0.f, 1.341f } } },
@@ -513,7 +513,7 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -3.83f, 0.f, -.28f } },
     .track = 2.1f,
     .propellers = {
-      { "propeller", { { 4.274f, 0.f, .134f } }, 1.f },
+      { "propeller", { { 4.274f, 0.f, .134f } }, 1.f, 1.359f },
     },
     .numPropellers = 1,
     .numGuns = 0,
@@ -571,7 +571,7 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -2.61f, 0.f, -.83f } },
     .track = 3.8f,
     .propellers = {
-      { "propeller", { { 3.318f, 0.f, .269f } }, 1.f },
+      { "propeller", { { 3.318f, 0.f, .269f } }, 1.f, 1.316f },
     },
     .numPropellers = 1,
     .numGuns = 0,
@@ -633,8 +633,8 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -2.75f, 0.f, -.66f } },
     .track = 3.8f,
     .propellers = {
-      { "propeller-left", { { 3.552f, 1.562f, .269f } }, 1.f },
-      { "propeller-right", { { 3.552f, -1.562f, .269f } }, 1.f },
+      { "propeller-left", { { 3.552f, 1.562f, .269f } }, 1.f, 1.316f },
+      { "propeller-right", { { 3.552f, -1.562f, .269f } }, 1.f, 1.317f },
     },
     .numPropellers = 2,
     .numGuns = 0,
@@ -696,9 +696,9 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -4.81f, 0.f, -.78f } },
     .track = 4.8f,
     .propellers = {
-      { "propeller", { { -.329f, 0.f, -.104f } }, 1.f },
-      { "propeller-left", { { 2.849f, 2.09f, -.112f } }, 1.f },
-      { "propeller-right", { { 2.849f, -2.09f, -.112f } }, 1.f },
+      { "propeller", { { -.329f, 0.f, -.104f } }, 1.f, 1.154f },
+      { "propeller-left", { { 2.849f, 2.09f, -.112f } }, 1.f, 1.154f },
+      { "propeller-right", { { 2.849f, -2.09f, -.112f } }, 1.f, 1.154f },
     },
     .numPropellers = 3,
     .numGuns = 0,
@@ -769,8 +769,8 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -4.54f, 0.f, -.58f } },
     .track = 5.4f,
     .propellers = {
-      { "propeller-left", { { 1.621f, 2.155f, .249f } }, 1.f },
-      { "propeller-right", { { 1.621f, -2.155f, .249f } }, -1.f },
+      { "propeller-left", { { 1.621f, 2.155f, .249f } }, 1.f, 1.565f },
+      { "propeller-right", { { 1.621f, -2.155f, .249f } }, -1.f, 1.565f },
     },
     .numPropellers = 2,
     .numGuns = 0,
@@ -832,8 +832,8 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -7.38f, 0.f, -1.27f } },
     .track = 4.36f,
     .propellers = {
-      { "propeller-left", { { 6.952f, 2.38f, -.245f } }, 1.f },
-      { "propeller-right", { { 6.952f, -2.38f, -.245f } }, 1.f },
+      { "propeller-left", { { 6.952f, 2.38f, -.245f } }, 1.f, 1.621f },
+      { "propeller-right", { { 6.952f, -2.38f, -.245f } }, 1.f, 1.621f },
     },
     .numPropellers = 2,
     .numGuns = 0,
@@ -892,7 +892,7 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -3.28f, 0.f, -.48f } },
     .track = 1.81f,
     .propellers = {
-      { "propeller", { { .701f, 0.f, .204f } }, -1.f },
+      { "propeller", { { .701f, 0.f, .204f } }, -1.f, 1.273f },
     },
     .numPropellers = 1,
     .guns = { { { 3.903f, 0.f, .415f } } },
@@ -954,7 +954,7 @@ static PMoveAircraft aircraft[] = {
     .skid = { { -2.97f, 0.f, -.58f } },
     .track = 1.66f,
     .propellers = {
-      { "propeller", { { 3.955f, 0.f, .136f } }, 1.f },
+      { "propeller", { { 3.955f, 0.f, .136f } }, 1.f, 1.551f },
     },
     .numPropellers = 1,
     .guns = { { { 2.7f, .12f, .77f } }, { { 2.7f, -.12f, .77f } } },
@@ -1010,7 +1010,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.264f, 0.f, -1.37f } },
     .skid = { { -2.115f, 0.f, -.173f } },
     .track = 1.46f,
-    .propellers = { { "propeller", { { 2.971f, 0.f, .16f } }, 1.f } },
+    .propellers = { { "propeller", { { 2.971f, 0.f, .16f } }, 1.f, 1.22f } },
     .numPropellers = 1,
     .guns = { { { 2.641f, .155f, .633f } }, { { 2.641f, -.155f, .633f } } },
     .numGuns = 2,
@@ -1066,7 +1066,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.086f, 0.f, -1.446f } },
     .skid = { { -2.928f, 0.f, -.274f } },
     .track = 1.87f,
-    .propellers = { { "propeller", { { 3.248f, 0.f, .11f } }, 1.f } },
+    .propellers = { { "propeller", { { 3.248f, 0.f, .11f } }, 1.f, 1.337f } },
     .numPropellers = 1,
     .guns = { { { 1.893f, .123f, .717f } }, { { 1.893f, -.123f, .717f } } },
     .numGuns = 2,
@@ -1123,7 +1123,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.207f, 0.f, -1.513f } },
     .skid = { { -3.062f, 0.f, -.235f } },
     .track = 1.58f,
-    .propellers = { { "propeller", { { 3.349f, .003f, .174f } }, 1.f } },
+    .propellers = { { "propeller", { { 3.349f, .003f, .174f } }, 1.f, 1.342f } },
     .numPropellers = 1,
     .guns = { { { 3.18f, .16f, .68f } }, { { 3.18f, -.16f, .68f } } },
     .numGuns = 2,
@@ -1181,7 +1181,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.2f, 0.f, -1.533f } },
     .skid = { { -2.907f, 0.f, -.423f } },
     .track = 1.73f,
-    .propellers = { { "propeller", { { 3.404f, 0.f, .133f } }, 1.f } },
+    .propellers = { { "propeller", { { 3.404f, 0.f, .133f } }, 1.f, 1.4f } },
     .numPropellers = 1,
     .guns = { { { 2.32f, .2f, .745f } }, { { 2.32f, -.2f, .745f } } },
     .numGuns = 2,
@@ -1238,7 +1238,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.f, 0.f, -1.667f } },
     .skid = { { -2.559f, 0.f, -.289f } },
     .track = 1.71f,
-    .propellers = { { "propeller", { { 2.862f, -.038f, -.163f } }, 1.f } },
+    .propellers = { { "propeller", { { 2.862f, -.038f, -.163f } }, 1.f, 1.22f } },
     .numPropellers = 1,
     .guns = { { { 2.275f, -.029f, .454f } } },
     .numGuns = 1,
@@ -1300,7 +1300,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 1.943f, 0.f, -1.579f } },
     .skid = { { -2.04f, 0.f, -.384f } },
     .track = 1.72f,
-    .propellers = { { "propeller", { { 2.601f, .005f, .153f } }, 1.f } },
+    .propellers = { { "propeller", { { 2.601f, .005f, .153f } }, 1.f, 1.427f } },
     .numPropellers = 1,
     .guns = { { { 2.096f, .125f, .734f } }, { { 2.096f, -.125f, .734f } } },
     .numGuns = 2,
@@ -1359,7 +1359,7 @@ static PMoveAircraft aircraft[] = {
     .wheels = { { 2.236f, 0.f, -1.33f } },
     .skid = { { -2.239f, 0.f, -.154f } },
     .track = 1.47f,
-    .propellers = { { "propeller", { { 2.951f, 0.f, .119f } }, 1.f } },
+    .propellers = { { "propeller", { { 2.951f, 0.f, .119f } }, 1.f, 1.22f } },
     .numPropellers = 1,
     .guns = { { { 2.762f, 0.f, .668f } } },
     .numGuns = 1,
@@ -1503,8 +1503,8 @@ static void Pm_AddExtremity(PMoveAircraft *a, Vec3 point) {
 
 /**
  * @brief Solves the aircraft's reach from its parts: the farthest any corner of their boxes, or any
- * of its propellers' hubs, is from its middle; and its extremities: its hubs, and the corners at its
- * wingtips, its nose and its tail, none below the line from its wheels to its tail skid.
+ * of its propellers' blades, is from its middle; and its extremities: its hubs, and the corners at
+ * its wingtips, its nose and its tail, none below the line from its wheels to its tail skid.
  */
 static void Pm_InitAircraftReach(PMoveAircraft *a) {
 
@@ -1514,7 +1514,7 @@ static void Pm_InitAircraftReach(PMoveAircraft *a) {
   a->numExtremities = 0;
 
   for (int32_t i = 0; i < a->numPropellers; i++) {
-    a->radius = Maxf(a->radius, Vec3_Length(a->propellers[i].hub));
+    a->radius = Maxf(a->radius, Vec3_Length(a->propellers[i].hub) + a->propellers[i].radius);
     Pm_AddExtremity(a, a->propellers[i].hub);
   }
 

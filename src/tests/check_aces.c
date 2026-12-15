@@ -1497,9 +1497,17 @@ START_TEST(check_Aces_RollsOverSeams) {
 } END_TEST
 
 /**
+ * @return The aircraft's heading, in degrees from -180 to 180, to the left of the field's x axis.
+ */
+static float Test_Heading(const Test_Flight *t) {
+  return ClampEuler(t->pm.s.viewAngles.y + 180.f) - 180.f;
+}
+
+/**
  * @brief On the takeoff roll at full power with no rudder, each aircraft swings, to the side opposite
  * its propeller's turn: left for one that turns clockwise as its pilot sees it. Propellers that turn
- * opposite ways cancel, and hold it straight.
+ * opposite ways cancel, and hold it straight. A swing not caught may grow into a ground loop, which
+ * check_Aces_GroundLoop judges: here, only the way it first swings is.
  */
 START_TEST(check_Aces_TakeOffSwing) {
 
@@ -1511,7 +1519,12 @@ START_TEST(check_Aces_TakeOffSwing) {
     float swing = 0.f;
     for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC && (j == 0 || (t.pm.s.flags & PMF_ON_GROUND)); j++) {
       Test_Step(&t);
-      swing = t.pm.s.viewAngles.y;
+      if (t.pm.s.flags & PMF_CRASHED) {
+        break;
+      }
+      if (fabsf(Test_Heading(&t)) > fabsf(swing)) {
+        swing = Test_Heading(&t);
+      }
     }
 
     const float spin = Test_NetSpin(t.aircraft);
@@ -1519,13 +1532,106 @@ START_TEST(check_Aces_TakeOffSwing) {
     printf("%s: with no rudder, swings %.1f degrees to the %s in 6 s of its takeoff roll\n", t.aircraft->name,
            fabsf(swing), swing > 0.f ? "left" : "right");
 
-    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
     if (fabsf(spin) > .5f) {
-      ck_assert_float_gt(spin * swing, 5.f);
+      ck_assert_float_gt(spin * swing, 1.f);
     } else {
-      ck_assert_float_lt(fabsf(swing), 2.f);
+      ck_assert_float_lt(fabsf(swing), 1.f);
     }
   }
+} END_TEST
+
+/**
+ * @brief Rolls the aircraft along the field, its rudder worked as a pilot catches a swing: against
+ * the rate at which its nose swings, and back toward its heading, from `delay` seconds; or not at
+ * all, if `delay` is negative. It starts swinging at `swing` degrees per second, at `speed`, its
+ * throttle closed and its stick at `elevator`, eased back to .8 below .6 of its stalling speed.
+ * Returns the most, in degrees, that its nose turned from its heading; and its roll, in degrees,
+ * the most it rolled from level, and whether it crashed.
+ */
+static float Test_GroundLoop(int32_t index, float speed, float elevator, float swing, float delay, float *roll, bool *crashed) {
+
+  Test_Flight t;
+  Test_Ground(&t, index, speed);
+  t.controls.throttle = 0.f;
+  t.pm.s.angularVelocity.y = Radians(swing);
+
+  float off = 0.f, most = 0.f, previous = Test_Heading(&t);
+  *roll = 0.f;
+
+  for (int32_t j = 0; j < 30 * 1000 / TEST_MSEC && Test_Speed(&t) > .3f; j++) {
+
+    t.controls.elevator = Test_Speed(&t) < .6f * t.aircraft->stallSpeed ? .8f : elevator;
+    t.controls.rudder = 0.f;
+    if (delay >= 0.f && j * TEST_MSEC / 1000.f >= delay) {
+      t.controls.rudder = Clampf(-6.f * t.pm.s.angularVelocity.y + 4.f * Radians(off), -1.f, 1.f);
+    }
+
+    Test_Step(&t);
+    if (t.pm.s.flags & PMF_CRASHED) {
+      break;
+    }
+
+    const float heading = Test_Heading(&t);
+    off += ClampEuler(heading - previous + 180.f) - 180.f;
+    previous = heading;
+
+    most = Maxf(most, fabsf(off));
+    *roll = Maxf(*roll, fabsf(t.pm.s.viewAngles.z > 180.f ? t.pm.s.viewAngles.z - 360.f : t.pm.s.viewAngles.z));
+  }
+
+  *crashed = t.pm.s.flags & PMF_CRASHED;
+  return delay < 0.f ? off : most;
+}
+
+/**
+ * @brief A tail-dragger's centre of gravity sits behind its main wheels, so a swing on the ground,
+ * once started, grows: rolling on its wheels, its tail up, at nine tenths of its stalling speed, a
+ * biplane fighter's swing of 5 degrees per second not caught turns it round into a ground loop. A
+ * mild one, as a wide-tracked Nieuport 11's, leaves it facing back the way it came; a severe one, as a
+ * narrow-tracked Camel's, tips it onto its wing, which strikes the ground. The rudder, put against it
+ * within half a second, catches every aircraft's swing, on its wheels or on its three points.
+ */
+START_TEST(check_Aces_GroundLoop) {
+
+  const char *fighters[] = {
+    "spad-s7", "fokker-dr1", "sopwith-camel", "nieuport-11", "raf-se5a", "airco-dh2", "ansaldo-sva5", "spad-s13",
+    "fokker-d7", "pfalz-d3", "albatros-d5", "sopwith-triplane", "siemens-schuckert-d4", "nieuport-17",
+  };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    float roll;
+    bool crashed;
+
+    const float wheels = Test_GroundLoop(i, .9f * a->stallSpeed, -.2f, 5.f, .5f, &roll, &crashed);
+    ck_assert_msg(!crashed && wheels < 30.f, "%s swings %.0f degrees on its wheels, caught", a->name, wheels);
+
+    const float three = Test_GroundLoop(i, .85f * a->stallSpeed, .8f, 5.f, .5f, &roll, &crashed);
+    ck_assert_msg(!crashed && three < 30.f, "%s swings %.0f degrees on its three points, caught", a->name, three);
+
+    const float loop = Test_GroundLoop(i, .9f * a->stallSpeed, -.2f, 5.f, -1.f, &roll, &crashed);
+
+    printf("%s: a swing on its wheels, caught, turns it %.0f degrees; on its three points, %.0f; not caught, "
+           "%.0f degrees%s\n", a->name, wheels, three, loop, crashed ? ", and it crashes" : "");
+
+    for (size_t j = 0; j < lengthof(fighters); j++) {
+      if (!strcmp(a->name, fighters[j])) {
+        ck_assert_msg(crashed || fabsf(loop) > 90.f, "%s does not ground loop", a->name);
+      }
+    }
+  }
+
+  float roll;
+  bool crashed;
+
+  const float mild = Test_GroundLoop(Pm_AircraftIndex("nieuport-11"), .9f * Pm_Aircraft(Pm_AircraftIndex("nieuport-11"))->stallSpeed, -.2f, 5.f, -1.f, &roll, &crashed);
+  ck_assert(!crashed);
+  ck_assert_float_gt(fabsf(mild), 135.f);
+
+  Test_GroundLoop(Pm_AircraftIndex("sopwith-camel"), .9f * Pm_Aircraft(Pm_AircraftIndex("sopwith-camel"))->stallSpeed, -.2f, 5.f, -1.f, &roll, &crashed);
+  ck_assert(crashed);
+  ck_assert_float_gt(roll, 5.f);
 } END_TEST
 
 /**
@@ -1624,6 +1730,168 @@ START_TEST(check_Aces_CamelTurns) {
   printf("sopwith-camel: turns %.0f degrees to the right and %.0f degrees to the left in 6 s at 60 degrees of bank\n", turned[0], turned[1]);
 
   ck_assert_float_gt(turned[0], turned[1] + 5.f);
+} END_TEST
+
+/**
+ * @brief Rolls the aircraft from rest at full throttle, its nose held straight with the rudder, its
+ * stick worked by `stick` from its state, until it flies 5 m up, crashes, or a minute passes.
+ * Returns true if it crashed, and its lowest pitch, in degrees, while on the ground.
+ */
+static bool Test_TakeOffRoll(int32_t index, float (*stick)(const Test_Flight *t), bool *flew, float *lowest) {
+
+  Test_Flight t;
+  Test_Ground(&t, index, 0.f);
+  t.controls.throttle = 1.f;
+
+  const float rest = t.pm.s.origin.z;
+  *lowest = 90.f;
+
+  for (int32_t j = 0; j < 60 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 5.f; j++) {
+    if (t.pm.s.flags & PMF_ON_GROUND) {
+      Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+    } else {
+      Test_HoldWings(&t);
+      t.controls.rudder = 0.f;
+    }
+    t.controls.elevator = stick(&t);
+
+    Test_Step(&t);
+    if (t.pm.s.flags & PMF_CRASHED) {
+      break;
+    }
+
+    if (t.pm.s.flags & PMF_ON_GROUND) {
+      Vec3 forward;
+      Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+      *lowest = Minf(*lowest, Degrees(asinf(forward.z)));
+    }
+  }
+
+  *flew = t.pm.s.origin.z >= rest + 5.f;
+  return t.pm.s.flags & PMF_CRASHED;
+}
+
+/**
+ * @return The stick held fully forward.
+ */
+static float Test_StickForward(const Test_Flight *t) {
+  return -1.f;
+}
+
+/**
+ * @return The stick of a tail-up take-off: a third forward until the tail is up, centred, and eased
+ * back as the aircraft nears its flying speed.
+ */
+static float Test_StickTailUp(const Test_Flight *t) {
+
+  Vec3 forward;
+  Vec3_Vectors(t->pm.s.viewAngles, &forward, NULL, NULL);
+
+  if (Degrees(asinf(forward.z)) > t->aircraft->groundPitch - 8.f && Test_Speed(t) < .7f * t->aircraft->stallSpeed) {
+    return -.33f;
+  }
+
+  return Test_Speed(t) > .95f * t->aircraft->stallSpeed ? .3f : 0.f;
+}
+
+/**
+ * @brief The stick held fully forward through the take-off roll takes each aircraft's nose down past
+ * level, until its propeller's blades, or a pusher's nose, meet the ground, and it is wrecked before it
+ * flies; raising the tail with the stick a third forward, and then centring it, it flies off whole.
+ */
+START_TEST(check_Aces_NoseOver) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    bool flew;
+    float pushed, raised;
+
+    const bool over = Test_TakeOffRoll(i, Test_StickForward, &flew, &pushed);
+
+    printf("%s: the stick held forward through its take-off roll, %s, its nose %.1f degrees down\n",
+           Pm_Aircraft(i)->name, over ? "it noses over" : "it does not nose over", -pushed);
+
+    ck_assert(over);
+    ck_assert(!flew);
+    ck_assert_float_lt(pushed, -5.f);
+
+    ck_assert(!Test_TakeOffRoll(i, Test_StickTailUp, &flew, &raised));
+    ck_assert(flew);
+    ck_assert_float_gt(raised, 0.f);
+  }
+} END_TEST
+
+/**
+ * @brief Sets the aircraft down on the field, `.3` m above it, at the speed along it, the sink and
+ * its nose's pitch in degrees, the throttle closed: its stick at `air` until its wheels touch, then at
+ * `ground` until it slows below `ease` of its stalling speed, and then at `after`, the rudder holding
+ * its nose straight. Returns true if it crashed before it stopped.
+ */
+static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, float air, float ground, float ease, float after, float *lowest) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, 0.f, -pitch, -Pm_Aircraft(index)->wheels.z + .3f);
+
+  t.pm.Trace = Test_TraceField;
+  t.pm.bounds = t.aircraft->bounds;
+  t.pm.s.params.bounds = t.aircraft->bounds;
+  t.pm.s.velocity = MakeVec3(speed, 0.f, -sink);
+  t.controls.throttle = 0.f;
+
+  bool touched = false, eased = false;
+  *lowest = 90.f;
+
+  for (int32_t j = 0; j < 40 * 1000 / TEST_MSEC; j++) {
+    touched = touched || (t.pm.s.flags & PMF_ON_GROUND);
+    eased = eased || (touched && Test_Speed(&t) < ease * t.aircraft->stallSpeed);
+
+    if (touched) {
+      Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+    }
+    t.controls.elevator = !touched ? air : (eased ? after : ground);
+    t.controls.aileron = 0.f;
+
+    Test_Step(&t);
+    if (t.pm.s.flags & PMF_CRASHED) {
+      break;
+    }
+
+    if (touched) {
+      Vec3 forward;
+      Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+      *lowest = Minf(*lowest, Degrees(asinf(forward.z)));
+
+      if (Test_Speed(&t) < .5f) {
+        break;
+      }
+    }
+  }
+
+  return t.pm.s.flags & PMF_CRASHED;
+}
+
+/**
+ * @brief Each aircraft set down in a three-point landing, at its stalling speed with the stick back,
+ * or in a careful wheel landing, a little faster with its nose a little up, the stick eased forward to
+ * hold its tail up and back as it slows, rolls to a stop whole; set down nose low and fast, the stick
+ * held forward, it goes over onto its propeller, or its nose.
+ */
+START_TEST(check_Aces_LandingRolls) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    float lowest;
+
+    ck_assert_msg(!Test_SetDown(i, 1.02f * a->stallSpeed, .8f, a->groundPitch, .6f, .8f, 0.f, .8f, &lowest),
+                  "%s crashes in a three-point landing", a->name);
+
+    ck_assert_msg(!Test_SetDown(i, 1.2f * a->stallSpeed, .6f, 2.f, 0.f, -.25f, .7f, .6f, &lowest),
+                  "%s crashes in a wheel landing", a->name);
+    ck_assert_float_gt(lowest, -3.f);
+
+    ck_assert_msg(Test_SetDown(i, 1.4f * a->stallSpeed, 1.f, -2.f, -.3f, -1.f, 0.f, -1.f, &lowest),
+                  "%s does not nose over, set down nose low with the stick forward", a->name);
+    ck_assert_float_lt(lowest, -5.f);
+  }
 } END_TEST
 
 /**
@@ -2973,6 +3241,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_LeavesTheGround);
   tcase_add_test(tcase, check_Aces_RollsOverSeams);
   tcase_add_test(tcase, check_Aces_TakeOffSwing);
+  tcase_add_test(tcase, check_Aces_NoseOver);
+  tcase_add_test(tcase, check_Aces_LandingRolls);
+  tcase_add_test(tcase, check_Aces_GroundLoop);
   tcase_add_test(tcase, check_Aces_TorqueRoll);
   tcase_add_test(tcase, check_Aces_Precession);
   tcase_add_test(tcase, check_Aces_CamelTurns);

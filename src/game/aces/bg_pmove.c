@@ -115,6 +115,12 @@ PMoveLocals pmoveLocals;
 static PMoveControls flownControls;
 
 /**
+ * @brief True if the aircraft stood on its wheels as the move began, as the last move left it: the
+ * ground that it meets is then ground that it rolls on, rather than ground that it lands on.
+ */
+static bool rolledOn;
+
+/**
  * @brief How an aircraft turns about each of its axes, which it does as a body with inertia does,
  * so that it overshoots what it is turned to, and wallows. The rates that the controls and the
  * airflow ask for are targets, which its angular velocity, kept in its movement's state, approaches
@@ -167,6 +173,15 @@ static PMoveControls flownControls;
  * the elevator holds it at.
  */
 #define PM_GROUND_PITCH_RESPONSE 10.f
+
+/**
+ * @brief The angle of attack, in radians, past that at which the elevator fully forward holds the
+ * nose in the air, that it holds it at on the ground: with the tail up, only the weight that the
+ * wing does not lift holds the tail down, so the last of the stick's forward travel, from
+ * PM_ELEVATOR_OVER_START of it, takes the nose down past level until the propeller's blades, or a
+ * pusher's nose, meet the ground. Short of it, the tail is held up as far as in the air.
+ */
+#define PM_GROUND_PUSH .6f
 
 /**
  * @brief The angle of attack, a fraction of the stalling angle, at which the elevator holds the nose
@@ -289,11 +304,13 @@ static PMoveControls flownControls;
 
 /**
  * @brief On the ground, Pm_FlyToward's rudder, as a share of its travel, for each radian that the
- * nose points off the direction, which holds the propeller's swing; and its elevator, as a share of
- * its travel, which holds the stick back, so that the aircraft lifts off on its three-point attitude
- * as soon as its wing flies.
+ * nose points off the direction, which holds the propeller's swing, and against each radian per
+ * second that it swings, which catches a swing before it grows; and its elevator, as a share of its
+ * travel, which holds the stick back, so that the aircraft lifts off on its three-point attitude as
+ * soon as its wing flies.
  */
 #define PM_FLY_STEER 4.f
+#define PM_FLY_STEER_DAMP 4.f
 #define PM_FLY_ELEVATOR .5f
 
 /**
@@ -329,9 +346,9 @@ static PMoveControls flownControls;
 
 /**
  * @brief The rolling resistance of an aircraft's wheels on turf, and the drag of its tail skid while
- * its tail is down, per the weight that its wing does not lift. The skid carries a tenth or so of the
- * weight, and ploughs the turf at nearly that, so it adds most of a tenth to the wheels': with no
- * brakes, it is what stops an aircraft that has landed.
+ * its tail is down, per the weight that its wing does not lift. The skid carries PM_SKID_SHARE of the
+ * weight, and ploughs the turf ahead at about a quarter of that, so it adds most of a tenth to the
+ * wheels': with no brakes, it is what stops an aircraft that has landed.
  */
 #define PM_WHEEL_FRICTION .05f
 #define PM_SKID_FRICTION .08f
@@ -398,11 +415,46 @@ static PMoveControls flownControls;
 /**
  * @brief The share of the engine's output, as a share of the air at the stalling speed, that the
  * slipstream blows over the rudder and elevator, so that on the ground at power they work before the
- * aircraft has the speed to; and the rate, per second, at which the wheels grip the ground, turning
- * the aircraft's path to its heading.
+ * aircraft has the speed to.
  */
 #define PM_SLIPSTREAM .6f
-#define PM_GEAR_GRIP 6.f
+
+/**
+ * @brief How hard the wheels grip the ground across their way, as a share of the weight that they
+ * bear, for each radian that they slide off it: a tyre's cornering stiffness; and the tail skid's,
+ * which ploughs the turf sideways far more readily than a tyre rolls across it. And the most that
+ * either grips, on turf: slid harder than that, they skid. A skid that grips less for its weight
+ * than the wheels do for theirs is what lets a swing grow.
+ */
+#define PM_GEAR_CORNERING 6.f
+#define PM_SKID_CORNERING 2.f
+#define PM_GEAR_FRICTION .6f
+
+/**
+ * @brief The share of the weight that an aircraft's landing gear bears that its tail skid bears, with
+ * its tail down, which puts its centre of gravity that share of its wheelbase behind its wheels; and
+ * the least speed, in metres per second, that its wheels and skid are reckoned to roll at, as they
+ * slide, so that at a crawl a slide is met by a grip that stops it, rather than one that throws it
+ * the other way.
+ */
+#define PM_SKID_SHARE .3f
+#define PM_GEAR_ROLL 3.f
+
+/**
+ * @brief On the ground, the rate, per second, at which the rudder and the propeller's swing turn an
+ * aircraft, for each radian per second that they ask of it, while the air is too slow to turn it as
+ * in flight; and at which the slipstream over its fin and rudder resists its turning.
+ */
+#define PM_GROUND_YAW 1.5f
+
+/**
+ * @brief The squares of an aircraft's radii of gyration in yaw and in roll, as shares of the square
+ * of its wingspan: its mass lies mostly along its fuselage, and its wings' out toward their tips.
+ * The wheels' grip, ahead of its centre of gravity, swings a short-winged fighter harder than a long-
+ * winged bomber, which turns about its middle heavily.
+ */
+#define PM_YAW_GYRATION .025f
+#define PM_ROLL_GYRATION .03f
 
 /**
  * @brief How far, in metres, below the aircraft the ground is sought, and the rate, per second, at
@@ -618,12 +670,18 @@ static Vec3 Pm_Angles(const Vec3 forward, const Vec3 right, const Vec3 up) {
 
 /**
  * @return True if striking a surface of the normal at the speed, with the aircraft as it is, wrecks
- * it: anything but a landing, wings level and nose up, on gear that takes the descent.
+ * it: anything but a landing, wings level and nose up, on gear that takes the descent. One already
+ * on its wheels pivots on them as it rolls, nose up or down, and is wrecked only as harshly as it
+ * strikes, or as its propeller or a wingtip meets the ground.
  */
 static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) {
 
   if (impact > a->crashSpeed) {
     return true;
+  }
+
+  if (rolledOn) {
+    return false;
   }
 
   // the attitude is read from the axes, because the view angles arrive from the network in
@@ -653,9 +711,18 @@ static Vec2 Pm_GroundSlope(const Vec3 forward, const Vec3 normal) {
 }
 
 /**
- * @return True if an extremity of the aircraft, its nose, a wingtip or its tail, is in the world,
- * as a wingtip is that banks into the ground: traced from its middle to each, which it reaches
- * through. None is while all of its reach is clear of the world.
+ * @return The offset from the aircraft's middle, in the world, of a point in its own space, at the
+ * attitude whose axes are given.
+ */
+static Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right, const Vec3 up) {
+  return Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, point.x), -point.y, right), point.z, up);
+}
+
+/**
+ * @return True if an extremity of the aircraft, its nose, a wingtip or its tail, or the lowest tip
+ * of a propeller's blades, is in the world, as a wingtip is that banks into the ground, or a
+ * propeller as its nose goes over: traced from its middle to each, which it reaches through. None
+ * is while all of its reach is clear of the world.
  */
 static bool Pm_StrikesWorld(const PMoveAircraft *a) {
 
@@ -681,13 +748,30 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
   const bool landing = pitch > -1.f && pitch < a->groundPitch + 10.f && fabsf(roll) < 5.f;
 
   for (int32_t i = 0; i < a->numExtremities; i++) {
-    const Vec3 e = a->extremities[i];
-
-    Vec3 point = Vec3_Fmaf(origin, e.x, forward);
-    point = Vec3_Fmaf(point, -e.y, right);
-    point = Vec3_Fmaf(point, e.z, up);
+    const Vec3 point = Vec3_Add(origin, Pm_BodyOffset(a->extremities[i], forward, right, up));
 
     const CollisionTrace trace = pm->Trace(origin, point, Box3_Zero());
+    if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > .7f)) {
+      return true;
+    }
+  }
+
+  // a propeller's blades sweep a disc about its hub, square to the nose, whose lowest point is
+  // that of the disc nearest straight down: with the nose held over, that is what meets the ground
+  // first, a few tens of centimetres from it with the tail up and level
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    const PMovePropeller *propeller = &a->propellers[i];
+
+    const Vec3 down = Vec3_Fmaf(Vec3_Scale(right, -right.z), -up.z, up);
+    const float length = Vec3_Length(down);
+    if (length < .01f) {
+      continue;
+    }
+
+    const Vec3 hub = Vec3_Add(origin, Pm_BodyOffset(propeller->hub, forward, right, up));
+    const Vec3 tip = Vec3_Fmaf(hub, propeller->radius / length, down);
+
+    const CollisionTrace trace = pm->Trace(origin, tip, Box3_Zero());
     if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > .7f)) {
       return true;
     }
@@ -705,14 +789,6 @@ static void Pm_GearContacts(const PMoveAircraft *a, Vec3 contacts[3]) {
   contacts[0] = MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z);
   contacts[1] = MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z);
   contacts[2] = a->skid;
-}
-
-/**
- * @return The offset from the aircraft's middle, in the world, of a point in its own space, at the
- * attitude whose axes are given.
- */
-static Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right, const Vec3 up) {
-  return Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, point.x), -point.y, right), point.z, up);
 }
 
 /**
@@ -914,12 +990,13 @@ void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direct
   Vec3_Vectors(s->viewAngles, &forward, &right, &up);
 
   // on the ground, it holds the nose to the direction with the rudder, against the propeller's
-  // swing, and the stick back, so that it flies off as its wing lifts it
+  // swing, and leads it against the rate at which the nose swings, as a pilot catches a swing before
+  // it grows into a ground loop; and the stick back, so that it flies off as its wing lifts it
   if (s->flags & PMF_ON_GROUND) {
     const float yaw = atan2f(direction.x * right.x + direction.y * right.y, direction.x * forward.x + direction.y * forward.y);
 
     controls->aileron = 0.f;
-    controls->rudder = Clampf(yaw * PM_FLY_STEER, -1.f, 1.f);
+    controls->rudder = Clampf(yaw * PM_FLY_STEER - s->angularVelocity.y * PM_FLY_STEER_DAMP, -1.f, 1.f);
 
     controls->elevator = PM_FLY_ELEVATOR;
     return;
@@ -1468,11 +1545,14 @@ static void Pm_FlightMove(void) {
     .aileron = controls.aileron * pilot,
     .rudder = controls.rudder * pilot,
   };
-  // on the ground at power, the slipstream works the elevator and the rudder before the speed does
+  // on the ground at power, the slipstream works the elevator and the rudder before the speed does;
+  // and the rudder, which steers it on the ground, works as far as the air over it, all the way
+  // down to a stop, where in the air it does nothing short of seven tenths of the stalling speed
   const float surface = grounded ? Maxf(authority, PM_SLIPSTREAM * output) : authority;
+  const float steering = grounded ? Maxf(airflow, PM_SLIPSTREAM * output) : authority;
   const float elevator = controls.elevator * surface * pilot * Pm_Stat(STAT_ELEVATOR, 1.f);
   const float aileron = controls.aileron * authority * pilot * Mixf(1.f, .4f, stall) * Pm_Stat(STAT_AILERONS, 1.f);
-  const float rudder = controls.rudder * surface * pilot * Pm_Stat(STAT_RUDDER, 1.f);
+  const float rudder = controls.rudder * steering * pilot * Pm_Stat(STAT_RUDDER, 1.f);
 
   // the propeller's torque rolls the aircraft against its turn, and its slipstream and P-factor yaw
   // it, as the power grows and the air over its surfaces thins: the rigging trims them out at cruise
@@ -1504,8 +1584,15 @@ static void Pm_FlightMove(void) {
   const float trim = PM_TRIM_ANGLE + (held - PM_TRIM_ANGLE) * Clampf01(1.f - PM_TRIM_FADE * fabsf(elevator));
   float alphaCommand = trim + elevator * (elevator > 0.f ? alphaUp - trim : trim - alphaDown);
 
-  // the last of the stick's travel pulls the nose on over the top of the wing's lift, to stall it
+  // the last of the stick's travel pulls the nose on over the top of the wing's lift, to stall it;
+  // and on the ground, the last of its forward travel holds the tail up past where the air would
+  // hold the nose, as far as the air over the tail works the elevator, so that held there, the nose
+  // goes on over until the propeller meets the ground
   alphaCommand += Maxf(0.f, alphaOver - alphaUp) * Pm_Smoothstep((elevator - PM_ELEVATOR_OVER_START) / (1.f - PM_ELEVATOR_OVER_START));
+  if (grounded) {
+    const float pushed = -controls.elevator * pilot * Pm_Stat(STAT_ELEVATOR, 1.f);
+    alphaCommand -= PM_GROUND_PUSH * surface * Pm_Smoothstep((pushed - PM_ELEVATOR_OVER_START) / (1.f - PM_ELEVATOR_OVER_START));
+  }
 
   const float pitchMax = Radians(a->pitchRate), yawMax = Radians(a->yawRate), rollMax = Radians(a->rollRate);
 
@@ -1529,8 +1616,10 @@ static void Pm_FlightMove(void) {
 
   // the rotary engine's precession: pitching up yaws the nose toward the side of the propeller's
   // turn, which holds it at a slip that turns the flight path, and yawing it to that side pitches
-  // the nose down, to the angle of attack that the elevator holds it at less
-  const float betaCommand = -rudder * PM_SLIP_ANGLE - gyro * PM_GYRO_SLIP * Pm_Deadband(omega.x, PM_GYRO_DEADBAND) + torque * PM_TORQUE_SLIP * excess;
+  // the nose down, to the angle of attack that the elevator holds it at less. On the ground, the
+  // nose pitches only as far as the skid lets it, and that precesses it, below
+  const float precession = grounded ? 0.f : gyro * PM_GYRO_SLIP * Pm_Deadband(omega.x, PM_GYRO_DEADBAND);
+  const float betaCommand = -rudder * PM_SLIP_ANGLE - precession + torque * PM_TORQUE_SLIP * excess;
   if (gyro != 0.f && !grounded) {
     alphaCommand -= gyro * PM_GYRO_PITCH * Pm_Deadband(omega.y, PM_GYRO_DEADBAND);
   }
@@ -1588,14 +1677,53 @@ static void Pm_FlightMove(void) {
   omega.z = Clampf(omega.z + rollAccel * dt, -2.f * rollMax, 2.f * rollMax);
   spinRate += spinAccel * dt;
 
-  // on the ground, the wheels hold it to its heading, and what turns it is the swing of the
-  // propeller and the rudder: the torque presses one wheel harder, the slipstream's spiral strikes
-  // the fin and the P-factor of the tail-down propeller pulls it round, all to the side opposite its
-  // turn, and the tail skid's friction resists with the tail down. Its nose chases the angle the
-  // elevator holds, and what turns it is not carried from move to move
+  // on the ground, its wheels, ahead of its centre of gravity, and with its tail down its tail skid,
+  // behind it, grip the ground as they slide across it, by the weight that each bears: they slide as
+  // its path lies off its heading, and as its nose swings, which carries its wheels one way and its
+  // skid the other. Their grip turns its path toward its heading, and turns its nose: the wheels'
+  // toward the side that its path lies off, which feeds a swing, and the skid's away from it
+  Vec3 grip = Vec3_Zero();
+  float load = 0.f, gripYaw = 0.f;
+  if (grounded) {
+    load = Clampf01(1.f - lifted / weight);
+
+    const Vec3 normal = footing;
+    const Vec3 heading = Vec3_Normalize(Vec3_Subtract(forward, Vec3_Scale(normal, Vec3_Dot(forward, normal))));
+    const Vec3 side = Vec3_Cross(heading, normal);
+
+    const float along = Maxf(fabsf(Vec3_Dot(velocity, heading)), PM_GEAR_ROLL);
+    const float across = Vec3_Dot(velocity, side);
+    const float yawRate = pm->s.angularVelocity.y;
+
+    const float relative = Degrees(asinf(Clampf(Vec3_Dot(forward, normal), -1.f, 1.f)));
+    const float down = a->groundPitch > 0.f ? Clampf01(relative / a->groundPitch) : 0.f;
+    const float bearing = pm->s.params.gravity * normal.z * load;
+    const float tail = PM_SKID_SHARE * down;
+
+    // its centre of gravity lies as far behind its wheels, along its wheelbase, as its skid's share
+    // of the weight, which balances the wheels' about it
+    const float base = a->wheels.x - a->skid.x;
+    const float ahead = PM_SKID_SHARE * base, behind = base - ahead;
+
+    const float wheels = -bearing * (1.f - tail) * Clampf(PM_GEAR_CORNERING * atan2f(across + yawRate * ahead, along), -PM_GEAR_FRICTION, PM_GEAR_FRICTION);
+    const float skid = -bearing * tail * Clampf(PM_SKID_CORNERING * atan2f(across - yawRate * behind, along), -PM_GEAR_FRICTION, PM_GEAR_FRICTION);
+
+    const float span = Pm_Wingspan(a);
+    gripYaw = (ahead * wheels - behind * skid) / (PM_YAW_GYRATION * span * span);
+    grip = Vec3_Scale(side, wheels + skid);
+  }
+
+  // what turns it on the ground is the swing of the propeller and the rudder: the torque presses
+  // one wheel harder, the slipstream's spiral strikes the fin and the P-factor of the tail-down
+  // propeller pulls it round, all to the side opposite its turn, and the tail skid's friction resists
+  // with the tail down. They turn it as hard as they ask, against the slipstream over its fin, until
+  // the air builds and turns it as in flight. Its yaw is carried from move to move, and its wheels'
+  // grip feeds a swing once it starts: their grip, which turns its path after its nose, turns its
+  // nose on, faster, so that a swing not caught with rudder grows into a ground loop, from above a
+  // crawl, where its skid holds it, to near its flying speed, where its fin does. Its nose chases the
+  // angle the elevator holds
   if (grounded) {
     const float down = a->groundPitch > 0.f ? Clampf01(Degrees(asinf(Clampf(forward.z, -1.f, 1.f))) / a->groundPitch) : 0.f;
-    const float load = Clampf01(1.f - lifted / weight);
     const float spiral = 1.f / (1.f + (speed / PM_SWING_SPEED) * (speed / PM_SWING_SPEED));
 
     const float swing = -Pm_PropellerTorque(a, output) * PM_SWING_RATE * (PM_SWING_TORQUE * load + PM_SWING_SPIRAL * spiral + PM_SWING_PFACTOR * down)
@@ -1608,7 +1736,10 @@ static void Pm_FlightMove(void) {
       pursuit = Maxf(pursuit, -pitchMax * output);
     }
 
-    omega = MakeVec3(airflow * (path + pursuit), swing + rudder * yawMax, 0.f);
+    const float yawRate = pm->s.angularVelocity.y;
+    const float turn = yawRate + ((1.f - airflow) * PM_GROUND_YAW * (swing + rudder * yawMax - steering * yawRate) + yawAccel + gripYaw) * dt;
+
+    omega = MakeVec3(airflow * (path + pursuit), Clampf(turn, -2.f * yawMax, 2.f * yawMax), pm->s.angularVelocity.z);
     spinRate = 0.f;
   }
 
@@ -1643,7 +1774,8 @@ static void Pm_FlightMove(void) {
 
   // on the ground, its wheels roll its wings to the ground's slope, and its tail skid holds its
   // nose up no further above the slope than its three-point attitude, where its tail settles until
-  // the air holds it up
+  // the air holds it up. Nothing but the elevator holds its nose up as its tail rises past level:
+  // pushed over, it pivots on its wheels until its propeller, or its nose, meets the ground
   float rolling = 0.f, drive = 0.f;
   if (grounded) {
     const Vec3 normal = footing;
@@ -1651,26 +1783,52 @@ static void Pm_FlightMove(void) {
     const float yaw = Degrees(atan2f(forward.y, forward.x));
 
     float pitch = Degrees(asinf(Clampf(forward.z, -1.f, 1.f))) - slope.x;
-    const float before = pitch;
     pitch += (a->groundPitch - pitch) * Minf(1.f, PM_TAIL_SETTLE * (1.f - airflow) * dt);
-    pitch = Clampf(pitch, 0.f, a->groundPitch);
+    pitch = Minf(pitch, a->groundPitch);
 
-    // a rotary's tail rising or settling precesses it, as pitching it does in the air
+    // a rotary's tail rising or settling precesses it, as pitching it does in the air: by the whole
+    // of the move's pitch, as the elevator turned it and as its tail settled
+    Vec3 began;
+    Vec3_Vectors(pm->s.viewAngles, &began, NULL, NULL);
+    const float before = Degrees(asinf(Clampf(began.z, -1.f, 1.f))) - slope.x;
     const float turned = yaw + (dt > 0.f ? -Degrees(gyro * PM_GYRO_SLIP * Radians(pitch - before)) : 0.f);
 
-    float roll = Degrees(atan2f(-right.z, up.z));
-    roll += (slope.y - roll) * Minf(1.f, PM_GEAR_LEVEL * dt);
+    // the turn that its wheels' grip makes tips it toward its outside wheel, its centre of gravity
+    // standing above them: as far as the weight its wheels bear holds it down, it stands on both,
+    // and rolls to the ground's slope; harder, it rolls up onto its outside wheel, faster as it goes,
+    // until its wingtip meets the ground, or the turn eases and it falls back onto both
+    float lean = Radians(ClampEuler(Degrees(atan2f(-right.z, up.z)) - slope.y + 180.f) - 180.f);
+    float tip = pm->s.angularVelocity.z;
+
+    const float height = -a->wheels.z, half = .5f * a->track, span = Pm_Wingspan(a);
+    const float inertia = height * height + half * half + PM_ROLL_GYRATION * span * span;
+    const float bearing = pm->s.params.gravity * normal.z * load;
+    const float lateral = Vec3_Dot(grip, right);
+
+    const float side = tip != 0.f ? (lean != 0.f ? copysignf(1.f, lean) : copysignf(1.f, tip)) : (lateral > 0.f ? -1.f : 1.f);
+    const float over = Maxf(0.f, side * lean);
+    const float tipping = (-side * lateral * (height * cosf(over) + half * sinf(over)) - bearing * (half * cosf(over) - height * sinf(over))) / inertia
+                        - 2.f * PM_ROLL_DAMPING * PM_ROLL_NATURAL * airflow * side * tip;
+
+    if (tip != 0.f || tipping > 0.f) {
+      tip += side * tipping * dt;
+      lean += tip * dt;
+      if (side * lean <= 0.f && side * tip <= 0.f) {
+        lean = tip = 0.f;
+      }
+    } else {
+      lean -= lean * Minf(1.f, PM_GEAR_LEVEL * dt);
+    }
+
+    pm->s.angularVelocity.z = tip;
+    const float roll = slope.y + Degrees(lean);
 
     Vec3_Vectors(MakeVec3(-(pitch + slope.x), turned, roll), &forward, &right, &up);
 
-    // the wheels grip: the path turns to the heading, as the aircraft swings
-    const Vec3 heading = Vec3_Normalize(Vec3_Subtract(forward, Vec3_Scale(normal, Vec3_Dot(forward, normal))));
-    const Vec3 sliding = Vec3_Subtract(pm->s.velocity, Vec3_Scale(heading, Vec3_Dot(pm->s.velocity, heading)));
-    const Vec3 across = Vec3_Subtract(sliding, Vec3_Scale(normal, Vec3_Dot(sliding, normal)));
-    pm->s.velocity = Vec3_Fmaf(pm->s.velocity, -Minf(1.f, PM_GEAR_GRIP * dt), across);
+    // the wheels and the skid grip: the path turns toward the heading, as the aircraft swings
+    pm->s.velocity = Vec3_Fmaf(pm->s.velocity, dt, grip);
 
-    const float load = Clampf01(1.f - lifted / weight);
-    const float skid = a->groundPitch > 0.f ? pitch / a->groundPitch : 0.f;
+    const float skid = a->groundPitch > 0.f ? Clampf01(pitch / a->groundPitch) : 0.f;
     rolling = pm->s.params.gravity * normal.z * load * (PM_WHEEL_FRICTION + PM_SKID_FRICTION * skid);
 
     // what drives it along the ground: gravity down the slope, its thrust, and the air
@@ -1782,6 +1940,7 @@ void Pm_Move(PMove *move) {
   pm = move;
 
   flownControls = (PMoveControls) { 0 };
+  rolledOn = pm->s.flags & PMF_ON_GROUND;
 
   Pm_Init();
 
