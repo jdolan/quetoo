@@ -792,6 +792,12 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     }
   } else {
     module.controls.elevator = module.controls.aileron = 0.f;
+
+    // the mixture starts where a mechanic would leave it for the field, so that a pilot whom the
+    // server allows no automatic mixture is not starved of fuel before touching it
+    const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
+    module.controls.mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
+
     module.time = time;
   }
 
