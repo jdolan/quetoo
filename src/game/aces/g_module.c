@@ -82,7 +82,7 @@
 /**
  * @brief The chance that a bullet striking the engine sets it alight.
  */
-#define G_FIRE_CHANCE .05f
+#define G_FIRE_CHANCE .08f
 
 /**
  * @brief How much of the airframe a point of a bullet's damage breaks, so that ten hits on the wings
@@ -265,12 +265,6 @@ static bool installed;
  * @brief The score limit per level: "default" defers to the built-in limit, else the points.
  */
 static Cvar *g_scoreLimit;
-
-/**
- * @brief For testing: every bullet that strikes an aircraft strikes its pilot, so that each one shot
- * down is one whose pilot was killed.
- */
-static Cvar *g_pilotHits;
 
 /**
  * @brief A realism setting: an aid, or a situational aid, that the server allows its pilots, as its
@@ -965,37 +959,72 @@ static void G_WriteStats_Aces(GameClient *cl) {
 }
 
 /**
- * @return The part of the flying aircraft that an attack along the direction strikes first, at
- * the point where it enters the aircraft's box, or -1 if it passes through without striking one.
- * The fuselage and the wings enclose the other parts, and are struck only where none of those is.
+ * @brief Fills `zones` with the parts of the flying aircraft that an attack along the direction
+ * passes through, in the order it meets them: on through each, as a bullet goes on through fabric
+ * and wood and the pilot, until the engine's block stops it, or out the other side. The fuselage
+ * and the wings enclose the other parts, and are struck only where the attack meets none of those.
+ * @return The number of parts it strikes, or 0 if it passes through the gaps between them.
  */
-static int32_t G_AircraftZone(const GameEntity *target, const Vec3 point, const Vec3 dir) {
+static int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
+
+  if (Vec3_Equal(dir, Vec3_Zero())) {
+    return 0;
+  }
 
   const PMoveAircraft *a = Pm_Aircraft(aircraft[target->client->ps.client].index);
 
-  Box3 parts[MAX_AIRCRAFT_HIT_BOXES], airframe[MAX_AIRCRAFT_HIT_BOXES];
-  PMoveZone zones[MAX_AIRCRAFT_HIT_BOXES];
-  int32_t numParts = 0, numAirframe = 0;
+  Vec3 forward, right, up;
+  Vec3_Vectors(target->s.angles, &forward, &right, &up);
+
+  // the line through the aircraft, from well before it to well beyond it, in its own space
+  const float reach = 2.f * Box3_Radius(target->bounds) + 1.f;
+  const Vec3 line = Vec3_Normalize(dir);
+
+  const Vec3 start = Vec3_Subtract(Vec3_Fmaf(point, -reach, line), target->s.origin);
+  const Vec3 end = Vec3_Subtract(Vec3_Fmaf(point, reach, line), target->s.origin);
+
+  const Vec3 localStart = MakeVec3(Vec3_Dot(start, forward), -Vec3_Dot(start, right), Vec3_Dot(start, up));
+  const Vec3 localEnd = MakeVec3(Vec3_Dot(end, forward), -Vec3_Dot(end, right), Vec3_Dot(end, up));
+
+  float fractions[MAX_AIRCRAFT_HIT_BOXES];
+  PMoveZone parts[MAX_AIRCRAFT_HIT_BOXES];
+  int32_t numParts = 0;
+  bool airframe = false;
 
   for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    const float fraction = Box3_RayFraction(localStart, localEnd, a->hitBoxes[i]);
+    if (fraction >= 1.f) {
+      continue;
+    }
+
     if (a->hitZones[i] == PM_ZONE_AIRFRAME) {
-      airframe[numAirframe++] = a->hitBoxes[i];
-    } else {
-      parts[numParts] = a->hitBoxes[i];
-      zones[numParts++] = a->hitZones[i];
+      airframe = true;
+      continue;
+    }
+
+    // in the order the line meets them
+    int32_t j = numParts++;
+    for (; j > 0 && fractions[j - 1] > fraction; j--) {
+      fractions[j] = fractions[j - 1];
+      parts[j] = parts[j - 1];
+    }
+    fractions[j] = fraction;
+    parts[j] = a->hitZones[i];
+  }
+
+  int32_t count = 0;
+  for (int32_t i = 0; i < numParts; i++) {
+    zones[count++] = parts[i];
+    if (parts[i] == PM_ZONE_ENGINE) {
+      break;
     }
   }
 
-  const int32_t part = G_HitBox(target, point, dir, parts, numParts);
-  if (part != -1) {
-    return zones[part];
+  if (!count && airframe) {
+    zones[count++] = PM_ZONE_AIRFRAME;
   }
 
-  if (G_HitBox(target, point, dir, airframe, numAirframe) != -1) {
-    return PM_ZONE_AIRFRAME;
-  }
-
-  return -1;
+  return count;
 }
 
 /**
@@ -1033,11 +1062,12 @@ static void G_AircraftSpinIn(GameClient *cl) {
 }
 
 /**
- * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes one of its parts:
- * the pilot takes its damage, the engine and the control surfaces their own, and the wings and the
- * fuselage break up after enough of them. An airframe broken up spins in. A
- * bullet through the gaps between them strikes nothing at all. Anything else, a blast or a fire,
- * reaches the pilot. Each hit is remembered, for the credit of a crash soon after.
+ * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes each of its parts
+ * that it passes through, up to the engine, which stops it: the pilot takes its damage, the engine
+ * and the control surfaces their own, and the wings and the fuselage, struck where it meets no other
+ * part, break up after enough of them. An airframe broken up spins in. A bullet through the gaps
+ * between them strikes nothing at all. Anything else, a blast or a fire, reaches the pilot. Each hit
+ * is remembered, for the credit of a crash soon after.
  */
 static void G_LocateDamage_Aces(GameDamage *dmg) {
 
@@ -1066,57 +1096,61 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
 
   GameAircraftState *s = &aircraft[cl->ps.client];
 
-  int32_t zone = G_AircraftZone(dmg->target, dmg->point, dmg->dir);
-  if (zone == -1) {
+  PMoveZone zones[MAX_AIRCRAFT_HIT_BOXES];
+  const int32_t count = G_AircraftZones(dmg->target, dmg->point, dmg->dir, zones);
+  if (!count) {
     dmg->damage = 0;
     return;
-  }
-
-  if (g_pilotHits->integer) {
-    zone = PM_ZONE_PILOT;
   }
 
   // a god's aircraft is struck, but takes no harm in any part, and does not catch fire
   const bool god = (dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD);
   const float damage = god ? 0.f : dmg->damage;
 
+  bool pilot = false;
 
-  switch (zone) {
-    case PM_ZONE_PILOT:
-      G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
-      return;
-    case PM_ZONE_ENGINE:
-      s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
-      if (!god && !s->fire && Randomf() < G_FIRE_CHANCE) {
-        s->fire = true;
-        s->arsonist = dmg->attacker;
-      }
-      break;
-    case PM_ZONE_ELEVATOR:
-      s->elevator = Maxf(0.f, s->elevator - damage * G_SURFACE_DAMAGE);
-      break;
-    case PM_ZONE_AILERONS:
-      s->ailerons = Maxf(0.f, s->ailerons - damage * G_SURFACE_DAMAGE);
-      break;
-    case PM_ZONE_RUDDER:
-      s->rudder = Maxf(0.f, s->rudder - damage * G_SURFACE_DAMAGE);
-      break;
-    case PM_ZONE_AIRFRAME:
-      s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE);
+  for (int32_t i = 0; i < count; i++) {
+    switch (zones[i]) {
+      case PM_ZONE_PILOT:
+        pilot = true;
+        break;
+      case PM_ZONE_ENGINE:
+        s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
+        if (!god && !s->fire && Randomf() < G_FIRE_CHANCE) {
+          s->fire = true;
+          s->arsonist = dmg->attacker;
+        }
+        break;
+      case PM_ZONE_ELEVATOR:
+        s->elevator = Maxf(0.f, s->elevator - damage * G_SURFACE_DAMAGE);
+        break;
+      case PM_ZONE_AILERONS:
+        s->ailerons = Maxf(0.f, s->ailerons - damage * G_SURFACE_DAMAGE);
+        break;
+      case PM_ZONE_RUDDER:
+        s->rudder = Maxf(0.f, s->rudder - damage * G_SURFACE_DAMAGE);
+        break;
+      case PM_ZONE_AIRFRAME:
+        s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE);
 
-      // broken up, it spins in, and its pilot with it
-      if (s->airframe == 0.f && !god) {
-        G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
-        G_AircraftSpinIn(cl);
-        dmg->damage = dmg->target->health;
-        dmg->flags |= DMG_NO_ARMOR;
-        return;
-      }
-      break;
+        // broken up, it spins in, and its pilot with it
+        if (s->airframe == 0.f && !god) {
+          G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
+          G_AircraftSpinIn(cl);
+          dmg->damage = dmg->target->health;
+          dmg->flags |= DMG_NO_ARMOR;
+          return;
+        }
+        break;
+    }
   }
 
   G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
-  dmg->damage = 0;
+
+  // the pilot takes the bullet's damage if it passed through them; the parts took their own
+  if (!pilot) {
+    dmg->damage = 0;
+  }
 }
 
 /**
@@ -1149,7 +1183,8 @@ static bool G_BulletStrikes(const GameEntity *bullet, Vec3 start, const Vec3 end
     }
 
     const GameEntity *ent = trace->ent;
-    if (ent->client && ent->client->ps.pmState.type == PM_NORMAL && G_AircraftZone(ent, trace->end, dir) == -1) {
+    PMoveZone zones[MAX_AIRCRAFT_HIT_BOXES];
+    if (ent->client && ent->client->ps.pmState.type == PM_NORMAL && !G_AircraftZones(ent, trace->end, dir, zones)) {
       start = trace->end;
       skip = ent;
       continue;
@@ -3088,8 +3123,6 @@ void G_Module_Init(void) {
 
   g_scoreLimit = gi.AddCvar("g_scoreLimit", "default", CVAR_SERVER_INFO, "The score limit per level: \"default\" defers to the built-in limit, else 100.");
   g_scoreLimit->modified = false;
-
-  g_pilotHits = gi.AddCvar("g_pilotHits", "0", 0, "For testing: whether every bullet that strikes an aircraft strikes its pilot.");
 
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
