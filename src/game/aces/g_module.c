@@ -256,6 +256,7 @@ static struct {
   GameClientScoreKillHook ClientScoreKill;
   GameClientWillDisconnectHook ClientWillDisconnect;
   GameClientWillThinkHook ClientWillThink;
+  GameFrameDidEndHook FrameDidEnd;
 } previous;
 
 
@@ -495,6 +496,32 @@ static void G_WriteAircraftStats(GameClient *cl) {
   const float fuel = cl->inventory[AMMO_FUEL] / 10.f;
 
   cl->ps.stats[STAT_MASS] = (int16_t) lroundf(Pm_AircraftMass(a, fuel, cl->inventory[AMMO_BULLETS], cl->inventory[AMMO_BOMBS]));
+}
+
+/**
+ * @brief Marks no spawn point: Quetoo rings each team's in its colour, whenever the spawn points are
+ * reset, which has no place on an aerodrome or in the sky. Each frame, before it is sent, any ring
+ * is taken off again, and the spot is not sent, as an unmarked one is not.
+ */
+static void G_FrameDidEnd_Aces(void) {
+
+  previous.FrameDidEnd();
+
+  for (int32_t t = 0; t < MAX_TEAMS; t++) {
+    const GameSpawnPoints *points = &gameTeamList[t].spawnPoints;
+
+    for (size_t i = 0; i < points->count; i++) {
+      GameEntity *spot = points->spots[i];
+
+      if (spot->s.trail) {
+        spot->s.trail = 0;
+        spot->s.color = (Color32) { .rgba = 0 };
+        spot->serverFlags = SVF_NO_CLIENT;
+
+        gi.UnlinkEntity(spot);
+      }
+    }
+  }
 }
 
 /**
@@ -3148,6 +3175,9 @@ void G_Module_Init(void) {
 
     previous.PrepareSpawn = G_PrepareSpawn;
     G_PrepareSpawn = G_PrepareSpawn_Aces;
+
+    previous.FrameDidEnd = G_FrameDidEnd;
+    G_FrameDidEnd = G_FrameDidEnd_Aces;
 
     previous.ClientDidMove = G_ClientDidMove;
     G_ClientDidMove = G_ClientDidMove_Aces;
