@@ -436,6 +436,12 @@ typedef struct {
   Vec3 wheels, skid;
 
   /**
+   * @brief The distance, in metres, between the middles of its outermost main wheels, measured from
+   * its model: it stands on a wheel either side, half this from its centre line.
+   */
+  float track;
+
+  /**
    * @brief Its propellers, one on each of its engines. Its engines are as one: together they make
    * its power, at one speed.
    */

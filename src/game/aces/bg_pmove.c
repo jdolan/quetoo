@@ -468,7 +468,9 @@ static PMoveControls flownControls;
 
 /**
  * @brief The height, in metres, of a step in the ground that the landing gear rolls over: the seams
- * between the ground's brushes, which are not quite flush, rather than a wall that wrecks it.
+ * between the ground's brushes, which are not quite flush, rather than a wall that wrecks it. The
+ * ground beneath an aircraft's middle may rise or fall from that beneath its wheels and skid by as
+ * much, and its gear still stands on the ground beneath them.
  */
 #define PM_GEAR_STEP .25f
 
@@ -695,34 +697,138 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
 }
 
 /**
- * @return The box the aircraft meets the world with: about its landing gear, narrow, its bottom at
- * its wheels or its tail skid, whichever reaches nearer the ground, whose normal is given, at its
- * attitude. Straight down from its middle, that is their depth along the normal over its upward
- * share.
+ * @brief The points of its landing gear that an aircraft stands on: its main wheels, one either
+ * side of its centre line, and its tail skid, in its own space.
  */
-static Box3 Pm_GearBounds(const PMoveAircraft *a, const Vec3 forward, const Vec3 up, const Vec3 normal) {
+static void Pm_GearContacts(const PMoveAircraft *a, Vec3 contacts[3]) {
 
-  const Vec3 wheels = Vec3_Fmaf(Vec3_Scale(forward, a->wheels.x), a->wheels.z, up);
-  const Vec3 skid = Vec3_Fmaf(Vec3_Scale(forward, a->skid.x), a->skid.z, up);
-
-  // a slope under its middle that its tail is not over, as at a crest, would reach its gear into
-  // the ground beyond what a move lifts it clear of, and stand it there; so the slope deepens it
-  // by less than that
-  const float level = -Minf(wheels.z, skid.z);
-  const float depth = Minf(-Minf(Vec3_Dot(wheels, normal), Vec3_Dot(skid, normal)) / Maxf(normal.z, .5f), level + .5f * PM_GROUND_RISE);
-
-  return MakeBox3(MakeVec3(-PM_GEAR_WIDTH, -PM_GEAR_WIDTH, -depth), MakeVec3(PM_GEAR_WIDTH, PM_GEAR_WIDTH, a->bounds.maxs.z));
+  contacts[0] = MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z);
+  contacts[1] = MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z);
+  contacts[2] = a->skid;
 }
 
 /**
- * @brief Meets the world with the landing gear, at the aircraft's attitude and the ground's
- * normal: as its gear reaches lower, by its tail rising or the ground's slope, it rises on it,
+ * @return The offset from the aircraft's middle, in the world, of a point in its own space, at the
+ * attitude whose axes are given.
+ */
+static Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right, const Vec3 up) {
+  return Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, point.x), -point.y, right), point.z, up);
+}
+
+/**
+ * @return True if the ground lies beneath the aircraft's landing gear, at its attitude: beneath
+ * each of its wheels and its tail skid, sought straight down from above it. Then `rest` is the
+ * height of its middle at which its gear stands on the ground, on whichever of them meets it
+ * first, and `normal` is the ground's beneath its gear, through the ground under the three. The
+ * ground's height under each moves smoothly as the aircraft rolls, though its slope steps at each
+ * seam between its brushes, so neither the height that its gear stands at nor the slope that its
+ * attitude follows steps as it rolls over one, as the slope beneath its middle does.
+ */
+static bool Pm_GearGround(const PMoveAircraft *a, const Vec3 forward, const Vec3 right, const Vec3 up, float *rest, Vec3 *normal) {
+
+  Vec3 contacts[3], ground[3];
+  Pm_GearContacts(a, contacts);
+
+  *rest = -FLT_MAX;
+
+  for (size_t i = 0; i < lengthof(contacts); i++) {
+    const Vec3 offset = Pm_BodyOffset(contacts[i], forward, right, up);
+    const Vec3 point = Vec3_Add(pm->s.origin, offset);
+
+    const Vec3 start = MakeVec3(point.x, point.y, pm->s.origin.z + PM_GROUND_RISE);
+    const Vec3 end = MakeVec3(point.x, point.y, Minf(point.z, pm->s.origin.z) - a->radius);
+
+    const CollisionTrace trace = pm->Trace(start, end, Box3_Zero());
+    if (trace.startSolid || trace.fraction == 1.f) {
+      return false;
+    }
+
+    ground[i] = trace.end;
+    *rest = Maxf(*rest, trace.end.z - offset.z);
+  }
+
+  *normal = Vec3_Normalize(Vec3_Cross(Vec3_Subtract(ground[0], ground[2]), Vec3_Subtract(ground[1], ground[2])));
+  if (normal->z < 0.f) {
+    *normal = Vec3_Negate(*normal);
+  }
+
+  return true;
+}
+
+/**
+ * @return The ground's normal beneath the aircraft's landing gear, or straight up if its gear is
+ * clear of the ground; and sets the box it meets the world with: about its landing gear, narrow,
+ * its bottom as far below its middle as the ground beneath it lies when its gear stands on the
+ * ground, so that the box meets the ground as its gear does. Clear of the ground, its bottom is at
+ * its wheels or its tail skid, whichever reaches nearer the ground beneath it, at its attitude.
+ */
+static Vec3 Pm_GearBounds(const PMoveAircraft *a, const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  Vec3 contacts[3];
+  Pm_GearContacts(a, contacts);
+
+  for (size_t i = 0; i < lengthof(contacts); i++) {
+    contacts[i] = Pm_BodyOffset(contacts[i], forward, right, up);
+  }
+
+  Vec3 normal = Vec3_Up();
+  float depth = 0.f;
+  bool standing = false;
+
+  const Vec3 beneath = Vec3_Fmaf(pm->s.origin, -a->radius, Vec3_Up());
+  const CollisionTrace footing = pm->Trace(pm->s.origin, beneath, Box3_Zero());
+
+  if (footing.fraction < 1.f && footing.plane.normal.z > .7f) {
+    normal = footing.plane.normal;
+
+    // where the ground beneath its middle rises or falls from that beneath its gear by no more
+    // than a step that its gear rolls over, the box stands where its gear stands; by more, as at
+    // the brink of a cliff that its wheels have passed over, the ground beneath its gear is not
+    // ground that it stands on, and the box stands on the ground beneath its middle
+    float rest;
+    Vec3 ground;
+    if (Pm_GearGround(a, forward, right, up, &rest, &ground) && ground.z > .7f) {
+      depth = rest - footing.end.z;
+
+      float plane = 0.f;
+      for (size_t i = 0; i < lengthof(contacts); i++) {
+        plane = Maxf(plane, -Vec3_Dot(contacts[i], ground) / ground.z);
+      }
+
+      if (fabsf(depth - plane) <= PM_GEAR_STEP) {
+        normal = ground;
+        standing = true;
+      }
+    }
+  }
+
+  // otherwise its bottom is at its wheels or its tail skid, whichever reaches nearer the ground of
+  // the normal beneath its middle: their depth along the normal over its upward share, but for a
+  // slope under its middle that its tail is not over, as at a crest, which would reach its gear
+  // into the ground beyond what a move lifts it clear of, and stand it there
+  if (!standing) {
+    float level = 0.f, slope = 0.f;
+    for (size_t i = 0; i < lengthof(contacts); i++) {
+      level = Maxf(level, -contacts[i].z);
+      slope = Maxf(slope, -Vec3_Dot(contacts[i], normal) / Maxf(normal.z, .5f));
+    }
+    depth = Minf(slope, level + .5f * PM_GROUND_RISE);
+  }
+
+  pm->bounds = MakeBox3(MakeVec3(-PM_GEAR_WIDTH, -PM_GEAR_WIDTH, -depth), MakeVec3(PM_GEAR_WIDTH, PM_GEAR_WIDTH, a->bounds.maxs.z));
+  return normal;
+}
+
+/**
+ * @return The ground's normal beneath the aircraft's landing gear, or straight up if its gear is
+ * clear of the ground; and meets the world with the landing gear, at the aircraft's attitude: as
+ * its gear reaches lower, by its tail rising or the ground rising beneath it, it rises on it,
  * rather than starting its move in the ground. A box that only touches the ground starts in it,
  * though a trace to it stops at it, so it rises to the world's trace epsilon above.
  */
-static void Pm_RestOnGear(const PMoveAircraft *a, const Vec3 forward, const Vec3 up, const Vec3 normal) {
+static Vec3 Pm_RestOnGear(const PMoveAircraft *a, const Vec3 forward, const Vec3 right, const Vec3 up) {
 
-  pm->bounds = Pm_GearBounds(a, forward, up, normal);
+  const Vec3 normal = Pm_GearBounds(a, forward, right, up);
 
   if (pm->Trace(pm->s.origin, pm->s.origin, pm->bounds).startSolid) {
     const Vec3 above = Vec3_Fmaf(pm->s.origin, PM_GROUND_RISE, Vec3_Up());
@@ -737,12 +843,14 @@ static void Pm_RestOnGear(const PMoveAircraft *a, const Vec3 forward, const Vec3
         if (Pm_Crashes(a, normal, into)) {
           pm->s.flags |= PMF_CRASHED;
           pm->s.velocity = Vec3_Zero();
-          return;
+          return normal;
         }
         pm->s.velocity = Vec3_Fmaf(pm->s.velocity, into, normal);
       }
     }
   }
+
+  return normal;
 }
 
 /**
@@ -1030,7 +1138,7 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
  * @brief Moves the aircraft along its velocity, sliding along what it strikes, slowing as it rolls
  * on the ground, and wrecked if it strikes it badly, or with its nose, a wingtip or its tail.
  */
-static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive) {
+static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float drive) {
 
   float time = pmoveLocals.time;
   bool lifted = false;
@@ -1054,6 +1162,13 @@ static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive
           i--;
           continue;
         }
+      }
+
+      // banked steeply, a wheel to one side reaches deep, and the box with it, which a wingtip
+      // nearer the ground has struck first
+      if (!(pm->s.flags & PMF_CRASHED) && Pm_StrikesWorld(a)) {
+        pm->s.flags |= PMF_CRASHED;
+        pm->s.velocity = Vec3_Zero();
       }
       return;
     }
@@ -1113,6 +1228,26 @@ static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive
 }
 
 /**
+ * @brief Moves the aircraft, as Pm_FlightClipMove_ does. On the ground, it stands on its gear as each
+ * move begins, at the height that the ground beneath its wheels and skid holds it, and moves along
+ * the slope of that ground; its box clears the ground beneath its middle by a step as it moves, so
+ * that where that ground rises from the slope beneath its gear, across a seam, the box does not
+ * strike it and throw the aircraft off its wheels.
+ */
+static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive) {
+
+  const Box3 bounds = pm->bounds;
+
+  if (pm->s.flags & PMF_ON_GROUND) {
+    pm->bounds.mins.z += PM_GEAR_STEP;
+  }
+
+  Pm_FlightClipMove_(a, rolling, drive);
+
+  pm->bounds = bounds;
+}
+
+/**
  * @see bg_flight.h
  */
 void Pm_SpinIn(PMoveState *s, bool right) {
@@ -1167,14 +1302,24 @@ static void Pm_FlightMove(void) {
     const CollisionTrace ground = pm->Trace(pm->s.origin, below, Box3_Zero());
 
     if (ground.fraction < 1.f && ground.plane.normal.z > .7f) {
-      const Vec2 slope = Pm_GroundSlope(forward, ground.plane.normal);
       const float yaw = Degrees(atan2f(forward.y, forward.x));
 
-      Vec3_Vectors(MakeVec3(-(a->groundPitch + slope.x), yaw, slope.y), &forward, &right, &up);
-      pm->s.viewAngles = Pm_Angles(forward, right, up);
+      // set on the ground beneath its middle, then on the ground beneath its gear, at its
+      // attitude to that ground's slope
+      Vec3 normal = ground.plane.normal;
+      pm->s.origin = Vec3_Fmaf(ground.end, -a->wheels.z, Vec3_Up());
 
-      const Box3 gear = Pm_GearBounds(a, forward, up, ground.plane.normal);
-      pm->s.origin = Vec3_Fmaf(ground.end, -gear.mins.z, Vec3_Up());
+      for (int32_t i = 0; i < 2; i++) {
+        const Vec2 slope = Pm_GroundSlope(forward, normal);
+        Vec3_Vectors(MakeVec3(-(a->groundPitch + slope.x), yaw, slope.y), &forward, &right, &up);
+
+        float rest;
+        if (Pm_GearGround(a, forward, right, up, &rest, &normal)) {
+          pm->s.origin.z = rest;
+        }
+      }
+
+      pm->s.viewAngles = Pm_Angles(forward, right, up);
       pm->s.velocity = Vec3_Zero();
     } else {
       pm->s.velocity = Vec3_Scale(forward, .85f * a->maxSpeed);
@@ -1215,11 +1360,9 @@ static void Pm_FlightMove(void) {
     beta = atan2f(Vec3_Dot(velocity, right), Vec3_Dot(velocity, forward));
   }
 
-  // it meets the world with its landing gear, sized for the ground beneath it, and on the ground
-  // its wing can not stall
-  const Vec3 beneath = Vec3_Fmaf(pm->s.origin, -a->radius, Vec3_Up());
-  const CollisionTrace footing = pm->Trace(pm->s.origin, beneath, Box3_Zero());
-  Pm_RestOnGear(a, forward, up, footing.fraction < 1.f && footing.plane.normal.z > .7f ? footing.plane.normal : Vec3_Up());
+  // it meets the world with its landing gear, sized for the ground beneath it, whose normal is its
+  // footing, and on the ground its wing can not stall
+  const Vec3 footing = Pm_RestOnGear(a, forward, right, up);
 
   // sought from above, so that standing on it, it is the world's trace epsilon above it, however
   // near it came
@@ -1229,12 +1372,16 @@ static void Pm_FlightMove(void) {
   const bool grounded = !ground.allSolid && ground.fraction < 1.f && ground.plane.normal.z > .7f;
 
   if (grounded) {
+
+    // the ground that its gear stands on is that beneath its wheels and skid, whose slope does not
+    // step where that beneath its middle does
     pmoveLocals.ground = ground;
+    pmoveLocals.ground.plane.normal = footing;
 
     // the gear takes what moves it into the ground, as a move that strikes it does, rather than
     // letting it gather there, where a move stops short of the ground. It stands on the ground
     // first, so that a bounce leaves from where the next comes down, and does not gather height
-    const Vec3 normal = ground.plane.normal;
+    const Vec3 normal = footing;
     const float impact = -Vec3_Dot(pm->s.velocity, normal);
     if (impact > 0.f) {
       if (Pm_Crashes(a, normal, impact)) {
@@ -1257,7 +1404,7 @@ static void Pm_FlightMove(void) {
       }
     }
 
-    Pm_RestOnGear(a, forward, up, normal);
+    Pm_RestOnGear(a, forward, right, up);
     pm->s.flags |= PMF_ON_GROUND;
     pm->s.flags &= ~(PMF_STALLED | PMF_SPINNING | PMF_SPIN_RIGHT);
     pm->s.time = 0;
@@ -1499,7 +1646,7 @@ static void Pm_FlightMove(void) {
   // the air holds it up
   float rolling = 0.f, drive = 0.f;
   if (grounded) {
-    const Vec3 normal = ground.plane.normal;
+    const Vec3 normal = footing;
     const Vec2 slope = Pm_GroundSlope(forward, normal);
     const float yaw = Degrees(atan2f(forward.y, forward.x));
 
@@ -1530,7 +1677,7 @@ static void Pm_FlightMove(void) {
     const Vec3 along = Vec3_Fmaf(force, -Vec3_Dot(force, normal), normal);
     drive = Vec3_Length(along) / mass;
 
-    Pm_RestOnGear(a, forward, up, normal);
+    Pm_RestOnGear(a, forward, right, up);
   }
 
   pm->s.viewAngles = Pm_Angles(forward, right, up);

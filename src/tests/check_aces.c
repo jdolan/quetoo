@@ -1346,6 +1346,157 @@ START_TEST(check_Aces_LeavesTheGround) {
 } END_TEST
 
 /**
+ * @brief Rolling ground: level as far as x = 0, and beyond it the sloped tops of brushes, which meet
+ * in seams every TEST_SEAM metres, their grades changing by 3% or 6% at each.
+ */
+#define TEST_SEAM 16.f
+
+static const float testSeamGrades[] = { .03f, 0.f, -.03f, -.03f, 0.f, .03f, .03f, -.03f, 0.f, .03f, -.03f, 0.f };
+
+/**
+ * @return The ground's grade at x, and its height there.
+ */
+static float Test_SeamHeight(float x, float *grade) {
+
+  float z = 0.f;
+  *grade = 0.f;
+
+  for (size_t i = 0; x > 0.f; i++) {
+    *grade = testSeamGrades[i % lengthof(testSeamGrades)];
+    z += *grade * Minf(x, TEST_SEAM);
+    x -= TEST_SEAM;
+  }
+
+  return z;
+}
+
+/**
+ * @return The height at which the ground meets the bottom of a box, at x, of the half width: a
+ * brush's top is met as its plane pushed out by the box, so that the box rests on the highest of the
+ * planes of those it spans, at its corners.
+ */
+static float Test_SeamGround(float x, float half, Vec3 *normal) {
+
+  float best = -FLT_MAX;
+
+  for (float edge = TEST_SEAM * floorf((x - half) / TEST_SEAM); edge < x + half; edge += TEST_SEAM) {
+    float grade;
+    const float z = Test_SeamHeight(edge + .5f * TEST_SEAM, &grade);
+    const float top = z + grade * (Clampf(x - half, edge, edge + TEST_SEAM) - (edge + .5f * TEST_SEAM));
+    const float h = Maxf(top, z + grade * (Clampf(x + half, edge, edge + TEST_SEAM) - (edge + .5f * TEST_SEAM)));
+    if (h > best) {
+      best = h;
+      *normal = Vec3_Normalize(MakeVec3(-grade, 0.f, 1.f));
+    }
+  }
+
+  return best;
+}
+
+static bool Test_SeamSolid(const Vec3 point, const Box3 bounds, Vec3 *normal) {
+  return point.z + bounds.mins.z < Test_SeamGround(point.x + .5f * (bounds.mins.x + bounds.maxs.x), .5f * (bounds.maxs.x - bounds.mins.x), normal) - .001f;
+}
+
+static CollisionTrace Test_TraceSeams(const Vec3 start, const Vec3 end, const Box3 bounds) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+  Vec3 normal;
+
+  if (Test_SeamSolid(start, bounds, &normal)) {
+    trace.startSolid = true;
+    trace.allSolid = Test_SeamSolid(end, bounds, &normal);
+    if (trace.allSolid) {
+      trace.fraction = 0.f;
+      trace.end = start;
+      trace.plane.normal = Vec3_Up();
+    }
+    return trace;
+  }
+
+  float clear = 0.f;
+  for (int32_t i = 1; i <= 64; i++) {
+    if (Test_SeamSolid(Vec3_Mix(start, end, i / 64.f), bounds, &normal)) {
+
+      float hit = i / 64.f;
+      for (int32_t j = 0; j < 16; j++) {
+        const float mid = .5f * (clear + hit);
+        if (Test_SeamSolid(Vec3_Mix(start, end, mid), bounds, &normal)) {
+          hit = mid;
+        } else {
+          clear = mid;
+        }
+      }
+
+      Test_SeamSolid(Vec3_Mix(start, end, hit), bounds, &normal);
+
+      trace.fraction = clear;
+      trace.end = Vec3_Mix(start, end, clear);
+      trace.plane.normal = normal;
+      return trace;
+    }
+    clear = i / 64.f;
+  }
+
+  return trace;
+}
+
+/**
+ * @brief Taxiing at 10 m/s with the stick back, over ground whose grade changes at seams between its
+ * brushes, each aircraft stays on its wheels: it does not hop off a crest, its wheels' height above
+ * the ground does not step from one move to the next, and its nose does not lurch as it crosses a
+ * seam, but follows the ground beneath its wheels and skid.
+ */
+START_TEST(check_Aces_RollsOverSeams) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Ground(&t, i, 10.f);
+    t.pm.Trace = Test_TraceSeams;
+    t.pm.s.origin.x = -20.f;
+
+    int32_t airborne = 0;
+    float step = 0.f, lurch = 0.f, height = 0.f, pitch = 0.f, rate = 0.f;
+
+    for (int32_t j = 0; j < 30 * 1000 / TEST_MSEC && t.pm.s.origin.x < 12.f * TEST_SEAM; j++) {
+
+      Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+      t.controls.elevator = .5f;
+      t.controls.throttle = Clampf(.3f + .3f * (10.f - Test_Speed(&t)), 0.f, 1.f);
+
+      Test_Step(&t);
+      ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+
+      Vec3 forward, right, up;
+      Vec3_Vectors(t.pm.s.viewAngles, &forward, &right, &up);
+
+      const Vec3 wheels = Vec3_Fmaf(Vec3_Fmaf(t.pm.s.origin, t.aircraft->wheels.x, forward), t.aircraft->wheels.z, up);
+      float grade;
+      const float h = wheels.z - Test_SeamHeight(wheels.x, &grade);
+      const float p = Degrees(asinf(forward.z));
+      const float r = (p - pitch) / (TEST_MSEC / 1000.f);
+
+      if (t.pm.s.origin.x > 0.f) {
+        airborne += !(t.pm.s.flags & PMF_ON_GROUND);
+        step = Maxf(step, fabsf(h - height));
+        lurch = Maxf(lurch, fabsf(r - rate));
+      }
+
+      height = h;
+      pitch = p;
+      rate = r;
+    }
+
+    printf("%s: over seams at 10 m/s, airborne %d moves, its wheels step %.3f m, its pitch rate %.1f degrees per second, in a move\n",
+           t.aircraft->name, airborne, step, lurch);
+
+    ck_assert_float_gt(t.pm.s.origin.x, 12.f * TEST_SEAM);
+    ck_assert_int_eq(airborne, 0);
+    ck_assert_float_lt(step, .02f);
+    ck_assert_float_lt(lurch, 10.f);
+  }
+} END_TEST
+
+/**
  * @brief On the takeoff roll at full power with no rudder, each aircraft swings, to the side opposite
  * its propeller's turn: left for one that turns clockwise as its pilot sees it. Propellers that turn
  * opposite ways cancel, and hold it straight.
@@ -2820,6 +2971,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_TakeOffCentred);
   tcase_add_test(tcase, check_Aces_TakeOffTorque);
   tcase_add_test(tcase, check_Aces_LeavesTheGround);
+  tcase_add_test(tcase, check_Aces_RollsOverSeams);
   tcase_add_test(tcase, check_Aces_TakeOffSwing);
   tcase_add_test(tcase, check_Aces_TorqueRoll);
   tcase_add_test(tcase, check_Aces_Precession);
