@@ -1451,68 +1451,79 @@ static float Cg_StrikeScale(const Vec3 point) {
 }
 
 /**
- * @brief A bullet striking the ground or a building: a spark, a spurt of tan dust that rises and
- * spreads, a darker kick of earth within it, and clods that fall.
+ * @brief A bullet striking the ground or a building, as Quetoo's own bullets strike, in metres and in
+ * the colours of earth: a splash of earth thrown up, and its spikes along the ground, both darkening
+ * what lies behind them, clods tossed out that fall, a puff of tan dust, and a mark where it struck.
+ * The clods do not bounce, which would trace each one every frame: they fall into the ground.
  */
 static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
 
   const float scale = Cg_StrikeScale(point);
+  const Vec3 origin = Vec3_Fmaf(point, .05f, normal);
+  const Vec3 earth = MakeVec3(.42f, .35f, .27f);
+  const float splash = RandomRangef(1.f, 1.3f) * scale;
 
   Cg_AddSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.impactSpark01,
-    .origin = Vec3_Fmaf(point, .05f, normal),
+    .origin = origin,
     .rotation = RandomRadian(),
-    .size = .4f * scale,
-    .lifetime = 120,
-    .color = MakeVec3(1.f, .9f, .7f),
-  });
-
-  // the dust, lit, lightens the ground it rises from, as the dust of a rolling aircraft does
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.puffCloud,
-    .origin = Vec3_Fmaf(point, .2f, normal),
-    .velocity = Vec3_Add(Vec3_Scale(normal, RandomRangef(1.5f, 2.5f)), MakeVec3(0.f, 0.f, 1.f)),
-    .friction = 1.5f,
-    .size = RandomRangef(.6f, .9f) * scale,
-    .sizeVelocity = 1.2f * scale,
-    .rotation = RandomRadian(),
-    .rotationVelocity = RandomRangef(-.5f, .5f),
-    .lifetime = RandomRangeu(1000, 1400),
-    .color = MakeVec3(.5f, .42f, .29f),
-  });
-
-  // the earth it throws up darkens what lies behind it, against a bright field or the sky
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.smoke,
-    .origin = Vec3_Fmaf(point, .15f, normal),
-    .velocity = Vec3_Scale(normal, RandomRangef(2.f, 3.5f)),
-    .acceleration.z = -CG_DEBRIS_GRAVITY * .5f,
-    .size = RandomRangef(.35f, .5f) * scale,
-    .sizeVelocity = .6f * scale,
-    .rotation = RandomRadian(),
-    .lifetime = 700,
-    .color = MakeVec3(.62f, .55f, .46f),
+    .size = splash,
+    .lifetime = 320,
+    .color = earth,
     .endColor = Vec3_One(),
     .flags = SPRITE_DARKEN,
   });
 
-  for (int32_t i = 0; i < 6; i++) {
-    const uint32_t lifetime = RandomRangeu(600, 900);
-    const float size = RandomRangef(.1f, .18f) * Minf(scale, 3.f);
+  Cg_AddSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.impactSpark01,
+    .origin = origin,
+    .rotation = RandomRadian(),
+    .size = splash,
+    .lifetime = 320,
+    .color = earth,
+    .endColor = Vec3_One(),
+    .dir = normal,
+    .flags = SPRITE_DARKEN,
+  });
+
+  for (int32_t i = 0; i < 8; i++) {
+    const uint32_t lifetime = RandomRangeu(800, 1200);
+    const float size = RandomRangef(.06f, .16f) * Minf(scale, 3.f);
 
     Cg_AddSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.particle,
-      .origin = Vec3_Fmaf(point, .05f, normal),
-      .velocity = Vec3_Add(Vec3_Scale(normal, RandomRangef(3.f, 6.f)), Vec3_RandomRange(-2.f, 2.f)),
+      .origin = origin,
+      .velocity = Vec3_Scale(Vec3_Mix(Vec3_RandomDir(), normal, .5f), RandomRangef(3.f, 4.5f)),
       .acceleration.z = -CG_DEBRIS_GRAVITY,
       .size = size,
-      .sizeVelocity = -size / MILLIS_TO_SECONDS(lifetime),
+      .sizeVelocity = -size * .6f,
       .lifetime = lifetime,
-      .color = MakeVec3(.35f, .3f, .24f),
+      .color = MakeVec3(.3f, .25f, .2f),
       .endColor = Vec3_One(),
       .flags = SPRITE_DARKEN,
     });
   }
+
+  // the dust, lit, lightens the ground it rises from, as the dust of a rolling aircraft does
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.puffCloud,
+    .origin = Vec3_Fmaf(point, .15f, normal),
+    .velocity = Vec3_Scale(normal, .3f),
+    .size = RandomRangef(.8f, 1.4f) * scale,
+    .sizeVelocity = 1.7f * scale,
+    .rotation = RandomRadian(),
+    .lifetime = 800,
+    .color = MakeVec3(.4f, .34f, .24f),
+  });
+
+  Cg_AddDecal(&(RenderDecal) {
+    .image = cgameMedia.decals.bullet[Randomi() % lengthof(cgameMedia.decals.bullet)],
+    .origin = point,
+    .radius = RandomRangef(.25f, .4f),
+    .color = Color3bv(0x2a2018),
+    .lifetime = 12000 + Randomf() * 10000,
+    .rotation = RandomRadian(),
+  });
 }
 
 /**
@@ -1793,8 +1804,9 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 }
 
 /**
- * @brief A bullet striking an aircraft: a flash, a puff of what it tore through, and shreds of doped
- * fabric and splinters, light and dark, that the slipstream leaves behind, tumbling as they fall.
+ * @brief A bullet striking an aircraft: a small flash, a puff of what it tore through, and shreds of
+ * doped fabric and splinters that the slipstream leaves behind, tumbling as they fall. Most are dark,
+ * darkening what lies behind them, and seen against the sky; a few light splinters are added.
  */
 static void Cg_Hit(const Vec3 point, const Vec3 normal) {
 
@@ -1804,39 +1816,37 @@ static void Cg_Hit(const Vec3 point, const Vec3 normal) {
     .animation = cgameMedia.sprites.impactSpark01,
     .origin = Vec3_Fmaf(point, .05f, normal),
     .rotation = RandomRadian(),
-    .size = .5f * scale,
-    .lifetime = 120,
+    .size = .3f * scale,
+    .lifetime = 100,
     .color = MakeVec3(1.f, .9f, .7f),
   });
 
   Cg_AddSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Fmaf(point, .1f, normal),
-    .velocity = Vec3_Scale(normal, 1.f),
-    .size = .4f * scale,
-    .sizeVelocity = .8f * scale,
+    .velocity = Vec3_Scale(normal, .8f),
+    .size = .25f * scale,
+    .sizeVelocity = .5f * scale,
     .rotation = RandomRadian(),
-    .lifetime = 900,
-    .color = MakeVec3(.6f, .58f, .55f),
+    .lifetime = 700,
+    .color = MakeVec3(.5f, .48f, .45f),
     .endColor = Vec3_One(),
     .flags = SPRITE_DARKEN,
   });
 
-  // the light shreds are added, to be seen against the ground, and the dark ones darken, to be
-  // seen against the sky
   static const struct {
     Vec3 color;
     RenderSpriteFlags flags;
   } shreds[] = {
-    { .color = { .x = .75f, .y = .68f, .z = .5f } }, // fabric
-    { .color = { .x = .55f, .y = .38f, .z = .2f } }, // splinters
-    { .color = { .x = .2f, .y = .18f, .z = .16f }, .flags = SPRITE_DARKEN }, // dark bits
-    { .color = { .x = .45f, .y = .4f, .z = .32f }, .flags = SPRITE_DARKEN }, // dirty fabric
+    { .color = { .x = .32f, .y = .29f, .z = .24f }, .flags = SPRITE_DARKEN }, // doped fabric
+    { .color = { .x = .22f, .y = .18f, .z = .14f }, .flags = SPRITE_DARKEN }, // dirty fabric
+    { .color = { .x = .14f, .y = .12f, .z = .1f }, .flags = SPRITE_DARKEN }, // dark bits
+    { .color = { .x = .45f, .y = .32f, .z = .18f } }, // splinters
   };
 
-  for (int32_t i = 0; i < 12; i++) {
-    const uint32_t lifetime = RandomRangeu(1000, 1800);
-    const float size = RandomRangef(.12f, .25f) * Minf(scale, 3.f);
+  for (int32_t i = 0; i < 10; i++) {
+    const uint32_t lifetime = RandomRangeu(1000, 1600);
+    const float size = RandomRangef(.06f, .14f) * Minf(scale, 2.5f);
 
     Cg_AddSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.particle,
