@@ -565,6 +565,12 @@ static struct {
   Vec3 origin, attitude;
   Vec3 look;
   bool manualMixture, manualRadiator;
+
+  /**
+   * @brief The realism bits that the server allowed at the last check, as `GameRealism`, so that a
+   * bit it withdraws is noticed once.
+   */
+  int32_t realism;
   Vec3 seat;
   bool engineOff;
   InputButton blip;
@@ -619,10 +625,46 @@ static bool Cg_HasControls(void) {
 }
 
 /**
+ * @return True if the server allows the realism, as its `STAT_REALISM` bit says.
+ */
+static bool Cg_Allows(GameRealism realism) {
+  return (cgi.client->frame.ps.stats[STAT_REALISM] & realism) != 0;
+}
+
+/**
+ * @brief Notices the realism that the server has withdrawn since the last check, and says so once
+ * for each. An engaged auto-level is released. A mixture or radiator held at its automatic setting
+ * stays where it is, as `Cg_SetLevers` no longer moves it, and the pilot is told that too.
+ */
+static void Cg_CheckRealism(void) {
+
+  const int32_t realism = cgi.client->frame.ps.stats[STAT_REALISM];
+  const int32_t cleared = module.realism & ~realism;
+
+  module.realism = realism;
+
+  if ((cleared & REALISM_AUTO_LEVEL) && module.autoLevel) {
+    module.autoLevel = false;
+    cgi.Print("The server no longer allows the auto-level, so it is released\n");
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
+
+  if ((cleared & REALISM_AUTO_MIXTURE) && !a->autoMixture && !module.manualMixture) {
+    cgi.Print("The server no longer allows the automatic mixture, so the mixture stays where it is\n");
+  }
+
+  if ((cleared & REALISM_AUTO_RADIATOR) && a->engine == PM_ENGINE_INLINE && !module.manualRadiator) {
+    cgi.Print("The server no longer allows the automatic radiator, so the radiator stays where it is\n");
+  }
+}
+
+/**
  * @brief Sets the radiator, the mixture and the flaps, by the axes bound to them, or else for the
  * pilot: the mixture to the altitude's, the radiator to hold the engine in the middle of its range,
  * and the flaps up. A bound axis that does not have the controls holds its lever where it is, as
- * does a lever the pilot has moved with its keys this flight.
+ * does a lever the pilot has moved with its keys this flight, and as does any lever whose automatic
+ * setting the server does not allow.
  */
 static void Cg_SetLevers(PMoveControls *controls) {
 
@@ -632,13 +674,15 @@ static void Cg_SetLevers(PMoveControls *controls) {
   const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
   const bool hasControls = Cg_HasControls();
 
+  Cg_CheckRealism();
+
   if (a->autoMixture) {
     controls->mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
   } else if (analog->bound[ANALOG_MIXTURE]) {
     if (hasControls) {
       controls->mixture = Clampf(analog->value[ANALOG_MIXTURE], 0.f, 1.f);
     }
-  } else if (!module.manualMixture) {
+  } else if (!module.manualMixture && Cg_Allows(REALISM_AUTO_MIXTURE)) {
     controls->mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
   }
 
@@ -646,7 +690,7 @@ static void Cg_SetLevers(PMoveControls *controls) {
     if (hasControls) {
       controls->radiator = Clampf(analog->value[ANALOG_RADIATOR], 0.f, 1.f);
     }
-  } else if (!module.manualRadiator) {
+  } else if (!module.manualRadiator && Cg_Allows(REALISM_AUTO_RADIATOR)) {
     const float temperature = ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f;
     const float middle = .5f * (a->temperatureMin + a->temperatureMax);
     controls->radiator = Clampf(.5f + 2.f * (temperature - middle) / (a->temperatureMax - a->temperatureMin), 0.f, 1.f);
@@ -3166,6 +3210,11 @@ static struct {
  */
 static void Cg_AutoLevel_f(void) {
 
+  if (!Cg_Allows(REALISM_AUTO_LEVEL)) {
+    cgi.Print("The server does not allow the auto-level\n");
+    return;
+  }
+
   module.autoLevel = !module.autoLevel;
 
   cgi.Print("Auto-level %s\n", module.autoLevel ? "engaged" : "released");
@@ -3277,7 +3326,7 @@ static void MarkersView_updateBindings(View *self, ident data) {
 
   MarkersView *this = (MarkersView *) self;
 
-  const bool show = data && cg_markers->integer && ((const ClientFrame *) data)->ps.stats[STAT_MARKERS];
+  const bool show = data && cg_markers->integer && (((const ClientFrame *) data)->ps.stats[STAT_REALISM] & REALISM_ICONS);
 
   if (show && this->bsp != cgi.Bsp()) {
     MarkersView_findPlaces(this);
@@ -3474,6 +3523,11 @@ static void Cg_AutoMixture_f(void) {
     return;
   }
 
+  if (!Cg_Allows(REALISM_AUTO_MIXTURE)) {
+    cgi.Print("The server does not allow the automatic mixture\n");
+    return;
+  }
+
   module.manualMixture = !module.manualMixture;
 
   cgi.Print("Automatic mixture %s\n", module.manualMixture ? "released" : "engaged");
@@ -3486,6 +3540,11 @@ static void Cg_AutoMixture_f(void) {
 static void Cg_AutoRadiator_f(void) {
 
   if (!Cg_HasRadiator()) {
+    return;
+  }
+
+  if (!Cg_Allows(REALISM_AUTO_RADIATOR)) {
+    cgi.Print("The server does not allow the automatic radiator\n");
     return;
   }
 

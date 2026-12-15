@@ -265,7 +265,48 @@ static bool installed;
  * @brief The score limit per level: "default" defers to the built-in limit, else the points.
  */
 static Cvar *g_scoreLimit;
-static Cvar *g_markers;
+
+/**
+ * @brief A realism setting: an aid, or a situational aid, that the server allows its pilots, as its
+ * `g_allow*` cvar decides. The level requests a value from its map list entry, else its worldspawn,
+ * else the built-in, and keeps it as `requested`, so that the cvar can be resolved again as it
+ * changes. `allowed` is the value in effect, and `bit` is what it sets in `STAT_REALISM`.
+ */
+typedef struct {
+  const char *name;
+  const char *key;
+  const char *title;
+  GameRealism bit;
+  const char *help;
+  Cvar *cvar;
+  float requested;
+  bool allowed;
+} GameRealismSetting;
+
+static GameRealismSetting realismSettings[] = {
+  {
+    .name = "g_allowIcons", .key = "allow_icons", .title = "Icons", .bit = REALISM_ICONS, .allowed = true,
+    .help = "Whether the pilots may have markers of the aerodromes and other places, with their distances, on their screens. \"default\" defers to the level, else 1.",
+  },
+  {
+    .name = "g_allowAutoMixture", .key = "allow_auto_mixture", .title = "Automatic mixture", .bit = REALISM_AUTO_MIXTURE, .allowed = true,
+    .help = "Whether the pilots' mixture levers may be held at their ideal until they move them. \"default\" defers to the level, else 1.",
+  },
+  {
+    .name = "g_allowAutoRadiator", .key = "allow_auto_radiator", .title = "Automatic radiator", .bit = REALISM_AUTO_RADIATOR, .allowed = true,
+    .help = "Whether the pilots' radiators may be held at their automatic setting until they move them. \"default\" defers to the level, else 1.",
+  },
+  {
+    .name = "g_allowAutoLevel", .key = "allow_auto_level", .title = "Auto-level", .bit = REALISM_AUTO_LEVEL, .allowed = true,
+    .help = "Whether the pilots may engage the auto-level, which rolls the wings level and holds the flight path level. \"default\" defers to the level, else 1.",
+  },
+  {
+    .name = "g_allowMap", .key = "allow_map", .title = "Map", .bit = REALISM_MAP, .allowed = true,
+    .help = "Whether the pilots may view the map of the level, once there is one. \"default\" defers to the level, else 1.",
+  },
+};
+
+#define NUM_REALISM_SETTINGS (sizeof(realismSettings) / sizeof(realismSettings[0]))
 
 /**
  * @return The aircraft the client asks to fly, by the model their user info's skin names.
@@ -416,6 +457,22 @@ static void G_SpawnChoice(const GameClient *cl, GameClientSpawn *spawn) {
 }
 
 /**
+ * @return The realism bits of the settings that the server allows, for `STAT_REALISM`.
+ */
+static int32_t G_RealismBits(void) {
+
+  int32_t bits = 0;
+
+  for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
+    if (realismSettings[i].allowed) {
+      bits |= realismSettings[i].bit;
+    }
+  }
+
+  return bits;
+}
+
+/**
  * @brief Writes the client's aircraft to their statistics, which the movement and the client read.
  */
 static void G_WriteAircraftStats(GameClient *cl) {
@@ -432,7 +489,7 @@ static void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
   cl->ps.stats[STAT_ENGINE_FIRE] = s->fire;
   cl->ps.stats[STAT_SCORE] = cl->persistent.score;
-  cl->ps.stats[STAT_MARKERS] = g_markers->integer != 0;
+  cl->ps.stats[STAT_REALISM] = (int16_t) G_RealismBits();
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const float fuel = cl->inventory[AMMO_FUEL] / 10.f;
@@ -1426,6 +1483,14 @@ static void G_ConfigureLevel_Aces(void) {
   gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, &source);
 
   gi.Print("  score_limit: ^2%d^7 (%s)\n", gameLevel.scoreLimit, source);
+
+  // the world is entity zero, and the level's metadata is still loaded, as the level is configured
+  for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
+    GameRealismSetting *setting = &realismSettings[i];
+
+    const float value = G_LevelOption(ge.entities[0], setting->cvar, setting->key, 1.f, &setting->requested);
+    setting->allowed = lroundf(Clampf(value, 0.f, 1.f)) != 0;
+  }
 }
 
 /**
@@ -1438,6 +1503,19 @@ static bool G_CheckCvars_Aces(void) {
     gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, NULL);
 
     gi.BroadcastPrint(PRINT_HIGH, "Score limit has been changed to %d\n", gameLevel.scoreLimit);
+  }
+
+  for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
+    GameRealismSetting *setting = &realismSettings[i];
+
+    if (setting->cvar->modified) {
+      setting->cvar->modified = false;
+
+      const float value = G_LevelSetting(setting->cvar, setting->requested, NULL);
+      setting->allowed = lroundf(Clampf(value, 0.f, 1.f)) != 0;
+
+      gi.BroadcastPrint(PRINT_HIGH, "%s is now %s by the server\n", setting->title, setting->allowed ? "allowed" : "forbidden");
+    }
   }
 
   return previous.CheckCvars();
@@ -2733,7 +2811,12 @@ void G_Module_Init(void) {
   g_scoreLimit = gi.AddCvar("g_scoreLimit", "default", CVAR_SERVER_INFO, "The score limit per level: \"default\" defers to the built-in limit, else 100.");
   g_scoreLimit->modified = false;
 
-  g_markers = gi.AddCvar("g_markers", "1", CVAR_SERVER_INFO, "Whether to allow the pilots' markers of the aerodromes and other places, with their distances, on their screens.");
+  for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
+    GameRealismSetting *setting = &realismSettings[i];
+
+    setting->cvar = gi.AddCvar(setting->name, "default", CVAR_SERVER_INFO, setting->help);
+    setting->cvar->modified = false;
+  }
 
   // G_Init runs on every server initialization, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.

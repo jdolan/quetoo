@@ -112,6 +112,22 @@ forward, left and up (default `0 0 0`).
 | `cg_thirdPersonPitch`, `cg_thirdPersonYaw` | `0` | The chase camera's angles |
 | `g_scoreLimit` | `default` | The score that ends a match: `default` is 100, and `0` is no limit. A kill scores 5, and an assist 1 |
 
+The server decides which aids its pilots may use, with five realism settings. Each is `0` or `1`, and
+`default` defers to the level: first its `maps.lst` entry's key, then its worldspawn's, else `1`. Any
+other value is the admin's, and wins. A setting changed mid-level takes effect at once, and every pilot
+is told.
+
+| Cvar | Map list or worldspawn key | Does |
+|---|---|---|
+| `g_allowIcons` | `allow_icons` | The markers of the aerodromes and other places on your screen, which `cg_markers` shows or hides |
+| `g_allowAutoMixture` | `allow_auto_mixture` | Holds a mixture lever at its ideal until you move it, and `autoMixture`. An aircraft whose carburettor sets its own mixture is unaffected |
+| `g_allowAutoRadiator` | `allow_auto_radiator` | Holds the radiator at its automatic setting until you move it, and `autoRadiator` |
+| `g_allowAutoLevel` | `allow_auto_level` | The auto-level, and `autoLevel` |
+| `g_allowMap` | `allow_map` | A map view. There is none yet, so this changes nothing |
+
+A disallowed aid is withheld on your client, which the server cannot tell from your own hand. A lever
+whose aid is withdrawn in flight stays where it is, and an engaged auto-level is released.
+
 ## Map authoring
 
 A map is built from a heightmap and a terrain map, which are painted sources, and a map of hand-placed

@@ -116,7 +116,7 @@ static const Entity *currentMapListEntry;
 /**
  * @brief The value `key` holds in the map's own metadata, or `NULL` before it is loaded.
  */
-static const Entity *G_MapListEntryValue(const char *key) {
+const Entity *G_MapListEntryValue(const char *key) {
   return currentMapListEntry ? gi.EntityValue(currentMapListEntry, key) : NULL;
 }
 
@@ -125,7 +125,7 @@ static const Entity *G_MapListEntryValue(const char *key) {
  * entry, then its worldspawn, then Quetoo's built-in value. A value outside 0 to
  * `INT16_MAX` is unset. Prints the value in effect, and where it came from, which may be the cvar.
  */
-static float G_LevelOption(const GameEntity *worldspawn, const Cvar *cvar, const char *key, float builtin, float *requested) {
+float G_LevelOption(const GameEntity *worldspawn, const Cvar *cvar, const char *key, float builtin, float *requested) {
 
   const char *source = "built-in";
   *requested = builtin;

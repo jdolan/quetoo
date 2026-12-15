@@ -201,13 +201,24 @@ typedef enum {
   STAT_MASS,
 
   /**
-   * @brief Nonzero if the server allows the client's markers of the aerodromes and other places,
-   * which its `g_markers` setting decides.
+   * @brief The realism settings that the server allows this client, one bit each, as `GameRealism`.
    */
-  STAT_MARKERS,
+  STAT_REALISM,
 } GameStat;
 
-_Static_assert(STAT_MARKERS < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_REALISM < MAX_STATS, "the aces stats must fit the stat array");
+
+/**
+ * @brief The bits of `STAT_REALISM`: the aids that the server allows its pilots, each as its
+ * `g_allow*` cvar decides. A client honours a bit that is clear by withholding the aid.
+ */
+typedef enum {
+  REALISM_ICONS = 1 << 0,
+  REALISM_AUTO_MIXTURE = 1 << 1,
+  REALISM_AUTO_RADIATOR = 1 << 2,
+  REALISM_AUTO_LEVEL = 1 << 3,
+  REALISM_MAP = 1 << 4,
+} GameRealism;
 
 /**
  * @brief Forces a statistic field to be re-sent, even if the value has not changed.
