@@ -177,8 +177,10 @@ static float propellerAngles[MAX_ENTITIES];
  * CG_DUST_WASH of that at full speed, none of it fainter than CG_DUST_MIN. Its puffs come every
  * CG_DUST_INTERVAL milliseconds near, wider apart with distance as the exhaust's are, while its
  * wheels are within CG_DUST_REACH metres of the ground, and last CG_DUST_LIFETIME milliseconds. A
- * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll.
+ * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll. It is CG_DUST_COLOR at its thickest,
+ * tan, added to the scene, as lit dust lightens the ground it hangs over.
  */
+#define CG_DUST_COLOR MakeVec3(.3f, .25f, .17f)
 #define CG_DUST_SPEED 25.f
 #define CG_DUST_SPEED_MAX 100.f
 #define CG_DUST_WASH .7f
@@ -1197,7 +1199,7 @@ static void Cg_EngineKnock(const PMoveAircraft *a, const Vec3 engine, const Vec3
 }
 
 /**
- * @brief Dust that an aircraft raises from the ground under it, beside its wheels: browner, larger
+ * @brief Dust that an aircraft raises from the ground under it, beside its wheels: tan, larger
  * and fainter than its exhaust, and thicker as it rolls faster, or as its slipstream, which blows it
  * back along the heading, blows harder.
  */
@@ -1219,9 +1221,7 @@ static void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, flo
     .sizeVelocity = 1.5f + 1.5f * thickness,
     .rotation = RandomRadian(),
     .rotationVelocity = RandomRangef(-.3f, .3f),
-    .color = Vec3_Mix(Vec3_One(), MakeVec3(.66f, .56f, .42f), .2f + .3f * thickness),
-    .endColor = Vec3_One(),
-    .flags = SPRITE_DARKEN,
+    .color = Vec3_Scale(CG_DUST_COLOR, .3f + .7f * thickness),
   });
 }
 
