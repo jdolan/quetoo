@@ -115,13 +115,12 @@
 
 /**
  * @brief The guns: each bullet's damage, their spread in radians, which is about a third of a
- * degree, their interval in milliseconds, which is 450 bullets a minute, and the bullets each
- * carries.
+ * degree, their interval in milliseconds, which is 450 bullets a minute. The bullets each carries
+ * are the aircraft's own.
  */
 #define G_GUN_DAMAGE 10
 #define G_GUN_SPREAD .006f
 #define G_GUN_INTERVAL 133
-#define G_GUN_BULLETS 500
 
 /**
  * @brief The flare pistol: its flares' speed, their drag, per metre, which lets one fall at no
@@ -425,6 +424,11 @@ static void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
   cl->ps.stats[STAT_ENGINE_FIRE] = s->fire;
   cl->ps.stats[STAT_SCORE] = cl->persistent.score;
+
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+  const float fuel = cl->inventory[AMMO_FUEL] / 10.f;
+
+  cl->ps.stats[STAT_MASS] = (int16_t) lroundf(Pm_AircraftMass(a, fuel, cl->inventory[AMMO_BULLETS], cl->inventory[AMMO_BOMBS]));
 }
 
 /**
@@ -1355,7 +1359,7 @@ static void G_InitInventory_Aces(GameClient *cl) {
   const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
 
   cl->inventory[WEAPON_GUNS] = 1;
-  cl->inventory[AMMO_BULLETS] = G_GUN_BULLETS * a->numGuns;
+  cl->inventory[AMMO_BULLETS] = a->bullets * a->numGuns;
   cl->inventory[AMMO_FLARES] = G_FLARES;
   cl->inventory[AMMO_BOMBS] = a->maxBombs;
   cl->inventory[AMMO_FUEL] = (int16_t) lroundf(a->fuel * 10.f);

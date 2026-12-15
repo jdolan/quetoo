@@ -71,7 +71,11 @@
  * @brief The aircraft. Their figures are each type's published maximum speed, climb, mass, wing
  * area and power where those are known; the stalling speeds, the rates of roll, pitch and yaw, the
  * never-exceed speeds, the engines' safe speeds and temperatures, the fuel and the g limits are
- * estimates. Their parts are measured from their models.
+ * estimates. Their parts are measured from their models. Their empty masses are solved so that, with
+ * their crew, their fuel, their guns' 500 bullets each and their bombs, they weigh their published
+ * loaded mass: the published empty masses, where found, are noted beside them, and differ by what
+ * the published figures leave unsaid, as oil, water and ammunition boxes. A bomb is 20 lb (9.1 kg)
+ * unless a published bomb load says otherwise, from which it is the load shared among the bombs.
  */
 static PMoveAircraft aircraft[] = {
   {
@@ -79,7 +83,13 @@ static PMoveAircraft aircraft[] = {
     .name = "spad-s7",
     .title = "SPAD S.VII",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 498 kg: its loaded mass less its crew, fuel, bullets and bombs.
+    // Bombs: 20 lb (9.1 kg) bombs, as the Camel carried (estimate for this type).
     .mass = 705.f,
+    .emptyMass = 498.f,
+    .crew = 1,
+    .bullets = 500,
+    .bombMass = 9.1f,
     .wingArea = 17.85f,
     .bounds = { { { -3.f, -3.f, -1.3f } }, { { 3.f, 3.f, 1.2f } } },
     .engine = PM_ENGINE_INLINE,
@@ -127,7 +137,11 @@ static PMoveAircraft aircraft[] = {
     .name = "fokker-dr1",
     .title = "Fokker Dr.I",
     .faction = PM_FACTION_CENTRAL,
+    // Empty 422 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 586.f,
+    .emptyMass = 422.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 18.7f,
     .bounds = { { { -2.85f, -2.85f, -1.45f } }, { { 2.85f, 2.85f, 1.45f } } },
     .engine = PM_ENGINE_ROTARY,
@@ -176,7 +190,11 @@ static PMoveAircraft aircraft[] = {
     .name = "fokker-e3",
     .title = "Fokker E.III",
     .faction = PM_FACTION_CENTRAL,
+    // Empty 454 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 610.f,
+    .emptyMass = 454.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 16.f,
     .bounds = { { { -3.6f, -3.6f, -1.34f } }, { { 3.6f, 3.6f, 1.34f } } },
     .engine = PM_ENGINE_ROTARY,
@@ -225,7 +243,11 @@ static PMoveAircraft aircraft[] = {
     .name = "albatros-b2",
     .title = "Albatros B.II",
     .faction = PM_FACTION_CENTRAL,
+    // Empty 815 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 1071.f,
+    .emptyMass = 815.f,
+    .crew = 2,
+    .bullets = 500,
     .wingArea = 41.9f,
     .bounds = { { { -3.8f, -3.8f, -1.54f } }, { { 3.8f, 3.8f, 1.54f } } },
     .engine = PM_ENGINE_INLINE,
@@ -275,7 +297,14 @@ static PMoveAircraft aircraft[] = {
     .name = "sopwith-camel",
     .title = "Sopwith Camel",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 409 kg: its loaded mass less its crew, fuel, bullets and bombs (published: 421 kg
+    // empty).
+    // Bombs: four 20 lb (9.1 kg) Cooper bombs, as it carried.
     .mass = 659.f,
+    .emptyMass = 409.f,
+    .crew = 1,
+    .bullets = 500,
+    .bombMass = 9.1f,
     .wingArea = 21.5f,
     .bounds = { { { -2.9f, -2.9f, -1.47f } }, { { 2.9f, 2.9f, 1.47f } } },
     .engine = PM_ENGINE_ROTARY,
@@ -326,7 +355,11 @@ static PMoveAircraft aircraft[] = {
     .name = "nieuport-11",
     .title = "Nieuport 11",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 331 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 480.f,
+    .emptyMass = 331.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 13.3f,
     .bounds = { { { -2.9f, -2.9f, -1.28f } }, { { 2.9f, 2.9f, 1.28f } } },
     .engine = PM_ENGINE_ROTARY,
@@ -377,7 +410,13 @@ static PMoveAircraft aircraft[] = {
     .name = "raf-se5a",
     .title = "RAF S.E.5a",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 638 kg: its loaded mass less its crew, fuel, bullets and bombs.
+    // Bombs: 20 lb (9.1 kg) bombs, as the Camel carried (estimate for this type).
     .mass = 902.f,
+    .emptyMass = 638.f,
+    .crew = 1,
+    .bullets = 500,
+    .bombMass = 9.1f,
     .wingArea = 22.7f,
     .bounds = { { { -3.2f, -3.2f, -1.48f } }, { { 3.2f, 3.2f, 1.48f } } },
     .engine = PM_ENGINE_INLINE,
@@ -427,7 +466,13 @@ static PMoveAircraft aircraft[] = {
     .name = "breguet-14",
     .title = "Breguet 14",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 1037 kg: its loaded mass less its crew, fuel, bullets and bombs (published: 1017 kg published empty).
+    // Bombs: up to 355 kg over its 12 (Wikipedia, 14 B.2).
     .mass = 1769.f,
+    .emptyMass = 1037.f,
+    .crew = 2,
+    .bullets = 500,
+    .bombMass = 30.f,
     .wingArea = 49.f,
     .bounds = { { { -4.4f, -4.4f, -1.65f } }, { { 4.4f, 4.4f, 1.65f } } },
     .engine = PM_ENGINE_INLINE,
@@ -478,7 +523,13 @@ static PMoveAircraft aircraft[] = {
     .name = "caudron-g3",
     .title = "Caudron G.3",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 448 kg: its loaded mass less its crew, fuel, bullets and bombs.
+    // Bombs: no figure found; estimated at hand-dropped bombs of 10 kg.
     .mass = 710.f,
+    .emptyMass = 448.f,
+    .crew = 2,
+    .bullets = 500,
+    .bombMass = 10.f,
     .wingArea = 27.f,
     .bounds = { { { -3.4f, -3.4f, -1.59f } }, { { 3.4f, 3.4f, 1.59f } } },
     .engine = PM_ENGINE_ROTARY,
@@ -533,7 +584,13 @@ static PMoveAircraft aircraft[] = {
     .name = "caudron-g4",
     .title = "Caudron G.4",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 754 kg: its loaded mass less its crew, fuel, bullets and bombs (published: 733 kg published empty).
+    // Bombs: 113 kg (250 lb) over its 8 (Wikipedia).
     .mass = 1180.f,
+    .emptyMass = 754.f,
+    .crew = 2,
+    .bullets = 500,
+    .bombMass = 14.f,
     .wingArea = 46.f,
     .bounds = { { { -3.6f, -3.6f, -1.59f } }, { { 3.6f, 3.6f, 1.59f } } },
     .engine = PM_ENGINE_ROTARY,
@@ -589,7 +646,13 @@ static PMoveAircraft aircraft[] = {
     .name = "caproni-ca3",
     .title = "Caproni Ca.3",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 2084 kg: its loaded mass less its crew, fuel, bullets and bombs (published: 2300 kg published empty).
+    // Bombs: 800 kg of bombs over its 16 (Wikipedia, Ca.36).
     .mass = 3800.f,
+    .emptyMass = 2084.f,
+    .crew = 4,
+    .bullets = 500,
+    .bombMass = 50.f,
     .wingArea = 95.6f,
     .bounds = { { { -5.9f, -5.9f, -1.85f } }, { { 5.9f, 5.9f, 2.06f } } },
     .engine = PM_ENGINE_INLINE,
@@ -655,7 +718,13 @@ static PMoveAircraft aircraft[] = {
     .title = "Gotha G.V",
     .faction = PM_FACTION_CENTRAL,
     .aiOnly = true,
+    // Empty 2722 kg: its loaded mass less its crew, fuel, bullets and bombs (published: 2740 kg published empty).
+    // Bombs: 14 bombs of 25 kg, 350 kg, spread over its 20 (Wikipedia).
     .mass = 3975.f,
+    .emptyMass = 2722.f,
+    .crew = 3,
+    .bullets = 500,
+    .bombMass = 17.5f,
     .wingArea = 89.5f,
     .bounds = { { { -6.3f, -6.3f, -2.21f } }, { { 6.3f, 6.3f, 2.21f } } },
     .engine = PM_ENGINE_INLINE,
@@ -711,7 +780,13 @@ static PMoveAircraft aircraft[] = {
     .title = "Handley Page O/400",
     .faction = PM_FACTION_ENTENTE,
     .aiOnly = true,
+    // Empty 3730 kg: its loaded mass less its crew, fuel, bullets and bombs (published: 3856 kg published empty).
+    // Bombs: up to 910 kg (2000 lb) over its 20 (Wikipedia).
     .mass = 6060.f,
+    .emptyMass = 3730.f,
+    .crew = 4,
+    .bullets = 500,
+    .bombMass = 45.5f,
     .wingArea = 153.f,
     .bounds = { { { -9.6f, -9.6f, -3.34f } }, { { 9.6f, 9.6f, 3.34f } } },
     .engine = PM_ENGINE_INLINE,
@@ -766,7 +841,11 @@ static PMoveAircraft aircraft[] = {
     .name = "airco-dh2",
     .title = "Airco DH.2",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 483 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 654.f,
+    .emptyMass = 483.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 21.2f,
     .bounds = { { { -4.3f, -4.3f, -1.48f } }, { { 4.3f, 4.3f, 1.48f } } },
     .engine = PM_ENGINE_ROTARY,
@@ -821,7 +900,13 @@ static PMoveAircraft aircraft[] = {
     .name = "ansaldo-sva5",
     .title = "Ansaldo SVA.5",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 721 kg: its loaded mass less its crew, fuel, bullets and bombs.
+    // Bombs: 20 lb (9.1 kg) bombs, as the Camel carried (estimate for this type).
     .mass = 1050.f,
+    .emptyMass = 721.f,
+    .crew = 1,
+    .bullets = 500,
+    .bombMass = 9.1f,
     .wingArea = 26.9f,
     .bounds = { { { -4.55f, -4.55f, -1.69f } }, { { 4.55f, 4.55f, 1.69f } } },
     .engine = PM_ENGINE_INLINE,
@@ -871,7 +956,13 @@ static PMoveAircraft aircraft[] = {
     .name = "spad-s13",
     .title = "SPAD S.XIII",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 610 kg: its loaded mass less its crew, fuel, bullets and bombs.
+    // Bombs: 20 lb (9.1 kg) bombs, as the Camel carried (estimate for this type).
     .mass = 845.f,
+    .emptyMass = 610.f,
+    .crew = 1,
+    .bullets = 500,
+    .bombMass = 9.1f,
     .wingArea = 20.f,
     .bounds = { { { -3.f, -3.f, -1.37f } }, { { 3.f, 3.f, 1.37f } } },
     .engine = PM_ENGINE_INLINE,
@@ -922,7 +1013,11 @@ static PMoveAircraft aircraft[] = {
     .name = "fokker-d7",
     .title = "Fokker D.VII",
     .faction = PM_FACTION_CENTRAL,
+    // Empty 722 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 906.f,
+    .emptyMass = 722.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 20.5f,
     .bounds = { { { -3.35f, -3.35f, -1.45f } }, { { 3.35f, 3.35f, 1.45f } } },
     .engine = PM_ENGINE_INLINE,
@@ -974,7 +1069,11 @@ static PMoveAircraft aircraft[] = {
     .name = "pfalz-d3",
     .title = "Pfalz D.III",
     .faction = PM_FACTION_CENTRAL,
+    // Empty 748 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 933.f,
+    .emptyMass = 748.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 22.17f,
     .bounds = { { { -3.5f, -3.5f, -1.51f } }, { { 3.5f, 3.5f, 1.51f } } },
     .engine = PM_ENGINE_INLINE,
@@ -1027,7 +1126,11 @@ static PMoveAircraft aircraft[] = {
     .name = "albatros-d5",
     .title = "Albatros D.Va",
     .faction = PM_FACTION_CENTRAL,
+    // Empty 752 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 937.f,
+    .emptyMass = 752.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 21.2f,
     .bounds = { { { -3.73f, -3.73f, -1.53f } }, { { 3.73f, 3.73f, 1.53f } } },
     .engine = PM_ENGINE_INLINE,
@@ -1079,7 +1182,11 @@ static PMoveAircraft aircraft[] = {
     .name = "sopwith-triplane",
     .title = "Sopwith Triplane",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 528 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 699.f,
+    .emptyMass = 528.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 21.46f,
     .bounds = { { { -3.f, -3.f, -1.68f } }, { { 3.f, 3.f, 1.68f } } },
     .engine = PM_ENGINE_ROTARY,
@@ -1136,7 +1243,11 @@ static PMoveAircraft aircraft[] = {
     .name = "siemens-schuckert-d4",
     .title = "Siemens-Schuckert D.IV",
     .faction = PM_FACTION_CENTRAL,
+    // Empty 561 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 735.f,
+    .emptyMass = 561.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 15.1f,
     .bounds = { { { -2.87f, -2.87f, -1.58f } }, { { 2.87f, 2.87f, 1.58f } } },
     .engine = PM_ENGINE_COUNTER_ROTARY,
@@ -1190,7 +1301,11 @@ static PMoveAircraft aircraft[] = {
     .name = "nieuport-17",
     .title = "Nieuport 17",
     .faction = PM_FACTION_ENTENTE,
+    // Empty 411 kg: its loaded mass less its crew, fuel, bullets and bombs.
     .mass = 560.f,
+    .emptyMass = 411.f,
+    .crew = 1,
+    .bullets = 500,
     .wingArea = 14.75f,
     .bounds = { { { -3.f, -3.f, -1.33f } }, { { 3.f, 3.f, 1.33f } } },
     .engine = PM_ENGINE_ROTARY,
@@ -1457,6 +1572,15 @@ const PMoveAircraft *Pm_Aircraft(int32_t index) {
   }
 
   return &aircraft[index];
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, int32_t bombs) {
+
+  return a->emptyMass + a->crew * PM_CREW_MASS + fuel * PM_FUEL_DENSITY +
+         bullets * PM_BULLET_MASS + bombs * a->bombMass;
 }
 
 /**

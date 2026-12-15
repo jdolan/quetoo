@@ -59,6 +59,16 @@
 #define PM_AIR_DENSITY 1.225f
 
 /**
+ * @brief What the load weighs, in kilograms: each crewman, with his flying kit, which is an
+ * estimate; a litre of fuel, as aviation petrol, which weighs 6 pounds to the US gallon; and each
+ * rifle-calibre cartridge, 27.5 g, which the .303 British and the 7.92 mm Mauser both weigh to a
+ * gram or two.
+ */
+#define PM_CREW_MASS 85.f
+#define PM_FUEL_DENSITY .72f
+#define PM_BULLET_MASS .0275f
+
+/**
  * @brief The slope of a biplane's lift coefficient, per radian of angle of attack.
  */
 #define PM_LIFT_SLOPE 5.f
@@ -310,9 +320,26 @@ typedef struct {
   bool aiOnly;
 
   /**
-   * @brief Its mass, in kilograms, loaded.
+   * @brief Its mass, in kilograms, loaded. This is the mass that its drag, lift and power were
+   * fitted at; it flies at the mass of what it carries, `Pm_AircraftMass`.
    */
   float mass;
+
+  /**
+   * @brief Its mass, in kilograms, empty of crew, fuel, bullets and bombs.
+   */
+  float emptyMass;
+
+  /**
+   * @brief Its crew, each of whom weighs `PM_CREW_MASS`.
+   */
+  int32_t crew;
+
+  /**
+   * @brief The bullets in each of its guns, and the mass of each bomb, in kilograms.
+   */
+  int32_t bullets;
+  float bombMass;
 
   /**
    * @brief The area of its wings, in square metres.
@@ -491,6 +518,12 @@ typedef struct {
  * @return The aircraft at the index, or the first if there is none.
  */
 const PMoveAircraft *Pm_Aircraft(int32_t index);
+
+/**
+ * @return The aircraft's mass, in kilograms, with its crew, the fuel in litres, the bullets and the
+ * bombs that it carries.
+ */
+float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, int32_t bombs);
 
 /**
  * @return The index of the aircraft named, or 0, the first, if none is.

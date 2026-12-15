@@ -486,6 +486,14 @@ static float Pm_Stat(int32_t stat, float fallback) {
 }
 
 /**
+ * @return The aircraft's mass, in kilograms, as the game weighs it with its fuel, bullets and bombs,
+ * or its published loaded mass if the move has none. The game writes it whole, in kilograms.
+ */
+static float Pm_Mass(const PMoveAircraft *a) {
+  return pm->stats && pm->stats[STAT_MASS] > 0 ? pm->stats[STAT_MASS] : a->mass;
+}
+
+/**
  * @return The value, less the width of the band about zero that it must leave, and signed as it is.
  */
 static float Pm_Deadband(float value, float width) {
@@ -1261,7 +1269,8 @@ static void Pm_FlightMove(void) {
   const float flaps = a->flaps ? controls.flaps : 0.f;
   const float radiator = a->engine == PM_ENGINE_INLINE ? controls.radiator : 0.f;
 
-  const float weight = a->mass * pm->s.params.gravity;
+  const float mass = Pm_Mass(a);
+  const float weight = mass * pm->s.params.gravity;
   Vec3 force = MakeVec3(0.f, 0.f, -weight);
 
   // the ignition cut, by the magnetos or the blip switch, cuts the power at once, before the game's
@@ -1291,8 +1300,8 @@ static void Pm_FlightMove(void) {
   }
 
   // the rates at which the flight path turns, nose up and to the right, which the nose follows
-  const float pathRate = speed > 1.f ? Vec3_Dot(force, liftDir) / (a->mass * speed) : 0.f;
-  const float slipRate = speed > 1.f ? Vec3_Dot(force, Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir))))) / (a->mass * speed) : 0.f;
+  const float pathRate = speed > 1.f ? Vec3_Dot(force, liftDir) / (mass * speed) : 0.f;
+  const float slipRate = speed > 1.f ? Vec3_Dot(force, Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir))))) / (mass * speed) : 0.f;
 
   // the angles of attack at which the wing stalls, or pulls the g limit, nose up and nose down
   const float liftLimit = a->gLimit * weight / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
@@ -1519,7 +1528,7 @@ static void Pm_FlightMove(void) {
 
     // what drives it along the ground: gravity down the slope, its thrust, and the air
     const Vec3 along = Vec3_Fmaf(force, -Vec3_Dot(force, normal), normal);
-    drive = Vec3_Length(along) / a->mass;
+    drive = Vec3_Length(along) / mass;
 
     Pm_RestOnGear(a, forward, up, normal);
   }
@@ -1527,7 +1536,7 @@ static void Pm_FlightMove(void) {
   pm->s.viewAngles = Pm_Angles(forward, right, up);
   pm->angles = pm->s.viewAngles;
 
-  pm->s.velocity = Vec3_Fmaf(pm->s.velocity, dt / a->mass, force);
+  pm->s.velocity = Vec3_Fmaf(pm->s.velocity, dt / mass, force);
 
   Pm_FlightClipMove(a, rolling, drive);
 }

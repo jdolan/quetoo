@@ -193,7 +193,15 @@ typedef enum {
    * frags.
    */
   STAT_SCORE,
+
+  /**
+   * @brief The aircraft's mass, in kilograms, with its crew, fuel, bullets and bombs: what the flight
+   * model accelerates, which a bomber loses as it drops its bombs.
+   */
+  STAT_MASS,
 } GameStat;
+
+_Static_assert(STAT_MASS < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief Forces a statistic field to be re-sent, even if the value has not changed.
