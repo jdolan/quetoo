@@ -75,10 +75,10 @@
            anonymous member, which needs this. clang-cl enables it by default; it
            is spelled out so that a toolset change cannot take it away quietly. -->
       <AdditionalOptions>%(AdditionalOptions) -fms-extensions -Wno-microsoft-anon-tag /clang:-ffp-contract=off -Wno-overriding-option</AdditionalOptions>
-      <!-- Switches the navigation graph off in the common sources. Set here rather than
-           through $(ExtraPreprocessorDefinitions), which expands empty by the time
-           build_settings.props' item definition is evaluated. -->
-      <PreprocessorDefinitions>G_NO_NAV;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- G_ACES marks the common sources' aces-only paths, and G_NO_NAV switches the navigation
+           graph off in them. Set here rather than through $(ExtraPreprocessorDefinitions), which
+           expands empty by the time build_settings.props' item definition is evaluated. -->
+      <PreprocessorDefinitions>G_ACES;G_NO_NAV;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <AdditionalDependencies>Objectively.lib;%(AdditionalDependencies)</AdditionalDependencies>

@@ -9442,6 +9442,7 @@
 				EXECUTABLE_EXTENSION = so;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
+					G_ACES,
 					G_NO_NAV,
 				);
 				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
@@ -9470,6 +9471,7 @@
 				EXECUTABLE_EXTENSION = so;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
+					G_ACES,
 					G_NO_NAV,
 				);
 				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
