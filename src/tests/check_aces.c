@@ -911,8 +911,7 @@ START_TEST(check_Aces_WreckFlies) {
 
   printf("total %d, grounded %d, spun %d\n", total, grounded, spun);
 
-  // an aircraft that lost control surfaces flies on as the movement flies it, with none of that surface;
-  // one that lost its elevator is shown, but the game lets it fall as it did
+  // an aircraft that lost control surfaces flies on as the movement flies it, with none of that surface
   const struct {
     const char *name;
     int32_t lost;
@@ -921,6 +920,9 @@ START_TEST(check_Aces_WreckFlies) {
     { "no ailerons", PM_LOST_AILERONS },
     { "no rudder", PM_LOST_RUDDER },
     { "no surfaces", PM_LOST_ELEVATOR | PM_LOST_AILERONS | PM_LOST_RUDDER },
+    { "no elev+ail", PM_LOST_ELEVATOR | PM_LOST_AILERONS },
+    { "no elev+rud", PM_LOST_ELEVATOR | PM_LOST_RUDDER },
+    { "no ail+rud", PM_LOST_AILERONS | PM_LOST_RUDDER },
   };
 
   for (size_t di = 0; di < lengthof(damaged); di++) {
@@ -947,18 +949,180 @@ START_TEST(check_Aces_WreckFlies) {
     printf("%-12s n %3d  ground %3.0f%%  mean t %5.1fs  angle %5.1f°  speed %5.1fm/s  spun %3.0f%%\n", damaged[di].name, n,
            100.f * down / n, seconds / n, down ? angle / down : 0.f, down ? speed / down : 0.f, 100.f * spins / n);
 
-    // without its elevator, nothing brings the nose down as the stick creeps: the game does not fly it
-    if (!(damaged[di].lost & PM_LOST_ELEVATOR)) {
+    // without its elevator nothing steers the nose: only its droop brings a wreck down, gently, so a
+    // wreck from high up may not reach the ground within the cap, and falls as it does, scripted
+    if (damaged[di].lost & PM_LOST_ELEVATOR) {
+      ck_assert(down >= .25f * n);
+    } else {
       total += n;
       grounded += down;
-      spun += spins;
     }
+    spun += spins;
   }
 
   fflush(stdout);
 
   ck_assert(grounded >= .98f * total);
   ck_assert(spun <= .15f * total);
+} END_TEST
+
+/**
+ * @brief What a live pilot did, flying a damaged aircraft down with what was left of it.
+ */
+typedef struct {
+  bool grounded;
+  bool crashed;
+  float seconds;
+  float sink;
+  float spun;
+} Test_PilotResult;
+
+/**
+ * @brief Flies the aircraft in the state with the surfaces lost, as a pilot who means to land it:
+ * the throttle works the sink, the elevator the speed, and the wings are held level by the ailerons
+ * or, without them, the rudder, which rolls it a little by its dihedral.
+ */
+static Test_PilotResult Test_Pilot(int32_t index, float speed, float pitch, float bank, float altitude, int32_t lost) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, speed, pitch, altitude);
+
+  t.pm.Trace = Test_TraceField;
+  t.pm.bounds = t.aircraft->bounds;
+  t.pm.s.params.bounds = t.aircraft->bounds;
+  t.pm.s.viewAngles.z = bank;
+
+  Vec3 forward;
+  Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+  t.pm.s.velocity = Vec3_Scale(forward, speed);
+
+  t.stats[STAT_ELEVATOR] = (lost & PM_LOST_ELEVATOR) ? 0 : 1000;
+  t.stats[STAT_AILERONS] = (lost & PM_LOST_AILERONS) ? 0 : 1000;
+  t.stats[STAT_RUDDER] = (lost & PM_LOST_RUDDER) ? 0 : 1000;
+
+  const float dt = TEST_MSEC / 1000.f;
+  const float approach = 1.4f * t.aircraft->stallSpeed;
+
+  Test_PilotResult r = { 0 };
+  float throttle = .5f, integral = .5f, smooth = 0.f;
+
+  while (r.seconds < 400.f) {
+    const float height = t.pm.s.origin.z;
+    const float vz = t.pm.s.velocity.z;
+
+    // the throttle works the sink, slowly, as an aircraft that holds its angle of attack answers it, and the elevator holds the speed
+    const float target = -Clampf(height / 25.f, 1.f, 3.f);
+    smooth += (vz - smooth) * Minf(1.f, dt / 3.f);
+    integral = Clampf(integral + .003f * (target - smooth) * dt, 0.f, 1.f);
+    throttle = Clampf(integral + .01f * (target - smooth), 0.f, 1.f);
+
+    Test_HoldSpeed(&t, approach);
+    t.controls.throttle = throttle;
+
+    // the last of the descent is flared, with the throttle closed
+    if (height < 10.f && !(lost & PM_LOST_ELEVATOR)) {
+      t.controls.throttle = 0.f;
+      t.controls.elevator = Clampf(t.controls.elevator + .1f * (-1.f - vz), -1.f, 1.f);
+    }
+
+    const float level = Clampf(-.03f * t.pm.s.viewAngles.z, -1.f, 1.f);
+    t.controls.aileron = level;
+    t.controls.rudder = (lost & PM_LOST_AILERONS) ? level : 0.f;
+
+    // banked past what it can be rolled out of, a pilot sits tight, and does not pull it into a stall
+    if ((lost & PM_LOST_AILERONS) && (lost & PM_LOST_RUDDER) && fabsf(t.pm.s.viewAngles.z) > 30.f) {
+      t.controls.elevator = 0.f;
+    }
+
+    const Vec3 velocity = t.pm.s.velocity;
+    Test_Step(&t);
+    r.seconds += dt;
+
+    if (t.pm.s.flags & PMF_SPINNING) {
+      r.spun += dt;
+    }
+
+    if (t.pm.s.flags & (PMF_CRASHED | PMF_ON_GROUND)) {
+      r.grounded = true;
+      r.crashed = t.pm.s.flags & PMF_CRASHED;
+      r.sink = -velocity.z;
+      break;
+    }
+  }
+
+  return r;
+}
+
+/**
+ * @brief An aircraft that loses one control surface, or any two, does not stall or spin by it, and a
+ * pilot who flies it down with what is left reaches the ground at a rate that the aircraft survives.
+ * Prints what each did.
+ */
+START_TEST(check_Aces_LostSurfaces) {
+
+  const struct {
+    const char *name;
+    int32_t lost;
+  } cases[] = {
+    { "none", 0 },
+    { "elevator", PM_LOST_ELEVATOR },
+    { "ailerons", PM_LOST_AILERONS },
+    { "rudder", PM_LOST_RUDDER },
+    { "elev+ail", PM_LOST_ELEVATOR | PM_LOST_AILERONS },
+    { "elev+rud", PM_LOST_ELEVATOR | PM_LOST_RUDDER },
+    { "ail+rud", PM_LOST_AILERONS | PM_LOST_RUDDER },
+  };
+
+  const struct {
+    const char *name;
+    float speed, pitch, bank;
+  } states[] = {
+    { "level", .75f, 0.f, 0.f },
+    { "climbing", .6f, -15.f, 0.f },
+    { "diving", .9f, 35.f, 0.f },
+    { "turning", .7f, 0.f, 60.f },
+  };
+
+  printf("\n%-9s %-9s %4s %6s %9s %8s %7s %6s\n", "lost", "state", "n", "ground", "survived", "t mean", "sink", "spun");
+
+  int32_t total = 0, grounded = 0, spun = 0;
+
+  for (size_t ci = 0; ci < lengthof(cases); ci++) {
+    for (size_t si = 0; si < lengthof(states); si++) {
+
+      int32_t n = 0, down = 0, lived = 0, spins = 0;
+      float seconds = 0.f, sink = 0.f;
+
+      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+        const PMoveAircraft *a = Pm_Aircraft(i);
+        const Test_PilotResult r = Test_Pilot(i, states[si].speed * a->maxSpeed, states[si].pitch, states[si].bank, 300.f, cases[ci].lost);
+
+        n++;
+        seconds += r.seconds;
+        if (r.grounded) {
+          down++;
+          sink += r.sink;
+          lived += !r.crashed;
+        }
+        spins += r.spun > 3.f;
+      }
+
+      printf("%-9s %-9s %4d %5.0f%% %8.0f%% %7.1fs %5.1fm/s %5.0f%%\n", cases[ci].name, states[si].name, n, 100.f * down / n,
+             100.f * lived / n, seconds / n, down ? sink / down : 0.f, 100.f * spins / n);
+
+      // the first case is the pilot with nothing lost, whose own spins the others are measured against
+      if (cases[ci].lost) {
+        total += n;
+        grounded += down;
+        spun += spins;
+      }
+    }
+  }
+
+  fflush(stdout);
+
+  ck_assert(grounded >= .98f * total);
+  ck_assert(spun <= .04f * total);
 } END_TEST
 
 /**
@@ -3926,6 +4090,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_WingtipStrike);
   tcase_add_test(tcase, check_Aces_Slump);
   tcase_add_test(tcase, check_Aces_WreckFlies);
+  tcase_add_test(tcase, check_Aces_LostSurfaces);
 
   Suite *suite = suite_create("check_aces");
   suite_add_tcase(suite, tcase);

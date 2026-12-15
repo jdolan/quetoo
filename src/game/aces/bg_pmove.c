@@ -194,6 +194,14 @@ static bool rolledOn;
 #define PM_ELEVATOR_OVER_START .8f
 
 /**
+ * @brief How far, in radians of angle of attack, a tailplane that has lost its elevator lets the nose
+ * sag below its trim, in proportion to how much of the elevator is lost: the loose tail hangs with the
+ * air, and holds a lighter wing, so that the aircraft settles into a gentle descent that the throttle
+ * shortens or lengthens, and a wreck that is not flown comes down.
+ */
+#define PM_ELEVATOR_DROOP .4f
+
+/**
  * @brief The lift curve, as fractions of the stalling angle. Lift is proportional to the angle up
  * to PM_BUFFET_ONSET, where the wing begins to buffet, and then rounds off to its peak at
  * PM_LIFT_PEAK, PM_LIFT_OVERSHOOT of the lift that the aircraft's stalling speed is made at, which
@@ -1588,6 +1596,8 @@ static void Pm_FlightMove(void) {
   // and on the ground, the last of its forward travel holds the tail up past where the air would
   // hold the nose, as far as the air over the tail works the elevator, so that held there, the nose
   // goes on over until the propeller meets the ground
+  alphaCommand -= PM_ELEVATOR_DROOP * a->trimAngle * Clampf01(1.f - Pm_Stat(STAT_ELEVATOR, 1.f));
+
   alphaCommand += Maxf(0.f, alphaOver - alphaUp) * Pm_Smoothstep((elevator - PM_ELEVATOR_OVER_START) / (1.f - PM_ELEVATOR_OVER_START));
   if (grounded) {
     const float pushed = -controls.elevator * pilot * Pm_Stat(STAT_ELEVATOR, 1.f);

@@ -85,10 +85,10 @@
 #define G_FIRE_CHANCE .08f
 
 /**
- * @brief How much of the airframe a point of a bullet's damage breaks, so that ten hits on the wings
- * and the fuselage break it up.
+ * @brief How much of the airframe a point of a bullet's damage breaks, so that it takes some sixty
+ * hits on the wings and the fuselage to break it up: fabric and wood took a great many holes.
  */
-#define G_AIRFRAME_DAMAGE .01f
+#define G_AIRFRAME_DAMAGE .0015f
 
 /**
  * @brief The points a pilot scores for an aircraft they did the most harm to, which they are
@@ -2752,15 +2752,14 @@ static void G_Wreck_Fly(GameEntity *ent) {
 /**
  * @brief Gives the wreck of the client's aircraft its flight, if the flight model can fly it: from
  * the state of the aircraft as its pilot died, with the stick slumped. An aircraft that crashed
- * while it was flown, or broke up, or lost its elevator, falls as the movement can not fly it.
+ * while it was flown, or broke up, falls as the movement can not fly it.
  * @return True if the wreck flies.
  */
 static bool G_Wreck_BeginFlight(GameClient *cl, GameEntity *wreck, const Vec3 velocity) {
 
   const GameAircraftState *s = &aircraft[cl->ps.client];
 
-  // one without its elevator holds its attitude, however the stick creeps, and may not come down
-  if ((cl->ps.pmState.flags & PMF_CRASHED) || s->airframe <= 0.f || s->elevator <= 0.f) {
+  if ((cl->ps.pmState.flags & PMF_CRASHED) || s->airframe <= 0.f) {
     return false;
   }
 
