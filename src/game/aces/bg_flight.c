@@ -105,6 +105,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.25f, -.12f, .45f } } },
     .numGuns = 1,
+    .maxBombs = 4,
     .hitBoxes = {
       { { { .45f, -.35f, -.25f } }, { { 1.35f, .35f, .95f } } },
       { { { 1.75f, -.45f, -.55f } }, { { 2.95f, .45f, .5f } } },
@@ -152,6 +153,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.23f, .15f, .63f } }, { { 2.23f, -.15f, .63f } } },
     .numGuns = 2,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { .5f, -.34f, 0.f } }, { { 1.15f, .34f, 1.f } } },
       { { { 2.f, -.5f, -.45f } }, { { 2.85f, .5f, .55f } } },
@@ -200,6 +202,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 3.16f, -.05f, .73f } } },
     .numGuns = 1,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { 1.43f, -.31f, -.21f } }, { { 2.f, .31f, .86f } } },
       { { { 3.04f, -.48f, -.32f } }, { { 3.59f, .48f, .63f } } },
@@ -247,6 +250,7 @@ static PMoveAircraft aircraft[] = {
     .propellers = { { "propeller", { { 3.745f, 0.f, .213f } }, 1.f } },
     .numPropellers = 1,
     .numGuns = 0,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { 1.586f, -.32f, -.146f } }, { { 2.286f, .32f, .958f } } },
       { { { 2.55f, -.463f, -.377f } }, { { 3.714f, .463f, .899f } } },
@@ -299,6 +303,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.629f, .141f, .618f } }, { { 2.629f, -.145f, .618f } } },
     .numGuns = 2,
+    .maxBombs = 4,
     .hitBoxes = {
       { { { 1.027f, -.31f, -.349f } }, { { 2.095f, .31f, .859f } } },
       { { { 2.28f, -.541f, -.477f } }, { { 2.71f, .537f, .71f } } },
@@ -349,6 +354,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.015f, 0.f, 1.23f } } },
     .numGuns = 1,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { .889f, -.248f, -.158f } }, { { 1.976f, .248f, .798f } } },
       { { { 2.306f, -.481f, -.384f } }, { { 2.89f, .481f, .584f } } },
@@ -399,6 +405,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.85f, .12f, .55f } }, { { 1.68f, 0.f, 1.341f } } },
     .numGuns = 2,
+    .maxBombs = 4,
     .hitBoxes = {
       { { { -.144f, -.246f, -.193f } }, { { .943f, .248f, .764f } } },
       { { { 1.712f, -.347f, -.307f } }, { { 2.998f, .347f, .581f } } },
@@ -447,6 +454,7 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 1,
     .numGuns = 0,
+    .maxBombs = 12,
     .hitBoxes = {
       { { { .888f, -.35f, -.093f } }, { { 1.918f, .35f, 1.058f } } },
       { { { 2.488f, -.452f, -.429f } }, { { 4.202f, .452f, .787f } } },
@@ -497,6 +505,7 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 1,
     .numGuns = 0,
+    .maxBombs = 2,
     .hitBoxes = {
       { { { .6f, -.3f, -.05f } }, { { 1.35f, .3f, 1.05f } } },
       { { { 2.809f, -.44f, -.161f } }, { { 3.263f, .445f, .715f } } },
@@ -552,6 +561,7 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 2,
     .numGuns = 0,
+    .maxBombs = 8,
     .hitBoxes = {
       { { { 1.06f, -.3f, -.04f } }, { { 1.7f, .3f, 1.05f } } },
       { { { 2.99f, 1.03f, -.165f } }, { { 3.51f, 2.09f, .78f } } },
@@ -608,6 +618,7 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 3,
     .numGuns = 0,
+    .maxBombs = 16,
     .hitBoxes = {
       { { { 3.13f, .063f, -.583f } }, { { 4.074f, .575f, .624f } } },
       { { { 3.13f, -.514f, -.583f } }, { { 4.074f, -.002f, .624f } } },
@@ -672,6 +683,7 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 2,
     .numGuns = 0,
+    .maxBombs = 20,
     .hitBoxes = {
       { { { 3.513f, -.045f, -.379f } }, { { 4.455f, .466f, .827f } } },
       { { { 1.841f, 1.888f, .062f } }, { { 4.077f, 2.665f, 1.058f } } },
@@ -727,6 +739,7 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 2,
     .numGuns = 0,
+    .maxBombs = 20,
     .hitBoxes = {
       { { { 7.56f, -.47f, -1.06f } }, { { 8.46f, .01f, .16f } } },
       { { { 3.903f, 1.961f, -.715f } }, { { 6.849f, 2.799f, .576f } } },
@@ -781,6 +794,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 3.903f, 0.f, .415f } } },
     .numGuns = 1,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { 2.326f, -.25f, -.31f } }, { { 3.415f, .309f, .764f } } },
       { { { .774f, -.478f, -.257f } }, { { 1.115f, .478f, .693f } } },
@@ -835,6 +849,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.7f, .12f, .77f } }, { { 2.7f, -.12f, .77f } } },
     .numGuns = 2,
+    .maxBombs = 4,
     .hitBoxes = {
       { { { .497f, -.264f, -.157f } }, { { 1.587f, .295f, .916f } } },
       { { { 2.887f, -.372f, -.503f } }, { { 3.863f, .372f, .773f } } },
@@ -882,6 +897,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.641f, .155f, .633f } }, { { 2.641f, -.155f, .633f } } },
     .numGuns = 2,
+    .maxBombs = 4,
     .hitBoxes = {
       { { { .85f, -.35f, -.3f } }, { { 1.72f, .35f, .9f } } },
       { { { 1.72f, -.5f, -.4f } }, { { 2.86f, .5f, .65f } } },
@@ -932,6 +948,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 1.893f, .123f, .717f } }, { { 1.893f, -.123f, .717f } } },
     .numGuns = 2,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { .2f, -.33f, .17f } }, { { 1.f, .33f, 1.3f } } },
       { { { 1.62f, -.4f, -.34f } }, { { 3.18f, .4f, .72f } } },
@@ -983,6 +1000,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 3.18f, .16f, .68f } }, { { 3.18f, -.16f, .68f } } },
     .numGuns = 2,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { .5f, -.3f, 0.f } }, { { 1.6f, .3f, .96f } } },
       { { { 1.9f, -.45f, -.35f } }, { { 3.4f, .45f, .78f } } },
@@ -1035,6 +1053,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.32f, .2f, .745f } }, { { 2.32f, -.2f, .745f } } },
     .numGuns = 2,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { .55f, -.27f, 0.f } }, { { 1.65f, .27f, .98f } } },
       { { { 2.f, -.4f, -.35f } }, { { 3.5f, .4f, .95f } } },
@@ -1086,6 +1105,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.275f, -.029f, .454f } } },
     .numGuns = 1,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { .833f, -.285f, -.424f } }, { { 1.921f, .228f, .532f } } },
       { { { 2.25f, -.5f, -.67f } }, { { 2.95f, .5f, .4f } } },
@@ -1142,6 +1162,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.096f, .125f, .734f } }, { { 2.096f, -.125f, .734f } } },
     .numGuns = 2,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { .39f, -.27f, 0.f } }, { { 1.48f, .27f, .96f } } },
       { { { 1.5f, -.47f, -.4f } }, { { 2.87f, .47f, .85f } } },
@@ -1195,6 +1216,7 @@ static PMoveAircraft aircraft[] = {
     .numPropellers = 1,
     .guns = { { { 2.762f, 0.f, .668f } } },
     .numGuns = 1,
+    .maxBombs = 0,
     .hitBoxes = {
       { { { 1.01f, -.27f, -.15f } }, { { 1.95f, .27f, .85f } } },
       { { { 2.46f, -.47f, -.33f } }, { { 3.05f, .47f, .59f } } },

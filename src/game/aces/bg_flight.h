@@ -426,6 +426,12 @@ typedef struct {
   int32_t numGuns;
 
   /**
+   * @brief The bombs it carries: a bomber's load, a few light bombs for the fighters that carried
+   * them, or none for those that didn't.
+   */
+  int32_t maxBombs;
+
+  /**
    * @brief Its parts, which an attack may strike, each a box and what it is.
    */
   Box3 hitBoxes[MAX_AIRCRAFT_HIT_BOXES];

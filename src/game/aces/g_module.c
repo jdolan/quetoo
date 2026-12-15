@@ -131,14 +131,14 @@
 /**
  * @brief The 20 lb bombs: each one's damage and blast radius, their drag, per metre, which lets
  * one fall at up to 140 m/s, how long, in milliseconds, one that strikes nothing falls before it
- * is taken from the world, the interval between them, and the bombs.
+ * is taken from the world, and the interval between them. How many an aircraft carries is its own,
+ * `maxBombs`.
  */
 #define G_BOMB_DAMAGE 200
 #define G_BOMB_RADIUS 30.f
 #define G_BOMB_DRAG .0005f
 #define G_BOMB_LIFE 30000
 #define G_BOMB_INTERVAL 500
-#define G_BOMBS 4
 
 /**
  * @brief The condition of the aircraft a client flies, which the server keeps, and sends in the
@@ -1339,7 +1339,7 @@ static void G_InitInventory_Aces(GameClient *cl) {
   cl->inventory[WEAPON_GUNS] = 1;
   cl->inventory[AMMO_BULLETS] = G_GUN_BULLETS * a->numGuns;
   cl->inventory[AMMO_FLARES] = G_FLARES;
-  cl->inventory[AMMO_BOMBS] = G_BOMBS;
+  cl->inventory[AMMO_BOMBS] = a->maxBombs;
   cl->inventory[AMMO_FUEL] = (int16_t) lroundf(a->fuel * 10.f);
 
   G_UseWeapon(cl, &gameItems[WEAPON_GUNS]);
