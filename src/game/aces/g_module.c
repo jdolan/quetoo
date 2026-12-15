@@ -2485,17 +2485,65 @@ static void G_ClientRequestTeam_Aces(GameClient *cl) {
 }
 
 /**
+ * @brief The most liveries of one aircraft that a bot chooses among, its default included.
+ */
+#define G_MAX_LIVERIES 16
+
+/**
+ * @brief The liveries of one aircraft: its default, and then those of its `.skin` files.
+ */
+typedef struct {
+  char names[G_MAX_LIVERIES][MAX_QPATH];
+  int32_t count;
+} GameLiveries;
+
+/**
+ * @brief `FsEnumerator` for `G_AircraftLivery`, which adds each `.skin` file's livery. A file named
+ * for the default is not another.
+ */
+static void G_AircraftLivery_enumerate(const char *path, void *data) {
+
+  GameLiveries *liveries = data;
+  if (liveries->count == G_MAX_LIVERIES) {
+    return;
+  }
+
+  char name[MAX_QPATH];
+  StripExtension(Basename(path), name, sizeof(name));
+
+  if (*name && Str_CaseCompare(name, "default")) {
+    Str_Copy(liveries->names[liveries->count++], name, MAX_QPATH);
+  }
+}
+
+/**
+ * @brief Orders liveries by name, so that a bot's choice does not hang on the order the files are
+ * found in.
+ */
+static int G_AircraftLivery_comparator(const void *a, const void *b) {
+  return Str_Compare(a, b);
+}
+
+/**
  * @brief The livery an aircraft is flown in, which a client game draws from the aircraft's
  * `<livery>.skin`, or `default`, which is the aircraft as modelled and needs no file. A player flies
  * the livery they chose in the respawn menu, the variant of their user info's skin, if it is of the
- * aircraft they fly. A bot flies the default. This is where #1200 will choose a bot's historical
- * livery, by its side and the aircraft it flies: nothing else decides a livery.
+ * aircraft they fly. A bot flies one of its aircraft's liveries, every one of which is a scheme that
+ * the type flew in, most of them famous aces' own: chosen by its slot, so that it keeps its livery
+ * from one flight to the next, and the bots that fly one type are spread over its liveries.
  */
 static void G_AircraftLivery(const GameClient *cl, const char *userInfo, const PMoveAircraft *a, char *livery, size_t size) {
 
   Str_Copy(livery, "default", size);
 
   if (cl->ai) {
+    GameLiveries liveries = { .count = 1 };
+    Str_Copy(liveries.names[0], "default", MAX_QPATH);
+
+    gi.EnumerateFiles(va("models/aircraft/%s/*.skin", a->name), G_AircraftLivery_enumerate, &liveries);
+    qsort(liveries.names + 1, liveries.count - 1, MAX_QPATH, G_AircraftLivery_comparator);
+
+    Str_Copy(livery, liveries.names[cl->ps.client % liveries.count], size);
     return;
   }
 
