@@ -267,6 +267,12 @@ static bool installed;
 static Cvar *g_scoreLimit;
 
 /**
+ * @brief For testing: every bullet that strikes an aircraft strikes its pilot, so that each one shot
+ * down is one whose pilot was killed.
+ */
+static Cvar *g_pilotHits;
+
+/**
  * @brief A realism setting: an aid, or a situational aid, that the server allows its pilots, as its
  * `g_allow*` cvar decides. The level requests a value from its map list entry, else its worldspawn,
  * else the built-in, and keeps it as `requested`, so that the cvar can be resolved again as it
@@ -1049,10 +1055,14 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
 
   GameAircraftState *s = &aircraft[cl->ps.client];
 
-  const int32_t zone = G_AircraftZone(dmg->target, dmg->point, dmg->dir);
+  int32_t zone = G_AircraftZone(dmg->target, dmg->point, dmg->dir);
   if (zone == -1) {
     dmg->damage = 0;
     return;
+  }
+
+  if (g_pilotHits->integer) {
+    zone = PM_ZONE_PILOT;
   }
 
   // a god's aircraft is struck, but takes no harm in any part, and does not catch fire
@@ -3067,6 +3077,8 @@ void G_Module_Init(void) {
 
   g_scoreLimit = gi.AddCvar("g_scoreLimit", "default", CVAR_SERVER_INFO, "The score limit per level: \"default\" defers to the built-in limit, else 100.");
   g_scoreLimit->modified = false;
+
+  g_pilotHits = gi.AddCvar("g_pilotHits", "0", 0, "For testing: whether every bullet that strikes an aircraft strikes its pilot.");
 
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
