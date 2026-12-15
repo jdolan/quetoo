@@ -33,6 +33,11 @@
 #define PREVIEW_FOV 12.f
 
 /**
+ * @brief The preview's ambient light, as a map's worldspawn ambient.
+ */
+#define PREVIEW_AMBIENT .08f
+
+/**
  * @brief How fast the aircraft and its propellers turn, in degrees per millisecond.
  */
 #define PREVIEW_TURN .025f
@@ -117,7 +122,10 @@ static void render(View *self, Renderer *renderer) {
 
   scene->type = VIEW_PLAYER_MODEL;
   scene->ticks = cgi.client->ticks;
-  scene->ambient = Vec3_One();
+  // the shaders amplify ambient by the sky, (2 + sky)^2, so a map's is small: cappy's is 0.05. A full
+  // ambient washed the aircraft out; this is a map's, a little brighter for the absent world's bounce,
+  // and the preview's lights shape it
+  scene->ambient = Vec3_Scale(Vec3_One(), PREVIEW_AMBIENT);
   scene->viewport = MakeVec4i(viewport.x, viewport.y, viewport.w, viewport.h);
   scene->framebuffer = this->framebuffer;
 
@@ -167,20 +175,20 @@ static void render(View *self, Renderer *renderer) {
       .origin = MakeVec3(distance * .5f, distance * .7f, distance * .8f),
       .color = MakeVec3(1.f, .93f, .85f),
       .radius = distance * 3.f,
-      .intensity = 1.5f,
+      .intensity = .66f,
     },
     {
       .origin = MakeVec3(distance * .6f, -distance * .9f, distance * .2f),
       .color = MakeVec3(.75f, .85f, 1.f),
       .radius = distance * 3.f,
-      .intensity = .7f,
+      .intensity = .5f,
       .flags = R_LIGHT_NO_SHADOW,
     },
     {
       .origin = MakeVec3(-distance * .9f, distance * .2f, distance * .6f),
       .color = MakeVec3(1.f, 1.f, 1.f),
       .radius = distance * 3.f,
-      .intensity = .6f,
+      .intensity = .33f,
       .flags = R_LIGHT_NO_SHADOW,
     },
   };
