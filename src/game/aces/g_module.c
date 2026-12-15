@@ -91,6 +91,11 @@
 #define G_ASSIST_POINTS 1
 
 /**
+ * @brief The score that ends a match by default, which is twenty kills.
+ */
+#define G_SCORE_LIMIT 100
+
+/**
  * @brief What a burning engine loses of its health each second, and its pilot of theirs.
  */
 #define G_FIRE_WEAR .03f
@@ -238,6 +243,7 @@ static struct {
   GameWriteStatsHook WriteStats;
   GameLocateDamageHook LocateDamage;
   GameConfigureLevelHook ConfigureLevel;
+  GameCheckCvarsHook CheckCvars;
   GameInitItemHook InitItem;
   GameInitEntityHook InitEntity;
   GameHandleClientCommandHook HandleClientCommand;
@@ -248,6 +254,11 @@ static struct {
 
 
 static bool installed;
+
+/**
+ * @brief The score limit per level: "default" defers to the built-in limit, else the points.
+ */
+static Cvar *g_scoreLimit;
 
 /**
  * @return The aircraft the client asks to fly, by the model their user info's skin names.
@@ -1360,6 +1371,56 @@ static void G_ConfigureLevel_Aces(void) {
   previous.ConfigureLevel();
 
   gameLevel.gravity = PM_GRAVITY;
+
+  const char *source = "built-in";
+  gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, &source);
+
+  gi.Print("  score_limit: ^2%d^7 (%s)\n", gameLevel.scoreLimit, source);
+}
+
+/**
+ * @brief Applies the score limit when the server changes it.
+ */
+static bool G_CheckCvars_Aces(void) {
+
+  if (g_scoreLimit->modified) {
+    g_scoreLimit->modified = false;
+    gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, NULL);
+
+    gi.BroadcastPrint(PRINT_HIGH, "Score limit has been changed to %d\n", gameLevel.scoreLimit);
+  }
+
+  return previous.CheckCvars();
+}
+
+/**
+ * @brief Plays for points rather than frags, and so does not defer to previous. The first side to
+ * reach the limit wins, and in a free-for-all the first pilot. The intermission announces the
+ * winner, as it does for any other limit.
+ */
+static bool G_CheckWinner_Aces(void) {
+
+  if (!gameLevel.scoreLimit) {
+    return false;
+  }
+
+  if (gameLevel.teams) {
+    for (int32_t i = 0; i < gameLevel.numTeams; i++) {
+      if (gameTeamList[i].frags >= gameLevel.scoreLimit) {
+        gi.BroadcastPrint(PRINT_HIGH, "Score limit hit: the %s win\n", gameTeamList[i].name);
+        return true;
+      }
+    }
+  } else {
+    G_ForEachClient(cl, {
+      if (cl->persistent.score >= gameLevel.scoreLimit) {
+        gi.BroadcastPrint(PRINT_HIGH, "Score limit hit: %s wins\n", cl->persistent.netName);
+        return true;
+      }
+    });
+  }
+
+  return false;
 }
 
 /**
@@ -2549,6 +2610,9 @@ void G_Module_Init(void) {
   central->color = TEAM_COLOR_RED;
   central->shirt = central->pants = central->helmet = Color4f(1.f, 0.f, 0.f, 1.f);
 
+  g_scoreLimit = gi.AddCvar("g_scoreLimit", "default", CVAR_SERVER_INFO, "The score limit per level: \"default\" defers to the built-in limit, else 100.");
+  g_scoreLimit->modified = false;
+
   // G_Init runs on every server initialization, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.
   if (!installed) {
@@ -2571,6 +2635,11 @@ void G_Module_Init(void) {
 
     previous.ConfigureLevel = G_ConfigureLevel;
     G_ConfigureLevel = G_ConfigureLevel_Aces;
+
+    previous.CheckCvars = G_CheckCvars;
+    G_CheckCvars = G_CheckCvars_Aces;
+
+    G_CheckWinner = G_CheckWinner_Aces;
 
     previous.InitItem = G_InitItem;
     G_InitItem = G_InitItem_Aces;

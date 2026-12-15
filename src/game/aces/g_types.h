@@ -1022,6 +1022,12 @@ typedef struct {
   int32_t fragLimit;
 
   /**
+   * @brief Score limit; game ends when a side, or a pilot in a free-for-all, reaches this. Aces
+   * plays for points rather than frags.
+   */
+  int32_t scoreLimit;
+
+  /**
    * @brief Time limit in minutes; game ends when exceeded.
    */
   int32_t timeLimit;
