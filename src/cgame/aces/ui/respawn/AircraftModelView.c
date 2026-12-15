@@ -139,8 +139,9 @@ static void render(View *self, Renderer *renderer) {
   // the aircraft turns about the middle of its bounds, which is where the camera looks, and the
   // camera stands as far back as its widest reach asks, so that a biplane and a bomber both fill
   // the view
-  const Vec3 center = Box3_Center(model->bounds);
-  const Vec3 half = Vec3_Scale(Box3_Size(model->bounds), .5f);
+  const Box3 bounds = Cg_AircraftPreviewBounds(this->aircraft);
+  const Vec3 center = Box3_Center(bounds);
+  const Vec3 half = Vec3_Scale(Box3_Size(bounds), .5f);
 
   const float pitchCos = cosf(Radians(PREVIEW_PITCH));
   const float pitchSin = sinf(Radians(PREVIEW_PITCH));

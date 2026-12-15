@@ -119,6 +119,12 @@ CGAME_EXPORT Class *_AircraftModelView(void);
 const RenderModel *Cg_LoadAircraftModel(int32_t index);
 
 /**
+ * @return The aircraft's bounds at rest, in its model's space: its airframe's, its parts', its
+ * wings and tail among them, and its propellers' at their hubs. Defined in the aces client game.
+ */
+Box3 Cg_AircraftPreviewBounds(int32_t index);
+
+/**
  * @brief Adds an aircraft at rest to a view, in the livery, with its propellers turned to the angle.
  */
 void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *livery, const Vec3 origin, const Vec3 angles, float propeller);

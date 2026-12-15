@@ -3123,6 +3123,37 @@ const RenderModel *Cg_LoadAircraftModel(int32_t index) {
 }
 
 /**
+ * @see AircraftModelView.h
+ * @remarks The airframe is only its fuselage now that its wings and tail are parts of their own, as
+ * its control surfaces and wheels are, so the preview frames all of them. A part keeps the
+ * airframe's space; a propeller's is its hub's.
+ */
+Box3 Cg_AircraftPreviewBounds(int32_t index) {
+
+  if (!Cg_LoadAircraftModel(index)) {
+    return Box3_Zero();
+  }
+
+  Box3 bounds = aircraftModels[index]->bounds;
+
+  const CGameParts *parts = &aircraftParts[index];
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    if (partModels[index][i]) {
+      bounds = Box3_Union(bounds, partModels[index][i]->bounds);
+    }
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    if (propellerModels[index][i]) {
+      bounds = Box3_Union(bounds, Box3_Translate(propellerModels[index][i]->bounds, a->propellers[i].hub));
+    }
+  }
+
+  return bounds;
+}
+
+/**
  * @brief Adds an aircraft to a view as it is at rest: its crew, its control surfaces undeflected,
  * and its propellers turned to the angle, which are drawn whole, without the blur of speed. It wears
  * the livery, by its name, or the default if it has no such livery.
