@@ -1,23 +1,31 @@
 ![Albatros D.Va on cappy](aces.jpg)
 
-# Aces
+# AirQuetoo: Aces
 
-Aces is a World War I flight simulator, a game module of [Quetoo](../../../README.md). It runs on
-Quetoo's renderer, netcode, menus and bots, with its own flight model, aircraft, weapons and maps.
+AirQuetoo: Aces is a World War I flight combat simulator total conversion for [Quetoo](../../../README.md). It ships with Quetoo.
 
-Start it with `quetoo +set game aces`, or switch with the `game aces` console command.
+Start it with `quetoo +game aces`, or click _Aces_ from the _Games_ menu.
+
+Aces is a flight simulator, not an arcade game. It sits between _WarThunder_ and _Flying Circus_ on the realism scale.
+While you can fly with a keyboard and mouse, for a good experience, you should use a joystick with a twist rudder. For 
+the best experience, bring your HOTAS and head tracking hardware.
 
 ## Overview
 
-Two sides fly. The **Entente** (blue) spawn at the west end of a map, and the **Central Powers** (red)
-at the east. A pilot picks a side and an aircraft that side flew; the `team` and `skin` user info
-choose them, and the respawn menu sets both.
+Two factions fly. The **Entente** spawn at the west end of a map, and the **Central Powers** 
+at the east. A pilot picks a side and an aircraft that side flew. Spawn at an airfield to takeoff,
+or chose an air start to dive right into the action.
 
-The fleet is 23 aircraft, 14 Entente and 9 Central Powers:
+There are currently 23 flyable aircraft, 14 Entente and 9 Central Powers:
 
-| Side | Aircraft |
-|---|---|
-| Entente | SPAD S.VII, SPAD S.XIII, Sopwith Camel, Sopwith Triplane, RAF S.E.5a, Nieuport 11, Nieuport 17, Airco DH.2, Ansaldo SVA.5, Breguet 14, Caudron G.3, Caudron G.4, Caproni Ca.3, Handley Page O/400 |
+### Entente
+| Aircraft | Debut | Overview |
+|---|---|---|
+| SPAD S.VII | 1916 | ... | 
+| SPAD S.XIII | 1917 | ... |
+| Sopwith Camel | 1917 | ... |
+| | Sopwith Triplane |
+RAF S.E.5a, Nieuport 11, Nieuport 17, Airco DH.2, Ansaldo SVA.5, Breguet 14, Caudron G.3, Caudron G.4, Caproni Ca.3, Handley Page O/400 |
 | Central Powers | Fokker Dr.I, Fokker E.III, Fokker D.VII, Fokker D.VIIF, Albatros B.II, Albatros D.Va, Pfalz D.III, Siemens-Schuckert D.IV, Gotha G.V |
 
 The Gotha G.V and the Handley Page O/400 are bombers that only bots fly.
