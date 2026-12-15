@@ -1746,6 +1746,255 @@ static void Cg_ShedPart(const RenderEntity *part, const Vec3 velocity) {
 }
 
 /**
+ * @brief The most structures that are in the air or lie on the ground at once, as pieces; the fastest a
+ * piece falls, in metres per second; how long, in milliseconds, one lasts and how much of it fades
+ * away; how long a landed piece takes to settle flat; and how far a piece is taken to drift, in
+ * seconds of its speed, while the ground below its path is found.
+ */
+#define CG_MAX_PIECES 8
+#define CG_PIECE_MEMBERS 12
+#define CG_PIECE_DESCENT 30.f
+#define CG_PIECE_LIFETIME 30000
+#define CG_PIECE_FADE 3000
+#define CG_PIECE_SETTLE .4f
+#define CG_PIECE_DRIFT 4.f
+
+/**
+ * @brief How far, in metres, from the centre line an engine is, to be on a wing and not the fuselage.
+ */
+#define CG_WING_ENGINE 1.f
+
+/**
+ * @brief A structure that separated from an aircraft, in the air or on the ground: its model, and the
+ * models of the control surfaces and wheels nested in it, each with where it was, from the structure's
+ * pivot, in the aircraft's axes as it came apart, which the piece carries rigidly as it tumbles.
+ * Pieces are cosmetic, and the client game's alone: no entity of the server's is one.
+ */
+typedef struct {
+  RenderEntity e;
+  Vec3 axes[3];
+  Vec3 translation;
+} CGamePieceMember;
+
+typedef struct {
+  CGamePieceMember members[CG_PIECE_MEMBERS];
+  int32_t numMembers;
+
+  /**
+   * @brief The pivot, in the world, and the piece's forward, left and up, which turn as it tumbles.
+   */
+  Vec3 origin, velocity;
+  Vec3 axes[3];
+
+  /**
+   * @brief The angular velocity, in radians per second about the world's axes.
+   */
+  Vec3 spin;
+
+  /**
+   * @brief How far the pivot is above the lowest point of the piece as it lies flat, and the height of
+   * the ground that it falls to, found once as it separated, or -FLT_MAX if there is none.
+   */
+  float rest, ground;
+
+  uint32_t time, landedTime;
+  bool landed;
+  Vec3 landedOrigin, landedAxes[3];
+} CGamePiece;
+
+static CGamePiece pieces[CG_MAX_PIECES];
+static int32_t nextPiece;
+
+/**
+ * @return The bit of `PMoveLostSurfaces` that is the structure's.
+ */
+static int32_t Cg_StructureBit(CGameBreak structure) {
+
+  switch (structure) {
+    case CG_BREAK_LEFT:
+      return PM_LOST_WING_LEFT;
+    case CG_BREAK_RIGHT:
+      return PM_LOST_WING_RIGHT;
+    case CG_BREAK_TAIL:
+      return PM_LOST_TAIL;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * @return The index of the structure that the part is, or is nested in, or -1.
+ */
+static int32_t Cg_PartOwner(const CGameParts *parts, int32_t i) {
+
+  for (; i >= 0; i = parts->parts[i].parent) {
+    if (parts->parts[i].structure) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @brief Separates a structure from an aircraft, as a piece of its own: the structure's model, and every
+ * control surface and wheel that is nested in it, as they were drawn on the aircraft, which now carries
+ * them as it tumbles. It begins at the aircraft's velocity, with a kick, and falls with gravity and
+ * drag. One trace, as it begins, finds the ground below where it is bound, so that it is not traced
+ * for as it falls; it lands there, settles flat, lies a while, and fades.
+ * @param owner The structure's part.
+ * @param aircraft The aircraft's entity as it is drawn, whose pose and livery the piece takes.
+ * @param velocity The aircraft's velocity, which the piece leaves at.
+ * @param kick Added to it, in the aircraft's own axes: x forward, y to the left, z up.
+ */
+static void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models, int32_t owner, const RenderEntity *aircraft,
+                             const CGameModelSkin *livery, const float deflections[CG_NUM_DEFLECTIONS], const float *rolls,
+                             const Vec3 velocity, const Vec3 kick) {
+
+  CGamePiece *piece = &pieces[nextPiece];
+  nextPiece = (nextPiece + 1) % CG_MAX_PIECES;
+
+  memset(piece, 0, sizeof(*piece));
+
+  const CGamePart *structure = &parts->parts[owner];
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(aircraft->angles, &forward, &right, &up);
+  const Vec3 left = Vec3_Negate(right);
+
+  piece->axes[0] = forward;
+  piece->axes[1] = left;
+  piece->axes[2] = up;
+
+  piece->origin = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(aircraft->origin, structure->pivot.x, forward), structure->pivot.y, left), structure->pivot.z, up);
+  piece->rest = structure->rest;
+
+  for (int32_t i = 0; i < parts->numParts && piece->numMembers < CG_PIECE_MEMBERS; i++) {
+    if (!models[i] || Cg_PartOwner(parts, i) != owner) {
+      continue;
+    }
+
+    CGamePieceMember *member = &piece->members[piece->numMembers++];
+
+    member->e = *aircraft;
+    member->e.model = models[i];
+    member->e.effects &= ~EF_SELF;
+    Cg_ApplyModelSkin(livery, &member->e);
+
+    Cg_PartFrame(parts, i, deflections, rolls, member->axes, &member->translation);
+    member->translation = Vec3_Subtract(member->translation, structure->pivot);
+  }
+
+  // it leaves at the aircraft's speed, thrown off it, and tumbles about a random axis, mostly its own
+  // length, as a wing's lift and drag turn it
+  piece->velocity = Vec3_Add(velocity, Vec3_Add(Vec3_Add(Vec3_Scale(forward, kick.x), Vec3_Scale(left, kick.y)), Vec3_Scale(up, kick.z)));
+  piece->spin = Vec3_Add(Vec3_Scale(forward, RandomRangef(-6.f, 6.f)), Vec3_RandomRange(-3.f, 3.f));
+  piece->time = cgi.client->unclampedTime;
+
+  // the ground below it, where it will have drifted to as its drag takes its speed: one trace
+  const float tau = CG_PIECE_DESCENT * CG_PIECE_DESCENT / PM_GRAVITY;
+  const Vec3 horizontal = MakeVec3(piece->velocity.x, piece->velocity.y, 0.f);
+  const float drift = tau * logf(1.f + PM_GRAVITY * Vec3_Length(horizontal) * CG_PIECE_DRIFT / (CG_PIECE_DESCENT * CG_PIECE_DESCENT));
+  const Vec3 bound = Vec3_Fmaf(piece->origin, drift, Vec3_Normalize(horizontal));
+  const Vec3 above = Vec3_Fmaf(bound, Minf(structure->radius, 3.f) + 1.f, Vec3_Up());
+  const CollisionTrace tr = cgi.Trace(above, Vec3_Fmaf(above, -8192.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+
+  // one that starts in the ground, as a wreck's do, is already down, and is thrown up from it
+  piece->ground = tr.startSolid ? piece->origin.z - piece->rest : (tr.fraction < 1.f ? tr.end.z : -FLT_MAX);
+}
+
+/**
+ * @brief Moves the pieces that separated from aircraft, which fall, tumbling, as drag lets them, to the
+ * ground that was found below them; land and settle flat; lie where they landed; and fade, and are
+ * gone.
+ */
+static void Cg_AddPieces(void) {
+
+  const float dt = cgi.client->worldMsec / 1000.f;
+  const uint32_t now = cgi.client->unclampedTime;
+
+  for (int32_t i = 0; i < CG_MAX_PIECES; i++) {
+    CGamePiece *piece = &pieces[i];
+    if (!piece->numMembers) {
+      continue;
+    }
+
+    const uint32_t age = now - piece->time;
+    if (age > CG_PIECE_LIFETIME) {
+      piece->numMembers = 0;
+      continue;
+    }
+
+    if (!piece->landed) {
+      piece->velocity.z -= PM_GRAVITY * dt;
+
+      // drag that grows as the square of its speed holds it to its descent
+      const float drag = PM_GRAVITY * Vec3_Length(piece->velocity) / (CG_PIECE_DESCENT * CG_PIECE_DESCENT);
+      piece->velocity = Vec3_Scale(piece->velocity, Maxf(0.f, 1.f - drag * dt));
+      piece->spin = Vec3_Scale(piece->spin, Maxf(0.f, 1.f - .15f * dt));
+
+      piece->origin = Vec3_Fmaf(piece->origin, dt, piece->velocity);
+
+      float rate;
+      const Vec3 axis = Vec3_NormalizeLength(piece->spin, &rate);
+      if (rate > 0.f) {
+        for (int32_t j = 0; j < 3; j++) {
+          piece->axes[j] = Vec3_Normalize(Cg_TurnVector(piece->axes[j], axis, rate * dt));
+        }
+      }
+
+      if (piece->velocity.z <= 0.f && piece->origin.z - piece->rest <= piece->ground) {
+        piece->landed = true;
+        piece->landedTime = now;
+        piece->landedOrigin = piece->origin;
+        memcpy(piece->landedAxes, piece->axes, sizeof(piece->axes));
+        piece->velocity = Vec3_Zero();
+      }
+    } else {
+
+      // it settles, flat, upright, at the heading that it fell with, onto the ground
+      const float t = Smoothf(Clampf01((now - piece->landedTime) / (1000.f * CG_PIECE_SETTLE)), 0.f, 1.f);
+
+      Vec3 level = piece->landedAxes[0];
+      level.z = 0.f;
+      if (Vec3_Length(level) < .2f) {
+        level = piece->landedAxes[1];
+        level.z = 0.f;
+        level = Vec3_Cross(Vec3_Up(), level);
+      }
+      level = Vec3_Normalize(level);
+
+      const Vec3 flat[3] = { level, Vec3_Cross(Vec3_Up(), level), Vec3_Up() };
+
+      piece->axes[2] = Vec3_Normalize(Vec3_Mix(piece->landedAxes[2], flat[2], t));
+      piece->axes[0] = Vec3_Normalize(Vec3_Subtract(Vec3_Mix(piece->landedAxes[0], flat[0], t), Vec3_Scale(piece->axes[2], Vec3_Dot(Vec3_Mix(piece->landedAxes[0], flat[0], t), piece->axes[2]))));
+      piece->axes[1] = Vec3_Cross(piece->axes[2], piece->axes[0]);
+
+      piece->origin.z = Mixf(piece->landedOrigin.z, piece->ground + piece->rest, t);
+    }
+
+    // in its last moments it fades
+    const uint32_t left = CG_PIECE_LIFETIME - age;
+    const float fade = left < CG_PIECE_FADE ? (float) left / CG_PIECE_FADE : 1.f;
+
+    for (int32_t j = 0; j < piece->numMembers; j++) {
+      CGamePieceMember *member = &piece->members[j];
+
+      member->e.id = member;
+      Cg_PartPlace(member->axes, member->translation, piece->axes[0], piece->axes[1], piece->axes[2], piece->origin,
+                   &member->e.origin, &member->e.angles);
+
+      if (fade < 1.f) {
+        member->e.color.w = fade;
+        member->e.effects |= EF_BLEND | EF_NO_SHADOW;
+      }
+
+      cgi.AddEntity(cgi.view, &member->e);
+    }
+  }
+}
+
+/**
  * @brief Moves the pieces shed from aircraft, which fall, tumbling, no faster than their drag lets
  * them, until they strike something, and adds them to the scene. A piece lies where it fell for a
  * while, and then is gone.
@@ -1795,6 +2044,7 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
   Cg_AddBullets();
 
   Cg_AddDebris();
+  Cg_AddPieces();
 }
 
 /**
@@ -2265,7 +2515,7 @@ static bool Cg_PartShed(const CGameParts *parts, int32_t i, int32_t lost) {
 
   for (; i >= 0; i = parts->parts[i].parent) {
     const CGamePart *part = &parts->parts[i];
-    if (!part->fixed && !part->wheels && (lost & drivers[part->driver])) {
+    if (!part->fixed && !part->wheels && !part->structure && (lost & drivers[part->driver])) {
       return true;
     }
   }
@@ -2410,8 +2660,29 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
 
   const Vec3 velocity = Vec3_Scale(Vec3_Subtract(ent->current.origin, ent->prev.origin), 1.f / QUETOO_TICK_SECONDS);
 
+  // a structure that has just separated, with the surfaces and wheels nested in it, falls as a piece
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    const int32_t bit = Cg_StructureBit(parts->parts[i].structure);
+    if (bit && (shed & bit) && partModels[index][i]) {
+      const CGamePart *structure = &parts->parts[i];
+
+      // thrown clear of the aircraft: a wing out to its side and up, the tail back
+      const Vec3 kick = structure->structure == CG_BREAK_TAIL
+          ? MakeVec3(-RandomRangef(2.f, 5.f), RandomRangef(-2.f, 2.f), RandomRangef(0.f, 2.f))
+          : MakeVec3(RandomRangef(-1.f, 1.f), (structure->structure == CG_BREAK_LEFT ? 1.f : -1.f) * RandomRangef(3.f, 7.f), RandomRangef(1.f, 4.f));
+
+      Cg_SeparatePiece(parts, partModels[index], i, aircraft, livery, drawn, rolls, velocity, kick);
+    }
+  }
+
   for (int32_t i = 0; i < parts->numParts; i++) {
     if (!partModels[index][i]) {
+      continue;
+    }
+
+    // a structure that has separated takes what is nested in it
+    const int32_t owner = Cg_PartOwner(parts, i);
+    if (owner >= 0 && (lost & Cg_StructureBit(parts->parts[owner].structure))) {
       continue;
     }
 
@@ -2606,6 +2877,11 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     const PMovePropeller *propeller = &a->propellers[i];
 
     if (!propellerModels[index][i]) {
+      continue;
+    }
+
+    // an engine out on a wing that has gone goes with it
+    if ((propeller->hub.y > CG_WING_ENGINE && (lost & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (lost & PM_LOST_WING_RIGHT))) {
       continue;
     }
 

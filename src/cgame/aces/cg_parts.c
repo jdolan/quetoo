@@ -37,6 +37,11 @@
 #define CG_WHEELS_RADIUS_MAX 2.f
 
 /**
+ * @brief The most, in metres, that a structure's radius or rest height may be.
+ */
+#define CG_STRUCTURE_RADIUS_MAX 50.f
+
+/**
  * @brief Reads the numbers in the text, which are separated by spaces.
  * @return The count read, or -1 if the text holds anything else, or more than `max`.
  */
@@ -96,7 +101,7 @@ bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size
     CGamePart *part = &parts->parts[parts->numParts];
     part->parent = -1;
 
-    bool named = false, driven = false, pivoted = false, axised = false, tabled = false, radiused = false, closed = false;
+    bool named = false, driven = false, pivoted = false, axised = false, tabled = false, radiused = false, rested = false, closed = false;
 
     char key[MAX_STRING_CHARS];
     while (Parse_Token(&parser, PARSE_DEFAULT, key, sizeof(key))) {
@@ -173,11 +178,27 @@ bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size
         }
         tabled = true;
       } else if (!Str_Compare(key, "radius")) {
-        if (Cg_ParseFloats(token, f, 1) != 1 || !(f[0] >= CG_WHEELS_RADIUS_MIN && f[0] <= CG_WHEELS_RADIUS_MAX)) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "radius is not a number of metres, from .05 to 2: %s", token);
+        if (Cg_ParseFloats(token, f, 1) != 1 || !(f[0] >= CG_WHEELS_RADIUS_MIN && f[0] <= CG_STRUCTURE_RADIUS_MAX)) {
+          return Cg_ParsePartsError(error, size, parser.position.row, "radius is not a number of metres, from .05 to 50: %s", token);
         }
         part->radius = f[0];
         radiused = true;
+      } else if (!Str_Compare(key, "break")) {
+        const char *names[] = { [CG_BREAK_LEFT] = "left", [CG_BREAK_RIGHT] = "right", [CG_BREAK_TAIL] = "tail" };
+        for (int32_t i = CG_BREAK_LEFT; i <= CG_BREAK_TAIL; i++) {
+          if (!Str_Compare(names[i], token)) {
+            part->structure = (CGameBreak) i;
+          }
+        }
+        if (part->structure == CG_BREAK_NONE) {
+          return Cg_ParsePartsError(error, size, parser.position.row, "unknown structure %s", token);
+        }
+      } else if (!Str_Compare(key, "rest")) {
+        if (Cg_ParseFloats(token, f, 1) != 1 || !(f[0] >= 0.f && f[0] <= CG_STRUCTURE_RADIUS_MAX)) {
+          return Cg_ParsePartsError(error, size, parser.position.row, "rest is not a number of metres, from 0 to 50: %s", token);
+        }
+        part->rest = f[0];
+        rested = true;
       } else if (!Str_Compare(key, "fixed")) {
         if (Str_Compare(token, "0") && Str_Compare(token, "1")) {
           return Cg_ParsePartsError(error, size, parser.position.row, "fixed is not 0 or 1: %s", token);
@@ -201,6 +222,23 @@ bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size
       return Cg_ParsePartsError(error, size, parser.position.row, "%s", "a block that is not closed");
     }
 
+    if (part->structure) {
+      if (!named || !pivoted || !radiused || !rested || !*part->model || driven || axised || tabled || part->wheels || part->parent != -1) {
+        return Cg_ParsePartsError(error, size, parser.position.row, "part %s is a structure, which has a model, a pivot, a rest and a radius, and no driver, axis, table or parent", part->name);
+      }
+      for (int32_t i = 0; i < parts->numParts; i++) {
+        if (parts->parts[i].structure == part->structure) {
+          return Cg_ParsePartsError(error, size, parser.position.row, "part %s is a structure that is given twice", part->name);
+        }
+      }
+      parts->numParts++;
+      continue;
+    }
+
+    if (rested) {
+      return Cg_ParsePartsError(error, size, parser.position.row, "part %s has a rest, which only a structure has", part->name);
+    }
+
     if (!named || !driven || !pivoted || !axised || (!tabled && !part->wheels)) {
       return Cg_ParsePartsError(error, size, parser.position.row, "part %s lacks its part, driver, pivot, axis or table", part->name);
     }
@@ -214,6 +252,9 @@ bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size
       }
       if (part->axis.y <= 0.f) {
         return Cg_ParsePartsError(error, size, parser.position.row, "part %s is the wheels, whose axis must point toward the left wing", part->name);
+      }
+      if (part->radius > CG_WHEELS_RADIUS_MAX) {
+        return Cg_ParsePartsError(error, size, parser.position.row, "part %s has a radius that is not of a tyre, from .05 to 2 metres", part->name);
       }
     } else if (radiused) {
       return Cg_ParsePartsError(error, size, parser.position.row, "part %s has a radius, which only the wheels have", part->name);
@@ -257,9 +298,9 @@ float Cg_WheelDegrees(const CGamePart *part, float distance) {
 }
 
 /**
- * @return The vector turned about the unit axis, by the right-hand rule.
+ * @see cg_parts.h
  */
-static Vec3 Cg_TurnVector(const Vec3 v, const Vec3 axis, float radians) {
+Vec3 Cg_TurnVector(const Vec3 v, const Vec3 axis, float radians) {
 
   const float s = sinf(radians), c = cosf(radians);
 
@@ -270,33 +311,43 @@ static Vec3 Cg_TurnVector(const Vec3 v, const Vec3 axis, float radians) {
 /**
  * @see cg_parts.h
  */
-void Cg_PartPose(const CGameParts *parts, int32_t index, const float deflections[CG_NUM_DEFLECTIONS],
-                 const float rolls[CG_MAX_PARTS], const Vec3 origin, const Vec3 angles, Vec3 *partOrigin,
-                 Vec3 *partAngles) {
+void Cg_PartFrame(const CGameParts *parts, int32_t index, const float deflections[CG_NUM_DEFLECTIONS],
+                  const float rolls[CG_MAX_PARTS], Vec3 axes[3], Vec3 *translation) {
 
   assert(index >= 0 && index < parts->numParts);
 
   // the part's own turn first, and then each part it is nested in: the model's axes as they are
   // turned, and where its origin goes, both in the airframe's coordinates
-  Vec3 axes[3] = { MakeVec3(1.f, 0.f, 0.f), MakeVec3(0.f, 1.f, 0.f), MakeVec3(0.f, 0.f, 1.f) };
-  Vec3 translation = Vec3_Zero();
+  axes[0] = MakeVec3(1.f, 0.f, 0.f);
+  axes[1] = MakeVec3(0.f, 1.f, 0.f);
+  axes[2] = MakeVec3(0.f, 0.f, 1.f);
+  *translation = Vec3_Zero();
 
   for (int32_t i = index; i != -1; i = parts->parts[i].parent) {
     const CGamePart *part = &parts->parts[i];
+
+    // a structure turns nothing: it is the frame that its surfaces and wheels are nested in
+    if (part->structure) {
+      continue;
+    }
+
     const float degrees = part->wheels ? (rolls ? rolls[i] : 0.f) : Cg_PartDegrees(part, deflections[part->driver]);
     const float radians = Radians(degrees);
 
     for (int32_t j = 0; j < 3; j++) {
       axes[j] = Cg_TurnVector(axes[j], part->axis, radians);
     }
-    translation = Vec3_Add(part->pivot, Cg_TurnVector(Vec3_Subtract(translation, part->pivot), part->axis, radians));
+    *translation = Vec3_Add(part->pivot, Cg_TurnVector(Vec3_Subtract(*translation, part->pivot), part->axis, radians));
   }
+}
 
-  // and then the aircraft's own: its model's x toward the nose, y toward the left wing and z up
-  Vec3 forward, right, up;
-  Vec3_Vectors(angles, &forward, &right, &up);
-  const Vec3 left = Vec3_Negate(right);
+/**
+ * @see cg_parts.h
+ */
+void Cg_PartPlace(const Vec3 axes[3], const Vec3 translation, const Vec3 forward, const Vec3 left, const Vec3 up,
+                  const Vec3 origin, Vec3 *partOrigin, Vec3 *partAngles) {
 
+  // the body's own: its model's x toward the nose, y toward the left wing and z up
   const Vec3 world[3] = {
     Vec3_Add(Vec3_Add(Vec3_Scale(forward, axes[0].x), Vec3_Scale(left, axes[0].y)), Vec3_Scale(up, axes[0].z)),
     Vec3_Add(Vec3_Add(Vec3_Scale(forward, axes[1].x), Vec3_Scale(left, axes[1].y)), Vec3_Scale(up, axes[1].z)),
@@ -316,6 +367,22 @@ void Cg_PartPose(const CGameParts *parts, int32_t index, const float deflections
   } else {
     *partAngles = MakeVec3(pitch, Degrees(atan2f(partForward.y, partForward.x)), Degrees(atan2f(-partRight.z, partUp.z)));
   }
+}
+
+/**
+ * @see cg_parts.h
+ */
+void Cg_PartPose(const CGameParts *parts, int32_t index, const float deflections[CG_NUM_DEFLECTIONS],
+                 const float rolls[CG_MAX_PARTS], const Vec3 origin, const Vec3 angles, Vec3 *partOrigin,
+                 Vec3 *partAngles) {
+
+  Vec3 axes[3], translation;
+  Cg_PartFrame(parts, index, deflections, rolls, axes, &translation);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  Cg_PartPlace(axes, translation, forward, Vec3_Negate(right), up, origin, partOrigin, partAngles);
 }
 
 /**

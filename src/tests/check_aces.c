@@ -3450,6 +3450,184 @@ START_TEST(check_Aces_PartsConfig) {
 } END_TEST
 
 /**
+ * @brief The structures of a parts.cfg, as `acbreak.py` writes them, and the surfaces that hang on them.
+ */
+static const char *Test_BreakConfig =
+  "{\n\"part\" \"wing-left\"\n\"model\" \"wing-left.obj\"\n\"break\" \"left\"\n\"pivot\" \"1 3 0.5\"\n\"rest\" \"0.6\"\n\"radius\" \"3.5\"\n}\n"
+  "{\n\"part\" \"wing-right\"\n\"model\" \"wing-right.obj\"\n\"break\" \"right\"\n\"pivot\" \"1 -3 0.5\"\n\"rest\" \"0.6\"\n\"radius\" \"3.5\"\n}\n"
+  "{\n\"part\" \"tail\"\n\"model\" \"tail.obj\"\n\"break\" \"tail\"\n\"pivot\" \"-2.2 0 0.4\"\n\"rest\" \"0.4\"\n\"radius\" \"1.5\"\n}\n"
+  "{\n\"part\" \"aileron-left\"\n\"model\" \"aileron-left.obj\"\n\"driver\" \"aileron\"\n\"pivot\" \"1.3 2.9 0.9\"\n"
+  "\"axis\" \"0 1 0\"\n\"table\" \"-1 15 1 -15\"\n\"parent\" \"wing-left\"\n}\n"
+  "{\n\"part\" \"elevator\"\n\"model\" \"elevator.obj\"\n\"driver\" \"elevator\"\n\"pivot\" \"-2.3 0 0.5\"\n"
+  "\"axis\" \"0 1 0\"\n\"table\" \"-1 -15 1 15\"\n\"parent\" \"tail\"\n}\n"
+  "{\n\"part\" \"wheels-left\"\n\"model\" \"wheels-left.obj\"\n\"driver\" \"wheels\"\n\"pivot\" \"1.9 0 -1.1\"\n"
+  "\"axis\" \"0 1 0\"\n\"radius\" \"0.35\"\n\"parent\" \"wing-left\"\n}\n";
+
+/**
+ * @brief A structure is a part with a break, a pivot at its centre of mass, a rest and a radius, and
+ * the surfaces and wheels that hang on it name it their parent. Anything else is refused.
+ */
+START_TEST(check_Aces_BreakConfig) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+
+  ck_assert_msg(Cg_ParseParts(Test_BreakConfig, &parts, error, sizeof(error)), "%s", error);
+  ck_assert_int_eq(parts.numParts, 6);
+
+  ck_assert_int_eq(parts.parts[0].structure, CG_BREAK_LEFT);
+  ck_assert_int_eq(parts.parts[1].structure, CG_BREAK_RIGHT);
+  ck_assert_int_eq(parts.parts[2].structure, CG_BREAK_TAIL);
+  ck_assert_str_eq(parts.parts[0].model, "wing-left.obj");
+  ck_assert_float_eq_tol(parts.parts[0].pivot.y, 3.f, 1e-5f);
+  ck_assert_float_eq_tol(parts.parts[0].rest, .6f, 1e-5f);
+  ck_assert_float_eq_tol(parts.parts[0].radius, 3.5f, 1e-5f);
+  ck_assert(!parts.parts[0].wheels);
+
+  ck_assert_int_eq(parts.parts[3].parent, 0);
+  ck_assert_int_eq(parts.parts[4].parent, 2);
+  ck_assert_int_eq(parts.parts[5].parent, 0);
+  ck_assert_int_eq(parts.parts[3].structure, CG_BREAK_NONE);
+
+  const char *invalid[] = {
+    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"up\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" }",
+    "{ \"part\" \"a\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" }",
+    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"rest\" \"1\" \"radius\" \"1\" }",
+    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"radius\" \"1\" }",
+    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" }",
+    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"-1\" \"radius\" \"1\" }",
+    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" \"driver\" \"rudder\" }",
+    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" \"axis\" \"0 0 1\" }",
+    ("{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" }"       // a structure twice
+     "{ \"part\" \"b\" \"model\" \"b.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" }"),
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" \"rest\" \"1\" }",
+  };
+
+  for (size_t i = 0; i < lengthof(invalid); i++) {
+    ck_assert_msg(!Cg_ParseParts(invalid[i], &parts, error, sizeof(error)), "%s", invalid[i]);
+    ck_assert_msg(strstr(error, "line "), "%s", error);
+  }
+} END_TEST
+
+/**
+ * @brief A structure turns nothing, so what hangs on it is posed as if it were not there; and a piece that
+ * separates carries its parts rigidly: placed at the aircraft's own frame, its pivot where it was, they
+ * are exactly where the aircraft drew them, and turned about the pivot they keep their places in it.
+ */
+START_TEST(check_Aces_PieceRigid) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Cg_ParseParts(Test_BreakConfig, &parts, error, sizeof(error)));
+
+  const float deflections[CG_NUM_DEFLECTIONS] = { .3f, -.6f, .2f };
+  const Vec3 origin = MakeVec3(10.f, -20.f, 300.f), angles = MakeVec3(-12.f, 70.f, 35.f);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+  const Vec3 left = Vec3_Negate(right);
+
+  const CGamePart *wing = &parts.parts[0];
+  const Vec3 pivot = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, wing->pivot.x, forward), wing->pivot.y, left), wing->pivot.z, up);
+
+  // a turn about an axis through the pivot, of the whole piece
+  const Vec3 axis = Vec3_Normalize(MakeVec3(1.f, 2.f, -1.f));
+  const float radians = Radians(77.f);
+  const Vec3 turned[3] = {
+    Cg_TurnVector(forward, axis, radians), Cg_TurnVector(left, axis, radians), Cg_TurnVector(up, axis, radians),
+  };
+
+  for (int32_t i = 3; i < parts.numParts; i++) {
+    if (parts.parts[i].parent != 0) {
+      continue;
+    }
+
+    // the part, drawn on the aircraft
+    Vec3 o, a;
+    Cg_PartPose(&parts, i, deflections, NULL, origin, angles, &o, &a);
+
+    // and as the piece carries it
+    Vec3 axes[3], translation;
+    Cg_PartFrame(&parts, i, deflections, NULL, axes, &translation);
+    translation = Vec3_Subtract(translation, wing->pivot);
+
+    Vec3 po, pa;
+    Cg_PartPlace(axes, translation, forward, left, up, pivot, &po, &pa);
+    ck_assert_float_eq_tol(Vec3_Distance(o, po), 0.f, 1e-4f);
+
+    Vec3 f1, r1, u1, f2, r2, u2;
+    Vec3_Vectors(a, &f1, &r1, &u1);
+    Vec3_Vectors(pa, &f2, &r2, &u2);
+    ck_assert_float_eq_tol(Vec3_Dot(f1, f2), 1.f, 1e-4f);
+    ck_assert_float_eq_tol(Vec3_Dot(u1, u2), 1.f, 1e-4f);
+
+    // turned about the pivot, it is where the rigid turn of its offset from the pivot puts it, and
+    // turned as the piece is
+    Vec3 to, ta;
+    Cg_PartPlace(axes, translation, turned[0], turned[1], turned[2], pivot, &to, &ta);
+
+    const Vec3 offset = Vec3_Subtract(o, pivot);
+    ck_assert_float_eq_tol(Vec3_Distance(to, Vec3_Add(pivot, Cg_TurnVector(offset, axis, radians))), 0.f, 1e-3f);
+
+    Vec3 f3, r3, u3;
+    Vec3_Vectors(ta, &f3, &r3, &u3);
+    ck_assert_float_eq_tol(Vec3_Dot(f3, Cg_TurnVector(f1, axis, radians)), 1.f, 1e-4f);
+    ck_assert_float_eq_tol(Vec3_Dot(u3, Cg_TurnVector(u1, axis, radians)), 1.f, 1e-4f);
+  }
+} END_TEST
+
+/**
+ * @brief Every aircraft's parts.cfg in the data at `ACES_DATA`, if it is set, parses; each structure is
+ * given, at most once, with its model, and everything nested in a structure names it.
+ */
+START_TEST(check_Aces_ShippedParts) {
+
+  const char *data = getenv("ACES_DATA");
+  if (!data) {
+    return;
+  }
+
+  int32_t found = 0;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const char *directory = Pm_AircraftModel(Pm_Aircraft(i));
+
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/models/aircraft/%s/parts.cfg", data, directory);
+
+    FILE *file = fopen(path, "r");
+    if (!file) {
+      continue;
+    }
+
+    static char text[1 << 16];
+    const size_t length = fread(text, 1, sizeof(text) - 1, file);
+    text[length] = '\0';
+    fclose(file);
+
+    CGameParts parts;
+    char error[MAX_STRING_CHARS];
+    ck_assert_msg(Cg_ParseParts(text, &parts, error, sizeof(error)), "%s: %s", path, error);
+
+    int32_t structures = 0;
+    for (int32_t j = 0; j < parts.numParts; j++) {
+      structures += parts.parts[j].structure != CG_BREAK_NONE;
+
+      // every part that has a model has it as a file
+      if (*parts.parts[j].model) {
+        snprintf(path, sizeof(path), "%s/models/aircraft/%s/%s", data, directory, parts.parts[j].model);
+        ck_assert_msg(access(path, R_OK) == 0, "%s", path);
+      }
+    }
+
+    ck_assert_msg(structures == 3, "%s has %d structures", directory, structures);
+    found++;
+  }
+
+  printf("\n%d aircraft's parts.cfg, each with its wings and tail\n", found);
+} END_TEST
+
+/**
  * @brief A part's degrees are its table's, linear between its entries and held beyond them.
  */
 START_TEST(check_Aces_PartDegrees) {
@@ -4301,6 +4479,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_LostSurfaces);
   tcase_add_test(tcase, check_Aces_BrokenUp);
   tcase_add_test(tcase, check_Aces_BrokenData);
+  tcase_add_test(tcase, check_Aces_BreakConfig);
+  tcase_add_test(tcase, check_Aces_PieceRigid);
+  tcase_add_test(tcase, check_Aces_ShippedParts);
 
   Suite *suite = suite_create("check_aces");
   suite_add_tcase(suite, tcase);

@@ -26,7 +26,7 @@
 /**
  * @brief The most parts an aircraft has, and the most entries in the table of one's travel.
  */
-#define CG_MAX_PARTS 16
+#define CG_MAX_PARTS 24
 #define CG_MAX_PART_TABLE 8
 
 /**
@@ -40,9 +40,22 @@ typedef enum {
 } CGameDeflection;
 
 /**
+ * @brief The structures an aircraft breaks up into, which a part may be: the left wings, the right
+ * wings and the tail.
+ */
+typedef enum {
+  CG_BREAK_NONE,
+  CG_BREAK_LEFT,
+  CG_BREAK_RIGHT,
+  CG_BREAK_TAIL,
+} CGameBreak;
+
+/**
  * @brief A part of an aircraft that turns, as its `parts.cfg` describes it: a control surface, drawn
  * as an entity of its own, turned about its hinge by a degree of travel that its deflection gives; or
- * its wheels, which no control turns, but the ground, as the aircraft rolls over it.
+ * its wheels, which no control turns, but the ground, as the aircraft rolls over it; or a structure,
+ * the wings of a side or its tail, which turns nothing but is drawn as a part of its own so that it
+ * can separate, with the parts that are nested in it.
  */
 typedef struct {
 
@@ -69,9 +82,22 @@ typedef struct {
   bool wheels;
 
   /**
-   * @brief The radius of the wheels' tyres, in metres, of a part that is the aircraft's wheels.
+   * @brief Which structure the part is, if it is one: it has no driver, axis or travel, and its pivot is
+   * its centre of mass, which it tumbles about when it separates.
+   */
+  CGameBreak structure;
+
+  /**
+   * @brief The radius of the wheels' tyres, in metres, of a part that is the aircraft's wheels; or the
+   * distance from a structure's pivot to its farthest point.
    */
   float radius;
+
+  /**
+   * @brief How far, in metres, a structure's pivot is above its lowest point, as the aircraft is level:
+   * how high the pivot is when it lies flat on the ground.
+   */
+  float rest;
 
   /**
    * @brief A point on the part's hinge line, or the wheels' axle, and its direction, a unit vector, in
@@ -114,7 +140,9 @@ typedef struct {
  * name its `part`, optionally its `model`, its `driver` (elevator, aileron, rudder or wheels), its
  * `pivot` and `axis`, its `table` of deflections and degrees, optionally the `parent` part, which
  * must be one given before it, and optionally whether it is `fixed`, 0 or 1. The wheels have no
- * `table`, but a `radius`, in metres, and an `axis` that points toward the left wing.
+ * `table`, but a `radius`, in metres, and an `axis` that points toward the left wing. A structure
+ * has a `break` (left, right or tail) in place of a driver, axis and table, a `pivot` at its centre
+ * of mass, a `rest` height and a `radius`, and no `parent`.
  * @param error Receives the reason, and where, if the text is not valid.
  * @return True if the text was parsed in full.
  */
@@ -131,6 +159,28 @@ float Cg_PartDegrees(const CGamePart *part, float deflection);
  * the left wing.
  */
 float Cg_WheelDegrees(const CGamePart *part, float distance);
+
+/**
+ * @return The vector turned about the unit axis, by the right-hand rule, through the angle in radians.
+ */
+Vec3 Cg_TurnVector(const Vec3 v, const Vec3 axis, float radians);
+
+/**
+ * @brief Where a part is, and how it is turned, in the airframe's coordinates: the model's axes as they
+ * are turned, and where its origin goes, by the deflections, and the parts it is nested in.
+ * @param axes Receives the part's axes, in the airframe's.
+ * @param translation Receives where the part's model origin is, in the airframe's.
+ */
+void Cg_PartFrame(const CGameParts *parts, int32_t index, const float deflections[CG_NUM_DEFLECTIONS],
+                  const float rolls[CG_MAX_PARTS], Vec3 axes[3], Vec3 *translation);
+
+/**
+ * @brief Places a part that has a frame, as `Cg_PartFrame` gives, in the world: for a body whose
+ * forward, left and up are given, at `origin`, the part's entity's origin and angles.
+ * @param translation Where the part's model origin is, from the body's origin, in the airframe's axes.
+ */
+void Cg_PartPlace(const Vec3 axes[3], const Vec3 translation, const Vec3 forward, const Vec3 left, const Vec3 up,
+                  const Vec3 origin, Vec3 *partOrigin, Vec3 *partAngles);
 
 /**
  * @brief Poses a part: where an entity must be, and at what angles, to draw the part's model, which
