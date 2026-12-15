@@ -2162,7 +2162,7 @@ static void Cg_MediaDidLoad_Aces(void) {
   // pieces shed on the last level hold its models, which are gone
   memset(debris, 0, sizeof(debris));
 
-  bombModel = cgi.LoadModel("models/projectiles/grenade/tris.obj");
+  bombModel = cgi.LoadModel("models/projectiles/bomb/tris.obj");
   if (bombModel) {
     const Vec3 size = Box3_Size(bombModel->bounds);
     bombScale = CG_BOMB_LENGTH / Maxf(Maxf(size.x, size.y), Maxf(size.z, 1.f));
