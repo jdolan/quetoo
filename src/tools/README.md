@@ -187,10 +187,13 @@ terrainfu map heights.png terrain.png --size 16224 16224 --z-range 0 800 --wood 
   floor of a valley that rises and falls. A hollow more than 100 m below its lip would be a lake: the
   rivers that run into it end there. The cells that drain enough of the land are rivers, and so is a
   ravine's floor, 120 m or more below the ground within 600 m of it, once it drains a fifth of a square
-  kilometre: a river rises a few hundred metres below the head of its ravine, and on either side of a
-  divide along it. Where rivers meet, the one with the longer course goes on, and a tributary under 1 km
-  long, a gully down a valley's side, is left out. Rivers are found on the heightmap's own pixels, up to
-  1024 across, and drawn from 24 to 32 m wide, wider as they gather more.
+  kilometre. Above that, toward the head, the river climbs on up the floor along its deepest ground, while
+  the ravine stays 90 m deep and the floor rises no more steeply than 7°: it rises at the foot of the
+  head, or, where the ravine's floor drains away both ways from a divide, 100 m or more from the river on
+  the other side of it, since one body of water cannot fall both ways. Where rivers meet, the one with
+  the longer course goes on, and a tributary under 1 km long, a gully down a valley's side, is left out.
+  Rivers are found on the heightmap's own pixels, up to 1024 across, and drawn from 24 to 32 m wide,
+  wider as they gather more.
 - Roads join a few villages on gentle ground by the paths of least effort, which climb little, cross
   rivers rarely and skirt woods, and a few run on off the map.
 - Woods are patches of ragged outline, a few hundred units across, kept off the roads and rivers;
@@ -248,8 +251,8 @@ that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
 (0x80000): a 16 km square fits at most 181 by 181 cells, of about 90 units, before `MAX_BSP_BRUSHES` (0x10000)
-runs out too. Cappy's rivers, which run the length of its ravines, refine 739 cells four ways, which with the water's
-2,593 brushes and the buildings' hulls comes to 40,869 brushes and 335,811 sides in quemap, 62% and 64% of the
+runs out too. Cappy's rivers, which run the length of its ravines, refine 748 cells four ways, which with the water's
+2,655 brushes and the buildings' hulls comes to 41,201 brushes and 338,669 sides in quemap, 63% and 65% of the
 limits; its planes, at 80% of `MAX_BSP_PLANES`, are nearest theirs.
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the

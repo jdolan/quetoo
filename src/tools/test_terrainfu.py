@@ -746,11 +746,47 @@ class TerrainMapTest(unittest.TestCase):
     z = 0.6 + 0.3 * x - 0.6 * np.exp(-((y - 0.5) / 0.04) ** 2)
     self.assertLess(16e6, self.preset["rivers_area"])
     blue = terrainmap.overlay(z, (4000, 4000), (0, 400), 256, self.preset, 7)[0][..., 2]
-    # it rises where its floor drains a fifth of a square kilometre, a few hundred metres below the head
+    # its floor drains a fifth of a square kilometre a few hundred metres below the head, and the river climbs
+    # on from there, to short of the divide at the east edge, where the ground drains off the map
     wet = np.nonzero(blue[120:136, :].max(axis=0) > 0.5)[0]
     self.assertEqual((wet[0], len(wet)), (0, wet[-1] + 1), "the river runs on unbroken from the west edge")
-    self.assertLess((255 - wet[-1]) * 4000 / 255, 600, "to within a few hundred metres of the head")
+    self.assertLess((255 - wet[-1]) * 4000 / 255, 150, "to its head")
     self.assertLess(np.delete(blue, np.s_[112:144], axis=0).max(), 0.5, "and nowhere else")
+
+  def test_rivers_rise_either_side_of_a_divide_in_a_ravine(self):
+    # a ravine 240 m deep across a map 4 km square, whose floor rises 60 m from either edge to a divide in its
+    # middle, and whose lips fall away from it to the north and south edges
+    n = 128
+    y, x = np.mgrid[0:n, 0:n] / (n - 1)
+    z = 0.1 + 0.15 * (1 - np.abs(2 * x - 1)) + 0.6 - 0.6 * np.exp(-((y - 0.5) / 0.06) ** 2) - 0.2 * np.abs(y - 0.5)
+    blue = terrainmap.overlay(z, (4000, 4000), (0, 400), 256, self.preset, 7)[0][..., 2]
+    wet = np.nonzero(blue[112:144, :].max(axis=0) > 0.5)[0]
+    west, east = wet[wet < 128], wet[wet >= 128]
+    self.assertEqual((west[0], len(west)), (0, west[-1] + 1), "one river runs unbroken to the west edge")
+    self.assertEqual(len(east), east[-1] - east[0] + 1, "and one to the east edge")
+    self.assertGreaterEqual(east[-1], 254)
+    # either side of the divide, the floor drains far less than a river needs, but the rivers climb to it, and
+    # stop short of it, so that the water need not fall both ways
+    gap = (east[0] - west[-1] - 1) * 4000 / 255
+    self.assertGreaterEqual(gap, self.preset["divide_gap"])
+    self.assertLess(gap, 300)
+    self.assertLess(np.delete(blue, np.s_[104:152], axis=0).max(), 0.5, "and nowhere else")
+
+  def test_a_river_climbs_a_ravines_floor_while_it_is_gentle(self):
+    # a ravine's floor along a row of 50 m cells, rising east 4 in 100 to the foot of its head, then 20 in 100
+    n, m, cell = 7, 40, (50.0, 50.0)
+    c = np.arange(m)
+    floor = np.where(c <= 30, 2.0 * c, 60.0 + 10.0 * (c - 30))
+    z = floor[None, :] + 100.0 * np.abs(np.arange(n) - 3)[:, None]
+    receiver, _ = terrainmap.drainage(z)
+    deep, ok = -z + floor[None, :], np.ones((n, m), dtype=bool)
+    # from where the river rises, it climbs the floor to the foot of the head, which is too steep
+    path = terrainmap.climb([(10, 3), (9, 3)], receiver, z, cell, deep, ok, 7)
+    self.assertEqual(path, [(col, 3) for col in range(30, 8, -1)])
+    # and no further than the ravine allows
+    ok[:, 21:] = False
+    path = terrainmap.climb([(10, 3), (9, 3)], receiver, z, cell, deep, ok, 7)
+    self.assertEqual(path[0], (20, 3))
 
   def test_a_gully_too_short_to_be_a_tributary_is_left_out(self):
     # a river along a row, 100 m cells, to the west edge, fed by gullies from the south 200 m and 400 m long

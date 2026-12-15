@@ -32,6 +32,12 @@ PRESETS = {
     "ravine_depth": 120,  # how far a ravine's floor lies below the ground within ravine_reach of it, in units
     "ravine_reach": 600,
     "ravine_area": 0.2e6,  # the land a river drains before it shows on a ravine's floor
+    # above that, toward its head, the river climbs on up the floor while the ravine is still this deep, its
+    # floor no steeper than this many degrees, and it is half this far from a divide or more, so that two
+    # rivers that drain away from one either side of it rise at least this far apart
+    "ravine_head_depth": 90,
+    "ravine_climb": 7,
+    "divide_gap": 100,
     "hollow_depth": 100,  # the deepest hollow, in units below its lip, that a river runs on through
     "tributary_length": 1000,  # the least length, in units, of a river that joins another
     "villages": 6,
@@ -167,12 +173,50 @@ def chaikin(points, rounds: int = 2):
   return points
 
 
-def ravines(z, cell, reach, depth):
-  """Where the ground lies at least `depth` below the ground within `reach` of it each way, as a ravine's
-  floor and its lower sides do."""
+def ravines(z, cell, reach):
+  """How far the ground lies below the ground within `reach` of it each way: deep, at a ravine's floor and its
+  lower sides."""
   from scipy.ndimage import grey_closing
   size = (2 * max(1, round(reach / cell[1])) + 1, 2 * max(1, round(reach / cell[0])) + 1)
-  return grey_closing(z, size=size) - z >= depth
+  return grey_closing(z, size=size) - z
+
+
+def divides(receiver, shape):
+  """Where the ground drains to one outlet, beside ground that drains to another."""
+  outlet = np.where(receiver >= 0, receiver, np.arange(receiver.size))
+  while True:
+    further = outlet[outlet]
+    if np.array_equal(further, outlet):
+      break
+    outlet = further
+  outlet = outlet.reshape(shape)
+  out = np.zeros(shape, dtype=bool)
+  for a, b in ((np.s_[:, 1:], np.s_[:, :-1]), (np.s_[1:, :], np.s_[:-1, :]), (np.s_[1:, 1:], np.s_[:-1, :-1]),
+               (np.s_[1:, :-1], np.s_[:-1, 1:])):
+    differ = outlet[a] != outlet[b]
+    out[a] |= differ
+    out[b] |= differ
+  return out
+
+
+def climb(path, receiver, z, cell, deep, ok, steepest):
+  """A river's `path` of cells, and before its source the way on up: into the cell that drains into the source
+  and lies the deepest, by `deep`, and on, while that cell is `ok` to climb and the way rises to it no more
+  steeply than `steepest` degrees."""
+  n, m = z.shape
+  rise = math.tan(math.radians(steepest))
+  (j, i), above = path[0], []
+  while True:
+    ups = [(a, b) for a in range(max(i - 1, 0), min(i + 2, n)) for b in range(max(j - 1, 0), min(j + 2, m))
+           if receiver[a * m + b] == i * m + j]
+    if not ups:
+      break
+    a, b = max(ups, key=lambda c: deep[c])
+    if not ok[a, b] or z[a, b] - z[i, j] > rise * math.hypot((b - j) * cell[0], (a - i) * cell[1]):
+      break
+    i, j = a, b
+    above.append((j, i))
+  return above[::-1] + list(path)
 
 
 def rivers(receiver, area, cell, threshold, m, ravine=None, shortest=0.0):
@@ -311,8 +355,14 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
   zf = lo + (hi - lo) * resample(heights, fine)
   fcell = (sx / (fine - 1), sy / (fine - 1))
   receiver, area = drainage(zf, preset["hollow_depth"])
-  floor = ravines(zf, fcell, preset["ravine_reach"], preset["ravine_depth"]) & \
-    (area.reshape(fine, fine) * fcell[0] * fcell[1] >= preset["ravine_area"])
+  deep = ravines(zf, fcell, preset["ravine_reach"])
+  floor = (deep >= preset["ravine_depth"]) & (area.reshape(fine, fine) * fcell[0] * fcell[1] >= preset["ravine_area"])
+  # toward its head a ravine's floor drains too little to make a river, which climbs on up it instead, along
+  # its deepest cells, until the ravine grows shallow, or its floor steep, as it is at the head, or it nears
+  # a divide: two rivers draining away from one would be one body of water, which could not fall both ways
+  from scipy.ndimage import distance_transform_edt
+  near_divide = distance_transform_edt(~divides(receiver, zf.shape), sampling=(fcell[1], fcell[0]))
+  ok = (deep >= preset["ravine_head_depth"]) & (near_divide >= preset["divide_gap"] / 2)
   blue = canvas()
   draw = ImageDraw.Draw(blue)
   w0, w1 = preset["river_width"]
@@ -320,6 +370,8 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
   river_cells = np.zeros((WORK, WORK), dtype=bool)
   scale = (pixels - 1) / (fine - 1)
   for path, drained in rivers(receiver, area, fcell, preset["rivers_area"], fine, floor, preset["tributary_length"]):
+    if floor[path[0][1], path[0][0]]:
+      path = climb(path, receiver, zf, fcell, deep, ok, preset["ravine_climb"])
     points = chaikin([(2 * x * scale, 2 * y * scale) for x, y in path])
     share = math.sqrt(max(drained[-1] * fcell[0] * fcell[1] - preset["rivers_area"], 0.0) /
                       max(largest - preset["rivers_area"], 1.0))
@@ -328,7 +380,6 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
       river_cells[round(y * (WORK - 1) / (fine - 1)), round(x * (WORK - 1) / (fine - 1))] = True
 
   # villages on gentle ground, away from the rivers and the edges, joined by roads
-  from scipy.ndimage import distance_transform_edt
   near_river = distance_transform_edt(~river_cells) * cell[0]
   margin = int(1000 / cell[0])
   gentle = (slope < preset["village_slope"]) & (near_river > 150)
