@@ -32,7 +32,8 @@ GUN_CONVERGENCE_FALLBACK = 100.0
 
 FLOAT = r"-?(?:\d+\.?\d*|\.\d+)f?"
 VEC3 = r"\{\s*\{\s*(" + FLOAT + r")\s*,\s*(" + FLOAT + r")\s*,\s*(" + FLOAT + r")\s*\}\s*\}"
-PROPELLER = r'\{\s*"([^"]+)"\s*,\s*' + VEC3 + r"\s*,\s*(" + FLOAT + r")\s*\}"
+# A propeller's model, hub and spin; its radius, which follows, is the flight model's alone.
+PROPELLER = r'\{\s*"([^"]+)"\s*,\s*' + VEC3 + r"\s*,\s*(" + FLOAT + r")(?:\s*,\s*" + FLOAT + r")?\s*\}"
 
 
 @dataclass
