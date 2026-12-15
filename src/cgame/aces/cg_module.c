@@ -81,13 +81,22 @@ static struct {
 } surfaces[MAX_ENTITIES];
 
 /**
+ * @brief Wheels that leave the ground spin down over this many seconds, the time their speed takes to
+ * fall to a third of what it was, and stop below CG_WHEEL_STOP metres per second of rolling speed.
+ */
+#define CG_WHEEL_COAST 3.f
+#define CG_WHEEL_STOP .1f
+
+/**
  * @brief Each aircraft's wheels' turn, in degrees, by entity and by part, as it was last drawn, and where
  * the aircraft was and the frame it was drawn in, so that the wheels turn by the distance it has rolled
- * since, and one that was not drawn is not turned by the distance it has moved since it was.
+ * since, and one that was not drawn is not turned by the distance it has moved since it was. Their
+ * speed, in metres per second of ground rolled, is what they coast on in the air.
  */
 typedef struct {
   int32_t frameNum;
   Vec3 origin;
+  float speed;
   float degrees[CG_MAX_PARTS];
 } CGameWheelRoll;
 
@@ -2101,7 +2110,8 @@ static bool Cg_PartShed(const CGameParts *parts, int32_t i, int32_t lost) {
 /**
  * @brief Turns an aircraft's wheels by the distance it has rolled along its heading since it was last
  * drawn, over the ground divided by their radius, and so backward as it rolls backward. In the air
- * they coast, holding the turn they have. The distance is of the aircraft as it is drawn: our own is
+ * they coast, spinning down from the speed they left the ground at over CG_WHEEL_COAST seconds, as
+ * their bearings and the wind slow them. The distance is of the aircraft as it is drawn: our own is
  * smooth with prediction, and another's with the lerp, as no tick of 25 ms is. A move faster than
  * CG_DUST_SPEED_MAX is a respawn, not a roll.
  * @return The turn, in degrees, of each part that is the aircraft's wheels, or `NULL` if it has none.
@@ -2129,16 +2139,34 @@ static const float *Cg_RollWheels(const ClientEntity *ent, const PMoveAircraft *
   roll->origin = aircraft->origin;
 
   if (fresh || Vec3_Length(moved) > CG_DUST_SPEED_MAX * Maxf(seconds, QUETOO_TICK_SECONDS)) {
+    roll->speed = 0.f;
+    return roll->degrees;
+  }
+
+  if (seconds <= 0.f) {
     return roll->degrees;
   }
 
   Vec3 forward;
   Vec3_Vectors(aircraft->angles, &forward, NULL, NULL);
 
-  const float distance = Vec3_Dot(moved, forward);
+  float distance = Vec3_Dot(moved, forward);
 
+  // standing still, they stand; on the ground, they roll as it rolls; in the air, they coast down
   Vec3 ground;
-  if (distance != 0.f && Cg_WheelsGround(ent, a, &ground)) {
+  if (distance == 0.f) {
+    roll->speed = 0.f;
+  } else if (Cg_WheelsGround(ent, a, &ground)) {
+    roll->speed = distance / seconds;
+  } else {
+    roll->speed *= expf(-seconds / CG_WHEEL_COAST);
+    if (fabsf(roll->speed) < CG_WHEEL_STOP) {
+      roll->speed = 0.f;
+    }
+    distance = roll->speed * seconds;
+  }
+
+  if (distance != 0.f) {
     for (int32_t i = 0; i < parts->numParts; i++) {
       if (parts->parts[i].wheels) {
         roll->degrees[i] = fmodf(roll->degrees[i] + Cg_WheelDegrees(&parts->parts[i], distance), 360.f);
