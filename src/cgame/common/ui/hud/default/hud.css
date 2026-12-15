@@ -441,6 +441,15 @@ ChatView TextView > Text {
   font-size: 16;
 }
 
+#hud #markers {
+  autoresizing-mask: fill;
+}
+
+#hud #markers .marker {
+  font-size: 16;
+  color: #8fc7dc;
+}
+
 #hud #targetNameAnchor {
   alignment: middle-center;
   autoresizing-mask: contain;

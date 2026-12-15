@@ -46,6 +46,18 @@
                     "class": "Input",
                     "label": {
                       "text": {
+                        "text": "Show markers"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "markers"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
                         "text": "Chase camera"
                       }
                     },

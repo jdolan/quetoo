@@ -473,6 +473,7 @@ static float bombScale;
 static Cvar *cg_spawn;
 static Cvar *cg_fuel;
 static Cvar *cg_bombs;
+static Cvar *cg_markers;
 static Cvar *cg_stickCentering;
 static Cvar *cg_stickRange;
 
@@ -3002,6 +3003,228 @@ static void Cg_AutoLevel_f(void) {
 }
 
 /**
+ * @brief The most places that the markers mark.
+ */
+#define CG_MAX_MARKERS 16
+
+/**
+ * @brief How far in from the edge of the screen, in points, a marker of a place off the screen waits.
+ */
+#define CG_MARKER_MARGIN 48
+
+/**
+ * @brief Shows or hides the markers, which the server may forbid.
+ */
+static void Cg_Markers_f(void) {
+
+  cgi.SetCvarInteger(cg_markers->name, !cg_markers->integer);
+
+  cgi.Print("Markers %s\n", cg_markers->integer ? "shown" : "hidden");
+}
+
+Class *_MarkersView(void);
+
+#define _Class _MarkersView
+
+/**
+ * @brief The markers: a label for each place that the level names, which are its aerodromes and its
+ * other `func_` entities, at the place's bearing on the screen, or at the screen's edge where it
+ * lies off it, with its name and distance.
+ * @extends View
+ */
+typedef struct MarkersViewInterface MarkersViewInterface;
+
+typedef struct {
+  View view;
+  MarkersViewInterface *interface[0];
+
+  /**
+   * @brief The BSP whose places the view holds.
+   */
+  const CollisionBsp *bsp;
+
+  /**
+   * @brief The names and the centers of the places, and the Label that marks each, with the text it
+   * shows, and where it is to be, in points.
+   */
+  char names[CG_MAX_MARKERS][MAX_QPATH];
+  Vec3 centers[CG_MAX_MARKERS];
+  Label *labels[CG_MAX_MARKERS];
+  char texts[CG_MAX_MARKERS][MAX_QPATH + 16];
+  SDL_Point points[CG_MAX_MARKERS];
+  int32_t numPlaces;
+} MarkersView;
+
+struct MarkersViewInterface {
+  ViewInterface viewInterface;
+};
+
+/**
+ * @brief Finds the places of the level: the brush entities that are named aerodromes, and any other
+ * `func_` entity that has a name. A level with none marks none.
+ */
+static void MarkersView_findPlaces(MarkersView *self) {
+
+  const CollisionBsp *bsp = cgi.Bsp();
+
+  self->bsp = bsp;
+  self->numPlaces = 0;
+
+  if (!bsp) {
+    return;
+  }
+
+  for (int32_t i = 1; i < bsp->numModels && self->numPlaces < CG_MAX_MARKERS; i++) {
+    const CollisionModel *model = &bsp->models[i];
+    if (!model->entity) {
+      continue;
+    }
+
+    const char *classname = cgi.EntityValue(model->entity, "classname")->string;
+    const char *name = cgi.EntityValue(model->entity, "name")->string;
+    if (strncmp(classname, "func_", 5) || !*name) {
+      continue;
+    }
+
+    Str_Copy(self->names[self->numPlaces], name, sizeof(self->names[0]));
+    self->centers[self->numPlaces] = Box3_Center(model->bounds);
+    self->numPlaces++;
+  }
+}
+
+/**
+ * @return The distance, in metres below a kilometre, and in kilometres above it.
+ */
+static const char *MarkersView_distance(float distance) {
+  return distance < 1000.f ? va("%d m", (int32_t) lroundf(distance)) : va("%.1f km", distance / 1000.f);
+}
+
+/**
+ * @see View::updateBindings(View *, ident)
+ */
+static void MarkersView_updateBindings(View *self, ident data) {
+
+  super(View, self, updateBindings, data);
+
+  MarkersView *this = (MarkersView *) self;
+
+  const bool show = data && cg_markers->integer && ((const ClientFrame *) data)->ps.stats[STAT_MARKERS];
+
+  if (show && this->bsp != cgi.Bsp()) {
+    MarkersView_findPlaces(this);
+  }
+
+  const SDL_Rect bounds = $(self, bounds);
+  const RenderView *view = cgi.view;
+
+  // a place's bearing on the screen, by the tangents of the field of view
+  const float tx = tanf(Radians(view->fov.x) * .5f);
+  const float ty = tanf(Radians(view->fov.y) * .5f);
+
+  const float w = bounds.w * .5f - CG_MARKER_MARGIN;
+  const float h = bounds.h * .5f - CG_MARKER_MARGIN;
+
+  for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
+
+    if (!show || i >= this->numPlaces) {
+      if (this->labels[i]) {
+        $((View *) this->labels[i], setVisibility, ViewVisibilityHidden);
+      }
+      continue;
+    }
+
+    if (!this->labels[i]) {
+      this->labels[i] = $(alloc(Label), initWithText, "", NULL);
+      $((View *) this->labels[i], addClassName, "marker");
+      $(self, addSubview, (View *) this->labels[i]);
+      release(this->labels[i]);
+    }
+
+    Label *label = this->labels[i];
+
+    const Vec3 delta = Vec3_Subtract(this->centers[i], view->origin);
+
+    const char *text = va("%s %s", this->names[i], MarkersView_distance(Vec3_Length(delta)));
+    if (Str_Compare(text, this->texts[i])) {
+      Str_Copy(this->texts[i], text, sizeof(this->texts[i]));
+      $(label->text, setText, text);
+    }
+
+    $((View *) label, setVisibility, ViewVisibilityVisible);
+
+    // the place's offset from the middle of the screen, in half screens, and for a place behind us,
+    // out to the edge on its side
+    const float forward = Vec3_Dot(delta, view->forward);
+    float x = Vec3_Dot(delta, view->right);
+    float y = -Vec3_Dot(delta, view->up);
+
+    if (forward > 1.f) {
+      x /= forward * tx;
+      y /= forward * ty;
+    } else {
+      x = x < 0.f ? -1e3f : 1e3f;
+      y = 0.f;
+    }
+
+    const SDL_Rect size = $((View *) label, bounds);
+
+    this->points[i].x = bounds.w * .5f + Clampf(x * bounds.w * .5f, -w, w) - size.w * .5f;
+    this->points[i].y = bounds.h * .5f + Clampf(y * bounds.h * .5f, -h, h) - size.h * .5f;
+  }
+
+  self->needsLayout = true;
+}
+
+/**
+ * @see View::layoutSubviews(View *)
+ */
+static void MarkersView_layoutSubviews(View *self) {
+
+  super(View, self, layoutSubviews);
+
+  const MarkersView *this = (MarkersView *) self;
+
+  for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
+    if (this->labels[i]) {
+      ((View *) this->labels[i])->frame.x = this->points[i].x;
+      ((View *) this->labels[i])->frame.y = this->points[i].y;
+    }
+  }
+}
+
+/**
+ * @see Class::initialize(Class *)
+ */
+static void MarkersView_initialize(Class *clazz) {
+
+  ((ViewInterface *) clazz->interface)->updateBindings = MarkersView_updateBindings;
+  ((ViewInterface *) clazz->interface)->layoutSubviews = MarkersView_layoutSubviews;
+}
+
+/**
+ * @fn Class *MarkersView::_MarkersView(void)
+ * @memberof MarkersView
+ */
+Class *_MarkersView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "MarkersView",
+      .superclass = _View(),
+      .instanceSize = sizeof(MarkersView),
+      .interfaceSize = sizeof(MarkersViewInterface),
+      .initialize = MarkersView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
+/**
  * @brief Moves a lever by the delta, taking it from its automatic setting for the rest of the flight.
  */
 static void Cg_MoveLever(float *lever, bool *manual, float delta, const char *name) {
@@ -3157,6 +3380,7 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("x", "+attack2");
   cgi.BindDefault("f", "+attack3");
   cgi.BindDefault("l", "autoLevel");
+  cgi.BindDefault("i", "markers");
   cgi.BindDefault("[", "timeScaleDown");
   cgi.BindDefault("]", "timeScaleUp");
   cgi.BindDefault("=", "mixtureUp");
@@ -3256,6 +3480,9 @@ void Cg_Module_Init(void) {
   cg_fuel = cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cg_bombs = cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
 
+  cg_markers = cgi.AddCvar("cg_markers", "0", CVAR_ARCHIVE, "Whether to mark the aerodromes and other places on the screen, with their distances, if the server allows it.");
+
+  cgi.AddCmd("markers", Cg_Markers_f, CMD_CGAME, "Show or hide the markers of the aerodromes and other places, with their distances.");
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
   cgi.AddCmd("mixtureUp", Cg_MixtureUp_f, CMD_CGAME, "Richen the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("mixtureDown", Cg_MixtureDown_f, CMD_CGAME, "Lean the mixture, taking it from the automatic for this flight.");

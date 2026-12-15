@@ -258,6 +258,7 @@ static bool installed;
  * @brief The score limit per level: "default" defers to the built-in limit, else the points.
  */
 static Cvar *g_scoreLimit;
+static Cvar *g_markers;
 
 /**
  * @return The aircraft the client asks to fly, by the model their user info's skin names.
@@ -424,6 +425,7 @@ static void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
   cl->ps.stats[STAT_ENGINE_FIRE] = s->fire;
   cl->ps.stats[STAT_SCORE] = cl->persistent.score;
+  cl->ps.stats[STAT_MARKERS] = g_markers->integer != 0;
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const float fuel = cl->inventory[AMMO_FUEL] / 10.f;
@@ -2718,6 +2720,8 @@ void G_Module_Init(void) {
 
   g_scoreLimit = gi.AddCvar("g_scoreLimit", "default", CVAR_SERVER_INFO, "The score limit per level: \"default\" defers to the built-in limit, else 100.");
   g_scoreLimit->modified = false;
+
+  g_markers = gi.AddCvar("g_markers", "1", CVAR_SERVER_INFO, "Whether to allow the pilots' markers of the aerodromes and other places, with their distances, on their screens.");
 
   // G_Init runs on every server initialization, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.

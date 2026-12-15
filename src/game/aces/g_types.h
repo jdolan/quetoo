@@ -199,9 +199,15 @@ typedef enum {
    * model accelerates, which a bomber loses as it drops its bombs.
    */
   STAT_MASS,
+
+  /**
+   * @brief Nonzero if the server allows the client's markers of the aerodromes and other places,
+   * which its `g_markers` setting decides.
+   */
+  STAT_MARKERS,
 } GameStat;
 
-_Static_assert(STAT_MASS < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_MARKERS < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief Forces a statistic field to be re-sent, even if the value has not changed.

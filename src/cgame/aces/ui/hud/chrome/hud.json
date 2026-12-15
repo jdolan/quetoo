@@ -7,6 +7,10 @@
       "identifier": "blend"
     },
     {
+      "class": "MarkersView",
+      "identifier": "markers"
+    },
+    {
       "identifier": "layout",
       "subviews": [
         {
