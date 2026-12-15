@@ -850,6 +850,7 @@
 		CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643A82FF6B48600863996 /* sky_fs.metal */; };
 		CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AA2FF6B48600863996 /* sky_vs.metal */; };
 		CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AE2FF6BBF200863996 /* sprite_fs.metal */; };
+		ACE5D1000000000000000041 /* sprite_fs_darken.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000040 /* sprite_fs_darken.metal */; };
 		CE1643B32FF6BC1800863996 /* sprite_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643B02FF6BBF200863996 /* sprite_vs.metal */; };
 		CE1643C42FF75DDB00863996 /* r_context.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1643C32FF75DDB00863996 /* r_context.c */; };
 		CE1643C52FF75DDB00863996 /* r_context.h in Headers */ = {isa = PBXBuildFile; fileRef = CE1643C22FF75DDB00863996 /* r_context.h */; };
@@ -2470,6 +2471,7 @@
 				CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */,
 				CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */,
 				CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */,
+				ACE5D1000000000000000041 /* sprite_fs_darken.metal in CopyFiles */,
 				CE1643B32FF6BC1800863996 /* sprite_vs.metal in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -3253,6 +3255,7 @@
 		CE1643A82FF6B48600863996 /* sky_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_fs.metal; sourceTree = "<group>"; };
 		CE1643AA2FF6B48600863996 /* sky_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_vs.metal; sourceTree = "<group>"; };
 		CE1643AE2FF6BBF200863996 /* sprite_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_fs.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000040 /* sprite_fs_darken.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_fs_darken.metal; sourceTree = "<group>"; };
 		CE1643B02FF6BBF200863996 /* sprite_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_vs.metal; sourceTree = "<group>"; };
 		CE1643C22FF75DDB00863996 /* r_context.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = r_context.h; sourceTree = "<group>"; };
 		CE1643C32FF75DDB00863996 /* r_context.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = r_context.c; sourceTree = "<group>"; };
@@ -4983,6 +4986,7 @@
 				CE49FD4630083A4500B90D43 /* soften.glsl */,
 				CEAC32C0242125ED007E1253 /* sprite_fs.glsl */,
 				CE1643AE2FF6BBF200863996 /* sprite_fs.metal */,
+				ACE5D1000000000000000040 /* sprite_fs_darken.metal */,
 				CEAC32BF242125ED007E1253 /* sprite_vs.glsl */,
 				CE1643B02FF6BBF200863996 /* sprite_vs.metal */,
 				CE45F4C625728264004DEFED /* uniforms.glsl */,

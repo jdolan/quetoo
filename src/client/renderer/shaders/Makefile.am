@@ -58,6 +58,9 @@ INSTANCED_FRAGMENT_SHADERS = mesh_fs
 INSTANCED_ALPHA_TEST_VERTEX_SHADERS = shadow_vs shadow_directional_vs
 INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS = mesh_fs
 
+# Fragment shaders with a DARKEN variant, whose output multiplies the scene rather than adding to it.
+DARKEN_FRAGMENT_SHADERS = sprite_fs
+
 shaders_DATA += \
 	$(VERTEX_SHADERS:=.spv) \
 	$(VERTEX_SHADERS:=.metal) \
@@ -74,7 +77,9 @@ shaders_DATA += \
 	$(INSTANCED_ALPHA_TEST_VERTEX_SHADERS:=_alpha_test_instanced.spv) \
 	$(INSTANCED_ALPHA_TEST_VERTEX_SHADERS:=_alpha_test_instanced.metal) \
 	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.spv) \
-	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.metal)
+	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.metal) \
+	$(DARKEN_FRAGMENT_SHADERS:=_darken.spv) \
+	$(DARKEN_FRAGMENT_SHADERS:=_darken.metal)
 
 EXTRA_DIST = $(shaders_DATA)
 
@@ -111,4 +116,8 @@ shaders:
 	for s in $(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS); do \
 		$(GLSLC) -DFRAGMENT_SHADER -DALPHA_TEST -DINSTANCED -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_alpha_test_instanced.spv || exit 1; \
 		$(SHADERCROSS) $${s}_alpha_test_instanced.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_alpha_test_instanced.metal || exit 1; \
+	done
+	for s in $(DARKEN_FRAGMENT_SHADERS); do \
+		$(GLSLC) -DFRAGMENT_SHADER -DDARKEN -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_darken.spv || exit 1; \
+		$(SHADERCROSS) $${s}_darken.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_darken.metal || exit 1; \
 	done

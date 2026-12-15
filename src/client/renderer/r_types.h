@@ -1673,6 +1673,17 @@ extern RenderModels renderModels;
 enum {
   SPRITE_BEAM_REPEAT = 1 << 0,
   SPRITE_AXIAL       = 1 << 1,
+
+  /**
+   * @brief The sprite multiplies the scene by its color where its texture covers it, rather than
+   * adding its color to it, so that it can be dark, as smoke is.
+   * @details White leaves the scene as it is, and black blackens it. A color above 1 is clamped,
+   * so the sprite can only darken. Fade one out toward white, not toward black. Multiplication,
+   * like addition, needs no sorting. Darkening sprites are drawn before the others, so that smoke
+   * does not smother the fire or the glow it rises from.
+   */
+  SPRITE_DARKEN      = 1 << 2,
+
   SPRITE_CGAME       = 1 << 16
 };
 
@@ -2533,6 +2544,11 @@ typedef struct RenderView {
    * @brief The count of sprite instances.
    */
   int32_t numSpriteInstances;
+
+  /**
+   * @brief The count of sprite instances with `SPRITE_DARKEN`, which lead the others.
+   */
+  int32_t numDarkenSpriteInstances;
 
   /**
    * @brief The lights to render for the current frame.

@@ -24,6 +24,8 @@
 /**
  * @file sprite_fs.glsl
  * @brief Shades sprites and particles with soft-particle fading.
+ * @remarks Built with DARKEN as `sprite_fs_darken`, for `SPRITE_DARKEN`, whose output multiplies
+ * the scene rather than adding to it.
  */
 
 #include "uniforms.glsl"
@@ -65,8 +67,16 @@ void main(void) {
   // subviews do not have their own depth buffer copy, so don't soften
   float softness = viewType == VIEW_SUBVIEW ? 1.0 : soften();
 
+#if defined(DARKEN)
+  // the scene is multiplied by the output, so white leaves it be: the texture is black where it is
+  // empty, so its brightness is its coverage, and softening and fog fade the sprite toward white
+  const float coverage = max(textureColor.r, max(textureColor.g, textureColor.b));
+
+  outColor = vec4(mix(vec3(1.0), min(color, vec3(1.0)), coverage * softness * (1.0 - inFog)), 1.0);
+#else
   outColor = vec4(textureColor * color * softness, 1.0);
 
   // sprites add their light, so the fog takes its part
   outColor.rgb *= 1.0 - inFog;
+#endif
 }
