@@ -1092,16 +1092,16 @@ static void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Ve
   const float speed = Clampf01(rpm / a->rpmMax);
   const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
 
-  const Vec3 tint = a->engine != PM_ENGINE_INLINE ? MakeVec3(.68f, .72f, .78f) : MakeVec3(.55f, .52f, .47f);
+  const Vec3 tint = a->engine == PM_ENGINE_INLINE ? MakeVec3(.77f, .72f, .78f) : MakeVec3(.88f, .92f, .88f);
 
   Cg_AddSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(Vec3_Fmaf(engine, -1.f, forward), Vec3_RandomRange(-.1f, .1f)),
     .velocity = Vec3_Scale(forward, -2.f),
     .friction = 3.f,
-    .lifetime = CG_EXHAUST_LIFETIME + Randomf() * 400,
+    .lifetime = CG_EXHAUST_LIFETIME + Randomf() * 800,
     .size = RandomRangef(.5f, .75f) * (.6f + .6f * speed) * scale,
-    .sizeVelocity = .625f * scale,
+    .sizeVelocity = 2.f * scale,
     .rotation = RandomRadian(),
     .color = Vec3_Mix(Vec3_One(), tint, .3f + .7f * speed),
     .endColor = Vec3_One(),
