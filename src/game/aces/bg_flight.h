@@ -668,7 +668,7 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed);
 /**
  * @return The speed, in revolutions per minute, that the engine settles to at the throttle and
  * the airspeed, the propeller driven by the engine's output and by the air. A dive at full throttle
- * overspeeds it.
+ * overspeeds it. One whose ignition is cut windmills, as fast as the air drives it.
  */
 float Pm_EngineRpm(const PMoveAircraft *aircraft, bool running, float output, float speed);
 

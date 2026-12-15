@@ -1590,7 +1590,11 @@ static float Test_Recovery(const PMoveAircraft *a, float rpm) {
 /**
  * @brief Blipped at its maximum speed, each rotary slows over seconds, its cylinders and propeller
  * spinning on, toward the speed at which the air windmills it, and let go, it catches again and
- * spools back up; on the ground, it runs down to a stop.
+ * spools back up; on the ground, it runs down to a stop. Standing at full throttle, it runs up to
+ * 0.82 to 0.95 of its rated speed, as the Shuttleworth Collection's rotaries do, and blipped for
+ * 0.4 s it falls at the 310 to 470 rpm/s at which a Gnome-engined Camel's did, blipped on the ground;
+ * let go for 0.6 s, it catches. That Camel caught at 190 to 340 rpm/s, faster than an engine whose
+ * torque is the same at every speed does.
  */
 START_TEST(check_Aces_BlipSpool) {
 
@@ -1607,21 +1611,30 @@ START_TEST(check_Aces_BlipSpool) {
     const float held = Test_Spool(a, a->rpm, BUTTON_BLIP, a->maxSpeed, 30.f);
     const float stopped = Test_Spool(a, Pm_EngineRpm(a, true, 0.f, 0.f), BUTTON_BLIP, 0.f, 10.f);
 
+    const float standing = Pm_EngineRpm(a, true, 1.f, 0.f);
+    const float cut = Test_Spool(a, standing, BUTTON_BLIP, 0.f, .4f);
+    const float caught = Test_Spool(a, cut, 0, 0.f, .6f);
+    const float fall = (standing - cut) / .4f, rise = (caught - cut) / .6f;
+
     printf("blip, %s: %.0f rpm, %.0f after 0.5 s, back in %.2f s; %.0f after 2 s, back in %.2f s; windmills at %.0f; held, %.0f, back in %.2f s\n",
            a->name, a->rpm, half, Test_Recovery(a, half), two, Test_Recovery(a, two), floor, held, Test_Recovery(a, held));
+    printf("blip, %s, standing: %.0f rpm, falls %.0f rpm/s over 0.4 s, catches %.0f rpm/s over 0.6 s\n", a->name, standing, fall, rise);
 
     ck_assert_msg(half > .75f * a->rpm && half < .95f * a->rpm, "%s turns at %.0f rpm, blipped 0.5 s", a->name, half);
     ck_assert_msg(two > floor + .15f * a->rpm && two < .75f * a->rpm, "%s turns at %.0f rpm, blipped 2 s", a->name, two);
     ck_assert_msg(held > 0.f && fabsf(held - floor) < .05f * a->rpm, "%s turns at %.0f rpm, held, windmilling at %.0f", a->name, held, floor);
     ck_assert_msg(Test_Recovery(a, held) < 4.f, "%s does not spool up again", a->name);
     ck_assert_msg(stopped == 0.f, "%s turns at %.0f rpm, blipped on the ground", a->name, stopped);
+    ck_assert_msg(standing > .82f * a->rpm && standing < .95f * a->rpm, "%s runs up to %.0f rpm standing", a->name, standing);
+    ck_assert_msg(fall > 310.f && fall < 470.f, "%s falls %.0f rpm/s, blipped standing", a->name, fall);
+    ck_assert_msg(rise > 0.f, "%s does not catch, standing", a->name);
   }
 } END_TEST
 
 /**
  * @brief An engine's ignition cut at its aircraft's maximum speed, a rotary, its cylinders spinning
- * with its propeller, keeps more of its speed than the inline nearest it in power, and on the ground
- * takes longer to stop.
+ * with its propeller, keeps more of its speed than the inline nearest it in power, as it does cut
+ * standing at full throttle, and on the ground takes longer to stop.
  */
 START_TEST(check_Aces_RotaryInertia) {
 
@@ -1653,10 +1666,16 @@ START_TEST(check_Aces_RotaryInertia) {
       nearestSeconds += TEST_MSEC / 1000.f;
     }
 
-    printf("cut, %s: keeps %.0f%% in 0.5 s, stops from idle in %.1f s; %s: %.0f%%, %.1f s\n",
-           rotary->name, 100.f * kept, seconds, nearest->name, 100.f * nearestKept, nearestSeconds);
+    const float standing = Pm_EngineRpm(rotary, true, 1.f, 0.f), nearestStanding = Pm_EngineRpm(nearest, true, 1.f, 0.f);
+    const float keptStanding = Test_Spool(rotary, standing, BUTTON_ENGINE_OFF, 0.f, .4f) / standing;
+    const float nearestKeptStanding = Test_Spool(nearest, nearestStanding, BUTTON_ENGINE_OFF, 0.f, .4f) / nearestStanding;
+
+    printf("cut, %s: keeps %.0f%% in 0.5 s, %.0f%% in 0.4 s standing, stops from idle in %.1f s; %s: %.0f%%, %.0f%%, %.1f s\n",
+           rotary->name, 100.f * kept, 100.f * keptStanding, seconds,
+           nearest->name, 100.f * nearestKept, 100.f * nearestKeptStanding, nearestSeconds);
 
     ck_assert_msg(kept > nearestKept, "%s keeps %.2f of its speed, %s %.2f", rotary->name, kept, nearest->name, nearestKept);
+    ck_assert_msg(keptStanding > nearestKeptStanding, "%s keeps %.2f of its speed standing, %s %.2f", rotary->name, keptStanding, nearest->name, nearestKeptStanding);
     ck_assert_msg(seconds > nearestSeconds, "%s stops in %.1f s, %s in %.1f s", rotary->name, seconds, nearest->name, nearestSeconds);
   }
 } END_TEST

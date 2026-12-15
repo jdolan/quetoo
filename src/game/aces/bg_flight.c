@@ -23,10 +23,31 @@
 
 /**
  * @brief The engine's speed, as a fraction of its rated speed, at idle, and at full throttle
- * standing still; the rest of its rated speed is the air driving the propeller at maximum speed.
+ * standing still; the rest of its rated speed is the air's, which unloads the propeller as the
+ * square of the airspeed, up to the aircraft's maximum speed. The Shuttleworth Collection's rotaries
+ * run up to 0.82 to 0.95 of their rated speeds on the ground: its Camel's Clerget to 1130 rpm, its
+ * Triplane's to 1020, its Pup's Le Rhone to 1030 and its Bristol M.1C's to 1120, and a Gnome in a
+ * Camel to 1185, measured from their firing. The two Clergets differ as much as any two engines do,
+ * so one figure serves every engine, an inline's too, for which none was found: 0.87, a little under
+ * their mean of 0.89, which is the most that still overspeeds every engine at its aircraft's vne.
  */
 #define PM_RPM_IDLE .25f
-#define PM_RPM_STATIC .7f
+#define PM_RPM_STATIC .87f
+
+/**
+ * @brief The engine's speed, as a fraction of its rated speed, with its ignition cut at the
+ * aircraft's maximum speed, where the air windmills its propeller, in proportion to the airspeed. No
+ * source was found for a fixed-pitch propeller's windmilling speed: it is kept at the 0.3 that the
+ * engine windmilled at before its static speed was raised.
+ */
+#define PM_RPM_WINDMILL .3f
+
+/**
+ * @brief The engine's friction and compression, as a fraction of its rated torque. The Pup's Le
+ * Rhone, its ignition cut on the ground, ran down from 530 to 300 rpm in 2 s, by the swish of its
+ * propeller's blades: its inertia, against its propeller's drag, leaves this much to friction.
+ */
+#define PM_ENGINE_FRICTION .07f
 
 /**
  * @brief The inertia of each kind of engine with its propeller, in kilogram square metres per
@@ -1661,10 +1682,15 @@ float Pm_EngineOutput(const PMoveControls *controls, float altitude, float condi
  */
 float Pm_EngineRpm(const PMoveAircraft *a, bool running, float output, float speed) {
 
-  const float idle = PM_RPM_IDLE * a->rpm, standing = PM_RPM_STATIC * a->rpm;
-  const float windmill = (a->rpm - standing) / a->maxSpeed * Maxf(0.f, speed);
+  const float air = Maxf(0.f, speed) / a->maxSpeed;
 
-  return (running ? idle + (standing - idle) * output : 0.f) + windmill;
+  if (!running) {
+    return PM_RPM_WINDMILL * a->rpm * air;
+  }
+
+  const float idle = PM_RPM_IDLE * a->rpm, standing = PM_RPM_STATIC * a->rpm;
+
+  return idle + (standing - idle) * output + (a->rpm - standing) * air * air;
 }
 
 /**
@@ -1694,21 +1720,27 @@ static float Pm_EngineLoad(const PMoveAircraft *a, float omega, float speed) {
   const float torque = a->power * 1000.f / rated;
 
   // the propeller's torque is k w (w - w0): it absorbs torque turning faster than w0, at which the
-  // air alone would turn it, and drives the engine turning slower. Pm_EngineRpm's speeds fit it: at
-  // full throttle the propeller absorbs the engine's rated torque at PM_RPM_STATIC of its rated
-  // speed standing still, and at its rated speed at the aircraft's maximum speed
-  const float k = torque / (PM_RPM_STATIC * rated * PM_RPM_STATIC * rated);
-  const float w0 = (1.f - PM_RPM_STATIC * PM_RPM_STATIC) * rated * Maxf(0.f, speed) / a->maxSpeed;
+  // air alone would turn it, and drives the engine turning slower. At the aircraft's maximum speed,
+  // it absorbs the engine's rated torque at its rated speed, and the air windmilling it overcomes
+  // the engine's friction at PM_RPM_WINDMILL of it, which puts w0 there. Standing still, w0 is
+  // nothing, and it absorbs the rated torque at PM_RPM_STATIC of its rated speed. Its blades stall
+  // standing still, so that k is the less there, and it passes from the one to the other
+  const float windmill = (PM_RPM_WINDMILL * PM_RPM_WINDMILL + PM_ENGINE_FRICTION) / (PM_RPM_WINDMILL + PM_ENGINE_FRICTION);
+  const float air = Maxf(0.f, speed) / a->maxSpeed;
+
+  const float standing = torque / (PM_RPM_STATIC * rated * PM_RPM_STATIC * rated);
+  const float flying = torque / ((1.f - windmill) * rated * rated);
+  const float k = Mixf(standing, flying, Minf(air, 1.f));
+  const float w0 = windmill * rated * air;
 
   // k w (w - w0) is k (w - w0 / 2)^2, less that constant; mirrored below w0 / 2, where the air would
   // drive a slower propeller less, so that the engine always turns toward the speed it settles to
   const float slip = omega - .5f * w0;
   float load = k * slip * fabsf(slip);
 
-  // the engine's friction and compression, which hold it still once stopped, are what the air
-  // overcomes to windmill it at the aircraft's maximum speed at 1 - PM_RPM_STATIC of its rated speed
+  // the engine's friction and compression hold it still once it stops
   if (omega > 0.f) {
-    load += torque * (1.f - PM_RPM_STATIC) * (1.f - PM_RPM_STATIC) / PM_RPM_STATIC;
+    load += torque * PM_ENGINE_FRICTION;
   }
 
   return load;
