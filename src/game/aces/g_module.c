@@ -827,7 +827,7 @@ static bool G_BoxesOverlap(const Vec3 ca, const Vec3 aa[3], const Vec3 ea, const
   return true;
 }
 
-static void G_AircraftCrash(const Vec3 origin);
+static void G_AircraftCrash(const Vec3 origin, int32_t entity);
 
 /**
  * @brief Two aircraft meet in the air: they tangle, with a burst of flame where they met, and fall
@@ -842,7 +842,7 @@ static void G_AircraftCollide(GameClient *a, GameClient *b) {
   const Vec3 momentum = Vec3_Add(Vec3_Scale(a->entity->velocity, ma), Vec3_Scale(b->entity->velocity, mb));
   const Vec3 shared = Vec3_Scale(momentum, 1.f / (ma + mb));
 
-  G_AircraftCrash(Vec3_Mix(a->entity->s.origin, b->entity->s.origin, .5f));
+  G_AircraftCrash(Vec3_Mix(a->entity->s.origin, b->entity->s.origin, .5f), -1);
 
   GameClient *pilots[] = { a, b };
   for (size_t i = 0; i < lengthof(pilots); i++) {
@@ -1088,13 +1088,15 @@ static void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3
 }
 
 /**
- * @brief An aircraft crashing: a burst of flame and smoke, where it struck.
+ * @brief An aircraft crashing: a burst of flame and smoke, where it struck, and the wreck that it
+ * leaves, or -1 for two that struck each other, which scatters its wings and its tail.
  */
-static void G_AircraftCrash(const Vec3 origin) {
+static void G_AircraftCrash(const Vec3 origin, int32_t entity) {
 
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_CRASH);
   gi.WritePosition(origin);
+  gi.WriteShort(entity);
   gi.Multicast(origin, MULTICAST_PHS);
 }
 
@@ -2652,7 +2654,7 @@ static void G_Wreck_Crash(GameEntity *ent) {
   ent->velocity = Vec3_Zero();
   ent->s.effects = (ent->s.effects & ~EF_ENGINE_SMOKE) | EF_ENGINE_FIRE;
 
-  G_AircraftCrash(ent->s.origin);
+  G_AircraftCrash(ent->s.origin, ent->s.number);
 
   ent->Think = G_Wreck_Burnout;
   ent->nextThink = gameLevel.time + G_WRECK_BURN_MILLIS;

@@ -78,6 +78,14 @@ static struct {
   int32_t frameNum;
   float deflections[CG_NUM_DEFLECTIONS];
   int32_t lost;
+
+  /**
+   * @brief The structures that a crash has scattered from this entity, as `PMoveLostSurfaces`, and where
+   * it lay when it did: a wreck stays where it crashed, so that a mask that is not where the entity is
+   * is of another that had its number.
+   */
+  int32_t scattered;
+  Vec3 scatterOrigin;
 } surfaces[MAX_ENTITIES];
 
 /**
@@ -1904,6 +1912,73 @@ static void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *
 }
 
 /**
+ * @brief Scatters an aircraft's structures that are still on it, from a crash: each is thrown from the
+ * point of impact, up and away, and lands about it, a wing or the tail at a time. What is left of it
+ * is the fuselage, which burns where it lies.
+ * @param ent The aircraft that crashed.
+ * @param impact Where it struck.
+ */
+static void Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 impact) {
+
+  const int32_t index = Cg_AircraftIndex(ent);
+  if (index < 0 || !aircraftModels[index]) {
+    return;
+  }
+
+  const CGameParts *parts = &aircraftParts[index];
+
+  PMoveControls controls;
+  float rpm;
+  int32_t lost;
+  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm, &lost);
+
+  RenderEntity aircraft = {
+    .id = ent,
+    .model = aircraftModels[index],
+    .origin = ent->origin,
+    .angles = ent->angles,
+    .scale = 1.f,
+    .lerp = 1.f,
+    .color = Vec4_One(),
+    .effects = ent->current.effects,
+  };
+
+  const float deflections[CG_NUM_DEFLECTIONS] = { 0.f };
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(ent->angles, &forward, &right, &up);
+  const Vec3 left = Vec3_Negate(right);
+
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    const CGamePart *part = &parts->parts[i];
+    const int32_t bit = Cg_StructureBit(part->structure);
+
+    if (!bit || (lost & bit) || (surfaces[ent->current.number].scattered & bit) || !partModels[index][i]) {
+      continue;
+    }
+
+    // thrown from where it struck, level with it and a little up
+    const Vec3 center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(ent->origin, part->pivot.x, forward), part->pivot.y, left), part->pivot.z, up);
+    Vec3 away = Vec3_Subtract(center, impact);
+    away.z = 0.f;
+    away = Vec3_Length(away) < .1f ? Vec3_RandomRange(-1.f, 1.f) : away;
+    away.z = 0.f;
+    away = Vec3_Normalize(away);
+
+    const Vec3 kick = Vec3_Add(Vec3_Scale(away, RandomRangef(5.f, 11.f)), MakeVec3(0.f, 0.f, RandomRangef(3.f, 8.f)));
+
+    // the kick is in the aircraft's axes, to which the world's is turned back
+    const Vec3 local = MakeVec3(Vec3_Dot(kick, forward), Vec3_Dot(kick, left), Vec3_Dot(kick, up));
+
+    Cg_SeparatePiece(parts, partModels[index], i, &aircraft, Cg_AircraftLivery(ent), deflections, NULL, Vec3_Zero(), local);
+
+    surfaces[ent->current.number].scattered |= bit;
+  }
+
+  surfaces[ent->current.number].scatterOrigin = ent->current.origin;
+}
+
+/**
  * @brief Moves the pieces that separated from aircraft, which fall, tumbling, as drag lets them, to the
  * ground that was found below them; land and settle flat; lie where they landed; and fade, and are
  * gone.
@@ -2306,9 +2381,15 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     case AE_BURST:
       Cg_Burst(cgi.ReadPosition());
       break;
-    case AE_CRASH:
-      Cg_Crash(cgi.ReadPosition());
+    case AE_CRASH: {
+      const Vec3 origin = cgi.ReadPosition();
+      const int32_t entity = cgi.ReadShort();
+      Cg_Crash(origin);
+      if (entity >= 0 && entity < MAX_ENTITIES) {
+        Cg_ScatterAircraft(&cgi.client->entities[entity], origin);
+      }
       break;
+    }
     default:
       Cg_Error("Bad aircraft effect %d\n", effect);
   }
@@ -2648,6 +2729,13 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
   const int32_t shed = fresh ? 0 : lost & ~surfaces[ent->current.number].lost;
   surfaces[ent->current.number].lost = lost;
 
+  // a crash scatters a wreck's wings and tail once, where it lies; another entity's are not
+  if (surfaces[ent->current.number].scattered &&
+      (!(ent->current.effects & EF_CORPSE) || Vec3_Distance(ent->current.origin, surfaces[ent->current.number].scatterOrigin) > 5.f)) {
+    surfaces[ent->current.number].scattered = 0;
+  }
+  const int32_t apart = lost | surfaces[ent->current.number].scattered;
+
   if (fresh) {
     memcpy(drawn, target, sizeof(target));
   } else {
@@ -2680,9 +2768,9 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
       continue;
     }
 
-    // a structure that has separated takes what is nested in it
+    // a structure that has separated, or has been scattered, takes what is nested in it
     const int32_t owner = Cg_PartOwner(parts, i);
-    if (owner >= 0 && (lost & Cg_StructureBit(parts->parts[owner].structure))) {
+    if (owner >= 0 && (apart & Cg_StructureBit(parts->parts[owner].structure))) {
       continue;
     }
 
