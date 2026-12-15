@@ -377,6 +377,12 @@ static const CGameEngineSound engineSounds[] = {
     .crossing = 1000.f,
   },
   {
+    .aircraft = "fokker-d7f",
+    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
+    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
+    .crossing = 1000.f,
+  },
+  {
     .aircraft = "pfalz-d3",
     .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
     .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
@@ -439,6 +445,12 @@ static CGameEngineState engineStates[MAX_ENTITIES];
  */
 #define CG_ENGINE_COUGHS 4
 #define CG_ENGINE_COUGH_INTERVAL 450
+
+/**
+ * @brief The time, in milliseconds, between the puffs of an engine that knocks, at its mildest; they
+ * come faster as it detonates harder.
+ */
+#define CG_ENGINE_KNOCK_INTERVAL 400
 
 /**
  * @brief The model a falling bomb is drawn with, and its scale.
@@ -538,6 +550,12 @@ static struct {
    */
   int32_t coughs;
   uint32_t cough;
+
+  /**
+   * @brief When our engine next knocks, as it detonates, and whether the pilot has been told.
+   */
+  uint32_t knock;
+  bool knocking;
 
   InputButton attack2, attack3;
 
@@ -1127,6 +1145,40 @@ static void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Ve
   module.cough = now + CG_ENGINE_COUGH_INTERVAL;
 
   for (int32_t i = 0; i < 3; i++) {
+    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);
+  }
+}
+
+/**
+ * @brief Puffs a dark smoke from our engine, as it detonates: its altitude throttle is open below
+ * the height that asks for it. The pilot is told once, and the engine loses power, which its speed
+ * and the climb show. No recording of an engine knocking is among the sounds, so it is silent.
+ */
+static void Cg_EngineKnock(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+  const float altitude = cgi.client->predictedState.view.origin.z;
+
+  const float detonation = Pm_Detonation(a, &module.controls, altitude);
+
+  if (detonation <= 0.f || ps->stats[STAT_ENGINE_POWER] <= 0 || !Cg_OwnIgnition(a)) {
+    module.knocking = false;
+    return;
+  }
+
+  if (!module.knocking) {
+    module.knocking = true;
+    cgi.Print("The engine is knocking: close the altitude throttle\n");
+  }
+
+  const uint32_t now = cgi.client->unclampedTime;
+  if (now < module.knock) {
+    return;
+  }
+
+  module.knock = now + (uint32_t) (CG_ENGINE_KNOCK_INTERVAL * (1.f - .6f * detonation));
+
+  for (int32_t i = 0; i < 2; i++) {
     Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);
   }
 }
@@ -2222,6 +2274,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
     if (flying && !sounded) {
       Cg_EngineSputter(a, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
+      Cg_EngineKnock(a, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
     }
 
     if (exhaust) {

@@ -111,6 +111,14 @@
 #define PM_RADIATOR_DRAG .004f
 
 /**
+ * @brief The over-compressed engine's altitude throttle, which is worked on the mixture lever. Its
+ * Hoehengas valve leans the mixture by this much of the lever's travel, wide open at the engine's
+ * full-throttle height from closed at sea level, a quarter of the way in each quarter of it, as the
+ * flight simulations open it, a quarter more in each 500 m.
+ */
+#define PM_ALTITUDE_THROTTLE_TRAVEL .3f
+
+/**
  * @brief A pilot's full health, as the game spawns them. A wounded pilot works the stick and the
  * rudder only as far as their health allows.
  */
@@ -382,6 +390,18 @@ typedef struct {
    * @brief Its engine's rated power, in kilowatts, at sea level.
    */
   float power;
+
+  /**
+   * @brief The altitude, in metres, to which its engine holds its power, or 0 for an ordinary
+   * engine, whose power falls off with the air's density from sea level. An engine with one is
+   * over-compressed, as the BMW IIIa was: it has an altitude throttle, its Hoehengas, an extra air
+   * valve that brought in two more carburettor barrels beside the main throttle's three. With its
+   * fuel jets fixed, opening it leans the mixture. It is worked on the mixture lever, as the flight
+   * simulations do: the lever's ideal setting falls from the richest, with the valve closed, to
+   * a lean setting, wide open, at this altitude, a quarter of the way in each quarter of it. Opened early,
+   * it detonates; see `Pm_Detonation`.
+   */
+  float fullThrottleHeight;
 
   /**
    * @brief Its engine's speed, in revolutions per minute, at full throttle in level flight at its
@@ -688,7 +708,9 @@ void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, i
 float Pm_AirDensity(float altitude);
 
 /**
- * @return The mixture the aircraft's engine runs best on at the altitude, in metres.
+ * @return The mixture the aircraft's engine runs best on at the altitude, in metres. For an engine
+ * with a full-throttle height, the lever is its altitude throttle's, closed at the lever's richest
+ * and opened as it leans, to .3 below that at the height.
  */
 float Pm_IdealMixture(const PMoveAircraft *aircraft, float altitude);
 
@@ -703,6 +725,14 @@ float Pm_Mixture(const PMoveAircraft *aircraft, const PMoveControls *controls, f
  * 0 if it is so lean or so rich that the engine stops.
  */
 float Pm_MixtureEfficiency(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
+
+/**
+ * @return How hard the engine detonates, from 0 to 1: an engine with an altitude throttle, its
+ * throttle open, whose lever is leaner than the altitude's ideal by more than the margin that
+ * its cylinders stand, because the valve was opened below the height that its thinner air asks
+ * for. It costs the engine power, and wears it.
+ */
+float Pm_Detonation(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
 
 /**
  * @return True if the aircraft's engine fires for the command's buttons: its magnetos are on, and its
@@ -720,7 +750,9 @@ bool Pm_EngineCatches(const PMoveAircraft *aircraft, const PMoveControls *contro
 
 /**
  * @return The fraction of its rated power that the engine delivers to the propeller, by its
- * condition, from `STAT_ENGINE_POWER`, the throttle, the mixture and the altitude.
+ * condition, from `STAT_ENGINE_POWER`, the throttle, the mixture and the altitude. An ordinary
+ * engine's falls with the density of the air; one with a full-throttle height holds, and a little
+ * more, to it, and falls from there.
  */
 float Pm_EngineOutput(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude, float condition);
 

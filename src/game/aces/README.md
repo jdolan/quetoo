@@ -13,12 +13,12 @@ Two sides fly. The **Entente** (blue) spawn at the west end of a map, and the **
 at the east. A pilot picks a side and an aircraft that side flew; the `team` and `skin` user info
 choose them, and the respawn menu sets both.
 
-The fleet is 22 aircraft, 14 Entente and 8 Central Powers:
+The fleet is 23 aircraft, 14 Entente and 9 Central Powers:
 
 | Side | Aircraft |
 |---|---|
 | Entente | SPAD S.VII, SPAD S.XIII, Sopwith Camel, Sopwith Triplane, RAF S.E.5a, Nieuport 11, Nieuport 17, Airco DH.2, Ansaldo SVA.5, Breguet 14, Caudron G.3, Caudron G.4, Caproni Ca.3, Handley Page O/400 |
-| Central Powers | Fokker Dr.I, Fokker E.III, Fokker D.VII, Albatros B.II, Albatros D.Va, Pfalz D.III, Siemens-Schuckert D.IV, Gotha G.V |
+| Central Powers | Fokker Dr.I, Fokker E.III, Fokker D.VII, Fokker D.VIIF, Albatros B.II, Albatros D.Va, Pfalz D.III, Siemens-Schuckert D.IV, Gotha G.V |
 
 The Gotha G.V and the Handley Page O/400 are bombers that only bots fly.
 
@@ -35,7 +35,10 @@ Bots fly too. They hunt enemies, defend teammates on their tails, and form fligh
   Rotary engines have gyroscopic coupling and a blip switch; water-cooled engines have a radiator.
   Rotaries and the Entente's engines have a mixture to manage. The Central Powers' Mercedes inlines
   (Fokker D.VII, Pfalz D.III, Albatros D.Va and B.II, Gotha G.V) set their own, and their pilots work
-  the radiator only: the mixture keys do nothing there.
+  the radiator only: the mixture keys do nothing there. The Fokker D.VIIF's BMW IIIa is the exception
+  among the Central Powers' inlines: its lever is its altitude throttle, the Höhengas. Take off with
+  it closed (lever full), and open it a quarter of its travel in each 500 m you climb, fully open
+  by about 2,100 m. Opened early, the engine knocks, loses power and wears out.
 - **Damage.** Bullets break airframes. Engines wear, steam and catch fire, and trail smoke and flame
   as they fail; a burning engine hurts its pilot.
 - **Weapons.** Guns, bombs and flares, each fired on its own button.
@@ -56,7 +59,7 @@ shared by every game you play. Change them under Controls, or with the `bind` co
 | `engineToggle` | Shift+E | Switches the magnetos on or off |
 | `engineStart`, `engineStop` | | Switch the magnetos on, and off |
 | `+blipEngine` | B | Holds a rotary engine's blip switch |
-| `mixtureUp`, `mixtureDown` | =, - | Richen and lean the mixture, where the aircraft has a lever |
+| `mixtureUp`, `mixtureDown` | =, - | Richen and lean the mixture, where the aircraft has a lever; on the D.VIIF, close and open the Höhengas |
 | `radiatorUp`, `radiatorDown` | Shift+=, Shift+- | Open and close the radiator |
 | `autoMixture`, `autoRadiator` | Shift+M, Shift+R | Give the lever back to its automatic setting |
 | `autoLevel` | L | Engages or releases the auto-level |
@@ -150,5 +153,8 @@ scripts in `scripts/aces`:
 - `acview.py` previews an aircraft without the game.
 - `LIVERIES.md` is the guide to painting a livery.
 
-The aircraft themselves, their performance and their engines, are the table in `bg_flight.c`.
+The aircraft themselves, their performance and their engines, are the table in `bg_flight.c`. An
+aircraft's `name` is its identity and the aircraft of a pilot's `skin`; its `model`, if set, names the
+directory it shares with another aircraft: the Fokker D.VIIF flies the D.VII's model and wears its
+liveries.
 `aircraftfu` in `src/tools` views one, with its pilot, propeller and control surfaces.

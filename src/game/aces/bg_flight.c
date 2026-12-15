@@ -53,6 +53,17 @@
 #define PM_START_MIXTURE .6f
 
 /**
+ * @brief Detonation, the knock of an over-compressed engine whose altitude throttle is opened below
+ * the height that asks for it. Its cylinders stand a lever .08 leaner than the altitude's ideal, a
+ * quarter of the valve's travel, and knock fully by .2, two thirds; they knock only under load, from
+ * 0.3 of the throttle, to the full by .7. At its worst it costs half the power.
+ */
+#define PM_DETONATION_MARGIN .08f
+#define PM_DETONATION_RANGE .12f
+#define PM_DETONATION_THROTTLE .3f
+#define PM_DETONATION_POWER_LOSS .5f
+
+/**
  * @brief The engine's friction and compression, as a fraction of its rated torque. The Pup's Le
  * Rhone, its ignition cut on the ground, ran down from 530 to 300 rpm in 2 s, by the swish of its
  * propeller's blades: its inertia, against its propeller's drag, leaves this much to friction.
@@ -1092,6 +1103,74 @@ static PMoveAircraft aircraft[] = {
     .numHitBoxes = 9,
   },
   {
+    // Fokker D.VIIF, BMW IIIa, 150 kW (200 hp), on the D.VII's airframe, model and liveries. The
+    // engine is rated 138 kW (185 hp) at 1400 rpm, but its altitude throttle, the Hoehengas, which
+    // it works on the mixture lever, held about 200 hp from sea level to a little over 2000 m, in the
+    // NACA's tests: its power here is that, and it holds it to 2100 m. Published: its wing area of
+    // 20.5 m^2 and 200 km/h; its rating, its 200 hp and its full-throttle height; its 9.52 m/s initial
+    // climb and 1000 m in 1 minute 40 seconds against the D.VII's 3.92 m/s, which are not fitted, as
+    // no propeller thrust the model can fit from 150 kW climbs an aircraft of its mass at that rate:
+    // its 7.0 m/s, estimated, is the most it can fit, and it climbs 1.8 times as fast as the D.VII
+    // there, and far more above 1000 m, where the D.VII's power fails. Estimated: its mass, which is
+    // the D.VII's, 906 kg, no D.VIIF mass having been found; its stall, rates, never-exceed speed, g
+    // limit, climbing speed and fuel, which are the D.VII's too. Its ceiling, published as about
+    // 7000 m against the D.VII's 6000 m, is not fitted: the model's thin air ends its climb near
+    // 5500 m, about two kilometres above where the D.VII's ends, which follows from its power.
+    .name = "fokker-d7f",
+    .model = "fokker-d7",
+    .title = "Fokker D.VIIF",
+    .faction = PM_FACTION_CENTRAL,
+    // Empty 722 kg: its loaded mass less its crew, fuel, bullets and bombs.
+    .mass = 906.f,
+    .emptyMass = 722.f,
+    .crew = 1,
+    .bullets = 500,
+    .wingArea = 20.5f,
+    .bounds = { { { -3.35f, -3.35f, -1.45f } }, { { 3.35f, 3.35f, 1.45f } } },
+    .engine = PM_ENGINE_INLINE,
+    .power = 150.f,
+    .fullThrottleHeight = 2100.f,
+    .rpm = 1400.f,
+    .rpmMax = 1500.f,
+    .temperatureMin = 60.f,
+    .temperatureMax = 85.f,
+    .fuel = 100.f,
+    .stallSpeed = 21.f,
+    .maxSpeed = 55.5f,
+    .climbRate = 7.f,
+    .climbSpeed = 28.f,
+    .vne = 70.f,
+    .rollRate = 90.f,
+    .pitchRate = 70.f,
+    .yawRate = 40.f,
+    .gLimit = 5.5f,
+    .crashSpeed = 4.f,
+    .wheels = { { 2.086f, 0.f, -1.446f } },
+    .skid = { { -2.928f, 0.f, -.274f } },
+    .track = 1.87f,
+    .propellers = { { "propeller", { { 3.248f, 0.f, .11f } }, 1.f, 1.337f } },
+    .numPropellers = 1,
+    .guns = { { { 1.893f, .123f, .717f } }, { { 1.893f, -.123f, .717f } } },
+    .numGuns = 2,
+    .maxBombs = 0,
+    .hitBoxes = {
+      { { { .2f, -.33f, .17f } }, { { 1.f, .33f, 1.3f } } },
+      { { { 1.62f, -.4f, -.34f } }, { { 3.18f, .4f, .72f } } },
+      { { { -3.256f, -1.387f, .45f } }, { { -2.5f, 1.387f, .64f } } },
+      { { { -3.353f, -.15f, -.03f } }, { { -2.6f, .15f, 1.246f } } },
+      { { { .88f, 2.27f, 1.05f } }, { { 1.42f, 4.483f, 1.19f } } },
+      { { { .88f, -4.483f, 1.05f } }, { { 1.42f, -2.27f, 1.19f } } },
+      { { { -2.83f, -.35f, -.34f } }, { { 1.62f, .35f, .72f } } },
+      { { { .635f, -4.483f, -.308f } }, { { 2.489f, 4.483f, 1.282f } } },
+      { { { -2.76f, -1.01f, .45f } }, { { -1.53f, 1.01f, .6f } } },
+    },
+    .hitZones = {
+      PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ELEVATOR, PM_ZONE_RUDDER,
+      PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
+    },
+    .numHitBoxes = 9,
+  },
+  {
     // Pfalz D.III, Mercedes D.IIIa, 130 kW (180 hp), its ailerons on the upper wing alone. Its mass,
     // wing area and maximum speed are the published ones, for 933 kg gross, 22.17 m^2 and 165 km/h.
     // No published rate of climb was found: its is an estimate, and low, for a sturdy aircraft
@@ -1827,6 +1906,11 @@ float Pm_AirDensity(float altitude) {
  * @see bg_flight.h
  */
 float Pm_IdealMixture(const PMoveAircraft *a, float altitude) {
+
+  if (a->fullThrottleHeight > 0.f) {
+    return .9f - PM_ALTITUDE_THROTTLE_TRAVEL * Clampf(altitude / a->fullThrottleHeight, 0.f, 1.f);
+  }
+
   return .2f + .7f * Pm_AirDensity(altitude);
 }
 
@@ -1854,6 +1938,21 @@ float Pm_MixtureEfficiency(const PMoveAircraft *a, const PMoveControls *controls
 /**
  * @see bg_flight.h
  */
+float Pm_Detonation(const PMoveAircraft *a, const PMoveControls *controls, float altitude) {
+
+  if (a->fullThrottleHeight <= 0.f) {
+    return 0.f;
+  }
+
+  const float lean = Pm_IdealMixture(a, altitude) - Pm_Mixture(a, controls, altitude);
+  const float load = Clampf((controls->throttle - PM_DETONATION_THROTTLE) / .4f, 0.f, 1.f);
+
+  return load * Clampf((lean - PM_DETONATION_MARGIN) / PM_DETONATION_RANGE, 0.f, 1.f);
+}
+
+/**
+ * @see bg_flight.h
+ */
 bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons) {
 
   if (buttons & BUTTON_ENGINE_OFF) {
@@ -1876,9 +1975,18 @@ bool Pm_EngineCatches(const PMoveAircraft *a, const PMoveControls *controls, flo
 float Pm_EngineOutput(const PMoveAircraft *a, const PMoveControls *controls, float altitude, float condition) {
 
   // an engine without a supercharger breathes thinner air as it climbs
-  const float altitudeFactor = Maxf(0.f, 1.13f * Pm_AirDensity(altitude) - .13f);
+  float altitudeFactor = Maxf(0.f, 1.13f * Pm_AirDensity(altitude) - .13f);
 
-  return condition * controls->throttle * Pm_MixtureEfficiency(a, controls, altitude) * altitudeFactor;
+  // an over-compressed one holds its power to its full-throttle height, and breathes thinner air
+  // above it
+  if (a->fullThrottleHeight > 0.f) {
+    const float height = Minf(altitude, a->fullThrottleHeight);
+    altitudeFactor = Maxf(0.f, 1.13f * Pm_AirDensity(altitude - height) - .13f);
+  }
+
+  const float detonation = 1.f - PM_DETONATION_POWER_LOSS * Pm_Detonation(a, controls, altitude);
+
+  return condition * controls->throttle * Pm_MixtureEfficiency(a, controls, altitude) * altitudeFactor * detonation;
 }
 
 /**

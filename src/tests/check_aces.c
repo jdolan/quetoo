@@ -2074,6 +2074,174 @@ START_TEST(check_Aces_AutoMixtureRuns) {
 } END_TEST
 
 /**
+ * @return The rate of climb, in metres per second, of the aircraft held at its best climbing speed
+ * at full throttle at the altitude, its mixture where the controls say it is, or the ideal for the
+ * altitude if `mixture` is negative.
+ */
+static float Test_ClimbAt(const PMoveAircraft *a, float altitude, float mixture) {
+
+  Test_Flight t;
+  Test_Launch(&t, Pm_AircraftIndex(a->name), a->climbSpeed, 0.f, altitude);
+  if (mixture >= 0.f) {
+    t.controls.mixture = mixture;
+  }
+
+  for (int32_t j = 0; j < 20 * 1000 / TEST_MSEC; j++) {
+    Test_HoldSpeed(&t, a->climbSpeed);
+    Test_Step(&t);
+  }
+
+  const float start = t.pm.s.origin.z;
+
+  for (int32_t j = 0; j < 10 * 1000 / TEST_MSEC; j++) {
+    Test_HoldSpeed(&t, a->climbSpeed);
+    Test_Step(&t);
+  }
+
+  return (t.pm.s.origin.z - start) / 10.f;
+}
+
+/**
+ * @brief The Fokker D.VIIF is its own aircraft in the D.VII's model directory, with a BMW IIIa that
+ * holds its power, and climbs much better, than the D.VII's Mercedes.
+ */
+START_TEST(check_Aces_FokkerD7F) {
+
+  const PMoveAircraft *d7 = Test_Aircraft("fokker-d7"), *d7f = Test_Aircraft("fokker-d7f");
+
+  ck_assert_str_eq(Pm_AircraftModel(d7f), "fokker-d7");
+  ck_assert_str_eq(Pm_AircraftModel(d7), "fokker-d7");
+  ck_assert_str_eq(d7f->title, "Fokker D.VIIF");
+  ck_assert_int_eq(d7f->faction, PM_FACTION_CENTRAL);
+  ck_assert(d7f->fullThrottleHeight > 2000.f && d7f->fullThrottleHeight < 2500.f);
+  ck_assert_msg(!d7f->autoMixture, "the D.VIIF's altitude throttle is the pilot's");
+
+  // the BMW IIIa climbs far better, at sea level and more so at altitude, and is a little faster
+  for (float altitude = 0.f; altitude <= 4000.f; altitude += 2000.f) {
+    const float climb = Test_ClimbAt(d7, altitude, -1.f), climbF = Test_ClimbAt(d7f, altitude, -1.f);
+    printf("fokker-d7f: climbs %.2f m/s at %.0f m, the D.VII %.2f m/s\n", climbF, altitude, climb);
+
+    ck_assert_float_gt(climbF, 1.7f * climb);
+  }
+
+  ck_assert_float_gt(d7f->maxSpeed, d7->maxSpeed);
+  ck_assert_float_gt(d7f->climbRate, 1.7f * d7->climbRate);
+  ck_assert_float_eq(d7f->wingArea, d7->wingArea);
+  ck_assert_float_eq(d7f->mass, d7->mass);
+} END_TEST
+
+/**
+ * @brief The BMW IIIa holds its power, set on its altitude throttle's ideal, from sea level to its
+ * full-throttle height, and falls off with the air's density above it, as any engine does; the
+ * Mercedes falls off from sea level.
+ */
+START_TEST(check_Aces_AltitudeThrottlePower) {
+
+  const PMoveAircraft *d7 = Test_Aircraft("fokker-d7"), *d7f = Test_Aircraft("fokker-d7f");
+
+  const PMoveControls sea = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7f, 0.f) };
+  const float standard = Pm_EngineOutput(d7f, &sea, 0.f, 1.f);
+  ck_assert_float_eq_tol(standard, 1.f, .0001f);
+
+  float previous = standard;
+  for (float altitude = 0.f; altitude <= 8000.f; altitude += 250.f) {
+    const PMoveControls controls = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7f, altitude) };
+    const float output = Pm_EngineOutput(d7f, &controls, altitude, 1.f);
+    const PMoveControls mercedes = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7, altitude) };
+
+    if (altitude <= 2000.f) {
+      ck_assert_msg(fabsf(output - standard) < .01f, "the D.VIIF's power is %.3f of its sea level's at %.0f m", output / standard, altitude);
+    } else {
+      ck_assert_msg(output <= previous + .0001f, "the D.VIIF's power rises at %.0f m", altitude);
+    }
+
+    // it breathes better than the Mercedes at every altitude, and is at no height worse
+    ck_assert_float_ge(output, Pm_EngineOutput(d7, &mercedes, altitude, 1.f) - .0001f);
+    previous = output;
+  }
+
+  const PMoveControls high = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7f, 6000.f) };
+  ck_assert_float_lt(Pm_EngineOutput(d7f, &high, 6000.f, 1.f), .7f);
+
+  const PMoveControls mercedes = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7, 2000.f) };
+  ck_assert_float_lt(Pm_EngineOutput(d7, &mercedes, 2000.f, 1.f), .85f);
+} END_TEST
+
+/**
+ * @brief The altitude throttle, on the mixture lever, opens a quarter of its travel in each quarter
+ * of the full-throttle height, and opened early it detonates, which costs the engine power, and
+ * wears it, whatever its ideal mixture says: the lever's ideal is correct for the height, and an
+ * ordinary engine never detonates.
+ */
+START_TEST(check_Aces_AltitudeThrottleDetonates) {
+
+  const PMoveAircraft *d7f = Test_Aircraft("fokker-d7f"), *camel = Test_Aircraft("sopwith-camel");
+  const float height = d7f->fullThrottleHeight;
+
+  // it opens a quarter more in each quarter of its height, to fully open there
+  const float closed = Pm_IdealMixture(d7f, 0.f), open = Pm_IdealMixture(d7f, height);
+  ck_assert_float_gt(closed, open);
+  for (int32_t i = 1; i <= 4; i++) {
+    ck_assert_float_eq_tol(Pm_IdealMixture(d7f, height * i / 4.f), closed - (closed - open) * i / 4.f, .001f);
+  }
+  ck_assert_float_eq_tol(Pm_IdealMixture(d7f, 2.f * height), open, .001f);
+
+  for (float altitude = 0.f; altitude <= 3000.f; altitude += 250.f) {
+
+    // set where it belongs, it never detonates
+    PMoveControls controls = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7f, altitude) };
+    ck_assert_float_eq(Pm_Detonation(d7f, &controls, altitude), 0.f);
+
+    // richer than it belongs, which is the valve closed too long, it is merely down on power
+    controls.mixture += .1f;
+    ck_assert_float_eq(Pm_Detonation(d7f, &controls, altitude), 0.f);
+  }
+
+  // fully open at sea level, it detonates at its worst, and loses half its power at once, besides
+  // what the lean mixture costs
+  const PMoveControls early = { .throttle = 1.f, .mixture = open };
+  const PMoveControls proper = { .throttle = 1.f, .mixture = closed };
+  ck_assert_float_eq_tol(Pm_Detonation(d7f, &early, 0.f), 1.f, .001f);
+  ck_assert_float_lt(Pm_EngineOutput(d7f, &early, 0.f, 1.f), .4f * Pm_EngineOutput(d7f, &proper, 0.f, 1.f));
+
+  // opened a little early it knocks a little, and not at all within the margin
+  PMoveControls little = { .throttle = 1.f, .mixture = closed - PM_ALTITUDE_THROTTLE_TRAVEL * .2f };
+  ck_assert_float_eq(Pm_Detonation(d7f, &little, 0.f), 0.f);
+  little.mixture = closed - PM_ALTITUDE_THROTTLE_TRAVEL * .5f;
+  ck_assert_float_gt(Pm_Detonation(d7f, &little, 0.f), 0.f);
+  ck_assert_float_lt(Pm_Detonation(d7f, &little, 0.f), 1.f);
+
+  // the engine does not knock at idle, nor at altitude, where the same lever is right
+  const PMoveControls idle = { .throttle = .1f, .mixture = open };
+  ck_assert_float_eq(Pm_Detonation(d7f, &idle, 0.f), 0.f);
+  ck_assert_float_eq(Pm_Detonation(d7f, &early, height), 0.f);
+
+  // an ordinary engine, too lean, runs poorly but does not detonate
+  const PMoveControls lean = { .throttle = 1.f, .mixture = Pm_IdealMixture(camel, 0.f) - .3f };
+  ck_assert_float_eq(Pm_Detonation(camel, &lean, 0.f), 0.f);
+} END_TEST
+
+/**
+ * @brief Flown, the D.VIIF's best altitude throttle climbs better than the lever opened too early or
+ * left closed, at 3000 m, and opened early it climbs worse than on its main throttle alone at sea
+ * level.
+ */
+START_TEST(check_Aces_AltitudeThrottleClimb) {
+
+  const PMoveAircraft *d7f = Test_Aircraft("fokker-d7f");
+
+  const float closed = Pm_IdealMixture(d7f, 0.f), open = Pm_IdealMixture(d7f, d7f->fullThrottleHeight);
+
+  const float proper = Test_ClimbAt(d7f, 0.f, closed), early = Test_ClimbAt(d7f, 0.f, open);
+  printf("fokker-d7f: climbs %.2f m/s at sea level, %.2f m/s with its altitude throttle open\n", proper, early);
+  ck_assert_float_gt(proper, early + 1.f);
+
+  const float right = Test_ClimbAt(d7f, 3000.f, open), shut = Test_ClimbAt(d7f, 3000.f, closed);
+  printf("fokker-d7f: climbs %.2f m/s at 3000 m open, %.2f m/s closed\n", right, shut);
+  ck_assert_float_gt(right, shut);
+} END_TEST
+
+/**
  * @return The engine's speed after it turns for the seconds at the airspeed, at full throttle, as
  * the game runs it, the pilot holding the buttons.
  */
@@ -3290,6 +3458,10 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_EngineCatches);
   tcase_add_test(tcase, check_Aces_AutoMixtureAircraft);
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
+  tcase_add_test(tcase, check_Aces_FokkerD7F);
+  tcase_add_test(tcase, check_Aces_AltitudeThrottlePower);
+  tcase_add_test(tcase, check_Aces_AltitudeThrottleDetonates);
+  tcase_add_test(tcase, check_Aces_AltitudeThrottleClimb);
   tcase_add_test(tcase, check_Aces_RollStep);
   tcase_add_test(tcase, check_Aces_AdverseYaw);
   tcase_add_test(tcase, check_Aces_DutchRoll);

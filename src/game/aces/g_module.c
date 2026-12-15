@@ -60,6 +60,13 @@
 #define G_OVERHEAT_WEAR .0002f
 
 /**
+ * @brief The wear, per second, that an engine takes detonating at its worst: an over-compressed
+ * engine whose altitude throttle is opened too low. Together with the lean mixture's wear, it kills
+ * the engine in about ten seconds at full throttle, and it costs its power at once.
+ */
+#define G_DETONATION_WEAR .05f
+
+/**
  * @brief The fuel each kind of engine burns, in litres per kilowatt hour.
  */
 #define G_INLINE_FUEL .42f
@@ -495,7 +502,7 @@ static float G_TemperatureEfficiency(const PMoveAircraft *a, float temperature) 
 /**
  * @brief Runs the aircraft's engine for the command: its speed, its temperature, its fuel, and the
  * wear that abuse does it. Overspeeding it in a dive, letting it overheat, working it hard while it
- * is cold, or running it too lean or too rich, each wears away the power it can deliver.
+ * is cold, or running it too lean or too rich, or detonating it, each wears away the power it can deliver.
  */
 static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float dt) {
 
@@ -568,6 +575,10 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
 
   if (rich > .15f) {
     wear += .05f * (rich - .15f);
+  }
+
+  if (running) {
+    wear += G_DETONATION_WEAR * Pm_Detonation(a, controls, altitude);
   }
 
   // a god's engine runs hot and loses power as any other, but never wears
