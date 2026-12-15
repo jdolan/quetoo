@@ -535,6 +535,14 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   s->fuelBurned = 0.f;
   s->power = 1.f;
   s->fire = false;
+
+  // one on an aerodrome stands with its engine stopped, and its pilot starts it; one in the air
+  // arrives with its engine running
+  if (G_Aerodrome(spawn->origin)) {
+    s->power = 0.f;
+    s->rpm = 0.f;
+  }
+
   s->arsonist = NULL;
   s->burns = 0.f;
   s->airframe = 1.f;

@@ -810,6 +810,10 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
     module.controls.mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
 
+    // one that stands on the field with its engine stopped has its magnetos off: the pilot switches
+    // them on, and opens the throttle a little, to start it, as one that arrives in the air need not
+    module.engineOff = cgi.client->frame.ps.stats[STAT_ENGINE_POWER] == 0;
+
     module.time = time;
   }
 
