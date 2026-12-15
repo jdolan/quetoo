@@ -433,6 +433,14 @@ static CGameEngineState engineStates[MAX_ENTITIES];
 #define CG_ENGINE_HEARD 500
 
 /**
+ * @brief How many times an engine that will not catch coughs, and the milliseconds between its
+ * coughs, each time the pilot tries it. It coughs again after the pilot sets the controls and tries
+ * again, by switching the magnetos off and on, or by moving them to where it will not catch.
+ */
+#define CG_ENGINE_COUGHS 4
+#define CG_ENGINE_COUGH_INTERVAL 450
+
+/**
  * @brief The model a falling bomb is drawn with, and its scale.
  */
 static const RenderModel *bombModel;
@@ -521,6 +529,13 @@ static struct {
   Vec3 seat;
   bool engineOff;
   InputButton blip;
+
+  /**
+   * @brief How many times, and when next, our engine coughs, as it will not catch.
+   */
+  int32_t coughs;
+  uint32_t cough;
+
   InputButton attack2, attack3;
 
   /**
@@ -869,6 +884,61 @@ static void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Ve
     .endColor = Vec3_One(),
     .flags = SPRITE_DARKEN,
   });
+}
+
+/**
+ * @return True if our engine's ignition is live, as the pilot has set it this instant, before the
+ * game's word of it arrives: its magnetos are on, and its blip switch, if it has one, is not held.
+ */
+static bool Cg_OwnIgnition(const PMoveAircraft *a) {
+
+  uint8_t buttons = 0;
+  if (module.engineOff) {
+    buttons |= BUTTON_ENGINE_OFF;
+  }
+  if (module.blip.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    buttons |= BUTTON_BLIP;
+  }
+
+  return Pm_Ignition(a, buttons);
+}
+
+/**
+ * @brief Coughs and puffs a dark smoke from our engine, as it will not catch, and tells the pilot
+ * why. The engine is stopped, its magnetos on and its tanks not dry, and the controls are not
+ * where it catches: its throttle closed, or its mixture hopeless. No recording of an engine that
+ * coughs and fails to catch is among the sounds, so it is silent.
+ */
+static void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+  const float altitude = cgi.client->predictedState.view.origin.z;
+
+  const bool stopped = ps->stats[STAT_ENGINE_POWER] <= 0 && ps->stats[STAT_ENGINE_HEALTH] > 0 && ps->inventory[AMMO_FUEL] > 0;
+
+  if (!stopped || !Cg_OwnIgnition(a) || Pm_EngineCatches(&module.controls, altitude)) {
+    module.coughs = 0;
+    module.cough = 0;
+    return;
+  }
+
+  const uint32_t now = cgi.client->unclampedTime;
+  if (module.coughs >= CG_ENGINE_COUGHS || now < module.cough) {
+    return;
+  }
+
+  if (module.coughs == 0) {
+    PMoveControls open = module.controls;
+    open.throttle = 1.f;
+    cgi.Print("The engine will not catch: %s\n", Pm_EngineCatches(&open, altitude) ? "open the throttle" : "set the mixture");
+  }
+
+  module.coughs++;
+  module.cough = now + CG_ENGINE_COUGH_INTERVAL;
+
+  for (int32_t i = 0; i < 3; i++) {
+    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);
+  }
 }
 
 /**
@@ -1923,6 +1993,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   // damage smoke is left
   const bool own = e.effects & EF_SELF;
   const float distance = Vec3_Distance(e.origin, cgi.view->origin);
+  const bool flying = ent == cgi.client->entity && Cg_IsFlying();
   const bool firing = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT;
   const bool running = firing && rpm > 0.f;
 
@@ -1948,6 +2019,10 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
     if (smoke || steam) {
       Cg_EngineTrail(ent, engine, smoke, steam);
+    }
+
+    if (flying && !sounded) {
+      Cg_EngineSputter(a, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
     }
 
     if (exhaust) {

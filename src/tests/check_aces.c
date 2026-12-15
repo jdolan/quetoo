@@ -1556,6 +1556,37 @@ START_TEST(check_Aces_Blip) {
 } END_TEST
 
 /**
+ * @brief A stopped engine catches with some throttle and a mixture near the ideal, at every altitude,
+ * and not with its throttle closed, or its mixture so lean or rich that it will not light, though the
+ * engine fires on a mixture further from the ideal than it starts on. The automatic mixture always
+ * catches.
+ */
+START_TEST(check_Aces_EngineCatches) {
+
+  for (float altitude = 0.f; altitude <= 4000.f; altitude += 500.f) {
+    const float ideal = Pm_IdealMixture(altitude);
+
+    PMoveControls controls = { .throttle = .5f, .mixture = ideal };
+    ck_assert_msg(Pm_EngineCatches(&controls, altitude), "does not catch at %.0f m on the ideal mixture", altitude);
+
+    controls.throttle = 0.f;
+    ck_assert_msg(!Pm_EngineCatches(&controls, altitude), "catches at %.0f m with its throttle closed", altitude);
+
+    controls.throttle = .5f;
+    controls.mixture = ideal - .34f;
+    ck_assert_msg(!Pm_EngineCatches(&controls, altitude), "catches at %.0f m too lean", altitude);
+    ck_assert_msg(Pm_MixtureEfficiency(controls.mixture, altitude) > 0.f, "a mixture too lean to start on is not one it runs on at %.0f m", altitude);
+
+    controls.mixture = ideal - .3f;
+    ck_assert_msg(Pm_EngineCatches(&controls, altitude), "does not catch at %.0f m on a mixture a little lean", altitude);
+
+    controls.mixture = ideal + .39f;
+    ck_assert_msg(!Pm_EngineCatches(&controls, altitude), "catches at %.0f m too rich", altitude);
+    ck_assert_msg(Pm_MixtureEfficiency(controls.mixture, altitude) > 0.f, "a mixture too rich to start on is not one it runs on at %.0f m", altitude);
+  }
+} END_TEST
+
+/**
  * @return The engine's speed after it turns for the seconds at the airspeed, at full throttle, as
  * the game runs it, the pilot holding the buttons.
  */
@@ -2751,6 +2782,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_set_timeout(tcase, 60);
 
   tcase_add_test(tcase, check_Aces_Controls);
+  tcase_add_test(tcase, check_Aces_EngineCatches);
   tcase_add_test(tcase, check_Aces_RollStep);
   tcase_add_test(tcase, check_Aces_AdverseYaw);
   tcase_add_test(tcase, check_Aces_DutchRoll);

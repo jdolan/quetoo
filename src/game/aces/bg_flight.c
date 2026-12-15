@@ -43,6 +43,16 @@
 #define PM_RPM_WINDMILL .3f
 
 /**
+ * @brief The least throttle, from 0 to 1, with which a stopped engine catches, and the least
+ * efficiency of its mixture, from 0 to 1. A pilot starting an engine opens the throttle a crack, a
+ * tenth or so, and sets the mixture near what the air asks for: a closed throttle passes no charge,
+ * and a mixture off the ideal by a third of its travel is too lean or too rich to light, though an
+ * engine already firing runs on it a little further. The automatic mixture is always the ideal.
+ */
+#define PM_START_THROTTLE .1f
+#define PM_START_MIXTURE .6f
+
+/**
  * @brief The engine's friction and compression, as a fraction of its rated torque. The Pup's Le
  * Rhone, its ignition cut on the ground, ran down from 530 to 300 rpm in 2 s, by the swish of its
  * propeller's blades: its inertia, against its propeller's drag, leaves this much to friction.
@@ -1810,6 +1820,13 @@ bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons) {
   }
 
   return !(aircraft->engine == PM_ENGINE_ROTARY && (buttons & BUTTON_BLIP));
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_EngineCatches(const PMoveControls *controls, float altitude) {
+  return controls->throttle >= PM_START_THROTTLE && Pm_MixtureEfficiency(controls->mixture, altitude) >= PM_START_MIXTURE;
 }
 
 /**

@@ -676,6 +676,14 @@ float Pm_MixtureEfficiency(float mixture, float altitude);
 bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons);
 
 /**
+ * @return True if the controls would catch an engine that has stopped, or is only windmilling: some
+ * throttle is open, and the mixture is one the engine can fire on, which is a narrower range than
+ * the one it holds firing on. An engine that fires already keeps firing for as long as the mixture
+ * has any efficiency at all, however little throttle it has.
+ */
+bool Pm_EngineCatches(const PMoveControls *controls, float altitude);
+
+/**
  * @return The fraction of its rated power that the engine delivers to the propeller, by its
  * condition, from `STAT_ENGINE_POWER`, the throttle, the mixture and the altitude.
  */
