@@ -262,17 +262,19 @@ static PMoveAircraft aircraft[] = {
     .numHitBoxes = 8,
   },
   {
-    // Albatros B.II, Mercedes D.II, 89 kW (120 hp); unarmed, its pilot in front, as its model
-    // has him
+    // Albatros B.II, Mercedes D.II, 89 kW (120 hp); no gun, its pilot in front, as its model has
+    // him, and its observer behind with a few light bombs, which he dropped over the side
     .name = "albatros-b2",
     .autoMixture = true,
     .title = "Albatros B.II",
     .faction = PM_FACTION_CENTRAL,
-    // Empty 815 kg: its loaded mass less its crew, fuel, bullets and bombs.
+    // Empty 735 kg: its loaded mass less its crew, fuel, bullets and bombs (published: 723 kg empty).
+    // Bombs: eight 10 kg Carbonit bombs (an estimate for the type), within its published loaded mass.
     .mass = 1071.f,
-    .emptyMass = 815.f,
+    .emptyMass = 735.f,
     .crew = 2,
     .bullets = 500,
+    .bombMass = 10.f,
     .wingArea = 41.9f,
     .bounds = { { { -3.8f, -3.8f, -1.54f } }, { { 3.8f, 3.8f, 1.54f } } },
     .engine = PM_ENGINE_INLINE,
@@ -298,7 +300,7 @@ static PMoveAircraft aircraft[] = {
     .propellers = { { "propeller", { { 3.745f, 0.f, .213f } }, 1.f, 1.328f } },
     .numPropellers = 1,
     .numGuns = 0,
-    .maxBombs = 0,
+    .maxBombs = 8,
     .hitBoxes = {
       { { { 1.586f, -.32f, -.146f } }, { { 2.286f, .32f, .958f } } },
       { { { 2.55f, -.463f, -.377f } }, { { 3.714f, .463f, .899f } } },
