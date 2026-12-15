@@ -2804,8 +2804,15 @@ static void G_ScorePoints(GameClient *cl, int32_t points) {
  */
 static void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 
-  if (!killer || !killer->client || killer->client == cl || G_OnSameTeam(killer->client, cl)) {
+  if (!killer || !killer->client || killer->client == cl) {
     previous.ClientScoreKill(cl, killer, mod);
+    return;
+  }
+
+  // downing one of their own side costs the pilot a kill's worth, and their side with them
+  if (G_OnSameTeam(killer->client, cl)) {
+    killer->client->persistent.frags--;
+    G_ScorePoints(killer->client, -G_KILL_POINTS);
     return;
   }
 
