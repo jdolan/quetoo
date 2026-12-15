@@ -2652,7 +2652,16 @@ static void G_Wreck_Burnout(GameEntity *ent) {
 static void G_Wreck_Crash(GameEntity *ent) {
 
   ent->velocity = Vec3_Zero();
-  ent->s.effects = (ent->s.effects & ~EF_ENGINE_SMOKE) | EF_ENGINE_FIRE;
+
+  // its engine stops where it struck, and burns: its propeller no longer turns, nor is it heard,
+  // over the respawn menu its pilot watches it from
+  ent->s.effects = (ent->s.effects & ~(EF_ENGINE_SMOKE | EF_ENGINE_STATE)) | EF_ENGINE_FIRE | EF_ENGINE_OUT;
+
+  PMoveControls controls;
+  float rpm;
+  int32_t lost;
+  Pm_UnpackAircraftData(ent->s.data, &controls, &rpm, &lost);
+  ent->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, 0.f, lost);
 
   G_AircraftCrash(ent->s.origin, ent->s.number);
 
