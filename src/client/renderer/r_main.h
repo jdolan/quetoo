@@ -34,6 +34,7 @@ extern Cvar *r_caustics;
 extern Cvar *r_fog;
 extern Cvar *r_fogNear;
 extern Cvar *r_fogFar;
+extern Cvar *r_horizonDistance;
 extern Cvar *r_framebufferScale;
 extern Cvar *r_fullscreen;
 extern Cvar *r_gpuDriver;
@@ -327,9 +328,12 @@ typedef struct {
     int32_t numDirectionalLights;
 
     /**
-     * @brief Pads the directional lights to std140's 16 byte alignment for structs.
+     * @brief The distances from the eye at which the world begins to fade into the sky toward the
+     * horizon, and at which it is lost in it, or 0 for no horizon. It sits with the fog in spirit,
+     * but here in the padding that std140 leaves to align the directional lights to 16 bytes, so
+     * that no other uniform moves.
      */
-    int32_t directionalLightsPadding[2];
+    Vec2 fogHorizon;
 
     /**
      * @brief The directional lights.

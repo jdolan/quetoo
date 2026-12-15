@@ -2474,6 +2474,12 @@ typedef struct RenderView {
   float fogEdge;
 
   /**
+   * @brief The distances, in units, from the eye at which the world begins to fade into the sky
+   * behind it toward the horizon, and at which it is lost in it, or 0 for none.
+   */
+  Vec2 fogHorizon;
+
+  /**
    * @brief The entities to render for the current frame.
    */
   RenderEntity entities[MAX_VIEW_ENTITIES];

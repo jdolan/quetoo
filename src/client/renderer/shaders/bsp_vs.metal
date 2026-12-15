@@ -202,6 +202,7 @@ struct uniformsBlock
     int wireframe;
     int drawVoxels;
     int numDirectionalLights;
+    float2 fogHorizon;
     DirectionalLight directionalLights[2];
 };
 

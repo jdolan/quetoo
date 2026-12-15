@@ -53,6 +53,7 @@ Cvar *r_caustics;
 Cvar *r_fog;
 Cvar *r_fogNear;
 Cvar *r_fogFar;
+Cvar *r_horizonDistance;
 Cvar *r_framebufferScale;
 Cvar *r_fullscreen;
 Cvar *r_gpuDriver;
@@ -209,7 +210,16 @@ void R_UpdateUniforms(const RenderView *view) {
     const float fogFar = r_fogFar->value < 0.f ? view->fogFar : r_fogFar->value;
     const bool distanceFog = view->fogFar > view->fogNear && fogFar > fogNear;
     const bool edgeFog = view->fogEdge > 0.f && renderModels.world;
-    const bool fog = distanceFog || edgeFog;
+
+    // the map's horizon, which the cvar may bring nearer or push farther, its near distance in
+    // proportion, or remove. A map without one gets none: its sky was not chosen to meet the land
+    Vec2 horizon = view->fogHorizon;
+    if (horizon.y > horizon.x && r_horizonDistance->value >= 0.f) {
+      horizon = Vec2_Scale(horizon, r_horizonDistance->value / horizon.y);
+    }
+    const bool horizonFog = horizon.y > horizon.x;
+
+    const bool fog = distanceFog || edgeFog || horizonFog;
     out->fogColor = Vec3_ToVec4(view->fogColor, fog ? Clampf01(r_fog->value) : 0.f);
 
     // without distance fog, push its ramp beyond anything that can be seen
@@ -222,6 +232,7 @@ void R_UpdateUniforms(const RenderView *view) {
       ? MakeVec4(renderModels.world->bounds.mins.x, renderModels.world->bounds.mins.y,
                  renderModels.world->bounds.maxs.x, renderModels.world->bounds.maxs.y)
       : Vec4_Zero();
+    out->fogHorizon = horizonFog ? horizon : Vec2_Zero();
     out->modulate = r_modulate->value;
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;
@@ -592,6 +603,7 @@ static void R_InitLocal(void) {
   r_fog = Cvar_Add("r_fog", "1", CVAR_ARCHIVE, "Scales the density of the map's fog, from 0 for none to 1 for as the map sets it.");
   r_fogNear = Cvar_Add("r_fogNear", "-1", 0, "Overrides the distance at which the map's fog begins, unless negative.");
   r_fogFar = Cvar_Add("r_fogFar", "-1", 0, "Overrides the distance at which the map's fog hides everything, unless negative.");
+  r_horizonDistance = Cvar_Add("r_horizonDistance", "-1", CVAR_ARCHIVE, "Overrides the distance at which a map's horizon, its fog_horizon, hides the land in the sky, unless negative, and moves the distance at which the land begins to fade with it, in proportion. 0 removes the horizon. A map without one has none.");
   r_framebufferScale = Cvar_Add("r_framebufferScale", "1", CVAR_ARCHIVE, "Controls the render scale of 3D elements.");
   r_fullscreen = Cvar_Add("r_fullscreen", "1", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls fullscreen mode. 1 = borderless, 2 = exclusive.");
   r_gpuDriver = Cvar_Add("r_gpuDriver", "", CVAR_NO_SET, "Forces the SDL_gpu backend driver: \"vulkan\", \"direct3d12\" or \"metal\". Empty lets SDL choose. Set via +set at the command line.");

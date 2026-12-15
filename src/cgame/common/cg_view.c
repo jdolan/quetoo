@@ -590,8 +590,9 @@ static void Cg_UpdateAmbient(void) {
 
 /**
  * @brief Updates the view's fog from the worldspawn entity definition: `fog_color`, `fog_near`
- * and `fog_far`, `fog_haze`, the elevation in degrees to which it hazes the sky, 8 if unset, and
- * `fog_edge`, the distance over which the world fades into the sky at its horizontal bounds.
+ * and `fog_far`, `fog_haze`, the elevation in degrees to which it hazes the sky, 8 if unset,
+ * `fog_edge`, the distance over which the world fades into the sky at its horizontal bounds, and
+ * `fog_horizon`, the distances from the eye at which it begins to fade into the sky and is lost.
  */
 static void Cg_UpdateFog(void) {
 
@@ -601,12 +602,22 @@ static void Cg_UpdateFog(void) {
 
   const Entity *color = cgi.EntityValue(worldspawn, "fog_color");
   const Entity *haze = cgi.EntityValue(worldspawn, "fog_haze");
+  const Entity *horizon = cgi.EntityValue(worldspawn, "fog_horizon");
 
   cgi.view->fogColor = (color->parsed & ENTITY_VEC3) ? color->vec3 : Vec3_One();
   cgi.view->fogNear = cgi.EntityValue(worldspawn, "fog_near")->value;
   cgi.view->fogFar = cgi.EntityValue(worldspawn, "fog_far")->value;
   cgi.view->fogHaze = (haze->parsed & ENTITY_FLOAT) ? haze->value : 8.f;
   cgi.view->fogEdge = Maxf(0.f, cgi.EntityValue(worldspawn, "fog_edge")->value);
+
+  // the horizon wants both of its distances, the far beyond the near: a lone one says too little
+  // to guess the other from, and hazing from the eye itself would fog the pilot's own aircraft
+  const float horizonNear = Maxf(0.f, horizon->vec2.x);
+  if ((horizon->parsed & ENTITY_VEC2) && horizon->vec2.y > horizonNear) {
+    cgi.view->fogHorizon = MakeVec2(horizonNear, horizon->vec2.y);
+  } else {
+    cgi.view->fogHorizon = Vec2_Zero();
+  }
 }
 
 /**

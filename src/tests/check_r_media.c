@@ -261,31 +261,59 @@ START_TEST(check_R_QualityBudgets) {
   ck_assert_int_eq(444, offsetof(struct RenderUniformBlock, parallaxShadowSamples));
   ck_assert_int_eq(448, offsetof(struct RenderUniformBlock, parallaxRefineSteps));
   ck_assert_int_eq(468, offsetof(struct RenderUniformBlock, numDirectionalLights));
+  ck_assert_int_eq(472, offsetof(struct RenderUniformBlock, fogHorizon));
   ck_assert_int_eq(480, offsetof(struct RenderUniformBlock, directionalLights));
   ck_assert_int_eq(304, sizeof(RenderDirectionalLightUniform));
 } END_TEST
 
-START_TEST(check_R_QualityUniforms) {
-  Cvar **variables[] = {
-    &r_ambient, &r_modulate, &r_saturation, &r_caustics, &r_ambientOcclusion,
-    &r_lightingDistance, &r_drawWireframe, &r_parallaxShadow, &r_shadowQuality,
-    &r_parallaxQuality, &r_parallaxShadowQuality, &r_parallax, &r_alphaTest,
-    &r_roughness, &r_hardness, &r_specularity, &r_fog, &r_fogNear, &r_fogFar,
-  };
-  Cvar *previous[lengthof(variables)];
-  Cvar values[lengthof(variables)];
-  for (size_t i = 0; i < lengthof(variables); i++) {
-    previous[i] = *variables[i];
-    values[i] = (Cvar) { .integer = 1, .value = 1.f };
-    *variables[i] = &values[i];
+/**
+ * @brief The cvars that R_UpdateUniforms and R_MaterialUniforms read, none of which a test
+ * registers, and the values that stand in for them.
+ */
+static Cvar **uniformVariables[] = {
+  &r_ambient, &r_modulate, &r_saturation, &r_caustics, &r_ambientOcclusion,
+  &r_lightingDistance, &r_drawWireframe, &r_parallaxShadow, &r_shadowQuality,
+  &r_parallaxQuality, &r_parallaxShadowQuality, &r_parallax, &r_alphaTest,
+  &r_roughness, &r_hardness, &r_specularity, &r_fog, &r_fogNear, &r_fogFar,
+  &r_horizonDistance,
+};
+static Cvar *previousUniformVariables[lengthof(uniformVariables)];
+static Cvar uniformValues[lengthof(uniformVariables)];
+
+/**
+ * @brief Stands in a value of 1 for each of the uniforms' cvars, and fills a view to update them
+ * from, which needs no world.
+ */
+static void Test_StubUniforms(RenderView *view) {
+
+  for (size_t i = 0; i < lengthof(uniformVariables); i++) {
+    previousUniformVariables[i] = *uniformVariables[i];
+    uniformValues[i] = (Cvar) { .integer = 1, .value = 1.f };
+    *uniformVariables[i] = &uniformValues[i];
   }
 
+  memset(view, 0, sizeof(*view));
+
+  view->type = VIEW_PLAYER_MODEL;
+  view->viewport = (Vec4i) { .z = 1920, .w = 1080 };
+  view->fov = MakeVec2(45.f, 35.f);
+  view->forward = MakeVec3(1.f, 0.f, 0.f);
+  view->up = MakeVec3(0.f, 0.f, 1.f);
+}
+
+/**
+ * @brief Restores the uniforms' cvars that Test_StubUniforms stood in for.
+ */
+static void Test_RestoreUniforms(void) {
+
+  for (size_t i = 0; i < lengthof(uniformVariables); i++) {
+    *uniformVariables[i] = previousUniformVariables[i];
+  }
+}
+
+START_TEST(check_R_QualityUniforms) {
   static RenderView view;
-  view.type = VIEW_PLAYER_MODEL;
-  view.viewport = (Vec4i) { .z = 1920, .w = 1080 };
-  view.fov = MakeVec2(45.f, 35.f);
-  view.forward = MakeVec3(1.f, 0.f, 0.f);
-  view.up = MakeVec3(0.f, 0.f, 1.f);
+  Test_StubUniforms(&view);
 
   Material def = { .parallax = 8.f };
   const RenderMaterial material = { .def = &def };
@@ -310,9 +338,55 @@ START_TEST(check_R_QualityUniforms) {
     ck_assert_float_eq(0.f, uniforms.parallax);
   }
 
-  for (size_t i = 0; i < lengthof(variables); i++) {
-    *variables[i] = previous[i];
-  }
+  Test_RestoreUniforms();
+} END_TEST
+
+START_TEST(check_R_HorizonUniforms) {
+  static RenderView view;
+  Test_StubUniforms(&view);
+
+  // a map without a horizon has none, whatever the cvar asks, and so no fog at all
+  r_horizonDistance->value = 16384.f;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(0.f, renderUniforms.block.fogHorizon.x);
+  ck_assert_float_eq(0.f, renderUniforms.block.fogHorizon.y);
+  ck_assert_float_eq(0.f, renderUniforms.block.fogColor.w);
+
+  view.fogHorizon = MakeVec2(4096.f, 8192.f);
+
+  // negative, the map's own; a horizon alone is fog, so the fog takes its density
+  r_horizonDistance->value = -1.f;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(4096.f, renderUniforms.block.fogHorizon.x);
+  ck_assert_float_eq(8192.f, renderUniforms.block.fogHorizon.y);
+  ck_assert_float_eq(1.f, renderUniforms.block.fogColor.w);
+
+  // overridden, the near distance moves with the far one, in proportion
+  r_horizonDistance->value = 16384.f;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(8192.f, renderUniforms.block.fogHorizon.x);
+  ck_assert_float_eq(16384.f, renderUniforms.block.fogHorizon.y);
+
+  r_horizonDistance->value = 2048.f;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(1024.f, renderUniforms.block.fogHorizon.x);
+  ck_assert_float_eq(2048.f, renderUniforms.block.fogHorizon.y);
+
+  // 0, none
+  r_horizonDistance->value = 0.f;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(0.f, renderUniforms.block.fogHorizon.x);
+  ck_assert_float_eq(0.f, renderUniforms.block.fogHorizon.y);
+  ck_assert_float_eq(0.f, renderUniforms.block.fogColor.w);
+
+  // r_fog thins the horizon as it does the rest of the fog
+  r_horizonDistance->value = -1.f;
+  r_fog->value = .5f;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(8192.f, renderUniforms.block.fogHorizon.y);
+  ck_assert_float_eq(.5f, renderUniforms.block.fogColor.w);
+
+  Test_RestoreUniforms();
 } END_TEST
 
 START_TEST(check_R_SubviewResolutions) {
@@ -371,6 +445,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_R_ModelConfig);
   tcase_add_test(tcase, check_R_QualityBudgets);
   tcase_add_test(tcase, check_R_QualityUniforms);
+  tcase_add_test(tcase, check_R_HorizonUniforms);
   tcase_add_test(tcase, check_R_SubviewResolutions);
 
   Suite *suite = suite_create("check_r_media");

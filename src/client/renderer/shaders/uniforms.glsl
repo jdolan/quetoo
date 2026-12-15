@@ -258,6 +258,14 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
   int numDirectionalLights;
 
   /**
+   * @brief The distances from the eye at which the world begins to fade into the sky toward the
+   * horizon, and at which it is lost in it, or 0 for no horizon. It sits with the fog in spirit,
+   * but here in the padding that the directional lights' alignment leaves, so that no other
+   * uniform moves.
+   */
+  vec2 fogHorizon;
+
+  /**
    * @brief The directional lights.
    */
   DirectionalLight directionalLights[MAX_DIRECTIONAL_LIGHTS];
@@ -270,7 +278,7 @@ vec3 viewOrigin(void) {
   return -(transpose(mat3(view)) * view[3].xyz);
 }
 
-#define HORIZON_SAMPLES 16
+#define EDGE_SAMPLES 16
 
 /**
  * @return How much of the sky covers a point near the world's edge, from 0 to 1. The sky thickens
@@ -278,27 +286,63 @@ vec3 viewOrigin(void) {
  * of sight through it, measured across the ground, so that what is near the eye stays clear
  * wherever it is, as does the ground below it, while the world's edge fades into the sky from
  * anywhere. Crossing the whole band leaves 5% of what lies beyond it.
+ * @param eye The eye, in world space.
  * @param position The point, in world space.
  */
-float horizonFactor(in vec3 position) {
+float edgeFactor(in vec3 eye, in vec3 position) {
 
   if (fogParams.w <= 0.0) {
     return 0.0;
   }
 
-  const vec2 eye = viewOrigin().xy;
-
   float density = 0.0;
-  for (int i = 0; i < HORIZON_SAMPLES; i++) {
-    const vec2 p = mix(eye, position.xy, (float(i) + 0.5) / float(HORIZON_SAMPLES));
+  for (int i = 0; i < EDGE_SAMPLES; i++) {
+    const vec2 p = mix(eye.xy, position.xy, (float(i) + 0.5) / float(EDGE_SAMPLES));
     const vec2 inside = min(p - fogBounds.xy, fogBounds.zw - p);
     density += 1.0 - smoothstep(0.0, fogParams.w, min(inside.x, inside.y));
   }
 
   // the density averages one half across the band, so that crossing it is an optical depth of 3
-  const float depth = 6.0 * density / float(HORIZON_SAMPLES) * distance(eye, position.xy) / fogParams.w;
+  const float depth = 6.0 * density / float(EDGE_SAMPLES) * distance(eye.xy, position.xy) / fogParams.w;
 
-  return fogColor.a * (1.0 - exp(-depth));
+  return 1.0 - exp(-depth);
+}
+
+/**
+ * @return How much of the sky covers a point by its distance from the eye, from 0 to 1: none
+ * nearer than fog_horizon's first distance, and all of it beyond its second. It is measured from
+ * the eye, not the world's bounds, so that the land is lost in the sky toward the horizon from
+ * anywhere, however large the world is, and a world's edge is hidden from where it is far off.
+ * @param eye The eye, in world space.
+ * @param position The point, in world space.
+ */
+float distanceFactor(in vec3 eye, in vec3 position) {
+
+  if (fogHorizon.y <= 0.0) {
+    return 0.0;
+  }
+
+  return smoothstep(fogHorizon.x, max(fogHorizon.y, fogHorizon.x + 1.0), distance(eye, position));
+}
+
+/**
+ * @return How much of the sky covers a point, from 0 to 1, which the world then takes the sky's
+ * color for, or fades out by: the greater of the sky at the horizon and at the world's edges.
+ * Near a wall the edge may hide what the horizon has not yet, and far off the horizon hides what
+ * no edge is near. They are one haze reckoned two ways, not two hazes, so the stronger is taken:
+ * their sum would thicken it where they overlap, and show the band at the edge as a step in it.
+ * @param position The point, in world space.
+ */
+float horizonFactor(in vec3 position) {
+
+  // most of Quetoo's maps have no fog of any kind, and need not find the eye to learn so
+  if (fogColor.a <= 0.0) {
+    return 0.0;
+  }
+
+  const vec3 eye = viewOrigin();
+
+  return fogColor.a * max(distanceFactor(eye, position), edgeFactor(eye, position));
 }
 
 /**
