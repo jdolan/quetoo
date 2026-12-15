@@ -483,6 +483,11 @@ typedef struct {
    * @brief Whether whatever occupies the spawn is telefragged.
    */
   bool killBox;
+
+  /**
+   * @brief Whether the client appears as through a teleporter, with its effect and its sound.
+   */
+  bool teleport;
 } GameClientSpawn;
 
 /**

@@ -505,11 +505,14 @@ static void G_WriteAircraftStats(GameClient *cl) {
 
 /**
  * @brief An aircraft enters the world whole, its engine warm, and its tanks full, where its pilot
- * chose to spawn, and one that they may fly.
+ * chose to spawn, and one that they may fly. It is there, as an aircraft is on the field or in the
+ * air: no teleporter's flash and hum bring it.
  */
 static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 
   previous.PrepareSpawn(cl, spawn);
+
+  spawn->teleport = false;
 
   G_SpawnChoice(cl, spawn);
 

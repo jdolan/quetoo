@@ -1600,6 +1600,7 @@ static void G_ClientRespawn_(GameClient *cl) {
     .angles = spawn->s.angles,
     .clipMask = cl->ai ? CONTENTS_MASK_CLIP_MONSTER : CONTENTS_MASK_CLIP_PLAYER,
     .killBox = true,
+    .teleport = true,
   };
 
   G_PrepareSpawn(cl, &place);
@@ -1659,16 +1660,19 @@ static void G_ClientRespawn_(GameClient *cl) {
     ent->bounds = G_PlayerBounds();
 
     ent->s.model1 = MODEL_CLIENT;
-    ent->s.event = EV_CLIENT_TELEPORT;
 
-    const int32_t teleportSound = gameLevel.items == ITEMS_QUAKE
-      ? gameMedia.sounds.quakeTeleport[RandomRangei(0, 5)]
-      : gameMedia.sounds.teleport;
+    if (place.teleport) {
+      ent->s.event = EV_CLIENT_TELEPORT;
 
-    G_MulticastSound(&(const GamePlaySound) {
-      .index = teleportSound,
-      .origin = &ent->s.origin,
-    }, MULTICAST_PHS);
+      const int32_t teleportSound = gameLevel.items == ITEMS_QUAKE
+        ? gameMedia.sounds.quakeTeleport[RandomRangei(0, 5)]
+        : gameMedia.sounds.teleport;
+
+      G_MulticastSound(&(const GamePlaySound) {
+        .index = teleportSound,
+        .origin = &ent->s.origin,
+      }, MULTICAST_PHS);
+    }
 
     G_SetAnimation(cl, ANIM_TORSO_STAND1, true);
     G_SetAnimation(cl, ANIM_LEGS_JUMP1, true);
