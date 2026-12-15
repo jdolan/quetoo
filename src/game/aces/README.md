@@ -146,7 +146,11 @@ scripts in `scripts/aces`:
 - **Converters** turn a source model into Quetoo's OBJ convention: `ac2obj.py` (FlightGear AC3D),
   `xp2obj.py` (X-Plane OBJ8), `fbx2obj.py` and `blend2obj.py`.
 - `acparts.py` lifts the control surfaces out of an airframe into parts of their own, with the
-  `parts.cfg` that says how each turns.
+  `parts.cfg` that says how each turns. `acwheels.py` does the same for the main wheels, one
+  model for all of an axle's, whose block of `parts.cfg` has `"driver" "wheels"`, the `pivot` and
+  `axis` of the axle (which points toward the left wing) and the tyre's `radius` in metres, and no
+  `table`: the client game turns them by the distance the aircraft rolls on the ground over that
+  radius.
 - `pilots.py` seats a pilot figure in each aircraft.
 - `acsurfaces.py` makes an aircraft's normal and specular maps, part by part, from a recipe in
   `scripts/aces/surfaces`. `acsurfaces.py labels` draws the overlay to check a recipe by eye.

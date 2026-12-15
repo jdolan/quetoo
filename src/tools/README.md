@@ -490,7 +490,8 @@ Control surfaces are the parts of the aircraft's `parts.cfg`, turned about their
 client game turns them. `K`/`I` work the elevator (stick aft and forward), `L`/`J` the ailerons
 (stick right and left) and `.`/`,` the rudder, a quarter of its travel at a time; `C` centres them.
 `--deflect elevator=1,aileron=-1,rudder=.5` sets them, each from -1 to 1, which is how to take a
-`--screenshot` of a surface at full travel. A `--screenshot` renders into a hidden window.
+`--screenshot` of a surface at full travel. A `--screenshot` renders into a hidden window. The
+wheels, which the game turns by the distance an aircraft rolls on the ground, are drawn at rest.
 
 ## objfu
 

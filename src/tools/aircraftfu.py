@@ -9,7 +9,8 @@ aircraft's `model.cfg`. Propellers are drawn at rest.
 Its control surfaces are the parts of its `parts.cfg`, turned about their hinges as `Cg_PartPose`
 turns them, by an elevator, aileron and rudder deflection that the keys work (K and I, L and J,
 . and ,) or `--deflect elevator=1,aileron=-1,rudder=.5` sets, each from -1 to 1: an elevator of 1
-is the stick aft, an aileron of 1 the stick right, and a rudder of 1 the right pedal.
+is the stick aft, an aileron of 1 the stick right, and a rudder of 1 the right pedal. Its wheels, a
+part of the same file, are drawn at rest.
 
 Everything but the viewer itself is plain Python, so the tests need neither pygame nor OpenGL.
 """
@@ -265,6 +266,9 @@ def select_aircraft(table, patterns):
 
 DRIVERS = ("elevator", "aileron", "rudder")
 
+# The wheels are a part too, which no control turns but the ground: they stand still here, as the propellers do.
+WHEELS = "wheels"
+
 
 @dataclass
 class Part:
@@ -272,10 +276,11 @@ class Part:
   driver: str
   pivot: tuple
   axis: tuple
-  table: list  # (deflection, degrees), rising
+  table: list  # (deflection, degrees), rising; empty for the wheels
   model: str = ""
   parent: int = -1
   fixed: bool = False  # stays on when its control is shot away, as a warping wing
+  radius: float = 0.0  # of the wheels' tyres, in metres; the wheels have a radius and no table
 
 
 def parse_parts(text):
@@ -315,30 +320,46 @@ def parse_parts(text):
         fail(number, f"{key} has no value")
       number, value = tokens[i]
       i += 1
-      if key not in ("part", "model", "driver", "pivot", "axis", "table", "parent", "fixed"):
+      if key not in ("part", "model", "driver", "pivot", "axis", "table", "parent", "fixed", "radius"):
         fail(number, f"unknown key {key}")
       fields[key] = (number, value)
     if not closed:
       fail(tokens[-1][0], "a block that is not closed")
-    missing = [k for k in ("part", "driver", "pivot", "axis", "table") if k not in fields]
+    wheels = fields.get("driver", (0, ""))[1] == WHEELS
+    missing = [k for k in ("part", "driver", "pivot", "axis") + (() if wheels else ("table",)) if k not in fields]
     if missing:
       fail(number, f"part {fields.get('part', (0, '?'))[1]} lacks its {', '.join(missing)}")
     name = fields["part"][1]
     if any(p.name == name for p in parts):
       fail(fields["part"][0], f"part {name} is given twice")
     driver = fields["driver"][1]
-    if driver not in DRIVERS:
+    if driver not in DRIVERS and not wheels:
       fail(fields["driver"][0], f"unknown driver {driver}")
     axis = numbers(*fields["axis"], 3, "axis")
     length = math.sqrt(sum(x * x for x in axis))
     if length < 1e-6:
       fail(fields["axis"][0], f"axis is all zero: {fields['axis'][1]}")
-    flat = numbers(*fields["table"], 0, "table")
-    if len(flat) < 2 or len(flat) % 2:
-      fail(fields["table"][0], f"table is not pairs of deflection and degrees: {fields['table'][1]}")
-    table = list(zip(flat[::2], flat[1::2]))
-    if any(b[0] <= a[0] for a, b in zip(table, table[1:])):
-      fail(fields["table"][0], f"table's deflections do not rise: {fields['table'][1]}")
+    table, radius = [], 0.0
+    if wheels:
+      if "table" in fields:
+        fail(fields["table"][0], f"part {name} is the wheels, which have a radius and no table")
+      if "radius" not in fields:
+        fail(fields["part"][0], f"part {name} is the wheels, and lacks its radius")
+      if axis[1] <= 0:
+        fail(fields["axis"][0], f"part {name} is the wheels, whose axis must point toward the left wing")
+    else:
+      flat = numbers(*fields["table"], 0, "table")
+      if len(flat) < 2 or len(flat) % 2:
+        fail(fields["table"][0], f"table is not pairs of deflection and degrees: {fields['table'][1]}")
+      table = list(zip(flat[::2], flat[1::2]))
+      if any(b[0] <= a[0] for a, b in zip(table, table[1:])):
+        fail(fields["table"][0], f"table's deflections do not rise: {fields['table'][1]}")
+    if "radius" in fields:
+      if not wheels:
+        fail(fields["radius"][0], f"part {name} has a radius, which only the wheels have")
+      radius = numbers(*fields["radius"], 1, "radius")[0]
+      if not 0.05 <= radius <= 2.0:
+        fail(fields["radius"][0], f"radius is not a number of metres, from .05 to 2: {fields['radius'][1]}")
     parent = -1
     if "parent" in fields:
       parent = next((k for k, p in enumerate(parts) if p.name == fields["parent"][1]), -1)
@@ -348,7 +369,7 @@ def parse_parts(text):
     if fixed[1] not in ("0", "1"):
       fail(fixed[0], f"fixed is not 0 or 1: {fixed[1]}")
     parts.append(Part(name, driver, tuple(numbers(*fields["pivot"], 3, "pivot")), tuple(x / length for x in axis),
-                      table, fields.get("model", (0, ""))[1], parent, fixed[1] == "1"))
+                      table, fields.get("model", (0, ""))[1], parent, fixed[1] == "1", radius))
   return parts
 
 
@@ -394,7 +415,7 @@ def part_pose(parts, index, deflections):
   translation = (0.0, 0.0, 0.0)
   while index >= 0:
     part = parts[index]
-    radians = math.radians(part_degrees(part, deflections[part.driver]))
+    radians = 0.0 if part.driver == WHEELS else math.radians(part_degrees(part, deflections[part.driver]))
     axes = [turn(a, part.axis, radians) for a in axes]
     moved = turn(tuple(t - p for t, p in zip(translation, part.pivot)), part.axis, radians)
     translation = tuple(p + m for p, m in zip(part.pivot, moved))

@@ -259,6 +259,22 @@ class PartsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "^line "):
           parse_parts(bad)
 
+  def test_wheels(self):
+    wheels = '{ "part" "wheels" "model" "wheels.obj" "driver" "wheels" "pivot" "1.97 0 -1.125" "axis" "0 1 0" "radius" "0.3544" %s }'
+    part = parse_parts(wheels % "")[0]
+    self.assertEqual((part.driver, part.radius, part.table, part.model), ("wheels", 0.3544, [], "wheels.obj"))
+    self.assertEqual(part.axis, (0.0, 1.0, 0.0))
+    # they stand still, as the propellers do, whatever the controls are
+    axes, t = part_pose(parse_parts(wheels % ""), 0, dict(elevator=1.0, aileron=-1.0, rudder=0.5))
+    self.assertEqual(axes, [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)])
+    self.assertEqual(t, (0.0, 0.0, 0.0))
+    for bad in (wheels % '"table" "-1 -1 1 1"', wheels.replace('"radius" "0.3544"', ""), wheels % '"radius" "0"',
+                wheels % '"radius" "30"', wheels % '"radius" "big"', wheels.replace('"0 1 0"', '"0 -1 0"'),
+                '{ "part" "a" "driver" "rudder" "pivot" "0 0 0" "axis" "0 0 1" "table" "-1 -1 1 1" "radius" ".3" }'):
+      with self.subTest(bad=bad):
+        with self.assertRaisesRegex(ValueError, "^line "):
+          parse_parts(bad)
+
   def test_real_parts_configs(self):
     # the data's, where this is run beside it
     found = list((DATA / "aces" / "models" / "aircraft").glob("*/parts.cfg"))

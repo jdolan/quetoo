@@ -31,6 +31,12 @@
 #define CG_DEFLECTION_TIME .05f
 
 /**
+ * @brief The radii, in metres, that a tyre of the aircraft's wheels may have.
+ */
+#define CG_WHEELS_RADIUS_MIN .05f
+#define CG_WHEELS_RADIUS_MAX 2.f
+
+/**
  * @brief Reads the numbers in the text, which are separated by spaces.
  * @return The count read, or -1 if the text holds anything else, or more than `max`.
  */
@@ -90,7 +96,7 @@ bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size
     CGamePart *part = &parts->parts[parts->numParts];
     part->parent = -1;
 
-    bool named = false, driven = false, pivoted = false, axised = false, tabled = false, closed = false;
+    bool named = false, driven = false, pivoted = false, axised = false, tabled = false, radiused = false, closed = false;
 
     char key[MAX_STRING_CHARS];
     while (Parse_Token(&parser, PARSE_DEFAULT, key, sizeof(key))) {
@@ -135,7 +141,8 @@ bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size
             break;
           }
         }
-        if (i == CG_NUM_DEFLECTIONS) {
+        part->wheels = i == CG_NUM_DEFLECTIONS && !Str_Compare(token, "wheels");
+        if (i == CG_NUM_DEFLECTIONS && !part->wheels) {
           return Cg_ParsePartsError(error, size, parser.position.row, "unknown driver %s", token);
         }
         driven = true;
@@ -165,6 +172,12 @@ bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size
           }
         }
         tabled = true;
+      } else if (!Str_Compare(key, "radius")) {
+        if (Cg_ParseFloats(token, f, 1) != 1 || !(f[0] >= CG_WHEELS_RADIUS_MIN && f[0] <= CG_WHEELS_RADIUS_MAX)) {
+          return Cg_ParsePartsError(error, size, parser.position.row, "radius is not a number of metres, from .05 to 2: %s", token);
+        }
+        part->radius = f[0];
+        radiused = true;
       } else if (!Str_Compare(key, "fixed")) {
         if (Str_Compare(token, "0") && Str_Compare(token, "1")) {
           return Cg_ParsePartsError(error, size, parser.position.row, "fixed is not 0 or 1: %s", token);
@@ -188,8 +201,22 @@ bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size
       return Cg_ParsePartsError(error, size, parser.position.row, "%s", "a block that is not closed");
     }
 
-    if (!named || !driven || !pivoted || !axised || !tabled) {
+    if (!named || !driven || !pivoted || !axised || (!tabled && !part->wheels)) {
       return Cg_ParsePartsError(error, size, parser.position.row, "part %s lacks its part, driver, pivot, axis or table", part->name);
+    }
+
+    if (part->wheels) {
+      if (tabled) {
+        return Cg_ParsePartsError(error, size, parser.position.row, "part %s is the wheels, which have a radius and no table", part->name);
+      }
+      if (!radiused) {
+        return Cg_ParsePartsError(error, size, parser.position.row, "part %s is the wheels, and lacks its radius", part->name);
+      }
+      if (part->axis.y <= 0.f) {
+        return Cg_ParsePartsError(error, size, parser.position.row, "part %s is the wheels, whose axis must point toward the left wing", part->name);
+      }
+    } else if (radiused) {
+      return Cg_ParsePartsError(error, size, parser.position.row, "part %s has a radius, which only the wheels have", part->name);
     }
 
     parts->numParts++;
@@ -220,6 +247,16 @@ float Cg_PartDegrees(const CGamePart *part, float deflection) {
 }
 
 /**
+ * @see cg_parts.h
+ */
+float Cg_WheelDegrees(const CGamePart *part, float distance) {
+
+  assert(part->wheels && part->radius > 0.f);
+
+  return Degrees(distance / part->radius);
+}
+
+/**
  * @return The vector turned about the unit axis, by the right-hand rule.
  */
 static Vec3 Cg_TurnVector(const Vec3 v, const Vec3 axis, float radians) {
@@ -234,7 +271,8 @@ static Vec3 Cg_TurnVector(const Vec3 v, const Vec3 axis, float radians) {
  * @see cg_parts.h
  */
 void Cg_PartPose(const CGameParts *parts, int32_t index, const float deflections[CG_NUM_DEFLECTIONS],
-                 const Vec3 origin, const Vec3 angles, Vec3 *partOrigin, Vec3 *partAngles) {
+                 const float rolls[CG_MAX_PARTS], const Vec3 origin, const Vec3 angles, Vec3 *partOrigin,
+                 Vec3 *partAngles) {
 
   assert(index >= 0 && index < parts->numParts);
 
@@ -245,7 +283,8 @@ void Cg_PartPose(const CGameParts *parts, int32_t index, const float deflections
 
   for (int32_t i = index; i != -1; i = parts->parts[i].parent) {
     const CGamePart *part = &parts->parts[i];
-    const float radians = Radians(Cg_PartDegrees(part, deflections[part->driver]));
+    const float degrees = part->wheels ? (rolls ? rolls[i] : 0.f) : Cg_PartDegrees(part, deflections[part->driver]);
+    const float radians = Radians(degrees);
 
     for (int32_t j = 0; j < 3; j++) {
       axes[j] = Cg_TurnVector(axes[j], part->axis, radians);

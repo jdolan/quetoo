@@ -2738,7 +2738,12 @@ static const char *Test_PartsConfig =
   "// a part that only turns the part nested in it\n"
   "{\n\"part\" \"warp\"\n\"driver\" \"aileron\"\n\"pivot\" \"0 0 0\"\n\"axis\" \"1 0 0\"\n\"table\" \"-1 -1 1 1\"\n}\n"
   "{\n\"part\" \"warp-tip\"\n\"model\" \"warp-tip.obj\"\n\"driver\" \"aileron\"\n\"pivot\" \"0 3 0\"\n\"axis\" \"0 0 2\"\n"
-  "\"table\" \"-1 -2 1 2\"\n\"parent\" \"warp\"\n}\n";
+  "\"table\" \"-1 -2 1 2\"\n\"parent\" \"warp\"\n}\n"
+  "// the wheels, which no control turns, and a pair that is canted, as acwheels.py writes them\n"
+  "{\n\"part\" \"wheels\"\n\"model\" \"wheels.obj\"\n\"driver\" \"wheels\"\n\"pivot\" \"1.97 0 -1.125\"\n"
+  "\"axis\" \"0 1 0\"\n\"radius\" \"0.3544\"\n}\n"
+  "{\n\"part\" \"wheels-2\"\n\"model\" \"wheels-2.obj\"\n\"driver\" \"wheels\"\n\"pivot\" \"2.5 1 -1\"\n"
+  "\"axis\" \"0 0.99863 -0.0523\"\n\"radius\" \"0.32\"\n}\n";
 
 /**
  * @return Where the part's model's point is in the world, for an entity at the origin and angles.
@@ -2761,7 +2766,7 @@ START_TEST(check_Aces_PartsConfig) {
   char error[MAX_STRING_CHARS];
 
   ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
-  ck_assert_int_eq(parts.numParts, 6);
+  ck_assert_int_eq(parts.numParts, 8);
 
   const CGamePart *elevator = &parts.parts[1];
   ck_assert_str_eq(elevator->name, "elevator");
@@ -2778,6 +2783,16 @@ START_TEST(check_Aces_PartsConfig) {
   ck_assert_str_eq(parts.parts[4].model, "");
   ck_assert_int_eq(parts.parts[5].parent, 4);
   ck_assert_float_eq_tol(parts.parts[5].axis.z, 1.f, 1e-5f);                // normalized
+
+  // the wheels have a radius and no table, and an axle that points to the left wing
+  ck_assert(!elevator->wheels);
+  ck_assert(parts.parts[6].wheels);
+  ck_assert_str_eq(parts.parts[6].model, "wheels.obj");
+  ck_assert_int_eq(parts.parts[6].numTable, 0);
+  ck_assert_float_eq_tol(parts.parts[6].radius, .3544f, 1e-5f);
+  ck_assert_float_eq_tol(parts.parts[6].pivot.x, 1.97f, 1e-5f);
+  ck_assert_float_eq_tol(parts.parts[7].axis.y, .99863f, 1e-4f);
+  ck_assert_float_eq_tol(Vec3_Length(parts.parts[7].axis), 1.f, 1e-5f);
 
   // an empty file has no parts
   ck_assert(Cg_ParseParts("", &parts, error, sizeof(error)));
@@ -2796,6 +2811,17 @@ START_TEST(check_Aces_PartsConfig) {
     ("{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }"      // a name twice
      "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }"),
     "part",
+
+    // the wheels: no table, a radius of metres, and an axle toward the left wing
+    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" }",
+    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \"0\" }",
+    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \"-.3\" }",
+    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \"30\" }",
+    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \"big\" }",
+    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 -1 0\" \"radius\" \".3\" }",
+    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"1 0 0\" \"radius\" \".3\" }",
+    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \".3\" \"table\" \"-1 -1 1 1\" }",
+    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" \"radius\" \".3\" }",
   };
 
   for (size_t i = 0; i < lengthof(invalid); i++) {
@@ -2863,11 +2889,11 @@ START_TEST(check_Aces_PartPose) {
       full[part->driver] = 1.f;
 
       Vec3 o, r;
-      Cg_PartPose(&parts, i, rest, origin, attitudes[a], &o, &r);
+      Cg_PartPose(&parts, i, rest, NULL, origin, attitudes[a], &o, &r);
       const Vec3 neutral = Test_PartPoint(aft[i], o, r);
       ck_assert_float_lt(Vec3_Distance(neutral, Test_PartPoint(aft[i], origin, attitudes[a])), 1e-3f);
 
-      Cg_PartPose(&parts, i, full, origin, attitudes[a], &o, &r);
+      Cg_PartPose(&parts, i, full, NULL, origin, attitudes[a], &o, &r);
       const Vec3 deflected = Test_PartPoint(aft[i], o, r);
 
       // the hinge stays put, and the point swings 0.3 m about it, through its travel
@@ -2894,7 +2920,7 @@ START_TEST(check_Aces_PartPose) {
       // and the other way, the other way
       float opposite[CG_NUM_DEFLECTIONS] = { 0.f };
       opposite[part->driver] = -1.f;
-      Cg_PartPose(&parts, i, opposite, origin, attitudes[a], &o, &r);
+      Cg_PartPose(&parts, i, opposite, NULL, origin, attitudes[a], &o, &r);
       const Vec3 back = Vec3_Subtract(Test_PartPoint(aft[i], o, r), neutral);
       ck_assert_float_lt(Vec3_Dot(back, moved), 0.f);
     }
@@ -2915,7 +2941,7 @@ START_TEST(check_Aces_PartPoseNested) {
   const Vec3 point = MakeVec3(1.f, 4.f, 0.f);
 
   Vec3 o, r;
-  Cg_PartPose(&parts, 5, deflections, Vec3_Zero(), Vec3_Zero(), &o, &r);
+  Cg_PartPose(&parts, 5, deflections, NULL, Vec3_Zero(), Vec3_Zero(), &o, &r);
   const Vec3 got = Test_PartPoint(point, o, r);
 
   // the tip's own turn, 2 degrees about the vertical through (0, 3, 0), and then the parent's,
@@ -2929,9 +2955,109 @@ START_TEST(check_Aces_PartPoseNested) {
   ck_assert_float_lt(Vec3_Distance(got, p), 1e-4f);
 
   // the part that only turns another has no model, but poses the same
-  Cg_PartPose(&parts, 4, deflections, Vec3_Zero(), Vec3_Zero(), &o, &r);
+  Cg_PartPose(&parts, 4, deflections, NULL, Vec3_Zero(), Vec3_Zero(), &o, &r);
   const Vec3 turned = Test_PartPoint(point, o, r);
   ck_assert_float_lt(Vec3_Distance(turned, MakeVec3(1.f, 4.f * cosf(b), 4.f * sinf(b))), 1e-4f);
+} END_TEST
+
+/**
+ * @brief The wheels turn by the distance rolled over their radius: a metre of a tyre of half a metre's
+ * radius is two radians, forward turns them right-handed about an axle that points to the left wing, and
+ * backward the other way.
+ */
+START_TEST(check_Aces_WheelDegrees) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const CGamePart *wheels = &parts.parts[6];
+
+  ck_assert_float_eq_tol(Cg_WheelDegrees(wheels, 0.f), 0.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_WheelDegrees(wheels, .3544f), Degrees(1.f), 1e-3f);
+  ck_assert_float_eq_tol(Cg_WheelDegrees(wheels, 2.f * (float) M_PI * .3544f), 360.f, 1e-2f);
+  ck_assert_float_eq_tol(Cg_WheelDegrees(wheels, -.3544f), -Degrees(1.f), 1e-3f);
+
+  // a smaller tyre turns further for the same distance
+  ck_assert_float_gt(Cg_WheelDegrees(&parts.parts[7], 1.f), Cg_WheelDegrees(wheels, 1.f));
+} END_TEST
+
+/**
+ * @brief The wheels, turned by the distance rolled, stay on their axle and carry the tyre over the ground:
+ * the hub does not move, and the tyre's lowest point, rolled forward a quarter turn, is the point that
+ * was at the back. They stand still without rolls, and an aircraft flown at any attitude carries them
+ * with it. Wheels that are canted turn about their own axle.
+ */
+START_TEST(check_Aces_PartPoseWheels) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const Vec3 attitudes[] = { Vec3_Zero(), MakeVec3(-20.f, 130.f, 35.f), MakeVec3(80.f, -40.f, 170.f) };
+  const Vec3 origin = MakeVec3(100.f, -50.f, 300.f);
+
+  for (size_t a = 0; a < lengthof(attitudes); a++) {
+    for (int32_t i = 6; i < 8; i++) {
+      const CGamePart *part = &parts.parts[i];
+
+      const Vec3 hub = part->pivot;
+      const Vec3 bottom = Vec3_Fmaf(hub, -part->radius, MakeVec3(0.f, 0.f, 1.f));
+
+      float rolls[CG_MAX_PARTS] = { 0.f };
+      Vec3 o, r;
+
+      // standing still, or without rolls, the wheels are where the airframe has them
+      Cg_PartPose(&parts, i, NULL, NULL, origin, attitudes[a], &o, &r);
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a])), 1e-3f);
+
+      Cg_PartPose(&parts, i, NULL, rolls, origin, attitudes[a], &o, &r);
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a])), 1e-3f);
+
+      // a quarter turn forward: the hub stays, and the lowest point of the tyre goes to the rear
+      rolls[i] = 90.f;
+      Cg_PartPose(&parts, i, NULL, rolls, origin, attitudes[a], &o, &r);
+
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(hub, o, r), Test_PartPoint(hub, origin, attitudes[a])), 1e-3f);
+
+      Vec3 forward, right, up;
+      Vec3_Vectors(attitudes[a], &forward, &right, &up);
+
+      const Vec3 moved = Vec3_Subtract(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a]));
+      const float tyre = Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(hub, o, r));
+      ck_assert_float_eq_tol(tyre, part->radius, 1e-3f);
+
+      // forward over the ground, the tyre's bottom swings to the rear, and its rear to the top
+      ck_assert_float_lt(Vec3_Dot(moved, forward), -.5f * part->radius);
+
+      // the other wheels' rolls do not turn it
+      float others[CG_MAX_PARTS] = { 0.f };
+      others[i == 6 ? 7 : 6] = 90.f;
+      Cg_PartPose(&parts, i, NULL, others, origin, attitudes[a], &o, &r);
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a])), 1e-3f);
+
+      // and a full turn is the wheel where it was
+      rolls[i] = 360.f;
+      Cg_PartPose(&parts, i, NULL, rolls, origin, attitudes[a], &o, &r);
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a])), 1e-3f);
+    }
+  }
+
+  // the canted wheel turns about its own axle: a point on its tyre keeps its distance from the hub,
+  // along the axle too, and goes round it
+  const CGamePart *canted = &parts.parts[7];
+  const Vec3 point = Vec3_Add(canted->pivot, Vec3_Scale(Vec3_Cross(canted->axis, MakeVec3(1.f, 0.f, 0.f)), .3f));
+
+  float rolls[CG_MAX_PARTS] = { 0.f };
+  rolls[7] = 37.f;
+
+  Vec3 o, r;
+  Cg_PartPose(&parts, 7, NULL, rolls, Vec3_Zero(), Vec3_Zero(), &o, &r);
+  const Vec3 turned = Test_PartPoint(point, o, r);
+
+  ck_assert_float_eq_tol(Vec3_Distance(turned, canted->pivot), Vec3_Distance(point, canted->pivot), 1e-4f);
+  ck_assert_float_eq_tol(Vec3_Dot(Vec3_Subtract(turned, canted->pivot), canted->axis), 0.f, 1e-4f);
+  ck_assert_float_gt(Vec3_Distance(turned, point), .05f);
 } END_TEST
 
 /**
@@ -2952,7 +3078,7 @@ START_TEST(check_Aces_PartsData) {
     FILE *file = fopen(path, "r");
     ck_assert_msg(file, "%s", path);
 
-    char text[16384];
+    char text[32768];
     const size_t length = fread(text, 1, sizeof(text) - 1, file);
     text[length] = '\0';
     ck_assert(feof(file));
@@ -2962,6 +3088,9 @@ START_TEST(check_Aces_PartsData) {
     char error[MAX_STRING_CHARS];
     ck_assert_msg(Cg_ParseParts(text, &parts, error, sizeof(error)), "%s: %s", path, error);
     ck_assert_int_ge(parts.numParts, 3);
+
+    // every aircraft rolls on at least a pair of wheels
+    int32_t numWheels = 0;
 
     for (int32_t j = 0; j < parts.numParts; j++) {
       const CGamePart *part = &parts.parts[j];
@@ -2974,12 +3103,38 @@ START_TEST(check_Aces_PartsData) {
       }
 
       ck_assert_int_lt(part->parent, j);
+
+      // the wheels: of the size of a tyre, on an axle that is level, or nearly, and have a model
+      if (part->wheels) {
+        ck_assert_msg(*part->model, "%s's %s has no model", name, part->name);
+        ck_assert_msg(part->radius >= .25f && part->radius <= .5f, "%s's %s has a radius of %g", name, part->name, part->radius);
+        ck_assert_msg(part->axis.y > .99f, "%s's %s has an axle of %g, %g, %g", name, part->name, part->axis.x, part->axis.y, part->axis.z);
+        ck_assert_msg(part->pivot.z < 0.f && part->pivot.x > 0.f, "%s's %s has its axle at %g, %g, %g", name, part->name,
+                      part->pivot.x, part->pivot.y, part->pivot.z);
+
+        // and a model that is not empty: its faces are most of its lines
+        FILE *obj = fopen(va("%s/aces/models/aircraft/%s/%s", data, name, part->model), "r");
+        ck_assert(obj);
+        char line[256];
+        int32_t numFaces = 0;
+        while (fgets(line, sizeof(line), obj)) {
+          numFaces += line[0] == 'f' && line[1] == ' ';
+        }
+        fclose(obj);
+        ck_assert_msg(numFaces >= 100, "%s's %s has %d faces", name, part->name, numFaces);
+
+        numWheels++;
+        continue;
+      }
+
       ck_assert_float_ge(fabsf(Cg_PartDegrees(part, 1.f)) + fabsf(Cg_PartDegrees(part, -1.f)), 1.f);
 
       // only the E.III's warping wings stay on when their control is lost; any other part is shed
       const bool warps = !Str_Compare(name, "fokker-e3") && part->driver == CG_DEFLECTION_AILERON;
       ck_assert_msg(part->fixed == warps, "%s's %s is %sfixed", name, part->name, part->fixed ? "" : "not ");
     }
+
+    ck_assert_msg(numWheels >= 1, "%s has no wheels", name);
   }
 } END_TEST
 
@@ -3471,6 +3626,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_PartDegrees);
   tcase_add_test(tcase, check_Aces_PartPose);
   tcase_add_test(tcase, check_Aces_PartPoseNested);
+  tcase_add_test(tcase, check_Aces_WheelDegrees);
+  tcase_add_test(tcase, check_Aces_PartPoseWheels);
   tcase_add_test(tcase, check_Aces_PartsData);
   tcase_add_test(tcase, check_Aces_SmoothDeflection);
 

@@ -81,6 +81,19 @@ static struct {
 } surfaces[MAX_ENTITIES];
 
 /**
+ * @brief Each aircraft's wheels' turn, in degrees, by entity and by part, as it was last drawn, and where
+ * the aircraft was and the frame it was drawn in, so that the wheels turn by the distance it has rolled
+ * since, and one that was not drawn is not turned by the distance it has moved since it was.
+ */
+typedef struct {
+  int32_t frameNum;
+  Vec3 origin;
+  float degrees[CG_MAX_PARTS];
+} CGameWheelRoll;
+
+static CGameWheelRoll wheelRolls[MAX_ENTITIES];
+
+/**
  * @brief The most pieces shed from aircraft that fall at once; the fastest a piece falls, tumbling, in
  * metres per second; and how long one lies where it fell, in milliseconds.
  */
@@ -1291,6 +1304,25 @@ static Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point) {
 }
 
 /**
+ * @brief Finds the ground under an aircraft's main wheels, if they are within CG_DUST_REACH metres of it,
+ * which is where it raises dust, and where its wheels turn as it rolls.
+ * @param ground Receives the point on the ground, under the wheels, if there is one.
+ * @return True if the wheels are within reach of ground that is level enough to roll on.
+ */
+static bool Cg_WheelsGround(const ClientEntity *ent, const PMoveAircraft *a, Vec3 *ground) {
+
+  const Vec3 wheels = Cg_AircraftPoint(ent, a->wheels);
+  const CollisionTrace tr = cgi.Trace(wheels, Vec3_Fmaf(wheels, -CG_DUST_REACH, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
+
+  if (tr.fraction < 1.f && tr.plane.normal.z > .7f) {
+    *ground = tr.end;
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * @brief A gun's flash and its report, and the bullet it fires, which the client game moves as the
  * game does. The flash flies on with the aircraft, ahead of the pilot, rather than hanging where it
  * fired while the aircraft flies through it.
@@ -2058,7 +2090,7 @@ static bool Cg_PartShed(const CGameParts *parts, int32_t i, int32_t lost) {
 
   for (; i >= 0; i = parts->parts[i].parent) {
     const CGamePart *part = &parts->parts[i];
-    if (!part->fixed && (lost & drivers[part->driver])) {
+    if (!part->fixed && !part->wheels && (lost & drivers[part->driver])) {
       return true;
     }
   }
@@ -2067,11 +2099,63 @@ static bool Cg_PartShed(const CGameParts *parts, int32_t i, int32_t lost) {
 }
 
 /**
+ * @brief Turns an aircraft's wheels by the distance it has rolled along its heading since it was last
+ * drawn, over the ground divided by their radius, and so backward as it rolls backward. In the air
+ * they coast, holding the turn they have. The distance is of the aircraft as it is drawn: our own is
+ * smooth with prediction, and another's with the lerp, as no tick of 25 ms is. A move faster than
+ * CG_DUST_SPEED_MAX is a respawn, not a roll.
+ * @return The turn, in degrees, of each part that is the aircraft's wheels, or `NULL` if it has none.
+ */
+static const float *Cg_RollWheels(const ClientEntity *ent, const PMoveAircraft *a, const CGameParts *parts, const RenderEntity *aircraft) {
+
+  int32_t numWheels = 0;
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    numWheels += parts->parts[i].wheels;
+  }
+
+  if (!numWheels) {
+    return NULL;
+  }
+
+  const int32_t frameNum = cgi.client->frame.frameNum;
+  const float seconds = cgi.client->worldMsec / 1000.f;
+
+  CGameWheelRoll *roll = &wheelRolls[ent->current.number];
+
+  const Vec3 moved = Vec3_Subtract(aircraft->origin, roll->origin);
+  const bool fresh = frameNum - roll->frameNum > 2;
+
+  roll->frameNum = frameNum;
+  roll->origin = aircraft->origin;
+
+  if (fresh || Vec3_Length(moved) > CG_DUST_SPEED_MAX * Maxf(seconds, QUETOO_TICK_SECONDS)) {
+    return roll->degrees;
+  }
+
+  Vec3 forward;
+  Vec3_Vectors(aircraft->angles, &forward, NULL, NULL);
+
+  const float distance = Vec3_Dot(moved, forward);
+
+  Vec3 ground;
+  if (distance != 0.f && Cg_WheelsGround(ent, a, &ground)) {
+    for (int32_t i = 0; i < parts->numParts; i++) {
+      if (parts->parts[i].wheels) {
+        roll->degrees[i] = fmodf(roll->degrees[i] + Cg_WheelDegrees(&parts->parts[i], distance), 360.f);
+      }
+    }
+  }
+
+  return roll->degrees;
+}
+
+/**
  * @brief Draws an aircraft's control surfaces, each as an entity of its own, turned about its hinge
  * by the deflection its pilot flies. Our own aircraft's are those we flew in our last predicted move,
  * which no network delay or loss has touched; another's are in its entity's data, which arrives
  * 25 ms apart, and are mixed by the frame's lerp. Either way a surface moves toward what is flown
- * and does not jump to it, as a pilot's stick does not.
+ * and does not jump to it, as a pilot's stick does not. Its wheels are drawn the same way, turned by
+ * the distance it rolls.
  * @param aircraft The aircraft's entity, as it is drawn, whose pose and effects the parts take.
  * @param livery The aircraft's livery, which each part wears as the airframe does, or `NULL`.
  */
@@ -2081,6 +2165,8 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
   if (!parts->numParts) {
     return;
   }
+
+  const float *rolls = Cg_RollWheels(ent, Pm_Aircraft(index), parts, aircraft);
 
   PMoveControls previousControls, currentControls;
   float rpm;
@@ -2143,7 +2229,7 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
     RenderEntity part = *aircraft;
     part.model = partModels[index][i];
     Cg_ApplyModelSkin(livery, &part);
-    Cg_PartPose(parts, i, drawn, aircraft->origin, aircraft->angles, &part.origin, &part.angles);
+    Cg_PartPose(parts, i, drawn, rolls, aircraft->origin, aircraft->angles, &part.origin, &part.angles);
 
     if (gone) {
       Cg_ShedPart(&part, velocity);
@@ -2298,13 +2384,10 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     const float wash = running ? CG_DUST_WASH * powf(Clampf01(rpm / a->rpmMax), 3.f) : 0.f;
 
     if (Maxf(roll, wash) > CG_DUST_MIN && Cg_TrailDue(&dustTimes[ent->current.number], Cg_TrailInterval(CG_DUST_INTERVAL, distance))) {
-      const Vec3 wheels = Cg_AircraftPoint(ent, a->wheels);
-      const CollisionTrace tr = cgi.Trace(wheels, Vec3_Fmaf(wheels, -CG_DUST_REACH, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
-
-      if (tr.fraction < 1.f && tr.plane.normal.z > .7f) {
+      Vec3 ground;
+      if (Cg_WheelsGround(ent, a, &ground)) {
         const Vec3 heading = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
 
-        Vec3 ground = tr.end;
         if (own) {
           ground = Vec3_Fmaf(ground, Minf(0.f, Vec3_Dot(Vec3_Subtract(cgi.view->origin, ground), heading) - CG_EXHAUST_BEHIND), heading);
         }
@@ -2516,7 +2599,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
     RenderEntity part = e;
     part.model = partModels[index][i];
     Cg_ApplyModelSkin(livery, &part);
-    Cg_PartPose(parts, i, deflections, origin, angles, &part.origin, &part.angles);
+    Cg_PartPose(parts, i, deflections, NULL, origin, angles, &part.origin, &part.angles);
 
     cgi.AddEntity(view, &part);
   }
