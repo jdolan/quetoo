@@ -153,6 +153,7 @@ static void G_Ai_LoadRoster(void) {
     Str_Copy(entry->name, name, sizeof(entry->name));
     Str_Copy(entry->skin, skin, sizeof(entry->skin));
     Str_Copy(entry->guid, gi.EntityValue(e, "guid")->string, sizeof(entry->guid));
+    Str_Copy(entry->team, gi.EntityValue(e, "team")->string, sizeof(entry->team));
 
     const char *traits[] = { "skill", "aggression", "awareness" };
     float *values[] = { &entry->skill, &entry->aggression, &entry->awareness };
@@ -240,6 +241,9 @@ void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *i
 
   InfoString_Set(info, "skin", entry->skin);
   InfoString_Set(info, "guid", entry->guid);
+  if (*entry->team) {
+    InfoString_Set(info, "team", entry->team);
+  }
   InfoString_Set(info, "color", *entry->color ? entry->color : va("%u", RandomRangeu(0, 360)));
   InfoString_Set(info, "hand", va("%u", RandomRangeu(0, 3)));
   InfoString_Set(info, "helmet", *entry->helmet ? entry->helmet : G_Ai_RandomTint());
@@ -388,6 +392,10 @@ static const GameAiRoster *G_Ai_GetRoster_level(void) {
  * assigns the next allowed roster entry from a shuffled order that is not in the game, so that
  * entries are handed out in a random sequence without repeating until every entry has been used,
  * at which point the order is reshuffled. If every allowed entry is in the game, one repeats.
+ *
+ * In team play, an entry that names a team joins it, so the next is one for the team with the
+ * fewest players, or one that names none: one of another team's only if none is left, and a repeat
+ * of the team's own before that.
  * @return The roster entry, or NULL if the roster has no entry that `g_aiMaxSkill` allows.
  */
 const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
@@ -396,8 +404,10 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
     return NULL;
   }
 
+  const GameTeam *smallest = gameLevel.teams ? G_SmallestTeam() : NULL;
+
   const GameAiRoster *entry = G_Ai_GetRoster_level();
-  const GameAiRoster *repeat = NULL;
+  const GameAiRoster *repeat = NULL, *other = NULL, *otherRepeat = NULL;
 
   bool reshuffled = false;
 
@@ -416,14 +426,22 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
       continue;
     }
 
+    const bool suits = !smallest || !*next->team || G_TeamByName(next->team) == smallest;
+
     if (G_Ai_RosterInGame(next)) {
-      repeat = repeat ?: next;
-    } else {
+      if (suits) {
+        repeat = repeat ?: next;
+      } else {
+        otherRepeat = otherRepeat ?: next;
+      }
+    } else if (suits) {
       entry = next;
+    } else {
+      other = other ?: next;
     }
   }
 
-  entry = entry ?: repeat;
+  entry = entry ?: repeat ?: other ?: otherRepeat;
 
   if (!entry) {
     return NULL;

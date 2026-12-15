@@ -494,6 +494,12 @@ typedef struct {
   char guid[MAX_QPATH];
 
   /**
+   * @brief The team the AI player always joins, by name, or empty to join the smallest: a
+   * historical pilot flies for the side they flew for.
+   */
+  char team[MAX_QPATH];
+
+  /**
    * @brief The effect hue, from 0 to 360, or empty for a random one.
    */
   char color[8];
