@@ -1841,6 +1841,23 @@ static void Cg_Hit(const Vec3 point, const Vec3 normal) {
 }
 
 /**
+ * @brief A crater in the ground at the origin, of the radius, in metres, that its thrown earth
+ * reaches; its bowl is about a third of that. It is seen from the air long after the smoke has gone,
+ * and fades after a few minutes.
+ */
+static void Cg_Crater(const Vec3 origin, float radius) {
+
+  Cg_AddDecal(&(RenderDecal) {
+    .image = cgameMedia.decals.crater[Randomi() % lengthof(cgameMedia.decals.crater)],
+    .origin = origin,
+    .radius = radius,
+    .color = COLOR_RGB_WHITE,
+    .lifetime = 120000 + Randomf() * 60000,
+    .rotation = RandomRadian(),
+  });
+}
+
+/**
  * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke.
  */
 static void Cg_Burst(const Vec3 origin) {
@@ -1879,14 +1896,7 @@ static void Cg_Burst(const Vec3 origin) {
   });
 
   // and leaves a crater, seen from the air long after the smoke has gone
-  Cg_AddDecal(&(RenderDecal) {
-    .image = cgameMedia.decals.burn[Randomi() % lengthof(cgameMedia.decals.burn)],
-    .origin = origin,
-    .radius = RandomRangef(8.f, 11.f),
-    .color = COLOR_RGB_BLACK,
-    .lifetime = 120000 + Randomf() * 60000,
-    .rotation = RandomRadian(),
-  });
+  Cg_Crater(origin, RandomRangef(7.f, 10.f));
 
   for (int32_t i = 0; i < 8; i++) {
     Cg_AddSprite(&(CGameSprite) {
@@ -1910,8 +1920,8 @@ static void Cg_Burst(const Vec3 origin) {
 }
 
 /**
- * @brief An aircraft crashing: a flash, a fireball and black smoke, smaller than a bomb's burst. Its
- * wreck burns on, by its engine's fire.
+ * @brief An aircraft crashing: a flash, a fireball and black smoke, and a crater, smaller than a
+ * bomb's burst. Its wreck burns on, by its engine's fire.
  */
 static void Cg_Crash(const Vec3 origin) {
 
@@ -1934,6 +1944,8 @@ static void Cg_Crash(const Vec3 origin) {
     .rotation = RandomRadian(),
     .color = MakeVec3(1.f, 1.f, 1.f),
   });
+
+  Cg_Crater(origin, RandomRangef(4.f, 6.f));
 
   for (int32_t i = 0; i < 6; i++) {
     Cg_AddSprite(&(CGameSprite) {

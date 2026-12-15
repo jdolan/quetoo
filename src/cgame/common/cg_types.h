@@ -450,6 +450,7 @@ typedef struct {
     RenderAtlasImage *blood[4];
     RenderAtlasImage *burn[4];
     RenderAtlasImage *slug[4];
+    RenderAtlasImage *crater[3];
   } decals;
 } CGameMedia;
 

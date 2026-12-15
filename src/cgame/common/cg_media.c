@@ -250,6 +250,11 @@ void Cg_LoadMedia(void) {
       cgameMedia.decals.slug[i] = cgi.LoadAtlasImage(decalAtlas, name, IMG_SPRITE);
   }
 
+  for (size_t i = 0; i < lengthof(cgameMedia.decals.crater); i++) {
+    Str_Format(name, sizeof(name), "decals/crater_%zd", i);
+    cgameMedia.decals.crater[i] = cgi.LoadAtlasImage(decalAtlas, name, IMG_SPRITE);
+  }
+
   cgi.LoadingProgress(-1, "compiling decal atlas");
 
   cgi.CompileAtlas(decalAtlas);
