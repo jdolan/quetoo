@@ -2485,10 +2485,34 @@ static void G_ClientRequestTeam_Aces(GameClient *cl) {
 }
 
 /**
+ * @brief The livery an aircraft is flown in, which a client game draws from the aircraft's
+ * `<livery>.skin`, or `default`, which is the aircraft as modelled and needs no file. A player flies
+ * the livery they chose in the respawn menu, the variant of their user info's skin, if it is of the
+ * aircraft they fly. A bot flies the default. This is where #1200 will choose a bot's historical
+ * livery, by its side and the aircraft it flies: nothing else decides a livery.
+ */
+static void G_AircraftLivery(const GameClient *cl, const char *userInfo, const PMoveAircraft *a, char *livery, size_t size) {
+
+  Str_Copy(livery, "default", size);
+
+  if (cl->ai) {
+    return;
+  }
+
+  char skin[MAX_QPATH];
+  InfoString_Get(userInfo, "skin", skin, sizeof(skin));
+
+  const size_t length = strlen(a->name);
+  if (!Str_CaseCompareN(skin, a->name, length) && skin[length] == '/' && skin[length + 1]) {
+    Str_Copy(livery, skin + length + 1, size);
+  }
+}
+
+/**
  * @brief A pilot is published as the aircraft they fly, which they chose as they spawned, rather
  * than the one they ask for: a skin they choose in the air waits for their next spawn, and one of
- * the other side's aircraft is not theirs to fly. Their own skin of it, if they asked for one of
- * it, or else its default.
+ * the other side's aircraft is not theirs to fly. Their own livery of it, if they asked for one of
+ * it, or else its default. A client game that has no such livery draws the default.
  */
 static void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *skin, size_t size) {
 
@@ -2499,13 +2523,11 @@ static void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *
   }
 
   const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
-  const size_t length = strlen(a->name);
 
-  InfoString_Get(userInfo, "skin", skin, size);
+  char livery[MAX_QPATH];
+  G_AircraftLivery(cl, userInfo, a, livery, sizeof(livery));
 
-  if (Str_CaseCompareN(skin, a->name, length) || skin[length] != '/') {
-    Str_Format(skin, size, "%s/default", a->name);
-  }
+  Str_Format(skin, size, "%s/%s", a->name, livery);
 }
 
 /**

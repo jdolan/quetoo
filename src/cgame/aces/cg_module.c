@@ -799,9 +799,10 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
 }
 
 /**
- * @return The aircraft a client's or a corpse's info names, by its model, or -1 if it names none.
+ * @brief Copies the skin that a client's or a corpse's info holds, which the server publishes as
+ * `<aircraft>/<livery>`, or nothing, for a spectator.
  */
-static int32_t Cg_InfoAircraft(const char *info) {
+static void Cg_InfoSkin(const char *info, char *skin, size_t size) {
 
   // the info is the team, the name and the model/skin, separated by backslashes
   for (int32_t i = 0; i < 2 && info; i++) {
@@ -809,14 +810,28 @@ static int32_t Cg_InfoAircraft(const char *info) {
     info = info ? info + 1 : NULL;
   }
 
-  char model[MAX_QPATH] = "";
+  *skin = '\0';
   if (info) {
-    Str_Copy(model, info, sizeof(model));
+    Str_Copy(skin, info, size);
 
-    char *slash = Str_FindChar(model, '/');
-    if (slash) {
-      *slash = '\0';
+    char *end = Str_FindChar(skin, '\\');
+    if (end) {
+      *end = '\0';
     }
+  }
+}
+
+/**
+ * @return The aircraft a client's or a corpse's info names, by its model, or -1 if it names none.
+ */
+static int32_t Cg_InfoAircraft(const char *info) {
+
+  char model[MAX_QPATH];
+  Cg_InfoSkin(info, model, sizeof(model));
+
+  char *slash = Str_FindChar(model, '/');
+  if (slash) {
+    *slash = '\0';
   }
 
   // a spectator's info names no aircraft
@@ -835,6 +850,176 @@ static int32_t Cg_InfoAircraft(const char *info) {
  */
 static int32_t Cg_AircraftIndex(const ClientEntity *ent) {
   return Cg_InfoAircraft(Cg_ClientInfo(ent)->info);
+}
+
+/**
+ * @brief The livery that is the aircraft as modelled, which every aircraft has, and which needs no
+ * file. Any other livery is a `<livery>.skin` file in the aircraft's directory, in the format of a
+ * model skin (see `Cg_LoadModelSkin`): the aircraft's materials, and what each is in the livery.
+ */
+#define CG_LIVERY_DEFAULT "default"
+
+/**
+ * @brief The most liveries that are loaded for a level, of all aircraft, and the most characters in
+ * a livery's name.
+ */
+#define CG_MAX_LIVERIES 64
+#define CG_MAX_LIVERY_NAME 32
+
+/**
+ * @brief A livery of an aircraft that is loaded: its materials, which are the level's media.
+ */
+typedef struct {
+  int32_t aircraft;
+  char name[CG_MAX_LIVERY_NAME];
+  CGameModelSkin skin;
+} CGameLivery;
+
+/**
+ * @brief The liveries loaded for this level, which are loaded as a client or the respawn menu first
+ * asks for them. A livery that has no file is kept, with nothing in it, so that it is not sought
+ * again each frame.
+ */
+static CGameLivery liveries[CG_MAX_LIVERIES];
+static int32_t numLiveries;
+
+/**
+ * @return True if the name may be a livery's: a short word of letters, digits, hyphens and
+ * underscores. A client's info is another pilot's word, and the name becomes a path.
+ */
+static bool Cg_IsLiveryName(const char *name) {
+
+  const size_t length = strlen(name);
+  if (!length || length >= CG_MAX_LIVERY_NAME) {
+    return false;
+  }
+
+  for (size_t i = 0; i < length; i++) {
+    if (!isalnum((unsigned char) name[i]) && name[i] != '-' && name[i] != '_') {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @brief Loads the aircraft's livery, unless it is loaded.
+ * @return The livery's materials, or `NULL` for the default, which is the aircraft as modelled, as it
+ * is for a name that is no livery's, or one that cannot be kept. A livery whose file cannot be
+ * read is the default, with a warning.
+ */
+static const CGameModelSkin *Cg_LoadLivery(int32_t index, const char *name) {
+
+  if (index < 0 || index >= Pm_NumAircraft() || !Cg_IsLiveryName(name) || !Str_CaseCompare(name, CG_LIVERY_DEFAULT)) {
+    return NULL;
+  }
+
+  for (int32_t i = 0; i < numLiveries; i++) {
+    if (liveries[i].aircraft == index && !Str_CaseCompare(liveries[i].name, name)) {
+      return &liveries[i].skin;
+    }
+  }
+
+  if (numLiveries == CG_MAX_LIVERIES) {
+    return NULL;
+  }
+
+  CGameLivery *livery = &liveries[numLiveries++];
+
+  livery->aircraft = index;
+  Str_Copy(livery->name, name, sizeof(livery->name));
+
+  const char *path = va("models/aircraft/%s/%s.skin", Pm_Aircraft(index)->name, name);
+  if (!Cg_LoadModelSkin(path, &livery->skin)) {
+    Cg_Warn("Failed to load livery %s\n", path);
+  }
+
+  return &livery->skin;
+}
+
+/**
+ * @return The livery an info's skin names, loaded, as the aircraft's `<aircraft>/<livery>`, or `NULL`
+ * for its default.
+ */
+static const CGameModelSkin *Cg_InfoLivery(const char *info) {
+
+  const int32_t index = Cg_InfoAircraft(info);
+  if (index < 0) {
+    return NULL;
+  }
+
+  char skin[MAX_QPATH];
+  Cg_InfoSkin(info, skin, sizeof(skin));
+
+  const char *slash = Str_FindChar(skin, '/');
+  return slash ? Cg_LoadLivery(index, slash + 1) : NULL;
+}
+
+/**
+ * @return The livery the entity wears, by their client info, or for a wreck its corpse's, or `NULL`
+ * for the aircraft as modelled. The server publishes a pilot's skin as the aircraft and the livery they
+ * fly; the livery of a bot, whom the server chooses, is no different.
+ */
+static const CGameModelSkin *Cg_AircraftLivery(const ClientEntity *ent) {
+  return Cg_InfoLivery(Cg_ClientInfo(ent)->info);
+}
+
+/**
+ * @brief The names that `Cg_EnumerateLiveries` has found.
+ */
+typedef struct {
+  char (*names)[MAX_QPATH];
+  int32_t count, max;
+} CGameLiveryNames;
+
+/**
+ * @brief `FsEnumerator` for `Cg_EnumerateLiveries`, which adds each `.skin` file's name.
+ */
+static void Cg_EnumerateLiveries_add(const char *path, void *data) {
+
+  CGameLiveryNames *found = data;
+
+  char name[MAX_QPATH];
+  StripExtension(Basename(path), name, sizeof(name));
+
+  // the default is the aircraft as modelled, and is first of all; a file by its name is not another
+  if (!Cg_IsLiveryName(name) || !Str_CaseCompare(name, CG_LIVERY_DEFAULT) || found->count == found->max) {
+    return;
+  }
+
+  Str_Copy(found->names[found->count++], name, MAX_QPATH);
+}
+
+/**
+ * @brief Orders names, as `Cg_EnumerateLiveries` offers them.
+ */
+static int Cg_EnumerateLiveries_comparator(const void *a, const void *b) {
+  return Str_Compare(a, b);
+}
+
+/**
+ * @brief Finds the liveries an aircraft has: its default, and then each `.skin` file in its directory,
+ * by name, in order.
+ * @param names Receives the names.
+ * @param max The most names that `names` holds.
+ * @return The number of names, which is at least one for a known aircraft, and otherwise none.
+ */
+int32_t Cg_EnumerateLiveries(int32_t index, char (*names)[MAX_QPATH], int32_t max) {
+
+  if (index < 0 || index >= Pm_NumAircraft() || max < 1) {
+    return 0;
+  }
+
+  Str_Copy(names[0], CG_LIVERY_DEFAULT, MAX_QPATH);
+
+  CGameLiveryNames found = { .names = names + 1, .max = max - 1 };
+
+  cgi.EnumerateFiles(va("models/aircraft/%s/*.skin", Pm_Aircraft(index)->name), Cg_EnumerateLiveries_add, &found);
+
+  qsort(names + 1, found.count, MAX_QPATH, Cg_EnumerateLiveries_comparator);
+
+  return found.count + 1;
 }
 
 /**
@@ -1831,8 +2016,9 @@ static bool Cg_PartShed(const CGameParts *parts, int32_t i, int32_t lost) {
  * 25 ms apart, and are mixed by the frame's lerp. Either way a surface moves toward what is flown
  * and does not jump to it, as a pilot's stick does not.
  * @param aircraft The aircraft's entity, as it is drawn, whose pose and effects the parts take.
+ * @param livery The aircraft's livery, which each part wears as the airframe does, or `NULL`.
  */
-static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderEntity *aircraft) {
+static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderEntity *aircraft, const CGameModelSkin *livery) {
 
   const CGameParts *parts = &aircraftParts[index];
   if (!parts->numParts) {
@@ -1899,6 +2085,7 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
 
     RenderEntity part = *aircraft;
     part.model = partModels[index][i];
+    Cg_ApplyModelSkin(livery, &part);
     Cg_PartPose(parts, i, drawn, aircraft->origin, aircraft->angles, &part.origin, &part.angles);
 
     if (gone) {
@@ -1943,6 +2130,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   }
 
   const PMoveAircraft *a = Pm_Aircraft(index);
+  const CGameModelSkin *livery = Cg_AircraftLivery(ent);
 
   // the propeller turns at the engine's speed, which its entity carries; the power the engine
   // makes we know only for our own
@@ -1975,16 +2163,19 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     }
   }
 
+  Cg_ApplyModelSkin(livery, &e);
+
   cgi.AddEntity(cgi.view, &e);
 
-  // its crew sits in it, seen from anywhere but its own pilot's eyes
+  // its crew sits in it, seen from anywhere but its own pilot's eyes, and in no livery
   if (pilotModels[index] && !(e.effects & EF_SELF)) {
     RenderEntity crew = e;
     crew.model = pilotModels[index];
+    Cg_ApplyModelSkin(NULL, &crew);
     cgi.AddEntity(cgi.view, &crew);
   }
 
-  Cg_AddSurfaces(ent, index, &e);
+  Cg_AddSurfaces(ent, index, &e, livery);
 
   Vec3 forward, right, up;
   Vec3_Vectors(e.angles, &forward, &right, &up);
@@ -2084,6 +2275,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     }
 
     e.model = propellerModels[index][i];
+    Cg_ApplyModelSkin(livery, &e);
     e.origin = Vec3_Fmaf(origin, propeller->hub.x, forward);
     e.origin = Vec3_Fmaf(e.origin, -propeller->hub.y, right);
     e.origin = Vec3_Fmaf(e.origin, propeller->hub.z, up);
@@ -2103,6 +2295,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
     if (propellerHubModels[index][i]) {
       e.model = propellerHubModels[index][i];
+      Cg_ApplyModelSkin(livery, &e);
       e.angles = angles;
       e.angles.z += propeller->spin * *phase;
       e.color.w = 1.f;
@@ -2221,15 +2414,17 @@ const RenderModel *Cg_LoadAircraftModel(int32_t index) {
 
 /**
  * @brief Adds an aircraft to a view as it is at rest: its crew, its control surfaces undeflected,
- * and its propellers turned to the angle, which are drawn whole, without the blur of speed.
+ * and its propellers turned to the angle, which are drawn whole, without the blur of speed. It wears
+ * the livery, by its name, or the default if it has no such livery.
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const Vec3 origin, const Vec3 angles, float propeller) {
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, const Vec3 origin, const Vec3 angles, float propeller) {
 
   if (!Cg_LoadAircraftModel(index)) {
     return;
   }
 
   const PMoveAircraft *a = Pm_Aircraft(index);
+  const CGameModelSkin *livery = Cg_LoadLivery(index, liveryName);
 
   RenderEntity e = {
     .model = aircraftModels[index],
@@ -2240,11 +2435,14 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const Vec3 origin, c
     .color = Vec4_One(),
   };
 
+  Cg_ApplyModelSkin(livery, &e);
+
   cgi.AddEntity(view, &e);
 
   if (pilotModels[index]) {
     RenderEntity crew = e;
     crew.model = pilotModels[index];
+    Cg_ApplyModelSkin(NULL, &crew);
     cgi.AddEntity(view, &crew);
   }
 
@@ -2258,6 +2456,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const Vec3 origin, c
 
     RenderEntity part = e;
     part.model = partModels[index][i];
+    Cg_ApplyModelSkin(livery, &part);
     Cg_PartPose(parts, i, deflections, origin, angles, &part.origin, &part.angles);
 
     cgi.AddEntity(view, &part);
@@ -2277,23 +2476,27 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const Vec3 origin, c
 
     if (propellerModels[index][i]) {
       p.model = propellerModels[index][i];
+      Cg_ApplyModelSkin(livery, &p);
       cgi.AddEntity(view, &p);
     }
 
     if (propellerHubModels[index][i]) {
       p.model = propellerHubModels[index][i];
+      Cg_ApplyModelSkin(livery, &p);
       cgi.AddEntity(view, &p);
     }
   }
 }
 
 /**
- * @brief Loads the aircraft that a client's or a corpse's info names, if it names one.
+ * @brief Loads the aircraft that a client's or a corpse's info names, if it names one, and its
+ * livery.
  */
 static void Cg_LoadAircraftByInfo(const char *info) {
 
   if (*info) {
     Cg_LoadAircraft(Cg_InfoAircraft(info));
+    Cg_InfoLivery(info);
   }
 }
 
@@ -2322,6 +2525,8 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   // the level's media are new: only the aircraft its clients and its wrecks are, are loaded
   memset(aircraftLoaded, 0, sizeof(aircraftLoaded));
+  memset(liveries, 0, sizeof(liveries));
+  numLiveries = 0;
   memset(aircraftModels, 0, sizeof(aircraftModels));
   memset(pilotModels, 0, sizeof(pilotModels));
   memset(propellerModels, 0, sizeof(propellerModels));

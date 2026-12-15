@@ -165,7 +165,7 @@ static void render(View *self, Renderer *renderer) {
   origin = Vec3_Fmaf(origin, center.y, right);
   origin = Vec3_Fmaf(origin, -center.z, up);
 
-  Cg_AddAircraftPreview(scene, this->aircraft, origin, angles,
+  Cg_AddAircraftPreview(scene, this->aircraft, this->livery, origin, angles,
                         fmodf(cgi.client->ticks * PREVIEW_PROPELLER, 360.f));
 
   // a soft key light, high to the right and in front, which alone casts shadows; a cool fill from low
@@ -247,6 +247,7 @@ static AircraftModelView *initWithFrame(AircraftModelView *self, const SDL_Rect 
 static void setAircraft(AircraftModelView *self, const char *skin) {
 
   self->aircraft = -1;
+  *self->livery = '\0';
 
   if (!skin || !*skin) {
     return;
@@ -254,6 +255,10 @@ static void setAircraft(AircraftModelView *self, const char *skin) {
 
   const char *slash = strchr(skin, '/');
   const size_t length = slash ? (size_t) (slash - skin) : strlen(skin);
+
+  if (slash) {
+    Str_Copy(self->livery, slash + 1, sizeof(self->livery));
+  }
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     const char *name = Pm_Aircraft(i)->name;

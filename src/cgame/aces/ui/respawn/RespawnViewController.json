@@ -44,8 +44,20 @@
                   }
                 },
                 "control": {
+                  "class": "Select",
+                  "identifier": "aircraft"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Livery"
+                  }
+                },
+                "control": {
                   "class": "CvarSelect",
-                  "identifier": "aircraft",
+                  "identifier": "livery",
                   "var": "skin",
                   "expectsStringValue": true
                 }

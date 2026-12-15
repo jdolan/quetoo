@@ -65,9 +65,14 @@ struct RespawnViewController {
   Select *team;
 
   /**
-   * @brief The aircraft the pilot's side flew, which sets their `skin`.
+   * @brief The aircraft the pilot's side flew, whose liveries the pilot is offered.
    */
   Select *aircraft;
+
+  /**
+   * @brief The livery of the aircraft, which sets their `skin`, as `<aircraft>/<livery>`.
+   */
+  Select *livery;
 
   /**
    * @brief The turning preview of the aircraft selected.

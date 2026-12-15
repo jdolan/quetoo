@@ -57,6 +57,12 @@ struct AircraftModelView {
   int32_t aircraft;
 
   /**
+   * @brief The livery the aircraft wears, by its name, which is the default if the aircraft has no
+   * such livery.
+   */
+  char livery[MAX_QPATH];
+
+  /**
    * @brief The framebuffer to which the aircraft is rendered, and its size.
    */
   Framebuffer *framebuffer;
@@ -92,7 +98,7 @@ struct AircraftModelViewInterface {
 
   /**
    * @fn void AircraftModelView::setAircraft(AircraftModelView *self, const char *skin)
-   * @brief Shows the aircraft a skin names, as `<aircraft>/<variant>`, or nothing for none.
+   * @brief Shows the aircraft a skin names, as `<aircraft>/<livery>`, in that livery, or nothing for none.
    * @memberof AircraftModelView
    */
   void (*setAircraft)(AircraftModelView *self, const char *skin);
@@ -113,6 +119,15 @@ CGAME_EXPORT Class *_AircraftModelView(void);
 const RenderModel *Cg_LoadAircraftModel(int32_t index);
 
 /**
- * @brief Adds an aircraft at rest to a view, with its propellers turned to the angle.
+ * @brief Adds an aircraft at rest to a view, in the livery, with its propellers turned to the angle.
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const Vec3 origin, const Vec3 angles, float propeller);
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *livery, const Vec3 origin, const Vec3 angles, float propeller);
+
+/**
+ * @brief Finds the liveries an aircraft has: its `default`, and then each `.skin` file in its
+ * directory, by name, in order. Defined in the aces client game, which owns the aircraft's media.
+ * @param names Receives the names.
+ * @param max The most names that `names` holds.
+ * @return The number of names, which is none for an aircraft that is not known.
+ */
+int32_t Cg_EnumerateLiveries(int32_t index, char (*names)[MAX_QPATH], int32_t max);

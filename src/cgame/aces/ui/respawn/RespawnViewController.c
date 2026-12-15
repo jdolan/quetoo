@@ -38,18 +38,30 @@
 #define MAX_RESPAWN_AIRCRAFT 32
 
 /**
- * @brief The Options' values, which they hold by reference: each aircraft's skin, and each of the
- * side's aerodromes' names.
+ * @brief The most liveries the menu offers one aircraft, its default among them.
  */
-static char skins[MAX_RESPAWN_AIRCRAFT][MAX_QPATH];
+#define MAX_RESPAWN_LIVERIES 16
+
+/**
+ * @brief The liveries of the aircraft offered, by name, and the skins that they set, which the
+ * Options hold by reference; and each of the side's aerodromes' names.
+ */
+static char liveries[MAX_RESPAWN_LIVERIES][MAX_QPATH];
+static char skins[MAX_RESPAWN_LIVERIES][MAX_QPATH];
 static char aerodromes[MAX_RESPAWN_AERODROMES][MAX_QPATH];
 
 /**
- * @brief The aircraft and the spawn the pilot last chose for each side, by its team, the first for
- * none, which the menu offers again as they choose that side again.
+ * @brief The aircraft, by its livery's skin, and the spawn the pilot last chose for each side, by its
+ * team, the first for none, which the menu offers again as they choose that side again.
  */
 static char chosenSkins[MAX_TEAMS + 1][MAX_QPATH];
 static char chosenSpawns[MAX_TEAMS + 1][MAX_QPATH];
+
+/**
+ * @brief The livery the pilot last chose of each aircraft, by its index, or empty for none, which the
+ * menu offers again as they choose that aircraft again.
+ */
+static char chosenLiveries[MAX_RESPAWN_AIRCRAFT][MAX_QPATH];
 
 /**
  * @return The team whose aerodrome the field is, by the team spawn points that stand on it, as the
@@ -107,9 +119,8 @@ static int compareTitles(const void *a, const void *b) {
 }
 
 /**
- * @brief Offers the aircraft the side flew, by their titles, each by its skin: the pilot's own, where
- * it is of that aircraft, so that its variant is kept, or else its default. Until a side is chosen,
- * none.
+ * @brief Offers the aircraft the side flew, by their titles, each by its index. Until a side is
+ * chosen, none.
  */
 static void reloadAircraft(RespawnViewController *self, int32_t team, bool chosen) {
 
@@ -132,21 +143,36 @@ static void reloadAircraft(RespawnViewController *self, int32_t team, bool chose
 
   qsort(offered, count, sizeof(offered[0]), compareTitles);
 
-  const char *skin = cgi.GetCvar("skin")->string;
-
   for (int32_t j = 0; j < count; j++) {
-    const int32_t i = offered[j];
-    const PMoveAircraft *a = Pm_Aircraft(i);
-    const size_t length = strlen(a->name);
-
-    if (!Str_CaseCompareN(skin, a->name, length) && skin[length] == '/') {
-      Str_Copy(skins[i], skin, sizeof(skins[i]));
-    } else {
-      Str_Format(skins[i], sizeof(skins[i]), "%s/default", a->name);
-    }
-
-    $(self->aircraft, addOption, a->title, skins[i]);
+    $(self->aircraft, addOption, Pm_Aircraft(offered[j])->title, (ident) (intptr_t) offered[j]);
   }
+}
+
+/**
+ * @return The index of the aircraft the Option stands for.
+ */
+static int32_t optionAircraft(const Option *option) {
+  return (int32_t) (intptr_t) option->value;
+}
+
+/**
+ * @return The Option of the aircraft that the skin, as `<aircraft>/<livery>`, is of, or `NULL`.
+ */
+static Option *aircraftOfSkin(const Select *select, const char *skin) {
+
+  const Array *options = (Array *) select->options;
+  for (size_t i = 0; i < options->count; i++) {
+    Option *option = $(options, objectAtIndex, i);
+
+    const char *name = Pm_Aircraft(optionAircraft(option))->name;
+    const size_t length = strlen(name);
+
+    if (!Str_CaseCompareN(skin, name, length) && skin[length] == '/') {
+      return option;
+    }
+  }
+
+  return NULL;
 }
 
 /**
@@ -244,8 +270,46 @@ static int32_t chosenSlot(void) {
 }
 
 /**
+ * @brief Offers the liveries of the aircraft, by their names, each by the skin that sets it: the
+ * pilot's own, if their skin is of this aircraft, or else the one they last chose of it, or else the
+ * default. The preview shows the one selected, which is remembered for the side. With no aircraft,
+ * none.
+ */
+static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_t slot) {
+
+  $(self->livery, removeAllOptions);
+
+  if (aircraft < 0) {
+    $(self->preview, setAircraft, NULL);
+    return;
+  }
+
+  const char *name = Pm_Aircraft(aircraft)->name;
+  const int32_t count = Cg_EnumerateLiveries(aircraft, liveries, MAX_RESPAWN_LIVERIES);
+
+  for (int32_t i = 0; i < count; i++) {
+    Str_Format(skins[i], sizeof(skins[i]), "%s/%s", name, liveries[i]);
+    $(self->livery, addOption, liveries[i], skins[i]);
+  }
+
+  $((View *) self->livery, updateBindings, NULL);
+
+  if (*chosenLiveries[aircraft]) {
+    selectChosen(self->livery, va("%s/%s", name, chosenLiveries[aircraft]));
+  }
+
+  selectOffered(self->livery);
+
+  rememberChosen(self->livery, chosenSkins[slot]);
+
+  const Option *option = $(self->livery, selectedOption);
+  $(self->preview, setAircraft, option ? (const char *) option->value : NULL);
+}
+
+/**
  * @brief Offers the aircraft and the spawn points of the side the `team` setting names: those the
  * pilot has set, if the side offers them, or else those they last chose for it, or else its first.
+ * The aircraft chosen offers its liveries.
  */
 static void reloadForTeam(RespawnViewController *self, const char *name) {
 
@@ -256,20 +320,27 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
   reloadAircraft(self, team, chosen);
   reloadSpawnPoints(self, team);
 
-  $((View *) self->aircraft, updateBindings, NULL);
   $((View *) self->spawnPoint, updateBindings, NULL);
 
-  selectChosen(self->aircraft, chosenSkins[slot]);
   selectChosen(self->spawnPoint, chosenSpawns[slot]);
-
-  selectOffered(self->aircraft);
   selectOffered(self->spawnPoint);
-
-  rememberChosen(self->aircraft, chosenSkins[slot]);
   rememberChosen(self->spawnPoint, chosenSpawns[slot]);
 
-  const Option *option = $(self->aircraft, selectedOption);
-  $(self->preview, setAircraft, option ? (const char *) option->value : NULL);
+  // the aircraft of the pilot's skin, or the side's last choice, as the pilot's skin may be of the
+  // other side's, with its liveries
+  Option *option = aircraftOfSkin(self->aircraft, cgi.GetCvar("skin")->string);
+  if (!option) {
+    option = aircraftOfSkin(self->aircraft, chosenSkins[slot]);
+  }
+  if (!option) {
+    option = $((Array *) self->aircraft->options, firstObject);
+  }
+
+  if (option) {
+    $(self->aircraft, selectOption, option);
+  }
+
+  reloadLiveries(self, option ? optionAircraft(option) : -1, slot);
 }
 
 #pragma mark - Delegates
@@ -282,13 +353,32 @@ static void didSelectTeam(Select *select, Option *option) {
 }
 
 /**
- * @brief SelectDelegate for the aircraft, which is remembered for the side, and previewed.
+ * @brief SelectDelegate for the aircraft, which offers its liveries.
  */
 static void didSelectAircraft(Select *select, Option *option) {
-  Str_Copy(chosenSkins[chosenSlot()], (const char *) option->value, MAX_QPATH);
 
   RespawnViewController *this = select->delegate.self;
-  $(this->preview, setAircraft, (const char *) option->value);
+
+  reloadLiveries(this, optionAircraft(option), chosenSlot());
+}
+
+/**
+ * @brief SelectDelegate for the livery, which is remembered for the side, and for the aircraft, and
+ * previewed.
+ */
+static void didSelectLivery(Select *select, Option *option) {
+
+  RespawnViewController *this = select->delegate.self;
+
+  const char *skin = option->value;
+  Str_Copy(chosenSkins[chosenSlot()], skin, MAX_QPATH);
+
+  const Option *aircraft = $(this->aircraft, selectedOption);
+  if (aircraft) {
+    Str_Copy(chosenLiveries[optionAircraft(aircraft)], strchr(skin, '/') ? strchr(skin, '/') + 1 : "", MAX_QPATH);
+  }
+
+  $(this->preview, setAircraft, skin);
 }
 
 /**
@@ -335,6 +425,7 @@ static void loadView(ViewController *self) {
     MakeOutlet("status", &this->status),
     MakeOutlet("team", &this->team),
     MakeOutlet("aircraft", &this->aircraft),
+    MakeOutlet("livery", &this->livery),
     MakeOutlet("preview", &this->preview),
     MakeOutlet("spawnPoint", &this->spawnPoint),
     MakeOutlet("spawn", &this->spawn),
@@ -355,6 +446,10 @@ static void loadView(ViewController *self) {
 
   this->aircraft->delegate.didSelectOption = didSelectAircraft;
   this->aircraft->delegate.self = self;
+
+  this->livery->delegate.didSelectOption = didSelectLivery;
+  this->livery->delegate.self = self;
+
   this->spawnPoint->delegate.didSelectOption = didSelectSpawnPoint;
 
   $(self, setView, view);
