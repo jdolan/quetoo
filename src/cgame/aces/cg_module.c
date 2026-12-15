@@ -155,6 +155,12 @@ static float propellerAngles[MAX_ENTITIES];
 #define CG_EXHAUST_INTENSITY .22f
 
 /**
+ * @brief How far behind the pilot's eye, in metres, our own exhaust begins, seen from the cockpit: it
+ * streams away behind us, rather than from the engine in front, through the windscreen.
+ */
+#define CG_EXHAUST_BEHIND 2.f
+
+/**
  * @brief The time, by entity, at which an aircraft's exhaust and its steam are next due.
  */
 static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES];
@@ -1830,13 +1836,14 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   Vec3 forward, right, up;
   Vec3_Vectors(e.angles, &forward, &right, &up);
 
-  // from the cockpit, our own exhaust and steam would only fog the view; the damage smoke is left
+  // from the cockpit, our own steam would only fog the view, and our exhaust begins behind us; the
+  // damage smoke is left
   const bool own = e.effects & EF_SELF;
   const float distance = Vec3_Distance(e.origin, cgi.view->origin);
   const bool firing = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT;
   const bool running = firing && rpm > 0.f;
 
-  const bool exhaust = !own && running && distance < CG_EXHAUST_RANGE &&
+  const bool exhaust = running && distance < CG_EXHAUST_RANGE &&
                        Cg_TrailDue(&exhaustTimes[ent->current.number], Cg_ExhaustInterval(distance));
   const bool steam = !own && (ent->current.effects & EF_ENGINE_STATE) == EF_ENGINE_STEAM && distance < CG_EXHAUST_RANGE &&
                      Cg_TrailDue(&steamTimes[ent->current.number], CG_EXHAUST_INTERVAL_STEAM);
@@ -1861,7 +1868,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     }
 
     if (exhaust) {
-      Cg_EngineExhaust(a, engine, forward, rpm, distance);
+      const float behind = Vec3_Dot(Vec3_Subtract(cgi.view->origin, engine), forward) - CG_EXHAUST_BEHIND;
+      Cg_EngineExhaust(a, own ? Vec3_Fmaf(engine, behind, forward) : engine, forward, rpm, distance);
     }
 
     if (!sounded) {
