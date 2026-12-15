@@ -2571,7 +2571,7 @@ static void G_AircraftLivery(const GameClient *cl, const char *userInfo, const P
     GameLiveries liveries = { .count = 1 };
     Str_Copy(liveries.names[0], "default", MAX_QPATH);
 
-    gi.EnumerateFiles(va("models/aircraft/%s/*.skin", a->name), G_AircraftLivery_enumerate, &liveries);
+    gi.EnumerateFiles(va("models/aircraft/%s/*.skin", Pm_AircraftModel(a)), G_AircraftLivery_enumerate, &liveries);
     qsort(liveries.names + 1, liveries.count - 1, MAX_QPATH, G_AircraftLivery_comparator);
 
     Str_Copy(livery, liveries.names[cl->ps.client % liveries.count], size);

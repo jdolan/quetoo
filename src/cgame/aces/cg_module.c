@@ -935,7 +935,7 @@ static const CGameModelSkin *Cg_LoadLivery(int32_t index, const char *name) {
   livery->aircraft = index;
   Str_Copy(livery->name, name, sizeof(livery->name));
 
-  const char *path = va("models/aircraft/%s/%s.skin", Pm_Aircraft(index)->name, name);
+  const char *path = va("models/aircraft/%s/%s.skin", Pm_AircraftModel(Pm_Aircraft(index)), name);
   if (!Cg_LoadModelSkin(path, &livery->skin)) {
     Cg_Warn("Failed to load livery %s\n", path);
   }
@@ -1020,7 +1020,7 @@ int32_t Cg_EnumerateLiveries(int32_t index, char (*names)[MAX_QPATH], int32_t ma
 
   CGameLiveryNames found = { .names = names + 1, .max = max - 1 };
 
-  cgi.EnumerateFiles(va("models/aircraft/%s/*.skin", Pm_Aircraft(index)->name), Cg_EnumerateLiveries_add, &found);
+  cgi.EnumerateFiles(va("models/aircraft/%s/*.skin", Pm_AircraftModel(Pm_Aircraft(index))), Cg_EnumerateLiveries_add, &found);
 
   qsort(names + 1, found.count, MAX_QPATH, Cg_EnumerateLiveries_comparator);
 
@@ -2330,15 +2330,16 @@ static void Cg_LoadAircraft(int32_t i) {
   aircraftLoaded[i] = true;
 
   const char *name = Pm_Aircraft(i)->name;
+  const char *directory = Pm_AircraftModel(Pm_Aircraft(i));
 
-  aircraftModels[i] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", name, name));
+  aircraftModels[i] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", directory, directory));
   if (!aircraftModels[i]) {
     Cg_Warn("Failed to load aircraft %s\n", name);
   } else if (Vec3_Equal(aircraftModels[i]->mesh->eye, Vec3_Zero())) {
     Cg_Warn("Aircraft %s has no eye in its model.cfg, so its cockpit is its middle\n", name);
   }
 
-  pilotModels[i] = cgi.LoadModel(va("models/aircraft/%s/pilot.obj", name));
+  pilotModels[i] = cgi.LoadModel(va("models/aircraft/%s/pilot.obj", directory));
   if (!pilotModels[i]) {
     Cg_Warn("Failed to load %s's pilot\n", name);
   }
@@ -2348,13 +2349,13 @@ static void Cg_LoadAircraft(int32_t i) {
   memset(partModels[i], 0, sizeof(partModels[i]));
 
   void *cfg;
-  if (cgi.LoadFile(va("models/aircraft/%s/parts.cfg", name), &cfg) != -1) {
+  if (cgi.LoadFile(va("models/aircraft/%s/parts.cfg", directory), &cfg) != -1) {
     char error[MAX_STRING_CHARS];
     if (Cg_ParseParts(cfg, &aircraftParts[i], error, sizeof(error))) {
       for (int32_t j = 0; j < aircraftParts[i].numParts; j++) {
         const CGamePart *part = &aircraftParts[i].parts[j];
         if (*part->model) {
-          partModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s", name, part->model));
+          partModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s", directory, part->model));
           if (!partModels[i][j]) {
             Cg_Warn("Failed to load %s's %s\n", name, part->model);
           }
@@ -2369,13 +2370,13 @@ static void Cg_LoadAircraft(int32_t i) {
 
   for (int32_t j = 0; j < Pm_Aircraft(i)->numPropellers; j++) {
     const char *model = Pm_Aircraft(i)->propellers[j].model;
-    propellerModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", name, model));
+    propellerModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", directory, model));
     if (!propellerModels[i][j]) {
       Cg_Warn("Failed to load %s's %s\n", name, model);
     }
 
     // a propeller with nothing but blades has no hub
-    const char *hub = va("models/aircraft/%s/%s-hub.obj", name, model);
+    const char *hub = va("models/aircraft/%s/%s-hub.obj", directory, model);
     propellerHubModels[i][j] = cgi.LoadFile(hub, NULL) == -1 ? NULL : cgi.LoadModel(hub);
   }
 

@@ -304,10 +304,17 @@ typedef struct {
  */
 typedef struct {
   /**
-   * @brief Its name, which is its directory under `models/aircraft`, and the player model that
-   * flies it.
+   * @brief Its name, by which it is known: the aircraft of a pilot's published skin, which is
+   * `<name>/<livery>`.
    */
   const char *name;
+
+  /**
+   * @brief Its model's directory under `models/aircraft`, which holds its model, its parts, its
+   * liveries and its other media, and which another aircraft may share. Unset, it is its name; use
+   * `Pm_AircraftModel`.
+   */
+  const char *model;
 
   /**
    * @brief Its name as its pilots knew it, for menus.
@@ -534,6 +541,12 @@ typedef struct {
  * @return The aircraft at the index, or the first if there is none.
  */
 const PMoveAircraft *Pm_Aircraft(int32_t index);
+
+/**
+ * @return The aircraft's model directory under `models/aircraft`, in which every path to its media
+ * is built: its model, its parts, its liveries. It is its name, unless it shares another's model.
+ */
+const char *Pm_AircraftModel(const PMoveAircraft *aircraft);
 
 /**
  * @return The aircraft's mass, in kilograms, with its crew, the fuel in litres, the bullets and the

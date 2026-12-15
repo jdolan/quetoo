@@ -2847,6 +2847,24 @@ START_TEST(check_Aces_SmoothDeflection) {
 } END_TEST
 
 /**
+ * @brief An aircraft's model directory is its name, unless it names another's, and is never empty.
+ */
+START_TEST(check_Aces_AircraftModel) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    const char *model = Pm_AircraftModel(a);
+
+    ck_assert_ptr_nonnull(model);
+    ck_assert(*model);
+
+    if (!a->model) {
+      ck_assert_str_eq(model, a->name);
+    }
+  }
+} END_TEST
+
+/**
  * @brief In team play each side flies its own aircraft, every aircraft has a side and a title, and
  * only bots fly the bombers made for them.
  */
@@ -3286,6 +3304,7 @@ int32_t main(int32_t argc, char **argv) {
 
 
   tcase_add_test(tcase, check_Aces_AircraftAllowed);
+  tcase_add_test(tcase, check_Aces_AircraftModel);
   tcase_add_test(tcase, check_Aces_EngineOverspeeds);
   tcase_add_test(tcase, check_Aces_MaxSpeed);
   tcase_add_test(tcase, check_Aces_ClimbRate);

@@ -1614,6 +1614,13 @@ const PMoveAircraft *Pm_Aircraft(int32_t index) {
 /**
  * @see bg_flight.h
  */
+const char *Pm_AircraftModel(const PMoveAircraft *a) {
+  return a->model ?: a->name;
+}
+
+/**
+ * @see bg_flight.h
+ */
 float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, int32_t bombs) {
 
   return a->emptyMass + a->crew * PM_CREW_MASS + fuel * PM_FUEL_DENSITY +
