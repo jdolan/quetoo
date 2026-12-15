@@ -198,7 +198,7 @@ static int32_t numBullets;
 
 /**
  * @brief A loop of an engine running, and how the engine's speed pitches it: `offset` plus `factor`
- * times its rpm, from `min` to `max`. The docs of each aircraft's sounds say where it comes from.
+ * times its rpm, from `min` to `max`. sounds/aircraft/SOURCES.md says where each comes from.
  */
 typedef struct {
   const char *sample;
