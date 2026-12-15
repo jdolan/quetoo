@@ -434,6 +434,13 @@ static Cvar *cg_spawn;
 static Cvar *cg_stickCentering;
 static Cvar *cg_stickRange;
 
+/**
+ * @brief The pilot's seat in each aircraft, by its index, as they last left it: the metres forward,
+ * left and up from where its model seats them. Named for the aircraft, not its index, which a fleet
+ * that grows would shift onto another.
+ */
+static Cvar *cg_seats[CG_MAX_AIRCRAFT];
+
 static struct {
   CGameLookHook Look;
   CGameMoveHook Move;
@@ -587,6 +594,35 @@ static void Cg_EncodeControls(PMoveCmd *cmd) {
 }
 
 /**
+ * @return The seat's cvar for our aircraft, or NULL if we fly none.
+ */
+static Cvar *Cg_SeatCvar(void) {
+
+  const int32_t index = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
+  if (index < 0 || index >= Pm_NumAircraft() || index >= CG_MAX_AIRCRAFT) {
+    return NULL;
+  }
+
+  return cg_seats[index];
+}
+
+/**
+ * @return The seat as the pilot last left it in our aircraft, within CG_SEAT_RANGE of where the model
+ * seats them.
+ */
+static Vec3 Cg_SavedSeat(void) {
+
+  const Cvar *var = Cg_SeatCvar();
+
+  Vec3 seat = Vec3_Zero();
+  if (var && sscanf(var->string, "%f %f %f", &seat.x, &seat.y, &seat.z) != 3) {
+    seat = Vec3_Zero();
+  }
+
+  return Vec3_Clamp(seat, Vec3_Scale(Vec3_One(), -CG_SEAT_RANGE), Vec3_Scale(Vec3_One(), CG_SEAT_RANGE));
+}
+
+/**
  * @brief Moves the stick by the mouse. The mouse turns the client's angles, as it always has, and
  * the angles it turned since they were last written are the stick's movement. The stick then
  * eases back to the middle, as one on a spring does. The controls are written back as the angles.
@@ -669,6 +705,11 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
   }
 
   Cg_SetLevers(controls);
+
+  // a flight begins with the seat where the pilot last left it in this aircraft
+  if (!module.flying) {
+    module.seat = Cg_SavedSeat();
+  }
 
   module.time = time;
   module.flying = true;
@@ -2636,11 +2677,16 @@ static void Cg_AutoRadiator_f(void) {
 
 /**
  * @brief Moves the pilot's seat by the step along the aircraft's axes, as far as CG_SEAT_RANGE from
- * where the model seats them.
+ * where the model seats them, and keeps it for the next flight in this aircraft.
  */
 static void Cg_MoveSeat(const Vec3 step) {
 
   module.seat = Vec3_Clamp(Vec3_Add(module.seat, step), Vec3_Scale(Vec3_One(), -CG_SEAT_RANGE), Vec3_Scale(Vec3_One(), CG_SEAT_RANGE));
+
+  const Cvar *var = Cg_SeatCvar();
+  if (var) {
+    cgi.SetCvarString(var->name, va("%.2f %.2f %.2f", module.seat.x, module.seat.y, module.seat.z));
+  }
 
   cgi.Print("Seat %+.2f %+.2f %+.2f m\n", module.seat.x, module.seat.y, module.seat.z);
 }
@@ -2777,6 +2823,26 @@ void Cg_Module_Init(void) {
   cg_stickCentering = cgi.AddCvar("cg_stickCentering", "0.4", CVAR_ARCHIVE, "The time, in seconds, in which the mouse stick eases most of the way back to the middle, or 0 to hold it where it is left.");
   cg_stickRange = cgi.AddCvar("cg_stickRange", "15", CVAR_ARCHIVE, "The mouse movement, in degrees of looking around, that deflects the stick fully.");
 
+  // each aircraft's seat is named for its make and model, camel-cased: sopwith-camel, cg_seatSopwithCamel
+  for (int32_t i = 0; i < Pm_NumAircraft() && i < CG_MAX_AIRCRAFT; i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    char name[MAX_QPATH] = "cg_seat";
+    size_t len = strlen(name);
+    bool upper = true;
+    for (const char *c = a->name; *c && len < sizeof(name) - 1; c++) {
+      if (*c == '-' || *c == ' ') {
+        upper = true;
+      } else {
+        name[len++] = upper ? toupper(*c) : *c;
+        upper = false;
+      }
+    }
+    name[len] = '\0';
+
+    cg_seats[i] = cgi.AddCvar(name, "0 0 0", CVAR_ARCHIVE, va("The pilot's seat in the %s, in metres forward, left and up from where its model seats them, as they last left it.", a->name));
+  }
+
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
   cg_spawn = cgi.AddCvar("spawn", "any", CVAR_USER_INFO | CVAR_ARCHIVE, "Where to spawn in team play: the name of one of your side's aerodromes, to start on its field, air, to start in the air, or any, anywhere your side spawns.");
@@ -2797,12 +2863,12 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("-attack2", Cg_Attack2_up_f, CMD_CGAME, NULL);
   cgi.AddCmd("+attack3", Cg_Attack3_down_f, CMD_CGAME, "Fire a signal flare, one each press.");
   cgi.AddCmd("-attack3", Cg_Attack3_up_f, CMD_CGAME, NULL);
-  cgi.AddCmd("seatUp", Cg_SeatUp_f, CMD_CGAME, "Raise the pilot's seat, for this flight.");
-  cgi.AddCmd("seatDown", Cg_SeatDown_f, CMD_CGAME, "Lower the pilot's seat, for this flight.");
-  cgi.AddCmd("seatForward", Cg_SeatForward_f, CMD_CGAME, "Move the pilot's seat forward, for this flight.");
-  cgi.AddCmd("seatBack", Cg_SeatBack_f, CMD_CGAME, "Move the pilot's seat back, for this flight.");
-  cgi.AddCmd("seatLeft", Cg_SeatLeft_f, CMD_CGAME, "Move the pilot's seat left, for this flight.");
-  cgi.AddCmd("seatRight", Cg_SeatRight_f, CMD_CGAME, "Move the pilot's seat right, for this flight.");
+  cgi.AddCmd("seatUp", Cg_SeatUp_f, CMD_CGAME, "Raise the pilot's seat, and keep it there in this aircraft.");
+  cgi.AddCmd("seatDown", Cg_SeatDown_f, CMD_CGAME, "Lower the pilot's seat, and keep it there in this aircraft.");
+  cgi.AddCmd("seatForward", Cg_SeatForward_f, CMD_CGAME, "Move the pilot's seat forward, and keep it there in this aircraft.");
+  cgi.AddCmd("seatBack", Cg_SeatBack_f, CMD_CGAME, "Move the pilot's seat back, and keep it there in this aircraft.");
+  cgi.AddCmd("seatLeft", Cg_SeatLeft_f, CMD_CGAME, "Move the pilot's seat left, and keep it there in this aircraft.");
+  cgi.AddCmd("seatRight", Cg_SeatRight_f, CMD_CGAME, "Move the pilot's seat right, and keep it there in this aircraft.");
 
   // Cg_Init runs each time the client game loads, and the module is not always
   // unloaded in between, so installing twice would point previous at ourselves.
