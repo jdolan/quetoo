@@ -153,6 +153,12 @@ static int32_t nextDebris;
 #define CG_PROPELLER_BLUR .75f
 
 /**
+ * @brief Below this many rpm a propeller's blades are seen, standing or turning over slowly, and
+ * cast their shadow; above it they blur, and a blur casts none.
+ */
+#define CG_PROPELLER_SHADOW_RPM 100.f
+
+/**
  * @brief Each aircraft's propellers' turn, in degrees, by entity.
  */
 static float propellerAngles[MAX_ENTITIES];
@@ -2987,9 +2993,11 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       e.angles = angles;
       e.angles.z += propeller->spin * (*phase - trail * j / CG_PROPELLER_GHOSTS);
       e.color.w = (1.f - blur) * (j ? .6f * (1.f - j / (CG_PROPELLER_GHOSTS + 1.f)) : 1.f);
-      // a turning propeller casts no shadow: a blurred blade's is a solid one sweeping the ground
-      // and the wings, which no eye sees of a propeller at speed, and a ghost has none to cast
-      e.effects = effects | (e.color.w < 1.f ? EF_BLEND : 0) | (speed > 0.f ? EF_NO_SHADOW : 0);
+      // only the blades themselves cast a shadow, and only while they turn slowly enough to be seen:
+      // a blur's, or a ghost's, would be a solid blade sweeping the ground and the wings. The hub,
+      // below, is always seen, and always casts its own
+      const bool shadow = j == 0 && rpm < CG_PROPELLER_SHADOW_RPM;
+      e.effects = effects | (e.color.w < 1.f ? EF_BLEND : 0) | (shadow ? 0 : EF_NO_SHADOW);
 
       cgi.AddEntity(cgi.view, &e);
     }
