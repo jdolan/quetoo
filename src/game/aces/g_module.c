@@ -2429,11 +2429,13 @@ static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
 /**
  * @brief How a wreck falls: no faster than a spinning aircraft descends, in metres per second; its
- * spin, in degrees per second, and the pitch and bank its nose falls to as it spins; and how long it
- * burns where it crashed, in milliseconds, before it is cleared away.
+ * spin, in degrees per second, if it was spinning or broke up, or else the gentler turn it falls
+ * into; the pitch and bank its nose falls to as it turns; and how long it burns where it crashed, in
+ * milliseconds, before it is cleared away.
  */
 #define G_WRECK_DESCENT 55.f
 #define G_WRECK_SPIN 150.f
+#define G_WRECK_TURN 12.f
 #define G_WRECK_PITCH 60.f
 #define G_WRECK_BANK 30.f
 #define G_WRECK_BURN_MILLIS 30000
@@ -2793,7 +2795,9 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
   wreck->s.client = cl->persistent.corpseSlot;
   const int32_t state = ent->s.effects & EF_ENGINE_STATE;
   wreck->s.effects = EF_CLIENT | EF_CORPSE | (ent->s.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) | (state == EF_ENGINE_HEAVY ? EF_ENGINE_HEAVY : 0);
-  wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, 0.f, G_LostSurfaces(&aircraft[cl->ps.client]));
+  // its propeller turns on, as its engine runs on, or windmills
+  const GameAircraftState *craft = &aircraft[cl->ps.client];
+  wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, craft->rpm, G_LostSurfaces(craft));
 
   wreck->bounds = ent->bounds;
   wreck->solid = SOLID_NOT;
@@ -2801,9 +2805,11 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
   wreck->clipMask = CONTENTS_MASK_SOLID;
   wreck->velocity = velocity;
 
-  // it spins the way it was spinning, if it was, or else either way
+  // it spins on if it was spinning, or spins in if its airframe broke up; else it turns a little as
+  // its nose falls, and dives in
+  const bool spins = (cl->ps.pmState.flags & PMF_SPINNING) || craft->airframe <= 0.f;
   const bool right = (cl->ps.pmState.flags & PMF_SPINNING) ? (cl->ps.pmState.flags & PMF_SPIN_RIGHT) : Randomf() < .5f;
-  wreck->avelocity.y = right ? -G_WRECK_SPIN : G_WRECK_SPIN;
+  wreck->avelocity.y = (right ? -1.f : 1.f) * (spins ? G_WRECK_SPIN : G_WRECK_TURN);
 
   wreck->owner = ent;
   wreck->Think = G_Wreck_Fall;
