@@ -1356,6 +1356,29 @@ static void Cg_Burst(const Vec3 origin) {
     .color = MakeVec3(1.f, 1.f, 1.f),
   });
 
+  // the shockwave races out along the ground, as the rocket's ring does, to the edge of the blast
+  Cg_AddSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.explosionRing02,
+    .origin = Vec3_Add(origin, MakeVec3(0.f, 0.f, .5f)),
+    .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosionRing02, 20),
+    .size = 6.f,
+    .sizeVelocity = 160.f,
+    .sizeAcceleration = -160.f,
+    .rotation = RandomRadian(),
+    .dir = Vec3_Up(),
+    .color = MakeVec3(.6f, .55f, .5f),
+  });
+
+  // and leaves a crater, seen from the air long after the smoke has gone
+  Cg_AddDecal(&(RenderDecal) {
+    .image = cgameMedia.decals.burn[Randomi() % lengthof(cgameMedia.decals.burn)],
+    .origin = origin,
+    .radius = RandomRangef(8.f, 11.f),
+    .color = COLOR_RGB_BLACK,
+    .lifetime = 120000 + Randomf() * 60000,
+    .rotation = RandomRadian(),
+  });
+
   for (int32_t i = 0; i < 8; i++) {
     Cg_AddSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.smoke,
