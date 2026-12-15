@@ -2390,6 +2390,12 @@ static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 #define G_WRECK_BURN_MILLIS 30000
 
 /**
+ * @brief The least upward slope of the normal of a surface that a wreck lies on. It slides down any
+ * steeper, rather than stopping in the air against it.
+ */
+#define G_WRECK_FLOOR .7f
+
+/**
  * @return The angle, in degrees, that `from` turns by the shortest way to reach `to`.
  */
 static float G_Wreck_AngleTo(float from, float to) {
@@ -2453,9 +2459,16 @@ static void G_Wreck_Fall(GameEntity *ent) {
   ent->s.origin = tr.end;
   ent->velocity = velocity;
 
-  if (tr.fraction < 1.f || tr.startSolid) {
+  if (tr.startSolid || (tr.fraction < 1.f && tr.plane.normal.z > G_WRECK_FLOOR)) {
     G_Wreck_Crash(ent);
   } else {
+
+    // a wall, a cliff or a roof's edge does not stop it: it slides down along it, to the ground
+    if (tr.fraction < 1.f) {
+      const float into = -Vec3_Dot(ent->velocity, tr.plane.normal);
+      ent->velocity = Vec3_Fmaf(ent->velocity, Maxf(0.f, into) * 1.001f, tr.plane.normal);
+    }
+
     ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
   }
 
@@ -2566,9 +2579,10 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
 
   gi.LinkEntity(wreck);
 
-  // one that crashed while it was flown crashes where it struck
+  // one that crashed while it was flown has no speed, and no spin, left: it settles where it struck
+  // if that was the ground, and falls on down to it if it was a wall, or a wing's brush with a hill
   if (cl->ps.pmState.flags & PMF_CRASHED) {
-    G_Wreck_Crash(wreck);
+    wreck->velocity = wreck->avelocity = Vec3_Zero();
   }
 
   // the pilot watches their wreck, and their own entity, hidden, is carried along with it
