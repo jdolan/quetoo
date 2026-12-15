@@ -79,10 +79,12 @@ typedef enum {
  * in metres, where the common ones are drawn to a player's.
  */
 typedef enum {
-  AE_GUNFIRE, // [short] entity, [byte] gun, [position] the bullet's velocity
-  AE_HIT, // [position] point, [dir] normal: a bullet striking an aircraft; the client game draws those striking the world itself
+  AE_GUNFIRE, // [short] entity, [byte] gun, [short] bullet, [position] the bullet's velocity
+  AE_HIT, // [short] bullet, [position] point, [dir] normal: a bullet striking an aircraft
   AE_BURST, // [position] origin: a bomb bursting
   AE_CRASH, // [position] origin: an aircraft crashing
+  AE_IMPACT, // [short] bullet, [position] point, [dir] normal, [byte] whether it throws earth: a bullet striking the world
+  AE_SPLASH, // [position] point: a bullet entering water, which it goes on through
 } GameAircraftEffect;
 
 /**

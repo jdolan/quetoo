@@ -982,13 +982,14 @@ static int32_t G_AircraftZone(const GameEntity *target, const Vec3 point, const 
 }
 
 /**
- * @brief Debris where a bullet strikes an aircraft. The client game draws a bullet's strike on the
- * world itself, as it flies the bullet.
+ * @brief Debris where a bullet strikes an aircraft, and the end of its tracer, which the client game
+ * knows by the bullet's number.
  */
-static void G_AircraftHit(const Vec3 point, const Vec3 normal) {
+static void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3 normal) {
 
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_HIT);
+  gi.WriteShort(bullet ? bullet->s.number : -1);
   gi.WritePosition(point);
   gi.WriteDir(normal);
   gi.Multicast(point, MULTICAST_PHS);
@@ -1061,7 +1062,7 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
 
   switch (zone) {
     case PM_ZONE_PILOT:
-      G_AircraftHit(dmg->point, dmg->normal);
+      G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
       return;
     case PM_ZONE_ENGINE:
       s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
@@ -1084,7 +1085,7 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
 
       // broken up, it spins in, and its pilot with it
       if (s->airframe == 0.f && !god) {
-        G_AircraftHit(dmg->point, dmg->normal);
+        G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
         G_AircraftSpinIn(cl);
         dmg->damage = dmg->target->health;
         dmg->flags |= DMG_NO_ARMOR;
@@ -1093,7 +1094,7 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
       break;
   }
 
-  G_AircraftHit(dmg->point, dmg->normal);
+  G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
   dmg->damage = 0;
 }
 
@@ -1140,7 +1141,48 @@ static bool G_BulletStrikes(const GameEntity *bullet, Vec3 start, const Vec3 end
 }
 
 /**
- * @brief Moves a bullet through the frame, and strikes what it meets, or is spent.
+ * @brief A bullet striking the world: the earth it throws, unless it struck the sky or under water,
+ * and the end of its tracer, which the client game knows by the bullet's number.
+ */
+static void G_BulletImpact(const GameEntity *bullet, const CollisionTrace *trace) {
+
+  const bool earth = !(trace->surface & SURF_SKY) && !(gi.PointContents(trace->end) & CONTENTS_MASK_LIQUID);
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(AE_IMPACT);
+  gi.WriteShort(bullet->s.number);
+  gi.WritePosition(trace->end);
+  gi.WriteDir(trace->plane.normal);
+  gi.WriteByte(earth);
+  gi.Multicast(trace->end, MULTICAST_PHS);
+}
+
+/**
+ * @brief A bullet entering water, which it goes on through, once: a ring and a few droplets.
+ */
+static void G_BulletSplash(GameEntity *bullet, const Vec3 start, const Vec3 end) {
+
+  if (bullet->count || !(gi.PointContents(end) & CONTENTS_MASK_LIQUID)) {
+    return;
+  }
+
+  bullet->count = 1;
+
+  const CollisionTrace tr = gi.Trace(start, end, Box3_Zero(), NULL, CONTENTS_MASK_LIQUID);
+  if (tr.fraction == 1.f || tr.startSolid) {
+    return;
+  }
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(AE_SPLASH);
+  gi.WritePosition(tr.end);
+  gi.Multicast(tr.end, MULTICAST_PHS);
+}
+
+/**
+ * @brief Moves a bullet through the frame, and strikes what it meets, or is spent. What it strikes,
+ * and where it enters water, the clients are told, as the game alone traces it: they fly each
+ * bullet's tracer, but do not trace it.
  */
 static void G_BulletThink(GameEntity *ent) {
 
@@ -1148,7 +1190,16 @@ static void G_BulletThink(GameEntity *ent) {
   Pm_ProjectileMove(&origin, &velocity, PM_BULLET_DRAG, QUETOO_TICK_SECONDS);
 
   CollisionTrace trace;
-  if (G_BulletStrikes(ent, ent->s.origin, origin, &trace)) {
+  const bool strikes = G_BulletStrikes(ent, ent->s.origin, origin, &trace);
+
+  G_BulletSplash(ent, ent->s.origin, strikes ? trace.end : origin);
+
+  if (strikes) {
+
+    // an aircraft's hit is told by its damage, as only that knows the part it struck
+    if (!((const GameEntity *) trace.ent)->client) {
+      G_BulletImpact(ent, &trace);
+    }
 
     G_Damage(&(GameDamage) {
       .target = trace.ent,
@@ -1204,6 +1255,7 @@ static void G_FireBullet(GameClient *cl, int32_t gun, const Vec3 muzzle, const V
   gi.WriteByte(AE_GUNFIRE);
   gi.WriteShort(cl->entity->s.number);
   gi.WriteByte(gun);
+  gi.WriteShort(bullet->s.number);
   gi.WritePosition(bullet->velocity);
   gi.Multicast(muzzle, MULTICAST_PHS);
 }

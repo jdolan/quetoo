@@ -240,13 +240,16 @@ static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], dustTimes[
 #define CG_STRIKE_MAX_SCALE 6.f
 
 /**
- * @brief A bullet in flight, as the game moves it, from the time it was fired.
+ * @brief A bullet in flight, as the game moves it, from the time it was fired: its number, the
+ * game's entity, by which the game tells where it struck, and, once told, that point.
  */
 typedef struct {
+  int32_t number;
   Vec3 muzzle, origin, velocity;
   uint32_t time, stepped;
   float smoke;
-  bool wet;
+  bool struck;
+  Vec3 end;
 } CGameBullet;
 
 static CGameBullet bullets[CG_MAX_BULLETS];
@@ -1394,7 +1397,7 @@ static bool Cg_WheelsGround(const ClientEntity *ent, const PMoveAircraft *a, Vec
  * game does. The flash flies on with the aircraft, ahead of the pilot, rather than hanging where it
  * fired while the aircraft flies through it.
  */
-static void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, const Vec3 velocity) {
+static void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, int32_t number, const Vec3 velocity) {
 
   const Vec3 muzzle = Cg_AircraftPoint(ent, gun);
   const Vec3 dir = Vec3_Normalize(velocity);
@@ -1431,6 +1434,7 @@ static void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, const Vec3 veloc
   }
 
   bullets[numBullets++] = (CGameBullet) {
+    .number = number,
     .muzzle = muzzle,
     .origin = muzzle,
     .velocity = velocity,
@@ -1544,9 +1548,26 @@ static void Cg_BulletSplash(const Vec3 point) {
 }
 
 /**
+ * @brief Ends the tracer of the bullet that the game says struck at the point: the latest fired of
+ * that number, as the game reuses a spent bullet's.
+ */
+static void Cg_BulletStruck(int32_t number, const Vec3 point) {
+
+  for (int32_t i = numBullets - 1; i >= 0; i--) {
+    if (bullets[i].number == number && !bullets[i].struck) {
+      bullets[i].struck = true;
+      bullets[i].end = point;
+      return;
+    }
+  }
+}
+
+/**
  * @brief Moves the bullets in flight, and draws their trails: each is a tracer, a burning streak
- * whose head glows large enough to be seen far off, and leaves faint smoke. A bullet that strikes
- * the world, or is spent, is done.
+ * whose head glows large enough to be seen far off, and leaves faint smoke. A bullet is done where
+ * the game says it struck, or when it is spent. It is not traced here: the game traces each, and
+ * tells what it strikes, so that its strike is the game's and is paid for once. Until the word comes,
+ * it flies on into what it struck, hidden there.
  */
 static void Cg_AddBullets(void) {
 
@@ -1558,29 +1579,22 @@ static void Cg_AddBullets(void) {
     Vec3 origin = b->origin, velocity = b->velocity;
     Pm_ProjectileMove(&origin, &velocity, PM_BULLET_DRAG, (time - b->stepped) / 1000.f);
 
-    const CollisionTrace tr = cgi.Trace(b->origin, origin, Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
-    const bool done = tr.fraction < 1.f || time - b->time > PM_BULLET_LIFE;
+    Vec3 end = origin;
+    bool done = time - b->time > PM_BULLET_LIFE;
 
-    // a bullet enters water once, and the game does not stop it there
-    if (!b->wet) {
-      const CollisionTrace water = cgi.Trace(b->origin, tr.end, Box3_Zero(), NULL, CONTENTS_MASK_LIQUID);
-      if (water.fraction < 1.f && !water.startSolid) {
-        b->wet = true;
-        Cg_BulletSplash(water.end);
-      }
-    }
-
-    if (tr.fraction < 1.f && !(tr.surface & SURF_SKY) && !(cgi.PointContents(tr.end) & CONTENTS_MASK_LIQUID)) {
-      Cg_BulletImpact(tr.end, tr.plane.normal);
+    // struck, it is drawn to the point it struck, unless it has flown past it while the word came
+    if (b->struck) {
+      done = true;
+      end = Vec3_Dot(Vec3_Subtract(b->end, b->origin), b->velocity) > 0.f ? b->end : b->origin;
     }
 
     float length;
-    const Vec3 dir = Vec3_NormalizeLength(Vec3_Subtract(tr.end, b->origin), &length);
+    const Vec3 dir = Vec3_NormalizeLength(Vec3_Subtract(end, b->origin), &length);
 
     for (b->smoke += length; b->smoke > CG_BULLET_SMOKE; b->smoke -= CG_BULLET_SMOKE) {
       Cg_AddSprite(&(CGameSprite) {
         .atlasImage = cgameMedia.sprites.smoke,
-        .origin = Vec3_Fmaf(tr.end, -b->smoke, dir),
+        .origin = Vec3_Fmaf(end, -b->smoke, dir),
         .size = .15f,
         .sizeVelocity = .4f,
         .rotation = RandomRadian(),
@@ -1590,20 +1604,22 @@ static void Cg_AddBullets(void) {
       });
     }
 
-    const float distance = Vec3_Distance(tr.end, cgi.view->origin);
+    const float distance = Vec3_Distance(end, cgi.view->origin);
     const Vec3 color = MakeVec3(1.f, .45f, .15f);
 
-    cgi.AddBeam(cgi.view, &(RenderBeam) {
-      .start = tr.end,
-      .end = Vec3_Fmaf(tr.end, -Minf(CG_TRACER_LENGTH, Vec3_Distance(tr.end, b->muzzle)), dir),
-      .size = Maxf(.08f, distance * .0015f),
-      .image = cgameMedia.beams.tracer,
-      .color = color,
-    });
+    if (length > 0.f) {
+      cgi.AddBeam(cgi.view, &(RenderBeam) {
+        .start = end,
+        .end = Vec3_Fmaf(end, -Minf(CG_TRACER_LENGTH, Vec3_Distance(end, b->muzzle)), dir),
+        .size = Maxf(.08f, distance * .0015f),
+        .image = cgameMedia.beams.tracer,
+        .color = color,
+      });
+    }
 
     cgi.AddSprite(cgi.view, &(RenderSprite) {
       .media = (RenderMedia *) cgameMedia.sprites.explosionGlow,
-      .origin = tr.end,
+      .origin = end,
       .size = Maxf(.6f, distance * .008f),
       .color = color,
     });
@@ -1982,6 +1998,7 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     case AE_GUNFIRE: {
       const int32_t entity = cgi.ReadShort();
       const int32_t gun = cgi.ReadByte();
+      const int32_t bullet = cgi.ReadShort();
       const Vec3 velocity = cgi.ReadPosition();
       if (entity < 0 || entity >= MAX_ENTITIES) {
         Cg_Warn("Bad entity %d\n", entity);
@@ -1998,15 +2015,30 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
         Cg_Warn("Bad gun %d for %s\n", gun, a->name);
         return true;
       }
-      Cg_Gunfire(ent, a->guns[gun], velocity);
+      Cg_Gunfire(ent, a->guns[gun], bullet, velocity);
       break;
     }
     case AE_HIT: {
+      const int32_t bullet = cgi.ReadShort();
       const Vec3 point = cgi.ReadPosition();
       const Vec3 normal = cgi.ReadDir();
       Cg_Hit(point, normal);
+      Cg_BulletStruck(bullet, point);
       break;
     }
+    case AE_IMPACT: {
+      const int32_t bullet = cgi.ReadShort();
+      const Vec3 point = cgi.ReadPosition();
+      const Vec3 normal = cgi.ReadDir();
+      if (cgi.ReadByte()) {
+        Cg_BulletImpact(point, normal);
+      }
+      Cg_BulletStruck(bullet, point);
+      break;
+    }
+    case AE_SPLASH:
+      Cg_BulletSplash(cgi.ReadPosition());
+      break;
     case AE_BURST:
       Cg_Burst(cgi.ReadPosition());
       break;
