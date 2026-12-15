@@ -1500,7 +1500,7 @@ static void Pm_FlightMove(void) {
   // the ignition cut, by the magnetos or the blip switch, cuts the power at once, before the game's
   // word of it arrives
   const float power = Pm_Ignition(a, pm->cmd.buttons) ? Pm_Stat(STAT_ENGINE_POWER, 1.f) : 0.f;
-  const float output = Pm_EngineOutput(&controls, altitude, power);
+  const float output = Pm_EngineOutput(a, &controls, altitude, power);
   const float thrust = Pm_Thrust(a, output, speed);
   force = Vec3_Fmaf(force, thrust, forward);
 

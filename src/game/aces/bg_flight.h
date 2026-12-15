@@ -364,6 +364,14 @@ typedef struct {
   PMoveEngineType engine;
 
   /**
+   * @brief True if its carburettor sets its own mixture, so that its pilot has no lever to work: the
+   * engine always runs at the ideal mixture, whatever the controls say, starting included. The
+   * Mercedes D.III family of the Central Powers' inline engines had one. Every rotary, and every
+   * Entente engine, has a lever, which is the default: a pilot trims a rotary's fuel constantly.
+   */
+  bool autoMixture;
+
+  /**
    * @brief Its engine's rated power, in kilowatts, at sea level.
    */
   float power;
@@ -667,15 +675,21 @@ void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, i
 float Pm_AirDensity(float altitude);
 
 /**
- * @return The mixture the engine runs best on at the altitude, in metres.
+ * @return The mixture the aircraft's engine runs best on at the altitude, in metres.
  */
-float Pm_IdealMixture(float altitude);
+float Pm_IdealMixture(const PMoveAircraft *aircraft, float altitude);
 
 /**
- * @return The fraction of the engine's best power that the mixture delivers at the altitude, or
+ * @return The mixture the aircraft's engine runs on: the controls' lever, or for an aircraft whose
+ * carburettor sets its own, the ideal at the altitude, whatever the lever says.
+ */
+float Pm_Mixture(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
+
+/**
+ * @return The fraction of the engine's best power that its mixture delivers at the altitude, or
  * 0 if it is so lean or so rich that the engine stops.
  */
-float Pm_MixtureEfficiency(float mixture, float altitude);
+float Pm_MixtureEfficiency(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
 
 /**
  * @return True if the aircraft's engine fires for the command's buttons: its magnetos are on, and its
@@ -689,13 +703,13 @@ bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons);
  * the one it holds firing on. An engine that fires already keeps firing for as long as the mixture
  * has any efficiency at all, however little throttle it has.
  */
-bool Pm_EngineCatches(const PMoveControls *controls, float altitude);
+bool Pm_EngineCatches(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
 
 /**
  * @return The fraction of its rated power that the engine delivers to the propeller, by its
  * condition, from `STAT_ENGINE_POWER`, the throttle, the mixture and the altitude.
  */
-float Pm_EngineOutput(const PMoveControls *controls, float altitude, float condition);
+float Pm_EngineOutput(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude, float condition);
 
 /**
  * @brief Moves a projectile for the time, in seconds: it falls, and the air slows it by its drag,

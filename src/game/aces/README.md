@@ -32,8 +32,10 @@ Bots fly too. They hunt enemies, defend teammates on their tails, and form fligh
 ## Features
 
 - **Flight model.** Inertia, stalls and spins, and engines with a power curve, a spool and wear.
-  Rotary engines have gyroscopic coupling and a blip switch; water-cooled engines have a radiator and
-  a mixture to manage.
+  Rotary engines have gyroscopic coupling and a blip switch; water-cooled engines have a radiator.
+  Rotaries and the Entente's engines have a mixture to manage. The Central Powers' Mercedes inlines
+  (Fokker D.VII, Pfalz D.III, Albatros D.Va and B.II, Gotha G.V) set their own, and their pilots work
+  the radiator only: the mixture keys do nothing there.
 - **Damage.** Bullets break airframes. Engines wear, steam and catch fire, and trail smoke and flame
   as they fail; a burning engine hurts its pilot.
 - **Weapons.** Guns, bombs and flares, each fired on its own button.
@@ -54,7 +56,7 @@ shared by every game you play. Change them under Controls, or with the `bind` co
 | `engineToggle` | Shift+E | Switches the magnetos on or off |
 | `engineStart`, `engineStop` | | Switch the magnetos on, and off |
 | `+blipEngine` | B | Holds a rotary engine's blip switch |
-| `mixtureUp`, `mixtureDown` | =, - | Richen and lean the mixture |
+| `mixtureUp`, `mixtureDown` | =, - | Richen and lean the mixture, where the aircraft has a lever |
 | `radiatorUp`, `radiatorDown` | Shift+=, Shift+- | Open and close the radiator |
 | `autoMixture`, `autoRadiator` | Shift+M, Shift+R | Give the lever back to its automatic setting |
 | `autoLevel` | L | Engages or releases the auto-level |

@@ -508,20 +508,21 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
 
   // an engine that is firing keeps firing, but one that has stopped, or is only windmilling, catches
   // only with some throttle and a mixture it can light on, and until then it sputters
-  const bool catches = s->power > 0.f || Pm_EngineCatches(controls, altitude);
+  const bool catches = s->power > 0.f || Pm_EngineCatches(a, controls, altitude);
 
-  const bool running = ignition && catches && s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && Pm_MixtureEfficiency(controls->mixture, altitude) > 0.f;
+  const bool running = ignition && catches && s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && Pm_MixtureEfficiency(a, controls, altitude) > 0.f;
 
   s->power = running ? s->engine * G_TemperatureEfficiency(a, s->temperature) : 0.f;
 
-  const float output = Pm_EngineOutput(controls, altitude, s->power);
+  const float output = Pm_EngineOutput(a, controls, altitude, s->power);
 
   s->rpm = Pm_EngineSpool(a, s->rpm, running, output, speed, dt);
 
   // a lean mixture burns hotter, and a rich one cooler
-  const float ideal = Pm_IdealMixture(altitude);
-  const float lean = Maxf(0.f, ideal - controls->mixture);
-  const float rich = Maxf(0.f, controls->mixture - ideal);
+  const float ideal = Pm_IdealMixture(a, altitude);
+  const float mixture = Pm_Mixture(a, controls, altitude);
+  const float lean = Maxf(0.f, ideal - mixture);
+  const float rich = Maxf(0.f, mixture - ideal);
 
   const float load = running ? .1f + .9f * output : 0.f;
   const float burn = load * (1.f + 3.f * lean) * Maxf(.5f, 1.f - rich);
@@ -2267,7 +2268,7 @@ static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   PMoveControls controls = {
     .throttle = p->throttle,
-    .mixture = Pm_IdealMixture(cl->entity->s.origin.z),
+    .mixture = Pm_IdealMixture(a, cl->entity->s.origin.z),
     .radiator = Clampf(.5f + 2.f * (s->temperature - middle) / (a->temperatureMax - a->temperatureMin), 0.f, 1.f),
   };
 

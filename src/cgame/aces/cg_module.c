@@ -590,12 +590,14 @@ static void Cg_SetLevers(PMoveControls *controls) {
   const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
   const bool hasControls = Cg_HasControls();
 
-  if (analog->bound[ANALOG_MIXTURE]) {
+  if (a->autoMixture) {
+    controls->mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
+  } else if (analog->bound[ANALOG_MIXTURE]) {
     if (hasControls) {
       controls->mixture = Clampf(analog->value[ANALOG_MIXTURE], 0.f, 1.f);
     }
   } else if (!module.manualMixture) {
-    controls->mixture = Pm_IdealMixture(cgi.client->predictedState.view.origin.z);
+    controls->mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
   }
 
   if (analog->bound[ANALOG_RADIATOR]) {
@@ -1104,7 +1106,7 @@ static void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Ve
 
   const bool stopped = ps->stats[STAT_ENGINE_POWER] <= 0 && ps->stats[STAT_ENGINE_HEALTH] > 0 && ps->inventory[AMMO_FUEL] > 0;
 
-  if (!stopped || !Cg_OwnIgnition(a) || Pm_EngineCatches(&module.controls, altitude)) {
+  if (!stopped || !Cg_OwnIgnition(a) || Pm_EngineCatches(a, &module.controls, altitude)) {
     module.coughs = 0;
     module.cough = 0;
     return;
@@ -1118,7 +1120,7 @@ static void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Ve
   if (module.coughs == 0) {
     PMoveControls open = module.controls;
     open.throttle = 1.f;
-    cgi.Print("The engine will not catch: %s\n", Pm_EngineCatches(&open, altitude) ? "open the throttle" : "set the mixture");
+    cgi.Print("The engine will not catch: %s\n", Pm_EngineCatches(a, &open, altitude) ? "open the throttle" : "set the mixture");
   }
 
   module.coughs++;
@@ -3236,17 +3238,37 @@ static void Cg_MoveLever(float *lever, bool *manual, float delta, const char *na
 }
 
 /**
- * @brief Richens the mixture.
+ * @return True if our aircraft's engine has a mixture lever to work. Where its carburettor sets its
+ * own, the pilot is told so, and the lever does nothing.
  */
-static void Cg_MixtureUp_f(void) {
-  Cg_MoveLever(&module.controls.mixture, &module.manualMixture, CG_LEVER_STEP, "Mixture");
+static bool Cg_HasMixtureLever(void) {
+
+  const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
+
+  if (a->autoMixture) {
+    cgi.Print("The %s's mixture is automatic\n", a->title);
+    return false;
+  }
+
+  return true;
 }
 
 /**
- * @brief Leans the mixture.
+ * @brief Richens the mixture, if the engine has a lever for it.
+ */
+static void Cg_MixtureUp_f(void) {
+  if (Cg_HasMixtureLever()) {
+    Cg_MoveLever(&module.controls.mixture, &module.manualMixture, CG_LEVER_STEP, "Mixture");
+  }
+}
+
+/**
+ * @brief Leans the mixture, if the engine has a lever for it.
  */
 static void Cg_MixtureDown_f(void) {
-  Cg_MoveLever(&module.controls.mixture, &module.manualMixture, -CG_LEVER_STEP, "Mixture");
+  if (Cg_HasMixtureLever()) {
+    Cg_MoveLever(&module.controls.mixture, &module.manualMixture, -CG_LEVER_STEP, "Mixture");
+  }
 }
 
 /**
@@ -3276,9 +3298,14 @@ static void Cg_RadiatorDown_f(void) {
 }
 
 /**
- * @brief Gives the mixture back to its automatic setting, or takes it from it where it is.
+ * @brief Gives the mixture back to its automatic setting, or takes it from it where it is, if the
+ * engine has a lever for it.
  */
 static void Cg_AutoMixture_f(void) {
+
+  if (!Cg_HasMixtureLever()) {
+    return;
+  }
 
   module.manualMixture = !module.manualMixture;
 

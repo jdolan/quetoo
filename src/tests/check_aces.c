@@ -85,6 +85,17 @@ static CollisionTrace Test_TraceField(const Vec3 start, const Vec3 end, const Bo
 }
 
 /**
+ * @return The aircraft of the name, which must exist.
+ */
+static const PMoveAircraft *Test_Aircraft(const char *name) {
+
+  const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex(name));
+  ck_assert_str_eq(a->name, name);
+
+  return a;
+}
+
+/**
  * @brief Puts the aircraft in the air at the speed, along its nose.
  */
 static void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float altitude) {
@@ -115,7 +126,7 @@ static void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch,
   t->controls = (PMoveControls) {
     .throttle = 1.f,
     .radiator = 1.f,
-    .mixture = Pm_IdealMixture(altitude),
+    .mixture = Pm_IdealMixture(t->aircraft, altitude),
   };
 }
 
@@ -1982,26 +1993,83 @@ START_TEST(check_Aces_Blip) {
  */
 START_TEST(check_Aces_EngineCatches) {
 
+  const PMoveAircraft *a = Test_Aircraft("spad-s7");
+  ck_assert(!a->autoMixture);
+
   for (float altitude = 0.f; altitude <= 4000.f; altitude += 500.f) {
-    const float ideal = Pm_IdealMixture(altitude);
+    const float ideal = Pm_IdealMixture(a, altitude);
 
     PMoveControls controls = { .throttle = .5f, .mixture = ideal };
-    ck_assert_msg(Pm_EngineCatches(&controls, altitude), "does not catch at %.0f m on the ideal mixture", altitude);
+    ck_assert_msg(Pm_EngineCatches(a, &controls, altitude), "does not catch at %.0f m on the ideal mixture", altitude);
 
     controls.throttle = 0.f;
-    ck_assert_msg(!Pm_EngineCatches(&controls, altitude), "catches at %.0f m with its throttle closed", altitude);
+    ck_assert_msg(!Pm_EngineCatches(a, &controls, altitude), "catches at %.0f m with its throttle closed", altitude);
 
     controls.throttle = .5f;
     controls.mixture = ideal - .34f;
-    ck_assert_msg(!Pm_EngineCatches(&controls, altitude), "catches at %.0f m too lean", altitude);
-    ck_assert_msg(Pm_MixtureEfficiency(controls.mixture, altitude) > 0.f, "a mixture too lean to start on is not one it runs on at %.0f m", altitude);
+    ck_assert_msg(!Pm_EngineCatches(a, &controls, altitude), "catches at %.0f m too lean", altitude);
+    ck_assert_msg(Pm_MixtureEfficiency(a, &controls, altitude) > 0.f, "a mixture too lean to start on is not one it runs on at %.0f m", altitude);
 
     controls.mixture = ideal - .3f;
-    ck_assert_msg(Pm_EngineCatches(&controls, altitude), "does not catch at %.0f m on a mixture a little lean", altitude);
+    ck_assert_msg(Pm_EngineCatches(a, &controls, altitude), "does not catch at %.0f m on a mixture a little lean", altitude);
 
     controls.mixture = ideal + .39f;
-    ck_assert_msg(!Pm_EngineCatches(&controls, altitude), "catches at %.0f m too rich", altitude);
-    ck_assert_msg(Pm_MixtureEfficiency(controls.mixture, altitude) > 0.f, "a mixture too rich to start on is not one it runs on at %.0f m", altitude);
+    ck_assert_msg(!Pm_EngineCatches(a, &controls, altitude), "catches at %.0f m too rich", altitude);
+    ck_assert_msg(Pm_MixtureEfficiency(a, &controls, altitude) > 0.f, "a mixture too rich to start on is not one it runs on at %.0f m", altitude);
+  }
+} END_TEST
+
+/**
+ * @brief The Central Powers' inline engines set their own mixture: the Mercedes D.III family and the
+ * Gotha's had a self-compensating carburettor, and no lever. Every rotary, and every Entente
+ * aircraft, has one.
+ */
+START_TEST(check_Aces_AutoMixtureAircraft) {
+
+  const char *automatic[] = { "fokker-d7", "pfalz-d3", "albatros-d5", "albatros-b2", "gotha-g5" };
+  const char *manual[] = { "fokker-dr1", "fokker-e3", "siemens-schuckert-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
+
+  for (size_t i = 0; i < lengthof(automatic); i++) {
+    ck_assert_msg(Test_Aircraft(automatic[i])->autoMixture, "%s has a mixture lever", automatic[i]);
+  }
+
+  for (size_t i = 0; i < lengthof(manual); i++) {
+    ck_assert_msg(!Test_Aircraft(manual[i])->autoMixture, "%s has an automatic mixture", manual[i]);
+  }
+} END_TEST
+
+/**
+ * @brief An aircraft with an automatic mixture runs at the ideal, at full efficiency, whatever its
+ * lever says, at sea level and at altitude, and starts on it: the lever does nothing. A rotary's lever
+ * does, as it will not run, or start, with its mixture far from the ideal.
+ */
+START_TEST(check_Aces_AutoMixtureRuns) {
+
+  const float levers[] = { 0.f, .1f, .5f, 1.f };
+
+  for (float altitude = 0.f; altitude <= 4000.f; altitude += 2000.f) {
+    for (size_t i = 0; i < lengthof(levers); i++) {
+
+      const PMoveControls controls = { .throttle = .5f, .mixture = levers[i] };
+
+      const PMoveAircraft *d7 = Test_Aircraft("fokker-d7");
+      ck_assert_float_eq_tol(Pm_MixtureEfficiency(d7, &controls, altitude), 1.f, .0001f);
+      ck_assert_msg(Pm_EngineCatches(d7, &controls, altitude), "the D.VII does not catch at %.0f m with its lever at %.1f", altitude, levers[i]);
+
+      const PMoveControls ideal = { .throttle = .5f, .mixture = Pm_IdealMixture(d7, altitude) };
+      ck_assert_float_eq_tol(Pm_EngineOutput(d7, &controls, altitude, 1.f), Pm_EngineOutput(d7, &ideal, altitude, 1.f), .0001f);
+    }
+
+    // a rotary's lever at one end or the other leaves it dead
+    const PMoveAircraft *dr1 = Test_Aircraft("fokker-dr1");
+    const PMoveControls cut = { .throttle = .5f, .mixture = 0.f };
+    ck_assert_float_eq(Pm_MixtureEfficiency(dr1, &cut, altitude), 0.f);
+    ck_assert(!Pm_EngineCatches(dr1, &cut, altitude));
+    ck_assert_float_eq(Pm_EngineOutput(dr1, &cut, altitude, 1.f), 0.f);
+
+    const PMoveControls set = { .throttle = .5f, .mixture = Pm_IdealMixture(dr1, altitude) };
+    ck_assert(Pm_EngineCatches(dr1, &set, altitude));
+    ck_assert_float_eq_tol(Pm_MixtureEfficiency(dr1, &set, altitude), 1.f, .0001f);
   }
 } END_TEST
 
@@ -2011,9 +2079,9 @@ START_TEST(check_Aces_EngineCatches) {
  */
 static float Test_Spool(const PMoveAircraft *a, float rpm, uint8_t buttons, float speed, float seconds) {
 
-  const PMoveControls controls = { .throttle = 1.f, .mixture = Pm_IdealMixture(0.f) };
+  const PMoveControls controls = { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 0.f) };
   const bool running = Pm_Ignition(a, buttons);
-  const float output = running ? Pm_EngineOutput(&controls, 0.f, 1.f) : 0.f;
+  const float output = running ? Pm_EngineOutput(a, &controls, 0.f, 1.f) : 0.f;
 
   for (int32_t i = 0; i < lroundf(seconds * 1000.f / TEST_MSEC); i++) {
     rpm = Pm_EngineSpool(a, rpm, running, output, speed, TEST_MSEC / 1000.f);
@@ -3202,6 +3270,8 @@ int32_t main(int32_t argc, char **argv) {
 
   tcase_add_test(tcase, check_Aces_Controls);
   tcase_add_test(tcase, check_Aces_EngineCatches);
+  tcase_add_test(tcase, check_Aces_AutoMixtureAircraft);
+  tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_RollStep);
   tcase_add_test(tcase, check_Aces_AdverseYaw);
   tcase_add_test(tcase, check_Aces_DutchRoll);

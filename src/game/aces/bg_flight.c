@@ -254,6 +254,7 @@ static PMoveAircraft aircraft[] = {
     // Albatros B.II, Mercedes D.II, 89 kW (120 hp); unarmed, its pilot in front, as its model
     // has him
     .name = "albatros-b2",
+    .autoMixture = true,
     .title = "Albatros B.II",
     .faction = PM_FACTION_CENTRAL,
     // Empty 815 kg: its loaded mass less its crew, fuel, bullets and bombs.
@@ -736,6 +737,7 @@ static PMoveAircraft aircraft[] = {
     // Gotha G.V, two Mercedes D.IVa, 194 kW (260 hp) each, pushing; a bomber that the AI flies,
     // its propellers turning opposite ways, as its model has them
     .name = "gotha-g5",
+    .autoMixture = true,
     .title = "Gotha G.V",
     .faction = PM_FACTION_CENTRAL,
     .aiOnly = true,
@@ -1037,6 +1039,7 @@ static PMoveAircraft aircraft[] = {
     // 20.5 m^2 and 189 km/h; its climb is the 3.92 m/s it took to 1000 m in 4 minutes 15 seconds,
     // a little over at sea level.
     .name = "fokker-d7",
+    .autoMixture = true,
     .title = "Fokker D.VII",
     .faction = PM_FACTION_CENTRAL,
     // Empty 722 kg: its loaded mass less its crew, fuel, bullets and bombs.
@@ -1094,6 +1097,7 @@ static PMoveAircraft aircraft[] = {
     // No published rate of climb was found: its is an estimate, and low, for a sturdy aircraft
     // known as a good diver and not a climber.
     .name = "pfalz-d3",
+    .autoMixture = true,
     .title = "Pfalz D.III",
     .faction = PM_FACTION_CENTRAL,
     // Empty 748 kg: its loaded mass less its crew, fuel, bullets and bombs.
@@ -1152,6 +1156,7 @@ static PMoveAircraft aircraft[] = {
     // vne is modest: the D.V's lower wing failed in dives, and the D.Va's stronger spars and ribs did
     // not entirely cure it. Its controls were heavy, so its rates are low.
     .name = "albatros-d5",
+    .autoMixture = true,
     .title = "Albatros D.Va",
     .faction = PM_FACTION_CENTRAL,
     // Empty 752 kg: its loaded mass less its crew, fuel, bullets and bombs.
@@ -1814,16 +1819,23 @@ float Pm_AirDensity(float altitude) {
 /**
  * @see bg_flight.h
  */
-float Pm_IdealMixture(float altitude) {
+float Pm_IdealMixture(const PMoveAircraft *a, float altitude) {
   return .2f + .7f * Pm_AirDensity(altitude);
 }
 
 /**
  * @see bg_flight.h
  */
-float Pm_MixtureEfficiency(float mixture, float altitude) {
+float Pm_Mixture(const PMoveAircraft *a, const PMoveControls *controls, float altitude) {
+  return a->autoMixture ? Pm_IdealMixture(a, altitude) : controls->mixture;
+}
 
-  const float error = mixture - Pm_IdealMixture(altitude);
+/**
+ * @see bg_flight.h
+ */
+float Pm_MixtureEfficiency(const PMoveAircraft *a, const PMoveControls *controls, float altitude) {
+
+  const float error = Pm_Mixture(a, controls, altitude) - Pm_IdealMixture(a, altitude);
 
   if (error < -.35f || error > .4f) {
     return 0.f;
@@ -1847,19 +1859,19 @@ bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons) {
 /**
  * @see bg_flight.h
  */
-bool Pm_EngineCatches(const PMoveControls *controls, float altitude) {
-  return controls->throttle >= PM_START_THROTTLE && Pm_MixtureEfficiency(controls->mixture, altitude) >= PM_START_MIXTURE;
+bool Pm_EngineCatches(const PMoveAircraft *a, const PMoveControls *controls, float altitude) {
+  return controls->throttle >= PM_START_THROTTLE && Pm_MixtureEfficiency(a, controls, altitude) >= PM_START_MIXTURE;
 }
 
 /**
  * @see bg_flight.h
  */
-float Pm_EngineOutput(const PMoveControls *controls, float altitude, float condition) {
+float Pm_EngineOutput(const PMoveAircraft *a, const PMoveControls *controls, float altitude, float condition) {
 
   // an engine without a supercharger breathes thinner air as it climbs
   const float altitudeFactor = Maxf(0.f, 1.13f * Pm_AirDensity(altitude) - .13f);
 
-  return condition * controls->throttle * Pm_MixtureEfficiency(controls->mixture, altitude) * altitudeFactor;
+  return condition * controls->throttle * Pm_MixtureEfficiency(a, controls, altitude) * altitudeFactor;
 }
 
 /**
