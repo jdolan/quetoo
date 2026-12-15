@@ -164,10 +164,13 @@ static float propellerAngles[MAX_ENTITIES];
 static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES];
 
 /**
- * @brief A flare's light, in metres, and the interval at which it leaves its smoke.
+ * @brief A flare's light, in metres, and the interval at which it leaves its smoke. It burns in the
+ * colour of its pilot, or their side's in team play, as every effect a player owns does; else this
+ * red, a Very light's.
  */
 #define CG_FLARE_RADIUS 60.f
 #define CG_FLARE_TRAIL_INTERVAL 50
+#define CG_FLARE_HUE 8.f
 
 /**
  * @brief The bullets in flight that the client game draws, the spacing, in metres, of the smoke a
@@ -1596,7 +1599,7 @@ static void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 en
  */
 static void Cg_AddFlare(ClientEntity *ent) {
 
-  const Vec3 color = MakeVec3(1.f, .25f, .1f);
+  const Vec3 color = Cg_ClientEffectColor(ent->current.client, NULL, CG_FLARE_HUE);
 
   cgi.AddLight(cgi.view, &(const RenderLight) {
     .origin = ent->origin,

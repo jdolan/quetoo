@@ -1223,6 +1223,7 @@ static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s) {
   GameEntity *flare = G_AllocEntity(__func__);
 
   flare->owner = cl->entity;
+  flare->s.client = cl->entity->s.client;
   flare->s.origin = G_AircraftPoint(cl, Vec3_Add(G_AircraftPilot(a), MakeVec3(0.f, 0.f, .3f)));
   flare->velocity = Vec3_Fmaf(Vec3_Fmaf(cl->ps.pmState.velocity, .6f * G_FLARE_SPEED, forward), .8f * G_FLARE_SPEED, up);
   flare->bounds = Box3f(.2f, .2f, .2f);
