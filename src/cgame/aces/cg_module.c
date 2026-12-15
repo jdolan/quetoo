@@ -1994,7 +1994,10 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   const bool own = e.effects & EF_SELF;
   const float distance = Vec3_Distance(e.origin, cgi.view->origin);
   const bool flying = ent == cgi.client->entity && Cg_IsFlying();
-  const bool firing = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT;
+
+  // the game's word that the engine fires, which is the only one for another aircraft's, and which
+  // our own pilot's blip switch and magnetos do not wait for
+  const bool firing = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT && (!flying || Cg_OwnIgnition(a));
   const bool running = firing && rpm > 0.f;
 
   const bool exhaust = running && distance < CG_EXHAUST_RANGE &&
