@@ -1465,7 +1465,7 @@ static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
   const float scale = Cg_StrikeScale(point);
   const Vec3 origin = Vec3_Fmaf(point, .05f, normal);
   const Vec3 earth = MakeVec3(.42f, .35f, .27f);
-  const float splash = RandomRangef(1.f, 1.3f) * scale;
+  const float splash = RandomRangef(1.3f, 1.7f) * scale;
 
   Cg_AddSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.impactSpark01,
@@ -1513,8 +1513,8 @@ static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
     .atlasImage = cgameMedia.sprites.puffCloud,
     .origin = Vec3_Fmaf(point, .15f, normal),
     .velocity = Vec3_Scale(normal, .3f),
-    .size = RandomRangef(.8f, 1.4f) * scale,
-    .sizeVelocity = 1.7f * scale,
+    .size = RandomRangef(1.f, 1.7f) * scale,
+    .sizeVelocity = 2.f * scale,
     .rotation = RandomRadian(),
     .lifetime = 800,
     .color = MakeVec3(.4f, .34f, .24f),
@@ -1523,7 +1523,7 @@ static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
   Cg_AddDecal(&(RenderDecal) {
     .image = cgameMedia.decals.bullet[Randomi() % lengthof(cgameMedia.decals.bullet)],
     .origin = point,
-    .radius = RandomRangef(.25f, .4f),
+    .radius = RandomRangef(.4f, .6f),
     .color = Color3bv(0x2a2018),
     .lifetime = 12000 + Randomf() * 10000,
     .rotation = RandomRadian(),
@@ -1926,7 +1926,7 @@ static void Cg_Burst(const Vec3 origin) {
   });
 
   // and leaves a crater, seen from the air long after the smoke has gone
-  Cg_Crater(origin, RandomRangef(7.f, 10.f));
+  Cg_Crater(origin, RandomRangef(9.f, 12.f));
 
   for (int32_t i = 0; i < 8; i++) {
     Cg_AddSprite(&(CGameSprite) {
@@ -1975,7 +1975,7 @@ static void Cg_Crash(const Vec3 origin) {
     .color = MakeVec3(1.f, 1.f, 1.f),
   });
 
-  Cg_Crater(origin, RandomRangef(4.f, 6.f));
+  Cg_Crater(origin, RandomRangef(5.f, 7.f));
 
   for (int32_t i = 0; i < 6; i++) {
     Cg_AddSprite(&(CGameSprite) {
