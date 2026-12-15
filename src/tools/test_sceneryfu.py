@@ -325,6 +325,30 @@ class BuildingsTest(unittest.TestCase):
                                              sceneryfu.Buildings(cls.manifest, farm_density=4.0, seed=3))
     cls.lots = lots(cls.placed, cls.manifest)
 
+  def test_on_a_slope_buildings_neither_sink_nor_float(self):
+    # a hillside rising 30 in 100 to the east, across the road
+    entities = world(ramp(-1000, 1000, -1000, 1000, 0, 600))
+    ground = Ground(entities)
+    manifest = [sceneryfu.Building(b.name, b.model, b.category, b.depth, b.width, b.height, foundation=0.75)
+                for b in self.manifest]
+    placed, _ = sceneryfu.build(entities, ground, sceneryfu.TerrainMap(road_map(), ground.bounds),
+                                sceneryfu.Buildings(manifest, farm_density=4.0, seed=3))
+    self.assertGreater(len(placed), 20)
+    capped = 0
+    for (lot, b), e in zip(lots(placed, manifest), placed):
+      z = float(e.keys["origin"].split()[2])
+      corners = [(lot.x + a * lot.hx * u[0] + c * lot.hy * v[0], lot.y + a * lot.hx * u[1] + c * lot.hy * v[1])
+                 for u, v in [lot.axes()] for a in (-1, 1) for c in (-1, 1)]
+      middle, lowest = ground.at(lot.x, lot.y)[0], min(ground.at(x, y)[0] for x, y in corners)
+      # it stands on the ground at its middle, but no higher than its foundation above the lowest ground
+      # under it, so that its walls reach the ground all round, and never buries its origin
+      self.assertAlmostEqual(z, min(middle, lowest + 0.75), delta=0.06)
+      self.assertLessEqual(middle - z, sceneryfu.BURIED + 0.06)
+      capped += middle - z > 0.06
+    self.assertGreater(capped, 0)
+    # the barns and the church front the road, which climbs the slope, too broadly to stand beside it
+    self.assertEqual({e.keys["model"] for e in placed}, {"models/house.obj"})
+
   def test_the_square_is_a_village(self):
     self.assertEqual(self.counts["villages"], 1)
     (vx, vy), = self.terrain.villages(220)

@@ -32,6 +32,10 @@ GRID = 256.0
 # the length of the engine's game paths, MAX_QPATH, with their terminator
 MAX_QPATH = 64
 
+# how far a building's origin may lie below the ground at its middle: quemap looks for an entity a unit above
+# its origin, and finds one buried deeper outside the map
+BURIED = 0.9
+
 
 class SceneryError(ValueError):
   pass
@@ -547,7 +551,17 @@ def build(entities, ground: Ground, terrain: TerrainMap, b: Buildings) -> tuple:
       return None
     if any(lot.overlaps(other, b.gap) for other in neighbours(lot)):
       return None
-    return lot, min(heights)
+    # the building stands on the ground at its middle, but no higher than its foundation reaches above the
+    # lowest ground under it, so that its walls meet the ground all round; where the ground falls away too far
+    # for both, from its middle to its lowest, it would bury its origin, and may not stand there
+    (ux, uy), (vx, vy) = lot.axes()
+    outline = [(lot.x + a * lot.hx * ux + c * lot.hy * vx, lot.y + a * lot.hx * uy + c * lot.hy * vy)
+               for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    lowest = ground.lowest(outline)
+    z = min(heights[2], (min(heights) if lowest is None else lowest) + building.foundation)
+    if heights[2] - z > BURIED:
+      return None
+    return lot, z
 
   placed = []
 

@@ -426,6 +426,10 @@ far their walls reach below the ground.
 - Trees and other models standing where a building goes are cleared, and buildings already in the map
   stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply as to a
   scatter.
+- A building stands on the ground at its middle, but no higher than its `foundation` above the lowest
+  ground under it, so that its walls meet the ground all round. Where the ground falls away too far for
+  both, and the building would bury its origin more than 0.9 units, it does not stand: quemap finds an
+  entity buried a unit deep outside the map.
 - Each building stands in a hull, a brush of `common/clip` in worldspawn, which aircraft strike and
   nothing draws. It is the footprint, turned as the building stands, from the `foundation` below the
   lowest ground under it up to the `height`. Where the footprint takes in more than should be struck,
