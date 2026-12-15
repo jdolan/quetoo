@@ -3869,7 +3869,9 @@ START_TEST(check_Aces_PartsData) {
   }
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    const char *name = Pm_Aircraft(i)->name;
+
+    // an aircraft that shares another's model, as the D.VIIF the D.VII's, has its parts too
+    const char *name = Pm_AircraftModel(Pm_Aircraft(i));
     const char *path = va("%s/aces/models/aircraft/%s/parts.cfg", data, name);
 
     FILE *file = fopen(path, "r");
@@ -3921,6 +3923,15 @@ START_TEST(check_Aces_PartsData) {
         ck_assert_msg(numFaces >= 100, "%s's %s has %d faces", name, part->name, numFaces);
 
         numWheels++;
+        continue;
+      }
+
+      // a structure, the wings of a side or the tail, turns nothing: it has a model, and the size and
+      // the height it lies at when it separates
+      if (part->structure != CG_BREAK_NONE) {
+        ck_assert_msg(*part->model, "%s's %s has no model", name, part->name);
+        ck_assert_msg(part->radius > 0.f && part->rest >= 0.f, "%s's %s has a radius of %g and a rest of %g", name,
+                      part->name, part->radius, part->rest);
         continue;
       }
 
