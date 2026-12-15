@@ -29,8 +29,8 @@
 
 /**
  * @file
- * @brief The respawn menu: a pilot joining, or dead, chooses their side, their aircraft and where to
- * spawn.
+ * @brief The respawn menu: a pilot joining, or dead, chooses their side, their aircraft, its livery
+ * and loadout, and where to spawn.
  */
 
 typedef struct RespawnViewController RespawnViewController;
@@ -73,6 +73,17 @@ struct RespawnViewController {
    * @brief The livery of the aircraft, which sets their `skin`, as `<aircraft>/<livery>`.
    */
   Select *livery;
+
+  /**
+   * @brief The share of the tank to spawn with, which sets their `fuel`.
+   */
+  Select *fuel;
+
+  /**
+   * @brief The bombs to spawn with, up to what the aircraft carries, which sets their `bombs`. Its
+   * row is hidden for an aircraft that carries none.
+   */
+  Select *bombs;
 
   /**
    * @brief The turning preview of the aircraft selected.

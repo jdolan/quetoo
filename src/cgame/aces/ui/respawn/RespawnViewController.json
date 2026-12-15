@@ -66,6 +66,34 @@
                 "class": "Input",
                 "label": {
                   "text": {
+                    "text": "Fuel"
+                  }
+                },
+                "control": {
+                  "class": "CvarSelect",
+                  "identifier": "fuel",
+                  "var": "fuel",
+                  "expectsStringValue": true
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Bombs"
+                  }
+                },
+                "control": {
+                  "class": "CvarSelect",
+                  "identifier": "bombs",
+                  "var": "bombs",
+                  "expectsStringValue": true
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
                     "text": "Spawn"
                   }
                 },

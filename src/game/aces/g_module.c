@@ -1355,8 +1355,36 @@ static void G_InitItem_Aces(GameItem *it) {
 }
 
 /**
- * @brief An aircraft carries its guns, their bullets, a flare pistol, bombs and its fuel, and flies
- * with its guns at the ready.
+ * @brief The loadout a client chooses in the respawn menu: the share of the tank, in percent, and the
+ * bombs, which their user info's `fuel` and `bombs` set. Either clamps to what the aircraft holds, and
+ * a bot, or a client who sets none, flies with a full tank and all of its bombs.
+ */
+static void G_ClientLoadout(const GameClient *cl, const PMoveAircraft *a, int16_t *fuel, int16_t *bombs) {
+
+  int32_t percent = 100, count = a->maxBombs;
+
+  if (!cl->ai) {
+    char value[MAX_QPATH];
+
+    InfoString_Get(cl->persistent.userInfo, "fuel", value, sizeof(value));
+    if (*value) {
+      percent = atoi(value);
+    }
+
+    InfoString_Get(cl->persistent.userInfo, "bombs", value, sizeof(value));
+    if (*value && atoi(value) >= 0) {
+      count = atoi(value);
+    }
+  }
+
+  // a tank is never left empty by the menu, and holds its full capacity at most
+  *fuel = (int16_t) lroundf(a->fuel * 10.f * Clampf(percent, 1, 100) / 100.f);
+  *bombs = (int16_t) Clampf(count, 0, a->maxBombs);
+}
+
+/**
+ * @brief An aircraft carries its guns, their bullets, a flare pistol, bombs and its fuel, as its
+ * pilot chose them, and flies with its guns at the ready.
  */
 static void G_InitInventory_Aces(GameClient *cl) {
 
@@ -1365,8 +1393,8 @@ static void G_InitInventory_Aces(GameClient *cl) {
   cl->inventory[WEAPON_GUNS] = 1;
   cl->inventory[AMMO_BULLETS] = a->bullets * a->numGuns;
   cl->inventory[AMMO_FLARES] = G_FLARES;
-  cl->inventory[AMMO_BOMBS] = a->maxBombs;
-  cl->inventory[AMMO_FUEL] = (int16_t) lroundf(a->fuel * 10.f);
+
+  G_ClientLoadout(cl, a, &cl->inventory[AMMO_FUEL], &cl->inventory[AMMO_BOMBS]);
 
   G_UseWeapon(cl, &gameItems[WEAPON_GUNS]);
 }

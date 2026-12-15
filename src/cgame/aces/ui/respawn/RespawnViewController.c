@@ -51,6 +51,18 @@ static char skins[MAX_RESPAWN_LIVERIES][MAX_QPATH];
 static char aerodromes[MAX_RESPAWN_AERODROMES][MAX_QPATH];
 
 /**
+ * @brief The most bombs the menu offers, which the Options of the bombs hold by their value.
+ */
+#define MAX_RESPAWN_BOMBS 32
+
+/**
+ * @brief The fuel shares the menu offers, in percent of the tank, and the bomb counts it offers the
+ * aircraft, as the strings that their Options set.
+ */
+static const char *fuels[] = { "25", "50", "75", "100" };
+static char bombCounts[MAX_RESPAWN_BOMBS + 1][8];
+
+/**
  * @brief The aircraft, by its livery's skin, and the spawn the pilot last chose for each side, by its
  * team, the first for none, which the menu offers again as they choose that side again.
  */
@@ -307,6 +319,35 @@ static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_
 }
 
 /**
+ * @brief Offers the bombs the aircraft carries, from none to all of them: the pilot's own, if the
+ * aircraft carries that many, or else all of them. An aircraft that carries none hides the row.
+ */
+static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
+
+  $(self->bombs, removeAllOptions);
+
+  const int32_t max = aircraft < 0 ? 0 : Mini(Pm_Aircraft(aircraft)->maxBombs, MAX_RESPAWN_BOMBS);
+
+  $(((View *) self->bombs)->superview, setVisibility, max ? ViewVisibilityVisible : ViewVisibilityHidden);
+
+  if (!max) {
+    return;
+  }
+
+  for (int32_t i = 0; i <= max; i++) {
+    Str_Format(bombCounts[i], sizeof(bombCounts[i]), "%d", i);
+    $(self->bombs, addOption, bombCounts[i], bombCounts[i]);
+  }
+
+  $((View *) self->bombs, updateBindings, NULL);
+
+  if (!$(self->bombs, selectedOption)) {
+    Option *all = $((Array *) self->bombs->options, lastObject);
+    $(self->bombs, selectOption, all);
+  }
+}
+
+/**
  * @brief Offers the aircraft and the spawn points of the side the `team` setting names: those the
  * pilot has set, if the side offers them, or else those they last chose for it, or else its first.
  * The aircraft chosen offers its liveries.
@@ -341,6 +382,7 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
   }
 
   reloadLiveries(self, option ? optionAircraft(option) : -1, slot);
+  reloadBombs(self, option ? optionAircraft(option) : -1);
 }
 
 #pragma mark - Delegates
@@ -360,6 +402,7 @@ static void didSelectAircraft(Select *select, Option *option) {
   RespawnViewController *this = select->delegate.self;
 
   reloadLiveries(this, optionAircraft(option), chosenSlot());
+  reloadBombs(this, optionAircraft(option));
 }
 
 /**
@@ -426,6 +469,8 @@ static void loadView(ViewController *self) {
     MakeOutlet("team", &this->team),
     MakeOutlet("aircraft", &this->aircraft),
     MakeOutlet("livery", &this->livery),
+    MakeOutlet("fuel", &this->fuel),
+    MakeOutlet("bombs", &this->bombs),
     MakeOutlet("preview", &this->preview),
     MakeOutlet("spawnPoint", &this->spawnPoint),
     MakeOutlet("spawn", &this->spawn),
@@ -475,6 +520,19 @@ static void viewWillAppear(ViewController *self) {
   }
 
   $((View *) this->team, updateBindings, NULL);
+
+  // the shares of the tank, which the pilot's own setting selects, or else the full tank
+  $(this->fuel, removeAllOptions);
+  for (size_t i = 0; i < lengthof(fuels); i++) {
+    $(this->fuel, addOption, va("%s%%", fuels[i]), (ident) fuels[i]);
+  }
+
+  $((View *) this->fuel, updateBindings, NULL);
+
+  if (!$(this->fuel, selectedOption)) {
+    Option *full = $((Array *) this->fuel->options, lastObject);
+    $(this->fuel, selectOption, full);
+  }
 
   reloadForTeam(this, cgi.GetCvar("team")->string);
 

@@ -471,6 +471,8 @@ static float bombScale;
 #define CG_COCKPIT_NEAR .05f
 
 static Cvar *cg_spawn;
+static Cvar *cg_fuel;
+static Cvar *cg_bombs;
 static Cvar *cg_stickCentering;
 static Cvar *cg_stickRange;
 
@@ -3251,6 +3253,8 @@ void Cg_Module_Init(void) {
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
   cg_spawn = cgi.AddCvar("spawn", "any", CVAR_USER_INFO | CVAR_ARCHIVE, "Where to spawn in team play: the name of one of your side's aerodromes, to start on its field, air, to start in the air, or any, anywhere your side spawns.");
+  cg_fuel = cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
+  cg_bombs = cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
 
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
   cgi.AddCmd("mixtureUp", Cg_MixtureUp_f, CMD_CGAME, "Richen the mixture, taking it from the automatic for this flight.");
