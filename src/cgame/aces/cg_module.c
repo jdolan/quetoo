@@ -206,13 +206,78 @@ typedef struct {
 } CGameEngineLoop;
 
 /**
+ * @brief A loop of a rotary engine, recorded at `rpm`, which the engine's speed pitches it against.
+ */
+typedef struct {
+  const char *sample;
+  float rpm;
+} CGameEngineLayer;
+
+/**
+ * @brief The loops a rotary engine runs on, recorded at rising speeds, which give way to each other
+ * across the speeds between them. sounds/aircraft/SOURCES.md says where each comes from, and the
+ * speed it measured each at, from its firing frequency: 4.5 firings a revolution, of nine cylinders.
+ */
+#define CG_ENGINE_LAYERS 3
+
+typedef struct {
+  CGameEngineLayer layers[CG_ENGINE_LAYERS];
+} CGameRotaryEngine;
+
+/**
+ * @brief The Clerget 9B, from the Shuttleworth Collection's Sopwith Camel.
+ */
+static const CGameRotaryEngine clerget = {
+  .layers = {
+    { "aircraft/sopwith-camel/slowrunning", 770.f },
+    { "aircraft/sopwith-camel/running", 903.f },
+    { "aircraft/sopwith-camel/fastrunning", 1117.f },
+  },
+};
+
+/**
+ * @brief The 80 hp Le Rhone 9C, from the Shuttleworth Collection's Sopwith Pup.
+ */
+static const CGameRotaryEngine leRhone9C = {
+  .layers = {
+    { "aircraft/nieuport-11/slowrunning", 623.f },
+    { "aircraft/nieuport-11/running", 853.f },
+    { "aircraft/nieuport-11/fastrunning", 1029.f },
+  },
+};
+
+/**
+ * @brief The 110 hp Le Rhone 9J, from the Shuttleworth Collection's Bristol M.1C.
+ */
+static const CGameRotaryEngine leRhone9J = {
+  .layers = {
+    { "aircraft/nieuport-17/slowrunning", 818.f },
+    { "aircraft/nieuport-17/running", 969.f },
+    { "aircraft/nieuport-17/fastrunning", 1117.f },
+  },
+};
+
+/**
+ * @brief Every rotary's engine turning with its ignition cut, by the blip switch or the magnetos:
+ * noise shaped to the Pup's as it ran down, swelling with its propeller's blades, at its speed.
+ */
+static const CGameEngineLayer windmill = { "aircraft/rotary/windmill", 605.6f };
+
+/**
+ * @brief Every rotary's engine catching from rest: the Camel's first coughs.
+ */
+#define CG_ENGINE_START "aircraft/rotary/start"
+
+/**
  * @brief An aircraft's engine: the loop it runs on, and the loop it idles on, if it has one, which
- * gives way to the other across the 400 rpm about `crossing`.
+ * gives way to the other across the 400 rpm about `crossing`; or a rotary's, whose loops give way
+ * to each other by its speed, and which windmills, and starts.
  */
 typedef struct {
   const char *aircraft;
   CGameEngineLoop running, idle;
   float crossing;
+  const CGameRotaryEngine *rotary;
 } CGameEngineSound;
 
 static const CGameEngineSound engineSounds[] = {
@@ -222,24 +287,18 @@ static const CGameEngineSound engineSounds[] = {
     .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
     .crossing = 1100.f,
   },
-  {
-    .aircraft = "fokker-dr1",
-    .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f },
-  },
-  {
-    .aircraft = "fokker-e3",
-    .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f },
-  },
+  { .aircraft = "fokker-dr1", .rotary = &leRhone9J },
+  { .aircraft = "fokker-e3", .rotary = &leRhone9C },
   {
     .aircraft = "albatros-b2",
     .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
     .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
     .crossing = 1000.f,
   },
-  { .aircraft = "sopwith-camel", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1250.f, .3f, 1.4f } },
-  { .aircraft = "nieuport-11", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f } },
-  { .aircraft = "caudron-g3", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f } },
-  { .aircraft = "caudron-g4", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f } },
+  { .aircraft = "sopwith-camel", .rotary = &clerget },
+  { .aircraft = "nieuport-11", .rotary = &leRhone9C },
+  { .aircraft = "caudron-g3", .rotary = &leRhone9C },
+  { .aircraft = "caudron-g4", .rotary = &leRhone9C },
   {
     .aircraft = "raf-se5a",
     .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
@@ -270,7 +329,7 @@ static const CGameEngineSound engineSounds[] = {
     .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
     .crossing = 1100.f,
   },
-  { .aircraft = "airco-dh2", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1300.f, .3f, 1.4f } },
+  { .aircraft = "airco-dh2", .rotary = &leRhone9C },
   {
     .aircraft = "ansaldo-sva5",
     .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
@@ -294,7 +353,7 @@ static const CGameEngineSound engineSounds[] = {
     .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
     .crossing = 1000.f,
   },
-  { .aircraft = "sopwith-triplane", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1250.f, .3f, 1.4f } },
+  { .aircraft = "sopwith-triplane", .rotary = &clerget },
   {
     .aircraft = "albatros-d5",
     .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
@@ -302,7 +361,7 @@ static const CGameEngineSound engineSounds[] = {
     .crossing = 1000.f,
   },
   { .aircraft = "siemens-schuckert-d4", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1800.f, .3f, 1.4f } },
-  { .aircraft = "nieuport-17", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1200.f, .3f, 1.4f } },
+  { .aircraft = "nieuport-17", .rotary = &leRhone9J },
 };
 
 /**
@@ -311,7 +370,38 @@ static const CGameEngineSound engineSounds[] = {
 static struct {
   const CGameEngineSound *sound;
   SoundSample *running, *idle;
+  SoundSample *layers[CG_ENGINE_LAYERS], *windmill, *start;
 } engines[CG_MAX_AIRCRAFT];
+
+/**
+ * @brief How fully a rotary's engine fires, by entity, from 0, its ignition cut, to 1; and when it
+ * was last heard, so that an engine heard anew is heard as it is, and not as starting.
+ */
+typedef struct {
+  float firing;
+  uint32_t heard;
+} CGameEngineState;
+
+static CGameEngineState engineStates[MAX_ENTITIES];
+
+/**
+ * @brief The seconds in which a rotary's engine falls quiet as its ignition is cut, and catches
+ * again: blipped on the ground, its firing stops, and starts again, within 0.1 to 0.15 s.
+ */
+#define CG_ENGINE_CATCH .12f
+
+/**
+ * @brief How loud a rotary's engine turning with its ignition cut is, against it firing at the same
+ * speed: blipped on the ground at full throttle, 11 to 13 dB quieter.
+ */
+#define CG_ENGINE_WINDMILL_GAIN .25f
+
+/**
+ * @brief The share of its rated speed below which an engine that catches starts, coughing, rather
+ * than catching as it windmills; and the milliseconds unheard after which an engine is heard anew.
+ */
+#define CG_ENGINE_START_RPM .15f
+#define CG_ENGINE_HEARD 500
 
 /**
  * @brief The model a falling bomb is drawn with, and its scale.
@@ -1349,12 +1439,93 @@ static void Cg_EngineLoop(const ClientEntity *ent, const Vec3 engine, SoundSampl
 }
 
 /**
- * @brief Sounds an aircraft's engine, at its speed, and as loud as the power it makes: its idle
- * loop giving way to its running loop as it speeds up. A stopped engine is silent.
+ * @brief Plays one of a rotary engine's loops this frame, at the engine, pitched by its speed
+ * against the speed it was recorded at.
  */
-static void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float power) {
+static void Cg_EngineLayer(const ClientEntity *ent, const Vec3 engine, SoundSample *sample, const CGameEngineLayer *layer, float rpm, float gain) {
+
+  if (!sample || gain < .01f) {
+    return;
+  }
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .sample = sample,
+    .origin = engine,
+    .entity = ent,
+    .flags = S_PLAY_LOOP | S_PLAY_FRAME,
+    .pitch = (int32_t) lroundf(log2f(Clampf(rpm / layer->rpm, .05f, 2.f)) * TONES_PER_OCTAVE),
+    .gain = gain,
+  });
+}
+
+/**
+ * @brief Sounds a rotary engine, at its speed: its loops recorded about its speed, as loud as the
+ * power it makes, giving way to the sound of it windmilling as its ignition is cut, by the blip switch
+ * or the magnetos, and back as it catches. The speed is the game's, which turns the engine against its
+ * inertia, so that a blip's sound falls as the engine slows. One that catches from rest coughs.
+ */
+static void Cg_RotarySound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float power, bool firing) {
+
+  const CGameRotaryEngine *rotary = engines[index].sound->rotary;
+  const float rated = Pm_Aircraft(index)->rpm;
+  const uint32_t now = cgi.client->unclampedTime;
+
+  CGameEngineState *state = &engineStates[ent->current.number];
+  if (now - state->heard > CG_ENGINE_HEARD) {
+    state->firing = firing;
+  } else if (firing && state->firing == 0.f && rpm < CG_ENGINE_START_RPM * rated && engines[index].start) {
+    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+      .sample = engines[index].start,
+      .origin = engine,
+      .entity = ent,
+      .gain = .4f + .6f * Minf(power, 1.f),
+    });
+  }
+  state->heard = now;
+
+  const float step = cgi.client->worldMsec / 1000.f / CG_ENGINE_CATCH;
+  state->firing = firing ? Minf(1.f, state->firing + step) : Maxf(0.f, state->firing - step);
+
+  const float turning = Clampf01(rpm / rated);
+  Cg_EngineLayer(ent, engine, engines[index].windmill, &windmill, rpm, CG_ENGINE_WINDMILL_GAIN * turning * (1.f - state->firing));
+
+  if (state->firing <= 0.f) {
+    return;
+  }
+
+  // the loops recorded either side of the engine's speed give way to each other at equal power; they
+  // come in as an engine that has caught from rest speeds up, after its first coughs
+  const float gain = (.4f + .6f * Minf(power, 1.f)) * state->firing * Clampf01(rpm / (2.f * CG_ENGINE_START_RPM * rated));
+  const CGameEngineLayer *layers = rotary->layers;
+
+  int32_t below = 0;
+  while (below < CG_ENGINE_LAYERS - 1 && rpm >= layers[below + 1].rpm) {
+    below++;
+  }
+
+  if (below == CG_ENGINE_LAYERS - 1 || rpm <= layers[0].rpm) {
+    Cg_EngineLayer(ent, engine, engines[index].layers[below], &layers[below], rpm, gain);
+    return;
+  }
+
+  const float mix = (rpm - layers[below].rpm) / (layers[below + 1].rpm - layers[below].rpm);
+  Cg_EngineLayer(ent, engine, engines[index].layers[below], &layers[below], rpm, gain * cosf(mix * .5f * (float) M_PI));
+  Cg_EngineLayer(ent, engine, engines[index].layers[below + 1], &layers[below + 1], rpm, gain * sinf(mix * .5f * (float) M_PI));
+}
+
+/**
+ * @brief Sounds an aircraft's engine, at its speed, and as loud as the power it makes: its idle
+ * loop giving way to its running loop as it speeds up. A stopped engine is silent. A rotary is
+ * Cg_RotarySound's.
+ */
+static void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float power, bool firing) {
 
   const CGameEngineSound *sound = engines[index].sound;
+  if (sound && sound->rotary) {
+    Cg_RotarySound(ent, index, engine, rpm, power, firing);
+    return;
+  }
+
   if (!sound || power <= 0.f) {
     return;
   }
@@ -1621,7 +1792,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   // from the cockpit, our own exhaust and steam would only fog the view; the damage smoke is left
   const bool own = e.effects & EF_SELF;
   const float distance = Vec3_Distance(e.origin, cgi.view->origin);
-  const bool running = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT && rpm > 0.f;
+  const bool firing = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT;
+  const bool running = firing && rpm > 0.f;
 
   const bool exhaust = !own && running && distance < CG_EXHAUST_RANGE &&
                        Cg_TrailDue(&exhaustTimes[ent->current.number], Cg_ExhaustInterval(distance));
@@ -1652,7 +1824,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     }
 
     if (!sounded) {
-      Cg_EngineSound(ent, index, engine, rpm, power);
+      Cg_EngineSound(ent, index, engine, rpm, power, firing);
       sounded = true;
     }
   }
@@ -1780,6 +1952,15 @@ static void Cg_LoadAircraft(int32_t i) {
     }
 
     engines[i].sound = sound;
+    if (sound->rotary) {
+      for (int32_t k = 0; k < CG_ENGINE_LAYERS; k++) {
+        engines[i].layers[k] = cgi.LoadSample(sound->rotary->layers[k].sample, ASSET_CONTEXT_SOUNDS);
+      }
+      engines[i].windmill = cgi.LoadSample(windmill.sample, ASSET_CONTEXT_SOUNDS);
+      engines[i].start = cgi.LoadSample(CG_ENGINE_START, ASSET_CONTEXT_SOUNDS);
+      continue;
+    }
+
     engines[i].running = cgi.LoadSample(sound->running.sample, ASSET_CONTEXT_SOUNDS);
     if (sound->idle.sample) {
       engines[i].idle = cgi.LoadSample(sound->idle.sample, ASSET_CONTEXT_SOUNDS);
