@@ -2429,7 +2429,9 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       e.angles = angles;
       e.angles.z += propeller->spin * (*phase - trail * j / CG_PROPELLER_GHOSTS);
       e.color.w = (1.f - blur) * (j ? .6f * (1.f - j / (CG_PROPELLER_GHOSTS + 1.f)) : 1.f);
-      e.effects = e.color.w < 1.f ? effects | EF_BLEND : effects;
+      // a turning propeller casts no shadow: a blurred blade's is a solid one sweeping the ground
+      // and the wings, which no eye sees of a propeller at speed, and a ghost has none to cast
+      e.effects = effects | (e.color.w < 1.f ? EF_BLEND : 0) | (speed > 0.f ? EF_NO_SHADOW : 0);
 
       cgi.AddEntity(cgi.view, &e);
     }
