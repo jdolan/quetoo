@@ -152,6 +152,11 @@
 #define G_BOMB_INTERVAL 500
 
 /**
+ * @brief The structures an airframe breaks up into: the left wings, the right wings and the tail.
+ */
+#define G_NUM_STRUCTURES 3
+
+/**
  * @brief The condition of the aircraft a client flies, which the server keeps, and sends in the
  * statistics.
  */
@@ -176,6 +181,20 @@ typedef struct {
    * @brief What is left of the airframe, its wings and fuselage, from 1, whole, to 0, broken up.
    */
   float airframe;
+
+  /**
+   * @brief The strain that the bullets that struck the airframe put on each structure of it, by the
+   * place they struck: the left wings, the right wings and the tail, as `PMoveLostSurfaces` names them,
+   * in that order. The airframe breaks up where it was most strained.
+   */
+  float strain[G_NUM_STRUCTURES];
+
+  /**
+   * @brief The structures that have broken away, as `PMoveLostSurfaces`: none while the airframe holds.
+   * What is left flies on through the flight model without their lift, control and stability, and
+   * its pilot lives, with their own health, until it strikes the ground.
+   */
+  int32_t broken;
 
   /**
    * @brief The harm each other client has done it since it spawned, in points of damage, by their
@@ -489,6 +508,7 @@ static void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_AILERONS] = (int16_t) lroundf(s->ailerons * 1000.f);
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
   cl->ps.stats[STAT_ENGINE_FIRE] = s->fire;
+  cl->ps.stats[STAT_BROKEN] = (int16_t) s->broken;
   cl->ps.stats[STAT_SCORE] = cl->persistent.score;
   cl->ps.stats[STAT_REALISM] = (int16_t) G_RealismBits();
 
@@ -564,6 +584,8 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   s->arsonist = NULL;
   s->burns = 0.f;
   s->airframe = 1.f;
+  memset(s->strain, 0, sizeof(s->strain));
+  s->broken = 0;
   memset(s->harm, 0, sizeof(s->harm));
 
   pilots[cl->ps.client] = (GameAiPilot) { 0 };
@@ -888,13 +910,13 @@ static void G_CollideAircraft(GameClient *cl) {
 }
 
 /**
- * @return The control surfaces the aircraft has lost: those with nothing left of them, shot away or
- * torn off, which everyone sees gone.
+ * @return The control surfaces and structures the aircraft has lost: those with nothing left of them,
+ * shot away or torn off, and the surfaces that its broken structures carried, which everyone sees gone.
  */
 static int32_t G_LostSurfaces(const GameAircraftState *s) {
-  return (s->elevator <= 0.f ? PM_LOST_ELEVATOR : 0) |
-         (s->ailerons <= 0.f ? PM_LOST_AILERONS : 0) |
-         (s->rudder <= 0.f ? PM_LOST_RUDDER : 0);
+  return Pm_LostWithStructures((s->elevator <= 0.f ? PM_LOST_ELEVATOR : 0) |
+                               (s->ailerons <= 0.f ? PM_LOST_AILERONS : 0) |
+                               (s->rudder <= 0.f ? PM_LOST_RUDDER : 0) | s->broken);
 }
 
 static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd);
@@ -1077,20 +1099,73 @@ static void G_AircraftCrash(const Vec3 origin) {
 }
 
 /**
- * @brief Throws the aircraft into a developed spin, as when its airframe breaks up: it spins in. A
- * pilot who is killed does not: their aircraft flies on, with the stick where they slumped on it.
+ * @brief The structure of the airframe that an attack at the point strikes, from where it strikes it, in
+ * the aircraft's space: aft of the tail's own parts, the tail; otherwise the wings on the side it is on,
+ * and the fuselage's centre, which is on neither, a side by chance.
+ * @return The index of the structure, in the order of `GameAircraftState::strain`.
  */
-static void G_AircraftSpinIn(GameClient *cl) {
+static int32_t G_AircraftStructure(const GameEntity *target, const Vec3 point) {
 
-  Pm_SpinIn(&cl->ps.pmState, Randomf() < .5f);
+  const PMoveAircraft *a = Pm_Aircraft(aircraft[target->client->ps.client].index);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(target->s.angles, &forward, &right, &up);
+
+  const Vec3 d = Vec3_Subtract(point, target->s.origin);
+  const Vec3 local = MakeVec3(Vec3_Dot(d, forward), -Vec3_Dot(d, right), Vec3_Dot(d, up));
+
+  // the tail begins where the boxes of its elevator and rudder do
+  float tail = -FLT_MAX;
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_ELEVATOR || a->hitZones[i] == PM_ZONE_RUDDER) {
+      tail = Maxf(tail, a->hitBoxes[i].maxs.x);
+    }
+  }
+
+  if (local.x < tail) {
+    return 2;
+  }
+
+  if (fabsf(local.y) < .1f) {
+    return Randomf() < .5f ? 0 : 1;
+  }
+
+  return local.y > 0.f ? 0 : 1;
+}
+
+/**
+ * @brief Breaks the aircraft's airframe up where it was most strained: the structure fails and
+ * separates, and the aircraft flies on without it, through the flight model, which it can not be
+ * flown out of. Its surfaces go with it, and its pilot lives, with their own health, until what is
+ * left strikes the ground.
+ * @param last The structure the last hit struck, which wins a tie.
+ */
+static void G_AircraftBreakUp(GameAircraftState *s, int32_t last) {
+
+  int32_t structure = last;
+  for (int32_t i = 0; i < G_NUM_STRUCTURES; i++) {
+    if (s->strain[i] > s->strain[structure]) {
+      structure = i;
+    }
+  }
+
+  static const int32_t bits[G_NUM_STRUCTURES] = { PM_LOST_WING_LEFT, PM_LOST_WING_RIGHT, PM_LOST_TAIL };
+  s->broken |= bits[structure];
+
+  if (structure == 2) {
+    s->elevator = s->rudder = 0.f;
+  } else {
+    s->ailerons = 0.f;
+  }
 }
 
 /**
  * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes each of its parts
  * that it passes through, up to the engine, which stops it: the pilot takes its damage, the engine
  * and the control surfaces their own, and the wings and the fuselage, struck where it meets no other
- * part, break up after enough of them. An airframe broken up spins in. A bullet through the gaps
- * between them strikes nothing at all. Anything else, a blast or a fire, reaches the pilot. Each hit
+ * part, break up after enough of them: the structure they struck most, a side's wings or the tail,
+ * separates, and the aircraft flies on without it. A bullet through the gaps between them strikes
+ * nothing at all. Anything else, a blast or a fire, reaches the pilot. Each hit
  * is remembered, for the credit of a crash soon after.
  */
 static void G_LocateDamage_Aces(GameDamage *dmg) {
@@ -1156,14 +1231,15 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
         break;
       case PM_ZONE_AIRFRAME:
         s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE);
+        if (!s->broken) {
+          const int32_t structure = G_AircraftStructure(dmg->target, dmg->point);
+          s->strain[structure] += damage;
 
-        // broken up, it spins in, and its pilot with it
-        if (s->airframe == 0.f && !god) {
-          G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
-          G_AircraftSpinIn(cl);
-          dmg->damage = dmg->target->health;
-          dmg->flags |= DMG_NO_ARMOR;
-          return;
+          // broken up, a structure separates, and the pilot flies on in what is left of it, in a
+          // fall that no hand can stop
+          if (s->airframe == 0.f && !god) {
+            G_AircraftBreakUp(s, structure);
+          }
         }
         break;
     }
@@ -2752,14 +2828,15 @@ static void G_Wreck_Fly(GameEntity *ent) {
 /**
  * @brief Gives the wreck of the client's aircraft its flight, if the flight model can fly it: from
  * the state of the aircraft as its pilot died, with the stick slumped. An aircraft that crashed
- * while it was flown, or broke up, falls as the movement can not fly it.
+ * while it was flown falls as the movement can not fly it; one that broke up flies, as it was
+ * flown, without what separated.
  * @return True if the wreck flies.
  */
 static bool G_Wreck_BeginFlight(GameClient *cl, GameEntity *wreck, const Vec3 velocity) {
 
   const GameAircraftState *s = &aircraft[cl->ps.client];
 
-  if ((cl->ps.pmState.flags & PMF_CRASHED) || s->airframe <= 0.f) {
+  if (cl->ps.pmState.flags & PMF_CRASHED) {
     return false;
   }
 

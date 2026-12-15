@@ -1838,15 +1838,19 @@ Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const
 }
 
 /**
- * @brief The eight bits of a lost surface's deflection, -128, which no deflection is.
+ * @brief The eight bits of a lost surface's deflection, -128, which no deflection is, and the three
+ * values above it that tell a broken structure: the elevator's byte of a tail that is lost, and the
+ * ailerons' of a left wing, a right wing, and both. A deflection spans no more than a 123rd either way.
  */
 #define PM_LOST_DEFLECTION 0x80
+#define PM_LOST_STRUCTURE 0x81
+#define PM_DEFLECTION_STEPS 123.f
 
 /**
  * @return The deflection, from -1 to 1, as eight signed bits.
  */
 static uint32_t Pm_PackDeflection(float deflection) {
-  return (uint32_t) lroundf(Clampf(deflection, -1.f, 1.f) * 127.f) & 0xff;
+  return (uint32_t) lroundf(Clampf(deflection, -1.f, 1.f) * PM_DEFLECTION_STEPS) & 0xff;
 }
 
 /**
@@ -1854,7 +1858,30 @@ static uint32_t Pm_PackDeflection(float deflection) {
  */
 static float Pm_UnpackDeflection(uint32_t bits) {
   const int32_t value = (int32_t) (bits & 0xff) - ((bits & 0x80) ? 0x100 : 0);
-  return Clampf(value / 127.f, -1.f, 1.f);
+  return Clampf(value / PM_DEFLECTION_STEPS, -1.f, 1.f);
+}
+
+/**
+ * @return True if the eight bits are not a deflection, but a lost surface's.
+ */
+static bool Pm_IsLostDeflection(uint32_t bits) {
+  const int32_t value = (int32_t) (bits & 0xff) - ((bits & 0x80) ? 0x100 : 0);
+  return value <= -(int32_t) PM_DEFLECTION_STEPS - 1;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_LostWithStructures(int32_t lost) {
+
+  if (lost & PM_LOST_TAIL) {
+    lost |= PM_LOST_ELEVATOR | PM_LOST_RUDDER;
+  }
+  if (lost & (PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT)) {
+    lost |= PM_LOST_AILERONS;
+  }
+
+  return lost;
 }
 
 /**
@@ -1864,9 +1891,20 @@ uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm, int32_t l
 
   const uint32_t speed = (uint32_t) Clampf(lroundf(rpm / 10.f), 0.f, 0xff);
 
-  const uint32_t elevator = (lost & PM_LOST_ELEVATOR) ? PM_LOST_DEFLECTION : Pm_PackDeflection(controls->elevator);
-  const uint32_t aileron = (lost & PM_LOST_AILERONS) ? PM_LOST_DEFLECTION : Pm_PackDeflection(controls->aileron);
+  lost = Pm_LostWithStructures(lost);
+
+  uint32_t elevator = (lost & PM_LOST_ELEVATOR) ? PM_LOST_DEFLECTION : Pm_PackDeflection(controls->elevator);
+  uint32_t aileron = (lost & PM_LOST_AILERONS) ? PM_LOST_DEFLECTION : Pm_PackDeflection(controls->aileron);
   const uint32_t rudder = (lost & PM_LOST_RUDDER) ? PM_LOST_DEFLECTION : Pm_PackDeflection(controls->rudder);
+
+  if (lost & PM_LOST_TAIL) {
+    elevator = PM_LOST_STRUCTURE;
+  }
+
+  const int32_t wings = lost & (PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT);
+  if (wings) {
+    aileron = PM_LOST_STRUCTURE + (wings == PM_LOST_WING_LEFT ? 0 : wings == PM_LOST_WING_RIGHT ? 1 : 2);
+  }
 
   return elevator | aileron << 8 | rudder << 16 | speed << 24;
 }
@@ -1878,14 +1916,32 @@ void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, i
 
   *lost = 0;
 
-  if ((data & 0xff) == PM_LOST_DEFLECTION) {
+  if (Pm_IsLostDeflection(data)) {
     *lost |= PM_LOST_ELEVATOR;
   }
-  if (((data >> 8) & 0xff) == PM_LOST_DEFLECTION) {
+  if (Pm_IsLostDeflection(data >> 8)) {
     *lost |= PM_LOST_AILERONS;
   }
-  if (((data >> 16) & 0xff) == PM_LOST_DEFLECTION) {
+  if (Pm_IsLostDeflection(data >> 16)) {
     *lost |= PM_LOST_RUDDER;
+  }
+
+  if ((data & 0xff) == PM_LOST_STRUCTURE) {
+    *lost |= PM_LOST_TAIL;
+  }
+
+  switch ((data >> 8) & 0xff) {
+    case PM_LOST_STRUCTURE:
+      *lost |= PM_LOST_WING_LEFT;
+      break;
+    case PM_LOST_STRUCTURE + 1:
+      *lost |= PM_LOST_WING_RIGHT;
+      break;
+    case PM_LOST_STRUCTURE + 2:
+      *lost |= PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT;
+      break;
+    default:
+      break;
   }
 
   controls->elevator = (*lost & PM_LOST_ELEVATOR) ? 0.f : Pm_UnpackDeflection(data);

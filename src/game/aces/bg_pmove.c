@@ -202,6 +202,27 @@ static bool rolledOn;
 #define PM_ELEVATOR_DROOP .4f
 
 /**
+ * @brief What an aircraft that has broken up in the air flies as. Each side's wings carry this share of
+ * its lift; a side that is lost takes its aileron and rolls the aircraft toward it, at this many times
+ * its roll rate, which it may reach three times over, and yaws it a little toward the wing it
+ * has left, whose drag is the more, and drags it back by this many times its zero-lift drag over the
+ * stump's tearing. A tail that is lost takes the elevator and rudder, and with them
+ * the stability the tail gave the nose: the springs that hold the nose to its angle of attack and
+ * its sideslip push it away from them by this share of their strength, and the nose, no longer held
+ * up by the tail's balance, is pitched down at this many times its pitch rate each second. None of
+ * it is a thing a pilot can fly against.
+ */
+#define PM_BREAK_WING_AREA .5f
+#define PM_BREAK_DRAG 3.f
+#define PM_BREAK_ROLL 2.5f
+#define PM_BREAK_ROLL_LIMIT 3.f
+#define PM_BREAK_YAW .5f
+#define PM_BREAK_STABILITY .6f
+#define PM_BREAK_PITCH 1.5f
+#define PM_BREAK_AIRFLOW .4f
+#define PM_BREAK_CRASH_SPEED 1.f
+
+/**
  * @brief The lift curve, as fractions of the stalling angle. Lift is proportional to the angle up
  * to PM_BUFFET_ONSET, where the wing begins to buffet, and then rounds off to its peak at
  * PM_LIFT_PEAK, PM_LIFT_OVERSHOOT of the lift that the aircraft's stalling speed is made at, which
@@ -548,6 +569,32 @@ static float Pm_Stat(int32_t stat, float fallback) {
 }
 
 /**
+ * @return The structures the aircraft has broken up into, as `PMoveLostSurfaces`.
+ */
+static int32_t Pm_Broken(void) {
+  return pm->stats ? pm->stats[STAT_BROKEN] : 0;
+}
+
+/**
+ * @return The health of the control surface, as a fraction, which is none if the structure that carries
+ * it has broken away.
+ */
+static float Pm_Surface(int32_t stat) {
+
+  const int32_t broken = Pm_Broken();
+
+  if ((broken & PM_LOST_TAIL) && (stat == STAT_ELEVATOR || stat == STAT_RUDDER)) {
+    return 0.f;
+  }
+
+  if ((broken & (PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT)) && stat == STAT_AILERONS) {
+    return 0.f;
+  }
+
+  return Pm_Stat(stat, 1.f);
+}
+
+/**
  * @return The aircraft's mass, in kilograms, as the game weighs it with its fuel, bullets and bombs,
  * or its published loaded mass if the move has none. The game writes it whole, in kilograms.
  */
@@ -683,6 +730,11 @@ static Vec3 Pm_Angles(const Vec3 forward, const Vec3 right, const Vec3 up) {
  * strikes, or as its propeller or a wingtip meets the ground.
  */
 static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) {
+
+  // an aircraft that has lost a wing or its tail does not land
+  if (Pm_Broken() && impact > PM_BREAK_CRASH_SPEED) {
+    return true;
+  }
 
   if (impact > a->crashSpeed) {
     return true;
@@ -1512,6 +1564,11 @@ static void Pm_FlightMove(void) {
   const float thrust = Pm_Thrust(a, output, speed);
   force = Vec3_Fmaf(force, thrust, forward);
 
+  // the wings it has lost carry none of its lift
+  const int32_t broken = Pm_Broken();
+  const bool lostLeft = broken & PM_LOST_WING_LEFT, lostRight = broken & PM_LOST_WING_RIGHT, lostTail = broken & PM_LOST_TAIL;
+  const float liftArea = a->wingArea * (1.f - PM_BREAK_WING_AREA * ((lostLeft ? 1.f : 0.f) + (lostRight ? 1.f : 0.f)));
+
   Vec3 liftDir = up;
   float lifted = 0.f, liftCoefficient = 0.f;
   if (speed > 1.f) {
@@ -1519,14 +1576,15 @@ static void Pm_FlightMove(void) {
     liftCoefficient = lift;
 
     liftDir = Vec3_Normalize(Vec3_Subtract(up, Vec3_Scale(dir, Vec3_Dot(up, dir))));
-    force = Vec3_Fmaf(force, pressure * a->wingArea * lift, liftDir);
-    lifted = pressure * a->wingArea * lift * liftDir.z;
+    force = Vec3_Fmaf(force, pressure * liftArea * lift, liftDir);
+    lifted = pressure * liftArea * lift * liftDir.z;
 
     const Vec3 sideDir = Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir))));
     force = Vec3_Fmaf(force, -pressure * a->wingArea * PM_SIDE_SLOPE * beta, sideDir);
 
     float drag = a->dragZero + a->dragInduced * lift * lift + flaps * PM_FLAPS_DRAG + radiator * PM_RADIATOR_DRAG;
     drag += PM_SLIP_DRAG * sinf(beta) * sinf(beta);
+    drag += PM_BREAK_DRAG * a->dragZero * (lostLeft || lostRight ? 1.f : 0.f);
     drag += stall * PM_STALL_DRAG * sinf(alpha) * sinf(alpha);
     force = Vec3_Fmaf(force, -pressure * a->wingArea * drag, dir);
   }
@@ -1545,7 +1603,8 @@ static void Pm_FlightMove(void) {
   // nose up as well as ever
   const float pilot = Pm_Pilot();
 
-  if (pm->s.type != PM_DEAD) {
+  // the aid has nothing to hold level, in an aircraft that has come apart
+  if (pm->s.type != PM_DEAD && !broken) {
     Pm_AutoLevel(a, &controls, right, up, alphaUp);
   }
   flownControls = (PMoveControls) {
@@ -1558,9 +1617,9 @@ static void Pm_FlightMove(void) {
   // down to a stop, where in the air it does nothing short of seven tenths of the stalling speed
   const float surface = grounded ? Maxf(authority, PM_SLIPSTREAM * output) : authority;
   const float steering = grounded ? Maxf(airflow, PM_SLIPSTREAM * output) : authority;
-  const float elevator = controls.elevator * surface * pilot * Pm_Stat(STAT_ELEVATOR, 1.f);
-  const float aileron = controls.aileron * authority * pilot * Mixf(1.f, .4f, stall) * Pm_Stat(STAT_AILERONS, 1.f);
-  const float rudder = controls.rudder * steering * pilot * Pm_Stat(STAT_RUDDER, 1.f);
+  const float elevator = controls.elevator * surface * pilot * Pm_Surface(STAT_ELEVATOR);
+  const float aileron = controls.aileron * authority * pilot * Mixf(1.f, .4f, stall) * Pm_Surface(STAT_AILERONS);
+  const float rudder = controls.rudder * steering * pilot * Pm_Surface(STAT_RUDDER);
 
   // the propeller's torque rolls the aircraft against its turn, and its slipstream and P-factor yaw
   // it, as the power grows and the air over its surfaces thins: the rigging trims them out at cruise
@@ -1596,11 +1655,11 @@ static void Pm_FlightMove(void) {
   // and on the ground, the last of its forward travel holds the tail up past where the air would
   // hold the nose, as far as the air over the tail works the elevator, so that held there, the nose
   // goes on over until the propeller meets the ground
-  alphaCommand -= PM_ELEVATOR_DROOP * a->trimAngle * Clampf01(1.f - Pm_Stat(STAT_ELEVATOR, 1.f));
+  alphaCommand -= PM_ELEVATOR_DROOP * a->trimAngle * Clampf01(1.f - Pm_Surface(STAT_ELEVATOR));
 
   alphaCommand += Maxf(0.f, alphaOver - alphaUp) * Pm_Smoothstep((elevator - PM_ELEVATOR_OVER_START) / (1.f - PM_ELEVATOR_OVER_START));
   if (grounded) {
-    const float pushed = -controls.elevator * pilot * Pm_Stat(STAT_ELEVATOR, 1.f);
+    const float pushed = -controls.elevator * pilot * Pm_Surface(STAT_ELEVATOR);
     alphaCommand -= PM_GROUND_PUSH * surface * Pm_Smoothstep((pushed - PM_ELEVATOR_OVER_START) / (1.f - PM_ELEVATOR_OVER_START));
   }
 
@@ -1641,27 +1700,43 @@ static void Pm_FlightMove(void) {
 
   const float pitchLimit = pitchMax * 2.f * PM_PITCH_DAMPING / PM_PITCH_NATURAL;
   const float pitchError = Clampf(alphaCommand - alpha, -pitchLimit, pitchLimit);
-  float pitchAccel = airflow * PM_PITCH_NATURAL * PM_PITCH_NATURAL * pitchError
-                   - 2.f * PM_PITCH_DAMPING * PM_PITCH_NATURAL * damped * (omega.x - airflow * path);
+  // without its tail, nothing holds its nose to its angle of attack, or its sideslip: the springs
+  // push it away, as far as it is lost, and its nose, with no tail to balance it, pitches down
+  const float stability = lostTail && !grounded ? 1.f - (1.f + PM_BREAK_STABILITY) : 1.f;
+  const float tailDamping = lostTail && !grounded ? .2f : 1.f;
+
+  float pitchAccel = stability * airflow * PM_PITCH_NATURAL * PM_PITCH_NATURAL * pitchError
+                   - 2.f * tailDamping * PM_PITCH_DAMPING * PM_PITCH_NATURAL * damped * (omega.x - airflow * path);
+  if (lostTail && !grounded) {
+    pitchAccel -= PM_BREAK_PITCH * pitchMax * Maxf(airflow, PM_BREAK_AIRFLOW);
+  }
 
   const float yawLimit = yawMax * 2.f * PM_YAW_DAMPING / PM_YAW_NATURAL;
   const float yawError = Clampf(beta - betaCommand, -yawLimit, yawLimit);
-  float yawAccel = airflow * PM_YAW_NATURAL * PM_YAW_NATURAL * yawError
-                 - 2.f * PM_YAW_DAMPING * PM_YAW_NATURAL * damped * (omega.y - airflow * slipRate);
+  float yawAccel = stability * airflow * PM_YAW_NATURAL * PM_YAW_NATURAL * yawError
+                 - 2.f * tailDamping * PM_YAW_DAMPING * PM_YAW_NATURAL * damped * (omega.y - airflow * slipRate);
 
   // the ailerons drag the wing they raise the less, and yaw the nose away from the roll, more as the
   // wing lifts more
   yawAccel -= PM_ADVERSE_YAW * aileron * rollMax * Mixf(PM_ADVERSE_YAW_FLOOR, 1.f, Clampf01(fabsf(liftCoefficient) / a->liftMax));
 
   // the ailerons ask for a roll rate, which the dihedral and the propeller's torque take from
-  const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL - airflow * torque * PM_TORQUE_ROLL * rollMax * excess;
+  // a wing lost rolls the aircraft toward it, at a rate that no sideslip's dihedral can answer, and
+  // yaws it a little toward the wing it has left
+  const float lostSide = (lostLeft ? -1.f : 0.f) + (lostRight ? 1.f : 0.f);
+  const float lostRoll = grounded ? 0.f : lostSide * PM_BREAK_ROLL * rollMax;
+  if (lostSide != 0.f && !grounded) {
+    yawAccel -= lostSide * PM_BREAK_YAW * yawMax * Maxf(airflow, PM_BREAK_AIRFLOW);
+  }
+
+  const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL - airflow * torque * PM_TORQUE_ROLL * rollMax * excess + lostRoll;
   float rollAccel = 2.f * PM_ROLL_DAMPING * PM_ROLL_NATURAL * damped * (rollTarget - omega.z);
 
   // the wing buffets through the band before the stall, and drops toward the side that stalls the
   // deeper as the stall comes on: the side that the rudder, the aileron or the bank favours
-  const float rudderCommand = controls.rudder * pilot * Pm_Stat(STAT_RUDDER, 1.f);
-  const float aileronCommand = controls.aileron * pilot * Pm_Stat(STAT_AILERONS, 1.f);
-  const float asymmetry = rudderCommand - .5f * aileronCommand + .5f * Clampf(-right.z, -1.f, 1.f);
+  const float rudderCommand = controls.rudder * pilot * Pm_Surface(STAT_RUDDER);
+  const float aileronCommand = controls.aileron * pilot * Pm_Surface(STAT_AILERONS);
+  const float asymmetry = rudderCommand - .5f * aileronCommand + .5f * Clampf(-right.z, -1.f, 1.f) + 2.f * lostSide * PM_SPIN_ASYMMETRY;
 
   const float shake = 2.f * (float) M_PI * Vec3_Dot(pm->s.origin, MakeVec3(.57f, .74f, .35f)) / PM_BUFFET_WAVELENGTH;
   pitchAccel += PM_BUFFET * buffet * sinf(shake);
@@ -1684,7 +1759,8 @@ static void Pm_FlightMove(void) {
 
   omega.x = Clampf(omega.x + pitchAccel * dt, -2.f * pitchMax, 2.f * pitchMax);
   omega.y = Clampf(omega.y + yawAccel * dt, -2.f * yawMax, 2.f * yawMax);
-  omega.z = Clampf(omega.z + rollAccel * dt, -2.f * rollMax, 2.f * rollMax);
+  const float rollLimit = (lostLeft || lostRight) ? PM_BREAK_ROLL_LIMIT : 2.f;
+  omega.z = Clampf(omega.z + rollAccel * dt, -rollLimit * rollMax, rollLimit * rollMax);
   spinRate += spinAccel * dt;
 
   // on the ground, its wheels, ahead of its centre of gravity, and with its tail down its tail skid,

@@ -43,7 +43,7 @@
  * @brief Game protocol version (protocol minor version). To be incremented
  * whenever the game protocol changes.
  */
-#define PROTOCOL_MINOR 1075
+#define PROTOCOL_MINOR 1076
 
 /**
  * @brief Game-specific server protocol commands. These are parsed directly by
@@ -206,9 +206,15 @@ typedef enum {
    * @brief The realism settings that the server allows this client, one bit each, as `GameRealism`.
    */
   STAT_REALISM,
+
+  /**
+   * @brief The structures the aircraft has broken up into, as `PMoveLostSurfaces`: the left wings, the
+   * right wings, the tail. What is left of it flies without their lift, control and stability.
+   */
+  STAT_BROKEN,
 } GameStat;
 
-_Static_assert(STAT_REALISM < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_BROKEN < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief The bits of `STAT_REALISM`: the aids that the server allows its pilots, each as its

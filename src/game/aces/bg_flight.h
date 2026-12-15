@@ -699,25 +699,44 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
 PMoveControls Pm_FlownControls(void);
 
 /**
- * @brief The control surfaces an aircraft has lost, shot or torn away, as a mask.
+ * @brief The control surfaces an aircraft has lost, shot or torn away, and the structures it has
+ * broken up into, as a mask. A wing that separates takes its ailerons with it, and the tail its
+ * elevator and rudder, so a broken structure's surfaces are lost as well.
  */
 typedef enum {
   PM_LOST_ELEVATOR = 1 << 0,
   PM_LOST_AILERONS = 1 << 1,
   PM_LOST_RUDDER = 1 << 2,
+
+  /**
+   * @brief The left wings, all of them on a biplane or a triplane, the right wings, and the tail:
+   * the fin and the tailplane, with the rear fuselage that carries them.
+   */
+  PM_LOST_WING_LEFT = 1 << 3,
+  PM_LOST_WING_RIGHT = 1 << 4,
+  PM_LOST_TAIL = 1 << 5,
 } PMoveLostSurfaces;
 
 /**
+ * @brief What an aircraft's loss of its surfaces and structures leaves of it: the surfaces that the
+ * structures carried are lost too.
+ * @return The lost mask, with the surfaces that its structures carry.
+ */
+int32_t Pm_LostWithStructures(int32_t lost);
+
+/**
  * @return The aircraft's entity data, which other clients draw and sound it by: its elevator, its
- * ailerons and its rudder, each eight signed bits of its deflection, or -128, which no deflection
- * is, if it is lost; and its engine's speed, eight bits of tens of rpm. Which aircraft it is, is its
- * pilot's published skin.
+ * ailerons and its rudder, each eight signed bits of its deflection, to a 123rd, or a value below -123,
+ * which no deflection is, if it is lost; and its engine's speed, eight bits of tens of rpm.
+ * A broken structure is told in the same bits as the surfaces that go with it: a tail as -127 in
+ * the elevator's, a left wing as -127 in the ailerons', a right wing as -126, and both as -125.
+ * Which aircraft it is, is its pilot's published skin.
  */
 uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm, int32_t lost);
 
 /**
  * @brief Reads an aircraft's entity data into the deflections of its controls, a lost surface's none,
- * its engine's speed, in rpm, and the surfaces it has lost.
+ * its engine's speed, in rpm, and the surfaces and structures it has lost.
  */
 void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, int32_t *lost);
 
