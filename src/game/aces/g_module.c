@@ -2396,6 +2396,12 @@ static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 #define G_WRECK_FLOOR .7f
 
 /**
+ * @brief A wreck that strikes something and moves less than this, in metres, in a tick lies on it,
+ * however steep: it is wedged, or slid to rest, and would otherwise slide on forever in place.
+ */
+#define G_WRECK_REST .01f
+
+/**
  * @return The angle, in degrees, that `from` turns by the shortest way to reach `to`.
  */
 static float G_Wreck_AngleTo(float from, float to) {
@@ -2456,10 +2462,12 @@ static void G_Wreck_Fall(GameEntity *ent) {
   const Vec3 end = Vec3_Fmaf(ent->s.origin, dt, velocity);
   const CollisionTrace tr = gi.Trace(ent->s.origin, end, Box3f(1.f, 1.f, 1.f), ent, CONTENTS_MASK_SOLID);
 
+  const float moved = Vec3_Distance(ent->s.origin, tr.end);
+
   ent->s.origin = tr.end;
   ent->velocity = velocity;
 
-  if (tr.startSolid || (tr.fraction < 1.f && tr.plane.normal.z > G_WRECK_FLOOR)) {
+  if (tr.startSolid || (tr.fraction < 1.f && (tr.plane.normal.z > G_WRECK_FLOOR || moved < G_WRECK_REST))) {
     G_Wreck_Crash(ent);
   } else {
 
