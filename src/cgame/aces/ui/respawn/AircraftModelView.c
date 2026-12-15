@@ -160,16 +160,36 @@ static void render(View *self, Renderer *renderer) {
   Cg_AddAircraftPreview(scene, this->aircraft, origin, angles,
                         fmodf(cgi.client->ticks * PREVIEW_PROPELLER, 360.f));
 
-  RenderLight light = {
-    .origin = MakeVec3(distance * .5f, distance * .7f, distance * .8f),
-    .color = MakeVec3(1.f, .9f, .8f),
-    .radius = distance * 3.f,
-    .intensity = 2.6f,
+  // a soft key light, high to the right and in front, which alone casts shadows; a cool fill from low
+  // on the left, to open the shadows; and a rim from behind, to lift the wings' edges from the dark
+  const RenderLight lights[] = {
+    {
+      .origin = MakeVec3(distance * .5f, distance * .7f, distance * .8f),
+      .color = MakeVec3(1.f, .93f, .85f),
+      .radius = distance * 3.f,
+      .intensity = 1.5f,
+    },
+    {
+      .origin = MakeVec3(distance * .6f, -distance * .9f, distance * .2f),
+      .color = MakeVec3(.75f, .85f, 1.f),
+      .radius = distance * 3.f,
+      .intensity = .7f,
+      .flags = R_LIGHT_NO_SHADOW,
+    },
+    {
+      .origin = MakeVec3(-distance * .9f, distance * .2f, distance * .6f),
+      .color = MakeVec3(1.f, 1.f, 1.f),
+      .radius = distance * 3.f,
+      .intensity = .6f,
+      .flags = R_LIGHT_NO_SHADOW,
+    },
   };
 
-  light.bounds = Box3_FromCenterRadius(light.origin, light.radius);
-
-  cgi.AddLight(scene, &light);
+  for (size_t i = 0; i < lengthof(lights); i++) {
+    RenderLight light = lights[i];
+    light.bounds = Box3_FromCenterRadius(light.origin, light.radius);
+    cgi.AddLight(scene, &light);
+  }
 
   cgi.DrawPlayerModelView(scene);
 

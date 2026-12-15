@@ -40,12 +40,13 @@
   min-height: 48;
 }
 
-/* The preview is as tall as the form: three rows of 48 and two gaps of 12 */
+/* The preview is as tall as the form will be with its livery and loadout rows, five rows of 48 and
+   four gaps of 12, and wide in proportion */
 
 #respawn AircraftModelView {
   autoresizing-mask: none;
-  width: 320;
-  height: 168;
+  width: 512;
+  height: 288;
   background-color: #08151a99;
   border-color: #8fc7dc40;
   border-width: 1;
