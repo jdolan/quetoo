@@ -173,6 +173,12 @@ static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES];
 #define CG_FLARE_HUE 8.f
 
 /**
+ * @brief How far along the pilot's line of sight, in metres, the flare pistol's aim is sent: as far
+ * as a byte an axis holds, for the finest aim.
+ */
+#define CG_FLARE_AIM 100.f
+
+/**
  * @brief The bullets in flight that the client game draws, the spacing, in metres, of the smoke a
  * bullet leaves, and the length, in metres, of its tracer's streak.
  */
@@ -2747,6 +2753,11 @@ static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
   if (module.attack3.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
     cmd->buttons |= BUTTON_ATTACK3;
+
+    // the flare pistol is aimed where the pilot looks, which only we know: the muzzle carries a point
+    // CG_FLARE_AIM metres along the line of sight, a byte an axis, which is a third of a degree
+    const Vec3 aim = Vec3_Scale(cgi.view->forward, CG_FLARE_AIM);
+    cmd->muzzle = MakeVec3(roundf(aim.x), roundf(aim.y), roundf(aim.z));
   }
   module.attack3.state &= ~BUTTON_STATE_DOWN;
 }

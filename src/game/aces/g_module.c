@@ -772,7 +772,7 @@ static int32_t G_LostSurfaces(const GameAircraftState *s) {
          (s->rudder <= 0.f ? PM_LOST_RUDDER : 0);
 }
 
-static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s);
+static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd);
 static void G_DropBomb(GameClient *cl, GameAircraftState *s);
 
 /**
@@ -798,7 +798,7 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
 
-  G_FireFlarePistol(cl, s);
+  G_FireFlarePistol(cl, s, cmd);
   G_DropBomb(cl, s);
 
   // what was flown, not what was commanded: the auto-level and the pilot's wounds changed it
@@ -1200,10 +1200,13 @@ static void G_FlareThink(GameEntity *ent) {
 }
 
 /**
- * @brief Fires a signal flare up and ahead of the cockpit, one each press of its trigger, whatever
- * the guns are doing. It burns as it arcs, and falls.
+ * @brief Fires a signal flare from the cockpit where the pilot aims it, one each press of its trigger,
+ * whatever the guns are doing. It burns as it arcs, and falls.
+ * @details The pilot looks about with the mouse, a tracker or the chase camera, which only their
+ * client knows, so it sends the aim in the command's muzzle: a point along their line of sight,
+ * relative to the aircraft. Without one, the flare goes up and ahead of the cockpit.
  */
-static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s) {
+static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd) {
 
   if (!(cl->latchedButtons & BUTTON_ATTACK3)) {
     return;
@@ -1217,15 +1220,19 @@ static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
-  Vec3 forward, up;
-  Vec3_Vectors(cl->angles, &forward, NULL, &up);
+  Vec3 aim = Vec3_Normalize(cmd->muzzle);
+  if (Vec3_Equal(aim, Vec3_Zero())) {
+    Vec3 forward, up;
+    Vec3_Vectors(cl->angles, &forward, NULL, &up);
+    aim = Vec3_Normalize(Vec3_Fmaf(Vec3_Scale(forward, .6f), .8f, up));
+  }
 
   GameEntity *flare = G_AllocEntity(__func__);
 
   flare->owner = cl->entity;
   flare->s.client = cl->entity->s.client;
   flare->s.origin = G_AircraftPoint(cl, Vec3_Add(G_AircraftPilot(a), MakeVec3(0.f, 0.f, .3f)));
-  flare->velocity = Vec3_Fmaf(Vec3_Fmaf(cl->ps.pmState.velocity, .6f * G_FLARE_SPEED, forward), .8f * G_FLARE_SPEED, up);
+  flare->velocity = Vec3_Fmaf(cl->ps.pmState.velocity, G_FLARE_SPEED, aim);
   flare->bounds = Box3f(.2f, .2f, .2f);
   flare->clipMask = CONTENTS_MASK_SOLID;
   flare->s.effects = EF_FLARE;
