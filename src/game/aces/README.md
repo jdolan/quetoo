@@ -19,14 +19,37 @@ or chose an air start to dive right into the action.
 There are currently 23 flyable aircraft, 14 Entente and 9 Central Powers:
 
 ### Entente
+
 | Aircraft | Debut | Overview |
 |---|---|---|
-| SPAD S.VII | 1916 | ... | 
-| SPAD S.XIII | 1917 | ... |
-| Sopwith Camel | 1917 | ... |
-| | Sopwith Triplane |
-RAF S.E.5a, Nieuport 11, Nieuport 17, Airco DH.2, Ansaldo SVA.5, Breguet 14, Caudron G.3, Caudron G.4, Caproni Ca.3, Handley Page O/400 |
-| Central Powers | Fokker Dr.I, Fokker E.III, Fokker D.VII, Fokker D.VIIF, Albatros B.II, Albatros D.Va, Pfalz D.III, Siemens-Schuckert D.IV, Gotha G.V |
+| Caudron G.3 | 1914 | A French sesquiplane used mainly for reconnaissance and training, valued for its stability and visibility. It served with several Allied air services, and in 1921 Adrienne Bolland flew one across the Andes. |
+| Caudron G.4 | 1915 | A French twin-engined biplane used for bombing and reconnaissance, one of the first twin-engined aircraft in wide use. René Fonck scored his first confirmed victories flying it. |
+| Nieuport 11 | 1916 | A small French sesquiplane nicknamed the Bébé. Its performance over the Fokker Eindecker helped the French win air superiority during the Battle of Verdun. |
+| Airco DH.2 | 1916 | A British single-seat pusher biplane, the first effectively armed British single-seat fighter. It helped the RFC contest the Fokker Eindecker in 1916, and James McCudden became an ace flying it. |
+| Nieuport 17 | 1916 | An improved French sesquiplane with better climb and manoeuvrability. Georges Guynemer, Albert Ball and Billy Bishop all flew it, and it was used by the Escadrille Lafayette. |
+| SPAD S.VII | 1916 | A French single-seat fighter, sturdy and good in a dive. Georges Guynemer and Francesco Baracca flew it, but its single machine gun was outgunned by German fighters carrying two. |
+| Sopwith Triplane | 1916 | The first military triplane to see operational service, flown by the Royal Naval Air Service. Its climb and agility impressed German pilots, and the all-Canadian Black Flight of No. 10 Naval Squadron was among its best-known users. |
+| Caproni Ca.3 | 1917 | An Italian three-engined heavy bomber, the most-produced of the Caproni Ca. series with roughly 250 to 300 built. It was used by the Italian Army and Navy, and by the French and American forces. |
+| SPAD S.XIII | 1917 | A French fighter with two machine guns and a strong airframe, one of the most-produced fighters of the war. It equipped most French fighter squadrons, and René Fonck scored 75 victories in it. |
+| Breguet 14 | 1917 | A French two-seat bomber and reconnaissance biplane, one of the first mass-produced aircraft with much aluminium in its structure. It was flown by French, American and Belgian crews, and it was known for its speed. |
+| RAF S.E.5a | 1917 | A British fighter, fast and strong, whose stable airframe made it a steady gun platform rather than a nimble dogfighter. Aces such as Mannock, McCudden and Bishop flew it. |
+| Sopwith Camel | 1917 | A British fighter famous for its agility in a dogfight, though hard to fly for novices. It is credited with more kills than any other Allied fighter of the war, and Billy Barker scored 46 victories in one. |
+| Ansaldo SVA.5 | 1918 | An Italian reconnaissance biplane, fast and with good range and ceiling, that could also carry bombs. The 87th Squadriglia flew it on Gabriele D'Annunzio's 1918 propaganda flight over Vienna. |
+| Handley Page O/400 | 1918 | A British heavy bomber, one of the largest aircraft of its time, used for night and strategic bombing by the RNAS and RAF. Handley Page Transport later flew converted versions as airliners. |
+
+### Central Powers
+
+| Aircraft | Debut | Overview |
+|---|---|---|
+| Albatros B.II | 1914 | An unarmed two-seat reconnaissance biplane, stable and rugged, among the most important German aircraft of the war's first year. It served on as a trainer long after. |
+| Fokker E.III | 1915 | The main variant of the Fokker Eindecker, which reached the Western Front in December 1915. It was the first German fighter to arrive in numbers, and it formed the first specialist German fighter units. |
+| Pfalz D.III | 1917 | A German fighter that reached front-line units in August 1917, mostly with Bavarian Jastas. Its strong twin-spar lower wing let it dive hard and made it good at attacking observation balloons. |
+| Gotha G.V | 1917 | A German heavy bomber used mainly for night bombing, of which about 205 were built. Its fuel tanks were moved into the fuselage, and its "Gotha tunnel" let a rear gun cover the blind spot beneath it. |
+| Fokker Dr.I | 1917 | A German triplane fighter prized for its manoeuvrability, though its wings were prone to structural failure. Manfred von Richthofen flew one in the last months of his career, until he was killed in April 1918. |
+| Albatros D.Va | 1917 | An improved Albatros D.V, and the main German fighter until the Fokker D.VII arrived in mid-1918. Its wing structure had problems that were only partly fixed. |
+| Fokker D.VII | 1918 | A German fighter of which about 3,300 were built. Pilots praised its climb, manoeuvrability and gentle stall, and Erich Löwenhardt and Hermann Göring both scored victories with it. |
+| Fokker D.VIIF | 1918 | The D.VII fitted with the BMW IIIa, an over-compressed engine that held its power at altitude and climbed far better. It reached Jasta 11 and other front-line units from mid-1918. |
+| Siemens-Schuckert D.IV | 1918 | A late-war German fighter, of which only 123 were completed. Its exceptional climb and high ceiling let it outperform the Fokker D.VII above about 4,000 metres. |
 
 The Gotha G.V and the Handley Page O/400 are bombers that only bots fly.
 
