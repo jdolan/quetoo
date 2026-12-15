@@ -1464,7 +1464,6 @@ static void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveC
   gi.LinkEntity(flare);
 
   cl->inventory[AMMO_FLARES]--;
-  cl->spawnProtectionTime = 0;
   s->flareTime = gameLevel.time + G_FLARE_INTERVAL;
 }
 
@@ -1534,7 +1533,6 @@ static void G_DropBomb(GameClient *cl, GameAircraftState *s) {
   gi.LinkEntity(bomb);
 
   cl->inventory[AMMO_BOMBS]--;
-  cl->spawnProtectionTime = 0;
   s->bombTime = gameLevel.time + G_BOMB_INTERVAL;
 }
 
@@ -1603,13 +1601,19 @@ static void G_InitInventory_Aces(GameClient *cl) {
 }
 
 /**
- * @brief Everything falls as it does on Earth, a unit being a metre.
+ * @brief Everything falls as it does on Earth, a unit being a metre, and no one is protected as they
+ * spawn.
  */
 static void G_ConfigureLevel_Aces(void) {
 
   previous.ConfigureLevel();
 
   gameLevel.gravity = PM_GRAVITY;
+
+  // there is no spawn protection; see G_CheckCvars_Aces
+  if (g_spawnProtection->value) {
+    gi.SetCvarValue(g_spawnProtection->name, 0.f);
+  }
 
   const char *source = "built-in";
   gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, &source);
@@ -1629,6 +1633,17 @@ static void G_ConfigureLevel_Aces(void) {
  * @brief Applies the score limit when the server changes it.
  */
 static bool G_CheckCvars_Aces(void) {
+
+  // an aircraft on the field or in the air is as open to fire as any other: there is no spawn
+  // protection, which suits a Quetoo arena, where a player may be shot a moment after spawning
+  if (g_spawnProtection->modified) {
+    g_spawnProtection->modified = false;
+
+    if (g_spawnProtection->value) {
+      gi.SetCvarValue(g_spawnProtection->name, 0.f);
+      gi.Print("Aces has no spawn protection: g_spawnProtection stays 0\n");
+    }
+  }
 
   if (g_scoreLimit->modified) {
     g_scoreLimit->modified = false;

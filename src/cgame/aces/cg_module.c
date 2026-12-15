@@ -548,7 +548,6 @@ static struct {
   CGameClipClientEntityHook ClipEntity;
   CGameBindKeysHook BindKeys;
   CGameMainMenuDidLoadHook MainMenuDidLoad;
-  CGameEntityEffectsHook EntityEffects;
 } previous;
 
 static bool installed;
@@ -1649,17 +1648,6 @@ static void Cg_AddBullets(void) {
     b->velocity = velocity;
     b->stepped = time;
   }
-}
-
-/**
- * @brief Draws no shell over an aircraft protected as it spawns. Its protection holds, but a glowing
- * shell has no place over the Western Front.
- */
-static void Cg_EntityEffects_Aces(ClientEntity *ent, RenderEntity *e) {
-
-  e->effects &= ~EF_SPAWN_PROTECTION;
-
-  previous.EntityEffects(ent, e);
 }
 
 /**
@@ -3900,9 +3888,6 @@ void Cg_Module_Init(void) {
 
     previous.Look = Cg_Look;
     Cg_Look = Cg_Look_Aces;
-
-    previous.EntityEffects = Cg_EntityEffects;
-    Cg_EntityEffects = Cg_EntityEffects_Aces;
 
     previous.Move = Cg_Move;
     Cg_Move = Cg_Move_Aces;
