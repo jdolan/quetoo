@@ -195,6 +195,106 @@ static bool Cg_LoadClientSkins(CGameClientInfo *ci, const char *skin) {
 }
 
 /**
+ * @brief Resolves a single line of a model's skin, `material,replacement`, into the skin's next
+ * replacement. A line that names no replacement, or one too many, is ignored.
+ */
+static void Cg_LoadModelSkin_line(CGameModelSkin *skin, char *line) {
+
+  char *to = Str_FindChar(line, ',');
+  if (!to) {
+    return;
+  }
+
+  *to++ = '\0';
+
+  const char *from = Cg_StripWhitespace(line);
+  to = Cg_StripWhitespace(to);
+
+  if (!*from || !*to) {
+    return;
+  }
+
+  if (skin->numMaps == CG_MAX_MODEL_SKIN_MAPS) {
+    Cg_Warn("A skin replaces no more than %d materials: %s is ignored\n", CG_MAX_MODEL_SKIN_MAPS, from);
+    return;
+  }
+
+  skin->maps[skin->numMaps].from = cgi.LoadMaterial(from, ASSET_CONTEXT_MODELS);
+  skin->maps[skin->numMaps].to = cgi.LoadMaterial(to, ASSET_CONTEXT_MODELS);
+  skin->numMaps++;
+}
+
+/**
+ * @brief Loads a skin for a model that is not a player's: a `.skin` file, as `material,replacement`
+ * on each line, the materials by the names the model's faces use, as its OBJ's `usemtl` gives them.
+ * A skin is loaded for the whole of a model that has parts, as an aircraft does, and applies to
+ * each of them. The materials are the level's media: a skin is loaded again as a level is.
+ * @return False if the file could not be read, in which case the skin replaces nothing.
+ */
+bool Cg_LoadModelSkin(const char *path, CGameModelSkin *skin) {
+
+  skin->numMaps = 0;
+
+  char *buffer;
+  const int64_t length = cgi.LoadFile(path, (void *) &buffer);
+  if (length == -1) {
+    return false;
+  }
+
+  char line[MAX_STRING_CHARS];
+  size_t j = 0;
+
+  for (int64_t i = 0; i < length; i++) {
+    const char c = buffer[i];
+
+    if (c != '\n' && c != '\r' && j < sizeof(line) - 1) {
+      line[j++] = c;
+    }
+
+    if (c == '\n' || c == '\r' || i == length - 1) {
+      line[j] = '\0';
+      j = 0;
+
+      // a line that begins with a hash is a comment
+      if (*Cg_StripWhitespace(line) != '#') {
+        Cg_LoadModelSkin_line(skin, line);
+      }
+    }
+  }
+
+  cgi.FreeFile(buffer);
+
+  return true;
+}
+
+/**
+ * @brief Dresses the entity's model in the skin: each face's material, or its replacement. A `NULL`
+ * skin, or one that replaces none of the model's materials, leaves the entity as its model is.
+ */
+void Cg_ApplyModelSkin(const CGameModelSkin *skin, RenderEntity *e) {
+
+  e->hasSkins = false;
+
+  if (!skin || !skin->numMaps || !IS_MESH_MODEL(e->model)) {
+    return;
+  }
+
+  const RenderMeshFace *face = e->model->mesh->faces;
+  for (int32_t i = 0; i < e->model->mesh->numFaces; i++, face++) {
+
+    e->skins[i] = face->material;
+
+    for (int32_t j = 0; j < skin->numMaps; j++) {
+      if (face->material == skin->maps[j].from) {
+        e->skins[i] = skin->maps[j].to;
+        e->hasSkins = true;
+        break;
+      }
+    }
+  }
+}
+
+/**
  * @brief Ensures that models and skins were resolved for the specified client info.
  */
 static bool Cg_ValidateSkin(CGameClientInfo *ci) {

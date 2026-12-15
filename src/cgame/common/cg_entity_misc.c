@@ -537,6 +537,12 @@ typedef struct {
   RenderEntity entity;
 
   /**
+   * @brief The model's skin, the name of the `.skin` file beside it that it wears, or empty. Models
+   * that wear the same skin are drawn together.
+   */
+  char skin[MAX_QPATH];
+
+  /**
    * @brief Whether the model is drawn with others, as an instance of an instanced entity, instead. The
    * first of their models, its leader, holds the instanced entity, which it adds for them all.
    */
@@ -565,6 +571,25 @@ static void Cg_misc_model_Init(CGameEntity *self) {
     if (entity->model) {
       entity->bounds = Box3_Scale(entity->model->bounds, entity->scale);
       entity->absBounds = Box3_Translate(entity->bounds, entity->origin);
+
+      // a skin is a `.skin` file in the model's directory, as an aircraft's liveries are
+      const Entity *skin = cgi.EntityValue(self->def, "skin");
+      if ((skin->parsed & ENTITY_STRING) && *skin->string) {
+
+        char dir[MAX_QPATH];
+        Dirname(model->string, dir);
+
+        const char *path = va("%s%s.skin", dir, skin->string);
+
+        CGameModelSkin *modelSkin = cgi.Malloc(sizeof(*modelSkin), MEM_TAG_CGAME_LEVEL);
+        if (Cg_LoadModelSkin(path, modelSkin)) {
+          Str_Copy(misc->skin, skin->string, sizeof(misc->skin));
+          Cg_ApplyModelSkin(modelSkin, entity);
+        } else {
+          Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), path);
+        }
+        cgi.Free(modelSkin);
+      }
     } else {
       Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), model->string);
     }
@@ -574,7 +599,7 @@ static void Cg_misc_model_Init(CGameEntity *self) {
 }
 
 /**
- * @return True if the `misc_model` may be drawn with others of its model, as an instance of one entity:
+ * @return True if the `misc_model` may be drawn with others of its model and skin, as an instance of one entity:
  * if nothing about it varies from frame to frame, or is not an instance's to vary, and what the
  * instanced draw omits, which is the material stages, the faces that blend, and the frames of an
  * animation, its model does not have.
@@ -593,7 +618,7 @@ static bool Cg_misc_model_Instancable(const CGameEntity *self) {
   }
 
   // a model that is another's target, a teammate or in any way given a state is left as it is
-  static const char *keys[] = { "target", "targetname", "team", "effects", "frame", "skin" };
+  static const char *keys[] = { "target", "targetname", "team", "effects", "frame" };
   for (size_t i = 0; i < lengthof(keys); i++) {
     if (cgi.EntityValue(self->def, keys[i])->parsed) {
       return false;
@@ -603,7 +628,9 @@ static bool Cg_misc_model_Instancable(const CGameEntity *self) {
   const RenderMeshFace *face = entity->model->mesh->faces;
   for (int32_t i = 0; i < entity->model->mesh->numFaces; i++, face++) {
 
-    const Material *material = face->material ? face->material->def : NULL;
+    const RenderMaterial *worn = entity->hasSkins ? entity->skins[i] : face->material;
+
+    const Material *material = worn ? worn->def : NULL;
     if (material && ((material->surface & (SURF_MASK_BLEND | SURF_MATERIAL)) || (material->stageFlags & STAGE_DRAW))) {
       return false;
     }
@@ -613,8 +640,8 @@ static bool Cg_misc_model_Instancable(const CGameEntity *self) {
 }
 
 /**
- * @brief A group of `misc_model`s of the same model that stand in the same block, which are drawn
- * as the instances of one buffer.
+ * @brief A group of `misc_model`s of the same model and skin that stand in the same block, which are
+ * drawn as the instances of one buffer.
  */
 typedef struct {
   int64_t key;
@@ -667,7 +694,8 @@ static void Cg_misc_model_PostInit(void) {
       const int64_t key = Cg_EntityInstancedKey(misc->entity.origin, 0.f);
 
       int32_t b = 0;
-      while (b < numInstanced && (instanced[b].key != key || instanced[b].model != misc->entity.model)) {
+      while (b < numInstanced && (instanced[b].key != key || instanced[b].model != misc->entity.model ||
+                                  Str_Compare(((const CGameMiscModel *) instanced[b].leader->data)->skin, misc->skin))) {
         b++;
       }
 
@@ -726,6 +754,7 @@ static void Cg_misc_model_PostInit(void) {
 
     CGameMiscModel *leader = group->leader->data;
 
+    // the instances wear the leader's skin, which is theirs: a group is of one skin
     leader->instancedEntity = cgi.LinkMalloc(sizeof(RenderEntity), leader);
     *leader->instancedEntity = (RenderEntity) {
       .id = leader,
@@ -735,7 +764,10 @@ static void Cg_misc_model_PostInit(void) {
       .lerp = 1.f,
       .color = Vec4_One(),
       .effects = EF_SCENERY,
+      .hasSkins = leader->entity.hasSkins,
     };
+
+    memcpy(leader->instancedEntity->skins, leader->entity.skins, sizeof(leader->entity.skins));
 
     numEntities++;
     numInstances += group->count;

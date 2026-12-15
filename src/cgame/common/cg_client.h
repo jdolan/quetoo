@@ -23,7 +23,34 @@
 
 #include "cg_types.h"
 
+/**
+ * @brief The most materials a model skin replaces.
+ */
+#define CG_MAX_MODEL_SKIN_MAPS 32
+
+/**
+ * @brief A `.skin` file for a model that is not a player's: the materials it replaces, each with the
+ * material that stands in for it. A face whose material the skin does not name keeps its own, unlike
+ * a player's skin, whose unnamed faces are not drawn, so that a skin lists only what it changes.
+ */
+typedef struct {
+
+  /**
+   * @brief The replacements, by material, as the faces of a model hold them.
+   */
+  struct {
+    RenderMaterial *from, *to;
+  } maps[CG_MAX_MODEL_SKIN_MAPS];
+
+  /**
+   * @brief The number of replacements.
+   */
+  int32_t numMaps;
+} CGameModelSkin;
+
 #if defined(__CG_LOCAL_H__)
+bool Cg_LoadModelSkin(const char *path, CGameModelSkin *skin);
+void Cg_ApplyModelSkin(const CGameModelSkin *skin, RenderEntity *e);
 void Cg_LoadClient(CGameClientInfo *ci, const char *s);
 void Cg_LoadClients(void);
 void Cg_SkinAutocomplete_f(const uint32_t argi, List *matches);
