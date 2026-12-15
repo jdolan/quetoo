@@ -159,9 +159,25 @@ static float propellerAngles[MAX_ENTITIES];
 #define CG_EXHAUST_BEHIND 2.f
 
 /**
- * @brief The time, by entity, at which an aircraft's exhaust and its steam are next due.
+ * @brief The dust an aircraft raises on the ground: from under its wheels as it rolls, thickest at
+ * CG_DUST_SPEED metres per second, and from the turf its propeller's slipstream blows, at up to
+ * CG_DUST_WASH of that at full speed, none of it fainter than CG_DUST_MIN. Its puffs come every
+ * CG_DUST_INTERVAL milliseconds near, wider apart with distance as the exhaust's are, while its
+ * wheels are within CG_DUST_REACH metres of the ground, and last CG_DUST_LIFETIME milliseconds. A
+ * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll.
  */
-static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES];
+#define CG_DUST_SPEED 25.f
+#define CG_DUST_SPEED_MAX 100.f
+#define CG_DUST_WASH .7f
+#define CG_DUST_MIN .1f
+#define CG_DUST_INTERVAL 100
+#define CG_DUST_REACH .25f
+#define CG_DUST_LIFETIME 2500
+
+/**
+ * @brief The time, by entity, at which an aircraft's exhaust, its steam and its dust are next due.
+ */
+static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
 
 /**
  * @brief A flare's light, in metres, and the interval at which it leaves its smoke. It burns in the
@@ -818,11 +834,11 @@ static bool Cg_TrailDue(uint32_t *time, uint32_t interval) {
 }
 
 /**
- * @brief The interval, in milliseconds, at which an engine leaves its exhaust, which widens with the
- * distance it is seen from, and the size its puffs grow to be seen at.
+ * @return The interval, in milliseconds, at which a trail of the near interval leaves its puffs,
+ * which widens with the distance it is seen from.
  */
-static uint32_t Cg_ExhaustInterval(float distance) {
-  return distance < CG_EXHAUST_NEAR ? CG_EXHAUST_INTERVAL : distance < CG_EXHAUST_FAR ? 2 * CG_EXHAUST_INTERVAL : 3 * CG_EXHAUST_INTERVAL;
+static uint32_t Cg_TrailInterval(uint32_t interval, float distance) {
+  return distance < CG_EXHAUST_NEAR ? interval : distance < CG_EXHAUST_FAR ? 2 * interval : 3 * interval;
 }
 
 /**
@@ -847,6 +863,35 @@ static void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Ve
     .sizeVelocity = .625f * scale,
     .rotation = RandomRadian(),
     .color = Vec3_Mix(Vec3_One(), tint, .3f + .7f * speed),
+    .endColor = Vec3_One(),
+    .flags = SPRITE_DARKEN,
+  });
+}
+
+/**
+ * @brief Dust that an aircraft raises from the ground under it, beside its wheels: browner, larger
+ * and fainter than its exhaust, and thicker as it rolls faster, or as its slipstream, which blows it
+ * back along the heading, blows harder.
+ */
+static void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash) {
+
+  const float thickness = Maxf(roll, wash);
+  const Vec3 side = MakeVec3(heading.y, -heading.x, 0.f);
+
+  Vec3 origin = Vec3_Fmaf(ground, RandomRangef(-1.f, 1.f), side);
+  origin = Vec3_Add(Vec3_Fmaf(origin, .5f, Vec3_Up()), Vec3_RandomRange(-.2f, .2f));
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = origin,
+    .velocity = Vec3_Add(Vec3_Scale(heading, -6.f * wash), MakeVec3(RandomRangef(-.5f, .5f), RandomRangef(-.5f, .5f), RandomRangef(.2f, .6f))),
+    .friction = 1.f,
+    .lifetime = CG_DUST_LIFETIME + Randomf() * 600,
+    .size = RandomRangef(1.5f, 2.25f) * (.6f + .4f * thickness),
+    .sizeVelocity = 1.5f + 1.5f * thickness,
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.3f, .3f),
+    .color = Vec3_Mix(Vec3_One(), MakeVec3(.66f, .56f, .42f), .2f + .3f * thickness),
     .endColor = Vec3_One(),
     .flags = SPRITE_DARKEN,
   });
@@ -1879,7 +1924,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   const bool running = firing && rpm > 0.f;
 
   const bool exhaust = running && distance < CG_EXHAUST_RANGE &&
-                       Cg_TrailDue(&exhaustTimes[ent->current.number], Cg_ExhaustInterval(distance));
+                       Cg_TrailDue(&exhaustTimes[ent->current.number], Cg_TrailInterval(CG_EXHAUST_INTERVAL, distance));
   const bool steam = !own && (ent->current.effects & EF_ENGINE_STATE) == EF_ENGINE_STEAM && distance < CG_EXHAUST_RANGE &&
                      Cg_TrailDue(&steamTimes[ent->current.number], CG_EXHAUST_INTERVAL_STEAM);
   const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) &&
@@ -1910,6 +1955,32 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     if (!sounded) {
       Cg_EngineSound(ent, index, engine, rpm, power, firing);
       sounded = true;
+    }
+  }
+
+  // on the ground, it raises dust as it rolls, and as its slipstream blows the turf; ours, seen from
+  // the cockpit, rises behind us, as our exhaust does, rather than over the cockpit as we roll on
+  if (distance < CG_EXHAUST_RANGE) {
+    const Vec3 moved = Vec3_Scale(Vec3_Subtract(ent->current.origin, ent->prev.origin), 1.f / QUETOO_TICK_SECONDS);
+    const float speed = hypotf(moved.x, moved.y);
+
+    const float roll = speed < CG_DUST_SPEED_MAX ? Clampf01(speed / CG_DUST_SPEED) : 0.f;
+    const float wash = running ? CG_DUST_WASH * powf(Clampf01(rpm / a->rpmMax), 3.f) : 0.f;
+
+    if (Maxf(roll, wash) > CG_DUST_MIN && Cg_TrailDue(&dustTimes[ent->current.number], Cg_TrailInterval(CG_DUST_INTERVAL, distance))) {
+      const Vec3 wheels = Cg_AircraftPoint(ent, a->wheels);
+      const CollisionTrace tr = cgi.Trace(wheels, Vec3_Fmaf(wheels, -CG_DUST_REACH, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
+
+      if (tr.fraction < 1.f && tr.plane.normal.z > .7f) {
+        const Vec3 heading = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
+
+        Vec3 ground = tr.end;
+        if (own) {
+          ground = Vec3_Fmaf(ground, Minf(0.f, Vec3_Dot(Vec3_Subtract(cgi.view->origin, ground), heading) - CG_EXHAUST_BEHIND), heading);
+        }
+
+        Cg_GroundDust(ground, heading, roll, wash);
+      }
     }
   }
 
