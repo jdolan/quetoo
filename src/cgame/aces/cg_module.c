@@ -142,8 +142,7 @@ static float propellerAngles[MAX_ENTITIES];
  * puffs come every CG_EXHAUST_INTERVAL milliseconds within CG_EXHAUST_NEAR metres, at twice that
  * within CG_EXHAUST_FAR, and at three times beyond, and are drawn no farther than CG_EXHAUST_RANGE.
  * They grow up to CG_EXHAUST_MAX_SCALE times larger with distance, to stay seen, and last
- * CG_EXHAUST_LIFETIME milliseconds, fading. CG_EXHAUST_INTENSITY is their brightness at full power;
- * the sprites add their light, so it is faint.
+ * CG_EXHAUST_LIFETIME milliseconds, fading.
  */
 #define CG_EXHAUST_INTERVAL 60
 #define CG_EXHAUST_NEAR 150.f
@@ -152,7 +151,6 @@ static float propellerAngles[MAX_ENTITIES];
 #define CG_EXHAUST_MAX_SCALE 5.f
 #define CG_EXHAUST_LIFETIME 2500
 #define CG_EXHAUST_INTERVAL_STEAM 80
-#define CG_EXHAUST_INTENSITY .22f
 
 /**
  * @brief How far behind the pilot's eye, in metres, our own exhaust begins, seen from the cockpit: it
@@ -819,15 +817,16 @@ static uint32_t Cg_ExhaustInterval(float distance) {
 }
 
 /**
- * @brief A faint, thin exhaust that a running engine leaves behind it, so that others can find the
- * aircraft. It thickens with the engine's speed, and a rotary's is bluish grey from its castor oil.
+ * @brief A thin exhaust that a running engine leaves behind it, so that others can find the
+ * aircraft. It darkens the sky behind it, and darkens it more with the engine's speed. A rotary's is
+ * a light bluish grey from its castor oil, and an inline's a darker grey-brown.
  */
 static void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance) {
 
   const float speed = Clampf01(rpm / a->rpmMax);
   const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
 
-  const Vec3 tint = a->engine != PM_ENGINE_INLINE ? MakeVec3(.80f, .88f, 1.f) : MakeVec3(.9f, .9f, .9f);
+  const Vec3 tint = a->engine != PM_ENGINE_INLINE ? MakeVec3(.68f, .72f, .78f) : MakeVec3(.55f, .52f, .47f);
 
   Cg_AddSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
@@ -838,7 +837,9 @@ static void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Ve
     .size = RandomRangef(.4f, .6f) * (.6f + .6f * speed) * scale,
     .sizeVelocity = .5f * scale,
     .rotation = RandomRadian(),
-    .color = Vec3_Scale(tint, CG_EXHAUST_INTENSITY * (.3f + .7f * speed)),
+    .color = Vec3_Mix(Vec3_One(), tint, .3f + .7f * speed),
+    .endColor = Vec3_One(),
+    .flags = SPRITE_DARKEN,
   });
 }
 
@@ -881,7 +882,9 @@ static void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smok
     .size = RandomRangef(1.f, 1.5f) * (heavy ? 1.6f : 1.f),
     .sizeVelocity = heavy ? 3.f : 2.f,
     .rotationVelocity = RandomRangef(-.5f, .5f),
-    .color = fire ? MakeVec3(.08f, .08f, .08f) : heavy ? MakeVec3(.18f, .17f, .16f) : MakeVec3(.45f, .45f, .45f),
+    .color = fire ? MakeVec3(.08f, .08f, .08f) : heavy ? MakeVec3(.34f, .32f, .29f) : MakeVec3(.6f, .6f, .6f),
+    .endColor = Vec3_One(),
+    .flags = SPRITE_DARKEN,
   });
 
   if (fire) {
