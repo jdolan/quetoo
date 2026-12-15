@@ -1556,6 +1556,112 @@ START_TEST(check_Aces_Blip) {
 } END_TEST
 
 /**
+ * @return The engine's speed after it turns for the seconds at the airspeed, at full throttle, as
+ * the game runs it, the pilot holding the buttons.
+ */
+static float Test_Spool(const PMoveAircraft *a, float rpm, uint8_t buttons, float speed, float seconds) {
+
+  const PMoveControls controls = { .throttle = 1.f, .mixture = Pm_IdealMixture(0.f) };
+  const bool running = Pm_Ignition(a, buttons);
+  const float output = running ? Pm_EngineOutput(&controls, 0.f, 1.f) : 0.f;
+
+  for (int32_t i = 0; i < lroundf(seconds * 1000.f / TEST_MSEC); i++) {
+    rpm = Pm_EngineSpool(a, rpm, running, output, speed, TEST_MSEC / 1000.f);
+  }
+
+  return rpm;
+}
+
+/**
+ * @return The seconds the engine, its ignition on at full throttle, takes from the speed to come
+ * within 5% of its rated speed, at the aircraft's maximum speed.
+ */
+static float Test_Recovery(const PMoveAircraft *a, float rpm) {
+
+  float seconds = 0.f;
+  while (rpm < .95f * a->rpm && seconds < 30.f) {
+    rpm = Test_Spool(a, rpm, 0, a->maxSpeed, TEST_MSEC / 1000.f);
+    seconds += TEST_MSEC / 1000.f;
+  }
+
+  return seconds;
+}
+
+/**
+ * @brief Blipped at its maximum speed, each rotary slows over seconds, its cylinders and propeller
+ * spinning on, toward the speed at which the air windmills it, and let go, it catches again and
+ * spools back up; on the ground, it runs down to a stop.
+ */
+START_TEST(check_Aces_BlipSpool) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->engine != PM_ENGINE_ROTARY) {
+      continue;
+    }
+
+    const float floor = Pm_EngineRpm(a, false, 0.f, a->maxSpeed);
+
+    const float half = Test_Spool(a, a->rpm, BUTTON_BLIP, a->maxSpeed, .5f);
+    const float two = Test_Spool(a, a->rpm, BUTTON_BLIP, a->maxSpeed, 2.f);
+    const float held = Test_Spool(a, a->rpm, BUTTON_BLIP, a->maxSpeed, 30.f);
+    const float stopped = Test_Spool(a, Pm_EngineRpm(a, true, 0.f, 0.f), BUTTON_BLIP, 0.f, 10.f);
+
+    printf("blip, %s: %.0f rpm, %.0f after 0.5 s, back in %.2f s; %.0f after 2 s, back in %.2f s; windmills at %.0f; held, %.0f, back in %.2f s\n",
+           a->name, a->rpm, half, Test_Recovery(a, half), two, Test_Recovery(a, two), floor, held, Test_Recovery(a, held));
+
+    ck_assert_msg(half > .75f * a->rpm && half < .95f * a->rpm, "%s turns at %.0f rpm, blipped 0.5 s", a->name, half);
+    ck_assert_msg(two > floor + .15f * a->rpm && two < .75f * a->rpm, "%s turns at %.0f rpm, blipped 2 s", a->name, two);
+    ck_assert_msg(held > 0.f && fabsf(held - floor) < .05f * a->rpm, "%s turns at %.0f rpm, held, windmilling at %.0f", a->name, held, floor);
+    ck_assert_msg(Test_Recovery(a, held) < 4.f, "%s does not spool up again", a->name);
+    ck_assert_msg(stopped == 0.f, "%s turns at %.0f rpm, blipped on the ground", a->name, stopped);
+  }
+} END_TEST
+
+/**
+ * @brief An engine's ignition cut at its aircraft's maximum speed, a rotary, its cylinders spinning
+ * with its propeller, keeps more of its speed than the inline nearest it in power, and on the ground
+ * takes longer to stop.
+ */
+START_TEST(check_Aces_RotaryInertia) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *rotary = Pm_Aircraft(i);
+    if (rotary->engine != PM_ENGINE_ROTARY) {
+      continue;
+    }
+
+    const PMoveAircraft *nearest = NULL;
+    for (int32_t j = 0; j < Pm_NumAircraft(); j++) {
+      const PMoveAircraft *a = Pm_Aircraft(j);
+      if (a->engine == PM_ENGINE_INLINE && (!nearest || fabsf(a->power - rotary->power) < fabsf(nearest->power - rotary->power))) {
+        nearest = a;
+      }
+    }
+
+    const float kept = Test_Spool(rotary, rotary->rpm, BUTTON_ENGINE_OFF, rotary->maxSpeed, .5f) / rotary->rpm;
+    const float nearestKept = Test_Spool(nearest, nearest->rpm, BUTTON_ENGINE_OFF, nearest->maxSpeed, .5f) / nearest->rpm;
+
+    float running = Pm_EngineRpm(rotary, true, 0.f, 0.f), nearestRunning = Pm_EngineRpm(nearest, true, 0.f, 0.f);
+    float seconds = 0.f, nearestSeconds = 0.f;
+    while (running > 0.f && seconds < 30.f) {
+      running = Test_Spool(rotary, running, BUTTON_ENGINE_OFF, 0.f, TEST_MSEC / 1000.f);
+      seconds += TEST_MSEC / 1000.f;
+    }
+    while (nearestRunning > 0.f && nearestSeconds < 30.f) {
+      nearestRunning = Test_Spool(nearest, nearestRunning, BUTTON_ENGINE_OFF, 0.f, TEST_MSEC / 1000.f);
+      nearestSeconds += TEST_MSEC / 1000.f;
+    }
+
+    printf("cut, %s: keeps %.0f%% in 0.5 s, stops from idle in %.1f s; %s: %.0f%%, %.1f s\n",
+           rotary->name, 100.f * kept, seconds, nearest->name, 100.f * nearestKept, nearestSeconds);
+
+    ck_assert_msg(kept > nearestKept, "%s keeps %.2f of its speed, %s %.2f", rotary->name, kept, nearest->name, nearestKept);
+    ck_assert_msg(seconds > nearestSeconds, "%s stops in %.1f s, %s in %.1f s", rotary->name, seconds, nearest->name, nearestSeconds);
+  }
+} END_TEST
+
+/**
  * @brief The side of a building beside the flight path: solid where x is at least 0 and y at most
  * testWallY, from the ground to the sky, and clear everywhere else, the ground included.
  */
@@ -2676,6 +2782,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_WingtipStrikesWall);
   tcase_add_test(tcase, check_Aces_EngineOff);
   tcase_add_test(tcase, check_Aces_Blip);
+  tcase_add_test(tcase, check_Aces_BlipSpool);
+  tcase_add_test(tcase, check_Aces_RotaryInertia);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
 
   Suite *suite = suite_create("check_aces");

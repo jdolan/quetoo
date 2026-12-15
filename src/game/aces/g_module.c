@@ -31,13 +31,6 @@
  */
 
 /**
- * @brief The rate, per second, at which the engine's speed follows the throttle: a third of a
- * second to come most of the way, as a rotary or an inline in a fighter does when the throttle
- * is opened, so that the gauge and the sound keep up with the thrust that follows the throttle.
- */
-#define G_RPM_RATE 3.f
-
-/**
  * @brief How hard each kind of engine heats, in degrees per second at full power, and how hard the
  * air cools it, per degree above the air's temperature and per second. Each is set so that at full
  * power the engine runs in the middle of its range at its maximum speed, and at the top of it at its
@@ -502,7 +495,7 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
 
   const float output = Pm_EngineOutput(controls, altitude, s->power);
 
-  s->rpm += (Pm_EngineRpm(a, running, output, speed) - s->rpm) * Minf(1.f, G_RPM_RATE * dt);
+  s->rpm = Pm_EngineSpool(a, s->rpm, running, output, speed, dt);
 
   // a lean mixture burns hotter, and a rich one cooler
   const float ideal = Pm_IdealMixture(altitude);

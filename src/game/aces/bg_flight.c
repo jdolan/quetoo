@@ -29,6 +29,24 @@
 #define PM_RPM_STATIC .7f
 
 /**
+ * @brief The inertia of each kind of engine with its propeller, in kilogram square metres per
+ * kilowatt of its rated power, which sets how quickly its speed changes. A rotary's cylinders and
+ * crankcase spin with its propeller: the Clerget 9B weighs 173 kg across 1.02 m, and the Le Rhone 9C
+ * 121.5 kg across 0.945 m. Taking nine tenths of that to turn, its crankshaft alone fixed, at a
+ * radius of gyration of half the engine's, its cylinders and their heads lying outboard, they hold
+ * 10.1 and 6.1 kg m^2. A two-bladed wooden propeller, its blades thinning to their tips, turns at a
+ * radius of gyration of 0.46 of its own: the 2.51 m, 8.6 kg Integrale of an 80 hp Le Rhone holds 2.9
+ * kg m^2, the Camel's 2.59 m, scaled from it, 3.4, and the 2.43 m, 14.1 kg Hartzell of a 180 hp
+ * Hispano-Suiza 4.4. So a rotary with its propeller holds 0.14 to 0.15 kg m^2 per kW, and an inline,
+ * whose crankshaft adds little to its propeller, 0.033, under a quarter as much. A counter-rotary's
+ * cylinders and propeller each turn at half the speed its rpm counts, which stores a quarter of the
+ * energy that a rotary's would.
+ */
+#define PM_INERTIA_ROTARY .15f
+#define PM_INERTIA_INLINE .033f
+#define PM_INERTIA_COUNTER_ROTARY (PM_INERTIA_ROTARY / 4.f)
+
+/**
  * @brief The aircraft. Their figures are each type's published maximum speed, climb, mass, wing
  * area and power where those are known; the stalling speeds, the rates of roll, pitch and yaw, the
  * never-exceed speeds, the engines' safe speeds and temperatures, the fuel and the g limits are
@@ -1647,4 +1665,68 @@ float Pm_EngineRpm(const PMoveAircraft *a, bool running, float output, float spe
   const float windmill = (a->rpm - standing) / a->maxSpeed * Maxf(0.f, speed);
 
   return (running ? idle + (standing - idle) * output : 0.f) + windmill;
+}
+
+/**
+ * @return The inertia, in kilogram square metres, of the aircraft's engines and propellers, which
+ * turn as one.
+ */
+static float Pm_EngineInertia(const PMoveAircraft *a) {
+
+  switch (a->engine) {
+    case PM_ENGINE_ROTARY:
+      return PM_INERTIA_ROTARY * a->power;
+    case PM_ENGINE_COUNTER_ROTARY:
+      return PM_INERTIA_COUNTER_ROTARY * a->power;
+    default:
+      return PM_INERTIA_INLINE * a->power;
+  }
+}
+
+/**
+ * @return The torque, in newton metres, with which the propeller and the engine's friction resist
+ * the engine turning at `omega`, in radians per second, at the airspeed, less a constant of the
+ * airspeed's, which Pm_EngineSpool's difference of two loads cancels.
+ */
+static float Pm_EngineLoad(const PMoveAircraft *a, float omega, float speed) {
+
+  const float rated = a->rpm * 2.f * (float) M_PI / 60.f;
+  const float torque = a->power * 1000.f / rated;
+
+  // the propeller's torque is k w (w - w0): it absorbs torque turning faster than w0, at which the
+  // air alone would turn it, and drives the engine turning slower. Pm_EngineRpm's speeds fit it: at
+  // full throttle the propeller absorbs the engine's rated torque at PM_RPM_STATIC of its rated
+  // speed standing still, and at its rated speed at the aircraft's maximum speed
+  const float k = torque / (PM_RPM_STATIC * rated * PM_RPM_STATIC * rated);
+  const float w0 = (1.f - PM_RPM_STATIC * PM_RPM_STATIC) * rated * Maxf(0.f, speed) / a->maxSpeed;
+
+  // k w (w - w0) is k (w - w0 / 2)^2, less that constant; mirrored below w0 / 2, where the air would
+  // drive a slower propeller less, so that the engine always turns toward the speed it settles to
+  const float slip = omega - .5f * w0;
+  float load = k * slip * fabsf(slip);
+
+  // the engine's friction and compression, which hold it still once stopped, are what the air
+  // overcomes to windmill it at the aircraft's maximum speed at 1 - PM_RPM_STATIC of its rated speed
+  if (omega > 0.f) {
+    load += torque * (1.f - PM_RPM_STATIC) * (1.f - PM_RPM_STATIC) / PM_RPM_STATIC;
+  }
+
+  return load;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_EngineSpool(const PMoveAircraft *a, float rpm, bool running, float output, float speed, float dt) {
+
+  const float settled = Pm_EngineRpm(a, running, output, speed);
+  const float radians = 2.f * (float) M_PI / 60.f;
+
+  // whatever holds the engine at the speed it settles to, its fuel or the air, is the load there,
+  // and the difference from the load where it turns now accelerates it
+  const float torque = Pm_EngineLoad(a, settled * radians, speed) - Pm_EngineLoad(a, rpm * radians, speed);
+  const float next = rpm + torque / Pm_EngineInertia(a) * dt / radians;
+
+  // it turns toward that speed, and not past it, where a long command's step would carry it
+  return rpm < settled ? Minf(next, settled) : Maxf(next, settled);
 }

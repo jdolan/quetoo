@@ -673,6 +673,15 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed);
 float Pm_EngineRpm(const PMoveAircraft *aircraft, bool running, float output, float speed);
 
 /**
+ * @return The engine's speed, in revolutions per minute, after `dt` seconds of turning from `rpm`
+ * toward the speed that Pm_EngineRpm settles it to. The engine, its propeller and a rotary's
+ * spinning cylinders have their inertia, which the propeller's drag and the engine's friction turn:
+ * an engine whose ignition is cut slows over seconds, a rotary the most gently, windmilling in
+ * flight and running down on the ground, and catches again where it has slowed to.
+ */
+float Pm_EngineSpool(const PMoveAircraft *aircraft, float rpm, bool running, float output, float speed, float dt);
+
+/**
  * @brief The torque, in newton metres, of a propeller turned at a power, per newton of the aircraft's
  * weight and per metre of arm, that a pilot feels as the strongest of a fighter's: the Camel's, at
  * full power. The torque of an aircraft is given in units of it, so that 1 is a Camel's.
