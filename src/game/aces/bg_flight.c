@@ -531,6 +531,11 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 1,
     .numGuns = 0,
+    .mounts = {
+      // the observer, behind the pilot
+      { { { .22f, 0.f, .8f } }, 122.f, 170.f, 10.f, 78.f },
+    },
+    .numMounts = 1,
     .maxBombs = 12,
     .hitBoxes = {
       { { { .888f, -.35f, -.093f } }, { { 1.918f, .35f, 1.058f } } },
@@ -542,13 +547,15 @@ static PMoveAircraft aircraft[] = {
       { { { -3.488f, -.452f, -.408f } }, { { 2.488f, .452f, .981f } } },
       { { { .52f, -7.154f, -.464f } }, { { 2.967f, 7.154f, 1.646f } } },
       { { { -.232f, -.36f, .158f } }, { { .528f, .36f, 1.158f } } },
+      { { { -.08f, -.3f, -.05f } }, { { .52f, .3f, 1.1f } } },
     },
     .hitZones = {
       PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ELEVATOR, PM_ZONE_RUDDER,
       PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
       PM_ZONE_AIRFRAME,
+      PM_ZONE_GUNNER,
     },
-    .numHitBoxes = 9,
+    .numHitBoxes = 10,
   },
   {
     // Caudron G.3, Le Rhone 9C rotary, 60 kW (80 hp); unarmed, its pilot behind its observer
@@ -652,6 +659,11 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 2,
     .numGuns = 0,
+    .mounts = {
+      // the observer, in the nose of its nacelle, who fires over the propellers
+      { { { 2.65f, 0.f, .7f } }, 0.f, 90.f, 40.f, 78.f },
+    },
+    .numMounts = 1,
     .maxBombs = 8,
     .hitBoxes = {
       { { { 1.06f, -.3f, -.04f } }, { { 1.7f, .3f, 1.05f } } },
@@ -666,13 +678,15 @@ static PMoveAircraft aircraft[] = {
       { { { -2.75f, -1.66f, -.85f } }, { { 1.19f, -1.5f, .5f } } },
       { { { 1.21f, -8.5f, -.64f } }, { { 2.85f, 8.5f, 1.42f } } },
       { { { 1.97f, -.3f, -.04f } }, { { 2.6f, .3f, 1.05f } } },
+      { { { 2.35f, -.3f, -.15f } }, { { 2.95f, .3f, 1.f } } },
     },
     .hitZones = {
       PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ENGINE, PM_ZONE_ELEVATOR,
       PM_ZONE_RUDDER, PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AIRFRAME,
       PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
+      PM_ZONE_GUNNER,
     },
-    .numHitBoxes = 12,
+    .numHitBoxes = 13,
   },
   {
     // Caproni Ca.3, three Isotta-Fraschini V.4B, 112 kW (150 hp) each: two tractors and a pusher;
@@ -716,6 +730,13 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 3,
     .numGuns = 0,
+    .mounts = {
+      // the nose gunner
+      { { { 4.55f, 0.f, .55f } }, 0.f, 92.f, 2.f, 78.f },
+      // the rear gunner, behind the pusher
+      { { { -.9f, 0.f, 1.25f } }, 122.f, 178.f, 10.f, 78.f },
+    },
+    .numMounts = 2,
     .maxBombs = 16,
     .hitBoxes = {
       { { { 3.13f, .063f, -.583f } }, { { 4.074f, .575f, .624f } } },
@@ -736,6 +757,8 @@ static PMoveAircraft aircraft[] = {
       { { { -5.233f, -3.978f, -.089f } }, { { -3.572f, 3.978f, .268f } } },
       { { { 4.186f, -.234f, -.51f } }, { { 4.871f, .274f, 1.047f } } },
       { { { -.537f, -.274f, .63f } }, { { .149f, .234f, 2.187f } } },
+      { { { 4.25f, -.3f, -.3f } }, { { 4.85f, .3f, .85f } } },
+      { { { -1.2f, -.3f, .4f } }, { { -.6f, .3f, 1.55f } } },
     },
     .hitZones = {
       PM_ZONE_PILOT, PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ENGINE,
@@ -743,8 +766,10 @@ static PMoveAircraft aircraft[] = {
       PM_ZONE_RUDDER, PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AIRFRAME,
       PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
       PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
+      PM_ZONE_GUNNER,
+      PM_ZONE_GUNNER_1,
     },
-    .numHitBoxes = 18,
+    .numHitBoxes = 20,
   },
   {
     // Gotha G.V, two Mercedes D.IVa, 194 kW (260 hp) each, pushing; a bomber, its propellers
@@ -788,6 +813,13 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 2,
     .numGuns = 0,
+    .mounts = {
+      // the nose gunner
+      { { { 5.42f, 0.f, .85f } }, 0.f, 90.f, -45.f, 78.f },
+      // the rear gunner
+      { { { 1.65f, 0.f, .85f } }, 122.f, 152.f, -45.f, 78.f },
+    },
+    .numMounts = 2,
     .maxBombs = 20,
     .hitBoxes = {
       { { { 3.513f, -.045f, -.379f } }, { { 4.455f, .466f, .827f } } },
@@ -801,13 +833,17 @@ static PMoveAircraft aircraft[] = {
       { { { .824f, -11.826f, -.817f } }, { { 3.971f, 11.826f, 2.208f } } },
       { { { 4.888f, -.234f, -.48f } }, { { 5.63f, .279f, 1.077f } } },
       { { { 1.225f, -.279f, -.48f } }, { { 1.967f, .234f, 1.077f } } },
+      { { { 5.12f, -.3f, 0.f } }, { { 5.72f, .3f, 1.15f } } },
+      { { { 1.35f, -.3f, 0.f } }, { { 1.95f, .3f, 1.15f } } },
     },
     .hitZones = {
       PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ENGINE, PM_ZONE_ELEVATOR,
       PM_ZONE_RUDDER, PM_ZONE_AILERONS, PM_ZONE_AILERONS, PM_ZONE_AIRFRAME,
       PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
+      PM_ZONE_GUNNER,
+      PM_ZONE_GUNNER_1,
     },
-    .numHitBoxes = 11,
+    .numHitBoxes = 13,
   },
   {
     // Handley Page O/400, two Rolls-Royce Eagle VIII, 268 kW (360 hp) each; a bomber, though its
@@ -850,6 +886,13 @@ static PMoveAircraft aircraft[] = {
     },
     .numPropellers = 2,
     .numGuns = 0,
+    .mounts = {
+      // the nose gunner
+      { { { 8.88f, 0.f, -.05f } }, 0.f, 95.f, -45.f, 78.f },
+      // the rear gunner, whose cabin is closed: his arc is its roof and what the wings leave
+      { { { .5f, 0.f, -.1f } }, 122.f, 155.f, -45.f, 78.f },
+    },
+    .numMounts = 2,
     .maxBombs = 20,
     .hitBoxes = {
       { { { 7.56f, -.47f, -1.06f } }, { { 8.46f, .01f, .16f } } },
@@ -863,13 +906,17 @@ static PMoveAircraft aircraft[] = {
       { { { -9.563f, -.71f, -1.685f } }, { { 9.563f, .71f, .436f } } },
       { { { 2.282f, -14.937f, -1.738f } }, { { 5.903f, 14.937f, 2.944f } } },
       { { { 8.7f, -.45f, -.96f } }, { { 9.5f, .45f, .79f } } },
+      { { { 8.58f, -.3f, -.9f } }, { { 9.18f, .3f, .25f } } },
+      { { { .2f, -.3f, -.95f } }, { { .8f, .3f, .2f } } },
     },
     .hitZones = {
       PM_ZONE_PILOT, PM_ZONE_ENGINE, PM_ZONE_ENGINE, PM_ZONE_ELEVATOR,
       PM_ZONE_RUDDER, PM_ZONE_RUDDER, PM_ZONE_AILERONS, PM_ZONE_AILERONS,
       PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME, PM_ZONE_AIRFRAME,
+      PM_ZONE_GUNNER,
+      PM_ZONE_GUNNER_1,
     },
-    .numHitBoxes = 11,
+    .numHitBoxes = 13,
   },
   {
     // Airco DH.2, Gnome Monosoupape rotary, 75 kW (100 hp), pushing; its Lewis in the nose of its
@@ -1814,6 +1861,76 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
   dir = Vec3_Fmaf(dir, -g.z, up);
 
   return Vec3_Normalize(dir);
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return false;
+  }
+
+  const float length = Vec3_Length(dir);
+  if (length < .001f) {
+    return false;
+  }
+
+  const PMoveMount *m = &a->mounts[mount];
+
+  // the arcs are rectangles of bearing and elevation about the nose: the bearing is taken in the
+  // plane of the horizon, to either side alike, and the elevation from it
+  const float flat = sqrtf(dir.x * dir.x + dir.y * dir.y);
+  const float bearing = Degrees(atan2f(fabsf(dir.y), dir.x));
+  const float elevation = Degrees(atan2f(dir.z, flat));
+
+  // to a hundredth of a degree, so that the arcs' own edges are within them
+  const float e = .01f;
+  return bearing >= m->bearingMin - e && bearing <= m->bearingMax + e && elevation >= m->elevationMin - e && elevation <= m->elevationMax + e;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return -1;
+  }
+
+  int32_t best = -1;
+  float nearest = range;
+
+  for (int32_t i = 0; i < count; i++) {
+    const Vec3 offset = Vec3_Subtract(positions[i], a->mounts[mount].gun);
+    const float distance = Vec3_Length(offset);
+
+    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
+      continue;
+    }
+
+    if (Pm_MountBears(a, mount, offset)) {
+      best = i;
+      nearest = distance;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_GunnerSpread(float skill) {
+  return Mixf(.035f, .01f, Clampf01(skill));
+}
+
+/**
+ * @see bg_flight.h
+ */
+uint32_t Pm_GunnerReaction(float skill) {
+  return (uint32_t) Mixf(1500.f, 350.f, Clampf01(skill));
 }
 
 /**

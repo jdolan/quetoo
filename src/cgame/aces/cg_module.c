@@ -2421,6 +2421,18 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
         return true;
       }
       const PMoveAircraft *a = Pm_Aircraft(index);
+
+      // a gun past the fixed guns is a gunner's, at one of the aircraft's mounts
+      if (gun >= MAX_AIRCRAFT_GUNS) {
+        const int32_t mount = gun - MAX_AIRCRAFT_GUNS;
+        if (mount >= a->numMounts) {
+          Cg_Warn("Bad mount %d for %s\n", mount, a->name);
+          return true;
+        }
+        Cg_Gunfire(ent, a->mounts[mount].gun, bullet, velocity);
+        break;
+      }
+
       if (gun >= a->numGuns) {
         Cg_Warn("Bad gun %d for %s\n", gun, a->name);
         return true;

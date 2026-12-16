@@ -290,6 +290,13 @@ typedef enum {
   PM_ZONE_ELEVATOR,
   PM_ZONE_AILERONS,
   PM_ZONE_RUDDER,
+
+  /**
+   * @brief A gunner at a flexible gun's mount. The zone of mount `n` is `PM_ZONE_GUNNER + n`.
+   */
+  PM_ZONE_GUNNER,
+  PM_ZONE_GUNNER_1,
+  PM_ZONE_GUNNER_2,
 } PMoveZone;
 
 /**
@@ -298,9 +305,15 @@ typedef enum {
 #define MAX_AIRCRAFT_GUNS 4
 
 /**
+ * @brief The flexible guns an aircraft may carry, each with a gunner. Each has a zone
+ * `PM_ZONE_GUNNER + n`.
+ */
+#define MAX_AIRCRAFT_MOUNTS 3
+
+/**
  * @brief The boxes an aircraft's parts may be described by.
  */
-#define MAX_AIRCRAFT_HIT_BOXES 20
+#define MAX_AIRCRAFT_HIT_BOXES 24
 
 /**
  * @brief The points of an aircraft that may strike the world: its noses, its wingtips and its tail.
@@ -323,6 +336,27 @@ typedef struct {
   float spin;
   float radius;
 } PMovePropeller;
+
+/**
+ * @brief A flexible gun's mount, with the gunner who works it: where its muzzle is, and the arcs it
+ * may fire through, which keep its bullets clear of its own aircraft's wings, tail and propellers.
+ * The arcs are symmetric about the aircraft's centre line, as its structure is: the gun's bearing
+ * from the nose, in degrees, left or right, and its elevation. A gunner's body is a hit box of the
+ * aircraft, whose zone is `PM_ZONE_GUNNER + n` for the mount `n`.
+ */
+typedef struct {
+  /**
+   * @brief The muzzle, in the aircraft's space.
+   */
+  Vec3 gun;
+
+  /**
+   * @brief The least and the greatest bearing, in degrees from the nose, 0 to 180, to either side,
+   * and the lowest and highest elevation, in degrees, the gun may fire at.
+   */
+  float bearingMin, bearingMax;
+  float elevationMin, elevationMax;
+} PMoveMount;
 
 /**
  * @brief An aircraft: the spec sheet the flight model is fitted to, its parts, and the
@@ -515,6 +549,12 @@ typedef struct {
   int32_t numGuns;
 
   /**
+   * @brief Its flexible guns, which its crew work, and their count.
+   */
+  PMoveMount mounts[MAX_AIRCRAFT_MOUNTS];
+  int32_t numMounts;
+
+  /**
    * @brief The bombs it carries: a bomber's load, a few light bombs for the fighters that carried
    * them, or none for those that didn't.
    */
@@ -690,6 +730,54 @@ Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const
  * are given: toward the point `PM_GUN_CONVERGENCE` ahead along its nose, where its guns converge.
  */
 Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up);
+
+/**
+ * @brief How far, in metres, a gunner engages an aircraft, at the most, and the least: he does not
+ * open fire on one he can hardly hit, and he does not fire at one he is nearly on.
+ */
+#define PM_GUNNER_RANGE 400.f
+#define PM_GUNNER_RANGE_MIN 20.f
+
+/**
+ * @brief The rounds in a gunner's drum, as a Lewis gun's, the time in milliseconds between
+ * rounds, the time in milliseconds it takes to change a drum, and how many rounds a burst may be, at
+ * the fewest and the most.
+ */
+#define PM_GUNNER_DRUM 97
+#define PM_GUNNER_INTERVAL 133
+#define PM_GUNNER_RELOAD 4000
+#define PM_GUNNER_BURST_MIN 6
+#define PM_GUNNER_BURST_MAX 14
+
+/**
+ * @brief A gunner's health, which the bullets that strike him take, ten a bullet.
+ */
+#define PM_GUNNER_HEALTH 30.f
+
+/**
+ * @return True if the mount's gun can fire along the direction, which is in the aircraft's space,
+ * and need not be a unit vector: within the mount's arcs, and so clear of its own aircraft.
+ */
+bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir);
+
+/**
+ * @return The index of the nearest of the positions, which are in the aircraft's space, that the
+ * mount's gun can bear on, beyond `PM_GUNNER_RANGE_MIN` and within `range` metres, or -1 if none.
+ */
+int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range);
+
+/**
+ * @return The half angle, in radians, of the cone about the aim that a gunner of the skill, from 0
+ * to 1, puts his bursts in: his dispersion, from the bounce of his aircraft and the work of
+ * following a target.
+ */
+float Pm_GunnerSpread(float skill);
+
+/**
+ * @return The time, in milliseconds, a gunner of the skill, from 0 to 1, takes to open fire on a
+ * target that has come into his arcs.
+ */
+uint32_t Pm_GunnerReaction(float skill);
 
 /**
  * @return The deflections of the elevator, the ailerons and the rudder that the last `Pm_Move`

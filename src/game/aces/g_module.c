@@ -164,6 +164,60 @@
 #define G_NUM_STRUCTURES 3
 
 /**
+ * @brief The skill of the gunners in a player's aircraft, who have no bot's own. A bot pilot's
+ * gunners have the bot's.
+ */
+#define G_GUNNER_SKILL .5f
+
+/**
+ * @brief How long, in milliseconds, a gunner rests between bursts, at his worst and his best, and
+ * how far past `PM_GUNNER_RANGE`, as a share, he follows a target he has begun a burst at.
+ */
+#define G_GUNNER_REST_SLOW 1800.f
+#define G_GUNNER_REST_FAST 700.f
+#define G_GUNNER_FOLLOW 1.15f
+
+/**
+ * @brief The half width, in metres, of a teammate's aircraft that a gunner will not fire through.
+ */
+#define G_GUNNER_FRIEND_WIDTH 10.f
+
+/**
+ * @brief A gunner at one of an aircraft's flexible guns, who is an AI: whether he lives, the drum
+ * in his gun, and what he is doing. The server alone keeps him.
+ */
+typedef struct {
+  /**
+   * @brief His health, from `PM_GUNNER_HEALTH`: the bullets that strike him take it. At zero he is
+   * dead, and his gun is silent.
+   */
+  float health;
+
+  /**
+   * @brief The rounds left in his drum.
+   */
+  int32_t rounds;
+
+  /**
+   * @brief The aircraft he is engaging, and when he opens fire on it, after his reaction.
+   */
+  const GameEntity *target;
+  uint32_t aimTime;
+
+  /**
+   * @brief The rounds left in his burst, when he fires the next, when he may begin another, and
+   * when his drum is changed.
+   */
+  int32_t burst;
+  uint32_t nextShot, restTime, reloadTime;
+
+  /**
+   * @brief His error in this burst, in radians: to the right and upward of his aim.
+   */
+  float errorRight, errorUp;
+} GameGunner;
+
+/**
  * @brief The condition of the aircraft a client flies, which the server keeps, and sends in the
  * statistics.
  */
@@ -211,6 +265,11 @@ typedef struct {
   float harm[MAX_CLIENTS];
 
   /**
+   * @brief The gunners at its aircraft's mounts.
+   */
+  GameGunner gunners[MAX_AIRCRAFT_MOUNTS];
+
+  /**
    * @brief Whether the pilot, dead, asked to fly again, from the respawn menu, as soon as they may.
    */
   bool respawn;
@@ -222,6 +281,8 @@ typedef struct {
 } GameAircraftState;
 
 static GameAircraftState aircraft[MAX_CLIENTS];
+
+static void G_RunGunners(GameClient *cl);
 
 /**
  * @brief A bot pilot's mind: the aircraft it hunts, where it patrols, and what it last decided; the
@@ -589,6 +650,10 @@ static void G_FrameDidEnd_Aces(void) {
 
   previous.FrameDidEnd();
 
+  G_ForEachClient(cl, {
+    G_RunGunners(cl);
+  });
+
   for (int32_t t = 0; t < MAX_TEAMS; t++) {
     const GameSpawnPoints *points = &gameTeamList[t].spawnPoints;
 
@@ -649,6 +714,10 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   memset(s->strain, 0, sizeof(s->strain));
   s->broken = 0;
   memset(s->harm, 0, sizeof(s->harm));
+
+  for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
+    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = PM_GUNNER_DRUM };
+  }
 
   pilots[cl->ps.client] = (GameAiPilot) { 0 };
 
@@ -1280,6 +1349,12 @@ static void G_LocateDamage_Aces(GameDamage *dmg) {
       case PM_ZONE_PILOT:
         pilot = true;
         break;
+      case PM_ZONE_GUNNER:
+      case PM_ZONE_GUNNER_1:
+      case PM_ZONE_GUNNER_2:
+        // a bullet through a gunner kills him in a few, and silences his gun
+        s->gunners[zones[i] - PM_ZONE_GUNNER].health -= damage;
+        break;
       case PM_ZONE_ENGINE:
         s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
         if (!god && !s->fire && Randomf() < G_FIRE_CHANCE) {
@@ -1455,7 +1530,9 @@ static void G_BulletThink(GameEntity *ent) {
  * aircraft's speed and the bullet's own. It flies, falling and slowing, as the client game draws it,
  * which is told of it once, as it is fired. It is told which gun fired, not where, because it draws
  * the flash and the tracer from the gun on the aircraft as it draws it, which is ahead of where the
- * game fired it by the time it hears.
+ * game fired it by the time it hears. The guns are numbered from the aircraft's fixed guns, then
+ * from `MAX_AIRCRAFT_GUNS`, its mounts: its gunners' guns. A bullet is its pilot's, whoever fires it,
+ * and credits the pilot with what it strikes.
  */
 static void G_FireBullet(GameClient *cl, int32_t gun, const Vec3 muzzle, const Vec3 dir) {
 
@@ -1522,6 +1599,199 @@ static Vec3 G_WindAt(const Vec3 point) {
   const CollisionTrace tr = gi.Trace(point, Vec3_Fmaf(point, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
 
   return Pm_WindAt(point, tr.startSolid ? 0.f : tr.fraction * 300.f);
+}
+
+/**
+ * @return True if a teammate's aircraft is in the line of fire from the muzzle, within the range:
+ * near enough to the line that a bullet may strike it, with the gunner's error.
+ */
+static bool G_GunnerFriendInLine(const GameClient *cl, const Vec3 muzzle, const Vec3 dir, float range) {
+
+  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
+    const GameClient *other = ge.clients[i];
+
+    if (other == cl || !other->inUse || !other->entity || !other->entity->inUse || other->entity->dead ||
+        other->ps.pmState.type != PM_NORMAL || !G_OnSameTeam(cl, other)) {
+      continue;
+    }
+
+    const Vec3 offset = Vec3_Subtract(other->entity->s.origin, muzzle);
+    const float distance = Vec3_Length(offset);
+    if (distance > range + G_GUNNER_FRIEND_WIDTH) {
+      continue;
+    }
+
+    // along the line and across it: the line passes the aircraft's middle within its width, or
+    // the aircraft is on the muzzle
+    const float along = Vec3_Dot(offset, dir);
+    if (along > 0.f && Vec3_Length(Vec3_Fmaf(offset, -along, dir)) < G_GUNNER_FRIEND_WIDTH + .05f * along) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @return True if the aircraft is one the gunners may engage: another's, flying and alive.
+ */
+static bool G_GunnerThreat(const GameClient *cl, const GameClient *other) {
+  return other != cl && other->inUse && other->entity && other->entity->inUse && !other->entity->dead &&
+         other->ps.pmState.type == PM_NORMAL && !G_OnSameTeam(cl, other);
+}
+
+/**
+ * @return The aircraft's point in its own space, forward, to the left and up, of the world's.
+ */
+static Vec3 G_GunnerLocal(const Vec3 forward, const Vec3 right, const Vec3 up, const Vec3 v) {
+  return MakeVec3(Vec3_Dot(v, forward), -Vec3_Dot(v, right), Vec3_Dot(v, up));
+}
+
+/**
+ * @brief Works one gunner: he picks the nearest enemy aircraft that his gun bears on, in range, and
+ * in the clear, takes a moment to react to it, and fires a burst at where it will be, with an error
+ * that his skill sets, then rests; and changes his drum when it is spent. Where he holds fire, a
+ * teammate in the line, or the aircraft out of his arcs, his burst ends.
+ */
+static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, float skill) {
+
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+  GameGunner *g = &s->gunners[mount];
+
+  if (g->health <= 0.f || gameLevel.time < g->reloadTime) {
+    return;
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(cl->angles, &forward, &right, &up);
+
+  const Vec3 muzzle = G_AircraftPoint(cl, a->mounts[mount].gun);
+  const Vec3 velocity = cl->ps.pmState.velocity;
+
+  // in a burst, he follows the aircraft he began it on
+  if (g->burst > 0) {
+    const GameClient *target = g->target ? g->target->client : NULL;
+
+    bool fire = target && G_GunnerThreat(cl, target);
+    Vec3 dir = Vec3_Zero();
+    float distance = 0.f;
+
+    if (fire) {
+      distance = Vec3_Distance(muzzle, target->entity->s.origin);
+      dir = Pm_GunLead(muzzle, velocity, target->entity->s.origin, target->ps.pmState.velocity);
+
+      dir = Vec3_Normalize(Vec3_Fmaf(Vec3_Fmaf(dir, g->errorRight, right), g->errorUp, up));
+
+      fire = distance < G_GUNNER_FOLLOW * PM_GUNNER_RANGE && distance > PM_GUNNER_RANGE_MIN &&
+             Pm_MountBears(a, mount, G_GunnerLocal(forward, right, up, dir)) &&
+             !G_GunnerFriendInLine(cl, muzzle, dir, distance);
+    }
+
+    if (!fire) {
+      g->burst = 0;
+      g->target = NULL;
+      g->restTime = gameLevel.time + (uint32_t) Mixf(G_GUNNER_REST_SLOW, G_GUNNER_REST_FAST, skill);
+      return;
+    }
+
+    if (gameLevel.time >= g->nextShot) {
+      G_FireBullet(cl, MAX_AIRCRAFT_GUNS + mount, muzzle, dir);
+
+      g->nextShot = gameLevel.time + PM_GUNNER_INTERVAL;
+      g->burst--;
+      g->rounds--;
+
+      if (g->rounds <= 0) {
+        g->rounds = PM_GUNNER_DRUM;
+        g->reloadTime = gameLevel.time + PM_GUNNER_RELOAD;
+        g->burst = 0;
+      }
+
+      if (g->burst <= 0) {
+        g->restTime = gameLevel.time + (uint32_t) Mixf(G_GUNNER_REST_SLOW, G_GUNNER_REST_FAST, skill);
+      }
+    }
+    return;
+  }
+
+  if (gameLevel.time < g->restTime) {
+    return;
+  }
+
+  // the enemy aircraft, in the aircraft's space, the nearest of which his gun bears on
+  const GameClient *threats[MAX_CLIENTS];
+  Vec3 positions[MAX_CLIENTS];
+  int32_t count = 0;
+
+  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
+    const GameClient *other = ge.clients[i];
+
+    if (G_GunnerThreat(cl, other)) {
+      threats[count] = other;
+      positions[count] = G_GunnerLocal(forward, right, up, Vec3_Subtract(other->entity->s.origin, cl->entity->s.origin));
+      count++;
+    }
+  }
+
+  // one he can not see, he looks for another
+  while (count) {
+    const int32_t best = Pm_MountChoose(a, mount, positions, count, PM_GUNNER_RANGE);
+    if (best < 0) {
+      break;
+    }
+
+    const GameClient *other = threats[best];
+    if (gi.Trace(muzzle, other->entity->s.origin, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f) {
+
+      // a new target takes him a moment to react to
+      if (g->target != other->entity) {
+        g->target = other->entity;
+        g->aimTime = gameLevel.time + Pm_GunnerReaction(skill);
+      }
+
+      if (gameLevel.time >= g->aimTime) {
+        const float spread = Pm_GunnerSpread(skill);
+
+        g->burst = RandomRangei(PM_GUNNER_BURST_MIN, PM_GUNNER_BURST_MAX + 1);
+        g->errorRight = RandomRangef(-spread, spread);
+        g->errorUp = RandomRangef(-spread, spread);
+        g->nextShot = gameLevel.time;
+      }
+      return;
+    }
+
+    threats[best] = threats[count - 1];
+    positions[best] = positions[count - 1];
+    count--;
+  }
+
+  g->target = NULL;
+}
+
+/**
+ * @brief Runs the gunners of the client's aircraft, if it flies: a bot's have the bot's skill, and a
+ * player's a middling one. They fire only in the air.
+ */
+static void G_RunGunners(GameClient *cl) {
+
+  if (!cl->inUse || !cl->entity || !cl->entity->inUse || cl->entity->dead || cl->ps.pmState.type != PM_NORMAL ||
+      (cl->ps.pmState.flags & PMF_ON_GROUND)) {
+    return;
+  }
+
+  GameAircraftState *s = &aircraft[cl->ps.client];
+
+  // an airframe that has broken up is a wreck in all but name
+  if (s->broken) {
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+  const float skill = cl->ai ? Clampf01(cl->ai->personality.skill) : G_GUNNER_SKILL;
+
+  for (int32_t i = 0; i < a->numMounts; i++) {
+    G_RunGunner(cl, s, i, skill);
+  }
 }
 
 /**
