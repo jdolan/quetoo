@@ -8,142 +8,124 @@
       "fullscreen": true
     },
     {
-      "class": "Panel",
-      "identifier": "respawn",
-      "classNames": [
-        "menu"
-      ],
-      "contentView": {
-        "subviews": [
-          {
-            "class": "Label",
-            "identifier": "status"
-          },
-          {
-            "class": "StackView",
-            "classNames": [
-              "body"
-            ],
+      "class": "View",
+      "identifier": "sidebar",
+      "subviews": [
+        {
+          "class": "Panel",
+          "identifier": "respawn",
+          "classNames": [
+            "menu"
+          ],
+          "contentView": {
             "subviews": [
+              {
+                "class": "Label",
+                "identifier": "place"
+              },
+              {
+                "class": "Label",
+                "identifier": "status"
+              },
               {
                 "class": "StackView",
                 "classNames": [
-                  "form"
+                  "body"
                 ],
                 "subviews": [
                   {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Side"
-                      }
-                    },
-                    "control": {
-                      "class": "CvarSelect",
-                      "identifier": "team",
-                      "var": "team",
-                      "expectsStringValue": true
-                    }
+                    "class": "AircraftModelView",
+                    "identifier": "preview"
                   },
                   {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Aircraft"
+                    "class": "StackView",
+                    "classNames": [
+                      "form"
+                    ],
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Aircraft"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "aircraft"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Livery"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarSelect",
+                          "identifier": "livery",
+                          "var": "skin",
+                          "expectsStringValue": true
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Fuel"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarSelect",
+                          "identifier": "fuel",
+                          "var": "fuel",
+                          "expectsStringValue": true
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Bombs"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarSelect",
+                          "identifier": "bombs",
+                          "var": "bombs",
+                          "expectsStringValue": true
+                        }
                       }
-                    },
-                    "control": {
-                      "class": "Select",
-                      "identifier": "aircraft"
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Livery"
-                      }
-                    },
-                    "control": {
-                      "class": "CvarSelect",
-                      "identifier": "livery",
-                      "var": "skin",
-                      "expectsStringValue": true
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Fuel"
-                      }
-                    },
-                    "control": {
-                      "class": "CvarSelect",
-                      "identifier": "fuel",
-                      "var": "fuel",
-                      "expectsStringValue": true
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Bombs"
-                      }
-                    },
-                    "control": {
-                      "class": "CvarSelect",
-                      "identifier": "bombs",
-                      "var": "bombs",
-                      "expectsStringValue": true
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Spawn"
-                      }
-                    },
-                    "control": {
-                      "class": "CvarSelect",
-                      "identifier": "spawnPoint",
-                      "var": "spawn",
-                      "expectsStringValue": true
-                    }
+                    ]
                   }
                 ]
+              }
+            ]
+          },
+          "accessoryView": {
+            "style": {
+              "visibility": "visible"
+            },
+            "subviews": [
+              {
+                "class": "Button",
+                "identifier": "menu",
+                "title": {
+                  "text": "Menu"
+                }
               },
               {
-                "class": "AircraftModelView",
-                "identifier": "preview"
+                "class": "Button",
+                "identifier": "spawn",
+                "title": {
+                  "text": "Spawn"
+                }
               }
             ]
           }
-        ]
-      },
-      "accessoryView": {
-        "style": {
-          "visibility": "visible"
-        },
-        "subviews": [
-          {
-            "class": "Button",
-            "identifier": "menu",
-            "title": {
-              "text": "Menu"
-            }
-          },
-          {
-            "class": "Button",
-            "identifier": "spawn",
-            "title": {
-              "text": "Spawn"
-            }
-          }
-        ]
-      }
+        }
+      ]
     }
   ]
 }

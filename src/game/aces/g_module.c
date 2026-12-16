@@ -391,7 +391,7 @@ static GameRealismSetting realismSettings[] = {
   },
   {
     .name = "g_allowChart", .key = "allow_chart", .title = "Chart", .bit = REALISM_CHART, .allowed = true,
-    .help = "Whether the pilots may view the chart of the level, in flight and on the spawn menu. \"default\" defers to the level, else 1.",
+    .help = "Whether the pilots may view the chart of the level, in flight and behind the spawn menu, which without it shows only where they may spawn. \"default\" defers to the level, else 1.",
   },
 };
 
@@ -612,9 +612,17 @@ static float G_SpawnRoom(const GameClient *cl, const Vec3 point, float span) {
 }
 
 /**
+ * @brief How far, in metres across the ground, an air start may stand from the middle of the group that
+ * a client chooses, by `air <x> <y>`, and be one of it. The spawn menu groups a side's air starts within
+ * 1000 metres of a group's middle.
+ */
+#define G_AIR_START_REACH 1500.f
+
+/**
  * @return True if the client may spawn at the point by their choice: never on a field of the other
- * team's, whatever spawn point stands on it; and for `air`, off any field, and for a field's name, on
- * that field. Without teams, any point will do.
+ * team's, whatever spawn point stands on it; and for `air`, off any field, and for `air <x> <y>`, off
+ * any field and about that middle of a group of air starts, and for a field's name, on that field.
+ * Without teams, any point will do.
  */
 static bool G_SpawnSuits(const GameClient *cl, const Vec3 point, const char *choice) {
 
@@ -635,6 +643,11 @@ static bool G_SpawnSuits(const GameClient *cl, const Vec3 point, const char *cho
 
   if (!Str_CaseCompare(choice, "air")) {
     return field == NULL;
+  }
+
+  float x, y;
+  if (sscanf(choice, "air %f %f", &x, &y) == 2) {
+    return field == NULL && hypotf(point.x - x, point.y - y) <= G_AIR_START_REACH;
   }
 
   return field && !Str_CaseCompare(gi.EntityValue(field->def, "name")->string, choice);

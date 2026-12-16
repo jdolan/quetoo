@@ -136,7 +136,7 @@ forward, left and up (default `0 0 0`).
 
 | Cvar | Default | Does |
 |---|---|---|
-| `spawn` | `any` | Where to spawn in team play: the name of one of your side's aerodromes, `air`, or `any`. A user info setting |
+| `spawn` | `any` | Where to spawn in team play, which you choose on the spawn menu's chart: the name of one of your side's aerodromes; `air <x> <y>`, a group of air starts by its middle; `air`, any of them; or `any`. A user info setting |
 | `cg_vegetationDensity` | `1` | The density of trees and plants, as a multiple of the map's; `0` for none |
 | `cg_grassDensity` | `1` | The density of grass, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `4` |
 | `cg_thirdPerson` | `0` | The chase camera |
@@ -155,7 +155,7 @@ is told.
 | `g_allowAutoMixture` | `allow_auto_mixture` | Holds a mixture lever at its ideal until you move it, and `autoMixture`. An aircraft whose carburettor sets its own mixture is unaffected |
 | `g_allowAutoRadiator` | `allow_auto_radiator` | Holds the radiator at its automatic setting until you move it, and `autoRadiator` |
 | `g_allowAutoLevel` | `allow_auto_level` | The auto-level, and `autoLevel` |
-| `g_allowChart` | `allow_chart` | The chart of the level, behind the spawn menu and in flight, which `cg_chart` shows or hides |
+| `g_allowChart` | `allow_chart` | The chart of the level in flight, which `cg_chart` shows or hides, and behind the spawn menu, which without it shows only where you may spawn |
 
 A disallowed aid is withheld on your client, which the server cannot tell from your own hand. A lever
 whose aid is withdrawn in flight stays where it is, and an engaged auto-level is released.

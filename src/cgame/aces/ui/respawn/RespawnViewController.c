@@ -28,11 +28,6 @@
 #define _Class _RespawnViewController
 
 /**
- * @brief The most aerodromes the menu offers one side.
- */
-#define MAX_RESPAWN_AERODROMES 8
-
-/**
  * @brief The most aircraft the menu offers.
  */
 #define MAX_RESPAWN_AIRCRAFT 32
@@ -44,11 +39,10 @@
 
 /**
  * @brief The liveries of the aircraft offered, by name, and the skins that they set, which the
- * Options hold by reference; and each of the side's aerodromes' names.
+ * Options hold by reference.
  */
 static char liveries[MAX_RESPAWN_LIVERIES][MAX_QPATH];
 static char skins[MAX_RESPAWN_LIVERIES][MAX_QPATH];
-static char aerodromes[MAX_RESPAWN_AERODROMES][MAX_QPATH];
 
 /**
  * @brief The most bombs the menu offers, which the Options of the bombs hold by their value.
@@ -63,11 +57,10 @@ static const char *fuels[] = { "25", "50", "75", "100" };
 static char bombCounts[MAX_RESPAWN_BOMBS + 1][8];
 
 /**
- * @brief The aircraft, by its livery's skin, and the spawn the pilot last chose for each side, by its
- * team, the first for none, which the menu offers again as they choose that side again.
+ * @brief The aircraft, by its livery's skin, that the pilot last chose for each side, by its team, the
+ * first for none, which the menu offers again as they choose that side again.
  */
 static char chosenSkins[MAX_TEAMS + 1][MAX_QPATH];
-static char chosenSpawns[MAX_TEAMS + 1][MAX_QPATH];
 
 /**
  * @brief The livery the pilot last chose of each aircraft, by its index, or empty for none, which the
@@ -141,6 +134,263 @@ static int32_t requestedTeam(const char *name, bool *chosen) {
   return TEAM_NONE;
 }
 
+#pragma mark - Spawn places
+
+/**
+ * @brief How near, in metres, an air start must stand to the middle of a group of its side's to join
+ * it. The server finds a group's air starts about its middle, within G_AIR_START_REACH.
+ */
+#define CG_AIR_START_GROUP 1000.f
+
+/**
+ * @brief The places of the level to spawn at, as they were found for it, by its BSP's name and its
+ * count of entities, as a level is loaded once both are known.
+ */
+static CGameSpawnPlace spawnPlaces[CG_MAX_SPAWN_PLACES];
+static int32_t numSpawnPlaces;
+static char spawnPlacesLevel[MAX_QPATH];
+static int32_t spawnPlacesEntities;
+
+/**
+ * @return True if the point stands on one of the level's aerodromes, as the server finds it.
+ */
+static bool onAerodrome(const Vec3 point) {
+
+  const CollisionBsp *bsp = cgi.Bsp();
+
+  for (int32_t i = 1; i < bsp->numModels; i++) {
+    const CollisionModel *model = &bsp->models[i];
+    if (!model->entity) {
+      continue;
+    }
+
+    const char *classname = cgi.EntityValue(model->entity, "classname")->string;
+    if (!Str_CompareN(classname, "func_aerodrome", 14) && Box3_ContainsPoint(model->bounds, point)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @return The name of the landmark nearest the point, across the ground, or `NULL` for a level with none.
+ */
+static const char *nearestLandmark(const Vec3 point) {
+
+  const CollisionBsp *bsp = cgi.Bsp();
+
+  const char *nearest = NULL;
+  float least = FLT_MAX;
+
+  for (int32_t i = 0; i < bsp->numEntities; i++) {
+    const Entity *def = bsp->entities[i];
+    if (Str_Compare(cgi.EntityValue(def, "classname")->string, "info_landmark")) {
+      continue;
+    }
+
+    const char *name = cgi.EntityValue(def, "name")->string;
+    const Entity *origin = cgi.EntityValue(def, "origin");
+    if (!*name || !(origin->parsed & ENTITY_VEC3)) {
+      continue;
+    }
+
+    const float distance = hypotf(origin->vec3.x - point.x, origin->vec3.y - point.y);
+    if (distance < least) {
+      least = distance;
+      nearest = name;
+    }
+  }
+
+  return nearest;
+}
+
+/**
+ * @return The next place to spawn at, cleared, or `NULL` with no room for one.
+ */
+static CGameSpawnPlace *addSpawnPlace(void) {
+
+  if (numSpawnPlaces == CG_MAX_SPAWN_PLACES) {
+    Cg_Warn("More than %d places to spawn at; the rest are not offered\n", CG_MAX_SPAWN_PLACES);
+    return NULL;
+  }
+
+  CGameSpawnPlace *place = &spawnPlaces[numSpawnPlaces++];
+  memset(place, 0, sizeof(*place));
+
+  return place;
+}
+
+/**
+ * @brief Finds the level's places to spawn at: each aerodrome of a side's, by its name, and each group
+ * of a side's air starts, by its middle, titled for the landmark nearest it and for its altitude.
+ */
+static void findSpawnPlaces(void) {
+
+  const CollisionBsp *bsp = cgi.Bsp();
+
+  numSpawnPlaces = 0;
+
+  for (int32_t i = 1; i < bsp->numModels; i++) {
+    const CollisionModel *model = &bsp->models[i];
+    if (!model->entity) {
+      continue;
+    }
+
+    const char *classname = cgi.EntityValue(model->entity, "classname")->string;
+    if (Str_CompareN(classname, "func_aerodrome", 14)) {
+      continue;
+    }
+
+    const char *name = cgi.EntityValue(model->entity, "name")->string;
+    const int32_t team = fieldTeam(classname, model->bounds);
+    if (!*name || team == TEAM_NONE) {
+      continue;
+    }
+
+    CGameSpawnPlace *place = addSpawnPlace();
+    if (!place) {
+      return;
+    }
+
+    Str_Copy(place->spawn, name, sizeof(place->spawn));
+    Str_Copy(place->name, name, sizeof(place->name));
+    Str_Copy(place->title, name, sizeof(place->title));
+    place->center = Box3_Center(model->bounds);
+    place->team = team;
+  }
+
+  // the air starts, grouped by side, and by where they stand, each group about its middle
+  const int32_t first = numSpawnPlaces;
+  int32_t members[CG_MAX_SPAWN_PLACES] = { 0 };
+
+  for (int32_t i = 0; i < bsp->numEntities; i++) {
+    const Entity *def = bsp->entities[i];
+    const char *classname = cgi.EntityValue(def, "classname")->string;
+
+    int32_t team;
+    if (!Str_Compare(classname, "info_player_team1")) {
+      team = TEAM_RED;
+    } else if (!Str_Compare(classname, "info_player_team2")) {
+      team = TEAM_BLUE;
+    } else {
+      continue;
+    }
+
+    const Entity *origin = cgi.EntityValue(def, "origin");
+    if (!(origin->parsed & ENTITY_VEC3) || onAerodrome(origin->vec3)) {
+      continue;
+    }
+
+    const Vec3 point = origin->vec3;
+
+    CGameSpawnPlace *group = NULL;
+    for (int32_t j = first; j < numSpawnPlaces && !group; j++) {
+      const Vec3 center = spawnPlaces[j].center;
+      if (spawnPlaces[j].team == team && hypotf(center.x - point.x, center.y - point.y) < CG_AIR_START_GROUP) {
+        group = &spawnPlaces[j];
+      }
+    }
+
+    if (!group) {
+      group = addSpawnPlace();
+      if (!group) {
+        break;
+      }
+
+      group->team = team;
+      group->air = true;
+    }
+
+    // the middle of the group, as each of its air starts joins it
+    const int32_t count = ++members[group - spawnPlaces];
+    group->center = Vec3_Add(group->center, Vec3_Scale(Vec3_Subtract(point, group->center), 1.f / count));
+  }
+
+  for (int32_t j = first; j < numSpawnPlaces; j++) {
+    CGameSpawnPlace *group = &spawnPlaces[j];
+
+    const int32_t x = (int32_t) roundf(group->center.x), y = (int32_t) roundf(group->center.y);
+    const int32_t altitude = (int32_t) roundf(group->center.z);
+
+    Str_Format(group->spawn, sizeof(group->spawn), "air %d %d", x, y);
+    Str_Copy(group->name, "Air start", sizeof(group->name));
+
+    const char *landmark = nearestLandmark(group->center);
+    if (landmark) {
+      Str_Format(group->title, sizeof(group->title), "Air start near %s, %d m", landmark, altitude);
+    } else {
+      Str_Format(group->title, sizeof(group->title), "Air start, %d m", altitude);
+    }
+  }
+}
+
+/**
+ * @fn const CGameSpawnPlace *Cg_SpawnPlaces(int32_t *count)
+ */
+const CGameSpawnPlace *Cg_SpawnPlaces(int32_t *count) {
+
+  // a level is loaded once its entities are, and its name is known
+  const CollisionBsp *bsp = cgi.Bsp();
+  const char *level = cgi.ConfigString(CS_BSP);
+
+  if (!bsp || !bsp->numEntities || !*level) {
+    *count = 0;
+    return spawnPlaces;
+  }
+
+  if (Str_Compare(level, spawnPlacesLevel) || bsp->numEntities != spawnPlacesEntities) {
+    Str_Copy(spawnPlacesLevel, level, sizeof(spawnPlacesLevel));
+    spawnPlacesEntities = bsp->numEntities;
+
+    findSpawnPlaces();
+  }
+
+  *count = numSpawnPlaces;
+  return spawnPlaces;
+}
+
+/**
+ * @fn const CGameSpawnPlace *Cg_ChosenSpawnPlace(void)
+ */
+const CGameSpawnPlace *Cg_ChosenSpawnPlace(void) {
+
+  bool chosen;
+  const int32_t team = requestedTeam(cgi.GetCvar("team")->string, &chosen);
+  const char *spawn = cgi.GetCvar("spawn")->string;
+
+  int32_t count;
+  const CGameSpawnPlace *places = Cg_SpawnPlaces(&count);
+
+  for (int32_t i = 0; i < count; i++) {
+    if (places[i].team == team && !Str_CaseCompare(places[i].spawn, spawn)) {
+      return &places[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @fn void Cg_ChooseSpawnPlace(const CGameSpawnPlace *place)
+ */
+void Cg_ChooseSpawnPlace(const CGameSpawnPlace *place) {
+
+  for (int32_t i = 0; i < cgameState.numTeams; i++) {
+    const CGameTeamInfo *team = &cgameState.teams[i];
+    if (team->id == place->team) {
+      if (Str_ColorCompare(team->name, cgi.GetCvar("team")->string)) {
+        cgi.SetCvarString("team", team->name);
+      }
+      break;
+    }
+  }
+
+  cgi.SetCvarString("spawn", place->spawn);
+}
+
+#pragma mark - Aircraft
+
 /**
  * @brief Orders aircraft, by their indices, by their titles.
  */
@@ -203,51 +453,6 @@ static Option *aircraftOfSkin(const Select *select, const char *skin) {
   }
 
   return NULL;
-}
-
-/**
- * @brief Offers anywhere; and in team play, where alone a choice is honoured, each of the side's
- * aerodromes, and the air.
- */
-static void reloadSpawnPoints(RespawnViewController *self, int32_t team) {
-
-  $(self->spawnPoint, removeAllOptions);
-  $(self->spawnPoint, addOption, "Anywhere", "any");
-
-  if (team == TEAM_NONE) {
-    return;
-  }
-
-  const CollisionBsp *bsp = cgi.Bsp();
-  int32_t count = 0;
-
-  for (int32_t i = 1; i < bsp->numModels; i++) {
-    const CollisionModel *model = &bsp->models[i];
-    if (!model->entity) {
-      continue;
-    }
-
-    const char *classname = cgi.EntityValue(model->entity, "classname")->string;
-    if (Str_CompareN(classname, "func_aerodrome", 14)) {
-      continue;
-    }
-
-    const char *name = cgi.EntityValue(model->entity, "name")->string;
-    if (!*name || fieldTeam(classname, model->bounds) != team) {
-      continue;
-    }
-
-    if (count == MAX_RESPAWN_AERODROMES) {
-      Cg_Warn("More than %d aerodromes for one side; %s is not offered\n", MAX_RESPAWN_AERODROMES, name);
-      continue;
-    }
-
-    Str_Copy(aerodromes[count], name, sizeof(aerodromes[count]));
-    $(self->spawnPoint, addOption, aerodromes[count], aerodromes[count]);
-    count++;
-  }
-
-  $(self->spawnPoint, addOption, "In the air", "air");
 }
 
 /**
@@ -404,9 +609,9 @@ static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
 }
 
 /**
- * @brief Offers the aircraft and the spawn points of the side the `team` setting names: those the
- * pilot has set, if the side offers them, or else those they last chose for it, or else its first.
- * The aircraft chosen offers its liveries.
+ * @brief Offers the aircraft of the side the `team` setting names: the one of the pilot's skin, if the
+ * side flies it, or else the one they last chose for it, or else its first. The aircraft chosen offers
+ * its liveries.
  */
 static void reloadForTeam(RespawnViewController *self, const char *name) {
 
@@ -414,14 +619,9 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
   const int32_t team = requestedTeam(name, &chosen);
   const int32_t slot = team + 1;
 
+  Str_Copy(self->offeredTeam, name, sizeof(self->offeredTeam));
+
   reloadAircraft(self, team, chosen);
-  reloadSpawnPoints(self, team);
-
-  $((View *) self->spawnPoint, updateBindings, NULL);
-
-  selectChosen(self->spawnPoint, chosenSpawns[slot]);
-  selectOffered(self->spawnPoint);
-  rememberChosen(self->spawnPoint, chosenSpawns[slot]);
 
   // the aircraft of the pilot's skin, or the side's last choice, as the pilot's skin may be of the
   // other side's, with its liveries
@@ -442,13 +642,6 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
 }
 
 #pragma mark - Delegates
-
-/**
- * @brief SelectDelegate for the side, which the aircraft and the spawn points follow.
- */
-static void didSelectTeam(Select *select, Option *option) {
-  reloadForTeam(select->delegate.self, option->value);
-}
 
 /**
  * @brief SelectDelegate for the aircraft, which offers its liveries.
@@ -481,19 +674,16 @@ static void didSelectLivery(Select *select, Option *option) {
 }
 
 /**
- * @brief SelectDelegate for the spawn, which is remembered for the side.
- */
-static void didSelectSpawnPoint(Select *select, Option *option) {
-  Str_Copy(chosenSpawns[chosenSlot()], (const char *) option->value, MAX_QPATH);
-}
-
-/**
  * @brief ButtonDelegate for Spawn: the pilot spawns as soon as their delay allows, and the menu
- * closes when they do.
+ * closes when they do. It is shown only once they have chosen where.
  */
 static void didClickSpawn(Button *button) {
 
   RespawnViewController *this = button->delegate.self;
+
+  if (!$(((ViewController *) this)->view, hasClassName, "picked")) {
+    return;
+  }
 
   Cg_Practice_Resume();
 
@@ -521,14 +711,13 @@ static void loadView(ViewController *self) {
   RespawnViewController *this = (RespawnViewController *) self;
 
   Outlet outlets[] = MakeOutlets(
+    MakeOutlet("place", &this->place),
     MakeOutlet("status", &this->status),
-    MakeOutlet("team", &this->team),
     MakeOutlet("aircraft", &this->aircraft),
     MakeOutlet("livery", &this->livery),
     MakeOutlet("fuel", &this->fuel),
     MakeOutlet("bombs", &this->bombs),
     MakeOutlet("preview", &this->preview),
-    MakeOutlet("spawnPoint", &this->spawnPoint),
     MakeOutlet("spawn", &this->spawn),
     MakeOutlet("menu", &this->menu)
   );
@@ -542,16 +731,11 @@ static void loadView(ViewController *self) {
   this->menu->delegate.didClick = didClickMenu;
   this->menu->delegate.self = self;
 
-  this->team->delegate.didSelectOption = didSelectTeam;
-  this->team->delegate.self = self;
-
   this->aircraft->delegate.didSelectOption = didSelectAircraft;
   this->aircraft->delegate.self = self;
 
   this->livery->delegate.didSelectOption = didSelectLivery;
   this->livery->delegate.self = self;
-
-  this->spawnPoint->delegate.didSelectOption = didSelectSpawnPoint;
 
   $(self, setView, view);
   release(view);
@@ -568,14 +752,6 @@ static void viewWillAppear(ViewController *self) {
   super(ViewController, self, viewWillAppear);
 
   RespawnViewController *this = (RespawnViewController *) self;
-
-  // the sides, by the names the server gives them, which the team setting holds
-  $(this->team, removeAllOptions);
-  for (int32_t i = 0; i < cgameState.numTeams; i++) {
-    $(this->team, addOption, cgameState.teams[i].name, cgameState.teams[i].name);
-  }
-
-  $((View *) this->team, updateBindings, NULL);
 
   // the shares of the tank, which the pilot's own setting selects, or else the full tank
   $(this->fuel, removeAllOptions);
@@ -603,14 +779,37 @@ static void viewWillAppear(ViewController *self) {
  */
 static void update(RespawnViewController *self) {
 
+  // the aircraft of the side the pilot asks for, which changes as they choose a place of the other's
+  const char *team = cgi.GetCvar("team")->string;
+  if (Str_Compare(team, self->offeredTeam)) {
+    reloadForTeam(self, team);
+  }
+
+  // where they have chosen to spawn, on the chart, until which no aircraft is offered; outside team
+  // play, they spawn wherever the server puts them
+  const CGameSpawnPlace *place = Cg_ChosenSpawnPlace();
+  const bool picked = place || !cgameState.numTeams;
+
+  View *view = ((ViewController *) self)->view;
+  if (picked != $(view, hasClassName, "picked")) {
+    if (picked) {
+      $(view, addClassName, "picked");
+    } else {
+      $(view, removeClassName, "picked");
+    }
+    $(view, invalidateStyle);
+  }
+
+  const char *title = place ? place->title : "";
+  if (Str_Compare(self->place->text->text ?: "", title)) {
+    $(self->place->text, setText, title);
+  }
+
   const int32_t seconds = cgi.client->frame.ps.stats[STAT_RESPAWN];
 
-  bool chosen;
-  requestedTeam(cgi.GetCvar("team")->string, &chosen);
-
   const char *text;
-  if (!chosen) {
-    text = "Choose your side";
+  if (!picked) {
+    text = "Choose an aerodrome or an air start";
   } else if (seconds > 0) {
     text = va(self->requested ? "Spawning in %d" : "Respawn in %d", seconds);
   } else {

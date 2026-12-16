@@ -37,6 +37,13 @@ ChartView .icon.thing {
   height: 26;
 }
 
+/* a group of air starts, on the spawn menu, a vic of aircraft in the color of friend or foe */
+
+ChartView .icon.formation {
+  width: 44;
+  height: 44;
+}
+
 /* the names, in ink, on a wash of the paper, so that they read over the contours */
 
 ChartView .label {
@@ -56,4 +63,22 @@ ChartView .label.landmark {
 ChartView .label.aerodrome {
   font-size: 16;
   color: #a8281e;
+}
+
+ChartView .label.airStart {
+  font-size: 15;
+}
+
+/* on the spawn menu, the places to spawn at answer the pointer: the one it is over is ringed, and the
+   one chosen is inked */
+
+ChartView .label.spawn:hover {
+  border-color: #26201c;
+  border-width: 1;
+  background-color: #fbf6e8;
+}
+
+ChartView .label.spawn.selected {
+  background-color: #26201c;
+  color: #ece3ca;
 }

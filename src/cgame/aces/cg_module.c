@@ -5831,6 +5831,21 @@ static const float chartRanges[] = { 2500.f, 5000.f, 10000.f, 0.f };
 #define CG_CHART_MARGIN 24
 
 /**
+ * @brief How far, in points, the pointer may move while it is pressed on the spawn menu's chart, and
+ * still choose the place it is on, rather than drag the chart.
+ */
+#define CG_CHART_CLICK 6.f
+
+/**
+ * @brief The chart's icons, which are put in the HUD's icon atlas as a level loads. The HUD builds the
+ * atlas anew with an icon as it first draws one, but the spawn menu draws its chart before the HUD
+ * draws a frame, and while it is up the HUD does not draw.
+ */
+static const char *chartIcons[] = {
+  "pics/chart/roundel", "pics/chart/cross", "pics/chart/balloon", "pics/chart/aircraft", "pics/chart/airstart"
+};
+
+/**
  * @brief Shows or hides the chart in flight, which the server may forbid.
  */
 static void Cg_Chart_f(void) {
@@ -5866,9 +5881,14 @@ Class *_ChartView(void);
  *
  * In flight, it stands at the foot of the left of the screen, above the instruments, in the chart's own
  * proportion and as tall as cg_chartSize's share of the screen, as translucent as cg_chartAlpha makes it,
- * and follows the aircraft at the range that cg_chartZoom picks. On the spawn menu, configured in JSON as `fullscreen`, it fills the screen,
- * and the pointer drags it and its wheel zooms it. It is hidden when the level has no chart, or no
- * `chart_bounds` for it, or the server forbids it.
+ * and follows the aircraft at the range that cg_chartZoom picks. It is hidden in flight when the level
+ * has no chart, or the server forbids it.
+ *
+ * On the spawn menu, configured in JSON as `fullscreen`, it fills its bounds, and the pointer drags it and
+ * its wheel zooms it. In team play, it offers the places to spawn at, the sides' aerodromes and their
+ * groups of air starts, which the pointer chooses, and which choose the pilot's side. Where the level has
+ * no chart, or the server forbids it, it is a blank sheet, of the level's extent, on which the places to
+ * spawn at stand alone.
  * @extends View
  */
 typedef struct ChartViewInterface ChartViewInterface;
@@ -5906,10 +5926,20 @@ typedef struct {
   /**
    * @brief The world point at the middle of the sheet, the range of its height, in metres, the widest
    * range at which the chart still fills the sheet, and its scale, in points to a metre, as it was last
-   * drawn; and whether the pointer is dragging it.
+   * drawn; and whether the pointer is pressed on it, and how far it has moved since, in points.
    */
   float x, y, range, fill, scale;
-  bool dragging;
+  bool pressed;
+  float moved;
+
+  /**
+   * @brief The places to spawn at, on the spawn menu, as they were last drawn, by their icons and their
+   * labels, which the pointer chooses among.
+   */
+  const CGameSpawnPlace *spawnPlaces[CG_MAX_SPAWN_PLACES];
+  View *spawnIcons[CG_MAX_SPAWN_PLACES];
+  View *spawnLabels[CG_MAX_SPAWN_PLACES];
+  int32_t numSpawnPlaces;
 
   /**
    * @brief The icons and the labels, all made at once, which are taken in order, as many as are needed,
@@ -5950,7 +5980,8 @@ static void ChartView_load(ChartView *self) {
 
   self->numPlaces = Cg_FindPlaces(self->places, CG_MAX_PLACES);
 
-  // the world rectangle the chart spans, which the map's build writes into its worldspawn
+  // the world rectangle the chart spans, which the map's build writes into its worldspawn; or for a level
+  // with none, its extent, for the blank sheet of the spawn menu
   const char *bounds = NULL;
   for (int32_t i = 0; i < bsp->numEntities && !bounds; i++) {
     if (!Str_Compare(cgi.EntityValue(bsp->entities[i], "classname")->string, "worldspawn")) {
@@ -5960,27 +5991,40 @@ static void ChartView_load(ChartView *self) {
 
   float *b = self->bounds;
   if (!bounds || sscanf(bounds, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) != 4 || b[2] <= b[0] || b[3] <= b[1]) {
-    return;
+    const Box3 world = bsp->models[0].bounds;
+    b[0] = world.mins.x;
+    b[1] = world.mins.y;
+    b[2] = world.maxs.x;
+    b[3] = world.maxs.y;
+
+    if (b[2] <= b[0] || b[3] <= b[1]) {
+      return;
+    }
+  } else {
+    char name[MAX_QPATH], path[MAX_QPATH];
+    StripExtension(level, name, sizeof(name));
+    Str_Format(path, sizeof(path), "%s-chart.jpg", name);
+
+    if (cgi.StatFile(path, NULL)) {
+      Image *image = $$(Image, imageWithResourceName, path, 1.f);
+      if (image) {
+        $(self->chart, setImage, image);
+        release(image);
+      } else {
+        Cg_Warn("Failed to load %s\n", path);
+      }
+    }
   }
-
-  char name[MAX_QPATH], path[MAX_QPATH];
-  StripExtension(level, name, sizeof(name));
-  Str_Format(path, sizeof(path), "%s-chart.jpg", name);
-
-  if (!cgi.StatFile(path, NULL)) {
-    return;
-  }
-
-  Image *image = $$(Image, imageWithResourceName, path, 1.f);
-  if (!image) {
-    Cg_Warn("Failed to load %s\n", path);
-    return;
-  }
-
-  $(self->chart, setImage, image);
-  release(image);
 
   self->loaded = true;
+
+  for (size_t i = 0; i < lengthof(chartIcons); i++) {
+    Cg_HudImage(chartIcons[i]);
+  }
+
+  if (cgameHudViewController && cgameHudViewController->atlasDirty) {
+    $(cgameHudViewController, warm);
+  }
 
   // the spawn menu's chart starts zoomed out as far as the chart fills it, which its first drawing finds
   self->x = (b[0] + b[2]) * .5f;
@@ -6009,6 +6053,7 @@ static ImageView *ChartView_icon(ChartView *self, const char *name, const char *
   if (!$(view, hasClassName, className)) {
     $(view, removeClassName, "mark");
     $(view, removeClassName, "thing");
+    $(view, removeClassName, "formation");
     $(view, addClassName, className);
     $(view, invalidateStyle);
   }
@@ -6021,9 +6066,25 @@ static ImageView *ChartView_icon(ChartView *self, const char *name, const char *
 }
 
 /**
- * @return The next of the labels, showing the text, of the class given.
+ * @brief Gives the view the class, or takes it away, restyling it if that changes it.
  */
-static Text *ChartView_label(ChartView *self, const char *text, const char *className) {
+static void ChartView_setClassName(View *view, const char *className, bool on) {
+
+  if (on != $(view, hasClassName, className)) {
+    if (on) {
+      $(view, addClassName, className);
+    } else {
+      $(view, removeClassName, className);
+    }
+    $(view, invalidateStyle);
+  }
+}
+
+/**
+ * @return The next of the labels, showing the text, of the class given; and of a place to spawn at, if
+ * it is one, and chosen, if it is.
+ */
+static Text *ChartView_label(ChartView *self, const char *text, const char *className, bool spawn, bool selected) {
 
   if (self->numLabels == CG_MAX_MARKERS) {
     return NULL;
@@ -6036,10 +6097,14 @@ static Text *ChartView_label(ChartView *self, const char *text, const char *clas
   if (!$(view, hasClassName, className)) {
     $(view, removeClassName, "aerodrome");
     $(view, removeClassName, "landmark");
+    $(view, removeClassName, "airStart");
     $(view, addClassName, className);
     $(view, invalidateStyle);
     $(label, setText, NULL);
   }
+
+  ChartView_setClassName(view, "spawn", spawn);
+  ChartView_setClassName(view, "selected", selected);
 
   if (!label->text || Str_Compare(label->text, text)) {
     $(label, setText, text);
@@ -6047,6 +6112,36 @@ static Text *ChartView_label(ChartView *self, const char *text, const char *clas
 
   $(view, setVisibility, ViewVisibilityVisible);
   return label;
+}
+
+/**
+ * @return The place to spawn at of the name, an aerodrome's, or `NULL`.
+ */
+static const CGameSpawnPlace *ChartView_aerodrome(const char *name) {
+
+  int32_t count;
+  const CGameSpawnPlace *places = Cg_SpawnPlaces(&count);
+
+  for (int32_t i = 0; i < count; i++) {
+    if (!places[i].air && !Str_Compare(places[i].name, name)) {
+      return &places[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @brief Offers the place to spawn at, by its icon and its label, to the pointer.
+ */
+static void ChartView_offer(ChartView *self, const CGameSpawnPlace *place, ImageView *icon, Text *label) {
+
+  if (self->numSpawnPlaces < CG_MAX_SPAWN_PLACES) {
+    self->spawnPlaces[self->numSpawnPlaces] = place;
+    self->spawnIcons[self->numSpawnPlaces] = (View *) icon;
+    self->spawnLabels[self->numSpawnPlaces] = (View *) label;
+    self->numSpawnPlaces++;
+  }
 }
 
 /**
@@ -6149,9 +6244,10 @@ static void ChartView_render(View *self, Renderer *renderer) {
   // the stylesheet keeps above the instruments, as tall as cg_chartSize's share of the screen, and in the
   // chart's own proportion, so that the whole chart fills it, and the aircraft is as far from the edge
   // of the sheet ahead as it is abeam
-  SDL_Rect sheet = MakeRect(0, 0, size.w, size.h);
+  const SDL_Rect bounds = $(self, bounds);
+
+  SDL_Rect sheet = MakeRect(0, 0, bounds.w, bounds.h);
   if (!this->fullscreen) {
-    const SDL_Rect bounds = $(self, bounds);
     const float h = Minf(Clampf(cg_chartSize->value, .1f, 1.f) * size.h, bounds.h);
     const float w = Minf(h * (b[2] - b[0]) / (b[3] - b[1]), bounds.w);
     sheet = MakeRect(0, bounds.h - h, w, h);
@@ -6193,30 +6289,39 @@ static void ChartView_render(View *self, Renderer *renderer) {
   this->range = range;
   this->scale = scale;
 
-  // the chart's rectangle on the sheet, cut to it, and the region of the image beneath that
+  // the chart's rectangle on the sheet, cut to it, and the region of the image beneath that, where the
+  // server allows the chart; else the sheet is blank
+  const bool charted = cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_CHART;
+
   const float left = (b[0] - x) * scale + sheet.w * .5f, top = (y - b[3]) * scale + sheet.h * .5f;
   const float width = (b[2] - b[0]) * scale, height = (b[3] - b[1]) * scale;
 
   const float x0 = Maxf(left, 0.f), y0 = Maxf(top, 0.f);
   const float x1 = Minf(left + width, sheet.w), y1 = Minf(top + height, sheet.h);
 
-  if (this->chart->image && x1 > x0 && y1 > y0) {
+  if (charted && this->chart->image && x1 > x0 && y1 > y0) {
     const SDL_Surface *surface = this->chart->image->surface;
 
     ((View *) this->chart)->frame = MakeRect(x0, y0, x1 - x0, y1 - y0);
     this->chart->region = MakeRect((x0 - left) / width * surface->w, (y0 - top) / height * surface->h,
                                    (x1 - x0) / width * surface->w, (y1 - y0) / height * surface->h);
+  } else {
+    ((View *) this->chart)->frame = MakeRect(0, 0, 0, 0);
   }
 
-  // what is on it: the places, and the balloons and the aircraft, the player's own always
+  // what is on it: the places, and the balloons and the aircraft, the player's own always; and on the
+  // spawn menu, in team play, the places to spawn at, which the pointer chooses among
   CGameMarker markers[CG_MAX_MARKERS];
   memcpy(markers, this->places, this->numPlaces * sizeof(CGameMarker));
   const int32_t count = Cg_FindThings(&cgi.client->frame, markers, this->numPlaces, true);
 
-  const bool things = cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_ICONS;
+  const bool things = charted && (cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_ICONS);
   const SDL_Color white = Colors.White;
 
-  this->numIcons = this->numLabels = 0;
+  const bool offers = this->fullscreen && cgameState.numTeams;
+  const CGameSpawnPlace *chosen = offers ? Cg_ChosenSpawnPlace() : NULL;
+
+  this->numIcons = this->numLabels = this->numSpawnPlaces = 0;
 
   for (int32_t i = 0; i < count; i++) {
     const CGameMarker *marker = &markers[i];
@@ -6234,24 +6339,29 @@ static void ChartView_render(View *self, Renderer *renderer) {
     }
 
     switch (marker->kind) {
-      case CG_MARKER_PLACE:
-        if (marker->team) {
+      case CG_MARKER_PLACE: {
+        const CGameSpawnPlace *spawn = offers ? ChartView_aerodrome(marker->name) : NULL;
+        if (marker->team || spawn) {
           // an aerodrome, with its side's mark, and its name beneath
-          const bool entente = marker->team == &cgameState.teams[0];
+          const bool entente = spawn ? spawn->team == TEAM_RED : marker->team == &cgameState.teams[0];
           ImageView *icon = ChartView_icon(this, entente ? "pics/chart/roundel" : "pics/chart/cross", "mark", &white, 0.f);
           if (icon) {
             ChartView_place((View *) icon, px, py, false);
-            Text *label = ChartView_label(this, marker->name, "aerodrome");
+            Text *label = ChartView_label(this, marker->name, "aerodrome", spawn != NULL, spawn && spawn == chosen);
             if (label) {
               ChartView_place((View *) label, px, py + $((View *) icon, size).h * .5f, true);
+              if (spawn) {
+                ChartView_offer(this, spawn, icon, label);
+              }
             }
           }
-        } else {
-          Text *label = ChartView_label(this, marker->name, "landmark");
+        } else if (charted) {
+          Text *label = ChartView_label(this, marker->name, "landmark", false, false);
           if (label) {
             ChartView_place((View *) label, px, py, false);
           }
         }
+      }
         break;
 
       case CG_MARKER_BALLOON:
@@ -6275,6 +6385,43 @@ static void ChartView_render(View *self, Renderer *renderer) {
     }
   }
 
+  // the sides' groups of air starts, each a vic of aircraft in the color of friend or foe, and labelled
+  if (offers) {
+    int32_t numPlaces;
+    const CGameSpawnPlace *places = Cg_SpawnPlaces(&numPlaces);
+
+    for (int32_t i = 0; i < numPlaces; i++) {
+      const CGameSpawnPlace *place = &places[i];
+      if (!place->air) {
+        continue;
+      }
+
+      const float px = (place->center.x - x) * scale + sheet.w * .5f;
+      const float py = (y - place->center.y) * scale + sheet.h * .5f;
+
+      if (px < -CG_CHART_MARGIN || px > sheet.w + CG_CHART_MARGIN || py < -CG_CHART_MARGIN || py > sheet.h + CG_CHART_MARGIN) {
+        continue;
+      }
+
+      SDL_Color color = white;
+      for (int32_t t = 0; t < cgameState.numTeams; t++) {
+        if (cgameState.teams[t].id == place->team) {
+          Cg_SideColor(&cgameState.teams[t], &this->sides, &color);
+        }
+      }
+
+      ImageView *icon = ChartView_icon(this, "pics/chart/airstart", "formation", &color, 0.f);
+      if (icon) {
+        ChartView_place((View *) icon, px, py, false);
+        Text *label = ChartView_label(this, place->name, "airStart", true, place == chosen);
+        if (label) {
+          ChartView_place((View *) label, px, py + $((View *) icon, size).h * .5f, true);
+          ChartView_offer(this, place, icon, label);
+        }
+      }
+    }
+  }
+
   for (int32_t i = this->numIcons; i < CG_MAX_MARKERS; i++) {
     $((View *) this->icons[i], setVisibility, ViewVisibilityHidden);
   }
@@ -6287,7 +6434,21 @@ static void ChartView_render(View *self, Renderer *renderer) {
 }
 
 /**
- * @brief On the spawn menu, the pointer drags the chart, and its wheel zooms it.
+ * @brief Chooses the place to spawn at whose icon or label is at the point, if any is.
+ */
+static void ChartView_choose(ChartView *self, const SDL_Point *point) {
+
+  for (int32_t i = 0; i < self->numSpawnPlaces; i++) {
+    if ($(self->spawnIcons[i], containsPoint, point) || $(self->spawnLabels[i], containsPoint, point)) {
+      Cg_ChooseSpawnPlace(self->spawnPlaces[i]);
+      return;
+    }
+  }
+}
+
+/**
+ * @brief On the spawn menu, the pointer drags the chart, and its wheel zooms it; and a press that does
+ * not drag it chooses the place to spawn at that it is on.
  * @see View::respondToEvent(View *, const SDL_Event *)
  */
 static bool ChartView_respondToEvent(View *self, const SDL_Event *event) {
@@ -6297,13 +6458,25 @@ static bool ChartView_respondToEvent(View *self, const SDL_Event *event) {
   if (this->fullscreen && this->loaded && this->scale > 0.f) {
     switch (event->type) {
       case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        this->dragging = event->button.button == SDL_BUTTON_LEFT;
+        if (event->button.button == SDL_BUTTON_LEFT) {
+          const SDL_Point point = MakePoint(event->button.x, event->button.y);
+          this->pressed = $(this->sheet, containsPoint, &point);
+          this->moved = 0.f;
+        }
         break;
       case SDL_EVENT_MOUSE_BUTTON_UP:
-        this->dragging = false;
+        if (this->pressed && event->button.button == SDL_BUTTON_LEFT) {
+          this->pressed = false;
+          if (this->moved < CG_CHART_CLICK) {
+            const SDL_Point point = MakePoint(event->button.x, event->button.y);
+            ChartView_choose(this, &point);
+            return true;
+          }
+        }
         break;
       case SDL_EVENT_MOUSE_MOTION:
-        if (this->dragging) {
+        if (this->pressed) {
+          this->moved += fabsf(event->motion.xrel) + fabsf(event->motion.yrel);
           this->x -= event->motion.xrel / this->scale;
           this->y += event->motion.yrel / this->scale;
           return true;
@@ -6332,8 +6505,10 @@ static void ChartView_updateBindings(View *self, ident data) {
 
   ChartView_load(this);
 
+  // in flight, the chart, where there is one and it is allowed; on the spawn menu, the sheet, always
   const bool allowed = cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_CHART;
-  const bool shown = this->loaded && allowed && (this->fullscreen || (data && cg_chart->integer));
+  const bool charted = allowed && this->chart->image;
+  const bool shown = this->loaded && (this->fullscreen || (charted && data && cg_chart->integer));
 
   $(self, setVisibility, shown ? ViewVisibilityVisible : ViewVisibilityHidden);
 }
@@ -6664,7 +6839,7 @@ void Cg_Module_Init(void) {
 
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
-  cg_spawn = cgi.AddCvar("spawn", "any", CVAR_USER_INFO | CVAR_ARCHIVE, "Where to spawn in team play: the name of one of your side's aerodromes, to start on its field, air, to start in the air, or any, anywhere your side spawns.");
+  cg_spawn = cgi.AddCvar("spawn", "any", CVAR_USER_INFO | CVAR_ARCHIVE, "Where to spawn in team play, which the spawn menu's chart chooses: the name of one of your side's aerodromes, to start on its field; air x y, to start in the group of air starts about that point; air, to start in any; or any, anywhere your side spawns.");
   cg_fuel = cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cg_bombs = cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
 
