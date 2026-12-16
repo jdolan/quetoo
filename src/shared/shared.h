@@ -614,9 +614,10 @@ char *vtos(const Vec3 v);
  */
 #define etos(e) ((e) ? va("%u: %s @ %s", (e)->s.number, (e)->classname, vtos((e)->s.origin)) : "null")
 
-// key / value info strings
+// key / value info strings: a value holds a short list, such as the names of the aircraft that an
+// aces aerodrome keeps, which its configstring carries
 #define MAX_INFO_STRING_KEY    32
-#define MAX_INFO_STRING_VALUE  128
+#define MAX_INFO_STRING_VALUE  256
 #define MAX_INFO_STRING_STRING MAX_STRING_CHARS
 
 // max name of a team
