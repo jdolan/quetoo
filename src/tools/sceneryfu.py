@@ -11,8 +11,9 @@ all tool textures (common/, such as sky, caulk and clip) is not ground. So scene
 brushes, not only on terrainfu's, and its extent is that of the ground brushes.
 
 Buildings stand along a terrain map's roads, and with --aerodrome-buildings also at the back of each
-func_aerodrome, or func_aerodrome_team1 or _team2, whichever its team: the manifest's "aerodrome" kind, such as hangars, which is drawn nowhere else. A field's back
-is the end its ground spawn points (info_player_team*) stand at, behind them as they face down it. The buildings
+func_aerodrome on the ground, or func_aerodrome_team1 or _team2, whichever its team: the manifest's "aerodrome" kind, such as hangars, which is drawn nowhere else. An
+aerodrome aloft, whose brushes bound no ground, is an air start, and has none. A field's back is the end its spawn
+points (info_aircraft_spawn, which target it) stand at, behind them as they face down it. The buildings
 stand on an arc about a point on the field's middle line, opening toward the field, spread over --aerodrome-span
 degrees at --aerodrome-radius, their doors toward the arc's center. The arc sits as far forward as keeps every
 building --aerodrome-gap from the next and --aerodrome-clearance from the spawn points and from the strip the
@@ -20,7 +21,7 @@ aircraft taxi out along, so as much of it as can stands on the levelled field. T
 already be in the map, so merge them with --include in the same pass. Each building stands on the ground with
 its foundation and in its hull of clip, as those along the roads do.
 
-With --aerodrome-windsocks, a misc_windsock stands at each aerodrome, any func_aerodrome* entity: at the edge of
+With --aerodrome-windsocks, a misc_windsock stands at each aerodrome on the ground, any func_aerodrome* entity: at the edge of
 its field, on the left of the way its ground spawn points face, --windsock-down from them down the field and
 --windsock-out beyond its edge, where a pilot waiting to take off sees it ahead. It keeps --windsock-clearance from
 every misc_model, such as the hangars, and from the strip the aircraft take off along, moving on down the field,
@@ -693,9 +694,41 @@ class Aerodromes:
 
 # how far past a field's brushes a ground spawn point may stand and still be the field's, how far behind the
 # field's back to look for room for the arc, and the step of that search, in units
-AERODROME_SPAWN_PAD = 50.0
 AERODROME_REACH = 150.0
 AERODROME_STEP = 0.5
+
+
+def aerodrome_spawns(field_entity, entities) -> list:
+  """The spawn points of an aerodrome: each info_aircraft_spawn that targets it, by its targetname, as
+  (x, y, yaw), the yaw in radians."""
+  target = field_entity.keys.get("targetname")
+  spawns = []
+  for e in entities:
+    if target and e.classname == "info_aircraft_spawn" and e.keys.get("target") == target and "origin" in e.keys:
+      x, y = (float(v) for v in e.keys["origin"].split()[:2])
+      angle = e.keys["angles"].split()[1] if "angles" in e.keys else e.keys.get("angle", "0")
+      spawns.append((x, y, math.radians(float(angle))))
+  return spawns
+
+
+def aerodrome_aloft(field_entity, ground: Ground) -> bool:
+  """True for an aerodrome aloft, an air start, as the game finds it: its brushes bound no ground, their bottom
+  above the ground under each of their corners and their middle."""
+  corners = [c for lines in field_entity.brushes for c in brush_vertices(brush_planes(lines))]
+  if not corners:
+    return False
+  bottom = min(c[2] for c in corners)
+  middle = (sum(c[0] for c in corners) / len(corners), sum(c[1] for c in corners) / len(corners))
+  for x, y in [(c[0], c[1]) for c in corners] + [middle]:
+    at = ground.at(x, y)
+    if at and at[0] >= bottom:
+      return False
+  return True
+
+
+def aerodrome_fields(entities, ground: Ground) -> list:
+  """The aerodromes on the ground, each a func_aerodrome* with a brush that is not aloft."""
+  return [e for e in entities if e.classname.startswith("func_aerodrome") and e.brushes and not aerodrome_aloft(e, ground)]
 
 
 def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -> tuple:
@@ -719,9 +752,9 @@ def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -
   if a.count <= 0 or a.radius <= 0 or not 0 <= a.span < 360 or a.gap < 0 or a.clearance < 0:
     raise SceneryError("the aerodrome buildings need a positive count and radius, a span from 0 to 360 degrees, "
                        "and no negative gap or clearance")
-  fields = [e for e in entities if e.classname.startswith("func_aerodrome") and e.brushes]
+  fields = aerodrome_fields(entities, ground)
   if not fields:
-    raise SceneryError("the map has no func_aerodrome (or func_aerodrome_team1, or _team2) with a brush; merge its entities first, with --include")
+    raise SceneryError("the map has no func_aerodrome (or func_aerodrome_team1, or _team2) on the ground; merge its entities first, with --include")
   by_model = {building.model: building for building in manifest}
   steepest = math.tan(math.radians(min(a.max_slope, 89.9)))
   rng = random.Random(a.seed)
@@ -741,16 +774,9 @@ def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -
     if not corners:
       raise SceneryError(f"{name}'s brushes have no corners")
     xs, ys = [c[0] for c in corners], [c[1] for c in corners]
-    spawns = []
-    for e in entities:
-      if e.classname.startswith("info_player_team") and "origin" in e.keys:
-        x, y = (float(v) for v in e.keys["origin"].split()[:2])
-        pad = AERODROME_SPAWN_PAD
-        if min(xs) - pad <= x <= max(xs) + pad and min(ys) - pad <= y <= max(ys) + pad:
-          angle = e.keys["angles"].split()[1] if "angles" in e.keys else e.keys.get("angle", "0")
-          spawns.append((x, y, math.radians(float(angle))))
+    spawns = aerodrome_spawns(field_entity, entities)
     if not spawns:
-      raise SceneryError(f"{name} has no ground spawn points, to find its back by")
+      raise SceneryError(f"{name} has no spawn points that target it, to find its back by")
 
     # the frame: u down the field, the way the spawn points face, and v across it, to their left
     yaw = math.atan2(sum(math.sin(s[2]) for s in spawns), sum(math.cos(s[2]) for s in spawns))
@@ -864,22 +890,14 @@ class Field:
 
 
 def aerodrome_field(field_entity, entities) -> Field:
-  """The frame of a func_aerodrome's field, as aerodrome_hangars finds it: the ground spawn points
-  (info_player_team*) that stand on it, within AERODROME_SPAWN_PAD of its brushes, face down it. A field with
-  none runs along its longer side."""
+  """The frame of a func_aerodrome's field, as aerodrome_hangars finds it: its spawn points, which target it,
+  face down it. A field with none runs along its longer side."""
   name = field_entity.keys.get("name", field_entity.classname)
   corners = [c for lines in field_entity.brushes for c in brush_vertices(brush_planes(lines))]
   if not corners:
     raise SceneryError(f"{name}'s brushes have no corners")
   xs, ys = [c[0] for c in corners], [c[1] for c in corners]
-  spawns = []
-  for e in entities:
-    if e.classname.startswith("info_player_team") and "origin" in e.keys:
-      x, y = (float(v) for v in e.keys["origin"].split()[:2])
-      pad = AERODROME_SPAWN_PAD
-      if min(xs) - pad <= x <= max(xs) + pad and min(ys) - pad <= y <= max(ys) + pad:
-        angle = e.keys["angles"].split()[1] if "angles" in e.keys else e.keys.get("angle", "0")
-        spawns.append((x, y, math.radians(float(angle))))
+  spawns = aerodrome_spawns(field_entity, entities)
   if spawns:
     yaw = math.atan2(sum(math.sin(s[2]) for s in spawns), sum(math.cos(s[2]) for s in spawns))
   else:
@@ -896,7 +914,8 @@ def aerodrome_field(field_entity, entities) -> Field:
 
 
 def aerodrome_windsocks(entities, ground: Ground, manifest: list, w: Windsocks) -> tuple:
-  """Stands a misc_windsock at each aerodrome, any func_aerodrome* with a brush: at the edge of its field, `w.out`
+  """Stands a misc_windsock at each aerodrome on the ground, any func_aerodrome* with a brush that is not aloft: at
+  the edge of its field, `w.out`
   beyond it on the left of the way its ground spawn points face, and `w.down` down the field from them, where a
   pilot waiting to take off sees it ahead, and the whole field sees it. It keeps `w.clearance` from every misc_model,
   such as the hangars, by its footprint in the manifest or WINDSOCK_LOT about it, and from the strip the aircraft
@@ -906,9 +925,9 @@ def aerodrome_windsocks(entities, ground: Ground, manifest: list, w: Windsocks) 
 
   Returns the windsocks' entities, and a report for each field: its name, where its windsock stands, how far down
   the field from the spawn points, and how far from the nearest misc_model."""
-  fields = [e for e in entities if e.classname.startswith("func_aerodrome") and e.brushes]
+  fields = aerodrome_fields(entities, ground)
   if not fields:
-    raise SceneryError("the map has no func_aerodrome with a brush; merge its entities first, with --include")
+    raise SceneryError("the map has no func_aerodrome on the ground; merge its entities first, with --include")
   by_model = {building.model: building for building in manifest}
   flattest = math.cos(math.radians(min(w.max_slope, 90.0)))
 
@@ -1051,9 +1070,9 @@ def parse_args(argv=None):
                       "the defaults; repeatable")
   p.add_argument("--aerodrome-buildings", type=int, metavar="N",
                  help="buildings: stand N buildings of the manifest's aerodrome kind, such as hangars, at the back of "
-                      "each func_aerodrome in the map, on an arc that opens toward the field, their doors toward its "
-                      "middle; the back is behind the field's ground spawn points (info_player_team*), which face "
-                      "down it. The aerodrome kind is drawn nowhere else. The arc sits as far forward as the spawn "
+                      "each func_aerodrome on the ground, on an arc that opens toward the field, their doors toward "
+                      "its middle; the back is behind the field's spawn points (info_aircraft_spawn, which target "
+                      "it), which face down it. The aerodrome kind is drawn nowhere else. The arc sits as far forward as the spawn "
                       "points allow")
   p.add_argument("--aerodrome-radius", type=float,
                  help="aerodrome buildings: the arc's radius, in units (default 180: wide enough that the arc's "

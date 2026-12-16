@@ -458,21 +458,21 @@ HANGAR = sceneryfu.Building("hangar", "models/hangar.obj", "aerodrome", 29.94, 2
 
 
 def aerodrome(facing=0.0, x=0.0, y=0.0):
-  """A level map with a field 737 by 369 whose eight ground spawn points stand 40 from its back, 35 apart, facing
-  down it at `facing` degrees; the field is rotated about (x, y) with them."""
+  """A level map with a field 737 by 369 whose eight spawn points, which target it, stand 40 from its back, 35
+  apart, facing down it at `facing` degrees; the field is rotated about (x, y) with them."""
   c, s = math.cos(math.radians(facing)), math.sin(math.radians(facing))
 
   def at(u, v):
     return x + u * c - v * s, y + u * s + v * c
 
   corners = [at(u, v) for u, v in ((-368.7, -184.3), (368.7, -184.3), (368.7, 184.3), (-368.7, 184.3))]
-  field = Entity({"classname": "func_aerodrome", "name": "Test"},
+  field = Entity({"classname": "func_aerodrome", "name": "Test", "targetname": "test"},
                  [mapfile.prism_brush(corners, 0, 30, "common/trigger", 1)])
   entities = world(flat(-2000, -2000, 2000, 2000))
   entities.append(field)
   for k in range(8):
     px, py = at(-328.7, (k - 3.5) * 35)
-    entities.append(Entity({"classname": "info_player_team1", "origin": f"{px} {py} 10",
+    entities.append(Entity({"classname": "info_aircraft_spawn", "target": "test", "origin": f"{px} {py} 10",
                             "angles": f"0 {facing} 0"}))
   return entities, at
 
@@ -495,6 +495,25 @@ class AerodromeTest(unittest.TestCase):
       self.assertEqual(len(placed), 4, classname)
       self.assertEqual(reports[0]["name"], "Test")
 
+  def test_an_aerodrome_aloft_has_no_buildings_and_its_spawn_points_are_its_own(self):
+    entities, at = aerodrome(0, 100, -50)
+    corners = [at(u, v) for u, v in ((-90, -90), (90, -90), (90, 90), (-90, 90))]
+    entities.append(Entity({"classname": "func_aerodrome_team1", "name": "Aloft", "targetname": "aloft"},
+                           [mapfile.prism_brush(corners, 1380, 1450, "common/trigger", 1)]))
+    entities.append(Entity({"classname": "info_aircraft_spawn", "target": "aloft", "origin": "100 -50 1400",
+                            "angles": "0 90 0"}))
+    ground = Ground(entities)
+    aloft = [e for e in entities if e.keys.get("name") == "Aloft"][0]
+    field = [e for e in entities if e.keys.get("name") == "Test"][0]
+    self.assertTrue(sceneryfu.aerodrome_aloft(aloft, ground))
+    self.assertFalse(sceneryfu.aerodrome_aloft(field, ground))
+    self.assertEqual(sceneryfu.aerodrome_fields(entities, ground), [field])
+    self.assertEqual(len(sceneryfu.aerodrome_spawns(field, entities)), 8)
+    self.assertEqual(len(sceneryfu.aerodrome_spawns(aloft, entities)), 1)
+    placed, reports = sceneryfu.aerodrome_hangars(entities, ground, [HANGAR], sceneryfu.Aerodromes(count=4))
+    self.assertEqual([r["name"] for r in reports], ["Test"])
+    self.assertEqual(len(placed), 4)
+
   def test_the_arc_stands_behind_the_spawn_points_clear_of_each_other_and_of_the_strip(self):
     for facing in (0, 90, 215):
       entities, at, placed, reports, found = self.hangars(facing)
@@ -504,7 +523,7 @@ class AerodromeTest(unittest.TestCase):
         for b in found[k + 1:]:
           self.assertFalse(a.overlaps(b, 8.0 - 1e-6))
         for e in entities:
-          if e.classname == "info_player_team1":
+          if e.classname == "info_aircraft_spawn":
             x, y, _ = (float(v) for v in e.keys["origin"].split())
             self.assertFalse(sceneryfu.Lot(x, y, 0, 0, 0).overlaps(a, 15.0 - 1e-6))
       # in the field's frame, none stands on the strip from the spawn points down the field
@@ -546,7 +565,7 @@ class AerodromeTest(unittest.TestCase):
     with self.assertRaises(SceneryError):
       sceneryfu.aerodrome_hangars(entities, Ground(entities), [sceneryfu.Building("a", "a.obj", "house", 5, 5, 5)],
                                   sceneryfu.Aerodromes(4))
-    bare = [e for e in entities if not e.classname.startswith("info_player")]
+    bare = [e for e in entities if e.classname != "info_aircraft_spawn"]
     with self.assertRaises(SceneryError):
       sceneryfu.aerodrome_hangars(bare, Ground(bare), [HANGAR], sceneryfu.Aerodromes(4))
 
@@ -623,7 +642,7 @@ class WindsockTest(unittest.TestCase):
     for e in entities:
       if e.classname == "func_aerodrome":
         e.keys["classname"] = "func_aerodrome_team2"
-    bare = [e for e in entities if not e.classname.startswith("info_player")]
+    bare = [e for e in entities if e.classname != "info_aircraft_spawn"]
     _, placed, _ = self.windsocks(entities=bare)
     x, y, _ = (float(v) for v in placed[0].keys["origin"].split())
     # the field is 737 along y: the windsock stands beside it, 12 beyond its long side

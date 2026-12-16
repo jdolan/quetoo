@@ -471,8 +471,8 @@ after any buildings the same pass stands:
 sceneryfu --include entities.map --aerodrome-windsocks -o cappy.map
 ```
 
-- A field's take-off run is the way its ground spawn points (`info_player_team*`) face; a field with none runs
-  along its longer side, from its end.
+- A field's take-off run is the way its spawn points (`info_aircraft_spawn`, which target it) face; a field with
+  none runs along its longer side, from its end. An aerodrome aloft, an air start, has no windsock.
 - The windsock stands `--windsock-out` (default 12) beyond the field's edge on the left of the run, and
   `--windsock-down` (default 200) down the field from the spawn points, where a pilot waiting to take off sees
   it ahead.
