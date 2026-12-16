@@ -113,6 +113,111 @@
                   }
                 ]
               }
+            },
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Chart"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Show chart"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "chart"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Zoom in"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "chartZoomIn"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Zoom out"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "chartZoomOut"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Chart in flight"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarCheckbox",
+                      "var": "cg_chart"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Opacity"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 0,
+                      "max": 1,
+                      "var": "cg_chartAlpha",
+                      "step": 0.05
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Size"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 0.1,
+                      "max": 1,
+                      "var": "cg_chartSize",
+                      "step": 0.05
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Range"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 0,
+                      "max": 3,
+                      "var": "cg_chartZoom",
+                      "step": 1
+                    }
+                  }
+                ]
+              }
             }
           ]
         },
