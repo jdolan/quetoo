@@ -181,11 +181,6 @@ typedef enum {
   STAT_ENGINE_TEMPERATURE,
 
   /**
-   * @brief Nonzero while the engine burns.
-   */
-  STAT_ENGINE_FIRE,
-
-  /**
    * @brief The health of the control surfaces, in thousandths: none is shot away.
    */
   STAT_ELEVATOR,

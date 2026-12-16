@@ -383,11 +383,9 @@ typedef struct {
   const char *title;
 
   /**
-   * @brief The side that flew it, which alone may fly it in team play; and whether only bots fly
-   * it, as the heavy bombers, made to draw a fight rather than to be flown.
+   * @brief The side that flew it, which alone may fly it in team play.
    */
   PMoveFaction faction;
-  bool aiOnly;
 
   /**
    * @brief Its mass, in kilograms, loaded. This is the mass that its drag, lift and power were
@@ -645,10 +643,10 @@ int32_t Pm_NumAircraft(void);
 
 /**
  * @return True if a pilot of the team may fly the aircraft: in team play, only one their own side
- * flew, the Entente for the first team and the Central Powers for the second; and one only bots fly
- * only if they are one. Outside team play, `team` is `TEAM_NONE`.
+ * flew, the Entente for the first team and the Central Powers for the second. Outside team play,
+ * `team` is `TEAM_NONE`.
  */
-bool Pm_AircraftAllowed(int32_t index, int32_t team, bool ai);
+bool Pm_AircraftAllowed(int32_t index, int32_t team);
 
 /**
  * @return The controls that the command carries.
@@ -994,12 +992,6 @@ void Pm_SlumpCreep(PMoveControls *controls, float dt);
  * hand is on the stick, and its aircraft's engine and surfaces as they were.
  */
 void Pm_FlyWreck(PMove *move, const PMoveControls *controls, uint8_t buttons, float dt);
-
-/**
- * @brief Throws the aircraft into a developed spin, as when its airframe
- * breaks up: it spins in.
- */
-void Pm_SpinIn(PMoveState *s, bool right);
 
 /**
  * @return The thrust, in newtons, of the propeller driven at the fraction of its engine's rated

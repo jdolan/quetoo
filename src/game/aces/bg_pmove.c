@@ -1450,15 +1450,6 @@ static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive
 }
 
 /**
- * @see bg_flight.h
- */
-void Pm_SpinIn(PMoveState *s, bool right) {
-
-  s->time = (uint16_t) (int16_t) lroundf((right ? INT16_MAX : -INT16_MAX) / 1.5f);
-  s->flags |= PMF_STALLED | PMF_SPINNING | (right ? PMF_SPIN_RIGHT : 0);
-}
-
-/**
  * @return The velocity of the air at the aircraft, which is the wind of the level at its height above
  * the ground. Its height is how far a trace finds the ground below it, up to the wind's ceiling.
  */

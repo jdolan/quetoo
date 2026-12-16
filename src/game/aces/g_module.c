@@ -499,14 +499,13 @@ static void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
 }
 
 /**
- * @return True if the client may fly the aircraft: in team play, only one their own side flew, and
- * an aircraft only bots fly only if they are one.
+ * @return True if the client may fly the aircraft: in team play, only one their own side flew.
  */
 static bool G_AircraftAllowed(const GameClient *cl, int32_t index) {
 
   const GameTeam *team = cl->persistent.team;
 
-  return Pm_AircraftAllowed(index, gameLevel.teams && team ? team->id : TEAM_NONE, cl->ai);
+  return Pm_AircraftAllowed(index, gameLevel.teams && team ? team->id : TEAM_NONE);
 }
 
 /**
@@ -773,7 +772,6 @@ static void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_ELEVATOR] = (int16_t) lroundf(s->elevator * 1000.f);
   cl->ps.stats[STAT_AILERONS] = (int16_t) lroundf(s->ailerons * 1000.f);
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
-  cl->ps.stats[STAT_ENGINE_FIRE] = s->fire;
   cl->ps.stats[STAT_BROKEN] = (int16_t) s->broken;
   cl->ps.stats[STAT_SCORE] = cl->persistent.score;
   cl->ps.stats[STAT_REALISM] = (int16_t) G_RealismBits();

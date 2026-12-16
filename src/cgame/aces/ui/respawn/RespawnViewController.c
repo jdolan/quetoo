@@ -416,7 +416,7 @@ static void reloadAircraft(RespawnViewController *self, int32_t team, bool chose
 
   int32_t offered[MAX_RESPAWN_AIRCRAFT], count = 0;
   for (int32_t i = 0; i < Mini(Pm_NumAircraft(), MAX_RESPAWN_AIRCRAFT); i++) {
-    if (Pm_AircraftAllowed(i, team, false)) {
+    if (Pm_AircraftAllowed(i, team)) {
       offered[count++] = i;
     }
   }

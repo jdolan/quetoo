@@ -536,9 +536,6 @@ static float bombScale;
  */
 #define CG_COCKPIT_NEAR .05f
 
-static Cvar *cg_spawn;
-static Cvar *cg_fuel;
-static Cvar *cg_bombs;
 static Cvar *cg_markers;
 static Cvar *cg_chart;
 static Cvar *cg_chartAlpha;
@@ -5458,7 +5455,6 @@ static int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int
       marker->radius = index >= 0 ? .5f * Pm_Wingspan(Pm_Aircraft(index)) : 5.f;
       marker->team = client->team;
       marker->hostile = cgameState.numTeams == 0;
-      marker->kind = CG_MARKER_AIRCRAFT;
       continue;
     }
 
@@ -5476,8 +5472,6 @@ static int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int
       marker->center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(ent->origin, middle.x, forward), -middle.y, right), middle.z, up);
       marker->radius = model->radius;
       marker->team = s->animation2 == 1 || s->animation2 == 2 ? &cgameState.teams[s->animation2 - 1] : NULL;
-      marker->hostile = false;
-      marker->kind = CG_MARKER_BALLOON;
     }
   }
 
@@ -6851,9 +6845,9 @@ void Cg_Module_Init(void) {
 
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
-  cg_spawn = cgi.AddCvar("spawn", "any", CVAR_USER_INFO | CVAR_ARCHIVE, "Where to spawn in team play, which the spawn menu's chart chooses: the name of one of your side's aerodromes, to start on its field; air x y, to start in the group of air starts about that point; air, to start in any; or any, anywhere your side spawns.");
-  cg_fuel = cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
-  cg_bombs = cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
+  cgi.AddCvar("spawn", "any", CVAR_USER_INFO | CVAR_ARCHIVE, "Where to spawn in team play, which the spawn menu's chart chooses: the name of one of your side's aerodromes, to start on its field; air x y, to start in the group of air starts about that point; air, to start in any; or any, anywhere your side spawns.");
+  cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
+  cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
 
   cg_markers = cgi.AddCvar("cg_markers", "0", CVAR_ARCHIVE, "Whether to mark the aerodromes and other places on the screen, with their distances, if the server allows it.");
 

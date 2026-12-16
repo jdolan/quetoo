@@ -1779,13 +1779,9 @@ int32_t Pm_AircraftIndex(const char *name) {
 /**
  * @see bg_flight.h
  */
-bool Pm_AircraftAllowed(int32_t index, int32_t team, bool ai) {
+bool Pm_AircraftAllowed(int32_t index, int32_t team) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
-
-  if (a->aiOnly && !ai) {
-    return false;
-  }
 
   switch (team) {
     case TEAM_RED:

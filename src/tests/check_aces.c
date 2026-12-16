@@ -5107,31 +5107,29 @@ START_TEST(check_Aces_AircraftModel) {
 } END_TEST
 
 /**
- * @brief In team play each side flies its own aircraft, every aircraft has a side and a title, and
- * players fly the bombers as bots do, each its own side's.
+ * @brief In team play each side flies its own aircraft, and every aircraft has a side and a title.
  */
 START_TEST(check_Aces_AircraftAllowed) {
 
   const int32_t spadS7 = Pm_AircraftIndex("spad-s7"), fokkerDr1 = Pm_AircraftIndex("fokker-dr1");
   const int32_t gotha = Pm_AircraftIndex("gotha-g5"), handleyPage = Pm_AircraftIndex("handley-page-o400");
 
-  ck_assert(Pm_AircraftAllowed(spadS7, TEAM_RED, false));
-  ck_assert(!Pm_AircraftAllowed(spadS7, TEAM_BLUE, false));
-  ck_assert(Pm_AircraftAllowed(fokkerDr1, TEAM_BLUE, false));
-  ck_assert(!Pm_AircraftAllowed(fokkerDr1, TEAM_RED, false));
-  ck_assert(Pm_AircraftAllowed(fokkerDr1, TEAM_NONE, false));
+  ck_assert(Pm_AircraftAllowed(spadS7, TEAM_RED));
+  ck_assert(!Pm_AircraftAllowed(spadS7, TEAM_BLUE));
+  ck_assert(Pm_AircraftAllowed(fokkerDr1, TEAM_BLUE));
+  ck_assert(!Pm_AircraftAllowed(fokkerDr1, TEAM_RED));
+  ck_assert(Pm_AircraftAllowed(fokkerDr1, TEAM_NONE));
 
-  ck_assert(Pm_AircraftAllowed(gotha, TEAM_BLUE, false));
-  ck_assert(!Pm_AircraftAllowed(gotha, TEAM_RED, false));
-  ck_assert(Pm_AircraftAllowed(gotha, TEAM_NONE, false));
-  ck_assert(Pm_AircraftAllowed(gotha, TEAM_BLUE, true));
-  ck_assert(Pm_AircraftAllowed(handleyPage, TEAM_RED, false));
-  ck_assert(!Pm_AircraftAllowed(handleyPage, TEAM_BLUE, false));
+  ck_assert(Pm_AircraftAllowed(gotha, TEAM_BLUE));
+  ck_assert(!Pm_AircraftAllowed(gotha, TEAM_RED));
+  ck_assert(Pm_AircraftAllowed(gotha, TEAM_NONE));
+  ck_assert(Pm_AircraftAllowed(handleyPage, TEAM_RED));
+  ck_assert(!Pm_AircraftAllowed(handleyPage, TEAM_BLUE));
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     const PMoveAircraft *a = Pm_Aircraft(i);
     ck_assert_msg(a->title && *a->title, "%s has no title", a->name);
-    ck_assert_msg(Pm_AircraftAllowed(i, TEAM_RED, true) != Pm_AircraftAllowed(i, TEAM_BLUE, true),
+    ck_assert_msg(Pm_AircraftAllowed(i, TEAM_RED) != Pm_AircraftAllowed(i, TEAM_BLUE),
                   "%s flies for neither side, or both", a->name);
   }
 } END_TEST
