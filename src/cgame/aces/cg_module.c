@@ -2079,7 +2079,7 @@ static void Cg_AddPieces(void) {
       const Vec3 axis = Vec3_NormalizeLength(piece->spin, &rate);
       if (rate > 0.f) {
         for (int32_t j = 0; j < 3; j++) {
-          piece->axes[j] = Vec3_Normalize(Cg_TurnVector(piece->axes[j], axis, rate * dt));
+          piece->axes[j] = Vec3_Normalize(Vec3_RotateAxis(piece->axes[j], axis, rate * dt));
         }
       }
 
@@ -5082,10 +5082,12 @@ static void AcesScoreboardView_addTable(ScoreboardView *self, const GameScore *s
 
     $((View *) heading, addClassName, "heading");
 
-    const GameScore *totals = scores + count;
+    size_t numTeams;
+    const GameScore *teamScores = Cg_TeamScores(&numTeams);
+    assert(team <= (int32_t) numTeams);
 
     Text *side = $(alloc(Text), initWithText, cgameState.teams[team - 1].name, NULL);
-    Text *total = $(alloc(Text), initWithText, va("%d", totals[team - 1].score), NULL);
+    Text *total = $(alloc(Text), initWithText, va("%d", teamScores[team - 1].score), NULL);
     assert(side && total);
 
     $((View *) side, addClassName, "side");

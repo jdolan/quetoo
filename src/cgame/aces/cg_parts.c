@@ -300,17 +300,6 @@ float Cg_WheelDegrees(const CGamePart *part, float distance) {
 /**
  * @see cg_parts.h
  */
-Vec3 Cg_TurnVector(const Vec3 v, const Vec3 axis, float radians) {
-
-  const float s = sinf(radians), c = cosf(radians);
-
-  return Vec3_Add(Vec3_Add(Vec3_Scale(v, c), Vec3_Scale(Vec3_Cross(axis, v), s)),
-                  Vec3_Scale(axis, Vec3_Dot(axis, v) * (1.f - c)));
-}
-
-/**
- * @see cg_parts.h
- */
 void Cg_PartFrame(const CGameParts *parts, int32_t index, const float deflections[CG_NUM_DEFLECTIONS],
                   const float rolls[CG_MAX_PARTS], Vec3 axes[3], Vec3 *translation) {
 
@@ -335,9 +324,9 @@ void Cg_PartFrame(const CGameParts *parts, int32_t index, const float deflection
     const float radians = Radians(degrees);
 
     for (int32_t j = 0; j < 3; j++) {
-      axes[j] = Cg_TurnVector(axes[j], part->axis, radians);
+      axes[j] = Vec3_RotateAxis(axes[j], part->axis, radians);
     }
-    *translation = Vec3_Add(part->pivot, Cg_TurnVector(Vec3_Subtract(*translation, part->pivot), part->axis, radians));
+    *translation = Vec3_Add(part->pivot, Vec3_RotateAxis(Vec3_Subtract(*translation, part->pivot), part->axis, radians));
   }
 }
 
@@ -591,9 +580,9 @@ void Cg_WindsockFrame(const CGameWindsock *sock, int32_t segment, Vec3 axes[3], 
 
     for (size_t j = 0; j < lengthof(turns); j++) {
       for (int32_t k = 0; k < 3; k++) {
-        axes[k] = Cg_TurnVector(axes[k], turns[j].axis, turns[j].radians);
+        axes[k] = Vec3_RotateAxis(axes[k], turns[j].axis, turns[j].radians);
       }
-      *translation = Vec3_Add(hinge, Cg_TurnVector(Vec3_Subtract(*translation, hinge), turns[j].axis, turns[j].radians));
+      *translation = Vec3_Add(hinge, Vec3_RotateAxis(Vec3_Subtract(*translation, hinge), turns[j].axis, turns[j].radians));
     }
   }
 }

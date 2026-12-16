@@ -161,11 +161,6 @@ float Cg_PartDegrees(const CGamePart *part, float deflection);
 float Cg_WheelDegrees(const CGamePart *part, float distance);
 
 /**
- * @return The vector turned about the unit axis, by the right-hand rule, through the angle in radians.
- */
-Vec3 Cg_TurnVector(const Vec3 v, const Vec3 axis, float radians);
-
-/**
  * @brief Where a part is, and how it is turned, in the airframe's coordinates: the model's axes as they
  * are turned, and where its origin goes, by the deflections, and the parts it is nested in.
  * @param axes Receives the part's axes, in the airframe's.

@@ -4645,7 +4645,7 @@ START_TEST(check_Aces_PieceRigid) {
   const Vec3 axis = Vec3_Normalize(MakeVec3(1.f, 2.f, -1.f));
   const float radians = Radians(77.f);
   const Vec3 turned[3] = {
-    Cg_TurnVector(forward, axis, radians), Cg_TurnVector(left, axis, radians), Cg_TurnVector(up, axis, radians),
+    Vec3_RotateAxis(forward, axis, radians), Vec3_RotateAxis(left, axis, radians), Vec3_RotateAxis(up, axis, radians),
   };
 
   for (int32_t i = 3; i < parts.numParts; i++) {
@@ -4678,12 +4678,12 @@ START_TEST(check_Aces_PieceRigid) {
     Cg_PartPlace(axes, translation, turned[0], turned[1], turned[2], pivot, &to, &ta);
 
     const Vec3 offset = Vec3_Subtract(o, pivot);
-    ck_assert_float_eq_tol(Vec3_Distance(to, Vec3_Add(pivot, Cg_TurnVector(offset, axis, radians))), 0.f, 1e-3f);
+    ck_assert_float_eq_tol(Vec3_Distance(to, Vec3_Add(pivot, Vec3_RotateAxis(offset, axis, radians))), 0.f, 1e-3f);
 
     Vec3 f3, r3, u3;
     Vec3_Vectors(ta, &f3, &r3, &u3);
-    ck_assert_float_eq_tol(Vec3_Dot(f3, Cg_TurnVector(f1, axis, radians)), 1.f, 1e-4f);
-    ck_assert_float_eq_tol(Vec3_Dot(u3, Cg_TurnVector(u1, axis, radians)), 1.f, 1e-4f);
+    ck_assert_float_eq_tol(Vec3_Dot(f3, Vec3_RotateAxis(f1, axis, radians)), 1.f, 1e-4f);
+    ck_assert_float_eq_tol(Vec3_Dot(u3, Vec3_RotateAxis(u1, axis, radians)), 1.f, 1e-4f);
   }
 } END_TEST
 
