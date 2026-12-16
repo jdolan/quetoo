@@ -25,6 +25,7 @@
 
 #include "CounterView.h"
 #include "ScoreboardView.h"
+#include "TeamScoreView.h"
 #include "AircraftModelView.h"
 #include "MainViewController.h"
 #include "FlightControlsViewController.h"
@@ -3980,6 +3981,14 @@ static bool Cg_UsePrediction_Aces(void) {
   return previous.UsePrediction();
 }
 
+/**
+ * @return True if the HUD has an aircraft's instruments to read: the player's own, or those of the
+ * player they chase. A free spectator has none.
+ */
+static bool Cg_HasInstruments(const PlayerState *ps) {
+  return !ps->stats[STAT_SPECTATOR] || ps->stats[STAT_CHASE];
+}
+
 #define _Class _InstrumentView
 
 /**
@@ -4046,6 +4055,19 @@ static View *InstrumentView_init(View *self) {
 }
 
 /**
+ * @brief Hides the instrument while there is no aircraft to read, so that its card is not left empty.
+ */
+static void InstrumentView_updateBindings(View *self, ident data) {
+
+  if (data) {
+    const bool reads = Cg_HasInstruments(&((const ClientFrame *) data)->ps);
+    $(self, setVisibility, reads ? ViewVisibilityVisible : ViewVisibilityHidden);
+  }
+
+  super(View, self, updateBindings, data);
+}
+
+/**
  * @brief Reads the instrument: the airspeed in km/h, the compass heading in degrees from north,
  * the altitude in metres, the bullets or the bombs left, the fuel left in litres, the engine's
  * speed in RPM, or its temperature. The engine's health and the pilot's are never shown: a failing
@@ -4056,7 +4078,7 @@ static const char *InstrumentView_textForFrame(CounterView *self, const ClientFr
   const InstrumentView *this = (InstrumentView *) self;
   const PlayerState *ps = &frame->ps;
 
-  if (ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE]) {
+  if (!Cg_HasInstruments(ps)) {
     return " ";
   }
 
@@ -4099,6 +4121,7 @@ static void InstrumentView_initialize(Class *clazz) {
 
   ((ViewInterface *) clazz->interface)->awakeWithDictionary = InstrumentView_awakeWithDictionary;
   ((ViewInterface *) clazz->interface)->init = InstrumentView_init;
+  ((ViewInterface *) clazz->interface)->updateBindings = InstrumentView_updateBindings;
 
   ((CounterViewInterface *) clazz->interface)->textForFrame = InstrumentView_textForFrame;
 }
@@ -4244,7 +4267,7 @@ Class *_WindArrowView(void) {
 
 /**
  * @brief The wind at the aircraft in view, at its height above the ground: a speed, in the units of the
- * airspeed beside it, and an arrow pointing the way it blows, relative to the aircraft's heading. It is
+ * airspeed beside it, after an arrow pointing the way it blows, relative to the aircraft's heading. It is
  * what `Pm_WindAt` says it is there, read as the client game does, and so shows the wind at any height,
  * wherever the aircraft is. "calm" in still air.
  * @extends CounterView
@@ -4273,10 +4296,19 @@ static View *WindView_init(View *self) {
 
   WindView *this = (WindView *) $((CounterView *) self, initWithCaption, NULL, COUNTER_VIEW_NO_STAT);
   if (this) {
+
+    // the arrow sits inline, before the speed, so that the wind reads as tall as the instruments beside it
+    StackView *reading = $(alloc(StackView), initWithFrame, NULL);
+    $((View *) reading, addClassName, "reading");
+
     this->arrow = (WindArrowView *) $((View *) alloc(WindArrowView), initWithFrame, NULL);
 
-    $((View *) this, addSubviewRelativeTo, (View *) this->arrow, (View *) this->counterView.caption, ViewPositionBefore);
+    $((View *) reading, addSubview, (View *) this->arrow);
+    $((View *) reading, addSubview, (View *) this->counterView.value);
+    $((View *) this, addSubview, (View *) reading);
+
     release(this->arrow);
+    release(reading);
   }
 
   return (View *) this;
@@ -4287,7 +4319,7 @@ static const char *WindView_textForFrame(CounterView *self, const ClientFrame *f
   WindView *this = (WindView *) self;
   const PlayerState *ps = &frame->ps;
 
-  if (ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE]) {
+  if (!Cg_HasInstruments(ps)) {
     this->arrow->calm = true;
     return " ";
   }
@@ -4341,6 +4373,459 @@ Class *_WindView(void) {
       .instanceSize = sizeof(WindView),
       .interfaceSize = sizeof(WindViewInterface),
       .initialize = WindView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
+#define _Class _GaugeView
+
+/**
+ * @brief A bar of how much of something is left. Its track is the view's background, and what is left
+ * fills it from the left in its `color`; both, and its size, are the stylesheet's.
+ * @extends View
+ */
+typedef struct GaugeViewInterface GaugeViewInterface;
+
+typedef struct {
+  View view;
+  GaugeViewInterface *interface[0];
+
+  /**
+   * @brief The fraction that is left, from 0 to 1.
+   */
+  float fraction;
+
+  /**
+   * @brief The color of what is left.
+   * @remarks This view's `color` is bound from its computed style.
+   */
+  SDL_Color color;
+} GaugeView;
+
+struct GaugeViewInterface {
+  ViewInterface viewInterface;
+};
+
+Class *_GaugeView(void);
+
+static void GaugeView_render(View *self, Renderer *renderer) {
+
+  super(View, self, render, renderer);
+
+  const GaugeView *this = (GaugeView *) self;
+
+  SDL_Rect frame = $(self, renderFrame);
+  frame.w = (int) lroundf(frame.w * Clampf(this->fraction, 0.f, 1.f));
+
+  if (frame.w > 0) {
+    $(renderer, drawRectFilled, &frame, &this->color);
+  }
+}
+
+/**
+ * @brief Binds the color of what is left from the computed style.
+ */
+static void GaugeView_applyStyle(View *self, const Style *style) {
+
+  super(View, self, applyStyle, style);
+
+  GaugeView *this = (GaugeView *) self;
+
+  const Inlet inlets[] = MakeInlets(
+    MakeInlet("color", InletTypeColor, &this->color, NULL)
+  );
+
+  $(self, bind, inlets, style->attributes);
+}
+
+static void GaugeView_initialize(Class *clazz) {
+  ((ViewInterface *) clazz->interface)->applyStyle = GaugeView_applyStyle;
+  ((ViewInterface *) clazz->interface)->render = GaugeView_render;
+}
+
+Class *_GaugeView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "GaugeView",
+      .superclass = _View(),
+      .instanceSize = sizeof(GaugeView),
+      .interfaceSize = sizeof(GaugeViewInterface),
+      .initialize = GaugeView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
+#define _Class _ConsumableView
+
+/**
+ * @brief A card of what the aircraft in view has left to fire, to drop or to burn: its bullets, its
+ * bombs or its fuel. Configured in JSON as an InstrumentView, and by `gauge`, which adds a bar of how
+ * much of the aircraft's full load is left. While it holds none, as an aircraft that carries no bombs
+ * does, the card is classed `empty`, and the stylesheet dims it.
+ * @extends InstrumentView
+ */
+typedef struct ConsumableViewInterface ConsumableViewInterface;
+
+typedef struct {
+  InstrumentView instrumentView;
+  ConsumableViewInterface *interface[0];
+
+  /**
+   * @brief The bar of how much is left, or NULL for a consumable that is only counted.
+   */
+  GaugeView *gauge;
+} ConsumableView;
+
+struct ConsumableViewInterface {
+  InstrumentViewInterface instrumentViewInterface;
+};
+
+Class *_ConsumableView(void);
+
+static void ConsumableView_awakeWithDictionary(View *self, const Dictionary *dictionary) {
+
+  super(View, self, awakeWithDictionary, dictionary);
+
+  ConsumableView *this = (ConsumableView *) self;
+
+  bool gauge = false;
+
+  const Inlet inlets[] = MakeInlets(
+    MakeInlet("gauge", InletTypeBool, &gauge, NULL)
+  );
+
+  $(self, bind, inlets, dictionary);
+
+  if (gauge && this->gauge == NULL) {
+    this->gauge = (GaugeView *) $((View *) alloc(GaugeView), initWithFrame, NULL);
+
+    $(self, addSubview, (View *) this->gauge);
+    release(this->gauge);
+  }
+}
+
+/**
+ * @brief Fills the gauge with what is left of the aircraft's full load: the bullets that all of its
+ * guns hold, the bombs that it can carry, or the fuel that its tank holds, of which the pilot may have
+ * taken only some.
+ */
+static void ConsumableView_updateBindings(View *self, ident data) {
+
+  super(View, self, updateBindings, data);
+
+  if (data == NULL) {
+    return;
+  }
+
+  ConsumableView *this = (ConsumableView *) self;
+  const PlayerState *ps = &((const ClientFrame *) data)->ps;
+
+  const int32_t index = ps->stats[STAT_AIRCRAFT];
+  const PMoveAircraft *a = index >= 0 && index < Pm_NumAircraft() ? Pm_Aircraft(index) : NULL;
+
+  int32_t count = 0, capacity = 0;
+
+  switch (this->instrumentView.instrument) {
+    case INSTRUMENT_BULLETS:
+      count = ps->inventory[AMMO_BULLETS];
+      capacity = a ? a->bullets * a->numGuns : 0;
+      break;
+    case INSTRUMENT_BOMBS:
+      count = ps->inventory[AMMO_BOMBS];
+      capacity = a ? a->maxBombs : 0;
+      break;
+    case INSTRUMENT_FUEL:
+      // in decilitres, as the inventory counts it
+      count = ps->inventory[AMMO_FUEL];
+      capacity = a ? (int32_t) lroundf(a->fuel * 10.f) : 0;
+      break;
+    default:
+      break;
+  }
+
+  if (this->gauge) {
+    this->gauge->fraction = capacity > 0 ? Clampf(count / (float) capacity, 0.f, 1.f) : 0.f;
+  }
+
+  const bool empty = count <= 0;
+
+  if (empty != $(self, hasClassName, "empty")) {
+    if (empty) {
+      $(self, addClassName, "empty");
+    } else {
+      $(self, removeClassName, "empty");
+    }
+  }
+}
+
+static void ConsumableView_initialize(Class *clazz) {
+  ((ViewInterface *) clazz->interface)->awakeWithDictionary = ConsumableView_awakeWithDictionary;
+  ((ViewInterface *) clazz->interface)->updateBindings = ConsumableView_updateBindings;
+}
+
+Class *_ConsumableView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "ConsumableView",
+      .superclass = _InstrumentView(),
+      .instanceSize = sizeof(ConsumableView),
+      .interfaceSize = sizeof(ConsumableViewInterface),
+      .initialize = ConsumableView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
+#define _Class _TeamStripeView
+
+/**
+ * @brief A stripe of a team's color: along the foot of the team's score card, or along the top of the
+ * banner of the player in view. Its size and its place are the stylesheet's, and its color the team's.
+ * Configured in JSON by `team`, from 1, or 0, the default, for the team of the player in view. Hidden
+ * when that team does not play.
+ * @extends View
+ */
+typedef struct TeamStripeViewInterface TeamStripeViewInterface;
+
+typedef struct {
+  View view;
+  TeamStripeViewInterface *interface[0];
+
+  /**
+   * @brief The team, from 1, or 0 for the team of the player in view.
+   */
+  int32_t team;
+
+  /**
+   * @brief The team's color.
+   */
+  SDL_Color color;
+} TeamStripeView;
+
+struct TeamStripeViewInterface {
+  ViewInterface viewInterface;
+};
+
+Class *_TeamStripeView(void);
+
+static void TeamStripeView_awakeWithDictionary(View *self, const Dictionary *dictionary) {
+
+  super(View, self, awakeWithDictionary, dictionary);
+
+  TeamStripeView *this = (TeamStripeView *) self;
+
+  const Inlet inlets[] = MakeInlets(
+    MakeInlet("team", InletTypeInteger, &this->team, NULL)
+  );
+
+  $(self, bind, inlets, dictionary);
+}
+
+static void TeamStripeView_render(View *self, Renderer *renderer) {
+
+  super(View, self, render, renderer);
+
+  const TeamStripeView *this = (TeamStripeView *) self;
+
+  const SDL_Rect frame = $(self, renderFrame);
+  $(renderer, drawRectFilled, &frame, &this->color);
+}
+
+/**
+ * @brief Takes the team's color, or hides the stripe if the team does not play.
+ */
+static void TeamStripeView_updateBindings(View *self, ident data) {
+
+  super(View, self, updateBindings, data);
+
+  if (data == NULL) {
+    return;
+  }
+
+  TeamStripeView *this = (TeamStripeView *) self;
+
+  // a numbered team counts from 1, and the team of the player in view, as STAT_TEAM does, from 0
+  const int32_t index = this->team ? this->team - 1 : ((const ClientFrame *) data)->ps.stats[STAT_TEAM];
+  const bool plays = index >= 0 && index < cgameState.numTeams;
+
+  $(self, setVisibility, plays ? ViewVisibilityVisible : ViewVisibilityHidden);
+
+  if (plays) {
+    const Color32 color = Color_Color32(cgameState.teams[index].color);
+    this->color = (SDL_Color) { color.r, color.g, color.b, 255 };
+  }
+}
+
+static void TeamStripeView_initialize(Class *clazz) {
+  ((ViewInterface *) clazz->interface)->awakeWithDictionary = TeamStripeView_awakeWithDictionary;
+  ((ViewInterface *) clazz->interface)->render = TeamStripeView_render;
+  ((ViewInterface *) clazz->interface)->updateBindings = TeamStripeView_updateBindings;
+}
+
+Class *_TeamStripeView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "TeamStripeView",
+      .superclass = _View(),
+      .instanceSize = sizeof(TeamStripeView),
+      .interfaceSize = sizeof(TeamStripeViewInterface),
+      .initialize = TeamStripeView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
+#define _Class _AcesTeamScoreView
+
+/**
+ * @brief A team's score on its card: the team's name over its score, in the stylesheet's colors, which
+ * read against any sky, and a stripe of the team's color along the card's foot. Configured in JSON as a
+ * TeamScoreView.
+ * @extends TeamScoreView
+ */
+typedef struct AcesTeamScoreViewInterface AcesTeamScoreViewInterface;
+
+typedef struct {
+  TeamScoreView teamScoreView;
+  AcesTeamScoreViewInterface *interface[0];
+
+  /**
+   * @brief The stripe of the team's color.
+   */
+  TeamStripeView *stripe;
+} AcesTeamScoreView;
+
+struct AcesTeamScoreViewInterface {
+  TeamScoreViewInterface teamScoreViewInterface;
+};
+
+Class *_AcesTeamScoreView(void);
+
+static void AcesTeamScoreView_awakeWithDictionary(View *self, const Dictionary *dictionary) {
+
+  super(View, self, awakeWithDictionary, dictionary);
+
+  AcesTeamScoreView *this = (AcesTeamScoreView *) self;
+  this->stripe->team = this->teamScoreView.team;
+}
+
+static View *AcesTeamScoreView_init(View *self) {
+
+  AcesTeamScoreView *this = (AcesTeamScoreView *) super(View, self, init);
+  if (this) {
+    this->stripe = (TeamStripeView *) $((View *) alloc(TeamStripeView), initWithFrame, NULL);
+
+    $((View *) this, addSubview, (View *) this->stripe);
+    release(this->stripe);
+  }
+
+  return (View *) this;
+}
+
+/**
+ * @see TeamScoreView::colorForTeam(const TeamScoreView *, const CGameTeamInfo *, SDL_Color *)
+ * @details The team's color is the stripe's, and the score's the stylesheet's.
+ */
+static bool AcesTeamScoreView_colorForTeam(const TeamScoreView *self, const CGameTeamInfo *team, SDL_Color *color) {
+  return false;
+}
+
+static void AcesTeamScoreView_initialize(Class *clazz) {
+
+  ((ViewInterface *) clazz->interface)->awakeWithDictionary = AcesTeamScoreView_awakeWithDictionary;
+  ((ViewInterface *) clazz->interface)->init = AcesTeamScoreView_init;
+
+  ((TeamScoreViewInterface *) clazz->interface)->colorForTeam = AcesTeamScoreView_colorForTeam;
+}
+
+Class *_AcesTeamScoreView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "AcesTeamScoreView",
+      .superclass = _TeamScoreView(),
+      .instanceSize = sizeof(AcesTeamScoreView),
+      .interfaceSize = sizeof(AcesTeamScoreViewInterface),
+      .initialize = AcesTeamScoreView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
+#define _Class _InstrumentPanelView
+
+/**
+ * @brief The panel along the foot of the screen that the instruments sit in: dark, so that they read
+ * against any sky, under the banner of the player's team, which tints it with the team's color. Hidden
+ * while there is no aircraft to read. What it holds is the HUD's JSON, and how it looks its stylesheet.
+ * @extends View
+ */
+typedef struct InstrumentPanelViewInterface InstrumentPanelViewInterface;
+
+typedef struct {
+  View view;
+  InstrumentPanelViewInterface *interface[0];
+} InstrumentPanelView;
+
+struct InstrumentPanelViewInterface {
+  ViewInterface viewInterface;
+};
+
+Class *_InstrumentPanelView(void);
+
+static void InstrumentPanelView_updateBindings(View *self, ident data) {
+
+  if (data) {
+    const bool reads = Cg_HasInstruments(&((const ClientFrame *) data)->ps);
+    $(self, setVisibility, reads ? ViewVisibilityVisible : ViewVisibilityHidden);
+  }
+
+  super(View, self, updateBindings, data);
+}
+
+static void InstrumentPanelView_initialize(Class *clazz) {
+  ((ViewInterface *) clazz->interface)->updateBindings = InstrumentPanelView_updateBindings;
+}
+
+Class *_InstrumentPanelView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "InstrumentPanelView",
+      .superclass = _View(),
+      .instanceSize = sizeof(InstrumentPanelView),
+      .interfaceSize = sizeof(InstrumentPanelViewInterface),
+      .initialize = InstrumentPanelView_initialize,
     });
   });
 

@@ -93,6 +93,20 @@ struct TeamScoreViewInterface {
    * @memberof TeamScoreView
    */
   const char *(*captionForTeam)(const TeamScoreView *self, const CGameTeamInfo *team);
+
+  /**
+   * @fn bool TeamScoreView::colorForTeam(const TeamScoreView *self, const CGameTeamInfo *team, SDL_Color *color)
+   * @brief Resolves the score's color.
+   * @details The default is the team's color. A HUD that shows the team's color some other way,
+   * such as an accent beside the score, MAY return false, leaving the score's color to its
+   * stylesheet.
+   * @param self The TeamScoreView.
+   * @param team The team.
+   * @param color The score's color, set when this returns true.
+   * @return True to color the score, false to leave its color to the stylesheet.
+   * @memberof TeamScoreView
+   */
+  bool (*colorForTeam)(const TeamScoreView *self, const CGameTeamInfo *team, SDL_Color *color);
 };
 
 CGAME_EXPORT Class *_TeamScoreView(void);

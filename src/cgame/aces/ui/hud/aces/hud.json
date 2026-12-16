@@ -1,0 +1,255 @@
+{
+  "class": "View",
+  "identifier": "hud",
+  "subviews": [
+    {
+      "class": "BlendView",
+      "identifier": "blend"
+    },
+    {
+      "class": "MarkersView",
+      "identifier": "markers"
+    },
+    {
+      "identifier": "layout",
+      "subviews": [
+        {
+          "class": "InstrumentPanelView",
+          "identifier": "instrumentPanel",
+          "subviews": [
+            {
+              "class": "TeamBannerView",
+              "identifier": "teamBanner",
+              "subviews": [
+                {
+                  "class": "TeamStripeView",
+                  "identifier": "teamLine"
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "identifier": "instruments",
+              "subviews": [
+                {
+                  "class": "StackView",
+                  "identifier": "flight",
+                  "classNames": [
+                    "instrumentGroup"
+                  ],
+                  "subviews": [
+                    {
+                      "class": "InstrumentView",
+                      "identifier": "airspeed",
+                      "caption": "Airspeed",
+                      "instrument": "airspeed"
+                    },
+                    {
+                      "class": "InstrumentView",
+                      "identifier": "heading",
+                      "caption": "Heading",
+                      "instrument": "heading"
+                    },
+                    {
+                      "class": "InstrumentView",
+                      "identifier": "altitude",
+                      "caption": "Altitude",
+                      "instrument": "altitude"
+                    },
+                    {
+                      "class": "WindView",
+                      "identifier": "wind",
+                      "caption": "Wind"
+                    }
+                  ]
+                },
+                {
+                  "class": "StackView",
+                  "identifier": "engine",
+                  "classNames": [
+                    "instrumentGroup"
+                  ],
+                  "subviews": [
+                    {
+                      "class": "InstrumentView",
+                      "identifier": "rpm",
+                      "caption": "RPM",
+                      "instrument": "rpm"
+                    },
+                    {
+                      "class": "InstrumentView",
+                      "identifier": "temperature",
+                      "caption": "Engine",
+                      "instrument": "temperature"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "class": "View",
+          "identifier": "centerPrintAnchor",
+          "subviews": [
+            {
+              "class": "CenterPrintView",
+              "identifier": "centerPrint"
+            }
+          ]
+        },
+        {
+          "class": "View",
+          "identifier": "targetNameAnchor",
+          "subviews": [
+            {
+              "class": "TargetNameView",
+              "identifier": "targetName"
+            }
+          ]
+        },
+        {
+          "class": "View",
+          "identifier": "voteAnchor",
+          "subviews": [
+            {
+              "class": "VoteView",
+              "identifier": "vote"
+            }
+          ]
+        },
+        {
+          "class": "View",
+          "identifier": "spectatorAnchor",
+          "subviews": [
+            {
+              "class": "SpectatorView",
+              "identifier": "spectator"
+            }
+          ]
+        },
+        {
+          "class": "View",
+          "identifier": "chaseAnchor",
+          "subviews": [
+            {
+              "class": "ChaseView",
+              "identifier": "chase"
+            }
+          ]
+        },
+        {
+          "identifier": "respawnTimer",
+          "subviews": [
+            {
+              "class": "RespawnTimerView"
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "identifier": "stats",
+          "subviews": [
+            {
+              "class": "InstrumentView",
+              "identifier": "score",
+              "caption": "Score",
+              "instrument": "score"
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "identifier": "clockRow",
+          "subviews": [
+            {
+              "class": "StackView",
+              "identifier": "teamsLeft",
+              "classNames": [
+                "teams"
+              ],
+              "subviews": [
+                {
+                  "class": "AcesTeamScoreView",
+                  "team": 3
+                },
+                {
+                  "class": "AcesTeamScoreView",
+                  "team": 1
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "identifier": "clock",
+              "subviews": [
+                {
+                  "class": "TimeView",
+                  "identifier": "time",
+                  "caption": "Time"
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "identifier": "teamsRight",
+              "classNames": [
+                "teams"
+              ],
+              "subviews": [
+                {
+                  "class": "AcesTeamScoreView",
+                  "team": 2
+                },
+                {
+                  "class": "AcesTeamScoreView",
+                  "team": 4
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "identifier": "consumables",
+          "subviews": [
+            {
+              "class": "ConsumableView",
+              "identifier": "bullets",
+              "caption": "Bullets",
+              "instrument": "bullets",
+              "gauge": true
+            },
+            {
+              "class": "ConsumableView",
+              "identifier": "bombs",
+              "caption": "Bombs",
+              "instrument": "bombs"
+            },
+            {
+              "class": "ConsumableView",
+              "identifier": "fuel",
+              "caption": "Fuel",
+              "instrument": "fuel",
+              "gauge": true
+            }
+          ]
+        },
+        {
+          "class": "WeaponBarView",
+          "identifier": "weaponBar"
+        },
+        {
+          "class": "FpsView",
+          "identifier": "fps",
+          "caption": "FPS"
+        },
+        {
+          "class": "PingView",
+          "identifier": "ping",
+          "caption": "PING"
+        }
+      ]
+    }
+  ]
+}

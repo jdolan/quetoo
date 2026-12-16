@@ -425,10 +425,9 @@
 		ACE5000000000000000000B9 /* UpdateViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAD8FB82F93A4990087A850 /* UpdateViewController.c */; };
 		ACE5000000000000000000BA /* bg_item.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000002 /* bg_item.c */; };
 		ACE5D8000000000000000003 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
+		ACE5E0000000000000000071 /* hud.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000070 /* hud.css */; };
 		ACE5E0000000000000000003 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000001 /* hud.json */; };
-		ACE5E0000000000000000004 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000002 /* hud.json */; };
 		ACE5E0000000000000000032 /* scoreboard.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000030 /* scoreboard.json */; };
-		ACE5E0000000000000000033 /* scoreboard.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000031 /* scoreboard.json */; };
 		ACE5E0000000000000000014 /* RespawnViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000010 /* RespawnViewController.c */; };
 		ACE5E0000000000000000021 /* AircraftModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000019 /* AircraftModelView.c */; };
 		ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000012 /* RespawnViewController.json */; };
@@ -2304,22 +2303,12 @@
 		ACE5E0000000000000000005 /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = aces/ui/hud/default;
+			dstPath = aces/ui/hud/aces;
 			dstSubfolderSpec = 16;
 			files = (
+				ACE5E0000000000000000071 /* hud.css in CopyFiles */,
 				ACE5E0000000000000000003 /* hud.json in CopyFiles */,
 				ACE5E0000000000000000032 /* scoreboard.json in CopyFiles */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		ACE5E0000000000000000006 /* CopyFiles */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = aces/ui/hud/chrome;
-			dstSubfolderSpec = 16;
-			files = (
-				ACE5E0000000000000000004 /* hud.json in CopyFiles */,
-				ACE5E0000000000000000033 /* scoreboard.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2852,10 +2841,9 @@
 		ACE5D4000000000000000001 /* bg_flight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_flight.h; sourceTree = "<group>"; };
 		ACE500000000000000000002 /* bg_item.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_item.c; sourceTree = "<group>"; };
 		ACE5D8000000000000000001 /* bg_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_flight.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000070 /* hud.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = hud.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000001 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
-		ACE5E0000000000000000002 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000030 /* scoreboard.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = scoreboard.json; sourceTree = "<group>"; };
-		ACE5E0000000000000000031 /* scoreboard.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = scoreboard.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000019 /* AircraftModelView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AircraftModelView.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000020 /* AircraftModelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AircraftModelView.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000010 /* RespawnViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = RespawnViewController.c; sourceTree = "<group>"; };
@@ -4541,28 +4529,19 @@
 		ACE5E0000000000000000009 /* hud */ = {
 			isa = PBXGroup;
 			children = (
-				ACE5E0000000000000000008 /* chrome */,
-				ACE5E0000000000000000007 /* default */,
+				ACE5E0000000000000000007 /* aces */,
 			);
 			path = hud;
 			sourceTree = "<group>";
 		};
-		ACE5E0000000000000000008 /* chrome */ = {
+		ACE5E0000000000000000007 /* aces */ = {
 			isa = PBXGroup;
 			children = (
-				ACE5E0000000000000000002 /* hud.json */,
-				ACE5E0000000000000000031 /* scoreboard.json */,
-			);
-			path = chrome;
-			sourceTree = "<group>";
-		};
-		ACE5E0000000000000000007 /* default */ = {
-			isa = PBXGroup;
-			children = (
+				ACE5E0000000000000000070 /* hud.css */,
 				ACE5E0000000000000000001 /* hud.json */,
 				ACE5E0000000000000000030 /* scoreboard.json */,
 			);
-			path = default;
+			path = aces;
 			sourceTree = "<group>";
 		};
 		C023233C4867F860B4702F9D /* ui */ = {
@@ -6770,7 +6749,6 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = ACE500000000000000000064 /* Build configuration list for PBXNativeTarget "cgame-aces" */;
 			buildPhases = (
-				ACE5E0000000000000000006 /* CopyFiles */,
 				ACE5E0000000000000000005 /* CopyFiles */,
 				ACE5E0000000000000000018 /* CopyFiles */,
 				ACE5E0000000000000000061 /* CopyFiles */,

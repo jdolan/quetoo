@@ -35,19 +35,13 @@ AM_CFLAGS = \
 	@SDL3_CFLAGS@ \
 	@SNDFILE_CFLAGS@
 
-cguihuddefaultdir = \
-	@PKGLIBDIR@/aces/ui/hud/default
+cguihudacesdir = \
+	@PKGLIBDIR@/aces/ui/hud/aces
 
-cguihuddefault_DATA = \
-	ui/hud/default/hud.json \
-	ui/hud/default/scoreboard.json
-
-cguihudchromedir = \
-	@PKGLIBDIR@/aces/ui/hud/chrome
-
-cguihudchrome_DATA = \
-	ui/hud/chrome/hud.json \
-	ui/hud/chrome/scoreboard.json
+cguihudaces_DATA = \
+	ui/hud/aces/hud.css \
+	ui/hud/aces/hud.json \
+	ui/hud/aces/scoreboard.json
 
 cguicontrolsdir = \
 	@PKGLIBDIR@/aces/ui/controls
