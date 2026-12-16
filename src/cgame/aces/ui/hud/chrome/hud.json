@@ -175,6 +175,10 @@
               "instrument": "altitude"
             },
             {
+              "class": "WindView",
+              "caption": "Wind"
+            },
+            {
               "class": "InstrumentView",
               "caption": "Bullets",
               "instrument": "bullets"

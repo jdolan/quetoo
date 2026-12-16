@@ -3971,6 +3971,212 @@ Class *_InstrumentView(void) {
 
 #undef _Class
 
+#define _Class _WindArrowView
+
+/**
+ * @brief An arrow that points the way the wind blows, relative to the heading of the aircraft in
+ * view: up is the way it flies, so that a headwind points down, straight at the pilot, a tailwind
+ * points up, and a wind from the left points right. Drawn with the renderer's primitives, so that it
+ * turns to any angle; its size is the stylesheet's.
+ * @extends View
+ */
+typedef struct WindArrowViewInterface WindArrowViewInterface;
+
+typedef struct {
+  View view;
+  WindArrowViewInterface *interface[0];
+
+  /**
+   * @brief The angle, in radians, that the wind blows toward, from the aircraft's nose, anticlockwise
+   * as seen from above.
+   */
+  float angle;
+
+  /**
+   * @brief The arrow is not drawn in calm air.
+   */
+  bool calm;
+} WindArrowView;
+
+struct WindArrowViewInterface {
+  ViewInterface viewInterface;
+};
+
+Class *_WindArrowView(void);
+
+static void WindArrowView_render(View *self, Renderer *renderer) {
+
+  super(View, self, render, renderer);
+
+  const WindArrowView *this = (WindArrowView *) self;
+  if (this->calm) {
+    return;
+  }
+
+  const SDL_Rect frame = $(self, renderFrame);
+
+  const float cx = frame.x + .5f * frame.w, cy = frame.y + .5f * frame.h;
+  const float r = .45f * Minf(frame.w, frame.h);
+
+  // on the screen, up is the way the aircraft flies, and its right is to the right
+  const Vec2 d = MakeVec2(-sinf(this->angle), -cosf(this->angle));
+  const Vec2 p = MakeVec2(-d.y, d.x);
+
+  const Vec2 tip = MakeVec2(cx + d.x * r, cy + d.y * r);
+  const Vec2 tail = MakeVec2(cx - d.x * r, cy - d.y * r);
+  const Vec2 base = MakeVec2(tip.x - d.x * .6f * r, tip.y - d.y * .6f * r);
+
+  #define WIND_POINT(origin, side) ((SDL_Point) { (int) lroundf((origin).x + p.x * (side)), (int) lroundf((origin).y + p.y * (side)) })
+
+  const SDL_Point head[] = { WIND_POINT(tip, 0.f), WIND_POINT(base, .38f * r), WIND_POINT(base, -.38f * r) };
+  const SDL_Point shaft[] = { WIND_POINT(tail, .1f * r), WIND_POINT(base, .1f * r), WIND_POINT(base, -.1f * r), WIND_POINT(tail, -.1f * r) };
+
+  #undef WIND_POINT
+
+  const SDL_Color color = { 235, 235, 235, 255 };
+
+  $(renderer, drawPolygonFilled, shaft, 4, 0, &color, NULL);
+  $(renderer, drawPolygonFilled, head, 3, 0, &color, NULL);
+}
+
+static void WindArrowView_initialize(Class *clazz) {
+  ((ViewInterface *) clazz->interface)->render = WindArrowView_render;
+}
+
+Class *_WindArrowView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "WindArrowView",
+      .superclass = _View(),
+      .instanceSize = sizeof(WindArrowView),
+      .interfaceSize = sizeof(WindArrowViewInterface),
+      .initialize = WindArrowView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
+#define _Class _WindView
+
+/**
+ * @brief How long, in seconds, the wind that the indicator shows takes to follow the wind at the
+ * aircraft, so that gusts and turbulence do not make the arrow jitter.
+ */
+#define CG_WIND_SMOOTHING 1.2f
+
+/**
+ * @brief The wind at the aircraft in view, at its height above the ground: a speed, in the units of the
+ * airspeed beside it, and an arrow pointing the way it blows, relative to the aircraft's heading. It is
+ * what `Pm_WindAt` says it is there, read as the client game does, and so shows the wind at any height,
+ * wherever the aircraft is. "calm" in still air.
+ * @extends CounterView
+ */
+typedef struct WindViewInterface WindViewInterface;
+
+typedef struct {
+  CounterView counterView;
+  WindViewInterface *interface[0];
+  WindArrowView *arrow;
+
+  /**
+   * @brief The wind, smoothed over the last second or so, and whether it has been set.
+   */
+  Vec3 wind;
+  bool primed;
+} WindView;
+
+struct WindViewInterface {
+  CounterViewInterface counterViewInterface;
+};
+
+Class *_WindView(void);
+
+static View *WindView_init(View *self) {
+
+  WindView *this = (WindView *) $((CounterView *) self, initWithCaption, NULL, COUNTER_VIEW_NO_STAT);
+  if (this) {
+    this->arrow = (WindArrowView *) $((View *) alloc(WindArrowView), initWithFrame, NULL);
+
+    $((View *) this, addSubviewRelativeTo, (View *) this->arrow, (View *) this->counterView.caption, ViewPositionBefore);
+    release(this->arrow);
+  }
+
+  return (View *) this;
+}
+
+static const char *WindView_textForFrame(CounterView *self, const ClientFrame *frame) {
+
+  WindView *this = (WindView *) self;
+  const PlayerState *ps = &frame->ps;
+
+  if (ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE]) {
+    this->arrow->calm = true;
+    return " ";
+  }
+
+  // the wind at the aircraft's own position and height above the ground
+  const Vec3 origin = ps->pmState.origin;
+  const CollisionTrace ground = cgi.Trace(origin, Vec3_Fmaf(origin, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+
+  Pm_SetWindTime(cgi.client->time);
+  const Vec3 wind = Pm_WindAt(origin, ground.startSolid ? 0.f : ground.fraction * 300.f);
+
+  if (this->primed) {
+    const float dt = cgi.client->frameMsec / 1000.f;
+    this->wind = Vec3_Mix(this->wind, wind, 1.f - expf(-dt / CG_WIND_SMOOTHING));
+  } else {
+    this->wind = wind;
+    this->primed = true;
+  }
+
+  const float speed = hypotf(this->wind.x, this->wind.y);
+
+  this->arrow->calm = speed < .3f;
+  if (this->arrow->calm) {
+    snprintf(self->text, sizeof(self->text), "calm");
+    return self->text;
+  }
+
+  // relative to its nose: the way the wind blows, less the way the aircraft points
+  const float blowing = atan2f(this->wind.y, this->wind.x);
+  this->arrow->angle = blowing - Radians(ps->pmState.viewAngles.y);
+
+  snprintf(self->text, sizeof(self->text), "%d km/h", (int32_t) lroundf(speed * 3.6f));
+  return self->text;
+}
+
+static void WindView_initialize(Class *clazz) {
+
+  ((ViewInterface *) clazz->interface)->init = WindView_init;
+
+  ((CounterViewInterface *) clazz->interface)->textForFrame = WindView_textForFrame;
+}
+
+Class *_WindView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "WindView",
+      .superclass = _CounterView(),
+      .instanceSize = sizeof(WindView),
+      .interfaceSize = sizeof(WindViewInterface),
+      .initialize = WindView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
 #define _Class _AcesScoreboardView
 
 /**

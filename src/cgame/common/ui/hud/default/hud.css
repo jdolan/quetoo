@@ -537,6 +537,13 @@ VoiceView Text {
   font-size: 12;
 }
 
+/* the wind's arrow, above its speed: it points the way the wind blows, relative to the aircraft's nose */
+
+#hud #instruments WindArrowView {
+  width: 34;
+  height: 34;
+}
+
 #hud #instruments .number {
   font-family: Share Tech Mono;
   font-style: regular;
