@@ -2814,6 +2814,142 @@ START_TEST(check_Aces_WindWreck) {
 } END_TEST
 
 /**
+ * @brief A bot flies from the origin to a waypoint, steering as the game does: toward the waypoint over the
+ * ground, crabbing into the wind if `crab`, and flying by the airspeed. Returns the time that it takes to
+ * come within 60 m of it, or -1, and the most that it strays from the straight line to it.
+ */
+static float Test_BotCourse(int32_t index, const PMoveWind *wind, bool crab, float *stray) {
+
+  Pm_SetWind(wind);
+
+  const Vec3 waypoint = MakeVec3(3000.f, 0.f, 100.f);
+
+  Test_Flight t;
+  Test_Launch(&t, index, .8f * Pm_Aircraft(index)->maxSpeed, 0.f, 100.f);
+  t.pm.Trace = Test_TraceField;
+  t.pm.bounds = t.aircraft->bounds;
+
+  *stray = 0.f;
+  float arrived = -1.f;
+
+  for (int32_t j = 0; j < 120 * 1000 / TEST_MSEC; j++) {
+    const Vec3 air = Pm_WindAt(t.pm.s.origin, t.pm.s.origin.z);
+
+    Vec3 direction = Vec3_Normalize(Vec3_Subtract(waypoint, t.pm.s.origin));
+    if (crab) {
+      direction = Pm_CrabCourse(direction, air, Vec3_Length(Vec3_Subtract(t.pm.s.velocity, air)));
+    }
+
+    Pm_FlyTowardInWind(t.aircraft, &t.pm.s, direction, air, &t.controls);
+    Test_Step(&t);
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+
+    *stray = Maxf(*stray, fabsf(t.pm.s.origin.y));
+    if (Vec3_Distance(t.pm.s.origin, waypoint) < 60.f) {
+      arrived = j * TEST_MSEC / 1000.f;
+      break;
+    }
+  }
+
+  Pm_SetWind(NULL);
+  return arrived;
+}
+
+/**
+ * @brief In a strong crosswind a bot that crabs makes good its course over the ground, and reaches its
+ * waypoint on a straight track; one that points at it is blown downwind and curves in to it.
+ */
+START_TEST(check_Aces_BotCrab) {
+
+  const PMoveWind wind = { .speed = 9.f, .angle = 90.f };
+
+  const int32_t index = Pm_AircraftIndex("sopwith-camel");
+
+  float calmStray, crabStray, pursuitStray;
+  const float calm = Test_BotCourse(index, NULL, true, &calmStray);
+  const float crabbed = Test_BotCourse(index, &wind, true, &crabStray);
+  const float pursued = Test_BotCourse(index, &wind, false, &pursuitStray);
+
+  printf("a bot flying 3 km to a waypoint: calm, %.1f s, within %.0f m of the line; in a crosswind of 9 m/s, crabbing, %.1f s, "
+         "within %.0f m; pointing at it, %.1f s, %.0f m off\n", calm, calmStray, crabbed, crabStray, pursued, pursuitStray);
+
+  ck_assert_float_gt(calm, 0.f);
+  ck_assert_float_gt(crabbed, 0.f);
+  ck_assert_float_lt(crabStray, 60.f);
+  ck_assert_float_gt(pursuitStray, 2.f * crabStray);
+} END_TEST
+
+/**
+ * @brief Rolls a bot off the field, set down facing east, and returns its heading as it leaves the ground.
+ */
+static float Test_BotTakeOff(int32_t index, const PMoveWind *wind, bool *flew) {
+
+  Pm_SetWind(wind);
+
+  Test_Flight t;
+  Test_Ground(&t, index, 0.f);
+
+  *flew = false;
+  float heading = 0.f;
+
+  for (int32_t j = 0; j < 60 * 1000 / TEST_MSEC; j++) {
+    if (t.pm.s.flags & PMF_ON_GROUND) {
+      Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Pm_WindAt(t.pm.s.origin, 2.f), &t.controls);
+    } else {
+      Test_HoldWings(&t);
+      t.controls.rudder = 0.f;
+    }
+    Test_Step(&t);
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+
+    heading = ClampEuler(t.pm.s.viewAngles.y + 180.f) - 180.f;
+
+    if (!(t.pm.s.flags & PMF_ON_GROUND) && j > 0) {
+      *flew = true;
+      break;
+    }
+  }
+
+  Pm_SetWind(NULL);
+  return heading;
+}
+
+/**
+ * @brief Set down facing east with the wind blowing from the north-east, a bot turns on the field and
+ * takes off into it; in calm air it keeps its heading; and with the wind from the south-west, behind
+ * it, it keeps its heading too, rather than turn back across its field.
+ */
+START_TEST(check_Aces_BotTakeOffIntoWind) {
+
+  const char *names[] = { "sopwith-camel", "spad-s7", "raf-se5a" };
+
+  for (size_t i = 0; i < lengthof(names); i++) {
+    const int32_t index = Pm_AircraftIndex(names[i]);
+
+    // blowing toward the south-west, so that into it is toward the north-east, 45 degrees from the nose
+    const PMoveWind wind = { .speed = 8.f, .angle = 225.f };
+
+    // and toward the north-east, from behind it
+    const PMoveWind behind = { .speed = 8.f, .angle = 45.f };
+
+    bool flewCalm, flewWind, flewBehind;
+    const float calm = Test_BotTakeOff(index, NULL, &flewCalm);
+    const float into = Test_BotTakeOff(index, &wind, &flewWind);
+    const float with = Test_BotTakeOff(index, &behind, &flewBehind);
+
+    printf("%s: a bot facing east lifts off facing %.1f degrees in calm air; in an 8 m/s wind from the north-east, %.1f degrees; from the south-west, %.1f\n",
+           names[i], calm, into, with);
+
+    ck_assert(flewCalm);
+    ck_assert(flewWind);
+    ck_assert(flewBehind);
+    ck_assert_float_lt(fabsf(calm), 10.f);
+    ck_assert_float_lt(fabsf(into - 45.f), 20.f);
+    ck_assert_float_lt(fabsf(with), 25.f);
+  }
+} END_TEST
+
+/**
  * @brief A bomb dropped in a wind is carried with it, by its drag, as far as its fall is long, and falls as it did in calm air;
  * a bullet, moved by Pm_ProjectileMove, does not drift.
  */
@@ -5056,6 +5192,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_WindCrosswind);
   tcase_add_test(tcase, check_Aces_WindWreck);
   tcase_add_test(tcase, check_Aces_WindBomb);
+  tcase_add_test(tcase, check_Aces_BotCrab);
+  tcase_add_test(tcase, check_Aces_BotTakeOffIntoWind);
   tcase_add_test(tcase, check_Aces_TorqueRoll);
   tcase_add_test(tcase, check_Aces_Precession);
   tcase_add_test(tcase, check_Aces_CamelTurns);

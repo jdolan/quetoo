@@ -506,6 +506,18 @@ static bool rolledOn;
  * into the wind as the air strikes its fin: its wheels and tail skid hold the rest.
  */
 #define PM_GROUND_WEATHERCOCK .3f
+
+/**
+ * @brief The speed of the wind, in metres per second, from which a bot on the ground turns into it to
+ * take off.
+ */
+#define PM_FLY_WIND_TAKEOFF 1.5f
+
+/**
+ * @brief The most, in degrees, that a bot on the ground turns from the way it was set down to take off
+ * into the wind: its field lies ahead of it, and its sheds behind.
+ */
+#define PM_FLY_WIND_TAKEOFF_TURN 45.f
 #define PM_TAIL_SETTLE 3.f
 
 /**
@@ -1057,15 +1069,55 @@ static void Pm_AutoLevel(const PMoveAircraft *a, PMoveControls *controls, const 
  * @see bg_flight.h
  */
 void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls) {
+  Pm_FlyTowardInWind(a, s, direction, Vec3_Zero(), controls);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_CrabCourse(const Vec3 direction, const Vec3 wind, float airspeed) {
+
+  if (Vec3_Equal(wind, Vec3_Zero()) || airspeed < 1.f) {
+    return direction;
+  }
+
+  // the wind's part across the course is what the nose must lean against, so that the track is the
+  // course; if it is more than the airspeed, the nose points as far upwind as it can
+  const Vec3 course = Vec3_Normalize(direction);
+  const Vec3 across = Vec3_Subtract(wind, Vec3_Scale(course, Vec3_Dot(wind, course)));
+  const float along = sqrtf(Maxf(0.f, airspeed * airspeed - Vec3_Dot(across, across)));
+
+  return Vec3_Normalize(Vec3_Subtract(Vec3_Scale(course, along), across));
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls) {
 
   Vec3 forward, right, up;
   Vec3_Vectors(s->viewAngles, &forward, &right, &up);
+
+  // on the ground, with a wind of any strength from ahead or abeam, it turns toward it to take off, as
+  // far as its field allows; a wind from behind, which would turn it back across its field toward the
+  // sheds, it takes off with
+  Vec3 heading = direction;
+  const Vec3 headwind = MakeVec3(-wind.x, -wind.y, 0.f);
+  if ((s->flags & PMF_ON_GROUND) && Vec3_Length(headwind) >= PM_FLY_WIND_TAKEOFF) {
+    const Vec3 ahead = Vec3_Normalize(MakeVec3(direction.x, direction.y, 0.f));
+    const float into = Degrees(atan2f(ahead.x * headwind.y - ahead.y * headwind.x, Vec3_Dot(ahead, headwind)));
+
+    if (fabsf(into) <= 90.f) {
+      const float turn = Radians(Clampf(into, -PM_FLY_WIND_TAKEOFF_TURN, PM_FLY_WIND_TAKEOFF_TURN));
+      heading = MakeVec3(ahead.x * cosf(turn) - ahead.y * sinf(turn), ahead.x * sinf(turn) + ahead.y * cosf(turn), 0.f);
+    }
+  }
 
   // on the ground, it holds the nose to the direction with the rudder, against the propeller's
   // swing, and leads it against the rate at which the nose swings, as a pilot catches a swing before
   // it grows into a ground loop; and the stick back, so that it flies off as its wing lifts it
   if (s->flags & PMF_ON_GROUND) {
-    const float yaw = atan2f(direction.x * right.x + direction.y * right.y, direction.x * forward.x + direction.y * forward.y);
+    const float yaw = atan2f(heading.x * right.x + heading.y * right.y, heading.x * forward.x + heading.y * forward.y);
 
     controls->aileron = 0.f;
     controls->rudder = Clampf(yaw * PM_FLY_STEER - s->angularVelocity.y * PM_FLY_STEER_DAMP, -1.f, 1.f);
@@ -1110,7 +1162,7 @@ void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direct
 
   // the elevator, short of the stall at the speed, pulls toward the direction as the wings come
   // round to it, and pushes, more gently, for a direction below the nose
-  const float speed = Vec3_Length(s->velocity);
+  const float speed = Vec3_Length(Vec3_Subtract(s->velocity, wind));
   const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(s->origin.z) * speed * speed;
   const float liftLimit = a->gLimit * a->mass * PM_GRAVITY / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
   const float alphaUp = Minf(PM_ELEVATOR_STALL * a->stallAngle, liftLimit);

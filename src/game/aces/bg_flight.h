@@ -671,6 +671,21 @@ void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
 void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls);
 
 /**
+ * @brief As `Pm_FlyToward`, in a wind: the aerodynamics, the stall margin and the g limit read the
+ * airspeed, the velocity less the wind, and on the ground the nose is held into the wind, whichever way
+ * the aircraft was set down, if it blows at more than a breeze. The direction is where the nose should
+ * point: for a course to be made good over the ground, see `Pm_CrabCourse`.
+ */
+void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls);
+
+/**
+ * @return The direction to point the nose, to make good the course over the ground, in a wind, at the
+ * airspeed: the aircraft crabs, leaning into the wind's part across the course, rather than being
+ * blown off it. In calm air, it is the course.
+ */
+Vec3 Pm_CrabCourse(const Vec3 direction, const Vec3 wind, float airspeed);
+
+/**
  * @brief A wingman's memory of how to hold station: the throttle trim it has found, as a share of the
  * throttle, and the climb it has found that cancels the sink that Pm_FlyToward leaves, in metres per
  * second, which it learns as a pilot learns the power and the trim that match a leader.

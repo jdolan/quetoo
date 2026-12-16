@@ -3294,7 +3294,9 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   const Vec3 origin = cl->entity->s.origin;
   const Vec3 velocity = cl->ps.pmState.velocity;
-  const float speed = Vec3_Length(velocity);
+
+  // what flies it is its airspeed, and what it makes good is its ground track
+  const float speed = Vec3_Length(Vec3_Subtract(velocity, G_WindAt(origin)));
 
   Vec3 forward;
   Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
@@ -3507,7 +3509,15 @@ static void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     controls.throttle = 1.f;
   }
 
-  Pm_FlyToward(a, &cl->ps.pmState, p->direction, &controls);
+  // it flies by the air and navigates by the ground: toward a place it crabs into the wind, and at a
+  // target it points its guns, whose bullets the wind does not carry, straight at the lead
+  const Vec3 wind = G_WindAt(cl->entity->s.origin);
+  Vec3 direction = p->direction;
+  if (!p->target) {
+    direction = Pm_CrabCourse(direction, wind, Vec3_Length(Vec3_Subtract(cl->ps.pmState.velocity, wind)));
+  }
+
+  Pm_FlyTowardInWind(a, &cl->ps.pmState, direction, wind, &controls);
 
   Pm_EncodeControls(&controls, cmd);
 
