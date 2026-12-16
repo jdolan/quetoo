@@ -1031,3 +1031,52 @@ float Pm_PropellerTorque(const PMoveAircraft *aircraft, float output);
  * speed in revolutions per minute.
  */
 float Pm_EngineGyro(const PMoveAircraft *aircraft, float rpm);
+
+/**
+ * @brief The kite balloons that the maps hang over the lines. The envelope is 28 m by 9 m, its model's
+ * origin is its middle, and its basket hangs 9 m beneath: the tether is made fast to a ring 11.4 m
+ * below that point, which the client game draws the cable from.
+ */
+#define PM_BALLOON_TETHER_DEPTH 11.4f
+
+/**
+ * @brief The half-extents of a balloon's hit box, in metres, about its origin: not the envelope's
+ * length, which it swings about, but near it, and from just beneath the envelope to above it.
+ */
+#define PM_BALLOON_HALF_WIDTH 12.f
+#define PM_BALLOON_BELOW 6.f
+#define PM_BALLOON_ABOVE 5.2f
+
+/**
+ * @brief The fastest a burning balloon falls, in metres per second, and how much of gravity it falls
+ * under: the envelope's gone, and a mass of burning fabric and cables drags in the air.
+ */
+#define PM_BALLOON_TERMINAL 24.f
+#define PM_BALLOON_GRAVITY .4f
+
+/**
+ * @brief The balloon's sway at the time, in milliseconds, of a balloon whose phase is its own, so that
+ * two balloons do not swing together: it heaves and rolls on its tether, and wanders slowly about it
+ * with the wind's gusts.
+ * @param angles Receives the angles the balloon is turned to from the heading it was placed at.
+ * @return The offset, in metres, of the balloon from where it hangs at rest.
+ */
+Vec3 Pm_BalloonSway(uint32_t time, float phase, Vec3 *angles);
+
+/**
+ * @return The point, in the world, that the tether is made fast to under a balloon at the origin and
+ * the angles.
+ */
+Vec3 Pm_BalloonTether(const Vec3 origin, const Vec3 angles);
+
+/**
+ * @return The speed, in metres per second, of a burning balloon that falls at `speed` after `dt`
+ * seconds, which gravity quickens, and the air holds to PM_BALLOON_TERMINAL.
+ */
+float Pm_BalloonFall(float speed, float dt);
+
+/**
+ * @return The index of the greatest of the `count` harms, which is who is credited with downing the
+ * balloon, or -1 if none is above zero. The first wins a tie.
+ */
+int32_t Pm_BalloonCredit(const float *harm, int32_t count);

@@ -1296,6 +1296,506 @@ static void G_AircraftBreakUp(GameAircraftState *s, int32_t last) {
 }
 
 /**
+ * @brief Kite balloons: placed by `misc_balloon`, they hang over the lines on their tethers, which
+ * the winch at the foot of each hauls them up on. A bullet that strikes one damages it, and sets it
+ * alight by chance, as a bomb's blast does for certain; there is no incendiary ammunition to model, but
+ * a balloon of hydrogen needed little to burn. It burns from the top, drops its observer by parachute,
+ * and falls, burning, onto the ground, where it crashes. Its downing scores for the pilot who did it the
+ * most harm, and a replacement is hauled up, after a delay.
+ */
+
+/**
+ * @brief How high, in metres, a balloon hangs above the ground at its origin, and its health: a
+ * bullet does 10 damage, so it takes forty of them to burn it without luck.
+ */
+#define G_BALLOON_HEIGHT 1000.f
+#define G_BALLOON_HEALTH 400
+
+/**
+ * @brief The chance that each bullet that strikes a balloon sets it alight. The blast of a bomb does.
+ */
+#define G_BALLOON_FIRE_CHANCE .05f
+
+/**
+ * @brief The points a pilot scores for downing an enemy balloon: three fifths of what an aircraft,
+ * which shoots back, is worth. A balloon of their own side costs them a kill's.
+ */
+#define G_BALLOON_POINTS 3
+
+/**
+ * @brief How long, in milliseconds, a balloon burns before it falls, still on its tether; how long
+ * its wreck burns where it crashed; and how long after it crashes the winch begins to haul up its
+ * replacement, which rises at the speed, in metres per second: a kilometre takes it eighty seconds, so
+ * that its replacement is up about four minutes after the first came down.
+ */
+#define G_BALLOON_BURN_MILLIS 3000
+#define G_BALLOON_WRECK_MILLIS 25000
+#define G_BALLOON_RESPAWN_MILLIS 150000
+#define G_BALLOON_HAUL_SPEED 12.f
+
+/**
+ * @brief How far, in metres, a new balloon begins above its winch, the speed, in metres per second,
+ * an observer's parachute lowers him at, and how long, in milliseconds, it flies before it is taken from
+ * the world, whatever it has met.
+ */
+#define G_BALLOON_CLEARANCE 6.f
+#define G_BALLOON_CHUTE_SPEED 6.f
+#define G_BALLOON_CHUTE_LIFE 300000
+
+/**
+ * @brief How long, in milliseconds, a balloon takes to burn black, for its model's colour.
+ */
+#define G_BALLOON_CHAR_MILLIS 12000
+
+typedef enum {
+  G_BALLOON_HANGING, // at its tether, swaying
+  G_BALLOON_RISING, // a new one, hauled up from its winch
+  G_BALLOON_BURNING, // alight, still on its tether
+  G_BALLOON_FALLING, // alight, and fallen free
+  G_BALLOON_WRECK, // burning where it crashed
+  G_BALLOON_DOWN, // gone, until its replacement is hauled up
+} GameBalloonState;
+
+/**
+ * @brief A balloon's own state, which the entity has no room for: its side, where its winch is and
+ * where it hangs, how it is turned, and the harm each client has done it, for the credit.
+ */
+typedef struct {
+  GameEntity *ent;
+  GameBalloonState state;
+  const GameTeam *team;
+  Vec3 ground, rest;
+  float heading, phase, fall;
+  int32_t model;
+  uint32_t time, respawn;
+  float harm[MAX_CLIENTS];
+} GameBalloon;
+
+#define G_MAX_BALLOONS 16
+static GameBalloon balloons[G_MAX_BALLOONS];
+
+static void G_Balloon_Think(GameEntity *ent);
+static void G_ScorePoints(GameClient *cl, int32_t points);
+
+/**
+ * @return The balloon that the entity is, or NULL.
+ */
+static GameBalloon *G_Balloon(const GameEntity *ent) {
+
+  if (ent->Think != G_Balloon_Think) {
+    return NULL;
+  }
+
+  for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
+    if (balloons[i].ent == ent) {
+      return &balloons[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @return True if the balloon is in the air, and may be shot at.
+ */
+static bool G_Balloon_IsFlying(const GameBalloon *b) {
+  return b->state == G_BALLOON_HANGING || b->state == G_BALLOON_RISING;
+}
+
+/**
+ * @brief Hangs the balloon where it swings, about the point: a balloon on its way up sways as one at
+ * its tether.
+ */
+static void G_Balloon_Sway(GameBalloon *b, const Vec3 point) {
+
+  Vec3 angles;
+  const Vec3 offset = Pm_BalloonSway(gameLevel.time, b->phase, &angles);
+
+  b->ent->s.origin = Vec3_Add(point, offset);
+  b->ent->s.angles = Vec3_Add(MakeVec3(0.f, b->heading, 0.f), angles);
+
+  gi.LinkEntity(b->ent);
+}
+
+/**
+ * @brief The observer floats down on his parachute, drifting on the wind, until he lands, and goes.
+ */
+static void G_Balloon_ChuteThink(GameEntity *ent) {
+
+  const float dt = QUETOO_TICK_SECONDS;
+
+  if (gameLevel.time - ent->timestamp > G_BALLOON_CHUTE_LIFE) {
+    G_FreeEntity(ent);
+    return;
+  }
+
+  const float t = (gameLevel.time - ent->timestamp) / 1000.f;
+
+  // he swings beneath his canopy, and the wind takes him
+  ent->s.angles.x = 4.f * sinf(t * 1.3f);
+  ent->s.angles.z = 7.f * sinf(t * 1.1f + ent->s.number);
+
+  ent->velocity.x = Mixf(ent->velocity.x, ent->avelocity.x, Minf(1.f, dt * .2f));
+  ent->velocity.y = Mixf(ent->velocity.y, ent->avelocity.y, Minf(1.f, dt * .2f));
+  ent->velocity.z = Mixf(ent->velocity.z, -G_BALLOON_CHUTE_SPEED, Minf(1.f, dt * 1.5f));
+
+  const Vec3 end = Vec3_Fmaf(ent->s.origin, dt, ent->velocity);
+  const CollisionTrace tr = gi.Trace(ent->s.origin, end, Box3_Zero(), ent, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
+
+  if (tr.fraction < 1.f || tr.startSolid) {
+    G_FreeEntity(ent);
+    return;
+  }
+
+  ent->s.origin = end;
+  ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+
+  gi.LinkEntity(ent);
+}
+
+/**
+ * @brief The observer jumps from the basket as the balloon ignites. His parachute is an entity, drawn
+ * as its model.
+ */
+static void G_Balloon_Jump(const GameBalloon *b) {
+
+  const GameEntity *ent = b->ent;
+
+  Vec3 up;
+  Vec3_Vectors(ent->s.angles, NULL, NULL, &up);
+
+  GameEntity *chute = G_AllocEntity("balloon_observer");
+
+  chute->s.model1 = gi.ModelIndex("models/mapobjects/balloon/parachute.obj");
+  chute->s.origin = Vec3_Fmaf(ent->s.origin, -10.f, up);
+  chute->s.angles = MakeVec3(0.f, RandomRangef(0.f, 360.f), 0.f);
+  chute->bounds = MakeBox3(MakeVec3(-3.6f, -3.6f, 0.f), MakeVec3(3.6f, 3.6f, 10.f));
+  chute->solid = SOLID_NOT;
+  chute->moveType = MOVE_TYPE_NONE;
+  chute->timestamp = gameLevel.time;
+
+  // he falls like a stone for a moment, as the canopy opens, and drifts off with the wind
+  chute->velocity = MakeVec3(0.f, 0.f, -2.f);
+  chute->avelocity = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), 0.f);
+
+  chute->Think = G_Balloon_ChuteThink;
+  chute->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+
+  gi.LinkEntity(chute);
+}
+
+/**
+ * @brief Scores the balloon's downing. The pilot who did it the most harm is credited, with its points
+ * if it was the enemy's, and every other enemy pilot who harmed it with an assist's. If it was their own
+ * side's, it costs them what a team kill does.
+ */
+static void G_Balloon_Score(const GameBalloon *b) {
+
+  const int32_t credit = Pm_BalloonCredit(b->harm, MAX_CLIENTS);
+  if (credit < 0) {
+    return;
+  }
+
+  GameClient *cl = ge.clients[credit];
+  if (!cl->inUse) {
+    return;
+  }
+
+  if (b->team && cl->persistent.team == b->team) {
+    cl->persistent.frags--;
+    G_ScorePoints(cl, -G_KILL_POINTS);
+    gi.BroadcastPrint(PRINT_HIGH, "%s shot down their own balloon\n", cl->persistent.netName);
+    return;
+  }
+
+  G_ScorePoints(cl, G_BALLOON_POINTS);
+  gi.BroadcastPrint(PRINT_HIGH, "%s brought down an observation balloon\n", cl->persistent.netName);
+
+  G_ForEachClient(other, {
+    if (other != cl && b->harm[other->ps.client] > 0.f && (!b->team || other->persistent.team != b->team)) {
+      G_ScorePoints(other, G_ASSIST_POINTS);
+    }
+  });
+}
+
+/**
+ * @brief Sets the balloon alight: its tether burns through, its observer jumps, and its downing is
+ * scored, for it can not be saved.
+ */
+static void G_Balloon_Ignite(GameBalloon *b) {
+
+  GameEntity *ent = b->ent;
+
+  b->state = G_BALLOON_BURNING;
+  b->time = gameLevel.time;
+
+  ent->s.effects = EF_ENGINE_FIRE;
+  ent->s.termination = Vec3_Zero();
+  ent->solid = SOLID_NOT;
+  ent->takeDamage = false;
+
+  gi.LinkEntity(ent);
+
+  G_Balloon_Score(b);
+  G_Balloon_Jump(b);
+}
+
+/**
+ * @brief A hit on a balloon, which the damage that reaches it is spent on: the bullet's debris, the
+ * harm to be credited to whoever did it, and the fire that it may set. A blast sets it alight at once.
+ * Nothing of the damage is left for the generic code: a balloon has no pain, and bleeds nothing.
+ */
+static void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
+
+  GameEntity *ent = b->ent;
+  const GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
+
+  const int32_t damage = dmg->damage;
+  dmg->damage = 0;
+
+  if (!G_Balloon_IsFlying(b)) {
+    return;
+  }
+
+  if (attacker && damage > 0) {
+    b->harm[attacker->ps.client] += damage;
+  }
+
+  G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
+
+  ent->health -= damage;
+
+  const bool bullet = dmg->flags & DMG_BULLET;
+  if (ent->health <= 0 || !bullet || (damage > 0 && Randomf() < G_BALLOON_FIRE_CHANCE)) {
+    G_Balloon_Ignite(b);
+  }
+}
+
+/**
+ * @brief The balloon strikes the ground: it stops where it struck, a burst of flame goes up, and the
+ * wreck burns on, until the winch hauls up another.
+ */
+static void G_Balloon_Crash(GameBalloon *b) {
+
+  GameEntity *ent = b->ent;
+
+  const CollisionTrace tr = gi.Trace(ent->s.origin, Vec3_Fmaf(ent->s.origin, -60.f, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
+  const Vec3 point = tr.fraction < 1.f ? tr.end : ent->s.origin;
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(AE_BALLOON_CRASH);
+  gi.WritePosition(point);
+  gi.Multicast(point, MULTICAST_PHS);
+
+  b->state = G_BALLOON_WRECK;
+  b->time = gameLevel.time;
+  b->respawn = gameLevel.time + G_BALLOON_RESPAWN_MILLIS;
+
+  // what is left is a fire on the ground, which has no model: its fabric is ash
+  ent->s.model1 = 0;
+  ent->s.origin = point;
+  ent->s.angles = Vec3_Zero();
+  ent->s.animation1 = 0;
+  ent->velocity = Vec3_Zero();
+  ent->bounds = Box3_Zero();
+
+  gi.LinkEntity(ent);
+}
+
+/**
+ * @brief A balloon falls, burning, as fast as gravity and the air allow, turning as it comes, until it
+ * strikes something.
+ */
+static void G_Balloon_Fall(GameBalloon *b) {
+
+  GameEntity *ent = b->ent;
+  const float dt = QUETOO_TICK_SECONDS;
+
+  b->fall = Pm_BalloonFall(b->fall, dt);
+
+  // it settles nose down, as the fabric above it burns away, and turns
+  ent->s.angles.x = Minf(ent->s.angles.x + 18.f * dt, 50.f);
+  ent->s.angles.y = ClampEuler(ent->s.angles.y + 22.f * dt);
+  ent->s.angles.z = ClampEuler(ent->s.angles.z + 30.f * dt);
+
+  const Vec3 end = Vec3_Fmaf(ent->s.origin, dt, MakeVec3(ent->velocity.x, ent->velocity.y, -b->fall));
+  const CollisionTrace tr = gi.Trace(ent->s.origin, end, Box3f(9.f, 9.f, 9.f), ent, CONTENTS_MASK_SOLID);
+
+  ent->s.origin = tr.end;
+
+  if (tr.fraction < 1.f || tr.startSolid) {
+    G_Balloon_Crash(b);
+  } else {
+    gi.LinkEntity(ent);
+  }
+}
+
+/**
+ * @brief The winch hauls up a new balloon, whole and unburnt, from the ground.
+ */
+static void G_Balloon_Respawn(GameBalloon *b) {
+
+  GameEntity *ent = b->ent;
+
+  memset(b->harm, 0, sizeof(b->harm));
+
+  b->state = G_BALLOON_RISING;
+  b->time = gameLevel.time;
+  b->fall = 0.f;
+
+  ent->serverFlags &= ~SVF_NO_CLIENT;
+  ent->s.model1 = b->model;
+  ent->s.effects = 0;
+  ent->s.animation1 = 0;
+  ent->s.termination = b->ground;
+  ent->bounds = MakeBox3(MakeVec3(-PM_BALLOON_HALF_WIDTH, -PM_BALLOON_HALF_WIDTH, -PM_BALLOON_BELOW),
+                         MakeVec3(PM_BALLOON_HALF_WIDTH, PM_BALLOON_HALF_WIDTH, PM_BALLOON_ABOVE));
+  ent->solid = SOLID_DEAD;
+  ent->health = ent->maxHealth;
+  ent->takeDamage = true;
+  ent->velocity = Vec3_Zero();
+
+  G_Balloon_Sway(b, Vec3_Fmaf(b->ground, G_BALLOON_CLEARANCE, Vec3_Up()));
+}
+
+/**
+ * @brief A balloon's tick, by what it is doing.
+ */
+static void G_Balloon_Think(GameEntity *ent) {
+
+  GameBalloon *b = G_Balloon(ent);
+  if (!b) {
+    return;
+  }
+
+  ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+
+  const uint32_t elapsed = gameLevel.time - b->time;
+
+  switch (b->state) {
+    case G_BALLOON_HANGING:
+      G_Balloon_Sway(b, b->rest);
+      break;
+
+    case G_BALLOON_RISING: {
+      Vec3 point = Vec3_Fmaf(b->ground, G_BALLOON_CLEARANCE + G_BALLOON_HAUL_SPEED * elapsed / 1000.f, Vec3_Up());
+      if (point.z >= b->rest.z) {
+        point = b->rest;
+        b->state = G_BALLOON_HANGING;
+      }
+      G_Balloon_Sway(b, point);
+      break;
+    }
+
+    case G_BALLOON_BURNING:
+      G_Balloon_Sway(b, b->rest);
+      ent->s.animation1 = (uint8_t) Mini(255, elapsed * 255 / G_BALLOON_CHAR_MILLIS);
+
+      if (elapsed > G_BALLOON_BURN_MILLIS) {
+        b->state = G_BALLOON_FALLING;
+        b->fall = 0.f;
+        ent->velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), 0.f);
+      }
+      break;
+
+    case G_BALLOON_FALLING:
+      ent->s.animation1 = (uint8_t) Mini(255, (G_BALLOON_BURN_MILLIS + elapsed) * 255 / G_BALLOON_CHAR_MILLIS);
+      G_Balloon_Fall(b);
+      break;
+
+    case G_BALLOON_WRECK:
+      ent->s.animation1 = (uint8_t) (255 - Mini(255, elapsed * 255 / G_BALLOON_WRECK_MILLIS));
+      if (elapsed > G_BALLOON_WRECK_MILLIS) {
+        b->state = G_BALLOON_DOWN;
+        ent->s.effects = 0;
+        ent->serverFlags |= SVF_NO_CLIENT;
+        gi.UnlinkEntity(ent);
+      }
+      break;
+
+    case G_BALLOON_DOWN:
+      if (gameLevel.time >= b->respawn) {
+        G_Balloon_Respawn(b);
+      }
+      break;
+  }
+}
+
+/*QUAKED misc_balloon (0 .5 .5) (-12 -12 -6) (12 12 5)
+ Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. A bullet that strikes it damages it, and sets it alight by chance, as a bomb does at once; it burns from the top, its observer jumps by parachute, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most harm, three points, and an assist's for any other enemy pilot who harmed it, and costs a pilot who burns their own side's what a team kill does. A downed balloon is replaced by its winch, hauled up from the ground, a few minutes later.
+
+ -------- Keys --------
+ side : The side whose balloon it is: 1, the Entente, or 2, the Central Powers (default neither, which any pilot scores for).
+ height : How high, in metres, it hangs above the ground beneath its origin (default 1000).
+ health : How much damage it takes before it burns (default 400; a bullet does 10).
+ angle : The heading its nose points, which is into the wind (default 180).
+*/
+static void G_misc_balloon(GameEntity *ent) {
+
+  // an entry of an earlier level, or of this entity's own, is not this balloon's
+  GameBalloon *b = NULL;
+  for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
+    if (balloons[i].ent == ent) {
+      memset(&balloons[i], 0, sizeof(balloons[i]));
+    }
+  }
+  for (int32_t i = 0; i < G_MAX_BALLOONS && !b; i++) {
+    if (!balloons[i].ent || !balloons[i].ent->inUse || balloons[i].ent->Think != G_Balloon_Think) {
+      b = &balloons[i];
+    }
+  }
+
+  if (!b) {
+    G_Warn("Too many balloons: %s @ %s\n", ent->classname, vtos(ent->s.origin));
+    G_FreeEntity(ent);
+    return;
+  }
+
+  memset(b, 0, sizeof(*b));
+  b->ent = ent;
+
+  const Entity *side = gi.EntityValue(ent->def, "side");
+  if (side->integer == 1) {
+    b->team = &gameTeamList[TEAM_RED];
+  } else if (side->integer == 2) {
+    b->team = &gameTeamList[TEAM_BLUE];
+  } else if (side->parsed & ENTITY_INTEGER) {
+    G_Warn("%s @ %s has side %d, which is neither 1 nor 2\n", ent->classname, vtos(ent->s.origin), side->integer);
+  }
+
+  const Entity *height = gi.EntityValue(ent->def, "height");
+  const Entity *health = gi.EntityValue(ent->def, "health");
+  const Entity *angle = gi.EntityValue(ent->def, "angle");
+
+  // its winch is on the ground beneath it, and it hangs above that
+  const Vec3 origin = ent->s.origin;
+  const CollisionTrace tr = gi.Trace(origin, Vec3_Fmaf(origin, -8000.f, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
+  if (tr.fraction == 1.f || tr.startSolid) {
+    G_Warn("%s @ %s has no ground beneath it\n", ent->classname, vtos(origin));
+  }
+
+  b->ground = tr.fraction < 1.f && !tr.startSolid ? tr.end : origin;
+  b->rest = Vec3_Fmaf(b->ground, (height->parsed & ENTITY_FLOAT) && height->value > 0.f ? height->value : G_BALLOON_HEIGHT, Vec3_Up());
+  b->heading = (angle->parsed & ENTITY_FLOAT) ? angle->value : 180.f;
+  b->phase = RandomRangef(0.f, 600.f);
+  b->model = gi.ModelIndex("models/mapobjects/balloon/balloon.obj");
+  b->state = G_BALLOON_HANGING;
+
+  ent->s.model1 = b->model;
+  ent->s.termination = b->ground;
+  ent->bounds = MakeBox3(MakeVec3(-PM_BALLOON_HALF_WIDTH, -PM_BALLOON_HALF_WIDTH, -PM_BALLOON_BELOW),
+                         MakeVec3(PM_BALLOON_HALF_WIDTH, PM_BALLOON_HALF_WIDTH, PM_BALLOON_ABOVE));
+  ent->solid = SOLID_DEAD;
+  ent->moveType = MOVE_TYPE_NONE;
+  ent->maxHealth = ent->health = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : G_BALLOON_HEALTH;
+  ent->takeDamage = true;
+  ent->Think = G_Balloon_Think;
+  ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+
+  G_Balloon_Sway(b, b->rest);
+}
+
+/**
  * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes each of its parts
  * that it passes through, up to the engine, which stops it: the pilot takes its damage, the engine
  * and the control surfaces their own, and the wings and the fuselage, struck where it meets no other
@@ -1307,6 +1807,12 @@ static void G_AircraftBreakUp(GameAircraftState *s, int32_t last) {
 static void G_LocateDamage_Aces(GameDamage *dmg) {
 
   previous.LocateDamage(dmg);
+
+  GameBalloon *balloon = G_Balloon(dmg->target);
+  if (balloon) {
+    G_Balloon_Damage(balloon, dmg);
+    return;
+  }
 
   GameClient *cl = dmg->target->client;
   if (!cl || cl->ps.pmState.type != PM_NORMAL) {
@@ -1495,7 +2001,7 @@ static void G_BulletThink(GameEntity *ent) {
   if (strikes) {
 
     // an aircraft's hit is told by its damage, as only that knows the part it struck
-    if (!((const GameEntity *) trace.ent)->client) {
+    if (!((const GameEntity *) trace.ent)->client && !G_Balloon(trace.ent)) {
       G_BulletImpact(ent, &trace);
     }
 
@@ -2192,6 +2698,11 @@ static bool G_InitEntity_Aces(GameEntity *ent) {
     return true;
   }
 
+  if (!Str_Compare(ent->classname, "misc_balloon")) {
+    G_misc_balloon(ent);
+    return true;
+  }
+
   return previous.InitEntity(ent);
 }
 
@@ -2483,7 +2994,35 @@ static float G_Ai_TargetScore(const GameClient *cl, const GameAiPilot *p, const 
 }
 
 /**
- * @return The enemy aircraft the bot's flight is best to hunt that the bot sees, or NULL.
+ * @return The nearest enemy balloon, in the air, that the bot sees, or NULL: a target of opportunity,
+ * which only a bot with no aircraft to hunt turns on.
+ */
+static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
+
+  const GameEntity *best = NULL;
+  float nearest = G_AI_SIGHT;
+
+  for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
+    const GameBalloon *b = &balloons[i];
+    if (!b->ent || !b->ent->inUse || b->ent->Think != G_Balloon_Think || !G_Balloon_IsFlying(b) ||
+        (b->team && b->team == cl->persistent.team)) {
+      continue;
+    }
+
+    const Vec3 a = cl->entity->s.origin, point = b->ent->s.origin;
+    const float distance = Vec3_Distance(a, point);
+    if (distance < nearest && gi.Trace(a, point, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f) {
+      nearest = distance;
+      best = b->ent;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * @return The enemy aircraft the bot's flight is best to hunt that the bot sees, or NULL. With none,
+ * an enemy balloon it sees.
  */
 static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p) {
 
@@ -2504,7 +3043,7 @@ static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPil
     }
   });
 
-  return best;
+  return best ?: G_Ai_SelectBalloon(cl);
 }
 
 /**
@@ -2801,13 +3340,14 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   if (p->target) {
-    const GameClient *target = p->target->client;
+    // an aircraft flies, and a balloon hangs, swaying a metre or two a second, which is as still
+    const Vec3 targetVelocity = p->target->client ? p->target->client->ps.pmState.velocity : Vec3_Zero();
     const float distance = Vec3_Distance(origin, p->target->s.origin);
-    const Vec3 lead = Pm_GunLead(origin, velocity, p->target->s.origin, target->ps.pmState.velocity);
+    const Vec3 lead = Pm_GunLead(origin, velocity, p->target->s.origin, targetVelocity);
 
     // too near, and closing, it breaks away to its side and up, rather than colliding
     const Vec3 toward = Vec3_Normalize(Vec3_Subtract(p->target->s.origin, origin));
-    if (distance < 60.f && Vec3_Dot(Vec3_Subtract(velocity, target->ps.pmState.velocity), toward) > 0.f) {
+    if (distance < 60.f && Vec3_Dot(Vec3_Subtract(velocity, targetVelocity), toward) > 0.f) {
       p->direction = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(toward, Vec3_Up()), .5f, Vec3_Up()));
       p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, G_AI_AVOID_GAIN, G_Ai_Avoid(cl)));
       p->throttle = 1.f;
@@ -3347,6 +3887,10 @@ static void G_ClientWillDisconnect_Aces(GameClient *cl) {
 
   for (int32_t i = 0; i < MAX_CLIENTS; i++) {
     aircraft[i].harm[cl->ps.client] = 0.f;
+  }
+
+  for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
+    balloons[i].harm[cl->ps.client] = 0.f;
   }
 }
 

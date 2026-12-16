@@ -800,6 +800,46 @@ static Test_WreckResult Test_Wreck(int32_t index, float speed, float pitch, floa
 }
 
 /**
+ * @brief A kite balloon sways within a few tens of metres of where it hangs, and its sway differs by
+ * phase; a burning one falls no faster than its terminal speed; the pilot who did it the most harm is
+ * credited with downing it.
+ */
+START_TEST(check_Aces_Balloon) {
+
+  float most = 0.f;
+  bool differs = false;
+
+  for (uint32_t t = 0; t < 600000; t += 500) {
+    Vec3 angles, other;
+    const Vec3 offset = Pm_BalloonSway(t, 0.f, &angles);
+    const Vec3 offset2 = Pm_BalloonSway(t, 77.f, &other);
+
+    most = Maxf(most, Vec3_Length(offset));
+    ck_assert(fabsf(angles.y) < 15.f && fabsf(angles.z) < 5.f);
+    differs |= !Vec3_Equal(offset, offset2);
+  }
+
+  ck_assert(most > 5.f && most < 40.f);
+  ck_assert(differs);
+
+  float speed = 0.f;
+  for (int32_t i = 0; i < 4000; i++) {
+    const float next = Pm_BalloonFall(speed, .025f);
+    ck_assert(next >= speed && next <= PM_BALLOON_TERMINAL);
+    speed = next;
+  }
+  ck_assert_float_eq(speed, PM_BALLOON_TERMINAL);
+
+  const float harm[4] = { 10.f, 0.f, 30.f, 30.f };
+  ck_assert_int_eq(2, Pm_BalloonCredit(harm, 4));
+  ck_assert_int_eq(-1, Pm_BalloonCredit((const float[2]) { 0.f, 0.f }, 2));
+
+  const Vec3 tether = Pm_BalloonTether(Vec3_Zero(), Vec3_Zero());
+  ck_assert_float_eq(tether.z, -PM_BALLOON_TETHER_DEPTH);
+
+} END_TEST
+
+/**
  * @brief The slump's elevator goes forward in about seven of ten, and back in three, each within
  * its limits, and the other controls stray a little; the levers are held; and the creep takes the
  * stick toward nose down, to its floor and no farther.
@@ -5032,6 +5072,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_RotaryInertia);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
   tcase_add_test(tcase, check_Aces_Slump);
+  tcase_add_test(tcase, check_Aces_Balloon);
   tcase_add_test(tcase, check_Aces_WreckFlies);
   tcase_add_test(tcase, check_Aces_LostSurfaces);
   tcase_add_test(tcase, check_Aces_BrokenUp);

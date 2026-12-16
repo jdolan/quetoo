@@ -2379,3 +2379,66 @@ PMoveControls Pm_Slump(const PMoveControls *held, const float dice[4]) {
 void Pm_SlumpCreep(PMoveControls *controls, float dt) {
   controls->elevator = Maxf(PM_SLUMP_FLOOR, controls->elevator - PM_SLUMP_CREEP * dt);
 }
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_BalloonSway(uint32_t time, float phase, Vec3 *angles) {
+
+  const float t = time / 1000.f + phase;
+  const float tau = 2.f * (float) M_PI;
+
+  // it wanders slowly, about 16 m in two minutes, and swings on its tether in gusts, a few metres
+  // every half minute, and heaves on the air a metre or so
+  const Vec3 offset = {
+    .x = 9.f * sinf(tau * t / 120.f) + 5.f * sinf(tau * t / 31.f + 1.3f) + 1.8f * sinf(tau * t / 9.7f),
+    .y = 9.f * cosf(tau * t / 120.f + .7f) + 5.f * sinf(tau * t / 37.f + 2.6f) + 1.8f * sinf(tau * t / 11.3f + 4.f),
+    .z = 1.2f * sinf(tau * t / 6.9f + .4f) + .5f * sinf(tau * t / 3.7f),
+  };
+
+  if (angles) {
+    *angles = (Vec3) {
+      .x = -4.f + 2.f * sinf(tau * t / 8.3f + 1.f), // nose up, as it lies to the wind, and pitching
+      .y = 9.f * sinf(tau * t / 29.f + 3.f) + 3.f * sinf(tau * t / 7.1f), // veering with the wind
+      .z = 3.f * sinf(tau * t / 10.9f + 2.f), // and rolling
+    };
+  }
+
+  return offset;
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_BalloonTether(const Vec3 origin, const Vec3 angles) {
+
+  Vec3 up;
+  Vec3_Vectors(angles, NULL, NULL, &up);
+
+  return Vec3_Fmaf(origin, -PM_BALLOON_TETHER_DEPTH, up);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_BalloonFall(float speed, float dt) {
+  return Minf(PM_BALLOON_TERMINAL, speed + PM_GRAVITY * PM_BALLOON_GRAVITY * dt);
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_BalloonCredit(const float *harm, int32_t count) {
+
+  int32_t credit = -1;
+  float most = 0.f;
+
+  for (int32_t i = 0; i < count; i++) {
+    if (harm[i] > most) {
+      most = harm[i];
+      credit = i;
+    }
+  }
+
+  return credit;
+}

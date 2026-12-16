@@ -2395,6 +2395,66 @@ static void Cg_Crash(const Vec3 origin) {
 }
 
 /**
+ * @brief A balloon striking the ground, burning: a bomb's burst and its crater, and more: fireballs
+ * of burning hydrogen, a column of black smoke that rises high, and flames that it leaves lying about.
+ */
+static void Cg_BalloonCrash(const Vec3 origin) {
+
+  Cg_Burst(origin);
+
+  const Vec3 center = Vec3_Add(origin, MakeVec3(0.f, 0.f, 4.f));
+
+  Cg_AddLight(&(const CGameLight) {
+    .origin = center,
+    .radius = 90.f,
+    .color = MakeVec3(1.f, .55f, .2f),
+    .intensity = 4.f,
+    .decay = 1500,
+  });
+
+  for (int32_t i = 0; i < 6; i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .animation = cgameMedia.sprites.explosion,
+      .origin = Vec3_Add(center, MakeVec3(RandomRangef(-9.f, 9.f), RandomRangef(-9.f, 9.f), RandomRangef(0.f, 6.f))),
+      .velocity = MakeVec3(0.f, 0.f, RandomRangef(1.f, 5.f)),
+      .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, RandomRangef(18.f, 26.f)),
+      .size = RandomRangef(10.f, 16.f),
+      .sizeVelocity = 5.f,
+      .rotation = RandomRadian(),
+      .color = MakeVec3(1.f, 1.f, 1.f),
+    });
+  }
+
+  // the column of smoke that hangs over a burning balloon
+  for (int32_t i = 0; i < 16; i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(center, MakeVec3(RandomRangef(-6.f, 6.f), RandomRangef(-6.f, 6.f), RandomRangef(0.f, 5.f))),
+      .velocity = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), RandomRangef(10.f, 22.f)),
+      .size = RandomRangef(6.f, 10.f),
+      .sizeVelocity = 3.5f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.3f, .3f),
+      .lifetime = RandomRangef(6000.f, 9000.f),
+      .color = MakeVec3(.07f, .06f, .05f),
+      .lighting = 1.f,
+    });
+  }
+
+  for (int32_t i = 0; i < 14; i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.flame,
+      .origin = Vec3_Add(origin, MakeVec3(RandomRangef(-8.f, 8.f), RandomRangef(-8.f, 8.f), RandomRangef(.5f, 3.f))),
+      .velocity = MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), RandomRangef(3.f, 9.f)),
+      .lifetime = RandomRangef(900.f, 1800.f),
+      .size = RandomRangef(4.f, 8.f),
+      .sizeVelocity = -2.f,
+      .color = ColorHSV(RandomRangef(20.f, 45.f), 1.f, 1.f).vec3,
+    });
+  }
+}
+
+/**
  * @brief Parses the effects of aircraft and their weapons.
  */
 static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
@@ -2463,6 +2523,9 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
       break;
     case AE_BURST:
       Cg_Burst(cgi.ReadPosition());
+      break;
+    case AE_BALLOON_CRASH:
+      Cg_BalloonCrash(cgi.ReadPosition());
       break;
     case AE_CRASH: {
       const Vec3 origin = cgi.ReadPosition();
@@ -2878,6 +2941,155 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
 }
 
 /**
+ * @brief The kite balloons' models, and the observer's parachute, which the game gives its entities
+ * as it would any model, and which are told apart by it.
+ */
+static const RenderModel *balloonModel, *chuteModel;
+
+/**
+ * @brief The balloon's burning, from the top of its envelope, which the game tells it by its entity's
+ * fire, and how much of it has burnt, by its animation: flames, black smoke that streams off, and the
+ * light of it. A burning wreck on the ground burns the same, from a point, and less as it burns out.
+ */
+#define CG_BALLOON_FIRE_INTERVAL 40
+#define CG_BALLOON_LENGTH 28.f
+
+static void Cg_BalloonFire(ClientEntity *ent, float burn, bool wreck) {
+
+  if (!Cg_TrailDue(&ent->timestamp, CG_BALLOON_FIRE_INTERVAL)) {
+    return;
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(ent->angles, &forward, &right, &up);
+
+  // a wreck's fire, in its game's word, dies down to nothing, and what burns is less
+  const float strength = wreck ? burn : .4f + .6f * burn;
+
+  Cg_AddLight(&(const CGameLight) {
+    .origin = Vec3_Fmaf(ent->origin, wreck ? 3.f : 5.f, Vec3_Up()),
+    .radius = (wreck ? 40.f : 70.f) * (.4f + .6f * strength),
+    .color = MakeVec3(1.f, .55f, .25f),
+    .intensity = 2.f,
+    .decay = 120,
+  });
+
+  const int32_t flames = 1 + (int32_t) (strength * 5.f);
+
+  for (int32_t i = 0; i < flames; i++) {
+    Vec3 point;
+
+    if (wreck) {
+      point = Vec3_Add(ent->origin, MakeVec3(RandomRangef(-7.f, 7.f), RandomRangef(-7.f, 7.f), RandomRangef(.5f, 2.f)));
+    } else {
+      // along the top of the envelope, where it burns first, and spreading with the fire
+      const float reach = .3f + .7f * burn;
+      point = Vec3_Fmaf(ent->origin, RandomRangef(-1.f, 1.f) * CG_BALLOON_LENGTH * .45f * reach, forward);
+      point = Vec3_Fmaf(point, RandomRangef(-2.5f, 2.5f), right);
+      point = Vec3_Fmaf(point, RandomRangef(2.5f, 4.8f), up);
+    }
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.flame,
+      .origin = point,
+      .velocity = MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), RandomRangef(3.f, 8.f)),
+      .lifetime = 500 + Randomf() * 500,
+      .size = RandomRangef(3.f, 6.5f) * (wreck ? .7f : 1.f),
+      .sizeVelocity = -2.f,
+      .rotation = RandomRadian(),
+      .color = ColorHSV(RandomRangef(15.f, 45.f), 1.f, 1.f).vec3,
+    });
+  }
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = Vec3_Add(ent->origin, MakeVec3(RandomRangef(-3.f, 3.f), RandomRangef(-3.f, 3.f), wreck ? 2.f : 5.f)),
+    .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(6.f, 12.f)),
+    .size = RandomRangef(5.f, 8.f),
+    .sizeVelocity = 3.f,
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.3f, .3f),
+    .lifetime = 4000 + Randomf() * 3000,
+    .color = MakeVec3(.07f, .06f, .05f),
+    .endColor = Vec3_One(),
+    .flags = SPRITE_DARKEN,
+  });
+}
+
+/**
+ * @brief Presents a balloon, the observer's parachute, or a balloon's wreck that burns where it fell,
+ * which are the entities that are no aircraft and no client: a balloon is drawn as its model, charred as
+ * it burns, with its tether to the winch, which is where its entity's termination is, until it burns
+ * through; and its fire.
+ * @return True if the entity is one of them, and is drawn.
+ */
+static bool Cg_AddBalloon(ClientEntity *ent) {
+
+  const EntityState *s = &ent->current;
+  const RenderModel *model = s->model1 ? cgi.client->models[s->model1] : NULL;
+
+  const bool burning = s->effects & EF_ENGINE_FIRE;
+
+  // a wreck is a fire on the ground, which has no model
+  if (!model) {
+    if (!burning) {
+      return false;
+    }
+    Cg_BalloonFire(ent, s->animation1 / 255.f, true);
+    return true;
+  }
+
+  if (model == chuteModel) {
+    cgi.AddEntity(cgi.view, &(const RenderEntity) {
+      .id = ent,
+      .model = model,
+      .origin = ent->origin,
+      .angles = ent->angles,
+      .scale = 1.f,
+      .lerp = 1.f,
+      .color = Vec4_One(),
+    });
+    return true;
+  }
+
+  if (model != balloonModel) {
+    return false;
+  }
+
+  // the fabric chars from buff to black as the fire spreads
+  const float burn = s->animation1 / 255.f;
+  const float char_ = 1.f - .88f * Smoothf(burn, 0.f, 1.f);
+
+  cgi.AddEntity(cgi.view, &(const RenderEntity) {
+    .id = ent,
+    .model = model,
+    .origin = ent->origin,
+    .angles = ent->angles,
+    .scale = 1.f,
+    .lerp = 1.f,
+    .color = MakeVec4(char_, char_, char_, 1.f),
+  });
+
+  if (!Vec3_Equal(ent->termination, Vec3_Zero())) {
+    cgi.AddBeam(cgi.view, &(const RenderBeam) {
+      .start = Pm_BalloonTether(ent->origin, ent->angles),
+      .end = ent->termination,
+      .color = MakeVec3(.75f, .7f, .58f),
+      .image = cgameMedia.beams.hook,
+      .size = .5f,
+      .flags = SPRITE_BEAM_REPEAT,
+      .lighting = .5f,
+    });
+  }
+
+  if (burning) {
+    Cg_BalloonFire(ent, burn, false);
+  }
+
+  return true;
+}
+
+/**
  * @brief Presents a player as the aircraft they fly, at the angles it flies at, with its propeller
  * spinning. Our own is where the camera was placed from, so that the two never part, and is drawn
  * around the cockpit as well as from behind.
@@ -2895,7 +3107,9 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   }
 
   if (!(ent->current.effects & EF_CLIENT)) {
-    previous.AddEntity(ent);
+    if (!Cg_AddBalloon(ent)) {
+      previous.AddEntity(ent);
+    }
     return;
   }
 
@@ -3411,6 +3625,9 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   // pieces shed on the last level hold its models, which are gone
   memset(debris, 0, sizeof(debris));
+
+  balloonModel = cgi.LoadModel("models/mapobjects/balloon/balloon.obj");
+  chuteModel = cgi.LoadModel("models/mapobjects/balloon/parachute.obj");
 
   bombModel = cgi.LoadModel("models/projectiles/bomb/tris.obj");
   if (bombModel) {

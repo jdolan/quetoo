@@ -85,6 +85,7 @@ typedef enum {
   AE_CRASH, // [position, short] origin, entity: an aircraft crashing, and its wreck, or -1
   AE_IMPACT, // [short] bullet, [position] point, [dir] normal, [byte] whether it throws earth: a bullet striking the world
   AE_SPLASH, // [position] point: a bullet entering water, which it goes on through
+  AE_BALLOON_CRASH, // [position] origin: a burning balloon striking the ground
 } GameAircraftEffect;
 
 /**
@@ -440,7 +441,7 @@ typedef enum {
 #define EF_SPAWN_PROTECTION (EF_GAME << 5) // yellow shell
 #define EF_QUAD            (EF_GAME << 6) // blue-green shell
 #define EF_ENGINE_SMOKE    (EF_GAME << 7) // an aircraft's engine smokes, worn or damaged
-#define EF_ENGINE_FIRE     (EF_GAME << 8) // an aircraft's engine burns
+#define EF_ENGINE_FIRE     (EF_GAME << 8) // an aircraft's engine burns; on a balloon, which is no client, it burns
 #define EF_FLARE           (EF_GAME << 9) // a signal flare, burning
 #define EF_BOMB            (EF_GAME << 10) // a bomb, falling
 #define EF_DESPAWN         (EF_GAME << 11) // translucent
