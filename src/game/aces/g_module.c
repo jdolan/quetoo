@@ -586,57 +586,123 @@ static const GameEntity *G_Aerodrome(const Vec3 point) {
 }
 
 /**
- * @brief Moves the spawn to where the client chose, by their `spawn` user info, among their team's
- * spawn points: onto the field of the aerodrome it names, or into the air, for `air`. A spawn point
- * another aircraft is near is passed over. With `any`, or without a free spawn point that suits the
- * choice, the spawn stays where it was chosen for them.
+ * @brief The room, in metres, that a spawning aircraft is given between its wingtips and another's: a
+ * spawn point with less is taken.
  */
-static void G_SpawnChoice(const GameClient *cl, GameClientSpawn *spawn) {
+#define G_SPAWN_ROOM 5.f
+
+/**
+ * @return The room at the point for an aircraft of the wingspan: the least distance between its wingtips
+ * and another flying aircraft's, each taken as a disc of its wingspan, which is less than nothing where
+ * they would overlap; or FLT_MAX, with none flying.
+ */
+static float G_SpawnRoom(const GameClient *cl, const Vec3 point, float span) {
+
+  float room = FLT_MAX;
+
+  G_ForEachClient(other, {
+    if (other != cl && other->entity && other->entity->inUse && other->ps.pmState.type == PM_NORMAL) {
+      const float reach = .5f * (span + Pm_Wingspan(Pm_Aircraft(aircraft[other->ps.client].index)));
+      room = Minf(room, Vec3_Distance(other->entity->s.origin, point) - reach);
+    }
+  });
+
+  return room;
+}
+
+/**
+ * @return True if the client may spawn at the point by their choice: never on a field of the other
+ * team's, whatever spawn point stands on it; and for `air`, off any field, and for a field's name, on
+ * that field. Without teams, any point will do.
+ */
+static bool G_SpawnSuits(const GameClient *cl, const Vec3 point, const char *choice) {
 
   if (!gameLevel.teams || !cl->persistent.team) {
-    return;
+    return true;
   }
 
-  char choice[MAX_QPATH];
-  InfoString_Get(cl->persistent.userInfo, "spawn", choice, sizeof(choice));
+  const GameEntity *field = G_Aerodrome(point);
+
+  const GameTeam *owner = field ? G_ClassTeam(field->classname) : NULL;
+  if (owner && owner != cl->persistent.team) {
+    return false;
+  }
+
   if (!*choice || !Str_CaseCompare(choice, "any")) {
+    return true;
+  }
+
+  if (!Str_CaseCompare(choice, "air")) {
+    return field == NULL;
+  }
+
+  return field && !Str_CaseCompare(gi.EntityValue(field->def, "name")->string, choice);
+}
+
+/**
+ * @brief Moves the spawn to where the client chose, by their `spawn` user info, among their team's
+ * spawn points: onto the field of the aerodrome it names, or into the air, for `air`, or anywhere of
+ * theirs, for `any`. Without teams, every spawn point is theirs. A spawn point is free where an aircraft
+ * of the wingspan has G_SPAWN_ROOM about its wingtips, from every other aircraft flying.
+ * @details The spawn point already selected for them stands, if it is free and suits their choice; else
+ * one that is free and suits is chosen at random, or else one free of any of theirs. With none free,
+ * the one with the most room is taken: nothing is telefragged in aces.
+ */
+static void G_SpawnChoice(const GameClient *cl, GameClientSpawn *spawn, float span) {
+
+  char choice[MAX_QPATH] = "";
+  if (gameLevel.teams && cl->persistent.team) {
+    InfoString_Get(cl->persistent.userInfo, "spawn", choice, sizeof(choice));
+  }
+
+  if (G_SpawnSuits(cl, spawn->origin, choice) && G_SpawnRoom(cl, spawn->origin, span) >= G_SPAWN_ROOM) {
     return;
   }
 
-  const bool air = !Str_CaseCompare(choice, "air");
+  // their spawn points: their team's, or, without teams, every one
+  const GameSpawnPoints *sets[MAX_TEAMS + 1];
+  int32_t numSets = 0;
 
-  const GameSpawnPoints *points = &cl->persistent.team->spawnPoints;
-  GameEntity *suits[points->count ?: 1];
-  uint32_t count = 0;
-
-  for (uint32_t i = 0; i < points->count; i++) {
-    GameEntity *spot = points->spots[i];
-    const GameEntity *field = G_Aerodrome(spot->s.origin);
-
-    // a field of the other team's is not for them, whatever spawn point stands on it
-    const GameTeam *owner = field ? G_ClassTeam(field->classname) : NULL;
-    if (owner && owner != cl->persistent.team) {
-      continue;
-    }
-
-    if (air ? field != NULL : (!field || Str_CaseCompare(gi.EntityValue(field->def, "name")->string, choice))) {
-      continue;
-    }
-
-    bool taken = false;
-    G_ForEachClient(other, {
-      if (other != cl && other->entity && other->entity->inUse && Vec3_Distance(other->entity->s.origin, spot->s.origin) < 30.f) {
-        taken = true;
-      }
-    });
-
-    if (!taken) {
-      suits[count++] = spot;
+  if (gameLevel.teams && cl->persistent.team) {
+    sets[numSets++] = &cl->persistent.team->spawnPoints;
+  } else {
+    sets[numSets++] = &gameLevel.spawnPoints;
+    for (int32_t t = 0; t < MAX_TEAMS; t++) {
+      sets[numSets++] = &gameTeamList[t].spawnPoints;
     }
   }
 
-  if (count) {
-    const GameEntity *spot = suits[RandomRangeu(0, count)];
+  const GameEntity *suits[MAX_ENTITIES], *clear[MAX_ENTITIES], *roomiest = NULL;
+  uint32_t numSuits = 0, numClear = 0;
+  float most = -FLT_MAX;
+
+  for (int32_t s = 0; s < numSets; s++) {
+    for (uint32_t j = 0; j < sets[s]->count; j++) {
+      const GameEntity *spot = sets[s]->spots[j];
+
+      // a field of the other team's is never theirs
+      if (!G_SpawnSuits(cl, spot->s.origin, "any")) {
+        continue;
+      }
+
+      const float room = G_SpawnRoom(cl, spot->s.origin, span);
+      if (room >= G_SPAWN_ROOM) {
+        clear[numClear++] = spot;
+        if (G_SpawnSuits(cl, spot->s.origin, choice)) {
+          suits[numSuits++] = spot;
+        }
+      }
+
+      if (room > most) {
+        most = room;
+        roomiest = spot;
+      }
+    }
+  }
+
+  const GameEntity *spot = numSuits ? suits[RandomRangeu(0, numSuits)] :
+                           numClear ? clear[RandomRangeu(0, numClear)] : roomiest;
+  if (spot) {
     spawn->origin = spot->s.origin;
     spawn->angles = spot->s.angles;
   }
@@ -716,16 +782,18 @@ static void G_FrameDidEnd_Aces(void) {
 
 /**
  * @brief An aircraft enters the world whole, its engine warm, and its tanks full, where its pilot
- * chose to spawn, and one that they may fly.
+ * chose to spawn, with room about its wingtips, and one that they may fly. It telefrags nothing: an
+ * aircraft spawns clear of every other, as near as the spawn points allow.
  */
 static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 
   previous.PrepareSpawn(cl, spawn);
 
-  G_SpawnChoice(cl, spawn);
-
   GameAircraftState *s = &aircraft[cl->ps.client];
   s->index = G_SpawnAircraft(cl);
+
+  spawn->killBox = false;
+  G_SpawnChoice(cl, spawn, Pm_Wingspan(Pm_Aircraft(s->index)));
 
   // their skin is the aircraft they fly now, which everyone draws them, and their wreck, by
   char *userInfo = Str_Duplicate(cl->persistent.userInfo);
