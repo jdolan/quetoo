@@ -5220,11 +5220,13 @@ static void Cg_AutoLevel_f(void) {
 #define CG_MAX_MARKERS (CG_MAX_PLACES + MAX_CLIENTS + 32)
 
 /**
- * @brief How many rows above or below its place a marker may move to stand clear of another, and the
- * space between them, in points.
+ * @brief How far away, in metres, aircraft and balloons are grouped under one marker, and how near, in
+ * points across and up the screen, two of their markers stand to be grouped: as near as their labels would
+ * overlap.
  */
-#define CG_MARKER_ROWS 6
-#define CG_MARKER_GAP 2
+#define CG_MARKER_GROUP_DISTANCE 2000.f
+#define CG_MARKER_GROUP_ACROSS 140.f
+#define CG_MARKER_GROUP_UP 26.f
 
 /**
  * @brief Shows or hides the markers, which the server may forbid.
@@ -5254,11 +5256,22 @@ static int32_t Cg_ClassTeam(const char *classname) {
 }
 
 /**
- * @brief A thing that a marker marks: its name; its middle, and the radius, in metres, of a sphere about
- * it that holds it, which the marker stands clear of; its team, if it belongs to one; and whether it is
- * an enemy for being of no team, as every other aircraft is in a game without teams.
+ * @brief The kinds of thing that markers mark: a place, which is never grouped, and aircraft and
+ * balloons, which are, far off.
+ */
+typedef enum {
+  CG_MARKER_PLACE,
+  CG_MARKER_AIRCRAFT,
+  CG_MARKER_BALLOON,
+} CGameMarkerKind;
+
+/**
+ * @brief A thing that a marker marks: its kind and its name; its middle, and the radius, in metres, of a
+ * sphere about it that holds it, which the marker stands clear of; its team, if it belongs to one; and
+ * whether it is an enemy for being of no team, as every other aircraft is in a game without teams.
  */
 typedef struct {
+  CGameMarkerKind kind;
   char name[MAX_QPATH];
   Vec3 center;
   float radius;
@@ -5278,7 +5291,8 @@ Class *_MarkersView(void);
  * the marker stands just above it, up the screen, however the view is rolled: clear of its size as it
  * is seen, by the stylesheet's `x-aces-marker-gap`, in points, so that it hugs a distant speck and
  * stands over a near aircraft's wingtips. Where it is not, the marker stands at the screen's edge,
- * toward it.
+ * toward it. Far off, aircraft, and balloons, of a side whose markers would stand on one another are one
+ * marker, of how many there are: "3 Enemy Aircraft".
  * @extends View
  */
 typedef struct MarkersViewInterface MarkersViewInterface;
@@ -5352,6 +5366,7 @@ static void MarkersView_findPlaces(MarkersView *self) {
     Str_Copy(place->name, name, sizeof(place->name));
     place->center = Box3_Center(model->bounds);
     place->radius = 0.f;
+    place->kind = CG_MARKER_PLACE;
 
     const int32_t team = Cg_ClassTeam(classname);
     place->team = team ? &cgameState.teams[team - 1] : NULL;
@@ -5392,6 +5407,7 @@ static int32_t MarkersView_findThings(const ClientFrame *frame, CGameMarker *mar
       marker->radius = index >= 0 ? .5f * Pm_Wingspan(Pm_Aircraft(index)) : 5.f;
       marker->team = client->team;
       marker->hostile = cgameState.numTeams == 0;
+      marker->kind = CG_MARKER_AIRCRAFT;
       continue;
     }
 
@@ -5409,6 +5425,7 @@ static int32_t MarkersView_findThings(const ClientFrame *frame, CGameMarker *mar
       marker->radius = model->radius;
       marker->team = s->animation2 == 1 || s->animation2 == 2 ? &cgameState.teams[s->animation2 - 1] : NULL;
       marker->hostile = false;
+      marker->kind = CG_MARKER_BALLOON;
     }
   }
 
@@ -5423,41 +5440,164 @@ static const char *MarkersView_distance(float distance) {
 }
 
 /**
- * @brief Moves apart the markers that would overlap, by their frames: the nearest stands where it is,
- * and each farther one that overlaps another moves up, or else down, a row at a time, as little as clears
- * it, within the region. One that no row clears stands where it was.
+ * @return Where the marker of the thing stands on the screen, in points: the foot of its label, over the
+ * thing where the thing is seen, up the screen, clear of its size as it is seen, by the gap; and where it
+ * is not, at the region's edge, on the line from the screen's middle toward it.
  */
-static void MarkersView_declutter(SDL_Rect *frames, const float *distances, int32_t count, const SDL_Rect region) {
+static SDL_FPoint MarkersView_project(const MarkersView *self, const Vec3 center, float radius, const SDL_Size size, const SDL_Rect region) {
 
-  int32_t order[CG_MAX_MARKERS];
-  for (int32_t i = 0; i < count; i++) {
-    int32_t j = i;
-    while (j > 0 && distances[order[j - 1]] > distances[i]) {
-      order[j] = order[j - 1];
-      j--;
+  const RenderView *view = cgi.view;
+
+  const float cx = size.w * .5f, cy = size.h * .5f;
+
+  // a point's bearing on the screen, by the tangents of the field of view, whose angles the view holds
+  // from the middle to the edge, as the renderer's frustum takes them
+  const float tx = tanf(Radians(view->fov.x));
+  const float ty = tanf(Radians(view->fov.y));
+
+  // the thing's offset from the middle of the screen: ahead of us, where it is seen, and behind us, only
+  // the way that it lies
+  const Vec3 delta = Vec3_Subtract(center, view->origin);
+  const float forward = Vec3_Dot(delta, view->forward);
+  const float right = Vec3_Dot(delta, view->right);
+  const float down = -Vec3_Dot(delta, view->up);
+
+  float x, y;
+
+  if (forward > 1.f) {
+    x = right / (forward * tx) * cx;
+    y = down / (forward * ty) * cy;
+
+    const bool seen = cx + x >= region.x && cx + x <= region.x + region.w && cy + y >= region.y && cy + y <= region.y + region.h;
+    if (seen) {
+      return (SDL_FPoint) { cx + x, cy + y - (radius / (forward * ty) * cy + self->gap) };
     }
-    order[j] = i;
+  } else {
+    x = right / tx * cx;
+    y = down / ty * cy;
+    if (fabsf(x) < 1.f && fabsf(y) < 1.f) {
+      y = 1.f;
+    }
   }
 
-  for (int32_t i = 1; i < count; i++) {
-    SDL_Rect *frame = &frames[order[i]];
-    const int32_t y = frame->y;
+  // off the screen, it stands at the edge, on the line from the middle toward the thing
+  const float across = x < 0.f ? cx - region.x : region.x + region.w - cx;
+  const float along = y < 0.f ? cy - region.y : region.y + region.h - cy;
+  const float scale = Minf(fabsf(x) > .01f ? across / fabsf(x) : FLT_MAX, fabsf(y) > .01f ? along / fabsf(y) : FLT_MAX);
 
-    bool clear = false;
-    for (int32_t step = 0; step <= 2 * CG_MARKER_ROWS && !clear; step++) {
-      const int32_t row = (step + 1) / 2 * ((step & 1) ? -1 : 1);
-      frame->y = (int32_t) Clampf(y + row * (frame->h + CG_MARKER_GAP), 0.f, Maxf(0.f, region.h - frame->h));
+  return (SDL_FPoint) { cx + x * scale, cy + y * scale };
+}
 
-      clear = true;
-      for (int32_t j = 0; j < i && clear; j++) {
-        clear = !SDL_HasRectIntersection(frame, &frames[order[j]]);
+/**
+ * @return The name of a group of the marker's kind and side, as the player in view sees it: friendly or
+ * the enemy's to one who flies for a side, the side's own name to a spectator, and with no side, none.
+ */
+static const char *MarkersView_groupName(const CGameMarker *marker, int32_t count) {
+
+  const int32_t index = cgi.client->frame.ps.stats[STAT_TEAM];
+
+  const char *side = "";
+  if (marker->team && index >= 0 && index < cgameState.numTeams) {
+    side = marker->team == &cgameState.teams[index] ? "Friendly " : "Enemy ";
+  } else if (marker->team) {
+    side = va("%s ", marker->team->name);
+  } else if (marker->hostile) {
+    side = "Enemy ";
+  }
+
+  const char *things = marker->kind == CG_MARKER_AIRCRAFT ? "Aircraft" : "Balloons";
+
+  return va("%d %s%s", count, side, things);
+}
+
+/**
+ * @return A group's root, by its parents, which are set as the groups join.
+ */
+static int32_t MarkersView_groupRoot(int32_t *parents, int32_t i) {
+
+  while (parents[i] != i) {
+    parents[i] = parents[parents[i]];
+    i = parents[i];
+  }
+
+  return i;
+}
+
+/**
+ * @brief Groups the aircraft and the balloons far off, each with those of the same kind and the same side
+ * whose markers it would stand on, and so with any they would: a group is one marker, of how many there
+ * are, at their middle and the radius of the largest, as far off as the nearest. A place, or a thing that
+ * is near, or alone, is a marker of its own.
+ * @return The number of markers, written over the things'.
+ */
+static int32_t MarkersView_group(const MarkersView *self, CGameMarker *markers, float *distances, int32_t count, const SDL_Size size, const SDL_Rect region) {
+
+  SDL_FPoint points[CG_MAX_MARKERS];
+  int32_t parents[CG_MAX_MARKERS];
+
+  for (int32_t i = 0; i < count; i++) {
+    points[i] = MarkersView_project(self, markers[i].center, markers[i].radius, size, region);
+    parents[i] = i;
+  }
+
+  for (int32_t i = 0; i < count; i++) {
+    const CGameMarker *a = &markers[i];
+    if (a->kind == CG_MARKER_PLACE || distances[i] < CG_MARKER_GROUP_DISTANCE) {
+      continue;
+    }
+
+    for (int32_t j = i + 1; j < count; j++) {
+      const CGameMarker *b = &markers[j];
+      if (b->kind != a->kind || b->team != a->team || b->hostile != a->hostile || distances[j] < CG_MARKER_GROUP_DISTANCE) {
+        continue;
+      }
+
+      if (fabsf(points[i].x - points[j].x) < CG_MARKER_GROUP_ACROSS && fabsf(points[i].y - points[j].y) < CG_MARKER_GROUP_UP) {
+        parents[MarkersView_groupRoot(parents, j)] = MarkersView_groupRoot(parents, i);
       }
     }
-
-    if (!clear) {
-      frame->y = y;
-    }
   }
+
+  // each group's members, gathered at its root, which is its first
+  int32_t members[CG_MAX_MARKERS] = { 0 };
+  Vec3 sums[CG_MAX_MARKERS];
+  float radii[CG_MAX_MARKERS], nearest[CG_MAX_MARKERS];
+
+  for (int32_t i = 0; i < count; i++) {
+    const int32_t root = MarkersView_groupRoot(parents, i);
+    if (members[root]++ == 0) {
+      sums[root] = Vec3_Zero();
+      radii[root] = 0.f;
+      nearest[root] = FLT_MAX;
+    }
+    sums[root] = Vec3_Add(sums[root], markers[i].center);
+    radii[root] = Maxf(radii[root], markers[i].radius);
+    nearest[root] = Minf(nearest[root], distances[i]);
+  }
+
+  int32_t grouped = 0;
+
+  for (int32_t i = 0; i < count; i++) {
+    if (parents[i] != i) {
+      continue;
+    }
+
+    CGameMarker marker = markers[i];
+    float distance = distances[i];
+
+    if (members[i] > 1) {
+      Str_Copy(marker.name, MarkersView_groupName(&marker, members[i]), sizeof(marker.name));
+      marker.center = Vec3_Scale(sums[i], 1.f / members[i]);
+      marker.radius = radii[i];
+      distance = nearest[i];
+    }
+
+    markers[grouped] = marker;
+    distances[grouped] = distance;
+    grouped++;
+  }
+
+  return grouped;
 }
 
 /**
@@ -5511,21 +5651,16 @@ static void MarkersView_updateBindings(View *self, ident data) {
     count = MarkersView_findThings((const ClientFrame *) data, markers, this->numPlaces);
   }
 
-  const RenderView *view = cgi.view;
-
   // the screen, whose middle the bearings are from, and within its padding, where a marker stands
   const SDL_Size size = $(self, size);
   const SDL_Rect region = $(self, bounds);
 
-  const float cx = size.w * .5f, cy = size.h * .5f;
-
-  SDL_Rect frames[CG_MAX_MARKERS];
   float distances[CG_MAX_MARKERS];
+  for (int32_t i = 0; i < count; i++) {
+    distances[i] = Vec3_Distance(markers[i].center, cgi.view->origin);
+  }
 
-  // a point's bearing on the screen, by the tangents of the field of view, whose angles the view holds
-  // from the middle to the edge, as the renderer's frustum takes them
-  const float tx = tanf(Radians(view->fov.x));
-  const float ty = tanf(Radians(view->fov.y));
+  count = MarkersView_group(this, markers, distances, count, size, region);
 
   for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
 
@@ -5546,9 +5681,6 @@ static void MarkersView_updateBindings(View *self, ident data) {
     Label *label = this->labels[i];
     const CGameMarker *marker = &markers[i];
 
-    const Vec3 delta = Vec3_Subtract(marker->center, view->origin);
-    distances[i] = Vec3_Length(delta);
-
     const char *text = va("%s %s", marker->name, MarkersView_distance(distances[i]));
     if (Str_Compare(text, this->texts[i])) {
       Str_Copy(this->texts[i], text, sizeof(this->texts[i]));
@@ -5559,56 +5691,15 @@ static void MarkersView_updateBindings(View *self, ident data) {
 
     $((View *) label, setVisibility, ViewVisibilityVisible);
 
-    // the thing's offset from the middle of the screen, in points: ahead of us, where it is seen, and
-    // behind us, only the way that it lies; and, where it is seen, how far up the screen its marker
-    // stands from it, clear of its size as it is seen
-    const float forward = Vec3_Dot(delta, view->forward);
-    const float right = Vec3_Dot(delta, view->right);
-    const float down = -Vec3_Dot(delta, view->up);
-
-    float x, y, lift = 0.f;
-    bool seen = false;
-
-    if (forward > 1.f) {
-      x = right / (forward * tx) * cx;
-      y = down / (forward * ty) * cy;
-      seen = cx + x >= region.x && cx + x <= region.x + region.w && cy + y >= region.y && cy + y <= region.y + region.h;
-      if (seen) {
-        lift = marker->radius / (forward * ty) * cy + this->gap;
-      }
-    } else {
-      x = right / tx * cx;
-      y = down / ty * cy;
-      if (fabsf(x) < 1.f && fabsf(y) < 1.f) {
-        y = 1.f;
-      }
-    }
-
-    // off the screen, it stands at the edge, on the line from the middle toward the thing
-    if (!seen) {
-      const float across = x < 0.f ? cx - region.x : region.x + region.w - cx;
-      const float along = y < 0.f ? cy - region.y : region.y + region.h - cy;
-      const float scale = Minf(fabsf(x) > .01f ? across / fabsf(x) : FLT_MAX, fabsf(y) > .01f ? along / fabsf(y) : FLT_MAX);
-      x *= scale;
-      y *= scale;
-    }
-
-    // the label stands over the thing, centered on it, and wholly within the region, by its frame,
-    // which is within the view's padding
+    // the label stands with its foot on the point, centered on it, and wholly within the region, by its
+    // frame, which is within the view's padding
+    const SDL_FPoint point = MarkersView_project(this, marker->center, marker->radius, size, region);
     const SDL_Size labelSize = $((View *) label, size);
 
-    frames[i] = (SDL_Rect) {
-      .x = Clampf(cx + x - labelSize.w * .5f - region.x, 0.f, Maxf(0.f, region.w - labelSize.w)),
-      .y = Clampf(cy + y - lift - labelSize.h - region.y, 0.f, Maxf(0.f, region.h - labelSize.h)),
-      .w = labelSize.w,
-      .h = labelSize.h,
+    this->points[i] = (SDL_Point) {
+      .x = Clampf(point.x - labelSize.w * .5f - region.x, 0.f, Maxf(0.f, region.w - labelSize.w)),
+      .y = Clampf(point.y - labelSize.h - region.y, 0.f, Maxf(0.f, region.h - labelSize.h)),
     };
-  }
-
-  MarkersView_declutter(frames, distances, count, region);
-
-  for (int32_t i = 0; i < count; i++) {
-    this->points[i] = (SDL_Point) { frames[i].x, frames[i].y };
   }
 
   self->needsLayout = true;
