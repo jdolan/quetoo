@@ -3727,6 +3727,10 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
     Cg_ParseWind();
   }
 
+  if (index >= CS_AERODROMES && index < CS_AERODROMES + MAX_AERODROMES) {
+    Cg_SpawnPlacesChanged();
+  }
+
   if ((index >= CS_CLIENTS && index < CS_CLIENTS + MAX_CLIENTS) ||
       (index >= CS_CORPSES && index < CS_CORPSES + MAX_CORPSES)) {
     Cg_LoadAircraftByInfo(cgi.ConfigString(index));
@@ -5250,23 +5254,6 @@ static void Cg_Markers_f(void) {
 }
 
 /**
- * @return The team, 1 or 2, that a class name gives by its `_team1` or `_team2` suffix, as the game reads
- * it, or 0 for none.
- */
-static int32_t Cg_ClassTeam(const char *classname) {
-
-  const size_t length = strlen(classname);
-  if (length > 6 && !strncmp(classname + length - 6, "_team", 5)) {
-    const int32_t team = classname[length - 1] - '0';
-    if (team == 1 || team == 2) {
-      return team;
-    }
-  }
-
-  return 0;
-}
-
-/**
  * @brief The kinds of thing that markers mark: a place, which is never grouped, and aircraft and
  * balloons, which are, far off.
  */
@@ -5316,17 +5303,6 @@ typedef struct {
   MarkersViewInterface *interface[0];
 
   /**
-   * @brief The level whose places the view holds, by its BSP's name.
-   */
-  char level[MAX_QPATH];
-
-  /**
-   * @brief The places, which the level holds for as long as it lasts.
-   */
-  CGameMarker places[CG_MAX_PLACES];
-  int32_t numPlaces;
-
-  /**
    * @brief The space, in points, between a thing on the screen and its marker, and the colors of friend
    * and foe, from the stylesheet.
    */
@@ -5349,77 +5325,73 @@ struct MarkersViewInterface {
 };
 
 /**
- * @brief Finds the places of the level: the brush entities that are named aerodromes, and any other
- * `func_` entity that has a name, each at its middle, and of the team its class names, if any; and the
- * landmarks, `info_landmark`, each at its origin, and of no side. A level with none has none.
+ * @brief The level's landmarks, `info_landmark`, each at its origin, and of no side, and the level they
+ * were found for, which are found once for each level.
+ */
+static CGameMarker landmarks[CG_MAX_PLACES];
+static int32_t numLandmarks;
+static char landmarksLevel[MAX_QPATH];
+
+/**
+ * @brief Finds the places of the level: its fields, the aerodromes on the ground that the server
+ * publishes, each at its middle, and of its side, if any; and its landmarks. An aerodrome aloft is no
+ * place on the ground, and is not marked. A level with none has none.
  * @return The number of places, up to `max`.
  */
 static int32_t Cg_FindPlaces(CGameMarker *places, int32_t max) {
 
   const CollisionBsp *bsp = cgi.Bsp();
-  int32_t count = 0;
+  const char *level = cgi.ConfigString(CS_BSP);
 
-  if (!bsp) {
+  if (!bsp || !bsp->numEntities || !*level) {
     return 0;
   }
 
-  for (int32_t i = 1; i < bsp->numModels && count < max; i++) {
-    const CollisionModel *model = &bsp->models[i];
-    if (!model->entity) {
-      continue;
-    }
+  int32_t count = 0;
 
-    const char *classname = cgi.EntityValue(model->entity, "classname")->string;
-    const char *name = cgi.EntityValue(model->entity, "name")->string;
-    if (strncmp(classname, "func_", 5) || !*name) {
+  int32_t numSpawnPlaces;
+  const CGameSpawnPlace *spawnPlaces = Cg_SpawnPlaces(&numSpawnPlaces);
+
+  for (int32_t i = 0; i < numSpawnPlaces && count < max; i++) {
+    const CGameSpawnPlace *field = &spawnPlaces[i];
+    if (field->air) {
       continue;
     }
 
     CGameMarker *place = &places[count++];
-    *place = (CGameMarker) { .kind = CG_MARKER_PLACE };
-    Str_Copy(place->name, name, sizeof(place->name));
-    place->center = Box3_Center(model->bounds);
+    *place = (CGameMarker) { .kind = CG_MARKER_PLACE, .center = field->center };
+    Str_Copy(place->name, field->name, sizeof(place->name));
 
-    const int32_t team = Cg_ClassTeam(classname);
-    place->team = team ? &cgameState.teams[team - 1] : NULL;
+    place->team = field->team >= 0 && field->team < MAX_TEAMS ? &cgameState.teams[field->team] : NULL;
   }
 
-  // and the landmarks, which are points, and of no side
-  for (int32_t i = 0; i < bsp->numEntities && count < max; i++) {
-    const Entity *def = bsp->entities[i];
+  if (Str_Compare(level, landmarksLevel)) {
+    Str_Copy(landmarksLevel, level, sizeof(landmarksLevel));
+    numLandmarks = 0;
 
-    if (Str_Compare(cgi.EntityValue(def, "classname")->string, "info_landmark")) {
-      continue;
+    for (int32_t i = 0; i < bsp->numEntities && numLandmarks < CG_MAX_PLACES; i++) {
+      const Entity *def = bsp->entities[i];
+
+      if (Str_Compare(cgi.EntityValue(def, "classname")->string, "info_landmark")) {
+        continue;
+      }
+
+      const char *name = cgi.EntityValue(def, "name")->string;
+      if (!*name) {
+        continue;
+      }
+
+      CGameMarker *landmark = &landmarks[numLandmarks++];
+      *landmark = (CGameMarker) { .kind = CG_MARKER_PLACE, .center = cgi.EntityValue(def, "origin")->vec3 };
+      Str_Copy(landmark->name, name, sizeof(landmark->name));
     }
+  }
 
-    const char *name = cgi.EntityValue(def, "name")->string;
-    if (!*name) {
-      continue;
-    }
-
-    CGameMarker *place = &places[count++];
-    *place = (CGameMarker) { .kind = CG_MARKER_PLACE };
-    Str_Copy(place->name, name, sizeof(place->name));
-    place->center = cgi.EntityValue(def, "origin")->vec3;
+  for (int32_t i = 0; i < numLandmarks && count < max; i++) {
+    places[count++] = landmarks[i];
   }
 
   return count;
-}
-
-/**
- * @brief Finds the places of the level, for the markers, once it is loaded, as the chart's view does.
- */
-static void MarkersView_findPlaces(MarkersView *self) {
-
-  const CollisionBsp *bsp = cgi.Bsp();
-  const char *level = cgi.ConfigString(CS_BSP);
-
-  if (!bsp || !bsp->numEntities || !*level || !Str_Compare(level, self->level)) {
-    return;
-  }
-
-  Str_Copy(self->level, level, sizeof(self->level));
-  self->numPlaces = Cg_FindPlaces(self->places, CG_MAX_PLACES);
 }
 
 /**
@@ -5691,10 +5663,8 @@ static void MarkersView_updateBindings(View *self, ident data) {
   int32_t count = 0;
 
   if (show) {
-    MarkersView_findPlaces(this);
-
-    memcpy(markers, this->places, this->numPlaces * sizeof(CGameMarker));
-    count = Cg_FindThings((const ClientFrame *) data, markers, this->numPlaces, false);
+    count = Cg_FindPlaces(markers, CG_MAX_PLACES);
+    count = Cg_FindThings((const ClientFrame *) data, markers, count, false);
   }
 
   // the screen, whose middle the bearings are from, and within its padding, where a marker stands
@@ -5888,8 +5858,8 @@ Class *_ChartView(void);
  * has no chart, or the server forbids it.
  *
  * On the spawn menu, configured in JSON as `fullscreen`, it fills its bounds, and the pointer drags it and
- * its wheel zooms it. In team play, it offers the places to spawn at, the sides' aerodromes and their
- * groups of air starts, which the pointer chooses, and which choose the pilot's side. Where the level has
+ * its wheel zooms it. In team play, it offers the places to spawn at, the sides' aerodromes, on the ground
+ * and aloft, which the pointer chooses, and which choose the pilot's side. Where the level has
  * no chart, or the server forbids it, it is a blank sheet, of the level's extent, on which the places to
  * spawn at stand alone.
  * @extends View
@@ -5921,12 +5891,6 @@ typedef struct {
   float bounds[4];
 
   /**
-   * @brief The level's places.
-   */
-  CGameMarker places[CG_MAX_PLACES];
-  int32_t numPlaces;
-
-  /**
    * @brief The world point at the middle of the sheet, the range of its height, in metres, the widest
    * range at which the chart still fills the sheet, and its scale, in points to a metre, as it was last
    * drawn; and whether the pointer is pressed on it, and how far it has moved since, in points.
@@ -5939,9 +5903,9 @@ typedef struct {
    * @brief The places to spawn at, on the spawn menu, as they were last drawn, by their icons and their
    * labels, which the pointer chooses among.
    */
-  const CGameSpawnPlace *spawnPlaces[CG_MAX_SPAWN_PLACES];
-  View *spawnIcons[CG_MAX_SPAWN_PLACES];
-  View *spawnLabels[CG_MAX_SPAWN_PLACES];
+  const CGameSpawnPlace *spawnPlaces[MAX_AERODROMES];
+  View *spawnIcons[MAX_AERODROMES];
+  View *spawnLabels[MAX_AERODROMES];
   int32_t numSpawnPlaces;
 
   /**
@@ -5977,11 +5941,8 @@ static void ChartView_load(ChartView *self) {
 
   Str_Copy(self->level, level, sizeof(self->level));
   self->loaded = false;
-  self->numPlaces = 0;
 
   $(self->chart, setImage, NULL);
-
-  self->numPlaces = Cg_FindPlaces(self->places, CG_MAX_PLACES);
 
   // the world rectangle the chart spans, which the map's build writes into its worldspawn; or for a level
   // with none, its extent, for the blank sheet of the spawn menu
@@ -6131,7 +6092,7 @@ static const CGameSpawnPlace *ChartView_aerodrome(const char *name) {
   const CGameSpawnPlace *places = Cg_SpawnPlaces(&count);
 
   for (int32_t i = 0; i < count; i++) {
-    if (!places[i].air && !Str_Compare(places[i].name, name)) {
+    if (!places[i].air && places[i].spawns && !Str_Compare(places[i].name, name)) {
       return &places[i];
     }
   }
@@ -6144,7 +6105,7 @@ static const CGameSpawnPlace *ChartView_aerodrome(const char *name) {
  */
 static void ChartView_offer(ChartView *self, const CGameSpawnPlace *place, ImageView *icon, Label *label) {
 
-  if (self->numSpawnPlaces < CG_MAX_SPAWN_PLACES) {
+  if (self->numSpawnPlaces < MAX_AERODROMES) {
     self->spawnPlaces[self->numSpawnPlaces] = place;
     self->spawnIcons[self->numSpawnPlaces] = (View *) icon;
     self->spawnLabels[self->numSpawnPlaces] = (View *) label;
@@ -6320,8 +6281,7 @@ static void ChartView_render(View *self, Renderer *renderer) {
   // what is on it: the places, and the balloons and the aircraft, the player's own always; and on the
   // spawn menu, in team play, the places to spawn at, which the pointer chooses among
   CGameMarker markers[CG_MAX_MARKERS];
-  memcpy(markers, this->places, this->numPlaces * sizeof(CGameMarker));
-  const int32_t count = Cg_FindThings(&cgi.client->frame, markers, this->numPlaces, true);
+  const int32_t count = Cg_FindThings(&cgi.client->frame, markers, Cg_FindPlaces(markers, CG_MAX_PLACES), true);
 
   const bool things = charted && (cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_ICONS);
   const SDL_Color white = Colors.White;
@@ -6393,14 +6353,14 @@ static void ChartView_render(View *self, Renderer *renderer) {
     }
   }
 
-  // the sides' groups of air starts, each a vic of aircraft in the color of friend or foe, and labelled
+  // the sides' aerodromes aloft, each a vic of aircraft in the color of friend or foe, and labelled
   if (offers) {
     int32_t numPlaces;
     const CGameSpawnPlace *places = Cg_SpawnPlaces(&numPlaces);
 
     for (int32_t i = 0; i < numPlaces; i++) {
       const CGameSpawnPlace *place = &places[i];
-      if (!place->air) {
+      if (!place->air || !place->spawns) {
         continue;
       }
 
@@ -6847,7 +6807,7 @@ void Cg_Module_Init(void) {
 
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
-  cgi.AddCvar("spawn", "any", CVAR_USER_INFO | CVAR_ARCHIVE, "Where to spawn in team play, which the spawn menu's chart chooses: the name of one of your side's aerodromes, to start on its field; air x y, to start in the group of air starts about that point; air, to start in any; or any, anywhere your side spawns.");
+  cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your side: a field, to start on it, or one aloft, to start in the air. none until you choose.");
   cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
 

@@ -649,6 +649,12 @@ int32_t Pm_NumAircraft(void);
 bool Pm_AircraftAllowed(int32_t index, int32_t team);
 
 /**
+ * @return True if an aerodrome that keeps `kept`, the names of its aircraft separated by spaces, keeps
+ * the aircraft: one it names, or any, for an aerodrome that names none.
+ */
+bool Pm_AircraftKept(const char *kept, int32_t index);
+
+/**
  * @return The controls that the command carries.
  */
 PMoveControls Pm_Controls(const PMoveCmd *cmd);

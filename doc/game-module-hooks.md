@@ -305,7 +305,7 @@ have produced a module that did not compile.
 | `ClientDidChat` | `g_cmd.c` | — |
 | `WriteStats` | `g_client_stats.c` | race |
 | `WriteScore` | `g_client_stats.c` | race |
-| `LevelWillSpawn` | `g_entity.c` | race |
+| `LevelWillSpawn` | `g_entity.c` | race, aces |
 | `InitEntity` | `g_entity.c` | race |
 | `AllowNextMap` | `g_rules.c` | — |
 | `PrepareVote` | `g_vote.c` | — |

@@ -129,6 +129,22 @@ typedef enum {
 #define CS_WIND      (CS_CORPSES + MAX_CORPSES) // the wind: speed, direction, gust and turbulence (Pm_SetWind)
 
 /**
+ * @brief The most aerodromes a level has, each a `func_aerodrome`, published in `CS_AERODROMES`.
+ */
+#define MAX_AERODROMES 16
+
+/**
+ * @brief The aerodromes, MAX_AERODROMES wide, each an info string: its `name`, which the `spawn`
+ * setting chooses it by; its `team`, the id of the side whose it is, or `TEAM_NONE`; `air`, 1 for
+ * one aloft, whose pilots start in the air; its `entity`, the number of the brush entity that bounds
+ * it; its `spawns`, the number of its spawn points; and its `aircraft`, the names of those it keeps,
+ * separated by spaces, which with none is every aircraft of its side's.
+ */
+#define CS_AERODROMES (CS_WIND + 1)
+
+static_assert(CS_AERODROMES + MAX_AERODROMES <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+
+/**
  * @brief Player state statistics (inventory, score, etc).
  */
 typedef enum {

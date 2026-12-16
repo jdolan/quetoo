@@ -1796,6 +1796,28 @@ bool Pm_AircraftAllowed(int32_t index, int32_t team) {
 /**
  * @see bg_flight.h
  */
+bool Pm_AircraftKept(const char *kept, int32_t index) {
+
+  if (!kept || !*kept) {
+    return true;
+  }
+
+  const char *name = Pm_Aircraft(index)->name;
+  const size_t length = strlen(name);
+
+  // the name, whole, among the names separated by spaces
+  for (const char *s = kept; (s = Str_Find(s, name)); s += length) {
+    if ((s == kept || s[-1] == ' ') && (s[length] == '\0' || s[length] == ' ')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @see bg_flight.h
+ */
 int32_t Pm_NumAircraft(void) {
 
 

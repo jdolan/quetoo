@@ -34,53 +34,61 @@
  */
 
 /**
- * @brief The most places that the chart offers to spawn at.
- */
-#define CG_MAX_SPAWN_PLACES 32
-
-/**
- * @brief A place that a pilot may choose to spawn at, in team play: an aerodrome, or a group of the air
- * starts, the spawn points of a side's that stand on no field, which the chart offers on the menu.
+ * @brief A place that a pilot may choose to spawn at: an aerodrome, a field, or one aloft, where they
+ * start in the air, as the server publishes it in `CS_AERODROMES`, and the chart offers it.
  */
 typedef struct {
 
   /**
-   * @brief The `spawn` setting that chooses it: the aerodrome's name, or for a group of air starts,
-   * `air <x> <y>`, its middle, about which the server finds its spawn points.
-   */
-  char spawn[MAX_QPATH];
-
-  /**
-   * @brief What the chart labels it, and what the menu titles it once it is chosen.
+   * @brief Its name, which the chart labels it, and the `spawn` setting chooses it by.
    */
   char name[MAX_QPATH];
+
+  /**
+   * @brief What the menu titles it once it is chosen: its name, and for one aloft, its altitude.
+   */
   char title[MAX_QPATH];
 
   /**
-   * @brief Its middle, in the world.
+   * @brief The middle of its brush, in the world, which bounds its field, or its place aloft.
    */
   Vec3 center;
 
   /**
-   * @brief The team whose place it is.
+   * @brief The team whose place it is, or `TEAM_NONE` for one of no side's.
    */
   int32_t team;
 
   /**
-   * @brief True for a group of air starts, false for an aerodrome.
+   * @brief True for one aloft, false for a field.
    */
   bool air;
+
+  /**
+   * @brief The number of its spawn points: one with none is offered to no one.
+   */
+  int32_t spawns;
+
+  /**
+   * @brief The names of the aircraft it keeps, separated by spaces, or empty for all of its side's.
+   */
+  char aircraft[MAX_INFO_STRING_VALUE];
 } CGameSpawnPlace;
 
 /**
- * @return The places of the level that a pilot may choose to spawn at, and their count, which are
- * found once for each level.
+ * @return The level's aerodromes, which a pilot may choose to spawn at, and their count, as the server
+ * publishes them; read again once they change, or the level does.
  */
 const CGameSpawnPlace *Cg_SpawnPlaces(int32_t *count);
 
 /**
- * @return The place the pilot has chosen to spawn at, by their `spawn` setting, if it is one of the
- * side their `team` setting names, or `NULL`.
+ * @brief Reads the aerodromes again, as a configstring of theirs changes.
+ */
+void Cg_SpawnPlacesChanged(void);
+
+/**
+ * @return The place the pilot has chosen to spawn at, by their `spawn` setting, if it has spawn points
+ * and is of the side their `team` setting names, or of none; or `NULL`.
  */
 const CGameSpawnPlace *Cg_ChosenSpawnPlace(void);
 
@@ -158,10 +166,11 @@ struct RespawnViewController {
   Button *menu;
 
   /**
-   * @brief The `team` setting that the aircraft were last offered for, which offers them anew as it
-   * changes, as the pilot chooses a place of the other side's.
+   * @brief The `team` and `spawn` settings that the aircraft were last offered for, which offers them
+   * anew as either changes, as the pilot chooses another place, which keeps its own aircraft.
    */
   char offeredTeam[MAX_QPATH];
+  char offeredSpawn[MAX_QPATH];
 
   /**
    * @brief True once the pilot has asked to spawn.

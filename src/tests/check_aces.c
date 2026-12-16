@@ -5135,6 +5135,26 @@ START_TEST(check_Aces_AircraftAllowed) {
 } END_TEST
 
 /**
+ * @brief An aerodrome keeps the aircraft it names, each by its whole name, or every one, naming none.
+ */
+START_TEST(check_Aces_AircraftKept) {
+
+  const int32_t d7 = Pm_AircraftIndex("fokker-d7"), d7f = Pm_AircraftIndex("fokker-d7f");
+  const int32_t dr1 = Pm_AircraftIndex("fokker-dr1");
+
+  ck_assert(Pm_AircraftKept(NULL, d7));
+  ck_assert(Pm_AircraftKept("", d7));
+
+  ck_assert(Pm_AircraftKept("fokker-d7", d7));
+  ck_assert(!Pm_AircraftKept("fokker-d7", d7f));
+  ck_assert(!Pm_AircraftKept("fokker-d7f", d7));
+  ck_assert(Pm_AircraftKept("fokker-d7f fokker-d7", d7));
+  ck_assert(Pm_AircraftKept("fokker-d7 fokker-d7f", d7f));
+  ck_assert(Pm_AircraftKept("pfalz-d3 fokker-dr1 albatros-d5", dr1));
+  ck_assert(!Pm_AircraftKept("pfalz-d3 albatros-d5", dr1));
+} END_TEST
+
+/**
  * @brief An aircraft in level flight at cruise, trimmed and settled: at a good speed, with its
  * altitude held for a few seconds, which is where the step responses begin.
  */
@@ -5553,6 +5573,7 @@ int32_t main(int32_t argc, char **argv) {
 
 
   tcase_add_test(tcase, check_Aces_AircraftAllowed);
+  tcase_add_test(tcase, check_Aces_AircraftKept);
   tcase_add_test(tcase, check_Aces_AircraftModel);
   tcase_add_test(tcase, check_Aces_EngineOverspeeds);
   tcase_add_test(tcase, check_Aces_MaxSpeed);

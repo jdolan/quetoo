@@ -69,54 +69,6 @@ static char chosenSkins[MAX_TEAMS + 1][MAX_QPATH];
 static char chosenLiveries[MAX_RESPAWN_AIRCRAFT][MAX_QPATH];
 
 /**
- * @return The team whose aerodrome the field is, by the team spawn points that stand on it, as the
- * server finds them, or `TEAM_NONE`.
- */
-static int32_t aerodromeTeam(const Box3 field) {
-
-  const CollisionBsp *bsp = cgi.Bsp();
-
-  for (int32_t i = 0; i < bsp->numEntities; i++) {
-    const Entity *def = bsp->entities[i];
-    const char *classname = cgi.EntityValue(def, "classname")->string;
-
-    int32_t team;
-    if (!Str_Compare(classname, "info_player_team1")) {
-      team = TEAM_RED;
-    } else if (!Str_Compare(classname, "info_player_team2")) {
-      team = TEAM_BLUE;
-    } else {
-      continue;
-    }
-
-    const Entity *origin = cgi.EntityValue(def, "origin");
-    if ((origin->parsed & ENTITY_VEC3) && Box3_ContainsPoint(field, origin->vec3)) {
-      return team;
-    }
-  }
-
-  return TEAM_NONE;
-}
-
-/**
- * @return The team whose aerodrome the field is: the one its class names, `func_aerodrome_team1` or
- * `func_aerodrome_team2`, or for a `func_aerodrome`, which names none, the one whose spawn points stand
- * on it, which is `TEAM_NONE` for a field with none.
- */
-static int32_t fieldTeam(const char *classname, const Box3 field) {
-
-  const size_t length = strlen(classname);
-  if (length > 6 && !Str_Compare(classname + length - 6, "_team1")) {
-    return TEAM_RED;
-  }
-  if (length > 6 && !Str_Compare(classname + length - 6, "_team2")) {
-    return TEAM_BLUE;
-  }
-
-  return aerodromeTeam(field);
-}
-
-/**
  * @return The team the `team` setting names, as the server finds it, by its name, which outside team
  * play is none; and whether a side is chosen, which outside team play it need not be.
  */
@@ -137,192 +89,89 @@ static int32_t requestedTeam(const char *name, bool *chosen) {
 #pragma mark - Spawn places
 
 /**
- * @brief How near, in metres, an air start must stand to the middle of a group of its side's to join
- * it. The server finds a group's air starts about its middle, within G_AIR_START_REACH.
+ * @brief The level's aerodromes, as the server publishes them, and the level they were read for, which
+ * are read again once they change, or the level does.
  */
-#define CG_AIR_START_GROUP 1000.f
-
-/**
- * @brief The places of the level to spawn at, as they were found for it, by its BSP's name and its
- * count of entities, as a level is loaded once both are known.
- */
-static CGameSpawnPlace spawnPlaces[CG_MAX_SPAWN_PLACES];
+static CGameSpawnPlace spawnPlaces[MAX_AERODROMES];
 static int32_t numSpawnPlaces;
 static char spawnPlacesLevel[MAX_QPATH];
-static int32_t spawnPlacesEntities;
+static bool spawnPlacesRead;
 
 /**
- * @return True if the point stands on one of the level's aerodromes, as the server finds it.
+ * @return True with the middle of the aerodrome's brush, which bounds its field, or its place aloft:
+ * its entity's model, an inline model of the level's, whose collision bounds it is, as a trigger draws
+ * nothing. False until its entity's baseline is known.
  */
-static bool onAerodrome(const Vec3 point) {
+static bool aerodromeCenter(int32_t number, Vec3 *center) {
 
   const CollisionBsp *bsp = cgi.Bsp();
-
-  for (int32_t i = 1; i < bsp->numModels; i++) {
-    const CollisionModel *model = &bsp->models[i];
-    if (!model->entity) {
-      continue;
-    }
-
-    const char *classname = cgi.EntityValue(model->entity, "classname")->string;
-    if (!Str_CompareN(classname, "func_aerodrome", 14) && Box3_ContainsPoint(model->bounds, point)) {
-      return true;
-    }
+  if (!bsp || number <= 0 || number >= MAX_ENTITIES) {
+    return false;
   }
 
-  return false;
+  const int32_t model = cgi.client->entities[number].baseline.model1;
+  const char *name = cgi.ConfigString(CS_MODELS + model);
+  if (!model || *name != '*') {
+    return false;
+  }
+
+  const int32_t index = (int32_t) strtol(name + 1, NULL, 10);
+  if (index <= 0 || index >= bsp->numModels) {
+    return false;
+  }
+
+  *center = Box3_Center(bsp->models[index].bounds);
+  return true;
 }
 
 /**
- * @return The name of the landmark nearest the point, across the ground, or `NULL` for a level with none.
+ * @brief Reads the aerodromes that the server publishes, in `CS_AERODROMES`.
+ * @return True once each is read, which it is once its entity is known.
  */
-static const char *nearestLandmark(const Vec3 point) {
+static bool readSpawnPlaces(void) {
 
-  const CollisionBsp *bsp = cgi.Bsp();
-
-  const char *nearest = NULL;
-  float least = FLT_MAX;
-
-  for (int32_t i = 0; i < bsp->numEntities; i++) {
-    const Entity *def = bsp->entities[i];
-    if (Str_Compare(cgi.EntityValue(def, "classname")->string, "info_landmark")) {
-      continue;
-    }
-
-    const char *name = cgi.EntityValue(def, "name")->string;
-    const Entity *origin = cgi.EntityValue(def, "origin");
-    if (!*name || !(origin->parsed & ENTITY_VEC3)) {
-      continue;
-    }
-
-    const float distance = hypotf(origin->vec3.x - point.x, origin->vec3.y - point.y);
-    if (distance < least) {
-      least = distance;
-      nearest = name;
-    }
-  }
-
-  return nearest;
-}
-
-/**
- * @return The next place to spawn at, cleared, or `NULL` with no room for one.
- */
-static CGameSpawnPlace *addSpawnPlace(void) {
-
-  if (numSpawnPlaces == CG_MAX_SPAWN_PLACES) {
-    Cg_Warn("More than %d places to spawn at; the rest are not offered\n", CG_MAX_SPAWN_PLACES);
-    return NULL;
-  }
-
-  CGameSpawnPlace *place = &spawnPlaces[numSpawnPlaces++];
-  memset(place, 0, sizeof(*place));
-
-  return place;
-}
-
-/**
- * @brief Finds the level's places to spawn at: each aerodrome of a side's, by its name, and each group
- * of a side's air starts, by its middle, titled for the landmark nearest it and for its altitude.
- */
-static void findSpawnPlaces(void) {
-
-  const CollisionBsp *bsp = cgi.Bsp();
-
+  bool read = true;
   numSpawnPlaces = 0;
 
-  for (int32_t i = 1; i < bsp->numModels; i++) {
-    const CollisionModel *model = &bsp->models[i];
-    if (!model->entity) {
+  for (int32_t i = 0; i < MAX_AERODROMES; i++) {
+    const char *info = cgi.ConfigString(CS_AERODROMES + i);
+    if (!*info) {
       continue;
     }
 
-    const char *classname = cgi.EntityValue(model->entity, "classname")->string;
-    if (Str_CompareN(classname, "func_aerodrome", 14)) {
+    CGameSpawnPlace *place = &spawnPlaces[numSpawnPlaces];
+    memset(place, 0, sizeof(*place));
+
+    char value[MAX_INFO_STRING_VALUE];
+
+    InfoString_Get(info, "name", place->name, sizeof(place->name));
+    InfoString_Get(info, "aircraft", place->aircraft, sizeof(place->aircraft));
+
+    InfoString_Get(info, "team", value, sizeof(value));
+    place->team = *value ? (int32_t) strtol(value, NULL, 10) : TEAM_NONE;
+
+    InfoString_Get(info, "air", value, sizeof(value));
+    place->air = strtol(value, NULL, 10) != 0;
+
+    InfoString_Get(info, "spawns", value, sizeof(value));
+    place->spawns = (int32_t) strtol(value, NULL, 10);
+
+    InfoString_Get(info, "entity", value, sizeof(value));
+    if (!aerodromeCenter((int32_t) strtol(value, NULL, 10), &place->center)) {
+      read = false;
       continue;
     }
 
-    const char *name = cgi.EntityValue(model->entity, "name")->string;
-    const int32_t team = fieldTeam(classname, model->bounds);
-    if (!*name || team == TEAM_NONE) {
-      continue;
-    }
-
-    CGameSpawnPlace *place = addSpawnPlace();
-    if (!place) {
-      return;
-    }
-
-    Str_Copy(place->spawn, name, sizeof(place->spawn));
-    Str_Copy(place->name, name, sizeof(place->name));
-    Str_Copy(place->title, name, sizeof(place->title));
-    place->center = Box3_Center(model->bounds);
-    place->team = team;
-  }
-
-  // the air starts, grouped by side, and by where they stand, each group about its middle
-  const int32_t first = numSpawnPlaces;
-  int32_t members[CG_MAX_SPAWN_PLACES] = { 0 };
-
-  for (int32_t i = 0; i < bsp->numEntities; i++) {
-    const Entity *def = bsp->entities[i];
-    const char *classname = cgi.EntityValue(def, "classname")->string;
-
-    int32_t team;
-    if (!Str_Compare(classname, "info_player_team1")) {
-      team = TEAM_RED;
-    } else if (!Str_Compare(classname, "info_player_team2")) {
-      team = TEAM_BLUE;
+    if (place->air) {
+      Str_Format(place->title, sizeof(place->title), "%s, %d m", place->name, (int32_t) roundf(place->center.z));
     } else {
-      continue;
+      Str_Copy(place->title, place->name, sizeof(place->title));
     }
 
-    const Entity *origin = cgi.EntityValue(def, "origin");
-    if (!(origin->parsed & ENTITY_VEC3) || onAerodrome(origin->vec3)) {
-      continue;
-    }
-
-    const Vec3 point = origin->vec3;
-
-    CGameSpawnPlace *group = NULL;
-    for (int32_t j = first; j < numSpawnPlaces && !group; j++) {
-      const Vec3 center = spawnPlaces[j].center;
-      if (spawnPlaces[j].team == team && hypotf(center.x - point.x, center.y - point.y) < CG_AIR_START_GROUP) {
-        group = &spawnPlaces[j];
-      }
-    }
-
-    if (!group) {
-      group = addSpawnPlace();
-      if (!group) {
-        break;
-      }
-
-      group->team = team;
-      group->air = true;
-    }
-
-    // the middle of the group, as each of its air starts joins it
-    const int32_t count = ++members[group - spawnPlaces];
-    group->center = Vec3_Add(group->center, Vec3_Scale(Vec3_Subtract(point, group->center), 1.f / count));
+    numSpawnPlaces++;
   }
 
-  for (int32_t j = first; j < numSpawnPlaces; j++) {
-    CGameSpawnPlace *group = &spawnPlaces[j];
-
-    const int32_t x = (int32_t) roundf(group->center.x), y = (int32_t) roundf(group->center.y);
-    const int32_t altitude = (int32_t) roundf(group->center.z);
-
-    Str_Format(group->spawn, sizeof(group->spawn), "air %d %d", x, y);
-    Str_Copy(group->name, "Air start", sizeof(group->name));
-
-    const char *landmark = nearestLandmark(group->center);
-    if (landmark) {
-      Str_Format(group->title, sizeof(group->title), "Air start near %s, %d m", landmark, altitude);
-    } else {
-      Str_Format(group->title, sizeof(group->title), "Air start, %d m", altitude);
-    }
-  }
+  return read;
 }
 
 /**
@@ -330,24 +179,25 @@ static void findSpawnPlaces(void) {
  */
 const CGameSpawnPlace *Cg_SpawnPlaces(int32_t *count) {
 
-  // a level is loaded once its entities are, and its name is known
-  const CollisionBsp *bsp = cgi.Bsp();
   const char *level = cgi.ConfigString(CS_BSP);
-
-  if (!bsp || !bsp->numEntities || !*level) {
-    *count = 0;
-    return spawnPlaces;
+  if (Str_Compare(level, spawnPlacesLevel)) {
+    Str_Copy(spawnPlacesLevel, level, sizeof(spawnPlacesLevel));
+    spawnPlacesRead = false;
   }
 
-  if (Str_Compare(level, spawnPlacesLevel) || bsp->numEntities != spawnPlacesEntities) {
-    Str_Copy(spawnPlacesLevel, level, sizeof(spawnPlacesLevel));
-    spawnPlacesEntities = bsp->numEntities;
-
-    findSpawnPlaces();
+  if (!spawnPlacesRead) {
+    spawnPlacesRead = readSpawnPlaces();
   }
 
   *count = numSpawnPlaces;
   return spawnPlaces;
+}
+
+/**
+ * @fn void Cg_SpawnPlacesChanged(void)
+ */
+void Cg_SpawnPlacesChanged(void) {
+  spawnPlacesRead = false;
 }
 
 /**
@@ -363,8 +213,9 @@ const CGameSpawnPlace *Cg_ChosenSpawnPlace(void) {
   const CGameSpawnPlace *places = Cg_SpawnPlaces(&count);
 
   for (int32_t i = 0; i < count; i++) {
-    if (places[i].team == team && !Str_CaseCompare(places[i].spawn, spawn)) {
-      return &places[i];
+    const CGameSpawnPlace *place = &places[i];
+    if (place->spawns && (place->team == TEAM_NONE || place->team == team) && !Str_CaseCompare(place->name, spawn)) {
+      return place;
     }
   }
 
@@ -386,7 +237,7 @@ void Cg_ChooseSpawnPlace(const CGameSpawnPlace *place) {
     }
   }
 
-  cgi.SetCvarString("spawn", place->spawn);
+  cgi.SetCvarString("spawn", place->name);
 }
 
 #pragma mark - Aircraft
@@ -399,10 +250,10 @@ static int compareTitles(const void *a, const void *b) {
 }
 
 /**
- * @brief Offers the aircraft the side flew, by their titles, each by its index. Until a side is
- * chosen, none.
+ * @brief Offers the aircraft the side flew that the place keeps, by their titles, each by its index.
+ * Until a side is chosen, none; outside team play, with no place chosen, every one.
  */
-static void reloadAircraft(RespawnViewController *self, int32_t team, bool chosen) {
+static void reloadAircraft(RespawnViewController *self, int32_t team, bool chosen, const CGameSpawnPlace *place) {
 
   $(self->aircraft, removeAllOptions);
 
@@ -416,7 +267,7 @@ static void reloadAircraft(RespawnViewController *self, int32_t team, bool chose
 
   int32_t offered[MAX_RESPAWN_AIRCRAFT], count = 0;
   for (int32_t i = 0; i < Mini(Pm_NumAircraft(), MAX_RESPAWN_AIRCRAFT); i++) {
-    if (Pm_AircraftAllowed(i, team)) {
+    if (Pm_AircraftAllowed(i, team) && Pm_AircraftKept(place ? place->aircraft : NULL, i)) {
       offered[count++] = i;
     }
   }
@@ -609,9 +460,9 @@ static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
 }
 
 /**
- * @brief Offers the aircraft of the side the `team` setting names: the one of the pilot's skin, if the
- * side flies it, or else the one they last chose for it, or else its first. The aircraft chosen offers
- * its liveries.
+ * @brief Offers the aircraft of the side the `team` setting names that the place the `spawn` setting
+ * names keeps: the one of the pilot's skin, if it is offered, or else the one they last chose for the
+ * side, or else the first. The aircraft chosen offers its liveries.
  */
 static void reloadForTeam(RespawnViewController *self, const char *name) {
 
@@ -620,8 +471,9 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
   const int32_t slot = team + 1;
 
   Str_Copy(self->offeredTeam, name, sizeof(self->offeredTeam));
+  Str_Copy(self->offeredSpawn, cgi.GetCvar("spawn")->string, sizeof(self->offeredSpawn));
 
-  reloadAircraft(self, team, chosen);
+  reloadAircraft(self, team, chosen, Cg_ChosenSpawnPlace());
 
   // the aircraft of the pilot's skin, or the side's last choice, as the pilot's skin may be of the
   // other side's, with its liveries
@@ -779,9 +631,10 @@ static void viewWillAppear(ViewController *self) {
  */
 static void update(RespawnViewController *self) {
 
-  // the aircraft of the side the pilot asks for, which changes as they choose a place of the other's
+  // the aircraft of the side the pilot asks for that the place they choose keeps, which change as they
+  // choose another place, of either side's
   const char *team = cgi.GetCvar("team")->string;
-  if (Str_Compare(team, self->offeredTeam)) {
+  if (Str_Compare(team, self->offeredTeam) || Str_Compare(cgi.GetCvar("spawn")->string, self->offeredSpawn)) {
     reloadForTeam(self, team);
   }
 

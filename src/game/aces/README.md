@@ -136,7 +136,7 @@ forward, left and up (default `0 0 0`).
 
 | Cvar | Default | Does |
 |---|---|---|
-| `spawn` | `any` | Where to spawn in team play, which you choose on the spawn menu's chart: the name of one of your side's aerodromes; `air <x> <y>`, a group of air starts by its middle; `air`, any of them; or `any`. A user info setting |
+| `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your side: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
 | `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
 | `bombs` | `-1` | The bombs to spawn with, or `-1` for as many as the aircraft carries. The server clamps it to what the aircraft carries. A user info setting |
 | `cg_vegetationDensity` | `1` | The density of trees and plants, as a multiple of the map's; `0` for none |
@@ -207,7 +207,11 @@ environment. In the order the Makefile runs them:
 6. `grassfu` makes the grass models from a pack of grass cards.
 7. `quemap` compiles the `.map` into a BSP.
 
-The entities map holds the spawn points, the sun, the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the Entente and `func_aerodrome_team2` for the Central Powers), the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither side) and the plants:
+The entities map holds the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the Entente and
+`func_aerodrome_team2` for the Central Powers), each a trigger brush with a unique `name`, a
+`targetname`, and optionally the `aircraft` it keeps, by name; one whose brush bounds nothing solid is
+aloft, and its pilots start in the air. Its spawn points, `info_aircraft_spawn`, each target it; a
+spawn point that targets no aerodrome is dropped. The map also holds the sun, the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither side) and the plants:
 a `misc_vegetation` for each species of tree, scattered by the client game as the level loads from
 the terrain map beside it, and a `misc_grass`, which grows grass around the camera where the mask
 says.
