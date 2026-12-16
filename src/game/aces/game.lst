@@ -12,7 +12,7 @@
 
 {
 	name "Aces"
-	description "WW1 air combat, at the scale of the real world: a unit is a metre.\nA prototype: fly the test map in noClip to judge the scale."
+	description "WW1 air combat, at the scale of the real world: a unit is a metre."
 	gameplay "team_deathmatch"
 	maps "aces"
 }

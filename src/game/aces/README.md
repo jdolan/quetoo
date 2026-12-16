@@ -137,6 +137,8 @@ forward, left and up (default `0 0 0`).
 | Cvar | Default | Does |
 |---|---|---|
 | `spawn` | `any` | Where to spawn in team play, which you choose on the spawn menu's chart: the name of one of your side's aerodromes; `air <x> <y>`, a group of air starts by its middle; `air`, any of them; or `any`. A user info setting |
+| `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
+| `bombs` | `-1` | The bombs to spawn with, or `-1` for as many as the aircraft carries. The server clamps it to what the aircraft carries. A user info setting |
 | `cg_vegetationDensity` | `1` | The density of trees and plants, as a multiple of the map's; `0` for none |
 | `cg_grassDensity` | `1` | The density of grass, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `4` |
 | `cg_thirdPerson` | `0` | The chase camera |

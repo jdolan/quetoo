@@ -200,7 +200,8 @@ typedef enum {
   STAT_MASS,
 
   /**
-   * @brief The realism settings that the server allows this client, one bit each, as `GameRealism`.
+   * @brief The realism settings that the server allows, one bit each, as `GameRealism`: the same for
+   * every client.
    */
   STAT_REALISM,
 

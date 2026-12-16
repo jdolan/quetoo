@@ -273,6 +273,7 @@ have produced a module that did not compile.
 | `ResolveInventoryItem` | `g_item.c` | ctf, techs |
 | `TossInventory` | `g_item.c` | ctf, techs, hook, race |
 | `ModifyDamage` | `g_combat.c` | techs, race |
+| `LocateDamage` | `g_combat.c` | aces |
 | `CheckCvars` | `g_rules.c` | ctf, techs, hook |
 | `CheckWinner` | `g_rules.c` | ctf |
 | `FormatGameName` | `g_rules.c` | ctf |
@@ -312,6 +313,8 @@ have produced a module that did not compile.
 | `AllowHook` | `g_hook.c` | race |
 | `FrameWillBegin` | `g_main.c` | — |
 | `FrameDidEnd` | `g_client_view.c` | vote, race |
+| `ClientWorldAngles` | `g_client_view.c` | aces |
+| `Ai_PrepareCommand` | `g_ai_main.c` | aces |
 
 The tail of each chain lives beside the code that calls it, never in a catch-all:
 `g_module.c` was deleted once its last default moved out, because a file that
@@ -370,6 +373,8 @@ and make the block additive instead.
 | `ClipEntity` | `cg_predict.c` | race |
 | `UsePrediction` | `cg_predict.c` | — |
 | `Move` | `cg_input.c` | — |
+| `EncodeButtons` | `cg_input.c` | aces |
+| `Look` | `cg_input.c` | aces |
 | `MoveCommandWillRun` | `cg_predict.c` | — |
 | `MoveCommandDidRun` | `cg_predict.c` | — |
 | `PredictionDidComplete` | `cg_predict.c` | — |
@@ -378,9 +383,13 @@ and make the block additive instead.
 | `StateDidClear` | `cg_main.c` | — |
 | `MediaDidLoad` | `cg_media.c` | race |
 | `MainMenuDidLoad` | `cg_ui.c` | aces |
+| `ControlsViewController` | `cg_ui.c` | aces |
 | `SceneWillPopulate` | `cg_main.c` | — |
 | `SceneDidPopulate` | `cg_main.c` | — |
 | `ScreenDidUpdate` | `cg_main.c` | — |
+| `UpdateThirdPerson` | `cg_view.c` | aces |
+| `UpdateBob` | `cg_view.c` | aces |
+| `UpdateHeadPose` | `cg_view.c` | aces |
 | `AddEntity` | `cg_entity.c` | race |
 | `ClientInfo` | `cg_client.c` | race |
 | `EntityEffects` | `cg_entity_effect.c` | race |
