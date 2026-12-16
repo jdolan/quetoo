@@ -1280,7 +1280,7 @@ Vec3 Pm_Separation(const Vec3 origin, const Vec3 velocity, const Vec3 otherOrigi
 /**
  * @see bg_flight.h
  */
-void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle) {
+void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 wind, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle) {
 
   const Vec3 error = Vec3_Subtract(slot, s->origin);
   const float distance = Vec3_Length(error);
@@ -1317,10 +1317,11 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 
   *direction = dir;
 
-  // the throttle holds the speed the closing asks of it, never slower than it can fly, and saturates
-  // where the aircraft has no more to give
-  const float wantSpeed = Maxf(wantedSpeed, PM_FORM_SPEED_FLOOR * a->stallSpeed);
-  const float speedError = wantSpeed - Vec3_Length(s->velocity);
+  // the throttle holds the airspeed the closing asks of it, never slower than it can fly, and
+  // saturates where the aircraft has no more to give: into a wind, a slow leader's ground speed may be
+  // less than any airspeed the wingman can fly at, and a ground speed held above it never falls back
+  const float wantSpeed = Maxf(Vec3_Length(Vec3_Subtract(wanted, wind)), PM_FORM_SPEED_FLOOR * a->stallSpeed);
+  const float speedError = wantSpeed - Vec3_Length(Vec3_Subtract(s->velocity, wind));
 
   if (!f->trimmed) {
     f->trim = Clampf01(powf(wantSpeed / a->maxSpeed, 3.f));

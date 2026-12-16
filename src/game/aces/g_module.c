@@ -3329,7 +3329,7 @@ static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAirc
   Vec3 slot = Vec3_Fmaf(leader->entity->s.origin, -back, forward);
   slot = Vec3_Fmaf(slot, lateral, right);
 
-  Pm_FormationCourse(a, &cl->ps.pmState, slot, velocity, G_Ai_Avoid(cl), G_AI_DECISION_MILLIS / 1000.f,
+  Pm_FormationCourse(a, &cl->ps.pmState, slot, velocity, G_WindAt(cl->entity->s.origin), G_Ai_Avoid(cl), G_AI_DECISION_MILLIS / 1000.f,
                      &p->formation, &p->direction, &p->throttle);
 }
 

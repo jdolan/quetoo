@@ -729,8 +729,10 @@ Vec3 Pm_Separation(const Vec3 origin, const Vec3 velocity, const Vec3 otherOrigi
  * that an aircraft that is unstable if it is pushed hard is never asked to roll hard beside another.
  * Far from the slot, it turns toward it freely. `avoid`, from Pm_Separation, pushes it clear of
  * another aircraft. It runs every `dt` seconds.
+ * @details The course is over the ground, to be crabbed into the `wind` by Pm_CrabCourse; the throttle
+ * holds the airspeed that makes it good, since the wind carries leader and wingman alike.
  */
-void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle);
+void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 wind, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle);
 
 /**
  * @return The direction in which to point the guns of an aircraft at `origin`, moving at `velocity`,
