@@ -1958,6 +1958,103 @@ float Pm_AirDensity(float altitude) {
   return expf(-altitude / 9500.f);
 }
 
+static PMoveWind wind;
+static uint32_t windTime;
+
+/**
+ * @brief The exponent of the power law that grows the wind's speed with the height: open country.
+ */
+#define PM_WIND_EXPONENT .2f
+
+/**
+ * @brief The heights, in metres, between which the wind grows: below the floor the ground drags it
+ * no further, and above the ceiling it grows no more.
+ */
+#define PM_WIND_FLOOR 1.f
+#define PM_WIND_CEILING 300.f
+
+/**
+ * @brief The height, in metres, above which the low-level turbulence has died away, and below which
+ * the ground damps its vertical eddies.
+ */
+#define PM_WIND_TURBULENCE_HEIGHT 120.f
+#define PM_WIND_EDDY_HEIGHT 15.f
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_SetWind(const PMoveWind *w) {
+  wind = w ? *w : (PMoveWind) { 0 };
+}
+
+/**
+ * @see bg_flight.h
+ */
+const PMoveWind *Pm_GetWind(void) {
+  return &wind;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_SetWindTime(uint32_t time) {
+  windTime = time;
+}
+
+/**
+ * @brief A smooth oscillation in -1 to 1: three sines of unrelated periods, in seconds, which never
+ * repeat over a level.
+ */
+static double Pm_WindWave(double seconds, double phase, double period) {
+  return (sin(2. * M_PI * seconds / period + phase)
+        + sin(2. * M_PI * seconds / (period * 2.3) + 1.7 * phase + 1.)
+        + sin(2. * M_PI * seconds / (period * 0.37) + 2.9 * phase + 2.)) / 3.;
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_WindAt(const Vec3 origin, float height) {
+
+  if (wind.speed <= 0.f && wind.gust <= 0.f && wind.turbulence <= 0.f) {
+    return Vec3_Zero();
+  }
+
+  const float yaw = Radians(wind.direction);
+  const Vec3 dir = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+  const Vec3 side = MakeVec3(-dir.y, dir.x, 0.f);
+
+  const float profile = powf(Clampf(height, PM_WIND_FLOOR, PM_WIND_CEILING) / PM_WIND_REFERENCE_HEIGHT, PM_WIND_EXPONENT);
+  const double seconds = fmod(windTime * .001, 100000.);
+  const double carry = Maxf(wind.speed, 2.f);
+  const double t = seconds - Vec3_Dot(origin, dir) / carry;
+
+  // the gusts are fronts, which travel downwind with the mean flow
+  float speed = wind.speed * profile;
+  if (wind.gust > 0.f) {
+    speed += wind.gust * profile * (float) Pm_WindWave(t, 0., 7.);
+  }
+
+  Vec3 velocity = Vec3_Scale(dir, Maxf(0.f, speed));
+
+  // the eddies near the ground are quick and small, and die away with height; the ground damps
+  // those that rise and fall
+  if (wind.turbulence > 0.f && height < PM_WIND_TURBULENCE_HEIGHT) {
+    const float scale = wind.turbulence * (1.f - Clampf01(height / PM_WIND_TURBULENCE_HEIGHT));
+    const double x = origin.x, y = origin.y, z = origin.z;
+
+    const float a = (float) Pm_WindWave(t, .13 * x + .21 * y, 1.3);
+    const float b = (float) Pm_WindWave(t, .17 * y - .11 * z, 1.9);
+    const float c = (float) Pm_WindWave(t, .19 * z + .09 * x, 1.1);
+
+    velocity = Vec3_Fmaf(velocity, scale * a, dir);
+    velocity = Vec3_Fmaf(velocity, scale * b, side);
+    velocity.z += scale * c * .5f * Clampf01(height / PM_WIND_EDDY_HEIGHT);
+  }
+
+  return velocity;
+}
+
 /**
  * @see bg_flight.h
  */

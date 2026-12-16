@@ -336,6 +336,41 @@ static GameRealismSetting realismSettings[] = {
 #define NUM_REALISM_SETTINGS (sizeof(realismSettings) / sizeof(realismSettings[0]))
 
 /**
+ * @brief A setting of the level's wind. The level requests a value from its map list entry, else its
+ * worldspawn, else calm, and keeps it as `requested`, so that the cvar can be resolved again as it
+ * changes; see `G_PublishWind`.
+ */
+typedef struct {
+  const char *name;
+  const char *key;
+  const char *help;
+  Cvar *cvar;
+  float requested;
+  float value;
+} GameWindSetting;
+
+enum { WIND_SPEED, WIND_DIRECTION, WIND_GUST, WIND_TURBULENCE, NUM_WIND_SETTINGS };
+
+static GameWindSetting windSettings[NUM_WIND_SETTINGS] = {
+  [WIND_SPEED] = {
+    .name = "g_windSpeed", .key = "wind_speed",
+    .help = "The speed of the wind at the surface, in metres per second. \"default\" defers to the level, else calm.",
+  },
+  [WIND_DIRECTION] = {
+    .name = "g_windDirection", .key = "wind_direction",
+    .help = "The direction that the wind blows toward, in degrees of yaw: 0 is east, 90 is north. \"default\" defers to the level, else 0.",
+  },
+  [WIND_GUST] = {
+    .name = "g_windGust", .key = "wind_gust",
+    .help = "The peak of the gusts about the wind's speed, in metres per second. \"default\" defers to the level, else none.",
+  },
+  [WIND_TURBULENCE] = {
+    .name = "g_windTurbulence", .key = "wind_turbulence",
+    .help = "The peak of the turbulence near the ground, in metres per second. \"default\" defers to the level, else none.",
+  },
+};
+
+/**
  * @return The aircraft the client asks to fly, by the model their user info's skin names.
  */
 static int32_t G_AircraftIndex(const GameClient *cl) {
@@ -352,11 +387,31 @@ static int32_t G_AircraftIndex(const GameClient *cl) {
 }
 
 /**
+ * @brief Sets the wind that the game's moves fly through, and sends it to the clients, whose
+ * prediction flies through the same.
+ */
+static void G_PublishWind(void) {
+
+  const PMoveWind wind = {
+    .speed = windSettings[WIND_SPEED].value,
+    .direction = windSettings[WIND_DIRECTION].value,
+    .gust = windSettings[WIND_GUST].value,
+    .turbulence = windSettings[WIND_TURBULENCE].value,
+  };
+
+  Pm_SetWind(&wind);
+
+  gi.SetConfigString(CS_WIND, va("%g %g %g %g", wind.speed, wind.direction, wind.gust, wind.turbulence));
+}
+
+/**
  * @brief Moves the client at the size of their aircraft. A spectator flies at its speed.
  */
 static void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
 
   previous.PrepareMove(cl, pm);
+
+  Pm_SetWindTime(gameLevel.time);
 
   const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
 
@@ -1712,6 +1767,15 @@ static void G_ConfigureLevel_Aces(void) {
     const float value = G_LevelOption(ge.entities[0], setting->cvar, setting->key, 1.f, &setting->requested);
     setting->allowed = lroundf(Clampf(value, 0.f, 1.f)) != 0;
   }
+
+  // the wind: calm unless the level, or the server, says otherwise
+  for (size_t i = 0; i < NUM_WIND_SETTINGS; i++) {
+    GameWindSetting *setting = &windSettings[i];
+
+    setting->value = G_LevelOption(ge.entities[0], setting->cvar, setting->key, 0.f, &setting->requested);
+  }
+
+  G_PublishWind();
 }
 
 /**
@@ -1748,6 +1812,26 @@ static bool G_CheckCvars_Aces(void) {
 
       gi.BroadcastPrint(PRINT_HIGH, "%s is now %s by the server\n", setting->title, setting->allowed ? "allowed" : "forbidden");
     }
+  }
+
+  bool windChanged = false;
+  for (size_t i = 0; i < NUM_WIND_SETTINGS; i++) {
+    GameWindSetting *setting = &windSettings[i];
+
+    if (setting->cvar->modified) {
+      setting->cvar->modified = false;
+
+      setting->value = G_LevelSetting(setting->cvar, setting->requested, NULL);
+      windChanged = true;
+    }
+  }
+
+  if (windChanged) {
+    G_PublishWind();
+
+    gi.BroadcastPrint(PRINT_HIGH, "The wind is now %g m/s toward %g degrees, gusting %g, turbulence %g\n",
+                      windSettings[WIND_SPEED].value, windSettings[WIND_DIRECTION].value,
+                      windSettings[WIND_GUST].value, windSettings[WIND_TURBULENCE].value);
   }
 
   return previous.CheckCvars();
@@ -2810,6 +2894,7 @@ static void G_Wreck_Fly(GameEntity *ent) {
   pm.Trace = G_Wreck_FlyTrace;
 
   flyingWreck = ent;
+  Pm_SetWindTime(gameLevel.time);
   Pm_FlyWreck(&pm, &flight->controls, flight->buttons, dt);
   flyingWreck = NULL;
 
@@ -3277,6 +3362,13 @@ void G_Module_Init(void) {
 
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
+
+    setting->cvar = gi.AddCvar(setting->name, "default", CVAR_SERVER_INFO, setting->help);
+    setting->cvar->modified = false;
+  }
+
+  for (size_t i = 0; i < NUM_WIND_SETTINGS; i++) {
+    GameWindSetting *setting = &windSettings[i];
 
     setting->cvar = gi.AddCvar(setting->name, "default", CVAR_SERVER_INFO, setting->help);
     setting->cvar->modified = false;

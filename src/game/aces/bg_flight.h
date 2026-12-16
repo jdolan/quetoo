@@ -746,6 +746,66 @@ void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, i
 float Pm_AirDensity(float altitude);
 
 /**
+ * @brief The wind of a level. It is the same on the server and the clients, which send it through
+ * `CS_WIND`, so that their moves agree. Calm, all zero, is the default and changes nothing.
+ */
+typedef struct {
+
+  /**
+   * @brief The mean speed, in metres per second, of the wind at `PM_WIND_REFERENCE_HEIGHT` above the
+   * ground. It is stronger with height, as `Pm_WindAt` describes.
+   */
+  float speed;
+
+  /**
+   * @brief The direction that the wind blows toward, in degrees of yaw, as an entity's `angle` is:
+   * 0 is east, 90 is north.
+   */
+  float direction;
+
+  /**
+   * @brief The peak, in metres per second, of the gusts that rise above and fall below the mean
+   * speed, over several seconds, and travel downwind with it.
+   */
+  float gust;
+
+  /**
+   * @brief The peak, in metres per second, of the low-level turbulence, the quick eddies of the air
+   * near the ground, which die away with height.
+   */
+  float turbulence;
+} PMoveWind;
+
+/**
+ * @brief The height above the ground, in metres, at which `PMoveWind::speed` is measured.
+ */
+#define PM_WIND_REFERENCE_HEIGHT 10.f
+
+/**
+ * @brief Sets the wind that every move flies through. Calm is `(PMoveWind) { 0 }`.
+ */
+void Pm_SetWind(const PMoveWind *wind);
+
+/**
+ * @return The wind that moves fly through.
+ */
+const PMoveWind *Pm_GetWind(void);
+
+/**
+ * @brief Sets the time, in milliseconds, that gusts and turbulence are read at. The game sets it to
+ * the level's time, and the client game to the client's, before it moves.
+ */
+void Pm_SetWindTime(uint32_t time);
+
+/**
+ * @return The velocity of the air, in metres per second, at the origin and the height above the
+ * ground. It is a deterministic function of the wind, the time `Pm_SetWindTime` set, and the
+ * position: no random state, so that the client's prediction agrees with the server's move. Its
+ * speed grows with the height by a power law, and gusts and turbulence ride on it.
+ */
+Vec3 Pm_WindAt(const Vec3 origin, float height);
+
+/**
  * @return The mixture the aircraft's engine runs best on at the altitude, in metres. For an engine
  * with a full-throttle height, the lever is its altitude throttle's, closed at the lever's richest
  * and opened as it leans, to .3 below that at the height.

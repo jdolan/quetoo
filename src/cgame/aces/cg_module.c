@@ -556,6 +556,7 @@ static struct {
   CGameParseServerCommandHook ParseServerCommand;
   CGameSceneWillPopulateHook SceneWillPopulate;
   CGameParseConfigStringHook ParseConfigString;
+  CGameMoveCommandWillRunHook MoveCommandWillRun;
   CGameSceneDidPopulateHook SceneDidPopulate;
   CGameUsePredictionHook UsePrediction;
   CGameUpdateBobHook UpdateBob;
@@ -3272,10 +3273,36 @@ static void Cg_LoadAircraftByInfo(const char *info) {
 }
 
 /**
+ * @brief Takes the level's wind from `CS_WIND`, so that the prediction flies through the air that the
+ * server's moves do. A server with none leaves the air calm.
+ */
+static void Cg_ParseWind(void) {
+
+  PMoveWind wind = { 0 };
+  sscanf(cgi.ConfigString(CS_WIND), "%f %f %f %f", &wind.speed, &wind.direction, &wind.gust, &wind.turbulence);
+
+  Pm_SetWind(&wind);
+}
+
+/**
+ * @brief Moves each predicted command through the wind as it blows at the client's time.
+ */
+static void Cg_MoveCommandWillRun_Aces(PMove *pm, const ClientCmd *cmd) {
+
+  Pm_SetWindTime(cgi.client->time);
+
+  previous.MoveCommandWillRun(pm, cmd);
+}
+
+/**
  * @brief Loads the aircraft that a client's or a corpse's changed info names, if it is new to the
  * level, and leaves the info itself to the built-in handling.
  */
 static bool Cg_ParseConfigString_Aces(int32_t index) {
+
+  if (index == CS_WIND) {
+    Cg_ParseWind();
+  }
 
   if ((index >= CS_CLIENTS && index < CS_CLIENTS + MAX_CLIENTS) ||
       (index >= CS_CORPSES && index < CS_CORPSES + MAX_CORPSES)) {
@@ -3291,6 +3318,8 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
 static void Cg_MediaDidLoad_Aces(void) {
 
   previous.MediaDidLoad();
+
+  Cg_ParseWind();
 
   assert(Pm_NumAircraft() <= CG_MAX_AIRCRAFT);
 
@@ -4342,6 +4371,9 @@ void Cg_Module_Init(void) {
 
     previous.ParseConfigString = Cg_ParseConfigString;
     Cg_ParseConfigString = Cg_ParseConfigString_Aces;
+
+    previous.MoveCommandWillRun = Cg_MoveCommandWillRun;
+    Cg_MoveCommandWillRun = Cg_MoveCommandWillRun_Aces;
 
     previous.SceneWillPopulate = Cg_SceneWillPopulate;
     Cg_SceneWillPopulate = Cg_SceneWillPopulate_Aces;

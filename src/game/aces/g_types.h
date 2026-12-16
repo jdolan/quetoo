@@ -43,7 +43,7 @@
  * @brief Game protocol version (protocol minor version). To be incremented
  * whenever the game protocol changes.
  */
-#define PROTOCOL_MINOR 1076
+#define PROTOCOL_MINOR 1077
 
 /**
  * @brief Game-specific server protocol commands. These are parsed directly by
@@ -125,6 +125,7 @@ typedef enum {
 #define CS_ITEM_TIMER_INVISIBILITY (CS_GAME + 11) // seconds until the next invisibility respawns (g_itemTimers)
 #define CS_TEAM_STATE (CS_GAME + 12) // each team's score, separated by \, and after a ':' what a feature adds (CTF: its flag)
 #define CS_CORPSES   (CS_GAME + 13) // the client info that corpses wear, MAX_CORPSES wide
+#define CS_WIND      (CS_CORPSES + MAX_CORPSES) // the wind: speed, direction, gust and turbulence (Pm_SetWind)
 
 /**
  * @brief Player state statistics (inventory, score, etc).
