@@ -489,8 +489,8 @@ static CGameEngineState engineStates[MAX_ENTITIES];
 
 /**
  * @brief How many times an engine that will not catch coughs, and the milliseconds between its
- * coughs, each time the pilot tries it. It coughs again after the pilot sets the controls and tries
- * again, by switching the magnetos off and on, or by moving them to where it will not catch.
+ * coughs, each time the pilot tries it. A try that ends without it catching switches the magnetos
+ * off again: the pilot sets the controls, and tries again.
  */
 #define CG_ENGINE_COUGHS 4
 #define CG_ENGINE_COUGH_INTERVAL 450
@@ -1219,8 +1219,10 @@ static bool Cg_OwnIgnition(const PMoveAircraft *a) {
 /**
  * @brief Coughs and puffs a dark smoke from our engine, as it will not catch, and tells the pilot
  * why. The engine is stopped, its magnetos on and its tanks not dry, and the controls are not
- * where it catches: its throttle closed, or its mixture hopeless. No recording of an engine that
- * coughs and fails to catch is among the sounds, so it is silent.
+ * where it catches: its throttle closed, or its mixture hopeless. The controls set right while it
+ * coughs catch it; if they are not by its last cough, the try is over, and the magnetos go off, so
+ * that it does not start of itself as the throttle is opened later: the pilot tries again. No
+ * recording of an engine that coughs and fails to catch is among the sounds, so it is silent.
  */
 static void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance) {
 
@@ -1236,14 +1238,21 @@ static void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Ve
   }
 
   const uint32_t now = cgi.client->unclampedTime;
-  if (module.coughs >= CG_ENGINE_COUGHS || now < module.cough) {
+  if (now < module.cough) {
+    return;
+  }
+
+  if (module.coughs == CG_ENGINE_COUGHS) {
+    module.engineOff = true;
+    module.coughs = 0;
+    module.cough = 0;
     return;
   }
 
   if (module.coughs == 0) {
     PMoveControls open = module.controls;
     open.throttle = 1.f;
-    cgi.Print("The engine will not catch: %s\n", Pm_EngineCatches(a, &open, altitude) ? "open the throttle" : "set the mixture");
+    cgi.Print("The engine will not catch: %s, and start it again\n", Pm_EngineCatches(a, &open, altitude) ? "open the throttle" : "set the mixture");
   }
 
   module.coughs++;

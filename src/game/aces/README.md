@@ -88,7 +88,7 @@ shared by every game you play. Change them under Controls, or with the `bind` co
 | `+attack` | Mouse 1 | Fires the guns |
 | `+attack2` | X | Releases a bomb, one each press |
 | `+attack3` | F | Fires a flare, one each press |
-| `engineToggle` | Shift+E | Switches the magnetos on or off |
+| `engineToggle` | Shift+E | Switches the magnetos on or off; a stopped engine that does not catch in a few coughs switches them off again |
 | `engineStart`, `engineStop` | | Switch the magnetos on, and off |
 | `+blipEngine` | B | Holds a rotary engine's blip switch |
 | `mixtureUp`, `mixtureDown` | =, - | Richen and lean the mixture, where the aircraft has a lever; on the D.VIIF, close and open the Höhengas |
