@@ -510,6 +510,14 @@ static bool G_AircraftAllowed(const GameClient *cl, int32_t index) {
 }
 
 /**
+ * @return True if the client may spawn in the aircraft at index, and it is armed, so it is a
+ * candidate for G_SpawnAircraft to choose.
+ */
+static bool G_SpawnAircraft_candidate(const GameClient *cl, int32_t index) {
+  return G_AircraftAllowed(cl, index) && Pm_Aircraft(index)->numGuns > 0;
+}
+
+/**
  * @return The aircraft the client flies as they spawn: the one their skin names, if they may fly it,
  * or else an armed one their side flew, a bot's at random and a player's the first.
  */
@@ -520,10 +528,10 @@ static int32_t G_SpawnAircraft(const GameClient *cl) {
     return chosen;
   }
 
-  int32_t allowed[16], count = 0;
+  int32_t count = 0;
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (G_AircraftAllowed(cl, i) && Pm_Aircraft(i)->numGuns > 0) {
-      allowed[count++] = i;
+    if (G_SpawnAircraft_candidate(cl, i)) {
+      count++;
     }
   }
 
@@ -531,7 +539,19 @@ static int32_t G_SpawnAircraft(const GameClient *cl) {
     return chosen;
   }
 
-  return cl->ai ? allowed[RandomRangeu(0, count)] : allowed[0];
+  const uint32_t pick = cl->ai ? RandomRangeu(0, count) : 0;
+
+  uint32_t seen = 0;
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (G_SpawnAircraft_candidate(cl, i)) {
+      if (seen == pick) {
+        return i;
+      }
+      seen++;
+    }
+  }
+
+  return chosen;
 }
 
 /**
