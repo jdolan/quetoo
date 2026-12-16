@@ -5019,8 +5019,9 @@ Class *_MarkersView(void);
  * its aerodromes and its other `func_` entities, for each balloon aloft, and for each aircraft but our own.
  * A marker is drawn in the color of the team that the thing belongs to. Where the thing is on the screen,
  * the marker stands just above it, up the screen, however the view is rolled: clear of its size as it
- * is seen, by the stylesheet's `gap`, in points, so that it hugs a distant speck and stands over a near
- * aircraft's wingtips. Where it is not, the marker stands at the screen's edge, toward it.
+ * is seen, by the stylesheet's `x-aces-marker-gap`, in points, so that it hugs a distant speck and
+ * stands over a near aircraft's wingtips. Where it is not, the marker stands at the screen's edge,
+ * toward it.
  * @extends View
  */
 typedef struct MarkersViewInterface MarkersViewInterface;
@@ -5358,7 +5359,7 @@ static void MarkersView_applyStyle(View *self, const Style *style) {
   MarkersView *this = (MarkersView *) self;
 
   const Inlet inlets[] = MakeInlets(
-    MakeInlet("gap", InletTypeInteger, &this->gap, NULL)
+    MakeInlet("x-aces-marker-gap", InletTypeInteger, &this->gap, NULL)
   );
 
   $(self, bind, inlets, style->attributes);

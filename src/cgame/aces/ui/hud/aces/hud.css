@@ -359,7 +359,8 @@
 /* the places that the level names, each at its bearing on the screen */
 
 /*
- * A marker stands `gap` points up the screen from what it marks, clear of its size as it is seen.
+ * A marker stands `x-aces-marker-gap` points up the screen from what it marks, clear of its size as
+ * it is seen; the prefix marks the attribute as aces' own, which MarkersView binds, not ObjectivelyMVC's.
  * Off the screen, it stands at its edge, within this padding: below the score cards and above the
  * instrument panel. Each is a card, like the HUD's, so that its team's color reads against the sky;
  * a place of no team's is parchment.
@@ -367,7 +368,7 @@
 #hud #markers {
   autoresizing-mask: fill;
   padding: 84 40 96 40;
-  gap: 8;
+  x-aces-marker-gap: 8;
 }
 
 #hud #markers .marker {
