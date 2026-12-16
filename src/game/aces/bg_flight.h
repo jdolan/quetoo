@@ -862,6 +862,13 @@ float Pm_EngineOutput(const PMoveAircraft *aircraft, const PMoveControls *contro
 void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds);
 
 /**
+ * @brief As `Pm_ProjectileMove`, for a projectile that the wind carries: its drag acts on its velocity
+ * relative to the air, so that it settles to drift with the wind, as a bomb or a flare does. Bullets
+ * do not drift, too little at these ranges to matter, and are moved by `Pm_ProjectileMove`.
+ */
+void Pm_ProjectileMoveInAir(Vec3 *origin, Vec3 *velocity, float drag, float seconds, const Vec3 wind);
+
+/**
  * @brief The stick as a killed pilot's slump leaves it: the levers as they held them, the elevator
  * thrown forward or back, and the ailerons and the rudder strayed, from the four `dice`, each in
  * [0, 1): which way and how far the elevator goes, and how far, and which way, each of the others.

@@ -599,6 +599,12 @@ static struct {
    * bit it withdraws is noticed once.
    */
   int32_t realism;
+
+  /**
+   * @brief The height of the ground beneath the view, which gives the sprites and the debris a height
+   * above the ground to read the wind at.
+   */
+  float windGround;
   Vec3 seat;
   bool engineOff;
   InputButton blip;
@@ -1176,6 +1182,37 @@ static uint32_t Cg_TrailInterval(uint32_t interval, float distance) {
 }
 
 /**
+ * @return The velocity of the air at the point, in metres per second: the level's wind, at the point's
+ * height above the ground beneath the view, which is near enough for a puff of smoke, and cheap.
+ */
+static Vec3 Cg_WindAt(const Vec3 point) {
+
+  const PMoveWind *wind = Pm_GetWind();
+  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
+    return Vec3_Zero();
+  }
+
+  return Pm_WindAt(point, Maxf(0.f, point.z - module.windGround));
+}
+
+/**
+ * @brief Adds a sprite that the wind carries, a puff of smoke, steam, dust or fire: it starts with the
+ * wind's velocity, and what slows it, its friction, leaves it drifting downwind, as it fades.
+ */
+static void Cg_AddWindSprite(const CGameSprite *sprite) {
+
+  CGameSprite s = *sprite;
+
+  const Vec3 wind = Cg_WindAt(s.origin);
+  if (!Vec3_Equal(wind, Vec3_Zero())) {
+    s.velocity = Vec3_Add(s.velocity, wind);
+    s.acceleration = Vec3_Fmaf(s.acceleration, s.friction * Clampf01(Vec3_Length(wind) / 2.f), Vec3_Normalize(wind));
+  }
+
+  Cg_AddSprite(&s);
+}
+
+/**
  * @brief A thin exhaust that a running engine leaves behind it, so that others can find the
  * aircraft. It darkens the sky behind it, and darkens it more with the engine's speed. A rotary's is
  * a light bluish grey from its castor oil, and an inline's a darker grey-brown.
@@ -1187,7 +1224,7 @@ static void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Ve
 
   const Vec3 tint = a->engine == PM_ENGINE_INLINE ? MakeVec3(.77f, .72f, .78f) : MakeVec3(.88f, .92f, .88f);
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(Vec3_Fmaf(engine, -1.f, forward), Vec3_RandomRange(-.1f, .1f)),
     .velocity = Vec3_Scale(forward, -2.f),
@@ -1313,7 +1350,7 @@ static void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, flo
   Vec3 origin = Vec3_Fmaf(ground, RandomRangef(-1.f, 1.f), side);
   origin = Vec3_Add(Vec3_Fmaf(origin, .5f, Vec3_Up()), Vec3_RandomRange(-.2f, .2f));
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = origin,
     .velocity = Vec3_Add(Vec3_Scale(heading, -6.f * wash), MakeVec3(RandomRangef(-.5f, .5f), RandomRangef(-.5f, .5f), RandomRangef(.2f, .6f))),
@@ -1340,7 +1377,7 @@ static void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smok
   const bool heavy = (effects & EF_ENGINE_STATE) == EF_ENGINE_HEAVY;
 
   if (steam) {
-    Cg_AddSprite(&(CGameSprite) {
+    Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.smoke,
       .origin = Vec3_Add(engine, Vec3_RandomRange(-.3f, .3f)),
       .velocity = Vec3_Add(Vec3_RandomRange(-.6f, .6f), Vec3_Up()),
@@ -1357,7 +1394,7 @@ static void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smok
     return;
   }
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(engine, Vec3_RandomRange(-.3f, .3f)),
     .velocity = Vec3_RandomRange(-.5f, .5f),
@@ -1372,7 +1409,7 @@ static void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smok
   });
 
   if (fire) {
-    Cg_AddSprite(&(CGameSprite) {
+    Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.flame,
       .origin = Vec3_Add(engine, Vec3_RandomRange(-.2f, .2f)),
       .velocity = Vec3_RandomRange(-.5f, .5f),
@@ -1495,7 +1532,7 @@ static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
   const Vec3 earth = MakeVec3(.42f, .35f, .27f);
   const float splash = RandomRangef(1.3f, 1.7f) * scale;
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.impactSpark01,
     .origin = origin,
     .rotation = RandomRadian(),
@@ -1506,7 +1543,7 @@ static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
     .flags = SPRITE_DARKEN,
   });
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.impactSpark01,
     .origin = origin,
     .rotation = RandomRadian(),
@@ -1522,7 +1559,7 @@ static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
     const uint32_t lifetime = RandomRangeu(800, 1200);
     const float size = RandomRangef(.06f, .16f) * Minf(scale, 3.f);
 
-    Cg_AddSprite(&(CGameSprite) {
+    Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.particle,
       .origin = origin,
       .velocity = Vec3_Scale(Vec3_Mix(Vec3_RandomDir(), normal, .5f), RandomRangef(3.f, 4.5f)),
@@ -1537,7 +1574,7 @@ static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
   }
 
   // the dust, lit, lightens the ground it rises from, as the dust of a rolling aircraft does
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.puffCloud,
     .origin = Vec3_Fmaf(point, .15f, normal),
     .velocity = Vec3_Scale(normal, .3f),
@@ -1563,7 +1600,7 @@ static void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
  */
 static void Cg_BulletSplash(const Vec3 point) {
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.waterRing,
     .origin = Vec3_Add(point, MakeVec3(0.f, 0.f, .05f)),
     .size = .2f,
@@ -1576,7 +1613,7 @@ static void Cg_BulletSplash(const Vec3 point) {
     const uint32_t lifetime = RandomRangeu(400, 700);
     const float size = RandomRangef(.08f, .14f);
 
-    Cg_AddSprite(&(CGameSprite) {
+    Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.particle,
       .origin = point,
       .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(2.f, 5.f)),
@@ -2023,9 +2060,13 @@ static void Cg_AddPieces(void) {
     if (!piece->landed) {
       piece->velocity.z -= PM_GRAVITY * dt;
 
-      // drag that grows as the square of its speed holds it to its descent
+      // drag that grows as the square of its speed through the air holds it to its descent, and the
+      // air carries it downwind
+      const Vec3 wind = Cg_WindAt(piece->origin);
+      piece->velocity = Vec3_Subtract(piece->velocity, wind);
+
       const float drag = PM_GRAVITY * Vec3_Length(piece->velocity) / (CG_PIECE_DESCENT * CG_PIECE_DESCENT);
-      piece->velocity = Vec3_Scale(piece->velocity, Maxf(0.f, 1.f - drag * dt));
+      piece->velocity = Vec3_Add(Vec3_Scale(piece->velocity, Maxf(0.f, 1.f - drag * dt)), wind);
       piece->spin = Vec3_Scale(piece->spin, Maxf(0.f, 1.f - .15f * dt));
 
       piece->origin = Vec3_Fmaf(piece->origin, dt, piece->velocity);
@@ -2112,9 +2153,13 @@ static void Cg_AddDebris(void) {
     if (!d->landed) {
       d->velocity.z -= PM_GRAVITY * dt;
 
-      // drag that grows as the square of its speed holds it to its descent
+      // drag that grows as the square of its speed through the air holds it to its descent, and the
+      // air carries it downwind
+      const Vec3 wind = Cg_WindAt(d->e.origin);
+      d->velocity = Vec3_Subtract(d->velocity, wind);
+
       const float drag = PM_GRAVITY * Vec3_Length(d->velocity) / (CG_DEBRIS_DESCENT * CG_DEBRIS_DESCENT);
-      d->velocity = Vec3_Scale(d->velocity, Maxf(0.f, 1.f - drag * dt));
+      d->velocity = Vec3_Add(Vec3_Scale(d->velocity, Maxf(0.f, 1.f - drag * dt)), wind);
 
       d->e.angles = Vec3_ClampEuler(Vec3_Fmaf(d->e.angles, dt, d->spin));
 
@@ -2149,6 +2194,12 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   previous.SceneWillPopulate(frame);
 
+  Pm_SetWindTime(cgi.client->time);
+
+  const Vec3 eye = cgi.view->origin;
+  const CollisionTrace ground = cgi.Trace(eye, Vec3_Fmaf(eye, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+  module.windGround = ground.startSolid ? eye.z : ground.end.z;
+
   Cg_UpdateRespawn();
 }
 
@@ -2161,7 +2212,7 @@ static void Cg_Hit(const Vec3 point, const Vec3 normal) {
 
   const float scale = Cg_StrikeScale(point);
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.impactSpark01,
     .origin = Vec3_Fmaf(point, .05f, normal),
     .rotation = RandomRadian(),
@@ -2170,7 +2221,7 @@ static void Cg_Hit(const Vec3 point, const Vec3 normal) {
     .color = MakeVec3(1.f, .9f, .7f),
   });
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Fmaf(point, .1f, normal),
     .velocity = Vec3_Scale(normal, .8f),
@@ -2197,7 +2248,7 @@ static void Cg_Hit(const Vec3 point, const Vec3 normal) {
     const uint32_t lifetime = RandomRangeu(1000, 1600);
     const float size = RandomRangef(.06f, .14f) * Minf(scale, 2.5f);
 
-    Cg_AddSprite(&(CGameSprite) {
+    Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.particle,
       .origin = Vec3_Fmaf(point, .05f, normal),
       .velocity = Vec3_Add(Vec3_Scale(normal, RandomRangef(1.f, 4.f)), Vec3_RandomRange(-3.f, 3.f)),
@@ -2247,7 +2298,7 @@ static void Cg_Burst(const Vec3 origin) {
     .decay = 600,
   });
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.explosion,
     .origin = center,
     .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, 30),
@@ -2258,7 +2309,7 @@ static void Cg_Burst(const Vec3 origin) {
   });
 
   // the shockwave races out along the ground, as the rocket's ring does, to the edge of the blast
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.explosionRing02,
     .origin = Vec3_Add(origin, MakeVec3(0.f, 0.f, .5f)),
     .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosionRing02, 20),
@@ -2274,7 +2325,7 @@ static void Cg_Burst(const Vec3 origin) {
   Cg_Crater(origin, RandomRangef(9.f, 12.f));
 
   for (int32_t i = 0; i < 8; i++) {
-    Cg_AddSprite(&(CGameSprite) {
+    Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.smoke,
       .origin = Vec3_Add(center, Vec3_RandomRange(-2.f, 2.f)),
       .velocity = MakeVec3(RandomRangef(-3.f, 3.f), RandomRangef(-3.f, 3.f), RandomRangef(4.f, 12.f)),
@@ -2310,7 +2361,7 @@ static void Cg_Crash(const Vec3 origin) {
     .decay = 800,
   });
 
-  Cg_AddSprite(&(CGameSprite) {
+  Cg_AddWindSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.explosion,
     .origin = center,
     .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, 30),
@@ -2323,7 +2374,7 @@ static void Cg_Crash(const Vec3 origin) {
   Cg_Crater(origin, RandomRangef(5.f, 7.f));
 
   for (int32_t i = 0; i < 6; i++) {
-    Cg_AddSprite(&(CGameSprite) {
+    Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.smoke,
       .origin = Vec3_Add(center, Vec3_RandomRange(-1.5f, 1.5f)),
       .velocity = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), RandomRangef(3.f, 8.f)),

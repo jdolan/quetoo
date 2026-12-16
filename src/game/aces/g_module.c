@@ -1509,6 +1509,22 @@ static void G_FireGuns(GameClient *cl) {
 }
 
 /**
+ * @return The velocity of the air at the point, which a bomb, a flare or a wreck falls through. Its
+ * height above the ground is sought only if the air moves.
+ */
+static Vec3 G_WindAt(const Vec3 point) {
+
+  const PMoveWind *wind = Pm_GetWind();
+  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
+    return Vec3_Zero();
+  }
+
+  const CollisionTrace tr = gi.Trace(point, Vec3_Fmaf(point, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+
+  return Pm_WindAt(point, tr.startSolid ? 0.f : tr.fraction * 300.f);
+}
+
+/**
  * @return True if the projectile, moved through the frame, falling and slowed by its drag,
  * strikes something, which the trace then describes. It is moved to where it strikes, or to where
  * it flies.
@@ -1516,7 +1532,7 @@ static void G_FireGuns(GameClient *cl) {
 static bool G_ProjectileMove(GameEntity *ent, float drag, CollisionTrace *trace) {
 
   Vec3 origin = ent->s.origin, velocity = ent->velocity;
-  Pm_ProjectileMove(&origin, &velocity, drag, QUETOO_TICK_SECONDS);
+  Pm_ProjectileMoveInAir(&origin, &velocity, drag, QUETOO_TICK_SECONDS, G_WindAt(origin));
 
   *trace = gi.Trace(ent->s.origin, origin, ent->bounds, ent, ent->clipMask);
 
@@ -2771,12 +2787,15 @@ static void G_Wreck_Fall(GameEntity *ent) {
 
   const float dt = QUETOO_TICK_SECONDS;
 
-  // drag that grows as the square of its speed holds it to its descent
-  Vec3 velocity = ent->velocity;
+  // drag that grows as the square of its speed through the air holds it to its descent, and the air
+  // carries it downwind
+  const Vec3 wind = G_WindAt(ent->s.origin);
+
+  Vec3 velocity = Vec3_Subtract(ent->velocity, wind);
   velocity.z -= PM_GRAVITY * dt;
 
   const float drag = PM_GRAVITY * Vec3_Length(velocity) / (G_WRECK_DESCENT * G_WRECK_DESCENT);
-  velocity = Vec3_Scale(velocity, Maxf(0.f, 1.f - drag * dt));
+  velocity = Vec3_Add(Vec3_Scale(velocity, Maxf(0.f, 1.f - drag * dt)), wind);
 
   const float down = G_Wreck_AngleTo(0.f, Vec3_Euler(Vec3_Down()).x);
   const float pitch = down * G_WRECK_PITCH / 90.f;

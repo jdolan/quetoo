@@ -2523,6 +2523,31 @@ START_TEST(check_Aces_WindWreck) {
 } END_TEST
 
 /**
+ * @brief A bomb dropped in a wind is carried with it, by its drag, as far as its fall is long, and falls as it did in calm air;
+ * a bullet, moved by Pm_ProjectileMove, does not drift.
+ */
+START_TEST(check_Aces_WindBomb) {
+
+  const Vec3 wind = MakeVec3(0.f, 6.f, 0.f);
+
+  Vec3 calm = MakeVec3(0.f, 0.f, 500.f), calmVelocity = Vec3_Zero();
+  Vec3 blown = calm, blownVelocity = Vec3_Zero();
+
+  for (int32_t i = 0; i < 100; i++) {
+    Pm_ProjectileMoveInAir(&calm, &calmVelocity, .0005f, .1f, Vec3_Zero());
+    Pm_ProjectileMoveInAir(&blown, &blownVelocity, .0005f, .1f, wind);
+  }
+
+  printf("a bomb dropped from 500 m, falling for 10 s: calm, it is at (%.1f, %.1f, %.1f); in a 6 m/s wind, (%.1f, %.1f, %.1f)\n",
+         calm.x, calm.y, calm.z, blown.x, blown.y, blown.z);
+
+  ck_assert_float_eq(calm.y, 0.f);
+  ck_assert_float_gt(blown.y, 2.f);
+  ck_assert_float_lt(blown.y, 60.f);
+  ck_assert_float_eq_tol(blown.z, calm.z, 1.f);
+} END_TEST
+
+/**
  * @brief Hands off at full power and low speed, as in a climb, each aircraft rolls against its
  * propeller's turn: to the left for one that turns clockwise.
  */
@@ -4736,6 +4761,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_WindTakeOff);
   tcase_add_test(tcase, check_Aces_WindCrosswind);
   tcase_add_test(tcase, check_Aces_WindWreck);
+  tcase_add_test(tcase, check_Aces_WindBomb);
   tcase_add_test(tcase, check_Aces_TorqueRoll);
   tcase_add_test(tcase, check_Aces_Precession);
   tcase_add_test(tcase, check_Aces_CamelTurns);

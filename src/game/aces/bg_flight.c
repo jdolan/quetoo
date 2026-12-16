@@ -1470,13 +1470,22 @@ static PMoveAircraft aircraft[] = {
  * @see bg_flight.h
  */
 void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds) {
+  Pm_ProjectileMoveInAir(origin, velocity, drag, seconds, Vec3_Zero());
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_ProjectileMoveInAir(Vec3 *origin, Vec3 *velocity, float drag, float seconds, const Vec3 wind) {
 
   const int32_t steps = (int32_t) ceilf(seconds / .005f);
 
   for (int32_t i = 0; i < steps; i++) {
     const float dt = seconds / steps;
 
-    *velocity = Vec3_Scale(*velocity, 1.f / (1.f + drag * Vec3_Length(*velocity) * dt));
+    // the air slows what moves through it, so the velocity is the air's plus what is left of its own
+    const Vec3 relative = Vec3_Subtract(*velocity, wind);
+    *velocity = Vec3_Add(Vec3_Scale(relative, 1.f / (1.f + drag * Vec3_Length(relative) * dt)), wind);
     velocity->z -= PM_GRAVITY * dt;
 
     *origin = Vec3_Fmaf(*origin, dt, *velocity);
