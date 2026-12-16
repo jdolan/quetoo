@@ -2720,6 +2720,17 @@ static void G_func_aerodrome(GameEntity *ent) {
   }
 }
 
+/*QUAKED misc_windsock (.8 .7 .5) (-4 -4 0) (4 4 7)
+ Aces: a windsock on a wooden pole 6 m tall, which shows the wind at an aerodrome: a sock of canvas on an iron hoop, which turns downwind and fills with the wind at its own place and height, gusts and all. In calm air it hangs limp; it fills a segment at a time as the wind rises, and stands straight out at 15 knots, 7.7 m/s. The client game draws it, from the map's entities, and the game has no use for it. Like a misc_model, it does not collide. Stand it at the field's edge, clear of the hangars and the take-off run, where it is seen from the field.
+
+ -------- Keys --------
+ origin : The foot of its pole, on the ground.
+ angle : The way the sock points in calm air, as a calm leaves it (default 0).
+*/
+static void G_misc_windsock(GameEntity *ent) {
+  G_FreeEntity(ent);
+}
+
 /**
  * @brief Aces's own entity classes, ahead of the common ones.
  */
@@ -2732,6 +2743,11 @@ static bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_CompareN(ent->classname, "misc_balloon", 12) && (!ent->classname[12] || G_ClassTeam(ent->classname))) {
     G_misc_balloon(ent, G_ClassTeam(ent->classname));
+    return true;
+  }
+
+  if (!Str_Compare(ent->classname, "misc_windsock")) {
+    G_misc_windsock(ent);
     return true;
   }
 

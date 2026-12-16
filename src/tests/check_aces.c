@@ -886,6 +886,213 @@ START_TEST(check_Aces_BalloonHaul) {
 } END_TEST
 
 /**
+ * @return Where a point of the windsock's segment, in its model's coordinates, is as the sock is posed,
+ * in the coordinates of its frame, which points along x.
+ */
+static Vec3 Test_WindsockPoint(const CGameWindsock *sock, int32_t segment, const Vec3 point) {
+
+  Vec3 axes[3], translation;
+  Cg_WindsockFrame(sock, segment, axes, &translation);
+
+  return Vec3_Add(translation, Vec3_Add(Vec3_Add(Vec3_Scale(axes[0], point.x), Vec3_Scale(axes[1], point.y)),
+                                        Vec3_Scale(axes[2], point.z)));
+}
+
+/**
+ * @return The windsock's tail, the middle of its last segment's end, as the sock is posed.
+ */
+static Vec3 Test_WindsockTail(const CGameWindsock *sock) {
+  return Test_WindsockPoint(sock, CG_WINDSOCK_SEGMENTS - 1, MakeVec3(CG_WINDSOCK_TAIL, 0.f, CG_WINDSOCK_HEIGHT));
+}
+
+/**
+ * @brief Moves the windsock through a steady wind, in steps of a frame, for the seconds.
+ */
+static void Test_WindsockBlow(CGameWindsock *sock, const Vec3 wind, float seconds) {
+  for (float t = 0.f; t < seconds; t += 1.f / 60.f) {
+    Cg_WindsockUpdate(sock, wind, 1.f / 60.f);
+  }
+}
+
+/**
+ * @return A wind of the speed, in metres per second, that blows toward the yaw, in degrees.
+ */
+static Vec3 Test_Wind(float speed, float yaw) {
+  return MakeVec3(speed * cosf(Radians(yaw)), speed * sinf(Radians(yaw)), 0.f);
+}
+
+/**
+ * @brief The windsock's joints, in a steady wind: in calm air each hangs limp, and together they hang the
+ * tail down; as the wind rises they fill one after another, the mouth's first, never falling back as it
+ * rises, and each is straight at its own speed, the last at 15 knots.
+ */
+START_TEST(check_Aces_WindsockFills) {
+
+  float limp = 0.f;
+  for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+    ck_assert(Cg_WindsockDroop(j, 0.f) > 0.f);
+    limp += Cg_WindsockDroop(j, 0.f);
+  }
+  ck_assert(limp > 90.f);
+
+  for (float speed = 0.f; speed < 14.f; speed += .05f) {
+    for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+      const float droop = Cg_WindsockDroop(j, speed);
+      ck_assert(droop <= Cg_WindsockDroop(j, speed - .05f) + 1e-4f);
+      ck_assert(droop >= 0.f && droop <= Cg_WindsockDroop(j, 0.f));
+
+      // the joints fill in order: none is fuller than the one before it
+      if (j > 0) {
+        const float filled = 1.f - droop / Cg_WindsockDroop(j, 0.f);
+        const float before = 1.f - Cg_WindsockDroop(j - 1, speed) / Cg_WindsockDroop(j - 1, 0.f);
+        ck_assert(filled <= before + 1e-4f);
+      }
+    }
+  }
+
+  // each straight at 5, 7.5, 10, 12.5 and 15 knots
+  for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+    const float knots = 5.f + 2.5f * j;
+    ck_assert_float_eq_tol(Cg_WindsockDroop(j, knots * .5144f + .01f), 0.f, 1e-4f);
+    ck_assert(Cg_WindsockDroop(j, knots * .5144f - .5f) > 0.f);
+  }
+  ck_assert_float_eq_tol(Cg_WindsockDroop(CG_WINDSOCK_JOINTS - 1, CG_WINDSOCK_FULL), 0.f, 1e-4f);
+
+  // in a light air the mouth's joint has risen, and the tail's three still hang
+  ck_assert(Cg_WindsockDroop(0, 2.f) < .5f * Cg_WindsockDroop(0, 0.f));
+  for (int32_t j = 2; j < CG_WINDSOCK_JOINTS; j++) {
+    ck_assert_float_eq(Cg_WindsockDroop(j, 2.f), Cg_WindsockDroop(j, 0.f));
+  }
+
+} END_TEST
+
+/**
+ * @brief A windsock in calm air hangs limp from its frame, its tail below it, and nothing moves it; its
+ * segments stay joined at their hinges however it hangs; in a full wind it stands straight out.
+ */
+START_TEST(check_Aces_WindsockHangs) {
+
+  CGameWindsock sock;
+  Cg_WindsockInit(&sock, Vec3_Zero(), 30.f, 1.f);
+
+  ck_assert_float_eq(sock.yaw, 30.f);
+
+  const Vec3 tail = Test_WindsockTail(&sock);
+  ck_assert(tail.z < CG_WINDSOCK_HEIGHT - 2.f);
+  ck_assert(tail.x < 2.5f);
+
+  // the mouth is held by the frame, and does not move
+  Vec3 axes[3], translation;
+  Cg_WindsockFrame(&sock, 0, axes, &translation);
+  ck_assert(Vec3_Equal(translation, Vec3_Zero()));
+  ck_assert(Vec3_Equal(axes[0], MakeVec3(1.f, 0.f, 0.f)));
+
+  // nothing moves it in a calm
+  Test_WindsockBlow(&sock, Vec3_Zero(), 10.f);
+  ck_assert_float_eq(sock.yaw, 30.f);
+  ck_assert(Vec3_Distance(Test_WindsockTail(&sock), tail) < 1e-4f);
+
+  // each segment's hinge is where the segment before it leaves it, as it hangs and as it fills
+  const float hinges[CG_WINDSOCK_JOINTS][2] = CG_WINDSOCK_HINGES;
+  for (float speed = 0.f; speed <= 12.f; speed += 3.f) {
+    Cg_WindsockInit(&sock, Test_Wind(speed, 0.f), 0.f, 2.f);
+    Test_WindsockBlow(&sock, Test_Wind(speed, 0.f), 1.3f);
+    for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+      const Vec3 hinge = MakeVec3(hinges[j][0], 0.f, hinges[j][1]);
+      ck_assert(Vec3_Distance(Test_WindsockPoint(&sock, j, hinge), Test_WindsockPoint(&sock, j + 1, hinge)) < 1e-4f);
+    }
+  }
+
+  // in a full wind it stands straight out, its tail as high as its mouth, the flutter aside
+  Cg_WindsockInit(&sock, Test_Wind(9.f, 0.f), 0.f, 0.f);
+  Test_WindsockBlow(&sock, Test_Wind(9.f, 0.f), 5.f);
+  ck_assert_float_eq_tol(Test_WindsockTail(&sock).z, CG_WINDSOCK_HEIGHT, .02f);
+  ck_assert(Test_WindsockTail(&sock).x > CG_WINDSOCK_TAIL - .05f);
+
+} END_TEST
+
+/**
+ * @brief A windsock turns downwind, whichever way the wind comes from, even from straight behind it,
+ * and swings a little past and settles, as fabric does, not as a needle; and the joints follow the air
+ * in the sock, filling within a second or two, not at once, and fall back as it goes.
+ */
+START_TEST(check_Aces_WindsockTurns) {
+
+  CGameWindsock sock;
+  Cg_WindsockInit(&sock, Test_Wind(6.f, 0.f), 0.f, 0.f);
+
+  // a wind from abeam: it turns, not at once, and swings past before it settles
+  float most = 0.f;
+  for (int32_t i = 0; i < 60 * 20; i++) {
+    Cg_WindsockUpdate(&sock, Test_Wind(6.f, 90.f), 1.f / 60.f);
+    most = Maxf(most, sock.yaw);
+    if (i == 11) {
+      ck_assert(sock.yaw > 1.f && sock.yaw < 30.f);
+    }
+  }
+  ck_assert(most > 91.f && most < 110.f);
+  ck_assert_float_eq_tol(sock.yaw, 90.f, 1.f);
+
+  // from straight behind it: it does not balance there, but comes round, across the wrap
+  Test_WindsockBlow(&sock, Test_Wind(6.f, -90.f), 20.f);
+  ck_assert_float_eq_tol(sock.yaw, -90.f, 1.f);
+  Test_WindsockBlow(&sock, Test_Wind(6.f, 170.f), 20.f);
+  ck_assert(fabsf(sock.yaw - 170.f) < 1.f || fabsf(sock.yaw + 190.f) < 1.f);
+
+  // a breeze turns it more slowly than a gale
+  CGameWindsock breeze, gale;
+  Cg_WindsockInit(&breeze, Test_Wind(2.f, 0.f), 0.f, 0.f);
+  Cg_WindsockInit(&gale, Test_Wind(9.f, 0.f), 0.f, 0.f);
+  Test_WindsockBlow(&breeze, Test_Wind(2.f, 60.f), .5f);
+  Test_WindsockBlow(&gale, Test_Wind(9.f, 60.f), .5f);
+  ck_assert(breeze.yaw < gale.yaw);
+
+  // a calm sock that a full wind strikes: it rises over a second or two, and falls back as the wind dies
+  Cg_WindsockInit(&sock, Vec3_Zero(), 0.f, 0.f);
+  Test_WindsockBlow(&sock, Test_Wind(8.f, 0.f), .1f);
+  ck_assert(sock.droop[0] > .6f * Cg_WindsockDroop(0, 0.f));
+  ck_assert(Test_WindsockTail(&sock).z < CG_WINDSOCK_HEIGHT - 1.f);
+  Test_WindsockBlow(&sock, Test_Wind(8.f, 0.f), 8.f);
+  for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+    ck_assert(sock.droop[j] < 1.f);
+  }
+  Test_WindsockBlow(&sock, Vec3_Zero(), .25f);
+  ck_assert(sock.droop[CG_WINDSOCK_JOINTS - 1] < .5f * Cg_WindsockDroop(CG_WINDSOCK_JOINTS - 1, 0.f));
+  Test_WindsockBlow(&sock, Vec3_Zero(), 10.f);
+  for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+    ck_assert_float_eq_tol(sock.droop[j], Cg_WindsockDroop(j, 0.f), .5f);
+  }
+
+  // in a moderate wind the mouth's joints are filled and the tail's still droops
+  Cg_WindsockInit(&sock, Test_Wind(5.f, 0.f), 0.f, 0.f);
+  Test_WindsockBlow(&sock, Test_Wind(5.f, 0.f), 5.f);
+  ck_assert(sock.droop[0] < 1.f && sock.droop[1] < 1.f);
+  ck_assert(sock.droop[CG_WINDSOCK_JOINTS - 1] > .5f * Cg_WindsockDroop(CG_WINDSOCK_JOINTS - 1, 0.f));
+
+  // gusts: it fills and empties with them
+  float low = 90.f, high = 0.f;
+  for (float t = 0.f; t < 30.f; t += 1.f / 60.f) {
+    const float speed = 5.f + 2.f * sinf(2.f * (float) M_PI * t / 7.f);
+    Cg_WindsockUpdate(&sock, Test_Wind(speed, 0.f), 1.f / 60.f);
+    if (t > 10.f) {
+      low = Minf(low, sock.droop[3]);
+      high = Maxf(high, sock.droop[3]);
+    }
+  }
+  ck_assert(high - low > 3.f);
+
+  // a long hitch is flown through for no more than half a second
+  CGameWindsock hitch, half;
+  Cg_WindsockInit(&hitch, Vec3_Zero(), 0.f, 0.f);
+  Cg_WindsockInit(&half, Vec3_Zero(), 0.f, 0.f);
+  Cg_WindsockUpdate(&hitch, Test_Wind(8.f, 90.f), 30.f);
+  Cg_WindsockUpdate(&half, Test_Wind(8.f, 90.f), .5f);
+  ck_assert(memcmp(&hitch, &half, sizeof(hitch)) == 0);
+  ck_assert(hitch.droop[CG_WINDSOCK_JOINTS - 1] > 1.f);
+
+} END_TEST
+
+/**
  * @brief The slump's elevator goes forward in about seven of ten, and back in three, each within
  * its limits, and the other controls stray a little; the levers are held; and the creep takes the
  * stick toward nose down, to its floor and no farther.
@@ -5259,6 +5466,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Aces_Balloon);
   tcase_add_test(tcase, check_Aces_BalloonDamage);
   tcase_add_test(tcase, check_Aces_BalloonHaul);
+  tcase_add_test(tcase, check_Aces_WindsockFills);
+  tcase_add_test(tcase, check_Aces_WindsockHangs);
+  tcase_add_test(tcase, check_Aces_WindsockTurns);
   tcase_add_test(tcase, check_Aces_WreckFlies);
   tcase_add_test(tcase, check_Aces_LostSurfaces);
   tcase_add_test(tcase, check_Aces_BrokenUp);

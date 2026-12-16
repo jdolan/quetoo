@@ -172,6 +172,10 @@ an aircraft along; what it feels are the changes in the wind it flies through. T
 600 m across, met every few seconds to half a minute, and the eddies near the ground are some 120 m
 across, met about every second or two, and gone above 120 m.
 
+Each aerodrome's windsock, a `misc_windsock`, shows the wind at its own place and height, gusts and
+all: it turns downwind, hangs limp in calm air, fills a segment at a time as the wind rises, and
+stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map's entities.
+
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|
 | `g_windSpeed` | `wind_speed` | The mean speed at 10 m, in metres per second; unset, calm |
@@ -194,7 +198,8 @@ environment. In the order the Makefile runs them:
 2. `terrainfu map` draws a terrain map for it: roads (red), woods (green) and rivers (blue).
 3. `terrainfu brushes` builds the terrain as brushwork, in a box of sky. `--water` carves the rivers
    where the terrain map's blue is, and fills them.
-4. `sceneryfu` scatters buildings over the ground, and merges the entities map into the result.
+4. `sceneryfu` scatters buildings over the ground, stands hangars and a windsock at each aerodrome, and
+   merges the entities map into the result.
 5. `terrainfu ground` paints the ground texture, with its normal and specular maps, and
    `terrainfu mask` makes the mask of the fields that grass grows in.
 6. `grassfu` makes the grass models from a pack of grass cards.

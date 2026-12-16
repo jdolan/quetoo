@@ -2175,7 +2175,134 @@ static void Cg_AddDebris(void) {
 }
 
 /**
- * @brief Adds the bullets in flight to the scene.
+ * @brief The most windsocks a level may stand.
+ */
+#define CG_MAX_WINDSOCKS 32
+
+/**
+ * @brief The windsock's models: its pole, which stands still, its frame, which turns, and its sock's
+ * segments, from the mouth to the tail, each bent at its joints.
+ */
+static struct {
+  const RenderModel *pole, *frame, *segments[CG_WINDSOCK_SEGMENTS];
+} windsockModels;
+
+/**
+ * @brief The level's windsocks, `misc_windsock`, which the client game reads from its entities and
+ * draws, each where it stands, at the foot of its pole, as the wind at it hangs it; and the time they
+ * were last moved through it. The game has no use for them, and frees them.
+ */
+static struct {
+  Vec3 origin;
+  float angle;
+  CGameWindsock sock;
+} windsocks[CG_MAX_WINDSOCKS];
+
+static int32_t numWindsocks;
+static uint32_t windsockTime;
+
+/**
+ * @return The wind at the windsock that stands at the origin: at its sock, its height above the ground.
+ */
+static Vec3 Cg_WindsockWind(const Vec3 origin) {
+  return Pm_WindAt(Vec3_Fmaf(origin, CG_WINDSOCK_HEIGHT, Vec3_Up()), CG_WINDSOCK_HEIGHT);
+}
+
+/**
+ * @brief Loads the windsock's models, and finds the level's windsocks among its entities, each hung
+ * as the wind at it hangs it now, its tail fluttering in a phase of its own.
+ */
+static void Cg_LoadWindsocks(void) {
+
+  windsockModels.pole = cgi.LoadModel("models/mapobjects/windsock/pole.obj");
+  windsockModels.frame = cgi.LoadModel("models/mapobjects/windsock/frame.obj");
+
+  for (int32_t i = 0; i < CG_WINDSOCK_SEGMENTS; i++) {
+    windsockModels.segments[i] = cgi.LoadModel(va("models/mapobjects/windsock/sock%d.obj", i));
+  }
+
+  numWindsocks = 0;
+  windsockTime = cgi.client->time;
+
+  const CollisionBsp *bsp = cgi.WorldModel()->bsp->collision;
+  for (int32_t i = 0; i < bsp->numEntities; i++) {
+    const Entity *def = bsp->entities[i];
+
+    if (Str_Compare(cgi.EntityValue(def, "classname")->string, "misc_windsock")) {
+      continue;
+    }
+
+    if (numWindsocks == CG_MAX_WINDSOCKS) {
+      Cg_Warn("More than %d misc_windsock\n", CG_MAX_WINDSOCKS);
+      break;
+    }
+
+    const Vec3 origin = cgi.EntityValue(def, "origin")->vec3;
+    const float angle = cgi.EntityValue(def, "angle")->value;
+    const float phase = fmodf(fabsf(origin.x * .013f + origin.y * .029f), 2.f * (float) M_PI);
+
+    windsocks[numWindsocks].origin = origin;
+    windsocks[numWindsocks].angle = angle;
+    Cg_WindsockInit(&windsocks[numWindsocks].sock, Cg_WindsockWind(origin), angle, phase);
+
+    numWindsocks++;
+  }
+}
+
+/**
+ * @brief Adds a part of a windsock to the scene, as a map's model is: scenery, which dissolves at
+ * `r_entityDistance`.
+ */
+static void Cg_AddWindsockPart(const RenderModel *model, const Vec3 origin, const Vec3 angles) {
+
+  if (model) {
+    cgi.AddEntity(cgi.view, &(const RenderEntity) {
+      .model = model,
+      .origin = origin,
+      .angles = angles,
+      .scale = 1.f,
+      .lerp = 1.f,
+      .color = Vec4_One(),
+      .effects = EF_SCENERY,
+    });
+  }
+}
+
+/**
+ * @brief Moves each windsock through the wind at it since the last frame, and adds it to the scene: its
+ * pole, its frame turned downwind, and its sock's segments, each bent at its joints.
+ */
+static void Cg_AddWindsocks(void) {
+
+  const uint32_t time = cgi.client->time;
+  const float seconds = time > windsockTime ? (time - windsockTime) / 1000.f : 0.f;
+  windsockTime = time;
+
+  for (int32_t i = 0; i < numWindsocks; i++) {
+    CGameWindsock *sock = &windsocks[i].sock;
+    const Vec3 origin = windsocks[i].origin;
+
+    Cg_WindsockUpdate(sock, Cg_WindsockWind(origin), seconds);
+
+    Cg_AddWindsockPart(windsockModels.pole, origin, MakeVec3(0.f, windsocks[i].angle, 0.f));
+
+    const Vec3 angles = MakeVec3(0.f, sock->yaw, 0.f);
+    Cg_AddWindsockPart(windsockModels.frame, origin, angles);
+
+    Vec3 forward, right, up;
+    Vec3_Vectors(angles, &forward, &right, &up);
+
+    for (int32_t j = 0; j < CG_WINDSOCK_SEGMENTS; j++) {
+      Vec3 axes[3], translation, segmentOrigin, segmentAngles;
+      Cg_WindsockFrame(sock, j, axes, &translation);
+      Cg_PartPlace(axes, translation, forward, Vec3_Negate(right), up, origin, &segmentOrigin, &segmentAngles);
+      Cg_AddWindsockPart(windsockModels.segments[j], segmentOrigin, segmentAngles);
+    }
+  }
+}
+
+/**
+ * @brief Adds the bullets in flight to the scene, the pieces shed from aircraft, and the windsocks.
  */
 static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
@@ -2185,6 +2312,8 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
   Cg_AddDebris();
   Cg_AddPieces();
+
+  Cg_AddWindsocks();
 }
 
 /**
@@ -3601,7 +3730,8 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
 }
 
 /**
- * @brief Loads the aircraft that the level's clients and wrecks are, and the bomb.
+ * @brief Loads the aircraft that the level's clients and wrecks are, the bomb, the balloons and the
+ * windsocks.
  */
 static void Cg_MediaDidLoad_Aces(void) {
 
@@ -3646,6 +3776,9 @@ static void Cg_MediaDidLoad_Aces(void) {
       Cg_Warn("Failed to load the balloon's livery for team %d\n", i);
     }
   }
+
+  Pm_SetWindTime(cgi.client->time);
+  Cg_LoadWindsocks();
 
   bombModel = cgi.LoadModel("models/projectiles/bomb/tris.obj");
   if (bombModel) {
