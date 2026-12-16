@@ -69,6 +69,7 @@ check_aces_CFLAGS = \
 	-I$(top_srcdir)/src/cgame/aces \
 	-I$(top_srcdir)/src/game/aces \
 	-I$(top_srcdir)/src/game/common \
+	-ffp-contract=off \
 	-fms-extensions \
 	-Wno-microsoft-anon-tag \
 	$(TESTS_CFLAGS)
