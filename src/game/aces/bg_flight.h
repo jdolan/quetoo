@@ -868,13 +868,13 @@ typedef struct {
 
   /**
    * @brief The peak, in metres per second, of the gusts that rise above and fall below the mean
-   * speed, over several seconds, and travel downwind with it.
+   * speed: fronts some hundreds of metres across, which the wind carries along.
    */
   float gust;
 
   /**
-   * @brief The peak, in metres per second, of the low-level turbulence, the quick eddies of the air
-   * near the ground, which die away with height.
+   * @brief The peak, in metres per second, of the low-level turbulence, the eddies of the air near
+   * the ground, about a hundred metres across, which die away with height.
    */
   float turbulence;
 } PMoveWind;
@@ -904,7 +904,9 @@ void Pm_SetWindTime(uint32_t time);
  * @return The velocity of the air, in metres per second, at the origin and the height above the
  * ground. It is a deterministic function of the wind, the time `Pm_SetWindTime` set, and the
  * position: no random state, so that the client's prediction agrees with the server's move. Its
- * speed grows with the height by a power law, and gusts and turbulence ride on it.
+ * speed grows with the height by a power law, and gusts and turbulence ride on it, as a pattern in
+ * the air that the wind carries and that changes only slowly: an aircraft meets them as it flies
+ * through them, and the time matters little, so a client a frame behind the server reads the same.
  */
 Vec3 Pm_WindAt(const Vec3 origin, float height);
 

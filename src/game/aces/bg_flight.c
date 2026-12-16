@@ -2128,13 +2128,34 @@ void Pm_SetWindTime(uint32_t time) {
 }
 
 /**
- * @brief A smooth oscillation in -1 to 1: three sines of unrelated periods, in seconds, which never
- * repeat over a level.
+ * @brief The size, in metres, of the gusts: fronts that run long across the wind, so that an aircraft
+ * flying at 50 m/s meets one every few seconds to half a minute, as it does in a real wind.
  */
-static double Pm_WindWave(double seconds, double phase, double period) {
-  return (sin(2. * M_PI * seconds / period + phase)
-        + sin(2. * M_PI * seconds / (period * 2.3) + 1.7 * phase + 1.)
-        + sin(2. * M_PI * seconds / (period * 0.37) + 2.9 * phase + 2.)) / 3.;
+#define PM_WIND_GUST_SIZE 600.0
+
+/**
+ * @brief The size, in metres, of the eddies near the ground, about which an aircraft is bumped once or
+ * twice a second, low down.
+ */
+#define PM_WIND_EDDY_SIZE 120.0
+
+/**
+ * @brief The time, in seconds, over which the gusts and the eddies change as the wind carries them, so
+ * that no pattern of them is ever met twice.
+ */
+#define PM_WIND_GUST_LIFE 90.0
+#define PM_WIND_EDDY_LIFE 30.0
+
+/**
+ * @brief A smooth pattern in -1 to 1 over the air: three waves of unrelated lengths and headings, in
+ * radians of the pattern's size along the wind and across it, which change slowly over its life.
+ */
+static double Pm_WindPattern(double along, double across, double seconds, double life, double seed) {
+  const double age = 2. * M_PI * seconds / life;
+
+  return (sin(along + .3 * across + age + seed)
+        + sin(.43 * along - .7 * across + .59 * age + 2.1 * seed + 1.)
+        + sin(1.9 * along + .2 * across - 1.6 * age + 3.3 * seed + 2.)) / 3.;
 }
 
 /**
@@ -2151,31 +2172,35 @@ Vec3 Pm_WindAt(const Vec3 origin, float height) {
   const Vec3 side = MakeVec3(-dir.y, dir.x, 0.f);
 
   const float profile = powf(Clampf(height, PM_WIND_FLOOR, PM_WIND_CEILING) / PM_WIND_REFERENCE_HEIGHT, PM_WIND_EXPONENT);
-  const double seconds = fmod(windTime * .001, 100000.);
-  const double carry = Maxf(wind.speed, 2.f);
-  const double t = seconds - Vec3_Dot(origin, dir) / carry;
 
-  // the gusts are fronts, which travel downwind with the mean flow
+  // the gusts and the eddies are a pattern in the air, which the wind carries along, and which
+  // changes only slowly as it goes: where a point is in it is where it is in the moving air, and an
+  // aircraft meets them as it flies through them, as often as its speed and their size have it
+  const double seconds = fmod(windTime * .001, 100000.);
+  const double along = (double) Vec3_Dot(origin, dir) - wind.speed * seconds;
+  const double across = (double) Vec3_Dot(origin, side);
+
   float speed = wind.speed * profile;
   if (wind.gust > 0.f) {
-    speed += wind.gust * profile * (float) Pm_WindWave(t, 0., 7.);
+    const double scale = 2. * M_PI / PM_WIND_GUST_SIZE;
+    speed += wind.gust * profile * (float) Pm_WindPattern(along * scale, across * scale, seconds, PM_WIND_GUST_LIFE, 0.);
   }
 
   Vec3 velocity = Vec3_Scale(dir, Maxf(0.f, speed));
 
-  // the eddies near the ground are quick and small, and die away with height; the ground damps
-  // those that rise and fall
+  // the eddies near the ground die away with height; the ground damps those that rise and fall
   if (wind.turbulence > 0.f && height < PM_WIND_TURBULENCE_HEIGHT) {
-    const float scale = wind.turbulence * (1.f - Clampf01(height / PM_WIND_TURBULENCE_HEIGHT));
-    const double x = origin.x, y = origin.y, z = origin.z;
+    const float strength = wind.turbulence * (1.f - Clampf01(height / PM_WIND_TURBULENCE_HEIGHT));
+    const double scale = 2. * M_PI / PM_WIND_EDDY_SIZE;
+    const double u = along * scale, v = across * scale, w = origin.z * scale;
 
-    const float a = (float) Pm_WindWave(t, .13 * x + .21 * y, 1.3);
-    const float b = (float) Pm_WindWave(t, .17 * y - .11 * z, 1.9);
-    const float c = (float) Pm_WindWave(t, .19 * z + .09 * x, 1.1);
+    const float a = (float) Pm_WindPattern(u, v + .5 * w, seconds, PM_WIND_EDDY_LIFE, 1.);
+    const float b = (float) Pm_WindPattern(v, u - .5 * w, seconds, PM_WIND_EDDY_LIFE * 1.3, 2.);
+    const float c = (float) Pm_WindPattern(u + w, v, seconds, PM_WIND_EDDY_LIFE * .8, 3.);
 
-    velocity = Vec3_Fmaf(velocity, scale * a, dir);
-    velocity = Vec3_Fmaf(velocity, scale * b, side);
-    velocity.z += scale * c * .5f * Clampf01(height / PM_WIND_EDDY_HEIGHT);
+    velocity = Vec3_Fmaf(velocity, strength * a, dir);
+    velocity = Vec3_Fmaf(velocity, strength * b, side);
+    velocity.z += strength * c * .5f * Clampf01(height / PM_WIND_EDDY_HEIGHT);
   }
 
   return velocity;
