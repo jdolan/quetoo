@@ -3995,7 +3995,7 @@ Class *_InstrumentView(void) {
  * @brief An arrow that points the way the wind blows, relative to the heading of the aircraft in
  * view: up is the way it flies, so that a headwind points down, straight at the pilot, a tailwind
  * points up, and a wind from the left points right. Drawn with the renderer's primitives, so that it
- * turns to any angle; its size is the stylesheet's.
+ * turns to any angle; its size and its color are the stylesheet's.
  * @extends View
  */
 typedef struct WindArrowViewInterface WindArrowViewInterface;
@@ -4014,6 +4014,12 @@ typedef struct {
    * @brief The arrow is not drawn in calm air.
    */
   bool calm;
+
+  /**
+   * @brief The arrow's color.
+   * @remarks This view's `color` is bound from its computed style.
+   */
+  SDL_Color color;
 } WindArrowView;
 
 struct WindArrowViewInterface {
@@ -4051,13 +4057,28 @@ static void WindArrowView_render(View *self, Renderer *renderer) {
 
   #undef WIND_POINT
 
-  const SDL_Color color = { 235, 235, 235, 255 };
+  $(renderer, drawPolygonFilled, shaft, 4, 0, &this->color, NULL);
+  $(renderer, drawPolygonFilled, head, 3, 0, &this->color, NULL);
+}
 
-  $(renderer, drawPolygonFilled, shaft, 4, 0, &color, NULL);
-  $(renderer, drawPolygonFilled, head, 3, 0, &color, NULL);
+/**
+ * @brief Binds the arrow's color from the computed style.
+ */
+static void WindArrowView_applyStyle(View *self, const Style *style) {
+
+  super(View, self, applyStyle, style);
+
+  WindArrowView *this = (WindArrowView *) self;
+
+  const Inlet inlets[] = MakeInlets(
+    MakeInlet("color", InletTypeColor, &this->color, NULL)
+  );
+
+  $(self, bind, inlets, style->attributes);
 }
 
 static void WindArrowView_initialize(Class *clazz) {
+  ((ViewInterface *) clazz->interface)->applyStyle = WindArrowView_applyStyle;
   ((ViewInterface *) clazz->interface)->render = WindArrowView_render;
 }
 

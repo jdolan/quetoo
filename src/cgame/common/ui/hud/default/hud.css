@@ -542,6 +542,7 @@ VoiceView Text {
 #hud #instruments WindArrowView {
   width: 34;
   height: 34;
+  color: #f2f5f6;
 }
 
 #hud #instruments .number {
