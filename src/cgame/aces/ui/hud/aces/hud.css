@@ -357,6 +357,12 @@
   autoresizing-mask: fill;
 }
 
+/* the chart, in flight, stands at the foot of the left of the screen, on the instruments */
+
+#hud #chart {
+  padding-bottom: 62;
+}
+
 /* the places that the level names, each at its bearing on the screen */
 
 /*

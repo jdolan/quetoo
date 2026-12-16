@@ -541,7 +541,8 @@ static Cvar *cg_fuel;
 static Cvar *cg_bombs;
 static Cvar *cg_markers;
 static Cvar *cg_chart;
-static Cvar *cg_chartRect;
+static Cvar *cg_chartAlpha;
+static Cvar *cg_chartSize;
 static Cvar *cg_chartZoom;
 static Cvar *cg_stickCentering;
 static Cvar *cg_stickRange;
@@ -5273,7 +5274,7 @@ typedef enum {
  * @brief A thing that a marker marks: its kind and its name; its middle, and the radius, in metres, of a
  * sphere about it that holds it, which the marker stands clear of; its team, if it belongs to one;
  * whether it is an enemy for being of no team, as every other aircraft is in a game without teams; and,
- * for an aircraft, its heading, in degrees, and whether it is the player's own, which the map shows.
+ * for an aircraft, its heading, in degrees, and whether it is the player's own, which the chart shows.
  */
 typedef struct {
   CGameMarkerKind kind;
@@ -5418,7 +5419,7 @@ static void MarkersView_findPlaces(MarkersView *self) {
 /**
  * @return The things to mark in the frame, after the places: the balloons aloft, by the side their
  * livery is, and every aircraft by its pilot's team, with its heading; but our own, or the one we watch,
- * only for `withSelf`, as the map shows it. Wrecks and burning balloons are not marked.
+ * only for `withSelf`, as the chart shows it. Wrecks and burning balloons are not marked.
  */
 static int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t count, bool withSelf) {
 
@@ -5816,9 +5817,9 @@ Class *_MarkersView(void) {
 #undef _Class
 
 /**
- * @brief The ranges, in metres of its height, at which the map in flight follows the aircraft, nearest
- * first, which cg_chartZoom picks among; the last, 0, is the whole chart. And the nearest range that the
- * pointer zooms the map on the spawn menu to.
+ * @brief The ranges, in metres of its height, at which the chart in flight follows the aircraft, nearest
+ * first, which cg_chartZoom picks among; the last, 0, is as far out as the chart fills its sheet, to which
+ * the others are held too. And the nearest range that the pointer zooms the chart on the spawn menu to.
  */
 static const float chartRanges[] = { 2500.f, 5000.f, 10000.f, 0.f };
 #define CG_CHART_NEAREST 1000.f
@@ -5830,14 +5831,14 @@ static const float chartRanges[] = { 2500.f, 5000.f, 10000.f, 0.f };
 #define CG_CHART_MARGIN 24
 
 /**
- * @brief Shows or hides the map in flight, which the server may forbid.
+ * @brief Shows or hides the chart in flight, which the server may forbid.
  */
 static void Cg_Chart_f(void) {
   cgi.SetCvarInteger(cg_chart->name, !cg_chart->integer);
 }
 
 /**
- * @brief Zooms the map in flight in or out by a step.
+ * @brief Zooms the chart in flight in or out by a step.
  */
 static void Cg_ChartZoom(int32_t step) {
   const int32_t zoom = Clampf(cg_chartZoom->integer + step, 0, lengthof(chartRanges) - 1);
@@ -5857,16 +5858,17 @@ Class *_ChartView(void);
 #define _Class _ChartView
 
 /**
- * @brief The map: the level's chart, `maps/<map>-chart.jpg`, which `terrainfu chart` draws, and on it
+ * @brief The chart: the level's, `maps/<map>-chart.jpg`, which `terrainfu chart` draws, and on it
  * the level's places, named, its aerodromes with their sides' marks, and its balloons and its aircraft,
  * the player's own in white and the rest in the colors of friend or foe, each aircraft turned to its
  * heading. Its labels and its icons are drawn at their own size, which its stylesheet sets, so that they
  * read at any zoom. Other aircraft and the balloons are shown only where the server allows the markers.
  *
- * In flight, it stands in the rectangle that cg_chartRect names, and follows the aircraft at the range
- * that cg_chartZoom picks. On the spawn menu, configured in JSON as `fullscreen`, it fills the screen,
+ * In flight, it stands at the foot of the left of the screen, above the instruments, in the chart's own
+ * proportion and as tall as cg_chartSize's share of the screen, as translucent as cg_chartAlpha makes it,
+ * and follows the aircraft at the range that cg_chartZoom picks. On the spawn menu, configured in JSON as `fullscreen`, it fills the screen,
  * and the pointer drags it and its wheel zooms it. It is hidden when the level has no chart, or no
- * `chart_bounds` for it, or the server forbids the map.
+ * `chart_bounds` for it, or the server forbids it.
  * @extends View
  */
 typedef struct ChartViewInterface ChartViewInterface;
@@ -5902,10 +5904,11 @@ typedef struct {
   int32_t numPlaces;
 
   /**
-   * @brief The world point at the middle of the sheet, the range of its height, in metres, and its
-   * scale, in points to a metre, as it was last drawn; and whether the pointer is dragging it.
+   * @brief The world point at the middle of the sheet, the range of its height, in metres, the widest
+   * range at which the chart still fills the sheet, and its scale, in points to a metre, as it was last
+   * drawn; and whether the pointer is dragging it.
    */
-  float x, y, range, scale;
+  float x, y, range, fill, scale;
   bool dragging;
 
   /**
@@ -5979,10 +5982,10 @@ static void ChartView_load(ChartView *self) {
 
   self->loaded = true;
 
-  // the spawn menu's map starts on the whole chart
+  // the spawn menu's chart starts zoomed out as far as the chart fills it, which its first drawing finds
   self->x = (b[0] + b[2]) * .5f;
   self->y = (b[1] + b[3]) * .5f;
-  self->range = b[3] - b[1];
+  self->range = 0.f;
 }
 
 /**
@@ -6126,7 +6129,7 @@ static View *ChartView_init(View *self) {
 }
 
 /**
- * @brief Draws the map: the region of the chart that the sheet shows, and the icons and the labels of
+ * @brief Draws the chart: the region of it that the sheet shows, and the icons and the labels of
  * what is on it, where they are this frame.
  * @see View::render(View *, Renderer *)
  */
@@ -6142,18 +6145,28 @@ static void ChartView_render(View *self, Renderer *renderer) {
   const SDL_Size size = $(self, size);
   const float *b = this->bounds;
 
-  // the sheet: the screen, on the spawn menu, or in flight, the rectangle cg_chartRect names, in shares
-  // of the screen, kept on it
+  // the sheet: the screen, on the spawn menu; or in flight, at the foot of the left of the bounds, which
+  // the stylesheet keeps above the instruments, as tall as cg_chartSize's share of the screen, and in the
+  // chart's own proportion, so that the whole chart fills it, and the aircraft is as far from the edge
+  // of the sheet ahead as it is abeam
   SDL_Rect sheet = MakeRect(0, 0, size.w, size.h);
   if (!this->fullscreen) {
-    float r[4] = { 0.f, .5f, .5f, .44f };
-    sscanf(cg_chartRect->string, "%f %f %f %f", &r[0], &r[1], &r[2], &r[3]);
-    const float w = Clampf(r[2], .1f, 1.f), h = Clampf(r[3], .1f, 1.f);
-    const float x = Clampf(r[0], 0.f, 1.f - w), y = Clampf(r[1], 0.f, 1.f - h);
-    sheet = MakeRect(x * size.w, y * size.h, w * size.w, h * size.h);
+    const SDL_Rect bounds = $(self, bounds);
+    const float h = Minf(Clampf(cg_chartSize->value, .1f, 1.f) * size.h, bounds.h);
+    const float w = Minf(h * (b[2] - b[0]) / (b[3] - b[1]), bounds.w);
+    sheet = MakeRect(0, bounds.h - h, w, h);
   }
 
   this->sheet->frame = sheet;
+
+  // the chart in flight is as translucent as the pilot likes, so that it hides little of the world
+  this->sheet->alpha = this->fullscreen ? 1.f : Clampf(cg_chartAlpha->value, 0.f, 1.f);
+
+  // the widest range, of the sheet's height, at which the chart still fills the sheet, both ways: as
+  // wide as the chart, on a sheet wider than it is, which a screen is; and no wider than that, so that
+  // the sheet is never barred with the paper beyond the chart's edges
+  const float fill = Minf(b[3] - b[1], (b[2] - b[0]) * sheet.h / (float) Maxi(sheet.w, 1));
+  this->fill = fill;
 
   // what it shows: on the spawn menu, where the pointer has moved it; in flight, around the aircraft, at
   // the range picked; and the chart kept under the sheet wherever it is larger than the sheet's view
@@ -6161,12 +6174,12 @@ static void ChartView_render(View *self, Renderer *renderer) {
   if (this->fullscreen) {
     x = this->x;
     y = this->y;
-    range = this->range;
+    range = this->range > 0.f ? Minf(this->range, fill) : fill;
   } else {
     const int32_t zoom = Clampf(cg_chartZoom->integer, 0, lengthof(chartRanges) - 1);
     x = cgi.view->origin.x;
     y = cgi.view->origin.y;
-    range = chartRanges[zoom] ?: b[3] - b[1];
+    range = chartRanges[zoom] ? Minf(chartRanges[zoom], fill) : fill;
   }
 
   const float scale = sheet.h / range;
@@ -6225,7 +6238,7 @@ static void ChartView_render(View *self, Renderer *renderer) {
         if (marker->team) {
           // an aerodrome, with its side's mark, and its name beneath
           const bool entente = marker->team == &cgameState.teams[0];
-          ImageView *icon = ChartView_icon(this, entente ? "pics/map/roundel" : "pics/map/cross", "mark", &white, 0.f);
+          ImageView *icon = ChartView_icon(this, entente ? "pics/chart/roundel" : "pics/chart/cross", "mark", &white, 0.f);
           if (icon) {
             ChartView_place((View *) icon, px, py, false);
             Text *label = ChartView_label(this, marker->name, "aerodrome");
@@ -6243,7 +6256,7 @@ static void ChartView_render(View *self, Renderer *renderer) {
 
       case CG_MARKER_BALLOON:
         if (things) {
-          ImageView *icon = ChartView_icon(this, "pics/map/balloon", "thing", &color, 0.f);
+          ImageView *icon = ChartView_icon(this, "pics/chart/balloon", "thing", &color, 0.f);
           if (icon) {
             ChartView_place((View *) icon, px, py, false);
           }
@@ -6253,7 +6266,7 @@ static void ChartView_render(View *self, Renderer *renderer) {
       case CG_MARKER_AIRCRAFT:
         if (things || marker->self) {
           // its icon points north, and a yaw of 90 degrees is north
-          ImageView *icon = ChartView_icon(this, "pics/map/aircraft", "thing", &color, 90.f - marker->yaw);
+          ImageView *icon = ChartView_icon(this, "pics/chart/aircraft", "thing", &color, 90.f - marker->yaw);
           if (icon) {
             ChartView_place((View *) icon, px, py, false);
           }
@@ -6274,7 +6287,7 @@ static void ChartView_render(View *self, Renderer *renderer) {
 }
 
 /**
- * @brief On the spawn menu, the pointer drags the map, and its wheel zooms it.
+ * @brief On the spawn menu, the pointer drags the chart, and its wheel zooms it.
  * @see View::respondToEvent(View *, const SDL_Event *)
  */
 static bool ChartView_respondToEvent(View *self, const SDL_Event *event) {
@@ -6297,7 +6310,7 @@ static bool ChartView_respondToEvent(View *self, const SDL_Event *event) {
         }
         break;
       case SDL_EVENT_MOUSE_WHEEL:
-        this->range = Clampf(this->range * powf(.85f, event->wheel.y), CG_CHART_NEAREST, this->bounds[3] - this->bounds[1]);
+        this->range = Clampf(this->range * powf(.85f, event->wheel.y), Minf(CG_CHART_NEAREST, this->fill), this->fill);
         return true;
       default:
         break;
@@ -6308,7 +6321,7 @@ static bool ChartView_respondToEvent(View *self, const SDL_Event *event) {
 }
 
 /**
- * @brief Loads the level's chart, and shows the map where it may be shown.
+ * @brief Loads the level's chart, and shows it where it may be shown.
  * @see View::updateBindings(View *, ident)
  */
 static void ChartView_updateBindings(View *self, ident data) {
@@ -6319,7 +6332,7 @@ static void ChartView_updateBindings(View *self, ident data) {
 
   ChartView_load(this);
 
-  const bool allowed = cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_MAP;
+  const bool allowed = cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_CHART;
   const bool shown = this->loaded && allowed && (this->fullscreen || (data && cg_chart->integer));
 
   $(self, setVisibility, shown ? ViewVisibilityVisible : ViewVisibilityHidden);
@@ -6659,15 +6672,16 @@ void Cg_Module_Init(void) {
 
   cgi.AddCmd("markers", Cg_Markers_f, CMD_CGAME, "Show or hide the markers of the aerodromes and other places, with their distances.");
 
-  cg_chart = cgi.AddCvar("cg_chart", "0", CVAR_ARCHIVE, "Whether to show the map in flight, if the server allows it.");
-  cg_chartRect = cgi.AddCvar("cg_chartRect", "0 0.5 0.5 0.44", CVAR_ARCHIVE,
-                             "Where the map stands in flight: its left, its top, its width and its height, as shares of the screen.");
+  cg_chart = cgi.AddCvar("cg_chart", "0", CVAR_ARCHIVE, "Whether to show the chart in flight, if the server allows it.");
+  cg_chartAlpha = cgi.AddCvar("cg_chartAlpha", "0.66", CVAR_ARCHIVE, "The opacity of the chart in flight.");
+  cg_chartSize = cgi.AddCvar("cg_chartSize", "0.4", CVAR_ARCHIVE,
+                             "The height of the chart in flight, as a share of the screen's. Its width is in the chart's own proportion.");
   cg_chartZoom = cgi.AddCvar("cg_chartZoom", "1", CVAR_ARCHIVE,
-                             "The range at which the map in flight follows the aircraft: 0, 2.5 km, to 3, the whole map.");
+                             "The range at which the chart in flight follows the aircraft: 0, 2.5 km, to 3, the whole chart.");
 
-  cgi.AddCmd("chart", Cg_Chart_f, CMD_CGAME, "Show or hide the map in flight.");
-  cgi.AddCmd("chartZoomIn", Cg_ChartZoomIn_f, CMD_CGAME, "Zoom the map in flight in, toward 2.5 km.");
-  cgi.AddCmd("chartZoomOut", Cg_ChartZoomOut_f, CMD_CGAME, "Zoom the map in flight out, toward the whole map.");
+  cgi.AddCmd("chart", Cg_Chart_f, CMD_CGAME, "Show or hide the chart in flight.");
+  cgi.AddCmd("chartZoomIn", Cg_ChartZoomIn_f, CMD_CGAME, "Zoom the chart in flight in, toward 2.5 km.");
+  cgi.AddCmd("chartZoomOut", Cg_ChartZoomOut_f, CMD_CGAME, "Zoom the chart in flight out, toward the whole chart.");
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
   cgi.AddCmd("mixtureUp", Cg_MixtureUp_f, CMD_CGAME, "Richen the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("mixtureDown", Cg_MixtureDown_f, CMD_CGAME, "Lean the mixture, taking it from the automatic for this flight.");

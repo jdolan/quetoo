@@ -390,8 +390,8 @@ static GameRealismSetting realismSettings[] = {
     .help = "Whether the pilots may engage the auto-level, which rolls the wings level and holds the flight path level. \"default\" defers to the level, else 1.",
   },
   {
-    .name = "g_allowMap", .key = "allow_map", .title = "Map", .bit = REALISM_MAP, .allowed = true,
-    .help = "Whether the pilots may view the map of the level, once there is one. \"default\" defers to the level, else 1.",
+    .name = "g_allowChart", .key = "allow_chart", .title = "Chart", .bit = REALISM_CHART, .allowed = true,
+    .help = "Whether the pilots may view the chart of the level, in flight and on the spawn menu. \"default\" defers to the level, else 1.",
   },
 };
 

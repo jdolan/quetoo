@@ -227,7 +227,7 @@ typedef enum {
   REALISM_AUTO_MIXTURE = 1 << 1,
   REALISM_AUTO_RADIATOR = 1 << 2,
   REALISM_AUTO_LEVEL = 1 << 3,
-  REALISM_MAP = 1 << 4,
+  REALISM_CHART = 1 << 4,
 } GameRealism;
 
 /**

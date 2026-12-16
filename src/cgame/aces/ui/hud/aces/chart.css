@@ -1,8 +1,8 @@
 /*
- * The map: the chart on a sheet of paper, framed in ink, with its icons and its labels at a size of
- * their own, so that they read at any zoom. It is the map's own stylesheet, so that the map looks the
+ * The chart, on a sheet of paper, framed in ink, with its icons and its labels at a size of
+ * their own, so that they read at any zoom. It is the chart's own stylesheet, so that the chart looks the
  * same in flight and on the spawn menu. What is on the sheet takes no pointer, so that the pointer
- * drags and zooms the map itself.
+ * drags and zooms the chart itself.
  */
 
 ChartView {
