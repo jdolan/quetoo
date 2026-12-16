@@ -39,6 +39,7 @@ cguihudacesdir = \
 	@PKGLIBDIR@/aces/ui/hud/aces
 
 cguihudaces_DATA = \
+	ui/hud/aces/chart.css \
 	ui/hud/aces/hud.css \
 	ui/hud/aces/hud.json \
 	ui/hud/aces/scoreboard.css \

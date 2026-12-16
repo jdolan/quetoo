@@ -1,0 +1,59 @@
+/*
+ * The map: the chart on a sheet of paper, framed in ink, with its icons and its labels at a size of
+ * their own, so that they read at any zoom. It is the map's own stylesheet, so that the map looks the
+ * same in flight and on the spawn menu. What is on the sheet takes no pointer, so that the pointer
+ * drags and zooms the map itself.
+ */
+
+ChartView {
+  autoresizing-mask: fill;
+  x-aces-friendly-color: #5b9dff;
+  x-aces-enemy-color: #ff5f52;
+}
+
+ChartView .sheet {
+  background-color: #ece3ca;
+  border-color: #26201ccc;
+  border-width: 2;
+  clips-subviews: true;
+  pointer-events: none;
+}
+
+ChartView .chart,
+ChartView .icon,
+ChartView .label {
+  pointer-events: none;
+}
+
+/* the sides' marks on the aerodromes, and the aircraft and the balloons */
+
+ChartView .icon.mark {
+  width: 34;
+  height: 34;
+}
+
+ChartView .icon.thing {
+  width: 26;
+  height: 26;
+}
+
+/* the names, in ink, on a wash of the paper, so that they read over the contours */
+
+ChartView .label {
+  font-family: Barlow Condensed;
+  font-style: regular;
+  font-size: 17;
+  color: #26201c;
+  background-color: #ece3cab3;
+  border-radius: 3;
+  padding: 0 4 0 4;
+}
+
+ChartView .label.landmark {
+  text-transform: uppercase;
+}
+
+ChartView .label.aerodrome {
+  font-size: 16;
+  color: #a8281e;
+}

@@ -2818,6 +2818,16 @@ static void G_misc_windsock(GameEntity *ent) {
   G_FreeEntity(ent);
 }
 
+/*QUAKED info_landmark (.9 .9 .9) (-8 -8 -8) (8 8 8)
+ Aces: a landmark, a place on the map that has a name, such as a village, a bridge or a crossroads. The client game marks it in a neutral color among the markers, and names it on the map. The game has no use for it.
+
+ -------- Keys --------
+ name : The landmark's name, e.g. "Dompierre".
+*/
+static void G_info_landmark(GameEntity *ent) {
+  G_FreeEntity(ent);
+}
+
 /**
  * @brief Aces's own entity classes, ahead of the common ones.
  */
@@ -2830,6 +2840,11 @@ static bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_CompareN(ent->classname, "misc_balloon", 12) && (!ent->classname[12] || G_ClassTeam(ent->classname))) {
     G_misc_balloon(ent, G_ClassTeam(ent->classname));
+    return true;
+  }
+
+  if (!Str_Compare(ent->classname, "info_landmark")) {
+    G_info_landmark(ent);
     return true;
   }
 

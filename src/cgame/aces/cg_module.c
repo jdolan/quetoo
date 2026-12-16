@@ -25,6 +25,7 @@
 
 #include "CounterView.h"
 #include "ScoreboardView.h"
+#include "HudViewController.h"
 #include "TargetNameView.h"
 #include "TeamScoreView.h"
 #include "AircraftModelView.h"
@@ -539,6 +540,9 @@ static Cvar *cg_spawn;
 static Cvar *cg_fuel;
 static Cvar *cg_bombs;
 static Cvar *cg_markers;
+static Cvar *cg_chart;
+static Cvar *cg_chartRect;
+static Cvar *cg_chartZoom;
 static Cvar *cg_stickCentering;
 static Cvar *cg_stickRange;
 
@@ -5267,8 +5271,9 @@ typedef enum {
 
 /**
  * @brief A thing that a marker marks: its kind and its name; its middle, and the radius, in metres, of a
- * sphere about it that holds it, which the marker stands clear of; its team, if it belongs to one; and
- * whether it is an enemy for being of no team, as every other aircraft is in a game without teams.
+ * sphere about it that holds it, which the marker stands clear of; its team, if it belongs to one;
+ * whether it is an enemy for being of no team, as every other aircraft is in a game without teams; and,
+ * for an aircraft, its heading, in degrees, and whether it is the player's own, which the map shows.
  */
 typedef struct {
   CGameMarkerKind kind;
@@ -5277,6 +5282,8 @@ typedef struct {
   float radius;
   const CGameTeamInfo *team;
   bool hostile;
+  float yaw;
+  bool self;
 } CGameMarker;
 
 Class *_MarkersView(void);
@@ -5302,9 +5309,9 @@ typedef struct {
   MarkersViewInterface *interface[0];
 
   /**
-   * @brief The BSP whose places the view holds.
+   * @brief The level whose places the view holds, by its BSP's name.
    */
-  const CollisionBsp *bsp;
+  char level[MAX_QPATH];
 
   /**
    * @brief The places, which the level holds for as long as it lasts.
@@ -5336,21 +5343,20 @@ struct MarkersViewInterface {
 
 /**
  * @brief Finds the places of the level: the brush entities that are named aerodromes, and any other
- * `func_` entity that has a name, each at its middle, and of the team its class names, if any. A level
- * with none marks none.
+ * `func_` entity that has a name, each at its middle, and of the team its class names, if any; and the
+ * landmarks, `info_landmark`, each at its origin, and of no side. A level with none has none.
+ * @return The number of places, up to `max`.
  */
-static void MarkersView_findPlaces(MarkersView *self) {
+static int32_t Cg_FindPlaces(CGameMarker *places, int32_t max) {
 
   const CollisionBsp *bsp = cgi.Bsp();
-
-  self->bsp = bsp;
-  self->numPlaces = 0;
+  int32_t count = 0;
 
   if (!bsp) {
-    return;
+    return 0;
   }
 
-  for (int32_t i = 1; i < bsp->numModels && self->numPlaces < CG_MAX_PLACES; i++) {
+  for (int32_t i = 1; i < bsp->numModels && count < max; i++) {
     const CollisionModel *model = &bsp->models[i];
     if (!model->entity) {
       continue;
@@ -5362,23 +5368,59 @@ static void MarkersView_findPlaces(MarkersView *self) {
       continue;
     }
 
-    CGameMarker *place = &self->places[self->numPlaces++];
+    CGameMarker *place = &places[count++];
+    *place = (CGameMarker) { .kind = CG_MARKER_PLACE };
     Str_Copy(place->name, name, sizeof(place->name));
     place->center = Box3_Center(model->bounds);
-    place->radius = 0.f;
-    place->kind = CG_MARKER_PLACE;
 
     const int32_t team = Cg_ClassTeam(classname);
     place->team = team ? &cgameState.teams[team - 1] : NULL;
   }
+
+  // and the landmarks, which are points, and of no side
+  for (int32_t i = 0; i < bsp->numEntities && count < max; i++) {
+    const Entity *def = bsp->entities[i];
+
+    if (Str_Compare(cgi.EntityValue(def, "classname")->string, "info_landmark")) {
+      continue;
+    }
+
+    const char *name = cgi.EntityValue(def, "name")->string;
+    if (!*name) {
+      continue;
+    }
+
+    CGameMarker *place = &places[count++];
+    *place = (CGameMarker) { .kind = CG_MARKER_PLACE };
+    Str_Copy(place->name, name, sizeof(place->name));
+    place->center = cgi.EntityValue(def, "origin")->vec3;
+  }
+
+  return count;
+}
+
+/**
+ * @brief Finds the places of the level, for the markers, once it is loaded, as the chart's view does.
+ */
+static void MarkersView_findPlaces(MarkersView *self) {
+
+  const CollisionBsp *bsp = cgi.Bsp();
+  const char *level = cgi.ConfigString(CS_BSP);
+
+  if (!bsp || !bsp->numEntities || !*level || !Str_Compare(level, self->level)) {
+    return;
+  }
+
+  Str_Copy(self->level, level, sizeof(self->level));
+  self->numPlaces = Cg_FindPlaces(self->places, CG_MAX_PLACES);
 }
 
 /**
  * @return The things to mark in the frame, after the places: the balloons aloft, by the side their
- * livery is, and every aircraft but our own, or the one we watch, by its pilot's team. Wrecks and
- * burning balloons are not marked.
+ * livery is, and every aircraft by its pilot's team, with its heading; but our own, or the one we watch,
+ * only for `withSelf`, as the map shows it. Wrecks and burning balloons are not marked.
  */
-static int32_t MarkersView_findThings(const ClientFrame *frame, CGameMarker *markers, int32_t count) {
+static int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t count, bool withSelf) {
 
   const ClientEntity *self = Cg_Self();
 
@@ -5387,7 +5429,7 @@ static int32_t MarkersView_findThings(const ClientFrame *frame, CGameMarker *mar
     const EntityState *s = &cgi.client->entityStates[(frame->entityState + i) & ENTITY_STATE_MASK];
     const ClientEntity *ent = &cgi.client->entities[s->number];
 
-    if (ent == self || (s->effects & EF_CORPSE)) {
+    if ((ent == self && !withSelf) || (s->effects & EF_CORPSE)) {
       continue;
     }
 
@@ -5399,6 +5441,7 @@ static int32_t MarkersView_findThings(const ClientFrame *frame, CGameMarker *mar
       const CGameClientInfo *client = Cg_ClientInfo(ent);
 
       CGameMarker *marker = &markers[count++];
+      *marker = (CGameMarker) { .kind = CG_MARKER_AIRCRAFT, .yaw = ent->angles.y, .self = ent == self };
       char *name = MVC_StripColorEscapes(client->name);
       Str_Copy(marker->name, name, sizeof(marker->name));
       free(name);
@@ -5420,6 +5463,7 @@ static int32_t MarkersView_findThings(const ClientFrame *frame, CGameMarker *mar
       const Vec3 middle = Box3_Center(model->bounds);
 
       CGameMarker *marker = &markers[count++];
+      *marker = (CGameMarker) { .kind = CG_MARKER_BALLOON };
       Str_Copy(marker->name, "Balloon", sizeof(marker->name));
       marker->center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(ent->origin, middle.x, forward), -middle.y, right), middle.z, up);
       marker->radius = model->radius;
@@ -5643,12 +5687,10 @@ static void MarkersView_updateBindings(View *self, ident data) {
   int32_t count = 0;
 
   if (show) {
-    if (this->bsp != cgi.Bsp()) {
-      MarkersView_findPlaces(this);
-    }
+    MarkersView_findPlaces(this);
 
     memcpy(markers, this->places, this->numPlaces * sizeof(CGameMarker));
-    count = MarkersView_findThings((const ClientFrame *) data, markers, this->numPlaces);
+    count = Cg_FindThings((const ClientFrame *) data, markers, this->numPlaces, false);
   }
 
   // the screen, whose middle the bearings are from, and within its padding, where a marker stands
@@ -5765,6 +5807,552 @@ Class *_MarkersView(void) {
       .instanceSize = sizeof(MarkersView),
       .interfaceSize = sizeof(MarkersViewInterface),
       .initialize = MarkersView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
+/**
+ * @brief The ranges, in metres of its height, at which the map in flight follows the aircraft, nearest
+ * first, which cg_chartZoom picks among; the last, 0, is the whole chart. And the nearest range that the
+ * pointer zooms the map on the spawn menu to.
+ */
+static const float chartRanges[] = { 2500.f, 5000.f, 10000.f, 0.f };
+#define CG_CHART_NEAREST 1000.f
+
+/**
+ * @brief How far, in points, a thing may be beyond the sheet's edge and still have its icon drawn, so
+ * that an icon on the edge is cut by it rather than vanishing.
+ */
+#define CG_CHART_MARGIN 24
+
+/**
+ * @brief Shows or hides the map in flight, which the server may forbid.
+ */
+static void Cg_Chart_f(void) {
+  cgi.SetCvarInteger(cg_chart->name, !cg_chart->integer);
+}
+
+/**
+ * @brief Zooms the map in flight in or out by a step.
+ */
+static void Cg_ChartZoom(int32_t step) {
+  const int32_t zoom = Clampf(cg_chartZoom->integer + step, 0, lengthof(chartRanges) - 1);
+  cgi.SetCvarInteger(cg_chartZoom->name, zoom);
+}
+
+static void Cg_ChartZoomIn_f(void) {
+  Cg_ChartZoom(-1);
+}
+
+static void Cg_ChartZoomOut_f(void) {
+  Cg_ChartZoom(1);
+}
+
+Class *_ChartView(void);
+
+#define _Class _ChartView
+
+/**
+ * @brief The map: the level's chart, `maps/<map>-chart.jpg`, which `terrainfu chart` draws, and on it
+ * the level's places, named, its aerodromes with their sides' marks, and its balloons and its aircraft,
+ * the player's own in white and the rest in the colors of friend or foe, each aircraft turned to its
+ * heading. Its labels and its icons are drawn at their own size, which its stylesheet sets, so that they
+ * read at any zoom. Other aircraft and the balloons are shown only where the server allows the markers.
+ *
+ * In flight, it stands in the rectangle that cg_chartRect names, and follows the aircraft at the range
+ * that cg_chartZoom picks. On the spawn menu, configured in JSON as `fullscreen`, it fills the screen,
+ * and the pointer drags it and its wheel zooms it. It is hidden when the level has no chart, or no
+ * `chart_bounds` for it, or the server forbids the map.
+ * @extends View
+ */
+typedef struct ChartViewInterface ChartViewInterface;
+
+typedef struct {
+  View view;
+  ChartViewInterface *interface[0];
+
+  /**
+   * @brief True if it fills the screen and the pointer moves it, as on the spawn menu.
+   */
+  bool fullscreen;
+
+  /**
+   * @brief The sheet, the rectangle the chart is drawn in, which holds the chart, and the icons and
+   * the labels over it; and the chart, which draws the region of the image that the sheet shows.
+   */
+  View *sheet;
+  ImageView *chart;
+
+  /**
+   * @brief The level the chart was loaded for, by its BSP's name, whether there is a chart, and the world
+   * rectangle it spans, from its least x and y to its most.
+   */
+  char level[MAX_QPATH];
+  bool loaded;
+  float bounds[4];
+
+  /**
+   * @brief The level's places.
+   */
+  CGameMarker places[CG_MAX_PLACES];
+  int32_t numPlaces;
+
+  /**
+   * @brief The world point at the middle of the sheet, the range of its height, in metres, and its
+   * scale, in points to a metre, as it was last drawn; and whether the pointer is dragging it.
+   */
+  float x, y, range, scale;
+  bool dragging;
+
+  /**
+   * @brief The icons and the labels, all made at once, which are taken in order, as many as are needed,
+   * each frame.
+   */
+  ImageView *icons[CG_MAX_MARKERS];
+  Text *labels[CG_MAX_MARKERS];
+  int32_t numIcons, numLabels;
+
+  /**
+   * @brief The colors of friend and foe, from the stylesheet.
+   */
+  CGameSideColors sides;
+} ChartView;
+
+struct ChartViewInterface {
+  ViewInterface viewInterface;
+};
+
+/**
+ * @brief Loads the chart of the level, and finds its places, when the level changes.
+ */
+static void ChartView_load(ChartView *self) {
+
+  // a level is loaded once its entities are, and its name is known: the view is first bound as it loads
+  const CollisionBsp *bsp = cgi.Bsp();
+  const char *level = cgi.ConfigString(CS_BSP);
+
+  if (!bsp || !bsp->numEntities || !*level || !Str_Compare(level, self->level)) {
+    return;
+  }
+
+  Str_Copy(self->level, level, sizeof(self->level));
+  self->loaded = false;
+  self->numPlaces = 0;
+
+  $(self->chart, setImage, NULL);
+
+  self->numPlaces = Cg_FindPlaces(self->places, CG_MAX_PLACES);
+
+  // the world rectangle the chart spans, which the map's build writes into its worldspawn
+  const char *bounds = NULL;
+  for (int32_t i = 0; i < bsp->numEntities && !bounds; i++) {
+    if (!Str_Compare(cgi.EntityValue(bsp->entities[i], "classname")->string, "worldspawn")) {
+      bounds = cgi.EntityValue(bsp->entities[i], "chart_bounds")->string;
+    }
+  }
+
+  float *b = self->bounds;
+  if (!bounds || sscanf(bounds, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) != 4 || b[2] <= b[0] || b[3] <= b[1]) {
+    return;
+  }
+
+  char name[MAX_QPATH], path[MAX_QPATH];
+  StripExtension(level, name, sizeof(name));
+  Str_Format(path, sizeof(path), "%s-chart.jpg", name);
+
+  if (!cgi.StatFile(path, NULL)) {
+    return;
+  }
+
+  Image *image = $$(Image, imageWithResourceName, path, 1.f);
+  if (!image) {
+    Cg_Warn("Failed to load %s\n", path);
+    return;
+  }
+
+  $(self->chart, setImage, image);
+  release(image);
+
+  self->loaded = true;
+
+  // the spawn menu's map starts on the whole chart
+  self->x = (b[0] + b[2]) * .5f;
+  self->y = (b[1] + b[3]) * .5f;
+  self->range = b[3] - b[1];
+}
+
+/**
+ * @return The next of the icons, showing the image, tinted and turned as given.
+ */
+static ImageView *ChartView_icon(ChartView *self, const char *name, const char *className, const SDL_Color *color, float rotation) {
+
+  if (self->numIcons == CG_MAX_MARKERS) {
+    return NULL;
+  }
+
+  ImageView *icon = self->icons[self->numIcons++];
+
+  Image *image = (Image *) Cg_HudImage(name);
+  if (icon->image != image) {
+    $(icon, setImage, image);
+  }
+
+  // what kind of icon it is styles its size
+  View *view = (View *) icon;
+  if (!$(view, hasClassName, className)) {
+    $(view, removeClassName, "mark");
+    $(view, removeClassName, "thing");
+    $(view, addClassName, className);
+    $(view, invalidateStyle);
+  }
+
+  icon->color = *color;
+  icon->rotation = rotation;
+
+  $(view, setVisibility, ViewVisibilityVisible);
+  return icon;
+}
+
+/**
+ * @return The next of the labels, showing the text, of the class given.
+ */
+static Text *ChartView_label(ChartView *self, const char *text, const char *className) {
+
+  if (self->numLabels == CG_MAX_MARKERS) {
+    return NULL;
+  }
+
+  Text *label = self->labels[self->numLabels++];
+
+  // what kind of label it is styles it, and transforms its text, so a change of kind sets the text anew
+  View *view = (View *) label;
+  if (!$(view, hasClassName, className)) {
+    $(view, removeClassName, "aerodrome");
+    $(view, removeClassName, "landmark");
+    $(view, addClassName, className);
+    $(view, invalidateStyle);
+    $(label, setText, NULL);
+  }
+
+  if (!label->text || Str_Compare(label->text, text)) {
+    $(label, setText, text);
+  }
+
+  $(view, setVisibility, ViewVisibilityVisible);
+  return label;
+}
+
+/**
+ * @brief Centers the view on the point of the sheet, or with its top on it, for a label under an icon.
+ */
+static void ChartView_place(View *view, float x, float y, bool below) {
+  const SDL_Size size = $(view, size);
+  view->frame.x = x - size.w * .5f;
+  view->frame.y = below ? y : y - size.h * .5f;
+}
+
+/**
+ * @see View::awakeWithDictionary(View *, const Dictionary *)
+ */
+static void ChartView_awakeWithDictionary(View *self, const Dictionary *dictionary) {
+
+  super(View, self, awakeWithDictionary, dictionary);
+
+  ChartView *this = (ChartView *) self;
+
+  const Inlet inlets[] = MakeInlets(
+    MakeInlet("fullscreen", InletTypeBool, &this->fullscreen, NULL)
+  );
+
+  $(self, bind, inlets, dictionary);
+}
+
+/**
+ * @see View::applyStyle(View *, const Style *)
+ */
+static void ChartView_applyStyle(View *self, const Style *style) {
+
+  super(View, self, applyStyle, style);
+
+  Cg_BindSideColors(self, style, &((ChartView *) self)->sides);
+}
+
+/**
+ * @see View::init(View *)
+ */
+static View *ChartView_init(View *self) {
+
+  self = super(View, self, initWithFrame, NULL);
+  if (self) {
+    ChartView *this = (ChartView *) self;
+
+    this->sheet = $(alloc(View), initWithFrame, NULL);
+    $(this->sheet, addClassName, "sheet");
+    $(self, addSubview, this->sheet);
+    release(this->sheet);
+
+    this->chart = $(alloc(ImageView), initWithImage, NULL);
+    this->chart->mipmaps = true;
+    $((View *) this->chart, addClassName, "chart");
+    $(this->sheet, addSubview, (View *) this->chart);
+    release(this->chart);
+
+    // the icons and the labels are all made at once, and hidden until they are needed: the hierarchy
+    // is not changed as it is drawn
+    for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
+      this->icons[i] = $(alloc(ImageView), initWithImage, NULL);
+      $((View *) this->icons[i], addClassName, "icon");
+      $((View *) this->icons[i], setVisibility, ViewVisibilityHidden);
+      $(this->sheet, addSubview, (View *) this->icons[i]);
+      release(this->icons[i]);
+    }
+
+    for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
+      this->labels[i] = $(alloc(Text), initWithText, NULL, NULL);
+      $((View *) this->labels[i], addClassName, "label");
+      $((View *) this->labels[i], setVisibility, ViewVisibilityHidden);
+      $(this->sheet, addSubview, (View *) this->labels[i]);
+      release(this->labels[i]);
+    }
+
+    self->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/hud/aces/chart.css");
+  }
+
+  return self;
+}
+
+/**
+ * @brief Draws the map: the region of the chart that the sheet shows, and the icons and the labels of
+ * what is on it, where they are this frame.
+ * @see View::render(View *, Renderer *)
+ */
+static void ChartView_render(View *self, Renderer *renderer) {
+
+  ChartView *this = (ChartView *) self;
+
+  if (!this->loaded) {
+    super(View, self, render, renderer);
+    return;
+  }
+
+  const SDL_Size size = $(self, size);
+  const float *b = this->bounds;
+
+  // the sheet: the screen, on the spawn menu, or in flight, the rectangle cg_chartRect names, in shares
+  // of the screen, kept on it
+  SDL_Rect sheet = MakeRect(0, 0, size.w, size.h);
+  if (!this->fullscreen) {
+    float r[4] = { 0.f, .5f, .5f, .44f };
+    sscanf(cg_chartRect->string, "%f %f %f %f", &r[0], &r[1], &r[2], &r[3]);
+    const float w = Clampf(r[2], .1f, 1.f), h = Clampf(r[3], .1f, 1.f);
+    const float x = Clampf(r[0], 0.f, 1.f - w), y = Clampf(r[1], 0.f, 1.f - h);
+    sheet = MakeRect(x * size.w, y * size.h, w * size.w, h * size.h);
+  }
+
+  this->sheet->frame = sheet;
+
+  // what it shows: on the spawn menu, where the pointer has moved it; in flight, around the aircraft, at
+  // the range picked; and the chart kept under the sheet wherever it is larger than the sheet's view
+  float x, y, range;
+  if (this->fullscreen) {
+    x = this->x;
+    y = this->y;
+    range = this->range;
+  } else {
+    const int32_t zoom = Clampf(cg_chartZoom->integer, 0, lengthof(chartRanges) - 1);
+    x = cgi.view->origin.x;
+    y = cgi.view->origin.y;
+    range = chartRanges[zoom] ?: b[3] - b[1];
+  }
+
+  const float scale = sheet.h / range;
+  const float halfWidth = sheet.w / scale * .5f, halfHeight = sheet.h / scale * .5f;
+
+  x = b[2] - b[0] > 2.f * halfWidth ? Clampf(x, b[0] + halfWidth, b[2] - halfWidth) : (b[0] + b[2]) * .5f;
+  y = b[3] - b[1] > 2.f * halfHeight ? Clampf(y, b[1] + halfHeight, b[3] - halfHeight) : (b[1] + b[3]) * .5f;
+
+  this->x = x;
+  this->y = y;
+  this->range = range;
+  this->scale = scale;
+
+  // the chart's rectangle on the sheet, cut to it, and the region of the image beneath that
+  const float left = (b[0] - x) * scale + sheet.w * .5f, top = (y - b[3]) * scale + sheet.h * .5f;
+  const float width = (b[2] - b[0]) * scale, height = (b[3] - b[1]) * scale;
+
+  const float x0 = Maxf(left, 0.f), y0 = Maxf(top, 0.f);
+  const float x1 = Minf(left + width, sheet.w), y1 = Minf(top + height, sheet.h);
+
+  if (this->chart->image && x1 > x0 && y1 > y0) {
+    const SDL_Surface *surface = this->chart->image->surface;
+
+    ((View *) this->chart)->frame = MakeRect(x0, y0, x1 - x0, y1 - y0);
+    this->chart->region = MakeRect((x0 - left) / width * surface->w, (y0 - top) / height * surface->h,
+                                   (x1 - x0) / width * surface->w, (y1 - y0) / height * surface->h);
+  }
+
+  // what is on it: the places, and the balloons and the aircraft, the player's own always
+  CGameMarker markers[CG_MAX_MARKERS];
+  memcpy(markers, this->places, this->numPlaces * sizeof(CGameMarker));
+  const int32_t count = Cg_FindThings(&cgi.client->frame, markers, this->numPlaces, true);
+
+  const bool things = cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_ICONS;
+  const SDL_Color white = Colors.White;
+
+  this->numIcons = this->numLabels = 0;
+
+  for (int32_t i = 0; i < count; i++) {
+    const CGameMarker *marker = &markers[i];
+
+    const float px = (marker->center.x - x) * scale + sheet.w * .5f;
+    const float py = (y - marker->center.y) * scale + sheet.h * .5f;
+
+    if (px < -CG_CHART_MARGIN || px > sheet.w + CG_CHART_MARGIN || py < -CG_CHART_MARGIN || py > sheet.h + CG_CHART_MARGIN) {
+      continue;
+    }
+
+    SDL_Color color = white;
+    if (!marker->self && !Cg_SideColor(marker->team, &this->sides, &color) && marker->hostile) {
+      color = this->sides.enemy;
+    }
+
+    switch (marker->kind) {
+      case CG_MARKER_PLACE:
+        if (marker->team) {
+          // an aerodrome, with its side's mark, and its name beneath
+          const bool entente = marker->team == &cgameState.teams[0];
+          ImageView *icon = ChartView_icon(this, entente ? "pics/map/roundel" : "pics/map/cross", "mark", &white, 0.f);
+          if (icon) {
+            ChartView_place((View *) icon, px, py, false);
+            Text *label = ChartView_label(this, marker->name, "aerodrome");
+            if (label) {
+              ChartView_place((View *) label, px, py + $((View *) icon, size).h * .5f, true);
+            }
+          }
+        } else {
+          Text *label = ChartView_label(this, marker->name, "landmark");
+          if (label) {
+            ChartView_place((View *) label, px, py, false);
+          }
+        }
+        break;
+
+      case CG_MARKER_BALLOON:
+        if (things) {
+          ImageView *icon = ChartView_icon(this, "pics/map/balloon", "thing", &color, 0.f);
+          if (icon) {
+            ChartView_place((View *) icon, px, py, false);
+          }
+        }
+        break;
+
+      case CG_MARKER_AIRCRAFT:
+        if (things || marker->self) {
+          // its icon points north, and a yaw of 90 degrees is north
+          ImageView *icon = ChartView_icon(this, "pics/map/aircraft", "thing", &color, 90.f - marker->yaw);
+          if (icon) {
+            ChartView_place((View *) icon, px, py, false);
+          }
+        }
+        break;
+    }
+  }
+
+  for (int32_t i = this->numIcons; i < CG_MAX_MARKERS; i++) {
+    $((View *) this->icons[i], setVisibility, ViewVisibilityHidden);
+  }
+
+  for (int32_t i = this->numLabels; i < CG_MAX_MARKERS; i++) {
+    $((View *) this->labels[i], setVisibility, ViewVisibilityHidden);
+  }
+
+  super(View, self, render, renderer);
+}
+
+/**
+ * @brief On the spawn menu, the pointer drags the map, and its wheel zooms it.
+ * @see View::respondToEvent(View *, const SDL_Event *)
+ */
+static bool ChartView_respondToEvent(View *self, const SDL_Event *event) {
+
+  ChartView *this = (ChartView *) self;
+
+  if (this->fullscreen && this->loaded && this->scale > 0.f) {
+    switch (event->type) {
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        this->dragging = event->button.button == SDL_BUTTON_LEFT;
+        break;
+      case SDL_EVENT_MOUSE_BUTTON_UP:
+        this->dragging = false;
+        break;
+      case SDL_EVENT_MOUSE_MOTION:
+        if (this->dragging) {
+          this->x -= event->motion.xrel / this->scale;
+          this->y += event->motion.yrel / this->scale;
+          return true;
+        }
+        break;
+      case SDL_EVENT_MOUSE_WHEEL:
+        this->range = Clampf(this->range * powf(.85f, event->wheel.y), CG_CHART_NEAREST, this->bounds[3] - this->bounds[1]);
+        return true;
+      default:
+        break;
+    }
+  }
+
+  return super(View, self, respondToEvent, event);
+}
+
+/**
+ * @brief Loads the level's chart, and shows the map where it may be shown.
+ * @see View::updateBindings(View *, ident)
+ */
+static void ChartView_updateBindings(View *self, ident data) {
+
+  super(View, self, updateBindings, data);
+
+  ChartView *this = (ChartView *) self;
+
+  ChartView_load(this);
+
+  const bool allowed = cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_MAP;
+  const bool shown = this->loaded && allowed && (this->fullscreen || (data && cg_chart->integer));
+
+  $(self, setVisibility, shown ? ViewVisibilityVisible : ViewVisibilityHidden);
+}
+
+/**
+ * @see Class::initialize(Class *)
+ */
+static void ChartView_initialize(Class *clazz) {
+
+  ((ViewInterface *) clazz->interface)->applyStyle = ChartView_applyStyle;
+  ((ViewInterface *) clazz->interface)->awakeWithDictionary = ChartView_awakeWithDictionary;
+  ((ViewInterface *) clazz->interface)->init = ChartView_init;
+  ((ViewInterface *) clazz->interface)->render = ChartView_render;
+  ((ViewInterface *) clazz->interface)->respondToEvent = ChartView_respondToEvent;
+  ((ViewInterface *) clazz->interface)->updateBindings = ChartView_updateBindings;
+}
+
+/**
+ * @fn Class *ChartView::_ChartView(void)
+ * @memberof ChartView
+ */
+Class *_ChartView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "ChartView",
+      .superclass = _View(),
+      .instanceSize = sizeof(ChartView),
+      .interfaceSize = sizeof(ChartViewInterface),
+      .initialize = ChartView_initialize,
     });
   });
 
@@ -5965,6 +6553,9 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("f", "+attack3");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("i", "markers");
+  cgi.BindDefault("m", "chart");
+  cgi.BindDefault("mouse wheel up", "chartZoomIn");
+  cgi.BindDefault("mouse wheel down", "chartZoomOut");
   cgi.BindDefault("[", "timeScaleDown");
   cgi.BindDefault("]", "timeScaleUp");
   cgi.BindDefault("=", "mixtureUp");
@@ -6067,6 +6658,16 @@ void Cg_Module_Init(void) {
   cg_markers = cgi.AddCvar("cg_markers", "0", CVAR_ARCHIVE, "Whether to mark the aerodromes and other places on the screen, with their distances, if the server allows it.");
 
   cgi.AddCmd("markers", Cg_Markers_f, CMD_CGAME, "Show or hide the markers of the aerodromes and other places, with their distances.");
+
+  cg_chart = cgi.AddCvar("cg_chart", "0", CVAR_ARCHIVE, "Whether to show the map in flight, if the server allows it.");
+  cg_chartRect = cgi.AddCvar("cg_chartRect", "0 0.5 0.5 0.44", CVAR_ARCHIVE,
+                             "Where the map stands in flight: its left, its top, its width and its height, as shares of the screen.");
+  cg_chartZoom = cgi.AddCvar("cg_chartZoom", "1", CVAR_ARCHIVE,
+                             "The range at which the map in flight follows the aircraft: 0, 2.5 km, to 3, the whole map.");
+
+  cgi.AddCmd("chart", Cg_Chart_f, CMD_CGAME, "Show or hide the map in flight.");
+  cgi.AddCmd("chartZoomIn", Cg_ChartZoomIn_f, CMD_CGAME, "Zoom the map in flight in, toward 2.5 km.");
+  cgi.AddCmd("chartZoomOut", Cg_ChartZoomOut_f, CMD_CGAME, "Zoom the map in flight out, toward the whole map.");
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
   cgi.AddCmd("mixtureUp", Cg_MixtureUp_f, CMD_CGAME, "Richen the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("mixtureDown", Cg_MixtureDown_f, CMD_CGAME, "Lean the mixture, taking it from the automatic for this flight.");

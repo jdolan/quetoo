@@ -11,6 +11,10 @@
       "identifier": "markers"
     },
     {
+      "class": "ChartView",
+      "identifier": "chart"
+    },
+    {
       "identifier": "layout",
       "subviews": [
         {

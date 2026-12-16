@@ -363,8 +363,8 @@
  * A marker stands `x-aces-marker-gap` points up the screen from what it marks, clear of its size as
  * it is seen; the prefix marks the attribute as aces' own, which MarkersView binds, not ObjectivelyMVC's.
  * Off the screen, it stands at its edge, within this padding: below the score cards and above the
- * instrument panel. Each is a card, like the HUD's, so that its team's color reads against the sky;
- * a place of no team's is parchment.
+ * instrument panel. Each is a card, like the HUD's, so that the color of friend or foe reads against
+ * the sky; a thing of no side's, such as a landmark, is white.
  */
 #hud #markers {
   autoresizing-mask: fill;
@@ -380,7 +380,7 @@
 
 #hud #markers .marker > Text {
   font-size: 16;
-  color: #ece6d2;
+  color: #f2f5f6;
 }
 
 /*
