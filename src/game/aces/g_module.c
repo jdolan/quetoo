@@ -2588,9 +2588,15 @@ static void G_DropBomb(GameClient *cl, GameAircraftState *s) {
 /**
  * @brief The guns are used as any weapon is, fire by their own means, and are not dropped. The
  * flares and the bombs are no weapons to change to: they fire by buttons of their own, with the
- * guns. Every other item is the common one.
+ * guns. The rest of what an aircraft carries is the common ammunition; Quetoo's items, whose tags
+ * aces keeps only for the common code, have no definitions, and so no behaviour.
  */
 static void G_InitItem_Aces(GameItem *it) {
+
+  // a tag of Quetoo's names no item in aces: its definition is empty, and it has no behaviour
+  if (it->def.type == ITEM_TYPE_NONE) {
+    return;
+  }
 
   switch (it->def.tag) {
     case WEAPON_GUNS:
