@@ -1,6 +1,6 @@
 /*
  * Aces' HUD: an aviator's. The score of the war and the time left sit on cards along the top edge,
- * each team's with a stripe of its color, and the pilot's own score on a card in the top right
+ * each team's with a stripe of friend or foe, and the pilot's own score on a card in the top right
  * corner. The instruments sit in a panel along the foot of the screen, from edge to edge, and what
  * the aircraft has left to fire, to drop and to burn runs down the right edge on a card apiece.
  * Every card is the HUD's dark, translucent one, and its numbers white, so that they read against
@@ -17,6 +17,18 @@
 
 #hud {
   autoresizing-mask: fill;
+}
+
+/*
+ * Friend or foe. A side has no color of its own in aces, where each is known by its aircraft: the HUD
+ * draws whatever is of the player's side in the friendly color, and of the other in the enemy's, as
+ * the views that tell them apart bind them. A spectator, of neither side, sees neither.
+ */
+#hud MarkersView,
+#hud TeamStripeView,
+#hud AcesTargetNameView {
+  x-aces-friendly-color: #5b9dff;
+  x-aces-enemy-color: #ff5f52;
 }
 
 #layout {
@@ -217,9 +229,8 @@
 
 /*
  * The instruments, in a panel along the foot of the screen, from edge to edge: dark, so that they read
- * against any sky, and tinted by the banner of the player's team, which a stripe of its color tops.
- * The banner hides when the player is on no team, and the panel when there is no aircraft to read.
- * The flight's instruments are grouped apart from the engine's.
+ * against any sky, and of no team's color. The panel hides when there is no aircraft to read. The
+ * flight's instruments are grouped apart from the engine's.
  */
 
 #instrumentPanel {
@@ -227,16 +238,6 @@
   autoresizing-mask: width;
   background-color: #08151acc;
   height: 62;
-}
-
-#teamBanner {
-  autoresizing-mask: fill;
-}
-
-#teamLine {
-  alignment: top;
-  autoresizing-mask: width;
-  height: 2;
 }
 
 #instruments {

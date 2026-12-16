@@ -18,16 +18,6 @@
           "identifier": "instrumentPanel",
           "subviews": [
             {
-              "class": "TeamBannerView",
-              "identifier": "teamBanner",
-              "subviews": [
-                {
-                  "class": "TeamStripeView",
-                  "identifier": "teamLine"
-                }
-              ]
-            },
-            {
               "class": "StackView",
               "identifier": "instruments",
               "subviews": [
@@ -103,7 +93,7 @@
           "identifier": "targetNameAnchor",
           "subviews": [
             {
-              "class": "TargetNameView",
+              "class": "AcesTargetNameView",
               "identifier": "targetName"
             }
           ]

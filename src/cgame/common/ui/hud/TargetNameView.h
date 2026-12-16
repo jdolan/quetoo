@@ -63,6 +63,19 @@ struct TargetNameViewInterface {
    * @brief The superclass interface.
    */
   OverlayTextInterface overlayTextInterface;
+
+  /**
+   * @fn bool TargetNameView::colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, SDL_Color *color)
+   * @brief Resolves the color of the name of a player of the team.
+   * @details The default is the team's color. A HUD MAY color it otherwise, such as by whether the
+   * team is the viewer's, or return false, leaving the name's color to its stylesheet.
+   * @param self The TargetNameView.
+   * @param team The team.
+   * @param color The name's color, set when this returns true.
+   * @return True to color the name, false to leave its color to the stylesheet.
+   * @memberof TargetNameView
+   */
+  bool (*colorForTeam)(const TargetNameView *self, const CGameTeamInfo *team, SDL_Color *color);
 };
 
 CGAME_EXPORT Class *_TargetNameView(void);

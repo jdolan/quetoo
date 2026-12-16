@@ -25,6 +25,7 @@
 
 #include "CounterView.h"
 #include "ScoreboardView.h"
+#include "TargetNameView.h"
 #include "TeamScoreView.h"
 #include "AircraftModelView.h"
 #include "MainViewController.h"
@@ -2800,11 +2801,13 @@ static void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 en
 }
 
 /**
- * @brief Presents a signal flare: a red light, burning, that trails white smoke.
+ * @brief Presents a signal flare: a light, burning, that trails white smoke, in its pilot's own color,
+ * or red. Not their team's: a side has no color in aces.
  */
 static void Cg_AddFlare(ClientEntity *ent) {
 
-  const Vec3 color = Cg_ClientEffectColor(ent->current.client, NULL, CG_FLARE_HUE);
+  float hue = ent->current.client < MAX_CLIENTS ? cgameState.clients[ent->current.client].hue : -1.f;
+  const Vec3 color = Cg_EffectColor(&hue, CG_FLARE_HUE);
 
   cgi.AddLight(cgi.view, &(const RenderLight) {
     .origin = ent->origin,
@@ -4593,13 +4596,52 @@ Class *_ConsumableView(void) {
 
 #undef _Class
 
+/**
+ * @brief The colors of friend and foe, which the views that tell them apart take from their styles, by
+ * `x-aces-friendly-color` and `x-aces-enemy-color`.
+ */
+typedef struct {
+  SDL_Color friendly, enemy;
+} CGameSideColors;
+
+/**
+ * @brief Binds the colors of friend and foe from the view's style.
+ */
+static void Cg_BindSideColors(View *view, const Style *style, CGameSideColors *sides) {
+
+  const Inlet inlets[] = MakeInlets(
+    MakeInlet("x-aces-friendly-color", InletTypeColor, &sides->friendly, NULL),
+    MakeInlet("x-aces-enemy-color", InletTypeColor, &sides->enemy, NULL)
+  );
+
+  $(view, bind, inlets, style->attributes);
+}
+
+/**
+ * @brief Resolves the color of a team as the player in view sees it: their own team's is the friendly
+ * color, and any other's the enemy's, as a pilot tells friend from foe, whichever side they fly for. A
+ * team has no color of its own in aces, where each side is known by its aircraft: so a spectator, who
+ * flies for neither, sees none.
+ * @return True with the color, or false for no team, or for a viewer of no team.
+ */
+static bool Cg_SideColor(const CGameTeamInfo *team, const CGameSideColors *sides, SDL_Color *color) {
+
+  const int32_t index = cgi.client->frame.ps.stats[STAT_TEAM];
+  if (!team || index < 0 || index >= cgameState.numTeams) {
+    return false;
+  }
+
+  *color = team == &cgameState.teams[index] ? sides->friendly : sides->enemy;
+  return true;
+}
+
 #define _Class _TeamStripeView
 
 /**
- * @brief A stripe of a team's color: along the foot of the team's score card, or along the top of the
- * banner of the player in view. Its size and its place are the stylesheet's, and its color the team's.
- * Configured in JSON by `team`, from 1, or 0, the default, for the team of the player in view. Hidden
- * when that team does not play.
+ * @brief A stripe along the foot of a team's score card, in the friendly color for the player's own
+ * team and the enemy's for the other, as Cg_SideColor resolves it. Its size and its place are the
+ * stylesheet's. Configured in JSON by `team`, from 1, or 0, the default, for the team of the player in
+ * view. Hidden when that team does not play, or for a spectator, who flies for neither.
  * @extends View
  */
 typedef struct TeamStripeViewInterface TeamStripeViewInterface;
@@ -4614,8 +4656,9 @@ typedef struct {
   int32_t team;
 
   /**
-   * @brief The team's color.
+   * @brief The colors of friend and foe, from the stylesheet, and the stripe's.
    */
+  CGameSideColors sides;
   SDL_Color color;
 } TeamStripeView;
 
@@ -4638,6 +4681,13 @@ static void TeamStripeView_awakeWithDictionary(View *self, const Dictionary *dic
   $(self, bind, inlets, dictionary);
 }
 
+static void TeamStripeView_applyStyle(View *self, const Style *style) {
+
+  super(View, self, applyStyle, style);
+
+  Cg_BindSideColors(self, style, &((TeamStripeView *) self)->sides);
+}
+
 static void TeamStripeView_render(View *self, Renderer *renderer) {
 
   super(View, self, render, renderer);
@@ -4649,7 +4699,7 @@ static void TeamStripeView_render(View *self, Renderer *renderer) {
 }
 
 /**
- * @brief Takes the team's color, or hides the stripe if the team does not play.
+ * @brief Takes the color of friend or foe, or hides the stripe if the team does not play.
  */
 static void TeamStripeView_updateBindings(View *self, ident data) {
 
@@ -4665,15 +4715,13 @@ static void TeamStripeView_updateBindings(View *self, ident data) {
   const int32_t index = this->team ? this->team - 1 : ((const ClientFrame *) data)->ps.stats[STAT_TEAM];
   const bool plays = index >= 0 && index < cgameState.numTeams;
 
-  $(self, setVisibility, plays ? ViewVisibilityVisible : ViewVisibilityHidden);
+  const bool shown = plays && Cg_SideColor(&cgameState.teams[index], &this->sides, &this->color);
 
-  if (plays) {
-    const Color32 color = Color_Color32(cgameState.teams[index].color);
-    this->color = (SDL_Color) { color.r, color.g, color.b, 255 };
-  }
+  $(self, setVisibility, shown ? ViewVisibilityVisible : ViewVisibilityHidden);
 }
 
 static void TeamStripeView_initialize(Class *clazz) {
+  ((ViewInterface *) clazz->interface)->applyStyle = TeamStripeView_applyStyle;
   ((ViewInterface *) clazz->interface)->awakeWithDictionary = TeamStripeView_awakeWithDictionary;
   ((ViewInterface *) clazz->interface)->render = TeamStripeView_render;
   ((ViewInterface *) clazz->interface)->updateBindings = TeamStripeView_updateBindings;
@@ -4702,8 +4750,8 @@ Class *_TeamStripeView(void) {
 
 /**
  * @brief A team's score on its card: the team's name over its score, in the stylesheet's colors, which
- * read against any sky, and a stripe of the team's color along the card's foot. Configured in JSON as a
- * TeamScoreView.
+ * read against any sky, and a stripe along the card's foot, friendly or the enemy's to the player in
+ * view. Configured in JSON as a TeamScoreView.
  * @extends TeamScoreView
  */
 typedef struct AcesTeamScoreViewInterface AcesTeamScoreViewInterface;
@@ -4713,7 +4761,7 @@ typedef struct {
   AcesTeamScoreViewInterface *interface[0];
 
   /**
-   * @brief The stripe of the team's color.
+   * @brief The stripe of friend or foe.
    */
   TeamStripeView *stripe;
 } AcesTeamScoreView;
@@ -4752,7 +4800,7 @@ static View *AcesTeamScoreView_init(View *self) {
 
 /**
  * @see TeamScoreView::colorForTeam(const TeamScoreView *, const CGameTeamInfo *, SDL_Color *)
- * @details The team's color is the stripe's, and the score's the stylesheet's.
+ * @details The side is told by the stripe, and the score's color is the stylesheet's.
  */
 static bool AcesTeamScoreView_colorForTeam(const TeamScoreView *self, const CGameTeamInfo *team, SDL_Color *color) {
   return false;
@@ -4785,12 +4833,77 @@ Class *_AcesTeamScoreView(void) {
 
 #undef _Class
 
+#define _Class _AcesTargetNameView
+
+/**
+ * @brief The name of the pilot under the gunsight, in the color of friend or foe, as Cg_SideColor
+ * resolves their team, and not their team's: a side has no color in aces. Configured in JSON as a
+ * TargetNameView.
+ * @extends TargetNameView
+ */
+typedef struct AcesTargetNameViewInterface AcesTargetNameViewInterface;
+
+typedef struct {
+  TargetNameView targetNameView;
+  AcesTargetNameViewInterface *interface[0];
+
+  /**
+   * @brief The colors of friend and foe, from the stylesheet.
+   */
+  CGameSideColors sides;
+} AcesTargetNameView;
+
+struct AcesTargetNameViewInterface {
+  TargetNameViewInterface targetNameViewInterface;
+};
+
+Class *_AcesTargetNameView(void);
+
+static void AcesTargetNameView_applyStyle(View *self, const Style *style) {
+
+  super(View, self, applyStyle, style);
+
+  Cg_BindSideColors(self, style, &((AcesTargetNameView *) self)->sides);
+}
+
+/**
+ * @see TargetNameView::colorForTeam(const TargetNameView *, const CGameTeamInfo *, SDL_Color *)
+ */
+static bool AcesTargetNameView_colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, SDL_Color *color) {
+  return Cg_SideColor(team, &((const AcesTargetNameView *) self)->sides, color);
+}
+
+static void AcesTargetNameView_initialize(Class *clazz) {
+
+  ((ViewInterface *) clazz->interface)->applyStyle = AcesTargetNameView_applyStyle;
+
+  ((TargetNameViewInterface *) clazz->interface)->colorForTeam = AcesTargetNameView_colorForTeam;
+}
+
+Class *_AcesTargetNameView(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "AcesTargetNameView",
+      .superclass = _TargetNameView(),
+      .instanceSize = sizeof(AcesTargetNameView),
+      .interfaceSize = sizeof(AcesTargetNameViewInterface),
+      .initialize = AcesTargetNameView_initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class
+
 #define _Class _InstrumentPanelView
 
 /**
- * @brief The panel along the foot of the screen that the instruments sit in: dark, so that they read
- * against any sky, under the banner of the player's team, which tints it with the team's color. Hidden
- * while there is no aircraft to read. What it holds is the HUD's JSON, and how it looks its stylesheet.
+ * @brief The panel along the foot of the screen that the instruments sit in: dark, and of no team's
+ * color, so that they read against any sky. Hidden while there is no aircraft to read. What it holds is the HUD's JSON, and how it looks its stylesheet.
  * @extends View
  */
 typedef struct InstrumentPanelViewInterface InstrumentPanelViewInterface;
@@ -4895,8 +5008,32 @@ static const char *AcesScoreboardView_valueForField(const ScoreboardView *self, 
   }
 }
 
+/**
+ * @see ScoreboardView::colorForTeam(const ScoreboardView *, const CGameTeamInfo *, SDL_Color *)
+ * @details The scoreboard is of no side's color: a team's total is the stylesheet's.
+ */
+static bool AcesScoreboardView_colorForTeam(const ScoreboardView *self, const CGameTeamInfo *team, SDL_Color *color) {
+  return false;
+}
+
+/**
+ * @see ScoreboardView::scoreView(ScoreboardView *, const GameScore *)
+ * @details A row is not tinted by its team's color, which a side has none of in aces; the player's own
+ * is lit as on any scoreboard, by its `self` class.
+ */
+static ScoreView *AcesScoreboardView_scoreView(ScoreboardView *self, const GameScore *score) {
+
+  ScoreView *row = super(ScoreboardView, self, scoreView, score);
+
+  $(row->fill->style, removeAttribute, "background-color");
+
+  return row;
+}
+
 static void AcesScoreboardView_initialize(Class *clazz) {
 
+  ((ScoreboardViewInterface *) clazz->interface)->colorForTeam = AcesScoreboardView_colorForTeam;
+  ((ScoreboardViewInterface *) clazz->interface)->scoreView = AcesScoreboardView_scoreView;
   ((ScoreboardViewInterface *) clazz->interface)->fields = AcesScoreboardView_fields;
   ((ScoreboardViewInterface *) clazz->interface)->teamTotal = AcesScoreboardView_teamTotal;
   ((ScoreboardViewInterface *) clazz->interface)->valueForField = AcesScoreboardView_valueForField;
@@ -4961,11 +5098,6 @@ static void Cg_AutoLevel_f(void) {
 #define CG_MAX_MARKERS (CG_MAX_PLACES + MAX_CLIENTS + 32)
 
 /**
- * @brief How much of the way to white a team's color is drawn, so that it reads on the marker's card.
- */
-#define CG_MARKER_LIGHTEN .35f
-
-/**
  * @brief How many rows above or below its place a marker may move to stand clear of another, and the
  * space between them, in points.
  */
@@ -5001,13 +5133,15 @@ static int32_t Cg_ClassTeam(const char *classname) {
 
 /**
  * @brief A thing that a marker marks: its name; its middle, and the radius, in metres, of a sphere about
- * it that holds it, which the marker stands clear of; and its team, if it belongs to one.
+ * it that holds it, which the marker stands clear of; its team, if it belongs to one; and whether it is
+ * an enemy for being of no team, as every other aircraft is in a game without teams.
  */
 typedef struct {
   char name[MAX_QPATH];
   Vec3 center;
   float radius;
   const CGameTeamInfo *team;
+  bool hostile;
 } CGameMarker;
 
 Class *_MarkersView(void);
@@ -5017,7 +5151,8 @@ Class *_MarkersView(void);
 /**
  * @brief The markers: a label, with a name and a distance, for each place that the level names, which are
  * its aerodromes and its other `func_` entities, for each balloon aloft, and for each aircraft but our own.
- * A marker is drawn in the color of the team that the thing belongs to. Where the thing is on the screen,
+ * A marker is drawn in the color of friend or foe, as Cg_SideColor resolves the thing's team, or the
+ * enemy's for an aircraft in a game without teams, or the stylesheet's for a thing of no team. Where the thing is on the screen,
  * the marker stands just above it, up the screen, however the view is rolled: clear of its size as it
  * is seen, by the stylesheet's `x-aces-marker-gap`, in points, so that it hugs a distant speck and
  * stands over a near aircraft's wingtips. Where it is not, the marker stands at the screen's edge,
@@ -5042,17 +5177,20 @@ typedef struct {
   int32_t numPlaces;
 
   /**
-   * @brief The space, in points, between a thing on the screen and its marker, from the stylesheet.
+   * @brief The space, in points, between a thing on the screen and its marker, and the colors of friend
+   * and foe, from the stylesheet.
    */
   int32_t gap;
+  CGameSideColors sides;
 
   /**
-   * @brief The Label of each marker, with the text it shows, the team whose color it is drawn in, if
-   * any, and where it is to be, in points.
+   * @brief The Label of each marker, with the text it shows, whether it is tinted, and in what color,
+   * and where it is to be, in points.
    */
   Label *labels[CG_MAX_MARKERS];
   char texts[CG_MAX_MARKERS][MAX_QPATH + 16];
-  const CGameTeamInfo *teams[CG_MAX_MARKERS];
+  bool tinted[CG_MAX_MARKERS];
+  SDL_Color tints[CG_MAX_MARKERS];
   SDL_Point points[CG_MAX_MARKERS];
 } MarkersView;
 
@@ -5131,6 +5269,7 @@ static int32_t MarkersView_findThings(const ClientFrame *frame, CGameMarker *mar
       const int32_t index = Cg_AircraftIndex(ent);
       marker->radius = index >= 0 ? .5f * Pm_Wingspan(Pm_Aircraft(index)) : 5.f;
       marker->team = client->team;
+      marker->hostile = cgameState.numTeams == 0;
       continue;
     }
 
@@ -5147,6 +5286,7 @@ static int32_t MarkersView_findThings(const ClientFrame *frame, CGameMarker *mar
       marker->center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(ent->origin, middle.x, forward), -middle.y, right), middle.z, up);
       marker->radius = model->radius;
       marker->team = s->animation2 == 1 || s->animation2 == 2 ? &cgameState.teams[s->animation2 - 1] : NULL;
+      marker->hostile = false;
     }
   }
 
@@ -5199,23 +5339,26 @@ static void MarkersView_declutter(SDL_Rect *frames, const float *distances, int3
 }
 
 /**
- * @brief Draws the label in its team's color, lightened, or, for none, in the stylesheet's.
+ * @brief Draws the label in the color of friend or foe, or the enemy's for a hostile thing of no team,
+ * or, for a thing of no team, in the stylesheet's.
  */
-static void MarkersView_color(MarkersView *self, int32_t i, const CGameTeamInfo *team) {
+static void MarkersView_color(MarkersView *self, int32_t i, const CGameMarker *marker) {
 
-  if (team == self->teams[i]) {
+  SDL_Color tint = self->sides.enemy;
+  const bool tinted = Cg_SideColor(marker->team, &self->sides, &tint) || marker->hostile;
+
+  if (tinted == self->tinted[i] && (!tinted || !memcmp(&tint, &self->tints[i], sizeof(tint)))) {
     return;
   }
 
-  self->teams[i] = team;
+  self->tinted[i] = tinted;
+  self->tints[i] = tint;
 
   // the color is the text's, not the label's
   View *text = (View *) self->labels[i]->text;
 
-  if (team) {
-    const Color color = Color_Mix(team->color, COLOR_RGB_WHITE, CG_MARKER_LIGHTEN);
-    const Color32 rgba = Color_Color32(color);
-    $(text->style, addColorAttribute, "color", &(const SDL_Color) { rgba.r, rgba.g, rgba.b, 255 });
+  if (tinted) {
+    $(text->style, addColorAttribute, "color", &tint);
   } else {
     $(text->style, removeAttribute, "color");
   }
@@ -5290,7 +5433,7 @@ static void MarkersView_updateBindings(View *self, ident data) {
       $(label->text, setText, text);
     }
 
-    MarkersView_color(this, i, marker->team);
+    MarkersView_color(this, i, marker);
 
     $((View *) label, setVisibility, ViewVisibilityVisible);
 
@@ -5363,6 +5506,8 @@ static void MarkersView_applyStyle(View *self, const Style *style) {
   );
 
   $(self, bind, inlets, style->attributes);
+
+  Cg_BindSideColors(self, style, &this->sides);
 }
 
 /**

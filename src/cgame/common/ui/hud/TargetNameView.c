@@ -89,9 +89,8 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
   View *view = (View *) self;
 
   // the color is a style attribute: it is the one thing here that changes with the target
-  if (team) {
-    const Color32 rgba = Color_Color32(team->color);
-    const SDL_Color tint = { rgba.r, rgba.g, rgba.b, 255 };
+  SDL_Color tint;
+  if (team && $(this, colorForTeam, team, &tint)) {
 
     if (!this->tinted || memcmp(&tint, &this->tint, sizeof(tint))) {
       this->tinted = true;
@@ -110,6 +109,20 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
   return *name ? name : NULL;
 }
 
+#pragma mark - TargetNameView
+
+/**
+ * @fn bool TargetNameView::colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, SDL_Color *color)
+ * @memberof TargetNameView
+ */
+static bool colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, SDL_Color *color) {
+
+  const Color32 rgba = Color_Color32(team->color);
+  *color = (SDL_Color) { rgba.r, rgba.g, rgba.b, 255 };
+
+  return true;
+}
+
 #pragma mark - Class lifecycle
 
 /**
@@ -120,6 +133,8 @@ static void initialize(Class *clazz) {
   ((ViewInterface *) clazz->interface)->init = init;
 
   ((OverlayTextInterface *) clazz->interface)->textForFrame = textForFrame;
+
+  ((TargetNameViewInterface *) clazz->interface)->colorForTeam = colorForTeam;
 }
 
 /**
