@@ -44,41 +44,54 @@ ChartView .icon.formation {
   height: 44;
 }
 
-/* the names, in ink, on a wash of the paper, so that they read over the contours */
+/* the names, in ink, on a wash of the paper, so that they read over the contours. A label is a Label:
+   the wash, its padding and its ring are the Label's, and the type and the ink are its Text's, as a
+   Text discards padding */
 
 ChartView .label {
+  background-color: #ece3cab3;
+  border-radius: 3;
+  padding: 2 4 2 4;
+}
+
+ChartView .label > Text {
   font-family: Barlow Condensed;
   font-style: regular;
   font-size: 17;
   color: #26201c;
-  background-color: #ece3cab3;
-  border-radius: 3;
-  padding: 0 4 0 4;
 }
 
-ChartView .label.landmark {
+ChartView .label.landmark > Text {
   text-transform: uppercase;
 }
 
-ChartView .label.aerodrome {
+ChartView .label.aerodrome > Text {
   font-size: 16;
   color: #a8281e;
 }
 
-ChartView .label.airStart {
+ChartView .label.airStart > Text {
   font-size: 15;
 }
 
-/* on the spawn menu, the places to spawn at answer the pointer: the one it is over is ringed, and the
-   one chosen is inked */
+/* on the spawn menu, the places to spawn at are ringed faintly, and answer the pointer: the one it is
+   over is ringed in ink, and the one chosen is inked */
+
+ChartView .label.spawn {
+  border-color: #26201c99;
+  border-width: 1;
+}
 
 ChartView .label.spawn:hover {
   border-color: #26201c;
-  border-width: 1;
   background-color: #fbf6e8;
 }
 
 ChartView .label.spawn.selected {
+  border-color: #26201c;
   background-color: #26201c;
+}
+
+ChartView .label.spawn.selected > Text {
   color: #ece3ca;
 }

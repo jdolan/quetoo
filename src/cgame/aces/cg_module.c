@@ -5946,7 +5946,7 @@ typedef struct {
    * each frame.
    */
   ImageView *icons[CG_MAX_MARKERS];
-  Text *labels[CG_MAX_MARKERS];
+  Label *labels[CG_MAX_MARKERS];
   int32_t numIcons, numLabels;
 
   /**
@@ -6083,14 +6083,16 @@ static void ChartView_setClassName(View *view, const char *className, bool on) {
 /**
  * @return The next of the labels, showing the text, of the class given; and of a place to spawn at, if
  * it is one, and chosen, if it is.
+ * @remarks A label is a Label, a wash about its Text, and not a bare Text, because a Text discards its
+ * padding: Text::sizeThatFits returns the glyph size alone.
  */
-static Text *ChartView_label(ChartView *self, const char *text, const char *className, bool spawn, bool selected) {
+static Label *ChartView_label(ChartView *self, const char *text, const char *className, bool spawn, bool selected) {
 
   if (self->numLabels == CG_MAX_MARKERS) {
     return NULL;
   }
 
-  Text *label = self->labels[self->numLabels++];
+  Label *label = self->labels[self->numLabels++];
 
   // what kind of label it is styles it, and transforms its text, so a change of kind sets the text anew
   View *view = (View *) label;
@@ -6100,15 +6102,18 @@ static Text *ChartView_label(ChartView *self, const char *text, const char *clas
     $(view, removeClassName, "airStart");
     $(view, addClassName, className);
     $(view, invalidateStyle);
-    $(label, setText, NULL);
+    $(label->text, setText, NULL);
   }
 
   ChartView_setClassName(view, "spawn", spawn);
   ChartView_setClassName(view, "selected", selected);
 
-  if (!label->text || Str_Compare(label->text, text)) {
-    $(label, setText, text);
+  if (!label->text->text || Str_Compare(label->text->text, text)) {
+    $(label->text, setText, text);
   }
+
+  // sized now, about its text and within its padding, as it is placed by its size this frame
+  $(view, sizeToFit);
 
   $(view, setVisibility, ViewVisibilityVisible);
   return label;
@@ -6134,7 +6139,7 @@ static const CGameSpawnPlace *ChartView_aerodrome(const char *name) {
 /**
  * @brief Offers the place to spawn at, by its icon and its label, to the pointer.
  */
-static void ChartView_offer(ChartView *self, const CGameSpawnPlace *place, ImageView *icon, Text *label) {
+static void ChartView_offer(ChartView *self, const CGameSpawnPlace *place, ImageView *icon, Label *label) {
 
   if (self->numSpawnPlaces < CG_MAX_SPAWN_PLACES) {
     self->spawnPlaces[self->numSpawnPlaces] = place;
@@ -6210,7 +6215,7 @@ static View *ChartView_init(View *self) {
     }
 
     for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
-      this->labels[i] = $(alloc(Text), initWithText, NULL, NULL);
+      this->labels[i] = $(alloc(Label), initWithText, NULL, NULL);
       $((View *) this->labels[i], addClassName, "label");
       $((View *) this->labels[i], setVisibility, ViewVisibilityHidden);
       $(this->sheet, addSubview, (View *) this->labels[i]);
@@ -6347,7 +6352,7 @@ static void ChartView_render(View *self, Renderer *renderer) {
           ImageView *icon = ChartView_icon(this, entente ? "pics/chart/roundel" : "pics/chart/cross", "mark", &white, 0.f);
           if (icon) {
             ChartView_place((View *) icon, px, py, false);
-            Text *label = ChartView_label(this, marker->name, "aerodrome", spawn != NULL, spawn && spawn == chosen);
+            Label *label = ChartView_label(this, marker->name, "aerodrome", spawn != NULL, spawn && spawn == chosen);
             if (label) {
               ChartView_place((View *) label, px, py + $((View *) icon, size).h * .5f, true);
               if (spawn) {
@@ -6356,7 +6361,7 @@ static void ChartView_render(View *self, Renderer *renderer) {
             }
           }
         } else if (charted) {
-          Text *label = ChartView_label(this, marker->name, "landmark", false, false);
+          Label *label = ChartView_label(this, marker->name, "landmark", false, false);
           if (label) {
             ChartView_place((View *) label, px, py, false);
           }
@@ -6413,7 +6418,7 @@ static void ChartView_render(View *self, Renderer *renderer) {
       ImageView *icon = ChartView_icon(this, "pics/chart/airstart", "formation", &color, 0.f);
       if (icon) {
         ChartView_place((View *) icon, px, py, false);
-        Text *label = ChartView_label(this, place->name, "airStart", true, place == chosen);
+        Label *label = ChartView_label(this, place->name, "airStart", true, place == chosen);
         if (label) {
           ChartView_place((View *) label, px, py + $((View *) icon, size).h * .5f, true);
           ChartView_offer(this, place, icon, label);
