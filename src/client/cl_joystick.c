@@ -193,10 +193,12 @@ static void Cl_RefreshJoysticks(void) {
     if (device->gamepad) {
       Com_Print("Gamepad: %s\n", device->name);
     } else {
+      const int32_t buttons = SDL_GetNumJoystickButtons(device->joystick);
       Com_Print("Joy %d: %s (%d axes, %d buttons, %d hats)\n", i + 1, device->name,
-                SDL_GetNumJoystickAxes(device->joystick),
-                SDL_GetNumJoystickButtons(device->joystick),
-                SDL_GetNumJoystickHats(device->joystick));
+                SDL_GetNumJoystickAxes(device->joystick), buttons, SDL_GetNumJoystickHats(device->joystick));
+      if (buttons > MAX_JOYSTICK_BUTTONS) {
+        Com_Warn("%s has %d buttons; only the first %d may be bound\n", device->name, buttons, MAX_JOYSTICK_BUTTONS);
+      }
     }
   }
 }

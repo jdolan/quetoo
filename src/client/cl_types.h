@@ -693,9 +693,12 @@ typedef enum {
 #define MAX_JOYSTICKS 4
 
 /**
- * @brief The buttons of a joystick that may be bound.
+ * @brief The buttons of a joystick that may be bound. SDL sets no limit of its own: a joystick has
+ * as many as it declares, up to 128 through DirectInput and 255 through Windows.Gaming.Input, and a
+ * VKB stick declares 128. Each joystick's keys are a block of their own, so that a bind names the
+ * same button from session to session.
  */
-#define MAX_JOYSTICK_BUTTONS 32
+#define MAX_JOYSTICK_BUTTONS 256
 
 /**
  * @brief The keys of a joystick: its buttons, and its first hat's four directions.
@@ -714,6 +717,8 @@ typedef enum {
 #define KEY_CHORD(key, mods) ((SDL_Scancode) ((key) | ((mods) << 16)))
 #define KEY_CHORD_KEY(chord) ((SDL_Scancode) ((chord) & 0xffff))
 #define KEY_CHORD_MODS(chord) (((chord) >> 16) & KEY_MOD_MASK)
+
+static_assert(MAX_KEYS <= 0x10000, "A key must fit the 16 bits that a chord gives it");
 
 enum {
   SDLK_MOUSE1 = SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_MOUSE1),
