@@ -494,6 +494,18 @@ static bool rolledOn;
  * ground, and have it clip along there in a flight that should leave it.
  */
 #define PM_GROUND_PROBE .05f
+
+/**
+ * @brief How far below it, in metres, the ground is sought to find an aircraft's height for the wind. The
+ * wind grows no more above it.
+ */
+#define PM_WIND_HEIGHT 300.f
+
+/**
+ * @brief The fraction of the sideslip that a wind adds, on the ground, which turns an aircraft's nose
+ * into the wind as the air strikes its fin: its wheels and tail skid hold the rest.
+ */
+#define PM_GROUND_WEATHERCOCK .3f
 #define PM_TAIL_SETTLE 3.f
 
 /**
@@ -1394,6 +1406,24 @@ void Pm_SpinIn(PMoveState *s, bool right) {
 }
 
 /**
+ * @return The velocity of the air at the aircraft, which is the wind of the level at its height above
+ * the ground. Its height is how far a trace finds the ground below it, up to the wind's ceiling.
+ */
+static Vec3 Pm_Wind(void) {
+
+  const PMoveWind *wind = Pm_GetWind();
+  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
+    return Vec3_Zero();
+  }
+
+  const Vec3 origin = pm->s.origin;
+  const CollisionTrace below = pm->Trace(origin, Vec3_Fmaf(origin, -PM_WIND_HEIGHT, Vec3_Up()), Box3_Zero());
+  const float height = below.startSolid ? 0.f : below.fraction * PM_WIND_HEIGHT;
+
+  return Pm_WindAt(origin, height);
+}
+
+/**
  * @brief Flies the aircraft by its spec sheet: thrust, lift, drag and gravity accelerate it, and
  * its controls turn it, at rates that grow with the air flowing over them.
  * @details The elevator holds the nose at an angle of attack: at most, short of the last of its
@@ -1469,7 +1499,11 @@ static void Pm_FlightMove(void) {
   // a wreck falls, and stops where it lands
   if (pm->s.flags & PMF_CRASHED) {
     pm->s.angularVelocity = Vec3_Zero();
-    pm->s.velocity = MakeVec3(0.f, 0.f, pm->s.velocity.z - pm->s.params.gravity * dt);
+
+    // it falls with the air, which carries it downwind until it lands, where it lies still
+    const CollisionTrace resting = pm->Trace(pm->s.origin, Vec3_Fmaf(pm->s.origin, -PM_STEP_HEIGHT, Vec3_Up()), pm->bounds);
+    const Vec3 wind = resting.fraction < 1.f || resting.startSolid ? Vec3_Zero() : Pm_Wind();
+    pm->s.velocity = MakeVec3(wind.x, wind.y, pm->s.velocity.z - pm->s.params.gravity * dt);
     Pm_FlightClipMove(a, 0.f, 0.f);
     return;
   }
@@ -1479,7 +1513,11 @@ static void Pm_FlightMove(void) {
   const float altitude = pm->s.origin.z;
   const float density = PM_AIR_DENSITY * Pm_AirDensity(altitude);
 
-  const Vec3 velocity = pm->s.velocity;
+  // it flies through the air, which moves: its airspeed is what flies it, and its ground speed, which
+  // its wheels and the world meet, is what is seen
+  const Vec3 groundVelocity = pm->s.velocity;
+  const Vec3 wind = Pm_Wind();
+  const Vec3 velocity = Vec3_Subtract(groundVelocity, wind);
   const float speed = Vec3_Length(velocity);
   const float pressure = .5f * density * speed * speed;
 
@@ -1712,7 +1750,17 @@ static void Pm_FlightMove(void) {
   }
 
   const float yawLimit = yawMax * 2.f * PM_YAW_DAMPING / PM_YAW_NATURAL;
-  const float yawError = Clampf(beta - betaCommand, -yawLimit, yawLimit);
+
+  // on the ground, its wheels hold it against the wind's swing: the sideslip that the air turns its
+  // nose by is only a part of the wind's own, beyond that of its path along the ground
+  float betaYaw = beta;
+  if (grounded) {
+    const float groundSpeed = Vec3_Length(groundVelocity);
+    const float betaGround = groundSpeed > 1.f ? atan2f(Vec3_Dot(groundVelocity, right), Vec3_Dot(groundVelocity, forward)) : 0.f;
+    betaYaw = betaGround + PM_GROUND_WEATHERCOCK * (beta - betaGround);
+  }
+
+  const float yawError = Clampf(betaYaw - betaCommand, -yawLimit, yawLimit);
   float yawAccel = stability * airflow * PM_YAW_NATURAL * PM_YAW_NATURAL * yawError
                  - 2.f * tailDamping * PM_YAW_DAMPING * PM_YAW_NATURAL * damped * (omega.y - airflow * slipRate);
 
@@ -1777,8 +1825,8 @@ static void Pm_FlightMove(void) {
     const Vec3 heading = Vec3_Normalize(Vec3_Subtract(forward, Vec3_Scale(normal, Vec3_Dot(forward, normal))));
     const Vec3 side = Vec3_Cross(heading, normal);
 
-    const float along = Maxf(fabsf(Vec3_Dot(velocity, heading)), PM_GEAR_ROLL);
-    const float across = Vec3_Dot(velocity, side);
+    const float along = Maxf(fabsf(Vec3_Dot(groundVelocity, heading)), PM_GEAR_ROLL);
+    const float across = Vec3_Dot(groundVelocity, side);
     const float yawRate = pm->s.angularVelocity.y;
 
     const float relative = Degrees(asinf(Clampf(Vec3_Dot(forward, normal), -1.f, 1.f)));
