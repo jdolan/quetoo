@@ -4955,8 +4955,10 @@ Class *_InstrumentPanelView(void) {
 #define _Class _AcesScoreboardView
 
 /**
- * @brief The scoreboard for aces, which counts points: a kill is worth five and an assist one, so
- * frags say little. It shows the score and the deaths, and a team's total is its points.
+ * @brief The scoreboard for aces: a table for each side, side by side, its heading the side's name and
+ * its points, and a line for each of its pilots, of their points, their kills, their assists, their
+ * deaths and their time aloft; the spectators listed beneath. It is of no side's color, and its sizes
+ * and its look are its stylesheet's, by the classes of its rows and cells.
  * @extends ScoreboardView
  */
 typedef struct AcesScoreboardViewInterface AcesScoreboardViewInterface;
@@ -4973,70 +4975,190 @@ struct AcesScoreboardViewInterface {
 Class *_AcesScoreboardView(void);
 
 /**
- * @see ScoreboardView::fields(const ScoreboardView *, const ScoreField **)
+ * @brief A table's columns: each one's caption, and the class its cells take, by which the stylesheet
+ * sizes and aligns them.
  */
-static size_t AcesScoreboardView_fields(const ScoreboardView *self, const ScoreField **fields) {
+static const struct {
+  const char *caption, *name;
+} scoreColumns[] = {
+  { "Name", "name" },
+  { "Points", "points" },
+  { "Kills", "kills" },
+  { "Assists", "assists" },
+  { "Deaths", "deaths" },
+  { "Time", "time" },
+};
 
-  static const ScoreField columns[] = {
-    { "score", 64 },
-    { "deaths", 64 },
-  };
+/**
+ * @brief Adds a line of the table to the column, of the values, one to each of the columns, with the
+ * class names given: `captions` for the line of captions, `odd` for every other pilot's line, and
+ * `self` for the player's own.
+ */
+static void AcesScoreboardView_addLine(StackView *column, const char *values[lengthof(scoreColumns)], const char *classes[], size_t numClasses) {
 
-  *fields = columns;
-  return lengthof(columns);
+  StackView *line = $(alloc(StackView), initWithFrame, NULL);
+  assert(line);
+
+  $((View *) line, addClassName, "line");
+  for (size_t i = 0; i < numClasses; i++) {
+    $((View *) line, addClassName, classes[i]);
+  }
+
+  for (size_t i = 0; i < lengthof(scoreColumns); i++) {
+
+    View *cell = $(alloc(View), initWithFrame, NULL);
+    assert(cell);
+
+    $(cell, addClassName, "cell");
+    $(cell, addClassName, scoreColumns[i].name);
+
+    Text *text = $(alloc(Text), initWithText, values[i], NULL);
+    assert(text);
+
+    $(cell, addSubview, (View *) text);
+    release(text);
+
+    $((View *) line, addSubview, cell);
+    release(cell);
+  }
+
+  $((View *) column, addSubview, (View *) line);
+  release(line);
 }
 
 /**
- * @see ScoreboardView::teamTotal(const ScoreboardView *, const CGameTeamInfo *, const GameScore *)
+ * @brief Adds the line of a pilot's score to the column.
  */
-static const char *AcesScoreboardView_teamTotal(const ScoreboardView *self, const CGameTeamInfo *team, const GameScore *score) {
-  return va("%s^7 %d points", team->name, score->score);
+static void AcesScoreboardView_addScore(StackView *column, const GameScore *score) {
+
+  char *name = MVC_StripColorEscapes(cgameState.clients[score->client].name);
+
+  char points[16], kills[16], assists[16], deaths[16], time[16];
+  snprintf(points, sizeof(points), "%d", score->score);
+  snprintf(kills, sizeof(kills), "%d", score->frags);
+  snprintf(assists, sizeof(assists), "%d", score->assists);
+  snprintf(deaths, sizeof(deaths), "%d", score->deaths);
+  snprintf(time, sizeof(time), "%d h %02d m", score->flightTime / 60, score->flightTime % 60);
+
+  const char *values[] = { name, points, kills, assists, deaths, time };
+
+  const char *classes[2];
+  size_t numClasses = 0;
+
+  if (((const Array *) column->view.subviews)->count & 1) {
+    classes[numClasses++] = "odd";
+  }
+
+  if (score->client == cgi.client->frame.ps.client) {
+    classes[numClasses++] = "self";
+  }
+
+  AcesScoreboardView_addLine(column, values, classes, numClasses);
+
+  free(name);
 }
 
 /**
- * @see ScoreboardView::valueForField(const ScoreboardView *, const GameScore *, size_t)
+ * @brief Adds a side's table to the board: its heading, of its name and its points, the line of
+ * captions, and a line for each of its pilots, in the order of their points. Without teams, the table
+ * is of everyone, and has no heading.
  */
-static const char *AcesScoreboardView_valueForField(const ScoreboardView *self, const GameScore *score, size_t field) {
+static void AcesScoreboardView_addTable(ScoreboardView *self, const GameScore *scores, size_t count, int32_t team) {
 
-  switch (field) {
-    case 0:
-      return va("%d", score->score);
-    case 1:
-      return va("%d", score->deaths);
-    default:
-      return "";
+  StackView *column = $(self, addColumn);
+
+  if (team) {
+    StackView *heading = $(alloc(StackView), initWithFrame, NULL);
+    assert(heading);
+
+    $((View *) heading, addClassName, "heading");
+
+    const GameScore *totals = scores + count;
+
+    Text *side = $(alloc(Text), initWithText, cgameState.teams[team - 1].name, NULL);
+    Text *total = $(alloc(Text), initWithText, va("%d", totals[team - 1].score), NULL);
+    assert(side && total);
+
+    $((View *) side, addClassName, "side");
+    $((View *) total, addClassName, "total");
+
+    $((View *) heading, addSubview, (View *) side);
+    $((View *) heading, addSubview, (View *) total);
+    release(side);
+    release(total);
+
+    $((View *) column, addSubview, (View *) heading);
+    release(heading);
+  }
+
+  const char *captions[lengthof(scoreColumns)];
+  for (size_t i = 0; i < lengthof(scoreColumns); i++) {
+    captions[i] = scoreColumns[i].caption;
+  }
+
+  AcesScoreboardView_addLine(column, captions, (const char *[]) { "captions" }, 1);
+
+  for (size_t i = 0; i < count; i++) {
+    if ((scores[i].flags & SCORE_SPECTATOR) || (team && scores[i].team != team)) {
+      continue;
+    }
+    AcesScoreboardView_addScore(column, &scores[i]);
   }
 }
 
 /**
- * @see ScoreboardView::colorForTeam(const ScoreboardView *, const CGameTeamInfo *, SDL_Color *)
- * @details The scoreboard is of no side's color: a team's total is the stylesheet's.
+ * @see ScoreboardView::rebuild(ScoreboardView *)
  */
-static bool AcesScoreboardView_colorForTeam(const ScoreboardView *self, const CGameTeamInfo *team, SDL_Color *color) {
-  return false;
-}
+static void AcesScoreboardView_rebuild(ScoreboardView *self) {
 
-/**
- * @see ScoreboardView::scoreView(ScoreboardView *, const GameScore *)
- * @details A row is not tinted by its team's color, which a side has none of in aces; the player's own
- * is lit as on any scoreboard, by its `self` class.
- */
-static ScoreView *AcesScoreboardView_scoreView(ScoreboardView *self, const GameScore *score) {
+  // no title: the map's name would stand over the clock, and the score cards head the board
+  $(self->title, setText, NULL);
 
-  ScoreView *row = super(ScoreboardView, self, scoreView, score);
+  $((View *) self->columns, removeAllSubviews);
+  $((View *) self->spectators, removeAllSubviews);
 
-  $(row->fill->style, removeAttribute, "background-color");
+  // layout treats an existing frame as authoritative, so the containers are cleared to measure again
+  $((View *) self->board, resize, &MakeSize(0, 0));
+  $((View *) self->columns, resize, &MakeSize(0, 0));
+  $((View *) self->spectators, resize, &MakeSize(0, 0));
 
-  return row;
+  size_t count;
+  const GameScore *scores = Cg_Scores(&count);
+
+  if (count == 0) {
+    return;
+  }
+
+  if (cgameState.numTeams) {
+    for (int32_t t = 1; t <= cgameState.numTeams; t++) {
+      AcesScoreboardView_addTable(self, scores, count, t);
+    }
+  } else {
+    AcesScoreboardView_addTable(self, scores, count, 0);
+  }
+
+  // the spectators, by name, on a line beneath
+  char names[MAX_STRING_CHARS] = "";
+  for (size_t i = 0; i < count; i++) {
+    if (scores[i].flags & SCORE_SPECTATOR) {
+      char *name = MVC_StripColorEscapes(cgameState.clients[scores[i].client].name);
+      Str_Append(names, *names ? ", " : "Spectating: ", sizeof(names));
+      Str_Append(names, name, sizeof(names));
+      free(name);
+    }
+  }
+
+  if (*names) {
+    Text *spectators = $(alloc(Text), initWithText, names, NULL);
+    assert(spectators);
+
+    $((View *) self->spectators, addSubview, (View *) spectators);
+    release(spectators);
+  }
 }
 
 static void AcesScoreboardView_initialize(Class *clazz) {
-
-  ((ScoreboardViewInterface *) clazz->interface)->colorForTeam = AcesScoreboardView_colorForTeam;
-  ((ScoreboardViewInterface *) clazz->interface)->scoreView = AcesScoreboardView_scoreView;
-  ((ScoreboardViewInterface *) clazz->interface)->fields = AcesScoreboardView_fields;
-  ((ScoreboardViewInterface *) clazz->interface)->teamTotal = AcesScoreboardView_teamTotal;
-  ((ScoreboardViewInterface *) clazz->interface)->valueForField = AcesScoreboardView_valueForField;
+  ((ScoreboardViewInterface *) clazz->interface)->rebuild = AcesScoreboardView_rebuild;
 }
 
 Class *_AcesScoreboardView(void) {

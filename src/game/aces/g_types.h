@@ -404,6 +404,16 @@ typedef struct {
    * @brief Team index.
    */
   uint8_t team;
+
+  /**
+   * @brief Number of assists.
+   */
+  uint16_t assists;
+
+  /**
+   * @brief Time aloft, in minutes.
+   */
+  uint16_t flightTime;
 } GameScore;
 
 /**
@@ -1528,6 +1538,16 @@ typedef struct {
    * @brief Damage dealt to living enemies, and damage taken from any source.
    */
   uint32_t damageDealt, damageTaken;
+
+  /**
+   * @brief Assists: aircraft and balloons of the enemy's that the player harmed, and another downed.
+   */
+  uint32_t assists;
+
+  /**
+   * @brief Time aloft, in milliseconds: flying, and off the ground.
+   */
+  uint32_t flightTime;
 } GameClientPersistent;
 
 /**

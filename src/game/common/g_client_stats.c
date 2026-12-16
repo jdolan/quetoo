@@ -138,6 +138,12 @@ void G_ClientResetStats(GameClient *cl) {
 
   cl->persistent.damageDealt = 0;
   cl->persistent.damageTaken = 0;
+
+#if defined(G_ACES)
+  // aces' own counts of the match, which its scoreboard shows
+  cl->persistent.assists = 0;
+  cl->persistent.flightTime = 0;
+#endif
 }
 
 /**

@@ -428,6 +428,7 @@
 		ACE5E0000000000000000071 /* hud.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000070 /* hud.css */; };
 		ACE5E0000000000000000003 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000001 /* hud.json */; };
 		ACE5E0000000000000000032 /* scoreboard.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000030 /* scoreboard.json */; };
+		ACE5E0000000000000000073 /* scoreboard.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000072 /* scoreboard.css */; };
 		ACE5E0000000000000000014 /* RespawnViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000010 /* RespawnViewController.c */; };
 		ACE5E0000000000000000021 /* AircraftModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000019 /* AircraftModelView.c */; };
 		ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000012 /* RespawnViewController.json */; };
@@ -2308,6 +2309,7 @@
 			files = (
 				ACE5E0000000000000000071 /* hud.css in CopyFiles */,
 				ACE5E0000000000000000003 /* hud.json in CopyFiles */,
+				ACE5E0000000000000000073 /* scoreboard.css in CopyFiles */,
 				ACE5E0000000000000000032 /* scoreboard.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2844,6 +2846,7 @@
 		ACE5E0000000000000000070 /* hud.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = hud.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000001 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000030 /* scoreboard.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = scoreboard.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000072 /* scoreboard.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = scoreboard.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000019 /* AircraftModelView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AircraftModelView.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000020 /* AircraftModelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AircraftModelView.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000010 /* RespawnViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = RespawnViewController.c; sourceTree = "<group>"; };
@@ -4539,6 +4542,7 @@
 			children = (
 				ACE5E0000000000000000070 /* hud.css */,
 				ACE5E0000000000000000001 /* hud.json */,
+				ACE5E0000000000000000072 /* scoreboard.css */,
 				ACE5E0000000000000000030 /* scoreboard.json */,
 			);
 			path = aces;

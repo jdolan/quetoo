@@ -342,18 +342,6 @@ static StackView *addColumn(ScoreboardView *self) {
 }
 
 /**
- * @fn bool ScoreboardView::colorForTeam(const ScoreboardView *self, const CGameTeamInfo *team, SDL_Color *color)
- * @memberof ScoreboardView
- */
-static bool colorForTeam(const ScoreboardView *self, const CGameTeamInfo *team, SDL_Color *color) {
-
-  const Color32 rgba = Color_Color32(team->color);
-  *color = (SDL_Color) { rgba.r, rgba.g, rgba.b, 255 };
-
-  return true;
-}
-
-/**
  * @fn ScoreView *ScoreboardView::scoreView(ScoreboardView *self, const GameScore *score)
  * @memberof ScoreboardView
  */
@@ -558,10 +546,10 @@ static void rebuild(ScoreboardView *self) {
 
       $((View *) total, addClassName, "total");
 
-      SDL_Color color;
-      if ($(self, colorForTeam, &cgameState.teams[t], &color)) {
-        $(total->view.style, addColorAttribute, "color", &color);
-      }
+      const Color32 rgba = Color_Color32(cgameState.teams[t].color);
+      const SDL_Color color = { rgba.r, rgba.g, rgba.b, 255 };
+
+      $(total->view.style, addColorAttribute, "color", &color);
 
       StackView *column = addRowsColumn(self, (View *) total);
       release(total);
@@ -615,7 +603,6 @@ static void initialize(Class *clazz) {
   ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
 
   ((ScoreboardViewInterface *) clazz->interface)->addColumn = addColumn;
-  ((ScoreboardViewInterface *) clazz->interface)->colorForTeam = colorForTeam;
   ((ScoreboardViewInterface *) clazz->interface)->describe = describe;
   ((ScoreboardViewInterface *) clazz->interface)->fields = fields;
   ((ScoreboardViewInterface *) clazz->interface)->teamTotal = teamTotal;

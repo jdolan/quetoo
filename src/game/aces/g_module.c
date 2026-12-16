@@ -334,6 +334,7 @@ static struct {
   GamePrepareSpawnHook PrepareSpawn;
   GameClientDidMoveHook ClientDidMove;
   GameWriteStatsHook WriteStats;
+  GameWriteScoreHook WriteScore;
   GameLocateDamageHook LocateDamage;
   GameConfigureLevelHook ConfigureLevel;
   GameCheckCvarsHook CheckCvars;
@@ -761,6 +762,11 @@ static void G_FrameDidEnd_Aces(void) {
 
   G_ForEachClient(cl, {
     G_RunGunners(cl);
+
+    // a pilot's time aloft, which the scoreboard shows: flying, and off the ground
+    if (!cl->persistent.spectator && cl->ps.pmState.type == PM_NORMAL && !(cl->ps.pmState.flags & PMF_ON_GROUND)) {
+      cl->persistent.flightTime += QUETOO_TICK_MILLIS;
+    }
   });
 
   for (int32_t t = 0; t < MAX_TEAMS; t++) {
@@ -1240,6 +1246,18 @@ static void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 }
 
 /**
+ * @brief Writes the client's scoreboard entry: their assists, and their time aloft, in minutes, beside
+ * the points, the kills, which are frags, and the deaths that every module's carries.
+ */
+static void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
+
+  previous.WriteScore(cl, s);
+
+  s->assists = (uint16_t) Mini(cl->persistent.assists, UINT16_MAX);
+  s->flightTime = (uint16_t) Mini(cl->persistent.flightTime / 60000, UINT16_MAX);
+}
+
+/**
  * @brief Writes the common statistics, and the client's aircraft.
  */
 static void G_WriteStats_Aces(GameClient *cl) {
@@ -1616,6 +1634,7 @@ static void G_Balloon_Score(const GameBalloon *b) {
   G_ForEachClient(other, {
     if (other != cl && b->harm[other->ps.client] > 0.f && (!b->team || other->persistent.team != b->team)) {
       G_ScorePoints(other, G_ASSIST_POINTS);
+      other->persistent.assists++;
     }
   });
 }
@@ -4000,6 +4019,7 @@ static void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t 
   G_ForEachClient(other, {
     if (other != cl && other != killer->client && other->entity && other->entity->inUse && s->harm[other->ps.client] > 0.f) {
       G_ScorePoints(other, G_ASSIST_POINTS);
+      other->persistent.assists++;
     }
   });
 }
@@ -4352,6 +4372,9 @@ void G_Module_Init(void) {
 
     previous.WriteStats = G_WriteStats;
     G_WriteStats = G_WriteStats_Aces;
+
+    previous.WriteScore = G_WriteScore;
+    G_WriteScore = G_WriteScore_Aces;
 
     previous.LocateDamage = G_LocateDamage;
     G_LocateDamage = G_LocateDamage_Aces;

@@ -41,6 +41,7 @@ cguihudacesdir = \
 cguihudaces_DATA = \
 	ui/hud/aces/hud.css \
 	ui/hud/aces/hud.json \
+	ui/hud/aces/scoreboard.css \
 	ui/hud/aces/scoreboard.json
 
 cguicontrolsdir = \

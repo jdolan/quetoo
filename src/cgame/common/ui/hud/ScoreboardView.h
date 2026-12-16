@@ -123,19 +123,6 @@ struct ScoreboardViewInterface {
   StackView *(*addColumn)(ScoreboardView *self);
 
   /**
-   * @fn bool ScoreboardView::colorForTeam(const ScoreboardView *self, const CGameTeamInfo *team, SDL_Color *color)
-   * @brief Resolves the color of a team's total.
-   * @details The default is the team's color. A HUD MAY return false, leaving the total's color to
-   * its stylesheet.
-   * @param self The ScoreboardView.
-   * @param team The team.
-   * @param color The total's color, set when this returns true.
-   * @return True to color the total, false to leave its color to the stylesheet.
-   * @memberof ScoreboardView
-   */
-  bool (*colorForTeam)(const ScoreboardView *self, const CGameTeamInfo *team, SDL_Color *color);
-
-  /**
    * @fn void ScoreboardView::describe(const ScoreboardView *self, const GameScore *score, const char **detail, const char **aside)
    * @brief The prose the cards layout writes beneath a player's name.
    * @details Composed from the fields by default, as `12 frags`; a module whose board reads
