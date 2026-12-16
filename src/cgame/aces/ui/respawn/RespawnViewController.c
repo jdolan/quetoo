@@ -320,8 +320,9 @@ static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_
 
 /**
  * @brief Offers the bombs the aircraft carries, from none to all of them: the pilot's own, if the
- * aircraft carries that many, or else all of them. An aircraft that carries none shows the row
- * disabled, at none, and leaves the pilot's setting as it is for the next aircraft that carries some.
+ * aircraft carries that many, or else all of them. A load of more than four is offered in pairs, as
+ * bombs hang from both sides of a rack. An aircraft that carries none shows the row disabled, at
+ * none, and leaves the pilot's setting as it is for the next aircraft that carries some.
  */
 static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
 
@@ -358,9 +359,17 @@ static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
     return;
   }
 
-  for (int32_t i = 0; i <= max; i++) {
+  const int32_t step = max > 4 ? 2 : 1;
+
+  for (int32_t i = 0; i <= max; i += step) {
     Str_Format(bombCounts[i], sizeof(bombCounts[i]), "%d", i);
     $(self->bombs, addOption, bombCounts[i], bombCounts[i]);
+
+    // an odd load is offered whole, after the pairs
+    if (i < max && i + step > max) {
+      Str_Format(bombCounts[max], sizeof(bombCounts[max]), "%d", max);
+      $(self->bombs, addOption, bombCounts[max], bombCounts[max]);
+    }
   }
 
   $((View *) self->bombs, updateBindings, NULL);
