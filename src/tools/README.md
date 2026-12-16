@@ -40,7 +40,7 @@ Run any of the installed commands:
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
 - `aircraftfu.py`: aces aircraft viewer with pilot, propellers, deflected control surfaces and gun markers, and eye editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
-- `terrainfu/`: make a map's terrain, one subcommand a step: `heights`, `map`, `brushes`, `ground` and `mask`
+- `terrainfu/`: make a map's terrain, one subcommand a step: `heights`, `map`, `brushes`, `ground`, `mask` and `chart`
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
@@ -154,6 +154,7 @@ lists a subcommand's options.
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
+| `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
 installed script, run it as `PYTHONPATH=src/tools python3 -m terrainfu SUBCOMMAND`.
@@ -356,6 +357,25 @@ terrainfu mask cappy-terrain.png cappy-grass.png
   `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
 
 It needs numpy, scipy and Pillow.
+
+### terrainfu chart
+
+Paints the chart the game's map draws over, as a hand-drawn trench map of the First World War.
+
+```sh
+terrainfu chart cappy-heightmap.png cappy-chart.jpg --size 16224 16224 --z-range 0 800 \
+  --terrain cappy-terrain.png --map cappy.map --buildings buildings.json
+```
+
+- It draws the cartography only: paper, relief washed in sepia, contours every 10 units and every 50 heavier,
+  woods stippled with trees, rivers, roads, buildings, a faint red over the villages (clusters of 30 buildings
+  or more, each within 150 units of another, so that no farm along a road is shaded), and a grid of 1000 unit
+  squares. It draws no text and no icons: the game draws those live.
+- The image is `--pixels` square (default 4096) and covers the terrain's whole extent, which is centered on the
+  origin, edge to edge, north up: a world position (x, y) is at ((x + size / 2) / size, (size / 2 - y) / size) of it.
+- The same seed makes the same chart.
+
+It needs numpy, scipy, scikit-image and Pillow.
 
 ## sceneryfu
 

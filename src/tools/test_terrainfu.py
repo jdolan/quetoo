@@ -30,10 +30,10 @@ except ImportError:
 
 try:
   import skimage  # noqa: F401
-  from terrainfu import terrainmap, water
+  from terrainfu import chart, terrainmap, water
   from terrainfu.water import WaterSpec
 except ImportError:
-  terrainmap = water = None
+  chart = terrainmap = water = None
 
 TEXTURE = "quake/city2_6"
 
@@ -983,6 +983,62 @@ class MaskTest(unittest.TestCase):
       self.assertEqual((image.mode, image.size), ("RGB", (16, 16)))
       self.assertEqual(image.getextrema(), ((255, 255),) * 3)
       self.assertEqual(terrainfu.main(["mask", str(Path(d) / "missing.png"), out]), 1)
+
+
+@unittest.skipUnless(chart, "terrainfu chart needs numpy, scipy, scikit-image and Pillow")
+class ChartTest(unittest.TestCase):
+  SIZE = 4000.0
+
+  @classmethod
+  def setUpClass(cls):
+    ys, xs = np.mgrid[0:32, 0:32] / 31.0
+    cls.heights = (0.5 + 0.3 * np.sin(xs * 6.0) * np.cos(ys * 4.0)).astype(np.float64)
+    cls.terrain = np.zeros((32, 32, 3), np.float32)
+    cls.terrain[8:14, 6:12, 1] = 1.0  # a wood
+    cls.terrain[:, 24:26, 2] = 1.0  # a river
+    cls.terrain[16:18, :, 0] = 1.0  # a road
+    # a village of 40 houses, and a lone farm far from it
+    cls.built = [("house", -1500.0 + 40.0 * (i % 8), 1000.0 + 40.0 * (i // 8), 0.0, 0.0, (10.0, 8.0)) for i in range(40)]
+    cls.built.append(("barn", 1500.0, -1500.0, 0.0, 0.0, (20.0, 10.0)))
+
+  def paint(self, built=None, seed=1, pixels=128):
+    return chart.chart(self.heights, self.terrain, self.built if built is None else built, self.SIZE, (0, 100), pixels, seed)
+
+  def test_is_the_size_asked_for_and_deterministic(self):
+    a = self.paint()
+    self.assertEqual(a.shape, (128, 128, 3))
+    self.assertEqual(a.dtype, np.uint8)
+    self.assertTrue(np.array_equal(a, self.paint()))
+    self.assertFalse(np.array_equal(a, self.paint(seed=2)))
+
+  def test_buildings_are_inked_where_they_stand(self):
+    without = self.paint(built=[])
+    with_ = self.paint()
+    # north up: the village at (-1500..-1220, 1000..1160) of 4000 is at column 13 to 22 of 128, row 36 to 41
+    self.assertGreater(int(np.abs(with_[34:44, 10:26].astype(int) - without[34:44, 10:26]).sum()), 0)
+    self.assertTrue(np.array_equal(with_[90:128, 0:10], without[90:128, 0:10]))
+
+  def test_only_a_village_is_tinted(self):
+    farm = [self.built[-1]]
+    found = chart.villages([(b[1], b[2]) for b in self.built])
+    self.assertEqual([list(v) for v in found], [list(range(40))])
+    self.assertEqual(chart.villages([(b[1], b[2]) for b in farm]), [])
+
+  def test_main_writes_a_chart_and_rejects_a_rectangle(self):
+    import json
+    with tempfile.TemporaryDirectory() as d:
+      d = Path(d)
+      Image.fromarray(np.round(self.heights * 65535).astype(np.uint16)).save(d / "h.png")
+      Image.fromarray((self.terrain * 255).astype(np.uint8), "RGB").save(d / "t.png")
+      (d / "b.json").write_text(json.dumps({"buildings": [{"name": "house", "footprint": [10, 8]}]}))
+      (d / "m.map").write_text('{\n"classname" "worldspawn"\n}\n{\n"classname" "misc_model"\n'
+                               '"model" "models/mapobjects/buildings/house/house.obj"\n"origin" "0 0 0"\n"angles" "0 90 0"\n}\n')
+      args = ["chart", str(d / "h.png"), str(d / "c.png"), "--z-range", "0", "100", "--terrain", str(d / "t.png"),
+              "--map", str(d / "m.map"), "--buildings", str(d / "b.json"), "--pixels", "128"]
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(args + ["--size", "4000", "4000"]), 0)
+        self.assertEqual(terrainfu.main(args + ["--size", "4000", "2000"]), 1)
+      self.assertEqual(Image.open(d / "c.png").size, (128, 128))
 
 
 if __name__ == "__main__":

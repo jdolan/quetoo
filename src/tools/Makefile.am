@@ -15,6 +15,7 @@ EXTRA_DIST = \
 	terrainfu/__init__.py \
 	terrainfu/__main__.py \
 	terrainfu/brushes.py \
+	terrainfu/chart.py \
 	terrainfu/ground.py \
 	terrainfu/heights.py \
 	terrainfu/mask.py \

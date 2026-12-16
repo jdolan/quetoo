@@ -5,6 +5,7 @@
   brushes  makes the terrain's brushes, worldspawn and sky box from the heightmap
   ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
   mask     makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
+  chart    paints the in-game map's chart, a hand-drawn trench map of the terrain, from the heightmap, terrain map and buildings
 
 Each subcommand is a module of this package, imported only when it runs, so that `heights` and `brushes`
 need no numpy, unless `brushes` is given `--water`. `terrainfu SUBCOMMAND --help` says what its options are.
@@ -22,6 +23,7 @@ COMMANDS = {
                          "on the origin, and optionally enclose it in a box of sky."),
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),
   "mask": ("mask", "Make a density mask of the fields from a terrain map."),
+  "chart": ("chart", "Paint the terrain as a hand-drawn trench map, for the game's map, from its heightmap, terrain map and buildings."),
 }
 
 
