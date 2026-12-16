@@ -3773,8 +3773,15 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   numBullets = 0;
 
-  // pieces shed on the last level hold its models, which are gone
+  // the debris and the pieces shed on the last level hold its models, which are gone
   memset(debris, 0, sizeof(debris));
+  memset(pieces, 0, sizeof(pieces));
+  nextPiece = 0;
+
+  // the trails' times are the last level's clock, which starts again at 0
+  memset(exhaustTimes, 0, sizeof(exhaustTimes));
+  memset(steamTimes, 0, sizeof(steamTimes));
+  memset(dustTimes, 0, sizeof(dustTimes));
 
   balloonModel = cgi.LoadModel("models/mapobjects/balloon/balloon.obj");
   chuteModel = cgi.LoadModel("models/mapobjects/balloon/parachute.obj");
