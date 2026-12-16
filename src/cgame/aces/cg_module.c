@@ -5224,7 +5224,7 @@ static void Cg_AutoLevel_f(void) {
  * points across and up the screen, two of their markers stand to be grouped: as near as their labels would
  * overlap.
  */
-#define CG_MARKER_GROUP_DISTANCE 2000.f
+#define CG_MARKER_GROUP_DISTANCE 1000.f
 #define CG_MARKER_GROUP_ACROSS 140.f
 #define CG_MARKER_GROUP_UP 26.f
 
