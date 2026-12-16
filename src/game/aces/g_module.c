@@ -2993,7 +2993,9 @@ static void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velo
   wreck->s.model1 = ent->s.model1;
   wreck->s.client = cl->persistent.corpseSlot;
   const int32_t state = ent->s.effects & EF_ENGINE_STATE;
-  wreck->s.effects = EF_CLIENT | EF_CORPSE | (ent->s.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) | (state == EF_ENGINE_HEAVY ? EF_ENGINE_HEAVY : 0);
+  // its engine's state goes with it: heavy, or out, so that one that had stopped is not heard as it falls
+  wreck->s.effects = EF_CLIENT | EF_CORPSE | (ent->s.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) |
+                     (state == EF_ENGINE_HEAVY || state == EF_ENGINE_OUT ? state : 0);
   // its propeller turns on, as its engine runs on, or windmills
   const GameAircraftState *craft = &aircraft[cl->ps.client];
   wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, craft->rpm, G_LostSurfaces(craft));

@@ -2525,7 +2525,9 @@ static void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 en
     return;
   }
 
-  if (!sound || power <= 0.f) {
+  // an engine that does not fire, its ignition cut or its engine out, is not heard, though the air
+  // windmills its propeller
+  if (!sound || power <= 0.f || !firing) {
     return;
   }
 
