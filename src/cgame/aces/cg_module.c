@@ -53,9 +53,11 @@ static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT];
 static const RenderModel *propellerModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
 
 /**
- * @brief Each aircraft's crew, seated in it in its own model space, which is drawn at its pose.
+ * @brief Each aircraft's pilot, and the rest of its crew, its observers and gunners, if it has any,
+ * seated in it in its own model space, which is drawn at its pose.
  */
 static const RenderModel *pilotModels[CG_MAX_AIRCRAFT];
+static const RenderModel *crewModels[CG_MAX_AIRCRAFT];
 
 /**
  * @brief What turns with each propeller but its blades: its boss or spinner, and a rotary engine.
@@ -2880,10 +2882,18 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   cgi.AddEntity(cgi.view, &e);
 
-  // its crew sits in it, seen from anywhere but its own pilot's eyes, and in no livery
+  // its pilot sits in it, seen from anywhere but his own eyes, and the rest of its crew, whom he
+  // sees from the cockpit too; none in a livery
   if (pilotModels[index] && !(e.effects & EF_SELF)) {
     RenderEntity crew = e;
     crew.model = pilotModels[index];
+    Cg_ApplyModelSkin(NULL, &crew);
+    cgi.AddEntity(cgi.view, &crew);
+  }
+
+  if (crewModels[index]) {
+    RenderEntity crew = e;
+    crew.model = crewModels[index];
     Cg_ApplyModelSkin(NULL, &crew);
     cgi.AddEntity(cgi.view, &crew);
   }
@@ -3059,6 +3069,10 @@ static void Cg_LoadAircraft(int32_t i) {
     Cg_Warn("Failed to load %s's pilot\n", name);
   }
 
+  // the rest of its crew, an aircraft of more than one seat's, which is not one alone
+  const char *crew = va("models/aircraft/%s/crew.obj", directory);
+  crewModels[i] = cgi.LoadFile(crew, NULL) == -1 ? NULL : cgi.LoadModel(crew);
+
   // its control surfaces, which are drawn apart from it, if its data has them
   memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
   memset(partModels[i], 0, sizeof(partModels[i]));
@@ -3191,11 +3205,14 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
 
   cgi.AddEntity(view, &e);
 
-  if (pilotModels[index]) {
-    RenderEntity crew = e;
-    crew.model = pilotModels[index];
-    Cg_ApplyModelSkin(NULL, &crew);
-    cgi.AddEntity(view, &crew);
+  const RenderModel *crews[] = { pilotModels[index], crewModels[index] };
+  for (size_t i = 0; i < lengthof(crews); i++) {
+    if (crews[i]) {
+      RenderEntity crew = e;
+      crew.model = crews[i];
+      Cg_ApplyModelSkin(NULL, &crew);
+      cgi.AddEntity(view, &crew);
+    }
   }
 
   const CGameParts *parts = &aircraftParts[index];
@@ -3281,6 +3298,7 @@ static void Cg_MediaDidLoad_Aces(void) {
   numLiveries = 0;
   memset(aircraftModels, 0, sizeof(aircraftModels));
   memset(pilotModels, 0, sizeof(pilotModels));
+  memset(crewModels, 0, sizeof(crewModels));
   memset(propellerModels, 0, sizeof(propellerModels));
   memset(propellerHubModels, 0, sizeof(propellerHubModels));
   memset(aircraftParts, 0, sizeof(aircraftParts));
