@@ -85,6 +85,13 @@
 #define G_FIRE_CHANCE .08f
 
 /**
+ * @brief How long, in milliseconds, an engine that arrives running runs on, whatever the mixture,
+ * after its pilot spawns: their first commands were sent before they knew they flew, and carry no
+ * levers, which would starve it.
+ */
+#define G_SPAWN_SETTLE_MILLIS 1500
+
+/**
  * @brief How much of the airframe a point of a bullet's damage breaks, so that it takes some sixty
  * hits on the wings and the fuselage to break it up: fabric and wood took a great many holes.
  */
@@ -631,7 +638,10 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
   // only with some throttle and a mixture it can light on, and until then it sputters
   const bool catches = s->power > 0.f || Pm_EngineCatches(a, controls, altitude);
 
-  const bool running = ignition && catches && s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && Pm_MixtureEfficiency(a, controls, altitude) > 0.f;
+  const bool arriving = gameLevel.time - cl->respawnTime < G_SPAWN_SETTLE_MILLIS;
+  const bool fed = arriving || Pm_MixtureEfficiency(a, controls, altitude) > 0.f;
+
+  const bool running = ignition && catches && s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && fed;
 
   s->power = running ? s->engine * G_TemperatureEfficiency(a, s->temperature) : 0.f;
 
