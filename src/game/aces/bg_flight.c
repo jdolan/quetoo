@@ -2146,7 +2146,7 @@ Vec3 Pm_WindAt(const Vec3 origin, float height) {
     return Vec3_Zero();
   }
 
-  const float yaw = Radians(wind.direction);
+  const float yaw = Radians(wind.angle);
   const Vec3 dir = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
   const Vec3 side = MakeVec3(-dir.y, dir.x, 0.f);
 

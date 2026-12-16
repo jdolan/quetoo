@@ -2545,11 +2545,11 @@ static Vec3 Test_Drift(int32_t index, const PMoveWind *wind, float *airspeed) {
 
 /**
  * @brief An aircraft flying level in a wind flies the same through the air, and so is carried over the
- * ground at the wind's speed, in its direction, whichever way it points.
+ * ground at the wind's speed, toward its angle, whichever way the aircraft points.
  */
 START_TEST(check_Aces_WindDrift) {
 
-  const PMoveWind wind = { .speed = 10.f, .direction = 60.f };
+  const PMoveWind wind = { .speed = 10.f, .angle = 60.f };
   const Vec3 expected = Vec3_Scale(MakeVec3(cosf(Radians(60.f)), sinf(Radians(60.f)), 0.f), 10.f * 20.f);
 
   const char *name = "sopwith-camel";
@@ -2579,7 +2579,7 @@ START_TEST(check_Aces_WindField) {
   Pm_SetWind(NULL);
   ck_assert(Vec3_Equal(Pm_WindAt(origin, 10.f), Vec3_Zero()));
 
-  PMoveWind wind = { .speed = 8.f, .direction = 90.f };
+  PMoveWind wind = { .speed = 8.f, .angle = 90.f };
   Pm_SetWind(&wind);
 
   const Vec3 surface = Pm_WindAt(origin, PM_WIND_REFERENCE_HEIGHT);
@@ -2657,8 +2657,8 @@ static float Test_WindRoll(int32_t index, const PMoveWind *wind, float *liftSpee
  */
 START_TEST(check_Aces_WindTakeOff) {
 
-  const PMoveWind head = { .speed = 8.f, .direction = 180.f };
-  const PMoveWind tail = { .speed = 8.f, .direction = 0.f };
+  const PMoveWind head = { .speed = 8.f, .angle = 180.f };
+  const PMoveWind tail = { .speed = 8.f, .angle = 0.f };
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     const PMoveAircraft *a = Pm_Aircraft(i);
@@ -2692,7 +2692,7 @@ static void Test_HoldHeading(Test_Flight *t, float heading) {
  */
 static void Test_CrosswindRoll(int32_t index, float speed, bool rudder, float *yaw, float *lateral, float *roll) {
 
-  Pm_SetWind(&(PMoveWind) { .speed = speed, .direction = 90.f });
+  Pm_SetWind(&(PMoveWind) { .speed = speed, .angle = 90.f });
 
   Test_Flight t;
   Test_Ground(&t, index, 0.f);
@@ -2749,7 +2749,7 @@ START_TEST(check_Aces_WindCrosswind) {
 START_TEST(check_Aces_WindWreck) {
 
   for (int32_t k = 0; k < 2; k++) {
-    Pm_SetWind(k ? &(PMoveWind) { .speed = 6.f, .direction = 0.f } : NULL);
+    Pm_SetWind(k ? &(PMoveWind) { .speed = 6.f, .angle = 0.f } : NULL);
 
     Test_Flight t;
     Test_Launch(&t, Pm_AircraftIndex("sopwith-camel"), 0.f, 0.f, 200.f);

@@ -410,16 +410,16 @@ typedef struct {
   float value;
 } GameWindSetting;
 
-enum { WIND_SPEED, WIND_DIRECTION, WIND_GUST, WIND_TURBULENCE, NUM_WIND_SETTINGS };
+enum { WIND_SPEED, WIND_ANGLE, WIND_GUST, WIND_TURBULENCE, NUM_WIND_SETTINGS };
 
 static GameWindSetting windSettings[NUM_WIND_SETTINGS] = {
   [WIND_SPEED] = {
     .name = "g_windSpeed", .key = "wind_speed",
     .help = "The speed of the wind at the surface, in metres per second. \"default\" defers to the level, else calm.",
   },
-  [WIND_DIRECTION] = {
-    .name = "g_windDirection", .key = "wind_direction",
-    .help = "The direction that the wind blows toward, in degrees of yaw: 0 is east, 90 is north. \"default\" defers to the level, else 0.",
+  [WIND_ANGLE] = {
+    .name = "g_windAngle", .key = "wind_angle",
+    .help = "The angle that the wind blows toward, in degrees of yaw, as an entity's angle: 0 is east, 90 is north. \"default\" defers to the level, else 0.",
   },
   [WIND_GUST] = {
     .name = "g_windGust", .key = "wind_gust",
@@ -455,14 +455,14 @@ static void G_PublishWind(void) {
 
   const PMoveWind wind = {
     .speed = windSettings[WIND_SPEED].value,
-    .direction = windSettings[WIND_DIRECTION].value,
+    .angle = windSettings[WIND_ANGLE].value,
     .gust = windSettings[WIND_GUST].value,
     .turbulence = windSettings[WIND_TURBULENCE].value,
   };
 
   Pm_SetWind(&wind);
 
-  gi.SetConfigString(CS_WIND, va("%g %g %g %g", wind.speed, wind.direction, wind.gust, wind.turbulence));
+  gi.SetConfigString(CS_WIND, va("%g %g %g %g", wind.speed, wind.angle, wind.gust, wind.turbulence));
 }
 
 /**
@@ -2115,8 +2115,8 @@ static bool G_CheckCvars_Aces(void) {
   if (windChanged) {
     G_PublishWind();
 
-    gi.BroadcastPrint(PRINT_HIGH, "The wind is now %g m/s toward %g degrees, gusting %g, turbulence %g\n",
-                      windSettings[WIND_SPEED].value, windSettings[WIND_DIRECTION].value,
+    gi.BroadcastPrint(PRINT_HIGH, "The wind is now %g m/s toward an angle of %g, gusting %g, turbulence %g\n",
+                      windSettings[WIND_SPEED].value, windSettings[WIND_ANGLE].value,
                       windSettings[WIND_GUST].value, windSettings[WIND_TURBULENCE].value);
   }
 

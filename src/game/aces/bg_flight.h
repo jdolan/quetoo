@@ -846,10 +846,10 @@ typedef struct {
   float speed;
 
   /**
-   * @brief The direction that the wind blows toward, in degrees of yaw, as an entity's `angle` is:
-   * 0 is east, 90 is north.
+   * @brief The angle that the wind blows toward, in degrees of yaw, as an entity's `angle` is: 0 is
+   * east, 90 is north.
    */
-  float direction;
+  float angle;
 
   /**
    * @brief The peak, in metres per second, of the gusts that rise above and fall below the mean

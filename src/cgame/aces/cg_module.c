@@ -3342,7 +3342,7 @@ static void Cg_LoadAircraftByInfo(const char *info) {
 static void Cg_ParseWind(void) {
 
   PMoveWind wind = { 0 };
-  sscanf(cgi.ConfigString(CS_WIND), "%f %f %f %f", &wind.speed, &wind.direction, &wind.gust, &wind.turbulence);
+  sscanf(cgi.ConfigString(CS_WIND), "%f %f %f %f", &wind.speed, &wind.angle, &wind.gust, &wind.turbulence);
 
   Pm_SetWind(&wind);
 }
