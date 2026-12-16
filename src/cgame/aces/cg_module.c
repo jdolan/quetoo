@@ -4954,14 +4954,30 @@ static void Cg_AutoLevel_f(void) {
 }
 
 /**
- * @brief The most places that the markers mark.
+ * @brief The most places that the markers mark, and the most markers: the places, the balloons and the
+ * aircraft.
  */
-#define CG_MAX_MARKERS 16
+#define CG_MAX_PLACES 16
+#define CG_MAX_MARKERS (CG_MAX_PLACES + MAX_CLIENTS + 32)
 
 /**
- * @brief How far in from the edge of the screen, in points, a marker of a place off the screen waits.
+ * @brief How far above an aircraft its marker is anchored, in metres, just clear of it; and above a
+ * balloon or a target on the ground, high above it, to find it by.
  */
-#define CG_MARKER_MARGIN 48
+#define CG_MARKER_AIRCRAFT 10.f
+#define CG_MARKER_TARGET 100.f
+
+/**
+ * @brief How much of the way to white a team's color is drawn, so that it reads on the marker's card.
+ */
+#define CG_MARKER_LIGHTEN .35f
+
+/**
+ * @brief How many rows above or below its place a marker may move to stand clear of another, and the
+ * space between them, in points.
+ */
+#define CG_MARKER_ROWS 6
+#define CG_MARKER_GAP 2
 
 /**
  * @brief Shows or hides the markers, which the server may forbid.
@@ -4973,14 +4989,42 @@ static void Cg_Markers_f(void) {
   cgi.Print("Markers %s\n", cg_markers->integer ? "shown" : "hidden");
 }
 
+/**
+ * @return The team, 1 or 2, that a class name gives by its `_team1` or `_team2` suffix, as the game reads
+ * it, or 0 for none.
+ */
+static int32_t Cg_ClassTeam(const char *classname) {
+
+  const size_t length = strlen(classname);
+  if (length > 6 && !strncmp(classname + length - 6, "_team", 5)) {
+    const int32_t team = classname[length - 1] - '0';
+    if (team == 1 || team == 2) {
+      return team;
+    }
+  }
+
+  return 0;
+}
+
+/**
+ * @brief A thing that a marker marks: its name, the point the marker is anchored to, and its team, if it
+ * belongs to one.
+ */
+typedef struct {
+  char name[MAX_QPATH];
+  Vec3 anchor;
+  const CGameTeamInfo *team;
+} CGameMarker;
+
 Class *_MarkersView(void);
 
 #define _Class _MarkersView
 
 /**
- * @brief The markers: a label for each place that the level names, which are its aerodromes and its
- * other `func_` entities, at the place's bearing on the screen, or at the screen's edge where it
- * lies off it, with its name and distance.
+ * @brief The markers: a label, with a name and a distance, for each place that the level names, which are
+ * its aerodromes and its other `func_` entities, for each balloon aloft, and for each aircraft but our own.
+ * A marker is drawn in the color of the team that the thing belongs to. It stands just above its anchor
+ * where that is on the screen, and where it is not, at the screen's edge, toward it.
  * @extends View
  */
 typedef struct MarkersViewInterface MarkersViewInterface;
@@ -4995,15 +5039,19 @@ typedef struct {
   const CollisionBsp *bsp;
 
   /**
-   * @brief The names and the centers of the places, and the Label that marks each, with the text it
-   * shows, and where it is to be, in points.
+   * @brief The places, which the level holds for as long as it lasts.
    */
-  char names[CG_MAX_MARKERS][MAX_QPATH];
-  Vec3 centers[CG_MAX_MARKERS];
+  CGameMarker places[CG_MAX_PLACES];
+  int32_t numPlaces;
+
+  /**
+   * @brief The Label of each marker, with the text it shows, the team whose color it is drawn in, if
+   * any, and where it is to be, in points.
+   */
   Label *labels[CG_MAX_MARKERS];
   char texts[CG_MAX_MARKERS][MAX_QPATH + 16];
+  const CGameTeamInfo *teams[CG_MAX_MARKERS];
   SDL_Point points[CG_MAX_MARKERS];
-  int32_t numPlaces;
 } MarkersView;
 
 struct MarkersViewInterface {
@@ -5012,7 +5060,8 @@ struct MarkersViewInterface {
 
 /**
  * @brief Finds the places of the level: the brush entities that are named aerodromes, and any other
- * `func_` entity that has a name. A level with none marks none.
+ * `func_` entity that has a name, each at its middle, and of the team its class names, if any. A level
+ * with none marks none.
  */
 static void MarkersView_findPlaces(MarkersView *self) {
 
@@ -5025,7 +5074,7 @@ static void MarkersView_findPlaces(MarkersView *self) {
     return;
   }
 
-  for (int32_t i = 1; i < bsp->numModels && self->numPlaces < CG_MAX_MARKERS; i++) {
+  for (int32_t i = 1; i < bsp->numModels && self->numPlaces < CG_MAX_PLACES; i++) {
     const CollisionModel *model = &bsp->models[i];
     if (!model->entity) {
       continue;
@@ -5037,10 +5086,60 @@ static void MarkersView_findPlaces(MarkersView *self) {
       continue;
     }
 
-    Str_Copy(self->names[self->numPlaces], name, sizeof(self->names[0]));
-    self->centers[self->numPlaces] = Box3_Center(model->bounds);
-    self->numPlaces++;
+    CGameMarker *place = &self->places[self->numPlaces++];
+    Str_Copy(place->name, name, sizeof(place->name));
+    place->anchor = Box3_Center(model->bounds);
+
+    const int32_t team = Cg_ClassTeam(classname);
+    place->team = team ? &cgameState.teams[team - 1] : NULL;
   }
+}
+
+/**
+ * @return The things to mark in the frame, after the places: the balloons aloft, by the side their
+ * livery is, and every aircraft but our own, or the one we watch, by its pilot's team. Wrecks and
+ * burning balloons are not marked.
+ */
+static int32_t MarkersView_findThings(const ClientFrame *frame, CGameMarker *markers, int32_t count) {
+
+  const ClientEntity *self = Cg_Self();
+
+  for (int32_t i = 0; i < frame->numEntities && count < CG_MAX_MARKERS; i++) {
+
+    const EntityState *s = &cgi.client->entityStates[(frame->entityState + i) & ENTITY_STATE_MASK];
+    const ClientEntity *ent = &cgi.client->entities[s->number];
+
+    if (ent == self || (s->effects & EF_CORPSE)) {
+      continue;
+    }
+
+    if (s->effects & EF_CLIENT) {
+      if (s->model1 != MODEL_CLIENT) {
+        continue;
+      }
+
+      const CGameClientInfo *client = Cg_ClientInfo(ent);
+
+      CGameMarker *marker = &markers[count++];
+      char *name = MVC_StripColorEscapes(client->name);
+      Str_Copy(marker->name, name, sizeof(marker->name));
+      free(name);
+      marker->anchor = Vec3_Fmaf(ent->origin, CG_MARKER_AIRCRAFT, Vec3_Up());
+      marker->team = client->team;
+      continue;
+    }
+
+    const RenderModel *model = s->model1 ? cgi.client->models[s->model1] : NULL;
+    if (model && model == balloonModel && !(s->effects & EF_ENGINE_FIRE)) {
+
+      CGameMarker *marker = &markers[count++];
+      Str_Copy(marker->name, "Balloon", sizeof(marker->name));
+      marker->anchor = Vec3_Fmaf(ent->origin, CG_MARKER_TARGET, Vec3_Up());
+      marker->team = s->animation2 == 1 || s->animation2 == 2 ? &cgameState.teams[s->animation2 - 1] : NULL;
+    }
+  }
+
+  return count;
 }
 
 /**
@@ -5048,6 +5147,69 @@ static void MarkersView_findPlaces(MarkersView *self) {
  */
 static const char *MarkersView_distance(float distance) {
   return distance < 1000.f ? va("%d m", (int32_t) lroundf(distance)) : va("%.1f km", distance / 1000.f);
+}
+
+/**
+ * @brief Moves apart the markers that would overlap, by their frames: the nearest stands where it is,
+ * and each farther one that overlaps another moves up, or else down, a row at a time, as little as clears
+ * it, within the region. One that no row clears stands where it was.
+ */
+static void MarkersView_declutter(SDL_Rect *frames, const float *distances, int32_t count, const SDL_Rect region) {
+
+  int32_t order[CG_MAX_MARKERS];
+  for (int32_t i = 0; i < count; i++) {
+    int32_t j = i;
+    while (j > 0 && distances[order[j - 1]] > distances[i]) {
+      order[j] = order[j - 1];
+      j--;
+    }
+    order[j] = i;
+  }
+
+  for (int32_t i = 1; i < count; i++) {
+    SDL_Rect *frame = &frames[order[i]];
+    const int32_t y = frame->y;
+
+    bool clear = false;
+    for (int32_t step = 0; step <= 2 * CG_MARKER_ROWS && !clear; step++) {
+      const int32_t row = (step + 1) / 2 * ((step & 1) ? -1 : 1);
+      frame->y = (int32_t) Clampf(y + row * (frame->h + CG_MARKER_GAP), 0.f, Maxf(0.f, region.h - frame->h));
+
+      clear = true;
+      for (int32_t j = 0; j < i && clear; j++) {
+        clear = !SDL_HasRectIntersection(frame, &frames[order[j]]);
+      }
+    }
+
+    if (!clear) {
+      frame->y = y;
+    }
+  }
+}
+
+/**
+ * @brief Draws the label in its team's color, lightened, or, for none, in the stylesheet's.
+ */
+static void MarkersView_color(MarkersView *self, int32_t i, const CGameTeamInfo *team) {
+
+  if (team == self->teams[i]) {
+    return;
+  }
+
+  self->teams[i] = team;
+
+  // the color is the text's, not the label's
+  View *text = (View *) self->labels[i]->text;
+
+  if (team) {
+    const Color color = Color_Mix(team->color, COLOR_RGB_WHITE, CG_MARKER_LIGHTEN);
+    const Color32 rgba = Color_Color32(color);
+    $(text->style, addColorAttribute, "color", &(const SDL_Color) { rgba.r, rgba.g, rgba.b, 255 });
+  } else {
+    $(text->style, removeAttribute, "color");
+  }
+
+  $(text, invalidateStyle);
 }
 
 /**
@@ -5061,23 +5223,37 @@ static void MarkersView_updateBindings(View *self, ident data) {
 
   const bool show = data && cg_markers->integer && (((const ClientFrame *) data)->ps.stats[STAT_REALISM] & REALISM_ICONS);
 
-  if (show && this->bsp != cgi.Bsp()) {
-    MarkersView_findPlaces(this);
+  CGameMarker markers[CG_MAX_MARKERS];
+  int32_t count = 0;
+
+  if (show) {
+    if (this->bsp != cgi.Bsp()) {
+      MarkersView_findPlaces(this);
+    }
+
+    memcpy(markers, this->places, this->numPlaces * sizeof(CGameMarker));
+    count = MarkersView_findThings((const ClientFrame *) data, markers, this->numPlaces);
   }
 
-  const SDL_Rect bounds = $(self, bounds);
   const RenderView *view = cgi.view;
 
-  // a place's bearing on the screen, by the tangents of the field of view
-  const float tx = tanf(Radians(view->fov.x) * .5f);
-  const float ty = tanf(Radians(view->fov.y) * .5f);
+  // the screen, whose middle the bearings are from, and within its padding, where a marker stands
+  const SDL_Size size = $(self, size);
+  const SDL_Rect region = $(self, bounds);
 
-  const float w = bounds.w * .5f - CG_MARKER_MARGIN;
-  const float h = bounds.h * .5f - CG_MARKER_MARGIN;
+  const float cx = size.w * .5f, cy = size.h * .5f;
+
+  SDL_Rect frames[CG_MAX_MARKERS];
+  float distances[CG_MAX_MARKERS];
+
+  // a point's bearing on the screen, by the tangents of the field of view, whose angles the view holds
+  // from the middle to the edge, as the renderer's frustum takes them
+  const float tx = tanf(Radians(view->fov.x));
+  const float ty = tanf(Radians(view->fov.y));
 
   for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
 
-    if (!show || i >= this->numPlaces) {
+    if (i >= count) {
       if (this->labels[i]) {
         $((View *) this->labels[i], setVisibility, ViewVisibilityHidden);
       }
@@ -5092,35 +5268,67 @@ static void MarkersView_updateBindings(View *self, ident data) {
     }
 
     Label *label = this->labels[i];
+    const CGameMarker *marker = &markers[i];
 
-    const Vec3 delta = Vec3_Subtract(this->centers[i], view->origin);
+    const Vec3 delta = Vec3_Subtract(marker->anchor, view->origin);
+    distances[i] = Vec3_Length(delta);
 
-    const char *text = va("%s %s", this->names[i], MarkersView_distance(Vec3_Length(delta)));
+    const char *text = va("%s %s", marker->name, MarkersView_distance(distances[i]));
     if (Str_Compare(text, this->texts[i])) {
       Str_Copy(this->texts[i], text, sizeof(this->texts[i]));
       $(label->text, setText, text);
     }
 
+    MarkersView_color(this, i, marker->team);
+
     $((View *) label, setVisibility, ViewVisibilityVisible);
 
-    // the place's offset from the middle of the screen, in half screens, and for a place behind us,
-    // out to the edge on its side
+    // the anchor's offset from the middle of the screen, in points: ahead of us, where it is seen, and
+    // behind us, only the way that it lies
     const float forward = Vec3_Dot(delta, view->forward);
-    float x = Vec3_Dot(delta, view->right);
-    float y = -Vec3_Dot(delta, view->up);
+    const float right = Vec3_Dot(delta, view->right);
+    const float down = -Vec3_Dot(delta, view->up);
+
+    float x, y;
+    bool seen = false;
 
     if (forward > 1.f) {
-      x /= forward * tx;
-      y /= forward * ty;
+      x = right / (forward * tx) * cx;
+      y = down / (forward * ty) * cy;
+      seen = cx + x >= region.x && cx + x <= region.x + region.w && cy + y >= region.y && cy + y <= region.y + region.h;
     } else {
-      x = x < 0.f ? -1e3f : 1e3f;
-      y = 0.f;
+      x = right / tx * cx;
+      y = down / ty * cy;
+      if (fabsf(x) < 1.f && fabsf(y) < 1.f) {
+        y = 1.f;
+      }
     }
 
-    const SDL_Rect size = $((View *) label, bounds);
+    // off the screen, it stands at the edge, on the line from the middle toward the anchor
+    if (!seen) {
+      const float across = x < 0.f ? cx - region.x : region.x + region.w - cx;
+      const float along = y < 0.f ? cy - region.y : region.y + region.h - cy;
+      const float scale = Minf(fabsf(x) > .01f ? across / fabsf(x) : FLT_MAX, fabsf(y) > .01f ? along / fabsf(y) : FLT_MAX);
+      x *= scale;
+      y *= scale;
+    }
 
-    this->points[i].x = bounds.w * .5f + Clampf(x * bounds.w * .5f, -w, w) - size.w * .5f;
-    this->points[i].y = bounds.h * .5f + Clampf(y * bounds.h * .5f, -h, h) - size.h * .5f;
+    // the label stands on the anchor, centered over it, and wholly within the region, by its frame,
+    // which is within the view's padding
+    const SDL_Size labelSize = $((View *) label, size);
+
+    frames[i] = (SDL_Rect) {
+      .x = Clampf(cx + x - labelSize.w * .5f - region.x, 0.f, Maxf(0.f, region.w - labelSize.w)),
+      .y = Clampf(cy + y - labelSize.h - region.y, 0.f, Maxf(0.f, region.h - labelSize.h)),
+      .w = labelSize.w,
+      .h = labelSize.h,
+    };
+  }
+
+  MarkersView_declutter(frames, distances, count, region);
+
+  for (int32_t i = 0; i < count; i++) {
+    this->points[i] = (SDL_Point) { frames[i].x, frames[i].y };
   }
 
   self->needsLayout = true;

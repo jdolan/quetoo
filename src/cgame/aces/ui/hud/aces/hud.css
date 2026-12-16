@@ -358,13 +358,25 @@
 
 /* the places that the level names, each at its bearing on the screen */
 
+/*
+ * A marker off the screen stands at its edge, within this padding: below the score cards and above
+ * the instrument panel. Each is a card, like the HUD's, so that its team's color reads against the
+ * sky; a place of no team's is parchment.
+ */
 #hud #markers {
   autoresizing-mask: fill;
+  padding: 84 40 96 40;
 }
 
 #hud #markers .marker {
+  background-color: #08151a88;
+  border-radius: 4;
+  padding: 2 6 2 6;
+}
+
+#hud #markers .marker > Text {
   font-size: 16;
-  color: #8fc7dc;
+  color: #ece6d2;
 }
 
 /*
