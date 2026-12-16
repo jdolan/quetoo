@@ -20,6 +20,13 @@ aircraft taxi out along, so as much of it as can stands on the levelled field. T
 already be in the map, so merge them with --include in the same pass. Each building stands on the ground with
 its foundation and in its hull of clip, as those along the roads do.
 
+With --aerodrome-windsocks, a misc_windsock stands at each aerodrome, any func_aerodrome* entity: at the edge of
+its field, on the left of the way its ground spawn points face, --windsock-down from them down the field and
+--windsock-out beyond its edge, where a pilot waiting to take off sees it ahead. It keeps --windsock-clearance from
+every misc_model, such as the hangars, and from the strip the aircraft take off along, moving on down the field,
+and then to the field's right, until it may stand. It runs after any buildings in the same pass, and needs no
+manifest: a misc_model the pass has none for is kept clear of as a lot 30 units square.
+
 A density mask is an image over the ground's extent, with its top row to the north, as a heightmap is.
 A channel's value is the chance that a model is kept there. By convention the channels are R for roads,
 G for trees and B for rivers; only G is used yet.
@@ -821,6 +828,143 @@ def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -
   return placed, reports
 
 
+@dataclass
+class Windsocks:
+  """A pass of windsocks at the aerodromes: how far down each field from its ground spawn points one stands, how
+  far beyond the field's edge, on the left of the way they face, and how far from any building and from the strip
+  the aircraft take off along."""
+  down: float = 200.0
+  out: float = 12.0
+  clearance: float = 25.0
+  max_slope: float = 90.0
+
+
+# how far a windsock's sock reaches from its pole as it turns, the half extent of a misc_model's lot that the
+# manifest does not give, and the step by which a windsock that may not stand moves on down the field, in units
+WINDSOCK_REACH = 4.0
+WINDSOCK_LOT = 15.0
+WINDSOCK_STEP = 5.0
+
+
+@dataclass
+class Field:
+  """An aerodrome's field in its own frame: u down it, the way its ground spawn points face, and v across it, to
+  their left, with its extent in that frame, and the spawn points' (u, v); or, with none, u along its longer side."""
+  name: str
+  yaw: float
+  u0: float
+  u1: float
+  v0: float
+  v1: float
+  spawns: list
+
+  def to_world(self, u, v):
+    c, s = math.cos(self.yaw), math.sin(self.yaw)
+    return u * c - v * s, u * s + v * c
+
+
+def aerodrome_field(field_entity, entities) -> Field:
+  """The frame of a func_aerodrome's field, as aerodrome_hangars finds it: the ground spawn points
+  (info_player_team*) that stand on it, within AERODROME_SPAWN_PAD of its brushes, face down it. A field with
+  none runs along its longer side."""
+  name = field_entity.keys.get("name", field_entity.classname)
+  corners = [c for lines in field_entity.brushes for c in brush_vertices(brush_planes(lines))]
+  if not corners:
+    raise SceneryError(f"{name}'s brushes have no corners")
+  xs, ys = [c[0] for c in corners], [c[1] for c in corners]
+  spawns = []
+  for e in entities:
+    if e.classname.startswith("info_player_team") and "origin" in e.keys:
+      x, y = (float(v) for v in e.keys["origin"].split()[:2])
+      pad = AERODROME_SPAWN_PAD
+      if min(xs) - pad <= x <= max(xs) + pad and min(ys) - pad <= y <= max(ys) + pad:
+        angle = e.keys["angles"].split()[1] if "angles" in e.keys else e.keys.get("angle", "0")
+        spawns.append((x, y, math.radians(float(angle))))
+  if spawns:
+    yaw = math.atan2(sum(math.sin(s[2]) for s in spawns), sum(math.cos(s[2]) for s in spawns))
+  else:
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    sxx = sum((x - mx) ** 2 for x in xs)
+    syy = sum((y - my) ** 2 for y in ys)
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    yaw = 0.5 * math.atan2(2 * sxy, sxx - syy)
+  c, s = math.cos(yaw), math.sin(yaw)
+  us = [x * c + y * s for x, y in zip(xs, ys)]
+  vs = [-x * s + y * c for x, y in zip(xs, ys)]
+  points = [(x * c + y * s, -x * s + y * c) for x, y, _ in spawns]
+  return Field(name, yaw, min(us), max(us), min(vs), max(vs), points)
+
+
+def aerodrome_windsocks(entities, ground: Ground, manifest: list, w: Windsocks) -> tuple:
+  """Stands a misc_windsock at each aerodrome, any func_aerodrome* with a brush: at the edge of its field, `w.out`
+  beyond it on the left of the way its ground spawn points face, and `w.down` down the field from them, where a
+  pilot waiting to take off sees it ahead, and the whole field sees it. It keeps `w.clearance` from every misc_model,
+  such as the hangars, by its footprint in the manifest or WINDSOCK_LOT about it, and from the strip the aircraft
+  take off along, from the spawn points down the field across their width. Where it may not stand, on no ground or
+  ground too steep, it moves on down the field, and then tries the field's right. A field with no spawn points runs
+  along its longer side, and the windsock stands `w.down` from its end.
+
+  Returns the windsocks' entities, and a report for each field: its name, where its windsock stands, how far down
+  the field from the spawn points, and how far from the nearest misc_model."""
+  fields = [e for e in entities if e.classname.startswith("func_aerodrome") and e.brushes]
+  if not fields:
+    raise SceneryError("the map has no func_aerodrome with a brush; merge its entities first, with --include")
+  by_model = {building.model: building for building in manifest}
+  flattest = math.cos(math.radians(min(w.max_slope, 90.0)))
+
+  standing = []
+  for entity in entities:
+    if entity.classname == "misc_model" and "origin" in entity.keys:
+      x, y = (float(v) for v in entity.keys["origin"].split()[:2])
+      yaw = math.radians(float(entity.keys.get("angles", "0 0 0").split()[1]))
+      building = by_model.get(entity.keys.get("model"))
+      hx, hy = (building.depth / 2, building.width / 2) if building else (WINDSOCK_LOT, WINDSOCK_LOT)
+      standing.append(Lot(x, y, yaw, hx, hy))
+
+  placed, reports = [], []
+  for field_entity in fields:
+    f = aerodrome_field(field_entity, entities)
+    if f.spawns:
+      start = sum(u for u, _ in f.spawns) / len(f.spawns)
+      v0, v1 = min(v for _, v in f.spawns), max(v for _, v in f.spawns)
+      strip = Lot((start + f.u1) / 2, (v0 + v1) / 2, 0.0, (f.u1 - start) / 2, (v1 - v0) / 2)
+    else:
+      start, strip = f.u0, None
+
+    def stands(u, v):
+      """The ground the windsock stands on here, or None if it may not stand here."""
+      if strip and Lot(u, v, 0.0, WINDSOCK_REACH, WINDSOCK_REACH).overlaps(strip, w.clearance):
+        return None
+      x, y = f.to_world(u, v)
+      sock = Lot(x, y, 0.0, WINDSOCK_REACH, WINDSOCK_REACH)
+      if any(sock.overlaps(lot, w.clearance) for lot in standing):
+        return None
+      hit = ground.at(x, y)
+      if hit is None or hit[1][2] < flattest:
+        return None
+      return x, y, hit[0]
+
+    found = None
+    for side in (f.v1 + w.out, f.v0 - w.out):
+      u = start + w.down
+      while found is None and u <= f.u1:
+        found = stands(u, side)
+        u += WINDSOCK_STEP
+      if found:
+        break
+    if found is None:
+      raise SceneryError(f"no room for a windsock beside {f.name}: loosen its distance down the field, its distance "
+                         f"beyond the edge or its clearance")
+    x, y, z = found
+    placed.append(Entity({"classname": "misc_windsock",
+                          "origin": f"{fmt(round(x, 1))} {fmt(round(y, 1))} {fmt(round(z, 2))}",
+                          "angle": fmt(round(math.degrees(f.yaw) % 360, 1))}))
+    nearest = min((math.hypot(lot.x - x, lot.y - y) for lot in standing), default=math.inf)
+    u = x * math.cos(f.yaw) + y * math.sin(f.yaw)
+    reports.append({"name": f.name, "origin": (x, y, z), "down": u - start, "nearest": nearest})
+  return placed, reports
+
+
 def hull(entity, building: Building, ground: Ground) -> list:
   """The lines of a building's hull, a brush of clip that aircraft strike and nothing draws: its box, turned
   as the building stands, from its foundation below the lowest ground under it to its top."""
@@ -855,6 +999,7 @@ SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "
 BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_density", "farm_density", "weight",
                     "aerodrome_buildings")
 AERODROME_OPTIONS = ("aerodrome_radius", "aerodrome_span", "aerodrome_gap", "aerodrome_clearance")
+WINDSOCK_OPTIONS = ("windsock_down", "windsock_out", "windsock_clearance")
 
 
 def parse_args(argv=None):
@@ -922,6 +1067,17 @@ def parse_args(argv=None):
                  help="aerodrome buildings: the least distance from a ground spawn point, and from the strip the "
                       "aircraft taxi out along, which runs from the spawn points down the field across their "
                       "width (default 15)")
+  p.add_argument("--aerodrome-windsocks", action="store_true",
+                 help="stand a misc_windsock at each aerodrome (func_aerodrome*), at its field's edge on the left of "
+                      "the way its ground spawn points face, down the field from them, clear of the buildings and of "
+                      "the strip the aircraft take off along; after any buildings this pass stands")
+  p.add_argument("--windsock-down", type=float,
+                 help="aerodrome windsocks: how far down the field from the spawn points, in units (default 200), "
+                      "and further if it may not stand there")
+  p.add_argument("--windsock-out", type=float,
+                 help="aerodrome windsocks: how far beyond the field's edge (default 12)")
+  p.add_argument("--windsock-clearance", type=float,
+                 help="aerodrome windsocks: the least distance from a building and from the strip (default 25)")
   p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="place nothing within R of this point; repeatable")
   p.add_argument("--margin", type=float, default=0.0,
@@ -948,6 +1104,10 @@ def parse_args(argv=None):
     given = [name for name in AERODROME_OPTIONS if getattr(args, name) is not None]
     if given:
       p.error(f"--{given[0].replace('_', '-')} needs --aerodrome-buildings")
+  if not args.aerodrome_windsocks:
+    given = [name for name in WINDSOCK_OPTIONS if getattr(args, name) is not None]
+    if given:
+      p.error(f"--{given[0].replace('_', '-')} needs --aerodrome-windsocks")
   return args
 
 
@@ -960,6 +1120,9 @@ def main(argv=None) -> int:
     for path in args.include:
       merged, brushes = include(entities, read_map(path))
       print(f"sceneryfu: merged {merged} entities and {brushes} brushes from {path}", file=sys.stderr)
+
+    # the buildings' pass finds the ground and reads the manifest, which the windsocks' use after it
+    ground, manifest = None, []
 
     if args.scatter:
       s = Scatter(args.scatter, args.count, tuple(args.height) if args.height else None,
@@ -1014,6 +1177,19 @@ def main(argv=None) -> int:
             f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['countryside']} in the "
             f"countryside, {len(hangars)} at the aerodromes; cleared {counts['cleared']} models from their ground",
             file=sys.stderr)
+
+    if args.aerodrome_windsocks:
+      w = Windsocks(max_slope=args.max_slope)
+      for name in ("down", "out", "clearance"):
+        if getattr(args, "windsock_" + name) is not None:
+          setattr(w, name, getattr(args, "windsock_" + name))
+      socks, reports = aerodrome_windsocks(entities, ground or Ground(entities), manifest, w)
+      entities.extend(socks)
+      for r in reports:
+        x, y, z = r["origin"]
+        near = "no model" if math.isinf(r["nearest"]) else f"{r['nearest']:.0f} from the nearest model"
+        print(f"sceneryfu: {r['name']}: stood a windsock at {x:.1f} {y:.1f} {z:.2f}, {r['down']:.0f} down the field "
+              f"and {w.out:g} beyond its edge, {near}", file=sys.stderr)
 
     write_map(entities, args.output)
   except (SceneryError, MapError, OSError) as e:

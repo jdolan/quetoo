@@ -442,6 +442,25 @@ far their walls reach below the ground.
 
 Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
+### Windsocks
+
+`--aerodrome-windsocks` stands a `misc_windsock` at each aerodrome, any `func_aerodrome*` entity with a brush,
+after any buildings the same pass stands:
+
+```sh
+sceneryfu --include entities.map --aerodrome-windsocks -o cappy.map
+```
+
+- A field's take-off run is the way its ground spawn points (`info_player_team*`) face; a field with none runs
+  along its longer side, from its end.
+- The windsock stands `--windsock-out` (default 12) beyond the field's edge on the left of the run, and
+  `--windsock-down` (default 200) down the field from the spawn points, where a pilot waiting to take off sees
+  it ahead.
+- It keeps `--windsock-clearance` (default 25) from every `misc_model`, by its footprint in the manifest if the
+  pass has one, or a lot 30 units square, and from the strip the aircraft take off along. Where it may not stand,
+  for that or for no ground or ground steeper than `--max-slope`, it moves on down the field, and then tries the
+  field's right.
+
 ## grassfu
 
 Makes what `misc_grass` grows grass from. `pack` makes a model, a material and a texture for each of the
