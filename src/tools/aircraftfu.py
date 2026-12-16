@@ -281,7 +281,9 @@ class Part:
   model: str = ""
   parent: int = -1
   fixed: bool = False  # stays on when its control is shot away, as a warping wing
-  radius: float = 0.0  # of the wheels' tyres, in metres; the wheels have a radius and no table
+  radius: float = 0.0  # of the wheels' tyres, or the reach of a structure from its pivot, in metres
+  structure: str = ""  # left, right or tail: the wings of a side or the tail, which turns nothing
+  rest: float = 0.0  # how high a structure's pivot lies above its lowest point, in metres
 
 
 def parse_parts(text):
@@ -321,11 +323,28 @@ def parse_parts(text):
         fail(number, f"{key} has no value")
       number, value = tokens[i]
       i += 1
-      if key not in ("part", "model", "driver", "pivot", "axis", "table", "parent", "fixed", "radius"):
+      if key not in ("part", "model", "driver", "pivot", "axis", "table", "parent", "fixed", "radius", "break", "rest"):
         fail(number, f"unknown key {key}")
       fields[key] = (number, value)
     if not closed:
       fail(tokens[-1][0], "a block that is not closed")
+    # a structure, the wings of a side or the tail, turns nothing: it has a model and a pivot, about
+    # which it tumbles when it separates, its reach and the height it rests at, and no driver
+    if "break" in fields:
+      name = fields.get("part", (0, "?"))[1]
+      if fields["break"][1] not in ("left", "right", "tail"):
+        fail(fields["break"][0], f"break is not left, right or tail: {fields['break'][1]}")
+      missing = [k for k in ("part", "model", "pivot") if k not in fields]
+      if missing:
+        fail(number, f"part {name} lacks its {', '.join(missing)}")
+      if any(k in fields for k in ("driver", "axis", "table")):
+        fail(number, f"part {name} is a structure, which has no driver, axis or table")
+      if any(p.name == name for p in parts):
+        fail(fields["part"][0], f"part {name} is given twice")
+      parts.append(Part(name, "", tuple(numbers(*fields["pivot"], 3, "pivot")), (0.0, 0.0, 1.0), [],
+                        fields["model"][1], -1, False, numbers(*fields.get("radius", (0, "0")), 1, "radius")[0],
+                        fields["break"][1], numbers(*fields.get("rest", (0, "0")), 1, "rest")[0]))
+      continue
     wheels = fields.get("driver", (0, ""))[1] == WHEELS
     missing = [k for k in ("part", "driver", "pivot", "axis") + (() if wheels else ("table",)) if k not in fields]
     if missing:
@@ -416,7 +435,7 @@ def part_pose(parts, index, deflections):
   translation = (0.0, 0.0, 0.0)
   while index >= 0:
     part = parts[index]
-    radians = 0.0 if part.driver == WHEELS else math.radians(part_degrees(part, deflections[part.driver]))
+    radians = 0.0 if part.driver == WHEELS or part.structure else math.radians(part_degrees(part, deflections[part.driver]))
     axes = [turn(a, part.axis, radians) for a in axes]
     moved = turn(tuple(t - p for t, p in zip(translation, part.pivot)), part.axis, radians)
     translation = tuple(p + m for p, m in zip(part.pivot, moved))
@@ -470,6 +489,9 @@ class AircraftView:
     self.airframe = Model(directory / f"{aircraft.name}.obj", roots, textures)
     pilot = directory / "pilot.obj"
     self.pilot = Model(pilot, roots, textures) if pilot.is_file() else None
+    # the rest of a multi-seater's crew, its observers and gunners, whom the pilot sees from the cockpit
+    crew = directory / "crew.obj"
+    self.crew = Model(crew, roots, textures) if crew.is_file() else None
     parts_path = directory / "parts.cfg"
     try:
       self.parts = parse_parts(parts_path.read_text()) if parts_path.is_file() else []
@@ -506,6 +528,8 @@ class AircraftView:
         glPopMatrix()
     if self.pilot and not cockpit:
       self.pilot.draw()
+    if self.crew:
+      self.crew.draw()
     # Cg_AddEntity_Aces places each propeller's origin at its hub, in the aircraft's own space,
     # and spins it about the nose's axis; at rest, that is no turn at all
     for hub, blades, boss in self.propellers:
