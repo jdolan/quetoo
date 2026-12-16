@@ -646,8 +646,10 @@ static void Cg_BindKeys_Common(void) {
     { "mouse 1", "+attack" },
     { "mouse 2", "+hook" },
     { "mouse 3", "+moveUp" },
+#if !defined(G_ACES)
     { "mouse wheel up", "cg_weaponPrevious" },
     { "mouse wheel down", "cg_weaponNext" },
+#endif
 
     { "tab", "+score" },
 
@@ -665,9 +667,9 @@ static void Cg_BindKeys_Common(void) {
     { "pad b", "+moveDown" },
 #if !defined(G_ACES)
     { "pad x", "use" },
-#endif
     { "pad rightshoulder", "cg_weaponNext" },
     { "pad leftshoulder", "cg_weaponPrevious" },
+#endif
     { "pad back", "+score" },
   };
 

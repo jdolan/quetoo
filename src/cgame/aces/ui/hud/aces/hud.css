@@ -352,43 +352,6 @@
   color: #ffd75c;
 }
 
-#weaponBar {
-  alignment: bottom-center;
-  autoresizing-mask: contain;
-  padding-bottom: 176;
-  spacing: 12;
-}
-
-#hud #weaponBar > Text {
-  alignment: center;
-  text-transform: uppercase;
-  font-size: 22;
-  color: #dededecc;
-}
-
-#hud #weaponBar > StackView {
-  spacing: 10;
-}
-
-#hud .slot {
-  autoresizing-mask: contain;
-  background-color: #08151a9e;
-  border-color: #9fb8c42e;
-  border-width: 1;
-  border-radius: 10;
-  padding: 8;
-}
-
-#hud .slot.selected {
-  background-color: #1e4e62b8;
-  border-color: #8fc7dcf2;
-}
-
-#hud .slot > ImageView {
-  width: 48;
-  height: 48;
-}
-
 #blend {
   autoresizing-mask: fill;
 }
