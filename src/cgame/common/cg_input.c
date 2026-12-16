@@ -609,6 +609,7 @@ static void Cg_BindKeys_Common(void) {
   static const struct {
     const char *key, *bind;
   } binds[] = {
+#if !defined(G_ACES) // an aircraft has no weapons to choose among, nor items to use
     { "1", "use blaster" },
     { "2", "use shotgun" },
     { "3", "use super shotgun" },
@@ -620,6 +621,7 @@ static void Cg_BindKeys_Common(void) {
     { "9", "use railgun" },
     { "0", "use bfg10k" },
     { "g", "use hand grenades" },
+#endif
 
     { "w", "+forward" },
     { "a", "+moveLeft" },
@@ -631,7 +633,9 @@ static void Cg_BindKeys_Common(void) {
     { "right", "+right" },
     { "home", "centerView" },
     { "left shift", "+speed" },
+#if !defined(G_ACES)
     { "e", "use" },
+#endif
 
     { "v", "+voice" },
 
@@ -659,7 +663,9 @@ static void Cg_BindKeys_Common(void) {
     { "pad lefttrigger", "+hook" },
     { "pad a", "+moveUp" },
     { "pad b", "+moveDown" },
+#if !defined(G_ACES)
     { "pad x", "use" },
+#endif
     { "pad rightshoulder", "cg_weaponNext" },
     { "pad leftshoulder", "cg_weaponPrevious" },
     { "pad back", "+score" },

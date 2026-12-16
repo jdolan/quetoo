@@ -3201,6 +3201,12 @@ static bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
     return true;
   }
 
+  // an aircraft's guns are its own: there is no weapon or item to use, nor to drop, whatever a
+  // pilot's binds from Quetoo ask
+  if (!Str_CaseCompare(cmd, "use") || !Str_CaseCompare(cmd, "drop")) {
+    return true;
+  }
+
   if (Str_CaseCompare(cmd, "respawn")) {
     return previous.HandleClientCommand(cl, cmd);
   }
