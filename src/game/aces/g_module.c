@@ -1348,8 +1348,8 @@ static void G_AircraftBreakUp(GameAircraftState *s, int32_t last) {
  */
 
 /**
- * @brief How high, in metres, a balloon hangs above the ground at its origin. Its health and the chance
- * that a bullet sets it alight are the movement's, PM_BALLOON_HEALTH and PM_BALLOON_FIRE_CHANCE.
+ * @brief How high, in metres, a balloon hangs above the ground at its origin. Its health is the
+ * movement's, PM_BALLOON_HEALTH.
  */
 #define G_BALLOON_HEIGHT 1000.f
 
@@ -1597,13 +1597,10 @@ static void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
 
   G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
 
-  int32_t health = ent->health;
-  const float dice[2] = { Randomf(), Randomf() };
+  // it burns when its health is gone, by bullets or a blast alike
+  ent->health -= damage;
 
-  const bool alight = Pm_BalloonStruck(&health, damage, dmg->flags & DMG_BULLET, dice);
-  ent->health = (int16_t) health;
-
-  if (alight) {
+  if (ent->health <= 0) {
     G_Balloon_Ignite(b);
   }
 }

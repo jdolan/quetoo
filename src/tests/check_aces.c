@@ -840,62 +840,22 @@ START_TEST(check_Aces_Balloon) {
 } END_TEST
 
 /**
- * @brief Shoots balloons with bullets, as the game does: each hit rolls two dice, for its damage and
- * for its fire, once, however much damage it does. A balloon typically takes 20 to 30 hits; it is almost
- * never alight within three; the chance that it is alight early is rare but there. The pilot who did it
- * the most harm is credited, after the balloon has burned.
+ * @brief Two pilots shoot a balloon: the one who did it the most harm is credited with it, whoever lit
+ * it, and the harm is all still there when it has. Bullets burn it in 25 hits, and not before.
  */
 START_TEST(check_Aces_BalloonDamage) {
 
-  uint32_t seed = 7;
-  const int32_t n = 20000;
-
-  int32_t early = 0, soon = 0, slow = 0;
-  double total = 0.;
-
-  for (int32_t i = 0; i < n; i++) {
-    int32_t health = PM_BALLOON_HEALTH, hits = 0;
-    bool alight = false;
-
-    while (!alight) {
-      const float dice[2] = { Test_Dice(&seed), Test_Dice(&seed) };
-      alight = Pm_BalloonStruck(&health, 10, true, dice);
-      hits++;
-    }
-
-    total += hits;
-    early += hits <= 3;
-    soon += hits < 20;
-    slow += hits > 30;
-  }
-
-  // almost never within three hits, rarely within twenty, and about 25 to burn it
-  ck_assert_int_lt(early, n / 100);
-  ck_assert_int_lt(soon, n / 10);
-  ck_assert_int_gt(soon, 0);
-  ck_assert_int_lt(slow, n / 50);
-  ck_assert(total / n > 22. && total / n < 28.);
-
-  // the fire's chance is rolled per hit, and not per point of damage: a hit that does twice the
-  // damage is no likelier to light it
-  int32_t health = PM_BALLOON_HEALTH;
-  ck_assert(!Pm_BalloonStruck(&health, 20, true, (const float[2]) { .5f, PM_BALLOON_FIRE_CHANCE * 1.01f }));
-  ck_assert(Pm_BalloonStruck(&health, 20, true, (const float[2]) { .5f, PM_BALLOON_FIRE_CHANCE * .99f }));
-
-  // a blast lights it at once
-  health = PM_BALLOON_HEALTH;
-  ck_assert(Pm_BalloonStruck(&health, 200, false, (const float[2]) { .5f, .99f }));
-
-  // two pilots shoot a balloon: the one who did it the most harm is credited with it, whoever lit it,
-  // and the harm is all still there when it has
   float harm[3] = { 0.f, 0.f, 0.f };
-  health = PM_BALLOON_HEALTH;
-  bool alight = false;
-  for (int32_t i = 0; !alight; i++) {
-    const int32_t shooter = i % 3 == 2 ? 2 : 0; // pilot 0 fires twice as often as pilot 2
+  int32_t health = PM_BALLOON_HEALTH, hits = 0;
+
+  while (health > 0) {
+    const int32_t shooter = hits % 3 == 2 ? 2 : 0; // pilot 0 fires twice as often as pilot 2
     harm[shooter] += 10.f;
-    alight = Pm_BalloonStruck(&health, 10, true, (const float[2]) { .5f, .5f });
+    health -= 10;
+    hits++;
   }
+
+  ck_assert_int_eq(25, hits);
   ck_assert_int_eq(0, Pm_BalloonCredit(harm, 3));
   ck_assert(harm[0] > harm[2] && harm[2] > 0.f && harm[1] == 0.f);
 

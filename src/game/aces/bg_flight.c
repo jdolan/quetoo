@@ -2450,15 +2450,6 @@ float Pm_BalloonFall(float speed, float dt) {
   return Minf(PM_BALLOON_TERMINAL, speed + PM_GRAVITY * PM_BALLOON_GRAVITY * dt);
 }
 
-/**
- * @see bg_flight.h
- */
-bool Pm_BalloonStruck(int32_t *health, int32_t damage, bool bullet, const float dice[2]) {
-
-  *health -= (int32_t) lroundf(damage * (.75f + .5f * dice[0]));
-
-  return *health <= 0 || !bullet || (damage > 0 && dice[1] < PM_BALLOON_FIRE_CHANCE);
-}
 
 /**
  * @see bg_flight.h
