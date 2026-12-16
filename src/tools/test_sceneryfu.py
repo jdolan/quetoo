@@ -484,6 +484,17 @@ class AerodromeTest(unittest.TestCase):
                                                   sceneryfu.Aerodromes(**dict({"count": 4}, **options)))
     return entities, at, placed, reports, [lot for lot, _ in lots(placed, [HANGAR])]
 
+  def test_a_team_field_is_a_field_too(self):
+    for classname in ("func_aerodrome", "func_aerodrome_team1", "func_aerodrome_team2"):
+      entities, at = aerodrome(0, 100, -50)
+      for e in entities:
+        if e.classname == "func_aerodrome":
+          e.keys["classname"] = classname
+      placed, reports = sceneryfu.aerodrome_hangars(entities, Ground(entities), [HANGAR],
+                                                    sceneryfu.Aerodromes(count=4))
+      self.assertEqual(len(placed), 4, classname)
+      self.assertEqual(reports[0]["name"], "Test")
+
   def test_the_arc_stands_behind_the_spawn_points_clear_of_each_other_and_of_the_strip(self):
     for facing in (0, 90, 215):
       entities, at, placed, reports, found = self.hangars(facing)

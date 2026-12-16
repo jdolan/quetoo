@@ -200,7 +200,7 @@ environment. In the order the Makefile runs them:
 6. `grassfu` makes the grass models from a pack of grass cards.
 7. `quemap` compiles the `.map` into a BSP.
 
-The entities map holds the spawn points, the sun, the aerodromes (`func_aerodrome`) and the plants:
+The entities map holds the spawn points, the sun, the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the Entente and `func_aerodrome_team2` for the Central Powers), the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither side) and the plants:
 a `misc_vegetation` for each species of tree, scattered by the client game as the level loads from
 the terrain map beside it, and a `misc_grass`, which grows grass around the camera where the mask
 says.

@@ -1093,6 +1093,37 @@ Vec3 Pm_BalloonTether(const Vec3 origin, const Vec3 angles);
 float Pm_BalloonFall(float speed, float dt);
 
 /**
+ * @brief A balloon's health, and the chance that each bullet that strikes it sets it alight. A bullet
+ * does 10 damage, which varies by a quarter either way, so a balloon takes about 25 hits to burn; the
+ * chance is rolled once for each hit, whatever its damage, and is small enough that a few bullets
+ * almost never light it, though a hundred would more often than not.
+ */
+#define PM_BALLOON_HEALTH 250
+#define PM_BALLOON_FIRE_CHANCE .003f
+
+/**
+ * @brief A balloon is struck. Its health falls by the damage, which the first die varies by a quarter
+ * either way, and it ignites if that was the last of it, if it was struck by a blast, or if a bullet
+ * wins the second die against PM_BALLOON_FIRE_CHANCE.
+ * @param dice Two random numbers in [0, 1).
+ * @return True if the balloon is alight.
+ */
+bool Pm_BalloonStruck(int32_t *health, int32_t damage, bool bullet, const float dice[2]);
+
+/**
+ * @brief How fast the winch hauls a new balloon up, in metres per second, and how far above its
+ * winch, in metres, it begins.
+ */
+#define PM_BALLOON_HAUL_SPEED 4.5f
+#define PM_BALLOON_CLEARANCE 6.f
+
+/**
+ * @return How far above its winch a balloon hauled up for `elapsed` milliseconds is, in metres, and
+ * never higher than `height`, where it hangs.
+ */
+float Pm_BalloonClimb(uint32_t elapsed, float height);
+
+/**
  * @return The index of the greatest of the `count` harms, which is who is credited with downing the
  * balloon, or -1 if none is above zero. The first wins a tie.
  */

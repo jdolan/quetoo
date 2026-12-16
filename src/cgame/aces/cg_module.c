@@ -2947,6 +2947,13 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
 static const RenderModel *balloonModel, *chuteModel;
 
 /**
+ * @brief The balloons' liveries, by the side the game tells by a balloon's animation: the Entente's
+ * roundel at 1 and the Central Powers' cross at 2, both skins of the envelope. Side 0, which is neither's,
+ * has none, and is the envelope as it is modelled.
+ */
+static CGameModelSkin balloonSkins[3];
+
+/**
  * @brief The balloon's burning, from the top of its envelope, which the game tells it by its entity's
  * fire, and how much of it has burnt, by its animation: flames, black smoke that streams off, and the
  * light of it. A burning wreck on the ground burns the same, from a point, and less as it burns out.
@@ -3060,7 +3067,7 @@ static bool Cg_AddBalloon(ClientEntity *ent) {
   const float burn = s->animation1 / 255.f;
   const float char_ = 1.f - .88f * Smoothf(burn, 0.f, 1.f);
 
-  cgi.AddEntity(cgi.view, &(const RenderEntity) {
+  RenderEntity e = {
     .id = ent,
     .model = model,
     .origin = ent->origin,
@@ -3068,17 +3075,21 @@ static bool Cg_AddBalloon(ClientEntity *ent) {
     .scale = 1.f,
     .lerp = 1.f,
     .color = MakeVec4(char_, char_, char_, 1.f),
-  });
+  };
+
+  Cg_ApplyModelSkin(s->animation2 < lengthof(balloonSkins) ? &balloonSkins[s->animation2] : NULL, &e);
+
+  cgi.AddEntity(cgi.view, &e);
 
   if (!Vec3_Equal(ent->termination, Vec3_Zero())) {
     cgi.AddBeam(cgi.view, &(const RenderBeam) {
       .start = Pm_BalloonTether(ent->origin, ent->angles),
       .end = ent->termination,
-      .color = MakeVec3(.75f, .7f, .58f),
+      .color = MakeVec3(.34f, .22f, .1f),
       .image = cgameMedia.beams.hook,
       .size = .5f,
       .flags = SPRITE_BEAM_REPEAT,
-      .lighting = .5f,
+      .lighting = .6f,
     });
   }
 
@@ -3628,6 +3639,13 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   balloonModel = cgi.LoadModel("models/mapobjects/balloon/balloon.obj");
   chuteModel = cgi.LoadModel("models/mapobjects/balloon/parachute.obj");
+
+  memset(balloonSkins, 0, sizeof(balloonSkins));
+  for (int32_t i = 1; i < (int32_t) lengthof(balloonSkins); i++) {
+    if (!Cg_LoadModelSkin(va("models/mapobjects/balloon/team%d.skin", i), &balloonSkins[i])) {
+      Cg_Warn("Failed to load the balloon's livery for team %d\n", i);
+    }
+  }
 
   bombModel = cgi.LoadModel("models/projectiles/bomb/tris.obj");
   if (bombModel) {

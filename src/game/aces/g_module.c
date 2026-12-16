@@ -534,18 +534,55 @@ static int32_t G_SpawnAircraft(const GameClient *cl) {
 }
 
 /**
+ * @return The team that a class name ending in `_team1` or `_team2` belongs to: the Entente's, the
+ * first, and the Central Powers', the second; or NULL for one that ends in neither.
+ */
+static const GameTeam *G_ClassTeam(const char *classname) {
+
+  const size_t length = Str_Length(classname);
+  if (length < 6) {
+    return NULL;
+  }
+
+  if (!Str_Compare(classname + length - 6, "_team1")) {
+    return &gameTeamList[TEAM_RED];
+  }
+
+  if (!Str_Compare(classname + length - 6, "_team2")) {
+    return &gameTeamList[TEAM_BLUE];
+  }
+
+  return NULL;
+}
+
+/**
+ * @return True if the entity is an aerodrome: `func_aerodrome`, which belongs to no team, or one
+ * of its team's, `func_aerodrome_team1` or `func_aerodrome_team2`.
+ */
+static bool G_IsAerodrome(const GameEntity *ent) {
+
+  const char *classname = ent->classname;
+  if (!classname || Str_CompareN(classname, "func_aerodrome", 14)) {
+    return false;
+  }
+
+  return !classname[14] || G_ClassTeam(classname) != NULL;
+}
+
+/**
  * @return The aerodrome whose field the point stands on, or NULL.
  */
 static const GameEntity *G_Aerodrome(const Vec3 point) {
 
-  GameEntity *ent = NULL;
-  while ((ent = G_Find(ent, EOFS(classname), "func_aerodrome")) != NULL) {
-    if (Box3_ContainsPoint(ent->absBounds, point)) {
-      return ent;
-    }
-  }
+  const GameEntity *found = NULL;
 
-  return NULL;
+  G_ForEachEntity(ent, {
+    if (!found && G_IsAerodrome(ent) && Box3_ContainsPoint(ent->absBounds, point)) {
+      found = ent;
+    }
+  });
+
+  return found;
 }
 
 /**
@@ -575,6 +612,12 @@ static void G_SpawnChoice(const GameClient *cl, GameClientSpawn *spawn) {
   for (uint32_t i = 0; i < points->count; i++) {
     GameEntity *spot = points->spots[i];
     const GameEntity *field = G_Aerodrome(spot->s.origin);
+
+    // a field of the other team's is not for them, whatever spawn point stands on it
+    const GameTeam *owner = field ? G_ClassTeam(field->classname) : NULL;
+    if (owner && owner != cl->persistent.team) {
+      continue;
+    }
 
     if (air ? field != NULL : (!field || Str_CaseCompare(gi.EntityValue(field->def, "name")->string, choice))) {
       continue;
@@ -1305,16 +1348,10 @@ static void G_AircraftBreakUp(GameAircraftState *s, int32_t last) {
  */
 
 /**
- * @brief How high, in metres, a balloon hangs above the ground at its origin, and its health: a
- * bullet does 10 damage, so it takes forty of them to burn it without luck.
+ * @brief How high, in metres, a balloon hangs above the ground at its origin. Its health and the chance
+ * that a bullet sets it alight are the movement's, PM_BALLOON_HEALTH and PM_BALLOON_FIRE_CHANCE.
  */
 #define G_BALLOON_HEIGHT 1000.f
-#define G_BALLOON_HEALTH 400
-
-/**
- * @brief The chance that each bullet that strikes a balloon sets it alight. The blast of a bomb does.
- */
-#define G_BALLOON_FIRE_CHANCE .05f
 
 /**
  * @brief The points a pilot scores for downing an enemy balloon: three fifths of what an aircraft,
@@ -1324,21 +1361,18 @@ static void G_AircraftBreakUp(GameAircraftState *s, int32_t last) {
 
 /**
  * @brief How long, in milliseconds, a balloon burns before it falls, still on its tether; how long
- * its wreck burns where it crashed; and how long after it crashes the winch begins to haul up its
- * replacement, which rises at the speed, in metres per second: a kilometre takes it eighty seconds, so
- * that its replacement is up about four minutes after the first came down.
+ * its wreck burns where it crashed; and how long after it crashes, not after it ignites, the winch
+ * begins to haul up its replacement, which the movement's PM_BALLOON_HAUL_SPEED takes about three and a
+ * half minutes to raise a kilometre.
  */
 #define G_BALLOON_BURN_MILLIS 3000
 #define G_BALLOON_WRECK_MILLIS 25000
-#define G_BALLOON_RESPAWN_MILLIS 150000
-#define G_BALLOON_HAUL_SPEED 12.f
+#define G_BALLOON_RESPAWN_MILLIS 120000
 
 /**
- * @brief How far, in metres, a new balloon begins above its winch, the speed, in metres per second,
- * an observer's parachute lowers him at, and how long, in milliseconds, it flies before it is taken from
- * the world, whatever it has met.
+ * @brief The speed, in metres per second, an observer's parachute lowers him at, and how long, in
+ * milliseconds, it flies before it is taken from the world, whatever it has met.
  */
-#define G_BALLOON_CLEARANCE 6.f
 #define G_BALLOON_CHUTE_SPEED 6.f
 #define G_BALLOON_CHUTE_LIFE 300000
 
@@ -1504,12 +1538,12 @@ static void G_Balloon_Score(const GameBalloon *b) {
   if (b->team && cl->persistent.team == b->team) {
     cl->persistent.frags--;
     G_ScorePoints(cl, -G_KILL_POINTS);
-    gi.BroadcastPrint(PRINT_HIGH, "%s shot down their own balloon\n", cl->persistent.netName);
+    gi.BroadcastPrint(PRINT_HIGH, "%s burned their own side's balloon\n", cl->persistent.netName);
     return;
   }
 
   G_ScorePoints(cl, G_BALLOON_POINTS);
-  gi.BroadcastPrint(PRINT_HIGH, "%s brought down an observation balloon\n", cl->persistent.netName);
+  gi.BroadcastPrint(PRINT_HIGH, "%s burned an enemy balloon\n", cl->persistent.netName);
 
   G_ForEachClient(other, {
     if (other != cl && b->harm[other->ps.client] > 0.f && (!b->team || other->persistent.team != b->team)) {
@@ -1563,10 +1597,13 @@ static void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
 
   G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
 
-  ent->health -= damage;
+  int32_t health = ent->health;
+  const float dice[2] = { Randomf(), Randomf() };
 
-  const bool bullet = dmg->flags & DMG_BULLET;
-  if (ent->health <= 0 || !bullet || (damage > 0 && Randomf() < G_BALLOON_FIRE_CHANCE)) {
+  const bool alight = Pm_BalloonStruck(&health, damage, dmg->flags & DMG_BULLET, dice);
+  ent->health = (int16_t) health;
+
+  if (alight) {
     G_Balloon_Ignite(b);
   }
 }
@@ -1655,7 +1692,7 @@ static void G_Balloon_Respawn(GameBalloon *b) {
   ent->takeDamage = true;
   ent->velocity = Vec3_Zero();
 
-  G_Balloon_Sway(b, Vec3_Fmaf(b->ground, G_BALLOON_CLEARANCE, Vec3_Up()));
+  G_Balloon_Sway(b, Vec3_Fmaf(b->ground, PM_BALLOON_CLEARANCE, Vec3_Up()));
 }
 
 /**
@@ -1678,7 +1715,8 @@ static void G_Balloon_Think(GameEntity *ent) {
       break;
 
     case G_BALLOON_RISING: {
-      Vec3 point = Vec3_Fmaf(b->ground, G_BALLOON_CLEARANCE + G_BALLOON_HAUL_SPEED * elapsed / 1000.f, Vec3_Up());
+      const float climb = b->rest.z - b->ground.z;
+      Vec3 point = Vec3_Fmaf(b->ground, Pm_BalloonClimb(elapsed, climb), Vec3_Up());
       if (point.z >= b->rest.z) {
         point = b->rest;
         b->state = G_BALLOON_HANGING;
@@ -1722,15 +1760,14 @@ static void G_Balloon_Think(GameEntity *ent) {
 }
 
 /*QUAKED misc_balloon (0 .5 .5) (-12 -12 -6) (12 12 5)
- Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. A bullet that strikes it damages it, and sets it alight by chance, as a bomb does at once; it burns from the top, its observer jumps by parachute, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most harm, three points, and an assist's for any other enemy pilot who harmed it, and costs a pilot who burns their own side's what a team kill does. A downed balloon is replaced by its winch, hauled up from the ground, a few minutes later.
+ Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. This one belongs to no side, wears no mark, and scores for any pilot who brings it down; misc_balloon_team1 is the Entente's, with the British roundel, and misc_balloon_team2 the Central Powers', with the Iron Cross. A bullet that strikes it damages it, about twenty-five of them burn it, and about one in 330 sets it alight sooner, as a bomb does at once; it burns from the top, its observer jumps by parachute, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most harm, three points, and an assist's for any other enemy pilot who harmed it, and costs a pilot who burns their own side's what a team kill does. Two minutes after it crashes, its winch hauls up another, which takes about three and a half minutes to reach its height, and may be shot while it rises.
 
  -------- Keys --------
- side : The side whose balloon it is: 1, the Entente, or 2, the Central Powers (default neither, which any pilot scores for).
  height : How high, in metres, it hangs above the ground beneath its origin (default 1000).
- health : How much damage it takes before it burns (default 400; a bullet does 10).
+ health : How much damage it takes before it burns (default 250; a bullet does 10, give or take a quarter).
  angle : The heading its nose points, which is into the wind (default 180).
 */
-static void G_misc_balloon(GameEntity *ent) {
+static void G_misc_balloon(GameEntity *ent, const GameTeam *team) {
 
   // an entry of an earlier level, or of this entity's own, is not this balloon's
   GameBalloon *b = NULL;
@@ -1754,14 +1791,7 @@ static void G_misc_balloon(GameEntity *ent) {
   memset(b, 0, sizeof(*b));
   b->ent = ent;
 
-  const Entity *side = gi.EntityValue(ent->def, "side");
-  if (side->integer == 1) {
-    b->team = &gameTeamList[TEAM_RED];
-  } else if (side->integer == 2) {
-    b->team = &gameTeamList[TEAM_BLUE];
-  } else if (side->parsed & ENTITY_INTEGER) {
-    G_Warn("%s @ %s has side %d, which is neither 1 nor 2\n", ent->classname, vtos(ent->s.origin), side->integer);
-  }
+  b->team = team;
 
   const Entity *height = gi.EntityValue(ent->def, "height");
   const Entity *health = gi.EntityValue(ent->def, "health");
@@ -1781,13 +1811,16 @@ static void G_misc_balloon(GameEntity *ent) {
   b->model = gi.ModelIndex("models/mapobjects/balloon/balloon.obj");
   b->state = G_BALLOON_HANGING;
 
+  // its livery is its side's, which is told by its animation, which no model of it has any use for
+  ent->s.animation2 = team == &gameTeamList[TEAM_RED] ? 1 : team == &gameTeamList[TEAM_BLUE] ? 2 : 0;
+
   ent->s.model1 = b->model;
   ent->s.termination = b->ground;
   ent->bounds = MakeBox3(MakeVec3(-PM_BALLOON_HALF_WIDTH, -PM_BALLOON_HALF_WIDTH, -PM_BALLOON_BELOW),
                          MakeVec3(PM_BALLOON_HALF_WIDTH, PM_BALLOON_HALF_WIDTH, PM_BALLOON_ABOVE));
   ent->solid = SOLID_DEAD;
   ent->moveType = MOVE_TYPE_NONE;
-  ent->maxHealth = ent->health = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : G_BALLOON_HEALTH;
+  ent->maxHealth = ent->health = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : PM_BALLOON_HEALTH;
   ent->takeDamage = true;
   ent->Think = G_Balloon_Think;
   ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
@@ -2669,7 +2702,9 @@ static void G_ClientWorldAngles_Aces(GameClient *cl) {
 /*QUAKED func_aerodrome (0 .5 0) ?
  An aerodrome: the field a team's aircraft take off from, which its brush bounds. Its team's
  ground spawn points stand on it. For now it only marks and names the field: bombers will damage it,
- and a damaged aerodrome will not spawn its team.
+ and a damaged aerodrome will not spawn its team. This one belongs to no team; func_aerodrome_team1
+ is the Entente's, and func_aerodrome_team2 the Central Powers', and only their own team's pilots
+ may choose to spawn on them.
 
  -------- Keys --------
  name : The aerodrome's name, for the waypoints that will show the way to it, e.g. "Bertangles".
@@ -2693,13 +2728,13 @@ static void G_func_aerodrome(GameEntity *ent) {
  */
 static bool G_InitEntity_Aces(GameEntity *ent) {
 
-  if (!Str_Compare(ent->classname, "func_aerodrome")) {
+  if (G_IsAerodrome(ent)) {
     G_func_aerodrome(ent);
     return true;
   }
 
-  if (!Str_Compare(ent->classname, "misc_balloon")) {
-    G_misc_balloon(ent);
+  if (!Str_CompareN(ent->classname, "misc_balloon", 12) && (!ent->classname[12] || G_ClassTeam(ent->classname))) {
+    G_misc_balloon(ent, G_ClassTeam(ent->classname));
     return true;
   }
 

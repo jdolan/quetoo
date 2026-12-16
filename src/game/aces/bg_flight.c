@@ -2453,6 +2453,23 @@ float Pm_BalloonFall(float speed, float dt) {
 /**
  * @see bg_flight.h
  */
+bool Pm_BalloonStruck(int32_t *health, int32_t damage, bool bullet, const float dice[2]) {
+
+  *health -= (int32_t) lroundf(damage * (.75f + .5f * dice[0]));
+
+  return *health <= 0 || !bullet || (damage > 0 && dice[1] < PM_BALLOON_FIRE_CHANCE);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_BalloonClimb(uint32_t elapsed, float height) {
+  return Minf(height, PM_BALLOON_CLEARANCE + PM_BALLOON_HAUL_SPEED * elapsed / 1000.f);
+}
+
+/**
+ * @see bg_flight.h
+ */
 int32_t Pm_BalloonCredit(const float *harm, int32_t count) {
 
   int32_t credit = -1;

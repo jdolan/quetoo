@@ -106,6 +106,24 @@ static int32_t aerodromeTeam(const Box3 field) {
 }
 
 /**
+ * @return The team whose aerodrome the field is: the one its class names, `func_aerodrome_team1` or
+ * `func_aerodrome_team2`, or for a `func_aerodrome`, which names none, the one whose spawn points stand
+ * on it, which is `TEAM_NONE` for a field with none.
+ */
+static int32_t fieldTeam(const char *classname, const Box3 field) {
+
+  const size_t length = strlen(classname);
+  if (length > 6 && !Str_Compare(classname + length - 6, "_team1")) {
+    return TEAM_RED;
+  }
+  if (length > 6 && !Str_Compare(classname + length - 6, "_team2")) {
+    return TEAM_BLUE;
+  }
+
+  return aerodromeTeam(field);
+}
+
+/**
  * @return The team the `team` setting names, as the server finds it, by its name, which outside team
  * play is none; and whether a side is chosen, which outside team play it need not be.
  */
@@ -205,12 +223,17 @@ static void reloadSpawnPoints(RespawnViewController *self, int32_t team) {
 
   for (int32_t i = 1; i < bsp->numModels; i++) {
     const CollisionModel *model = &bsp->models[i];
-    if (!model->entity || Str_Compare(cgi.EntityValue(model->entity, "classname")->string, "func_aerodrome")) {
+    if (!model->entity) {
+      continue;
+    }
+
+    const char *classname = cgi.EntityValue(model->entity, "classname")->string;
+    if (Str_CompareN(classname, "func_aerodrome", 14)) {
       continue;
     }
 
     const char *name = cgi.EntityValue(model->entity, "name")->string;
-    if (!*name || aerodromeTeam(model->bounds) != team) {
+    if (!*name || fieldTeam(classname, model->bounds) != team) {
       continue;
     }
 

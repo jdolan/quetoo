@@ -11,7 +11,7 @@ all tool textures (common/, such as sky, caulk and clip) is not ground. So scene
 brushes, not only on terrainfu's, and its extent is that of the ground brushes.
 
 Buildings stand along a terrain map's roads, and with --aerodrome-buildings also at the back of each
-func_aerodrome: the manifest's "aerodrome" kind, such as hangars, which is drawn nowhere else. A field's back
+func_aerodrome, or func_aerodrome_team1 or _team2, whichever its team: the manifest's "aerodrome" kind, such as hangars, which is drawn nowhere else. A field's back
 is the end its ground spawn points (info_player_team*) stand at, behind them as they face down it. The buildings
 stand on an arc about a point on the field's middle line, opening toward the field, spread over --aerodrome-span
 degrees at --aerodrome-radius, their doors toward the arc's center. The arc sits as far forward as keeps every
@@ -692,7 +692,7 @@ AERODROME_STEP = 0.5
 
 
 def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -> tuple:
-  """Stands `a.count` buildings of the manifest's "aerodrome" kind at the back of each func_aerodrome, on an
+  """Stands `a.count` buildings of the manifest's "aerodrome" kind at the back of each func_aerodrome (or func_aerodrome_team1 or _team2), on an
   arc that opens toward the field, each with its doors toward the field's middle.
 
   A field's own frame has u down the field, the way its ground spawn points face, and v across it. Its back
@@ -712,9 +712,9 @@ def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -
   if a.count <= 0 or a.radius <= 0 or not 0 <= a.span < 360 or a.gap < 0 or a.clearance < 0:
     raise SceneryError("the aerodrome buildings need a positive count and radius, a span from 0 to 360 degrees, "
                        "and no negative gap or clearance")
-  fields = [e for e in entities if e.classname == "func_aerodrome" and e.brushes]
+  fields = [e for e in entities if e.classname.startswith("func_aerodrome") and e.brushes]
   if not fields:
-    raise SceneryError("the map has no func_aerodrome with a brush; merge its entities first, with --include")
+    raise SceneryError("the map has no func_aerodrome (or func_aerodrome_team1, or _team2) with a brush; merge its entities first, with --include")
   by_model = {building.model: building for building in manifest}
   steepest = math.tan(math.radians(min(a.max_slope, 89.9)))
   rng = random.Random(a.seed)
