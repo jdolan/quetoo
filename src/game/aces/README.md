@@ -160,6 +160,21 @@ is told.
 A disallowed aid is withheld on your client, which the server cannot tell from your own hand. A lever
 whose aid is withdrawn in flight stays where it is, and an engaged auto-level is released.
 
+### Wind
+
+A level has wind, which the aircraft fly through: their airspeed is what flies them, and their ground
+speed is what you see. It is set as the realism settings are, from the `maps.lst` entry, else the
+worldspawn, else calm, and `default` defers to it; any other value is the admin's, and a change takes
+effect at once. Bullets do not drift. Bombs, flares, wrecks, shed debris and the smoke, steam, dust and
+fire drift downwind. The wind grows with height as a power law, from its speed at 10 m above the ground.
+
+| Cvar | Map list or worldspawn key | Does |
+|---|---|---|
+| `g_windSpeed` | `wind_speed` | The mean speed at 10 m, in metres per second; unset, calm |
+| `g_windDirection` | `wind_direction` | The yaw it blows toward, as an entity's `angle`: 0 is east, 90 is north |
+| `g_windGust` | `wind_gust` | The peak of the gusts about the mean, in metres per second |
+| `g_windTurbulence` | `wind_turbulence` | The peak of the quick eddies near the ground, in metres per second |
+
 ## Map authoring
 
 A map is built from a heightmap and a terrain map, which are painted sources, and a map of hand-placed
