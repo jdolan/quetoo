@@ -4729,7 +4729,12 @@ static void AcesTeamScoreView_awakeWithDictionary(View *self, const Dictionary *
   super(View, self, awakeWithDictionary, dictionary);
 
   AcesTeamScoreView *this = (AcesTeamScoreView *) self;
-  this->stripe->team = this->teamScoreView.team;
+
+  // CounterView's init awakes this with its own layout before the stripe is made: the stripe takes
+  // the team when the HUD's layout awakes it
+  if (this->stripe) {
+    this->stripe->team = this->teamScoreView.team;
+  }
 }
 
 static View *AcesTeamScoreView_init(View *self) {
