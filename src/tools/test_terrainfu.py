@@ -849,6 +849,9 @@ class TerrainMapTest(unittest.TestCase):
       self.assertEqual(read_image(out).size, (128, 128))
       self.assertEqual(terrainfu.main(["map", str(Path(d) / "missing.png"), out, "--size", "8000", "8000",
                                    "--z-range", "0", "200"]), 1)
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(["map", heights, out, "--size", "8000", "4000", "--z-range", "0", "200",
+                                         "--pixels", "128"]), 1)
 
 
 @unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
@@ -960,6 +963,9 @@ class GroundTest(unittest.TestCase):
       image = read_image(out)
       self.assertEqual((image.format, image.size), ("JPEG", (64, 64)))
       self.assertEqual(terrainfu.main(args + ["--pixels", "8"]), 1)
+      with contextlib.redirect_stderr(io.StringIO()):
+        rectangle = args[:4] + ["1000", "2000"] + args[6:]
+        self.assertEqual(terrainfu.main(rectangle + ["--pixels", "64"]), 1)
 
       maps = [str(Path(d) / n) for n in ("ground_norm.jpg", "ground_spec.jpg")]
       self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--normalmap", maps[0], "--specularmap", maps[1]]), 0)

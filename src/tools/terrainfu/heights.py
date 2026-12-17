@@ -15,7 +15,6 @@ to its mean height, as an airfield is levelled, easing back to the land around i
 Writing the PNG needs Pillow.
 """
 
-import argparse
 import math
 import random
 import sys

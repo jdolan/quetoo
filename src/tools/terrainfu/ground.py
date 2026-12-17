@@ -24,7 +24,6 @@ fields, and the rivers and roads sunk into them. The specular map shines the wat
 Reading and writing the images needs Pillow, and the rest numpy and scipy.
 """
 
-import argparse
 import sys
 
 import numpy as np
@@ -189,7 +188,6 @@ class Fields:
     best, second = inf, inf.copy()
     best_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
     second_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
-    centers = {}
     for dy in (-1, 0, 1):
       for dx in (-1, 0, 1):
         cx, cy = ax + dx - self.lo[0], ay + dy - self.lo[1]
@@ -371,7 +369,7 @@ EPILOG = ("The texture's first texel lies at the terrain's north-west corner, wh
 def add_arguments(p):
   p.add_argument("heightmap", help="a grayscale heightmap, 16 or 8 bit")
   p.add_argument("output", help="the JPEG to write")
-  p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent")
+  p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent, square")
   p.add_argument("--z-range", type=float, nargs=2, required=True, metavar=("MIN", "MAX"),
                  help="the z of the heightmap's black and white")
   p.add_argument("--terrain", help="a terrain map over the same extent: roads (R), woods (G), rivers (B)")
@@ -401,6 +399,8 @@ def run(args) -> int:
       raise GroundError("the texture needs at least 16 pixels across")
     if args.cell <= 0:
       raise GroundError("the cell must be larger than 0")
+    if args.size[0] != args.size[1] or args.size[0] <= 0:
+      raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap)
     terrain = load_rgb(args.terrain) if args.terrain else None
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed)

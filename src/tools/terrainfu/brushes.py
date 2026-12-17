@@ -19,7 +19,6 @@ the vertices in the river, and the water at those on its banks, are set so that 
 river's painted edge. The texture's material makes the brushes water; they are plain brushes here.
 """
 
-import argparse
 import sys
 from bisect import bisect_right
 from dataclasses import dataclass, field

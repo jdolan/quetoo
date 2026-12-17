@@ -8,15 +8,14 @@ plants trees by its green.
   the edge, out of a hollow along its floor and over its lowest lip, and the cells that drain enough of the
   land are the rivers, wider as they gather more; on a ravine's floor, a little is enough.
 - Roads join a few villages on gentle ground, by the paths of least effort: they climb as little as
-  they can, cross rivers rarely and skirt woods.
-- Woods are patches of irregular outline, kept off the roads and rivers. Elsewhere green holds a low
+  they can and cross rivers rarely.
+- Woods are patches of irregular outline, placed after the roads and avoiding them and the rivers. Elsewhere green holds a low
   density, for trees standing alone in the fields.
 
 Each channel's value is a density from 0 to 1. Reading and writing the images needs Pillow, and the
 rest numpy, scipy and scikit-image, as quetoo's other image tools do.
 """
 
-import argparse
 import heapq
 import math
 import sys
@@ -370,8 +369,14 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
     share = math.sqrt(max(drained[-1] * fcell[0] * fcell[1] - preset["rivers_area"], 0.0) /
                       max(largest - preset["rivers_area"], 1.0))
     draw.line(points, fill=1.0, width=max(1, round(2 * (w0 + (w1 - w0) * share) * unit)), joint="curve")
-    for x, y in path:
-      river_cells[round(y * (WORK - 1) / (fine - 1)), round(x * (WORK - 1) / (fine - 1))] = True
+    # a river's cells are a step apart on the finer grid, and further apart on the work grid when the
+    # heightmap is coarser, so each step is walked, or a road could slip between two of them
+    to_work = (WORK - 1) / (fine - 1)
+    for (x0, y0), (x1, y1) in zip(path, path[1:] or path):
+      steps = max(1, math.ceil(max(abs(x1 - x0), abs(y1 - y0)) * to_work))
+      for k in range(steps + 1):
+        t = k / steps
+        river_cells[round((y0 + (y1 - y0) * t) * to_work), round((x0 + (x1 - x0) * t) * to_work)] = True
 
   # villages on gentle ground, away from the rivers and the edges, joined by roads
   near_river = distance_transform_edt(~river_cells) * cell[0]
@@ -425,7 +430,7 @@ EPILOG = "The map covers the heightmap's extent, top row to +Y. Each channel is 
 def add_arguments(p):
   p.add_argument("heightmap", help="a grayscale heightmap, 16 or 8 bit")
   p.add_argument("output", help="the PNG to write")
-  p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent")
+  p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent, square")
   p.add_argument("--z-range", type=float, nargs=2, required=True, metavar=("MIN", "MAX"),
                  help="the z of the heightmap's black and white")
   p.add_argument("--pixels", type=int, default=2048, help="the terrain map's width and height (default 2048)")
@@ -441,6 +446,8 @@ def run(args) -> int:
   try:
     if args.pixels < 64:
       raise TerrainMapError("the terrain map needs at least 64 pixels across")
+    if args.size[0] != args.size[1] or args.size[0] <= 0:
+      raise TerrainMapError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_heights(args.heightmap)
     rgb, villages, woods = overlay(heights, args.size, args.z_range, args.pixels, preset, seed, args.wood)
     from PIL import Image
