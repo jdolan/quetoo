@@ -67,6 +67,7 @@ cgamelib_LTLIBRARIES = \
 	cgame.la
 
 cgame_la_SOURCES = \
+	bg_aircraft.c \
 	bg_flight.c \
 	bg_item.c \
 	bg_nav.c \

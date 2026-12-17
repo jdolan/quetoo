@@ -18,6 +18,9 @@
     <ClInclude Include="..\src\game\game.h">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\aces\bg_aircraft.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\aces\bg_flight.h">
       <Filter>src\aces</Filter>
     </ClInclude>
@@ -249,6 +252,9 @@
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_item.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\game\aces\bg_aircraft.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_flight.c">

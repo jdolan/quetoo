@@ -20,6 +20,7 @@
  */
 
 #include "g_local.h"
+#include "bg_aircraft.h"
 #include "bg_flight.h"
 
 /**
@@ -29,29 +30,6 @@
  * health of its control surfaces, and whether it has crashed. The statistics carry them to the
  * movement and to the client.
  */
-
-/**
- * @brief How hard each kind of engine heats, in degrees per second at full power, and how hard the
- * air cools it, per degree above the air's temperature and per second. Each is set so that at full
- * power the engine runs in the middle of its range at its maximum speed, and at the top of it at its
- * best climbing speed, the radiator open: a climb at full power needs the mixture or the radiator
- * minded, and a long glide needs the radiator closed.
- */
-#define G_INLINE_HEAT 1.5f
-#define G_INLINE_COOLING .00856f
-#define G_INLINE_AIRFLOW 1.92f
-#define G_ROTARY_HEAT 7.7f
-#define G_ROTARY_COOLING .0267f
-
-/**
- * @brief How a rotary's cooling grows: its cylinders spin with its propeller, so they cool
- * themselves at rest, and more as the engine turns faster, and the air of its flight adds a little.
- * At full power it runs at the top of its range standing still, in the upper middle climbing, and
- * in the middle at its maximum speed.
- */
-#define G_ROTARY_AIRFLOW 1.3f
-#define G_ROTARY_SPIN .33f
-#define G_ROTARY_SPEED .25f
 
 /**
  * @brief The wear, per degree above its maximum temperature and per second, that an overheated
@@ -65,12 +43,6 @@
  * the engine in about ten seconds at full throttle, and it costs its power at once.
  */
 #define G_DETONATION_WEAR .05f
-
-/**
- * @brief The fuel each kind of engine burns, in litres per kilowatt hour.
- */
-#define G_INLINE_FUEL .42f
-#define G_ROTARY_FUEL .55f
 
 /**
  * @brief The health that each point of a bullet's damage takes from the engine, and from a control
@@ -126,15 +98,6 @@
  * @brief The engine's health below which it smokes.
  */
 #define G_ENGINE_SMOKE .5f
-
-/**
- * @brief The guns: each bullet's damage, their spread in radians, which is about a third of a
- * degree, their interval in milliseconds, which is 450 bullets a minute. The bullets each carries
- * are the aircraft's own.
- */
-#define G_GUN_DAMAGE 10
-#define G_GUN_SPREAD .006f
-#define G_GUN_INTERVAL 133
 
 /**
  * @brief The flare pistol: its flares' speed, their drag, per metre, which lets one fall at no
@@ -911,7 +874,8 @@ static void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   memset(s->harm, 0, sizeof(s->harm));
 
   for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
-    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = PM_GUNNER_DRUM };
+    const PMoveGun *g = i < a->numMounts ? a->mounts[i].gunType : NULL;
+    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = g ? g->drum : 0 };
   }
 
   pilots[cl->ps.client] = (GameAiPilot) { 0 };
@@ -977,21 +941,23 @@ static void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControl
   const float load = running ? .1f + .9f * output : 0.f;
   const float burn = load * (1.f + 3.f * lean) * Maxf(.5f, 1.f - rich);
 
+  const PMoveEngine *e = a->powerplant;
+  assert(e);
+
   float heat, cooling;
   if (a->engine != PM_ENGINE_INLINE) {
-    heat = G_ROTARY_HEAT * burn;
-    cooling = G_ROTARY_COOLING * (G_ROTARY_AIRFLOW + G_ROTARY_SPIN * s->rpm / a->rpmMax + G_ROTARY_SPEED * speed / a->maxSpeed);
+    heat = e->heat * burn;
+    cooling = e->cooling * (e->airflow + e->spinAirflow * s->rpm / a->rpmMax + e->speedAirflow * speed / a->maxSpeed);
   } else {
-    heat = G_INLINE_HEAT * burn;
-    cooling = G_INLINE_COOLING * (G_INLINE_AIRFLOW + speed / a->maxSpeed) * (.15f + .85f * controls->radiator);
+    heat = e->heat * burn;
+    cooling = e->cooling * (e->airflow + speed / a->maxSpeed) * (.15f + .85f * controls->radiator);
   }
 
   s->temperature += (heat - cooling * (s->temperature - ambient)) * dt;
 
   // the fuel is in decilitres, so that the largest tank fits an int16_t, and burned a fraction at a time
   if (running) {
-    const float rate = a->engine != PM_ENGINE_INLINE ? G_ROTARY_FUEL : G_INLINE_FUEL;
-    s->fuelBurned += 10.f * rate * a->power * output / 3600.f * dt;
+    s->fuelBurned += 10.f * e->fuelBurn * a->power * output / 3600.f * dt;
 
     const int16_t burned = (int16_t) s->fuelBurned;
     s->fuelBurned -= burned;
@@ -2207,7 +2173,7 @@ static void G_BulletThink(GameEntity *ent) {
       .dir = Vec3_Normalize(velocity),
       .point = trace.end,
       .normal = trace.plane.normal,
-      .damage = G_GUN_DAMAGE,
+      .damage = ent->damage,
       .flags = DMG_BULLET,
       .mod = MOD_MACHINEGUN,
     });
@@ -2237,15 +2203,20 @@ static void G_BulletThink(GameEntity *ent) {
  */
 static void G_FireBullet(GameClient *cl, int32_t gun, const Vec3 muzzle, const Vec3 dir) {
 
+  const PMoveAircraft *a = Pm_Aircraft(aircraft[cl->ps.client].index);
+  const PMoveGun *g = gun < MAX_AIRCRAFT_GUNS ? a->gunTypes[gun] : a->mounts[gun - MAX_AIRCRAFT_GUNS].gunType;
+  assert(g);
+
   Vec3 right, up;
   Vec3_Vectors(Vec3_Euler(dir), NULL, &right, &up);
 
-  Vec3 spread = Vec3_Fmaf(dir, RandomRangef(-G_GUN_SPREAD, G_GUN_SPREAD), right);
-  spread = Vec3_Normalize(Vec3_Fmaf(spread, RandomRangef(-G_GUN_SPREAD, G_GUN_SPREAD), up));
+  Vec3 spread = Vec3_Fmaf(dir, RandomRangef(-g->spread, g->spread), right);
+  spread = Vec3_Normalize(Vec3_Fmaf(spread, RandomRangef(-g->spread, g->spread), up));
 
   GameEntity *bullet = G_AllocEntity(__func__);
 
   bullet->owner = cl->entity;
+  bullet->damage = (int16_t) Mini(g->damage, INT16_MAX);
   bullet->s.origin = muzzle;
   bullet->velocity = Vec3_Fmaf(cl->ps.pmState.velocity, PM_BULLET_SPEED, spread);
   bullet->serverFlags = SVF_NO_CLIENT;
@@ -2276,14 +2247,20 @@ static void G_FireGuns(GameClient *cl) {
   Vec3 forward, right, up;
   Vec3_Vectors(cl->angles, &forward, &right, &up);
 
+  // the guns fire together, as fast as the slowest of them
+  uint32_t interval = 0;
   int32_t fired = 0;
+
   for (int32_t i = 0; i < a->numGuns && cl->inventory[AMMO_BULLETS] > fired; i++, fired++) {
     const Vec3 muzzle = G_AircraftPoint(cl, a->guns[i]);
 
     G_FireBullet(cl, i, muzzle, Pm_GunDirection(a, i, forward, right, up));
+    if (a->gunTypes[i]->interval > interval) {
+      interval = a->gunTypes[i]->interval;
+    }
   }
 
-  G_WeaponFired(cl, G_GUN_INTERVAL, fired);
+  G_WeaponFired(cl, interval, fired);
 }
 
 /**
@@ -2398,13 +2375,15 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
     if (gameLevel.time >= g->nextShot) {
       G_FireBullet(cl, MAX_AIRCRAFT_GUNS + mount, muzzle, dir);
 
-      g->nextShot = gameLevel.time + PM_GUNNER_INTERVAL;
+      const PMoveGun *gun = a->mounts[mount].gunType;
+
+      g->nextShot = gameLevel.time + gun->interval;
       g->burst--;
       g->rounds--;
 
       if (g->rounds <= 0) {
-        g->rounds = PM_GUNNER_DRUM;
-        g->reloadTime = gameLevel.time + PM_GUNNER_RELOAD;
+        g->rounds = gun->drum;
+        g->reloadTime = gameLevel.time + gun->reload;
         g->burst = 0;
       }
 
@@ -3023,11 +3002,56 @@ static void G_ConfigureLevel_Aces(void) {
 }
 
 /**
- * @brief Forgets the last level's aerodromes, as the next spawns its own.
+ * @brief Reads the roster from the files, leaving out any aircraft whose files do not load, so that
+ * no pilot is offered one, and publishes it in `CS_AIRCRAFT`.
+ */
+static void G_LoadAircraft(void) {
+
+  const PMoveFiles files = {
+    .LoadFile = gi.LoadFile,
+    .FreeFile = gi.FreeFile,
+    .EnumerateFiles = gi.EnumerateFiles,
+    .Warn = gi.Warn,
+  };
+
+  static char found[MAX_AIRCRAFT][MAX_QPATH];
+  int32_t count = Pm_EnumerateAircraft(&files, found);
+
+  const char *names[MAX_AIRCRAFT];
+  bool loaded[MAX_AIRCRAFT];
+
+  for (int32_t i = 0; i < count; i++) {
+    names[i] = found[i];
+  }
+
+  if (Pm_LoadAircraft(names, count, &files, loaded) < count) {
+    int32_t kept = 0;
+    for (int32_t i = 0; i < count; i++) {
+      if (loaded[i]) {
+        names[kept++] = found[i];
+      }
+    }
+    count = kept;
+    Pm_LoadAircraft(names, count, &files, NULL);
+  }
+
+  if (count == 0) {
+    G_Error("No aircraft: none of models/aircraft/*/aircraft.json loaded\n");
+  }
+
+  for (int32_t i = 0; i < MAX_AIRCRAFT; i++) {
+    gi.SetConfigString(CS_AIRCRAFT + i, i < count ? names[i] : "");
+  }
+}
+
+/**
+ * @brief Reads the roster afresh, and forgets the last level's aerodromes, as the next spawns its own.
  */
 static void G_LevelWillSpawn_Aces(void) {
 
   previous.LevelWillSpawn();
+
+  G_LoadAircraft();
 
   memset(aerodromes, 0, sizeof(aerodromes));
   numAerodromes = 0;

@@ -142,7 +142,19 @@ typedef enum {
  */
 #define CS_AERODROMES (CS_WIND + 1)
 
-static_assert(CS_AERODROMES + MAX_AERODROMES <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The aircraft the roster holds, at most.
+ */
+#define MAX_AIRCRAFT 32
+
+/**
+ * @brief The roster, MAX_AIRCRAFT wide: each aircraft's name, in order, as the server read them
+ * from its files. `STAT_AIRCRAFT` and every other aircraft index count in this order, and the client
+ * orders its own roster to match.
+ */
+#define CS_AIRCRAFT (CS_AERODROMES + MAX_AERODROMES)
+
+static_assert(CS_AIRCRAFT + MAX_AIRCRAFT <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc).
@@ -169,7 +181,7 @@ typedef enum {
   STAT_WEAPON,
 
   /**
-   * @brief The aircraft the client flies, its index in the aircraft table.
+   * @brief The aircraft the client flies, its index in the roster, `CS_AIRCRAFT`.
    */
   STAT_AIRCRAFT,
 

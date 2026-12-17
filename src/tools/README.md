@@ -520,17 +520,25 @@ aircraftfu                   # every aircraft; Tab, PgUp and PgDn cycle them
 aircraftfu 'sopwith-camel' 'spad-*'
 ```
 
-`V` toggles the external and cockpit views, `M` the eye and gun markers, `B` the hit boxes.
-The arrow keys and `R`/`F` nudge the eye (`Shift` for coarse steps), `0` resets it and `Ctrl+S`
-writes it into the aircraft's `model.cfg`, changing only the eye's origin. Propellers and guns come
-from `src/game/aces/bg_flight.c`; propellers are drawn at rest.
+The aircraft are the game's roster: every `models/aircraft/<name>/aircraft.json` in the data roots
+(`-p`, by default quetoo-data's `target/aces` and `target/default`), sorted by name. Propellers,
+guns and hit boxes come from each aircraft's own `aircraft.json`; its airframe, pilot, propeller
+models, `model.cfg` and parts from its model's directory, which is its own unless its `model` names
+another's (the D.VIIF, `fokker-d7f`, is drawn as `fokker-d7`). The guns' convergence is
+`PM_GUN_CONVERGENCE`, read from `src/game/aces/bg_flight.h`.
 
-Control surfaces are the parts of the aircraft's `parts.cfg`, turned about their hinges as the
+`V` toggles the external and cockpit views, `M` the eye and gun markers, `B` the hit boxes (the
+aircraft's own, its parts' and its gunners', as the game collects them). The arrow keys and `R`/`F`
+nudge the eye (`Shift` for coarse steps), `0` resets it and `Ctrl+S` writes it into the model's
+`model.cfg`, changing only the eye's origin. Propellers are drawn at rest.
+
+Control surfaces are the `parts` of the model's `aircraft.json`, turned about their hinges as the
 client game turns them. `K`/`I` work the elevator (stick aft and forward), `L`/`J` the ailerons
 (stick right and left) and `.`/`,` the rudder, a quarter of its travel at a time; `C` centres them.
 `--deflect elevator=1,aileron=-1,rudder=.5` sets them, each from -1 to 1, which is how to take a
 `--screenshot` of a surface at full travel. A `--screenshot` renders into a hidden window. The
-wheels, which the game turns by the distance an aircraft rolls on the ground, are drawn at rest.
+wheels, which the game turns by the distance an aircraft rolls on the ground, and the wings and tail
+it breaks into, are drawn at rest.
 
 ## objfu
 

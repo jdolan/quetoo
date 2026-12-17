@@ -1,114 +1,185 @@
 #!/usr/bin/env python3
 """aircraft-fu: view the aces aircraft as the game draws them, and edit their pilots' eyes.
 
-Each aircraft is drawn with its pilot and its propellers, which come from the `aircraft[]` table
-in `src/game/aces/bg_flight.c`, as `Cg_AddEntity_Aces` places them. The eye, the guns' muzzles and
-the lines along which the guns converge may be shown, and the eye nudged and saved back into the
-aircraft's `model.cfg`. Propellers are drawn at rest.
+The aircraft are the roster, every `models/aircraft/<name>/aircraft.json` of the data, sorted by
+name as the game orders them (aces-sources' `plans/aircraft-json.md` gives the format). Each is
+drawn with its pilot and its propellers, which its `aircraft.json` places, as `Cg_AddEntity_Aces`
+places them, from its model's directory: its own, or the one its `model` names. The eye, the guns'
+muzzles and the lines along which the guns converge may be shown, and the eye nudged and saved back
+into the model's `model.cfg`. Propellers are drawn at rest.
 
-Its control surfaces are the parts of its `parts.cfg`, turned about their hinges as `Cg_PartPose`
-turns them, by an elevator, aileron and rudder deflection that the keys work (K and I, L and J,
-. and ,) or `--deflect elevator=1,aileron=-1,rudder=.5` sets, each from -1 to 1: an elevator of 1
-is the stick aft, an aileron of 1 the stick right, and a rudder of 1 the right pedal. Its wheels, a
-part of the same file, are drawn at rest.
+Its control surfaces are the `parts` of its model's `aircraft.json`, turned about their hinges as
+`Cg_PartPose` turns them, by an elevator, aileron and rudder deflection that the keys work (K and I,
+L and J, . and ,) or `--deflect elevator=1,aileron=-1,rudder=.5` sets, each from -1 to 1: an
+elevator of 1 is the stick aft, an aileron of 1 the stick right, and a rudder of 1 the right pedal.
+Its wheels and its structures, the wings and tail it breaks into, are parts too, drawn at rest.
 
 Everything but the viewer itself is plain Python, so the tests need neither pygame nor OpenGL.
 """
 
 import argparse
 import fnmatch
+import json
 import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-BG_FLIGHT = REPO / "src" / "game" / "aces" / "bg_flight.c"
-BG_FLIGHT_HEADER = REPO / "src" / "game" / "aces" / "bg_flight.h"
 DATA = REPO.parent / "quetoo-data" / "target"
+
+# The header that defines the flight model's constants, which the viewer follows.
+FLIGHT_CONSTANTS = REPO / "src" / "game" / "aces" / "bg_flight.h"
 
 # The distance ahead of its nose, in metres, at which an aircraft's guns converge, from bg_flight.h.
 GUN_CONVERGENCE_FALLBACK = 100.0
 
 FLOAT = r"-?(?:\d+\.?\d*|\.\d+)f?"
-VEC3 = r"\{\s*\{\s*(" + FLOAT + r")\s*,\s*(" + FLOAT + r")\s*,\s*(" + FLOAT + r")\s*\}\s*\}"
-# A propeller's model, hub and spin; its radius, which follows, is the flight model's alone.
-PROPELLER = r'\{\s*"([^"]+)"\s*,\s*' + VEC3 + r"\s*,\s*(" + FLOAT + r")(?:\s*,\s*" + FLOAT + r")?\s*\}"
 
 
 @dataclass
 class Aircraft:
   name: str
+  model: str = ""  # the directory of its model, models/aircraft/<model>/: its own name, or another's it shares
+  title: str = ""
   propellers: list = field(default_factory=list)  # (model, hub, spin)
-  guns: list = field(default_factory=list)
-  hit_boxes: list = field(default_factory=list)  # (mins, maxs)
+  guns: list = field(default_factory=list)  # the muzzles of the pilot's guns
+  hit_boxes: list = field(default_factory=list)  # (mins, maxs): its own, its parts', depth first, and its mounts'
 
 
 def float_value(token):
   return float(token.rstrip("f"))
 
 
-def brace_block(text, open_index):
-  """The text between the brace at `open_index` and its match."""
-  depth = 0
-  for i in range(open_index, len(text)):
-    if text[i] == "{":
-      depth += 1
-    elif text[i] == "}":
-      depth -= 1
-      if depth == 0:
-        return text[open_index + 1:i]
-  raise ValueError("unbalanced braces in the aircraft table")
+# JSON as Objectively, and so the game, reads it: standard JSON, plus // and /* */ comments, and
+# optional and trailing commas.
+
+JSON_TOKEN = re.compile(r'''\s+|//[^\n]*|/\*.*?\*/|"(?:[^"\\\n]|\\.)*"|[{}\[\],:]|[^\s{}\[\],:"/]+''', re.S)
 
 
-def field_block(entry, name):
-  match = re.search(r"\." + name + r"\s*=\s*\{", entry)
-  return brace_block(entry, match.end() - 1) if match else ""
+def plain_json(text):
+  """The text as standard JSON: its comments blanked, a trailing comma dropped and an omitted one
+  given. Its lines stay where they were, so that json's errors say where."""
+  tokens, pos = [], 0
+  while pos < len(text):
+    match = JSON_TOKEN.match(text, pos)
+    if not match:
+      raise ValueError(f"line {text.count(chr(10), 0, pos) + 1}: {text[pos:pos + 20]!r} cannot be read")
+    tokens.append(match.group())
+    pos = match.end()
+  blank = lambda t: t[0].isspace() or t.startswith("//") or t.startswith("/*")
+  significant = [i for i, t in enumerate(tokens) if not blank(t)]
+  following = dict(zip(significant, significant[1:]))
+  out, previous = [], None
+  for i, token in enumerate(tokens):
+    if blank(token):
+      out.append(re.sub(r"[^\n]", " ", token))
+      continue
+    after = tokens[following[i]] if i in following else None
+    if token == "," and after in ("}", "]"):
+      out.append(" ")
+    else:
+      ends = previous is not None and previous not in ("{", "[", ",", ":")
+      if ends and token not in ("}", "]", ",", ":"):
+        out.append(",")
+      out.append(token)
+    previous = token
+  return "".join(out)
 
 
-def field_count(entry, name, aircraft):
-  match = re.search(r"\." + name + r"\s*=\s*(\d+)", entry)
-  if not match:
-    raise ValueError(f"aircraft {aircraft} has no .{name}")
-  return int(match.group(1))
+def read_json(path):
+  """The value of a JSON file as the game reads it; raises ValueError, saying where, if it is not one."""
+  try:
+    return json.loads(plain_json(Path(path).read_text()))
+  except (OSError, ValueError) as e:
+    raise ValueError(f"{path}: {e}")
 
 
-def parse_aircraft_table(source):
-  """Parses `static PMoveAircraft aircraft[] = {...}` from bg_flight.c, failing on any disagreement
-  between a part's count and the parts that were found."""
-  start = source.find("static PMoveAircraft aircraft[] = {")
-  if start < 0:
-    raise ValueError("bg_flight.c has no `static PMoveAircraft aircraft[] = {` table")
-  table = brace_block(source, source.index("{", start))
-  names = list(re.finditer(r'\.name\s*=\s*"([^"]+)"', table))
-  if not names:
-    raise ValueError("the aircraft table has no aircraft")
+# The roster, from the data's aircraft.json files, as bg_aircraft.c reads them.
 
-  aircraft = []
-  for i, match in enumerate(names):
-    entry = table[match.end():names[i + 1].start() if i + 1 < len(names) else len(table)]
-    a = Aircraft(match.group(1))
-
-    for model, x, y, z, spin in re.findall(PROPELLER, field_block(entry, "propellers")):
-      a.propellers.append((model, tuple(map(float_value, (x, y, z))), float_value(spin)))
-    a.guns = [tuple(map(float_value, v)) for v in re.findall(VEC3, field_block(entry, "guns"))]
-    vecs = [tuple(map(float_value, v)) for v in re.findall(VEC3, field_block(entry, "hitBoxes"))]
-    a.hit_boxes = list(zip(vecs[0::2], vecs[1::2]))
-
-    for what, found, declared in (("propellers", len(a.propellers), "numPropellers"),
-                                  ("guns", len(a.guns), "numGuns"),
-                                  ("hit boxes", len(a.hit_boxes), "numHitBoxes")):
-      count = field_count(entry, declared, a.name)
-      if found != count:
-        raise ValueError(f"aircraft {a.name}: {found} {what} parsed but .{declared} = {count}")
-    aircraft.append(a)
-  return aircraft
+def required(obj, key, where):
+  if not isinstance(obj, dict):
+    raise ValueError(f"{where or 'the file'} must be an object")
+  if key not in obj:
+    raise ValueError(f"{where + '.' if where else ''}{key} is missing")
+  return obj[key]
 
 
-def gun_convergence(header_path=BG_FLIGHT_HEADER):
+def number(value, where):
+  if isinstance(value, bool) or not isinstance(value, (int, float)):
+    raise ValueError(f"{where} must be a number")
+  return float(value)
+
+
+def vec3(value, where):
+  if not isinstance(value, list) or len(value) != 3:
+    raise ValueError(f"{where} must hold 3 numbers")
+  return tuple(number(v, where) for v in value)
+
+
+def boxes(obj, where):
+  """The `hitBoxes` of an object, the aircraft, a part or a mount, each as (mins, maxs)."""
+  out = []
+  for i, box in enumerate(obj.get("hitBoxes") or []):
+    place = f"{where + '.' if where else ''}hitBoxes[{i}]"
+    out.append((vec3(required(box, "mins", place), place + ".mins"), vec3(required(box, "maxs", place), place + ".maxs")))
+  return out
+
+
+def parts_boxes(obj, where):
+  """The hit boxes of an object's parts, depth first, each part's before those of the parts nested in it."""
+  out = []
+  for i, part in enumerate(obj.get("parts") or []):
+    place = f"{where + '.' if where else ''}parts[{i}]"
+    out += boxes(part, place) + parts_boxes(part, place)
+  return out
+
+
+def parse_aircraft(data, name):
+  """An aircraft, from its aircraft.json's value; raises ValueError, saying where, if it lacks what the
+  viewer draws. Its hit boxes are its own, then its parts', then each mount's, as the game collects
+  them; its parts' are those of its own file, as the game reads them, which the model's may not be."""
+  if not isinstance(data, dict):
+    raise ValueError("the file must hold an object")
+  a = Aircraft(name, data.get("model") or name, data.get("title") or name)
+  for i, p in enumerate(required(data, "propellers", "")):
+    where = f"propellers[{i}]"
+    model = required(p, "model", where)
+    if not isinstance(model, str):
+      raise ValueError(f"{where}.model must be a string")
+    a.propellers.append((model, vec3(required(p, "hub", where), where + ".hub"), number(required(p, "spin", where), where + ".spin")))
+  a.guns = [vec3(required(g, "muzzle", f"guns[{i}]"), f"guns[{i}].muzzle") for i, g in enumerate(data.get("guns") or [])]
+  a.hit_boxes = boxes(data, "") + parts_boxes(data, "")
+  for i, mount in enumerate(data.get("mounts") or []):
+    a.hit_boxes += boxes(mount, f"mounts[{i}]")
+  return a
+
+
+def read_aircraft(path, name=None):
+  """The aircraft of an aircraft.json, named for its directory unless `name` is given."""
+  path = Path(path)
+  try:
+    return parse_aircraft(read_json(path), name or path.parent.name)
+  except ValueError as e:
+    raise ValueError(str(e) if str(e).startswith(str(path)) else f"{path}: {e}")
+
+
+def read_roster(roots):
+  """The roster: every models/aircraft/<name>/aircraft.json of the data roots, sorted by name, as the
+  game orders it. A name that more than one root holds is the first's, as the search path finds it."""
+  found = {}
+  for root in roots:
+    for path in sorted((Path(root) / "models" / "aircraft").glob("*/aircraft.json")):
+      found.setdefault(path.parent.name, path)
+  if not found:
+    raise ValueError("no models/aircraft/*/aircraft.json in " + ", ".join(str(r) for r in roots))
+  return [read_aircraft(found[name]) for name in sorted(found)]
+
+
+def gun_convergence(header_path=FLIGHT_CONSTANTS):
   """PM_GUN_CONVERGENCE, read from bg_flight.h so that the markers follow the game."""
   try:
-    match = re.search(r"#define\s+PM_GUN_CONVERGENCE\s+(" + FLOAT + ")", header_path.read_text())
+    match = re.search(r"#define\s+PM_GUN_CONVERGENCE\s+(" + FLOAT + ")", Path(header_path).read_text())
   except OSError:
     match = None
   if not match:
@@ -253,31 +324,44 @@ def aircraft_dir(name, roots):
                    + ", ".join(str(r) for r in roots))
 
 
-def select_aircraft(table, patterns):
+def select_aircraft(roster, patterns):
   if not patterns:
-    return list(table)
-  selected = [a for a in table if any(fnmatch.fnmatchcase(a.name, p) for p in patterns)]
+    return list(roster)
+  selected = [a for a in roster if any(fnmatch.fnmatchcase(a.name, p) for p in patterns)]
   if not selected:
     raise SystemExit(f"no aircraft matches {' '.join(patterns)}; they are "
-                     + ", ".join(a.name for a in table))
+                     + ", ".join(a.name for a in roster))
   return selected
 
 
-# The control surfaces, from each aircraft's parts.cfg, as Cg_ParseParts and Cg_PartPose read and pose them.
+# The control surfaces, from the `parts` of each model's aircraft.json, as Cg_ReadParts and Cg_PartPose
+# read and pose them.
 
 DRIVERS = ("elevator", "aileron", "rudder")
 
 # The wheels are a part too, which no control turns but the ground: they stand still here, as the propellers do.
 WHEELS = "wheels"
 
+# A structure, the wings of a side or the tail, which turns nothing but separates when the aircraft breaks up.
+BREAKS = ("left", "right", "tail")
+
+PART_KEYS = ("name", "model", "driver", "break", "pivot", "axis", "travel", "radius", "rest", "fixed", "parts", "hitBoxes")
+
+# CG_MAX_PARTS, CG_MAX_PART_TABLE and CG_MAX_PART_DEPTH, and the radii a part may have, of cg_parts.c.
+MAX_PARTS = 24
+MAX_PART_TABLE = 8
+MAX_PART_DEPTH = 8
+WHEELS_RADIUS = (0.05, 2.0)
+STRUCTURE_RADIUS_MAX = 50.0
+
 
 @dataclass
 class Part:
   name: str
-  driver: str
+  driver: str  # elevator, aileron, rudder or wheels; empty for a structure
   pivot: tuple
   axis: tuple
-  table: list  # (deflection, degrees), rising; empty for the wheels
+  table: list  # its travel, (deflection, degrees), rising; empty for the wheels and structures
   model: str = ""
   parent: int = -1
   fixed: bool = False  # stays on when its control is shot away, as a warping wing
@@ -286,111 +370,129 @@ class Part:
   rest: float = 0.0  # how high a structure's pivot lies above its lowest point, in metres
 
 
-def parse_parts(text):
-  """Returns the parts of a parts.cfg, in order, as Cg_ParseParts does; raises ValueError, saying where,
-  if it is not valid."""
-  tokens = []
-  for number, line in enumerate(mask_comments(text).splitlines(), 1):
-    for token in re.findall(r'"[^"]*"|[{}]|[^\s{}"]+', line):
-      tokens.append((number, token.strip('"') if token.startswith('"') else token))
-  parts, i = [], 0
+def parse_parts(parts):
+  """Returns an aircraft.json's `parts`, flattened as Cg_ReadParts reads them, each before the parts
+  nested in it, whose parent it is; raises ValueError, saying where, if they are not valid."""
+  out = []
 
-  def fail(number, why):
-    raise ValueError(f"line {number}: {why}")
+  def read(array, place, parent, depth):
+    if not isinstance(array, list):
+      raise ValueError(f"{place} must be an array")
+    if len(array) > MAX_PARTS:
+      raise ValueError(f"{place} holds {len(array)}, but may hold {MAX_PARTS}")
+    if depth == MAX_PART_DEPTH:
+      raise ValueError(f"{place}: parts nest more than {MAX_PART_DEPTH} deep")
+    for i, element in enumerate(array):
+      where = f"{place}[{i}]"
+      if not isinstance(element, dict):
+        raise ValueError(f"{where} must be an object")
+      if len(out) == MAX_PARTS:
+        raise ValueError(f"{where}: more than {MAX_PARTS} parts")
+      out.append(part(element, where, parent))
+      if "parts" in element:
+        read(element["parts"], where + ".parts", len(out) - 1, depth + 1)
 
-  def numbers(number, value, count, what):
-    try:
-      values = [float(x) for x in value.split()]
-    except ValueError:
-      fail(number, f"{what} is not numbers: {value}")
-    if count and len(values) != count:
-      fail(number, f"{what} is not {count} numbers: {value}")
-    return values
+  def part(element, where, parent):
+    name = element.get("name")
+    label = name if isinstance(name, str) and name else "unnamed"
 
-  while i < len(tokens):
-    number, token = tokens[i]
-    if token != "{":
-      fail(number, f"expected {{, read {token}")
-    i += 1
-    fields, closed = {}, False
-    while i < len(tokens):
-      number, key = tokens[i]
-      i += 1
-      if key == "}":
-        closed = True
-        break
-      if i >= len(tokens):
-        fail(number, f"{key} has no value")
-      number, value = tokens[i]
-      i += 1
-      if key not in ("part", "model", "driver", "pivot", "axis", "table", "parent", "fixed", "radius", "break", "rest"):
-        fail(number, f"unknown key {key}")
-      fields[key] = (number, value)
-    if not closed:
-      fail(tokens[-1][0], "a block that is not closed")
-    # a structure, the wings of a side or the tail, turns nothing: it has a model and a pivot, about
-    # which it tumbles when it separates, its reach and the height it rests at, and no driver
-    if "break" in fields:
-      name = fields.get("part", (0, "?"))[1]
-      if fields["break"][1] not in ("left", "right", "tail"):
-        fail(fields["break"][0], f"break is not left, right or tail: {fields['break'][1]}")
-      missing = [k for k in ("part", "model", "pivot") if k not in fields]
-      if missing:
-        fail(number, f"part {name} lacks its {', '.join(missing)}")
-      if any(k in fields for k in ("driver", "axis", "table")):
-        fail(number, f"part {name} is a structure, which has no driver, axis or table")
-      if any(p.name == name for p in parts):
-        fail(fields["part"][0], f"part {name} is given twice")
-      parts.append(Part(name, "", tuple(numbers(*fields["pivot"], 3, "pivot")), (0.0, 0.0, 1.0), [],
-                        fields["model"][1], -1, False, numbers(*fields.get("radius", (0, "0")), 1, "radius")[0],
-                        fields["break"][1], numbers(*fields.get("rest", (0, "0")), 1, "rest")[0]))
-      continue
-    wheels = fields.get("driver", (0, ""))[1] == WHEELS
-    missing = [k for k in ("part", "driver", "pivot", "axis") + (() if wheels else ("table",)) if k not in fields]
-    if missing:
-      fail(number, f"part {fields.get('part', (0, '?'))[1]} lacks its {', '.join(missing)}")
-    name = fields["part"][1]
-    if any(p.name == name for p in parts):
-      fail(fields["part"][0], f"part {name} is given twice")
-    driver = fields["driver"][1]
-    if driver not in DRIVERS and not wheels:
-      fail(fields["driver"][0], f"unknown driver {driver}")
-    axis = numbers(*fields["axis"], 3, "axis")
-    length = math.sqrt(sum(x * x for x in axis))
-    if length < 1e-6:
-      fail(fields["axis"][0], f"axis is all zero: {fields['axis'][1]}")
-    table, radius = [], 0.0
-    if wheels:
-      if "table" in fields:
-        fail(fields["table"][0], f"part {name} is the wheels, which have a radius and no table")
-      if "radius" not in fields:
-        fail(fields["part"][0], f"part {name} is the wheels, and lacks its radius")
-      if axis[1] <= 0:
-        fail(fields["axis"][0], f"part {name} is the wheels, whose axis must point toward the left wing")
-    else:
-      flat = numbers(*fields["table"], 0, "table")
-      if len(flat) < 2 or len(flat) % 2:
-        fail(fields["table"][0], f"table is not pairs of deflection and degrees: {fields['table'][1]}")
-      table = list(zip(flat[::2], flat[1::2]))
+    def fail(what):
+      raise ValueError(f"{where} ({label}): {what}")
+
+    for key in element:
+      if key not in PART_KEYS:
+        fail(f"unknown key {key}")
+    if not isinstance(name, str) or not name:
+      fail("its name is missing")
+    if any(p.name == name for p in out):
+      fail("its name is given twice")
+
+    def string(key, values=None):
+      value = element.get(key, "")
+      if not isinstance(value, str) or (key in element and values and value not in values):
+        fail(f"{key} must be one of {', '.join(values)}" if values else f"{key} must be a string")
+      return value
+
+    def numbers(key, count):
+      value = element[key]
+      if not isinstance(value, list) or len(value) != count:
+        fail(f"{key} must hold {count} numbers")
+      return tuple(number(v, f"{where}.{key}") for v in value)
+
+    model = string("model")
+    driver = string("driver", DRIVERS + (WHEELS,))
+    structure = string("break", BREAKS)
+    if "pivot" not in element:
+      fail("pivot is missing")
+    pivot = numbers("pivot", 3)
+    axis = (0.0, 0.0, 1.0)
+    if "axis" in element:
+      axis = numbers("axis", 3)
+      length = math.sqrt(sum(x * x for x in axis))
+      if length < 1e-6:
+        fail("its axis is zero")
+      axis = tuple(x / length for x in axis)
+    table = []
+    if "travel" in element:
+      travel = element["travel"]
+      if not isinstance(travel, list) or not travel:
+        fail("its travel is empty")
+      if len(travel) > MAX_PART_TABLE:
+        fail(f"its travel holds {len(travel)}, but may hold {MAX_PART_TABLE}")
+      for j, pair in enumerate(travel):
+        if not isinstance(pair, list) or len(pair) != 2:
+          fail(f"travel[{j}] must hold 2 numbers")
+        table.append(tuple(number(v, f"{where}.travel[{j}]") for v in pair))
       if any(b[0] <= a[0] for a, b in zip(table, table[1:])):
-        fail(fields["table"][0], f"table's deflections do not rise: {fields['table'][1]}")
-    if "radius" in fields:
-      if not wheels:
-        fail(fields["radius"][0], f"part {name} has a radius, which only the wheels have")
-      radius = numbers(*fields["radius"], 1, "radius")[0]
-      if not 0.05 <= radius <= 2.0:
-        fail(fields["radius"][0], f"radius is not a number of metres, from .05 to 2: {fields['radius'][1]}")
-    parent = -1
-    if "parent" in fields:
-      parent = next((k for k, p in enumerate(parts) if p.name == fields["parent"][1]), -1)
-      if parent < 0:
-        fail(fields["parent"][0], f"parent {fields['parent'][1]} is not a part given before it")
-    fixed = fields.get("fixed", (0, "0"))
-    if fixed[1] not in ("0", "1"):
-      fail(fixed[0], f"fixed is not 0 or 1: {fixed[1]}")
-    parts.append(Part(name, driver, tuple(numbers(*fields["pivot"], 3, "pivot")), tuple(x / length for x in axis),
-                      table, fields.get("model", (0, ""))[1], parent, fixed[1] == "1", radius))
-  return parts
+        fail("its travel's deflections do not rise")
+    radius = number(element["radius"], f"{where}.radius") if "radius" in element else 0.0
+    if "radius" in element and not WHEELS_RADIUS[0] <= radius <= STRUCTURE_RADIUS_MAX:
+      fail("its radius is not from .05 to 50 metres")
+    rest = number(element["rest"], f"{where}.rest") if "rest" in element else 0.0
+    if "rest" in element and not 0.0 <= rest <= STRUCTURE_RADIUS_MAX:
+      fail("its rest is not from 0 to 50 metres")
+    fixed = element.get("fixed", False)
+    if not isinstance(fixed, bool):
+      fail("fixed must be true or false")
+
+    if structure:
+      if ("radius" not in element or "rest" not in element or not model or driver or "axis" in element
+          or "travel" in element or parent != -1):
+        fail("a structure has a model, a pivot, a rest and a radius, no driver, axis or travel, and nests in no part")
+      if any(p.structure == structure for p in out):
+        fail("its structure is given twice")
+      return Part(name, "", pivot, axis, [], model, parent, fixed, radius, structure, rest)
+    if "rest" in element:
+      fail("it has a rest, which only a structure has")
+    wheels = driver == WHEELS
+    if not driver or "axis" not in element or (not table and not wheels):
+      fail("it lacks its driver, axis or travel")
+    if wheels:
+      if table:
+        fail("the wheels have a radius and no travel")
+      if "radius" not in element:
+        fail("the wheels lack their radius")
+      if axis[1] <= 0:
+        fail("the wheels' axis must point toward the left wing")
+      if radius > WHEELS_RADIUS[1]:
+        fail("the wheels' radius is not a tyre's, from .05 to 2 metres")
+    elif "radius" in element:
+      fail("it has a radius, which only the wheels and structures have")
+    return Part(name, driver, pivot, axis, table, model, parent, fixed, radius)
+
+  read(parts, "parts", -1, 0)
+  return out
+
+
+def read_parts(path):
+  """The parts of an aircraft.json, as parse_parts returns them, or none if it has none."""
+  data = read_json(path)
+  if not isinstance(data, dict):
+    raise ValueError(f"{path}: the file must hold an object")
+  try:
+    return parse_parts(data.get("parts", []))
+  except ValueError as e:
+    raise ValueError(f"{path}: {e}")
 
 
 def parse_deflections(text):
@@ -479,24 +581,26 @@ class Model:
 class AircraftView:
   def __init__(self, aircraft, roots, textures):
     self.aircraft = aircraft
-    directory = aircraft_dir(aircraft.name, roots)
+    # its model's directory: its own, or that of the aircraft whose model it shares
+    directory = aircraft_dir(aircraft.model or aircraft.name, roots)
     self.directory = directory
     self.config_path = directory / "model.cfg"
     self.config = self.config_path.read_text() if self.config_path.is_file() else ""
     self.saved_eye = eye_origin(self.config)
     self.eye = self.saved_eye or (0.0, 0.0, 0.0)
     self.internal = internal_faces(self.config)
-    self.airframe = Model(directory / f"{aircraft.name}.obj", roots, textures)
+    self.airframe = Model(directory / f"{directory.name}.obj", roots, textures)
     pilot = directory / "pilot.obj"
     self.pilot = Model(pilot, roots, textures) if pilot.is_file() else None
     # the rest of a multi-seater's crew, its observers and gunners, whom the pilot sees from the cockpit
     crew = directory / "crew.obj"
     self.crew = Model(crew, roots, textures) if crew.is_file() else None
-    parts_path = directory / "parts.cfg"
+    # its parts are its model's, as the client game reads them
+    spec = directory / "aircraft.json"
     try:
-      self.parts = parse_parts(parts_path.read_text()) if parts_path.is_file() else []
+      self.parts = read_parts(spec) if spec.is_file() else []
     except ValueError as e:
-      raise SystemExit(f"{parts_path}: {e}")
+      raise SystemExit(str(e))
     self.part_models = []
     for part in self.parts:
       model = directory / part.model if part.model else None
@@ -637,7 +741,6 @@ def new_camera(view, yaw=35.0, pitch=20.0):
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument("-p", "--path", action="append", default=[], help="Quetoo data root search path")
-  parser.add_argument("--table", type=Path, default=BG_FLIGHT, help="bg_flight.c (default: this repository's)")
   parser.add_argument("--screenshot", type=Path, metavar="PATH",
                       help="render one frame of the first aircraft into a hidden window, save it and exit")
   parser.add_argument("--yaw", type=float, default=35.0, help="the external camera's starting yaw, in degrees")
@@ -650,17 +753,17 @@ def main():
   parser.add_argument("aircraft", nargs="*", help="aircraft names or globs (default: all)")
   args = parser.parse_args()
 
+  roots = [Path(p).expanduser().resolve() for p in args.path] or [DATA / "aces", DATA / "default"]
   try:
-    table = parse_aircraft_table(args.table.read_text())
-    convergence = gun_convergence(args.table.with_suffix(".h"))
-  except (OSError, ValueError) as e:
-    raise SystemExit(f"{args.table}: {e}")
-  selected = select_aircraft(table, args.aircraft)
+    roster = read_roster(roots)
+    convergence = gun_convergence()
+  except ValueError as e:
+    raise SystemExit(str(e))
+  selected = select_aircraft(roster, args.aircraft)
   try:
     deflections = parse_deflections(args.deflect)
   except ValueError as e:
     raise SystemExit(f"--deflect {e}")
-  roots = [Path(p).expanduser().resolve() for p in args.path] or [DATA / "aces", DATA / "default"]
 
   import pygame
   import objfu

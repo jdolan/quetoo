@@ -62,6 +62,7 @@ noinst_PROGRAMS = $(TESTS)
 check_aces_SOURCES = \
 	check_aces.c \
 	$(top_srcdir)/src/cgame/aces/cg_parts.c \
+	$(top_srcdir)/src/game/aces/bg_aircraft.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
 	$(top_srcdir)/src/game/aces/bg_pmove.c
 check_aces_CFLAGS = \
@@ -72,6 +73,7 @@ check_aces_CFLAGS = \
 	-ffp-contract=off \
 	-fms-extensions \
 	-Wno-microsoft-anon-tag \
+	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../quetoo-data/target/aces"' \
 	$(TESTS_CFLAGS)
 check_aces_LDADD = \
 	$(TESTS_LIBS) \

@@ -459,6 +459,9 @@
     <ClInclude Include="..\src\game\common\bg_pmove_local.h">
       <Filter>src\game\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\aces\bg_aircraft.h">
+      <Filter>src\game\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\aces\bg_flight.h">
       <Filter>src\game\aces</Filter>
     </ClInclude>
@@ -844,6 +847,9 @@
     </ClCompile>
     <ClCompile Include="..\deps\discord-rpc\src\serialization.cpp">
       <Filter>deps\discord-rpc\src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\game\aces\bg_aircraft.c">
+      <Filter>src\game\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_flight.c">
       <Filter>src\game\aces</Filter>

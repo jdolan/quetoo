@@ -223,20 +223,64 @@ scripts in `scripts/aces`:
 
 - **Converters** turn a source model into Quetoo's OBJ convention: `ac2obj.py` (FlightGear AC3D),
   `xp2obj.py` (X-Plane OBJ8), `fbx2obj.py` and `blend2obj.py`.
-- `acparts.py` lifts the control surfaces out of an airframe into parts of their own, with the
-  `parts.cfg` that says how each turns. `acwheels.py` does the same for the main wheels, one
-  model for all of an axle's, whose block of `parts.cfg` has `"driver" "wheels"`, the `pivot` and
-  `axis` of the axle (which points toward the left wing) and the tyre's `radius` in metres, and no
-  `table`: the client game turns them by the distance the aircraft rolls on the ground over that
-  radius.
+- `acparts.py` lifts the control surfaces out of an airframe into parts of their own, and writes
+  the `parts` of its `aircraft.json` that say how each turns. `acwheels.py` does the same for the
+  main wheels, one model for all of an axle's, whose part has `"driver": "wheels"`, the `pivot`
+  and `axis` of the axle (which points toward the left wing) and the tyre's `radius` in metres,
+  and no `travel`: the client game turns them by the distance the aircraft rolls on the ground
+  over that radius.
 - `pilots.py` seats a pilot figure in each aircraft.
 - `acsurfaces.py` makes an aircraft's normal and specular maps, part by part, from a recipe in
   `scripts/aces/surfaces`. `acsurfaces.py labels` draws the overlay to check a recipe by eye.
 - `acview.py` previews an aircraft without the game.
 - `LIVERIES.md` is the guide to painting a livery.
 
-The aircraft themselves, their performance and their engines, are the table in `bg_flight.c`. An
-aircraft's `name` is its identity and the aircraft of a pilot's `skin`; its `model`, if set, names the
-directory it shares with another aircraft: the Fokker D.VIIF flies the D.VII's model and wears its
-liveries.
 `aircraftfu` in `src/tools` views one, with its pilot, propeller and control surfaces.
+
+### The aircraft's files
+
+The aircraft themselves are data, in quetoo-data's `target/aces`, read by `bg_aircraft.c` on both
+the server and the client:
+
+| File | Holds |
+|---|---|
+| `models/aircraft/<name>/aircraft.json` | An aircraft: its spec sheet, where its propellers, guns, gunners and hit boxes are, and its model's `parts` |
+| `engines/<name>.json` | An engine: its kind, its speeds and temperatures, how it heats, cools and burns its fuel, and its sound |
+| `guns/<name>.json` | A gun: its damage, its spread, the time between its shots, and at a mount its drum and reload |
+
+They are JSON as Objectively reads it, which allows `//` and block comments and trailing commas,
+and every key is checked: one that is misspelt, or a value of the wrong kind, is reported with its
+place in the file, and the aircraft is left out. An aircraft's `name` is its directory's: its
+identity, and the aircraft of a pilot's `skin`. Its `model`, if set, names the directory it shares
+with another aircraft, whose parts it takes: the Fokker D.VIIF flies the D.VII's model and wears its
+liveries. Adding an aircraft is adding its directory: no code changes.
+
+The **roster** is every `models/aircraft/*/aircraft.json`, sorted by name. The server reads it as
+each level spawns, leaves out any aircraft whose files do not load, and publishes it in
+`CS_AIRCRAFT`. `STAT_AIRCRAFT`, and every other aircraft index, count in its order; the client reads
+its own files in the server's order, so a client must have the same aircraft as its server.
+
+The **figures** are each type's published maximum speed, climb, mass, wing area and power where
+those are known; the stalling speeds, the rates of roll, pitch and yaw, the never-exceed speeds, the
+engines' safe speeds and temperatures, the fuel and the g limits are estimates. Their parts are
+measured from their models. Their empty masses are solved so that, with their crew, their fuel,
+their guns' 500 bullets each and their bombs, they weigh their published loaded mass: the published
+empty masses, where found, are noted beside them, and differ by what the published figures leave
+unsaid, as oil, water and ammunition boxes. A bomb is 20 lb (9.1 kg) unless a published bomb load
+says otherwise, from which it is the load shared among the bombs. An aircraft's `power` is its own,
+from its own published figures, as the same engine's differs between airframes: the Mercedes D.IIIa
+is 130 kW in the Pfalz D.III, and 134 in the D.VII and the D.Va.
+
+An **engine**'s `heat` is how hard it heats, in degrees per second at full power, and its `cooling`
+how hard the air cools it, per degree above the air's temperature and per second, times its
+`airflow`. An inline engine's are set so that at full power it runs in the middle of its range at
+its maximum speed, and at the top of it at its best climbing speed, the radiator open: a climb at
+full power needs the mixture or the radiator minded, and a long glide needs the radiator closed. A
+rotary's cylinders spin with its propeller, so they cool themselves at rest (`airflow`), and more
+as the engine turns faster (`spinAirflow`), and the air of its flight adds a little
+(`speedAirflow`): at full power it runs at the top of its range standing still, in the upper middle
+climbing, and in the middle at its maximum speed. Its `fuelBurn` is in litres per kilowatt hour.
+
+A **gun**'s `spread` is in radians, either way: 0.006 is about a third of a degree. Its `interval`
+is in milliseconds: 133 is 450 rounds a minute. A pilot's guns fire together, as fast as the slowest
+of them. Every gun starts with the values that every gun had in code, so that none yet differs.

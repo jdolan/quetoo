@@ -1,3 +1,4 @@
+import json
 import math
 import shutil
 import tempfile
@@ -5,9 +6,10 @@ import unittest
 from pathlib import Path
 
 import aircraftfu
-from aircraftfu import (BG_FLIGHT, DATA, DRIVERS, eye_origin, gl_matrix, glob_match, gun_convergence, gun_direction,
-                        gun_target, internal_faces, is_internal_face, parse_aircraft_table, parse_deflections,
-                        parse_parts, part_degrees, part_pose, select_aircraft, set_eye_origin, visible_faces)
+from aircraftfu import (DATA, DRIVERS, Aircraft, eye_origin, gl_matrix, glob_match, gun_convergence, gun_direction,
+                        gun_target, internal_faces, is_internal_face, parse_aircraft, parse_deflections, parse_parts,
+                        part_degrees, part_pose, plain_json, read_aircraft, read_json, read_parts, read_roster,
+                        select_aircraft, set_eye_origin, visible_faces)
 
 CONFIG = '''// the aircraft's own
 {
@@ -22,61 +24,134 @@ CONFIG = '''// the aircraft's own
 }
 '''
 
-TABLE = '''static PMoveAircraft aircraft[] = {
-  {
-    .name = "one",
-    .propellers = { { "propeller", { { 2.f, 0.f, .1f } }, -1.f } },
-    .numPropellers = 1,
-    .guns = { { { 2.f, -.1f, .4f } }, { { 2.f, .1f, .4f } } },
-    .numGuns = %d,
-    .hitBoxes = { { { { 0.f, -1.f, -1.f } }, { { 1.f, 1.f, 1.f } } } },
-    .numHitBoxes = 1,
-  },
-};
+# An aircraft.json as the game reads it: comments, a trailing comma and an omitted one, and hit boxes
+# in a part, a part nested in it, and a mount.
+AIRCRAFT = '''{
+  // the aircraft's own, and a comment that holds "propellers": [] and a brace }
+  "title": "One // not a comment",
+  "propellers": [ { "model": "propeller", "hub": [2, 0, 0.1], "spin": -1, "radius": 1.2 } ],
+  "guns": [ { "gun": "vickers", "muzzle": [2, -0.1, 0.4] }, { "gun": "vickers", "muzzle": [2, 0.1, 0.4] }, ],
+  /* a block comment, over
+     two lines */
+  "mounts": [ { "gun": "lewis", "muzzle": [-1, 0, 1], "hitBoxes": [ { "mins": [-2, -1, 0], "maxs": [-1, 1, 1] } ] } ]
+  "hitBoxes": [ { "zone": "airframe", "mins": [0, -1, -1], "maxs": [1, 1, 1] } ],
+  "parts": [
+    { "name": "tail", "model": "tail.obj", "break": "tail", "pivot": [-2, 0, 0], "rest": 0.5, "radius": 1,
+      "hitBoxes": [ { "zone": "elevator", "mins": [-3, -1, 0], "maxs": [-2, 1, 0.2] } ],
+      "parts": [
+        { "name": "rudder", "model": "rudder.obj", "driver": "rudder", "pivot": [-2.4, 0, 0.6], "axis": [0, 0, 1],
+          "travel": [[-1, -15], [1, 15]], "hitBoxes": [ { "zone": "rudder", "mins": [-3, -0.1, 0.2], "maxs": [-2.4, 0.1, 1] } ] }
+      ] },
+  ],
+}
 '''
 
 
-class TableTest(unittest.TestCase):
-  def test_real_table(self):
-    table = parse_aircraft_table(BG_FLIGHT.read_text())
-    self.assertGreaterEqual(len(table), 15)
-    for a in table:
-      self.assertTrue(a.propellers, a.name)
-      self.assertTrue(a.hit_boxes, a.name)
+def roster_roots():
+  return [DATA / "aces", DATA / "default"]
 
+
+def real_roster(test):
+  if not list((DATA / "aces" / "models" / "aircraft").glob("*/aircraft.json")):
+    test.skipTest("quetoo-data is not beside this repository")
+  return read_roster(roster_roots())
+
+
+class JsonTest(unittest.TestCase):
+  def test_plain(self):
+    text = plain_json(AIRCRAFT)
+    self.assertEqual(len(text.splitlines()), len(AIRCRAFT.splitlines()))  # errors say the file's lines
+    data = json.loads(text)
+    self.assertEqual(data["title"], "One // not a comment")
+    self.assertEqual(len(data["guns"]), 2)
+    self.assertEqual(data["parts"][0]["parts"][0]["name"], "rudder")
+    self.assertEqual(json.loads(plain_json('{ "a": [1 2 3] "b": "x" }')), {"a": [1, 2, 3], "b": "x"})
+    self.assertEqual(json.loads(plain_json('[ "a\\"//", ]')), ['a"//'])
+
+  def test_errors_say_where(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "aircraft.json"
+      path.write_text('{\n  "a": 1,\n  "b": }\n')
+      with self.assertRaisesRegex(ValueError, f"^{path}: .*line 3"):
+        read_json(path)
+      path.write_text('{ "a": 1 /* unclosed')
+      with self.assertRaisesRegex(ValueError, "cannot be read"):
+        read_json(path)
+
+
+class RosterTest(unittest.TestCase):
   def test_fields(self):
-    (a,) = parse_aircraft_table(TABLE % 2)
+    a = parse_aircraft(json.loads(plain_json(AIRCRAFT)), "one")
+    self.assertEqual((a.name, a.model, a.title), ("one", "one", "One // not a comment"))
     self.assertEqual(a.propellers, [("propeller", (2.0, 0.0, 0.1), -1.0)])
     self.assertEqual(a.guns, [(2.0, -0.1, 0.4), (2.0, 0.1, 0.4)])
-    self.assertEqual(a.hit_boxes, [((0.0, -1.0, -1.0), (1.0, 1.0, 1.0))])
+    # its own boxes, then its parts', depth first, then its mounts', as the game collects them
+    self.assertEqual([box[0] for box in a.hit_boxes], [(0.0, -1.0, -1.0), (-3.0, -1.0, 0.0), (-3.0, -0.1, 0.2), (-2.0, -1.0, 0.0)])
 
-  def test_count_disagreement(self):
-    with self.assertRaisesRegex(ValueError, r"one: 2 guns parsed but \.numGuns = 3"):
-      parse_aircraft_table(TABLE % 3)
+  def test_model(self):
+    data = json.loads(plain_json(AIRCRAFT))
+    data["model"] = "other"
+    self.assertEqual(parse_aircraft(data, "one").model, "other")
 
   def test_malformed(self):
-    with self.assertRaisesRegex(ValueError, "no `static PMoveAircraft"):
-      parse_aircraft_table("int x;")
-    with self.assertRaisesRegex(ValueError, "no aircraft"):
-      parse_aircraft_table("static PMoveAircraft aircraft[] = { };")
-    with self.assertRaisesRegex(ValueError, "no .numGuns"):
-      parse_aircraft_table((TABLE % 2).replace(".numGuns = 2,", ""))
-    with self.assertRaisesRegex(ValueError, "unbalanced"):
-      parse_aircraft_table("static PMoveAircraft aircraft[] = { {")
-    with self.assertRaisesRegex(ValueError, "0 guns parsed"):
-      parse_aircraft_table((TABLE % 2).replace("{ { 2.f, -.1f, .4f } }", "{ { 2.f, -.1f, ZED } }")
-                           .replace("{ { 2.f, .1f, .4f } }", "{ { 2.f, .1f, ZED } }"))
+    data = json.loads(plain_json(AIRCRAFT))
+    for change, why in ((lambda d: d.pop("propellers"), "^propellers is missing"),
+                        (lambda d: d["propellers"][0].update(hub=[1, 2]), r"^propellers\[0\]\.hub must hold 3 numbers"),
+                        (lambda d: d["propellers"][0].update(spin="x"), r"^propellers\[0\]\.spin must be a number"),
+                        (lambda d: d["guns"][1].pop("muzzle"), r"^guns\[1\]\.muzzle is missing"),
+                        (lambda d: d["hitBoxes"][0].update(maxs=[1, 1]), r"^hitBoxes\[0\]\.maxs must hold 3 numbers"),
+                        (lambda d: d["parts"][0]["parts"][0]["hitBoxes"][0].pop("mins"),
+                         r"^parts\[0\]\.parts\[0\]\.hitBoxes\[0\]\.mins is missing")):
+      with self.subTest(why=why):
+        bad = json.loads(json.dumps(data))
+        change(bad)
+        with self.assertRaisesRegex(ValueError, why):
+          parse_aircraft(bad, "one")
+    with self.assertRaisesRegex(ValueError, "must hold an object"):
+      parse_aircraft([], "one")
+
+  def test_roster_is_sorted_and_searched(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      first, second = Path(tmp) / "first", Path(tmp) / "second"
+      for root, name, title in ((first, "zeta", "Z"), (first, "alpha", "A"), (second, "alpha", "shadowed"),
+                                (second, "beta", "B")):
+        (root / "models" / "aircraft" / name).mkdir(parents=True)
+        (root / "models" / "aircraft" / name / "aircraft.json").write_text(AIRCRAFT.replace("One // not a comment", title))
+      roster = read_roster([first, second])
+      self.assertEqual([(a.name, a.title) for a in roster], [("alpha", "A"), ("beta", "B"), ("zeta", "Z")])
+      path = first / "models" / "aircraft" / "zeta" / "aircraft.json"
+      path.write_text('{ "title": "Z" }')
+      with self.assertRaisesRegex(ValueError, f"^{path}: propellers is missing"):
+        read_roster([first, second])
+      with self.assertRaisesRegex(ValueError, "no models/aircraft"):
+        read_roster([Path(tmp) / "none"])
+      self.assertEqual(read_aircraft(second / "models" / "aircraft" / "beta" / "aircraft.json").name, "beta")
+
+  def test_real_roster(self):
+    roster = real_roster(self)
+    self.assertGreaterEqual(len(roster), 15)
+    self.assertEqual([a.name for a in roster], sorted(a.name for a in roster))
+    for a in roster:
+      with self.subTest(aircraft=a.name):
+        self.assertTrue(a.propellers)
+        self.assertTrue(a.hit_boxes)
+        # its model's directory holds its airframe, as the viewer draws it
+        self.assertTrue((DATA / "aces" / "models" / "aircraft" / a.model / f"{a.model}.obj").is_file())
+    models = {a.name: a.model for a in roster}
+    if "fokker-d7f" in models:
+      self.assertEqual(models["fokker-d7f"], "fokker-d7")
 
   def test_select(self):
-    table = parse_aircraft_table(BG_FLIGHT.read_text())
-    self.assertEqual([a.name for a in select_aircraft(table, ["sopwith-c*"])], ["sopwith-camel"])
+    roster = [Aircraft("sopwith-camel"), Aircraft("sopwith-triplane"), Aircraft("spad-s7")]
+    self.assertEqual([a.name for a in select_aircraft(roster, ["sopwith-c*"])], ["sopwith-camel"])
+    self.assertEqual(select_aircraft(roster, []), roster)
     with self.assertRaisesRegex(SystemExit, "no aircraft matches"):
-      select_aircraft(table, ["nonesuch"])
+      select_aircraft(roster, ["nonesuch"])
 
   def test_guns_converge_on_the_nose(self):
     convergence = gun_convergence()
     self.assertEqual(convergence, 100.0)
-    for a in parse_aircraft_table(BG_FLIGHT.read_text()):
+    for a in real_roster(self):
       for gun in a.guns:
         target = gun_target(gun, convergence)
         self.assertAlmostEqual(target[0], convergence, places=6)
@@ -167,56 +242,36 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(sum(x != y for x, y in zip(a, b)), 1)
 
 
-PARTS = '''// the SPAD's surfaces, and a part nested in another, as acparts.py writes them
-{
-"part" "rudder"
-"model" "rudder.obj"
-"driver" "rudder"
-"pivot" "-2.4206 0 0.6311"
-"axis" "0 0 1"
-"table" "-1 -15 1 15"
-}
-{
-"part" "elevator"
-"model" "elevator.obj"
-"driver" "elevator"
-"pivot" "-2.3156 0 0.5031"
-"axis" "0 1 0"
-"table" "-1 -15 1 15"
-}
-{
-"part" "aileron-left"
-"model" "aileron-left.obj"
-"driver" "aileron"
-"pivot" "1.3044 2.965 0.9091"
-"axis" "0 1 0"
-"table" "-0.75 15 0 0 0.75 -15"
-}
-{
-"part" "aileron-right"
-"model" "aileron-right.obj"
-"driver" "aileron"
-"pivot" "1.3044 -2.965 0.9091"
-"axis" "0 1 0"
-"table" "-0.75 -15 0 0 0.75 15"
-}
-{
-"part" "warp"
-"driver" "aileron"
-"pivot" "0 0 0"
-"axis" "1 0 0"
-"table" "-1 -1 1 1"
-}
-{
-"part" "warp-tip"
-"model" "warp-tip.obj"
-"driver" "aileron"
-"pivot" "0 3 0"
-"axis" "0 0 2"
-"table" "-1 -2 1 2"
-"parent" "warp"
-}
-'''
+# The SPAD's surfaces, and a part nested in another, as acparts.py writes them into aircraft.json.
+PARTS = json.loads(plain_json('''[
+  { "name": "rudder", "model": "rudder.obj", "driver": "rudder", "pivot": [-2.4206, 0, 0.6311], "axis": [0, 0, 1],
+    "travel": [[-1, -15], [1, 15]] },
+  { "name": "elevator", "model": "elevator.obj", "driver": "elevator", "pivot": [-2.3156, 0, 0.5031],
+    "axis": [0, 1, 0], "travel": [[-1, -15], [1, 15]] },
+  { "name": "aileron-left", "model": "aileron-left.obj", "driver": "aileron", "pivot": [1.3044, 2.965, 0.9091],
+    "axis": [0, 1, 0], "travel": [[-0.75, 15], [0, 0], [0.75, -15]] },
+  { "name": "aileron-right", "model": "aileron-right.obj", "driver": "aileron", "pivot": [1.3044, -2.965, 0.9091],
+    "axis": [0, 1, 0], "travel": [[-0.75, -15], [0, 0], [0.75, 15]] },
+  // a part with no model, which only turns the part nested in it
+  { "name": "warp", "driver": "aileron", "pivot": [0, 0, 0], "axis": [1, 0, 0], "travel": [[-1, -1], [1, 1]],
+    "parts": [
+      { "name": "warp-tip", "model": "warp-tip.obj", "driver": "aileron", "pivot": [0, 3, 0], "axis": [0, 0, 2],
+        "travel": [[-1, -2], [1, 2]] }
+    ] },
+]'''))
+
+ONE = {"name": "a", "driver": "rudder", "pivot": [0, 0, 0], "axis": [0, 0, 1], "travel": [[-1, -1], [1, 1]]}
+WHEELS = {"name": "wheels", "model": "wheels.obj", "driver": "wheels", "pivot": [1.97, 0, -1.125], "axis": [0, 1, 0],
+          "radius": 0.3544}
+TAIL = {"name": "tail", "model": "tail.obj", "break": "tail", "pivot": [-2.04918, 0, 0.48426], "rest": 0.65391,
+        "radius": 1.35472}
+
+
+def but(part, **changes):
+  """The part with keys changed, and those given None taken out."""
+  out = dict(part, **changes)
+  return {k: v for k, v in out.items() if v is not None}
+
 
 NEUTRAL = dict.fromkeys(DRIVERS, 0.0)
 
@@ -242,45 +297,83 @@ class PartsTest(unittest.TestCase):
     self.assertEqual(parts[4].model, "")
     self.assertEqual(parts[5].parent, 4)
     self.assertAlmostEqual(parts[5].axis[2], 1.0)  # normalized
-    self.assertEqual(parse_parts(""), [])
+    self.assertEqual(parse_parts([]), [])
+
+  def test_depth_first(self):
+    # each part before the parts nested in it, as Cg_ReadParts reads them
+    nested = [but(TAIL, parts=[but(ONE, name="b", parts=[but(ONE, name="c")]), but(ONE, name="d")]), but(ONE, name="e")]
+    parts = parse_parts(nested)
+    self.assertEqual([(p.name, p.parent) for p in parts], [("tail", -1), ("b", 0), ("c", 1), ("d", 0), ("e", -1)])
 
   def test_parse_refuses(self):
-    one = '{ "part" "a" "driver" "rudder" "pivot" "0 0 0" "axis" "0 0 1" "table" "-1 -1 1 1" %s }'
-    self.assertEqual(len(parse_parts(one % "")), 1)
-    self.assertFalse(parse_parts(one % "")[0].fixed)
-    self.assertTrue(parse_parts(one % '"fixed" "1"')[0].fixed)
-    for bad in ('{ "part" "a" "driver" "flaps" "pivot" "0 0 0" "axis" "0 0 1" "table" "-1 -1 1 1" }',
-                one % '"pivot" "0 0"', one % '"axis" "0 0 0"', one % '"table" "-1 -1 1"', one % '"table" "1 -1 -1 1"',
-                one % '"parent" "b"', one % '"color" "red"', one % '"fixed" "yes"', one[:-2],
-                '{ "part" "a" "driver" "rudder" "pivot" "0 0 0" "axis" "0 0 1" }',
-                (one % "") + (one % ""),  # a name twice
-                "part"):
+    self.assertEqual(len(parse_parts([ONE])), 1)
+    self.assertFalse(parse_parts([ONE])[0].fixed)
+    self.assertTrue(parse_parts([but(ONE, fixed=True)])[0].fixed)
+    deep = ONE
+    for i in range(aircraftfu.MAX_PART_DEPTH):
+      deep = but(ONE, name=f"n{i}", parts=[deep])
+    for bad in ([but(ONE, driver="flaps")], [but(ONE, pivot=[0, 0])], [but(ONE, pivot=None)], [but(ONE, axis=[0, 0, 0])],
+                [but(ONE, travel=[[-1, -1], [1]])], [but(ONE, travel=[[1, -1], [-1, 1]])], [but(ONE, travel=[])],
+                [but(ONE, travel=[[i, i] for i in range(9)])], [but(ONE, travel=None)], [but(ONE, driver=None)],
+                [but(ONE, axis=None)], [but(ONE, parent="b")], [but(ONE, color="red")], [but(ONE, fixed="yes")],
+                [but(ONE, rest=0.5)], [but(ONE, name=None)], [but(ONE, name=7)], [ONE, ONE], [1], "part",
+                [but(ONE, parts="b")], [deep], [but(ONE, name=f"p{i}") for i in range(aircraftfu.MAX_PARTS + 1)],
+                [but(ONE, name=f"p{i}", parts=[but(ONE, name=f"q{i}")]) for i in range(13)]):
       with self.subTest(bad=bad):
-        with self.assertRaisesRegex(ValueError, "^line "):
+        with self.assertRaisesRegex(ValueError, "^parts"):
           parse_parts(bad)
 
   def test_wheels(self):
-    wheels = '{ "part" "wheels" "model" "wheels.obj" "driver" "wheels" "pivot" "1.97 0 -1.125" "axis" "0 1 0" "radius" "0.3544" %s }'
-    part = parse_parts(wheels % "")[0]
+    part = parse_parts([WHEELS])[0]
     self.assertEqual((part.driver, part.radius, part.table, part.model), ("wheels", 0.3544, [], "wheels.obj"))
     self.assertEqual(part.axis, (0.0, 1.0, 0.0))
     # they stand still, as the propellers do, whatever the controls are
-    axes, t = part_pose(parse_parts(wheels % ""), 0, dict(elevator=1.0, aileron=-1.0, rudder=0.5))
+    axes, t = part_pose(parse_parts([WHEELS]), 0, dict(elevator=1.0, aileron=-1.0, rudder=0.5))
     self.assertEqual(axes, [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)])
     self.assertEqual(t, (0.0, 0.0, 0.0))
-    for bad in (wheels % '"table" "-1 -1 1 1"', wheels.replace('"radius" "0.3544"', ""), wheels % '"radius" "0"',
-                wheels % '"radius" "30"', wheels % '"radius" "big"', wheels.replace('"0 1 0"', '"0 -1 0"'),
-                '{ "part" "a" "driver" "rudder" "pivot" "0 0 0" "axis" "0 0 1" "table" "-1 -1 1 1" "radius" ".3" }'):
+    for bad in (but(WHEELS, travel=[[-1, -1], [1, 1]]), but(WHEELS, radius=None), but(WHEELS, radius=0),
+                but(WHEELS, radius=30), but(WHEELS, radius="big"), but(WHEELS, axis=[0, -1, 0]), but(ONE, radius=0.3)):
       with self.subTest(bad=bad):
-        with self.assertRaisesRegex(ValueError, "^line "):
+        with self.assertRaisesRegex(ValueError, "^parts"):
+          parse_parts([bad])
+
+  def test_structures(self):
+    parts = parse_parts([but(TAIL, parts=[ONE]), but(TAIL, name="wing-left", model="wing-left.obj", **{"break": "left"})])
+    tail = parts[0]
+    self.assertEqual((tail.structure, tail.driver, tail.model, tail.rest, tail.radius), ("tail", "", "tail.obj", 0.65391, 1.35472))
+    self.assertEqual(parts[1].parent, 0)
+    # a structure turns nothing, whatever the controls are
+    axes, t = part_pose(parts, 0, dict(elevator=1.0, aileron=-1.0, rudder=0.5))
+    self.assertEqual(axes, [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)])
+    for bad in ([but(TAIL, driver="rudder")], [but(TAIL, axis=[0, 0, 1])], [but(TAIL, travel=[[-1, -1], [1, 1]])],
+                [but(TAIL, rest=None)], [but(TAIL, radius=None)], [but(TAIL, model=None)], [but(TAIL, radius=60)],
+                [but(TAIL, rest=-1)], [but(TAIL, **{"break": "nose"})], [TAIL, but(TAIL, name="tail-2")],
+                [but(ONE, parts=[TAIL])]):
+      with self.subTest(bad=bad):
+        with self.assertRaisesRegex(ValueError, "^parts"):
           parse_parts(bad)
 
-  def test_real_parts_configs(self):
-    # the data's, where this is run beside it
-    found = list((DATA / "aces" / "models" / "aircraft").glob("*/parts.cfg"))
+  def test_read_parts(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      path = Path(tmp) / "aircraft.json"
+      path.write_text(AIRCRAFT)
+      self.assertEqual([p.name for p in read_parts(path)], ["tail", "rudder"])
+      path.write_text('{ "title": "no parts" }')
+      self.assertEqual(read_parts(path), [])
+      path.write_text('{ "parts": [ { "name": "a" } ] }')
+      with self.assertRaisesRegex(ValueError, rf"^{path}: parts\[0\] \(a\): pivot is missing"):
+        read_parts(path)
+
+  def test_real_parts(self):
+    # the data's, where this is run beside it: every model's parts read, and their models are there
+    found = [p for p in (DATA / "aces" / "models" / "aircraft").glob("*/aircraft.json") if (p.parent / f"{p.parent.name}.obj").is_file()]
+    if not found:
+      self.skipTest("quetoo-data is not beside this repository")
     for path in found:
       with self.subTest(path=path.parent.name):
-        for part in parse_parts(path.read_text()):
+        parts = read_parts(path)
+        self.assertTrue(parts)
+        for part in parts:
           if part.model:
             self.assertTrue((path.parent / part.model).is_file(), part.model)
 

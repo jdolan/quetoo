@@ -326,12 +326,112 @@ typedef enum {
 #define MAX_AIRCRAFT_PROPELLERS 3
 
 /**
+ * @brief A loop of an inline engine running, and how the engine's speed pitches it: `offset` plus
+ * `factor` times its rpm, from `min` to `max`. sounds/aircraft/SOURCES.md says where each comes from.
+ */
+typedef struct {
+  char sample[MAX_QPATH];
+  float offset, factor, min, max;
+} PMoveEngineLoop;
+
+/**
+ * @brief A loop of a rotary engine, recorded at `rpm`, which the engine's speed pitches it against.
+ */
+typedef struct {
+  char sample[MAX_QPATH];
+  float rpm;
+} PMoveEngineLayer;
+
+/**
+ * @brief The loops a rotary engine runs on, recorded at rising speeds.
+ */
+#define MAX_ENGINE_LAYERS 3
+
+/**
+ * @brief An engine, as its file, `engines/<name>.json`, describes it: what is the same in every
+ * airframe it is fitted to. Each aircraft carries its speeds, temperatures and mixture too, copied
+ * from here; its power is its own, from its own published figures.
+ */
+typedef struct {
+  /**
+   * @brief Its file's name, without its extension, and its name as its makers gave it.
+   */
+  char name[MAX_QPATH];
+  char title[MAX_QPATH];
+
+  /**
+   * @brief Its kind, which sets how it is cooled and how it burns its fuel.
+   */
+  PMoveEngineType type;
+
+  /**
+   * @brief Its speeds, its temperatures, its carburettor and its full throttle height, as
+   * `PMoveAircraft` documents them.
+   */
+  float rpm, rpmMax;
+  float temperatureMin, temperatureMax;
+  bool autoMixture;
+  float fullThrottleHeight;
+
+  /**
+   * @brief How hard it heats, in degrees per second at full power, and how hard the air cools it:
+   * `cooling` times `airflow`, and, for a rotary, `spinAirflow` times its speed's share of its
+   * fastest and `speedAirflow` times the aircraft's speed's share of its fastest.
+   */
+  float heat, cooling, airflow, spinAirflow, speedAirflow;
+
+  /**
+   * @brief The fuel it burns, in litres per kilowatt hour.
+   */
+  float fuelBurn;
+
+  /**
+   * @brief Its sound: the layers a rotary's loops are recorded in; or a running loop, and an idle
+   * loop, if it has one, which gives way to it across the 400 rpm about `crossing`. An engine with
+   * neither is silent.
+   */
+  PMoveEngineLoop running, idle;
+  float crossing;
+  PMoveEngineLayer layers[MAX_ENGINE_LAYERS];
+  int32_t numLayers;
+} PMoveEngine;
+
+/**
+ * @brief A gun, as its file, `guns/<name>.json`, describes it.
+ */
+typedef struct {
+  /**
+   * @brief Its file's name, without its extension, and its name as its makers gave it.
+   */
+  char name[MAX_QPATH];
+  char title[MAX_QPATH];
+
+  /**
+   * @brief Each bullet's damage, and the spread of its fire, in radians either way.
+   */
+  int32_t damage;
+  float spread;
+
+  /**
+   * @brief The time, in milliseconds, between its shots.
+   */
+  uint32_t interval;
+
+  /**
+   * @brief At a mount, the rounds its gunner fires before reloading, and the time, in
+   * milliseconds, that reloading takes.
+   */
+  int32_t drum;
+  uint32_t reload;
+} PMoveGun;
+
+/**
  * @brief A propeller: its model, in its aircraft's directory, without its extension; its hub, which
  * it spins about; the way it turns, 1 or -1; and its radius, in metres, to its blades' tips,
  * measured from its model.
  */
 typedef struct {
-  const char *model;
+  char model[MAX_QPATH];
   Vec3 hub;
   float spin;
   float radius;
@@ -356,6 +456,11 @@ typedef struct {
    */
   float bearingMin, bearingMax;
   float elevationMin, elevationMax;
+
+  /**
+   * @brief The gun.
+   */
+  const PMoveGun *gunType;
 } PMoveMount;
 
 /**
@@ -366,21 +471,21 @@ typedef struct {
 typedef struct {
   /**
    * @brief Its name, by which it is known: the aircraft of a pilot's published skin, which is
-   * `<name>/<livery>`.
+   * `<name>/<livery>`. Its file is `models/aircraft/<name>/aircraft.json`.
    */
-  const char *name;
+  char name[MAX_QPATH];
 
   /**
-   * @brief Its model's directory under `models/aircraft`, which holds its model, its parts, its
-   * liveries and its other media, and which another aircraft may share. Unset, it is its name; use
+   * @brief Its model's directory under `models/aircraft`, which holds its model, its liveries and
+   * its other media, and which another aircraft may share. Empty, it is its name; use
    * `Pm_AircraftModel`.
    */
-  const char *model;
+  char model[MAX_QPATH];
 
   /**
    * @brief Its name as its pilots knew it, for menus.
    */
-  const char *title;
+  char title[MAX_QPATH];
 
   /**
    * @brief The side that flew it, which alone may fly it in team play.
@@ -428,6 +533,12 @@ typedef struct {
    * @brief Its engine.
    */
   PMoveEngineType engine;
+
+  /**
+   * @brief Its engine, as its file describes it, from which its kind, its speeds, its temperatures,
+   * its carburettor and its full throttle height are copied here.
+   */
+  const PMoveEngine *powerplant;
 
   /**
    * @brief True if its carburettor sets its own mixture, so that its pilot has no lever to work: the
@@ -537,9 +648,10 @@ typedef struct {
   int32_t numPropellers;
 
   /**
-   * @brief Its guns' muzzles.
+   * @brief Its guns' muzzles, and the guns.
    */
   Vec3 guns[MAX_AIRCRAFT_GUNS];
+  const PMoveGun *gunTypes[MAX_AIRCRAFT_GUNS];
 
   /**
    * @brief The count of its guns.
@@ -615,7 +727,14 @@ typedef struct {
 } PMoveAircraft;
 
 /**
- * @return The aircraft at the index, or the first if there is none.
+ * @brief Solves the aircraft's coefficients from its spec sheet. Its stalling speed sets its
+ * maximum lift. Its drag is solved so that, at full power at sea level, thrust meets drag at its
+ * maximum speed, and the power to spare at its best climbing speed lifts it at its best climb.
+ */
+void Pm_InitAircraft(PMoveAircraft *a);
+
+/**
+ * @return The roster's aircraft at the index, or its first if there is none. See `Pm_LoadAircraft`.
  */
 const PMoveAircraft *Pm_Aircraft(int32_t index);
 
@@ -760,13 +879,9 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
 #define PM_GUNNER_RANGE_MIN 20.f
 
 /**
- * @brief The rounds in a gunner's drum, as a Lewis gun's, the time in milliseconds between
- * rounds, the time in milliseconds it takes to change a drum, and how many rounds a burst may be, at
- * the fewest and the most.
+ * @brief How many rounds a gunner's burst may be, at the fewest and the most. The rounds in their
+ * drum, the time between rounds and the time a fresh drum takes are their gun's.
  */
-#define PM_GUNNER_DRUM 97
-#define PM_GUNNER_INTERVAL 133
-#define PM_GUNNER_RELOAD 4000
 #define PM_GUNNER_BURST_MIN 6
 #define PM_GUNNER_BURST_MAX 14
 

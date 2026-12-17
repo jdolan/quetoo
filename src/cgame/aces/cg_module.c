@@ -20,6 +20,7 @@
  */
 
 #include "cg_local.h"
+#include "bg_aircraft.h"
 #include "bg_flight.h"
 #include "cg_parts.h"
 
@@ -47,32 +48,31 @@
 /**
  * @brief The aircraft that may be drawn.
  */
-#define CG_MAX_AIRCRAFT 32
 
 /**
  * @brief Each aircraft's airframe and propeller, which spins about its hub.
  */
-static const RenderModel *aircraftModels[CG_MAX_AIRCRAFT];
-static const RenderModel *propellerModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
+static const RenderModel *aircraftModels[MAX_AIRCRAFT];
+static const RenderModel *propellerModels[MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
 
 /**
  * @brief Each aircraft's pilot, and the rest of its crew, its observers and gunners, if it has any,
  * seated in it in its own model space, which is drawn at its pose.
  */
-static const RenderModel *pilotModels[CG_MAX_AIRCRAFT];
-static const RenderModel *crewModels[CG_MAX_AIRCRAFT];
+static const RenderModel *pilotModels[MAX_AIRCRAFT];
+static const RenderModel *crewModels[MAX_AIRCRAFT];
 
 /**
  * @brief What turns with each propeller but its blades: its boss or spinner, and a rotary engine.
  * It turns as the blades do, but is drawn whole, because it does not blur as they do.
  */
-static const RenderModel *propellerHubModels[CG_MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
+static const RenderModel *propellerHubModels[MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
 
 /**
- * @brief Each aircraft's control surfaces, as its `parts.cfg` has them, and their models.
+ * @brief Each aircraft's control surfaces, as its model's `aircraft.json` has them, and their models.
  */
-static CGameParts aircraftParts[CG_MAX_AIRCRAFT];
-static const RenderModel *partModels[CG_MAX_AIRCRAFT][CG_MAX_PARTS];
+static CGameParts aircraftParts[MAX_AIRCRAFT];
+static const RenderModel *partModels[MAX_AIRCRAFT][CG_MAX_PARTS];
 
 /**
  * @brief Each aircraft's control surfaces' deflections as they are drawn, by entity, and the frame
@@ -280,71 +280,10 @@ static int32_t numBullets;
 #define CG_BOMB_LENGTH .6f
 
 /**
- * @brief A loop of an engine running, and how the engine's speed pitches it: `offset` plus `factor`
- * times its rpm, from `min` to `max`. sounds/aircraft/SOURCES.md says where each comes from.
- */
-typedef struct {
-  const char *sample;
-  float offset, factor, min, max;
-} CGameEngineLoop;
-
-/**
- * @brief A loop of a rotary engine, recorded at `rpm`, which the engine's speed pitches it against.
- */
-typedef struct {
-  const char *sample;
-  float rpm;
-} CGameEngineLayer;
-
-/**
- * @brief The loops a rotary engine runs on, recorded at rising speeds, which give way to each other
- * across the speeds between them. sounds/aircraft/SOURCES.md says where each comes from, and the
- * speed it measured each at, from its firing frequency: 4.5 firings a revolution, of nine cylinders.
- */
-#define CG_ENGINE_LAYERS 3
-
-typedef struct {
-  CGameEngineLayer layers[CG_ENGINE_LAYERS];
-} CGameRotaryEngine;
-
-/**
- * @brief The Clerget 9B, from the Shuttleworth Collection's Sopwith Camel.
- */
-static const CGameRotaryEngine clerget = {
-  .layers = {
-    { "aircraft/sopwith-camel/slowrunning", 770.f },
-    { "aircraft/sopwith-camel/running", 903.f },
-    { "aircraft/sopwith-camel/fastrunning", 1117.f },
-  },
-};
-
-/**
- * @brief The 80 hp Le Rhone 9C, from the Shuttleworth Collection's Sopwith Pup.
- */
-static const CGameRotaryEngine leRhone9C = {
-  .layers = {
-    { "aircraft/nieuport-11/slowrunning", 623.f },
-    { "aircraft/nieuport-11/running", 853.f },
-    { "aircraft/nieuport-11/fastrunning", 1029.f },
-  },
-};
-
-/**
- * @brief The 110 hp Le Rhone 9J, from the Shuttleworth Collection's Bristol M.1C.
- */
-static const CGameRotaryEngine leRhone9J = {
-  .layers = {
-    { "aircraft/nieuport-17/slowrunning", 818.f },
-    { "aircraft/nieuport-17/running", 969.f },
-    { "aircraft/nieuport-17/fastrunning", 1117.f },
-  },
-};
-
-/**
  * @brief Every rotary's engine turning with its ignition cut, by the blip switch or the magnetos:
  * noise shaped to the Pup's as it ran down, swelling with its propeller's blades, at its speed.
  */
-static const CGameEngineLayer windmill = { "aircraft/rotary/windmill", 605.6f };
+static const PMoveEngineLayer windmill = { "aircraft/rotary/windmill", 605.6f };
 
 /**
  * @brief Every rotary's engine catching from rest: the Camel's first coughs.
@@ -352,115 +291,13 @@ static const CGameEngineLayer windmill = { "aircraft/rotary/windmill", 605.6f };
 #define CG_ENGINE_START "aircraft/rotary/start"
 
 /**
- * @brief An aircraft's engine: the loop it runs on, and the loop it idles on, if it has one, which
- * gives way to the other across the 400 rpm about `crossing`; or a rotary's, whose loops give way
- * to each other by its speed, and which windmills, and starts.
- */
-typedef struct {
-  const char *aircraft;
-  CGameEngineLoop running, idle;
-  float crossing;
-  const CGameRotaryEngine *rotary;
-} CGameEngineSound;
-
-static const CGameEngineSound engineSounds[] = {
-  {
-    .aircraft = "spad-s7",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1100.f,
-  },
-  { .aircraft = "fokker-dr1", .rotary = &leRhone9J },
-  { .aircraft = "fokker-e3", .rotary = &leRhone9C },
-  {
-    .aircraft = "albatros-b2",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1000.f,
-  },
-  { .aircraft = "sopwith-camel", .rotary = &clerget },
-  { .aircraft = "nieuport-11", .rotary = &leRhone9C },
-  { .aircraft = "caudron-g3", .rotary = &leRhone9C },
-  { .aircraft = "caudron-g4", .rotary = &leRhone9C },
-  {
-    .aircraft = "raf-se5a",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1100.f,
-  },
-  {
-    .aircraft = "breguet-14",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1000.f,
-  },
-  {
-    .aircraft = "caproni-ca3",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 900.f,
-  },
-  {
-    .aircraft = "gotha-g5",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 900.f,
-  },
-  {
-    .aircraft = "handley-page-o400",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1100.f,
-  },
-  { .aircraft = "airco-dh2", .rotary = &leRhone9C },
-  {
-    .aircraft = "ansaldo-sva5",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1100.f,
-  },  {
-    .aircraft = "spad-s13",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1100.f,
-  },
-  {
-    .aircraft = "fokker-d7",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1000.f,
-  },
-  {
-    .aircraft = "fokker-d7f",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1000.f,
-  },
-  {
-    .aircraft = "pfalz-d3",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1000.f,
-  },
-  { .aircraft = "sopwith-triplane", .rotary = &clerget },
-  {
-    .aircraft = "albatros-d5",
-    .running = { "aircraft/spad-s7/running", 0.f, .00066f, 0.f, 2.f },
-    .idle = { "aircraft/spad-s7/slowrunning", 0.f, .0006f, .4f, 3.f },
-    .crossing = 1000.f,
-  },
-  { .aircraft = "siemens-schuckert-d4", .running = { "aircraft/fokker-dr1/engine", 0.f, 1.f / 1800.f, .3f, 1.4f } },
-  { .aircraft = "nieuport-17", .rotary = &leRhone9J },
-};
-
-/**
  * @brief Each aircraft's engine sound, and its loops' samples, as loaded.
  */
 static struct {
-  const CGameEngineSound *sound;
+  const PMoveEngine *sound;
   SoundSample *running, *idle;
-  SoundSample *layers[CG_ENGINE_LAYERS], *windmill, *start;
-} engines[CG_MAX_AIRCRAFT];
+  SoundSample *layers[MAX_ENGINE_LAYERS], *windmill, *start;
+} engines[MAX_AIRCRAFT];
 
 /**
  * @brief How fully a rotary's engine fires, by entity, from 0, its ignition cut, to 1; and when it
@@ -549,7 +386,7 @@ static Cvar *cg_stickRange;
  * left and up from where its model seats them. Named for the aircraft, not its index, which a fleet
  * that grows would shift onto another.
  */
-static Cvar *cg_seats[CG_MAX_AIRCRAFT];
+static Cvar *cg_seats[MAX_AIRCRAFT];
 
 static struct {
   CGameLookHook Look;
@@ -775,7 +612,7 @@ static void Cg_EncodeControls(PMoveCmd *cmd) {
 static Cvar *Cg_SeatCvar(void) {
 
   const int32_t index = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
-  if (index < 0 || index >= Pm_NumAircraft() || index >= CG_MAX_AIRCRAFT) {
+  if (index < 0 || index >= Pm_NumAircraft() || index >= MAX_AIRCRAFT) {
     return NULL;
   }
 
@@ -2679,7 +2516,7 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
 /**
  * @brief Plays one of an engine's loops this frame, at the engine, pitched by its speed.
  */
-static void Cg_EngineLoop(const ClientEntity *ent, const Vec3 engine, SoundSample *sample, const CGameEngineLoop *loop, float rpm, float gain) {
+static void Cg_EngineLoop(const ClientEntity *ent, const Vec3 engine, SoundSample *sample, const PMoveEngineLoop *loop, float rpm, float gain) {
 
   if (!sample || gain < .01f) {
     return;
@@ -2701,7 +2538,7 @@ static void Cg_EngineLoop(const ClientEntity *ent, const Vec3 engine, SoundSampl
  * @brief Plays one of a rotary engine's loops this frame, at the engine, pitched by its speed
  * against the speed it was recorded at.
  */
-static void Cg_EngineLayer(const ClientEntity *ent, const Vec3 engine, SoundSample *sample, const CGameEngineLayer *layer, float rpm, float gain) {
+static void Cg_EngineLayer(const ClientEntity *ent, const Vec3 engine, SoundSample *sample, const PMoveEngineLayer *layer, float rpm, float gain) {
 
   if (!sample || gain < .01f) {
     return;
@@ -2725,7 +2562,7 @@ static void Cg_EngineLayer(const ClientEntity *ent, const Vec3 engine, SoundSamp
  */
 static void Cg_RotarySound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float power, bool firing) {
 
-  const CGameRotaryEngine *rotary = engines[index].sound->rotary;
+  const PMoveEngine *rotary = engines[index].sound;
   const float rated = Pm_Aircraft(index)->rpm;
   const uint32_t now = cgi.client->unclampedTime;
 
@@ -2755,14 +2592,15 @@ static void Cg_RotarySound(const ClientEntity *ent, int32_t index, const Vec3 en
   // the loops recorded either side of the engine's speed give way to each other at equal power; they
   // come in as an engine that has caught from rest speeds up, after its first coughs
   const float gain = (.4f + .6f * Minf(power, 1.f)) * state->firing * Clampf01(rpm / (2.f * CG_ENGINE_START_RPM * rated));
-  const CGameEngineLayer *layers = rotary->layers;
+  const PMoveEngineLayer *layers = rotary->layers;
+  const int32_t count = rotary->numLayers;
 
   int32_t below = 0;
-  while (below < CG_ENGINE_LAYERS - 1 && rpm >= layers[below + 1].rpm) {
+  while (below < count - 1 && rpm >= layers[below + 1].rpm) {
     below++;
   }
 
-  if (below == CG_ENGINE_LAYERS - 1 || rpm <= layers[0].rpm) {
+  if (below == count - 1 || rpm <= layers[0].rpm) {
     Cg_EngineLayer(ent, engine, engines[index].layers[below], &layers[below], rpm, gain);
     return;
   }
@@ -2779,8 +2617,8 @@ static void Cg_RotarySound(const ClientEntity *ent, int32_t index, const Vec3 en
  */
 static void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float power, bool firing) {
 
-  const CGameEngineSound *sound = engines[index].sound;
-  if (sound && sound->rotary) {
+  const PMoveEngine *sound = engines[index].sound;
+  if (sound && sound->numLayers) {
     Cg_RotarySound(ent, index, engine, rpm, power, firing);
     return;
   }
@@ -3465,7 +3303,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 /**
  * @brief Whether each aircraft's media is loaded for this level.
  */
-static bool aircraftLoaded[CG_MAX_AIRCRAFT];
+static bool aircraftLoaded[MAX_AIRCRAFT];
 
 /**
  * @brief Loads the aircraft's media, unless it is loaded: its model, its pilot, its control surfaces,
@@ -3503,25 +3341,31 @@ static void Cg_LoadAircraft(int32_t i) {
   memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
   memset(partModels[i], 0, sizeof(partModels[i]));
 
-  void *cfg;
-  if (cgi.LoadFile(va("models/aircraft/%s/parts.cfg", directory), &cfg) != -1) {
-    char error[MAX_STRING_CHARS];
-    if (Cg_ParseParts(cfg, &aircraftParts[i], error, sizeof(error))) {
-      for (int32_t j = 0; j < aircraftParts[i].numParts; j++) {
-        const CGamePart *part = &aircraftParts[i].parts[j];
-        if (*part->model) {
-          partModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s", directory, part->model));
-          if (!partModels[i][j]) {
-            Cg_Warn("Failed to load %s's %s\n", name, part->model);
-          }
+  // its parts are its model's, in the aircraft.json of its model's directory
+  const PMoveFiles files = {
+    .LoadFile = cgi.LoadFile,
+    .FreeFile = cgi.FreeFile,
+    .EnumerateFiles = cgi.EnumerateFiles,
+    .Warn = cgi.Warn,
+  };
+
+  PMoveReader reader = { 0 };
+  Dictionary *root = Pm_ReadFile(&reader, &files, va("models/aircraft/%s/aircraft.json", directory));
+  if (root && Cg_ReadParts(&reader, root, &aircraftParts[i])) {
+    for (int32_t j = 0; j < aircraftParts[i].numParts; j++) {
+      const CGamePart *part = &aircraftParts[i].parts[j];
+      if (*part->model) {
+        partModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s", directory, part->model));
+        if (!partModels[i][j]) {
+          Cg_Warn("Failed to load %s's %s\n", name, part->model);
         }
       }
-    } else {
-      Cg_Warn("Invalid parts.cfg for %s: %s\n", name, error);
-      memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
     }
-    cgi.FreeFile(cfg);
+  } else {
+    Cg_Warn("%s\n", reader.error);
+    memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
   }
+  release(root);
 
   for (int32_t j = 0; j < Pm_Aircraft(i)->numPropellers; j++) {
     const char *model = Pm_Aircraft(i)->propellers[j].model;
@@ -3535,25 +3379,20 @@ static void Cg_LoadAircraft(int32_t i) {
     propellerHubModels[i][j] = cgi.LoadFile(hub, NULL) == -1 ? NULL : cgi.LoadModel(hub);
   }
 
-  for (size_t j = 0; j < lengthof(engineSounds); j++) {
-    const CGameEngineSound *sound = &engineSounds[j];
-    if (Str_Compare(sound->aircraft, name)) {
-      continue;
+  // its engine's sound, if its engine has one: a rotary's layers, or an inline engine's loops
+  const PMoveEngine *powerplant = Pm_Aircraft(i)->powerplant;
+  if (powerplant && powerplant->numLayers) {
+    engines[i].sound = powerplant;
+    for (int32_t k = 0; k < powerplant->numLayers; k++) {
+      engines[i].layers[k] = cgi.LoadSample(powerplant->layers[k].sample, ASSET_CONTEXT_SOUNDS);
     }
-
-    engines[i].sound = sound;
-    if (sound->rotary) {
-      for (int32_t k = 0; k < CG_ENGINE_LAYERS; k++) {
-        engines[i].layers[k] = cgi.LoadSample(sound->rotary->layers[k].sample, ASSET_CONTEXT_SOUNDS);
-      }
-      engines[i].windmill = cgi.LoadSample(windmill.sample, ASSET_CONTEXT_SOUNDS);
-      engines[i].start = cgi.LoadSample(CG_ENGINE_START, ASSET_CONTEXT_SOUNDS);
-      continue;
-    }
-
-    engines[i].running = cgi.LoadSample(sound->running.sample, ASSET_CONTEXT_SOUNDS);
-    if (sound->idle.sample) {
-      engines[i].idle = cgi.LoadSample(sound->idle.sample, ASSET_CONTEXT_SOUNDS);
+    engines[i].windmill = cgi.LoadSample(windmill.sample, ASSET_CONTEXT_SOUNDS);
+    engines[i].start = cgi.LoadSample(CG_ENGINE_START, ASSET_CONTEXT_SOUNDS);
+  } else if (powerplant && *powerplant->running.sample) {
+    engines[i].sound = powerplant;
+    engines[i].running = cgi.LoadSample(powerplant->running.sample, ASSET_CONTEXT_SOUNDS);
+    if (*powerplant->idle.sample) {
+      engines[i].idle = cgi.LoadSample(powerplant->idle.sample, ASSET_CONTEXT_SOUNDS);
     }
   }
 }
@@ -3740,6 +3579,41 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
 }
 
 /**
+ * @brief Loads the roster: the server's, in its order, once a level's configstrings publish it, so
+ * that every aircraft index is the server's; and, before any level, every aircraft in the files.
+ */
+static void Cg_LoadRoster(void) {
+
+  const PMoveFiles files = {
+    .LoadFile = cgi.LoadFile,
+    .FreeFile = cgi.FreeFile,
+    .EnumerateFiles = cgi.EnumerateFiles,
+    .Warn = cgi.Warn,
+  };
+
+  static char found[MAX_AIRCRAFT][MAX_QPATH];
+  const char *names[MAX_AIRCRAFT];
+  int32_t count = 0;
+
+  for (int32_t i = 0; i < MAX_AIRCRAFT; i++) {
+    const char *name = cgi.ConfigString(CS_AIRCRAFT + i);
+    if (*name == '\0') {
+      break;
+    }
+    names[count++] = name;
+  }
+
+  if (count == 0) {
+    count = Pm_EnumerateAircraft(&files, found);
+    for (int32_t i = 0; i < count; i++) {
+      names[i] = found[i];
+    }
+  }
+
+  Pm_LoadAircraft(names, count, &files, NULL);
+}
+
+/**
  * @brief Loads the aircraft that the level's clients and wrecks are, the bomb, the balloons and the
  * windsocks.
  */
@@ -3749,7 +3623,7 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   Cg_ParseWind();
 
-  assert(Pm_NumAircraft() <= CG_MAX_AIRCRAFT);
+  Cg_LoadRoster();
 
   // the level's media are new: only the aircraft its clients and its wrecks are, are loaded
   memset(aircraftLoaded, 0, sizeof(aircraftLoaded));
@@ -6785,8 +6659,10 @@ void Cg_Module_Init(void) {
   cg_stickCentering = cgi.AddCvar("cg_stickCentering", "0.4", CVAR_ARCHIVE, "The time, in seconds, in which the mouse stick eases most of the way back to the middle, or 0 to hold it where it is left.");
   cg_stickRange = cgi.AddCvar("cg_stickRange", "15", CVAR_ARCHIVE, "The mouse movement, in degrees of looking around, that deflects the stick fully.");
 
+  Cg_LoadRoster();
+
   // each aircraft's seat is named for its make and model, camel-cased: sopwith-camel, cg_seatSopwithCamel
-  for (int32_t i = 0; i < Pm_NumAircraft() && i < CG_MAX_AIRCRAFT; i++) {
+  for (int32_t i = 0; i < Pm_NumAircraft() && i < MAX_AIRCRAFT; i++) {
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     char name[MAX_QPATH] = "cg_seat";

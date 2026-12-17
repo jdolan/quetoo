@@ -21,6 +21,10 @@
 
 #include "tests.h"
 
+#include <Objectively/Data.h>
+#include <Objectively/JSONContext.h>
+
+#include "bg_aircraft.h"
 #include "bg_flight.h"
 #include "cg_parts.h"
 
@@ -4241,8 +4245,10 @@ START_TEST(check_Aces_HoldOnSlope) {
  */
 START_TEST(check_Aces_SpinShortCommands) {
 
+  const int32_t spad = Pm_AircraftIndex("spad-s7");
+
   Test_Flight t;
-  Test_Launch(&t, 0, .85f * Pm_Aircraft(0)->maxSpeed, 0.f, 1000.f);
+  Test_Launch(&t, spad, .85f * Pm_Aircraft(spad)->maxSpeed, 0.f, 1000.f);
   t.controls.elevator = 1.f;
   t.controls.rudder = .5f;
 
@@ -4454,26 +4460,67 @@ START_TEST(check_Aces_FlownControls) {
 } END_TEST
 
 /**
- * @brief The SPAD's parts.cfg, and a part nested in another, as `acparts.py` writes them.
+ * @brief Reads parts from JSON text, as the client game reads them from a model's aircraft.json.
+ */
+static bool Test_ReadParts(const char *text, CGameParts *parts, char *error, size_t size) {
+
+  JSONContext *context = $(alloc(JSONContext), init);
+  Data *data = $$(Data, dataWithConstMemory, (ident) text, strlen(text));
+
+  PMoveReader reader = { .path = "test" };
+  bool read = false;
+
+  ident root = $(context, objectFromData, data, 0);
+  if (root && $((Object *) root, isKindOfClass, _Dictionary())) {
+    read = Cg_ReadParts(&reader, root, parts);
+  } else if (root) {
+    Pm_ReadError(&reader, "must hold an object");
+  } else {
+    const Error *e = $(context->errors, firstObject);
+    Pm_ReadError(&reader, "%s", e->message->chars);
+  }
+
+  snprintf(error, size, "%s", reader.error);
+
+  release(root);
+  release(data);
+  release(context);
+
+  return read;
+}
+
+/**
+ * @brief The SPAD's parts, and a part nested in another, as an aircraft.json has them.
  */
 static const char *Test_PartsConfig =
-  "{\n\"part\" \"rudder\"\n\"model\" \"rudder.obj\"\n\"driver\" \"rudder\"\n\"pivot\" \"-2.4206 0 0.6311\"\n"
-  "\"axis\" \"0 0 1\"\n\"table\" \"-1 -15 1 15\"\n}\n"
-  "{\n\"part\" \"elevator\"\n\"model\" \"elevator.obj\"\n\"driver\" \"elevator\"\n\"pivot\" \"-2.3156 0 0.5031\"\n"
-  "\"axis\" \"0 1 0\"\n\"table\" \"-1 -15 1 15\"\n}\n"
-  "{\n\"part\" \"aileron-left\"\n\"model\" \"aileron-left.obj\"\n\"driver\" \"aileron\"\n\"pivot\" \"1.3044 2.965 0.9091\"\n"
-  "\"axis\" \"0 1 0\"\n\"table\" \"-0.75 15 0 0 0.75 -15\"\n}\n"
-  "{\n\"part\" \"aileron-right\"\n\"model\" \"aileron-right.obj\"\n\"driver\" \"aileron\"\n\"pivot\" \"1.3044 -2.965 0.9091\"\n"
-  "\"axis\" \"0 1 0\"\n\"table\" \"-0.75 -15 0 0 0.75 15\"\n}\n"
-  "// a part that only turns the part nested in it\n"
-  "{\n\"part\" \"warp\"\n\"driver\" \"aileron\"\n\"pivot\" \"0 0 0\"\n\"axis\" \"1 0 0\"\n\"table\" \"-1 -1 1 1\"\n}\n"
-  "{\n\"part\" \"warp-tip\"\n\"model\" \"warp-tip.obj\"\n\"driver\" \"aileron\"\n\"pivot\" \"0 3 0\"\n\"axis\" \"0 0 2\"\n"
-  "\"table\" \"-1 -2 1 2\"\n\"parent\" \"warp\"\n}\n"
-  "// the wheels, which no control turns, and a pair that is canted, as acwheels.py writes them\n"
-  "{\n\"part\" \"wheels\"\n\"model\" \"wheels.obj\"\n\"driver\" \"wheels\"\n\"pivot\" \"1.97 0 -1.125\"\n"
-  "\"axis\" \"0 1 0\"\n\"radius\" \"0.3544\"\n}\n"
-  "{\n\"part\" \"wheels-2\"\n\"model\" \"wheels-2.obj\"\n\"driver\" \"wheels\"\n\"pivot\" \"2.5 1 -1\"\n"
-  "\"axis\" \"0 0.99863 -0.0523\"\n\"radius\" \"0.32\"\n}\n";
+  "{ \"parts\": [\n"
+  "  { \"name\": \"rudder\", \"model\": \"rudder.obj\", \"driver\": \"rudder\", \"pivot\": [-2.4206, 0, 0.6311],\n"
+  "    \"axis\": [0, 0, 1], \"travel\": [[-1, -15], [1, 15]] },\n"
+  "  { \"name\": \"elevator\", \"model\": \"elevator.obj\", \"driver\": \"elevator\", \"pivot\": [-2.3156, 0, 0.5031],\n"
+  "    \"axis\": [0, 1, 0], \"travel\": [[-1, -15], [1, 15]] },\n"
+  "  { \"name\": \"aileron-left\", \"model\": \"aileron-left.obj\", \"driver\": \"aileron\", \"pivot\": [1.3044, 2.965, 0.9091],\n"
+  "    \"axis\": [0, 1, 0], \"travel\": [[-0.75, 15], [0, 0], [0.75, -15]] },\n"
+  "  { \"name\": \"aileron-right\", \"model\": \"aileron-right.obj\", \"driver\": \"aileron\", \"pivot\": [1.3044, -2.965, 0.9091],\n"
+  "    \"axis\": [0, 1, 0], \"travel\": [[-0.75, -15], [0, 0], [0.75, 15]] },\n"
+  "  // a part that only turns the part nested in it\n"
+  "  { \"name\": \"warp\", \"driver\": \"aileron\", \"pivot\": [0, 0, 0], \"axis\": [1, 0, 0], \"travel\": [[-1, -1], [1, 1]],\n"
+  "    \"parts\": [\n"
+  "      { \"name\": \"warp-tip\", \"model\": \"warp-tip.obj\", \"driver\": \"aileron\", \"pivot\": [0, 3, 0], \"axis\": [0, 0, 2],\n"
+  "        \"travel\": [[-1, -2], [1, 2]] }\n"
+  "    ] },\n"
+  "  // the wheels, which no control turns, and a pair that is canted, as acwheels.py writes them\n"
+  "  { \"name\": \"wheels\", \"model\": \"wheels.obj\", \"driver\": \"wheels\", \"pivot\": [1.97, 0, -1.125],\n"
+  "    \"axis\": [0, 1, 0], \"radius\": 0.3544 },\n"
+  "  { \"name\": \"wheels-2\", \"model\": \"wheels-2.obj\", \"driver\": \"wheels\", \"pivot\": [2.5, 1, -1],\n"
+  "    \"axis\": [0, 0.99863, -0.0523], \"radius\": 0.32 }\n"
+  "] }\n";
+
+/**
+ * @brief One part, `{ "parts": [ { ... } ] }`, for the cases that are refused.
+ */
+#define Test_Part(fields) "{ \"parts\": [ { " fields " } ] }"
+#define Test_Rudder "\"name\": \"a\", \"driver\": \"rudder\", \"pivot\": [0, 0, 0], \"axis\": [0, 0, 1]"
+#define Test_Wheels "\"name\": \"a\", \"driver\": \"wheels\", \"pivot\": [0, 0, 0]"
 
 /**
  * @return Where the part's model's point is in the world, for an entity at the origin and angles.
@@ -4487,15 +4534,15 @@ static Vec3 Test_PartPoint(const Vec3 point, const Vec3 origin, const Vec3 angle
 }
 
 /**
- * @brief A parts.cfg gives each part's model, driver, hinge and travel, and a part nests in one
- * given before it. Anything else is refused, and says where.
+ * @brief Parts give each one's model, driver, hinge and travel, and a part nests in another.
+ * Anything else is refused, and says where.
  */
 START_TEST(check_Aces_PartsConfig) {
 
   CGameParts parts;
   char error[MAX_STRING_CHARS];
 
-  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
   ck_assert_int_eq(parts.numParts, 8);
 
   const CGamePart *elevator = &parts.parts[1];
@@ -4525,98 +4572,110 @@ START_TEST(check_Aces_PartsConfig) {
   ck_assert_float_eq_tol(Vec3_Length(parts.parts[7].axis), 1.f, 1e-5f);
 
   // an empty file has no parts
-  ck_assert(Cg_ParseParts("", &parts, error, sizeof(error)));
+  ck_assert(Test_ReadParts("{}", &parts, error, sizeof(error)));
   ck_assert_int_eq(parts.numParts, 0);
 
   const char *invalid[] = {
-    "{ \"part\" \"a\" \"driver\" \"flaps\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }",
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }",
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 0\" \"table\" \"-1 -1 1 1\" }",
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1\" }",
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"1 -1 -1 1\" }",
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" }",
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" \"parent\" \"b\" }",
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" \"color\" \"red\" }",
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\"",
-    ("{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }"      // a name twice
-     "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" }"),
-    "part",
+    Test_Part("\"name\": \"a\", \"driver\": \"flaps\", \"pivot\": [0, 0, 0], \"axis\": [0, 0, 1], \"travel\": [[-1, -1], [1, 1]]"),
+    Test_Part("\"name\": \"a\", \"driver\": \"rudder\", \"pivot\": [0, 0], \"axis\": [0, 0, 1], \"travel\": [[-1, -1], [1, 1]]"),
+    Test_Part("\"name\": \"a\", \"driver\": \"rudder\", \"pivot\": [0, 0, 0], \"axis\": [0, 0, 0], \"travel\": [[-1, -1], [1, 1]]"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1]]"),
+    Test_Part(Test_Rudder ", \"travel\": [[1, -1], [-1, 1]]"),
+    Test_Part(Test_Rudder ", \"travel\": []"),
+    Test_Part(Test_Rudder),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], \"parts\": {}"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], \"color\": \"red\""),
+    "{ \"parts\": [ { \"name\": \"a\" ",
+    ("{ \"parts\": [ { " Test_Rudder ", \"travel\": [[-1, -1], [1, 1]] }, "       // a name twice
+     "{ " Test_Rudder ", \"travel\": [[-1, -1], [1, 1]] } ] }"),
+    "\"part\"",
+    "{ \"parts\": \"a\" }",
 
-    // the wheels: no table, a radius of metres, and an axle toward the left wing
-    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" }",
-    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \"0\" }",
-    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \"-.3\" }",
-    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \"30\" }",
-    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \"big\" }",
-    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 -1 0\" \"radius\" \".3\" }",
-    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"1 0 0\" \"radius\" \".3\" }",
-    "{ \"part\" \"a\" \"driver\" \"wheels\" \"pivot\" \"0 0 0\" \"axis\" \"0 1 0\" \"radius\" \".3\" \"table\" \"-1 -1 1 1\" }",
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" \"radius\" \".3\" }",
+    // the wheels: no travel, a radius of metres, and an axle toward the left wing
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0]"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": 0"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": -0.3"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": 30"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": \"big\""),
+    Test_Part(Test_Wheels ", \"axis\": [0, -1, 0], \"radius\": 0.3"),
+    Test_Part(Test_Wheels ", \"axis\": [1, 0, 0], \"radius\": 0.3"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": 0.3, \"travel\": [[-1, -1], [1, 1]]"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], \"radius\": 0.3"),
   };
 
   for (size_t i = 0; i < lengthof(invalid); i++) {
-    ck_assert_msg(!Cg_ParseParts(invalid[i], &parts, error, sizeof(error)), "%s", invalid[i]);
-    ck_assert_msg(strstr(error, "line "), "%s", error);
+    ck_assert_msg(!Test_ReadParts(invalid[i], &parts, error, sizeof(error)), "%s", invalid[i]);
+    ck_assert_msg(strstr(error, "parts") || strstr(error, "line ") || strstr(error, "object"), "%s", error);
   }
 } END_TEST
 
 /**
- * @brief The structures of a parts.cfg, as `acbreak.py` writes them, and the surfaces that hang on them.
+ * @brief The structures, as `acbreak.py` writes them, and the surfaces and wheels that hang on them.
  */
 static const char *Test_BreakConfig =
-  "{\n\"part\" \"wing-left\"\n\"model\" \"wing-left.obj\"\n\"break\" \"left\"\n\"pivot\" \"1 3 0.5\"\n\"rest\" \"0.6\"\n\"radius\" \"3.5\"\n}\n"
-  "{\n\"part\" \"wing-right\"\n\"model\" \"wing-right.obj\"\n\"break\" \"right\"\n\"pivot\" \"1 -3 0.5\"\n\"rest\" \"0.6\"\n\"radius\" \"3.5\"\n}\n"
-  "{\n\"part\" \"tail\"\n\"model\" \"tail.obj\"\n\"break\" \"tail\"\n\"pivot\" \"-2.2 0 0.4\"\n\"rest\" \"0.4\"\n\"radius\" \"1.5\"\n}\n"
-  "{\n\"part\" \"aileron-left\"\n\"model\" \"aileron-left.obj\"\n\"driver\" \"aileron\"\n\"pivot\" \"1.3 2.9 0.9\"\n"
-  "\"axis\" \"0 1 0\"\n\"table\" \"-1 15 1 -15\"\n\"parent\" \"wing-left\"\n}\n"
-  "{\n\"part\" \"elevator\"\n\"model\" \"elevator.obj\"\n\"driver\" \"elevator\"\n\"pivot\" \"-2.3 0 0.5\"\n"
-  "\"axis\" \"0 1 0\"\n\"table\" \"-1 -15 1 15\"\n\"parent\" \"tail\"\n}\n"
-  "{\n\"part\" \"wheels-left\"\n\"model\" \"wheels-left.obj\"\n\"driver\" \"wheels\"\n\"pivot\" \"1.9 0 -1.1\"\n"
-  "\"axis\" \"0 1 0\"\n\"radius\" \"0.35\"\n\"parent\" \"wing-left\"\n}\n";
+  "{ \"parts\": [\n"
+  "  { \"name\": \"wing-left\", \"model\": \"wing-left.obj\", \"break\": \"left\", \"pivot\": [1, 3, 0.5], \"rest\": 0.6, \"radius\": 3.5,\n"
+  "    \"parts\": [\n"
+  "      { \"name\": \"aileron-left\", \"model\": \"aileron-left.obj\", \"driver\": \"aileron\", \"pivot\": [1.3, 2.9, 0.9],\n"
+  "        \"axis\": [0, 1, 0], \"travel\": [[-1, 15], [1, -15]] },\n"
+  "      { \"name\": \"wheels-left\", \"model\": \"wheels-left.obj\", \"driver\": \"wheels\", \"pivot\": [1.9, 0, -1.1],\n"
+  "        \"axis\": [0, 1, 0], \"radius\": 0.35 }\n"
+  "    ] },\n"
+  "  { \"name\": \"wing-right\", \"model\": \"wing-right.obj\", \"break\": \"right\", \"pivot\": [1, -3, 0.5], \"rest\": 0.6, \"radius\": 3.5 },\n"
+  "  { \"name\": \"tail\", \"model\": \"tail.obj\", \"break\": \"tail\", \"pivot\": [-2.2, 0, 0.4], \"rest\": 0.4, \"radius\": 1.5,\n"
+  "    \"parts\": [\n"
+  "      { \"name\": \"elevator\", \"model\": \"elevator.obj\", \"driver\": \"elevator\", \"pivot\": [-2.3, 0, 0.5],\n"
+  "        \"axis\": [0, 1, 0], \"travel\": [[-1, -15], [1, 15]] }\n"
+  "    ] }\n"
+  "] }\n";
+
+#define Test_Structure "\"name\": \"a\", \"model\": \"a.obj\", \"pivot\": [0, 0, 0]"
 
 /**
  * @brief A structure is a part with a break, a pivot at its centre of mass, a rest and a radius, and
- * the surfaces and wheels that hang on it name it their parent. Anything else is refused.
+ * the surfaces and wheels that hang on it nest in it. Anything else is refused.
  */
 START_TEST(check_Aces_BreakConfig) {
 
   CGameParts parts;
   char error[MAX_STRING_CHARS];
 
-  ck_assert_msg(Cg_ParseParts(Test_BreakConfig, &parts, error, sizeof(error)), "%s", error);
+  ck_assert_msg(Test_ReadParts(Test_BreakConfig, &parts, error, sizeof(error)), "%s", error);
   ck_assert_int_eq(parts.numParts, 6);
 
   ck_assert_int_eq(parts.parts[0].structure, CG_BREAK_LEFT);
-  ck_assert_int_eq(parts.parts[1].structure, CG_BREAK_RIGHT);
-  ck_assert_int_eq(parts.parts[2].structure, CG_BREAK_TAIL);
+  ck_assert_int_eq(parts.parts[3].structure, CG_BREAK_RIGHT);
+  ck_assert_int_eq(parts.parts[4].structure, CG_BREAK_TAIL);
   ck_assert_str_eq(parts.parts[0].model, "wing-left.obj");
   ck_assert_float_eq_tol(parts.parts[0].pivot.y, 3.f, 1e-5f);
   ck_assert_float_eq_tol(parts.parts[0].rest, .6f, 1e-5f);
   ck_assert_float_eq_tol(parts.parts[0].radius, 3.5f, 1e-5f);
   ck_assert(!parts.parts[0].wheels);
 
-  ck_assert_int_eq(parts.parts[3].parent, 0);
-  ck_assert_int_eq(parts.parts[4].parent, 2);
-  ck_assert_int_eq(parts.parts[5].parent, 0);
-  ck_assert_int_eq(parts.parts[3].structure, CG_BREAK_NONE);
+  ck_assert_int_eq(parts.parts[1].parent, 0);
+  ck_assert_int_eq(parts.parts[2].parent, 0);
+  ck_assert_int_eq(parts.parts[5].parent, 4);
+  ck_assert_int_eq(parts.parts[1].structure, CG_BREAK_NONE);
 
   const char *invalid[] = {
-    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"up\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" }",
-    "{ \"part\" \"a\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" }",
-    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"rest\" \"1\" \"radius\" \"1\" }",
-    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"radius\" \"1\" }",
-    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" }",
-    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"-1\" \"radius\" \"1\" }",
-    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" \"driver\" \"rudder\" }",
-    "{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" \"axis\" \"0 0 1\" }",
-    ("{ \"part\" \"a\" \"model\" \"a.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" }"       // a structure twice
-     "{ \"part\" \"b\" \"model\" \"b.obj\" \"break\" \"left\" \"pivot\" \"0 0 0\" \"rest\" \"1\" \"radius\" \"1\" }"),
-    "{ \"part\" \"a\" \"driver\" \"rudder\" \"pivot\" \"0 0 0\" \"axis\" \"0 0 1\" \"table\" \"-1 -1 1 1\" \"rest\" \"1\" }",
+    Test_Part(Test_Structure ", \"break\": \"up\", \"rest\": 1, \"radius\": 1"),
+    Test_Part("\"name\": \"a\", \"break\": \"left\", \"pivot\": [0, 0, 0], \"rest\": 1, \"radius\": 1"),
+    Test_Part("\"name\": \"a\", \"model\": \"a.obj\", \"break\": \"left\", \"rest\": 1, \"radius\": 1"),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"radius\": 1"),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"rest\": 1"),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"rest\": -1, \"radius\": 1"),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"rest\": 1, \"radius\": 1, \"driver\": \"rudder\""),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"rest\": 1, \"radius\": 1, \"axis\": [0, 0, 1]"),
+    ("{ \"parts\": [ { " Test_Structure ", \"break\": \"left\", \"rest\": 1, \"radius\": 1 }, "       // a structure twice
+     "{ \"name\": \"b\", \"model\": \"b.obj\", \"pivot\": [0, 0, 0], \"break\": \"left\", \"rest\": 1, \"radius\": 1 } ] }"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], \"rest\": 1"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], "                                       // a structure nested
+              "\"parts\": [ { " Test_Structure ", \"break\": \"left\", \"rest\": 1, \"radius\": 1 } ]"),
   };
 
   for (size_t i = 0; i < lengthof(invalid); i++) {
-    ck_assert_msg(!Cg_ParseParts(invalid[i], &parts, error, sizeof(error)), "%s", invalid[i]);
-    ck_assert_msg(strstr(error, "line "), "%s", error);
+    ck_assert_msg(!Test_ReadParts(invalid[i], &parts, error, sizeof(error)), "%s", invalid[i]);
+    ck_assert_msg(strstr(error, "parts") || strstr(error, "line ") || strstr(error, "object"), "%s", error);
   }
 } END_TEST
 
@@ -4629,7 +4688,7 @@ START_TEST(check_Aces_PieceRigid) {
 
   CGameParts parts;
   char error[MAX_STRING_CHARS];
-  ck_assert(Cg_ParseParts(Test_BreakConfig, &parts, error, sizeof(error)));
+  ck_assert(Test_ReadParts(Test_BreakConfig, &parts, error, sizeof(error)));
 
   const float deflections[CG_NUM_DEFLECTIONS] = { .3f, -.6f, .2f };
   const Vec3 origin = MakeVec3(10.f, -20.f, 300.f), angles = MakeVec3(-12.f, 70.f, 35.f);
@@ -4648,7 +4707,7 @@ START_TEST(check_Aces_PieceRigid) {
     Vec3_RotateAxis(forward, axis, radians), Vec3_RotateAxis(left, axis, radians), Vec3_RotateAxis(up, axis, radians),
   };
 
-  for (int32_t i = 3; i < parts.numParts; i++) {
+  for (int32_t i = 1; i < parts.numParts; i++) {
     if (parts.parts[i].parent != 0) {
       continue;
     }
@@ -4688,54 +4747,44 @@ START_TEST(check_Aces_PieceRigid) {
 } END_TEST
 
 /**
- * @brief Every aircraft's parts.cfg in the data at `ACES_DATA`, if it is set, parses; each structure is
- * given, at most once, with its model, and everything nested in a structure names it.
+ * @brief Every aircraft's parts, in its model's aircraft.json, read; each structure is given, at most
+ * once, with its model, and every part with a model has it as a file, where the models are present.
  */
 START_TEST(check_Aces_ShippedParts) {
 
-  const char *data = getenv("ACES_DATA");
-  if (!data) {
-    return;
-  }
-
-  int32_t found = 0;
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     const char *directory = Pm_AircraftModel(Pm_Aircraft(i));
 
-    char path[1024];
-    snprintf(path, sizeof(path), "%s/models/aircraft/%s/parts.cfg", data, directory);
-
-    FILE *file = fopen(path, "r");
-    if (!file) {
-      continue;
-    }
-
-    static char text[1 << 16];
-    const size_t length = fread(text, 1, sizeof(text) - 1, file);
-    text[length] = '\0';
-    fclose(file);
+    PMoveReader reader = { 0 };
+    Dictionary *root = Pm_ReadFile(&reader, &files, va("models/aircraft/%s/aircraft.json", directory));
+    ck_assert_msg(root != NULL, "%s", reader.error);
 
     CGameParts parts;
-    char error[MAX_STRING_CHARS];
-    ck_assert_msg(Cg_ParseParts(text, &parts, error, sizeof(error)), "%s: %s", path, error);
+    ck_assert_msg(Cg_ReadParts(&reader, root, &parts), "%s", reader.error);
+    release(root);
+
+    // the models are checked where they are present, which in CI they are not
+    const bool models = Fs_Exists(va("models/aircraft/%s/%s.obj", directory, directory));
 
     int32_t structures = 0;
     for (int32_t j = 0; j < parts.numParts; j++) {
       structures += parts.parts[j].structure != CG_BREAK_NONE;
 
-      // every part that has a model has it as a file
-      if (*parts.parts[j].model) {
-        snprintf(path, sizeof(path), "%s/models/aircraft/%s/%s", data, directory, parts.parts[j].model);
-        ck_assert_msg(access(path, R_OK) == 0, "%s", path);
+      if (*parts.parts[j].model && models) {
+        const char *path = va("models/aircraft/%s/%s", directory, parts.parts[j].model);
+        ck_assert_msg(Fs_Exists(path), "%s", path);
       }
     }
 
     ck_assert_msg(structures == 3, "%s has %d structures", directory, structures);
-    found++;
   }
-
-  printf("\n%d aircraft's parts.cfg, each with its wings and tail\n", found);
 } END_TEST
 
 /**
@@ -4745,7 +4794,7 @@ START_TEST(check_Aces_PartDegrees) {
 
   CGameParts parts;
   char error[MAX_STRING_CHARS];
-  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
 
   const CGamePart *elevator = &parts.parts[1], *left = &parts.parts[2], *right = &parts.parts[3];
 
@@ -4771,7 +4820,7 @@ START_TEST(check_Aces_PartPose) {
 
   CGameParts parts;
   char error[MAX_STRING_CHARS];
-  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
 
   const Vec3 attitudes[] = {
     Vec3_Zero(), MakeVec3(-20.f, 130.f, 35.f), MakeVec3(80.f, -40.f, 170.f), MakeVec3(0.f, 0.f, 180.f)
@@ -4843,7 +4892,7 @@ START_TEST(check_Aces_PartPoseNested) {
 
   CGameParts parts;
   char error[MAX_STRING_CHARS];
-  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
 
   const float deflections[CG_NUM_DEFLECTIONS] = { 0.f, 1.f, 0.f };
   const Vec3 point = MakeVec3(1.f, 4.f, 0.f);
@@ -4877,7 +4926,7 @@ START_TEST(check_Aces_WheelDegrees) {
 
   CGameParts parts;
   char error[MAX_STRING_CHARS];
-  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
 
   const CGamePart *wheels = &parts.parts[6];
 
@@ -4900,7 +4949,7 @@ START_TEST(check_Aces_PartPoseWheels) {
 
   CGameParts parts;
   char error[MAX_STRING_CHARS];
-  ck_assert(Cg_ParseParts(Test_PartsConfig, &parts, error, sizeof(error)));
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
 
   const Vec3 attitudes[] = { Vec3_Zero(), MakeVec3(-20.f, 130.f, 35.f), MakeVec3(80.f, -40.f, 170.f) };
   const Vec3 origin = MakeVec3(100.f, -50.f, 300.f);
@@ -4969,35 +5018,35 @@ START_TEST(check_Aces_PartPoseWheels) {
 } END_TEST
 
 /**
- * @brief Where the data is installed, if the environment says: each aircraft's parts.cfg parses, and
- * every model in it is there. Set `QUETOO_DATA` to the data's `target`, as `aircraftfu.py` has it.
+ * @brief Each aircraft's parts, in its model's aircraft.json, read, and every model in them is there,
+ * where the models are present.
  */
 START_TEST(check_Aces_PartsData) {
 
-  const char *data = getenv("QUETOO_DATA");
-  if (!data) {
-    return;
-  }
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
 
     // an aircraft that shares another's model, as the D.VIIF the D.VII's, has its parts too
     const char *name = Pm_AircraftModel(Pm_Aircraft(i));
-    const char *path = va("%s/aces/models/aircraft/%s/parts.cfg", data, name);
 
-    FILE *file = fopen(path, "r");
-    ck_assert_msg(file, "%s", path);
-
-    char text[32768];
-    const size_t length = fread(text, 1, sizeof(text) - 1, file);
-    text[length] = '\0';
-    ck_assert(feof(file));
-    fclose(file);
+    PMoveReader reader = { 0 };
+    Dictionary *root = Pm_ReadFile(&reader, &files, va("models/aircraft/%s/aircraft.json", name));
+    ck_assert_msg(root != NULL, "%s", reader.error);
 
     CGameParts parts;
-    char error[MAX_STRING_CHARS];
-    ck_assert_msg(Cg_ParseParts(text, &parts, error, sizeof(error)), "%s: %s", path, error);
+    ck_assert_msg(Cg_ReadParts(&reader, root, &parts), "%s", reader.error);
+    release(root);
+
     ck_assert_int_ge(parts.numParts, 3);
+
+    // the models are checked where they are present, which in CI they are not
+    const bool models = Fs_Exists(va("models/aircraft/%s/%s.obj", name, name));
 
     // every aircraft rolls on at least a pair of wheels
     int32_t numWheels = 0;
@@ -5005,11 +5054,9 @@ START_TEST(check_Aces_PartsData) {
     for (int32_t j = 0; j < parts.numParts; j++) {
       const CGamePart *part = &parts.parts[j];
 
-      if (*part->model) {
-        const char *model = va("%s/aces/models/aircraft/%s/%s", data, name, part->model);
-        FILE *obj = fopen(model, "r");
-        ck_assert_msg(obj, "%s", model);
-        fclose(obj);
+      if (*part->model && models) {
+        const char *model = va("models/aircraft/%s/%s", name, part->model);
+        ck_assert_msg(Fs_Exists(model), "%s", model);
       }
 
       ck_assert_int_lt(part->parent, j);
@@ -5023,14 +5070,19 @@ START_TEST(check_Aces_PartsData) {
                       part->pivot.x, part->pivot.y, part->pivot.z);
 
         // and a model that is not empty: its faces are most of its lines
-        FILE *obj = fopen(va("%s/aces/models/aircraft/%s/%s", data, name, part->model), "r");
-        ck_assert(obj);
-        char line[256];
+        if (!models) {
+          numWheels++;
+          continue;
+        }
+
+        void *buffer;
+        const int64_t length = Fs_Load(va("models/aircraft/%s/%s", name, part->model), &buffer);
+        ck_assert(length > 0);
         int32_t numFaces = 0;
-        while (fgets(line, sizeof(line), obj)) {
+        for (const char *line = buffer; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
           numFaces += line[0] == 'f' && line[1] == ' ';
         }
-        fclose(obj);
+        Fs_Free(buffer);
         ck_assert_msg(numFaces >= 100, "%s's %s has %d faces", name, part->name, numFaces);
 
         numWheels++;
@@ -5100,7 +5152,7 @@ START_TEST(check_Aces_AircraftModel) {
     ck_assert_ptr_nonnull(model);
     ck_assert(*model);
 
-    if (!a->model) {
+    if (!*a->model) {
       ck_assert_str_eq(model, a->name);
     }
   }
@@ -5128,7 +5180,7 @@ START_TEST(check_Aces_AircraftAllowed) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     const PMoveAircraft *a = Pm_Aircraft(i);
-    ck_assert_msg(a->title && *a->title, "%s has no title", a->name);
+    ck_assert_msg(*a->title, "%s has no title", a->name);
     ck_assert_msg(Pm_AircraftAllowed(i, TEAM_RED) != Pm_AircraftAllowed(i, TEAM_BLUE),
                   "%s flies for neither side, or both", a->name);
   }
@@ -5540,11 +5592,46 @@ START_TEST(check_Aces_StallIsMush) {
 } END_TEST
 
 /**
+ * @brief Loads the roster from `data`, quetoo-data's `target/aces`, through the filesystem, as the
+ * game does from its search paths.
+ * @return True if every aircraft there loaded.
+ */
+static bool Test_LoadAircraft(const char *data) {
+
+  Mem_Init();
+  Fs_Init(FS_NONE);
+  Fs_AddToSearchPath(data);
+
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
+
+  static char found[MAX_AIRCRAFT][MAX_QPATH];
+  const int32_t count = Pm_EnumerateAircraft(&files, found);
+
+  const char *names[MAX_AIRCRAFT];
+  for (int32_t i = 0; i < count; i++) {
+    names[i] = found[i];
+  }
+
+  return count > 0 && Pm_LoadAircraft(names, count, &files, NULL) == count;
+}
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
 
   Test_Init(argc, argv);
+
+  const char *data = getenv("ACES_DATA") ?: ACES_DATA_DEFAULT;
+  if (!Test_LoadAircraft(data)) {
+    fprintf(stderr, "check_aces: the aircraft in %s did not all load: set ACES_DATA to quetoo-data's target/aces\n", data);
+    return 1;
+  }
 
   TCase *tcase = tcase_create("check_aces");
   tcase_set_timeout(tcase, 60);

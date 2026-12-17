@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include "bg_aircraft.h"
 #include "bg_flight.h"
 
 /**
@@ -51,11 +52,11 @@ typedef enum {
 } CGameBreak;
 
 /**
- * @brief A part of an aircraft that turns, as its `parts.cfg` describes it: a control surface, drawn
- * as an entity of its own, turned about its hinge by a degree of travel that its deflection gives; or
- * its wheels, which no control turns, but the ground, as the aircraft rolls over it; or a structure,
- * the wings of a side or its tail, which turns nothing but is drawn as a part of its own so that it
- * can separate, with the parts that are nested in it.
+ * @brief A part of an aircraft that turns, as its model's `aircraft.json` describes it: a control
+ * surface, drawn as an entity of its own, turned about its hinge by a degree of travel that its
+ * deflection gives; or its wheels, which no control turns, but the ground, as the aircraft rolls over
+ * it; or a structure, the wings of a side or its tail, which turns nothing but is drawn as a part of
+ * its own so that it can separate, with the parts that are nested in it.
  */
 typedef struct {
 
@@ -136,17 +137,17 @@ typedef struct {
 } CGameParts;
 
 /**
- * @brief Parses an aircraft's `parts.cfg`: blocks of quoted keys and values, one for each part, which
- * name its `part`, optionally its `model`, its `driver` (elevator, aileron, rudder or wheels), its
- * `pivot` and `axis`, its `table` of deflections and degrees, optionally the `parent` part, which
- * must be one given before it, and optionally whether it is `fixed`, 0 or 1. The wheels have no
- * `table`, but a `radius`, in metres, and an `axis` that points toward the left wing. A structure
- * has a `break` (left, right or tail) in place of a driver, axis and table, a `pivot` at its centre
- * of mass, a `rest` height and a `radius`, and no `parent`.
- * @param error Receives the reason, and where, if the text is not valid.
- * @return True if the text was parsed in full.
+ * @brief Reads an aircraft's parts: the `parts` of its model's `aircraft.json`, each an object that
+ * may nest `parts` of its own, which it turns about its own pivot as well. Each names its `name`,
+ * optionally its `model`, its `driver` (elevator, aileron, rudder or wheels), its `pivot` and
+ * `axis`, its `travel`, pairs of deflection and degrees, and optionally whether it is `fixed`. The
+ * wheels have no `travel`, but a `radius`, in metres, and an `axis` that points toward the left
+ * wing. A structure has a `break` (left, right or tail) in place of a driver, axis and travel, a
+ * `pivot` at its centre of mass, a `rest` height and a `radius`, and nests in no part. A part's
+ * `hitBoxes` are the game's.
+ * @return True if the parts were read in full; else the reader's error says where they were not.
  */
-bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size);
+bool Cg_ReadParts(PMoveReader *reader, const Dictionary *root, CGameParts *parts);
 
 /**
  * @return The degrees the part turns by at the deflection.

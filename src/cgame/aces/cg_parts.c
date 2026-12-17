@@ -42,228 +42,205 @@
 #define CG_STRUCTURE_RADIUS_MAX 50.f
 
 /**
- * @brief Reads the numbers in the text, which are separated by spaces.
- * @return The count read, or -1 if the text holds anything else, or more than `max`.
+ * @brief The deepest that parts nest.
  */
-static int32_t Cg_ParseFloats(const char *text, float *out, int32_t max) {
+#define CG_MAX_PART_DEPTH 8
 
-  int32_t count = 0;
-  while (*text) {
-    char *end;
-    const float f = strtof(text, &end);
-    if (end == text) {
-      if (*text == ' ') {
-        text++;
-        continue;
-      }
-      return -1;
-    }
-    if (count == max) {
-      return -1;
-    }
-    out[count++] = f;
-    text = end;
-  }
-  return count;
+/**
+ * @brief Records an error in a part, by its place in the file.
+ */
+static void Cg_ReadPartError(PMoveReader *reader, const char *where, const CGamePart *part, const char *what) {
+  Pm_ReadError(reader, "%s (%s): %s", where, *part->name ? part->name : "unnamed", what);
 }
 
 /**
- * @brief Gives the reason, and where, that parsing stopped.
+ * @brief Checks a part as it is read, by the rules that `Cg_ReadParts` gives.
  */
-static bool Cg_ParsePartsError(char *error, size_t size, uint32_t row, const char *format, const char *a) {
-  snprintf(error, size, "line %u: ", row);
-  const size_t length = strlen(error);
-  snprintf(error + length, size - length, format, a);
-  return false;
+static void Cg_ReadPart_check(PMoveReader *reader, const char *where, const CGameParts *parts, const CGamePart *part,
+                              bool driven, bool axised, bool travelled, bool radiused, bool rested) {
+
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    if (!Str_Compare(parts->parts[i].name, part->name)) {
+      Cg_ReadPartError(reader, where, part, "its name is given twice");
+    }
+  }
+
+  if (part->structure) {
+    if (!radiused || !rested || !*part->model || driven || axised || travelled || part->parent != -1) {
+      Cg_ReadPartError(reader, where, part, "a structure has a model, a pivot, a rest and a radius, no driver, axis or travel, and nests in no part");
+    }
+    for (int32_t i = 0; i < parts->numParts; i++) {
+      if (parts->parts[i].structure == part->structure) {
+        Cg_ReadPartError(reader, where, part, "its structure is given twice");
+      }
+    }
+    return;
+  }
+
+  if (rested) {
+    Cg_ReadPartError(reader, where, part, "it has a rest, which only a structure has");
+  }
+
+  if (!driven || !axised || (!travelled && !part->wheels)) {
+    Cg_ReadPartError(reader, where, part, "it lacks its driver, axis or travel");
+  }
+
+  if (part->wheels) {
+    if (travelled) {
+      Cg_ReadPartError(reader, where, part, "the wheels have a radius and no travel");
+    }
+    if (!radiused) {
+      Cg_ReadPartError(reader, where, part, "the wheels lack their radius");
+    }
+    if (part->axis.y <= 0.f) {
+      Cg_ReadPartError(reader, where, part, "the wheels' axis must point toward the left wing");
+    }
+    if (part->radius > CG_WHEELS_RADIUS_MAX) {
+      Cg_ReadPartError(reader, where, part, "the wheels' radius is not a tyre's, from .05 to 2 metres");
+    }
+  } else if (radiused) {
+    Cg_ReadPartError(reader, where, part, "it has a radius, which only the wheels and structures have");
+  }
+}
+
+/**
+ * @brief Reads a part's travel: pairs of deflection and degrees, the deflections rising.
+ * @return True if it has one.
+ */
+static bool Cg_ReadPart_travel(PMoveReader *reader, const Dictionary *object, const char *where, CGamePart *part) {
+
+  char place[MAX_QPATH];
+  Str_Format(place, sizeof(place), "%s.travel", where);
+
+  const Array *travel = Pm_ReadArray(reader, object, where, "travel", CG_MAX_PART_TABLE, false);
+  if (travel == NULL) {
+    return false;
+  }
+
+  if (travel->count == 0) {
+    Cg_ReadPartError(reader, where, part, "its travel is empty");
+    return false;
+  }
+
+  for (size_t i = 0; i < travel->count; i++) {
+    float pair[2];
+    if (!Pm_ReadNumbersAt(reader, travel, place, i, pair, 2)) {
+      return false;
+    }
+    part->input[i] = pair[0];
+    part->degrees[i] = pair[1];
+    if (i && part->input[i] <= part->input[i - 1]) {
+      Cg_ReadPartError(reader, where, part, "its travel's deflections do not rise");
+    }
+  }
+
+  part->numTable = (int32_t) travel->count;
+  return true;
+}
+
+/**
+ * @brief Reads the parts of `object`, the aircraft or a part, each before those nested in it.
+ */
+static void Cg_ReadParts_(PMoveReader *reader, const Dictionary *object, const char *where, int32_t parent, int32_t depth, CGameParts *parts) {
+
+  char place[MAX_QPATH];
+  if (where) {
+    Str_Format(place, sizeof(place), "%s.parts", where);
+  } else {
+    Str_Copy(place, "parts", sizeof(place));
+  }
+
+  const Array *array = Pm_ReadArray(reader, object, where, "parts", CG_MAX_PARTS, false);
+  if (array == NULL) {
+    return;
+  }
+
+  if (depth == CG_MAX_PART_DEPTH) {
+    Pm_ReadError(reader, "%s: parts nest more than %d deep", place, CG_MAX_PART_DEPTH);
+    return;
+  }
+
+  for (size_t i = 0; i < array->count && !*reader->error; i++) {
+
+    const Dictionary *element = Pm_ReadElement(reader, array, place, i);
+    if (element == NULL) {
+      return;
+    }
+
+    char partPlace[MAX_QPATH];
+    Str_Format(partPlace, sizeof(partPlace), "%s[%zu]", place, i);
+
+    if (parts->numParts == CG_MAX_PARTS) {
+      Pm_ReadError(reader, "%s: more than %d parts", partPlace, CG_MAX_PARTS);
+      return;
+    }
+
+    CGamePart *part = &parts->parts[parts->numParts];
+    memset(part, 0, sizeof(*part));
+    part->parent = parent;
+
+    Pm_ReadKeys(reader, element, partPlace, (const char *[]) {
+      "name", "model", "driver", "break", "pivot", "axis", "travel", "radius", "rest", "fixed", "parts", "hitBoxes", NULL
+    });
+
+    Pm_ReadString(reader, element, partPlace, "name", part->name, sizeof(part->name), true);
+    Pm_ReadString(reader, element, partPlace, "model", part->model, sizeof(part->model), false);
+
+    int32_t driver = -1;
+    const bool driven = Pm_ReadEnum(reader, element, partPlace, "driver",
+                                    (const char *[]) { "elevator", "aileron", "rudder", "wheels" }, 4, &driver, false);
+    if (driven) {
+      part->wheels = driver == 3;
+      part->driver = part->wheels ? CG_DEFLECTION_ELEVATOR : (CGameDeflection) driver;
+    }
+
+    int32_t structure = -1;
+    if (Pm_ReadEnum(reader, element, partPlace, "break", (const char *[]) { "left", "right", "tail" }, 3, &structure, false)) {
+      part->structure = (CGameBreak) (CG_BREAK_LEFT + structure);
+    }
+
+    Pm_ReadVec3(reader, element, partPlace, "pivot", &part->pivot, true);
+
+    const bool axised = Pm_ReadVec3(reader, element, partPlace, "axis", &part->axis, false);
+    if (axised) {
+      if (Vec3_Length(part->axis) < 1e-6f) {
+        Cg_ReadPartError(reader, partPlace, part, "its axis is zero");
+      } else {
+        part->axis = Vec3_Normalize(part->axis);
+      }
+    }
+
+    const bool travelled = Cg_ReadPart_travel(reader, element, partPlace, part);
+
+    const bool radiused = Pm_ReadFloat(reader, element, partPlace, "radius", &part->radius, false);
+    if (radiused && !(part->radius >= CG_WHEELS_RADIUS_MIN && part->radius <= CG_STRUCTURE_RADIUS_MAX)) {
+      Cg_ReadPartError(reader, partPlace, part, "its radius is not from .05 to 50 metres");
+    }
+
+    const bool rested = Pm_ReadFloat(reader, element, partPlace, "rest", &part->rest, false);
+    if (rested && !(part->rest >= 0.f && part->rest <= CG_STRUCTURE_RADIUS_MAX)) {
+      Cg_ReadPartError(reader, partPlace, part, "its rest is not from 0 to 50 metres");
+    }
+
+    Pm_ReadBool(reader, element, partPlace, "fixed", &part->fixed, false);
+
+    Cg_ReadPart_check(reader, partPlace, parts, part, driven, axised, travelled, radiused, rested);
+
+    const int32_t index = parts->numParts++;
+    Cg_ReadParts_(reader, element, partPlace, index, depth + 1, parts);
+  }
 }
 
 /**
  * @see cg_parts.h
  */
-bool Cg_ParseParts(const char *text, CGameParts *parts, char *error, size_t size) {
+bool Cg_ReadParts(PMoveReader *reader, const Dictionary *root, CGameParts *parts) {
 
   memset(parts, 0, sizeof(*parts));
-  snprintf(error, size, "%s", "");
 
-  Parser parser = Parse_Init(text, PARSER_ALL_COMMENTS);
-  char token[MAX_STRING_CHARS];
+  Cg_ReadParts_(reader, root, NULL, -1, 0, parts);
 
-  while (Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token))) {
-
-    if (Str_Compare(token, "{")) {
-      return Cg_ParsePartsError(error, size, parser.position.row, "expected {, read %s", token);
-    }
-
-    if (parts->numParts == CG_MAX_PARTS) {
-      return Cg_ParsePartsError(error, size, parser.position.row, "%s", "more parts than an aircraft has");
-    }
-
-    CGamePart *part = &parts->parts[parts->numParts];
-    part->parent = -1;
-
-    bool named = false, driven = false, pivoted = false, axised = false, tabled = false, radiused = false, rested = false, closed = false;
-
-    char key[MAX_STRING_CHARS];
-    while (Parse_Token(&parser, PARSE_DEFAULT, key, sizeof(key))) {
-
-      if (!Str_Compare(key, "}")) {
-        closed = true;
-        break;
-      }
-
-      if (!Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token))) {
-        return Cg_ParsePartsError(error, size, parser.position.row, "%s has no value", key);
-      }
-
-      float f[2 * CG_MAX_PART_TABLE];
-
-      if (!Str_Compare(key, "part")) {
-        if (!*token || strlen(token) >= sizeof(part->name)) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "bad part name %s", token);
-        }
-        for (int32_t i = 0; i < parts->numParts; i++) {
-          if (!Str_Compare(parts->parts[i].name, token)) {
-            return Cg_ParsePartsError(error, size, parser.position.row, "part %s is given twice", token);
-          }
-        }
-        snprintf(part->name, sizeof(part->name), "%s", token);
-        named = true;
-      } else if (!Str_Compare(key, "model")) {
-        if (!*token || strlen(token) >= sizeof(part->model)) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "bad model %s", token);
-        }
-        snprintf(part->model, sizeof(part->model), "%s", token);
-      } else if (!Str_Compare(key, "driver")) {
-        const char *names[CG_NUM_DEFLECTIONS] = {
-          [CG_DEFLECTION_ELEVATOR] = "elevator",
-          [CG_DEFLECTION_AILERON] = "aileron",
-          [CG_DEFLECTION_RUDDER] = "rudder",
-        };
-        int32_t i;
-        for (i = 0; i < CG_NUM_DEFLECTIONS; i++) {
-          if (!Str_Compare(names[i], token)) {
-            part->driver = (CGameDeflection) i;
-            break;
-          }
-        }
-        part->wheels = i == CG_NUM_DEFLECTIONS && !Str_Compare(token, "wheels");
-        if (i == CG_NUM_DEFLECTIONS && !part->wheels) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "unknown driver %s", token);
-        }
-        driven = true;
-      } else if (!Str_Compare(key, "pivot")) {
-        if (Cg_ParseFloats(token, f, 3) != 3) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "pivot is not three numbers: %s", token);
-        }
-        part->pivot = MakeVec3(f[0], f[1], f[2]);
-        pivoted = true;
-      } else if (!Str_Compare(key, "axis")) {
-        if (Cg_ParseFloats(token, f, 3) != 3 || Vec3_Length(MakeVec3(f[0], f[1], f[2])) < 1e-6f) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "axis is not three numbers, not all zero: %s", token);
-        }
-        part->axis = Vec3_Normalize(MakeVec3(f[0], f[1], f[2]));
-        axised = true;
-      } else if (!Str_Compare(key, "table")) {
-        const int32_t n = Cg_ParseFloats(token, f, 2 * CG_MAX_PART_TABLE);
-        if (n < 2 || (n & 1)) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "table is not pairs of deflection and degrees: %s", token);
-        }
-        part->numTable = n / 2;
-        for (int32_t i = 0; i < part->numTable; i++) {
-          part->input[i] = f[2 * i];
-          part->degrees[i] = f[2 * i + 1];
-          if (i && part->input[i] <= part->input[i - 1]) {
-            return Cg_ParsePartsError(error, size, parser.position.row, "table's deflections do not rise: %s", token);
-          }
-        }
-        tabled = true;
-      } else if (!Str_Compare(key, "radius")) {
-        if (Cg_ParseFloats(token, f, 1) != 1 || !(f[0] >= CG_WHEELS_RADIUS_MIN && f[0] <= CG_STRUCTURE_RADIUS_MAX)) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "radius is not a number of metres, from .05 to 50: %s", token);
-        }
-        part->radius = f[0];
-        radiused = true;
-      } else if (!Str_Compare(key, "break")) {
-        const char *names[] = { [CG_BREAK_LEFT] = "left", [CG_BREAK_RIGHT] = "right", [CG_BREAK_TAIL] = "tail" };
-        for (int32_t i = CG_BREAK_LEFT; i <= CG_BREAK_TAIL; i++) {
-          if (!Str_Compare(names[i], token)) {
-            part->structure = (CGameBreak) i;
-          }
-        }
-        if (part->structure == CG_BREAK_NONE) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "unknown structure %s", token);
-        }
-      } else if (!Str_Compare(key, "rest")) {
-        if (Cg_ParseFloats(token, f, 1) != 1 || !(f[0] >= 0.f && f[0] <= CG_STRUCTURE_RADIUS_MAX)) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "rest is not a number of metres, from 0 to 50: %s", token);
-        }
-        part->rest = f[0];
-        rested = true;
-      } else if (!Str_Compare(key, "fixed")) {
-        if (Str_Compare(token, "0") && Str_Compare(token, "1")) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "fixed is not 0 or 1: %s", token);
-        }
-        part->fixed = !Str_Compare(token, "1");
-      } else if (!Str_Compare(key, "parent")) {
-        for (int32_t i = 0; i < parts->numParts; i++) {
-          if (!Str_Compare(parts->parts[i].name, token)) {
-            part->parent = i;
-          }
-        }
-        if (part->parent == -1) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "parent %s is not a part given before it", token);
-        }
-      } else {
-        return Cg_ParsePartsError(error, size, parser.position.row, "unknown key %s", key);
-      }
-    }
-
-    if (!closed) {
-      return Cg_ParsePartsError(error, size, parser.position.row, "%s", "a block that is not closed");
-    }
-
-    if (part->structure) {
-      if (!named || !pivoted || !radiused || !rested || !*part->model || driven || axised || tabled || part->wheels || part->parent != -1) {
-        return Cg_ParsePartsError(error, size, parser.position.row, "part %s is a structure, which has a model, a pivot, a rest and a radius, and no driver, axis, table or parent", part->name);
-      }
-      for (int32_t i = 0; i < parts->numParts; i++) {
-        if (parts->parts[i].structure == part->structure) {
-          return Cg_ParsePartsError(error, size, parser.position.row, "part %s is a structure that is given twice", part->name);
-        }
-      }
-      parts->numParts++;
-      continue;
-    }
-
-    if (rested) {
-      return Cg_ParsePartsError(error, size, parser.position.row, "part %s has a rest, which only a structure has", part->name);
-    }
-
-    if (!named || !driven || !pivoted || !axised || (!tabled && !part->wheels)) {
-      return Cg_ParsePartsError(error, size, parser.position.row, "part %s lacks its part, driver, pivot, axis or table", part->name);
-    }
-
-    if (part->wheels) {
-      if (tabled) {
-        return Cg_ParsePartsError(error, size, parser.position.row, "part %s is the wheels, which have a radius and no table", part->name);
-      }
-      if (!radiused) {
-        return Cg_ParsePartsError(error, size, parser.position.row, "part %s is the wheels, and lacks its radius", part->name);
-      }
-      if (part->axis.y <= 0.f) {
-        return Cg_ParsePartsError(error, size, parser.position.row, "part %s is the wheels, whose axis must point toward the left wing", part->name);
-      }
-      if (part->radius > CG_WHEELS_RADIUS_MAX) {
-        return Cg_ParsePartsError(error, size, parser.position.row, "part %s has a radius that is not of a tyre, from .05 to 2 metres", part->name);
-      }
-    } else if (radiused) {
-      return Cg_ParsePartsError(error, size, parser.position.row, "part %s has a radius, which only the wheels have", part->name);
-    }
-
-    parts->numParts++;
-  }
-
-  return true;
+  return *reader->error == '\0';
 }
 
 /**
