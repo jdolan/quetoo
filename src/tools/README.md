@@ -35,6 +35,21 @@ Run any of the installed commands:
 - `symbolicate-dmp`
 - `verify-projects`
 
+## Tests
+
+Each tool with logic has a `test_*.py` of `unittest` tests. `make check` runs them all, with the Python in
+`src/tools/.venv` or else `python3`, if it can import the tools' dependencies, and otherwise prints that it
+skipped them. CI's Linux job installs `requirements.txt` into that virtual environment first. To run them by
+hand:
+
+```sh
+cd src/tools
+.venv/bin/python3 -m unittest discover -p 'test_*.py'
+```
+
+The tests of the aces aircraft read quetoo-data's `target/aces` where it lies beside this repository, and skip
+what they cannot find there.
+
 ## Tool scripts
 
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
@@ -44,14 +59,19 @@ Run any of the installed commands:
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
+- `toolcommon.py`: what the map tools also share: reading an image, `smoothstep`, and the engine's
+  `MAX_QPATH` and `UNITS_PER_METRE`
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
+- `check_tools.sh`: what `make check` runs, to run the tests below
 - `mdl2obj.py`: Quake MDL v6 to OBJ
 - `md22obj.py`: Quake II MD2 to OBJ
 - `md32obj.py`: Quake III MD3 to OBJ
 - `md3.py`: MD3 reader shared by the player model tools
 - `md3fu.py`: MD3 player model animation viewer
 - `tintfu.py`: build player skin tintmaps from mesh coverage and a region recipe
+- `normalize_player_scale.py`: measure a player model and write the scale and translation that fit it to
+  Quetoo's reference player in its `model.cfg`
 - `playerfu.py`: normalize a third-party Quake III player model into Quetoo's
   `players/<name>/` layout
 - `objfu.py`: OBJ viewer, muzzle helper and world/link/view configuration editor
@@ -172,6 +192,11 @@ of a broader noise. A preset holds the land's shape and its seed; `farmland`, th
 cappy, is the only one yet. Wavelengths are measured across `--size`, the terrain's extent, so a
 larger image is the same land in finer detail. Black is the lowest ground and white the highest:
 `terrainfu brushes --z-range` sets the heights they stand for.
+
+`--flatten X Y W H` levels a field, `W` by `H` units and centred on `X` `Y` (the extent is centred on 0), to
+its mean height, as an airfield is levelled; repeat it for each field. The land eases back to the field's
+edge over `--falloff` units (default 150) outside it. `--seed` sets the random seed, which the preset
+otherwise gives.
 
 ### terrainfu map
 
@@ -336,6 +361,9 @@ dark water in them, forest floor under the woods, pale dirt roads, and bare chal
 slopes. No light is painted in, since the engine lights the ground; colours vary only gently. Edges are
 smoothed over a texel, so that strips and fields do not step.
 
+`--quality` (default 90) is the JPEG's quality, of the texture and of a JPEG normal or specular map.
+`--size X Y` must be square, as `terrainfu map`'s must.
+
 `--normalmap` and `--specularmap` also write the mega-map's normal and specular maps: name them
 `ground_norm.png` and `ground_spec.jpg` beside it. A PNG normal map holds the relief's height in its alpha,
 where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none.
@@ -373,7 +401,9 @@ terrainfu chart cappy-heightmap.png cappy-chart.jpg --size 16224 16224 --z-range
   squares. It draws no text and no icons: the game draws those live.
 - The image is `--pixels` square (default 4096) and covers the terrain's whole extent, which is centered on the
   origin, edge to edge, north up: a world position (x, y) is at ((x + size / 2) / size, (size / 2 - y) / size) of it.
-- The same seed makes the same chart.
+- `--grid` sets the grid squares' side in units (default 1000), and `--quality` (default 90) is a JPEG's quality;
+  a `.png` output is written as a PNG.
+- The same seed (`--seed`) makes the same chart.
 
 It needs numpy, scipy, scikit-image and Pillow.
 
@@ -462,6 +492,29 @@ far their walls reach below the ground.
 
 Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
+### Aerodrome buildings
+
+`--aerodrome-buildings N` stands `N` buildings of the manifest's `aerodrome` kind, such as hangars, at the back
+of each aerodrome on the ground: a `func_aerodrome`, `func_aerodrome_team1` or `func_aerodrome_team2` with a
+brush. The kind is drawn nowhere else, and the manifest must have one. The map must hold the aerodromes'
+entities, so merge them first with `--include`. The other aerodrome options need this one:
+
+```sh
+sceneryfu --include entities.map --buildings buildings.json --terrain terrain.png --aerodrome-buildings 4 -o cappy.map
+```
+
+- An aerodrome aloft, an air start, whose brushes bound no ground, has none.
+- A field's back is the end behind its spawn points (`info_aircraft_spawn`, which target it), which face down
+  the field. The buildings stand on an arc about a point on the field's middle line, opening toward the field,
+  their doors toward its middle. The arc sits as far forward as the rest allows, so that as much of it as can
+  stands on the levelled field.
+- `--aerodrome-radius` is the arc's radius in units (default 180, wide enough that its ends stand beside the strip
+  the aircraft taxi along, on the field's flanks) and `--aerodrome-span` its span in degrees about the direction of
+  the field's back, from the first building to the last (default 140).
+- `--aerodrome-gap` (default 8) is the least distance between two of them, and `--aerodrome-clearance` (default 15)
+  the least from a ground spawn point and from the taxi strip, which runs from the spawn points down the field
+  across their width.
+
 ### Windsocks
 
 `--aerodrome-windsocks` stands a `misc_windsock` at each aerodrome, any `func_aerodrome*` entity with a brush,
@@ -493,16 +546,25 @@ grassfu pack grass-pack-01/ quetoo-data/target/aces/models/mapobjects/grass
 - A model is two quads crossed at right angles, `--height` metres tall and as wide (default 0.4), with
   both windings, because the engine culls back faces, and its normals straight up, so that a card is lit
   as the ground is. The pack's normal and specular maps are not used.
-- The pack's tufts are dry and yellow. `--hue` (default 38), `--saturation` and `--value` turn them to
-  the green of summer turf, keeping the alpha, and the colour of their edges is spread under the
-  transparent pixels so that mipmaps leave no halos.
+- The pack's tufts are dry and yellow, so `pack` makes them light grey, neutral in hue, keeping the alpha.
+  `misc_grass` tints each clump by the colour of the ground it stands on, so the grey is what that colour is
+  multiplied into: green over a green field, straw over a dry one. The colour of the tufts' edges is spread
+  under the transparent pixels so that mipmaps leave no halos. `--brightness` (default 1.1) is the grey the
+  opaque pixels average before the top is clipped.
+- Each material discards the pixels below an opacity, `--alpha-test` (default 0.4).
 
 It needs numpy, scipy and Pillow.
 
-## md32obj
+## mdl2obj, md22obj and md32obj
 
-Converts a single-frame MD3 to OBJ. Multi-frame inputs require an explicit,
-zero-based pose selection; animation is not retained in an OBJ:
+Convert a Quake MDL, a Quake II MD2 or a Quake III MD3 to a Wavefront OBJ. Each takes one or more inputs
+and writes one OBJ with `-o`, or, with `--in-place`, one beside each input; with neither, into the current
+directory by the input's name.
+
+- `mdl2obj` has `--material PATH`, a Quetoo texture path to write as the `usemtl`.
+- `md22obj` writes the frame `--frame` (default 0).
+- `md32obj` converts a single-frame MD3. A multi-frame input requires an explicit, zero-based pose, `--frame`;
+  animation is not retained in an OBJ:
 
 ```sh
 md32obj pickup.md3 --frame 0 -o tris.obj
@@ -510,6 +572,74 @@ md32obj pickup.md3 --frame 0 -o tris.obj
 
 Some Q2PRO packs name their MD3 replacements `tris.md2`. Check the file magic,
 not the extension, before choosing `md32obj` versus `md22obj`.
+
+## unpak
+
+Extracts a Quake or Quake II `.pak`, with `unzip`'s options:
+
+```sh
+unpak -l pak0.pak              # list its contents
+unpak -d out pak0.pak 'maps/*' # extract the members that match, into out/
+```
+
+`-l` lists, `-t` tests the archive, `-d DIR` extracts into `DIR`, `-x PATTERN...` excludes members, `-o`
+overwrites files and `-n` never does, and `-q` is quiet. The members are patterns; without any, all of them.
+
+## skyfu
+
+Composes a skybox's cubemap cross from six face images, onto a template cross:
+
+```sh
+skyfu --template sky/template.jpg --output sky/sky4.jpg \
+  --bk bk.png --up up.png --dn dn.png --ft ft.png --lf lf.png --rt rt.png
+```
+
+`--quality` (default 95) is the JPEG quality of a `.jpg` output.
+
+## tintfu
+
+Builds a player skin's tintmaps: an RGBA image the size of its diffuse map, whose alpha masks the region that
+takes a player's colour and whose R, G and B shade the shirt, pants and helmet. It needs the same
+dependencies as the other image tools, and the stages are subcommands. `--data` (default
+`/usr/local/share/quetoo/default`) is the game data root holding `players/`, `--model` the player model and
+`--skin` the skin (default `default`).
+
+- `tintfu propose --out DIR` rasterizes the skin's meshes into texture space, segments what they cover into
+  regions, and writes a numbered overlay of them for review, one per texture. `--recipe` takes the
+  segmentation's parameters from a recipe.
+- `tintfu build --recipe RECIPE` reads a recipe, a JSON file that assigns the surfaces and regions to channels,
+  writes the `<texture>_tint.png` files, and updates the `.mat` tint defaults so that an untinted player looks
+  like the original skin. `--proposals DIR` reuses the label images that `propose --out DIR` wrote,
+  `--preview DIR` renders preview strips (`--preview-size`, default 384), `--feather` (default 1) is the alpha's
+  blur in pixels, `--pad` (default 4) the pixels past the UV edges, and `--dry-run` renders previews and writes
+  nothing to the data root. The recipe's format is in `tintfu.py`'s docstring.
+- `tintfu wire --out DIR` draws the UV wireframe of every mesh on a transparent image the size of its diffuse
+  map, `<texture>_tris.png`, to use as a layer when a skin is edited by hand. `--obj` takes an OBJ instead of
+  `--model`, one image per `usemtl`, at `--size` (default 1024) pixels when its texture is not found.
+
+## normalize_player_scale
+
+`normalize_player_scale.py` (not an installed command) measures a player model's standing bounds, and derives
+the uniform scale and translation that fit it to Quetoo's reference player, `qforcer`:
+
+```sh
+python3 src/tools/normalize_player_scale.py players/bloodseeker players/ranger
+```
+
+`--reference DIR` names another reference model (default `qforcer`, beside the first model's `players/`).
+It only reports, unless `--write` updates the `world` and `link` blocks of each `model.cfg`, and then not where
+the scale is within `--epsilon` (default 0.02) of 1 and the translation within a unit.
+
+## symbolicate-dmp
+
+Symbolicates a Windows crash dump, or a `.zip` that holds one:
+
+```sh
+symbolicate-dmp crash.dmp [--pdb quetoo.pdb]
+```
+
+Without `--pdb` it downloads the matching release's symbols with the `gh` CLI, which must be authenticated. It
+also needs `llvm-pdbutil` and `cstool` (capstone).
 
 ## aircraftfu
 
@@ -519,6 +649,11 @@ View the aces aircraft as the game draws them, and place each pilot's eye:
 aircraftfu                   # every aircraft; Tab, PgUp and PgDn cycle them
 aircraftfu 'sopwith-camel' 'spad-*'
 ```
+
+The aircraft are names or globs. `-p PATH` adds a data root to search, repeatable. `--cockpit` starts in the cockpit
+view and `--markers` with the eye and gun markers shown; `--yaw` (default 35) and `--pitch` (default 20) are the
+external camera's starting angles in degrees. `--screenshot PATH` renders one frame of the first aircraft into a
+hidden window, saves it and exits.
 
 The aircraft are the game's roster: every `models/aircraft/<name>/aircraft.json` in the data roots
 (`-p`, by default quetoo-data's `target/aces` and `target/default`), sorted by name. Propellers,
@@ -741,6 +876,8 @@ build on macOS or Linux only exercises the first. This compares all three:
 ```sh
 python3 src/tools/verify_projects.py --verbose
 ```
+
+`--root DIR` verifies another checkout than the one that holds the script.
 
 It reports a source present in one system and missing from another, a module
 building a sibling's manifest, duplicate entries, feature defines that disagree
