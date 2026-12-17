@@ -1,6 +1,7 @@
 import json
 import math
 import shutil
+from types import SimpleNamespace
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,8 @@ from aircraftfu import (DATA, DRIVERS, Aircraft, eye_origin, gl_matrix, glob_mat
                         gun_target, internal_faces, is_internal_face, parse_aircraft, parse_deflections, parse_parts,
                         part_degrees, part_pose, plain_json, read_aircraft, read_json, read_parts, read_roster,
                         select_aircraft, set_eye_origin, visible_faces)
+from aircraftfu import (AircraftView, crew_figures, figure_centroid, match_seats, read_crew_table, rewrite_obj_vertices,
+                        seat_in_game_axes, shift_vertices, update_crew_text)
 
 CONFIG = '''// the aircraft's own
 {
@@ -446,12 +449,145 @@ class PartsTest(unittest.TestCase):
 
   def test_label_shows_surfaces(self):
     class View:
-      saved_eye, eye, parts = None, (0.0, 0.0, 0.0), [1]
+      saved_eye, eye, parts, selected, figures = None, (0.0, 0.0, 0.0), [1], None, []
+      crew_unsaved = staticmethod(lambda: False)
       class aircraft:
         name = "spad-s7"
     self.assertIn("ele +1.00", aircraftfu.label(View, False, dict(NEUTRAL, elevator=1.0)))
     View.parts = []
     self.assertNotIn("ele", aircraftfu.label(View, False, dict(NEUTRAL, elevator=1.0)))
+
+
+PILOTS = """# seats, in FlightGear's frame
+CREW = {
+    'albatros-b2': [(-2.04, 0.0, 0.0), (-0.60, 0.0, 0.0)],
+    'gotha-g5': [(-4.04435, -0.17981, -0.09947), (-5.42, 0.0, 0.25), (-1.65, 0.0, 0.25)],
+    'sopwith-camel': [(0.276, 0.02, -0.20)],
+}
+"""
+
+# a figure of three vertices, in the game's axes (x forward, y left, z up)
+FIGURE = ((0.0, 0.0, 0.0), (0.2, 0.0, 0.0), (0.0, 0.1, 0.6))
+OFFSET = (0.4, 0.0, 0.0)
+
+
+def figure_at(seat):
+  """A figure's vertices, in the game's axes, at a seat of CREW's."""
+  origin = tuple(c + o for c, o in zip(seat_in_game_axes(seat), OFFSET))
+  return [tuple(p + o for p, o in zip(point, origin)) for point in FIGURE]
+
+
+def figure_obj(figures):
+  """An OBJ of the figures, whose vertices are in the game's axes: the file's own have y and z swapped."""
+  lines = ["# the figures"]
+  for verts in figures:
+    lines += ["v %.5f %.5f %.5f" % (x, z, y) for x, y, z in verts]
+  return "\n".join(lines + ["usemtl aircraft/pilot/ww1_pilot_old", "f 1/1/1 2/1/1 3/1/1", ""])
+
+
+class CrewTest(unittest.TestCase):
+  def test_figures_are_the_pilots_mesh_repeated(self):
+    self.assertEqual([(f.source, f.first, f.count) for f in crew_figures(3, 6)],
+                     [("pilot.obj", 0, 3), ("crew.obj", 0, 3), ("crew.obj", 3, 3)])
+    self.assertEqual([f.source for f in crew_figures(3, 0)], ["pilot.obj"])
+    self.assertEqual(crew_figures(0, 0), [])
+    with self.assertRaisesRegex(ValueError, "not whole figures"):
+      crew_figures(3, 7)
+
+  def test_shifting_moves_only_one_figure(self):
+    verts = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (5.0, 5.0, 5.0), (6.0, 5.0, 5.0)]
+    shift_vertices(verts, 2, 2, (0.5, -1.0, 2.0))
+    self.assertEqual(verts, [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (5.5, 4.0, 7.0), (6.5, 4.0, 7.0)])
+    self.assertEqual(figure_centroid(verts, aircraftfu.Figure("crew.obj", 2, 2)), (6.0, 4.0, 7.0))
+
+  def test_rewriting_changes_only_the_vertex_lines_of_the_blocks_moved(self):
+    text = figure_obj([figure_at((0, 0, 0)), figure_at((1, 0, 0))])
+    out = rewrite_obj_vertices(text, [(3, 3, (0.1, 0.2, 0.3))])  # the second figure: forward, left and up
+    old, new = text.split("\n"), out.split("\n")
+    self.assertEqual(old[:4], new[:4])
+    self.assertEqual(old[7:], new[7:])
+    x, y, z = (float(c) for c in old[4].split()[1:])  # the file's own axes: y is up, z is left
+    self.assertEqual(new[4], "v %.5f %.5f %.5f" % (x + 0.1, y + 0.3, z + 0.2))
+
+  def test_the_crew_table_is_read_and_a_seat_moved_in_it(self):
+    self.assertEqual(read_crew_table(PILOTS)["gotha-g5"][1], (-5.42, 0.0, 0.25))
+    with self.assertRaisesRegex(ValueError, "no CREW"):
+      read_crew_table("X = {}")
+    # forward is FlightGear's -x, left its -y, up its z
+    updated = update_crew_text(PILOTS, "gotha-g5", {1: (0.1, 0.05, 0.02)})
+    self.assertEqual(updated, PILOTS.replace("(-5.42, 0.0, 0.25)", "(-5.52, -0.05, 0.27)"))
+    with self.assertRaisesRegex(ValueError, "no entry"):
+      update_crew_text(PILOTS, "nonesuch", {0: (0, 0, 0)})
+
+  def test_figures_find_their_seats(self):
+    seats = read_crew_table(PILOTS)["gotha-g5"]
+    for pilot in range(3):
+      order = [pilot] + [i for i in range(3) if i != pilot]
+      centroids = [tuple(c + o for c, o in zip(seat_in_game_axes(seats[i]), (0.31, -0.07, 1.2))) for i in order]
+      self.assertEqual(match_seats(centroids, seats), order)
+    with self.assertRaisesRegex(ValueError, "2 figures but 3 seats"):
+      match_seats([(0, 0, 0), (1, 0, 0)], seats)
+
+
+class CrewViewTest(unittest.TestCase):
+  """Nudging and saving in the viewer, without a window: an AircraftView made without its models."""
+
+  def make(self, root):
+    seats = read_crew_table(PILOTS)["gotha-g5"]
+    directory = root / "target" / "aces" / "models" / "aircraft" / "gotha-g5"
+    directory.mkdir(parents=True)
+    (root / "scripts" / "aces").mkdir(parents=True)
+    (root / "scripts" / "aces" / "pilots.py").write_text(PILOTS)
+    # seat 1 is the pilot's: pilot.obj holds the figure there, and crew.obj the others, in seat order
+    pilot, crew = figure_at(seats[1]), figure_at(seats[0]) + figure_at(seats[2])
+    (directory / "pilot.obj").write_text(figure_obj([pilot]))
+    (directory / "crew.obj").write_text(figure_obj([crew[:3], crew[3:]]))
+    view = AircraftView.__new__(AircraftView)
+    view.directory, view.eye, view.saved_eye, view.selected = directory, (1.0, 0.0, 0.5), (1.0, 0.0, 0.5), None
+    view.pilot, view.crew = SimpleNamespace(verts=pilot), SimpleNamespace(verts=crew)
+    view.figures = crew_figures(3, 6)
+    return view, directory
+
+  def test_nudging_selects_figures_then_the_eye(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      view, _ = self.make(Path(tmp))
+      view.nudge(0.1, 0, 0)
+      self.assertEqual(view.eye, (1.1, 0.0, 0.5))
+      self.assertEqual([view.select_next() for _ in range(4)], [0, 1, 2, None])
+      view.selected = 1
+      before = list(view.crew.verts)
+      view.nudge(0.0, 0.0, 0.1)
+      self.assertEqual(view.eye, (1.1, 0.0, 0.5))
+      self.assertEqual(view.figures[1].shift, (0.0, 0.0, 0.1))
+      self.assertTrue(view.crew_unsaved())
+      self.assertEqual([i for i, (a, b) in enumerate(zip(before, view.crew.verts)) if a != b], [0, 1, 2])
+      view.reset()
+      self.assertEqual(view.crew.verts, before)
+      self.assertFalse(view.crew_unsaved())
+
+  def test_saving_rewrites_the_figure_and_its_seat(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      view, directory = self.make(Path(tmp))
+      pilot_before = (directory / "pilot.obj").read_text()
+      view.selected = 2  # crew.obj's second figure, which is seat 2
+      view.nudge(0.1, 0.0, 0.0)
+      view.nudge(0.0, 0.0, -0.05)
+      self.assertIn("CREW", view.save_crew())
+      self.assertFalse(view.crew_unsaved())
+      self.assertEqual((directory / "pilot.obj").read_text(), pilot_before)
+      # the figure in the file is where the viewer has it
+      lines = [l for l in (directory / "crew.obj").read_text().split("\n") if l.startswith("v ")]
+      x, y, z = (float(c) for c in lines[3].split()[1:])
+      self.assertAlmostEqual(x, view.crew.verts[3][0], places=4)
+      self.assertAlmostEqual(z, view.crew.verts[3][1], places=4)  # the file's z is the game's y
+      self.assertAlmostEqual(y, view.crew.verts[3][2], places=4)
+      # seat 2 moved 0.1 forward and 0.05 down; the others stayed
+      table = read_crew_table((Path(tmp) / "scripts" / "aces" / "pilots.py").read_text())["gotha-g5"]
+      original = read_crew_table(PILOTS)["gotha-g5"]
+      self.assertEqual(table[:2], original[:2])
+      self.assertEqual(table[2], (-1.75, 0.0, 0.2))
+      # nothing is left to save
+      self.assertEqual(view.save_crew(), "")
 
 
 if __name__ == "__main__":

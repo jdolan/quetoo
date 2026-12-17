@@ -670,6 +670,14 @@ nudge the eye (`Shift` for coarse steps), `0` resets it and `Ctrl+S` writes it i
 Control surfaces are the `parts` of the model's `aircraft.json`, turned about their hinges as the
 client game turns them. `K`/`I` work the elevator (stick aft and forward), `L`/`J` the ailerons
 (stick right and left) and `.`/`,` the rudder, a quarter of its travel at a time; `C` centres them.
+`N` selects the aircraft's crew figures one after another, and then the eye again: the figure
+in `pilot.obj` first, then those in `crew.obj`, boxed in red and marked at its middle (the pilot's is
+not drawn in the cockpit view, as in the game). The nudge keys, `0` and `Ctrl+S` then work on that figure
+instead of the eye, and the view updates live. Saving moves the figure's vertices in `pilot.obj` or
+`crew.obj` and the matching seat of the `CREW` table in quetoo-data's `scripts/aces/pilots.py` by the same
+shift, found by matching the figures to the seats, so that a later run of `pilots.py` keeps it. If the table
+cannot be read or does not fit the figures, nothing of the crew is written.
+
 `--deflect elevator=1,aileron=-1,rudder=.5` sets them, each from -1 to 1, which is how to take a
 `--screenshot` of a surface at full travel. A `--screenshot` renders into a hidden window. The
 wheels, which the game turns by the distance an aircraft rolls on the ground, and the wings and tail

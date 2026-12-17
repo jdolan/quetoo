@@ -6,7 +6,9 @@ name as the game orders them (aces-sources' `plans/aircraft-json.md` gives the f
 drawn with its pilot and its propellers, which its `aircraft.json` places, as `Cg_AddEntity_Aces`
 places them, from its model's directory: its own, or the one its `model` names. The eye, the guns'
 muzzles and the lines along which the guns converge may be shown, and the eye nudged and saved back
-into the model's `model.cfg`. Propellers are drawn at rest.
+into the model's `model.cfg`. N selects each crew figure in turn, which the same keys then nudge instead of the
+eye, and Ctrl+S saves into `pilot.obj`, `crew.obj` and the `CREW` table of quetoo-data's `scripts/aces/pilots.py`.
+Propellers are drawn at rest.
 
 Its control surfaces are the `parts` of its model's `aircraft.json`, turned about their hinges as
 `Cg_PartPose` turns them, by an elevator, aileron and rudder deflection that the keys work (K and I,
@@ -18,6 +20,7 @@ Everything but the viewer itself is plain Python, so the tests need neither pyga
 """
 
 import argparse
+import ast
 import fnmatch
 import json
 import math
@@ -554,6 +557,123 @@ def gl_matrix(pose):
 DEFLECTION_STEP = 0.25
 
 
+# Crew figures. quetoo-data's scripts/aces/pilots.py seats the same ww1_pilot_old mesh at each crew position of
+# its CREW table, in FlightGear's model frame (x aft, y right, z up, in metres), and writes the figures seat by
+# seat, as blocks of the vertices: the one in the seat the cockpit is seen from in pilot.obj, and the rest, in
+# seat order, in crew.obj. A figure is nudged by translating its block, in the game's axes (x forward, y left,
+# z up), and the same shift, in FlightGear's, is what its CREW entry takes. An OBJ's own axes are the game's
+# with y and z swapped (objfu.obj_to_quake_space).
+
+@dataclass
+class Figure:
+  source: str  # "pilot.obj" or "crew.obj"
+  first: int  # its first vertex, of that file's
+  count: int  # and how many it has
+  shift: tuple = (0.0, 0.0, 0.0)  # how far it has moved since it was loaded or saved, in the game's axes
+
+
+def crew_figures(pilot_count, crew_count):
+  """The figures of an aircraft whose pilot.obj has `pilot_count` vertices, of one figure, and whose crew.obj has
+  `crew_count`, of the figures that remain, each of the pilot's mesh."""
+  figures = [Figure("pilot.obj", 0, pilot_count)] if pilot_count else []
+  if crew_count:
+    if not pilot_count or crew_count % pilot_count:
+      raise ValueError(f"crew.obj's {crew_count} vertices are not whole figures of pilot.obj's {pilot_count}")
+    figures += [Figure("crew.obj", k * pilot_count, pilot_count) for k in range(crew_count // pilot_count)]
+  return figures
+
+
+def shift_vertices(verts, first, count, delta):
+  """Moves `count` of the game-space `verts` from `first` by `delta`, in place."""
+  for i in range(first, first + count):
+    verts[i] = tuple(c + d for c, d in zip(verts[i], delta))
+
+
+def figure_centroid(verts, figure):
+  points = verts[figure.first:figure.first + figure.count]
+  return tuple(sum(c) / len(points) for c in zip(*points))
+
+
+def figure_bounds(verts, figure):
+  points = verts[figure.first:figure.first + figure.count]
+  return tuple(min(c) for c in zip(*points)), tuple(max(c) for c in zip(*points))
+
+
+def rewrite_obj_vertices(text, shifts):
+  """The OBJ `text` with its vertices moved: `shifts` is (first, count, delta) for each block of them, the delta in the
+  game's axes. Only the vertex lines change, and they are written as pilots.py writes them."""
+  moves = {}
+  for first, count, delta in shifts:
+    for i in range(first, first + count):
+      moves[i] = (delta[0], delta[2], delta[1])  # the OBJ's own axes
+  lines, n = text.split("\n"), 0
+  for k, line in enumerate(lines):
+    if line.startswith("v "):
+      if n in moves:
+        x, y, z = (float(c) for c in line.split()[1:4])
+        lines[k] = "v %.5f %.5f %.5f" % tuple(c + d + 0.0 for c, d in zip((x, y, z), moves[n]))
+      n += 1
+  return "\n".join(lines)
+
+
+def read_crew_table(text):
+  """The `CREW = {...}` table of pilots.py: each aircraft's seats, in FlightGear's frame, as a list of (x, y, z)."""
+  for node in ast.parse(text).body:
+    if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "CREW" for t in node.targets):
+      return {name: [tuple(seat) for seat in seats] for name, seats in ast.literal_eval(node.value).items()}
+  raise ValueError("no CREW table")
+
+
+def seat_in_game_axes(seat):
+  """A seat of CREW's, FlightGear's frame (x aft, y right, z up), as game axes (x forward, y left, z up)."""
+  return (-seat[0], -seat[1], seat[2])
+
+
+def match_seats(centroids, seats):
+  """The seat of each figure, as indexes of `seats`, for figures in pilot.obj and crew.obj order and `seats` in CREW's.
+
+  Every figure is the same mesh placed at its seat, so the figure's centroid is its seat plus one offset, the same for
+  all of them. The pilot is the seat the cockpit is seen from, and crew.obj has the rest in seat order, so the
+  figures lie on the seats of one choice of pilot, and the right one is where the offsets agree most closely."""
+  if len(centroids) != len(seats):
+    raise ValueError(f"{len(centroids)} figures but {len(seats)} seats in CREW")
+  game = [seat_in_game_axes(seat) for seat in seats]
+  best = None
+  for pilot in range(len(seats)):
+    order = [pilot] + [i for i in range(len(seats)) if i != pilot]
+    offsets = [tuple(c - g for c, g in zip(centroids[k], game[i])) for k, i in enumerate(order)]
+    mean = [sum(o[a] for o in offsets) / len(offsets) for a in range(3)]
+    spread = sum((o[a] - mean[a]) ** 2 for o in offsets for a in range(3))
+    if best is None or spread < best[0] - 1e-12:
+      best = (spread, order)
+  return best[1]
+
+
+def update_crew_text(text, name, deltas):
+  """pilots.py's `text` with the seats of `name`'s CREW entry moved: `deltas` maps a seat's index to its figure's
+  shift in the game's axes. Nothing else changes."""
+  entry = re.search(r"('%s'\s*:\s*\[)(.*?)(\])" % re.escape(name), text, re.S)
+  if not entry:
+    raise ValueError(f"CREW has no entry for {name}")
+  seats = list(re.finditer(r"\(([^()]*)\)", entry.group(2)))
+
+  def moved(match, k):
+    delta = deltas.get(k)
+    if delta is None:
+      return match.group(0)
+    seat = [float(c) for c in match.group(1).split(",")]
+    # FlightGear's frame is the game's with x and y reversed
+    values = [seat[0] - delta[0], seat[1] - delta[1], seat[2] + delta[2]]
+    return "(" + ", ".join(str(round(v, 5) + 0.0) for v in values) + ")"
+
+  body, end = "", 0
+  for k, match in enumerate(seats):
+    body += entry.group(2)[end:match.start()] + moved(match, k)
+    end = match.end()
+  body += entry.group(2)[end:]
+  return text[:entry.start(2)] + body + text[entry.end(2):]
+
+
 # The viewer. objfu brings pygame and OpenGL, so it is imported only here.
 
 class Model:
@@ -595,6 +715,12 @@ class AircraftView:
     # the rest of a multi-seater's crew, its observers and gunners, whom the pilot sees from the cockpit
     crew = directory / "crew.obj"
     self.crew = Model(crew, roots, textures) if crew.is_file() else None
+    # its figures, which the selection nudges: None is the eye
+    try:
+      self.figures = crew_figures(len(self.pilot.verts) if self.pilot else 0, len(self.crew.verts) if self.crew else 0)
+    except ValueError as e:
+      raise SystemExit(f"aircraft {aircraft.name}: {e}")
+    self.selected = None
     # its parts are its model's, as the client game reads them
     spec = directory / "aircraft.json"
     try:
@@ -634,6 +760,8 @@ class AircraftView:
       self.pilot.draw()
     if self.crew:
       self.crew.draw()
+    if self.selected is not None:
+      self.draw_selection()
     # Cg_AddEntity_Aces places each propeller's origin at its hub, in the aircraft's own space,
     # and spins it about the nose's axis; at rest, that is no turn at all
     for hub, blades, boss in self.propellers:
@@ -643,6 +771,84 @@ class AircraftView:
       if boss:
         boss.draw()
       glPopMatrix()
+
+  def figure_model(self, figure):
+    return self.pilot if figure.source == "pilot.obj" else self.crew
+
+  def draw_selection(self):
+    """Boxes the selected crew figure, and marks its middle, through the airframe."""
+    import objfu
+    from OpenGL.GL import GL_DEPTH_TEST, GL_TEXTURE_2D, glDisable, glEnable
+    figure = self.figures[self.selected]
+    verts = self.figure_model(figure).verts
+    glDisable(GL_TEXTURE_2D)
+    glDisable(GL_DEPTH_TEST)
+    objfu.draw_box(*figure_bounds(verts, figure), color=(1.0, 0.3, 0.25))
+    objfu.draw_crosshair(figure_centroid(verts, figure), 0.05)
+    glEnable(GL_DEPTH_TEST)
+
+  def select_next(self):
+    """Selects the next crew figure, then the eye, then the first figure again. Returns what is now selected."""
+    if not self.figures:
+      return None
+    self.selected = 0 if self.selected is None else (self.selected + 1 if self.selected + 1 < len(self.figures) else None)
+    return self.selected
+
+  def nudge(self, dx, dy, dz):
+    """Moves the selected crew figure, or, with none, the eye, by (dx, dy, dz) in the game's axes."""
+    if self.selected is None:
+      self.eye = tuple(round(c + d, 3) for c, d in zip(self.eye, (dx, dy, dz)))
+      return
+    figure = self.figures[self.selected]
+    shift_vertices(self.figure_model(figure).verts, figure.first, figure.count, (dx, dy, dz))
+    figure.shift = tuple(round(c + d, 5) for c, d in zip(figure.shift, (dx, dy, dz)))
+
+  def reset(self):
+    """Returns the selected crew figure, or the eye, to where it was saved."""
+    if self.selected is None:
+      self.eye = self.saved_eye or (0.0, 0.0, 0.0)
+      return
+    self.nudge(*(-c for c in self.figures[self.selected].shift))
+
+  def crew_unsaved(self):
+    return any(f.shift != (0.0, 0.0, 0.0) for f in self.figures)
+
+  def pilots_path(self):
+    """quetoo-data's scripts/aces/pilots.py: the model's directory is quetoo-data/target/<game>/models/aircraft/<name>."""
+    return self.directory.parents[4] / "scripts" / "aces" / "pilots.py"
+
+  def save_crew(self):
+    """Writes the nudged figures into pilot.obj and crew.obj, and into their seats in pilots.py's CREW, so that a later run
+    of it keeps them. Returns what it wrote, as a message."""
+    moved = [f for f in self.figures if f.shift != (0.0, 0.0, 0.0)]
+    if not moved:
+      return ""
+    table = self.pilots_path()
+    seat_of = {}
+    if table.is_file():
+      try:
+        seats = read_crew_table(table.read_text()).get(self.directory.name)
+        if seats is None:
+          raise ValueError(f"CREW has no entry for {self.directory.name}")
+        centroids = [tuple(c - d for c, d in zip(figure_centroid(self.figure_model(f).verts, f), f.shift)) for f in self.figures]
+        seat_of = dict(enumerate(match_seats(centroids, seats)))
+      except ValueError as e:
+        return f"Did not save the crew: {e}"
+    for source in ("pilot.obj", "crew.obj"):
+      shifts = [(f.first, f.count, f.shift) for f in moved if f.source == source]
+      if shifts:
+        path = self.directory / source
+        path.write_text(rewrite_obj_vertices(path.read_text(), shifts))
+    written = [f.source for f in moved]
+    if seat_of:
+      deltas = {seat_of[k]: f.shift for k, f in enumerate(self.figures) if f.shift != (0.0, 0.0, 0.0)}
+      table.write_text(update_crew_text(table.read_text(), self.directory.name, deltas))
+      written.append(f"{table.name}'s CREW")
+    else:
+      written.append(f"(no {table}, so no CREW)")
+    for f in self.figures:
+      f.shift = (0.0, 0.0, 0.0)
+    return "Saved " + ", ".join(sorted(set(written)))
 
   def draw_markers(self, convergence, boxes):
     import objfu
@@ -685,6 +891,12 @@ SURFACE_KEYS = {
 def label(view, cockpit, deflections=None):
   eye = view.eye
   dirty = "" if (view.saved_eye or (0.0, 0.0, 0.0)) == eye else "  *unsaved*"
+  if view.selected is not None:
+    figure = view.figures[view.selected]
+    dirty += f"  figure {view.selected + 1}/{len(view.figures)} ({figure.source}) " \
+             f"{figure.shift[0]:+.3f} {figure.shift[1]:+.3f} {figure.shift[2]:+.3f}"
+  if view.crew_unsaved():
+    dirty += "  *crew unsaved*"
   surfaces = ""
   if view.parts and deflections:
     surfaces = "  " + " ".join(f"{k[:3]} {deflections[k]:+.2f}" for k in DRIVERS)
@@ -694,6 +906,7 @@ def label(view, cockpit, deflections=None):
 
 HELP = ("Tab/PgUp/PgDn: aircraft  V: view  M: markers  B: hit boxes  WASD, right mouse, Shift: fly",
         "Arrows: eye x/y  R/F: eye z  Shift: coarse  0: reset eye  Ctrl+S: save eye",
+        "N: select a crew figure, to nudge, reset and save it as the eye is, and then the eye again",
         "K/I: elevator aft/forward  L/J: aileron right/left  ./,: rudder right/left  C: centre surfaces")
 
 
@@ -816,12 +1029,14 @@ def main():
         mods = pygame.key.get_mods()
         step = EYE_COARSE if mods & pygame.KMOD_SHIFT else EYE_FINE
         key = event.key
-        nudge = lambda dx, dy, dz: tuple(round(c + d, 3) for c, d in zip(view.eye, (dx, dy, dz)))
         if key == pygame.K_ESCAPE:
           running = False
         elif key == pygame.K_s and mods & (pygame.KMOD_CTRL | pygame.KMOD_META):
           view.save_eye()
           state["status"] = f"Saved {view.config_path}"
+          crew = view.save_crew()
+          if crew:
+            state["status"] += "; " + crew
           print(state["status"])
         elif key in (pygame.K_TAB, pygame.K_PAGEDOWN, pygame.K_PAGEUP):
           back = key == pygame.K_PAGEUP or (key == pygame.K_TAB and mods & pygame.KMOD_SHIFT)
@@ -835,18 +1050,21 @@ def main():
           state["markers"] = not state["markers"]
         elif key == pygame.K_b:
           state["boxes"] = not state["boxes"]
+        elif key == pygame.K_n:
+          chosen = view.select_next()
+          state["status"] = "Nudging the eye" if chosen is None else f"Nudging crew figure {chosen + 1} of {len(view.figures)}"
         elif key == pygame.K_UP:
-          view.eye = nudge(step, 0, 0)
+          view.nudge(step, 0, 0)
         elif key == pygame.K_DOWN:
-          view.eye = nudge(-step, 0, 0)
+          view.nudge(-step, 0, 0)
         elif key == pygame.K_LEFT:
-          view.eye = nudge(0, step, 0)
+          view.nudge(0, step, 0)
         elif key == pygame.K_RIGHT:
-          view.eye = nudge(0, -step, 0)
+          view.nudge(0, -step, 0)
         elif key == pygame.K_r:
-          view.eye = nudge(0, 0, step)
+          view.nudge(0, 0, step)
         elif key == pygame.K_f:
-          view.eye = nudge(0, 0, -step)
+          view.nudge(0, 0, -step)
         elif pygame.key.name(key) in SURFACE_KEYS:
           driver, direction = SURFACE_KEYS[pygame.key.name(key)]
           d = state["deflections"]
@@ -854,8 +1072,8 @@ def main():
         elif key == pygame.K_c:
           state["deflections"] = dict.fromkeys(DRIVERS, 0.0)
         elif key == pygame.K_0:
-          view.eye = view.saved_eye or (0.0, 0.0, 0.0)
-          state["status"] = "Eye reset to the saved one"
+          view.reset()
+          state["status"] = "Reset to the saved one"
     state["camera"].update(seconds)
     render(view, state, size, fonts)
     pygame.display.flip()
