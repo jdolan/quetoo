@@ -285,7 +285,8 @@ have produced a module that did not compile.
 | `PrepareMove` | `g_client.c` | hook |
 | `ClipEntity` | `g_client.c` | race |
 | `InitInventory` | `g_client.c` | — |
-| `PrepareSpawn` | `g_client.c` | race |
+| `PrepareSpawn` | `g_client.c` | race, aces |
+| `ClientSpawnEffect` | `g_client.c` | aces |
 | `ClientWillBegin` | `g_client.c` | — |
 | `ClientDidBegin` | `g_client.c` | — |
 | `AutoJoin` | `g_client.c` | aces |

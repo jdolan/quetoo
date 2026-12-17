@@ -1485,6 +1485,28 @@ static void G_PrepareSpawn_Common(GameClient *cl, GameClientSpawn *spawn) {
 GamePrepareSpawnHook G_PrepareSpawn = G_PrepareSpawn_Common;
 
 /**
+ * @brief The `G_ClientSpawnEffect` default: the teleport's flash and its sound where the client
+ * appears.
+ */
+static void G_ClientSpawnEffect_Common(GameClient *cl) {
+
+  GameEntity *ent = cl->entity;
+
+  ent->s.event = EV_CLIENT_TELEPORT;
+
+  const int32_t teleportSound = gameLevel.items == ITEMS_QUAKE
+    ? gameMedia.sounds.quakeTeleport[RandomRangei(0, 5)]
+    : gameMedia.sounds.teleport;
+
+  G_MulticastSound(&(const GamePlaySound) {
+    .index = teleportSound,
+    .origin = &ent->s.origin,
+  }, MULTICAST_PHS);
+}
+
+GameClientSpawnEffectHook G_ClientSpawnEffect = G_ClientSpawnEffect_Common;
+
+/**
  * @brief The tail of the `G_ClientWillBegin` chain: a notification, so it does nothing.
  */
 static void G_ClientWillBegin_Common(GameClient *cl) {
@@ -1660,18 +1682,7 @@ static void G_ClientRespawn_(GameClient *cl) {
 
     ent->s.model1 = MODEL_CLIENT;
 
-#if !defined(G_ACES) // an aircraft is simply there, on the field or in the air
-    ent->s.event = EV_CLIENT_TELEPORT;
-
-    const int32_t teleportSound = gameLevel.items == ITEMS_QUAKE
-      ? gameMedia.sounds.quakeTeleport[RandomRangei(0, 5)]
-      : gameMedia.sounds.teleport;
-
-    G_MulticastSound(&(const GamePlaySound) {
-      .index = teleportSound,
-      .origin = &ent->s.origin,
-    }, MULTICAST_PHS);
-#endif
+    G_ClientSpawnEffect(cl);
 
     G_SetAnimation(cl, ANIM_TORSO_STAND1, true);
     G_SetAnimation(cl, ANIM_LEGS_JUMP1, true);

@@ -107,6 +107,8 @@ void G_Module_Init(void) {
 
     G_AutoJoin = G_AutoJoin_Aces;
 
+    G_ClientSpawnEffect = G_ClientSpawnEffect_Aces;
+
     G_ClientRequestTeam = G_ClientRequestTeam_Aces;
 
     G_ClientSkin = G_ClientSkin_Aces;

@@ -496,6 +496,16 @@ typedef void (*GamePrepareSpawnHook)(GameClient *cl, GameClientSpawn *spawn);
 extern GamePrepareSpawnHook G_PrepareSpawn;
 
 /**
+ * @brief Shows a client arriving, as they spawn into play: by default, the teleport's flash and its
+ * sound where they appear.
+ * @details Replaceable. A feature whose players arrive otherwise, as aircraft that are simply
+ * there, on their field or in the air, shows it its own way, or not at all.
+ */
+typedef void (*GameClientSpawnEffectHook)(GameClient *cl);
+
+extern GameClientSpawnEffectHook G_ClientSpawnEffect;
+
+/**
  * @brief The client is about to enter the game: nothing of their entity exists yet.
  * @details Notification; the tail does nothing.
  */

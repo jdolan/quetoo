@@ -114,6 +114,13 @@ void G_WriteAircraftStats(GameClient *cl) {
 /**
  * @see g_aces.h
  */
+void G_ClientSpawnEffect_Aces(GameClient *cl) {
+  (void) cl;
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 
   gamePrevious.PrepareSpawn(cl, spawn);

@@ -377,6 +377,11 @@ void G_WriteAircraftStats(GameClient *cl);
 void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn);
 
 /**
+ * @brief An aircraft is simply there, on its field or in the air: its arrival shows nothing.
+ */
+void G_ClientSpawnEffect_Aces(GameClient *cl);
+
+/**
  * @return The control surfaces and structures the aircraft has lost: those with nothing left of them,
  * shot away or torn off, and the surfaces that its broken structures carried, which everyone sees gone.
  */
