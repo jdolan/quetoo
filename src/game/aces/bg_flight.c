@@ -679,14 +679,3 @@ float Pm_EngineRpm(const PMoveAircraft *a, bool running, float output, float spe
 
   return idle + (standing - idle) * output + (a->rpm - standing) * air * air;
 }
-
-/**
- * @see bg_flight.h
- */
-Vec3 Pm_BalloonTether(const Vec3 origin, const Vec3 angles) {
-
-  Vec3 up;
-  Vec3_Vectors(angles, NULL, NULL, &up);
-
-  return Vec3_Fmaf(origin, -PM_BALLOON_TETHER_DEPTH, up);
-}

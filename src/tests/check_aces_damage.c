@@ -147,10 +147,6 @@ START_TEST(check_Aces_Balloon) {
   const float harm[4] = { 10.f, 0.f, 30.f, 30.f };
   ck_assert_int_eq(2, Pm_BalloonCredit(harm, 4));
   ck_assert_int_eq(-1, Pm_BalloonCredit((const float[2]) { 0.f, 0.f }, 2));
-
-  const Vec3 tether = Pm_BalloonTether(Vec3_Zero(), Vec3_Zero());
-  ck_assert_float_eq(tether.z, -PM_BALLOON_TETHER_DEPTH);
-
 } END_TEST
 
 /**

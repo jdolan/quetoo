@@ -41,6 +41,25 @@ static const RenderModel *balloonModel, *chuteModel;
 static CGameModelSkin balloonSkins[3];
 
 /**
+ * @brief The kite balloons that the maps hang over the lines. The envelope is 28 m by 9 m, its model's
+ * origin is its middle, and its basket hangs 9 m beneath: the tether is made fast to a ring 11.4 m
+ * below that point, which the cable is drawn from.
+ */
+#define CG_BALLOON_TETHER_DEPTH 11.4f
+
+/**
+ * @return The point, in the world, that the tether is made fast to under a balloon at the origin and
+ * the angles.
+ */
+static Vec3 Cg_BalloonTether(const Vec3 origin, const Vec3 angles) {
+
+  Vec3 up;
+  Vec3_Vectors(angles, NULL, NULL, &up);
+
+  return Vec3_Fmaf(origin, -CG_BALLOON_TETHER_DEPTH, up);
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_LoadBalloons(void) {
@@ -189,7 +208,7 @@ bool Cg_AddBalloon(ClientEntity *ent) {
 
   if (!Vec3_Equal(ent->BALLOON_WINCH, Vec3_Zero())) {
     cgi.AddBeam(cgi.view, &(const RenderBeam) {
-      .start = Pm_BalloonTether(ent->origin, ent->angles),
+      .start = Cg_BalloonTether(ent->origin, ent->angles),
       .end = ent->BALLOON_WINCH,
       .color = MakeVec3(.34f, .22f, .1f),
       .image = cgameMedia.beams.hook,

@@ -1005,16 +1005,3 @@ float Pm_PropellerTorque(const PMoveAircraft *aircraft, float output);
  * speed in revolutions per minute.
  */
 float Pm_EngineGyro(const PMoveAircraft *aircraft, float rpm);
-
-/**
- * @brief The kite balloons that the maps hang over the lines. The envelope is 28 m by 9 m, its model's
- * origin is its middle, and its basket hangs 9 m beneath: the tether is made fast to a ring 11.4 m
- * below that point, which the client game draws the cable from.
- */
-#define PM_BALLOON_TETHER_DEPTH 11.4f
-
-/**
- * @return The point, in the world, that the tether is made fast to under a balloon at the origin and
- * the angles.
- */
-Vec3 Pm_BalloonTether(const Vec3 origin, const Vec3 angles);
