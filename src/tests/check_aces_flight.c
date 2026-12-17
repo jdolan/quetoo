@@ -599,6 +599,49 @@ START_TEST(check_Aces_Deterministic) {
 } END_TEST
 
 /**
+ * @brief The wing lifts across the flight path, toward the up axis. With the path along the up axis,
+ * as in a flat spin, it has no direction to lift in, and none that float noise gives it counts: the
+ * direction is the up axis, and the lift fades out as the path comes to lie along it.
+ */
+START_TEST(check_Aces_LiftDirection) {
+
+  const Vec3 up = Vec3_Up();
+  float fade;
+
+  // across the path: perpendicular to it, unit, toward the up axis, all of the lift
+  const Vec3 level = MakeVec3(1.f, 0.f, 0.f);
+  Vec3 lift = Pm_LiftDirection(up, level, &fade);
+  ck_assert_float_eq_tol(Vec3_Length(lift), 1.f, 1e-5f);
+  ck_assert_float_eq_tol(Vec3_Dot(lift, level), 0.f, 1e-5f);
+  ck_assert_float_eq_tol(lift.z, 1.f, 1e-5f);
+  ck_assert_float_eq_tol(fade, 1.f, 1e-5f);
+
+  // along the up axis exactly, and with the noise of a float's last places: up, and no lift
+  const Vec3 along[] = {
+    Vec3_Up(),
+    MakeVec3(1e-8f, -1e-8f, 1.f),
+    MakeVec3(0.f, 3e-8f, -1.f),
+  };
+
+  for (size_t i = 0; i < lengthof(along); i++) {
+    lift = Pm_LiftDirection(up, Vec3_Normalize(along[i]), &fade);
+    ck_assert_float_eq_tol(lift.z, 1.f, 1e-5f);
+    ck_assert_float_eq_tol(Vec3_Length(lift), 1.f, 1e-5f);
+    ck_assert_float_lt(fade, 1e-3f);
+  }
+
+  // coming to lie along it, the lift fades smoothly and monotonically
+  float previous = 0.f;
+  for (float angle = 0.f; angle <= 10.f; angle += .5f) {
+    const Vec3 dir = MakeVec3(sinf(Radians(angle)), 0.f, cosf(Radians(angle)));
+    Pm_LiftDirection(up, dir, &fade);
+    ck_assert_float_ge(fade, previous);
+    previous = fade;
+  }
+  ck_assert_float_eq_tol(previous, 1.f, 1e-5f);
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddFlightTests(TCase *tcase) {
@@ -619,4 +662,5 @@ void Test_AddFlightTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_ElevatorShotAway);
   tcase_add_test(tcase, check_Aces_FrameRateIndependent);
   tcase_add_test(tcase, check_Aces_Deterministic);
+  tcase_add_test(tcase, check_Aces_LiftDirection);
 }

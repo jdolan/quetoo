@@ -45,6 +45,19 @@
 /**
  * @see bg_flight.h
  */
+Vec3 Pm_LiftDirection(const Vec3 up, const Vec3 dir, float *fade) {
+
+  float length;
+  const Vec3 lift = Vec3_NormalizeLength(Vec3_Subtract(up, Vec3_Scale(dir, Vec3_Dot(up, dir))), &length);
+
+  *fade = Clampf01(length / PM_LIFT_FADE);
+
+  return length > FLT_EPSILON ? lift : up;
+}
+
+/**
+ * @see bg_flight.h
+ */
 void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds) {
   Pm_ProjectileMoveInAir(origin, velocity, drag, seconds, Vec3_Zero());
 }

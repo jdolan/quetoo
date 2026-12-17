@@ -1337,10 +1337,14 @@ static void Pm_FlightStep(void) {
   Vec3 liftDir = up;
   float lifted = 0.f, liftCoefficient = 0.f;
   if (speed > 1.f) {
-    const float lift = Pm_LiftCoefficient(a, grounded ? Clampf(alpha, -PM_LIFT_PEAK * a->stallAngle, PM_LIFT_PEAK * a->stallAngle) : alpha, flaps);
+
+    // flying along its up axis, as in a flat spin, the wing has no direction to lift in
+    float liftFade;
+    liftDir = Pm_LiftDirection(up, dir, &liftFade);
+
+    const float lift = liftFade * Pm_LiftCoefficient(a, grounded ? Clampf(alpha, -PM_LIFT_PEAK * a->stallAngle, PM_LIFT_PEAK * a->stallAngle) : alpha, flaps);
     liftCoefficient = lift;
 
-    liftDir = Vec3_Normalize(Vec3_Subtract(up, Vec3_Scale(dir, Vec3_Dot(up, dir))));
     force = Vec3_Fmaf(force, pressure * liftArea * lift, liftDir);
     lifted = pressure * liftArea * lift * liftDir.z;
 

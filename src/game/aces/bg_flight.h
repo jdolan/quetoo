@@ -923,6 +923,23 @@ bool Pm_EngineCatches(const PMoveAircraft *aircraft, const PMoveControls *contro
 float Pm_EngineOutput(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude, float condition);
 
 /**
+ * @brief The part of the up axis that lies across the flight path, below which the wing's lift
+ * fades out: about six degrees of the path from the up axis.
+ */
+#define PM_LIFT_FADE .1f
+
+/**
+ * @brief The direction of the wing's lift: the aircraft's up axis, less its part along the flight
+ * path `dir`, normalised. When the path lies along the up axis, as in a flat spin, there is no such
+ * direction, and what float noise leaves there points anywhere; it is `up`, then, and `fade` falls
+ * to zero as the part that is left shrinks below PM_LIFT_FADE, so that the lift goes with it.
+ * @param up The aircraft's up axis.
+ * @param dir The flight path, a unit vector.
+ * @param fade Receives the share of the lift that is kept, from 0 to 1.
+ */
+Vec3 Pm_LiftDirection(const Vec3 up, const Vec3 dir, float *fade);
+
+/**
  * @brief Moves a projectile for the time, in seconds: it falls, and the air slows it by its drag,
  * per metre it flies. The game and the client game move each bullet alike, so that one strikes
  * where the other draws it.
