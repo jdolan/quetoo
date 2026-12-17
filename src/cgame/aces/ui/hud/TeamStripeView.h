@@ -33,7 +33,7 @@ typedef struct TeamStripeViewInterface TeamStripeViewInterface;
 
 /**
  * @brief A stripe along the foot of a team's score card, in the friendly color for the player's own
- * team and the enemy's for the other, as Cg_SideColor resolves it. Its size and its place are the
+ * team and the enemy's for the other, as Cg_TeamColor resolves it. Its size and its place are the
  * stylesheet's. Configured in JSON by `team`, from 1, or 0, the default, for the team of the player in
  * view. Hidden when that team does not play, or for a spectator, who flies for neither.
  * @extends View
@@ -60,7 +60,7 @@ struct TeamStripeView {
   /**
    * @brief The colors of friend and foe, from the stylesheet, and the stripe's.
    */
-  CGameSideColors sides;
+  CGameTeamColors teamColors;
   SDL_Color color;
 };
 

@@ -30,7 +30,7 @@
 /**
  * @file
  * @brief The respawn menu: a pilot joining, or dead, chooses on the chart where to spawn, which in team
- * play chooses their side, and then their aircraft, its livery and its loadout.
+ * play chooses their team, and then their aircraft, its livery and its loadout.
  */
 
 typedef struct RespawnViewController RespawnViewController;
@@ -65,7 +65,7 @@ struct RespawnViewController {
   Label *status;
 
   /**
-   * @brief The aircraft the pilot's side flew, whose liveries the pilot is offered.
+   * @brief The aircraft the pilot's team flew, whose liveries the pilot is offered.
    */
   Select *aircraft;
 

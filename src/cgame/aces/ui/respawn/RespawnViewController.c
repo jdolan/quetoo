@@ -58,8 +58,8 @@ static const char *fuels[] = { "25", "50", "75", "100" };
 static char bombCounts[MAX_RESPAWN_BOMBS + 1][8];
 
 /**
- * @brief The aircraft, by its livery's skin, that the pilot last chose for each side, by its team, the
- * first for none, which the menu offers again as they choose that side again.
+ * @brief The aircraft, by its livery's skin, that the pilot last chose for each team, by its slot, the
+ * first for none, which the menu offers again as they choose that team again.
  */
 static char chosenSkins[MAX_TEAMS + 1][MAX_QPATH];
 
@@ -71,7 +71,7 @@ static char chosenLiveries[MAX_RESPAWN_AIRCRAFT][MAX_QPATH];
 
 /**
  * @return The team the `team` setting names, as the server finds it, by its name, which outside team
- * play is none; and whether a side is chosen, which outside team play it need not be.
+ * play is none; and whether a team is chosen, which outside team play it need not be.
  */
 static int32_t requestedTeam(const char *name, bool *chosen) {
 
@@ -251,8 +251,8 @@ static int compareTitles(const void *a, const void *b) {
 }
 
 /**
- * @brief Offers the aircraft the side flew that the place keeps, by their titles, each by its index.
- * Until a side is chosen, none; outside team play, with no place chosen, every one.
+ * @brief Offers the aircraft the team flew that the place keeps, by their titles, each by its index.
+ * Until a team is chosen, none; outside team play, with no place chosen, every one.
  */
 static void reloadAircraft(RespawnViewController *self, int32_t team, bool chosen, const CGameSpawnPlace *place) {
 
@@ -309,7 +309,7 @@ static Option *aircraftOfSkin(const Select *select, const char *skin) {
 
 /**
  * @brief Selects the first Option where the variable's value is not offered, as an aircraft of the
- * other side's, which the server would replace with the first the pilot may fly anyway.
+ * other team's, which the server would replace with the first the pilot may fly anyway.
  */
 static void selectOffered(Select *select) {
 
@@ -323,7 +323,7 @@ static void selectOffered(Select *select) {
 
 /**
  * @brief Selects the Option whose value is the one given, if the variable's value is not offered, as
- * the aircraft the pilot last chose for a side, when they choose it again.
+ * the aircraft the pilot last chose for a team, when they choose it again.
  */
 static void selectChosen(Select *select, const char *value) {
 
@@ -342,7 +342,7 @@ static void selectChosen(Select *select, const char *value) {
 }
 
 /**
- * @brief Remembers the Option selected, as the one the pilot chose for the side.
+ * @brief Remembers the Option selected, as the one the pilot chose for the team.
  */
 static void rememberChosen(const Select *select, char *chosen) {
 
@@ -353,7 +353,7 @@ static void rememberChosen(const Select *select, char *chosen) {
 }
 
 /**
- * @return The slot of the side the `team` setting names, in which its choices are remembered.
+ * @return The slot of the team the `team` setting names, in which its choices are remembered.
  */
 static int32_t chosenSlot(void) {
 
@@ -364,7 +364,7 @@ static int32_t chosenSlot(void) {
 /**
  * @brief Offers the liveries of the aircraft, by their names, each by the skin that sets it: the
  * pilot's own, if their skin is of this aircraft, or else the one they last chose of it, or else the
- * default. The preview shows the one selected, which is remembered for the side. With no aircraft,
+ * default. The preview shows the one selected, which is remembered for the team. With no aircraft,
  * none.
  */
 static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_t slot) {
@@ -461,9 +461,9 @@ static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
 }
 
 /**
- * @brief Offers the aircraft of the side the `team` setting names that the place the `spawn` setting
+ * @brief Offers the aircraft of the team the `team` setting names that the place the `spawn` setting
  * names keeps: the one of the pilot's skin, if it is offered, or else the one they last chose for the
- * side, or else the first. The aircraft chosen offers its liveries.
+ * team, or else the first. The aircraft chosen offers its liveries.
  */
 static void reloadForTeam(RespawnViewController *self, const char *name) {
 
@@ -476,8 +476,8 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
 
   reloadAircraft(self, team, chosen, Cg_ChosenSpawnPlace());
 
-  // the aircraft of the pilot's skin, or the side's last choice, as the pilot's skin may be of the
-  // other side's, with its liveries
+  // the aircraft of the pilot's skin, or the team's last choice, as the pilot's skin may be of the
+  // other team's, with its liveries
   Option *option = aircraftOfSkin(self->aircraft, cgi.GetCvar("skin")->string);
   if (!option) {
     option = aircraftOfSkin(self->aircraft, chosenSkins[slot]);
@@ -508,7 +508,7 @@ static void didSelectAircraft(Select *select, Option *option) {
 }
 
 /**
- * @brief SelectDelegate for the livery, which is remembered for the side, and for the aircraft, and
+ * @brief SelectDelegate for the livery, which is remembered for the team, and for the aircraft, and
  * previewed.
  */
 static void didSelectLivery(Select *select, Option *option) {
@@ -632,8 +632,8 @@ static void viewWillAppear(ViewController *self) {
  */
 static void update(RespawnViewController *self) {
 
-  // the aircraft of the side the pilot asks for that the place they choose keeps, which change as they
-  // choose another place, of either side's
+  // the aircraft of the team the pilot asks for that the place they choose keeps, which change as they
+  // choose another place, of either team's
   const char *team = cgi.GetCvar("team")->string;
   if (Str_Compare(team, self->offeredTeam) || Str_Compare(cgi.GetCvar("spawn")->string, self->offeredSpawn)) {
     reloadForTeam(self, team);

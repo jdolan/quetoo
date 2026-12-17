@@ -53,7 +53,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_module.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_windsock.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_view.c" />
-    <ClCompile Include="..\src\cgame\aces\cg_aces_side.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_team.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_scenery.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_entity.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_engine.c" />

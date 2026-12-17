@@ -135,10 +135,10 @@ typedef enum {
 
 /**
  * @brief The aerodromes, MAX_AERODROMES wide, each an info string: its `name`, which the `spawn`
- * setting chooses it by; its `team`, the id of the side whose it is, or `TEAM_NONE`; `air`, 1 for
+ * setting chooses it by; its `team`, the id of the team whose it is, or `TEAM_NONE`; `air`, 1 for
  * one aloft, whose pilots start in the air; its `entity`, the number of the brush entity that bounds
  * it; its `spawns`, the number of its spawn points; and its `aircraft`, the names of those it keeps,
- * separated by spaces, which with none is every aircraft of its side's.
+ * separated by spaces, which with none is every aircraft of its team's.
  */
 #define CS_AERODROMES (CS_WIND + 1)
 
@@ -1091,7 +1091,7 @@ typedef struct {
   int32_t fragLimit;
 
   /**
-   * @brief Score limit; game ends when a side, or a pilot in a free-for-all, reaches this. Aces
+   * @brief Score limit; game ends when a team, or a pilot in a free-for-all, reaches this. Aces
    * plays for points rather than frags.
    */
   int32_t scoreLimit;

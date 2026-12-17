@@ -118,7 +118,7 @@ static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], dustTimes[
 
 /**
  * @brief A flare's light, in metres, and the interval at which it leaves its smoke. It burns in the
- * colour of its pilot, or their side's in team play, as every effect a player owns does; else this
+ * colour of its pilot, or their team's in team play, as every effect a player owns does; else this
  * red, a Very light's.
  */
 #define CG_FLARE_RADIUS 60.f
@@ -295,7 +295,7 @@ void Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 impact) {
 
 /**
  * @brief Presents a signal flare: a light, burning, that trails white smoke, in its pilot's own color,
- * or red. Not their team's: a side has no color in aces.
+ * or red. Not their team's: a team has no color of its own in aces.
  */
 static void Cg_AddFlare(ClientEntity *ent) {
 

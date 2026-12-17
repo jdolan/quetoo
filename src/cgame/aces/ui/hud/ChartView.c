@@ -305,7 +305,7 @@ static void applyStyle(View *self, const Style *style) {
 
   super(View, self, applyStyle, style);
 
-  Cg_BindSideColors(self, style, &((ChartView *) self)->sides);
+  Cg_BindTeamColors(self, style, &((ChartView *) self)->teamColors);
 }
 
 /**
@@ -462,15 +462,15 @@ static void render(View *self, Renderer *renderer) {
     }
 
     SDL_Color color = white;
-    if (!marker->self && !Cg_SideColor(marker->team, &this->sides, &color) && marker->hostile) {
-      color = this->sides.enemy;
+    if (!marker->self && !Cg_TeamColor(marker->team, &this->teamColors, &color) && marker->hostile) {
+      color = this->teamColors.enemy;
     }
 
     switch (marker->kind) {
       case CG_MARKER_PLACE: {
         const CGameSpawnPlace *spawn = offers ? aerodrome(marker->name) : NULL;
         if (marker->team || spawn) {
-          // an aerodrome, with its side's mark, and its name beneath
+          // an aerodrome, with its team's mark, and its name beneath
           const bool entente = spawn ? spawn->team == TEAM_RED : marker->team == &cgameState.teams[0];
           ImageView *icon = nextIcon(this, entente ? "pics/chart/roundel" : "pics/chart/cross", "mark", &white, 0.f);
           if (icon) {
@@ -513,7 +513,7 @@ static void render(View *self, Renderer *renderer) {
     }
   }
 
-  // the sides' aerodromes aloft, each a vic of aircraft in the color of friend or foe, and labelled
+  // the teams' aerodromes aloft, each a vic of aircraft in the color of friend or foe, and labelled
   if (offers) {
     int32_t numPlaces;
     const CGameSpawnPlace *places = Cg_SpawnPlaces(&numPlaces);
@@ -534,7 +534,7 @@ static void render(View *self, Renderer *renderer) {
       SDL_Color color = white;
       for (int32_t t = 0; t < cgameState.numTeams; t++) {
         if (cgameState.teams[t].id == place->team) {
-          Cg_SideColor(&cgameState.teams[t], &this->sides, &color);
+          Cg_TeamColor(&cgameState.teams[t], &this->teamColors, &color);
         }
       }
 

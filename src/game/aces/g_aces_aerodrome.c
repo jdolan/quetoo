@@ -70,7 +70,7 @@ int32_t gameNumAerodromes;
 
 /**
  * @return True if the client may fly the aircraft from the aerodrome: in team play, only one their own
- * side flew, and only one the aerodrome keeps.
+ * team flew, and only one the aerodrome keeps.
  */
 static bool G_AircraftAllowed(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index) {
 
@@ -132,7 +132,7 @@ int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome) {
 
 /**
  * @return True if the client may spawn at the aerodrome: it has spawn points, and in team play, it is
- * their side's, or of no side's.
+ * their team's, or of no team's.
  */
 static bool G_AerodromeOpen(const GameClient *cl, const GameAerodrome *aerodrome) {
 
@@ -272,12 +272,12 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
 }
 
 /*QUAKED func_aerodrome (0 .5 0) ?
- An aerodrome, where pilots spawn: a field that its side's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no side, and every side's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers', and only their own side's pilots spawn at them. Give its brush a trigger material, which draws nothing: the aerodrome is sent to every client, which finds the field, or the place aloft, by its brush.
+ An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers', and only their own team's pilots spawn at them. Give its brush a trigger material, which draws nothing: the aerodrome is sent to every client, which finds the field, or the place aloft, by its brush.
 
  -------- Keys --------
  name : Its name, unique in the level, which the chart labels it and the spawn setting chooses it by, e.g. "Bertangles".
  targetname : The name its spawn points target it by.
- aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its side flew. With none, it keeps every aircraft of its side's.
+ aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. With none, it keeps every aircraft of its team's.
 */
 void G_func_aerodrome(GameEntity *ent) {
 
@@ -312,7 +312,7 @@ void G_func_aerodrome(GameEntity *ent) {
   aerodrome->air = !(gi.BoxContents(ent->absBounds) & CONTENTS_MASK_SOLID);
   Str_Copy(aerodrome->name, name, sizeof(aerodrome->name));
 
-  // the aircraft it keeps: each one named that its side flew, and none of the other side's
+  // the aircraft it keeps: each one named that its team flew, and none of the other team's
   char names[MAX_STRING_CHARS];
   Str_Copy(names, gi.EntityValue(ent->def, "aircraft")->string, sizeof(names));
 
@@ -329,7 +329,7 @@ void G_func_aerodrome(GameEntity *ent) {
     if (index < 0) {
       G_Warn("%s keeps %s, which is no aircraft\n", etos(ent), token);
     } else if (!Pm_AircraftAllowed(index, aerodrome->team ? aerodrome->team->id : TEAM_NONE)) {
-      G_Warn("%s keeps %s, which the other side flew\n", etos(ent), token);
+      G_Warn("%s keeps %s, which the other team flew\n", etos(ent), token);
     } else if (Str_Length(aerodrome->aircraft) + Str_Length(token) + 1 >= sizeof(aerodrome->aircraft)) {
       G_Warn("%s keeps too many aircraft to name: %s is not kept\n", etos(ent), token);
     } else {
@@ -342,7 +342,7 @@ void G_func_aerodrome(GameEntity *ent) {
 }
 
 /*QUAKED info_aircraft_spawn (0 .5 1) (-16 -16 -24) (16 16 32)
- Aces: a spawn point, where an aircraft starts: on a field, at rest, facing down it, or aloft, flying the way it faces. It targets the func_aerodrome it belongs to, whose side, aircraft and name it takes; one that targets none is dropped.
+ Aces: a spawn point, where an aircraft starts: on a field, at rest, facing down it, or aloft, flying the way it faces. It targets the func_aerodrome it belongs to, whose team, aircraft and name it takes; one that targets none is dropped.
 
  -------- Keys --------
  target : The targetname of its func_aerodrome.

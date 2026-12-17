@@ -654,7 +654,7 @@ static const PMoveGun *Pm_LoadGun(PMoveReader *reader, const PMoveFiles *files, 
 #pragma mark - Aircraft
 
 /**
- * @brief The sides, in `PMoveFaction`'s order, from `PM_FACTION_ENTENTE`.
+ * @brief The teams, in `PMoveFaction`'s order, from `PM_FACTION_ENTENTE`.
  */
 static const char *const factionNames[] = { "entente", "central" };
 

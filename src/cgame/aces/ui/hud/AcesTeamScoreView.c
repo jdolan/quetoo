@@ -57,7 +57,7 @@ static View *init(View *self) {
 
 /**
  * @see TeamScoreView::colorForTeam(const TeamScoreView *, const CGameTeamInfo *, SDL_Color *)
- * @details The side is told by the stripe, and the score's color is the stylesheet's.
+ * @details The team is told by the stripe, and the score's color is the stylesheet's.
  */
 static bool colorForTeam(const TeamScoreView *self, const CGameTeamInfo *team, SDL_Color *color) {
   return false;

@@ -225,7 +225,7 @@ typedef struct {
 extern GameAcesHooks gamePrevious;
 
 /**
- * @brief An aerodrome, a `func_aerodrome`: a field its side's aircraft take off from, which its brush
+ * @brief An aerodrome, a `func_aerodrome`: a field its team's aircraft take off from, which its brush
  * bounds, or one aloft, which bounds nothing solid, where they start in the air. A pilot chooses it by
  * its name, by their `spawn` setting, and flies one of the aircraft it keeps, from one of the spawn
  * points that target it.
@@ -234,7 +234,7 @@ typedef struct {
   GameEntity *entity;
 
   /**
-   * @brief The side whose it is, by its class, or NULL for one of no side's, which every side's
+   * @brief The team whose it is, by its class, or NULL for one of no team's, which every team's
    * pilots may spawn at.
    */
   const GameTeam *team;
@@ -247,7 +247,7 @@ typedef struct {
   char name[MAX_QPATH];
 
   /**
-   * @brief The names of the aircraft it keeps, separated by spaces, or empty for all of its side's.
+   * @brief The names of the aircraft it keeps, separated by spaces, or empty for all of its team's.
    */
   char aircraft[MAX_INFO_STRING_VALUE];
 
@@ -273,7 +273,7 @@ typedef enum {
 } GameBalloonState;
 
 /**
- * @brief A balloon's own state, which the entity has no room for: its side, where its winch is and
+ * @brief A balloon's own state, which the entity has no room for: its team, where its winch is and
  * where it hangs, how it is turned, and the harm each client has done it, for the credit.
  */
 typedef struct {
@@ -317,7 +317,7 @@ int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome);
 /**
  * @return The aerodrome the client spawns at: the one their `spawn` setting names, if it is open to
  * them; or else one that is, at random, for a bot, which chooses none, or a pilot whose choice is not
- * open to them, as one of the other side's. NULL for a level with none open to them.
+ * open to them, as one of the other team's. NULL for a level with none open to them.
  */
 const GameAerodrome *G_SpawnAerodrome(const GameClient *cl);
 
@@ -336,7 +336,7 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
  * @brief Resolves each spawn point to the aerodrome that it targets, which one that targets none is
  * dropped, and publishes the aerodromes in `CS_AERODROMES`. Common Quetoo finds a team's spawn points,
  * and counts the teams, by their class, so each takes its aerodrome team's spawn class, or for an
- * aerodrome of no side's, `info_player_team_any`'s.
+ * aerodrome of no team's, `info_player_team_any`'s.
  */
 void G_InitAerodromes(void);
 
@@ -391,7 +391,7 @@ void G_LoadAircraft(void);
 /**
  * @brief A pilot is published as the aircraft they fly, which they chose as they spawned, rather
  * than the one they ask for: a skin they choose in the air waits for their next spawn, and one of
- * the other side's aircraft is not theirs to fly. Their own livery of it, if they asked for one of
+ * the other team's aircraft is not theirs to fly. Their own livery of it, if they asked for one of
  * it, or else its default. A client game that has no such livery draws the default.
  */
 void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *skin, size_t size);
@@ -513,7 +513,7 @@ void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg);
 void G_Balloon_Think(GameEntity *ent);
 
 /**
- * @brief A kite balloon of the team's, or of no side's, as its entity spawns. Its QUAKED comment describes it.
+ * @brief A kite balloon of the team's, or of no team's, as its entity spawns. Its QUAKED comment describes it.
  */
 void G_misc_balloon(GameEntity *ent, const GameTeam *team);
 
@@ -569,7 +569,7 @@ Vec3 G_WindAt(const Vec3 point);
 bool G_CheckCvars_Aces(void);
 
 /**
- * @brief Plays for points rather than frags, and so does not defer to previous. The first side to
+ * @brief Plays for points rather than frags, and so does not defer to previous. The first team to
  * reach the limit wins, and in a free-for-all the first pilot. The intermission announces the
  * winner, as it does for any other limit.
  */
@@ -633,21 +633,21 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod);
 void G_ClientWillDisconnect_Aces(GameClient *cl);
 
 /**
- * @return True for a bot, which joins the smaller side; a player chooses their side in the respawn
+ * @return True for a bot, which joins the smaller team; a player chooses their team in the respawn
  * menu, by their `team`.
  */
 bool G_AutoJoin_Aces(const GameClient *cl);
 
 /**
- * @brief A pilot who asks for another side, by their `team`, joins it as they next spawn, from the
- * respawn menu, with the aircraft they choose there. Changing sides in the air would leave them
- * flying the other side's aircraft.
+ * @brief A pilot who asks for another team, by their `team`, joins it as they next spawn, from the
+ * respawn menu, with the aircraft they choose there. Changing teams in the air would leave them
+ * flying the other team's aircraft.
  */
 void G_ClientRequestTeam_Aces(GameClient *cl);
 
 /**
- * @brief Answers `respawn`, which the respawn menu sends, with the side, the aircraft and the spawn
- * the pilot chose by their user info: a spectator joins their side and spawns, and a dead pilot
+ * @brief Answers `respawn`, which the respawn menu sends, with the team, the aircraft and the spawn
+ * the pilot chose by their user info: a spectator joins their team and spawns, and a dead pilot
  * flies again as soon as their respawn delay allows, as though they had pressed fire then.
  */
 bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd);

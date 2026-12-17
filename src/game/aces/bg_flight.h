@@ -247,7 +247,7 @@ typedef enum {
 } PMoveEngineType;
 
 /**
- * @brief The sides of the war, which fly their own aircraft: the Entente for team 1, and the
+ * @brief The teams of the war, which fly their own aircraft: the Entente for team 1, and the
  * Central Powers for team 2.
  */
 typedef enum {
@@ -463,7 +463,7 @@ typedef struct {
   char title[MAX_QPATH];
 
   /**
-   * @brief The side that flew it, which alone may fly it in team play.
+   * @brief The team that flew it, which alone may fly it in team play.
    */
   PMoveFaction faction;
 
@@ -730,7 +730,7 @@ int32_t Pm_AircraftIndex(const char *name);
 int32_t Pm_NumAircraft(void);
 
 /**
- * @return True if a pilot of the team may fly the aircraft: in team play, only one their own side
+ * @return True if a pilot of the team may fly the aircraft: in team play, only one their own team
  * flew, the Entente for the first team and the Central Powers for the second. Outside team play,
  * `team` is `TEAM_NONE`.
  */

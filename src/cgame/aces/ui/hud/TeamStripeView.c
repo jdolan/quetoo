@@ -44,7 +44,7 @@ static void applyStyle(View *self, const Style *style) {
 
   super(View, self, applyStyle, style);
 
-  Cg_BindSideColors(self, style, &((TeamStripeView *) self)->sides);
+  Cg_BindTeamColors(self, style, &((TeamStripeView *) self)->teamColors);
 }
 
 static void render(View *self, Renderer *renderer) {
@@ -74,7 +74,7 @@ static void updateBindings(View *self, ident data) {
   const int32_t index = this->team ? this->team - 1 : ((const ClientFrame *) data)->ps.stats[STAT_TEAM];
   const bool plays = index >= 0 && index < cgameState.numTeams;
 
-  const bool shown = plays && Cg_SideColor(&cgameState.teams[index], &this->sides, &this->color);
+  const bool shown = plays && Cg_TeamColor(&cgameState.teams[index], &this->teamColors, &this->color);
 
   $(self, setVisibility, shown ? ViewVisibilityVisible : ViewVisibilityHidden);
 }

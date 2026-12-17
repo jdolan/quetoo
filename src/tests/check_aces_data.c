@@ -25,7 +25,7 @@
 
 /**
  * @file
- * @brief Aircraft data tests: each aircraft's model, side and aerodrome in the roster, the parts
+ * @brief Aircraft data tests: each aircraft's model, team and aerodrome in the roster, the parts
  * that its model ships with, and the entity data that tells the other clients how it flies.
  */
 
@@ -322,7 +322,7 @@ START_TEST(check_Aces_AircraftModel) {
 } END_TEST
 
 /**
- * @brief In team play each side flies its own aircraft, and every aircraft has a side and a title.
+ * @brief In team play each team flies its own aircraft, and every aircraft has a team and a title.
  */
 START_TEST(check_Aces_AircraftAllowed) {
 
@@ -345,7 +345,7 @@ START_TEST(check_Aces_AircraftAllowed) {
     const PMoveAircraft *a = Pm_Aircraft(i);
     ck_assert_msg(*a->title, "%s has no title", a->name);
     ck_assert_msg(Pm_AircraftAllowed(i, TEAM_RED) != Pm_AircraftAllowed(i, TEAM_BLUE),
-                  "%s flies for neither side, or both", a->name);
+                  "%s flies for neither team, or both", a->name);
   }
 } END_TEST
 

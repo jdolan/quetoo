@@ -34,8 +34,8 @@
 static const RenderModel *balloonModel, *chuteModel;
 
 /**
- * @brief The balloons' liveries, by the side the game tells by a balloon's animation: the Entente's
- * roundel at 1 and the Central Powers' cross at 2, both skins of the envelope. Side 0, which is neither's,
+ * @brief The balloons' liveries, by the team the game tells by a balloon's animation: the Entente's
+ * roundel at 1 and the Central Powers' cross at 2, both skins of the envelope. Team 0, which is neither's,
  * has none, and is the envelope as it is modelled.
  */
 static CGameModelSkin balloonSkins[3];

@@ -20,9 +20,9 @@
 }
 
 /*
- * Friend or foe. A side has no color of its own in aces, where each is known by its aircraft: the HUD
- * draws whatever is of the player's side in the friendly color, and of the other in the enemy's, as
- * the views that tell them apart bind them. A spectator, of neither side, sees neither.
+ * Friend or foe. A team has no color of its own in aces, where each is known by its aircraft: the HUD
+ * draws whatever is of the player's team in the friendly color, and of the other in the enemy's, as
+ * the views that tell them apart bind them. A spectator, of neither team, sees neither.
  */
 #hud MarkersView,
 #hud TeamStripeView,
@@ -370,7 +370,7 @@
  * it is seen; the prefix marks the attribute as aces' own, which MarkersView binds, not ObjectivelyMVC's.
  * Off the screen, it stands at its edge, within this padding: below the score cards and above the
  * instrument panel. Each is a card, like the HUD's, so that the color of friend or foe reads against
- * the sky; a thing of no side's, such as a landmark, is white.
+ * the sky; a thing of no team's, such as a landmark, is white.
  */
 #hud #markers {
   autoresizing-mask: fill;

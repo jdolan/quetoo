@@ -35,7 +35,7 @@ typedef struct ChartViewInterface ChartViewInterface;
 
 /**
  * @brief The chart: the level's, `maps/<map>-chart.jpg`, which `terrainfu chart` draws, and on it
- * the level's places, named, its aerodromes with their sides' marks, and its balloons and its aircraft,
+ * the level's places, named, its aerodromes with their teams' marks, and its balloons and its aircraft,
  * the player's own in white and the rest in the colors of friend or foe, each aircraft turned to its
  * heading. Its labels and its icons are drawn at their own size, which its stylesheet sets, so that they
  * read at any zoom. Other aircraft and the balloons are shown only where the server allows the markers.
@@ -46,8 +46,8 @@ typedef struct ChartViewInterface ChartViewInterface;
  * has no chart, or the server forbids it.
  *
  * On the spawn menu, configured in JSON as `fullscreen`, it fills its bounds, and the pointer drags it and
- * its wheel zooms it. In team play, it offers the places to spawn at, the sides' aerodromes, on the ground
- * and aloft, which the pointer chooses, and which choose the pilot's side. Where the level has
+ * its wheel zooms it. In team play, it offers the places to spawn at, the teams' aerodromes, on the ground
+ * and aloft, which the pointer chooses, and which choose the pilot's team. Where the level has
  * no chart, or the server forbids it, it is a blank sheet, of the level's extent, on which the places to
  * spawn at stand alone.
  * @extends View
@@ -115,7 +115,7 @@ struct ChartView {
   /**
    * @brief The colors of friend and foe, from the stylesheet.
    */
-  CGameSideColors sides;
+  CGameTeamColors teamColors;
 };
 
 /**

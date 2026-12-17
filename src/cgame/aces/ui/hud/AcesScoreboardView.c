@@ -110,7 +110,7 @@ static void addScore(StackView *column, const GameScore *score) {
 }
 
 /**
- * @brief Adds a side's table to the board: its heading, of its name and its points, the line of
+ * @brief Adds a team's table to the board: its heading, of its name and its points, the line of
  * captions, and a line for each of its pilots, in the order of their points. Without teams, the table
  * is of everyone, and has no heading.
  */
@@ -128,16 +128,16 @@ static void addTable(ScoreboardView *self, const GameScore *scores, size_t count
     const GameScore *teamScores = Cg_TeamScores(&numTeams);
     assert(team <= (int32_t) numTeams);
 
-    Text *side = $(alloc(Text), initWithText, cgameState.teams[team - 1].name, NULL);
+    Text *name = $(alloc(Text), initWithText, cgameState.teams[team - 1].name, NULL);
     Text *total = $(alloc(Text), initWithText, va("%d", teamScores[team - 1].score), NULL);
-    assert(side && total);
+    assert(name && total);
 
-    $((View *) side, addClassName, "side");
+    $((View *) name, addClassName, "team");
     $((View *) total, addClassName, "total");
 
-    $((View *) heading, addSubview, (View *) side);
+    $((View *) heading, addSubview, (View *) name);
     $((View *) heading, addSubview, (View *) total);
-    release(side);
+    release(name);
     release(total);
 
     $((View *) column, addSubview, (View *) heading);

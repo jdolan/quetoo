@@ -557,7 +557,7 @@ void Cg_LoadWindsocks(void);
 void Cg_AddWindsocks(void);
 
 /*
- * Friend and foe, cg_aces_side.c.
+ * Friend and foe, cg_aces_team.c.
  */
 
 /**
@@ -566,21 +566,21 @@ void Cg_AddWindsocks(void);
  */
 typedef struct {
   SDL_Color friendly, enemy;
-} CGameSideColors;
+} CGameTeamColors;
 
 /**
  * @brief Binds the colors of friend and foe from the view's style.
  */
-void Cg_BindSideColors(View *view, const Style *style, CGameSideColors *sides);
+void Cg_BindTeamColors(View *view, const Style *style, CGameTeamColors *colors);
 
 /**
  * @brief Resolves the color of a team as the player in view sees it: their own team's is the friendly
- * color, and any other's the enemy's, as a pilot tells friend from foe, whichever side they fly for. A
- * team has no color of its own in aces, where each side is known by its aircraft: so a spectator, who
+ * color, and any other's the enemy's, as a pilot tells friend from foe, whichever team they fly for. A
+ * team has no color of its own in aces, where each is known by its aircraft: so a spectator, who
  * flies for neither, sees none.
  * @return True with the color, or false for no team, or for a viewer of no team.
  */
-bool Cg_SideColor(const CGameTeamInfo *team, const CGameSideColors *sides, SDL_Color *color);
+bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_Color *color);
 
 /*
  * The places to spawn at, ui/respawn/RespawnViewController.c.
@@ -608,7 +608,7 @@ typedef struct {
   Vec3 center;
 
   /**
-   * @brief The team whose place it is, or `TEAM_NONE` for one of no side's.
+   * @brief The team whose place it is, or `TEAM_NONE` for one of no team's.
    */
   int32_t team;
 
@@ -623,7 +623,7 @@ typedef struct {
   int32_t spawns;
 
   /**
-   * @brief The names of the aircraft it keeps, separated by spaces, or empty for all of its side's.
+   * @brief The names of the aircraft it keeps, separated by spaces, or empty for all of its team's.
    */
   char aircraft[MAX_INFO_STRING_VALUE];
 } CGameSpawnPlace;
@@ -641,13 +641,13 @@ void Cg_SpawnPlacesChanged(void);
 
 /**
  * @return The place the pilot has chosen to spawn at, by their `spawn` setting, if it has spawn points
- * and is of the side their `team` setting names, or of none; or `NULL`.
+ * and is of the team their `team` setting names, or of none; or `NULL`.
  */
 const CGameSpawnPlace *Cg_ChosenSpawnPlace(void);
 
 /**
- * @brief Chooses to spawn at the place, by the `spawn` setting; and to fly for its side, by the `team`
- * setting, if that names another, which the server honours as it would any change of side.
+ * @brief Chooses to spawn at the place, by the `spawn` setting; and to fly for its team, by the `team`
+ * setting, if that names another, which the server honours as it would any change of team.
  */
 void Cg_ChooseSpawnPlace(const CGameSpawnPlace *place);
 

@@ -94,7 +94,7 @@ static struct {
 #define CG_RESPAWN_MENU_DELAY 1500
 
 /**
- * @brief Opens the respawn menu as the pilot joins, as a spectator who has not chosen their side,
+ * @brief Opens the respawn menu as the pilot joins, as a spectator who has not chosen their team,
  * or a moment after they die; counts down in it while it is up; and closes it once they fly. It
  * takes the keys from the game the first time it may: at once, or as the console that had them
  * closes. Once seen, Escape hides it, as any menu, and brings it back. They may leave it for the
@@ -427,7 +427,7 @@ void Cg_Module_Init(void) {
 
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
-  cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your side: a field, to start on it, or one aloft, to start in the air. none until you choose.");
+  cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air. none until you choose.");
   cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
 

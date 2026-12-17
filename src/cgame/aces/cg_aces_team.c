@@ -30,11 +30,11 @@
 /**
  * @see cg_aces.h
  */
-void Cg_BindSideColors(View *view, const Style *style, CGameSideColors *sides) {
+void Cg_BindTeamColors(View *view, const Style *style, CGameTeamColors *colors) {
 
   const Inlet inlets[] = MakeInlets(
-    MakeInlet("x-aces-friendly-color", InletTypeColor, &sides->friendly, NULL),
-    MakeInlet("x-aces-enemy-color", InletTypeColor, &sides->enemy, NULL)
+    MakeInlet("x-aces-friendly-color", InletTypeColor, &colors->friendly, NULL),
+    MakeInlet("x-aces-enemy-color", InletTypeColor, &colors->enemy, NULL)
   );
 
   $(view, bind, inlets, style->attributes);
@@ -43,13 +43,13 @@ void Cg_BindSideColors(View *view, const Style *style, CGameSideColors *sides) {
 /**
  * @see cg_aces.h
  */
-bool Cg_SideColor(const CGameTeamInfo *team, const CGameSideColors *sides, SDL_Color *color) {
+bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_Color *color) {
 
   const int32_t index = cgi.client->frame.ps.stats[STAT_TEAM];
   if (!team || index < 0 || index >= cgameState.numTeams) {
     return false;
   }
 
-  *color = team == &cgameState.teams[index] ? sides->friendly : sides->enemy;
+  *color = team == &cgameState.teams[index] ? colors->friendly : colors->enemy;
   return true;
 }

@@ -82,7 +82,7 @@ cgame_la_SOURCES = \
 	cg_aces_engine.c \
 	cg_aces_entity.c \
 	cg_aces_scenery.c \
-	cg_aces_side.c \
+	cg_aces_team.c \
 	cg_aces_view.c \
 	cg_aces_windsock.c \
 	cg_aces_windsock.h \

@@ -23,7 +23,7 @@
 
 /**
  * @file
- * @brief The aces game module's wiring: the sides that it flies for, and the hooks that it installs
+ * @brief The aces game module's wiring: the teams that it flies for, and the hooks that it installs
  * over the common game's, each of which calls the one it replaced, through `gamePrevious`. What each
  * hook does is in the `g_aces_<topic>.c` that it belongs to.
  */
@@ -40,8 +40,8 @@ static bool installed;
  */
 void G_Module_Init(void) {
 
-  // the war's two sides fly for the first two teams, each from its own end of a map: the Entente
-  // in blue, and the Central Powers in red, whatever the teams are called elsewhere
+  // the first two teams are the war's, each from its own end of a map: the Entente in blue, and the
+  // Central Powers in red, whatever the teams are called elsewhere
   GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
 
   Str_Copy(entente->name, "Entente", sizeof(entente->name));

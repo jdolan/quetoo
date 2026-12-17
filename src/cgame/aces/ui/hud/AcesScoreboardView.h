@@ -27,16 +27,16 @@
 
 /**
  * @file
- * @brief The scoreboard for aces: a table for each side, side by side.
+ * @brief The scoreboard for aces: a table for each team, side by side.
  */
 
 typedef struct AcesScoreboardView AcesScoreboardView;
 typedef struct AcesScoreboardViewInterface AcesScoreboardViewInterface;
 
 /**
- * @brief The scoreboard for aces: a table for each side, side by side, its heading the side's name and
+ * @brief The scoreboard for aces: a table for each team, side by side, its heading the team's name and
  * its points, and a line for each of its pilots, of their points, their kills, their assists, their
- * deaths and their time aloft; the spectators listed beneath. It is of no side's color, and its sizes
+ * deaths and their time aloft; the spectators listed beneath. It is of no team's color, and its sizes
  * and its look are its stylesheet's, by the classes of its rows and cells.
  * @extends ScoreboardView
  */

@@ -23,7 +23,7 @@
 
 /**
  * @file
- * @brief The pilots: their scores, the kills and assists that the harm they do earns them, the sides
+ * @brief The pilots: their scores, the kills and assists that the harm they do earns them, the teams
  * they join, and the respawn menu's commands, to fly again and to finish a flight.
  */
 
@@ -97,7 +97,7 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
     return;
   }
 
-  // downing one of their own side costs the pilot a kill's worth, and their side with them
+  // downing one of their own team costs the pilot a kill's worth, and their team with them
   if (G_OnSameTeam(killer->client, cl)) {
     killer->client->persistent.frags--;
     G_ScorePoints(killer->client, -G_KILL_POINTS);
@@ -154,7 +154,7 @@ void G_ClientRequestTeam_Aces(GameClient *cl) {
 /**
  * @brief Answers `finishFlight`: a pilot whose aircraft sits on the ground, at rest or nearly so,
  * ends their flight and returns to the respawn menu, as a pilot does after a death, but with no
- * death, no frags and no score lost, and no wreck left. They leave their side as any spectator
+ * death, no frags and no score lost, and no wreck left. They leave their team as any spectator
  * does, and choose one again to fly.
  */
 static void G_FinishFlight(GameClient *cl) {
@@ -203,10 +203,10 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
     return true;
   }
 
-  // the side their team names, which they join, or change to while they are dead
+  // the team their `team` setting names, which they join, or change to while they are dead
   const GameTeam *team = G_RequestedTeam(cl);
   if (gameLevel.teams && !team) {
-    gi.ClientPrint(cl, PRINT_HIGH, "Choose a side first\n");
+    gi.ClientPrint(cl, PRINT_HIGH, "Choose a team first\n");
     return true;
   }
 

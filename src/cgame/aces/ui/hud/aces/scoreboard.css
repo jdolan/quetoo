@@ -1,9 +1,9 @@
 /*
- * Aces' scoreboard: a table for each side, side by side, below the score cards. Each is a card, like
- * the HUD's, headed by the side's name and its points, over a line of captions and a line of 20 points
+ * Aces' scoreboard: a table for each team, side by side, below the score cards. Each is a card, like
+ * the HUD's, headed by the team's name and its points, over a line of captions and a line of 20 points
  * for each pilot: their name, their points, their kills, their assists, their deaths, and their time
  * aloft. Every other line is a shade lighter, so that a long table reads across, and the player's own
- * is lit. It is of no side's color. The spectators are listed beneath.
+ * is lit. It is of no team's color. The spectators are listed beneath.
  *
  * It shows through the intermission, when the HUD does not, so it is arranged apart from hud.css.
  */
@@ -34,7 +34,7 @@ ScoreboardView .columns {
   spacing: 32;
 }
 
-/* a side's table, on a card */
+/* a team's table, on a card */
 
 ScoreboardView .rows {
   autoresizing-mask: contain;
@@ -54,7 +54,7 @@ ScoreboardView .heading {
   spacing: 12;
 }
 
-ScoreboardView .heading > .side {
+ScoreboardView .heading > .team {
   font-size: 24;
 }
 

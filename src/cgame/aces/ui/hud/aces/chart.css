@@ -25,7 +25,7 @@ ChartView .label {
   pointer-events: none;
 }
 
-/* the sides' marks on the aerodromes, and the aircraft and the balloons */
+/* the teams' marks on the aerodromes, and the aircraft and the balloons */
 
 ChartView .icon.mark {
   width: 34;

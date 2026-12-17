@@ -68,12 +68,12 @@ typedef struct MarkersViewInterface MarkersViewInterface;
 /**
  * @brief The markers: a label, with a name and a distance, for each place that the level names, which are
  * its aerodromes and its other `func_` entities, for each balloon aloft, and for each aircraft but our own.
- * A marker is drawn in the color of friend or foe, as Cg_SideColor resolves the thing's team, or the
+ * A marker is drawn in the color of friend or foe, as Cg_TeamColor resolves the thing's team, or the
  * enemy's for an aircraft in a game without teams, or the stylesheet's for a thing of no team. Where the thing is on the screen,
  * the marker stands just above it, up the screen, however the view is rolled: clear of its size as it
  * is seen, by the stylesheet's `x-aces-marker-gap`, in points, so that it hugs a distant speck and
  * stands over a near aircraft's wingtips. Where it is not, the marker stands at the screen's edge,
- * toward it. Far off, aircraft, and balloons, of a side whose markers would stand on one another are one
+ * toward it. Far off, aircraft, and balloons, of a team whose markers would stand on one another are one
  * marker, of how many there are: "3 Enemy Aircraft".
  * @extends View
  */
@@ -96,7 +96,7 @@ struct MarkersView {
    * and foe, from the stylesheet.
    */
   int32_t gap;
-  CGameSideColors sides;
+  CGameTeamColors teamColors;
 
   /**
    * @brief The Label of each marker, with the text it shows, whether it is tinted, and in what color,
@@ -135,14 +135,14 @@ void Cg_Markers_f(void);
 
 /**
  * @brief Finds the places of the level: its fields, the aerodromes on the ground that the server
- * publishes, each at its middle, and of its side, if any; and its landmarks. An aerodrome aloft is no
+ * publishes, each at its middle, and of its team, if any; and its landmarks. An aerodrome aloft is no
  * place on the ground, and is not marked. A level with none has none.
  * @return The number of places, up to `max`.
  */
 int32_t Cg_FindPlaces(CGameMarker *places, int32_t max);
 
 /**
- * @return The things to mark in the frame, after the places: the balloons aloft, by the side their
+ * @return The things to mark in the frame, after the places: the balloons aloft, by the team their
  * livery is, and every aircraft by its pilot's team, with its heading; but our own, or the one we watch,
  * only for `withSelf`, as the chart shows it. Wrecks and burning balloons are not marked.
  */

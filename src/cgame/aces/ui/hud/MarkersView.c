@@ -45,7 +45,7 @@ void Cg_Markers_f(void) {
 #define _Class _MarkersView
 
 /**
- * @brief The level's landmarks, `info_landmark`, each at its origin, and of no side, and the level they
+ * @brief The level's landmarks, `info_landmark`, each at its origin, and of no team, and the level they
  * were found for, which are found once for each level.
  */
 static CGameMarker landmarks[CG_MAX_PLACES];
@@ -224,25 +224,25 @@ static SDL_FPoint project(const MarkersView *self, const Vec3 center, float radi
 }
 
 /**
- * @return The name of a group of the marker's kind and side, as the player in view sees it: friendly or
- * the enemy's to one who flies for a side, the side's own name to a spectator, and with no side, none.
+ * @return The name of a group of the marker's kind and team, as the player in view sees it: friendly or
+ * the enemy's to one who flies for a team, the team's own name to a spectator, and with no team, none.
  */
 static const char *groupName(const CGameMarker *marker, int32_t count) {
 
   const int32_t index = cgi.client->frame.ps.stats[STAT_TEAM];
 
-  const char *side = "";
+  const char *team = "";
   if (marker->team && index >= 0 && index < cgameState.numTeams) {
-    side = marker->team == &cgameState.teams[index] ? "Friendly " : "Enemy ";
+    team = marker->team == &cgameState.teams[index] ? "Friendly " : "Enemy ";
   } else if (marker->team) {
-    side = va("%s ", marker->team->name);
+    team = va("%s ", marker->team->name);
   } else if (marker->hostile) {
-    side = "Enemy ";
+    team = "Enemy ";
   }
 
   const char *things = marker->kind == CG_MARKER_AIRCRAFT ? "Aircraft" : "Balloons";
 
-  return va("%d %s%s", count, side, things);
+  return va("%d %s%s", count, team, things);
 }
 
 /**
@@ -259,7 +259,7 @@ static int32_t groupRoot(int32_t *parents, int32_t i) {
 }
 
 /**
- * @brief Groups the aircraft and the balloons far off, each with those of the same kind and the same side
+ * @brief Groups the aircraft and the balloons far off, each with those of the same kind and the same team
  * whose markers it would stand on, and so with any they would: a group is one marker, of how many there
  * are, at their middle and the radius of the largest, as far off as the nearest. A place, or a thing that
  * is near, or alone, is a marker of its own.
@@ -341,8 +341,8 @@ static int32_t group(const MarkersView *self, CGameMarker *markers, float *dista
  */
 static void color(MarkersView *self, int32_t i, const CGameMarker *marker) {
 
-  SDL_Color tint = self->sides.enemy;
-  const bool tinted = Cg_SideColor(marker->team, &self->sides, &tint) || marker->hostile;
+  SDL_Color tint = self->teamColors.enemy;
+  const bool tinted = Cg_TeamColor(marker->team, &self->teamColors, &tint) || marker->hostile;
 
   if (tinted == self->tinted[i] && (!tinted || !memcmp(&tint, &self->tints[i], sizeof(tint)))) {
     return;
@@ -453,7 +453,7 @@ static void applyStyle(View *self, const Style *style) {
 
   $(self, bind, inlets, style->attributes);
 
-  Cg_BindSideColors(self, style, &this->sides);
+  Cg_BindTeamColors(self, style, &this->teamColors);
 }
 
 /**

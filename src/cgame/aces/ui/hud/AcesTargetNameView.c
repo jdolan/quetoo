@@ -31,7 +31,7 @@ static void applyStyle(View *self, const Style *style) {
 
   super(View, self, applyStyle, style);
 
-  Cg_BindSideColors(self, style, &((AcesTargetNameView *) self)->sides);
+  Cg_BindTeamColors(self, style, &((AcesTargetNameView *) self)->teamColors);
 }
 
 #pragma mark - TargetNameView
@@ -40,7 +40,7 @@ static void applyStyle(View *self, const Style *style) {
  * @see TargetNameView::colorForTeam(const TargetNameView *, const CGameTeamInfo *, SDL_Color *)
  */
 static bool colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, SDL_Color *color) {
-  return Cg_SideColor(team, &((const AcesTargetNameView *) self)->sides, color);
+  return Cg_TeamColor(team, &((const AcesTargetNameView *) self)->teamColors, color);
 }
 
 #pragma mark - Class lifecycle

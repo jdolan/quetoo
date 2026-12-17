@@ -494,7 +494,7 @@
 		ACE5000000000000000000DD /* cg_module.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000008 /* cg_module.c */; };
 		A5E7B5E9698D932601B1F2ED /* cg_aces_windsock.c in Sources */ = {isa = PBXBuildFile; fileRef = A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */; };
 		A54DA665D0803D0E7F827776 /* cg_aces_view.c in Sources */ = {isa = PBXBuildFile; fileRef = A583F781CABAFB5A82C09B74 /* cg_aces_view.c */; };
-		A5A810B4E18B8C09723676CF /* cg_aces_side.c in Sources */ = {isa = PBXBuildFile; fileRef = A58EA15B7BDEBA11C85153D2 /* cg_aces_side.c */; };
+		A5A810B4E18B8C09723676CF /* cg_aces_team.c in Sources */ = {isa = PBXBuildFile; fileRef = A58EA15B7BDEBA11C85153D2 /* cg_aces_team.c */; };
 		A5F1132CB5E46B381ACD3484 /* cg_aces_scenery.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */; };
 		A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = A5749F97580B9C322755974B /* cg_aces_entity.c */; };
 		A58075912600290C12B30901 /* cg_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */; };
@@ -2955,7 +2955,7 @@
 		A53304D08D8B7A5C277A8E18 /* cg_aces_windsock.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_windsock.h; sourceTree = "<group>"; };
 		A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_windsock.c; sourceTree = "<group>"; };
 		A583F781CABAFB5A82C09B74 /* cg_aces_view.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_view.c; sourceTree = "<group>"; };
-		A58EA15B7BDEBA11C85153D2 /* cg_aces_side.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_side.c; sourceTree = "<group>"; };
+		A58EA15B7BDEBA11C85153D2 /* cg_aces_team.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_team.c; sourceTree = "<group>"; };
 		A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_scenery.c; sourceTree = "<group>"; };
 		A5749F97580B9C322755974B /* cg_aces_entity.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_entity.c; sourceTree = "<group>"; };
 		A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_engine.c; sourceTree = "<group>"; };
@@ -4614,7 +4614,7 @@
 				A53304D08D8B7A5C277A8E18 /* cg_aces_windsock.h */,
 				A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */,
 				A583F781CABAFB5A82C09B74 /* cg_aces_view.c */,
-				A58EA15B7BDEBA11C85153D2 /* cg_aces_side.c */,
+				A58EA15B7BDEBA11C85153D2 /* cg_aces_team.c */,
 				A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */,
 				A5749F97580B9C322755974B /* cg_aces_entity.c */,
 				A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */,
@@ -8164,7 +8164,7 @@
 				ACE5000000000000000000DD /* cg_module.c in Sources */,
 				A5E7B5E9698D932601B1F2ED /* cg_aces_windsock.c in Sources */,
 				A54DA665D0803D0E7F827776 /* cg_aces_view.c in Sources */,
-				A5A810B4E18B8C09723676CF /* cg_aces_side.c in Sources */,
+				A5A810B4E18B8C09723676CF /* cg_aces_team.c in Sources */,
 				A5F1132CB5E46B381ACD3484 /* cg_aces_scenery.c in Sources */,
 				A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */,
 				A58075912600290C12B30901 /* cg_aces_engine.c in Sources */,

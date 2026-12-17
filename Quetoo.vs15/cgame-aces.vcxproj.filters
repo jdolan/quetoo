@@ -536,7 +536,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_view.c">
       <Filter>src\aces</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\aces\cg_aces_side.c">
+    <ClCompile Include="..\src\cgame\aces\cg_aces_team.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_scenery.c">

@@ -13,7 +13,7 @@ the best experience, bring your HOTAS and head tracking hardware.
 ## Overview
 
 Two factions fly. The **Entente** spawn at the west end of a map, and the **Central Powers** 
-at the east. A pilot picks a side and an aircraft that side flew. Spawn at an airfield to takeoff,
+at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
 There are currently 23 flyable aircraft, 14 Entente and 9 Central Powers:
@@ -56,7 +56,7 @@ which players and bots alike may fly. Neither carries a gun for its pilot; they 
 
 There is one map so far, **cappy**: rolling farmland on the Somme, 16 km across, with woods, villages,
 rivers and an aerodrome at each end (Bertangles for the Entente, Cappy for the Central Powers). Each
-side's pilots start on their own field or in the air above it, according to their `spawn` setting.
+team's pilots start on their own field or in the air above it, according to their `spawn` setting.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 `sv_minClients` fills a match with them.
@@ -136,7 +136,7 @@ forward, left and up (default `0 0 0`).
 
 | Cvar | Default | Does |
 |---|---|---|
-| `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your side: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
+| `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
 | `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
 | `bombs` | `-1` | The bombs to spawn with, or `-1` for as many as the aircraft carries. The server clamps it to what the aircraft carries. A user info setting |
 | `cg_vegetationDensity` | `1` | The density of trees and plants, as a multiple of the map's; `0` for none |
@@ -211,7 +211,7 @@ The entities map holds the aerodromes (`func_aerodrome`, `func_aerodrome_team1` 
 `func_aerodrome_team2` for the Central Powers), each a trigger brush with a unique `name`, a
 `targetname`, and optionally the `aircraft` it keeps, by name; one whose brush bounds nothing solid is
 aloft, and its pilots start in the air. Its spawn points, `info_aircraft_spawn`, each target it; a
-spawn point that targets no aerodrome is dropped. The map also holds the sun, the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither side) and the plants:
+spawn point that targets no aerodrome is dropped. The map also holds the sun, the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither team) and the plants:
 a `misc_vegetation` for each species of tree, scattered by the client game as the level loads from
 the terrain map beside it, and a `misc_grass`, which grows grass around the camera where the mask
 says.

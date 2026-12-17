@@ -34,9 +34,9 @@ typedef struct AcesTargetNameView AcesTargetNameView;
 typedef struct AcesTargetNameViewInterface AcesTargetNameViewInterface;
 
 /**
- * @brief The name of the pilot under the gunsight, in the color of friend or foe, as Cg_SideColor
- * resolves their team, and not their team's: a side has no color in aces. Configured in JSON as a
- * TargetNameView.
+ * @brief The name of the pilot under the gunsight, in the color of friend or foe, as Cg_TeamColor
+ * resolves their team, and not their team's: a team has no color of its own in aces. Configured in
+ * JSON as a TargetNameView.
  * @extends TargetNameView
  */
 struct AcesTargetNameView {
@@ -56,7 +56,7 @@ struct AcesTargetNameView {
   /**
    * @brief The colors of friend and foe, from the stylesheet.
    */
-  CGameSideColors sides;
+  CGameTeamColors teamColors;
 };
 
 /**
