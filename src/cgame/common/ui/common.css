@@ -466,3 +466,10 @@ AiCollectionItemView > Text {
 .aiItemTraits > ProgressBar > Text {
   font-size: 12;
 }
+
+/* A head tracking scalar's slider and its Invert checkbox share a row */
+
+HeadTrackingAxisView {
+  axis: horizontal;
+  spacing: 12;
+}

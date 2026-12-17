@@ -136,6 +136,8 @@ cgame_la_SOURCES = \
 	ui/controls/FlightControlsViewController.h \
 	ui/controls/CrosshairHudViewController.c \
 	ui/controls/CrosshairPreviewView.c \
+	ui/controls/HeadTrackingAxisView.c \
+	ui/controls/HeadTrackingViewController.c \
 	ui/controls/JoystickAxisView.c \
 	ui/controls/JoystickViewController.c \
 	ui/controls/MovementCombatViewController.c \

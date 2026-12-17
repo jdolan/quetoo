@@ -47,10 +47,3 @@ JoystickAxisView > Slider {
   axis: horizontal;
   spacing: 12;
 }
-
-/* The head tracking switches share a row */
-
-.headTracking {
-  axis: horizontal;
-  spacing: 24;
-}
