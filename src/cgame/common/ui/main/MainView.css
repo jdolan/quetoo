@@ -26,12 +26,17 @@
   alignment: middle-center;
 }
 
+/* The menus are exactly as tall as the content view's padding, so that what it shows meets them,
+   with no gap for the world to show through, whatever height the buttons' font gives them */
+
 #primaryMenu,
 #secondaryMenu {
   autoresizing-mask: contain | width;
   axis: horizontal;
   background-color: #222222aa;
   distribution: fill-equally;
+  min-height: 48;
+  max-height: 48;
   padding: 4;
   spacing: 12;
 }
@@ -42,7 +47,8 @@
   border-color: #8fc7dcaa;
   border-width: 1;
   bevel: none;
-  min-height: 36;
+  min-height: 40;
+  max-height: 40;
 }
 
 #primaryMenu Button > Text {
