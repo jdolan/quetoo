@@ -43,12 +43,11 @@ from itertools import combinations
 
 from mapfile import CLIP, Entity, MapError, brush_planes, brush_vertices, fmt, load_image, prism_brush, read_map, \
   write_map
+from toolcommon import MAX_QPATH, open_image
 
 # the size of the grid cells by which brushes and models are found near a point
 GRID = 256.0
 
-# the length of the engine's game paths, MAX_QPATH, with their terminator
-MAX_QPATH = 64
 
 # how far a building's origin may lie below the ground at its middle: quemap looks for an entity a unit above
 # its origin, and finds one buried deeper outside the map
@@ -1003,14 +1002,10 @@ def hull(entity, building: Building, ground: Ground) -> list:
 def load_terrain(path: str, bounds):
   try:
     import numpy as np
-    from PIL import Image
+    import PIL  # noqa: F401
   except ImportError:
     raise SceneryError("buildings need numpy, scipy, scikit-image and Pillow, which are not installed") from None
-  try:
-    image = Image.open(path)
-    image.load()
-  except OSError as e:
-    raise SceneryError(f"cannot read the terrain map {path}: {e}") from e
+  image = open_image(path, SceneryError, "the terrain map")
   return TerrainMap(np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0, bounds)
 
 

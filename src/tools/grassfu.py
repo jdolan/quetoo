@@ -26,25 +26,14 @@ from pathlib import Path
 
 import numpy as np
 
+from toolcommon import open_image
+
 MODEL = "mapobjects/grass"
 SETS = ("grass_01", "grass_02", "grass_03")
 
 
 class GrassError(ValueError):
   pass
-
-
-def load_image(path):
-  try:
-    from PIL import Image
-  except ImportError:
-    raise GrassError("reading images needs Pillow, which is not installed: pip install pillow") from None
-  try:
-    image = Image.open(path)
-    image.load()
-  except OSError as e:
-    raise GrassError(f"cannot read {path}: {e}") from None
-  return image
 
 
 def grey(rgba, brightness):
@@ -104,7 +93,7 @@ def pack(source, output, height, brightness, alpha_test):
     if not path.is_file():
       raise GrassError(f"{path} is not there: {source} is not the unpacked Grass Pack #01")
 
-    rgba = np.asarray(load_image(path).convert("RGBA"), dtype=np.float64) / 255.0
+    rgba = np.asarray(open_image(path, GrassError).convert("RGBA"), dtype=np.float64) / 255.0
     coloured = grey(rgba, brightness)
 
     directory = Path(output) / f"grass{n}"

@@ -28,6 +28,7 @@ from math import floor
 
 from mapfile import SCALE, SKY, Brush, Entity, Face, MapError, axial_axes, block_size, box_brush, brush_planes, \
   cross3, dot3, face_line, fmt, load_image, sub3, write_map
+from toolcommon import UNITS_PER_METRE
 
 # how far the terrain's base lies below the bottom of its height range, unless it is given
 DEPTH = 64
@@ -38,7 +39,7 @@ WALL = 64
 
 # a unit is a metre here and about an inch in Quetoo, so a water texture of 256 pixels spans 6.5 m, as it
 # does in Quetoo, and its material's stage scales keep their meaning
-WATER_SCALE = 1 / 39.37
+WATER_SCALE = 1 / UNITS_PER_METRE
 
 # quemap warns of any brush under a volume of 0.125; a piece of water under twice that is a sliver at a
 # shoreline, and is dropped

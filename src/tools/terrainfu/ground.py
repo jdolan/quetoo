@@ -29,6 +29,8 @@ import sys
 
 import numpy as np
 
+from toolcommon import open_image, smoothstep
+
 PRESETS = {
   # the fields, woods, roads and rivers of the Western Front
   "farmland": {
@@ -87,24 +89,14 @@ class GroundError(ValueError):
 
 
 def load_gray(path: str):
-  from PIL import Image
-  try:
-    image = Image.open(path)
-    image.load()
-  except OSError as e:
-    raise GroundError(f"cannot read {path}: {e}") from e
+  image = open_image(path, GroundError)
   if image.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
     return np.asarray(image, dtype=np.float64) / 65535.0
   return np.asarray(image.convert("L"), dtype=np.float64) / 255.0
 
 
 def load_rgb(path: str):
-  from PIL import Image
-  try:
-    image = Image.open(path)
-    image.load()
-  except OSError as e:
-    raise GroundError(f"cannot read {path}: {e}") from e
+  image = open_image(path, GroundError)
   return np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
 
 
@@ -119,11 +111,6 @@ def at_texels(image, pixels: int, order: int = 1):
   if image.ndim == 2:
     return map_coordinates(image, (r, c), order=order, mode="nearest").astype(np.float32)
   return np.dstack([map_coordinates(image[..., k], (r, c), order=order, mode="nearest") for k in range(image.shape[2])])
-
-
-def smoothstep(e0, e1, x):
-  t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
-  return t * t * (3 - 2 * t)
 
 
 def noise(rng, pixels: int, size: float, wavelength: float):

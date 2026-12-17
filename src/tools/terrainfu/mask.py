@@ -11,6 +11,8 @@ import sys
 
 import numpy as np
 
+from toolcommon import open_image
+
 
 class MaskError(ValueError):
   pass
@@ -34,23 +36,10 @@ def fields(terrain, margin):
   return (1.0 - ndimage.gaussian_filter(taken, 0.7)).clip(0.0, 1.0)
 
 
-def load_image(path):
-  try:
-    from PIL import Image
-  except ImportError:
-    raise MaskError("reading images needs Pillow, which is not installed: pip install pillow") from None
-  try:
-    image = Image.open(path)
-    image.load()
-  except OSError as e:
-    raise MaskError(f"cannot read {path}: {e}") from None
-  return image
-
-
 def mask(terrain_path, output, margin):
   from PIL import Image
 
-  terrain = np.asarray(load_image(terrain_path).convert("RGB"), dtype=np.float64) / 255.0
+  terrain = np.asarray(open_image(terrain_path, MaskError).convert("RGB"), dtype=np.float64) / 255.0
   density = np.rint(fields(terrain, margin) * 255.0).astype(np.uint8)
 
   Image.fromarray(np.dstack([density] * 3), "RGB").save(output, optimize=True)

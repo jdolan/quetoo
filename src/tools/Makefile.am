@@ -38,6 +38,7 @@ EXTRA_DIST = \
  	pyproject.toml \
 	skyfu.py \
 	tintfu.py \
+	toolcommon.py \
 	symbolicate_dmp.py \
 	verify_projects.py
 

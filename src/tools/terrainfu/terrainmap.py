@@ -23,6 +23,8 @@ import sys
 
 import numpy as np
 
+from toolcommon import open_image
+
 PRESETS = {
   # the rolling, wooded farmland of the Western Front, as in cappy
   "farmland": {
@@ -66,15 +68,7 @@ class TerrainMapError(ValueError):
 
 def load_heights(path: str):
   """Reads a grayscale heightmap as an array of heights from 0 to 1, its first row to the north."""
-  try:
-    from PIL import Image
-  except ImportError:
-    raise TerrainMapError("reading the heightmap needs Pillow, which is not installed: pip install pillow") from None
-  try:
-    image = Image.open(path)
-    image.load()
-  except OSError as e:
-    raise TerrainMapError(f"cannot read heightmap {path}: {e}") from e
+  image = open_image(path, TerrainMapError, "heightmap")
   if image.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
     return np.asarray(image, dtype=np.float64) / 65535.0
   return np.asarray(image.convert("L"), dtype=np.float64) / 255.0

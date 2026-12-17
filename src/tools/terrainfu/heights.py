@@ -21,6 +21,8 @@ import random
 import sys
 from array import array
 
+from toolcommon import smoothstep
+
 PRESETS = {
   # rolling farmland cut by a few river valleys, as in cappy
   "farmland": {
@@ -122,11 +124,6 @@ def heightmap(preset: dict, size: float, pixels: int, seed: int) -> list:
 
   low, high = min(map(min, land)), max(map(max, land))
   return [[(h - low) / (high - low) for h in row] for row in land]
-
-
-def smoothstep(e0: float, e1: float, x: float) -> float:
-  t = min(max((x - e0) / (e1 - e0), 0.0), 1.0)
-  return t * t * (3 - 2 * t)
 
 
 def flatten(heights: list, size: float, field: tuple, falloff: float) -> None:

@@ -24,6 +24,7 @@ from scipy.spatial import cKDTree
 from skimage.graph import MCP_Geometric
 
 from mapfile import MapError
+from toolcommon import open_image
 from terrainfu.brushes import TerrainError, WATER_FREEBOARD, WATER_POND_DEPTH, WATER_RIVER_DEPTH
 
 
@@ -112,15 +113,7 @@ class WaterSpec:
 
 def read_blue(path: str) -> np.ndarray:
   """The blue channel of an image, from 0 to 1, a row to each pixel row, the top row first."""
-  try:
-    from PIL import Image
-  except ImportError:
-    raise MapError(f"reading {path} needs Pillow, which is not installed: pip install pillow") from None
-  try:
-    image = Image.open(path)
-    image.load()
-  except (OSError, Image.DecompressionBombError) as e:
-    raise MapError(f"cannot read image {path}: {e}") from e
+  image = open_image(path, MapError)
   return np.asarray(image.convert("RGB").getchannel("B"), dtype=np.float64) / 255
 
 

@@ -13,6 +13,8 @@ import tempfile
 from dataclasses import dataclass, field
 from itertools import combinations
 
+from toolcommon import open_image
+
 HEADER = "// Game: Quetoo\n// Format: Quake3 (Valve)\n"
 CAULK = "common/caulk"
 CLIP = "common/clip"
@@ -274,15 +276,7 @@ def load_image(path: str, channel: str = None):
   of the image in 8 bits. Values run from 0 to 1. The centers of the corner pixels lie on the corners of
   the area the image covers, with its top row at the north (fy = 1).
   """
-  try:
-    from PIL import Image
-  except ImportError:
-    raise MapError(f"reading {path} needs Pillow, which is not installed: pip install pillow") from None
-  try:
-    image = Image.open(path)
-    image.load()
-  except (OSError, Image.DecompressionBombError) as e:
-    raise MapError(f"cannot read image {path}: {e}") from e
+  image = open_image(path, MapError)
 
   if channel:
     if channel not in ("R", "G", "B"):
