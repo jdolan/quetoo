@@ -34,19 +34,221 @@
 GameAiPilot gamePilots[MAX_CLIENTS];
 
 /**
- * @brief How often, in milliseconds, a bot pilot decides; how far, in metres, it sees an aircraft,
- * short of the fog; how near, in metres, it fires at one; the height, in metres, above the ground it
- * keeps; how far ahead, in seconds of flight, it looks for the ground; how far, in metres, from the
- * middle of the map it flies before turning back; and the heights, in metres, it patrols between.
+ * @brief How many fly in a flight: a leader and its wingmen. It sizes the arrays that hold them, and so
+ * is not one of the doctrine's numbers.
  */
-#define G_AI_DECISION_MILLIS 100
-#define G_AI_SIGHT 3000.f
-#define G_AI_FIRE_RANGE 350.f
-#define G_AI_FLOOR 150.f
-#define G_AI_LOOK_AHEAD 4.f
-#define G_AI_EDGE 6500.f
-#define G_AI_PATROL_LOW 900.f
-#define G_AI_PATROL_HIGH 1500.f
+#define G_AI_FLIGHT_SIZE 4
+
+/**
+ * @brief The numbers a bot pilot decides by: the distances, angles and timings of its doctrine. Metres
+ * unless a field says otherwise.
+ */
+typedef struct {
+  /**
+   * @brief How often, in milliseconds, a bot decides.
+   */
+  int32_t decisionMillis;
+
+  /**
+   * @brief How far a bot sees another aircraft, short of the fog.
+   */
+  float sight;
+
+  /**
+   * @brief How near a bot fires at an aircraft, before its aggression widens or narrows it.
+   */
+  float fireRange;
+
+  /**
+   * @brief The height above the ground that a bot keeps, below which it pulls up.
+   */
+  float clearance;
+
+  /**
+   * @brief How far ahead, in seconds of flight, a bot looks for the ground.
+   */
+  float lookAhead;
+
+  /**
+   * @brief The lowest height that a bot on patrol flies to.
+   */
+  float patrolLow;
+
+  /**
+   * @brief The highest height that a bot on patrol flies to.
+   */
+  float patrolHigh;
+
+  /**
+   * @brief How far from the middle of the level's extent, as a share of its half, a bot picks a patrol waypoint, so that it turns before the edge.
+   */
+  float waypointMargin;
+
+  /**
+   * @brief How near a bot comes to its waypoint before it picks another.
+   */
+  float waypointReach;
+
+  /**
+   * @brief How far a bot looks for a flight to join.
+   */
+  float joinRange;
+
+  /**
+   * @brief How far from its leader a wingman is before it gives the flight up.
+   */
+  float flightBreak;
+
+  /**
+   * @brief How long, in milliseconds, a bot that has found no flight waits for others before it presses an attack alone.
+   */
+  int32_t formMillis;
+
+  /**
+   * @brief How near an enemy must be for a bot waiting to form a flight to fight it, in its own defence.
+   */
+  float selfDefence;
+
+  /**
+   * @brief How many degrees a leader turns from its heading at once while it leads wingmen, so that it never turns into the inside one.
+   */
+  float leaderTurn;
+
+  /**
+   * @brief How far a wingman falls behind before its leader slows.
+   */
+  float straggler;
+
+  /**
+   * @brief How far a wingman falls behind before its leader turns back to gather them.
+   */
+  float regroup;
+
+  /**
+   * @brief How near an enemy on a teammate's tail is to be cleared.
+   */
+  float tailRange;
+
+  /**
+   * @brief How far off a bot goes to clear an enemy from a teammate's tail.
+   */
+  float rescueRange;
+
+  /**
+   * @brief How far a bot looks for a teammate to keep clear of.
+   */
+  float avoidRange;
+
+  /**
+   * @brief How hard a bot turns from a teammate, against its course.
+   */
+  float avoidGain;
+
+  /**
+   * @brief How far to its side, at the most, a wingman aims from afar.
+   */
+  float fan;
+
+  /**
+   * @brief How near the target a wingman stops fanning out to its side.
+   */
+  float fanRange;
+
+  /**
+   * @brief How much slower, as a share of its throttle, each wingman attacks than the one before.
+   */
+  float stagger;
+
+  /**
+   * @brief How far, in degrees, a leader's course is from its heading when it is breaking, and its wingmen stand off.
+   */
+  float breakAngle;
+
+  /**
+   * @brief By how much wingmen widen their stations when their leader breaks.
+   */
+  float breakWiden;
+
+  /**
+   * @brief How high above its target, at the most, a bot approaches from afar, to dive on it.
+   */
+  float approachHeight;
+
+  /**
+   * @brief How near a bot passing an enemy must be to break away, rather than collide.
+   */
+  float breakOffRange;
+
+  /**
+   * @brief How near to an enemy another enemy is for the two to count as flying together, which makes either a harder target.
+   */
+  float clusterRange;
+} GameAiDoctrine;
+
+static const GameAiDoctrine doctrine = {
+  .decisionMillis = 100,
+  .sight = 3000.f,
+  .fireRange = 350.f,
+  .clearance = 150.f,
+  .lookAhead = 4.f,
+  .patrolLow = 900.f,
+  .patrolHigh = 1500.f,
+  .waypointMargin = .85f,
+  .waypointReach = 400.f,
+  .joinRange = 4500.f,
+  .flightBreak = 5500.f,
+  .formMillis = 45000,
+  .selfDefence = 600.f,
+  .leaderTurn = 5.f,
+  .straggler = 600.f,
+  .regroup = 1500.f,
+  .tailRange = 450.f,
+  .rescueRange = 2000.f,
+  .avoidRange = 300.f,
+  .avoidGain = 3.f,
+  .fan = 40.f,
+  .fanRange = 150.f,
+  .stagger = .05f,
+  .breakAngle = 20.f,
+  .breakWiden = 2.f,
+  .approachHeight = 200.f,
+  .breakOffRange = 60.f,
+  .clusterRange = 700.f,
+};
+
+/**
+ * @return The rectangle that a bot keeps to, in the level's x and y: the chart bounds that the level's
+ * worldspawn carries, if its build wrote them, which are the extent its author means to be flown; or
+ * else the world model's bounds, which a level without a chart is bounded by, sky and all. A level with
+ * neither is taken to be 13 km square about the origin. It is read once for each level.
+ */
+static Box3 G_Ai_Edge(void) {
+
+  static char level[MAX_QPATH];
+  static Box3 edge;
+
+  if (!*level || Str_Compare(level, gameLevel.name)) {
+    Str_Copy(level, gameLevel.name, sizeof(level));
+
+    float b[4];
+    const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
+
+    if (chart && sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) == 4 && b[2] > b[0] && b[3] > b[1]) {
+      edge = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
+    } else {
+      const CollisionBsp *bsp = gi.Bsp();
+      const Box3 world = bsp && bsp->numModels ? bsp->models[0].bounds : Box3_Null();
+
+      if (world.maxs.x > world.mins.x && world.maxs.y > world.mins.y) {
+        edge = world;
+      } else {
+        edge = MakeBox3(MakeVec3(-6500.f, -6500.f, 0.f), MakeVec3(6500.f, 6500.f, 0.f));
+      }
+    }
+  }
+
+  return edge;
+}
 
 /**
  * @return True if the bot sees the other aircraft: near enough, with nothing solid between them.
@@ -54,46 +256,12 @@ GameAiPilot gamePilots[MAX_CLIENTS];
 static bool G_Ai_Sees(const GameClient *cl, const GameClient *other) {
 
   const Vec3 a = cl->entity->s.origin, b = other->entity->s.origin;
-  if (Vec3_Distance(a, b) > G_AI_SIGHT) {
+  if (Vec3_Distance(a, b) > doctrine.sight) {
     return false;
   }
 
   return gi.Trace(a, b, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f;
 }
-
-/**
- * @brief How far, in metres, a bot looks for a flight to join, and how far from its leader it is
- * before it gives the flight up; how many fly in one, a leader and its wingmen; how long, in
- * milliseconds, a bot that has found no flight waits for others before it presses an attack alone; how
- * near, in metres, an enemy must be for it to fight before then, in its own defence; how many degrees
- * a leader turns from its heading at once while it leads wingmen, so that it never turns into the
- * inside one; how far, in metres, a wingman falls behind before its leader slows, and before it turns
- * back to gather them; how near, in metres, an enemy on a teammate's tail is to be cleared, and how far
- * off a bot goes to clear it; how far, in metres, it looks for a teammate to keep clear of, and how
- * hard it turns from one against its course; how far to its side, in metres, at the most, a wingman
- * aims from afar, and how near the target it stops; how much slower, as a share of its throttle, each wingman attacks
- * than the one before; how far, in degrees, a leader's course is from its heading when it is breaking
- * and its wingmen stand off, and by how much they widen their stations; and how high above its target, in metres, at the
- * most, it approaches from afar, to dive on it.
- */
-#define G_AI_JOIN_RANGE 4500.f
-#define G_AI_FLIGHT_BREAK 5500.f
-#define G_AI_FLIGHT_SIZE 4
-#define G_AI_FORM_MILLIS 45000
-#define G_AI_SELF_DEFENCE 600.f
-#define G_AI_LEADER_TURN 5.f
-#define G_AI_STRAGGLER 600.f
-#define G_AI_REGROUP 1500.f
-#define G_AI_TAIL_RANGE 450.f
-#define G_AI_RESCUE_RANGE 2000.f
-#define G_AI_AVOID_RANGE 300.f
-#define G_AI_AVOID_GAIN 3.f
-#define G_AI_FAN 40.f
-#define G_AI_STAGGER .05f
-#define G_AI_BREAK 20.f
-#define G_AI_BREAK_WIDEN 2.f
-#define G_AI_FAN_RANGE 150.f
-#define G_AI_APPROACH_HEIGHT 200.f
 
 /**
  * @return The aircraft the client flies.
@@ -187,7 +355,7 @@ static float G_Ai_FlightSpan(const GameClient *leader) {
 static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
 
   const GameClient *nearest = NULL;
-  float distance = G_AI_JOIN_RANGE;
+  float distance = doctrine.joinRange;
 
   const PMoveAircraft *a = G_Ai_Aircraft(cl);
 
@@ -238,7 +406,7 @@ static bool G_Ai_HasCompany(const GameClient *cl) {
       continue;
     }
 
-    if (Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) < G_AI_JOIN_RANGE) {
+    if (Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) < doctrine.joinRange) {
       return true;
     }
   });
@@ -255,7 +423,7 @@ static void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
   if (p->leader) {
     const GameClient *leader = p->leader;
     const bool kept = G_Ai_IsAirborne(leader) && !gamePilots[leader->ps.client].leader && G_OnSameTeam(cl, leader) &&
-      Vec3_Distance(cl->entity->s.origin, leader->entity->s.origin) < G_AI_FLIGHT_BREAK;
+      Vec3_Distance(cl->entity->s.origin, leader->entity->s.origin) < doctrine.flightBreak;
 
     if (kept) {
       return;
@@ -284,7 +452,7 @@ static float G_Ai_TargetScore(const GameClient *cl, const GameAiPilot *p, const 
   int32_t others = 0;
   G_ForEachClient(other, {
     if (other != enemy && !G_OnSameTeam(cl, other) && G_IsFlying(other) &&
-        Vec3_Distance(point, other->entity->s.origin) < 700.f) {
+        Vec3_Distance(point, other->entity->s.origin) < doctrine.clusterRange) {
       others++;
     }
   });
@@ -314,7 +482,7 @@ static float G_Ai_TargetScore(const GameClient *cl, const GameAiPilot *p, const 
 static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 
   const GameEntity *best = NULL;
-  float nearest = G_AI_SIGHT;
+  float nearest = doctrine.sight;
 
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
     const GameBalloon *b = &gameBalloons[i];
@@ -367,7 +535,7 @@ static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPil
 static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
 
   const GameClient *pursuer = NULL;
-  float closest = G_AI_TAIL_RANGE;
+  float closest = doctrine.tailRange;
 
   G_ForEachClient(mate, {
     if (mate == cl || !G_OnSameTeam(cl, mate) || !G_Ai_IsAirborne(mate)) {
@@ -403,7 +571,7 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
   }
 
   const float mine = Vec3_Distance(cl->entity->s.origin, pursuer->entity->s.origin);
-  if (mine > G_AI_RESCUE_RANGE) {
+  if (mine > doctrine.rescueRange) {
     return NULL;
   }
 
@@ -444,12 +612,12 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
     const GameEntity *shared = gamePilots[p->leader->ps.client].target;
 
     if (shared && shared->client && G_IsFlying(shared->client) &&
-        Vec3_Distance(cl->entity->s.origin, shared->s.origin) < G_AI_SIGHT + 500.f) {
+        Vec3_Distance(cl->entity->s.origin, shared->s.origin) < doctrine.sight + 500.f) {
 
       // a bold wingman takes the enemy next to the leader's, which it sees, rather than the same one
       if (p->independence > .6f) {
         const GameEntity *next = NULL;
-        float distance = 700.f;
+        float distance = doctrine.clusterRange;
 
         G_ForEachClient(other, {
           if (other->entity == shared || !G_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
@@ -472,7 +640,7 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
 
     // with nothing to share, an enemy at its very elbow is its own to fight
     const GameEntity *own = G_Ai_SelectTarget(cl, p);
-    if (own && Vec3_Distance(cl->entity->s.origin, own->s.origin) < G_AI_SELF_DEFENCE) {
+    if (own && Vec3_Distance(cl->entity->s.origin, own->s.origin) < doctrine.selfDefence) {
       return own;
     }
 
@@ -487,11 +655,11 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
   const GameClient *wingmen[G_AI_FLIGHT_SIZE];
   const bool formed = G_Ai_Wingmen(cl, wingmen) > 0;
 
-  if (formed || gameLevel.time - p->spawned > G_AI_FORM_MILLIS || !G_Ai_HasCompany(cl)) {
+  if (formed || gameLevel.time - p->spawned > doctrine.formMillis || !G_Ai_HasCompany(cl)) {
     return target;
   }
 
-  return Vec3_Distance(cl->entity->s.origin, target->s.origin) < G_AI_SELF_DEFENCE ? target : NULL;
+  return Vec3_Distance(cl->entity->s.origin, target->s.origin) < doctrine.selfDefence ? target : NULL;
 }
 
 /**
@@ -508,7 +676,7 @@ static Vec3 G_Ai_Avoid(const GameClient *cl) {
       continue;
     }
 
-    if (Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) > G_AI_AVOID_RANGE) {
+    if (Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) > doctrine.avoidRange) {
       continue;
     }
 
@@ -580,7 +748,7 @@ static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAirc
   // a leader that turns hard, for an enemy, the ground or the edge, is not turned into: they stand off
   const Vec3 leaderDirection = gamePilots[leader->ps.client].direction;
   const float widen = Vec3_Length(velocity) > 5.f &&
-    Vec3_Dot(Vec3_Normalize(velocity), leaderDirection) < cosf(Radians(G_AI_BREAK)) ? G_AI_BREAK_WIDEN : 1.f;
+    Vec3_Dot(Vec3_Normalize(velocity), leaderDirection) < cosf(Radians(doctrine.breakAngle)) ? doctrine.breakWiden : 1.f;
 
   const float back = (p->abreast ? .8f : 2.5f) * span * p->spacing * rank * widen;
   const float lateral = 4.f * span * p->spacing * rank * side * widen;
@@ -588,7 +756,7 @@ static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAirc
   Vec3 slot = Vec3_Fmaf(leader->entity->s.origin, -back, forward);
   slot = Vec3_Fmaf(slot, lateral, right);
 
-  Pm_FormationCourse(a, &cl->ps.pmState, slot, velocity, G_WindAt(cl->entity->s.origin), G_Ai_Avoid(cl), G_AI_DECISION_MILLIS / 1000.f,
+  Pm_FormationCourse(a, &cl->ps.pmState, slot, velocity, G_WindAt(cl->entity->s.origin), G_Ai_Avoid(cl), doctrine.decisionMillis / 1000.f,
                      &p->formation, &p->direction, &p->throttle);
 }
 
@@ -623,27 +791,30 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   // the ground beneath it, and ahead of it along its flight path
-  const Vec3 below = Vec3_Fmaf(origin, -2.f * G_AI_FLOOR, Vec3_Up());
-  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * 2.f * G_AI_FLOOR;
+  const Vec3 below = Vec3_Fmaf(origin, -2.f * doctrine.clearance, Vec3_Up());
+  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * 2.f * doctrine.clearance;
 
-  const Vec3 ahead = Vec3_Fmaf(origin, G_AI_LOOK_AHEAD, velocity);
+  const Vec3 ahead = Vec3_Fmaf(origin, doctrine.lookAhead, velocity);
   const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, CONTENTS_MASK_SOLID).fraction < 1.f;
 
-  if (height < G_AI_FLOOR || closing) {
+  if (height < doctrine.clearance || closing) {
     const float climb = speed > 1.3f * a->stallSpeed ? 2.f * bestClimb : .8f * bestClimb;
     p->direction = Vec3_Fmaf(Vec3_Scale(level, cosf(climb)), sinf(climb), Vec3_Up());
 
     // it keeps clear of its teammates as it pulls up, but never turns down toward the ground for one
     Vec3 avoid = G_Ai_Avoid(cl);
     avoid.z = Maxf(avoid.z, 0.f);
-    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, G_AI_AVOID_GAIN, avoid));
+    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
     p->throttle = 1.f;
     return;
   }
 
-  if (fabsf(origin.x) > G_AI_EDGE || fabsf(origin.y) > G_AI_EDGE) {
-    p->direction = Vec3_Normalize(MakeVec3(-origin.x, -origin.y, 0.f));
-    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, G_AI_AVOID_GAIN, G_Ai_Avoid(cl)));
+  const Box3 edge = G_Ai_Edge();
+  const Vec3 middle = Vec3_Scale(Vec3_Add(edge.mins, edge.maxs), .5f);
+
+  if (origin.x < edge.mins.x || origin.x > edge.maxs.x || origin.y < edge.mins.y || origin.y > edge.maxs.y) {
+    p->direction = Vec3_Normalize(MakeVec3(middle.x - origin.x, middle.y - origin.y, 0.f));
+    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, G_Ai_Avoid(cl)));
     p->throttle = .9f;
     return;
   }
@@ -656,9 +827,9 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
     // too near, and closing, it breaks away to its side and up, rather than colliding
     const Vec3 toward = Vec3_Normalize(Vec3_Subtract(p->target->s.origin, origin));
-    if (distance < 60.f && Vec3_Dot(Vec3_Subtract(velocity, targetVelocity), toward) > 0.f) {
+    if (distance < doctrine.breakOffRange && Vec3_Dot(Vec3_Subtract(velocity, targetVelocity), toward) > 0.f) {
       p->direction = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(toward, Vec3_Up()), .5f, Vec3_Up()));
-      p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, G_AI_AVOID_GAIN, G_Ai_Avoid(cl)));
+      p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, G_Ai_Avoid(cl)));
       p->throttle = 1.f;
       return;
     }
@@ -666,15 +837,15 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     // from afar it comes in above the target, to dive on it, and flies down onto its lead as it nears
     p->direction = lead;
 
-    const float lift = Clampf01((distance - 400.f) / 400.f) * Minf(G_AI_APPROACH_HEIGHT, .15f * distance);
+    const float lift = Clampf01((distance - 400.f) / 400.f) * Minf(doctrine.approachHeight, .15f * distance);
     if (lift > 0.f && origin.z < p->target->s.origin.z + lift) {
       const Vec3 above = Vec3_Normalize(Vec3_Subtract(Vec3_Fmaf(p->target->s.origin, lift, Vec3_Up()), origin));
-      const float share = Clampf01(lift / G_AI_APPROACH_HEIGHT);
+      const float share = Clampf01(lift / doctrine.approachHeight);
       p->direction = Vec3_Normalize(Vec3_Mix(lead, above, share));
     }
 
     // it keeps out of a dive it can not pull out of above the ground
-    if (height < 4.f * G_AI_FLOOR) {
+    if (height < 4.f * doctrine.clearance) {
       p->direction.z = Maxf(p->direction.z, -.4f);
     }
     p->throttle = 1.f;
@@ -682,25 +853,25 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     // a wingman arrives a little behind its leader, and each after the one before, and so is not on its
     // tail as it breaks
     if (p->leader) {
-      p->throttle = 1.f - G_AI_STAGGER * G_Ai_Place(cl, p->leader);
+      p->throttle = 1.f - doctrine.stagger * G_Ai_Place(cl, p->leader);
     }
 
     // a wingman comes in to its side of the target, which spreads the flight across its tail, rather
     // than all of it on one point
-    if (p->leader && distance > G_AI_FAN_RANGE) {
+    if (p->leader && distance > doctrine.fanRange) {
       const Vec3 across = Vec3_Normalize(Vec3_Cross(p->direction, Vec3_Up()));
       const float side = (G_Ai_Place(cl, p->leader) & 1) ? 1.f : -1.f;
-      p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, side * Minf(G_AI_FAN, .1f * distance) / distance, across));
+      p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, side * Minf(doctrine.fan, .1f * distance) / distance, across));
     }
 
     // and clear of its teammates, who fly the same enemy down
     const Vec3 avoid = G_Ai_Avoid(cl);
     if (Vec3_Length(avoid) > 0.f) {
-      p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, G_AI_AVOID_GAIN, avoid));
+      p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
     }
 
     // it fires within range when its guns bear on the target's span, and no teammate is in the way
-    const float range = G_AI_FIRE_RANGE * Mixf(.85f, 1.15f, Clampf01((p->aggression - .7f) / .6f));
+    const float range = doctrine.fireRange * Mixf(.85f, 1.15f, Clampf01((p->aggression - .7f) / .6f));
     const float bearing = acosf(Clampf(Vec3_Dot(forward, lead), -1.f, 1.f));
     p->fire = distance < range && bearing < atanf(4.f / Maxf(distance, 1.f)) && !G_Ai_FriendInLine(cl, forward, distance);
     return;
@@ -723,11 +894,13 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     straggler = Maxf(straggler, Vec3_Distance(origin, wingmen[i]->entity->s.origin));
   }
 
-  if (straggler > G_AI_REGROUP) {
+  if (straggler > doctrine.regroup) {
     p->waypoint = Vec3_Scale(gather, 1.f / count);
-  } else if (Vec3_Equal(p->waypoint, Vec3_Zero()) || Vec3_Distance(origin, p->waypoint) < 400.f) {
-    p->waypoint = MakeVec3(RandomRangef(-G_AI_EDGE, G_AI_EDGE) * .85f, RandomRangef(-G_AI_EDGE, G_AI_EDGE) * .85f,
-                           RandomRangef(G_AI_PATROL_LOW, G_AI_PATROL_HIGH));
+  } else if (Vec3_Equal(p->waypoint, Vec3_Zero()) || Vec3_Distance(origin, p->waypoint) < doctrine.waypointReach) {
+    const Vec3 reach = Vec3_Scale(Vec3_Subtract(edge.maxs, edge.mins), .5f * doctrine.waypointMargin);
+    p->waypoint = MakeVec3(RandomRangef(middle.x - reach.x, middle.x + reach.x),
+                           RandomRangef(middle.y - reach.y, middle.y + reach.y),
+                           RandomRangef(doctrine.patrolLow, doctrine.patrolHigh));
   }
 
   Vec3 dir = Vec3_Normalize(Vec3_Subtract(p->waypoint, origin));
@@ -737,19 +910,19 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   const Vec3 avoid = G_Ai_Avoid(cl);
   if (Vec3_Length(avoid) > 0.f) {
-    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, G_AI_AVOID_GAIN, avoid));
+    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
   }
 
   // a leader flies gently, at a speed that its wingmen can keep, which they can not if it turns hard
   // or runs from them
   if (count > 0 && speed > 10.f) {
-    p->direction = Pm_LimitTurn(Vec3_Normalize(velocity), p->direction, G_AI_LEADER_TURN);
+    p->direction = Pm_LimitTurn(Vec3_Normalize(velocity), p->direction, doctrine.leaderTurn);
 
     float cruise = G_Ai_FlightSpeed(cl, NULL);
     if (cruise == 0.f) {
       cruise = .75f * a->maxSpeed;
     }
-    if (straggler > G_AI_STRAGGLER) {
+    if (straggler > doctrine.straggler) {
       cruise *= .92f;
     }
 
@@ -798,7 +971,7 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   if (gameLevel.time >= p->nextDecision) {
     G_Ai_Decide(cl, p, a);
-    p->nextDecision = gameLevel.time + G_AI_DECISION_MILLIS;
+    p->nextDecision = gameLevel.time + doctrine.decisionMillis;
   }
 
   const float middle = .5f * (a->temperatureMin + a->temperatureMax);
