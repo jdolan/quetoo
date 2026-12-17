@@ -234,9 +234,11 @@ void Cg_BulletStruck(int32_t number, const Vec3 point);
 /**
  * @brief Moves the bullets in flight, and draws their trails: each is a tracer, a burning streak
  * whose head glows large enough to be seen far off, and leaves faint smoke. A bullet is done where
- * the game says it struck, or when it is spent. It is not traced here: the game traces each, and
- * tells what it strikes, so that its strike is the game's and is paid for once. Until the word comes,
- * it flies on into what it struck, hidden there.
+ * the game says it struck, or when it is spent. The game traces each against everything, and its
+ * strike is the game's; here each step is traced against the world alone, so that a bullet ends at
+ * the ground even when the word does not come: the game tells of a strike only those who can hear
+ * where it lands, which its own pilot, far off, may not, and the bullet would fly on through the hill
+ * and out of its far side.
  */
 void Cg_AddBullets(void);
 

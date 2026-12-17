@@ -267,6 +267,14 @@ void Cg_AddBullets(void) {
     if (b->struck) {
       done = true;
       end = Vec3_Dot(Vec3_Subtract(b->end, b->origin), b->velocity) > 0.f ? b->end : b->origin;
+    } else {
+      // and it ends where it strikes the world, whether or not the word comes: the game tells of a
+      // strike only those who can hear where it lands, which its own pilot, far off, may not
+      const CollisionTrace tr = cgi.BoxTrace(b->origin, origin, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+      if (tr.fraction < 1.f) {
+        done = true;
+        end = tr.end;
+      }
     }
 
     float length;
