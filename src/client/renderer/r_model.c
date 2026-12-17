@@ -102,9 +102,14 @@ RenderModel *R_LoadModel(const char *name) {
       return NULL;
     }
 
-    format->Load(mod, buf);
+    const bool loaded = format->Load(mod, buf);
 
     Fs_Free(buf);
+
+    if (!loaded) {
+      Mem_Free(mod);
+      return NULL;
+    }
 
     mod->radius = Box3_Radius(mod->bounds);
 

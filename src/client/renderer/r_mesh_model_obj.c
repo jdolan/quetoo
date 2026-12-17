@@ -114,8 +114,10 @@ static void R_AppendObjElements(RenderMeshFace *face, uint32_t a, uint32_t b, ui
 
 /**
  * @brief Loads an OBJ model into the mesh renderer format.
+ * @return False, with a warning, for a model of more groups than `MAX_MESH_FACES`: a render entity has
+ * a skin for no more.
  */
-static void R_LoadObjModel(RenderModel *mod, void *buffer) {
+static bool R_LoadObjModel(RenderModel *mod, void *buffer) {
   RenderMeshModel *out;
 
   mod->mesh = out = Mem_LinkMalloc(sizeof(RenderMeshModel), mod);
@@ -206,8 +208,22 @@ static void R_LoadObjModel(RenderModel *mod, void *buffer) {
     release(group.f);
   }
 
+  if (obj.g->count > MAX_MESH_FACES) {
+    Com_Warn("Failed to load %s: %zu faces exceeds the maximum of %d\n", mod->media.name, obj.g->count, MAX_MESH_FACES);
+
+    for (size_t i = 0; i < obj.g->count; i++) {
+      release(VectorElement(obj.g, RenderObjGroup, i)->f);
+    }
+
+    release(obj.v);
+    release(obj.vt);
+    release(obj.vn);
+    release(obj.g);
+
+    return false;
+  }
+
   out->numFaces = (int32_t) obj.g->count;
-  assert(out->numFaces <= MAX_MESH_FACES);
 
   out->faces = Mem_LinkMalloc(out->numFaces * sizeof(RenderMeshFace), out);
 
@@ -308,6 +324,8 @@ static void R_LoadObjModel(RenderModel *mod, void *buffer) {
   Com_Debug(DEBUG_RENDERER, "!  Faces:          %d\n", mod->mesh->numFaces);
   Com_Debug(DEBUG_RENDERER, "!  Animations:     %d\n", mod->mesh->numAnimations);
   Com_Debug(DEBUG_RENDERER, "!================================\n");
+
+  return true;
 }
 
 /**

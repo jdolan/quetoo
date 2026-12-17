@@ -279,8 +279,11 @@ void Cg_ApplyModelSkin(const CGameModelSkin *skin, RenderEntity *e) {
     return;
   }
 
+  // the entity has a skin for each of the model's faces, and for no more than a model may have
+  const int32_t numFaces = Mini(e->model->mesh->numFaces, MAX_MESH_FACES);
+
   const RenderMeshFace *face = e->model->mesh->faces;
-  for (int32_t i = 0; i < e->model->mesh->numFaces; i++, face++) {
+  for (int32_t i = 0; i < numFaces; i++, face++) {
 
     e->skins[i] = face->material;
 

@@ -1637,8 +1637,9 @@ typedef struct {
 
   /**
    * @brief The load function.
+   * @return True if the model loaded, false if it is unusable, in which case it is discarded.
    */
-  void (*Load)(RenderModel *mod, void *buffer);
+  bool (*Load)(RenderModel *mod, void *buffer);
 
   /**
    * @brief The media registration callback.

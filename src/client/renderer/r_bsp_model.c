@@ -801,7 +801,7 @@ static void R_LoadBspSky(RenderModel *mod) {
 /**
  * @brief Loads a BSP model into renderer structures.
  */
-static void R_LoadBspModel(RenderModel *mod, void *buffer) {
+static bool R_LoadBspModel(RenderModel *mod, void *buffer) {
 
   BspHeader *header = (BspHeader *) buffer;
 
@@ -853,6 +853,8 @@ static void R_LoadBspModel(RenderModel *mod, void *buffer) {
   Com_Debug(DEBUG_RENDERER, "!  Reflections:   %d\n", mod->bsp->numReflections);
   Com_Debug(DEBUG_RENDERER, "!  Voxels:        %d\n", mod->bsp->voxels.numVoxels);
   Com_Debug(DEBUG_RENDERER, "!================================\n");
+
+  return true;
 }
 
 /**
