@@ -441,13 +441,16 @@ typedef struct {
   bool active;
 
   /**
-   * @brief The head's offset, in metres: forward, left and up.
+   * @brief The head's offset, in metres: x forward, y to the left and z up, as the view's forward,
+   * negated right and up vectors are. A tracker's own x (right) and z (back) are turned around to
+   * these by `Cl_UpdateHeadTracking`.
    */
   Vec3 position;
 
   /**
-   * @brief The head's turn, in degrees, as a view's angles are: its pitch down, its yaw to the
-   * left, and its roll to the right.
+   * @brief The head's turn, in degrees, as a view's angles are: x is pitch, positive down; y is yaw,
+   * positive to the left; and z is roll, positive to the right. A tracker's pitch (up) and yaw
+   * (right) are positive the other way, and are negated into these by `Cl_UpdateHeadTracking`.
    */
   Vec3 angles;
 } ClientHeadPose;

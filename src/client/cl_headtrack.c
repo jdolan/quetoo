@@ -23,7 +23,9 @@
 
 /**
  * @brief The size of OpenTrack's pose: six little-endian doubles, its position x, y and z, in
- * centimetres, and its yaw, pitch and roll, in degrees.
+ * centimetres, and its yaw, pitch and roll, in degrees. Its x is to the right, its y up and its z
+ * back from the screen; its yaw is positive to the right, its pitch up and its roll to the right.
+ * `ClientHeadPose` turns these into a view's axes and angles.
  */
 #define HEAD_TRACKING_POSE_SIZE (6 * sizeof(double))
 
