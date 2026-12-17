@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import math
 import re
 import tempfile
@@ -36,6 +37,17 @@ except ImportError:
   chart = terrainmap = water = None
 
 TEXTURE = "quake/city2_6"
+
+# a buildings manifest entry, as sceneryfu.load_manifest reads it
+HOUSE = {"name": "house", "model": "models/mapobjects/buildings/house/house.obj", "category": "house",
+         "footprint": [10, 8], "height": 6}
+
+
+def read_image(path):
+  """An image read and closed, so that no file is left open."""
+  with Image.open(path) as image:
+    image.load()
+    return image
 
 
 def hills(fx, fy):
@@ -673,7 +685,7 @@ class HeightsTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as d:
       path = str(Path(d) / "heights.png")
       self.assertEqual(terrainfu.main(["heights", path, "--size", "4000", "--pixels", "32"]), 0)
-      image = Image.open(path)
+      image = read_image(path)
       self.assertEqual((image.mode, image.size), ("I;16", (32, 32)))
       self.assertEqual(image.getextrema(), (0, 65535))
       self.assertEqual(terrainfu.main(["heights", path, "--size", "4000", "--pixels", "1"]), 1)
@@ -833,8 +845,8 @@ class TerrainMapTest(unittest.TestCase):
       Image.fromarray(np.round(valley() * 65535).astype("<u2"), "I;16").save(heights)
       self.assertEqual(terrainfu.main(["map", heights, out, "--size", "8000", "8000", "--z-range", "0", "200",
                                    "--pixels", "128", "--seed", "3"]), 0)
-      self.assertEqual(Image.open(out).mode, "RGB")
-      self.assertEqual(Image.open(out).size, (128, 128))
+      self.assertEqual(read_image(out).mode, "RGB")
+      self.assertEqual(read_image(out).size, (128, 128))
       self.assertEqual(terrainfu.main(["map", str(Path(d) / "missing.png"), out, "--size", "8000", "8000",
                                    "--z-range", "0", "200"]), 1)
 
@@ -933,10 +945,10 @@ class GroundTest(unittest.TestCase):
         self.assertEqual(terrainfu.main(["ground", heights, os.path.join(d, "ground.jpg"), "--size", "1000",
                                          "1000", "--z-range", "0", "100", "--pixels", "64", "--normalmap", normalmap]), 0)
       # the PNG holds the height in its alpha, from the lowest to the highest; the JPEG holds none
-      alpha = np.asarray(Image.open(png))[..., 3]
-      self.assertEqual(Image.open(png).mode, "RGBA")
+      alpha = np.asarray(read_image(png))[..., 3]
+      self.assertEqual(read_image(png).mode, "RGBA")
       self.assertEqual((int(alpha.min()), int(alpha.max())), (0, 255))
-      self.assertEqual(Image.open(jpg).mode, "RGB")
+      self.assertEqual(read_image(jpg).mode, "RGB")
 
   def test_main_writes_a_jpeg(self):
     with tempfile.TemporaryDirectory() as d:
@@ -945,14 +957,14 @@ class GroundTest(unittest.TestCase):
       Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8), "RGB").save(terrain)
       args = ["ground", heights, out, "--size", "2000", "2000", "--z-range", "0", "50", "--terrain", terrain]
       self.assertEqual(terrainfu.main(args + ["--pixels", "64"]), 0)
-      image = Image.open(out)
+      image = read_image(out)
       self.assertEqual((image.format, image.size), ("JPEG", (64, 64)))
       self.assertEqual(terrainfu.main(args + ["--pixels", "8"]), 1)
 
       maps = [str(Path(d) / n) for n in ("ground_norm.jpg", "ground_spec.jpg")]
       self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--normalmap", maps[0], "--specularmap", maps[1]]), 0)
       for path in maps:
-        self.assertEqual(Image.open(path).size, (64, 64))
+        self.assertEqual(read_image(path).size, (64, 64))
 
 
 @unittest.skipUnless(mask, "terrainfu mask needs numpy, scipy and Pillow")
@@ -979,7 +991,7 @@ class MaskTest(unittest.TestCase):
       source, out = str(Path(d) / "terrain.png"), str(Path(d) / "grass.png")
       Image.fromarray(np.zeros((16, 16, 3), dtype=np.uint8), "RGB").save(source)
       self.assertEqual(terrainfu.main(["mask", source, out]), 0)
-      image = Image.open(out)
+      image = read_image(out)
       self.assertEqual((image.mode, image.size), ("RGB", (16, 16)))
       self.assertEqual(image.getextrema(), ((255, 255),) * 3)
       self.assertEqual(terrainfu.main(["mask", str(Path(d) / "missing.png"), out]), 1)
@@ -1024,13 +1036,26 @@ class ChartTest(unittest.TestCase):
     self.assertEqual([list(v) for v in found], [list(range(40))])
     self.assertEqual(chart.villages([(b[1], b[2]) for b in farm]), [])
 
+  def test_read_buildings_takes_either_footprint_and_reports_a_bad_map(self):
+    with tempfile.TemporaryDirectory() as d:
+      d = Path(d)
+      house = 'models/mapobjects/buildings/house/house.obj'
+      (d / "m.map").write_text('{\n"classname" "misc_model"\n"model" "' + house + '"\n"origin" "1 2 3"\n"angles" "0 90 0"\n}\n')
+      for footprint in ([10, 8], {"x": 10, "y": 8}):
+        (d / "b.json").write_text(json.dumps([dict(HOUSE, footprint=footprint)]))
+        self.assertEqual(chart.read_buildings(str(d / "m.map"), str(d / "b.json")),
+                         [("house", 1.0, 2.0, 3.0, 90.0, (10.0, 8.0))])
+
+      (d / "m.map").write_text('{\n"classname" "misc_model"\n"model" "' + house + '"\n"origin" "1 2"\n}\n')
+      with self.assertRaises(chart.ChartError):
+        chart.read_buildings(str(d / "m.map"), str(d / "b.json"))
+
   def test_main_writes_a_chart_and_rejects_a_rectangle(self):
-    import json
     with tempfile.TemporaryDirectory() as d:
       d = Path(d)
       Image.fromarray(np.round(self.heights * 65535).astype(np.uint16)).save(d / "h.png")
       Image.fromarray((self.terrain * 255).astype(np.uint8), "RGB").save(d / "t.png")
-      (d / "b.json").write_text(json.dumps({"buildings": [{"name": "house", "footprint": [10, 8]}]}))
+      (d / "b.json").write_text(json.dumps({"buildings": [HOUSE]}))
       (d / "m.map").write_text('{\n"classname" "worldspawn"\n}\n{\n"classname" "misc_model"\n'
                                '"model" "models/mapobjects/buildings/house/house.obj"\n"origin" "0 0 0"\n"angles" "0 90 0"\n}\n')
       args = ["chart", str(d / "h.png"), str(d / "c.png"), "--z-range", "0", "100", "--terrain", str(d / "t.png"),
@@ -1038,7 +1063,7 @@ class ChartTest(unittest.TestCase):
       with contextlib.redirect_stderr(io.StringIO()):
         self.assertEqual(terrainfu.main(args + ["--size", "4000", "4000"]), 0)
         self.assertEqual(terrainfu.main(args + ["--size", "4000", "2000"]), 1)
-      self.assertEqual(Image.open(d / "c.png").size, (128, 128))
+      self.assertEqual(read_image(d / "c.png").size, (128, 128))
 
 
 if __name__ == "__main__":

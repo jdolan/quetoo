@@ -16,7 +16,6 @@ farm along a road is a building, and not a place.
 The ink and the paper are the same on every run, for a seed. It needs numpy, scipy, scikit-image and Pillow.
 """
 
-import json
 import math
 import sys
 
@@ -118,23 +117,21 @@ class Canvas:
 def read_buildings(map_path, manifest_path):
   """The buildings in a generated map, as (name, x, y, z, yaw, (length, width)): the misc_models of the buildings
   manifest's directory, with the footprints the manifest gives them."""
-  try:
-    with open(manifest_path) as f:
-      manifest = json.load(f)
-    sizes = {b["name"]: tuple(b["footprint"]) for b in manifest["buildings"]}
-    entities = mapfile.read_map(map_path)
-  except (OSError, ValueError, KeyError) as e:
-    raise ChartError(f"cannot read {map_path} or {manifest_path}: {e}") from e
+  import sceneryfu
 
   out = []
-  for entity in entities:
-    model = entity.keys.get("model", "")
-    if entity.classname != "misc_model" or not model.startswith(BUILDINGS_MODELS):
-      continue
-    x, y, z = (float(v) for v in entity.keys["origin"].split())
-    yaw = float(entity.keys.get("angles", "0 0 0").split()[1])
-    name = model[len(BUILDINGS_MODELS):].split("/")[0]
-    out.append((name, x, y, z, yaw, sizes.get(name, DEFAULT_FOOTPRINT)))
+  try:
+    sizes = {b.name: (b.depth, b.width) for b in sceneryfu.load_manifest(manifest_path)}
+    for entity in mapfile.read_map(map_path):
+      model = entity.keys.get("model", "")
+      if entity.classname != "misc_model" or not model.startswith(BUILDINGS_MODELS):
+        continue
+      x, y, z = (float(v) for v in entity.keys["origin"].split())
+      yaw = float(entity.keys.get("angles", "0 0 0").split()[1])
+      name = model[len(BUILDINGS_MODELS):].split("/")[0]
+      out.append((name, x, y, z, yaw, sizes.get(name, DEFAULT_FOOTPRINT)))
+  except (OSError, ValueError, KeyError, IndexError) as e:
+    raise ChartError(f"cannot read {map_path} or {manifest_path}: {e}") from e
   return out
 
 
