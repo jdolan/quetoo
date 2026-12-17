@@ -424,6 +424,8 @@
 		ACE5000000000000000000AE /* CrosshairHudViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A28381F75FE70005F62A9 /* CrosshairHudViewController.c */; };
 		ACE5000000000000000000AF /* CommunicationCaptureViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1111000000000000000001 /* CommunicationCaptureViewController.c */; };
 		ACE5D7000000000000000001 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		A5A444D2A4A6634C7AC3CF14 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A568E7FB450D889B424E498E /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
 		ACE5D7000000000000000002 /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
 		ACE5000000000000000000B0 /* SettingsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58708D1F5CDFE0004CAAB2 /* SettingsViewController.c */; };
 		ACE5000000000000000000B1 /* CaptureLevelView.c in Sources */ = {isa = PBXBuildFile; fileRef = CECA90000000000000000001 /* CaptureLevelView.c */; };
@@ -799,20 +801,29 @@
 		CE0C0752260CC75700FFE27B /* box.h in Headers */ = {isa = PBXBuildFile; fileRef = CE0C0751260CC75700FFE27B /* box.h */; };
 		CE1111000000000000000005 /* CommunicationCaptureViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1111000000000000000001 /* CommunicationCaptureViewController.c */; };
 		ACE5D7000000000000000003 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		A58D4B177ECE990F54B811F6 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A545C79AAE25BDC0631C91BB /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
 		ACE5D7000000000000000004 /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
 		CE1111000000000000000006 /* CommunicationCaptureViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1111000000000000000001 /* CommunicationCaptureViewController.c */; };
 		ACE5D7000000000000000005 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		A5E837DB0D23040A339CCD34 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A58634BC0D5173BF42EBF99D /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
 		ACE5D7000000000000000006 /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
 		CE1111000000000000000007 /* CommunicationCaptureViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1111000000000000000001 /* CommunicationCaptureViewController.c */; };
 		ACE5D7000000000000000007 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		A5A03A5CA6191364391A7C1B /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A55C1AD7DF4C9F5A353689D6 /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
 		ACE5D7000000000000000008 /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
 		CE1111000000000000000008 /* CommunicationCaptureViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1111000000000000000001 /* CommunicationCaptureViewController.c */; };
 		ACE5D7000000000000000009 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		A5018C9B79B9B6E0B797D0C6 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A5D493FF1B22A831F7FC7BAC /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
 		ACE5D700000000000000000A /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
 		CE1111000000000000000009 /* CommunicationCaptureViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1111000000000000000003 /* CommunicationCaptureViewController.css */; };
 		CE111100000000000000000A /* CommunicationCaptureViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1111000000000000000004 /* CommunicationCaptureViewController.json */; };
 		ACE5D700000000000000000B /* JoystickViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000005 /* JoystickViewController.css */; };
 		ACE5D700000000000000000C /* JoystickViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000006 /* JoystickViewController.json */; };
+		A5910BAE44A7BC0371E29883 /* HeadTrackingViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = A52782638A4168B997A3FF58 /* HeadTrackingViewController.json */; };
 		CE1152000000000000000011 /* GameCollectionItemView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1152000000000000000001 /* GameCollectionItemView.c */; };
 		CE1152000000000000000012 /* GameCollectionItemView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1152000000000000000001 /* GameCollectionItemView.c */; };
 		CE1152000000000000000013 /* GameCollectionItemView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1152000000000000000001 /* GameCollectionItemView.c */; };
@@ -1976,6 +1987,7 @@
 		ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000042 /* FlightControlsViewController.css */; };
 		ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000044 /* FlightTab.json */; };
 		ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000045 /* ViewTab.json */; };
+		A50886B407400E8C63EC0966 /* CommunicationTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = A5C2B1ABB286458839381610 /* CommunicationTab.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2553,6 +2565,7 @@
 				CE111100000000000000000A /* CommunicationCaptureViewController.json in CopyFiles */,
 				ACE5D700000000000000000B /* JoystickViewController.css in CopyFiles */,
 				ACE5D700000000000000000C /* JoystickViewController.json in CopyFiles */,
+				A5910BAE44A7BC0371E29883 /* HeadTrackingViewController.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2770,6 +2783,7 @@
 				ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */,
 				ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */,
 				ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */,
+				A50886B407400E8C63EC0966 /* CommunicationTab.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3019,11 +3033,16 @@
 		CE1111000000000000000003 /* CommunicationCaptureViewController.css */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.css; path = CommunicationCaptureViewController.css; sourceTree = "<group>"; };
 		CE1111000000000000000004 /* CommunicationCaptureViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = CommunicationCaptureViewController.json; sourceTree = "<group>"; };
 		ACE5D6000000000000000001 /* JoystickAxisView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = JoystickAxisView.c; sourceTree = "<group>"; };
+		A56F830D5B8618A222F5604B /* HeadTrackingViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HeadTrackingViewController.h; sourceTree = "<group>"; };
+		A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = HeadTrackingViewController.c; sourceTree = "<group>"; };
+		A54B41052EF4E1E2DEBDF01A /* HeadTrackingAxisView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HeadTrackingAxisView.h; sourceTree = "<group>"; };
+		A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = HeadTrackingAxisView.c; sourceTree = "<group>"; };
 		ACE5D6000000000000000002 /* JoystickAxisView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JoystickAxisView.h; sourceTree = "<group>"; };
 		ACE5D6000000000000000003 /* JoystickViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = JoystickViewController.c; sourceTree = "<group>"; };
 		ACE5D6000000000000000004 /* JoystickViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JoystickViewController.h; sourceTree = "<group>"; };
 		ACE5D6000000000000000005 /* JoystickViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = JoystickViewController.css; sourceTree = "<group>"; };
 		ACE5D6000000000000000006 /* JoystickViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = JoystickViewController.json; sourceTree = "<group>"; };
+		A52782638A4168B997A3FF58 /* HeadTrackingViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = HeadTrackingViewController.json; sourceTree = "<group>"; };
 		CE1152000000000000000001 /* GameCollectionItemView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = GameCollectionItemView.c; sourceTree = "<group>"; };
 		CE1152000000000000000002 /* GameCollectionItemView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GameCollectionItemView.h; sourceTree = "<group>"; };
 		CE1152000000000000000003 /* GamesViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = GamesViewController.c; sourceTree = "<group>"; };
@@ -3909,6 +3928,7 @@
 		ACE5E0000000000000000042 /* FlightControlsViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = FlightControlsViewController.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000044 /* FlightTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = FlightTab.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000045 /* ViewTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ViewTab.json; sourceTree = "<group>"; };
+		A5C2B1ABB286458839381610 /* CommunicationTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = CommunicationTab.json; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -4651,6 +4671,7 @@
 				ACE5E0000000000000000041 /* FlightControlsViewController.h */,
 				ACE5E0000000000000000044 /* FlightTab.json */,
 				ACE5E0000000000000000045 /* ViewTab.json */,
+				A5C2B1ABB286458839381610 /* CommunicationTab.json */,
 			);
 			path = controls;
 			sourceTree = "<group>";
@@ -5507,11 +5528,16 @@
 				CE1111000000000000000003 /* CommunicationCaptureViewController.css */,
 				CE1111000000000000000004 /* CommunicationCaptureViewController.json */,
 				ACE5D6000000000000000001 /* JoystickAxisView.c */,
+				A56F830D5B8618A222F5604B /* HeadTrackingViewController.h */,
+				A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */,
+				A54B41052EF4E1E2DEBDF01A /* HeadTrackingAxisView.h */,
+				A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */,
 				ACE5D6000000000000000002 /* JoystickAxisView.h */,
 				ACE5D6000000000000000003 /* JoystickViewController.c */,
 				ACE5D6000000000000000004 /* JoystickViewController.h */,
 				ACE5D6000000000000000005 /* JoystickViewController.css */,
 				ACE5D6000000000000000006 /* JoystickViewController.json */,
+				A52782638A4168B997A3FF58 /* HeadTrackingViewController.json */,
 				CE1A283F1F75FEB1005F62A9 /* ControlsViewController.h */,
 				CE1A283E1F75FEB1005F62A9 /* ControlsViewController.c */,
 				CE7D2C232030A107004BC58E /* ControlsViewController.json */,
@@ -8117,6 +8143,8 @@
 				ACE5000000000000000000AE /* CrosshairHudViewController.c in Sources */,
 				ACE5000000000000000000AF /* CommunicationCaptureViewController.c in Sources */,
 				ACE5D7000000000000000001 /* JoystickAxisView.c in Sources */,
+				A5A444D2A4A6634C7AC3CF14 /* HeadTrackingViewController.c in Sources */,
+				A568E7FB450D889B424E498E /* HeadTrackingAxisView.c in Sources */,
 				ACE5D7000000000000000002 /* JoystickViewController.c in Sources */,
 				ACE5000000000000000000B0 /* SettingsViewController.c in Sources */,
 				ACE5000000000000000000B1 /* CaptureLevelView.c in Sources */,
@@ -8334,6 +8362,8 @@
 				CE05B3F030224900C0DE0039 /* CrosshairHudViewController.c in Sources */,
 				CE1111000000000000000005 /* CommunicationCaptureViewController.c in Sources */,
 				ACE5D7000000000000000003 /* JoystickAxisView.c in Sources */,
+				A58D4B177ECE990F54B811F6 /* HeadTrackingViewController.c in Sources */,
+				A545C79AAE25BDC0631C91BB /* HeadTrackingAxisView.c in Sources */,
 				ACE5D7000000000000000004 /* JoystickViewController.c in Sources */,
 				CE05B3F030224900C0DE003A /* SettingsViewController.c in Sources */,
 				CECA90000000000000000011 /* CaptureLevelView.c in Sources */,
@@ -8524,6 +8554,8 @@
 				CE1A283C1F75FE70005F62A9 /* CrosshairHudViewController.c in Sources */,
 				CE1111000000000000000006 /* CommunicationCaptureViewController.c in Sources */,
 				ACE5D7000000000000000005 /* JoystickAxisView.c in Sources */,
+				A5E837DB0D23040A339CCD34 /* HeadTrackingViewController.c in Sources */,
+				A58634BC0D5173BF42EBF99D /* HeadTrackingAxisView.c in Sources */,
 				ACE5D7000000000000000006 /* JoystickViewController.c in Sources */,
 				CE6EE3ED1F720D9A00FBC830 /* SettingsViewController.c in Sources */,
 				CECA90000000000000000012 /* CaptureLevelView.c in Sources */,
@@ -9041,6 +9073,8 @@
 				CEC0FF002026010300000199 /* CrosshairHudViewController.c in Sources */,
 				CE1111000000000000000007 /* CommunicationCaptureViewController.c in Sources */,
 				ACE5D7000000000000000007 /* JoystickAxisView.c in Sources */,
+				A5A03A5CA6191364391A7C1B /* HeadTrackingViewController.c in Sources */,
+				A55C1AD7DF4C9F5A353689D6 /* HeadTrackingAxisView.c in Sources */,
 				ACE5D7000000000000000008 /* JoystickViewController.c in Sources */,
 				CEC0FF00202601030000019A /* SettingsViewController.c in Sources */,
 				CECA90000000000000000013 /* CaptureLevelView.c in Sources */,
@@ -9288,6 +9322,8 @@
 				D2A5C100000000000000007D /* CrosshairHudViewController.c in Sources */,
 				CE1111000000000000000008 /* CommunicationCaptureViewController.c in Sources */,
 				ACE5D7000000000000000009 /* JoystickAxisView.c in Sources */,
+				A5018C9B79B9B6E0B797D0C6 /* HeadTrackingViewController.c in Sources */,
+				A5D493FF1B22A831F7FC7BAC /* HeadTrackingAxisView.c in Sources */,
 				ACE5D700000000000000000A /* JoystickViewController.c in Sources */,
 				D2A5C100000000000000007E /* SettingsViewController.c in Sources */,
 				CECA90000000000000000014 /* CaptureLevelView.c in Sources */,

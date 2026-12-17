@@ -210,6 +210,12 @@
     <ClInclude Include="..\src\cgame\common\ui\controls\JoystickAxisView.h">
       <Filter>src\common\ui\controls</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\controls\HeadTrackingViewController.h">
+      <Filter>src\common\ui\controls</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\controls\HeadTrackingAxisView.h">
+      <Filter>src\common\ui\controls</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\common\ui\controls\JoystickViewController.h">
       <Filter>src\common\ui\controls</Filter>
     </ClInclude>
@@ -594,6 +600,12 @@
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\controls\JoystickAxisView.c">
+      <Filter>src\common\ui\controls</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\controls\HeadTrackingViewController.c">
+      <Filter>src\common\ui\controls</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\controls\HeadTrackingAxisView.c">
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\controls\JoystickViewController.c">
