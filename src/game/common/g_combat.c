@@ -503,6 +503,7 @@ void G_Damage(const GameDamage *dmg) {
   damage = located.damage;
   knockback = located.knockback;
   dflags = located.flags;
+  mod = located.mod;
 
   GameClient *client = target->client;
 

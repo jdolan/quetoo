@@ -265,7 +265,9 @@ extern GameModifyDamageHook G_ModifyDamage;
  * the damage and the knockback the target is about to take, after every modifier,
  * friendly fire and self damage; the link sets what the target's health and
  * velocity take instead. The default strikes the target as a whole.
- * @details Chainable. A feature whose targets have parts finds the part with
+ * @details The link may change `damage`, `knockback`, `flags` and `mod`, all of which `G_Damage`
+ * reads back: a feature whose part is struck by a means of its own may name it. The attacker and
+ * target are not the link's to change. Chainable. A feature whose targets have parts finds the part with
  * `G_HitBox`, and acts on it. One that leaves the target whole defers to previous.
  */
 typedef void (*GameLocateDamageHook)(GameDamage *dmg);
