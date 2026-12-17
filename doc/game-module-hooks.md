@@ -386,6 +386,7 @@ and make the block additive instead.
 | `MediaDidLoad` | `cg_media.c` | race |
 | `MainMenuDidLoad` | `cg_ui.c` | aces |
 | `ControlsViewController` | `cg_ui.c` | aces |
+| `TeamsViewController` | `cg_ui.c` | aces |
 | `SceneWillPopulate` | `cg_main.c` | — |
 | `SceneDidPopulate` | `cg_main.c` | — |
 | `ScreenDidUpdate` | `cg_main.c` | — |

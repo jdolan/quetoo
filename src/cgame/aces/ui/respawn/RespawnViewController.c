@@ -494,6 +494,17 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
   reloadBombs(self, option ? optionAircraft(option) : -1);
 }
 
+/**
+ * @return True if the pilot flies, as they may open the menu from Teams, to choose their next
+ * flight, which they cannot spawn into until this one ends.
+ */
+static bool inFlight(void) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+
+  return !ps->stats[STAT_SPECTATOR] && ps->pmState.type != PM_DEAD;
+}
+
 #pragma mark - Delegates
 
 /**
@@ -534,7 +545,7 @@ static void didClickSpawn(Button *button) {
 
   RespawnViewController *this = button->delegate.self;
 
-  if (!$(((ViewController *) this)->view, hasClassName, "picked")) {
+  if (!$(((ViewController *) this)->view, hasClassName, "picked") || inFlight()) {
     return;
   }
 
@@ -649,10 +660,23 @@ static void update(RespawnViewController *self) {
   }
 
   const int32_t seconds = cgi.client->frame.ps.stats[STAT_RESPAWN];
+  const bool flying = inFlight();
+
+  Control *spawn = (Control *) self->spawn;
+
+  const unsigned int state = flying ? spawn->state | ControlStateDisabled : spawn->state & ~ControlStateDisabled;
+  if (state != spawn->state) {
+    spawn->state = state;
+
+    // only stateDidChange recomputes the style that carries the disabled appearance
+    $(spawn, stateDidChange);
+  }
 
   const char *text;
   if (!picked) {
     text = "Choose an aerodrome or an air start";
+  } else if (flying) {
+    text = "In flight";
   } else if (seconds > 0) {
     text = va(self->requested ? "Spawning in %d" : "Respawn in %d", seconds);
   } else {

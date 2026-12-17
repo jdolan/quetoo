@@ -360,6 +360,22 @@ typedef Class *(*CGameControlsViewControllerHook)(void);
 
 extern CGameControlsViewControllerHook Cg_ControlsViewController;
 
+typedef struct ViewController ViewController;
+
+/**
+ * @brief The view controller in which a player joins the game: the main menu's Teams button shows
+ * it, and the main menu shows it as it appears to a player of no team, in team play. A module whose
+ * players join otherwise, as pilots who choose on the chart where to spawn, and so their team,
+ * returns its own.
+ * @return A reference, which the caller releases. A module may keep its own and return it
+ * retained, so that it is the same from one showing to the next.
+ * @details Replace it; it does not chain, because one menu opens. Defaults to a new common
+ * `TeamsViewController`, in cg_ui.c.
+ */
+typedef ViewController *(*CGameTeamsViewControllerHook)(void);
+
+extern CGameTeamsViewControllerHook Cg_TeamsViewController;
+
 /**
  * @brief The view is prepared for this frame, and the scene is about to be
  * populated. Called on the main thread each frame the client is active, with

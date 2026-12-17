@@ -98,6 +98,19 @@ static struct {
 #define CG_RESPAWN_MENU_DELAY 1500
 
 /**
+ * @return The respawn menu, made as it is first asked for, and kept from one showing to the next, so
+ * that its chart stays where the pilot left it.
+ */
+static RespawnViewController *Cg_Respawn(void) {
+
+  if (!module.respawn) {
+    module.respawn = (RespawnViewController *) $((ViewController *) alloc(RespawnViewController), init);
+  }
+
+  return module.respawn;
+}
+
+/**
  * @return True if the main menu shows the respawn menu, between its menus.
  */
 static bool Cg_RespawnIsOpen(void) {
@@ -127,7 +140,7 @@ static void Cg_CloseRespawn(void) {
  * as the console that had them closes. Once seen, Escape hides it, as any menu, and brings it back.
  * They may leave it for another of the main menu's, and it comes back as they return to the game,
  * so that a spectator, who has no other way in, is never stranded. A dead pilot may press fire to
- * respawn as ever.
+ * respawn as ever. A pilot in flight may open it from Teams, to choose their next flight.
  */
 static void Cg_UpdateRespawn(void) {
 
@@ -148,6 +161,10 @@ static void Cg_UpdateRespawn(void) {
         }
       }
     }
+
+    if (Cg_RespawnIsOpen()) {
+      $(module.respawn, update);
+    }
     return;
   }
 
@@ -164,19 +181,20 @@ static void Cg_UpdateRespawn(void) {
     return;
   }
 
-  if (!module.respawn) {
-    module.respawn = (RespawnViewController *) $((ViewController *) alloc(RespawnViewController), init);
-  }
+  RespawnViewController *respawn = Cg_Respawn();
 
-  // as the wait begins, and as they return to the game from another menu they left it for
-  if (!Cg_RespawnIsOpen() && (!module.respawnOpened || cgi.GetKeyDest() == KEY_GAME)) {
-    if (!module.respawnOpened) {
-      module.respawn->requested = false;
-    }
+  // as the wait begins, whether or not the main menu shows it already, as it does as it appears to a
+  // spectator of no team; and as they return to the game from another menu they left it for
+  if (!module.respawnOpened) {
+    respawn->requested = false;
 
-    $(module.mainMenu, showViewController, (ViewController *) module.respawn);
+    $(module.mainMenu, showViewController, (ViewController *) respawn);
 
     module.respawnOpened = true;
+    module.respawnShown = false;
+  } else if (!Cg_RespawnIsOpen() && cgi.GetKeyDest() == KEY_GAME) {
+    $(module.mainMenu, showViewController, (ViewController *) respawn);
+
     module.respawnShown = false;
   }
 
@@ -189,7 +207,7 @@ static void Cg_UpdateRespawn(void) {
     }
   }
 
-  $(module.respawn, update);
+  $(respawn, update);
 }
 
 /**
@@ -420,6 +438,14 @@ static void Cg_StateDidClear_Aces(void) {
 }
 
 /**
+ * @brief A pilot joins by choosing on the chart where to spawn, which in team play chooses their
+ * team: the teams menu is the respawn menu.
+ */
+static ViewController *Cg_TeamsViewController_Aces(void) {
+  return retain(Cg_Respawn());
+}
+
+/**
  * @brief A pilot's controls are not a marine's: the Controls menu is the aces one.
  */
 static Class *Cg_ControlsViewController_Aces(void) {
@@ -548,6 +574,8 @@ void Cg_Module_Init(void) {
     Cg_StateDidClear = Cg_StateDidClear_Aces;
 
     Cg_ControlsViewController = Cg_ControlsViewController_Aces;
+
+    Cg_TeamsViewController = Cg_TeamsViewController_Aces;
   }
 }
 

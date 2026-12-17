@@ -28,7 +28,6 @@
 #include "PlayViewController.h"
 #include "SettingsViewController.h"
 
-#include "TeamsViewController.h"
 #include "VoteViewController.h"
 
 #include "DialogViewController.h"
@@ -51,6 +50,30 @@ static void didClickNavigateViewController(Button *button) {
   } else {
     Cg_Warn("Menu item does not provide a ViewController class\n");
   }
+}
+
+/**
+ * @brief Shows the view controller in which a player joins the game, unless one of its kind already
+ * shows.
+ */
+static void showTeams(MainViewController *self) {
+
+  ViewController *viewController = Cg_TeamsViewController();
+  assert(viewController);
+
+  ViewController *topViewController = $(self->navigationViewController, topViewController);
+  if (!topViewController || !$((Object *) topViewController, isKindOfClass, ((Object *) viewController)->clazz)) {
+    $(self, showViewController, viewController);
+  }
+
+  release(viewController);
+}
+
+/**
+ * @brief ButtonDelegate for Teams.
+ */
+static void didClickTeams(Button *button) {
+  showTeams(button->delegate.self);
 }
 
 /**
@@ -168,9 +191,8 @@ static void loadView(ViewController *self) {
   });
 
   $(this, secondaryButton, "Teams", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _TeamsViewController()
+    .didClick = didClickTeams,
+    .self = self
   });
 
   $(this, secondaryButton, "Vote", &(const ButtonDelegate) {
@@ -204,7 +226,7 @@ static void viewWillAppear(ViewController *self) {
   if (cgameState.numTeams > 0) {
     const int16_t team = cgi.client->frame.ps.stats[STAT_TEAM];
     if (team == TEAM_NONE) {
-      $(this, navigateToViewController, _TeamsViewController());
+      showTeams(this);
     }
   }
 }

@@ -26,6 +26,7 @@
 #include "ui/main/MainViewController.h"
 #include "ui/main/LoadingViewController.h"
 #include "ui/main/UpdateViewController.h"
+#include "ui/teams/TeamsViewController.h"
 #include "ui/hud/HudViewController.h"
 
 static MainViewController *mainViewController;
@@ -140,6 +141,15 @@ static Class *Cg_ControlsViewController_Common(void) {
 }
 
 CGameControlsViewControllerHook Cg_ControlsViewController = Cg_ControlsViewController_Common;
+
+/**
+ * @brief The default of `Cg_TeamsViewController`: a new common teams menu.
+ */
+static ViewController *Cg_TeamsViewController_Common(void) {
+  return $((ViewController *) alloc(TeamsViewController), init);
+}
+
+CGameTeamsViewControllerHook Cg_TeamsViewController = Cg_TeamsViewController_Common;
 
 void Cg_InitUi(void) {
 
