@@ -374,7 +374,7 @@ static void updateBindings(View *self, ident data) {
 
   MarkersView *this = (MarkersView *) self;
 
-  const bool show = data && cg_markers->integer && (((const ClientFrame *) data)->ps.stats[STAT_REALISM] & REALISM_ICONS);
+  const bool show = data && cg_markers->integer && Cg_Allows(REALISM_ICONS);
 
   CGameMarker markers[CG_MAX_MARKERS];
   int32_t count = 0;

@@ -420,7 +420,7 @@ static void render(View *self, Renderer *renderer) {
 
   // the chart's rectangle on the sheet, cut to it, and the region of the image beneath that, where the
   // server allows the chart; else the sheet is blank
-  const bool charted = cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_CHART;
+  const bool charted = Cg_Allows(REALISM_CHART);
 
   const float left = (b[0] - x) * scale + sheet.w * .5f, top = (y - b[3]) * scale + sheet.h * .5f;
   const float width = (b[2] - b[0]) * scale, height = (b[3] - b[1]) * scale;
@@ -443,7 +443,7 @@ static void render(View *self, Renderer *renderer) {
   CGameMarker markers[CG_MAX_MARKERS];
   const int32_t count = Cg_FindThings(&cgi.client->frame, markers, Cg_FindPlaces(markers, CG_MAX_PLACES), true);
 
-  const bool things = charted && (cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_ICONS);
+  const bool things = charted && Cg_Allows(REALISM_ICONS);
   const SDL_Color white = Colors.White;
 
   const bool offers = this->fullscreen && cgameState.numTeams;
@@ -634,7 +634,7 @@ static void updateBindings(View *self, ident data) {
   load(this);
 
   // in flight, the chart, where there is one and it is allowed; on the spawn menu, the sheet, always
-  const bool allowed = cgi.client->frame.ps.stats[STAT_REALISM] & REALISM_CHART;
+  const bool allowed = Cg_Allows(REALISM_CHART);
   const bool charted = allowed && this->chart->image;
   const bool shown = this->loaded && (this->fullscreen || (charted && data && cg_chart->integer));
 

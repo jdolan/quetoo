@@ -140,10 +140,17 @@ static bool Cg_HasControls(void) {
 }
 
 /**
- * @return True if the server allows the realism, as its `STAT_REALISM` bit says.
+ * @return The realism that the server allows, as `CS_REALISM` publishes it.
  */
-static bool Cg_Allows(GameRealism realism) {
-  return (cgi.client->frame.ps.stats[STAT_REALISM] & realism) != 0;
+static int32_t Cg_Realism(void) {
+  return (int32_t) strtol(cgi.ConfigString(CS_REALISM), NULL, 10);
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_Allows(GameRealism realism) {
+  return (Cg_Realism() & realism) != 0;
 }
 
 /**
@@ -153,7 +160,7 @@ static bool Cg_Allows(GameRealism realism) {
  */
 static void Cg_CheckRealism(void) {
 
-  const int32_t realism = cgi.client->frame.ps.stats[STAT_REALISM];
+  const int32_t realism = Cg_Realism();
   const int32_t cleared = module.realism & ~realism;
 
   module.realism = realism;

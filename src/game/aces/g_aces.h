@@ -546,11 +546,6 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity);
 void G_InitLevelSettings(void);
 
 /**
- * @return The realism bits of the settings that the server allows, for `STAT_REALISM`.
- */
-int32_t G_RealismBits(void);
-
-/**
  * @brief Marks no spawn point: Quetoo rings each team's in its colour, whenever the spawn points are
  * reset, which has no place on an aerodrome or in the sky. Each frame, before it is sent, any ring
  * is taken off again, and the spot is not sent, as an unmarked one is not.

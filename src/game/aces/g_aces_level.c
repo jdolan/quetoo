@@ -41,7 +41,7 @@ static Cvar *g_scoreLimit;
  * @brief A realism setting: an aid, or a situational aid, that the server allows its pilots, as its
  * `g_allow*` cvar decides. The level requests a value from its map list entry, else its worldspawn,
  * else the built-in, and keeps it as `requested`, so that the cvar can be resolved again as it
- * changes. `allowed` is the value in effect, and `bit` is what it sets in `STAT_REALISM`.
+ * changes. `allowed` is the value in effect, and `bit` is what it sets in `CS_REALISM`.
  */
 typedef struct {
   const char *name;
@@ -156,9 +156,9 @@ static void G_PublishWind(void) {
 }
 
 /**
- * @see g_aces.h
+ * @return The realism bits of the settings that the server allows, for `CS_REALISM`.
  */
-int32_t G_RealismBits(void) {
+static int32_t G_RealismBits(void) {
 
   int32_t bits = 0;
 
@@ -169,6 +169,13 @@ int32_t G_RealismBits(void) {
   }
 
   return bits;
+}
+
+/**
+ * @brief Sends the realism that the server allows to the clients, which withhold what it does not.
+ */
+static void G_PublishRealism(void) {
+  gi.SetConfigString(CS_REALISM, va("%d", G_RealismBits()));
 }
 
 /**
@@ -252,6 +259,7 @@ bool G_CheckCvars_Aces(void) {
       setting->allowed = lroundf(Clampf(value, 0.f, 1.f)) != 0;
 
       gi.BroadcastPrint(PRINT_HIGH, "%s is now %s by the server\n", setting->title, setting->allowed ? "allowed" : "forbidden");
+      G_PublishRealism();
     }
   }
 
@@ -343,6 +351,8 @@ void G_ConfigureLevel_Aces(void) {
     const float value = G_LevelOption(ge.entities[0], setting->cvar, setting->key, 1.f, &setting->requested);
     setting->allowed = lroundf(Clampf(value, 0.f, 1.f)) != 0;
   }
+
+  G_PublishRealism();
 
   // the wind: calm unless the level, or the server, says otherwise
   for (size_t i = 0; i < NUM_WIND_SETTINGS; i++) {

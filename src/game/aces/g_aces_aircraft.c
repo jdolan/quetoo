@@ -104,7 +104,6 @@ void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
   cl->ps.stats[STAT_BROKEN] = (int16_t) s->broken;
   cl->ps.stats[STAT_SCORE] = cl->persistent.score;
-  cl->ps.stats[STAT_REALISM] = (int16_t) G_RealismBits();
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const float fuel = cl->inventory[AMMO_FUEL] / 10.f;

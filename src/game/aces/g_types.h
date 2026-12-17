@@ -154,10 +154,20 @@ typedef enum {
  */
 #define CS_AIRCRAFT (CS_AERODROMES + MAX_AERODROMES)
 
-static_assert(CS_AIRCRAFT + MAX_AIRCRAFT <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The aids that the server allows its pilots, as the decimal of their `GameRealism` bits: the
+ * same for every pilot, and published as the level is configured and as its `g_allow*` cvars change.
+ */
+#define CS_REALISM (CS_AIRCRAFT + MAX_AIRCRAFT)
+
+static_assert(CS_REALISM + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
- * @brief Player state statistics (inventory, score, etc).
+ * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own
+ * aircraft, as finely as their prediction and their instruments need it: an engine's rpm to the
+ * revolution, a control surface's health to the thousandth. The entity's `s.data` carries every
+ * aircraft's coarsely, for drawing it: its rpm to ten, a surface only as lost or not. The two overlap
+ * by design, each for its own reader.
  */
 typedef enum {
   STAT_ARMOR,
@@ -228,12 +238,6 @@ typedef enum {
   STAT_MASS,
 
   /**
-   * @brief The realism settings that the server allows, one bit each, as `GameRealism`: the same for
-   * every client.
-   */
-  STAT_REALISM,
-
-  /**
    * @brief The structures the aircraft has broken up into, as `PMoveLostSurfaces`: the left wings, the
    * right wings, the tail. What is left of it flies without their lift, control and stability.
    */
@@ -243,7 +247,7 @@ typedef enum {
 _Static_assert(STAT_BROKEN < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
- * @brief The bits of `STAT_REALISM`: the aids that the server allows its pilots, each as its
+ * @brief The bits of `CS_REALISM`: the aids that the server allows its pilots, each as its
  * `g_allow*` cvar decides. A client honours a bit that is clear by withholding the aid.
  */
 typedef enum {

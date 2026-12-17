@@ -258,6 +258,11 @@ void Cg_Hit(const Vec3 point, const Vec3 normal);
 void Cg_InstallControls(void);
 
 /**
+ * @return True if the server allows the realism, as `CS_REALISM` says.
+ */
+bool Cg_Allows(GameRealism realism);
+
+/**
  * @return True if the player flies an aircraft, and not a spectator, a corpse or a demo.
  */
 bool Cg_IsFlying(void);
