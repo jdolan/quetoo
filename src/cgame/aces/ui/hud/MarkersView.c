@@ -136,9 +136,7 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
 
       CGameMarker *marker = &markers[count++];
       *marker = (CGameMarker) { .kind = CG_MARKER_AIRCRAFT, .yaw = ent->angles.y, .self = ent == self };
-      char *name = MVC_StripColorEscapes(client->name);
-      Str_Copy(marker->name, name, sizeof(marker->name));
-      free(name);
+      Str_Copy(marker->name, Cg_AircraftPilotName(ent), sizeof(marker->name));
       marker->center = ent->origin;
       const int32_t index = Cg_AircraftIndex(ent);
       marker->radius = index >= 0 ? .5f * Pm_Wingspan(Pm_Aircraft(index)) : 5.f;

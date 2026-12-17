@@ -100,6 +100,18 @@ int32_t Cg_AircraftIndex(const ClientEntity *ent);
 const CGameModelSkin *Cg_AircraftLivery(const ClientEntity *ent);
 
 /**
+ * @return The entity's pilot's name, by their client info, without its color escapes.
+ */
+const char *Cg_AircraftPilotName(const ClientEntity *ent);
+
+/**
+ * @brief Notes that a client's or a corpse's info has changed, so that what it names is resolved
+ * again: its aircraft, its livery and its pilot's name are resolved once, not as each entity is drawn.
+ * @param index The info's configuration string.
+ */
+void Cg_ClientInfoChanged(int32_t index);
+
+/**
  * @brief Finds the liveries an aircraft has: its default, and then each `.skin` file in its directory,
  * by name, in order.
  * @param names Receives the names.

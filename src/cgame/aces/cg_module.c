@@ -353,6 +353,7 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
   if ((index >= CS_CLIENTS && index < CS_CLIENTS + MAX_CLIENTS) ||
       (index >= CS_CORPSES && index < CS_CORPSES + MAX_CORPSES)) {
     Cg_LoadAircraftByInfo(cgi.ConfigString(index));
+    Cg_ClientInfoChanged(index);
   }
 
   return previous.ParseConfigString(index);

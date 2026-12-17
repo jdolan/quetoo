@@ -109,13 +109,6 @@ static int32_t Cg_InfoAircraft(const char *info) {
 }
 
 /**
- * @see cg_aces.h
- */
-int32_t Cg_AircraftIndex(const ClientEntity *ent) {
-  return Cg_InfoAircraft(Cg_ClientInfo(ent)->info);
-}
-
-/**
  * @brief The livery that is the aircraft as modelled, which every aircraft has, and which needs no
  * file. Any other livery is a `<livery>.skin` file in the aircraft's directory, in the format of a
  * model skin (see `Cg_LoadModelSkin`): the aircraft's materials, and what each is in the livery.
@@ -220,10 +213,92 @@ static const CGameModelSkin *Cg_InfoLivery(const char *info) {
 }
 
 /**
+ * @brief What a client's or a corpse's info names, resolved as the info changes rather than as each
+ * entity is drawn: the aircraft, its livery, and the pilot's name without its color escapes.
+ */
+typedef struct {
+  bool resolved;
+  int32_t aircraft;
+  const CGameModelSkin *livery;
+  char name[MAX_INFO_STRING_VALUE];
+} CGameClientAircraft;
+
+static CGameClientAircraft clientAircraft[MAX_CLIENTS];
+static CGameClientAircraft corpseAircraft[MAX_CORPSES];
+
+/**
+ * @brief Resolves what the info names.
+ */
+static void Cg_ResolveClientAircraft(CGameClientAircraft *resolved, const CGameClientInfo *ci) {
+
+  resolved->aircraft = Cg_InfoAircraft(ci->info);
+  resolved->livery = Cg_InfoLivery(ci->info);
+
+  char *name = MVC_StripColorEscapes(ci->name);
+  Str_Copy(resolved->name, name, sizeof(resolved->name));
+  free(name);
+
+  resolved->resolved = true;
+}
+
+/**
+ * @return What the entity's info names, resolved as it is first asked for after the info changes, or
+ * the level's media do. An entity that is neither client nor corpse has no slot, and is resolved each
+ * time.
+ */
+static const CGameClientAircraft *Cg_ClientAircraft(const ClientEntity *ent) {
+
+  static CGameClientAircraft other;
+
+  const CGameClientInfo *ci = Cg_ClientInfo(ent);
+
+  CGameClientAircraft *resolved = &other;
+  if (ci >= cgameState.clients && ci < cgameState.clients + MAX_CLIENTS) {
+    resolved = &clientAircraft[ci - cgameState.clients];
+  } else if (ci >= cgameState.corpses && ci < cgameState.corpses + MAX_CORPSES) {
+    resolved = &corpseAircraft[ci - cgameState.corpses];
+  } else {
+    resolved->resolved = false;
+  }
+
+  if (!resolved->resolved) {
+    Cg_ResolveClientAircraft(resolved, ci);
+  }
+
+  return resolved;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_ClientInfoChanged(int32_t index) {
+
+  if (index >= CS_CLIENTS && index < CS_CLIENTS + MAX_CLIENTS) {
+    clientAircraft[index - CS_CLIENTS].resolved = false;
+  } else if (index >= CS_CORPSES && index < CS_CORPSES + MAX_CORPSES) {
+    corpseAircraft[index - CS_CORPSES].resolved = false;
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+int32_t Cg_AircraftIndex(const ClientEntity *ent) {
+  return Cg_ClientAircraft(ent)->aircraft;
+}
+
+/**
  * @see cg_aces.h
  */
 const CGameModelSkin *Cg_AircraftLivery(const ClientEntity *ent) {
-  return Cg_InfoLivery(Cg_ClientInfo(ent)->info);
+  return Cg_ClientAircraft(ent)->livery;
+}
+
+/**
+ * @see cg_aces.h
+ */
+const char *Cg_AircraftPilotName(const ClientEntity *ent) {
+  return Cg_ClientAircraft(ent)->name;
 }
 
 /**
@@ -532,6 +607,10 @@ void Cg_ClearAircraft(void) {
   memset(aircraftLoaded, 0, sizeof(aircraftLoaded));
   memset(liveries, 0, sizeof(liveries));
   numLiveries = 0;
+
+  // what the clients' info named is resolved anew, against the new roster and liveries
+  memset(clientAircraft, 0, sizeof(clientAircraft));
+  memset(corpseAircraft, 0, sizeof(corpseAircraft));
   memset(aircraftModels, 0, sizeof(aircraftModels));
   memset(pilotModels, 0, sizeof(pilotModels));
   memset(crewModels, 0, sizeof(crewModels));
