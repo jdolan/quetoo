@@ -38,6 +38,7 @@ game_la_SOURCES = \
 	g_aces_client.c \
 	g_aces_damage.c \
 	g_aces_engine.c \
+	g_aces_flight.c \
 	g_aces_level.c \
 	g_aces_weapon.c \
 	g_aces_wreck.c \

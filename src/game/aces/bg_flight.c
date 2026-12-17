@@ -22,27 +22,6 @@
 #include "bg_flight.h"
 
 /**
- * @brief The engine's speed, as a fraction of its rated speed, at idle, and at full throttle
- * standing still; the rest of its rated speed is the air's, which unloads the propeller as the
- * square of the airspeed, up to the aircraft's maximum speed. The Shuttleworth Collection's rotaries
- * run up to 0.82 to 0.95 of their rated speeds on the ground: its Camel's Clerget to 1130 rpm, its
- * Triplane's to 1020, its Pup's Le Rhone to 1030 and its Bristol M.1C's to 1120, and a Gnome in a
- * Camel to 1185, measured from their firing. The two Clergets differ as much as any two engines do,
- * so one figure serves every engine, an inline's too, for which none was found: 0.87, a little under
- * their mean of 0.89, which is the most that still overspeeds every engine at its aircraft's vne.
- */
-#define PM_RPM_IDLE .25f
-#define PM_RPM_STATIC .87f
-
-/**
- * @brief The engine's speed, as a fraction of its rated speed, with its ignition cut at the
- * aircraft's maximum speed, where the air windmills its propeller, in proportion to the airspeed. No
- * source was found for a fixed-pitch propeller's windmilling speed: it is kept at the 0.3 that the
- * engine windmilled at before its static speed was raised.
- */
-#define PM_RPM_WINDMILL .3f
-
-/**
  * @brief The least throttle, from 0 to 1, with which a stopped engine catches, and the least
  * efficiency of its mixture, from 0 to 1. A pilot starting an engine opens the throttle a crack, a
  * tenth or so, and sets the mixture near what the air asks for: a closed throttle passes no charge,
@@ -62,31 +41,6 @@
 #define PM_DETONATION_RANGE .12f
 #define PM_DETONATION_THROTTLE .3f
 #define PM_DETONATION_POWER_LOSS .5f
-
-/**
- * @brief The engine's friction and compression, as a fraction of its rated torque. The Pup's Le
- * Rhone, its ignition cut on the ground, ran down from 530 to 300 rpm in 2 s, by the swish of its
- * propeller's blades: its inertia, against its propeller's drag, leaves this much to friction.
- */
-#define PM_ENGINE_FRICTION .07f
-
-/**
- * @brief The inertia of each kind of engine with its propeller, in kilogram square metres per
- * kilowatt of its rated power, which sets how quickly its speed changes. A rotary's cylinders and
- * crankcase spin with its propeller: the Clerget 9B weighs 173 kg across 1.02 m, and the Le Rhone 9C
- * 121.5 kg across 0.945 m. Taking nine tenths of that to turn, its crankshaft alone fixed, at a
- * radius of gyration of half the engine's, its cylinders and their heads lying outboard, they hold
- * 10.1 and 6.1 kg m^2. A two-bladed wooden propeller, its blades thinning to their tips, turns at a
- * radius of gyration of 0.46 of its own: the 2.51 m, 8.6 kg Integrale of an 80 hp Le Rhone holds 2.9
- * kg m^2, the Camel's 2.59 m, scaled from it, 3.4, and the 2.43 m, 14.1 kg Hartzell of a 180 hp
- * Hispano-Suiza 4.4. So a rotary with its propeller holds 0.14 to 0.15 kg m^2 per kW, and an inline,
- * whose crankshaft adds little to its propeller, 0.033, under a quarter as much. A counter-rotary's
- * cylinders and propeller each turn at half the speed its rpm counts, which stores a quarter of the
- * energy that a rotary's would.
- */
-#define PM_INERTIA_ROTARY .15f
-#define PM_INERTIA_INLINE .033f
-#define PM_INERTIA_COUNTER_ROTARY (PM_INERTIA_ROTARY / 4.f)
 
 /**
  * @see bg_flight.h
@@ -302,15 +256,6 @@ void Pm_InitAircraft(PMoveAircraft *a) {
 /**
  * @see bg_flight.h
  */
-float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, int32_t bombs) {
-
-  return a->emptyMass + a->crew * PM_CREW_MASS + fuel * PM_FUEL_DENSITY +
-         bullets * PM_BULLET_MASS + bombs * a->bombMass;
-}
-
-/**
- * @see bg_flight.h
- */
 bool Pm_AircraftAllowed(int32_t index, int32_t team) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
@@ -387,121 +332,6 @@ void Pm_EncodeControls(const PMoveControls *c, PMoveCmd *cmd) {
   const uint16_t flaps = (uint16_t) lroundf(Clampf(c->flaps, 0.f, 1.f) * 255.f);
 
   cmd->up = (int16_t) (radiator | (flaps << 8));
-}
-
-/**
- * @see bg_flight.h
- */
-Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up) {
-
-  // a gun's point is along the nose, to the left, and up, as the aircraft's extremities are
-  const Vec3 g = a->guns[gun];
-
-  Vec3 dir = Vec3_Scale(forward, PM_GUN_CONVERGENCE - g.x);
-  dir = Vec3_Fmaf(dir, g.y, right);
-  dir = Vec3_Fmaf(dir, -g.z, up);
-
-  return Vec3_Normalize(dir);
-}
-
-/**
- * @see bg_flight.h
- */
-bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
-
-  if (mount < 0 || mount >= a->numMounts) {
-    return false;
-  }
-
-  const float length = Vec3_Length(dir);
-  if (length < .001f) {
-    return false;
-  }
-
-  const PMoveMount *m = &a->mounts[mount];
-
-  // the arcs are rectangles of bearing and elevation about the nose: the bearing is taken in the
-  // plane of the horizon, to either side alike, and the elevation from it
-  const float flat = sqrtf(dir.x * dir.x + dir.y * dir.y);
-  const float bearing = Degrees(atan2f(fabsf(dir.y), dir.x));
-  const float elevation = Degrees(atan2f(dir.z, flat));
-
-  // to a hundredth of a degree, so that the arcs' own edges are within them
-  const float e = .01f;
-  return bearing >= m->bearingMin - e && bearing <= m->bearingMax + e && elevation >= m->elevationMin - e && elevation <= m->elevationMax + e;
-}
-
-/**
- * @see bg_flight.h
- */
-int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
-
-  if (mount < 0 || mount >= a->numMounts) {
-    return -1;
-  }
-
-  int32_t best = -1;
-  float nearest = range;
-
-  for (int32_t i = 0; i < count; i++) {
-    const Vec3 offset = Vec3_Subtract(positions[i], a->mounts[mount].gun);
-    const float distance = Vec3_Length(offset);
-
-    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
-      continue;
-    }
-
-    if (Pm_MountBears(a, mount, offset)) {
-      best = i;
-      nearest = distance;
-    }
-  }
-
-  return best;
-}
-
-/**
- * @see bg_flight.h
- */
-float Pm_GunnerSpread(float skill) {
-  return Mixf(.035f, .01f, Clampf01(skill));
-}
-
-/**
- * @see bg_flight.h
- */
-uint32_t Pm_GunnerReaction(float skill) {
-  return (uint32_t) Mixf(1500.f, 350.f, Clampf01(skill));
-}
-
-/**
- * @see bg_flight.h
- */
-Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const Vec3 targetVelocity) {
-
-  // the bullet's path, which leaves at its speed along the guns on top of the aircraft's velocity,
-  // is a line in the world, its speed falling by its drag with each metre: so the time it takes to
-  // fly a distance is (e^(drag s) - 1) / (drag speed), and the guns point where, added to the
-  // aircraft's velocity, they send it along the line to where the target will be
-  Vec3 path = Vec3_Normalize(Vec3_Subtract(target, origin)), guns = path;
-
-  float t = 0.f;
-  for (int32_t i = 0; i < 4; i++) {
-    Vec3 meet = Vec3_Fmaf(target, t, targetVelocity);
-    meet.z += .5f * PM_GRAVITY * t * t;
-
-    const Vec3 line = Vec3_Subtract(meet, origin);
-    const float distance = Vec3_Length(line);
-    path = Vec3_Scale(line, 1.f / Maxf(distance, .001f));
-
-    const float along = Vec3_Dot(path, velocity);
-    const float speed = along + sqrtf(Maxf(0.f, along * along - Vec3_Dot(velocity, velocity) + PM_BULLET_SPEED * PM_BULLET_SPEED));
-
-    guns = Vec3_Normalize(Vec3_Subtract(Vec3_Scale(path, speed), velocity));
-    t = (expf(PM_BULLET_DRAG * distance) - 1.f) / (PM_BULLET_DRAG * Maxf(speed, 1.f));
-  }
-
-  return guns;
 }
 
 /**
@@ -851,129 +681,6 @@ float Pm_EngineRpm(const PMoveAircraft *a, bool running, float output, float spe
 }
 
 /**
- * @return The inertia, in kilogram square metres, of the aircraft's engines and propellers, which
- * turn as one.
- */
-static float Pm_EngineInertia(const PMoveAircraft *a) {
-
-  switch (a->engine) {
-    case PM_ENGINE_ROTARY:
-      return PM_INERTIA_ROTARY * a->power;
-    case PM_ENGINE_COUNTER_ROTARY:
-      return PM_INERTIA_COUNTER_ROTARY * a->power;
-    default:
-      return PM_INERTIA_INLINE * a->power;
-  }
-}
-
-/**
- * @return The torque, in newton metres, with which the propeller and the engine's friction resist
- * the engine turning at `omega`, in radians per second, at the airspeed, less a constant of the
- * airspeed's, which Pm_EngineSpool's difference of two loads cancels.
- */
-static float Pm_EngineLoad(const PMoveAircraft *a, float omega, float speed) {
-
-  const float rated = a->rpm * 2.f * (float) M_PI / 60.f;
-  const float torque = a->power * 1000.f / rated;
-
-  // the propeller's torque is k w (w - w0): it absorbs torque turning faster than w0, at which the
-  // air alone would turn it, and drives the engine turning slower. At the aircraft's maximum speed,
-  // it absorbs the engine's rated torque at its rated speed, and the air windmilling it overcomes
-  // the engine's friction at PM_RPM_WINDMILL of it, which puts w0 there. Standing still, w0 is
-  // nothing, and it absorbs the rated torque at PM_RPM_STATIC of its rated speed. Its blades stall
-  // standing still, so that k is the less there, and it passes from the one to the other
-  const float windmill = (PM_RPM_WINDMILL * PM_RPM_WINDMILL + PM_ENGINE_FRICTION) / (PM_RPM_WINDMILL + PM_ENGINE_FRICTION);
-  const float air = Maxf(0.f, speed) / a->maxSpeed;
-
-  const float standing = torque / (PM_RPM_STATIC * rated * PM_RPM_STATIC * rated);
-  const float flying = torque / ((1.f - windmill) * rated * rated);
-  const float k = Mixf(standing, flying, Minf(air, 1.f));
-  const float w0 = windmill * rated * air;
-
-  // k w (w - w0) is k (w - w0 / 2)^2, less that constant; mirrored below w0 / 2, where the air would
-  // drive a slower propeller less, so that the engine always turns toward the speed it settles to
-  const float slip = omega - .5f * w0;
-  float load = k * slip * fabsf(slip);
-
-  // the engine's friction and compression hold it still once it stops
-  if (omega > 0.f) {
-    load += torque * PM_ENGINE_FRICTION;
-  }
-
-  return load;
-}
-
-/**
- * @see bg_flight.h
- */
-float Pm_EngineSpool(const PMoveAircraft *a, float rpm, bool running, float output, float speed, float dt) {
-
-  const float settled = Pm_EngineRpm(a, running, output, speed);
-  const float radians = 2.f * (float) M_PI / 60.f;
-
-  // whatever holds the engine at the speed it settles to, its fuel or the air, is the load there,
-  // and the difference from the load where it turns now accelerates it
-  const float torque = Pm_EngineLoad(a, settled * radians, speed) - Pm_EngineLoad(a, rpm * radians, speed);
-  const float next = rpm + torque / Pm_EngineInertia(a) * dt / radians;
-
-  // it turns toward that speed, and not past it, where a long command's step would carry it
-  return rpm < settled ? Minf(next, settled) : Maxf(next, settled);
-}
-
-/**
- * @see bg_flight.h
- */
-PMoveControls Pm_Slump(const PMoveControls *held, const float dice[4]) {
-
-  PMoveControls controls = *held;
-
-  if (dice[0] < PM_SLUMP_FORWARD) {
-    controls.elevator = -Mixf(PM_SLUMP_PUSH_MIN, PM_SLUMP_PUSH_MAX, dice[1]);
-  } else {
-    controls.elevator = Mixf(PM_SLUMP_PULL_MIN, PM_SLUMP_PULL_MAX, dice[1]);
-  }
-
-  controls.aileron = (2.f * dice[2] - 1.f) * PM_SLUMP_ROLL;
-  controls.rudder = (2.f * dice[3] - 1.f) * PM_SLUMP_YAW;
-
-  return controls;
-}
-
-/**
- * @see bg_flight.h
- */
-void Pm_SlumpCreep(PMoveControls *controls, float dt) {
-  controls->elevator = Maxf(PM_SLUMP_FLOOR, controls->elevator - PM_SLUMP_CREEP * dt);
-}
-
-/**
- * @see bg_flight.h
- */
-Vec3 Pm_BalloonSway(uint32_t time, float phase, Vec3 *angles) {
-
-  const float t = time / 1000.f + phase;
-  const float tau = 2.f * (float) M_PI;
-
-  // it wanders slowly, about 16 m in two minutes, and swings on its tether in gusts, a few metres
-  // every half minute, and heaves on the air a metre or so
-  const Vec3 offset = {
-    .x = 9.f * sinf(tau * t / 120.f) + 5.f * sinf(tau * t / 31.f + 1.3f) + 1.8f * sinf(tau * t / 9.7f),
-    .y = 9.f * cosf(tau * t / 120.f + .7f) + 5.f * sinf(tau * t / 37.f + 2.6f) + 1.8f * sinf(tau * t / 11.3f + 4.f),
-    .z = 1.2f * sinf(tau * t / 6.9f + .4f) + .5f * sinf(tau * t / 3.7f),
-  };
-
-  if (angles) {
-    *angles = (Vec3) {
-      .x = -4.f + 2.f * sinf(tau * t / 8.3f + 1.f), // nose up, as it lies to the wind, and pitching
-      .y = 9.f * sinf(tau * t / 29.f + 3.f) + 3.f * sinf(tau * t / 7.1f), // veering with the wind
-      .z = 3.f * sinf(tau * t / 10.9f + 2.f), // and rolling
-    };
-  }
-
-  return offset;
-}
-
-/**
  * @see bg_flight.h
  */
 Vec3 Pm_BalloonTether(const Vec3 origin, const Vec3 angles) {
@@ -982,37 +689,4 @@ Vec3 Pm_BalloonTether(const Vec3 origin, const Vec3 angles) {
   Vec3_Vectors(angles, NULL, NULL, &up);
 
   return Vec3_Fmaf(origin, -PM_BALLOON_TETHER_DEPTH, up);
-}
-
-/**
- * @see bg_flight.h
- */
-float Pm_BalloonFall(float speed, float dt) {
-  return Minf(PM_BALLOON_TERMINAL, speed + PM_GRAVITY * PM_BALLOON_GRAVITY * dt);
-}
-
-
-/**
- * @see bg_flight.h
- */
-float Pm_BalloonClimb(uint32_t elapsed, float height) {
-  return Minf(height, PM_BALLOON_CLEARANCE + PM_BALLOON_HAUL_SPEED * elapsed / 1000.f);
-}
-
-/**
- * @see bg_flight.h
- */
-int32_t Pm_BalloonCredit(const float *harm, int32_t count) {
-
-  int32_t credit = -1;
-  float most = 0.f;
-
-  for (int32_t i = 0; i < count; i++) {
-    if (harm[i] > most) {
-      most = harm[i];
-      credit = i;
-    }
-  }
-
-  return credit;
 }

@@ -76,7 +76,8 @@ check_aces_SOURCES = \
 	$(top_srcdir)/src/cgame/aces/cg_parts.c \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
-	$(top_srcdir)/src/game/aces/bg_pmove.c
+	$(top_srcdir)/src/game/aces/bg_pmove.c \
+	$(top_srcdir)/src/game/aces/g_aces_flight.c
 check_aces_CFLAGS = \
 	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/src/cgame/aces \

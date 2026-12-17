@@ -299,6 +299,7 @@
 		ACE500000000000000000032 /* g_item.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6611C5C58C300CD0B13 /* g_item.c */; };
 		ACE500000000000000000033 /* g_main.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6641C5C58C300CD0B13 /* g_main.c */; };
 		ACE500000000000000000034 /* g_module.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000003 /* g_module.c */; };
+		A52C41648D1C4311EFF97958 /* g_aces_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = A5E496A45230C3265E4D8E1F /* g_aces_flight.c */; };
 		A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */ = {isa = PBXBuildFile; fileRef = A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */; };
 		A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */; };
 		A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */ = {isa = PBXBuildFile; fileRef = A53C2F321BAC7D1984454399 /* g_aces_level.c */; };
@@ -2887,6 +2888,8 @@
 		ACE5E0000000000000000013 /* RespawnViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = RespawnViewController.css; sourceTree = "<group>"; };
 		ACE5D2000000000000000001 /* bg_pmove.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_pmove.c; sourceTree = "<group>"; };
 		ACE500000000000000000003 /* g_module.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_module.c; sourceTree = "<group>"; };
+		A5E1B8A5AB3C757F29ED3217 /* g_aces_flight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_aces_flight.h; sourceTree = "<group>"; };
+		A5E496A45230C3265E4D8E1F /* g_aces_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_flight.c; sourceTree = "<group>"; };
 		A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_wreck.c; sourceTree = "<group>"; };
 		A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_weapon.c; sourceTree = "<group>"; };
 		A53C2F321BAC7D1984454399 /* g_aces_level.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_level.c; sourceTree = "<group>"; };
@@ -4524,6 +4527,8 @@
 				ACE5D8000000000000000001 /* bg_flight.c */,
 				ACE5D2000000000000000001 /* bg_pmove.c */,
 				ACE500000000000000000003 /* g_module.c */,
+				A5E1B8A5AB3C757F29ED3217 /* g_aces_flight.h */,
+				A5E496A45230C3265E4D8E1F /* g_aces_flight.c */,
 				A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */,
 				A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */,
 				A53C2F321BAC7D1984454399 /* g_aces_level.c */,
@@ -7916,6 +7921,7 @@
 				ACE500000000000000000032 /* g_item.c in Sources */,
 				ACE500000000000000000033 /* g_main.c in Sources */,
 				ACE500000000000000000034 /* g_module.c in Sources */,
+				A52C41648D1C4311EFF97958 /* g_aces_flight.c in Sources */,
 				A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */,
 				A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */,
 				A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */,

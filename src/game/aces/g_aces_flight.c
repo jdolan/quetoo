@@ -1,0 +1,639 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "g_aces_flight.h"
+
+/**
+ * @file
+ * @brief The flight model's server half, which the client game does not build: see g_aces_flight.h.
+ */
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, int32_t bombs) {
+
+  return a->emptyMass + a->crew * PM_CREW_MASS + fuel * PM_FUEL_DENSITY +
+         bullets * PM_BULLET_MASS + bombs * a->bombMass;
+}
+
+/**
+ * @brief Pm_FlyToward's time, in seconds, to roll most of the way to the wanted bank, for a slow roller,
+ * and for a fast one, which turns by inertia and wants longer, from PM_FLY_QUICK_FROM degrees per
+ * second of rated roll rate, over PM_FLY_QUICK_RANGE of it; its damping of that roll rate, as a share
+ * of its aileron for each share of its rated roll rate that it rolls at; its rudder, as a share of
+ * its travel, for each radian per second of the roll that its aileron asks for; its elevator, as a share of
+ * its travel, for each radian the direction lies above the nose; the angles, in radians, from the
+ * direction within which it holds the wings level, and beyond which it banks toward it; the bank, in
+ * radians, that it allows for each radian that it is off the direction, so that it can roll out of it
+ * in time; the angle below the nose within which it pushes rather than rolling inverted to pull;
+ * the bank, in degrees, of its turn toward a direction behind its wings; and the share of the
+ * stalling angle short of which it pulls.
+ */
+#define PM_FLY_ROLL .4f
+#define PM_FLY_ROLL_FAST .6f
+#define PM_FLY_QUICK_FROM 25.f
+#define PM_FLY_QUICK_RANGE 90.f
+#define PM_FLY_DAMP_ROLL 1.f
+#define PM_FLY_COORDINATE .35f
+#define PM_FLY_PULL 4.f
+#define PM_FLY_LEVEL .035f
+#define PM_FLY_BANK .17f
+#define PM_FLY_BANK_GAIN 3.f
+#define PM_FLY_INVERT 1.f
+#define PM_FLY_HARD_BANK 70.f
+#define PM_FLY_STALL_MARGIN .85f
+
+/**
+ * @brief On the ground, Pm_FlyToward's rudder, as a share of its travel, for each radian that the
+ * nose points off the direction, which holds the propeller's swing, and against each radian per
+ * second that it swings, which catches a swing before it grows; and its elevator, as a share of its
+ * travel, which holds the stick back, so that the aircraft lifts off on its three-point attitude as
+ * soon as its wing flies.
+ */
+#define PM_FLY_STEER 4.f
+#define PM_FLY_STEER_DAMP 4.f
+#define PM_FLY_ELEVATOR .5f
+
+/**
+ * @brief The speed of the wind, in metres per second, from which a bot on the ground turns into it to
+ * take off.
+ */
+#define PM_FLY_WIND_TAKEOFF 1.5f
+
+/**
+ * @brief The most, in degrees, that a bot on the ground turns from the way it was set down to take off
+ * into the wind: its field lies ahead of it, and its sheds behind.
+ */
+#define PM_FLY_WIND_TAKEOFF_TURN 45.f
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls) {
+  Pm_FlyTowardInWind(a, s, direction, Vec3_Zero(), controls);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+Vec3 Pm_CrabCourse(const Vec3 direction, const Vec3 wind, float airspeed) {
+
+  if (Vec3_Equal(wind, Vec3_Zero()) || airspeed < 1.f) {
+    return direction;
+  }
+
+  // the wind's part across the course is what the nose must lean against, so that the track is the
+  // course; if it is more than the airspeed, the nose points as far upwind as it can
+  const Vec3 course = Vec3_Normalize(direction);
+  const Vec3 across = Vec3_Subtract(wind, Vec3_Scale(course, Vec3_Dot(wind, course)));
+  const float along = sqrtf(Maxf(0.f, airspeed * airspeed - Vec3_Dot(across, across)));
+
+  return Vec3_Normalize(Vec3_Subtract(Vec3_Scale(course, along), across));
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(s->viewAngles, &forward, &right, &up);
+
+  // on the ground, with a wind of any strength from ahead or abeam, it turns toward it to take off, as
+  // far as its field allows; a wind from behind, which would turn it back across its field toward the
+  // sheds, it takes off with
+  Vec3 heading = direction;
+  const Vec3 headwind = MakeVec3(-wind.x, -wind.y, 0.f);
+  if ((s->flags & PMF_ON_GROUND) && Vec3_Length(headwind) >= PM_FLY_WIND_TAKEOFF) {
+    const Vec3 ahead = Vec3_Normalize(MakeVec3(direction.x, direction.y, 0.f));
+    const float into = Degrees(atan2f(ahead.x * headwind.y - ahead.y * headwind.x, Vec3_Dot(ahead, headwind)));
+
+    if (fabsf(into) <= 90.f) {
+      const float turn = Radians(Clampf(into, -PM_FLY_WIND_TAKEOFF_TURN, PM_FLY_WIND_TAKEOFF_TURN));
+      heading = MakeVec3(ahead.x * cosf(turn) - ahead.y * sinf(turn), ahead.x * sinf(turn) + ahead.y * cosf(turn), 0.f);
+    }
+  }
+
+  // on the ground, it holds the nose to the direction with the rudder, against the propeller's
+  // swing, and leads it against the rate at which the nose swings, as a pilot catches a swing before
+  // it grows into a ground loop; and the stick back, so that it flies off as its wing lifts it
+  if (s->flags & PMF_ON_GROUND) {
+    const float yaw = atan2f(heading.x * right.x + heading.y * right.y, heading.x * forward.x + heading.y * forward.y);
+
+    controls->aileron = 0.f;
+    controls->rudder = Clampf(yaw * PM_FLY_STEER - s->angularVelocity.y * PM_FLY_STEER_DAMP, -1.f, 1.f);
+
+    controls->elevator = PM_FLY_ELEVATOR;
+    return;
+  }
+
+  const Vec3 dir = Vec3_Normalize(direction);
+  const float dx = Vec3_Dot(dir, forward), dy = Vec3_Dot(dir, right), dz = Vec3_Dot(dir, up);
+  const float error = acosf(Clampf(dx, -1.f, 1.f));
+
+  // far from the direction, the lift is rolled toward it, inverted to pull down into a steep dive;
+  // a little below the nose, it banks only for the direction's side, and pushes for the rest; near
+  // it, the wings come level, so that it is held without wandering
+  const bool below = dz < 0.f && error < PM_FLY_INVERT;
+  const float roll = Degrees(atan2f(-right.z, up.z));
+  const float toward = atan2f(dy, below ? -dz : dz);
+  const float level = -Radians(roll);
+  const float offset = below ? fabsf(atan2f(dy, dx)) : error;
+  const float bank = Clampf((offset - PM_FLY_LEVEL) / (PM_FLY_BANK - PM_FLY_LEVEL), 0.f, 1.f);
+  float rollError = Mixf(level, toward, bank);
+
+  // it banks no more than the error allows, which it can roll out of by the time that it is on the
+  // direction: an aircraft that turns by inertia, and rolls slowly, swings through it, banked, otherwise
+  if (!below && dx > 0.f) {
+    const float limit = PM_FLY_BANK_GAIN * offset;
+    rollError = Clampf(Radians(roll) + rollError, -limit, limit) - Radians(roll);
+  }
+
+  // behind the wings, it turns hard toward the direction's side, or the way it already banks, rather
+  // than looping, which a weak aircraft can not fly over the top
+  if (dx < 0.f) {
+    const float side = fabsf(dy) > .05f ? copysignf(1.f, dy) : (roll < 0.f ? -1.f : 1.f);
+    rollError = Radians(side * PM_FLY_HARD_BANK - roll);
+  }
+
+  // an aircraft that turns by inertia is aimed with its rates as well as its errors, as a pilot leads
+  // it, so that it comes onto the direction rather than swinging through it and back
+  const float quick = Clampf01((a->rollRate - PM_FLY_QUICK_FROM) / PM_FLY_QUICK_RANGE);
+  controls->aileron = Clampf(Degrees(rollError) / (a->rollRate * Mixf(PM_FLY_ROLL, PM_FLY_ROLL_FAST, quick)) - quick * PM_FLY_DAMP_ROLL * s->angularVelocity.z / Radians(a->rollRate), -1.f, 1.f);
+
+  // the elevator, short of the stall at the speed, pulls toward the direction as the wings come
+  // round to it, and pushes, more gently, for a direction below the nose
+  const float speed = Vec3_Length(Vec3_Subtract(s->velocity, wind));
+  const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(s->origin.z) * speed * speed;
+  const float liftLimit = a->gLimit * a->mass * PM_GRAVITY / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
+  const float alphaUp = Minf(PM_ELEVATOR_STALL * a->stallAngle, liftLimit);
+  const float ceiling = Clampf((PM_FLY_STALL_MARGIN * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
+
+  const float pitchError = dx < 0.f ? error : atan2f(dz, dx);
+  const float aligned = cosf(Clampf(rollError, -(float) M_PI_2, (float) M_PI_2));
+  controls->elevator = Clampf(pitchError * PM_FLY_PULL * aligned, -.6f, ceiling);
+
+  // and it coordinates the turn with the rudder, which holds the nose to the roll against the yaw
+  // that the ailerons make
+  controls->rudder = Clampf(PM_FLY_COORDINATE * Radians(a->rollRate) * controls->aileron, -.7f, .7f);
+}
+
+/**
+ * @brief Pm_FormationCourse's gain, in metres per second of closing speed for each metre from the slot;
+ * the most it closes at near the slot and the share of the distance it adds to that, in metres per
+ * second; the heading, in degrees, it may turn from the leader's near the slot and the further turn
+ * it is given as it is far, over PM_FORM_FAR metres, beyond PM_FORM_NEAR; the turn, in degrees, it is
+ * given to avoid another aircraft; the cruising speed of a flight, as a share of its slowest aircraft's top
+ * speed, and the least of it, as a multiple of its highest stalling speed, and the most it may need; how fast it pushes clear of one, in metres per second; the speed it
+ * keeps above its stall, as a share of its stalling speed; and its throttle's
+ * gain on its speed's error, per metre per second, and its trim's; and the rate at which it learns the
+ * sink to cancel, per second, and the most of it, in metres per second.
+ */
+#define PM_FORM_GAIN .12f
+#define PM_FORM_CLOSE 6.f
+#define PM_FORM_CLOSE_RATE .1f
+#define PM_FORM_NEAR 80.f
+#define PM_FORM_FAR 250.f
+#define PM_FORM_TURN_NEAR 22.f
+#define PM_FORM_TURN_FAR 68.f
+#define PM_FORM_TURN_AVOID 55.f
+#define PM_FORM_AVOID 25.f
+#define PM_FORM_SPEED_FLOOR 1.3f
+#define PM_FORM_THROTTLE .04f
+#define PM_FORM_TRIM .02f
+#define PM_FORM_CRUISE .75f
+#define PM_FORM_CRUISE_FLOOR 1.4f
+#define PM_FORM_CRUISE_CEILING .75f
+#define PM_FORM_SINK .03f
+#define PM_FORM_SINK_MAX 3.f
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_FormationSpeed(float slowestTop, float highestStall) {
+
+  const float floor = PM_FORM_CRUISE_FLOOR * highestStall;
+  if (floor > PM_FORM_CRUISE_CEILING * slowestTop) {
+    return 0.f;
+  }
+
+  return Maxf(PM_FORM_CRUISE * slowestTop, floor);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+Vec3 Pm_LimitTurn(const Vec3 heading, const Vec3 direction, float degrees) {
+
+  const float off = acosf(Clampf(Vec3_Dot(direction, heading), -1.f, 1.f));
+  if (off <= Radians(degrees)) {
+    return direction;
+  }
+
+  const Vec3 side = Vec3_Normalize(Vec3_Fmaf(direction, -Vec3_Dot(direction, heading), heading));
+  return Vec3_Normalize(Vec3_Fmaf(Vec3_Scale(heading, cosf(Radians(degrees))), sinf(Radians(degrees)), side));
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+Vec3 Pm_Separation(const Vec3 origin, const Vec3 velocity, const Vec3 otherOrigin, const Vec3 otherVelocity, float keep) {
+
+  const Vec3 r = Vec3_Subtract(origin, otherOrigin);
+  const Vec3 v = Vec3_Subtract(velocity, otherVelocity);
+
+  const float vv = Vec3_Dot(v, v);
+  const float t = vv > 1.f ? Clampf(-Vec3_Dot(r, v) / vv, 0.f, 3.f) : 0.f;
+
+  Vec3 closest = Vec3_Fmaf(r, t, v);
+  const float distance = Vec3_Length(closest);
+  if (distance >= keep) {
+    return Vec3_Zero();
+  }
+
+  // dead on, it breaks to its side of the other's path, rather than choosing no way
+  if (distance < .5f) {
+    closest = Vec3_Cross(v, Vec3_Up());
+    if (Vec3_Length(closest) < .01f) {
+      closest = Vec3_Up();
+    }
+  }
+
+  Vec3 away = Vec3_Normalize(closest);
+  away.z *= .5f;
+
+  return Vec3_Scale(away, (keep - distance) / keep);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 wind, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle) {
+
+  const Vec3 error = Vec3_Subtract(slot, s->origin);
+  const float distance = Vec3_Length(error);
+
+  const float leaderSpeed = Vec3_Length(slotVelocity);
+  const Vec3 heading = leaderSpeed > 1.f ? Vec3_Scale(slotVelocity, 1.f / leaderSpeed) : Vec3_Normalize(s->velocity);
+
+  Vec3 close = Vec3_Scale(error, PM_FORM_GAIN);
+  const float most = PM_FORM_CLOSE + PM_FORM_CLOSE_RATE * Minf(distance, PM_FORM_FAR);
+  if (Vec3_Length(close) > most) {
+    close = Vec3_Scale(Vec3_Normalize(close), most);
+  }
+
+  // the stick leaves a steady sink, which it learns near the slot and forgets far from it
+  if (distance < PM_FORM_FAR) {
+    f->sink = Clampf(f->sink + PM_FORM_SINK * dt * error.z, -PM_FORM_SINK_MAX, PM_FORM_SINK_MAX);
+  } else {
+    f->sink = 0.f;
+  }
+
+  const Vec3 wanted = Vec3_Fmaf(Vec3_Add(Vec3_Add(slotVelocity, close), Vec3_Scale(Vec3_Up(), f->sink)), PM_FORM_AVOID, avoid);
+  const float wantedSpeed = Vec3_Length(wanted);
+
+  // near the slot it keeps within a few degrees of the leader's heading, and far from it, turns freely
+  Vec3 dir = wantedSpeed > 1.f ? Vec3_Scale(wanted, 1.f / wantedSpeed) : heading;
+
+  const float strayed = Clampf01((distance - PM_FORM_NEAR) / (PM_FORM_FAR - PM_FORM_NEAR));
+  float turn = PM_FORM_TURN_NEAR + (PM_FORM_TURN_FAR - PM_FORM_TURN_NEAR) * strayed;
+  if (Vec3_Length(avoid) > 0.f) {
+    turn = Maxf(turn, PM_FORM_TURN_AVOID);
+  }
+
+  dir = Pm_LimitTurn(heading, dir, turn);
+
+  *direction = dir;
+
+  // the throttle holds the airspeed the closing asks of it, never slower than it can fly, and
+  // saturates where the aircraft has no more to give: into a wind, a slow leader's ground speed may be
+  // less than any airspeed the wingman can fly at, and a ground speed held above it never falls back
+  const float wantSpeed = Maxf(Vec3_Length(Vec3_Subtract(wanted, wind)), PM_FORM_SPEED_FLOOR * a->stallSpeed);
+  const float speedError = wantSpeed - Vec3_Length(Vec3_Subtract(s->velocity, wind));
+
+  if (!f->trimmed) {
+    f->trim = Clampf01(powf(wantSpeed / a->maxSpeed, 3.f));
+    f->trimmed = true;
+  }
+
+  *throttle = Clampf(f->trim + PM_FORM_THROTTLE * speedError, 0.f, 1.f);
+
+  // its trim stops climbing once the throttle is full, or falling once it is closed
+  if ((*throttle < 1.f || speedError < 0.f) && (*throttle > 0.f || speedError > 0.f)) {
+    f->trim = Clampf(f->trim + PM_FORM_TRIM * speedError * dt, 0.f, 1.f);
+  }
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const Vec3 targetVelocity) {
+
+  // the bullet's path, which leaves at its speed along the guns on top of the aircraft's velocity,
+  // is a line in the world, its speed falling by its drag with each metre: so the time it takes to
+  // fly a distance is (e^(drag s) - 1) / (drag speed), and the guns point where, added to the
+  // aircraft's velocity, they send it along the line to where the target will be
+  Vec3 path = Vec3_Normalize(Vec3_Subtract(target, origin)), guns = path;
+
+  float t = 0.f;
+  for (int32_t i = 0; i < 4; i++) {
+    Vec3 meet = Vec3_Fmaf(target, t, targetVelocity);
+    meet.z += .5f * PM_GRAVITY * t * t;
+
+    const Vec3 line = Vec3_Subtract(meet, origin);
+    const float distance = Vec3_Length(line);
+    path = Vec3_Scale(line, 1.f / Maxf(distance, .001f));
+
+    const float along = Vec3_Dot(path, velocity);
+    const float speed = along + sqrtf(Maxf(0.f, along * along - Vec3_Dot(velocity, velocity) + PM_BULLET_SPEED * PM_BULLET_SPEED));
+
+    guns = Vec3_Normalize(Vec3_Subtract(Vec3_Scale(path, speed), velocity));
+    t = (expf(PM_BULLET_DRAG * distance) - 1.f) / (PM_BULLET_DRAG * Maxf(speed, 1.f));
+  }
+
+  return guns;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  // a gun's point is along the nose, to the left, and up, as the aircraft's extremities are
+  const Vec3 g = a->guns[gun];
+
+  Vec3 dir = Vec3_Scale(forward, PM_GUN_CONVERGENCE - g.x);
+  dir = Vec3_Fmaf(dir, g.y, right);
+  dir = Vec3_Fmaf(dir, -g.z, up);
+
+  return Vec3_Normalize(dir);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return false;
+  }
+
+  const float length = Vec3_Length(dir);
+  if (length < .001f) {
+    return false;
+  }
+
+  const PMoveMount *m = &a->mounts[mount];
+
+  // the arcs are rectangles of bearing and elevation about the nose: the bearing is taken in the
+  // plane of the horizon, to either side alike, and the elevation from it
+  const float flat = sqrtf(dir.x * dir.x + dir.y * dir.y);
+  const float bearing = Degrees(atan2f(fabsf(dir.y), dir.x));
+  const float elevation = Degrees(atan2f(dir.z, flat));
+
+  // to a hundredth of a degree, so that the arcs' own edges are within them
+  const float e = .01f;
+  return bearing >= m->bearingMin - e && bearing <= m->bearingMax + e && elevation >= m->elevationMin - e && elevation <= m->elevationMax + e;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return -1;
+  }
+
+  int32_t best = -1;
+  float nearest = range;
+
+  for (int32_t i = 0; i < count; i++) {
+    const Vec3 offset = Vec3_Subtract(positions[i], a->mounts[mount].gun);
+    const float distance = Vec3_Length(offset);
+
+    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
+      continue;
+    }
+
+    if (Pm_MountBears(a, mount, offset)) {
+      best = i;
+      nearest = distance;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_GunnerSpread(float skill) {
+  return Mixf(.035f, .01f, Clampf01(skill));
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+uint32_t Pm_GunnerReaction(float skill) {
+  return (uint32_t) Mixf(1500.f, 350.f, Clampf01(skill));
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+PMoveControls Pm_Slump(const PMoveControls *held, const float dice[4]) {
+
+  PMoveControls controls = *held;
+
+  if (dice[0] < PM_SLUMP_FORWARD) {
+    controls.elevator = -Mixf(PM_SLUMP_PUSH_MIN, PM_SLUMP_PUSH_MAX, dice[1]);
+  } else {
+    controls.elevator = Mixf(PM_SLUMP_PULL_MIN, PM_SLUMP_PULL_MAX, dice[1]);
+  }
+
+  controls.aileron = (2.f * dice[2] - 1.f) * PM_SLUMP_ROLL;
+  controls.rudder = (2.f * dice[3] - 1.f) * PM_SLUMP_YAW;
+
+  return controls;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_SlumpCreep(PMoveControls *controls, float dt) {
+  controls->elevator = Maxf(PM_SLUMP_FLOOR, controls->elevator - PM_SLUMP_CREEP * dt);
+}
+
+/**
+ * @brief The engine's friction and compression, as a fraction of its rated torque. The Pup's Le
+ * Rhone, its ignition cut on the ground, ran down from 530 to 300 rpm in 2 s, by the swish of its
+ * propeller's blades: its inertia, against its propeller's drag, leaves this much to friction.
+ */
+#define PM_ENGINE_FRICTION .07f
+
+/**
+ * @brief The inertia of each kind of engine with its propeller, in kilogram square metres per
+ * kilowatt of its rated power, which sets how quickly its speed changes. A rotary's cylinders and
+ * crankcase spin with its propeller: the Clerget 9B weighs 173 kg across 1.02 m, and the Le Rhone 9C
+ * 121.5 kg across 0.945 m. Taking nine tenths of that to turn, its crankshaft alone fixed, at a
+ * radius of gyration of half the engine's, its cylinders and their heads lying outboard, they hold
+ * 10.1 and 6.1 kg m^2. A two-bladed wooden propeller, its blades thinning to their tips, turns at a
+ * radius of gyration of 0.46 of its own: the 2.51 m, 8.6 kg Integrale of an 80 hp Le Rhone holds 2.9
+ * kg m^2, the Camel's 2.59 m, scaled from it, 3.4, and the 2.43 m, 14.1 kg Hartzell of a 180 hp
+ * Hispano-Suiza 4.4. So a rotary with its propeller holds 0.14 to 0.15 kg m^2 per kW, and an inline,
+ * whose crankshaft adds little to its propeller, 0.033, under a quarter as much. A counter-rotary's
+ * cylinders and propeller each turn at half the speed its rpm counts, which stores a quarter of the
+ * energy that a rotary's would.
+ */
+#define PM_INERTIA_ROTARY .15f
+#define PM_INERTIA_INLINE .033f
+#define PM_INERTIA_COUNTER_ROTARY (PM_INERTIA_ROTARY / 4.f)
+
+/**
+ * @return The inertia, in kilogram square metres, of the aircraft's engines and propellers, which
+ * turn as one.
+ */
+static float Pm_EngineInertia(const PMoveAircraft *a) {
+
+  switch (a->engine) {
+    case PM_ENGINE_ROTARY:
+      return PM_INERTIA_ROTARY * a->power;
+    case PM_ENGINE_COUNTER_ROTARY:
+      return PM_INERTIA_COUNTER_ROTARY * a->power;
+    default:
+      return PM_INERTIA_INLINE * a->power;
+  }
+}
+
+/**
+ * @return The torque, in newton metres, with which the propeller and the engine's friction resist
+ * the engine turning at `omega`, in radians per second, at the airspeed, less a constant of the
+ * airspeed's, which Pm_EngineSpool's difference of two loads cancels.
+ */
+static float Pm_EngineLoad(const PMoveAircraft *a, float omega, float speed) {
+
+  const float rated = a->rpm * 2.f * (float) M_PI / 60.f;
+  const float torque = a->power * 1000.f / rated;
+
+  // the propeller's torque is k w (w - w0): it absorbs torque turning faster than w0, at which the
+  // air alone would turn it, and drives the engine turning slower. At the aircraft's maximum speed,
+  // it absorbs the engine's rated torque at its rated speed, and the air windmilling it overcomes
+  // the engine's friction at PM_RPM_WINDMILL of it, which puts w0 there. Standing still, w0 is
+  // nothing, and it absorbs the rated torque at PM_RPM_STATIC of its rated speed. Its blades stall
+  // standing still, so that k is the less there, and it passes from the one to the other
+  const float windmill = (PM_RPM_WINDMILL * PM_RPM_WINDMILL + PM_ENGINE_FRICTION) / (PM_RPM_WINDMILL + PM_ENGINE_FRICTION);
+  const float air = Maxf(0.f, speed) / a->maxSpeed;
+
+  const float standing = torque / (PM_RPM_STATIC * rated * PM_RPM_STATIC * rated);
+  const float flying = torque / ((1.f - windmill) * rated * rated);
+  const float k = Mixf(standing, flying, Minf(air, 1.f));
+  const float w0 = windmill * rated * air;
+
+  // k w (w - w0) is k (w - w0 / 2)^2, less that constant; mirrored below w0 / 2, where the air would
+  // drive a slower propeller less, so that the engine always turns toward the speed it settles to
+  const float slip = omega - .5f * w0;
+  float load = k * slip * fabsf(slip);
+
+  // the engine's friction and compression hold it still once it stops
+  if (omega > 0.f) {
+    load += torque * PM_ENGINE_FRICTION;
+  }
+
+  return load;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_EngineSpool(const PMoveAircraft *a, float rpm, bool running, float output, float speed, float dt) {
+
+  const float settled = Pm_EngineRpm(a, running, output, speed);
+  const float radians = 2.f * (float) M_PI / 60.f;
+
+  // whatever holds the engine at the speed it settles to, its fuel or the air, is the load there,
+  // and the difference from the load where it turns now accelerates it
+  const float torque = Pm_EngineLoad(a, settled * radians, speed) - Pm_EngineLoad(a, rpm * radians, speed);
+  const float next = rpm + torque / Pm_EngineInertia(a) * dt / radians;
+
+  // it turns toward that speed, and not past it, where a long command's step would carry it
+  return rpm < settled ? Minf(next, settled) : Maxf(next, settled);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+Vec3 Pm_BalloonSway(uint32_t time, float phase, Vec3 *angles) {
+
+  const float t = time / 1000.f + phase;
+  const float tau = 2.f * (float) M_PI;
+
+  // it wanders slowly, about 16 m in two minutes, and swings on its tether in gusts, a few metres
+  // every half minute, and heaves on the air a metre or so
+  const Vec3 offset = {
+    .x = 9.f * sinf(tau * t / 120.f) + 5.f * sinf(tau * t / 31.f + 1.3f) + 1.8f * sinf(tau * t / 9.7f),
+    .y = 9.f * cosf(tau * t / 120.f + .7f) + 5.f * sinf(tau * t / 37.f + 2.6f) + 1.8f * sinf(tau * t / 11.3f + 4.f),
+    .z = 1.2f * sinf(tau * t / 6.9f + .4f) + .5f * sinf(tau * t / 3.7f),
+  };
+
+  if (angles) {
+    *angles = (Vec3) {
+      .x = -4.f + 2.f * sinf(tau * t / 8.3f + 1.f), // nose up, as it lies to the wind, and pitching
+      .y = 9.f * sinf(tau * t / 29.f + 3.f) + 3.f * sinf(tau * t / 7.1f), // veering with the wind
+      .z = 3.f * sinf(tau * t / 10.9f + 2.f), // and rolling
+    };
+  }
+
+  return offset;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_BalloonFall(float speed, float dt) {
+  return Minf(PM_BALLOON_TERMINAL, speed + PM_GRAVITY * PM_BALLOON_GRAVITY * dt);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_BalloonClimb(uint32_t elapsed, float height) {
+  return Minf(height, PM_BALLOON_CLEARANCE + PM_BALLOON_HAUL_SPEED * elapsed / 1000.f);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t Pm_BalloonCredit(const float *harm, int32_t count) {
+
+  int32_t credit = -1;
+  float most = 0.f;
+
+  for (int32_t i = 0; i < count; i++) {
+    if (harm[i] > most) {
+      most = harm[i];
+      credit = i;
+    }
+  }
+
+  return credit;
+}
