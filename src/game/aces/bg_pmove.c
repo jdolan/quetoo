@@ -1064,8 +1064,16 @@ static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float driv
       break;
     }
 
+    // each entity once, as the common move records them, though the command's steps and bumps may
+    // strike it again, so that it is touched once a command, whatever the pilot's frame rate
     if (trace.ent && pm->numTouched < PM_MAX_TOUCHS) {
-      pm->touched[pm->numTouched++] = trace;
+      bool touched = false;
+      for (int32_t i = 0; i < pm->numTouched && !touched; i++) {
+        touched = pm->touched[i].ent == trace.ent;
+      }
+      if (!touched) {
+        pm->touched[pm->numTouched++] = trace;
+      }
     }
 
     time -= time * trace.fraction;
@@ -1715,8 +1723,8 @@ static void Pm_FlightStep(void) {
  * @brief The longest step, in milliseconds, that the flight model integrates in. Its springs, the
  * shortest of which has a natural frequency of about PM_PITCH_NATURAL radians a second, are
  * integrated explicitly, which is accurate for a step well short of their period (the fastest, the
- * pitch's, is some eight radians a second) and drifts as it lengthens, so that a pilot at 30 frames a second flew a different aircraft from one at 125.
- * Eight is the step that the aircraft were fitted and tested at (125 Hz, the fastest a client
+ * pitch's, is some eight radians a second) and drifts as it lengthens, so that a pilot at 30 frames
+ * a second flew a different aircraft from one at 125. Eight is the step that the aircraft were fitted and tested at (125 Hz, the fastest a client
  * commands), so a command of that length or less is one step, and flies exactly as it did.
  */
 #define PM_FLIGHT_STEP_MSEC 8
