@@ -89,6 +89,16 @@ typedef enum {
 } GameAircraftEffect;
 
 /**
+ * @brief The fields of `EntityState` that a balloon carries its own state in, which no other field
+ * of a balloon's needs: its char, from 0, whole, to 255, burned black; its livery, 0 for neither
+ * team's, else one more than the team's id; and the point its tether is winched to, or zero for
+ * none.
+ */
+#define BALLOON_CHAR animation1
+#define BALLOON_LIVERY animation2
+#define BALLOON_WINCH termination
+
+/**
  * @brief Game-specific client protocol commands. These are parsed directly by
  * the game module.
  */

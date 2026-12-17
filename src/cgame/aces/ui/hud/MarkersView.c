@@ -160,7 +160,7 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
       Str_Copy(marker->name, "Balloon", sizeof(marker->name));
       marker->center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(ent->origin, middle.x, forward), -middle.y, right), middle.z, up);
       marker->radius = model->radius;
-      marker->team = s->animation2 == 1 || s->animation2 == 2 ? &cgameState.teams[s->animation2 - 1] : NULL;
+      marker->team = s->BALLOON_LIVERY == 1 || s->BALLOON_LIVERY == 2 ? &cgameState.teams[s->BALLOON_LIVERY - 1] : NULL;
     }
   }
 

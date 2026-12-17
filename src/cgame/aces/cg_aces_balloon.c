@@ -148,7 +148,7 @@ bool Cg_AddBalloon(ClientEntity *ent) {
     if (!burning) {
       return false;
     }
-    Cg_BalloonFire(ent, s->animation1 / 255.f, true);
+    Cg_BalloonFire(ent, s->BALLOON_CHAR / 255.f, true);
     return true;
   }
 
@@ -170,7 +170,7 @@ bool Cg_AddBalloon(ClientEntity *ent) {
   }
 
   // the fabric chars from buff to black as the fire spreads
-  const float burn = s->animation1 / 255.f;
+  const float burn = s->BALLOON_CHAR / 255.f;
   const float char_ = 1.f - .88f * Smoothf(burn, 0.f, 1.f);
 
   RenderEntity e = {
@@ -183,14 +183,14 @@ bool Cg_AddBalloon(ClientEntity *ent) {
     .color = MakeVec4(char_, char_, char_, 1.f),
   };
 
-  Cg_ApplyModelSkin(s->animation2 < lengthof(balloonSkins) ? &balloonSkins[s->animation2] : NULL, &e);
+  Cg_ApplyModelSkin(s->BALLOON_LIVERY < lengthof(balloonSkins) ? &balloonSkins[s->BALLOON_LIVERY] : NULL, &e);
 
   cgi.AddEntity(cgi.view, &e);
 
-  if (!Vec3_Equal(ent->termination, Vec3_Zero())) {
+  if (!Vec3_Equal(ent->BALLOON_WINCH, Vec3_Zero())) {
     cgi.AddBeam(cgi.view, &(const RenderBeam) {
       .start = Pm_BalloonTether(ent->origin, ent->angles),
-      .end = ent->termination,
+      .end = ent->BALLOON_WINCH,
       .color = MakeVec3(.34f, .22f, .1f),
       .image = cgameMedia.beams.hook,
       .size = .5f,

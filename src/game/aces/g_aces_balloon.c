@@ -128,8 +128,8 @@ static void G_Balloon_ChuteThink(GameEntity *ent) {
   ent->s.angles.x = 4.f * sinf(t * 1.3f);
   ent->s.angles.z = 7.f * sinf(t * 1.1f + ent->s.number);
 
-  ent->velocity.x = Mixf(ent->velocity.x, ent->avelocity.x, Minf(1.f, dt * .2f));
-  ent->velocity.y = Mixf(ent->velocity.y, ent->avelocity.y, Minf(1.f, dt * .2f));
+  ent->velocity.x = Mixf(ent->velocity.x, ent->CHUTE_DRIFT.x, Minf(1.f, dt * .2f));
+  ent->velocity.y = Mixf(ent->velocity.y, ent->CHUTE_DRIFT.y, Minf(1.f, dt * .2f));
   ent->velocity.z = Mixf(ent->velocity.z, -G_BALLOON_CHUTE_SPEED, Minf(1.f, dt * 1.5f));
 
   const Vec3 end = Vec3_Fmaf(ent->s.origin, dt, ent->velocity);
@@ -169,7 +169,7 @@ static void G_Balloon_Jump(const GameBalloon *b) {
 
   // he falls like a stone for a moment, as the canopy opens, and drifts off with the wind
   chute->velocity = MakeVec3(0.f, 0.f, -2.f);
-  chute->avelocity = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), 0.f);
+  chute->CHUTE_DRIFT = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), 0.f);
 
   chute->Think = G_Balloon_ChuteThink;
   chute->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
@@ -224,7 +224,7 @@ static void G_Balloon_Ignite(GameBalloon *b) {
   b->time = gameLevel.time;
 
   ent->s.effects = EF_ENGINE_FIRE;
-  ent->s.termination = Vec3_Zero();
+  ent->s.BALLOON_WINCH = Vec3_Zero();
   ent->solid = SOLID_NOT;
   ent->takeDamage = false;
 
@@ -287,7 +287,7 @@ static void G_Balloon_Crash(GameBalloon *b) {
   ent->s.model1 = 0;
   ent->s.origin = point;
   ent->s.angles = Vec3_Zero();
-  ent->s.animation1 = 0;
+  ent->s.BALLOON_CHAR = 0;
   ent->velocity = Vec3_Zero();
   ent->bounds = Box3_Zero();
 
@@ -338,8 +338,8 @@ static void G_Balloon_Respawn(GameBalloon *b) {
   ent->serverFlags &= ~SVF_NO_CLIENT;
   ent->s.model1 = b->model;
   ent->s.effects = 0;
-  ent->s.animation1 = 0;
-  ent->s.termination = b->ground;
+  ent->s.BALLOON_CHAR = 0;
+  ent->s.BALLOON_WINCH = b->ground;
   ent->bounds = MakeBox3(MakeVec3(-PM_BALLOON_HALF_WIDTH, -PM_BALLOON_HALF_WIDTH, -PM_BALLOON_BELOW),
                          MakeVec3(PM_BALLOON_HALF_WIDTH, PM_BALLOON_HALF_WIDTH, PM_BALLOON_ABOVE));
   ent->solid = SOLID_DEAD;
@@ -382,7 +382,7 @@ void G_Balloon_Think(GameEntity *ent) {
 
     case G_BALLOON_BURNING:
       G_Balloon_Sway(b, b->rest);
-      ent->s.animation1 = (uint8_t) Mini(255, elapsed * 255 / G_BALLOON_CHAR_MILLIS);
+      ent->s.BALLOON_CHAR = (uint8_t) Mini(255, elapsed * 255 / G_BALLOON_CHAR_MILLIS);
 
       if (elapsed > G_BALLOON_BURN_MILLIS) {
         b->state = G_BALLOON_FALLING;
@@ -392,12 +392,12 @@ void G_Balloon_Think(GameEntity *ent) {
       break;
 
     case G_BALLOON_FALLING:
-      ent->s.animation1 = (uint8_t) Mini(255, (G_BALLOON_BURN_MILLIS + elapsed) * 255 / G_BALLOON_CHAR_MILLIS);
+      ent->s.BALLOON_CHAR = (uint8_t) Mini(255, (G_BALLOON_BURN_MILLIS + elapsed) * 255 / G_BALLOON_CHAR_MILLIS);
       G_Balloon_Fall(b);
       break;
 
     case G_BALLOON_WRECK:
-      ent->s.animation1 = (uint8_t) (255 - Mini(255, elapsed * 255 / G_BALLOON_WRECK_MILLIS));
+      ent->s.BALLOON_CHAR = (uint8_t) (255 - Mini(255, elapsed * 255 / G_BALLOON_WRECK_MILLIS));
       if (elapsed > G_BALLOON_WRECK_MILLIS) {
         b->state = G_BALLOON_DOWN;
         ent->s.effects = 0;
@@ -466,11 +466,11 @@ void G_misc_balloon(GameEntity *ent, const GameTeam *team) {
   b->model = gi.ModelIndex("models/mapobjects/balloon/balloon.obj");
   b->state = G_BALLOON_HANGING;
 
-  // its livery is its team's, which is told by its animation, which no model of it has any use for
-  ent->s.animation2 = team == &gameTeamList[TEAM_RED] ? 1 : team == &gameTeamList[TEAM_BLUE] ? 2 : 0;
+  // its livery is its team's
+  ent->s.BALLOON_LIVERY = team == &gameTeamList[TEAM_RED] ? 1 : team == &gameTeamList[TEAM_BLUE] ? 2 : 0;
 
   ent->s.model1 = b->model;
-  ent->s.termination = b->ground;
+  ent->s.BALLOON_WINCH = b->ground;
   ent->bounds = MakeBox3(MakeVec3(-PM_BALLOON_HALF_WIDTH, -PM_BALLOON_HALF_WIDTH, -PM_BALLOON_BELOW),
                          MakeVec3(PM_BALLOON_HALF_WIDTH, PM_BALLOON_HALF_WIDTH, PM_BALLOON_ABOVE));
   ent->solid = SOLID_DEAD;

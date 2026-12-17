@@ -293,6 +293,12 @@ typedef struct {
 #define G_MAX_BALLOONS 16
 extern GameBalloon gameBalloons[G_MAX_BALLOONS];
 
+/**
+ * @brief The field of `GameEntity` that an observer's parachute keeps the velocity it drifts toward
+ * in, the wind's and its own, as it has no turn of its own.
+ */
+#define CHUTE_DRIFT avelocity
+
 // g_aces_aerodrome.c
 
 /**
