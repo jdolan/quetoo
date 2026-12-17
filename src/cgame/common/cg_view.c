@@ -460,7 +460,7 @@ static void Cg_UpdateHeadPose_Common(const PlayerState *ps) {
     return;
   }
 
-  Cg_ApplyHeadPose(CG_UNITS_PER_METRE);
+  Cg_ApplyHeadPose(cgameUnitsPerMetre);
 }
 
 CGameUpdateHeadPoseHook Cg_UpdateHeadPose = Cg_UpdateHeadPose_Common;
