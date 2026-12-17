@@ -149,7 +149,11 @@ def villages(points):
   n = len(points)
   graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
   _, label = connected_components(graph, directed=False)
-  return [np.flatnonzero(label == k) for k in range(label.max() + 1) if (label == k).sum() >= VILLAGE_SIZE]
+  # the buildings of each cluster, found by sorting them by label once, not by a pass over them for each cluster
+  order = np.argsort(label, kind="stable")
+  counts = np.bincount(label)
+  ends = np.cumsum(counts)
+  return [order[end - count:end] for count, end in zip(counts, ends) if count >= VILLAGE_SIZE]
 
 
 def paper(cv, grain):
