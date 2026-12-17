@@ -711,7 +711,7 @@ static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) 
 
   // the attitude is read from the axes, because the view angles arrive from the network in
   // [0, 360), where a level wing may read 359 degrees
-  if (normal.z > .7f) {
+  if (normal.z > PM_STEP_NORMAL) {
     Vec3 forward, right, up;
     Vec3_Vectors(pm->s.viewAngles, &forward, &right, &up);
 
@@ -776,7 +776,7 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
     const Vec3 point = Vec3_Add(origin, Pm_BodyOffset(a->extremities[i], forward, right, up));
 
     const CollisionTrace trace = pm->Trace(origin, point, Box3_Zero());
-    if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > .7f)) {
+    if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > PM_STEP_NORMAL)) {
       return true;
     }
   }
@@ -797,7 +797,7 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
     const Vec3 tip = Vec3_Fmaf(hub, propeller->radius / length, down);
 
     const CollisionTrace trace = pm->Trace(origin, tip, Box3_Zero());
-    if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > .7f)) {
+    if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > PM_STEP_NORMAL)) {
       return true;
     }
   }
@@ -879,7 +879,7 @@ static Vec3 Pm_GearBounds(const PMoveAircraft *a, const Vec3 forward, const Vec3
   const Vec3 beneath = Vec3_Fmaf(pm->s.origin, -a->radius, Vec3_Up());
   const CollisionTrace footing = pm->Trace(pm->s.origin, beneath, Box3_Zero());
 
-  if (footing.fraction < 1.f && footing.plane.normal.z > .7f) {
+  if (footing.fraction < 1.f && footing.plane.normal.z > PM_STEP_NORMAL) {
     normal = footing.plane.normal;
 
     // where the ground beneath its middle rises or falls from that beneath its gear by no more
@@ -888,7 +888,7 @@ static Vec3 Pm_GearBounds(const PMoveAircraft *a, const Vec3 forward, const Vec3
     // ground that it stands on, and the box stands on the ground beneath its middle
     float rest;
     Vec3 ground;
-    if (Pm_GearGround(a, forward, right, up, &rest, &ground) && ground.z > .7f) {
+    if (Pm_GearGround(a, forward, right, up, &rest, &ground) && ground.z > PM_STEP_NORMAL) {
       depth = rest - footing.end.z;
 
       float plane = 0.f;
@@ -966,12 +966,12 @@ static bool Pm_StepGear(float time) {
   }
 
   const CollisionTrace along = pm->Trace(lift.end, Vec3_Fmaf(lift.end, time, pm->s.velocity), pm->bounds);
-  if (along.allSolid || (along.fraction < 1.f && along.plane.normal.z <= .7f)) {
+  if (along.allSolid || (along.fraction < 1.f && along.plane.normal.z <= PM_STEP_NORMAL)) {
     return false;
   }
 
   const CollisionTrace land = pm->Trace(along.end, Vec3_Fmaf(along.end, -2.f * PM_GEAR_STEP, Vec3_Up()), pm->bounds);
-  if (land.allSolid || land.fraction == 1.f || land.plane.normal.z <= .7f) {
+  if (land.allSolid || land.fraction == 1.f || land.plane.normal.z <= PM_STEP_NORMAL) {
     return false;
   }
 
@@ -1073,7 +1073,7 @@ static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float driv
     const Vec3 normal = trace.plane.normal;
     const float impact = -Vec3_Dot(pm->s.velocity, normal);
 
-    if (normal.z <= .7f && Pm_StepGear(time)) {
+    if (normal.z <= PM_STEP_NORMAL && Pm_StepGear(time)) {
       break;
     }
 
@@ -1089,7 +1089,7 @@ static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float driv
     pm->s.velocity = Vec3_Fmaf(pm->s.velocity, Maxf(0.f, impact) * 1.001f, normal);
 
     // a firm landing bounces on the landing gear
-    if (normal.z > .7f && impact > PM_GEAR_BOUNCE) {
+    if (normal.z > PM_STEP_NORMAL && impact > PM_GEAR_BOUNCE) {
       pm->s.velocity = Vec3_Fmaf(pm->s.velocity, impact * PM_GEAR_RESTITUTION, normal);
     }
   }
@@ -1195,7 +1195,7 @@ static void Pm_FlightStep(void) {
     const Vec3 below = Vec3_Fmaf(pm->s.origin, -(PM_STEP_HEIGHT + PM_GROUND_START), Vec3_Up());
     const CollisionTrace ground = pm->Trace(pm->s.origin, below, Box3_Zero());
 
-    if (ground.fraction < 1.f && ground.plane.normal.z > .7f) {
+    if (ground.fraction < 1.f && ground.plane.normal.z > PM_STEP_NORMAL) {
       const float yaw = Degrees(atan2f(forward.y, forward.x));
 
       // set on the ground beneath its middle, then on the ground beneath its gear, at its
@@ -1271,7 +1271,7 @@ static void Pm_FlightStep(void) {
   const Vec3 above = Vec3_Fmaf(pm->s.origin, PM_GROUND_PROBE, Vec3_Up());
   const Vec3 below = Vec3_Fmaf(pm->s.origin, -PM_GROUND_PROBE, Vec3_Up());
   const CollisionTrace ground = pm->Trace(above, below, pm->bounds);
-  const bool grounded = !ground.allSolid && ground.fraction < 1.f && ground.plane.normal.z > .7f;
+  const bool grounded = !ground.allSolid && ground.fraction < 1.f && ground.plane.normal.z > PM_STEP_NORMAL;
 
   if (grounded) {
 
