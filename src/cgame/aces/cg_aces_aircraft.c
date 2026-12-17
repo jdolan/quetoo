@@ -29,38 +29,41 @@
  */
 
 /**
- * @brief The aircraft that may be drawn.
+ * @brief An aircraft's media, as loaded for this level.
  */
+typedef struct {
+  /**
+   * @brief Whether the aircraft's media is loaded.
+   */
+  bool loaded;
+
+  /**
+   * @brief The airframe, and its pilot, and the rest of its crew, its observers and gunners, if it has
+   * any, seated in it in its own model space, which is drawn at its pose.
+   */
+  const RenderModel *model;
+  const RenderModel *pilot;
+  const RenderModel *crew;
+
+  /**
+   * @brief Each propeller's blades, which spin about its hub, and what turns with them but its blades:
+   * its boss or spinner, and a rotary engine. It turns as the blades do, but is drawn whole, because
+   * it does not blur as they do.
+   */
+  const RenderModel *propellers[MAX_AIRCRAFT_PROPELLERS];
+  const RenderModel *hubs[MAX_AIRCRAFT_PROPELLERS];
+
+  /**
+   * @brief The control surfaces, as its model's `aircraft.json` has them, and their models.
+   */
+  CGameParts parts;
+  const RenderModel *partModels[CG_MAX_PARTS];
+} CGameAircraftMedia;
 
 /**
- * @brief Each aircraft's airframe and propeller, which spins about its hub.
+ * @brief Each aircraft's media, by its index in the roster.
  */
-static const RenderModel *aircraftModels[MAX_AIRCRAFT];
-static const RenderModel *propellerModels[MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
-
-/**
- * @brief Each aircraft's pilot, and the rest of its crew, its observers and gunners, if it has any,
- * seated in it in its own model space, which is drawn at its pose.
- */
-static const RenderModel *pilotModels[MAX_AIRCRAFT];
-static const RenderModel *crewModels[MAX_AIRCRAFT];
-
-/**
- * @brief What turns with each propeller but its blades: its boss or spinner, and a rotary engine.
- * It turns as the blades do, but is drawn whole, because it does not blur as they do.
- */
-static const RenderModel *propellerHubModels[MAX_AIRCRAFT][MAX_AIRCRAFT_PROPELLERS];
-
-/**
- * @brief Each aircraft's control surfaces, as its model's `aircraft.json` has them, and their models.
- */
-static CGameParts aircraftParts[MAX_AIRCRAFT];
-static const RenderModel *partModels[MAX_AIRCRAFT][CG_MAX_PARTS];
-
-/**
- * @brief Whether each aircraft's media is loaded for this level.
- */
-static bool aircraftLoaded[MAX_AIRCRAFT];
+static CGameAircraftMedia aircraftMedia[MAX_AIRCRAFT];
 
 /**
  * @brief Copies the skin that a client's or a corpse's info holds, which the server publishes as
@@ -361,34 +364,34 @@ int32_t Cg_EnumerateLiveries(int32_t index, char (*names)[MAX_QPATH], int32_t ma
  */
 static void Cg_LoadAircraft(int32_t i) {
 
-  if (i < 0 || i >= Pm_NumAircraft() || aircraftLoaded[i]) {
+  if (i < 0 || i >= Pm_NumAircraft() || aircraftMedia[i].loaded) {
     return;
   }
 
-  aircraftLoaded[i] = true;
+  aircraftMedia[i].loaded = true;
 
   const char *name = Pm_Aircraft(i)->name;
   const char *directory = Pm_AircraftModel(Pm_Aircraft(i));
 
-  aircraftModels[i] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", directory, directory));
-  if (!aircraftModels[i]) {
+  aircraftMedia[i].model = cgi.LoadModel(va("models/aircraft/%s/%s.obj", directory, directory));
+  if (!aircraftMedia[i].model) {
     Cg_Warn("Failed to load aircraft %s\n", name);
-  } else if (Vec3_Equal(aircraftModels[i]->mesh->eye, Vec3_Zero())) {
+  } else if (Vec3_Equal(aircraftMedia[i].model->mesh->eye, Vec3_Zero())) {
     Cg_Warn("Aircraft %s has no eye in its model.cfg, so its cockpit is its middle\n", name);
   }
 
-  pilotModels[i] = cgi.LoadModel(va("models/aircraft/%s/pilot.obj", directory));
-  if (!pilotModels[i]) {
+  aircraftMedia[i].pilot = cgi.LoadModel(va("models/aircraft/%s/pilot.obj", directory));
+  if (!aircraftMedia[i].pilot) {
     Cg_Warn("Failed to load %s's pilot\n", name);
   }
 
   // the rest of its crew, an aircraft of more than one seat's, which is not one alone
   const char *crew = va("models/aircraft/%s/crew.obj", directory);
-  crewModels[i] = cgi.LoadFile(crew, NULL) == -1 ? NULL : cgi.LoadModel(crew);
+  aircraftMedia[i].crew = cgi.LoadFile(crew, NULL) == -1 ? NULL : cgi.LoadModel(crew);
 
   // its control surfaces, which are drawn apart from it, if its data has them
-  memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
-  memset(partModels[i], 0, sizeof(partModels[i]));
+  memset(&aircraftMedia[i].parts, 0, sizeof(aircraftMedia[i].parts));
+  memset(aircraftMedia[i].partModels, 0, sizeof(aircraftMedia[i].partModels));
 
   // its parts are its model's, in the aircraft.json of its model's directory
   const PMoveFiles files = {
@@ -400,32 +403,32 @@ static void Cg_LoadAircraft(int32_t i) {
 
   PMoveReader reader = { 0 };
   Dictionary *root = Pm_ReadFile(&reader, &files, va("models/aircraft/%s/aircraft.json", directory));
-  if (root && Cg_ReadParts(&reader, root, &aircraftParts[i])) {
-    for (int32_t j = 0; j < aircraftParts[i].numParts; j++) {
-      const CGamePart *part = &aircraftParts[i].parts[j];
+  if (root && Cg_ReadParts(&reader, root, &aircraftMedia[i].parts)) {
+    for (int32_t j = 0; j < aircraftMedia[i].parts.numParts; j++) {
+      const CGamePart *part = &aircraftMedia[i].parts.parts[j];
       if (*part->model) {
-        partModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s", directory, part->model));
-        if (!partModels[i][j]) {
+        aircraftMedia[i].partModels[j] = cgi.LoadModel(va("models/aircraft/%s/%s", directory, part->model));
+        if (!aircraftMedia[i].partModels[j]) {
           Cg_Warn("Failed to load %s's %s\n", name, part->model);
         }
       }
     }
   } else {
     Cg_Warn("%s\n", reader.error);
-    memset(&aircraftParts[i], 0, sizeof(aircraftParts[i]));
+    memset(&aircraftMedia[i].parts, 0, sizeof(aircraftMedia[i].parts));
   }
   release(root);
 
   for (int32_t j = 0; j < Pm_Aircraft(i)->numPropellers; j++) {
     const char *model = Pm_Aircraft(i)->propellers[j].model;
-    propellerModels[i][j] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", directory, model));
-    if (!propellerModels[i][j]) {
+    aircraftMedia[i].propellers[j] = cgi.LoadModel(va("models/aircraft/%s/%s.obj", directory, model));
+    if (!aircraftMedia[i].propellers[j]) {
       Cg_Warn("Failed to load %s's %s\n", name, model);
     }
 
     // a propeller with nothing but blades has no hub
     const char *hub = va("models/aircraft/%s/%s-hub.obj", directory, model);
-    propellerHubModels[i][j] = cgi.LoadFile(hub, NULL) == -1 ? NULL : cgi.LoadModel(hub);
+    aircraftMedia[i].hubs[j] = cgi.LoadFile(hub, NULL) == -1 ? NULL : cgi.LoadModel(hub);
   }
 
   // its engine's sound, if its engine has one: a rotary's layers, or an inline engine's loops
@@ -443,7 +446,7 @@ const RenderModel *Cg_LoadAircraftModel(int32_t index) {
 
   Cg_LoadAircraft(index);
 
-  return aircraftModels[index];
+  return aircraftMedia[index].model;
 }
 
 /**
@@ -458,19 +461,19 @@ Box3 Cg_AircraftPreviewBounds(int32_t index) {
     return Box3_Zero();
   }
 
-  Box3 bounds = aircraftModels[index]->bounds;
+  Box3 bounds = aircraftMedia[index].model->bounds;
 
-  const CGameParts *parts = &aircraftParts[index];
+  const CGameParts *parts = &aircraftMedia[index].parts;
   for (int32_t i = 0; i < parts->numParts; i++) {
-    if (partModels[index][i]) {
-      bounds = Box3_Union(bounds, partModels[index][i]->bounds);
+    if (aircraftMedia[index].partModels[i]) {
+      bounds = Box3_Union(bounds, aircraftMedia[index].partModels[i]->bounds);
     }
   }
 
   const PMoveAircraft *a = Pm_Aircraft(index);
   for (int32_t i = 0; i < a->numPropellers; i++) {
-    if (propellerModels[index][i]) {
-      bounds = Box3_Union(bounds, Box3_Translate(propellerModels[index][i]->bounds, a->propellers[i].hub));
+    if (aircraftMedia[index].propellers[i]) {
+      bounds = Box3_Union(bounds, Box3_Translate(aircraftMedia[index].propellers[i]->bounds, a->propellers[i].hub));
     }
   }
 
@@ -490,7 +493,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
   const CGameModelSkin *livery = Cg_LoadLivery(index, liveryName);
 
   RenderEntity e = {
-    .model = aircraftModels[index],
+    .model = aircraftMedia[index].model,
     .origin = origin,
     .angles = angles,
     .scale = 1.f,
@@ -502,7 +505,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
 
   cgi.AddEntity(view, &e);
 
-  const RenderModel *crews[] = { pilotModels[index], crewModels[index] };
+  const RenderModel *crews[] = { aircraftMedia[index].pilot, aircraftMedia[index].crew };
   for (size_t i = 0; i < lengthof(crews); i++) {
     if (crews[i]) {
       RenderEntity crew = e;
@@ -512,16 +515,16 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
     }
   }
 
-  const CGameParts *parts = &aircraftParts[index];
+  const CGameParts *parts = &aircraftMedia[index].parts;
   const float deflections[CG_NUM_DEFLECTIONS] = { 0.f };
 
   for (int32_t i = 0; i < parts->numParts; i++) {
-    if (!partModels[index][i]) {
+    if (!aircraftMedia[index].partModels[i]) {
       continue;
     }
 
     RenderEntity part = e;
-    part.model = partModels[index][i];
+    part.model = aircraftMedia[index].partModels[i];
     Cg_ApplyModelSkin(livery, &part);
     Cg_PartPose(parts, i, deflections, NULL, origin, angles, &part.origin, &part.angles);
 
@@ -540,14 +543,14 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
     p.origin = Vec3_Fmaf(p.origin, blades->hub.z, up);
     p.angles.z += blades->spin * propeller;
 
-    if (propellerModels[index][i]) {
-      p.model = propellerModels[index][i];
+    if (aircraftMedia[index].propellers[i]) {
+      p.model = aircraftMedia[index].propellers[i];
       Cg_ApplyModelSkin(livery, &p);
       cgi.AddEntity(view, &p);
     }
 
-    if (propellerHubModels[index][i]) {
-      p.model = propellerHubModels[index][i];
+    if (aircraftMedia[index].hubs[i]) {
+      p.model = aircraftMedia[index].hubs[i];
       Cg_ApplyModelSkin(livery, &p);
       cgi.AddEntity(view, &p);
     }
@@ -604,67 +607,60 @@ void Cg_LoadRoster(void) {
  */
 void Cg_ClearAircraft(void) {
 
-  memset(aircraftLoaded, 0, sizeof(aircraftLoaded));
+  memset(aircraftMedia, 0, sizeof(aircraftMedia));
   memset(liveries, 0, sizeof(liveries));
   numLiveries = 0;
 
   // what the clients' info named is resolved anew, against the new roster and liveries
   memset(clientAircraft, 0, sizeof(clientAircraft));
   memset(corpseAircraft, 0, sizeof(corpseAircraft));
-  memset(aircraftModels, 0, sizeof(aircraftModels));
-  memset(pilotModels, 0, sizeof(pilotModels));
-  memset(crewModels, 0, sizeof(crewModels));
-  memset(propellerModels, 0, sizeof(propellerModels));
-  memset(propellerHubModels, 0, sizeof(propellerHubModels));
-  memset(aircraftParts, 0, sizeof(aircraftParts));
-  memset(partModels, 0, sizeof(partModels));
 }
 
 /**
  * @see cg_aces.h
  */
 const RenderModel *Cg_AircraftModel(int32_t index) {
-  return aircraftModels[index];
+  return aircraftMedia[index].model;
 }
 
 /**
  * @see cg_aces.h
  */
 const RenderModel *Cg_PilotModel(int32_t index) {
-  return pilotModels[index];
+  return aircraftMedia[index].pilot;
 }
 
 /**
  * @see cg_aces.h
  */
 const RenderModel *Cg_CrewModel(int32_t index) {
-  return crewModels[index];
+  return aircraftMedia[index].crew;
 }
 
 /**
  * @see cg_aces.h
  */
 const RenderModel *Cg_PropellerModel(int32_t index, int32_t propeller) {
-  return propellerModels[index][propeller];
+  return aircraftMedia[index].propellers[propeller];
 }
 
 /**
  * @see cg_aces.h
  */
 const RenderModel *Cg_PropellerHubModel(int32_t index, int32_t propeller) {
-  return propellerHubModels[index][propeller];
+  return aircraftMedia[index].hubs[propeller];
 }
 
 /**
  * @see cg_aces.h
  */
 const CGameParts *Cg_AircraftParts(int32_t index) {
-  return &aircraftParts[index];
+  return &aircraftMedia[index].parts;
 }
 
 /**
  * @see cg_aces.h
  */
 const RenderModel *const *Cg_PartModels(int32_t index) {
-  return partModels[index];
+  return aircraftMedia[index].partModels;
 }
