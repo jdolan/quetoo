@@ -63,10 +63,9 @@ struct AircraftModelView {
   char livery[MAX_QPATH];
 
   /**
-   * @brief The framebuffer to which the aircraft is rendered, and its size.
+   * @brief The framebuffer to which the aircraft is rendered.
    */
   Framebuffer *framebuffer;
-  SDL_Size framebufferSize;
 
   /**
    * @brief The view to populate and pass to DrawPlayerModelView.

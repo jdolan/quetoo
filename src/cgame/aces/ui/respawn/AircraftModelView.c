@@ -53,8 +53,7 @@ static void dealloc(Object *self) {
 
   AircraftModelView *this = (AircraftModelView *) self;
 
-  cgi.DestroyFramebuffer(this->framebuffer);
-  this->framebuffer = NULL;
+  Cg_ReleasePreviewFramebuffer(&this->framebuffer, this->modelView);
 
   release(this->modelView);
 
@@ -68,17 +67,6 @@ static void dealloc(Object *self) {
  */
 static View *init(View *self) {
   return (View *) $((AircraftModelView *) self, initWithFrame, NULL);
-}
-
-/**
- * @brief Drops the framebuffer, and the picture of it.
- */
-static void releaseFramebuffer(AircraftModelView *self) {
-
-  self->modelView->texture = release(self->modelView->texture);
-
-  cgi.DestroyFramebuffer(self->framebuffer);
-  self->framebuffer = NULL;
 }
 
 /**
@@ -99,23 +87,7 @@ static void render(View *self, Renderer *renderer) {
     return;
   }
 
-  if (this->framebuffer && (this->framebufferSize.w != viewport.w || this->framebufferSize.h != viewport.h)) {
-    releaseFramebuffer(this);
-  }
-
-  if (this->framebuffer == NULL) {
-    this->framebufferSize = MakeSize(viewport.w, viewport.h);
-
-    this->framebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
-      .size = this->framebufferSize,
-      .colorAttachments = {
-        { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = { .031f, .082f, .102f, 1.f } },
-        { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
-      },
-      .numColorTargets = 2,
-      .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
-    });
-  }
+  Cg_ResizePreviewFramebuffer(&this->framebuffer, this->modelView, MakeSize(viewport.w, viewport.h));
 
   RenderView *scene = &this->scene;
 
@@ -203,11 +175,7 @@ static void render(View *self, Renderer *renderer) {
 
   cgi.DrawPlayerModelView(scene);
 
-  Texture *texture = $(this->framebuffer, resolveColorTexture, 0);
-  if (this->modelView->texture != texture) {
-    this->modelView->texture = release(this->modelView->texture);
-    this->modelView->texture = retain(texture);
-  }
+  Cg_PresentPreview(this->framebuffer, this->modelView);
 }
 
 /**
@@ -217,7 +185,9 @@ static void renderDeviceWillReset(View *self) {
 
   super(View, self, renderDeviceWillReset);
 
-  releaseFramebuffer((AircraftModelView *) self);
+  AircraftModelView *this = (AircraftModelView *) self;
+
+  Cg_ReleasePreviewFramebuffer(&this->framebuffer, this->modelView);
 }
 
 #pragma mark - AircraftModelView

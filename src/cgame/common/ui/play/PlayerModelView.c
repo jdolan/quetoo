@@ -34,8 +34,7 @@ static void dealloc(Object *self) {
 
   PlayerModelView *this = (PlayerModelView *) self;
 
-  cgi.DestroyFramebuffer(this->framebuffer);
-  this->framebuffer = NULL;
+  Cg_ReleasePreviewFramebuffer(&this->framebuffer, this->modelView);
 
   release(this->modelView);
   release(this->iconView);
@@ -91,17 +90,7 @@ static void render(View *self, Renderer *renderer) {
 
     Vec3_Vectors(this->view.angles, &this->view.forward, &this->view.right, &this->view.up);
 
-    if (this->framebuffer == NULL) {
-      this->framebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
-        .size = MakeSize(viewport.w, viewport.h),
-        .colorAttachments = {
-          { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = { .031f, .082f, .102f, 1.f } },
-          { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
-        },
-        .numColorTargets = 2,
-        .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
-      });
-    }
+    Cg_ResizePreviewFramebuffer(&this->framebuffer, this->modelView, MakeSize(viewport.w, viewport.h));
 
     this->view.framebuffer = this->framebuffer;
 
@@ -133,11 +122,7 @@ static void render(View *self, Renderer *renderer) {
 
     cgi.DrawPlayerModelView(&this->view);
 
-    Texture *texture = $(this->framebuffer, resolveColorTexture, 0);
-    if (this->modelView->texture != texture) {
-      this->modelView->texture = release(this->modelView->texture);
-      this->modelView->texture = retain(texture);
-    }
+    Cg_PresentPreview(this->framebuffer, this->modelView);
   }
 }
 
@@ -150,8 +135,7 @@ static void renderDeviceWillReset(View *self) {
 
   PlayerModelView *this = (PlayerModelView *) self;
 
-  cgi.DestroyFramebuffer(this->framebuffer);
-  this->framebuffer = NULL;
+  Cg_ReleasePreviewFramebuffer(&this->framebuffer, this->modelView);
 }
 
 /**

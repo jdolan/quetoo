@@ -392,3 +392,50 @@ void Cg_BindCvar(const Inlet *inlet, ident obj) {
 
   *(Cvar **) inlet->dest = var;
 }
+
+/**
+ * @see cg_ui.h
+ */
+void Cg_ReleasePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view) {
+
+  if (view) {
+    view->texture = release(view->texture);
+  }
+
+  cgi.DestroyFramebuffer(*framebuffer);
+  *framebuffer = NULL;
+}
+
+/**
+ * @see cg_ui.h
+ */
+void Cg_ResizePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view, SDL_Size size) {
+
+  if (*framebuffer && ((*framebuffer)->size.w != size.w || (*framebuffer)->size.h != size.h)) {
+    Cg_ReleasePreviewFramebuffer(framebuffer, view);
+  }
+
+  if (*framebuffer == NULL) {
+    *framebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
+      .size = size,
+      .colorAttachments = {
+        { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = { .031f, .082f, .102f, 1.f } },
+        { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
+      },
+      .numColorTargets = 2,
+      .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
+    });
+  }
+}
+
+/**
+ * @see cg_ui.h
+ */
+void Cg_PresentPreview(Framebuffer *framebuffer, ImageView *view) {
+
+  Texture *texture = $(framebuffer, resolveColorTexture, 0);
+  if (view->texture != texture) {
+    view->texture = release(view->texture);
+    view->texture = retain(texture);
+  }
+}
