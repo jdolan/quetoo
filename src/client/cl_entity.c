@@ -200,7 +200,7 @@ static void Cl_ParseEntities(const ClientFrame *deltaFrame, ClientFrame *frame) 
     }
 
     // now deal with the new entity
-    const uint32_t bits = Net_ReadLong(&netMessage);
+    const uint32_t bits = Net_ReadEntityBits(&netMessage);
 
     if (bits & U_REMOVE) { // remove it, no delta
 

@@ -79,7 +79,7 @@ static void Sv_WriteEntities(ServerClientFrame *from, ServerClientFrame *to, Net
       const uint32_t bits = U_REMOVE;
 
       Net_WriteShort(msg, oldNum);
-      Net_WriteLong(msg, bits);
+      Net_WriteEntityBits(msg, bits);
 
       oldIndex++;
       continue;

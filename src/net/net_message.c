@@ -428,6 +428,20 @@ void Net_WriteDeltaPlayerState(NetMessage *msg, const PlayerState *from, const P
 }
 
 /**
+ * @brief Writes an entity's delta flags: the low 15 as a short, and, if any of the high 16 is set,
+ * `U_MORE` with them, and them as a second.
+ */
+void Net_WriteEntityBits(NetMessage *msg, uint32_t bits) {
+
+  if (bits & ~0xffffu) {
+    Net_WriteShort(msg, (int32_t) ((bits & 0xffff) | U_MORE));
+    Net_WriteShort(msg, (int32_t) (bits >> 16));
+  } else {
+    Net_WriteShort(msg, (int32_t) bits);
+  }
+}
+
+/**
  * @brief Writes an entity's state changes to a net message. Can delta from a baseline or a previous state.
  */
 void Net_WriteDeltaEntity(NetMessage *msg, const EntityState *from, const EntityState *to, bool force) {
@@ -510,7 +524,7 @@ void Net_WriteDeltaEntity(NetMessage *msg, const EntityState *from, const Entity
   // write the message
 
   Net_WriteShort(msg, to->number);
-  Net_WriteLong(msg, bits);
+  Net_WriteEntityBits(msg, bits);
 
   if (bits & U_STEP_OFFSET) {
     Net_WriteByte(msg, to->stepOffset);
@@ -931,6 +945,20 @@ void Net_ReadDeltaPlayerState(NetMessage *msg, const PlayerState *from, PlayerSt
       to->inventory[i] = Net_ReadShort(msg);
     }
   }
+}
+
+/**
+ * @brief Reads an entity's delta flags, as `Net_WriteEntityBits` wrote them, without `U_MORE`.
+ */
+uint32_t Net_ReadEntityBits(NetMessage *msg) {
+
+  uint32_t bits = (uint16_t) Net_ReadShort(msg);
+
+  if (bits & U_MORE) {
+    bits |= (uint32_t) (uint16_t) Net_ReadShort(msg) << 16;
+  }
+
+  return bits & ~U_MORE;
 }
 
 /**
