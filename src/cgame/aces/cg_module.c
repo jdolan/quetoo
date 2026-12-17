@@ -72,9 +72,9 @@ static struct {
 
 /**
  * @brief The cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces', a metre:
- * a tree 256 m away is far enough to light by its vertices, and the chase camera sits 14 m behind
- * the aircraft and 3.5 m above it. Each default is kept, to be restored as the client game shuts
- * down.
+ * a tree 256 m away is far enough to light by its vertices, a map's models and trees are drawn to
+ * 4 km, where Quetoo draws them at any distance, and the chase camera sits 14 m behind the aircraft
+ * and 3.5 m above it. Each default is kept, to be restored as the client game shuts down.
  */
 static struct {
   const char *name;
@@ -82,6 +82,7 @@ static struct {
   char engine[MAX_STRING_CHARS];
 } defaults[] = {
   { .name = "r_lightingDistance", .value = "256" },
+  { .name = "r_entityDistance", .value = "4096" },
   { .name = "cg_thirdPersonX", .value = "-14" },
   { .name = "cg_thirdPersonY", .value = "0" },
   { .name = "cg_thirdPersonZ", .value = "3.5" },
