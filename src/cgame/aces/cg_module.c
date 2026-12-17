@@ -467,7 +467,9 @@ void Cg_Module_Init(void) {
 
   for (size_t i = 0; i < lengthof(defaults); i++) {
     const Cvar *var = cgi.GetCvar(defaults[i].name);
-    if (var) {
+
+    // an init that follows another with no shutdown between would capture aces' own default as the engine's
+    if (var && !*defaults[i].engine) {
       Str_Copy(defaults[i].engine, var->defaultString, sizeof(defaults[i].engine));
       cgi.SetCvarDefault(defaults[i].name, defaults[i].value);
     }
