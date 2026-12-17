@@ -58,7 +58,7 @@ static Test_WreckResult Test_Wreck(int32_t index, float speed, float pitch, floa
   Test_Flight t;
   Test_Launch(&t, index, speed, pitch, altitude);
 
-  t.pm.Trace = Test_TraceField;
+  t.pm.Trace = Test_TraceFloor;
   t.pm.bounds = t.aircraft->bounds;
   t.pm.s.params.bounds = t.aircraft->bounds;
   t.pm.s.viewAngles.z = bank;
@@ -383,7 +383,7 @@ static Test_PilotResult Test_Pilot(int32_t index, float speed, float pitch, floa
   Test_Flight t;
   Test_Launch(&t, index, speed, pitch, altitude);
 
-  t.pm.Trace = Test_TraceField;
+  t.pm.Trace = Test_TraceFloor;
   t.pm.bounds = t.aircraft->bounds;
   t.pm.s.params.bounds = t.aircraft->bounds;
   t.pm.s.viewAngles.z = bank;
@@ -548,7 +548,7 @@ static Test_BreakResult Test_Break(int32_t index, float speed, float pitch, floa
   Test_Flight t;
   Test_Launch(&t, index, speed, pitch, 300.f);
 
-  t.pm.Trace = Test_TraceField;
+  t.pm.Trace = Test_TraceFloor;
   t.pm.bounds = t.aircraft->bounds;
   t.pm.s.params.bounds = t.aircraft->bounds;
   t.pm.s.viewAngles.z = bank;

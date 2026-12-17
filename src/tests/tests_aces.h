@@ -56,12 +56,6 @@ typedef struct {
 void Test_Report(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 /**
- * @brief A field: nothing but the ground at z = 0. A box that starts in the ground starts solid, as
- * the engine's trace reports it.
- */
-CollisionTrace Test_TraceField(const Vec3 start, const Vec3 end, const Box3 bounds);
-
-/**
  * @brief Puts the aircraft in the air at the speed, along its nose.
  */
 void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float altitude);

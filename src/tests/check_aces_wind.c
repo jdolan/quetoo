@@ -37,7 +37,7 @@ static Vec3 Test_Drift(int32_t index, const PMoveWind *wind, float *airspeed) {
 
   Test_Flight t;
   Test_Launch(&t, index, .8f * Pm_Aircraft(index)->maxSpeed, 0.f, 10.f);
-  t.pm.Trace = Test_TraceField;
+  t.pm.Trace = Test_TraceFloor;
   t.pm.bounds = t.aircraft->bounds;
 
   // already moving with the air
@@ -265,7 +265,7 @@ START_TEST(check_Aces_WindWreck) {
 
     Test_Flight t;
     Test_Launch(&t, Pm_AircraftIndex("sopwith-camel"), 0.f, 0.f, 200.f);
-    t.pm.Trace = Test_TraceField;
+    t.pm.Trace = Test_TraceFloor;
     t.pm.bounds = t.aircraft->bounds;
     t.pm.s.flags |= PMF_CRASHED;
 

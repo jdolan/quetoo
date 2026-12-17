@@ -23,6 +23,7 @@
 
 #include <check.h>
 
+#include "collision/cm_types.h"
 #include "common/common.h"
 
 /**
@@ -41,7 +42,20 @@ typedef struct {
   Cvar stub;
 } TestCvarStub;
 
+/**
+ * @brief The entity that a floor trace reports it struck: any non-NULL entity, which is how
+ * movement tells ground from air.
+ */
+#define TEST_GROUND_ENT ((void *) (intptr_t) 1)
+
 int Test_Run(Suite *suite);
+
+/**
+ * @brief A world that is nothing but a floor at z = 0: a box that starts in the floor starts solid, as
+ * the engine's trace reports it, and one that strikes it strikes `TEST_GROUND_ENT`.
+ */
+CollisionTrace Test_TraceFloor(const Vec3 start, const Vec3 end, const Box3 bounds);
+
 
 /**
  * @brief Points the cvar at a stub of the given value, which the test may change through `stub`.

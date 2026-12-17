@@ -49,31 +49,6 @@ static CollisionTrace Test_Trace(const Vec3 start, const Vec3 end, const Box3 bo
 /**
  * @see tests_aces.h
  */
-CollisionTrace Test_TraceField(const Vec3 start, const Vec3 end, const Box3 bounds) {
-
-  CollisionTrace trace = { .fraction = 1.f, .end = end };
-
-  const float from = start.z + bounds.mins.z;
-  const float to = end.z + bounds.mins.z;
-
-  if (from < -.001f) {
-    trace.startSolid = true;
-    trace.allSolid = to < -.001f;
-    trace.fraction = 0.f;
-    trace.end = start;
-    trace.plane.normal = Vec3_Up();
-  } else if (to < 0.f && to < from) {
-    trace.fraction = from / (from - to);
-    trace.end = Vec3_Mix(start, end, trace.fraction);
-    trace.plane.normal = Vec3_Up();
-  }
-
-  return trace;
-}
-
-/**
- * @see tests_aces.h
- */
 void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float altitude) {
 
   memset(t, 0, sizeof(*t));
@@ -191,7 +166,7 @@ void Test_Ground(Test_Flight *t, int32_t index, float speed) {
 
   Test_Launch(t, index, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
 
-  t->pm.Trace = Test_TraceField;
+  t->pm.Trace = Test_TraceFloor;
   t->pm.bounds = t->aircraft->bounds;
   t->pm.s.params.bounds = t->aircraft->bounds;
 

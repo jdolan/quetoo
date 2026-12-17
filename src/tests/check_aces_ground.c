@@ -37,7 +37,7 @@ static bool Test_Landing(int32_t index, float sink, float roll) {
   Test_Flight t;
   Test_Launch(&t, index, 0.f, 0.f, 0.f);
 
-  t.pm.Trace = Test_TraceField;
+  t.pm.Trace = Test_TraceFloor;
   t.pm.bounds = t.aircraft->bounds;
   t.pm.s.params.bounds = t.aircraft->bounds;
   t.pm.s.origin.z = -t.aircraft->bounds.mins.z + .5f;
@@ -76,7 +76,7 @@ START_TEST(check_Aces_GroundStart) {
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     Test_Flight t;
     Test_Launch(&t, i, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
-    t.pm.Trace = Test_TraceField;
+    t.pm.Trace = Test_TraceFloor;
     t.pm.s.flags |= PMF_TIME_TELEPORT;
     t.controls.throttle = 0.f;
 
@@ -96,7 +96,7 @@ START_TEST(check_Aces_GroundStart) {
     ck_assert_float_eq_tol(pitch, t.aircraft->groundPitch, 1.f);
 
     Test_Launch(&t, i, 0.f, 0.f, 1000.f);
-    t.pm.Trace = Test_TraceField;
+    t.pm.Trace = Test_TraceFloor;
     t.pm.s.flags |= PMF_TIME_TELEPORT;
     Test_Step(&t);
 
@@ -773,7 +773,7 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
   Test_Flight t;
   Test_Launch(&t, index, 0.f, -pitch, -Pm_Aircraft(index)->wheels.z + .3f);
 
-  t.pm.Trace = Test_TraceField;
+  t.pm.Trace = Test_TraceFloor;
   t.pm.bounds = t.aircraft->bounds;
   t.pm.s.params.bounds = t.aircraft->bounds;
   t.pm.s.velocity = MakeVec3(speed, 0.f, -sink);
@@ -1009,7 +1009,7 @@ START_TEST(check_Aces_WingtipStrike) {
 
     Test_Flight t;
     Test_Launch(&t, i, a->maxSpeed, 0.f, -a->bounds.mins.z + .5f);
-    t.pm.Trace = Test_TraceField;
+    t.pm.Trace = Test_TraceFloor;
     t.pm.s.viewAngles.z = 70.f;
 
     Test_Step(&t);

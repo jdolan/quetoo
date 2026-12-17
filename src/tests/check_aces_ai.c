@@ -413,7 +413,7 @@ static float Test_BotCourse(int32_t index, const PMoveWind *wind, bool crab, flo
 
   Test_Flight t;
   Test_Launch(&t, index, .8f * Pm_Aircraft(index)->maxSpeed, 0.f, 100.f);
-  t.pm.Trace = Test_TraceField;
+  t.pm.Trace = Test_TraceFloor;
   t.pm.bounds = t.aircraft->bounds;
 
   *stray = 0.f;
