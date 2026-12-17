@@ -112,7 +112,7 @@ static void didEndEditingTitle(TextView *textView) {
   // zeroed, not merely NUL-terminated: the whole fixed-size field is written back to the file,
   // so an uninitialized tail would put stack bytes on disk
   char title[MAX_QPATH] = { 0 };
-  Str_Copy(title, textView->attributedText->chars ?: "", sizeof(title));
+  Str_Copy(title, textView->attributedText->chars, sizeof(title));
 
   if (!Str_Compare(title, info->title)) {
     return;

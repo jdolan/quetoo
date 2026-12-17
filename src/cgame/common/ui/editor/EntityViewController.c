@@ -135,7 +135,7 @@ static void didEndEditingWorld(TextView *textView) {
     return;
   }
 
-  const char *text = textView->attributedText->chars ?: "";
+  const char *text = textView->attributedText->chars;
 
   RenderMeshConfig *world = &this->model->mesh->config.world;
 

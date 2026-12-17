@@ -383,7 +383,7 @@ static void didEndEditingStageTexture(TextView *textView) {
     return;
   }
 
-  const char *name = textView->attributedText->chars ?: "";
+  const char *name = textView->attributedText->chars;
 
   if (!Str_Compare(name, stageAssetName(this->stage))) {
     return;
@@ -595,7 +595,7 @@ static void didEndEditingStageAxis(TextView *textView) {
   const StageAxis *axis = textView->delegate.data;
   float *value = stageFloat(this->stage, axis->offset);
 
-  const char *text = textView->attributedText->chars ?: "";
+  const char *text = textView->attributedText->chars;
 
   char *end;
   const float parsed = strtof(text, &end);
@@ -624,7 +624,7 @@ static void didEndEditingStageField(TextView *textView) {
 
   void *value = (byte *) this->stage + field->offset;
 
-  const char *text = textView->attributedText->chars ?: "";
+  const char *text = textView->attributedText->chars;
   char *end;
 
   if (field->integer) {
