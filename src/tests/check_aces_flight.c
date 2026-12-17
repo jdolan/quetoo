@@ -532,6 +532,73 @@ START_TEST(check_Aces_SpinRecovery) {
 } END_TEST
 
 /**
+ * @brief Flies a pull-up, then a roll, then lets go, in commands of the given length.
+ */
+static Test_Flight Test_FlyManoeuvre(int32_t index, uint8_t msec) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, .9f * Pm_Aircraft(index)->maxSpeed, 0.f, 1000.f);
+
+  // 528 ms is the least common multiple of 4, 8, 16 and 33 ms, so every rate changes the controls
+  // at the same instant, and ends at the same time
+  for (int32_t elapsed = 0; elapsed < 6336; elapsed += msec) {
+    t.controls.elevator = elapsed < 1584 ? .5f : 0.f;
+    t.controls.aileron = elapsed >= 1584 && elapsed < 3168 ? .6f : 0.f;
+    Test_StepFor(&t, msec);
+  }
+
+  return t;
+}
+
+/**
+ * @brief The aircraft flown does not depend on the rate that its pilot commands it at: the same
+ * manoeuvre, in commands of 4, 8, 16 and 33 ms, ends in nearly the same state.
+ */
+START_TEST(check_Aces_FrameRateIndependent) {
+
+  const uint8_t rates[] = { 4, 16, 33 };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const Test_Flight reference = Test_FlyManoeuvre(i, 8);
+
+    for (size_t j = 0; j < lengthof(rates); j++) {
+      const Test_Flight t = Test_FlyManoeuvre(i, rates[j]);
+
+      const float distance = Vec3_Distance(t.pm.s.origin, reference.pm.s.origin);
+      const float speed = Vec3_Distance(t.pm.s.velocity, reference.pm.s.velocity);
+
+      Vec3 f0, r0, f1, r1;
+      Vec3_Vectors(reference.pm.s.viewAngles, &f0, &r0, NULL);
+      Vec3_Vectors(t.pm.s.viewAngles, &f1, &r1, NULL);
+      const float angle = Degrees(acosf(Clampf(Vec3_Dot(f0, f1), -1.f, 1.f))) + Degrees(acosf(Clampf(Vec3_Dot(r0, r1), -1.f, 1.f)));
+
+      printf("%s: %d ms commands end %.2f m, %.2f m/s and %.2f degrees from 8 ms\n", t.aircraft->name, rates[j], distance, speed, angle);
+
+      ck_assert_float_lt(distance, .6f);
+      ck_assert_float_lt(speed, .15f);
+      ck_assert_float_lt(angle, 1.f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief The same flight flown twice ends in exactly the same state, so that the server and the
+ * client's prediction, which fly the same commands, agree to the bit.
+ */
+START_TEST(check_Aces_Deterministic) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const Test_Flight a = Test_FlyManoeuvre(i, 33);
+    const Test_Flight b = Test_FlyManoeuvre(i, 33);
+
+    ck_assert_int_eq(0, memcmp(&a.pm.s.origin, &b.pm.s.origin, sizeof(Vec3)));
+    ck_assert_int_eq(0, memcmp(&a.pm.s.velocity, &b.pm.s.velocity, sizeof(Vec3)));
+    ck_assert_int_eq(0, memcmp(&a.pm.s.viewAngles, &b.pm.s.viewAngles, sizeof(Vec3)));
+    ck_assert_int_eq(0, memcmp(&a.pm.s.angularVelocity, &b.pm.s.angularVelocity, sizeof(Vec3)));
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddFlightTests(TCase *tcase) {
@@ -550,4 +617,6 @@ void Test_AddFlightTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_Rudder);
   tcase_add_test(tcase, check_Aces_HandsOff);
   tcase_add_test(tcase, check_Aces_ElevatorShotAway);
+  tcase_add_test(tcase, check_Aces_FrameRateIndependent);
+  tcase_add_test(tcase, check_Aces_Deterministic);
 }

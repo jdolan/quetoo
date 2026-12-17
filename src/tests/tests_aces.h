@@ -66,6 +66,11 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
 void Test_Step(Test_Flight *t);
 
 /**
+ * @brief Flies one command of the given length.
+ */
+void Test_StepFor(Test_Flight *t, uint8_t msec);
+
+/**
  * @return The aircraft's speed.
  */
 float Test_Speed(const Test_Flight *t);

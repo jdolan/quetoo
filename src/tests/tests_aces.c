@@ -92,8 +92,15 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
  * @see tests_aces.h
  */
 void Test_Step(Test_Flight *t) {
+  Test_StepFor(t, TEST_MSEC);
+}
 
-  t->pm.cmd = (PMoveCmd) { .msec = TEST_MSEC, .buttons = t->buttons };
+/**
+ * @see tests_aces.h
+ */
+void Test_StepFor(Test_Flight *t, uint8_t msec) {
+
+  t->pm.cmd = (PMoveCmd) { .msec = msec, .buttons = t->buttons };
   Pm_EncodeControls(&t->controls, &t->pm.cmd);
 
   Pm_Move(&t->pm);

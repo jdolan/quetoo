@@ -1176,7 +1176,7 @@ static Vec3 Pm_Wind(void) {
  * carries the controls. It is turned as axes, so that the aircraft may loop and roll through any
  * angle, and stored back as Euler angles.
  */
-static void Pm_FlightMove(void) {
+static void Pm_FlightStep(void) {
 
   const PMoveAircraft *a = Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
   const float dt = pmoveLocals.time;
@@ -1705,6 +1705,39 @@ static void Pm_FlightMove(void) {
   pm->s.velocity = Vec3_Fmaf(pm->s.velocity, dt / mass, force);
 
   Pm_FlightClipMove(a, rolling, drive);
+}
+
+/**
+ * @brief The longest step, in milliseconds, that the flight model integrates in. Its springs, the
+ * shortest of which has a natural frequency of about PM_PITCH_NATURAL radians a second, are
+ * integrated explicitly, which is accurate for a step well short of their period (the fastest, the
+ * pitch's, is some eight radians a second) and drifts as it lengthens, so that a pilot at 30 frames a second flew a different aircraft from one at 125.
+ * Eight is the step that the aircraft were fitted and tested at (125 Hz, the fastest a client
+ * commands), so a command of that length or less is one step, and flies exactly as it did.
+ */
+#define PM_FLIGHT_STEP_MSEC 8
+
+/**
+ * @brief Flies the aircraft through the command, in steps of no more than PM_FLIGHT_STEP_MSEC, so
+ * that the aircraft flown does not depend on the rate at which the pilot's client commands it. The
+ * controls and the wind belong to the command and are the same in every step; the move's flags that
+ * Pm_Init clears for each command are cleared for each step, so that what a step finds is its own.
+ */
+static void Pm_FlightMove(void) {
+
+  const float time = pmoveLocals.time;
+  const int32_t steps = Maxi(1, (pm->cmd.msec + PM_FLIGHT_STEP_MSEC - 1) / PM_FLIGHT_STEP_MSEC);
+
+  pmoveLocals.time = time / steps;
+
+  for (int32_t i = 0; i < steps; i++) {
+    if (i) {
+      pm->s.flags &= ~PMF_ON_GROUND;
+    }
+    Pm_FlightStep();
+  }
+
+  pmoveLocals.time = time;
 }
 
 /**
