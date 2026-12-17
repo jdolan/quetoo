@@ -525,7 +525,7 @@ The aircraft are the game's roster: every `models/aircraft/<name>/aircraft.json`
 guns and hit boxes come from each aircraft's own `aircraft.json`; its airframe, pilot, propeller
 models, `model.cfg` and parts from its model's directory, which is its own unless its `model` names
 another's (the D.VIIF, `fokker-d7f`, is drawn as `fokker-d7`). The guns' convergence is
-`PM_GUN_CONVERGENCE`, read from `src/game/aces/bg_flight.h`.
+`PM_GUN_CONVERGENCE`, read from `src/game/aces/g_aces_flight.h`.
 
 `V` toggles the external and cockpit views, `M` the eye and gun markers, `B` the hit boxes (the
 aircraft's own, its parts' and its gunners', as the game collects them). The arrow keys and `R`/`F`

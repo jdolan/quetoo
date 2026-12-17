@@ -29,9 +29,9 @@ REPO = Path(__file__).resolve().parents[2]
 DATA = REPO.parent / "quetoo-data" / "target"
 
 # The header that defines the flight model's constants, which the viewer follows.
-FLIGHT_CONSTANTS = REPO / "src" / "game" / "aces" / "bg_flight.h"
+FLIGHT_CONSTANTS = REPO / "src" / "game" / "aces" / "g_aces_flight.h"
 
-# The distance ahead of its nose, in metres, at which an aircraft's guns converge, from bg_flight.h.
+# The distance ahead of its nose, in metres, at which an aircraft's guns converge, from g_aces_flight.h.
 GUN_CONVERGENCE_FALLBACK = 100.0
 
 FLOAT = r"-?(?:\d+\.?\d*|\.\d+)f?"
@@ -177,7 +177,7 @@ def read_roster(roots):
 
 
 def gun_convergence(header_path=FLIGHT_CONSTANTS):
-  """PM_GUN_CONVERGENCE, read from bg_flight.h so that the markers follow the game."""
+  """PM_GUN_CONVERGENCE, read from g_aces_flight.h so that the markers follow the game."""
   try:
     match = re.search(r"#define\s+PM_GUN_CONVERGENCE\s+(" + FLOAT + ")", Path(header_path).read_text())
   except OSError:
