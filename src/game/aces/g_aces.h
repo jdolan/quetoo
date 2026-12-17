@@ -600,6 +600,14 @@ bool G_InitEntity_Aces(GameEntity *ent);
 // g_aces_client.c
 
 /**
+ * @return True if the client flies an aircraft: connected, with an entity that is alive and in the
+ * world, and whose movement is normal, which a spectator's and an intermission's are not. It is the
+ * one test of "flying" that the bots and the gunners share, so that a client mid-disconnect is treated
+ * alike by all of them.
+ */
+bool G_IsFlying(const GameClient *cl);
+
+/**
  * @brief Writes the client's scoreboard entry: their assists, and their time aloft, in minutes, beside
  * the points, the kills, which are frags, and the deaths that every module's carries.
  */

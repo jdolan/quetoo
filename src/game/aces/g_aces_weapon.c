@@ -654,26 +654,28 @@ void G_InitItem_Aces(GameItem *it) {
  * a bot, or a client who sets none, flies with a full tank and all of its bombs.
  */
 static void G_ClientLoadout(const GameClient *cl, const PMoveAircraft *a, int16_t *fuel, int16_t *bombs) {
+    // as atoi did: text that is no number reads as zero, and strtol saturates one too large, so
+    // that the clamps below hold
 
-  int32_t percent = 100, count = a->maxBombs;
+  long percent = 100, count = a->maxBombs;
 
   if (!cl->ai) {
     char value[MAX_QPATH];
 
     InfoString_Get(cl->persistent.userInfo, "fuel", value, sizeof(value));
     if (*value) {
-      percent = atoi(value);
+      percent = strtol(value, NULL, 10);
     }
 
     InfoString_Get(cl->persistent.userInfo, "bombs", value, sizeof(value));
-    if (*value && atoi(value) >= 0) {
-      count = atoi(value);
+    if (*value && strtol(value, NULL, 10) >= 0) {
+      count = strtol(value, NULL, 10);
     }
   }
 
   // a tank is never left empty by the menu, and holds its full capacity at most
-  *fuel = (int16_t) lroundf(a->fuel * 10.f * Clampf(percent, 1, 100) / 100.f);
-  *bombs = (int16_t) Clampf(count, 0, a->maxBombs);
+  *fuel = (int16_t) lroundf(a->fuel * 10.f * Clampf((float) percent, 1, 100) / 100.f);
+  *bombs = (int16_t) Clampf((float) count, 0, a->maxBombs);
 }
 
 /**

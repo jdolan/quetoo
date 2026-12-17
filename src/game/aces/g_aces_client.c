@@ -30,6 +30,13 @@
 /**
  * @see g_aces.h
  */
+bool G_IsFlying(const GameClient *cl) {
+  return cl->inUse && cl->entity && cl->entity->inUse && !cl->entity->dead && cl->ps.pmState.type == PM_NORMAL;
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
 
   gamePrevious.WriteScore(cl, s);

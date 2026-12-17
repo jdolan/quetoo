@@ -152,9 +152,9 @@ void G_CollideAircraft(GameClient *cl) {
   Vec3 centersA[MAX_AIRCRAFT_HIT_BOXES], axesA[3], extentsA[MAX_AIRCRAFT_HIT_BOXES];
   bool boxed = false;
 
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    GameClient *other = ge.clients[i];
-
+  // not G_IsFlying: an aircraft whose pilot is killed flies on, a wreck, and a wreck is struck; so the
+  // dead are included, and only a client with no aircraft in the world, or no movement of one's own, is not
+  G_ForEachClient(other, {
     if (other == cl || !other->entity || !other->entity->inUse || other->ps.pmState.type != PM_NORMAL) {
       continue;
     }
@@ -174,7 +174,9 @@ void G_CollideAircraft(GameClient *cl) {
       boxed = true;
     }
 
-    Vec3 centersB[MAX_AIRCRAFT_HIT_BOXES], axesB[3], extentsB[MAX_AIRCRAFT_HIT_BOXES];
+    Vec3 centersB[MAX_AIRCRAFT_HIT_BOXES];
+    Vec3 axesB[3];
+    Vec3 extentsB[MAX_AIRCRAFT_HIT_BOXES];
     G_AircraftBoxes(other, b, centersB, axesB, extentsB);
 
     for (int32_t j = 0; j < a->numHitBoxes; j++) {
@@ -185,7 +187,7 @@ void G_CollideAircraft(GameClient *cl) {
         }
       }
     }
-  }
+  });
 }
 
 /**
