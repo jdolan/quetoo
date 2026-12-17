@@ -342,7 +342,8 @@ void G_ConfigureLevel_Aces(void) {
   const char *source = "built-in";
   gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, &source);
 
-  gi.Print("  score_limit: ^2%d^7 (%s)\n", gameLevel.scoreLimit, source);
+  // no level key sets it: it is the built-in limit, or g_scoreLimit's
+  gi.Print("  scoreLimit: ^2%d^7 (%s)\n", gameLevel.scoreLimit, source);
 
   // the world is entity zero, and the level's metadata is still loaded, as the level is configured
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {

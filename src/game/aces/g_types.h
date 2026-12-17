@@ -36,19 +36,11 @@
 #define GAME_NAME "aces"
 
 /**
- * @brief The movement a level runs when it names none and `g_movement` defers.
- */
-
-/**
  * @brief Game protocol version (protocol minor version). To be incremented
  * whenever the game protocol changes.
  */
 #define PROTOCOL_MINOR 1078
 
-/**
- * @brief Game-specific server protocol commands. These are parsed directly by
- * the client game module.
- */
 /**
  * @brief Chat flags, carried opaquely by SV_CMD_CHAT. The engine does not interpret these; teams
  * are a game concern, as CS_TEAM_INFO is, so a module defines whatever channels it supports.
@@ -112,9 +104,6 @@ typedef enum {
 #define MAP_LIST_UI "maps.ui.lst"
 
 /**
- * @brief ConfigStrings that are local to the game module.
- */
-/**
  * @brief The number of CS_CORPSES slots. Each client holds one, published with the client info
  * that their corpses wear, so that a corpse is unaffected by its owner changing skin or
  * disconnecting. A slot is free once no client holds it and no corpse names it. It MUST be a
@@ -122,6 +111,9 @@ typedef enum {
  */
 #define MAX_CORPSES 128
 
+/**
+ * @brief ConfigStrings that are local to the game module.
+ */
 #define CS_GAMEPLAY  (CS_GAME + 0)  // gameplay string
 #define CS_TEAM_INFO (CS_GAME + 1)  // team info, separated by \ (name\color\name\color, etc)
 #define CS_TIME      (CS_GAME + 2)  // map time

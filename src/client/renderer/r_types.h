@@ -1947,9 +1947,8 @@ typedef struct {
 /**
  * @brief Placements of one mesh model, kept in a vertex buffer, for an entity to draw all at once.
  * @details The entity keeps the model, and the buffer the placements. The placements are also kept
- * here, in memory, so that an update need not read them back and the entity may be drawn without
- * instancing, for comparison. A buffer is media, which a level's load pass reaps once nothing
- * registers it, so that the client game creates its own as the level loads.
+ * here, in memory, so that an update need not read them back. A buffer is media, which a level's load
+ * pass reaps once nothing registers it, so that the client game creates its own as the level loads.
  */
 typedef struct RenderInstanceBuffer {
 
