@@ -51,7 +51,6 @@ RESOLUTION = 0.25
 @dataclass
 class Body:
   """What was made of one body of water, in metres: `low` and `high` are its water's lowest and highest."""
-  pixels: int
   area: float
   length: float
   river: bool
@@ -252,7 +251,7 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   window = (slice(r0, r0 + body.shape[0]), slice(c0, c0 + body.shape[1]))
   plan.bed[window] = np.minimum(pooled, plan.bed[window])
   plan.level[window] = np.where(body, at, plan.level[window])
-  plan.bodies.append(Body(int(body.sum()), area, length_m, bool(river), depth,
+  plan.bodies.append(Body(area, length_m, bool(river), depth,
                           (plan.x0 + (c0 + mouth[1]) * plan.sx, plan.y1 - (r0 + mouth[0]) * plan.sy),
                           float(np.nanmin(at)), float(np.nanmax(at))))
 
