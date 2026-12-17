@@ -91,6 +91,7 @@ static const char *analogNames[ANALOG_TOTAL] = {
 /**
  * @brief Posts a pad or joystick key's change of state as a key event, which takes the path that a
  * keyboard's does: to a menu's focused control, such as one binding a key, and then to the binds.
+ * It carries the keyboard's held modifiers, so that the control can bind Shift and a button.
  */
 static void Cl_JoystickKey(SDL_Scancode key, bool down) {
 
@@ -106,6 +107,7 @@ static void Cl_JoystickKey(SDL_Scancode key, bool down) {
       .timestamp = SDL_GetTicksNS(),
       .scancode = key,
       .key = SDL_SCANCODE_TO_KEYCODE(key),
+      .mod = SDL_GetModState(),
       .down = down,
     }
   };
