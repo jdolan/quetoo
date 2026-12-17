@@ -5,6 +5,7 @@
  * drags and zooms the chart itself.
  */
 
+/* the colors of friend and foe, as hud.css has them: that is a stylesheet of its own, so keep them alike */
 ChartView {
   autoresizing-mask: fill;
   x-aces-friendly-color: #5b9dff;
@@ -82,7 +83,8 @@ ChartView .label.spawn {
   border-width: 1;
 }
 
-ChartView .label.spawn:hover {
+/* `hover` is the class that ChartView gives the label under the pointer; :hover would lag it */
+ChartView .label.spawn.hover {
   border-color: #26201c;
   background-color: #fbf6e8;
 }

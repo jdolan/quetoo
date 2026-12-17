@@ -45,12 +45,28 @@ static const float chartRanges[] = { 2500.f, 5000.f, 10000.f, 0.f };
 #define CG_CHART_CLICK 6.f
 
 /**
+ * @brief The chart's icons, by the table that names them.
+ */
+typedef enum {
+  CHART_ICON_ROUNDEL,
+  CHART_ICON_CROSS,
+  CHART_ICON_BALLOON,
+  CHART_ICON_AIRCRAFT,
+  CHART_ICON_AIRSTART,
+  CHART_ICON_COUNT
+} ChartIcon;
+
+/**
  * @brief The chart's icons, which are put in the HUD's icon atlas as a level loads. The HUD builds the
  * atlas anew with an icon as it first draws one, but the spawn menu draws its chart before the HUD
  * draws a frame, and while it is up the HUD does not draw.
  */
 static const char *chartIcons[] = {
-  "pics/chart/roundel", "pics/chart/cross", "pics/chart/balloon", "pics/chart/aircraft", "pics/chart/airstart"
+  [CHART_ICON_ROUNDEL] = "pics/chart/roundel",
+  [CHART_ICON_CROSS] = "pics/chart/cross",
+  [CHART_ICON_BALLOON] = "pics/chart/balloon",
+  [CHART_ICON_AIRCRAFT] = "pics/chart/aircraft",
+  [CHART_ICON_AIRSTART] = "pics/chart/airstart"
 };
 
 /**
@@ -140,7 +156,7 @@ static void load(ChartView *self) {
 
   self->loaded = true;
 
-  for (size_t i = 0; i < lengthof(chartIcons); i++) {
+  for (size_t i = 0; i < CHART_ICON_COUNT; i++) {
     Cg_HudImage(chartIcons[i]);
   }
 
@@ -157,7 +173,7 @@ static void load(ChartView *self) {
 /**
  * @return The next of the icons, showing the image, tinted and turned as given.
  */
-static ImageView *nextIcon(ChartView *self, const char *name, const char *className, const SDL_Color *color, float rotation) {
+static ImageView *nextIcon(ChartView *self, ChartIcon which, const char *className, const SDL_Color *color, float rotation) {
 
   if (self->numIcons == CG_MAX_MARKERS) {
     return NULL;
@@ -165,7 +181,7 @@ static ImageView *nextIcon(ChartView *self, const char *name, const char *classN
 
   ImageView *icon = self->icons[self->numIcons++];
 
-  Image *image = (Image *) Cg_HudImage(name);
+  Image *image = (Image *) Cg_HudImage(chartIcons[which]);
   if (icon->image != image) {
     $(icon, setImage, image);
   }
@@ -472,7 +488,7 @@ static void render(View *self, Renderer *renderer) {
         if (marker->team || spawn) {
           // an aerodrome, with its team's mark, and its name beneath
           const bool entente = spawn ? spawn->team == TEAM_RED : marker->team == &cgameState.teams[0];
-          ImageView *icon = nextIcon(this, entente ? "pics/chart/roundel" : "pics/chart/cross", "mark", &white, 0.f);
+          ImageView *icon = nextIcon(this, entente ? CHART_ICON_ROUNDEL : CHART_ICON_CROSS, "mark", &white, 0.f);
           if (icon) {
             placeView((View *) icon, px, py, false);
             Label *label = nextLabel(this, marker->name, "aerodrome", spawn != NULL, spawn && spawn == chosen);
@@ -494,7 +510,7 @@ static void render(View *self, Renderer *renderer) {
 
       case CG_MARKER_BALLOON:
         if (things) {
-          ImageView *icon = nextIcon(this, "pics/chart/balloon", "thing", &color, 0.f);
+          ImageView *icon = nextIcon(this, CHART_ICON_BALLOON, "thing", &color, 0.f);
           if (icon) {
             placeView((View *) icon, px, py, false);
           }
@@ -504,7 +520,7 @@ static void render(View *self, Renderer *renderer) {
       case CG_MARKER_AIRCRAFT:
         if (things || marker->self) {
           // its icon points north, and a yaw of 90 degrees is north
-          ImageView *icon = nextIcon(this, "pics/chart/aircraft", "thing", &color, 90.f - marker->yaw);
+          ImageView *icon = nextIcon(this, CHART_ICON_AIRCRAFT, "thing", &color, 90.f - marker->yaw);
           if (icon) {
             placeView((View *) icon, px, py, false);
           }
@@ -538,7 +554,7 @@ static void render(View *self, Renderer *renderer) {
         }
       }
 
-      ImageView *icon = nextIcon(this, "pics/chart/airstart", "formation", &color, 0.f);
+      ImageView *icon = nextIcon(this, CHART_ICON_AIRSTART, "formation", &color, 0.f);
       if (icon) {
         placeView((View *) icon, px, py, false);
         Label *label = nextLabel(this, place->name, "airStart", true, place == chosen);
@@ -548,6 +564,16 @@ static void render(View *self, Renderer *renderer) {
         }
       }
     }
+  }
+
+  // the pointer's label, which the stylesheet rings: Selector's :hover is evaluated only as a label's
+  // style is applied, and nothing applies it as the pointer moves, so the ring would lag the pointer
+  float mx, my;
+  SDL_GetMouseState(&mx, &my);
+  const SDL_Point pointer = MakePoint(mx, my);
+
+  for (int32_t i = 0; i < this->numSpawnPlaces; i++) {
+    setClassName(this->spawnLabels[i], "hover", this->fullscreen && $(this->spawnLabels[i], containsPoint, &pointer));
   }
 
   for (int32_t i = this->numIcons; i < CG_MAX_MARKERS; i++) {
