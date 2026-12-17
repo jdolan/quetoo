@@ -48,7 +48,7 @@ START_TEST(check_Aces_TorqueRoll) {
 
     const float spin = Test_NetSpin(a);
 
-    printf("%s: hands off at full power at 1.3 times its stalling speed, rolls %.1f degrees to the %s in 3 s\n", a->name, fabsf(roll),
+    Test_Report("%s: hands off at full power at 1.3 times its stalling speed, rolls %.1f degrees to the %s in 3 s\n", a->name, fabsf(roll),
            roll > 0.f ? "right" : "left");
 
     if (fabsf(spin) > .5f) {
@@ -81,7 +81,7 @@ START_TEST(check_Aces_Precession) {
     const float yaw = t.pm.s.viewAngles.y;
     const float spin = Test_NetSpin(a);
 
-    printf("%s: pitched up for 1.5 s, yaws %.2f degrees to the %s\n", a->name, fabsf(yaw), yaw > 0.f ? "left" : "right");
+    Test_Report("%s: pitched up for 1.5 s, yaws %.2f degrees to the %s\n", a->name, fabsf(yaw), yaw > 0.f ? "left" : "right");
 
     if (a->engine == PM_ENGINE_ROTARY && fabsf(spin) > .5f) {
       ck_assert_float_gt(-spin * yaw, .1f);
@@ -121,7 +121,7 @@ START_TEST(check_Aces_CamelTurns) {
     turned[side] = fabsf(heading);
   }
 
-  printf("sopwith-camel: turns %.0f degrees to the right and %.0f degrees to the left in 6 s at 60 degrees of bank\n", turned[0], turned[1]);
+  Test_Report("sopwith-camel: turns %.0f degrees to the right and %.0f degrees to the left in 6 s at 60 degrees of bank\n", turned[0], turned[1]);
 
   ck_assert_float_gt(turned[0], turned[1] + 5.f);
 } END_TEST
@@ -220,7 +220,7 @@ START_TEST(check_Aces_RollStep) {
     }
 
     const float overshoot = 100.f * (peak - settled) / settled;
-    printf("%s: ailerons over, rolls at %.0f of %.0f degrees per second: 90%% in %.2f s, %.0f%% overshoot, within 5%% after %.1f s\n",
+    Test_Report("%s: ailerons over, rolls at %.0f of %.0f degrees per second: 90%% in %.2f s, %.0f%% overshoot, within 5%% after %.1f s\n",
            a->name, settled, a->rollRate, rise * TEST_MSEC / 1000.f, overshoot, (last + 1) * TEST_MSEC / 1000.f);
     fflush(stdout);
 
@@ -270,7 +270,7 @@ START_TEST(check_Aces_AdverseYaw) {
       }
     }
 
-    printf("%s: ailerons over for a second slip the nose %.1f degrees off its path at %.0f m/s, and %.1f at %.0f m/s\n",
+    Test_Report("%s: ailerons over for a second slip the nose %.1f degrees off its path at %.0f m/s, and %.1f at %.0f m/s\n",
            a->name, slips[0][0], speeds[0], slips[1][0], speeds[1]);
     fflush(stdout);
 
@@ -330,12 +330,12 @@ START_TEST(check_Aces_DutchRoll) {
       damping = -decay / sqrtf(4.f * (float) M_PI * (float) M_PI + decay * decay);
     }
 
-    printf("%s: kicked with the rudder, its slip rocks %d times, with a period of %.1f s and a damping ratio of %.2f:",
+    Test_Report("%s: kicked with the rudder, its slip rocks %d times, with a period of %.1f s and a damping ratio of %.2f:",
            a->name, n, period, damping);
     for (int32_t j = 0; j < n && j < 5; j++) {
-      printf(" %.1f", extremes[j]);
+      Test_Report(" %.1f", extremes[j]);
     }
-    printf("\n");
+    Test_Report("\n");
     fflush(stdout);
 
     // it rocks back past zero at least once, which a nose with no inertia does not
@@ -449,7 +449,7 @@ START_TEST(check_Aces_SpinIsGradual) {
       jump = Maxf(jump, fabsf(smooth[j] - smooth[j - 1]) / developed);
     }
 
-    printf("%s: spins up from 10%% to 90%% of %.0f degrees per second in %.2f s, and out in %.2f s, in no step more than %.1f%%\n",
+    Test_Report("%s: spins up from 10%% to 90%% of %.0f degrees per second in %.2f s, and out in %.2f s, in no step more than %.1f%%\n",
            a->name, developed, entry, exit, 100.f * jump);
     fflush(stdout);
 
@@ -501,7 +501,7 @@ START_TEST(check_Aces_StallIsMush) {
       }
     }
 
-    printf("%s: through the stall and out of it, the load peaks at %.1f g, falls to %.1f g, and changes by %.2f g in a step at most\n",
+    Test_Report("%s: through the stall and out of it, the load peaks at %.1f g, falls to %.1f g, and changes by %.2f g in a step at most\n",
            a->name, peak, low, biggest);
     fflush(stdout);
 

@@ -86,7 +86,7 @@ START_TEST(check_Aces_GunLead) {
       nearest = Minf(nearest, Vec3_Distance(bullet, target));
     }
 
-    printf("lead, %s: passes %.2f m from the target\n", cases[i].name, nearest);
+    Test_Report("lead, %s: passes %.2f m from the target\n", cases[i].name, nearest);
     ck_assert_float_lt(nearest, .5f);
   }
 } END_TEST
@@ -229,7 +229,7 @@ START_TEST(check_Aces_MountArcs) {
     }
   }
 
-  printf("arcs: %d mounts, %d rays, none strikes its own aircraft\n", mounts, rays);
+  Test_Report("arcs: %d mounts, %d rays, none strikes its own aircraft\n", mounts, rays);
   ck_assert_int_eq(mounts, 8);
 } END_TEST
 
@@ -287,7 +287,7 @@ START_TEST(check_Aces_GunnerLead) {
     }
   }
 
-  printf("gunner lead: %d shots, the worst passes %.2f m from the target\n", shots, worst);
+  Test_Report("gunner lead: %d shots, the worst passes %.2f m from the target\n", shots, worst);
   ck_assert_int_gt(shots, 0);
 } END_TEST
 
@@ -337,7 +337,7 @@ START_TEST(check_Aces_MountChoose) {
   ck_assert_float_lt(Pm_GunnerSpread(.5f), Pm_GunnerSpread(0.f));
   ck_assert_uint_lt(Pm_GunnerReaction(1.f), Pm_GunnerReaction(0.f));
 
-  printf("gunner: skill 0, 0.5, 1 spreads %.1f, %.1f, %.1f degrees and reacts in %u, %u, %u ms\n",
+  Test_Report("gunner: skill 0, 0.5, 1 spreads %.1f, %.1f, %.1f degrees and reacts in %u, %u, %u ms\n",
          Degrees(Pm_GunnerSpread(0.f)), Degrees(Pm_GunnerSpread(.5f)), Degrees(Pm_GunnerSpread(1.f)),
          Pm_GunnerReaction(0.f), Pm_GunnerReaction(.5f), Pm_GunnerReaction(1.f));
 } END_TEST

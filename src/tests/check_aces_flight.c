@@ -46,7 +46,7 @@ START_TEST(check_Aces_MaxSpeed) {
     }
 
     const float speed = Test_Speed(&t);
-    printf("%s: maximum speed %.1f m/s, rated %.1f m/s\n", t.aircraft->name, speed, t.aircraft->maxSpeed);
+    Test_Report("%s: maximum speed %.1f m/s, rated %.1f m/s\n", t.aircraft->name, speed, t.aircraft->maxSpeed);
 
     ck_assert_float_eq_tol(speed, t.aircraft->maxSpeed, .05f * t.aircraft->maxSpeed);
   }
@@ -74,7 +74,7 @@ START_TEST(check_Aces_ClimbRate) {
     }
 
     const float rate = (t.pm.s.origin.z - start) / 10.f;
-    printf("%s: climb %.2f m/s at %.1f m/s, rated %.2f m/s\n", t.aircraft->name, rate, Test_Speed(&t), t.aircraft->climbRate);
+    Test_Report("%s: climb %.2f m/s at %.1f m/s, rated %.2f m/s\n", t.aircraft->name, rate, Test_Speed(&t), t.aircraft->climbRate);
 
     ck_assert_float_eq_tol(rate, t.aircraft->climbRate, .15f * t.aircraft->climbRate);
   }
@@ -105,7 +105,7 @@ START_TEST(check_Aces_StallSpeed) {
 
     // the stall comes at the same dynamic pressure at any altitude, so a higher true airspeed
     const float stallSpeed = t.aircraft->stallSpeed / sqrtf(Pm_AirDensity(500.f));
-    printf("%s: stalls at %.1f m/s, rated %.1f m/s\n", t.aircraft->name, speed, stallSpeed);
+    Test_Report("%s: stalls at %.1f m/s, rated %.1f m/s\n", t.aircraft->name, speed, stallSpeed);
 
     ck_assert_float_eq_tol(speed, stallSpeed, .1f * stallSpeed);
   }
@@ -143,7 +143,7 @@ START_TEST(check_Aces_Loop) {
       slowest = Minf(slowest, Test_Speed(&t));
     }
 
-    printf("%s: loops %.0f degrees in %.1f s, at %.1f m/s at the slowest\n", t.aircraft->name, travel, j * TEST_MSEC / 1000.f, slowest);
+    Test_Report("%s: loops %.0f degrees in %.1f s, at %.1f m/s at the slowest\n", t.aircraft->name, travel, j * TEST_MSEC / 1000.f, slowest);
 
     ck_assert(travel >= 360.f);
     ck_assert(!(t.pm.s.flags & PMF_STALLED));
@@ -174,7 +174,7 @@ START_TEST(check_Aces_SnapPull) {
       peak = Maxf(peak, Test_LoadFactor(&t, velocity));
     }
 
-    printf("%s: snaps to %.1f g, past the %.1f g its wing holds, and stalls in %.2f s\n", t.aircraft->name, peak, sustained, j * TEST_MSEC / 1000.f);
+    Test_Report("%s: snaps to %.1f g, past the %.1f g its wing holds, and stalls in %.2f s\n", t.aircraft->name, peak, sustained, j * TEST_MSEC / 1000.f);
 
     ck_assert(peak > 1.05f * sustained);
     ck_assert(t.pm.s.flags & PMF_STALLED);
@@ -240,7 +240,7 @@ START_TEST(check_Aces_Spin) {
       Test_Step(&t);
     }
 
-    printf("%s: spins %.0f degrees in 3 s, sinking %.0f m/s; stops in %.1f s, and unstalls in %.1f s\n",
+    Test_Report("%s: spins %.0f degrees in 3 s, sinking %.0f m/s; stops in %.1f s, and unstalls in %.1f s\n",
            t.aircraft->name, turned, sink, j * TEST_MSEC / 1000.f, k * TEST_MSEC / 1000.f);
 
     ck_assert(turned > 270.f);
@@ -285,7 +285,7 @@ START_TEST(check_Aces_PulsedPullStalls) {
       Test_Step(&t);
     }
 
-    printf("%s: pulsed past its stalling angle, stalls in %.1f s\n", t.aircraft->name, j * TEST_MSEC / 1000.f);
+    Test_Report("%s: pulsed past its stalling angle, stalls in %.1f s\n", t.aircraft->name, j * TEST_MSEC / 1000.f);
     ck_assert(t.pm.s.flags & PMF_STALLED);
   }
 } END_TEST
@@ -315,7 +315,7 @@ START_TEST(check_Aces_StallsInAClimb) {
       lowest = Minf(lowest, forward.z);
     }
 
-    printf("%s: slows to %.1f m/s held straight up, the nose falling to %.0f degrees\n", t.aircraft->name, slowest, Degrees(asinf(lowest)));
+    Test_Report("%s: slows to %.1f m/s held straight up, the nose falling to %.0f degrees\n", t.aircraft->name, slowest, Degrees(asinf(lowest)));
 
     ck_assert_float_lt(slowest, .5f * t.aircraft->stallSpeed);
     if (t.aircraft->gLimit >= 4.f) {
@@ -353,7 +353,7 @@ START_TEST(check_Aces_RollRate) {
     }
 
     const float seconds = j * TEST_MSEC / 1000.f;
-    printf("%s: rolls 360 degrees in %.2f s, rated %.2f s\n", t.aircraft->name, seconds, 360.f / t.aircraft->rollRate);
+    Test_Report("%s: rolls 360 degrees in %.2f s, rated %.2f s\n", t.aircraft->name, seconds, 360.f / t.aircraft->rollRate);
 
     ck_assert_float_eq_tol(seconds, 360.f / t.aircraft->rollRate, .25f * 360.f / t.aircraft->rollRate);
   }
@@ -381,7 +381,7 @@ START_TEST(check_Aces_Rudder) {
     }
 
     const float heading = Degrees(atan2f(t.pm.s.velocity.y, t.pm.s.velocity.x));
-    printf("%s: full rudder for 5 s slips %.1f degrees and turns %.0f degrees\n", t.aircraft->name, slip, -heading);
+    Test_Report("%s: full rudder for 5 s slips %.1f degrees and turns %.0f degrees\n", t.aircraft->name, slip, -heading);
 
     ck_assert(slip > 10.f);
     ck_assert(-heading > 25.f);
@@ -404,7 +404,7 @@ START_TEST(check_Aces_HandsOff) {
       roll = Maxf(roll, fabsf(t.pm.s.viewAngles.z));
     }
 
-    printf("%s: hands off for 30 s, rolls %.2f degrees at most\n", t.aircraft->name, roll);
+    Test_Report("%s: hands off for 30 s, rolls %.2f degrees at most\n", t.aircraft->name, roll);
 
     ck_assert_float_lt(roll, 5.f);
   }
@@ -458,7 +458,7 @@ START_TEST(check_Aces_SpinShortCommands) {
     Test_Step(&t);
   }
 
-  printf("spad-s7: the rudder 0.55 against the spin stops it in %.1f s\n", j * TEST_MSEC / 1000.f);
+  Test_Report("spad-s7: the rudder 0.55 against the spin stops it in %.1f s\n", j * TEST_MSEC / 1000.f);
 
   ck_assert(!(t.pm.s.flags & PMF_SPINNING));
 } END_TEST
@@ -523,7 +523,7 @@ START_TEST(check_Aces_SpinRecovery) {
       pitch = Maxf(pitch, -t.pm.s.viewAngles.x);
     }
 
-    printf("%s: flies again %.1f s after the rudder goes against the spin, and pulls out to %.0f degrees\n",
+    Test_Report("%s: flies again %.1f s after the rudder goes against the spin, and pulls out to %.0f degrees\n",
            t.aircraft->name, recovered, pitch);
 
     ck_assert_float_lt(recovered, 2.f);
@@ -572,7 +572,7 @@ START_TEST(check_Aces_FrameRateIndependent) {
       Vec3_Vectors(t.pm.s.viewAngles, &f1, &r1, NULL);
       const float angle = Degrees(acosf(Clampf(Vec3_Dot(f0, f1), -1.f, 1.f))) + Degrees(acosf(Clampf(Vec3_Dot(r0, r1), -1.f, 1.f)));
 
-      printf("%s: %d ms commands end %.2f m, %.2f m/s and %.2f degrees from 8 ms\n", t.aircraft->name, rates[j], distance, speed, angle);
+      Test_Report("%s: %d ms commands end %.2f m, %.2f m/s and %.2f degrees from 8 ms\n", t.aircraft->name, rates[j], distance, speed, angle);
 
       ck_assert_float_lt(distance, .6f);
       ck_assert_float_lt(speed, .15f);

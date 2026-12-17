@@ -88,7 +88,7 @@ START_TEST(check_Aces_GroundStart) {
     Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
     const float pitch = Degrees(asinf(forward.z));
 
-    printf("%s: starts on the field at %.2f m/s, its nose %.1f degrees up, rated %.1f\n", t.aircraft->name, Test_Speed(&t), pitch, t.aircraft->groundPitch);
+    Test_Report("%s: starts on the field at %.2f m/s, its nose %.1f degrees up, rated %.1f\n", t.aircraft->name, Test_Speed(&t), pitch, t.aircraft->groundPitch);
 
     ck_assert(t.pm.s.flags & PMF_ON_GROUND);
     ck_assert(!(t.pm.s.flags & PMF_CRASHED));
@@ -159,7 +159,7 @@ START_TEST(check_Aces_TakeOff) {
       }
     }
 
-    printf("%s: lifts off in %.0f m and %.1f s at %.1f m/s, holding its nose within %.1f degrees, "
+    Test_Report("%s: lifts off in %.0f m and %.1f s at %.1f m/s, holding its nose within %.1f degrees, "
            "and climbs through 10 m in %.0f m and %.1f s at %.1f m/s\n", t.aircraft->name, run, liftTime, liftSpeed, drift,
            t.pm.s.origin.x, j * TEST_MSEC / 1000.f, Test_Speed(&t));
 
@@ -208,7 +208,7 @@ START_TEST(check_Aces_TakeOffTorque) {
       bank = Maxf(bank, fabsf(t.pm.s.viewAngles.z));
     }
 
-    printf("%s: flown off with the ailerons untouched, banks %.1f degrees at most below 3 m\n", t.aircraft->name, bank);
+    Test_Report("%s: flown off with the ailerons untouched, banks %.1f degrees at most below 3 m\n", t.aircraft->name, bank);
 
     ck_assert_float_gt(t.pm.s.origin.z, rest + 3.f);
     ck_assert_float_lt(bank, 10.f);
@@ -259,7 +259,7 @@ START_TEST(check_Aces_TakeOffCentred) {
       }
     }
 
-    printf("%s: with the stick centred, lifts off in %.0f m and %.1f s at %.1f m/s, its nose down to %.1f degrees "
+    Test_Report("%s: with the stick centred, lifts off in %.0f m and %.1f s at %.1f m/s, its nose down to %.1f degrees "
            "from its three-point %.1f\n", t.aircraft->name, run, liftTime, liftSpeed, tail, t.aircraft->groundPitch);
 
     ck_assert(lifted);
@@ -369,7 +369,7 @@ START_TEST(check_Aces_LeavesTheGround) {
         }
       }
 
-      printf("%s: off an edge falling away at %.2f it flies %.1f m clear of the ground after 1 s%s\n", t.aircraft->name, slopes[k], -drop,
+      Test_Report("%s: off an edge falling away at %.2f it flies %.1f m clear of the ground after 1 s%s\n", t.aircraft->name, slopes[k], -drop,
              ground > 0.f ? ", and is back on it" : "");
       fflush(stdout);
 
@@ -526,7 +526,7 @@ START_TEST(check_Aces_RollsOverSeams) {
       rate = r;
     }
 
-    printf("%s: over seams at 10 m/s, airborne %d moves, its wheels step %.3f m, its pitch rate %.1f degrees per second, in a move\n",
+    Test_Report("%s: over seams at 10 m/s, airborne %d moves, its wheels step %.3f m, its pitch rate %.1f degrees per second, in a move\n",
            t.aircraft->name, airborne, step, lurch);
 
     ck_assert_float_gt(t.pm.s.origin.x, 12.f * TEST_SEAM);
@@ -569,7 +569,7 @@ START_TEST(check_Aces_TakeOffSwing) {
 
     const float spin = Test_NetSpin(t.aircraft);
 
-    printf("%s: with no rudder, swings %.1f degrees to the %s in 6 s of its takeoff roll\n", t.aircraft->name,
+    Test_Report("%s: with no rudder, swings %.1f degrees to the %s in 6 s of its takeoff roll\n", t.aircraft->name,
            fabsf(swing), swing > 0.f ? "left" : "right");
 
     if (fabsf(spin) > .5f) {
@@ -652,7 +652,7 @@ START_TEST(check_Aces_GroundLoop) {
 
     const float loop = Test_GroundLoop(i, .9f * a->stallSpeed, -.2f, 5.f, -1.f, &roll, &crashed);
 
-    printf("%s: a swing on its wheels, caught, turns it %.0f degrees; on its three points, %.0f; not caught, "
+    Test_Report("%s: a swing on its wheels, caught, turns it %.0f degrees; on its three points, %.0f; not caught, "
            "%.0f degrees%s\n", a->name, wheels, three, loop, crashed ? ", and it crashes" : "");
 
     for (size_t j = 0; j < lengthof(fighters); j++) {
@@ -749,7 +749,7 @@ START_TEST(check_Aces_NoseOver) {
 
     const bool over = Test_TakeOffRoll(i, Test_StickForward, &flew, &pushed);
 
-    printf("%s: the stick held forward through its take-off roll, %s, its nose %.1f degrees down\n",
+    Test_Report("%s: the stick held forward through its take-off roll, %s, its nose %.1f degrees down\n",
            Pm_Aircraft(i)->name, over ? "it noses over" : "it does not nose over", -pushed);
 
     ck_assert(over);
@@ -852,7 +852,7 @@ START_TEST(check_Aces_Rollout) {
       Test_Step(&t);
     }
 
-    printf("%s: rolls to a stop in %.0f m and %.1f s\n", t.aircraft->name, t.pm.s.origin.x, j * TEST_MSEC / 1000.f);
+    Test_Report("%s: rolls to a stop in %.0f m and %.1f s\n", t.aircraft->name, t.pm.s.origin.x, j * TEST_MSEC / 1000.f);
 
     ck_assert_float_lt(Test_Speed(&t), .5f);
     ck_assert_float_lt(t.pm.s.origin.x, 300.f);
@@ -1014,7 +1014,7 @@ START_TEST(check_Aces_WingtipStrike) {
 
     Test_Step(&t);
 
-    printf("%s: banked 70 degrees, its box 0.5 m above the ground, %s\n", a->name,
+    Test_Report("%s: banked 70 degrees, its box 0.5 m above the ground, %s\n", a->name,
            (t.pm.s.flags & PMF_CRASHED) ? "strikes a wingtip" : "flies on");
 
     ck_assert(t.pm.s.flags & PMF_CRASHED);

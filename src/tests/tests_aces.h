@@ -50,6 +50,12 @@ typedef struct {
 } Test_Flight;
 
 /**
+ * @brief Prints a measurement that a test makes, as a table of what an aircraft does, to stdout, but
+ * only if `ACES_VERBOSE` is set in the environment: `make check` is otherwise quiet.
+ */
+void Test_Report(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+/**
  * @brief A field: nothing but the ground at z = 0. A box that starts in the ground starts solid, as
  * the engine's trace reports it.
  */

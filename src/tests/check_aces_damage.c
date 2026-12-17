@@ -255,7 +255,7 @@ START_TEST(check_Aces_WreckFlies) {
 
   const float altitudes[] = { 50.f, 500.f, 1500.f, 3000.f };
 
-  printf("\n%-9s %6s %5s %7s %7s %7s %7s %6s %6s %6s\n", "state", "alt", "n", "ground", "t med", "t max", "angle", "speed", "spun", "turn/s");
+  Test_Report("\n%-9s %6s %5s %7s %7s %7s %7s %6s %6s %6s\n", "state", "alt", "n", "ground", "t med", "t max", "angle", "speed", "spun", "turn/s");
 
   int32_t total = 0, grounded = 0, spun = 0;
 
@@ -296,7 +296,7 @@ START_TEST(check_Aces_WreckFlies) {
         }
       }
 
-      printf("%-9s %6.0f %5d %6.0f%% %6.1fs %6.1fs %6.1f° %5.1fm/s %5.0f%% %6.1f\n", states[si].name, altitudes[ai], n,
+      Test_Report("%-9s %6.0f %5d %6.0f%% %6.1fs %6.1fs %6.1f° %5.1fm/s %5.0f%% %6.1f\n", states[si].name, altitudes[ai], n,
              100.f * down / n, times[n / 2], longest, down ? angle / down : 0.f, down ? speed / down : 0.f, 100.f * spins / n, turned / seconds);
 
       total += n;
@@ -305,7 +305,7 @@ START_TEST(check_Aces_WreckFlies) {
     }
   }
 
-  printf("total %d, grounded %d, spun %d\n", total, grounded, spun);
+  Test_Report("total %d, grounded %d, spun %d\n", total, grounded, spun);
 
   // an aircraft that lost control surfaces flies on as the movement flies it, with none of that surface
   const struct {
@@ -342,7 +342,7 @@ START_TEST(check_Aces_WreckFlies) {
       }
     }
 
-    printf("%-12s n %3d  ground %3.0f%%  mean t %5.1fs  angle %5.1f°  speed %5.1fm/s  spun %3.0f%%\n", damaged[di].name, n,
+    Test_Report("%-12s n %3d  ground %3.0f%%  mean t %5.1fs  angle %5.1f°  speed %5.1fm/s  spun %3.0f%%\n", damaged[di].name, n,
            100.f * down / n, seconds / n, down ? angle / down : 0.f, down ? speed / down : 0.f, 100.f * spins / n);
 
     // without its elevator nothing steers the nose: only its droop brings a wreck down, gently, so a
@@ -479,7 +479,7 @@ START_TEST(check_Aces_LostSurfaces) {
     { "turning", .7f, 0.f, 60.f },
   };
 
-  printf("\n%-9s %-9s %4s %6s %9s %8s %7s %6s\n", "lost", "state", "n", "ground", "survived", "t mean", "sink", "spun");
+  Test_Report("\n%-9s %-9s %4s %6s %9s %8s %7s %6s\n", "lost", "state", "n", "ground", "survived", "t mean", "sink", "spun");
 
   int32_t total = 0, grounded = 0, spun = 0;
 
@@ -503,7 +503,7 @@ START_TEST(check_Aces_LostSurfaces) {
         spins += r.spun > 3.f;
       }
 
-      printf("%-9s %-9s %4d %5.0f%% %8.0f%% %7.1fs %5.1fm/s %5.0f%%\n", cases[ci].name, states[si].name, n, 100.f * down / n,
+      Test_Report("%-9s %-9s %4d %5.0f%% %8.0f%% %7.1fs %5.1fm/s %5.0f%%\n", cases[ci].name, states[si].name, n, 100.f * down / n,
              100.f * lived / n, seconds / n, down ? sink / down : 0.f, 100.f * spins / n);
 
       // the first case is the pilot with nothing lost, whose own spins the others are measured against
@@ -641,7 +641,7 @@ START_TEST(check_Aces_BrokenUp) {
     { "turning", .7f, 0.f, 60.f },
   };
 
-  printf("\n%-10s %-9s %-6s %4s %6s %7s %7s %6s %6s %6s\n", "lost", "state", "flown", "n", "ground", "t mean", "t max", "fall10", "bank", "pitch");
+  Test_Report("\n%-10s %-9s %-6s %4s %6s %7s %7s %6s %6s %6s\n", "lost", "state", "flown", "n", "ground", "t mean", "t max", "fall10", "bank", "pitch");
 
   int32_t total = 0, grounded = 0, held = 0;
 
@@ -658,7 +658,7 @@ START_TEST(check_Aces_BrokenUp) {
 
           n++;
           if (!(r.grounded && r.crashed)) {
-            printf("  %s did not crash: %.1fs, grounded %d\n", a->name, r.seconds, r.grounded);
+            Test_Report("  %s did not crash: %.1fs, grounded %d\n", a->name, r.seconds, r.grounded);
           }
           down += r.grounded && r.crashed;
           seconds += r.seconds;
@@ -669,7 +669,7 @@ START_TEST(check_Aces_BrokenUp) {
           kept += r.held >= 10.f;
         }
 
-        printf("%-10s %-9s %-6s %4d %5.0f%% %6.1fs %6.1fs %5.0fm %5.0f° %5.0f°\n", cases[ci].name, states[si].name,
+        Test_Report("%-10s %-9s %-6s %4d %5.0f%% %6.1fs %6.1fs %5.0fm %5.0f° %5.0f°\n", cases[ci].name, states[si].name,
                wreck ? "wreck" : "pilot", n, 100.f * down / n, seconds / n, longest, fall / n, bank / n, pitch / n);
 
         total += n;

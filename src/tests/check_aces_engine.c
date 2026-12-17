@@ -299,7 +299,7 @@ START_TEST(check_Aces_FokkerD7F) {
   // the BMW IIIa climbs far better, at sea level and more so at altitude, and is a little faster
   for (float altitude = 0.f; altitude <= 4000.f; altitude += 2000.f) {
     const float climb = Test_ClimbAt(d7, altitude, -1.f), climbF = Test_ClimbAt(d7f, altitude, -1.f);
-    printf("fokker-d7f: climbs %.2f m/s at %.0f m, the D.VII %.2f m/s\n", climbF, altitude, climb);
+    Test_Report("fokker-d7f: climbs %.2f m/s at %.0f m, the D.VII %.2f m/s\n", climbF, altitude, climb);
 
     ck_assert_float_gt(climbF, 1.7f * climb);
   }
@@ -413,11 +413,11 @@ START_TEST(check_Aces_AltitudeThrottleClimb) {
   const float closed = Pm_IdealMixture(d7f, 0.f), open = Pm_IdealMixture(d7f, d7f->fullThrottleHeight);
 
   const float proper = Test_ClimbAt(d7f, 0.f, closed), early = Test_ClimbAt(d7f, 0.f, open);
-  printf("fokker-d7f: climbs %.2f m/s at sea level, %.2f m/s with its altitude throttle open\n", proper, early);
+  Test_Report("fokker-d7f: climbs %.2f m/s at sea level, %.2f m/s with its altitude throttle open\n", proper, early);
   ck_assert_float_gt(proper, early + 1.f);
 
   const float right = Test_ClimbAt(d7f, 3000.f, open), shut = Test_ClimbAt(d7f, 3000.f, closed);
-  printf("fokker-d7f: climbs %.2f m/s at 3000 m open, %.2f m/s closed\n", right, shut);
+  Test_Report("fokker-d7f: climbs %.2f m/s at 3000 m open, %.2f m/s closed\n", right, shut);
   ck_assert_float_gt(right, shut);
 } END_TEST
 
@@ -482,9 +482,9 @@ START_TEST(check_Aces_BlipSpool) {
     const float caught = Test_Spool(a, cut, 0, 0.f, .6f);
     const float fall = (standing - cut) / .4f, rise = (caught - cut) / .6f;
 
-    printf("blip, %s: %.0f rpm, %.0f after 0.5 s, back in %.2f s; %.0f after 2 s, back in %.2f s; windmills at %.0f; held, %.0f, back in %.2f s\n",
+    Test_Report("blip, %s: %.0f rpm, %.0f after 0.5 s, back in %.2f s; %.0f after 2 s, back in %.2f s; windmills at %.0f; held, %.0f, back in %.2f s\n",
            a->name, a->rpm, half, Test_Recovery(a, half), two, Test_Recovery(a, two), floor, held, Test_Recovery(a, held));
-    printf("blip, %s, standing: %.0f rpm, falls %.0f rpm/s over 0.4 s, catches %.0f rpm/s over 0.6 s\n", a->name, standing, fall, rise);
+    Test_Report("blip, %s, standing: %.0f rpm, falls %.0f rpm/s over 0.4 s, catches %.0f rpm/s over 0.6 s\n", a->name, standing, fall, rise);
 
     ck_assert_msg(half > .75f * a->rpm && half < .95f * a->rpm, "%s turns at %.0f rpm, blipped 0.5 s", a->name, half);
     ck_assert_msg(two > floor + .15f * a->rpm && two < .75f * a->rpm, "%s turns at %.0f rpm, blipped 2 s", a->name, two);
@@ -536,7 +536,7 @@ START_TEST(check_Aces_RotaryInertia) {
     const float keptStanding = Test_Spool(rotary, standing, BUTTON_ENGINE_OFF, 0.f, .4f) / standing;
     const float nearestKeptStanding = Test_Spool(nearest, nearestStanding, BUTTON_ENGINE_OFF, 0.f, .4f) / nearestStanding;
 
-    printf("cut, %s: keeps %.0f%% in 0.5 s, %.0f%% in 0.4 s standing, stops from idle in %.1f s; %s: %.0f%%, %.0f%%, %.1f s\n",
+    Test_Report("cut, %s: keeps %.0f%% in 0.5 s, %.0f%% in 0.4 s standing, stops from idle in %.1f s; %s: %.0f%%, %.0f%%, %.1f s\n",
            rotary->name, 100.f * kept, 100.f * keptStanding, seconds,
            nearest->name, 100.f * nearestKept, 100.f * nearestKeptStanding, nearestSeconds);
 

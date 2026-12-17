@@ -73,7 +73,7 @@ START_TEST(check_Aces_WindDrift) {
 
   const Vec3 drift = Vec3_Subtract(blown, calm);
 
-  printf("%s: in a 10 m/s wind, flown level for 20 s, it drifts (%.1f, %.1f) m, expected (%.1f, %.1f); airspeed %.2f in the wind, %.2f in calm air\n",
+  Test_Report("%s: in a 10 m/s wind, flown level for 20 s, it drifts (%.1f, %.1f) m, expected (%.1f, %.1f); airspeed %.2f in the wind, %.2f in calm air\n",
          name, drift.x, drift.y, expected.x, expected.y, windSpeed, calmSpeed);
 
   ck_assert_float_lt(Vec3_Distance(drift, expected), 12.f);
@@ -116,7 +116,7 @@ START_TEST(check_Aces_WindField) {
     highest = Maxf(highest, a.y);
   }
 
-  printf("a wind of 8 m/s gusting 4 m/s at 10 m over a minute: %.1f to %.1f m/s\n", lowest, highest);
+  Test_Report("a wind of 8 m/s gusting 4 m/s at 10 m over a minute: %.1f to %.1f m/s\n", lowest, highest);
   ck_assert_float_lt(lowest, 7.f);
   ck_assert_float_gt(highest, 9.f);
   ck_assert_float_ge(lowest, 8.f - 4.f - 2.f - .01f);
@@ -180,7 +180,7 @@ START_TEST(check_Aces_WindTakeOff) {
     const float into = Test_WindRoll(i, &head, &liftHead);
     const float behind = Test_WindRoll(i, &tail, &liftTail);
 
-    printf("%s: lifts off in %.0f m in calm air, %.0f m into an 8 m/s headwind, and %.0f m with it behind (ground speed at lift-off %.1f, %.1f, %.1f)\n",
+    Test_Report("%s: lifts off in %.0f m in calm air, %.0f m into an 8 m/s headwind, and %.0f m with it behind (ground speed at lift-off %.1f, %.1f, %.1f)\n",
            a->name, calm, into, behind, liftCalm, liftHead, liftTail);
 
     ck_assert_float_gt(calm, 0.f);
@@ -246,7 +246,7 @@ START_TEST(check_Aces_WindCrosswind) {
   Test_CrosswindRoll(index, 8.f, false, &yaw1, &side1, &roll1);
   Test_CrosswindRoll(index, 8.f, true, &yaw2, &side2, &roll2);
 
-  printf("%s: rolling for 6 s: calm, its nose strays %.1f degrees and it is %.1f m off line; in an 8 m/s crosswind, %.1f degrees and %.1f m; "
+  Test_Report("%s: rolling for 6 s: calm, its nose strays %.1f degrees and it is %.1f m off line; in an 8 m/s crosswind, %.1f degrees and %.1f m; "
          "with rudder held, %.1f degrees and %.1f m\n", name, yaw0, side0, yaw1, side1, yaw2, side2);
 
   ck_assert_float_gt(fabsf(side1 - side0), 5.f);
@@ -273,7 +273,7 @@ START_TEST(check_Aces_WindWreck) {
       Test_Step(&t);
     }
 
-    printf("a wreck falling for 5 s from 200 m, %s, has moved %.1f m downwind\n", k ? "in a 6 m/s wind" : "in calm air", t.pm.s.origin.x);
+    Test_Report("a wreck falling for 5 s from 200 m, %s, has moved %.1f m downwind\n", k ? "in a 6 m/s wind" : "in calm air", t.pm.s.origin.x);
 
     if (k) {
       ck_assert_float_gt(t.pm.s.origin.x, 20.f);
@@ -301,7 +301,7 @@ START_TEST(check_Aces_WindBomb) {
     Pm_ProjectileMoveInAir(&blown, &blownVelocity, .0005f, .1f, wind);
   }
 
-  printf("a bomb dropped from 500 m, falling for 10 s: calm, it is at (%.1f, %.1f, %.1f); in a 6 m/s wind, (%.1f, %.1f, %.1f)\n",
+  Test_Report("a bomb dropped from 500 m, falling for 10 s: calm, it is at (%.1f, %.1f, %.1f); in a 6 m/s wind, (%.1f, %.1f, %.1f)\n",
          calm.x, calm.y, calm.z, blown.x, blown.y, blown.z);
 
   ck_assert_float_eq_tol(calm.y, 0.f, .01f);

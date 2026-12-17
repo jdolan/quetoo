@@ -22,6 +22,24 @@
 #include "tests_aces.h"
 
 /**
+ * @see tests_aces.h
+ */
+void Test_Report(const char *fmt, ...) {
+
+  static int32_t verbose = -1;
+  if (verbose < 0) {
+    verbose = getenv("ACES_VERBOSE") != NULL;
+  }
+
+  if (verbose) {
+    va_list args;
+    va_start(args, fmt);
+    vprintf(fmt, args);
+    va_end(args);
+  }
+}
+
+/**
  * @brief Open air: nothing to strike.
  */
 static CollisionTrace Test_Trace(const Vec3 start, const Vec3 end, const Box3 bounds) {

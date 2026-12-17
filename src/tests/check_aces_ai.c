@@ -61,7 +61,7 @@ START_TEST(check_Aces_AutoLevel) {
       Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, &up);
       const float roll = Degrees(atan2f(-right.z, up.z));
 
-      printf("%s from %g %g: roll %.1f, climbing %.2f m/s at %.0f m/s, %.0f m\n", t.aircraft->name,
+      Test_Report("%s from %g %g: roll %.1f, climbing %.2f m/s at %.0f m/s, %.0f m\n", t.aircraft->name,
              attitudes[j].x, attitudes[j].z, roll, t.pm.s.velocity.z, Test_Speed(&t), t.pm.s.origin.z);
 
       ck_assert(!(t.pm.s.flags & (PMF_CRASHED | PMF_STALLED | PMF_SPINNING)));
@@ -112,7 +112,7 @@ START_TEST(check_Aces_FlyToward) {
       const Vec3 path = Vec3_Normalize(t.pm.s.velocity);
       const float off = Degrees(acosf(Clampf(Vec3_Dot(path, Vec3_Normalize(direction)), -1.f, 1.f)));
 
-      printf("%s, %s: %.1f degrees off after %d s, %.0f m, %.0f m/s%s\n", t.aircraft->name, cases[j].name, off,
+      Test_Report("%s, %s: %.1f degrees off after %d s, %.0f m, %.0f m/s%s\n", t.aircraft->name, cases[j].name, off,
              cases[j].seconds, t.pm.s.origin.z, Test_Speed(&t), spun ? ", SPUN" : "");
 
       ck_assert(!spun);
@@ -237,7 +237,7 @@ START_TEST(check_Aces_Formation) {
         Test_Formation(&leader, &wing, &f, MakeVec3(1.f, 0.f, 0.f), cruise, back, lateral, 60.f, &straight, &closest, &unstable);
         Test_Formation(&leader, &wing, &f, MakeVec3(0.f, 1.f, 0.f), cruise, back, lateral, 40.f, &turning, &closest, &unstable);
 
-        printf("%s beside %s, %s: %.0f m off its slot straight, %.0f m turning, %.0f m at the nearest, "
+        Test_Report("%s beside %s, %s: %.0f m off its slot straight, %.0f m turning, %.0f m at the nearest, "
                "span %.1f m%s\n", wing.aircraft->name, leader.aircraft->name, side < 0 ? "left" : "right",
                straight, turning, closest, span, unstable ? ", UNSTABLE" : "");
 
@@ -386,7 +386,7 @@ START_TEST(check_Aces_FormationInWind) {
 
         Pm_SetWind(NULL);
 
-        printf("%s, the wind %s, from %s its slot: %.0f m off its slot straight, %.0f m turning, %.0f m at the nearest, "
+        Test_Report("%s, the wind %s, from %s its slot: %.0f m off its slot straight, %.0f m turning, %.0f m at the nearest, "
                "%.2f of its stall at the slowest, span %.1f m%s\n", a->name, winds[w].name, starts[s].name,
                straight, turning, closest, slowest, span, unstable ? ", UNSTABLE" : "");
 
@@ -457,7 +457,7 @@ START_TEST(check_Aces_BotCrab) {
   const float crabbed = Test_BotCourse(index, &wind, true, &crabStray);
   const float pursued = Test_BotCourse(index, &wind, false, &pursuitStray);
 
-  printf("a bot flying 3 km to a waypoint: calm, %.1f s, within %.0f m of the line; in a crosswind of 9 m/s, crabbing, %.1f s, "
+  Test_Report("a bot flying 3 km to a waypoint: calm, %.1f s, within %.0f m of the line; in a crosswind of 9 m/s, crabbing, %.1f s, "
          "within %.0f m; pointing at it, %.1f s, %.0f m off\n", calm, calmStray, crabbed, crabStray, pursued, pursuitStray);
 
   ck_assert_float_gt(calm, 0.f);
@@ -524,7 +524,7 @@ START_TEST(check_Aces_BotTakeOffIntoWind) {
     const float into = Test_BotTakeOff(index, &wind, &flewWind);
     const float with = Test_BotTakeOff(index, &behind, &flewBehind);
 
-    printf("%s: a bot facing east lifts off facing %.1f degrees in calm air; in an 8 m/s wind from the north-east, %.1f degrees; from the south-west, %.1f\n",
+    Test_Report("%s: a bot facing east lifts off facing %.1f degrees in calm air; in an 8 m/s wind from the north-east, %.1f degrees; from the south-west, %.1f\n",
            names[i], calm, into, with);
 
     ck_assert(flewCalm);
