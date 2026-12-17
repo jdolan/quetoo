@@ -358,6 +358,81 @@ START_TEST(check_Aces_FuelFitsStat) {
 } END_TEST
 
 /**
+ * @brief What the game assumes of every aircraft that its loader cannot express: the coefficients that
+ * are solved from its spec sheet are positive and finite, its damage zones have the pilot and the engine
+ * that the damage and the flare pistol look for, and a gunner for each mount, and its loadout and
+ * rounds fit the 16-bit statistics and inventory that carry them.
+ */
+START_TEST(check_Aces_AircraftInvariants) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    const char *name = a->name;
+
+    // solved from its spec sheet and its parts: a flight model that divides by any of these
+    const float solved[] = {
+      a->liftMax, a->stallAngle, a->trimAngle, a->takeoffAngle, a->dragZero, a->dragInduced, a->radius,
+    };
+    for (size_t j = 0; j < lengthof(solved); j++) {
+      ck_assert_msg(isfinite(solved[j]) && solved[j] > 0.f, "%s's coefficient %zu is %g", name, j, solved[j]);
+    }
+    ck_assert_msg(a->takeoffAngle >= a->trimAngle, "%s takes off at %g, trimmed at %g", name, a->takeoffAngle, a->trimAngle);
+    ck_assert_msg(a->numExtremities > 0, "%s has no extremities to strike the world with", name);
+    ck_assert_msg(isfinite(a->groundPitch), "%s has a ground pitch of %g", name, a->groundPitch);
+
+    // its engine and its propellers
+    ck_assert_msg(a->powerplant, "%s has no engine", name);
+    ck_assert_msg(a->numPropellers > 0, "%s has no propeller", name);
+    ck_assert_msg(a->rpm > 0.f && a->rpmMax > a->rpm, "%s runs at %g rpm, to %g", name, a->rpm, a->rpmMax);
+    ck_assert_msg(a->temperatureMin > 0.f && a->temperatureMax > a->temperatureMin, "%s runs %g to %g degrees", name,
+                  a->temperatureMin, a->temperatureMax);
+
+    // it stands on its wheels, which are below it, with its skid behind them
+    ck_assert_msg(a->track > 0.f && a->wheels.z < 0.f && a->skid.z < 0.f, "%s stands on %g, %g, %g, track %g", name,
+                  a->wheels.x, a->wheels.z, a->skid.z, a->track);
+
+    // its damage zones: a pilot, whom a flare pistol and a wound find, and an engine for each propeller, each of which
+    // stops a line of fire, and each surface and gunner that its damage takes away
+    int32_t zones[PM_ZONE_GUNNER_2 + 1] = { 0 };
+    for (int32_t j = 0; j < a->numHitBoxes; j++) {
+      ck_assert_int_ge(a->hitZones[j], PM_ZONE_AIRFRAME);
+      ck_assert_int_le(a->hitZones[j], PM_ZONE_GUNNER_2);
+      zones[a->hitZones[j]]++;
+    }
+
+    ck_assert_msg(zones[PM_ZONE_PILOT] >= 1, "%s has no pilot zone", name);
+    ck_assert_msg(zones[PM_ZONE_ENGINE] == a->numPropellers, "%s has %d engine zones for %d propellers", name,
+                  zones[PM_ZONE_ENGINE], a->numPropellers);
+    ck_assert_msg(zones[PM_ZONE_AIRFRAME] >= 1, "%s has no airframe zone", name);
+    ck_assert_msg(zones[PM_ZONE_ELEVATOR] >= 1, "%s has no elevator zone", name);
+    ck_assert_msg(zones[PM_ZONE_AILERONS] >= 1, "%s has no aileron zone", name);
+    ck_assert_msg(zones[PM_ZONE_RUDDER] >= 1, "%s has no rudder zone", name);
+
+    // a gunner at each mount, and at no other
+    ck_assert_int_le(a->numMounts, MAX_AIRCRAFT_MOUNTS);
+    for (int32_t j = 0; j < MAX_AIRCRAFT_MOUNTS; j++) {
+      const int32_t gunners = zones[PM_ZONE_GUNNER + j];
+      if (j < a->numMounts) {
+        ck_assert_msg(gunners >= 1, "%s has no gunner zone for mount %d", name, j);
+        ck_assert_msg(a->mounts[j].gunType, "%s's mount %d has no gun", name, j);
+      } else {
+        ck_assert_msg(gunners == 0, "%s has a gunner zone for mount %d, which it has not", name, j);
+      }
+    }
+    ck_assert_msg(a->crew > a->numMounts, "%s has a crew of %d for a pilot and %d gunners", name, a->crew, a->numMounts);
+
+    // its fixed guns, and the rounds they hold, which are carried in the int16_t inventory
+    for (int32_t j = 0; j < a->numGuns; j++) {
+      ck_assert_msg(a->gunTypes[j], "%s's gun %d is not loaded", name, j);
+    }
+    ck_assert_msg((int64_t) a->bullets * a->numGuns <= INT16_MAX, "%s carries %d rounds", name, a->bullets * a->numGuns);
+    ck_assert_msg(a->numGuns == 0 || a->bullets > 0, "%s has guns and no rounds", name);
+    ck_assert_msg(a->maxBombs <= INT16_MAX, "%s carries %d bombs", name, a->maxBombs);
+    ck_assert_msg(a->maxBombs == 0 || a->bombMass > 0.f, "%s has bombs and no mass for them", name);
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 /**
@@ -392,4 +467,5 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AircraftModel);
   tcase_add_test(tcase, check_Aces_BrokenData);
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
+  tcase_add_test(tcase, check_Aces_AircraftInvariants);
 }
