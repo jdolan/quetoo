@@ -171,49 +171,10 @@ START_TEST(check_Aces_FlownControls) {
 } END_TEST
 
 /**
- * @brief Every aircraft's parts, in its model's aircraft.json, read; each structure is given, at most
- * once, with its model, and every part with a model has it as a file, where the models are present.
- */
-START_TEST(check_Aces_ShippedParts) {
-
-  const PMoveFiles files = {
-    .LoadFile = Fs_Load,
-    .FreeFile = Fs_Free,
-    .EnumerateFiles = Fs_Enumerate,
-    .Warn = Com_Warn_,
-  };
-
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    const char *directory = Pm_AircraftModel(Pm_Aircraft(i));
-
-    PMoveReader reader = { 0 };
-    Dictionary *root = Pm_ReadFile(&reader, &files, va("models/aircraft/%s/aircraft.json", directory));
-    ck_assert_msg(root != NULL, "%s", reader.error);
-
-    CGameParts parts;
-    ck_assert_msg(Cg_ReadParts(&reader, root, &parts), "%s", reader.error);
-    release(root);
-
-    // the models are checked where they are present, which in CI they are not
-    const bool models = Fs_Exists(va("models/aircraft/%s/%s.obj", directory, directory));
-
-    int32_t structures = 0;
-    for (int32_t j = 0; j < parts.numParts; j++) {
-      structures += parts.parts[j].structure != CG_BREAK_NONE;
-
-      if (*parts.parts[j].model && models) {
-        const char *path = va("models/aircraft/%s/%s", directory, parts.parts[j].model);
-        ck_assert_msg(Fs_Exists(path), "%s", path);
-      }
-    }
-
-    ck_assert_msg(structures == 3, "%s has %d structures", directory, structures);
-  }
-} END_TEST
-
-/**
- * @brief Each aircraft's parts, in its model's aircraft.json, read, and every model in them is there,
- * where the models are present.
+ * @brief Each aircraft's parts, in its model's aircraft.json, read; each has its three structures, and
+ * every model in them is there, where the models are present. Where they are not, which is in CI,
+ * which fetches only the aircraft.json files, the checks of the models are skipped, and the test
+ * says so.
  */
 START_TEST(check_Aces_PartsData) {
 
@@ -223,6 +184,8 @@ START_TEST(check_Aces_PartsData) {
     .EnumerateFiles = Fs_Enumerate,
     .Warn = Com_Warn_,
   };
+
+  int32_t numSkipped = 0;
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
 
@@ -241,6 +204,10 @@ START_TEST(check_Aces_PartsData) {
 
     // the models are checked where they are present, which in CI they are not
     const bool models = Fs_Exists(va("models/aircraft/%s/%s.obj", name, name));
+    numSkipped += !models;
+
+    // each is given three structures, a wing of each side and the tail, once
+    int32_t numStructures = 0;
 
     // every aircraft rolls on at least a pair of wheels
     int32_t numWheels = 0;
@@ -254,6 +221,8 @@ START_TEST(check_Aces_PartsData) {
       }
 
       ck_assert_int_lt(part->parent, j);
+
+      numStructures += part->structure != CG_BREAK_NONE;
 
       // the wheels: of the size of a tyre, on an axle that is level, or nearly, and have a model
       if (part->wheels) {
@@ -300,6 +269,12 @@ START_TEST(check_Aces_PartsData) {
     }
 
     ck_assert_msg(numWheels >= 1, "%s has no wheels", name);
+    ck_assert_msg(numStructures == 3, "%s has %d structures", name, numStructures);
+  }
+
+  if (numSkipped) {
+    fprintf(stderr, "check_Aces_PartsData: SKIPPED the model files of %d of %d aircraft: their .obj files are not in ACES_DATA\n",
+            numSkipped, Pm_NumAircraft());
   }
 } END_TEST
 
@@ -416,6 +391,5 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AircraftKept);
   tcase_add_test(tcase, check_Aces_AircraftModel);
   tcase_add_test(tcase, check_Aces_BrokenData);
-  tcase_add_test(tcase, check_Aces_ShippedParts);
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
 }
