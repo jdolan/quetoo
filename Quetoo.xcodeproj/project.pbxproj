@@ -445,6 +445,18 @@
 		ACE5E0000000000000000075 /* chart.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000074 /* chart.css */; };
 		ACE5E0000000000000000014 /* RespawnViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000010 /* RespawnViewController.c */; };
 		ACE5E0000000000000000021 /* AircraftModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000019 /* AircraftModelView.c */; };
+		A59AEF1C24EAE9B9BC6855D6 /* WindView.c in Sources */ = {isa = PBXBuildFile; fileRef = A519148C23CD105F103982C2 /* WindView.c */; };
+		A5D0D65B43D1A57824C88147 /* WindArrowView.c in Sources */ = {isa = PBXBuildFile; fileRef = A553FB0AF4E73FF208C91A02 /* WindArrowView.c */; };
+		A56047716ACDE5A0C68B4C56 /* TeamStripeView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5D52EF20DD2F36C884D3C8C /* TeamStripeView.c */; };
+		A5BC2A1D87092B191EBC2968 /* MarkersView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5BD3637C0F8F928E6A5035E /* MarkersView.c */; };
+		A529664B844251CDD0E52144 /* InstrumentView.c in Sources */ = {isa = PBXBuildFile; fileRef = A50D70D0C7E8C7DB60419245 /* InstrumentView.c */; };
+		A5ACAFB4B18411197F0B5BCD /* InstrumentPanelView.c in Sources */ = {isa = PBXBuildFile; fileRef = A50070D29C9B2D32566E9663 /* InstrumentPanelView.c */; };
+		A5C4F98830C74C5D70AE3A90 /* GaugeView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */; };
+		A50D52F8AF95B63BD60AF911 /* ConsumableView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CA012A2676B0E51E6E019D /* ConsumableView.c */; };
+		A56A3FF1DF90FF1D5C2821FE /* ChartView.c in Sources */ = {isa = PBXBuildFile; fileRef = A593FC9A9DDD25E9669D0FE9 /* ChartView.c */; };
+		A5809F3A7B716A7C3464491F /* AcesTeamScoreView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5E85E982077195CD72E80D0 /* AcesTeamScoreView.c */; };
+		A5683DD8DA59420EB8328942 /* AcesTargetNameView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5F62469E4395EE8911E7D6F /* AcesTargetNameView.c */; };
+		A577BCDEBD3A3ED19375B79D /* AcesScoreboardView.c in Sources */ = {isa = PBXBuildFile; fileRef = A515C7A27CBC9154300C3BE7 /* AcesScoreboardView.c */; };
 		ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000012 /* RespawnViewController.json */; };
 		ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000013 /* RespawnViewController.css */; };
 		ACE5000000000000000000BB /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
@@ -480,6 +492,17 @@
 		ACE5000000000000000000DB /* cg_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CEBDD1B525A0C2710055860E /* cg_sound.c */; };
 		ACE5000000000000000000DC /* cg_sprite.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAC32B7242124BB007E1253 /* cg_sprite.c */; };
 		ACE5000000000000000000DD /* cg_module.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000008 /* cg_module.c */; };
+		A5E7B5E9698D932601B1F2ED /* cg_aces_windsock.c in Sources */ = {isa = PBXBuildFile; fileRef = A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */; };
+		A54DA665D0803D0E7F827776 /* cg_aces_view.c in Sources */ = {isa = PBXBuildFile; fileRef = A583F781CABAFB5A82C09B74 /* cg_aces_view.c */; };
+		A5A810B4E18B8C09723676CF /* cg_aces_side.c in Sources */ = {isa = PBXBuildFile; fileRef = A58EA15B7BDEBA11C85153D2 /* cg_aces_side.c */; };
+		A5F1132CB5E46B381ACD3484 /* cg_aces_scenery.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */; };
+		A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = A5749F97580B9C322755974B /* cg_aces_entity.c */; };
+		A58075912600290C12B30901 /* cg_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */; };
+		A506E7E4E05016742CAAFA43 /* cg_aces_debris.c in Sources */ = {isa = PBXBuildFile; fileRef = A553A4F5ED7DA59007210B14 /* cg_aces_debris.c */; };
+		A5FFA3FD792EA2A6150E3EB1 /* cg_aces_controls.c in Sources */ = {isa = PBXBuildFile; fileRef = A58768132648CFEB76843D85 /* cg_aces_controls.c */; };
+		A546D66E1998C858119B217E /* cg_aces_bullet.c in Sources */ = {isa = PBXBuildFile; fileRef = A511172C942FDE1CFAF49506 /* cg_aces_bullet.c */; };
+		A591D0E46B434A84694266E3 /* cg_aces_balloon.c in Sources */ = {isa = PBXBuildFile; fileRef = A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */; };
+		A5407F24FE61747B20D52B96 /* cg_aces_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = A5042B43AB2207D72EDC90EE /* cg_aces_aircraft.c */; };
 		ACE5D9000000000000000003 /* cg_parts.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D9000000000000000001 /* cg_parts.c */; };
 		ACE5000000000000000000DE /* cg_temp_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D57B1C5C58C300CD0B13 /* cg_temp_entity.c */; };
 		ACE5000000000000000000DF /* cg_ui.c in Sources */ = {isa = PBXBuildFile; fileRef = CE6EE40F1F72919800FBC830 /* cg_ui.c */; };
@@ -2881,6 +2904,30 @@
 		ACE5E0000000000000000072 /* scoreboard.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = scoreboard.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000074 /* chart.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = chart.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000019 /* AircraftModelView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AircraftModelView.c; sourceTree = "<group>"; };
+		A5FEB16C4E17908713448CCA /* WindView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WindView.h; sourceTree = "<group>"; };
+		A519148C23CD105F103982C2 /* WindView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = WindView.c; sourceTree = "<group>"; };
+		A5941748B2B35CCB8FFF8C2C /* WindArrowView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WindArrowView.h; sourceTree = "<group>"; };
+		A553FB0AF4E73FF208C91A02 /* WindArrowView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = WindArrowView.c; sourceTree = "<group>"; };
+		A548B3A379D22C1746FDA079 /* TeamStripeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TeamStripeView.h; sourceTree = "<group>"; };
+		A5D52EF20DD2F36C884D3C8C /* TeamStripeView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = TeamStripeView.c; sourceTree = "<group>"; };
+		A54D256517C143DF6C973440 /* MarkersView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MarkersView.h; sourceTree = "<group>"; };
+		A5BD3637C0F8F928E6A5035E /* MarkersView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MarkersView.c; sourceTree = "<group>"; };
+		A51735B04BF17545852BC22D /* InstrumentView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = InstrumentView.h; sourceTree = "<group>"; };
+		A50D70D0C7E8C7DB60419245 /* InstrumentView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = InstrumentView.c; sourceTree = "<group>"; };
+		A5E0083EB0E66FFF9562CD14 /* InstrumentPanelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = InstrumentPanelView.h; sourceTree = "<group>"; };
+		A50070D29C9B2D32566E9663 /* InstrumentPanelView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = InstrumentPanelView.c; sourceTree = "<group>"; };
+		A5F101B4C2029568708433E3 /* GaugeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GaugeView.h; sourceTree = "<group>"; };
+		A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = GaugeView.c; sourceTree = "<group>"; };
+		A5466A2F57CF2FC11B835ADD /* ConsumableView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ConsumableView.h; sourceTree = "<group>"; };
+		A5CA012A2676B0E51E6E019D /* ConsumableView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ConsumableView.c; sourceTree = "<group>"; };
+		A5112C28F10B62D304EDF842 /* ChartView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ChartView.h; sourceTree = "<group>"; };
+		A593FC9A9DDD25E9669D0FE9 /* ChartView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ChartView.c; sourceTree = "<group>"; };
+		A5FE43C36FF76D90D1EE6395 /* AcesTeamScoreView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesTeamScoreView.h; sourceTree = "<group>"; };
+		A5E85E982077195CD72E80D0 /* AcesTeamScoreView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesTeamScoreView.c; sourceTree = "<group>"; };
+		A572EC13652D4454EBE69D26 /* AcesTargetNameView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesTargetNameView.h; sourceTree = "<group>"; };
+		A5F62469E4395EE8911E7D6F /* AcesTargetNameView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesTargetNameView.c; sourceTree = "<group>"; };
+		A59B9123A450FAE1A5B43EA3 /* AcesScoreboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesScoreboardView.h; sourceTree = "<group>"; };
+		A515C7A27CBC9154300C3BE7 /* AcesScoreboardView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesScoreboardView.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000020 /* AircraftModelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AircraftModelView.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000010 /* RespawnViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = RespawnViewController.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000011 /* RespawnViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RespawnViewController.h; sourceTree = "<group>"; };
@@ -2905,6 +2952,19 @@
 		ACE500000000000000000005 /* game.lst */ = {isa = PBXFileReference; lastKnownFileType = text; path = game.lst; sourceTree = "<group>"; };
 		ACE500000000000000000006 /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
 		ACE500000000000000000008 /* cg_module.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_module.c; sourceTree = "<group>"; };
+		A53304D08D8B7A5C277A8E18 /* cg_aces_windsock.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_windsock.h; sourceTree = "<group>"; };
+		A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_windsock.c; sourceTree = "<group>"; };
+		A583F781CABAFB5A82C09B74 /* cg_aces_view.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_view.c; sourceTree = "<group>"; };
+		A58EA15B7BDEBA11C85153D2 /* cg_aces_side.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_side.c; sourceTree = "<group>"; };
+		A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_scenery.c; sourceTree = "<group>"; };
+		A5749F97580B9C322755974B /* cg_aces_entity.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_entity.c; sourceTree = "<group>"; };
+		A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_engine.c; sourceTree = "<group>"; };
+		A553A4F5ED7DA59007210B14 /* cg_aces_debris.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_debris.c; sourceTree = "<group>"; };
+		A58768132648CFEB76843D85 /* cg_aces_controls.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_controls.c; sourceTree = "<group>"; };
+		A511172C942FDE1CFAF49506 /* cg_aces_bullet.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_bullet.c; sourceTree = "<group>"; };
+		A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_balloon.c; sourceTree = "<group>"; };
+		A5042B43AB2207D72EDC90EE /* cg_aces_aircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_aircraft.c; sourceTree = "<group>"; };
+		A52096EC5A6C582485572EE4 /* cg_aces.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces.h; sourceTree = "<group>"; };
 		ACE5D9000000000000000001 /* cg_parts.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_parts.c; sourceTree = "<group>"; };
 		ACE5D9000000000000000002 /* cg_parts.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_parts.h; sourceTree = "<group>"; };
 		ACE500000000000000000009 /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
@@ -4551,6 +4611,19 @@
 			isa = PBXGroup;
 			children = (
 				ACE500000000000000000008 /* cg_module.c */,
+				A53304D08D8B7A5C277A8E18 /* cg_aces_windsock.h */,
+				A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */,
+				A583F781CABAFB5A82C09B74 /* cg_aces_view.c */,
+				A58EA15B7BDEBA11C85153D2 /* cg_aces_side.c */,
+				A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */,
+				A5749F97580B9C322755974B /* cg_aces_entity.c */,
+				A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */,
+				A553A4F5ED7DA59007210B14 /* cg_aces_debris.c */,
+				A58768132648CFEB76843D85 /* cg_aces_controls.c */,
+				A511172C942FDE1CFAF49506 /* cg_aces_bullet.c */,
+				A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */,
+				A5042B43AB2207D72EDC90EE /* cg_aces_aircraft.c */,
+				A52096EC5A6C582485572EE4 /* cg_aces.h */,
 				ACE5D9000000000000000001 /* cg_parts.c */,
 				ACE5D9000000000000000002 /* cg_parts.h */,
 				ACE500000000000000000009 /* Makefile.am */,
@@ -4598,6 +4671,30 @@
 			isa = PBXGroup;
 			children = (
 				ACE5E0000000000000000007 /* aces */,
+				A515C7A27CBC9154300C3BE7 /* AcesScoreboardView.c */,
+				A59B9123A450FAE1A5B43EA3 /* AcesScoreboardView.h */,
+				A5F62469E4395EE8911E7D6F /* AcesTargetNameView.c */,
+				A572EC13652D4454EBE69D26 /* AcesTargetNameView.h */,
+				A5E85E982077195CD72E80D0 /* AcesTeamScoreView.c */,
+				A5FE43C36FF76D90D1EE6395 /* AcesTeamScoreView.h */,
+				A593FC9A9DDD25E9669D0FE9 /* ChartView.c */,
+				A5112C28F10B62D304EDF842 /* ChartView.h */,
+				A5CA012A2676B0E51E6E019D /* ConsumableView.c */,
+				A5466A2F57CF2FC11B835ADD /* ConsumableView.h */,
+				A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */,
+				A5F101B4C2029568708433E3 /* GaugeView.h */,
+				A50070D29C9B2D32566E9663 /* InstrumentPanelView.c */,
+				A5E0083EB0E66FFF9562CD14 /* InstrumentPanelView.h */,
+				A50D70D0C7E8C7DB60419245 /* InstrumentView.c */,
+				A51735B04BF17545852BC22D /* InstrumentView.h */,
+				A5BD3637C0F8F928E6A5035E /* MarkersView.c */,
+				A54D256517C143DF6C973440 /* MarkersView.h */,
+				A5D52EF20DD2F36C884D3C8C /* TeamStripeView.c */,
+				A548B3A379D22C1746FDA079 /* TeamStripeView.h */,
+				A553FB0AF4E73FF208C91A02 /* WindArrowView.c */,
+				A5941748B2B35CCB8FFF8C2C /* WindArrowView.h */,
+				A519148C23CD105F103982C2 /* WindView.c */,
+				A5FEB16C4E17908713448CCA /* WindView.h */,
 			);
 			path = hud;
 			sourceTree = "<group>";
@@ -8065,8 +8162,31 @@
 				ACE5000000000000000000DB /* cg_sound.c in Sources */,
 				ACE5000000000000000000DC /* cg_sprite.c in Sources */,
 				ACE5000000000000000000DD /* cg_module.c in Sources */,
+				A5E7B5E9698D932601B1F2ED /* cg_aces_windsock.c in Sources */,
+				A54DA665D0803D0E7F827776 /* cg_aces_view.c in Sources */,
+				A5A810B4E18B8C09723676CF /* cg_aces_side.c in Sources */,
+				A5F1132CB5E46B381ACD3484 /* cg_aces_scenery.c in Sources */,
+				A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */,
+				A58075912600290C12B30901 /* cg_aces_engine.c in Sources */,
+				A506E7E4E05016742CAAFA43 /* cg_aces_debris.c in Sources */,
+				A5FFA3FD792EA2A6150E3EB1 /* cg_aces_controls.c in Sources */,
+				A546D66E1998C858119B217E /* cg_aces_bullet.c in Sources */,
+				A591D0E46B434A84694266E3 /* cg_aces_balloon.c in Sources */,
+				A5407F24FE61747B20D52B96 /* cg_aces_aircraft.c in Sources */,
 				ACE5D9000000000000000003 /* cg_parts.c in Sources */,
 				ACE5E0000000000000000021 /* AircraftModelView.c in Sources */,
+				A59AEF1C24EAE9B9BC6855D6 /* WindView.c in Sources */,
+				A5D0D65B43D1A57824C88147 /* WindArrowView.c in Sources */,
+				A56047716ACDE5A0C68B4C56 /* TeamStripeView.c in Sources */,
+				A5BC2A1D87092B191EBC2968 /* MarkersView.c in Sources */,
+				A529664B844251CDD0E52144 /* InstrumentView.c in Sources */,
+				A5ACAFB4B18411197F0B5BCD /* InstrumentPanelView.c in Sources */,
+				A5C4F98830C74C5D70AE3A90 /* GaugeView.c in Sources */,
+				A50D52F8AF95B63BD60AF911 /* ConsumableView.c in Sources */,
+				A56A3FF1DF90FF1D5C2821FE /* ChartView.c in Sources */,
+				A5809F3A7B716A7C3464491F /* AcesTeamScoreView.c in Sources */,
+				A5683DD8DA59420EB8328942 /* AcesTargetNameView.c in Sources */,
+				A577BCDEBD3A3ED19375B79D /* AcesScoreboardView.c in Sources */,
 				ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */,
 				ACE5E0000000000000000014 /* RespawnViewController.c in Sources */,
 				ACE5000000000000000000DE /* cg_temp_entity.c in Sources */,
@@ -9597,6 +9717,7 @@
 					"$(SRCROOT)/src/cgame/common",
 					"$(SRCROOT)/src/cgame/aces",
 					"$(SRCROOT)/src/cgame/aces/ui/controls",
+					"$(SRCROOT)/src/cgame/aces/ui/hud",
 					"$(SRCROOT)/src/cgame/aces/ui/respawn",
 					"$(SRCROOT)/src/game/common",
 					"$(SRCROOT)/src/game/aces",
@@ -9639,6 +9760,7 @@
 					"$(SRCROOT)/src/cgame/common",
 					"$(SRCROOT)/src/cgame/aces",
 					"$(SRCROOT)/src/cgame/aces/ui/controls",
+					"$(SRCROOT)/src/cgame/aces/ui/hud",
 					"$(SRCROOT)/src/cgame/aces/ui/respawn",
 					"$(SRCROOT)/src/game/common",
 					"$(SRCROOT)/src/game/aces",

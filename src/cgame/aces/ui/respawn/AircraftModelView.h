@@ -111,29 +111,3 @@ struct AircraftModelViewInterface {
  * @memberof AircraftModelView
  */
 CGAME_EXPORT Class *_AircraftModelView(void);
-
-/**
- * @brief Loads an aircraft's media on demand, and returns its model, or `NULL`. Defined in the
- * aces client game, which owns the aircraft's media.
- */
-const RenderModel *Cg_LoadAircraftModel(int32_t index);
-
-/**
- * @return The aircraft's bounds at rest, in its model's space: its airframe's, its parts', its
- * wings and tail among them, and its propellers' at their hubs. Defined in the aces client game.
- */
-Box3 Cg_AircraftPreviewBounds(int32_t index);
-
-/**
- * @brief Adds an aircraft at rest to a view, in the livery, with its propellers turned to the angle.
- */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *livery, const Vec3 origin, const Vec3 angles, float propeller);
-
-/**
- * @brief Finds the liveries an aircraft has: its `default`, and then each `.skin` file in its
- * directory, by name, in order. Defined in the aces client game, which owns the aircraft's media.
- * @param names Receives the names.
- * @param max The most names that `names` holds.
- * @return The number of names, which is none for an aircraft that is not known.
- */
-int32_t Cg_EnumerateLiveries(int32_t index, char (*names)[MAX_QPATH], int32_t max);

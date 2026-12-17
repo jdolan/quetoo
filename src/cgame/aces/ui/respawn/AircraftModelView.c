@@ -21,6 +21,7 @@
 
 #include "cg_local.h"
 #include "bg_flight.h"
+#include "cg_aces.h"
 
 #include "AircraftModelView.h"
 

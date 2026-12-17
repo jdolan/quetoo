@@ -1,0 +1,675 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#pragma once
+
+#include "cg_local.h"
+#include "bg_aircraft.h"
+#include "bg_flight.h"
+#include "cg_parts.h"
+
+#include <ObjectivelyMVC.h>
+
+/**
+ * @file
+ * @brief What the aces client game's files share: the functions each offers the others, the types and
+ * the tuning they have in common, and the cvars. `cg_module.c` installs the module.
+ */
+
+/**
+ * @brief The exhaust a running engine leaves, which is seen from afar to find an aircraft by. Its
+ * puffs come every CG_EXHAUST_INTERVAL milliseconds within CG_EXHAUST_NEAR metres, at twice that
+ * within CG_EXHAUST_FAR, and at three times beyond, and are drawn no farther than CG_EXHAUST_RANGE.
+ * They grow up to CG_EXHAUST_MAX_SCALE times larger with distance, to stay seen, and last
+ * CG_EXHAUST_LIFETIME milliseconds, fading.
+ */
+#define CG_EXHAUST_INTERVAL 60
+#define CG_EXHAUST_NEAR 150.f
+#define CG_EXHAUST_FAR 400.f
+#define CG_EXHAUST_RANGE 900.f
+#define CG_EXHAUST_MAX_SCALE 5.f
+#define CG_EXHAUST_LIFETIME 2500
+#define CG_EXHAUST_INTERVAL_STEAM 80
+
+/**
+ * @brief The dust an aircraft raises on the ground: from under its wheels as it rolls, thickest at
+ * CG_DUST_SPEED metres per second, and from the turf its propeller's slipstream blows, at up to
+ * CG_DUST_WASH of that at full speed, none of it fainter than CG_DUST_MIN. Its puffs come every
+ * CG_DUST_INTERVAL milliseconds near, wider apart with distance as the exhaust's are, while its
+ * wheels are within CG_DUST_REACH metres of the ground, and last CG_DUST_LIFETIME milliseconds. A
+ * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll. It is CG_DUST_COLOR at its thickest,
+ * tan, added to the scene, as lit dust lightens the ground it hangs over.
+ */
+#define CG_DUST_COLOR MakeVec3(.3f, .25f, .17f)
+#define CG_DUST_SPEED 25.f
+#define CG_DUST_SPEED_MAX 100.f
+#define CG_DUST_WASH .7f
+#define CG_DUST_MIN .1f
+#define CG_DUST_INTERVAL 100
+#define CG_DUST_REACH .25f
+#define CG_DUST_LIFETIME 2500
+
+extern Cvar *cg_markers;
+extern Cvar *cg_chart;
+extern Cvar *cg_chartAlpha;
+extern Cvar *cg_chartSize;
+extern Cvar *cg_chartZoom;
+extern Cvar *cg_stickCentering;
+extern Cvar *cg_stickRange;
+
+/**
+ * @brief The pilot's seat in each aircraft, by its index, as they last left it: the metres forward,
+ * left and up from where its model seats them. Named for the aircraft, not its index, which a fleet
+ * that grows would shift onto another.
+ */
+extern Cvar *cg_seats[MAX_AIRCRAFT];
+
+/*
+ * Each aircraft's media and identity, cg_aces_aircraft.c.
+ */
+
+/**
+ * @return The aircraft the entity is: its player's model, by their client info, or for a wreck its
+ * corpse's, or -1 if it is none. The server publishes a pilot's skin as the aircraft they fly.
+ */
+int32_t Cg_AircraftIndex(const ClientEntity *ent);
+
+/**
+ * @return The livery the entity wears, by their client info, or for a wreck its corpse's, or `NULL`
+ * for the aircraft as modelled. The server publishes a pilot's skin as the aircraft and the livery they
+ * fly; the livery of a bot, whom the server chooses, is no different.
+ */
+const CGameModelSkin *Cg_AircraftLivery(const ClientEntity *ent);
+
+/**
+ * @brief Finds the liveries an aircraft has: its default, and then each `.skin` file in its directory,
+ * by name, in order.
+ * @param names Receives the names.
+ * @param max The most names that `names` holds.
+ * @return The number of names, which is at least one for a known aircraft, and otherwise none.
+ */
+int32_t Cg_EnumerateLiveries(int32_t index, char (*names)[MAX_QPATH], int32_t max);
+
+/**
+ * @brief Loads the aircraft's media, if it is not loaded, for the respawn menu's preview of it.
+ * @return The aircraft's model, or `NULL` if it has none.
+ */
+const RenderModel *Cg_LoadAircraftModel(int32_t index);
+
+/**
+ * @return The aircraft's bounds at rest, in its model's space: its airframe's, its parts', its
+ * wings and tail among them, and its propellers' at their hubs.
+ */
+Box3 Cg_AircraftPreviewBounds(int32_t index);
+
+/**
+ * @brief Adds an aircraft to a view as it is at rest: its crew, its control surfaces undeflected,
+ * and its propellers turned to the angle, which are drawn whole, without the blur of speed. It wears
+ * the livery, by its name, or the default if it has no such livery.
+ */
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, const Vec3 origin, const Vec3 angles, float propeller);
+
+/**
+ * @brief Loads the aircraft that a client's or a corpse's info names, if it names one, and its
+ * livery.
+ */
+void Cg_LoadAircraftByInfo(const char *info);
+
+/**
+ * @brief Loads the roster: the server's, in its order, once a level's configstrings publish it, so
+ * that every aircraft index is the server's; and, before any level, every aircraft in the files.
+ */
+void Cg_LoadRoster(void);
+
+/**
+ * @brief Forgets every aircraft's media and liveries, which were the last level's, so that each is
+ * loaded anew as an entity that is it may first be seen.
+ */
+void Cg_ClearAircraft(void);
+
+/**
+ * @return The aircraft's airframe, its pilot, and the rest of its crew, as loaded for this level, or
+ * `NULL` for one that is not loaded, or has none.
+ */
+const RenderModel *Cg_AircraftModel(int32_t index);
+const RenderModel *Cg_PilotModel(int32_t index);
+const RenderModel *Cg_CrewModel(int32_t index);
+
+/**
+ * @return The propeller's blades, and what turns with them but its blades, as loaded for this level,
+ * or `NULL`.
+ */
+const RenderModel *Cg_PropellerModel(int32_t index, int32_t propeller);
+const RenderModel *Cg_PropellerHubModel(int32_t index, int32_t propeller);
+
+/**
+ * @return The aircraft's parts, as its model's `aircraft.json` has them, and their models, by part,
+ * as loaded for this level.
+ */
+const CGameParts *Cg_AircraftParts(int32_t index);
+const RenderModel *const *Cg_PartModels(int32_t index);
+
+/*
+ * The balloons, cg_aces_balloon.c.
+ */
+
+/**
+ * @brief Loads the kite balloons' models, the observer's parachute, and the balloons' liveries.
+ */
+void Cg_LoadBalloons(void);
+
+/**
+ * @return The kite balloons' model, by which their entities are told apart.
+ */
+const RenderModel *Cg_BalloonModel(void);
+
+/**
+ * @brief Presents a balloon, the observer's parachute, or a balloon's wreck that burns where it fell,
+ * which are the entities that are no aircraft and no client: a balloon is drawn as its model, charred as
+ * it burns, with its tether to the winch, which is where its entity's termination is, until it burns
+ * through; and its fire.
+ * @return True if the entity is one of them, and is drawn.
+ */
+bool Cg_AddBalloon(ClientEntity *ent);
+
+/**
+ * @brief A balloon striking the ground, burning: a bomb's burst and its crater, and more: fireballs
+ * of burning hydrogen, a column of black smoke that rises high, and flames that it leaves lying about.
+ */
+void Cg_BalloonCrash(const Vec3 origin);
+
+/*
+ * Bullets, cg_aces_bullet.c.
+ */
+
+/**
+ * @brief Forgets the bullets in flight, which were the last level's.
+ */
+void Cg_ClearBullets(void);
+
+/**
+ * @brief A gun's flash and its report, and the bullet it fires, which the client game moves as the
+ * game does. The flash flies on with the aircraft, ahead of the pilot, rather than hanging where it
+ * fired while the aircraft flies through it.
+ */
+void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, int32_t number, const Vec3 velocity);
+
+/**
+ * @brief A bullet striking the ground or a building, as Quetoo's own bullets strike, in metres and in
+ * the colours of earth: a splash of earth thrown up, and its spikes along the ground, both darkening
+ * what lies behind them, clods tossed out that fall, a puff of tan dust, and a mark where it struck.
+ * The clods do not bounce, which would trace each one every frame: they fall into the ground.
+ */
+void Cg_BulletImpact(const Vec3 point, const Vec3 normal);
+
+/**
+ * @brief A bullet entering water: a small ring and a few droplets.
+ */
+void Cg_BulletSplash(const Vec3 point);
+
+/**
+ * @brief Ends the tracer of the bullet that the game says struck at the point: the latest fired of
+ * that number, as the game reuses a spent bullet's.
+ */
+void Cg_BulletStruck(int32_t number, const Vec3 point);
+
+/**
+ * @brief Moves the bullets in flight, and draws their trails: each is a tracer, a burning streak
+ * whose head glows large enough to be seen far off, and leaves faint smoke. A bullet is done where
+ * the game says it struck, or when it is spent. It is not traced here: the game traces each, and
+ * tells what it strikes, so that its strike is the game's and is paid for once. Until the word comes,
+ * it flies on into what it struck, hidden there.
+ */
+void Cg_AddBullets(void);
+
+/**
+ * @brief A bullet striking an aircraft: a small flash, a puff of what it tore through, and shreds of
+ * doped fabric and splinters that the slipstream leaves behind, tumbling as they fall. Most are dark,
+ * darkening what lies behind them, and seen against the sky; a few light splinters are added.
+ */
+void Cg_Hit(const Vec3 point, const Vec3 normal);
+
+/*
+ * Flying the aircraft, cg_aces_controls.c.
+ */
+
+/**
+ * @brief Installs the flight controls over the client game's hooks: the stick, the throttle and the
+ * levers, the buttons, and the default binds.
+ */
+void Cg_InstallControls(void);
+
+/**
+ * @return True if the player flies an aircraft, and not a spectator, a corpse or a demo.
+ */
+bool Cg_IsFlying(void);
+
+/**
+ * @return True if our engine's ignition is live, as the pilot has set it this instant, before the
+ * game's word of it arrives: its magnetos are on, and its blip switch, if it has one, is not held.
+ */
+bool Cg_OwnIgnition(const PMoveAircraft *a);
+
+/**
+ * @brief Coughs and puffs a dark smoke from our engine, as it will not catch, and tells the pilot
+ * why. The engine is stopped, its magnetos on and its tanks not dry, and the controls are not
+ * where it catches: its throttle closed, or its mixture hopeless. The controls set right while it
+ * coughs catch it; if they are not by its last cough, the try is over, and the magnetos go off, so
+ * that it does not start of itself as the throttle is opened later: the pilot tries again. No
+ * recording of an engine that coughs and fails to catch is among the sounds, so it is silent.
+ */
+void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance);
+
+/**
+ * @brief Puffs a dark smoke from our engine, as it detonates: its altitude throttle is open below
+ * the height that asks for it. The pilot is told once, and the engine loses power, which its speed
+ * and the climb show. No recording of an engine knocking is among the sounds, so it is silent.
+ */
+void Cg_EngineKnock(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance);
+
+/**
+ * @brief Engages or releases the auto-level.
+ */
+void Cg_AutoLevel_f(void);
+
+/**
+ * @brief Richens the mixture, if the engine has a lever for it.
+ */
+void Cg_MixtureUp_f(void);
+
+/**
+ * @brief Leans the mixture, if the engine has a lever for it.
+ */
+void Cg_MixtureDown_f(void);
+
+/**
+ * @brief Opens the radiator, if the engine has one.
+ */
+void Cg_RadiatorUp_f(void);
+
+/**
+ * @brief Closes the radiator, if the engine has one.
+ */
+void Cg_RadiatorDown_f(void);
+
+/**
+ * @brief Gives the mixture back to its automatic setting, or takes it from it where it is, if the
+ * engine has a lever for it.
+ */
+void Cg_AutoMixture_f(void);
+
+/**
+ * @brief Gives the radiator back to its automatic setting, or takes it from it where it is, if the
+ * engine has one.
+ */
+void Cg_AutoRadiator_f(void);
+
+/**
+ * @brief Moves the pilot's seat a step up, down, forward, back, left or right, and keeps it there in
+ * this aircraft.
+ */
+void Cg_SeatUp_f(void);
+void Cg_SeatDown_f(void);
+void Cg_SeatForward_f(void);
+void Cg_SeatBack_f(void);
+void Cg_SeatLeft_f(void);
+void Cg_SeatRight_f(void);
+
+/**
+ * @brief Switches the engine's magnetos on, so that the engine catches, standing or windmilling, if
+ * it has fuel and is not wrecked; off, so that it stops; or over.
+ */
+void Cg_EngineStart_f(void);
+void Cg_EngineStop_f(void);
+void Cg_EngineToggle_f(void);
+
+/**
+ * @brief Presses and releases a rotary's blip switch, a circuit of its own, apart from the magnetos.
+ */
+void Cg_BlipEngine_down_f(void);
+void Cg_BlipEngine_up_f(void);
+
+/**
+ * @brief Presses and releases the bomb release, and the flare pistol's trigger.
+ */
+void Cg_Attack2_down_f(void);
+void Cg_Attack2_up_f(void);
+void Cg_Attack3_down_f(void);
+void Cg_Attack3_up_f(void);
+
+/**
+ * @return How far, in degrees of pitch and yaw, the mouse has turned the pilot's head, while a stick's
+ * axes fly the aircraft.
+ */
+Vec3 Cg_LookAngles(void);
+
+/**
+ * @return How far, in metres along the aircraft's axes, the pilot has moved their seat this flight.
+ */
+Vec3 Cg_Seat(void);
+
+/*
+ * What breaks and falls, cg_aces_debris.c.
+ */
+
+/**
+ * @brief Forgets the debris and the pieces, which were the last level's.
+ */
+void Cg_ClearDebris(void);
+
+/**
+ * @brief Throws a part off an aircraft, from where it was drawn: it carries on at the aircraft's
+ * speed, kicked away from it, and tumbles.
+ */
+void Cg_ShedPart(const RenderEntity *part, const Vec3 velocity);
+
+/**
+ * @return The bit of `PMoveLostSurfaces` that is the structure's.
+ */
+int32_t Cg_StructureBit(CGameBreak structure);
+
+/**
+ * @return The index of the structure that the part is, or is nested in, or -1.
+ */
+int32_t Cg_PartOwner(const CGameParts *parts, int32_t i);
+
+/**
+ * @brief Separates a structure from an aircraft, as a piece of its own: the structure's model, and every
+ * control surface and wheel that is nested in it, as they were drawn on the aircraft, which now carries
+ * them as it tumbles. It begins at the aircraft's velocity, with a kick, and falls with gravity and
+ * drag. One trace, as it begins, finds the ground below where it is bound, so that it is not traced
+ * for as it falls; it lands there, settles flat, lies a while, and fades.
+ * @param owner The structure's part.
+ * @param aircraft The aircraft's entity as it is drawn, whose pose and livery the piece takes.
+ * @param velocity The aircraft's velocity, which the piece leaves at.
+ * @param kick Added to it, in the aircraft's own axes: x forward, y to the left, z up.
+ */
+void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models, int32_t owner, const RenderEntity *aircraft,
+                      const CGameModelSkin *livery, const float deflections[CG_NUM_DEFLECTIONS], const float *rolls,
+                      const Vec3 velocity, const Vec3 kick);
+
+/**
+ * @brief Moves the pieces that separated from aircraft, which fall, tumbling, as drag lets them, to the
+ * ground that was found below them; land and settle flat; lie where they landed; and fade, and are
+ * gone.
+ */
+void Cg_AddPieces(void);
+
+/**
+ * @brief Moves the pieces shed from aircraft, which fall, tumbling, no faster than their drag lets
+ * them, until they strike something, and adds them to the scene. A piece lies where it fell for a
+ * while, and then is gone.
+ */
+void Cg_AddDebris(void);
+
+/**
+ * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke.
+ */
+void Cg_Burst(const Vec3 origin);
+
+/**
+ * @brief An aircraft crashing: a flash, a fireball and black smoke, and a crater, smaller than a
+ * bomb's burst. Its wreck burns on, by its engine's fire.
+ */
+void Cg_Crash(const Vec3 origin);
+
+/*
+ * The engine's sound and its effects, cg_aces_engine.c.
+ */
+
+/**
+ * @brief Forgets every aircraft's engine sound, which was the last level's.
+ */
+void Cg_ClearEngines(void);
+
+/**
+ * @brief Loads the aircraft's engine sound, if its engine has one: a rotary's layers, or an inline
+ * engine's loops.
+ */
+void Cg_LoadEngineSound(int32_t i);
+
+/**
+ * @brief A thin exhaust that a running engine leaves behind it, so that others can find the
+ * aircraft. It darkens the sky behind it, and darkens it more with the engine's speed. A rotary's is
+ * a light bluish grey from its castor oil, and an inline's a darker grey-brown.
+ */
+void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance);
+
+/**
+ * @brief Dust that an aircraft raises from the ground under it, beside its wheels: tan, larger
+ * and fainter than its exhaust, and thicker as it rolls faster, or as its slipstream, which blows it
+ * back along the heading, blows harder.
+ */
+void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash);
+
+/**
+ * @brief Trails smoke behind an engine that is worn or damaged, darker and thicker as it fails, and
+ * flames and black smoke behind one that burns, from just behind its propeller. A water-cooled engine
+ * above its safe temperature trails white steam.
+ */
+void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smoke, bool steam);
+
+/**
+ * @brief Sounds an aircraft's engine, at its speed, and as loud as the power it makes: its idle
+ * loop giving way to its running loop as it speeds up. A stopped engine is silent. A rotary is
+ * Cg_RotarySound's.
+ */
+void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float power, bool firing);
+
+/*
+ * Drawing an aircraft and what it carries, cg_aces_entity.c.
+ */
+
+/**
+ * @brief Installs the drawing of aircraft, and of what they carry, the flares and the bombs, and of
+ * the balloons, over the client game's hooks.
+ */
+void Cg_InstallEntities(void);
+
+/**
+ * @brief Forgets when each aircraft's exhaust, steam and dust are next due, which was by the last
+ * level's clock.
+ */
+void Cg_ClearTrails(void);
+
+/**
+ * @brief Loads the model a falling bomb is drawn with, and scales it to a bomb's length.
+ */
+void Cg_LoadBomb(void);
+
+/**
+ * @return True if the entity's trail is due another puff at the interval, in milliseconds, and sets
+ * the time of the one after.
+ */
+bool Cg_TrailDue(uint32_t *time, uint32_t interval);
+
+/**
+ * @return The point, in the aircraft's own frame, where the client game draws it: our own where we
+ * predict it, and the others where they are interpolated.
+ */
+Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point);
+
+/**
+ * @brief Scatters an aircraft's structures that are still on it, from a crash: each is thrown from the
+ * point of impact, up and away, and lands about it, a wing or the tail at a time. What is left of it
+ * is the fuselage, which burns where it lies.
+ * @param ent The aircraft that crashed.
+ * @param impact Where it struck.
+ */
+void Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 impact);
+
+/*
+ * The wind and the windsocks, cg_aces_scenery.c.
+ */
+
+/**
+ * @brief Takes the level's wind from `CS_WIND`, so that the prediction flies through the air that the
+ * server's moves do. A server with none leaves the air calm.
+ */
+void Cg_ParseWind(void);
+
+/**
+ * @brief Blows the level's wind at the client's time, and finds the ground beneath the view, above which
+ * the sprites and the debris read it.
+ */
+void Cg_UpdateWind(void);
+
+/**
+ * @return The velocity of the air at the point, in metres per second: the level's wind, at the point's
+ * height above the ground beneath the view, which is near enough for a puff of smoke, and cheap.
+ */
+Vec3 Cg_WindAt(const Vec3 point);
+
+/**
+ * @brief Adds a sprite that the wind carries, a puff of smoke, steam, dust or fire: it starts with the
+ * wind's velocity, and what slows it, its friction, leaves it drifting downwind, as it fades.
+ */
+void Cg_AddWindSprite(const CGameSprite *sprite);
+
+/**
+ * @brief Loads the windsock's models, and finds the level's windsocks among its entities, each hung
+ * as the wind at it hangs it now, its tail fluttering in a phase of its own.
+ */
+void Cg_LoadWindsocks(void);
+
+/**
+ * @brief Moves each windsock through the wind at it since the last frame, and adds it to the scene: its
+ * pole, its frame turned downwind, and its sock's segments, each bent at its joints.
+ */
+void Cg_AddWindsocks(void);
+
+/*
+ * Friend and foe, cg_aces_side.c.
+ */
+
+/**
+ * @brief The colors of friend and foe, which the views that tell them apart take from their styles, by
+ * `x-aces-friendly-color` and `x-aces-enemy-color`.
+ */
+typedef struct {
+  SDL_Color friendly, enemy;
+} CGameSideColors;
+
+/**
+ * @brief Binds the colors of friend and foe from the view's style.
+ */
+void Cg_BindSideColors(View *view, const Style *style, CGameSideColors *sides);
+
+/**
+ * @brief Resolves the color of a team as the player in view sees it: their own team's is the friendly
+ * color, and any other's the enemy's, as a pilot tells friend from foe, whichever side they fly for. A
+ * team has no color of its own in aces, where each side is known by its aircraft: so a spectator, who
+ * flies for neither, sees none.
+ * @return True with the color, or false for no team, or for a viewer of no team.
+ */
+bool Cg_SideColor(const CGameTeamInfo *team, const CGameSideColors *sides, SDL_Color *color);
+
+/*
+ * The places to spawn at, ui/respawn/RespawnViewController.c.
+ */
+
+/**
+ * @brief A place that a pilot may choose to spawn at: an aerodrome, a field, or one aloft, where they
+ * start in the air, as the server publishes it in `CS_AERODROMES`, and the chart offers it.
+ */
+typedef struct {
+
+  /**
+   * @brief Its name, which the chart labels it, and the `spawn` setting chooses it by.
+   */
+  char name[MAX_QPATH];
+
+  /**
+   * @brief What the menu titles it once it is chosen: its name, and for one aloft, its altitude.
+   */
+  char title[MAX_QPATH];
+
+  /**
+   * @brief The middle of its brush, in the world, which bounds its field, or its place aloft.
+   */
+  Vec3 center;
+
+  /**
+   * @brief The team whose place it is, or `TEAM_NONE` for one of no side's.
+   */
+  int32_t team;
+
+  /**
+   * @brief True for one aloft, false for a field.
+   */
+  bool air;
+
+  /**
+   * @brief The number of its spawn points: one with none is offered to no one.
+   */
+  int32_t spawns;
+
+  /**
+   * @brief The names of the aircraft it keeps, separated by spaces, or empty for all of its side's.
+   */
+  char aircraft[MAX_INFO_STRING_VALUE];
+} CGameSpawnPlace;
+
+/**
+ * @return The level's aerodromes, which a pilot may choose to spawn at, and their count, as the server
+ * publishes them; read again once they change, or the level does.
+ */
+const CGameSpawnPlace *Cg_SpawnPlaces(int32_t *count);
+
+/**
+ * @brief Reads the aerodromes again, as a configstring of theirs changes.
+ */
+void Cg_SpawnPlacesChanged(void);
+
+/**
+ * @return The place the pilot has chosen to spawn at, by their `spawn` setting, if it has spawn points
+ * and is of the side their `team` setting names, or of none; or `NULL`.
+ */
+const CGameSpawnPlace *Cg_ChosenSpawnPlace(void);
+
+/**
+ * @brief Chooses to spawn at the place, by the `spawn` setting; and to fly for its side, by the `team`
+ * setting, if that names another, which the server honours as it would any change of side.
+ */
+void Cg_ChooseSpawnPlace(const CGameSpawnPlace *place);
+
+/*
+ * The camera, cg_aces_view.c.
+ */
+
+/**
+ * @brief Installs the cockpit and chase cameras, and the following of our wreck, over the client game's
+ * hooks, and the prediction of our aircraft.
+ */
+void Cg_InstallView(void);
+
+/**
+ * @return Where our aircraft is, and its attitude, as the camera was placed from it this frame, where
+ * it is drawn.
+ */
+Vec3 Cg_OwnOrigin(void);
+Vec3 Cg_OwnAttitude(void);
+
+/**
+ * @return The controls our aircraft flew in its last predicted move, which no network delay or loss
+ * has touched.
+ */
+PMoveControls Cg_FlownControls(void);

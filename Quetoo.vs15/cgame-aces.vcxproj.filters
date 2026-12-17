@@ -52,6 +52,9 @@
     <Filter Include="src\aces\ui\controls">
       <UniqueIdentifier>{6b0f2c51-3d8e-4a97-9c14-5e7a1f0d8b32}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\aces\ui\hud">
+      <UniqueIdentifier>{1a15d1b6-e249-46da-a874-03a7127dc5d2}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src\aces\ui\respawn">
       <UniqueIdentifier>{2a5061fa-1e7b-4fc3-aedb-9966f03a8de6}</UniqueIdentifier>
     </Filter>
@@ -236,6 +239,42 @@
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h">
       <Filter>src\aces\ui\respawn</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\WindView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\WindArrowView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\TeamStripeView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\MarkersView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\InstrumentView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\InstrumentPanelView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\GaugeView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\ConsumableView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\ChartView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.h">
+      <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\respawn\RespawnViewController.h">
       <Filter>src\aces\ui\respawn</Filter>
@@ -471,6 +510,12 @@
     <ClInclude Include="..\src\cgame\aces\cg_parts.h">
       <Filter>src\aces</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\cg_aces_windsock.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\cg_aces.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\aces\bg_item.h">
       <Filter>src\game\aces</Filter>
     </ClInclude>
@@ -485,6 +530,39 @@
     <ClCompile Include="..\src\cgame\aces\cg_module.c">
       <Filter>src\aces</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_windsock.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_view.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_side.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_scenery.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_entity.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_engine.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_debris.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_controls.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_bullet.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_balloon.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_aircraft.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_parts.c">
       <Filter>src\aces</Filter>
     </ClCompile>
@@ -493,6 +571,42 @@
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c">
       <Filter>src\aces\ui\respawn</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\WindView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\WindArrowView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\TeamStripeView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\MarkersView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\InstrumentView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\InstrumentPanelView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\GaugeView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\ConsumableView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\ChartView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.c">
+      <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\respawn\RespawnViewController.c">
       <Filter>src\aces\ui\respawn</Filter>

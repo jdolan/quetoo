@@ -24,6 +24,7 @@
 #include <Objectively/Data.h>
 #include <Objectively/JSONContext.h>
 
+#include "cg_aces_windsock.h"
 #include "cg_parts.h"
 
 /**

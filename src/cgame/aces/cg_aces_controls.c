@@ -1,0 +1,764 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "cg_aces.h"
+
+/**
+ * @file
+ * @brief Flying the aircraft: the stick, the throttle and the rudder, by the mouse, the keys or the axes
+ * bound to them; the levers, the seat, the ignition and the blip switch, and their commands; the bomb
+ * release and the flare pistol's trigger; our engine as the pilot starts and works it; and the default
+ * binds.
+ */
+
+/**
+ * @brief The rate at which the throttle opens and closes, in its travel per second.
+ */
+#define CG_THROTTLE_RATE .5f
+
+/**
+ * @brief How far along the pilot's line of sight, in metres, the flare pistol's aim is sent: as far
+ * as a byte an axis holds, for the finest aim.
+ */
+#define CG_FLARE_AIM 100.f
+
+/**
+ * @brief How many times an engine that will not catch coughs, and the milliseconds between its
+ * coughs, each time the pilot tries it. A try that ends without it catching switches the magnetos
+ * off again: the pilot sets the controls, and tries again.
+ */
+#define CG_ENGINE_COUGHS 4
+#define CG_ENGINE_COUGH_INTERVAL 450
+
+/**
+ * @brief The time, in milliseconds, between the puffs of an engine that knocks, at its mildest; they
+ * come faster as it detonates harder.
+ */
+#define CG_ENGINE_KNOCK_INTERVAL 400
+
+/**
+ * @brief The furthest, in degrees, that the mouse pitches the pilot's head up or down.
+ */
+#define CG_LOOK_PITCH 80.f
+
+/**
+ * @brief How far, from 0 to 1, a press of its key moves the mixture or the radiator; and how far, in
+ * metres, a press moves the pilot's seat, and the furthest it moves from where the model seats them.
+ * The lever's step is fine enough to set a mixture by; a key held down repeats at the operating
+ * system's rate, typically thirty presses a second once it has begun, which sweeps the lever's
+ * whole travel in a second and a half.
+ */
+#define CG_LEVER_STEP .025f
+#define CG_SEAT_STEP .02f
+#define CG_SEAT_RANGE .5f
+
+static struct {
+  CGameLookHook Look;
+  CGameMoveHook Move;
+  CGameBindKeysHook BindKeys;
+} previous;
+
+/**
+ * @brief The controls, which persist from command to command as a stick and throttle do; whether
+ * the pilot has engaged the auto-level; the angles last written to the client, from which the
+ * mouse moved since; the intentions last written to the command, which the keys add to; how far,
+ * in degrees of pitch and yaw, the mouse has turned the pilot's head, while a stick's axes fly the
+ * aircraft; whether the pilot has taken the mixture or the radiator from its automatic setting this
+ * flight; how far, in metres along the aircraft's axes, they have moved their seat this flight;
+ * whether they have switched the engine's magnetos off; the blip switch, which a rotary's pilot holds
+ * to interrupt its ignition; and the bomb release and the flare pistol's trigger.
+ */
+static struct {
+  PMoveControls controls;
+  bool autoLevel;
+  Vec3 angles;
+  int16_t forward, right;
+  uint32_t time;
+  bool flying;
+  Vec3 look;
+  bool manualMixture, manualRadiator;
+
+  /**
+   * @brief The realism bits that the server allowed at the last check, as `GameRealism`, so that a
+   * bit it withdraws is noticed once.
+   */
+  int32_t realism;
+
+  Vec3 seat;
+  bool engineOff;
+  InputButton blip;
+
+  /**
+   * @brief How many times, and when next, our engine coughs, as it will not catch.
+   */
+  int32_t coughs;
+  uint32_t cough;
+
+  /**
+   * @brief When our engine next knocks, as it detonates, and whether the pilot has been told.
+   */
+  uint32_t knock;
+  bool knocking;
+
+  InputButton attack2, attack3;
+} module = {
+  .controls = { .throttle = .8f },
+};
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_IsFlying(void) {
+  return cgi.client->frame.ps.pmState.type == PM_NORMAL && !cgi.client->demoServer;
+}
+
+/**
+ * @return True if the keys, the mouse and the axes fly the aircraft. While the console, chat or a
+ * menu has them, the client rests every axis, the throttle's among them, so the controls are held
+ * where they were left. Only the pilot engages the auto-level.
+ */
+static bool Cg_HasControls(void) {
+  return cgi.GetKeyDest() == KEY_GAME;
+}
+
+/**
+ * @return True if the server allows the realism, as its `STAT_REALISM` bit says.
+ */
+static bool Cg_Allows(GameRealism realism) {
+  return (cgi.client->frame.ps.stats[STAT_REALISM] & realism) != 0;
+}
+
+/**
+ * @brief Notices the realism that the server has withdrawn since the last check, and says so once
+ * for each. An engaged auto-level is released. A mixture or radiator held at its automatic setting
+ * stays where it is, as `Cg_SetLevers` no longer moves it, and the pilot is told that too.
+ */
+static void Cg_CheckRealism(void) {
+
+  const int32_t realism = cgi.client->frame.ps.stats[STAT_REALISM];
+  const int32_t cleared = module.realism & ~realism;
+
+  module.realism = realism;
+
+  if ((cleared & REALISM_AUTO_LEVEL) && module.autoLevel) {
+    module.autoLevel = false;
+    cgi.Print("The server no longer allows the auto-level, so it is released\n");
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
+
+  if ((cleared & REALISM_AUTO_MIXTURE) && !a->autoMixture && !module.manualMixture) {
+    cgi.Print("The server no longer allows the automatic mixture, so the mixture stays where it is\n");
+  }
+
+  if ((cleared & REALISM_AUTO_RADIATOR) && a->engine == PM_ENGINE_INLINE && !module.manualRadiator) {
+    cgi.Print("The server no longer allows the automatic radiator, so the radiator stays where it is\n");
+  }
+}
+
+/**
+ * @brief Sets the radiator, the mixture and the flaps, by the axes bound to them, or else for the
+ * pilot: the mixture to the altitude's, the radiator to hold the engine in the middle of its range,
+ * and the flaps up. A bound axis that does not have the controls holds its lever where it is, as
+ * does a lever the pilot has moved with its keys this flight, and as does any lever whose automatic
+ * setting the server does not allow.
+ */
+static void Cg_SetLevers(PMoveControls *controls) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+  const ClientAnalogState *analog = &cgi.client->analog;
+
+  const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
+  const bool hasControls = Cg_HasControls();
+
+  Cg_CheckRealism();
+
+  if (a->autoMixture) {
+    controls->mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
+  } else if (analog->bound[ANALOG_MIXTURE]) {
+    if (hasControls) {
+      controls->mixture = Clampf(analog->value[ANALOG_MIXTURE], 0.f, 1.f);
+    }
+  } else if (!module.manualMixture && Cg_Allows(REALISM_AUTO_MIXTURE)) {
+    controls->mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
+  }
+
+  if (analog->bound[ANALOG_RADIATOR]) {
+    if (hasControls) {
+      controls->radiator = Clampf(analog->value[ANALOG_RADIATOR], 0.f, 1.f);
+    }
+  } else if (!module.manualRadiator && Cg_Allows(REALISM_AUTO_RADIATOR)) {
+    const float temperature = ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f;
+    const float middle = .5f * (a->temperatureMin + a->temperatureMax);
+    controls->radiator = Clampf(.5f + 2.f * (temperature - middle) / (a->temperatureMax - a->temperatureMin), 0.f, 1.f);
+  }
+
+  if (analog->bound[ANALOG_FLAPS]) {
+    if (hasControls) {
+      controls->flaps = Clampf(analog->value[ANALOG_FLAPS], 0.f, 1.f);
+    }
+  } else {
+    controls->flaps = 0.f;
+  }
+}
+
+/**
+ * @brief Writes the controls into the command, and the auto-level if the pilot has engaged it, and
+ * remembers the intentions written, which the keys add to as the command is sent.
+ */
+static void Cg_EncodeControls(PMoveCmd *cmd) {
+
+  Pm_EncodeControls(&module.controls, cmd);
+
+  if (module.autoLevel) {
+    cmd->buttons |= BUTTON_AUTO_LEVEL;
+  }
+
+  if (module.engineOff) {
+    cmd->buttons |= BUTTON_ENGINE_OFF;
+  }
+
+  // a press of the blip switch shorter than a command still interrupts the ignition for one
+  if (module.blip.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    cmd->buttons |= BUTTON_BLIP;
+  }
+  module.blip.state &= ~BUTTON_STATE_DOWN;
+
+  module.forward = cmd->forward;
+  module.right = cmd->right;
+}
+
+/**
+ * @return The seat's cvar for our aircraft, or NULL if we fly none.
+ */
+static Cvar *Cg_SeatCvar(void) {
+
+  const int32_t index = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
+  if (index < 0 || index >= Pm_NumAircraft() || index >= MAX_AIRCRAFT) {
+    return NULL;
+  }
+
+  return cg_seats[index];
+}
+
+/**
+ * @return The seat as the pilot last left it in our aircraft, within CG_SEAT_RANGE of where the model
+ * seats them.
+ */
+static Vec3 Cg_SavedSeat(void) {
+
+  const Cvar *var = Cg_SeatCvar();
+
+  Vec3 seat = Vec3_Zero();
+  if (var && sscanf(var->string, "%f %f %f", &seat.x, &seat.y, &seat.z) != 3) {
+    seat = Vec3_Zero();
+  }
+
+  return Vec3_Clamp(seat, Vec3_Scale(Vec3_One(), -CG_SEAT_RANGE), Vec3_Scale(Vec3_One(), CG_SEAT_RANGE));
+}
+
+/**
+ * @brief Moves the stick by the mouse. The mouse turns the client's angles, as it always has, and
+ * the angles it turned since they were last written are the stick's movement. The stick then
+ * eases back to the middle, as one on a spring does. The controls are written back as the angles.
+ */
+static void Cg_Look_Aces(PMoveCmd *cmd) {
+
+  previous.Look(cmd);
+
+  if (!Cg_IsFlying()) {
+    module.flying = false;
+    module.look = Vec3_Zero();
+    module.manualMixture = module.manualRadiator = false;
+    module.seat = Vec3_Zero();
+    module.engineOff = false;
+    return;
+  }
+
+  const uint32_t time = cgi.client->unclampedTime;
+
+  Vec3 delta = Vec3_Zero();
+  if (module.flying) {
+    for (int32_t i = 0; i < 3; i++) {
+      delta.xyz[i] = fmodf(cgi.client->angles.xyz[i] - module.angles.xyz[i] + 540.f, 360.f) - 180.f;
+    }
+
+    // a large turn is the client snapping the view to a spawn point, not the mouse
+    if (fabsf(delta.x) > 30.f || fabsf(delta.y) > 30.f) {
+      delta = Vec3_Zero();
+    }
+  } else {
+    module.controls.elevator = module.controls.aileron = 0.f;
+
+    // the mixture starts where a mechanic would leave it for the field, so that a pilot whom the
+    // server allows no automatic mixture is not starved of fuel before touching it
+    const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
+    module.controls.mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
+
+    // one that stands on the field with its engine stopped, and its propeller still, has its
+    // magnetos off: the pilot switches them on, and opens the throttle a little, to start it, as
+    // one that arrives in the air, its engine running and its propeller turning, need not
+    const int16_t *stats = cgi.client->frame.ps.stats;
+    module.engineOff = stats[STAT_ENGINE_POWER] == 0 && stats[STAT_ENGINE_RPM] == 0;
+
+    module.time = time;
+  }
+
+  PMoveControls *controls = &module.controls;
+
+  if (!Cg_HasControls()) {
+    module.time = time;
+    Cg_SetLevers(controls);
+    Cg_EncodeControls(cmd);
+    module.angles = cgi.client->angles = cmd->angles;
+    return;
+  }
+
+  const ClientAnalogState *analog = &cgi.client->analog;
+
+  // a stick's axes fly the aircraft, so the mouse turns the pilot's head, to look about
+  if (analog->bound[ANALOG_PITCH] && analog->bound[ANALOG_ROLL]) {
+    module.look.x = Clampf(module.look.x + delta.x, -CG_LOOK_PITCH, CG_LOOK_PITCH);
+    module.look.y = fmodf(module.look.y + delta.y + 540.f, 360.f) - 180.f;
+  } else {
+    module.look = Vec3_Zero();
+  }
+
+  const float range = Maxf(1.f, cg_stickRange->value);
+  controls->elevator = Clampf(controls->elevator - delta.x / range, -1.f, 1.f);
+  controls->aileron = Clampf(controls->aileron - delta.y / range, -1.f, 1.f);
+
+  if (cg_stickCentering->value > 0.f) {
+    const float seconds = (time - module.time) / 1000.f;
+    const float ease = expf(-seconds / cg_stickCentering->value);
+    controls->elevator *= ease;
+    controls->aileron *= ease;
+  }
+
+  if (analog->bound[ANALOG_PITCH]) {
+    controls->elevator = Clampf(analog->value[ANALOG_PITCH], -1.f, 1.f);
+  }
+
+  if (analog->bound[ANALOG_ROLL]) {
+    controls->aileron = Clampf(analog->value[ANALOG_ROLL], -1.f, 1.f);
+  }
+
+  if (analog->bound[ANALOG_THROTTLE]) {
+    controls->throttle = Clampf(analog->value[ANALOG_THROTTLE], 0.f, 1.f);
+  }
+
+  if (analog->bound[ANALOG_YAW]) {
+    controls->rudder = Clampf(analog->value[ANALOG_YAW], -1.f, 1.f);
+  }
+
+  Cg_SetLevers(controls);
+
+  // a flight begins with the seat where the pilot last left it in this aircraft
+  if (!module.flying) {
+    module.seat = Cg_SavedSeat();
+  }
+
+  module.time = time;
+  module.flying = true;
+
+  // the command is predicted as it is begun, so it carries every control from the first
+  Cg_EncodeControls(cmd);
+
+  module.angles = cgi.client->angles = cmd->angles;
+}
+
+/**
+ * @brief Opens and closes the throttle as forward and back are held, and sets the rudder by left
+ * and right. The keys add to the intentions written to the command, and travel as fractions of
+ * their travel this command.
+ */
+static void Cg_Move_Aces(PMoveCmd *cmd) {
+
+  previous.Move(cmd);
+
+  if (!Cg_IsFlying() || !cmd->msec) {
+    return;
+  }
+
+  PMoveControls *controls = &module.controls;
+  const ClientAnalogState *analog = &cgi.client->analog;
+
+  const float forward = (cmd->forward - module.forward) / (cgi.GetCvarValue("cl_forwardSpeed") * cmd->msec);
+  const float right = (cmd->right - module.right) / (cgi.GetCvarValue("cl_rightSpeed") * cmd->msec);
+
+  if (!analog->bound[ANALOG_THROTTLE]) {
+    controls->throttle = Clampf(controls->throttle + forward * CG_THROTTLE_RATE * cmd->msec / 1000.f, 0.f, 1.f);
+  }
+
+  if (!analog->bound[ANALOG_YAW]) {
+    controls->rudder = Clampf(right, -1.f, 1.f);
+  }
+
+  Cg_SetLevers(controls);
+  Cg_EncodeControls(cmd);
+}
+
+/**
+ * @see cg_aces.h
+ */
+Vec3 Cg_LookAngles(void) {
+  return module.look;
+}
+
+/**
+ * @see cg_aces.h
+ */
+Vec3 Cg_Seat(void) {
+  return module.seat;
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_OwnIgnition(const PMoveAircraft *a) {
+
+  uint8_t buttons = 0;
+  if (module.engineOff) {
+    buttons |= BUTTON_ENGINE_OFF;
+  }
+  if (module.blip.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    buttons |= BUTTON_BLIP;
+  }
+
+  return Pm_Ignition(a, buttons);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+  const float altitude = cgi.client->predictedState.view.origin.z;
+
+  const bool stopped = ps->stats[STAT_ENGINE_POWER] <= 0 && ps->stats[STAT_ENGINE_HEALTH] > 0 && ps->inventory[AMMO_FUEL] > 0;
+
+  if (!stopped || !Cg_OwnIgnition(a) || Pm_EngineCatches(a, &module.controls, altitude)) {
+    module.coughs = 0;
+    module.cough = 0;
+    return;
+  }
+
+  const uint32_t now = cgi.client->unclampedTime;
+  if (now < module.cough) {
+    return;
+  }
+
+  if (module.coughs == CG_ENGINE_COUGHS) {
+    module.engineOff = true;
+    module.coughs = 0;
+    module.cough = 0;
+    return;
+  }
+
+  if (module.coughs == 0) {
+    PMoveControls open = module.controls;
+    open.throttle = 1.f;
+    cgi.Print("The engine will not catch: %s, and start it again\n", Pm_EngineCatches(a, &open, altitude) ? "open the throttle" : "set the mixture");
+  }
+
+  module.coughs++;
+  module.cough = now + CG_ENGINE_COUGH_INTERVAL;
+
+  for (int32_t i = 0; i < 3; i++) {
+    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EngineKnock(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+  const float altitude = cgi.client->predictedState.view.origin.z;
+
+  const float detonation = Pm_Detonation(a, &module.controls, altitude);
+
+  if (detonation <= 0.f || ps->stats[STAT_ENGINE_POWER] <= 0 || !Cg_OwnIgnition(a)) {
+    module.knocking = false;
+    return;
+  }
+
+  if (!module.knocking) {
+    module.knocking = true;
+    cgi.Print("The engine is knocking: close the altitude throttle\n");
+  }
+
+  const uint32_t now = cgi.client->unclampedTime;
+  if (now < module.knock) {
+    return;
+  }
+
+  module.knock = now + (uint32_t) (CG_ENGINE_KNOCK_INTERVAL * (1.f - .6f * detonation));
+
+  for (int32_t i = 0; i < 2; i++) {
+    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AutoLevel_f(void) {
+
+  if (!Cg_Allows(REALISM_AUTO_LEVEL)) {
+    cgi.Print("The server does not allow the auto-level\n");
+    return;
+  }
+
+  module.autoLevel = !module.autoLevel;
+
+  cgi.Print("Auto-level %s\n", module.autoLevel ? "engaged" : "released");
+}
+
+/**
+ * @brief Moves a lever by the delta, taking it from its automatic setting for the rest of the flight.
+ */
+static void Cg_MoveLever(float *lever, bool *manual, float delta, const char *name) {
+
+  *manual = true;
+  *lever = Clampf(*lever + delta, 0.f, 1.f);
+
+  cgi.Print("%s %d%%\n", name, (int32_t) lroundf(*lever * 100.f));
+}
+
+/**
+ * @return True if our aircraft's engine has a mixture lever to work. Where its carburettor sets its
+ * own, the pilot is told so, and the lever does nothing.
+ */
+static bool Cg_HasMixtureLever(void) {
+
+  const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
+
+  if (a->autoMixture) {
+    cgi.Print("The %s's mixture is automatic\n", a->title);
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_MixtureUp_f(void) {
+  if (Cg_HasMixtureLever()) {
+    Cg_MoveLever(&module.controls.mixture, &module.manualMixture, CG_LEVER_STEP, "Mixture");
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_MixtureDown_f(void) {
+  if (Cg_HasMixtureLever()) {
+    Cg_MoveLever(&module.controls.mixture, &module.manualMixture, -CG_LEVER_STEP, "Mixture");
+  }
+}
+
+/**
+ * @return True if our aircraft's engine is water-cooled, and so has a radiator: a rotary's, and a
+ * counter-rotary's, cylinders are cooled by the air they spin through, and have none to work.
+ */
+static bool Cg_HasRadiator(void) {
+  return Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT])->engine == PM_ENGINE_INLINE;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_RadiatorUp_f(void) {
+  if (Cg_HasRadiator()) {
+    Cg_MoveLever(&module.controls.radiator, &module.manualRadiator, CG_LEVER_STEP, "Radiator");
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_RadiatorDown_f(void) {
+  if (Cg_HasRadiator()) {
+    Cg_MoveLever(&module.controls.radiator, &module.manualRadiator, -CG_LEVER_STEP, "Radiator");
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AutoMixture_f(void) {
+
+  if (!Cg_HasMixtureLever()) {
+    return;
+  }
+
+  if (!Cg_Allows(REALISM_AUTO_MIXTURE)) {
+    cgi.Print("The server does not allow the automatic mixture\n");
+    return;
+  }
+
+  module.manualMixture = !module.manualMixture;
+
+  cgi.Print("Automatic mixture %s\n", module.manualMixture ? "released" : "engaged");
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AutoRadiator_f(void) {
+
+  if (!Cg_HasRadiator()) {
+    return;
+  }
+
+  if (!Cg_Allows(REALISM_AUTO_RADIATOR)) {
+    cgi.Print("The server does not allow the automatic radiator\n");
+    return;
+  }
+
+  module.manualRadiator = !module.manualRadiator;
+
+  cgi.Print("Automatic radiator %s\n", module.manualRadiator ? "released" : "engaged");
+}
+
+/**
+ * @brief Moves the pilot's seat by the step along the aircraft's axes, as far as CG_SEAT_RANGE from
+ * where the model seats them, and keeps it for the next flight in this aircraft.
+ */
+static void Cg_MoveSeat(const Vec3 step) {
+
+  module.seat = Vec3_Clamp(Vec3_Add(module.seat, step), Vec3_Scale(Vec3_One(), -CG_SEAT_RANGE), Vec3_Scale(Vec3_One(), CG_SEAT_RANGE));
+
+  const Cvar *var = Cg_SeatCvar();
+  if (var) {
+    cgi.SetCvarString(var->name, va("%.2f %.2f %.2f", module.seat.x, module.seat.y, module.seat.z));
+  }
+
+  cgi.Print("Seat %+.2f %+.2f %+.2f m\n", module.seat.x, module.seat.y, module.seat.z);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_SeatUp_f(void) { Cg_MoveSeat(MakeVec3(0.f, 0.f, CG_SEAT_STEP)); }
+void Cg_SeatDown_f(void) { Cg_MoveSeat(MakeVec3(0.f, 0.f, -CG_SEAT_STEP)); }
+void Cg_SeatForward_f(void) { Cg_MoveSeat(MakeVec3(CG_SEAT_STEP, 0.f, 0.f)); }
+void Cg_SeatBack_f(void) { Cg_MoveSeat(MakeVec3(-CG_SEAT_STEP, 0.f, 0.f)); }
+void Cg_SeatLeft_f(void) { Cg_MoveSeat(MakeVec3(0.f, CG_SEAT_STEP, 0.f)); }
+void Cg_SeatRight_f(void) { Cg_MoveSeat(MakeVec3(0.f, -CG_SEAT_STEP, 0.f)); }
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EngineStart_f(void) { module.engineOff = false; }
+void Cg_EngineStop_f(void) { module.engineOff = true; }
+void Cg_EngineToggle_f(void) { module.engineOff = !module.engineOff; }
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_BlipEngine_down_f(void) { cgi.KeyDown(&module.blip); }
+void Cg_BlipEngine_up_f(void) { cgi.KeyUp(&module.blip); }
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_Attack2_down_f(void) { cgi.KeyDown(&module.attack2); }
+void Cg_Attack2_up_f(void) { cgi.KeyUp(&module.attack2); }
+void Cg_Attack3_down_f(void) { cgi.KeyDown(&module.attack3); }
+void Cg_Attack3_up_f(void) { cgi.KeyUp(&module.attack3); }
+
+/**
+ * @brief Sets the bomb release and the flare pistol's trigger, in place of Quetoo's walk and hook,
+ * whose bits they take. A press shorter than a command still fires once.
+ */
+static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
+
+  if (module.attack2.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    cmd->buttons |= BUTTON_ATTACK2;
+  }
+  module.attack2.state &= ~BUTTON_STATE_DOWN;
+
+  if (module.attack3.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    cmd->buttons |= BUTTON_ATTACK3;
+
+    // the flare pistol is aimed where the pilot looks, which only we know: the muzzle carries a point
+    // CG_FLARE_AIM metres along the line of sight, a byte an axis, which is a third of a degree
+    const Vec3 aim = Vec3_Scale(cgi.view->forward, CG_FLARE_AIM);
+    cmd->muzzle = MakeVec3(roundf(aim.x), roundf(aim.y), roundf(aim.z));
+  }
+  module.attack3.state &= ~BUTTON_STATE_DOWN;
+}
+
+/**
+ * @brief Binds the auto-level, the time scale, the mixture and radiator levers, the seat, the
+ * ignition, the blip switch, the bombs and the flare pistol, to keys no Quetoo game binds: every
+ * game shares one table of binds, and a default fills only a key still unbound, so a key both
+ * wanted would be whichever's ran first.
+ */
+static void Cg_BindKeys_Aces(void) {
+
+  cgi.BindDefault("shift+e", "engineToggle");
+  cgi.BindDefault("b", "+blipEngine");
+  cgi.BindDefault("x", "+attack2");
+  cgi.BindDefault("f", "+attack3");
+  cgi.BindDefault("l", "autoLevel");
+  cgi.BindDefault("i", "markers");
+  cgi.BindDefault("m", "chart");
+  cgi.BindDefault("mouse wheel up", "chartZoomIn");
+  cgi.BindDefault("mouse wheel down", "chartZoomOut");
+  cgi.BindDefault("[", "timeScaleDown");
+  cgi.BindDefault("]", "timeScaleUp");
+  cgi.BindDefault("=", "mixtureUp");
+  cgi.BindDefault("-", "mixtureDown");
+  cgi.BindDefault("shift+=", "radiatorUp");
+  cgi.BindDefault("shift+-", "radiatorDown");
+  cgi.BindDefault("shift+m", "autoMixture");
+  cgi.BindDefault("shift+r", "autoRadiator");
+  cgi.BindDefault("PageUp", "seatUp");
+  cgi.BindDefault("PageDown", "seatDown");
+  cgi.BindDefault("Insert", "seatForward");
+  cgi.BindDefault("Delete", "seatBack");
+
+  previous.BindKeys();
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_InstallControls(void) {
+
+  previous.Look = Cg_Look;
+  Cg_Look = Cg_Look_Aces;
+
+  previous.Move = Cg_Move;
+  Cg_Move = Cg_Move_Aces;
+
+  Cg_EncodeButtons = Cg_EncodeButtons_Aces;
+
+  previous.BindKeys = Cg_BindKeys;
+  Cg_BindKeys = Cg_BindKeys_Aces;
+}

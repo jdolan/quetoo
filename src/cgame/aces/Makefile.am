@@ -21,6 +21,7 @@ AM_CPPFLAGS = \
 	-I$(CGAME_COMMON_DIR)/ui/teams \
 	-I$(CGAME_COMMON_DIR)/ui/vote \
 	-I$(srcdir)/ui/controls \
+	-I$(srcdir)/ui/hud \
 	-I$(srcdir)/ui/respawn \
 	-I$(GAME_DIR) \
 	-I$(GAME_COMMON_DIR)
@@ -72,6 +73,19 @@ cgame_la_SOURCES = \
 	bg_item.c \
 	bg_nav.c \
 	bg_pmove.c \
+	cg_aces.h \
+	cg_aces_aircraft.c \
+	cg_aces_balloon.c \
+	cg_aces_bullet.c \
+	cg_aces_controls.c \
+	cg_aces_debris.c \
+	cg_aces_engine.c \
+	cg_aces_entity.c \
+	cg_aces_scenery.c \
+	cg_aces_side.c \
+	cg_aces_view.c \
+	cg_aces_windsock.c \
+	cg_aces_windsock.h \
 	cg_client.c \
 	cg_discord.c \
 	cg_editor.c \
@@ -170,6 +184,30 @@ cgame_la_SOURCES = \
 	ui/hud/VoiceView.c \
 	ui/hud/VoteView.c \
 	ui/hud/WeaponBarView.c \
+	ui/hud/AcesScoreboardView.c \
+	ui/hud/AcesScoreboardView.h \
+	ui/hud/AcesTargetNameView.c \
+	ui/hud/AcesTargetNameView.h \
+	ui/hud/AcesTeamScoreView.c \
+	ui/hud/AcesTeamScoreView.h \
+	ui/hud/ChartView.c \
+	ui/hud/ChartView.h \
+	ui/hud/ConsumableView.c \
+	ui/hud/ConsumableView.h \
+	ui/hud/GaugeView.c \
+	ui/hud/GaugeView.h \
+	ui/hud/InstrumentPanelView.c \
+	ui/hud/InstrumentPanelView.h \
+	ui/hud/InstrumentView.c \
+	ui/hud/InstrumentView.h \
+	ui/hud/MarkersView.c \
+	ui/hud/MarkersView.h \
+	ui/hud/TeamStripeView.c \
+	ui/hud/TeamStripeView.h \
+	ui/hud/WindArrowView.c \
+	ui/hud/WindArrowView.h \
+	ui/hud/WindView.c \
+	ui/hud/WindView.h \
 	ui/main/GameCollectionItemView.c \
 	ui/main/GamesViewController.c \
 	ui/main/LoadingViewController.c \
