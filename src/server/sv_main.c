@@ -392,11 +392,21 @@ static void Sv_Rcon_f(void) {
 
   const char *addr = Net_NetaddrToString(&netFrom);
 
-  // first print to the server console
+  // the command, without the password before it
+  char cmd[MAX_STRING_CHARS];
+  cmd[0] = '\0';
+
+  for (int32_t i = 2; i < Cmd_Argc(); i++) {
+    Str_Append(cmd, Cmd_Argv(i), sizeof(cmd));
+    Str_Append(cmd, " ", sizeof(cmd));
+  }
+
+  // first print to the server console: the command alone, as the packet holds the password, and
+  // is not terminated where it ends
   if (auth) {
-    Com_Print("Rcon from %s:\n%s\n", addr, netMessage.data + 4);
+    Com_Print("Rcon from %s:\n%s\n", addr, cmd);
   } else {
-    Com_Print("Bad rcon from %s:\n%s\n", addr, netMessage.data + 4);
+    Com_Print("Bad rcon from %s:\n%s\n", addr, cmd);
   }
 
   // then redirect the remaining output back to the client
@@ -407,14 +417,6 @@ static void Sv_Rcon_f(void) {
   Con_AddConsole(&rcon);
 
   if (auth) {
-    char cmd[MAX_STRING_CHARS];
-    cmd[0] = '\0';
-
-    for (int32_t i = 2; i < Cmd_Argc(); i++) {
-      Str_Append(cmd, Cmd_Argv(i), sizeof(cmd));
-      Str_Append(cmd, " ", sizeof(cmd));
-    }
-
     Cmd_ExecuteString(cmd);
   } else {
     Com_Print("Bad rconPassword\n");
