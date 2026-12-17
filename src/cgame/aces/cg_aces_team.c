@@ -43,13 +43,29 @@ void Cg_BindTeamColors(View *view, const Style *style, CGameTeamColors *colors) 
 /**
  * @see cg_aces.h
  */
-bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_Color *color) {
+CGameTeamRelation Cg_TeamRelation(const CGameTeamInfo *team) {
 
   const int32_t index = cgi.client->frame.ps.stats[STAT_TEAM];
   if (!team || index < 0 || index >= cgameState.numTeams) {
-    return false;
+    return CG_TEAM_NEUTRAL;
   }
 
-  *color = team == &cgameState.teams[index] ? colors->friendly : colors->enemy;
-  return true;
+  return team == &cgameState.teams[index] ? CG_TEAM_FRIENDLY : CG_TEAM_ENEMY;
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_Color *color) {
+
+  switch (Cg_TeamRelation(team)) {
+    case CG_TEAM_FRIENDLY:
+      *color = colors->friendly;
+      return true;
+    case CG_TEAM_ENEMY:
+      *color = colors->enemy;
+      return true;
+    default:
+      return false;
+  }
 }

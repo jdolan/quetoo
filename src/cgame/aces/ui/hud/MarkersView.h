@@ -92,20 +92,17 @@ struct MarkersView {
   MarkersViewInterface *interface[0];
 
   /**
-   * @brief The space, in points, between a thing on the screen and its marker, and the colors of friend
-   * and foe, from the stylesheet.
+   * @brief The space, in points, between a thing on the screen and its marker, from the stylesheet.
    */
   int32_t gap;
-  CGameTeamColors teamColors;
 
   /**
-   * @brief The Label of each marker, with the text it shows, whether it is tinted, and in what color,
-   * and where it is to be, in points.
+   * @brief The Label of each marker, with the text it shows, how it stands to the player (its class
+   * name, `friendly`, `enemy` or `neutral`, colors it), and where it is to be, in points.
    */
   Label *labels[CG_MAX_MARKERS];
   char texts[CG_MAX_MARKERS][MAX_QPATH + 16];
-  bool tinted[CG_MAX_MARKERS];
-  SDL_Color tints[CG_MAX_MARKERS];
+  CGameTeamRelation relations[CG_MAX_MARKERS];
   SDL_Point points[CG_MAX_MARKERS];
 };
 

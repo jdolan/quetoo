@@ -336,31 +336,31 @@ static int32_t group(const MarkersView *self, CGameMarker *markers, float *dista
 }
 
 /**
- * @brief Draws the label in the color of friend or foe, or the enemy's for a hostile thing of no team,
- * or, for a thing of no team, in the stylesheet's.
+ * @brief Gives the label the class of friend or foe, or of enemy for a hostile thing of no team, or, for
+ * a thing of no team, of neither: the stylesheet colors it.
  */
-static void color(MarkersView *self, int32_t i, const CGameMarker *marker) {
+static void relate(MarkersView *self, int32_t i, const CGameMarker *marker) {
 
-  SDL_Color tint = self->teamColors.enemy;
-  const bool tinted = Cg_TeamColor(marker->team, &self->teamColors, &tint) || marker->hostile;
+  CGameTeamRelation relation = Cg_TeamRelation(marker->team);
+  if (relation == CG_TEAM_NEUTRAL && marker->hostile) {
+    relation = CG_TEAM_ENEMY;
+  }
 
-  if (tinted == self->tinted[i] && (!tinted || !memcmp(&tint, &self->tints[i], sizeof(tint)))) {
+  if (relation == self->relations[i]) {
     return;
   }
 
-  self->tinted[i] = tinted;
-  self->tints[i] = tint;
+  static const char *classNames[] = {
+    [CG_TEAM_NEUTRAL] = "neutral",
+    [CG_TEAM_FRIENDLY] = "friendly",
+    [CG_TEAM_ENEMY] = "enemy"
+  };
 
-  // the color is the text's, not the label's
-  View *text = (View *) self->labels[i]->text;
+  View *label = (View *) self->labels[i];
+  $(label, removeClassName, classNames[self->relations[i]]);
+  $(label, addClassName, classNames[relation]);
 
-  if (tinted) {
-    $(text->style, addColorAttribute, "color", &tint);
-  } else {
-    $(text->style, removeAttribute, "color");
-  }
-
-  $(text, invalidateStyle);
+  self->relations[i] = relation;
 }
 
 #pragma mark - View
@@ -407,6 +407,7 @@ static void updateBindings(View *self, ident data) {
     if (!this->labels[i]) {
       this->labels[i] = $(alloc(Label), initWithText, "", NULL);
       $((View *) this->labels[i], addClassName, "marker");
+      $((View *) this->labels[i], addClassName, "neutral");
       $(self, addSubview, (View *) this->labels[i]);
       release(this->labels[i]);
     }
@@ -420,7 +421,7 @@ static void updateBindings(View *self, ident data) {
       $(label->text, setText, text);
     }
 
-    color(this, i, marker);
+    relate(this, i, marker);
 
     $((View *) label, setVisibility, ViewVisibilityVisible);
 
@@ -452,8 +453,6 @@ static void applyStyle(View *self, const Style *style) {
   );
 
   $(self, bind, inlets, style->attributes);
-
-  Cg_BindTeamColors(self, style, &this->teamColors);
 }
 
 /**

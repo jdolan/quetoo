@@ -582,8 +582,25 @@ void Cg_AddWindsocks(void);
  */
 
 /**
- * @brief The colors of friend and foe, which the views that tell them apart take from their styles, by
- * `x-aces-friendly-color` and `x-aces-enemy-color`.
+ * @brief How a team stands to the player in view: a pilot's own team is friendly, any other enemy, and
+ * a thing of no team, or a viewer of none, neutral.
+ */
+typedef enum {
+  CG_TEAM_NEUTRAL,
+  CG_TEAM_FRIENDLY,
+  CG_TEAM_ENEMY
+} CGameTeamRelation;
+
+/**
+ * @return How the team stands to the player in view.
+ */
+CGameTeamRelation Cg_TeamRelation(const CGameTeamInfo *team);
+
+/**
+ * @brief The colors of friend and foe, which the views that draw their own geometry take from their
+ * styles, by `x-aces-friendly-color` and `x-aces-enemy-color`. A view of Labels or Text takes the
+ * `friendly`, `enemy` and `neutral` class names instead, and its colors are plain CSS. The palette is
+ * written in hud.css and in chart.css, which are separate stylesheets: keep them alike.
  */
 typedef struct {
   SDL_Color friendly, enemy;
