@@ -21,6 +21,9 @@
     <None Include="..\..\src\client\renderer\shaders\depth_pass_fs.glsl">
       <Filter>src\shaders</Filter>
     </None>
+    <None Include="..\..\src\client\renderer\shaders\dither.glsl">
+      <Filter>src\shaders</Filter>
+    </None>
     <None Include="..\..\src\client\renderer\shaders\depth_pass_vs.glsl">
       <Filter>src\shaders</Filter>
     </None>

@@ -3481,6 +3481,7 @@
 		CE3CFBFC25A10D9B003D6148 /* cl_capture.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_capture.h; sourceTree = "<group>"; };
 		CE3CFBFD25A10D9B003D6148 /* cl_capture.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_capture.c; sourceTree = "<group>"; };
 		CE3CFD3525A29932003D6148 /* common.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = common.glsl; sourceTree = "<group>"; };
+		7CA4AFDFB126DE79B22EACEE /* dither.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = dither.glsl; sourceTree = "<group>"; };
 		CE42657321C3CD7D00F768DD /* map.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = map.h; sourceTree = "<group>"; };
 		CE42657421C3EDB400F768DD /* face.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = face.h; sourceTree = "<group>"; };
 		CE42657521C3EE3B00F768DD /* brush.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = brush.h; sourceTree = "<group>"; };
@@ -5073,6 +5074,7 @@
 				CEFD07F62B671DE600642169 /* bsp_vs.glsl */,
 				CE1643512FF5A1E400863996 /* bsp_vs.metal */,
 				CE3CFD3525A29932003D6148 /* common.glsl */,
+				7CA4AFDFB126DE79B22EACEE /* dither.glsl */,
 				CE5ABAD42F32D84000D05D09 /* decal_fs.glsl */,
 				CE1643C62FF7EE8B00863996 /* decal_fs.metal */,
 				CE5ABAD52F32D84000D05D09 /* decal_vs.glsl */,

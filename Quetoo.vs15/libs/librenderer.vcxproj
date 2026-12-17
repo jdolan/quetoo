@@ -86,6 +86,7 @@
     <None Include="..\..\src\client\renderer\shaders\bsp_vs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\common.glsl" />
     <None Include="..\..\src\client\renderer\shaders\depth_pass_fs.glsl" />
+    <None Include="..\..\src\client\renderer\shaders\dither.glsl" />
     <None Include="..\..\src\client\renderer\shaders\depth_pass_vs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\draw_3d_fs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\draw_3d_vs.glsl" />
