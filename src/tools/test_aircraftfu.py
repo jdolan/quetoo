@@ -136,7 +136,9 @@ class RosterTest(unittest.TestCase):
         self.assertTrue(a.propellers)
         self.assertTrue(a.hit_boxes)
         # its model's directory holds its airframe, as the viewer draws it
-        self.assertTrue((DATA / "aces" / "models" / "aircraft" / a.model / f"{a.model}.obj").is_file())
+        # (CI fetches the aircraft's JSON alone, without their models)
+        if any(DATA.glob("aces/models/aircraft/*/*.obj")):
+          self.assertTrue((DATA / "aces" / "models" / "aircraft" / a.model / f"{a.model}.obj").is_file())
     models = {a.name: a.model for a in roster}
     if "fokker-d7f" in models:
       self.assertEqual(models["fokker-d7f"], "fokker-d7")
