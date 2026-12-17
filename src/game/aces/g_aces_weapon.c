@@ -275,11 +275,8 @@ static void G_FireGuns(GameClient *cl) {
  */
 static bool G_GunnerFriendInLine(const GameClient *cl, const Vec3 muzzle, const Vec3 dir, float range) {
 
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    const GameClient *other = ge.clients[i];
-
-    if (other == cl || !other->inUse || !other->entity || !other->entity->inUse || other->entity->dead ||
-        other->ps.pmState.type != PM_NORMAL || !G_OnSameTeam(cl, other)) {
+  G_ForEachClient(other, {
+    if (other == cl || !G_IsFlying(other) || !G_OnSameTeam(cl, other)) {
       continue;
     }
 
@@ -295,7 +292,7 @@ static bool G_GunnerFriendInLine(const GameClient *cl, const Vec3 muzzle, const 
     if (along > 0.f && Vec3_Length(Vec3_Fmaf(offset, -along, dir)) < G_GUNNER_FRIEND_WIDTH + .05f * along) {
       return true;
     }
-  }
+  });
 
   return false;
 }
@@ -304,8 +301,7 @@ static bool G_GunnerFriendInLine(const GameClient *cl, const Vec3 muzzle, const 
  * @return True if the aircraft is one the gunners may engage: another's, flying and alive.
  */
 static bool G_GunnerThreat(const GameClient *cl, const GameClient *other) {
-  return other != cl && other->inUse && other->entity && other->entity->inUse && !other->entity->dead &&
-         other->ps.pmState.type == PM_NORMAL && !G_OnSameTeam(cl, other);
+  return other != cl && G_IsFlying(other) && !G_OnSameTeam(cl, other);
 }
 
 /**
@@ -393,15 +389,13 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
   Vec3 positions[MAX_CLIENTS];
   int32_t count = 0;
 
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    const GameClient *other = ge.clients[i];
-
+  G_ForEachClient(other, {
     if (G_GunnerThreat(cl, other)) {
       threats[count] = other;
       positions[count] = G_GunnerLocal(forward, right, up, Vec3_Subtract(other->entity->s.origin, cl->entity->s.origin));
       count++;
     }
-  }
+  });
 
   // one he can not see, he looks for another
   while (count) {
@@ -654,14 +648,14 @@ void G_InitItem_Aces(GameItem *it) {
  * a bot, or a client who sets none, flies with a full tank and all of its bombs.
  */
 static void G_ClientLoadout(const GameClient *cl, const PMoveAircraft *a, int16_t *fuel, int16_t *bombs) {
-    // as atoi did: text that is no number reads as zero, and strtol saturates one too large, so
-    // that the clamps below hold
 
   long percent = 100, count = a->maxBombs;
 
   if (!cl->ai) {
     char value[MAX_QPATH];
 
+    // as atoi did: text that is no number reads as zero, and strtol saturates one too large, so
+    // that the clamps below hold
     InfoString_Get(cl->persistent.userInfo, "fuel", value, sizeof(value));
     if (*value) {
       percent = strtol(value, NULL, 10);

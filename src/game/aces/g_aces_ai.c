@@ -49,13 +49,6 @@ GameAiPilot gamePilots[MAX_CLIENTS];
 #define G_AI_PATROL_HIGH 1500.f
 
 /**
- * @return True if the client flies an aircraft that a bot may hunt: alive, in the world.
- */
-static bool G_Ai_IsFlying(const GameClient *cl) {
-  return cl->inUse && cl->entity && cl->entity->inUse && !cl->entity->dead && cl->ps.pmState.type == PM_NORMAL;
-}
-
-/**
  * @return True if the bot sees the other aircraft: near enough, with nothing solid between them.
  */
 static bool G_Ai_Sees(const GameClient *cl, const GameClient *other) {
@@ -113,7 +106,7 @@ static const PMoveAircraft *G_Ai_Aircraft(const GameClient *cl) {
  * @return True if the client flies, and is off the ground.
  */
 static bool G_Ai_IsAirborne(const GameClient *cl) {
-  return G_Ai_IsFlying(cl) && !(cl->ps.pmState.flags & PMF_ON_GROUND);
+  return G_IsFlying(cl) && !(cl->ps.pmState.flags & PMF_ON_GROUND);
 }
 
 /**
@@ -135,12 +128,11 @@ static int32_t G_Ai_Wingmen(const GameClient *leader, const GameClient *wingmen[
 
   int32_t count = 0;
 
-  for (int32_t i = 0; i < sv_maxClients->integer && count < G_AI_FLIGHT_SIZE - 1; i++) {
-    const GameClient *other = ge.clients[i];
-    if (other->inUse && other->ai && gamePilots[other->ps.client].leader == leader && G_Ai_IsAirborne(other)) {
+  G_ForEachClient(other, {
+    if (count < G_AI_FLIGHT_SIZE - 1 && other->ai && gamePilots[other->ps.client].leader == leader && G_Ai_IsAirborne(other)) {
       wingmen[count++] = other;
     }
-  }
+  });
 
   return count;
 }
@@ -199,10 +191,8 @@ static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
 
   const PMoveAircraft *a = G_Ai_Aircraft(cl);
 
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    const GameClient *other = ge.clients[i];
-
-    if (other == cl || !other->inUse || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+  G_ForEachClient(other, {
+    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
       continue;
     }
 
@@ -226,7 +216,7 @@ static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
       distance = d;
       nearest = other;
     }
-  }
+  });
 
   return nearest;
 }
@@ -238,10 +228,8 @@ static bool G_Ai_HasCompany(const GameClient *cl) {
 
   const PMoveAircraft *a = G_Ai_Aircraft(cl);
 
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    const GameClient *other = ge.clients[i];
-
-    if (other == cl || !other->inUse || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+  G_ForEachClient(other, {
+    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
       continue;
     }
 
@@ -253,7 +241,7 @@ static bool G_Ai_HasCompany(const GameClient *cl) {
     if (Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) < G_AI_JOIN_RANGE) {
       return true;
     }
-  }
+  });
 
   return false;
 }
@@ -294,13 +282,12 @@ static float G_Ai_TargetScore(const GameClient *cl, const GameAiPilot *p, const 
   const float distance = Vec3_Distance(origin, point);
 
   int32_t others = 0;
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    const GameClient *other = ge.clients[i];
-    if (other != enemy && other->inUse && !G_OnSameTeam(cl, other) && G_Ai_IsFlying(other) &&
+  G_ForEachClient(other, {
+    if (other != enemy && !G_OnSameTeam(cl, other) && G_IsFlying(other) &&
         Vec3_Distance(point, other->entity->s.origin) < 700.f) {
       others++;
     }
-  }
+  });
 
   float score = -distance / (500.f * p->aggression);
 
@@ -360,7 +347,7 @@ static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPil
   float bestScore = -FLT_MAX;
 
   G_ForEachClient(other, {
-    if (other == cl || !G_Ai_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
+    if (other == cl || !G_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
       continue;
     }
     const float score = G_Ai_TargetScore(cl, p, other, strength);
@@ -382,17 +369,15 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
   const GameClient *pursuer = NULL;
   float closest = G_AI_TAIL_RANGE;
 
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    const GameClient *mate = ge.clients[i];
-    if (mate == cl || !mate->inUse || !G_OnSameTeam(cl, mate) || !G_Ai_IsAirborne(mate)) {
+  G_ForEachClient(mate, {
+    if (mate == cl || !G_OnSameTeam(cl, mate) || !G_Ai_IsAirborne(mate)) {
       continue;
     }
 
     const Vec3 mateForward = G_Ai_Forward(mate);
 
-    for (int32_t j = 0; j < sv_maxClients->integer; j++) {
-      const GameClient *enemy = ge.clients[j];
-      if (!enemy->inUse || G_OnSameTeam(cl, enemy) || !G_Ai_IsFlying(enemy)) {
+    G_ForEachClient(enemy, {
+      if (G_OnSameTeam(cl, enemy) || !G_IsFlying(enemy)) {
         continue;
       }
 
@@ -410,8 +395,8 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
 
       closest = distance;
       pursuer = enemy;
-    }
-  }
+    });
+  });
 
   if (!pursuer) {
     return NULL;
@@ -423,9 +408,8 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
   }
 
   // the nearest teammate to it goes, and the others keep their stations
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    const GameClient *other = ge.clients[i];
-    if (other == cl || !other->inUse || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+  G_ForEachClient(other, {
+    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
       continue;
     }
 
@@ -433,7 +417,7 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
     if (d < mine || (d == mine && other->ps.client < cl->ps.client)) {
       return NULL;
     }
-  }
+  });
 
   return pursuer->entity;
 }
@@ -452,14 +436,14 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
     return rescue;
   }
 
-  if (p->rescueUntil > gameLevel.time && p->target && p->target->client && G_Ai_IsFlying(p->target->client)) {
+  if (p->rescueUntil > gameLevel.time && p->target && p->target->client && G_IsFlying(p->target->client)) {
     return p->target;
   }
 
   if (p->leader) {
     const GameEntity *shared = gamePilots[p->leader->ps.client].target;
 
-    if (shared && shared->client && G_Ai_IsFlying(shared->client) &&
+    if (shared && shared->client && G_IsFlying(shared->client) &&
         Vec3_Distance(cl->entity->s.origin, shared->s.origin) < G_AI_SIGHT + 500.f) {
 
       // a bold wingman takes the enemy next to the leader's, which it sees, rather than the same one
@@ -468,7 +452,7 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
         float distance = 700.f;
 
         G_ForEachClient(other, {
-          if (other->entity == shared || !G_Ai_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
+          if (other->entity == shared || !G_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
             continue;
           }
           const float d = Vec3_Distance(shared->s.origin, other->entity->s.origin);
@@ -519,10 +503,8 @@ static Vec3 G_Ai_Avoid(const GameClient *cl) {
   const PMoveAircraft *a = G_Ai_Aircraft(cl);
   Vec3 avoid = Vec3_Zero();
 
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    const GameClient *other = ge.clients[i];
-
-    if (other == cl || !other->inUse || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+  G_ForEachClient(other, {
+    if (other == cl || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
       continue;
     }
 
@@ -533,7 +515,7 @@ static Vec3 G_Ai_Avoid(const GameClient *cl) {
     const float keep = 3.f * Maxf(Pm_Wingspan(a), Pm_Wingspan(G_Ai_Aircraft(other)));
     avoid = Vec3_Add(avoid, Pm_Separation(cl->entity->s.origin, cl->ps.pmState.velocity,
                                           other->entity->s.origin, other->ps.pmState.velocity, keep));
-  }
+  });
 
   return Vec3_Length(avoid) > 1.f ? Vec3_Normalize(avoid) : avoid;
 }
@@ -543,10 +525,8 @@ static Vec3 G_Ai_Avoid(const GameClient *cl) {
  */
 static bool G_Ai_FriendInLine(const GameClient *cl, const Vec3 aim, float range) {
 
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
-    const GameClient *other = ge.clients[i];
-
-    if (other == cl || !other->inUse || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+  G_ForEachClient(other, {
+    if (other == cl || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
       continue;
     }
 
@@ -555,7 +535,7 @@ static bool G_Ai_FriendInLine(const GameClient *cl, const Vec3 aim, float range)
     if (distance < range + 20.f && distance > 1.f && Vec3_Dot(Vec3_Scale(offset, 1.f / distance), aim) > cosf(atanf(8.f / distance))) {
       return true;
     }
-  }
+  });
 
   return false;
 }
