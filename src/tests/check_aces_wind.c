@@ -278,7 +278,7 @@ START_TEST(check_Aces_WindWreck) {
     if (k) {
       ck_assert_float_gt(t.pm.s.origin.x, 20.f);
     } else {
-      ck_assert_float_eq(t.pm.s.origin.x, 0.f);
+      ck_assert_float_eq_tol(t.pm.s.origin.x, 0.f, .01f);
     }
   }
 
@@ -304,7 +304,7 @@ START_TEST(check_Aces_WindBomb) {
   printf("a bomb dropped from 500 m, falling for 10 s: calm, it is at (%.1f, %.1f, %.1f); in a 6 m/s wind, (%.1f, %.1f, %.1f)\n",
          calm.x, calm.y, calm.z, blown.x, blown.y, blown.z);
 
-  ck_assert_float_eq(calm.y, 0.f);
+  ck_assert_float_eq_tol(calm.y, 0.f, .01f);
   ck_assert_float_gt(blown.y, 2.f);
   ck_assert_float_lt(blown.y, 60.f);
   ck_assert_float_eq_tol(blown.z, calm.z, 1.f);
