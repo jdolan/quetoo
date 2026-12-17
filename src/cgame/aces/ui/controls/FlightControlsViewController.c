@@ -24,6 +24,7 @@
 #include "FlightControlsViewController.h"
 
 #include "CommunicationCaptureViewController.h"
+#include "HeadTrackingViewController.h"
 #include "JoystickViewController.h"
 
 #define _Class _FlightControlsViewController
@@ -73,11 +74,20 @@ static void adoptBox(View *view, const View *adopted, const char *box, const cha
 }
 
 /**
+ * @brief A Box of a ViewController that a tab takes into one of its columns.
+ */
+typedef struct {
+  ViewController *adopted;
+  const char *box, *column;
+} FlightControlsBox;
+
+/**
  * @brief Adds a tab of binds and cvars, which a JSON layout describes, to the tab view. Such a tab
  * needs no code of its own: a command added to aces is a row in its tab's JSON.
- * @param adopted A ViewController whose boxes the View tab takes, or `NULL`.
+ * @param boxes The boxes of other ViewControllers that the tab takes into its columns.
+ * @param count The number of boxes.
  */
-static void addTab(TabViewController *tabViewController, const char *name, ViewController *adopted) {
+static void addTab(TabViewController *tabViewController, const char *name, const FlightControlsBox *boxes, size_t count) {
 
   View *view = $$(View, viewWithResourceName, name, NULL);
   assert(view);
@@ -85,12 +95,10 @@ static void addTab(TabViewController *tabViewController, const char *name, ViewC
   view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/controls/FlightControlsViewController.css");
   assert(view->stylesheet);
 
-  if (adopted) {
-    $(adopted, loadViewIfNeeded);
+  for (size_t i = 0; i < count; i++) {
+    $(boxes[i].adopted, loadViewIfNeeded);
 
-    adoptBox(view, adopted->view, "communication", "cameraColumn");
-    adoptBox(view, adopted->view, "vote", "seatColumn");
-    adoptBox(view, adopted->view, "capture", "timeColumn");
+    adoptBox(view, boxes[i].adopted->view, boxes[i].box, boxes[i].column);
   }
 
   // after the boxes are adopted, so that a bind in any of them refreshes this tab's bindings, not
@@ -139,14 +147,27 @@ static void loadView(ViewController *self) {
   this->tabViewController = $(alloc(TabViewController), init);
   assert(this->tabViewController);
 
-  addTab(this->tabViewController, "ui/controls/FlightTab.json", NULL);
+  addTab(this->tabViewController, "ui/controls/FlightTab.json", NULL, 0);
+
+  // head tracking is the pilot's view, so the View tab takes its box into the Time column
+  ViewController *headTracking = $((ViewController *) alloc(HeadTrackingViewController), init);
+  assert(headTracking);
+
+  addTab(this->tabViewController, "ui/controls/ViewTab.json", (const FlightControlsBox []) {
+    { headTracking, "headTracking", "timeColumn" },
+  }, 1);
+  release(headTracking);
 
   // the common communication, vote and capture boxes are the pilot's as much as a marine's, so the
-  // View tab takes them into its columns rather than copying their rows
+  // Communication tab takes them into its columns rather than copying their rows
   ViewController *communication = $((ViewController *) alloc(CommunicationCaptureViewController), init);
   assert(communication);
 
-  addTab(this->tabViewController, "ui/controls/ViewTab.json", communication);
+  addTab(this->tabViewController, "ui/controls/CommunicationTab.json", (const FlightControlsBox []) {
+    { communication, "communication", "communicationColumn" },
+    { communication, "vote", "voteColumn" },
+    { communication, "capture", "captureColumn" },
+  }, 3);
   release(communication);
 
   // joysticks are as much a pilot's as a marine's, so the common tab serves as it is
