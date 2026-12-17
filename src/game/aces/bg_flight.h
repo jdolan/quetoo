@@ -51,7 +51,7 @@
 /**
  * @brief Gravity, in metres per second squared, which the spec sheets are fitted under.
  */
-#define PM_GRAVITY 10
+#define PM_GRAVITY 10.f
 
 /**
  * @brief The density of air at sea level, kg/m^3.

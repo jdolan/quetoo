@@ -37,11 +37,6 @@
 #define CG_TRACER_LENGTH 15.f
 
 /**
- * @brief Gravity, in metres per second squared, for the debris a bullet throws.
- */
-#define CG_DEBRIS_GRAVITY 9.8f
-
-/**
  * @brief A bullet's strike, on the ground or on an aircraft, is drawn larger with its distance beyond
  * CG_STRIKE_NEAR metres, up to CG_STRIKE_MAX_SCALE times, so that a pilot sees where his fire lands
  * and what it tears, as he would by its movement and its flash, which a screen's few pixels lose.
@@ -169,7 +164,7 @@ void Cg_BulletImpact(const Vec3 point, const Vec3 normal) {
       .atlasImage = cgameMedia.sprites.particle,
       .origin = origin,
       .velocity = Vec3_Scale(Vec3_Mix(Vec3_RandomDir(), normal, .5f), RandomRangef(3.f, 4.5f)),
-      .acceleration.z = -CG_DEBRIS_GRAVITY,
+      .acceleration.z = -PM_GRAVITY,
       .size = size,
       .sizeVelocity = -size * .6f,
       .lifetime = lifetime,
@@ -223,7 +218,7 @@ void Cg_BulletSplash(const Vec3 point) {
       .atlasImage = cgameMedia.sprites.particle,
       .origin = point,
       .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(2.f, 5.f)),
-      .acceleration.z = -CG_DEBRIS_GRAVITY,
+      .acceleration.z = -PM_GRAVITY,
       .size = size,
       .sizeVelocity = -size / MILLIS_TO_SECONDS(lifetime),
       .lifetime = lifetime,
@@ -371,7 +366,7 @@ void Cg_Hit(const Vec3 point, const Vec3 normal) {
       .atlasImage = cgameMedia.sprites.particle,
       .origin = Vec3_Fmaf(point, .05f, normal),
       .velocity = Vec3_Add(Vec3_Scale(normal, RandomRangef(1.f, 4.f)), Vec3_RandomRange(-3.f, 3.f)),
-      .acceleration.z = -CG_DEBRIS_GRAVITY,
+      .acceleration.z = -PM_GRAVITY,
       .friction = 1.f,
       .size = size,
       .sizeVelocity = -size / MILLIS_TO_SECONDS(lifetime) * .5f,
