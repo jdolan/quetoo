@@ -8,6 +8,7 @@ shaders_DATA = \
 	decal_vs.glsl \
 	depth_pass_fs.glsl \
 	depth_pass_vs.glsl \
+	dither.glsl \
 	draw_3d_fs.glsl \
 	draw_3d_vs.glsl \
 	instance.glsl \

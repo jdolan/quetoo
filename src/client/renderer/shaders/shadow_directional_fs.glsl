@@ -27,6 +27,8 @@
  * texels of foliage, fences and grates, which would otherwise cast a solid silhouette, and both
  * discard a dissolving map model's share.
  */
+#include "dither.glsl"
+
 layout (location = 1) flat in float inDissolve;
 
 #ifdef ALPHA_TEST
@@ -40,14 +42,6 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform shadowMater
 
 layout (set = SAMPLER_SET, binding = 0) uniform sampler2DArray textureMaterial;
 #endif
-
-/**
- * @return Interleaved gradient noise, from 0 to 1, by the fragment's position in the shadow map,
- * as common.glsl's dither, which this shader does not include.
- */
-float dither(vec2 fragCoord) {
-  return fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715))));
-}
 
 void main(void) {
 
