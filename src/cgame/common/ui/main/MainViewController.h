@@ -124,6 +124,17 @@ struct MainViewControllerInterface {
    * @memberof MainViewController
    */
   void (*secondaryButton)(MainViewController *self, const char *title, const ButtonDelegate *delegate);
+
+  /**
+   * @fn void MainViewController::showViewController(MainViewController *self, ViewController *viewController)
+   * @brief Shows `viewController` between the menus, in place of what they showed.
+   * @param self The MainViewController.
+   * @param viewController The ViewController, which the menu retains while it shows it.
+   * @remarks For a ViewController that its owner keeps from one showing to the next, where
+   * `navigateToViewController` makes a new one each time.
+   * @memberof MainViewController
+   */
+  void (*showViewController)(MainViewController *self, ViewController *viewController);
 };
 
 /**

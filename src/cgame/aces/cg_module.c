@@ -22,6 +22,7 @@
 #include "cg_aces.h"
 
 #include "MainViewController.h"
+#include "HomeViewController.h"
 #include "FlightControlsViewController.h"
 #include "RespawnViewController.h"
 #include "MarkersView.h"
@@ -55,16 +56,18 @@ static struct {
   CGameMoveCommandWillRunHook MoveCommandWillRun;
   CGameSceneDidPopulateHook SceneDidPopulate;
   CGameMainMenuDidLoadHook MainMenuDidLoad;
+  CGameStateDidClearHook StateDidClear;
 } previous;
 
 static bool installed;
 
 /**
- * @brief The respawn menu; when the pilot died, or began to wait to join, or 0 while they fly;
- * whether the menu was opened for this wait; and whether it has been seen since it was opened,
- * after which Escape may hide it.
+ * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; when the pilot
+ * died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait;
+ * and whether it has been seen since it was opened, after which Escape may hide it.
  */
 static struct {
+  MainViewController *mainMenu;
   RespawnViewController *respawn;
   uint32_t died;
   bool respawnOpened, respawnShown;
@@ -95,12 +98,36 @@ static struct {
 #define CG_RESPAWN_MENU_DELAY 1500
 
 /**
+ * @return True if the main menu shows the respawn menu, between its menus.
+ */
+static bool Cg_RespawnIsOpen(void) {
+
+  if (!module.mainMenu || !module.respawn) {
+    return false;
+  }
+
+  return $(module.mainMenu->navigationViewController, topViewController) == (ViewController *) module.respawn;
+}
+
+/**
+ * @brief Returns the main menu from the respawn menu to its home, if it shows it.
+ */
+static void Cg_CloseRespawn(void) {
+
+  if (Cg_RespawnIsOpen()) {
+    $(module.mainMenu, navigateToViewController, _HomeViewController());
+  }
+}
+
+/**
  * @brief Opens the respawn menu as the pilot joins, as a spectator who has not chosen their team,
  * or a moment after they die; counts down in it while it is up; and closes it once they fly. It
- * takes the keys from the game the first time it may: at once, or as the console that had them
- * closes. Once seen, Escape hides it, as any menu, and brings it back. They may leave it for the
- * main menu, and it comes back as they return to the game, so that a spectator, who has no other
- * way in, is never stranded. A dead pilot may press fire to respawn as ever.
+ * shows in the main menu, between its menus, so that the pilot may change their settings, or
+ * anything else, as they wait. It takes the keys from the game the first time it may: at once, or
+ * as the console that had them closes. Once seen, Escape hides it, as any menu, and brings it back.
+ * They may leave it for another of the main menu's, and it comes back as they return to the game,
+ * so that a spectator, who has no other way in, is never stranded. A dead pilot may press fire to
+ * respawn as ever.
  */
 static void Cg_UpdateRespawn(void) {
 
@@ -114,13 +141,17 @@ static void Cg_UpdateRespawn(void) {
     module.respawnShown = false;
     if (module.respawnOpened) {
       module.respawnOpened = false;
-      if (cgi.TopViewController() == (ViewController *) module.respawn) {
-        cgi.PopViewController();
+      if (Cg_RespawnIsOpen()) {
+        Cg_CloseRespawn();
         if (cgi.GetKeyDest() == KEY_UI) {
           cgi.SetKeyDest(KEY_GAME);
         }
       }
     }
+    return;
+  }
+
+  if (!module.mainMenu) {
     return;
   }
 
@@ -137,21 +168,19 @@ static void Cg_UpdateRespawn(void) {
     module.respawn = (RespawnViewController *) $((ViewController *) alloc(RespawnViewController), init);
   }
 
-  const ViewController *menu = (ViewController *) module.respawn;
-
-  // as the wait begins, and as they return to the game from the main menu they left it for
-  if (!menu->parentViewController && (!module.respawnOpened || cgi.GetKeyDest() == KEY_GAME)) {
+  // as the wait begins, and as they return to the game from another menu they left it for
+  if (!Cg_RespawnIsOpen() && (!module.respawnOpened || cgi.GetKeyDest() == KEY_GAME)) {
     if (!module.respawnOpened) {
       module.respawn->requested = false;
     }
 
-    cgi.PushViewController((ViewController *) module.respawn);
+    $(module.mainMenu, showViewController, (ViewController *) module.respawn);
 
     module.respawnOpened = true;
     module.respawnShown = false;
   }
 
-  if (cgi.TopViewController() == menu) {
+  if (Cg_RespawnIsOpen() && cgi.TopViewController() == (ViewController *) module.mainMenu) {
     if (cgi.GetKeyDest() == KEY_UI) {
       module.respawnShown = true;
     } else if (!module.respawnShown && cgi.GetKeyDest() == KEY_GAME) {
@@ -368,10 +397,26 @@ static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
 
   previous.MainMenuDidLoad(mainMenu);
 
+  module.mainMenu = mainMenu;
+
   $(mainMenu, secondaryButton, "Finish Flight", &(const ButtonDelegate) {
     .didClick = Cg_FinishFlight_didClick,
     .self = mainMenu
   });
+}
+
+/**
+ * @brief Closes the respawn menu as the client leaves the server, or the server changes its level,
+ * so that the main menu shows no chart of a level that is gone, and the wait begins anew.
+ */
+static void Cg_StateDidClear_Aces(void) {
+
+  previous.StateDidClear();
+
+  Cg_CloseRespawn();
+
+  module.died = 0;
+  module.respawnOpened = module.respawnShown = false;
 }
 
 /**
@@ -499,6 +544,9 @@ void Cg_Module_Init(void) {
     previous.MainMenuDidLoad = Cg_MainMenuDidLoad;
     Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Aces;
 
+    previous.StateDidClear = Cg_StateDidClear;
+    Cg_StateDidClear = Cg_StateDidClear_Aces;
+
     Cg_ControlsViewController = Cg_ControlsViewController_Aces;
   }
 }
@@ -507,6 +555,9 @@ void Cg_Module_Init(void) {
  * @brief Releases the respawn menu, and restores the engine's defaults that aces replaced.
  */
 void Cg_Module_Shutdown(void) {
+
+  // the main menu is already released, and let go of the respawn menu as it was
+  module.mainMenu = NULL;
 
   module.respawn = release(module.respawn);
   module.respawnOpened = module.respawnShown = false;

@@ -1,7 +1,7 @@
 /*
- * The chart fills the screen, but for a column at its right, in which the menu stands, so that the menu
- * hides none of the chart: the chart's padding is the column's width. The pilot chooses where to spawn
- * on the chart, and the menu then offers their aircraft.
+ * The chart fills the main menu between its menus, but for a column at its right, in which the menu
+ * stands, so that the menu hides none of the chart: the chart's padding is the column's width. The
+ * pilot chooses where to spawn on the chart, and the menu then offers their aircraft.
  */
 
 #respawnScreen {

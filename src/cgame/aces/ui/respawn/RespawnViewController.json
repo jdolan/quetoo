@@ -110,13 +110,6 @@
             "subviews": [
               {
                 "class": "Button",
-                "identifier": "menu",
-                "title": {
-                  "text": "Menu"
-                }
-              },
-              {
-                "class": "Button",
                 "identifier": "spawn",
                 "title": {
                   "text": "Spawn"

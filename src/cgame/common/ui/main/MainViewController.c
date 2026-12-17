@@ -47,17 +47,7 @@ static void didClickNavigateViewController(Button *button) {
   Class *clazz = button->delegate.data;
 
   if (clazz) {
-    ViewController *topViewController = $(this->navigationViewController, topViewController);
-    if (topViewController && $((Object *) topViewController, isKindOfClass, clazz)) {
-      return;
-    }
-
-    $(this->navigationViewController, popToRootViewController);
-    $(this->navigationViewController, popViewController);
-
-    ViewController *viewController = $((ViewController *) _alloc(clazz), init);
-    $(this->navigationViewController, pushViewController, viewController);
-    release(viewController);
+    $(this, navigateToViewController, clazz);
   } else {
     Cg_Warn("Menu item does not provide a ViewController class\n");
   }
@@ -115,6 +105,10 @@ static void didClickDisconnect(Button *button) {
 static void dealloc(Object *self) {
 
   MainViewController *this = (MainViewController *) self;
+
+  // what the menu shows may be kept by its owner, who must find it with no parent, not a freed one
+  $(this->navigationViewController, popToRootViewController);
+  $(this->navigationViewController, popViewController);
 
   release(this->mainView);
   release(this->navigationViewController);
@@ -245,11 +239,8 @@ static void navigateToViewController(MainViewController *self, Class *clazz) {
     return;
   }
 
-  $(self->navigationViewController, popToRootViewController);
-  $(self->navigationViewController, popViewController);
-
   ViewController *viewController = $((ViewController *) _alloc(clazz), init);
-  $(self->navigationViewController, pushViewController, viewController);
+  $(self, showViewController, viewController);
   release(viewController);
 }
 
@@ -304,6 +295,28 @@ static void secondaryButton(MainViewController *self, const char *title, const B
   release(button);
 }
 
+/**
+ * @fn void MainViewController::showViewController(MainViewController *self, ViewController *viewController)
+ * @memberof MainViewController
+ */
+static void showViewController(MainViewController *self, ViewController *viewController) {
+
+  assert(viewController);
+
+  if ($(self->navigationViewController, topViewController) == viewController) {
+    return;
+  }
+
+  ViewController *that = retain(viewController);
+
+  $(self->navigationViewController, popToRootViewController);
+  $(self->navigationViewController, popViewController);
+
+  $(self->navigationViewController, pushViewController, viewController);
+
+  release(that);
+}
+
 #pragma mark - Class lifecycle
 
 /**
@@ -321,6 +334,7 @@ static void initialize(Class *clazz) {
   ((MainViewControllerInterface *) clazz->interface)->presentDialog = presentDialog;
   ((MainViewControllerInterface *) clazz->interface)->primaryButton = primaryButton;
   ((MainViewControllerInterface *) clazz->interface)->secondaryButton = secondaryButton;
+  ((MainViewControllerInterface *) clazz->interface)->showViewController = showViewController;
 }
 
 /**

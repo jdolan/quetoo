@@ -545,13 +545,6 @@ static void didClickSpawn(Button *button) {
   this->requested = true;
 }
 
-/**
- * @brief ButtonDelegate for Menu: leaves the respawn menu for the main menu.
- */
-static void didClickMenu(Button *button) {
-  cgi.PopViewController();
-}
-
 #pragma mark - ViewController
 
 /**
@@ -571,8 +564,7 @@ static void loadView(ViewController *self) {
     MakeOutlet("fuel", &this->fuel),
     MakeOutlet("bombs", &this->bombs),
     MakeOutlet("preview", &this->preview),
-    MakeOutlet("spawn", &this->spawn),
-    MakeOutlet("menu", &this->menu)
+    MakeOutlet("spawn", &this->spawn)
   );
 
   View *view = $$(View, viewWithResourceName, "ui/respawn/RespawnViewController.json", outlets);
@@ -580,9 +572,6 @@ static void loadView(ViewController *self) {
 
   this->spawn->delegate.didClick = didClickSpawn;
   this->spawn->delegate.self = self;
-
-  this->menu->delegate.didClick = didClickMenu;
-  this->menu->delegate.self = self;
 
   this->aircraft->delegate.didSelectOption = didSelectAircraft;
   this->aircraft->delegate.self = self;

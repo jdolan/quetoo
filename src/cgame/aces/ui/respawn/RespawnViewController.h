@@ -96,11 +96,6 @@ struct RespawnViewController {
   Button *spawn;
 
   /**
-   * @brief The Menu Button, which leaves this for the main menu.
-   */
-  Button *menu;
-
-  /**
    * @brief The `team` and `spawn` settings that the aircraft were last offered for, which offers them
    * anew as either changes, as the pilot chooses another place, which keeps its own aircraft.
    */

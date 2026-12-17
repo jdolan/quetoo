@@ -382,7 +382,7 @@ and make the block additive instead.
 | `PredictionDidComplete` | `cg_predict.c` | — |
 | `ParseServerCommand` | `cg_main.c` | race |
 | `ParseConfigString` | `cg_main.c` | vote, race |
-| `StateDidClear` | `cg_main.c` | — |
+| `StateDidClear` | `cg_main.c` | aces |
 | `MediaDidLoad` | `cg_media.c` | race |
 | `MainMenuDidLoad` | `cg_ui.c` | aces |
 | `ControlsViewController` | `cg_ui.c` | aces |
