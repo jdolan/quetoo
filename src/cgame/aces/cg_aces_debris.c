@@ -226,6 +226,22 @@ void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models,
 }
 
 /**
+ * @brief Falls a velocity through the air for `dt` seconds, at `origin`: gravity pulls it down, drag
+ * that grows as the square of its speed through the air holds it to its `descent`, the speed in
+ * metres per second at which it falls steadily, and the air carries it downwind.
+ */
+static void Cg_FallThroughAir(Vec3 *velocity, const Vec3 origin, float descent, float dt) {
+
+  velocity->z -= PM_GRAVITY * dt;
+
+  const Vec3 wind = Cg_WindAt(origin);
+  *velocity = Vec3_Subtract(*velocity, wind);
+
+  const float drag = PM_GRAVITY * Vec3_Length(*velocity) / (descent * descent);
+  *velocity = Vec3_Add(Vec3_Scale(*velocity, Maxf(0.f, 1.f - drag * dt)), wind);
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_AddPieces(void) {
@@ -246,15 +262,8 @@ void Cg_AddPieces(void) {
     }
 
     if (!piece->landed) {
-      piece->velocity.z -= PM_GRAVITY * dt;
+      Cg_FallThroughAir(&piece->velocity, piece->origin, CG_PIECE_DESCENT, dt);
 
-      // drag that grows as the square of its speed through the air holds it to its descent, and the
-      // air carries it downwind
-      const Vec3 wind = Cg_WindAt(piece->origin);
-      piece->velocity = Vec3_Subtract(piece->velocity, wind);
-
-      const float drag = PM_GRAVITY * Vec3_Length(piece->velocity) / (CG_PIECE_DESCENT * CG_PIECE_DESCENT);
-      piece->velocity = Vec3_Add(Vec3_Scale(piece->velocity, Maxf(0.f, 1.f - drag * dt)), wind);
       piece->spin = Vec3_Scale(piece->spin, Maxf(0.f, 1.f - .15f * dt));
 
       piece->origin = Vec3_Fmaf(piece->origin, dt, piece->velocity);
@@ -337,15 +346,7 @@ void Cg_AddDebris(void) {
     }
 
     if (!d->landed) {
-      d->velocity.z -= PM_GRAVITY * dt;
-
-      // drag that grows as the square of its speed through the air holds it to its descent, and the
-      // air carries it downwind
-      const Vec3 wind = Cg_WindAt(d->e.origin);
-      d->velocity = Vec3_Subtract(d->velocity, wind);
-
-      const float drag = PM_GRAVITY * Vec3_Length(d->velocity) / (CG_DEBRIS_DESCENT * CG_DEBRIS_DESCENT);
-      d->velocity = Vec3_Add(Vec3_Scale(d->velocity, Maxf(0.f, 1.f - drag * dt)), wind);
+      Cg_FallThroughAir(&d->velocity, d->e.origin, CG_DEBRIS_DESCENT, dt);
 
       d->e.angles = Vec3_ClampEuler(Vec3_Fmaf(d->e.angles, dt, d->spin));
 
