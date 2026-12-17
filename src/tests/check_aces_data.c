@@ -1,0 +1,385 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "tests_aces.h"
+
+#include "cg_parts.h"
+
+/**
+ * @file
+ * @brief Aircraft data tests: each aircraft's model, side and aerodrome in the roster, the parts
+ * that its model ships with, and the entity data that tells the other clients how it flies.
+ */
+
+/**
+ * @brief A wing or the tail that is lost is told in the entity data, with the surfaces that it carries,
+ * to every client, and each is read back.
+ */
+START_TEST(check_Aces_BrokenData) {
+
+  const int32_t structures[] = {
+    0,
+    PM_LOST_WING_LEFT,
+    PM_LOST_WING_RIGHT,
+    PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT,
+    PM_LOST_TAIL,
+    PM_LOST_TAIL | PM_LOST_WING_LEFT,
+    PM_LOST_TAIL | PM_LOST_WING_RIGHT | PM_LOST_RUDDER,
+  };
+
+  for (size_t i = 0; i < lengthof(structures); i++) {
+    const PMoveControls controls = { .elevator = .4f, .aileron = -1.f, .rudder = .6f };
+
+    PMoveControls unpacked;
+    float rpm;
+    int32_t lost;
+    Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 1313.f, structures[i]), &unpacked, &rpm, &lost);
+
+    ck_assert_int_eq(lost, Pm_LostWithStructures(structures[i]));
+    ck_assert_float_eq_tol(rpm, 1310.f, .1f);
+
+    // what it carries is lost, and nothing else is
+    ck_assert((lost & PM_LOST_ELEVATOR) == ((structures[i] & PM_LOST_TAIL) ? PM_LOST_ELEVATOR : 0));
+    ck_assert((lost & PM_LOST_AILERONS) == ((structures[i] & (PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT)) ? PM_LOST_AILERONS : 0));
+
+    if (!(lost & PM_LOST_ELEVATOR)) {
+      ck_assert_float_eq_tol(unpacked.elevator, .4f, .01f);
+    }
+    if (!(lost & PM_LOST_AILERONS)) {
+      ck_assert_float_eq_tol(unpacked.aileron, -1.f, .001f);
+    }
+    if (!(lost & PM_LOST_RUDDER)) {
+      ck_assert_float_eq_tol(unpacked.rudder, .6f, .01f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief The controls' deflections, the engine's speed and the surfaces lost survive their entity
+ * data: the deflections to a 123rd, the speed to 10 rpm, up to 2550, and a lost surface as none,
+ * which no full deflection is taken for.
+ */
+START_TEST(check_Aces_AircraftData) {
+
+  const PMoveControls controls = { .elevator = -1.f, .aileron = .5f, .rudder = .3f };
+
+  PMoveControls unpacked;
+  float rpm;
+  int32_t lost;
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 1313.f, 0), &unpacked, &rpm, &lost);
+
+  ck_assert_float_eq_tol(unpacked.elevator, controls.elevator, .005f);
+  ck_assert_float_eq_tol(unpacked.aileron, controls.aileron, .005f);
+  ck_assert_float_eq_tol(unpacked.rudder, controls.rudder, .005f);
+  ck_assert_float_eq_tol(rpm, 1310.f, .1f);
+  ck_assert_int_eq(lost, 0);
+
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&(const PMoveControls) { .elevator = 1.f, .rudder = -1.f }, 99999.f, 0), &unpacked, &rpm, &lost);
+  ck_assert_float_eq_tol(unpacked.elevator, 1.f, .001f);
+  ck_assert_float_eq_tol(unpacked.rudder, -1.f, .001f);
+  ck_assert_float_eq_tol(rpm, 2550.f, .1f);
+  ck_assert_int_eq(lost, 0);
+
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&controls, 1313.f, PM_LOST_ELEVATOR | PM_LOST_RUDDER), &unpacked, &rpm, &lost);
+  ck_assert_int_eq(lost, PM_LOST_ELEVATOR | PM_LOST_RUDDER);
+  ck_assert_float_eq(unpacked.elevator, 0.f);
+  ck_assert_float_eq(unpacked.rudder, 0.f);
+  ck_assert_float_eq_tol(unpacked.aileron, controls.aileron, .005f);
+  ck_assert_float_eq_tol(rpm, 1310.f, .1f);
+} END_TEST
+
+/**
+ * @brief The deflections an aircraft flew, which the other clients draw, are the commanded ones
+ * as the pilot's wounds scale them, the auto-level's when it flies for the pilot, and none for a
+ * wreck.
+ */
+START_TEST(check_Aces_FlownControls) {
+
+  Test_Flight t;
+  Test_Launch(&t, Pm_AircraftIndex("spad-s7"), 40.f, 0.f, 1500.f);
+
+  t.controls.elevator = .5f;
+  t.controls.aileron = -.4f;
+  t.controls.rudder = .8f;
+  Test_Step(&t);
+
+  PMoveControls flown = Pm_FlownControls();
+  ck_assert_float_eq_tol(flown.elevator, .5f, .01f);
+  ck_assert_float_eq_tol(flown.aileron, -.4f, .01f);
+  ck_assert_float_eq_tol(flown.rudder, .8f, .01f);
+
+  // a wounded pilot works half the stick
+  t.stats[STAT_HEALTH] = (int16_t) (PM_PILOT_HEALTH * .5f);
+  Test_Step(&t);
+
+  flown = Pm_FlownControls();
+  ck_assert_float_eq_tol(flown.elevator, .25f, .01f);
+  ck_assert_float_eq_tol(flown.aileron, -.2f, .01f);
+  ck_assert_float_eq_tol(flown.rudder, .4f, .01f);
+
+  // the auto-level flies a banked aircraft's ailerons whatever the stick says
+  t.stats[STAT_HEALTH] = (int16_t) PM_PILOT_HEALTH;
+  t.pm.s.viewAngles.z = 60.f;
+  t.controls = (PMoveControls) { .throttle = 1.f, .rudder = .5f };
+  t.buttons = BUTTON_AUTO_LEVEL;
+  Test_Step(&t);
+
+  flown = Pm_FlownControls();
+  ck_assert_float_lt(flown.aileron, -.1f);
+  ck_assert_float_eq_tol(flown.rudder, 0.f, .001f);
+
+  // a wreck flies none
+  t.pm.s.flags |= PMF_CRASHED;
+  t.controls.elevator = 1.f;
+  Test_Step(&t);
+
+  flown = Pm_FlownControls();
+  ck_assert_float_eq(flown.elevator, 0.f);
+  ck_assert_float_eq(flown.aileron, 0.f);
+  ck_assert_float_eq(flown.rudder, 0.f);
+
+  // and what is packed is what was flown
+  t.pm.s.flags &= ~PMF_CRASHED;
+  t.buttons = 0;
+  t.controls = (PMoveControls) { .throttle = 1.f, .elevator = -1.f };
+  Test_Step(&t);
+  flown = Pm_FlownControls();
+
+  PMoveControls unpacked;
+  float rpm;
+  int32_t lost;
+  Pm_UnpackAircraftData(Pm_PackAircraftData(&flown, 0.f, 0), &unpacked, &rpm, &lost);
+  ck_assert_float_eq_tol(unpacked.elevator, -1.f, .01f);
+} END_TEST
+
+/**
+ * @brief Every aircraft's parts, in its model's aircraft.json, read; each structure is given, at most
+ * once, with its model, and every part with a model has it as a file, where the models are present.
+ */
+START_TEST(check_Aces_ShippedParts) {
+
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const char *directory = Pm_AircraftModel(Pm_Aircraft(i));
+
+    PMoveReader reader = { 0 };
+    Dictionary *root = Pm_ReadFile(&reader, &files, va("models/aircraft/%s/aircraft.json", directory));
+    ck_assert_msg(root != NULL, "%s", reader.error);
+
+    CGameParts parts;
+    ck_assert_msg(Cg_ReadParts(&reader, root, &parts), "%s", reader.error);
+    release(root);
+
+    // the models are checked where they are present, which in CI they are not
+    const bool models = Fs_Exists(va("models/aircraft/%s/%s.obj", directory, directory));
+
+    int32_t structures = 0;
+    for (int32_t j = 0; j < parts.numParts; j++) {
+      structures += parts.parts[j].structure != CG_BREAK_NONE;
+
+      if (*parts.parts[j].model && models) {
+        const char *path = va("models/aircraft/%s/%s", directory, parts.parts[j].model);
+        ck_assert_msg(Fs_Exists(path), "%s", path);
+      }
+    }
+
+    ck_assert_msg(structures == 3, "%s has %d structures", directory, structures);
+  }
+} END_TEST
+
+/**
+ * @brief Each aircraft's parts, in its model's aircraft.json, read, and every model in them is there,
+ * where the models are present.
+ */
+START_TEST(check_Aces_PartsData) {
+
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+
+    // an aircraft that shares another's model, as the D.VIIF the D.VII's, has its parts too
+    const char *name = Pm_AircraftModel(Pm_Aircraft(i));
+
+    PMoveReader reader = { 0 };
+    Dictionary *root = Pm_ReadFile(&reader, &files, va("models/aircraft/%s/aircraft.json", name));
+    ck_assert_msg(root != NULL, "%s", reader.error);
+
+    CGameParts parts;
+    ck_assert_msg(Cg_ReadParts(&reader, root, &parts), "%s", reader.error);
+    release(root);
+
+    ck_assert_int_ge(parts.numParts, 3);
+
+    // the models are checked where they are present, which in CI they are not
+    const bool models = Fs_Exists(va("models/aircraft/%s/%s.obj", name, name));
+
+    // every aircraft rolls on at least a pair of wheels
+    int32_t numWheels = 0;
+
+    for (int32_t j = 0; j < parts.numParts; j++) {
+      const CGamePart *part = &parts.parts[j];
+
+      if (*part->model && models) {
+        const char *model = va("models/aircraft/%s/%s", name, part->model);
+        ck_assert_msg(Fs_Exists(model), "%s", model);
+      }
+
+      ck_assert_int_lt(part->parent, j);
+
+      // the wheels: of the size of a tyre, on an axle that is level, or nearly, and have a model
+      if (part->wheels) {
+        ck_assert_msg(*part->model, "%s's %s has no model", name, part->name);
+        ck_assert_msg(part->radius >= .25f && part->radius <= .5f, "%s's %s has a radius of %g", name, part->name, part->radius);
+        ck_assert_msg(part->axis.y > .99f, "%s's %s has an axle of %g, %g, %g", name, part->name, part->axis.x, part->axis.y, part->axis.z);
+        ck_assert_msg(part->pivot.z < 0.f && part->pivot.x > 0.f, "%s's %s has its axle at %g, %g, %g", name, part->name,
+                      part->pivot.x, part->pivot.y, part->pivot.z);
+
+        // and a model that is not empty: its faces are most of its lines
+        if (!models) {
+          numWheels++;
+          continue;
+        }
+
+        void *buffer;
+        const int64_t length = Fs_Load(va("models/aircraft/%s/%s", name, part->model), &buffer);
+        ck_assert(length > 0);
+        int32_t numFaces = 0;
+        for (const char *line = buffer; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+          numFaces += line[0] == 'f' && line[1] == ' ';
+        }
+        Fs_Free(buffer);
+        ck_assert_msg(numFaces >= 100, "%s's %s has %d faces", name, part->name, numFaces);
+
+        numWheels++;
+        continue;
+      }
+
+      // a structure, the wings of a side or the tail, turns nothing: it has a model, and the size and
+      // the height it lies at when it separates
+      if (part->structure != CG_BREAK_NONE) {
+        ck_assert_msg(*part->model, "%s's %s has no model", name, part->name);
+        ck_assert_msg(part->radius > 0.f && part->rest >= 0.f, "%s's %s has a radius of %g and a rest of %g", name,
+                      part->name, part->radius, part->rest);
+        continue;
+      }
+
+      ck_assert_float_ge(fabsf(Cg_PartDegrees(part, 1.f)) + fabsf(Cg_PartDegrees(part, -1.f)), 1.f);
+
+      // only the E.III's warping wings stay on when their control is lost; any other part is shed
+      const bool warps = !Str_Compare(name, "fokker-e3") && part->driver == CG_DEFLECTION_AILERON;
+      ck_assert_msg(part->fixed == warps, "%s's %s is %sfixed", name, part->name, part->fixed ? "" : "not ");
+    }
+
+    ck_assert_msg(numWheels >= 1, "%s has no wheels", name);
+  }
+} END_TEST
+
+/**
+ * @brief An aircraft's model directory is its name, unless it names another's, and is never empty.
+ */
+START_TEST(check_Aces_AircraftModel) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    const char *model = Pm_AircraftModel(a);
+
+    ck_assert_ptr_nonnull(model);
+    ck_assert(*model);
+
+    if (!*a->model) {
+      ck_assert_str_eq(model, a->name);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief In team play each side flies its own aircraft, and every aircraft has a side and a title.
+ */
+START_TEST(check_Aces_AircraftAllowed) {
+
+  const int32_t spadS7 = Pm_AircraftIndex("spad-s7"), fokkerDr1 = Pm_AircraftIndex("fokker-dr1");
+  const int32_t gotha = Pm_AircraftIndex("gotha-g5"), handleyPage = Pm_AircraftIndex("handley-page-o400");
+
+  ck_assert(Pm_AircraftAllowed(spadS7, TEAM_RED));
+  ck_assert(!Pm_AircraftAllowed(spadS7, TEAM_BLUE));
+  ck_assert(Pm_AircraftAllowed(fokkerDr1, TEAM_BLUE));
+  ck_assert(!Pm_AircraftAllowed(fokkerDr1, TEAM_RED));
+  ck_assert(Pm_AircraftAllowed(fokkerDr1, TEAM_NONE));
+
+  ck_assert(Pm_AircraftAllowed(gotha, TEAM_BLUE));
+  ck_assert(!Pm_AircraftAllowed(gotha, TEAM_RED));
+  ck_assert(Pm_AircraftAllowed(gotha, TEAM_NONE));
+  ck_assert(Pm_AircraftAllowed(handleyPage, TEAM_RED));
+  ck_assert(!Pm_AircraftAllowed(handleyPage, TEAM_BLUE));
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    ck_assert_msg(*a->title, "%s has no title", a->name);
+    ck_assert_msg(Pm_AircraftAllowed(i, TEAM_RED) != Pm_AircraftAllowed(i, TEAM_BLUE),
+                  "%s flies for neither side, or both", a->name);
+  }
+} END_TEST
+
+/**
+ * @brief An aerodrome keeps the aircraft it names, each by its whole name, or every one, naming none.
+ */
+START_TEST(check_Aces_AircraftKept) {
+
+  const int32_t d7 = Pm_AircraftIndex("fokker-d7"), d7f = Pm_AircraftIndex("fokker-d7f");
+  const int32_t dr1 = Pm_AircraftIndex("fokker-dr1");
+
+  ck_assert(Pm_AircraftKept(NULL, d7));
+  ck_assert(Pm_AircraftKept("", d7));
+
+  ck_assert(Pm_AircraftKept("fokker-d7", d7));
+  ck_assert(!Pm_AircraftKept("fokker-d7", d7f));
+  ck_assert(!Pm_AircraftKept("fokker-d7f", d7));
+  ck_assert(Pm_AircraftKept("fokker-d7f fokker-d7", d7));
+  ck_assert(Pm_AircraftKept("fokker-d7 fokker-d7f", d7f));
+  ck_assert(Pm_AircraftKept("pfalz-d3 fokker-dr1 albatros-d5", dr1));
+  ck_assert(!Pm_AircraftKept("pfalz-d3 albatros-d5", dr1));
+} END_TEST
+
+/**
+ * @see tests_aces.h
+ */
+void Test_AddDataTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_AircraftData);
+  tcase_add_test(tcase, check_Aces_FlownControls);
+  tcase_add_test(tcase, check_Aces_PartsData);
+  tcase_add_test(tcase, check_Aces_AircraftAllowed);
+  tcase_add_test(tcase, check_Aces_AircraftKept);
+  tcase_add_test(tcase, check_Aces_AircraftModel);
+  tcase_add_test(tcase, check_Aces_BrokenData);
+  tcase_add_test(tcase, check_Aces_ShippedParts);
+}

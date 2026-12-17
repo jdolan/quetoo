@@ -1,0 +1,355 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "tests_aces.h"
+
+/**
+ * @file
+ * @brief Gun tests of the aces aircraft: the pilot's guns converge on the nose's line and lead a
+ * target; a gunner's arcs exclude his own aircraft, his lead hits, and he picks his target.
+ */
+
+/**
+ * @brief Each aircraft's guns converge on its nose's line, PM_GUN_CONVERGENCE ahead, whatever its
+ * attitude: a bullet fired from each muzzle along its direction reaches that point.
+ */
+START_TEST(check_Aces_GunsConverge) {
+
+  const Vec3 angles = MakeVec3(-20.f, 75.f, 30.f);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  const Vec3 convergence = Vec3_Scale(forward, PM_GUN_CONVERGENCE);
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    for (int32_t j = 0; j < a->numGuns; j++) {
+      const Vec3 g = a->guns[j];
+      const Vec3 muzzle = Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, g.x), -g.y, right), g.z, up);
+
+      const Vec3 dir = Pm_GunDirection(a, j, forward, right, up);
+      ck_assert_float_eq_tol(Vec3_Length(dir), 1.f, 1e-5f);
+
+      const Vec3 reached = Vec3_Fmaf(muzzle, Vec3_Distance(muzzle, convergence), dir);
+      ck_assert_float_lt(Vec3_Distance(reached, convergence), .01f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief A bullet fired along Pm_GunLead from a moving aircraft, flown with the bullets' own drag and
+ * gravity, passes within half a metre of a target holding its velocity: crossing, closing, climbing
+ * away and far off.
+ */
+START_TEST(check_Aces_GunLead) {
+
+  const struct {
+    const char *name;
+    Vec3 target, targetVelocity;
+  } cases[] = {
+    { "crossing at 200 m", { { 200.f, 0.f, 1000.f } }, { { 0.f, -45.f, 0.f } } },
+    { "closing head on at 300 m", { { 300.f, 20.f, 1010.f } }, { { -50.f, 0.f, 0.f } } },
+    { "climbing away at 150 m", { { 150.f, -30.f, 1020.f } }, { { 40.f, 10.f, 8.f } } },
+    { "crossing at 400 m", { { 400.f, 50.f, 980.f } }, { { 5.f, 50.f, -5.f } } },
+  };
+
+  const Vec3 origin = MakeVec3(0.f, 0.f, 1000.f), velocity = MakeVec3(45.f, 0.f, 0.f);
+
+  for (size_t i = 0; i < lengthof(cases); i++) {
+    const Vec3 guns = Pm_GunLead(origin, velocity, cases[i].target, cases[i].targetVelocity);
+
+    Vec3 bullet = origin, speed = Vec3_Fmaf(velocity, PM_BULLET_SPEED, guns), target = cases[i].target;
+    float nearest = FLT_MAX;
+    for (int32_t j = 0; j < PM_BULLET_LIFE / 2; j++) {
+      Pm_ProjectileMove(&bullet, &speed, PM_BULLET_DRAG, .002f);
+      target = Vec3_Fmaf(target, .002f, cases[i].targetVelocity);
+      nearest = Minf(nearest, Vec3_Distance(bullet, target));
+    }
+
+    printf("lead, %s: passes %.2f m from the target\n", cases[i].name, nearest);
+    ck_assert_float_lt(nearest, .5f);
+  }
+} END_TEST
+
+/**
+ * @brief The interval of the ray from `origin` along the unit `dir` that lies in the box.
+ * @return True if the ray meets the box at all, in front of its origin.
+ */
+static bool Test_RayInterval(const Vec3 origin, const Vec3 dir, const Box3 box, float *enter, float *leave) {
+
+  float t0 = 0.f, t1 = FLT_MAX;
+
+  for (int32_t i = 0; i < 3; i++) {
+    if (fabsf(dir.xyz[i]) < 1e-6f) {
+      if (origin.xyz[i] < box.mins.xyz[i] || origin.xyz[i] > box.maxs.xyz[i]) {
+        return false;
+      }
+    } else {
+      float a = (box.mins.xyz[i] - origin.xyz[i]) / dir.xyz[i];
+      float b = (box.maxs.xyz[i] - origin.xyz[i]) / dir.xyz[i];
+      if (a > b) {
+        const float tmp = a; a = b; b = tmp;
+      }
+      t0 = Maxf(t0, a);
+      t1 = Minf(t1, b);
+      if (t0 > t1) {
+        return false;
+      }
+    }
+  }
+
+  *enter = t0;
+  *leave = t1;
+  return true;
+}
+
+/**
+ * @return True if a bullet leaving the mount's muzzle along the direction, in the aircraft's space,
+ * strikes the aircraft's own structure within `reach` metres: a box of its airframe, engines or
+ * control surfaces that it does not start in, or that it starts in and does not leave within
+ * 3 m, as through a wing it can not climb out of; or a propeller's disc.
+ */
+static bool Test_MountStrikesOwn(const PMoveAircraft *a, int32_t mount, const Vec3 dir, float reach) {
+
+  const Vec3 muzzle = a->mounts[mount].gun;
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    const PMoveZone zone = a->hitZones[i];
+    if (zone == PM_ZONE_PILOT || (zone >= PM_ZONE_GUNNER && zone < PM_ZONE_GUNNER + MAX_AIRCRAFT_MOUNTS)) {
+      continue;
+    }
+
+    float enter, leave;
+    if (!Test_RayInterval(muzzle, dir, a->hitBoxes[i], &enter, &leave)) {
+      continue;
+    }
+
+    if (enter > 0.f ? enter < reach : leave > 3.f) {
+      return true;
+    }
+  }
+
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    const PMovePropeller *p = &a->propellers[i];
+    if (fabsf(dir.x) < 1e-6f) {
+      continue;
+    }
+
+    const float t = (p->hub.x - muzzle.x) / dir.x;
+    if (t > 0.f && t < reach) {
+      const float dy = muzzle.y + t * dir.y - p->hub.y, dz = muzzle.z + t * dir.z - p->hub.z;
+      if (sqrtf(dy * dy + dz * dz) < p->radius + .1f) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @return The direction, in the aircraft's space, at the bearing to the left, and the elevation.
+ */
+static Vec3 Test_MountDirection(float bearing, float elevation) {
+  const float b = Radians(bearing), e = Radians(elevation);
+  return MakeVec3(cosf(e) * cosf(b), cosf(e) * sinf(b), sinf(e));
+}
+
+/**
+ * @brief Every flexible gun's arcs exclude its own aircraft: a bullet fired anywhere within them, to
+ * either side, at every 2.5 degrees of bearing and elevation and as far as 60 m, strikes none of
+ * its airframe, its engines, its surfaces, or the discs of its propellers. A gunner is a part of the
+ * aircraft that bullets strike, in a box about his gun, and each mount has a zone of its own.
+ */
+START_TEST(check_Aces_MountArcs) {
+
+  int32_t mounts = 0, rays = 0;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    int32_t gunners = 0;
+    for (int32_t j = 0; j < a->numHitBoxes; j++) {
+      if (a->hitZones[j] >= PM_ZONE_GUNNER) {
+        const int32_t mount = a->hitZones[j] - PM_ZONE_GUNNER;
+        ck_assert_msg(mount < a->numMounts, "%s: a gunner for a mount it has not", a->name);
+        ck_assert_msg(Box3_ContainsPoint(a->hitBoxes[j], a->mounts[mount].gun), "%s: gun %d outside its gunner", a->name, mount);
+        gunners++;
+      }
+    }
+    ck_assert_msg(gunners == a->numMounts, "%s: %d gunners for %d mounts", a->name, gunners, a->numMounts);
+
+    for (int32_t m = 0; m < a->numMounts; m++) {
+      const PMoveMount *mount = &a->mounts[m];
+      mounts++;
+
+      ck_assert_float_ge(mount->bearingMin, 0.f);
+      ck_assert_float_le(mount->bearingMax, 180.f);
+      ck_assert_float_lt(mount->bearingMin, mount->bearingMax);
+      ck_assert_float_lt(mount->elevationMin, mount->elevationMax);
+
+      for (float bearing = mount->bearingMin; bearing <= mount->bearingMax; bearing += 2.5f) {
+        for (float elevation = mount->elevationMin; elevation <= mount->elevationMax; elevation += 2.5f) {
+          for (float side = -1.f; side <= 1.f; side += 2.f) {
+            const Vec3 dir = Test_MountDirection(side * bearing, elevation);
+
+            ck_assert_msg(Pm_MountBears(a, m, dir), "%s mount %d does not bear on its own arc", a->name, m);
+            ck_assert_msg(!Test_MountStrikesOwn(a, m, dir, 60.f), "%s mount %d strikes its own aircraft at bearing %.1f, elevation %.1f",
+                          a->name, m, side * bearing, elevation);
+            rays++;
+          }
+        }
+      }
+
+      // and does not bear on the aircraft's own nose line, or tail, beyond its arcs
+      if (mount->bearingMax < 170.f) {
+        ck_assert(!Pm_MountBears(a, m, Test_MountDirection(mount->bearingMax + 5.f, mount->elevationMin)));
+      }
+      ck_assert(!Pm_MountBears(a, m, Test_MountDirection(mount->bearingMin, mount->elevationMax + 5.f)));
+    }
+  }
+
+  printf("arcs: %d mounts, %d rays, none strikes its own aircraft\n", mounts, rays);
+  ck_assert_int_eq(mounts, 8);
+} END_TEST
+
+/**
+ * @brief A gunner's burst, aimed along Pm_GunLead from his mount on an aircraft flying at 40 m/s, hits
+ * an aircraft holding a straight course: at the centre of each mount's arcs, 150, 300 and 400 m
+ * off, crossing and closing. The bullet is flown with its drag and gravity, and passes within a
+ * metre of the target's centre.
+ */
+START_TEST(check_Aces_GunnerLead) {
+
+  const Vec3 velocity = MakeVec3(40.f, 0.f, 0.f);
+  float worst = 0.f;
+  int32_t shots = 0;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    for (int32_t m = 0; m < a->numMounts; m++) {
+      const PMoveMount *mount = &a->mounts[m];
+
+      const Vec3 centre = Test_MountDirection(.5f * (mount->bearingMin + mount->bearingMax),
+                                              .5f * (mount->elevationMin + mount->elevationMax));
+
+      const float ranges[] = { 150.f, 300.f, 400.f };
+      const Vec3 courses[] = {
+        { { 45.f, -35.f, 0.f } },
+        { { 30.f, 40.f, 6.f } },
+        { { -50.f, 10.f, -4.f } },
+      };
+
+      for (size_t r = 0; r < lengthof(ranges); r++) {
+        for (size_t c = 0; c < lengthof(courses); c++) {
+
+          // the aircraft's axes are the world's, nose along x and left along y
+          const Vec3 origin = MakeVec3(0.f, 0.f, 1000.f);
+          const Vec3 muzzle = Vec3_Add(origin, mount->gun);
+          const Vec3 target = Vec3_Fmaf(muzzle, ranges[r], centre);
+
+          const Vec3 dir = Pm_GunLead(muzzle, velocity, target, courses[c]);
+
+          Vec3 bullet = muzzle, speed = Vec3_Fmaf(velocity, PM_BULLET_SPEED, dir), where = target;
+          float nearest = FLT_MAX;
+          for (int32_t t = 0; t < PM_BULLET_LIFE / 2; t++) {
+            Pm_ProjectileMove(&bullet, &speed, PM_BULLET_DRAG, .002f);
+            where = Vec3_Fmaf(where, .002f, courses[c]);
+            nearest = Minf(nearest, Vec3_Distance(bullet, where));
+          }
+
+          ck_assert_msg(nearest < 1.f, "%s mount %d, %.0f m, course %zu: passes %.2f m", a->name, m, ranges[r], c, nearest);
+          worst = Maxf(worst, nearest);
+          shots++;
+        }
+      }
+    }
+  }
+
+  printf("gunner lead: %d shots, the worst passes %.2f m from the target\n", shots, worst);
+  ck_assert_int_gt(shots, 0);
+} END_TEST
+
+/**
+ * @brief A gunner picks the nearest aircraft that his gun bears on, in range: not one out of his arcs
+ * however near, not one beyond the range, and none if there is none. Beyond the nearest, he picks
+ * the next when it is gone.
+ */
+START_TEST(check_Aces_MountChoose) {
+
+  const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex("gotha-g5"));
+  ck_assert_int_eq(a->numMounts, 2);
+
+  // the rear gunner's
+  const PMoveMount *rear = &a->mounts[1];
+  const float bearing = .5f * (rear->bearingMin + rear->bearingMax);
+  const float elevation = .5f * (rear->elevationMin + rear->elevationMax);
+
+  Vec3 positions[5];
+  positions[0] = Vec3_Fmaf(rear->gun, 250.f, Test_MountDirection(bearing, elevation));
+  positions[1] = Vec3_Fmaf(rear->gun, 120.f, Test_MountDirection(-bearing, elevation));
+  positions[2] = Vec3_Fmaf(rear->gun, 40.f, Test_MountDirection(0.f, 0.f));
+  positions[3] = Vec3_Fmaf(rear->gun, 60.f, Test_MountDirection(180.f, 0.f));
+  positions[4] = Vec3_Fmaf(rear->gun, 700.f, Test_MountDirection(bearing, elevation));
+
+  // the nearest he bears on is the second, though the third and fourth are nearer: the third is on
+  // his nose, and the fourth is in his tail's shadow
+  ck_assert_int_eq(Pm_MountChoose(a, 1, positions, 5, PM_GUNNER_RANGE), 1);
+
+  // with the second gone, the first, and beyond it only one out of range
+  positions[1] = positions[0];
+  positions[0] = positions[4];
+  ck_assert_int_eq(Pm_MountChoose(a, 1, positions, 5, PM_GUNNER_RANGE), 1);
+  ck_assert_int_eq(Pm_MountChoose(a, 1, positions, 1, PM_GUNNER_RANGE), -1);
+
+  // the nose gunner has the third, which is nearly on his nose, and not those astern
+  ck_assert_int_eq(Pm_MountChoose(a, 0, positions, 5, PM_GUNNER_RANGE), 2);
+  positions[2] = Vec3_Fmaf(a->mounts[0].gun, 5.f, Test_MountDirection(0.f, 0.f));
+  ck_assert_int_eq(Pm_MountChoose(a, 0, positions, 5, PM_GUNNER_RANGE), -1);
+
+  // and none, or a mount that does not exist, picks nothing
+  ck_assert_int_eq(Pm_MountChoose(a, 0, positions, 0, PM_GUNNER_RANGE), -1);
+  ck_assert_int_eq(Pm_MountChoose(a, 2, positions, 5, PM_GUNNER_RANGE), -1);
+
+  // a better gunner reacts sooner and spreads his burst less
+  ck_assert_float_lt(Pm_GunnerSpread(1.f), Pm_GunnerSpread(.5f));
+  ck_assert_float_lt(Pm_GunnerSpread(.5f), Pm_GunnerSpread(0.f));
+  ck_assert_uint_lt(Pm_GunnerReaction(1.f), Pm_GunnerReaction(0.f));
+
+  printf("gunner: skill 0, 0.5, 1 spreads %.1f, %.1f, %.1f degrees and reacts in %u, %u, %u ms\n",
+         Degrees(Pm_GunnerSpread(0.f)), Degrees(Pm_GunnerSpread(.5f)), Degrees(Pm_GunnerSpread(1.f)),
+         Pm_GunnerReaction(0.f), Pm_GunnerReaction(.5f), Pm_GunnerReaction(1.f));
+} END_TEST
+
+/**
+ * @see tests_aces.h
+ */
+void Test_AddGunTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_GunsConverge);
+  tcase_add_test(tcase, check_Aces_GunLead);
+  tcase_add_test(tcase, check_Aces_MountArcs);
+  tcase_add_test(tcase, check_Aces_GunnerLead);
+  tcase_add_test(tcase, check_Aces_MountChoose);
+}

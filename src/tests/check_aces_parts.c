@@ -1,0 +1,807 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "tests_aces.h"
+
+#include <Objectively/Data.h>
+#include <Objectively/JSONContext.h>
+
+#include "cg_parts.h"
+
+/**
+ * @file
+ * @brief Parts tests of the aces aircraft: the control surfaces, wheels and structures that an
+ * aircraft.json gives, read and posed as the client game draws them; and the windsock's physics.
+ */
+
+/**
+ * @return Where a point of the windsock's segment, in its model's coordinates, is as the sock is posed,
+ * in the coordinates of its frame, which points along x.
+ */
+static Vec3 Test_WindsockPoint(const CGameWindsock *sock, int32_t segment, const Vec3 point) {
+
+  Vec3 axes[3], translation;
+  Cg_WindsockFrame(sock, segment, axes, &translation);
+
+  return Vec3_Add(translation, Vec3_Add(Vec3_Add(Vec3_Scale(axes[0], point.x), Vec3_Scale(axes[1], point.y)),
+                                        Vec3_Scale(axes[2], point.z)));
+}
+
+/**
+ * @return The windsock's tail, the middle of its last segment's end, as the sock is posed.
+ */
+static Vec3 Test_WindsockTail(const CGameWindsock *sock) {
+  return Test_WindsockPoint(sock, CG_WINDSOCK_SEGMENTS - 1, MakeVec3(CG_WINDSOCK_TAIL, 0.f, CG_WINDSOCK_HEIGHT));
+}
+
+/**
+ * @brief Moves the windsock through a steady wind, in steps of a frame, for the seconds.
+ */
+static void Test_WindsockBlow(CGameWindsock *sock, const Vec3 wind, float seconds) {
+  for (float t = 0.f; t < seconds; t += 1.f / 60.f) {
+    Cg_WindsockUpdate(sock, wind, 1.f / 60.f);
+  }
+}
+
+/**
+ * @return A wind of the speed, in metres per second, that blows toward the yaw, in degrees.
+ */
+static Vec3 Test_Wind(float speed, float yaw) {
+  return MakeVec3(speed * cosf(Radians(yaw)), speed * sinf(Radians(yaw)), 0.f);
+}
+
+/**
+ * @brief The windsock's joints, in a steady wind: in calm air each hangs limp, and together they hang the
+ * tail down; as the wind rises they fill one after another, the mouth's first, never falling back as it
+ * rises, and each is straight at its own speed, the last at 15 knots.
+ */
+START_TEST(check_Aces_WindsockFills) {
+
+  float limp = 0.f;
+  for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+    ck_assert(Cg_WindsockDroop(j, 0.f) > 0.f);
+    limp += Cg_WindsockDroop(j, 0.f);
+  }
+  ck_assert(limp > 90.f);
+
+  for (float speed = 0.f; speed < 14.f; speed += .05f) {
+    for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+      const float droop = Cg_WindsockDroop(j, speed);
+      ck_assert(droop <= Cg_WindsockDroop(j, speed - .05f) + 1e-4f);
+      ck_assert(droop >= 0.f && droop <= Cg_WindsockDroop(j, 0.f));
+
+      // the joints fill in order: none is fuller than the one before it
+      if (j > 0) {
+        const float filled = 1.f - droop / Cg_WindsockDroop(j, 0.f);
+        const float before = 1.f - Cg_WindsockDroop(j - 1, speed) / Cg_WindsockDroop(j - 1, 0.f);
+        ck_assert(filled <= before + 1e-4f);
+      }
+    }
+  }
+
+  // each straight at 5, 7.5, 10, 12.5 and 15 knots
+  for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+    const float knots = 5.f + 2.5f * j;
+    ck_assert_float_eq_tol(Cg_WindsockDroop(j, knots * .5144f + .01f), 0.f, 1e-4f);
+    ck_assert(Cg_WindsockDroop(j, knots * .5144f - .5f) > 0.f);
+  }
+  ck_assert_float_eq_tol(Cg_WindsockDroop(CG_WINDSOCK_JOINTS - 1, CG_WINDSOCK_FULL), 0.f, 1e-4f);
+
+  // in a light air the mouth's joint has risen, and the tail's three still hang
+  ck_assert(Cg_WindsockDroop(0, 2.f) < .5f * Cg_WindsockDroop(0, 0.f));
+  for (int32_t j = 2; j < CG_WINDSOCK_JOINTS; j++) {
+    ck_assert_float_eq(Cg_WindsockDroop(j, 2.f), Cg_WindsockDroop(j, 0.f));
+  }
+
+} END_TEST
+
+/**
+ * @brief A windsock in calm air hangs limp from its frame, its tail below it, and nothing moves it; its
+ * segments stay joined at their hinges however it hangs; in a full wind it stands straight out.
+ */
+START_TEST(check_Aces_WindsockHangs) {
+
+  CGameWindsock sock;
+  Cg_WindsockInit(&sock, Vec3_Zero(), 30.f, 1.f);
+
+  ck_assert_float_eq(sock.yaw, 30.f);
+
+  const Vec3 tail = Test_WindsockTail(&sock);
+  ck_assert(tail.z < CG_WINDSOCK_HEIGHT - 2.f);
+  ck_assert(tail.x < 2.5f);
+
+  // the mouth is held by the frame, and does not move
+  Vec3 axes[3], translation;
+  Cg_WindsockFrame(&sock, 0, axes, &translation);
+  ck_assert(Vec3_Equal(translation, Vec3_Zero()));
+  ck_assert(Vec3_Equal(axes[0], MakeVec3(1.f, 0.f, 0.f)));
+
+  // nothing moves it in a calm
+  Test_WindsockBlow(&sock, Vec3_Zero(), 10.f);
+  ck_assert_float_eq(sock.yaw, 30.f);
+  ck_assert(Vec3_Distance(Test_WindsockTail(&sock), tail) < 1e-4f);
+
+  // each segment's hinge is where the segment before it leaves it, as it hangs and as it fills
+  const float hinges[CG_WINDSOCK_JOINTS][2] = CG_WINDSOCK_HINGES;
+  for (float speed = 0.f; speed <= 12.f; speed += 3.f) {
+    Cg_WindsockInit(&sock, Test_Wind(speed, 0.f), 0.f, 2.f);
+    Test_WindsockBlow(&sock, Test_Wind(speed, 0.f), 1.3f);
+    for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+      const Vec3 hinge = MakeVec3(hinges[j][0], 0.f, hinges[j][1]);
+      ck_assert(Vec3_Distance(Test_WindsockPoint(&sock, j, hinge), Test_WindsockPoint(&sock, j + 1, hinge)) < 1e-4f);
+    }
+  }
+
+  // in a full wind it stands straight out, its tail as high as its mouth, the flutter aside
+  Cg_WindsockInit(&sock, Test_Wind(9.f, 0.f), 0.f, 0.f);
+  Test_WindsockBlow(&sock, Test_Wind(9.f, 0.f), 5.f);
+  ck_assert_float_eq_tol(Test_WindsockTail(&sock).z, CG_WINDSOCK_HEIGHT, .02f);
+  ck_assert(Test_WindsockTail(&sock).x > CG_WINDSOCK_TAIL - .05f);
+
+} END_TEST
+
+/**
+ * @brief A windsock turns downwind, whichever way the wind comes from, even from straight behind it,
+ * and swings a little past and settles, as fabric does, not as a needle; and the joints follow the air
+ * in the sock, filling within a second or two, not at once, and fall back as it goes.
+ */
+START_TEST(check_Aces_WindsockTurns) {
+
+  CGameWindsock sock;
+  Cg_WindsockInit(&sock, Test_Wind(6.f, 0.f), 0.f, 0.f);
+
+  // a wind from abeam: it turns, not at once, and swings past before it settles
+  float most = 0.f;
+  for (int32_t i = 0; i < 60 * 20; i++) {
+    Cg_WindsockUpdate(&sock, Test_Wind(6.f, 90.f), 1.f / 60.f);
+    most = Maxf(most, sock.yaw);
+    if (i == 11) {
+      ck_assert(sock.yaw > 1.f && sock.yaw < 30.f);
+    }
+  }
+  ck_assert(most > 91.f && most < 110.f);
+  ck_assert_float_eq_tol(sock.yaw, 90.f, 1.f);
+
+  // from straight behind it: it does not balance there, but comes round, across the wrap
+  Test_WindsockBlow(&sock, Test_Wind(6.f, -90.f), 20.f);
+  ck_assert_float_eq_tol(sock.yaw, -90.f, 1.f);
+  Test_WindsockBlow(&sock, Test_Wind(6.f, 170.f), 20.f);
+  ck_assert(fabsf(sock.yaw - 170.f) < 1.f || fabsf(sock.yaw + 190.f) < 1.f);
+
+  // a breeze turns it more slowly than a gale
+  CGameWindsock breeze, gale;
+  Cg_WindsockInit(&breeze, Test_Wind(2.f, 0.f), 0.f, 0.f);
+  Cg_WindsockInit(&gale, Test_Wind(9.f, 0.f), 0.f, 0.f);
+  Test_WindsockBlow(&breeze, Test_Wind(2.f, 60.f), .5f);
+  Test_WindsockBlow(&gale, Test_Wind(9.f, 60.f), .5f);
+  ck_assert(breeze.yaw < gale.yaw);
+
+  // a calm sock that a full wind strikes: it rises over a second or two, and falls back as the wind dies
+  Cg_WindsockInit(&sock, Vec3_Zero(), 0.f, 0.f);
+  Test_WindsockBlow(&sock, Test_Wind(8.f, 0.f), .1f);
+  ck_assert(sock.droop[0] > .6f * Cg_WindsockDroop(0, 0.f));
+  ck_assert(Test_WindsockTail(&sock).z < CG_WINDSOCK_HEIGHT - 1.f);
+  Test_WindsockBlow(&sock, Test_Wind(8.f, 0.f), 8.f);
+  for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+    ck_assert(sock.droop[j] < 1.f);
+  }
+  Test_WindsockBlow(&sock, Vec3_Zero(), .25f);
+  ck_assert(sock.droop[CG_WINDSOCK_JOINTS - 1] < .5f * Cg_WindsockDroop(CG_WINDSOCK_JOINTS - 1, 0.f));
+  Test_WindsockBlow(&sock, Vec3_Zero(), 10.f);
+  for (int32_t j = 0; j < CG_WINDSOCK_JOINTS; j++) {
+    ck_assert_float_eq_tol(sock.droop[j], Cg_WindsockDroop(j, 0.f), .5f);
+  }
+
+  // in a moderate wind the mouth's joints are filled and the tail's still droops
+  Cg_WindsockInit(&sock, Test_Wind(5.f, 0.f), 0.f, 0.f);
+  Test_WindsockBlow(&sock, Test_Wind(5.f, 0.f), 5.f);
+  ck_assert(sock.droop[0] < 1.f && sock.droop[1] < 1.f);
+  ck_assert(sock.droop[CG_WINDSOCK_JOINTS - 1] > .5f * Cg_WindsockDroop(CG_WINDSOCK_JOINTS - 1, 0.f));
+
+  // gusts: it fills and empties with them
+  float low = 90.f, high = 0.f;
+  for (float t = 0.f; t < 30.f; t += 1.f / 60.f) {
+    const float speed = 5.f + 2.f * sinf(2.f * (float) M_PI * t / 7.f);
+    Cg_WindsockUpdate(&sock, Test_Wind(speed, 0.f), 1.f / 60.f);
+    if (t > 10.f) {
+      low = Minf(low, sock.droop[3]);
+      high = Maxf(high, sock.droop[3]);
+    }
+  }
+  ck_assert(high - low > 3.f);
+
+  // a long hitch is flown through for no more than half a second
+  CGameWindsock hitch, half;
+  Cg_WindsockInit(&hitch, Vec3_Zero(), 0.f, 0.f);
+  Cg_WindsockInit(&half, Vec3_Zero(), 0.f, 0.f);
+  Cg_WindsockUpdate(&hitch, Test_Wind(8.f, 90.f), 30.f);
+  Cg_WindsockUpdate(&half, Test_Wind(8.f, 90.f), .5f);
+  ck_assert(memcmp(&hitch, &half, sizeof(hitch)) == 0);
+  ck_assert(hitch.droop[CG_WINDSOCK_JOINTS - 1] > 1.f);
+
+} END_TEST
+
+/**
+ * @brief Reads parts from JSON text, as the client game reads them from a model's aircraft.json.
+ */
+static bool Test_ReadParts(const char *text, CGameParts *parts, char *error, size_t size) {
+
+  JSONContext *context = $(alloc(JSONContext), init);
+  Data *data = $$(Data, dataWithConstMemory, (ident) text, strlen(text));
+
+  PMoveReader reader = { .path = "test" };
+  bool read = false;
+
+  ident root = $(context, objectFromData, data, 0);
+  if (root && $((Object *) root, isKindOfClass, _Dictionary())) {
+    read = Cg_ReadParts(&reader, root, parts);
+  } else if (root) {
+    Pm_ReadError(&reader, "must hold an object");
+  } else {
+    const Error *e = $(context->errors, firstObject);
+    Pm_ReadError(&reader, "%s", e->message->chars);
+  }
+
+  snprintf(error, size, "%s", reader.error);
+
+  release(root);
+  release(data);
+  release(context);
+
+  return read;
+}
+
+/**
+ * @brief The SPAD's parts, and a part nested in another, as an aircraft.json has them.
+ */
+static const char *Test_PartsConfig =
+  "{ \"parts\": [\n"
+  "  { \"name\": \"rudder\", \"model\": \"rudder.obj\", \"driver\": \"rudder\", \"pivot\": [-2.4206, 0, 0.6311],\n"
+  "    \"axis\": [0, 0, 1], \"travel\": [[-1, -15], [1, 15]] },\n"
+  "  { \"name\": \"elevator\", \"model\": \"elevator.obj\", \"driver\": \"elevator\", \"pivot\": [-2.3156, 0, 0.5031],\n"
+  "    \"axis\": [0, 1, 0], \"travel\": [[-1, -15], [1, 15]] },\n"
+  "  { \"name\": \"aileron-left\", \"model\": \"aileron-left.obj\", \"driver\": \"aileron\", \"pivot\": [1.3044, 2.965, 0.9091],\n"
+  "    \"axis\": [0, 1, 0], \"travel\": [[-0.75, 15], [0, 0], [0.75, -15]] },\n"
+  "  { \"name\": \"aileron-right\", \"model\": \"aileron-right.obj\", \"driver\": \"aileron\", \"pivot\": [1.3044, -2.965, 0.9091],\n"
+  "    \"axis\": [0, 1, 0], \"travel\": [[-0.75, -15], [0, 0], [0.75, 15]] },\n"
+  "  // a part that only turns the part nested in it\n"
+  "  { \"name\": \"warp\", \"driver\": \"aileron\", \"pivot\": [0, 0, 0], \"axis\": [1, 0, 0], \"travel\": [[-1, -1], [1, 1]],\n"
+  "    \"parts\": [\n"
+  "      { \"name\": \"warp-tip\", \"model\": \"warp-tip.obj\", \"driver\": \"aileron\", \"pivot\": [0, 3, 0], \"axis\": [0, 0, 2],\n"
+  "        \"travel\": [[-1, -2], [1, 2]] }\n"
+  "    ] },\n"
+  "  // the wheels, which no control turns, and a pair that is canted, as acwheels.py writes them\n"
+  "  { \"name\": \"wheels\", \"model\": \"wheels.obj\", \"driver\": \"wheels\", \"pivot\": [1.97, 0, -1.125],\n"
+  "    \"axis\": [0, 1, 0], \"radius\": 0.3544 },\n"
+  "  { \"name\": \"wheels-2\", \"model\": \"wheels-2.obj\", \"driver\": \"wheels\", \"pivot\": [2.5, 1, -1],\n"
+  "    \"axis\": [0, 0.99863, -0.0523], \"radius\": 0.32 }\n"
+  "] }\n";
+
+/**
+ * @brief One part, `{ "parts": [ { ... } ] }`, for the cases that are refused.
+ */
+#define Test_Part(fields) "{ \"parts\": [ { " fields " } ] }"
+#define Test_Rudder "\"name\": \"a\", \"driver\": \"rudder\", \"pivot\": [0, 0, 0], \"axis\": [0, 0, 1]"
+#define Test_Wheels "\"name\": \"a\", \"driver\": \"wheels\", \"pivot\": [0, 0, 0]"
+
+/**
+ * @return Where the part's model's point is in the world, for an entity at the origin and angles.
+ */
+static Vec3 Test_PartPoint(const Vec3 point, const Vec3 origin, const Vec3 angles) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  return Vec3_Add(origin, Vec3_Add(Vec3_Add(Vec3_Scale(forward, point.x), Vec3_Scale(right, -point.y)), Vec3_Scale(up, point.z)));
+}
+
+/**
+ * @brief Parts give each one's model, driver, hinge and travel, and a part nests in another.
+ * Anything else is refused, and says where.
+ */
+START_TEST(check_Aces_PartsConfig) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
+  ck_assert_int_eq(parts.numParts, 8);
+
+  const CGamePart *elevator = &parts.parts[1];
+  ck_assert_str_eq(elevator->name, "elevator");
+  ck_assert_str_eq(elevator->model, "elevator.obj");
+  ck_assert_int_eq(elevator->driver, CG_DEFLECTION_ELEVATOR);
+  ck_assert_float_eq_tol(elevator->pivot.x, -2.3156f, 1e-5f);
+  ck_assert_float_eq_tol(elevator->pivot.z, .5031f, 1e-5f);
+  ck_assert_float_eq_tol(elevator->axis.y, 1.f, 1e-5f);
+  ck_assert_int_eq(elevator->parent, -1);
+
+  ck_assert_int_eq(parts.parts[3].driver, CG_DEFLECTION_AILERON);
+  ck_assert_int_eq(parts.parts[3].numTable, 3);
+
+  ck_assert_str_eq(parts.parts[4].model, "");
+  ck_assert_int_eq(parts.parts[5].parent, 4);
+  ck_assert_float_eq_tol(parts.parts[5].axis.z, 1.f, 1e-5f);                // normalized
+
+  // the wheels have a radius and no table, and an axle that points to the left wing
+  ck_assert(!elevator->wheels);
+  ck_assert(parts.parts[6].wheels);
+  ck_assert_str_eq(parts.parts[6].model, "wheels.obj");
+  ck_assert_int_eq(parts.parts[6].numTable, 0);
+  ck_assert_float_eq_tol(parts.parts[6].radius, .3544f, 1e-5f);
+  ck_assert_float_eq_tol(parts.parts[6].pivot.x, 1.97f, 1e-5f);
+  ck_assert_float_eq_tol(parts.parts[7].axis.y, .99863f, 1e-4f);
+  ck_assert_float_eq_tol(Vec3_Length(parts.parts[7].axis), 1.f, 1e-5f);
+
+  // an empty file has no parts
+  ck_assert(Test_ReadParts("{}", &parts, error, sizeof(error)));
+  ck_assert_int_eq(parts.numParts, 0);
+
+  const char *invalid[] = {
+    Test_Part("\"name\": \"a\", \"driver\": \"flaps\", \"pivot\": [0, 0, 0], \"axis\": [0, 0, 1], \"travel\": [[-1, -1], [1, 1]]"),
+    Test_Part("\"name\": \"a\", \"driver\": \"rudder\", \"pivot\": [0, 0], \"axis\": [0, 0, 1], \"travel\": [[-1, -1], [1, 1]]"),
+    Test_Part("\"name\": \"a\", \"driver\": \"rudder\", \"pivot\": [0, 0, 0], \"axis\": [0, 0, 0], \"travel\": [[-1, -1], [1, 1]]"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1]]"),
+    Test_Part(Test_Rudder ", \"travel\": [[1, -1], [-1, 1]]"),
+    Test_Part(Test_Rudder ", \"travel\": []"),
+    Test_Part(Test_Rudder),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], \"parts\": {}"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], \"color\": \"red\""),
+    "{ \"parts\": [ { \"name\": \"a\" ",
+    ("{ \"parts\": [ { " Test_Rudder ", \"travel\": [[-1, -1], [1, 1]] }, "       // a name twice
+     "{ " Test_Rudder ", \"travel\": [[-1, -1], [1, 1]] } ] }"),
+    "\"part\"",
+    "{ \"parts\": \"a\" }",
+
+    // the wheels: no travel, a radius of metres, and an axle toward the left wing
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0]"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": 0"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": -0.3"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": 30"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": \"big\""),
+    Test_Part(Test_Wheels ", \"axis\": [0, -1, 0], \"radius\": 0.3"),
+    Test_Part(Test_Wheels ", \"axis\": [1, 0, 0], \"radius\": 0.3"),
+    Test_Part(Test_Wheels ", \"axis\": [0, 1, 0], \"radius\": 0.3, \"travel\": [[-1, -1], [1, 1]]"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], \"radius\": 0.3"),
+  };
+
+  for (size_t i = 0; i < lengthof(invalid); i++) {
+    ck_assert_msg(!Test_ReadParts(invalid[i], &parts, error, sizeof(error)), "%s", invalid[i]);
+    ck_assert_msg(strstr(error, "parts") || strstr(error, "line ") || strstr(error, "object"), "%s", error);
+  }
+} END_TEST
+
+/**
+ * @brief The structures, as `acbreak.py` writes them, and the surfaces and wheels that hang on them.
+ */
+static const char *Test_BreakConfig =
+  "{ \"parts\": [\n"
+  "  { \"name\": \"wing-left\", \"model\": \"wing-left.obj\", \"break\": \"left\", \"pivot\": [1, 3, 0.5], \"rest\": 0.6, \"radius\": 3.5,\n"
+  "    \"parts\": [\n"
+  "      { \"name\": \"aileron-left\", \"model\": \"aileron-left.obj\", \"driver\": \"aileron\", \"pivot\": [1.3, 2.9, 0.9],\n"
+  "        \"axis\": [0, 1, 0], \"travel\": [[-1, 15], [1, -15]] },\n"
+  "      { \"name\": \"wheels-left\", \"model\": \"wheels-left.obj\", \"driver\": \"wheels\", \"pivot\": [1.9, 0, -1.1],\n"
+  "        \"axis\": [0, 1, 0], \"radius\": 0.35 }\n"
+  "    ] },\n"
+  "  { \"name\": \"wing-right\", \"model\": \"wing-right.obj\", \"break\": \"right\", \"pivot\": [1, -3, 0.5], \"rest\": 0.6, \"radius\": 3.5 },\n"
+  "  { \"name\": \"tail\", \"model\": \"tail.obj\", \"break\": \"tail\", \"pivot\": [-2.2, 0, 0.4], \"rest\": 0.4, \"radius\": 1.5,\n"
+  "    \"parts\": [\n"
+  "      { \"name\": \"elevator\", \"model\": \"elevator.obj\", \"driver\": \"elevator\", \"pivot\": [-2.3, 0, 0.5],\n"
+  "        \"axis\": [0, 1, 0], \"travel\": [[-1, -15], [1, 15]] }\n"
+  "    ] }\n"
+  "] }\n";
+
+#define Test_Structure "\"name\": \"a\", \"model\": \"a.obj\", \"pivot\": [0, 0, 0]"
+
+/**
+ * @brief A structure is a part with a break, a pivot at its centre of mass, a rest and a radius, and
+ * the surfaces and wheels that hang on it nest in it. Anything else is refused.
+ */
+START_TEST(check_Aces_BreakConfig) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+
+  ck_assert_msg(Test_ReadParts(Test_BreakConfig, &parts, error, sizeof(error)), "%s", error);
+  ck_assert_int_eq(parts.numParts, 6);
+
+  ck_assert_int_eq(parts.parts[0].structure, CG_BREAK_LEFT);
+  ck_assert_int_eq(parts.parts[3].structure, CG_BREAK_RIGHT);
+  ck_assert_int_eq(parts.parts[4].structure, CG_BREAK_TAIL);
+  ck_assert_str_eq(parts.parts[0].model, "wing-left.obj");
+  ck_assert_float_eq_tol(parts.parts[0].pivot.y, 3.f, 1e-5f);
+  ck_assert_float_eq_tol(parts.parts[0].rest, .6f, 1e-5f);
+  ck_assert_float_eq_tol(parts.parts[0].radius, 3.5f, 1e-5f);
+  ck_assert(!parts.parts[0].wheels);
+
+  ck_assert_int_eq(parts.parts[1].parent, 0);
+  ck_assert_int_eq(parts.parts[2].parent, 0);
+  ck_assert_int_eq(parts.parts[5].parent, 4);
+  ck_assert_int_eq(parts.parts[1].structure, CG_BREAK_NONE);
+
+  const char *invalid[] = {
+    Test_Part(Test_Structure ", \"break\": \"up\", \"rest\": 1, \"radius\": 1"),
+    Test_Part("\"name\": \"a\", \"break\": \"left\", \"pivot\": [0, 0, 0], \"rest\": 1, \"radius\": 1"),
+    Test_Part("\"name\": \"a\", \"model\": \"a.obj\", \"break\": \"left\", \"rest\": 1, \"radius\": 1"),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"radius\": 1"),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"rest\": 1"),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"rest\": -1, \"radius\": 1"),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"rest\": 1, \"radius\": 1, \"driver\": \"rudder\""),
+    Test_Part(Test_Structure ", \"break\": \"left\", \"rest\": 1, \"radius\": 1, \"axis\": [0, 0, 1]"),
+    ("{ \"parts\": [ { " Test_Structure ", \"break\": \"left\", \"rest\": 1, \"radius\": 1 }, "       // a structure twice
+     "{ \"name\": \"b\", \"model\": \"b.obj\", \"pivot\": [0, 0, 0], \"break\": \"left\", \"rest\": 1, \"radius\": 1 } ] }"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], \"rest\": 1"),
+    Test_Part(Test_Rudder ", \"travel\": [[-1, -1], [1, 1]], "                                       // a structure nested
+              "\"parts\": [ { " Test_Structure ", \"break\": \"left\", \"rest\": 1, \"radius\": 1 } ]"),
+  };
+
+  for (size_t i = 0; i < lengthof(invalid); i++) {
+    ck_assert_msg(!Test_ReadParts(invalid[i], &parts, error, sizeof(error)), "%s", invalid[i]);
+    ck_assert_msg(strstr(error, "parts") || strstr(error, "line ") || strstr(error, "object"), "%s", error);
+  }
+} END_TEST
+
+/**
+ * @brief A structure turns nothing, so what hangs on it is posed as if it were not there; and a piece that
+ * separates carries its parts rigidly: placed at the aircraft's own frame, its pivot where it was, they
+ * are exactly where the aircraft drew them, and turned about the pivot they keep their places in it.
+ */
+START_TEST(check_Aces_PieceRigid) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Test_ReadParts(Test_BreakConfig, &parts, error, sizeof(error)));
+
+  const float deflections[CG_NUM_DEFLECTIONS] = { .3f, -.6f, .2f };
+  const Vec3 origin = MakeVec3(10.f, -20.f, 300.f), angles = MakeVec3(-12.f, 70.f, 35.f);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+  const Vec3 left = Vec3_Negate(right);
+
+  const CGamePart *wing = &parts.parts[0];
+  const Vec3 pivot = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, wing->pivot.x, forward), wing->pivot.y, left), wing->pivot.z, up);
+
+  // a turn about an axis through the pivot, of the whole piece
+  const Vec3 axis = Vec3_Normalize(MakeVec3(1.f, 2.f, -1.f));
+  const float radians = Radians(77.f);
+  const Vec3 turned[3] = {
+    Vec3_RotateAxis(forward, axis, radians), Vec3_RotateAxis(left, axis, radians), Vec3_RotateAxis(up, axis, radians),
+  };
+
+  for (int32_t i = 1; i < parts.numParts; i++) {
+    if (parts.parts[i].parent != 0) {
+      continue;
+    }
+
+    // the part, drawn on the aircraft
+    Vec3 o, a;
+    Cg_PartPose(&parts, i, deflections, NULL, origin, angles, &o, &a);
+
+    // and as the piece carries it
+    Vec3 axes[3], translation;
+    Cg_PartFrame(&parts, i, deflections, NULL, axes, &translation);
+    translation = Vec3_Subtract(translation, wing->pivot);
+
+    Vec3 po, pa;
+    Cg_PartPlace(axes, translation, forward, left, up, pivot, &po, &pa);
+    ck_assert_float_eq_tol(Vec3_Distance(o, po), 0.f, 1e-4f);
+
+    Vec3 f1, r1, u1, f2, r2, u2;
+    Vec3_Vectors(a, &f1, &r1, &u1);
+    Vec3_Vectors(pa, &f2, &r2, &u2);
+    ck_assert_float_eq_tol(Vec3_Dot(f1, f2), 1.f, 1e-4f);
+    ck_assert_float_eq_tol(Vec3_Dot(u1, u2), 1.f, 1e-4f);
+
+    // turned about the pivot, it is where the rigid turn of its offset from the pivot puts it, and
+    // turned as the piece is
+    Vec3 to, ta;
+    Cg_PartPlace(axes, translation, turned[0], turned[1], turned[2], pivot, &to, &ta);
+
+    const Vec3 offset = Vec3_Subtract(o, pivot);
+    ck_assert_float_eq_tol(Vec3_Distance(to, Vec3_Add(pivot, Vec3_RotateAxis(offset, axis, radians))), 0.f, 1e-3f);
+
+    Vec3 f3, r3, u3;
+    Vec3_Vectors(ta, &f3, &r3, &u3);
+    ck_assert_float_eq_tol(Vec3_Dot(f3, Vec3_RotateAxis(f1, axis, radians)), 1.f, 1e-4f);
+    ck_assert_float_eq_tol(Vec3_Dot(u3, Vec3_RotateAxis(u1, axis, radians)), 1.f, 1e-4f);
+  }
+} END_TEST
+
+/**
+ * @brief A part's degrees are its table's, linear between its entries and held beyond them.
+ */
+START_TEST(check_Aces_PartDegrees) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const CGamePart *elevator = &parts.parts[1], *left = &parts.parts[2], *right = &parts.parts[3];
+
+  ck_assert_float_eq_tol(Cg_PartDegrees(elevator, 0.f), 0.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(elevator, .5f), 7.5f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(elevator, -1.f), -15.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(elevator, 3.f), 15.f, 1e-5f);
+
+  // an aileron's travel is full at three quarters of the stick, and opposite on the other wing
+  ck_assert_float_eq_tol(Cg_PartDegrees(right, .375f), 7.5f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(right, 1.f), 15.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(left, 1.f), -15.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_PartDegrees(left, -.375f), 7.5f, 1e-5f);
+} END_TEST
+
+/**
+ * @brief Each surface turns about its hinge, the right way: at a stick aft the elevator's trailing
+ * edge rises and its hinge stays where it is; at a stick right the right aileron's trailing edge
+ * rises and the left's falls; at a right rudder the rudder's trailing edge goes right. An aircraft
+ * flown at any attitude carries its surfaces with it.
+ */
+START_TEST(check_Aces_PartPose) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const Vec3 attitudes[] = {
+    Vec3_Zero(), MakeVec3(-20.f, 130.f, 35.f), MakeVec3(80.f, -40.f, 170.f), MakeVec3(0.f, 0.f, 180.f)
+  };
+  const Vec3 origin = MakeVec3(100.f, -50.f, 300.f);
+
+  // a trailing edge point of each: 0.3 m aft of its hinge
+  const Vec3 aft[] = {
+    [0] = MakeVec3(-2.4206f - .3f, 0.f, .6311f),                    // the rudder
+    [1] = MakeVec3(-2.3156f - .3f, 0.f, .5031f),                    // the elevator
+    [2] = MakeVec3(1.3044f - .3f, 2.965f, .9091f),                  // the left aileron
+    [3] = MakeVec3(1.3044f - .3f, -2.965f, .9091f),                 // the right aileron
+  };
+
+  for (size_t a = 0; a < lengthof(attitudes); a++) {
+    Vec3 forward, right, up;
+    Vec3_Vectors(attitudes[a], &forward, &right, &up);
+
+    for (int32_t i = 0; i < 4; i++) {
+      const CGamePart *part = &parts.parts[i];
+
+      float rest[CG_NUM_DEFLECTIONS] = { 0.f }, full[CG_NUM_DEFLECTIONS] = { 0.f };
+      full[part->driver] = 1.f;
+
+      Vec3 o, r;
+      Cg_PartPose(&parts, i, rest, NULL, origin, attitudes[a], &o, &r);
+      const Vec3 neutral = Test_PartPoint(aft[i], o, r);
+      ck_assert_float_lt(Vec3_Distance(neutral, Test_PartPoint(aft[i], origin, attitudes[a])), 1e-3f);
+
+      Cg_PartPose(&parts, i, full, NULL, origin, attitudes[a], &o, &r);
+      const Vec3 deflected = Test_PartPoint(aft[i], o, r);
+
+      // the hinge stays put, and the point swings 0.3 m about it, through its travel
+      const Vec3 hinge = Test_PartPoint(MakeVec3(part->pivot.x, part->pivot.y, part->pivot.z), o, r);
+      ck_assert_float_lt(Vec3_Distance(hinge, Test_PartPoint(part->pivot, origin, attitudes[a])), 1e-3f);
+
+      const float radians = Radians(fabsf(Cg_PartDegrees(part, 1.f)));
+      ck_assert_float_eq_tol(Vec3_Distance(deflected, neutral), 2.f * .3f * sinf(radians / 2.f), 1e-3f);
+
+      const Vec3 moved = Vec3_Subtract(deflected, neutral);
+      switch (i) {
+        case 0:
+          ck_assert_float_gt(Vec3_Dot(moved, right), .05f);         // to the right
+          break;
+        case 1:
+        case 3:
+          ck_assert_float_gt(Vec3_Dot(moved, up), .05f);            // up
+          break;
+        case 2:
+          ck_assert_float_lt(Vec3_Dot(moved, up), -.05f);           // down
+          break;
+      }
+
+      // and the other way, the other way
+      float opposite[CG_NUM_DEFLECTIONS] = { 0.f };
+      opposite[part->driver] = -1.f;
+      Cg_PartPose(&parts, i, opposite, NULL, origin, attitudes[a], &o, &r);
+      const Vec3 back = Vec3_Subtract(Test_PartPoint(aft[i], o, r), neutral);
+      ck_assert_float_lt(Vec3_Dot(back, moved), 0.f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief A part nested in another is turned about its own hinge, and then the parent's: its point
+ * lands where the two turns, in that order, put it.
+ */
+START_TEST(check_Aces_PartPoseNested) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const float deflections[CG_NUM_DEFLECTIONS] = { 0.f, 1.f, 0.f };
+  const Vec3 point = MakeVec3(1.f, 4.f, 0.f);
+
+  Vec3 o, r;
+  Cg_PartPose(&parts, 5, deflections, NULL, Vec3_Zero(), Vec3_Zero(), &o, &r);
+  const Vec3 got = Test_PartPoint(point, o, r);
+
+  // the tip's own turn, 2 degrees about the vertical through (0, 3, 0), and then the parent's,
+  // 1 degree about the x axis through the origin
+  const float a = Radians(2.f), b = Radians(1.f);
+  Vec3 p = MakeVec3(point.x, point.y - 3.f, point.z);
+  p = MakeVec3(p.x * cosf(a) - p.y * sinf(a), p.x * sinf(a) + p.y * cosf(a), p.z);
+  p.y += 3.f;
+  p = MakeVec3(p.x, p.y * cosf(b) - p.z * sinf(b), p.y * sinf(b) + p.z * cosf(b));
+
+  ck_assert_float_lt(Vec3_Distance(got, p), 1e-4f);
+
+  // the part that only turns another has no model, but poses the same
+  Cg_PartPose(&parts, 4, deflections, NULL, Vec3_Zero(), Vec3_Zero(), &o, &r);
+  const Vec3 turned = Test_PartPoint(point, o, r);
+  ck_assert_float_lt(Vec3_Distance(turned, MakeVec3(1.f, 4.f * cosf(b), 4.f * sinf(b))), 1e-4f);
+} END_TEST
+
+/**
+ * @brief The wheels turn by the distance rolled over their radius: a metre of a tyre of half a metre's
+ * radius is two radians, forward turns them right-handed about an axle that points to the left wing, and
+ * backward the other way.
+ */
+START_TEST(check_Aces_WheelDegrees) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const CGamePart *wheels = &parts.parts[6];
+
+  ck_assert_float_eq_tol(Cg_WheelDegrees(wheels, 0.f), 0.f, 1e-5f);
+  ck_assert_float_eq_tol(Cg_WheelDegrees(wheels, .3544f), Degrees(1.f), 1e-3f);
+  ck_assert_float_eq_tol(Cg_WheelDegrees(wheels, 2.f * (float) M_PI * .3544f), 360.f, 1e-2f);
+  ck_assert_float_eq_tol(Cg_WheelDegrees(wheels, -.3544f), -Degrees(1.f), 1e-3f);
+
+  // a smaller tyre turns further for the same distance
+  ck_assert_float_gt(Cg_WheelDegrees(&parts.parts[7], 1.f), Cg_WheelDegrees(wheels, 1.f));
+} END_TEST
+
+/**
+ * @brief The wheels, turned by the distance rolled, stay on their axle and carry the tyre over the ground:
+ * the hub does not move, and the tyre's lowest point, rolled forward a quarter turn, is the point that
+ * was at the back. They stand still without rolls, and an aircraft flown at any attitude carries them
+ * with it. Wheels that are canted turn about their own axle.
+ */
+START_TEST(check_Aces_PartPoseWheels) {
+
+  CGameParts parts;
+  char error[MAX_STRING_CHARS];
+  ck_assert(Test_ReadParts(Test_PartsConfig, &parts, error, sizeof(error)));
+
+  const Vec3 attitudes[] = { Vec3_Zero(), MakeVec3(-20.f, 130.f, 35.f), MakeVec3(80.f, -40.f, 170.f) };
+  const Vec3 origin = MakeVec3(100.f, -50.f, 300.f);
+
+  for (size_t a = 0; a < lengthof(attitudes); a++) {
+    for (int32_t i = 6; i < 8; i++) {
+      const CGamePart *part = &parts.parts[i];
+
+      const Vec3 hub = part->pivot;
+      const Vec3 bottom = Vec3_Fmaf(hub, -part->radius, MakeVec3(0.f, 0.f, 1.f));
+
+      float rolls[CG_MAX_PARTS] = { 0.f };
+      Vec3 o, r;
+
+      // standing still, or without rolls, the wheels are where the airframe has them
+      Cg_PartPose(&parts, i, NULL, NULL, origin, attitudes[a], &o, &r);
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a])), 1e-3f);
+
+      Cg_PartPose(&parts, i, NULL, rolls, origin, attitudes[a], &o, &r);
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a])), 1e-3f);
+
+      // a quarter turn forward: the hub stays, and the lowest point of the tyre goes to the rear
+      rolls[i] = 90.f;
+      Cg_PartPose(&parts, i, NULL, rolls, origin, attitudes[a], &o, &r);
+
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(hub, o, r), Test_PartPoint(hub, origin, attitudes[a])), 1e-3f);
+
+      Vec3 forward, right, up;
+      Vec3_Vectors(attitudes[a], &forward, &right, &up);
+
+      const Vec3 moved = Vec3_Subtract(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a]));
+      const float tyre = Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(hub, o, r));
+      ck_assert_float_eq_tol(tyre, part->radius, 1e-3f);
+
+      // forward over the ground, the tyre's bottom swings to the rear, and its rear to the top
+      ck_assert_float_lt(Vec3_Dot(moved, forward), -.5f * part->radius);
+
+      // the other wheels' rolls do not turn it
+      float others[CG_MAX_PARTS] = { 0.f };
+      others[i == 6 ? 7 : 6] = 90.f;
+      Cg_PartPose(&parts, i, NULL, others, origin, attitudes[a], &o, &r);
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a])), 1e-3f);
+
+      // and a full turn is the wheel where it was
+      rolls[i] = 360.f;
+      Cg_PartPose(&parts, i, NULL, rolls, origin, attitudes[a], &o, &r);
+      ck_assert_float_lt(Vec3_Distance(Test_PartPoint(bottom, o, r), Test_PartPoint(bottom, origin, attitudes[a])), 1e-3f);
+    }
+  }
+
+  // the canted wheel turns about its own axle: a point on its tyre keeps its distance from the hub,
+  // along the axle too, and goes round it
+  const CGamePart *canted = &parts.parts[7];
+  const Vec3 point = Vec3_Add(canted->pivot, Vec3_Scale(Vec3_Cross(canted->axis, MakeVec3(1.f, 0.f, 0.f)), .3f));
+
+  float rolls[CG_MAX_PARTS] = { 0.f };
+  rolls[7] = 37.f;
+
+  Vec3 o, r;
+  Cg_PartPose(&parts, 7, NULL, rolls, Vec3_Zero(), Vec3_Zero(), &o, &r);
+  const Vec3 turned = Test_PartPoint(point, o, r);
+
+  ck_assert_float_eq_tol(Vec3_Distance(turned, canted->pivot), Vec3_Distance(point, canted->pivot), 1e-4f);
+  ck_assert_float_eq_tol(Vec3_Dot(Vec3_Subtract(turned, canted->pivot), canted->axis), 0.f, 1e-4f);
+  ck_assert_float_gt(Vec3_Distance(turned, point), .05f);
+} END_TEST
+
+/**
+ * @brief A surface eases to the deflection it is flown at, in a few frames, by no more than the
+ * stick can move, and not past it.
+ */
+START_TEST(check_Aces_SmoothDeflection) {
+
+  float d = 0.f;
+  for (int32_t i = 0; i < 1000; i++) {
+    const float next = Cg_SmoothDeflection(d, 1.f, .01f);
+    ck_assert_float_ge(next, d);
+    ck_assert_float_le(next, 1.f);
+    ck_assert_float_le(next - d, 6.f * .01f + 1e-6f);
+    d = next;
+  }
+  ck_assert_float_eq_tol(d, 1.f, 1e-4f);
+
+  // from one stop to the other takes about a third of a second, as quickly as the stick may move
+  d = -1.f;
+  int32_t frames = 0;
+  while (d < .99f && frames < 1000) {
+    d = Cg_SmoothDeflection(d, 1.f, .01f);
+    frames++;
+  }
+  ck_assert_int_ge(frames, 33);
+  ck_assert_int_le(frames, 50);
+
+  // a long frame does not overshoot
+  ck_assert_float_le(Cg_SmoothDeflection(0.f, .2f, 10.f), .2f);
+  ck_assert_float_eq(Cg_SmoothDeflection(.4f, .4f, .02f), .4f);
+} END_TEST
+
+/**
+ * @see tests_aces.h
+ */
+void Test_AddPartsTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_PartsConfig);
+  tcase_add_test(tcase, check_Aces_PartDegrees);
+  tcase_add_test(tcase, check_Aces_PartPose);
+  tcase_add_test(tcase, check_Aces_PartPoseNested);
+  tcase_add_test(tcase, check_Aces_WheelDegrees);
+  tcase_add_test(tcase, check_Aces_PartPoseWheels);
+  tcase_add_test(tcase, check_Aces_SmoothDeflection);
+  tcase_add_test(tcase, check_Aces_WindsockFills);
+  tcase_add_test(tcase, check_Aces_WindsockHangs);
+  tcase_add_test(tcase, check_Aces_WindsockTurns);
+  tcase_add_test(tcase, check_Aces_BreakConfig);
+  tcase_add_test(tcase, check_Aces_PieceRigid);
+}

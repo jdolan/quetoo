@@ -61,6 +61,18 @@ noinst_PROGRAMS = $(TESTS)
 
 check_aces_SOURCES = \
 	check_aces.c \
+	check_aces_ai.c \
+	check_aces_damage.c \
+	check_aces_data.c \
+	check_aces_engine.c \
+	check_aces_flight.c \
+	check_aces_ground.c \
+	check_aces_guns.c \
+	check_aces_handling.c \
+	check_aces_parts.c \
+	check_aces_wind.c \
+	tests_aces.c \
+	tests_aces.h \
 	$(top_srcdir)/src/cgame/aces/cg_parts.c \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
