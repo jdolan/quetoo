@@ -31,6 +31,16 @@ game_la_SOURCES = \
 	bg_item.c \
 	bg_nav.c \
 	bg_pmove.c \
+	g_aces_aerodrome.c \
+	g_aces_ai.c \
+	g_aces_aircraft.c \
+	g_aces_balloon.c \
+	g_aces_client.c \
+	g_aces_damage.c \
+	g_aces_engine.c \
+	g_aces_level.c \
+	g_aces_weapon.c \
+	g_aces_wreck.c \
 	g_ai_combat.c \
 	g_ai_goal.c \
 	g_ai_grid.c \

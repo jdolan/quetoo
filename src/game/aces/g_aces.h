@@ -1,0 +1,660 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#pragma once
+
+#include "g_local.h"
+#include "bg_flight.h"
+
+/**
+ * @file
+ * @brief Aces reads a unit as a metre, and its players fly aircraft. The flight model is the
+ * movement's; the server keeps the rest of the aircraft: its engine, which it runs each command, the
+ * health of its control surfaces, and whether it has crashed. The statistics carry them to the
+ * movement and to the client.
+ * @details What the files of the aces game share: `g_module.c` installs the hooks, and each
+ * `g_aces_<topic>.c` keeps a subject of its own, which its brief describes: the aerodromes, the
+ * aircraft, its engine, the damage it takes, its weapons, the balloons, the bots, the wrecks, the
+ * level and the clients.
+ */
+
+/**
+ * @brief The points a pilot scores for an aircraft they did the most harm to, which they are
+ * credited with downing however it came down, and for one they did less harm to, an assist.
+ */
+#define G_KILL_POINTS 5
+#define G_ASSIST_POINTS 1
+
+/**
+ * @brief The structures an airframe breaks up into: the left wings, the right wings and the tail.
+ */
+#define G_NUM_STRUCTURES 3
+
+/**
+ * @brief A gunner at one of an aircraft's flexible guns, who is an AI: whether he lives, the drum
+ * in his gun, and what he is doing. The server alone keeps him.
+ */
+typedef struct {
+  /**
+   * @brief His health, from `PM_GUNNER_HEALTH`: the bullets that strike him take it. At zero he is
+   * dead, and his gun is silent.
+   */
+  float health;
+
+  /**
+   * @brief The rounds left in his drum.
+   */
+  int32_t rounds;
+
+  /**
+   * @brief The aircraft he is engaging, and when he opens fire on it, after his reaction.
+   */
+  const GameEntity *target;
+  uint32_t aimTime;
+
+  /**
+   * @brief The rounds left in his burst, when he fires the next, when he may begin another, and
+   * when his drum is changed.
+   */
+  int32_t burst;
+  uint32_t nextShot, restTime, reloadTime;
+
+  /**
+   * @brief His error in this burst, in radians: to the right and upward of his aim.
+   */
+  float errorRight, errorUp;
+} GameGunner;
+
+/**
+ * @brief The condition of the aircraft a client flies, which the server keeps, and sends in the
+ * statistics.
+ */
+typedef struct {
+  int32_t index;
+  float rpm;
+  float temperature;
+  float engine;
+  float elevator, ailerons, rudder;
+  float fuelBurned;
+  float power;
+
+  /**
+   * @brief True while the engine burns, the entity that set it alight, and the burns its pilot has
+   * taken that do not yet add up to a point of damage.
+   */
+  bool fire;
+  GameEntity *arsonist;
+  float burns;
+
+  /**
+   * @brief What is left of the airframe, its wings and fuselage, from 1, whole, to 0, broken up.
+   */
+  float airframe;
+
+  /**
+   * @brief The strain that the bullets that struck the airframe put on each structure of it, by the
+   * place they struck: the left wings, the right wings and the tail, as `PMoveLostSurfaces` names them,
+   * in that order. The airframe breaks up where it was most strained.
+   */
+  float strain[G_NUM_STRUCTURES];
+
+  /**
+   * @brief The structures that have broken away, as `PMoveLostSurfaces`: none while the airframe holds.
+   * What is left flies on through the flight model without their lift, control and stability, and
+   * its pilot lives, with their own health, until it strikes the ground.
+   */
+  int32_t broken;
+
+  /**
+   * @brief The harm each other client has done it since it spawned, in points of damage, by their
+   * number: its death, however it comes, is credited to the one who did the most, and an assist to
+   * every other. A teammate's harm is not counted.
+   */
+  float harm[MAX_CLIENTS];
+
+  /**
+   * @brief The gunners at its aircraft's mounts.
+   */
+  GameGunner gunners[MAX_AIRCRAFT_MOUNTS];
+
+  /**
+   * @brief Whether the pilot, dead, asked to fly again, from the respawn menu, as soon as they may.
+   */
+  bool respawn;
+
+  /**
+   * @brief When the pilot may next fire a flare, and release a bomb.
+   */
+  uint32_t flareTime, bombTime;
+} GameAircraftState;
+
+/**
+ * @brief The aircraft that each client flies, by their number.
+ */
+extern GameAircraftState gameAircraft[MAX_CLIENTS];
+
+/**
+ * @brief A bot pilot's mind: the aircraft it hunts, where it patrols, and what it last decided; the
+ * flight it flies in, as the leader's wingman, or NULL if it leads or flies alone; and its nature,
+ * rolled each time it takes off, so that no two fly alike.
+ */
+typedef struct {
+  const GameEntity *target;
+  Vec3 waypoint;
+  uint32_t nextDecision;
+  Vec3 direction;
+  float throttle;
+  bool fire;
+
+  /**
+   * @brief The leader of the flight the bot is a wingman in, or NULL.
+   */
+  const GameClient *leader;
+
+  /**
+   * @brief How the bot holds its station off its leader.
+   */
+  PMoveFormation formation;
+
+  /**
+   * @brief The time the bot took off, and until when it clears an enemy off a teammate's tail.
+   */
+  uint32_t spawned, rescueUntil;
+
+  /**
+   * @brief Whether the bot has taken off since it last died.
+   */
+  bool flying;
+
+  /**
+   * @brief Its nature: how loosely it holds its station, as a multiple of the usual spacing; how
+   * keenly it hunts, which is how far afield it favours a target and how far off it fires; how boldly
+   * it picks a target of its own beside its leader's; and whether it flies a line abreast rather than
+   * an echelon.
+   */
+  float spacing, aggression, independence;
+  bool abreast;
+} GameAiPilot;
+
+/**
+ * @brief Each bot pilot's mind, by its client's number.
+ */
+extern GameAiPilot gamePilots[MAX_CLIENTS];
+
+/**
+ * @brief The hooks that aces installs its own over, as they were before it did: each of its hooks
+ * calls the one it replaced. `G_Module_Init` installs them, once per module image.
+ */
+typedef struct {
+  GamePrepareMoveHook PrepareMove;
+  GamePrepareSpawnHook PrepareSpawn;
+  GameClientDidMoveHook ClientDidMove;
+  GameWriteStatsHook WriteStats;
+  GameWriteScoreHook WriteScore;
+  GameLocateDamageHook LocateDamage;
+  GameConfigureLevelHook ConfigureLevel;
+  GameLevelWillSpawnHook LevelWillSpawn;
+  GameCheckCvarsHook CheckCvars;
+  GameInitItemHook InitItem;
+  GameInitEntityHook InitEntity;
+  GameHandleClientCommandHook HandleClientCommand;
+  GameClientScoreKillHook ClientScoreKill;
+  GameClientWillDisconnectHook ClientWillDisconnect;
+  GameClientWillThinkHook ClientWillThink;
+  GameFrameDidEndHook FrameDidEnd;
+} GameAcesHooks;
+
+extern GameAcesHooks gamePrevious;
+
+/**
+ * @brief An aerodrome, a `func_aerodrome`: a field its side's aircraft take off from, which its brush
+ * bounds, or one aloft, which bounds nothing solid, where they start in the air. A pilot chooses it by
+ * its name, by their `spawn` setting, and flies one of the aircraft it keeps, from one of the spawn
+ * points that target it.
+ */
+typedef struct {
+  GameEntity *entity;
+
+  /**
+   * @brief The side whose it is, by its class, or NULL for one of no side's, which every side's
+   * pilots may spawn at.
+   */
+  const GameTeam *team;
+
+  /**
+   * @brief True for one aloft, whose pilots arrive in the air, their engines running.
+   */
+  bool air;
+
+  char name[MAX_QPATH];
+
+  /**
+   * @brief The names of the aircraft it keeps, separated by spaces, or empty for all of its side's.
+   */
+  char aircraft[MAX_INFO_STRING_VALUE];
+
+  /**
+   * @brief The spawn points that target it.
+   */
+  GameSpawnPoints spawnPoints;
+} GameAerodrome;
+
+/**
+ * @brief The level's aerodromes, as it spawns, in the order of their `CS_AERODROMES`.
+ */
+extern GameAerodrome gameAerodromes[MAX_AERODROMES];
+extern int32_t gameNumAerodromes;
+
+typedef enum {
+  G_BALLOON_HANGING, // at its tether, swaying
+  G_BALLOON_RISING, // a new one, hauled up from its winch
+  G_BALLOON_BURNING, // alight, still on its tether
+  G_BALLOON_FALLING, // alight, and fallen free
+  G_BALLOON_WRECK, // burning where it crashed
+  G_BALLOON_DOWN, // gone, until its replacement is hauled up
+} GameBalloonState;
+
+/**
+ * @brief A balloon's own state, which the entity has no room for: its side, where its winch is and
+ * where it hangs, how it is turned, and the harm each client has done it, for the credit.
+ */
+typedef struct {
+  GameEntity *ent;
+  GameBalloonState state;
+  const GameTeam *team;
+  Vec3 ground, rest;
+  float heading, phase, fall;
+  int32_t model;
+  uint32_t time, respawn;
+  float harm[MAX_CLIENTS];
+} GameBalloon;
+
+/**
+ * @brief The most balloons that a level hangs, and the level's balloons.
+ */
+#define G_MAX_BALLOONS 16
+extern GameBalloon gameBalloons[G_MAX_BALLOONS];
+
+// g_aces_aerodrome.c
+
+/**
+ * @return The team that a class name ending in `_team1` or `_team2` belongs to: the Entente's, the
+ * first, and the Central Powers', the second; or NULL for one that ends in neither.
+ */
+const GameTeam *G_ClassTeam(const char *classname);
+
+/**
+ * @return True if the entity is an aerodrome: `func_aerodrome`, which belongs to no team, or one
+ * of its team's, `func_aerodrome_team1` or `func_aerodrome_team2`.
+ */
+bool G_IsAerodrome(const GameEntity *ent);
+
+/**
+ * @return The aircraft the client flies as they spawn at the aerodrome: the one their skin names, if
+ * they may fly it from there, or else an armed one that they may, or with none armed any, a bot's at
+ * random and a player's the first.
+ */
+int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome);
+
+/**
+ * @return The aerodrome the client spawns at: the one their `spawn` setting names, if it is open to
+ * them; or else one that is, at random, for a bot, which chooses none, or a pilot whose choice is not
+ * open to them, as one of the other side's. NULL for a level with none open to them.
+ */
+const GameAerodrome *G_SpawnAerodrome(const GameClient *cl);
+
+/**
+ * @brief Moves the spawn to a spawn point of the aerodrome with G_SPAWN_ROOM about the aircraft's
+ * wingtips, from every other aircraft flying; or with none free, to a free one of another aerodrome
+ * that is open to the client and keeps the aircraft; or with none of those, to the aerodrome's with the
+ * most room: nothing is telefragged in aces. Without an aerodrome, the spawn point already selected
+ * stands.
+ * @return The aerodrome of the spawn point taken, or NULL for none.
+ */
+const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index,
+                                   GameClientSpawn *spawn);
+
+/**
+ * @brief Resolves each spawn point to the aerodrome that it targets, which one that targets none is
+ * dropped, and publishes the aerodromes in `CS_AERODROMES`. Common Quetoo finds a team's spawn points,
+ * and counts the teams, by their class, so each takes its aerodrome team's spawn class, or for an
+ * aerodrome of no side's, `info_player_team_any`'s.
+ */
+void G_InitAerodromes(void);
+
+/**
+ * @brief The aerodromes and the landmarks, as their entities spawn. Their QUAKED comments describe them.
+ */
+void G_func_aerodrome(GameEntity *ent);
+void G_info_landmark(GameEntity *ent);
+
+// g_aces_aircraft.c
+
+/**
+ * @return The aircraft the client asks to fly, by the model their user info's skin names.
+ */
+int32_t G_AircraftIndex(const GameClient *cl);
+
+/**
+ * @brief Moves the client at the size of their aircraft. A spectator flies at its speed.
+ */
+void G_PrepareMove_Aces(GameClient *cl, PMove *pm);
+
+/**
+ * @brief Writes the client's aircraft to their statistics, which the movement and the client read.
+ */
+void G_WriteAircraftStats(GameClient *cl);
+
+/**
+ * @brief An aircraft enters the world whole, its engine warm, and its tanks full, where its pilot
+ * chose to spawn, with room about its wingtips, and one that they may fly. It telefrags nothing: an
+ * aircraft spawns clear of every other, as near as the spawn points allow.
+ */
+void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn);
+
+/**
+ * @return The control surfaces and structures the aircraft has lost: those with nothing left of them,
+ * shot away or torn off, and the surfaces that its broken structures carried, which everyone sees gone.
+ */
+int32_t G_LostSurfaces(const GameAircraftState *s);
+
+/**
+ * @brief Runs the client's aircraft for the command they flew, fires the flares and drops the bombs
+ * it was asked to, and kills a pilot who crashed it.
+ */
+void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd);
+
+/**
+ * @brief Reads the roster from the files, leaving out any aircraft whose files do not load, so that
+ * no pilot is offered one, and publishes it in `CS_AIRCRAFT`.
+ */
+void G_LoadAircraft(void);
+
+/**
+ * @brief A pilot is published as the aircraft they fly, which they chose as they spawned, rather
+ * than the one they ask for: a skin they choose in the air waits for their next spawn, and one of
+ * the other side's aircraft is not theirs to fly. Their own livery of it, if they asked for one of
+ * it, or else its default. A client game that has no such livery draws the default.
+ */
+void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *skin, size_t size);
+
+// g_aces_engine.c
+
+/**
+ * @brief Runs the aircraft's engine for the command: its speed, its temperature, its fuel, and the
+ * wear that abuse does it. Overspeeding it in a dive, letting it overheat, working it hard while it
+ * is cold, or running it too lean or too rich, or detonating it, each wears away the power it can deliver.
+ */
+void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float dt);
+
+/**
+ * @brief Burns the engine, and its pilot, until a fast enough dive blows the fire out. The burns are
+ * credited to whoever set it alight.
+ */
+void G_RunFire(GameClient *cl, GameAircraftState *s, float dt);
+
+// g_aces_damage.c
+
+/**
+ * @brief Wrecks the client's aircraft and the first other that one of its parts meets one of theirs:
+ * a collision in the air.
+ */
+void G_CollideAircraft(GameClient *cl);
+
+/**
+ * @brief Fills `zones` with the parts of the flying aircraft that an attack along the direction
+ * passes through, in the order it meets them: on through each, as a bullet goes on through fabric
+ * and wood and the pilot, until the engine's block stops it, or out the other side. The fuselage
+ * and the wings enclose the other parts, and are struck only where the attack meets none of those.
+ * @return The number of parts it strikes, or 0 if it passes through the gaps between them.
+ */
+int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones);
+
+/**
+ * @brief Debris where a bullet strikes an aircraft, and the end of its tracer, which the client game
+ * knows by the bullet's number.
+ */
+void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3 normal);
+
+/**
+ * @brief An aircraft crashing: a burst of flame and smoke, where it struck, and the wreck that it
+ * leaves, or -1 for two that struck each other, which scatters its wings and its tail.
+ */
+void G_AircraftCrash(const Vec3 origin, int32_t entity);
+
+/**
+ * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes each of its parts
+ * that it passes through, up to the engine, which stops it: the pilot takes its damage, the engine
+ * and the control surfaces their own, and the wings and the fuselage, struck where it meets no other
+ * part, break up after enough of them: the structure they struck most, a side's wings or the tail,
+ * separates, and the aircraft flies on without it. A bullet through the gaps between them strikes
+ * nothing at all. Anything else, a blast or a fire, reaches the pilot. Each hit
+ * is remembered, for the credit of a crash soon after.
+ */
+void G_LocateDamage_Aces(GameDamage *dmg);
+
+// g_aces_weapon.c
+
+/**
+ * @brief Runs the gunners of the client's aircraft, if it flies: a bot's have the bot's skill, and a
+ * player's a middling one. They fire only in the air.
+ */
+void G_RunGunners(GameClient *cl);
+
+/**
+ * @brief Fires a signal flare from the cockpit where the pilot aims it, one each press of its trigger,
+ * whatever the guns are doing. It burns as it arcs, and falls.
+ * @details The pilot looks about with the mouse, a tracker or the chase camera, which only their
+ * client knows, so it sends the aim in the command's muzzle: a point along their line of sight,
+ * relative to the aircraft. Without one, the flare goes up and ahead of the cockpit.
+ */
+void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd);
+
+/**
+ * @brief Drops a bomb from beneath the fuselage, one each press of its release, whatever the guns
+ * are doing. It falls with the aircraft's speed, and bursts on what it strikes.
+ */
+void G_DropBomb(GameClient *cl, GameAircraftState *s);
+
+/**
+ * @brief The guns are used as any weapon is, fire by their own means, and are not dropped. The
+ * flares and the bombs are no weapons to change to: they fire by buttons of their own, with the
+ * guns. The rest of what an aircraft carries is the common ammunition; Quetoo's items, whose tags
+ * aces keeps only for the common code, have no definitions, and so no behaviour.
+ */
+void G_InitItem_Aces(GameItem *it);
+
+/**
+ * @brief An aircraft carries its guns, their bullets, a flare pistol, bombs and its fuel, as its
+ * pilot chose them, and flies with its guns at the ready.
+ */
+void G_InitInventory_Aces(GameClient *cl);
+
+// g_aces_balloon.c
+
+/**
+ * @return The balloon that the entity is, or NULL.
+ */
+GameBalloon *G_Balloon(const GameEntity *ent);
+
+/**
+ * @return True if the balloon is in the air, and may be shot at.
+ */
+bool G_Balloon_IsFlying(const GameBalloon *b);
+
+/**
+ * @brief A hit on a balloon, which the damage that reaches it is spent on: the bullet's debris, the
+ * harm to be credited to whoever did it, and the fire that it may set. A blast sets it alight at once.
+ * Nothing of the damage is left for the generic code: a balloon has no pain, and bleeds nothing.
+ */
+void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg);
+
+/**
+ * @brief A balloon's tick, by what it is doing.
+ */
+void G_Balloon_Think(GameEntity *ent);
+
+/**
+ * @brief A kite balloon of the team's, or of no side's, as its entity spawns. Its QUAKED comment describes it.
+ */
+void G_misc_balloon(GameEntity *ent, const GameTeam *team);
+
+// g_aces_ai.c
+
+/**
+ * @brief Flies the bot as a pilot would: it decides, now and then, where to fly and whether to fire,
+ * and works the stick toward it each pass, levers set as the client game sets a player's. On the
+ * ground, it runs to fly off; stalled or spinning, the auto-level recovers it. Dead, it keeps
+ * pressing the trigger, to spawn again.
+ */
+void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd);
+
+// g_aces_wreck.c
+
+/**
+ * @brief An aircraft whose pilot dies leaves its wreck, its own entity, which their view follows
+ * while they are dead. It flies on, without a pilot at the stick, down to the ground, or falls out of
+ * the sky, spinning in, if it can not be flown; it crashes in a burst of flame, and burns where it
+ * lies for a while after they respawn. It leaves no giblets.
+ */
+void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity);
+
+// g_aces_level.c
+
+/**
+ * @brief Registers the level's settings, each a cvar that defers to the level by default: the score
+ * limit, the realism settings and the wind. Called each time the module initializes.
+ */
+void G_InitLevelSettings(void);
+
+/**
+ * @return The realism bits of the settings that the server allows, for `STAT_REALISM`.
+ */
+int32_t G_RealismBits(void);
+
+/**
+ * @brief Marks no spawn point: Quetoo rings each team's in its colour, whenever the spawn points are
+ * reset, which has no place on an aerodrome or in the sky. Each frame, before it is sent, any ring
+ * is taken off again, and the spot is not sent, as an unmarked one is not.
+ */
+void G_FrameDidEnd_Aces(void);
+
+/**
+ * @return The velocity of the air at the point, which a bomb, a flare or a wreck falls through. Its
+ * height above the ground is sought only if the air moves.
+ */
+Vec3 G_WindAt(const Vec3 point);
+
+/**
+ * @brief Applies the score limit when the server changes it.
+ */
+bool G_CheckCvars_Aces(void);
+
+/**
+ * @brief Plays for points rather than frags, and so does not defer to previous. The first side to
+ * reach the limit wins, and in a free-for-all the first pilot. The intermission announces the
+ * winner, as it does for any other limit.
+ */
+bool G_CheckWinner_Aces(void);
+
+/**
+ * @brief Everything falls as it does on Earth, a unit being a metre, and no one is protected as they
+ * spawn.
+ */
+void G_ConfigureLevel_Aces(void);
+
+/**
+ * @brief Reads the roster afresh, and forgets the last level's aerodromes, as the next spawns its own.
+ */
+void G_LevelWillSpawn_Aces(void);
+
+/**
+ * @brief Aces's own entity classes, ahead of the common ones.
+ */
+bool G_InitEntity_Aces(GameEntity *ent);
+
+// g_aces_client.c
+
+/**
+ * @brief Writes the client's scoreboard entry: their assists, and their time aloft, in minutes, beside
+ * the points, the kills, which are frags, and the deaths that every module's carries.
+ */
+void G_WriteScore_Aces(const GameClient *cl, GameScore *s);
+
+/**
+ * @brief Writes the common statistics, and the client's aircraft.
+ */
+void G_WriteStats_Aces(GameClient *cl);
+
+/**
+ * @brief An aircraft is seen at the angles it flies at, through any loop or roll.
+ */
+void G_ClientWorldAngles_Aces(GameClient *cl);
+
+/**
+ * @return Whoever did the dead pilot the most harm since they spawned, who is credited with downing
+ * them however they came down; or, if no other harmed them, whoever dealt the blow.
+ */
+GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t mod);
+
+/**
+ * @brief Adds the points to the client's score, and their team's, which is the sum of theirs.
+ */
+void G_ScorePoints(GameClient *cl, int32_t points);
+
+/**
+ * @brief Scores a downed aircraft: a kill, and its points, to whoever did it the most harm, and an
+ * assist's to every other who harmed it. A suicide, a crash nobody else had a hand in, or a
+ * teammate's kill, scores as ever.
+ */
+void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod);
+
+/**
+ * @brief A client who leaves took their harm with them: it credits no one who takes their place.
+ */
+void G_ClientWillDisconnect_Aces(GameClient *cl);
+
+/**
+ * @return True for a bot, which joins the smaller side; a player chooses their side in the respawn
+ * menu, by their `team`.
+ */
+bool G_AutoJoin_Aces(const GameClient *cl);
+
+/**
+ * @brief A pilot who asks for another side, by their `team`, joins it as they next spawn, from the
+ * respawn menu, with the aircraft they choose there. Changing sides in the air would leave them
+ * flying the other side's aircraft.
+ */
+void G_ClientRequestTeam_Aces(GameClient *cl);
+
+/**
+ * @brief Answers `respawn`, which the respawn menu sends, with the side, the aircraft and the spawn
+ * the pilot chose by their user info: a spectator joins their side and spawns, and a dead pilot
+ * flies again as soon as their respawn delay allows, as though they had pressed fire then.
+ */
+bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd);
+
+/**
+ * @brief Presses fire for a dead pilot who asked to respawn, each command until they do, since they
+ * may ask before their delay is up. A packet carries the request and the user info that names their
+ * choice on its reliable channel, ahead of the commands that think, so the spawn sees the choice.
+ */
+void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd);

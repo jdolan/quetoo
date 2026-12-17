@@ -299,6 +299,16 @@
 		ACE500000000000000000032 /* g_item.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6611C5C58C300CD0B13 /* g_item.c */; };
 		ACE500000000000000000033 /* g_main.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6641C5C58C300CD0B13 /* g_main.c */; };
 		ACE500000000000000000034 /* g_module.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000003 /* g_module.c */; };
+		A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */ = {isa = PBXBuildFile; fileRef = A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */; };
+		A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */; };
+		A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */ = {isa = PBXBuildFile; fileRef = A53C2F321BAC7D1984454399 /* g_aces_level.c */; };
+		A57CD6F4DEF397B027102209 /* g_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */; };
+		A572A2D23E33E6DCCD060945 /* g_aces_damage.c in Sources */ = {isa = PBXBuildFile; fileRef = A524724F0A0F075156FEB45D /* g_aces_damage.c */; };
+		A5E6179E185EE278A42A654E /* g_aces_client.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A1797820601EF338FA4038 /* g_aces_client.c */; };
+		A5B34A5834D318B916F760F6 /* g_aces_balloon.c in Sources */ = {isa = PBXBuildFile; fileRef = A50A9DE5A32457C9872E8EE7 /* g_aces_balloon.c */; };
+		A5DCC579337163F8775BC7A4 /* g_aces_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = A555C6B7C4115BC92EFB61A0 /* g_aces_aircraft.c */; };
+		A506B6A675B9B4DFD6909A2D /* g_aces_ai.c in Sources */ = {isa = PBXBuildFile; fileRef = A56CBCF6BF330E13722F2628 /* g_aces_ai.c */; };
+		A50DB5AC2F787331A6937BF8 /* g_aces_aerodrome.c in Sources */ = {isa = PBXBuildFile; fileRef = A563F3742A738006C1AC5A9A /* g_aces_aerodrome.c */; };
 		ACE500000000000000000035 /* g_physics.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66A1C5C58C300CD0B13 /* g_physics.c */; };
 		ACE500000000000000000036 /* g_rules.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFEEE00000000000000A101 /* g_rules.c */; };
 		ACE500000000000000000037 /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
@@ -2877,6 +2887,17 @@
 		ACE5E0000000000000000013 /* RespawnViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = RespawnViewController.css; sourceTree = "<group>"; };
 		ACE5D2000000000000000001 /* bg_pmove.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_pmove.c; sourceTree = "<group>"; };
 		ACE500000000000000000003 /* g_module.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_module.c; sourceTree = "<group>"; };
+		A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_wreck.c; sourceTree = "<group>"; };
+		A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_weapon.c; sourceTree = "<group>"; };
+		A53C2F321BAC7D1984454399 /* g_aces_level.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_level.c; sourceTree = "<group>"; };
+		A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_engine.c; sourceTree = "<group>"; };
+		A524724F0A0F075156FEB45D /* g_aces_damage.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_damage.c; sourceTree = "<group>"; };
+		A5A1797820601EF338FA4038 /* g_aces_client.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_client.c; sourceTree = "<group>"; };
+		A50A9DE5A32457C9872E8EE7 /* g_aces_balloon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_balloon.c; sourceTree = "<group>"; };
+		A555C6B7C4115BC92EFB61A0 /* g_aces_aircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_aircraft.c; sourceTree = "<group>"; };
+		A56CBCF6BF330E13722F2628 /* g_aces_ai.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_ai.c; sourceTree = "<group>"; };
+		A563F3742A738006C1AC5A9A /* g_aces_aerodrome.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_aerodrome.c; sourceTree = "<group>"; };
+		A57678CC21F86437B6CA67A8 /* g_aces.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_aces.h; sourceTree = "<group>"; };
 		ACE500000000000000000004 /* g_types.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_types.h; sourceTree = "<group>"; };
 		ACE500000000000000000005 /* game.lst */ = {isa = PBXFileReference; lastKnownFileType = text; path = game.lst; sourceTree = "<group>"; };
 		ACE500000000000000000006 /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
@@ -4503,6 +4524,17 @@
 				ACE5D8000000000000000001 /* bg_flight.c */,
 				ACE5D2000000000000000001 /* bg_pmove.c */,
 				ACE500000000000000000003 /* g_module.c */,
+				A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */,
+				A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */,
+				A53C2F321BAC7D1984454399 /* g_aces_level.c */,
+				A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */,
+				A524724F0A0F075156FEB45D /* g_aces_damage.c */,
+				A5A1797820601EF338FA4038 /* g_aces_client.c */,
+				A50A9DE5A32457C9872E8EE7 /* g_aces_balloon.c */,
+				A555C6B7C4115BC92EFB61A0 /* g_aces_aircraft.c */,
+				A56CBCF6BF330E13722F2628 /* g_aces_ai.c */,
+				A563F3742A738006C1AC5A9A /* g_aces_aerodrome.c */,
+				A57678CC21F86437B6CA67A8 /* g_aces.h */,
 				ACE500000000000000000004 /* g_types.h */,
 				ACE500000000000000000005 /* game.lst */,
 				ACE500000000000000000006 /* Makefile.am */,
@@ -7884,6 +7916,16 @@
 				ACE500000000000000000032 /* g_item.c in Sources */,
 				ACE500000000000000000033 /* g_main.c in Sources */,
 				ACE500000000000000000034 /* g_module.c in Sources */,
+				A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */,
+				A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */,
+				A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */,
+				A57CD6F4DEF397B027102209 /* g_aces_engine.c in Sources */,
+				A572A2D23E33E6DCCD060945 /* g_aces_damage.c in Sources */,
+				A5E6179E185EE278A42A654E /* g_aces_client.c in Sources */,
+				A5B34A5834D318B916F760F6 /* g_aces_balloon.c in Sources */,
+				A5DCC579337163F8775BC7A4 /* g_aces_aircraft.c in Sources */,
+				A506B6A675B9B4DFD6909A2D /* g_aces_ai.c in Sources */,
+				A50DB5AC2F787331A6937BF8 /* g_aces_aerodrome.c in Sources */,
 				ACE500000000000000000035 /* g_physics.c in Sources */,
 				ACE500000000000000000036 /* g_rules.c in Sources */,
 				ACE500000000000000000037 /* g_vote.c in Sources */,

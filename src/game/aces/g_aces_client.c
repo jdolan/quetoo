@@ -1,0 +1,242 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "g_aces.h"
+
+/**
+ * @file
+ * @brief The pilots: their scores, the kills and assists that the harm they do earns them, the sides
+ * they join, and the respawn menu's commands, to fly again and to finish a flight.
+ */
+
+/**
+ * @see g_aces.h
+ */
+void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
+
+  gamePrevious.WriteScore(cl, s);
+
+  s->assists = (uint16_t) Mini(cl->persistent.assists, UINT16_MAX);
+  s->flightTime = (uint16_t) Mini(cl->persistent.flightTime / 60000, UINT16_MAX);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_WriteStats_Aces(GameClient *cl) {
+
+  gamePrevious.WriteStats(cl);
+
+  G_WriteAircraftStats(cl);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientWorldAngles_Aces(GameClient *cl) {
+  cl->entity->s.angles = cl->angles;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t mod) {
+
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  GameEntity *killer = NULL;
+  float most = 0.f;
+
+  G_ForEachClient(other, {
+    if (other != cl && other->entity && other->entity->inUse && s->harm[other->ps.client] > most) {
+      most = s->harm[other->ps.client];
+      killer = other->entity;
+    }
+  });
+
+  return killer ?: attacker;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ScorePoints(GameClient *cl, int32_t points) {
+
+  cl->persistent.score += points;
+
+  if (gameLevel.teams && cl->persistent.team) {
+    cl->persistent.team->frags += points;
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
+
+  if (!killer || !killer->client || killer->client == cl) {
+    gamePrevious.ClientScoreKill(cl, killer, mod);
+    return;
+  }
+
+  // downing one of their own side costs the pilot a kill's worth, and their side with them
+  if (G_OnSameTeam(killer->client, cl)) {
+    killer->client->persistent.frags--;
+    G_ScorePoints(killer->client, -G_KILL_POINTS);
+    return;
+  }
+
+  killer->client->persistent.frags++;
+  G_ScorePoints(killer->client, G_KILL_POINTS);
+
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  G_ForEachClient(other, {
+    if (other != cl && other != killer->client && other->entity && other->entity->inUse && s->harm[other->ps.client] > 0.f) {
+      G_ScorePoints(other, G_ASSIST_POINTS);
+      other->persistent.assists++;
+    }
+  });
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientWillDisconnect_Aces(GameClient *cl) {
+
+  gamePrevious.ClientWillDisconnect(cl);
+
+  for (int32_t i = 0; i < MAX_CLIENTS; i++) {
+    gameAircraft[i].harm[cl->ps.client] = 0.f;
+  }
+
+  for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
+    gameBalloons[i].harm[cl->ps.client] = 0.f;
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_AutoJoin_Aces(const GameClient *cl) {
+  return cl->ai;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientRequestTeam_Aces(GameClient *cl) {
+}
+
+/**
+ * @brief The speed, in metres per second, under which an aircraft on the ground is at rest.
+ */
+#define G_FINISH_FLIGHT_SPEED 2.f
+
+/**
+ * @brief Answers `finishFlight`: a pilot whose aircraft sits on the ground, at rest or nearly so,
+ * ends their flight and returns to the respawn menu, as a pilot does after a death, but with no
+ * death, no frags and no score lost, and no wreck left. They leave their side as any spectator
+ * does, and choose one again to fly.
+ */
+static void G_FinishFlight(GameClient *cl) {
+
+  if (gameLevel.intermission.time || !cl->entity) {
+    return;
+  }
+
+  if (cl->persistent.spectator || cl->entity->dead) {
+    gi.ClientPrint(cl, PRINT_HIGH, "You are not flying\n");
+    return;
+  }
+
+  if (!(cl->ps.pmState.flags & PMF_ON_GROUND) || Vec3_Length(cl->ps.pmState.velocity) >= G_FINISH_FLIGHT_SPEED) {
+    gi.ClientPrint(cl, PRINT_HIGH, "Land and stop first\n");
+    return;
+  }
+
+  // not voluntary, in the sense G_ClientRespawn means it: that clears the pilot's scores
+  G_ClientSpectate(cl, false);
+
+  gi.BroadcastPrint(PRINT_HIGH, "%s finished their flight\n", cl->persistent.netName);
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
+
+  if (!Str_CaseCompare(cmd, "finishFlight")) {
+    G_FinishFlight(cl);
+    return true;
+  }
+
+  // an aircraft's guns are its own: there is no weapon or item to use, nor to drop, whatever a
+  // pilot's binds from Quetoo ask
+  if (!Str_CaseCompare(cmd, "use") || !Str_CaseCompare(cmd, "drop")) {
+    return true;
+  }
+
+  if (Str_CaseCompare(cmd, "respawn")) {
+    return gamePrevious.HandleClientCommand(cl, cmd);
+  }
+
+  if (gameLevel.intermission.time || !cl->entity) {
+    return true;
+  }
+
+  // the side their team names, which they join, or change to while they are dead
+  const GameTeam *team = G_RequestedTeam(cl);
+  if (gameLevel.teams && !team) {
+    gi.ClientPrint(cl, PRINT_HIGH, "Choose a side first\n");
+    return true;
+  }
+
+  if (cl->persistent.spectator) {
+    if (gameLevel.teams) {
+      G_AddClientToTeam(cl, team->name);
+    }
+    cl->persistent.spectator = false;
+    G_ClientRespawn(cl, true);
+    return true;
+  }
+
+  if (cl->entity->dead) {
+    if (gameLevel.teams && cl->persistent.team != team) {
+      G_AddClientToTeam(cl, team->name);
+    }
+    gameAircraft[cl->ps.client].respawn = true;
+  }
+
+  return true;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd) {
+
+  gamePrevious.ClientWillThink(cl, cmd);
+
+  if (gameAircraft[cl->ps.client].respawn && cl->entity->dead) {
+    cl->latchedButtons |= BUTTON_ATTACK;
+  }
+}

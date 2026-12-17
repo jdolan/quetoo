@@ -24,6 +24,7 @@
   <ItemGroup>
     <ClInclude Include="..\src\game\game.h" />
     <ClInclude Include="..\src\game\aces\bg_aircraft.h" />
+    <ClInclude Include="..\src\game\aces\g_aces.h" />
     <ClInclude Include="..\src\game\aces\bg_flight.h" />
     <ClInclude Include="..\src\game\aces\bg_item.h" />
     <ClInclude Include="..\src\game\aces\g_types.h" />
@@ -34,6 +35,16 @@
     <ClCompile Include="..\src\game\aces\bg_flight.c" />
     <ClCompile Include="..\src\game\aces\bg_pmove.c" />
     <ClCompile Include="..\src\game\aces\g_module.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_wreck.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_weapon.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_level.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_engine.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_damage.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_client.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_balloon.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_aircraft.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_ai.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_aerodrome.c" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <ProjectGuid>{9151f0ed-ae2b-43c6-89ce-1910705cbef6}</ProjectGuid>
