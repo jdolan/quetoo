@@ -45,6 +45,7 @@ jobs:
           check \
           cmake \
           imagemagick \
+          python3-venv python3-tk \
           ruby ruby-dev rubygems rpm
         sudo gem install fpm --no-document
 
@@ -161,8 +162,18 @@ jobs:
           '/target/aces/models/aircraft/*/aircraft.json' '/target/aces/engines/' '/target/aces/guns/'
         git -C quetoo-data checkout "$ref"
 
+    # make check runs the tools' tests with the Python that src/tools/.venv holds, if it holds the dependencies
+    - name: Install the Python tools' test dependencies
+      working-directory: quetoo/src/tools
+      run: |
+        python3 -m venv .venv
+        .venv/bin/python3 -m pip install --upgrade pip
+        .venv/bin/python3 -m pip install -r requirements.txt
+
     - name: Test Quetoo
       working-directory: quetoo
+      env:
+        SDL_VIDEODRIVER: dummy
       run: |
         export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH}"
         make check || (cat src/tests/test-suite.log 2>/dev/null; exit 1)

@@ -1,5 +1,7 @@
 EXTRA_DIST = \
 	README.md \
+	check_tools.sh \
+	requirements.txt \
 	__init__.py \
 	ai_profile.py \
 	aircraftfu.py \
@@ -47,3 +49,8 @@ install-tools:
 	python3 -m venv .venv
 	PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pip install -e .
 	@echo "Tools installed. Activate with: source src/tools/tools-env.sh"
+
+# `make check` runs the tools' tests when a Python with their dependencies is found, and says
+# so when it skips them. requirements.txt lists the dependencies.
+check-local:
+	@$(SHELL) $(srcdir)/check_tools.sh $(abs_srcdir)

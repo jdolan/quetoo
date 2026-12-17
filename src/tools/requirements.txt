@@ -1,0 +1,10 @@
+# What the tools' tests need, for CI and for a plain `pip install -r requirements.txt`. The tools
+# themselves are installed by `make install-tools`, from pyproject.toml, which lists the same packages.
+# opencv-python-headless stands in for opencv-python, which needs a display library CI does not have.
+numpy
+opencv-python-headless
+pillow
+pygame-ce
+PyOpenGL
+scikit-image
+scipy
