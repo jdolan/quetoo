@@ -49,6 +49,14 @@
 #define PM_CONTROL_MIXTURE 30000.f
 
 /**
+ * @brief The world units in a metre, which aces builds its world to: a unit is a metre. The client
+ * game reads it as its scale (`cgameUnitsPerMetre`), from which the sound stage, the grass and the
+ * head's tracking follow. A map built to it also names its own `trace_epsilon`, which is compiled
+ * into the map and is not derived from this.
+ */
+#define ACES_UNITS_PER_METRE 1.f
+
+/**
  * @brief Gravity, in metres per second squared, which the spec sheets are fitted under.
  */
 #define PM_GRAVITY 10.f

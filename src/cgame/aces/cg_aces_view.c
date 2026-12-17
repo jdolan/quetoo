@@ -208,7 +208,7 @@ static void Cg_UpdateHeadPose_Aces(const PlayerState *ps) {
 
   if (!cgi.client->thirdPerson) {
     Cg_LookAbout();
-    Cg_ApplyHeadPose(1.f);
+    Cg_ApplyHeadPose(cgameUnitsPerMetre);
   }
 }
 

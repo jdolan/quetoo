@@ -29,7 +29,10 @@
 #define MIN_CLIENT_INFO_ENTRIES 7
 #define MAX_CLIENT_INFO_ENTRIES 8
 
-// where a standing box may plausibly sit and how much it may span, against a garbled field
+// where a standing box may plausibly sit and how much it may span, against a garbled field. These
+// are in the module's units but are not scaled by cgameUnitsPerMetre: they bound the box the
+// module's own movement reports (the default's, or aces's PM_BOUNDS, which is not in metres), and
+// scaling them to a unit to a metre would reject aces's own box
 #define MAX_CLIENT_INFO_EXTENT 128.f
 #define MIN_CLIENT_INFO_HEIGHT 1.f
 

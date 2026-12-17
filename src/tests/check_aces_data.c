@@ -385,7 +385,29 @@ START_TEST(check_Aces_FuelFitsStat) {
 /**
  * @see tests_aces.h
  */
+/**
+ * @brief Aces's world scale is one fact, a unit to a metre, from which the sound distances follow:
+ * what the sound stage derives from it equals the literals it was given before, and the default's
+ * scale still derives the default's distances exactly.
+ */
+START_TEST(check_Aces_UnitsPerMetre) {
+
+  ck_assert_float_eq(ACES_UNITS_PER_METRE, 1.f);
+
+  // the sound distances, in aces's units, as they were: 6.502 m and 52.019 m
+  const float scale = Sound_DistanceScale(ACES_UNITS_PER_METRE);
+  ck_assert_float_eq(scale, 1.f / UNITS_PER_METRE);
+  ck_assert_float_eq_tol(SOUND_REFERENCE_DISTANCE * scale, 6.502f, 1e-3f);
+  ck_assert_float_eq_tol(SOUND_MAX_DISTANCE * scale, 52.019f, 1e-3f);
+
+  // and the default's, a unit to an inch, scales by exactly 1
+  ck_assert_float_eq(Sound_DistanceScale(UNITS_PER_METRE), 1.f);
+
+} END_TEST
+
 void Test_AddDataTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_UnitsPerMetre);
 
   tcase_add_test(tcase, check_Aces_AircraftData);
   tcase_add_test(tcase, check_Aces_FlownControls);
