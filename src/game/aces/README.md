@@ -1,8 +1,8 @@
 ![Albatros D.Va on cappy](aces.jpg)
 
-# AirQuetoo: Aces
+# Aces: Wind in the Wires
 
-AirQuetoo: Aces is a World War I flight combat simulator total conversion for [Quetoo](../../../README.md). It ships with Quetoo.
+Aces: Wind in the Wires is a World War I flight combat simulator total conversion built on the [Quetoo](../../../README.md) engine.
 
 Start it with `quetoo +game aces`, or click _Aces_ from the _Games_ menu.
 
