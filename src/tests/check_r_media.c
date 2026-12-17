@@ -277,8 +277,7 @@ static Cvar **uniformVariables[] = {
   &r_roughness, &r_hardness, &r_specularity, &r_fog, &r_fogNear, &r_fogFar,
   &r_horizonDistance,
 };
-static Cvar *previousUniformVariables[lengthof(uniformVariables)];
-static Cvar uniformValues[lengthof(uniformVariables)];
+static TestCvarStub uniformStubs[lengthof(uniformVariables)];
 
 /**
  * @brief Stands in a value of 1 for each of the uniforms' cvars, and fills a view to update them
@@ -287,9 +286,7 @@ static Cvar uniformValues[lengthof(uniformVariables)];
 static void Test_StubUniforms(RenderView *view) {
 
   for (size_t i = 0; i < lengthof(uniformVariables); i++) {
-    previousUniformVariables[i] = *uniformVariables[i];
-    uniformValues[i] = (Cvar) { .integer = 1, .value = 1.f };
-    *uniformVariables[i] = &uniformValues[i];
+    Test_StubCvar(&uniformStubs[i], uniformVariables[i], 1.f);
   }
 
   memset(view, 0, sizeof(*view));
@@ -307,7 +304,7 @@ static void Test_StubUniforms(RenderView *view) {
 static void Test_RestoreUniforms(void) {
 
   for (size_t i = 0; i < lengthof(uniformVariables); i++) {
-    *uniformVariables[i] = previousUniformVariables[i];
+    Test_RestoreCvar(&uniformStubs[i]);
   }
 }
 

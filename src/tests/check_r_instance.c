@@ -27,12 +27,7 @@ Quetoo quetoo;
 Cvar *developer;
 Cvar *editor;
 
-static Cvar entityDistance;
-static Cvar alphaTest = { .integer = 1, .value = 1.f };
-static Cvar lightingDistance = { .integer = 2048, .value = 2048.f };
-static Cvar shadows = { .integer = 1, .value = 1.f };
-
-static Cvar *previousEntityDistance, *previousAlphaTest, *previousLightingDistance, *previousShadows;
+static TestCvarStub entityDistance, alphaTest, lightingDistance, shadows;
 
 /**
  * @brief Setup fixture.
@@ -45,18 +40,10 @@ void setup(void) {
 
   Mem_Init();
 
-  previousEntityDistance = r_entityDistance;
-
-  entityDistance = (Cvar) { 0 };
-
-  previousAlphaTest = r_alphaTest;
-  previousLightingDistance = r_lightingDistance;
-  previousShadows = r_shadows;
-
-  r_entityDistance = &entityDistance;
-  r_alphaTest = &alphaTest;
-  r_lightingDistance = &lightingDistance;
-  r_shadows = &shadows;
+  Test_StubCvar(&entityDistance, &r_entityDistance, 0.f);
+  Test_StubCvar(&alphaTest, &r_alphaTest, 1.f);
+  Test_StubCvar(&lightingDistance, &r_lightingDistance, 2048.f);
+  Test_StubCvar(&shadows, &r_shadows, 1.f);
 
   R_InitMedia();
 }
@@ -68,10 +55,10 @@ void teardown(void) {
 
   R_ShutdownMedia();
 
-  r_entityDistance = previousEntityDistance;
-  r_alphaTest = previousAlphaTest;
-  r_lightingDistance = previousLightingDistance;
-  r_shadows = previousShadows;
+  Test_RestoreCvar(&entityDistance);
+  Test_RestoreCvar(&alphaTest);
+  Test_RestoreCvar(&lightingDistance);
+  Test_RestoreCvar(&shadows);
 
   Mem_Shutdown();
 }
@@ -219,7 +206,7 @@ START_TEST(check_R_AddInstancedEntity) {
 
   // scenery fades by `r_entityDistance` unless the entity says otherwise, and the view is inside
   // the bounds, whose nearest point is no distance at all
-  entityDistance.value = 4096.f;
+  entityDistance.stub.value = 4096.f;
   e = R_AddEntity(&view, &ent);
   ck_assert_ptr_nonnull(e);
   ck_assert_float_eq(4096.f, e->fadeDistance);

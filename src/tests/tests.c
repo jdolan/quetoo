@@ -36,6 +36,26 @@ int32_t Test_Run(Suite *suite) {
 }
 
 /**
+ * @brief Stands a cvar in for the one that a test's subsystem has not registered.
+ */
+void Test_StubCvar(TestCvarStub *stub, Cvar **variable, float value) {
+
+  stub->variable = variable;
+  stub->previous = *variable;
+  stub->stub = (Cvar) { .integer = (int32_t) value, .value = value };
+
+  *variable = &stub->stub;
+}
+
+/**
+ * @brief Restores the cvar that a stub stood in for.
+ */
+void Test_RestoreCvar(TestCvarStub *stub) {
+
+  *stub->variable = stub->previous;
+}
+
+/**
  * @brief Initializes testing facilities.
  */
 void Test_Init(int32_t argc, char **argv) {

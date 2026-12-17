@@ -31,6 +31,27 @@
  */
 #define TEST_GAME "tests"
 
+/**
+ * @brief A cvar that a test stands in for one that its subsystem would have registered, and the
+ * cvar it replaced.
+ */
+typedef struct {
+  Cvar **variable;
+  Cvar *previous;
+  Cvar stub;
+} TestCvarStub;
+
 int Test_Run(Suite *suite);
+
+/**
+ * @brief Points the cvar at a stub of the given value, which the test may change through `stub`.
+ */
+void Test_StubCvar(TestCvarStub *stub, Cvar **variable, float value);
+
+/**
+ * @brief Points the cvar back at the one that `Test_StubCvar` replaced.
+ */
+void Test_RestoreCvar(TestCvarStub *stub);
+
 void Test_Init(int32_t argc, char **argv);
 void Test_Shutdown(void);
