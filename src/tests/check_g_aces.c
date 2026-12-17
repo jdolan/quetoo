@@ -1,0 +1,626 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "g_aces.h"
+
+#include "tests_aces.h"
+
+/**
+ * @file
+ * @brief The aces server module's pilots: where they spawn, in what, with what loadout, and who is
+ * credited with downing whom. The module's own files are linked in as they are, with no server and no
+ * level; `gi` is a bag of nothing, and the few functions of the rest of the game module that they
+ * reach, `G_OnSameTeam` and `G_UseWeapon` among them, are stubbed here, as check_g_race.c stubs its
+ * own.
+ */
+
+Quetoo quetoo;
+GameImport gi;
+GameExport ge;
+GameLevel gameLevel;
+GameTeam gameTeamList[MAX_TEAMS];
+GameItem *gameItems;
+Cvar *sv_maxClients;
+GameAcesHooks gamePrevious;
+
+static Cvar maxClients = { .name = "sv_maxClients" };
+static GameItem items[16];
+
+#define TEST_CLIENTS 4
+
+static GameClient clients[TEST_CLIENTS];
+static GameEntity entities[TEST_CLIENTS];
+
+/**
+ * @brief The stubs of the rest of the game module.
+ */
+bool G_OnSameTeam(const GameClient *a, const GameClient *b) {
+  return gameLevel.teams && a->persistent.team && a->persistent.team == b->persistent.team;
+}
+
+void G_UseWeapon(GameClient *cl, const GameItem *item) {
+}
+
+/**
+ * @brief The rest of the module's files and the common game's, which the files under test call and
+ * these tests do not reach: spawning, damage, the balloons, the engine and fire.
+ */
+GameBalloon gameBalloons[G_MAX_BALLOONS];
+
+bool G_AddClientToTeam(GameClient *cl, const char *teamName) {
+  return false;
+}
+
+void G_AddSpawn(Vector **spawns, GameEntity *spot) {
+}
+
+int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
+  return 0;
+}
+
+GameEntity *G_AllocEntity(const char *classname) {
+  return NULL;
+}
+
+GameBalloon *G_Balloon(const GameEntity *ent) {
+  return NULL;
+}
+
+bool G_Balloon_IsFlying(const GameBalloon *b) {
+  return false;
+}
+
+void G_Balloon_Think(GameEntity *ent) {
+}
+
+void G_ClientRespawn(GameClient *cl, bool voluntary) {
+}
+
+void G_ClientSpectate(GameClient *cl, bool voluntary) {
+}
+
+void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
+}
+
+void G_CollideAircraft(GameClient *cl) {
+}
+
+void G_Damage(const GameDamage *damage) {
+}
+
+GameEntity *G_Find(GameEntity *from, ptrdiff_t field, const char *match) {
+  return NULL;
+}
+
+bool G_FireWeapon(GameClient *cl) {
+  return false;
+}
+
+void G_FreeEntity(GameEntity *ent) {
+}
+
+void G_RadiusDamage(GameEntity *inflictor, GameEntity *attacker, GameEntity *ignore, int32_t damage,
+                    int32_t knockback, float radius, GameMeansOfDeath mod) {
+}
+
+GameTeam *G_RequestedTeam(const GameClient *cl) {
+  return NULL;
+}
+
+void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float dt) {
+}
+
+void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
+}
+
+void G_SetSpawnPoints(GameSpawnPoints *points, const Vector *spawns) {
+}
+
+void G_WeaponFired(GameClient *cl, uint32_t interval, uint32_t ammoNeeded) {
+}
+
+Vec3 G_WindAt(const Vec3 point) {
+  return Vec3_Zero();
+}
+
+static void Test_ScoreKill(GameClient *cl, GameEntity *killer, uint32_t mod) {
+  if (killer && killer->client) {
+    killer->client->persistent.frags += killer->client == cl ? -1 : 1;
+  }
+}
+
+/**
+ * @brief The names that the tests give the aerodromes.
+ */
+static const char *const names[] = { "Bertangles", "Vert-Galant", "Lille" };
+
+static GameEntity spawnSpots[3];
+static GameEntity *spawnPointers[3][1];
+
+/**
+ * @brief Setup fixture: four clients, none in use, and the roster's aerodromes, all open and of no
+ * team.
+ */
+static void setup(void) {
+
+  memset(&gi, 0, sizeof(gi));
+  memset(&gameLevel, 0, sizeof(gameLevel));
+  memset(clients, 0, sizeof(clients));
+  memset(entities, 0, sizeof(entities));
+  memset(gameAircraft, 0, sizeof(gameAircraft));
+  memset(gamePilots, 0, sizeof(gamePilots));
+  memset(gameAerodromes, 0, sizeof(gameAerodromes));
+  memset(gameTeamList, 0, sizeof(gameTeamList));
+
+  gameTeamList[TEAM_RED].id = TEAM_RED;
+  gameTeamList[TEAM_BLUE].id = TEAM_BLUE;
+
+  maxClients.integer = TEST_CLIENTS;
+  sv_maxClients = &maxClients;
+
+  gameItems = items;
+  gamePrevious.ClientScoreKill = Test_ScoreKill;
+
+  for (int32_t i = 0; i < TEST_CLIENTS; i++) {
+    clients[i].ps.client = i;
+    clients[i].entity = &entities[i];
+    entities[i].client = &clients[i];
+    ge.clients[i] = &clients[i];
+  }
+
+  gameNumAerodromes = lengthof(names);
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    GameAerodrome *a = &gameAerodromes[i];
+    Str_Copy(a->name, names[i], sizeof(a->name));
+
+    spawnPointers[i][0] = &spawnSpots[i];
+    a->spawnPoints.count = 1;
+    a->spawnPoints.spots = spawnPointers[i];
+  }
+}
+
+/**
+ * @brief Puts the client in the game, and sets its userinfo.
+ */
+static GameClient *Test_Client(int32_t n, const char *key, const char *value) {
+
+  GameClient *cl = &clients[n];
+  cl->inUse = true;
+  entities[n].inUse = true;
+
+  if (key) {
+    ck_assert(InfoString_Set(cl->persistent.userInfo, key, value));
+  }
+
+  return cl;
+}
+
+/**
+ * @return The index of an aircraft that the team may fly, and the other may not, or -1.
+ */
+static int32_t Test_TeamAircraft(const GameTeam *team, const GameTeam *other) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_AircraftAllowed(i, team->id) && !Pm_AircraftAllowed(i, other->id)) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @brief A pilot's `spawn` setting names an aerodrome, whatever its case, and gets it.
+ */
+START_TEST(spawn_names_aerodrome)
+  {
+    for (int32_t i = 0; i < gameNumAerodromes; i++) {
+      const GameClient *cl = Test_Client(0, "spawn", names[i]);
+      ck_assert_ptr_eq(&gameAerodromes[i], G_SpawnAerodrome(cl));
+    }
+
+    const GameClient *cl = Test_Client(0, "spawn", "LILLE");
+    ck_assert_ptr_eq(&gameAerodromes[2], G_SpawnAerodrome(cl));
+  }
+END_TEST
+
+/**
+ * @brief `any`, a name that is none's, or no setting at all, is any of the aerodromes that are open,
+ * and an aerodrome with no spawn point is never one.
+ */
+START_TEST(spawn_any_is_an_open_aerodrome)
+  {
+    gameAerodromes[1].spawnPoints.count = 0;
+
+    const char *settings[] = { "any", "Nowhere", NULL };
+
+    for (size_t s = 0; s < lengthof(settings); s++) {
+      memset(clients[0].persistent.userInfo, 0, sizeof(clients[0].persistent.userInfo));
+      const GameClient *cl = settings[s] ? Test_Client(0, "spawn", settings[s]) : Test_Client(0, NULL, NULL);
+
+      bool seen[3] = { 0 };
+      for (int32_t i = 0; i < 100; i++) {
+        const GameAerodrome *a = G_SpawnAerodrome(cl);
+        ck_assert_ptr_nonnull(a);
+        ck_assert_ptr_ne(&gameAerodromes[1], a);
+        seen[a - gameAerodromes] = true;
+      }
+
+      ck_assert(seen[0] && seen[2]);
+    }
+
+    // the one that is named is not open
+    const GameClient *cl = Test_Client(0, "spawn", names[1]);
+    ck_assert_ptr_ne(&gameAerodromes[1], G_SpawnAerodrome(cl));
+  }
+END_TEST
+
+/**
+ * @brief A level with no aerodrome open has none to spawn at.
+ */
+START_TEST(spawn_none_open)
+  {
+    for (int32_t i = 0; i < gameNumAerodromes; i++) {
+      gameAerodromes[i].spawnPoints.count = 0;
+    }
+
+    ck_assert_ptr_null(G_SpawnAerodrome(Test_Client(0, "spawn", names[0])));
+    ck_assert_ptr_null(G_SpawnAerodrome(Test_Client(1, NULL, NULL)));
+  }
+END_TEST
+
+/**
+ * @brief In team play, a pilot spawns at their own team's aerodromes and those of no team's, whatever
+ * their `spawn` setting names.
+ */
+START_TEST(spawn_team_play)
+  {
+    gameLevel.teams = true;
+
+    gameAerodromes[0].team = &gameTeamList[TEAM_RED];
+    gameAerodromes[1].team = &gameTeamList[TEAM_BLUE];
+
+    GameClient *cl = Test_Client(0, "spawn", names[1]);
+    cl->persistent.team = &gameTeamList[TEAM_RED];
+
+    // the other team's is not open to them
+    for (int32_t i = 0; i < 50; i++) {
+      ck_assert_ptr_ne(&gameAerodromes[1], G_SpawnAerodrome(cl));
+    }
+
+    // their own is
+    Test_Client(0, "spawn", names[0]);
+    ck_assert_ptr_eq(&gameAerodromes[0], G_SpawnAerodrome(cl));
+
+    // and so is the one of no team's
+    Test_Client(0, "spawn", names[2]);
+    ck_assert_ptr_eq(&gameAerodromes[2], G_SpawnAerodrome(cl));
+
+    // outside team play, all are
+    gameLevel.teams = false;
+    Test_Client(0, "spawn", names[1]);
+    ck_assert_ptr_eq(&gameAerodromes[1], G_SpawnAerodrome(cl));
+  }
+END_TEST
+
+/**
+ * @brief A pilot flies the aircraft that their skin names, if the aerodrome keeps it.
+ */
+START_TEST(spawn_aircraft_is_the_skin)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      char skin[MAX_QPATH];
+      Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(i)->name);
+
+      const GameClient *cl = Test_Client(0, "skin", skin);
+      ck_assert_int_eq(i, G_AircraftIndex(cl));
+      ck_assert_int_eq(i, G_SpawnAircraft(cl, &gameAerodromes[0]));
+      ck_assert_int_eq(i, G_SpawnAircraft(cl, NULL));
+    }
+  }
+END_TEST
+
+/**
+ * @brief An aircraft that the aerodrome does not keep is not flown from it: the pilot is given an armed
+ * one that it does, the first for a player, and one of them for a bot.
+ */
+START_TEST(spawn_aircraft_is_kept)
+  {
+    // an aerodrome that keeps only the second aircraft
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+    const int32_t kept = 1;
+    Str_Copy(gameAerodromes[0].aircraft, Pm_Aircraft(kept)->name, sizeof(gameAerodromes[0].aircraft));
+
+    char skin[MAX_QPATH];
+    Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(0)->name);
+
+    GameClient *cl = Test_Client(0, "skin", skin);
+
+    const int32_t spawned = G_SpawnAircraft(cl, &gameAerodromes[0]);
+    ck_assert_int_eq(kept, spawned);
+
+    struct GameAi bot;
+    cl->ai = &bot;
+    for (int32_t i = 0; i < 20; i++) {
+      ck_assert_int_eq(kept, G_SpawnAircraft(cl, &gameAerodromes[0]));
+    }
+  }
+END_TEST
+
+/**
+ * @brief In team play, a pilot is not given an aircraft that the other team flew.
+ */
+START_TEST(spawn_aircraft_is_the_teams)
+  {
+    gameLevel.teams = true;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED];
+    const GameTeam *central = &gameTeamList[TEAM_BLUE];
+
+    const int32_t theirs = Test_TeamAircraft(central, entente);
+    const int32_t ours = Test_TeamAircraft(entente, central);
+    ck_assert_int_ge(theirs, 0);
+    ck_assert_int_ge(ours, 0);
+
+    char skin[MAX_QPATH];
+    Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(theirs)->name);
+
+    GameClient *cl = Test_Client(0, "skin", skin);
+    cl->persistent.team = entente;
+
+    const int32_t spawned = G_SpawnAircraft(cl, NULL);
+    ck_assert_int_ne(theirs, spawned);
+    ck_assert(Pm_AircraftAllowed(spawned, entente->id));
+
+    // and the one they asked for, if it is theirs
+    Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(ours)->name);
+    Test_Client(0, "skin", skin);
+    ck_assert_int_eq(ours, G_SpawnAircraft(cl, NULL));
+  }
+END_TEST
+
+/**
+ * @brief The loadout that the respawn menu sets clamps: a tank is never empty and never more than
+ * full, and the bombs never more than the aircraft holds, nor fewer than none.
+ */
+START_TEST(loadout_clamps)
+  {
+    int32_t index = -1;
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      if (Pm_Aircraft(i)->maxBombs > 1) {
+        index = i;
+        break;
+      }
+    }
+    ck_assert_int_ge(index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(index);
+    const int16_t full = (int16_t) lroundf(a->fuel * 10.f);
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    gameAircraft[0].index = index;
+
+    // no setting: a full tank and all the bombs
+    G_InitInventory_Aces(cl);
+    ck_assert_int_eq(full, cl->inventory[AMMO_FUEL]);
+    ck_assert_int_eq(a->maxBombs, cl->inventory[AMMO_BOMBS]);
+
+    const struct {
+      const char *fuel, *bombs;
+      int16_t expectFuel, expectBombs;
+    } cases[] = {
+      { "50", "1", (int16_t) lroundf(a->fuel * 5.f), 1 },
+      { "0", "0", (int16_t) lroundf(a->fuel * .1f), 0 },
+      { "-20", "-1", (int16_t) lroundf(a->fuel * .1f), a->maxBombs },
+      { "100", "99999", full, a->maxBombs },
+      { "250", "7", full, (int16_t) Mini(7, a->maxBombs) },
+      { "99999999999999999999", "99999999999999999999", full, a->maxBombs },
+      { "-99999999999999999999", "-99999999999999999999", (int16_t) lroundf(a->fuel * .1f), a->maxBombs },
+    };
+
+    for (size_t i = 0; i < lengthof(cases); i++) {
+      memset(cl->persistent.userInfo, 0, sizeof(cl->persistent.userInfo));
+      ck_assert(InfoString_Set(cl->persistent.userInfo, "fuel", cases[i].fuel));
+      ck_assert(InfoString_Set(cl->persistent.userInfo, "bombs", cases[i].bombs));
+
+      G_InitInventory_Aces(cl);
+      ck_assert_msg(cl->inventory[AMMO_FUEL] == cases[i].expectFuel, "fuel %s: %d, not %d", cases[i].fuel,
+                    cl->inventory[AMMO_FUEL], cases[i].expectFuel);
+      ck_assert_msg(cl->inventory[AMMO_BOMBS] == cases[i].expectBombs, "bombs %s: %d, not %d", cases[i].bombs,
+                    cl->inventory[AMMO_BOMBS], cases[i].expectBombs);
+    }
+
+    // a bot sets none, whatever its settings say
+    struct GameAi bot;
+    cl->ai = &bot;
+    G_InitInventory_Aces(cl);
+    ck_assert_int_eq(full, cl->inventory[AMMO_FUEL]);
+    ck_assert_int_eq(a->maxBombs, cl->inventory[AMMO_BOMBS]);
+  }
+END_TEST
+
+/**
+ * @brief The pilot who did the most harm to the aircraft is credited with downing it, though another
+ * struck the blow; and with no harm done, the one who struck it is.
+ */
+START_TEST(kill_credit_goes_to_the_most_harm)
+  {
+    GameClient *victim = Test_Client(0, NULL, NULL);
+    Test_Client(1, NULL, NULL);
+    Test_Client(2, NULL, NULL);
+
+    ck_assert_ptr_eq(&entities[2], G_ClientKiller_Aces(victim, &entities[2], 0));
+
+    gameAircraft[0].harm[1] = 30.f;
+    gameAircraft[0].harm[2] = 10.f;
+    ck_assert_ptr_eq(&entities[1], G_ClientKiller_Aces(victim, &entities[2], 0));
+
+    // the victim's own harm to itself is no credit
+    gameAircraft[0].harm[0] = 500.f;
+    ck_assert_ptr_eq(&entities[1], G_ClientKiller_Aces(victim, &entities[2], 0));
+
+    // and a pilot who has left is none's
+    entities[1].inUse = false;
+    ck_assert_ptr_eq(&entities[2], G_ClientKiller_Aces(victim, NULL, 0));
+  }
+END_TEST
+
+/**
+ * @brief The killer scores a kill's points and a frag, and every other pilot who harmed the aircraft
+ * an assist's.
+ */
+START_TEST(kill_and_assist_credit)
+  {
+    GameClient *victim = Test_Client(0, NULL, NULL);
+    GameClient *killer = Test_Client(1, NULL, NULL);
+    GameClient *helper = Test_Client(2, NULL, NULL);
+    GameClient *bystander = Test_Client(3, NULL, NULL);
+
+    gameAircraft[0].harm[1] = 30.f;
+    gameAircraft[0].harm[2] = 10.f;
+
+    G_ClientScoreKill_Aces(victim, &entities[1], 0);
+
+    ck_assert_int_eq(1, killer->persistent.frags);
+    ck_assert_int_eq(G_KILL_POINTS, killer->persistent.score);
+    ck_assert_int_eq(0, killer->persistent.assists);
+
+    ck_assert_int_eq(0, helper->persistent.frags);
+    ck_assert_int_eq(G_ASSIST_POINTS, helper->persistent.score);
+    ck_assert_int_eq(1, helper->persistent.assists);
+
+    ck_assert_int_eq(0, bystander->persistent.score);
+    ck_assert_int_eq(0, bystander->persistent.assists);
+    ck_assert_int_eq(0, victim->persistent.score);
+  }
+END_TEST
+
+/**
+ * @brief Downing a teammate costs the pilot what a kill earns, and earns the others nothing; and a
+ * pilot who is the cause of their own death scores as the game's default does.
+ */
+START_TEST(kill_credit_team_and_self)
+  {
+    gameLevel.teams = true;
+
+    GameClient *victim = Test_Client(0, NULL, NULL);
+    GameClient *friendly = Test_Client(1, NULL, NULL);
+    GameClient *helper = Test_Client(2, NULL, NULL);
+
+    victim->persistent.team = friendly->persistent.team = &gameTeamList[TEAM_RED];
+    helper->persistent.team = &gameTeamList[TEAM_BLUE];
+
+    gameAircraft[0].harm[2] = 10.f;
+
+    G_ClientScoreKill_Aces(victim, &entities[1], 0);
+
+    ck_assert_int_eq(-1, friendly->persistent.frags);
+    ck_assert_int_eq(-G_KILL_POINTS, friendly->persistent.score);
+    ck_assert_int_eq(0, helper->persistent.score);
+    ck_assert_int_eq(0, helper->persistent.assists);
+
+    // a suicide, and a death with no killer at all, are the previous hook's to score
+    G_ClientScoreKill_Aces(victim, &entities[0], 0);
+    ck_assert_int_eq(-1, victim->persistent.frags);
+
+    G_ClientScoreKill_Aces(victim, NULL, 0);
+    ck_assert_int_eq(-1, victim->persistent.frags);
+  }
+END_TEST
+
+/**
+ * @brief A client is flying if it is connected, with an aircraft in the world that is alive and moves
+ * as one: not one mid-disconnect, nor one that is dead, nor one that is spectating.
+ */
+START_TEST(is_flying)
+  {
+    GameClient *cl = &clients[0];
+
+    ck_assert(!G_IsFlying(cl));
+
+    Test_Client(0, NULL, NULL);
+    cl->ps.pmState.type = PM_NORMAL;
+    ck_assert(G_IsFlying(cl));
+
+    // a client that is leaving: in use, but with no entity left
+    cl->entity = NULL;
+    ck_assert(!G_IsFlying(cl));
+    cl->entity = &entities[0];
+
+    entities[0].inUse = false;
+    ck_assert(!G_IsFlying(cl));
+    entities[0].inUse = true;
+
+    entities[0].dead = true;
+    ck_assert(!G_IsFlying(cl));
+    entities[0].dead = false;
+
+    cl->ps.pmState.type = PM_SPECTATOR;
+    ck_assert(!G_IsFlying(cl));
+    cl->ps.pmState.type = PM_NORMAL;
+
+    cl->inUse = false;
+    ck_assert(!G_IsFlying(cl));
+  }
+END_TEST
+
+/**
+ * @brief Test entry point.
+ */
+int32_t main(int32_t argc, char **argv) {
+
+  Test_Init(argc, argv);
+
+  const char *data = getenv("ACES_DATA") ?: ACES_DATA_DEFAULT;
+  if (!Test_LoadAircraft(data)) {
+    fprintf(stderr, "check_g_aces: the aircraft in %s did not all load: set ACES_DATA to quetoo-data's target/aces\n", data);
+    return 1;
+  }
+
+  TCase *tcase = tcase_create("check_g_aces");
+  tcase_add_checked_fixture(tcase, setup, NULL);
+  tcase_set_timeout(tcase, 60);
+
+  tcase_add_test(tcase, spawn_names_aerodrome);
+  tcase_add_test(tcase, spawn_any_is_an_open_aerodrome);
+  tcase_add_test(tcase, spawn_none_open);
+  tcase_add_test(tcase, spawn_team_play);
+  tcase_add_test(tcase, spawn_aircraft_is_the_skin);
+  tcase_add_test(tcase, spawn_aircraft_is_kept);
+  tcase_add_test(tcase, spawn_aircraft_is_the_teams);
+  tcase_add_test(tcase, loadout_clamps);
+  tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);
+  tcase_add_test(tcase, kill_and_assist_credit);
+  tcase_add_test(tcase, kill_credit_team_and_self);
+  tcase_add_test(tcase, is_flying);
+
+  Suite *suite = suite_create("check_g_aces");
+  suite_add_tcase(suite, tcase);
+
+  int32_t failed = Test_Run(suite);
+
+  Test_Shutdown();
+
+  return failed;
+}

@@ -41,6 +41,7 @@ TESTS = \
 	check_entity \
 	check_entity_brushes \
 	check_filesystem \
+	check_g_aces \
 	check_g_race \
 	check_grass \
 	check_http \
@@ -165,6 +166,34 @@ check_filesystem_CFLAGS = \
 	$(TESTS_CFLAGS)
 check_filesystem_LDADD = \
 	$(TESTS_LIBS)
+
+check_g_aces_SOURCES = \
+	check_g_aces.c \
+	tests_aces.c \
+	tests_aces.h \
+	$(top_srcdir)/src/game/aces/bg_aircraft.c \
+	$(top_srcdir)/src/game/aces/bg_flight.c \
+	$(top_srcdir)/src/game/aces/bg_pmove.c \
+	$(top_srcdir)/src/game/aces/g_aces_aerodrome.c \
+	$(top_srcdir)/src/game/aces/g_aces_ai.c \
+	$(top_srcdir)/src/game/aces/g_aces_aircraft.c \
+	$(top_srcdir)/src/game/aces/g_aces_client.c \
+	$(top_srcdir)/src/game/aces/g_aces_flight.c \
+	$(top_srcdir)/src/game/aces/g_aces_weapon.c
+check_g_aces_CFLAGS = \
+	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/game/aces \
+	-I$(top_srcdir)/src/game/common \
+	-DG_ACES \
+	-DG_NO_NAV \
+	-ffp-contract=off \
+	-fms-extensions \
+	-Wno-microsoft-anon-tag \
+	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../quetoo-data/target/aces"' \
+	$(TESTS_CFLAGS)
+check_g_aces_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
 
 check_g_race_SOURCES = \
 	check_g_race.c \

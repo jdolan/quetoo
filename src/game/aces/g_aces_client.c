@@ -72,6 +72,8 @@ GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t m
   GameEntity *killer = NULL;
   float most = 0.f;
 
+  // not G_IsFlying: the pilot who did the most harm is credited even if they were shot down since, or
+  // died with the aircraft; only one with no entity in the world is passed over
   G_ForEachClient(other, {
     if (other != cl && other->entity && other->entity->inUse && s->harm[other->ps.client] > most) {
       most = s->harm[other->ps.client];
@@ -116,6 +118,7 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 
   const GameAircraftState *s = &gameAircraft[cl->ps.client];
 
+  // not G_IsFlying, for the same reason: an assist is earned by the harm done, not by living to see it
   G_ForEachClient(other, {
     if (other != cl && other != killer->client && other->entity && other->entity->inUse && s->harm[other->ps.client] > 0.f) {
       G_ScorePoints(other, G_ASSIST_POINTS);
