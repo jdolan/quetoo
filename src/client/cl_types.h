@@ -301,32 +301,25 @@ typedef struct {
 
 /**
  * @brief The functions that a joystick or gamepad axis may be bound to, with `bindAxis`.
- * @details The client moves and looks by the first five, as it does by the keys. The rest are
- * the positions of a vehicle's controls, which the client game reads, in `Client::analog`.
+ * @details The client moves and looks by these, as it does by the keys. From `ANALOG_GAME`, the
+ * client game defines its own, such as a vehicle's controls, as it does its own commands and
+ * configstrings, and names each with `AnalogAxisName`. It reads them, as the client does its own,
+ * in `Client::analog`.
  */
 typedef enum {
+  ANALOG_NONE = -1,
   ANALOG_MOVE_FORWARD,
   ANALOG_MOVE_RIGHT,
   ANALOG_MOVE_UP,
   ANALOG_LOOK_PITCH,
   ANALOG_LOOK_YAW,
-  ANALOG_PITCH,
-  ANALOG_ROLL,
-  ANALOG_YAW,
-  ANALOG_THROTTLE,
-  ANALOG_RADIATOR,
-  ANALOG_MIXTURE,
-  ANALOG_FLAPS,
-  ANALOG_TOTAL
+  ANALOG_GAME,
 } ClientAnalog;
 
 /**
- * @return True if the function is a lever, such as a throttle, which rests at one end of its travel
- * and reads from 0 to 1 across all of it, rather than from -1 to 1 about its middle.
+ * @brief The analog functions that may be bound, the client's and the client game's together.
  */
-static inline bool Cl_AnalogIsLever(ClientAnalog function) {
-  return function >= ANALOG_THROTTLE && function < ANALOG_TOTAL;
-}
+#define MAX_ANALOGS 32
 
 /**
  * @brief The axes of a joystick or gamepad that may be bound.
@@ -348,9 +341,18 @@ typedef struct {
   char axis[MAX_QPATH];
 
   /**
-   * @brief The function the axis is bound to.
+   * @brief The name of the function the axis is bound to, by which it is bound and saved, and the
+   * function, as the client game names it, or `ANALOG_NONE` if it names none so: a binding to
+   * another client game's function is kept, but reads nothing while this one is loaded.
    */
+  char name[MAX_QPATH];
   ClientAnalog function;
+
+  /**
+   * @brief True if the function is a lever, such as a throttle, which rests at one end of its travel
+   * and reads from 0 to 1 across all of it, rather than from -1 to 1 about its middle.
+   */
+  bool lever;
 
   /**
    * @brief The fraction of the axis's travel, about its rest, that is read as none.
@@ -421,12 +423,12 @@ typedef struct {
   /**
    * @brief Each function's position: from -1 to 1, or 0 to 1 for the throttle, scaled.
    */
-  float value[ANALOG_TOTAL];
+  float value[MAX_ANALOGS];
 
   /**
    * @brief True for each function that an axis of a connected device is bound to.
    */
-  bool bound[ANALOG_TOTAL];
+  bool bound[MAX_ANALOGS];
 } ClientAnalogState;
 
 /**

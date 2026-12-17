@@ -74,6 +74,7 @@ static struct {
   CGameLookHook Look;
   CGameMoveHook Move;
   CGameBindKeysHook BindKeys;
+  CGameAnalogAxisHook AnalogAxis;
 } previous;
 
 /**
@@ -754,6 +755,32 @@ static void Cg_BindKeys_Aces(void) {
 }
 
 /**
+ * @brief The aircraft's controls, which an axis may be bound to, from `ANALOG_GAME`: the stick and
+ * rudder about their middles, and the levers from one end of their travel.
+ */
+static const CGameAnalogAxis aircraftAxes[] = {
+  [ANALOG_PITCH - ANALOG_GAME] = { "pitch", "Pitch", false },
+  [ANALOG_ROLL - ANALOG_GAME] = { "roll", "Roll", false },
+  [ANALOG_YAW - ANALOG_GAME] = { "yaw", "Yaw", false },
+  [ANALOG_THROTTLE - ANALOG_GAME] = { "throttle", "Throttle", true },
+  [ANALOG_RADIATOR - ANALOG_GAME] = { "radiator", "Radiator", true },
+  [ANALOG_MIXTURE - ANALOG_GAME] = { "mixture", "Mixture", true },
+  [ANALOG_FLAPS - ANALOG_GAME] = { "flaps", "Flaps", true },
+};
+
+/**
+ * @brief Describes the aircraft's controls, and defers to previous for the client's own.
+ */
+static const CGameAnalogAxis *Cg_AnalogAxis_Aces(int32_t analog) {
+
+  if (analog >= ANALOG_GAME && analog < ANALOG_GAME + (int32_t) lengthof(aircraftAxes)) {
+    return &aircraftAxes[analog - ANALOG_GAME];
+  }
+
+  return previous.AnalogAxis(analog);
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_InstallControls(void) {
@@ -768,4 +795,7 @@ void Cg_InstallControls(void) {
 
   previous.BindKeys = Cg_BindKeys;
   Cg_BindKeys = Cg_BindKeys_Aces;
+
+  previous.AnalogAxis = Cg_AnalogAxis;
+  Cg_AnalogAxis = Cg_AnalogAxis_Aces;
 }

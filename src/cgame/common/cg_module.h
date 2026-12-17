@@ -126,6 +126,27 @@ typedef void (*CGameBindKeysHook)(void);
 extern CGameBindKeysHook Cg_BindKeys;
 
 /**
+ * @brief An analog function that an axis may be bound to: its name, by which `bindAxis` binds it;
+ * its title, for the controls menu; and whether it is a lever, such as a throttle, which rests at
+ * one end of its travel and reads from 0 to 1 across all of it.
+ */
+typedef struct {
+  const char *name;
+  const char *title;
+  bool lever;
+} CGameAnalogAxis;
+
+/**
+ * @brief Describes the analog function at the index: the client's own, below `ANALOG_GAME`, or the
+ * module's, from it; or `NULL` for none.
+ * @details Chainable. A module that defines its own describes them, from `ANALOG_GAME`, and
+ * defers to previous for the rest. The client's own are the tail's.
+ */
+typedef const CGameAnalogAxis *(*CGameAnalogAxisHook)(int32_t analog);
+
+extern CGameAnalogAxisHook Cg_AnalogAxis;
+
+/**
  * @}
  * @defgroup cg-hooks-movement Movement
  * @brief How the client predicts movement. Tails in cg_predict.c.

@@ -71,24 +71,6 @@ static struct {
 } module;
 
 /**
- * @brief The names of the analog functions, as `bindAxis` takes them.
- */
-static const char *analogNames[ANALOG_TOTAL] = {
-  [ANALOG_MOVE_FORWARD] = "moveForward",
-  [ANALOG_MOVE_RIGHT] = "moveRight",
-  [ANALOG_MOVE_UP] = "moveUp",
-  [ANALOG_LOOK_PITCH] = "lookPitch",
-  [ANALOG_LOOK_YAW] = "lookYaw",
-  [ANALOG_PITCH] = "pitch",
-  [ANALOG_ROLL] = "roll",
-  [ANALOG_YAW] = "yaw",
-  [ANALOG_THROTTLE] = "throttle",
-  [ANALOG_RADIATOR] = "radiator",
-  [ANALOG_MIXTURE] = "mixture",
-  [ANALOG_FLAPS] = "flaps",
-};
-
-/**
  * @brief Posts a pad or joystick key's change of state as a key event, which takes the path that a
  * keyboard's does: to a menu's focused control, such as one binding a key, and then to the binds.
  * It carries the keyboard's held modifiers, so that the control can bind Shift and a button.
@@ -263,6 +245,10 @@ static float Cl_CalibrateAxis(const ClientAxisBinding *b, float value, bool unip
  */
 static void Cl_UpdateAxisBinding(const ClientAxisBinding *b) {
 
+  if (b->function == ANALOG_NONE) {
+    return;
+  }
+
   const ClientJoystick *device = Cl_AxisBindingDevice(b);
   if (!device) {
     return;
@@ -295,7 +281,7 @@ static void Cl_UpdateAxisBinding(const ClientAxisBinding *b) {
   const float deadzone = Clampf(b->deadzone, 0.f, .99f);
 
   // a lever rests at its end, and reads from 0 to 1 across its whole travel
-  if (Cl_AnalogIsLever(b->function)) {
+  if (b->lever) {
     if (!unipolar) {
       value = (value + 1.f) * .5f;
     }
@@ -385,12 +371,43 @@ static ClientAxisBinding *Cl_AxisBinding(const char *device, const char *axis) {
 }
 
 /**
+ * @brief Resolves the binding's function by its name, as the client game names its functions: its
+ * index, and whether it is a lever; or `ANALOG_NONE` if no client game is loaded, or this one names
+ * none so.
+ */
+static void Cl_ResolveAxisBinding(ClientAxisBinding *b) {
+
+  b->function = ANALOG_NONE;
+  b->lever = false;
+
+  for (int32_t i = 0; cls.cgame && i < MAX_ANALOGS; i++) {
+    const char *name = cls.cgame->AnalogAxisName(i);
+    if (name && !Str_CaseCompare(name, b->name)) {
+      b->function = (ClientAnalog) i;
+      b->lever = cls.cgame->AnalogAxisIsLever(i);
+      return;
+    }
+  }
+}
+
+/**
+ * @brief Resolves every binding's function, as a client game loads or unloads. A binding to a
+ * function that this client game does not name is kept, and reads nothing while it is loaded.
+ */
+void Cl_ResolveAxisBindings(void) {
+
+  for (int32_t i = 0; i < module.numBindings; i++) {
+    Cl_ResolveAxisBinding(&module.bindings[i]);
+  }
+}
+
+/**
  * @return The command that binds the binding, its calibration only if it has one.
  */
 static const char *Cl_AxisBindingCommand(const ClientAxisBinding *b) {
 
   const char *command = va("bindAxis \"%s\" %s %s deadzone %g curve %g scale %g invert %d",
-                           b->device, b->axis, analogNames[b->function], b->deadzone, b->curve, b->scale, b->invert);
+                           b->device, b->axis, b->name, b->deadzone, b->curve, b->scale, b->invert);
 
   if (b->max > b->min) {
     return va("%s min %g max %g\n", command, b->min, b->max);
@@ -416,8 +433,11 @@ static void Cl_BindAxis_f(void) {
     Com_Print("  device: \"" GAMEPAD "\", or a joystick's name, which axisList prints\n");
     Com_Print("  axis: a gamepad axis (leftx, lefty, rightx, righty, lefttrigger, righttrigger), or a joystick axis's number\n");
     Com_Print("  function:");
-    for (int32_t i = 0; i < ANALOG_TOTAL; i++) {
-      Com_Print(" %s", analogNames[i]);
+    for (int32_t i = 0; cls.cgame && i < MAX_ANALOGS; i++) {
+      const char *name = cls.cgame->AnalogAxisName(i);
+      if (name) {
+        Com_Print(" %s", name);
+      }
     }
     Com_Print("\n");
     return;
@@ -437,20 +457,7 @@ static void Cl_BindAxis_f(void) {
     return;
   }
 
-  int32_t function;
-  for (function = 0; function < ANALOG_TOTAL; function++) {
-    if (!Str_CaseCompare(Cmd_Argv(3), analogNames[function])) {
-      break;
-    }
-  }
-
-  if (function == ANALOG_TOTAL) {
-    Com_Print("\"%s\" isn't an analog function\n", Cmd_Argv(3));
-    return;
-  }
-
   ClientAxisBinding binding = {
-    .function = (ClientAnalog) function,
     .deadzone = .1f,
     .curve = 1.f,
     .scale = 1.f,
@@ -458,6 +465,13 @@ static void Cl_BindAxis_f(void) {
 
   Str_Copy(binding.device, device, sizeof(binding.device));
   Str_Copy(binding.axis, axis, sizeof(binding.axis));
+  Str_Copy(binding.name, Cmd_Argv(3), sizeof(binding.name));
+
+  // the configuration binds before any client game is loaded, so the function is resolved then
+  Cl_ResolveAxisBinding(&binding);
+  if (cls.cgame && binding.function == ANALOG_NONE) {
+    Com_Print("\"%s\" isn't an analog function of this game: it is kept for those that have it\n", binding.name);
+  }
 
   for (int32_t i = 4; i < Cmd_Argc(); i += 2) {
     const char *key = Cmd_Argv(i);
@@ -543,7 +557,11 @@ static void Cl_AxisList_f(void) {
   }
 
   for (int32_t i = 0; i < module.numBindings; i++) {
-    Cl_PrintAxisBinding(&module.bindings[i]);
+    const ClientAxisBinding *b = &module.bindings[i];
+    Cl_PrintAxisBinding(b);
+    if (b->function == ANALOG_NONE) {
+      Com_Print("  (\"%s\" isn't an analog function of this game: it reads nothing here)\n", b->name);
+    }
   }
 }
 
@@ -596,7 +614,7 @@ bool Cl_JoystickInfo(int32_t index, ClientJoystickInfo *info) {
  */
 float Cl_JoystickAxis(const char *device, const char *axis) {
 
-  ClientAxisBinding b = { .function = ANALOG_MOVE_FORWARD };
+  ClientAxisBinding b = { .function = ANALOG_MOVE_FORWARD, .name = "moveForward" };
 
   Str_Copy(b.device, device, sizeof(b.device));
   Str_Copy(b.axis, axis, sizeof(b.axis));
@@ -639,6 +657,12 @@ bool Cl_GetAxisBinding(const char *device, const char *axis, ClientAxisBinding *
  */
 void Cl_BindAxis(const ClientAxisBinding *binding) {
 
+  const char *name = cls.cgame ? cls.cgame->AnalogAxisName(binding->function) : NULL;
+  if (!name) {
+    Com_Warn("%d isn't an analog function\n", binding->function);
+    return;
+  }
+
   ClientAxisBinding *b = Cl_AxisBinding(binding->device, binding->axis);
   if (!b) {
     if (module.numBindings == MAX_AXIS_BINDINGS) {
@@ -649,6 +673,9 @@ void Cl_BindAxis(const ClientAxisBinding *binding) {
   }
 
   *b = *binding;
+
+  Str_Copy(b->name, name, sizeof(b->name));
+  Cl_ResolveAxisBinding(b);
 }
 
 /**

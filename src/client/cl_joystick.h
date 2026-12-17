@@ -35,6 +35,7 @@ bool Cl_JoystickInfo(int32_t index, ClientJoystickInfo *info);
 float Cl_JoystickAxis(const char *device, const char *axis);
 bool Cl_GetAxisBinding(const char *device, const char *axis, ClientAxisBinding *binding);
 void Cl_BindAxis(const ClientAxisBinding *binding);
+void Cl_ResolveAxisBindings(void);
 void Cl_UnbindAxis(const char *device, const char *axis);
 
 #endif

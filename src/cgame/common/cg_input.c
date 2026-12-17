@@ -692,12 +692,50 @@ static void Cg_BindKeys_Common(void) {
 CGameBindKeysHook Cg_BindKeys = Cg_BindKeys_Common;
 
 /**
+ * @brief The client's own analog functions, which every client game names alike.
+ */
+static const CGameAnalogAxis analogAxes[ANALOG_GAME] = {
+  [ANALOG_MOVE_FORWARD] = { "moveForward", "Move forward", false },
+  [ANALOG_MOVE_RIGHT] = { "moveRight", "Move right", false },
+  [ANALOG_MOVE_UP] = { "moveUp", "Move up", false },
+  [ANALOG_LOOK_PITCH] = { "lookPitch", "Look up and down", false },
+  [ANALOG_LOOK_YAW] = { "lookYaw", "Look left and right", false },
+};
+
+/**
+ * @brief The tail of the `Cg_AnalogAxis` chain: the client's own analog functions.
+ */
+static const CGameAnalogAxis *Cg_AnalogAxis_Common(int32_t analog) {
+  return analog >= 0 && analog < ANALOG_GAME ? &analogAxes[analog] : NULL;
+}
+
+CGameAnalogAxisHook Cg_AnalogAxis = Cg_AnalogAxis_Common;
+
+/**
  * @brief The `BindKeys` export. The client holds this rather than the chain
  * head, so that the chain a module installs from `Cg_Module_Init` is the one that
  * gets called.
  */
 void Cg_ExportBindKeys(void) {
   Cg_BindKeys();
+}
+
+/**
+ * @brief The `AnalogAxisName` export, which calls the chain's head, as `Cg_ExportBindKeys` does.
+ */
+const char *Cg_ExportAnalogAxisName(int32_t analog) {
+
+  const CGameAnalogAxis *axis = Cg_AnalogAxis(analog);
+  return axis ? axis->name : NULL;
+}
+
+/**
+ * @brief The `AnalogAxisIsLever` export.
+ */
+bool Cg_ExportAnalogAxisIsLever(int32_t analog) {
+
+  const CGameAnalogAxis *axis = Cg_AnalogAxis(analog);
+  return axis && axis->lever;
 }
 
 /**

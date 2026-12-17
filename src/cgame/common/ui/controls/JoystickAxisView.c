@@ -28,30 +28,10 @@
 #define _Class _JoystickAxisView
 
 /**
- * @brief The value of the option that binds the axis to no function.
+ * @brief The value of the option that binds the axis to no function, which is also the function of
+ * a binding that this client game does not name.
  */
-#define FUNCTION_NONE ANALOG_TOTAL
-
-/**
- * @brief The functions an axis may be bound to, as the Select offers them.
- */
-static const struct {
-  const char *title;
-  ClientAnalog value;
-} analogFunctions[] = {
-  { "Pitch", ANALOG_PITCH },
-  { "Roll", ANALOG_ROLL },
-  { "Yaw", ANALOG_YAW },
-  { "Throttle", ANALOG_THROTTLE },
-  { "Radiator", ANALOG_RADIATOR },
-  { "Mixture", ANALOG_MIXTURE },
-  { "Flaps", ANALOG_FLAPS },
-  { "Move forward", ANALOG_MOVE_FORWARD },
-  { "Move right", ANALOG_MOVE_RIGHT },
-  { "Move up", ANALOG_MOVE_UP },
-  { "Look up and down", ANALOG_LOOK_PITCH },
-  { "Look left and right", ANALOG_LOOK_YAW },
-};
+#define FUNCTION_NONE ANALOG_NONE
 
 #pragma mark - Object
 
@@ -271,9 +251,14 @@ static JoystickAxisView *initWithAxis(JoystickAxisView *self, const ClientJoysti
     self->function = $(alloc(Select), initWithFrame, NULL);
     assert(self->function);
 
+    // the module's own functions first, then the client's: a vehicle's controls before walking
     $(self->function, addOption, "None", (ident) (intptr_t) FUNCTION_NONE);
-    for (size_t i = 0; i < lengthof(analogFunctions); i++) {
-      $(self->function, addOption, analogFunctions[i].title, (ident) (intptr_t) analogFunctions[i].value);
+    for (int32_t i = 0; i < MAX_ANALOGS; i++) {
+      const int32_t analog = (ANALOG_GAME + i) % MAX_ANALOGS;
+      const CGameAnalogAxis *axis = Cg_AnalogAxis(analog);
+      if (axis) {
+        $(self->function, addOption, axis->title, (ident) (intptr_t) analog);
+      }
     }
 
     self->function->delegate = (SelectDelegate) {

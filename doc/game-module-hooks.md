@@ -369,7 +369,8 @@ and make the block additive instead.
 
 | hook | tail lives in | installed by |
 | --- | --- | --- |
-| `BindKeys` | `cg_input.c` | — |
+| `BindKeys` | `cg_input.c` | aces |
+| `AnalogAxis` | `cg_input.c` | aces |
 | `ClipEntity` | `cg_predict.c` | race |
 | `UsePrediction` | `cg_predict.c` | — |
 | `Move` | `cg_input.c` | — |

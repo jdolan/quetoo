@@ -1354,6 +1354,19 @@ typedef struct CGameExport {
   void (*BindKeys)(void);
 
   /**
+   * @brief Names an analog function that an axis may be bound to: the client's own, below
+   * `ANALOG_GAME`, and the module's, from it.
+   * @return The function's name, by which `bindAxis` binds it, or `NULL` if there is none.
+   */
+  const char *(*AnalogAxisName)(int32_t analog);
+
+  /**
+   * @return True if the analog function is a lever, such as a throttle, which rests at one end of
+   * its travel and reads from 0 to 1 across all of it, rather than from -1 to 1 about its middle.
+   */
+  bool (*AnalogAxisIsLever)(int32_t analog);
+
+  /**
    * @}
    * @defgroup cg-prediction Prediction
    * @{

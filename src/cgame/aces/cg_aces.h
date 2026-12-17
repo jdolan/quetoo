@@ -260,6 +260,20 @@ void Cg_Hit(const Vec3 point, const Vec3 normal);
 void Cg_InstallControls(void);
 
 /**
+ * @brief The aircraft's controls that an axis may be bound to: the module's own analog functions,
+ * from `ANALOG_GAME`, which `Cg_AnalogAxis` names.
+ */
+typedef enum {
+  ANALOG_PITCH = ANALOG_GAME,
+  ANALOG_ROLL,
+  ANALOG_YAW,
+  ANALOG_THROTTLE,
+  ANALOG_RADIATOR,
+  ANALOG_MIXTURE,
+  ANALOG_FLAPS,
+} CGameAircraftAnalog;
+
+/**
  * @return True if the server allows the realism, as `CS_REALISM` says.
  */
 bool Cg_Allows(GameRealism realism);

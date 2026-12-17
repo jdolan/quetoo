@@ -425,6 +425,8 @@ void Cl_InitCgame(void) {
   cls.cgame = cgame;
   cls.cgame->Init();
 
+  Cl_ResolveAxisBindings();
+
   if (Str_Compare(boundCgame, dir)) {
     Str_Copy(boundCgame, dir, sizeof(boundCgame));
     cls.cgame->BindKeys();
@@ -449,6 +451,8 @@ void Cl_ShutdownCgame(void) {
 
   cls.cgame->Shutdown();
   cls.cgame = NULL;
+
+  Cl_ResolveAxisBindings();
 
   Cl_PollServers(false);
 

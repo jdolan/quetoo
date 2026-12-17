@@ -738,6 +738,8 @@ CGameExport *Cg_LoadCgame(CGameImport *import) {
   cge.Look = Cg_ExportLook;
   cge.Move = Cg_ExportMove;
   cge.BindKeys = Cg_ExportBindKeys;
+  cge.AnalogAxisName = Cg_ExportAnalogAxisName;
+  cge.AnalogAxisIsLever = Cg_ExportAnalogAxisIsLever;
 
   cge.Interpolate = Cg_Interpolate;
   cge.UsePrediction = Cg_ExportUsePrediction;
