@@ -461,4 +461,36 @@ vec4 sampleMaterialStage(in vec2 texcoord) {
 vec4 sampleMaterialTint(in vec2 texcoord) {
   return texture(textureMaterial, vec3(texcoord, 3));
 }
+
+/**
+ * @brief Fogs and fades a material stage's color, which is drawn over the fogged base.
+ * @param color The stage's color, in and out.
+ * @param viewDist The fragment's distance from the eye.
+ * @param modelPosition The fragment's position in model space, by which the horizon is found.
+ */
+void fogMaterialStage(inout vec4 color, in float viewDist, in vec3 modelPosition) {
+
+  // a stage is drawn over the fogged base, so the fog takes its part of it, as a fading stage's
+  // distance does, by approaching the value that leaves the destination as it is, which the
+  // blend function decides: scaling its color alone would darken the base under an alpha blend,
+  // and blacken it under a multiplicative one
+  const float fog = fogFactor(viewDist), horizon = horizonFactor(modelPosition);
+
+  float fade = 1.0;
+  if ((material.flags & STAGE_FADE) == STAGE_FADE) {
+    fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, viewDist);
+  }
+
+  if (material.neutralColor < 0.0) {
+    // an opaque stage replaces the base, so it is fogged as the base is, and fading, which it
+    // can not, it drops out
+    if (fade < 0.5) {
+      discard;
+    }
+    color.rgb = mix(color.rgb, fogColor.rgb, fog);
+    color.rgb = mix(color.rgb, skyColor(modelPosition), horizon);
+  } else {
+    color = mix(vec4(vec3(material.neutralColor), material.neutralAlpha), color, (1.0 - fog) * (1.0 - horizon) * fade);
+  }
+}
 #endif
