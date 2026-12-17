@@ -126,7 +126,8 @@ holds it where you leave it). `m_sensitivity` and `m_invert` apply as ever.
 **Head tracking.** `cl_headTracking` (default `0`) turns the view with your head, from OpenTrack's
 "UDP over network" output, which it reads on `cl_headTrackingPort` (default `4242`).
 `cl_headTrackingX`, `cl_headTrackingY` and `cl_headTrackingZ` scale how the view moves as your head
-leans (default `1`).
+leans, and `cl_headTrackingPitch`, `cl_headTrackingYaw` and `cl_headTrackingRoll` how it turns
+(default `1`; negative reverses an axis, 0 turns it off). The Controls menu's View tab sets them all.
 
 **Seat.** The seat commands move the pilot's eye, and each aircraft keeps its own seat, in a cvar named
 for it: `cg_seat<Aircraft>`, for example `cg_seatSopwithCamel`. Its value is the offset in metres,

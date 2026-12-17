@@ -28,6 +28,20 @@
 #define HEAD_TRACKING_POSE_SIZE (6 * sizeof(double))
 
 /**
+ * @brief The furthest, in centimetres, that a pose's position is taken to lie from where the head
+ * rests. A head leans a few tens of centimetres in a seat, and a tracker that glitches reports
+ * kilometres; a metre bounds the first and discards the second.
+ */
+#define HEAD_TRACKING_MAX_POSITION 100.0
+
+/**
+ * @brief The furthest, in degrees, that a pose's angles are taken to turn. A head turns no more than
+ * a half circle either way, and a tracker's angles are within it by definition; anything beyond is
+ * a glitch.
+ */
+#define HEAD_TRACKING_MAX_ANGLE 180.0
+
+/**
  * @brief The time, in milliseconds, after its last pose that a tracker is taken to have stopped,
  * and the head rests.
  */
@@ -37,6 +51,9 @@ static Cvar *cl_headTracking;
 static Cvar *cl_headTrackingX;
 static Cvar *cl_headTrackingY;
 static Cvar *cl_headTrackingZ;
+static Cvar *cl_headTrackingPitch;
+static Cvar *cl_headTrackingYaw;
+static Cvar *cl_headTrackingRoll;
 static Cvar *cl_headTrackingPort;
 
 /**
@@ -72,6 +89,12 @@ static void Cl_CloseHeadTracking(void) {
 static void Cl_OpenHeadTracking(void) {
 
   Cl_CloseHeadTracking();
+
+  // a port above 65535 would wrap into another, and port 0 is not one to listen on
+  if (cl_headTrackingPort->integer < 1 || cl_headTrackingPort->integer > UINT16_MAX) {
+    Com_Warn("Head tracking: %d is not a port, which is 1 to %d\n", cl_headTrackingPort->integer, UINT16_MAX);
+    return;
+  }
 
   const int32_t sock = (int32_t) socket(PF_INET, SOCK_DGRAM, IPPROTO_UDP);
   if (sock == -1) {
@@ -122,7 +145,8 @@ void Cl_UpdateHeadTracking(void) {
     return;
   }
 
-  byte packet[MAX_MSG_SIZE];
+  // a pose is 48 bytes; a longer datagram is not one, and is read as far as this and dropped
+  byte packet[2 * HEAD_TRACKING_POSE_SIZE];
   ssize_t len;
 
   while ((len = Net_Recv(module.sock, packet, sizeof(packet))) > 0) {
@@ -137,6 +161,11 @@ void Cl_UpdateHeadTracking(void) {
       }
 
       if (finite) {
+        for (size_t i = 0; i < lengthof(pose); i++) {
+          const double max = i < 3 ? HEAD_TRACKING_MAX_POSITION : HEAD_TRACKING_MAX_ANGLE;
+          pose[i] = fmax(-max, fmin(max, pose[i]));
+        }
+
         memcpy(module.pose, pose, sizeof(module.pose));
         module.time = quetoo.ticks;
       } else if (!module.warned) {
@@ -163,8 +192,14 @@ void Cl_UpdateHeadTracking(void) {
     cl_headTrackingY->value ? cl_headTrackingY->value * (float) pose[1] / 100.f : 0.f
   );
 
-  // its yaw is to the right, its pitch up and its roll to the right, in degrees
-  cl.headPose.angles = MakeVec3((float) -pose[4], (float) -pose[3], (float) pose[5]);
+  // its yaw is to the right, its pitch up and its roll to the right, in degrees; the view's angles
+  // are pitch down and yaw to the left, so those two turn around, and each is scaled by its
+  // variable, as the position is
+  cl.headPose.angles = MakeVec3(
+    cl_headTrackingPitch->value ? cl_headTrackingPitch->value * (float) -pose[4] : 0.f,
+    cl_headTrackingYaw->value ? cl_headTrackingYaw->value * (float) -pose[3] : 0.f,
+    cl_headTrackingRoll->value ? cl_headTrackingRoll->value * (float) pose[5] : 0.f
+  );
 }
 
 /**
@@ -181,6 +216,12 @@ void Cl_InitHeadTracking(void) {
                               "Scales how the view moves as the head rises and lowers: 1 as it moves, 0 not at all, -1 the other way, 2 twice as far");
   cl_headTrackingZ = Cvar_Add("cl_headTrackingZ", "1", CVAR_ARCHIVE,
                               "Scales how the view moves as the head leans forward and back: 1 as it leans, 0 not at all, -1 the other way, 2 twice as far");
+  cl_headTrackingPitch = Cvar_Add("cl_headTrackingPitch", "1", CVAR_ARCHIVE,
+                                  "Scales how the view pitches as the head nods: 1 as it nods, 0 not at all, -1 the other way, 2 twice as far");
+  cl_headTrackingYaw = Cvar_Add("cl_headTrackingYaw", "1", CVAR_ARCHIVE,
+                                "Scales how the view yaws as the head turns: 1 as it turns, 0 not at all, -1 the other way, 2 twice as far");
+  cl_headTrackingRoll = Cvar_Add("cl_headTrackingRoll", "1", CVAR_ARCHIVE,
+                                 "Scales how the view rolls as the head tilts: 1 as it tilts, 0 not at all, -1 the other way, 2 twice as far");
   cl_headTrackingPort = Cvar_Add("cl_headTrackingPort", "4242", CVAR_ARCHIVE,
                                  "The local UDP port that OpenTrack sends the head's pose to");
 
