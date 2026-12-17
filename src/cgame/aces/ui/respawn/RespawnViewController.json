@@ -112,7 +112,7 @@
                 "class": "Button",
                 "identifier": "spawn",
                 "title": {
-                  "text": "Spawn"
+                  "text": "Fly"
                 }
               }
             ]

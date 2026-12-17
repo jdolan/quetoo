@@ -91,7 +91,7 @@ struct RespawnViewController {
   AircraftModelView *preview;
 
   /**
-   * @brief The Spawn Button, which asks the server to respawn the pilot as soon as it may.
+   * @brief The Fly Button, which asks the server to respawn the pilot as soon as it may.
    */
   Button *spawn;
 

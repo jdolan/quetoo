@@ -538,7 +538,7 @@ static void didSelectLivery(Select *select, Option *option) {
 }
 
 /**
- * @brief ButtonDelegate for Spawn: the pilot spawns as soon as their delay allows, and the menu
+ * @brief ButtonDelegate for Fly: the pilot spawns as soon as their delay allows, and the menu
  * closes when they do. It is shown only once they have chosen where.
  */
 static void didClickSpawn(Button *button) {
