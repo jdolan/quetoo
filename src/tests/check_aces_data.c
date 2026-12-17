@@ -370,6 +370,19 @@ START_TEST(check_Aces_AircraftKept) {
 } END_TEST
 
 /**
+ * @brief The fuel is carried in decilitres, in an int16_t: no aircraft's tank holds more than the
+ * 3276.7 litres that it can count.
+ */
+START_TEST(check_Aces_FuelFitsStat) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    ck_assert_msg(a->fuel > 0.f && a->fuel * 10.f <= INT16_MAX, "%s holds %.1f L", a->name, a->fuel);
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddDataTests(TCase *tcase) {
@@ -382,4 +395,5 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AircraftModel);
   tcase_add_test(tcase, check_Aces_BrokenData);
   tcase_add_test(tcase, check_Aces_ShippedParts);
+  tcase_add_test(tcase, check_Aces_FuelFitsStat);
 }
