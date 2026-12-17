@@ -154,7 +154,7 @@ void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 
   // a little below the nose, it banks only for the direction's side, and pushes for the rest; near
   // it, the wings come level, so that it is held without wandering
   const bool below = dz < 0.f && error < PM_FLY_INVERT;
-  const float roll = Degrees(atan2f(-right.z, up.z));
+  const float roll = Pm_Roll(right, up);
   const float toward = atan2f(dy, below ? -dz : dz);
   const float level = -Radians(roll);
   const float offset = below ? fabsf(atan2f(dy, dx)) : error;

@@ -923,6 +923,17 @@ bool Pm_EngineCatches(const PMoveAircraft *aircraft, const PMoveControls *contro
 float Pm_EngineOutput(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude, float condition);
 
 /**
+ * @return The angle, in degrees, that the nose is above the horizon, from the forward axis.
+ */
+float Pm_Pitch(const Vec3 forward);
+
+/**
+ * @return The angle, in degrees, that the right wing is below the horizon, from the right and up
+ * axes. It is read from the axes, and is the same for any attitude that the axes are turned to.
+ */
+float Pm_Roll(const Vec3 right, const Vec3 up);
+
+/**
  * @brief The part of the up axis that lies across the flight path, below which the wing's lift
  * fades out: about six degrees of the path from the up axis.
  */

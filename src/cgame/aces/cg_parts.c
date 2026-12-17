@@ -331,7 +331,7 @@ void Cg_PartPlace(const Vec3 axes[3], const Vec3 translation, const Vec3 forward
   if (horizontal < 1e-5f) {
     *partAngles = MakeVec3(pitch, Degrees(atan2f(partRight.x, -partRight.y)), 0.f);
   } else {
-    *partAngles = MakeVec3(pitch, Degrees(atan2f(partForward.y, partForward.x)), Degrees(atan2f(-partRight.z, partUp.z)));
+    *partAngles = MakeVec3(pitch, Degrees(atan2f(partForward.y, partForward.x)), Pm_Roll(partRight, partUp));
   }
 }
 

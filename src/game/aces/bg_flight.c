@@ -45,6 +45,20 @@
 /**
  * @see bg_flight.h
  */
+float Pm_Pitch(const Vec3 forward) {
+  return Degrees(asinf(Clampf(forward.z, -1.f, 1.f)));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_Roll(const Vec3 right, const Vec3 up) {
+  return Degrees(atan2f(-right.z, up.z));
+}
+
+/**
+ * @see bg_flight.h
+ */
 Vec3 Pm_LiftDirection(const Vec3 up, const Vec3 dir, float *fade) {
 
   float length;

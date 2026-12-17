@@ -685,7 +685,7 @@ static Vec3 Pm_Angles(const Vec3 forward, const Vec3 right, const Vec3 up) {
     return MakeVec3(pitch, Degrees(atan2f(right.x, -right.y)), 0.f);
   }
 
-  return MakeVec3(pitch, Degrees(atan2f(forward.y, forward.x)), Degrees(atan2f(-right.z, up.z)));
+  return MakeVec3(pitch, Degrees(atan2f(forward.y, forward.x)), Pm_Roll(right, up));
 }
 
 /**
@@ -715,7 +715,7 @@ static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) 
     Vec3 forward, right, up;
     Vec3_Vectors(pm->s.viewAngles, &forward, &right, &up);
 
-    const float roll = Degrees(atan2f(-right.z, up.z));
+    const float roll = Pm_Roll(right, up);
     return fabsf(roll) > 30.f || forward.z < -sinf(Radians(15.f));
   }
 
@@ -768,8 +768,8 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
   // meets a wall, or a building's side, is wrecked however the aircraft is held: its own box is
   // narrower than its wings, and would let a level wingtip pass into one
   const Vec2 slope = (pm->s.flags & PMF_ON_GROUND) ? Pm_GroundSlope(forward, pmoveLocals.ground.plane.normal) : Vec2_Zero();
-  const float pitch = Degrees(asinf(Clampf(forward.z, -1.f, 1.f))) - slope.x;
-  const float roll = Degrees(atan2f(-right.z, up.z)) - slope.y;
+  const float pitch = Pm_Pitch(forward) - slope.x;
+  const float roll = Pm_Roll(right, up) - slope.y;
   const bool landing = pitch > -1.f && pitch < a->groundPitch + 10.f && fabsf(roll) < 5.f;
 
   for (int32_t i = 0; i < a->numExtremities; i++) {
@@ -998,7 +998,7 @@ static void Pm_AutoLevel(const PMoveAircraft *a, PMoveControls *controls, const 
     return;
   }
 
-  const float roll = Degrees(atan2f(-right.z, up.z));
+  const float roll = Pm_Roll(right, up);
   controls->aileron = Clampf(-roll / (a->rollRate * PM_AUTO_LEVEL_ROLL), -1.f, 1.f);
 
   const float ceiling = Clampf((PM_BUFFET_ONSET * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
@@ -1588,7 +1588,7 @@ static void Pm_FlightStep(void) {
   // crawl, where its skid holds it, to near its flying speed, where its fin does. Its nose chases the
   // angle the elevator holds
   if (grounded) {
-    const float down = a->groundPitch > 0.f ? Clampf01(Degrees(asinf(Clampf(forward.z, -1.f, 1.f))) / a->groundPitch) : 0.f;
+    const float down = a->groundPitch > 0.f ? Clampf01(Pm_Pitch(forward) / a->groundPitch) : 0.f;
     const float spiral = 1.f / (1.f + (speed / PM_SWING_SPEED) * (speed / PM_SWING_SPEED));
 
     const float swing = -Pm_PropellerTorque(a, output) * PM_SWING_RATE * (PM_SWING_TORQUE * load + PM_SWING_SPIRAL * spiral + PM_SWING_PFACTOR * down)
@@ -1647,7 +1647,7 @@ static void Pm_FlightStep(void) {
     const Vec2 slope = Pm_GroundSlope(forward, normal);
     const float yaw = Degrees(atan2f(forward.y, forward.x));
 
-    float pitch = Degrees(asinf(Clampf(forward.z, -1.f, 1.f))) - slope.x;
+    float pitch = Pm_Pitch(forward) - slope.x;
     pitch += (a->groundPitch - pitch) * Minf(1.f, PM_TAIL_SETTLE * (1.f - airflow) * dt);
     pitch = Minf(pitch, a->groundPitch);
 
@@ -1655,14 +1655,14 @@ static void Pm_FlightStep(void) {
     // of the move's pitch, as the elevator turned it and as its tail settled
     Vec3 began;
     Vec3_Vectors(pm->s.viewAngles, &began, NULL, NULL);
-    const float before = Degrees(asinf(Clampf(began.z, -1.f, 1.f))) - slope.x;
+    const float before = Pm_Pitch(began) - slope.x;
     const float turned = yaw + (dt > 0.f ? -Degrees(gyro * PM_GYRO_SLIP * Radians(pitch - before)) : 0.f);
 
     // the turn that its wheels' grip makes tips it toward its outside wheel, its centre of gravity
     // standing above them: as far as the weight its wheels bear holds it down, it stands on both,
     // and rolls to the ground's slope; harder, it rolls up onto its outside wheel, faster as it goes,
     // until its wingtip meets the ground, or the turn eases and it falls back onto both
-    float lean = Radians(ClampEuler(Degrees(atan2f(-right.z, up.z)) - slope.y + 180.f) - 180.f);
+    float lean = Radians(ClampEuler(Pm_Roll(right, up) - slope.y + 180.f) - 180.f);
     float tip = pm->s.angularVelocity.z;
 
     const float height = -a->wheels.z, half = .5f * a->track, span = Pm_Wingspan(a);
