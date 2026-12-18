@@ -748,6 +748,14 @@ PMoveControls Cg_FlownControls(void);
 void Cg_ParseSun(void);
 
 /**
+ * @brief Takes the season the level is loading in from `CS_SUN`, as its load pass begins, before
+ * any of its media load: its textures are the season's, and stay so until the next level, though the
+ * sun's path follows the season as the server changes it.
+ * @return The season, `spring`, `summer`, `autumn` or `winter`.
+ */
+const char *Cg_LoadSeason(void);
+
+/**
  * @brief Takes the precipitation from `CS_PRECIPITATION`: how hard it rains and snows.
  */
 void Cg_ParsePrecipitation(void);

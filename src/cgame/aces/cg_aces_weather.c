@@ -169,6 +169,12 @@ static struct {
   WeatherSun sun;
 
   /**
+   * @brief The season the level loaded in, whose textures it shows until the next, though the sun's
+   * path follows the season as the server changes it; or `NULL` before any level.
+   */
+  const char *season;
+
+  /**
    * @brief True if the level has a `light_sun`, which the time of day turns. A level without one is
    * lit as its map has it, and has no sun drawn in its sky.
    */
@@ -267,6 +273,16 @@ static void Cg_Daylight(float elevation, Vec3 *sky, Vec3 *glow, Vec3 *ambient, V
  */
 void Cg_ParseSun(void) {
   module.sun = Weather_ParseSun(cgi.ConfigString(CS_SUN));
+}
+
+/**
+ * @see cg_aces.h
+ */
+const char *Cg_LoadSeason(void) {
+
+  module.season = Weather_SeasonName(Weather_ParseSun(cgi.ConfigString(CS_SUN)).day);
+
+  return module.season;
 }
 
 /**

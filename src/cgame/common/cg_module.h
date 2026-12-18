@@ -407,6 +407,27 @@ extern CGameScreenDidUpdateHook Cg_ScreenDidUpdate;
 
 /**
  * @}
+ * @defgroup cg-hooks-world World
+ * @brief How the level's world looks. Tails in cg_media.c.
+ * @{
+ */
+
+/**
+ * @brief The variant of the materials' textures that the level loads in, such as a season's,
+ * `"winter"`: the renderer loads each texture `<name>` as `<name>_<variant>`, and its normalmap and
+ * specularmap as `<name>_<variant>_norm` and `<name>_<variant>_spec`, where those exist, and as
+ * itself where they do not.
+ * @details Replace it; it does not chain, because the textures load in one variant. The client asks
+ * as each load pass begins, before any of the level's media load, so a module answers from the
+ * config strings it has. The tail answers `NULL`, for none, and the textures load as themselves.
+ * @return A static string, or `NULL` for none.
+ */
+typedef const char *(*CGameMaterialVariantHook)(void);
+
+extern CGameMaterialVariantHook Cg_MaterialVariant;
+
+/**
+ * @}
  * @defgroup cg-hooks-entities Entities
  * @brief The entities the server sends. Tails in cg_entity.c.
  * @{

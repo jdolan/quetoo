@@ -731,6 +731,7 @@ CGameExport *Cg_LoadCgame(CGameImport *import) {
 
   cge.LoadMedia = Cg_LoadMedia;
   cge.FreeMedia = Cg_FreeMedia;
+  cge.MaterialVariant = Cg_ExportMaterialVariant;
 
   cge.ParsedMessage = Cg_ParsedMessage;
   cge.ParseMessage = Cg_ParseMessage;

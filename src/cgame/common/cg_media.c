@@ -295,6 +295,23 @@ static void Cg_MediaDidLoad_Common(void) {
 CGameMediaDidLoadHook Cg_MediaDidLoad = Cg_MediaDidLoad_Common;
 
 /**
+ * @brief The tail of `Cg_MaterialVariant`: none, so that the textures load as themselves.
+ */
+static const char *Cg_MaterialVariant_Common(void) {
+  return NULL;
+}
+
+CGameMaterialVariantHook Cg_MaterialVariant = Cg_MaterialVariant_Common;
+
+/**
+ * @brief The `MaterialVariant` export, which calls the hook a module installs, as
+ * `Cg_ExportBindKeys` does.
+ */
+const char *Cg_ExportMaterialVariant(void) {
+  return Cg_MaterialVariant();
+}
+
+/**
  * @brief Frees all client game media and resets per-level subsystem state.
  */
 void Cg_FreeMedia(void) {

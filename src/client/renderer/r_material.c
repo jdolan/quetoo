@@ -22,16 +22,31 @@
 #include "r_local.h"
 
 /**
- * @brief Registers a material's stage media dependencies.
+ * @brief The variant of the materials' textures for the load pass, such as a season, `winter`, or
+ * empty for none, which the client sets from the client game as each load pass begins.
  */
-static void R_RegisterMaterial(RenderMedia *self) {
-  RenderMaterial *material = (RenderMaterial *) self;
+static struct {
+  char variant[MAX_QPATH];
+} module;
 
-  for (RenderStage *stage = material->stages; stage; stage = stage->next) {
-    if (stage->media) {
-      R_RegisterDependency(self, stage->media);
-    }
+/**
+ * @brief Sets the variant of the materials' textures for the load pass about to begin: each texture
+ * `<name>` resolves as `<name>_<variant>`, and its normalmap and specularmap as
+ * `<name>_<variant>_norm` and `<name>_<variant>_spec`, where those exist, and as itself where they
+ * do not. See `Material_ResolveVariant`.
+ * @details The client sets it before `R_BeginLoading`, as the client game answers it, and to
+ * none as the client game shuts down, so that a game that sets none sees no change. A material
+ * kept from a load pass in another variant is resolved again as the pass registers it, and its
+ * textures loaded again only if they differ, so that only one variant's are ever loaded.
+ * @param variant The variant, or `NULL` or empty for none.
+ */
+void R_SetMaterialVariant(const char *variant) {
+
+  if (Str_Compare(module.variant, variant ?: "")) {
+    Com_Debug(DEBUG_RENDERER, "Material variant: %s\n", variant && *variant ? variant : "none");
   }
+
+  Str_Copy(module.variant, variant ?: "", sizeof(module.variant));
 }
 
 /**
@@ -255,28 +270,14 @@ static void R_ResolveMaterialStages(RenderMaterial *material) {
 }
 
 /**
- * @brief Creates a renderer material from a collision material.
+ * @brief Loads the material's texture, from the diffusemap, normalmap, specularmap and tintmap that
+ * its collision material resolves, in place of any it had.
  */
-static RenderMaterial *R_ResolveMaterial(Material *def) {
-  char key[MAX_QPATH];
+static void R_LoadMaterialTexture(RenderMaterial *material) {
 
-  Material_Path(def->name, key, sizeof(key), def->context);
+  const Material *def = material->def;
 
-  RenderMaterial *material = (RenderMaterial *) R_AllocMedia(key, sizeof(RenderMaterial), R_MEDIA_MATERIAL);
-  material->def = def;
-
-  material->media.Register = R_RegisterMaterial;
-  material->media.Free = R_FreeMaterial;
-
-  R_RegisterMedia((RenderMedia *) material);
-
-  material->texture = (RenderImage *) R_AllocMedia(va("%s_texture", material->media.name), sizeof(RenderImage), R_MEDIA_IMAGE);
-  material->texture->type = IMG_MATERIAL;
-  material->texture->media.Free = R_FreeImage;
-
-  R_RegisterDependency((RenderMedia *) material, (RenderMedia *) material->texture);
-
-  Material_Resolve(def);
+  material->texture->texture = release(material->texture->texture);
 
   const bool layered = def->context == ASSET_CONTEXT_TEXTURES ||
                        def->context == ASSET_CONTEXT_MODELS ||
@@ -411,6 +412,147 @@ static RenderMaterial *R_ResolveMaterial(Material *def) {
   material->color = Img_Color(diffusemap);
 
   SDL_DestroySurface(diffusemap);
+}
+
+/**
+ * @brief Removes the media from the material's dependencies, if none of its stages uses it.
+ */
+static void R_ReleaseStageMedia(RenderMaterial *material, RenderMedia *media) {
+
+  for (const RenderStage *stage = material->stages; stage; stage = stage->next) {
+    if (stage->media == media) {
+      return;
+    }
+  }
+
+  if (material->media.dependencies) {
+    ListNode *node = $(material->media.dependencies, nodeForElement, media);
+    if (node) {
+      $(material->media.dependencies, removeNode, node);
+    }
+  }
+}
+
+/**
+ * @brief Loads the image of each of the material's stages whose texture resolved to another path,
+ * and releases the one it replaces. The stages are kept, so that a flare that points to one may.
+ */
+static void R_ReloadMaterialStageImages(RenderMaterial *material) {
+
+  for (RenderStage *stage = material->stages; stage; stage = stage->next) {
+
+    if (stage->media == NULL || stage->media->type != R_MEDIA_IMAGE || !*stage->def->asset.path) {
+      continue;
+    }
+
+    char key[MAX_QPATH];
+    StripExtension(stage->def->asset.path, key, sizeof(key));
+
+    if (!Str_Compare(key, stage->media->name)) {
+      continue;
+    }
+
+    RenderImage *image = R_LoadImage(stage->def->asset.path, IMG_MATERIAL);
+    if (image == NULL) {
+      continue;
+    }
+
+    RenderMedia *replaced = stage->media;
+
+    stage->media = (RenderMedia *) image;
+    R_RegisterDependency((RenderMedia *) material, stage->media);
+
+    R_ReleaseStageMedia(material, replaced);
+  }
+}
+
+/**
+ * @brief Resolves the textures of a material kept from a load pass in another variant again in this
+ * one, and loads again those that resolve to other paths: its texture, if its diffusemap, normalmap,
+ * specularmap or tintmap does, and the image of each stage that does. The material is kept, and so
+ * are the models that hold it, and a material with no variant loads nothing.
+ */
+static void R_ResolveMaterialVariant(RenderMaterial *material) {
+
+  Material *def = material->def;
+
+  const Asset maps[] = { def->diffusemap, def->normalmap, def->specularmap, def->tintmap };
+
+  const int32_t count = Material_ResolveVariant(def, module.variant);
+
+  Str_Copy(material->variant, module.variant, sizeof(material->variant));
+
+  const Asset *resolved[] = { &def->diffusemap, &def->normalmap, &def->specularmap, &def->tintmap };
+
+  for (size_t i = 0; i < lengthof(maps); i++) {
+    if (Str_Compare(maps[i].path, resolved[i]->path)) {
+      Com_Debug(DEBUG_RENDERER, "Reloading %s for %s\n", resolved[i]->path, def->name);
+      R_LoadMaterialTexture(material);
+      break;
+    }
+  }
+
+  R_ReloadMaterialStageImages(material);
+
+  if (count) {
+    Com_Debug(DEBUG_RENDERER, "Resolved %d texture(s) of %s in %s\n", count, def->name, material->variant);
+  }
+}
+
+/**
+ * @brief Registers a material's stage media dependencies, and resolves its textures again first if
+ * it was kept from a load pass in another variant.
+ */
+static void R_RegisterMaterial(RenderMedia *self) {
+  RenderMaterial *material = (RenderMaterial *) self;
+
+  if (Str_Compare(material->variant, module.variant)) {
+    R_ResolveMaterialVariant(material);
+  }
+
+  for (RenderStage *stage = material->stages; stage; stage = stage->next) {
+    if (stage->media) {
+      R_RegisterDependency(self, stage->media);
+    }
+  }
+}
+
+/**
+ * @brief Creates a renderer material from a collision material, its textures resolved in the load
+ * pass's variant.
+ */
+static RenderMaterial *R_ResolveMaterial(Material *def) {
+  char key[MAX_QPATH];
+
+  Material_Path(def->name, key, sizeof(key), def->context);
+
+  RenderMaterial *material = (RenderMaterial *) R_AllocMedia(key, sizeof(RenderMaterial), R_MEDIA_MATERIAL);
+  material->def = def;
+
+  // resolved in the variant below, before it is registered, so that it is not resolved again
+  Str_Copy(material->variant, module.variant, sizeof(material->variant));
+
+  material->media.Register = R_RegisterMaterial;
+  material->media.Free = R_FreeMaterial;
+
+  R_RegisterMedia((RenderMedia *) material);
+
+  material->texture = (RenderImage *) R_AllocMedia(va("%s_texture", material->media.name), sizeof(RenderImage), R_MEDIA_IMAGE);
+  material->texture->type = IMG_MATERIAL;
+  material->texture->media.Free = R_FreeImage;
+
+  R_RegisterDependency((RenderMedia *) material, (RenderMedia *) material->texture);
+
+  Material_Resolve(def);
+
+  if (*module.variant) {
+    const int32_t count = Material_ResolveVariant(def, module.variant);
+    if (count) {
+      Com_Debug(DEBUG_RENDERER, "Resolved %d texture(s) of %s in %s\n", count, def->name, module.variant);
+    }
+  }
+
+  R_LoadMaterialTexture(material);
 
   R_ResolveMaterialStages(material);
 

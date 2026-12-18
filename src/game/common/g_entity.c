@@ -811,7 +811,7 @@ The map list's entry for the level takes precedence over the gameplay, movement,
  capture_limit : The capture limit, in CTF; unset, 8.
  time_limit : The time limit in minutes; unset, 20.
  time : Aces: the time of day, the local solar time as HH:MM in 24 hours, at which the sun is due south at 12:00, as g_time; unset, 12:00.
- season : Aces: the season, which sets the sun's path, one of spring, summer, autumn or winter, as g_season; unset, summer.
+ season : Aces: the season, which sets the sun's path, and the ground, the trees and the roofs, one of spring, summer, autumn or winter, as g_season; unset, summer.
  time_rate : Aces: the rate at which the day passes, as a multiple of the real day's, and 0 to hold it, as g_timeRate; unset, 1.
  latitude : Aces: the latitude, in degrees north, at which the sun is placed; unset, 50.
  rain : Aces: how hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0.

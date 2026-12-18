@@ -452,6 +452,9 @@ void Cl_ShutdownCgame(void) {
   cls.cgame->Shutdown();
   cls.cgame = NULL;
 
+  // the variant of the textures is the client game's, and outlives it in no other's
+  R_SetMaterialVariant(NULL);
+
   Cl_ResolveAxisBindings();
 
   Cl_PollServers(false);

@@ -268,6 +268,10 @@ void Cl_LoadMedia(void) {
 
   Cl_UpdatePrediction();
 
+  // the variant the level's textures load in, a season's, say: asked before any of them loads,
+  // the world's in Cl_LoadModels among them
+  R_SetMaterialVariant(cls.cgame->MaterialVariant());
+
   R_BeginLoading();
 
   Cl_LoadModels();

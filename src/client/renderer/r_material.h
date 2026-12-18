@@ -26,6 +26,7 @@
 
 RenderMaterial *R_LoadMaterial(const char *name, AssetContext context);
 void R_ReloadMaterialStages(RenderMaterial *material);
+void R_SetMaterialVariant(const char *variant);
 
 #if defined(__R_LOCAL_H__)
 

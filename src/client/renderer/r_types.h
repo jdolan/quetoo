@@ -277,6 +277,12 @@ typedef struct {
    * @brief The diffusemap color.
    */
   Color color;
+
+  /**
+   * @brief The variant its textures were resolved in, or empty for none. A material kept for a
+   * load pass in another resolves them again in that one.
+   */
+  char variant[MAX_QPATH];
 } RenderMaterial;
 
 /**

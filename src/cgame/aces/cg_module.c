@@ -498,6 +498,17 @@ static void Cg_MediaDidLoad_Aces(void) {
 }
 
 /**
+ * @brief The level's textures are its season's: the ground under snow in winter, and the leaves
+ * turned in autumn and fresh in spring. Summer's are the textures themselves.
+ */
+static const char *Cg_MaterialVariant_Aces(void) {
+
+  const char *season = Cg_LoadSeason();
+
+  return Str_Compare(season, "summer") ? season : NULL;
+}
+
+/**
  * @brief Offers Fly, or Finish Flight, in the main menu.
  */
 static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
@@ -667,6 +678,8 @@ void Cg_Module_Init(void) {
     Cg_ControlsViewController = Cg_ControlsViewController_Aces;
 
     Cg_TeamsViewController = Cg_TeamsViewController_Aces;
+
+    Cg_MaterialVariant = Cg_MaterialVariant_Aces;
   }
 }
 

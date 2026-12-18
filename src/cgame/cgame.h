@@ -1276,6 +1276,17 @@ typedef struct CGameExport {
   void (*FreeMedia)(void);
 
   /**
+   * @brief The variant of the materials' textures that the level loads in, such as a season's,
+   * `"winter"`: each texture `<name>` loads as `<name>_<variant>`, and its normalmap and specularmap
+   * as `<name>_<variant>_norm` and `<name>_<variant>_spec`, where those exist, and as itself where
+   * they do not.
+   * @details The client asks as each load pass begins, the level's or a subsystem restart's,
+   * before any of its media load, and the textures keep it until the next.
+   * @return The variant, or `NULL` for none.
+   */
+  const char *(*MaterialVariant)(void);
+
+  /**
    * @}
    * @defgroup cg-messages Server messages
    * @{
