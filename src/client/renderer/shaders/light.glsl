@@ -569,7 +569,9 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
     }
 #endif
 
-    const vec3 color = directionalLights[i].color.rgb * directionalLights[i].color.a;
+    // modulated and saturated as every other light is, by lightColor, but read in place
+    vec3 color = directionalLights[i].color.rgb * directionalLights[i].color.a * modulate;
+    color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, saturation);
 
     f.diffuse += color * lambert * shadow;
     f.specular += blinnPhong(color * shadow, dir, f);
