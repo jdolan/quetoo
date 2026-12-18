@@ -229,6 +229,8 @@ static void G_FireBullet(GameClient *cl, int32_t gun, const Vec3 muzzle, const V
   bullet->Think = G_BulletThink;
   bullet->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
 
+  gameAircraft[cl->ps.client].fireTime = gameLevel.time;
+
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_GUNFIRE);
   gi.WriteShort(cl->entity->s.number);

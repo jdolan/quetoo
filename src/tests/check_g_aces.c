@@ -40,6 +40,7 @@ GameLevel gameLevel;
 GameTeam gameTeamList[MAX_TEAMS];
 GameItem *gameItems;
 Cvar *sv_maxClients;
+Cvar *sv_maxEntities;
 GameAcesHooks gamePrevious;
 
 static Cvar maxClients = { .name = "sv_maxClients" };
@@ -146,6 +147,10 @@ Vec3 G_WindAt(const Vec3 point) {
 
 bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
   return true;
+}
+
+float G_Light(void) {
+  return 1.f;
 }
 
 static void Test_ScoreKill(GameClient *cl, GameEntity *killer, uint32_t mod) {

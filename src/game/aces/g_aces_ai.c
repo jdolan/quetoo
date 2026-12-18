@@ -54,9 +54,29 @@ typedef struct {
   int32_t decisionMillis;
 
   /**
-   * @brief How far a bot sees another aircraft, short of the fog.
+   * @brief How far a bot sees another aircraft, short of the fog, by day.
    */
   float sight;
+
+  /**
+   * @brief How far a bot sees another aircraft at night, as a share of its sight by day: in the dark
+   * of the moon, a silhouette against the stars, or the glow of its exhaust; and as the moon lights it,
+   * up to a full moon's `WEATHER_MOONLIGHT`, the day's sight in proportion.
+   */
+  float nightSight;
+
+  /**
+   * @brief How long, in milliseconds, the flashes of an aircraft's guns give it away at night, and how
+   * far they are seen, as a share of the day's sight.
+   */
+  int32_t gunflashMillis;
+  float gunflashSight;
+
+  /**
+   * @brief How far about a burning flare it lights the night as the day, in metres: an aircraft within
+   * it is seen as far as by day, and so is the pilot who fires it.
+   */
+  float flareReach;
 
   /**
    * @brief How near a bot fires at an aircraft, before its aggression widens or narrows it.
@@ -266,6 +286,10 @@ typedef struct {
 static const GameAiDoctrine doctrine = {
   .decisionMillis = 100,
   .sight = 3000.f,
+  .nightSight = .08f,
+  .gunflashMillis = 2000,
+  .gunflashSight = .7f,
+  .flareReach = 300.f,
   .fireRange = 350.f,
   .clearance = 150.f,
   .lookAhead = 4.f,
@@ -353,13 +377,74 @@ static Box3 G_Ai_Edge(void) {
 }
 
 /**
- * @return True if the bot sees the other aircraft: near enough, with nothing solid between them, and
- * the weather clear enough between them, as a player's would be.
+ * @brief The signal flares burning this frame, which light the night about them.
+ */
+static struct {
+  uint32_t time;
+  Vec3 origins[64];
+  int32_t count;
+} flares = { .time = UINT32_MAX };
+
+/**
+ * @return True if a burning flare lights the point.
+ */
+static bool G_Ai_FlareLit(const Vec3 point) {
+
+  if (flares.time != gameLevel.time) {
+    flares.time = gameLevel.time;
+    flares.count = 0;
+
+    for (int32_t i = 0; i < sv_maxEntities->integer && flares.count < (int32_t) lengthof(flares.origins); i++) {
+      const GameEntity *ent = ge.entities[i];
+      if (ent && ent->inUse && (ent->s.effects & EF_FLARE)) {
+        flares.origins[flares.count++] = ent->s.origin;
+      }
+    }
+  }
+
+  for (int32_t i = 0; i < flares.count; i++) {
+    if (Vec3_DistanceSquared(flares.origins[i], point) < doctrine.flareReach * doctrine.flareReach) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @return How far the bot sees the other aircraft: as far as by day while it is light; at night, as
+ * far as the moon lights it, unless it gives itself away, burning, or firing its guns, or a flare
+ * lights it, which it may have fired itself.
+ */
+static float G_Ai_Sight(const GameClient *other) {
+
+  const float light = G_Light();
+  if (light >= 1.f) {
+    return doctrine.sight;
+  }
+
+  const GameAircraftState *s = &gameAircraft[other->ps.client];
+  if (s->fire || G_Ai_FlareLit(other->entity->s.origin)) {
+    return doctrine.sight;
+  }
+
+  float sight = doctrine.sight * Mixf(doctrine.nightSight, 1.f, light);
+
+  if (s->fireTime && gameLevel.time - s->fireTime < (uint32_t) doctrine.gunflashMillis) {
+    sight = Maxf(sight, doctrine.gunflashSight * doctrine.sight);
+  }
+
+  return sight;
+}
+
+/**
+ * @return True if the bot sees the other aircraft: near enough, by day or by the light of the night,
+ * with nothing solid between them, and the weather clear enough between them, as a player's would be.
  */
 static bool G_Ai_Sees(const GameClient *cl, const GameClient *other) {
 
   const Vec3 a = cl->entity->s.origin, b = other->entity->s.origin;
-  if (Vec3_Distance(a, b) > doctrine.sight || !G_WeatherClear(a, b)) {
+  if (Vec3_Distance(a, b) > G_Ai_Sight(other) || !G_WeatherClear(a, b)) {
     return false;
   }
 
@@ -680,7 +765,9 @@ static bool G_Ai_BelowDeck(const GameClient *cl) {
  */
 static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 
+  // a balloon is seen as an aircraft is, by the light of the night, or of a flare
   const GameEntity *best = NULL;
+  const float sight = doctrine.sight * Mixf(doctrine.nightSight, 1.f, G_Light());
   float nearest = doctrine.sight;
 
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
@@ -692,6 +779,10 @@ static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 
     const Vec3 a = cl->entity->s.origin, point = b->ent->s.origin;
     const float distance = Vec3_Distance(a, point);
+    if (distance > sight && !G_Ai_FlareLit(point)) {
+      continue;
+    }
+
     if (distance < nearest && G_WeatherClear(a, point) &&
         gi.Trace(a, point, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f) {
       nearest = distance;

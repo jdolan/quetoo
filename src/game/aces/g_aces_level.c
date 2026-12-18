@@ -221,6 +221,24 @@ bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
 }
 
 /**
+ * @see g_aces.h
+ */
+float G_Light(void) {
+
+  static uint32_t time = UINT32_MAX;
+  static float light = 1.f;
+
+  if (time != gameLevel.time) {
+    time = gameLevel.time;
+
+    const WeatherSun *sun = G_Sun();
+    light = sun ? Weather_Light(sun, gameLevel.time, Weather_Overcast(G_Precipitation())) : 1.f;
+  }
+
+  return light;
+}
+
+/**
  * @return The realism bits of the settings that the server allows, for `CS_REALISM`.
  */
 static int32_t G_RealismBits(void) {

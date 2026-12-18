@@ -145,6 +145,11 @@ typedef struct {
    * @brief When the pilot may next fire a flare, and release a bomb.
    */
   uint32_t flareTime, bombTime;
+
+  /**
+   * @brief When its guns, or its gunners', last fired, whose flashes give it away at night.
+   */
+  uint32_t fireTime;
 } GameAircraftState;
 
 /**
@@ -613,6 +618,12 @@ Vec3 G_WindAt(const Vec3 point);
  * does, and an aircraft in a cloud is hidden from it.
  */
 bool G_WeatherClear(const Vec3 eye, const Vec3 point);
+
+/**
+ * @return How light it is out of doors now, from 0, a moonless night, to 1, the day, by which the bots
+ * see: `Weather_Light`, under the precipitation's overcast.
+ */
+float G_Light(void);
 
 /**
  * @brief Applies the score limit when the server changes it.
