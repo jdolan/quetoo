@@ -1077,6 +1077,8 @@ void Cl_Init(void) {
 
   Net_Config(NS_UDP_CLIENT, true);
 
+  S_SetMenuMusic(Cl_CgameMenuMusic());
+
   S_Init();
 
   R_Init();

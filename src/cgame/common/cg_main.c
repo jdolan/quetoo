@@ -780,3 +780,12 @@ CGameExport *Cg_LoadCgame(CGameImport *import) {
 const char *Cg_Product(void) {
   return GAME_PRODUCT;
 }
+
+/**
+ * @brief Entry point that names the music that plays in this client game's menus, `GAME_MENU_MUSIC`.
+ * @details Like `Cg_Product`, the client asks before `Cg_LoadCgame`, and before it initializes its
+ * sound at startup, so this can depend on nothing that the import provides.
+ */
+const char *Cg_MenuMusic(void) {
+  return GAME_MENU_MUSIC;
+}

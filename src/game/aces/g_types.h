@@ -42,6 +42,13 @@
 #define GAME_PRODUCT "aces"
 
 /**
+ * @brief The music that plays in the menus, and wherever a level's playlist is empty: the name of a
+ * track below `music/`, without its extension. The client game exports it with `Cg_MenuMusic`, and
+ * the game leaves it out of the playlist that it builds for a level.
+ */
+#define GAME_MENU_MUSIC "aces/hands-across-the-sea"
+
+/**
  * @brief Game protocol version (protocol minor version). To be incremented
  * whenever the game protocol changes.
  */

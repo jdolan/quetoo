@@ -750,8 +750,10 @@ int32_t G_worldspawn_MusicShuffle(const ident a, const ident b) {
 static void G_worldspawn_EnumerateMusic(const char *path, void *data) {
   Vector *tracks = (Vector *) data;
   char name[MAX_QPATH];
-  StripExtension(Basename(path), name, sizeof(name));
-  if (Str_Compare(name, "gtdstudio-explore") == 0) {
+
+  // a track is named by its path below music/, so that aces/radetzky-march is music/aces/*.ogg
+  StripExtension(path + Str_Length("music/"), name, sizeof(name));
+  if (Str_Compare(name, GAME_MENU_MUSIC) == 0) {
     return;
   }
   $(tracks, add, name);
@@ -764,14 +766,14 @@ static void G_worldspawn_Music(void) {
 
   if (*gameLevel.music == '\0') {
 
-#if defined(G_ACES)
-    // aces has no music of its own to enumerate yet, and the default's is Quetoo's: a level that
-    // names none plays none, and the engine's own menu track is all that is heard
-    return;
-#endif
-
     Vector *tracks = $(alloc(Vector), initWithSize, MAX_QPATH);
+
+#if defined(G_ACES)
+    // aces plays its own, in a directory that no other game's music is listed from
+    gi.EnumerateFiles("music/aces/*.ogg", G_worldspawn_EnumerateMusic, tracks);
+#else
     gi.EnumerateFiles("music/*.ogg", G_worldspawn_EnumerateMusic, tracks);
+#endif
     $(tracks, sort, G_worldspawn_MusicShuffle);
 
     for (size_t i = 0; i < Minz(MAX_MUSICS, tracks->count); i++) {

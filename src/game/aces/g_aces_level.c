@@ -419,7 +419,7 @@ bool G_CheckWinner_Aces(void) {
  cloud_base : The altitude of the clouds' flat bases, in metres, as the altimeter reads it, as g_cloudBase; unset, 1500.
  cloud_top : The altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.
  cloud_seed : The seed of the clouds' field, from which every cloud's place and shape follows, as g_cloudSeed; unset, 0.
- music : A comma-delimited list of music tracks; unset, all tracks are shuffled.
+ music : A comma-delimited list of music tracks, each music/<name>.ogg, so that aces's are aces/radetzky-march and so on; unset, the tracks in music/aces, but the menu track, are shuffled.
  author : The creator of the map, and any other credits. Metadata only: the game does not read it.
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
 */

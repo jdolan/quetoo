@@ -42,6 +42,13 @@
 #define GAME_PRODUCT "quetoo"
 
 /**
+ * @brief The music that plays in the menus, and wherever a level's playlist is empty: the name of a
+ * track below `music/`, without its extension. The client game exports it with `Cg_MenuMusic`, and
+ * the game leaves it out of the playlist that it builds for a level.
+ */
+#define GAME_MENU_MUSIC "gtdstudio-explore"
+
+/**
  * @brief The movement a level runs when it names none and `g_movement` defers.
  */
 

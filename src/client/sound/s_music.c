@@ -46,6 +46,12 @@ static struct {
 } module;
 
 /**
+ * @brief The menu music's name, which `S_SetMenuMusic` sets and `S_InitMusic`, which clears the
+ * module, reads, so that it survives a restart of the sound.
+ */
+static char menuMusic[MAX_QPATH];
+
+/**
  * @brief Returns effective music gain with master volume applied.
  */
 static float S_MusicGain(void) {
@@ -136,9 +142,9 @@ bool S_PlaylistContains(const SoundMusic *music) {
 }
 
 /**
- * @brief Loads the music by the specified name.
+ * @brief Loads the music by the specified name, without adding it to the playlist.
  */
-SoundMusic *S_LoadMusic(const char *name) {
+static SoundMusic *S_LoadMusic_(const char *name) {
   char key[MAX_QPATH];
   SoundMusic *music = NULL;
 
@@ -168,6 +174,16 @@ SoundMusic *S_LoadMusic(const char *name) {
       music = NULL;
     }
   }
+
+  return music;
+}
+
+/**
+ * @brief Loads the music by the specified name, and adds it to the playlist.
+ */
+SoundMusic *S_LoadMusic(const char *name) {
+
+  SoundMusic *music = S_LoadMusic_(name);
 
   if (music) {
     if (!module.playlist) {
@@ -299,6 +315,34 @@ static void S_PlayMusic(SoundMusic *music) {
   S_GetError(NULL);
 
   SDL_UnlockMutex(module.mutex);
+}
+
+/**
+ * @brief Names the menu music: the track that plays when a level names no playlist, and before there
+ * is a level. Each product has its own, which its client game names with `Cg_MenuMusic`.
+ * @details Called before the sound initializes, at startup, and again when the client changes
+ * client game, which may change product. If the outgoing menu music is playing, the incoming plays
+ * in its place.
+ */
+void S_SetMenuMusic(const char *name) {
+
+  Str_Copy(menuMusic, name, sizeof(menuMusic));
+
+  if (!module.source) {
+    return; // the sound is not up, and S_InitMusic loads it
+  }
+
+  SDL_LockMutex(module.mutex);
+
+  const bool playing = module.defaultMusic && module.currentMusic == module.defaultMusic;
+
+  module.defaultMusic = S_LoadMusic_(menuMusic);
+
+  SDL_UnlockMutex(module.mutex);
+
+  if (playing && module.defaultMusic && S_MusicGain()) {
+    S_PlayMusic(module.defaultMusic);
+  }
 }
 
 /**
@@ -517,8 +561,7 @@ void S_InitMusic(void) {
     return;
   }
 
-  module.defaultMusic = S_LoadMusic("gtdstudio-explore");
-  S_ClearPlaylist();
+  module.defaultMusic = S_LoadMusic_(*menuMusic ? menuMusic : DEFAULT_MENU_MUSIC);
 
   module.mutex = SDL_CreateMutex();
 

@@ -49,6 +49,12 @@
 #define DEFAULT_PRODUCT "quetoo"
 
 /**
+ * @brief The menu music of the default product, and of a client game that names none: a track below
+ * `music/`, without its extension.
+ */
+#define DEFAULT_MENU_MUSIC "gtdstudio-explore"
+
+/**
  * @brief Quake net protocol version; this must be changed when the structure
  * of core net messages or serialized data types change. The game and client
  * game maintain `PROTOCOL_MINOR` as well.

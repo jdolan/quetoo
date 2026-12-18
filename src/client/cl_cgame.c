@@ -211,6 +211,19 @@ static const char *Cl_LibraryProduct(void *library) {
 }
 
 /**
+ * @return The music that plays in the menus of the open client game `library`, which it names with
+ * `Cg_MenuMusic`, or `DEFAULT_MENU_MUSIC` for one that names none. The string is the module's, and
+ * lives only as long as the module stays open.
+ */
+static const char *Cl_LibraryMenuMusic(void *library) {
+
+  const char *(*func)(void) = (const char *(*)(void)) Sys_LibrarySymbol(library, "Cg_MenuMusic");
+  const char *music = func ? func() : NULL;
+
+  return music && *music ? music : DEFAULT_MENU_MUSIC;
+}
+
+/**
  * @return The product of the client game that `Com_Cgame` names, or `DEFAULT_PRODUCT`.
  * @details The client asks at startup, before it initializes the renderer that the product's
  * config configures, and so before the client game can run. The module is opened only to ask, and
@@ -228,6 +241,25 @@ const char *Cl_CgameProduct(void) {
   }
 
   return product;
+}
+
+/**
+ * @return The menu music of the client game that `Com_Cgame` names, or `DEFAULT_MENU_MUSIC`.
+ * @details The client asks at startup, before it initializes the sound that plays it, as
+ * `Cl_CgameProduct` is asked before the renderer.
+ */
+const char *Cl_CgameMenuMusic(void) {
+  static char music[MAX_QPATH];
+
+  Str_Copy(music, DEFAULT_MENU_MUSIC, sizeof(music));
+
+  void *library = *Com_Cgame() ? Sys_OpenLibrary(Com_Cgame(), "cgame") : NULL;
+  if (library) {
+    Str_Copy(music, Cl_LibraryMenuMusic(library), sizeof(music));
+    Sys_CloseLibrary(library);
+  }
+
+  return music;
 }
 
 /**
@@ -431,6 +463,9 @@ void Cl_InitCgame(void) {
   // between the two, as at startup before any client game, so that a change of product swaps the
   // configs before the incoming module registers its cvars, and binds the keys it leaves unbound
   Cl_SetProduct(Cl_LibraryProduct(library));
+
+  // and the menu music, which plays until a level names a playlist of its own
+  S_SetMenuMusic(Cl_LibraryMenuMusic(library));
 
   pool = $(alloc(ThreadPool), initWithSize, 4);
   import.threadPool = pool;

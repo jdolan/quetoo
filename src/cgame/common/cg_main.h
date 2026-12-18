@@ -127,5 +127,6 @@ extern CGameImport cgi;
 
 CGAME_EXPORT CGameExport *Cg_LoadCgame(CGameImport *import);
 CGAME_EXPORT const char *Cg_Product(void);
+CGAME_EXPORT const char *Cg_MenuMusic(void);
 
 #endif
