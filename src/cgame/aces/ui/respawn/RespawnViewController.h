@@ -75,7 +75,7 @@ struct RespawnViewController {
   Select *aircraft;
 
   /**
-   * @brief The livery of the aircraft, which sets their `skin`, as `<aircraft>/<livery>`.
+   * @brief The livery of the aircraft, which sets their `aircraft`, as `<aircraft>/<livery>`.
    */
   Select *livery;
 

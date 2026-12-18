@@ -1924,12 +1924,22 @@ static void G_ClientSkin_Common(const GameClient *cl, const char *userInfo, char
 GameClientSkinHook G_ClientSkin = G_ClientSkin_Common;
 
 /**
- * @brief Writes the client info that the corpses of @p cl wear to @p info.
+ * @brief The tail of the `G_ClientInfo` chain: no fields of the module's own.
+ */
+static void G_ClientInfo_Common(const GameClient *cl, const char *userInfo, char *info, size_t size) {
+  *info = '\0';
+}
+
+GameClientInfoHook G_ClientInfo = G_ClientInfo_Common;
+
+/**
+ * @brief Writes the client info that the corpses of @p cl wear to @p info: the module's own @p fields
+ * follow the common ones.
  * @details This is the CS_CLIENTS string without the team and the effect hue. The client game
  * resolves both by client number, and never through a corpse, so a change to either MUST NOT
  * claim a corpse slot.
  */
-static void G_ClientCorpseInfo(const GameClient *cl, char *info, size_t len) {
+static void G_ClientCorpseInfo(const GameClient *cl, const char *fields, char *info, size_t len) {
 
   Str_Format(info, len, "%d\\%s\\%s", TEAM_NONE, cl->persistent.netName, cl->persistent.skin);
 
@@ -1945,6 +1955,8 @@ static void G_ClientCorpseInfo(const GameClient *cl, char *info, size_t len) {
   Str_Append(info, "\\-1\\", len);
   Str_Append(info, va("%g/%g", cl->persistent.standingBounds.mins.z,
                       cl->persistent.standingBounds.maxs.z), len);
+
+  Str_Append(info, fields, len);
 }
 
 /**
@@ -2106,11 +2118,17 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   Str_Append(clientInfo, va("%g/%g", cl->persistent.standingBounds.mins.z,
                             cl->persistent.standingBounds.maxs.z), sizeof(clientInfo));
 
+  // the module's own fields, which their corpses wear too
+  char fields[MAX_INFO_STRING_STRING];
+  G_ClientInfo(cl, userInfo, fields, sizeof(fields));
+
+  Str_Append(clientInfo, fields, sizeof(clientInfo));
+
   // send it to clients
   gi.SetConfigString(CS_CLIENTS + cl->ps.client, clientInfo);
 
   char corpseInfo[MAX_INFO_STRING_STRING];
-  G_ClientCorpseInfo(cl, corpseInfo, sizeof(corpseInfo));
+  G_ClientCorpseInfo(cl, fields, corpseInfo, sizeof(corpseInfo));
 
   G_ClientCorpseSlot(cl, corpseInfo);
 

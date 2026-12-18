@@ -24,8 +24,9 @@
 /**
  * @file
  * @brief Each aircraft's media and identity: the roster; the aircraft, and the livery, that a client's
- * or a corpse's info names; and its models, its parts and its engine's sound, loaded as an entity that
- * is it may first be seen, or as the respawn menu previews it.
+ * or a corpse's info names; its models, its parts and its engine's sound, loaded as an entity that is
+ * it may first be seen, or as the respawn menu previews it; and its crew, the pilot model seated in
+ * each of its seats.
  */
 
 /**
@@ -38,12 +39,9 @@ typedef struct {
   bool loaded;
 
   /**
-   * @brief The airframe, and its pilot, and the rest of its crew, its observers and gunners, if it has
-   * any, seated in it in its own model space, which is drawn at its pose.
+   * @brief The airframe, in its own model space, which is drawn at its pose.
    */
   const RenderModel *model;
-  const RenderModel *pilot;
-  const RenderModel *crew;
 
   /**
    * @brief Each propeller's blades, which spin about its hub, and what turns with them but its blades:
@@ -66,22 +64,28 @@ typedef struct {
 static CGameAircraftMedia aircraftMedia[MAX_AIRCRAFT];
 
 /**
- * @brief Copies the skin that a client's or a corpse's info holds, which the server publishes as
+ * @brief The field of a client's or a corpse's info that names the aircraft, after the common ones:
+ * the team, the name, the skin, the shirt, the pants, the helmet, the effect hue and the standing box.
+ */
+#define CG_INFO_AIRCRAFT 8
+
+/**
+ * @brief Copies the aircraft that a client's or a corpse's info names, which the server publishes as
  * `<aircraft>/<livery>`, or nothing, for a spectator.
  */
-static void Cg_InfoSkin(const char *info, char *skin, size_t size) {
+static void Cg_InfoAircraftName(const char *info, char *aircraft, size_t size) {
 
-  // the info is the team, the name and the model/skin, separated by backslashes
-  for (int32_t i = 0; i < 2 && info; i++) {
+  // the info's fields are separated by backslashes
+  for (int32_t i = 0; i < CG_INFO_AIRCRAFT && info; i++) {
     info = strchr(info, '\\');
     info = info ? info + 1 : NULL;
   }
 
-  *skin = '\0';
+  *aircraft = '\0';
   if (info) {
-    Str_Copy(skin, info, size);
+    Str_Copy(aircraft, info, size);
 
-    char *end = Str_FindChar(skin, '\\');
+    char *end = Str_FindChar(aircraft, '\\');
     if (end) {
       *end = '\0';
     }
@@ -89,21 +93,21 @@ static void Cg_InfoSkin(const char *info, char *skin, size_t size) {
 }
 
 /**
- * @return The aircraft a client's or a corpse's info names, by its model, or -1 if it names none.
+ * @return The aircraft a client's or a corpse's info names, by its name, or -1 if it names none.
  */
 static int32_t Cg_InfoAircraft(const char *info) {
 
-  char model[MAX_QPATH];
-  Cg_InfoSkin(info, model, sizeof(model));
+  char name[MAX_QPATH];
+  Cg_InfoAircraftName(info, name, sizeof(name));
 
-  char *slash = Str_FindChar(model, '/');
+  char *slash = Str_FindChar(name, '/');
   if (slash) {
     *slash = '\0';
   }
 
   // a spectator's info names no aircraft
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (!Str_CaseCompare(model, Pm_Aircraft(i)->name)) {
+    if (!Str_CaseCompare(name, Pm_Aircraft(i)->name)) {
       return i;
     }
   }
@@ -198,8 +202,8 @@ static const CGameModelSkin *Cg_LoadLivery(int32_t index, const char *name) {
 }
 
 /**
- * @return The livery an info's skin names, loaded, as the aircraft's `<aircraft>/<livery>`, or `NULL`
- * for its default.
+ * @return The livery an info names, loaded, as the aircraft's `<aircraft>/<livery>`, or `NULL` for its
+ * default.
  */
 static const CGameModelSkin *Cg_InfoLivery(const char *info) {
 
@@ -208,10 +212,10 @@ static const CGameModelSkin *Cg_InfoLivery(const char *info) {
     return NULL;
   }
 
-  char skin[MAX_QPATH];
-  Cg_InfoSkin(info, skin, sizeof(skin));
+  char aircraft[MAX_QPATH];
+  Cg_InfoAircraftName(info, aircraft, sizeof(aircraft));
 
-  const char *slash = Str_FindChar(skin, '/');
+  const char *slash = Str_FindChar(aircraft, '/');
   return slash ? Cg_LoadLivery(index, slash + 1) : NULL;
 }
 
@@ -358,8 +362,8 @@ int32_t Cg_EnumerateLiveries(int32_t index, char (*names)[MAX_QPATH], int32_t ma
 }
 
 /**
- * @brief Loads the aircraft's media, unless it is loaded: its model, its pilot, its control surfaces,
- * its propellers and its engine's sounds. An aircraft is loaded as an entity that is it may first be
+ * @brief Loads the aircraft's media, unless it is loaded: its model, its control surfaces, its
+ * propellers and its engine's sounds. An aircraft is loaded as an entity that is it may first be
  * seen, as a client's or a corpse's info names it, rather than every one as the level loads.
  */
 static void Cg_LoadAircraft(int32_t i) {
@@ -379,15 +383,6 @@ static void Cg_LoadAircraft(int32_t i) {
   } else if (Vec3_Equal(aircraftMedia[i].model->mesh->eye, Vec3_Zero())) {
     Cg_Warn("Aircraft %s has no eye in its model.cfg, so its cockpit is its middle\n", name);
   }
-
-  aircraftMedia[i].pilot = cgi.LoadModel(va("models/aircraft/%s/pilot.obj", directory));
-  if (!aircraftMedia[i].pilot) {
-    Cg_Warn("Failed to load %s's pilot\n", name);
-  }
-
-  // the rest of its crew, an aircraft of more than one seat's, which is not one alone
-  const char *crew = va("models/aircraft/%s/crew.obj", directory);
-  aircraftMedia[i].crew = cgi.LoadFile(crew, NULL) == -1 ? NULL : cgi.LoadModel(crew);
 
   // its control surfaces, which are drawn apart from it, if its data has them
   memset(&aircraftMedia[i].parts, 0, sizeof(aircraftMedia[i].parts));
@@ -481,6 +476,105 @@ Box3 Cg_AircraftPreviewBounds(int32_t index) {
 }
 
 /**
+ * @brief The client info that an aircraft's crew wear, its observers and gunners, whom no player
+ * flies: the module's default pilot, loaded with the level's media.
+ */
+static CGameClientInfo crewInfo;
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_LoadCrew(void) {
+
+  memset(&crewInfo, 0, sizeof(crewInfo));
+
+  Cg_LoadClient(&crewInfo, "-1\\crew\\" CG_DEFAULT_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\-1");
+}
+
+/**
+ * @brief Adds the pilot model, as the client info dresses it, seated in the aircraft: its head, its
+ * upper body and its lower body, each drawn whole at the seat, at its first frame, in the aircraft's
+ * pose. A pilot is not animated, and has no tints yet.
+ */
+static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const PMoveSeat *seat, const CGameClientInfo *ci) {
+
+  if (!IS_MESH_MODEL(ci->head) || !IS_MESH_MODEL(ci->torso) || !IS_MESH_MODEL(ci->legs)) {
+    return;
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(aircraft->angles, &forward, &right, &up);
+
+  RenderEntity e = *aircraft;
+
+  e.origin = Vec3_Fmaf(aircraft->origin, seat->origin.x, forward);
+  e.origin = Vec3_Fmaf(e.origin, -seat->origin.y, right);
+  e.origin = Vec3_Fmaf(e.origin, seat->origin.z, up);
+
+  e.frame = e.oldFrame = 0;
+  e.lerp = 1.f;
+  e.backLerp = 0.f;
+  e.hasSkins = true;
+  memset(e.tints, 0, sizeof(e.tints));
+
+  const struct {
+    const RenderModel *model;
+    RenderMaterial *const *skins;
+  } parts[] = {
+    { ci->head, ci->headSkins },
+    { ci->torso, ci->torsoSkins },
+    { ci->legs, ci->legsSkins },
+  };
+
+  for (size_t i = 0; i < lengthof(parts); i++) {
+    e.model = parts[i].model;
+    memcpy(e.skins, parts[i].skins, sizeof(e.skins));
+    cgi.AddEntity(view, &e);
+  }
+}
+
+/**
+ * @brief The player as the respawn menu previews them, seated in the aircraft they choose, as their
+ * `skin` dresses them; and the skin they were resolved for, which they are resolved again as it
+ * changes, or as the level's media do.
+ */
+static CGameClientInfo previewInfo;
+static char previewSkin[MAX_QPATH];
+
+/**
+ * @return The player as the respawn menu previews them.
+ */
+static const CGameClientInfo *Cg_PreviewPilot(void) {
+
+  if (Str_Compare(previewSkin, cg_skin->string)) {
+    Str_Copy(previewSkin, cg_skin->string, sizeof(previewSkin));
+
+    memset(&previewInfo, 0, sizeof(previewInfo));
+    Cg_LoadClient(&previewInfo, va("-1\\pilot\\%s\\default\\default\\default\\-1", previewSkin));
+  }
+
+  return &previewInfo;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit) {
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  for (int32_t i = 0; i < a->numSeats; i++) {
+    if (i == 0) {
+      if (pilot && !cockpit) {
+        Cg_AddSeated(view, aircraft, &a->seats[i], pilot);
+      }
+    } else {
+      Cg_AddSeated(view, aircraft, &a->seats[i], &crewInfo);
+    }
+  }
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, const Vec3 origin, const Vec3 angles, float propeller) {
@@ -505,15 +599,8 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
 
   cgi.AddEntity(view, &e);
 
-  const RenderModel *crews[] = { aircraftMedia[index].pilot, aircraftMedia[index].crew };
-  for (size_t i = 0; i < lengthof(crews); i++) {
-    if (crews[i]) {
-      RenderEntity crew = e;
-      crew.model = crews[i];
-      Cg_ApplyModelSkin(NULL, &crew);
-      cgi.AddEntity(view, &crew);
-    }
-  }
+  // its pilot is the player, as their skin dresses them, and the rest of its crew the default pilot
+  Cg_AddCrew(view, index, &e, Cg_PreviewPilot(), false);
 
   const CGameParts *parts = &aircraftMedia[index].parts;
   const float deflections[CG_NUM_DEFLECTIONS] = { 0.f };
@@ -614,6 +701,10 @@ void Cg_ClearAircraft(void) {
   // what the clients' info named is resolved anew, against the new roster and liveries
   memset(clientAircraft, 0, sizeof(clientAircraft));
   memset(corpseAircraft, 0, sizeof(corpseAircraft));
+
+  // and the respawn menu's pilot, whose media were the last level's
+  memset(&previewInfo, 0, sizeof(previewInfo));
+  *previewSkin = '\0';
 }
 
 /**
@@ -621,20 +712,6 @@ void Cg_ClearAircraft(void) {
  */
 const RenderModel *Cg_AircraftModel(int32_t index) {
   return aircraftMedia[index].model;
-}
-
-/**
- * @see cg_aces.h
- */
-const RenderModel *Cg_PilotModel(int32_t index) {
-  return aircraftMedia[index].pilot;
-}
-
-/**
- * @see cg_aces.h
- */
-const RenderModel *Cg_CrewModel(int32_t index) {
-  return aircraftMedia[index].crew;
 }
 
 /**

@@ -24,8 +24,9 @@
 
 // team\name\model/skin\shirt\pants\helmet\hue, and the standing box's floor/ceiling
 // since 1.0.85; fields beyond these are ignored, so that a newer server's string
-// still dresses a player here. A tint is rrggbb[aa], or "default" for the skin's
-// tintmap defaults
+// still dresses a player here, and so that a module may follow them with its own,
+// as aces does with the aircraft. A tint is rrggbb[aa], or "default" for the
+// skin's tintmap defaults
 #define MIN_CLIENT_INFO_ENTRIES 7
 #define MAX_CLIENT_INFO_ENTRIES 8
 
@@ -36,11 +37,8 @@
 #define MAX_CLIENT_INFO_EXTENT 128.f
 #define MIN_CLIENT_INFO_HEIGHT 1.f
 
-#define DEFAULT_MODEL "enforcer"
-#define DEFAULT_SKIN "default"
-
-//                         team name    skin             shirt    pants    helmet   hue
-#define DEFAULT_CLIENT_INFO "-1\\newbie\\enforcer/default\\default\\default\\default\\default"
+// the team, the name, the skin, the shirt, the pants, the helmet and the hue
+#define DEFAULT_CLIENT_INFO "-1\\newbie\\" CG_DEFAULT_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\default"
 
 /**
  * @brief Trims leading and trailing whitespace in place.
@@ -86,7 +84,6 @@ static size_t Cg_SplitClientInfo(char *str, char **info, size_t len) {
   }
 }
 
-#if !defined(G_ACES)
 /**
  * @brief Resolves a single skin line, matching the surface name against
  * all three mesh models and storing the material in the appropriate skins array.
@@ -197,7 +194,6 @@ static bool Cg_LoadClientSkins(CGameClientInfo *ci, const char *skin) {
 
   return true;
 }
-#endif
 
 /**
  * @brief Resolves a single line of a model's skin, `material,replacement`, into the skin's next
@@ -302,7 +298,6 @@ void Cg_ApplyModelSkin(const CGameModelSkin *skin, RenderEntity *e) {
   }
 }
 
-#if !defined(G_ACES)
 /**
  * @brief Ensures that models and skins were resolved for the specified client info.
  */
@@ -391,7 +386,6 @@ static bool Cg_LoadClientModel(CGameClientInfo *ci, const char *model, const cha
 
   return true;
 }
-#endif
 
 /**
  * @brief Resolves the player name, model and skins for the specified user info string.
@@ -399,9 +393,7 @@ static bool Cg_LoadClientModel(CGameClientInfo *ci, const char *model, const cha
  */
 void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
   const char *t;
-#if !defined(G_ACES)
   char *v = NULL;
-#endif
   int32_t i;
 
   Cg_Debug("%s\n", s);
@@ -446,23 +438,19 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
     // copy in the name
     Str_Copy(ci->name, info[1], sizeof(ci->name));
 
-#if !defined(G_ACES)
-    // aces draws a pilot from the aircraft's own model, and loads no player model at all
-
     // check for valid skin
     if ((v = Str_FindChar(info[2], '/'))) { // it's well-formed
       *v = '\0';
 
       // load the models
       if (!Cg_LoadClientModel(ci, info[2], v + 1)) {
-        if (!Cg_LoadClientModel(ci, info[2], DEFAULT_SKIN)) {
-          if (!Cg_LoadClientModel(ci, DEFAULT_MODEL, DEFAULT_SKIN)) {
-            Cg_Error("Failed to load default client skin %s/%s\n", DEFAULT_MODEL, DEFAULT_SKIN);
+        if (!Cg_LoadClientModel(ci, info[2], CG_DEFAULT_SKIN)) {
+          if (!Cg_LoadClientModel(ci, CG_DEFAULT_MODEL, CG_DEFAULT_SKIN)) {
+            Cg_Error("Failed to load default client skin %s/%s\n", CG_DEFAULT_MODEL, CG_DEFAULT_SKIN);
           }
         }
       }
     }
-#endif
 
     if (!Color_Parse(info[3], &ci->shirt)) {
       ci->shirt.a = 0;
@@ -499,7 +487,6 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
       }
     }
 
-#if !defined(G_ACES)
     // ensure we were able to load everything; a skin with no '/' never reached
     // Cg_LoadClientModel at all
     const bool models = v && IS_MESH_MODEL(ci->head) && IS_MESH_MODEL(ci->torso) && IS_MESH_MODEL(ci->legs);
@@ -527,7 +514,6 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
     if (*cgi.state > CL_DISCONNECTED) {
       cgi.LoadClientModelSamples(ci->model, ci->torso->mesh->sounds);
     }
-#endif
   }
 }
 

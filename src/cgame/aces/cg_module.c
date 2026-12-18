@@ -40,6 +40,7 @@
  * stay up.
  */
 
+Cvar *cg_aircraft;
 Cvar *cg_markers;
 Cvar *cg_chart;
 Cvar *cg_chartAlpha;
@@ -456,8 +457,8 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
 }
 
 /**
- * @brief Loads the aircraft that the level's clients and wrecks are, the bomb, the balloons, the
- * windsocks and the weather.
+ * @brief Loads the aircraft that the level's clients and wrecks are, their crews, the bomb, the
+ * balloons, the windsocks and the weather.
  */
 static void Cg_MediaDidLoad_Aces(void) {
 
@@ -467,9 +468,11 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   Cg_LoadRoster();
 
-  // the level's media are new: only the aircraft its clients and its wrecks are, are loaded
+  // the level's media are new: only the aircraft its clients and its wrecks are, are loaded, and the
+  // pilot model that their crews wear
   Cg_ClearAircraft();
   Cg_ClearEngines();
+  Cg_LoadCrew();
 
   for (int32_t i = 0; i < MAX_CLIENTS; i++) {
     Cg_LoadAircraftByInfo(cgi.ConfigString(CS_CLIENTS + i));
@@ -619,6 +622,7 @@ void Cg_Module_Init(void) {
 
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
+  cg_aircraft = cgi.AddCvar("aircraft", CG_DEFAULT_AIRCRAFT, CVAR_USER_INFO | CVAR_ARCHIVE, "The aircraft to fly, and its livery, as <aircraft>/<livery>, which you choose on the spawn menu. Your skin is your pilot.");
   cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air. none until you choose.");
   cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");

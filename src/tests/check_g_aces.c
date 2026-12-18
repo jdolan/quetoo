@@ -354,21 +354,53 @@ START_TEST(spawn_team_play)
 END_TEST
 
 /**
- * @brief A pilot flies the aircraft that their skin names, if the aerodrome keeps it.
+ * @brief A pilot flies the aircraft that their `aircraft` names, if the aerodrome keeps it.
  */
-START_TEST(spawn_aircraft_is_the_skin)
+START_TEST(spawn_aircraft_is_asked)
   {
     ck_assert_int_gt(Pm_NumAircraft(), 2);
 
     for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-      char skin[MAX_QPATH];
-      Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(i)->name);
+      char aircraft[MAX_QPATH];
+      Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(i)->name);
 
-      const GameClient *cl = Test_Client(0, "skin", skin);
+      const GameClient *cl = Test_Client(0, "aircraft", aircraft);
       ck_assert_int_eq(i, G_AircraftIndex(cl));
       ck_assert_int_eq(i, G_SpawnAircraft(cl, &gameAerodromes[0]));
       ck_assert_int_eq(i, G_SpawnAircraft(cl, NULL));
     }
+  }
+END_TEST
+
+/**
+ * @brief A pilot's client info ends with the aircraft they fly, in the livery their `aircraft` asks
+ * for if it is of that aircraft, and else in its default; a spectator's names none.
+ */
+START_TEST(client_info_is_the_aircraft)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 1);
+
+    char info[MAX_INFO_STRING_STRING];
+
+    GameClient *cl = Test_Client(0, "aircraft", va("%s/red", Pm_Aircraft(1)->name));
+    gameAircraft[0].index = 1;
+
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq(va("\\%s/red", Pm_Aircraft(1)->name), info);
+
+    // the aircraft they fly, not the one they ask for, which waits for their next spawn
+    gameAircraft[0].index = 0;
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq(va("\\%s/default", Pm_Aircraft(0)->name), info);
+
+    // a livery is a name, and not a way out of the aircraft's directory
+    Test_Client(0, "aircraft", va("%s/../red", Pm_Aircraft(0)->name));
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq(va("\\%s/default", Pm_Aircraft(0)->name), info);
+
+    cl->persistent.spectator = true;
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq("\\", info);
   }
 END_TEST
 
@@ -383,10 +415,10 @@ START_TEST(spawn_aircraft_is_kept)
     const int32_t kept = 1;
     Str_Copy(gameAerodromes[0].aircraft, Pm_Aircraft(kept)->name, sizeof(gameAerodromes[0].aircraft));
 
-    char skin[MAX_QPATH];
-    Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(0)->name);
+    char aircraft[MAX_QPATH];
+    Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(0)->name);
 
-    GameClient *cl = Test_Client(0, "skin", skin);
+    GameClient *cl = Test_Client(0, "aircraft", aircraft);
 
     const int32_t spawned = G_SpawnAircraft(cl, &gameAerodromes[0]);
     ck_assert_int_eq(kept, spawned);
@@ -414,10 +446,10 @@ START_TEST(spawn_aircraft_is_the_teams)
     ck_assert_int_ge(theirs, 0);
     ck_assert_int_ge(ours, 0);
 
-    char skin[MAX_QPATH];
-    Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(theirs)->name);
+    char aircraft[MAX_QPATH];
+    Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(theirs)->name);
 
-    GameClient *cl = Test_Client(0, "skin", skin);
+    GameClient *cl = Test_Client(0, "aircraft", aircraft);
     cl->persistent.team = entente;
 
     const int32_t spawned = G_SpawnAircraft(cl, NULL);
@@ -425,8 +457,8 @@ START_TEST(spawn_aircraft_is_the_teams)
     ck_assert(Pm_AircraftAllowed(spawned, entente->id));
 
     // and the one they asked for, if it is theirs
-    Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(ours)->name);
-    Test_Client(0, "skin", skin);
+    Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(ours)->name);
+    Test_Client(0, "aircraft", aircraft);
     ck_assert_int_eq(ours, G_SpawnAircraft(cl, NULL));
   }
 END_TEST
@@ -562,7 +594,7 @@ static bool Test_SpawnScenario(const char *scenario) {
  * warning: each aircraft one of the aerodrome's team's. Each team's field keeps all that its air
  * start does, and its two-seaters or bombers besides, which take off and climb; its air start keeps
  * armed aircraft only. The scenarios keep no aircraft in common, at any aerodrome. Players and bots
- * alike spawn in an aircraft that their aerodrome keeps, whatever their skin.
+ * alike spawn in an aircraft that their aerodrome keeps, whatever their `aircraft` asks for.
  */
 START_TEST(scenario_aircraft_sets)
   {
@@ -615,7 +647,7 @@ START_TEST(scenario_aircraft_sets)
       for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
         GameAerodrome *aerodrome = &gameAerodromes[a];
 
-        // a skin of the aerodrome's team, which it does not keep
+        // an aircraft of the aerodrome's team, which it does not keep
         int32_t unkept = -1;
         for (int32_t i = 0; i < Pm_NumAircraft() && unkept < 0; i++) {
           if (Pm_AircraftAllowed(i, aerodrome->team->id) && !Pm_AircraftKept(aerodrome->aircraft, i)) {
@@ -624,10 +656,10 @@ START_TEST(scenario_aircraft_sets)
         }
         ck_assert_int_ge(unkept, 0);
 
-        char skin[MAX_QPATH];
-        Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(unkept)->name);
+        char aircraft[MAX_QPATH];
+        Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(unkept)->name);
 
-        GameClient *cl = Test_Client(0, "skin", skin);
+        GameClient *cl = Test_Client(0, "aircraft", aircraft);
         cl->persistent.team = (GameTeam *) aerodrome->team;
         cl->ai = NULL;
 
@@ -907,7 +939,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, spawn_any_is_an_open_aerodrome);
   tcase_add_test(tcase, spawn_none_open);
   tcase_add_test(tcase, spawn_team_play);
-  tcase_add_test(tcase, spawn_aircraft_is_the_skin);
+  tcase_add_test(tcase, spawn_aircraft_is_asked);
+  tcase_add_test(tcase, client_info_is_the_aircraft);
   tcase_add_test(tcase, spawn_aircraft_is_kept);
   tcase_add_test(tcase, spawn_aircraft_is_the_teams);
   tcase_add_test(tcase, scenario_aircraft_sets);

@@ -21,12 +21,15 @@
 
 #include "tests_aces.h"
 
+#include <Objectively/Data.h>
+#include <Objectively/JSONContext.h>
+
 #include "cg_parts.h"
 
 /**
  * @file
  * @brief Aircraft data tests: each aircraft's model, team and aerodrome in the roster, the parts
- * that its model ships with, and the entity data that tells the other clients how it flies.
+ * that its model ships with, its seats, and the entity data that tells the other clients how it flies.
  */
 
 /**
@@ -433,6 +436,107 @@ START_TEST(check_Aces_AircraftInvariants) {
 } END_TEST
 
 /**
+ * @brief Reads seats from JSON text, as an aircraft.json has them.
+ */
+static bool Test_ReadSeats(const char *text, PMoveAircraft *a, char *error, size_t size) {
+
+  JSONContext *context = $(alloc(JSONContext), init);
+  Data *data = $$(Data, dataWithConstMemory, (ident) text, strlen(text));
+
+  PMoveReader reader = { .path = "test" };
+  bool read = false;
+
+  ident root = $(context, objectFromData, data, 0);
+  if (root && $((Object *) root, isKindOfClass, _Dictionary())) {
+    read = Pm_ReadSeats(&reader, root, a);
+  } else if (root) {
+    Pm_ReadError(&reader, "must hold an object");
+  } else {
+    const Error *e = $(context->errors, firstObject);
+    Pm_ReadError(&reader, "%s", e->message->chars);
+  }
+
+  snprintf(error, size, "%s", reader.error);
+
+  release(root);
+  release(data);
+  release(context);
+
+  return read;
+}
+
+/**
+ * @brief Seats are each the origin of the pilot model seated there, the pilot's first: one at least,
+ * and no more than an aircraft may have. Anything else is refused, and says where.
+ */
+START_TEST(check_Aces_SeatsConfig) {
+
+  PMoveAircraft a;
+  char error[MAX_STRING_CHARS];
+
+  // the Gotha's: its pilot, its nose gunner and its rear gunner
+  const char *gotha =
+    "{ \"seats\": [\n"
+    "  // the pilot\n"
+    "  { \"origin\": [3.93665, 0.17982, -0.08639] },\n"
+    "  { \"origin\": [5.31229, 0, 0.26308] },\n"
+    "  { \"origin\": [1.54229, 0, 0.26308] },\n"
+    "] }\n";
+
+  memset(&a, 0, sizeof(a));
+  ck_assert_msg(Test_ReadSeats(gotha, &a, error, sizeof(error)), "%s", error);
+  ck_assert_int_eq(a.numSeats, 3);
+  ck_assert_float_eq_tol(a.seats[0].origin.x, 3.93665f, 1e-5f);
+  ck_assert_float_eq_tol(a.seats[0].origin.y, .17982f, 1e-5f);
+  ck_assert_float_eq_tol(a.seats[0].origin.z, -.08639f, 1e-5f);
+  ck_assert_float_eq_tol(a.seats[2].origin.x, 1.54229f, 1e-5f);
+
+  // read again, they are the file's, not the last file's as well
+  ck_assert(Test_ReadSeats("{ \"seats\": [ { \"origin\": [1, 0, 0] } ] }", &a, error, sizeof(error)));
+  ck_assert_int_eq(a.numSeats, 1);
+
+  const char *invalid[] = {
+    "{}",
+    "{ \"seats\": [] }",
+    "{ \"seats\": {} }",
+    "{ \"seats\": [ [1, 0, 0] ] }",
+    "{ \"seats\": [ {} ] }",
+    "{ \"seats\": [ { \"origin\": [1, 0] } ] }",
+    "{ \"seats\": [ { \"origin\": \"pilot\" } ] }",
+    "{ \"seats\": [ { \"origin\": [1, 0, 0], \"facing\": 180 } ] }",
+    "{ \"seats\": [ { \"orgin\": [1, 0, 0] } ] }",
+    ("{ \"seats\": [ { \"origin\": [1, 0, 0] }, { \"origin\": [2, 0, 0] }, { \"origin\": [3, 0, 0] },"
+     " { \"origin\": [4, 0, 0] }, { \"origin\": [5, 0, 0] } ] }"),
+  };
+
+  for (size_t i = 0; i < lengthof(invalid); i++) {
+    memset(&a, 0, sizeof(a));
+    ck_assert_msg(!Test_ReadSeats(invalid[i], &a, error, sizeof(error)), "%s", invalid[i]);
+    ck_assert_msg(strstr(error, "seats"), "%s: %s", invalid[i], error);
+  }
+} END_TEST
+
+/**
+ * @brief Every aircraft has a seat that it is flown from, its first, and no more seats than its crew,
+ * each of them within its bounds.
+ */
+START_TEST(check_Aces_Seats) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    ck_assert_msg(a->numSeats >= 1, "%s has no seat to be flown from", a->name);
+    ck_assert_msg(a->numSeats <= a->crew, "%s has %d seats for a crew of %d", a->name, a->numSeats, a->crew);
+
+    for (int32_t j = 0; j < a->numSeats; j++) {
+      const Vec3 seat = a->seats[j].origin;
+      ck_assert_msg(Box3_ContainsPoint(a->bounds, seat), "%s's seat %d, %g %g %g, is outside it", a->name, j,
+                    seat.x, seat.y, seat.z);
+    }
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 /**
@@ -468,4 +572,6 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_BrokenData);
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
+  tcase_add_test(tcase, check_Aces_SeatsConfig);
+  tcase_add_test(tcase, check_Aces_Seats);
 }

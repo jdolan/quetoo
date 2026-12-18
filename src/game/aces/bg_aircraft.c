@@ -859,6 +859,37 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
 }
 
 /**
+ * @see bg_aircraft.h
+ */
+bool Pm_ReadSeats(PMoveReader *reader, const Dictionary *object, PMoveAircraft *a) {
+
+  a->numSeats = 0;
+
+  const Array *seats = Pm_ReadArray(reader, object, NULL, "seats", MAX_AIRCRAFT_SEATS, true);
+  if (seats == NULL) {
+    return false;
+  }
+
+  Pm_ReadCheck(reader, seats->count > 0, "seats must hold one at least, its pilot's");
+
+  for (size_t i = 0; i < seats->count; i++) {
+
+    const Dictionary *seat = Pm_ReadElement(reader, seats, "seats", i);
+    if (seat == NULL) {
+      return false;
+    }
+
+    char where[MAX_QPATH];
+    Str_Format(where, sizeof(where), "seats[%zu]", i);
+
+    Pm_ReadKeys(reader, seat, where, (const char *[]) { "origin", NULL });
+    Pm_ReadVec3(reader, seat, where, "origin", &a->seats[a->numSeats++].origin, true);
+  }
+
+  return *reader->error == '\0';
+}
+
+/**
  * @brief Reads an aircraft's file, `models/aircraft/<name>/aircraft.json`, and the engine and guns
  * it names.
  */
@@ -873,7 +904,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
     "title", "model", "faction", "mass", "emptyMass", "crew", "bullets", "bombMass", "maxBombs",
     "wingArea", "bounds", "flaps", "engine", "power", "fuel", "stallSpeed", "maxSpeed", "climbRate",
     "climbSpeed", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
-    "skid", "track", "propellers", "guns", "mounts", "hitBoxes", "parts", NULL
+    "skid", "track", "propellers", "guns", "mounts", "seats", "hitBoxes", "parts", NULL
   });
 
   int32_t faction = 0;
@@ -934,6 +965,8 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
 
   const Array *mounts = Pm_ReadMounts(reader, files, root, a);
 
+  Pm_ReadSeats(reader, root, a);
+
   // its boxes: its own, then its parts', then its gunners'
   Pm_ReadHitBoxes(reader, root, NULL, -1, true, a);
   Pm_ReadPartsHitBoxes(reader, root, NULL, 0, a);
@@ -948,6 +981,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
                "mass and emptyMass must be positive, emptyMass no more than mass");
   Pm_ReadCheck(reader, a->crew > 0 && a->bullets >= 0 && a->maxBombs >= 0 && a->bombMass >= 0.f,
                "crew must be positive, and bullets, maxBombs and bombMass not negative");
+  Pm_ReadCheck(reader, a->numSeats <= a->crew, "seats must be no more than its crew");
   Pm_ReadCheck(reader, a->wingArea > 0.f && a->power > 0.f && a->fuel > 0.f,
                "wingArea, power and fuel must be positive");
   Pm_ReadCheck(reader, a->stallSpeed > 0.f && a->maxSpeed > a->stallSpeed && a->vne >= a->maxSpeed,

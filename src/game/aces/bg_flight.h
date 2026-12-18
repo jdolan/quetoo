@@ -309,6 +309,11 @@ typedef enum {
 #define MAX_AIRCRAFT_PROPELLERS 3
 
 /**
+ * @brief The seats an aircraft may have: its pilot's, and its observers' and gunners'.
+ */
+#define MAX_AIRCRAFT_SEATS 4
+
+/**
  * @brief A loop of an inline engine running, and how the engine's speed pitches it: `offset` plus
  * `factor` times its rpm, from `min` to `max`. sounds/aircraft/SOURCES.md says where each comes from.
  */
@@ -447,14 +452,23 @@ typedef struct {
 } PMoveMount;
 
 /**
+ * @brief A seat, in which one of an aircraft's crew sits: where the pilot model is seated, its origin
+ * at the seat, in the aircraft's space, facing its nose.
+ */
+typedef struct {
+  Vec3 origin;
+} PMoveSeat;
+
+/**
  * @brief An aircraft: the spec sheet the flight model is fitted to, its parts, and the
  * coefficients solved from it. Its space is that of its model: forward, left and up from its
  * middle, in metres.
  */
 typedef struct {
   /**
-   * @brief Its name, by which it is known: the aircraft of a pilot's published skin, which is
-   * `<name>/<livery>`. Its file is `models/aircraft/<name>/aircraft.json`.
+   * @brief Its name, by which it is known: the aircraft of a pilot's `aircraft`, and of their
+   * published client info, which is `<name>/<livery>`. Its file is
+   * `models/aircraft/<name>/aircraft.json`.
    */
   char name[MAX_QPATH];
 
@@ -648,6 +662,13 @@ typedef struct {
   int32_t numMounts;
 
   /**
+   * @brief Its seats, and their count, no more than its crew: the first is its pilot's, from which it
+   * is flown and its cockpit is seen, and the rest are its observers' and gunners'.
+   */
+  PMoveSeat seats[MAX_AIRCRAFT_SEATS];
+  int32_t numSeats;
+
+  /**
    * @brief The bombs it carries: a bomber's load, a few light bombs for the fighters that carried
    * them, or none for those that didn't.
    */
@@ -804,7 +825,7 @@ int32_t Pm_LostWithStructures(int32_t lost);
  * which no deflection is, if it is lost; and its engine's speed, eight bits of tens of rpm.
  * A broken structure is told in the same bits as the surfaces that go with it: a tail as -127 in
  * the elevator's, a left wing as -127 in the ailerons', a right wing as -126, and both as -125.
- * Which aircraft it is, is its pilot's published skin.
+ * Which aircraft it is, is its pilot's published client info.
  */
 uint32_t Pm_PackAircraftData(const PMoveControls *controls, float rpm, int32_t lost);
 

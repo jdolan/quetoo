@@ -1424,9 +1424,10 @@ typedef struct {
   } GameTeam;
 
 /**
- * @brief The default player model: in aces, the aircraft they fly.
+ * @brief The default player model: in aces, the pilot, seated in the aircraft they fly, which their
+ * `aircraft` names.
  */
-#define DEFAULT_USER_MODEL "spad-s7"
+#define DEFAULT_USER_MODEL "pilot"
 
 /**
  * @brief The default player skin

@@ -141,6 +141,8 @@ forward, left and up (default `0 0 0`).
 
 | Cvar | Default | Does |
 |---|---|---|
+| `aircraft` | `spad-s7/default` | The aircraft to fly, and its livery, as `<aircraft>/<livery>`, which you choose on the spawn menu. The server gives you another if the place you spawn at does not keep it, or it is the other team's. A user info setting |
+| `skin` | `pilot/default` | Your pilot, as `<model>/<skin>`, as in Quetoo: the player model seated in the aircraft you fly, which you choose on the Play menu's Player tab. A user info setting |
 | `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
 | `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
 | `bombs` | `-1` | The bombs to spawn with, or `-1` for as many as the aircraft carries. The server clamps it to what the aircraft carries. A user info setting |
@@ -392,13 +394,15 @@ scripts in `scripts/aces`:
   and `axis` of the axle (which points toward the left wing) and the tyre's `radius` in metres,
   and no `travel`: the client game turns them by the distance the aircraft rolls on the ground
   over that radius.
-- `pilots.py` seats a pilot figure in each aircraft.
+- `pilots.py` finds each aircraft's seats, where its pilot and its crew sit, and writes them into
+  its `aircraft.json`.
 - `acsurfaces.py` makes an aircraft's normal and specular maps, part by part, from a recipe in
   `scripts/aces/surfaces`. `acsurfaces.py labels` draws the overlay to check a recipe by eye.
 - `acview.py` previews an aircraft without the game.
 - `LIVERIES.md` is the guide to painting a livery.
 
-`aircraftfu` in `src/tools` views one, with its pilot, propeller and control surfaces.
+`aircraftfu` in `src/tools` views one, with its crew, propeller and control surfaces, and moves its
+seats.
 
 ### The aircraft's files
 
@@ -407,16 +411,34 @@ the server and the client:
 
 | File | Holds |
 |---|---|
-| `models/aircraft/<name>/aircraft.json` | An aircraft: its spec sheet, where its propellers, guns, gunners and hit boxes are, and its model's `parts` |
+| `models/aircraft/<name>/aircraft.json` | An aircraft: its spec sheet, where its propellers, guns, gunners, seats and hit boxes are, and its model's `parts` |
 | `engines/<name>.json` | An engine: its kind, its speeds and temperatures, how it heats, cools and burns its fuel, and its sound |
 | `guns/<name>.json` | A gun: its damage, its spread, the time between its shots, and at a mount its drum and reload |
 
 They are JSON as Objectively reads it, which allows `//` and block comments and trailing commas,
 and every key is checked: one that is misspelt, or a value of the wrong kind, is reported with its
 place in the file, and the aircraft is left out. An aircraft's `name` is its directory's: its
-identity, and the aircraft of a pilot's `skin`. Its `model`, if set, names the directory it shares
+identity, and the aircraft of a pilot's `aircraft`. Its `model`, if set, names the directory it shares
 with another aircraft, whose parts it takes: the Fokker D.VIIF flies the D.VII's model and wears its
 liveries. Adding an aircraft is adding its directory: no code changes.
+
+Its **seats** are where its crew sit, each the origin of the pilot model seated there, in the
+aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and no more than its
+`crew`. The first is its pilot's, from which it is flown: the player who flies it sits there, as
+their `skin` dresses them, and is left out of the view from their own cockpit. Every other seat,
+an observer's or a gunner's, is the default pilot's, `pilot/default`, whom the pilot sees from the
+cockpit too.
+
+### The pilot
+
+A pilot is a Quetoo player model, `players/pilot` in aces-data: `head.obj`, `upper.obj` and
+`lower.obj`, FlightGear's ww1_pilot_old figure split at the neck and the waist, all three in one
+space with the origin at the seat, so that drawn together at a seat they make the figure seated
+there. Its skins are as any player model's, `<skin>.skin` naming the material of each of its meshes,
+`h_head`, `u_body` and `l_legs`, and `<skin>_i` is its icon. It is not animated, and has no voice:
+aces draws it at its first frame, and sends no player sounds. A client's info carries the pilot's
+skin, as Quetoo's does, and then the aircraft they fly, as `<aircraft>/<livery>`, which their wreck's
+keeps too.
 
 The **roster** is every `models/aircraft/*/aircraft.json`, sorted by name. The server reads it as
 each level spawns, leaves out any aircraft whose files do not load, and publishes it in

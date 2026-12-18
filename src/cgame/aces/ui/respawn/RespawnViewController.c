@@ -39,11 +39,11 @@
 #define MAX_RESPAWN_LIVERIES 16
 
 /**
- * @brief The liveries of the aircraft offered, by name, and the skins that they set, which the
- * Options hold by reference.
+ * @brief The liveries of the aircraft offered, by name, and the `aircraft` settings that they set, as
+ * `<aircraft>/<livery>`, which the Options hold by reference.
  */
 static char liveries[MAX_RESPAWN_LIVERIES][MAX_QPATH];
-static char skins[MAX_RESPAWN_LIVERIES][MAX_QPATH];
+static char settings[MAX_RESPAWN_LIVERIES][MAX_QPATH];
 
 /**
  * @brief The most bombs the menu offers, which the Options of the bombs hold by their value.
@@ -58,10 +58,10 @@ static const char *fuels[] = { "25", "50", "75", "100" };
 static char bombCounts[MAX_RESPAWN_BOMBS + 1][8];
 
 /**
- * @brief The aircraft, by its livery's skin, that the pilot last chose for each team, by its slot, the
- * first for none, which the menu offers again as they choose that team again.
+ * @brief The aircraft, by its livery's setting, that the pilot last chose for each team, by its slot,
+ * the first for none, which the menu offers again as they choose that team again.
  */
-static char chosenSkins[MAX_TEAMS + 1][MAX_QPATH];
+static char chosenSettings[MAX_TEAMS + 1][MAX_QPATH];
 
 /**
  * @brief The livery the pilot last chose of each aircraft, by its index, or empty for none, which the
@@ -288,9 +288,9 @@ static int32_t optionAircraft(const Option *option) {
 }
 
 /**
- * @return The Option of the aircraft that the skin, as `<aircraft>/<livery>`, is of, or `NULL`.
+ * @return The Option of the aircraft that the setting, as `<aircraft>/<livery>`, is of, or `NULL`.
  */
-static Option *aircraftOfSkin(const Select *select, const char *skin) {
+static Option *aircraftOfSetting(const Select *select, const char *setting) {
 
   const Array *options = (Array *) select->options;
   for (size_t i = 0; i < options->count; i++) {
@@ -299,7 +299,7 @@ static Option *aircraftOfSkin(const Select *select, const char *skin) {
     const char *name = Pm_Aircraft(optionAircraft(option))->name;
     const size_t length = strlen(name);
 
-    if (!Str_CaseCompareN(skin, name, length) && skin[length] == '/') {
+    if (!Str_CaseCompareN(setting, name, length) && setting[length] == '/') {
       return option;
     }
   }
@@ -362,8 +362,8 @@ static int32_t chosenSlot(void) {
 }
 
 /**
- * @brief Offers the liveries of the aircraft, by their names, each by the skin that sets it: the
- * pilot's own, if their skin is of this aircraft, or else the one they last chose of it, or else the
+ * @brief Offers the liveries of the aircraft, by their names, each by the setting that sets it: the
+ * pilot's own, if their `aircraft` is this one, or else the one they last chose of it, or else the
  * default. The preview shows the one selected, which is remembered for the team. With no aircraft,
  * none.
  */
@@ -380,8 +380,8 @@ static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_
   const int32_t count = Cg_EnumerateLiveries(aircraft, liveries, MAX_RESPAWN_LIVERIES);
 
   for (int32_t i = 0; i < count; i++) {
-    Str_Format(skins[i], sizeof(skins[i]), "%s/%s", name, liveries[i]);
-    $(self->livery, addOption, liveries[i], skins[i]);
+    Str_Format(settings[i], sizeof(settings[i]), "%s/%s", name, liveries[i]);
+    $(self->livery, addOption, liveries[i], settings[i]);
   }
 
   $((View *) self->livery, updateBindings, NULL);
@@ -392,7 +392,7 @@ static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_
 
   selectOffered(self->livery);
 
-  rememberChosen(self->livery, chosenSkins[slot]);
+  rememberChosen(self->livery, chosenSettings[slot]);
 
   const Option *option = $(self->livery, selectedOption);
   $(self->preview, setAircraft, option ? (const char *) option->value : NULL);
@@ -462,7 +462,7 @@ static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
 
 /**
  * @brief Offers the aircraft of the team the `team` setting names that the place the `spawn` setting
- * names keeps: the one of the pilot's skin, if it is offered, or else the one they last chose for the
+ * names keeps: the one of the pilot's `aircraft`, if it is offered, or else the one they last chose for the
  * team, or else the first. The aircraft chosen offers its liveries.
  */
 static void reloadForTeam(RespawnViewController *self, const char *name) {
@@ -476,11 +476,11 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
 
   reloadAircraft(self, team, chosen, Cg_ChosenSpawnPlace());
 
-  // the aircraft of the pilot's skin, or the team's last choice, as the pilot's skin may be of the
+  // the aircraft the pilot asks for, or the team's last choice, as the one they ask for may be of the
   // other team's, with its liveries
-  Option *option = aircraftOfSkin(self->aircraft, cgi.GetCvar("skin")->string);
+  Option *option = aircraftOfSetting(self->aircraft, cg_aircraft->string);
   if (!option) {
-    option = aircraftOfSkin(self->aircraft, chosenSkins[slot]);
+    option = aircraftOfSetting(self->aircraft, chosenSettings[slot]);
   }
   if (!option) {
     option = $((Array *) self->aircraft->options, firstObject);
@@ -527,15 +527,15 @@ static void didSelectLivery(Select *select, Option *option) {
 
   RespawnViewController *this = select->delegate.self;
 
-  const char *skin = option->value;
-  Str_Copy(chosenSkins[chosenSlot()], skin, MAX_QPATH);
+  const char *setting = option->value;
+  Str_Copy(chosenSettings[chosenSlot()], setting, MAX_QPATH);
 
   const Option *aircraft = $(this->aircraft, selectedOption);
   if (aircraft) {
-    Str_Copy(chosenLiveries[optionAircraft(aircraft)], strchr(skin, '/') ? strchr(skin, '/') + 1 : "", MAX_QPATH);
+    Str_Copy(chosenLiveries[optionAircraft(aircraft)], strchr(setting, '/') ? strchr(setting, '/') + 1 : "", MAX_QPATH);
   }
 
-  $(this->preview, setAircraft, skin);
+  $(this->preview, setAircraft, setting);
 }
 
 #pragma mark - ViewController

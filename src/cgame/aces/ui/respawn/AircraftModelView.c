@@ -213,20 +213,20 @@ static AircraftModelView *initWithFrame(AircraftModelView *self, const SDL_Rect 
 }
 
 /**
- * @fn void AircraftModelView::setAircraft(AircraftModelView *self, const char *skin)
+ * @fn void AircraftModelView::setAircraft(AircraftModelView *self, const char *aircraft)
  * @memberof AircraftModelView
  */
-static void setAircraft(AircraftModelView *self, const char *skin) {
+static void setAircraft(AircraftModelView *self, const char *aircraft) {
 
   self->aircraft = -1;
   *self->livery = '\0';
 
-  if (!skin || !*skin) {
+  if (!aircraft || !*aircraft) {
     return;
   }
 
-  const char *slash = strchr(skin, '/');
-  const size_t length = slash ? (size_t) (slash - skin) : strlen(skin);
+  const char *slash = strchr(aircraft, '/');
+  const size_t length = slash ? (size_t) (slash - aircraft) : strlen(aircraft);
 
   if (slash) {
     Str_Copy(self->livery, slash + 1, sizeof(self->livery));
@@ -234,7 +234,7 @@ static void setAircraft(AircraftModelView *self, const char *skin) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     const char *name = Pm_Aircraft(i)->name;
-    if (strlen(name) == length && !Str_CaseCompareN(skin, name, length)) {
+    if (strlen(name) == length && !Str_CaseCompareN(aircraft, name, length)) {
       self->aircraft = i;
       return;
     }

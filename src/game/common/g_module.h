@@ -673,6 +673,17 @@ typedef void (*GameClientSkinHook)(const GameClient *cl, const char *userInfo, c
 extern GameClientSkinHook G_ClientSkin;
 
 /**
+ * @brief Writes the module's own fields of the client's info, which follow the common ones in their
+ * client info and in their corpses', each led by a backslash: `\field`. Called as their user info
+ * changes, once it is validated. A field that changes claims their corpses a new slot, as a new skin
+ * does, so that a corpse keeps what it was.
+ * @details Replaceable. The tail writes none.
+ */
+typedef void (*GameClientInfoHook)(const GameClient *cl, const char *userInfo, char *info, size_t size);
+
+extern GameClientInfoHook G_ClientInfo;
+
+/**
  * @brief Handles a command the client sent, ahead of the built-in commands.
  * @details Chainable. A feature that adds commands answers true for the ones it
  * owns and defers to previous for the rest; one that overrides a built-in

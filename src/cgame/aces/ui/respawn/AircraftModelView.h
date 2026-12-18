@@ -96,11 +96,12 @@ struct AircraftModelViewInterface {
   AircraftModelView *(*initWithFrame)(AircraftModelView *self, const SDL_Rect *frame);
 
   /**
-   * @fn void AircraftModelView::setAircraft(AircraftModelView *self, const char *skin)
-   * @brief Shows the aircraft a skin names, as `<aircraft>/<livery>`, in that livery, or nothing for none.
+   * @fn void AircraftModelView::setAircraft(AircraftModelView *self, const char *aircraft)
+   * @brief Shows the aircraft that an `aircraft` setting names, as `<aircraft>/<livery>`, in that
+   * livery, with its crew, or nothing for none.
    * @memberof AircraftModelView
    */
-  void (*setAircraft)(AircraftModelView *self, const char *skin);
+  void (*setAircraft)(AircraftModelView *self, const char *aircraft);
 };
 
 /**

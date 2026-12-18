@@ -227,12 +227,16 @@ static bool R_LoadObjModel(RenderModel *mod, void *buffer) {
 
   out->faces = Mem_LinkMalloc(out->numFaces * sizeof(RenderMeshFace), out);
 
+  // a player model's faces are its meshes, which its skins dress, by their names, as an MD3's are: their
+  // materials are the players' own
+  const AssetContext context = Str_CompareN(mod->media.name, "players/", 8) ? ASSET_CONTEXT_MODELS : ASSET_CONTEXT_PLAYERS;
+
   for (int32_t i = 0; i < out->numFaces; i++) {
     const RenderObjGroup *group = VectorElement(obj.g, RenderObjGroup, i);
     RenderMeshFace *face = out->faces + i;
 
     Str_Copy(face->name, group->name, sizeof(face->name));
-    face->material = R_LoadMaterial(face->name, ASSET_CONTEXT_MODELS);
+    face->material = R_LoadMaterial(face->name, context);
     R_RegisterDependency((RenderMedia *) mod, (RenderMedia *) face->material);
 
     // room for every corner and every triangle, trimmed once the group is read

@@ -44,15 +44,15 @@ GameAircraftState gameAircraft[MAX_CLIENTS];
  */
 int32_t G_AircraftIndex(const GameClient *cl) {
 
-  char model[MAX_QPATH];
-  InfoString_Get(cl->persistent.userInfo, "skin", model, sizeof(model));
+  char aircraft[MAX_QPATH];
+  InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
 
-  char *slash = Str_FindChar(model, '/');
+  char *slash = Str_FindChar(aircraft, '/');
   if (slash) {
     *slash = '\0';
   }
 
-  return Pm_AircraftIndex(model);
+  return Pm_AircraftIndex(aircraft);
 }
 
 /**
@@ -136,7 +136,7 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   G_Debug("%s spawns at %s in the %s\n", cl->persistent.netName, aerodrome ? aerodrome->name : "no aerodrome",
           Pm_Aircraft(s->index)->title);
 
-  // their skin is the aircraft they fly now, which everyone draws them, and their wreck, by
+  // their client info names the aircraft they fly now, which everyone draws them, and their wreck, by
   char *userInfo = Str_Duplicate(cl->persistent.userInfo);
   G_ClientUserInfoChanged(cl, userInfo);
   free(userInfo);
@@ -361,10 +361,10 @@ static int G_AircraftLivery_comparator(const void *a, const void *b) {
 /**
  * @brief The livery an aircraft is flown in, which a client game draws from the aircraft's
  * `<livery>.skin`, or `default`, which is the aircraft as modelled and needs no file. A player flies
- * the livery they chose in the respawn menu, the variant of their user info's skin, if it is of the
- * aircraft they fly. A bot flies one of its aircraft's liveries, every one of which is a scheme that
- * the type flew in, most of them famous aces' own: chosen by its slot, so that it keeps its livery
- * from one flight to the next, and the bots that fly one type are spread over its liveries.
+ * the livery they chose in the respawn menu, the variant of their user info's aircraft, if it is of
+ * the aircraft they fly. A bot flies one of its aircraft's liveries, every one of which is a scheme
+ * that the type flew in, most of them famous aces' own: chosen by its slot, so that it keeps its
+ * livery from one flight to the next, and the bots that fly one type are spread over its liveries.
  */
 static void G_AircraftLivery(const GameClient *cl, const char *userInfo, const PMoveAircraft *a, char *livery, size_t size) {
 
@@ -381,23 +381,24 @@ static void G_AircraftLivery(const GameClient *cl, const char *userInfo, const P
     return;
   }
 
-  char skin[MAX_QPATH];
-  InfoString_Get(userInfo, "skin", skin, sizeof(skin));
+  char aircraft[MAX_QPATH];
+  InfoString_Get(userInfo, "aircraft", aircraft, sizeof(aircraft));
 
   const size_t length = strlen(a->name);
-  if (!Str_CaseCompareN(skin, a->name, length) && skin[length] == '/' && skin[length + 1]) {
-    Str_Copy(livery, skin + length + 1, size);
+  if (!Str_CaseCompareN(aircraft, a->name, length) && aircraft[length] == '/' && aircraft[length + 1] &&
+      !Str_Find(aircraft, "..")) {
+    Str_Copy(livery, aircraft + length + 1, size);
   }
 }
 
 /**
  * @see g_aces.h
  */
-void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *skin, size_t size) {
+void G_ClientInfo_Aces(const GameClient *cl, const char *userInfo, char *info, size_t size) {
 
   // a spectator flies nothing until they join from the respawn menu, and is published as none
   if (cl->persistent.spectator) {
-    *skin = '\0';
+    Str_Copy(info, "\\", size);
     return;
   }
 
@@ -406,5 +407,5 @@ void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *skin, s
   char livery[MAX_QPATH];
   G_AircraftLivery(cl, userInfo, a, livery, sizeof(livery));
 
-  Str_Format(skin, size, "%s/%s", a->name, livery);
+  Str_Format(info, size, "\\%s/%s", a->name, livery);
 }

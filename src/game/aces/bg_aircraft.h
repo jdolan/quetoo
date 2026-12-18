@@ -124,6 +124,15 @@ bool Pm_ReadEnum(PMoveReader *reader, const Dictionary *object, const char *wher
 const Array *Pm_ReadArray(PMoveReader *reader, const Dictionary *object, const char *where, const char *key, size_t capacity, bool required);
 
 /**
+ * @brief Reads the aircraft's `seats` from its file's root `object`: one at least, and no more than
+ * `MAX_AIRCRAFT_SEATS`, each `{ "origin": [x, y, z] }`, where the pilot model is seated, in the
+ * aircraft's space. The first is its pilot's, from which it is flown; the rest are its crew's. Its
+ * loader reads them so; a test may too.
+ * @return True if they were read, false with the reader's error set if they were not.
+ */
+bool Pm_ReadSeats(PMoveReader *reader, const Dictionary *object, PMoveAircraft *a);
+
+/**
  * @brief Reads the element at `index` of `array`, which must hold `count` numbers.
  */
 bool Pm_ReadNumbersAt(PMoveReader *reader, const Array *array, const char *where, size_t index, float *numbers, size_t count);

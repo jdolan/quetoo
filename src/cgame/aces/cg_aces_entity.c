@@ -639,21 +639,9 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   cgi.AddEntity(cgi.view, &e);
 
-  // its pilot sits in it, seen from anywhere but his own eyes, and the rest of its crew, whom he
-  // sees from the cockpit too; none in a livery
-  if (Cg_PilotModel(index) && !(e.effects & EF_SELF)) {
-    RenderEntity crew = e;
-    crew.model = Cg_PilotModel(index);
-    Cg_ApplyModelSkin(NULL, &crew);
-    cgi.AddEntity(cgi.view, &crew);
-  }
-
-  if (Cg_CrewModel(index)) {
-    RenderEntity crew = e;
-    crew.model = Cg_CrewModel(index);
-    Cg_ApplyModelSkin(NULL, &crew);
-    cgi.AddEntity(cgi.view, &crew);
-  }
+  // its pilot sits in it, as their client info dresses them, seen from anywhere but their own eyes,
+  // and the rest of its crew, whom they see from the cockpit too
+  Cg_AddCrew(cgi.view, index, &e, Cg_ClientInfo(ent), e.effects & EF_SELF);
 
   Cg_AddSurfaces(ent, index, &e, livery);
 

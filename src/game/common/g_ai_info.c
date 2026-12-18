@@ -152,6 +152,10 @@ static void G_Ai_LoadRoster(void) {
 
     Str_Copy(entry->name, name, sizeof(entry->name));
     Str_Copy(entry->skin, skin, sizeof(entry->skin));
+#if defined(G_ACES)
+    // a pilot's skin is the pilot, and the aircraft they fly is their own key
+    Str_Copy(entry->aircraft, gi.EntityValue(e, "aircraft")->string, sizeof(entry->aircraft));
+#endif
     Str_Copy(entry->guid, gi.EntityValue(e, "guid")->string, sizeof(entry->guid));
     Str_Copy(entry->team, gi.EntityValue(e, "team")->string, sizeof(entry->team));
 
@@ -240,6 +244,11 @@ void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *i
   Str_Copy(info, DEFAULT_AI_INFO, MAX_INFO_STRING_STRING);
 
   InfoString_Set(info, "skin", entry->skin);
+#if defined(G_ACES)
+  if (*entry->aircraft) {
+    InfoString_Set(info, "aircraft", entry->aircraft);
+  }
+#endif
   InfoString_Set(info, "guid", entry->guid);
   if (*entry->team) {
     InfoString_Set(info, "team", entry->team);

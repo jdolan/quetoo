@@ -68,6 +68,17 @@
 #define CG_DUST_REACH .25f
 #define CG_DUST_LIFETIME 2500
 
+/**
+ * @brief The aircraft the pilot asks to fly, and its livery, as `<aircraft>/<livery>`: the `aircraft`
+ * user info, which the respawn menu sets. Their `skin` is the pilot.
+ */
+extern Cvar *cg_aircraft;
+
+/**
+ * @brief The aircraft a pilot asks to fly until they choose one, which the server gives them if it may.
+ */
+#define CG_DEFAULT_AIRCRAFT "spad-s7/default"
+
 extern Cvar *cg_markers;
 extern Cvar *cg_chart;
 extern Cvar *cg_chartAlpha;
@@ -88,15 +99,15 @@ extern Cvar *cg_seats[MAX_AIRCRAFT];
  */
 
 /**
- * @return The aircraft the entity is: its player's model, by their client info, or for a wreck its
- * corpse's, or -1 if it is none. The server publishes a pilot's skin as the aircraft they fly.
+ * @return The aircraft the entity is, by their client info, or for a wreck its corpse's, or -1 if it is
+ * none. The server publishes the aircraft a pilot flies as the last field of their client info.
  */
 int32_t Cg_AircraftIndex(const ClientEntity *ent);
 
 /**
  * @return The livery the entity wears, by their client info, or for a wreck its corpse's, or `NULL`
- * for the aircraft as modelled. The server publishes a pilot's skin as the aircraft and the livery they
- * fly; the livery of a bot, whom the server chooses, is no different.
+ * for the aircraft as modelled. The server publishes the aircraft a pilot flies with its livery, as
+ * `<aircraft>/<livery>`; the livery of a bot, whom the server chooses, is no different.
  */
 const CGameModelSkin *Cg_AircraftLivery(const ClientEntity *ent);
 
@@ -159,12 +170,24 @@ void Cg_LoadRoster(void);
 void Cg_ClearAircraft(void);
 
 /**
- * @return The aircraft's airframe, its pilot, and the rest of its crew, as loaded for this level, or
- * `NULL` for one that is not loaded, or has none.
+ * @return The aircraft's airframe, as loaded for this level, or `NULL` for one that is not loaded, or
+ * has none.
  */
 const RenderModel *Cg_AircraftModel(int32_t index);
-const RenderModel *Cg_PilotModel(int32_t index);
-const RenderModel *Cg_CrewModel(int32_t index);
+
+/**
+ * @brief Loads the client info that an aircraft's crew wear, its observers and gunners: the module's
+ * default pilot, `CG_DEFAULT_MODEL/CG_DEFAULT_SKIN`, with the level's media.
+ */
+void Cg_LoadCrew(void);
+
+/**
+ * @brief Adds the aircraft's crew to the view, the pilot model seated in each of its seats, at the
+ * aircraft entity's pose: in its first, from which it is flown, the pilot, as their client info dresses
+ * them, unless it is the `cockpit` the view is seen from, or there is no `pilot`; and in the rest its
+ * crew, as the default pilot.
+ */
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit);
 
 /**
  * @return The propeller's blades, and what turns with them but its blades, as loaded for this level,

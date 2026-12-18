@@ -65,7 +65,7 @@
                       "control": {
                         "class": "CvarSelect",
                         "identifier": "livery",
-                        "var": "skin",
+                        "var": "aircraft",
                         "expectsStringValue": true
                       }
                     },

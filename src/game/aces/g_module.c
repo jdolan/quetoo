@@ -115,7 +115,7 @@ void G_Module_Init(void) {
 
     G_ClientRequestTeam = G_ClientRequestTeam_Aces;
 
-    G_ClientSkin = G_ClientSkin_Aces;
+    G_ClientInfo = G_ClientInfo_Aces;
 
     G_ClientKiller = G_ClientKiller_Aces;
 

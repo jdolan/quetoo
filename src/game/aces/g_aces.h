@@ -323,9 +323,9 @@ const GameTeam *G_ClassTeam(const char *classname);
 bool G_IsAerodrome(const GameEntity *ent);
 
 /**
- * @return The aircraft the client flies as they spawn at the aerodrome: the one their skin names, if
- * they may fly it from there, or else an armed one that they may, or with none armed any, a bot's at
- * random and a player's the first.
+ * @return The aircraft the client flies as they spawn at the aerodrome: the one their `aircraft`
+ * names, if they may fly it from there, or else an armed one that they may, or with none armed any, a
+ * bot's at random and a player's the first.
  */
 int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome);
 
@@ -364,7 +364,8 @@ void G_info_landmark(GameEntity *ent);
 // g_aces_aircraft.c
 
 /**
- * @return The aircraft the client asks to fly, by the model their user info's skin names.
+ * @return The aircraft the client asks to fly, by the name their user info's `aircraft` gives it, as
+ * `<aircraft>/<livery>`.
  */
 int32_t G_AircraftIndex(const GameClient *cl);
 
@@ -409,12 +410,14 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd);
 void G_LoadAircraft(void);
 
 /**
- * @brief A pilot is published as the aircraft they fly, which they chose as they spawned, rather
- * than the one they ask for: a skin they choose in the air waits for their next spawn, and one of
- * the other team's aircraft is not theirs to fly. Their own livery of it, if they asked for one of
- * it, or else its default. A client game that has no such livery draws the default.
+ * @brief A pilot's client info, and their wreck's, ends with the aircraft they fly, as
+ * `\<aircraft>/<livery>`, which they chose as they spawned, rather than the one their `aircraft`
+ * asks for: an aircraft they choose in the air waits for their next spawn, and one of the other
+ * team's is not theirs to fly. Their own livery of it, if they asked for one of it, or else its
+ * default. A client game that has no such livery draws the default. A spectator flies none, and the
+ * field is empty. Their skin is the pilot, as in Quetoo.
  */
-void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *skin, size_t size);
+void G_ClientInfo_Aces(const GameClient *cl, const char *userInfo, char *info, size_t size);
 
 // g_aces_engine.c
 
