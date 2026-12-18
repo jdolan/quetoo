@@ -105,6 +105,12 @@ static struct {
 
   Vec3 seat;
   bool engineOff;
+
+  /**
+   * @brief True while the pilot is in no-clip, which is no flight, and which they leave with the
+   * engine as they left it.
+   */
+  bool noClip;
   InputButton blip;
 
   /**
@@ -129,6 +135,15 @@ static struct {
  */
 bool Cg_IsFlying(void) {
   return cgi.client->frame.ps.pmState.type == PM_NORMAL && !cgi.client->demoServer;
+}
+
+/**
+ * @return True if the pilot has passed through their aircraft, for the developer: a spectator's
+ * movement, but not a spectator, who has no aircraft of their own to return to.
+ */
+static bool Cg_IsNoClipping(void) {
+  const PlayerState *ps = &cgi.client->frame.ps;
+  return ps->pmState.type == PM_SPECTATOR && !ps->stats[STAT_SPECTATOR] && !cgi.client->demoServer;
 }
 
 /**
@@ -305,7 +320,19 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     module.kick = Vec3_Zero();
     module.manualMixture = module.manualRadiator = false;
     module.seat = Vec3_Zero();
-    module.engineOff = false;
+
+    // in no-clip the server does not run the engine, and its stats stand as they were; the magnetos
+    // stay as the pilot left them, and the commands carry them, since the server flies the aircraft
+    // again from its first command after, before the client has heard that it does
+    if (Cg_IsNoClipping()) {
+      module.noClip = true;
+      Pm_EncodeControls(&module.controls, cmd);
+      if (module.engineOff) {
+        cmd->buttons |= BUTTON_ENGINE_OFF;
+      }
+    } else {
+      module.noClip = module.engineOff = false;
+    }
     return;
   }
 
@@ -336,9 +363,14 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
 
     // one that stands on the field with its engine stopped, and its propeller still, has its
     // magnetos off: the pilot switches them on, and opens the throttle a little, to start it, as
-    // one that arrives in the air, its engine running and its propeller turning, need not
-    const int16_t *stats = cgi.client->frame.ps.stats;
-    module.engineOff = stats[STAT_ENGINE_POWER] == 0 && stats[STAT_ENGINE_RPM] == 0;
+    // one that arrives in the air, its engine running and its propeller turning, need not; but one
+    // that returns from no-clip leaves its engine as the pilot left it, which its stats can not tell
+    // a stopped engine from a windmilling one
+    if (!module.noClip) {
+      const int16_t *stats = cgi.client->frame.ps.stats;
+      module.engineOff = stats[STAT_ENGINE_POWER] == 0 && stats[STAT_ENGINE_RPM] == 0;
+    }
+    module.noClip = false;
 
     module.time = time;
   }
