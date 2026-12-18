@@ -56,8 +56,10 @@ struct DirectionalLight
 {
     float4 direction;
     float4 color;
-    float4 texels;
-    float4x4 shadows[4];
+    float4 texels[2];
+    int cascades;
+    int layer;
+    float4x4 shadows[8];
 };
 
 struct uniformsBlock
@@ -139,11 +141,11 @@ struct main0_in
     float3 inPosition [[attribute(0)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _34 [[buffer(0)]], constant materialBlock& material [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _35 [[buffer(0)]], constant materialBlock& material [[buffer(1)]])
 {
     main0_out out = {};
     float4 position = float4(in.inPosition, 1.0);
-    out.cubemapCoord = float3((_34.skyProjection * position).xyz);
+    out.cubemapCoord = float3((_35.skyProjection * position).xyz);
     out.stageColor = float4(1.0);
     if ((material.flags & 4) == 4)
     {
@@ -151,11 +153,11 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _34 [[b
     }
     if ((material.flags & 512) == 512)
     {
-        out.stageColor.w *= ((sin((((float(_34.ticks) * 0.001000000047497451305389404296875) + material.drift) * material.pulse) * 3.1415927410125732421875) + 1.0) * 0.5);
+        out.stageColor.w *= ((sin((((float(_35.ticks) * 0.001000000047497451305389404296875) + material.drift) * material.pulse) * 3.1415927410125732421875) + 1.0) * 0.5);
     }
-    float4x4 _110 = _34.projection3D * _34.view;
-    float4 _112 = _110 * position;
-    out.gl_Position = _112;
+    float4x4 _111 = _35.projection3D * _35.view;
+    float4 _113 = _111 * position;
+    out.gl_Position = _113;
     return out;
 }
 

@@ -51,7 +51,7 @@
 #define MAX_DYNAMIC_LIGHTS 512
 #define MAX_LIGHTS (MAX_BSP_LIGHTS + MAX_DYNAMIC_LIGHTS)
 #define MAX_DIRECTIONAL_LIGHTS 2
-#define DIRECTIONAL_SHADOW_CASCADES 4
+#define MAX_DIRECTIONAL_SHADOW_CASCADES 8
 
 #define CONTENTS_NONE       0x0
 #define CONTENTS_SOLID      0x1
@@ -105,15 +105,22 @@ struct DirectionalLight {
   vec4 color;
 
   /**
-   * @brief The world size of a shadow map texel in each cascade, or 0 if the light casts no
-   * shadows.
+   * @brief The world size of a shadow map texel in each of its cascades, nearest first, four to a
+   * vector.
    */
-  vec4 texels;
+  vec4 texels[MAX_DIRECTIONAL_SHADOW_CASCADES / 4];
+
+  /**
+   * @brief The count of its shadow cascades, or 0 if it casts no shadows, and the layer of the
+   * directional shadow maps that its first is drawn to.
+   */
+  int cascades;
+  int layer;
 
   /**
    * @brief The transforms from world space to each cascade's shadow map.
    */
-  mat4 shadows[DIRECTIONAL_SHADOW_CASCADES];
+  mat4 shadows[MAX_DIRECTIONAL_SHADOW_CASCADES];
 };
 
 /**

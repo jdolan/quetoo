@@ -254,7 +254,7 @@ START_TEST(check_R_QualityBudgets) {
     ck_assert_int_eq((int32_t) (scales[i] * 16), 4 << (R_QualityLevel(&quality) - 1));
   }
 
-  ck_assert_int_eq(1088, sizeof(renderUniforms.block));
+  ck_assert_int_eq(1664, sizeof(renderUniforms.block));
   ck_assert_int_eq(432, offsetof(struct RenderUniformBlock, shadowSamples));
   ck_assert_int_eq(436, offsetof(struct RenderUniformBlock, parallaxShadow));
   ck_assert_int_eq(440, offsetof(struct RenderUniformBlock, parallaxSamples));
@@ -263,7 +263,10 @@ START_TEST(check_R_QualityBudgets) {
   ck_assert_int_eq(468, offsetof(struct RenderUniformBlock, numDirectionalLights));
   ck_assert_int_eq(472, offsetof(struct RenderUniformBlock, fogHorizon));
   ck_assert_int_eq(480, offsetof(struct RenderUniformBlock, directionalLights));
-  ck_assert_int_eq(304, sizeof(RenderDirectionalLightUniform));
+  ck_assert_int_eq(64, offsetof(RenderDirectionalLightUniform, cascades));
+  ck_assert_int_eq(68, offsetof(RenderDirectionalLightUniform, layer));
+  ck_assert_int_eq(80, offsetof(RenderDirectionalLightUniform, shadows));
+  ck_assert_int_eq(592, sizeof(RenderDirectionalLightUniform));
 } END_TEST
 
 /**

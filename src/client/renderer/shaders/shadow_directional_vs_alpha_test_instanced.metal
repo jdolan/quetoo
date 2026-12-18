@@ -17,8 +17,10 @@ struct DirectionalLight
 {
     float4 direction;
     float4 color;
-    float4 texels;
-    float4x4 shadows[4];
+    float4 texels[2];
+    int cascades;
+    int layer;
+    float4x4 shadows[8];
 };
 
 struct uniformsBlock
@@ -81,19 +83,19 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-float3 viewOrigin(constant uniformsBlock& _42)
+float3 viewOrigin(constant uniformsBlock& _43)
 {
-    return -(transpose(float3x3(_42.view[0].xyz, _42.view[1].xyz, _42.view[2].xyz)) * _42.view[3].xyz);
+    return -(transpose(float3x3(_43.view[0].xyz, _43.view[1].xyz, _43.view[2].xyz)) * _43.view[3].xyz);
 }
 
 static inline __attribute__((always_inline))
-float instanceDissolve(thread const float4& fade, thread const float3& origin, constant uniformsBlock& _42)
+float instanceDissolve(thread const float4& fade, thread const float3& origin, constant uniformsBlock& _43)
 {
     if (fade.x <= 0.0)
     {
         return 0.0;
     }
-    return fast::clamp((distance(origin, viewOrigin(_42)) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
+    return fast::clamp((distance(origin, viewOrigin(_43)) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
 }
 
 static inline __attribute__((always_inline))
@@ -118,28 +120,28 @@ float4x4 instanceMatrix(thread float4& inInstanceAngles, thread float4& inInstan
     return instanceMatrix(param, param_1, param_2);
 }
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _42 [[buffer(0)]], constant localsBlock& _244 [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _43 [[buffer(0)]], constant localsBlock& _245 [[buffer(1)]])
 {
     main0_out out = {};
     out.outDiffusemap = in.inDiffusemap;
-    float4 param = _244.fade;
+    float4 param = _245.fade;
     float3 param_1 = in.inInstanceOrigin.xyz;
-    out.outDissolve = instanceDissolve(param, param_1, _42);
+    out.outDissolve = instanceDissolve(param, param_1, _43);
     if (out.outDissolve >= 1.0)
     {
         out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);
         return out;
     }
-    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _244.entityModel;
-    float4x4 _277 = _244.shadow * model;
-    float3 _286 = float3(_244.lerp);
-    float3 _287 = mix(in.inPosition, in.inNextPosition, _286);
-    float _288 = _287.x;
-    float _289 = _287.y;
-    float _290 = _287.z;
-    float4 _291 = float4(_288, _289, _290, 1.0);
-    float4 _292 = _277 * _291;
-    out.gl_Position = _292;
+    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _245.entityModel;
+    float4x4 _278 = _245.shadow * model;
+    float3 _287 = float3(_245.lerp);
+    float3 _288 = mix(in.inPosition, in.inNextPosition, _287);
+    float _289 = _288.x;
+    float _290 = _288.y;
+    float _291 = _288.z;
+    float4 _292 = float4(_289, _290, _291, 1.0);
+    float4 _293 = _278 * _292;
+    out.gl_Position = _293;
     return out;
 }
 

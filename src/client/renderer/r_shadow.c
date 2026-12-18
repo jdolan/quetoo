@@ -56,19 +56,24 @@ typedef struct {
   Mat4 view;
 
   /**
+   * @brief The count of cascades.
+   */
+  int32_t cascades;
+
+  /**
    * @brief Each cascade's extents in the light's space.
    */
-  Box3 bounds[DIRECTIONAL_SHADOW_CASCADES];
+  Box3 bounds[MAX_DIRECTIONAL_SHADOW_CASCADES];
 
   /**
    * @brief Each cascade's transform from world space to its shadow map.
    */
-  Mat4 shadows[DIRECTIONAL_SHADOW_CASCADES];
+  Mat4 shadows[MAX_DIRECTIONAL_SHADOW_CASCADES];
 
   /**
    * @brief The world size of a texel of each cascade.
    */
-  Vec4 texels;
+  float texels[MAX_DIRECTIONAL_SHADOW_CASCADES];
 } RenderDirectionalCascades;
 
 /**
@@ -595,12 +600,24 @@ static void R_DrawMeshEntitiesShadows(const RenderView *view, const RenderLight 
 }
 
 /**
- * @brief Fits the light's cascades to the view: each but the last to a farther slice of the view,
- * out to `r_shadowDirectionalDistance`, and the last to the whole world.
- * @details A slice is fit with the sphere about it, whose size does not change as the view turns,
- * and the sphere's center is snapped to the cascade's texels, so that the edges of its shadows
- * hold still as the view moves. Every cascade spans the world's depth along the light, to take in
- * all that may cast a shadow into it.
+ * @return The count of a directional light's shadow cascades.
+ */
+static int32_t R_DirectionalShadowCascades(void) {
+  return Mini(Maxi(r_shadowDirectionalCascades->integer, 2), MAX_DIRECTIONAL_SHADOW_CASCADES);
+}
+
+/**
+ * @brief Fits the light's cascades to the view: each but the last a square across the light, about
+ * the view, a quarter the size of the next, the farthest reaching `r_shadowDirectionalDistance` from
+ * it; and the last the whole world.
+ * @details The squares depend on nothing but where the view is: not on the way that it looks, nor on
+ * its field of view, so that turning, banking and zooming move no cascade's edge across the world.
+ * As each is a quarter the size of the next, the texels of the cascade that draws a shadow are about
+ * the same size on screen wherever it falls. Each square is held to whole texels from the view's
+ * `shadowAnchor`, so that its texels move only as the anchor does, and the edges of the shadows on
+ * what holds still with the anchor hold still: the world's, for the world's origin, or the view's
+ * own subject's, for its own. Every cascade spans the world's depth along the light, to take in all
+ * that may cast a shadow into it.
  */
 static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *l, int32_t index) {
 
@@ -621,43 +638,29 @@ static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *
   });
 
   const float size = renderShadowAtlas.directionalSize;
+  const float distance = Maxf(1.f, r_shadowDirectionalDistance->value);
 
-  // the squared slope of the view frustum's corners, from its axis
-  const float aspect = view->viewport.z / (float) view->viewport.w;
-  const float tanY = tanf(Radians(view->fov.y));
-  const float slope = tanY * tanY * (1.f + aspect * aspect);
+  const Vec3 eye = Mat4_Transform(out->view, view->origin);
+  const Vec3 anchor = Mat4_Transform(out->view, view->shadowAnchor);
 
-  const float distance = Maxf(NEAR_DIST * 2.f, r_shadowDirectionalDistance->value);
+  out->cascades = R_DirectionalShadowCascades();
 
-  float sliceNear = NEAR_DIST;
-  for (int32_t i = 0; i < DIRECTIONAL_SHADOW_CASCADES; i++) {
+  for (int32_t i = 0; i < out->cascades; i++) {
 
     Box3 bounds = world;
     float texel;
 
-    if (i < DIRECTIONAL_SHADOW_CASCADES - 1) {
+    if (i < out->cascades - 1) {
+      const float half = distance / powf(4.f, (float) (out->cascades - 2 - i));
+      texel = 2.f * half / size;
 
-      // split between evenly and logarithmically, by r_shadowDirectionalSplit, so that the nearer slices are shallow
-      const float t = (i + 1) / (float) (DIRECTIONAL_SHADOW_CASCADES - 1);
-      const float sliceFar = Mixf(Mixf(NEAR_DIST, distance, t), NEAR_DIST * powf(distance / NEAR_DIST, t), Clampf(r_shadowDirectionalSplit->value, 0.f, 1.f));
+      const float x = anchor.x + roundf((eye.x - anchor.x) / texel) * texel;
+      const float y = anchor.y + roundf((eye.y - anchor.y) / texel) * texel;
 
-      // the center of the smallest sphere about the slice, along the view's axis
-      const float d = Minf(sliceFar, (sliceFar + sliceNear) * (1.f + slope) * .5f);
-      const float radius = sqrtf(Maxf((sliceFar - d) * (sliceFar - d) + slope * sliceFar * sliceFar,
-                                      (d - sliceNear) * (d - sliceNear) + slope * sliceNear * sliceNear));
-
-      texel = 2.f * radius / size;
-
-      Vec3 center = Mat4_Transform(out->view, Vec3_Fmaf(view->origin, d, view->forward));
-      center.x = floorf(center.x / texel) * texel;
-      center.y = floorf(center.y / texel) * texel;
-
-      bounds.mins.x = center.x - radius;
-      bounds.mins.y = center.y - radius;
-      bounds.maxs.x = center.x + radius;
-      bounds.maxs.y = center.y + radius;
-
-      sliceNear = sliceFar;
+      bounds.mins.x = x - half;
+      bounds.mins.y = y - half;
+      bounds.maxs.x = x + half;
+      bounds.maxs.y = y + half;
     } else {
       const Vec3 extent = Box3_Size(world);
       texel = Maxf(extent.x, extent.y) / size;
@@ -668,7 +671,7 @@ static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *
 
     out->bounds[i] = bounds;
     out->shadows[i] = Mat4_Concat(clip, Mat4_Concat(ortho, out->view));
-    out->texels.xyzw[i] = texel;
+    out->texels[i] = texel;
   }
 }
 
@@ -693,8 +696,10 @@ void R_UpdateDirectionalLights(const RenderView *view) {
     out->direction = Vec3_ToVec4(Vec3_Negate(Vec3_Normalize(l->direction)), 0.f);
     out->color = Vec3_ToVec4(l->color, l->intensity);
 
+    memset(out->texels, 0, sizeof(out->texels));
+    out->cascades = out->layer = 0;
+
     if ((l->flags & R_LIGHT_NO_SHADOW) || !renderModels.world) {
-      out->texels = Vec4_Zero();
       continue;
     }
 
@@ -702,8 +707,14 @@ void R_UpdateDirectionalLights(const RenderView *view) {
       R_FitDirectionalCascades(view, l, i);
     }
 
-    out->texels = module.directionalCascades[i].texels;
-    memcpy(out->shadows, module.directionalCascades[i].shadows, sizeof(out->shadows));
+    const RenderDirectionalCascades *cascades = &module.directionalCascades[i];
+    for (int32_t c = 0; c < cascades->cascades; c++) {
+      out->texels[c / 4].xyzw[c % 4] = cascades->texels[c];
+    }
+
+    out->cascades = cascades->cascades;
+    out->layer = i * cascades->cascades;
+    memcpy(out->shadows, cascades->shadows, sizeof(out->shadows));
   }
 }
 
@@ -878,13 +889,17 @@ static GraphicsPipeline *R_DrawDirectionalMeshEntityShadow(const RenderEntity *e
 }
 
 /**
- * @brief Creates the directional lights' shadow maps, a layer for each.
+ * @brief Creates the directional lights' shadow maps, a layer for each cascade of each.
+ * @details Each cascade spans the world's depth along the light, which 16 bits would step through
+ * by tens of centimetres on a map built a unit to the metre, so that thin parts lose their shadows,
+ * and the depth bias, a step, lifts every shadow off its caster by as much. In 32 bits of float, a
+ * step is a millimetre or less.
  */
 static Texture *R_CreateDirectionalShadowTexture(Uint32 size, Uint32 layers) {
 
   Texture *texture = $(renderContext.device, createTexture, &(SDL_GPUTextureCreateInfo) {
     .type = SDL_GPU_TEXTURETYPE_2D_ARRAY,
-    .format = SDL_GPU_TEXTUREFORMAT_D16_UNORM,
+    .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
     .usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
     .width = size,
     .height = size,
@@ -903,7 +918,7 @@ static Texture *R_CreateDirectionalShadowTexture(Uint32 size, Uint32 layers) {
  */
 static bool R_IsDirectionalCascadeCaster(const RenderEntity *e, int32_t index, int32_t cascade) {
 
-  if (cascade == DIRECTIONAL_SHADOW_CASCADES - 1) {
+  if (cascade == module.directionalCascades[index].cascades - 1) {
     return true;
   }
 
@@ -923,7 +938,7 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
     return;
   }
 
-  const Uint32 layers = view->numDirectionalLights * DIRECTIONAL_SHADOW_CASCADES;
+  const Uint32 layers = view->numDirectionalLights * R_DirectionalShadowCascades();
   if (module.directionalLayers < layers) {
     if (renderShadowAtlas.directional != module.directionalFallback) {
       release(renderShadowAtlas.directional);
@@ -942,16 +957,18 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
       continue;
     }
 
-    for (int32_t c = 0; c < DIRECTIONAL_SHADOW_CASCADES; c++) {
+    const RenderDirectionalCascades *cascades = &module.directionalCascades[i];
 
-      const Mat4 shadow = module.directionalCascades[i].shadows[c];
+    for (int32_t c = 0; c < cascades->cascades; c++) {
+
+      const Mat4 shadow = cascades->shadows[c];
 
       RenderPass *pass = $(commands, beginRenderPass, NULL, 0, &(SDL_GPUDepthStencilTargetInfo) {
         .texture = renderShadowAtlas.directional->texture,
         .clear_depth = 1.f,
         .load_op = SDL_GPU_LOADOP_CLEAR,
         .store_op = SDL_GPU_STOREOP_STORE,
-        .layer = (Uint8) (i * DIRECTIONAL_SHADOW_CASCADES + c),
+        .layer = (Uint8) (i * cascades->cascades + c),
       });
 
       $(commands, pushUniformData, SLOT_UNIFORMS_GLOBALS, &renderUniforms.block, sizeof(renderUniforms.block));
@@ -1305,6 +1322,7 @@ void R_InitShadows(void) {
   directionalInfo.rasterizer_state.enable_depth_bias = true;
   directionalInfo.rasterizer_state.depth_bias_constant_factor = 1.f;
   directionalInfo.rasterizer_state.depth_bias_slope_factor = 2.f;
+  directionalInfo.target_info.depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
   directionalInfo.target_info.has_depth_stencil_target = true;
 
   directionalInfo.vertex_input_state = (SDL_GPUVertexInputState) {

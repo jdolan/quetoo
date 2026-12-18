@@ -78,10 +78,10 @@ static struct {
  * a tree 256 m away is far enough to light by its vertices, a map's models and trees are drawn to
  * 4 km, where Quetoo draws them at any distance, and the chase camera sits 14 m behind the aircraft
  * and 3.5 m above it. And the zoom reaches further, to 30 degrees, to search the sky for aircraft. And
- * the sun's shadow cascades, split for an inch, put a parked aircraft's shadow in 7.4 cm texels,
- * which the ground shows as stair-steps; split logarithmically out to 512 m, they cover 21 m ahead
- * of the camera in 0.6 cm texels, 170 m in 5 cm and 1.3 km in 41 cm. Each default is kept, to be
- * restored as the client game shuts down.
+ * the sun's shadows, which Quetoo casts in four cascades to 1024 units, a few metres here, are
+ * cast in six to 2 km: squares of 8 m, 32 m, 128 m, 512 m and 2 km about the eye, in texels of
+ * 4 mm to 1 m, and the whole map. Each default is kept, to be restored as the client game shuts
+ * down.
  */
 static struct {
   const char *name;
@@ -94,8 +94,8 @@ static struct {
   { .name = "cg_thirdPersonY", .value = "0" },
   { .name = "cg_thirdPersonZ", .value = "3.5" },
   { .name = "cg_fovZoomMin", .value = "30" },
-  { .name = "r_shadowDirectionalDistance", .value = "512" },
-  { .name = "r_shadowDirectionalSplit", .value = "1" },
+  { .name = "r_shadowDirectionalCascades", .value = "6" },
+  { .name = "r_shadowDirectionalDistance", .value = "2048" },
 };
 
 /**

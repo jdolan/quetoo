@@ -123,6 +123,10 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
   module.origin = cgi.view->origin;
   module.attitude = cgi.view->angles;
 
+  // the sun's shadows are held to our aircraft, and hold still on its wings and in its cockpit as it
+  // flies, where held to the world they would slip through their texels, and their edges shimmer
+  cgi.view->shadowAnchor = module.origin;
+
   // the common camera's own switch chases too, as it does every other client game's player
   if (cgameState.cameraMode == CAMERA_FIRST_PERSON && !cg_thirdPerson->value) {
     cgi.client->thirdPerson = false;

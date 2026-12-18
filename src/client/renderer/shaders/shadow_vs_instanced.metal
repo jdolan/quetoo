@@ -26,8 +26,10 @@ struct DirectionalLight
 {
     float4 direction;
     float4 color;
-    float4 texels;
-    float4x4 shadows[4];
+    float4 texels[2];
+    int cascades;
+    int layer;
+    float4x4 shadows[8];
 };
 
 struct uniformsBlock
@@ -101,7 +103,7 @@ float4x4 instanceMatrix(thread float4& inInstanceAngles, thread float4& inInstan
     return instanceMatrix(param, param_1, param_2);
 }
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _255 [[buffer(0)]], constant localsBlock& _175 [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _256 [[buffer(0)]], constant localsBlock& _175 [[buffer(1)]])
 {
     main0_out out = {};
     if (distance(in.inInstanceOrigin.xyz, _175.lightOrigin.xyz) > (_175.lightOrigin.w + (_175.fade.z * in.inInstanceOrigin.w)))
@@ -113,10 +115,10 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _255 [[
     float3 position = float3((model * float4(mix(in.inPosition, in.inNextPosition, float3(_175.lerp)), 1.0)).xyz) - _175.lightOrigin.xyz;
     out.outPosition = position;
     out.outLightRadius = _175.lightOrigin.w;
-    float4x4 _261 = _255.lightProjection * _175.lightView;
-    float4 _266 = float4(position, 1.0);
-    float4 _267 = _261 * _266;
-    out.gl_Position = _267;
+    float4x4 _262 = _256.lightProjection * _175.lightView;
+    float4 _267 = float4(position, 1.0);
+    float4 _268 = _262 * _267;
+    out.gl_Position = _268;
     return out;
 }
 

@@ -54,9 +54,9 @@ extern Cvar *r_screenshotFormat;
 extern Cvar *r_shadows;
 extern Cvar *r_shadowQuality;
 extern Cvar *r_shadowTileSize;
+extern Cvar *r_shadowDirectionalCascades;
 extern Cvar *r_shadowDirectionalDistance;
 extern Cvar *r_shadowDirectionalSize;
-extern Cvar *r_shadowDirectionalSplit;
 extern Cvar *r_specularity;
 extern Cvar *r_swapInterval;
 extern Cvar *r_windowHeight;
@@ -169,18 +169,28 @@ typedef struct {
   Vec4 color;
 
   /**
-   * @brief The world size of a shadow map texel in each cascade, or 0 if the light casts no
-   * shadows.
+   * @brief The world size of a shadow map texel in each of its cascades, nearest first, four to a
+   * vector.
    */
-  Vec4 texels;
+  Vec4 texels[MAX_DIRECTIONAL_SHADOW_CASCADES / 4];
+
+  /**
+   * @brief The count of its shadow cascades, or 0 if it casts no shadows, and the layer of the
+   * directional shadow maps that its first is drawn to.
+   */
+  int32_t cascades;
+  int32_t layer;
+  int32_t padding[2];
 
   /**
    * @brief The transforms from world space to each cascade's shadow map.
    */
-  Mat4 shadows[DIRECTIONAL_SHADOW_CASCADES];
+  Mat4 shadows[MAX_DIRECTIONAL_SHADOW_CASCADES];
 } RenderDirectionalLightUniform;
 
-_Static_assert(DIRECTIONAL_SHADOW_CASCADES == 4, "texels holds one cascade per component");
+_Static_assert(MAX_DIRECTIONAL_SHADOW_CASCADES % 4 == 0, "texels holds four cascades a vector");
+_Static_assert(offsetof(RenderDirectionalLightUniform, shadows) == 80,
+               "RenderDirectionalLightUniform must match DirectionalLight in uniforms.glsl");
 
 /**
  * @brief The uniforms block type.

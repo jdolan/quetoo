@@ -2173,7 +2173,7 @@ typedef struct RenderEntity {
  * @brief The shadow maps of a directional light: each but the last fits a farther slice of the
  * view, and the last fits the whole world.
  */
-#define DIRECTIONAL_SHADOW_CASCADES 4
+#define MAX_DIRECTIONAL_SHADOW_CASCADES 8
 
 /**
  * @brief Hardware light sources.
@@ -2437,6 +2437,14 @@ typedef struct RenderView {
    * @brief The up vector, derived from angles.
    */
   Vec3 up;
+
+  /**
+   * @brief The point that the directional lights' shadow cascades are held to, in whole texels, so
+   * that their shadows' edges hold still on what holds still with it. The world's origin, as it
+   * starts, holds them still on the world; a view that rides with a moving subject, as a cockpit
+   * does, may hold them still on the subject instead, which would otherwise slip through them.
+   */
+  Vec3 shadowAnchor;
 
   /**
    * @brief The contents mask at the view origin.
