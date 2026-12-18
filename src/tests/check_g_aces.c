@@ -136,6 +136,10 @@ Vec3 G_WindAt(const Vec3 point) {
   return Vec3_Zero();
 }
 
+bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
+  return true;
+}
+
 static void Test_ScoreKill(GameClient *cl, GameEntity *killer, uint32_t mod) {
   if (killer && killer->client) {
     killer->client->persistent.frags += killer->client == cl ? -1 : 1;

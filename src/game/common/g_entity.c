@@ -814,6 +814,8 @@ The map list's entry for the level takes precedence over the gameplay, movement,
  season : Aces: the season, which sets the sun's path, one of spring, summer, autumn or winter, as g_season; unset, summer.
  time_rate : Aces: the rate at which the day passes, as a multiple of the real day's, and 0 to hold it, as g_timeRate; unset, 1.
  latitude : Aces: the latitude, in degrees north, at which the sun is placed; unset, 50.
+ rain : Aces: how hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0.
+ snow : Aces: how hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0.
  music : A comma-delimited list of music tracks; unset, all tracks are shuffled.
  author : The creator of the map, and any other credits. Metadata only: the game does not read it.
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.

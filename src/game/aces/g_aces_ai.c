@@ -353,12 +353,13 @@ static Box3 G_Ai_Edge(void) {
 }
 
 /**
- * @return True if the bot sees the other aircraft: near enough, with nothing solid between them.
+ * @return True if the bot sees the other aircraft: near enough, with nothing solid between them, and
+ * the weather clear enough between them, as a player's would be.
  */
 static bool G_Ai_Sees(const GameClient *cl, const GameClient *other) {
 
   const Vec3 a = cl->entity->s.origin, b = other->entity->s.origin;
-  if (Vec3_Distance(a, b) > doctrine.sight) {
+  if (Vec3_Distance(a, b) > doctrine.sight || !G_WeatherClear(a, b)) {
     return false;
   }
 
@@ -691,7 +692,8 @@ static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 
     const Vec3 a = cl->entity->s.origin, point = b->ent->s.origin;
     const float distance = Vec3_Distance(a, point);
-    if (distance < nearest && gi.Trace(a, point, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f) {
+    if (distance < nearest && G_WeatherClear(a, point) &&
+        gi.Trace(a, point, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f) {
       nearest = distance;
       best = b->ent;
     }

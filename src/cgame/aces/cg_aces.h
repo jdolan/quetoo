@@ -748,6 +748,11 @@ PMoveControls Cg_FlownControls(void);
 void Cg_ParseSun(void);
 
 /**
+ * @brief Takes the precipitation from `CS_PRECIPITATION`: how hard it rains and snows.
+ */
+void Cg_ParsePrecipitation(void);
+
+/**
  * @brief Loads the weather's media, and finds whether the level has a `light_sun`, which the time of
  * day turns: a level without one has no sun to place, and its light and sky are as the map has them.
  */
@@ -755,12 +760,14 @@ void Cg_LoadWeather(void);
 
 /**
  * @brief Places the sun for the time of day, and colors the view's ambient light, sky and fog by its
- * elevation: warm and dim at dawn and dusk, and white at noon.
+ * elevation: warm and dim at dawn and dusk, and white at noon. The rain and the snow thicken and gray
+ * the fog, and overcast the sky.
  */
 void Cg_UpdateWeather(void);
 
 /**
  * @brief Turns the level's sun to where the time of day places it, colored by the air its light
- * comes through, and adds the glare of the sun to the scene, where the pilot looks into it.
+ * comes through, and adds the glare of the sun to the scene, where the pilot looks into it, and the
+ * rain and the snow about the eye.
  */
 void Cg_AddWeather(void);

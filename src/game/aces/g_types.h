@@ -169,7 +169,12 @@ typedef enum {
  */
 #define CS_SUN (CS_REALISM + 1)
 
-static_assert(CS_SUN + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The precipitation: how hard it rains and snows (`WEATHER_PRECIPITATION_FORMAT`).
+ */
+#define CS_PRECIPITATION (CS_SUN + 1)
+
+static_assert(CS_PRECIPITATION + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own

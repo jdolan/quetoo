@@ -438,6 +438,10 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
     Cg_ParseSun();
   }
 
+  if (index == CS_PRECIPITATION) {
+    Cg_ParsePrecipitation();
+  }
+
   if (index >= CS_AERODROMES && index < CS_AERODROMES + MAX_AERODROMES) {
     Cg_SpawnPlacesChanged();
   }

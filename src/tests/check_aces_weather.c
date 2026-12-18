@@ -207,6 +207,38 @@ START_TEST(check_Aces_WeatherTimeOfDay) {
 } END_TEST
 
 /**
+ * @brief Rain and snow hide the distance: a downpour beyond 1.2 km, a light rain beyond some 5 km,
+ * and a blizzard beyond 400 m, while clear air hides nothing a map holds. They overcast the sky.
+ */
+START_TEST(check_Aces_WeatherPrecipitation) {
+
+  const WeatherPrecipitation clear = Weather_ParsePrecipitation("");
+  const WeatherPrecipitation light = Weather_ParsePrecipitation("0.25 0");
+  const WeatherPrecipitation downpour = Weather_ParsePrecipitation("1 0");
+  const WeatherPrecipitation blizzard = Weather_ParsePrecipitation("0 1");
+  const WeatherPrecipitation sleet = Weather_ParsePrecipitation("0.5 0.5");
+  const WeatherPrecipitation rain = Weather_ParsePrecipitation("0.5 0");
+  const WeatherPrecipitation excess = Weather_ParsePrecipitation("3 -1");
+
+  Test_Report("visibility: clear %.0f m, light rain %.0f m, downpour %.0f m, blizzard %.0f m, sleet %.0f m\n",
+              Weather_Visibility(&clear), Weather_Visibility(&light), Weather_Visibility(&downpour),
+              Weather_Visibility(&blizzard), Weather_Visibility(&sleet));
+
+  ck_assert_float_eq(Weather_Visibility(&clear), WEATHER_CLEAR_VISIBILITY);
+  ck_assert_float_eq_tol(Weather_Visibility(&downpour), 1200.f, 60.f);
+  ck_assert_float_eq_tol(Weather_Visibility(&light), 5200.f, 500.f);
+  ck_assert_float_eq_tol(Weather_Visibility(&blizzard), 400.f, 10.f);
+  ck_assert_float_lt(Weather_Visibility(&sleet), Weather_Visibility(&rain));
+
+  ck_assert_float_eq(excess.rain, 1.f);
+  ck_assert_float_eq(excess.snow, 0.f);
+
+  ck_assert_float_eq(Weather_Overcast(&clear), 0.f);
+  ck_assert_float_gt(Weather_Overcast(&light), .5f);
+  ck_assert_float_eq(Weather_Overcast(&downpour), 1.f);
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddWeatherTests(TCase *tcase) {
@@ -215,4 +247,5 @@ void Test_AddWeatherTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WeatherSunNoon);
   tcase_add_test(tcase, check_Aces_WeatherSunDawn);
   tcase_add_test(tcase, check_Aces_WeatherTimeOfDay);
+  tcase_add_test(tcase, check_Aces_WeatherPrecipitation);
 }

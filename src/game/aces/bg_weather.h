@@ -141,3 +141,48 @@ float Weather_TimeOfDay(const WeatherSun *sun, uint32_t time);
  * @return The sun that `CS_SUN` holds, what it does not hold as `WEATHER_SUN_DEFAULT` has it.
  */
 WeatherSun Weather_ParseSun(const char *string);
+
+/**
+ * @brief The distance, in metres, that is seen through clear air: farther than any map.
+ */
+#define WEATHER_CLEAR_VISIBILITY 30000.f
+
+/**
+ * @brief The visibility, in metres, in a downpour and in a blizzard, at an intensity of 1. Lighter
+ * rain and snow are seen through farther, the visibility growing as the intensity's power of -1.2:
+ * some 5 km in a light rain, at a quarter, and 2 km in a light snow.
+ */
+#define WEATHER_RAIN_VISIBILITY 1200.f
+#define WEATHER_SNOW_VISIBILITY 400.f
+
+/**
+ * @brief The precipitation, which the server publishes in `CS_PRECIPITATION`: how hard it rains and
+ * how hard it snows, each from 0, none, to 1, a downpour or a blizzard. Both together are sleet.
+ */
+typedef struct {
+  float rain;
+  float snow;
+} WeatherPrecipitation;
+
+/**
+ * @brief The format of `CS_PRECIPITATION`: the rain and the snow.
+ */
+#define WEATHER_PRECIPITATION_FORMAT "%g %g"
+
+/**
+ * @return The precipitation that `CS_PRECIPITATION` holds, none where it holds nothing, each of its
+ * intensities held to 0 to 1.
+ */
+WeatherPrecipitation Weather_ParsePrecipitation(const char *string);
+
+/**
+ * @return The visibility, in metres, through the precipitation: the distance at which it hides
+ * what is behind it, as a meteorologist's visibility, `WEATHER_CLEAR_VISIBILITY` with none.
+ */
+float Weather_Visibility(const WeatherPrecipitation *precipitation);
+
+/**
+ * @return How overcast the sky is, from 0 to 1, with the precipitation: half, in the lightest of it,
+ * which falls from a cloud deck, to all of it in a downpour or a blizzard.
+ */
+float Weather_Overcast(const WeatherPrecipitation *precipitation);

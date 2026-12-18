@@ -585,6 +585,12 @@ void G_FrameDidEnd_Aces(void);
 Vec3 G_WindAt(const Vec3 point);
 
 /**
+ * @return True if the weather lets the eye see the point: if it is nearer than the rain and the
+ * snow let anyone see. A bot sees no farther than a player does.
+ */
+bool G_WeatherClear(const Vec3 eye, const Vec3 point);
+
+/**
  * @brief Applies the score limit when the server changes it.
  */
 bool G_CheckCvars_Aces(void);

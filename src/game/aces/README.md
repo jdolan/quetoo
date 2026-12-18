@@ -220,6 +220,19 @@ There is no night. The day runs from dawn to dusk, when the sun is 2° below the
 dawns, so that a server may fly a mission all day, and through the next, and every pilot sees the
 same dawns and dusks: holding at dusk would leave it in the half-light for good.
 
+### Rain and snow
+
+It may rain, or snow, or both, which is sleet, over the whole level. Each pilot sees it fall about
+them, and stream past as they fly through it, and hears it. It hides the distance in a gray fog, to
+some 5 km in a light rain and 1.2 km in a downpour, and to 2 km in a light snow and 400 m in a
+blizzard, and it overcasts the sky, which hides the sun and softens the shadows. The bots see no
+farther through it than the players do. It is set as the wind is, and `default` defers to the level.
+
+| Cvar | Map list or worldspawn key | Does |
+|---|---|---|
+| `g_rain` | `rain` | How hard it rains, from `0`, not at all, to `1`, a downpour |
+| `g_snow` | `snow` | How hard it snows, from `0`, not at all, to `1`, a blizzard |
+
 ## Missions
 
 A map can host several missions, each with its own entities and settings, without being built again.

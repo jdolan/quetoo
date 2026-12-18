@@ -192,3 +192,52 @@ WeatherSun Weather_ParseSun(const char *string) {
 
   return sun;
 }
+
+/**
+ * @see bg_weather.h
+ */
+WeatherPrecipitation Weather_ParsePrecipitation(const char *string) {
+
+  WeatherPrecipitation precipitation = { 0 };
+
+  if (string && *string) {
+    sscanf(string, "%f %f", &precipitation.rain, &precipitation.snow);
+  }
+
+  precipitation.rain = Clampf01(precipitation.rain);
+  precipitation.snow = Clampf01(precipitation.snow);
+
+  return precipitation;
+}
+
+/**
+ * @see bg_weather.h
+ */
+float Weather_Visibility(const WeatherPrecipitation *precipitation) {
+
+  // what each hides adds up: the extinctions of the air, the rain and the snow are summed
+  float extinction = 1.f / WEATHER_CLEAR_VISIBILITY;
+
+  if (precipitation->rain > 0.f) {
+    extinction += 1.f / (WEATHER_RAIN_VISIBILITY * powf(precipitation->rain, -1.2f));
+  }
+
+  if (precipitation->snow > 0.f) {
+    extinction += 1.f / (WEATHER_SNOW_VISIBILITY * powf(precipitation->snow, -1.2f));
+  }
+
+  return 1.f / extinction;
+}
+
+/**
+ * @see bg_weather.h
+ */
+float Weather_Overcast(const WeatherPrecipitation *precipitation) {
+
+  const float intensity = Maxf(precipitation->rain, precipitation->snow);
+  if (intensity <= 0.f) {
+    return 0.f;
+  }
+
+  return Clampf01(.5f + .5f * intensity);
+}
