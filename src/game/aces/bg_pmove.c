@@ -1314,6 +1314,14 @@ static void Pm_FlightStep(void) {
       }
     }
 
+    // the gear holds it up at the world's trace epsilon above the ground, where a move stops short
+    // of it, as each move's weight carries it a little nearer: left there, it would sink further
+    // each move, until it started one in the ground and Pm_RestOnGear lifted it the whole epsilon
+    // at once, so that at rest or rolling it shook up and down by it several times a second
+    if (!ground.startSolid) {
+      pm->s.origin.z = Maxf(pm->s.origin.z, ground.end.z);
+    }
+
     Pm_RestOnGear(a, forward, right, up);
     pm->s.flags |= PMF_ON_GROUND;
     pm->s.flags &= ~(PMF_STALLED | PMF_SPINNING | PMF_SPIN_RIGHT);

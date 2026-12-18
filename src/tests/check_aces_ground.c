@@ -106,6 +106,123 @@ START_TEST(check_Aces_GroundStart) {
 } END_TEST
 
 /**
+ * @brief The distance, in metres, that a trace stops short of the turf, as one stops short of a brush:
+ * aces's worlds set their trace epsilon to a centimetre.
+ */
+#define TEST_TURF_EPSILON .01f
+
+/**
+ * @brief Turf at z = 0, met as the collision model meets a brush: a box that touches it starts in it,
+ * and a trace that reaches it stops TEST_TURF_EPSILON short of it, or where it starts if it starts
+ * nearer than that.
+ */
+static CollisionTrace Test_TraceTurf(const Vec3 start, const Vec3 end, const Box3 bounds) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+
+  const float from = start.z + bounds.mins.z;
+  const float to = end.z + bounds.mins.z;
+
+  if (from <= 0.f) {
+    trace.startSolid = true;
+    trace.allSolid = to <= 0.f;
+    if (trace.allSolid) {
+      trace.fraction = 0.f;
+      trace.end = start;
+    }
+  } else if (to < 0.f) {
+    trace.fraction = Maxf(0.f, (from - TEST_TURF_EPSILON) / (from - to));
+    trace.end = Vec3_Mix(start, end, trace.fraction);
+    trace.plane.normal = Vec3_Up();
+    trace.ent = TEST_GROUND_ENT;
+  }
+
+  return trace;
+}
+
+/**
+ * @return The height above the turf of the lowest of the aircraft's wheels and its tail skid.
+ */
+static float Test_GearHeight(const Test_Flight *t) {
+
+  const PMoveAircraft *a = t->aircraft;
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(t->pm.s.viewAngles, &forward, &right, &up);
+
+  const Vec3 contacts[] = {
+    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
+    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
+    a->skid,
+  };
+
+  float height = FLT_MAX;
+  for (size_t i = 0; i < lengthof(contacts); i++) {
+    const Vec3 offset = Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, contacts[i].x), -contacts[i].y, right), contacts[i].z, up);
+    height = Minf(height, t->pm.s.origin.z + offset.z);
+  }
+
+  return height;
+}
+
+/**
+ * @brief Each aircraft, standing on turf that a trace stops a centimetre short of, as on cappy, and
+ * rolling across it at 5 m/s, its tail down, holds its height: its gear does not sink into that
+ * centimetre by its weight a move at a time, until it starts a move in the turf and is lifted the
+ * whole centimetre at once, which shook an aircraft at rest up and down several times a second.
+ * Its commands are 8 ms long, and then of uneven lengths, at which the weight's last step is a little
+ * shorter or longer.
+ */
+START_TEST(check_Aces_StandsSteady) {
+
+  static const uint8_t msecs[] = { 16, 17, 7, 9, 13, 4, 11 };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Launch(&t, i, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
+    t.pm.Trace = Test_TraceTurf;
+    t.pm.s.flags |= PMF_TIME_TELEPORT;
+    t.controls.throttle = 0.f;
+
+    Test_Step(&t);
+
+    float low = FLT_MAX, high = -FLT_MAX;
+    for (int32_t j = 0; j < 2 * 1000 / TEST_MSEC; j++) {
+      Test_StepFor(&t, j < 1000 / TEST_MSEC ? TEST_MSEC : msecs[j % lengthof(msecs)]);
+      low = Minf(low, t.pm.s.origin.z);
+      high = Maxf(high, t.pm.s.origin.z);
+    }
+
+    const float standing = high - low;
+
+    float lowest = FLT_MAX, highest = -FLT_MAX;
+    for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+      Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+      t.controls.elevator = 1.f;
+      t.controls.throttle = Clampf(.3f + .3f * (5.f - Test_Speed(&t)), 0.f, 1.f);
+
+      Test_StepFor(&t, j < 3 * 1000 / TEST_MSEC ? TEST_MSEC : msecs[j % lengthof(msecs)]);
+
+      if (j >= 2 * 1000 / TEST_MSEC) {
+        lowest = Minf(lowest, Test_GearHeight(&t));
+        highest = Maxf(highest, Test_GearHeight(&t));
+      }
+    }
+
+    const float rolling = highest - lowest;
+
+    Test_Report("%s: standing, its height moves %.2f mm; rolling at %.1f m/s, its gear's height moves %.2f mm\n",
+                t.aircraft->name, standing * 1000.f, Test_Speed(&t), rolling * 1000.f);
+
+    ck_assert(t.pm.s.flags & PMF_ON_GROUND);
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+    ck_assert_float_gt(Test_Speed(&t), 3.f);
+    ck_assert_msg(standing < .001f, "%s standing moves %.2f mm", t.aircraft->name, standing * 1000.f);
+    ck_assert_msg(rolling < .002f, "%s rolling moves %.2f mm", t.aircraft->name, rolling * 1000.f);
+  }
+} END_TEST
+
+/**
  * @brief The range, in metres, in which an aircraft lifts off the field, in still air, on its
  * three-point attitude: a light single-engined aircraft in about 50 to 260 m, and a heavy one in about
  * 100 to 450 m. The only published figure found is an estimate, of 140 m, for the Camel at its
@@ -1028,6 +1145,7 @@ void Test_AddGroundTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_Landing);
   tcase_add_test(tcase, check_Aces_GroundStart);
+  tcase_add_test(tcase, check_Aces_StandsSteady);
   tcase_add_test(tcase, check_Aces_TakeOff);
   tcase_add_test(tcase, check_Aces_TakeOffCentred);
   tcase_add_test(tcase, check_Aces_TakeOffTorque);
