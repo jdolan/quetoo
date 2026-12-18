@@ -49,6 +49,7 @@ layout (location = 3) in float inLerp;
 layout (location = 4) in float inLighting;
 layout (location = 5) in vec3 inDiffuse;
 layout (location = 6) in float inFog;
+layout (location = 7) in float inSurface;
 
 layout (location = 0) out vec4 outColor;
 
@@ -72,7 +73,7 @@ void main(void) {
   }
   outColor = vec4(0.0);
 #else
-  alpha *= viewType == VIEW_SUBVIEW ? 1.0 : soften();
+  alpha *= viewType == VIEW_SUBVIEW || inSurface > 0.5 ? 1.0 : soften();
 
   vec3 color = inColor.rgb * texel.rgb;
   if (inLighting > 0.0) {
@@ -92,8 +93,8 @@ void main(void) {
     color = mix(color, color * inDiffuse, inLighting);
   }
 
-  // subviews do not have their own depth buffer copy, so don't soften
-  float softness = viewType == VIEW_SUBVIEW ? 1.0 : soften();
+  // subviews do not have their own depth buffer copy, so do not soften; nor what lies on a surface
+  float softness = viewType == VIEW_SUBVIEW || inSurface > 0.5 ? 1.0 : soften();
 
 #if defined(DARKEN)
   // the scene is multiplied by the output, so white leaves it be: the texture is black where it is

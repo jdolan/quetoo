@@ -1713,6 +1713,12 @@ enum {
    */
   SPRITE_BLEND       = 1 << 3,
 
+  /**
+   * @brief The sprite lies on a surface, as a ring that rain splashes on the ground does, and is not
+   * softened against the depth behind it, which would fade it into the surface that it lies on.
+   */
+  SPRITE_SURFACE     = 1 << 4,
+
   SPRITE_CGAME       = 1 << 16
 };
 

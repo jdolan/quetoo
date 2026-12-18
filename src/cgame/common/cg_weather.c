@@ -32,6 +32,12 @@
  * drawn as a streak along its motion past the eye, so that rain met at speed streams past; a flake
  * that hardly moves past the eye is a dot. They hide the distance in their fog, and overcast the sky.
  *
+ * They fall only where the sky is open above: the client traces each column of the air near the eye
+ * up to the sky, past any roof, and down from the sky to the first surface beneath it, once, while
+ * the column stays near the eye, and draws a drop only between the two. So it does not rain indoors,
+ * under a bridge or in a hangar, and it rains on the roofs. Rain splashes where it lands, and is
+ * heard the louder the more of the sky is open about the eye.
+ *
  * @details Their sizes, speeds and distances are a metre's, drawn at the module's scale,
  * `cgameUnitsPerMetre`: a unit to the metre in aces, and to the inch in Quetoo.
  */
@@ -70,8 +76,8 @@ static const CGamePrecipitationKind rain = {
 
 static const CGamePrecipitationKind snow = {
   .layers = {
-    { .radius = 10.f, .cell = 1.5f, .width = .03f },
-    { .radius = 30.f, .cell = 4.f, .width = .05f },
+    { .radius = 10.f, .cell = 1.5f, .width = .07f },
+    { .radius = 30.f, .cell = 4.f, .width = .1f },
   },
   .speed = 1.2f,
   .sway = .3f,
@@ -111,6 +117,64 @@ static const Vec3 ashColor = { { .34f, .32f, .3f } };
  * that the precipitation falls from.
  */
 #define CG_PRECIPITATION_ABOVE 150.f
+
+/**
+ * @brief A column of the sky mask: which it is, in columns of its mask's width from the world's
+ * origin, and the heights, in world units, of the sky above it and of the first surface beneath the
+ * sky, between which the precipitation falls in it. Where the sky is not open above it, the sky is no
+ * higher than the floor, and nothing falls in it.
+ */
+typedef struct {
+  int32_t x, y;
+  float sky, floor;
+} CGameSkyColumn;
+
+/**
+ * @brief The columns on a side of a sky mask, which wraps about the world, so that each column near
+ * the eye has its own place in it and keeps it while it stays near: a power of two, and more than the
+ * columns across its radius.
+ */
+#define CG_SKY_MASK_SIZE 64
+
+/**
+ * @brief The sky over the air near the eye, column by column: fine, close about the eye, where a drop
+ * is seen at the eaves and in the doorways, and coarse beyond. Each is the width of its columns and
+ * the radius within which they are kept traced, in metres, the columns, and the eye's column at the
+ * last pass that left none untraced, after which none is traced again until the eye moves on.
+ */
+typedef struct {
+  float width;
+  float radius;
+  CGameSkyColumn columns[CG_SKY_MASK_SIZE * CG_SKY_MASK_SIZE];
+  int32_t eyeX, eyeY;
+  bool complete;
+} CGameSkyMask;
+
+static CGameSkyMask fineMask = { .width = .5f, .radius = 12.f };
+static CGameSkyMask coarseMask = { .width = 2.f, .radius = 40.f };
+
+/**
+ * @brief The most columns traced each frame. A column not yet traced holds nothing, so that the
+ * precipitation fills in about the eye as a level loads, the nearest first, over a few frames.
+ */
+#define CG_SKY_MASK_BUDGET 256
+
+/**
+ * @brief The most roofs above one another that a column is traced through to find its sky.
+ */
+#define CG_SKY_MASK_ROOFS 4
+
+/**
+ * @brief How far, in metres, into a roof a column's trace starts again, to find what is above it.
+ */
+#define CG_SKY_MASK_STEP .05f
+
+/**
+ * @brief The rings that rain splashes where it lands, per square metre each second in a downpour,
+ * within the radius, in metres, about the eye.
+ */
+#define CG_RAIN_SPLASHES 1.5f
+#define CG_RAIN_SPLASH_RADIUS 8.f
 
 static struct {
   /**
@@ -173,6 +237,15 @@ float Cg_Overcast(void) {
 void Cg_LoadWeather(void) {
 
   Cg_ParsePrecipitation();
+
+  // the level's columns are traced anew, as they come near the eye
+  CGameSkyMask *masks[] = { &fineMask, &coarseMask };
+  for (size_t i = 0; i < lengthof(masks); i++) {
+    for (size_t j = 0; j < lengthof(masks[i]->columns); j++) {
+      masks[i]->columns[j] = (CGameSkyColumn) { .x = INT32_MIN, .y = INT32_MIN };
+    }
+    masks[i]->complete = false;
+  }
 
   module.overcast = 0.f;
   module.eyeVelocity = Vec3_Zero();
@@ -255,6 +328,267 @@ void Cg_UpdateWeather(void) {
 }
 
 /**
+ * @brief Traces the column, to find the sky above it, and the first surface beneath the sky. From the
+ * eye's height in it, the column is traced up, through any roof, to the sky; and then down from the
+ * sky to the floor, or the water, which the precipitation falls on. A column that finds no sky above,
+ * as beneath the world's roof, or within it, or nothing beneath, as outside the world, holds none,
+ * and nothing falls in it.
+ */
+static void Cg_TraceSkyColumn(CGameSkyColumn *column, int32_t x, int32_t y, float width) {
+
+  const Box3 bounds = cgi.Bsp()->models[0].bounds;
+  const float top = bounds.maxs.z + 1.f, bottom = bounds.mins.z - 1.f;
+  const float step = CG_SKY_MASK_STEP * cgameUnitsPerMetre;
+
+  const float cx = (x + .5f) * width, cy = (y + .5f) * width;
+
+  *column = (CGameSkyColumn) { .x = x, .y = y };
+
+  float z = Clampf(cgi.view->origin.z, bottom, top);
+  float sky = 0.f;
+  bool open = false;
+
+  for (int32_t i = 0; i < CG_SKY_MASK_ROOFS; i++) {
+    const CollisionTrace tr = cgi.BoxTrace(MakeVec3(cx, cy, z), MakeVec3(cx, cy, top), Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+
+    if (tr.allSolid) {
+      return;
+    }
+
+    // nothing above: an open world, unless the trace left a roof, or the world's hull, for its outside
+    if (tr.fraction == 1.f) {
+      if (tr.startSolid || i) {
+        return;
+      }
+      sky = top;
+      open = true;
+      break;
+    }
+
+    if (tr.surface & SURF_SKY) {
+      sky = tr.end.z;
+      open = true;
+      break;
+    }
+
+    // a roof: the sky may be above it, so look again from within it
+    z = tr.end.z + step;
+  }
+
+  if (!open) {
+    return;
+  }
+
+  // and nothing falls where there is nothing to fall on, as outside the world's hull
+  const CollisionTrace tr = cgi.BoxTrace(MakeVec3(cx, cy, sky), MakeVec3(cx, cy, bottom), Box3_Zero(), 0,
+                                         CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
+  if (tr.allSolid || tr.fraction == 1.f) {
+    return;
+  }
+
+  column->sky = sky;
+  column->floor = tr.end.z;
+}
+
+/**
+ * @return The column of the mask that holds the point, if it is traced, or `NULL`.
+ */
+static const CGameSkyColumn *Cg_SkyColumn(const CGameSkyMask *mask, float x, float y) {
+
+  const float width = mask->width * cgameUnitsPerMetre;
+  const int32_t cx = (int32_t) floorf(x / width), cy = (int32_t) floorf(y / width);
+
+  const CGameSkyColumn *column = &mask->columns[(cy & (CG_SKY_MASK_SIZE - 1)) * CG_SKY_MASK_SIZE + (cx & (CG_SKY_MASK_SIZE - 1))];
+
+  return column->x == cx && column->y == cy ? column : NULL;
+}
+
+/**
+ * @brief Traces the mask's columns about the eye that it does not hold yet, in rings, the nearest
+ * first, as many as the budget allows.
+ * @return What is left of the budget.
+ */
+static int32_t Cg_UpdateSkyMask(CGameSkyMask *mask, int32_t budget) {
+
+  const float width = mask->width * cgameUnitsPerMetre;
+  const int32_t ex = (int32_t) floorf(cgi.view->origin.x / width);
+  const int32_t ey = (int32_t) floorf(cgi.view->origin.y / width);
+
+  if (mask->complete && mask->eyeX == ex && mask->eyeY == ey) {
+    return budget;
+  }
+
+  const int32_t reach = (int32_t) ceilf(mask->radius / mask->width) + 1;
+  const int32_t reachSquared = reach * reach + reach;
+
+  bool complete = true;
+
+  for (int32_t r = 0; r <= reach && complete; r++) {
+    const int32_t n = r ? 8 * r : 1;
+
+    for (int32_t i = 0; i < n; i++) {
+
+      // the ring's cells, along its bottom and top rows, and then up its sides
+      int32_t dx, dy;
+      if (!r) {
+        dx = dy = 0;
+      } else if (i < 2 * r + 1) {
+        dx = i - r, dy = -r;
+      } else if (i < 4 * r + 2) {
+        dx = i - (2 * r + 1) - r, dy = r;
+      } else {
+        const int32_t j = i - (4 * r + 2);
+        dx = j & 1 ? r : -r, dy = -r + 1 + j / 2;
+      }
+
+      if (dx * dx + dy * dy > reachSquared) {
+        continue;
+      }
+
+      const int32_t x = ex + dx, y = ey + dy;
+      CGameSkyColumn *column = &mask->columns[(y & (CG_SKY_MASK_SIZE - 1)) * CG_SKY_MASK_SIZE + (x & (CG_SKY_MASK_SIZE - 1))];
+
+      if (column->x == x && column->y == y) {
+        continue;
+      }
+
+      if (budget <= 0) {
+        complete = false;
+        break;
+      }
+
+      Cg_TraceSkyColumn(column, x, y, width);
+      budget--;
+    }
+  }
+
+  mask->complete = complete;
+  mask->eyeX = ex;
+  mask->eyeY = ey;
+
+  return budget;
+}
+
+/**
+ * @return True if the precipitation falls at the point, at the distance from the eye: if the sky is
+ * open above it, and it is above the first surface beneath the sky.
+ */
+static bool Cg_SkyOpen(const Vec3 point, float distance) {
+
+  const CGameSkyMask *mask = distance <= fineMask.radius * cgameUnitsPerMetre ? &fineMask : &coarseMask;
+
+  const CGameSkyColumn *column = Cg_SkyColumn(mask, point.x, point.y);
+
+  return column && point.z > column->floor && point.z < column->sky;
+}
+
+/**
+ * @return How much of the sky is open about the eye, from 0, beneath a roof with none open near, to
+ * 1, in the open: the share of the columns near it in which the precipitation falls down to about
+ * its height, or half the share of those farther off, whichever is the more.
+ */
+static float Cg_SkyExposure(void) {
+
+  const Vec3 eye = cgi.view->origin;
+  const float metre = cgameUnitsPerMetre;
+
+  const struct {
+    const CGameSkyMask *mask;
+    float radius, weight;
+  } rings[] = {
+    { &fineMask, 6.f, 1.f },
+    { &coarseMask, 40.f, .5f },
+  };
+
+  float exposure = 0.f;
+
+  for (size_t i = 0; i < lengthof(rings); i++) {
+    const CGameSkyMask *mask = rings[i].mask;
+    const float width = mask->width * metre;
+    const int32_t reach = (int32_t) ceilf(rings[i].radius / mask->width);
+
+    int32_t open = 0, traced = 0;
+    for (int32_t dx = -reach; dx <= reach; dx++) {
+      for (int32_t dy = -reach; dy <= reach; dy++) {
+        if (dx * dx + dy * dy > reach * reach) {
+          continue;
+        }
+
+        const CGameSkyColumn *column = Cg_SkyColumn(mask, eye.x + dx * width, eye.y + dy * width);
+        if (!column) {
+          continue;
+        }
+
+        traced++;
+        if (column->sky > column->floor && column->floor < eye.z + 2.f * metre) {
+          open++;
+        }
+      }
+    }
+
+    if (traced) {
+      exposure = Maxf(exposure, rings[i].weight * open / (float) traced);
+    }
+  }
+
+  return exposure;
+}
+
+/**
+ * @brief Adds the rings that rain splashes where it lands about the eye, on the ground and on the
+ * water, as many each frame as fall in it.
+ */
+static void Cg_AddSplashes(float intensity, const Vec3 color) {
+
+  const float metre = cgameUnitsPerMetre;
+  const float radius = CG_RAIN_SPLASH_RADIUS * metre;
+  const float seconds = cgi.client->worldMsec / 1000.f;
+  const Vec3 eye = cgi.view->origin;
+
+  const float count = intensity * CG_RAIN_SPLASHES * (float) M_PI * CG_RAIN_SPLASH_RADIUS * CG_RAIN_SPLASH_RADIUS * seconds;
+
+  int32_t n = (int32_t) count;
+  if (Randomf() < count - n) {
+    n++;
+  }
+
+  for (int32_t i = 0; i < n; i++) {
+
+    float u, v;
+    do {
+      u = RandomRangef(-1.f, 1.f);
+      v = RandomRangef(-1.f, 1.f);
+    } while (u * u + v * v > 1.f);
+
+    const float x = eye.x + u * radius, y = eye.y + v * radius;
+
+    const CGameSkyColumn *column = Cg_SkyColumn(&fineMask, x, y);
+    if (!column || column->sky <= column->floor || fabsf(column->floor - eye.z) > radius) {
+      continue;
+    }
+
+    // where it lands, which the column's floor gives only at its middle
+    const CollisionTrace tr = cgi.BoxTrace(MakeVec3(x, y, column->sky), MakeVec3(x, y, column->floor - metre),
+                                           Box3_Zero(), 0, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
+    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < .7f) {
+      continue;
+    }
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.waterRing,
+      .lifetime = 300,
+      .origin = Vec3_Fmaf(tr.end, .02f * metre, tr.plane.normal),
+      .size = .1f * metre,
+      .sizeVelocity = .6f * metre,
+      .rotation = RandomRadian(),
+      .dir = tr.plane.normal,
+      .color = color,
+      .flags = SPRITE_SURFACE,
+    });
+  }
+}
+
+/**
  * @return A hash of the cell, from 0 to 1, for each of its seeds.
  */
 static float Cg_CellHash(int32_t x, int32_t y, int32_t z, uint32_t seed) {
@@ -271,11 +605,13 @@ static float Cg_CellHash(int32_t x, int32_t y, int32_t z, uint32_t seed) {
 
 /**
  * @brief Adds a drop of rain or a flake of snow, at the point, moving at the velocity past the eye: a
- * streak along its motion, which faces the eye, and which is a dot where it hardly moves. Too thin to
- * see far off, it is widened there to a pixel or so, and dimmed as much. A streak longer than the one
- * it draws as it falls past a still eye spreads its light over its length, and is dimmer.
+ * streak along its motion, which faces the eye, and which is a dot where it hardly moves, the flake's
+ * own, turned as it is. Too thin to see far off, it is widened there to a pixel or so, and dimmed as
+ * much. A streak longer than the one it draws as it falls past a still eye spreads its light over its
+ * length, and is dimmer.
  */
-static void Cg_AddDrop(const Vec3 point, const Vec3 velocity, float width, float fall, const Vec3 color) {
+static void Cg_AddDrop(const Vec3 point, const Vec3 velocity, float width, float fall, const Vec3 color,
+                       const RenderAtlasImage *dot, float rotation) {
 
   const Vec3 eye = cgi.view->origin;
   const Vec3 toEye = Vec3_Subtract(eye, point);
@@ -295,7 +631,8 @@ static void Cg_AddDrop(const Vec3 point, const Vec3 velocity, float width, float
     cgi.AddSprite(cgi.view, &(RenderSprite) {
       .origin = point,
       .size = wide,
-      .media = (RenderMedia *) cgameMedia.sprites.particle,
+      .media = (RenderMedia *) dot,
+      .rotation = rotation,
       .color = lit,
     });
     return;
@@ -406,8 +743,8 @@ static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t
           continue;
         }
 
-        // nothing falls from above the height that it falls from
-        if (eye.z + point.z > ceiling) {
+        // nothing falls from above the height that it falls from, nor where the sky is not open above
+        if (eye.z + point.z > ceiling || !Cg_SkyOpen(Vec3_Add(eye, point), distance)) {
           continue;
         }
 
@@ -421,7 +758,8 @@ static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t
           const float rotation = phase + t * (Cg_CellHash(x, y, z, seed + 5) - .5f) * 4.f;
           Cg_AddAsh(Vec3_Add(eye, point), width, rotation, Vec3_Mix(Vec3_One(), color, fade));
         } else {
-          Cg_AddDrop(Vec3_Add(eye, point), Vec3_Subtract(velocity, module.eyeVelocity), width, speed, Vec3_Scale(color, fade));
+          const RenderAtlasImage *dot = kind == &snow ? cgameMedia.sprites.snow : cgameMedia.sprites.particle;
+          Cg_AddDrop(Vec3_Add(eye, point), Vec3_Subtract(velocity, module.eyeVelocity), width, speed, Vec3_Scale(color, fade), dot, phase);
         }
       }
     }
@@ -443,9 +781,10 @@ static void Cg_AddPrecipitation(const CGamePrecipitationKind *kind, float intens
 }
 
 /**
- * @brief Plays the sound of a precipitation about the eye, as loud as it falls.
+ * @brief Plays the sound of a precipitation about the eye, as loud as it falls, and the louder the
+ * more of the sky is open about the eye: beneath a roof, it drums on it, quieter.
  */
-static void Cg_AddPrecipitationSound(SoundSample *sample, float intensity) {
+static void Cg_AddPrecipitationSound(SoundSample *sample, float intensity, float exposure) {
 
   if (intensity <= 0.f || !sample) {
     return;
@@ -454,7 +793,7 @@ static void Cg_AddPrecipitationSound(SoundSample *sample, float intensity) {
   Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
     .sample = sample,
     .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
-    .gain = Clampf(intensity, .05f, 1.f),
+    .gain = Clampf(intensity, .05f, 1.f) * (.25f + .75f * exposure),
     .entity = Cg_Self()
   });
 }
@@ -473,6 +812,9 @@ void Cg_AddWeather(void) {
     return;
   }
 
+  // the sky over the air near the eye, the nearest first
+  Cg_UpdateSkyMask(&coarseMask, Cg_UpdateSkyMask(&fineMask, CG_SKY_MASK_BUDGET));
+
   // lit as the fog is, which the daylight and the overcast tint
   const Vec3 light = cgi.view->fogColor;
 
@@ -480,7 +822,13 @@ void Cg_AddWeather(void) {
   Cg_AddPrecipitation(&snow, p->snow, Vec3_Scale(light, .9f));
   Cg_AddPrecipitation(&ash, p->ash, ashColor);
 
-  Cg_AddPrecipitationSound(cgameMedia.sounds.rain, p->rain);
-  Cg_AddPrecipitationSound(cgameMedia.sounds.snow, p->snow);
-  Cg_AddPrecipitationSound(cgameMedia.sounds.ash, p->ash);
+  if (p->rain > 0.f) {
+    Cg_AddSplashes(p->rain, Vec3_Scale(light, .8f));
+  }
+
+  const float exposure = Cg_SkyExposure();
+
+  Cg_AddPrecipitationSound(cgameMedia.sounds.rain, p->rain, exposure);
+  Cg_AddPrecipitationSound(cgameMedia.sounds.snow, p->snow, exposure);
+  Cg_AddPrecipitationSound(cgameMedia.sounds.ash, p->ash, exposure);
 }

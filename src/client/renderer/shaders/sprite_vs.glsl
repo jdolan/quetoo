@@ -87,6 +87,7 @@ layout (location = 3) out float outLerp;
 layout (location = 4) out float outLighting;
 layout (location = 5) out vec3 outDiffuse;
 layout (location = 6) out float outFog;
+layout (location = 7) out float outSurface;
 
 invariant gl_Position;
 
@@ -149,6 +150,7 @@ void main(void) {
   outColor = instance.color;
   outLerp = instance.center.w;
   outLighting = instance.a.w;
+  outSurface = instance.b.w;
   outDiffuse = spriteLighting(position);
 
   gl_Position = projection3D * view * vec4(position, 1.0);

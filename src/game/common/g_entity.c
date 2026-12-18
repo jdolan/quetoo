@@ -841,9 +841,9 @@ The map list's entry for the level takes precedence over the gameplay, movement,
  season : Aces: the season, which sets the sun's path, and the ground, the trees, the roofs and the grass, one of spring, summer, autumn or winter, as g_season; unset, summer.
  time_rate : Aces: the rate at which the day passes, as a multiple of the real day's, and 0 to hold it, as g_timeRate; unset, 1.
  latitude : Aces: the latitude, in degrees north, at which the sun is placed; unset, 50.
- rain : How hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0. It hides the distance, some 1.2 km in a downpour.
- snow : How hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0. It hides the distance, some 400 m in a blizzard.
- ash : How thickly ash falls, from 0, not at all, to 1, as from a burning city, as g_ash; unset, 0. It hides the distance, some 600 m at its thickest.
+ rain : How hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0. It falls wherever the sky is open above, and hides the distance, some 1.2 km in a downpour.
+ snow : How hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0. It falls wherever the sky is open above, and hides the distance, some 400 m in a blizzard.
+ ash : How thickly ash falls, from 0, not at all, to 1, as from a burning city, as g_ash; unset, 0. It falls wherever the sky is open above, and hides the distance, some 600 m at its thickest.
  clouds : Aces: the share of the level that banks of cumulus cover, from 0, none, to 1, all of it, as g_clouds; unset, 0.
  cloud_base : Aces: the altitude of the clouds' flat bases, in metres, as g_cloudBase; unset, 1500.
  cloud_top : Aces: the altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.

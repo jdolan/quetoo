@@ -178,6 +178,7 @@ struct main0_out
     float outLighting [[user(locn4)]];
     float3 outDiffuse [[user(locn5)]];
     float outFog [[user(locn6)]];
+    float outSurface [[user(locn7)]];
     float4 gl_Position [[position, invariant]];
 };
 
@@ -325,12 +326,13 @@ vertex main0_out main0(constant uniformsBlock& _76 [[buffer(0)]], constant sprit
     out.outColor = instance.color;
     out.outLerp = instance.center.w;
     out.outLighting = instance.a.w;
+    out.outSurface = instance.b.w;
     float3 param = position;
     out.outDiffuse = spriteLighting(param, _76, _365, _392, _396, _430, _437);
-    float4x4 _593 = _76.projection3D * _76.view;
-    float4 _598 = float4(position, 1.0);
-    float4 _599 = _593 * _598;
-    out.gl_Position = _599;
+    float4x4 _596 = _76.projection3D * _76.view;
+    float4 _601 = float4(position, 1.0);
+    float4 _602 = _596 * _601;
+    out.gl_Position = _602;
     float param_1 = length((_76.view * float4(position, 1.0)).xyz);
     float3 param_2 = position;
     out.outFog = fast::max(fogFactor(param_1, _76), horizonFactor(param_2, _76));

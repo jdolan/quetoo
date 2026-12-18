@@ -231,8 +231,9 @@ same dawns and dusks: holding at dusk would leave it in the half-light for good.
 ### Rain, snow and ash
 
 It may rain, or snow, or both, which is sleet, or ash may fall, over the whole level, as in every
-Quetoo game. Each pilot sees it fall about them, and stream past as they fly through it, and hears
-it. It hides the distance in a gray fog, to some 5 km in a light rain and 1.2 km in a downpour, to
+Quetoo game, wherever the sky is open above: not in the hangars. Each pilot sees it fall about them,
+and stream past as they fly through it, and hears it, the louder the more of the sky is open about
+them; and rain splashes where it lands. It hides the distance in a gray fog, to some 5 km in a light rain and 1.2 km in a downpour, to
 2 km in a light snow and 400 m in a blizzard, and to 600 m in the thickest ash, and it overcasts the
 sky, which hides the sun and softens the shadows. The bots see no farther through it than the
 players do. It is set as the wind is, and `default` defers to the level.

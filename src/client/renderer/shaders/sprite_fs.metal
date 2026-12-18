@@ -75,6 +75,7 @@ struct main0_in
     float inLighting [[user(locn4)]];
     float3 inDiffuse [[user(locn5)]];
     float inFog [[user(locn6)]];
+    float inSurface [[user(locn7)]];
 };
 
 static inline __attribute__((always_inline))
@@ -102,22 +103,32 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _32 [
     {
         color = mix(color, color * in.inDiffuse, float3(in.inLighting));
     }
-    float _145;
-    if (_32.viewType == 3)
+    bool _144 = _32.viewType == 3;
+    bool _152;
+    if (!_144)
     {
-        _145 = 1.0;
+        _152 = in.inSurface > 0.5;
     }
     else
     {
-        _145 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
+        _152 = _144;
     }
-    float softness = _145;
+    float _153;
+    if (_152)
+    {
+        _153 = 1.0;
+    }
+    else
+    {
+        _153 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
+    }
+    float softness = _153;
     out.outColor = float4((textureColor * color) * softness, 1.0);
-    float4 _165 = out.outColor;
-    float3 _167 = _165.xyz * (1.0 - in.inFog);
-    out.outColor.x = _167.x;
-    out.outColor.y = _167.y;
-    out.outColor.z = _167.z;
+    float4 _173 = out.outColor;
+    float3 _175 = _173.xyz * (1.0 - in.inFog);
+    out.outColor.x = _175.x;
+    out.outColor.y = _175.y;
+    out.outColor.z = _175.z;
     return out;
 }
 

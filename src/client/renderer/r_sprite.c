@@ -210,7 +210,7 @@ static void R_UpdateSpriteQuad(RenderView *view, const RenderSprite *s,
 
   instance->center = Vec3_ToVec4(s->origin, 0.f);
   instance->a = Vec3_ToVec4(a, Clampf01(s->lighting));
-  instance->b = Vec3_ToVec4(b, 0.f);
+  instance->b = Vec3_ToVec4(b, (s->flags & SPRITE_SURFACE) ? 1.f : 0.f);
 
   instance->texcoords = R_SpriteTextureCoordinates(batch->diffusemap);
 

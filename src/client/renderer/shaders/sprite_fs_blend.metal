@@ -75,6 +75,7 @@ struct main0_in
     float inLighting [[user(locn4)]];
     float3 inDiffuse [[user(locn5)]];
     float inFog [[user(locn6)]];
+    float inSurface [[user(locn7)]];
 };
 
 static inline __attribute__((always_inline))
@@ -98,16 +99,26 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _32 [
     main0_out out = {};
     float4 texel = mix(textureDiffusemap.sample(textureDiffusemapSmplr, in.inDiffusemap), textureNextDiffusemap.sample(textureNextDiffusemapSmplr, in.inNextDiffusemap), float4(in.inLerp));
     float alpha = (texel.w * in.inColor.w) * (1.0 - in.inFog);
-    float _135;
-    if (_32.viewType == 3)
+    bool _134 = _32.viewType == 3;
+    bool _142;
+    if (!_134)
     {
-        _135 = 1.0;
+        _142 = in.inSurface > 0.5;
     }
     else
     {
-        _135 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
+        _142 = _134;
     }
-    alpha *= _135;
+    float _143;
+    if (_142)
+    {
+        _143 = 1.0;
+    }
+    else
+    {
+        _143 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
+    }
+    alpha *= _143;
     float3 color = in.inColor.xyz * texel.xyz;
     if (in.inLighting > 0.0)
     {
