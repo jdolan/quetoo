@@ -493,7 +493,52 @@ START_TEST(check_Aces_BlipSpool) {
     ck_assert_msg(stopped == 0.f, "%s turns at %.0f rpm, blipped on the ground", a->name, stopped);
     ck_assert_msg(standing > .82f * a->rpm && standing < .95f * a->rpm, "%s runs up to %.0f rpm standing", a->name, standing);
     ck_assert_msg(fall > 310.f && fall < 470.f, "%s falls %.0f rpm/s, blipped standing", a->name, fall);
-    ck_assert_msg(rise > 0.f, "%s does not catch, standing", a->name);
+    ck_assert_msg(rise > 190.f && rise < 340.f, "%s catches %.0f rpm/s, standing", a->name, rise);
+  }
+} END_TEST
+
+/**
+ * @brief The thrust and the gyroscopic pull follow the engine's speed, not the throttle: an engine
+ * that has fallen behind its throttle, as after a blip, delivers less, and delivers its full output
+ * again as it catches.
+ */
+START_TEST(check_Aces_ThrustFollowsRpm) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    const float speed = .6f * a->maxSpeed;
+
+    for (float output = 0.f; output <= 1.f; output += .25f) {
+      const float rpm = Pm_EngineRpm(a, true, output, speed);
+      ck_assert_msg(fabsf(Pm_OutputAtRpm(a, rpm, speed) - output) < .001f, "%s: the speed %.0f does not settle at %.2f", a->name, rpm, output);
+    }
+
+    Test_Flight whole, lagging;
+    Test_Launch(&whole, i, speed, 0.f, 500.f);
+    Test_Launch(&lagging, i, speed, 0.f, 500.f);
+
+    // a blipped engine, at idle, its throttle open
+    lagging.stats[STAT_ENGINE_RPM] = (int16_t) lroundf(Pm_EngineRpm(a, true, 0.f, speed));
+    lagging.rpm = lagging.stats[STAT_ENGINE_RPM];
+
+    for (int32_t j = 0; j < 10; j++) {
+      Test_Step(&whole);
+      Test_Step(&lagging);
+    }
+
+    ck_assert_msg(Test_Speed(&whole) > Test_Speed(&lagging) + .001f, "%s: thrust does not follow its engine's speed", a->name);
+
+    // and it recovers, as the engine's speed does
+    for (int32_t j = 0; j < 4000 / TEST_MSEC; j++) {
+      Test_Step(&whole);
+      Test_Step(&lagging);
+    }
+
+    ck_assert_float_eq_tol(lagging.rpm, whole.rpm, .02f * a->rpm);
+
+    if (a->engine == PM_ENGINE_ROTARY) {
+      ck_assert_float_lt(fabsf(Pm_EngineGyro(a, Pm_EngineRpm(a, true, 0.f, speed))), fabsf(Pm_EngineGyro(a, Pm_EngineRpm(a, true, 1.f, speed))));
+    }
   }
 } END_TEST
 
@@ -564,5 +609,6 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_EngineOff);
   tcase_add_test(tcase, check_Aces_Blip);
   tcase_add_test(tcase, check_Aces_BlipSpool);
+  tcase_add_test(tcase, check_Aces_ThrustFollowsRpm);
   tcase_add_test(tcase, check_Aces_RotaryInertia);
 }

@@ -1345,7 +1345,17 @@ static void Pm_FlightStep(void) {
   // the ignition cut, by the magnetos or the blip switch, cuts the power at once, before the game's
   // word of it arrives
   const float power = Pm_Ignition(a, pm->cmd.buttons) ? Pm_Stat(STAT_ENGINE_POWER, 1.f) : 0.f;
-  const float output = Pm_EngineOutput(a, &controls, altitude, power);
+
+  // the engine's speed lags its throttle, and what it delivers follows its speed: it delivers no
+  // more than its speed settles to, as it catches after a blip, and the game's word of its speed
+  // is what the client has
+  const float rpm = pm->stats ? pm->stats[STAT_ENGINE_RPM] : -1.f;
+
+  float output = Pm_EngineOutput(a, &controls, altitude, power);
+  if (rpm >= 0.f) {
+    output = Minf(output, Pm_OutputAtRpm(a, rpm, speed));
+  }
+
   const float thrust = Pm_Thrust(a, output, speed);
   force = Vec3_Fmaf(force, thrust, forward);
 
@@ -1427,8 +1437,7 @@ static void Pm_FlightStep(void) {
 
   const float excess = aloft * Maxf(0.f, output / Maxf(pressure / stallPressure, PM_TORQUE_PRESSURE_MIN) - rigged);
 
-  const float rpm = Pm_EngineRpm(a, output > 0.f, output, speed);
-  const float gyro = Pm_EngineGyro(a, rpm);
+  const float gyro = Pm_EngineGyro(a, rpm >= 0.f ? rpm : Pm_EngineRpm(a, output > 0.f, output, speed));
 
   // with the stick centred, the tailplane holds the nose at its trim: on the ground at power, higher as
   // the air is too slow for the wing to carry the weight at the hands-off trim, to the angle that

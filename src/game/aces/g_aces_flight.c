@@ -492,6 +492,14 @@ void Pm_SlumpCreep(PMoveControls *controls, float dt) {
 #define PM_ENGINE_FRICTION .07f
 
 /**
+ * @brief How much more torque an engine has, firing again below the speed it settles to, than the
+ * load's difference alone leaves it: its torque is greater at low speeds, where its cylinders fill
+ * best. A Gnome-engined Camel caught at 190 to 340 rpm/s, after a blip, where the engine without
+ * it caught at 110 to 130.
+ */
+#define PM_ENGINE_CATCH 2.4f
+
+/**
  * @brief The inertia of each kind of engine with its propeller, in kilogram square metres per
  * kilowatt of its rated power, which sets how quickly its speed changes. A rotary's cylinders and
  * crankcase spin with its propeller: the Clerget 9B weighs 173 kg across 1.02 m, and the Le Rhone 9C
@@ -572,7 +580,13 @@ float Pm_EngineSpool(const PMoveAircraft *a, float rpm, bool running, float outp
 
   // whatever holds the engine at the speed it settles to, its fuel or the air, is the load there,
   // and the difference from the load where it turns now accelerates it
-  const float torque = Pm_EngineLoad(a, settled * radians, speed) - Pm_EngineLoad(a, rpm * radians, speed);
+  float torque = Pm_EngineLoad(a, settled * radians, speed) - Pm_EngineLoad(a, rpm * radians, speed);
+
+  // an engine that is catching, firing again, turns up faster than the load alone lets it
+  if (running && rpm < settled) {
+    torque *= PM_ENGINE_CATCH;
+  }
+
   const float next = rpm + torque / Pm_EngineInertia(a) * dt / radians;
 
   // it turns toward that speed, and not past it, where a long command's step would carry it

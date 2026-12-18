@@ -79,6 +79,10 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
     .radiator = 1.f,
     .mixture = Pm_IdealMixture(t->aircraft, altitude),
   };
+
+  // it arrives with its engine running at the speed that its throttle settles it to
+  t->rpm = Pm_EngineRpm(t->aircraft, true, Pm_EngineOutput(t->aircraft, &t->controls, altitude, 1.f), speed);
+  t->stats[STAT_ENGINE_RPM] = (int16_t) lroundf(t->rpm);
 }
 
 /**
@@ -97,6 +101,17 @@ void Test_StepFor(Test_Flight *t, uint8_t msec) {
   Pm_EncodeControls(&t->controls, &t->pm.cmd);
 
   Pm_Move(&t->pm);
+
+  // the game runs the engine after the move, and the move reads its speed as of the last frame
+  const PMoveAircraft *a = t->aircraft;
+  const float altitude = t->pm.s.origin.z;
+  const float power = t->stats[STAT_ENGINE_POWER] / 1000.f;
+
+  const bool running = Pm_Ignition(a, t->buttons) && power > 0.f && Pm_MixtureEfficiency(a, &t->controls, altitude) > 0.f;
+  const float output = running ? Pm_EngineOutput(a, &t->controls, altitude, power) : 0.f;
+
+  t->rpm = Pm_EngineSpool(a, t->rpm, running, output, Vec3_Length(t->pm.s.velocity), msec / 1000.f);
+  t->stats[STAT_ENGINE_RPM] = (int16_t) lroundf(t->rpm);
 }
 
 /**

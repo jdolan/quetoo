@@ -694,6 +694,19 @@ float Pm_EngineOutput(const PMoveAircraft *a, const PMoveControls *controls, flo
 /**
  * @see bg_flight.h
  */
+float Pm_OutputAtRpm(const PMoveAircraft *a, float rpm, float speed) {
+
+  const float air = Maxf(0.f, speed) / a->maxSpeed;
+
+  const float idle = PM_RPM_IDLE * a->rpm, standing = PM_RPM_STATIC * a->rpm;
+  const float floor = idle + (a->rpm - standing) * air * air;
+
+  return Clampf01((rpm - floor) / (standing - idle));
+}
+
+/**
+ * @see bg_flight.h
+ */
 float Pm_EngineRpm(const PMoveAircraft *a, bool running, float output, float speed) {
 
   const float air = Maxf(0.f, speed) / a->maxSpeed;

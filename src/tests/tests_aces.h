@@ -45,6 +45,13 @@ typedef struct {
   PMoveControls controls;
   uint8_t buttons;
   int16_t stats[MAX_STATS];
+
+  /**
+   * @brief The engine's speed, which each step spools as the game does, and writes to its statistics,
+   * where the move reads it.
+   */
+  float rpm;
+
   float integral;
   float trim;
 } Test_Flight;

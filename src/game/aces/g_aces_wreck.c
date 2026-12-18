@@ -242,6 +242,7 @@ static void G_Wreck_Fly(GameEntity *ent) {
     const PMoveAircraft *a = Pm_Aircraft(flight->stats[STAT_AIRCRAFT]);
     flight->rpm = Pm_EngineSpool(a, flight->rpm, false, 0.f, Vec3_Length(pm.s.velocity), dt);
   }
+  flight->stats[STAT_ENGINE_RPM] = (int16_t) lroundf(flight->rpm);
 
   flight->s = pm.s;
 

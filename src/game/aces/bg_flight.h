@@ -1012,6 +1012,13 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed);
 #define PM_RPM_WINDMILL .3f
 
 /**
+ * @return The fraction of its full output, from none to all, at which the engine's speed settles to
+ * `rpm` at the airspeed: Pm_EngineRpm's inverse. An engine whose speed lags its throttle, as one
+ * does that was cut, or is only catching, delivers no more than this of what the throttle asks.
+ */
+float Pm_OutputAtRpm(const PMoveAircraft *aircraft, float rpm, float speed);
+
+/**
  * @return The speed, in revolutions per minute, that the engine settles to at the throttle and
  * the airspeed, the propeller driven by the engine's output and by the air. A dive at full throttle
  * overspeeds it. One whose ignition is cut windmills, as fast as the air drives it.
