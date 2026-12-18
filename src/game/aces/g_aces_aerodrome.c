@@ -393,6 +393,9 @@ void G_InitAerodromes(void) {
       G_Warn("%s (%s) has no spawn points: no one spawns at it\n", etos(aerodrome->entity), aerodrome->name);
     }
 
+    // what it keeps, which a mission sets, for the admin to see
+    gi.Print("  %s keeps ^2%s^7\n", aerodrome->name, *aerodrome->aircraft ? aerodrome->aircraft : "every aircraft of its team's");
+
     char info[MAX_INFO_STRING_STRING] = "";
     InfoString_Set(info, "name", aerodrome->name);
     InfoString_Set(info, "team", va("%d", aerodrome->team ? aerodrome->team->id : TEAM_NONE));

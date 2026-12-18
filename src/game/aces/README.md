@@ -243,6 +243,31 @@ The aces map list plays cappy as it was built, and then as each of its missions:
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
 carried the Entente's aircraft over them, and held them back on their way home.
 
+Each mission sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that
+flew over the Somme in that season. The spawn menu offers what the place chosen keeps, and bots fly one
+of those, as players do. Each team's field keeps its fighters and its two-seaters or bombers, and its
+air start its fighters alone, so that a two-seater or a bomber takes off, and climbs with its load.
+
+| Mission | Team | Field | Air start |
+|---|---|---|---|
+| Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17 |
+| Summer 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
+| Autumn 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
+| Autumn 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+
+In the summer of 1916 the Fokker Eindecker's reign was ending: the DH.2, in France from February, and
+the Nieuports had overtaken it, and the Albatros fighters came only in September. The Caudron G.4 flew
+as a day bomber from late 1915 until that autumn. The Caudron G.3 had left the front for the schools
+by mid-1916, and the first SPAD S.VIIs reached it only at the end of August, a few at a time, so
+neither is kept. The Albatros B.II stands in for the Central Powers' two-seaters, as the armed C-types
+that had replaced it at the front are not yet flown in aces.
+
+In the autumn of 1918, the Hundred Days, the D.VII had been at the front since May, the D.VIIF since
+the summer and the D.IV since August, while the D.Va, the Pfalz and the few Dr.Is left flew on,
+outclassed. The O/400 bombed by night from the spring of 1918, and the Gotha G.V bombed the front by
+night once the raids on England ended in May. The Caproni Ca.3 is kept because Italian squadriglie
+bombed from France that year; the Ansaldo SVA.5 is not, as it flew on the Italian front.
+
 ## Map authoring
 
 A map is built from a heightmap and a terrain map, which are painted sources, and a map of hand-placed

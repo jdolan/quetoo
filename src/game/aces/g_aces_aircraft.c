@@ -133,6 +133,9 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   spawn->killBox = false;
   aerodrome = G_SpawnChoice(cl, aerodrome, s->index, spawn);
 
+  G_Debug("%s spawns at %s in the %s\n", cl->persistent.netName, aerodrome ? aerodrome->name : "no aerodrome",
+          Pm_Aircraft(s->index)->title);
+
   // their skin is the aircraft they fly now, which everyone draws them, and their wreck, by
   char *userInfo = Str_Duplicate(cl->persistent.userInfo);
   G_ClientUserInfoChanged(cl, userInfo);

@@ -22,6 +22,7 @@
 #include "g_aces.h"
 
 #include "tests_aces.h"
+#include "collision/collision.h"
 
 /**
  * @file
@@ -395,6 +396,230 @@ START_TEST(spawn_aircraft_is_the_teams)
 END_TEST
 
 /**
+ * @brief cappy's worldspawn and aerodromes, as its map has them: each team's field, and then each
+ * team's air start.
+ */
+static const char *const cappyAerodromes =
+  "{ \"classname\" \"worldspawn\" \"message\" \"Cappy\" }\n"
+  "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Bertangles\" \"targetname\" \"bertangles\" \"model\" \"*1\" }\n"
+  "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Cappy\" \"targetname\" \"cappy\" \"model\" \"*2\" }\n"
+  "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Air start near Chuignes\" \"targetname\" \"air_chuignes\" \"model\" \"*3\" }\n"
+  "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Air start near Dompierre\" \"targetname\" \"air_dompierre\" \"model\" \"*4\" }\n";
+
+enum { BERTANGLES, CAPPY, AIR_CHUIGNES, AIR_DOMPIERRE, NUM_CAPPY_AERODROMES };
+
+/**
+ * @brief cappy's missions, and the aircraft that each of its aerodromes keeps in each, by the order of
+ * `cappyAerodromes`: the aircraft of each team that flew over the Somme in that season.
+ */
+static const struct {
+  const char *mission;
+  const char *kept[NUM_CAPPY_AERODROMES];
+} cappyMissions[] = {
+  {
+    .mission = "cappy-summer-1916",
+    .kept = {
+      [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 caudron-g4",
+      [CAPPY] = "fokker-e3 albatros-b2",
+      [AIR_CHUIGNES] = "airco-dh2 nieuport-11 nieuport-17",
+      [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
+  {
+    .mission = "cappy-autumn-1918",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400 caproni-ca3",
+      [CAPPY] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
+      [AIR_DOMPIERRE] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1",
+    },
+  },
+};
+
+/**
+ * @brief The warnings that the aerodromes gave as they spawned, and whether the one spawning bounds
+ * solid ground, a field, or is aloft.
+ */
+static int32_t missionWarnings;
+static bool missionField;
+
+static void Test_MissionWarn(const char *func, const char *fmt, ...) {
+
+  va_list args;
+  va_start(args, fmt);
+  fprintf(stderr, "%s: ", func);
+  vfprintf(stderr, fmt, args);
+  va_end(args);
+
+  missionWarnings++;
+}
+
+static void Test_MissionSetModel(GameEntity *ent, const char *name) {
+}
+
+static void Test_MissionLinkEntity(GameEntity *ent) {
+}
+
+static int32_t Test_MissionBoxContents(const Box3 bounds) {
+  return missionField ? CONTENTS_SOLID : 0;
+}
+
+/**
+ * @brief Spawns cappy's aerodromes with the mission's entities overlaid on the map's, as the server
+ * and its clients load them.
+ * @return False if the mission is not in ACES_DATA.
+ */
+static bool Test_SpawnMission(const char *mission) {
+
+  char path[MAX_QPATH];
+  ck_assert(Cm_MissionPath(mission, path, sizeof(path)));
+
+  char *string;
+  if (Fs_Load(path, (void **) &string) <= 0) {
+    return false;
+  }
+
+  List *defs = Entity_LoadAll(cappyAerodromes);
+  Entity_Overlay(defs, string, path);
+  Fs_Free(string);
+
+  ck_assert_int_eq(NUM_CAPPY_AERODROMES + 1, defs->count);
+
+  gi.EntityValue = Entity_Value;
+  gi.Warn = Test_MissionWarn;
+  gi.SetModel = Test_MissionSetModel;
+  gi.LinkEntity = Test_MissionLinkEntity;
+  gi.BoxContents = Test_MissionBoxContents;
+
+  memset(gameAerodromes, 0, sizeof(gameAerodromes));
+  gameNumAerodromes = 0;
+  missionWarnings = 0;
+
+  static GameEntity ents[NUM_CAPPY_AERODROMES];
+  memset(ents, 0, sizeof(ents));
+
+  // the aerodromes, after the worldspawn
+  int32_t i = 0;
+  for (const ListNode *node = defs->head->next; node; node = node->next, i++) {
+    const Entity *def = node->element;
+
+    GameEntity *ent = &ents[i];
+    ent->def = def;
+    ent->classname = Entity_Value(def, "classname")->string;
+    ent->model = Entity_Value(def, "model")->nullableString;
+    ent->s.number = i + 1;
+
+    missionField = Str_CompareN(Entity_Value(def, "targetname")->string, "air_", 4) != 0;
+    G_func_aerodrome(ent);
+  }
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+
+  return true;
+}
+
+/**
+ * @brief Each of cappy's missions sets what each of its aerodromes keeps, for its season, with no
+ * warning: each aircraft one of the aerodrome's team's. Each team's field keeps all that its air
+ * start does, and its two-seaters or bombers besides, which take off and climb; its air start keeps
+ * armed aircraft only. The missions keep no aircraft in common, at any aerodrome. Players and bots
+ * alike spawn in an aircraft that their aerodrome keeps, whatever their skin.
+ */
+START_TEST(mission_aircraft_sets)
+  {
+    gameLevel.teams = true;
+
+    for (size_t m = 0; m < lengthof(cappyMissions); m++) {
+
+      if (!Test_SpawnMission(cappyMissions[m].mission)) {
+        fprintf(stderr, "mission_aircraft_sets: SKIPPED %s: it is not in ACES_DATA\n", cappyMissions[m].mission);
+        continue;
+      }
+
+      ck_assert_int_eq(0, missionWarnings);
+      ck_assert_int_eq(NUM_CAPPY_AERODROMES, gameNumAerodromes);
+
+      for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
+        const GameAerodrome *aerodrome = &gameAerodromes[a];
+        const char *kept = cappyMissions[m].kept[a];
+
+        ck_assert_str_eq(kept, aerodrome->aircraft);
+        ck_assert(aerodrome->air == (a == AIR_CHUIGNES || a == AIR_DOMPIERRE));
+        ck_assert_ptr_nonnull(aerodrome->team);
+
+        for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+          if (Pm_AircraftKept(kept, i)) {
+            ck_assert_msg(Pm_AircraftAllowed(i, aerodrome->team->id), "%s keeps %s, of the other team",
+                          aerodrome->name, Pm_Aircraft(i)->name);
+            ck_assert_msg(!aerodrome->air || Pm_Aircraft(i)->numGuns > 0, "%s keeps %s, which is unarmed",
+                          aerodrome->name, Pm_Aircraft(i)->name);
+          }
+        }
+      }
+
+      for (int32_t field = BERTANGLES; field <= CAPPY; field++) {
+        const char *fieldKept = cappyMissions[m].kept[field];
+        const char *airKept = cappyMissions[m].kept[field + AIR_CHUIGNES];
+
+        int32_t more = 0;
+        for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+          if (Pm_AircraftKept(airKept, i)) {
+            ck_assert(Pm_AircraftKept(fieldKept, i));
+          } else if (Pm_AircraftKept(fieldKept, i)) {
+            ck_assert_int_eq(0, Pm_Aircraft(i)->numGuns);
+            more++;
+          }
+        }
+        ck_assert_int_gt(more, 0);
+      }
+
+      for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
+        GameAerodrome *aerodrome = &gameAerodromes[a];
+
+        // a skin of the aerodrome's team, which it does not keep
+        int32_t unkept = -1;
+        for (int32_t i = 0; i < Pm_NumAircraft() && unkept < 0; i++) {
+          if (Pm_AircraftAllowed(i, aerodrome->team->id) && !Pm_AircraftKept(aerodrome->aircraft, i)) {
+            unkept = i;
+          }
+        }
+        ck_assert_int_ge(unkept, 0);
+
+        char skin[MAX_QPATH];
+        Str_Format(skin, sizeof(skin), "%s/default", Pm_Aircraft(unkept)->name);
+
+        GameClient *cl = Test_Client(0, "skin", skin);
+        cl->persistent.team = (GameTeam *) aerodrome->team;
+        cl->ai = NULL;
+
+        const int32_t flown = G_SpawnAircraft(cl, aerodrome);
+        ck_assert(Pm_AircraftKept(aerodrome->aircraft, flown));
+
+        struct GameAi bot;
+        cl->ai = &bot;
+        for (int32_t i = 0; i < 50; i++) {
+          const int32_t spawned = G_SpawnAircraft(cl, aerodrome);
+          ck_assert_msg(Pm_AircraftKept(aerodrome->aircraft, spawned), "a bot at %s flies %s",
+                        aerodrome->name, Pm_Aircraft(spawned)->name);
+          ck_assert_int_gt(Pm_Aircraft(spawned)->numGuns, 0);
+        }
+        cl->ai = NULL;
+      }
+    }
+
+    // the two seasons share no aircraft, at any aerodrome
+    for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
+      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+        ck_assert(!(Pm_AircraftKept(cappyMissions[0].kept[a], i) && Pm_AircraftKept(cappyMissions[1].kept[a], i)));
+      }
+    }
+  }
+END_TEST
+
+/**
  * @brief The loadout that the respawn menu sets clamps: a tank is never empty and never more than
  * full, and the bombs never more than the aircraft holds, nor fewer than none.
  */
@@ -648,6 +873,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, spawn_aircraft_is_the_skin);
   tcase_add_test(tcase, spawn_aircraft_is_kept);
   tcase_add_test(tcase, spawn_aircraft_is_the_teams);
+  tcase_add_test(tcase, mission_aircraft_sets);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);
   tcase_add_test(tcase, kill_and_assist_credit);
