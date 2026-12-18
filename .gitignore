@@ -37,6 +37,10 @@ Makefile
 Makefile.in
 missing
 nbproject
+apple/Info.plist
+product.mk
+src/main/aces
+src/main/aces-dedicated
 src/main/quetoo
 src/main/quetoo-dedicated
 src/tests/*.log

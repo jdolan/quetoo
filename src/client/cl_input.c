@@ -302,8 +302,8 @@ static bool Cl_HandleSystemEvent(const SDL_Event *event) {
 
     case SDL_EVENT_DROP_FILE: {
       const char *data = event->drop.data;
-      if (data && !Str_CompareN(data, "quetoo://", 9)) {
-        Cbuf_AddText(va("connect %s\n", data + Str_Length("quetoo://")));
+      if (data && !Str_CompareN(data, PRODUCT_URL_SCHEME, Str_Length(PRODUCT_URL_SCHEME))) {
+        Cbuf_AddText(va("connect %s\n", data + Str_Length(PRODUCT_URL_SCHEME)));
         return true;
       }
       return false;

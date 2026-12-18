@@ -42,18 +42,19 @@
 #include "archive.h"
 
 /**
- * @brief The release asset carrying this platform's engine build.
+ * @brief The release asset carrying this platform's build of the product.
  * @details Not derived from `BUILD`, which is an autoconf host triplet
- * (`x86_64-pc-linux-gnu`) and does not match how the assets are named.
+ * (`x86_64-pc-linux-gnu`) and does not match how the assets are named. Each
+ * product has its own, so that one product never updates itself to another.
  */
 #if defined(_WIN32)
-  #define INSTALLER_ASSET "quetoo-x86_64-pc-windows.zip"
+  #define INSTALLER_ASSET PRODUCT "-x86_64-pc-windows.zip"
 #elif defined(__APPLE__) && defined(__aarch64__)
-  #define INSTALLER_ASSET "quetoo-arm64-apple-darwin.dmg"
+  #define INSTALLER_ASSET PRODUCT "-arm64-apple-darwin.dmg"
 #elif defined(__aarch64__)
-  #define INSTALLER_ASSET "quetoo-aarch64-pc-linux.tar.gz"
+  #define INSTALLER_ASSET PRODUCT "-aarch64-pc-linux.tar.gz"
 #elif defined(__linux__)
-  #define INSTALLER_ASSET "quetoo-x86_64-pc-linux.tar.gz"
+  #define INSTALLER_ASSET PRODUCT "-x86_64-pc-linux.tar.gz"
 #else
   #define INSTALLER_ASSET NULL
 #endif
@@ -353,9 +354,9 @@ static void Installer_RemoveTree(const char *path) {
  * in a source tree. Only engine updates depend on it; game content is written
  * to `Fs_DataDir()` and syncs as usual.
  * @details Everywhere but macOS this is the installation itself, and an update
- * replaces files within it. On macOS the installation *is* `Quetoo.app` and an
- * update replaces the whole bundle, so staging inside it would carry the staged
- * payload along when the bundle is renamed aside.
+ * replaces files within it. On macOS the installation *is* the app bundle,
+ * `Quetoo.app` or `Aces.app`, and an update replaces the whole bundle, so staging
+ * inside it would carry the staged payload along when the bundle is renamed aside.
  */
 static void Installer_StagingParent(char *out, size_t len) {
 
@@ -372,14 +373,15 @@ static void Installer_StagingParent(char *out, size_t len) {
 }
 
 /**
- * @brief The directory holding a downloaded update until it is applied.
+ * @brief The directory holding a downloaded update until it is applied, named for the product,
+ * since on macOS every product's bundle stages beside the others in Applications.
  */
 static void Installer_PendingDir(char *out, size_t len) {
 
   char parent[MAX_OS_PATH];
   Installer_StagingParent(parent, sizeof(parent));
 
-  Str_Format(out, (int32_t) len, "%s/.quetoo-pending", parent);
+  Str_Format(out, (int32_t) len, "%s/." PRODUCT "-pending", parent);
 }
 
 /**
@@ -527,11 +529,11 @@ static void Installer_WritePending(const char *pending) {
 
   char root[MAX_OS_PATH];
 #if defined(__APPLE__)
-  Str_Format(root, sizeof(root), "%s/Quetoo.app", pending);
+  Str_Format(root, sizeof(root), "%s/" PRODUCT_SHORT_NAME ".app", pending);
 #elif defined(_WIN32)
   Str_Copy(root, pending, sizeof(root));
 #else
-  Str_Format(root, sizeof(root), "%s/quetoo", pending);
+  Str_Format(root, sizeof(root), "%s/" PRODUCT, pending);
 #endif
 
   char path[MAX_OS_PATH], temp[MAX_OS_PATH];
@@ -941,7 +943,7 @@ static int Installer_Thread(void *unused) {
             } else {
               in->state = INSTALLER_CHECKING_DATA;
               if (!managed) {
-                Com_Warn("Quetoo %s is available, but %s is not writable.\n"
+                Com_Warn(PRODUCT_SHORT_NAME " %s is available, but %s is not writable.\n"
                          "Download it from %s\n", module.release.tag,
                          *parent ? parent : "this installation", QUETOO_RELEASES_PAGE);
               }
@@ -1072,7 +1074,7 @@ static int Installer_Thread(void *unused) {
             in->kbytesDone = 0;
             in->kbytesTotal = 0;
           } else {
-            Com_Print("Skipping the update to Quetoo %s.\n", module.release.tag);
+            Com_Print("Skipping the update to " PRODUCT_SHORT_NAME " %s.\n", module.release.tag);
             in->state = INSTALLER_CHECKING_DATA;
           }
         }
@@ -1121,7 +1123,7 @@ static int Installer_Thread(void *unused) {
 
         if (ok) {
           Installer_WritePending(pending);
-          Com_Print("Quetoo %s staged; it will be applied when you quit.\n", module.release.tag);
+          Com_Print(PRODUCT_SHORT_NAME " %s staged; it will be applied when you quit.\n", module.release.tag);
         } else {
           Installer_RemoveTree(pending);
         }
@@ -1510,7 +1512,7 @@ void Installer_ApplyPending(void) {
 
   if (success) {
     Installer_RemoveTree(pending);
-    Com_Print("Updated to Quetoo %s.\n", version);
+    Com_Print("Updated to " PRODUCT_SHORT_NAME " %s.\n", version);
   } else {
     Com_Warn("Could not apply the staged update; the previous version is intact "
              "and it will be retried on the next exit.\n");

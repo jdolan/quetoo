@@ -814,7 +814,7 @@ int32_t Sv_InstallerFrame(const InstallerStatus *in) {
         Com_Print("Checking for updates\u2026\n");
         break;
       case INSTALLER_BIN_AVAILABLE:
-        Com_Warn("A new version of Quetoo is available.\n"
+        Com_Warn("A new version of " PRODUCT_SHORT_NAME " is available.\n"
                  "Run quetoo-update to install it.\n"
                  "Your server will not be public until you do.\n");
         Cvar_ForceSetInteger("sv_public", 0);
@@ -1015,7 +1015,7 @@ void Sv_Frame(const uint32_t msec) {
 static void Sv_InitLocal(void) {
 
   sv_enforceTime = Cvar_Add("sv_enforceTime", va("%d", CMD_MSEC_MAX_DRIFT_ERRORS), 0, "Prevents the most blatant form of speed cheating, disable at your own risk.");
-  sv_hostname = Cvar_Add("sv_hostname", "Quetoo", CVAR_SERVER_INFO | CVAR_ARCHIVE, "The server hostname, visible in the server browser.");
+  sv_hostname = Cvar_Add("sv_hostname", PRODUCT_SHORT_NAME, CVAR_SERVER_INFO | CVAR_ARCHIVE, "The server hostname, visible in the server browser.");
   sv_map = Cvar_Add("sv_map", "", CVAR_SERVER_INFO | CVAR_NO_SET, "The name of the current map.");
   sv_mapList = Cvar_Add("sv_mapList", "maps.lst", 0, "The map list filename.");
   sv_mapListShuffle = Cvar_Add("sv_mapListShuffle", "0", 0, "Enables map shuffling.");

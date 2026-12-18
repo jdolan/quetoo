@@ -239,7 +239,9 @@ def link_type(nodes, a, b):
 
 def cmd_run(args):
     tree = Path(args.tree).resolve() if args.tree else ROOT
-    dedicated = tree / 'src/main/quetoo-dedicated'
+    # the dedicated server is named for the product that the tree was configured for
+    dedicated = next((p for p in (tree / 'src/main/quetoo-dedicated', tree / 'src/main/aces-dedicated')
+                      if p.exists()), tree / 'src/main/quetoo-dedicated')
     game = tree / f'src/game/{args.module}/.libs/game.so'
     cgame = tree / f'src/cgame/{args.module}/.libs/cgame.so'
     info = tree / f'src/game/{args.module}/game.lst'

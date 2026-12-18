@@ -151,19 +151,22 @@ const char *Sys_Username(void) {
 }
 
 /**
- * @brief Returns the current user's Quetoo directory.
+ * @brief Returns the current user's directory for the product, its save folder.
  *
  * @details Uses `SDL_GetPrefPath`, which yields a platform-conventional
- * per-user, per-app directory:
+ * per-user, per-app directory, named for the product (`PRODUCT_SHORT_NAME`):
  *   - Windows: `%APPDATA%\WickedOldGames\Quetoo`
  *   - macOS:   `~/Library/Application Support/WickedOldGames/Quetoo`
  *   - Linux:   `$XDG_DATA_HOME/WickedOldGames/Quetoo` (or `~/.local/share/WickedOldGames/Quetoo`)
+ *
+ * Aces, built as itself, has `WickedOldGames/Aces`, apart from the `WickedOldGames/Quetoo/aces`
+ * that it has as a mod of Quetoo.
  */
 const char *Sys_UserDir(void) {
   static char userDir[MAX_OS_PATH];
 
   if (*userDir == '\0') {
-    char *pref = SDL_GetPrefPath("WickedOldGames", "Quetoo");
+    char *pref = SDL_GetPrefPath("WickedOldGames", PRODUCT_SHORT_NAME);
     if (pref == NULL) {
       Com_Error(ERROR_FATAL, "SDL_GetPrefPath failed: %s\n", SDL_GetError());
     }
@@ -380,9 +383,9 @@ void Sys_InstallDesktopEntry(void) {
 
   char iconPath[MAX_OS_PATH];
   Str_Format(iconPath, sizeof(iconPath),
-    "%s/share/icons/hicolor/256x256/apps/quetoo.png", prefix);
+    "%s/share/icons/hicolor/256x256/apps/" PRODUCT ".png", prefix);
 
-  // Destination: ~/.local/share/applications/quetoo.desktop
+  // Destination: ~/.local/share/applications/<product>.desktop
   char desktopDest[MAX_OS_PATH];
   {
     const char *xdg = getenv("XDG_DATA_HOME");
@@ -392,7 +395,7 @@ void Sys_InstallDesktopEntry(void) {
     } else {
       Str_Format(dataHome, sizeof(dataHome), "%s/.local/share", getenv("HOME") ? getenv("HOME") : "");
     }
-    Str_Format(desktopDest, sizeof(desktopDest), "%s/applications/quetoo.desktop", dataHome);
+    Str_Format(desktopDest, sizeof(desktopDest), "%s/applications/" PRODUCT ".desktop", dataHome);
   }
 
   // Skip writing if Exec= already points at this binary (no change needed).
@@ -422,14 +425,14 @@ void Sys_InstallDesktopEntry(void) {
   char *content = NULL;
   SDL_asprintf(&content,
     "[Desktop Entry]\n"
-    "Name=Quetoo\n"
-    "Comment=Free, open-source arena first-person shooter\n"
+    "Name=" PRODUCT_NAME "\n"
+    "Comment=" PRODUCT_DESCRIPTION "\n"
     "Exec=%s %%U\n"
     "Icon=%s\n"
     "Terminal=false\n"
     "Type=Application\n"
     "Categories=Game;ActionGame;\n"
-    "MimeType=x-scheme-handler/quetoo;\n"
+    "MimeType=x-scheme-handler/" PRODUCT ";\n"
     "StartupNotify=true\n",
     exe, iconPath);
 
@@ -443,7 +446,7 @@ void Sys_InstallDesktopEntry(void) {
 
   free(content);
 
-  // Register quetoo:// URI scheme handler for this user session.
+  // Register the product's URI scheme handler, e.g. quetoo://, for this user session.
   const char *args[] = { "update-desktop-database", dir, NULL };
 
   const SDL_PropertiesID props = SDL_CreateProperties();
@@ -473,7 +476,7 @@ void Sys_InstallDesktopEntry(void) {
  */
 void Sys_InstallLocalBin(void) {
 
-  static const char *names[] = { "quetoo", "quemap", "quetoo-dedicated", NULL };
+  static const char *names[] = { PRODUCT, "quemap", PRODUCT "-dedicated", NULL };
 
   const char *exe = Sys_ExecutablePath();
   if (!exe || Str_CompareN(exe, "/usr/", 5) == 0) {
@@ -753,7 +756,7 @@ void Sys_Raise(const char *msg) {
 
   char *bt = Sys_Backtrace(0, UINT32_MAX);
   char *crash = NULL;
-  SDL_asprintf(&crash, "Quetoo %s %s — %s\n\nError: %s\n\nBacktrace:\n%s\n",
+  SDL_asprintf(&crash, PRODUCT_SHORT_NAME " %s %s — %s\n\nError: %s\n\nBacktrace:\n%s\n",
                VERSION, BUILD, timestamp, msg, bt ? bt : "");
   free(bt);
 
@@ -781,7 +784,7 @@ void Sys_Raise(const char *msg) {
 
     // Build a pre-filled GitHub new-issue URL
     char *issueBody = NULL;
-    SDL_asprintf(&issueBody, "**Quetoo %s %s crash report**\n\n**Error:** %s\n\n**Backtrace:**\n``\n%s\n``\n",
+    SDL_asprintf(&issueBody, "**" PRODUCT_SHORT_NAME " %s %s crash report**\n\n**Error:** %s\n\n**Backtrace:**\n``\n%s\n``\n",
                  VERSION, BUILD, msg, crash);
 
     char *encodedBody = Sys_UrlEncode(issueBody);

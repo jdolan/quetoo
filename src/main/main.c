@@ -452,7 +452,7 @@ static void Main_Init(void) {
   const char *game = Com_CommandLineGame();
 
   if (!Com_SetGame(game, Sys_LibraryDir(game, "cgame"))) {
-    Com_SetGame(DEFAULT_GAME, Sys_LibraryDir(DEFAULT_GAME, "cgame"));
+    Com_SetGame(PRODUCT_GAME, Sys_LibraryDir(PRODUCT_GAME, "cgame"));
   }
 
   Thread_Init(threads->integer);
@@ -463,7 +463,7 @@ static void Main_Init(void) {
   Cmd_SetAutocomplete(gameCmd, Main_Game_Autocomplete_f);
   Cmd_Add("memStats", Main_MemStats_f, CMD_SYSTEM, "Print memory stats.");
   Cmd_Add("debug", Main_Debug_f, CMD_SYSTEM, "Control debugging output.");
-  Cmd_Add("quit", Main_Quit_f, CMD_SYSTEM, "Quit Quetoo.");
+  Cmd_Add("quit", Main_Quit_f, CMD_SYSTEM, "Quit " PRODUCT_SHORT_NAME ".");
   Cmd_Add("timeScaleUp", Main_TimeScaleUp_f, CMD_SYSTEM, "Double the time scale, up to 8.");
   Cmd_Add("timeScaleDown", Main_TimeScaleDown_f, CMD_SYSTEM, "Halve the time scale, down to 0.25.");
 
@@ -473,7 +473,7 @@ static void Main_Init(void) {
 
   Cl_Init();
 
-  Com_Print("Quetoo %s initialized", version->string);
+  Com_Print(PRODUCT_SHORT_NAME " %s initialized", version->string);
 
   // reset debug value since Cbuf may change it from Com's "all" init
   Com_SetDebug("0");
@@ -576,7 +576,7 @@ int32_t main(int32_t argc, char *argv[]) {
   static uint32_t oldTime;
   uint32_t msec;
 
-  printf("Quetoo %s %s\n", VERSION, BUILD);
+  printf(PRODUCT_SHORT_NAME " %s %s\n", VERSION, BUILD);
 
   const int sdlLinked = SDL_GetVersion();
   printf("SDL %d.%d.%d (compiled %d.%d.%d)\n",
@@ -608,21 +608,21 @@ int32_t main(int32_t argc, char *argv[]) {
 
 #if defined(_WIN32)
   {
-    // Register quetoo:// URI scheme in HKCU so no elevation is needed.
+    // Register the product's URI scheme, e.g. quetoo://, in HKCU so no elevation is needed.
     char exePath[MAX_PATH];
     GetModuleFileName(NULL, exePath, sizeof(exePath));
 
     HKEY key;
-    if (RegCreateKeyEx(HKEY_CURRENT_USER, "Software\\Classes\\quetoo", 0, NULL,
+    if (RegCreateKeyEx(HKEY_CURRENT_USER, "Software\\Classes\\" PRODUCT, 0, NULL,
                        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &key, NULL) == ERROR_SUCCESS) {
-      const char *urlProto = "URL:Quetoo Protocol";
+      const char *urlProto = "URL:" PRODUCT_SHORT_NAME " Protocol";
       RegSetValueEx(key, NULL, 0, REG_SZ, (const BYTE *) urlProto, (DWORD) Str_Length(urlProto) + 1);
       RegSetValueEx(key, "URL Protocol", 0, REG_SZ, (const BYTE *) "", 1);
       RegCloseKey(key);
     }
 
     HKEY cmdKey;
-    if (RegCreateKeyEx(HKEY_CURRENT_USER, "Software\\Classes\\quetoo\\shell\\open\\command", 0, NULL,
+    if (RegCreateKeyEx(HKEY_CURRENT_USER, "Software\\Classes\\" PRODUCT "\\shell\\open\\command", 0, NULL,
                        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &cmdKey, NULL) == ERROR_SUCCESS) {
       char cmd[MAX_PATH + 8];
       Str_Format(cmd, sizeof(cmd), "\"%s\" \"%%1\"", exePath);
@@ -632,10 +632,10 @@ int32_t main(int32_t argc, char *argv[]) {
   }
 #endif
 
-  // Handle quetoo:// URI scheme launch (Linux / Windows pass the URL as argv).
+  // Handle a launch by the product's URI scheme (Linux / Windows pass the URL as argv).
   for (int32_t i = 1; i < argc; i++) {
-    if (!Str_CompareN(argv[i], "quetoo://", 9)) {
-      Cbuf_AddText(va("connect %s\n", argv[i] + Str_Length("quetoo://")));
+    if (!Str_CompareN(argv[i], PRODUCT_URL_SCHEME, Str_Length(PRODUCT_URL_SCHEME))) {
+      Cbuf_AddText(va("connect %s\n", argv[i] + Str_Length(PRODUCT_URL_SCHEME)));
       break;
     }
   }

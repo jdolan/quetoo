@@ -206,8 +206,9 @@ Changing these breaks something this repository cannot see.
   config is written, every bind and archived cvar but `guid` goes back to its default, and the
   incoming config runs through `Cbuf_ExecuteText`, ahead of the commands queued after `game` and of
   the new game's `autoexec.cfg`. A changed renderer or sound cvar queues `r_restart` or `s_restart`.
-  A product's first config is a copy of `quetoo.cfg` (`DEFAULT_PRODUCT`). Every config lives in the
-  default game's write directory, `<user dir>/default/` or the `-w` directory.
+  A product's first config is a copy of the built product's (`DEFAULT_PRODUCT`): `quetoo.cfg` in a
+  Quetoo build, so Aces as a mod starts from it, and none in an Aces build. Every config lives in
+  the default game's write directory, `<user dir>/default/` or the `-w` directory.
 - A config can set a cvar before the owning subsystem registers it. `Cvar_Set_` creates it through
   `Cvar_Add`, and the owner's `Cvar_Add` adopts it. A name that differs from the registered name by
   more than case makes a separate cvar, which nothing reads.
@@ -234,6 +235,17 @@ autoreconf -i
 make -j8
 make check                       # 22 Check suites under src/tests
 ```
+
+`--with-product` picks what is built: Quetoo (the default), or `aces`, which builds Aces: Wind in
+the Wires as itself (#1226). Each product has its default `--with-games`: every module, or `aces`.
+The product sets the executables (`aces`,
+`aces-dedicated`), the window title and icon, the save folder (`WickedOldGames/Aces`), the app
+bundle and the game it starts in, `PRODUCT_GAME`.
+
+- `DEFAULT_GAME` stays `default` in every product: it is the base directory that every game falls
+  back to, which holds the engine's shaders and menus. Aces needs it as much as Quetoo does.
+- configure.ac's product table is the one place a product is spelled, but for the MSVC build, which
+  has no configure and spells it again in `Quetoo.vs15/src/config.h`.
 
 Quetoo also ships Xcode (`Quetoo.xcodeproj`) and MSVC (`Quetoo.vs15/`) projects.
 

@@ -44,11 +44,12 @@ static Data *R_ResourceProvider(const char *name) {
 }
 
 /**
- * @brief Sets the application window icon.
+ * @brief Sets the application window icon, the product's, from its game data: `icons/quetoo` or
+ * `icons/aces`. Without one, the window keeps the platform's, which on macOS is the bundle's.
  */
 static void R_SetWindowIcon(void) {
 
-  SDL_Surface *surf = Img_LoadSurface("icons/quetoo");
+  SDL_Surface *surf = Img_LoadSurface("icons/" PRODUCT);
 
   if (!surf) {
     return;
@@ -121,7 +122,7 @@ void R_InitContext(void) {
       break;
   }
 
-  if ((renderContext.window = SDL_CreateWindow(PACKAGE_STRING, w, h, windowFlags)) == NULL) {
+  if ((renderContext.window = SDL_CreateWindow(PRODUCT_NAME, w, h, windowFlags)) == NULL) {
     Com_Error(ERROR_FATAL, "Failed to create window: %s\n", SDL_GetError());
   }
 

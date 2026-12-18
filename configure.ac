@@ -216,17 +216,90 @@ AC_CHECK_HEADER(execinfo.h,
 	),
 )
 
+dnl ----------------------------
+dnl Check which product to build
+dnl ----------------------------
+dnl The product is what the player installs and runs: its name, window title,
+dnl icon, executables, app bundle, save folder, the game it starts in, and the
+dnl game modules it builds by default. Every product is built from the same
+dnl engine; only this identity differs. The MSVC build has no configure, and
+dnl spells the same identity in Quetoo.vs15/src/config.h.
+
+AC_MSG_CHECKING(which product to build)
+
+PRODUCT="quetoo"
+
+AC_ARG_WITH(product,
+	AS_HELP_STRING([--with-product=quetoo|aces],
+		[build the named product (default: quetoo)]
+	)
+)
+
+if test "x${with_product}" != x; then
+	PRODUCT="${with_product}"
+fi
+
+case "$PRODUCT" in
+	quetoo)
+		PRODUCT_NAME="Quetoo"
+		PRODUCT_SHORT_NAME="Quetoo"
+		PRODUCT_DESCRIPTION="Free, open-source arena first-person shooter"
+		PRODUCT_BUNDLE_ID="org.quetoo.quetoo"
+		PRODUCT_GAME="default"
+		PRODUCT_GAMES="aces ctf default lithium race"
+		;;
+	aces)
+		PRODUCT_NAME="Aces: Wind in the Wires"
+		PRODUCT_SHORT_NAME="Aces"
+		PRODUCT_DESCRIPTION="Free, open-source First World War air combat"
+		PRODUCT_BUNDLE_ID="org.quetoo.aces"
+		PRODUCT_GAME="aces"
+		PRODUCT_GAMES="aces"
+		;;
+	*)
+		AC_MSG_ERROR([Unknown product $PRODUCT: expected quetoo or aces])
+		;;
+esac
+
+AC_MSG_RESULT($PRODUCT_NAME)
+
+AC_DEFINE_UNQUOTED(PRODUCT, "${PRODUCT}",
+	[The product in file names: its executable, config, log, icon and URL scheme]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_NAME, "${PRODUCT_NAME}",
+	[The product's full name, which its window bears]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_SHORT_NAME, "${PRODUCT_SHORT_NAME}",
+	[The product's short name: its app bundle, its save folder, and its version string]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_DESCRIPTION, "${PRODUCT_DESCRIPTION}",
+	[The product in one line, for the desktop entry]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_GAME, "${PRODUCT_GAME}",
+	[The game that the product starts in, unless +game names another]
+)
+
+AC_SUBST(PRODUCT)
+AC_SUBST(PRODUCT_NAME)
+AC_SUBST(PRODUCT_SHORT_NAME)
+AC_SUBST(PRODUCT_DESCRIPTION)
+AC_SUBST(PRODUCT_BUNDLE_ID)
+AC_SUBST(PRODUCT_GAME)
+
+AM_CONDITIONAL([PRODUCT_ACES], [test "x$PRODUCT" = "xaces"])
+
 dnl ---------------------------------
 dnl Check which game modules to build
 dnl ---------------------------------
+dnl The product's own games by default.
 
 AC_MSG_CHECKING(which game modules to build)
 
-GAME_MODULES="aces ctf default lithium race"
+GAME_MODULES="${PRODUCT_GAMES}"
 
 AC_ARG_WITH(games,
 	AS_HELP_STRING([--with-games='default ...'],
-		[build specified game modules]
+		[build specified game modules (default: the product's)]
 	)
 )
 
@@ -236,6 +309,14 @@ fi
 
 AC_SUBST(GAME_MODULES)
 AC_MSG_RESULT($GAME_MODULES)
+
+case " $GAME_MODULES " in
+	*" $PRODUCT_GAME "*)
+		;;
+	*)
+		AC_MSG_WARN([$PRODUCT_NAME starts in $PRODUCT_GAME, which is not among the game modules])
+		;;
+esac
 
 dnl ---------------------------------
 dnl Check whether to build unit tests
@@ -392,6 +473,8 @@ dnl -----------------------------------------------------------
 
 AC_CONFIG_FILES([
 	Makefile
+	product.mk
+	apple/Info.plist
 	deps/Makefile
 	deps/discord-rpc/Makefile
 	deps/discord-rpc/include/Makefile
@@ -438,6 +521,7 @@ AC_MSG_RESULT([
 Automatic configuration OK.
 
   Configuration summary:
+    Product: ........... $PRODUCT_NAME ($PRODUCT)
     Version: ........... $VERSION
     Build number: ...... $BUILD_NUMBER
     Build: ............. $BUILD
@@ -454,5 +538,5 @@ Automatic configuration OK.
     Libraries: ......... $PKGLIBDIR
     Data: .............. $PKGDATADIR
 
-Type 'make' to build Quetoo. Type 'make install' to install it.
+Type 'make' to build $PRODUCT_SHORT_NAME. Type 'make install' to install it.
 ])

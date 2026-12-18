@@ -76,6 +76,22 @@
 /* Define to the version of this package. */
 #define PACKAGE_VERSION "-1"
 
+/* The product, as configure.ac's --with-product spells it: Quetoo, unless the
+ * configuration defines PRODUCT_ACES, which an Aces configuration would. */
+#if defined(PRODUCT_ACES)
+  #define PRODUCT "aces"
+  #define PRODUCT_NAME "Aces: Wind in the Wires"
+  #define PRODUCT_SHORT_NAME "Aces"
+  #define PRODUCT_DESCRIPTION "Free, open-source First World War air combat"
+  #define PRODUCT_GAME "aces"
+#else
+  #define PRODUCT "quetoo"
+  #define PRODUCT_NAME "Quetoo"
+  #define PRODUCT_SHORT_NAME "Quetoo"
+  #define PRODUCT_DESCRIPTION "Free, open-source arena first-person shooter"
+  #define PRODUCT_GAME "default"
+#endif
+
 /* Define to path containing the game data.
  */
 #define PKGDATADIR "/share"

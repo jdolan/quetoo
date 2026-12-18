@@ -38,15 +38,24 @@
 #include "thread.h"
 
 /**
- * @brief The default game / cgame module name.
+ * @brief The default game / cgame module name: the base directory that every game falls back to,
+ * whose modules stand in for a game's missing ones, and whose write directory holds the configs.
+ * @remarks This is not the game that the product starts in, which is `PRODUCT_GAME`.
  */
 #define DEFAULT_GAME "default"
 
 /**
- * @brief The product of the default game, and of a client game that names none. Each product keeps
- * a config of its own, named for it, and one that has none yet starts from this product's.
+ * @brief The product that this build is, `PRODUCT` (configure's `--with-product`), which is also the
+ * product of a client game that names none. Each product keeps a config of its own, named for it, and
+ * one that has none yet starts from this product's. So Aces, built as itself, never takes Quetoo's.
  */
-#define DEFAULT_PRODUCT "quetoo"
+#define DEFAULT_PRODUCT PRODUCT
+
+/**
+ * @brief The URL scheme that opens the product to join the server that follows it, e.g.
+ * `quetoo://host:port`. Each product has its own, so that a link opens the product it is for.
+ */
+#define PRODUCT_URL_SCHEME PRODUCT "://"
 
 /**
  * @brief The menu music of the default product, and of a client game that names none: a track below
@@ -121,7 +130,8 @@ const char *Com_Game(void);
 
 /**
  * @return The game named on the command line: by `+game <name>`, or by `+set game <name>`, as it
- * was named while the game was a variable, which servers' scripts still do. Else `DEFAULT_GAME`.
+ * was named while the game was a variable, which servers' scripts still do. Else the game that the
+ * product starts in, `PRODUCT_GAME`.
  */
 const char *Com_CommandLineGame(void);
 const char *Com_Cgame(void);
