@@ -865,6 +865,11 @@ typedef struct {
   char name[32];
 
   /**
+   * @brief The scenario whose entities overlay the map's, by its name, or empty for none.
+   */
+  char scenario[32];
+
+  /**
    * @brief The gameplay mode name.
    */
   char gameplay[32];

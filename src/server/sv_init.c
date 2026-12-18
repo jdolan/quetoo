@@ -280,6 +280,7 @@ static void Sv_LoadMedia(const char *name, const Entity *mapListEntry, ServerSta
 
   if (state == SV_ACTIVE_DEMO) { // loading a demo
     Cvar_ForceSetString(sv_map->name, "");
+    Cvar_ForceSetString(sv_scenario->name, "");
 
     svs.spawnCount = 0;
 
@@ -305,6 +306,9 @@ static void Sv_LoadMedia(const char *name, const Entity *mapListEntry, ServerSta
     // downloads a scenario it does not have, but would otherwise overlay a stale one unawares
     Str_Copy(sv.configStrings[CS_SCENARIO], Cm_Bsp()->scenario, MAX_STRING_CHARS);
     Str_Copy(sv.configStrings[CS_SCENARIO_HASH], Cm_Bsp()->scenarioHash, MAX_STRING_CHARS);
+
+    // and to the server browser, beside the map, in the status that each server answers itself
+    Cvar_ForceSetString(sv_scenario->name, Cm_Bsp()->scenario);
 
     // advertise the bsp we actually loaded, so that a client can prove it loaded
     // the same one. Hashing the file rather than trusting our own manifest: a

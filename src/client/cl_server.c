@@ -314,6 +314,7 @@ void Cl_ParseServerInfo(void) {
 
   char hostname[sizeof(server->hostname)];
   char name[sizeof(server->name)];
+  char scenario[sizeof(server->scenario)];
   char gameplay[sizeof(server->gameplay)];
   char movement[sizeof(server->movement)];
   char guid[sizeof(server->guid)];
@@ -321,6 +322,7 @@ void Cl_ParseServerInfo(void) {
 
   InfoString_Get(string, "sv_hostname", hostname, sizeof(hostname));
   InfoString_Get(string, "sv_map", name, sizeof(name));
+  InfoString_Get(string, "sv_scenario", scenario, sizeof(scenario));
   InfoString_Get(string, "sv_guid", guid, sizeof(guid));
   InfoString_Get(string, "gameName", game, sizeof(game));
 
@@ -369,6 +371,7 @@ void Cl_ParseServerInfo(void) {
   if (hostname[0] && name[0]) {
     Str_Copy(server->hostname, hostname, sizeof(server->hostname));
     Str_Copy(server->name, name, sizeof(server->name));
+    Str_Copy(server->scenario, scenario, sizeof(server->scenario));
     Str_Copy(server->guid, guid, sizeof(server->guid));
     Str_Copy(server->gameplay, gameplay, sizeof(server->gameplay));
     Str_Copy(server->movement, movement, sizeof(server->movement));

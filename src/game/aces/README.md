@@ -302,6 +302,8 @@ game and the renderer all read the same entities: the aerodromes, the balloons a
 the worldspawn's sky and fog as much as its wind. The server announces the file's hash too, in
 `CS_SCENARIO_HASH`, as it does the map's in `CS_BSP_HASH`: a client whose copy differs, a stale one,
 is dropped with an error that names the file, rather than fly another scenario than the server's.
+The server browser shows the scenario beside the map, as `cappy (summer-1916)`: each server reports
+it in `sv_scenario`, in the status it answers the browser with, as it reports its map in `sv_map`.
 
 The overlay is applied entity by entity, in the file's order:
 

@@ -44,6 +44,7 @@ Cvar *sv_master;
 Cvar *sv_paused;
 Cvar *sv_practice;
 Cvar *sv_public;
+Cvar *sv_scenario;
 Cvar *sv_statsUrl;
 Cvar *sv_timeout;
 
@@ -1025,6 +1026,7 @@ static void Sv_InitLocal(void) {
   sv_paused = Cvar_Add("sv_paused", "0", 0, "Set to 1 to pause a practice game.");
   sv_practice = Cvar_Add("sv_practice", "0", CVAR_LATCH, "Set to 1 to run a practice game, which only the local client may join.");
   sv_public = Cvar_Add("sv_public", "0", CVAR_SERVER_INFO, "Set to 1 to to advertise this server via the master server.");
+  sv_scenario = Cvar_Add("sv_scenario", "", CVAR_SERVER_INFO | CVAR_NO_SET, "The name of the current map's scenario, or empty for none.");
   sv_statsUrl = Cvar_Add("sv_statsUrl", "https://giblets.quetoo.org", CVAR_ARCHIVE, "URL to POST per-match stats to. Requires sv_public 1. Set to 0 to disable.");
   char uuid[37];
   Com_Uuid(uuid, sizeof(uuid));

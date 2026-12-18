@@ -146,6 +146,18 @@ static const char *sourceLabel(const ClientServerInfo *server) {
   return unsetValue;
 }
 
+/**
+ * @return The server's map, and the scenario whose entities overlay it, if it plays one.
+ */
+static const char *mapAndScenario(const ClientServerInfo *server) {
+
+  if (*server->scenario) {
+    return va("%s (%s)", server->name, server->scenario);
+  }
+
+  return server->name;
+}
+
 #pragma mark - Details pane
 
 /**
@@ -197,7 +209,7 @@ static void refreshDetails(JoinServerViewController *self) {
   setLabelText(self->addressLabel, addressLabel(&server->addr));
 
   setLabelText(self->sourceLabel, sourceLabel(server));
-  setLabelText(self->mapLabel, *server->name ? server->name : unsetValue);
+  setLabelText(self->mapLabel, *server->name ? mapAndScenario(server) : unsetValue);
   setLabelText(self->gameplayLabel, *server->gameplay ? server->gameplay : unsetValue);
   setLabelText(self->movementLabel, *server->movement ? server->movement : unsetValue);
   setLabelText(self->playersLabel, va("%d / %d", server->clients, server->maxClients));
@@ -477,7 +489,7 @@ static TableCellView *cellForColumnAndRow(const TableView *tableView, const Tabl
   } else if (Str_Compare(column->identifier, columnGame) == 0) {
     $(cell->text, setText, server->game[0] ? server->game : unsetValue);
   } else if (Str_Compare(column->identifier, columnMap) == 0) {
-    $(cell->text, setText, server->name);
+    $(cell->text, setText, mapAndScenario(server));
   } else if (Str_Compare(column->identifier, columnPlayers) == 0) {
     $(cell->text, setText, va("%d / %d", server->clients, server->maxClients));
   } else if (Str_Compare(column->identifier, columnPing) == 0) {
@@ -697,7 +709,7 @@ static Order comparator(const ident a, const ident b) {
     } else if (Str_Compare(sortColumn->identifier, columnGame) == 0) {
       cmp = Str_Compare(s0->game, s1->game);
     } else if (Str_Compare(sortColumn->identifier, columnMap) == 0) {
-      cmp = Str_Compare(s0->name, s1->name);
+      cmp = Str_Compare(s0->name, s1->name) ?: Str_Compare(s0->scenario, s1->scenario);
     } else if (Str_Compare(sortColumn->identifier, columnPlayers) == 0) {
       cmp = s0->clients - s1->clients;
     } else if (Str_Compare(sortColumn->identifier, columnPing) == 0) {
