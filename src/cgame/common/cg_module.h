@@ -375,6 +375,16 @@ typedef void (*CGameLoadDecalsHook)(RenderAtlas *atlas);
 
 extern CGameLoadDecalsHook Cg_LoadDecals;
 
+/**
+ * @brief Whether the Player tab offers a player model.
+ * @param model The model's name, a directory under `players/`.
+ * @details The default offers every model the game's search path resolves, including those that
+ * `default` supplies beneath every game; a game that wants only its own says so.
+ */
+typedef bool (*CGameOffersPlayerModelHook)(const char *model);
+
+extern CGameOffersPlayerModelHook Cg_OffersPlayerModel;
+
 typedef struct MainViewController MainViewController;
 
 /**

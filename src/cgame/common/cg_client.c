@@ -50,6 +50,15 @@ static Box3 Cg_ClientBounds_Common(const RenderModel *model) {
 CGameClientBoundsHook Cg_ClientBounds = Cg_ClientBounds_Common;
 
 /**
+ * @brief The tail of `Cg_OffersPlayerModel`: every model there is.
+ */
+static bool Cg_OffersPlayerModel_Common(const char *model) {
+  return true;
+}
+
+CGameOffersPlayerModelHook Cg_OffersPlayerModel = Cg_OffersPlayerModel_Common;
+
+/**
  * @brief Trims leading and trailing whitespace in place.
  */
 static char *Cg_StripWhitespace(char *str) {

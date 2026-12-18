@@ -255,6 +255,7 @@ void Cl_InitCgame(void) {
   import.FreeFile = Fs_Free;
   import.EnumerateFiles = Fs_Enumerate;
   import.Game = Com_Game;
+  import.RealDir = Fs_RealDir;
   import.EnumerateGames = Com_EnumerateGames;
 
   import.AddCvar = Cvar_Add;

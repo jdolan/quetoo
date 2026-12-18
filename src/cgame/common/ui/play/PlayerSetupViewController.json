@@ -138,6 +138,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "combat",
                   "label": {
                     "text": {
                       "text": "Combat"

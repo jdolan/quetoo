@@ -309,6 +309,12 @@ typedef struct {
   const char *(*Game)(void);
 
   /**
+   * @return The real directory or archive that the given file resolves in, or `NULL`. A file that
+   * a game provides is in that game's directory; one that it inherits from `default` is in that.
+   */
+  const char *(*RealDir)(const char *filename);
+
+  /**
    * @brief Calls `enumerator` once for each installed game, with its name and the absolute
    * directory that holds its `game.lst`. A directory with no `game.lst` is not a game.
    * @param enumerator The enumerator function.

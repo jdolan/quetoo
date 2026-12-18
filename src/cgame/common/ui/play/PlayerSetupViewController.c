@@ -165,7 +165,7 @@ static void enumerateModels(const char *path, void *data) {
     int32_t count = 0;
     cgi.EnumerateFiles(va("%s/*.skin", path), countFiles, &count);
 
-    if (count > 0) {
+    if (count > 0 && Cg_OffersPlayerModel(title)) {
       const Array *options = (Array *) this->modelSelect->options;
       bool exists = false;
       for (size_t i = 0; i < options->count; i++) {
@@ -355,8 +355,13 @@ static void loadView(ViewController *self) {
   $($(self->view, descendantWithIdentifier, "appearance"), setVisibility, ViewVisibilityHidden);
   $(((View *) this->hand)->superview, setVisibility, ViewVisibilityHidden);
 
+  // which leaves the one row in a box that is not about combat: it is the flares they fire, and the
+  // row's own label says what of them it picks
+  const Box *combat = (Box *) $(self->view, descendantWithIdentifier, "combat");
+  $(combat->label->text, setText, "Flares");
+
   const Input *effects = (Input *) ((View *) this->effectsColorPicker)->superview;
-  $(effects->label->text, setText, "Flare");
+  $(effects->label->text, setText, "Color");
 #endif
 }
 

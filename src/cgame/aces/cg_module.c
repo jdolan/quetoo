@@ -468,6 +468,41 @@ static Box3 Cg_ClientBounds_Aces(const RenderModel *model) {
 }
 
 /**
+ * @brief Whether the last component of `dir`, or of its parent (an archive in the game's
+ * directory), names the game.
+ */
+static bool Cg_IsGameDir(const char *dir, const char *game) {
+
+  char path[MAX_OS_PATH];
+  Str_Copy(path, dir, sizeof(path));
+
+  for (int32_t i = 0; i < 2; i++) {
+    char *slash = strrchr(path, '/');
+    const char *name = slash ? slash + 1 : path;
+    if (!Str_Compare(name, game)) {
+      return true;
+    }
+    if (!slash) {
+      break;
+    }
+    *slash = '\0';
+  }
+
+  return false;
+}
+
+/**
+ * @brief The Player tab offers the pilots aces ships, not the marines `default` supplies beneath
+ * it: those whose files resolve in aces's own directory.
+ */
+static bool Cg_OffersPlayerModel_Aces(const char *model) {
+
+  const char *dir = cgi.RealDir(va("players/%s", model));
+
+  return dir && Cg_IsGameDir(dir, cgi.Game());
+}
+
+/**
  * @brief Aces plays none of Quetoo's weapon, ambient or effect sounds.
  */
 static void Cg_LoadSounds_Aces(void) {
@@ -692,6 +727,7 @@ void Cg_Module_Init(void) {
     Cg_InstallView();
 
     Cg_ClientBounds = Cg_ClientBounds_Aces;
+    Cg_OffersPlayerModel = Cg_OffersPlayerModel_Aces;
     Cg_LoadSounds = Cg_LoadSounds_Aces;
     Cg_LoadSprites = Cg_LoadSprites_Aces;
     Cg_LoadDecals = Cg_LoadDecals_Aces;
