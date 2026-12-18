@@ -385,6 +385,102 @@ static inline float Sound_Attenuation(float distance, float reference, float max
 }
 
 /**
+ * @brief What an ambient sound, a `misc_sound` that plays continuously, asks of the world to be heard: the
+ * keys of the entity that say so. Heights and distances are in world units.
+ */
+typedef struct {
+
+  /**
+   * @brief Its `volume`, from 0 to 1.
+   */
+  float volume;
+
+  /**
+   * @brief Its `ceiling`: the height above the ground at which it has faded out to nothing, heard in full
+   * on the ground. 0 for no limit.
+   */
+  float ceiling;
+
+  /**
+   * @brief Its `radius`: the distance at which it is silent, heard in full within a quarter of it. 0 for
+   * no limit.
+   */
+  float radius;
+
+  /**
+   * @brief Its `sun` window: the lowest and the highest elevation of the sun, in degrees, in which it plays,
+   * and across how many degrees, its `fade`, it fades in and out at their edges; if it has one.
+   */
+  bool timed;
+  float sunMin, sunMax, fade;
+
+  /**
+   * @brief The share of its volume it keeps in full rain, its `rain`, and in full snow, its `snow`.
+   */
+  float rain, snow;
+} SoundAmbient;
+
+/**
+ * @brief Where the listener is, and the weather, as an ambient sound meets them.
+ */
+typedef struct {
+
+  /**
+   * @brief The sun's elevation, in degrees.
+   */
+  float elevation;
+
+  /**
+   * @brief How hard it rains and snows, from 0 to 1.
+   */
+  float rain, snow;
+
+  /**
+   * @brief The listener's height above the ground, and their distance from the sound.
+   */
+  float height, distance;
+} SoundAmbientListener;
+
+/**
+ * @return The smooth step of `f`, from 0 at `min` to 1 at `max`.
+ */
+static inline float Sound_AmbientStep(float f, float min, float max) {
+  const float s = f <= min ? 0.f : (f >= max ? 1.f : (f - min) / (max - min));
+  return s * s * (3.f - 2.f * s);
+}
+
+/**
+ * @return The share, from 0 to 1, of its own loudness that the ambient sound has for the listener: its
+ * volume, in the window of the sun's elevations it plays in, less the rain and the snow, and fading out
+ * with the listener's height above the ground and their distance from it.
+ */
+static inline float Sound_AmbientGain(const SoundAmbient *sound, const SoundAmbientListener *listener) {
+
+  float gain = sound->volume;
+
+  if (sound->timed) {
+    const float half = sound->fade * .5f;
+    gain *= Sound_AmbientStep(listener->elevation, sound->sunMin - half, sound->sunMin + half);
+    gain *= 1.f - Sound_AmbientStep(listener->elevation, sound->sunMax - half, sound->sunMax + half);
+  }
+
+  const float rain = listener->rain < 0.f ? 0.f : (listener->rain > 1.f ? 1.f : listener->rain);
+  const float snow = listener->snow < 0.f ? 0.f : (listener->snow > 1.f ? 1.f : listener->snow);
+  gain *= 1.f + (sound->rain - 1.f) * rain;
+  gain *= 1.f + (sound->snow - 1.f) * snow;
+
+  if (sound->ceiling > 0.f) {
+    gain *= 1.f - Sound_AmbientStep(listener->height, 0.f, sound->ceiling);
+  }
+
+  if (sound->radius > 0.f) {
+    gain *= 1.f - Sound_AmbientStep(listener->distance, sound->radius * .25f, sound->radius);
+  }
+
+  return gain;
+}
+
+/**
  * @brief The max number of generic stats the server can communicate to a client.
  */
 #define MAX_STATS 32

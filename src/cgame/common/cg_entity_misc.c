@@ -772,7 +772,99 @@ typedef struct {
    * @brief The play sample template.
    */
   SoundPlaySample play;
+
+  /**
+   * @brief What the sound asks of the world to be heard, from its keys, in world units.
+   */
+  SoundAmbient ambient;
+
+  /**
+   * @brief The gain the sound has this frame, which eases toward the gain it should have, and when
+   * it was last eased.
+   */
+  float gain;
+  uint32_t time;
 } CGameMiscSound;
+
+/**
+ * @brief The seconds in which an ambient sound eases to its gain: the sun, the weather and the
+ * pilot's height change slowly, but a climb or a passing cloud must not click.
+ */
+#define CG_AMBIENT_EASE 1.f
+
+/**
+ * @brief The reach, in metres, of the downward trace that finds the ground beneath the eye.
+ */
+#define CG_AMBIENT_REACH 400.f
+
+/**
+ * @brief The height of the eye above the ground, shared by every ambient sound of a frame.
+ */
+static struct {
+  uint32_t time;
+  float height;
+  bool known;
+} eyeGround;
+
+/**
+ * @brief The default of `Cg_AmbientGain`: the sound is not changed.
+ */
+static float Cg_AmbientGain_Common(const struct CGameEntity *self) {
+  return 1.f;
+}
+
+CGameAmbientGainHook Cg_AmbientGain = Cg_AmbientGain_Common;
+
+/**
+ * @return The height of the eye above the ground beneath it, in world units, eased, which is found
+ * once a frame by one trace, for every ambient sound that has a ceiling.
+ */
+static float Cg_AmbientHeight(void) {
+
+  const uint32_t time = cgi.client->unclampedTime;
+  if (time == eyeGround.time && eyeGround.known) {
+    return eyeGround.height;
+  }
+
+  const Vec3 eye = cgi.view->origin;
+  const float reach = CG_AMBIENT_REACH * cgameUnitsPerMetre;
+
+  const CollisionTrace tr = cgi.Trace(eye, Vec3_Fmaf(eye, -reach, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+  const float height = tr.startSolid ? 0.f : tr.fraction * reach;
+
+  if (!eyeGround.known || time < eyeGround.time) {
+    eyeGround.height = height;
+  } else {
+    const float seconds = (time - eyeGround.time) / 1000.f;
+    eyeGround.height += (height - eyeGround.height) * Minf(1.f, seconds / .5f);
+  }
+
+  eyeGround.time = time;
+  eyeGround.known = true;
+
+  return eyeGround.height;
+}
+
+/**
+ * @return The gain, from 0 to 1, that the sound should have this frame: where the sun is, how it
+ * rains and snows, how high above the ground, and how far from the sound, the listener is, and what
+ * the module says of the rest.
+ */
+static float Cg_MiscSoundGain(const CGameEntity *self, const CGameMiscSound *sound) {
+
+  const WeatherPrecipitation *p = Cg_Precipitation();
+
+  const SoundAmbientListener listener = {
+    // with no time of day, it is day
+    .elevation = Cg_Sun()->shines ? Cg_Sun()->elevation : 45.f,
+    .rain = p->rain,
+    .snow = p->snow,
+    .height = sound->ambient.ceiling > 0.f ? Cg_AmbientHeight() : 0.f,
+    .distance = sound->ambient.radius > 0.f ? Vec3_Distance(cgi.view->origin, self->origin) : 0.f
+  };
+
+  return Sound_AmbientGain(&sound->ambient, &listener) * Cg_AmbientGain(self);
+}
 
 /**
  * @brief Initializes a `misc_sound` entity by loading its sample and configuring play parameters.
@@ -797,6 +889,37 @@ static void Cg_misc_sound_Init(CGameEntity *self) {
     sound->play.flags |= S_PLAY_LOOP | S_PLAY_FRAME;
   }
 
+  // a sound with no attenuation is global: it is heard about the listener, wherever they are
+  const Entity *attenuation = cgi.EntityValue(self->def, "attenuation");
+  if ((attenuation->parsed & ENTITY_STRING) && !Str_Compare(attenuation->string, "none")) {
+    sound->play.flags |= S_PLAY_RELATIVE;
+  }
+
+  SoundAmbient *ambient = &sound->ambient;
+
+  const Entity *volume = cgi.EntityValue(self->def, "volume");
+  ambient->volume = (volume->parsed & ENTITY_FLOAT) ? volume->value : 1.f;
+
+  ambient->ceiling = cgi.EntityValue(self->def, "ceiling")->value * cgameUnitsPerMetre;
+  ambient->radius = cgi.EntityValue(self->def, "radius")->value * cgameUnitsPerMetre;
+
+  const Entity *window = cgi.EntityValue(self->def, "sun");
+  if (window->parsed & ENTITY_VEC2) {
+    ambient->sunMin = window->vec2.x;
+    ambient->sunMax = window->vec2.y;
+    ambient->timed = true;
+  }
+
+  const Entity *fade = cgi.EntityValue(self->def, "fade");
+  ambient->fade = (fade->parsed & ENTITY_FLOAT) && fade->value > 0.f ? fade->value : 4.f;
+
+  const Entity *rain = cgi.EntityValue(self->def, "rain");
+  ambient->rain = (rain->parsed & ENTITY_FLOAT) ? rain->value : 1.f;
+
+  const Entity *snow = cgi.EntityValue(self->def, "snow");
+  ambient->snow = (snow->parsed & ENTITY_FLOAT) ? snow->value : 1.f;
+
+  sound->gain = -1.f;
   sound->play.data = sound;
 }
 
@@ -805,11 +928,37 @@ static void Cg_misc_sound_Init(CGameEntity *self) {
  */
 static void Cg_misc_sound_Think(CGameEntity *self) {
 
-  const CGameMiscSound *sound = self->data;
+  CGameMiscSound *sound = self->data;
 
-  if (sound->play.sample) {
-    Cg_AddSample(cgi.stage, &sound->play);
+  if (!sound->play.sample) {
+    return;
   }
+
+  SoundPlaySample play = sound->play;
+
+  if (self->hz == 0.f) {
+    const float target = Cg_MiscSoundGain(self, sound);
+
+    const uint32_t time = cgi.client->unclampedTime;
+    if (sound->gain < 0.f) {
+      sound->gain = target;
+    } else {
+      const float seconds = time > sound->time ? (time - sound->time) / 1000.f : 0.f;
+      sound->gain += (target - sound->gain) * Minf(1.f, seconds / CG_AMBIENT_EASE);
+    }
+    sound->time = time;
+
+    if (sound->gain < .004f) {
+      return;
+    }
+
+    play.gain = sound->gain;
+  } else if (sound->ambient.volume != 1.f) {
+    // a sound emitted again and again is one shot each time, at its volume
+    play.gain = sound->ambient.volume;
+  }
+
+  Cg_AddSample(cgi.stage, &play);
 }
 
 /**

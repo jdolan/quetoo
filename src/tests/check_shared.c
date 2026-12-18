@@ -57,6 +57,67 @@ START_TEST(check_Sound_Attenuation) {
 
 } END_TEST
 
+START_TEST(check_Sound_Ambient) {
+
+  const SoundAmbient bed = {
+    .volume = .5f, .ceiling = 100.f, .timed = true, .sunMin = -4.f, .sunMax = 100.f, .fade = 8.f, .rain = .25f, .snow = .1f
+  };
+  SoundAmbientListener l = { .elevation = 45.f };
+
+  // by day, on the ground, in full
+  ck_assert_float_eq_tol(Sound_AmbientGain(&bed, &l), .5f, 1e-6f);
+
+  // fading out with height: gone by the ceiling, and quiet well before it
+  l.height = 50.f;
+  ck_assert_float_eq_tol(Sound_AmbientGain(&bed, &l), .25f, 1e-6f);
+  l.height = 100.f;
+  ck_assert_float_eq(Sound_AmbientGain(&bed, &l), 0.f);
+  l.height = 400.f;
+  ck_assert_float_eq(Sound_AmbientGain(&bed, &l), 0.f);
+  l.height = 0.f;
+
+  // its window: half at its edge, none below the fade
+  l.elevation = -4.f;
+  ck_assert_float_eq_tol(Sound_AmbientGain(&bed, &l), .25f, 1e-6f);
+  l.elevation = -8.f;
+  ck_assert_float_eq(Sound_AmbientGain(&bed, &l), 0.f);
+  l.elevation = 0.f;
+  ck_assert_float_eq_tol(Sound_AmbientGain(&bed, &l), .5f, 1e-6f);
+  l.elevation = 45.f;
+
+  // the weather: rain quiets it to its share, snow to its own, and the two together
+  l.rain = 1.f;
+  ck_assert_float_eq_tol(Sound_AmbientGain(&bed, &l), .125f, 1e-6f);
+  l.rain = .5f;
+  ck_assert_float_eq_tol(Sound_AmbientGain(&bed, &l), .5f * .625f, 1e-6f);
+  l.rain = 0.f;
+  l.snow = 1.f;
+  ck_assert_float_eq_tol(Sound_AmbientGain(&bed, &l), .05f, 1e-6f);
+
+  // the night is the other window, and no sound with no window is silent at any hour
+  const SoundAmbient night = { .volume = 1.f, .timed = true, .sunMin = -90.f, .sunMax = 0.f, .fade = 8.f, .rain = 1.f, .snow = 1.f };
+  l = (SoundAmbientListener) { .elevation = -30.f };
+  ck_assert_float_eq_tol(Sound_AmbientGain(&night, &l), 1.f, 1e-6f);
+  l.elevation = 0.f;
+  ck_assert_float_eq_tol(Sound_AmbientGain(&night, &l), .5f, 1e-6f);
+  l.elevation = 20.f;
+  ck_assert_float_eq(Sound_AmbientGain(&night, &l), 0.f);
+
+  const SoundAmbient always = { .volume = 1.f, .rain = 1.f, .snow = 1.f };
+  l.elevation = -90.f;
+  ck_assert_float_eq(Sound_AmbientGain(&always, &l), 1.f);
+
+  // a placed sound is heard in full within a quarter of its radius and gone at it
+  const SoundAmbient water = { .volume = .9f, .radius = 450.f, .rain = 1.f, .snow = 1.f };
+  l = (SoundAmbientListener) { .distance = 100.f };
+  ck_assert_float_eq_tol(Sound_AmbientGain(&water, &l), .9f, 1e-6f);
+  l.distance = 450.f;
+  ck_assert_float_eq(Sound_AmbientGain(&water, &l), 0.f);
+  l.distance = 281.25f;
+  ck_assert_float_eq_tol(Sound_AmbientGain(&water, &l), .45f, 1e-5f);
+
+} END_TEST
+
 START_TEST(check_Str_HasToken) {
   ck_assert(Str_HasToken("dm ctf race", "dm"));
   ck_assert(Str_HasToken("dm ctf race", "ctf"));
@@ -195,6 +256,7 @@ int32_t main(int32_t argc, char **argv) {
 
   TCase *tcase = tcase_create("check_shared");
   tcase_add_test(tcase, check_Sound_Attenuation);
+  tcase_add_test(tcase, check_Sound_Ambient);
   tcase_add_test(tcase, check_Str_HasToken);
   tcase_add_test(tcase, check_InfoString_Get);
   tcase_add_test(tcase, check_Str_KeyModifiers);

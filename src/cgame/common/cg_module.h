@@ -559,6 +559,18 @@ typedef CGameClientInfo *(*CGameClientInfoHook)(const ClientEntity *ent);
 extern CGameClientInfoHook Cg_ClientInfo;
 
 /**
+ * @brief The share, from 0 to 1, of its gain that an ambient `misc_sound` keeps this frame, over what
+ * its own keys give it: the sun, the weather, the height above the ground and the distance. A module
+ * with a reason to quiet a sound that the level's keys cannot say, as aces has for the season, which a
+ * sound's `seasons` key names, and for an engine that drowns it out, answers it. It is asked each
+ * frame, of each such sound. The default answers 1.
+ * @details Replace it; it does not chain.
+ */
+typedef float (*CGameAmbientGainHook)(const struct CGameEntity *self);
+
+extern CGameAmbientGainHook Cg_AmbientGain;
+
+/**
  * @}
  * @defgroup cg-hooks-presentation Presentation
  * @brief What the client game says about the game. Tails in cg_discord.c and
