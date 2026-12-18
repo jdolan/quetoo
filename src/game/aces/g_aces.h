@@ -23,7 +23,7 @@
 
 #include "g_local.h"
 #include "g_aces_flight.h"
-#include "bg_weather.h"
+#include "bg_clouds.h"
 
 /**
  * @file

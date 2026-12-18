@@ -23,19 +23,13 @@
 
 /**
  * @file
- * @brief The weather and the time of day as the client sees them. The server publishes the time of
+ * @brief The sky as the client sees it: the sun and the clouds. The server publishes the time of
  * day, from which the sun's place follows at every moment, as it does on the server. The sun turns
  * the level's `light_sun`, and its elevation colors its light, the ambient light, the sky and the
  * fog: the light through the most air, at dawn and dusk, is the dimmest and the reddest. The sun is
  * drawn in the sky, where the world, the clouds and the aircraft hide it as they come between, and a
- * pilot who looks into it is dazzled.
- *
- * The rain and the snow fall about the eye, from a grid of cells in the air that falls with them and
- * drifts with the wind, each holding a drop or a flake, or none, by a hash of its place: nothing is
- * kept from one frame to the next, and the drops are where they would be however fast the eye flies
- * through them. Each is drawn as a streak along its motion past the eye, so that rain met at speed
- * streams past the cockpit. They hide the distance in their fog, and overcast the sky. With clouds,
- * they fall from their bases, and above them the sky is clear.
+ * pilot who looks into it is dazzled. The rain, the snow and the ash are every game's, in
+ * cg_weather.c; with clouds, they fall from their bases, and above them the sky is clear.
  *
  * The clouds are the field that the server's clouds build, the same as the game's: each a cluster of
  * puffs, drawn as soft sprites that cover what is behind them, lit by the sun on top and shaded
@@ -83,46 +77,6 @@ static const Vec3 extinction = { { .045f, .08f, .16f } };
  * @brief The angle, in degrees, from the sun within which a pilot looking toward it is dazzled.
  */
 #define CG_SUN_GLARE_ANGLE 35.f
-
-/**
- * @brief A layer of rain or snow about the eye: the radius, in metres, within which it is drawn, the
- * size of the cells of its grid, each of which holds a drop or a flake, or none, and the width of
- * each. Each falls in two, a fine one close about the eye, and a coarse one beyond it, so that the
- * air is thick with it near the eye, for no more drops than a few thousand.
- */
-typedef struct {
-  float radius;
-  float cell;
-  float width;
-} CGamePrecipitationLayer;
-
-static const CGamePrecipitationLayer rainLayers[] = {
-  { .radius = 12.f, .cell = 1.5f, .width = .008f },
-  { .radius = 40.f, .cell = 4.f, .width = .014f },
-};
-
-static const CGamePrecipitationLayer snowLayers[] = {
-  { .radius = 10.f, .cell = 1.5f, .width = .03f },
-  { .radius = 30.f, .cell = 4.f, .width = .05f },
-};
-
-/**
- * @brief The speed, in metres per second, at which rain and snow fall.
- */
-#define CG_RAIN_SPEED 9.f
-#define CG_SNOW_SPEED 1.2f
-
-/**
- * @brief The time, in seconds, over which a drop or a flake is streaked along its motion past the eye:
- * the eye's persistence, as a camera's shutter.
- */
-#define CG_RAIN_STREAK .07f
-
-/**
- * @brief The fog's color in rain and in snow, before the daylight's tint.
- */
-static const Vec3 rainFog = { { .58f, .61f, .66f } };
-static const Vec3 snowFog = { { .82f, .84f, .88f } };
 
 /**
  * @brief The light of the sky that the clouds are lit by beneath, before the daylight's tint.
@@ -195,27 +149,12 @@ static struct {
   float light;
 
   /**
-   * @brief The precipitation, `CS_PRECIPITATION`, and how overcast it makes the sky this frame.
-   */
-  WeatherPrecipitation precipitation;
-  float overcast;
-
-  /**
-   * @brief The eye's velocity, smoothed, by which the drops stream past it, and where and when it was
-   * last.
-   */
-  Vec3 eyeVelocity;
-  Vec3 lastEye;
-  uint32_t lastTime;
-
-  /**
-   * @brief The clouds, `CS_CLOUDS`, the sprite of their puffs, the density of the cloud at the eye
-   * this frame, and how far above their bases the eye is, from 0 to 1, by 150 m.
+   * @brief The clouds, `CS_CLOUDS`, the sprite of their puffs, and the density of the cloud at the
+   * eye this frame.
    */
   WeatherClouds clouds;
   RenderImage *puff;
   float cloudDensity;
-  float aboveClouds;
 } module;
 
 /**
@@ -295,13 +234,6 @@ const char *Cg_Season(void) {
 /**
  * @see cg_aces.h
  */
-void Cg_ParsePrecipitation(void) {
-  module.precipitation = Weather_ParsePrecipitation(cgi.ConfigString(CS_PRECIPITATION));
-}
-
-/**
- * @see cg_aces.h
- */
 void Cg_ParseClouds(void) {
 
   module.clouds = Weather_ParseClouds(cgi.ConfigString(CS_CLOUDS));
@@ -324,15 +256,19 @@ bool Cg_CloudsHide(const Vec3 eye, const Vec3 point) {
 /**
  * @see cg_aces.h
  */
-void Cg_LoadWeather(void) {
+float Cg_PrecipitationCeiling_Aces(void) {
+  return cloudField.numClouds ? module.clouds.base : MAX_WORLD_DIST;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_LoadSky(void) {
 
   Cg_ParseSun();
-  Cg_ParsePrecipitation();
   Cg_ParseClouds();
 
   module.puff = cgi.LoadImage("sprites/cumulus", IMG_SPRITE);
-
-  module.lastTime = 0;
 
   module.hasSun = false;
 
@@ -383,74 +319,13 @@ static void Cg_UpdateSun(void) {
   cgi.view->sunColor = Vec3_Scale(disc, CG_SUN_DISC * sunk);
 
   // an overcast hides the sun, and spreads its light about the sky
-  const float clear = 1.f - module.overcast;
+  const float overcast = Cg_Overcast();
+  const float clear = 1.f - overcast;
 
   module.light *= Mixf(.05f, 1.f, clear * clear);
-  cgi.view->ambient = Vec3_Scale(cgi.view->ambient, 1.f + .5f * module.overcast);
+  cgi.view->ambient = Vec3_Scale(cgi.view->ambient, 1.f + .5f * overcast);
   cgi.view->sunColor = Vec3_Scale(cgi.view->sunColor, clear * clear);
   cgi.view->sunGlow = Vec3_Scale(cgi.view->sunGlow, clear);
-}
-
-/**
- * @brief Thickens the fog to the visibility in the rain and the snow, which grays it, and veils the
- * sky with the overcast they fall from.
- */
-static void Cg_UpdatePrecipitation(void) {
-
-  const WeatherPrecipitation *p = &module.precipitation;
-
-  // above the clouds' bases, the precipitation is beneath, and the sky is clear
-  module.aboveClouds = 0.f;
-  if (cloudField.numClouds) {
-    module.aboveClouds = Clampf01((cgi.view->origin.z - module.clouds.base) / 150.f);
-  }
-
-  module.overcast = Weather_Overcast(p) * (1.f - module.aboveClouds);
-  if (module.overcast <= 0.f) {
-    return;
-  }
-
-  const float visibility = Weather_Visibility(p);
-
-  // the map's fog, or the precipitation's, whichever is the thicker
-  if (cgi.view->fogFar <= cgi.view->fogNear || visibility < cgi.view->fogFar) {
-    cgi.view->fogNear = visibility * .02f;
-    cgi.view->fogFar = visibility;
-  }
-
-  const float snow = p->snow / Maxf(p->rain + p->snow, .001f);
-  const Vec3 fog = Vec3_Scale(Vec3_Mix(rainFog, snowFog, snow), Mixf(1.f, .75f, module.overcast));
-
-  cgi.view->fogColor = Vec3_Mix(cgi.view->fogColor, Vec3_Multiply(cgi.view->fogColor, fog), module.overcast);
-  cgi.view->fogHaze = Maxf(cgi.view->fogHaze, 30.f * module.overcast);
-
-  cgi.view->skyFog = Maxf(cgi.view->skyFog, .85f * module.overcast);
-}
-
-/**
- * @brief Follows the eye's velocity, which the drops stream past it at, from where it was in the last
- * frame, smoothed; a leap, as a respawn, starts it afresh.
- */
-static void Cg_UpdateEyeVelocity(void) {
-
-  const Vec3 eye = cgi.view->origin;
-  const uint32_t now = cgi.client->unclampedTime;
-
-  if (module.lastTime && now > module.lastTime && now - module.lastTime < 250) {
-    const float seconds = (now - module.lastTime) / 1000.f;
-    const Vec3 velocity = Vec3_Scale(Vec3_Subtract(eye, module.lastEye), 1.f / seconds);
-
-    if (Vec3_Length(velocity) < 300.f) {
-      module.eyeVelocity = Vec3_Mix(module.eyeVelocity, velocity, Minf(1.f, seconds * 12.f));
-    } else {
-      module.eyeVelocity = Vec3_Zero();
-    }
-  } else if (!module.lastTime || now - module.lastTime >= 250) {
-    module.eyeVelocity = Vec3_Zero();
-  }
-
-  module.lastEye = eye;
-  module.lastTime = now;
 }
 
 /**
@@ -472,7 +347,7 @@ static void Cg_UpdateCloudFog(void) {
   cgi.view->fogNear = Mixf(Minf(cgi.view->fogNear, cgi.view->fogFar * .5f), 0.f, density);
 
   // its vapor is lit as the cloud's middle is
-  const Vec3 vapor = Vec3_Scale(cgi.view->skyTint, .82f * (1.f - .35f * module.overcast));
+  const Vec3 vapor = Vec3_Scale(cgi.view->skyTint, .82f * (1.f - .35f * Cg_Overcast()));
   cgi.view->fogColor = Vec3_Mix(cgi.view->fogColor, vapor, density);
   cgi.view->fogHaze = Maxf(cgi.view->fogHaze, 90.f * density);
 
@@ -482,15 +357,11 @@ static void Cg_UpdateCloudFog(void) {
 /**
  * @see cg_aces.h
  */
-void Cg_UpdateWeather(void) {
-
-  Cg_UpdatePrecipitation();
+void Cg_UpdateSky(void) {
 
   Cg_UpdateSun();
 
   Cg_UpdateCloudFog();
-
-  Cg_UpdateEyeVelocity();
 }
 
 /**
@@ -583,7 +454,7 @@ static void Cg_AddSunGlare(void) {
   }
 
   const float look = (facing - threshold) / (1.f - threshold);
-  const float glare = visibility * look * look * (1.f - module.overcast);
+  const float glare = visibility * look * look * (1.f - Cg_Overcast());
 
   const Vec3 color = Vec3_Scale(cgi.view->sunColor, 1.f / CG_SUN_DISC);
   const Vec3 origin = Vec3_Fmaf(cgi.view->origin, CG_SUN_GLARE_DISTANCE, module.direction);
@@ -602,191 +473,6 @@ static void Cg_AddSunGlare(void) {
     .rotation = Radians(cgi.view->angles.y * .5f),
     .color = Vec3_Scale(color, 1.5f * glare),
   });
-}
-
-/**
- * @return A hash of the cell, from 0 to 1, for each of its seeds.
- */
-static float Cg_CellHash(int32_t x, int32_t y, int32_t z, uint32_t seed) {
-
-  uint32_t h = (uint32_t) x * 0x8da6b343u ^ (uint32_t) y * 0xd8163841u ^ (uint32_t) z * 0xcb1ab31fu ^ seed * 0x9e3779b9u;
-  h ^= h >> 16;
-  h *= 0x7feb352du;
-  h ^= h >> 15;
-  h *= 0x846ca68bu;
-  h ^= h >> 16;
-
-  return (h & 0xffffff) / (float) 0x1000000;
-}
-
-/**
- * @brief Adds a drop of rain or a flake of snow, at the point, moving at the velocity past the eye: a
- * streak along its motion, which faces the eye, and which is a dot where it hardly moves. Too thin to
- * see far off, it is widened there to a pixel or so, and dimmed as much. A streak longer than the one
- * it draws as it falls past a still eye spreads its light over its length, and is dimmer.
- */
-static void Cg_AddDrop(const Vec3 point, const Vec3 velocity, float width, float fall, const Vec3 color) {
-
-  const Vec3 eye = cgi.view->origin;
-  const Vec3 toEye = Vec3_Subtract(eye, point);
-  const float distance = Vec3_Length(toEye);
-
-  float speed;
-  Vec3 up = Vec3_NormalizeLength(velocity, &speed);
-
-  const float length = Maxf(width, speed * CG_RAIN_STREAK);
-  const float still = Maxf(width, fall * CG_RAIN_STREAK);
-
-  const float wide = Maxf(width, distance * .0012f);
-  const Vec3 lit = Vec3_Scale(color, width / wide * sqrtf(still / length));
-
-  // a dot, where it hardly moves past the eye, as a flake of snow does: a plain billboard
-  if (length < 1.5f * wide) {
-    cgi.AddSprite(cgi.view, &(RenderSprite) {
-      .origin = point,
-      .size = wide,
-      .media = (RenderMedia *) cgameMedia.sprites.particle,
-      .color = lit,
-    });
-    return;
-  }
-
-  Vec3 right = Vec3_Cross(up, toEye);
-  if (Vec3_Length(right) < .0001f * distance) {
-    right = cgi.view->right;
-    up = cgi.view->up;
-  } else {
-    right = Vec3_Normalize(right);
-  }
-
-  const Vec3 forward = Vec3_Cross(up, right);
-  const Vec3 euler = Vec3_EulerVectors(forward, right, up);
-
-  cgi.AddSprite(cgi.view, &(RenderSprite) {
-    .origin = Vec3_Fmaf(point, -.5f * CG_RAIN_STREAK, velocity),
-    .width = wide,
-    .height = length,
-    .media = (RenderMedia *) cgameMedia.sprites.particle,
-    .dir = forward,
-    .rotation = Radians(euler.z),
-    .color = lit,
-  });
-}
-
-/**
- * @brief Adds the drops of one precipitation about the eye: those of the cells within the radius of
- * the grid that falls at the speed and drifts with the wind, each cell holding one with the chance of
- * the intensity. Snow sways as it falls.
- */
-static void Cg_AddPrecipitation(float intensity, const CGamePrecipitationLayer *layer, float speed,
-                                const Vec3 color, bool sway, uint32_t seed) {
-
-  if (intensity <= 0.f) {
-    return;
-  }
-
-  const float radius = layer->radius, cell = layer->cell, width = layer->width;
-  const float inner = layer == rainLayers || layer == snowLayers ? 0.f : layer[-1].radius;
-
-  const Vec3 eye = cgi.view->origin;
-  const Vec3 wind = Cg_WindAt(eye);
-  const double seconds = cgi.client->time / 1000.0;
-
-  // the grid falls with the drops, and drifts with the wind, so that each keeps to its cell
-  const double offset[3] = { wind.x * seconds, wind.y * seconds, -speed * seconds };
-  const double frame[3] = { eye.x - offset[0], eye.y - offset[1], eye.z - offset[2] };
-
-  const int32_t reach = (int32_t) ceilf(radius / cell);
-  const int32_t cx = (int32_t) floor(frame[0] / cell);
-  const int32_t cy = (int32_t) floor(frame[1] / cell);
-  const int32_t cz = (int32_t) floor(frame[2] / cell);
-
-  const Vec3 fall = MakeVec3(wind.x, wind.y, -speed);
-
-  for (int32_t x = cx - reach; x <= cx + reach; x++) {
-    for (int32_t y = cy - reach; y <= cy + reach; y++) {
-      for (int32_t z = cz - reach; z <= cz + reach; z++) {
-
-        if (Cg_CellHash(x, y, z, seed) >= intensity) {
-          continue;
-        }
-
-        // where the drop is in its cell, and so in the world, relative to the eye
-        Vec3 point = MakeVec3(
-          (float) ((x + Cg_CellHash(x, y, z, seed + 1)) * cell - frame[0]),
-          (float) ((y + Cg_CellHash(x, y, z, seed + 2)) * cell - frame[1]),
-          (float) ((z + Cg_CellHash(x, y, z, seed + 3)) * cell - frame[2])
-        );
-
-        Vec3 velocity = fall;
-        if (sway) {
-          const float phase = Cg_CellHash(x, y, z, seed + 4) * 2.f * (float) M_PI;
-          const float t = (float) fmod(seconds, 1000.0) * 1.3f + phase;
-          point.x += .3f * sinf(t);
-          point.y += .3f * cosf(t * .8f);
-          velocity.x += .39f * cosf(t);
-          velocity.y -= .31f * sinf(t * .8f);
-        }
-
-        const float distance = Vec3_Length(point);
-        if (distance > radius || distance < Maxf(.8f, inner - 2.f)) {
-          continue;
-        }
-
-        // with clouds, it falls from their bases
-        if (cloudField.numClouds && eye.z + point.z > module.clouds.base) {
-          continue;
-        }
-
-        // faded in at the edge of the radius, and out close to the eye, where it would be a blur, or
-        // into the layer within, which it overlaps by a couple of metres
-        const float edge = Clampf01((radius - distance) / (.3f * radius));
-        const float approach = Clampf01((distance - .8f) / 1.5f) * Clampf01((distance - inner + 2.f) / 4.f);
-        const float fade = edge * approach;
-
-        Cg_AddDrop(Vec3_Add(eye, point), Vec3_Subtract(velocity, module.eyeVelocity), width, speed, Vec3_Scale(color, fade));
-      }
-    }
-  }
-}
-
-/**
- * @brief Adds the rain and the snow about the eye, and their sound, lit as the fog is.
- */
-static void Cg_AddRainAndSnow(void) {
-
-  const WeatherPrecipitation *p = &module.precipitation;
-  if (p->rain <= 0.f && p->snow <= 0.f) {
-    return;
-  }
-
-  const Vec3 light = cgi.view->fogColor;
-
-  for (size_t i = 0; i < lengthof(rainLayers); i++) {
-    Cg_AddPrecipitation(p->rain, &rainLayers[i], CG_RAIN_SPEED, Vec3_Scale(light, .8f), false, 0x7a1 + i * 16);
-  }
-
-  for (size_t i = 0; i < lengthof(snowLayers); i++) {
-    Cg_AddPrecipitation(p->snow, &snowLayers[i], CG_SNOW_SPEED, Vec3_Scale(light, .9f), true, 0x5e0 + i * 16);
-  }
-
-  if (p->rain > 0.f && cgameMedia.sounds.rain) {
-    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
-      .sample = cgameMedia.sounds.rain,
-      .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
-      .gain = Clampf(p->rain, .05f, 1.f),
-      .entity = Cg_Self()
-    });
-  }
-
-  if (p->snow > 0.f && cgameMedia.sounds.snow) {
-    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
-      .sample = cgameMedia.sounds.snow,
-      .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
-      .gain = Clampf(p->snow, .05f, 1.f),
-      .entity = Cg_Self()
-    });
-  }
 }
 
 /**
@@ -846,7 +532,7 @@ static void Cg_AddClouds(void) {
   const float cone = atanf(sqrtf(tanX * tanX + tanY * tanY));
 
   // the light of the sky beneath, and of the sun above, which an overcast dims
-  const Vec3 sky = Vec3_Scale(Vec3_Multiply(cloudSkyLight, cgi.view->skyTint), 1.f - .3f * module.overcast);
+  const Vec3 sky = Vec3_Scale(Vec3_Multiply(cloudSkyLight, cgi.view->skyTint), 1.f - .3f * Cg_Overcast());
   Vec3 sun = Vec3_Scale(module.transmission, .95f * module.light);
   if (!module.hasSun) {
     sun = Vec3_Scale(Vec3_One(), .6f);
@@ -911,7 +597,7 @@ static void Cg_AddClouds(void) {
 /**
  * @see cg_aces.h
  */
-void Cg_AddWeather(void) {
+void Cg_AddSky(void) {
 
   if (module.hasSun) {
     Cg_TurnSun();
@@ -919,6 +605,4 @@ void Cg_AddWeather(void) {
   }
 
   Cg_AddClouds();
-
-  Cg_AddRainAndSnow();
 }

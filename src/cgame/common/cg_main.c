@@ -406,6 +406,9 @@ static void Cg_UpdateConfigString(int32_t i) {
     case CS_ITEM_SET:
       cgameState.items = (GameItems) strtol(s, NULL, 10);
       return;
+    case CS_PRECIPITATION:
+      Cg_ParsePrecipitation();
+      return;
 #if defined(G_HOOK)
     case CS_HOOK_PULL_SPEED: {
       char *end;
@@ -648,6 +651,8 @@ static void Cg_PrepareScene(const ClientFrame *frame) {
 
   Cg_Practice_CheckPause();
 
+  Cg_UpdateWeather();
+
   Cg_SceneWillPopulate(frame);
 }
 
@@ -679,6 +684,8 @@ static void Cg_PopulateScene(const ClientFrame *frame) {
   Cg_AddLights();
 
   Cg_AddDelayedSamples();
+
+  Cg_AddWeather();
 
   Cg_SceneDidPopulate(frame);
 }

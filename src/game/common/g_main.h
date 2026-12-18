@@ -47,6 +47,7 @@ PMoveParams G_MovementParams(void);
 float G_LevelSetting(const Cvar *cvar, float requested, const char **source);
 float G_LevelOption(const GameEntity *worldspawn, const Cvar *cvar, const char *key, float builtin, float *requested);
 const Entity *G_MapListEntryValue(const char *key);
+const char *G_LevelString(const char *key, const char **source);
 float G_LevelGravity(void);
 PMovement G_ResolveMovement(const char *name);
 GamePlayId G_ResolveGamePlay(const char *name);

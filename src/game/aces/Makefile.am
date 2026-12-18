@@ -27,6 +27,7 @@ gamelib_DATA = \
 
 game_la_SOURCES = \
 	bg_aircraft.c \
+	bg_clouds.c \
 	bg_flight.c \
 	bg_item.c \
 	bg_nav.c \
@@ -75,7 +76,8 @@ game_la_SOURCES = \
 	g_sound.c \
 	g_util.c \
 	g_vote.c \
-	g_weapon.c
+	g_weapon.c \
+	g_weather.c
 
 game_la_LDFLAGS = \
 	-avoid-version \

@@ -24,7 +24,7 @@
 #include "cg_local.h"
 #include "bg_aircraft.h"
 #include "bg_flight.h"
-#include "bg_weather.h"
+#include "bg_clouds.h"
 #include "cg_parts.h"
 
 #include <ObjectivelyMVC.h>
@@ -575,9 +575,10 @@ void Cg_UpdateWind(void);
 
 /**
  * @return The velocity of the air at the point, in metres per second: the level's wind, at the point's
- * height above the ground beneath the view, which is near enough for a puff of smoke, and cheap.
+ * height above the ground beneath the view, which is near enough for a puff of smoke, and cheap. It
+ * answers `Cg_WindAt`, which carries the rain, the snow and the ash too.
  */
-Vec3 Cg_WindAt(const Vec3 point);
+Vec3 Cg_WindAt_Aces(const Vec3 point);
 
 /**
  * @brief Adds a sprite that the wind carries, a puff of smoke, steam, dust or fire: it starts with the
@@ -738,7 +739,7 @@ Vec3 Cg_OwnAttitude(void);
 PMoveControls Cg_FlownControls(void);
 
 /*
- * The weather and the time of day, cg_aces_weather.c.
+ * The sky: the time of day and the clouds, cg_aces_weather.c.
  */
 
 /**
@@ -761,11 +762,6 @@ const char *Cg_LoadSeason(void);
 const char *Cg_Season(void);
 
 /**
- * @brief Takes the precipitation from `CS_PRECIPITATION`: how hard it rains and snows.
- */
-void Cg_ParsePrecipitation(void);
-
-/**
  * @brief Takes the clouds from `CS_CLOUDS`, and builds their field over the world, the same as the
  * game's.
  */
@@ -777,21 +773,27 @@ void Cg_ParseClouds(void);
 bool Cg_CloudsHide(const Vec3 eye, const Vec3 point);
 
 /**
- * @brief Loads the weather's media, and finds whether the level has a `light_sun`, which the time of
- * day turns: a level without one has no sun to place, and its light and sky are as the map has them.
+ * @brief The rain, the snow and the ash fall from the clouds' bases, while there are clouds, and above
+ * them the sky is clear: `Cg_PrecipitationCeiling`.
  */
-void Cg_LoadWeather(void);
+float Cg_PrecipitationCeiling_Aces(void);
+
+/**
+ * @brief Loads the sky's media, and finds whether the level has a `light_sun`, which the time of day
+ * turns: a level without one has no sun to place, and its light and sky are as the map has them.
+ */
+void Cg_LoadSky(void);
 
 /**
  * @brief Places the sun for the time of day, and colors the view's ambient light, sky and fog by its
- * elevation: warm and dim at dawn and dusk, and white at noon. The rain and the snow thicken and gray
- * the fog, and overcast the sky.
+ * elevation: warm and dim at dawn and dusk, and white at noon, and dimmed under the precipitation's
+ * overcast. Within a cloud, the view is whited out.
  */
-void Cg_UpdateWeather(void);
+void Cg_UpdateSky(void);
 
 /**
  * @brief Turns the level's sun to where the time of day places it, colored by the air its light
  * comes through, and adds the glare of the sun to the scene, where the pilot looks into it, and the
- * rain and the snow about the eye.
+ * clouds.
  */
-void Cg_AddWeather(void);
+void Cg_AddSky(void);

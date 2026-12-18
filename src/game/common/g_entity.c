@@ -121,6 +121,27 @@ const Entity *G_MapListEntryValue(const char *key) {
 }
 
 /**
+ * @return The level's value of the key, as a string: its map list entry's, else its worldspawn's,
+ * which is its scenario's where that sets one, or `NULL` for neither, and where it came from.
+ */
+const char *G_LevelString(const char *key, const char **source) {
+
+  const Entity *entry = G_MapListEntryValue(key);
+  if (entry && entry->nullableString && *entry->nullableString) {
+    *source = "map list";
+    return entry->nullableString;
+  }
+
+  const char *value = gi.EntityValue(gi.Worldspawn(), key)->nullableString;
+  if (value && *value) {
+    *source = "worldspawn";
+    return value;
+  }
+
+  return NULL;
+}
+
+/**
  * @brief Resolves what the level requests for a numeric setting: its map list
  * entry, then its worldspawn, then Quetoo's built-in value. A value outside 0 to
  * `INT16_MAX` is unset. Prints the value in effect, and where it came from, which may be the cvar.
@@ -820,8 +841,9 @@ The map list's entry for the level takes precedence over the gameplay, movement,
  season : Aces: the season, which sets the sun's path, and the ground, the trees, the roofs and the grass, one of spring, summer, autumn or winter, as g_season; unset, summer.
  time_rate : Aces: the rate at which the day passes, as a multiple of the real day's, and 0 to hold it, as g_timeRate; unset, 1.
  latitude : Aces: the latitude, in degrees north, at which the sun is placed; unset, 50.
- rain : Aces: how hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0.
- snow : Aces: how hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0.
+ rain : How hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0. It hides the distance, some 1.2 km in a downpour.
+ snow : How hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0. It hides the distance, some 400 m in a blizzard.
+ ash : How thickly ash falls, from 0, not at all, to 1, as from a burning city, as g_ash; unset, 0. It hides the distance, some 600 m at its thickest.
  clouds : Aces: the share of the level that banks of cumulus cover, from 0, none, to 1, all of it, as g_clouds; unset, 0.
  cloud_base : Aces: the altitude of the clouds' flat bases, in metres, as g_cloudBase; unset, 1500.
  cloud_top : Aces: the altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.

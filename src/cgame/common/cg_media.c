@@ -313,6 +313,8 @@ void Cg_LoadMedia(void) {
 
   Cg_LoadClients();
 
+  Cg_LoadWeather();
+
   cgi.LoadingProgress(-1, "hud");
 
   cg_drawCrosshair->modified = true;

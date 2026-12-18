@@ -180,6 +180,9 @@
     <ClInclude Include="..\src\cgame\common\cg_vote.h">
       <Filter>src\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\common\cg_weather.h">
+      <Filter>src\common</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\common\cg_weapon.h">
       <Filter>src\common</Filter>
     </ClInclude>
@@ -519,8 +522,11 @@
     <ClInclude Include="..\src\game\aces\bg_flight.h">
       <Filter>src\game\aces</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\game\aces\bg_weather.h">
+    <ClInclude Include="..\src\game\aces\bg_clouds.h">
       <Filter>src\game\aces</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\game\common\bg_weather.h">
+      <Filter>src\game\common</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\cg_parts.h">
       <Filter>src\aces</Filter>
@@ -723,6 +729,9 @@
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_vote.c">
+      <Filter>src\common</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\cg_weather.c">
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_weapon.c">
@@ -1007,8 +1016,11 @@
     <ClCompile Include="..\src\game\aces\bg_flight.c">
       <Filter>src\game\aces</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\game\aces\bg_weather.c">
+    <ClCompile Include="..\src\game\aces\bg_clouds.c">
       <Filter>src\game\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\game\common\bg_weather.c">
+      <Filter>src\game\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_pmove.c">
       <Filter>src\game\aces</Filter>

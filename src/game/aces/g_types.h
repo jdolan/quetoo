@@ -170,7 +170,8 @@ typedef enum {
 #define CS_SUN (CS_REALISM + 1)
 
 /**
- * @brief The precipitation: how hard it rains and snows (`WEATHER_PRECIPITATION_FORMAT`).
+ * @brief The precipitation: how hard it rains and snows, and how thickly ash falls
+ * (`WEATHER_PRECIPITATION_FORMAT`), which every game publishes, in g_weather.c.
  */
 #define CS_PRECIPITATION (CS_SUN + 1)
 

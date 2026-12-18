@@ -30,7 +30,7 @@
     <ClInclude Include="..\src\game\aces\bg_flight.h">
       <Filter>src\aces</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\game\aces\bg_weather.h">
+    <ClInclude Include="..\src\game\aces\bg_clouds.h">
       <Filter>src\aces</Filter>
     </ClInclude>
     <ClInclude Include="..\src\game\aces\bg_item.h">
@@ -99,6 +99,9 @@
     <ClInclude Include="..\src\game\common\bg_nav.h">
       <Filter>src\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\common\bg_weather.h">
+      <Filter>src\common</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\common\g_ai_node.h">
       <Filter>src\common</Filter>
     </ClInclude>
@@ -156,6 +159,9 @@
     <ClInclude Include="..\src\game\common\g_vote.h">
       <Filter>src\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\common\g_weather.h">
+      <Filter>src\common</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\src\game\common\g_client.c">
@@ -198,6 +204,9 @@
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\common\bg_nav.c">
+      <Filter>src\common</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\game\common\bg_weather.c">
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\common\g_ai_node.c">
@@ -251,6 +260,9 @@
     <ClCompile Include="..\src\game\common\g_vote.c">
       <Filter>src\common</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\game\common\g_weather.c">
+      <Filter>src\common</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\game\common\g_physics.c">
       <Filter>src\common</Filter>
     </ClCompile>
@@ -269,7 +281,7 @@
     <ClCompile Include="..\src\game\aces\bg_flight.c">
       <Filter>src\aces</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\game\aces\bg_weather.c">
+    <ClCompile Include="..\src\game\aces\bg_clouds.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_pmove.c">

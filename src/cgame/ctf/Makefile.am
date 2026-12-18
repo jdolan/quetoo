@@ -62,6 +62,7 @@ cgame_la_SOURCES = \
 	bg_pmove_quake3.c \
 	bg_pmove_quetoo.c \
 	bg_pmove_race.c \
+	bg_weather.c \
 	cg_client.c \
 	cg_ctf.c \
 	cg_discord.c \
@@ -99,6 +100,7 @@ cgame_la_SOURCES = \
 	cg_view.c \
 	cg_vote.c \
 	cg_weapon.c \
+	cg_weather.c \
 	ui/BindTextView.c \
 	ui/CvarCheckbox.c \
 	ui/CvarSelect.c \

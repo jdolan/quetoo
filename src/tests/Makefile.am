@@ -56,6 +56,7 @@ TESTS = \
 	check_r_media \
 	check_shared \
 	check_vector \
+	check_weather \
 	check_winding
 
 noinst_PROGRAMS = $(TESTS)
@@ -78,9 +79,10 @@ check_aces_SOURCES = \
 	$(top_srcdir)/src/cgame/aces/cg_aces_windsock.c \
 	$(top_srcdir)/src/cgame/aces/cg_parts.c \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \
+	$(top_srcdir)/src/game/aces/bg_clouds.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
 	$(top_srcdir)/src/game/aces/bg_pmove.c \
-	$(top_srcdir)/src/game/aces/bg_weather.c \
+	$(top_srcdir)/src/game/common/bg_weather.c \
 	$(top_srcdir)/src/game/aces/g_aces_flight.c
 check_aces_CFLAGS = \
 	-I$(top_srcdir)/src \
@@ -174,9 +176,10 @@ check_g_aces_SOURCES = \
 	tests_aces.c \
 	tests_aces.h \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \
+	$(top_srcdir)/src/game/aces/bg_clouds.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
 	$(top_srcdir)/src/game/aces/bg_pmove.c \
-	$(top_srcdir)/src/game/aces/bg_weather.c \
+	$(top_srcdir)/src/game/common/bg_weather.c \
 	$(top_srcdir)/src/game/aces/g_aces_aerodrome.c \
 	$(top_srcdir)/src/game/aces/g_aces_ai.c \
 	$(top_srcdir)/src/game/aces/g_aces_aircraft.c \
@@ -336,6 +339,15 @@ check_vector_SOURCES = \
 check_vector_CFLAGS = \
 	$(TESTS_CFLAGS)
 check_vector_LDADD = \
+	$(TESTS_LIBS)
+
+check_weather_SOURCES = \
+	check_weather.c \
+	$(top_srcdir)/src/game/common/bg_weather.c
+check_weather_CFLAGS = \
+	-I$(top_srcdir)/src/game/common \
+	$(TESTS_CFLAGS)
+check_weather_LDADD = \
 	$(TESTS_LIBS)
 
 check_winding_SOURCES = \

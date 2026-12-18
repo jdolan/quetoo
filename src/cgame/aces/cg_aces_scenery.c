@@ -90,7 +90,7 @@ void Cg_UpdateWind(void) {
 /**
  * @see cg_aces.h
  */
-Vec3 Cg_WindAt(const Vec3 point) {
+Vec3 Cg_WindAt_Aces(const Vec3 point) {
 
   const PMoveWind *wind = Pm_GetWind();
   if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {

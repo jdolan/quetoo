@@ -19,6 +19,7 @@
     <ClInclude Include="..\src\game\common\bg_vote.h" />
     <ClInclude Include="..\src\game\common\g_intermission.h" />
     <ClInclude Include="..\src\game\common\g_vote.h" />
+    <ClInclude Include="..\src\game\common\g_weather.h" />
     <ClInclude Include="..\src\game\common\bg_pmove_local.h" />
     <ClCompile Include="..\src\game\common\g_ai_combat.c" />
     <ClCompile Include="..\src\game\common\g_ai_goal.c" />
@@ -33,7 +34,9 @@
     <ClCompile Include="..\src\game\common\g_ai_main.c" />
     <ClInclude Include="..\src\game\common\g_ai_main.h" />
     <ClCompile Include="..\src\game\common\bg_nav.c" />
+    <ClCompile Include="..\src\game\common\bg_weather.c" />
     <ClInclude Include="..\src\game\common\bg_nav.h" />
+    <ClInclude Include="..\src\game\common\bg_weather.h" />
     <ClCompile Include="..\src\game\common\g_ai_node.c" />
     <ClCompile Include="..\src\game\common\g_ai_profile.c" />
     <ClInclude Include="..\src\game\common\g_ai_node.h" />
@@ -65,6 +68,7 @@
     <ClCompile Include="..\src\game\common\g_rules.c" />
     <ClCompile Include="..\src\game\common\g_intermission.c" />
     <ClCompile Include="..\src\game\common\g_vote.c" />
+    <ClCompile Include="..\src\game\common\g_weather.c" />
     <ClCompile Include="..\src\game\common\g_main.c" />
     <ClInclude Include="..\src\game\common\g_main.h" />
     <ClCompile Include="..\src\game\common\g_weapon.c" />

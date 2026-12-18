@@ -78,6 +78,7 @@ cgamelib_LTLIBRARIES = \
 
 cgame_la_SOURCES = \
 	bg_aircraft.c \
+	bg_clouds.c \
 	bg_flight.c \
 	bg_item.c \
 	bg_nav.c \
@@ -133,6 +134,7 @@ cgame_la_SOURCES = \
 	cg_view.c \
 	cg_vote.c \
 	cg_weapon.c \
+	cg_weather.c \
 	ui/BindTextView.c \
 	ui/CvarCheckbox.c \
 	ui/CvarSelect.c \

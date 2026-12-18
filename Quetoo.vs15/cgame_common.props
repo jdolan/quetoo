@@ -81,7 +81,9 @@
     <ClCompile Include="..\src\cgame\common\cg_intermission.c" />
     <ClInclude Include="..\src\cgame\common\cg_intermission.h" />
     <ClCompile Include="..\src\cgame\common\cg_vote.c" />
+    <ClCompile Include="..\src\cgame\common\cg_weather.c" />
     <ClInclude Include="..\src\cgame\common\cg_vote.h" />
+    <ClInclude Include="..\src\cgame\common\cg_weather.h" />
     <ClCompile Include="..\src\cgame\common\cg_weapon.c" />
     <ClInclude Include="..\src\cgame\common\cg_weapon.h" />
   </ItemGroup>

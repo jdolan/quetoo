@@ -453,6 +453,34 @@ extern CGameGrassDensityHook Cg_GrassDensity;
 
 /**
  * @}
+ * @defgroup cg-hooks-weather Weather
+ * @brief The air that the rain, the snow and the ash fall through. Tails in cg_weather.c.
+ * @{
+ */
+
+/**
+ * @brief The velocity of the air, in world units per second, at the point: the wind, which carries
+ * the rain, the snow and the ash as they fall.
+ * @details Replace it; it does not chain, because the air has one velocity. The tail answers still
+ * air. A module whose levels have a wind, as aces's do, answers it.
+ */
+typedef Vec3 (*CGameWindAtHook)(const Vec3 point);
+
+extern CGameWindAtHook Cg_WindAt;
+
+/**
+ * @brief The height, in world units, above which nothing falls: the base of the clouds that the rain,
+ * the snow and the ash fall from, above which the sky is clear.
+ * @details Replace it; it does not chain. It is asked each frame. The tail answers `MAX_WORLD_DIST`:
+ * the precipitation falls from above the world. A module with clouds of its own, as aces has,
+ * answers their base, while there are any.
+ */
+typedef float (*CGamePrecipitationCeilingHook)(void);
+
+extern CGamePrecipitationCeilingHook Cg_PrecipitationCeiling;
+
+/**
+ * @}
  * @defgroup cg-hooks-entities Entities
  * @brief The entities the server sends. Tails in cg_entity.c.
  * @{

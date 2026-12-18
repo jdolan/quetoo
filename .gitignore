@@ -68,6 +68,7 @@ src/tests/check_g_race
 src/tests/check_grass
 src/tests/check_shared
 src/tests/check_vector
+src/tests/check_weather
 src/quemap/quemap
 src/master/quetoo-master
 stamp-h1

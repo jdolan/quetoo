@@ -228,18 +228,20 @@ There is no night. The day runs from dawn to dusk, when the sun is 2° below the
 dawns, so that a server may fly a scenario all day, and through the next, and every pilot sees the
 same dawns and dusks: holding at dusk would leave it in the half-light for good.
 
-### Rain and snow
+### Rain, snow and ash
 
-It may rain, or snow, or both, which is sleet, over the whole level. Each pilot sees it fall about
-them, and stream past as they fly through it, and hears it. It hides the distance in a gray fog, to
-some 5 km in a light rain and 1.2 km in a downpour, and to 2 km in a light snow and 400 m in a
-blizzard, and it overcasts the sky, which hides the sun and softens the shadows. The bots see no
-farther through it than the players do. It is set as the wind is, and `default` defers to the level.
+It may rain, or snow, or both, which is sleet, or ash may fall, over the whole level, as in every
+Quetoo game. Each pilot sees it fall about them, and stream past as they fly through it, and hears
+it. It hides the distance in a gray fog, to some 5 km in a light rain and 1.2 km in a downpour, to
+2 km in a light snow and 400 m in a blizzard, and to 600 m in the thickest ash, and it overcasts the
+sky, which hides the sun and softens the shadows. The bots see no farther through it than the
+players do. It is set as the wind is, and `default` defers to the level.
 
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|
 | `g_rain` | `rain` | How hard it rains, from `0`, not at all, to `1`, a downpour |
 | `g_snow` | `snow` | How hard it snows, from `0`, not at all, to `1`, a blizzard |
+| `g_ash` | `ash` | How thickly ash falls, from `0`, not at all, to `1`, as from a burning city |
 
 ### Clouds
 
@@ -247,8 +249,8 @@ A level may have banks of cumulus, their flat bases at one altitude and their to
 another, over a share of it. Every pilot sees the same clouds, which the server and each client build
 alike from four numbers. A pilot may fly into one and hide in it: inside, the view is white, and no one
 outside sees in, players and bots alike; its name is not shown, and a bot does not find it. A cloud
-before the sun shades its glare. With clouds, the rain and the snow fall from their bases, and above
-them the sky is clear. They are set as the wind is, and `default` defers to the level.
+before the sun shades its glare. With clouds, the rain, the snow and the ash fall from their bases,
+and above them the sky is clear. They are set as the wind is, and `default` defers to the level.
 
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|

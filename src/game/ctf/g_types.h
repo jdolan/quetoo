@@ -116,6 +116,12 @@ typedef enum {
 #define CS_CORPSES         (CS_GAME + 14) // the client info that corpses wear, MAX_CORPSES wide
 
 /**
+ * @brief The precipitation: how hard it rains and snows, and how thickly ash falls
+ * (`WEATHER_PRECIPITATION_FORMAT`), which every game publishes, in g_weather.c.
+ */
+#define CS_PRECIPITATION (CS_CORPSES + MAX_CORPSES)
+
+/**
  * @brief Where a team's flag is, after the ':' of the team's entry in `CS_TEAM_STATE`.
  */
 typedef enum {

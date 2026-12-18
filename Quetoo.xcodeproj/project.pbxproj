@@ -246,30 +246,39 @@
 		AA5E00000000000000000009 /* g_ai_state.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000001 /* g_ai_state.c */; };
 		AA5E0000000000000000000A /* g_ai_state.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000002 /* g_ai_state.h */; };
 		AA5E00000000000000000013 /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		B0A7E1000000000000000001 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		AA5E00000000000000000014 /* bg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000012 /* bg_nav.h */; };
 		AA5E00000000000000000015 /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		B0A7E1000000000000000003 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		AA5E00000000000000000016 /* bg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000012 /* bg_nav.h */; };
 		AA5E00000000000000000017 /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		B0A7E1000000000000000005 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		AA5E00000000000000000018 /* bg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000012 /* bg_nav.h */; };
 		AA5E00000000000000000019 /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		B0A7E1000000000000000007 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		AA5E0000000000000000001A /* bg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000012 /* bg_nav.h */; };
 		AA5E00000000000000000023 /* cg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000022 /* cg_nav.h */; };
 		AA5E00000000000000000024 /* cg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000022 /* cg_nav.h */; };
 		AA5E00000000000000000025 /* cg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000022 /* cg_nav.h */; };
 		AA5E00000000000000000026 /* cg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000022 /* cg_nav.h */; };
 		AA5E00000000000000000027 /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		B0A7E1000000000000000002 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		AA5E00000000000000000028 /* cg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000021 /* cg_nav.c */; };
 		AA5E00000000000000000029 /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		B0A7E1000000000000000004 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		AA5E0000000000000000002A /* cg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000021 /* cg_nav.c */; };
 		AA5E0000000000000000002B /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		B0A7E1000000000000000006 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		AA5E0000000000000000002C /* cg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000021 /* cg_nav.c */; };
 		AA5E0000000000000000002D /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		B0A7E1000000000000000008 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		AA5E0000000000000000002E /* cg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000021 /* cg_nav.c */; };
 		AB5844CCEFD30974680FBF24 /* MPlusU-Bold.ttf in CopyFiles */ = {isa = PBXBuildFile; fileRef = B73290DBC38EE6D335FC9BB9 /* MPlusU-Bold.ttf */; };
 		AC814FDD1291470DA9883B6C /* ChatView.c in Sources */ = {isa = PBXBuildFile; fileRef = 2EA8B25732BD4FBCA2BCECC4 /* ChatView.c */; };
 		ACE500000000000000000011 /* game.lst in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000005 /* game.lst */; };
 		ACE500000000000000000013 /* bg_item.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000002 /* bg_item.c */; };
 		ACE5D8000000000000000002 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
+		B0A7E2000000000000000002 /* bg_clouds.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E2000000000000000001 /* bg_clouds.c */; };
 		ACE5F1000000000000000002 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		ACE5D8000000000000000102 /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
 		ACE500000000000000000014 /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
@@ -314,6 +323,7 @@
 		ACE500000000000000000035 /* g_physics.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66A1C5C58C300CD0B13 /* g_physics.c */; };
 		ACE500000000000000000036 /* g_rules.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFEEE00000000000000A101 /* g_rules.c */; };
 		ACE500000000000000000037 /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		B0A7E4000000000000000002 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
 		ACE500000000000000000038 /* g_intermission.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000300 /* g_intermission.c */; };
 		ACE500000000000000000039 /* g_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFF1296277D439B001E1500 /* g_sound.c */; };
 		ACE50000000000000000003A /* g_util.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66D1C5C58C300CD0B13 /* g_util.c */; };
@@ -440,6 +450,7 @@
 		ACE5000000000000000000B9 /* UpdateViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAD8FB82F93A4990087A850 /* UpdateViewController.c */; };
 		ACE5000000000000000000BA /* bg_item.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000002 /* bg_item.c */; };
 		ACE5D8000000000000000003 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
+		B0A7E2000000000000000003 /* bg_clouds.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E2000000000000000001 /* bg_clouds.c */; };
 		ACE5F1000000000000000003 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
 		ACE5D8000000000000000103 /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
 		ACE5E0000000000000000071 /* hud.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000070 /* hud.css */; };
@@ -492,6 +503,7 @@
 		ACE5000000000000000000D7 /* cg_predict.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5771C5C58C300CD0B13 /* cg_predict.c */; };
 		ACE5000000000000000000D8 /* cg_score.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5791C5C58C300CD0B13 /* cg_score.c */; };
 		ACE5000000000000000000D9 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
+		B0A7E6000000000000000002 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
 		ACE5000000000000000000DA /* cg_intermission.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000405 /* cg_intermission.c */; };
 		ACE5000000000000000000DB /* cg_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CEBDD1B525A0C2710055860E /* cg_sound.c */; };
 		ACE5000000000000000000DC /* cg_sprite.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAC32B7242124BB007E1253 /* cg_sprite.c */; };
@@ -1641,15 +1653,21 @@
 		D1A5B0000000000000000002 /* bg_pmove_local.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000001 /* bg_pmove_local.h */; };
 		D1A5B0000000000000000003 /* bg_pmove_local.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000001 /* bg_pmove_local.h */; };
 		D1A5B0000000000000000102 /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		B0A7E4000000000000000003 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
 		D1A5B0000000000000000103 /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		B0A7E4000000000000000004 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
 		D1A5B0000000000000000104 /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		B0A7E4000000000000000005 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
 		D1A5B0000000000000000106 /* bg_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000105 /* bg_vote.h */; };
 		D1A5B0000000000000000107 /* bg_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000105 /* bg_vote.h */; };
 		D1A5B0000000000000000110 /* g_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000108 /* g_vote.h */; };
 		D1A5B0000000000000000111 /* g_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000108 /* g_vote.h */; };
 		D1A5B0000000000000000202 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
+		B0A7E6000000000000000003 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
 		D1A5B0000000000000000203 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
+		B0A7E6000000000000000004 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
 		D1A5B0000000000000000204 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
+		B0A7E6000000000000000005 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
 		D1A5B0000000000000000206 /* VoteViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000205 /* VoteViewController.c */; };
 		D1A5B0000000000000000207 /* VoteViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000205 /* VoteViewController.c */; };
 		D1A5B0000000000000000208 /* VoteViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000205 /* VoteViewController.c */; };
@@ -1706,6 +1724,7 @@
 		D2A5C100000000000000002A /* g_physics.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66A1C5C58C300CD0B13 /* g_physics.c */; };
 		D2A5C100000000000000002B /* g_rules.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFEEE00000000000000A101 /* g_rules.c */; };
 		D2A5C100000000000000002C /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		B0A7E4000000000000000006 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
 		D2A5C100000000000000002D /* g_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFF1296277D439B001E1500 /* g_sound.c */; };
 		D2A5C100000000000000002E /* g_util.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66D1C5C58C300CD0B13 /* g_util.c */; };
 		D2A5C100000000000000002F /* g_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66F1C5C58C300CD0B13 /* g_weapon.c */; };
@@ -1808,6 +1827,7 @@
 		D2A5C1000000000000000099 /* cg_predict.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5771C5C58C300CD0B13 /* cg_predict.c */; };
 		D2A5C100000000000000009A /* cg_score.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5791C5C58C300CD0B13 /* cg_score.c */; };
 		D2A5C100000000000000009B /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
+		B0A7E6000000000000000006 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
 		D2A5C100000000000000009C /* cg_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CEBDD1B525A0C2710055860E /* cg_sound.c */; };
 		D2A5C100000000000000009D /* cg_sprite.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAC32B7242124BB007E1253 /* cg_sprite.c */; };
 		D2A5C100000000000000009E /* cg_module.c in Sources */ = {isa = PBXBuildFile; fileRef = D2A5C1000000000000000056 /* cg_module.c */; };
@@ -2929,10 +2949,12 @@
 		AC727F6BFFF40568A39B2DF0 /* ChaseView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ChaseView.h; sourceTree = "<group>"; };
 		ACE500000000000000000001 /* bg_item.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_item.h; sourceTree = "<group>"; };
 		ACE5D4000000000000000001 /* bg_flight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_flight.h; sourceTree = "<group>"; };
+		B0A7E3000000000000000001 /* bg_clouds.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_clouds.h; sourceTree = "<group>"; };
 		ACE5F2000000000000000001 /* bg_weather.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_weather.h; sourceTree = "<group>"; };
 		ACE5D4000000000000000101 /* bg_aircraft.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_aircraft.h; sourceTree = "<group>"; };
 		ACE500000000000000000002 /* bg_item.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_item.c; sourceTree = "<group>"; };
 		ACE5D8000000000000000001 /* bg_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_flight.c; sourceTree = "<group>"; };
+		B0A7E2000000000000000001 /* bg_clouds.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_clouds.c; sourceTree = "<group>"; };
 		ACE5F1000000000000000001 /* bg_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_weather.c; sourceTree = "<group>"; };
 		ACE5D8000000000000000101 /* bg_aircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_aircraft.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000070 /* hud.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = hud.css; sourceTree = "<group>"; };
@@ -3878,13 +3900,17 @@
 		D126FFD46C343DDC86C13E17 /* manifest.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = manifest.c; sourceTree = "<group>"; };
 		D1A5B0000000000000000001 /* bg_pmove_local.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_pmove_local.h; sourceTree = "<group>"; };
 		D1A5B0000000000000000101 /* g_vote.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_vote.c; sourceTree = "<group>"; };
+		B0A7E4000000000000000001 /* g_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_weather.c; sourceTree = "<group>"; };
 		D1A5B0000000000000000105 /* bg_vote.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_vote.h; sourceTree = "<group>"; };
 		D1A5B0000000000000000108 /* g_vote.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_vote.h; sourceTree = "<group>"; };
+		B0A7E5000000000000000001 /* g_weather.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_weather.h; sourceTree = "<group>"; };
 		D1A5B0000000000000000201 /* cg_vote.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_vote.c; sourceTree = "<group>"; };
+		B0A7E6000000000000000001 /* cg_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_weather.c; sourceTree = "<group>"; };
 		D1A5B0000000000000000205 /* VoteViewController.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = VoteViewController.c; sourceTree = "<group>"; };
 		D1A5B0000000000000000209 /* VoteViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = VoteViewController.json; sourceTree = "<group>"; };
 		D1A5B0000000000000000211 /* VoteViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = VoteViewController.css; sourceTree = "<group>"; };
 		D1A5B0000000000000000213 /* cg_vote.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_vote.h; sourceTree = "<group>"; };
+		B0A7E7000000000000000001 /* cg_weather.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_weather.h; sourceTree = "<group>"; };
 		D1A5B0000000000000000214 /* VoteViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VoteViewController.h; sourceTree = "<group>"; };
 		D1A5B0000000000000000300 /* g_intermission.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_intermission.c; sourceTree = "<group>"; };
 		D1A5B0000000000000000304 /* bg_intermission.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_intermission.h; sourceTree = "<group>"; };
@@ -4632,12 +4658,12 @@
 			children = (
 				ACE5D4000000000000000101 /* bg_aircraft.h */,
 				ACE5D4000000000000000001 /* bg_flight.h */,
-				ACE5F2000000000000000001 /* bg_weather.h */,
+				B0A7E3000000000000000001 /* bg_clouds.h */,
 				ACE500000000000000000001 /* bg_item.h */,
 				ACE500000000000000000002 /* bg_item.c */,
 				ACE5D8000000000000000101 /* bg_aircraft.c */,
 				ACE5D8000000000000000001 /* bg_flight.c */,
-				ACE5F1000000000000000001 /* bg_weather.c */,
+				B0A7E2000000000000000001 /* bg_clouds.c */,
 				ACE5D2000000000000000001 /* bg_pmove.c */,
 				ACE500000000000000000003 /* g_module.c */,
 				A5E1B8A5AB3C757F29ED3217 /* g_aces_flight.h */,
@@ -6061,7 +6087,9 @@
 				CE12D57F1C5C58C300CD0B13 /* cg_view.h */,
 				CE12D57E1C5C58C300CD0B13 /* cg_view.c */,
 				D1A5B0000000000000000213 /* cg_vote.h */,
+				B0A7E7000000000000000001 /* cg_weather.h */,
 				D1A5B0000000000000000201 /* cg_vote.c */,
+				B0A7E6000000000000000001 /* cg_weather.c */,
 				CE4DCF04256DCCA100FECAFC /* cg_weapon.h */,
 				CE4DCF05256DCCA100FECAFC /* cg_weapon.c */,
 			);
@@ -6075,7 +6103,9 @@
 				CEC011002026010200000009 /* bg_hook.h */,
 				D1A5B0000000000000000304 /* bg_intermission.h */,
 				AA5E00000000000000000012 /* bg_nav.h */,
+				ACE5F2000000000000000001 /* bg_weather.h */,
 				AA5E00000000000000000011 /* bg_nav.c */,
+				ACE5F1000000000000000001 /* bg_weather.c */,
 				CE12D6421C5C58C300CD0B13 /* bg_pmove.h */,
 				CE12D6411C5C58C300CD0B13 /* bg_pmove.c */,
 				D1A5B0000000000000000001 /* bg_pmove_local.h */,
@@ -6159,7 +6189,9 @@
 				CE12D66E1C5C58C300CD0B13 /* g_util.h */,
 				CE12D66D1C5C58C300CD0B13 /* g_util.c */,
 				D1A5B0000000000000000108 /* g_vote.h */,
+				B0A7E5000000000000000001 /* g_weather.h */,
 				D1A5B0000000000000000101 /* g_vote.c */,
+				B0A7E4000000000000000001 /* g_weather.c */,
 				CE12D6701C5C58C300CD0B13 /* g_weapon.h */,
 				CE12D66F1C5C58C300CD0B13 /* g_weapon.c */,
 			);
@@ -8066,6 +8098,7 @@
 				ACE500000000000000000013 /* bg_item.c in Sources */,
 				ACE5D8000000000000000102 /* bg_aircraft.c in Sources */,
 				ACE5D8000000000000000002 /* bg_flight.c in Sources */,
+				B0A7E2000000000000000002 /* bg_clouds.c in Sources */,
 				ACE5F1000000000000000002 /* bg_weather.c in Sources */,
 				ACE500000000000000000014 /* bg_pmove.c in Sources */,
 				ACE50000000000000000001A /* g_ai_combat.c in Sources */,
@@ -8109,6 +8142,7 @@
 				ACE500000000000000000035 /* g_physics.c in Sources */,
 				ACE500000000000000000036 /* g_rules.c in Sources */,
 				ACE500000000000000000037 /* g_vote.c in Sources */,
+				B0A7E4000000000000000002 /* g_weather.c in Sources */,
 				ACE500000000000000000038 /* g_intermission.c in Sources */,
 				ACE500000000000000000039 /* g_sound.c in Sources */,
 				ACE50000000000000000003A /* g_util.c in Sources */,
@@ -8208,6 +8242,7 @@
 				ACE5000000000000000000BA /* bg_item.c in Sources */,
 				ACE5D8000000000000000103 /* bg_aircraft.c in Sources */,
 				ACE5D8000000000000000003 /* bg_flight.c in Sources */,
+				B0A7E2000000000000000003 /* bg_clouds.c in Sources */,
 				ACE5F1000000000000000003 /* bg_weather.c in Sources */,
 				ACE5000000000000000000BB /* bg_pmove.c in Sources */,
 				ACE5000000000000000000BC /* bg_nav.c in Sources */,
@@ -8238,6 +8273,7 @@
 				ACE5000000000000000000D7 /* cg_predict.c in Sources */,
 				ACE5000000000000000000D8 /* cg_score.c in Sources */,
 				ACE5000000000000000000D9 /* cg_vote.c in Sources */,
+				B0A7E6000000000000000002 /* cg_weather.c in Sources */,
 				ACE5000000000000000000DA /* cg_intermission.c in Sources */,
 				ACE5000000000000000000DB /* cg_sound.c in Sources */,
 				ACE5000000000000000000DC /* cg_sprite.c in Sources */,
@@ -8308,6 +8344,7 @@
 				CE05B28F3022486E0012862B /* g_ai_node.c in Sources */,
 				AA5E00000000000000000003 /* g_ai_state.c in Sources */,
 				AA5E00000000000000000013 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000001 /* bg_weather.c in Sources */,
 				CE05B2903022486E0012862B /* g_ballistics.c in Sources */,
 				CE05B2A03022486E0012862B /* g_client.c in Sources */,
 				CE05B2913022486E0012862B /* g_client_chase.c in Sources */,
@@ -8330,6 +8367,7 @@
 				CE05B29A3022486E0012862B /* g_physics.c in Sources */,
 				CE05B2883022486E0012862B /* g_rules.c in Sources */,
 				D1A5B0000000000000000102 /* g_vote.c in Sources */,
+				B0A7E4000000000000000003 /* g_weather.c in Sources */,
 				D1A5B0000000000000000301 /* g_intermission.c in Sources */,
 				CE05B29B3022486E0012862B /* g_sound.c in Sources */,
 				CE05B29C3022486E0012862B /* g_tech.c in Sources */,
@@ -8430,6 +8468,7 @@
 				CE05B3F030224900C0DE0001 /* bg_item.c in Sources */,
 				CE05B3F030224900C0DE0002 /* bg_pmove.c in Sources */,
 				AA5E00000000000000000027 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000002 /* bg_weather.c in Sources */,
 				D3A5C100000000000000002B /* bg_pmove_quetoo.c in Sources */,
 				D4A5C100000000000000002B /* bg_pmove_quake.c in Sources */,
 				D5A5C100000000000000002B /* bg_pmove_quake2.c in Sources */,
@@ -8463,6 +8502,7 @@
 				CE05B3F030224900C0DE0016 /* cg_predict.c in Sources */,
 				CE05B3F030224900C0DE0017 /* cg_score.c in Sources */,
 				D1A5B0000000000000000202 /* cg_vote.c in Sources */,
+				B0A7E6000000000000000003 /* cg_weather.c in Sources */,
 				D1A5B0000000000000000406 /* cg_intermission.c in Sources */,
 				CE05B3F030224900C0DE0018 /* cg_sound.c in Sources */,
 				CE05B3F030224900C0DE0019 /* cg_sprite.c in Sources */,
@@ -8503,6 +8543,7 @@
 				CE27EA0327BDA2AF003D56AC /* g_ai_node.c in Sources */,
 				AA5E00000000000000000005 /* g_ai_state.c in Sources */,
 				AA5E00000000000000000015 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000003 /* bg_weather.c in Sources */,
 				CE12D7D31C5C5D6A00CD0B13 /* g_ballistics.c in Sources */,
 				CE12D7D41C5C5D6A00CD0B13 /* g_client.c in Sources */,
 				CE12D7D51C5C5D6A00CD0B13 /* g_client_chase.c in Sources */,
@@ -8523,6 +8564,7 @@
 				CE12D7E41C5C5D6A00CD0B13 /* g_physics.c in Sources */,
 				CEFEEE00000000000000A102 /* g_rules.c in Sources */,
 				D1A5B0000000000000000103 /* g_vote.c in Sources */,
+				B0A7E4000000000000000004 /* g_weather.c in Sources */,
 				D1A5B0000000000000000302 /* g_intermission.c in Sources */,
 				CEFF1298277D439B001E1500 /* g_sound.c in Sources */,
 				CE12D7E51C5C5D6A00CD0B13 /* g_util.c in Sources */,
@@ -8622,6 +8664,7 @@
 				CEFEED000000000000000004 /* bg_item.c in Sources */,
 				CEFEED000000000000000002 /* bg_pmove.c in Sources */,
 				AA5E00000000000000000029 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000004 /* bg_weather.c in Sources */,
 				D3A5C100000000000000006B /* bg_pmove_quetoo.c in Sources */,
 				D4A5C100000000000000006B /* bg_pmove_quake.c in Sources */,
 				D5A5C100000000000000006B /* bg_pmove_quake2.c in Sources */,
@@ -8654,6 +8697,7 @@
 				CE12D7FB1C5C5E0200CD0B13 /* cg_predict.c in Sources */,
 				CE12D7FC1C5C5E0200CD0B13 /* cg_score.c in Sources */,
 				D1A5B0000000000000000203 /* cg_vote.c in Sources */,
+				B0A7E6000000000000000004 /* cg_weather.c in Sources */,
 				D1A5B0000000000000000407 /* cg_intermission.c in Sources */,
 				CEBDD1B725A0C2710055860E /* cg_sound.c in Sources */,
 				CEAC32B9242124BB007E1253 /* cg_sprite.c in Sources */,
@@ -9018,6 +9062,7 @@
 				CEC0FF0020260103000000F4 /* g_ai_node.c in Sources */,
 				AA5E00000000000000000007 /* g_ai_state.c in Sources */,
 				AA5E00000000000000000017 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000005 /* bg_weather.c in Sources */,
 				CEC0FF0020260103000000F5 /* g_ballistics.c in Sources */,
 				CEC0FF0020260103000000F6 /* g_client.c in Sources */,
 				CEC0FF0020260103000000F7 /* g_client_chase.c in Sources */,
@@ -9041,6 +9086,7 @@
 				CEC0FF002026010300000108 /* g_physics.c in Sources */,
 				CEFEEE00000000000000A103 /* g_rules.c in Sources */,
 				D1A5B0000000000000000104 /* g_vote.c in Sources */,
+				B0A7E4000000000000000005 /* g_weather.c in Sources */,
 				D1A5B0000000000000000303 /* g_intermission.c in Sources */,
 				CEC0FF002026010300000109 /* g_sound.c in Sources */,
 				CEFEEE0000000000000000D1 /* g_tech.c in Sources */,
@@ -9141,6 +9187,7 @@
 				CEFEED000000000000000005 /* bg_item.c in Sources */,
 				CEFEED000000000000000003 /* bg_pmove.c in Sources */,
 				AA5E0000000000000000002B /* bg_nav.c in Sources */,
+				B0A7E1000000000000000006 /* bg_weather.c in Sources */,
 				D3A5C100000000000000007B /* bg_pmove_quetoo.c in Sources */,
 				D4A5C100000000000000007B /* bg_pmove_quake.c in Sources */,
 				D5A5C100000000000000007B /* bg_pmove_quake2.c in Sources */,
@@ -9175,6 +9222,7 @@
 				CEC0FF0020260103000001F1 /* cg_predict.c in Sources */,
 				CEC0FD002026010500000006 /* cg_score.c in Sources */,
 				D1A5B0000000000000000204 /* cg_vote.c in Sources */,
+				B0A7E6000000000000000005 /* cg_weather.c in Sources */,
 				D1A5B0000000000000000408 /* cg_intermission.c in Sources */,
 				CEC0FF0020260103000001F3 /* cg_sound.c in Sources */,
 				CEC0FF0020260103000001F4 /* cg_sprite.c in Sources */,
@@ -9265,6 +9313,7 @@
 				D2A5C1000000000000000017 /* g_ai_node.c in Sources */,
 				AA5E00000000000000000009 /* g_ai_state.c in Sources */,
 				AA5E00000000000000000019 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000007 /* bg_weather.c in Sources */,
 				D2A5C1000000000000000018 /* g_ballistics.c in Sources */,
 				D2A5C1000000000000000019 /* g_client.c in Sources */,
 				D2A5C100000000000000001A /* g_client_chase.c in Sources */,
@@ -9291,6 +9340,7 @@
 				D2A5C100000000000000002A /* g_physics.c in Sources */,
 				D2A5C100000000000000002B /* g_rules.c in Sources */,
 				D2A5C100000000000000002C /* g_vote.c in Sources */,
+				B0A7E4000000000000000006 /* g_weather.c in Sources */,
 				D1A5B000000000000000030A /* g_intermission.c in Sources */,
 				D2A5C100000000000000002D /* g_sound.c in Sources */,
 				D2A5C100000000000000002E /* g_util.c in Sources */,
@@ -9390,6 +9440,7 @@
 				D2A5C1000000000000000085 /* bg_item.c in Sources */,
 				D2A5C1000000000000000086 /* bg_pmove.c in Sources */,
 				AA5E0000000000000000002D /* bg_nav.c in Sources */,
+				B0A7E1000000000000000008 /* bg_weather.c in Sources */,
 				D3A5C100000000000000003B /* bg_pmove_quetoo.c in Sources */,
 				D4A5C100000000000000003B /* bg_pmove_quake.c in Sources */,
 				D5A5C100000000000000003B /* bg_pmove_quake2.c in Sources */,
@@ -9422,6 +9473,7 @@
 				D2A5C1000000000000000099 /* cg_predict.c in Sources */,
 				D2A5C100000000000000009A /* cg_score.c in Sources */,
 				D2A5C100000000000000009B /* cg_vote.c in Sources */,
+				B0A7E6000000000000000006 /* cg_weather.c in Sources */,
 				D1A5B000000000000000040A /* cg_intermission.c in Sources */,
 				D2A5C100000000000000009C /* cg_sound.c in Sources */,
 				D2A5C100000000000000009D /* cg_sprite.c in Sources */,

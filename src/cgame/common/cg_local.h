@@ -69,3 +69,4 @@
 #include "cg_intermission.h"
 #include "cg_vote.h"
 #include "cg_weapon.h"
+#include "cg_weather.h"

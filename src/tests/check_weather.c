@@ -1,0 +1,283 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include <check.h>
+
+#include "bg_weather.h"
+
+/**
+ * @file
+ * @brief Weather tests: the sun's place in the sky for the time of day, the season and the latitude,
+ * the passing of the day, and what the rain, the snow and the ash hide.
+ */
+
+/**
+ * @return The compass bearing of the direction, in degrees clockwise from north, as a pilot reads it.
+ */
+static float Test_Bearing(const Vec3 dir) {
+
+  float bearing = Degrees(atan2f(dir.x, dir.y));
+  if (bearing < 0.f) {
+    bearing += 360.f;
+  }
+
+  return bearing;
+}
+
+/**
+ * @brief A time of day is HH:MM in 24 hours, and a season is one of the four, each the middle of its
+ * months.
+ */
+START_TEST(check_Weather_Parse) {
+
+  float hours;
+  ck_assert(Weather_ParseTime("06:30", &hours));
+  ck_assert_float_eq_tol(hours, 6.5f, .0001f);
+  ck_assert(Weather_ParseTime("18:45", &hours));
+  ck_assert_float_eq_tol(hours, 18.75f, .0001f);
+  ck_assert(Weather_ParseTime("12", &hours));
+  ck_assert_float_eq_tol(hours, 12.f, .0001f);
+
+  ck_assert(!Weather_ParseTime("25:00", &hours));
+  ck_assert(!Weather_ParseTime("12:60", &hours));
+  ck_assert(!Weather_ParseTime("noon", &hours));
+  ck_assert(!Weather_ParseTime("12:", &hours));
+  ck_assert(!Weather_ParseTime("12:00pm", &hours));
+  ck_assert(!Weather_ParseTime(NULL, &hours));
+
+  int32_t day;
+  ck_assert(Weather_ParseSeason("summer", &day));
+  ck_assert_int_eq(day, 196);
+  ck_assert_str_eq(Weather_SeasonName(day), "summer");
+  ck_assert(Weather_ParseSeason("Autumn", &day));
+  ck_assert_int_eq(day, 288);
+  ck_assert_str_eq(Weather_SeasonName(day), "autumn");
+  ck_assert(Weather_ParseSeason("fall", &day));
+  ck_assert_int_eq(day, 288);
+  ck_assert(Weather_ParseSeason("winter", &day));
+  ck_assert_str_eq(Weather_SeasonName(day), "winter");
+  ck_assert(Weather_ParseSeason("spring", &day));
+  ck_assert_str_eq(Weather_SeasonName(day), "spring");
+  ck_assert(!Weather_ParseSeason("monsoon", &day));
+
+  // the config string, and the default that fills what it does not hold
+  const WeatherSun sun = Weather_ParseSun("6.5 60 288 50 1000");
+  ck_assert_float_eq(sun.time, 6.5f);
+  ck_assert_float_eq(sun.rate, 60.f);
+  ck_assert_int_eq(sun.day, 288);
+  ck_assert_float_eq(sun.latitude, 50.f);
+  ck_assert_uint_eq(sun.epoch, 1000);
+
+  const WeatherSun empty = Weather_ParseSun("");
+  ck_assert_float_eq(empty.time, 12.f);
+  ck_assert_float_eq(empty.rate, 1.f);
+  ck_assert_int_eq(empty.day, 196);
+} END_TEST
+
+/**
+ * @brief At 50 degrees north, the sun is due south at noon, at 90 - 50 degrees plus its declination:
+ * some 61 degrees high in the summer, and 30 in the autumn.
+ */
+START_TEST(check_Weather_SunNoon) {
+
+  int32_t summer, autumn;
+  ck_assert(Weather_ParseSeason("summer", &summer));
+  ck_assert(Weather_ParseSeason("autumn", &autumn));
+
+  const Vec3 july = Weather_SunDirection(12.f, summer, WEATHER_LATITUDE);
+  const Vec3 october = Weather_SunDirection(12.f, autumn, WEATHER_LATITUDE);
+
+  printf("the sun at noon at 50 N: in July, bearing %.1f at %.1f degrees; in October, bearing %.1f at %.1f degrees\n",
+              Test_Bearing(july), Weather_SunElevation(july), Test_Bearing(october), Weather_SunElevation(october));
+
+  ck_assert_float_eq_tol(Test_Bearing(july), 180.f, .01f);
+  ck_assert_float_eq_tol(Test_Bearing(october), 180.f, .01f);
+
+  ck_assert_float_eq_tol(Weather_SunElevation(july), 40.f + Weather_Declination(summer), .01f);
+  ck_assert_float_eq_tol(Weather_SunElevation(july), 61.5f, 1.f);
+  ck_assert_float_eq_tol(Weather_SunElevation(october), 30.5f, 1.f);
+
+  // it rises to its noon, and sets as it rose, in the west
+  const Vec3 morning = Weather_SunDirection(9.f, summer, WEATHER_LATITUDE);
+  const Vec3 evening = Weather_SunDirection(15.f, summer, WEATHER_LATITUDE);
+  ck_assert_float_gt(morning.x, 0.f);
+  ck_assert_float_lt(evening.x, 0.f);
+  ck_assert_float_eq_tol(morning.z, evening.z, .0001f);
+  ck_assert_float_lt(morning.z, july.z);
+} END_TEST
+
+/**
+ * @brief The sun rises in the east and sets in the west: north of east in the summer, at about four
+ * in the morning, and south of east in the autumn, at about half past six. A summer day, as on the
+ * Somme in July 1916, is some sixteen hours long, and an autumn one, as in October 1918, some eleven.
+ */
+START_TEST(check_Weather_SunDawn) {
+
+  WeatherSun summer = WEATHER_SUN_DEFAULT, autumn = WEATHER_SUN_DEFAULT;
+  ck_assert(Weather_ParseSeason("summer", &summer.day));
+  ck_assert(Weather_ParseSeason("autumn", &autumn.day));
+
+  float dawn, dusk, autumnDawn, autumnDusk;
+  Weather_Daylight(&summer, &dawn, &dusk);
+  Weather_Daylight(&autumn, &autumnDawn, &autumnDusk);
+
+  const Vec3 sunrise = Weather_SunDirection(dawn, summer.day, summer.latitude);
+  const Vec3 sunset = Weather_SunDirection(dusk, summer.day, summer.latitude);
+  const Vec3 autumnSunrise = Weather_SunDirection(autumnDawn, autumn.day, autumn.latitude);
+
+  printf("dawn and dusk at 50 N: in July, %.2f to %.2f, rising at bearing %.1f and setting at %.1f; "
+              "in October, %.2f to %.2f, rising at bearing %.1f\n", dawn, dusk, Test_Bearing(sunrise),
+              Test_Bearing(sunset), autumnDawn, autumnDusk, Test_Bearing(autumnSunrise));
+
+  ck_assert_float_eq_tol(Weather_SunElevation(sunrise), WEATHER_DAWN_ELEVATION, .01f);
+  ck_assert_float_eq_tol(Weather_SunElevation(sunset), WEATHER_DAWN_ELEVATION, .01f);
+
+  // in the east, north of east in the summer, and south of it in the autumn
+  ck_assert_float_gt(sunrise.x, 0.f);
+  ck_assert_float_gt(sunrise.y, 0.f);
+  ck_assert_float_gt(autumnSunrise.x, 0.f);
+  ck_assert_float_lt(autumnSunrise.y, 0.f);
+  ck_assert_float_lt(sunset.x, 0.f);
+  ck_assert_float_eq_tol(Test_Bearing(sunrise) + Test_Bearing(sunset), 360.f, .1f);
+
+  ck_assert_float_eq_tol(dawn, 4.f, .5f);
+  ck_assert_float_eq_tol(autumnDawn, 6.5f, .5f);
+  ck_assert_float_eq_tol(dusk - dawn, 16.f, 1.f);
+  ck_assert_float_eq_tol(autumnDusk - autumnDawn, 11.f, 1.f);
+} END_TEST
+
+/**
+ * @brief The day passes at its rate from its epoch, held between dawn and dusk; and past dusk, the
+ * next day dawns. Held, it does not pass at all.
+ */
+START_TEST(check_Weather_TimeOfDay) {
+
+  WeatherSun sun = WEATHER_SUN_DEFAULT;
+
+  float dawn, dusk;
+  Weather_Daylight(&sun, &dawn, &dusk);
+
+  // real time: an hour of the level is an hour of the day
+  sun.time = 10.f;
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 0), 10.f, .0001f);
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 60 * 60 * 1000), 11.f, .0001f);
+
+  // from its epoch, and not before it
+  sun.epoch = 30 * 60 * 1000;
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 0), 10.f, .0001f);
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 90 * 60 * 1000), 11.f, .0001f);
+  sun.epoch = 0;
+
+  // sixty times as fast: a minute is an hour, and past dusk the next day dawns
+  sun.rate = 60.f;
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 60 * 1000), 11.f, .001f);
+
+  const uint32_t toDusk = (uint32_t) ((dusk - 10.f) * 60.f * 1000.f);
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, toDusk - 1000), dusk - 1.f / 60.f, .01f);
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, toDusk + 60 * 1000), dawn + 1.f, .01f);
+
+  // a time of night is dawn, or dusk, whichever it is nearer in the day
+  sun.rate = 0.f;
+  sun.time = 2.f;
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 1000000), dawn, .0001f);
+  sun.time = 23.f;
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 1000000), dusk, .0001f);
+
+  // held, it holds
+  sun.time = 15.25f;
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 0), 15.25f, .0001f);
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 8 * 60 * 60 * 1000), 15.25f, .0001f);
+} END_TEST
+
+/**
+ * @brief Rain, snow and ash hide the distance: a downpour beyond 1.2 km, a light rain beyond some 5 km,
+ * a blizzard beyond 400 m, and the thickest ash beyond 600 m, while clear air hides nothing a map
+ * holds. They overcast the sky.
+ */
+START_TEST(check_Weather_Precipitation) {
+
+  const WeatherPrecipitation clear = Weather_ParsePrecipitation("");
+  const WeatherPrecipitation light = Weather_ParsePrecipitation("0.25 0");
+  const WeatherPrecipitation downpour = Weather_ParsePrecipitation("1 0");
+  const WeatherPrecipitation blizzard = Weather_ParsePrecipitation("0 1");
+  const WeatherPrecipitation sleet = Weather_ParsePrecipitation("0.5 0.5");
+  const WeatherPrecipitation rain = Weather_ParsePrecipitation("0.5 0");
+  const WeatherPrecipitation excess = Weather_ParsePrecipitation("3 -1 2");
+  const WeatherPrecipitation ash = Weather_ParsePrecipitation("0 0 1");
+  const WeatherPrecipitation lightAsh = Weather_ParsePrecipitation("0 0 0.25");
+  const WeatherPrecipitation two = Weather_ParsePrecipitation("0.5 0.25");
+
+  printf("visibility: clear %.0f m, light rain %.0f m, downpour %.0f m, blizzard %.0f m, sleet %.0f m, "
+         "ash %.0f m, light ash %.0f m\n", Weather_Visibility(&clear), Weather_Visibility(&light),
+         Weather_Visibility(&downpour), Weather_Visibility(&blizzard), Weather_Visibility(&sleet),
+         Weather_Visibility(&ash), Weather_Visibility(&lightAsh));
+
+  ck_assert_float_eq(Weather_Visibility(&clear), WEATHER_CLEAR_VISIBILITY);
+  ck_assert_float_eq_tol(Weather_Visibility(&downpour), 1200.f, 60.f);
+  ck_assert_float_eq_tol(Weather_Visibility(&light), 5200.f, 500.f);
+  ck_assert_float_eq_tol(Weather_Visibility(&blizzard), 400.f, 10.f);
+  ck_assert_float_lt(Weather_Visibility(&sleet), Weather_Visibility(&rain));
+
+  ck_assert_float_eq(excess.rain, 1.f);
+  ck_assert_float_eq(excess.snow, 0.f);
+  ck_assert_float_eq(excess.ash, 1.f);
+
+  // a string of two, as aces's servers sent before the ash, falls no ash
+  ck_assert_float_eq(two.rain, .5f);
+  ck_assert_float_eq(two.snow, .25f);
+  ck_assert_float_eq(two.ash, 0.f);
+
+  // ash hides the distance between rain and snow, and overcasts the sky as they do
+  ck_assert_float_eq_tol(Weather_Visibility(&ash), 600.f, 15.f);
+  ck_assert_float_eq_tol(Weather_Visibility(&lightAsh), 3000.f, 500.f);
+  ck_assert_float_eq(Weather_Overcast(&ash), 1.f);
+  ck_assert_float_eq(Weather_Intensity(&ash), 1.f);
+  ck_assert_float_eq(Weather_Intensity(&sleet), .5f);
+  ck_assert_float_eq(Weather_Intensity(&clear), 0.f);
+
+  ck_assert_float_eq(Weather_Overcast(&clear), 0.f);
+  ck_assert_float_gt(Weather_Overcast(&light), .5f);
+  ck_assert_float_eq(Weather_Overcast(&downpour), 1.f);
+} END_TEST
+
+/**
+ * @brief Test entry point.
+ */
+int32_t main(int32_t argc, char **argv) {
+
+  TCase *tcase = tcase_create("check_weather");
+  tcase_add_test(tcase, check_Weather_Parse);
+  tcase_add_test(tcase, check_Weather_SunNoon);
+  tcase_add_test(tcase, check_Weather_SunDawn);
+  tcase_add_test(tcase, check_Weather_TimeOfDay);
+  tcase_add_test(tcase, check_Weather_Precipitation);
+
+  Suite *suite = suite_create("check_weather");
+  suite_add_tcase(suite, tcase);
+
+  SRunner *runner = srunner_create(suite);
+
+  srunner_run_all(runner, CK_VERBOSE);
+  int32_t failed = srunner_ntests_failed(runner);
+
+  srunner_free(runner);
+  return failed;
+}

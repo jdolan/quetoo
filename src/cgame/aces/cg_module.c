@@ -259,7 +259,7 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
   Cg_AddWindsocks();
 
-  Cg_AddWeather();
+  Cg_AddSky();
 }
 
 /**
@@ -320,7 +320,7 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   Cg_UpdateWind();
 
-  Cg_UpdateWeather();
+  Cg_UpdateSky();
 
   Cg_UpdateRespawn();
 
@@ -440,10 +440,6 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
     Cg_ParseSun();
   }
 
-  if (index == CS_PRECIPITATION) {
-    Cg_ParsePrecipitation();
-  }
-
   if (index == CS_CLOUDS) {
     Cg_ParseClouds();
   }
@@ -496,7 +492,7 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   Cg_LoadBomb();
 
-  Cg_LoadWeather();
+  Cg_LoadSky();
 }
 
 /**
@@ -703,6 +699,10 @@ void Cg_Module_Init(void) {
     Cg_PlayerViewController = Cg_PlayerViewController_Aces;
 
     Cg_TeamsViewController = Cg_TeamsViewController_Aces;
+
+    Cg_WindAt = Cg_WindAt_Aces;
+
+    Cg_PrecipitationCeiling = Cg_PrecipitationCeiling_Aces;
 
     Cg_MaterialVariant = Cg_MaterialVariant_Aces;
 

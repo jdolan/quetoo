@@ -1250,6 +1250,7 @@ void G_Init(void) {
 
   G_Vote_Init();
   G_Intermission_Init();
+  G_Weather_Init();
 
   G_Module_Init();
 
