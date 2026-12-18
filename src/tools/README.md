@@ -53,7 +53,7 @@ what they cannot find there.
 ## Tool scripts
 
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
-- `aircraftfu.py`: aces aircraft viewer with pilot, propellers, deflected control surfaces and gun markers, and eye editor
+- `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu/`: make a map's terrain, one subcommand a step: `heights`, `map`, `brushes`, `ground`, `mask` and `chart`
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
@@ -691,7 +691,7 @@ also needs `llvm-pdbutil` and `cstool` (capstone).
 
 ## aircraftfu
 
-View the aces aircraft as the game draws them, and place each pilot's eye:
+View the aces aircraft as the game draws them, and place each pilot's eye and each seat:
 
 ```sh
 aircraftfu                   # every aircraft; Tab, PgUp and PgDn cycle them
@@ -705,10 +705,12 @@ hidden window, saves it and exits.
 
 The aircraft are the game's roster: every `models/aircraft/<name>/aircraft.json` in the data roots
 (`-p`, by default aces-data's `target/aces` and quetoo-data's `target/default`), sorted by name. Propellers,
-guns and hit boxes come from each aircraft's own `aircraft.json`; its airframe, pilot, propeller
+guns, hit boxes and seats come from each aircraft's own `aircraft.json`; its airframe, propeller
 models, `model.cfg` and parts from its model's directory, which is its own unless its `model` names
-another's (the D.VIIF, `fokker-d7f`, is drawn as `fokker-d7`). The guns' convergence is
-`PM_GUN_CONVERGENCE`, read from `src/game/aces/g_aces_flight.h`.
+another's (the D.VIIF, `fokker-d7f`, is drawn as `fokker-d7`). Its crew is the pilot model,
+`players/pilot`'s `head`, `upper` and `lower` OBJs in its `default.skin`, drawn whole at each seat, as
+the client game seats it; the first seat is the pilot's, which the cockpit view leaves out. The guns'
+convergence is `PM_GUN_CONVERGENCE`, read from `src/game/aces/g_aces_flight.h`.
 
 `V` toggles the external and cockpit views, `M` the eye and gun markers, `B` the hit boxes (the
 aircraft's own, its parts' and its gunners', as the game collects them). The arrow keys and `R`/`F`
@@ -718,13 +720,15 @@ nudge the eye (`Shift` for coarse steps), `0` resets it and `Ctrl+S` writes it i
 Control surfaces are the `parts` of the model's `aircraft.json`, turned about their hinges as the
 client game turns them. `K`/`I` work the elevator (stick aft and forward), `L`/`J` the ailerons
 (stick right and left) and `.`/`,` the rudder, a quarter of its travel at a time; `C` centres them.
-`N` selects the aircraft's crew figures one after another, and then the eye again: the figure
-in `pilot.obj` first, then those in `crew.obj`, boxed in red and marked at its middle (the pilot's is
-not drawn in the cockpit view, as in the game). The nudge keys, `0` and `Ctrl+S` then work on that figure
-instead of the eye, and the view updates live. Saving moves the figure's vertices in `pilot.obj` or
-`crew.obj` and the matching seat of the `CREW` table in aces-data's `scripts/aces/pilots.py` by the same
-shift, found by matching the figures to the seats, so that a later run of `pilots.py` keeps it. If the table
-cannot be read or does not fit the figures, nothing of the crew is written.
+`N` selects the aircraft's seats one after another, and then the eye again: the pilot's first, then
+the rest of its crew's, the figure in it boxed in red and the seat marked (the pilot's is not drawn in the
+cockpit view, as in the game). The nudge keys, `0` and `Ctrl+S` then work on that seat instead of the eye,
+and the view updates live. Saving writes the seat's `origin` into the `aircraft.json` it was read from,
+changing nothing else of the file, and moves the matching seat of the `CREW` table in aces-data's
+`scripts/aces/pilots.py` by the same shift, found by matching the seats to CREW's, so that a later run of
+`pilots.py` keeps it. An aircraft that `CREW` does not list, which `pilots.py` does not seat, has its
+`aircraft.json` alone written; if the table cannot be read, or its entry does not fit the seats, nothing is
+written.
 
 `--deflect elevator=1,aileron=-1,rudder=.5` sets them, each from -1 to 1, which is how to take a
 `--screenshot` of a surface at full travel. A `--screenshot` renders into a hidden window. The

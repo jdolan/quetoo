@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""aircraft-fu: view the aces aircraft as the game draws them, and edit their pilots' eyes.
+"""aircraft-fu: view the aces aircraft as the game draws them, and edit their pilots' eyes and seats.
 
 The aircraft are the roster, every `models/aircraft/<name>/aircraft.json` of the data, sorted by
 name as the game orders them (aces-sources' `plans/aircraft-json.md` gives the format). Each is
-drawn with its pilot and its propellers, which its `aircraft.json` places, as `Cg_AddEntity_Aces`
-places them, from its model's directory: its own, or the one its `model` names. The eye, the guns'
-muzzles and the lines along which the guns converge may be shown, and the eye nudged and saved back
-into the model's `model.cfg`. N selects each crew figure in turn, which the same keys then nudge instead of the
-eye, and Ctrl+S saves into `pilot.obj`, `crew.obj` and the `CREW` table of aces-data's `scripts/aces/pilots.py`.
+drawn with its propellers, which its `aircraft.json` places, as `Cg_AddEntity_Aces` places them,
+from its model's directory: its own, or the one its `model` names; and with its crew, as `Cg_AddCrew`
+seats them: the pilot model, `players/pilot`'s head, upper and lower body, in its default skin, drawn
+whole at each of the `seats` of its own `aircraft.json`, the first of which is the pilot's, left out
+of the cockpit view. The eye, the guns' muzzles and the lines along which the guns converge may be
+shown, and the eye nudged and saved back into the model's `model.cfg`. N selects each seat in turn,
+which the same keys then nudge instead of the eye, and Ctrl+S saves into the `seats` of the
+`aircraft.json` they were read from and the `CREW` table of aces-data's `scripts/aces/pilots.py`.
 Propellers are drawn at rest.
 
 Its control surfaces are the `parts` of its model's `aircraft.json`, turned about their hinges as
@@ -50,6 +53,8 @@ class Aircraft:
   propellers: list = field(default_factory=list)  # (model, hub, spin)
   guns: list = field(default_factory=list)  # the muzzles of the pilot's guns
   hit_boxes: list = field(default_factory=list)  # (mins, maxs): its own, its parts', depth first, and its mounts'
+  seats: list = field(default_factory=list)  # where the pilot model sits in each seat, the pilot's first
+  path: Path = None  # the aircraft.json it was read from
 
 
 def float_value(token):
@@ -140,10 +145,41 @@ def parts_boxes(obj, where):
   return out
 
 
+# MAX_AIRCRAFT_SEATS of bg_flight.h.
+MAX_SEATS = 4
+
+
+def parse_seats(data):
+  """An aircraft.json's `seats`, as Pm_ReadSeats reads them: the origin of the pilot model seated in each,
+  in the aircraft's space (x forward, y left, z up, in metres), the pilot's first, one at least and no
+  more than its crew; raises ValueError, saying where, if they are not."""
+  seats = required(data, "seats", "")
+  if not isinstance(seats, list):
+    raise ValueError("seats must be an array")
+  if not seats:
+    raise ValueError("seats must hold one at least, its pilot's")
+  if len(seats) > MAX_SEATS:
+    raise ValueError(f"seats holds {len(seats)}, but may hold {MAX_SEATS}")
+  out = []
+  for i, seat in enumerate(seats):
+    where = f"seats[{i}]"
+    if not isinstance(seat, dict):
+      raise ValueError(f"{where} must be an object")
+    for key in seat:
+      if key != "origin":
+        raise ValueError(f"{where}.{key} is not a key of a seat")
+    out.append(vec3(required(seat, "origin", where), where + ".origin"))
+  crew = data.get("crew")
+  if isinstance(crew, int) and not isinstance(crew, bool) and len(out) > crew:
+    raise ValueError(f"seats must be no more than its crew of {crew}")
+  return out
+
+
 def parse_aircraft(data, name):
   """An aircraft, from its aircraft.json's value; raises ValueError, saying where, if it lacks what the
   viewer draws. Its hit boxes are its own, then its parts', then each mount's, as the game collects
-  them; its parts' are those of its own file, as the game reads them, which the model's may not be."""
+  them; its parts' are those of its own file, as the game reads them, which the model's may not be.
+  Its seats are its own file's too, as the game reads them."""
   if not isinstance(data, dict):
     raise ValueError("the file must hold an object")
   a = Aircraft(name, data.get("model") or name, data.get("title") or name)
@@ -157,6 +193,7 @@ def parse_aircraft(data, name):
   a.hit_boxes = boxes(data, "") + parts_boxes(data, "")
   for i, mount in enumerate(data.get("mounts") or []):
     a.hit_boxes += boxes(mount, f"mounts[{i}]")
+  a.seats = parse_seats(data)
   return a
 
 
@@ -164,9 +201,11 @@ def read_aircraft(path, name=None):
   """The aircraft of an aircraft.json, named for its directory unless `name` is given."""
   path = Path(path)
   try:
-    return parse_aircraft(read_json(path), name or path.parent.name)
+    a = parse_aircraft(read_json(path), name or path.parent.name)
   except ValueError as e:
     raise ValueError(str(e) if str(e).startswith(str(path)) else f"{path}: {e}")
+  a.path = path
+  return a
 
 
 def read_roster(roots):
@@ -559,63 +598,87 @@ def gl_matrix(pose):
 DEFLECTION_STEP = 0.25
 
 
-# Crew figures. aces-data's scripts/aces/pilots.py seats the same ww1_pilot_old mesh at each crew position of
-# its CREW table, in FlightGear's model frame (x aft, y right, z up, in metres), and writes the figures seat by
-# seat, as blocks of the vertices: the one in the seat the cockpit is seen from in pilot.obj, and the rest, in
-# seat order, in crew.obj. A figure is nudged by translating its block, in the game's axes (x forward, y left,
-# z up), and the same shift, in FlightGear's, is what its CREW entry takes. An OBJ's own axes are the game's
-# with y and z swapped (objfu.obj_to_quake_space).
+# Seats. Each is where the pilot model sits, its origin at the seat, in the aircraft's space, the
+# game's axes (x forward, y left, z up, in metres): the `seats` of its own aircraft.json, the pilot's
+# first. aces-data's scripts/aces/pilots.py writes them from its CREW table, which places each seat in
+# FlightGear's model frame (x aft, y right, z up): the seat nearest the eye first, and then the rest in
+# CREW's order. A seat is nudged in the game's axes, and the same shift, in FlightGear's, is what its
+# CREW entry takes.
 
-@dataclass
-class Figure:
-  source: str  # "pilot.obj" or "crew.obj"
-  first: int  # its first vertex, of that file's
-  count: int  # and how many it has
-  shift: tuple = (0.0, 0.0, 0.0)  # how far it has moved since it was loaded or saved, in the game's axes
-
-
-def crew_figures(pilot_count, crew_count):
-  """The figures of an aircraft whose pilot.obj has `pilot_count` vertices, of one figure, and whose crew.obj has
-  `crew_count`, of the figures that remain, each of the pilot's mesh."""
-  figures = [Figure("pilot.obj", 0, pilot_count)] if pilot_count else []
-  if crew_count:
-    if not pilot_count or crew_count % pilot_count:
-      raise ValueError(f"crew.obj's {crew_count} vertices are not whole figures of pilot.obj's {pilot_count}")
-    figures += [Figure("crew.obj", k * pilot_count, pilot_count) for k in range(crew_count // pilot_count)]
-  return figures
+def json_tokens(text):
+  """The tokens of a JSON text as the game reads it, but its space and comments, as (token, start, end)."""
+  pos = 0
+  while pos < len(text):
+    match = JSON_TOKEN.match(text, pos)
+    if not match:
+      raise ValueError(f"line {text.count(chr(10), 0, pos) + 1}: {text[pos:pos + 20]!r} cannot be read")
+    token = match.group()
+    if not (token[0].isspace() or token.startswith("//") or token.startswith("/*")):
+      yield token, match.start(), match.end()
+    pos = match.end()
 
 
-def shift_vertices(verts, first, count, delta):
-  """Moves `count` of the game-space `verts` from `first` by `delta`, in place."""
-  for i in range(first, first + count):
-    verts[i] = tuple(c + d for c, d in zip(verts[i], delta))
+def json_value_end(tokens, i):
+  """The index of the token after the value that begins at token `i`."""
+  depth = 0
+  while i < len(tokens):
+    token = tokens[i][0]
+    depth += 1 if token in ("{", "[") else -1 if token in ("}", "]") else 0
+    i += 1
+    if depth <= 0:
+      return i
+  raise ValueError("a value is not closed")
 
 
-def figure_centroid(verts, figure):
-  points = verts[figure.first:figure.first + figure.count]
-  return tuple(sum(c) / len(points) for c in zip(*points))
+def json_members(tokens, i):
+  """The members of the object that begins at token `i`, as (key, the index of its value's first token).
+  Commas may be omitted, as the game allows."""
+  i += 1
+  while i < len(tokens) and tokens[i][0] != "}":
+    if tokens[i][0] == ",":
+      i += 1
+      continue
+    if not tokens[i][0].startswith('"') or i + 2 >= len(tokens) or tokens[i + 1][0] != ":":
+      raise ValueError(f"a key was expected, not {tokens[i][0]}")
+    yield json.loads(tokens[i][0]), i + 2
+    i = json_value_end(tokens, i + 2)
 
 
-def figure_bounds(verts, figure):
-  points = verts[figure.first:figure.first + figure.count]
-  return tuple(min(c) for c in zip(*points)), tuple(max(c) for c in zip(*points))
+def json_elements(tokens, i):
+  """The index of the first token of each element of the array that begins at token `i`."""
+  i += 1
+  while i < len(tokens) and tokens[i][0] != "]":
+    if tokens[i][0] == ",":
+      i += 1
+      continue
+    yield i
+    i = json_value_end(tokens, i)
 
 
-def rewrite_obj_vertices(text, shifts):
-  """The OBJ `text` with its vertices moved: `shifts` is (first, count, delta) for each block of them, the delta in the
-  game's axes. Only the vertex lines change, and they are written as pilots.py writes them."""
-  moves = {}
-  for first, count, delta in shifts:
-    for i in range(first, first + count):
-      moves[i] = (delta[0], delta[2], delta[1])  # the OBJ's own axes
-  lines, n = text.split("\n"), 0
-  for k, line in enumerate(lines):
-    if line.startswith("v "):
-      if n in moves:
-        x, y, z = (float(c) for c in line.split()[1:4])
-        lines[k] = "v %.5f %.5f %.5f" % tuple(c + d + 0.0 for c, d in zip((x, y, z), moves[n]))
-      n += 1
-  return "\n".join(lines)
+def seat_number(value):
+  """A seat's coordinate as aircraft.json holds it: in metres, to five places, a hundredth of a millimetre,
+  as pilots.py writes it."""
+  text = f"{round(value, 5) + 0.0:.5f}".rstrip("0").rstrip(".")
+  return "0" if text in ("", "-0") else text
+
+
+def set_seat_origin(text, index, origin):
+  """An aircraft.json's `text` with the origin of seat `index` replaced: only the numbers inside its brackets
+  change, and every other byte, its comments among them, is kept."""
+  tokens = list(json_tokens(text))
+  if not tokens or tokens[0][0] != "{":
+    raise ValueError("the file must hold an object")
+  seats = next((v for key, v in json_members(tokens, 0) if key == "seats"), None)
+  if seats is None or tokens[seats][0] != "[":
+    raise ValueError("it has no seats")
+  seat = next((e for k, e in enumerate(json_elements(tokens, seats)) if k == index), None)
+  if seat is None or tokens[seat][0] != "{":
+    raise ValueError(f"it has no seats[{index}]")
+  value = next((v for key, v in json_members(tokens, seat) if key == "origin"), None)
+  if value is None or tokens[value][0] != "[":
+    raise ValueError(f"seats[{index}] has no origin")
+  start, end = tokens[value][1], tokens[json_value_end(tokens, value) - 1][2]
+  return text[:start] + "[" + ", ".join(seat_number(c) for c in origin) + "]" + text[end:]
 
 
 def read_crew_table(text):
@@ -631,19 +694,20 @@ def seat_in_game_axes(seat):
   return (-seat[0], -seat[1], seat[2])
 
 
-def match_seats(centroids, seats):
-  """The seat of each figure, as indexes of `seats`, for figures in pilot.obj and crew.obj order and `seats` in CREW's.
+def match_seats(origins, seats):
+  """The entry of CREW of each seat of aircraft.json, as indexes of `seats`, for `origins` in aircraft.json's order and
+  `seats` in CREW's.
 
-  Every figure is the same mesh placed at its seat, so the figure's centroid is its seat plus one offset, the same for
-  all of them. The pilot is the seat the cockpit is seen from, and crew.obj has the rest in seat order, so the
-  figures lie on the seats of one choice of pilot, and the right one is where the offsets agree most closely."""
-  if len(centroids) != len(seats):
-    raise ValueError(f"{len(centroids)} figures but {len(seats)} seats in CREW")
+  Every seat of aircraft.json is its CREW entry, in the game's axes, plus one offset, the same for all of them, which
+  the conversion's centring gives. Its first is the pilot's, and the rest follow CREW's order, so the seats lie on
+  CREW's for one choice of pilot, and the right one is where the offsets agree most closely."""
+  if len(origins) != len(seats):
+    raise ValueError(f"aircraft.json has {len(origins)} seats but CREW {len(seats)}")
   game = [seat_in_game_axes(seat) for seat in seats]
   best = None
   for pilot in range(len(seats)):
     order = [pilot] + [i for i in range(len(seats)) if i != pilot]
-    offsets = [tuple(c - g for c, g in zip(centroids[k], game[i])) for k, i in enumerate(order)]
+    offsets = [tuple(c - g for c, g in zip(origins[k], game[i])) for k, i in enumerate(order)]
     mean = [sum(o[a] for o in offsets) / len(offsets) for a in range(3)]
     spread = sum((o[a] - mean[a]) ** 2 for o in offsets for a in range(3))
     if best is None or spread < best[0] - 1e-12:
@@ -652,7 +716,7 @@ def match_seats(centroids, seats):
 
 
 def update_crew_text(text, name, deltas):
-  """pilots.py's `text` with the seats of `name`'s CREW entry moved: `deltas` maps a seat's index to its figure's
+  """pilots.py's `text` with the seats of `name`'s CREW entry moved: `deltas` maps a seat's index, of CREW's, to its
   shift in the game's axes. Nothing else changes."""
   entry = re.search(r"('%s'\s*:\s*\[)(.*?)(\])" % re.escape(name), text, re.S)
   if not entry:
@@ -676,18 +740,72 @@ def update_crew_text(text, name, deltas):
   return text[:entry.start(2)] + body + text[entry.end(2):]
 
 
+# The pilot model, a player model of the data's `players/`, as the client game seats it: its head, its upper body
+# and its lower body, each drawn whole at the seat, in its default skin, which every seat wears until a player
+# chooses another.
+PILOT_MODEL = Path("players") / "pilot"
+PILOT_PARTS = ("head", "upper", "lower")
+PILOT_SKIN = "default"
+
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".tga")
+
+
+def read_skin(text):
+  """A player model's `.skin`, a line of `mesh,material` for each of its meshes, as Cg_LoadClientSkins reads it: the
+  material of each mesh, by the mesh's name in lower case. A mesh that it does not name is not drawn."""
+  skin = {}
+  for line in text.splitlines():
+    mesh, comma, material = line.strip().partition(",")
+    if comma and mesh.strip() and material.strip():
+      skin[mesh.strip().lower()] = material.strip()
+  return skin
+
+
+def material_image(material, roots):
+  """The image a material draws, as the engine finds it: its `.mat`'s `diffusemap`, or the material's own name, in the
+  first root that holds it with one of IMAGE_EXTENSIONS; or None."""
+  diffusemap = material
+  for root in roots:
+    mat = Path(root) / f"{material}.mat"
+    if mat.is_file():
+      found = re.search(r"^\s*diffusemap\s+(\S+)", mask_comments(mat.read_text()), re.M)
+      if found:
+        diffusemap = found.group(1)
+      break
+  for root in roots:
+    for extension in IMAGE_EXTENSIONS:
+      path = Path(root) / f"{diffusemap}{extension}"
+      if path.is_file():
+        return path
+  return None
+
+
+def pilot_root(roots):
+  """The first data root that holds the pilot model, or None."""
+  for root in roots:
+    if all((Path(root) / PILOT_MODEL / f"{part}.obj").is_file() for part in PILOT_PARTS):
+      return Path(root)
+  return None
+
+
 # The viewer. objfu brings pygame and OpenGL, so it is imported only here.
 
 class Model:
-  """An OBJ, its faces by material, and its textures."""
+  """An OBJ, its faces by material, and its textures. A player model's faces are its meshes, which `skin` dresses, by
+  their names: one that it does not name is not drawn."""
 
-  def __init__(self, path, roots, textures):
+  def __init__(self, path, roots, textures, skin=None):
     import objfu
     self.path = path
     self.verts, self.texcoords, self.faces = objfu.load_obj(path)
+    if skin is not None:
+      self.faces = {m: f for m, f in self.faces.items() if m.lower() in skin}
     self.textures = {}
     for material in self.faces:
-      found = objfu.resolve_quetoo_material(material, roots, path.parent)
+      if skin is not None:
+        found = material_image(skin[material.lower()], roots)
+      else:
+        found = objfu.resolve_quetoo_material(material, roots, path.parent)
       if found is None:
         self.textures[material] = None
       else:
@@ -698,6 +816,27 @@ class Model:
   def draw(self, faces=None):
     import objfu
     objfu.draw_mesh(self.verts, self.texcoords, self.faces if faces is None else faces, self.textures)
+
+
+# The pilot model's parts, once loaded, by the root that holds them and the textures they were loaded into.
+pilots = {}
+
+
+def load_pilot(roots, textures):
+  """The pilot model's parts, in its default skin, or None if no root holds it."""
+  root = pilot_root(roots)
+  if root is None:
+    return None
+  key = (str(root), id(textures))
+  if key not in pilots:
+    skin = {}
+    for r in roots:
+      path = Path(r) / PILOT_MODEL / f"{PILOT_SKIN}.skin"
+      if path.is_file():
+        skin = read_skin(path.read_text())
+        break
+    pilots[key] = [Model(root / PILOT_MODEL / f"{part}.obj", roots, textures, skin) for part in PILOT_PARTS]
+  return pilots[key]
 
 
 class AircraftView:
@@ -712,16 +851,11 @@ class AircraftView:
     self.eye = self.saved_eye or (0.0, 0.0, 0.0)
     self.internal = internal_faces(self.config)
     self.airframe = Model(directory / f"{directory.name}.obj", roots, textures)
-    pilot = directory / "pilot.obj"
-    self.pilot = Model(pilot, roots, textures) if pilot.is_file() else None
-    # the rest of a multi-seater's crew, its observers and gunners, whom the pilot sees from the cockpit
-    crew = directory / "crew.obj"
-    self.crew = Model(crew, roots, textures) if crew.is_file() else None
-    # its figures, which the selection nudges: None is the eye
-    try:
-      self.figures = crew_figures(len(self.pilot.verts) if self.pilot else 0, len(self.crew.verts) if self.crew else 0)
-    except ValueError as e:
-      raise SystemExit(f"aircraft {aircraft.name}: {e}")
+    # its crew: the pilot model, seated in each of its seats, as they were saved and as they are nudged
+    self.pilot = load_pilot(roots, textures)
+    self.saved_seats = list(aircraft.seats)
+    self.seats = list(aircraft.seats)
+    # the seat that the selection nudges: None is the eye
     self.selected = None
     # its parts are its model's, as the client game reads them
     spec = directory / "aircraft.json"
@@ -758,10 +892,17 @@ class AircraftView:
         glMultMatrixf(gl_matrix(part_pose(self.parts, i, deflections or dict.fromkeys(DRIVERS, 0.0))))
         model.draw()
         glPopMatrix()
-    if self.pilot and not cockpit:
-      self.pilot.draw()
-    if self.crew:
-      self.crew.draw()
+    # Cg_AddCrew seats the pilot model in each seat, at the aircraft's pose: the pilot's, the first, is left out of the
+    # cockpit, and the rest of its crew, its observers and gunners, the pilot sees from it
+    if self.pilot:
+      for k, seat in enumerate(self.seats):
+        if k == 0 and cockpit:
+          continue
+        glPushMatrix()
+        glTranslatef(*seat)
+        for part in self.pilot:
+          part.draw()
+        glPopMatrix()
     if self.selected is not None:
       self.draw_selection()
     # Cg_AddEntity_Aces places each propeller's origin at its hub, in the aircraft's own space,
@@ -774,83 +915,92 @@ class AircraftView:
         boss.draw()
       glPopMatrix()
 
-  def figure_model(self, figure):
-    return self.pilot if figure.source == "pilot.obj" else self.crew
+  def pilot_bounds(self):
+    """The pilot model's bounds, about its seat, or a seated figure's guess with none."""
+    if not self.pilot:
+      return (-0.45, -0.25, -0.05), (0.65, 0.25, 0.95)
+    points = [v for part in self.pilot for v in part.verts]
+    return tuple(min(c) for c in zip(*points)), tuple(max(c) for c in zip(*points))
 
   def draw_selection(self):
-    """Boxes the selected crew figure, and marks its middle, through the airframe."""
+    """Boxes the pilot model in the selected seat, and marks the seat, through the airframe."""
     import objfu
     from OpenGL.GL import GL_DEPTH_TEST, GL_TEXTURE_2D, glDisable, glEnable
-    figure = self.figures[self.selected]
-    verts = self.figure_model(figure).verts
+    seat = self.seats[self.selected]
+    mins, maxs = self.pilot_bounds()
     glDisable(GL_TEXTURE_2D)
     glDisable(GL_DEPTH_TEST)
-    objfu.draw_box(*figure_bounds(verts, figure), color=(1.0, 0.3, 0.25))
-    objfu.draw_crosshair(figure_centroid(verts, figure), 0.05)
+    low, high = (tuple(s + m for s, m in zip(seat, bound)) for bound in (mins, maxs))
+    objfu.draw_box(low, high, color=(1.0, 0.3, 0.25))
+    objfu.draw_crosshair(seat, 0.05)
     glEnable(GL_DEPTH_TEST)
 
   def select_next(self):
-    """Selects the next crew figure, then the eye, then the first figure again. Returns what is now selected."""
-    if not self.figures:
+    """Selects the next seat, then the eye, then the first seat again. Returns what is now selected."""
+    if not self.seats:
       return None
-    self.selected = 0 if self.selected is None else (self.selected + 1 if self.selected + 1 < len(self.figures) else None)
+    self.selected = 0 if self.selected is None else (self.selected + 1 if self.selected + 1 < len(self.seats) else None)
     return self.selected
 
   def nudge(self, dx, dy, dz):
-    """Moves the selected crew figure, or, with none, the eye, by (dx, dy, dz) in the game's axes."""
+    """Moves the selected seat, or, with none, the eye, by (dx, dy, dz) in the game's axes."""
     if self.selected is None:
       self.eye = tuple(round(c + d, 3) for c, d in zip(self.eye, (dx, dy, dz)))
       return
-    figure = self.figures[self.selected]
-    shift_vertices(self.figure_model(figure).verts, figure.first, figure.count, (dx, dy, dz))
-    figure.shift = tuple(round(c + d, 5) for c, d in zip(figure.shift, (dx, dy, dz)))
+    k = self.selected
+    self.seats[k] = tuple(round(c + d, 5) + 0.0 for c, d in zip(self.seats[k], (dx, dy, dz)))
+
+  def shift(self, k):
+    """How far seat `k` has moved since it was loaded or saved, in the game's axes."""
+    return tuple(round(c - s, 5) + 0.0 for c, s in zip(self.seats[k], self.saved_seats[k]))
 
   def reset(self):
-    """Returns the selected crew figure, or the eye, to where it was saved."""
+    """Returns the selected seat, or the eye, to where it was saved."""
     if self.selected is None:
       self.eye = self.saved_eye or (0.0, 0.0, 0.0)
       return
-    self.nudge(*(-c for c in self.figures[self.selected].shift))
+    self.seats[self.selected] = self.saved_seats[self.selected]
 
   def crew_unsaved(self):
-    return any(f.shift != (0.0, 0.0, 0.0) for f in self.figures)
+    return self.seats != self.saved_seats
 
   def pilots_path(self):
     """aces-data's scripts/aces/pilots.py: the model's directory is aces-data/target/aces/models/aircraft/<name>."""
     return self.directory.parents[4] / "scripts" / "aces" / "pilots.py"
 
   def save_crew(self):
-    """Writes the nudged figures into pilot.obj and crew.obj, and into their seats in pilots.py's CREW, so that a later run
-    of it keeps them. Returns what it wrote, as a message."""
-    moved = [f for f in self.figures if f.shift != (0.0, 0.0, 0.0)]
+    """Writes the nudged seats into the aircraft.json they were read from, and into their entries of pilots.py's CREW,
+    so that a later run of it keeps them. An aircraft that CREW does not list, which pilots.py does not seat, has its
+    aircraft.json alone written; one whose entry does not fit its seats has nothing written. Returns what it wrote, as
+    a message."""
+    moved = [k for k in range(len(self.seats)) if self.seats[k] != self.saved_seats[k]]
     if not moved:
       return ""
-    table = self.pilots_path()
-    seat_of = {}
-    if table.is_file():
-      try:
-        seats = read_crew_table(table.read_text()).get(self.directory.name)
-        if seats is None:
-          raise ValueError(f"CREW has no entry for {self.directory.name}")
-        centroids = [tuple(c - d for c, d in zip(figure_centroid(self.figure_model(f).verts, f), f.shift)) for f in self.figures]
-        seat_of = dict(enumerate(match_seats(centroids, seats)))
-      except ValueError as e:
-        return f"Did not save the crew: {e}"
-    for source in ("pilot.obj", "crew.obj"):
-      shifts = [(f.first, f.count, f.shift) for f in moved if f.source == source]
-      if shifts:
-        path = self.directory / source
-        path.write_text(rewrite_obj_vertices(path.read_text(), shifts))
-    written = [f.source for f in moved]
-    if seat_of:
-      deltas = {seat_of[k]: f.shift for k, f in enumerate(self.figures) if f.shift != (0.0, 0.0, 0.0)}
-      table.write_text(update_crew_text(table.read_text(), self.directory.name, deltas))
+    name, path, table = self.aircraft.name, Path(self.aircraft.path), self.pilots_path()
+    note, crew = f"(no {table}, so no CREW)", None
+    try:
+      if table.is_file():
+        entry = read_crew_table(table.read_text()).get(name)
+        if entry is None:
+          note = f"(CREW has no entry for {name}, which pilots.py does not seat)"
+        else:
+          order = match_seats(self.saved_seats, entry)
+          crew = update_crew_text(table.read_text(), name, {order[k]: self.shift(k) for k in moved})
+      text = path.read_text()
+      for k in moved:
+        text = set_seat_origin(text, k, self.seats[k])
+    except ValueError as e:
+      return f"Did not save the seats: {e}"
+    path.write_text(text)
+    written = [f"{name}'s {path.name}"]
+    if crew is not None:
+      table.write_text(crew)
       written.append(f"{table.name}'s CREW")
     else:
-      written.append(f"(no {table}, so no CREW)")
-    for f in self.figures:
-      f.shift = (0.0, 0.0, 0.0)
-    return "Saved " + ", ".join(sorted(set(written)))
+      written.append(note)
+    self.saved_seats = list(self.seats)
+    self.aircraft.seats = list(self.seats)
+    return "Saved " + ", ".join(written)
 
   def draw_markers(self, convergence, boxes):
     import objfu
@@ -894,9 +1044,10 @@ def label(view, cockpit, deflections=None):
   eye = view.eye
   dirty = "" if (view.saved_eye or (0.0, 0.0, 0.0)) == eye else "  *unsaved*"
   if view.selected is not None:
-    figure = view.figures[view.selected]
-    dirty += f"  figure {view.selected + 1}/{len(view.figures)} ({figure.source}) " \
-             f"{figure.shift[0]:+.3f} {figure.shift[1]:+.3f} {figure.shift[2]:+.3f}"
+    k = view.selected
+    shift = [c - s for c, s in zip(view.seats[k], view.saved_seats[k])]
+    dirty += f"  seat {k + 1}/{len(view.seats)} ({'pilot' if k == 0 else 'crew'}) " \
+             f"{shift[0]:+.3f} {shift[1]:+.3f} {shift[2]:+.3f}"
   if view.crew_unsaved():
     dirty += "  *crew unsaved*"
   surfaces = ""
@@ -908,7 +1059,7 @@ def label(view, cockpit, deflections=None):
 
 HELP = ("Tab/PgUp/PgDn: aircraft  V: view  M: markers  B: hit boxes  WASD, right mouse, Shift: fly",
         "Arrows: eye x/y  R/F: eye z  Shift: coarse  0: reset eye  Ctrl+S: save eye",
-        "N: select a crew figure, to nudge, reset and save it as the eye is, and then the eye again",
+        "N: select a seat, to nudge, reset and save it as the eye is, and then the eye again",
         "K/I: elevator aft/forward  L/J: aileron right/left  ./,: rudder right/left  C: centre surfaces")
 
 
@@ -1054,7 +1205,7 @@ def main():
           state["boxes"] = not state["boxes"]
         elif key == pygame.K_n:
           chosen = view.select_next()
-          state["status"] = "Nudging the eye" if chosen is None else f"Nudging crew figure {chosen + 1} of {len(view.figures)}"
+          state["status"] = "Nudging the eye" if chosen is None else f"Nudging seat {chosen + 1} of {len(view.seats)}"
         elif key == pygame.K_UP:
           view.nudge(step, 0, 0)
         elif key == pygame.K_DOWN:

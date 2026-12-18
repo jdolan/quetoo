@@ -11,8 +11,8 @@ from aircraftfu import (ACES_DATA, QUETOO_DATA, DRIVERS, Aircraft, eye_origin, g
                         gun_target, internal_faces, is_internal_face, parse_aircraft, parse_deflections, parse_parts,
                         part_degrees, part_pose, plain_json, read_aircraft, read_json, read_parts, read_roster,
                         select_aircraft, set_eye_origin, visible_faces)
-from aircraftfu import (AircraftView, crew_figures, figure_centroid, match_seats, read_crew_table, rewrite_obj_vertices,
-                        seat_in_game_axes, shift_vertices, update_crew_text)
+from aircraftfu import (AircraftView, match_seats, material_image, parse_seats, read_crew_table, read_skin, seat_number,
+                        seat_in_game_axes, set_seat_origin, update_crew_text)
 
 CONFIG = '''// the aircraft's own
 {
@@ -38,6 +38,12 @@ AIRCRAFT = '''{
      two lines */
   "mounts": [ { "gun": "lewis", "muzzle": [-1, 0, 1], "hitBoxes": [ { "mins": [-2, -1, 0], "maxs": [-1, 1, 1] } ] } ]
   "hitBoxes": [ { "zone": "airframe", "mins": [0, -1, -1], "maxs": [1, 1, 1] } ],
+  "crew": 2,
+  "seats": [
+    // the pilot, and a "seats": [] in a comment
+    { "origin": [0.5, 0, -0.1] },
+    { "origin": [-1, 0, 0.2] }
+  ],
   "parts": [
     { "name": "tail", "model": "tail.obj", "break": "tail", "pivot": [-2, 0, 0], "rest": 0.5, "radius": 1,
       "hitBoxes": [ { "zone": "elevator", "mins": [-3, -1, 0], "maxs": [-2, 1, 0.2] } ],
@@ -90,6 +96,8 @@ class RosterTest(unittest.TestCase):
     self.assertEqual(a.guns, [(2.0, -0.1, 0.4), (2.0, 0.1, 0.4)])
     # its own boxes, then its parts', depth first, then its mounts', as the game collects them
     self.assertEqual([box[0] for box in a.hit_boxes], [(0.0, -1.0, -1.0), (-3.0, -1.0, 0.0), (-3.0, -0.1, 0.2), (-2.0, -1.0, 0.0)])
+    # its seats, the pilot's first
+    self.assertEqual(a.seats, [(0.5, 0.0, -0.1), (-1.0, 0.0, 0.2)])
 
   def test_model(self):
     data = json.loads(plain_json(AIRCRAFT))
@@ -104,7 +112,16 @@ class RosterTest(unittest.TestCase):
                         (lambda d: d["guns"][1].pop("muzzle"), r"^guns\[1\]\.muzzle is missing"),
                         (lambda d: d["hitBoxes"][0].update(maxs=[1, 1]), r"^hitBoxes\[0\]\.maxs must hold 3 numbers"),
                         (lambda d: d["parts"][0]["parts"][0]["hitBoxes"][0].pop("mins"),
-                         r"^parts\[0\]\.parts\[0\]\.hitBoxes\[0\]\.mins is missing")):
+                         r"^parts\[0\]\.parts\[0\]\.hitBoxes\[0\]\.mins is missing"),
+                        (lambda d: d.pop("seats"), "^seats is missing"),
+                        (lambda d: d.update(seats=[]), "^seats must hold one at least"),
+                        (lambda d: d.update(seats={}), "^seats must be an array"),
+                        (lambda d: d.update(seats=[{"origin": [i, 0, 0]} for i in range(5)]), "^seats holds 5, but may hold 4"),
+                        (lambda d: d["seats"].append({"origin": [2, 0, 0]}), "^seats must be no more than its crew of 2"),
+                        (lambda d: d["seats"].__setitem__(1, [1, 0, 0]), r"^seats\[1\] must be an object"),
+                        (lambda d: d["seats"][1].update(facing=180), r"^seats\[1\]\.facing is not a key of a seat"),
+                        (lambda d: d["seats"][0].pop("origin"), r"^seats\[0\]\.origin is missing"),
+                        (lambda d: d["seats"][0].update(origin=[1, 0]), r"^seats\[0\]\.origin must hold 3 numbers")):
       with self.subTest(why=why):
         bad = json.loads(json.dumps(data))
         change(bad)
@@ -128,7 +145,9 @@ class RosterTest(unittest.TestCase):
         read_roster([first, second])
       with self.assertRaisesRegex(ValueError, "no models/aircraft"):
         read_roster([Path(tmp) / "none"])
-      self.assertEqual(read_aircraft(second / "models" / "aircraft" / "beta" / "aircraft.json").name, "beta")
+      beta = second / "models" / "aircraft" / "beta" / "aircraft.json"
+      self.assertEqual(read_aircraft(beta).name, "beta")
+      self.assertEqual(read_aircraft(beta).path, beta)
 
   def test_real_roster(self):
     roster = real_roster(self)
@@ -138,6 +157,7 @@ class RosterTest(unittest.TestCase):
       with self.subTest(aircraft=a.name):
         self.assertTrue(a.propellers)
         self.assertTrue(a.hit_boxes)
+        self.assertTrue(a.seats)
         # its model's directory holds its airframe, as the viewer draws it
         # (CI fetches the aircraft's JSON alone, without their models)
         if any(ACES_DATA.glob("aces/models/aircraft/*/*.obj")):
@@ -449,7 +469,7 @@ class PartsTest(unittest.TestCase):
 
   def test_label_shows_surfaces(self):
     class View:
-      saved_eye, eye, parts, selected, figures = None, (0.0, 0.0, 0.0), [1], None, []
+      saved_eye, eye, parts, selected, seats, saved_seats = None, (0.0, 0.0, 0.0), [1], None, [], []
       crew_unsaved = staticmethod(lambda: False)
       class aircraft:
         name = "spad-s7"
@@ -466,48 +486,51 @@ CREW = {
 }
 """
 
-# a figure of three vertices, in the game's axes (x forward, y left, z up)
-FIGURE = ((0.0, 0.0, 0.0), (0.2, 0.0, 0.0), (0.0, 0.1, 0.6))
-OFFSET = (0.4, 0.0, 0.0)
+# where the conversion's centring puts CREW's seats, in the game's axes, as pilots.py writes them into aircraft.json
+OFFSET = (0.4, 0.0, -0.05)
 
 
-def figure_at(seat):
-  """A figure's vertices, in the game's axes, at a seat of CREW's."""
-  origin = tuple(c + o for c, o in zip(seat_in_game_axes(seat), OFFSET))
-  return [tuple(p + o for p, o in zip(point, origin)) for point in FIGURE]
+def origin_of(seat):
+  """The origin of a seat of CREW's, in aircraft.json."""
+  return tuple(round(c + o, 5) + 0.0 for c, o in zip(seat_in_game_axes(seat), OFFSET))
 
 
-def figure_obj(figures):
-  """An OBJ of the figures, whose vertices are in the game's axes: the file's own have y and z swapped."""
-  lines = ["# the figures"]
-  for verts in figures:
-    lines += ["v %.5f %.5f %.5f" % (x, z, y) for x, y, z in verts]
-  return "\n".join(lines + ["usemtl aircraft/pilot/ww1_pilot_old", "f 1/1/1 2/1/1 3/1/1", ""])
+def seats_json(origins):
+  """An aircraft.json of seats, written by hand: comments, a trailing comma, and other keys about them."""
+  lines = ["{", '  "title": "Gotha G.V",  // a "seats" in a comment', '  "seats": [']
+  for k, origin in enumerate(origins):
+    lines += [f"    // seat {k}, [9, 9, 9]", '    { "origin": [%s, %s, %s] },' % tuple(seat_number(c) for c in origin)]
+  return "\n".join(lines + ["  ],", '  "hitBoxes": [ { "zone": "pilot", "mins": [0, 0, 0], "maxs": [1, 1, 1] } ]', "}", ""])
 
 
-class CrewTest(unittest.TestCase):
-  def test_figures_are_the_pilots_mesh_repeated(self):
-    self.assertEqual([(f.source, f.first, f.count) for f in crew_figures(3, 6)],
-                     [("pilot.obj", 0, 3), ("crew.obj", 0, 3), ("crew.obj", 3, 3)])
-    self.assertEqual([f.source for f in crew_figures(3, 0)], ["pilot.obj"])
-    self.assertEqual(crew_figures(0, 0), [])
-    with self.assertRaisesRegex(ValueError, "not whole figures"):
-      crew_figures(3, 7)
+class SeatTest(unittest.TestCase):
+  def test_numbers_are_to_a_hundredth_of_a_millimetre(self):
+    self.assertEqual(seat_number(1.234567), "1.23457")
+    self.assertEqual(seat_number(2.0), "2")
+    self.assertEqual(seat_number(-0.1), "-0.1")
+    self.assertEqual(seat_number(-0.000001), "0")
+    self.assertEqual(seat_number(0.00001), "0.00001")
 
-  def test_shifting_moves_only_one_figure(self):
-    verts = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (5.0, 5.0, 5.0), (6.0, 5.0, 5.0)]
-    shift_vertices(verts, 2, 2, (0.5, -1.0, 2.0))
-    self.assertEqual(verts, [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (5.5, 4.0, 7.0), (6.5, 4.0, 7.0)])
-    self.assertEqual(figure_centroid(verts, aircraftfu.Figure("crew.obj", 2, 2)), (6.0, 4.0, 7.0))
+  def test_seats_are_parsed(self):
+    self.assertEqual(parse_seats(json.loads(plain_json(seats_json([(1, 0, 0.5), (2, 0.25, 0)])))),
+                     [(1.0, 0.0, 0.5), (2.0, 0.25, 0.0)])
 
-  def test_rewriting_changes_only_the_vertex_lines_of_the_blocks_moved(self):
-    text = figure_obj([figure_at((0, 0, 0)), figure_at((1, 0, 0))])
-    out = rewrite_obj_vertices(text, [(3, 3, (0.1, 0.2, 0.3))])  # the second figure: forward, left and up
-    old, new = text.split("\n"), out.split("\n")
-    self.assertEqual(old[:4], new[:4])
-    self.assertEqual(old[7:], new[7:])
-    x, y, z = (float(c) for c in old[4].split()[1:])  # the file's own axes: y is up, z is left
-    self.assertEqual(new[4], "v %.5f %.5f %.5f" % (x + 0.1, y + 0.3, z + 0.2))
+  def test_rewriting_changes_only_the_seats_numbers(self):
+    text = seats_json([(1, 0, 0.5), (2, 0.25, 0), (-1.5, 0, 0.3)])
+    out = set_seat_origin(text, 1, (2.1000001, -0.3, 0.0))
+    self.assertEqual(out, text.replace('{ "origin": [2, 0.25, 0] }', '{ "origin": [2.1, -0.3, 0] }'))
+    self.assertEqual(parse_seats(json.loads(plain_json(out))), [(1.0, 0.0, 0.5), (2.1, -0.3, 0.0), (-1.5, 0.0, 0.3)])
+    # omitted commas and an origin written across lines, as the game reads them
+    text = '{ "seats": [ { "origin": [ 1,\n 0, 0 ] } { "origin": [2 0 0] /* the gunner */ } ] "crew": 2 }'
+    self.assertEqual(set_seat_origin(text, 1, (2.5, 0, 0)),
+                     '{ "seats": [ { "origin": [ 1,\n 0, 0 ] } { "origin": [2.5, 0, 0] /* the gunner */ } ] "crew": 2 }')
+    self.assertEqual(set_seat_origin(text, 0, (1, 0, 0.1)), text.replace("[ 1,\n 0, 0 ]", "[1, 0, 0.1]"))
+
+  def test_rewriting_says_what_is_missing(self):
+    for text, index, why in (('{ "title": "a" }', 0, "no seats"), ('{ "seats": [ { "origin": [1, 0, 0] } ] }', 1, r"no seats\[1\]"),
+                             ('{ "seats": [ { "facing": 0 } ] }', 0, r"seats\[0\] has no origin"), ("[]", 0, "an object")):
+      with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+        set_seat_origin(text, index, (0, 0, 0))
 
   def test_the_crew_table_is_read_and_a_seat_moved_in_it(self):
     self.assertEqual(read_crew_table(PILOTS)["gotha-g5"][1], (-5.42, 0.0, 0.25))
@@ -519,75 +542,123 @@ class CrewTest(unittest.TestCase):
     with self.assertRaisesRegex(ValueError, "no entry"):
       update_crew_text(PILOTS, "nonesuch", {0: (0, 0, 0)})
 
-  def test_figures_find_their_seats(self):
+  def test_seats_find_their_crew_entries(self):
     seats = read_crew_table(PILOTS)["gotha-g5"]
     for pilot in range(3):
       order = [pilot] + [i for i in range(3) if i != pilot]
-      centroids = [tuple(c + o for c, o in zip(seat_in_game_axes(seats[i]), (0.31, -0.07, 1.2))) for i in order]
-      self.assertEqual(match_seats(centroids, seats), order)
-    with self.assertRaisesRegex(ValueError, "2 figures but 3 seats"):
+      self.assertEqual(match_seats([origin_of(seats[i]) for i in order], seats), order)
+    with self.assertRaisesRegex(ValueError, "2 seats but CREW 3"):
       match_seats([(0, 0, 0), (1, 0, 0)], seats)
+
+  def test_the_pilot_is_dressed_by_their_skin(self):
+    self.assertEqual(read_skin("h_head,players/pilot/default\n U_Body , players/pilot/default \n\nl_legs,\nbad\n"),
+                     {"h_head": "players/pilot/default", "u_body": "players/pilot/default"})
+    with tempfile.TemporaryDirectory() as tmp:
+      first, second = Path(tmp) / "first", Path(tmp) / "second"
+      (first / "players" / "pilot").mkdir(parents=True)
+      (second / "players" / "pilot").mkdir(parents=True)
+      (first / "players" / "pilot" / "default.mat").write_text("{\n\t// its texture\n\tdiffusemap players/pilot/coat\n}\n")
+      (second / "players" / "pilot" / "coat.jpg").write_bytes(b"")
+      (second / "players" / "pilot" / "plain.png").write_bytes(b"")
+      self.assertEqual(material_image("players/pilot/default", [first, second]), second / "players" / "pilot" / "coat.jpg")
+      self.assertEqual(material_image("players/pilot/plain", [first, second]), second / "players" / "pilot" / "plain.png")
+      self.assertIsNone(material_image("players/pilot/none", [first, second]))
+
+  def test_real_seats(self):
+    roster = real_roster(self)
+    for a in roster:
+      with self.subTest(aircraft=a.name):
+        self.assertGreaterEqual(len(a.seats), 1)
+    seats = {a.name: a.seats for a in roster}
+    if "fokker-d7f" in seats:
+      self.assertEqual(seats["fokker-d7f"], seats["fokker-d7"])
 
 
 class CrewViewTest(unittest.TestCase):
   """Nudging and saving in the viewer, without a window: an AircraftView made without its models."""
 
-  def make(self, root):
+  def make(self, root, name="gotha-g5"):
     seats = read_crew_table(PILOTS)["gotha-g5"]
-    directory = root / "target" / "aces" / "models" / "aircraft" / "gotha-g5"
+    directory = root / "target" / "aces" / "models" / "aircraft" / name
     directory.mkdir(parents=True)
     (root / "scripts" / "aces").mkdir(parents=True)
     (root / "scripts" / "aces" / "pilots.py").write_text(PILOTS)
-    # seat 1 is the pilot's: pilot.obj holds the figure there, and crew.obj the others, in seat order
-    pilot, crew = figure_at(seats[1]), figure_at(seats[0]) + figure_at(seats[2])
-    (directory / "pilot.obj").write_text(figure_obj([pilot]))
-    (directory / "crew.obj").write_text(figure_obj([crew[:3], crew[3:]]))
+    # CREW's seat 1 is the pilot's: it is first in aircraft.json, and the others follow in CREW's order
+    origins = [origin_of(seats[1]), origin_of(seats[0]), origin_of(seats[2])]
+    (directory / "aircraft.json").write_text(seats_json(origins))
     view = AircraftView.__new__(AircraftView)
     view.directory, view.eye, view.saved_eye, view.selected = directory, (1.0, 0.0, 0.5), (1.0, 0.0, 0.5), None
-    view.pilot, view.crew = SimpleNamespace(verts=pilot), SimpleNamespace(verts=crew)
-    view.figures = crew_figures(3, 6)
+    view.aircraft = Aircraft(name, seats=list(origins), path=directory / "aircraft.json")
+    view.seats, view.saved_seats, view.pilot, view.parts = list(origins), list(origins), None, []
     return view, directory
 
-  def test_nudging_selects_figures_then_the_eye(self):
+  def test_nudging_selects_seats_then_the_eye(self):
     with tempfile.TemporaryDirectory() as tmp:
       view, _ = self.make(Path(tmp))
       view.nudge(0.1, 0, 0)
       self.assertEqual(view.eye, (1.1, 0.0, 0.5))
       self.assertEqual([view.select_next() for _ in range(4)], [0, 1, 2, None])
       view.selected = 1
-      before = list(view.crew.verts)
+      before = list(view.seats)
       view.nudge(0.0, 0.0, 0.1)
       self.assertEqual(view.eye, (1.1, 0.0, 0.5))
-      self.assertEqual(view.figures[1].shift, (0.0, 0.0, 0.1))
+      self.assertEqual(view.shift(1), (0.0, 0.0, 0.1))
       self.assertTrue(view.crew_unsaved())
-      self.assertEqual([i for i, (a, b) in enumerate(zip(before, view.crew.verts)) if a != b], [0, 1, 2])
+      self.assertEqual([k for k, (a, b) in enumerate(zip(before, view.seats)) if a != b], [1])
+      self.assertIn("seat 2/3 (crew) +0.000 +0.000 +0.100", aircraftfu.label(view, False))
       view.reset()
-      self.assertEqual(view.crew.verts, before)
+      self.assertEqual(view.seats, before)
       self.assertFalse(view.crew_unsaved())
 
-  def test_saving_rewrites_the_figure_and_its_seat(self):
+  def test_saving_rewrites_the_seat_and_its_crew_entry(self):
     with tempfile.TemporaryDirectory() as tmp:
       view, directory = self.make(Path(tmp))
-      pilot_before = (directory / "pilot.obj").read_text()
-      view.selected = 2  # crew.obj's second figure, which is seat 2
+      before = (directory / "aircraft.json").read_text()
+      view.selected = 2  # aircraft.json's third seat, which is CREW's seat 2
       view.nudge(0.1, 0.0, 0.0)
       view.nudge(0.0, 0.0, -0.05)
       self.assertIn("CREW", view.save_crew())
       self.assertFalse(view.crew_unsaved())
-      self.assertEqual((directory / "pilot.obj").read_text(), pilot_before)
-      # the figure in the file is where the viewer has it
-      lines = [l for l in (directory / "crew.obj").read_text().split("\n") if l.startswith("v ")]
-      x, y, z = (float(c) for c in lines[3].split()[1:])
-      self.assertAlmostEqual(x, view.crew.verts[3][0], places=4)
-      self.assertAlmostEqual(z, view.crew.verts[3][1], places=4)  # the file's z is the game's y
-      self.assertAlmostEqual(y, view.crew.verts[3][2], places=4)
-      # seat 2 moved 0.1 forward and 0.05 down; the others stayed
+      # aircraft.json's seat is where the viewer has it, and nothing else of the file changed
+      after = (directory / "aircraft.json").read_text()
+      self.assertEqual(parse_seats(read_json(directory / "aircraft.json")), view.seats)
+      self.assertEqual(after, set_seat_origin(before, 2, view.seats[2]))
+      self.assertEqual(view.aircraft.seats, view.seats)
+      # CREW's seat 2 moved 0.1 forward and 0.05 down; the others stayed
       table = read_crew_table((Path(tmp) / "scripts" / "aces" / "pilots.py").read_text())["gotha-g5"]
       original = read_crew_table(PILOTS)["gotha-g5"]
       self.assertEqual(table[:2], original[:2])
       self.assertEqual(table[2], (-1.75, 0.0, 0.2))
       # nothing is left to save
       self.assertEqual(view.save_crew(), "")
+
+  def test_saving_the_pilot_moves_crews_pilot(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      view, directory = self.make(Path(tmp))
+      view.selected = 0  # the pilot's, CREW's seat 1
+      view.nudge(0.0, 0.01, 0.0)
+      self.assertIn("CREW", view.save_crew())
+      table = read_crew_table((Path(tmp) / "scripts" / "aces" / "pilots.py").read_text())["gotha-g5"]
+      self.assertEqual(table[1], (-5.42, -0.01, 0.25))
+
+  def test_saving_a_seat_that_pilots_py_does_not_place(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      view, directory = self.make(Path(tmp), "fokker-d7")
+      view.selected = 0
+      view.nudge(0.01, 0.0, 0.0)
+      self.assertIn("no entry for fokker-d7", view.save_crew())
+      self.assertEqual(parse_seats(read_json(directory / "aircraft.json")), view.seats)
+      self.assertEqual((Path(tmp) / "scripts" / "aces" / "pilots.py").read_text(), PILOTS)
+
+  def test_saving_nothing_where_crew_does_not_fit(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      view, directory = self.make(Path(tmp), "albatros-b2")  # two seats in CREW, three here
+      before = (directory / "aircraft.json").read_text()
+      view.selected = 1
+      view.nudge(0.01, 0.0, 0.0)
+      self.assertIn("Did not save", view.save_crew())
+      self.assertEqual((directory / "aircraft.json").read_text(), before)
+      self.assertTrue(view.crew_unsaved())
 
 
 if __name__ == "__main__":
