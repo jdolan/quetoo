@@ -182,13 +182,17 @@ const GameAerodrome *G_SpawnAerodrome(const GameClient *cl) {
  * @return The room at the point for an aircraft of the wingspan: the least distance between its wingtips
  * and another flying aircraft's, each taken as a disc of its wingspan, which is less than nothing where
  * they would overlap; or FLT_MAX, with none flying.
+ * @details An aircraft flies from the moment it spawns, by its entity: its movement's type becomes
+ * PM_NORMAL only with its first move, so that one spawned earlier in the same frame, already on its
+ * spawn point, would otherwise leave that point free, and the two would spawn into one another.
  */
 static float G_SpawnRoom(const GameClient *cl, const Vec3 point, float span) {
 
   float room = FLT_MAX;
 
   G_ForEachClient(other, {
-    if (other != cl && other->entity && other->entity->inUse && other->ps.pmState.type == PM_NORMAL) {
+    const GameEntity *ent = other->entity;
+    if (other != cl && ent && ent->inUse && !ent->dead && ent->solid != SOLID_NOT && ent->moveType != MOVE_TYPE_NO_CLIP) {
       const float reach = .5f * (span + Pm_Wingspan(Pm_Aircraft(gameAircraft[other->ps.client].index)));
       room = Minf(room, Vec3_Distance(other->entity->s.origin, point) - reach);
     }
