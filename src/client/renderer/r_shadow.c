@@ -637,9 +637,9 @@ static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *
 
     if (i < DIRECTIONAL_SHADOW_CASCADES - 1) {
 
-      // split mostly logarithmically, eased toward evenly, so that the nearer slices are shallow
+      // split between evenly and logarithmically, by r_shadowDirectionalSplit, so that the nearer slices are shallow
       const float t = (i + 1) / (float) (DIRECTIONAL_SHADOW_CASCADES - 1);
-      const float sliceFar = Mixf(Mixf(NEAR_DIST, distance, t), NEAR_DIST * powf(distance / NEAR_DIST, t), .75f);
+      const float sliceFar = Mixf(Mixf(NEAR_DIST, distance, t), NEAR_DIST * powf(distance / NEAR_DIST, t), Clampf(r_shadowDirectionalSplit->value, 0.f, 1.f));
 
       // the center of the smallest sphere about the slice, along the view's axis
       const float d = Minf(sliceFar, (sliceFar + sliceNear) * (1.f + slope) * .5f);

@@ -56,6 +56,7 @@ extern Cvar *r_shadowQuality;
 extern Cvar *r_shadowTileSize;
 extern Cvar *r_shadowDirectionalDistance;
 extern Cvar *r_shadowDirectionalSize;
+extern Cvar *r_shadowDirectionalSplit;
 extern Cvar *r_specularity;
 extern Cvar *r_swapInterval;
 extern Cvar *r_windowHeight;

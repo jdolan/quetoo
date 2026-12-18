@@ -74,6 +74,7 @@ Cvar *r_shadowQuality;
 Cvar *r_shadowTileSize;
 Cvar *r_shadowDirectionalDistance;
 Cvar *r_shadowDirectionalSize;
+Cvar *r_shadowDirectionalSplit;
 Cvar *r_specularity;
 Cvar *r_swapInterval;
 Cvar *r_windowHeight;
@@ -624,6 +625,7 @@ static void R_InitLocal(void) {
   r_shadowTileSize = Cvar_Add("r_shadowTileSize", "256", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls shadow atlas tile resolution (128-512).");
   r_shadowDirectionalDistance = Cvar_Add("r_shadowDirectionalDistance", "1024", CVAR_ARCHIVE, "The distance to which a directional light's nearer shadow cascades reach. Beyond it, one shadow map covers the whole world.");
   r_shadowDirectionalSize = Cvar_Add("r_shadowDirectionalSize", "4096", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the resolution of each of a directional light's shadow cascades, such as the sun's (1024-8192).");
+  r_shadowDirectionalSplit = Cvar_Add("r_shadowDirectionalSplit", "0.75", CVAR_ARCHIVE, "How a directional light's shadow cascades are split by distance: 0 is evenly, 1 is logarithmically. Nearer to 1 makes the nearest cascade smaller and its shadows sharper.");
   r_specularity = Cvar_Add("r_specularity", "1", CVAR_ARCHIVE, "Controls the specularity of bump-mapping effects.");
   r_swapInterval = Cvar_Add("r_swapInterval", "1", CVAR_ARCHIVE, "Controls vertical refresh synchronization. 0 disables, 1 enables, -1 enables mailbox (low latency, no tearing).");
   r_windowHeight = Cvar_Add("r_windowHeight", "1080", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the window height for windowed mode.");
