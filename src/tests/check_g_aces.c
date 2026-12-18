@@ -485,7 +485,7 @@ static const struct {
   const char *kept[NUM_CAPPY_AERODROMES];
 } cappyScenarios[] = {
   {
-    .scenario = "cappy-summer-1916",
+    .scenario = "summer-1916",
     .kept = {
       [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 caudron-g4",
       [CAPPY] = "fokker-e3 albatros-b2",
@@ -494,7 +494,7 @@ static const struct {
     },
   },
   {
-    .scenario = "cappy-autumn-1918",
+    .scenario = "autumn-1918",
     .kept = {
       [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400 caproni-ca3",
       [CAPPY] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
@@ -540,7 +540,7 @@ static int32_t Test_ScenarioBoxContents(const Box3 bounds) {
 static bool Test_SpawnScenario(const char *scenario) {
 
   char path[MAX_QPATH];
-  ck_assert(Cm_ScenarioPath(scenario, path, sizeof(path)));
+  ck_assert(Cm_ScenarioPath("maps/cappy.bsp", scenario, path, sizeof(path)));
 
   char *string;
   if (Fs_Load(path, (void **) &string) <= 0) {

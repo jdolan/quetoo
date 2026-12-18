@@ -273,20 +273,21 @@ and above them the sky is clear. They are set as the wind is, and `default` defe
 ## Scenarios
 
 A map can host several scenarios, each with its own entities and settings, without being built again.
-A scenario is a file of entities, `scenarios/<scenario>.ent`, in the format of a map's entities without
-their brushes, which overlay the map's own as the level loads. An entry of the map list, `maps.lst`,
-plays one by its name:
+A scenario is a file of entities, `scenarios/<map>/<scenario>.ent`, in the format of a map's entities
+without their brushes, which overlay the map's own as the level loads. A scenario is its map's alone,
+because it overrides that map's entities, so each map keeps its own in a directory of its name, and two
+maps may each have one of the same name. An entry of the map list, `maps.lst`, plays one by its name:
 
 ```
 {
 	name cappy
-	scenario cappy-summer-1916
+	scenario summer-1916
 }
 ```
 
 The entry is still the place for the level's cvars, as `time_limit` and `min_clients`; the scenario
 holds the rest. The `map` command plays a scenario too, outside the rotation, as
-`map cappy cappy-summer-1916`.
+`map cappy summer-1916`, and completes the scenario's name from the map's own.
 
 The server announces the scenario to its clients in `CS_SCENARIO`, and each overlays the same file on
 the map as it loads it, downloading it from the server if it has none, so that the game, the client
@@ -319,8 +320,8 @@ The aces map list plays cappy as it was built, and then as each of its scenarios
 
 | Scenario | Title | Season | Time | Wind |
 |---|---|---|---|---|
-| `cappy-summer-1916` | The Somme, summer 1916 | `summer` | `07:30`, the hour the battle began on the 1st of July | 3 m/s from the west, gusting 1 |
-| `cappy-autumn-1918` | The Somme, autumn 1918 | `autumn` | `16:30`, a late afternoon of the Hundred Days | 6 m/s from the west-southwest, gusting 3 |
+| `summer-1916` | The Somme, summer 1916 | `summer` | `07:30`, the hour the battle began on the 1st of July | 3 m/s from the west, gusting 1 |
+| `autumn-1918` | The Somme, autumn 1918 | `autumn` | `16:30`, a late afternoon of the Hundred Days | 6 m/s from the west-southwest, gusting 3 |
 
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
 carried the Entente's aircraft over them, and held them back on their way home.

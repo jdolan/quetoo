@@ -84,7 +84,7 @@ void Cl_RequestNextDownload(void) {
 
     // the scenario, whose entities we overlay on the map's, as the server does
     char path[MAX_QPATH];
-    if (Cm_ScenarioPath(cl.configStrings[CS_SCENARIO], path, sizeof(path))) {
+    if (Cm_ScenarioPath(cl.configStrings[CS_BSP], cl.configStrings[CS_SCENARIO], path, sizeof(path))) {
       Cl_CheckOrDownloadFile(path);
     }
   }

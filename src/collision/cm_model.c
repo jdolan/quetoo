@@ -339,15 +339,26 @@ void Cm_FreeBspFile(BspFile *file) {
 }
 
 /**
- * @brief Resolves a scenario's entities file from its name.
+ * @see cm_model.h
  */
-bool Cm_ScenarioPath(const char *scenario, char *path, size_t size) {
+bool Cm_ScenarioPath(const char *bsp, const char *scenario, char *path, size_t size) {
 
   if (!scenario || !*scenario || Str_Find(scenario, "..") || strpbrk(scenario, "/\\: ")) {
     return false;
   }
 
-  const int32_t length = Str_Format(path, size, "scenarios/%s.ent", scenario);
+  if (!bsp || !*bsp) {
+    return false;
+  }
+
+  char map[MAX_QPATH];
+  StripExtension(Basename(bsp), map, sizeof(map));
+
+  if (!*map) {
+    return false;
+  }
+
+  const int32_t length = Str_Format(path, size, "scenarios/%s/%s.ent", map, scenario);
   return length > 0 && (size_t) length < size;
 }
 
@@ -355,14 +366,14 @@ bool Cm_ScenarioPath(const char *scenario, char *path, size_t size) {
  * @brief Overlays the scenario's entities on the BSP's, which keep their indices; any it adds follow
  * them. See `Entity_Overlay`.
  */
-static void Cm_LoadScenario(CollisionBsp *bsp, const char *scenario) {
+static void Cm_LoadScenario(CollisionBsp *bsp, const char *name, const char *scenario) {
 
   if (!scenario || !*scenario) {
     return;
   }
 
   char path[MAX_QPATH];
-  if (!Cm_ScenarioPath(scenario, path, sizeof(path))) {
+  if (!Cm_ScenarioPath(name, scenario, path, sizeof(path))) {
     Com_Warn("\"%s\" is not a scenario's name: the map's entities are its own\n", scenario);
     return;
   }
@@ -437,7 +448,7 @@ CollisionModel *Cm_LoadModel(const char *name, const char *scenario) {
 
   CollisionModel *world = Cm_LoadBspFile(&file);
 
-  Cm_LoadScenario(&collisionBsp, scenario);
+  Cm_LoadScenario(&collisionBsp, name, scenario);
 
   return world;
 }

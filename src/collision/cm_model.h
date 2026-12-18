@@ -36,11 +36,13 @@ CollisionModel *Cm_LoadBspFile(struct BspFile *file);
 void Cm_FreeBspFile(struct BspFile *file);
 
 /**
- * @brief Resolves a scenario's entities file, `scenarios/<scenario>.ent`, from its name, as a map's
- * name resolves its BSP.
+ * @brief Resolves a scenario's entities file, `scenarios/<map>/<scenario>.ent`, from the map's BSP
+ * and the scenario's name. A scenario overlays one map's entities, so it is that map's alone, and
+ * two maps may each have one of the same name.
+ * @param bsp The Quake path of the map's BSP, `maps/<map>.bsp`.
  * @return True if the name is a scenario's: a plain name, with no path.
  */
-bool Cm_ScenarioPath(const char *scenario, char *path, size_t size);
+bool Cm_ScenarioPath(const char *bsp, const char *scenario, char *path, size_t size);
 
 /**
  * @brief Loads the BSP and all sub-models for collision detection, and overlays the scenario's

@@ -377,7 +377,7 @@ static void teardownFilesystem(void) {
   Cm_LoadModel(NULL, NULL);
 
   Fs_Delete("maps/check_entity.bsp");
-  Fs_Delete("scenarios/check-entity.ent");
+  Fs_Delete("scenarios/check_entity/check-entity.ent");
 
   Fs_Shutdown();
   Mem_Shutdown();
@@ -432,25 +432,31 @@ static void Test_WriteBsp(const char *path) {
 }
 
 /**
- * @brief A scenario's name resolves its entities file in `scenarios/`, as a map's name resolves its BSP,
- * and only a plain name is a scenario's.
+ * @brief A scenario's name resolves its entities file in its map's directory of `scenarios/`, so that
+ * two maps may each have a scenario of the same name, and only a plain name is a scenario's.
  */
 START_TEST(check_Cm_ScenarioPath) {
 
   char path[MAX_QPATH];
 
-  ck_assert(Cm_ScenarioPath("cappy-summer-1916", path, sizeof(path)));
-  ck_assert_str_eq("scenarios/cappy-summer-1916.ent", path);
+  ck_assert(Cm_ScenarioPath("maps/cappy.bsp", "summer-1916", path, sizeof(path)));
+  ck_assert_str_eq("scenarios/cappy/summer-1916.ent", path);
 
-  ck_assert(!Cm_ScenarioPath(NULL, path, sizeof(path)));
-  ck_assert(!Cm_ScenarioPath("", path, sizeof(path)));
-  ck_assert(!Cm_ScenarioPath("../cappy", path, sizeof(path)));
-  ck_assert(!Cm_ScenarioPath("maps/cappy", path, sizeof(path)));
-  ck_assert(!Cm_ScenarioPath("maps\\cappy", path, sizeof(path)));
-  ck_assert(!Cm_ScenarioPath("cappy 1916", path, sizeof(path)));
+  ck_assert(Cm_ScenarioPath("maps/edge.bsp", "summer-1916", path, sizeof(path)));
+  ck_assert_str_eq("scenarios/edge/summer-1916.ent", path);
 
-  char small[16];
-  ck_assert(!Cm_ScenarioPath("cappy-summer-1916", small, sizeof(small)));
+  ck_assert(!Cm_ScenarioPath("maps/cappy.bsp", NULL, path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("maps/cappy.bsp", "", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("maps/cappy.bsp", "../summer-1916", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("maps/cappy.bsp", "edge/summer-1916", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("maps/cappy.bsp", "edge\\summer-1916", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("maps/cappy.bsp", "summer 1916", path, sizeof(path)));
+
+  ck_assert(!Cm_ScenarioPath(NULL, "summer-1916", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("", "summer-1916", path, sizeof(path)));
+
+  char small[24];
+  ck_assert(!Cm_ScenarioPath("maps/cappy.bsp", "summer-1916", small, sizeof(small)));
 
 } END_TEST
 
@@ -465,7 +471,7 @@ START_TEST(check_Cm_LoadModel_scenario) {
 
   Test_WriteBsp("maps/check_entity.bsp");
 
-  Test_WriteFile("scenarios/check-entity.ent",
+  Test_WriteFile("scenarios/check_entity/check-entity.ent",
     "// a scenario of the test map\n"
     "{\n"
     "  \"classname\" \"worldspawn\"\n"

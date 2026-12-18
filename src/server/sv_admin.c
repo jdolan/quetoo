@@ -112,11 +112,15 @@ static void Sv_Demo_f(void) {
 }
 
 /**
- * @brief Map command autocompletion: the map, and then its scenario.
+ * @brief Map command autocompletion: the map, and then that map's scenarios.
  */
 static void Sv_Map_Autocomplete_f(const uint32_t argi, List *matches) {
-  const char *pattern = va(argi == 2 ? "scenarios/%s*.ent" : "maps/%s*.bsp", Cmd_Argv(argi));
-  Fs_CompleteFile(pattern, matches);
+
+  if (argi == 2) {
+    Fs_CompleteFile(va("scenarios/%s/%s*.ent", Cmd_Argv(1), Cmd_Argv(2)), matches);
+  } else {
+    Fs_CompleteFile(va("maps/%s*.bsp", Cmd_Argv(argi)), matches);
+  }
 }
 
 /**
