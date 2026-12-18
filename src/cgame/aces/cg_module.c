@@ -459,6 +459,14 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
  * @brief Loads the aircraft that the level's clients and wrecks are, their crews, the bomb, the
  * balloons, the windsocks and the weather.
  */
+/**
+ * @brief The pilot is a person at aircraft scale, one unit to a metre: its own bounds, not the
+ * default's player box, which would cull and shadow it as a marine many times its size.
+ */
+static Box3 Cg_ClientBounds_Aces(const RenderModel *model) {
+  return model->bounds;
+}
+
 static void Cg_MediaDidLoad_Aces(void) {
 
   previous.MediaDidLoad();
@@ -664,6 +672,8 @@ void Cg_Module_Init(void) {
     Cg_InstallControls();
     Cg_InstallEntities();
     Cg_InstallView();
+
+    Cg_ClientBounds = Cg_ClientBounds_Aces;
 
     previous.MediaDidLoad = Cg_MediaDidLoad;
     Cg_MediaDidLoad = Cg_MediaDidLoad_Aces;

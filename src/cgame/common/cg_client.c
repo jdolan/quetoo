@@ -41,6 +41,15 @@
 #define DEFAULT_CLIENT_INFO "-1\\newbie\\" CG_DEFAULT_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\default"
 
 /**
+ * @brief The tail of `Cg_ClientBounds`: the player box the stock player models are built to.
+ */
+static Box3 Cg_ClientBounds_Common(const RenderModel *model) {
+  return PM_BOUNDS;
+}
+
+CGameClientBoundsHook Cg_ClientBounds = Cg_ClientBounds_Common;
+
+/**
  * @brief Trims leading and trailing whitespace in place.
  */
 static char *Cg_StripWhitespace(char *str) {
@@ -506,7 +515,7 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
       return;
     }
 
-    ci->legs->bounds = PM_BOUNDS;
+    ci->legs->bounds = Cg_ClientBounds(ci->legs);
 
     ci->legs->radius = Box3_Size(ci->legs->bounds).z / 2.0;
 

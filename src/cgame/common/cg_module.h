@@ -338,6 +338,16 @@ typedef void (*CGameMediaDidLoadHook)(void);
 
 extern CGameMediaDidLoadHook Cg_MediaDidLoad;
 
+/**
+ * @brief The bounds a player's model is culled, shadowed and lit by, in the model's own space.
+ * @param model The player's legs model, whose own bounds the loader measured.
+ * @details The default's player box, `PM_BOUNDS`, which the stock player models are
+ * built to; a module whose player is another size, or in other units, answers with its own.
+ */
+typedef Box3 (*CGameClientBoundsHook)(const RenderModel *model);
+
+extern CGameClientBoundsHook Cg_ClientBounds;
+
 typedef struct MainViewController MainViewController;
 
 /**
