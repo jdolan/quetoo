@@ -276,6 +276,27 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
    * @brief The directional lights.
    */
   DirectionalLight directionalLights[MAX_DIRECTIONAL_LIGHTS];
+
+  /**
+   * @brief The tint by which the sky's color is multiplied (xyz), and the share of the sky that the
+   * fog veils (w).
+   */
+  vec4 skyTint;
+
+  /**
+   * @brief The direction toward the sun (xyz), and the cosine of the angular radius of its disc (w).
+   */
+  vec4 sunDirection;
+
+  /**
+   * @brief The color of the sun's disc (xyz), zero for none.
+   */
+  vec4 sunColor;
+
+  /**
+   * @brief The color of the glow about the sun (xyz), zero for none.
+   */
+  vec4 sunGlow;
 };
 
 /**
@@ -371,6 +392,32 @@ float hazeFactor(in vec3 dir) {
   }
 
   return fogColor.a * (1.0 - smoothstep(0.0, fogParams.z, normalize(dir).z));
+}
+
+/**
+ * @return The sky's color in the direction, from the color of its own texture there: tinted, with
+ * the glow of the sun about the sun, broadest along the horizon. It is what the sky is drawn with,
+ * and what the world fades into toward the horizon.
+ * @param color The sky's own color in the direction.
+ * @param dir The direction, in world space, a unit vector.
+ */
+vec3 skyLight(in vec3 color, in vec3 dir) {
+
+  const float c = max(dot(dir, sunDirection.xyz), 0.0);
+  const float horizon = 1.0 - abs(dir.z);
+
+  const float c4 = c * c * c * c;
+  const float c64 = pow(c, 64.0);
+
+  return color * skyTint.rgb + sunGlow.rgb * (c4 * horizon * horizon + .5 * c64);
+}
+
+/**
+ * @return How much of the sky in the direction the fog veils, from 0 to 1: the haze toward the
+ * horizon, or as much of the whole sky as the view's fog veils, whichever is the more.
+ */
+float skyFogFactor(in vec3 dir) {
+  return max(hazeFactor(dir), fogColor.a * skyTint.w);
 }
 
 #endif // _UNIFORMS_GLSL_

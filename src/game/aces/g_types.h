@@ -162,7 +162,14 @@ typedef enum {
  */
 #define CS_REALISM (CS_AIRCRAFT + MAX_AIRCRAFT)
 
-static_assert(CS_REALISM + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The time of day, which places the sun: the time at an epoch of the level's time, the rate at
+ * which the day passes, the day of the year and the latitude (`WEATHER_SUN_FORMAT`). The time at any
+ * moment follows from it, so it is published only as the level is configured and as its cvars change.
+ */
+#define CS_SUN (CS_REALISM + 1)
+
+static_assert(CS_SUN + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own

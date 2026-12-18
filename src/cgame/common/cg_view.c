@@ -727,6 +727,7 @@ static void Cg_UpdateAmbient(void) {
  * and `fog_far`, `fog_haze`, the elevation in degrees to which it hazes the sky, 8 if unset,
  * `fog_edge`, the distance over which the world fades into the sky at its horizontal bounds, and
  * `fog_horizon`, the distances from the eye at which it begins to fade into the sky and is lost.
+ * The sky is left as the map has it, untinted and with no sun drawn in it.
  */
 static void Cg_UpdateFog(void) {
 
@@ -752,6 +753,13 @@ static void Cg_UpdateFog(void) {
   } else {
     cgi.view->fogHorizon = Vec2_Zero();
   }
+
+  // the sky is the map's own, and has no sun drawn in it, unless a module's weather says otherwise
+  cgi.view->skyTint = Vec3_One();
+  cgi.view->skyFog = 0.f;
+  cgi.view->sunDirection = Vec3_Zero();
+  cgi.view->sunColor = Vec3_Zero();
+  cgi.view->sunGlow = Vec3_Zero();
 }
 
 /**

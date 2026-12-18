@@ -254,7 +254,7 @@ START_TEST(check_R_QualityBudgets) {
     ck_assert_int_eq((int32_t) (scales[i] * 16), 4 << (R_QualityLevel(&quality) - 1));
   }
 
-  ck_assert_int_eq(1664, sizeof(renderUniforms.block));
+  ck_assert_int_eq(1728, sizeof(renderUniforms.block));
   ck_assert_int_eq(432, offsetof(struct RenderUniformBlock, shadowSamples));
   ck_assert_int_eq(436, offsetof(struct RenderUniformBlock, parallaxShadow));
   ck_assert_int_eq(440, offsetof(struct RenderUniformBlock, parallaxSamples));
@@ -267,6 +267,10 @@ START_TEST(check_R_QualityBudgets) {
   ck_assert_int_eq(68, offsetof(RenderDirectionalLightUniform, layer));
   ck_assert_int_eq(80, offsetof(RenderDirectionalLightUniform, shadows));
   ck_assert_int_eq(592, sizeof(RenderDirectionalLightUniform));
+  ck_assert_int_eq(1664, offsetof(struct RenderUniformBlock, skyTint));
+  ck_assert_int_eq(1680, offsetof(struct RenderUniformBlock, sunDirection));
+  ck_assert_int_eq(1696, offsetof(struct RenderUniformBlock, sunColor));
+  ck_assert_int_eq(1712, offsetof(struct RenderUniformBlock, sunGlow));
 } END_TEST
 
 /**
@@ -389,6 +393,36 @@ START_TEST(check_R_HorizonUniforms) {
   Test_RestoreUniforms();
 } END_TEST
 
+START_TEST(check_R_SkyUniforms) {
+  static RenderView view;
+  Test_StubUniforms(&view);
+
+  // a view that says nothing of its sky leaves it as it is, with no sun in it
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(1.f, renderUniforms.block.skyTint.x);
+  ck_assert_float_eq(1.f, renderUniforms.block.skyTint.z);
+  ck_assert_float_eq(0.f, renderUniforms.block.skyTint.w);
+  ck_assert_float_eq(1.f, renderUniforms.block.sunDirection.z);
+  ck_assert_float_eq(0.f, renderUniforms.block.sunColor.x);
+  ck_assert_float_eq(0.f, renderUniforms.block.sunGlow.x);
+
+  // one that does tints it, veils it, and places its sun, toward which the direction is normalized
+  view.skyTint = MakeVec3(1.f, .5f, .25f);
+  view.skyFog = 2.f;
+  view.sunDirection = MakeVec3(0.f, -3.f, 4.f);
+  view.sunColor = MakeVec3(8.f, 6.f, -1.f);
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(.5f, renderUniforms.block.skyTint.y);
+  ck_assert_float_eq(1.f, renderUniforms.block.skyTint.w);
+  ck_assert_float_eq_tol(-.6f, renderUniforms.block.sunDirection.y, .0001f);
+  ck_assert_float_eq_tol(.8f, renderUniforms.block.sunDirection.z, .0001f);
+  ck_assert(renderUniforms.block.sunDirection.w > .9999f && renderUniforms.block.sunDirection.w < 1.f);
+  ck_assert_float_eq(8.f, renderUniforms.block.sunColor.x);
+  ck_assert_float_eq(0.f, renderUniforms.block.sunColor.z);
+
+  Test_RestoreUniforms();
+} END_TEST
+
 START_TEST(check_R_SubviewResolutions) {
   SDL_DisplayMode display = { .pixel_density = 1.f };
   Cvar scale = { .value = 1.f };
@@ -446,6 +480,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_R_QualityBudgets);
   tcase_add_test(tcase, check_R_QualityUniforms);
   tcase_add_test(tcase, check_R_HorizonUniforms);
+  tcase_add_test(tcase, check_R_SkyUniforms);
   tcase_add_test(tcase, check_R_SubviewResolutions);
 
   Suite *suite = suite_create("check_r_media");

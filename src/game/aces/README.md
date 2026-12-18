@@ -190,6 +190,36 @@ stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map'
 | `g_windGust` | `wind_gust` | The peak of the gusts about the mean, in metres per second |
 | `g_windTurbulence` | `wind_turbulence` | The peak of the eddies near the ground, in metres per second |
 
+### Time of day
+
+The time of day and the season place the sun, which moves through the sky as the day passes: it rises
+in the east, is due south at noon, and sets in the west, high and long in the summer and low and short
+in the autumn, at the Somme's latitude, 50°N. Its elevation colors its light, the ambient light, the
+sky and the haze: warm and dim at dawn and dusk, and white at noon. It is drawn in the sky, where the
+land, the aircraft and the clouds hide it as they pass before it, and it dazzles a pilot who looks
+into it, so that an enemy may attack out of it. The server decides it, and every client sees the same
+sun.
+
+The level's `light_sun` is the sun: its color and intensity are noon's, and the time of day turns
+it, so its target no longer aims it. A level without one has no sun to place, and the time of day
+leaves its light and its sky as its map has them.
+
+Each setting is the server's cvar, unless it is `default`; else the map list entry's key; else the
+worldspawn's, which is the mission's where it sets one (see Missions); else noon, in summer, passing as
+the real day does. A change takes effect at once.
+
+| Cvar | Map list or worldspawn key | Does |
+|---|---|---|
+| `g_time` | `time` | The local solar time, `HH:MM` in 24 hours: the sun is due south at `12:00`. A time before dawn is dawn, and one after dusk is dusk |
+| `g_season` | `season` | `spring`, `summer`, `autumn` or `winter`, which stand for the middle of their months: the 15th of April, July, October and January |
+| `g_timeRate` | `time_rate` | The rate at which the day passes, as a multiple of the real day's: `1` is real time, `60` passes an hour a minute, and `0` holds the time |
+| | `latitude` | The latitude, in degrees north, `50` unless it is set |
+
+There is no night. The day runs from dawn to dusk, when the sun is 2° below the horizon: from about
+04:00 to 20:00 in the summer, and from about 06:30 to 17:30 in the autumn. Past dusk, the next day
+dawns, so that a server may fly a mission all day, and through the next, and every pilot sees the
+same dawns and dusks: holding at dusk would leave it in the half-light for good.
+
 ## Missions
 
 A map can host several missions, each with its own entities and settings, without being built again.

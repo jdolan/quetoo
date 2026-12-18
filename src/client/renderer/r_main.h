@@ -352,6 +352,28 @@ typedef struct {
      * @brief The directional lights.
      */
     RenderDirectionalLightUniform directionalLights[MAX_DIRECTIONAL_LIGHTS];
+
+    /**
+     * @brief The tint by which the sky's color is multiplied (xyz), and the share of the sky that
+     * the fog veils (w).
+     */
+    Vec4 skyTint;
+
+    /**
+     * @brief The direction toward the sun (xyz), and the cosine of the angular radius of its disc
+     * (w).
+     */
+    Vec4 sunDirection;
+
+    /**
+     * @brief The color of the sun's disc (xyz), zero for none.
+     */
+    Vec4 sunColor;
+
+    /**
+     * @brief The color of the glow about the sun (xyz), zero for none.
+     */
+    Vec4 sunGlow;
   } block;
 
 } RenderUniforms;

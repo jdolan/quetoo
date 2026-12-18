@@ -22,6 +22,7 @@
     <ClInclude Include="..\src\cgame\cgame.h" />
     <ClInclude Include="..\src\game\aces\bg_aircraft.h" />
     <ClInclude Include="..\src\game\aces\bg_flight.h" />
+    <ClInclude Include="..\src\game\aces\bg_weather.h" />
     <ClInclude Include="..\src\cgame\aces\cg_parts.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces_windsock.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces.h" />
@@ -48,11 +49,13 @@
     <ClCompile Include="..\src\game\aces\bg_item.c" />
     <ClCompile Include="..\src\game\aces\bg_aircraft.c" />
     <ClCompile Include="..\src\game\aces\bg_flight.c" />
+    <ClCompile Include="..\src\game\aces\bg_weather.c" />
     <ClCompile Include="..\src\game\aces\bg_pmove.c" />
     <ClCompile Include="..\src\game\common\bg_nav.c" />
     <ClCompile Include="..\src\cgame\aces\cg_module.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_windsock.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_view.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_weather.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_team.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_scenery.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_entity.c" />

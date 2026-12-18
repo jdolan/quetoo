@@ -1,0 +1,143 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#pragma once
+
+#include "shared/shared.h"
+
+/**
+ * @file
+ * @brief The weather and the time of day that the server decides for a level, and that the game and
+ * every client read alike. Each is a handful of numbers in a config string, and everything that
+ * follows from them is a deterministic function of those numbers and of the level's time, so that
+ * nothing changing need be sent: the sun's place in the sky at any moment, and the clouds.
+ * @details The world is aces's: a unit is a metre, +x is east, +y is north and +z is up.
+ */
+
+/**
+ * @brief The latitude, in degrees north, of the Somme, at which a level is unless it says otherwise.
+ */
+#define WEATHER_LATITUDE 50.f
+
+/**
+ * @brief The elevation of the sun, in degrees, at dawn and at dusk: just below the horizon, the first
+ * light and the last. The day runs between them, and there is no night: past dusk, it is dawn again.
+ */
+#define WEATHER_DAWN_ELEVATION -2.f
+
+/**
+ * @brief The time of day, which places the sun: the server publishes it in `CS_SUN`, and the time
+ * at any moment of the level follows from it.
+ */
+typedef struct {
+
+  /**
+   * @brief The local solar time, in hours, at `epoch`: 12 is noon, when the sun is due south. A time
+   * before dawn is dawn, and one after dusk is dusk.
+   */
+  float time;
+
+  /**
+   * @brief How many times faster than real time the day passes: 1 is real time, and 0 holds it.
+   */
+  float rate;
+
+  /**
+   * @brief The day of the year, from 1, the first of January, which the sun's path follows.
+   */
+  int32_t day;
+
+  /**
+   * @brief The latitude, in degrees north.
+   */
+  float latitude;
+
+  /**
+   * @brief The level's time, in milliseconds, at which it was `time`.
+   */
+  uint32_t epoch;
+} WeatherSun;
+
+/**
+ * @brief Noon in summer at the Somme, passing as the real day does: the time of day of a level
+ * that names none.
+ */
+#define WEATHER_SUN_DEFAULT ((WeatherSun) { \
+  .time = 12.f, .rate = 1.f, .day = 196, .latitude = WEATHER_LATITUDE, .epoch = 0 \
+})
+
+/**
+ * @brief Parses a time of day, `"HH:MM"` in 24 hours, or `"HH"`, into hours.
+ * @return True if the string is a time of day.
+ */
+bool Weather_ParseTime(const char *string, float *hours);
+
+/**
+ * @brief Parses a season, `spring`, `summer`, `autumn` (or `fall`) or `winter`, into the day of the
+ * year that stands for it: the middle of its months, the fifteenth of April, July, October and
+ * January.
+ * @return True if the string is a season.
+ */
+bool Weather_ParseSeason(const char *string, int32_t *day);
+
+/**
+ * @return The name of the season the day of the year falls in.
+ */
+const char *Weather_SeasonName(int32_t day);
+
+/**
+ * @return The declination of the sun on the day of the year, in degrees north of the equator.
+ */
+float Weather_Declination(int32_t day);
+
+/**
+ * @return The direction toward the sun, a unit vector in the world, at the local solar time, in
+ * hours, on the day of the year, at the latitude, in degrees north.
+ */
+Vec3 Weather_SunDirection(float hours, int32_t day, float latitude);
+
+/**
+ * @return The elevation of the sun above the horizon, in degrees, in the direction toward it.
+ */
+float Weather_SunElevation(const Vec3 direction);
+
+/**
+ * @brief Finds the times of dawn and dusk, in hours, when the sun is at `WEATHER_DAWN_ELEVATION`.
+ * Where it never sets, the day is the whole of it, and where it never rises, the day is noon alone.
+ */
+void Weather_Daylight(const WeatherSun *sun, float *dawn, float *dusk);
+
+/**
+ * @return The local solar time, in hours, at the level's time, in milliseconds: the sun's `time`,
+ * held to the daylight, and passing at its `rate` from its `epoch`. Past dusk, the next day dawns,
+ * so that a day passes again and again, and the night never falls.
+ */
+float Weather_TimeOfDay(const WeatherSun *sun, uint32_t time);
+
+/**
+ * @brief The format of `CS_SUN`: the time, the rate, the day, the latitude and the epoch.
+ */
+#define WEATHER_SUN_FORMAT "%g %g %d %g %u"
+
+/**
+ * @return The sun that `CS_SUN` holds, what it does not hold as `WEATHER_SUN_DEFAULT` has it.
+ */
+WeatherSun Weather_ParseSun(const char *string);

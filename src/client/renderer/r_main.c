@@ -280,6 +280,15 @@ void R_UpdateUniforms(const RenderView *view) {
                  renderModels.world->bounds.maxs.x, renderModels.world->bounds.maxs.y)
       : Vec4_Zero();
     out->fogHorizon = horizonFog ? horizon : Vec2_Zero();
+
+    // the sky as the view tints it, untinted unless it is told; and its sun, if it has one
+    const Vec3 skyTint = Vec3_Equal(view->skyTint, Vec3_Zero()) ? Vec3_One() : view->skyTint;
+    out->skyTint = Vec3_ToVec4(skyTint, Clampf01(view->skyFog));
+
+    const Vec3 sun = Vec3_Equal(view->sunDirection, Vec3_Zero()) ? Vec3_Up() : Vec3_Normalize(view->sunDirection);
+    out->sunDirection = Vec3_ToVec4(sun, cosf(Radians(R_SUN_RADIUS)));
+    out->sunColor = Vec3_ToVec4(Vec3_Maxf(view->sunColor, Vec3_Zero()), 0.f);
+    out->sunGlow = Vec3_ToVec4(Vec3_Maxf(view->sunGlow, Vec3_Zero()), 0.f);
     out->modulate = r_modulate->value;
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;

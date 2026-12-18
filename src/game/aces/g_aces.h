@@ -23,6 +23,7 @@
 
 #include "g_local.h"
 #include "g_aces_flight.h"
+#include "bg_weather.h"
 
 /**
  * @file
@@ -566,7 +567,7 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity);
 
 /**
  * @brief Registers the level's settings, each a cvar that defers to the level by default: the score
- * limit, the realism settings and the wind. Called each time the module initializes.
+ * limit, the realism settings, the wind and the time of day. Called each time the module initializes.
  */
 void G_InitLevelSettings(void);
 

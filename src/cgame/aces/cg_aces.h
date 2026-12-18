@@ -24,6 +24,7 @@
 #include "cg_local.h"
 #include "bg_aircraft.h"
 #include "bg_flight.h"
+#include "bg_weather.h"
 #include "cg_parts.h"
 
 #include <ObjectivelyMVC.h>
@@ -735,3 +736,31 @@ Vec3 Cg_OwnAttitude(void);
  * has touched.
  */
 PMoveControls Cg_FlownControls(void);
+
+/*
+ * The weather and the time of day, cg_aces_weather.c.
+ */
+
+/**
+ * @brief Takes the time of day from `CS_SUN`, from which the sun is placed at every moment of the
+ * level, as the server places it.
+ */
+void Cg_ParseSun(void);
+
+/**
+ * @brief Loads the weather's media, and finds whether the level has a `light_sun`, which the time of
+ * day turns: a level without one has no sun to place, and its light and sky are as the map has them.
+ */
+void Cg_LoadWeather(void);
+
+/**
+ * @brief Places the sun for the time of day, and colors the view's ambient light, sky and fog by its
+ * elevation: warm and dim at dawn and dusk, and white at noon.
+ */
+void Cg_UpdateWeather(void);
+
+/**
+ * @brief Turns the level's sun to where the time of day places it, colored by the air its light
+ * comes through, and adds the glare of the sun to the scene, where the pilot looks into it.
+ */
+void Cg_AddWeather(void);

@@ -30,6 +30,9 @@
     <ClInclude Include="..\src\game\aces\bg_flight.h">
       <Filter>src\aces</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\aces\bg_weather.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\aces\bg_item.h">
       <Filter>src\aces</Filter>
     </ClInclude>
@@ -264,6 +267,9 @@
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_flight.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\game\aces\bg_weather.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_pmove.c">

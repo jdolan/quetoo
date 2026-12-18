@@ -24,7 +24,8 @@
 /**
  * @file
  * @brief The level: its score limit, the realism settings that it and the server allow, the wind that
- * the game and the clients fly through, the entity classes of aces's own, and the end of each frame.
+ * the game and the clients fly through, the time of day that places the sun, the entity classes of
+ * aces's own, and the end of each frame.
  */
 
 /**
@@ -115,6 +116,22 @@ static GameWindSetting windSettings[NUM_WIND_SETTINGS] = {
 };
 
 /**
+ * @brief The time of day: `g_time`, the local solar time, as `"HH:MM"`; `g_season`, which chooses the
+ * day of the year; and `g_timeRate`, the rate at which the day passes. Each defers to the level as
+ * "default": to its map list entry's `time`, `season` and `time_rate`, else to its worldspawn's,
+ * which a mission sets as it is overlaid on it, else to noon, in summer, passing as the real day does.
+ */
+static Cvar *g_time;
+static Cvar *g_season;
+static Cvar *g_timeRate;
+
+/**
+ * @brief The time of day that the level requested, against which the cvars are resolved again
+ * as they change, and the time of day in effect, which `CS_SUN` publishes.
+ */
+static WeatherSun requestedSun, sun;
+
+/**
  * @see g_aces.h
  */
 void G_InitLevelSettings(void) {
@@ -135,6 +152,163 @@ void G_InitLevelSettings(void) {
     setting->cvar = gi.AddCvar(setting->name, "default", CVAR_SERVER_INFO, setting->help);
     setting->cvar->modified = false;
   }
+
+  g_time = gi.AddCvar("g_time", "default", CVAR_SERVER_INFO, "The time of day, the local solar time as HH:MM, at which the sun is due south at 12:00. \"default\" defers to the level, else 12:00. A time before dawn is dawn, and one after dusk is dusk.");
+  g_time->modified = false;
+
+  g_season = gi.AddCvar("g_season", "default", CVAR_SERVER_INFO, "The season, which sets the sun's path: spring, summer, autumn or winter. \"default\" defers to the level, else summer.");
+  g_season->modified = false;
+
+  g_timeRate = gi.AddCvar("g_timeRate", "default", CVAR_SERVER_INFO, "The rate at which the day passes, as a multiple of the real day's: 0 holds the time of day, and past dusk the next day dawns. \"default\" defers to the level, else 1.");
+  g_timeRate->modified = false;
+}
+
+/**
+ * @return The time of day, in hours: `g_time`'s, unless it is "default", else the level's.
+ */
+static float G_ResolveTime(const char **source) {
+
+  if (*g_time->string && Str_Compare(g_time->string, "default")) {
+    float hours;
+    if (Weather_ParseTime(g_time->string, &hours)) {
+      *source = g_time->name;
+      return hours;
+    }
+
+    G_Warn("g_time \"%s\" is neither \"default\" nor a time of day, HH:MM\n", g_time->string);
+  }
+
+  return requestedSun.time;
+}
+
+/**
+ * @return The day of the year of the season: `g_season`'s, unless it is "default", else the
+ * level's.
+ */
+static int32_t G_ResolveSeason(const char **source) {
+
+  if (*g_season->string && Str_Compare(g_season->string, "default")) {
+    int32_t day;
+    if (Weather_ParseSeason(g_season->string, &day)) {
+      *source = g_season->name;
+      return day;
+    }
+
+    G_Warn("g_season \"%s\" is neither \"default\" nor spring, summer, autumn or winter\n", g_season->string);
+  }
+
+  return requestedSun.day;
+}
+
+/**
+ * @return The time of day as `HH:MM`, in a static buffer.
+ */
+static const char *G_TimeString(float hours) {
+
+  const int32_t minutes = (int32_t) lroundf(hours * 60.f);
+
+  return va("%02d:%02d", (minutes / 60) % 24, minutes % 60);
+}
+
+/**
+ * @brief Sends the time of day to the clients, from which they place the sun for as long as it holds.
+ */
+static void G_PublishSun(void) {
+  gi.SetConfigString(CS_SUN, va(WEATHER_SUN_FORMAT, sun.time, sun.rate, sun.day, sun.latitude, sun.epoch));
+}
+
+/**
+ * @return The level's value of the key, as a string: its map list entry's, else its worldspawn's,
+ * which is its mission's where that sets one, or `NULL` for neither, and where it came from.
+ */
+static const char *G_LevelString(const char *key, const char **source) {
+
+  const Entity *entry = G_MapListEntryValue(key);
+  if (entry && entry->nullableString && *entry->nullableString) {
+    *source = "map list";
+    return entry->nullableString;
+  }
+
+  const char *value = gi.EntityValue(gi.Worldspawn(), key)->nullableString;
+  if (value && *value) {
+    *source = "worldspawn";
+    return value;
+  }
+
+  return NULL;
+}
+
+/**
+ * @brief Resolves the time of day that the level requests: its map list entry's, else its
+ * worldspawn's, `time`, `season`, `time_rate` and `latitude`, else noon, in summer, at the Somme,
+ * passing as the real day does; and then the cvars over it. Its time is the time now, as the level is
+ * configured.
+ */
+static void G_ConfigureSun(const GameEntity *worldspawn) {
+
+  requestedSun = WEATHER_SUN_DEFAULT;
+
+  const char *timeSource = "built-in", *seasonSource = "built-in";
+  const char *source;
+
+  const char *time = G_LevelString("time", &source);
+  if (time) {
+    if (Weather_ParseTime(time, &requestedSun.time)) {
+      timeSource = source;
+    } else {
+      G_Warn("The %s's time \"%s\" is not a time of day, HH:MM\n", source, time);
+    }
+  }
+
+  const char *season = G_LevelString("season", &source);
+  if (season) {
+    if (Weather_ParseSeason(season, &requestedSun.day)) {
+      seasonSource = source;
+    } else {
+      G_Warn("The %s's season \"%s\" is not spring, summer, autumn or winter\n", source, season);
+    }
+  }
+
+  const char *latitude = G_LevelString("latitude", &source);
+  if (latitude) {
+    requestedSun.latitude = Clampf(strtof(latitude, NULL), -80.f, 80.f);
+  }
+
+  sun = requestedSun;
+  sun.time = G_ResolveTime(&timeSource);
+  sun.day = G_ResolveSeason(&seasonSource);
+  sun.rate = G_LevelOption(worldspawn, g_timeRate, "time_rate", 1.f, &requestedSun.rate);
+  sun.epoch = gameLevel.time;
+
+  gi.Print("  time: ^2%s^7 (%s)\n", G_TimeString(Weather_TimeOfDay(&sun, gameLevel.time)), timeSource);
+  gi.Print("  season: ^2%s^7 (%s)\n", Weather_SeasonName(sun.day), seasonSource);
+
+  G_PublishSun();
+}
+
+/**
+ * @brief Resolves the time of day again as its cvars change, from the time it is now: a new time of
+ * day takes effect at once, and a new season or rate from now on.
+ */
+static void G_CheckSun(void) {
+
+  if (!g_time->modified && !g_season->modified && !g_timeRate->modified) {
+    return;
+  }
+
+  const char *source = NULL;
+
+  sun.time = g_time->modified ? G_ResolveTime(&source) : Weather_TimeOfDay(&sun, gameLevel.time);
+  sun.day = G_ResolveSeason(&source);
+  sun.rate = G_LevelSetting(g_timeRate, requestedSun.rate, NULL);
+  sun.epoch = gameLevel.time;
+
+  g_time->modified = g_season->modified = g_timeRate->modified = false;
+
+  G_PublishSun();
+
+  gi.BroadcastPrint(PRINT_HIGH, "The time is now %s, in %s, the day passing at %g times its real pace\n",
+                    G_TimeString(Weather_TimeOfDay(&sun, gameLevel.time)), Weather_SeasonName(sun.day), sun.rate);
 }
 
 /**
@@ -283,6 +457,8 @@ bool G_CheckCvars_Aces(void) {
                       windSettings[WIND_GUST].value, windSettings[WIND_TURBULENCE].value);
   }
 
+  G_CheckSun();
+
   return gamePrevious.CheckCvars();
 }
 
@@ -363,6 +539,8 @@ void G_ConfigureLevel_Aces(void) {
   }
 
   G_PublishWind();
+
+  G_ConfigureSun(ge.entities[0]);
 
   G_InitAerodromes();
 }

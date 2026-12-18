@@ -243,7 +243,8 @@ static void Cg_UpdateRespawn(void) {
 }
 
 /**
- * @brief Adds the bullets in flight to the scene, the pieces shed from aircraft, and the windsocks.
+ * @brief Adds the bullets in flight to the scene, the pieces shed from aircraft, and the windsocks,
+ * and turns the sun for the time of day.
  */
 static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
@@ -255,6 +256,8 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
   Cg_AddPieces();
 
   Cg_AddWindsocks();
+
+  Cg_AddWeather();
 }
 
 /**
@@ -306,13 +309,16 @@ static void Cg_UpdateFlyButton(void) {
 }
 
 /**
- * @brief Opens, updates and closes the respawn menu, on the main thread, as a menu must be.
+ * @brief Opens, updates and closes the respawn menu, on the main thread, as a menu must be, and
+ * colors the view's light and sky for the time of day.
  */
 static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   previous.SceneWillPopulate(frame);
 
   Cg_UpdateWind();
+
+  Cg_UpdateWeather();
 
   Cg_UpdateRespawn();
 
@@ -428,6 +434,10 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
     Cg_ParseWind();
   }
 
+  if (index == CS_SUN) {
+    Cg_ParseSun();
+  }
+
   if (index >= CS_AERODROMES && index < CS_AERODROMES + MAX_AERODROMES) {
     Cg_SpawnPlacesChanged();
   }
@@ -442,8 +452,8 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
 }
 
 /**
- * @brief Loads the aircraft that the level's clients and wrecks are, the bomb, the balloons and the
- * windsocks.
+ * @brief Loads the aircraft that the level's clients and wrecks are, the bomb, the balloons, the
+ * windsocks and the weather.
  */
 static void Cg_MediaDidLoad_Aces(void) {
 
@@ -475,6 +485,8 @@ static void Cg_MediaDidLoad_Aces(void) {
   Cg_LoadWindsocks();
 
   Cg_LoadBomb();
+
+  Cg_LoadWeather();
 }
 
 /**

@@ -55,6 +55,10 @@ struct uniformsBlock
     int numDirectionalLights;
     float2 fogHorizon;
     DirectionalLight directionalLights[2];
+    float4 skyTint;
+    float4 sunDirection;
+    float4 sunColor;
+    float4 sunGlow;
 };
 
 struct localsBlock

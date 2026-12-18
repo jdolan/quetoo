@@ -31,6 +31,7 @@ game_la_SOURCES = \
 	bg_item.c \
 	bg_nav.c \
 	bg_pmove.c \
+	bg_weather.c \
 	g_aces_aerodrome.c \
 	g_aces_ai.c \
 	g_aces_aircraft.c \

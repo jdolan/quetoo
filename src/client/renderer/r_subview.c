@@ -206,6 +206,13 @@ static bool R_AddSubview(RenderView *view, RenderSubview *subview, const Vec3 or
   pooled->fogEdge = view->fogEdge;
   pooled->fogHorizon = view->fogHorizon;
 
+  // and its sky is the outer view's, with the sun where it is in the world
+  pooled->skyTint = view->skyTint;
+  pooled->skyFog = view->skyFog;
+  pooled->sunDirection = view->sunDirection;
+  pooled->sunColor = view->sunColor;
+  pooled->sunGlow = view->sunGlow;
+
   pooled->origin = Mat4_Transform(matrix, origin);
   pooled->forward = Mat4_RotateVector(matrix, view->forward);
   pooled->right = Mat4_RotateVector(matrix, view->right);

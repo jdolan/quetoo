@@ -71,6 +71,7 @@ check_aces_SOURCES = \
 	check_aces_guns.c \
 	check_aces_handling.c \
 	check_aces_parts.c \
+	check_aces_weather.c \
 	check_aces_wind.c \
 	tests_aces.c \
 	tests_aces.h \
@@ -79,6 +80,7 @@ check_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
 	$(top_srcdir)/src/game/aces/bg_pmove.c \
+	$(top_srcdir)/src/game/aces/bg_weather.c \
 	$(top_srcdir)/src/game/aces/g_aces_flight.c
 check_aces_CFLAGS = \
 	-I$(top_srcdir)/src \
@@ -174,6 +176,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
 	$(top_srcdir)/src/game/aces/bg_pmove.c \
+	$(top_srcdir)/src/game/aces/bg_weather.c \
 	$(top_srcdir)/src/game/aces/g_aces_aerodrome.c \
 	$(top_srcdir)/src/game/aces/g_aces_ai.c \
 	$(top_srcdir)/src/game/aces/g_aces_aircraft.c \

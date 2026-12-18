@@ -42,6 +42,12 @@
 #define DEPTH_TEST SDL_GPU_COMPAREOP_GREATER_OR_EQUAL
 
 /**
+ * @brief The angular radius, in degrees, of the sun's disc in the sky: twice the real sun's, which
+ * a screen's pixels would draw too small to find.
+ */
+#define R_SUN_RADIUS .55f
+
+/**
  * @brief Media types.
  */
 typedef enum {
@@ -2486,6 +2492,23 @@ typedef struct RenderView {
    * behind it toward the horizon, and at which it is lost in it, or 0 for none.
    */
   Vec2 fogHorizon;
+
+  /**
+   * @brief The tint by which the sky's color is multiplied, wherever it is seen, or zero for none,
+   * and the share of the sky that the fog veils: from 0, only the haze toward the horizon, to 1, the
+   * whole of it, as an overcast does, or the inside of a cloud.
+   */
+  Vec3 skyTint;
+  float skyFog;
+
+  /**
+   * @brief The sun in the sky: the direction toward it, the color of its disc, which may exceed 1 to
+   * bloom, and the color of the glow that it casts about itself, broadest along the horizon. Where
+   * both colors are zero, as they are unless the client game sets them, there is no sun in the sky.
+   */
+  Vec3 sunDirection;
+  Vec3 sunColor;
+  Vec3 sunGlow;
 
   /**
    * @brief The entities to render for the current frame.

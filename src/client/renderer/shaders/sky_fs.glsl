@@ -96,7 +96,20 @@ void main(void) {
   if (material.flags == STAGE_NONE) {
 
     outColor = texture(textureSky, normalize(cubemapCoord));
-    outColor.rgb = mix(outColor.rgb, fogColor.rgb, hazeFactor(cubemapCoord));
+
+    // the cubemap is addressed with x mirrored (see skyProjection), and the sun is not
+    const vec3 dir = normalize(cubemapCoord) * vec3(-1.0, 1.0, 1.0);
+
+    outColor.rgb = skyLight(outColor.rgb, dir);
+
+    // the sun's disc, its limb softened over a fraction of its radius, and the corona about it,
+    // which blooms; the fog veils them as it does the sky behind them
+    const float c = dot(dir, sunDirection.xyz);
+    const float limb = (1.0 - sunDirection.w) * .15;
+    const float disc = smoothstep(sunDirection.w - limb, sunDirection.w + limb, c);
+    outColor.rgb += sunColor.rgb * (disc + .02 * pow(max(c, 0.0), 4096.0));
+
+    outColor.rgb = mix(outColor.rgb, fogColor.rgb, skyFogFactor(cubemapCoord));
 
   } else {
 

@@ -74,6 +74,7 @@ cgame_la_SOURCES = \
 	bg_item.c \
 	bg_nav.c \
 	bg_pmove.c \
+	bg_weather.c \
 	cg_aces.h \
 	cg_aces_aircraft.c \
 	cg_aces_balloon.c \
@@ -85,6 +86,7 @@ cgame_la_SOURCES = \
 	cg_aces_scenery.c \
 	cg_aces_team.c \
 	cg_aces_view.c \
+	cg_aces_weather.c \
 	cg_aces_windsock.c \
 	cg_aces_windsock.h \
 	cg_client.c \

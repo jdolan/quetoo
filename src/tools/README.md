@@ -633,6 +633,17 @@ skyfu --template sky/template.jpg --output sky/sky4.jpg \
 
 `--quality` (default 95) is the JPEG quality of a `.jpg` output.
 
+`skyfu erase-sun` paints a sky's sun out of its cross, for a game that draws its own sun where it is, as
+aces does:
+
+```sh
+skyfu erase-sun --input sky/miramar.jpg --output aces/sky/miramar.jpg
+```
+
+It finds the sun, the brightest point of the faces once blurred, fits the sky in a ring about it, from
+`--radius` (default 0.18 of a face) to twice that, with a smooth surface, and blends that in over the
+sun and its glare.
+
 ## tintfu
 
 Builds a player skin's tintmaps: an RGBA image the size of its diffuse map, whose alpha masks the region that

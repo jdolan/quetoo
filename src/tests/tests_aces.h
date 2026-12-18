@@ -162,6 +162,11 @@ void Test_AddGroundTests(TCase *tcase);
 void Test_AddWindTests(TCase *tcase);
 
 /**
+ * @brief Adds the weather and time of day tests, in check_aces_weather.c, to the test case.
+ */
+void Test_AddWeatherTests(TCase *tcase);
+
+/**
  * @brief Adds the AI and formation tests, in check_aces_ai.c, to the test case.
  */
 void Test_AddAiTests(TCase *tcase);
