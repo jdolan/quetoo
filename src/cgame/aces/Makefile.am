@@ -22,6 +22,7 @@ AM_CPPFLAGS = \
 	-I$(CGAME_COMMON_DIR)/ui/vote \
 	-I$(srcdir)/ui/controls \
 	-I$(srcdir)/ui/hud \
+	-I$(srcdir)/ui/play \
 	-I$(srcdir)/ui/respawn \
 	-I$(GAME_DIR) \
 	-I$(GAME_COMMON_DIR)
@@ -54,6 +55,13 @@ cguicontrols_DATA = \
 	ui/controls/FlightControlsViewController.css \
 	ui/controls/FlightTab.json \
 	ui/controls/ViewTab.json
+
+cguiplaydir = \
+	@PKGLIBDIR@/aces/ui/play
+
+cguiplay_DATA = \
+	ui/play/AcesPlayerViewController.css \
+	ui/play/AcesPlayerViewController.json
 
 cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn
@@ -219,6 +227,8 @@ cgame_la_SOURCES = \
 	ui/main/MainView.c \
 	ui/main/MainViewController.c \
 	ui/main/UpdateViewController.c \
+	ui/play/AcesPlayerViewController.c \
+	ui/play/AcesPlayerViewController.h \
 	ui/play/AiCollectionItemView.c \
 	ui/play/AiCollectionView.c \
 	ui/play/CreateServerViewController.c \

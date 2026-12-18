@@ -1990,6 +1990,9 @@
 		FE14562A6928D2D3C96B4543 /* CameraControlsView.c in Sources */ = {isa = PBXBuildFile; fileRef = C22C8B9ED966181A40EEE5A3 /* CameraControlsView.c */; };
 		ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000040 /* FlightControlsViewController.c */; };
 		ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000042 /* FlightControlsViewController.css */; };
+		ACE5E00000000000000000A5 /* AcesPlayerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E00000000000000000A1 /* AcesPlayerViewController.c */; };
+		ACE5E00000000000000000A6 /* AcesPlayerViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E00000000000000000A3 /* AcesPlayerViewController.json */; };
+		ACE5E00000000000000000A7 /* AcesPlayerViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E00000000000000000A4 /* AcesPlayerViewController.css */; };
 		ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000044 /* FlightTab.json */; };
 		ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000045 /* ViewTab.json */; };
 		A50886B407400E8C63EC0966 /* CommunicationTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = A5C2B1ABB286458839381610 /* CommunicationTab.json */; };
@@ -2778,6 +2781,17 @@
 			files = (
 				ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */,
 				ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5E00000000000000000A9 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/play;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5E00000000000000000A7 /* AcesPlayerViewController.css in CopyFiles */,
+				ACE5E00000000000000000A6 /* AcesPlayerViewController.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3938,6 +3952,10 @@
 		ACE5E0000000000000000040 /* FlightControlsViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = FlightControlsViewController.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000041 /* FlightControlsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FlightControlsViewController.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000042 /* FlightControlsViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = FlightControlsViewController.css; sourceTree = "<group>"; };
+		ACE5E00000000000000000A1 /* AcesPlayerViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesPlayerViewController.c; sourceTree = "<group>"; };
+		ACE5E00000000000000000A2 /* AcesPlayerViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesPlayerViewController.h; sourceTree = "<group>"; };
+		ACE5E00000000000000000A3 /* AcesPlayerViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AcesPlayerViewController.json; sourceTree = "<group>"; };
+		ACE5E00000000000000000A4 /* AcesPlayerViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = AcesPlayerViewController.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000044 /* FlightTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = FlightTab.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000045 /* ViewTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ViewTab.json; sourceTree = "<group>"; };
 		A5C2B1ABB286458839381610 /* CommunicationTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = CommunicationTab.json; sourceTree = "<group>"; };
@@ -4673,6 +4691,7 @@
 			children = (
 				ACE5E0000000000000000060 /* controls */,
 				ACE5E0000000000000000009 /* hud */,
+				ACE5E00000000000000000A8 /* play */,
 				ACE5E0000000000000000017 /* respawn */,
 			);
 			path = ui;
@@ -4689,6 +4708,17 @@
 				A5C2B1ABB286458839381610 /* CommunicationTab.json */,
 			);
 			path = controls;
+			sourceTree = "<group>";
+		};
+		ACE5E00000000000000000A8 /* play */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E00000000000000000A1 /* AcesPlayerViewController.c */,
+				ACE5E00000000000000000A4 /* AcesPlayerViewController.css */,
+				ACE5E00000000000000000A2 /* AcesPlayerViewController.h */,
+				ACE5E00000000000000000A3 /* AcesPlayerViewController.json */,
+			);
+			path = play;
 			sourceTree = "<group>";
 		};
 		ACE5E0000000000000000017 /* respawn */ = {
@@ -6968,6 +6998,7 @@
 				ACE5E0000000000000000005 /* CopyFiles */,
 				ACE5E0000000000000000018 /* CopyFiles */,
 				ACE5E0000000000000000061 /* CopyFiles */,
+				ACE5E00000000000000000A9 /* CopyFiles */,
 				ACE500000000000000000068 /* Sources */,
 				ACE5000000000000000000E2 /* Frameworks */,
 				ACE5000000000000000000EA /* Headers */,
@@ -8238,6 +8269,7 @@
 				A5683DD8DA59420EB8328942 /* AcesTargetNameView.c in Sources */,
 				A577BCDEBD3A3ED19375B79D /* AcesScoreboardView.c in Sources */,
 				ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */,
+				ACE5E00000000000000000A5 /* AcesPlayerViewController.c in Sources */,
 				ACE5E0000000000000000014 /* RespawnViewController.c in Sources */,
 				ACE5000000000000000000DE /* cg_temp_entity.c in Sources */,
 				ACE5000000000000000000DF /* cg_ui.c in Sources */,

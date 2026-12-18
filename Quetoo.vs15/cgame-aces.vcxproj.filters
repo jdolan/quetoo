@@ -55,6 +55,9 @@
     <Filter Include="src\aces\ui\hud">
       <UniqueIdentifier>{1a15d1b6-e249-46da-a874-03a7127dc5d2}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\aces\ui\play">
+      <UniqueIdentifier>{7c3d9e52-4b1a-4f60-9a38-5d2e8f1b6c47}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src\aces\ui\respawn">
       <UniqueIdentifier>{2a5061fa-1e7b-4fc3-aedb-9966f03a8de6}</UniqueIdentifier>
     </Filter>
@@ -242,6 +245,9 @@
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\controls\FlightControlsViewController.h">
       <Filter>src\aces\ui\controls</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesPlayerViewController.h">
+      <Filter>src\aces\ui\play</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h">
       <Filter>src\aces\ui\respawn</Filter>
@@ -580,6 +586,9 @@
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\controls\FlightControlsViewController.c">
       <Filter>src\aces\ui\controls</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesPlayerViewController.c">
+      <Filter>src\aces\ui\play</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c">
       <Filter>src\aces\ui\respawn</Filter>

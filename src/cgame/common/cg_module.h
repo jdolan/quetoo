@@ -360,6 +360,17 @@ typedef Class *(*CGameControlsViewControllerHook)(void);
 
 extern CGameControlsViewControllerHook Cg_ControlsViewController;
 
+/**
+ * @brief The class of the view controller that is the Play menu's Player tab. A module whose
+ * players are not marines, with models, skins and a weapon in their hand to choose, as pilots are
+ * not, returns its own.
+ * @details Replace it; it does not chain, because one tab shows. Defaults to the common
+ * `PlayerSetupViewController`, in cg_ui.c.
+ */
+typedef Class *(*CGamePlayerViewControllerHook)(void);
+
+extern CGamePlayerViewControllerHook Cg_PlayerViewController;
+
 typedef struct ViewController ViewController;
 
 /**

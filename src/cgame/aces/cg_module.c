@@ -23,6 +23,7 @@
 
 #include "MainViewController.h"
 #include "HomeViewController.h"
+#include "AcesPlayerViewController.h"
 #include "FlightControlsViewController.h"
 #include "RespawnViewController.h"
 #include "MarkersView.h"
@@ -561,6 +562,13 @@ static ViewController *Cg_TeamsViewController_Aces(void) {
 }
 
 /**
+ * @brief A pilot is not a marine, with a model and skin to choose: the Player tab is the aces one.
+ */
+static Class *Cg_PlayerViewController_Aces(void) {
+  return _AcesPlayerViewController();
+}
+
+/**
  * @brief A pilot's controls are not a marine's: the Controls menu is the aces one.
  */
 static Class *Cg_ControlsViewController_Aces(void) {
@@ -691,6 +699,8 @@ void Cg_Module_Init(void) {
     Cg_StateDidClear = Cg_StateDidClear_Aces;
 
     Cg_ControlsViewController = Cg_ControlsViewController_Aces;
+
+    Cg_PlayerViewController = Cg_PlayerViewController_Aces;
 
     Cg_TeamsViewController = Cg_TeamsViewController_Aces;
 

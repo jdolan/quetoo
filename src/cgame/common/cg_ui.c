@@ -23,6 +23,7 @@
 
 #include "ui/DialogViewController.h"
 #include "ui/controls/ControlsViewController.h"
+#include "ui/play/PlayerSetupViewController.h"
 #include "ui/main/MainViewController.h"
 #include "ui/main/LoadingViewController.h"
 #include "ui/main/UpdateViewController.h"
@@ -143,6 +144,15 @@ static Class *Cg_ControlsViewController_Common(void) {
 }
 
 CGameControlsViewControllerHook Cg_ControlsViewController = Cg_ControlsViewController_Common;
+
+/**
+ * @brief The default of `Cg_PlayerViewController`: the common player setup.
+ */
+static Class *Cg_PlayerViewController_Common(void) {
+  return _PlayerSetupViewController();
+}
+
+CGamePlayerViewControllerHook Cg_PlayerViewController = Cg_PlayerViewController_Common;
 
 /**
  * @brief The default of `Cg_TeamsViewController`: a new common teams menu.
