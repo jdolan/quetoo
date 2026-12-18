@@ -203,7 +203,6 @@ void Cg_LoadMedia(void) {
   cgameMedia.sprites.explosionFlash = cgi.LoadAtlasImage(spriteAtlas, "sprites/explosion_flash", IMG_SPRITE);
 #endif
   cgameMedia.sprites.spark = cgi.LoadAtlasImage(spriteAtlas, "sprites/spark", IMG_SPRITE);
-  cgameMedia.sprites.rain = cgi.LoadAtlasImage(spriteAtlas, "sprites/rain", IMG_SPRITE);
   cgameMedia.sprites.snow = cgi.LoadAtlasImage(spriteAtlas, "sprites/snow", IMG_SPRITE);
   cgameMedia.sprites.ash = cgi.LoadAtlasImage(spriteAtlas, "sprites/ash", IMG_SPRITE);
 #if !defined(G_ACES)

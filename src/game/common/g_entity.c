@@ -108,7 +108,6 @@ static const GameEntityClass entityClasses[] = {
   { "misc_sprite", G_FreeEntity },
   { "misc_steam", G_FreeEntity },
   { "misc_vegetation", G_FreeEntity },
-  { "misc_weather", G_FreeEntity },
 };
 
 static const Entity *currentMapListEntry;

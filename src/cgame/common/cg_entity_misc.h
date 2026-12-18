@@ -33,5 +33,4 @@ extern const CGameEntityClass cgameMiscSparks;
 extern const CGameEntityClass cgameMiscSprite;
 extern const CGameEntityClass cgameMiscSteam;
 extern const CGameEntityClass cgameMiscVegetation;
-extern const CGameEntityClass cgameMiscWeather;
 #endif

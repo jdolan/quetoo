@@ -238,11 +238,6 @@ typedef struct {
   Vec3 weaponMuzzle;
 } CGameClientInfo;
 
-#define WEATHER_NONE 0x0
-#define WEATHER_RAIN 0x1
-#define WEATHER_SNOW 0x2
-#define WEATHER_ASH  0x4
-
 /**
  * @brief How the camera frames whatever it is watching, in demo playback and while spectating a
  * live game alike. Whether it is watching anything at all is a separate question - free flight
@@ -390,7 +385,6 @@ typedef struct {
     RenderAtlasImage *ring;
     RenderAtlasImage *blasterFlash;
     RenderAtlasImage *anisoFlare01;
-    RenderAtlasImage *rain;
     RenderAtlasImage *snow;
     RenderAtlasImage *ash;
     RenderAtlasImage *smoke;

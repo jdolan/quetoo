@@ -99,8 +99,7 @@ const CGameEntityClass *cgameEntityClasses[] = {
   &cgameMiscSparks,
   &cgameMiscSprite,
   &cgameMiscSteam,
-  &cgameMiscVegetation,
-  &cgameMiscWeather
+  &cgameMiscVegetation
 };
 
 const size_t cgameNumEntityClasses = lengthof(cgameEntityClasses);

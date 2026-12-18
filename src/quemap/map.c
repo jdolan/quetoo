@@ -1083,8 +1083,7 @@ static MapEntity *ParseEntity(Parser *parser) {
     const char *classname = ValueForKey(entity, "classname", NULL);
     if (!Str_Compare(classname, "func_group") ||
       !Str_Compare(classname, "misc_dust") ||
-      !Str_Compare(classname, "misc_sprite") ||
-      !Str_Compare(classname, "misc_weather")) {
+      !Str_Compare(classname, "misc_sprite")) {
       MoveBrushesToWorld(entity);
       MovePatchesToWorld(entity);
     }

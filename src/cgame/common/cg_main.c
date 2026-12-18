@@ -176,7 +176,7 @@ static void Cg_Init(void) {
   cg_addFlares = cgi.AddCvar("cg_addFlares", "1", CVAR_ARCHIVE, "Toggles adding flare effects to light sources.");
   cg_addLights = cgi.AddCvar("cg_addLights", "1", 0, "Toggles adding dynamic lights to the scene.");
   cg_addSprites = cgi.AddCvar("cg_addSprites", "1", 0, "Toggles adding sprites to the scene.");
-  cg_addWeather = cgi.AddCvar("cg_addWeather", "1", CVAR_ARCHIVE, "Controls the intensity of weather effects.");
+  cg_addWeather = cgi.AddCvar("cg_addWeather", "1", CVAR_ARCHIVE, "Whether to draw the rain, the snow and the ash, which the server decides, and to play their sounds. Their fog, which hides what everyone sees, is drawn regardless.");
   cg_bob = cgi.AddCvar("cg_bob", "1", CVAR_ARCHIVE, "Scales the view and weapon bob while moving, and the weapon's drop, raise and kick (0 to 2).");
   cg_drawBlend = cgi.AddCvar("cg_drawBlend", "1", CVAR_ARCHIVE, "Controls the intensity of screen alpha-blending.");
   cg_drawBlendDamage = cgi.AddCvar("cg_drawBlendDamage", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when taking damage.");
