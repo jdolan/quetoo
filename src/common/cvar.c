@@ -759,6 +759,14 @@ void Cvar_Init(void) {
     const char *s = Com_Argv(i);
 
     if (!Str_CompareN(s, "+set", 4)) {
+
+      // the game is a command, which reads +set game <name> itself (Com_CommandLineGame):
+      // a variable of its name would keep the command from being added
+      if (!SDL_strcasecmp(Com_Argv(i + 1), "game")) {
+        i += 2;
+        continue;
+      }
+
       Cmd_ExecuteString(va("%s %s \"%s\"\n", Com_Argv(i) + 1, Com_Argv(i + 1), Com_Argv(i + 2)));
 
       Cvar *var = Cvar_Get(Com_Argv(i + 1));

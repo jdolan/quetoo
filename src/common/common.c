@@ -43,26 +43,61 @@ void Com_LogString(const char *str) {
 }
 
 /**
- * @brief Sets up a log file in the user's data directory.
- * @details Scans argv for `+set game <name>` to match the write path that
- * `Fs_Init` will use, so the log lands in the right place even for game mods.
+ * @see common.h
  */
-static void Com_InitLog(int32_t argc, char *argv[]) {
+const char *Com_CommandLineGame(void) {
 
-  const char *game = DEFAULT_GAME;
-  const char *logName = quetoo.logFileName ? : "quetoo.log";
-  for (int32_t i = 1; i < argc - 2; i++) {
-    if (!Str_Compare(argv[i], "+set") && !Str_Compare(argv[i + 1], "game")) {
-      game = argv[i + 2];
-      break;
+  for (int32_t i = 1; i < Com_Argc() - 1; i++) {
+
+    if (!Str_Compare(Com_Argv(i), "+game")) {
+
+      // a bare +game asks what the game is, and the next token is the command
+      // after it rather than a name
+      if (*Com_Argv(i + 1) != '+') {
+        return Com_Argv(i + 1);
+      }
+    } else if (!Str_Compare(Com_Argv(i), "+set") && !SDL_strcasecmp(Com_Argv(i + 1), "game")) {
+
+      if (*Com_Argv(i + 2)) {
+        return Com_Argv(i + 2);
+      }
     }
   }
+
+  return DEFAULT_GAME;
+}
+
+/**
+ * @return The directory named by `-w`, to which everything is written, or `NULL`.
+ * @remarks `Fs_Init` reads the same option, after the log has opened.
+ */
+static const char *Com_CommandLineWriteDir(void) {
+
+  for (int32_t i = 1; i < Com_Argc() - 1; i++) {
+    if (!Str_Compare(Com_Argv(i), "-w") || !Str_Compare(Com_Argv(i), "--wpath")) {
+      return Com_Argv(i + 1);
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @brief Sets up a log file where `Fs_Init` will write: the `-w` directory if one was
+ * given, else the game's directory in the user's data directory.
+ */
+static void Com_InitLog(void) {
+
+  const char *logName = quetoo.logFileName ? : "quetoo.log";
+  const char *writeDir = Com_CommandLineWriteDir();
 
   char path[MAX_OS_PATH];
   if (Sys_IsAbsolutePath(logName)) {
     Str_Copy(path, logName, sizeof(path));
+  } else if (writeDir) {
+    Str_Format(path, sizeof(path), "%s/%s", writeDir, logName);
   } else {
-    Str_Format(path, sizeof(path), "%s/%s/%s", Sys_UserDir(), game, logName);
+    Str_Format(path, sizeof(path), "%s/%s/%s", Sys_UserDir(), Com_CommandLineGame(), logName);
   }
 
   char dir[MAX_OS_PATH];
@@ -79,12 +114,12 @@ static void Com_InitLog(int32_t argc, char *argv[]) {
 
   Com_LogString(va("Quetoo %s %s\n", VERSION, BUILD));
 
-  if (argc)
-  {
+  if (Com_Argc()) {
     Com_LogString("Launch arguments:\n");
-    
-    for (int32_t i = 0; i < argc; i++)
-      Com_LogString(va("%s\n", argv[i]));
+
+    for (int32_t i = 0; i < Com_Argc(); i++) {
+      Com_LogString(va("%s\n", Com_Argv(i)));
+    }
   }
 }
 
@@ -627,7 +662,7 @@ void Com_Init(int32_t argc, char *argv[]) {
     }
   }
 
-  Com_InitLog(argc, argv);
+  Com_InitLog();
 
   if (quetoo.Init) {
     quetoo.Init();

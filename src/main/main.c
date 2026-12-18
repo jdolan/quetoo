@@ -217,30 +217,6 @@ static void Main_Warn(const char *msg) {
 }
 
 /**
- * @brief Resolves the game to start in from `+game <name>` on the command line.
- * @details The game must be current before `Cl_Init`, which loads the client game,
- * and the deferred command buffer that carries `+commands` does not run until
- * after it. The `game` command is idempotent, so when it runs from there it finds
- * this game already current and does nothing.
- */
-static const char *Main_StartupGame(void) {
-
-  for (int32_t i = 1; i < Com_Argc() - 1; i++) {
-    if (!Str_Compare(Com_Argv(i), "+game")) {
-
-      // a bare +game asks what the game is, and the next token is the command
-      // after it rather than a name
-      const char *game = Com_Argv(i + 1);
-      if (*game != '+') {
-        return game;
-      }
-    }
-  }
-
-  return DEFAULT_GAME;
-}
-
-/**
  * @brief Console command to change the game module that is current.
  * @details Changing games is an operation, not an assignment: the game and client
  * game modules are both loaded from the game that is current, so whatever is
@@ -438,7 +414,10 @@ static void Main_Init(void) {
 
   Fs_Init(FS_AUTO_LOAD_ARCHIVES);
 
-  const char *game = Main_StartupGame();
+  // the game must be current before Cl_Init, which loads the client game, and the deferred
+  // command buffer that carries +commands does not run until after it. The game command is
+  // idempotent, so when +game runs from there it finds this game already current
+  const char *game = Com_CommandLineGame();
 
   if (!Com_SetGame(game, Sys_LibraryDir(game, "cgame"))) {
     Com_SetGame(DEFAULT_GAME, Sys_LibraryDir(DEFAULT_GAME, "cgame"));
