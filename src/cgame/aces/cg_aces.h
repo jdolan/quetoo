@@ -811,6 +811,12 @@ bool Cg_CloudsHide(const Vec3 eye, const Vec3 point);
 float Cg_PrecipitationCeiling_Aces(void);
 
 /**
+ * @brief The seasons in which an ambient `misc_sound` is heard, by its `seasons` key, and the engine
+ * that drowns it: `Cg_AmbientGain`.
+ */
+float Cg_AmbientGain_Aces(const struct CGameEntity *self);
+
+/**
  * @brief Loads the variants of the clouds' puffs, as many as `sprites/cumulus` holds, into the sprite
  * atlas, whose one texture draws them all, however they are sorted.
  */

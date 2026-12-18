@@ -20,6 +20,7 @@
  */
 
 #include "cg_aces.h"
+#include "cg_aces_ambience.h"
 
 /**
  * @file
@@ -592,4 +593,23 @@ void Cg_AddSky(void) {
   }
 
   Cg_AddClouds();
+}
+
+/**
+ * @see cg_aces.h
+ */
+float Cg_AmbientGain_Aces(const struct CGameEntity *self) {
+
+  float gain = 1.f;
+
+  const Entity *seasons = cgi.EntityValue(self->def, "seasons");
+  if (seasons->parsed & ENTITY_STRING) {
+    gain *= Cg_AmbientSeasonShare(seasons->string, Cg_Season());
+  }
+
+  // the engine, and the rush of the air, drown the ambience of the ground
+  const PlayerState *ps = &cgi.client->frame.ps;
+  gain *= Cg_AmbientEngineShare(ps->stats[STAT_ENGINE_POWER] / 1000.f, Vec3_Length(ps->pmState.velocity));
+
+  return gain;
 }

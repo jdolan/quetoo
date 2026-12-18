@@ -78,6 +78,8 @@ cgame_la_SOURCES = \
 	bg_weather.c \
 	cg_aces.h \
 	cg_aces_aircraft.c \
+	cg_aces_ambience.c \
+	cg_aces_ambience.h \
 	cg_aces_balloon.c \
 	cg_aces_bullet.c \
 	cg_aces_controls.c \

@@ -525,6 +525,9 @@
     <ClInclude Include="..\src\cgame\aces\cg_parts.h">
       <Filter>src\aces</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\cg_aces_ambience.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\cg_aces_windsock.h">
       <Filter>src\aces</Filter>
     </ClInclude>
@@ -543,6 +546,9 @@
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_module.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_ambience.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_windsock.c">

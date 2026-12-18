@@ -21,6 +21,8 @@
 
 #include "tests_aces.h"
 #include "bg_clouds.h"
+#include "cg_aces_ambience.h"
+#include "collision/entity.h"
 
 /**
  * @file
@@ -257,6 +259,225 @@ START_TEST(check_Aces_WeatherCloudDriftAgrees) {
 } END_TEST
 
 /**
+ * @brief The seasons an ambient sound is heard in, and the shares it keeps in each.
+ */
+START_TEST(check_Aces_AmbientSeasons) {
+
+  const char *seasons = "spring summer:.8 autumn:.3";
+
+  ck_assert_float_eq(Cg_AmbientSeasonShare(seasons, "spring"), 1.f);
+  ck_assert_float_eq(Cg_AmbientSeasonShare(seasons, "summer"), .8f);
+  ck_assert_float_eq(Cg_AmbientSeasonShare(seasons, "autumn"), .3f);
+  ck_assert_float_eq(Cg_AmbientSeasonShare(seasons, "winter"), 0.f);
+
+  // a name is not a prefix of another
+  ck_assert_float_eq(Cg_AmbientSeasonShare("summers", "summer"), 0.f);
+  ck_assert_float_eq(Cg_AmbientSeasonShare("winter", "winter"), 1.f);
+
+  // no key names every season
+  ck_assert_float_eq(Cg_AmbientSeasonShare("", "winter"), 1.f);
+  ck_assert_float_eq(Cg_AmbientSeasonShare(NULL, "winter"), 1.f);
+
+  Test_Report("seasons \"%s\": spring %.1f, summer %.1f, autumn %.1f, winter %.1f\n", seasons,
+         Cg_AmbientSeasonShare(seasons, "spring"), Cg_AmbientSeasonShare(seasons, "summer"),
+         Cg_AmbientSeasonShare(seasons, "autumn"), Cg_AmbientSeasonShare(seasons, "winter"));
+} END_TEST
+
+/**
+ * @brief The engine and the rush of the air drown the ambience as the aircraft speeds up, and are
+ * heard in full only at rest.
+ */
+START_TEST(check_Aces_AmbientEngine) {
+
+  ck_assert_float_eq(Cg_AmbientEngineShare(0.f, 0.f), 1.f);
+  ck_assert_float_eq_tol(Cg_AmbientEngineShare(1.f, 0.f), .5f, 1e-6f);
+  ck_assert_float_lt(Cg_AmbientEngineShare(.5f, 20.f), Cg_AmbientEngineShare(.5f, 5.f));
+  ck_assert_float_lt(Cg_AmbientEngineShare(1.f, 40.f), .25f);
+  ck_assert_float_gt(Cg_AmbientEngineShare(1.f, 40.f), 0.f);
+
+  Test_Report("share left: stopped %.2f, idling on the ground %.2f, full power at 40 m/s %.2f\n",
+         Cg_AmbientEngineShare(0.f, 0.f), Cg_AmbientEngineShare(.2f, 0.f), Cg_AmbientEngineShare(1.f, 40.f));
+} END_TEST
+
+/**
+ * @brief Reads cappy's ambient `misc_sound` beds from its map in ACES_DATA, and the gains they have through
+ * the day and the year, at the aerodrome and climbing away: the numbers that a listener hears, as the
+ * client game computes them. Skipped if the map is not there.
+ */
+typedef struct {
+  char name[32];
+  SoundAmbient ambient;
+  char seasons[MAX_BSP_ENTITY_VALUE];
+  bool global;
+} Test_Bed;
+
+static int32_t Test_ReadBeds(Test_Bed *beds, int32_t max) {
+
+  const char *data = getenv("ACES_DATA") ?: ACES_DATA_DEFAULT;
+
+  char path[MAX_OS_PATH];
+  snprintf(path, sizeof(path), "%s/maps/cappy.map", data);
+
+  FILE *file = fopen(path, "rb");
+  if (!file) {
+    return 0;
+  }
+
+  fseek(file, 0, SEEK_END);
+  const long size = ftell(file);
+  fseek(file, 0, SEEK_SET);
+
+  char *text = calloc(1, size + 1);
+  ck_assert_ptr_nonnull(text);
+  ck_assert_int_eq((long) fread(text, 1, size, file), size);
+  fclose(file);
+
+  // the entities that are global beds, one in a block: found as the text stands, for the brushes' sake
+  int32_t count = 0;
+  for (char *c = text; (c = strstr(c, "\"classname\" \"misc_sound\"")) && count < max; c += 20) {
+    char *open = c;
+    while (open > text && *open != '{') {
+      open--;
+    }
+    char *close = strchr(c, '}');
+    ck_assert_ptr_nonnull(close);
+
+    char *block = calloc(1, close - open + 3);
+    memcpy(block, open, close - open + 1);
+
+    List *entities = Entity_LoadAll(block);
+    free(block);
+
+    const Entity *e = entities->head->element;
+    if (!Str_Compare(Entity_Value(e, "attenuation")->string, "none")) {
+      Test_Bed *bed = beds + count++;
+      Str_Copy(bed->name, Entity_Value(e, "sound")->string, sizeof(bed->name));
+      Str_Copy(bed->seasons, Entity_Value(e, "seasons")->string, sizeof(bed->seasons));
+      bed->global = true;
+
+      bed->ambient = (SoundAmbient) { .volume = 1.f, .fade = 4.f, .rain = 1.f, .snow = 1.f };
+      if (Entity_Value(e, "volume")->parsed & ENTITY_FLOAT) {
+        bed->ambient.volume = Entity_Value(e, "volume")->value;
+      }
+      bed->ambient.ceiling = Entity_Value(e, "ceiling")->value;
+      if (Entity_Value(e, "sun")->parsed & ENTITY_VEC2) {
+        bed->ambient.timed = true;
+        bed->ambient.sunMin = Entity_Value(e, "sun")->vec2.x;
+        bed->ambient.sunMax = Entity_Value(e, "sun")->vec2.y;
+      }
+      if (Entity_Value(e, "fade")->parsed & ENTITY_FLOAT) {
+        bed->ambient.fade = Entity_Value(e, "fade")->value;
+      }
+      if (Entity_Value(e, "rain")->parsed & ENTITY_FLOAT) {
+        bed->ambient.rain = Entity_Value(e, "rain")->value;
+      }
+      if (Entity_Value(e, "snow")->parsed & ENTITY_FLOAT) {
+        bed->ambient.snow = Entity_Value(e, "snow")->value;
+      }
+    }
+
+    for (const ListNode *node = entities->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(entities);
+  }
+
+  free(text);
+  return count;
+}
+
+/**
+ * @return The gain of the bed as the client game gives it: the bed's own, the season's share, and the engine's.
+ */
+static float Test_BedGain(const Test_Bed *bed, const char *season, float elevation, float rain, float snow, float height,
+                          float power, float speed) {
+
+  const SoundAmbientListener listener = { .elevation = elevation, .rain = rain, .snow = snow, .height = height };
+
+  return Sound_AmbientGain(&bed->ambient, &listener) * Cg_AmbientSeasonShare(bed->seasons, season) *
+         Cg_AmbientEngineShare(power, speed);
+}
+
+START_TEST(check_Aces_AmbientCappy) {
+
+  Test_Bed beds[8];
+  const int32_t count = Test_ReadBeds(beds, lengthof(beds));
+  if (!count) {
+    fprintf(stderr, "check_Aces_AmbientCappy: SKIPPED: cappy's beds are not in ACES_DATA\n");
+    return;
+  }
+  ck_assert_int_eq(count, 4);
+
+  const Test_Bed *day = NULL, *dawn = NULL, *crickets = NULL;
+  for (int32_t i = 0; i < count; i++) {
+    if (!strcmp(beds[i].name, "ambient/birds_day")) day = beds + i;
+    if (!strcmp(beds[i].name, "ambient/birds_dawn")) dawn = beds + i;
+    if (!strcmp(beds[i].name, "ambient/crickets_a")) crickets = beds + i;
+  }
+  ck_assert_ptr_nonnull(day);
+  ck_assert_ptr_nonnull(dawn);
+  ck_assert_ptr_nonnull(crickets);
+
+  static const struct { const char *label; float elevation; } times[] = {
+    { "noon", 60.f }, { "dawn", 2.f }, { "dusk", -2.f }, { "twilight", -6.f }, { "night", -30.f }
+  };
+  static const char *seasons[] = { "summer", "winter" };
+
+  Test_Report("gains on the ground, at rest, engine stopped (clear / light rain / snow):\n");
+  Test_Report("%-9s %-7s", "", "");
+  for (int32_t i = 0; i < count; i++) {
+    Test_Report(" %-17s", beds[i].name + 8);
+  }
+  Test_Report("\n");
+
+  for (size_t s = 0; s < lengthof(seasons); s++) {
+    for (size_t t = 0; t < lengthof(times); t++) {
+      Test_Report("%-9s %-7s", times[t].label, seasons[s]);
+      for (int32_t i = 0; i < count; i++) {
+        Test_Report(" %.2f/%.2f/%.2f    ",
+               Test_BedGain(beds + i, seasons[s], times[t].elevation, 0.f, 0.f, 0.f, 0.f, 0.f),
+               Test_BedGain(beds + i, seasons[s], times[t].elevation, .5f, 0.f, 0.f, 0.f, 0.f),
+               Test_BedGain(beds + i, seasons[s], times[t].elevation, 0.f, 1.f, 0.f, 0.f, 0.f));
+      }
+      Test_Report("\n");
+    }
+  }
+
+  Test_Report("\nclimbing away at noon, summer; engine at 0.7 and the speed rising from rest to 40 m/s with the height:\n");
+  for (float height = 0.f; height <= 120.f; height += 20.f) {
+    const float speed = Minf(40.f, height * .5f);
+    Test_Report("%4.0f m %4.1f m/s  birds_day %.3f  birds_dawn %.3f  (no engine: %.3f)\n", height, speed,
+           Test_BedGain(day, "summer", 60.f, 0.f, 0.f, height, .7f, speed),
+           Test_BedGain(dawn, "summer", 60.f, 0.f, 0.f, height, .7f, speed),
+           Test_BedGain(day, "summer", 60.f, 0.f, 0.f, height, 0.f, 0.f));
+  }
+
+  // by day the birds sing, and no crickets; by night the crickets, and no birds
+  ck_assert_float_gt(Test_BedGain(day, "summer", 60.f, 0.f, 0.f, 0.f, 0.f, 0.f), .3f);
+  ck_assert_float_eq(Test_BedGain(crickets, "summer", 60.f, 0.f, 0.f, 0.f, 0.f, 0.f), 0.f);
+  ck_assert_float_gt(Test_BedGain(crickets, "summer", -30.f, 0.f, 0.f, 0.f, 0.f, 0.f), .3f);
+  ck_assert_float_eq(Test_BedGain(day, "summer", -30.f, 0.f, 0.f, 0.f, 0.f, 0.f), 0.f);
+
+  // the chorus is at dawn, and not at noon or at night
+  ck_assert_float_gt(Test_BedGain(dawn, "summer", 2.f, 0.f, 0.f, 0.f, 0.f, 0.f), .3f);
+  ck_assert_float_eq(Test_BedGain(dawn, "summer", 60.f, 0.f, 0.f, 0.f, 0.f, 0.f), 0.f);
+  ck_assert_float_eq(Test_BedGain(dawn, "summer", -30.f, 0.f, 0.f, 0.f, 0.f, 0.f), 0.f);
+
+  // no crickets in winter, and fewer birds; rain quiets the birds, and snow all but silences them
+  ck_assert_float_eq(Test_BedGain(crickets, "winter", -30.f, 0.f, 0.f, 0.f, 0.f, 0.f), 0.f);
+  ck_assert_float_lt(Test_BedGain(day, "winter", 60.f, 0.f, 0.f, 0.f, 0.f, 0.f), .5f * Test_BedGain(day, "summer", 60.f, 0.f, 0.f, 0.f, 0.f, 0.f));
+  ck_assert_float_lt(Test_BedGain(day, "summer", 60.f, .5f, 0.f, 0.f, 0.f, 0.f), .75f * Test_BedGain(day, "summer", 60.f, 0.f, 0.f, 0.f, 0.f, 0.f));
+  ck_assert_float_lt(Test_BedGain(day, "summer", 60.f, 0.f, 1.f, 0.f, 0.f, 0.f), .15f * Test_BedGain(day, "summer", 60.f, 0.f, 0.f, 0.f, 0.f, 0.f));
+
+  // none is heard at 100 m, or in a climb at speed
+  for (int32_t i = 0; i < count; i++) {
+    ck_assert_float_eq(Test_BedGain(beds + i, "summer", 60.f, 0.f, 0.f, 100.f, 0.f, 0.f), 0.f);
+  }
+  ck_assert_float_lt(Test_BedGain(day, "summer", 60.f, 0.f, 0.f, 30.f, .7f, 20.f), .35f * Test_BedGain(day, "summer", 60.f, 0.f, 0.f, 0.f, 0.f, 0.f));
+
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddWeatherTests(TCase *tcase) {
@@ -265,4 +486,7 @@ void Test_AddWeatherTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WeatherCloudSight);
   tcase_add_test(tcase, check_Aces_WeatherCloudDrift);
   tcase_add_test(tcase, check_Aces_WeatherCloudDriftAgrees);
+  tcase_add_test(tcase, check_Aces_AmbientSeasons);
+  tcase_add_test(tcase, check_Aces_AmbientEngine);
+  tcase_add_test(tcase, check_Aces_AmbientCappy);
 }

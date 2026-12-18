@@ -765,6 +765,8 @@ void Cg_Module_Init(void) {
 
     Cg_PrecipitationCeiling = Cg_PrecipitationCeiling_Aces;
 
+    Cg_AmbientGain = Cg_AmbientGain_Aces;
+
     Cg_MaterialVariant = Cg_MaterialVariant_Aces;
 
     previous.GrassDensity = Cg_GrassDensity;

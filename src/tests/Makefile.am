@@ -76,6 +76,7 @@ check_aces_SOURCES = \
 	check_aces_wind.c \
 	tests_aces.c \
 	tests_aces.h \
+	$(top_srcdir)/src/cgame/aces/cg_aces_ambience.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_windsock.c \
 	$(top_srcdir)/src/cgame/aces/cg_parts.c \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \
