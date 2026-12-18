@@ -452,21 +452,11 @@ void fragmentLighting(in CommonVertex v, inout CommonFragment f) {
 
 #if defined(BINDING_SAMPLER_DIRECTIONAL_SHADOWS)
 /**
- * @brief The radius of the sun's shadow filter, in texels of the cascade that it samples.
- */
-#define DIRECTIONAL_SHADOW_FILTER_RADIUS 1.5
-
-/**
- * @brief Samples a directional light's shadow map with a rotated Poisson disk, in the first, and so
- * the sharpest, of its cascades that holds the fragment and the whole of the filter.
- * @details The disk is the point lights' own, rotated by the fragment's angle so that the taps'
- * banding becomes noise. Its radius is a fixed number of texels, so that a shadow's edge is as soft
- * in a farther cascade as in a nearer one, and wide enough to hide the texels' stair-steps. The sun's
- * shadows cover most of the screen, so it takes twice the taps of a point light, 8 to 16, each a
- * hardware 2x2 comparison.
+ * @brief Samples a directional light's shadow map with a 3x3 PCF kernel, in the first, and so the
+ * sharpest, of its cascades that holds the fragment and the kernel.
  * @return The fraction of the fragment that the light reaches.
  */
-float sampleDirectionalShadow(in int index, in DirectionalLight light, in CommonVertex v, in CommonFragment f) {
+float sampleDirectionalShadow(in int index, in DirectionalLight light, in CommonVertex v) {
 
   if (light.texels.x <= 0.0) {
     return 1.0;
@@ -475,42 +465,27 @@ float sampleDirectionalShadow(in int index, in DirectionalLight light, in Common
   const vec2 size = 1.0 / vec2(textureSize(textureDirectionalShadows, 0).xy);
   const vec3 normal = normalize(v.modelNormal);
 
-  // the slope of the surface to the light, which is how far the depth varies across the filter
-  const float nDotL = abs(dot(normal, normalize(light.direction.xyz)));
-  const float slope = sqrt(max(1.0 - nDotL * nDotL, 0.0));
-
-  const int numSamples = clamp(shadowSamples * 2, 8, 16);
-
-  const float s = f.shadowSinCos.x;
-  const float k = f.shadowSinCos.y;
-
   for (int c = 0; c < DIRECTIONAL_SHADOW_CASCADES; c++) {
 
-    // Offset along the normal so that a lit surface clears its own depth. Every tap is compared
-    // to the one depth computed here, so the offset must cover the depth's variation across the
-    // whole filter: a texel, and the filter's radius where the surface leans from the light.
-    const float offset = light.texels[c] * (1.0 + DIRECTIONAL_SHADOW_FILTER_RADIUS * slope);
-    const vec3 position = v.modelPosition + normal * offset;
+    // offset along the normal by a texel, so that a lit surface clears its own depth
+    const vec3 position = v.modelPosition + normal * light.texels[c];
     const vec4 coord = light.shadows[c] * vec4(position, 1.0);
 
-    // keep the filter, and the 2x2 comparison of its outermost tap, inside the cascade
     const vec2 uv = vec2(coord.x * 0.5 + 0.5, 0.5 - coord.y * 0.5);
-    const vec2 margin = size * 3.0;
-    if (any(lessThan(uv, margin)) || any(greaterThan(uv, 1.0 - margin))) {
+    if (any(lessThan(uv, size * 2.0)) || any(greaterThan(uv, 1.0 - size * 2.0))) {
       continue;
     }
 
     const float layer = float(index * DIRECTIONAL_SHADOW_CASCADES + c);
 
     float lit = 0.0;
-    for (int i = 0; i < numSamples; i++) {
-      const vec2 rotated = vec2(k * poissonDisk[i].x - s * poissonDisk[i].y,
-                                s * poissonDisk[i].x + k * poissonDisk[i].y);
-
-      lit += texture(textureDirectionalShadows, vec4(uv + rotated * size * DIRECTIONAL_SHADOW_FILTER_RADIUS, layer, coord.z));
+    for (int x = -1; x <= 1; x++) {
+      for (int y = -1; y <= 1; y++) {
+        lit += texture(textureDirectionalShadows, vec4(uv + vec2(x, y) * size, layer, coord.z));
+      }
     }
 
-    return lit / float(numSamples);
+    return lit / 9.0;
   }
 
   return 1.0;
@@ -541,7 +516,7 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
 
     float shadow = 1.0;
 #if defined(BINDING_SAMPLER_DIRECTIONAL_SHADOWS)
-    shadow = sampleDirectionalShadow(i, light, v, f);
+    shadow = sampleDirectionalShadow(i, light, v);
     if (shadow <= 0.0) {
       continue;
     }
@@ -577,10 +552,6 @@ void fragmentLightingLod(in CommonVertex v, inout CommonFragment f) {
 
   const float lightingLod = clamp((f.viewDist - lightingDistance) / LIGHTING_LOD_BLEND_DIST, 0.0, 1.0);
 
-  // the directional lights' filter is rotated at any distance, so this precedes the early-out
-  const float angle = randomAngle(v.modelPosition);
-  f.shadowSinCos = vec2(sin(angle), cos(angle));
-
   if (lightingLod >= 1.0) {
     f.ambient = v.ambient;
     f.diffuse = v.diffuse;
@@ -594,6 +565,9 @@ void fragmentLightingLod(in CommonVertex v, inout CommonFragment f) {
   }
 
   sampleFragmentMaterial(v, f);
+
+  float angle = randomAngle(v.modelPosition);
+  f.shadowSinCos = vec2(sin(angle), cos(angle));
 
   fragmentLighting(v, f);
 
