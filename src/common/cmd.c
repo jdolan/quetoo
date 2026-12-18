@@ -372,7 +372,11 @@ Cmd *Cmd_Add(const char *name, CmdExecute function, uint32_t flags,
  * @brief Assign the specified autocomplete function to the given command.
  */
 void Cmd_SetAutocomplete(Cmd *cmd, ConsoleAutocomplete autocomplete) {
-  cmd->Autocomplete = autocomplete;
+
+  // Cmd_Add returns NULL for a name that a variable already holds
+  if (cmd) {
+    cmd->Autocomplete = autocomplete;
+  }
 }
 
 /**

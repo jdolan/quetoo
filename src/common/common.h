@@ -106,6 +106,12 @@ bool Com_IsDebug(const DebugFlags debug);
 const char *Com_GetDebug(void);
 void Com_SetDebug(const char *debug);
 const char *Com_Game(void);
+
+/**
+ * @return The game named on the command line: by `+game <name>`, or by `+set game <name>`, as it
+ * was named while the game was a variable, which servers' scripts still do. Else `DEFAULT_GAME`.
+ */
+const char *Com_CommandLineGame(void);
 const char *Com_Cgame(void);
 void Com_Uuid(char *out, size_t len);
 bool Com_IsValidGame(const char *game);
