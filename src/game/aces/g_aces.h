@@ -417,6 +417,12 @@ void G_ClientSkin_Aces(const GameClient *cl, const char *userInfo, char *skin, s
 void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float dt);
 
 /**
+ * @brief Stops the aircraft's engine for good: it has no health left to deliver any power, and
+ * catches no more, but its propeller is left turning, to wind down.
+ */
+void G_StopEngine(GameClient *cl, GameAircraftState *s);
+
+/**
  * @brief Burns the engine, and its pilot, until a fast enough dive blows the fire out. The burns are
  * credited to whoever set it alight.
  */

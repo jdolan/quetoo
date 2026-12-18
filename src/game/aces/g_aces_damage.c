@@ -111,8 +111,9 @@ static bool G_BoxesOverlap(const Vec3 ca, const Vec3 aa[3], const Vec3 ea, const
 
 /**
  * @brief Two aircraft meet in the air: they tangle, with a burst of flame where they met, and fall
- * together, sharing what momentum they had, and both their pilots die. Their wrecks fall until they
- * strike the ground, as any other.
+ * together, sharing what momentum they had, and both their pilots die, and both their engines are
+ * stopped, for good. Their wrecks fall, their propellers winding down, until they strike the ground,
+ * as any other.
  */
 static void G_AircraftCollide(GameClient *a, GameClient *b) {
 
@@ -130,6 +131,8 @@ static void G_AircraftCollide(GameClient *a, GameClient *b) {
     ent->velocity = shared;
 
     if (!ent->dead) {
+      G_StopEngine(pilots[i], &gameAircraft[pilots[i]->ps.client]);
+
       G_Damage(&(GameDamage) {
         .target = ent,
         .dir = Vec3_Down(),

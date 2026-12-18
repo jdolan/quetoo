@@ -236,6 +236,13 @@ static void G_Wreck_Fly(GameEntity *ent) {
 
   Pm_SlumpCreep(&flight->controls, dt);
 
+  // an engine that delivers no power, stopped or shot dead, is not run on by its wreck as it fell,
+  // but turns over with the air, or winds down
+  if (!flight->stats[STAT_ENGINE_POWER]) {
+    const PMoveAircraft *a = Pm_Aircraft(flight->stats[STAT_AIRCRAFT]);
+    flight->rpm = Pm_EngineSpool(a, flight->rpm, false, 0.f, Vec3_Length(pm.s.velocity), dt);
+  }
+
   flight->s = pm.s;
 
   ent->s.origin = pm.s.origin;
@@ -315,7 +322,7 @@ static bool G_Wreck_BeginFlight(GameClient *cl, GameEntity *wreck, const Vec3 ve
   flight->buttons = cl->cmd.buttons;
 
   flight->lost = G_LostSurfaces(s);
-  flight->rpm = s->power > 0.f ? s->rpm : 0.f;
+  flight->rpm = s->rpm;
   flight->flyTime = gameLevel.time;
 
   return true;

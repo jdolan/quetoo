@@ -125,12 +125,6 @@ GameTeam *G_RequestedTeam(const GameClient *cl) {
   return NULL;
 }
 
-void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float dt) {
-}
-
-void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
-}
-
 void G_SetSpawnPoints(GameSpawnPoints *points, const Vector *spawns) {
 }
 
@@ -586,6 +580,51 @@ START_TEST(is_flying)
 END_TEST
 
 /**
+ * @brief A stopped engine is stopped for good: it delivers no power however the pilot works the
+ * throttle and the mixture, or sets the magnetos, its propeller winds down, and it is not heard.
+ */
+START_TEST(engine_stopped_for_good)
+  {
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ps.pmState.type = PM_NORMAL;
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    GameAircraftState *s = &gameAircraft[0];
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+    s->engine = s->power = 1.f;
+    s->rpm = a->rpm;
+    s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+
+    PMoveControls controls = { .throttle = 1.f };
+    controls.mixture = Pm_IdealMixture(a, 0.f);
+
+    G_RunEngine(cl, s, &controls, true, .01f);
+    ck_assert(s->power > 0.f);
+
+    G_StopEngine(cl, s);
+    ck_assert_float_eq(0.f, s->power);
+    ck_assert_float_eq(0.f, s->engine);
+    ck_assert_int_eq(EF_ENGINE_OUT, entities[0].s.effects & EF_ENGINE_STATE);
+
+    // a respawn within the settling time that an arriving engine runs on, and a pilot hard at work
+    // to restart it, changes nothing
+    gameLevel.time = 1000;
+    cl->respawnTime = gameLevel.time;
+
+    for (int32_t i = 0; i < 1000; i++) {
+      G_RunEngine(cl, s, &controls, true, .01f);
+      ck_assert_float_eq(0.f, s->power);
+      ck_assert_float_eq(0.f, s->engine);
+    }
+
+    G_WriteAircraftStats(cl);
+    ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_POWER]);
+    ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_HEALTH]);
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -614,6 +653,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, kill_and_assist_credit);
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, is_flying);
+  tcase_add_test(tcase, engine_stopped_for_good);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

@@ -171,6 +171,19 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
 /**
  * @see g_aces.h
  */
+void G_StopEngine(GameClient *cl, GameAircraftState *s) {
+
+  // an engine with no health delivers no power, and catches no more, whatever the pilot's levers
+  s->engine = 0.f;
+  s->power = 0.f;
+
+  // its propeller is left to wind down, and the engine is not heard as it falls
+  cl->entity->s.effects = (cl->entity->s.effects & ~EF_ENGINE_STATE) | EF_ENGINE_OUT;
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
 
   if (!s->fire) {
