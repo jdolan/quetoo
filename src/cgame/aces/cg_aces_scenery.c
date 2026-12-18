@@ -36,6 +36,36 @@
 #define CG_WIND_WHISTLE "ambient/wind_3"
 
 /**
+ * @brief The slipstream, which takes over from the gusts as the aircraft flies: the rush of the air
+ * past the pilot, which is the gusts' rush and whistle, pitched higher the faster they fly; and the
+ * wires, which sing with the air that passes them, in a note that rises with the airspeed.
+ */
+#define CG_WIND_WIRES "ambient/wires"
+
+/**
+ * @brief The airspeed, in metres per second, from which the slipstream is heard. It is measured up to
+ * the aircraft's never-exceed speed, so that a dive is a dive in every aircraft, as loud as it can be
+ * flown.
+ */
+#define CG_SLIPSTREAM_AIRSPEED 6.f
+
+/**
+ * @brief How loud each layer of the slipstream is at never-exceed speed, from the cockpit, which is
+ * open; and the fraction of that heard from the chase camera, where it is only the air that rushes
+ * past the aircraft.
+ */
+#define CG_SLIPSTREAM_RUSH_GAIN .75f
+#define CG_SLIPSTREAM_HISS_GAIN .55f
+#define CG_SLIPSTREAM_WIRES_GAIN .22f
+#define CG_SLIPSTREAM_EXTERNAL .35f
+#define CG_SLIPSTREAM_EXTERNAL_WIRES .17f
+
+/**
+ * @brief The seconds in which each layer of the slipstream follows the airspeed.
+ */
+#define CG_SLIPSTREAM_SMOOTH .25f
+
+/**
  * @brief The peak of the gusts, in metres per second, at which they are heard in full: a gusty day's,
  * near the ground. Gentler gusts are heard as they rise, but quieter. And the mean wind, a strong
  * breeze, that is heard in full, as loud as a fifth of a gust.
@@ -71,7 +101,32 @@ static struct {
    */
   SoundSample *rush, *whistle;
   float gusting;
+
+  /**
+   * @brief The slipstream's wires, and how loud each of its layers is this frame, which follows the
+   * airspeed.
+   */
+  SoundSample *wires;
+  float slipstream[3];
 } module;
+
+/**
+ * @brief The layers of the slipstream.
+ */
+typedef enum {
+  SLIPSTREAM_RUSH,
+  SLIPSTREAM_HISS,
+  SLIPSTREAM_WIRES,
+} CGameSlipstreamLayer;
+
+/**
+ * @brief The slipstream's layers as they are heard at an airspeed: each one's gain, and its pitch
+ * in tones.
+ */
+typedef struct {
+  float gain[3];
+  int32_t pitch[3];
+} CGameSlipstream;
 
 /**
  * @brief The most windsocks a level may stand.
@@ -143,8 +198,94 @@ void Cg_LoadWindSound(void) {
 
   module.rush = cgi.LoadSample(CG_WIND_RUSH, ASSET_CONTEXT_SOUNDS);
   module.whistle = cgi.LoadSample(CG_WIND_WHISTLE, ASSET_CONTEXT_SOUNDS);
+  module.wires = cgi.LoadSample(CG_WIND_WIRES, ASSET_CONTEXT_SOUNDS);
 
   module.gusting = 0.f;
+  memset(module.slipstream, 0, sizeof(module.slipstream));
+}
+
+/**
+ * @return The tones of a pitch that rises from `from` to `to` octaves as `x` goes from 0 to 1.
+ */
+static int32_t Cg_SlipstreamPitch(float x, float from, float to) {
+  return (int32_t) lroundf((from + (to - from) * x) * TONES_PER_OCTAVE);
+}
+
+/**
+ * @return The slipstream at an airspeed, in metres per second, for an aircraft that must never
+ * exceed `vne`: a rush, which is the gusts' rush, from silence at rest to a roar at `vne`, and
+ * brighter as it goes; a hiss over it, the gusts' whistle, which comes in at cruising speed; and,
+ * above it, the wires, whose note rises with the airspeed, and which sing only at speed. From the
+ * chase camera all of it is the air that passes the aircraft, and quieter.
+ */
+static CGameSlipstream Cg_Slipstream(float airspeed, float vne, bool external) {
+
+  const float x = Clampf01((airspeed - CG_SLIPSTREAM_AIRSPEED) / Maxf(vne - CG_SLIPSTREAM_AIRSPEED, 1.f));
+  const float hiss = Clampf01((x - .2f) / .8f);
+  const float wires = Clampf01((x - .4f) / .5f);
+
+  return (CGameSlipstream) {
+    .gain = {
+      [SLIPSTREAM_RUSH] = (external ? CG_SLIPSTREAM_EXTERNAL : 1.f) * CG_SLIPSTREAM_RUSH_GAIN * powf(x, .9f),
+      [SLIPSTREAM_HISS] = (external ? CG_SLIPSTREAM_EXTERNAL : 1.f) * CG_SLIPSTREAM_HISS_GAIN * hiss * hiss * (3.f - 2.f * hiss),
+      [SLIPSTREAM_WIRES] = (external ? CG_SLIPSTREAM_EXTERNAL_WIRES : CG_SLIPSTREAM_WIRES_GAIN) * wires * wires * (3.f - 2.f * wires),
+    },
+    .pitch = {
+      [SLIPSTREAM_RUSH] = Cg_SlipstreamPitch(x, -.1f, .3f),
+      [SLIPSTREAM_HISS] = Cg_SlipstreamPitch(x, 0.f, .4f),
+      // a wire's note is in proportion to the airspeed, and is recorded at about half of `vne`
+      [SLIPSTREAM_WIRES] = (int32_t) lroundf(log2f(.5f + 1.2f * x) * TONES_PER_OCTAVE),
+    },
+  };
+}
+
+/**
+ * @return The slipstream heard this frame, for as long as our aircraft flies. Its layers swell and
+ * die away as the airspeed changes; they take over from the gusts, and are heard over a throttled
+ * engine without drowning one at full power.
+ */
+static CGameSlipstream Cg_UpdateSlipstream(float airspeed) {
+
+  CGameSlipstream slipstream = { 0 };
+
+  if (Cg_IsFlying()) {
+    const PlayerState *ps = &cgi.client->frame.ps;
+    const PMoveAircraft *a = Pm_Aircraft(Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1));
+
+    slipstream = Cg_Slipstream(airspeed, a->vne, cgi.client->thirdPerson);
+  }
+
+  const float step = Minf(1.f, cgi.client->worldMsec / 1000.f / CG_SLIPSTREAM_SMOOTH);
+
+  for (int32_t i = 0; i < 3; i++) {
+    module.slipstream[i] += (slipstream.gain[i] - module.slipstream[i]) * step;
+    slipstream.gain[i] = module.slipstream[i];
+  }
+
+  return slipstream;
+}
+
+/**
+ * @brief Plays one of the wind's samples about the eye, as the gusts and the slipstream are heard in
+ * it together. They share the rush and the whistle, and a frame's sound is one channel for each
+ * sample and entity, so the last of two to be added would silence the first. Here they are heard as
+ * two sources of one sound are: by their power, at their pitches weighted by it.
+ */
+static void Cg_AddWind(SoundSample *sample, float gust, int32_t gustPitch, float slip, int32_t slipPitch) {
+
+  const float power = gust * gust + slip * slip;
+
+  if (!sample || power < .01f * .01f) {
+    return;
+  }
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .sample = sample,
+    .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
+    .gain = Minf(1.f, sqrtf(power)),
+    .pitch = (int32_t) lroundf((gust * gust * gustPitch + slip * slip * slipPitch) / power),
+    .entity = Cg_Self()
+  });
 }
 
 /**
@@ -154,9 +295,15 @@ void Cg_AddWindSound(void) {
 
   const PMoveWind *wind = Pm_GetWind();
 
+  // the air that passes the aircraft, as its own wind is
+  const Vec3 eye = cgi.view->origin;
+  const Vec3 velocity = cgi.client->frame.ps.pmState.velocity;
+  const float airspeed = Vec3_Distance(velocity, Cg_WindAt_Aces(eye));
+
+  const CGameSlipstream slipstream = Cg_UpdateSlipstream(airspeed);
+
   float level = 0.f;
   if (wind->speed > 0.f || wind->gust > 0.f) {
-    const Vec3 eye = cgi.view->origin;
 
     const float height = Maxf(0.f, eye.z - module.windGround);
 
@@ -172,8 +319,6 @@ void Cg_AddWindSound(void) {
     level = Maxf(.2f * Clampf01(mean / CG_WIND_MEAN), rise * (.4f + .6f * strength));
 
     // the rush of the air past an aircraft that flies drowns them out
-    const Vec3 velocity = cgi.client->frame.ps.pmState.velocity;
-    const float airspeed = Vec3_Distance(velocity, Cg_WindAt_Aces(eye));
     const float flying = Clampf01((airspeed - CG_WIND_AIRSPEED_HEARD) / (CG_WIND_AIRSPEED_DROWNED - CG_WIND_AIRSPEED_HEARD));
 
     level *= 1.f - flying * flying * (3.f - 2.f * flying);
@@ -184,33 +329,21 @@ void Cg_AddWindSound(void) {
   const float time = level > module.gusting ? CG_WIND_ATTACK : CG_WIND_RELEASE;
   module.gusting += (level - module.gusting) * Minf(1.f, seconds / time);
 
-  if (module.gusting < .01f) {
-    return;
-  }
-
   // and rises a little in pitch as it blows harder, and whistles over its rush
-  const int32_t pitch = (int32_t) lroundf(log2f(1.f + .08f * module.gusting) * TONES_PER_OCTAVE);
-  const float whistle = Clampf01((module.gusting - .35f) / .65f);
+  float rush = 0.f, whistle = 0.f;
+  int32_t pitch = 0;
 
-  if (module.rush) {
-    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
-      .sample = module.rush,
-      .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
-      .gain = .8f * powf(module.gusting, .7f),
-      .pitch = pitch,
-      .entity = Cg_Self()
-    });
+  if (module.gusting >= .01f) {
+    const float w = Clampf01((module.gusting - .35f) / .65f);
+
+    rush = .8f * powf(module.gusting, .7f);
+    whistle = .5f * w * w * (3.f - 2.f * w);
+    pitch = (int32_t) lroundf(log2f(1.f + .08f * module.gusting) * TONES_PER_OCTAVE);
   }
 
-  if (module.whistle && whistle > 0.f) {
-    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
-      .sample = module.whistle,
-      .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
-      .gain = .5f * whistle * whistle * (3.f - 2.f * whistle),
-      .pitch = pitch,
-      .entity = Cg_Self()
-    });
-  }
+  Cg_AddWind(module.rush, rush, pitch, slipstream.gain[SLIPSTREAM_RUSH], slipstream.pitch[SLIPSTREAM_RUSH]);
+  Cg_AddWind(module.whistle, whistle, pitch, slipstream.gain[SLIPSTREAM_HISS], slipstream.pitch[SLIPSTREAM_HISS]);
+  Cg_AddWind(module.wires, 0.f, 0, slipstream.gain[SLIPSTREAM_WIRES], slipstream.pitch[SLIPSTREAM_WIRES]);
 }
 
 /**

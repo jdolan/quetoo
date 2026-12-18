@@ -618,7 +618,9 @@ void Cg_LoadWindSound(void);
  * @brief Sounds the gusts about the eye: a rush of the wind that swells as each gust comes, as hard as
  * it blows over the mean, which a strong mean wind is heard a little under, and dies away after it,
  * with a whistle over it as it blows harder. They are heard at rest and taxiing, and drowned out in
- * flight by the rush of the air past the aircraft.
+ * flight by the slipstream: the rush of the air past the aircraft, which rises with its airspeed
+ * from silence at rest to a roar at its never-exceed speed, and the wires, which sing in it in a note
+ * that rises with that speed. From the chase camera the slipstream is quieter.
  */
 void Cg_AddWindSound(void);
 
