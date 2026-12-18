@@ -468,7 +468,7 @@ static Cvar *Cvar_SetDefault_(const char *name, const char *value) {
 
 /**
  * @brief Gives the cvar a client game's default, for that game's own scale or style, as aces' metre
- * for Quetoo's inch. While the cvar is at that default, quetoo.cfg does not save it, so that it does
+ * for Quetoo's inch. While the cvar is at that default, the config does not save it, so that it does
  * not follow the player into another game.
  */
 Cvar *Cvar_SetDefault(const char *name, const char *value) {

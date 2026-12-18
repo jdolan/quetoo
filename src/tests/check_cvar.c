@@ -128,7 +128,7 @@ START_TEST(check_Cvar_WriteAll) {
 
 /**
  * @brief A client game's default replaces the engine's: an untouched value follows it, a player's own
- * does not, and while at it quetoo.cfg does not save it, so that it can not follow the player into
+ * does not, and while at it the config does not save it, so that it can not follow the player into
  * another game. Restored, the engine's default is back, and saved as before.
  */
 START_TEST(check_Cvar_SetDefault) {

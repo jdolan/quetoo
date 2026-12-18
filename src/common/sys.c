@@ -308,6 +308,18 @@ void *Sys_CloseLibrary(void *handle) {
 }
 
 /**
+ * @return The address of the symbol `name` that the open library exports, or `NULL` if it exports
+ * none by that name.
+ */
+void *Sys_LibrarySymbol(void *handle, const char *name) {
+
+  assert(handle);
+  assert(name);
+
+  return dlsym(handle, name);
+}
+
+/**
  * @brief Opens and loads the specified shared library. The function identified by
  * `entryPoint` is resolved and invoked with the specified parameters, its
  * return value returned by this function.

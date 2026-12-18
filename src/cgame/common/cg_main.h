@@ -126,5 +126,6 @@ extern Cvar *cg_skin;
 extern CGameImport cgi;
 
 CGAME_EXPORT CGameExport *Cg_LoadCgame(CGameImport *import);
+CGAME_EXPORT const char *Cg_Product(void);
 
 #endif

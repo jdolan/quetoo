@@ -36,6 +36,12 @@
 #define GAME_NAME "default"
 
 /**
+ * @brief The product this module belongs to, which names the config that the client reads and
+ * writes while it runs, `quetoo.cfg`.
+ */
+#define GAME_PRODUCT "quetoo"
+
+/**
  * @brief The movement a level runs when it names none and `g_movement` defers.
  */
 

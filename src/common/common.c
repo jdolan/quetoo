@@ -310,9 +310,10 @@ bool Com_SetGame(const char *game, const char *cgame) {
     return true;
   }
 
-  // startup queues the first game's autoexec.cfg itself, once the default binds
-  // have queued quetoo.cfg ahead of it; only a change from one game to another
-  // has to run the new game's config from here
+  // startup queues the first game's autoexec.cfg itself, once the client has
+  // executed the product's config ahead of it; only a change from one game to
+  // another has to queue the new game's from here, and the client executes a
+  // new product's config ahead of it
   const bool initial = *quetoo.game == '\0';
 
   if (!Fs_SetGame(game, cgame)) {

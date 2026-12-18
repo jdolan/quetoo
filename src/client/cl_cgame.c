@@ -198,6 +198,39 @@ static RESTClient *Cl_InitCgame_restClient(void) {
 }
 
 /**
+ * @return The product that the open client game `library` names with `Cg_Product`, or
+ * `DEFAULT_PRODUCT` for one that names none. The string is the module's, and lives only as long as
+ * the module stays open.
+ */
+static const char *Cl_LibraryProduct(void *library) {
+
+  const char *(*func)(void) = (const char *(*)(void)) Sys_LibrarySymbol(library, "Cg_Product");
+  const char *product = func ? func() : NULL;
+
+  return product && *product ? product : DEFAULT_PRODUCT;
+}
+
+/**
+ * @return The product of the client game that `Com_Cgame` names, or `DEFAULT_PRODUCT`.
+ * @details The client asks at startup, before it initializes the renderer that the product's
+ * config configures, and so before the client game can run. The module is opened only to ask, and
+ * `Cl_InitCgame` opens it again.
+ */
+const char *Cl_CgameProduct(void) {
+  static char product[MAX_QPATH];
+
+  Str_Copy(product, DEFAULT_PRODUCT, sizeof(product));
+
+  void *library = *Com_Cgame() ? Sys_OpenLibrary(Com_Cgame(), "cgame") : NULL;
+  if (library) {
+    Str_Copy(product, Cl_LibraryProduct(library), sizeof(product));
+    Sys_CloseLibrary(library);
+  }
+
+  return product;
+}
+
+/**
  * @brief Initializes the client game subsystem, running the client game that
  * `Com_Cgame` names.
  */
@@ -394,6 +427,10 @@ void Cl_InitCgame(void) {
   // that its Cg_LoadCgame cannot have work undone by the outgoing module's
   // teardown. Nothing below may fail without leaving us no client game at all
   Cl_ShutdownCgame();
+
+  // between the two, as at startup before any client game, so that a change of product swaps the
+  // configs before the incoming module registers its cvars, and binds the keys it leaves unbound
+  Cl_SetProduct(Cl_LibraryProduct(library));
 
   pool = $(alloc(ThreadPool), initWithSize, 4);
   import.threadPool = pool;

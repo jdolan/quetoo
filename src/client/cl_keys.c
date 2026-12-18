@@ -585,10 +585,9 @@ static void Cl_BindList_f(void) {
   }
 }
 
-#include "cl_binds.h"
-
 /**
- * @brief Initializes key name tables, default bindings, and key-related console commands.
+ * @brief Initializes key name tables and key-related console commands. `Cl_SetProduct` binds the
+ * keys, from the engine's defaults and the product's config.
  */
 void Cl_InitKeys(void) {
 
@@ -650,9 +649,6 @@ void Cl_InitKeys(void) {
 
   Cmd_Add("unbindAll", Cl_UnbindAll_f, CMD_CLIENT, NULL);
   Cmd_Add("bindList", Cl_BindList_f, CMD_CLIENT, NULL);
-
-  Cbuf_AddText(DEFAULT_BINDS);
-  Cbuf_Execute();
 }
 
 /**

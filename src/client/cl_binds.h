@@ -22,8 +22,8 @@
 #pragma once
 
 /**
- * @brief The binds the engine owns. The client game binds the rest, with
- * `Cg_BindKeys`, once it has loaded.
+ * @brief The binds the engine owns, ahead of the product's config. The client game binds the rest,
+ * with `Cg_BindKeys`, once it has loaded.
  */
 static const char *DEFAULT_BINDS =
     "bind f9 record\n"
@@ -35,10 +35,11 @@ static const char *DEFAULT_BINDS =
     "bindAxis gamepad leftx moveRight deadzone 0.15\n"
     "bindAxis gamepad lefty moveForward deadzone 0.15 invert 1\n"
     "bindAxis gamepad rightx lookYaw deadzone 0.1 curve 2\n"
-    "bindAxis gamepad righty lookPitch deadzone 0.1 curve 2\n"
+    "bindAxis gamepad righty lookPitch deadzone 0.1 curve 2\n";
 
-    "exec quetoo.cfg\n"
-
-    // bind these last so they are guaranteed to work
+/**
+ * @brief The binds that follow the product's config, so that they are guaranteed to work.
+ */
+static const char *CONSOLE_BINDS =
     "bind ` cl_toggleConsole\n"
     "bind f8 cl_toggleConsole\n";

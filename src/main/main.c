@@ -486,7 +486,7 @@ static void Main_Init(void) {
   // unchanged
   Fs_SetGame(Com_Game(), Com_Cgame());
 
-  // after Cl_Init has queued the default binds and their quetoo.cfg, so that
+  // after Cl_Init has executed the default binds and the product's config, so that
   // autoexec.cfg has the last word, and a dedicated server reaches it too
   if (Fs_Exists("autoexec.cfg")) {
     Cbuf_AddText("exec autoexec.cfg\n");

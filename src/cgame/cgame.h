@@ -392,7 +392,7 @@ typedef struct {
 
   /**
    * @brief Gives the console variable by `name` this client game's default, for its own scale or
-   * style. Its value follows unless the player changed it, and quetoo.cfg does not save it at it.
+   * style. Its value follows unless the player changed it, and the config does not save it at it.
    * @return The variable, or `NULL` if it has not been registered.
    */
   Cvar *(*SetCvarDefault)(const char *name, const char *value);

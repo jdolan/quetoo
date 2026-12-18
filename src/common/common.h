@@ -43,6 +43,12 @@
 #define DEFAULT_GAME "default"
 
 /**
+ * @brief The product of the default game, and of a client game that names none. Each product keeps
+ * a config of its own, named for it, and one that has none yet starts from this product's.
+ */
+#define DEFAULT_PRODUCT "quetoo"
+
+/**
  * @brief Quake net protocol version; this must be changed when the structure
  * of core net messages or serialized data types change. The game and client
  * game maintain `PROTOCOL_MINOR` as well.

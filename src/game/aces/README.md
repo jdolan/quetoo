@@ -84,8 +84,9 @@ they fight above the deck, 600 m above the ground, rather than chase an enemy do
 
 ## Commands and binds
 
-These are the defaults. A bind in `quetoo.cfg` wins over a default, and `quetoo.cfg` and its binds are
-shared by every game you play. Change them under Controls, or with the `bind` command.
+These are the defaults. A bind in `aces.cfg` wins over a default. aces keeps its binds and settings in
+`aces.cfg`, apart from Quetoo's `quetoo.cfg`, and the first time it runs, `aces.cfg` starts as a copy
+of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 
 | Command | Key | Does |
 |---|---|---|

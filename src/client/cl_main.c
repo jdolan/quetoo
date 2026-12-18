@@ -26,7 +26,9 @@
 #include <Objectively/JSONContext.h>
 #include <Objectively/RESTClient.h>
 #include <Objectively/URLCache.h>
+#include <Objectively/Vector.h>
 #include "cl_local.h"
+#include "cl_binds.h"
 #include "server/server.h"
 
 #define QUETOO_GUID_URL "https://giblets.quetoo.org/api/guid"
@@ -579,17 +581,42 @@ static const char *Cl_Username(void) {
 }
 
 /**
- * @brief Writes key bindings and archived cvars to `quetoo.cfg`.
+ * @brief The product whose config is current, which names the file that it is read from and written
+ * to: `quetoo.cfg`, `aces.cfg`.
+ */
+static char currentProduct[MAX_QPATH];
+
+/**
+ * @brief Moves the config `filename`, just written to the write directory, to the directory that
+ * the default game writes to, where every product's config lives whichever game is current.
+ */
+static void Cl_MoveConfiguration(const char *filename) {
+
+  if (Str_Compare(Fs_WriteDir(), Fs_DefaultWriteDir())) {
+    const char *source = va("%s/%s", Fs_WriteDir(), filename);
+    const char *dest = va("%s/%s", Fs_DefaultWriteDir(), filename);
+
+    if (!SDL_RenamePath(source, dest)) {
+      Com_Warn("Couldn't move %s to %s: %s\n", source, dest, SDL_GetError());
+    }
+  }
+}
+
+/**
+ * @brief Writes key bindings and archived cvars to the current product's config.
  */
 static void Cl_WriteConfiguration(void) {
-  File *f;
 
-  if (cls.state == CL_UNINITIALIZED) {
+  if (cls.state == CL_UNINITIALIZED || !*currentProduct) {
     return;
   }
 
-  if (!(f = Fs_OpenWrite("quetoo.cfg"))) {
-    Com_Warn("Couldn't write quetoo.cfg\n");
+  char filename[MAX_QPATH];
+  Str_Format(filename, sizeof(filename), "%s.cfg", currentProduct);
+
+  File *f = Fs_OpenWrite(filename);
+  if (!f) {
+    Com_Warn("Couldn't write %s\n", filename);
     return;
   }
 
@@ -599,13 +626,148 @@ static void Cl_WriteConfiguration(void) {
   Cvar_WriteAll(f);
   Fs_Close(f);
 
-  if (Str_Compare(Fs_WriteDir(), Fs_DefaultWriteDir())) {
-    const char *source = va("%s/quetoo.cfg", Fs_WriteDir());
-    const char *dest = va("%s/quetoo.cfg", Fs_DefaultWriteDir());
+  Cl_MoveConfiguration(filename);
+}
 
-    if (!SDL_RenamePath(source, dest)) {
-      Com_Warn("Couldn't move %s to %s: %s\n", source, dest, SDL_GetError());
+/**
+ * @brief Seeds the config of `product`, if it has none, with a copy of `DEFAULT_PRODUCT`'s.
+ * @details A product that once ran as part of Quetoo, on Quetoo's config, keeps the player's binds
+ * and settings the first time it keeps a config of its own. From then on the two are apart.
+ */
+static void Cl_SeedConfiguration(const char *product) {
+
+  char filename[MAX_QPATH];
+  Str_Format(filename, sizeof(filename), "%s.cfg", product);
+
+  if (!Str_Compare(product, DEFAULT_PRODUCT) || Fs_Exists(filename)) {
+    return;
+  }
+
+  void *buffer;
+  const int64_t len = Fs_Load(DEFAULT_PRODUCT ".cfg", &buffer);
+  if (len == -1) {
+    return;
+  }
+
+  File *f = Fs_OpenWrite(filename);
+  if (f) {
+    Fs_Write(f, buffer, len, 1);
+    Fs_Close(f);
+
+    Cl_MoveConfiguration(filename);
+    Com_Print("Seeded %s from %s\n", filename, DEFAULT_PRODUCT ".cfg");
+  } else {
+    Com_Warn("Couldn't write %s\n", filename);
+  }
+
+  Fs_Free(buffer);
+}
+
+/**
+ * @brief Executes the engine's default binds, the config of `product`, and the binds that must always
+ * work, at once, ahead of whatever the command buffer holds.
+ */
+static void Cl_ExecConfiguration(const char *product) {
+
+  Cl_SeedConfiguration(product);
+
+  Cbuf_ExecuteText(DEFAULT_BINDS);
+  Cbuf_ExecuteText(va("exec %s.cfg\n", product));
+  Cbuf_ExecuteText(CONSOLE_BINDS);
+}
+
+/**
+ * @brief An archived cvar as it was before a change of product.
+ */
+typedef struct {
+  Cvar *var;
+  char *string;
+  bool modified;
+} ClientArchivedCvar;
+
+/**
+ * @brief `CvarEnumerator` for `Cl_SetProduct`, which collects the archived cvars as they are.
+ */
+static void Cl_SetProduct_collect(Cvar *var, void *data) {
+
+  if (var->flags & CVAR_ARCHIVE) {
+    ClientArchivedCvar archived = {
+      .var = var,
+      .string = Mem_CopyString(var->string),
+      .modified = var->modified
+    };
+
+    $((Vector *) data, add, &archived);
+  }
+}
+
+/**
+ * @brief Makes the config of `product`, e.g. `quetoo.cfg` or `aces.cfg`, the current one.
+ * @details At startup, this executes the engine's default binds and the config before the renderer,
+ * the sound and any module initialize. When the game changes to one of another product,
+ * `Cl_InitCgame` calls this between the outgoing client game and the incoming one: the outgoing
+ * product's config is written, every bind and archived cvar goes back to its default, and the
+ * incoming product's config runs from there, so that nothing of one product follows the player into
+ * the other. A cvar that ends where it began is left as it was, and a changed renderer or sound cvar
+ * restarts its subsystem, as the config would have configured it at startup. Between the games of
+ * one product, this changes nothing.
+ */
+void Cl_SetProduct(const char *product) {
+
+  if (!Str_Compare(product, currentProduct)) {
+    return;
+  }
+
+  if (!*currentProduct) {
+    Str_Copy(currentProduct, product, sizeof(currentProduct));
+    Cl_ExecConfiguration(product);
+    return;
+  }
+
+  Com_Print("Changing product from %s to %s..\n", currentProduct, product);
+
+  Cl_WriteConfiguration();
+
+  Str_Copy(currentProduct, product, sizeof(currentProduct));
+
+  Vector *cvars = $(alloc(Vector), initWithSize, sizeof(ClientArchivedCvar));
+  Cvar_Enumerate(Cl_SetProduct_collect, cvars);
+
+  for (size_t i = 0; i < cvars->count; i++) {
+    const Cvar *var = VectorElement(cvars, ClientArchivedCvar, i)->var;
+
+    // the guid names the player to the stats server, whichever product they play
+    if (var != guid) {
+      Cvar_ForceSetString(var->name, var->defaultString);
     }
+  }
+
+  Cbuf_ExecuteText("unbindAll\nunbindAllAxes\n");
+
+  Cl_ExecConfiguration(product);
+
+  uint32_t changed = 0;
+
+  for (size_t i = 0; i < cvars->count; i++) {
+    ClientArchivedCvar *archived = VectorElement(cvars, ClientArchivedCvar, i);
+
+    if (Str_Compare(archived->var->string, archived->string)) {
+      changed |= archived->var->flags;
+    } else {
+      archived->var->modified = archived->modified;
+    }
+
+    Mem_Free(archived->string);
+  }
+
+  release(cvars);
+
+  if (changed & CVAR_R_MASK) {
+    Cbuf_AddText("r_restart\n");
+  }
+
+  if (changed & CVAR_S_MASK) {
+    Cbuf_AddText("s_restart\n");
   }
 }
 
@@ -911,6 +1073,8 @@ void Cl_Init(void) {
 
   Cl_InitKeys();
 
+  Cl_SetProduct(Cl_CgameProduct());
+
   Net_Config(NS_UDP_CLIENT, true);
 
   S_Init();
@@ -965,6 +1129,8 @@ void Cl_Shutdown(void) {
   Cl_FreeServers();
 
   Cl_WriteConfiguration();
+
+  *currentProduct = '\0';
 
   Cl_ShutdownJoysticks();
 

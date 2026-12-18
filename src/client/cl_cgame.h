@@ -26,5 +26,6 @@
 void Cl_InitCgame(void);
 
 #if defined(__CL_LOCAL_H__)
+const char *Cl_CgameProduct(void);
 void Cl_ShutdownCgame(void);
 #endif

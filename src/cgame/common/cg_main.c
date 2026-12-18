@@ -771,3 +771,12 @@ CGameExport *Cg_LoadCgame(CGameImport *import) {
 
   return &cge;
 }
+
+/**
+ * @brief Entry point that names the product this client game belongs to, `GAME_PRODUCT`.
+ * @details The client asks before `Cg_LoadCgame`, and before it initializes its renderer at
+ * startup, so this can depend on nothing that the import provides.
+ */
+const char *Cg_Product(void) {
+  return GAME_PRODUCT;
+}

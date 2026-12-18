@@ -132,6 +132,44 @@ START_TEST(check_Cbuf_Execute_unquotedSemicolon) {
 } END_TEST
 
 /**
+ * @brief The order in which the stub commands below ran.
+ */
+static char order[MAX_STRING_CHARS];
+
+static void Test_Outer(void) {
+  Str_Append(order, "outer(", sizeof(order));
+  Cbuf_ExecuteText("inner\n");
+  Str_Append(order, ")", sizeof(order));
+}
+
+static void Test_Inner(void) {
+  Str_Append(order, "inner", sizeof(order));
+}
+
+static void Test_After(void) {
+  Str_Append(order, "after", sizeof(order));
+}
+
+/**
+ * @brief A command that executes text runs it to its end before it returns, and the commands that
+ * were queued after it still run, after it, as a change of game executes a product's config.
+ */
+START_TEST(check_Cbuf_ExecuteText) {
+
+  *order = '\0';
+
+  Cmd_Add("outer", Test_Outer, 0, NULL);
+  Cmd_Add("inner", Test_Inner, 0, NULL);
+  Cmd_Add("after", Test_After, 0, NULL);
+
+  Cbuf_AddText("outer\nafter\n");
+  Cbuf_Execute();
+
+  ck_assert_str_eq("outer(inner)after", order);
+
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -144,6 +182,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cmd_RemoveAll);
   tcase_add_test(tcase, check_Cbuf_Execute_quotedSemicolon);
   tcase_add_test(tcase, check_Cbuf_Execute_unquotedSemicolon);
+  tcase_add_test(tcase, check_Cbuf_ExecuteText);
 
   Suite *suite = suite_create("check_cmd");
   suite_add_tcase(suite, tcase);

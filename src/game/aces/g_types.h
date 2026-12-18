@@ -36,6 +36,12 @@
 #define GAME_NAME "aces"
 
 /**
+ * @brief The product this module belongs to, which names the config that the client reads and
+ * writes while it runs, `aces.cfg`.
+ */
+#define GAME_PRODUCT "aces"
+
+/**
  * @brief Game protocol version (protocol minor version). To be incremented
  * whenever the game protocol changes.
  */

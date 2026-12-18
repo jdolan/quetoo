@@ -193,11 +193,21 @@ Changing these breaks something this repository cannot see.
 
 ## Ordering that no call site shows
 
-- `Cl_InitKeys` runs early in `Cl_Init` and calls `Cbuf_Execute()` immediately, so the engine's
-  default binds and the `quetoo.cfg` they exec run **before** any module loads or registers its
-  commands. The client game's default binds come later, from `cge.BindKeys`, and fill only the
-  keys that are still unbound, so a config bind wins. The client calls it when a different client
-  game loads, and not on `r_restart`.
+- Each product keeps a config of its own, named for the product that its client game exports with
+  `Cg_Product` (`GAME_PRODUCT` in the module's `g_types.h`): `quetoo.cfg` for `default`, `ctf`,
+  `lithium` and `race`, and `aces.cfg` for `aces`. `Cl_Init` opens the startup client game only to
+  ask its product, and `Cl_SetProduct` executes the engine's default binds and that config at once,
+  **before** the renderer, the sound or any module initializes or registers its commands. The client
+  game's default binds come later, from `cge.BindKeys`, and fill only the keys that are still
+  unbound, so a config bind wins. The client calls it when a different client game loads, and not on
+  `r_restart`.
+- A `game` change to another product swaps the configs in `Cl_InitCgame`, after the outgoing client
+  game shuts down and before the incoming one initializes, so the same guarantees hold. The outgoing
+  config is written, every bind and archived cvar but `guid` goes back to its default, and the
+  incoming config runs through `Cbuf_ExecuteText`, ahead of the commands queued after `game` and of
+  the new game's `autoexec.cfg`. A changed renderer or sound cvar queues `r_restart` or `s_restart`.
+  A product's first config is a copy of `quetoo.cfg` (`DEFAULT_PRODUCT`). Every config lives in the
+  default game's write directory, `<user dir>/default/` or the `-w` directory.
 - A config can set a cvar before the owning subsystem registers it. `Cvar_Set_` creates it through
   `Cvar_Add`, and the owner's `Cvar_Add` adopts it. A name that differs from the registered name by
   more than case makes a separate cvar, which nothing reads.

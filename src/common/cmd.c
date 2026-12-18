@@ -176,6 +176,33 @@ void Cbuf_Execute(void) {
 }
 
 /**
+ * @brief Executes `text` at once, ahead of and apart from the commands that the buffer holds, which
+ * then run after it as they would have.
+ * @details A command that needs a script's effect before it returns calls this rather than
+ * `Cbuf_Execute`, which would run whatever was queued after the command as well. A `wait` in
+ * `text` leaves the rest of it to run with those commands.
+ */
+void Cbuf_ExecuteText(const char *text) {
+
+  const size_t size = cmdState.buf.size;
+  void *pending = NULL;
+
+  if (size) {
+    pending = Mem_TagMalloc(size, MEM_TAG_CMD);
+    memcpy(pending, cmdState.buf.data, size);
+    Mem_ClearBuffer(&cmdState.buf);
+  }
+
+  Cbuf_AddText(text);
+  Cbuf_Execute();
+
+  if (pending) {
+    Mem_WriteBuffer(&cmdState.buf, pending, size);
+    Mem_Free(pending);
+  }
+}
+
+/**
  * @return The command argument count.
  */
 int32_t Cmd_Argc(void) {
