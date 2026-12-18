@@ -173,7 +173,7 @@ struct main0_out
 {
     float2 outDiffusemap [[user(locn0)]];
     float2 outNextDiffusemap [[user(locn1)]];
-    float3 outColor [[user(locn2)]];
+    float4 outColor [[user(locn2)]];
     float outLerp [[user(locn3)]];
     float outLighting [[user(locn4)]];
     float3 outDiffuse [[user(locn5)]];
@@ -322,7 +322,7 @@ vertex main0_out main0(constant uniformsBlock& _76 [[buffer(0)]], constant sprit
     float3 position = (instance.center.xyz + (instance.a.xyz * signs.x)) + (instance.b.xyz * signs.y);
     out.outDiffusemap = mix(instance.texcoords.xy, instance.texcoords.zw, _551[corner]);
     out.outNextDiffusemap = mix(instance.nextTexcoords.xy, instance.nextTexcoords.zw, _551[corner]);
-    out.outColor = instance.color.xyz;
+    out.outColor = instance.color;
     out.outLerp = instance.center.w;
     out.outLighting = instance.a.w;
     float3 param = position;

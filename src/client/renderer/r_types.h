@@ -1675,6 +1675,12 @@ typedef struct {
 extern RenderModels renderModels;
 
 /**
+ * @brief The distance, in units, within which a `SPRITE_BLEND` sprite writes the depth where it is
+ * all but opaque. What one beyond it would hide is too small to see, and its depth costs as much.
+ */
+#define R_SPRITE_BLEND_DEPTH_DISTANCE 4096.f
+
+/**
  * @brief Sprite rendering flags.
  */
 enum {
@@ -1690,6 +1696,16 @@ enum {
    * does not smother the fire or the glow it rises from.
    */
   SPRITE_DARKEN      = 1 << 2,
+
+  /**
+   * @brief The sprite covers the scene by its texture's alpha and its `opacity`, as a cloud does,
+   * rather than adding its color to it.
+   * @details Covering sprites are drawn first of all, sorted from the farthest to the nearest, and
+   * where one is all but opaque it writes the depth, so that the sprites drawn after it, and behind
+   * it, are hidden, as smoke and fire within a cloud are. Each is a billboard of its texture, and
+   * its color is the texture's times its own, unlit unless its `lighting` says otherwise.
+   */
+  SPRITE_BLEND       = 1 << 3,
 
   SPRITE_CGAME       = 1 << 16
 };
@@ -1770,6 +1786,12 @@ typedef struct {
    * @brief Sprite lighting mix factor. 0 is fullbright, 1 is fully affected by light.
    */
   float lighting;
+
+  /**
+   * @brief The opacity of a `SPRITE_BLEND` sprite, from 0 to 1, by which its texture's alpha is
+   * multiplied.
+   */
+  float opacity;
 } RenderSprite;
 
 #define MAX_SPRITES    0x8000
@@ -2583,7 +2605,16 @@ typedef struct RenderView {
   int32_t numSpriteInstances;
 
   /**
-   * @brief The count of sprite instances with `SPRITE_DARKEN`, which lead the others.
+   * @brief The count of sprite instances with `SPRITE_BLEND`, which lead the others, sorted from
+   * the farthest to the nearest, and the count of those that lead them, beyond
+   * `R_SPRITE_BLEND_DEPTH_DISTANCE`, which write no depth.
+   */
+  int32_t numBlendSpriteInstances;
+  int32_t numFarBlendSpriteInstances;
+
+  /**
+   * @brief The count of sprite instances with `SPRITE_DARKEN`, which follow those that blend, and
+   * lead the rest.
    */
   int32_t numDarkenSpriteInstances;
 

@@ -586,7 +586,8 @@ Vec3 G_WindAt(const Vec3 point);
 
 /**
  * @return True if the weather lets the eye see the point: if it is nearer than the rain and the
- * snow let anyone see. A bot sees no farther than a player does.
+ * snow let anyone see, below the clouds, and no cloud hides it. A bot sees no farther than a player
+ * does, and an aircraft in a cloud is hidden from it.
  */
 bool G_WeatherClear(const Vec3 eye, const Vec3 point);
 

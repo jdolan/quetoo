@@ -70,7 +70,7 @@ struct main0_in
 {
     float2 inDiffusemap [[user(locn0)]];
     float2 inNextDiffusemap [[user(locn1)]];
-    float3 inColor [[user(locn2)]];
+    float4 inColor [[user(locn2)]];
     float inLerp [[user(locn3)]];
     float inLighting [[user(locn4)]];
     float3 inDiffuse [[user(locn5)]];
@@ -97,21 +97,21 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _32 [
 {
     main0_out out = {};
     float3 textureColor = mix(textureDiffusemap.sample(textureDiffusemapSmplr, in.inDiffusemap).xyz, textureNextDiffusemap.sample(textureNextDiffusemapSmplr, in.inNextDiffusemap).xyz, float3(in.inLerp));
-    float3 color = in.inColor;
+    float3 color = in.inColor.xyz;
     if (in.inLighting > 0.0)
     {
         color = mix(color, color * in.inDiffuse, float3(in.inLighting));
     }
-    float _144;
+    float _145;
     if (_32.viewType == 3)
     {
-        _144 = 1.0;
+        _145 = 1.0;
     }
     else
     {
-        _144 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
+        _145 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
     }
-    float softness = _144;
+    float softness = _145;
     float coverage = fast::max(textureColor.x, fast::max(textureColor.y, textureColor.z));
     out.outColor = float4(mix(float3(1.0), fast::min(color, float3(1.0)), float3((coverage * softness) * (1.0 - in.inFog))), 1.0);
     return out;

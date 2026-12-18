@@ -233,6 +233,22 @@ farther through it than the players do. It is set as the wind is, and `default` 
 | `g_rain` | `rain` | How hard it rains, from `0`, not at all, to `1`, a downpour |
 | `g_snow` | `snow` | How hard it snows, from `0`, not at all, to `1`, a blizzard |
 
+### Clouds
+
+A level may have banks of cumulus, their flat bases at one altitude and their tops heaped up to
+another, over a share of it. Every pilot sees the same clouds, which the server and each client build
+alike from four numbers. A pilot may fly into one and hide in it: inside, the view is white, and no one
+outside sees in, players and bots alike; its name is not shown, and a bot does not find it. A cloud
+before the sun shades its glare. With clouds, the rain and the snow fall from their bases, and above
+them the sky is clear. They are set as the wind is, and `default` defers to the level.
+
+| Cvar | Map list or worldspawn key | Does |
+|---|---|---|
+| `g_clouds` | `clouds` | The share of the level that the clouds cover, from `0`, none, to `1`, all of it |
+| `g_cloudBase` | `cloud_base` | The altitude of their bases, in metres, as the altimeter reads it; unset, `1500` |
+| `g_cloudTop` | `cloud_top` | The altitude of the highest of their tops, in metres; unset, `2400` |
+| `g_cloudSeed` | `cloud_seed` | The seed of their field: another seed, other clouds; unset, `0` |
+
 ## Missions
 
 A map can host several missions, each with its own entities and settings, without being built again.

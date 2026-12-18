@@ -82,7 +82,7 @@ const vec2 SPRITE_CORNERS[4] = { vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(1.0, 1.0),
 
 layout (location = 0) out vec2 outDiffusemap;
 layout (location = 1) out vec2 outNextDiffusemap;
-layout (location = 2) out vec3 outColor;
+layout (location = 2) out vec4 outColor;
 layout (location = 3) out float outLerp;
 layout (location = 4) out float outLighting;
 layout (location = 5) out vec3 outDiffuse;
@@ -146,7 +146,7 @@ void main(void) {
 
   outDiffusemap = mix(instance.texcoords.xy, instance.texcoords.zw, SPRITE_CORNERS[corner]);
   outNextDiffusemap = mix(instance.nextTexcoords.xy, instance.nextTexcoords.zw, SPRITE_CORNERS[corner]);
-  outColor = instance.color.rgb;
+  outColor = instance.color;
   outLerp = instance.center.w;
   outLighting = instance.a.w;
   outDiffuse = spriteLighting(position);

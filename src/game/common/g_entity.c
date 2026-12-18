@@ -816,6 +816,10 @@ The map list's entry for the level takes precedence over the gameplay, movement,
  latitude : Aces: the latitude, in degrees north, at which the sun is placed; unset, 50.
  rain : Aces: how hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0.
  snow : Aces: how hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0.
+ clouds : Aces: the share of the level that banks of cumulus cover, from 0, none, to 1, all of it, as g_clouds; unset, 0.
+ cloud_base : Aces: the altitude of the clouds' flat bases, in metres, as g_cloudBase; unset, 1500.
+ cloud_top : Aces: the altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.
+ cloud_seed : Aces: the seed of the clouds' field, from which every cloud's place and shape follows, as g_cloudSeed; unset, 0.
  music : A comma-delimited list of music tracks; unset, all tracks are shuffled.
  author : The creator of the map, and any other credits. Metadata only: the game does not read it.
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.

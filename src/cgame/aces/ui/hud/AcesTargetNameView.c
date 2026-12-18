@@ -34,6 +34,26 @@ static void applyStyle(View *self, const Style *style) {
   Cg_BindTeamColors(self, style, &((AcesTargetNameView *) self)->teamColors);
 }
 
+#pragma mark - OverlayText
+
+/**
+ * @see OverlayText::textForFrame(OverlayText *, const ClientFrame *)
+ * @remarks A pilot in a cloud is hidden in it: what the clouds hide is not named.
+ */
+static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
+
+  const char *text = super(OverlayText, self, textForFrame, frame);
+  if (text) {
+    const Vec3 end = Vec3_Fmaf(cgi.view->origin, MAX_WORLD_DIST, cgi.view->forward);
+    const CollisionTrace tr = cgi.Trace(cgi.view->origin, end, Box3_Zero(), NULL, CONTENTS_MASK_CLIP_PROJECTILE);
+    if (tr.fraction < 1.f && Cg_CloudsHide(cgi.view->origin, tr.end)) {
+      return NULL;
+    }
+  }
+
+  return text;
+}
+
 #pragma mark - TargetNameView
 
 /**
@@ -48,6 +68,8 @@ static bool colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, 
 static void initialize(Class *clazz) {
 
   ((ViewInterface *) clazz->interface)->applyStyle = applyStyle;
+
+  ((OverlayTextInterface *) clazz->interface)->textForFrame = textForFrame;
 
   ((TargetNameViewInterface *) clazz->interface)->colorForTeam = colorForTeam;
 }

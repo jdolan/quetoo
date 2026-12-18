@@ -174,7 +174,13 @@ typedef enum {
  */
 #define CS_PRECIPITATION (CS_SUN + 1)
 
-static_assert(CS_PRECIPITATION + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The cloud banks: their cover, base, top and seed (`WEATHER_CLOUDS_FORMAT`), from which the
+ * game and each client build the same field of clouds.
+ */
+#define CS_CLOUDS (CS_PRECIPITATION + 1)
+
+static_assert(CS_CLOUDS + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own

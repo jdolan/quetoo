@@ -62,6 +62,10 @@ INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS = mesh_fs
 # Fragment shaders with a DARKEN variant, whose output multiplies the scene rather than adding to it.
 DARKEN_FRAGMENT_SHADERS = sprite_fs
 
+# Fragment shaders with a BLEND variant, whose output covers the scene by its alpha, and a BLEND and
+# DEPTH variant, which writes the depth where it is all but opaque.
+BLEND_FRAGMENT_SHADERS = sprite_fs
+
 shaders_DATA += \
 	$(VERTEX_SHADERS:=.spv) \
 	$(VERTEX_SHADERS:=.metal) \
@@ -80,7 +84,11 @@ shaders_DATA += \
 	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.spv) \
 	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.metal) \
 	$(DARKEN_FRAGMENT_SHADERS:=_darken.spv) \
-	$(DARKEN_FRAGMENT_SHADERS:=_darken.metal)
+	$(DARKEN_FRAGMENT_SHADERS:=_darken.metal) \
+	$(BLEND_FRAGMENT_SHADERS:=_blend.spv) \
+	$(BLEND_FRAGMENT_SHADERS:=_blend.metal) \
+	$(BLEND_FRAGMENT_SHADERS:=_blend_depth.spv) \
+	$(BLEND_FRAGMENT_SHADERS:=_blend_depth.metal)
 
 EXTRA_DIST = $(shaders_DATA)
 
@@ -121,4 +129,10 @@ shaders:
 	for s in $(DARKEN_FRAGMENT_SHADERS); do \
 		$(GLSLC) -DFRAGMENT_SHADER -DDARKEN -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_darken.spv || exit 1; \
 		$(SHADERCROSS) $${s}_darken.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_darken.metal || exit 1; \
+	done
+	for s in $(BLEND_FRAGMENT_SHADERS); do \
+		$(GLSLC) -DFRAGMENT_SHADER -DBLEND -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_blend.spv || exit 1; \
+		$(SHADERCROSS) $${s}_blend.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_blend.metal || exit 1; \
+		$(GLSLC) -DFRAGMENT_SHADER -DBLEND -DDEPTH -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_blend_depth.spv || exit 1; \
+		$(SHADERCROSS) $${s}_blend_depth.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_blend_depth.metal || exit 1; \
 	done

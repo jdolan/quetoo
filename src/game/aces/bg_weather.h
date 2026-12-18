@@ -186,3 +186,103 @@ float Weather_Visibility(const WeatherPrecipitation *precipitation);
  * which falls from a cloud deck, to all of it in a downpour or a blizzard.
  */
 float Weather_Overcast(const WeatherPrecipitation *precipitation);
+
+/**
+ * @brief The cloud banks, which the server publishes in `CS_CLOUDS`: cumulus, whose flat bases are at
+ * one altitude and whose tops reach no higher than another, over a share of the level. The field of
+ * clouds follows from them, the same on the server and every client.
+ */
+typedef struct {
+
+  /**
+   * @brief The share of the level's ground that the clouds cover, from 0, none, to 1, all of it.
+   */
+  float cover;
+
+  /**
+   * @brief The altitudes, in metres, of the clouds' bases, and of the highest of their tops.
+   */
+  float base, top;
+
+  /**
+   * @brief The seed of the field, from which every cloud's place and shape follows.
+   */
+  int32_t seed;
+} WeatherClouds;
+
+/**
+ * @brief The format of `CS_CLOUDS`: the cover, the base, the top and the seed.
+ */
+#define WEATHER_CLOUDS_FORMAT "%g %g %g %d"
+
+/**
+ * @brief The altitudes, in metres, of the clouds' bases and tops, unless the level says otherwise.
+ */
+#define WEATHER_CLOUD_BASE 1500.f
+#define WEATHER_CLOUD_TOP 2400.f
+
+/**
+ * @brief The most clouds and puffs in a field.
+ */
+#define WEATHER_MAX_CLOUDS 512
+#define WEATHER_MAX_PUFFS 8192
+
+/**
+ * @brief The distance, in metres, through cloud beyond which nothing is seen: within a cumulus, one
+ * sees some tens of metres.
+ */
+#define WEATHER_CLOUD_OPAQUE 40.f
+
+/**
+ * @brief A cloud: a cluster of puffs, each a sphere of vapor, about its centre, its base flat on the
+ * field's base, and the bounds of them all.
+ */
+typedef struct {
+  Vec3 center;
+  float radius;
+  float height;
+  Box3 bounds;
+  int32_t firstPuff;
+  int32_t numPuffs;
+} WeatherCloud;
+
+/**
+ * @brief A field of clouds: each cloud, and the puffs of each, as spheres, their centres and radii.
+ */
+typedef struct {
+  WeatherClouds clouds;
+  Box3 bounds;
+  WeatherCloud cloud[WEATHER_MAX_CLOUDS];
+  int32_t numClouds;
+  Vec4 puffs[WEATHER_MAX_PUFFS];
+  int32_t numPuffs;
+} WeatherCloudField;
+
+/**
+ * @return The clouds that `CS_CLOUDS` holds, none where it holds nothing.
+ */
+WeatherClouds Weather_ParseClouds(const char *string);
+
+/**
+ * @brief Builds the field of the clouds over the bounds, the world's: a deterministic function of the
+ * clouds and the bounds, from its own generator, with no random state, so that the server and every
+ * client build the same field.
+ */
+void Weather_BuildCloudField(const WeatherClouds *clouds, const Box3 bounds, WeatherCloudField *field);
+
+/**
+ * @return The distance, in metres, that the segment runs through the cores of the field's puffs.
+ */
+float Weather_CloudDepth(const WeatherCloudField *field, const Vec3 a, const Vec3 b);
+
+/**
+ * @return True if the clouds hide one end of the segment from the other: if it runs through more
+ * than `WEATHER_CLOUD_OPAQUE` of them.
+ */
+bool Weather_CloudsHide(const WeatherCloudField *field, const Vec3 a, const Vec3 b);
+
+/**
+ * @return The density of the clouds at the point, from 0, clear air, to 1, deep within a puff, whose
+ * vapor thins out to `reach` times its radius: 1 for the puff itself, and more for the haze about it.
+ */
+float Weather_CloudDensity(const WeatherCloudField *field, const Vec3 point, float reach);

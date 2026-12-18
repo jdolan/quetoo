@@ -70,7 +70,7 @@ struct main0_in
 {
     float2 inDiffusemap [[user(locn0)]];
     float2 inNextDiffusemap [[user(locn1)]];
-    float3 inColor [[user(locn2)]];
+    float4 inColor [[user(locn2)]];
     float inLerp [[user(locn3)]];
     float inLighting [[user(locn4)]];
     float3 inDiffuse [[user(locn5)]];
@@ -97,27 +97,27 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _32 [
 {
     main0_out out = {};
     float3 textureColor = mix(textureDiffusemap.sample(textureDiffusemapSmplr, in.inDiffusemap).xyz, textureNextDiffusemap.sample(textureNextDiffusemapSmplr, in.inNextDiffusemap).xyz, float3(in.inLerp));
-    float3 color = in.inColor;
+    float3 color = in.inColor.xyz;
     if (in.inLighting > 0.0)
     {
         color = mix(color, color * in.inDiffuse, float3(in.inLighting));
     }
-    float _144;
+    float _145;
     if (_32.viewType == 3)
     {
-        _144 = 1.0;
+        _145 = 1.0;
     }
     else
     {
-        _144 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
+        _145 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
     }
-    float softness = _144;
+    float softness = _145;
     out.outColor = float4((textureColor * color) * softness, 1.0);
-    float4 _164 = out.outColor;
-    float3 _166 = _164.xyz * (1.0 - in.inFog);
-    out.outColor.x = _166.x;
-    out.outColor.y = _166.y;
-    out.outColor.z = _166.z;
+    float4 _165 = out.outColor;
+    float3 _167 = _165.xyz * (1.0 - in.inFog);
+    out.outColor.x = _167.x;
+    out.outColor.y = _167.y;
+    out.outColor.z = _167.z;
     return out;
 }
 

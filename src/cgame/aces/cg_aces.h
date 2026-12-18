@@ -753,6 +753,17 @@ void Cg_ParseSun(void);
 void Cg_ParsePrecipitation(void);
 
 /**
+ * @brief Takes the clouds from `CS_CLOUDS`, and builds their field over the world, the same as the
+ * game's.
+ */
+void Cg_ParseClouds(void);
+
+/**
+ * @return True if the clouds hide the point from the eye, as they do from the game's bots.
+ */
+bool Cg_CloudsHide(const Vec3 eye, const Vec3 point);
+
+/**
  * @brief Loads the weather's media, and finds whether the level has a `light_sun`, which the time of
  * day turns: a level without one has no sun to place, and its light and sky are as the map has them.
  */

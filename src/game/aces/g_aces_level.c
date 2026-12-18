@@ -24,8 +24,8 @@
 /**
  * @file
  * @brief The level: its score limit, the realism settings that it and the server allow, the wind that
- * the game and the clients fly through, the precipitation they see through, the time of day that
- * places the sun, the entity classes of aces's own, and the end of each frame.
+ * the game and the clients fly through, the precipitation and the clouds they see through, the time
+ * of day that places the sun, the entity classes of aces's own, and the end of each frame.
  */
 
 /**
@@ -81,14 +81,16 @@ static GameRealismSetting realismSettings[] = {
 #define NUM_REALISM_SETTINGS (sizeof(realismSettings) / sizeof(realismSettings[0]))
 
 /**
- * @brief A setting of the level's weather: its wind, or its precipitation. The level requests a value
- * from its map list entry, else its worldspawn, else none, and keeps it as `requested`, so that the
- * cvar can be resolved again as it changes; see `G_PublishWind` and `G_PublishPrecipitation`.
+ * @brief A setting of the level's weather: its wind, its precipitation or its clouds. The level
+ * requests a value from its map list entry, else its worldspawn, else the built-in, and keeps it as
+ * `requested`, so that the cvar can be resolved again as it changes; see `G_PublishWind`,
+ * `G_PublishPrecipitation` and `G_PublishClouds`.
  */
 typedef struct {
   const char *name;
   const char *key;
   const char *help;
+  float builtin;
   Cvar *cvar;
   float requested;
   float value;
@@ -133,6 +135,34 @@ static GameWeatherSetting precipitationSettings[NUM_PRECIPITATION_SETTINGS] = {
  */
 static WeatherPrecipitation precipitation;
 
+enum { CLOUDS_COVER, CLOUDS_BASE, CLOUDS_TOP, CLOUDS_SEED, NUM_CLOUD_SETTINGS };
+
+static GameWeatherSetting cloudSettings[NUM_CLOUD_SETTINGS] = {
+  [CLOUDS_COVER] = {
+    .name = "g_clouds", .key = "clouds",
+    .help = "The share of the level that cumulus clouds cover, from 0, none, to 1, all of it. \"default\" defers to the level, else 0.",
+  },
+  [CLOUDS_BASE] = {
+    .name = "g_cloudBase", .key = "cloud_base", .builtin = WEATHER_CLOUD_BASE,
+    .help = "The altitude of the clouds' bases, in metres. \"default\" defers to the level, else 1500.",
+  },
+  [CLOUDS_TOP] = {
+    .name = "g_cloudTop", .key = "cloud_top", .builtin = WEATHER_CLOUD_TOP,
+    .help = "The altitude of the highest of the clouds' tops, in metres. \"default\" defers to the level, else 2400.",
+  },
+  [CLOUDS_SEED] = {
+    .name = "g_cloudSeed", .key = "cloud_seed",
+    .help = "The seed of the clouds' field, from which every cloud's place and shape follows. \"default\" defers to the level, else 0.",
+  },
+};
+
+/**
+ * @brief The clouds in effect, which `CS_CLOUDS` publishes, and their field, which the bots see
+ * through, as the clients do.
+ */
+static WeatherClouds clouds;
+static WeatherCloudField cloudField;
+
 /**
  * @brief The time of day: `g_time`, the local solar time, as `"HH:MM"`; `g_season`, which chooses the
  * day of the year; and `g_timeRate`, the rate at which the day passes. Each defers to the level as
@@ -173,6 +203,13 @@ void G_InitLevelSettings(void) {
 
   for (size_t i = 0; i < NUM_PRECIPITATION_SETTINGS; i++) {
     GameWeatherSetting *setting = &precipitationSettings[i];
+
+    setting->cvar = gi.AddCvar(setting->name, "default", CVAR_SERVER_INFO, setting->help);
+    setting->cvar->modified = false;
+  }
+
+  for (size_t i = 0; i < NUM_CLOUD_SETTINGS; i++) {
+    GameWeatherSetting *setting = &cloudSettings[i];
 
     setting->cvar = gi.AddCvar(setting->name, "default", CVAR_SERVER_INFO, setting->help);
     setting->cvar->modified = false;
@@ -369,10 +406,35 @@ static void G_PublishPrecipitation(void) {
 }
 
 /**
+ * @brief Builds the clouds' field over the world, which the bots see through, and sends the clouds
+ * to the clients, which build the same.
+ */
+static void G_PublishClouds(void) {
+
+  clouds = (WeatherClouds) {
+    .cover = Clampf01(cloudSettings[CLOUDS_COVER].value),
+    .base = cloudSettings[CLOUDS_BASE].value,
+    .top = cloudSettings[CLOUDS_TOP].value,
+    .seed = (int32_t) cloudSettings[CLOUDS_SEED].value,
+  };
+
+  Weather_BuildCloudField(&clouds, gi.Bsp()->models[0].bounds, &cloudField);
+
+  gi.SetConfigString(CS_CLOUDS, va(WEATHER_CLOUDS_FORMAT, clouds.cover, clouds.base, clouds.top, clouds.seed));
+}
+
+/**
  * @see g_aces.h
  */
 bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
-  return Vec3_Distance(eye, point) <= Weather_Visibility(&precipitation);
+
+  // the rain and the snow fall from the clouds' bases, if there are clouds, and hide nothing above
+  const bool aloft = cloudField.numClouds && eye.z > clouds.base && point.z > clouds.base;
+  if (!aloft && Vec3_Distance(eye, point) > Weather_Visibility(&precipitation)) {
+    return false;
+  }
+
+  return !Weather_CloudsHide(&cloudField, eye, point);
 }
 
 /**
@@ -522,6 +584,25 @@ bool G_CheckCvars_Aces(void) {
                       precipitation.rain, precipitation.snow, Weather_Visibility(&precipitation));
   }
 
+  bool cloudsChanged = false;
+  for (size_t i = 0; i < NUM_CLOUD_SETTINGS; i++) {
+    GameWeatherSetting *setting = &cloudSettings[i];
+
+    if (setting->cvar->modified) {
+      setting->cvar->modified = false;
+
+      setting->value = G_LevelSetting(setting->cvar, setting->requested, NULL);
+      cloudsChanged = true;
+    }
+  }
+
+  if (cloudsChanged) {
+    G_PublishClouds();
+
+    gi.BroadcastPrint(PRINT_HIGH, "The clouds now cover %.0f%%, from %.0f m to %.0f m\n",
+                      clouds.cover * 100.f, clouds.base, clouds.top);
+  }
+
   G_CheckSun();
 
   return gamePrevious.CheckCvars();
@@ -613,6 +694,15 @@ void G_ConfigureLevel_Aces(void) {
   }
 
   G_PublishPrecipitation();
+
+  // the clouds: none unless the level, or the server, says otherwise
+  for (size_t i = 0; i < NUM_CLOUD_SETTINGS; i++) {
+    GameWeatherSetting *setting = &cloudSettings[i];
+
+    setting->value = G_LevelOption(ge.entities[0], setting->cvar, setting->key, setting->builtin, &setting->requested);
+  }
+
+  G_PublishClouds();
 
   G_ConfigureSun(ge.entities[0]);
 

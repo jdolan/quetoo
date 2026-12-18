@@ -25,7 +25,10 @@
  * @file sprite_fs.glsl
  * @brief Shades sprites and particles with soft-particle fading.
  * @remarks Built with DARKEN as `sprite_fs_darken`, for `SPRITE_DARKEN`, whose output multiplies
- * the scene rather than adding to it.
+ * the scene rather than adding to it; with BLEND as `sprite_fs_blend`, for `SPRITE_BLEND`, whose
+ * output covers the scene by its texture's alpha and its opacity, premultiplied; and with BLEND and
+ * DEPTH as `sprite_fs_blend_depth`, which draws nothing, and is kept only where a `SPRITE_BLEND`
+ * sprite is all but opaque, so that it writes the depth there.
  */
 
 #include "uniforms.glsl"
@@ -41,7 +44,7 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_NEXT_DIFFUSE) uniform sampl
 
 layout (location = 0) in vec2 inDiffusemap;
 layout (location = 1) in vec2 inNextDiffusemap;
-layout (location = 2) in vec3 inColor;
+layout (location = 2) in vec4 inColor;
 layout (location = 3) in float inLerp;
 layout (location = 4) in float inLighting;
 layout (location = 5) in vec3 inDiffuse;
@@ -54,12 +57,37 @@ layout (location = 0) out vec4 outColor;
  */
 void main(void) {
 
+#if defined(BLEND)
+  const vec4 texel = mix(
+      texture(textureDiffusemap, inDiffusemap),
+      texture(textureNextDiffusemap, inNextDiffusemap),
+      inLerp);
+
+  // the fog and the horizon thin it toward what is behind it, the sky or the fogged world
+  float alpha = texel.a * inColor.a * (1.0 - inFog);
+
+#if defined(DEPTH)
+  if (alpha < .66) {
+    discard;
+  }
+  outColor = vec4(0.0);
+#else
+  alpha *= viewType == VIEW_SUBVIEW ? 1.0 : soften();
+
+  vec3 color = inColor.rgb * texel.rgb;
+  if (inLighting > 0.0) {
+    color = mix(color, color * inDiffuse, inLighting);
+  }
+
+  outColor = vec4(color * alpha, alpha);
+#endif
+#else
   const vec3 textureColor = mix(
       texture(textureDiffusemap, inDiffusemap).rgb,
       texture(textureNextDiffusemap, inNextDiffusemap).rgb,
       inLerp);
 
-  vec3 color = inColor;
+  vec3 color = inColor.rgb;
   if (inLighting > 0.0) {
     color = mix(color, color * inDiffuse, inLighting);
   }
@@ -78,5 +106,6 @@ void main(void) {
 
   // sprites add their light, so the fog takes its part
   outColor.rgb *= 1.0 - inFog;
+#endif
 #endif
 }
