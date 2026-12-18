@@ -246,7 +246,7 @@ case "$PRODUCT" in
 		PRODUCT_DESCRIPTION="Free, open-source arena first-person shooter"
 		PRODUCT_BUNDLE_ID="org.quetoo.quetoo"
 		PRODUCT_GAME="default"
-		PRODUCT_GAMES="aces ctf default lithium race"
+		PRODUCT_GAMES="ctf default lithium race"
 		;;
 	aces)
 		PRODUCT_NAME="Aces: Wind in the Wires"
@@ -291,7 +291,8 @@ AM_CONDITIONAL([PRODUCT_ACES], [test "x$PRODUCT" = "xaces"])
 dnl ---------------------------------
 dnl Check which game modules to build
 dnl ---------------------------------
-dnl The product's own games by default.
+dnl The product's own games by default. A Quetoo build may add aces to run it
+dnl as a mod: --with-games='aces ctf default lithium race'.
 
 AC_MSG_CHECKING(which game modules to build)
 

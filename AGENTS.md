@@ -237,8 +237,8 @@ make check                       # 22 Check suites under src/tests
 ```
 
 `--with-product` picks what is built: Quetoo (the default), or `aces`, which builds Aces: Wind in
-the Wires as itself (#1226). Each product has its default `--with-games`: every module, or `aces`.
-The product sets the executables (`aces`,
+the Wires as itself (#1226). Each product has its default `--with-games`: `ctf default lithium race`,
+or `aces`. Add `aces` to Quetoo's to run it as a mod. The product sets the executables (`aces`,
 `aces-dedicated`), the window title and icon, the save folder (`WickedOldGames/Aces`), the app
 bundle and the game it starts in, `PRODUCT_GAME`.
 
