@@ -215,12 +215,13 @@ the real day does. A change takes effect at once.
 | `g_timeRate` | `time_rate` | The rate at which the day passes, as a multiple of the real day's: `1` is real time, `60` passes an hour a minute, and `0` holds the time |
 | | `latitude` | The latitude, in degrees north, `50` unless it is set |
 
-The season dresses the level, too, as each client loads it: its ground, its trees and its roofs are
-the season's, where the map has textures for it, which are named for it, `<texture>_<season>` beside
-summer's `<texture>`. The ground lies under snow in winter; the broadleaves turn in autumn, stand bare
-in winter, and come out fresh in spring, some in blossom; and the conifers and the roofs are dusted
-with snow in winter. A change of season takes the sun's path at once, but the level's look from the
-next level.
+The season dresses the level, too, as each client loads it: its ground, its trees, its roofs and its
+grass are the season's, where the map has textures for it, which are named for it, `<texture>_<season>`
+beside summer's `<texture>`. The ground lies under snow in winter; the broadleaves turn in autumn,
+stand bare in winter, and come out fresh in spring, some in blossom; the conifers and the roofs are
+dusted with snow in winter; and the grass dries to straw in autumn, grows fresh in spring, and grows
+none under winter's snow. A change of season takes the sun's path at once, but the level's look from
+the next level.
 
 There is no night. The day runs from dawn to dusk, when the sun is 2° below the horizon: from about
 04:00 to 20:00 in the summer, and from about 06:30 to 17:30 in the autumn. Past dusk, the next day

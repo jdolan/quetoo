@@ -94,7 +94,22 @@ byte *Cg_LoadMask(const char *name, int32_t channel, void *owner, int32_t *width
  */
 byte *Cg_LoadColorMap(const char *name, void *owner, int32_t *width, int32_t *height) {
 
-  SDL_Surface *surface = cgi.LoadSurface(name);
+  // a colour map is a texture, the ground's, say, and so loads in the level's variant, where it has
+  // one, as the ground does: grass in a season is tinted by that season's ground
+  SDL_Surface *surface = NULL;
+
+  const char *variant = Cg_MaterialVariant();
+  if (variant && *variant) {
+    char stripped[MAX_QPATH];
+    StripExtension(name, stripped, sizeof(stripped));
+
+    surface = cgi.LoadSurface(va("%s_%s", stripped, variant));
+  }
+
+  if (!surface) {
+    surface = cgi.LoadSurface(name);
+  }
+
   if (!surface) {
     return NULL;
   }

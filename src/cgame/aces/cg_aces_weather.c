@@ -288,6 +288,13 @@ const char *Cg_LoadSeason(void) {
 /**
  * @see cg_aces.h
  */
+const char *Cg_Season(void) {
+  return module.season ?: "summer";
+}
+
+/**
+ * @see cg_aces.h
+ */
 void Cg_ParsePrecipitation(void) {
   module.precipitation = Weather_ParsePrecipitation(cgi.ConfigString(CS_PRECIPITATION));
 }

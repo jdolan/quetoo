@@ -408,7 +408,8 @@ extern CGameScreenDidUpdateHook Cg_ScreenDidUpdate;
 /**
  * @}
  * @defgroup cg-hooks-world World
- * @brief How the level's world looks. Tails in cg_media.c.
+ * @brief How the level's world looks: its textures and its grass. Tails in cg_media.c and
+ * cg_entity_grass.c.
  * @{
  */
 
@@ -416,7 +417,7 @@ extern CGameScreenDidUpdateHook Cg_ScreenDidUpdate;
  * @brief The variant of the materials' textures that the level loads in, such as a season's,
  * `"winter"`: the renderer loads each texture `<name>` as `<name>_<variant>`, and its normalmap and
  * specularmap as `<name>_<variant>_norm` and `<name>_<variant>_spec`, where those exist, and as
- * itself where they do not.
+ * itself where they do not. A `misc_grass`'s colour map, a texture, loads in it too.
  * @details Replace it; it does not chain, because the textures load in one variant. The client asks
  * as each load pass begins, before any of the level's media load, so a module answers from the
  * config strings it has. The tail answers `NULL`, for none, and the textures load as themselves.
@@ -425,6 +426,19 @@ extern CGameScreenDidUpdateHook Cg_ScreenDidUpdate;
 typedef const char *(*CGameMaterialVariantHook)(void);
 
 extern CGameMaterialVariantHook Cg_MaterialVariant;
+
+typedef struct CGameEntity CGameEntity;
+
+/**
+ * @brief The density of the grass a `misc_grass` grows, as a multiple of its own and of
+ * `cg_grassDensity`. A module that thins the grass, or clears it, as aces does under winter's snow,
+ * answers less than 1.
+ * @details Chainable: a feature multiplies what previous answers. The tail answers 1. It is asked
+ * each frame for each `misc_grass`, which builds its tiles again when the answer changes.
+ */
+typedef float (*CGameGrassDensityHook)(const CGameEntity *grass);
+
+extern CGameGrassDensityHook Cg_GrassDensity;
 
 /**
  * @}

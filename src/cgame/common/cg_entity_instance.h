@@ -80,7 +80,8 @@ byte *Cg_LoadMask(const char *name, int32_t channel, void *owner, int32_t *width
  * @brief Reads an image as a colour map, in rows from the north, scaled down by a box filter to no more
  * than `GRASS_COLORMAP_SIZE` along its longer side, and keeps it with the owner, which frees it. The
  * full image is never copied: a ground of 4096 by 4096 pixels would be 48 MB as RGB, and the map kept
- * is a sixteenth of it.
+ * is a sixteenth of it. The image is a texture, and loads in the level's variant, `<name>_<variant>`,
+ * where `Cg_MaterialVariant` names one and it exists, as the renderer's textures do.
  * @return The map's RGB pixels, or `NULL` if the image could not be loaded.
  */
 byte *Cg_LoadColorMap(const char *name, void *owner, int32_t *width, int32_t *height);

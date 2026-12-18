@@ -756,6 +756,11 @@ void Cg_ParseSun(void);
 const char *Cg_LoadSeason(void);
 
 /**
+ * @return The season the level loaded in, `spring`, `summer`, `autumn` or `winter`; summer before any.
+ */
+const char *Cg_Season(void);
+
+/**
  * @brief Takes the precipitation from `CS_PRECIPITATION`: how hard it rains and snows.
  */
 void Cg_ParsePrecipitation(void);

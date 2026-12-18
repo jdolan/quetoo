@@ -409,6 +409,15 @@ static bool Cg_misc_grass_above(const Vec3 point, float reach) {
 }
 
 /**
+ * @brief The tail of `Cg_GrassDensity`: every `misc_grass` as dense as it says.
+ */
+static float Cg_GrassDensity_Common(const CGameEntity *grass) {
+  return 1.f;
+}
+
+CGameGrassDensityHook Cg_GrassDensity = Cg_GrassDensity_Common;
+
+/**
  * @brief Draws the tiles in range, and builds those that are missing, nearest first. The cache holds a tile as long as it is in range of where the camera is, or will be
  * in a second, and then lets it go as a new tile needs its slot.
  */
@@ -416,7 +425,7 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
 
   CGameMiscGrass *grass = self->data;
 
-  const float density = grass->density * cg_grassDensity->value;
+  const float density = grass->density * cg_grassDensity->value * Cg_GrassDensity(self);
   if (!grass->model || density <= 0.f) {
     return;
   }

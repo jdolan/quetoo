@@ -218,7 +218,7 @@ void G_InitLevelSettings(void) {
   g_time = gi.AddCvar("g_time", "default", CVAR_SERVER_INFO, "The time of day, the local solar time as HH:MM, at which the sun is due south at 12:00. \"default\" defers to the level, else 12:00. A time before dawn is dawn, and one after dusk is dusk.");
   g_time->modified = false;
 
-  g_season = gi.AddCvar("g_season", "default", CVAR_SERVER_INFO, "The season, which sets the sun's path, and from the next level the ground, the trees and the roofs: spring, summer, autumn or winter. \"default\" defers to the level, else summer.");
+  g_season = gi.AddCvar("g_season", "default", CVAR_SERVER_INFO, "The season, which sets the sun's path, and from the next level the ground, the trees, the roofs and the grass: spring, summer, autumn or winter. \"default\" defers to the level, else summer.");
   g_season->modified = false;
 
   g_timeRate = gi.AddCvar("g_timeRate", "default", CVAR_SERVER_INFO, "The rate at which the day passes, as a multiple of the real day's: 0 holds the time of day, and past dusk the next day dawns. \"default\" defers to the level, else 1.");

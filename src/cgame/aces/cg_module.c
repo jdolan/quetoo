@@ -57,6 +57,7 @@ static struct {
   CGameSceneDidPopulateHook SceneDidPopulate;
   CGameMainMenuDidLoadHook MainMenuDidLoad;
   CGameStateDidClearHook StateDidClear;
+  CGameGrassDensityHook GrassDensity;
 } previous;
 
 static bool installed;
@@ -509,6 +510,20 @@ static const char *Cg_MaterialVariant_Aces(void) {
 }
 
 /**
+ * @brief No grass grows through winter's snow. The grass is the season's that the level loaded in, as
+ * the ground is, whose colour tints it, so that it does not stand white on the snow if the season
+ * turns before the next level.
+ */
+static float Cg_GrassDensity_Aces(const CGameEntity *grass) {
+
+  if (!Str_Compare(Cg_Season(), "winter")) {
+    return 0.f;
+  }
+
+  return previous.GrassDensity(grass);
+}
+
+/**
  * @brief Offers Fly, or Finish Flight, in the main menu.
  */
 static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
@@ -680,6 +695,9 @@ void Cg_Module_Init(void) {
     Cg_TeamsViewController = Cg_TeamsViewController_Aces;
 
     Cg_MaterialVariant = Cg_MaterialVariant_Aces;
+
+    previous.GrassDensity = Cg_GrassDensity;
+    Cg_GrassDensity = Cg_GrassDensity_Aces;
   }
 }
 
