@@ -147,6 +147,13 @@ static bool Cg_IsNoClipping(void) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+bool Cg_IsAloft(void) {
+  return Cg_IsFlying() || Cg_IsNoClipping();
+}
+
+/**
  * @return True if the keys, the mouse and the axes fly the aircraft. While the console, chat or a
  * menu has them, the client rests every axis, the throttle's among them, so the controls are held
  * where they were left. Only the pilot engages the auto-level.
@@ -319,18 +326,19 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     module.look = Vec3_Zero();
     module.kick = Vec3_Zero();
     module.manualMixture = module.manualRadiator = false;
-    module.seat = Vec3_Zero();
 
     // in no-clip the server does not run the engine, and its stats stand as they were; the magnetos
     // stay as the pilot left them, and the commands carry them, since the server flies the aircraft
     // again from its first command after, before the client has heard that it does
     if (Cg_IsNoClipping()) {
       module.noClip = true;
+      module.seat = Cg_SavedSeat();
       Pm_EncodeControls(&module.controls, cmd);
       if (module.engineOff) {
         cmd->buttons |= BUTTON_ENGINE_OFF;
       }
     } else {
+      module.seat = Vec3_Zero();
       module.noClip = module.engineOff = false;
     }
     return;

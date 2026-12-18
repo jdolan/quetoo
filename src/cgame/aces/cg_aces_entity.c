@@ -198,7 +198,7 @@ Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point) {
 
   Vec3 origin = ent->origin, angles = ent->angles;
 
-  if (ent == cgi.client->entity && Cg_IsFlying()) {
+  if (ent == cgi.client->entity && Cg_IsAloft()) {
     origin = Cg_OwnOrigin();
     angles = Cg_OwnAttitude();
   }
@@ -622,7 +622,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     .effects = ent->current.effects,
   };
 
-  if (ent == cgi.client->entity && Cg_IsFlying()) {
+  if (ent == cgi.client->entity && Cg_IsAloft()) {
     e.origin = Cg_OwnOrigin();
     e.angles = Cg_OwnAttitude();
 

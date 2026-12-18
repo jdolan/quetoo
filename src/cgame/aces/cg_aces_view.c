@@ -109,13 +109,15 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
   module.wrecked = false;
 
-  if (!Cg_IsFlying()) {
+  // in no-clip, the aircraft is flown by the developer's mouse, whose angles are its attitude, and
+  // is seen from the cockpit and the chase camera as it is in flight
+  if (!Cg_IsAloft()) {
     previous.UpdateThirdPerson(ps);
     return;
   }
 
   // the view's predicted angles are the command's, which carry the controls, not the attitude
-  if (Cg_UsePrediction()) {
+  if (Cg_IsFlying() && Cg_UsePrediction()) {
     cgi.view->angles = module.predicted;
     Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
   }
@@ -205,7 +207,7 @@ static void Cg_LookAbout(void) {
  */
 static void Cg_UpdateHeadPose_Aces(const PlayerState *ps) {
 
-  if (!Cg_IsFlying()) {
+  if (!Cg_IsAloft()) {
     previous.UpdateHeadPose(ps);
     return;
   }
@@ -234,7 +236,7 @@ static bool Cg_ClipEntity_Aces(const ClientEntity *mover, const ClientEntity *en
  */
 static void Cg_UpdateBob_Aces(const PlayerState *ps) {
 
-  if (Cg_IsFlying()) {
+  if (Cg_IsAloft()) {
     cgameView.bob = 0.f;
     return;
   }

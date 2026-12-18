@@ -296,6 +296,13 @@ bool Cg_Allows(GameRealism realism);
 bool Cg_IsFlying(void);
 
 /**
+ * @return True if our aircraft is in the air for the eye: flying, or passed through by the developer
+ * in no-clip, which the camera and the drawing treat as flying, but the controls and the movement
+ * do not.
+ */
+bool Cg_IsAloft(void);
+
+/**
  * @return True if our engine's ignition is live, as the pilot has set it this instant, before the
  * game's word of it arrives: its magnetos are on, and its blip switch, if it has one, is not held.
  */
