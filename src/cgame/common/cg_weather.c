@@ -42,9 +42,13 @@
  * names a time, or the module's world has a day of its own: the server's path for it passes through
  * where the map aims it at the level's time, or keeps to the compass of a world built to one. The
  * sun's elevation colors its light, the ambient light, the sky and the fog: the light through the
- * most air, at dawn and dusk, is the dimmest and the reddest. The sun is drawn in the sky, where the
- * world hides it as it comes between. A level that names no time keeps its sun where its map aims
- * it, its color as it is, and its sky as it is painted, with no sun drawn in it.
+ * most air, at dawn and dusk, is the dimmest and the reddest, and after dusk the night falls. The sun
+ * is drawn in the sky, where the world hides it as it comes between, and so is the moon, in its phase;
+ * once the sun has set, the moon lights the world through the same `light_sun`, dim and cool, and
+ * brightens the night sky. A level whose sky is a family of skies, a day's, a golden hour's and a
+ * night's, sees them blended by the sun's elevation, its day's and golden hour's turned to the sun. A
+ * level that names no time keeps its sun where its map aims it, its color as it is, and its sky as it
+ * is painted, with no sun drawn in it.
  *
  * @details Their sizes, speeds and distances are a metre's, drawn at the module's scale,
  * `cgameUnitsPerMetre`: a unit to the metre in aces, and to the inch in Quetoo.
@@ -186,7 +190,9 @@ static CGameSkyMask coarseMask = { .width = 2.f, .radius = 40.f };
 
 /**
  * @brief The colors of the daylight, by the sun's elevation, between which the light is mixed: the
- * sky's tint, the glow of the sky about the sun, the tint of the ambient light, and of the fog.
+ * tint of a sky of one cubemap, the glow of the sky about the sun, the tint of the ambient light, and
+ * of the fog; and the tint of a family of skies, whose layers are painted for their times of day, and
+ * which only the twilight between the golden hour's and the night's dims. Below the first, it is night.
  */
 static const struct {
   float elevation;
@@ -194,14 +200,40 @@ static const struct {
   Vec3 glow;
   Vec3 ambient;
   Vec3 fog;
+  Vec3 layered;
 } daylightColors[] = {
-  { -2.f, { { .42f, .38f, .48f } }, { { .30f, .10f, .05f } }, { { .50f, .47f, .60f } }, { { .36f, .33f, .42f } } },
-  {  0.f, { { .62f, .52f, .55f } }, { { .70f, .26f, .07f } }, { { .62f, .57f, .64f } }, { { .76f, .56f, .46f } } },
-  {  4.f, { { .84f, .71f, .64f } }, { { .60f, .30f, .10f } }, { { .78f, .72f, .68f } }, { { .94f, .78f, .62f } } },
-  { 10.f, { { .96f, .88f, .80f } }, { { .30f, .18f, .08f } }, { { .90f, .86f, .83f } }, { { 1.f, .92f, .82f } } },
-  { 20.f, { { 1.f, .97f, .94f } }, { { .12f, .09f, .05f } }, { { .95f, .93f, .92f } }, { { 1.f, .98f, .95f } } },
-  { 35.f, { { 1.f, 1.f, 1.f } }, { { .06f, .05f, .04f } }, { { 1.f, 1.f, 1.f } }, { { 1.f, 1.f, 1.f } } },
+  { -18.f, { { .05f, .06f, .10f } }, { { 0.f, 0.f, 0.f } }, { { .15f, .17f, .25f } }, { { .05f, .06f, .09f } }, { { 1.f, 1.f, 1.f } } },
+  { -12.f, { { .07f, .08f, .14f } }, { { .02f, .01f, .01f } }, { { .18f, .19f, .27f } }, { { .07f, .08f, .12f } }, { { 1.f, 1.f, 1.f } } },
+  {  -6.f, { { .20f, .19f, .28f } }, { { .14f, .05f, .03f } }, { { .32f, .31f, .40f } }, { { .19f, .18f, .25f } }, { { .82f, .8f, .86f } } },
+  {  -2.f, { { .42f, .38f, .48f } }, { { .30f, .10f, .05f } }, { { .50f, .47f, .60f } }, { { .36f, .33f, .42f } }, { { .95f, .92f, .96f } } },
+  {   0.f, { { .62f, .52f, .55f } }, { { .70f, .26f, .07f } }, { { .62f, .57f, .64f } }, { { .76f, .56f, .46f } }, { { 1.f, 1.f, 1.f } } },
+  {   4.f, { { .84f, .71f, .64f } }, { { .60f, .30f, .10f } }, { { .78f, .72f, .68f } }, { { .94f, .78f, .62f } }, { { 1.f, 1.f, 1.f } } },
+  {  10.f, { { .96f, .88f, .80f } }, { { .30f, .18f, .08f } }, { { .90f, .86f, .83f } }, { { 1.f, .92f, .82f } }, { { 1.f, 1.f, 1.f } } },
+  {  20.f, { { 1.f, .97f, .94f } }, { { .12f, .09f, .05f } }, { { .95f, .93f, .92f } }, { { 1.f, .98f, .95f } }, { { 1.f, 1.f, 1.f } } },
+  {  35.f, { { 1.f, 1.f, 1.f } }, { { .06f, .05f, .04f } }, { { 1.f, 1.f, 1.f } }, { { 1.f, 1.f, 1.f } }, { { 1.f, 1.f, 1.f } } },
 };
+
+/**
+ * @brief The sun's elevations, in degrees, between which a family of skies passes from its golden
+ * hour's to its day's, and from its golden hour's to its night's: the golden hour's is seen alone
+ * between them, about sunrise and sunset, and the night's alone from nautical dusk to nautical dawn.
+ */
+#define CG_SKY_GOLDEN_DAY_LOW 2.f
+#define CG_SKY_GOLDEN_DAY_HIGH 14.f
+#define CG_SKY_GOLDEN_NIGHT_HIGH -3.f
+#define CG_SKY_GOLDEN_NIGHT_LOW -12.f
+
+/**
+ * @brief The tint that a full moon high in the sky gives the night: the sky's, which it lights a deep
+ * blue, and the ambient light's, which it adds to, as a multiple of the night's.
+ */
+static const Vec3 moonlitSky = { { 1.5f, 1.7f, 2.2f } };
+static const Vec3 moonlitAmbient = { { 1.8f, 2.f, 2.4f } };
+
+/**
+ * @brief The color of the moon's light, which is the sun's, the eye seeing it bluer at night.
+ */
+static const Vec3 moonColor = { { .62f, .74f, 1.f } };
 
 /**
  * @brief How much each of red, green and blue of the sun's light the air takes from it, for each air
@@ -224,9 +256,16 @@ static struct {
   bool hasSun;
 
   /**
-   * @brief The sun this frame.
+   * @brief The sun and the moon this frame, and how dark it is.
    */
   CGameSun sun;
+  CGameMoon moon;
+  float darkness;
+
+  /**
+   * @brief The light of the sky this frame, by the sun's elevation and the moon.
+   */
+  Vec3 skyLight;
 
   /**
    * @brief The precipitation, `CS_PRECIPITATION`, and how overcast it makes the sky this frame.
@@ -286,7 +325,7 @@ static Vec3 Cg_Transmission(float elevation) {
 /**
  * @brief Mixes the colors of the daylight for the sun's elevation, in degrees.
  */
-static void Cg_Daylight(float elevation, Vec3 *sky, Vec3 *glow, Vec3 *ambient, Vec3 *fog) {
+static void Cg_Daylight(float elevation, bool layered, Vec3 *sky, Vec3 *glow, Vec3 *ambient, Vec3 *fog) {
 
   const size_t last = lengthof(daylightColors) - 1;
 
@@ -296,7 +335,7 @@ static void Cg_Daylight(float elevation, Vec3 *sky, Vec3 *glow, Vec3 *ambient, V
   }
 
   if (i == last || elevation <= daylightColors[0].elevation) {
-    *sky = daylightColors[i].sky;
+    *sky = layered ? daylightColors[i].layered : daylightColors[i].sky;
     *glow = daylightColors[i].glow;
     *ambient = daylightColors[i].ambient;
     *fog = daylightColors[i].fog;
@@ -305,10 +344,63 @@ static void Cg_Daylight(float elevation, Vec3 *sky, Vec3 *glow, Vec3 *ambient, V
 
   const float mix = (elevation - daylightColors[i].elevation) / (daylightColors[i + 1].elevation - daylightColors[i].elevation);
 
-  *sky = Vec3_Mix(daylightColors[i].sky, daylightColors[i + 1].sky, mix);
+  if (layered) {
+    *sky = Vec3_Mix(daylightColors[i].layered, daylightColors[i + 1].layered, mix);
+  } else {
+    *sky = Vec3_Mix(daylightColors[i].sky, daylightColors[i + 1].sky, mix);
+  }
   *glow = Vec3_Mix(daylightColors[i].glow, daylightColors[i + 1].glow, mix);
   *ambient = Vec3_Mix(daylightColors[i].ambient, daylightColors[i + 1].ambient, mix);
   *fog = Vec3_Mix(daylightColors[i].fog, daylightColors[i + 1].fog, mix);
+}
+
+/**
+ * @return The Hermite smoothstep of the value from the edge `a` to the edge `b`, which may be the lower.
+ */
+static float Cg_Smoothstep(float a, float b, float x) {
+
+  const float t = Clampf01((x - a) / (b - a));
+
+  return t * t * (3.f - 2.f * t);
+}
+
+/**
+ * @return True if the world's sky is a family of skies, whose layers the view blends.
+ */
+static bool Cg_SkyIsFamily(void) {
+
+  const RenderModel *world = cgi.WorldModel();
+  if (!world || !world->bsp) {
+    return false;
+  }
+
+  for (int32_t i = 0; i < SKY_LAYERS; i++) {
+    if (world->bsp->skyLayers[i]) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief Blends a family of skies by the sun's elevation: its golden hour's about sunrise and sunset,
+ * its day's above, and its night's below, its day's and its golden hour's turned so that the side of
+ * each that its own sun lit, which faces east as it is painted, faces the sun, wherever it is.
+ */
+static void Cg_BlendSky(const CGameSun *sun) {
+
+  const float e = sun->elevation;
+
+  const float day = Cg_Smoothstep(CG_SKY_GOLDEN_DAY_LOW, CG_SKY_GOLDEN_DAY_HIGH, e);
+  const float night = Cg_Smoothstep(CG_SKY_GOLDEN_NIGHT_HIGH, CG_SKY_GOLDEN_NIGHT_LOW, e);
+
+  const float yaw = Degrees(atan2f(sun->direction.y, sun->direction.x));
+
+  cgi.view->skyBlend = (RenderSkyBlend) {
+    .weights = { day, Maxf(0.f, 1.f - day - night), night },
+    .yaws = { yaw, yaw, 0.f },
+  };
 }
 
 /**
@@ -327,6 +419,27 @@ void Cg_ParseSun(void) {
  */
 const CGameSun *Cg_Sun(void) {
   return &module.sun;
+}
+
+/**
+ * @see cg_weather.h
+ */
+const CGameMoon *Cg_Moon(void) {
+  return &module.moon;
+}
+
+/**
+ * @see cg_weather.h
+ */
+float Cg_Darkness(void) {
+  return module.darkness;
+}
+
+/**
+ * @see cg_weather.h
+ */
+Vec3 Cg_SkyLight(void) {
+  return module.sun.shines ? module.skyLight : Vec3_One();
 }
 
 /**
@@ -359,6 +472,8 @@ void Cg_LoadWeather(void) {
   Cg_ParsePrecipitation();
 
   module.sun = (CGameSun) { .shines = false };
+  module.moon = (CGameMoon) { .shines = false };
+  module.darkness = 0.f;
   module.hasSun = false;
 
   const CollisionBsp *bsp = cgi.Bsp();
@@ -449,9 +564,46 @@ static void Cg_UpdateEyeVelocity(void) {
 }
 
 /**
+ * @brief Places the moon for the time of day, and its disc in the sky, in its phase, pale by day and
+ * bright by night, reddened and sunk at the horizon as the sun is; and finds how much it lights the
+ * world, and the night sky, which an overcast hides it from.
+ */
+static void Cg_UpdateMoon(void) {
+
+  CGameMoon *moon = &module.moon;
+
+  moon->direction = Weather_MoonAt(&module.time, cgi.client->time);
+  moon->elevation = Weather_SunElevation(moon->direction);
+  moon->age = Weather_MoonAge(&module.time, cgi.client->time);
+  moon->illumination = Weather_MoonIllumination(moon->age);
+  moon->shines = moon->elevation > -1.5f;
+
+  if (!moon->shines) {
+    moon->light = 0.f;
+    return;
+  }
+
+  const float clear = 1.f - Cg_Overcast();
+  const float risen = Cg_Smoothstep(-1.f, 12.f, moon->elevation);
+
+  // its light grows faster than its lit share, as the real moon's does, so that a crescent lights
+  // little, and only once the twilight has faded
+  moon->light = module.darkness * risen * powf(moon->illumination, 1.5f) * Mixf(.15f, 1.f, clear * clear);
+
+  const Vec3 transmission = Cg_Transmission(moon->elevation);
+  moon->color = Vec3_Multiply(moonColor, transmission);
+  const Vec3 disc = MakeVec3(powf(transmission.x, .5f), powf(transmission.y, .6f), powf(transmission.z, .8f));
+  const float sunk = Clampf01((moon->elevation + 1.5f) / 2.f);
+
+  cgi.view->moonDirection = moon->direction;
+  cgi.view->moonColor = Vec3_Scale(disc, Mixf(CG_MOON_DISC_DAY, CG_MOON_DISC, module.darkness) * sunk * clear * clear);
+}
+
+/**
  * @brief Places the sun for the time of day, and colors the view's ambient light, sky and fog by its
- * elevation, its light dimmed under an overcast. Without a time of day, or a sun, the sky and the
- * light are as the map has them.
+ * elevation, its light dimmed under an overcast, and darkening into the night, which the moon lights;
+ * and blends a family of skies for it. Without a time of day, or a sun, the sky and the light are as
+ * the map has them.
  */
 static void Cg_UpdateSun(void) {
 
@@ -459,6 +611,8 @@ static void Cg_UpdateSun(void) {
 
   sun->shines = module.timed && module.hasSun;
   if (!sun->shines) {
+    module.moon = (CGameMoon) { .shines = false };
+    module.darkness = 0.f;
     return;
   }
 
@@ -471,8 +625,30 @@ static void Cg_UpdateSun(void) {
   const float set = Clampf01((sun->elevation + 1.f) / 3.f);
   sun->light = set * set * (3.f - 2.f * set);
 
+  module.darkness = Cg_Smoothstep(0.f, -12.f, sun->elevation);
+
+  const bool layered = Cg_SkyIsFamily();
+
   Vec3 sky, glow, ambient, fog;
-  Cg_Daylight(sun->elevation, &sky, &glow, &ambient, &fog);
+  Cg_Daylight(sun->elevation, layered, &sky, &glow, &ambient, &fog);
+
+  if (layered) {
+    Cg_BlendSky(sun);
+  }
+
+  Cg_UpdateMoon();
+
+  // the moon lights the night: the sky a deep blue, and the ambient light, as much as it shines
+  const float moonlight = module.moon.light;
+  sky = Vec3_Multiply(sky, Vec3_Mix(Vec3_One(), moonlitSky, moonlight));
+
+  // the light of the sky, which a family's tint leaves to its layers, but which lights what it alone
+  // lights, as a cloud's underside
+  Vec3 unused[3];
+  Cg_Daylight(sun->elevation, false, &module.skyLight, &unused[0], &unused[1], &unused[2]);
+  module.skyLight = Vec3_Multiply(module.skyLight, Vec3_Mix(Vec3_One(), moonlitSky, moonlight));
+  ambient = Vec3_Multiply(ambient, Vec3_Mix(Vec3_One(), moonlitAmbient, moonlight));
+  fog = Vec3_Multiply(fog, Vec3_Mix(Vec3_One(), moonlitSky, moonlight));
 
   cgi.view->ambient = Vec3_Multiply(cgi.view->ambient, ambient);
   cgi.view->fogColor = Vec3_Multiply(cgi.view->fogColor, fog);
@@ -510,29 +686,11 @@ void Cg_UpdateWeather(void) {
 }
 
 /**
- * @brief Turns the level's sun, the first of the view's directional lights, which its `light_sun`
- * adds, to where the time of day places it, colored and dimmed by the air its light comes through.
- * Once the sun has set, it is put out, and casts no shadows.
+ * @return The direction, held to no lower than a degree above the horizon, from where light still
+ * falls on the ground, rather than skimming it, or shining up through it.
  */
-static void Cg_TurnSun(void) {
+static Vec3 Cg_LightDirection(Vec3 dir) {
 
-  const CGameSun *sun = &module.sun;
-
-  if (!sun->shines || cgi.view->numDirectionalLights == 0) {
-    return;
-  }
-
-  RenderLight *light = &cgi.view->directionalLights[0];
-
-  if (sun->light <= 0.f) {
-    memmove(light, light + 1, (cgi.view->numDirectionalLights - 1) * sizeof(*light));
-    cgi.view->numDirectionalLights--;
-    return;
-  }
-
-  // the light comes from no lower than a degree above the horizon, from where it still falls on
-  // the ground, rather than skimming it, or shining up through it
-  Vec3 dir = sun->direction;
   const float lowest = sinf(Radians(1.f));
   if (dir.z < lowest) {
     const float horizontal = sqrtf(dir.x * dir.x + dir.y * dir.y) ?: 1.f;
@@ -540,9 +698,42 @@ static void Cg_TurnSun(void) {
     dir = MakeVec3(dir.x * scale, dir.y * scale, lowest);
   }
 
-  light->direction = Vec3_Negate(dir);
-  light->color = Vec3_Multiply(light->color, sun->transmission);
-  light->intensity *= sun->light;
+  return dir;
+}
+
+/**
+ * @brief Turns the level's sun, the first of the view's directional lights, which its `light_sun`
+ * adds, to where the time of day places it, colored and dimmed by the air its light comes through.
+ * Once the sun has set, it is the moon's light, dim and cool, while the moon is up and lights the
+ * world, and otherwise it is put out, and casts no shadows.
+ */
+static void Cg_TurnSun(void) {
+
+  const CGameSun *sun = &module.sun;
+  const CGameMoon *moon = &module.moon;
+
+  if (!sun->shines || cgi.view->numDirectionalLights == 0) {
+    return;
+  }
+
+  RenderLight *light = &cgi.view->directionalLights[0];
+
+  if (sun->light > 0.f) {
+    light->direction = Vec3_Negate(Cg_LightDirection(sun->direction));
+    light->color = Vec3_Multiply(light->color, sun->transmission);
+    light->intensity *= sun->light;
+    return;
+  }
+
+  if (moon->light > .001f) {
+    light->direction = Vec3_Negate(Cg_LightDirection(moon->direction));
+    light->color = Vec3_Multiply(light->color, moon->color);
+    light->intensity *= CG_MOON_LIGHT * moon->light;
+    return;
+  }
+
+  memmove(light, light + 1, (cgi.view->numDirectionalLights - 1) * sizeof(*light));
+  cgi.view->numDirectionalLights--;
 }
 
 /**

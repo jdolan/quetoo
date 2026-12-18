@@ -67,6 +67,12 @@ bool G_CheckWeatherSetting(GameWeatherSetting *setting);
 const WeatherPrecipitation *G_Precipitation(void);
 
 /**
+ * @return The time of day in effect, which `CS_SUN` publishes, from which the sun and the moon are
+ * placed at every moment of the level; or `NULL` if the level has none.
+ */
+const WeatherSun *G_Sun(void);
+
+/**
  * @brief Adds the weather's cvars, and installs it over the hooks it needs, once per module image.
  */
 void G_Weather_Init(void);

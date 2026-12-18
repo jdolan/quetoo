@@ -59,13 +59,14 @@ static WeatherPrecipitation precipitation;
 
 /**
  * @brief The time of day: `g_time`, the local solar time, as `"HH:MM"`; `g_season`, which chooses the
- * day of the year; and `g_timeRate`, the rate at which the day passes. Each defers to the level as
- * "default": to its map list entry's `time`, `season` and `time_rate`, else to its worldspawn's,
- * which a scenario sets as it is overlaid on it.
+ * day of the year; `g_timeRate`, the rate at which the day passes; and `g_moon`, the moon's phase.
+ * Each defers to the level as "default": to its map list entry's `time`, `season`, `time_rate` and
+ * `moon`, else to its worldspawn's, which a scenario sets as it is overlaid on it.
  */
 static Cvar *g_time;
 static Cvar *g_season;
 static Cvar *g_timeRate;
+static Cvar *g_moon;
 
 /**
  * @brief The time of day.
@@ -91,6 +92,11 @@ static struct {
    * @brief True if the level names its latitude, which its sun's path keeps.
    */
   bool latitude;
+
+  /**
+   * @brief True if the level names the moon's phase, which is otherwise its day's.
+   */
+  bool moon;
 
   /**
    * @brief True if the sun's path is turned through where the map aims its sun, this level.
@@ -148,6 +154,13 @@ bool G_CheckWeatherSetting(GameWeatherSetting *setting) {
  */
 const WeatherPrecipitation *G_Precipitation(void) {
   return &precipitation;
+}
+
+/**
+ * @see g_weather.h
+ */
+const WeatherSun *G_Sun(void) {
+  return sunState.published ? &sunState.sun : NULL;
 }
 
 /**
@@ -220,6 +233,30 @@ static int32_t G_ResolveSeason(const char **source) {
 }
 
 /**
+ * @return The moon's age, in days: `g_moon`'s, unless it is "default", else the level's, else that of
+ * the day of the year.
+ */
+static float G_ResolveMoon(int32_t day, const char **source) {
+
+  if (*g_moon->string && Str_Compare(g_moon->string, "default")) {
+    float age;
+    if (Weather_ParseMoon(g_moon->string, &age)) {
+      *source = g_moon->name;
+      return age;
+    }
+
+    G_Warn("g_moon \"%s\" is neither \"default\" nor new, first, full, last or an age in days\n", g_moon->string);
+  }
+
+  if (sunState.moon) {
+    return sunState.requested.moon;
+  }
+
+  *source = "the day's";
+  return Weather_MoonAgeOfDay(day);
+}
+
+/**
  * @return True if the map has a `light_sun`, the first of which, as the clients turn it, is aimed
  * from where it stands toward its target, or straight down without one; and the direction toward it.
  */
@@ -287,7 +324,7 @@ static void G_PublishSun(void) {
   const WeatherSun *sun = &sunState.sun;
 
   if (sunState.published) {
-    gi.SetConfigString(CS_SUN, va(WEATHER_SUN_FORMAT, sun->time, sun->rate, sun->day, sun->latitude, sun->epoch, sun->north));
+    gi.SetConfigString(CS_SUN, va(WEATHER_SUN_FORMAT, sun->time, sun->rate, sun->day, sun->latitude, sun->epoch, sun->north, sun->moon));
   } else {
     gi.SetConfigString(CS_SUN, "");
   }
@@ -305,9 +342,10 @@ static void G_ConfigureSun(void) {
   sunState.compass = G_DefaultSun(&sun);
   sunState.timed = sunState.compass;
   sunState.latitude = false;
+  sunState.moon = false;
   sunState.anchored = false;
 
-  const char *timeSource = "built-in", *seasonSource = "built-in";
+  const char *timeSource = "built-in", *seasonSource = "built-in", *moonSource = "built-in";
   const char *source;
 
   const char *time = G_LevelString("time", &source);
@@ -340,6 +378,16 @@ static void G_ConfigureSun(void) {
     sun.rate = Clampf(strtof(rate, NULL), 0.f, INT16_MAX);
   }
 
+  const char *moon = G_LevelString("moon", &source);
+  if (moon) {
+    if (Weather_ParseMoon(moon, &sun.moon)) {
+      moonSource = source;
+      sunState.moon = true;
+    } else {
+      G_Warn("The %s's moon \"%s\" is not new, first, full, last or an age in days\n", source, moon);
+    }
+  }
+
   sunState.requested = sun;
 
   // the server's over the level's
@@ -352,6 +400,7 @@ static void G_ConfigureSun(void) {
 
   sun.day = G_ResolveSeason(&seasonSource);
   sun.rate = G_LevelSetting(g_timeRate, sunState.requested.rate, NULL);
+  sun.moon = G_ResolveMoon(sun.day, &moonSource);
   sun.epoch = gameLevel.time;
 
   sunState.sun = sun;
@@ -362,6 +411,7 @@ static void G_ConfigureSun(void) {
 
     gi.Print("  time: ^2%s^7 (%s)\n", G_TimeString(Weather_TimeOfDay(&sunState.sun, gameLevel.time)), timeSource);
     gi.Print("  season: ^2%s^7 (%s)\n", Weather_SeasonName(sunState.sun.day), seasonSource);
+    gi.Print("  moon: ^2%s^7, %.1f days old (%s)\n", Weather_MoonPhaseName(sunState.sun.moon), sunState.sun.moon, moonSource);
   } else {
     gi.Print("  time: ^2none^7, the sun as the map aims it\n");
   }
@@ -376,7 +426,7 @@ static void G_ConfigureSun(void) {
  */
 static void G_CheckSun(void) {
 
-  if (!g_time->modified && !g_season->modified && !g_timeRate->modified) {
+  if (!g_time->modified && !g_season->modified && !g_timeRate->modified && !g_moon->modified) {
     return;
   }
 
@@ -390,9 +440,13 @@ static void G_CheckSun(void) {
 
   // a level with no time of day, before and after, has nothing to tell
   if (!published && !sunState.published) {
-    g_time->modified = g_season->modified = g_timeRate->modified = false;
+    g_time->modified = g_season->modified = g_timeRate->modified = g_moon->modified = false;
     return;
   }
+
+  // the moon as it is now, unless its phase, or the season that gives it, is changed
+  const int32_t day = sun->day;
+  sun->moon = Weather_MoonAge(sun, gameLevel.time);
 
   if (g_time->modified || !sunState.published) {
     sun->time = named ? hours : sunState.requested.time;
@@ -404,7 +458,11 @@ static void G_CheckSun(void) {
   sun->rate = G_LevelSetting(g_timeRate, sunState.requested.rate, NULL);
   sun->epoch = gameLevel.time;
 
-  g_time->modified = g_season->modified = g_timeRate->modified = false;
+  if (g_moon->modified || sun->day != day) {
+    sun->moon = G_ResolveMoon(sun->day, &source);
+  }
+
+  g_time->modified = g_season->modified = g_timeRate->modified = g_moon->modified = false;
 
   sunState.published = published;
 
@@ -415,8 +473,9 @@ static void G_CheckSun(void) {
   G_PublishSun();
 
   if (published) {
-    gi.BroadcastPrint(PRINT_HIGH, "The time is now %s, in %s, the day passing at %g times its real pace\n",
-                      G_TimeString(Weather_TimeOfDay(sun, gameLevel.time)), Weather_SeasonName(sun->day), sun->rate);
+    gi.BroadcastPrint(PRINT_HIGH, "The time is now %s, in %s, under a %s moon, the day passing at %g times its real pace\n",
+                      G_TimeString(Weather_TimeOfDay(sun, gameLevel.time)), Weather_SeasonName(sun->day),
+                      Weather_MoonPhaseName(sun->moon), sun->rate);
   } else {
     gi.BroadcastPrint(PRINT_HIGH, "The sun now stands where the map aims it\n");
   }
@@ -470,14 +529,17 @@ void G_Weather_Init(void) {
     G_InitWeatherSetting(&precipitationSettings[i]);
   }
 
-  g_time = gi.AddCvar("g_time", "default", CVAR_SERVER_INFO, "The time of day, the local solar time as HH:MM, at which the sun is due south at 12:00, which turns the level's sun along the day's path. \"default\" defers to the level, else none, and the sun stands where the map aims it. A time before dawn is dawn, and one after dusk is dusk.");
+  g_time = gi.AddCvar("g_time", "default", CVAR_SERVER_INFO, "The time of day, the local solar time as HH:MM, at which the sun is due south at 12:00, which turns the level's sun along the day's path, and sets it at night. \"default\" defers to the level, else none, and the sun stands where the map aims it.");
   g_time->modified = false;
 
   g_season = gi.AddCvar("g_season", "default", CVAR_SERVER_INFO, "The season, which sets the sun's path: spring, summer, autumn or winter. \"default\" defers to the level, else summer.");
   g_season->modified = false;
 
-  g_timeRate = gi.AddCvar("g_timeRate", "default", CVAR_SERVER_INFO, "The rate at which the day passes, as a multiple of the real day's: 0 holds the time of day, and past dusk the next day dawns. \"default\" defers to the level, else 1.");
+  g_timeRate = gi.AddCvar("g_timeRate", "default", CVAR_SERVER_INFO, "The rate at which the day passes, as a multiple of the real day's, through the night and into the next day: 0 holds the time of day. \"default\" defers to the level, else 1.");
   g_timeRate->modified = false;
+
+  g_moon = gi.AddCvar("g_moon", "default", CVAR_SERVER_INFO, "The moon's phase: new, first (its first quarter), full or last (its last quarter), or its age in days since the new moon, up to 29.5. \"default\" defers to the level, else the phase of the season's day, by the lunar calendar of 1918.");
+  g_moon->modified = false;
 
   if (!installed) {
     installed = true;

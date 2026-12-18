@@ -413,10 +413,11 @@ bool G_CheckWinner_Aces(void) {
  wind_angle : The angle the wind blows toward, in degrees of yaw as an entity's angle (0 is east, 90 is north), as g_windAngle; unset, 0.
  wind_gust : The peak of the gusts about the wind's speed, in metres per second, as g_windGust; unset, none.
  wind_turbulence : The peak of the turbulence near the ground, in metres per second, as g_windTurbulence; unset, none.
- time : The time of day, the local solar time as HH:MM in 24 hours, at which the sun is due south at 12:00; a time before dawn is dawn, and one after dusk is dusk, as g_time; unset, 12:00.
+ time : The time of day, the local solar time as HH:MM in 24 hours, at which the sun is due south at 12:00, and the night falls after dusk, as g_time; unset, 12:00.
  season : The season, which sets the sun's path, and the ground, the trees, the roofs and the grass: spring, summer, autumn or winter, the middle of their months, as g_season; unset, summer.
- time_rate : The rate at which the day passes, as a multiple of the real day's, and 0 to hold it; past dusk, the next day dawns, as g_timeRate; unset, 1.
+ time_rate : The rate at which the day passes, as a multiple of the real day's, through the night and into the next day, and 0 to hold it, as g_timeRate; unset, 1.
  latitude : The latitude, in degrees north, at which the sun is placed; unset, 50, the Somme's.
+ moon : The moon's phase: new, first (its first quarter), full or last (its last quarter), or its age in days since the new moon, as g_moon; unset, the phase of the season's day, by the lunar calendar of 1918. It is drawn in the sky in its phase, and lights the night through the light_sun, by its phase and its height.
  rain : How hard it rains over the whole level, from 0, not at all, to 1, a downpour, which hides the distance beyond 1.2 km, as g_rain; unset, 0.
  snow : How hard it snows over the whole level, from 0, not at all, to 1, a blizzard, which hides the distance beyond 400 m, as g_snow; unset, 0.
  ash : How thickly ash falls over the whole level, from 0, not at all, to 1, as from a burning city, which hides the distance beyond 600 m, as g_ash; unset, 0.

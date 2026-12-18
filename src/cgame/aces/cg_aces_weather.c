@@ -53,6 +53,12 @@
 static const Vec3 cloudSkyLight = { { .6f, .63f, .7f } };
 
 /**
+ * @brief How much more of the moon's light the clouds catch than the land shows: vapor is white, and
+ * the land dark, so that by a bright moon the clouds' tops shine silver over a dim land.
+ */
+#define CG_CLOUD_MOONLIGHT 1.9f
+
+/**
  * @brief The most variants of a puff's sprite, `sprites/cumulus/cumulus_<n>`, of which each puff is
  * drawn with one, by the hash of its index, so that a cloud's puffs, one over another, are never
  * alike: as many as the directory holds, up to this.
@@ -230,16 +236,25 @@ void Cg_LoadSky(void) {
 }
 
 /**
- * @brief The light of the sky beneath the clouds, and of the sun above them, which an overcast dims.
+ * @brief The light of the sky beneath the clouds, and of the sun above them, or of the moon once the
+ * sun has set, and the direction toward it, which an overcast dims. The night's sky lights them dimly.
  */
-static void Cg_CloudLights(Vec3 *sky, Vec3 *sun) {
+static void Cg_CloudLights(Vec3 *sky, Vec3 *sun, Vec3 *dir) {
 
-  *sky = Vec3_Scale(Vec3_Multiply(cloudSkyLight, cgi.view->skyTint), 1.f - .3f * Cg_Overcast());
+  *sky = Vec3_Scale(Vec3_Multiply(cloudSkyLight, Cg_SkyLight()), 1.f - .3f * Cg_Overcast());
 
-  if (Cg_Sun()->shines) {
-    *sun = Vec3_Scale(Cg_Sun()->transmission, .95f * Cg_Sun()->light);
-  } else {
+  const CGameSun *s = Cg_Sun();
+  const CGameMoon *m = Cg_Moon();
+
+  if (!s->shines) {
     *sun = Vec3_Scale(Vec3_One(), .6f);
+    *dir = Vec3_Up();
+  } else if (s->light > 0.f || m->light <= 0.f) {
+    *sun = Vec3_Scale(s->transmission, .95f * s->light);
+    *dir = s->direction;
+  } else {
+    *sun = Vec3_Scale(m->color, .95f * CG_CLOUD_MOONLIGHT * CG_MOON_LIGHT * m->light);
+    *dir = m->direction;
   }
 }
 
@@ -307,8 +322,8 @@ static void Cg_UpdateCloudFog(void) {
   const WeatherCloud *cloud = Cg_CloudAbout(eye);
   const float height = cloud ? Clampf01((eye.z - module.clouds.base) / Maxf(cloud->height, 1.f)) : .5f;
 
-  Vec3 sky, sun;
-  Cg_CloudLights(&sky, &sun);
+  Vec3 sky, sun, dir;
+  Cg_CloudLights(&sky, &sun, &dir);
 
   // lit all round, as the cloud's vapor about it is at that height, and grayer for the light having
   // scattered through it, which mixes the sky's blue and the sun's gold
@@ -429,17 +444,18 @@ static void Cg_AddSunGlare(void) {
 }
 
 /**
- * @return The light that falls on a puff, from the sky beneath and about it, and from the sun on its
- * sunward side and its top: the light of a cloud's top is the sun's, and of its base the sky's.
+ * @return The light that falls on a puff, from the sky beneath and about it, and from the sun, or the
+ * moon, toward `dir`, on its sunward side and its top: the light of a cloud's top is the sun's, and of
+ * its base the sky's.
  */
-static Vec3 Cg_PuffLight(const WeatherCloud *cloud, const Vec4 *puff, const Vec3 sky, const Vec3 sun) {
+static Vec3 Cg_PuffLight(const WeatherCloud *cloud, const Vec4 *puff, const Vec3 sky, const Vec3 sun, const Vec3 dir) {
 
   const float height = Clampf01((puff->z - module.clouds.base) / Maxf(cloud->height, 1.f));
 
   const Vec3 middle = MakeVec3(cloud->center.x, cloud->center.y, cloud->center.z + .4f * cloud->height);
   const Vec3 outward = Vec3_Normalize(Vec3_Subtract(puff->xyz, middle));
 
-  const float facing = .5f + .5f * Vec3_Dot(outward, Cg_Sun()->direction);
+  const float facing = .5f + .5f * Vec3_Dot(outward, dir);
 
   return Cg_CloudLight(height, facing, sky, sun);
 }
@@ -516,8 +532,8 @@ static void Cg_AddClouds(void) {
   const float tanX = tanf(Radians(cgi.view->fov.x)), tanY = tanf(Radians(cgi.view->fov.y));
   const float cone = atanf(sqrtf(tanX * tanX + tanY * tanY));
 
-  Vec3 sky, sun;
-  Cg_CloudLights(&sky, &sun);
+  Vec3 sky, sun, dir;
+  Cg_CloudLights(&sky, &sun, &dir);
 
   const WeatherCloud *cloud = cloudField.cloud;
   for (int32_t i = 0; i < cloudField.numClouds; i++, cloud++) {
@@ -575,7 +591,7 @@ static void Cg_AddClouds(void) {
         .media = (RenderMedia *) module.puffs[(hash >> 16) % module.numPuffs],
         .dir = toEye,
         .rotation = Radians(euler.z + 24.f * ((hash & 0xffff) / 65536.f - .5f)),
-        .color = Cg_PuffLight(cloud, puff, sky, sun),
+        .color = Cg_PuffLight(cloud, puff, sky, sun, dir),
         .flags = SPRITE_BLEND,
         .opacity = CG_CLOUD_PUFF_OPACITY * cloud->opacity * fade,
       });

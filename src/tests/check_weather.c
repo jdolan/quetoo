@@ -170,8 +170,8 @@ START_TEST(check_Weather_SunDawn) {
 } END_TEST
 
 /**
- * @brief The day passes at its rate from its epoch, held between dawn and dusk; and past dusk, the
- * next day dawns. Held, it does not pass at all.
+ * @brief The day passes at its rate from its epoch, through the day and the night, and on into the
+ * next day. Held, it does not pass at all.
  */
 START_TEST(check_Weather_TimeOfDay) {
 
@@ -191,25 +191,90 @@ START_TEST(check_Weather_TimeOfDay) {
   ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 90 * 60 * 1000), 11.f, .0001f);
   sun.epoch = 0;
 
-  // sixty times as fast: a minute is an hour, and past dusk the next day dawns
+  // sixty times as fast: a minute is an hour, and past dusk the night falls, and the sun sets
   sun.rate = 60.f;
   ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 60 * 1000), 11.f, .001f);
 
   const uint32_t toDusk = (uint32_t) ((dusk - 10.f) * 60.f * 1000.f);
-  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, toDusk - 1000), dusk - 1.f / 60.f, .01f);
-  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, toDusk + 60 * 1000), dawn + 1.f, .01f);
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, toDusk + 60 * 1000), dusk + 1.f, .01f);
+  ck_assert_float_lt(Weather_SunElevation(Weather_SunAt(&sun, toDusk + 60 * 1000)), WEATHER_DAWN_ELEVATION);
 
-  // a time of night is dawn, or dusk, whichever it is nearer in the day
+  // past midnight, the next day, and its dawn
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 15 * 60 * 1000), 1.f, .01f);
+  const uint32_t toDawn = (uint32_t) ((24.f - 10.f + dawn) * 60.f * 1000.f);
+  ck_assert_float_eq_tol(Weather_SunElevation(Weather_SunAt(&sun, toDawn)), WEATHER_DAWN_ELEVATION, .05f);
+
+  // a time of night is the night's
   sun.rate = 0.f;
   sun.time = 2.f;
-  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 1000000), dawn, .0001f);
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 1000000), 2.f, .0001f);
+  ck_assert_float_lt(Weather_SunElevation(Weather_SunAt(&sun, 0)), -10.f);
   sun.time = 23.f;
-  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 1000000), dusk, .0001f);
+  ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 1000000), 23.f, .0001f);
 
   // held, it holds
   sun.time = 15.25f;
   ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 0), 15.25f, .0001f);
   ck_assert_float_eq_tol(Weather_TimeOfDay(&sun, 8 * 60 * 60 * 1000), 15.25f, .0001f);
+} END_TEST
+
+/**
+ * @brief The moon: a phase or an age parses into its age; it follows the lunar calendar of 1918 on each
+ * day of the year; a full moon is opposite the sun, rising as it sets and due south at midnight, and a
+ * first quarter is due south at six in the evening; it ages a day with each day that passes; and the
+ * sun lights none of a new moon and all of a full one.
+ */
+START_TEST(check_Weather_Moon) {
+
+  float age;
+  ck_assert(Weather_ParseMoon("full", &age));
+  ck_assert_float_eq_tol(age, WEATHER_LUNATION * .5f, .001f);
+  ck_assert(Weather_ParseMoon("New", &age));
+  ck_assert_float_eq_tol(age, 0.f, .001f);
+  ck_assert(Weather_ParseMoon("first", &age));
+  ck_assert_str_eq(Weather_MoonPhaseName(age), "first quarter");
+  ck_assert(Weather_ParseMoon("12.5", &age));
+  ck_assert_float_eq_tol(age, 12.5f, .001f);
+  ck_assert(!Weather_ParseMoon("blue", &age));
+  ck_assert(!Weather_ParseMoon("31", &age));
+  ck_assert(!Weather_ParseMoon(NULL, &age));
+
+  // 1918: a new moon on the 12th of January, and a full moon on the 27th
+  ck_assert_float_lt(Weather_MoonAgeOfDay(13), 1.f);
+  ck_assert_str_eq(Weather_MoonPhaseName(Weather_MoonAgeOfDay(27)), "full");
+
+  ck_assert_float_eq_tol(Weather_MoonIllumination(0.f), 0.f, .001f);
+  ck_assert_float_eq_tol(Weather_MoonIllumination(WEATHER_LUNATION * .5f), 1.f, .001f);
+  ck_assert_float_eq_tol(Weather_MoonIllumination(WEATHER_LUNATION * .25f), .5f, .001f);
+
+  int32_t summer;
+  ck_assert(Weather_ParseSeason("summer", &summer));
+
+  // a full moon is due south at midnight, and below the horizon at noon; a first quarter's is due
+  // south at six in the evening
+  const float full = WEATHER_LUNATION * .5f;
+  const Vec3 midnight = Weather_MoonDirection(0.f, summer, WEATHER_LATITUDE, full);
+  ck_assert_float_eq_tol(Test_Bearing(midnight), 180.f, .5f);
+  ck_assert_float_gt(Weather_SunElevation(midnight), 0.f);
+  ck_assert_float_lt(Weather_SunElevation(Weather_MoonDirection(12.f, summer, WEATHER_LATITUDE, full)), 0.f);
+  ck_assert_float_eq_tol(Test_Bearing(Weather_MoonDirection(18.f, summer, WEATHER_LATITUDE, WEATHER_LUNATION * .25f)), 180.f, .5f);
+
+  // the summer's full moon is low, opposite the high summer sun
+  ck_assert_float_lt(Weather_SunElevation(midnight), 25.f);
+
+  // a new moon is where the sun is
+  const Vec3 sun = Weather_SunDirection(15.f, summer, WEATHER_LATITUDE);
+  const Vec3 newMoon = Weather_MoonDirection(15.f, summer, WEATHER_LATITUDE, 0.f);
+  ck_assert_float_gt(Vec3_Dot(sun, newMoon), .999f);
+
+  // it ages a day with each day that passes, at the day's rate, and the config string holds it, or
+  // else the day's
+  WeatherSun s = WEATHER_SUN_DEFAULT;
+  s.moon = 10.f;
+  s.rate = 24.f;
+  ck_assert_float_eq_tol(Weather_MoonAge(&s, 60 * 60 * 1000), 11.f, .001f);
+  ck_assert_float_eq_tol(Weather_ParseSun("23 1 196 50 0 90 14.5").moon, 14.5f, .001f);
+  ck_assert_float_eq_tol(Weather_ParseSun("23 1 196 50 0 90").moon, Weather_MoonAgeOfDay(196), .001f);
 } END_TEST
 
 /**
@@ -366,6 +431,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Weather_SunNoon);
   tcase_add_test(tcase, check_Weather_SunDawn);
   tcase_add_test(tcase, check_Weather_TimeOfDay);
+  tcase_add_test(tcase, check_Weather_Moon);
   tcase_add_test(tcase, check_Weather_AnchorSun);
   tcase_add_test(tcase, check_Weather_Precipitation);
 

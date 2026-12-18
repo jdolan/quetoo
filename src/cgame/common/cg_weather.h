@@ -32,6 +32,20 @@
 #define CG_SUN_DISC 10.f
 
 /**
+ * @brief The brightness of the moon's disc in the night sky, enough that it blooms a little; and in the
+ * day's, which it is pale against.
+ */
+#define CG_MOON_DISC .9f
+#define CG_MOON_DISC_DAY .3f
+
+/**
+ * @brief The light of a full moon high in the sky, as a share of the sun's at noon, with which it lights
+ * the world through the level's `light_sun` once the sun has set: far more than the real moon's, which
+ * the eye adapts to, as a screen's player cannot.
+ */
+#define CG_MOON_LIGHT .4f
+
+/**
  * @brief The sun as the time of day places it this frame.
  */
 typedef struct {
@@ -57,6 +71,37 @@ typedef struct {
 } CGameSun;
 
 /**
+ * @brief The moon as the time of day places it this frame.
+ */
+typedef struct {
+
+  /**
+   * @brief True if the moon is in the sky: if the sun shines, and the moon has risen.
+   */
+  bool shines;
+
+  /**
+   * @brief The direction toward the moon, in the world, and its elevation, in degrees.
+   */
+  Vec3 direction;
+  float elevation;
+
+  /**
+   * @brief Its age, in days since the new moon, and the share of its disc that the sun lights.
+   */
+  float age;
+  float illumination;
+
+  /**
+   * @brief How much it lights the world, from 0 to 1, a full moon high in a clear sky, at night: none
+   * by day, nor while it is down, and less as it is waning or waxing, low, or under an overcast; and
+   * the color of its light, cool, and reddened low in the sky as the sun's is.
+   */
+  float light;
+  Vec3 color;
+} CGameMoon;
+
+/**
  * @brief Takes the time of day from `CS_SUN`, from which the sun is placed at every moment of the
  * level, as the server places it, or none, and the sun stands where the map aims it.
  */
@@ -66,6 +111,24 @@ void Cg_ParseSun(void);
  * @return The sun this frame.
  */
 const CGameSun *Cg_Sun(void);
+
+/**
+ * @return The moon this frame.
+ */
+const CGameMoon *Cg_Moon(void);
+
+/**
+ * @return How dark it is this frame, from 0, by day, to 1, the dead of night, by the sun's elevation:
+ * none while the sun is up, half of it at about 6 degrees below the horizon, and all of it by 12.
+ */
+float Cg_Darkness(void);
+
+/**
+ * @return The light of the sky this frame, as a tint of the day's: by the sun's elevation, and the moon
+ * at night; white without a time of day. It is a sky of one cubemap's tint, which a family of skies
+ * leaves to its layers' own colors, and lights what the sky alone lights, as a cloud's underside.
+ */
+Vec3 Cg_SkyLight(void);
 
 /**
  * @brief Takes the precipitation from `CS_PRECIPITATION`: how hard it rains and snows, and how
