@@ -203,10 +203,10 @@ airspeed to 25 m/s, above which the air rushing past it drowns them out.
 The time of day and the season place the sun, which moves through the sky as the day passes: it rises
 in the east, is due south at noon, and sets in the west, high and long in the summer and low and short
 in the autumn, at the Somme's latitude, 50°N. Its elevation colors its light, the ambient light, the
-sky and the haze: warm and dim at dawn and dusk, and white at noon. It is drawn in the sky, where the
-land, the aircraft and the clouds hide it as they pass before it, and it dazzles a pilot who looks
-into it, so that an enemy may attack out of it. The server decides it, and every client sees the same
-sun.
+sky and the haze: warm and dim at dawn and dusk, white at noon, and dark at night. It is drawn in the
+sky, where the land, the aircraft and the clouds hide it as they pass before it, and it dazzles a pilot
+who looks into it, so that an enemy may attack out of it. The moon is drawn too, in its phase, pale by
+day and bright by night. The server decides them, and every client sees the same sun and moon.
 
 The level's `light_sun` is the sun: its color and intensity are noon's, and the time of day turns
 it, so its target no longer aims it. A level without one has no sun to place, and the time of day
@@ -221,9 +221,10 @@ the real day does. A change takes effect at once.
 
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|
-| `g_time` | `time` | The local solar time, `HH:MM` in 24 hours: the sun is due south at `12:00`. A time before dawn is dawn, and one after dusk is dusk |
+| `g_time` | `time` | The local solar time, `HH:MM` in 24 hours: the sun is due south at `12:00`, and at night it is down |
 | `g_season` | `season` | `spring`, `summer`, `autumn` or `winter`, which stand for the middle of their months: the 15th of April, July, October and January |
-| `g_timeRate` | `time_rate` | The rate at which the day passes, as a multiple of the real day's: `1` is real time, `60` passes an hour a minute, and `0` holds the time |
+| `g_timeRate` | `time_rate` | The rate at which the day passes, through the night and into the next day, as a multiple of the real day's: `1` is real time, `60` passes an hour a minute, and `0` holds the time |
+| `g_moon` | `moon` | The moon's phase: `new`, `first` (its first quarter), `full` or `last` (its last quarter), or its age in days since the new moon, up to 29.5; unset, the phase on the season's day, by the lunar calendar of 1918 |
 | | `latitude` | The latitude, in degrees north, `50` unless it is set |
 
 The season dresses the level, too, as each client loads it: its ground, its trees, its roofs and its
@@ -234,10 +235,52 @@ dusted with snow in winter; and the grass dries to straw in autumn, grows fresh 
 none under winter's snow. A change of season takes the sun's path at once, but the level's look from
 the next level.
 
-There is no night. The day runs from dawn to dusk, when the sun is 2° below the horizon: from about
-04:00 to 20:00 in the summer, and from about 06:30 to 17:30 in the autumn. Past dusk, the next day
-dawns, so that a server may fly a scenario all day, and through the next, and every pilot sees the
-same dawns and dusks: holding at dusk would leave it in the half-light for good.
+The day runs through the night and into the next. Dawn and dusk, when the sun is 2° below the horizon,
+come at about 04:00 and 20:00 in the summer, and at about 06:30 and 17:30 in the autumn; between dusk
+and dawn the sun is down, and it is night: the twilight fades to dark by the time the sun is 12° below
+the horizon, the sky to a deep blue and its stars, and the land to all but black. The moon lights the
+night, if it is up. It rises and sets as the sun does, a day's turn behind it in a month: a full moon
+rises at sunset and is due south at midnight, low in the summer and high in the winter, and a first
+quarter is due south at six in the evening and sets at midnight. Its light, cool and dim, falls through
+the level's `light_sun`, and casts shadows, as much as it is full, and high, and clear of an overcast:
+a full moon lights the land enough to fly by, and a crescent hardly at all. It brightens the night sky,
+and lights the clouds from above, silver over a dim land. A level that flies through the night at real
+time sees a dawn hours later, as a summer's night is short and a winter's long; `time_rate` passes it
+faster. The moon's phase is a level's or the server's, else the phase on the season's day in 1918, so
+that every level of a season sees the same moon: a waxing gibbous moon in the summer, and a crescent in
+the winter.
+
+At night, the fire and the light that the war makes are what light it: a burning aircraft, an
+explosion, the flashes of the guns, which light the aircraft that fires them, and a signal flare, which
+lights the ground some 150 m about it, as far again as by day.
+
+The bots see by the same light. By day a bot sees another aircraft 3 km off; at night, as far as the
+moon lights it, some 1,200 m under a full moon high in a clear sky, and a few hundred metres in the dark
+of the moon, or under an overcast. An aircraft that gives itself away is seen farther: the flashes of
+its guns, for two seconds after it fires them, as far as 2.1 km, and a burning aircraft, or one within
+300 m of a burning flare, as far as by day, so that a pilot who fires a flare shows himself.
+
+### Skies
+
+A level's `sky`, in its worldspawn or its scenario's, names its sky: one painted sky, `sky/<sky>`, which is
+seen as it is painted, tinted by the time of day, as cappy's `miramar` is; or a family of skies, which aces
+makes from photographs, of the whole sky, and which the time of day blends by the sun's elevation. A
+family has a sky for the day, `sky/<sky>_day`, one for the golden hour, `sky/<sky>_golden`, when the sun
+is low, which serves both dawn and dusk, and one for the night, `sky/<sky>_night`, which holds the stars
+and the Milky Way. Its golden hour's is seen alone from 3° below the horizon to 2° above it, its day's
+from 14° up, and its night's from 12° down; and between them, each fades into the next. Its day's and its
+golden hour's are turned to the sun, wherever it is, so that the sky's warmth is about the sun at dawn
+and at dusk alike, and the engine draws the sun, its glow and the moon over them, as over a painted sky;
+none of them shows a sun of its own.
+
+| Family | The day | The golden hour | The night |
+|---|---|---|---|
+| `clear` | A clear blue sky | A clear dusk, the sun just set, a warm glow on the horizon | A clear, moonless night: the Milky Way, and its stars |
+| `overcast` | A gray, even overcast | An overcast dawn, a warm break on the horizon | An overcast night, faint gray cloud |
+
+A scenario names the family that fits its weather: `overcast` where it rains or snows, which hides the
+sun and the moon as it hides the stars, and `clear` where it is fair. The skies' photographs, and how they
+are made into the skies, are recorded in the aces data's `docs/sky-<family>.txt`.
 
 ### Rain, snow and ash
 
@@ -359,7 +402,7 @@ The save warns of each edit it cannot write, and of each entity that would not l
 ### Cappy's scenarios
 
 A scenario for each quarter of the air war on the Western Front, from the summer of 1915 to the autumn of
-1918. Winter is January and February. Each sets the season, the hour and the weather that fit its
+1918, and a night of its last autumn. Winter is January and February. Each sets the season, the hour and the weather that fit its
 quarter, and the aircraft that its aerodromes keep. Those marked in the rotation are played by the aces
 map list, after cappy as it was built; the others are played as `map cappy <scenario>`.
 
@@ -379,18 +422,30 @@ map list, after cappy as it was built; the others are played as `map cappy <scen
 | `spring-1918` | The Somme, spring 1918 | `10:30`, the morning the Red Baron died | Fair, a few clouds at 1,400 m | 5 m/s from the west, gusting 2.5 | |
 | `summer-1918` | The Somme, summer 1918 | `17:30` | Fair, a few clouds at 1,700 m | 4 m/s from the west, gusting 2 | |
 | `autumn-1918` | The Somme, autumn 1918 | `16:30`, a late afternoon of the Hundred Days | Fair | 6 m/s from the west-southwest, gusting 3 | yes |
+| `night-1918` | The Somme by night, autumn 1918 | `21:00`, under a full moon, the night raids | Clear, a few clouds at 1,600 m | 3 m/s from the west, gusting 1 | yes |
 
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
 carried the Entente's aircraft over them, and held them back on their way home. In the winter of 1917 the
 cold came out of the northeast, and reversed it.
 
-Four are built out in full, which is to say that every key of the worldspawn was considered, and the
-balloons and the AI pilots chosen to suit: `summer-1915`, `summer-1916`, `winter-1917` and `autumn-1918`.
-`summer-1915` and `winter-1917` also set the kite balloons, which are two each, at the height their
-season hung them, and name the pilots of the day, in the `ai` key. The other ten set the season, the
-hour, the weather and the aircraft, and leave the map's balloons as they are. Each scenario file begins
+Five are built out in full, which is to say that every key of the worldspawn was considered, and the
+balloons and the AI pilots chosen to suit: `summer-1915`, `summer-1916`, `winter-1917`, `autumn-1918` and
+`night-1918`. `summer-1915` and `winter-1917` also set the kite balloons, which are two each, at the height
+their season hung them, and name the pilots of the day, in the `ai` key; `night-1918` flies none, as they
+were hauled down at night, and names no pilot, as none of the roster flew by night. The other ten set the
+season, the hour, the weather and the aircraft, and leave the map's balloons as they are. Each names its
+sky's family, `overcast` where it rains or snows, and `clear` where it is fair. Each scenario file begins
 with its history, a line for each aircraft it keeps, and the mission objectives that would suit it, which
 are not yet built: see issue #1229.
+
+`night-1918` is the night raids of 1917 and 1918: a moonlit October night over the Somme, the Gothas
+bombing the Entente's rear by night, as they did through the last summer and autumn of the war, the
+Handley Page O/400s going over the lines the other way, and the Sopwith Camels of No. 151 Squadron, the
+Home Defence squadron that crossed to France in June 1918 to hunt the night bombers, up to meet them. Its
+fields keep the bombers alone, which take off with their loads, and its air starts the fighters, the
+Camel and the Fokker D.VII, which stands in for the few German fighters that flew at night; so that the
+bots fly both. It is in the rotation, last, after the late afternoon of `autumn-1918`, so that the
+rotation's day ends in a night.
 
 Each scenario sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that
 flew on the Western Front in that quarter, as far as aces has them. The spawn menu offers what the place
@@ -428,6 +483,8 @@ bomber takes off, and climbs with its load.
 | Summer 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
 | Autumn 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
 | Autumn 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Night 1918 | Entente | Handley Page O/400 | Sopwith Camel |
+| Night 1918 | Central Powers | Gotha G.V | Fokker D.VII |
 
 Where aces lacks the aircraft of a quarter, another stands in, and the scenario's file says so. The
 Airco DH.2 is in the summer of 1915 on request, though it reached France in February 1916, and the
