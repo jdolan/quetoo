@@ -300,8 +300,11 @@ static void Sv_LoadMedia(const char *name, const Entity *mapListEntry, ServerSta
 
     sv.collisionModels[0] = Cm_LoadModel(sv.configStrings[CS_BSP], scenario);
 
-    // announced to the clients, which overlay the same, as they load the map; or none, if it failed
+    // announced to the clients, which overlay the same, as they load the map; or none, if it failed.
+    // Its hash is the file's as we read it, so that a client can prove that its copy is ours: it
+    // downloads a scenario it does not have, but would otherwise overlay a stale one unawares
     Str_Copy(sv.configStrings[CS_SCENARIO], Cm_Bsp()->scenario, MAX_STRING_CHARS);
+    Str_Copy(sv.configStrings[CS_SCENARIO_HASH], Cm_Bsp()->scenarioHash, MAX_STRING_CHARS);
 
     // advertise the bsp we actually loaded, so that a client can prove it loaded
     // the same one. Hashing the file rather than trusting our own manifest: a

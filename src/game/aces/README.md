@@ -299,7 +299,9 @@ shows each scenario as a tile of its own, after its map, and a Practice ladder's
 The server announces the scenario to its clients in `CS_SCENARIO`, and each overlays the same file on
 the map as it loads it, downloading it from the server if it has none, so that the game, the client
 game and the renderer all read the same entities: the aerodromes, the balloons and the landmarks, and
-the worldspawn's sky and fog as much as its wind.
+the worldspawn's sky and fog as much as its wind. The server announces the file's hash too, in
+`CS_SCENARIO_HASH`, as it does the map's in `CS_BSP_HASH`: a client whose copy differs, a stale one,
+is dropped with an error that names the file, rather than fly another scenario than the server's.
 
 The overlay is applied entity by entity, in the file's order:
 

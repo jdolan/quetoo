@@ -569,6 +569,58 @@ START_TEST(check_Cm_LoadModel_scenario) {
 } END_TEST
 
 /**
+ * @brief The scenario is hashed as it is loaded, as a manifest hashes its files, which the server
+ * announces: a client whose copy differs, a stale one, say, by so much as a value, has another hash,
+ * and one that failed to load has none, so that either is caught, though it has the scenario's name.
+ */
+START_TEST(check_Cm_LoadModel_scenarioHash) {
+
+  Test_WriteBsp("maps/check_entity.bsp");
+
+  const char *path = "scenarios/check_entity/check-entity.ent";
+
+  Test_WriteFile(path,
+    "{ \"classname\" \"worldspawn\" \"season\" \"autumn\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"targetname\" \"bertangles\" \"aircraft\" \"raf-se5a\" }\n");
+
+  // the server's
+  Cm_LoadModel("maps/check_entity.bsp", "check-entity");
+
+  char expected[MAX_QPATH];
+  ck_assert(Manifest_HashFile(path, expected, sizeof(expected)));
+  ck_assert_int_eq(32, Str_Length(expected));
+  ck_assert_str_eq(expected, Cm_Bsp()->scenarioHash);
+
+  char announced[MAX_QPATH];
+  Str_Copy(announced, Cm_Bsp()->scenarioHash, sizeof(announced));
+
+  // a client with the same scenario proves it
+  Cm_LoadModel(NULL, NULL);
+  ck_assert_str_eq("", Cm_Bsp()->scenarioHash);
+
+  Cm_LoadModel("maps/check_entity.bsp", "check-entity");
+  ck_assert_str_eq(announced, Cm_Bsp()->scenarioHash);
+
+  // one with a stale copy, which differs by a value, has the scenario's name, but not its hash
+  Test_WriteFile(path,
+    "{ \"classname\" \"worldspawn\" \"season\" \"autumn\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"targetname\" \"bertangles\" \"aircraft\" \"sopwith-camel\" }\n");
+
+  Cm_LoadModel("maps/check_entity.bsp", "check-entity");
+  ck_assert_str_eq("check-entity", Cm_Bsp()->scenario);
+  ck_assert_str_ne(announced, Cm_Bsp()->scenarioHash);
+  ck_assert_int_eq(32, Str_Length(Cm_Bsp()->scenarioHash));
+
+  // and one without it, none
+  Fs_Delete(path);
+
+  Cm_LoadModel("maps/check_entity.bsp", "check-entity");
+  ck_assert_str_eq("", Cm_Bsp()->scenario);
+  ck_assert_str_eq("", Cm_Bsp()->scenarioHash);
+
+} END_TEST
+
+/**
  * @brief Without a scenario, or with one that does not load, the map's entities are its own, and no
  * scenario is announced.
  */
@@ -584,6 +636,7 @@ START_TEST(check_Cm_LoadModel_noScenario) {
 
     const CollisionBsp *bsp = Cm_Bsp();
     ck_assert_str_eq("", bsp->scenario);
+    ck_assert_str_eq("", bsp->scenarioHash);
     ck_assert_int_eq(8, bsp->numEntities);
     ck_assert_str_eq("Cappy", Entity_Value(Cm_Worldspawn(), "message")->string);
     ck_assert_int_eq(0, Entity_Value(bsp->entities[1], "aircraft")->parsed);
@@ -635,6 +688,7 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_Cm_ScenarioPath);
     tcase_add_test(tcase, check_Cm_ScenarioTitle);
     tcase_add_test(tcase, check_Cm_LoadModel_scenario);
+    tcase_add_test(tcase, check_Cm_LoadModel_scenarioHash);
     tcase_add_test(tcase, check_Cm_LoadModel_noScenario);
 
     suite_add_tcase(suite, tcase);

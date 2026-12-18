@@ -25,7 +25,7 @@
 /**
  * @brief Computes the `MD5` hex digest of the given data.
  */
-static void Manifest_Md5Hex(const void *data, size_t len, char *hex, size_t hexSize) {
+void Manifest_HashData(const void *data, size_t len, char *hex, size_t hexSize) {
 
 	Md5Context ctx;
 	uint8_t digest[16];
@@ -56,7 +56,7 @@ bool Manifest_HashFile(const char *path, char *hex, size_t hexSize) {
 		return false;
 	}
 
-	Manifest_Md5Hex(data, len, hex, hexSize);
+	Manifest_HashData(data, len, hex, hexSize);
 	Fs_Free(data);
 
 	return true;
@@ -84,7 +84,7 @@ void Manifest_AddEntry(HashTable *manifest, const char *path, const void *data, 
 	ManifestEntry *entry = Mem_Malloc(sizeof(*entry));
 	Str_Copy(entry->path, path, sizeof(entry->path));
 	entry->size = (int64_t) len;
-	Manifest_Md5Hex(data, len, entry->hash, sizeof(entry->hash));
+	Manifest_HashData(data, len, entry->hash, sizeof(entry->hash));
 
 	$(manifest, set, entry->path, entry);
 }
@@ -106,7 +106,7 @@ bool Manifest_CheckEntry(const ManifestEntry *entry) {
 	}
 
 	char hash[sizeof(entry->hash)];
-	Manifest_Md5Hex(data, len, hash, sizeof(hash));
+	Manifest_HashData(data, len, hash, sizeof(hash));
 	Fs_Free(data);
 
 	return !Str_Compare(entry->hash, hash);

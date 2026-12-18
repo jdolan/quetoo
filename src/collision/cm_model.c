@@ -401,10 +401,14 @@ static void Cm_LoadScenario(CollisionBsp *bsp, const char *name, const char *sce
   }
 
   char *string;
-  if (Fs_Load(path, (void **) &string) <= 0) {
+  const int64_t length = Fs_Load(path, (void **) &string);
+  if (length <= 0) {
     Com_Warn("Failed to load %s: the map's entities are its own\n", path);
     return;
   }
+
+  // hashed as it was read, which the server announces, and against which a client proves its copy
+  Manifest_HashData(string, (size_t) length, bsp->scenarioHash, sizeof(bsp->scenarioHash));
 
   List *entities = $(alloc(List), init);
   for (int32_t i = 0; i < bsp->numEntities; i++) {

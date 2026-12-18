@@ -476,6 +476,13 @@ typedef struct {
    */
   char scenario[MAX_QPATH];
 
+  /**
+   * @brief The `MD5` hex digest of the scenario's file, as it was loaded, or empty for none. The
+   * server announces it, so that a client can prove that its copy of the scenario is the server's.
+   * @see Manifest_HashData
+   */
+  char scenarioHash[MAX_QPATH];
+
 } CollisionBsp;
 
 /**

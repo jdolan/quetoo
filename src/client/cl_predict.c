@@ -337,6 +337,24 @@ void Cl_UpdatePrediction(void) {
                   cl.configStrings[CS_BSP], hash, expected);
       }
     }
+
+    // and the scenario: a copy we already had is not downloaded again, so a stale one, or one
+    // that failed to load, would leave us playing other entities than the server's
+    const char *expectedScenario = cl.configStrings[CS_SCENARIO_HASH];
+    if (*expectedScenario) {
+
+      const char *hash = Cm_Bsp()->scenarioHash;
+      if (Str_Compare(hash, expectedScenario)) {
+
+        char path[MAX_QPATH];
+        if (!Cm_ScenarioPath(cl.configStrings[CS_BSP], cl.configStrings[CS_SCENARIO], path, sizeof(path))) {
+          Str_Copy(path, cl.configStrings[CS_SCENARIO], sizeof(path));
+        }
+
+        Com_Error(ERROR_DROP, "%s differs from server (%s, expected %s)\n",
+                  path, *hash ? hash : "not loaded", expectedScenario);
+      }
+    }
   }
 
   // load the BSP models for prediction as well
