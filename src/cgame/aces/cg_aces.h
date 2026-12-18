@@ -809,8 +809,8 @@ bool Cg_CloudsHide(const Vec3 eye, const Vec3 point);
 float Cg_PrecipitationCeiling_Aces(void);
 
 /**
- * @brief Loads the variants of the clouds' puffs into the sprite atlas, whose one texture draws them
- * all, however they are sorted.
+ * @brief Loads the variants of the clouds' puffs, as many as `sprites/cumulus` holds, into the sprite
+ * atlas, whose one texture draws them all, however they are sorted.
  */
 void Cg_LoadCloudSprites(RenderAtlas *atlas);
 

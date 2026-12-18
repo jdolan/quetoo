@@ -52,10 +52,11 @@
 static const Vec3 cloudSkyLight = { { .6f, .63f, .7f } };
 
 /**
- * @brief The variants of a puff's sprite, `sprites/cumulus/cumulus_<n>`, of which each puff is drawn
- * with one, by the hash of its index, so that a cloud's puffs, one over another, are never alike.
+ * @brief The most variants of a puff's sprite, `sprites/cumulus/cumulus_<n>`, of which each puff is
+ * drawn with one, by the hash of its index, so that a cloud's puffs, one over another, are never
+ * alike: as many as the directory holds, up to this.
  */
-#define CG_CLOUD_PUFF_VARIANTS 8
+#define CG_CLOUD_PUFF_VARIANTS 64
 
 /**
  * @brief The size of a puff's sprite, as a multiple of its radius: its texture's vapor fills the
@@ -102,6 +103,7 @@ static struct {
    */
   WeatherClouds clouds;
   RenderAtlasImage *puffs[CG_CLOUD_PUFF_VARIANTS];
+  int32_t numPuffs;
   float cloudDensity;
 
   /**
@@ -158,13 +160,59 @@ float Cg_PrecipitationCeiling_Aces(void) {
 }
 
 /**
+ * @brief The names of the variants of a puff's sprite that the directory holds, gathered to be sorted.
+ */
+typedef struct {
+  char names[CG_CLOUD_PUFF_VARIANTS][MAX_QPATH];
+  int32_t count;
+} CGameCloudSprites;
+
+/**
+ * @brief `FsEnumerator` for `Cg_LoadCloudSprites`, which gathers each variant's name, once, though
+ * more than one search path may hold it.
+ */
+static void Cg_LoadCloudSprites_enumerate(const char *path, void *data) {
+
+  CGameCloudSprites *sprites = data;
+
+  char name[MAX_QPATH];
+  StripExtension(path, name, sizeof(name));
+
+  for (int32_t i = 0; i < sprites->count; i++) {
+    if (!Str_Compare(sprites->names[i], name)) {
+      return;
+    }
+  }
+
+  if (sprites->count < CG_CLOUD_PUFF_VARIANTS) {
+    Str_Copy(sprites->names[sprites->count++], name, sizeof(sprites->names[0]));
+  }
+}
+
+/**
+ * @brief `qsort` comparator for `Cg_LoadCloudSprites`, by name.
+ */
+static int32_t Cg_LoadCloudSprites_comparator(const void *a, const void *b) {
+  return Str_Compare((const char *) a, (const char *) b);
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_LoadCloudSprites(RenderAtlas *atlas) {
 
-  for (int32_t i = 0; i < CG_CLOUD_PUFF_VARIANTS; i++) {
-    module.puffs[i] = cgi.LoadAtlasImage(atlas, va("sprites/cumulus/cumulus_%02d", i + 1), IMG_SPRITE);
+  static CGameCloudSprites sprites;
+  sprites.count = 0;
+
+  cgi.EnumerateFiles("sprites/cumulus/cumulus_*", Cg_LoadCloudSprites_enumerate, &sprites);
+
+  qsort(sprites.names, sprites.count, sizeof(sprites.names[0]), Cg_LoadCloudSprites_comparator);
+
+  for (int32_t i = 0; i < sprites.count; i++) {
+    module.puffs[i] = cgi.LoadAtlasImage(atlas, sprites.names[i], IMG_SPRITE);
   }
+
+  module.numPuffs = sprites.count;
 }
 
 /**
@@ -454,7 +502,7 @@ static float Cg_CloudHorizon(void) {
  */
 static void Cg_AddClouds(void) {
 
-  if (!cloudField.numClouds || !module.puffs[0]) {
+  if (!cloudField.numClouds || !module.numPuffs) {
     return;
   }
 
@@ -523,7 +571,7 @@ static void Cg_AddClouds(void) {
       cgi.AddSprite(cgi.view, &(RenderSprite) {
         .origin = origin,
         .size = CG_CLOUD_PUFF_SIZE * puff->w,
-        .media = (RenderMedia *) module.puffs[(hash >> 16) % CG_CLOUD_PUFF_VARIANTS],
+        .media = (RenderMedia *) module.puffs[(hash >> 16) % module.numPuffs],
         .dir = toEye,
         .rotation = Radians(euler.z + 24.f * ((hash & 0xffff) / 65536.f - .5f)),
         .color = Cg_PuffLight(cloud, puff, sky, sun),
