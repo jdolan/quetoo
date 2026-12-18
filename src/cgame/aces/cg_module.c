@@ -69,7 +69,8 @@ static bool installed;
 static struct {
   MainViewController *mainMenu;
   RespawnViewController *respawn;
-  uint32_t died;
+  uint32_t died, rested;
+  Button *fly;
   bool respawnOpened, respawnShown;
 } module;
 
@@ -99,10 +100,21 @@ static struct {
 };
 
 /**
- * @brief How long after the pilot dies the respawn menu opens, in milliseconds, so that they see
- * their end first.
+ * @brief How long, in milliseconds, after their wreck comes to rest, a dead pilot watches it burn
+ * before the respawn menu opens.
  */
-#define CG_RESPAWN_MENU_DELAY 1500
+#define CG_RESPAWN_MENU_DELAY 2000
+
+/**
+ * @brief The speed, in metres per second, below which a dead pilot's wreck has come to rest.
+ */
+#define CG_RESPAWN_REST_SPEED 1.f
+
+/**
+ * @brief The longest, in milliseconds, that the respawn menu waits for a wreck to come to rest: a dead
+ * pilot's aircraft may glide on a long way.
+ */
+#define CG_RESPAWN_MENU_WAIT 60000
 
 /**
  * @return The respawn menu, made as it is first asked for, and kept from one showing to the next, so
@@ -157,7 +169,7 @@ static void Cg_UpdateRespawn(void) {
   const bool dead = ps->pmState.type == PM_DEAD && !ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE];
 
   if (cgi.client->demoServer || !(joining || dead)) {
-    module.died = 0;
+    module.died = module.rested = 0;
     module.respawnShown = false;
     if (module.respawnOpened) {
       module.respawnOpened = false;
@@ -183,9 +195,22 @@ static void Cg_UpdateRespawn(void) {
     module.died = cgi.client->unclampedTime ?: 1;
   }
 
-  // a dead pilot sees their end before it first opens
-  if (!module.respawnOpened && dead && cgi.client->unclampedTime - module.died < CG_RESPAWN_MENU_DELAY) {
-    return;
+  // a dead pilot watches their wreck fall, strike the ground and burn a moment before it first opens
+  if (!module.respawnOpened && dead) {
+    const uint32_t now = cgi.client->unclampedTime;
+
+    if (Vec3_Length(ps->pmState.velocity) < CG_RESPAWN_REST_SPEED) {
+      if (!module.rested) {
+        module.rested = now ?: 1;
+      }
+    } else {
+      module.rested = 0;
+    }
+
+    const bool burned = module.rested && now - module.rested >= CG_RESPAWN_MENU_DELAY;
+    if (!burned && now - module.died < CG_RESPAWN_MENU_WAIT) {
+      return;
+    }
   }
 
   RespawnViewController *respawn = Cg_Respawn();
@@ -233,6 +258,54 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 }
 
 /**
+ * @brief ButtonDelegate for Fly, or Finish Flight. Flying, it asks the game to end the flight, and
+ * returns to it, where the game's answer shows if it refuses; a practice match the menu paused
+ * resumes first, or the paused server would drop the command. Not, it flies where, and in what, the
+ * respawn menu has chosen.
+ */
+static void Cg_Fly_didClick(Button *button) {
+
+  if (Cg_InFlight()) {
+    Cg_Practice_Resume();
+
+    cgi.Cbuf("finishFlight\n");
+
+    cgi.SetKeyDest(KEY_GAME);
+  } else {
+    $(Cg_Respawn(), fly);
+  }
+}
+
+/**
+ * @brief Titles the secondary menu's button for what it does: Finish Flight while the pilot flies, and
+ * Fly while they do not, which waits on their choosing where.
+ */
+static void Cg_UpdateFlyButton(void) {
+
+  if (!module.fly) {
+    return;
+  }
+
+  const bool flying = Cg_InFlight();
+
+  const char *title = flying ? "Finish Flight" : "Fly";
+  if (Str_Compare(module.fly->title->text ?: "", title)) {
+    $(module.fly->title, setText, title);
+  }
+
+  Control *control = (Control *) module.fly;
+
+  const bool enabled = flying || Cg_ChosenSpawnPlace() || !cgameState.numTeams;
+  const unsigned int state = enabled ? control->state & ~ControlStateDisabled : control->state | ControlStateDisabled;
+  if (state != control->state) {
+    control->state = state;
+
+    // only stateDidChange recomputes the style that carries the disabled appearance
+    $(control, stateDidChange);
+  }
+}
+
+/**
  * @brief Opens, updates and closes the respawn menu, on the main thread, as a menu must be.
  */
 static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
@@ -242,6 +315,8 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
   Cg_UpdateWind();
 
   Cg_UpdateRespawn();
+
+  Cg_UpdateFlyButton();
 }
 
 /**
@@ -403,21 +478,7 @@ static void Cg_MediaDidLoad_Aces(void) {
 }
 
 /**
- * @brief ButtonDelegate for Finish Flight: asks the game to end the flight, and returns to it, where
- * the game's answer shows if it refuses. A practice match the menu paused resumes first, or the
- * paused server would drop the command.
- */
-static void Cg_FinishFlight_didClick(Button *button) {
-
-  Cg_Practice_Resume();
-
-  cgi.Cbuf("finishFlight\n");
-
-  cgi.SetKeyDest(KEY_GAME);
-}
-
-/**
- * @brief Offers Finish Flight in the main menu, which a pilot lands and stops to use.
+ * @brief Offers Fly, or Finish Flight, in the main menu.
  */
 static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
 
@@ -425,8 +486,8 @@ static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
 
   module.mainMenu = mainMenu;
 
-  $(mainMenu, secondaryButton, "Finish Flight", &(const ButtonDelegate) {
-    .didClick = Cg_FinishFlight_didClick,
+  module.fly = $(mainMenu, secondaryButton, "Finish Flight", &(const ButtonDelegate) {
+    .didClick = Cg_Fly_didClick,
     .self = mainMenu
   });
 }
@@ -594,8 +655,9 @@ void Cg_Module_Init(void) {
  */
 void Cg_Module_Shutdown(void) {
 
-  // the main menu is already released, and let go of the respawn menu as it was
+  // the main menu is already released, with its Fly button, and let go of the respawn menu as it was
   module.mainMenu = NULL;
+  module.fly = NULL;
 
   module.respawn = release(module.respawn);
   module.respawnOpened = module.respawnShown = false;

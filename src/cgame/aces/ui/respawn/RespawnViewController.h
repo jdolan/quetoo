@@ -91,11 +91,6 @@ struct RespawnViewController {
   AircraftModelView *preview;
 
   /**
-   * @brief The Fly Button, which asks the server to respawn the pilot as soon as it may.
-   */
-  Button *spawn;
-
-  /**
    * @brief The `team` and `spawn` settings that the aircraft were last offered for, which offers them
    * anew as either changes, as the pilot chooses another place, which keeps its own aircraft.
    */
@@ -124,6 +119,15 @@ struct RespawnViewControllerInterface {
    * @memberof RespawnViewController
    */
   void (*update)(RespawnViewController *self);
+
+  /**
+   * @fn bool RespawnViewController::fly(RespawnViewController *self)
+   * @brief Asks the server to spawn the pilot where, and in what, they have chosen, as soon as their
+   * delay allows. The menu closes when they do.
+   * @param self The RespawnViewController.
+   * @return True if they asked: they have chosen where, and do not fly already.
+   */
+  bool (*fly)(RespawnViewController *self);
 };
 
 /**

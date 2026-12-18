@@ -1,7 +1,8 @@
 /*
  * The chart fills the main menu between its menus, but for a column at its right, in which the menu
  * stands, so that the menu hides none of the chart: the chart's padding is the column's width. The
- * pilot chooses where to spawn on the chart, and the menu then offers their aircraft.
+ * pilot chooses where to spawn on the chart, and the menu then offers their aircraft. The secondary
+ * menu's Fly flies it.
  */
 
 #respawnScreen {
@@ -22,9 +23,6 @@
 
 #respawn {
   alignment: top-center;
-}
-
-#respawn > StackView > .contentView {
   spacing: 12;
 }
 
@@ -36,14 +34,12 @@
 /* Until the pilot chooses where to spawn, the menu asks them to, and offers no aircraft */
 
 #respawn #place,
-#respawn .body,
-#respawn #spawn {
+#respawn .body {
   visibility: hidden;
 }
 
 #respawnScreen.picked #respawn #place,
-#respawnScreen.picked #respawn .body,
-#respawnScreen.picked #respawn #spawn {
+#respawnScreen.picked #respawn .body {
   visibility: visible;
 }
 

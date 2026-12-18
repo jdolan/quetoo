@@ -288,7 +288,7 @@ static void presentDialog(MainViewController *self, const Dialog *dialog) {
  * @fn void MainViewController::primaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate)
  * @memberof MainViewController
  */
-static void primaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate) {
+static Button *primaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate) {
 
   Button *button = $(alloc(Button), initWithTitle, title);
   assert(button);
@@ -300,13 +300,15 @@ static void primaryButton(MainViewController *self, const char *title, const But
 
   $((View *) self->mainView->primaryMenu, addSubview, (View *) button);
   release(button);
+
+  return button;
 }
 
 /**
- * @fn void MainViewController::secondaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate)
+ * @fn Button *MainViewController::secondaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate)
  * @memberof MainViewController
  */
-static void secondaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate) {
+static Button *secondaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate) {
 
   Button *button = $(alloc(Button), initWithTitle, title);
   assert(button);
@@ -315,6 +317,8 @@ static void secondaryButton(MainViewController *self, const char *title, const B
 
   $((View *) self->mainView->secondaryMenu, addSubview, (View *) button);
   release(button);
+
+  return button;
 }
 
 /**

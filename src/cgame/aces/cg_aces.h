@@ -696,6 +696,11 @@ void Cg_SpawnPlacesChanged(void);
 const CGameSpawnPlace *Cg_ChosenSpawnPlace(void);
 
 /**
+ * @return True if the pilot flies: is neither a spectator nor dead.
+ */
+bool Cg_InFlight(void);
+
+/**
  * @brief Chooses to spawn at the place, by the `spawn` setting; and to fly for its team, by the `team`
  * setting, if that names another, which the server honours as it would any change of team.
  */

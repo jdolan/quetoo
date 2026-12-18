@@ -495,10 +495,11 @@ static void reloadForTeam(RespawnViewController *self, const char *name) {
 }
 
 /**
+ * @fn bool Cg_InFlight(void)
  * @return True if the pilot flies, as they may open the menu from Teams, to choose their next
  * flight, which they cannot spawn into until this one ends.
  */
-static bool inFlight(void) {
+bool Cg_InFlight(void) {
 
   const PlayerState *ps = &cgi.client->frame.ps;
 
@@ -537,25 +538,6 @@ static void didSelectLivery(Select *select, Option *option) {
   $(this->preview, setAircraft, skin);
 }
 
-/**
- * @brief ButtonDelegate for Fly: the pilot spawns as soon as their delay allows, and the menu
- * closes when they do. It is shown only once they have chosen where.
- */
-static void didClickSpawn(Button *button) {
-
-  RespawnViewController *this = button->delegate.self;
-
-  if (!$(((ViewController *) this)->view, hasClassName, "picked") || inFlight()) {
-    return;
-  }
-
-  Cg_Practice_Resume();
-
-  cgi.Cbuf("respawn\n");
-
-  this->requested = true;
-}
-
 #pragma mark - ViewController
 
 /**
@@ -574,15 +556,11 @@ static void loadView(ViewController *self) {
     MakeOutlet("livery", &this->livery),
     MakeOutlet("fuel", &this->fuel),
     MakeOutlet("bombs", &this->bombs),
-    MakeOutlet("preview", &this->preview),
-    MakeOutlet("spawn", &this->spawn)
+    MakeOutlet("preview", &this->preview)
   );
 
   View *view = $$(View, viewWithResourceName, "ui/respawn/RespawnViewController.json", outlets);
   assert(view);
-
-  this->spawn->delegate.didClick = didClickSpawn;
-  this->spawn->delegate.self = self;
 
   this->aircraft->delegate.didSelectOption = didSelectAircraft;
   this->aircraft->delegate.self = self;
@@ -660,17 +638,7 @@ static void update(RespawnViewController *self) {
   }
 
   const int32_t seconds = cgi.client->frame.ps.stats[STAT_RESPAWN];
-  const bool flying = inFlight();
-
-  Control *spawn = (Control *) self->spawn;
-
-  const unsigned int state = flying ? spawn->state | ControlStateDisabled : spawn->state & ~ControlStateDisabled;
-  if (state != spawn->state) {
-    spawn->state = state;
-
-    // only stateDidChange recomputes the style that carries the disabled appearance
-    $(spawn, stateDidChange);
-  }
+  const bool flying = Cg_InFlight();
 
   const char *text;
   if (!picked) {
@@ -688,6 +656,25 @@ static void update(RespawnViewController *self) {
   }
 }
 
+/**
+ * @fn bool RespawnViewController::fly(RespawnViewController *self)
+ * @memberof RespawnViewController
+ */
+static bool fly(RespawnViewController *self) {
+
+  // outside team play, they spawn wherever the server puts them
+  if (!(Cg_ChosenSpawnPlace() || !cgameState.numTeams) || Cg_InFlight()) {
+    return false;
+  }
+
+  Cg_Practice_Resume();
+
+  cgi.Cbuf("respawn\n");
+
+  self->requested = true;
+  return true;
+}
+
 #pragma mark - Class lifecycle
 
 /**
@@ -697,6 +684,8 @@ static void initialize(Class *clazz) {
 
   ((ViewControllerInterface *) clazz->interface)->loadView = loadView;
   ((ViewControllerInterface *) clazz->interface)->viewWillAppear = viewWillAppear;
+
+  ((RespawnViewControllerInterface *) clazz->interface)->fly = fly;
 
   ((RespawnViewControllerInterface *) clazz->interface)->update = update;
 }

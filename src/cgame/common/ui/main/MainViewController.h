@@ -106,24 +106,26 @@ struct MainViewControllerInterface {
   void (*presentDialog)(MainViewController *self, const Dialog *dialog);
 
   /**
-   * @fn void MainViewController::primaryButton(const MainViewController *self, const char *title, const ButtonDelegate *delegate)
+   * @fn Button *MainViewController::primaryButton(const MainViewController *self, const char *title, const ButtonDelegate *delegate)
    * @brief Adds a Button to the primary menu.
    * @param self The MainViewController.
    * @param title The title text.
    * @param delegate The ButtonDelegate.
+   * @return The Button, which the menu retains.
    * @memberof MainViewController
    */
-  void (*primaryButton)(MainViewController *self, const char *title, const ButtonDelegate *delegate);
+  Button *(*primaryButton)(MainViewController *self, const char *title, const ButtonDelegate *delegate);
 
   /**
-   * @fn void MainViewController::secondaryButton(const MainViewController *self, const char *title, const ButtonDelegate *delegate)
+   * @fn Button *MainViewController::secondaryButton(const MainViewController *self, const char *title, const ButtonDelegate *delegate)
    * @brief Adds a Button to the secondary menu.
    * @param self The MainViewController.
    * @param title The title text.
    * @param delegate The ButtonDelegate.
+   * @return The Button, which the menu retains.
    * @memberof MainViewController
    */
-  void (*secondaryButton)(MainViewController *self, const char *title, const ButtonDelegate *delegate);
+  Button *(*secondaryButton)(MainViewController *self, const char *title, const ButtonDelegate *delegate);
 
   /**
    * @fn void MainViewController::showViewController(MainViewController *self, ViewController *viewController)

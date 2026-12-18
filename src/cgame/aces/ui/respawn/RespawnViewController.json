@@ -12,111 +12,92 @@
       "identifier": "sidebar",
       "subviews": [
         {
-          "class": "Panel",
+          "class": "StackView",
           "identifier": "respawn",
-          "classNames": [
-            "menu"
-          ],
-          "contentView": {
-            "subviews": [
-              {
-                "class": "Label",
-                "identifier": "place"
-              },
-              {
-                "class": "Label",
-                "identifier": "status"
-              },
-              {
-                "class": "StackView",
-                "classNames": [
-                  "body"
-                ],
-                "subviews": [
-                  {
-                    "class": "AircraftModelView",
-                    "identifier": "preview"
-                  },
-                  {
-                    "class": "StackView",
-                    "classNames": [
-                      "form"
-                    ],
-                    "subviews": [
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Aircraft"
-                          }
-                        },
-                        "control": {
-                          "class": "Select",
-                          "identifier": "aircraft"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Livery"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarSelect",
-                          "identifier": "livery",
-                          "var": "skin",
-                          "expectsStringValue": true
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Fuel"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarSelect",
-                          "identifier": "fuel",
-                          "var": "fuel",
-                          "expectsStringValue": true
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Bombs"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarSelect",
-                          "identifier": "bombs",
-                          "var": "bombs",
-                          "expectsStringValue": true
-                        }
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          },
-          "accessoryView": {
-            "style": {
-              "visibility": "visible"
+          "subviews": [
+            {
+              "class": "Label",
+              "identifier": "place"
             },
-            "subviews": [
-              {
-                "class": "Button",
-                "identifier": "spawn",
-                "title": {
-                  "text": "Fly"
+            {
+              "class": "Label",
+              "identifier": "status"
+            },
+            {
+              "class": "StackView",
+              "classNames": [
+                "body"
+              ],
+              "subviews": [
+                {
+                  "class": "AircraftModelView",
+                  "identifier": "preview"
+                },
+                {
+                  "class": "StackView",
+                  "classNames": [
+                    "form"
+                  ],
+                  "subviews": [
+                    {
+                      "class": "Input",
+                      "label": {
+                        "text": {
+                          "text": "Aircraft"
+                        }
+                      },
+                      "control": {
+                        "class": "Select",
+                        "identifier": "aircraft"
+                      }
+                    },
+                    {
+                      "class": "Input",
+                      "label": {
+                        "text": {
+                          "text": "Livery"
+                        }
+                      },
+                      "control": {
+                        "class": "CvarSelect",
+                        "identifier": "livery",
+                        "var": "skin",
+                        "expectsStringValue": true
+                      }
+                    },
+                    {
+                      "class": "Input",
+                      "label": {
+                        "text": {
+                          "text": "Fuel"
+                        }
+                      },
+                      "control": {
+                        "class": "CvarSelect",
+                        "identifier": "fuel",
+                        "var": "fuel",
+                        "expectsStringValue": true
+                      }
+                    },
+                    {
+                      "class": "Input",
+                      "label": {
+                        "text": {
+                          "text": "Bombs"
+                        }
+                      },
+                      "control": {
+                        "class": "CvarSelect",
+                        "identifier": "bombs",
+                        "var": "bombs",
+                        "expectsStringValue": true
+                      }
+                    }
+                  ]
                 }
-              }
-            ]
-          }
+              ]
+            }
+          ]
         }
       ]
     }
