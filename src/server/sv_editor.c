@@ -361,6 +361,25 @@ void Sv_LoadEditorMap(const Entity *mapListEntry) {
 }
 
 /**
+ * @return The entity at `number` as the editor left it, or `NULL` if there is none, or it was removed.
+ * One of the level's own that the game did not keep, as the aces game drops an aircraft spawn whose
+ * aerodrome is but an editor's placeholder, stands as it was loaded, and is saved so.
+ */
+static const Entity *Sv_EditorEntity(int32_t number) {
+
+  const GameEntity *ent = sv.entities[number].gent;
+  if (*sv.configStrings[CS_ENTITIES + number] && ent->def) {
+    return ent->def;
+  }
+
+  if (number < Cm_Bsp()->numEntities && !module.removed[number]) {
+    return Cm_Bsp()->entities[number];
+  }
+
+  return NULL;
+}
+
+/**
  * @brief Saves the editor's changes to the scenario, as the overlay that makes the map's entities
  * the level's as the editor left them. The scenario's entries that still apply keep their places and
  * their comments, and the map is untouched. See `Entity_WriteOverlay`.
@@ -379,17 +398,7 @@ static void Sv_SaveEditorScenario(void) {
   const Entity **edited = Mem_Malloc(sizeof(Entity *) * numEdited);
 
   for (int32_t i = 0; i < numEdited; i++) {
-
-    if (i < Cm_Bsp()->numEntities && module.removed[i]) {
-      continue;
-    }
-
-    const GameEntity *ent = sv.entities[i].gent;
-    if (*sv.configStrings[CS_ENTITIES + i] && ent->def) {
-      edited[i] = ent->def;
-    } else if (i < Cm_Bsp()->numEntities) {
-      edited[i] = Cm_Bsp()->entities[i]; // one the game did not keep, which stands as it was loaded
-    }
+    edited[i] = Sv_EditorEntity(i);
   }
 
   void *buffer = NULL;
@@ -478,19 +487,15 @@ void Sv_SaveEditorMap_f(void) {
   int32_t entityNum = 0;
   for (int32_t i = 0; i < sv_maxEntities->integer; i++) {
 
-    if (!sv.configStrings[CS_ENTITIES + i][0]) {
-      continue;
-    }
-
-    const GameEntity *ent = sv.entities[i].gent;
-    if (!ent->def) {
+    const Entity *def = Sv_EditorEntity(i);
+    if (!def) {
       continue;
     }
 
     Fs_Print(file, "// entity %d\n", entityNum++);
     Fs_Print(file, "{\n");
 
-    for (const Entity *e = ent->def; e; e = e->next) {
+    for (const Entity *e = def; e; e = e->next) {
       Fs_Write(file, "\"", 1, 1);
       Fs_Write(file, e->key, 1, strlen(e->key));
       Fs_Write(file, "\" \"", 3, 1);
@@ -499,7 +504,7 @@ void Sv_SaveEditorMap_f(void) {
     }
 
     const char *brushes = "";
-    for (const Entity *e = ent->def; e; e = e->next) {
+    for (const Entity *e = def; e; e = e->next) {
       if (e->brushes) {
         brushes = e->brushes;
         break;
