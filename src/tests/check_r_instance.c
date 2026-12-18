@@ -323,6 +323,99 @@ START_TEST(check_R_InstanceShadowHash) {
 } END_TEST
 
 /**
+ * @brief The view's rotation is its axes', wherever the view is: it is not the direction to a point a
+ * unit ahead of it, rounded to the floats about it.
+ */
+START_TEST(check_R_ViewMatrix) {
+
+  static RenderView view;
+  memset(&view, 0, sizeof(view));
+  Vec3_Vectors(MakeVec3(-12.3f, 31.7f, 23.9f), &view.forward, &view.right, &view.up);
+
+  const Mat4 near = R_ViewMatrix(&view);
+
+  view.origin = MakeVec3(-6500.31f, 40.77f, 1400.13f);
+  const Mat4 far = R_ViewMatrix(&view);
+
+  for (int32_t i = 0; i < 3; i++) {
+    for (int32_t j = 0; j < 3; j++) {
+      ck_assert_float_eq(near.m[i][j], far.m[i][j]);
+    }
+  }
+
+  // the view looks down its negative z, and carries its origin to its own
+  for (int32_t i = 0; i < 3; i++) {
+    ck_assert_float_eq_tol(-view.forward.xyz[i], far.m[i][2], 1e-6f);
+  }
+
+  const Vec3 origin = Mat4_Transform(far, view.origin);
+  ck_assert_float_eq_tol(0.f, Vec3_Length(origin), 1e-3f);
+} END_TEST
+
+/**
+ * @brief An aircraft flies 6 km from the world's origin, its eye placed in its cockpit as the aces
+ * client game places it, and a point of its cockpit half a metre ahead of the eye is taken to the view
+ * by the matrix that it is drawn with. Flown straight, the point holds still before the eye, though
+ * each frame's origins round differently; turned, it is where the model's and the view's own floats
+ * put it, to a hundredth of a millimetre. Concatenated in float, it moved by as much as a millimetre.
+ */
+START_TEST(check_R_ModelViewMatrix) {
+
+  const Vec3 eye = MakeVec3(.9f, 0.f, .81f);
+  const Vec3 point = Vec3_Add(eye, MakeVec3(.5f, .15f, -.1f));
+
+  for (int32_t turn = 0; turn < 2; turn++) {
+
+    Vec3 origin = MakeVec3(-6500.f, 40.f, 1400.f);
+    Vec3 angles = MakeVec3(-2.f, 30.f, turn ? 30.f : 0.f);
+    const Vec3 velocity = MakeVec3(47.6f, 27.5f, 1.f);
+
+    Vec3 previous = Vec3_Zero();
+
+    for (int32_t frame = 0; frame < 250; frame++) {
+
+      origin = Vec3_Fmaf(origin, .008f, velocity);
+      angles.y += turn ? 20.f * .008f : 0.f;
+
+      static RenderView view;
+      memset(&view, 0, sizeof(view));
+      Vec3_Vectors(angles, &view.forward, &view.right, &view.up);
+
+      view.origin = Vec3_Fmaf(origin, eye.x, view.forward);
+      view.origin = Vec3_Fmaf(view.origin, -eye.y, view.right);
+      view.origin = Vec3_Fmaf(view.origin, eye.z, view.up);
+
+      const Mat4 model = Mat4_FromRotationTranslationScale(angles, origin, 1.f);
+      const Vec3 p = Mat4_Transform(R_ModelViewMatrix(&view, model), point);
+
+      if (!turn) {
+        if (frame) {
+          ck_assert_float_eq_tol(0.f, Vec3_Distance(p, previous), 1e-5f);
+        }
+        previous = p;
+        continue;
+      }
+
+      // where the point is before the eye, in double, of the model's and the view's own floats
+      const Mat4 rotation = R_ViewMatrix(&view);
+      double exact[3] = { 0.0, 0.0, 0.0 };
+      for (int32_t i = 0; i < 3; i++) {
+        double world = model.m[3][i];
+        for (int32_t j = 0; j < 3; j++) {
+          world += (double) model.m[j][i] * point.xyz[j];
+        }
+        for (int32_t j = 0; j < 3; j++) {
+          exact[j] += (double) rotation.m[i][j] * (world - view.origin.xyz[i]);
+        }
+      }
+
+      const Vec3 error = MakeVec3((float) (p.x - exact[0]), (float) (p.y - exact[1]), (float) (p.z - exact[2]));
+      ck_assert_float_eq_tol(0.f, Vec3_Length(error), 1e-5f);
+    }
+  }
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -336,6 +429,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_R_InstanceMatrix);
   tcase_add_test(tcase, check_R_AddInstancedEntity);
   tcase_add_test(tcase, check_R_InstanceShadowHash);
+  tcase_add_test(tcase, check_R_ViewMatrix);
+  tcase_add_test(tcase, check_R_ModelViewMatrix);
 
   Suite *suite = suite_create("check_r_instance");
   suite_add_tcase(suite, tcase);

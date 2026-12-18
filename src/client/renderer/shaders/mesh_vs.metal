@@ -246,6 +246,7 @@ struct localsBlock
     float padding2;
     float4 color;
     uint4 activeDynamicLights[4];
+    float4x4 viewModel;
 };
 
 constant spvUnsafeArray<float, 8> _481 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
@@ -534,7 +535,6 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _191 [[
 {
     main0_out out = {};
     CommonVertex vertex0 = {};
-    float4x4 viewModel = _191.view * _839.model;
     float4 position = float4(mix(in.inPosition, in.inNextPosition, float3(_839.lerp)), 1.0);
     float4 normal = float4(mix(in.inNormal, in.inNextNormal, float3(_839.lerp)), 0.0);
     float4 tangent = float4(mix(in.inTangent, in.inNextTangent, float3(_839.lerp)), 0.0);
@@ -558,10 +558,10 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _191 [[
     bitangent.z = param_3.z;
     vertex0.modelPosition = float3((_839.model * position).xyz);
     vertex0.modelNormal = fast::normalize(float3((_839.model * normal).xyz));
-    vertex0.position = float3((viewModel * position).xyz);
-    vertex0.normal = fast::normalize(float3((viewModel * normal).xyz));
-    vertex0.tangent = fast::normalize(float3((viewModel * tangent).xyz));
-    vertex0.bitangent = fast::normalize(float3((viewModel * bitangent).xyz));
+    vertex0.position = float3((_839.viewModel * position).xyz);
+    vertex0.normal = fast::normalize(float3((_839.viewModel * normal).xyz));
+    vertex0.tangent = fast::normalize(float3((_839.viewModel * tangent).xyz));
+    vertex0.bitangent = fast::normalize(float3((_839.viewModel * bitangent).xyz));
     vertex0.diffusemap = in.inDiffusemap;
     float3 param_4 = float3((_839.model * position).xyz);
     vertex0.voxel = voxelUvw(param_4, _191);
@@ -569,14 +569,14 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _191 [[
     float3 param_5 = in.inPosition;
     float3 param_6 = position.xyz;
     float3 param_7 = normal.xyz;
-    float4x4 param_8 = viewModel;
+    float4x4 param_8 = _839.viewModel;
     CommonVertex param_9 = vertex0;
     stageVertex(param_5, param_6, param_7, param_8, param_9, material, _191);
     vertex0 = param_9;
     CommonVertex param_10 = vertex0;
     vertexLighting(param_10, material, _191, _557, _574, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr, _801, _832, _839);
     vertex0 = param_10;
-    float4x4 _1084 = _191.projection3D * viewModel;
+    float4x4 _1084 = _191.projection3D * _839.viewModel;
     float4 _1086 = _1084 * position;
     out.gl_Position = _1086;
     out.vertex0_modelPosition = vertex0.modelPosition;

@@ -106,6 +106,52 @@ SDL_GPUSampleCount R_SampleCount(void) {
 }
 
 /**
+ * @brief The view's matrix: its rotation from its axes alone, and its translation by that rotation of
+ * its origin, summed in double.
+ * @details `Mat4_LookAt` of the origin and the point a unit ahead of it rounds that point to the
+ * floats about the origin, half a millimetre apart 6 km from the world's origin, which turned the
+ * view by as much as a quarter of a milliradian, and by a different amount each frame as it turned.
+ */
+Mat4 R_ViewMatrix(const RenderView *view) {
+
+  Mat4 m = Mat4_LookAt(Vec3_Zero(), view->forward, view->up);
+
+  for (int32_t i = 0; i < 3; i++) {
+    m.m[3][i] = (float) -((double) m.m[0][i] * view->origin.x +
+                          (double) m.m[1][i] * view->origin.y +
+                          (double) m.m[2][i] * view->origin.z);
+  }
+
+  return m;
+}
+
+/**
+ * @brief The matrix that takes a model to the view: the view's matrix and the model's, concatenated,
+ * with the translation taken from the model's offset from the view's origin, in double.
+ * @details Concatenated in float, as the shaders do, each translation is as large as the origins are
+ * far from the world's, and the two all but cancel: what is left, a model's place before the eye,
+ * carries the rounding of thousands of metres, a millimetre or so 6 km out, and differently each
+ * frame as the two move. A cockpit, a hand's breadth from the eye and flown with it, shook by as much
+ * as a pixel. The offset of one float from another is exact in double, and the cockpit holds still.
+ */
+Mat4 R_ModelViewMatrix(const RenderView *view, const Mat4 model) {
+
+  const Mat4 v = R_ViewMatrix(view);
+
+  Mat4 m = Mat4_Concat(v, model);
+
+  for (int32_t i = 0; i < 3; i++) {
+    double t = 0.0;
+    for (int32_t j = 0; j < 3; j++) {
+      t += (double) v.m[j][i] * ((double) model.m[3][j] - (double) view->origin.xyz[j]);
+    }
+    m.m[3][i] = (float) t;
+  }
+
+  return m;
+}
+
+/**
  * @return @p view's clip plane in the space of @p viewMatrix, as a plane whose front is kept.
  * @remarks Derived through the view matrix rather than from the view's own basis vectors, which
  * do not all agree with the axes `Mat4_LookAt` derives for it. The matrix is rigid, so the normal
@@ -184,7 +230,7 @@ void R_UpdateUniforms(const RenderView *view) {
       0.f, 0.f, .5f, 1.f
     });
 
-    out->view = Mat4_LookAt(view->origin, Vec3_Add(view->origin, view->forward), view->up);
+    out->view = R_ViewMatrix(view);
 
     Mat4 projection = Mat4_FromFrustum(xmin, xmax, ymin, ymax, nearDistance, MAX_WORLD_DIST);
 

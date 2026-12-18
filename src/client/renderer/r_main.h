@@ -77,6 +77,8 @@ void R_DrawMainView(RenderView *view);
 void R_DrawPlayerModelView(RenderView *view);
 void R_EndFrame(void);
 void R_UpdateUniforms(const RenderView *view);
+Mat4 R_ViewMatrix(const RenderView *view);
+Mat4 R_ModelViewMatrix(const RenderView *view, const Mat4 model);
 
 /**
  * @brief Renderer driver information.

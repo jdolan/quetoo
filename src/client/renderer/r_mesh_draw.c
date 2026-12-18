@@ -138,6 +138,22 @@ static_assert(offsetof(RenderMeshInstancedLocals, fade) == 160 && sizeof(RenderM
               "RenderMeshInstancedLocals must match localsBlock in mesh_vs.glsl");
 
 /**
+ * @brief Per-entity mesh vertex uniforms of an entity drawn once.
+ */
+typedef struct {
+  RenderMeshLocals locals;
+
+  /**
+   * @brief The model's transform to the view, which the CPU concatenates more finely than the GPU.
+   * @see R_ModelViewMatrix
+   */
+  Mat4 viewModel;
+} RenderMeshEntityLocals;
+
+static_assert(offsetof(RenderMeshEntityLocals, viewModel) == 160 && sizeof(RenderMeshEntityLocals) == 224,
+              "RenderMeshEntityLocals must match localsBlock in mesh_vs.glsl");
+
+/**
  * @brief Per-entity fragment locals.
  */
 typedef struct {
@@ -366,7 +382,7 @@ static void R_DrawMeshEntityMaterialStages(const RenderView *view, const RenderE
 /**
  * @brief Binds per-face mesh uniforms and vertex buffers.
  */
-static void R_BindMeshEntityFace(const RenderEntity *e, const RenderMeshModel *mesh, const RenderMeshFace *face, RenderPass *pass) {
+static void R_BindMeshEntityFace(const RenderView *view, const RenderEntity *e, const RenderMeshModel *mesh, const RenderMeshFace *face, RenderPass *pass) {
 
   RenderMeshLocals locals = {
     .model = e->matrix,
@@ -398,7 +414,11 @@ static void R_BindMeshEntityFace(const RenderEntity *e, const RenderMeshModel *m
     };
     $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &instancedLocals, sizeof(instancedLocals));
   } else {
-    $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &locals, sizeof(locals));
+    const RenderMeshEntityLocals entityLocals = {
+      .locals = locals,
+      .viewModel = R_ModelViewMatrix(view, e->matrix),
+    };
+    $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &entityLocals, sizeof(entityLocals));
   }
 
   const uint32_t stride = sizeof(RenderMeshVertex);
@@ -443,7 +463,7 @@ static void R_DrawMeshEntityFace(const RenderView *view,
   $(pass->commands, pushVertexUniformData, MESH_UNIFORMS_MATERIAL, &materialUniforms.material, sizeof(materialUniforms.material));
   $(pass->commands, pushFragmentUniformData, MESH_UNIFORMS_MATERIAL, &materialUniforms, sizeof(materialUniforms));
 
-  R_BindMeshEntityFace(e, mesh, face, pass);
+  R_BindMeshEntityFace(view, e, mesh, face, pass);
 
   if (!(material->def->surface & SURF_MATERIAL)) {
 
@@ -482,7 +502,7 @@ static void R_DrawMeshEntityFaceMaterialStages(const RenderView *view,
     .sampler = module.repeatSampler->sampler,
   }, 1);
 
-  R_BindMeshEntityFace(e, mesh, face, pass);
+  R_BindMeshEntityFace(view, e, mesh, face, pass);
 
   R_DrawMeshEntityMaterialStages(view, e, face, pass);
 }

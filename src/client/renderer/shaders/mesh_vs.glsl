@@ -33,6 +33,11 @@
  * precedes the entity's, which is the model's own transform alone, and a placement beyond the
  * entity's fade distance is collapsed away; the dissolve toward it is passed to the fragment
  * stage, by placement, where an ordinary entity's is a uniform.
+ *
+ * An ordinary entity is given its transform to the view as well, which the CPU concatenates from
+ * the model's offset from the eye (see R_ModelViewMatrix). Concatenated here, in float, view and
+ * model each carry a translation as large as the eye is far from the world's origin, which all but
+ * cancel, and leave the rounding of thousands of metres in what is a hand's breadth from the eye.
  */
 
 #include "uniforms.glsl"
@@ -61,7 +66,8 @@ layout (location = 8) in vec3 inNextBitangent;
 
 /**
  * @brief Declares the per-entity mesh locals block.
- * @remarks Uses scalar padding to stay std140-compatible with RenderMeshLocals.
+ * @remarks Uses scalar padding to stay std140-compatible with RenderMeshEntityLocals, and with
+ * RenderMeshInstancedLocals when INSTANCED.
  */
 layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock {
 #ifdef INSTANCED
@@ -75,6 +81,8 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock
   uvec4 activeDynamicLights[MAX_DYNAMIC_LIGHTS / 128];
 #ifdef INSTANCED
   vec4 fade;
+#else
+  mat4 viewModel;
 #endif
 };
 
@@ -102,9 +110,8 @@ void main(void) {
   }
 
   const mat4 model = instanceMatrix() * entityModel;
+  const mat4 viewModel = view * model;
 #endif
-
-  mat4 viewModel = view * model;
 
   vec4 position = vec4(mix(inPosition, inNextPosition, lerp), 1.0);
   vec4 normal = vec4(mix(inNormal, inNextNormal, lerp), 0.0);
