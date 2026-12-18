@@ -340,7 +340,7 @@ bombed from France that year; the Ansaldo SVA.5 is not, as it flew on the Italia
 ## Map authoring
 
 A map is built from a heightmap and a terrain map, which are painted sources, and a map of hand-placed
-entities. [quetoo-data](https://github.com/jdolan/quetoo-data)'s `src/aces/maps/Makefile` runs the
+entities. [aces-data](https://github.com/jdolan/aces-data)'s `src/aces/maps/Makefile` runs the
 pipeline; read its comments for the numbers. Run `make` there to write the map and its ground
 texture, and `make bsp` to compile it with `quemap`. `make heightmap` and `make terrain` make the two
 painted sources again.
@@ -370,7 +370,7 @@ says.
 
 ## Aircraft authoring
 
-An aircraft is a directory in quetoo-data, `target/aces/models/aircraft/<aircraft>/`, built by the
+An aircraft is a directory in aces-data, `target/aces/models/aircraft/<aircraft>/`, built by the
 scripts in `scripts/aces`:
 
 - **Converters** turn a source model into Quetoo's OBJ convention: `ac2obj.py` (FlightGear AC3D),
@@ -391,7 +391,7 @@ scripts in `scripts/aces`:
 
 ### The aircraft's files
 
-The aircraft themselves are data, in quetoo-data's `target/aces`, read by `bg_aircraft.c` on both
+The aircraft themselves are data, in aces-data's `target/aces`, read by `bg_aircraft.c` on both
 the server and the client:
 
 | File | Holds |

@@ -31,7 +31,7 @@
 
 /**
  * @brief The windsock that stands at an aerodrome's edge, a `misc_windsock`: FlightGear's airport
- * windsock, as quetoo-data's `scripts/aces/windsock.py` converts it into models/mapobjects/windsock/.
+ * windsock, as aces-data's `scripts/aces/windsock.py` converts it into models/mapobjects/windsock/.
  * Its parts are in its own coordinates: the origin is the foot of its pole, on the ground, z is up,
  * and its sock streams along x, straight out. The frame that holds the sock's mouth turns about the
  * pole to stream it downwind. The sock is six segments, from the mouth, which the frame holds open, to

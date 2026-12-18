@@ -90,7 +90,7 @@ check_aces_CFLAGS = \
 	-ffp-contract=off \
 	-fms-extensions \
 	-Wno-microsoft-anon-tag \
-	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../quetoo-data/target/aces"' \
+	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../aces-data/target/aces"' \
 	$(TESTS_CFLAGS)
 check_aces_LDADD = \
 	$(TESTS_LIBS) \
@@ -193,7 +193,7 @@ check_g_aces_CFLAGS = \
 	-ffp-contract=off \
 	-fms-extensions \
 	-Wno-microsoft-anon-tag \
-	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../quetoo-data/target/aces"' \
+	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../aces-data/target/aces"' \
 	$(TESTS_CFLAGS)
 check_g_aces_LDADD = \
 	$(TESTS_LIBS) \

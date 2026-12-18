@@ -84,6 +84,7 @@ fix belongs in one of them, make it there rather than working around it here, an
 | `../SDL` | jdolan/SDL at the `ObjectivelyGPU` tag: SDL 3.4.20 plus the SDL_gpu query API. `Quetoo.xcworkspace` builds `SDL3.framework` from it, and the Xcode build fails without it | An SDL_gpu call misbehaves, or the tag moves. See [SDL3 is a fork](#sdl3-is-a-fork) and #1093 |
 | `../ObjectivelyMVC` | The UI toolkit: Views, ViewControllers, the Selector / Style / Stylesheet system, `.json` layouts | Anything under `src/cgame/common/ui/` or `src/client/ui/` misbehaves. Read its `README.md` before touching a View |
 | `../quetoo-data` | Game content: maps, textures, models, sounds, materials, HUD and UI icons | A `.mat` keyword, a model, a skin or an icon is involved |
+| `../aces-data` | The aces game module's content: its maps and terrain, aircraft, liveries, scenery, missions, and the scripts that make them | Anything under `target/aces/`, or an aces asset, map or aircraft. Read its `AGENTS.md` |
 | `../quetoo-www` | The website and server browser | Server listing or web-facing behaviour |
 | `../quetoo-stats` | Stats collection | Player or match statistics |
 
@@ -94,8 +95,10 @@ from the sibling checkout. Editing `../ObjectivelyMVC` changes nothing until it 
 installed. **A stale installed header is invisible and produces confusing errors**, so when a
 sibling's API does not match what you read in its source, suspect the installed copy first.
 
-`/usr/local/share/quetoo` is normally a symlink to `../quetoo-data/target`, so content edits take
-effect without installing.
+`/usr/local/share/quetoo` normally holds one symlink per game directory: `default`, `ctf` and the
+others to `../quetoo-data/target/<game>`, and `aces` to `../aces-data/target/aces`, so content edits
+take effect without installing. aces still falls back on `quetoo-data`'s `target/default/` for
+anything `aces-data` lacks, silently.
 
 ### SDL3 is a fork
 
@@ -126,7 +129,7 @@ Exactly one `libSDL3` MUST appear, from `/usr/local/lib`.
 game module, with `target/default/` as the shared base every module falls back to. Engine chrome
 that renders before a game module loads — backgrounds, fonts, conback, loading, the progress bar,
 menu sounds — lives in **this** repo instead. In-game content, including HUD and UI icons under
-`pics/`, lives in `quetoo-data`.
+`pics/`, lives in `quetoo-data`. `aces-data` is laid out the same way, for the `aces` directory alone.
 
 An entity is defined in four places across three repos, and drift runs both ways, including back
 from TrenchBroom. Check all of them before concluding a definition is wrong.

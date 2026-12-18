@@ -894,7 +894,7 @@ int32_t main(int32_t argc, char **argv) {
 
   const char *data = getenv("ACES_DATA") ?: ACES_DATA_DEFAULT;
   if (!Test_LoadAircraft(data)) {
-    fprintf(stderr, "check_g_aces: the aircraft in %s did not all load: set ACES_DATA to quetoo-data's target/aces\n", data);
+    fprintf(stderr, "check_g_aces: the aircraft in %s did not all load: set ACES_DATA to aces-data's target/aces\n", data);
     return 1;
   }
 

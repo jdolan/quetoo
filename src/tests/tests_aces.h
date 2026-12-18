@@ -115,7 +115,7 @@ void Test_Ground(Test_Flight *t, int32_t index, float speed);
 float Test_NetSpin(const PMoveAircraft *a);
 
 /**
- * @brief Loads the roster from `data`, quetoo-data's `target/aces`, through the filesystem, as the
+ * @brief Loads the roster from `data`, aces-data's `target/aces`, through the filesystem, as the
  * game does from its search paths.
  * @return True if every aircraft there loaded.
  */

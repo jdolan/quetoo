@@ -47,7 +47,7 @@ cd src/tools
 .venv/bin/python3 -m unittest discover -p 'test_*.py'
 ```
 
-The tests of the aces aircraft read quetoo-data's `target/aces` where it lies beside this repository, and skip
+The tests of the aces aircraft read aces-data's `target/aces` where it lies beside this repository, and skip
 what they cannot find there.
 
 ## Tool scripts
@@ -577,7 +577,7 @@ Makes what `misc_grass` grows grass from. `pack` makes a model, a material and a
 three texture sets of Nobiax's Grass Pack #01 (CC0, opengameart.org/content/grass-pack-01).
 
 ```sh
-grassfu pack grass-pack-01/ quetoo-data/target/aces/models/mapobjects/grass
+grassfu pack grass-pack-01/ aces-data/target/aces/models/mapobjects/grass
 ```
 
 - A model is two quads crossed at right angles, `--height` metres tall and as wide (default 0.4), with
@@ -704,7 +704,7 @@ external camera's starting angles in degrees. `--screenshot PATH` renders one fr
 hidden window, saves it and exits.
 
 The aircraft are the game's roster: every `models/aircraft/<name>/aircraft.json` in the data roots
-(`-p`, by default quetoo-data's `target/aces` and `target/default`), sorted by name. Propellers,
+(`-p`, by default aces-data's `target/aces` and quetoo-data's `target/default`), sorted by name. Propellers,
 guns and hit boxes come from each aircraft's own `aircraft.json`; its airframe, pilot, propeller
 models, `model.cfg` and parts from its model's directory, which is its own unless its `model` names
 another's (the D.VIIF, `fokker-d7f`, is drawn as `fokker-d7`). The guns' convergence is
@@ -722,7 +722,7 @@ client game turns them. `K`/`I` work the elevator (stick aft and forward), `L`/`
 in `pilot.obj` first, then those in `crew.obj`, boxed in red and marked at its middle (the pilot's is
 not drawn in the cockpit view, as in the game). The nudge keys, `0` and `Ctrl+S` then work on that figure
 instead of the eye, and the view updates live. Saving moves the figure's vertices in `pilot.obj` or
-`crew.obj` and the matching seat of the `CREW` table in quetoo-data's `scripts/aces/pilots.py` by the same
+`crew.obj` and the matching seat of the `CREW` table in aces-data's `scripts/aces/pilots.py` by the same
 shift, found by matching the figures to the seats, so that a later run of `pilots.py` keeps it. If the table
 cannot be read or does not fit the figures, nothing of the crew is written.
 

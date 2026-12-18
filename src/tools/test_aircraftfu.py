@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 import aircraftfu
-from aircraftfu import (DATA, DRIVERS, Aircraft, eye_origin, gl_matrix, glob_match, gun_convergence, gun_direction,
+from aircraftfu import (ACES_DATA, QUETOO_DATA, DRIVERS, Aircraft, eye_origin, gl_matrix, glob_match, gun_convergence, gun_direction,
                         gun_target, internal_faces, is_internal_face, parse_aircraft, parse_deflections, parse_parts,
                         part_degrees, part_pose, plain_json, read_aircraft, read_json, read_parts, read_roster,
                         select_aircraft, set_eye_origin, visible_faces)
@@ -51,12 +51,12 @@ AIRCRAFT = '''{
 
 
 def roster_roots():
-  return [DATA / "aces", DATA / "default"]
+  return [ACES_DATA / "aces", QUETOO_DATA / "default"]
 
 
 def real_roster(test):
-  if not list((DATA / "aces" / "models" / "aircraft").glob("*/aircraft.json")):
-    test.skipTest("quetoo-data is not beside this repository")
+  if not list((ACES_DATA / "aces" / "models" / "aircraft").glob("*/aircraft.json")):
+    test.skipTest("aces-data is not beside this repository")
   return read_roster(roster_roots())
 
 
@@ -140,8 +140,8 @@ class RosterTest(unittest.TestCase):
         self.assertTrue(a.hit_boxes)
         # its model's directory holds its airframe, as the viewer draws it
         # (CI fetches the aircraft's JSON alone, without their models)
-        if any(DATA.glob("aces/models/aircraft/*/*.obj")):
-          self.assertTrue((DATA / "aces" / "models" / "aircraft" / a.model / f"{a.model}.obj").is_file())
+        if any(ACES_DATA.glob("aces/models/aircraft/*/*.obj")):
+          self.assertTrue((ACES_DATA / "aces" / "models" / "aircraft" / a.model / f"{a.model}.obj").is_file())
     models = {a.name: a.model for a in roster}
     if "fokker-d7f" in models:
       self.assertEqual(models["fokker-d7f"], "fokker-d7")
@@ -224,9 +224,9 @@ class ConfigTest(unittest.TestCase):
     self.assertEqual(set_eye_origin(text, (4, 5, 6)), text.replace('"1 2 3"', '"4 5 6"'))
 
   def test_real_configs_round_trip_on_copies(self):
-    configs = list((aircraftfu.DATA / "aces" / "models" / "aircraft").glob("*/model.cfg"))
+    configs = list((aircraftfu.ACES_DATA / "aces" / "models" / "aircraft").glob("*/model.cfg"))
     if not configs:
-      self.skipTest("quetoo-data is not beside this repository")
+      self.skipTest("aces-data is not beside this repository")
     with tempfile.TemporaryDirectory() as tmp:
       for config in configs:
         copy = Path(tmp) / f"{config.parent.name}.cfg"
@@ -371,9 +371,9 @@ class PartsTest(unittest.TestCase):
 
   def test_real_parts(self):
     # the data's, where this is run beside it: every model's parts read, and their models are there
-    found = [p for p in (DATA / "aces" / "models" / "aircraft").glob("*/aircraft.json") if (p.parent / f"{p.parent.name}.obj").is_file()]
+    found = [p for p in (ACES_DATA / "aces" / "models" / "aircraft").glob("*/aircraft.json") if (p.parent / f"{p.parent.name}.obj").is_file()]
     if not found:
-      self.skipTest("quetoo-data is not beside this repository")
+      self.skipTest("aces-data is not beside this repository")
     for path in found:
       with self.subTest(path=path.parent.name):
         parts = read_parts(path)

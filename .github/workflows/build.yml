@@ -148,19 +148,19 @@ jobs:
         make -j$(nproc)
 
     # check_aces flies the aces aircraft, which are data: their aircraft.json, engines and guns, from
-    # quetoo-data's branch of the same name, or main, beside quetoo. Their models are not fetched.
+    # aces-data's branch of the same name, or main, beside quetoo. Their models are not fetched.
     - name: Fetch the aces aircraft
       env:
         HEAD_REF: ${{ github.head_ref }}
         REF_NAME: ${{ github.ref_name }}
       run: |
         ref="${HEAD_REF:-$REF_NAME}"
-        url=https://github.com/jdolan/quetoo-data.git
+        url=https://github.com/jdolan/aces-data.git
         git ls-remote --exit-code --heads "$url" "$ref" > /dev/null || ref=main
-        git clone --depth 1 --branch "$ref" --filter=blob:none --no-checkout "$url" quetoo-data
-        git -C quetoo-data sparse-checkout set --no-cone \
+        git clone --depth 1 --branch "$ref" --filter=blob:none --no-checkout "$url" aces-data
+        git -C aces-data sparse-checkout set --no-cone \
           '/target/aces/models/aircraft/*/aircraft.json' '/target/aces/engines/' '/target/aces/guns/'
-        git -C quetoo-data checkout "$ref"
+        git -C aces-data checkout "$ref"
 
     # make check runs the tools' tests with the Python that src/tools/.venv holds, if it holds the dependencies
     - name: Install the Python tools' test dependencies

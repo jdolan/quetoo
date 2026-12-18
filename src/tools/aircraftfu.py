@@ -7,7 +7,7 @@ drawn with its pilot and its propellers, which its `aircraft.json` places, as `C
 places them, from its model's directory: its own, or the one its `model` names. The eye, the guns'
 muzzles and the lines along which the guns converge may be shown, and the eye nudged and saved back
 into the model's `model.cfg`. N selects each crew figure in turn, which the same keys then nudge instead of the
-eye, and Ctrl+S saves into `pilot.obj`, `crew.obj` and the `CREW` table of quetoo-data's `scripts/aces/pilots.py`.
+eye, and Ctrl+S saves into `pilot.obj`, `crew.obj` and the `CREW` table of aces-data's `scripts/aces/pilots.py`.
 Propellers are drawn at rest.
 
 Its control surfaces are the `parts` of its model's `aircraft.json`, turned about their hinges as
@@ -29,7 +29,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DATA = REPO.parent / "quetoo-data" / "target"
+# The aces content, in aces-data beside this repository, over Quetoo's, which aces falls back on.
+ACES_DATA = REPO.parent / "aces-data" / "target"
+QUETOO_DATA = REPO.parent / "quetoo-data" / "target"
 
 # The header that defines the flight model's constants, which the viewer follows.
 FLIGHT_CONSTANTS = REPO / "src" / "game" / "aces" / "g_aces_flight.h"
@@ -557,7 +559,7 @@ def gl_matrix(pose):
 DEFLECTION_STEP = 0.25
 
 
-# Crew figures. quetoo-data's scripts/aces/pilots.py seats the same ww1_pilot_old mesh at each crew position of
+# Crew figures. aces-data's scripts/aces/pilots.py seats the same ww1_pilot_old mesh at each crew position of
 # its CREW table, in FlightGear's model frame (x aft, y right, z up, in metres), and writes the figures seat by
 # seat, as blocks of the vertices: the one in the seat the cockpit is seen from in pilot.obj, and the rest, in
 # seat order, in crew.obj. A figure is nudged by translating its block, in the game's axes (x forward, y left,
@@ -814,7 +816,7 @@ class AircraftView:
     return any(f.shift != (0.0, 0.0, 0.0) for f in self.figures)
 
   def pilots_path(self):
-    """quetoo-data's scripts/aces/pilots.py: the model's directory is quetoo-data/target/<game>/models/aircraft/<name>."""
+    """aces-data's scripts/aces/pilots.py: the model's directory is aces-data/target/aces/models/aircraft/<name>."""
     return self.directory.parents[4] / "scripts" / "aces" / "pilots.py"
 
   def save_crew(self):
@@ -966,7 +968,7 @@ def main():
   parser.add_argument("aircraft", nargs="*", help="aircraft names or globs (default: all)")
   args = parser.parse_args()
 
-  roots = [Path(p).expanduser().resolve() for p in args.path] or [DATA / "aces", DATA / "default"]
+  roots = [Path(p).expanduser().resolve() for p in args.path] or [ACES_DATA / "aces", QUETOO_DATA / "default"]
   try:
     roster = read_roster(roots)
     convergence = gun_convergence()

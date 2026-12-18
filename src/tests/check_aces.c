@@ -25,7 +25,7 @@ Quetoo quetoo;
 
 /**
  * @file
- * @brief The aces tests: each aircraft in the roster, loaded from quetoo-data's `target/aces` as the
+ * @brief The aces tests: each aircraft in the roster, loaded from aces-data's `target/aces` as the
  * game loads it, is flown by the movement the game flies it with, and drawn with the parts that the
  * client game draws on it. tests_aces.c is the harness that flies them, and each subject's tests
  * are in its own check_aces_<subject>.c.
@@ -40,7 +40,7 @@ int32_t main(int32_t argc, char **argv) {
 
   const char *data = getenv("ACES_DATA") ?: ACES_DATA_DEFAULT;
   if (!Test_LoadAircraft(data)) {
-    fprintf(stderr, "check_aces: the aircraft in %s did not all load: set ACES_DATA to quetoo-data's target/aces\n", data);
+    fprintf(stderr, "check_aces: the aircraft in %s did not all load: set ACES_DATA to aces-data's target/aces\n", data);
     return 1;
   }
 
