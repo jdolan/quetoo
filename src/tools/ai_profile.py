@@ -25,6 +25,7 @@ Usage:
     ai_profile.py strafe <log> [--client N]
     ai_profile.py linktimes <log> [<log> ...] [--min 3] [--count 20]   (logs of one graph build)
     ai_profile.py kills <log> [--module default]
+    ai_profile.py heights <log> [<log> ...] [--module aces] [--edge 8112] [--minutes N]   (a flight game's heights, fights and deaths)
     ai_profile.py hooks <log> [<log> ...]   (grapple hook use, per game minute)
     ai_profile.py suite <out> [--seconds 40] [--bot NAME ...] [--maps M,M ...] [--jobs 7] [--graph]
                         [--tree DIR] [+set ...]
@@ -792,6 +793,125 @@ def cmd_kills(args):
         print(f'  {kind:<8} {mod:<24} {victim:<7} {len(ranges):>5} {median(ranges):>12}')
 
 
+#: The heights above the ground, in units, that `heights` counts the share of samples between.
+HEIGHT_BANDS = (150, 500, 1000, 2000)
+
+#: The minutes since a bot's flight began that `heights` counts its samples by.
+FLIGHT_MINUTES = (1, 2, 4, 8)
+
+#: The distance, in units, within which an enemy engages a bot, for `heights`.
+ENGAGED_RANGE = 600
+
+#: The height above the ground, in units, above which a client is in the air, and a death without a
+#: weapon was in the air rather than on the ground.
+AIRBORNE_HEIGHT = 5
+AIRBORNE_DEATH = 30
+
+#: The time in milliseconds and the distance in units within which two deaths in the air are a collision.
+COLLISION_MILLIS = 100
+COLLISION_DISTANCE = 100
+
+#: The time in milliseconds before a death at which `heights` takes the height where the fight was.
+BEFORE_DEATH_MILLIS = 5000
+
+
+def height_row(name, heights):
+    """A row of the count, percentiles and shares in HEIGHT_BANDS of the heights."""
+    if not heights:
+        return f'  {name:<24} {0:>6}'
+    ordered = sorted(heights)
+
+    def at(share):
+        return ordered[min(len(ordered) - 1, int(share * len(ordered)))]
+
+    edges = (0,) + HEIGHT_BANDS + (math.inf,)
+    shares = [sum(1 for h in heights if lo <= h < hi) / len(heights) for lo, hi in zip(edges, edges[1:])]
+    return (f'  {name:<24} {len(heights):>6} ' + ''.join(f'{at(p):>6}' for p in (.1, .25, .5, .75, .9)) +
+            ''.join(f'{s:>8.0%}' for s in shares))
+
+
+def death_cause(kill, names, kills, edge):
+    """Why a bot died: the means of death, or for a death without a weapon, a collision with another
+    aircraft that died with it, a strike on the edge of the map, a strike on something in the air, or a
+    crash into the ground, after an enemy's hits if one is credited with it."""
+    mod = names.get(int(kill['mod']) & ~MOD_FRIENDLY_FIRE, kill['mod'])
+    if mod != 'MOD_FALLING':
+        return mod
+    pos = kill.pos()
+    if any(k is not kill and abs(k.time - kill.time) <= COLLISION_MILLIS and k['mod'] == kill['mod'] and
+           math.dist(k.pos(), pos) < COLLISION_DISTANCE for k in kills):
+        return 'collided'
+    if edge and max(abs(pos[0]), abs(pos[1])) > edge - COLLISION_DISTANCE:
+        return 'struck the edge'
+    if int(kill.get('height', 0)) > AIRBORNE_DEATH:
+        return 'struck, in the air'
+    return 'crashed, shot up' if kill['attacker'] not in ('-1', str(kill.client)) else 'crashed, unharmed'
+
+
+def cmd_heights(args):
+    """For a flight game, where the bots fly and fight and how they die, over one or more logs: the
+    height above the ground of the bots in the air, in all, by the minutes since each flight began, and
+    while an enemy, or in a game without teams anyone, is within ENGAGED_RANGE; their altitude; and their
+    deaths by cause, with the height of each, and where each was BEFORE_DEATH_MILLIS before, which for a
+    crash is where it was hit."""
+    names = means_of_death(args.module)
+    minutes = 0.0
+    heights, altitudes, engaged = [], [], []
+    flights = collections.defaultdict(list)
+    deaths = collections.defaultdict(list)
+    for log in args.logs:
+        events = read_log(log)
+        if args.minutes:
+            events = [e for e in events if e.time <= args.minutes * 60000]
+        minutes += game_seconds(events) / 60.0
+        kills = [e for e in events if e.kind == 'KILL']
+        began, recent = {}, collections.defaultdict(list)
+        seconds = collections.defaultdict(dict)
+        samples = []
+        for e in events:
+            if e.kind == 'KILL':
+                began.pop(e.client, None)
+                before = [h for t, h in recent.pop(e.client, []) if t <= e.time - BEFORE_DEATH_MILLIS]
+                if e['bot'] == '1':
+                    deaths[death_cause(e, names, kills, args.edge)].append(
+                        (int(e.get('height', -1)), before[-1] if before else -1))
+            elif e.kind == 'POS' and 'height' in e.fields and int(e['health']) > 0:
+                recent[e.client] = recent[e.client][-10:] + [(e.time, int(e['height']))]
+                if int(e['height']) <= AIRBORNE_HEIGHT:
+                    continue
+                began.setdefault(e.client, e.time)
+                samples.append((e, e.time - began[e.client]))
+                seconds[e.time // 1000][e.client] = (e.pos(), e['team'])
+        for e, flown in samples:
+            height, pos, team = int(e['height']), e.pos(), e['team']
+            heights.append(height)
+            altitudes.append(pos[2])
+            band = next((f'{lo}-{hi} min' for lo, hi in zip((0,) + FLIGHT_MINUTES, FLIGHT_MINUTES)
+                         if flown < hi * 60000), f'{FLIGHT_MINUTES[-1]}+ min')
+            flights[band].append(height)
+            others = {**seconds.get(e.time // 1000 - 1, {}), **seconds.get(e.time // 1000, {})}
+            if any(c != e.client and (team == '-1' or t != team) and math.dist(p, pos) < ENGAGED_RANGE
+                   for c, (p, t) in others.items()):
+                engaged.append(height)
+    if not minutes:
+        sys.exit('No game time in the logs')
+    bands = ''.join(f'{f"<{HEIGHT_BANDS[0]}" if i == 0 else f"{HEIGHT_BANDS[i - 1]}+":>8}'
+                    for i in range(len(HEIGHT_BANDS) + 1))
+    print(f'{minutes:.1f} game minutes, {len(heights)} samples of bots in the air')
+    print(f'  {"height above ground":<24} {"count":>6} {"p10":>6}{"p25":>6}{"p50":>6}{"p75":>6}{"p90":>6}{bands}')
+    print(height_row('all', heights))
+    for band in [f'{lo}-{hi} min' for lo, hi in zip((0,) + FLIGHT_MINUTES, FLIGHT_MINUTES)] + [f'{FLIGHT_MINUTES[-1]}+ min']:
+        print(height_row(f'  {band} of a flight', flights[band]))
+    print(height_row(f'enemy within {ENGAGED_RANGE}', engaged))
+    print(height_row('altitude', altitudes))
+    total = sum(len(h) for h in deaths.values())
+    print(f'{total} bot deaths, {total / minutes:.2f}/min')
+    print(f'  {"cause":<24} {"count":>6} {"/min":>6} {"height":>7} {f"{BEFORE_DEATH_MILLIS // 1000} s before":>11}')
+    for cause, hs in sorted(deaths.items(), key=lambda d: -len(d[1])):
+        print(f'  {cause:<24} {len(hs):>6} {len(hs) / minutes:>6.2f} {median([h for h, _ in hs]):>7} '
+              f'{median([b for _, b in hs if b >= 0]):>11}')
+
+
 FLAG_EVENTS = ('steal', 'pickup', 'capture', 'return', 'drop', 'reset')
 
 
@@ -1122,6 +1242,14 @@ def main():
     p.add_argument('log')
     p.add_argument('--module', default='default', help='the game module whose means of death to name')
     p.set_defaults(func=cmd_kills)
+
+    p = sub.add_parser('heights', help='in a flight game, the height of the bots above the ground, where they fight, and how they die')
+    p.add_argument('logs', nargs='+')
+    p.add_argument('--module', default='aces', help='the game module whose means of death to name')
+    p.add_argument('--edge', type=float, default=0,
+                   help='the half width of a square map about the origin, for its edge to tell strikes on it')
+    p.add_argument('--minutes', type=float, default=0, help='only the first game minutes of each log, to compare equal game time')
+    p.set_defaults(func=cmd_heights)
 
     p = sub.add_parser('flags', help='CTF flag steals, pickups, captures, returns, drops and resets per game minute')
     p.add_argument('logs', nargs='+')

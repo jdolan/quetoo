@@ -76,6 +76,12 @@
 #define AI_PROFILE_LINE 4096
 
 /**
+ * @brief How far below a client the profiler looks for the ground, which `POS` and `KILL` give its
+ * height above.
+ */
+#define AI_PROFILE_HEIGHT MAX_WORLD_DIST
+
+/**
  * @brief Expands to the x, y and z of the vector, truncated to integers, as the arguments of a
  * `%d,%d,%d` in a format: the log writes each position and velocity so.
  */
@@ -329,6 +335,18 @@ static void G_Ai_Profile_Print(const int32_t client, const char *event, const ch
   line[len++] = '\n';
 
   gi.WriteFile(module.file, line, 1, len);
+}
+
+/**
+ * @return The client's height above the solid beneath it, up to `AI_PROFILE_HEIGHT`: in a flight
+ * game, its height above the ground, which its altitude alone does not tell where the ground rises.
+ */
+static int32_t G_Ai_Profile_Height(const GameClient *cl) {
+
+  const GameEntity *ent = cl->entity;
+  const Vec3 below = Vec3_Fmaf(ent->s.origin, -AI_PROFILE_HEIGHT, Vec3_Up());
+
+  return (int32_t) (gi.Trace(ent->s.origin, below, Box3_Zero(), ent, CONTENTS_MASK_SOLID).fraction * AI_PROFILE_HEIGHT);
 }
 
 /**
@@ -932,13 +950,14 @@ static void G_Ai_Profile_Think_position(const GameClient *cl, GameAiProfileClien
 
   G_Ai_Profile_Print(cl->ps.client, "POS", "pos=%d,%d,%d speed=%d state=%s goal=%s health=%d "
                      "link=%d->%d type=%d weapon=%s fire=%s armed=%d enemy=%d combat=%d water=%d "
-                     "ground=%d", AI_PROFILE_VEC3(ent->s.origin), (int32_t) speed,
+                     "ground=%d height=%d team=%d", AI_PROFILE_VEC3(ent->s.origin), (int32_t) speed,
                      G_Ai_State_Name(cl), G_Ai_Profile_Objective(cl), ent->health, from,
                      to, travelType, cl->weapon ? cl->weapon->def.classname : "none",
                      *fire ? fire : "none", G_Ai_IsArmed(cl),
                      enemy ? (int32_t) Vec3_Distance(ent->s.origin,
                                                      combat->entity.ent->s.origin) : -1,
-                     enemy ? (int32_t) combat->entity.combatType : -1, ent->waterLevel, ground);
+                     enemy ? (int32_t) combat->entity.combatType : -1, ent->waterLevel, ground,
+                     G_Ai_Profile_Height(cl), cl->persistent.team ? (int32_t) cl->persistent.team->id : -1);
 
   c->positions[c->numPositions++ % AI_PROFILE_STUCK_POSITIONS] = ent->s.origin;
 
@@ -1114,10 +1133,11 @@ void G_Ai_Profile_Killed(const GameClient *cl, const GameEntity *attacker, const
   const GameClient *killer = attacker && attacker->client ? attacker->client : NULL;
 
   G_Ai_Profile_Print(cl->ps.client, "KILL", "attacker=%d mod=%u weapon=%s range=%d pos=%d,%d,%d "
-                     "bot=%d attackerBot=%d", killer ? killer->ps.client : -1, mod,
+                     "bot=%d attackerBot=%d height=%d", killer ? killer->ps.client : -1, mod,
                      killer && killer->weapon ? killer->weapon->def.classname : "none",
                      killer ? (int32_t) Vec3_Distance(ent->s.origin, killer->entity->s.origin) : -1,
-                     AI_PROFILE_VEC3(ent->s.origin), cl->ai != NULL, killer && killer->ai);
+                     AI_PROFILE_VEC3(ent->s.origin), cl->ai != NULL, killer && killer->ai,
+                     G_Ai_Profile_Height(cl));
 
   GameAiProfileClient *c = G_Ai_Profile_Client(cl);
   c->visitNode = -1;
