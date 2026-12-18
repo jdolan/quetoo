@@ -334,18 +334,92 @@ bool R_SkyExists(const char *name) {
 }
 
 /**
+ * @brief Finds the layer that draws each of a family's: its own, or, where the family lacks it, the
+ * nearest in the day that it has.
+ * @return False if the family has none.
+ */
+static bool R_BlendSky_layers(RenderImage *const family[SKY_LAYERS], RenderImage *layers[SKY_LAYERS]) {
+
+  static const int32_t standIns[SKY_LAYERS][SKY_LAYERS] = {
+    { SKY_LAYER_DAY, SKY_LAYER_GOLDEN, SKY_LAYER_NIGHT },
+    { SKY_LAYER_GOLDEN, SKY_LAYER_DAY, SKY_LAYER_NIGHT },
+    { SKY_LAYER_NIGHT, SKY_LAYER_GOLDEN, SKY_LAYER_DAY },
+  };
+
+  for (int32_t i = 0; i < SKY_LAYERS; i++) {
+    layers[i] = NULL;
+    for (int32_t j = 0; j < SKY_LAYERS && !layers[i]; j++) {
+      layers[i] = family[standIns[i][j]];
+    }
+    if (!layers[i]) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @brief Draws the blend of the layers into each face of the sky's cubemap, and makes its mipmaps.
+ */
+static void R_BlendSky_draw(const RenderImage *sky, RenderImage *const layers[SKY_LAYERS],
+                            const RenderSkyBlend *blend, CommandBuffer *commands) {
+
+  R_PushDebugGroup(commands, "Sky blend");
+
+  RenderSkyBlendUniforms uniforms = {
+    .weights = MakeVec4(blend->weights[0], blend->weights[1], blend->weights[2], 0.f),
+    .yaws = MakeVec4(Radians(blend->yaws[0]), Radians(blend->yaws[1]), Radians(blend->yaws[2]), 0.f),
+    .face = { 0, sky->width, 0, 0 },
+  };
+
+  for (int32_t face = 0; face < 6; face++) {
+
+    const SDL_GPUColorTargetInfo target = {
+      .texture = sky->texture->texture,
+      .mip_level = 0,
+      .layer_or_depth_plane = (Uint32) face,
+      .load_op = SDL_GPU_LOADOP_DONT_CARE,
+      .store_op = SDL_GPU_STOREOP_STORE,
+    };
+
+    RenderPass *pass = $(commands, beginRenderPass, &target, 1, NULL);
+
+    $(pass, bindPipeline, module.blendPipeline);
+
+    $(pass, bindFragmentSamplers, 0, (SDL_GPUTextureSamplerBinding[]) {
+      { .texture = layers[SKY_LAYER_DAY]->texture->texture, .sampler = module.clampSampler->sampler },
+      { .texture = layers[SKY_LAYER_GOLDEN]->texture->texture, .sampler = module.clampSampler->sampler },
+      { .texture = layers[SKY_LAYER_NIGHT]->texture->texture, .sampler = module.clampSampler->sampler },
+    }, 3);
+
+    uniforms.face[0] = face;
+    $(commands, pushFragmentUniformData, 0, &uniforms, sizeof(uniforms));
+
+    $(pass, drawPrimitives, 3, 1, 0, 0);
+
+    pass = release(pass);
+  }
+
+  $(commands, generateMipmaps, sky->texture->texture);
+
+  R_PopDebugGroup(commands);
+}
+
+/**
  * @brief Loads the layers of the sky family of the name, those of them that there are, and creates
- * the cubemap that the view blends them into, as large as the largest of them.
+ * the cubemap that the view blends them into, as large as the largest of them, holding the day's
+ * alone until the view first asks for a blend.
  * @return The cubemap, or `NULL` if there is no such family.
  */
-RenderImage *R_LoadSkyFamily(const char *name, RenderImage *layers[SKY_LAYERS]) {
+RenderImage *R_LoadSkyFamily(const char *name, RenderImage *family[SKY_LAYERS]) {
 
   int32_t size = 0;
   for (int32_t i = 0; i < SKY_LAYERS; i++) {
     const char *layer = va("sky/%s_%s", name, skyLayerNames[i]);
-    layers[i] = R_SkyExists(layer) ? R_LoadImage(layer, IMG_SKY_LAYER) : NULL;
-    if (layers[i]) {
-      size = Maxi(size, layers[i]->width);
+    family[i] = R_SkyExists(layer) ? R_LoadImage(layer, IMG_SKY_LAYER) : NULL;
+    if (family[i]) {
+      size = Maxi(size, family[i]->width);
     }
   }
 
@@ -375,12 +449,21 @@ RenderImage *R_LoadSkyFamily(const char *name, RenderImage *layers[SKY_LAYERS]) 
 
   $(sky->texture, setName, sky->media.name);
 
+  // so that nothing that samples it before the first view's blend finds it uninitialized
+  RenderImage *layers[SKY_LAYERS];
+  if (module.blendPipeline && R_BlendSky_layers(family, layers)) {
+    CommandBuffer *commands = $(renderContext.device, acquireCommandBuffer);
+    R_BlendSky_draw(sky, layers, &(const RenderSkyBlend) { .weights = { 1.f } }, commands);
+    $(commands, submit);
+    release(commands);
+  }
+
   R_RegisterMedia((RenderMedia *) sky);
 
   Com_Debug(DEBUG_RENDERER, "Loaded sky family %s: %s%s%s\n", name,
-            layers[SKY_LAYER_DAY] ? "day " : "",
-            layers[SKY_LAYER_GOLDEN] ? "golden " : "",
-            layers[SKY_LAYER_NIGHT] ? "night" : "");
+            family[SKY_LAYER_DAY] ? "day " : "",
+            family[SKY_LAYER_GOLDEN] ? "golden " : "",
+            family[SKY_LAYER_NIGHT] ? "night" : "");
 
   return sky;
 }
@@ -441,22 +524,9 @@ void R_BlendSky(const RenderView *view, CommandBuffer *commands) {
 
   RenderBspModel *bsp = renderModels.world->bsp;
 
-  // each layer that the family lacks is stood in for by the nearest in the day that it has
   RenderImage *layers[SKY_LAYERS];
-  static const int32_t standIns[SKY_LAYERS][SKY_LAYERS] = {
-    { SKY_LAYER_DAY, SKY_LAYER_GOLDEN, SKY_LAYER_NIGHT },
-    { SKY_LAYER_GOLDEN, SKY_LAYER_DAY, SKY_LAYER_NIGHT },
-    { SKY_LAYER_NIGHT, SKY_LAYER_GOLDEN, SKY_LAYER_DAY },
-  };
-
-  for (int32_t i = 0; i < SKY_LAYERS; i++) {
-    layers[i] = NULL;
-    for (int32_t j = 0; j < SKY_LAYERS && !layers[i]; j++) {
-      layers[i] = bsp->skyLayers[standIns[i][j]];
-    }
-    if (!layers[i]) {
-      return;
-    }
+  if (!R_BlendSky_layers(bsp->skyLayers, layers)) {
+    return;
   }
 
   const RenderSkyBlend blend = R_BlendSky_resolve(&view->skyBlend);
@@ -464,45 +534,7 @@ void R_BlendSky(const RenderView *view, CommandBuffer *commands) {
     return;
   }
 
-  R_PushDebugGroup(commands, "Sky blend");
-
-  RenderSkyBlendUniforms uniforms = {
-    .weights = MakeVec4(blend.weights[0], blend.weights[1], blend.weights[2], 0.f),
-    .yaws = MakeVec4(Radians(blend.yaws[0]), Radians(blend.yaws[1]), Radians(blend.yaws[2]), 0.f),
-    .face = { 0, bsp->sky->width, 0, 0 },
-  };
-
-  for (int32_t face = 0; face < 6; face++) {
-
-    const SDL_GPUColorTargetInfo target = {
-      .texture = bsp->sky->texture->texture,
-      .mip_level = 0,
-      .layer_or_depth_plane = (Uint32) face,
-      .load_op = SDL_GPU_LOADOP_DONT_CARE,
-      .store_op = SDL_GPU_STOREOP_STORE,
-    };
-
-    RenderPass *pass = $(commands, beginRenderPass, &target, 1, NULL);
-
-    $(pass, bindPipeline, module.blendPipeline);
-
-    $(pass, bindFragmentSamplers, 0, (SDL_GPUTextureSamplerBinding[]) {
-      { .texture = layers[SKY_LAYER_DAY]->texture->texture, .sampler = module.clampSampler->sampler },
-      { .texture = layers[SKY_LAYER_GOLDEN]->texture->texture, .sampler = module.clampSampler->sampler },
-      { .texture = layers[SKY_LAYER_NIGHT]->texture->texture, .sampler = module.clampSampler->sampler },
-    }, 3);
-
-    uniforms.face[0] = face;
-    $(commands, pushFragmentUniformData, 0, &uniforms, sizeof(uniforms));
-
-    $(pass, drawPrimitives, 3, 1, 0, 0);
-
-    pass = release(pass);
-  }
-
-  $(commands, generateMipmaps, bsp->sky->texture->texture);
-
-  R_PopDebugGroup(commands);
+  R_BlendSky_draw(bsp->sky, layers, &blend, commands);
 
   bsp->skyBlend = blend;
   bsp->skyBlended = true;

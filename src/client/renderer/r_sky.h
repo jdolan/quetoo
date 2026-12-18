@@ -25,7 +25,7 @@
 
 #if defined(__R_LOCAL_H__)
 bool R_SkyExists(const char *name);
-RenderImage *R_LoadSkyFamily(const char *name, RenderImage *layers[SKY_LAYERS]);
+RenderImage *R_LoadSkyFamily(const char *name, RenderImage *family[SKY_LAYERS]);
 void R_BlendSky(const RenderView *view, CommandBuffer *commands);
 void R_DrawSky(const RenderView *view, RenderPass *pass);
 void R_InitSky(void);
