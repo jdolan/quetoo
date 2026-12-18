@@ -34,6 +34,28 @@ enum {
 #define MAX_STAGE_PIPELINES 16
 
 /**
+ * @brief The names of a sky family's layers, which name their images, `sky/<family>_<layer>`.
+ */
+static const char *skyLayerNames[SKY_LAYERS] = { "day", "golden", "night" };
+
+/**
+ * @brief The least change of a layer's weight, and of its yaw, in degrees, for which the layers are
+ * blended again: under these, the change does not show.
+ */
+#define SKY_BLEND_WEIGHT_EPSILON (1.f / 512.f)
+#define SKY_BLEND_YAW_EPSILON .05f
+
+/**
+ * @brief The uniforms of the blend of a sky family's layers into one face of its cubemap, which
+ * `sky_blend_fs` declares.
+ */
+typedef struct {
+  Vec4 weights;
+  Vec4 yaws;
+  int32_t face[4];
+} RenderSkyBlendUniforms;
+
+/**
  * @brief Sky rendering resources.
  */
 static struct {
@@ -57,6 +79,11 @@ static struct {
    */
   RenderStagePipeline stagePipelines[MAX_STAGE_PIPELINES];
   int32_t numStagePipelines;
+
+  /**
+   * @brief The pipeline that blends a sky family's layers into the sky's cubemap, a face at a time.
+   */
+  GraphicsPipeline *blendPipeline;
 } module;
 
 /**
@@ -290,6 +317,234 @@ void R_DrawSky(const RenderView *view, RenderPass *pass) {
 }
 
 /**
+ * @return True if there is an image of the name, without its extension, in any of the formats that
+ * images load from, so that one that there is not is not warned of.
+ */
+bool R_SkyExists(const char *name) {
+
+  const char *extensions[] = { "svg", "png", "jpg", "tga" };
+
+  for (size_t i = 0; i < lengthof(extensions); i++) {
+    if (Fs_Exists(va("%s.%s", name, extensions[i]))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief Loads the layers of the sky family of the name, those of them that there are, and creates
+ * the cubemap that the view blends them into, as large as the largest of them.
+ * @return The cubemap, or `NULL` if there is no such family.
+ */
+RenderImage *R_LoadSkyFamily(const char *name, RenderImage *layers[SKY_LAYERS]) {
+
+  int32_t size = 0;
+  for (int32_t i = 0; i < SKY_LAYERS; i++) {
+    const char *layer = va("sky/%s_%s", name, skyLayerNames[i]);
+    layers[i] = R_SkyExists(layer) ? R_LoadImage(layer, IMG_SKY_LAYER) : NULL;
+    if (layers[i]) {
+      size = Maxi(size, layers[i]->width);
+    }
+  }
+
+  if (size == 0) {
+    return NULL;
+  }
+
+  RenderImage *sky = (RenderImage *) R_AllocMedia(va("sky/%s_blend", name), sizeof(RenderImage), R_MEDIA_IMAGE);
+  sky->media.Free = R_FreeImage;
+  sky->type = IMG_CUBEMAP;
+  sky->width = sky->height = size;
+  sky->depth = 6;
+
+  // its mipmaps are those of a cubemap that is loaded, which the shaders' lookups of the sky's ambient
+  // light expect
+  const int32_t levels = Mini(8, (int32_t) floorf(log2f((float) size)) + 1);
+
+  sky->texture = $(renderContext.device, createTexture, &(SDL_GPUTextureCreateInfo) {
+    .type = SDL_GPU_TEXTURETYPE_CUBE,
+    .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+    .width = (Uint32) size,
+    .height = (Uint32) size,
+    .layer_count_or_depth = 6,
+    .num_levels = (Uint32) levels,
+    .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+  }, NULL);
+
+  $(sky->texture, setName, sky->media.name);
+
+  R_RegisterMedia((RenderMedia *) sky);
+
+  Com_Debug(DEBUG_RENDERER, "Loaded sky family %s: %s%s%s\n", name,
+            layers[SKY_LAYER_DAY] ? "day " : "",
+            layers[SKY_LAYER_GOLDEN] ? "golden " : "",
+            layers[SKY_LAYER_NIGHT] ? "night" : "");
+
+  return sky;
+}
+
+/**
+ * @return The blend of the layers that the view asks for, made whole: its weights, of the layers that
+ * are, which stand in for those that are not, summed to 1; or the day's alone, if it asks for none.
+ */
+static RenderSkyBlend R_BlendSky_resolve(const RenderSkyBlend *in) {
+
+  RenderSkyBlend out = *in;
+
+  float total = 0.f;
+  for (int32_t i = 0; i < SKY_LAYERS; i++) {
+    out.weights[i] = Maxf(0.f, out.weights[i]);
+    total += out.weights[i];
+  }
+
+  if (total <= 0.f) {
+    return (RenderSkyBlend) { .weights = { 1.f } };
+  }
+
+  for (int32_t i = 0; i < SKY_LAYERS; i++) {
+    out.weights[i] /= total;
+  }
+
+  return out;
+}
+
+/**
+ * @return True if the two blends differ by more than shows.
+ */
+static bool R_BlendSky_differs(const RenderSkyBlend *a, const RenderSkyBlend *b) {
+
+  for (int32_t i = 0; i < SKY_LAYERS; i++) {
+    if (fabsf(a->weights[i] - b->weights[i]) > SKY_BLEND_WEIGHT_EPSILON) {
+      return true;
+    }
+    const float yaw = fabsf(fmodf(a->yaws[i] - b->yaws[i] + 540.f, 360.f) - 180.f);
+    if (a->weights[i] > 0.f && yaw > SKY_BLEND_YAW_EPSILON) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief Blends the layers of the world's sky family into its sky's cubemap, as the view asks, and
+ * makes its mipmaps, before anything samples it this frame: only when the blend has changed by enough
+ * to show. A sky of one cubemap is left as it is.
+ */
+void R_BlendSky(const RenderView *view, CommandBuffer *commands) {
+
+  if (!renderModels.world || !module.blendPipeline) {
+    return;
+  }
+
+  RenderBspModel *bsp = renderModels.world->bsp;
+
+  // each layer that the family lacks is stood in for by the nearest in the day that it has
+  RenderImage *layers[SKY_LAYERS];
+  static const int32_t standIns[SKY_LAYERS][SKY_LAYERS] = {
+    { SKY_LAYER_DAY, SKY_LAYER_GOLDEN, SKY_LAYER_NIGHT },
+    { SKY_LAYER_GOLDEN, SKY_LAYER_DAY, SKY_LAYER_NIGHT },
+    { SKY_LAYER_NIGHT, SKY_LAYER_GOLDEN, SKY_LAYER_DAY },
+  };
+
+  for (int32_t i = 0; i < SKY_LAYERS; i++) {
+    layers[i] = NULL;
+    for (int32_t j = 0; j < SKY_LAYERS && !layers[i]; j++) {
+      layers[i] = bsp->skyLayers[standIns[i][j]];
+    }
+    if (!layers[i]) {
+      return;
+    }
+  }
+
+  const RenderSkyBlend blend = R_BlendSky_resolve(&view->skyBlend);
+  if (bsp->skyBlended && !R_BlendSky_differs(&blend, &bsp->skyBlend)) {
+    return;
+  }
+
+  R_PushDebugGroup(commands, "Sky blend");
+
+  RenderSkyBlendUniforms uniforms = {
+    .weights = MakeVec4(blend.weights[0], blend.weights[1], blend.weights[2], 0.f),
+    .yaws = MakeVec4(Radians(blend.yaws[0]), Radians(blend.yaws[1]), Radians(blend.yaws[2]), 0.f),
+    .face = { 0, bsp->sky->width, 0, 0 },
+  };
+
+  for (int32_t face = 0; face < 6; face++) {
+
+    const SDL_GPUColorTargetInfo target = {
+      .texture = bsp->sky->texture->texture,
+      .mip_level = 0,
+      .layer_or_depth_plane = (Uint32) face,
+      .load_op = SDL_GPU_LOADOP_DONT_CARE,
+      .store_op = SDL_GPU_STOREOP_STORE,
+    };
+
+    RenderPass *pass = $(commands, beginRenderPass, &target, 1, NULL);
+
+    $(pass, bindPipeline, module.blendPipeline);
+
+    $(pass, bindFragmentSamplers, 0, (SDL_GPUTextureSamplerBinding[]) {
+      { .texture = layers[SKY_LAYER_DAY]->texture->texture, .sampler = module.clampSampler->sampler },
+      { .texture = layers[SKY_LAYER_GOLDEN]->texture->texture, .sampler = module.clampSampler->sampler },
+      { .texture = layers[SKY_LAYER_NIGHT]->texture->texture, .sampler = module.clampSampler->sampler },
+    }, 3);
+
+    uniforms.face[0] = face;
+    $(commands, pushFragmentUniformData, 0, &uniforms, sizeof(uniforms));
+
+    $(pass, drawPrimitives, 3, 1, 0, 0);
+
+    pass = release(pass);
+  }
+
+  $(commands, generateMipmaps, bsp->sky->texture->texture);
+
+  R_PopDebugGroup(commands);
+
+  bsp->skyBlend = blend;
+  bsp->skyBlended = true;
+}
+
+/**
+ * @brief Builds the pipeline that blends a sky family's layers into its cubemap: a triangle that
+ * covers a face, which the fragment shader finds the direction of each texel of.
+ */
+static void R_InitSkyBlendPipeline(void) {
+
+  SDL_GPUGraphicsPipelineCreateInfo info = {
+    .primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
+    .rasterizer_state = {
+      .fill_mode = SDL_GPU_FILLMODE_FILL,
+      .cull_mode = SDL_GPU_CULLMODE_NONE,
+      .front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE,
+    },
+    .target_info = {
+      .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
+        {
+          .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+          .blend_state = GPU_BlendStateOpaque,
+        },
+      },
+      .num_color_targets = 1,
+    },
+  };
+
+  module.blendPipeline = $(renderContext.device, loadGraphicsPipeline,
+    "shaders/shadow_clear_vs", &(SDL_GPUShaderCreateInfo) {
+      .stage = SDL_GPU_SHADERSTAGE_VERTEX,
+    },
+    "shaders/sky_blend_fs", &(SDL_GPUShaderCreateInfo) {
+      .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
+      .num_samplers = SKY_LAYERS,
+      .num_uniform_buffers = 1,
+    },
+    &info);
+}
+
+/**
  * @brief Builds the sky pipeline (position-only vertex input) and cubemap sampler.
  */
 static void R_InitSkyPipeline(void) {
@@ -358,6 +613,8 @@ void R_InitSky(void) {
   memset(&module, 0, sizeof(module));
 
   R_InitSkyPipeline();
+
+  R_InitSkyBlendPipeline();
 }
 
 /**
@@ -366,6 +623,7 @@ void R_InitSky(void) {
 void R_ShutdownSky(void) {
 
   module.pipeline = release(module.pipeline);
+  module.blendPipeline = release(module.blendPipeline);
   module.clampSampler = release(module.clampSampler);
   module.repeatSampler = release(module.repeatSampler);
 

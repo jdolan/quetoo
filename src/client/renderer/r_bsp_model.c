@@ -755,15 +755,23 @@ static void R_SetupBspInlineModels(RenderModel *mod) {
 }
 
 /**
- * @brief Loads the sky cubemap specified in worldspawn.
+ * @brief Loads the sky cubemap specified in worldspawn: `sky/<name>`, or, where there is none, the
+ * family of that name, whose layers the view blends into a cubemap of its own.
  */
 static void R_LoadBspSky(RenderModel *mod) {
 
+  memset(mod->bsp->skyLayers, 0, sizeof(mod->bsp->skyLayers));
+  mod->bsp->skyBlended = false;
+  mod->bsp->sky = NULL;
+
   const char *name = Entity_Value(Cm_Worldspawn(), "sky")->nullableString;
   if (name) {
-    mod->bsp->sky = R_LoadImage(va("sky/%s", name), IMG_CUBEMAP);
-  } else {
-    mod->bsp->sky = NULL;
+    if (!R_SkyExists(va("sky/%s", name))) {
+      mod->bsp->sky = R_LoadSkyFamily(name, mod->bsp->skyLayers);
+    }
+    if (mod->bsp->sky == NULL) {
+      mod->bsp->sky = R_LoadImage(va("sky/%s", name), IMG_CUBEMAP);
+    }
   }
 
   if (mod->bsp->sky == NULL) {
@@ -869,6 +877,12 @@ static void R_RegisterBspModel(RenderMedia *self) {
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.lightData);
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.lightIndices);
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->sky);
+
+  for (int32_t i = 0; i < SKY_LAYERS; i++) {
+    if (mod->bsp->skyLayers[i]) {
+      R_RegisterDependency(self, (RenderMedia *) mod->bsp->skyLayers[i]);
+    }
+  }
 
   renderModels.world = mod;
 }

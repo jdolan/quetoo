@@ -60,6 +60,9 @@
     <None Include="..\..\src\client\renderer\shaders\shadow_vs.glsl">
       <Filter>src\shaders</Filter>
     </None>
+    <None Include="..\..\src\client\renderer\shaders\sky_blend_fs.glsl">
+      <Filter>src\shaders</Filter>
+    </None>
     <None Include="..\..\src\client\renderer\shaders\sky_fs.glsl">
       <Filter>src\shaders</Filter>
     </None>

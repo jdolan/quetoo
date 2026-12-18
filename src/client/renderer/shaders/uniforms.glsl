@@ -304,6 +304,16 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
    * the eye, the land as the sky, is veiled alike, and only as much as the vapor is thick.
    */
   float fogOpacity;
+
+  /**
+   * @brief The direction toward the moon (xyz), and the cosine of the angular radius of its disc (w).
+   */
+  vec4 moonDirection;
+
+  /**
+   * @brief The color of the moon's lit disc (xyz), zero for none.
+   */
+  vec4 moonColor;
 };
 
 /**

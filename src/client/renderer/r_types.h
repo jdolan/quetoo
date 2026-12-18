@@ -48,6 +48,35 @@
 #define R_SUN_RADIUS .55f
 
 /**
+ * @brief The angular radius, in degrees, of the moon's disc in the sky: the sun's, as it is in the real
+ * sky.
+ */
+#define R_MOON_RADIUS R_SUN_RADIUS
+
+/**
+ * @brief The layers of a sky family: its sky at three times of day, `sky/<family>_day`,
+ * `sky/<family>_golden` and `sky/<family>_night`, between which the view blends its sky as the sun
+ * rises and sets. The golden hour's serves both dawn and dusk.
+ */
+typedef enum {
+  SKY_LAYER_DAY,
+  SKY_LAYER_GOLDEN,
+  SKY_LAYER_NIGHT,
+  SKY_LAYERS
+} RenderSkyLayer;
+
+/**
+ * @brief How a view blends a sky family's layers: the weight of each, which are made to sum to 1, and
+ * the yaw, in degrees, by which each is turned about the zenith, so that the side of a sky that its
+ * sun lit, which faces +x as it is painted, faces the sun. Where every weight is zero, the day's is
+ * seen alone, unturned.
+ */
+typedef struct {
+  float weights[SKY_LAYERS];
+  float yaws[SKY_LAYERS];
+} RenderSkyBlend;
+
+/**
  * @brief Media types.
  */
 typedef enum {
@@ -124,6 +153,12 @@ typedef enum {
   IMG_MATERIAL,
   IMG_CUBEMAP,
   IMG_VOXELS,
+
+  /**
+   * @brief A layer of a sky family: a cubemap, as `IMG_CUBEMAP`, which only the blend of its family
+   * samples, texel for texel, and so has no mipmaps.
+   */
+  IMG_SKY_LAYER,
 } RenderImageType;
 
 /**
@@ -1259,9 +1294,22 @@ typedef struct {
   struct RenderModel *worldspawn;
 
   /**
-   * @brief The sky cubemap texture (RGB8).
+   * @brief The sky cubemap texture (RGB8), which every shader that looks up the sky samples: the
+   * map's `sky`, or, where that names a family, the blend of its layers that the view last asked for.
    */
   RenderImage *sky;
+
+  /**
+   * @brief The layers of the sky family that the map's `sky` names, each `NULL` that the family lacks;
+   * or none, where it names one cubemap, which is the sky as it is.
+   */
+  RenderImage *skyLayers[SKY_LAYERS];
+
+  /**
+   * @brief The blend of the layers that `sky` holds, and whether it holds any yet.
+   */
+  RenderSkyBlend skyBlend;
+  bool skyBlended;
 
 } RenderBspModel;
 
@@ -2553,6 +2601,20 @@ typedef struct RenderView {
   Vec3 sunDirection;
   Vec3 sunColor;
   Vec3 sunGlow;
+
+  /**
+   * @brief The moon in the sky: the direction toward it, and the color of its disc, the part of it
+   * that the sun lights, which faces `sunDirection`. Where the color is zero, as it is unless the
+   * client game sets it, there is no moon in the sky.
+   */
+  Vec3 moonDirection;
+  Vec3 moonColor;
+
+  /**
+   * @brief How the view blends the layers of a sky family, where the map's sky is one; a sky of one
+   * cubemap is seen as it is.
+   */
+  RenderSkyBlend skyBlend;
 
   /**
    * @brief The entities to render for the current frame.

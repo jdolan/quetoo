@@ -819,7 +819,7 @@ static void G_worldspawn_Music(void) {
  -------- KEYS --------
  message : The map title.
  games : Space-delimited games this map is made for, one or more of dm, tdm, duel, ctf, instagib, race (default dm). Shown and filtered in the Create Server map browser.
- sky : The sky environment map (default template).
+ sky : The sky environment map, sky/<sky> (default template); or, where there is none, the family of skies of that name, sky/<sky>_day, sky/<sky>_golden and sky/<sky>_night, which the time of day blends by the sun's elevation, turning the day's and the golden hour's to the sun.
  ambient : The ambient light level, as one scalar or as three to tint it (e.g. 0.14 0.11 0.12).
  fog_color : The fog's color, as three components from 0 to 1 (e.g. 0.72 0.76 0.82); unset, white. The rain, the snow and the ash gray it, and the overcast they fall from veils the sky with it.
  fog_near : The distance at which the fog begins; unset, 0.

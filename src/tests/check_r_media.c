@@ -254,7 +254,7 @@ START_TEST(check_R_QualityBudgets) {
     ck_assert_int_eq((int32_t) (scales[i] * 16), 4 << (R_QualityLevel(&quality) - 1));
   }
 
-  ck_assert_int_eq(1744, sizeof(renderUniforms.block));
+  ck_assert_int_eq(1776, sizeof(renderUniforms.block));
   ck_assert_int_eq(432, offsetof(struct RenderUniformBlock, shadowSamples));
   ck_assert_int_eq(436, offsetof(struct RenderUniformBlock, parallaxShadow));
   ck_assert_int_eq(440, offsetof(struct RenderUniformBlock, parallaxSamples));
@@ -272,6 +272,8 @@ START_TEST(check_R_QualityBudgets) {
   ck_assert_int_eq(1696, offsetof(struct RenderUniformBlock, sunColor));
   ck_assert_int_eq(1712, offsetof(struct RenderUniformBlock, sunGlow));
   ck_assert_int_eq(1728, offsetof(struct RenderUniformBlock, fogOpacity));
+  ck_assert_int_eq(1744, offsetof(struct RenderUniformBlock, moonDirection));
+  ck_assert_int_eq(1760, offsetof(struct RenderUniformBlock, moonColor));
 } END_TEST
 
 /**

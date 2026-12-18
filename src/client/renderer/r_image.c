@@ -346,7 +346,7 @@ RenderImage *R_LoadImage(const char *name, RenderImageType type) {
 
   image->type = type;
 
-  if (type == IMG_CUBEMAP) {
+  if (type == IMG_CUBEMAP || type == IMG_SKY_LAYER) {
 
     image->width = surface->w / 4;
     image->height = surface->h / 3;
@@ -412,8 +412,10 @@ RenderImage *R_LoadImage(const char *name, RenderImageType type) {
       SDL_DestroySurface(side);
     }
 
-    const int32_t levels = Mini(IMG_CUBEMAP_LEVELS,
-                                (int32_t) floorf(log2f((float) Mini(image->width, image->height))) + 1);
+    // a sky family's layer is sampled only by its blend, at its own size, and needs no mipmaps
+    const bool mipmap = type == IMG_CUBEMAP;
+    const int32_t levels = mipmap ? Mini(IMG_CUBEMAP_LEVELS,
+                                         (int32_t) floorf(log2f((float) Mini(image->width, image->height))) + 1) : 1;
 
     image->texture = $(renderContext.device, createTexture, &(SDL_GPUTextureCreateInfo) {
       .type = SDL_GPU_TEXTURETYPE_CUBE,
@@ -422,15 +424,17 @@ RenderImage *R_LoadImage(const char *name, RenderImageType type) {
       .height = image->height,
       .layer_count_or_depth = 6,
       .num_levels = levels,
-      .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+      .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | (mipmap ? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET : 0),
     }, data);
 
     free(data);
 
-    CommandBuffer *commands = $(renderContext.device, acquireCommandBuffer);
-    $(commands, generateMipmaps, image->texture->texture);
-    $(commands, submit);
-    release(commands);
+    if (mipmap) {
+      CommandBuffer *commands = $(renderContext.device, acquireCommandBuffer);
+      $(commands, generateMipmaps, image->texture->texture);
+      $(commands, submit);
+      release(commands);
+    }
   } else {
     image->width = surface->w;
     image->height = surface->h;

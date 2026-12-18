@@ -106,6 +106,8 @@ struct uniformsBlock
     float4 sunColor;
     float4 sunGlow;
     float fogOpacity;
+    float4 moonDirection;
+    float4 moonColor;
 };
 
 struct voxelLightDataBlock

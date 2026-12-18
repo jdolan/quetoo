@@ -52,6 +52,50 @@ vec2 directionToAzimuthalEquidistant(in vec3 direction) {
 }
 
 /**
+ * @return The light of the moon's disc in the direction, a unit vector in world space: the part of the
+ * moon that the sun lights, as a sphere lit from `sunDirection`, its seas darker, and the rest of it
+ * faintly, by the earth's light; nothing outside its disc, whose limb is softened over a fraction of
+ * its radius.
+ */
+vec3 moonLight(in vec3 dir) {
+
+  const float c = dot(dir, moonDirection.xyz);
+  const float sinRadius = sqrt(max(1.0 - moonDirection.w * moonDirection.w, 1e-8));
+  const float edge = moonDirection.w - sinRadius * sinRadius * .2;
+
+  if (c < edge) {
+    return vec3(0.0);
+  }
+
+  // the point of the disc, in its radii from its middle, and the moon's surface there, which faces
+  // back toward the eye at the middle
+  const vec3 point = (dir - moonDirection.xyz * c) / sinRadius;
+  const float r = length(point);
+  const vec3 normal = point - moonDirection.xyz * sqrt(max(1.0 - r * r, 0.0));
+
+  const float limb = 1.0 - smoothstep(.9, 1.05, r);
+  const float lit = smoothstep(-.04, .04, dot(normal, sunDirection.xyz));
+
+  // its seas, as the eye sees them, darker blotches toward its upper left, from the moon's own up,
+  // which is the sky's, as it stands above the horizon
+  vec3 up = vec3(0.0, 0.0, 1.0) - moonDirection.xyz * moonDirection.z;
+  up = length(up) > 1e-4 ? normalize(up) : vec3(1.0, 0.0, 0.0);
+  const vec3 right = cross(moonDirection.xyz, up);
+  const vec2 p = vec2(dot(point, right), dot(point, up));
+
+  float seas = 0.0;
+  seas += 1.0 - smoothstep(.1, .3, distance(p, vec2(-.25, .3)));
+  seas += 1.0 - smoothstep(.12, .32, distance(p, vec2(.05, .15)));
+  seas += 1.0 - smoothstep(.08, .25, distance(p, vec2(-.35, -.15)));
+  seas += .7 * (1.0 - smoothstep(.06, .2, distance(p, vec2(.3, .35))));
+  seas += .5 * (1.0 - smoothstep(.1, .3, distance(p, vec2(.1, -.35))));
+
+  const float albedo = 1.0 - .3 * min(seas, 1.0);
+
+  return moonColor.rgb * albedo * limb * (lit + .025);
+}
+
+/**
  * @brief Applies the material stage transform to sky UVs.
  */
 vec2 transformStageUv(in vec2 uv) {
@@ -108,6 +152,11 @@ void main(void) {
     const float limb = (1.0 - sunDirection.w) * .15;
     const float disc = smoothstep(sunDirection.w - limb, sunDirection.w + limb, c);
     outColor.rgb += sunColor.rgb * (disc + .02 * pow(max(c, 0.0), 4096.0));
+
+    // and the moon's, where there is one
+    if (moonColor.r + moonColor.g + moonColor.b > 0.0) {
+      outColor.rgb += moonLight(dir);
+    }
 
     outColor.rgb = mix(outColor.rgb, fogColor.rgb, skyFogFactor(cubemapCoord));
 

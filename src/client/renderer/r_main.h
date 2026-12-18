@@ -381,6 +381,17 @@ typedef struct {
      */
     float fogOpacity;
     float padding[3];
+
+    /**
+     * @brief The direction toward the moon (xyz), and the cosine of the angular radius of its disc
+     * (w).
+     */
+    Vec4 moonDirection;
+
+    /**
+     * @brief The color of the moon's lit disc (xyz), zero for none.
+     */
+    Vec4 moonColor;
   } block;
 
 } RenderUniforms;

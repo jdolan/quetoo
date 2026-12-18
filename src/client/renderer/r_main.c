@@ -290,6 +290,10 @@ void R_UpdateUniforms(const RenderView *view) {
     out->sunDirection = Vec3_ToVec4(sun, cosf(Radians(R_SUN_RADIUS)));
     out->sunColor = Vec3_ToVec4(Vec3_Maxf(view->sunColor, Vec3_Zero()), 0.f);
     out->sunGlow = Vec3_ToVec4(Vec3_Maxf(view->sunGlow, Vec3_Zero()), 0.f);
+
+    const Vec3 moon = Vec3_Equal(view->moonDirection, Vec3_Zero()) ? Vec3_Up() : Vec3_Normalize(view->moonDirection);
+    out->moonDirection = Vec3_ToVec4(moon, cosf(Radians(R_MOON_RADIUS)));
+    out->moonColor = Vec3_ToVec4(Vec3_Maxf(view->moonColor, Vec3_Zero()), 0.f);
     out->modulate = r_modulate->value;
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;
@@ -487,6 +491,9 @@ void R_DrawViewDepth(RenderView *view) {
   R_UpdateUniforms(view);
 
   CommandBuffer *commands = $(renderContext.device, acquireCommandBuffer);
+
+  // a sky family's layers, blended for the time of day, before anything samples the sky
+  R_BlendSky(view, commands);
 
   R_PushDebugGroup(commands, "Depth pass");
   R_DrawDepthPass(view, commands);

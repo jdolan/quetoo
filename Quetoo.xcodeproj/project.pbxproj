@@ -970,6 +970,7 @@
 		CE1643A52FF69B6100863996 /* shadow_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643A12FF6962600863996 /* shadow_vs.metal */; };
 		CE1643A62FF69B6700863996 /* shadow_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16439F2FF6962600863996 /* shadow_fs.metal */; };
 		CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643A82FF6B48600863996 /* sky_fs.metal */; };
+		A5F59C33047D4C3CFFB6D37D /* sky_blend_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = A56A3E9E60006C4FEA75BA2F /* sky_blend_fs.metal */; };
 		CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AA2FF6B48600863996 /* sky_vs.metal */; };
 		CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AE2FF6BBF200863996 /* sprite_fs.metal */; };
 		CE1643B32FF6BC1800863996 /* sprite_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643B02FF6BBF200863996 /* sprite_vs.metal */; };
@@ -2575,6 +2576,7 @@
 				CE1643A52FF69B6100863996 /* shadow_vs.metal in CopyFiles */,
 				ACE5D1000000000000000013 /* shadow_vs_alpha_test.metal in CopyFiles */,
 				CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */,
+				A5F59C33047D4C3CFFB6D37D /* sky_blend_fs.metal in CopyFiles */,
 				CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */,
 				CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */,
 				ACE5D1000000000000000041 /* sprite_fs_darken.metal in CopyFiles */,
@@ -3437,6 +3439,7 @@
 		CE16439F2FF6962600863996 /* shadow_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_fs.metal; sourceTree = "<group>"; };
 		CE1643A12FF6962600863996 /* shadow_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_vs.metal; sourceTree = "<group>"; };
 		CE1643A82FF6B48600863996 /* sky_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_fs.metal; sourceTree = "<group>"; };
+		A56A3E9E60006C4FEA75BA2F /* sky_blend_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_blend_fs.metal; sourceTree = "<group>"; };
 		CE1643AA2FF6B48600863996 /* sky_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_vs.metal; sourceTree = "<group>"; };
 		CE1643AE2FF6BBF200863996 /* sprite_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_fs.metal; sourceTree = "<group>"; };
 		CE1643B02FF6BBF200863996 /* sprite_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_vs.metal; sourceTree = "<group>"; };
@@ -3690,6 +3693,7 @@
 		CE89C2C02FE56453000B6244 /* qstring.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = qstring.h; sourceTree = "<group>"; };
 		CE8FD2F923D70A11002FD074 /* sky_vs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = sky_vs.glsl; sourceTree = "<group>"; };
 		CE8FD2FA23D70A1E002FD074 /* sky_fs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = sky_fs.glsl; sourceTree = "<group>"; };
+		A580FEC181D60EE800A6D25E /* sky_blend_fs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = sky_blend_fs.glsl; sourceTree = "<group>"; };
 		CE91924C2055731E007AC8FF /* tjunction.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = tjunction.c; sourceTree = "<group>"; };
 		CE92B3A91D2FF72200E9153A /* quemap-icon.rc */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "quemap-icon.rc"; sourceTree = "<group>"; };
 		CE92B3AA1D2FF77800E9153A /* quemap.ico */ = {isa = PBXFileReference; lastKnownFileType = image.ico; path = quemap.ico; sourceTree = "<group>"; };
@@ -5195,7 +5199,9 @@
 				CE1643A12FF6962600863996 /* shadow_vs.metal */,
 				ACE5D1000000000000000011 /* shadow_vs_alpha_test.metal */,
 				CE8FD2FA23D70A1E002FD074 /* sky_fs.glsl */,
+				A580FEC181D60EE800A6D25E /* sky_blend_fs.glsl */,
 				CE1643A82FF6B48600863996 /* sky_fs.metal */,
+				A56A3E9E60006C4FEA75BA2F /* sky_blend_fs.metal */,
 				CE8FD2F923D70A11002FD074 /* sky_vs.glsl */,
 				CE1643AA2FF6B48600863996 /* sky_vs.metal */,
 				CE49FD4630083A4500B90D43 /* soften.glsl */,
