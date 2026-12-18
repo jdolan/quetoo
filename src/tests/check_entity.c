@@ -361,6 +361,548 @@ START_TEST(check_Entity_Overlay_remove) {
 } END_TEST
 
 /**
+ * @brief The entities as the editor edits them, with an overlay applied, as `Sv_SaveEditorScenario`
+ * gives them to `Entity_WriteOverlay`: the map's, of which those the overlay removed are `NULL`; after
+ * them, those it added; and room for `extra` more. The entities edited are those of `overlaid`.
+ */
+static const Entity **Test_Edit(const char *map, const char *overlay, List **entities, List **overlaid,
+                                size_t extra, size_t *numEdited) {
+
+  *entities = Entity_LoadAll(map);
+  *overlaid = Entity_LoadAll(map);
+
+  if (overlay) {
+    Entity_Overlay(*overlaid, overlay, "check_entity");
+  }
+
+  *numEdited = (*overlaid)->count + extra;
+  const Entity **edited = Mem_Malloc(*numEdited * sizeof(Entity *));
+
+  size_t i = 0;
+  for (const ListNode *node = (*overlaid)->head; node; node = node->next, i++) {
+    const Entity *entity = node->element;
+
+    bool removed = false;
+    if (i < (*entities)->count) {
+      const Entity *original = Test_EntityAt(*entities, i);
+      removed = !Str_Compare("info_null", Entity_Value(entity, "classname")->string) && !entity->next &&
+        Str_Compare("info_null", Entity_Value(original, "classname")->string);
+    }
+
+    edited[i] = removed ? NULL : entity;
+  }
+
+  return edited;
+}
+
+/**
+ * @brief Frees what `Test_Edit` made.
+ */
+static void Test_FreeEdit(List *entities, List *overlaid, const Entity **edited) {
+
+  Test_FreeEntities(entities);
+  Test_FreeEntities(overlaid);
+
+  Mem_Free(edited);
+}
+
+/**
+ * @brief Writes the overlay of the edit, and asserts that it is written with the number of errors.
+ * @return The overlay, which the caller frees.
+ */
+static char *Test_WriteOverlay(const List *entities, const Entity **edited, size_t numEdited, const char *overlay,
+                               int32_t expectedErrors) {
+
+  int32_t errors = -1;
+  char *written = Entity_WriteOverlay(entities, edited, numEdited, overlay, "check_entity", &errors);
+
+  ck_assert_ptr_nonnull(written);
+  ck_assert_int_eq(expectedErrors, errors);
+
+  return written;
+}
+
+/**
+ * @brief With nothing edited, nothing is written; and a scenario, unedited, is written as it was,
+ * byte for byte: its comments, its removals and additions, its entries' text, and their order, in
+ * which the entries of different classes may come as they will.
+ */
+START_TEST(check_Entity_WriteOverlay_unedited) {
+
+  List *entities, *overlaid;
+  size_t numEdited;
+  const Entity **edited = Test_Edit(mapEntities, NULL, &entities, &overlaid, 0, &numEdited);
+
+  char *written = Test_WriteOverlay(entities, edited, numEdited, NULL, 0);
+  ck_assert_str_eq("", written);
+
+  Mem_Free(written);
+  Test_FreeEdit(entities, overlaid, edited);
+
+  const char *scenario =
+    "// A scenario of the test map.\n"
+    "//\n"
+    "// Its header, which stays at the head of the file.\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"worldspawn\"\n"
+    "\t\"season\" \"winter\"\n"
+    "}\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"misc_balloon_team2\"\n"
+    "\t\"remove\" \"1\"\n"
+    "}\n"
+    "\n"
+    "{ \"classname\" \"info_landmark\" \"name\" \"Bray\" \"origin\" \"300 0 0\" }\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"func_aerodrome_team1\"\n"
+    "\t\"targetname\" \"bertangles\"\n"
+    "\t\"aircraft\" \"raf-se5a\" // the fighter of the autumn\n"
+    "}\n"
+    "\n"
+    "// a balloon of its own\n"
+    "{\n"
+    "  \"classname\" \"misc_balloon_team2\"\n"
+    "  \"origin\" \"300 0 1500\"\n"
+    "}\n"
+    "\n"
+    "// the end\n";
+
+  edited = Test_Edit(mapEntities, scenario, &entities, &overlaid, 0, &numEdited);
+
+  ck_assert_ptr_null(edited[6]);
+  ck_assert_str_eq("Bray", Entity_Value(edited[8], "name")->string);
+  ck_assert_str_eq("misc_balloon_team2", Entity_Value(edited[9], "classname")->string);
+
+  written = Test_WriteOverlay(entities, edited, numEdited, scenario, 0);
+  ck_assert_str_eq(scenario, written);
+
+  Mem_Free(written);
+  Test_FreeEdit(entities, overlaid, edited);
+
+} END_TEST
+
+/**
+ * @brief The worldspawn sets the keys that were edited, and an entity with an identity is overridden
+ * by it: by the targetname, of an aerodrome that has a name too, so that it sets no name, which would
+ * be its identity. A key that the edit takes away is set `""`. What is written reloads as edited.
+ */
+START_TEST(check_Entity_WriteOverlay_override) {
+
+  List *entities, *overlaid;
+  size_t numEdited;
+  const Entity **edited = Test_Edit(mapEntities, NULL, &entities, &overlaid, 0, &numEdited);
+
+  Entity_SetKeyValue((Entity *) edited[0], "season", ENTITY_STRING, "autumn");
+  Entity_SetKeyValue((Entity *) edited[0], "sky", ENTITY_STRING, "");
+  Entity_SetKeyValue((Entity *) edited[1], "aircraft", ENTITY_STRING, "raf-se5a sopwith-camel");
+  Entity_SetKeyValue((Entity *) edited[7], "origin", ENTITY_STRING, "60 60 0");
+
+  char *written = Test_WriteOverlay(entities, edited, numEdited, NULL, 0);
+
+  ck_assert_str_eq(
+    "{\n"
+    "\t\"classname\" \"worldspawn\"\n"
+    "\t\"sky\" \"\"\n"
+    "\t\"season\" \"autumn\"\n"
+    "}\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"func_aerodrome_team1\"\n"
+    "\t\"targetname\" \"bertangles\"\n"
+    "\t\"aircraft\" \"raf-se5a sopwith-camel\"\n"
+    "}\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"info_landmark\"\n"
+    "\t\"name\" \"Frise\"\n"
+    "\t\"origin\" \"60 60 0\"\n"
+    "}\n", written);
+
+  List *reloaded = Test_Overlay(written, NULL, 0);
+  ck_assert_int_eq(8, reloaded->count);
+  ck_assert_str_eq("autumn", Entity_Value(Test_EntityAt(reloaded, 0), "season")->string);
+  ck_assert_int_eq(0, Entity_Value(Test_EntityAt(reloaded, 0), "sky")->parsed);
+  ck_assert_str_eq("raf-se5a sopwith-camel", Entity_Value(Test_EntityAt(reloaded, 1), "aircraft")->string);
+  ck_assert_str_eq("Bertangles", Entity_Value(Test_EntityAt(reloaded, 1), "name")->string);
+  ck_assert_int_eq(0, Entity_Value(Test_EntityAt(reloaded, 2), "aircraft")->parsed);
+  ck_assert(Vec3_Equal(MakeVec3(60.f, 60.f, 0.f), Entity_Value(Test_EntityAt(reloaded, 7), "origin")->vec3));
+
+  Test_FreeEntities(reloaded);
+  Mem_Free(written);
+  Test_FreeEdit(entities, overlaid, edited);
+
+} END_TEST
+
+/**
+ * @brief Of a scenario that is edited, each entry that still applies keeps its place, the comments
+ * above it, and its key order; one that is unchanged keeps its text, a comment in it too; the header
+ * stays at the head, and the text after the last entry at the end. A key that is added is appended.
+ */
+START_TEST(check_Entity_WriteOverlay_keeps) {
+
+  const char *scenario =
+    "// A scenario of the test map.\n"
+    "//\n"
+    "// Its header, which stays at the head of the file.\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"worldspawn\"\n"
+    "\t\"message\" \"The Somme, summer 1916\"\n"
+    "\t\"season\" \"summer\"\n"
+    "}\n"
+    "\n"
+    "// Bertangles keeps its fighters\n"
+    "{\n"
+    "\t\"classname\" \"func_aerodrome_team1\"\n"
+    "\t\"targetname\" \"bertangles\"\n"
+    "\t\"aircraft\" \"airco-dh2 nieuport-11\"\n"
+    "}\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"func_aerodrome_team2\"\n"
+    "\t\"targetname\" \"cappy\"\n"
+    "\t\"aircraft\" \"fokker-e3\" // a comment in its block\n"
+    "}\n"
+    "\n"
+    "// Frise is no more\n"
+    "{\n"
+    "\t\"classname\" \"info_landmark\"\n"
+    "\t\"name\" \"Frise\"\n"
+    "\t\"remove\" \"1\"\n"
+    "}\n"
+    "\n"
+    "// the end\n";
+
+  List *entities, *overlaid;
+  size_t numEdited;
+  const Entity **edited = Test_Edit(mapEntities, scenario, &entities, &overlaid, 0, &numEdited);
+
+  ck_assert_ptr_null(edited[7]);
+
+  Entity_SetKeyValue((Entity *) edited[0], "time", ENTITY_STRING, "07:30");
+  Entity_SetKeyValue((Entity *) edited[1], "aircraft", ENTITY_STRING, "airco-dh2 nieuport-17");
+
+  // and Frise is back, as the map has it
+  edited[7] = Test_EntityAt(entities, 7);
+
+  char *written = Test_WriteOverlay(entities, edited, numEdited, scenario, 0);
+
+  ck_assert_str_eq(
+    "// A scenario of the test map.\n"
+    "//\n"
+    "// Its header, which stays at the head of the file.\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"worldspawn\"\n"
+    "\t\"message\" \"The Somme, summer 1916\"\n"
+    "\t\"season\" \"summer\"\n"
+    "\t\"time\" \"07:30\"\n"
+    "}\n"
+    "\n"
+    "// Bertangles keeps its fighters\n"
+    "{\n"
+    "\t\"classname\" \"func_aerodrome_team1\"\n"
+    "\t\"targetname\" \"bertangles\"\n"
+    "\t\"aircraft\" \"airco-dh2 nieuport-17\"\n"
+    "}\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"func_aerodrome_team2\"\n"
+    "\t\"targetname\" \"cappy\"\n"
+    "\t\"aircraft\" \"fokker-e3\" // a comment in its block\n"
+    "}\n"
+    "\n"
+    "// the end\n", written);
+
+  Mem_Free(written);
+  Test_FreeEdit(entities, overlaid, edited);
+
+} END_TEST
+
+/**
+ * @brief An entity that is removed is removed by its identity: an aerodrome, which has a brush, by
+ * its targetname, and a landmark by its name.
+ */
+START_TEST(check_Entity_WriteOverlay_remove) {
+
+  List *entities, *overlaid;
+  size_t numEdited;
+  const Entity **edited = Test_Edit(mapEntities, NULL, &entities, &overlaid, 0, &numEdited);
+
+  edited[2] = NULL;
+  edited[7] = NULL;
+
+  char *written = Test_WriteOverlay(entities, edited, numEdited, NULL, 0);
+
+  ck_assert_str_eq(
+    "{\n"
+    "\t\"classname\" \"func_aerodrome_team2\"\n"
+    "\t\"targetname\" \"cappy\"\n"
+    "\t\"remove\" \"1\"\n"
+    "}\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"info_landmark\"\n"
+    "\t\"name\" \"Frise\"\n"
+    "\t\"remove\" \"1\"\n"
+    "}\n", written);
+
+  List *reloaded = Test_Overlay(written, NULL, 0);
+  ck_assert_int_eq(8, reloaded->count);
+  ck_assert_str_eq("info_null", Entity_Value(Test_EntityAt(reloaded, 2), "classname")->string);
+  ck_assert_str_eq("info_null", Entity_Value(Test_EntityAt(reloaded, 7), "classname")->string);
+  ck_assert_str_eq("func_aerodrome_team1", Entity_Value(Test_EntityAt(reloaded, 1), "classname")->string);
+
+  Test_FreeEntities(reloaded);
+  Mem_Free(written);
+  Test_FreeEdit(entities, overlaid, edited);
+
+} END_TEST
+
+/**
+ * @brief An entity added is written as it was edited. One with a brush can not be added, nor can one
+ * that shares the identity of one of the map's, which it would override instead: each is warned of,
+ * and counted.
+ */
+START_TEST(check_Entity_WriteOverlay_add) {
+
+  List *entities, *overlaid;
+  size_t numEdited;
+  const Entity **edited = Test_Edit(mapEntities, NULL, &entities, &overlaid, 3, &numEdited);
+
+  List *added = Entity_LoadAll(
+    "{ \"classname\" \"misc_balloon_team1\" \"origin\" \"200 0 1500\" }\n"
+    "{ \"classname\" \"info_landmark\" \"name\" \"Bray\" \"origin\" \"300 0 0\" }\n"
+    "{ \"classname\" \"func_wall\" \"model\" \"*1\" }\n");
+
+  edited[8] = Test_EntityAt(added, 0);
+  edited[9] = Test_EntityAt(added, 1);
+
+  char *written = Test_WriteOverlay(entities, edited, numEdited - 1, NULL, 0);
+
+  ck_assert_str_eq(
+    "{\n"
+    "\t\"classname\" \"misc_balloon_team1\"\n"
+    "\t\"origin\" \"200 0 1500\"\n"
+    "}\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"info_landmark\"\n"
+    "\t\"name\" \"Bray\"\n"
+    "\t\"origin\" \"300 0 0\"\n"
+    "}\n", written);
+
+  List *reloaded = Test_Overlay(written, NULL, 0);
+  ck_assert_int_eq(10, reloaded->count);
+  ck_assert_str_eq("Bray", Entity_Value(Test_EntityAt(reloaded, 9), "name")->string);
+  Test_FreeEntities(reloaded);
+  Mem_Free(written);
+
+  // the brush, and a landmark that would override Frise rather than be added
+  edited[10] = Test_EntityAt(added, 2);
+  Entity_SetKeyValue((Entity *) edited[9], "name", ENTITY_STRING, "Frise");
+
+  written = Test_WriteOverlay(entities, edited, numEdited, NULL, 3);
+  ck_assert_ptr_null(Str_Find(written, "func_wall"));
+  Mem_Free(written);
+
+  Test_FreeEntities(added);
+  Test_FreeEdit(entities, overlaid, edited);
+
+} END_TEST
+
+/**
+ * @brief An entity with neither name nor targetname can only be removed with every other of its class,
+ * so moving one takes its class over from the map: the scenario removes the class, and adds back each
+ * of it as edited, which reloads as edited.
+ */
+START_TEST(check_Entity_WriteOverlay_unnamed) {
+
+  List *entities, *overlaid;
+  size_t numEdited;
+  const Entity **edited = Test_Edit(mapEntities, NULL, &entities, &overlaid, 0, &numEdited);
+
+  Entity_SetKeyValue((Entity *) edited[3], "origin", ENTITY_STRING, "0 0 64");
+
+  char *written = Test_WriteOverlay(entities, edited, numEdited, NULL, 0);
+
+  ck_assert_str_eq(
+    "{\n"
+    "\t\"classname\" \"info_aircraft_spawn\"\n"
+    "\t\"remove\" \"1\"\n"
+    "}\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"info_aircraft_spawn\"\n"
+    "\t\"origin\" \"0 0 64\"\n"
+    "\t\"target\" \"bertangles\"\n"
+    "}\n"
+    "\n"
+    "{\n"
+    "\t\"classname\" \"info_aircraft_spawn\"\n"
+    "\t\"origin\" \"100 0 0\"\n"
+    "\t\"target\" \"cappy\"\n"
+    "}\n", written);
+
+  List *reloaded = Test_Overlay(written, NULL, 0);
+  ck_assert_int_eq(10, reloaded->count);
+  ck_assert_str_eq("info_null", Entity_Value(Test_EntityAt(reloaded, 3), "classname")->string);
+  ck_assert_str_eq("info_null", Entity_Value(Test_EntityAt(reloaded, 4), "classname")->string);
+  ck_assert(Vec3_Equal(MakeVec3(0.f, 0.f, 64.f), Entity_Value(Test_EntityAt(reloaded, 8), "origin")->vec3));
+  ck_assert_str_eq("cappy", Entity_Value(Test_EntityAt(reloaded, 9), "target")->string);
+
+  Test_FreeEntities(reloaded);
+  Mem_Free(written);
+  Test_FreeEdit(entities, overlaid, edited);
+
+} END_TEST
+
+/**
+ * @brief The entries of a class apply in the order of their ranks, so a removal written now goes before
+ * the additions of its class that were written before it, which would otherwise be removed with the
+ * map's; the entries of other classes keep their places, and the comments above them.
+ */
+START_TEST(check_Entity_WriteOverlay_order) {
+
+  const char *scenario =
+    "// a balloon of the scenario's\n"
+    "{\n"
+    "\t\"classname\" \"misc_balloon_team1\"\n"
+    "\t\"origin\" \"200 0 1500\"\n"
+    "}\n"
+    "\n"
+    "// Bertangles\n"
+    "{\n"
+    "\t\"classname\" \"func_aerodrome_team1\"\n"
+    "\t\"targetname\" \"bertangles\"\n"
+    "\t\"aircraft\" \"raf-se5a\"\n"
+    "}\n";
+
+  List *entities, *overlaid;
+  size_t numEdited;
+  const Entity **edited = Test_Edit(mapEntities, scenario, &entities, &overlaid, 0, &numEdited);
+
+  // the map's balloon is removed, which has no identity, and so is removed with its class
+  edited[5] = NULL;
+
+  char *written = Test_WriteOverlay(entities, edited, numEdited, scenario, 0);
+
+  ck_assert_str_eq(
+    "{\n"
+    "\t\"classname\" \"misc_balloon_team1\"\n"
+    "\t\"remove\" \"1\"\n"
+    "}\n"
+    "\n"
+    "// Bertangles\n"
+    "{\n"
+    "\t\"classname\" \"func_aerodrome_team1\"\n"
+    "\t\"targetname\" \"bertangles\"\n"
+    "\t\"aircraft\" \"raf-se5a\"\n"
+    "}\n"
+    "\n"
+    "// a balloon of the scenario's\n"
+    "{\n"
+    "\t\"classname\" \"misc_balloon_team1\"\n"
+    "\t\"origin\" \"200 0 1500\"\n"
+    "}\n", written);
+
+  List *reloaded = Test_Overlay(written, NULL, 0);
+  ck_assert_int_eq(9, reloaded->count);
+  ck_assert_str_eq("info_null", Entity_Value(Test_EntityAt(reloaded, 5), "classname")->string);
+  ck_assert(Vec3_Equal(MakeVec3(200.f, 0.f, 1500.f), Entity_Value(Test_EntityAt(reloaded, 8), "origin")->vec3));
+
+  Test_FreeEntities(reloaded);
+  Mem_Free(written);
+  Test_FreeEdit(entities, overlaid, edited);
+
+} END_TEST
+
+/**
+ * @brief An entity with a brush can be overridden, but not removed and added back, so an edit of its
+ * name, which is its identity, is left out, and counted. So is an edit of one unnamed with a brush.
+ */
+START_TEST(check_Entity_WriteOverlay_brush) {
+
+  const char *map =
+    "{ \"classname\" \"worldspawn\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Bertangles\" \"targetname\" \"bertangles\" \"model\" \"*1\" }\n"
+    "{ \"classname\" \"func_wall\" \"model\" \"*2\" }\n"
+    "{ \"classname\" \"func_wall\" \"model\" \"*3\" }\n";
+
+  List *entities, *overlaid;
+  size_t numEdited;
+  const Entity **edited = Test_Edit(map, NULL, &entities, &overlaid, 0, &numEdited);
+
+  Entity_SetKeyValue((Entity *) edited[1], "name", ENTITY_STRING, "Bertangles Field");
+  Entity_SetKeyValue((Entity *) edited[2], "spawnflags", ENTITY_STRING, "1");
+
+  char *written = Test_WriteOverlay(entities, edited, numEdited, NULL, 2);
+  ck_assert_str_eq("", written);
+  Mem_Free(written);
+
+  // but every unnamed one of a class can be removed, by the class
+  edited[1] = Test_EntityAt(entities, 1);
+  edited[2] = NULL;
+  edited[3] = NULL;
+
+  written = Test_WriteOverlay(entities, edited, numEdited, NULL, 0);
+  ck_assert_str_eq(
+    "{\n"
+    "\t\"classname\" \"func_wall\"\n"
+    "\t\"remove\" \"1\"\n"
+    "}\n", written);
+  Mem_Free(written);
+
+  // and not one alone, which is kept, and counted
+  edited[3] = Test_EntityAt(overlaid, 3);
+
+  written = Test_WriteOverlay(entities, edited, numEdited, NULL, 1);
+  ck_assert_str_eq("", written);
+  Mem_Free(written);
+
+  Test_FreeEdit(entities, overlaid, edited);
+
+} END_TEST
+
+/**
+ * @brief The entities that share an identity are overridden as one: an edit of all of them alike is one
+ * entry, and an edit of one alone, which would reach the others too, is warned of, and counted.
+ */
+START_TEST(check_Entity_WriteOverlay_shared) {
+
+  const char *map =
+    "{ \"classname\" \"worldspawn\" }\n"
+    "{ \"classname\" \"light\" \"targetname\" \"lamps\" \"origin\" \"0 0 0\" }\n"
+    "{ \"classname\" \"light\" \"targetname\" \"lamps\" \"origin\" \"64 0 0\" }\n";
+
+  List *entities, *overlaid;
+  size_t numEdited;
+  const Entity **edited = Test_Edit(map, NULL, &entities, &overlaid, 0, &numEdited);
+
+  Entity_SetKeyValue((Entity *) edited[1], "color", ENTITY_STRING, "1 0 0");
+
+  char *written = Test_WriteOverlay(entities, edited, numEdited, NULL, 1);
+  Mem_Free(written);
+
+  Entity_SetKeyValue((Entity *) edited[2], "color", ENTITY_STRING, "1 0 0");
+
+  written = Test_WriteOverlay(entities, edited, numEdited, NULL, 0);
+  ck_assert_str_eq(
+    "{\n"
+    "\t\"classname\" \"light\"\n"
+    "\t\"targetname\" \"lamps\"\n"
+    "\t\"color\" \"1 0 0\"\n"
+    "}\n", written);
+  Mem_Free(written);
+
+  Test_FreeEdit(entities, overlaid, edited);
+
+} END_TEST
+
+/**
  * @brief Filesystem fixture, for the collision model, which reads its BSP and its scenarios from it.
  */
 static void setupFilesystem(void) {
@@ -678,6 +1220,22 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_Entity_Overlay_override);
     tcase_add_test(tcase, check_Entity_Overlay_add);
     tcase_add_test(tcase, check_Entity_Overlay_remove);
+
+    suite_add_tcase(suite, tcase);
+  }
+
+  {
+    TCase *tcase = tcase_create("Entity_WriteOverlay");
+    tcase_add_checked_fixture(tcase, setup, teardown);
+    tcase_add_test(tcase, check_Entity_WriteOverlay_unedited);
+    tcase_add_test(tcase, check_Entity_WriteOverlay_override);
+    tcase_add_test(tcase, check_Entity_WriteOverlay_keeps);
+    tcase_add_test(tcase, check_Entity_WriteOverlay_remove);
+    tcase_add_test(tcase, check_Entity_WriteOverlay_add);
+    tcase_add_test(tcase, check_Entity_WriteOverlay_unnamed);
+    tcase_add_test(tcase, check_Entity_WriteOverlay_order);
+    tcase_add_test(tcase, check_Entity_WriteOverlay_brush);
+    tcase_add_test(tcase, check_Entity_WriteOverlay_shared);
 
     suite_add_tcase(suite, tcase);
   }

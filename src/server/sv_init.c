@@ -292,10 +292,11 @@ static void Sv_LoadMedia(const char *name, const Entity *mapListEntry, ServerSta
 
     Str_Format(sv.configStrings[CS_BSP], MAX_STRING_CHARS, "maps/%s.bsp", sv.name);
 
-    // the scenario that the map list entry names, whose entities overlay the map's; the editor
-    // edits the map's own, and saves them to its source
+    // the scenario that the map list entry names, whose entities overlay the map's. The editor
+    // edits the scenario, if there is one, and saves it as an overlay; else the map, and saves it
+    // to the map's source
     const char *scenario = "";
-    if (mapListEntry && !editor->value) {
+    if (mapListEntry) {
       scenario = Entity_Value(mapListEntry, "scenario")->string;
     }
 

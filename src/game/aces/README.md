@@ -325,6 +325,35 @@ left out. A scenario that cannot be loaded at all is warned of, and the map is p
 The level's settings are resolved as ever: the server's setting, if it is not `default`, else the map
 list entry's key, else the worldspawn's, which is the scenario's where it sets one, else the built-in.
 
+### Editing a scenario
+
+The in-game editor edits the scenario that the level plays, if it plays one, as `map cappy summer-1916`
+with `editor 1`: it shows the map with the scenario overlaid, and Save writes what you change to the
+scenario, as an overlay of the map's entities, and leaves the map as it is. It writes only what differs
+from the map: the worldspawn's keys; an override of each entity changed, by its targetname, or its name
+where fewer share that; a removal of each removed; and each added. The scenario's entries that still
+apply keep their places, and the comments above them, and those that are unchanged keep their text, so
+that a scenario saved unedited is written as it was. A scenario that the level names, but that does
+not exist yet, is begun this way: Save writes it, rather than the map. Without a scenario, the editor
+edits the map, and saves it to its source, as before.
+
+What an overlay cannot say, the editor cannot save:
+
+- **An entity with a brush**, an aerodrome among them, can be changed in place, but neither added nor
+  removed and added back, so its class, and its name, or else its targetname, by which the scenario
+  finds it, cannot change, and one with neither cannot be changed at all. The editor refuses such an
+  edit at once, and says why.
+- **An entity with neither name nor targetname**, a balloon or an aircraft spawn, can be found only with
+  every other of its class. Changing or removing one takes its class over from the map: the scenario
+  removes the class, and adds back each of it that you keep, as you left it, and says so as it saves.
+  The scenario then holds the whole class, and no longer follows the map's for it; to keep a class the
+  map's, give the entity you change a targetname in the map. A class that has a brush among it cannot
+  be taken over, so such an entity can only be removed with every other of its class.
+- **Entities that share an identity** are overridden alike, so a change to one of them alone reaches
+  the others too, and is warned of.
+
+The save warns of each edit it cannot write, and of each entity that would not load as you left it.
+
 ### Cappy's scenarios
 
 A scenario for each quarter of the air war on the Western Front, from the summer of 1915 to the autumn of

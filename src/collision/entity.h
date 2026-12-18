@@ -142,3 +142,46 @@ void Entity_Overlay(List *entities, const char *string, const char *name);
  * @return True if the string has a worldspawn with a message.
  */
 bool Entity_Title(const char *string, char *title, size_t size);
+
+/**
+ * @return True if an overlay can make the entity the edited one by overriding its keys in place: it
+ * is of the same class, has the same name, and has a name, or else the same targetname. An overlay's
+ * entity is matched by its name, or else its targetname, so a name can never be set by one, and a
+ * targetname only on an entity matched by its name.
+ */
+bool Entity_OverlayCanOverride(const Entity *entity, const Entity *edited);
+
+/**
+ * @brief Writes the overlay that `Entity_Overlay` applies to a list of entities, such as a map's, to
+ * make them the edited ones, such as the map's as the editor left them with a scenario overlaid:
+ *
+ * - The worldspawn sets the keys of the edited worldspawn that differ from the list's.
+ * - An entity that can be overridden (see `Entity_OverlayCanOverride`) sets the keys that differ, as
+ *   one entry for every entity of its class and identity, by the targetname or the name that fewer
+ *   of them share.
+ * - An entity that is removed is removed by its identity, or by its class if it has none. Those of
+ *   its identity, or class, that stand are removed with it, and added back as they were edited, as is
+ *   an entity that can not be overridden. A class with no identity is so taken over from the map.
+ * - Each entity edited after the list's is added.
+ *
+ * An entity with a brush can be overridden, but never added back, so an edit that would need it to
+ * be is left out, as is an added entity with a brush. Whatever is left out, and any entity that the
+ * overlay written does not make as it was edited, which `Entity_Overlay` is applied to a copy of the
+ * entities to find, is warned of.
+ *
+ * Of the overlay read, each entry that still applies is kept in its place, with the comments directly
+ * above it, and its text, if its pairs are as they were; and its other comments are kept too. A new
+ * worldspawn heads the overlay, and other new entries follow the rest, but for the entries of each
+ * class, which are written in the order they must apply in: its removals, its overrides, and then its
+ * additions. An overlay read and written unedited is written as it was.
+ * @param entities The entities the overlay is applied to, a List of `Entity *`, which are not changed.
+ * @param edited What each of them should become, by index, or `NULL` to remove it; and after them, the
+ * entities to add, where `NULL` adds none. The worldspawn, the first, can not be removed.
+ * @param numEdited The number of `edited`, at least the number of `entities`.
+ * @param string The overlay as it was, or `NULL` for none.
+ * @param name The overlay's name, for its warnings.
+ * @param errors If not `NULL`, the number of entities edited that the overlay does not make so.
+ * @return The overlay, in the format of a map's entities, which the caller frees with `Mem_Free`.
+ */
+char *Entity_WriteOverlay(const List *entities, const Entity *const *edited, size_t numEdited,
+                          const char *string, const char *name, int32_t *errors);

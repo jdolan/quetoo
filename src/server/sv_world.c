@@ -115,7 +115,7 @@ void Sv_SpawnEntities(const char *name, const Entity *mapListEntry) {
   }
 
   if (editor->value) {
-    Sv_LoadEditorMap();
+    Sv_LoadEditorMap(mapListEntry);
 
     const int32_t numEntities = Cm_Bsp()->numEntities;
 
@@ -136,6 +136,8 @@ void Sv_SpawnEntities(const char *name, const Entity *mapListEntry) {
     for (int32_t i = 0; i < numEntities; i++) {
       Sv_ConfigureEditorEntity(i);
     }
+
+    Sv_ConfigureEditorScenario();
   } else {
     svs.game->SpawnEntities(name, mapListEntry, Cm_Bsp()->entities, Cm_Bsp()->numEntities);
   }
