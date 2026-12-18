@@ -117,11 +117,12 @@ static float propellerAngles[MAX_ENTITIES];
 static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
 
 /**
- * @brief A flare's light, in metres, and the interval at which it leaves its smoke. It burns in the
- * colour of its pilot, or their team's in team play, as every effect a player owns does; else this
- * red, a Very light's.
+ * @brief A flare's light, in metres, by day and by night, when it lights the dark about it farther and
+ * brighter, and the interval at which it leaves its smoke. It burns in the colour of its pilot, or their team's
+ * in team play, as every effect a player owns does; else this red, a Very light's.
  */
 #define CG_FLARE_RADIUS 60.f
+#define CG_FLARE_NIGHT_RADIUS 150.f
 #define CG_FLARE_TRAIL_INTERVAL 50
 #define CG_FLARE_HUE 8.f
 
@@ -302,11 +303,15 @@ static void Cg_AddFlare(ClientEntity *ent) {
   float hue = ent->current.client < MAX_CLIENTS ? cgameState.clients[ent->current.client].hue : -1.f;
   const Vec3 color = Cg_EffectColor(&hue, CG_FLARE_HUE);
 
+  // its bounds, by which the renderer finds what it lights, and without which it lights nothing
+  const float radius = Mixf(CG_FLARE_RADIUS, CG_FLARE_NIGHT_RADIUS, Cg_Darkness());
+
   cgi.AddLight(cgi.view, &(const RenderLight) {
     .origin = ent->origin,
-    .radius = CG_FLARE_RADIUS,
+    .radius = radius,
     .color = color,
-    .intensity = 1.5f,
+    .intensity = Mixf(1.5f, 3.f, Cg_Darkness()),
+    .bounds = Box3_FromCenterRadius(ent->origin, radius),
   });
 
   Cg_AddSprite(&(CGameSprite) {

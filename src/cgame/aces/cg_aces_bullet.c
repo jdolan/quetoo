@@ -76,10 +76,11 @@ void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, int32_t number, const V
   const Vec3 dir = Vec3_Normalize(velocity);
   const Vec3 aircraftVelocity = Vec3_Fmaf(velocity, -PM_BULLET_SPEED, dir);
 
-  // in daylight, a gun's flash lights little beyond its own barrel and cowling
+  // in daylight, a gun's flash lights little beyond its own barrel and cowling, and at night, its
+  // aircraft's nose and wings
   Cg_AddLight(&(const CGameLight) {
     .origin = muzzle,
-    .radius = 1.5f,
+    .radius = Mixf(1.5f, 6.f, Cg_Darkness()),
     .color = MakeVec3(.9f, .8f, .5f),
     .intensity = 1.f,
     .decay = 40,
