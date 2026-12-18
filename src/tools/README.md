@@ -368,13 +368,41 @@ smoothed over a texel, so that strips and fields do not step.
 `ground_norm.png` and `ground_spec.jpg` beside it. A PNG normal map holds the relief's height in its alpha,
 where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none.
 
+`--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
+fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them
+holding water; no crops, hedges or woods, but for stumps; zig-zag trenches along both edges of the mask's core
+(where it falls to 0.8), a support trench behind, and communication trenches running back toward each team's
+rear; and belts of darker wire in front of the front line. The trenches break at rivers, and roads cross. The
+normal map sinks the trenches and shapes the craters' bowls and rims, and the specular map shines their water.
+
 A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
 video memory, and an 8192 one four times that. A material stage can lay a small tiling texture over the
 mega-map for the grain seen up close.
 
+### terrainfu front
+
+Draws the mask of no man's land, a greyscale image over the terrain's extent, as the terrain map is, from a few
+points on the front.
+
+```sh
+terrainfu front cappy-front.png --size 16224 --point 150 8300 200 --point -420 6500 230 --point -150 4800 260 \
+  --terrain cappy-terrain.png --clear-woods cappy-terrain-front.png
+```
+
+- A point is `X Y HALF`: where the front runs and half the width between the front-line trenches there,
+  150 to 300 for a no man's land of 300 to 600 units. The front runs through the points in order, kinked
+  as they are, and wanders a little (`--wander`). The mask is 1 within the trenches and fades to 0 over
+  `--fade` (default 450) beyond, the shelling thinning out.
+- `--terrain` with `--clear-woods` writes the terrain map again with its woods cleared out of the front,
+  so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there.
+- `--pixels` (default 2048) is the mask's size, that of the terrain map.
+
+It needs numpy, scipy and Pillow.
+
 ### terrainfu mask
 
-Makes the density mask `misc_grass` grows grass by, from a terrain map.
+Makes the density mask `misc_grass` grows grass by, from a terrain map. `--front MASK` keeps grass out of no
+man's land too.
 
 ```sh
 terrainfu mask cappy-terrain.png cappy-grass.png

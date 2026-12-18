@@ -25,9 +25,9 @@ except ImportError:
 try:
   import numpy as np
   import scipy  # noqa: F401
-  from terrainfu import ground, mask
+  from terrainfu import front, ground, mask
 except ImportError:
-  ground = mask = None
+  front = ground = mask = None
 
 try:
   import skimage  # noqa: F401
@@ -971,6 +971,147 @@ class GroundTest(unittest.TestCase):
       self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--normalmap", maps[0], "--specularmap", maps[1]]), 0)
       for path in maps:
         self.assertEqual(read_image(path).size, (64, 64))
+
+
+@unittest.skipUnless(front, "terrainfu front needs numpy, scipy and Pillow")
+class FrontTest(unittest.TestCase):
+  SIZE = (4000, 4000)
+  PIXELS = 256
+
+  @classmethod
+  def setUpClass(cls):
+    cls.preset = ground.PRESETS["farmland"]
+    # a band down the middle, whose core is 1 and which fades to nothing over some pixels either side
+    x = np.abs(np.arange(64) - 31.5)
+    cls.band = np.tile(np.clip(1.0 - (x - 4.0) / 8.0, 0.0, 1.0), (64, 1)).astype(np.float32)
+
+  def painted(self, band=None, seed=5, terrain=None):
+    return ground.ground(np.zeros((16, 16)), terrain, self.SIZE, (0, 100), self.PIXELS, self.preset, seed,
+                         self.band if band is None else band)
+
+  def test_the_front_is_painted_only_where_the_mask_is(self):
+    plain, plain_crops, _ = ground.ground(np.zeros((16, 16)), None, self.SIZE, (0, 100), self.PIXELS, self.preset, 5)
+    rgb, crops, masks = self.painted()
+    # the fields are untouched, bit for bit, well clear of the band: it reaches 12 mask pixels, 190 texels, from the middle
+    for far in (slice(0, 40), slice(216, 256)):
+      self.assertTrue(np.array_equal(plain[:, far], rgb[:, far]))
+      self.assertTrue(np.array_equal(plain_crops[:, far], crops[:, far]))
+    # inside, the earth is browns and greys with the fields' greens gone, and craters stand and sink
+    core = rgb[:, 100:156].reshape(-1, 3)
+    self.assertTrue(np.all(core[:, 0] >= core[:, 2] - 0.02), "no blue earth")
+    self.assertLess(float((core[:, 1] - core[:, 0]).mean()), 0.0)
+    self.assertGreater(float(crops[:, 100:156].std()), 0.3)
+    self.assertLess(float(crops[:, 100:156].min()), -1.0)
+    self.assertEqual(masks[-1].alpha.shape, (self.PIXELS, self.PIXELS))
+
+  def test_the_front_fades_out_at_its_edges(self):
+    _, _, masks = self.painted()
+    alpha = masks[-1].alpha
+    row = alpha[100:150].mean(axis=0)
+    self.assertGreater(float(row[128]), 0.99)
+    self.assertLess(float(row[10]), 0.01)
+    # it thins across the fade, never rising away from the middle
+    half = row[128:]
+    self.assertTrue(np.all(np.diff(half[:int(np.argmax(half < 0.01))]) <= 0.02))
+    self.assertGreater(int(np.sum((row > 0.05) & (row < 0.95))), 20, "a few texels at least")
+
+  def test_the_front_is_the_same_for_a_seed_and_not_for_another(self):
+    a, b = self.painted(seed=5)[0], self.painted(seed=5)[0]
+    self.assertTrue(np.array_equal(a, b))
+    self.assertGreater(float(np.abs(a - self.painted(seed=6)[0]).mean()), 0.001)
+
+  def test_an_empty_mask_changes_nothing(self):
+    plain, plain_crops, _ = ground.ground(np.zeros((16, 16)), None, self.SIZE, (0, 100), self.PIXELS, self.preset, 5)
+    rgb, crops, _ = self.painted(band=np.zeros((8, 8), dtype=np.float32))
+    self.assertTrue(np.array_equal(plain, rgb))
+    self.assertTrue(np.array_equal(plain_crops, crops))
+
+  def test_the_trenches_lie_along_the_cores_edges_and_break_at_rivers(self):
+    terrain = np.zeros((65, 65, 3))
+    terrain[20:24, :, 2] = 1.0  # a river across the band
+    shelled = front.Front(self.band, self.SIZE, self.PIXELS, self.preset, 5, None, ground.at_texels(terrain, self.PIXELS)[..., 2])
+    plain = front.Front(self.band, self.SIZE, self.PIXELS, self.preset, 5)
+    # a trench sinks: much of the relief about the core's edge, at columns 91 and 164, is lower than anywhere inside
+    self.assertLess(float(plain.height[:, 80:100].min()), float(plain.height[:, 120:136].min()) + 0.5)
+    # at the river, rows 80 to 96, there is less trench than in the same rows elsewhere
+    self.assertGreater(float(plain.alpha[:, 60:90].mean()), 0.0)
+    river = slice(78, 98)
+    other = slice(150, 170)
+    self.assertLess(float(shelled.height[river, 60:100].min()), 0.0)
+    self.assertGreater(float(shelled.height[river, 60:100].min()), float(plain.height[other, 60:100].min()) - 6.0)
+
+  def test_woods_in_the_front_are_stumps(self):
+    terrain = np.zeros((65, 65, 3))
+    terrain[:, :, 1] = 1.0
+    plain, _, _ = ground.ground(np.zeros((16, 16)), terrain, self.SIZE, (0, 100), self.PIXELS, self.preset, 5)
+    rgb, _, masks = self.painted(terrain=terrain)
+    forest = np.array(self.preset["forest_floor"]) / 255.0
+    self.assertLess(float(np.abs(plain[:, 100:156].mean(axis=(0, 1)) - forest).mean()), 0.06)
+    self.assertGreater(float(np.abs(rgb[:, 100:156].mean(axis=(0, 1)) - forest).mean()), 0.05)
+    # the wood the maps are painted by is gone from the middle of the band, and stands outside it
+    self.assertLess(float(masks[1][:, 120:136].max()), 0.01)
+    self.assertGreater(float(masks[1][:, :20].min()), 0.99)
+
+  def test_craters_fill_with_water_that_shines(self):
+    _, crops, masks = self.painted()
+    _, specular, _ = ground.relief(np.zeros((16, 16)), crops, masks, self.SIZE, (0, 100), 184.0, self.PIXELS, self.preset, 5)
+    shine = self.preset["front"]["shine"]
+    pool = masks[-1].water > 0.9
+    self.assertGreater(int(pool.sum()), 20)
+    self.assertAlmostEqual(float(specular[..., 0][pool & (masks[-1].alpha > 0.99)].mean()), shine["water"], delta=0.05)
+    self.assertLess(float(specular[:, :20, 0].mean()), 0.15, "the fields beside do not shine")
+
+  def test_draw_makes_a_kinked_band_clear_of_the_places(self):
+    points = [(100, 3900, 200), (-300, 0, 240), (150, -3900, 180)]
+    mask_ = front.draw(points, 8000, 256, wander=0.0)
+    self.assertEqual((mask_.shape, mask_.dtype), ((256, 256), np.float32))
+    self.assertTrue(np.array_equal(mask_, front.draw(points, 8000, 256, wander=0.0)))
+    self.assertTrue(np.array_equal(front.draw(points, 8000, 256), front.draw(points, 8000, 256)))
+    self.assertFalse(np.array_equal(front.draw(points, 8000, 256), front.draw(points, 8000, 256, seed=3)))
+    # the core is 1 along the line and the mask 0 a long way off: the band is about 300 to 600 wide at its core
+    middle = mask_[128]
+    self.assertGreater(float(middle[int(256 * (8000 / 2 - 300) / 8000)]), 0.99)
+    self.assertEqual(float(middle[:20].max()), 0.0)
+    self.assertEqual(float(mask_[:, 250:].max()), 0.0)
+    # it kinks: the line's x is west of the middle at y = 0, and east of it at the ends
+    west = float(np.argmax(mask_[128])) * 8000 / 255 - 4000
+    east = float(np.argmax(mask_[2])) * 8000 / 255 - 4000
+    self.assertLess(west, east)
+    # and where it is 0.8, between the trenches, no man's land is 300 to 600 across
+    row = mask_[128] >= 0.8
+    self.assertTrue(300 <= row.sum() * 8000 / 255 <= 620)
+
+  def test_clear_woods_thins_the_green_with_the_mask(self):
+    terrain = np.zeros((64, 64, 3), dtype=np.float32)
+    terrain[..., 1] = 1.0
+    cleared = front.clear_woods(terrain, self.band)
+    self.assertEqual(float(cleared[:, 31:33, 1].max()), 0.0)
+    self.assertEqual(float(cleared[:, :8, 1].min()), 1.0)
+    self.assertTrue(np.all(cleared[..., [0, 2]] == 0.0))
+
+  def test_mask_keeps_grass_out_of_the_front(self):
+    terrain = np.zeros((64, 64, 3))
+    grass = mask.fields(terrain, 1, self.band)
+    self.assertLess(float(grass[:, 31:33].max()), 0.01)
+    self.assertGreater(float(grass[:, :8].min()), 0.99)
+    self.assertTrue(np.array_equal(mask.fields(terrain, 1), np.ones((64, 64))))
+
+  def test_main_draws_a_mask_and_paints_it(self):
+    with tempfile.TemporaryDirectory() as d:
+      heights, terrain, out, painted = (str(Path(d) / n) for n in ("heights.png", "terrain.png", "front.png", "ground.jpg"))
+      Image.fromarray(np.zeros((8, 8), dtype=np.uint8), "L").save(heights)
+      Image.fromarray(np.full((8, 8, 3), 255, dtype=np.uint8), "RGB").save(terrain)
+      cleared = str(Path(d) / "clear.png")
+      args = ["front", out, "--size", "4000", "--pixels", "64", "--point", "0", "2000", "200", "--point", "0", "-2000", "200"]
+      self.assertEqual(terrainfu.main(args + ["--terrain", terrain, "--clear-woods", cleared]), 0)
+      self.assertEqual(read_image(out).mode, "L")
+      self.assertLess(read_image(cleared).getpixel((4, 4))[1], 100)
+      self.assertEqual(read_image(cleared).getpixel((0, 4))[1], 255)
+      self.assertEqual(terrainfu.main(["ground", heights, painted, "--size", "4000", "4000", "--z-range", "0", "50",
+                                       "--pixels", "64", "--front", out]), 0)
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(["front", out, "--size", "4000", "--point", "0", "0"]), 1)
+        self.assertEqual(terrainfu.main(["front", out, "--size", "4000", "--point", "0", "0", "100"]), 1)
 
 
 @unittest.skipUnless(mask, "terrainfu mask needs numpy, scipy and Pillow")

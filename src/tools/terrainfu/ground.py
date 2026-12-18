@@ -30,10 +30,13 @@ import numpy as np
 
 from toolcommon import open_image, smoothstep
 
+from .front import FRONT, Front
+
 PRESETS = {
   # the fields, woods, roads and rivers of the Western Front
   "farmland": {
     "seed": 1918,
+    "front": FRONT,
     "parcel": 520.0,  # the spacing of the parcels of land, in units
     "strips": 0.6,  # the share of parcels farmed in strips
     "strip_width": (40.0, 120.0),
@@ -212,10 +215,14 @@ class Fields:
     return np.concatenate((blend, extra.astype(np.float32)), axis=-1)
 
 
-def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int):
+def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
-  woods are painted, or None without a terrain map."""
+  woods are painted, or None without a terrain map.
+
+  `front` is a mask of no man's land over the terrain's extent, as `terrainfu front` draws: wherever it is
+  white the fields give way to cratered, trench-cut earth, and the crops' height to the craters', and the
+  woods to stumps. The `Front` painted is then a fourth of the terrain's maps returned, for `relief`."""
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed)
   sx, sy = size
@@ -286,6 +293,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   paint(smoothstep(*preset["bare_slope"], slope) * 0.7, preset["chalk"])
   del slope
 
+  if terrain is None and front is not None:
+    terrain = np.zeros((2, 2, 3), dtype=np.float32)
   if terrain is not None:
     scene = at_texels(terrain, pixels)
     roads, woods, rivers = scene[..., 0], scene[..., 1], scene[..., 2]
@@ -296,14 +305,27 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     from scipy.ndimage import maximum_filter
     near = np.maximum(roads, rivers) > 0.02
     woods = np.where(near, maximum_filter(woods, size=7), woods)
+    if front is not None:
+      # no fields, hedges or woods in no man's land: the earth is painted over them, after the woods and
+      # before the roads and water, which cross it
+      shelled = Front(front, size, pixels, preset, seed, woods, rivers)
+      woods = woods * (1.0 - shelled.alpha)
     canopy = smoothstep(0.3, 0.7, woods)
     paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
     # the crowns, dappled
     colour *= (1.0 + canopy * (0.35 * noise(rng, pixels, big, 18.0) + 0.2 * noise(rng, pixels, big, 7.0)))[..., None]
     del canopy
-    paint(smoothstep(0.25, 0.75, roads), preset["road"])
+    if front is not None:
+      colour += (shelled.colour - colour) * shelled.alpha[..., None]
+      crops *= 1.0 - shelled.alpha
+      crops += shelled.height
+      # a road through the front is churned, and broken by craters, but still shows
+      paint(smoothstep(0.25, 0.75, roads) * (1.0 - 0.7 * shelled.alpha), preset["road"])
+    else:
+      paint(smoothstep(0.25, 0.75, roads), preset["road"])
     paint(smoothstep(0.25, 0.75, rivers), preset["water"])
-    return np.clip(colour, 0.0, 1.0), crops, (roads, woods, rivers)
+    maps = (roads, woods, rivers) + ((shelled,) if front is not None else ())
+    return np.clip(colour, 0.0, 1.0), crops, maps
 
   return np.clip(colour, 0.0, 1.0), crops, None
 
@@ -334,7 +356,7 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   specular = np.full((pixels, pixels), shine["fields"], dtype=np.float32)
 
   if terrain is not None:
-    roads, woods, rivers = terrain
+    roads, woods, rivers = terrain[:3]
     stand, lumps, crown = preset["canopy"]
     canopy = gaussian_filter(smoothstep(0.3, 0.7, woods), 1.5)
     height += canopy * (stand + lumps * noise(rng, pixels, max(sx, sy), crown))
@@ -343,6 +365,9 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
 
     specular += (shine["woods"] - specular) * canopy
     specular += (shine["roads"] - specular) * smoothstep(0.25, 0.75, roads)
+    if len(terrain) > 3:
+      shelled = terrain[3]
+      specular += (shelled.specular - specular) * shelled.alpha
     specular += (shine["water"] - specular) * smoothstep(0.25, 0.75, rivers)
 
   south, east = np.gradient(height, texel)
@@ -376,6 +401,9 @@ def add_arguments(p):
   p.add_argument("--pixels", type=int, default=4096, help="the texture's width and height (default 4096)")
   p.add_argument("--preset", choices=sorted(PRESETS), default="farmland", help="the ground's kind (default farmland)")
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
+  p.add_argument("--front", metavar="MASK",
+                 help="a grayscale mask over the same extent, as `terrainfu front` draws: where it is white, paint no man's "
+                      "land, cratered and trench-cut, in place of the fields, fading out where it does")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="IMAGE",
                  help="also write the mega-map's normal map: a PNG holds the relief's height in its alpha, which "
@@ -403,7 +431,8 @@ def run(args) -> int:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap)
     terrain = load_rgb(args.terrain) if args.terrain else None
-    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed)
+    front = load_gray(args.front) if args.front else None
+    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:

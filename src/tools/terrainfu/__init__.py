@@ -4,6 +4,7 @@
   map      makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
   brushes  makes the terrain's brushes, worldspawn and sky box from the heightmap
   ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
+  front    draws no man's land's mask, from a few points, for `ground --front`, `mask --front` and the woods
   mask     makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
   chart    paints the in-game map's chart, a hand-drawn trench map of the terrain, from the heightmap, terrain map and buildings
 
@@ -22,6 +23,7 @@ COMMANDS = {
   "brushes": ("brushes", "Build terrain from a grayscale heightmap as integer-exact Valve 220 brushwork, centered "
                          "on the origin, and optionally enclose it in a box of sky."),
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),
+  "front": ("front", "Draw the mask of no man's land, a band of cratered, trench-cut ground, from a few points."),
   "mask": ("mask", "Make a density mask of the fields from a terrain map."),
   "chart": ("chart", "Paint the terrain as a hand-drawn trench map, for the game's map, from its heightmap, terrain map and buildings."),
 }
