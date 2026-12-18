@@ -28,6 +28,15 @@ every misc_model, such as the hangars, and from the strip the aircraft take off 
 and then to the field's right, until it may stand. It runs after any buildings in the same pass, and needs no
 manifest: a misc_model the pass has none for is kept clear of as a lot 30 units square.
 
+With --river-sound, a misc_sound stands along the terrain map's rivers (--terrain, its B channel), one in each
+square of --river-spacing units that holds river, at the river nearest the middle of the pixels in it, over the
+ground there, which is the water's surface. The option takes the entity's keys: `sound=ambient/water_2 radius=450`,
+in which a comma stands for a space, as in `sun=-90,8`. Three of them are the pass's own, and are not keys:
+`spacing=` to place this sound's emitters at another spacing; `shift=` to move its squares along by that share of
+one, so that two sounds along a river do not stand together; and `lift=`, the units it stands over the water, as
+a sound in the water is heard as from under it, muffled.
+It is repeatable. It runs after any buildings in the same pass, and needs no manifest.
+
 A density mask is an image over the ground's extent, with its top row to the north, as a heightmap is.
 A channel's value is the chance that a model is kept there. By convention the channels are R for roads,
 G for trees and B for rivers; only G is used yet.
@@ -983,6 +992,48 @@ def aerodrome_windsocks(entities, ground: Ground, manifest: list, w: Windsocks) 
   return placed, reports
 
 
+def river_sounds(entities, ground: Ground, image, specs: list, spacing: float) -> tuple:
+  """Stands a misc_sound along the rivers of the terrain map `image`, its blue channel, for each of `specs`, a dict
+  of the entity's keys: one in each square of `spacing` units that holds river, at the river pixel nearest the
+  middle of the river's pixels in it, `lift` units over the ground there, which is the water's surface: a sound
+  stood on it would be heard as from under the water, which muffles it. A spec's own `spacing`, `shift` and `lift`
+  are not keys.
+  Returns the entities, and how many each spec made."""
+  import numpy as np
+
+  rgb = np.asarray(image.convert("RGB"))
+  river = rgb[..., 2] > 127
+  h, w = river.shape
+  x0, y0, x1, y1 = ground.bounds
+  rows, cols = np.nonzero(river)
+  xs = x0 + cols / (w - 1) * (x1 - x0)
+  ys = y1 - rows / (h - 1) * (y1 - y0)
+
+  placed, counts = [], []
+  for spec in specs:
+    keys = dict(spec)
+    size = float(keys.pop("spacing", spacing))
+    shift = float(keys.pop("shift", 0.0))
+    lift = float(keys.pop("lift", 0.0))
+    cells = {}
+    for i in range(len(xs)):
+      cells.setdefault((math.floor(xs[i] / size + shift), math.floor(ys[i] / size + shift)), []).append(i)
+    count = 0
+    for cell in sorted(cells):
+      members = cells[cell]
+      mx, my = float(np.mean(xs[members])), float(np.mean(ys[members]))
+      i = min(members, key=lambda m: (xs[m] - mx) ** 2 + (ys[m] - my) ** 2)
+      found = ground.at(float(xs[i]), float(ys[i]))
+      if found is None:
+        continue
+      entity = {"classname": "misc_sound", "origin": f"{fmt(round(float(xs[i]), 1))} {fmt(round(float(ys[i]), 1))} {fmt(round(found[0] + lift, 2))}"}
+      entity.update(keys)
+      placed.append(Entity(entity))
+      count += 1
+    counts.append(count)
+  return placed, counts
+
+
 def hull(entity, building: Building, ground: Ground) -> list:
   """The lines of a building's hull, a brush of clip that aircraft strike and nothing draws: its box, turned
   as the building stands, from its foundation below the lowest ground under it to its top."""
@@ -1092,6 +1143,12 @@ def parse_args(argv=None):
                  help="aerodrome windsocks: how far beyond the field's edge (default 12)")
   p.add_argument("--windsock-clearance", type=float,
                  help="aerodrome windsocks: the least distance from a building and from the strip (default 25)")
+  p.add_argument("--river-sound", action="append", default=[], metavar="KEY=VALUE...",
+                 help="stand a misc_sound along the terrain map's rivers, with these keys, which are separated by spaces "
+                      "(sound=ambient/water_2 radius=450, a comma standing for a space); spacing=, shift= and lift= (units over the water) are the pass's own. Repeatable; needs "
+                      "--terrain")
+  p.add_argument("--river-spacing", type=float, default=300.0,
+                 help="river sounds: the side of the squares each of which holds one emitter, in units (default 300)")
   p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="place nothing within R of this point; repeatable")
   p.add_argument("--margin", type=float, default=0.0,
@@ -1109,11 +1166,14 @@ def parse_args(argv=None):
   elif args.height and not args.game:
     p.error("--height needs --game, to read the model's own height")
   if not args.buildings:
-    given = [name for name in BUILDING_OPTIONS if getattr(args, name) not in (None, [])]
+    given = [name for name in BUILDING_OPTIONS
+             if getattr(args, name) not in (None, []) and not (name == "terrain" and args.river_sound)]
     if given:
       p.error(f"--{given[0].replace('_', '-')} needs --buildings")
   elif not args.terrain:
     p.error("--buildings needs --terrain, for its roads")
+  if args.river_sound and not args.terrain:
+    p.error("--river-sound needs --terrain, for its rivers")
   if args.aerodrome_buildings is None:
     given = [name for name in AERODROME_OPTIONS if getattr(args, name) is not None]
     if given:
@@ -1204,6 +1264,19 @@ def main(argv=None) -> int:
         near = "no model" if math.isinf(r["nearest"]) else f"{r['nearest']:.0f} from the nearest model"
         print(f"sceneryfu: {r['name']}: stood a windsock at {x:.1f} {y:.1f} {z:.2f}, {r['down']:.0f} down the field "
               f"and {w.out:g} beyond its edge, {near}", file=sys.stderr)
+
+    if args.river_sound:
+      specs = []
+      for text in args.river_sound:
+        spec = {k: v.replace(",", " ") for k, v in (pair.split("=", 1) for pair in text.split() if "=" in pair)}
+        if "sound" not in spec:
+          raise SceneryError(f"--river-sound \"{text}\" names no sound=")
+        specs.append(spec)
+      image = open_image(args.terrain, SceneryError, "the terrain map")
+      sounds, counts = river_sounds(entities, ground or Ground(entities), image, specs, args.river_spacing)
+      entities.extend(sounds)
+      for spec, count in zip(specs, counts):
+        print(f"sceneryfu: stood {count} misc_sound {spec['sound']} along the rivers", file=sys.stderr)
 
     write_map(entities, args.output)
   except (SceneryError, MapError, OSError) as e:
