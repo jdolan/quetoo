@@ -701,15 +701,15 @@ START_TEST(check_Aces_TakeOffSwing) {
  * @brief Rolls the aircraft along the field, its rudder worked as a pilot catches a swing: against
  * the rate at which its nose swings, and back toward its heading, from `delay` seconds; or not at
  * all, if `delay` is negative. It starts swinging at `swing` degrees per second, at `speed`, its
- * throttle closed and its stick at `elevator`, eased back to .8 below .6 of its stalling speed.
- * Returns the most, in degrees, that its nose turned from its heading; and its roll, in degrees,
- * the most it rolled from level, and whether it crashed.
+ * throttle at `throttle` and its stick at `elevator`, eased back to .8 below .6 of its stalling speed,
+ * and rolls until it stops or flies off. Returns the most, in degrees, that its nose turned from its
+ * heading; and its roll, in degrees, the most it rolled from level, and whether it crashed.
  */
-static float Test_GroundLoop(int32_t index, float speed, float elevator, float swing, float delay, float *roll, bool *crashed) {
+static float Test_GroundLoop(int32_t index, float speed, float throttle, float elevator, float swing, float delay, float *roll, bool *crashed) {
 
   Test_Flight t;
   Test_Ground(&t, index, speed);
-  t.controls.throttle = 0.f;
+  t.controls.throttle = throttle;
   t.pm.s.angularVelocity.y = Radians(swing);
 
   float off = 0.f, most = 0.f, previous = Test_Heading(&t);
@@ -724,7 +724,7 @@ static float Test_GroundLoop(int32_t index, float speed, float elevator, float s
     }
 
     Test_Step(&t);
-    if (t.pm.s.flags & PMF_CRASHED) {
+    if ((t.pm.s.flags & PMF_CRASHED) || !(t.pm.s.flags & PMF_ON_GROUND)) {
       break;
     }
 
@@ -741,12 +741,22 @@ static float Test_GroundLoop(int32_t index, float speed, float elevator, float s
 }
 
 /**
+ * @return The rate, in degrees per second, of a swing the way the aircraft's propellers swing it on
+ * the ground: to the left, a negative rate, for propellers that turn clockwise as its pilot sees them.
+ */
+static float Test_PropellerSwing(const PMoveAircraft *a, float rate) {
+  return Test_NetSpin(a) < 0.f ? rate : -rate;
+}
+
+/**
  * @brief A tail-dragger's centre of gravity sits behind its main wheels, so a swing on the ground,
- * once started, grows: rolling on its wheels, its tail up, at nine tenths of its stalling speed, a
- * biplane fighter's swing of 5 degrees per second not caught turns it round into a ground loop. A
- * mild one, as a wide-tracked Nieuport 11's, leaves it facing back the way it came; a severe one, as a
- * narrow-tracked Camel's, tips it onto its wing, which strikes the ground. The rudder, put against it
- * within half a second, catches every aircraft's swing, on its wheels or on its three points.
+ * once started, grows: rolling on its wheels on its take-off roll, its throttle open and its tail held
+ * up, at nine tenths of its stalling speed, a biplane fighter's swing of 5 degrees per second the way
+ * its propeller swings it, not caught, takes it 45 degrees and more off its heading, and all but the
+ * Camel, which flies off first, round into a ground loop or onto a wingtip. A mild one, as a
+ * wide-tracked Nieuport 11's, turns it round; a severe one, as a narrow-tracked SPAD XIII's, tips it
+ * onto its wing, which strikes the ground. The rudder, put against it within half a second, catches
+ * every aircraft's swing, on its wheels or on its three points.
  */
 START_TEST(check_Aces_GroundLoop) {
 
@@ -761,20 +771,21 @@ START_TEST(check_Aces_GroundLoop) {
     float roll;
     bool crashed;
 
-    const float wheels = Test_GroundLoop(i, .9f * a->stallSpeed, -.2f, 5.f, .5f, &roll, &crashed);
+    const float wheels = Test_GroundLoop(i, .9f * a->stallSpeed, 0.f, -.2f, 5.f, .5f, &roll, &crashed);
     ck_assert_msg(!crashed && wheels < 30.f, "%s swings %.0f degrees on its wheels, caught", a->name, wheels);
 
-    const float three = Test_GroundLoop(i, .85f * a->stallSpeed, .8f, 5.f, .5f, &roll, &crashed);
+    const float three = Test_GroundLoop(i, .85f * a->stallSpeed, 0.f, .8f, 5.f, .5f, &roll, &crashed);
     ck_assert_msg(!crashed && three < 30.f, "%s swings %.0f degrees on its three points, caught", a->name, three);
 
-    const float loop = Test_GroundLoop(i, .9f * a->stallSpeed, -.2f, 5.f, -1.f, &roll, &crashed);
+    const float swing = Test_PropellerSwing(a, 5.f);
+    const float loop = Test_GroundLoop(i, .9f * a->stallSpeed, 1.f, -.2f, swing, -1.f, &roll, &crashed);
 
-    Test_Report("%s: a swing on its wheels, caught, turns it %.0f degrees; on its three points, %.0f; not caught, "
-           "%.0f degrees%s\n", a->name, wheels, three, loop, crashed ? ", and it crashes" : "");
+    Test_Report("%s: a swing on its wheels, caught, turns it %.0f degrees; on its three points, %.0f; not caught on its "
+           "take-off roll, %.0f degrees%s\n", a->name, wheels, three, loop, crashed ? ", and it crashes" : "");
 
     for (size_t j = 0; j < lengthof(fighters); j++) {
       if (!strcmp(a->name, fighters[j])) {
-        ck_assert_msg(crashed || fabsf(loop) > 90.f, "%s does not ground loop", a->name);
+        ck_assert_msg(crashed || fabsf(loop) > 45.f, "%s holds its heading, its swing not caught", a->name);
       }
     }
   }
@@ -782,13 +793,98 @@ START_TEST(check_Aces_GroundLoop) {
   float roll;
   bool crashed;
 
-  const float mild = Test_GroundLoop(Pm_AircraftIndex("nieuport-11"), .9f * Pm_Aircraft(Pm_AircraftIndex("nieuport-11"))->stallSpeed, -.2f, 5.f, -1.f, &roll, &crashed);
+  const int32_t nieuport = Pm_AircraftIndex("nieuport-11");
+  const PMoveAircraft *n = Pm_Aircraft(nieuport);
+  const float mild = Test_GroundLoop(nieuport, .9f * n->stallSpeed, 1.f, -.2f, Test_PropellerSwing(n, 5.f), -1.f, &roll, &crashed);
   ck_assert(!crashed);
   ck_assert_float_gt(fabsf(mild), 135.f);
 
-  Test_GroundLoop(Pm_AircraftIndex("sopwith-camel"), .9f * Pm_Aircraft(Pm_AircraftIndex("sopwith-camel"))->stallSpeed, -.2f, 5.f, -1.f, &roll, &crashed);
+  const int32_t spad = Pm_AircraftIndex("spad-s13");
+  const PMoveAircraft *s = Pm_Aircraft(spad);
+  Test_GroundLoop(spad, .9f * s->stallSpeed, 1.f, -.2f, Test_PropellerSwing(s, 5.f), -1.f, &roll, &crashed);
   ck_assert(crashed);
   ck_assert_float_gt(roll, 5.f);
+} END_TEST
+
+/**
+ * @brief The reaction time, in seconds, of the pilot whom check_Aces_PilotTakeOff flies with: what
+ * they see of the nose's swing, they answer with the rudder this long after.
+ */
+#define TEST_PILOT_REACTION .25f
+
+/**
+ * @brief Flies the aircraft off the field as a pilot flies it, by hand: from rest at full throttle,
+ * the stick a fifth forward, which holds its tail up and its weight on its wheels, until it is past its
+ * stalling speed, and then eased back to fly it off; and the rudder worked by `gain` for each radian
+ * that its nose is off its heading, and against `damp` for each radian per second that it swings, as
+ * the pilot saw them TEST_PILOT_REACTION before. Returns true if it flies 10 m up, and the most, in
+ * degrees, that its nose was off its heading on the ground.
+ */
+static bool Test_PilotTakeOff(int32_t index, float gain, float damp, float *held) {
+
+  Test_Flight t;
+  Test_Ground(&t, index, 0.f);
+
+  const float rest = t.pm.s.origin.z;
+  const int32_t lag = (int32_t) lroundf(TEST_PILOT_REACTION * 1000.f / TEST_MSEC);
+
+  float headings[64], rates[64];
+  *held = 0.f;
+
+  bool lifted = false;
+  for (int32_t j = 0; j < 60 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 10.f; j++) {
+
+    headings[j % lengthof(headings)] = Radians(Test_Heading(&t));
+    rates[j % lengthof(rates)] = t.pm.s.angularVelocity.y;
+
+    if (t.pm.s.flags & PMF_ON_GROUND) {
+      const int32_t seen = Maxi(0, j - lag) % lengthof(headings);
+      t.controls.rudder = Clampf(gain * headings[seen] - damp * rates[seen], -1.f, 1.f);
+      t.controls.elevator = Test_Speed(&t) < 1.15f * t.aircraft->stallSpeed ? -.2f : .3f;
+      t.controls.aileron = 0.f;
+    } else {
+      Test_HoldWings(&t);
+      t.controls.rudder = 0.f;
+    }
+
+    Test_Step(&t);
+    if (t.pm.s.flags & PMF_CRASHED) {
+      return false;
+    }
+
+    if (!lifted) {
+      *held = Maxf(*held, fabsf(Test_Heading(&t)));
+      lifted = !(t.pm.s.flags & PMF_ON_GROUND);
+    }
+  }
+
+  return t.pm.s.origin.z >= rest + 10.f;
+}
+
+/**
+ * @brief A pilot flies each aircraft off the field with its tail up, as the aircraft of the war were
+ * flown off, and catches its swing with the rudder a quarter of a second after seeing it: none ground
+ * loops, and each holds its nose within 10 degrees of its heading. On its wheels, its centre of
+ * gravity behind them, a swing grows, but no faster than a pilot can answer it.
+ */
+START_TEST(check_Aces_PilotTakeOff) {
+
+  const float pilots[][2] = { { 4.f, 1.f }, { 3.f, 1.f }, { 2.f, .5f } };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    for (size_t j = 0; j < lengthof(pilots); j++) {
+      float held;
+      const bool flew = Test_PilotTakeOff(i, pilots[j][0], pilots[j][1], &held);
+
+      Test_Report("%s: flown off by hand with its tail up, its rudder at %.0f per radian off and %.1f per radian per second, "
+             "holds its nose within %.1f degrees\n", a->name, pilots[j][0], pilots[j][1], held);
+
+      ck_assert_msg(flew, "%s ground loops, flown off by hand, its nose %.0f degrees off its heading", a->name, held);
+      ck_assert_float_lt(held, 10.f);
+    }
+  }
 } END_TEST
 
 /**
@@ -1155,6 +1251,7 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_NoseOver);
   tcase_add_test(tcase, check_Aces_LandingRolls);
   tcase_add_test(tcase, check_Aces_GroundLoop);
+  tcase_add_test(tcase, check_Aces_PilotTakeOff);
   tcase_add_test(tcase, check_Aces_Rollout);
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
   tcase_add_test(tcase, check_Aces_WingtipStrikesWall);

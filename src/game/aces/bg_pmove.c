@@ -430,11 +430,15 @@ static bool rolledOn;
 
 /**
  * @brief The squares of an aircraft's radii of gyration in yaw and in roll, as shares of the square
- * of its wingspan: its mass lies mostly along its fuselage, and its wings' out toward their tips.
- * The wheels' grip, ahead of its centre of gravity, swings a short-winged fighter harder than a long-
- * winged bomber, which turns about its middle heavily.
+ * of its wingspan. Its wings' mass, out toward their tips, lies as far from its yaw axis as from its
+ * roll axis, and its engine ahead and its tail behind lie far from its yaw axis as well, so that it
+ * turns about its yaw axis about as heavily as about its roll and pitch axes together, and never
+ * more lightly than about its roll axis alone. The wheels' grip, ahead of its centre of gravity,
+ * swings a short-winged fighter harder than a long-winged bomber, which turns about its middle
+ * heavily. Turned more lightly than this, a fighter's swing on its wheels doubled in about a quarter
+ * of a second, faster than its pilot could answer it with the rudder.
  */
-#define PM_YAW_GYRATION .025f
+#define PM_YAW_GYRATION .05f
 #define PM_ROLL_GYRATION .03f
 
 /**
