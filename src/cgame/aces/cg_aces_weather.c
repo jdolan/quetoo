@@ -30,8 +30,9 @@
  * season that the level loads in dresses it.
  *
  * The clouds are the field that the server's clouds build, the same as the game's: each a cluster of
- * puffs, drawn as soft sprites that cover what is behind them, lit by the sun on top and shaded
- * beneath, and sorted from the farthest. A pilot in one sees nothing but its white, and is hidden.
+ * puffs, drawn as soft sprites of several kinds that cover what is behind them, lit by the sun on top
+ * and shaded beneath, and sorted from the farthest. A pilot in one sees nothing but its white, and is
+ * hidden.
  */
 
 /**
@@ -51,8 +52,14 @@
 static const Vec3 cloudSkyLight = { { .6f, .63f, .7f } };
 
 /**
- * @brief The size of a puff's sprite, as a multiple of its radius: its texture's vapor is a little
- * smaller than the square that holds it.
+ * @brief The variants of a puff's sprite, `sprites/cumulus/cumulus_<n>`, of which each puff is drawn
+ * with one, by the hash of its index, so that a cloud's puffs, one over another, are never alike.
+ */
+#define CG_CLOUD_PUFF_VARIANTS 8
+
+/**
+ * @brief The size of a puff's sprite, as a multiple of its radius: its texture's vapor fills the
+ * middle of the square that holds it, and frays out toward its edge.
  */
 #define CG_CLOUD_PUFF_SIZE 2.6f
 
@@ -74,11 +81,6 @@ static const Vec3 cloudSkyLight = { { .6f, .63f, .7f } };
 #define CG_CLOUD_REACH 1.35f
 
 /**
- * @brief The distance, in metres, beyond which no cloud is drawn, unless the horizon is farther.
- */
-#define CG_CLOUD_DISTANCE 12000.f
-
-/**
  * @brief The clouds' field, which `CS_CLOUDS` builds over the world, the same as the game's.
  */
 static WeatherCloudField cloudField;
@@ -91,12 +93,18 @@ static struct {
   const char *season;
 
   /**
-   * @brief The clouds, `CS_CLOUDS`, the sprite of their puffs, and the density of the cloud at the
+   * @brief The clouds, `CS_CLOUDS`, the sprites of their puffs, and the density of the cloud at the
    * eye this frame.
    */
   WeatherClouds clouds;
-  RenderImage *puff;
+  RenderAtlasImage *puffs[CG_CLOUD_PUFF_VARIANTS];
   float cloudDensity;
+
+  /**
+   * @brief The renderer's cvars that thin its fog, or bring it or the horizon nearer or push them
+   * farther, by which it hides the clouds that the view leaves out.
+   */
+  Cvar *fog, *fogNear, *fogFar, *horizonDistance;
 } module;
 
 /**
@@ -148,11 +156,50 @@ float Cg_PrecipitationCeiling_Aces(void) {
 /**
  * @see cg_aces.h
  */
+void Cg_LoadCloudSprites(RenderAtlas *atlas) {
+
+  for (int32_t i = 0; i < CG_CLOUD_PUFF_VARIANTS; i++) {
+    module.puffs[i] = cgi.LoadAtlasImage(atlas, va("sprites/cumulus/cumulus_%02d", i + 1), IMG_SPRITE);
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
 void Cg_LoadSky(void) {
 
   Cg_ParseClouds();
 
-  module.puff = cgi.LoadImage("sprites/cumulus", IMG_SPRITE);
+  module.fog = cgi.GetCvar("r_fog");
+  module.fogNear = cgi.GetCvar("r_fogNear");
+  module.fogFar = cgi.GetCvar("r_fogFar");
+  module.horizonDistance = cgi.GetCvar("r_horizonDistance");
+}
+
+/**
+ * @brief The light of the sky beneath the clouds, and of the sun above them, which an overcast dims.
+ */
+static void Cg_CloudLights(Vec3 *sky, Vec3 *sun) {
+
+  *sky = Vec3_Scale(Vec3_Multiply(cloudSkyLight, cgi.view->skyTint), 1.f - .3f * Cg_Overcast());
+
+  if (Cg_Sun()->shines) {
+    *sun = Vec3_Scale(Cg_Sun()->transmission, .95f * Cg_Sun()->light);
+  } else {
+    *sun = Vec3_Scale(Vec3_One(), .6f);
+  }
+}
+
+/**
+ * @return The light that falls on vapor at the height given, as a share of its cloud's, and facing
+ * the sun as much as given, from 0, away, to 1, toward it: the light of a cloud's top is the sun's,
+ * and of its base the sky's.
+ */
+static Vec3 Cg_CloudLight(float height, float facing, const Vec3 sky, const Vec3 sun) {
+
+  const float lit = Clampf01(.3f + .7f * facing) * (.3f + .7f * height);
+
+  return Vec3_Add(Vec3_Scale(sky, .7f + .3f * height), Vec3_Scale(sun, .7f * lit));
 }
 
 /**
@@ -280,56 +327,83 @@ static Vec3 Cg_PuffLight(const WeatherCloud *cloud, const Vec4 *puff, const Vec3
   const Vec3 outward = Vec3_Normalize(Vec3_Subtract(puff->xyz, middle));
 
   const float facing = .5f + .5f * Vec3_Dot(outward, Cg_Sun()->direction);
-  const float lit = Clampf01(.3f + .7f * facing) * (.3f + .7f * height);
 
-  return Vec3_Add(Vec3_Scale(sky, .7f + .3f * height), Vec3_Scale(sun, .7f * lit));
+  return Cg_CloudLight(height, facing, sky, sun);
 }
 
 /**
- * @return The hash of the puff's index, from 0 to 1, which leans its sprite a little either way: its
- * texture is lit from above, and stays upright.
+ * @return The hash of the puff's index, which leans its sprite a little either way, its texture being
+ * lit from above and upright, in its low bits, and chooses its variant in its high.
  */
-static float Cg_PuffSpin(int32_t index) {
+static uint32_t Cg_PuffHash(int32_t index) {
 
   uint32_t h = (uint32_t) index * 0x9e3779b9u;
   h ^= h >> 15;
   h *= 0x2c1b3c6du;
   h ^= h >> 12;
 
-  return (h & 0xffff) / 65536.f;
+  return h;
+}
+
+/**
+ * @return The distance, in metres, beyond which the view sees no cloud, as the renderer fogs the
+ * sprites: the horizon's far distance, and the fog's where it hides all beyond it, as their cvars
+ * may bring them nearer or push them farther; or `FLT_MAX` where nothing hides them, as where the
+ * fog is thinned. A cloud left out nearer than this would vanish while it is seen.
+ */
+static float Cg_CloudHorizon(void) {
+
+  if (!module.fog || module.fog->value < 1.f) {
+    return FLT_MAX;
+  }
+
+  float horizon = FLT_MAX;
+
+  Vec2 far = cgi.view->fogHorizon;
+  if (far.y > far.x && module.horizonDistance->value >= 0.f) {
+    far = Vec2_Scale(far, module.horizonDistance->value / far.y);
+  }
+  if (far.y > far.x) {
+    horizon = far.y;
+  }
+
+  const float fogNear = module.fogNear->value < 0.f ? cgi.view->fogNear : module.fogNear->value;
+  const float fogFar = module.fogFar->value < 0.f ? cgi.view->fogFar : module.fogFar->value;
+
+  if (cgi.view->fogFar > cgi.view->fogNear && fogFar > fogNear) {
+    horizon = Minf(horizon, fogFar);
+  }
+
+  return horizon;
 }
 
 /**
  * @brief Adds the clouds that the view may see, each puff a sprite that covers what is behind it,
- * facing the eye, upright to the world, and leaning a little of its own. A cloud beyond the horizon,
- * or behind the eye, is left out, and a puff the eye is within fades, for the whiteout to take it.
+ * facing the eye, upright to the world, leaning a little of its own, and of one of the variants. A
+ * cloud beyond the horizon or the fog, or outside the cone of the view, is left out: each cloud's
+ * bounding sphere holds its puffs' sprites, which reach nine tenths of it at most. A puff the eye
+ * comes close to fades, for the whiteout to take it.
+ * @remarks Drawing every cloud, as every frame of the turning view must, costs as much again on the
+ * CPU in a sky full of them, for sprites that the GPU then clips away: under a full deck, 8,200
+ * sprites to the 2,800 in the view.
  */
 static void Cg_AddClouds(void) {
 
-  if (!cloudField.numClouds || !module.puff) {
+  if (!cloudField.numClouds || !module.puffs[0]) {
     return;
   }
 
   const Vec3 eye = cgi.view->origin;
   const Vec3 forward = cgi.view->forward;
 
-  float horizon = cgi.view->fogHorizon.y > 0.f ? cgi.view->fogHorizon.y : CG_CLOUD_DISTANCE;
+  const float horizon = Cg_CloudHorizon();
 
-  // nothing is seen beyond the fog, as in rain or within a cloud
-  if (cgi.view->fogFar > cgi.view->fogNear) {
-    horizon = Minf(horizon, cgi.view->fogFar);
-  }
-
-  // the cone of the view, widened to its corners
-  const float tanX = tanf(Radians(cgi.view->fov.x * .5f)), tanY = tanf(Radians(cgi.view->fov.y * .5f));
+  // the cone of the view, whose fov holds its half angles, widened to its corners
+  const float tanX = tanf(Radians(cgi.view->fov.x)), tanY = tanf(Radians(cgi.view->fov.y));
   const float cone = atanf(sqrtf(tanX * tanX + tanY * tanY));
 
-  // the light of the sky beneath, and of the sun above, which an overcast dims
-  const Vec3 sky = Vec3_Scale(Vec3_Multiply(cloudSkyLight, cgi.view->skyTint), 1.f - .3f * Cg_Overcast());
-  Vec3 sun = Vec3_Scale(Cg_Sun()->transmission, .95f * Cg_Sun()->light);
-  if (!Cg_Sun()->shines) {
-    sun = Vec3_Scale(Vec3_One(), .6f);
-  }
+  Vec3 sky, sun;
+  Cg_CloudLights(&sky, &sun);
 
   const WeatherCloud *cloud = cloudField.cloud;
   for (int32_t i = 0; i < cloudField.numClouds; i++, cloud++) {
@@ -345,7 +419,7 @@ static void Cg_AddClouds(void) {
 
     if (distance > radius) {
       const float angle = acosf(Clampf(Vec3_Dot(dir, forward), -1.f, 1.f));
-      if (angle - asinf(Minf(radius / distance, 1.f)) > cone) {
+      if (angle - asinf(radius / distance) > cone) {
         continue;
       }
     }
@@ -357,11 +431,13 @@ static void Cg_AddClouds(void) {
       const Vec3 toEye = Vec3_NormalizeLength(Vec3_Subtract(eye, puff->xyz), &d);
 
       // close to a puff, its sprite would fill the view, and within it be a flat card about the eye:
-      // the whiteout is the puff there; and beyond the fog, it is lost
+      // the whiteout is the puff there; and beyond the horizon, or the fog, it is lost
       const float fade = Clampf01((d - .9f * puff->w) / ((CG_CLOUD_REACH - .9f) * puff->w));
       if (fade <= 0.f || d - puff->w > horizon) {
         continue;
       }
+
+      const uint32_t hash = Cg_PuffHash(cloud->firstPuff + j);
 
       // facing the eye, upright to the world, unless it is directly above or beneath
       Vec3 up = Vec3_Subtract(Vec3_Up(), Vec3_Scale(toEye, toEye.z));
@@ -376,9 +452,9 @@ static void Cg_AddClouds(void) {
       cgi.AddSprite(cgi.view, &(RenderSprite) {
         .origin = puff->xyz,
         .size = CG_CLOUD_PUFF_SIZE * puff->w,
-        .media = (RenderMedia *) module.puff,
+        .media = (RenderMedia *) module.puffs[(hash >> 16) % CG_CLOUD_PUFF_VARIANTS],
         .dir = toEye,
-        .rotation = Radians(euler.z + 24.f * (Cg_PuffSpin(cloud->firstPuff + j) - .5f)),
+        .rotation = Radians(euler.z + 24.f * ((hash & 0xffff) / 65536.f - .5f)),
         .color = Cg_PuffLight(cloud, puff, sky, sun),
         .flags = SPRITE_BLEND,
         .opacity = CG_CLOUD_PUFF_OPACITY * fade,

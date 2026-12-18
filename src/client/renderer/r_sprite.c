@@ -478,11 +478,15 @@ static void R_DrawSprites_range(const RenderView *view, RenderPass *pass, Graphi
       continue;
     }
 
+    // a run shares its textures, not its images: an atlas's images are one texture, each instance
+    // carrying its own coordinates in it, so sprites of many images, sorted, draw in one
     int32_t batchSize = 1;
     Box3 batchBounds = in->bounds;
     for (int32_t j = i + 1; j < last; j++) {
       const RenderSpriteBatch *batch = view->spriteBatches + j;
-      if (batch->diffusemap != in->diffusemap || batch->nextDiffusemap != in->nextDiffusemap) {
+      if (!batch->diffusemap || !batch->nextDiffusemap ||
+          batch->diffusemap->texture != in->diffusemap->texture ||
+          batch->nextDiffusemap->texture != in->nextDiffusemap->texture) {
         break;
       }
       batchBounds = Box3_Union(batchBounds, batch->bounds);

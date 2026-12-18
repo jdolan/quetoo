@@ -509,9 +509,10 @@ static void Cg_LoadSounds_Aces(void) {
 }
 
 /**
- * @brief Aces draws none of Quetoo's weapon or effect sprites or beams.
+ * @brief Aces draws none of Quetoo's weapon or effect sprites or beams, but its clouds' puffs.
  */
 static void Cg_LoadSprites_Aces(RenderAtlas *atlas) {
+  Cg_LoadCloudSprites(atlas);
 }
 
 /**

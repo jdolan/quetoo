@@ -26,9 +26,9 @@
  * @brief Shades sprites and particles with soft-particle fading.
  * @remarks Built with DARKEN as `sprite_fs_darken`, for `SPRITE_DARKEN`, whose output multiplies
  * the scene rather than adding to it; with BLEND as `sprite_fs_blend`, for `SPRITE_BLEND`, whose
- * output covers the scene by its texture's alpha and its opacity, premultiplied; and with BLEND and
- * DEPTH as `sprite_fs_blend_depth`, which draws nothing, and is kept only where a `SPRITE_BLEND`
- * sprite is all but opaque, so that it writes the depth there.
+ * output covers the scene by its texture's alpha and its opacity, premultiplied, as its texture, an
+ * atlas's image, is; and with BLEND and DEPTH as `sprite_fs_blend_depth`, which draws nothing, and
+ * is kept only where a `SPRITE_BLEND` sprite is all but opaque, so that it writes the depth there.
  */
 
 #include "uniforms.glsl"
@@ -65,22 +65,22 @@ void main(void) {
       inLerp);
 
   // the fog and the horizon thin it toward what is behind it, the sky or the fogged world
-  float alpha = texel.a * inColor.a * (1.0 - inFog);
-
 #if defined(DEPTH)
-  if (alpha < .66) {
+  if (texel.a * inColor.a * (1.0 - inFog) < .66) {
     discard;
   }
   outColor = vec4(0.0);
 #else
-  alpha *= viewType == VIEW_SUBVIEW || inSurface > 0.5 ? 1.0 : soften();
+  const float cover = inColor.a * (1.0 - inFog) * (viewType == VIEW_SUBVIEW || inSurface > 0.5 ? 1.0 : soften());
 
+  // the texture's color is premultiplied by its alpha, as an atlas holds its images, and as its
+  // mipmaps want it, so that its fringes do not darken: it covers the scene by its alpha, thinned
   vec3 color = inColor.rgb * texel.rgb;
   if (inLighting > 0.0) {
     color = mix(color, color * inDiffuse, inLighting);
   }
 
-  outColor = vec4(color * alpha, alpha);
+  outColor = vec4(color * cover, texel.a * cover);
 #endif
 #else
   const vec3 textureColor = mix(

@@ -1709,7 +1709,9 @@ enum {
    * @details Covering sprites are drawn first of all, sorted from the farthest to the nearest, and
    * where one is all but opaque it writes the depth, so that the sprites drawn after it, and behind
    * it, are hidden, as smoke and fire within a cloud are. Each is a billboard of its texture, and
-   * its color is the texture's times its own, unlit unless its `lighting` says otherwise.
+   * its color is the texture's times its own, unlit unless its `lighting` says otherwise. Its
+   * texture's color is taken as premultiplied by its alpha, as an atlas holds its images: load one
+   * into an atlas, whose one texture also draws sprites of many images together, sorted as they are.
    */
   SPRITE_BLEND       = 1 << 3,
 

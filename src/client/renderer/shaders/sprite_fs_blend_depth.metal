@@ -77,8 +77,7 @@ fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> textureDiffu
 {
     main0_out out = {};
     float4 texel = mix(textureDiffusemap.sample(textureDiffusemapSmplr, in.inDiffusemap), textureNextDiffusemap.sample(textureNextDiffusemapSmplr, in.inNextDiffusemap), float4(in.inLerp));
-    float alpha = (texel.w * in.inColor.w) * (1.0 - in.inFog);
-    if (alpha < 0.660000026226043701171875)
+    if (((texel.w * in.inColor.w) * (1.0 - in.inFog)) < 0.660000026226043701171875)
     {
         discard_fragment();
     }

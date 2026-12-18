@@ -98,33 +98,32 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _32 [
 {
     main0_out out = {};
     float4 texel = mix(textureDiffusemap.sample(textureDiffusemapSmplr, in.inDiffusemap), textureNextDiffusemap.sample(textureNextDiffusemapSmplr, in.inNextDiffusemap), float4(in.inLerp));
-    float alpha = (texel.w * in.inColor.w) * (1.0 - in.inFog);
-    bool _134 = _32.viewType == 3;
-    bool _142;
-    if (!_134)
+    bool _131 = _32.viewType == 3;
+    bool _139;
+    if (!_131)
     {
-        _142 = in.inSurface > 0.5;
+        _139 = in.inSurface > 0.5;
     }
     else
     {
-        _142 = _134;
+        _139 = _131;
     }
-    float _143;
-    if (_142)
+    float _140;
+    if (_139)
     {
-        _143 = 1.0;
+        _140 = 1.0;
     }
     else
     {
-        _143 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
+        _140 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
     }
-    alpha *= _143;
+    float cover = (in.inColor.w * (1.0 - in.inFog)) * _140;
     float3 color = in.inColor.xyz * texel.xyz;
     if (in.inLighting > 0.0)
     {
         color = mix(color, color * in.inDiffuse, float3(in.inLighting));
     }
-    out.outColor = float4(color * alpha, alpha);
+    out.outColor = float4(color * cover, texel.w * cover);
     return out;
 }
 
