@@ -390,7 +390,7 @@ void Cg_Attack3_up_f(void);
 
 /**
  * @return How far, in degrees of pitch and yaw, the mouse has turned the pilot's head, while a stick's
- * axes fly the aircraft.
+ * axes fly the aircraft, and a hit's kick has, which eases back to nothing.
  */
 Vec3 Cg_LookAngles(void);
 

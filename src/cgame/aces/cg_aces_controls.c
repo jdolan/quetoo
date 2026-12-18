@@ -82,7 +82,7 @@ static struct {
  * the pilot has engaged the auto-level; the angles last written to the client, from which the
  * mouse moved since; the intentions last written to the command, which the keys add to; how far,
  * in degrees of pitch and yaw, the mouse has turned the pilot's head, while a stick's axes fly the
- * aircraft; whether the pilot has taken the mixture or the radiator from its automatic setting this
+ * aircraft, and how far a hit's kick has; whether the pilot has taken the mixture or the radiator from its automatic setting this
  * flight; how far, in metres along the aircraft's axes, they have moved their seat this flight;
  * whether they have switched the engine's magnetos off; the blip switch, which a rotary's pilot holds
  * to interrupt its ignition; and the bomb release and the flare pistol's trigger.
@@ -94,7 +94,7 @@ static struct {
   int16_t forward, right;
   uint32_t time;
   bool flying;
-  Vec3 look;
+  Vec3 look, kick;
   bool manualMixture, manualRadiator;
 
   /**
@@ -290,16 +290,29 @@ static Vec3 Cg_SavedSeat(void) {
  */
 static void Cg_Look_Aces(PMoveCmd *cmd) {
 
+  // the common look kicks the view as a hit lands, and eases it back to where it was over a quarter
+  // of a second, by turning the client's angles; but here those are the mouse's, which fly the stick
+  // or turn the pilot's head, and a hit would jerk the stick one way and then the other. So the kick
+  // is taken back out of them, and turns the pilot's head alone, as far and as briefly as it would
+  // have turned the view
+  const Vec3 angles = cgi.client->angles;
+
   previous.Look(cmd);
 
   if (!Cg_IsFlying()) {
     module.flying = false;
     module.look = Vec3_Zero();
+    module.kick = Vec3_Zero();
     module.manualMixture = module.manualRadiator = false;
     module.seat = Vec3_Zero();
     module.engineOff = false;
     return;
   }
+
+  for (int32_t i = 0; i < 3; i++) {
+    module.kick.xyz[i] += fmodf(cgi.client->angles.xyz[i] - angles.xyz[i] + 540.f, 360.f) - 180.f;
+  }
+  cgi.client->angles = angles;
 
   const uint32_t time = cgi.client->unclampedTime;
 
@@ -429,7 +442,7 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
  * @see cg_aces.h
  */
 Vec3 Cg_LookAngles(void) {
-  return module.look;
+  return Vec3_Add(module.look, module.kick);
 }
 
 /**
