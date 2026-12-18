@@ -167,7 +167,7 @@ static WeatherCloudField cloudField;
  * @brief The time of day: `g_time`, the local solar time, as `"HH:MM"`; `g_season`, which chooses the
  * day of the year; and `g_timeRate`, the rate at which the day passes. Each defers to the level as
  * "default": to its map list entry's `time`, `season` and `time_rate`, else to its worldspawn's,
- * which a mission sets as it is overlaid on it, else to noon, in summer, passing as the real day does.
+ * which a scenario sets as it is overlaid on it, else to noon, in summer, passing as the real day does.
  */
 static Cvar *g_time;
 static Cvar *g_season;
@@ -281,7 +281,7 @@ static void G_PublishSun(void) {
 
 /**
  * @return The level's value of the key, as a string: its map list entry's, else its worldspawn's,
- * which is its mission's where that sets one, or `NULL` for neither, and where it came from.
+ * which is its scenario's where that sets one, or `NULL` for neither, and where it came from.
  */
 static const char *G_LevelString(const char *key, const char **source) {
 

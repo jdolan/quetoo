@@ -633,7 +633,7 @@ static void update(RespawnViewController *self) {
     $(view, invalidateStyle);
   }
 
-  // the level's title, its mission's, or else its map's
+  // the level's title, its scenario's, or else its map's
   const char *level = cgi.ConfigString(CS_MESSAGE);
   if (Str_Compare(self->level->text->text ?: "", level)) {
     $(self->level->text, setText, level);

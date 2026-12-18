@@ -26,7 +26,7 @@
   spacing: 12;
 }
 
-/* The level's title, its mission's or else its map's, heads the menu, quieter than the place */
+/* The level's title, its scenario's or else its map's, heads the menu, quieter than the place */
 
 #level > Text {
   font-size: 18;

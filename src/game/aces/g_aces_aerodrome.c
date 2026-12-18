@@ -285,7 +285,7 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
 */
 void G_func_aerodrome(GameEntity *ent) {
 
-  // its brush is the map's, which a mission may override, but not add without one
+  // its brush is the map's, which a scenario may override, but not add without one
   if (!ent->model || *ent->model != '*') {
     G_Warn("%s has no brush: no one spawns at it\n", etos(ent));
     G_FreeEntity(ent);
@@ -397,7 +397,7 @@ void G_InitAerodromes(void) {
       G_Warn("%s (%s) has no spawn points: no one spawns at it\n", etos(aerodrome->entity), aerodrome->name);
     }
 
-    // what it keeps, which a mission sets, for the admin to see
+    // what it keeps, which a scenario sets, for the admin to see
     gi.Print("  %s keeps ^2%s^7\n", aerodrome->name, *aerodrome->aircraft ? aerodrome->aircraft : "every aircraft of its team's");
 
     char info[MAX_INFO_STRING_STRING] = "";

@@ -84,7 +84,7 @@ fix belongs in one of them, make it there rather than working around it here, an
 | `../SDL` | jdolan/SDL at the `ObjectivelyGPU` tag: SDL 3.4.20 plus the SDL_gpu query API. `Quetoo.xcworkspace` builds `SDL3.framework` from it, and the Xcode build fails without it | An SDL_gpu call misbehaves, or the tag moves. See [SDL3 is a fork](#sdl3-is-a-fork) and #1093 |
 | `../ObjectivelyMVC` | The UI toolkit: Views, ViewControllers, the Selector / Style / Stylesheet system, `.json` layouts | Anything under `src/cgame/common/ui/` or `src/client/ui/` misbehaves. Read its `README.md` before touching a View |
 | `../quetoo-data` | Game content: maps, textures, models, sounds, materials, HUD and UI icons | A `.mat` keyword, a model, a skin or an icon is involved |
-| `../aces-data` | The aces game module's content: its maps and terrain, aircraft, liveries, scenery, missions, and the scripts that make them | Anything under `target/aces/`, or an aces asset, map or aircraft. Read its `AGENTS.md` |
+| `../aces-data` | The aces game module's content: its maps and terrain, aircraft, liveries, scenery, scenarios, and the scripts that make them | Anything under `target/aces/`, or an aces asset, map or aircraft. Read its `AGENTS.md` |
 | `../quetoo-www` | The website and server browser | Server listing or web-facing behaviour |
 | `../quetoo-stats` | Stats collection | Player or match statistics |
 

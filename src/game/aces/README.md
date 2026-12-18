@@ -57,7 +57,7 @@ which players and bots alike may fly. Neither carries a gun for its pilot; they 
 There is one map so far, **cappy**: rolling farmland on the Somme, 16 km across, with woods, villages,
 rivers and an aerodrome at each end (Bertangles for the Entente, Cappy for the Central Powers). Each
 team's pilots start on their own field or in the air above it, according to their `spawn` setting.
-It is played as it was built, and as two [missions](#missions): the Somme in the summer of 1916, and
+It is played as it was built, and as two [scenarios](#scenarios): the Somme in the summer of 1916, and
 in the autumn of 1918.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
@@ -153,7 +153,7 @@ forward, left and up (default `0 0 0`).
 
 The server decides which aids its pilots may use, with five realism settings. Each is `0` or `1`, and
 `default` defers to the level: first its `maps.lst` entry's key, then its worldspawn's (its
-[mission's](#missions), where it has one), else `1`. Any other value is the admin's, and wins. A setting
+[scenario's](#scenarios), where it has one), else `1`. Any other value is the admin's, and wins. A setting
 changed mid-level takes effect at once, and every pilot is told.
 
 | Cvar | Map list or worldspawn key | Does |
@@ -205,7 +205,7 @@ it, so its target no longer aims it. A level without one has no sun to place, an
 leaves its light and its sky as its map has them.
 
 Each setting is the server's cvar, unless it is `default`; else the map list entry's key; else the
-worldspawn's, which is the mission's where it sets one (see Missions); else noon, in summer, passing as
+worldspawn's, which is the scenario's where it sets one (see Scenarios); else noon, in summer, passing as
 the real day does. A change takes effect at once.
 
 | Cvar | Map list or worldspawn key | Does |
@@ -225,7 +225,7 @@ the next level.
 
 There is no night. The day runs from dawn to dusk, when the sun is 2° below the horizon: from about
 04:00 to 20:00 in the summer, and from about 06:30 to 17:30 in the autumn. Past dusk, the next day
-dawns, so that a server may fly a mission all day, and through the next, and every pilot sees the
+dawns, so that a server may fly a scenario all day, and through the next, and every pilot sees the
 same dawns and dusks: holding at dusk would leave it in the half-light for good.
 
 ### Rain and snow
@@ -257,32 +257,32 @@ them the sky is clear. They are set as the wind is, and `default` defers to the 
 | `g_cloudTop` | `cloud_top` | The altitude of the highest of their tops, in metres; unset, `2400` |
 | `g_cloudSeed` | `cloud_seed` | The seed of their field: another seed, other clouds; unset, `0` |
 
-## Missions
+## Scenarios
 
-A map can host several missions, each with its own entities and settings, without being built again.
-A mission is a file of entities, `missions/<mission>.ent`, in the format of a map's entities without
+A map can host several scenarios, each with its own entities and settings, without being built again.
+A scenario is a file of entities, `scenarios/<scenario>.ent`, in the format of a map's entities without
 their brushes, which overlay the map's own as the level loads. An entry of the map list, `maps.lst`,
 plays one by its name:
 
 ```
 {
 	name cappy
-	mission cappy-summer-1916
+	scenario cappy-summer-1916
 }
 ```
 
-The entry is still the place for the level's cvars, as `time_limit` and `min_clients`; the mission
-holds the rest. The `map` command plays a mission too, outside the rotation, as
+The entry is still the place for the level's cvars, as `time_limit` and `min_clients`; the scenario
+holds the rest. The `map` command plays a scenario too, outside the rotation, as
 `map cappy cappy-summer-1916`.
 
-The server announces the mission to its clients in `CS_MISSION`, and each overlays the same file on
+The server announces the scenario to its clients in `CS_SCENARIO`, and each overlays the same file on
 the map as it loads it, downloading it from the server if it has none, so that the game, the client
 game and the renderer all read the same entities: the aerodromes, the balloons and the landmarks, and
 the worldspawn's sky and fog as much as its wind.
 
 The overlay is applied entity by entity, in the file's order:
 
-- **The worldspawn** sets its keys on the map's: the mission's title, `message`, which heads the spawn
+- **The worldspawn** sets its keys on the map's: the scenario's title, `message`, which heads the spawn
   menu; its season, `season`, one of `summer`, `autumn`, `winter` or `spring`; its time of day, `time`,
   as `HH:MM`; and any other key of the worldspawn's, as its wind, its `sky` or its fog.
 - **An entity with a `name`, or else a `targetname`,** sets its keys on the map's entities of its class
@@ -293,18 +293,18 @@ The overlay is applied entity by entity, in the file's order:
 - **A brush entity**, an aerodrome among them, can be overridden but not added, because its brush is
   the map's own.
 
-A key the overlay sets is the mission's string, whatever it was, so `""` unsets one. What the overlay
+A key the overlay sets is the scenario's string, whatever it was, so `""` unsets one. What the overlay
 cannot apply, such as an entity with no classname, or one that would need a brush, is warned of and
-left out. A mission that cannot be loaded at all is warned of, and the map is played as it was built.
+left out. A scenario that cannot be loaded at all is warned of, and the map is played as it was built.
 
 The level's settings are resolved as ever: the server's setting, if it is not `default`, else the map
-list entry's key, else the worldspawn's, which is the mission's where it sets one, else the built-in.
+list entry's key, else the worldspawn's, which is the scenario's where it sets one, else the built-in.
 
-### Cappy's missions
+### Cappy's scenarios
 
-The aces map list plays cappy as it was built, and then as each of its missions:
+The aces map list plays cappy as it was built, and then as each of its scenarios:
 
-| Mission | Title | Season | Time | Wind |
+| Scenario | Title | Season | Time | Wind |
 |---|---|---|---|---|
 | `cappy-summer-1916` | The Somme, summer 1916 | `summer` | `07:30`, the hour the battle began on the 1st of July | 3 m/s from the west, gusting 1 |
 | `cappy-autumn-1918` | The Somme, autumn 1918 | `autumn` | `16:30`, a late afternoon of the Hundred Days | 6 m/s from the west-southwest, gusting 3 |
@@ -312,12 +312,12 @@ The aces map list plays cappy as it was built, and then as each of its missions:
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
 carried the Entente's aircraft over them, and held them back on their way home.
 
-Each mission sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that
+Each scenario sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that
 flew over the Somme in that season. The spawn menu offers what the place chosen keeps, and bots fly one
 of those, as players do. Each team's field keeps its fighters and its two-seaters or bombers, and its
 air start its fighters alone, so that a two-seater or a bomber takes off, and climbs with its load.
 
-| Mission | Team | Field | Air start |
+| Scenario | Team | Field | Air start |
 |---|---|---|---|
 | Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17 |
 | Summer 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |

@@ -445,15 +445,15 @@ static const char *const cappyAerodromes =
 enum { BERTANGLES, CAPPY, AIR_CHUIGNES, AIR_DOMPIERRE, NUM_CAPPY_AERODROMES };
 
 /**
- * @brief cappy's missions, and the aircraft that each of its aerodromes keeps in each, by the order of
+ * @brief cappy's scenarios, and the aircraft that each of its aerodromes keeps in each, by the order of
  * `cappyAerodromes`: the aircraft of each team that flew over the Somme in that season.
  */
 static const struct {
-  const char *mission;
+  const char *scenario;
   const char *kept[NUM_CAPPY_AERODROMES];
-} cappyMissions[] = {
+} cappyScenarios[] = {
   {
-    .mission = "cappy-summer-1916",
+    .scenario = "cappy-summer-1916",
     .kept = {
       [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 caudron-g4",
       [CAPPY] = "fokker-e3 albatros-b2",
@@ -462,7 +462,7 @@ static const struct {
     },
   },
   {
-    .mission = "cappy-autumn-1918",
+    .scenario = "cappy-autumn-1918",
     .kept = {
       [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400 caproni-ca3",
       [CAPPY] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
@@ -476,10 +476,10 @@ static const struct {
  * @brief The warnings that the aerodromes gave as they spawned, and whether the one spawning bounds
  * solid ground, a field, or is aloft.
  */
-static int32_t missionWarnings;
-static bool missionField;
+static int32_t scenarioWarnings;
+static bool scenarioField;
 
-static void Test_MissionWarn(const char *func, const char *fmt, ...) {
+static void Test_ScenarioWarn(const char *func, const char *fmt, ...) {
 
   va_list args;
   va_start(args, fmt);
@@ -487,28 +487,28 @@ static void Test_MissionWarn(const char *func, const char *fmt, ...) {
   vfprintf(stderr, fmt, args);
   va_end(args);
 
-  missionWarnings++;
+  scenarioWarnings++;
 }
 
-static void Test_MissionSetModel(GameEntity *ent, const char *name) {
+static void Test_ScenarioSetModel(GameEntity *ent, const char *name) {
 }
 
-static void Test_MissionLinkEntity(GameEntity *ent) {
+static void Test_ScenarioLinkEntity(GameEntity *ent) {
 }
 
-static int32_t Test_MissionBoxContents(const Box3 bounds) {
-  return missionField ? CONTENTS_SOLID : 0;
+static int32_t Test_ScenarioBoxContents(const Box3 bounds) {
+  return scenarioField ? CONTENTS_SOLID : 0;
 }
 
 /**
- * @brief Spawns cappy's aerodromes with the mission's entities overlaid on the map's, as the server
+ * @brief Spawns cappy's aerodromes with the scenario's entities overlaid on the map's, as the server
  * and its clients load them.
- * @return False if the mission is not in ACES_DATA.
+ * @return False if the scenario is not in ACES_DATA.
  */
-static bool Test_SpawnMission(const char *mission) {
+static bool Test_SpawnScenario(const char *scenario) {
 
   char path[MAX_QPATH];
-  ck_assert(Cm_MissionPath(mission, path, sizeof(path)));
+  ck_assert(Cm_ScenarioPath(scenario, path, sizeof(path)));
 
   char *string;
   if (Fs_Load(path, (void **) &string) <= 0) {
@@ -522,14 +522,14 @@ static bool Test_SpawnMission(const char *mission) {
   ck_assert_int_eq(NUM_CAPPY_AERODROMES + 1, defs->count);
 
   gi.EntityValue = Entity_Value;
-  gi.Warn = Test_MissionWarn;
-  gi.SetModel = Test_MissionSetModel;
-  gi.LinkEntity = Test_MissionLinkEntity;
-  gi.BoxContents = Test_MissionBoxContents;
+  gi.Warn = Test_ScenarioWarn;
+  gi.SetModel = Test_ScenarioSetModel;
+  gi.LinkEntity = Test_ScenarioLinkEntity;
+  gi.BoxContents = Test_ScenarioBoxContents;
 
   memset(gameAerodromes, 0, sizeof(gameAerodromes));
   gameNumAerodromes = 0;
-  missionWarnings = 0;
+  scenarioWarnings = 0;
 
   static GameEntity ents[NUM_CAPPY_AERODROMES];
   memset(ents, 0, sizeof(ents));
@@ -545,7 +545,7 @@ static bool Test_SpawnMission(const char *mission) {
     ent->model = Entity_Value(def, "model")->nullableString;
     ent->s.number = i + 1;
 
-    missionField = Str_CompareN(Entity_Value(def, "targetname")->string, "air_", 4) != 0;
+    scenarioField = Str_CompareN(Entity_Value(def, "targetname")->string, "air_", 4) != 0;
     G_func_aerodrome(ent);
   }
 
@@ -558,29 +558,29 @@ static bool Test_SpawnMission(const char *mission) {
 }
 
 /**
- * @brief Each of cappy's missions sets what each of its aerodromes keeps, for its season, with no
+ * @brief Each of cappy's scenarios sets what each of its aerodromes keeps, for its season, with no
  * warning: each aircraft one of the aerodrome's team's. Each team's field keeps all that its air
  * start does, and its two-seaters or bombers besides, which take off and climb; its air start keeps
- * armed aircraft only. The missions keep no aircraft in common, at any aerodrome. Players and bots
+ * armed aircraft only. The scenarios keep no aircraft in common, at any aerodrome. Players and bots
  * alike spawn in an aircraft that their aerodrome keeps, whatever their skin.
  */
-START_TEST(mission_aircraft_sets)
+START_TEST(scenario_aircraft_sets)
   {
     gameLevel.teams = true;
 
-    for (size_t m = 0; m < lengthof(cappyMissions); m++) {
+    for (size_t m = 0; m < lengthof(cappyScenarios); m++) {
 
-      if (!Test_SpawnMission(cappyMissions[m].mission)) {
-        fprintf(stderr, "mission_aircraft_sets: SKIPPED %s: it is not in ACES_DATA\n", cappyMissions[m].mission);
+      if (!Test_SpawnScenario(cappyScenarios[m].scenario)) {
+        fprintf(stderr, "scenario_aircraft_sets: SKIPPED %s: it is not in ACES_DATA\n", cappyScenarios[m].scenario);
         continue;
       }
 
-      ck_assert_int_eq(0, missionWarnings);
+      ck_assert_int_eq(0, scenarioWarnings);
       ck_assert_int_eq(NUM_CAPPY_AERODROMES, gameNumAerodromes);
 
       for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
         const GameAerodrome *aerodrome = &gameAerodromes[a];
-        const char *kept = cappyMissions[m].kept[a];
+        const char *kept = cappyScenarios[m].kept[a];
 
         ck_assert_str_eq(kept, aerodrome->aircraft);
         ck_assert(aerodrome->air == (a == AIR_CHUIGNES || a == AIR_DOMPIERRE));
@@ -597,8 +597,8 @@ START_TEST(mission_aircraft_sets)
       }
 
       for (int32_t field = BERTANGLES; field <= CAPPY; field++) {
-        const char *fieldKept = cappyMissions[m].kept[field];
-        const char *airKept = cappyMissions[m].kept[field + AIR_CHUIGNES];
+        const char *fieldKept = cappyScenarios[m].kept[field];
+        const char *airKept = cappyScenarios[m].kept[field + AIR_CHUIGNES];
 
         int32_t more = 0;
         for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
@@ -649,7 +649,7 @@ START_TEST(mission_aircraft_sets)
     // the two seasons share no aircraft, at any aerodrome
     for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
       for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-        ck_assert(!(Pm_AircraftKept(cappyMissions[0].kept[a], i) && Pm_AircraftKept(cappyMissions[1].kept[a], i)));
+        ck_assert(!(Pm_AircraftKept(cappyScenarios[0].kept[a], i) && Pm_AircraftKept(cappyScenarios[1].kept[a], i)));
       }
     }
   }
@@ -910,7 +910,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, spawn_aircraft_is_the_skin);
   tcase_add_test(tcase, spawn_aircraft_is_kept);
   tcase_add_test(tcase, spawn_aircraft_is_the_teams);
-  tcase_add_test(tcase, mission_aircraft_sets);
+  tcase_add_test(tcase, scenario_aircraft_sets);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);
   tcase_add_test(tcase, kill_and_assist_credit);

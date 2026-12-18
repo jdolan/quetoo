@@ -339,31 +339,31 @@ void Cm_FreeBspFile(BspFile *file) {
 }
 
 /**
- * @brief Resolves a mission's entities file from its name.
+ * @brief Resolves a scenario's entities file from its name.
  */
-bool Cm_MissionPath(const char *mission, char *path, size_t size) {
+bool Cm_ScenarioPath(const char *scenario, char *path, size_t size) {
 
-  if (!mission || !*mission || Str_Find(mission, "..") || strpbrk(mission, "/\\: ")) {
+  if (!scenario || !*scenario || Str_Find(scenario, "..") || strpbrk(scenario, "/\\: ")) {
     return false;
   }
 
-  const int32_t length = Str_Format(path, size, "missions/%s.ent", mission);
+  const int32_t length = Str_Format(path, size, "scenarios/%s.ent", scenario);
   return length > 0 && (size_t) length < size;
 }
 
 /**
- * @brief Overlays the mission's entities on the BSP's, which keep their indices; any it adds follow
+ * @brief Overlays the scenario's entities on the BSP's, which keep their indices; any it adds follow
  * them. See `Entity_Overlay`.
  */
-static void Cm_LoadMission(CollisionBsp *bsp, const char *mission) {
+static void Cm_LoadScenario(CollisionBsp *bsp, const char *scenario) {
 
-  if (!mission || !*mission) {
+  if (!scenario || !*scenario) {
     return;
   }
 
   char path[MAX_QPATH];
-  if (!Cm_MissionPath(mission, path, sizeof(path))) {
-    Com_Warn("\"%s\" is not a mission's name: the map's entities are its own\n", mission);
+  if (!Cm_ScenarioPath(scenario, path, sizeof(path))) {
+    Com_Warn("\"%s\" is not a scenario's name: the map's entities are its own\n", scenario);
     return;
   }
 
@@ -394,21 +394,21 @@ static void Cm_LoadMission(CollisionBsp *bsp, const char *mission) {
 
   release(entities);
 
-  Str_Copy(bsp->mission, mission, sizeof(bsp->mission));
+  Str_Copy(bsp->scenario, scenario, sizeof(bsp->scenario));
 
-  // the worldspawn may be the mission's
+  // the worldspawn may be the scenario's
   Cm_LoadBspTraceEpsilon(bsp);
 
-  Com_Print("  Loaded mission %s\n", path);
+  Com_Print("  Loaded scenario %s\n", path);
 }
 
 /**
- * @brief Loads in the BSP for collision detection, with the mission's entities overlaid on its own.
+ * @brief Loads in the BSP for collision detection, with the scenario's entities overlaid on its own.
  * @param name The Quake path of the BSP file, or @p NULL to clear state.
- * @param mission The mission's name, or @p NULL or empty for none.
+ * @param scenario The scenario's name, or @p NULL or empty for none.
  * @return The @p CollisionModel.
  */
-CollisionModel *Cm_LoadModel(const char *name, const char *mission) {
+CollisionModel *Cm_LoadModel(const char *name, const char *scenario) {
   static BspFile file;
 
   Cm_FreeBspFile(&file);
@@ -437,7 +437,7 @@ CollisionModel *Cm_LoadModel(const char *name, const char *mission) {
 
   CollisionModel *world = Cm_LoadBspFile(&file);
 
-  Cm_LoadMission(&collisionBsp, mission);
+  Cm_LoadScenario(&collisionBsp, scenario);
 
   return world;
 }

@@ -32,7 +32,7 @@ static const char *httpAllowedPatterns[] = {
 	"docs/*",
 	"maps/*",
 	"mapshots/*",
-	"missions/*",
+	"scenarios/*",
 	"models/*",
 	"sounds/*",
 	"sky/*",

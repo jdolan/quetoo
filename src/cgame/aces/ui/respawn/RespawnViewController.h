@@ -55,7 +55,7 @@ struct RespawnViewController {
   RespawnViewControllerInterface *interface[0];
 
   /**
-   * @brief The title of the level: its mission's, or else its map's.
+   * @brief The title of the level: its scenario's, or else its map's.
    */
   Label *level;
 

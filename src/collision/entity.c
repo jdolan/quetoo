@@ -638,7 +638,7 @@ static void Entity_Overlay_remove(Entity *entity) {
 }
 
 /**
- * @brief Overlays the entities of an entity string, such as a mission's, on a list of entities, such
+ * @brief Overlays the entities of an entity string, such as a scenario's, on a list of entities, such
  * as a map's.
  */
 void Entity_Overlay(List *entities, const char *string, const char *name) {

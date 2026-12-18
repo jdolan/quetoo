@@ -215,7 +215,7 @@ START_TEST(check_Entity_Overlay_worldspawn) {
 
   Entity *before[8];
   List *entities = Test_Overlay(
-    "// the mission's title, season and time\n"
+    "// the scenario's title, season and time\n"
     "# a pound comment\n"
     "{\n"
     "  \"classname\" \"worldspawn\"\n"
@@ -351,7 +351,7 @@ START_TEST(check_Entity_Overlay_remove) {
   ck_assert_str_eq("Bertangles", Entity_Value(Test_EntityAt(entities, 1), "name")->string);
   ck_assert_str_eq("Frise", Entity_Value(Test_EntityAt(entities, 7), "name")->string);
 
-  // the spawn point added after the removal of its class is the mission's own
+  // the spawn point added after the removal of its class is the scenario's own
   const Entity *spawn = Test_EntityAt(entities, 8);
   ck_assert_str_eq("info_aircraft_spawn", Entity_Value(spawn, "classname")->string);
   ck_assert(Vec3_Equal(MakeVec3(0.f, 50.f, 0.f), Entity_Value(spawn, "origin")->vec3));
@@ -361,7 +361,7 @@ START_TEST(check_Entity_Overlay_remove) {
 } END_TEST
 
 /**
- * @brief Filesystem fixture, for the collision model, which reads its BSP and its missions from it.
+ * @brief Filesystem fixture, for the collision model, which reads its BSP and its scenarios from it.
  */
 static void setupFilesystem(void) {
   Mem_Init();
@@ -377,7 +377,7 @@ static void teardownFilesystem(void) {
   Cm_LoadModel(NULL, NULL);
 
   Fs_Delete("maps/check_entity.bsp");
-  Fs_Delete("missions/check-entity.ent");
+  Fs_Delete("scenarios/check-entity.ent");
 
   Fs_Shutdown();
   Mem_Shutdown();
@@ -432,41 +432,41 @@ static void Test_WriteBsp(const char *path) {
 }
 
 /**
- * @brief A mission's name resolves its entities file in `missions/`, as a map's name resolves its BSP,
- * and only a plain name is a mission's.
+ * @brief A scenario's name resolves its entities file in `scenarios/`, as a map's name resolves its BSP,
+ * and only a plain name is a scenario's.
  */
-START_TEST(check_Cm_MissionPath) {
+START_TEST(check_Cm_ScenarioPath) {
 
   char path[MAX_QPATH];
 
-  ck_assert(Cm_MissionPath("cappy-summer-1916", path, sizeof(path)));
-  ck_assert_str_eq("missions/cappy-summer-1916.ent", path);
+  ck_assert(Cm_ScenarioPath("cappy-summer-1916", path, sizeof(path)));
+  ck_assert_str_eq("scenarios/cappy-summer-1916.ent", path);
 
-  ck_assert(!Cm_MissionPath(NULL, path, sizeof(path)));
-  ck_assert(!Cm_MissionPath("", path, sizeof(path)));
-  ck_assert(!Cm_MissionPath("../cappy", path, sizeof(path)));
-  ck_assert(!Cm_MissionPath("maps/cappy", path, sizeof(path)));
-  ck_assert(!Cm_MissionPath("maps\\cappy", path, sizeof(path)));
-  ck_assert(!Cm_MissionPath("cappy 1916", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath(NULL, path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("../cappy", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("maps/cappy", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("maps\\cappy", path, sizeof(path)));
+  ck_assert(!Cm_ScenarioPath("cappy 1916", path, sizeof(path)));
 
   char small[16];
-  ck_assert(!Cm_MissionPath("cappy-summer-1916", small, sizeof(small)));
+  ck_assert(!Cm_ScenarioPath("cappy-summer-1916", small, sizeof(small)));
 
 } END_TEST
 
 /**
- * @brief The server loads the map with the mission its map list entry names, and announces the
- * mission it loaded; a client, loading the map anew, overlays the mission announced, and reads the
+ * @brief The server loads the map with the scenario its map list entry names, and announces the
+ * scenario it loaded; a client, loading the map anew, overlays the scenario announced, and reads the
  * same entities as the server, the worldspawn's among them, which the client game reads for its fog
  * and the weather. The map's brushes and inline models still find their entities, which keep their
  * indices.
  */
-START_TEST(check_Cm_LoadModel_mission) {
+START_TEST(check_Cm_LoadModel_scenario) {
 
   Test_WriteBsp("maps/check_entity.bsp");
 
-  Test_WriteFile("missions/check-entity.ent",
-    "// a mission of the test map\n"
+  Test_WriteFile("scenarios/check-entity.ent",
+    "// a scenario of the test map\n"
     "{\n"
     "  \"classname\" \"worldspawn\"\n"
     "  \"message\" \"The Somme, autumn 1918\"\n"
@@ -477,14 +477,14 @@ START_TEST(check_Cm_LoadModel_mission) {
     "{ \"classname\" \"misc_balloon_team2\" \"remove\" \"1\" }\n"
     "{ \"classname\" \"info_landmark\" \"name\" \"Bray\" \"origin\" \"300 0 0\" }\n");
 
-  // the server, with its map list entry's mission
-  List *mapList = Entity_LoadAll("{ \"name\" \"check_entity\" \"mission\" \"check-entity\" }");
+  // the server, with its map list entry's scenario
+  List *mapList = Entity_LoadAll("{ \"name\" \"check_entity\" \"scenario\" \"check-entity\" }");
   const Entity *entry = mapList->head->element;
 
-  Cm_LoadModel("maps/check_entity.bsp", Entity_Value(entry, "mission")->string);
+  Cm_LoadModel("maps/check_entity.bsp", Entity_Value(entry, "scenario")->string);
 
   const CollisionBsp *bsp = Cm_Bsp();
-  ck_assert_str_eq("check-entity", bsp->mission);
+  ck_assert_str_eq("check-entity", bsp->scenario);
   ck_assert_int_eq(9, bsp->numEntities);
 
   ck_assert_ptr_eq(bsp->entities[0], Cm_Worldspawn());
@@ -499,7 +499,7 @@ START_TEST(check_Cm_LoadModel_mission) {
   ck_assert_str_eq("Bray", Entity_Value(bsp->entities[8], "name")->string);
 
   char announced[MAX_QPATH];
-  Str_Copy(announced, bsp->mission, sizeof(announced));
+  Str_Copy(announced, bsp->scenario, sizeof(announced));
 
   // its entities' keys and values, to compare with the client's
   char *serverEntities[9];
@@ -510,14 +510,14 @@ START_TEST(check_Cm_LoadModel_mission) {
   Entity_Free(mapList->head->element);
   release(mapList);
 
-  // a client, in a process of its own, with the mission the server announced
+  // a client, in a process of its own, with the scenario the server announced
   Cm_LoadModel(NULL, NULL);
   ck_assert_int_eq(0, Cm_Bsp()->numEntities);
-  ck_assert_str_eq("", Cm_Bsp()->mission);
+  ck_assert_str_eq("", Cm_Bsp()->scenario);
 
   Cm_LoadModel("maps/check_entity.bsp", announced);
 
-  ck_assert_str_eq("check-entity", bsp->mission);
+  ck_assert_str_eq("check-entity", bsp->scenario);
   ck_assert_int_eq(9, bsp->numEntities);
 
   for (int32_t i = 0; i < bsp->numEntities; i++) {
@@ -533,21 +533,21 @@ START_TEST(check_Cm_LoadModel_mission) {
 } END_TEST
 
 /**
- * @brief Without a mission, or with one that does not load, the map's entities are its own, and no
- * mission is announced.
+ * @brief Without a scenario, or with one that does not load, the map's entities are its own, and no
+ * scenario is announced.
  */
-START_TEST(check_Cm_LoadModel_noMission) {
+START_TEST(check_Cm_LoadModel_noScenario) {
 
   Test_WriteBsp("maps/check_entity.bsp");
 
-  const char *missions[] = { NULL, "", "check-entity-missing", "../check-entity" };
+  const char *scenarios[] = { NULL, "", "check-entity-missing", "../check-entity" };
 
-  for (size_t i = 0; i < lengthof(missions); i++) {
+  for (size_t i = 0; i < lengthof(scenarios); i++) {
 
-    Cm_LoadModel("maps/check_entity.bsp", missions[i]);
+    Cm_LoadModel("maps/check_entity.bsp", scenarios[i]);
 
     const CollisionBsp *bsp = Cm_Bsp();
-    ck_assert_str_eq("", bsp->mission);
+    ck_assert_str_eq("", bsp->scenario);
     ck_assert_int_eq(8, bsp->numEntities);
     ck_assert_str_eq("Cappy", Entity_Value(Cm_Worldspawn(), "message")->string);
     ck_assert_int_eq(0, Entity_Value(bsp->entities[1], "aircraft")->parsed);
@@ -596,9 +596,9 @@ int32_t main(int32_t argc, char **argv) {
   {
     TCase *tcase = tcase_create("Cm_LoadModel");
     tcase_add_checked_fixture(tcase, setupFilesystem, teardownFilesystem);
-    tcase_add_test(tcase, check_Cm_MissionPath);
-    tcase_add_test(tcase, check_Cm_LoadModel_mission);
-    tcase_add_test(tcase, check_Cm_LoadModel_noMission);
+    tcase_add_test(tcase, check_Cm_ScenarioPath);
+    tcase_add_test(tcase, check_Cm_LoadModel_scenario);
+    tcase_add_test(tcase, check_Cm_LoadModel_noScenario);
 
     suite_add_tcase(suite, tcase);
   }

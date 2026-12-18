@@ -111,7 +111,7 @@ Entity *Entity_FromInfoString(const char *str);
 void Entity_ParseBrushes(const char *mapText, Entity **entities, int32_t numEntities);
 
 /**
- * @brief Overlays the entities of an entity string, such as a mission's, on a list of entities, such
+ * @brief Overlays the entities of an entity string, such as a scenario's, on a list of entities, such
  * as a map's. Each overlay entity, in order:
  *
  * - The `worldspawn` sets its keys on the list's worldspawn.
