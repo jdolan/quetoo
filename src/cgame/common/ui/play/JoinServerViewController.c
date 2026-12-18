@@ -172,19 +172,20 @@ static void setDetailsPopulated(JoinServerViewController *self, const bool popul
 }
 
 /**
- * @brief Shows the selected server's mapshot, when its map is installed locally.
+ * @brief Shows the selected server's mapshot, its scenario's if it has any, when its map is installed
+ * locally.
  */
 static void refreshMapshot(JoinServerViewController *self, const ClientServerInfo *server) {
 
   bool found = false;
 
   if (server && *server->name) {
-    List *mapshots = cgi.Mapshots(server->name, NULL);
+    List *mapshots = cgi.Mapshots(server->name, server->scenario);
     found = mapshots->count > 0;
     release(mapshots);
   }
 
-  $(self->mapshotView, setMap, found ? server->name : NULL, NULL);
+  $(self->mapshotView, setMap, found ? server->name : NULL, found ? server->scenario : NULL);
   $((View *) self->mapshotView, setVisibility, found ? ViewVisibilityVisible : ViewVisibilityHidden);
 }
 
