@@ -294,6 +294,21 @@ class Front:
     wetness = np.array(p["water"], dtype=np.float32) / 255.0
     tone += (wetness * (1.0 + 0.1 * noise(rng, pixels, big, 30.0)[..., None]) - tone) * pool[..., None]
 
+    # snow, in a hard winter: it lies deeper in the bowls than on the rims, and not at all in the trenches, which
+    # are swept and trodden, and the craters' water is frozen, clear, or snowed over
+    frozen, snow = p.get("frozen", 0.0), p.get("snow", 0.0)
+    thawed = np.ones(mask.shape, dtype=np.float32)
+    if snow or frozen:
+      white = np.array(p["snow_colour"], dtype=np.float32) / 255.0
+      lie = np.clip(snow * (1.0 - 0.45 * np.clip(cavity / 1.4, 0.0, 1.0) + 0.35 * bowl), 0.0, 0.96)
+      lie *= (1.0 - 0.85 * trench) * (1.0 - 0.5 * wire) * (1.0 - pool * frozen)
+      tone += (white - tone) * lie[..., None]
+      ice = np.array(p["ice"], dtype=np.float32) / 255.0
+      tone += (ice - tone) * (pool * frozen)[..., None]
+      covered = pool * frozen * smoothstep(-0.1, 0.4, noise(rng, pixels, big, 24.0))
+      tone += (white - tone) * (covered * 0.85)[..., None]
+      thawed = 1.0 - pool * frozen * (1.0 - 0.5 * covered)
+
     # the woods that stood here, broken to stumps: dark specks and pale splinters where the canopy was
     self.stumps = np.zeros(mask.shape, dtype=np.float32)
     if woods is not None:
@@ -308,7 +323,7 @@ class Front:
     shine = p["shine"]
     specular = np.full(mask.shape, shine["earth"], dtype=np.float32)
     specular += (shine["mud"] - specular) * np.maximum(bowl, trench * 0.6)
-    specular += (shine["water"] - specular) * pool
+    specular += (shine["water"] * thawed + shine.get("ice", shine["water"]) * (1.0 - thawed) - specular) * pool
     specular -= specular * 0.7 * wire
     self.specular = specular
     self.water = pool

@@ -86,6 +86,122 @@ PRESETS = {
 }
 
 
+SEASONS = ("summer", "autumn", "winter", "spring")
+
+# what each season changes of the farmland preset, which is summer's. A key replaces the preset's; "front" and "shine"
+# change some of theirs. Only a season's own keys are here, and the preset's seed is its own for every season, so that
+# the fields, strips and hedges lie where they do in summer, and are only otherwise coloured.
+OVERRIDES = {
+  # harvested stubble and fresh ploughland among the late crops, browner meadows, the woods turned, and the
+  # earth dark and wet
+  "autumn": {
+    "contrast": 0.9,
+    "crops": (
+      ((176, 158, 110), 0.18, 0.15, 0.7),  # wheat stubble
+      ((156, 136, 94), 0.12, 0.12, 0.7),  # barley and oat stubble
+      ((92, 70, 50), 0.17, 0.0, 1.0),  # fresh ploughed loam
+      ((146, 126, 98), 0.06, 0.0, 0.9),  # ploughed over chalk
+      ((86, 104, 48), 0.08, 0.4, 1.0),  # beet and potatoes, late
+      ((112, 114, 62), 0.12, 0.25, 0.1),  # meadow gone brown
+      ((112, 100, 72), 0.11, 0.2, 0.2),  # fallow
+      ((92, 108, 54), 0.06, 0.3, 0.3),  # clover and lucerne
+      ((98, 120, 52), 0.05, 0.2, 0.5),  # winter wheat just up
+      ((124, 108, 78), 0.05, 0.1, 0.4),  # stubble, rain-darkened
+    ),
+    "wet_meadow": (88, 98, 56),
+    "forest_floor": (84, 62, 34),
+    # the crowns, painted from above, in rust, ochre, brown and the last green, patched from tree to tree
+    "woods_palette": ((150, 82, 30), (164, 122, 40), (112, 74, 38), (104, 98, 42), (86, 104, 40), (130, 62, 28)),
+    "road": (146, 130, 106),
+    "water": (44, 54, 52),
+    "chalk": (142, 132, 108),
+    "hedge": ((56, 58, 28), 4.5, 3.0),
+    "variation": 0.1,
+    "shine": {"fields": 0.18, "woods": 0.08, "roads": 0.32, "water": 0.85},
+    "front": {
+      "earth": ((112, 94, 70), (84, 70, 54), (100, 94, 82), (70, 58, 44)),
+      "mud": (50, 43, 34), "chalk": (156, 146, 124), "water": (62, 66, 58), "pools": 0.34, "stump": (50, 40, 30),
+      "shine": {"earth": 0.14, "mud": 0.34, "water": 0.88},
+    },
+  },
+  # snow over the open ground, the fields' strips, furrows and hedges faint under it; the woods bare and grey-brown
+  # with snow among them; the rivers dark, with ice in patches; the roads dark and rutted lines
+  "winter": {
+    "contrast": 0.55,
+    "crops": (
+      ((150, 134, 100), 0.16, 0.1, 0.8),  # stubble
+      ((120, 112, 90), 0.12, 0.1, 0.7),  # frosted fallow
+      ((92, 80, 64), 0.20, 0.0, 1.0),  # ploughland, frozen
+      ((132, 124, 104), 0.08, 0.0, 0.9),  # ploughed over chalk
+      ((100, 108, 70), 0.14, 0.1, 0.6),  # winter wheat
+      ((112, 112, 80), 0.12, 0.1, 0.2),  # meadow
+      ((104, 100, 80), 0.18, 0.1, 0.3),  # fallow and clover
+    ),
+    "wet_meadow": (110, 112, 96),
+    "forest_floor": (82, 74, 64),
+    "road": (84, 76, 68),
+    "water": (34, 44, 48),
+    "chalk": (150, 146, 132),
+    "hedge": ((58, 52, 42), 4.5, 3.0),
+    "variation": 0.05,
+    "snow": 0.78,  # how much of the open ground it covers, the rest showing through
+    "snow_colour": (232, 236, 242),
+    "woods_snow": 0.4,  # how much of the woods it lies on, in specks
+    "ruts": 0.45,
+    "ice": 0.45,  # the share of the water under ice
+    "ice_colour": (146, 160, 170),
+    "shine": {"fields": 0.34, "woods": 0.10, "roads": 0.12, "water": 0.85, "ice": 0.6},
+    "front": {
+      "earth": ((96, 82, 66), (74, 64, 52), (88, 84, 76), (62, 54, 44)),
+      "mud": (46, 40, 34), "chalk": (150, 142, 124), "water": (46, 54, 54), "pools": 0.34, "stump": (46, 40, 34),
+      "snow": 0.38, "frozen": 0.8, "snow_colour": (232, 236, 242), "ice": (152, 166, 176),
+      "shine": {"earth": 0.2, "mud": 0.22, "water": 0.85, "ice": 0.6},
+    },
+  },
+  # fresh bright greens, young crops in pale green rows, wet brown ploughland
+  "spring": {
+    "contrast": 1.0,
+    "crops": (
+      ((132, 168, 86), 0.16, 0.2, 1.0),  # young wheat, in pale green rows
+      ((92, 148, 58), 0.12, 0.3, 0.7),  # wheat
+      ((116, 156, 72), 0.10, 0.2, 0.9),  # oats and barley, sown
+      ((196, 180, 70), 0.025, 0.4, 0.4),  # rape in flower
+      ((96, 152, 62), 0.10, 0.2, 0.1),  # meadow
+      ((112, 128, 72), 0.08, 0.1, 0.2),  # fallow
+      ((106, 78, 56), 0.16, 0.0, 1.0),  # wet ploughland
+      ((158, 136, 108), 0.06, 0.0, 0.9),  # ploughed over chalk
+      ((82, 138, 54), 0.08, 0.3, 0.3),  # clover
+      ((146, 170, 96), 0.10, 0.1, 1.0),  # sprouting beet and potatoes
+    ),
+    "wet_meadow": (86, 138, 66),
+    "forest_floor": (80, 122, 46),
+    "road": (156, 140, 112),
+    "water": (60, 76, 72),
+    "chalk": (172, 160, 134),
+    "hedge": ((54, 92, 38), 4.5, 3.0),
+    "shine": {"fields": 0.16, "woods": 0.06, "roads": 0.30, "water": 0.85},
+    "front": {
+      "earth": ((108, 90, 68), (82, 68, 52), (98, 92, 80), (70, 58, 44)),
+      "mud": (54, 46, 36), "chalk": (164, 154, 132), "water": (70, 76, 66), "pools": 0.36,
+      "shine": {"earth": 0.12, "mud": 0.32, "water": 0.88},
+    },
+  },
+}
+
+
+def season_preset(preset: dict, season: str) -> dict:
+  """A preset as it looks in a season: summer's is the preset itself. Another season's keeps the preset's seed,
+  so that the fields lie where they do in summer."""
+  if season == "summer":
+    return preset
+  changes = OVERRIDES[season]
+  out = {**preset, **{k: v for k, v in changes.items() if k not in ("shine", "front")}}
+  out["shine"] = {**preset["shine"], **changes.get("shine", {})}
+  out["front"] = {**preset["front"], **changes.get("front", {})}
+  out["season"] = season
+  return out
+
+
 class GroundError(ValueError):
   pass
 
@@ -122,6 +238,13 @@ def noise(rng, pixels: int, size: float, wavelength: float):
   field = zoom(rng.standard_normal((coarse, coarse)), pixels / coarse, order=3, grid_mode=True, mode="grid-wrap")
   field = field[:pixels, :pixels]
   return (field / (2.5 * field.std())).astype(np.float32)
+
+
+def ice_sheet(seed: int, pixels: int, big: float, share: float):
+  """How much of the water is ice, from 0 to 1: patches of it, about `share` of the whole, the same for the texture
+  and its specular map."""
+  rng = np.random.default_rng(seed + 53)
+  return smoothstep(-0.1, 0.2, noise(rng, pixels, big, 90.0) + 2.0 * (share - 0.5) + 0.25 * noise(rng, pixels, big, 25.0))
 
 
 class Fields:
@@ -272,6 +395,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   colour[..., 2] *= light - warm
   del mottle, grain, light, warm
   crops += preset["row_relief"] * furrows
+  snow = preset.get("snow", 0.0)
+  rows = furrows if snow else None
   del furrows, tramlines
 
   def paint(where, rgb):
@@ -284,6 +409,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   hedge *= 0.8 + 0.2 * noise(rng, pixels, big, 20.0)
   paint(hedge * 0.9, hedge_colour)
   crops += hedge * tall
+  hedged = hedge if snow else None
   del edges, hedge
 
   # the slope of the ground, in degrees
@@ -291,15 +417,35 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   gy, gx = np.gradient(lo + (hi - lo) * heights, sy / (h - 1), sx / (w - 1))
   slope = at_texels(np.degrees(np.arctan(np.hypot(gx, gy))), pixels)
   paint(smoothstep(*preset["bare_slope"], slope) * 0.7, preset["chalk"])
+
+  # snow, laid after the fields' colours and their texture, so that their strips, furrows and hedges show faintly
+  # through it, and not so thickly on the steepest slopes; the seasons' own noise has a stream of its own, so that they
+  # paint the fields as summer does
+  srng = np.random.default_rng(seed + 31)
+  lay_snow = None
+  if snow:
+    white = np.array(preset["snow_colour"], dtype=np.float32) / 255.0
+    cover = snow * (1.0 - 0.65 * smoothstep(26.0, 44.0, slope)) * (0.94 + 0.06 * noise(srng, pixels, big, 160.0))
+    cover = (cover * (1.0 - 0.55 * hedged)).astype(np.float32)
+    drift = 1.0 + 0.025 * noise(srng, pixels, big, 40.0) + 0.04 * rows
+    del hedged, rows
+
+    def lay_snow():
+      nonlocal colour
+      colour += (white * drift[..., None] - colour) * cover[..., None]
   del slope
 
   if terrain is None and front is not None:
     terrain = np.zeros((2, 2, 3), dtype=np.float32)
+  if terrain is None and lay_snow:
+    lay_snow()
   if terrain is not None:
     scene = at_texels(terrain, pixels)
     roads, woods, rivers = scene[..., 0], scene[..., 1], scene[..., 2]
     banks = np.clip(gaussian_filter(rivers, 20.0 * pixels / sx) * 4.0, 0.0, 1.0)
     paint(banks * 0.8, preset["wet_meadow"])
+    if lay_snow:
+      lay_snow()
     # the terrain map keeps its woods off the roads and rivers that cross them, but the forest floor runs
     # on under their edges, so that the water and the roads, painted over it, meet it without a seam
     from scipy.ndimage import maximum_filter
@@ -312,18 +458,41 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       woods = woods * (1.0 - shelled.alpha)
     canopy = smoothstep(0.3, 0.7, woods)
     paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
+    if "woods_palette" in preset:
+      # the crowns turn, a tree at a time and a stand at a time
+      palette = np.array(preset["woods_palette"], dtype=np.float32) / 255.0
+      at = np.clip(0.5 + 0.5 * (0.8 * noise(srng, pixels, big, 110.0) + 0.5 * noise(srng, pixels, big, 400.0)), 0.0, 1.0)
+      at *= len(palette) - 1
+      first = np.minimum(at.astype(np.int32), len(palette) - 2)
+      turned = palette[first] + (palette[first + 1] - palette[first]) * (at - first)[..., None]
+      colour += (turned - colour) * (canopy * 0.92)[..., None]
+      del at, first, turned
     # the crowns, dappled
     colour *= (1.0 + canopy * (0.35 * noise(rng, pixels, big, 18.0) + 0.2 * noise(rng, pixels, big, 7.0)))[..., None]
+    if snow:
+      # snow among the bare trees, in specks
+      speck = smoothstep(-0.2, 0.5, noise(srng, pixels, big, 9.0) + 0.4 * noise(srng, pixels, big, 3.0))
+      colour += (white - colour) * (canopy * preset["woods_snow"] * speck)[..., None]
+      del speck
     del canopy
     if front is not None:
       colour += (shelled.colour - colour) * shelled.alpha[..., None]
       crops *= 1.0 - shelled.alpha
       crops += shelled.height
       # a road through the front is churned, and broken by craters, but still shows
-      paint(smoothstep(0.25, 0.75, roads) * (1.0 - 0.7 * shelled.alpha), preset["road"])
+      track = smoothstep(0.25, 0.75, roads) * (1.0 - 0.7 * shelled.alpha)
     else:
-      paint(smoothstep(0.25, 0.75, roads), preset["road"])
+      track = smoothstep(0.25, 0.75, roads)
+    if preset.get("ruts"):
+      # a road in snow is a dark, trodden line, ruts darker and lighter by turns
+      worn = np.clip(0.5 + 0.9 * noise(srng, pixels, big, 5.0) + 0.5 * noise(srng, pixels, big, 30.0), 0.0, 1.0)
+      road = np.array(preset["road"], dtype=np.float32) / 255.0
+      colour += (road * (1.15 - preset["ruts"] * worn[..., None]) - colour) * track[..., None]
+    else:
+      paint(track, preset["road"])
     paint(smoothstep(0.25, 0.75, rivers), preset["water"])
+    if preset.get("ice"):
+      paint(smoothstep(0.25, 0.75, rivers) * ice_sheet(seed, pixels, big, preset["ice"]), preset["ice_colour"])
     maps = (roads, woods, rivers) + ((shelled,) if front is not None else ())
     return np.clip(colour, 0.0, 1.0), crops, maps
 
@@ -350,7 +519,11 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   del land
 
   amplitude, wavelength = preset["undulation"]
-  height += amplitude * noise(rng, pixels, max(sx, sy), wavelength) + crops
+  # snow smooths the land: the rows, hedges and the land's undulation are filled in, and softened
+  snow = preset.get("snow", 0.0)
+  height += amplitude * (1.0 - 0.6 * snow) * noise(rng, pixels, max(sx, sy), wavelength) + crops * (1.0 - 0.8 * snow)
+  if snow:
+    height += snow * 0.7 * (gaussian_filter(height, 1.5) - height)
 
   shine = preset["shine"]
   specular = np.full((pixels, pixels), shine["fields"], dtype=np.float32)
@@ -368,7 +541,10 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
     if len(terrain) > 3:
       shelled = terrain[3]
       specular += (shelled.specular - specular) * shelled.alpha
-    specular += (shine["water"] - specular) * smoothstep(0.25, 0.75, rivers)
+    water = smoothstep(0.25, 0.75, rivers)
+    specular += (shine["water"] - specular) * water
+    if preset.get("ice"):
+      specular += (shine["ice"] - specular) * water * ice_sheet(seed, pixels, max(sx, sy), preset["ice"])
 
   south, east = np.gradient(height, texel)
   normal = np.dstack((-east, -south, np.ones_like(east)))
@@ -400,6 +576,9 @@ def add_arguments(p):
   p.add_argument("--terrain", help="a terrain map over the same extent: roads (R), woods (G), rivers (B)")
   p.add_argument("--pixels", type=int, default=4096, help="the texture's width and height (default 4096)")
   p.add_argument("--preset", choices=sorted(PRESETS), default="farmland", help="the ground's kind (default farmland)")
+  p.add_argument("--season", choices=SEASONS, default="summer",
+                 help="the ground's season (default summer, the preset as it is): autumn, with stubble, fresh ploughland "
+                      "and turned woods; winter, under snow; or spring, in fresh greens. The fields lie where they do in summer")
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
   p.add_argument("--front", metavar="MASK",
                  help="a grayscale mask over the same extent, as `terrainfu front` draws: where it is white, paint no man's "
@@ -420,7 +599,7 @@ def save(rgb, path: str, quality: int):
 
 
 def run(args) -> int:
-  preset = PRESETS[args.preset]
+  preset = season_preset(PRESETS[args.preset], args.season)
   seed = preset["seed"] if args.seed is None else args.seed
   try:
     if args.pixels < 16:
@@ -447,6 +626,6 @@ def run(args) -> int:
   except (GroundError, OSError) as e:
     print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1
-  print(f"terrainfu ground: wrote {args.output}, {args.pixels} x {args.pixels}, {args.preset}, seed {seed}", file=sys.stderr)
+  print(f"terrainfu ground: wrote {args.output}, {args.pixels} x {args.pixels}, {args.preset}, {args.season}, seed {seed}", file=sys.stderr)
   return 0
 

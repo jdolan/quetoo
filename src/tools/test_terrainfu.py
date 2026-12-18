@@ -1114,6 +1114,139 @@ class FrontTest(unittest.TestCase):
         self.assertEqual(terrainfu.main(["front", out, "--size", "4000", "--point", "0", "0", "100"]), 1)
 
 
+@unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
+class SeasonTest(unittest.TestCase):
+  SIZE = (6400, 6400)
+
+  @classmethod
+  def setUpClass(cls):
+    cls.summer = ground.PRESETS["farmland"]
+    cls.terrain = np.zeros((65, 65, 3))
+    cls.terrain[:, :20, 1] = 1.0  # woods in the west
+    cls.terrain[:, 40:45, 2] = 1.0  # a river running north and south
+    cls.terrain[50:55, :, 0] = 1.0  # a road running east and west, in the south
+    cls.cache = {}
+
+  def painted(self, season, seed=3):
+    key = (season, seed)
+    if key not in self.cache:
+      preset = ground.season_preset(self.summer, season)
+      rgb, crops, masks = ground.ground(np.zeros((16, 16)), self.terrain, self.SIZE, (0, 100), 192, preset, seed)
+      self.cache[key] = (preset, rgb, crops, masks)
+    return self.cache[key]
+
+  def test_summer_is_the_preset_itself_and_the_others_keep_its_seed(self):
+    self.assertIs(ground.season_preset(self.summer, "summer"), self.summer)
+    for season in ground.SEASONS[1:]:
+      preset = ground.season_preset(self.summer, season)
+      self.assertEqual((preset["seed"], preset["parcel"], preset["season"]), (self.summer["seed"], self.summer["parcel"], season))
+      self.assertEqual(set(preset["shine"]) - set(self.summer["shine"]), {"ice"} if season == "winter" else set())
+      self.assertEqual(set(preset["front"]) & set(self.summer["front"]), set(self.summer["front"]))
+    with self.assertRaises(KeyError):
+      ground.season_preset(self.summer, "monsoon")
+
+  def test_each_season_is_the_same_for_a_seed_and_not_for_another(self):
+    for season in ground.SEASONS:
+      preset = ground.season_preset(self.summer, season)
+      again = ground.ground(np.zeros((16, 16)), self.terrain, self.SIZE, (0, 100), 192, preset, 3)[0]
+      self.assertTrue(np.array_equal(self.painted(season)[1], again), season)
+      self.assertGreater(float(np.abs(self.painted(season)[1] - self.painted(season, 4)[1]).mean()), 0.001, season)
+
+  def test_the_fields_lie_where_they_do_in_summer(self):
+    # the strips and parcels are the same in every season, so the fields' relief matches, but for the crops' own heights
+    heights = [self.painted(s)[2][10:100, 80:170] for s in ground.SEASONS]
+    for other in heights[1:]:
+      self.assertGreater(float(np.corrcoef(heights[0].ravel(), other.ravel())[0, 1]), 0.4)
+
+  def test_the_seasons_are_distinct_in_colour(self):
+    mean = {s: self.painted(s)[1][10:100, 80:170].mean(axis=(0, 1)) for s in ground.SEASONS}
+    # winter is snow: light, with little colour; the others are darker and have more
+    self.assertGreater(float(mean["winter"].mean()), float(mean["summer"].mean()) + 0.15)
+    self.assertLess(float(np.ptp(mean["winter"])), 0.5 * float(np.ptp(mean["summer"])))
+    # spring is greener than summer, and autumn browner than either: more red against green
+    greenness = {s: float(m[1] - m[0]) for s, m in mean.items()}
+    self.assertGreater(greenness["spring"], greenness["autumn"] + 0.04)
+    self.assertGreater(greenness["spring"], greenness["summer"])
+    self.assertLess(greenness["autumn"], greenness["summer"])
+    # no two seasons paint alike
+    for a in ground.SEASONS:
+      for b in ground.SEASONS:
+        if a < b:
+          self.assertGreater(float(np.abs(self.painted(a)[1] - self.painted(b)[1]).mean()), 0.03, (a, b))
+
+  def test_woods_turn_in_autumn_and_stand_bare_in_winter(self):
+    woods = {s: self.painted(s)[1][10:180, 4:50].reshape(-1, 3) for s in ground.SEASONS}
+    # autumn's canopy is rust and ochre, with red above green; summer's and spring's is green
+    self.assertGreater(float((woods["autumn"][:, 0] - woods["autumn"][:, 1]).mean()), 0.02)
+    self.assertLess(float((woods["summer"][:, 0] - woods["summer"][:, 1]).mean()), -0.02)
+    self.assertLess(float((woods["spring"][:, 0] - woods["spring"][:, 1]).mean()), -0.02)
+    # winter's is grey-brown, with snow among it: little colour, and the specks light
+    self.assertLess(float(np.ptp(woods["winter"].mean(axis=0))), 0.2)
+    self.assertGreater(float(woods["winter"].max()), 0.7)
+
+  def test_winter_roads_are_dark_and_its_water_dark_with_ice(self):
+    preset, rgb, _, _ = self.painted("winter")
+    road, river = rgb[158:164, 20:70], rgb[10:180, 120:130]
+    fields = rgb[10:100, 80:110]
+    self.assertLess(float(road.mean()), float(fields.mean()) - 0.25)
+    self.assertLess(float(river.min()), 0.25, "open water is dark")
+    self.assertGreater(float(river.max()), 0.4, "and some of it is ice")
+    self.assertTrue(preset["ruts"] > 0 and preset["ice"] > 0)
+
+  def test_snow_smooths_the_normal_map_and_changes_how_the_ground_shines(self):
+    def made(season):
+      preset, _, crops, masks = self.painted(season)
+      return preset, ground.relief(np.zeros((16, 16)), crops, masks, self.SIZE, (0, 100), 184.0, 192, preset, 3)
+    _, (summer_normal, summer_specular, _) = made("summer")
+    preset, (winter_normal, winter_specular, _) = made("winter")
+    # the fields' rows and hedges are filled in
+    rough = lambda n: float(np.abs(np.diff(n[10:100, 80:170, 0], axis=1)).mean())
+    self.assertLess(rough(winter_normal), 0.6 * rough(summer_normal))
+    # snow shines more than fields, and ice, in patches, less than open water
+    self.assertGreater(float(winter_specular[10:100, 90:110, 0].mean()), float(summer_specular[10:100, 90:110, 0].mean()) + 0.15)
+    river = (slice(10, 180), slice(120, 130))
+    self.assertLess(float(winter_specular[river][..., 0].mean()), float(summer_specular[river][..., 0].mean()))
+    self.assertLessEqual(float(winter_specular[..., 0].max()), preset["shine"]["water"] + 1e-6)
+    # autumn's wet earth shines more than summer's
+    _, (_, autumn_specular, _) = made("autumn")
+    self.assertGreater(float(autumn_specular[10:100, 90:110, 0].mean()), float(summer_specular[10:100, 90:110, 0].mean()))
+
+  def test_the_front_takes_each_season(self):
+    band = np.tile(np.clip(1.0 - (np.abs(np.arange(64) - 31.5) - 4.0) / 8.0, 0.0, 1.0), (64, 1)).astype(np.float32)
+    shelled = {}
+    for season in ground.SEASONS:
+      shelled[season] = front.Front(band, (4000, 4000), 256, ground.season_preset(self.summer, season), 5)
+    core = {s: f.colour[:, 110:146].mean(axis=(0, 1)) for s, f in shelled.items()}
+    # mud in autumn: darker than summer's dry earth
+    self.assertLess(float(core["autumn"].mean()), float(core["summer"].mean()))
+    # winter's craters hold ice or snow: lighter than the water, and shining less
+    summer_pool = shelled["summer"].water > 0.9
+    winter_pool = shelled["winter"].water > 0.9
+    self.assertGreater(int(winter_pool.sum()), 10)
+    self.assertGreater(float(shelled["winter"].colour[winter_pool].mean()), float(shelled["summer"].colour[summer_pool].mean()) + 0.1)
+    self.assertLess(float(shelled["winter"].specular[winter_pool].mean()), float(shelled["summer"].specular[summer_pool].mean()))
+    # the same craters lie in every season, from the same seed
+    self.assertTrue(np.array_equal(shelled["summer"].height[summer_pool], shelled["summer"].height[summer_pool]))
+    self.assertTrue(np.array_equal(shelled["summer"].height, shelled["spring"].height))
+
+  def test_main_takes_a_season(self):
+    with tempfile.TemporaryDirectory() as d:
+      heights = str(Path(d) / "heights.png")
+      Image.fromarray(np.zeros((8, 8), dtype=np.uint8), "L").save(heights)
+      args = ["--size", "2000", "2000", "--z-range", "0", "50", "--pixels", "64"]
+      made = {}
+      for season in ground.SEASONS:
+        out = str(Path(d) / f"ground_{season}.jpg")
+        self.assertEqual(terrainfu.main(["ground", heights, out] + args + ["--season", season]), 0)
+        made[season] = np.asarray(read_image(out), dtype=float)
+      default = str(Path(d) / "ground.jpg")
+      self.assertEqual(terrainfu.main(["ground", heights, default] + args), 0)
+      self.assertTrue(np.array_equal(np.asarray(read_image(default), dtype=float), made["summer"]))
+      self.assertGreater(float(np.abs(made["winter"] - made["summer"]).mean()), 10.0)
+      with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+        terrainfu.main(["ground", heights, default] + args + ["--season", "monsoon"])
+
+
 @unittest.skipUnless(mask, "terrainfu mask needs numpy, scipy and Pillow")
 class MaskTest(unittest.TestCase):
   def test_fields_are_what_roads_woods_and_rivers_leave(self):

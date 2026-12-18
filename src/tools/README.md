@@ -364,6 +364,15 @@ smoothed over a texel, so that strips and fields do not step.
 `--quality` (default 90) is the JPEG's quality, of the texture and of a JPEG normal or specular map.
 `--size X Y` must be square, as `terrainfu map`'s must.
 
+`--season` (`summer`, the default and the preset as it is, `autumn`, `winter` or `spring`) paints the preset in a
+season, the fields lying where they do in summer: autumn has stubble and fresh ploughland among the late crops,
+browner meadows, woods turned to rust, ochre and brown, and darker, wetter earth; winter, snow over the open ground
+with the strips, furrows and hedges faint under it, bare grey-brown woods with snow among them, dark water with
+patches of ice, and the roads as dark, rutted lines; spring, fresh bright greens, young crops in pale rows and wet
+brown ploughland. The front takes each season too: mud in autumn, winter and spring, and in winter the craters'
+water frozen or snowed over. Snow smooths the normal map and shines the specular map; wet earth shines more than dry.
+Name the files for the season, as the engine finds them: `ground_winter.jpg`, `ground_winter_norm.png`.
+
 `--normalmap` and `--specularmap` also write the mega-map's normal and specular maps: name them
 `ground_norm.png` and `ground_spec.jpg` beside it. A PNG normal map holds the relief's height in its alpha,
 where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none.
