@@ -56,9 +56,9 @@ static void dealloc(Object *self) {
  * @remarks Resolving a mapshot enumerates the filesystem, so this runs only when the
  * candidates change, never per frame.
  */
-static View *thumbnail(const char *map) {
+static View *thumbnail(const char *map, const char *scenario) {
 
-  List *mapshots = cgi.Mapshots(map);
+  List *mapshots = cgi.Mapshots(map, scenario);
   const bool found = mapshots->count > 0;
   release(mapshots);
 
@@ -66,7 +66,7 @@ static View *thumbnail(const char *map) {
     MapshotThumbnailView *view = $(alloc(MapshotThumbnailView), initWithFrame, NULL);
     assert(view);
 
-    $(view, setMap, map);
+    $(view, setMap, map, scenario);
     return (View *) view;
   }
 
@@ -92,7 +92,7 @@ static void addMap(IntermissionView *self, int32_t index) {
 
   $((View *) tile, addClassName, "map");
 
-  View *mapshot = thumbnail(nextMap->maps[index]);
+  View *mapshot = thumbnail(nextMap->maps[index], nextMap->scenarios[index]);
 
   $(mapshot, addClassName, "mapshot");
   $((View *) tile, addSubview, mapshot);
@@ -100,9 +100,11 @@ static void addMap(IntermissionView *self, int32_t index) {
 
   // the key that picks it, which is the only way to pick one: the HUD layer is drawn
   // beneath the menus and never sees the mouse
+  const char *label = *nextMap->titles[index] ? nextMap->titles[index] : nextMap->maps[index];
+
   Text *name = $(alloc(Text), initWithText, nextMap->voting
-                 ? va("%d  %s", index + 1, nextMap->maps[index])
-                 : nextMap->maps[index], NULL);
+                 ? va("%d  %s", index + 1, label)
+                 : label, NULL);
   assert(name);
 
   $((View *) name, addClassName, "name");

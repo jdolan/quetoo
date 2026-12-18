@@ -384,6 +384,36 @@ static void teardownFilesystem(void) {
 }
 
 /**
+ * @brief Forward declaration of `Test_WriteFile`.
+ */
+static void Test_WriteFile(const char *path, const char *content);
+
+/**
+ * @brief A scenario's title is its worldspawn's message, as one plain line, which the vote and the
+ * Create Server tile both show.
+ */
+START_TEST(check_Cm_ScenarioTitle) {
+
+  Test_WriteFile("scenarios/check_entity/check-entity.ent",
+    "{ \"classname\" \"info_landmark\" \"message\" \"not the worldspawn\" }\n"
+    "{ \"classname\" \"worldspawn\" \"message\" \"^1The Somme, summer 1916\\nby nobody\" }\n");
+
+  char title[MAX_QPATH];
+
+  ck_assert(Cm_ScenarioTitle("maps/check_entity.bsp", "check-entity", title, sizeof(title)));
+  ck_assert_str_eq("The Somme, summer 1916", title);
+
+  // a scenario of that name that does not exist, and a name that is not a scenario's
+  ck_assert(!Cm_ScenarioTitle("maps/check_entity.bsp", "missing", title, sizeof(title)));
+  ck_assert(!Cm_ScenarioTitle("maps/check_entity.bsp", "../check-entity", title, sizeof(title)));
+
+  Test_WriteFile("scenarios/check_entity/check-entity.ent", "{ \"classname\" \"worldspawn\" }\n");
+  ck_assert(!Cm_ScenarioTitle("maps/check_entity.bsp", "check-entity", title, sizeof(title)));
+  ck_assert_str_eq("", title);
+}
+END_TEST
+
+/**
  * @brief Writes text to a file.
  */
 static void Test_WriteFile(const char *path, const char *content) {
@@ -603,6 +633,7 @@ int32_t main(int32_t argc, char **argv) {
     TCase *tcase = tcase_create("Cm_LoadModel");
     tcase_add_checked_fixture(tcase, setupFilesystem, teardownFilesystem);
     tcase_add_test(tcase, check_Cm_ScenarioPath);
+    tcase_add_test(tcase, check_Cm_ScenarioTitle);
     tcase_add_test(tcase, check_Cm_LoadModel_scenario);
     tcase_add_test(tcase, check_Cm_LoadModel_noScenario);
 

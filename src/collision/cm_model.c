@@ -363,6 +363,28 @@ bool Cm_ScenarioPath(const char *bsp, const char *scenario, char *path, size_t s
 }
 
 /**
+ * @see cm_model.h
+ */
+bool Cm_ScenarioTitle(const char *bsp, const char *scenario, char *title, size_t size) {
+
+  char path[MAX_QPATH];
+  if (!Cm_ScenarioPath(bsp, scenario, path, sizeof(path))) {
+    return false;
+  }
+
+  char *string;
+  if (Fs_Load(path, (void **) &string) <= 0) {
+    return false;
+  }
+
+  const bool found = Entity_Title(string, title, size);
+
+  Fs_Free(string);
+
+  return found;
+}
+
+/**
  * @brief Overlays the scenario's entities on the BSP's, which keep their indices; any it adds follow
  * them. See `Entity_Overlay`.
  */

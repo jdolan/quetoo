@@ -720,3 +720,44 @@ void Entity_Overlay(List *entities, const char *string, const char *name) {
 
   release(overlay);
 }
+
+/**
+ * @see entity.h
+ */
+bool Entity_Title(const char *string, char *title, size_t size) {
+
+  if (size == 0) {
+    return false;
+  }
+
+  *title = '\0';
+
+  List *entities = Entity_LoadAll(string);
+
+  for (const ListNode *node = entities->head; node && !*title; node = node->next) {
+    const Entity *entity = node->element;
+
+    if (Str_Compare(Entity_Value(entity, "classname")->string, "worldspawn")) {
+      continue;
+    }
+
+    char stripped[MAX_BSP_ENTITY_VALUE], trimmed[MAX_BSP_ENTITY_VALUE];
+    Str_StripColors(Entity_Value(entity, "message")->string, stripped);
+
+    char *c = strpbrk(stripped, "\n\\");
+    if (c) {
+      *c = '\0';
+    }
+
+    Str_Trim(stripped, trimmed);
+    Str_Copy(title, trimmed, size);
+  }
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+
+  release(entities);
+
+  return *title != '\0';
+}

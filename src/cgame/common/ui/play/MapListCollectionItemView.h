@@ -33,9 +33,31 @@
  * @brief The MapListCollectionItemView type.
  */
 
+/**
+ * @brief A map, or a scenario played on one, as a tile.
+ */
 typedef struct MapListItemInfo {
+
+  /**
+   * @brief The map's BSP, or its name.
+   */
   char mapname[MAX_QPATH];
+
+  /**
+   * @brief The scenario played on the map, by name, or empty for the map as it was built.
+   */
+  char scenario[MAX_QPATH];
+
+  /**
+   * @brief The tile's title: the scenario's, where it has one, else the map's.
+   */
   char message[MAX_TOKEN_CHARS];
+
+  /**
+   * @brief The map's own title, which orders a map's scenarios after it.
+   */
+  char mapMessage[MAX_TOKEN_CHARS];
+
   char games[MAX_TOKEN_CHARS];
 } MapListItemInfo;
 

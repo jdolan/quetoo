@@ -31,6 +31,7 @@ Cvar *cg_practiceLadder;
 typedef struct {
   char gameplay[MAX_QPATH];
   char name[MAX_QPATH];
+  char scenario[MAX_QPATH];
   char ai[MAX_STRING_CHARS];
 } CGamePracticeClear;
 
@@ -149,6 +150,7 @@ static void Cg_Practice_LoadLadder(void) {
 
     entry->tier = Cg_Practice_Integer(entity, "tier");
     Str_Copy(entry->name, cgi.EntityValue(entity, "name")->string, sizeof(entry->name));
+    Str_Copy(entry->scenario, cgi.EntityValue(entity, "scenario")->string, sizeof(entry->scenario));
     Str_Copy(entry->ai, cgi.EntityValue(entity, "ai")->string, sizeof(entry->ai));
     entry->fragLimit = Cg_Practice_Integer(entity, "frag_limit");
     entry->captureLimit = Cg_Practice_Integer(entity, "capture_limit");
@@ -223,6 +225,7 @@ static void Cg_Practice_LoadProgress(void) {
 
     Str_Copy(clear->gameplay, cgi.EntityValue(entity, "gameplay")->string, sizeof(clear->gameplay));
     Str_Copy(clear->name, cgi.EntityValue(entity, "name")->string, sizeof(clear->name));
+    Str_Copy(clear->scenario, cgi.EntityValue(entity, "scenario")->string, sizeof(clear->scenario));
     Str_Copy(clear->ai, cgi.EntityValue(entity, "ai")->string, sizeof(clear->ai));
   }
 
@@ -245,8 +248,13 @@ static void Cg_Practice_WriteProgress(void) {
 
   for (size_t i = 0; i < module.numClears; i++) {
     const CGamePracticeClear *clear = &module.clears[i];
-    $(string, appendFormat, "{\n\tgameplay %s\n\tname %s\n\tai \"%s\"\n}\n",
-      clear->gameplay, clear->name, clear->ai);
+    $(string, appendFormat, "{\n\tgameplay %s\n\tname %s\n", clear->gameplay, clear->name);
+
+    if (*clear->scenario) {
+      $(string, appendFormat, "\tscenario %s\n", clear->scenario);
+    }
+
+    $(string, appendFormat, "\tai \"%s\"\n}\n", clear->ai);
   }
 
   if (cgi.WriteFile(file, string->chars, string->length, 1) != 1) {
@@ -473,6 +481,10 @@ void Cg_Practice_Start(const CGamePracticeEntry *entry, const char *gameplay) {
     $(string, appendFormat, "\tnum_teams %d\n", entry->numTeams);
   }
 
+  if (*entry->scenario) {
+    $(string, appendFormat, "\tscenario %s\n", entry->scenario);
+  }
+
   $(string, appendCharacters, "}\n");
 
   const int64_t written = cgi.WriteFile(file, string->chars, string->length, 1);
@@ -590,6 +602,7 @@ bool Cg_Practice_IsCleared(const CGamePracticeEntry *entry, const char *gameplay
 
     if (!Str_Compare(clear->gameplay, gameplay) &&
         !Str_Compare(clear->name, entry->name) &&
+        !Str_Compare(clear->scenario, entry->scenario) &&
         !Str_Compare(clear->ai, entry->ai)) {
       return true;
     }
@@ -623,7 +636,11 @@ const CGamePracticeEntry *Cg_Practice_Current(void) {
   StripExtension(Basename(cgi.ConfigString(CS_BSP)), name, sizeof(name));
 
   const CGamePracticeEntry *entry = &module.ladder[index];
-  return Str_Compare(entry->name, name) ? NULL : entry;
+  if (Str_Compare(entry->name, name) || Str_Compare(entry->scenario, cgi.ConfigString(CS_SCENARIO))) {
+    return NULL;
+  }
+
+  return entry;
 }
 
 /**
@@ -729,6 +746,7 @@ static void Cg_Practice_RecordWin(void) {
 
   Str_Copy(clear->gameplay, gameplay, sizeof(clear->gameplay));
   Str_Copy(clear->name, entry->name, sizeof(clear->name));
+  Str_Copy(clear->scenario, entry->scenario, sizeof(clear->scenario));
   Str_Copy(clear->ai, entry->ai, sizeof(clear->ai));
 
   Cg_Practice_WriteProgress();
@@ -863,7 +881,7 @@ static void Cg_Practice_f(void) {
   if (!*cgi.Argv(2)) {
     for (size_t i = 0; i < module.ladderLength; i++) {
       const CGamePracticeEntry *entry = &module.ladder[i];
-      cgi.Print("%2zu  tier %d  %-12s %s\n", i + 1, entry->tier, entry->name, entry->ai);
+      cgi.Print("%2zu  tier %d  %-12s %-14s %s\n", i + 1, entry->tier, entry->name, entry->scenario, entry->ai);
     }
     cgi.Print("Usage: practice %s <number> [gameplay]\n", cgi.Argv(1));
   } else if (index < 0 || (size_t) index >= module.ladderLength) {

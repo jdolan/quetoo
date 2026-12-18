@@ -109,9 +109,13 @@ typedef struct {
   bool practice;
 
   /**
-   * @brief The candidates, and the tally each has drawn.
+   * @brief The candidates, and the tally each has drawn. A candidate is a map list entry: a map,
+   * and the scenario played on it, whose title, as the server read it, is the label. A candidate
+   * without a scenario has no title, and is labelled by its map.
    */
   char maps[MAX_NEXT_MAPS][MAX_QPATH];
+  char scenarios[MAX_NEXT_MAPS][MAX_QPATH];
+  char titles[MAX_NEXT_MAPS][MAX_QPATH];
   int32_t votes[MAX_NEXT_MAPS];
   int32_t numMaps;
 

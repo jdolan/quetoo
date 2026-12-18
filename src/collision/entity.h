@@ -132,3 +132,13 @@ void Entity_ParseBrushes(const char *mapText, Entity **entities, int32_t numEnti
  * @param name The overlay's name, for its warnings.
  */
 void Entity_Overlay(List *entities, const char *string, const char *name);
+
+/**
+ * @brief Reads the title of an entity string, such as a scenario's: the `message` of its `worldspawn`,
+ * without colors, and cut at its first newline or backslash, so that it is one plain line.
+ * @param string The entity string.
+ * @param title The title.
+ * @param size The size of `title`.
+ * @return True if the string has a worldspawn with a message.
+ */
+bool Entity_Title(const char *string, char *title, size_t size);

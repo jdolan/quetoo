@@ -630,9 +630,12 @@ typedef struct {
   void (*Connect)(const NetAddr *addr);
 
   /**
+   * @param map The map.
+   * @param scenario The scenario played on the map, or `NULL` or empty. The mapshots named for it, as
+   * `mapshots/<map>/<scenario>*.jpg`, where there are any; else the map's.
    * @return The list of mapshots (char *) for the given map.
    */
-  List *(*Mapshots)(const char *map);
+  List *(*Mapshots)(const char *map, const char *scenario);
 
   /**
    * @}
@@ -740,6 +743,16 @@ typedef struct {
    * parsed types on the returned pair to differentiate "not present" from "0."
    */
   const Entity *(*EntityValue)(const Entity *entity, const char *key);
+
+  /**
+   * @brief Reads a scenario's title, the `message` of its worldspawn, from its file.
+   * @param bsp The Quake path of the map's BSP, `maps/<map>.bsp`.
+   * @param scenario The scenario's name.
+   * @param title The title.
+   * @param size The size of `title`.
+   * @return True if the scenario has a file with a title.
+   */
+  bool (*ScenarioTitle)(const char *bsp, const char *scenario, char *title, size_t size);
 
   /**
    * @brief Returns a new entity list with keys from src assigned into a copy of dst.

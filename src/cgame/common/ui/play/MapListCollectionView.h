@@ -84,7 +84,14 @@ struct MapListCollectionViewInterface {
   PointerArray *(*selectedMaps)(const MapListCollectionView *self);
 };
 
-bool Cg_LoadMapListItemInfo(const char *path, MapListItemInfo *info);
+/**
+ * @brief Reads a map's title and games from its BSP, and, if given a scenario, the scenario's title.
+ * @param path The Quake path of the map's BSP.
+ * @param scenario The scenario's name, or `NULL` or empty for the map as it was built.
+ * @param info The info to fill.
+ * @return True if the map loaded.
+ */
+bool Cg_LoadMapListItemInfo(const char *path, const char *scenario, MapListItemInfo *info);
 
 /**
  * @fn Class *MapListCollectionView::_MapListCollectionView(void)

@@ -326,6 +326,7 @@ void Cl_InitCgame(void) {
   import.Bsp = Cm_Bsp;
   import.Worldspawn = Cm_Worldspawn;
   import.EntityValue = Entity_Value;
+  import.ScenarioTitle = Cm_ScenarioTitle;
   import.EntityAssign = Entity_Assign;
   import.EntityBrushes = Entity_Brushes;
   import.AllocEntity = Entity_Alloc;

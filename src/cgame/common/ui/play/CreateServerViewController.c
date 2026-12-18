@@ -148,11 +148,18 @@ static void createServer(Button *button) {
         char name[MAX_QPATH];
         StripExtension(Basename(info->mapname), name, sizeof(name));
 
-        if (ai->length) {
-          $(string, appendFormat, "{\n\tname %s\n\tai \"%s\"\n}\n", name, ai->chars);
-        } else {
-          $(string, appendFormat, "{\n\tname %s\n}\n", name);
+        // a scenario's tile plays its map with the scenario, which the entry names
+        $(string, appendFormat, "{\n\tname %s\n", name);
+
+        if (*info->scenario) {
+          $(string, appendFormat, "\tscenario %s\n", info->scenario);
         }
+
+        if (ai->length) {
+          $(string, appendFormat, "\tai \"%s\"\n", ai->chars);
+        }
+
+        $(string, appendCharacters, "}\n");
       }
 
       const int64_t len = cgi.WriteFile(file, string->chars, string->length, 1);

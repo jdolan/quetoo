@@ -167,12 +167,12 @@ static void refreshMapshot(JoinServerViewController *self, const ClientServerInf
   bool found = false;
 
   if (server && *server->name) {
-    List *mapshots = cgi.Mapshots(server->name);
+    List *mapshots = cgi.Mapshots(server->name, NULL);
     found = mapshots->count > 0;
     release(mapshots);
   }
 
-  $(self->mapshotView, setMap, found ? server->name : NULL);
+  $(self->mapshotView, setMap, found ? server->name : NULL, NULL);
   $((View *) self->mapshotView, setVisibility, found ? ViewVisibilityVisible : ViewVisibilityHidden);
 }
 

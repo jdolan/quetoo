@@ -289,6 +289,12 @@ The entry is still the place for the level's cvars, as `time_limit` and `min_cli
 holds the rest. The `map` command plays a scenario too, outside the rotation, as
 `map cappy summer-1916`, and completes the scenario's name from the map's own.
 
+Every map list entry is a candidate in the end-of-match vote, even one that names a map another does,
+and is labelled by its scenario's title, the `message` of the scenario's worldspawn. Create Server
+shows each scenario as a tile of its own, after its map, and a Practice ladder's rung may name one with
+`scenario`, as an entry does. A scenario's tile or vote shows the mapshots named for it, as
+`mapshots/<map>/<scenario>*.jpg`, where there are any, else the map's.
+
 The server announces the scenario to its clients in `CS_SCENARIO`, and each overlays the same file on
 the map as it loads it, downloading it from the server if it has none, so that the game, the client
 game and the renderer all read the same entities: the aerodromes, the balloons and the landmarks, and

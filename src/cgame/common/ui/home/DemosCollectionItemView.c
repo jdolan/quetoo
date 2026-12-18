@@ -215,7 +215,7 @@ static void setDemoListItemInfo(DemosCollectionItemView *self, DemoListItemInfo 
 
   $(item->text, setText, NULL);
 
-  $(self->mapshot, setMap, info ? info->map : NULL);
+  $(self->mapshot, setMap, info ? info->map : NULL, NULL);
 
   if (info) {
 

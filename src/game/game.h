@@ -558,6 +558,16 @@ typedef struct {
   const Entity *(*EntityValue)(const Entity *entity, const char *key);
 
   /**
+   * @brief Reads a scenario's title, the `message` of its worldspawn, from its file.
+   * @param bsp The Quake path of the map's BSP, `maps/<map>.bsp`.
+   * @param scenario The scenario's name.
+   * @param title The title.
+   * @param size The size of `title`.
+   * @return True if the scenario has a file with a title.
+   */
+  bool (*ScenarioTitle)(const char *bsp, const char *scenario, char *title, size_t size);
+
+  /**
    * @brief Finds all brushes within the specified entity.
    * @param entity The entity.
    * @return A pointer array of brushes originally defined within `entity`.

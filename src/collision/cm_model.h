@@ -45,6 +45,17 @@ void Cm_FreeBspFile(struct BspFile *file);
 bool Cm_ScenarioPath(const char *bsp, const char *scenario, char *path, size_t size);
 
 /**
+ * @brief Reads a scenario's title, the `message` of its worldspawn, from its file. The server labels
+ * the scenario's map vote with it, and the client game its tile.
+ * @param bsp The Quake path of the map's BSP, `maps/<map>.bsp`.
+ * @param scenario The scenario's name.
+ * @param title The title.
+ * @param size The size of `title`.
+ * @return True if the scenario has a file with a title.
+ */
+bool Cm_ScenarioTitle(const char *bsp, const char *scenario, char *title, size_t size);
+
+/**
  * @brief Loads the BSP and all sub-models for collision detection, and overlays the scenario's
  * entities, if any, on the BSP's.
  * @details The server and the client both load the map this way, the server with the scenario its

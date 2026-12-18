@@ -97,6 +97,12 @@ typedef struct {
   char name[MAX_QPATH];
 
   /**
+   * @brief The scenario played on the map, by name, or empty for the map as it was built. A ladder
+   * may hold the same map more than once, with a different scenario each.
+   */
+  char scenario[MAX_QPATH];
+
+  /**
    * @brief The AI players, by name and separated by spaces.
    */
   char ai[MAX_STRING_CHARS];
