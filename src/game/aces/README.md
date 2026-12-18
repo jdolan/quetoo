@@ -183,6 +183,11 @@ Each aerodrome's windsock, a `misc_windsock`, shows the wind at its own place an
 all: it turns downwind, hangs limp in calm air, fills a segment at a time as the wind rises, and
 stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map's entities.
 
+The gusts are heard: a rush of wind that swells as each comes, as hard as it blows above the mean,
+and dies away after it, with a whistle over it in the strongest, and under it a breath of a strong
+mean wind. They are heard at rest and taxiing, and fade as an aircraft takes off, from 8 m/s of
+airspeed to 25 m/s, above which the air rushing past it drowns them out.
+
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|
 | `g_windSpeed` | `wind_speed` | The mean speed at 10 m, in metres per second; unset, calm |

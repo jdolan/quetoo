@@ -587,6 +587,19 @@ Vec3 Cg_WindAt_Aces(const Vec3 point);
 void Cg_AddWindSprite(const CGameSprite *sprite);
 
 /**
+ * @brief Loads the sounds of the gusts.
+ */
+void Cg_LoadWindSound(void);
+
+/**
+ * @brief Sounds the gusts about the eye: a rush of the wind that swells as each gust comes, as hard as
+ * it blows over the mean, which a strong mean wind is heard a little under, and dies away after it,
+ * with a whistle over it as it blows harder. They are heard at rest and taxiing, and drowned out in
+ * flight by the rush of the air past the aircraft.
+ */
+void Cg_AddWindSound(void);
+
+/**
  * @brief Loads the windsock's models, and finds the level's windsocks among its entities, each hung
  * as the wind at it hangs it now, its tail fluttering in a phase of its own.
  */

@@ -559,6 +559,24 @@ static double Pm_WindPattern(double along, double across, double seconds, double
 /**
  * @see bg_flight.h
  */
+float Pm_WindProfile(float height) {
+  return powf(Clampf(height, PM_WIND_FLOOR, PM_WIND_CEILING) / PM_WIND_REFERENCE_HEIGHT, PM_WIND_EXPONENT);
+}
+
+/**
+ * @return The gusts at the point in the moving air, along the wind and across it, at the time in
+ * seconds, from -1 to 1, of the gust's peak.
+ */
+static float Pm_WindGustPattern(double along, double across, double seconds) {
+
+  const double scale = 2. * M_PI / PM_WIND_GUST_SIZE;
+
+  return (float) Pm_WindPattern(along * scale, across * scale, seconds, PM_WIND_GUST_LIFE, 0.);
+}
+
+/**
+ * @see bg_flight.h
+ */
 Vec3 Pm_WindAt(const Vec3 origin, float height) {
 
   if (wind.speed <= 0.f && wind.gust <= 0.f && wind.turbulence <= 0.f) {
@@ -569,7 +587,7 @@ Vec3 Pm_WindAt(const Vec3 origin, float height) {
   const Vec3 dir = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
   const Vec3 side = MakeVec3(-dir.y, dir.x, 0.f);
 
-  const float profile = powf(Clampf(height, PM_WIND_FLOOR, PM_WIND_CEILING) / PM_WIND_REFERENCE_HEIGHT, PM_WIND_EXPONENT);
+  const float profile = Pm_WindProfile(height);
 
   // the gusts and the eddies are a pattern in the air, which the wind carries along, and which
   // changes only slowly as it goes: where a point is in it is where it is in the moving air, and an
@@ -580,8 +598,7 @@ Vec3 Pm_WindAt(const Vec3 origin, float height) {
 
   float speed = wind.speed * profile;
   if (wind.gust > 0.f) {
-    const double scale = 2. * M_PI / PM_WIND_GUST_SIZE;
-    speed += wind.gust * profile * (float) Pm_WindPattern(along * scale, across * scale, seconds, PM_WIND_GUST_LIFE, 0.);
+    speed += wind.gust * profile * Pm_WindGustPattern(along, across, seconds);
   }
 
   Vec3 velocity = Vec3_Scale(dir, Maxf(0.f, speed));
@@ -602,6 +619,30 @@ Vec3 Pm_WindAt(const Vec3 origin, float height) {
   }
 
   return velocity;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_WindGust(const Vec3 origin, float height, float *mean) {
+
+  const float profile = Pm_WindProfile(height);
+
+  *mean = Maxf(0.f, wind.speed) * profile;
+
+  if (wind.gust <= 0.f) {
+    return 0.f;
+  }
+
+  const float yaw = Radians(wind.angle);
+  const Vec3 dir = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+  const Vec3 side = MakeVec3(-dir.y, dir.x, 0.f);
+
+  const double seconds = fmod(windTime * .001, 100000.);
+  const double along = (double) Vec3_Dot(origin, dir) - wind.speed * seconds;
+  const double across = (double) Vec3_Dot(origin, side);
+
+  return wind.gust * profile * Pm_WindGustPattern(along, across, seconds);
 }
 
 /**

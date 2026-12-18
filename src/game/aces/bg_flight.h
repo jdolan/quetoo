@@ -882,6 +882,19 @@ void Pm_SetWindTime(uint32_t time);
 Vec3 Pm_WindAt(const Vec3 origin, float height);
 
 /**
+ * @return The factor by which the wind's speeds, its mean and its gusts', grow with the height, in
+ * metres, above the ground: 1 at `PM_WIND_REFERENCE_HEIGHT`.
+ */
+float Pm_WindProfile(float height);
+
+/**
+ * @return The speed, in metres per second, by which the gusts blow above the wind's mean at the
+ * origin and the height above the ground, or below it, as `Pm_WindAt` blows them; and the mean speed
+ * there.
+ */
+float Pm_WindGust(const Vec3 origin, float height, float *mean);
+
+/**
  * @return The mixture the aircraft's engine runs best on at the altitude, in metres. For an engine
  * with a full-throttle height, the lever is its altitude throttle's, closed at the lever's richest
  * and opened as it leans, to .3 below that at the height.

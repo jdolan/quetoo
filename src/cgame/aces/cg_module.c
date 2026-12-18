@@ -245,8 +245,8 @@ static void Cg_UpdateRespawn(void) {
 }
 
 /**
- * @brief Adds the bullets in flight to the scene, the pieces shed from aircraft, the windsocks, the
- * sun's glare and the clouds.
+ * @brief Adds the bullets in flight to the scene, the pieces shed from aircraft, the windsocks and the
+ * gusts' sound, the sun's glare and the clouds.
  */
 static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
@@ -258,6 +258,8 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
   Cg_AddPieces();
 
   Cg_AddWindsocks();
+
+  Cg_AddWindSound();
 
   Cg_AddSky();
 }
@@ -485,6 +487,7 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   Pm_SetWindTime(cgi.client->time);
   Cg_LoadWindsocks();
+  Cg_LoadWindSound();
 
   Cg_LoadBomb();
 

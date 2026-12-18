@@ -25,8 +25,37 @@
 /**
  * @file
  * @brief The level's wind, which carries the smoke and the debris as it carries the aircraft, and the
- * windsocks, which show it.
+ * windsocks, which show it, and the gusts, which are heard.
  */
+
+/**
+ * @brief The gusts as they are heard: a rush of the wind, low and even, which loops without a seam;
+ * and, as they blow harder, a whistle over it.
+ */
+#define CG_WIND_RUSH "ambient/wind_7"
+#define CG_WIND_WHISTLE "ambient/wind_3"
+
+/**
+ * @brief The peak of the gusts, in metres per second, at which they are heard in full: a gusty day's,
+ * near the ground. Gentler gusts are heard as they rise, but quieter. And the mean wind, a strong
+ * breeze, that is heard in full, as loud as a fifth of a gust.
+ */
+#define CG_WIND_GUST 5.f
+#define CG_WIND_MEAN 12.f
+
+/**
+ * @brief The airspeeds, in metres per second, between which the rush of the air past an aircraft
+ * drowns out the gusts, which are heard in full below the first, at rest or taxiing, and not above
+ * the second, in flight, where an aircraft rides them, and its engine and its wires are heard.
+ */
+#define CG_WIND_AIRSPEED_HEARD 8.f
+#define CG_WIND_AIRSPEED_DROWNED 25.f
+
+/**
+ * @brief The seconds in which the sound swells as a gust comes, and in which it dies away after it.
+ */
+#define CG_WIND_ATTACK .6f
+#define CG_WIND_RELEASE 2.f
 
 static struct {
 
@@ -35,6 +64,13 @@ static struct {
    * above the ground to read the wind at.
    */
   float windGround;
+
+  /**
+   * @brief The gusts' sounds, and how loud they are this frame, from 0 to 1, which follows how hard
+   * the wind gusts over its mean.
+   */
+  SoundSample *rush, *whistle;
+  float gusting;
 } module;
 
 /**
@@ -98,6 +134,83 @@ Vec3 Cg_WindAt_Aces(const Vec3 point) {
   }
 
   return Pm_WindAt(point, Maxf(0.f, point.z - module.windGround));
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_LoadWindSound(void) {
+
+  module.rush = cgi.LoadSample(CG_WIND_RUSH, ASSET_CONTEXT_SOUNDS);
+  module.whistle = cgi.LoadSample(CG_WIND_WHISTLE, ASSET_CONTEXT_SOUNDS);
+
+  module.gusting = 0.f;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddWindSound(void) {
+
+  const PMoveWind *wind = Pm_GetWind();
+
+  float level = 0.f;
+  if (wind->speed > 0.f || wind->gust > 0.f) {
+    const Vec3 eye = cgi.view->origin;
+
+    const float height = Maxf(0.f, eye.z - module.windGround);
+
+    float mean;
+    const float gust = Pm_WindGust(eye, height, &mean);
+
+    // a gust is heard as it rises over the mean, in full at half the gusts' peak, which they seldom
+    // pass, and as loud as the gusts are strong
+    const float peak = wind->gust * Pm_WindProfile(height);
+    const float rise = peak > 0.f ? Clampf01(gust / (.5f * peak)) : 0.f;
+    const float strength = Clampf01(peak / CG_WIND_GUST);
+
+    level = Maxf(.2f * Clampf01(mean / CG_WIND_MEAN), rise * (.4f + .6f * strength));
+
+    // the rush of the air past an aircraft that flies drowns them out
+    const Vec3 velocity = cgi.client->frame.ps.pmState.velocity;
+    const float airspeed = Vec3_Distance(velocity, Cg_WindAt_Aces(eye));
+    const float flying = Clampf01((airspeed - CG_WIND_AIRSPEED_HEARD) / (CG_WIND_AIRSPEED_DROWNED - CG_WIND_AIRSPEED_HEARD));
+
+    level *= 1.f - flying * flying * (3.f - 2.f * flying);
+  }
+
+  // it swells as a gust comes, and dies away slower after it, as a gust is heard to
+  const float seconds = cgi.client->worldMsec / 1000.f;
+  const float time = level > module.gusting ? CG_WIND_ATTACK : CG_WIND_RELEASE;
+  module.gusting += (level - module.gusting) * Minf(1.f, seconds / time);
+
+  if (module.gusting < .01f) {
+    return;
+  }
+
+  // and rises a little in pitch as it blows harder, and whistles over its rush
+  const int32_t pitch = (int32_t) lroundf(log2f(1.f + .08f * module.gusting) * TONES_PER_OCTAVE);
+  const float whistle = Clampf01((module.gusting - .35f) / .65f);
+
+  if (module.rush) {
+    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+      .sample = module.rush,
+      .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
+      .gain = .8f * powf(module.gusting, .7f),
+      .pitch = pitch,
+      .entity = Cg_Self()
+    });
+  }
+
+  if (module.whistle && whistle > 0.f) {
+    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+      .sample = module.whistle,
+      .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
+      .gain = .5f * whistle * whistle * (3.f - 2.f * whistle),
+      .pitch = pitch,
+      .entity = Cg_Self()
+    });
+  }
 }
 
 /**
