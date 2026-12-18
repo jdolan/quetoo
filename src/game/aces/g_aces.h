@@ -175,6 +175,14 @@ typedef struct {
   PMoveFormation formation;
 
   /**
+   * @brief The altitude, in metres, that the bot climbs to and cruises at while it has nothing to
+   * fight, rolled as it takes off, no higher than its aircraft climbs well, and lowered if its engine
+   * runs cold there; and how it flies its climb.
+   */
+  float cruise;
+  PMoveClimb climb;
+
+  /**
    * @brief The time the bot took off, and until when it clears an enemy off a teammate's tail.
    */
   uint32_t spawned, rescueUntil;

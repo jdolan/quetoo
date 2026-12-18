@@ -537,10 +537,207 @@ START_TEST(check_Aces_BotTakeOffIntoWind) {
 } END_TEST
 
 /**
+ * @return The seconds the aircraft takes to climb from one altitude to another at its climbing speed
+ * and full throttle, as Pm_ClimbRate gives its climb at each height, or FLT_MAX if it can not.
+ */
+static float Test_ClimbTime(const PMoveAircraft *a, float from, float to) {
+
+  float seconds = 0.f;
+  for (float altitude = from; altitude < to; altitude += 10.f) {
+    const float rate = Pm_ClimbRate(a, altitude, Pm_ClimbSpeed(a, altitude), 1.f, 1.f);
+    if (rate <= 0.f) {
+      return FLT_MAX;
+    }
+    seconds += Minf(10.f, to - altitude) / rate;
+  }
+
+  return seconds;
+}
+
+/**
+ * @brief A bot on patrol climbs toward its cruising altitude, as the game flies it: a decision every 100
+ * ms, a turn of 90 degrees to a new waypoint every two minutes, which it turns onto no more than 10
+ * degrees at a time, and a flight path that Pm_ClimbAngle gives it, at full throttle as it climbs and
+ * at 0.85 when it cruises. It cruises at 2.5 km, or where its climb at full throttle falls to 1.5 m/s,
+ * if that is lower: a heavy aircraft cruises lower. Each aircraft climbs there from 300 m at its own
+ * pace, not much slower than its best climb, which Pm_ClimbRate gives, and never nearer its stall than
+ * a fifth over it, which a climb flown at an angle rather than by the airspeed comes to, nor stalling,
+ * spinning or crashing; and three minutes after, holds its altitude within 50 m.
+ */
+START_TEST(check_Aces_BotPatrolClimb) {
+
+  const int32_t decide = 100 / TEST_MSEC;
+  const int32_t turn = 120 * 1000 / TEST_MSEC;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .8f * a->maxSpeed, 0.f, 300.f);
+
+    const float cruise = Minf(2500.f, Pm_Ceiling(a, 1.f, 1.5f));
+    const float expected = Test_ClimbTime(a, 300.f, cruise - 100.f);
+    ck_assert_float_lt(expected, FLT_MAX);
+
+    PMoveClimb climb = { 0 };
+    Vec3 direction = MakeVec3(1.f, 0.f, 0.f);
+
+    float reached = -1.f, strayed = 0.f, slowest = FLT_MAX;
+    bool unstable = false;
+
+    const int32_t steps = (int32_t) ((expected * 1.5f + 600.f) * 1000.f / TEST_MSEC);
+    for (int32_t k = 0; k < steps; k++) {
+
+      if (k % decide == 0) {
+        const float altitude = t.pm.s.origin.z;
+        t.controls.throttle = altitude < cruise - 100.f ? 1.f : .85f;
+        t.controls.mixture = Pm_IdealMixture(a, altitude);
+
+        const float speed = Pm_ClimbSpeed(a, altitude);
+        const float rate = Pm_ClimbRate(a, altitude, speed, t.controls.throttle, 1.f);
+        const float angle = Pm_ClimbAngle(&t.pm.s, Vec3_Zero(), cruise, speed, rate, .1f, &climb);
+
+        const float yaw = Radians(90.f * (float) (k / turn));
+        const Vec3 waypoint = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+        const Vec3 track = Vec3_Normalize(MakeVec3(t.pm.s.velocity.x, t.pm.s.velocity.y, 0.f));
+        const Vec3 course = Pm_LimitTurn(track, waypoint, 10.f);
+
+        direction = Vec3_Fmaf(Vec3_Scale(course, cosf(angle)), sinf(angle), Vec3_Up());
+      }
+
+      Pm_FlyToward(a, &t.pm.s, direction, &t.controls);
+      Test_Step(&t);
+
+      const float altitude = t.pm.s.origin.z;
+      slowest = Minf(slowest, Test_Speed(&t) * sqrtf(Pm_AirDensity(altitude)) / a->stallSpeed);
+      unstable |= (t.pm.s.flags & (PMF_SPINNING | PMF_STALLED | PMF_CRASHED)) != 0;
+
+      if (reached < 0.f && altitude > cruise - 100.f) {
+        reached = k * TEST_MSEC / 1000.f;
+      }
+      if (reached >= 0.f && k * TEST_MSEC / 1000.f > reached + 180.f) {
+        strayed = Maxf(strayed, fabsf(altitude - cruise));
+      }
+    }
+
+    Test_Report("%s: cruises at %.0f m, which it climbs within 100 m of in %.1f min, %.1f min at its best, "
+                "at %.2f of its stall at the slowest, and holds within %.0f m%s\n", a->name, cruise, reached / 60.f,
+                expected / 60.f, slowest, strayed, unstable ? ", UNSTABLE" : "");
+
+    ck_assert(!unstable);
+    ck_assert_float_ge(reached, 0.f);
+    ck_assert_float_lt(reached, 1.5f * expected + 60.f);
+    ck_assert_float_gt(slowest, 1.2f);
+    ck_assert_float_lt(strayed, 50.f);
+  }
+} END_TEST
+
+/**
+ * @brief A flight climbs as its leader climbs it in the game: at the climbing speed of its aircraft that
+ * climbs the fastest, and at the rate at which its aircraft that climbs the slowest climbs there at 0.85
+ * of its throttle, the leader's own throttle set for that climb, and holding the speed, and turning
+ * gently, while its wingman holds its slot by Pm_FormationCourse, a decision every 100 ms. From 500 m
+ * to 1500 m, each aircraft beside itself, and beside the best climber of all as its leader, its
+ * wingman holds its slot within six wingspans, never nearer the leader than two, and neither stalls,
+ * spins or crashes.
+ */
+START_TEST(check_Aces_FormationClimb) {
+
+  int32_t best = 0;
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->climbRate > Pm_Aircraft(best)->climbRate) {
+      best = i;
+    }
+  }
+
+  const int32_t decide = 100 / TEST_MSEC;
+  int32_t flown = 0;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const int32_t leaders[] = { i, best };
+
+    for (size_t l = 0; l < lengthof(leaders); l++) {
+      const PMoveAircraft *lead = Pm_Aircraft(leaders[l]), *follow = Pm_Aircraft(i);
+
+      const float cruise = Pm_FormationSpeed(Minf(lead->maxSpeed, follow->maxSpeed), Maxf(lead->stallSpeed, follow->stallSpeed));
+      if ((l > 0 && leaders[l] == i) || cruise == 0.f || Pm_Ceiling(follow, .85f, .5f) < 1500.f || Pm_Ceiling(lead, .85f, .5f) < 1500.f) {
+        continue;
+      }
+      flown++;
+
+      Test_Flight leader, wing;
+      Test_Launch(&leader, leaders[l], cruise, 0.f, 500.f);
+      Test_Launch(&wing, i, cruise, 0.f, 500.f);
+
+      const float span = Maxf(Pm_Wingspan(lead), Pm_Wingspan(follow));
+      const float back = 2.5f * span, side = 4.f * span;
+
+      wing.pm.s.origin = Test_FormationSlot(&leader, back, side);
+
+      PMoveClimb climb = { 0 };
+      PMoveFormation f = { 0 };
+      Vec3 leaderCourse = MakeVec3(1.f, 0.f, 0.f), wingCourse = MakeVec3(1.f, 0.f, 0.f);
+
+      float worst = 0.f, closest = FLT_MAX, seconds = 0.f;
+      bool unstable = false;
+
+      for (int32_t k = 0; leader.pm.s.origin.z < 1450.f && seconds < 1200.f; k++, seconds += TEST_MSEC / 1000.f) {
+
+        if (k % decide == 0) {
+          const float altitude = leader.pm.s.origin.z;
+          const float speed = Maxf(Pm_ClimbSpeed(lead, altitude), Pm_ClimbSpeed(follow, altitude));
+          const float rate = Minf(Pm_ClimbRate(lead, altitude, speed, .85f, 1.f), Pm_ClimbRate(follow, altitude, speed, .85f, 1.f));
+          const float angle = Pm_ClimbAngle(&leader.pm.s, Vec3_Zero(), 1500.f, speed, rate, .1f, &climb);
+
+          const float throttle = Pm_ClimbThrottle(lead, altitude, speed, rate, 1.f);
+          leader.controls.throttle = Clampf(throttle + .06f * (speed - Test_Speed(&leader)), .2f, .85f);
+
+          // straight for a minute, and then a gentle turn to the left
+          const Vec3 waypoint = seconds < 60.f ? MakeVec3(1.f, 0.f, 0.f) : MakeVec3(0.f, 1.f, 0.f);
+          const Vec3 track = Vec3_Normalize(MakeVec3(leader.pm.s.velocity.x, leader.pm.s.velocity.y, 0.f));
+          const Vec3 course = Pm_LimitTurn(track, waypoint, 5.f);
+          leaderCourse = Vec3_Fmaf(Vec3_Scale(course, cosf(angle)), sinf(angle), Vec3_Up());
+
+          const float keep = 2.5f * span;
+          const Vec3 avoid = Pm_Separation(wing.pm.s.origin, wing.pm.s.velocity, leader.pm.s.origin, leader.pm.s.velocity, keep);
+          Pm_FormationCourse(follow, &wing.pm.s, Test_FormationSlot(&leader, back, side), leader.pm.s.velocity, Vec3_Zero(), avoid, .1f, &f, &wingCourse, &wing.controls.throttle);
+        }
+
+        Pm_FlyToward(lead, &leader.pm.s, leaderCourse, &leader.controls);
+        Test_Step(&leader);
+        Pm_FlyToward(follow, &wing.pm.s, wingCourse, &wing.controls);
+        Test_Step(&wing);
+
+        closest = Minf(closest, Vec3_Distance(leader.pm.s.origin, wing.pm.s.origin));
+        unstable |= (leader.pm.s.flags & (PMF_SPINNING | PMF_STALLED | PMF_CRASHED)) != 0;
+        unstable |= (wing.pm.s.flags & (PMF_SPINNING | PMF_STALLED | PMF_CRASHED)) != 0;
+
+        if (seconds > 30.f) {
+          worst = Maxf(worst, Vec3_Distance(Test_FormationSlot(&leader, back, side), wing.pm.s.origin));
+        }
+      }
+
+      Test_Report("%s beside %s, climbing: %.0f m in %.1f min, %.0f m off its slot at the worst, %.0f m at the nearest, "
+                  "span %.1f m%s\n", follow->name, lead->name, leader.pm.s.origin.z - 500.f, seconds / 60.f, worst, closest,
+                  span, unstable ? ", UNSTABLE" : "");
+
+      ck_assert(!unstable);
+      ck_assert_float_ge(leader.pm.s.origin.z, 1450.f);
+      ck_assert_float_gt(closest, 2.f * span);
+      ck_assert_float_lt(worst, 6.f * span);
+    }
+  }
+
+  ck_assert_int_gt(flown, Pm_NumAircraft());
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddAiTests(TCase *tcase) {
 
+  tcase_add_test(tcase, check_Aces_BotPatrolClimb);
+  tcase_add_test(tcase, check_Aces_FormationClimb);
   tcase_add_test(tcase, check_Aces_BotCrab);
   tcase_add_test(tcase, check_Aces_BotTakeOffIntoWind);
   tcase_add_test(tcase, check_Aces_AutoLevel);

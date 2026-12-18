@@ -25,7 +25,11 @@
  * @file
  * @brief The bot pilot: it hunts the enemy its flight is best to, flies as a wingman in a flight or
  * leads one, clears an enemy off a teammate's tail, keeps clear of the ground, the map's edge and its
- * teammates, and flies its aircraft by the stick and the levers, as a player does.
+ * teammates, and flies its aircraft by the stick and the levers, as a player does. With nothing to
+ * fight it climbs, as steadily as its aircraft climbs, to a cruising altitude of two to three
+ * kilometres, or as high as a heavy aircraft goes; and it fights above the deck, a few hundred metres
+ * above the ground, where an enemy that it would follow down to the trees, short of the range of its
+ * guns, is left to climb to it.
  */
 
 /**
@@ -70,14 +74,60 @@ typedef struct {
   float lookAhead;
 
   /**
-   * @brief The lowest height that a bot on patrol flies to.
+   * @brief How far below it a bot looks for the ground, which it reckons its height above.
    */
-  float patrolLow;
+  float sounding;
 
   /**
-   * @brief The highest height that a bot on patrol flies to.
+   * @brief The lowest and the highest altitude that a bot climbs to and cruises at, while it has
+   * nothing to fight: it rolls its own between them as it takes off.
    */
-  float patrolHigh;
+  float cruiseLow, cruiseHigh;
+
+  /**
+   * @brief The rate of climb, in metres per second at its climbing throttle, at the height above which
+   * a bot's aircraft climbs too slowly for it to go higher: a heavy aircraft cruises lower.
+   */
+  float ceilingClimb;
+
+  /**
+   * @brief The least height above the ground that a bot cruises at, which one whose aircraft can not
+   * climb so high above the ground beneath it climbs toward as it can: above the deck, so that an
+   * aircraft that cruises low is still fought.
+   */
+  float cruiseHeight;
+
+  /**
+   * @brief How far below its cruising altitude a bot climbs: nearer, it levels off and cruises.
+   */
+  float cruiseBand;
+
+  /**
+   * @brief The throttle at which a bot climbs, as the pilots of the day climbed, at full power; that at
+   * which it cruises; and that which a leader climbs its flight at, which leaves its wingmen the rest
+   * to keep their stations with.
+   */
+  float climbThrottle, cruiseThrottle, flightThrottle;
+
+  /**
+   * @brief How many degrees a bot on patrol turns from its track at once, so that it turns gently, and
+   * never climbs into a stall through a steep turn; and one that fights below the deck, which climbs as
+   * it turns, rather than losing height in a steep one.
+   */
+  float patrolTurn, climbingTurn;
+
+  /**
+   * @brief The speed, in metres per second, at which a bot whose engine runs cold at full power comes
+   * down to warmer air, and the lowest it comes down to.
+   */
+  float coldDescent, coldFloor;
+
+  /**
+   * @brief How far a bot leans the mixture of an engine that has no radiator, as it runs cold, which
+   * burns hotter, and richens it, as it runs hot, which burns cooler, at the ends of its band of
+   * temperature; and the most it leans it, short of the lean mixture that wears it, and richens it.
+   */
+  float mixtureTrim, mixtureLean, mixtureRich;
 
   /**
    * @brief How far from the middle of the level's extent, as a share of its half, a bot picks a patrol waypoint, so that it turns before the edge.
@@ -175,6 +225,34 @@ typedef struct {
   float approachHeight;
 
   /**
+   * @brief How near its target, and within how many degrees of its nose, a bot attacks it, and follows
+   * it down: otherwise it turns toward it, climbing, to come in above it, and comes down no lower than
+   * the deck above the ground.
+   */
+  float pursuitRange, attackCone, deck;
+
+  /**
+   * @brief The steepest that a bot dives on its target, as the sine of the angle, below the height
+   * above the ground from which it can pull out of a steeper one, and above it; and the share of its
+   * never-exceed speed from which it eases out of a dive, and throttles back, until at the speed it
+   * flies level.
+   */
+  float diveLimit, diveHeight, steepDive, diveSpeed;
+
+  /**
+   * @brief How much steeper, in radians, than it can climb steadily at its speed a bot zooms up at its
+   * target, flying fast, and the speed, in metres per second above its climbing speed, at which it
+   * zooms as steeply as that.
+   */
+  float zoom, zoomSpeed;
+
+  /**
+   * @brief How far inside the edge of the level a bot turns back for its middle, which its turn takes
+   * it toward.
+   */
+  float edgeMargin;
+
+  /**
    * @brief How near a bot passing an enemy must be to break away, rather than collide.
    */
   float breakOffRange;
@@ -191,8 +269,22 @@ static const GameAiDoctrine doctrine = {
   .fireRange = 350.f,
   .clearance = 150.f,
   .lookAhead = 4.f,
-  .patrolLow = 900.f,
-  .patrolHigh = 1500.f,
+  .sounding = 4000.f,
+  .cruiseLow = 2000.f,
+  .cruiseHigh = 3000.f,
+  .ceilingClimb = 1.5f,
+  .cruiseHeight = 700.f,
+  .cruiseBand = 100.f,
+  .climbThrottle = 1.f,
+  .cruiseThrottle = .85f,
+  .flightThrottle = .85f,
+  .patrolTurn = 10.f,
+  .climbingTurn = 15.f,
+  .coldDescent = 2.f,
+  .coldFloor = 1200.f,
+  .mixtureTrim = .06f,
+  .mixtureLean = .045f,
+  .mixtureRich = .1f,
   .waypointMargin = .85f,
   .waypointReach = 400.f,
   .joinRange = 4500.f,
@@ -212,6 +304,16 @@ static const GameAiDoctrine doctrine = {
   .breakAngle = 20.f,
   .breakWiden = 2.f,
   .approachHeight = 200.f,
+  .pursuitRange = 500.f,
+  .attackCone = 60.f,
+  .deck = 600.f,
+  .diveLimit = .4f,
+  .diveHeight = 600.f,
+  .steepDive = .7f,
+  .diveSpeed = .8f,
+  .zoom = .4f,
+  .zoomSpeed = 12.f,
+  .edgeMargin = 600.f,
   .breakOffRange = 60.f,
   .clusterRange = 700.f,
 };
@@ -348,6 +450,91 @@ static float G_Ai_FlightSpan(const GameClient *leader) {
 }
 
 /**
+ * @return The altitude, in metres, that the leader's flight cruises at: the lowest of its pilots' own,
+ * and of the leader's alone if it flies alone.
+ */
+static float G_Ai_FlightCruise(const GameClient *leader) {
+
+  const GameClient *wingmen[G_AI_FLIGHT_SIZE];
+  const int32_t count = G_Ai_Wingmen(leader, wingmen);
+
+  float cruise = gamePilots[leader->ps.client].cruise;
+  for (int32_t i = 0; i < count; i++) {
+    cruise = Minf(cruise, gamePilots[wingmen[i]->ps.client].cruise);
+  }
+
+  return cruise;
+}
+
+/**
+ * @brief Works out how the leader's flight climbs at the altitude, at the throttle: at the climbing
+ * speed of its aircraft that climbs the fastest, so that none flies near its stall, and at the rate at
+ * which its aircraft that climbs the slowest there climbs, at that speed, with what its engine has
+ * left, so that each keeps up with the rest. A bot alone climbs as its own aircraft does.
+ */
+static void G_Ai_FlightClimb(const GameClient *leader, float altitude, float throttle, float *speed, float *rate) {
+
+  const GameClient *wingmen[G_AI_FLIGHT_SIZE];
+  const int32_t count = G_Ai_Wingmen(leader, wingmen);
+
+  *speed = Pm_ClimbSpeed(G_Ai_Aircraft(leader), altitude);
+  for (int32_t i = 0; i < count; i++) {
+    *speed = Maxf(*speed, Pm_ClimbSpeed(G_Ai_Aircraft(wingmen[i]), altitude));
+  }
+
+  // a wingman that can not climb at all, its engine shot out or stopped, can not keep up whatever the
+  // flight does, and falls out of it, rather than taking it down with it
+  *rate = Pm_ClimbRate(G_Ai_Aircraft(leader), altitude, *speed, throttle, gameAircraft[leader->ps.client].power);
+  for (int32_t i = 0; i < count; i++) {
+    const float climb = Pm_ClimbRate(G_Ai_Aircraft(wingmen[i]), altitude, *speed, throttle, gameAircraft[wingmen[i]->ps.client].power);
+    if (climb > 0.f) {
+      *rate = Minf(*rate, climb);
+    }
+  }
+}
+
+/**
+ * @return The direction in which the bot flies along its course over the ground, climbing toward the
+ * altitude at the climbing speed and the rate that G_Ai_FlightClimb gives it, and levelling off there.
+ */
+static Vec3 G_Ai_Climb(const GameClient *cl, GameAiPilot *p, const Vec3 course, float altitude, float speed, float rate) {
+
+  const Vec3 wind = G_WindAt(cl->entity->s.origin);
+
+  // a course straight up or down has no way to climb along, and the bot holds its heading
+  Vec3 level = MakeVec3(course.x, course.y, 0.f);
+  if (Vec3_Length(level) < .01f) {
+    const Vec3 forward = G_Ai_Forward(cl);
+    level = MakeVec3(forward.x, forward.y, 0.f);
+  }
+  level = Vec3_Normalize(level);
+
+  // a course far off its track it turns onto level, and climbs once it is on it: a climb through a
+  // steep turn bleeds the speed that holds it up, and stalls it. In a wind, a course over the ground
+  // lies off its track through the air by its drift, and a course for its nose lies off its track over
+  // the ground, so a turn is a course off both
+  const Vec3 velocity = cl->ps.pmState.velocity, air = Vec3_Subtract(velocity, wind);
+  const Vec3 track = Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f));
+  const Vec3 heading = Vec3_Normalize(MakeVec3(air.x, air.y, 0.f));
+
+  float turn = 0.f;
+  if (Vec3_Length(track) > 0.f && Vec3_Length(heading) > 0.f) {
+    turn = Minf(acosf(Clampf(Vec3_Dot(track, level), -1.f, 1.f)), acosf(Clampf(Vec3_Dot(heading, level), -1.f, 1.f)));
+  }
+  const float steady = 1.f - Clampf01((turn - Radians(doctrine.climbingTurn)) / Radians(doctrine.climbingTurn));
+
+  // and it learns how the stick flies a climb only on its course, where it flies the climb it is given
+  const float dt = steady < 1.f ? 0.f : doctrine.decisionMillis / 1000.f;
+
+  float angle = Pm_ClimbAngle(&cl->ps.pmState, wind, altitude, speed, rate, dt, &p->climb);
+  if (angle > 0.f) {
+    angle *= steady;
+  }
+
+  return Vec3_Fmaf(Vec3_Scale(level, cosf(angle)), sinf(angle), Vec3_Up());
+}
+
+/**
  * @return The leader whose flight the bot should join, or NULL. It is the nearest teammate bot in the
  * air that leads or flies alone, has room, and flies at a speed the bot can keep. Two bots on their
  * own would each wait to join the other, so the lower numbered of them leads, and the higher joins it.
@@ -476,6 +663,17 @@ static float G_Ai_TargetScore(const GameClient *cl, const GameAiPilot *p, const 
 }
 
 /**
+ * @return True if the client is in the air below the deck, near the ground.
+ */
+static bool G_Ai_BelowDeck(const GameClient *cl) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 below = Vec3_Fmaf(origin, -doctrine.deck, Vec3_Up());
+
+  return gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction < 1.f;
+}
+
+/**
  * @return The nearest enemy balloon, in the air, that the bot sees, or NULL: a target of opportunity,
  * which only a bot with no aircraft to hunt turns on.
  */
@@ -518,6 +716,13 @@ static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPil
     if (other == cl || !G_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
       continue;
     }
+
+    // it goes down after an enemy below the deck only if it is near, and leaves the rest to climb out to
+    // it, rather than following each down to the ground and fighting there
+    if (G_Ai_BelowDeck(other) && Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) > doctrine.selfDefence) {
+      continue;
+    }
+
     const float score = G_Ai_TargetScore(cl, p, other, strength);
     if (score > bestScore) {
       bestScore = score;
@@ -621,6 +826,9 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
 
         G_ForEachClient(other, {
           if (other->entity == shared || !G_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
+            continue;
+          }
+          if (G_Ai_BelowDeck(other) && Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) > doctrine.selfDefence) {
             continue;
           }
           const float d = Vec3_Distance(shared->s.origin, other->entity->s.origin);
@@ -761,22 +969,57 @@ static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAirc
 }
 
 /**
+ * @brief Keeps the bot's engine from wearing in the cold: a rotary has no radiator to close, and the
+ * thin, cold air of a height cools it, at the power that it cruises at, below the temperature at which
+ * it runs well, and wears it. Its pilot leans it a little, which its levers do; a bot alone opens the
+ * throttle, if `open`, which heats it as it is worked harder, where a leader's or a wingman's holds its
+ * flight's speed; and if it still runs cold, at a power that wears it, it comes down to warmer air.
+ * @return The throttle at which the bot cruises, from the one it would.
+ */
+static float G_Ai_CruiseThrottle(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float throttle, bool open) {
+
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  const float range = a->temperatureMax - a->temperatureMin;
+
+  // within a tenth of its band of the bottom of it, it works the engine harder, to full power at the
+  // bottom
+  if (open) {
+    const float cold = Clampf01((a->temperatureMin + .1f * range - s->temperature) / (.1f * range));
+    throttle = Mixf(throttle, doctrine.climbThrottle, cold);
+  }
+
+  // and colder, at a power that wears it, it comes down, a little at a time, until it runs warm
+  const PMoveControls levers = { .throttle = throttle, .mixture = Pm_IdealMixture(a, cl->entity->s.origin.z) };
+  const float output = Pm_EngineOutput(a, &levers, cl->entity->s.origin.z, s->power);
+
+  if (s->temperature < a->temperatureMin && output > .5f && p->cruise > doctrine.coldFloor) {
+    p->cruise = Maxf(doctrine.coldFloor, p->cruise - doctrine.coldDescent * doctrine.decisionMillis / 1000.f);
+  }
+
+  return throttle;
+}
+
+/**
  * @brief Decides where the bot flies, how fast, and whether it fires: away from the ground first,
  * then back from the map's edge, then after the enemy its flight hunts, and otherwise in formation
- * with its leader, or on patrol with its wingmen, or by itself.
+ * with its leader, or on patrol with its wingmen, or by itself. With nothing to fight, it climbs to
+ * its cruising altitude, as steadily as its aircraft climbs, and holds it there; and it comes in to a
+ * fight from above, or climbing, and dives only on a target that it is near.
  */
 static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) {
 
   const Vec3 origin = cl->entity->s.origin;
   const Vec3 velocity = cl->ps.pmState.velocity;
+  const Vec3 wind = G_WindAt(origin);
 
   // what flies it is its airspeed, and what it makes good is its ground track
-  const float speed = Vec3_Length(Vec3_Subtract(velocity, G_WindAt(origin)));
+  const float speed = Vec3_Length(Vec3_Subtract(velocity, wind));
 
   Vec3 forward;
   Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
 
   const Vec3 level = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
+  const Vec3 track = Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f));
   const float bestClimb = asinf(Clampf(a->climbRate / a->climbSpeed, 0.f, 1.f));
 
   p->fire = false;
@@ -791,15 +1034,25 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   // the ground beneath it, and ahead of it along its flight path
-  const Vec3 below = Vec3_Fmaf(origin, -2.f * doctrine.clearance, Vec3_Up());
-  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * 2.f * doctrine.clearance;
+  const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
+  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * doctrine.sounding;
 
   const Vec3 ahead = Vec3_Fmaf(origin, doctrine.lookAhead, velocity);
   const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, CONTENTS_MASK_SOLID).fraction < 1.f;
 
   if (height < doctrine.clearance || closing) {
-    const float climb = speed > 1.3f * a->stallSpeed ? 2.f * bestClimb : .8f * bestClimb;
-    p->direction = Vec3_Fmaf(Vec3_Scale(level, cosf(climb)), sinf(climb), Vec3_Up());
+
+    // closing on the ground ahead, and fast, it pulls up hard, its nose as far above the climb as it
+    // has learned the stick leaves it short; and otherwise it climbs away as steadily as its aircraft
+    // climbs, by its airspeed, rather than mushing along the ground short of its climb
+    if (closing && speed > 1.3f * a->stallSpeed) {
+      const float climb = 2.f * bestClimb + Maxf(Pm_ClimbTrim(&cl->ps.pmState, wind, Pm_ClimbSpeed(a, origin.z), &p->climb), 0.f);
+      p->direction = Vec3_Fmaf(Vec3_Scale(level, cosf(climb)), sinf(climb), Vec3_Up());
+    } else {
+      const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
+      const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
+      p->direction = G_Ai_Climb(cl, p, level, origin.z + doctrine.deck, climbSpeed, rate);
+    }
 
     // it keeps clear of its teammates as it pulls up, but never turns down toward the ground for one
     Vec3 avoid = G_Ai_Avoid(cl);
@@ -809,13 +1062,26 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
+  // the altitude it climbs to, which is its flight's, and keeps it well above the ground beneath it
+  const float ground = height < doctrine.sounding ? origin.z - height : -FLT_MAX;
+  const float cruise = Maxf(G_Ai_FlightCruise(cl), ground + doctrine.cruiseHeight);
+  const bool climbing = origin.z < cruise - doctrine.cruiseBand;
+
+  // it turns back for the middle before it reaches the edge, rather than at it, climbing as it turns
   const Box3 edge = G_Ai_Edge();
   const Vec3 middle = Vec3_Scale(Vec3_Add(edge.mins, edge.maxs), .5f);
 
-  if (origin.x < edge.mins.x || origin.x > edge.maxs.x || origin.y < edge.mins.y || origin.y > edge.maxs.y) {
-    p->direction = Vec3_Normalize(MakeVec3(middle.x - origin.x, middle.y - origin.y, 0.f));
+  const Vec3 margin = MakeVec3(Minf(doctrine.edgeMargin, .25f * (edge.maxs.x - edge.mins.x)),
+                               Minf(doctrine.edgeMargin, .25f * (edge.maxs.y - edge.mins.y)), 0.f);
+  const Box3 inside = MakeBox3(Vec3_Add(edge.mins, margin), Vec3_Subtract(edge.maxs, margin));
+
+  if (origin.x < inside.mins.x || origin.x > inside.maxs.x || origin.y < inside.mins.y || origin.y > inside.maxs.y) {
+    float climbSpeed, rate;
+    G_Ai_FlightClimb(cl, origin.z, doctrine.climbThrottle, &climbSpeed, &rate);
+
+    p->direction = G_Ai_Climb(cl, p, MakeVec3(middle.x - origin.x, middle.y - origin.y, 0.f), cruise, climbSpeed, rate);
     p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, G_Ai_Avoid(cl)));
-    p->throttle = .9f;
+    p->throttle = climbing ? doctrine.climbThrottle : .9f;
     return;
   }
 
@@ -834,26 +1100,37 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
       return;
     }
 
-    // from afar it comes in above the target, to dive on it, and flies down onto its lead as it nears
-    p->direction = lead;
+    // what it climbs at, at full throttle, with what its engine has left
+    const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
+    const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
 
-    const float lift = Clampf01((distance - 400.f) / 400.f) * Minf(doctrine.approachHeight, .15f * distance);
-    if (lift > 0.f && origin.z < p->target->s.origin.z + lift) {
-      const Vec3 above = Vec3_Normalize(Vec3_Subtract(Vec3_Fmaf(p->target->s.origin, lift, Vec3_Up()), origin));
-      const float share = Clampf01(lift / doctrine.approachHeight);
-      p->direction = Vec3_Normalize(Vec3_Mix(lead, above, share));
-    }
+    // near, and ahead of it, it attacks, and flies onto the target's lead, down to it if it must, and up
+    // to it no more steeply than its speed carries it: zooming when it is fast, and when it is not,
+    // turning as it climbs, so that it does not stall below its enemy. Below the deck, it attacks only
+    // within range of its guns, and otherwise climbs as it turns
+    const float pursuit = height < doctrine.deck ? doctrine.fireRange : doctrine.pursuitRange;
+    if (distance < pursuit && Vec3_Dot(forward, toward) > cosf(Radians(doctrine.attackCone))) {
+      p->direction = lead;
 
-    // it keeps out of a dive it can not pull out of above the ground
-    if (height < 4.f * doctrine.clearance) {
-      p->direction.z = Maxf(p->direction.z, -.4f);
-    }
-    p->throttle = 1.f;
+      const float zoom = doctrine.zoom * Clampf01((speed - climbSpeed) / doctrine.zoomSpeed);
+      const float steepest = Pm_ClimbLimit(&cl->ps.pmState, wind, climbSpeed, rate) + Maxf(Pm_ClimbTrim(&cl->ps.pmState, wind, climbSpeed, &p->climb), 0.f) + zoom;
+      if (p->direction.z > sinf(Minf(steepest, (float) M_PI_2))) {
+        const Vec3 across = Vec3_Normalize(MakeVec3(p->direction.x, p->direction.y, 0.f));
+        p->direction = Vec3_Fmaf(Vec3_Scale(across, cosf(steepest)), sinf(steepest), Vec3_Up());
+      }
+    } else {
 
-    // a wingman arrives a little behind its leader, and each after the one before, and so is not on its
-    // tail as it breaks
-    if (p->leader) {
-      p->throttle = 1.f - doctrine.stagger * G_Ai_Place(cl, p->leader);
+      // and otherwise it turns toward it, climbing as it turns, to come in above it, from where it
+      // dives on it, and above the deck; below the deck, it turns gently, which costs it no height
+      const float lift = Clampf01((distance - 400.f) / 400.f) * Minf(doctrine.approachHeight, .15f * distance);
+      const float above = Maxf(p->target->s.origin.z + lift, ground + doctrine.deck);
+
+      Vec3 course = lead;
+      if (height < doctrine.deck && Vec3_Length(track) > 0.f) {
+        course = Pm_LimitTurn(track, Vec3_Normalize(MakeVec3(lead.x, lead.y, 0.f)), doctrine.climbingTurn);
+      }
+
+      p->direction = G_Ai_Climb(cl, p, course, above, climbSpeed, rate);
     }
 
     // a wingman comes in to its side of the target, which spreads the flight across its tail, rather
@@ -870,6 +1147,37 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
       p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
     }
 
+    // it follows an enemy down below the deck only within range of its guns, to fire, or to clear one
+    // off a teammate's tail: short of that, above the deck it dives no lower than it, and below it, it
+    // comes down no further. An enemy it would follow down to the ground is one that it can meet at the
+    // end of its dive, and the fight stays up
+    float floor = -1.f;
+    if (p->rescueUntil <= gameLevel.time && distance > doctrine.fireRange) {
+      floor = height < doctrine.deck ? 0.f : Clampf((ground + doctrine.deck - origin.z) / Maxf(distance, 1.f), -1.f, 0.f);
+    }
+
+    // and whatever it follows, or keeps clear of, it keeps out of a dive that it can not pull out of above
+    // the ground, and eases out of one, its throttle closing, as it nears its never-exceed speed, where
+    // its controls would flutter and tear
+    const float dive = height < doctrine.diveHeight ? doctrine.diveLimit : doctrine.steepDive;
+    const float overspeed = Clampf01((Vec3_Length(velocity) / a->vne - doctrine.diveSpeed) / (1.f - doctrine.diveSpeed));
+
+    const float lowest = Maxf(floor, -dive * (1.f - overspeed));
+    if (p->direction.z < lowest) {
+      Vec3 across = MakeVec3(p->direction.x, p->direction.y, 0.f);
+      if (Vec3_Length(across) < .01f) {
+        across = level;
+      }
+      p->direction = Vec3_Fmaf(Vec3_Scale(Vec3_Normalize(across), sqrtf(1.f - lowest * lowest)), lowest, Vec3_Up());
+    }
+    p->throttle = 1.f - overspeed;
+
+    // a wingman arrives a little behind its leader, and each after the one before, and so is not on its
+    // tail as it breaks
+    if (p->leader) {
+      p->throttle *= 1.f - doctrine.stagger * G_Ai_Place(cl, p->leader);
+    }
+
     // it fires within range when its guns bear on the target's span, and no teammate is in the way
     const float range = doctrine.fireRange * Mixf(.85f, 1.15f, Clampf01((p->aggression - .7f) / .6f));
     const float bearing = acosf(Clampf(Vec3_Dot(forward, lead), -1.f, 1.f));
@@ -879,6 +1187,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   if (p->leader) {
     G_Ai_Formation(cl, p, a);
+    G_Ai_CruiseThrottle(cl, p, a, p->throttle, false);
     return;
   }
 
@@ -896,40 +1205,59 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   if (straggler > doctrine.regroup) {
     p->waypoint = Vec3_Scale(gather, 1.f / count);
-  } else if (Vec3_Equal(p->waypoint, Vec3_Zero()) || Vec3_Distance(origin, p->waypoint) < doctrine.waypointReach) {
-    const Vec3 reach = Vec3_Scale(Vec3_Subtract(edge.maxs, edge.mins), .5f * doctrine.waypointMargin);
+  } else if (Vec3_Equal(p->waypoint, Vec3_Zero()) || Vec2_Distance(Vec3_XY(origin), Vec3_XY(p->waypoint)) < doctrine.waypointReach) {
+    const Vec3 reach = Vec3_Scale(Vec3_Subtract(inside.maxs, inside.mins), .5f * doctrine.waypointMargin);
     p->waypoint = MakeVec3(RandomRangef(middle.x - reach.x, middle.x + reach.x),
-                           RandomRangef(middle.y - reach.y, middle.y + reach.y),
-                           RandomRangef(doctrine.patrolLow, doctrine.patrolHigh));
+                           RandomRangef(middle.y - reach.y, middle.y + reach.y), 0.f);
   }
 
-  Vec3 dir = Vec3_Normalize(Vec3_Subtract(p->waypoint, origin));
-  dir.z = Clampf(dir.z, -sinf(Radians(20.f)), sinf(.8f * bestClimb));
-  p->direction = Vec3_Normalize(dir);
-  p->throttle = .85f;
+  // it turns gently toward its waypoint over the ground, and a leader more gently still, which its
+  // wingmen can follow; and it climbs to its cruising altitude as it goes, at its flight's pace, or
+  // holds it there
+  Vec3 course = MakeVec3(p->waypoint.x - origin.x, p->waypoint.y - origin.y, 0.f);
+  if (speed > 10.f && Vec3_Length(track) > 0.f) {
+    course = Pm_LimitTurn(track, Vec3_Normalize(course), count > 0 ? doctrine.leaderTurn : doctrine.patrolTurn);
+  }
+
+  const float throttle = climbing ? (count > 0 ? doctrine.flightThrottle : doctrine.climbThrottle) : doctrine.cruiseThrottle;
+
+  float climbSpeed, rate;
+  G_Ai_FlightClimb(cl, origin.z, throttle, &climbSpeed, &rate);
+
+  p->direction = G_Ai_Climb(cl, p, course, cruise, climbSpeed, rate);
+  p->throttle = throttle;
 
   const Vec3 avoid = G_Ai_Avoid(cl);
   if (Vec3_Length(avoid) > 0.f) {
     p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
   }
 
-  // a leader flies gently, at a speed that its wingmen can keep, which they can not if it turns hard
-  // or runs from them
   if (count > 0 && speed > 10.f) {
-    p->direction = Pm_LimitTurn(Vec3_Normalize(velocity), p->direction, doctrine.leaderTurn);
+    if (climbing) {
 
-    float cruise = G_Ai_FlightSpeed(cl, NULL);
-    if (cruise == 0.f) {
-      cruise = .75f * a->maxSpeed;
-    }
-    if (straggler > doctrine.straggler) {
-      cruise *= .92f;
-    }
+      // a leader climbs its flight at the climbing speed of its fastest climber, at the rate of its
+      // slowest, its own throttle set for that climb and holding the speed, so that what its own
+      // aircraft has to spare goes to none of its height, which its wingmen would lose station to
+      const float set = Pm_ClimbThrottle(a, origin.z, climbSpeed, rate, gameAircraft[cl->ps.client].power);
+      p->throttle = Clampf(set + .06f * (climbSpeed - speed), .2f, doctrine.flightThrottle);
+    } else {
 
-    p->throttle = Clampf(.7f + .06f * (cruise - speed), .2f, 1.f);
-  } else if (count == 0 && G_Ai_HasCompany(cl)) {
+      // and cruises at a speed that its wingmen can keep, which they can not if it runs from them
+      float cruiseSpeed = G_Ai_FlightSpeed(cl, NULL);
+      if (cruiseSpeed == 0.f) {
+        cruiseSpeed = .75f * a->maxSpeed;
+      }
+      if (straggler > doctrine.straggler) {
+        cruiseSpeed *= .92f;
+      }
+
+      p->throttle = Clampf(.7f + .06f * (cruiseSpeed - speed), .2f, 1.f);
+      G_Ai_CruiseThrottle(cl, p, a, p->throttle, false);
+    }
+  } else if (!climbing) {
+
     // alone, with others to wait for, it loiters
-    p->throttle = .7f;
+    p->throttle = G_Ai_CruiseThrottle(cl, p, a, count == 0 && G_Ai_HasCompany(cl) ? .7f : doctrine.cruiseThrottle, true);
   }
 }
 
@@ -957,6 +1285,9 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     return;
   }
 
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+
   if (!p->flying) {
     p->flying = true;
     p->spawned = gameLevel.time;
@@ -964,10 +1295,10 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     p->aggression = RandomRangef(.7f, 1.3f);
     p->independence = RandomRangef(0.f, 1.f);
     p->abreast = RandomRangef(0.f, 1.f) < .3f;
-  }
 
-  const GameAircraftState *s = &gameAircraft[cl->ps.client];
-  const PMoveAircraft *a = Pm_Aircraft(s->index);
+    // it cruises where it likes in the band, if its aircraft climbs there, and else as high as it does
+    p->cruise = Minf(RandomRangef(doctrine.cruiseLow, doctrine.cruiseHigh), Pm_Ceiling(a, doctrine.climbThrottle, doctrine.ceilingClimb));
+  }
 
   if (gameLevel.time >= p->nextDecision) {
     G_Ai_Decide(cl, p, a);
@@ -975,12 +1306,19 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   }
 
   const float middle = .5f * (a->temperatureMin + a->temperatureMax);
+  const float range = a->temperatureMax - a->temperatureMin;
 
   PMoveControls controls = {
     .throttle = p->throttle,
     .mixture = Pm_IdealMixture(a, cl->entity->s.origin.z),
-    .radiator = Clampf(.5f + 2.f * (s->temperature - middle) / (a->temperatureMax - a->temperatureMin), 0.f, 1.f),
+    .radiator = Clampf(.5f + 2.f * (s->temperature - middle) / range, 0.f, 1.f),
   };
+
+  // an engine without a radiator is kept in its band by its mixture: leaned a little, short of wearing
+  // it, it burns hotter, and richened, cooler
+  if (a->engine != PM_ENGINE_INLINE) {
+    controls.mixture += Clampf(2.f * doctrine.mixtureTrim * (s->temperature - middle) / range, -doctrine.mixtureLean, doctrine.mixtureRich);
+  }
 
   if (cl->ps.pmState.flags & PMF_ON_GROUND) {
     controls.throttle = 1.f;
@@ -996,9 +1334,19 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   Pm_FlyTowardInWind(a, &cl->ps.pmState, direction, wind, &controls);
 
+  // in a spin, it does as a pilot does, until it flies again: it closes the throttle, and puts the
+  // rudder full against the spin, which unwinds it, and the stick forward, which brings down the nose
+  // that the spin holds up as it does; merely stalled, the auto-level flies it out
+  if (cl->ps.pmState.flags & PMF_SPINNING) {
+    controls.throttle = 0.f;
+    controls.rudder = (cl->ps.pmState.flags & PMF_SPIN_RIGHT) ? -1.f : 1.f;
+    controls.elevator = -1.f;
+    controls.aileron = 0.f;
+  }
+
   Pm_EncodeControls(&controls, cmd);
 
-  if (cl->ps.pmState.flags & (PMF_STALLED | PMF_SPINNING)) {
+  if ((cl->ps.pmState.flags & PMF_STALLED) && !(cl->ps.pmState.flags & PMF_SPINNING)) {
     cmd->buttons |= BUTTON_AUTO_LEVEL;
   }
 

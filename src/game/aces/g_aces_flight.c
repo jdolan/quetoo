@@ -344,6 +344,211 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 }
 
 /**
+ * @brief Pm_ClimbSpeed's least climbing speed, as a share of the stalling speed, which an aircraft
+ * whose best climbing speed is nearer its stall climbs at instead, with room to turn.
+ */
+#define PM_CLIMB_STALL 1.3f
+
+/**
+ * @brief Pm_ClimbLimit's gain, in radians of the flight path for each metre per second that the
+ * aircraft flies faster than its climbing speed, which it trades for height, or slower, which it
+ * dives to win back; the steepest it climbs, as it zooms, and the steepest it dives, in radians.
+ */
+#define PM_CLIMB_GAIN .012f
+#define PM_CLIMB_STEEPEST .3f
+#define PM_CLIMB_DIVE .17f
+
+/**
+ * @brief Pm_ClimbAngle's flight path, in radians for each metre that the aircraft is short of its
+ * altitude, so that it levels off over a hundred metres or so; and the steepest, in radians, at which
+ * it comes down to an altitude below it.
+ */
+#define PM_CLIMB_LEVEL .002f
+#define PM_CLIMB_DESCENT .1f
+
+/**
+ * @brief The rate, per second, at which Pm_ClimbAngle learns the angle by which the stick leaves the
+ * flight path short of the angle it is flown toward, and the most of it, in radians; and the bank, in
+ * degrees, and the airspeed short of its climbing speed, in metres per second, at which it holds none
+ * of it.
+ */
+#define PM_CLIMB_TRIM .3f
+#define PM_CLIMB_TRIM_MAX .35f
+#define PM_CLIMB_TRIM_BANK 40.f
+#define PM_CLIMB_TRIM_SPEED 8.f
+
+/**
+ * @brief The most, in radians, that Pm_ClimbAngle flies the aircraft above its flight path, or above
+ * level from a dive, beyond what it has learned the stick leaves short, so that it eases into a climb.
+ */
+#define PM_CLIMB_PULL .1f
+
+/**
+ * @brief The highest altitude, in metres, that Pm_Ceiling looks for an aircraft's ceiling below.
+ */
+#define PM_CEILING_MAX 10000.f
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_ClimbRate(const PMoveAircraft *a, float altitude, float airspeed, float throttle, float condition) {
+
+  const float weight = a->mass * PM_GRAVITY;
+  const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(altitude) * airspeed * airspeed;
+
+  const PMoveControls controls = { .throttle = throttle, .mixture = Pm_IdealMixture(a, altitude), .radiator = 1.f };
+  const float thrust = Pm_Thrust(a, Pm_EngineOutput(a, &controls, altitude, condition), airspeed);
+
+  // its wing carries the part of its weight across its flight path, and its drag is the drag at that
+  // lift, with its radiator open, as Pm_InitAircraft fits it: so its climb and its lift are each the
+  // other's, and a second pass finds both
+  float climb = 0.f;
+  for (int32_t i = 0; i < 2; i++) {
+    const float sine = Clampf(climb / Maxf(airspeed, 1.f), -1.f, 1.f);
+    const float lift = weight * sqrtf(1.f - sine * sine) / Maxf(pressure * a->wingArea, 1.f);
+
+    float drag = a->dragZero + a->dragInduced * lift * lift;
+    if (a->engine == PM_ENGINE_INLINE) {
+      drag += PM_RADIATOR_DRAG;
+    }
+
+    climb = (thrust - pressure * a->wingArea * drag) * airspeed / weight;
+  }
+
+  return climb;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_ClimbThrottle(const PMoveAircraft *a, float altitude, float airspeed, float rate, float condition) {
+
+  float low = 0.f, high = 1.f;
+
+  // its climb grows with its throttle, from a glide closed to its best open
+  for (int32_t i = 0; i < 16; i++) {
+    const float throttle = .5f * (low + high);
+    if (Pm_ClimbRate(a, altitude, airspeed, throttle, condition) < rate) {
+      low = throttle;
+    } else {
+      high = throttle;
+    }
+  }
+
+  return high;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_ClimbSpeed(const PMoveAircraft *a, float altitude) {
+
+  // the wing flies by the air's pressure on it, so that in the thinner air the same pressure, and the
+  // same stall, comes at a higher speed through it
+  return Maxf(a->climbSpeed, PM_CLIMB_STALL * a->stallSpeed) / sqrtf(Pm_AirDensity(altitude));
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb) {
+
+  float low = 0.f, high = PM_CEILING_MAX;
+
+  if (Pm_ClimbRate(a, low, Pm_ClimbSpeed(a, low), throttle, 1.f) <= climb) {
+    return low;
+  }
+
+  // its climb falls away with the height, as its engine and its wing breathe thinner air
+  for (int32_t i = 0; i < 20; i++) {
+    const float altitude = .5f * (low + high);
+    if (Pm_ClimbRate(a, altitude, Pm_ClimbSpeed(a, altitude), throttle, 1.f) > climb) {
+      low = altitude;
+    } else {
+      high = altitude;
+    }
+  }
+
+  return low;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_ClimbLimit(const PMoveState *s, const Vec3 wind, float speed, float rate) {
+
+  const float airspeed = Vec3_Length(Vec3_Subtract(s->velocity, wind));
+
+  // at its climbing speed, it climbs as steeply as its power holds; faster, it trades the speed for
+  // height, and slower, it climbs less steeply, or noses down, to win the speed back, as a pilot flies
+  // the climb by the airspeed, and never hangs on the propeller
+  const float sustained = asinf(Clampf(rate / Maxf(speed, 1.f), -1.f, 1.f));
+
+  return Clampf(sustained + PM_CLIMB_GAIN * (airspeed - speed), -PM_CLIMB_DIVE, PM_CLIMB_STEEPEST);
+}
+
+/**
+ * @return The share of what the pilot has learned of the stick, in a PMoveClimb, that it holds the nose
+ * above the flight path by, at its climbing speed, `speed`; and its bank, in degrees, in `bank`. The
+ * stick holds the nose a little short of where it is flown, which in a steady climb is a flight path
+ * degrees shallower than the climb's; the pilot learns how much, wings level, and flies that much above
+ * it. Banked, the stick turns the aircraft as much as it lifts it, and a nose held high through a turn,
+ * or as the speed falls below the climb's, climbs it into a stall: so it holds less of it there.
+ */
+static float Pm_ClimbHeld(const PMoveState *s, const Vec3 wind, float speed, float *bank) {
+
+  Vec3 right, up;
+  Vec3_Vectors(s->viewAngles, NULL, &right, &up);
+
+  const float airspeed = Vec3_Length(Vec3_Subtract(s->velocity, wind));
+
+  *bank = fabsf(Pm_Roll(right, up));
+
+  const float level = Clampf01(1.f - *bank / PM_CLIMB_TRIM_BANK);
+  const float slow = Clampf01(1.f - (speed - airspeed) / PM_CLIMB_TRIM_SPEED);
+
+  return level * slow;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_ClimbTrim(const PMoveState *s, const Vec3 wind, float speed, const PMoveClimb *c) {
+
+  float bank;
+  return Pm_ClimbHeld(s, wind, speed, &bank) * c->trim;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_ClimbAngle(const PMoveState *s, const Vec3 wind, float altitude, float speed, float rate, float dt, PMoveClimb *c) {
+
+  const float toward = Clampf(PM_CLIMB_LEVEL * (altitude - s->origin.z), -PM_CLIMB_DESCENT, PM_CLIMB_STEEPEST);
+  const float wanted = Minf(toward, Pm_ClimbLimit(s, wind, speed, rate));
+
+  float bank;
+  const float held = Pm_ClimbHeld(s, wind, speed, &bank);
+
+  const Vec3 air = Vec3_Subtract(s->velocity, wind);
+  const float airspeed = Vec3_Length(air);
+
+  if (airspeed < 1.f) {
+    return wanted + held * c->trim;
+  }
+
+  // it learns what the stick leaves short with its wings level, and not in a turn
+  const float path = asinf(Clampf(air.z / airspeed, -1.f, 1.f));
+  if (bank < .5f * PM_CLIMB_TRIM_BANK) {
+    c->trim = Clampf(c->trim + PM_CLIMB_TRIM * (wanted - path) * dt, -PM_CLIMB_TRIM_MAX, PM_CLIMB_TRIM_MAX);
+  }
+
+  // and it pulls out of a dive to level, and eases the flight path up from there toward the climb,
+  // rather than pulling into it, which zooms it through the climb and out of its speed
+  return Minf(wanted + held * c->trim, Maxf(path, 0.f) + held * c->trim + PM_CLIMB_PULL);
+}
+
+/**
  * @see g_aces_flight.h
  */
 Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const Vec3 targetVelocity) {

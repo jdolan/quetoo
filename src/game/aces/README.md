@@ -61,6 +61,8 @@ It is played as it was built, and as two [missions](#missions): the Somme in the
 in the autumn of 1918.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
+With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
+they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 `sv_minClients` fills a match with them.
 
 ## Features

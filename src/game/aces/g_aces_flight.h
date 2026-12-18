@@ -143,6 +143,67 @@ Vec3 Pm_Separation(const Vec3 origin, const Vec3 velocity, const Vec3 otherOrigi
 void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 wind, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle);
 
 /**
+ * @return The rate, in metres per second, at which the aircraft climbs, flying steadily at the
+ * altitude and the airspeed, its throttle at `throttle` and its engine at `condition` of its power,
+ * its mixture right for the height and its radiator open: its power to spare, over its weight. Less
+ * than nothing, it can not hold its height there.
+ */
+float Pm_ClimbRate(const PMoveAircraft *a, float altitude, float airspeed, float throttle, float condition);
+
+/**
+ * @return The throttle at which the aircraft climbs at `rate` metres per second, flying steadily at the
+ * altitude and the airspeed with its engine at `condition` of its power: open, if it can climb no
+ * faster, and closed, if it would climb faster even so.
+ */
+float Pm_ClimbThrottle(const PMoveAircraft *a, float altitude, float airspeed, float rate, float condition);
+
+/**
+ * @return The airspeed, in metres per second, at which the aircraft climbs at the altitude: its best
+ * climbing speed, or a little more if that is near its stall, through the thinner air of the height,
+ * where the wing is flown, and stalls, at the same pressure as below.
+ */
+float Pm_ClimbSpeed(const PMoveAircraft *a, float altitude);
+
+/**
+ * @return The altitude, in metres, above which the aircraft, at its climbing speed with its throttle
+ * at `throttle`, climbs no faster than `climb` metres per second: a ceiling of its own, lower for a
+ * heavy aircraft than for a light one.
+ */
+float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb);
+
+/**
+ * @return The angle of the flight path, in radians, at which the aircraft in the state climbs as a
+ * pilot flies a climb, by the airspeed: at `rate` metres per second at its climbing speed, `speed`,
+ * which Pm_ClimbRate and Pm_ClimbSpeed give; steeper as it flies faster, trading the speed for
+ * height, and shallower as it flies slower, nosing down to win the speed back. So it never climbs
+ * into a stall, however high what it climbs toward is.
+ */
+float Pm_ClimbLimit(const PMoveState *s, const Vec3 wind, float speed, float rate);
+
+/**
+ * @brief A pilot's memory of how to fly a climb: the angle, in radians, by which it flies the nose
+ * above the flight path it wants, which the stick otherwise leaves short.
+ */
+typedef struct {
+  float trim;
+} PMoveClimb;
+
+/**
+ * @return The angle, in radians, by which the pilot flies the nose of the aircraft in the state above
+ * its flight path, of what it has learned in `c`: all of it with its wings level at its climbing speed,
+ * `speed`, and less of it banked, or slower, where a nose held high climbs it into a stall.
+ */
+float Pm_ClimbTrim(const PMoveState *s, const Vec3 wind, float speed, const PMoveClimb *c);
+
+/**
+ * @return The angle, in radians, toward which to fly the aircraft in the state, for it to climb to
+ * the altitude and hold it: no steeper than Pm_ClimbLimit, levelling off as it nears it, and coming
+ * down gently to one below, its flight path held there by what it learns in `c`. It runs every `dt`
+ * seconds.
+ */
+float Pm_ClimbAngle(const PMoveState *s, const Vec3 wind, float altitude, float speed, float rate, float dt, PMoveClimb *c);
+
+/**
  * @return The direction in which to point the guns of an aircraft at `origin`, moving at `velocity`,
  * to hit one at `target`, moving at `targetVelocity`: where the target will be when the bullets reach
  * it, leaving at their speed on top of the aircraft's own, slowed by their drag and falling as they
