@@ -20,7 +20,7 @@
  */
 
 #include "tests.h"
-#include "collision/entity.h"
+#include "collision/collision.h"
 
 Quetoo quetoo;
 
@@ -152,6 +152,410 @@ START_TEST(check_Entity_FromInfoString) {
 } END_TEST
 
 /**
+ * @brief A map's entities, as `Entity_LoadAll` reads them: a worldspawn, two aerodromes with brushes,
+ * their spawn points, and two balloons and a landmark with no identity but their class.
+ */
+static const char *const mapEntities =
+  "{ \"classname\" \"worldspawn\" \"message\" \"Cappy\" \"sky\" \"miramar\" }\n"
+  "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Bertangles\" \"targetname\" \"bertangles\" \"model\" \"*1\" }\n"
+  "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Cappy\" \"targetname\" \"cappy\" \"model\" \"*2\" }\n"
+  "{ \"classname\" \"info_aircraft_spawn\" \"target\" \"bertangles\" \"origin\" \"0 0 0\" }\n"
+  "{ \"classname\" \"info_aircraft_spawn\" \"target\" \"cappy\" \"origin\" \"100 0 0\" }\n"
+  "{ \"classname\" \"misc_balloon_team1\" \"origin\" \"0 0 1500\" }\n"
+  "{ \"classname\" \"misc_balloon_team2\" \"origin\" \"100 0 1500\" }\n"
+  "{ \"classname\" \"info_landmark\" \"name\" \"Frise\" \"origin\" \"50 50 0\" }\n";
+
+/**
+ * @return The entity at the index of the list.
+ */
+static Entity *Test_EntityAt(const List *entities, size_t index) {
+
+  const ListNode *node = entities->head;
+  for (size_t i = 0; i < index && node; i++) {
+    node = node->next;
+  }
+
+  ck_assert_ptr_nonnull(node);
+  return node->element;
+}
+
+/**
+ * @return The map's entities, overlaid with the overlay, and in `before` the map's own, in order.
+ */
+static List *Test_Overlay(const char *overlay, Entity **before, size_t count) {
+
+  List *entities = Entity_LoadAll(mapEntities);
+  ck_assert_int_eq(8, entities->count);
+
+  for (size_t i = 0; i < count; i++) {
+    before[i] = Test_EntityAt(entities, i);
+  }
+
+  Entity_Overlay(entities, overlay, "check_entity");
+  return entities;
+}
+
+/**
+ * @brief Frees the entities of a list, and the list.
+ */
+static void Test_FreeEntities(List *entities) {
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+
+  release(entities);
+}
+
+/**
+ * @brief The worldspawn's keys are set on the map's, by its class alone: those it names change or are
+ * added, and the rest stand. Comments of each kind are read past, as in a map.
+ */
+START_TEST(check_Entity_Overlay_worldspawn) {
+
+  Entity *before[8];
+  List *entities = Test_Overlay(
+    "// the mission's title, season and time\n"
+    "# a pound comment\n"
+    "{\n"
+    "  \"classname\" \"worldspawn\"\n"
+    "  \"message\" \"The Somme, summer 1916\" /* a block comment */\n"
+    "  \"season\" \"summer\"\n"
+    "  \"time\" \"07:30\"\n"
+    "}\n", before, 8);
+
+  ck_assert_int_eq(8, entities->count);
+
+  const Entity *worldspawn = Test_EntityAt(entities, 0);
+  ck_assert_ptr_eq(before[0], worldspawn);
+
+  ck_assert_str_eq("worldspawn", Entity_Value(worldspawn, "classname")->string);
+  ck_assert_str_eq("The Somme, summer 1916", Entity_Value(worldspawn, "message")->string);
+  ck_assert_str_eq("summer", Entity_Value(worldspawn, "season")->string);
+  ck_assert_str_eq("07:30", Entity_Value(worldspawn, "time")->string);
+  ck_assert_str_eq("miramar", Entity_Value(worldspawn, "sky")->string);
+
+  Test_FreeEntities(entities);
+
+} END_TEST
+
+/**
+ * @brief An entity with a name, or else a targetname, overrides the map's entities of its class and
+ * identity in place: the keys it names change or are added, the rest stand, and no other entity, of
+ * its class or another, changes. `remove` 0 removes nothing, and is not set.
+ */
+START_TEST(check_Entity_Overlay_override) {
+
+  Entity *before[8];
+  List *entities = Test_Overlay(
+    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Bertangles\" \"aircraft\" \"airco-dh2 nieuport-11\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"targetname\" \"cappy\" \"aircraft\" \"fokker-e3\" \"remove\" \"0\" }\n"
+    "{ \"classname\" \"info_landmark\" \"name\" \"Frise\" \"origin\" \"60 60 0\" }\n", before, 8);
+
+  ck_assert_int_eq(8, entities->count);
+
+  for (size_t i = 0; i < 8; i++) {
+    ck_assert_ptr_eq(before[i], Test_EntityAt(entities, i));
+  }
+
+  const Entity *bertangles = Test_EntityAt(entities, 1);
+  ck_assert_str_eq("func_aerodrome_team1", Entity_Value(bertangles, "classname")->string);
+  ck_assert_str_eq("airco-dh2 nieuport-11", Entity_Value(bertangles, "aircraft")->string);
+  ck_assert_str_eq("bertangles", Entity_Value(bertangles, "targetname")->string);
+  ck_assert_str_eq("*1", Entity_Value(bertangles, "model")->string);
+
+  const Entity *cappy = Test_EntityAt(entities, 2);
+  ck_assert_str_eq("fokker-e3", Entity_Value(cappy, "aircraft")->string);
+  ck_assert_str_eq("Cappy", Entity_Value(cappy, "name")->string);
+  ck_assert_int_eq(0, Entity_Value(cappy, "remove")->parsed);
+
+  const Entity *frise = Test_EntityAt(entities, 7);
+  ck_assert(Vec3_Equal(MakeVec3(60.f, 60.f, 0.f), Entity_Value(frise, "origin")->vec3));
+
+  // the worldspawn and the spawn points are as they were
+  ck_assert_str_eq("Cappy", Entity_Value(Test_EntityAt(entities, 0), "message")->string);
+  ck_assert_int_eq(0, Entity_Value(Test_EntityAt(entities, 3), "aircraft")->parsed);
+
+  Test_FreeEntities(entities);
+
+} END_TEST
+
+/**
+ * @brief An entity with no identity, or one that matches none of the map's, is added after the map's
+ * own, which keep their places. One with no classname is ignored, and one that would need a brush, by
+ * naming an inline model or being of a class that has one in the map, is refused.
+ */
+START_TEST(check_Entity_Overlay_add) {
+
+  Entity *before[8];
+  List *entities = Test_Overlay(
+    "{ \"classname\" \"misc_balloon_team1\" \"origin\" \"200 0 1500\" }\n"
+    "{ \"classname\" \"info_landmark\" \"name\" \"Bray\" \"origin\" \"300 0 0\" }\n"
+    "{ \"origin\" \"0 0 0\" }\n"
+    "{ \"classname\" \"func_wall\" \"model\" \"*1\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Vert-Galant\" \"targetname\" \"vert_galant\" }\n",
+    before, 8);
+
+  ck_assert_int_eq(10, entities->count);
+
+  for (size_t i = 0; i < 8; i++) {
+    ck_assert_ptr_eq(before[i], Test_EntityAt(entities, i));
+  }
+
+  const Entity *balloon = Test_EntityAt(entities, 8);
+  ck_assert_str_eq("misc_balloon_team1", Entity_Value(balloon, "classname")->string);
+  ck_assert(Vec3_Equal(MakeVec3(200.f, 0.f, 1500.f), Entity_Value(balloon, "origin")->vec3));
+
+  // the map's balloon of the same class is still there, as it was
+  ck_assert(Vec3_Equal(MakeVec3(0.f, 0.f, 1500.f), Entity_Value(Test_EntityAt(entities, 5), "origin")->vec3));
+
+  const Entity *bray = Test_EntityAt(entities, 9);
+  ck_assert_str_eq("info_landmark", Entity_Value(bray, "classname")->string);
+  ck_assert_str_eq("Bray", Entity_Value(bray, "name")->string);
+
+  Test_FreeEntities(entities);
+
+} END_TEST
+
+/**
+ * @brief An entity that removes empties the map's entities of its class and identity, or with no
+ * identity, all of its class, to `info_null`s in their places, so that every entity keeps its index.
+ * The worldspawn can not be removed.
+ */
+START_TEST(check_Entity_Overlay_remove) {
+
+  Entity *before[8];
+  List *entities = Test_Overlay(
+    "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Cappy\" \"remove\" \"1\" }\n"
+    "{ \"classname\" \"info_aircraft_spawn\" \"remove\" \"1\" }\n"
+    "{ \"classname\" \"info_landmark\" \"name\" \"Bray\" \"remove\" \"1\" }\n"
+    "{ \"classname\" \"worldspawn\" \"remove\" \"1\" }\n"
+    "{ \"classname\" \"info_aircraft_spawn\" \"target\" \"bertangles\" \"origin\" \"0 50 0\" }\n",
+    before, 8);
+
+  ck_assert_int_eq(9, entities->count);
+
+  for (size_t i = 0; i < 8; i++) {
+    ck_assert_ptr_eq(before[i], Test_EntityAt(entities, i));
+  }
+
+  const size_t removed[] = { 2, 3, 4 };
+  for (size_t i = 0; i < lengthof(removed); i++) {
+    const Entity *entity = Test_EntityAt(entities, removed[i]);
+    ck_assert_str_eq("info_null", Entity_Value(entity, "classname")->string);
+    ck_assert_ptr_null(entity->next);
+  }
+
+  // the worldspawn, the other aerodrome, and the landmark that was not named, stand
+  ck_assert_str_eq("worldspawn", Entity_Value(Test_EntityAt(entities, 0), "classname")->string);
+  ck_assert_str_eq("Bertangles", Entity_Value(Test_EntityAt(entities, 1), "name")->string);
+  ck_assert_str_eq("Frise", Entity_Value(Test_EntityAt(entities, 7), "name")->string);
+
+  // the spawn point added after the removal of its class is the mission's own
+  const Entity *spawn = Test_EntityAt(entities, 8);
+  ck_assert_str_eq("info_aircraft_spawn", Entity_Value(spawn, "classname")->string);
+  ck_assert(Vec3_Equal(MakeVec3(0.f, 50.f, 0.f), Entity_Value(spawn, "origin")->vec3));
+
+  Test_FreeEntities(entities);
+
+} END_TEST
+
+/**
+ * @brief Filesystem fixture, for the collision model, which reads its BSP and its missions from it.
+ */
+static void setupFilesystem(void) {
+  Mem_Init();
+  Fs_Init(FS_NONE);
+  ck_assert(Fs_SetGame(TEST_GAME, NULL));
+}
+
+/**
+ * @brief Filesystem teardown, which unloads the collision model and deletes the files the tests wrote.
+ */
+static void teardownFilesystem(void) {
+
+  Cm_LoadModel(NULL, NULL);
+
+  Fs_Delete("maps/check_entity.bsp");
+  Fs_Delete("missions/check-entity.ent");
+
+  Fs_Shutdown();
+  Mem_Shutdown();
+}
+
+/**
+ * @brief Writes text to a file.
+ */
+static void Test_WriteFile(const char *path, const char *content) {
+
+  File *file = Fs_OpenWrite(path);
+  ck_assert_msg(file != NULL, "Failed to open %s for writing", path);
+
+  Fs_Print(file, "%s", content);
+  Fs_Close(file);
+}
+
+/**
+ * @brief Writes a BSP of the map's entities, with nothing to collide with but a brush of the first
+ * aerodrome's, its inline model `*1`, and an empty `*2` of the second's.
+ */
+static void Test_WriteBsp(const char *path) {
+
+  BspFile bsp;
+  memset(&bsp, 0, sizeof(bsp));
+
+  bsp.entityString = (char *) mapEntities;
+  bsp.entityStringSize = (int32_t) strlen(mapEntities) + 1;
+
+  BspModel models[3];
+  memset(models, 0, sizeof(models));
+  for (int32_t i = 0; i < 3; i++) {
+    models[i].entity = i;
+  }
+
+  bsp.models = models;
+  bsp.numModels = lengthof(models);
+
+  BspBrush brush;
+  memset(&brush, 0, sizeof(brush));
+  brush.entity = 1;
+  brush.contents = CONTENTS_SOLID;
+
+  bsp.brushes = &brush;
+  bsp.numBrushes = 1;
+
+  File *file = Fs_OpenWrite(path);
+  ck_assert_ptr_nonnull(file);
+
+  Bsp_Write(file, &bsp);
+  Fs_Close(file);
+}
+
+/**
+ * @brief A mission's name resolves its entities file in `missions/`, as a map's name resolves its BSP,
+ * and only a plain name is a mission's.
+ */
+START_TEST(check_Cm_MissionPath) {
+
+  char path[MAX_QPATH];
+
+  ck_assert(Cm_MissionPath("cappy-summer-1916", path, sizeof(path)));
+  ck_assert_str_eq("missions/cappy-summer-1916.ent", path);
+
+  ck_assert(!Cm_MissionPath(NULL, path, sizeof(path)));
+  ck_assert(!Cm_MissionPath("", path, sizeof(path)));
+  ck_assert(!Cm_MissionPath("../cappy", path, sizeof(path)));
+  ck_assert(!Cm_MissionPath("maps/cappy", path, sizeof(path)));
+  ck_assert(!Cm_MissionPath("maps\\cappy", path, sizeof(path)));
+  ck_assert(!Cm_MissionPath("cappy 1916", path, sizeof(path)));
+
+  char small[16];
+  ck_assert(!Cm_MissionPath("cappy-summer-1916", small, sizeof(small)));
+
+} END_TEST
+
+/**
+ * @brief The server loads the map with the mission its map list entry names, and announces the
+ * mission it loaded; a client, loading the map anew, overlays the mission announced, and reads the
+ * same entities as the server, the worldspawn's among them, which the client game reads for its fog
+ * and the weather. The map's brushes and inline models still find their entities, which keep their
+ * indices.
+ */
+START_TEST(check_Cm_LoadModel_mission) {
+
+  Test_WriteBsp("maps/check_entity.bsp");
+
+  Test_WriteFile("missions/check-entity.ent",
+    "// a mission of the test map\n"
+    "{\n"
+    "  \"classname\" \"worldspawn\"\n"
+    "  \"message\" \"The Somme, autumn 1918\"\n"
+    "  \"season\" \"autumn\"\n"
+    "  \"fog_color\" \"0.6 0.6 0.65\"\n"
+    "}\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"targetname\" \"bertangles\" \"aircraft\" \"raf-se5a\" }\n"
+    "{ \"classname\" \"misc_balloon_team2\" \"remove\" \"1\" }\n"
+    "{ \"classname\" \"info_landmark\" \"name\" \"Bray\" \"origin\" \"300 0 0\" }\n");
+
+  // the server, with its map list entry's mission
+  List *mapList = Entity_LoadAll("{ \"name\" \"check_entity\" \"mission\" \"check-entity\" }");
+  const Entity *entry = mapList->head->element;
+
+  Cm_LoadModel("maps/check_entity.bsp", Entity_Value(entry, "mission")->string);
+
+  const CollisionBsp *bsp = Cm_Bsp();
+  ck_assert_str_eq("check-entity", bsp->mission);
+  ck_assert_int_eq(9, bsp->numEntities);
+
+  ck_assert_ptr_eq(bsp->entities[0], Cm_Worldspawn());
+  ck_assert_str_eq("The Somme, autumn 1918", Entity_Value(Cm_Worldspawn(), "message")->string);
+  ck_assert_str_eq("autumn", Entity_Value(Cm_Worldspawn(), "season")->string);
+  ck_assert_str_eq("miramar", Entity_Value(Cm_Worldspawn(), "sky")->string);
+
+  ck_assert_ptr_eq(bsp->entities[1], bsp->models[1].entity);
+  ck_assert_ptr_eq(bsp->entities[1], bsp->brushes[0].entity);
+  ck_assert_str_eq("raf-se5a", Entity_Value(bsp->brushes[0].entity, "aircraft")->string);
+  ck_assert_str_eq("info_null", Entity_Value(bsp->entities[6], "classname")->string);
+  ck_assert_str_eq("Bray", Entity_Value(bsp->entities[8], "name")->string);
+
+  char announced[MAX_QPATH];
+  Str_Copy(announced, bsp->mission, sizeof(announced));
+
+  // its entities' keys and values, to compare with the client's
+  char *serverEntities[9];
+  for (int32_t i = 0; i < bsp->numEntities; i++) {
+    serverEntities[i] = Entity_ToInfoString(bsp->entities[i]);
+  }
+
+  Entity_Free(mapList->head->element);
+  release(mapList);
+
+  // a client, in a process of its own, with the mission the server announced
+  Cm_LoadModel(NULL, NULL);
+  ck_assert_int_eq(0, Cm_Bsp()->numEntities);
+  ck_assert_str_eq("", Cm_Bsp()->mission);
+
+  Cm_LoadModel("maps/check_entity.bsp", announced);
+
+  ck_assert_str_eq("check-entity", bsp->mission);
+  ck_assert_int_eq(9, bsp->numEntities);
+
+  for (int32_t i = 0; i < bsp->numEntities; i++) {
+    char *clientEntity = Entity_ToInfoString(bsp->entities[i]);
+    ck_assert_str_eq(serverEntities[i], clientEntity);
+  }
+
+  // as the client game reads its fog, from the world model's collision BSP
+  const Entity *worldspawn = bsp->entities[0];
+  ck_assert(Vec3_Equal(MakeVec3(.6f, .6f, .65f), Entity_Value(worldspawn, "fog_color")->vec3));
+  ck_assert_str_eq("autumn", Entity_Value(worldspawn, "season")->string);
+
+} END_TEST
+
+/**
+ * @brief Without a mission, or with one that does not load, the map's entities are its own, and no
+ * mission is announced.
+ */
+START_TEST(check_Cm_LoadModel_noMission) {
+
+  Test_WriteBsp("maps/check_entity.bsp");
+
+  const char *missions[] = { NULL, "", "check-entity-missing", "../check-entity" };
+
+  for (size_t i = 0; i < lengthof(missions); i++) {
+
+    Cm_LoadModel("maps/check_entity.bsp", missions[i]);
+
+    const CollisionBsp *bsp = Cm_Bsp();
+    ck_assert_str_eq("", bsp->mission);
+    ck_assert_int_eq(8, bsp->numEntities);
+    ck_assert_str_eq("Cappy", Entity_Value(Cm_Worldspawn(), "message")->string);
+    ck_assert_int_eq(0, Entity_Value(bsp->entities[1], "aircraft")->parsed);
+  }
+
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -174,6 +578,27 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_Entity_FromInfoString);
     tcase_add_test(tcase, check_Entity_LoadAll_longValue);
     tcase_add_test(tcase, check_Entity_LoadAll_longKey);
+
+    suite_add_tcase(suite, tcase);
+  }
+
+  {
+    TCase *tcase = tcase_create("Entity_Overlay");
+    tcase_add_checked_fixture(tcase, setup, teardown);
+    tcase_add_test(tcase, check_Entity_Overlay_worldspawn);
+    tcase_add_test(tcase, check_Entity_Overlay_override);
+    tcase_add_test(tcase, check_Entity_Overlay_add);
+    tcase_add_test(tcase, check_Entity_Overlay_remove);
+
+    suite_add_tcase(suite, tcase);
+  }
+
+  {
+    TCase *tcase = tcase_create("Cm_LoadModel");
+    tcase_add_checked_fixture(tcase, setupFilesystem, teardownFilesystem);
+    tcase_add_test(tcase, check_Cm_MissionPath);
+    tcase_add_test(tcase, check_Cm_LoadModel_mission);
+    tcase_add_test(tcase, check_Cm_LoadModel_noMission);
 
     suite_add_tcase(suite, tcase);
   }

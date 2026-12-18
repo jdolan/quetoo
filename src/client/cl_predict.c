@@ -318,7 +318,8 @@ void Cl_UpdatePrediction(void) {
   // ensure the world model is loaded
   if (!Com_WasInit(QUETOO_SERVER) || cl.demoServer || !Cm_NumModels()) {
 
-    Cm_LoadModel(cl.configStrings[CS_BSP]);
+    // with the mission the server announces, whose entities it overlays on the map's, as we do
+    Cm_LoadModel(cl.configStrings[CS_BSP], cl.configStrings[CS_MISSION]);
 
     // prove it is the bsp the server loaded. The manifest can not answer this:
     // maps/<name>.mf is read from our own filesystem, so a locally consistent but

@@ -81,6 +81,12 @@ void Cl_RequestNextDownload(void) {
 
       Manifest_Free(manifest);
     }
+
+    // the mission, whose entities we overlay on the map's, as the server does
+    char path[MAX_QPATH];
+    if (Cm_MissionPath(cl.configStrings[CS_MISSION], path, sizeof(path))) {
+      Cl_CheckOrDownloadFile(path);
+    }
   }
 
   Cl_LoadMedia();

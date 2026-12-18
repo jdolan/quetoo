@@ -470,6 +470,12 @@ typedef struct {
    */
   float traceEpsilon;
 
+  /**
+   * @brief The mission whose entities are overlaid on the BSP's, by its name, or empty for none.
+   * @see Cm_LoadModel
+   */
+  char mission[MAX_QPATH];
+
 } CollisionBsp;
 
 /**

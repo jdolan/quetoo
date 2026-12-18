@@ -109,3 +109,26 @@ Entity *Entity_FromInfoString(const char *str);
  * @brief Parses brushes from .map text and attaches them to the corresponding entities.
  */
 void Entity_ParseBrushes(const char *mapText, Entity **entities, int32_t numEntities);
+
+/**
+ * @brief Overlays the entities of an entity string, such as a mission's, on a list of entities, such
+ * as a map's. Each overlay entity, in order:
+ *
+ * - The `worldspawn` sets its keys on the list's worldspawn.
+ * - One with a `name`, else a `targetname`, is its identity: it sets its keys on every entity of its
+ *   class with the same name, or targetname. If there is none, it is added.
+ * - One with neither is added.
+ * - One with `"remove" "1"` removes the entities of its class with its identity, or with no identity,
+ *   every entity of its class. A removed entity is emptied to an `info_null` in its place, so that
+ *   each entity of the list keeps its index, which the map's brushes and inline models find it by.
+ * - One added can have no brush: it may not name an inline model, nor be of a class that has one in
+ *   the list. Only the map's own brush entities can be overridden.
+ *
+ * Each key set is the overlay's string, whatever it was: `""` empties it. The overlay's `classname`
+ * and `remove` are never set.
+ * @param entities The entities, a List of `Entity *` as `Entity_LoadAll` makes, which are overlaid in
+ * place, and to which any added are appended.
+ * @param string The entity string to overlay on them, in the format of a map's, without brushes.
+ * @param name The overlay's name, for its warnings.
+ */
+void Entity_Overlay(List *entities, const char *string, const char *name);

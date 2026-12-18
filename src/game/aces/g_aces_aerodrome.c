@@ -281,6 +281,13 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
 */
 void G_func_aerodrome(GameEntity *ent) {
 
+  // its brush is the map's, which a mission may override, but not add without one
+  if (!ent->model || *ent->model != '*') {
+    G_Warn("%s has no brush: no one spawns at it\n", etos(ent));
+    G_FreeEntity(ent);
+    return;
+  }
+
   ent->solid = SOLID_NOT;
   ent->moveType = MOVE_TYPE_NONE;
 

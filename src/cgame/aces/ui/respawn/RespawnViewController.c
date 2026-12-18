@@ -550,6 +550,7 @@ static void loadView(ViewController *self) {
   RespawnViewController *this = (RespawnViewController *) self;
 
   Outlet outlets[] = MakeOutlets(
+    MakeOutlet("level", &this->level),
     MakeOutlet("place", &this->place),
     MakeOutlet("status", &this->status),
     MakeOutlet("aircraft", &this->aircraft),
@@ -630,6 +631,12 @@ static void update(RespawnViewController *self) {
       $(view, removeClassName, "picked");
     }
     $(view, invalidateStyle);
+  }
+
+  // the level's title, its mission's, or else its map's
+  const char *level = cgi.ConfigString(CS_MESSAGE);
+  if (Str_Compare(self->level->text->text ?: "", level)) {
+    $(self->level->text, setText, level);
   }
 
   const char *title = place ? place->title : "";

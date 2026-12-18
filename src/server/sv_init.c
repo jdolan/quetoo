@@ -291,7 +291,17 @@ static void Sv_LoadMedia(const char *name, const Entity *mapListEntry, ServerSta
 
     Str_Format(sv.configStrings[CS_BSP], MAX_STRING_CHARS, "maps/%s.bsp", sv.name);
 
-    sv.collisionModels[0] = Cm_LoadModel(sv.configStrings[CS_BSP]);
+    // the mission that the map list entry names, whose entities overlay the map's; the editor
+    // edits the map's own, and saves them to its source
+    const char *mission = "";
+    if (mapListEntry && !editor->value) {
+      mission = Entity_Value(mapListEntry, "mission")->string;
+    }
+
+    sv.collisionModels[0] = Cm_LoadModel(sv.configStrings[CS_BSP], mission);
+
+    // announced to the clients, which overlay the same, as they load the map; or none, if it failed
+    Str_Copy(sv.configStrings[CS_MISSION], Cm_Bsp()->mission, MAX_STRING_CHARS);
 
     // advertise the bsp we actually loaded, so that a client can prove it loaded
     // the same one. Hashing the file rather than trusting our own manifest: a

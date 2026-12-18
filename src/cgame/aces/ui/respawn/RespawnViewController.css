@@ -26,6 +26,13 @@
   spacing: 12;
 }
 
+/* The level's title, its mission's or else its map's, heads the menu, quieter than the place */
+
+#level > Text {
+  font-size: 18;
+  color: #8fc7dc;
+}
+
 #place > Text {
   font-style: bold;
   font-size: 24;

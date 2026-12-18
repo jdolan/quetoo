@@ -57,6 +57,8 @@ which players and bots alike may fly. Neither carries a gun for its pilot; they 
 There is one map so far, **cappy**: rolling farmland on the Somme, 16 km across, with woods, villages,
 rivers and an aerodrome at each end (Bertangles for the Entente, Cappy for the Central Powers). Each
 team's pilots start on their own field or in the air above it, according to their `spawn` setting.
+It is played as it was built, and as two [missions](#missions): the Somme in the summer of 1916, and
+in the autumn of 1918.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 `sv_minClients` fills a match with them.
@@ -148,9 +150,9 @@ forward, left and up (default `0 0 0`).
 | `g_scoreLimit` | `default` | The score that ends a match: `default` is 100, and `0` is no limit. A kill scores 5, and an assist 1 |
 
 The server decides which aids its pilots may use, with five realism settings. Each is `0` or `1`, and
-`default` defers to the level: first its `maps.lst` entry's key, then its worldspawn's, else `1`. Any
-other value is the admin's, and wins. A setting changed mid-level takes effect at once, and every pilot
-is told.
+`default` defers to the level: first its `maps.lst` entry's key, then its worldspawn's (its
+[mission's](#missions), where it has one), else `1`. Any other value is the admin's, and wins. A setting
+changed mid-level takes effect at once, and every pilot is told.
 
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|
@@ -185,6 +187,61 @@ stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map'
 | `g_windAngle` | `wind_angle` | The yaw it blows toward, as an entity's `angle`: 0 is east, 90 is north |
 | `g_windGust` | `wind_gust` | The peak of the gusts about the mean, in metres per second |
 | `g_windTurbulence` | `wind_turbulence` | The peak of the eddies near the ground, in metres per second |
+
+## Missions
+
+A map can host several missions, each with its own entities and settings, without being built again.
+A mission is a file of entities, `missions/<mission>.ent`, in the format of a map's entities without
+their brushes, which overlay the map's own as the level loads. An entry of the map list, `maps.lst`,
+plays one by its name:
+
+```
+{
+	name cappy
+	mission cappy-summer-1916
+}
+```
+
+The entry is still the place for the level's cvars, as `time_limit` and `min_clients`; the mission
+holds the rest. The `map` command plays a mission too, outside the rotation, as
+`map cappy cappy-summer-1916`.
+
+The server announces the mission to its clients in `CS_MISSION`, and each overlays the same file on
+the map as it loads it, downloading it from the server if it has none, so that the game, the client
+game and the renderer all read the same entities: the aerodromes, the balloons and the landmarks, and
+the worldspawn's sky and fog as much as its wind.
+
+The overlay is applied entity by entity, in the file's order:
+
+- **The worldspawn** sets its keys on the map's: the mission's title, `message`, which heads the spawn
+  menu; its season, `season`, one of `summer`, `autumn`, `winter` or `spring`; its time of day, `time`,
+  as `HH:MM`; and any other key of the worldspawn's, as its wind, its `sky` or its fog.
+- **An entity with a `name`, or else a `targetname`,** sets its keys on the map's entities of its class
+  with the same name, or targetname: an aerodrome's `aircraft`, say. If the map has none, it is added.
+- **An entity with neither** is added.
+- **`"remove" "1"`** removes the map's entities of its class and identity, or, with neither name nor
+  targetname, every one of its class. Entities added after it, of the same class, replace them.
+- **A brush entity**, an aerodrome among them, can be overridden but not added, because its brush is
+  the map's own.
+
+A key the overlay sets is the mission's string, whatever it was, so `""` unsets one. What the overlay
+cannot apply, such as an entity with no classname, or one that would need a brush, is warned of and
+left out. A mission that cannot be loaded at all is warned of, and the map is played as it was built.
+
+The level's settings are resolved as ever: the server's setting, if it is not `default`, else the map
+list entry's key, else the worldspawn's, which is the mission's where it sets one, else the built-in.
+
+### Cappy's missions
+
+The aces map list plays cappy as it was built, and then as each of its missions:
+
+| Mission | Title | Season | Time | Wind |
+|---|---|---|---|---|
+| `cappy-summer-1916` | The Somme, summer 1916 | `summer` | `07:30`, the hour the battle began on the 1st of July | 3 m/s from the west, gusting 1 |
+| `cappy-autumn-1918` | The Somme, autumn 1918 | `autumn` | `16:30`, a late afternoon of the Hundred Days | 6 m/s from the west-southwest, gusting 3 |
+
+The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
+carried the Entente's aircraft over them, and held them back on their way home.
 
 ## Map authoring
 

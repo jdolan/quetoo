@@ -17,6 +17,10 @@
           "subviews": [
             {
               "class": "Label",
+              "identifier": "level"
+            },
+            {
+              "class": "Label",
               "identifier": "place"
             },
             {

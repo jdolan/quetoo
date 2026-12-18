@@ -339,11 +339,76 @@ void Cm_FreeBspFile(BspFile *file) {
 }
 
 /**
- * @brief Loads in the BSP for collision detection.
+ * @brief Resolves a mission's entities file from its name.
+ */
+bool Cm_MissionPath(const char *mission, char *path, size_t size) {
+
+  if (!mission || !*mission || Str_Find(mission, "..") || strpbrk(mission, "/\\: ")) {
+    return false;
+  }
+
+  const int32_t length = Str_Format(path, size, "missions/%s.ent", mission);
+  return length > 0 && (size_t) length < size;
+}
+
+/**
+ * @brief Overlays the mission's entities on the BSP's, which keep their indices; any it adds follow
+ * them. See `Entity_Overlay`.
+ */
+static void Cm_LoadMission(CollisionBsp *bsp, const char *mission) {
+
+  if (!mission || !*mission) {
+    return;
+  }
+
+  char path[MAX_QPATH];
+  if (!Cm_MissionPath(mission, path, sizeof(path))) {
+    Com_Warn("\"%s\" is not a mission's name: the map's entities are its own\n", mission);
+    return;
+  }
+
+  char *string;
+  if (Fs_Load(path, (void **) &string) <= 0) {
+    Com_Warn("Failed to load %s: the map's entities are its own\n", path);
+    return;
+  }
+
+  List *entities = $(alloc(List), init);
+  for (int32_t i = 0; i < bsp->numEntities; i++) {
+    $(entities, append, bsp->entities[i]);
+  }
+
+  Entity_Overlay(entities, string, path);
+
+  Fs_Free(string);
+
+  Mem_Free(bsp->entities);
+
+  bsp->numEntities = (int32_t) entities->count;
+  bsp->entities = Mem_TagMalloc(sizeof(Entity *) * bsp->numEntities, MEM_TAG_COLLISION);
+
+  Entity **out = bsp->entities;
+  for (const ListNode *node = entities->head; node; node = node->next, out++) {
+    *out = node->element;
+  }
+
+  release(entities);
+
+  Str_Copy(bsp->mission, mission, sizeof(bsp->mission));
+
+  // the worldspawn may be the mission's
+  Cm_LoadBspTraceEpsilon(bsp);
+
+  Com_Print("  Loaded mission %s\n", path);
+}
+
+/**
+ * @brief Loads in the BSP for collision detection, with the mission's entities overlaid on its own.
  * @param name The Quake path of the BSP file, or @p NULL to clear state.
+ * @param mission The mission's name, or @p NULL or empty for none.
  * @return The @p CollisionModel.
  */
-CollisionModel *Cm_LoadModel(const char *name) {
+CollisionModel *Cm_LoadModel(const char *name, const char *mission) {
   static BspFile file;
 
   Cm_FreeBspFile(&file);
@@ -370,7 +435,11 @@ CollisionModel *Cm_LoadModel(const char *name) {
 
   Fs_Free(header);
 
-  return Cm_LoadBspFile(&file);
+  CollisionModel *world = Cm_LoadBspFile(&file);
+
+  Cm_LoadMission(&collisionBsp, mission);
+
+  return world;
 }
 
 /**

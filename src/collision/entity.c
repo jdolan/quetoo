@@ -565,3 +565,158 @@ void Entity_ParseBrushes(const char *mapText, Entity **entities, int32_t numEnti
     }
   }
 }
+
+/**
+ * @return The key that tells the entity from the others of its class in an overlay: its `name`, else
+ * its `targetname`, or `NULL` for neither.
+ */
+static const char *Entity_Overlay_identity(const Entity *entity) {
+
+  if (Entity_Value(entity, "name")->parsed) {
+    return "name";
+  }
+
+  if (Entity_Value(entity, "targetname")->parsed) {
+    return "targetname";
+  }
+
+  return NULL;
+}
+
+/**
+ * @return True if the entity is of the class, and, for an identity key, holds the same value of it.
+ */
+static bool Entity_Overlay_matches(const Entity *entity, const char *classname, const char *key, const char *value) {
+
+  if (Str_Compare(Entity_Value(entity, "classname")->string, classname)) {
+    return false;
+  }
+
+  return !key || !Str_Compare(Entity_Value(entity, key)->string, value);
+}
+
+/**
+ * @return True if an entity of the class in the list has an inline model, one of the map's brush
+ * models: the class has a brush here, so an overlay may override its entities but not add one.
+ */
+static bool Entity_Overlay_brush(const List *entities, const char *classname) {
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    const Entity *entity = node->element;
+
+    if (Entity_Overlay_matches(entity, classname, NULL, NULL) && *Entity_Value(entity, "model")->string == '*') {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief Sets each of the overlay entity's keys on the entity, but for its `classname` and `remove`.
+ */
+static void Entity_Overlay_assign(Entity *entity, const Entity *overlay) {
+
+  for (const Entity *pair = overlay; pair; pair = pair->next) {
+    if (Str_Compare(pair->key, "classname") && Str_Compare(pair->key, "remove")) {
+      Entity_SetKeyValue(entity, pair->key, ENTITY_STRING, pair->string);
+    }
+  }
+}
+
+/**
+ * @brief Removes the entity in place: it is emptied to an `info_null`, which every game frees as it
+ * spawns and the client game passes over. It keeps its place in the list, because the map's brushes
+ * and inline models find their entity by its index.
+ */
+static void Entity_Overlay_remove(Entity *entity) {
+
+  Entity_Free(entity->next);
+  entity->next = NULL;
+
+  Entity_SetPair(entity, "classname", "info_null");
+}
+
+/**
+ * @brief Overlays the entities of an entity string, such as a mission's, on a list of entities, such
+ * as a map's.
+ */
+void Entity_Overlay(List *entities, const char *string, const char *name) {
+
+  List *overlay = Entity_LoadAll(string);
+
+  int32_t number = 0;
+  for (const ListNode *node = overlay->head; node; node = node->next, number++) {
+    Entity *entity = node->element;
+
+    const char *classname = Entity_Value(entity, "classname")->string;
+    const Entity *remove = Entity_Value(entity, "remove");
+    const bool removes = (remove->parsed & ENTITY_INTEGER) && remove->integer;
+
+    if (!*classname) {
+      Com_Warn("%s: entity %d has no classname, and is ignored\n", name, number);
+      Entity_Free(entity);
+      continue;
+    }
+
+    // the worldspawn is one of a kind, and is overridden by its class alone
+    if (!Str_Compare(classname, "worldspawn")) {
+
+      Entity *worldspawn = NULL;
+      for (const ListNode *n = entities->head; n && !worldspawn; n = n->next) {
+        if (Entity_Overlay_matches(n->element, classname, NULL, NULL)) {
+          worldspawn = n->element;
+        }
+      }
+
+      if (removes) {
+        Com_Warn("%s: entity %d removes the worldspawn, which can not be removed\n", name, number);
+      } else if (!worldspawn) {
+        Com_Warn("%s: entity %d overrides the worldspawn, but there is none\n", name, number);
+      } else {
+        Entity_Overlay_assign(worldspawn, entity);
+      }
+
+      Entity_Free(entity);
+      continue;
+    }
+
+    const char *key = Entity_Overlay_identity(entity);
+    const char *value = key ? Entity_Value(entity, key)->string : "";
+
+    // the entities of its class and identity; or, for one that removes and has no identity, its class
+    int32_t matched = 0;
+    if (key || removes) {
+      for (const ListNode *n = entities->head; n; n = n->next) {
+        if (Entity_Overlay_matches(n->element, classname, key, value)) {
+          if (removes) {
+            Entity_Overlay_remove(n->element);
+          } else {
+            Entity_Overlay_assign(n->element, entity);
+          }
+          matched++;
+        }
+      }
+    }
+
+    if (removes || matched) {
+      if (!matched) {
+        Com_Warn("%s: entity %d removes %s%s%s, but there is none\n", name, number, classname, *value ? " " : "", value);
+      }
+      Entity_Free(entity);
+      continue;
+    }
+
+    // a new entity, which has no brush: every brush of the map's is its own entity's
+    if (*Entity_Value(entity, "model")->string == '*' || Entity_Overlay_brush(entities, classname)) {
+      Com_Warn("%s: entity %d adds %s%s%s, which needs a brush: only the map's own can be overridden\n",
+               name, number, classname, *value ? " " : "", value);
+      Entity_Free(entity);
+      continue;
+    }
+
+    $(entities, append, entity);
+  }
+
+  release(overlay);
+}

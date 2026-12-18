@@ -36,11 +36,25 @@ CollisionModel *Cm_LoadBspFile(struct BspFile *file);
 void Cm_FreeBspFile(struct BspFile *file);
 
 /**
- * @brief Loads the BSP and all sub-models for collision detection.
+ * @brief Resolves a mission's entities file, `missions/<mission>.ent`, from its name, as a map's
+ * name resolves its BSP.
+ * @return True if the name is a mission's: a plain name, with no path.
+ */
+bool Cm_MissionPath(const char *mission, char *path, size_t size);
+
+/**
+ * @brief Loads the BSP and all sub-models for collision detection, and overlays the mission's
+ * entities, if any, on the BSP's.
+ * @details The server and the client both load the map this way, the server with the mission its
+ * map list entry names, and the client with the one the server announces in `CS_MISSION`, so that
+ * all that reads the entities, the game, the client game and the renderer alike, reads the same.
+ * A mission that can not be loaded is warned of, and the BSP's own entities stand.
  * @param name The Quake path to the .bsp file, or `NULL` to unload.
+ * @param mission The mission's name, or `NULL` or empty for none. See `Cm_MissionPath` and
+ * `Entity_Overlay`.
  * @return The world inline model (model 0), or `NULL` on failure.
  */
-CollisionModel *Cm_LoadModel(const char *name);
+CollisionModel *Cm_LoadModel(const char *name, const char *mission);
 
 /**
  * @brief Returns the inline BSP model with the given name (e.g. "*1").
@@ -54,11 +68,12 @@ int32_t Cm_NumModels(void);
 
 /**
  * @brief Returns the raw entity string from the loaded BSP.
+ * @remarks This is the BSP's own, without its mission's: the entities are `Cm_Bsp()->entities`.
  */
 const char *Cm_EntityString(void);
 
 /**
- * @brief Returns the worldspawn entity (first entity in the loaded BSP).
+ * @brief Returns the worldspawn entity (first entity in the loaded BSP), with its mission's keys.
  */
 const Entity *Cm_Worldspawn(void);
 
