@@ -471,12 +471,12 @@ static float Cg_CloudHorizon(void) {
 
   float horizon = FLT_MAX;
 
-  Vec2 far = cgi.view->fogHorizon;
-  if (far.y > far.x && module.horizonDistance->value >= 0.f) {
-    far = Vec2_Scale(far, module.horizonDistance->value / far.y);
+  Vec2 fade = cgi.view->fogHorizon;
+  if (fade.y > fade.x && module.horizonDistance->value >= 0.f) {
+    fade = Vec2_Scale(fade, module.horizonDistance->value / fade.y);
   }
-  if (far.y > far.x) {
-    horizon = far.y;
+  if (fade.y > fade.x) {
+    horizon = fade.y;
   }
 
   const float fogNear = module.fogNear->value < 0.f ? cgi.view->fogNear : module.fogNear->value;
