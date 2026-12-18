@@ -84,7 +84,8 @@ static void Cg_UpdateFollowLook(const SDL_Event *event) {
     return;
   }
 
-  const float sensitivity = cgi.GetCvarValue("m_sensitivity");
+  // the zoom scales the turn, as the client's does its own
+  const float sensitivity = cgi.GetCvarValue("m_sensitivity") * cgi.client->lookScale;
   const float invert = cgi.GetCvarValue("m_invert") ? -1.f : 1.f;
 
   cgameState.follow.yaw -= cgi.GetCvarValue("m_yaw") * event->motion.xrel * sensitivity;
@@ -656,7 +657,10 @@ static void Cg_BindKeys_Common(void) {
     { "f1", "vote yes" },
     { "f2", "vote no" },
 
-    { "left alt", "+ZOOM" },
+    { "left alt", "+zoom" },
+    { "keypad +", "+zoomIn" },
+    { "keypad -", "+zoomOut" },
+    { "keypad *", "zoomReset" },
 
     { "p", "toggle sv_paused" },
 
@@ -672,17 +676,6 @@ static void Cg_BindKeys_Common(void) {
 #endif
     { "pad back", "+score" },
   };
-
-  cgi.Cbuf("alias +ZOOM \""
-           "set f $cg_fov;"
-           "set cg_fov $cg_fovZoom;"
-           "set s $m_sensitivity;"
-           "set m_sensitivity $m_sensitivityZoom;"
-           "\"\n"
-           "alias -ZOOM \""
-           "set cg_fov $f;"
-           "set m_sensitivity $s;"
-           "\"\n");
 
   for (size_t i = 0; i < lengthof(binds); i++) {
     cgi.BindDefault(binds[i].key, binds[i].bind);
@@ -700,6 +693,7 @@ static const CGameAnalogAxis analogAxes[ANALOG_GAME] = {
   [ANALOG_MOVE_UP] = { "moveUp", "Move up", false },
   [ANALOG_LOOK_PITCH] = { "lookPitch", "Look up and down", false },
   [ANALOG_LOOK_YAW] = { "lookYaw", "Look left and right", false },
+  [ANALOG_ZOOM] = { "zoom", "Zoom", true },
 };
 
 /**
@@ -757,6 +751,13 @@ void Cg_InitInput(void) {
   cgi.AddCmd("-voice", Cg_Voice_up_f, CMD_CGAME, NULL);
   cgi.AddCmd("+voiceTeam", Cg_VoiceTeam_down_f, CMD_CGAME, "Transmit voice chat to your team while held.");
   cgi.AddCmd("-voiceTeam", Cg_Voice_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("+zoom", Cg_Zoom_down_f, CMD_CGAME, "Zoom in as far as cg_fovZoomMin while held.");
+  cgi.AddCmd("-zoom", Cg_Zoom_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("+zoomIn", Cg_ZoomIn_down_f, CMD_CGAME, "Zoom in a step as pressed, and on while held, as far as cg_fovZoomMin.");
+  cgi.AddCmd("-zoomIn", Cg_ZoomIn_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("+zoomOut", Cg_ZoomOut_down_f, CMD_CGAME, "Zoom out a step as pressed, and on while held, as far as cg_fovZoomMax.");
+  cgi.AddCmd("-zoomOut", Cg_ZoomOut_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("zoomReset", Cg_ZoomReset_f, CMD_CGAME, "Zoom back to cg_fov.");
 
   Cg_ClearInput();
 }

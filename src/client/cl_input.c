@@ -31,7 +31,6 @@ static Cvar *cl_captureMediaKeys;
 Cvar *m_interpolate;
 Cvar *m_invert;
 Cvar *m_sensitivity;
-Cvar *m_sensitivityZoom;
 Cvar *m_pitch;
 Cvar *m_yaw;
 
@@ -529,13 +528,17 @@ void Cl_Look(PMoveCmd *cmd) {
   cmd->up -= cl_upSpeed->value * cmd->msec * Cl_KeyState(&buttons.down, cmd->msec);
   cmd->up += cl_upSpeed->value * cmd->msec * cl.analog.value[ANALOG_MOVE_UP];
 
-  cl.angles.y -= cl_yawSpeed->value * cmd->msec * Cl_KeyState(&buttons.right, cmd->msec);
-  cl.angles.y += cl_yawSpeed->value * cmd->msec * Cl_KeyState(&buttons.left, cmd->msec);
-  cl.angles.y -= cl_yawSpeed->value * cmd->msec * cl.analog.value[ANALOG_LOOK_YAW];
+  // the client game's zoom scales the turn, as it does the mouse's
+  const float yaw = cl_yawSpeed->value * cmd->msec * cl.lookScale;
+  const float pitch = cl_pitchSpeed->value * cmd->msec * cl.lookScale;
 
-  cl.angles.x -= cl_pitchSpeed->value * cmd->msec * Cl_KeyState(&buttons.lookUp, cmd->msec);
-  cl.angles.x += cl_pitchSpeed->value * cmd->msec * Cl_KeyState(&buttons.lookDown, cmd->msec);
-  cl.angles.x += cl_pitchSpeed->value * cmd->msec * cl.analog.value[ANALOG_LOOK_PITCH];
+  cl.angles.y -= yaw * Cl_KeyState(&buttons.right, cmd->msec);
+  cl.angles.y += yaw * Cl_KeyState(&buttons.left, cmd->msec);
+  cl.angles.y -= yaw * cl.analog.value[ANALOG_LOOK_YAW];
+
+  cl.angles.x -= pitch * Cl_KeyState(&buttons.lookUp, cmd->msec);
+  cl.angles.x += pitch * Cl_KeyState(&buttons.lookDown, cmd->msec);
+  cl.angles.x += pitch * cl.analog.value[ANALOG_LOOK_PITCH];
 
   cls.cgame->Look(cmd);
 
@@ -612,7 +615,6 @@ void Cl_InitInput(void) {
   cl_captureMediaKeys = Cvar_Add("cl_captureMediaKeys", "1", CVAR_ARCHIVE, "Handle media keys (play/pause, next, previous, mute) for in-game music.");
 
   m_sensitivity = Cvar_Add("m_sensitivity", "3.0", CVAR_ARCHIVE, NULL);
-  m_sensitivityZoom = Cvar_Add("m_sensitivityZoom", "1.0", CVAR_ARCHIVE, NULL);
   m_interpolate = Cvar_Add("m_interpolate", "0", CVAR_ARCHIVE, NULL);
   m_invert = Cvar_Add("m_invert", "0", CVAR_ARCHIVE, "Invert the mouse.");
   m_pitch = Cvar_Add("m_pitch", "0.022", 0, NULL);

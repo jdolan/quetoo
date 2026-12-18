@@ -272,6 +272,8 @@ void Cl_ClearState(void) {
 
   memset(&cl, 0, sizeof(cl));
 
+  cl.lookScale = 1.f;
+
   // playback always starts unpaused; leaving this set would keep routing pointer events to the
   // UI (see Ui_HandleEvent) long after the demo is gone. Note that cls.demo.duration must *not*
   // be cleared here: SV_CMD_DEMO_INFO arrives just ahead of the SV_CMD_SERVER_DATA that calls us

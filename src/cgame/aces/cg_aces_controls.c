@@ -350,7 +350,8 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     module.look = Vec3_Zero();
   }
 
-  const float range = Maxf(1.f, cg_stickRange->value);
+  // the zoom scales the mouse's turn, to look about, but not its hand on the stick
+  const float range = Maxf(1.f, cg_stickRange->value) * Maxf(cgi.client->lookScale, .01f);
   controls->elevator = Clampf(controls->elevator - delta.x / range, -1.f, 1.f);
   controls->aileron = Clampf(controls->aileron - delta.y / range, -1.f, 1.f);
 

@@ -36,6 +36,14 @@ typedef struct {
 } CGameView;
 
 void Cg_ApplyHeadPose(float unitsPerMetre);
+void Cg_ClearZoom(void);
+void Cg_Zoom_down_f(void);
+void Cg_Zoom_up_f(void);
+void Cg_ZoomIn_down_f(void);
+void Cg_ZoomIn_up_f(void);
+void Cg_ZoomOut_down_f(void);
+void Cg_ZoomOut_up_f(void);
+void Cg_ZoomReset_f(void);
 
 extern CGameView cgameView;
 

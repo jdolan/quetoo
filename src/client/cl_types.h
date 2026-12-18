@@ -301,7 +301,8 @@ typedef struct {
 
 /**
  * @brief The functions that a joystick or gamepad axis may be bound to, with `bindAxis`.
- * @details The client moves and looks by these, as it does by the keys. From `ANALOG_GAME`, the
+ * @details The client moves and looks by these, as it does by the keys, and the client game zooms
+ * the view by `ANALOG_ZOOM`, a lever. From `ANALOG_GAME`, the
  * client game defines its own, such as a vehicle's controls, as it does its own commands and
  * configstrings, and names each with `AnalogAxisName`. It reads them, as the client does its own,
  * in `Client::analog`.
@@ -313,6 +314,7 @@ typedef enum {
   ANALOG_MOVE_UP,
   ANALOG_LOOK_PITCH,
   ANALOG_LOOK_YAW,
+  ANALOG_ZOOM,
   ANALOG_GAME,
 } ClientAnalog;
 
@@ -643,6 +645,12 @@ typedef struct {
    * person view by.
    */
   ClientHeadPose headPose;
+
+  /**
+   * @brief The multiple of the turn that the mouse, the look keys and the look axes give the view,
+   * which the client game sets by its zoom, so that the world crosses the screen as fast at any zoom.
+   */
+  float lookScale;
 } Client;
 
 typedef enum {

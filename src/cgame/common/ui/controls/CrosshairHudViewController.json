@@ -92,29 +92,80 @@
                         },
                         "control": {
                           "class": "BindTextView",
-                          "bind": "+ZOOM"
+                          "bind": "+zoom"
                         }
                       },
                       {
                         "class": "Input",
                         "label": {
                           "text": {
-                            "text": "Zoom FOV"
+                            "text": "Zoom in"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+zoomIn"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Zoom out"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "+zoomOut"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Reset zoom"
+                          }
+                        },
+                        "control": {
+                          "class": "BindTextView",
+                          "bind": "zoomReset"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Narrowest FOV"
                           }
                         },
                         "control": {
                           "class": "CvarSlider",
-                          "min": 30,
-                          "max": 80,
+                          "min": 10,
+                          "max": 90,
                           "step": 1,
-                          "var": "cg_fovZoom"
+                          "var": "cg_fovZoomMin"
                         }
                       },
                       {
                         "class": "Input",
                         "label": {
                           "text": {
-                            "text": "Zoom speed"
+                            "text": "Widest FOV"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarSlider",
+                          "min": 90,
+                          "max": 160,
+                          "step": 1,
+                          "var": "cg_fovZoomMax"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Zoom easing"
                           }
                         },
                         "control": {
@@ -123,20 +174,6 @@
                           "max": 2,
                           "step": 0.1,
                           "var": "cg_fovInterpolate"
-                        }
-                      },
-                      {
-                        "class": "Input",
-                        "label": {
-                          "text": {
-                            "text": "Zoom sensitivity"
-                          }
-                        },
-                        "control": {
-                          "class": "CvarSlider",
-                          "min": 0.125,
-                          "max": 6,
-                          "var": "m_sensitivityZoom"
                         }
                       }
                     ]
