@@ -813,44 +813,42 @@ static void G_worldspawn_Music(void) {
 /*QUAKED worldspawn (0 0 0) ?
  The worldspawn entity defines global conditions and behavior for the entire level. All brushes not belonging to an explicit entity implicitly belong to worldspawn.
 
-The map list's entry for the level takes precedence over the gameplay, movement, items, gravity, min_clients, ai, num_teams, frag_limit, capture_limit, time_limit and music given here. A server setting other than "default" takes precedence over both, except for ai and music, which have no server setting.
+ The map list's entry for the level takes precedence over the gameplay, movement, items, gravity, min_clients, ai, num_teams, frag_limit, capture_limit, time_limit and music given here. A server setting other than "default" takes precedence over both, except for ai and music, which have no server setting.
  -------- KEYS --------
  message : The map title.
  games : Space-delimited games this map is made for, one or more of dm, tdm, duel, ctf, instagib, race (default dm). Shown and filtered in the Create Server map browser.
  sky : The sky environment map (default template).
  ambient : The ambient light level, as one scalar or as three to tint it (e.g. 0.14 0.11 0.12).
- fog_color : The color of the fog, as three scalars from 0 to 1 (default 1 1 1).
- fog_near : The distance, in units, at which the fog begins. There is no distance fog unless fog_far is beyond it.
- fog_far : The distance, in units, at which the fog hides everything.
- fog_haze : The elevation in degrees to which the fog hazes the sky above the horizon, so that the fogged distance meets the sky (default 8).
- fog_edge : The distance, in units, over which the land fades into the sky behind it as it nears the horizontal bounds of the world, so that the world's edge melts into the sky. Works with or without fog_far; unset or 0, there is no fading.
- fog_horizon : Two distances, in units, from the viewer: where the land begins to fade into the sky behind it, and where it is lost in it (e.g. 4096 8192), so that the world melts into the sky toward the horizon from anywhere in it, however large. Where it meets fog_edge, the stronger shows. r_horizonDistance overrides the second, and the first with it in proportion; unset, there is no horizon.
- trace_epsilon : The distance, in units, that a moving box stops short of the world it meets (default 0.125, about 3 mm at a unit to the inch). A world built a unit to a metre wants about 0.01, or what moves on its ground rests on it and pops off it by 12.5 cm.
+ fog_color : The fog's color, as three components from 0 to 1 (e.g. 0.72 0.76 0.82); unset, white. The rain, the snow and the ash gray it, and the overcast they fall from veils the sky with it.
+ fog_near : The distance at which the fog begins; unset, 0.
+ fog_far : The distance at which the fog hides everything; unset, no fog.
+ fog_haze : The elevation, in degrees, to which the fog hazes the sky above the horizon, so that the fogged distance meets the sky in its color; unset, 8.
+ fog_edge : The distance over which the land fades into the sky behind it as it nears the horizontal bounds of the world, so that the world's edge melts into the sky. Works with or without fog_far; unset or 0, there is no fading.
+ fog_horizon : Two distances from the viewer: where the land begins to fade into the sky behind it, and where it is lost in it (e.g. 4096 8192), so that the world melts into the sky toward the horizon from anywhere in it, however large. Where it meets fog_edge, the stronger shows; unset, there is no horizon.
+ trace_epsilon : The distance, in units, that a moving box stops short of the world it meets (default 0.125, about 3 mm at a unit to the inch). It must be greater than 0.
+ voxels : Set to 0 to skip the voxel grid when lighting: a map lit by the sun alone, such as a large outdoor map, has no use for it. The renderer substitutes one voxel. Unset, voxels are built.
+ block_size : The size, in units, above which the BSP tree is split in half on its longest axis; unset, 512.
  gravity : Gravity for the level; unset, the movement's applies, 800 for most.
  gameplay : The gameplay mode, one of deathmatch, team_deathmatch, instagib, team_instagib, arena, team_arena (default deathmatch).
  movement : The player movement, one of quetoo, race, quake, quake2, quake3 (default quetoo, or race in the race module).
- items : Item conversion: "default" preserves authored items; "quetoo", "quake", or "quake2" converts to that roster and suppresses items without equivalents. Independent of movement. Map-list items takes precedence; a named g_items overrides both on full map reload.
+ items : Item conversion: "default" leaves authored items unchanged; "quetoo", "quake", or "quake2" converts to that roster, suppressing items without equivalents. Independent of movement. Map-list items takes precedence; a named g_items overrides both, applied on full map reload.
  min_clients : The number of clients, humans and AI, the game fills to; unset, 0.
  ai : The AI players, by name and separated by spaces, that join the level first. They always join, even beyond min_clients; any others that min_clients asks for are picked at random.
  num_teams : The number of teams, 2 to 4, in team gameplays; unset, the teams that the map has spawn points or flags for. In CTF, at most the teams that the map has flags for.
  frag_limit : The frag limit; unset, 30.
  capture_limit : The capture limit, in CTF; unset, 8.
  time_limit : The time limit in minutes; unset, 20.
- time : The time of day, the local solar time as HH:MM in 24 hours, at which the sun is due south at 12:00, as g_time. Unset, the light_sun stands where the map aims it, and the sky is as it is painted. Set, the sun is where the map aims it at that time, and drawn in the sky, and the day turns it along its path from there. Aces's sun keeps to its compass, north at +y, and its day is 12:00 unless the level says otherwise.
- season : The season, which sets the sun's path, one of spring, summer, autumn or winter, as g_season; unset, summer. In aces, it is the season of the ground, the trees, the roofs and the grass, too.
+ rain : How hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0. It falls wherever the sky is open above, and hides the distance, some 1.2 km in a downpour, and overcasts the sky.
+ snow : How hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0. It falls wherever the sky is open above, and hides the distance, some 400 m in a blizzard, and overcasts the sky.
+ ash : How thickly ash falls, from 0, not at all, to 1, as from a burning city, as g_ash; unset, 0. It falls wherever the sky is open above, and hides the distance, some 600 m at its thickest, and overcasts the sky.
+ time : The time of day, the local solar time as HH:MM in 24 hours, as g_time. Unset, the light_sun stands where the map aims it, and the sky is as it is painted. Set, the sun is where the map aims it at that time, and drawn in the sky, and the day turns it along its path from there, reddening and dimming toward dusk.
+ season : The season, which sets the sun's path, one of spring, summer, autumn or winter, as g_season; unset, summer.
  time_rate : The rate at which the day passes, as a multiple of the real day's, and 0 to hold it, as g_timeRate; unset, 1.
- latitude : The latitude, in degrees north, at which the sun is placed; unset, that at which the day's path passes through where the map aims the sun, and in aces 50.
- rain : How hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0. It falls wherever the sky is open above, and hides the distance, some 1.2 km in a downpour.
- snow : How hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0. It falls wherever the sky is open above, and hides the distance, some 400 m in a blizzard.
- ash : How thickly ash falls, from 0, not at all, to 1, as from a burning city, as g_ash; unset, 0. It falls wherever the sky is open above, and hides the distance, some 600 m at its thickest.
- clouds : Aces: the share of the level that banks of cumulus cover, from 0, none, to 1, all of it, as g_clouds; unset, 0.
- cloud_base : Aces: the altitude of the clouds' flat bases, in metres, as g_cloudBase; unset, 1500.
- cloud_top : Aces: the altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.
- cloud_seed : Aces: the seed of the clouds' field, from which every cloud's place and shape follows, as g_cloudSeed; unset, 0.
+ latitude : The latitude, in degrees north, at which the sun is placed; unset, that at which the day's path passes through where the map aims its sun.
  music : A comma-delimited list of music tracks; unset, all tracks are shuffled.
  author : The creator of the map, and any other credits. Metadata only: the game does not read it.
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
- */
+*/
 static void G_worldspawn(GameEntity *ent) {
 
   ent->solid = SOLID_BSP;

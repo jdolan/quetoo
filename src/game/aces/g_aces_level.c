@@ -379,6 +379,51 @@ bool G_CheckWinner_Aces(void) {
   return false;
 }
 
+/*QUAKED worldspawn (0 0 0) ?
+ The worldspawn entity defines global conditions and behavior for the entire level. All brushes not belonging to an explicit entity implicitly belong to worldspawn. A unit is a metre. The map list's entry for the level takes precedence over the min_clients, ai, time_limit and music given here. A server setting other than "default" takes precedence over both, except for ai and music, which have no server setting.
+ -------- KEYS --------
+ message : The map title.
+ games : Space-delimited games this map is made for, as the game module's game.lst names them: aces.
+ sky : The sky environment map (default template).
+ ambient : The ambient light level, as one scalar or as three to tint it (e.g. 0.14 0.11 0.12).
+ fog_color : The fog's color, as three components from 0 to 1 (e.g. 0.72 0.76 0.82); unset, white.
+ fog_near : The distance at which the fog begins; unset, 0.
+ fog_far : The distance at which the fog hides everything; unset, no fog.
+ fog_haze : The elevation, in degrees, to which the fog hazes the sky above the horizon, so that the fogged distance meets the sky in its color; unset, 8.
+ fog_edge : The distance over which the land fades into the sky behind it as it nears the horizontal bounds of the world, so that the world's edge melts into the sky. Works with or without fog_far; unset or 0, there is no fading.
+ fog_horizon : Two distances from the viewer: where the land begins to fade into the sky behind it, and where it is lost in it (e.g. 4096 8192), so that the world melts into the sky toward the horizon from anywhere in it, however large. Where it meets fog_edge, the stronger shows; unset, there is no horizon.
+ trace_epsilon : The distance, in units, that traces stop short of brushes; it must be greater than 0. Unset, TRACE_EPSILON, about 3 mm where a unit is an inch. A world built a unit to a metre, as aces's are, wants 0.01, so that a resting aircraft does not sink into the ground and pop back up as it moves.
+ voxels : Set to 0 to skip the voxel grid when lighting: a map lit by the sun alone, such as a large outdoor map, has no use for it, and a dense grid across such a map would not fit the voxels lump. The renderer substitutes one voxel. Unset, voxels are built.
+ block_size : The size, in units, above which the BSP tree is split in half on its longest axis; unset, BSP_BLOCK_SIZE.
+ chart_bounds : The rectangle of the world that the level's chart, <map>-chart.jpg beside it, covers, as four numbers, min x, min y, max x, max y, in metres (e.g. -8112 -8112 8112 8112). The map's build writes it, with the chart: do not set it by hand. The client game places the chart, the aerodromes and the landmarks by it, and the bots keep to it. Unset, the level has no chart, and the world model's bounds stand in.
+ min_clients : The number of clients, humans and AI, the game fills to; unset, 0.
+ ai : The AI players, by name and separated by spaces, that join the level first. They always join, even beyond min_clients; any others that min_clients asks for are picked at random.
+ time_limit : The time limit in minutes; unset, 20.
+ allow_icons : Whether pilots may have markers of the places on their screens, as g_allowIcons; unset, 1.
+ allow_auto_mixture : Whether pilots may hold a mixture lever at its ideal, as g_allowAutoMixture; unset, 1.
+ allow_auto_radiator : Whether pilots may hold a radiator at its automatic setting, as g_allowAutoRadiator; unset, 1.
+ allow_auto_level : Whether pilots may engage the auto-level, as g_allowAutoLevel; unset, 1.
+ allow_chart : Whether pilots may view the chart of the level, as g_allowChart; unset, 1.
+ wind_speed : The speed of the wind at 10 m above the ground, in metres per second, which grows with height, as g_windSpeed; unset, calm.
+ wind_angle : The angle the wind blows toward, in degrees of yaw as an entity's angle (0 is east, 90 is north), as g_windAngle; unset, 0.
+ wind_gust : The peak of the gusts about the wind's speed, in metres per second, as g_windGust; unset, none.
+ wind_turbulence : The peak of the turbulence near the ground, in metres per second, as g_windTurbulence; unset, none.
+ time : The time of day, the local solar time as HH:MM in 24 hours, at which the sun is due south at 12:00; a time before dawn is dawn, and one after dusk is dusk, as g_time; unset, 12:00.
+ season : The season, which sets the sun's path, and the ground, the trees, the roofs and the grass: spring, summer, autumn or winter, the middle of their months, as g_season; unset, summer.
+ time_rate : The rate at which the day passes, as a multiple of the real day's, and 0 to hold it; past dusk, the next day dawns, as g_timeRate; unset, 1.
+ latitude : The latitude, in degrees north, at which the sun is placed; unset, 50, the Somme's.
+ rain : How hard it rains over the whole level, from 0, not at all, to 1, a downpour, which hides the distance beyond 1.2 km, as g_rain; unset, 0.
+ snow : How hard it snows over the whole level, from 0, not at all, to 1, a blizzard, which hides the distance beyond 400 m, as g_snow; unset, 0.
+ ash : How thickly ash falls over the whole level, from 0, not at all, to 1, as from a burning city, which hides the distance beyond 600 m, as g_ash; unset, 0.
+ clouds : The share of the level that banks of cumulus cover, from 0, none, to 1, all of it, which pilots may hide in, as g_clouds; unset, 0.
+ cloud_base : The altitude of the clouds' flat bases, in metres, as the altimeter reads it, as g_cloudBase; unset, 1500.
+ cloud_top : The altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.
+ cloud_seed : The seed of the clouds' field, from which every cloud's place and shape follows, as g_cloudSeed; unset, 0.
+ music : A comma-delimited list of music tracks; unset, all tracks are shuffled.
+ author : The creator of the map, and any other credits. Metadata only: the game does not read it.
+ version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
+*/
+
 /*QUAKED misc_windsock (.8 .7 .5) (-4 -4 0) (4 4 7)
  Aces: a windsock on a wooden pole 6 m tall, which shows the wind at an aerodrome: a sock of canvas on an iron hoop, which turns downwind and fills with the wind at its own place and height, gusts and all. In calm air it hangs limp; it fills a segment at a time as the wind rises, and stands straight out at 15 knots, 7.7 m/s. The client game draws it, from the map's entities, and the game has no use for it. Like a misc_model, it does not collide. Stand it at the field's edge, clear of the hangars and the take-off run, where it is seen from the field.
 
