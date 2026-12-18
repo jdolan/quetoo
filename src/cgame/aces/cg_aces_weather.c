@@ -218,12 +218,16 @@ static const WeatherCloud *Cg_CloudAbout(const Vec3 point) {
   const WeatherCloud *cloud = cloudField.cloud;
   for (int32_t i = 0; i < cloudField.numClouds; i++, cloud++) {
 
-    const Box3 bounds = Box3_Expand(cloud->bounds, (CG_CLOUD_REACH - 1.f) * cloud->radius);
-    if (!Box3_ContainsPoint(bounds, point)) {
+    if (cloud->opacity <= 0.f) {
       continue;
     }
 
-    const float distance = Vec3_DistanceSquared(Box3_Center(cloud->bounds), point);
+    const Box3 drifted = Box3_Translate(cloud->bounds, cloud->drift);
+    if (!Box3_ContainsPoint(Box3_Expand(drifted, (CG_CLOUD_REACH - 1.f) * cloud->radius), point)) {
+      continue;
+    }
+
+    const float distance = Vec3_DistanceSquared(Box3_Center(drifted), point);
     if (distance < nearest) {
       nearest = distance;
       about = cloud;
@@ -287,6 +291,10 @@ static void Cg_UpdateCloudFog(void) {
  * @see cg_aces.h
  */
 void Cg_UpdateSky(void) {
+
+  // the wind carries the clouds to where they are at the client's time, which is the server's frames'
+  Weather_DriftCloudField(&cloudField, Pm_GetWind(), cgi.client->time);
+
   Cg_UpdateCloudFog();
 }
 
@@ -465,7 +473,11 @@ static void Cg_AddClouds(void) {
   const WeatherCloud *cloud = cloudField.cloud;
   for (int32_t i = 0; i < cloudField.numClouds; i++, cloud++) {
 
-    const Vec3 center = Box3_Center(cloud->bounds);
+    if (cloud->opacity <= 0.f) {
+      continue;
+    }
+
+    const Vec3 center = Vec3_Add(Box3_Center(cloud->bounds), cloud->drift);
     const float radius = Box3_Radius(cloud->bounds);
 
     float distance;
@@ -484,8 +496,10 @@ static void Cg_AddClouds(void) {
     const Vec4 *puff = cloudField.puffs + cloud->firstPuff;
     for (int32_t j = 0; j < cloud->numPuffs; j++, puff++) {
 
+      const Vec3 origin = Vec3_Add(puff->xyz, cloud->drift);
+
       float d;
-      const Vec3 toEye = Vec3_NormalizeLength(Vec3_Subtract(eye, puff->xyz), &d);
+      const Vec3 toEye = Vec3_NormalizeLength(Vec3_Subtract(eye, origin), &d);
 
       // close to a puff, its sprite would fill the view, and within it be a flat card about the eye:
       // its vapor's veil is the puff there; and beyond the horizon, or the fog, it is lost
@@ -507,14 +521,14 @@ static void Cg_AddClouds(void) {
       const Vec3 euler = Vec3_EulerVectors(toEye, right, up);
 
       cgi.AddSprite(cgi.view, &(RenderSprite) {
-        .origin = puff->xyz,
+        .origin = origin,
         .size = CG_CLOUD_PUFF_SIZE * puff->w,
         .media = (RenderMedia *) module.puffs[(hash >> 16) % CG_CLOUD_PUFF_VARIANTS],
         .dir = toEye,
         .rotation = Radians(euler.z + 24.f * ((hash & 0xffff) / 65536.f - .5f)),
         .color = Cg_PuffLight(cloud, puff, sky, sun),
         .flags = SPRITE_BLEND,
-        .opacity = CG_CLOUD_PUFF_OPACITY * fade,
+        .opacity = CG_CLOUD_PUFF_OPACITY * cloud->opacity * fade,
       });
     }
   }

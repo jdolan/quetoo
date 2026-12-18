@@ -80,6 +80,7 @@ void Weather_BuildCloudField(const WeatherClouds *clouds, const Box3 bounds, Wea
   field->bounds = bounds;
   field->numClouds = 0;
   field->numPuffs = 0;
+  field->time = 0;
 
   const float thickness = clouds->top - clouds->base;
   if (clouds->cover <= 0.f || thickness <= 0.f) {
@@ -121,6 +122,8 @@ void Weather_BuildCloudField(const WeatherClouds *clouds, const Box3 bounds, Wea
     cloud->bounds = Box3_Null();
     cloud->firstPuff = field->numPuffs;
     cloud->numPuffs = numPuffs;
+    cloud->drift = Vec3_Zero();
+    cloud->opacity = 1.f;
 
     for (int32_t i = 0; i < numPuffs; i++) {
 
@@ -148,6 +151,61 @@ void Weather_BuildCloudField(const WeatherClouds *clouds, const Box3 bounds, Wea
     }
 
     covered += (float) M_PI * radius * radius;
+  }
+}
+
+/**
+ * @return The value wrapped into `[0, size)`.
+ */
+static double Weather_Wrap(double value, double size) {
+
+  const double wrapped = fmod(value, size);
+
+  return wrapped < 0. ? wrapped + size : wrapped;
+}
+
+/**
+ * @see bg_clouds.h
+ */
+void Weather_DriftCloudField(WeatherCloudField *field, const PMoveWind *wind, uint32_t time) {
+
+  field->time = time;
+
+  const double seconds = time * .001;
+
+  const double yaw = Radians(wind->angle);
+  const double dx = cos(yaw), dy = sin(yaw);
+
+  const Vec3 mins = field->bounds.mins, size = Box3_Size(field->bounds);
+
+  WeatherCloud *cloud = field->cloud;
+  for (int32_t i = 0; i < field->numClouds; i++, cloud++) {
+
+    // the mean wind at the cloud's base, above the world's floor, which is above the height to which
+    // the wind grows for any cloud that it carries
+    const double speed = Maxf(wind->speed, 0.f) * Pm_WindProfile(cloud->center.z - mins.z);
+    if (speed <= 0. || size.x <= 0.f || size.y <= 0.f) {
+      cloud->drift = Vec3_Zero();
+      cloud->opacity = 1.f;
+      continue;
+    }
+
+    const double x = mins.x + Weather_Wrap(cloud->center.x - mins.x + dx * speed * seconds, size.x);
+    const double y = mins.y + Weather_Wrap(cloud->center.y - mins.y + dy * speed * seconds, size.y);
+
+    cloud->drift = MakeVec3((float) (x - cloud->center.x), (float) (y - cloud->center.y), 0.f);
+
+    // it fades out as it nears an edge that the wind carries it across, and in from the other
+    double edge = WEATHER_CLOUD_WRAP_MARGIN;
+    if (fabs(dx) > 1e-3) {
+      edge = fmin(edge, fmin(x - mins.x, mins.x + size.x - x));
+    }
+    if (fabs(dy) > 1e-3) {
+      edge = fmin(edge, fmin(y - mins.y, mins.y + size.y - y));
+    }
+
+    const float t = Clampf01((float) (edge / WEATHER_CLOUD_WRAP_MARGIN));
+    cloud->opacity = t * t * (3.f - 2.f * t);
   }
 }
 
@@ -208,7 +266,11 @@ float Weather_CloudDepth(const WeatherCloudField *field, const Vec3 a, const Vec
   const WeatherCloud *cloud = field->cloud;
   for (int32_t i = 0; i < field->numClouds; i++, cloud++) {
 
-    if (!Weather_SegmentIntersectsBox(a, dir, length, cloud->bounds)) {
+    if (cloud->opacity <= 0.f) {
+      continue;
+    }
+
+    if (!Weather_SegmentIntersectsBox(a, dir, length, Box3_Translate(cloud->bounds, cloud->drift))) {
       continue;
     }
 
@@ -216,7 +278,7 @@ float Weather_CloudDepth(const WeatherCloudField *field, const Vec3 a, const Vec
     for (int32_t j = 0; j < cloud->numPuffs; j++, puff++) {
 
       const float core = puff->w * WEATHER_PUFF_CORE;
-      const Vec3 toCenter = Vec3_Subtract(puff->xyz, a);
+      const Vec3 toCenter = Vec3_Subtract(Vec3_Add(puff->xyz, cloud->drift), a);
 
       const float along = Vec3_Dot(toCenter, dir);
       const float across = Vec3_Dot(toCenter, toCenter) - along * along;
@@ -227,7 +289,7 @@ float Weather_CloudDepth(const WeatherCloudField *field, const Vec3 a, const Vec
       const float half = sqrtf(core * core - across);
       const float enter = Maxf(0.f, along - half), leave = Minf(length, along + half);
       if (leave > enter) {
-        depth += leave - enter;
+        depth += (leave - enter) * cloud->opacity;
       }
     }
   }
@@ -252,18 +314,22 @@ float Weather_CloudDensity(const WeatherCloudField *field, const Vec3 point, flo
   const WeatherCloud *cloud = field->cloud;
   for (int32_t i = 0; i < field->numClouds; i++, cloud++) {
 
+    if (cloud->opacity <= 0.f) {
+      continue;
+    }
+
     const float margin = (reach - 1.f) * cloud->radius;
-    if (!Box3_ContainsPoint(Box3_Expand(cloud->bounds, Maxf(margin, 0.f)), point)) {
+    if (!Box3_ContainsPoint(Box3_Expand(Box3_Translate(cloud->bounds, cloud->drift), Maxf(margin, 0.f)), point)) {
       continue;
     }
 
     const Vec4 *puff = field->puffs + cloud->firstPuff;
     for (int32_t j = 0; j < cloud->numPuffs; j++, puff++) {
 
-      const float d = Vec3_Distance(point, puff->xyz) / (puff->w * reach);
+      const float d = Vec3_Distance(point, Vec3_Add(puff->xyz, cloud->drift)) / (puff->w * reach);
       if (d < 1.f) {
         const float t = Clampf01((1.f - d) / (1.f - .6f));
-        density = Maxf(density, t * t * (3.f - 2.f * t));
+        density = Maxf(density, t * t * (3.f - 2.f * t) * cloud->opacity);
       }
     }
   }

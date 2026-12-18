@@ -22,6 +22,7 @@
 #pragma once
 
 #include "bg_weather.h"
+#include "bg_flight.h"
 
 /**
  * @file
@@ -80,8 +81,15 @@ typedef struct {
 #define WEATHER_CLOUD_OPAQUE 120.f
 
 /**
+ * @brief The distance, in metres, from an edge of the field that the wind carries a cloud across,
+ * over which the cloud fades out as it nears the edge: it is gone when the field wraps it about to
+ * the other, where it fades in again.
+ */
+#define WEATHER_CLOUD_WRAP_MARGIN 1200.f
+
+/**
  * @brief A cloud: a cluster of puffs, each a sphere of vapor, about its centre, its base flat on the
- * field's base, and the bounds of them all.
+ * field's base, and the bounds of them all, where the field was built.
  */
 typedef struct {
   Vec3 center;
@@ -90,10 +98,19 @@ typedef struct {
   Box3 bounds;
   int32_t firstPuff;
   int32_t numPuffs;
+
+  /**
+   * @brief The offset, in metres, by which the wind has carried the cloud and its puffs from where
+   * the field was built, wrapped about the field's bounds, and its opacity, from 0 to 1, which fades
+   * near the edges that the wind carries it across: `Weather_DriftCloudField` sets them.
+   */
+  Vec3 drift;
+  float opacity;
 } WeatherCloud;
 
 /**
- * @brief A field of clouds: each cloud, and the puffs of each, as spheres, their centres and radii.
+ * @brief A field of clouds: each cloud, and the puffs of each, as spheres, their centres and radii,
+ * and the time, in milliseconds of the level, at which the wind has carried them where they are.
  */
 typedef struct {
   WeatherClouds clouds;
@@ -102,6 +119,7 @@ typedef struct {
   int32_t numClouds;
   Vec4 puffs[WEATHER_MAX_PUFFS];
   int32_t numPuffs;
+  uint32_t time;
 } WeatherCloudField;
 
 /**
@@ -117,7 +135,20 @@ WeatherClouds Weather_ParseClouds(const char *string);
 void Weather_BuildCloudField(const WeatherClouds *clouds, const Box3 bounds, WeatherCloudField *field);
 
 /**
- * @return The distance, in metres, that the segment runs through the cores of the field's puffs.
+ * @brief Carries the field's clouds on the wind to where they are at the time, in milliseconds of the
+ * level: each from where the field was built, on the mean wind at its height for that long, without
+ * its gusts or its eddies, which would only jitter it, wrapped about the field's horizontal bounds,
+ * and faded near the edges that the wind carries it across, so that a cloud blown off one edge comes
+ * in again at the other unseen. Its puffs move with it.
+ * @details A deterministic function of the field, the wind and the time: the game carries its field
+ * to the level's time, and the client game to the client's, which is the time of the server's frames,
+ * so that a player and the bots see every cloud in the same place, in a demo, and at any time scale.
+ */
+void Weather_DriftCloudField(WeatherCloudField *field, const PMoveWind *wind, uint32_t time);
+
+/**
+ * @return The distance, in metres, that the segment runs through the cores of the field's puffs,
+ * where the wind has carried them, each as opaque as its cloud.
  */
 float Weather_CloudDepth(const WeatherCloudField *field, const Vec3 a, const Vec3 b);
 
@@ -129,6 +160,7 @@ bool Weather_CloudsHide(const WeatherCloudField *field, const Vec3 a, const Vec3
 
 /**
  * @return The density of the clouds at the point, from 0, clear air, to 1, deep within a puff, whose
- * vapor thins out to `reach` times its radius: 1 for the puff itself, and more for the haze about it.
+ * vapor thins out to `reach` times its radius: 1 for the puff itself, and more for the haze about it;
+ * where the wind has carried them, each as opaque as its cloud.
  */
 float Weather_CloudDensity(const WeatherCloudField *field, const Vec3 point, float reach);

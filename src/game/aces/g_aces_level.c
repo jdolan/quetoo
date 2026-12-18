@@ -212,6 +212,11 @@ bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
     return false;
   }
 
+  // the wind carries the clouds to where they are at the level's time, as every client sees them
+  if (cloudField.time != gameLevel.time) {
+    Weather_DriftCloudField(&cloudField, Pm_GetWind(), gameLevel.time);
+  }
+
   return !Weather_CloudsHide(&cloudField, eye, point);
 }
 

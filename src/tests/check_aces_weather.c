@@ -127,10 +127,142 @@ START_TEST(check_Aces_WeatherCloudSight) {
 } END_TEST
 
 /**
+ * @brief The wind carries the clouds: each as far as the mean wind at its height blows in the time,
+ * wrapped about the field's bounds, and faded near the edges that it carries it across, but not
+ * near the others; and from moment to moment a cloud moves on smoothly, but where it wraps, where it
+ * is unseen. In a calm, none moves.
+ */
+START_TEST(check_Aces_WeatherCloudDrift) {
+
+  const WeatherClouds clouds = Weather_ParseClouds("0.4 1500 2400 7");
+  const Box3 bounds = TEST_CLOUD_BOUNDS;
+  const Vec3 size = Box3_Size(bounds);
+
+  Weather_BuildCloudField(&clouds, bounds, &fieldA);
+
+  // a calm carries nothing, and fades nothing, however long
+  Weather_DriftCloudField(&fieldA, &(PMoveWind) { 0 }, 3600000);
+  for (int32_t i = 0; i < fieldA.numClouds; i++) {
+    ck_assert(Vec3_Equal(fieldA.cloud[i].drift, Vec3_Zero()));
+    ck_assert_float_eq(fieldA.cloud[i].opacity, 1.f);
+  }
+
+  // 10 m/s at 10 m, and so twice that at the clouds' heights, toward the east, for an hour: some 72 km,
+  // four times and more across the field
+  const PMoveWind east = { .speed = 10.f, .angle = 0.f };
+  Weather_DriftCloudField(&fieldA, &east, 3600000);
+  ck_assert_uint_eq(fieldA.time, 3600000);
+
+  int32_t faded = 0;
+  for (int32_t i = 0; i < fieldA.numClouds; i++) {
+    const WeatherCloud *cloud = &fieldA.cloud[i];
+
+    const double speed = 10. * Pm_WindProfile(cloud->center.z - bounds.mins.z);
+    const double run = fmod(cloud->center.x - bounds.mins.x + speed * 3600., size.x);
+    const float x = cloud->center.x + cloud->drift.x;
+
+    ck_assert_float_eq_tol(x, bounds.mins.x + run, .5f);
+    ck_assert_float_ge(x, bounds.mins.x);
+    ck_assert_float_le(x, bounds.maxs.x);
+    ck_assert_float_eq(cloud->drift.y, 0.f);
+    ck_assert_float_eq(cloud->drift.z, 0.f);
+
+    // faded only near the edges that the wind crosses, the east and the west
+    const float edge = Minf(x - bounds.mins.x, bounds.maxs.x - x);
+    if (edge < WEATHER_CLOUD_WRAP_MARGIN) {
+      ck_assert_float_lt(cloud->opacity, 1.f);
+      faded++;
+    } else {
+      ck_assert_float_eq(cloud->opacity, 1.f);
+    }
+  }
+
+  Test_Report("an hour of a 10 m/s wind: %d of %d clouds fading at the edges\n", faded, fieldA.numClouds);
+
+  // second by second, each moves on by the wind's run in it, but where it wraps, where it is unseen
+  Weather_BuildCloudField(&clouds, bounds, &fieldB);
+  Weather_DriftCloudField(&fieldB, &east, 0);
+
+  int32_t wraps = 0;
+  for (uint32_t time = 1000; time <= 900000; time += 1000) {
+
+    memcpy(fieldA.cloud, fieldB.cloud, sizeof(fieldA.cloud));
+    Weather_DriftCloudField(&fieldB, &east, time);
+
+    for (int32_t i = 0; i < fieldB.numClouds; i++) {
+      const WeatherCloud *before = &fieldA.cloud[i], *after = &fieldB.cloud[i];
+
+      const float speed = 10.f * Pm_WindProfile(after->center.z - bounds.mins.z);
+      const float step = after->drift.x - before->drift.x;
+
+      if (fabsf(step - speed) < .05f) {
+        continue;
+      }
+
+      ck_assert_float_eq_tol(step, speed - size.x, .05f);
+      ck_assert_float_lt(before->opacity, .01f);
+      ck_assert_float_lt(after->opacity, .01f);
+      wraps++;
+    }
+  }
+
+  Test_Report("a quarter hour of it: %d clouds wrapped about, each unseen as it did\n", wraps);
+  ck_assert_int_gt(wraps, 0);
+} END_TEST
+
+/**
+ * @brief The game's field and every client's agree at the same time: built from the same `CS_CLOUDS`,
+ * and carried by the same wind to the same time, the level's, which is the time of the server's frames
+ * that the client reads, every cloud is in the same place; and the clouds' sight and density follow
+ * them there, the same for a bot as for a player.
+ */
+START_TEST(check_Aces_WeatherCloudDriftAgrees) {
+
+  const PMoveWind wind = { .speed = 7.f, .angle = 30.f, .gust = 4.f, .turbulence = 2.f };
+  const uint32_t time = 754325;
+
+  // the game's, as it publishes the clouds and carries them on to the level's time
+  const WeatherClouds clouds = Weather_ParseClouds("0.4 1500 2400 7");
+  Weather_BuildCloudField(&clouds, TEST_CLOUD_BOUNDS, &fieldA);
+  Weather_DriftCloudField(&fieldA, &wind, time);
+
+  // a client's, from the string the game publishes, carried on to the client's time
+  const WeatherClouds parsed = Weather_ParseClouds(va(WEATHER_CLOUDS_FORMAT, clouds.cover, clouds.base, clouds.top, clouds.seed));
+  Weather_BuildCloudField(&parsed, TEST_CLOUD_BOUNDS, &fieldB);
+  Weather_DriftCloudField(&fieldB, &wind, time);
+
+  ck_assert_int_eq(fieldA.numClouds, fieldB.numClouds);
+  ck_assert(!memcmp(fieldA.cloud, fieldB.cloud, fieldA.numClouds * sizeof(fieldA.cloud[0])));
+
+  // the gusts and the eddies do not jitter them: the mean wind alone carries them
+  Weather_DriftCloudField(&fieldB, &(PMoveWind) { .speed = 7.f, .angle = 30.f }, time);
+  ck_assert(!memcmp(fieldA.cloud, fieldB.cloud, fieldA.numClouds * sizeof(fieldA.cloud[0])));
+
+  // a cloud that the wind has carried well within the field, whose heart is where it has carried it
+  const WeatherCloud *cloud = NULL;
+  for (int32_t i = 0; i < fieldA.numClouds && !cloud; i++) {
+    if (fieldA.cloud[i].opacity == 1.f && Vec3_Length(fieldA.cloud[i].drift) > 2000.f) {
+      cloud = &fieldA.cloud[i];
+    }
+  }
+  ck_assert_ptr_nonnull(cloud);
+
+  const Vec3 heart = Vec3_Add(fieldA.puffs[cloud->firstPuff].xyz, cloud->drift);
+  const Vec3 a = Vec3_Add(heart, MakeVec3(0.f, -1000.f, 0.f)), b = Vec3_Add(heart, MakeVec3(0.f, 1000.f, 0.f));
+
+  ck_assert_float_eq(Weather_CloudDensity(&fieldA, heart, 1.f), 1.f);
+  ck_assert_float_eq(Weather_CloudDensity(&fieldB, heart, 1.f), 1.f);
+  ck_assert(Weather_CloudsHide(&fieldA, a, b));
+  ck_assert_float_eq(Weather_CloudDepth(&fieldA, a, b), Weather_CloudDepth(&fieldB, a, b));
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddWeatherTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_WeatherCloudField);
   tcase_add_test(tcase, check_Aces_WeatherCloudSight);
+  tcase_add_test(tcase, check_Aces_WeatherCloudDrift);
+  tcase_add_test(tcase, check_Aces_WeatherCloudDriftAgrees);
 }
