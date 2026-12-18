@@ -164,8 +164,9 @@ typedef enum {
 
 /**
  * @brief The time of day, which places the sun: the time at an epoch of the level's time, the rate at
- * which the day passes, the day of the year and the latitude (`WEATHER_SUN_FORMAT`). The time at any
- * moment follows from it, so it is published only as the level is configured and as its cvars change.
+ * which the day passes, the day of the year, the latitude and the bearing of north, which aces's
+ * compass has at +y (`WEATHER_SUN_FORMAT`). The time at any moment follows from it, so it is
+ * published only as the level is configured and as its cvars change, by every game, in g_weather.c.
  */
 #define CS_SUN (CS_REALISM + 1)
 

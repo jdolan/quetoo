@@ -202,7 +202,10 @@ sun.
 
 The level's `light_sun` is the sun: its color and intensity are noon's, and the time of day turns
 it, so its target no longer aims it. A level without one has no sun to place, and the time of day
-leaves its light and its sky as its map has them.
+leaves its light and its sky as its map has them. The time of day is every Quetoo game's: aces's
+answers it with its day, noon in summer, and its compass, north at +y, so that its sun keeps to the
+real sky, while a map of another game, built to no compass, has a sun where its map aims it at the
+time it names, and turned from there.
 
 Each setting is the server's cvar, unless it is `default`; else the map list entry's key; else the
 worldspawn's, which is the scenario's where it sets one (see Scenarios); else noon, in summer, passing as

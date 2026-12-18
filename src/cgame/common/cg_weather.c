@@ -38,6 +38,14 @@
  * under a bridge or in a hangar, and it rains on the roofs. Rain splashes where it lands, and is
  * heard the louder the more of the sky is open about the eye.
  *
+ * The time of day turns the level's `light_sun` to where the sun is, if the level, or the server,
+ * names a time, or the module's world has a day of its own: the server's path for it passes through
+ * where the map aims it at the level's time, or keeps to the compass of a world built to one. The
+ * sun's elevation colors its light, the ambient light, the sky and the fog: the light through the
+ * most air, at dawn and dusk, is the dimmest and the reddest. The sun is drawn in the sky, where the
+ * world hides it as it comes between. A level that names no time keeps its sun where its map aims
+ * it, its color as it is, and its sky as it is painted, with no sun drawn in it.
+ *
  * @details Their sizes, speeds and distances are a metre's, drawn at the module's scale,
  * `cgameUnitsPerMetre`: a unit to the metre in aces, and to the inch in Quetoo.
  */
@@ -176,7 +184,50 @@ static CGameSkyMask coarseMask = { .width = 2.f, .radius = 40.f };
 #define CG_RAIN_SPLASHES 1.5f
 #define CG_RAIN_SPLASH_RADIUS 8.f
 
+/**
+ * @brief The colors of the daylight, by the sun's elevation, between which the light is mixed: the
+ * sky's tint, the glow of the sky about the sun, the tint of the ambient light, and of the fog.
+ */
+static const struct {
+  float elevation;
+  Vec3 sky;
+  Vec3 glow;
+  Vec3 ambient;
+  Vec3 fog;
+} daylightColors[] = {
+  { -2.f, { { .42f, .38f, .48f } }, { { .30f, .10f, .05f } }, { { .50f, .47f, .60f } }, { { .36f, .33f, .42f } } },
+  {  0.f, { { .62f, .52f, .55f } }, { { .70f, .26f, .07f } }, { { .62f, .57f, .64f } }, { { .76f, .56f, .46f } } },
+  {  4.f, { { .84f, .71f, .64f } }, { { .60f, .30f, .10f } }, { { .78f, .72f, .68f } }, { { .94f, .78f, .62f } } },
+  { 10.f, { { .96f, .88f, .80f } }, { { .30f, .18f, .08f } }, { { .90f, .86f, .83f } }, { { 1.f, .92f, .82f } } },
+  { 20.f, { { 1.f, .97f, .94f } }, { { .12f, .09f, .05f } }, { { .95f, .93f, .92f } }, { { 1.f, .98f, .95f } } },
+  { 35.f, { { 1.f, 1.f, 1.f } }, { { .06f, .05f, .04f } }, { { 1.f, 1.f, 1.f } }, { { 1.f, 1.f, 1.f } } },
+};
+
+/**
+ * @brief How much each of red, green and blue of the sun's light the air takes from it, for each air
+ * mass beyond one: the blue the most, as it scatters it across the sky, and a share of all three,
+ * the haze's.
+ */
+static const Vec3 extinction = { { .045f, .08f, .16f } };
+
 static struct {
+  /**
+   * @brief The time of day, `CS_SUN`, and whether there is one.
+   */
+  WeatherSun time;
+  bool timed;
+
+  /**
+   * @brief True if the level has a `light_sun`, which the time of day turns. A level without one is
+   * lit as its map has it, and has no sun drawn in its sky.
+   */
+  bool hasSun;
+
+  /**
+   * @brief The sun this frame.
+   */
+  CGameSun sun;
+
   /**
    * @brief The precipitation, `CS_PRECIPITATION`, and how overcast it makes the sky this frame.
    */
@@ -211,6 +262,74 @@ static float Cg_PrecipitationCeiling_Common(void) {
 CGamePrecipitationCeilingHook Cg_PrecipitationCeiling = Cg_PrecipitationCeiling_Common;
 
 /**
+ * @return The air mass that the sun's light comes through at the elevation, in degrees, as a
+ * multiple of the air above: Kasten and Young's, which is some 38 at the horizon.
+ */
+static float Cg_AirMass(float elevation) {
+
+  const float e = Maxf(elevation, 0.f);
+
+  return 1.f / (sinf(Radians(e)) + .50572f * powf(e + 6.07995f, -1.6364f));
+}
+
+/**
+ * @return The share of each of red, green and blue of the sun's light that comes through the air
+ * at the elevation, in degrees, relative to that at the zenith.
+ */
+static Vec3 Cg_Transmission(float elevation) {
+
+  const float airMass = Cg_AirMass(elevation) - 1.f;
+
+  return MakeVec3(expf(-extinction.x * airMass), expf(-extinction.y * airMass), expf(-extinction.z * airMass));
+}
+
+/**
+ * @brief Mixes the colors of the daylight for the sun's elevation, in degrees.
+ */
+static void Cg_Daylight(float elevation, Vec3 *sky, Vec3 *glow, Vec3 *ambient, Vec3 *fog) {
+
+  const size_t last = lengthof(daylightColors) - 1;
+
+  size_t i = 0;
+  while (i < last && daylightColors[i + 1].elevation <= elevation) {
+    i++;
+  }
+
+  if (i == last || elevation <= daylightColors[0].elevation) {
+    *sky = daylightColors[i].sky;
+    *glow = daylightColors[i].glow;
+    *ambient = daylightColors[i].ambient;
+    *fog = daylightColors[i].fog;
+    return;
+  }
+
+  const float mix = (elevation - daylightColors[i].elevation) / (daylightColors[i + 1].elevation - daylightColors[i].elevation);
+
+  *sky = Vec3_Mix(daylightColors[i].sky, daylightColors[i + 1].sky, mix);
+  *glow = Vec3_Mix(daylightColors[i].glow, daylightColors[i + 1].glow, mix);
+  *ambient = Vec3_Mix(daylightColors[i].ambient, daylightColors[i + 1].ambient, mix);
+  *fog = Vec3_Mix(daylightColors[i].fog, daylightColors[i + 1].fog, mix);
+}
+
+/**
+ * @see cg_weather.h
+ */
+void Cg_ParseSun(void) {
+
+  const char *string = cgi.ConfigString(CS_SUN);
+
+  module.time = Weather_ParseSun(string);
+  module.timed = *string != '\0';
+}
+
+/**
+ * @see cg_weather.h
+ */
+const CGameSun *Cg_Sun(void) {
+  return &module.sun;
+}
+
+/**
  * @see cg_weather.h
  */
 void Cg_ParsePrecipitation(void) {
@@ -236,7 +355,19 @@ float Cg_Overcast(void) {
  */
 void Cg_LoadWeather(void) {
 
+  Cg_ParseSun();
   Cg_ParsePrecipitation();
+
+  module.sun = (CGameSun) { .shines = false };
+  module.hasSun = false;
+
+  const CollisionBsp *bsp = cgi.Bsp();
+  for (int32_t i = 0; i < bsp->numEntities; i++) {
+    if (!Str_Compare(cgi.EntityValue(bsp->entities[i], "classname")->string, "light_sun")) {
+      module.hasSun = true;
+      break;
+    }
+  }
 
   // the level's columns are traced anew, as they come near the eye
   CGameSkyMask *masks[] = { &fineMask, &coarseMask };
@@ -318,13 +449,100 @@ static void Cg_UpdateEyeVelocity(void) {
 }
 
 /**
+ * @brief Places the sun for the time of day, and colors the view's ambient light, sky and fog by its
+ * elevation, its light dimmed under an overcast. Without a time of day, or a sun, the sky and the
+ * light are as the map has them.
+ */
+static void Cg_UpdateSun(void) {
+
+  CGameSun *sun = &module.sun;
+
+  sun->shines = module.timed && module.hasSun;
+  if (!sun->shines) {
+    return;
+  }
+
+  sun->direction = Weather_SunAt(&module.time, cgi.client->time);
+  sun->elevation = Weather_SunElevation(sun->direction);
+
+  sun->transmission = Cg_Transmission(sun->elevation);
+
+  // the light fades out as the sun sets, rather than lighting the world from beneath
+  const float set = Clampf01((sun->elevation + 1.f) / 3.f);
+  sun->light = set * set * (3.f - 2.f * set);
+
+  Vec3 sky, glow, ambient, fog;
+  Cg_Daylight(sun->elevation, &sky, &glow, &ambient, &fog);
+
+  cgi.view->ambient = Vec3_Multiply(cgi.view->ambient, ambient);
+  cgi.view->fogColor = Vec3_Multiply(cgi.view->fogColor, fog);
+
+  cgi.view->skyTint = sky;
+  cgi.view->sunGlow = glow;
+  cgi.view->sunDirection = sun->direction;
+
+  // the disc reddens less than the light, as the eye sees it, and sinks below the horizon
+  const Vec3 disc = MakeVec3(powf(sun->transmission.x, .25f), powf(sun->transmission.y, .25f), powf(sun->transmission.z, .25f));
+  const float sunk = Clampf01((sun->elevation + 1.5f) / 2.f);
+
+  cgi.view->sunColor = Vec3_Scale(disc, CG_SUN_DISC * sunk);
+
+  // an overcast hides the sun, and spreads its light about the sky
+  const float overcast = Cg_Overcast();
+  const float clear = 1.f - overcast;
+
+  sun->light *= Mixf(.05f, 1.f, clear * clear);
+  cgi.view->ambient = Vec3_Scale(cgi.view->ambient, 1.f + .5f * overcast);
+  cgi.view->sunColor = Vec3_Scale(cgi.view->sunColor, clear * clear);
+  cgi.view->sunGlow = Vec3_Scale(cgi.view->sunGlow, clear);
+}
+
+/**
  * @see cg_weather.h
  */
 void Cg_UpdateWeather(void) {
 
   Cg_UpdatePrecipitation();
 
+  Cg_UpdateSun();
+
   Cg_UpdateEyeVelocity();
+}
+
+/**
+ * @brief Turns the level's sun, the first of the view's directional lights, which its `light_sun`
+ * adds, to where the time of day places it, colored and dimmed by the air its light comes through.
+ * Once the sun has set, it is put out, and casts no shadows.
+ */
+static void Cg_TurnSun(void) {
+
+  const CGameSun *sun = &module.sun;
+
+  if (!sun->shines || cgi.view->numDirectionalLights == 0) {
+    return;
+  }
+
+  RenderLight *light = &cgi.view->directionalLights[0];
+
+  if (sun->light <= 0.f) {
+    memmove(light, light + 1, (cgi.view->numDirectionalLights - 1) * sizeof(*light));
+    cgi.view->numDirectionalLights--;
+    return;
+  }
+
+  // the light comes from no lower than a degree above the horizon, from where it still falls on
+  // the ground, rather than skimming it, or shining up through it
+  Vec3 dir = sun->direction;
+  const float lowest = sinf(Radians(1.f));
+  if (dir.z < lowest) {
+    const float horizontal = sqrtf(dir.x * dir.x + dir.y * dir.y) ?: 1.f;
+    const float scale = sqrtf(1.f - lowest * lowest) / horizontal;
+    dir = MakeVec3(dir.x * scale, dir.y * scale, lowest);
+  }
+
+  light->direction = Vec3_Negate(dir);
+  light->color = Vec3_Multiply(light->color, sun->transmission);
+  light->intensity *= sun->light;
 }
 
 /**
@@ -802,6 +1020,8 @@ static void Cg_AddPrecipitationSound(SoundSample *sample, float intensity, float
  * @see cg_weather.h
  */
 void Cg_AddWeather(void) {
+
+  Cg_TurnSun();
 
   if (!cg_addWeather->value) {
     return;

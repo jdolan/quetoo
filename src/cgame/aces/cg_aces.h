@@ -739,14 +739,8 @@ Vec3 Cg_OwnAttitude(void);
 PMoveControls Cg_FlownControls(void);
 
 /*
- * The sky: the time of day and the clouds, cg_aces_weather.c.
+ * The sky: the season, the sun's glare and the clouds, cg_aces_weather.c.
  */
-
-/**
- * @brief Takes the time of day from `CS_SUN`, from which the sun is placed at every moment of the
- * level, as the server places it.
- */
-void Cg_ParseSun(void);
 
 /**
  * @brief Takes the season the level is loading in from `CS_SUN`, as its load pass begins, before
@@ -779,21 +773,16 @@ bool Cg_CloudsHide(const Vec3 eye, const Vec3 point);
 float Cg_PrecipitationCeiling_Aces(void);
 
 /**
- * @brief Loads the sky's media, and finds whether the level has a `light_sun`, which the time of day
- * turns: a level without one has no sun to place, and its light and sky are as the map has them.
+ * @brief Loads the clouds' field, and the sprite of their puffs.
  */
 void Cg_LoadSky(void);
 
 /**
- * @brief Places the sun for the time of day, and colors the view's ambient light, sky and fog by its
- * elevation: warm and dim at dawn and dusk, and white at noon, and dimmed under the precipitation's
- * overcast. Within a cloud, the view is whited out.
+ * @brief Whites out the view within a cloud.
  */
 void Cg_UpdateSky(void);
 
 /**
- * @brief Turns the level's sun to where the time of day places it, colored by the air its light
- * comes through, and adds the glare of the sun to the scene, where the pilot looks into it, and the
- * clouds.
+ * @brief Adds the glare of the sun to the scene, where the pilot looks into it, and the clouds.
  */
 void Cg_AddSky(void);

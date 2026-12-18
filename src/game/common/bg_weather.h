@@ -31,7 +31,8 @@
  * them is a deterministic function of those numbers and of the level's time, so that nothing
  * changing need be sent: the sun's place in the sky at any moment, and how far is seen.
  * @details Distances are in metres, whatever the world's units, which a game converts to its own.
- * Directions are in the sky's: +x is east, +y is north and +z is up.
+ * Directions are in the sky's, +x east, +y north and +z up, unless they are the world's, which a
+ * sun's `north` turns the sky's into: in aces's world, built to a compass, they are the same.
  */
 
 /**
@@ -47,7 +48,7 @@
 
 /**
  * @brief The time of day, which places the sun: the server publishes it in `CS_SUN`, and the time
- * at any moment of the level follows from it.
+ * at any moment of the level follows from it, and the sun's place in the world.
  */
 typedef struct {
 
@@ -76,14 +77,21 @@ typedef struct {
    * @brief The level's time, in milliseconds, at which it was `time`.
    */
   uint32_t epoch;
+
+  /**
+   * @brief The yaw of north in the world, in degrees, as an entity's angle: 90, +y, in a world built
+   * to a compass, as aces's is, and in another, wherever its sun's path through where its map aims
+   * its sun has it.
+   */
+  float north;
 } WeatherSun;
 
 /**
- * @brief Noon in summer at the Somme, passing as the real day does: the time of day of a level
- * that names none.
+ * @brief Noon in summer at the Somme, passing as the real day does, in a world built to a compass:
+ * the time of day of an aces level that names none.
  */
 #define WEATHER_SUN_DEFAULT ((WeatherSun) { \
-  .time = 12.f, .rate = 1.f, .day = 196, .latitude = WEATHER_LATITUDE, .epoch = 0 \
+  .time = 12.f, .rate = 1.f, .day = 196, .latitude = WEATHER_LATITUDE, .epoch = 0, .north = 90.f \
 })
 
 /**
@@ -111,7 +119,7 @@ const char *Weather_SeasonName(int32_t day);
 float Weather_Declination(int32_t day);
 
 /**
- * @return The direction toward the sun, a unit vector in the world, at the local solar time, in
+ * @return The direction toward the sun, a unit vector in the sky, at the local solar time, in
  * hours, on the day of the year, at the latitude, in degrees north.
  */
 Vec3 Weather_SunDirection(float hours, int32_t day, float latitude);
@@ -135,9 +143,27 @@ void Weather_Daylight(const WeatherSun *sun, float *dawn, float *dusk);
 float Weather_TimeOfDay(const WeatherSun *sun, uint32_t time);
 
 /**
- * @brief The format of `CS_SUN`: the time, the rate, the day, the latitude and the epoch.
+ * @return The direction toward the sun in the world, a unit vector, at the level's time, in
+ * milliseconds: its direction in the sky at the time of day then, turned so that north is the sun's
+ * `north`.
  */
-#define WEATHER_SUN_FORMAT "%g %g %d %g %u"
+Vec3 Weather_SunAt(const WeatherSun *sun, uint32_t time);
+
+/**
+ * @brief Turns the sun's path through the direction toward it in the world at its `time`, which is a
+ * map's sun, aimed by a map built to no compass: its `north`, so that its bearing then is the
+ * direction's; and, unless the latitude is to be kept, its latitude, so that its elevation then is
+ * the direction's, as nearly as the time and the season allow, the nearer of two to the Somme's. A
+ * sun aimed straight down keeps its north, and one aimed lower than a degree above the horizon is
+ * a degree above it.
+ */
+void Weather_AnchorSun(WeatherSun *sun, const Vec3 direction, bool keepLatitude);
+
+/**
+ * @brief The format of `CS_SUN`: the time, the rate, the day, the latitude, the epoch and the north.
+ * An empty `CS_SUN` is no time of day, and the sun stands where the map aims it.
+ */
+#define WEATHER_SUN_FORMAT "%g %g %d %g %u %g"
 
 /**
  * @return The sun that `CS_SUN` holds, what it does not hold as `WEATHER_SUN_DEFAULT` has it.

@@ -409,6 +409,9 @@ static void Cg_UpdateConfigString(int32_t i) {
     case CS_PRECIPITATION:
       Cg_ParsePrecipitation();
       return;
+    case CS_SUN:
+      Cg_ParseSun();
+      return;
 #if defined(G_HOOK)
     case CS_HOOK_PULL_SPEED: {
       char *end;

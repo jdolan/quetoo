@@ -176,6 +176,76 @@ float Weather_TimeOfDay(const WeatherSun *sun, uint32_t time) {
 }
 
 /**
+ * @return The direction in the sky turned into the world's, whose north is at the yaw, in degrees.
+ */
+static Vec3 Weather_ToWorld(const Vec3 dir, float north) {
+
+  const float angle = Radians(north - 90.f);
+  const float c = cosf(angle), s = sinf(angle);
+
+  return MakeVec3(dir.x * c - dir.y * s, dir.x * s + dir.y * c, dir.z);
+}
+
+/**
+ * @see bg_weather.h
+ */
+Vec3 Weather_SunAt(const WeatherSun *sun, uint32_t time) {
+
+  const Vec3 dir = Weather_SunDirection(Weather_TimeOfDay(sun, time), sun->day, sun->latitude);
+
+  return Weather_ToWorld(dir, sun->north);
+}
+
+/**
+ * @see bg_weather.h
+ */
+void Weather_AnchorSun(WeatherSun *sun, const Vec3 direction, bool keepLatitude) {
+
+  const Vec3 dir = Vec3_Normalize(direction);
+
+  if (!keepLatitude) {
+
+    // the sun's elevation at the hour, over the latitudes, is R cos(latitude - peak): its sine is
+    // sin(latitude) sin(declination) + cos(latitude) cos(declination) cos(hour angle)
+    const float elevation = Radians(Clampf(Weather_SunElevation(dir), 1.f, 90.f));
+    const float declination = Radians(Weather_Declination(sun->day));
+    const float hourAngle = Radians(15.f * (sun->time - 12.f));
+
+    const float a = sinf(declination), b = cosf(declination) * cosf(hourAngle);
+    const float r = sqrtf(a * a + b * b);
+    const float peak = atan2f(a, b);
+
+    // where the elevation is beyond the hour's reach, the highest it reaches, at the peak
+    const float spread = r > 0.f ? acosf(Clampf(sinf(elevation) / r, -1.f, 1.f)) : 0.f;
+
+    const float lower = Degrees(peak - spread), upper = Degrees(peak + spread);
+
+    // the nearer to the Somme of those that the latitudes reach, else the nearer of the two
+    const bool lowerReached = fabsf(lower) <= 80.f, upperReached = fabsf(upper) <= 80.f;
+    const bool nearer = fabsf(lower - WEATHER_LATITUDE) < fabsf(upper - WEATHER_LATITUDE);
+
+    float latitude;
+    if (lowerReached != upperReached) {
+      latitude = lowerReached ? lower : upper;
+    } else {
+      latitude = nearer ? lower : upper;
+    }
+
+    sun->latitude = Clampf(latitude, -80.f, 80.f);
+  }
+
+  // the sky turned about the zenith, so that the sun's bearing at its time is the direction's
+  const Vec3 sky = Weather_SunDirection(sun->time, sun->day, sun->latitude);
+  if (hypotf(dir.x, dir.y) < .001f || hypotf(sky.x, sky.y) < .001f) {
+    return;
+  }
+
+  const float bearing = Degrees(atan2f(dir.y, dir.x)) - Degrees(atan2f(sky.y, sky.x));
+
+  sun->north = fmodf(90.f + bearing + 720.f, 360.f);
+}
+
+/**
  * @see bg_weather.h
  */
 WeatherSun Weather_ParseSun(const char *string) {
@@ -183,7 +253,7 @@ WeatherSun Weather_ParseSun(const char *string) {
   WeatherSun sun = WEATHER_SUN_DEFAULT;
 
   if (string && *string) {
-    sscanf(string, "%f %f %d %f %u", &sun.time, &sun.rate, &sun.day, &sun.latitude, &sun.epoch);
+    sscanf(string, "%f %f %d %f %u %f", &sun.time, &sun.rate, &sun.day, &sun.latitude, &sun.epoch, &sun.north);
   }
 
   sun.day = Maxi(1, Mini(sun.day, 365));

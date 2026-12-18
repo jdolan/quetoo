@@ -754,7 +754,7 @@ static void Cg_UpdateFog(void) {
     cgi.view->fogHorizon = Vec2_Zero();
   }
 
-  // the sky is the map's own, and has no sun drawn in it, unless a module's weather says otherwise
+  // the sky is the map's own, and has no sun drawn in it, unless the time of day says otherwise
   cgi.view->skyTint = Vec3_One();
   cgi.view->skyFog = 0.f;
   cgi.view->sunDirection = Vec3_Zero();

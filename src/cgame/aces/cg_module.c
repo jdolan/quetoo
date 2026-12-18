@@ -245,8 +245,8 @@ static void Cg_UpdateRespawn(void) {
 }
 
 /**
- * @brief Adds the bullets in flight to the scene, the pieces shed from aircraft, and the windsocks,
- * and turns the sun for the time of day.
+ * @brief Adds the bullets in flight to the scene, the pieces shed from aircraft, the windsocks, the
+ * sun's glare and the clouds.
  */
 static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
@@ -434,10 +434,6 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
 
   if (index == CS_WIND) {
     Cg_ParseWind();
-  }
-
-  if (index == CS_SUN) {
-    Cg_ParseSun();
   }
 
   if (index == CS_CLOUDS) {

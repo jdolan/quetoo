@@ -836,10 +836,10 @@ The map list's entry for the level takes precedence over the gameplay, movement,
  frag_limit : The frag limit; unset, 30.
  capture_limit : The capture limit, in CTF; unset, 8.
  time_limit : The time limit in minutes; unset, 20.
- time : Aces: the time of day, the local solar time as HH:MM in 24 hours, at which the sun is due south at 12:00, as g_time; unset, 12:00.
- season : Aces: the season, which sets the sun's path, and the ground, the trees, the roofs and the grass, one of spring, summer, autumn or winter, as g_season; unset, summer.
- time_rate : Aces: the rate at which the day passes, as a multiple of the real day's, and 0 to hold it, as g_timeRate; unset, 1.
- latitude : Aces: the latitude, in degrees north, at which the sun is placed; unset, 50.
+ time : The time of day, the local solar time as HH:MM in 24 hours, at which the sun is due south at 12:00, as g_time. Unset, the light_sun stands where the map aims it, and the sky is as it is painted. Set, the sun is where the map aims it at that time, and drawn in the sky, and the day turns it along its path from there. Aces's sun keeps to its compass, north at +y, and its day is 12:00 unless the level says otherwise.
+ season : The season, which sets the sun's path, one of spring, summer, autumn or winter, as g_season; unset, summer. In aces, it is the season of the ground, the trees, the roofs and the grass, too.
+ time_rate : The rate at which the day passes, as a multiple of the real day's, and 0 to hold it, as g_timeRate; unset, 1.
+ latitude : The latitude, in degrees north, at which the sun is placed; unset, that at which the day's path passes through where the map aims the sun, and in aces 50.
  rain : How hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0. It falls wherever the sky is open above, and hides the distance, some 1.2 km in a downpour.
  snow : How hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0. It falls wherever the sky is open above, and hides the distance, some 400 m in a blizzard.
  ash : How thickly ash falls, from 0, not at all, to 1, as from a burning city, as g_ash; unset, 0. It falls wherever the sky is open above, and hides the distance, some 600 m at its thickest.

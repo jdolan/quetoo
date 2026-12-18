@@ -567,9 +567,16 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity);
 
 /**
  * @brief Registers the level's settings, each a cvar that defers to the level by default: the score
- * limit, the realism settings, the wind and the time of day. Called each time the module initializes.
+ * limit, the realism settings, the wind and the clouds. Called each time the module initializes.
  */
 void G_InitLevelSettings(void);
+
+/**
+ * @brief Aces's world is the real one, built to a compass, north at +y, and its day is noon, in
+ * summer, at the Somme, passing as the real day does, which a level and the server may change: the
+ * time of day places the sun by the compass, wherever a map aims its `light_sun`, in every level.
+ */
+bool G_DefaultSun_Aces(WeatherSun *sun);
 
 /**
  * @brief Marks no spawn point: Quetoo rings each team's in its colour, whenever the spawn points are
@@ -585,8 +592,8 @@ void G_FrameDidEnd_Aces(void);
 Vec3 G_WindAt(const Vec3 point);
 
 /**
- * @return True if the weather lets the eye see the point: if it is nearer than the rain and the
- * snow let anyone see, below the clouds, and no cloud hides it. A bot sees no farther than a player
+ * @return True if the weather lets the eye see the point: if it is nearer than the rain, the snow
+ * and the ash let anyone see, below the clouds, and no cloud hides it. A bot sees no farther than a player
  * does, and an aircraft in a cloud is hidden from it.
  */
 bool G_WeatherClear(const Vec3 eye, const Vec3 point);

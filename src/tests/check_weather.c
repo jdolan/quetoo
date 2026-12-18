@@ -90,6 +90,11 @@ START_TEST(check_Weather_Parse) {
   ck_assert_float_eq(empty.time, 12.f);
   ck_assert_float_eq(empty.rate, 1.f);
   ck_assert_int_eq(empty.day, 196);
+  ck_assert_float_eq(empty.north, 90.f);
+
+  // the north, which a string of five, as aces published it, leaves at the compass's
+  ck_assert_float_eq(sun.north, 90.f);
+  ck_assert_float_eq(Weather_ParseSun("12 1 196 50 0 215.5").north, 215.5f);
 } END_TEST
 
 /**
@@ -208,6 +213,99 @@ START_TEST(check_Weather_TimeOfDay) {
 } END_TEST
 
 /**
+ * @return The angle between the directions, in degrees.
+ */
+static float Test_Angle(const Vec3 a, const Vec3 b) {
+  return Degrees(acosf(Clampf(Vec3_Dot(Vec3_Normalize(a), Vec3_Normalize(b)), -1.f, 1.f)));
+}
+
+/**
+ * @brief A map built to no compass aims its sun as it likes, and the day passes through where it is
+ * aimed: at the level's time, the sun is where the map aims it, its bearing turned by the north, and
+ * its elevation by the latitude; and then it moves on along the day's path. Where the time cannot
+ * reach the elevation, the bearing is kept, and the sun is as high as the time allows. A latitude the
+ * level names is kept. And a world built to a compass, with its north at +y, is the sky itself.
+ */
+START_TEST(check_Weather_AnchorSun) {
+
+  int32_t summer, winter;
+  ck_assert(Weather_ParseSeason("summer", &summer));
+  ck_assert(Weather_ParseSeason("winter", &winter));
+
+  const struct {
+    float time;
+    int32_t day;
+    Vec3 direction;
+  } aims[] = {
+    { 12.f, summer, { { 1.f, 2.f, 3.f } } },
+    { 12.f, winter, { { -3.f, .5f, 1.f } } },
+    { 17.f, summer, { { -1.f, -1.f, .5f } } },
+    { 7.f, winter, { { .2f, -1.f, .25f } } },
+    { 9.5f, summer, { { 0.f, 1.f, 1.f } } },
+  };
+
+  for (size_t i = 0; i < lengthof(aims); i++) {
+    WeatherSun sun = WEATHER_SUN_DEFAULT;
+    sun.time = aims[i].time;
+    sun.day = aims[i].day;
+    sun.epoch = 5000;
+
+    Weather_AnchorSun(&sun, aims[i].direction, false);
+
+    const Vec3 at = Weather_SunAt(&sun, sun.epoch);
+    printf("aimed at %.0f degrees at %.1f on day %d: latitude %.1f, north %.1f, %.3f degrees off\n",
+           Weather_SunElevation(Vec3_Normalize(aims[i].direction)), sun.time, sun.day, sun.latitude,
+           sun.north, Test_Angle(at, aims[i].direction));
+
+    ck_assert_float_lt(Test_Angle(at, aims[i].direction), .05f);
+    ck_assert_float_le(fabsf(sun.latitude), 80.f);
+  }
+
+  // the day passes on from there: an afternoon sun sinks, and turns west of where it was aimed
+  WeatherSun sun = WEATHER_SUN_DEFAULT;
+  sun.time = 15.f;
+  sun.rate = 60.f;
+  Weather_AnchorSun(&sun, MakeVec3(1.f, 0.f, 1.f), false);
+
+  const Vec3 aimed = Weather_SunAt(&sun, 0);
+  const Vec3 later = Weather_SunAt(&sun, 60 * 1000);
+  ck_assert_float_lt(Test_Angle(aimed, MakeVec3(1.f, 0.f, 1.f)), .05f);
+  ck_assert_float_gt(Test_Angle(aimed, later), 5.f);
+  ck_assert_float_lt(later.z, aimed.z);
+
+  // sixty degrees at six in the morning in winter is beyond reach: the bearing is kept, and the sun is
+  // as high as it can be at six, the declination's few degrees
+  WeatherSun dawn = WEATHER_SUN_DEFAULT;
+  dawn.time = 6.f;
+  dawn.day = winter;
+  const Vec3 high = MakeVec3(0.f, -1.f, sqrtf(3.f));
+  Weather_AnchorSun(&dawn, high, false);
+
+  const Vec3 dawnAt = Weather_SunAt(&dawn, 0);
+  ck_assert_float_eq_tol(atan2f(dawnAt.y, dawnAt.x), atan2f(high.y, high.x), .001f);
+  ck_assert_float_lt(Weather_SunElevation(dawnAt), 60.f);
+
+  // a latitude the level names is kept, and the bearing still turned to the map's
+  WeatherSun kept = WEATHER_SUN_DEFAULT;
+  kept.latitude = 30.f;
+  const Vec3 west = MakeVec3(-1.f, 0.f, 1.f);
+  Weather_AnchorSun(&kept, west, true);
+
+  const Vec3 keptAt = Weather_SunAt(&kept, 0);
+  ck_assert_float_eq(kept.latitude, 30.f);
+  ck_assert_float_eq_tol(atan2f(keptAt.y, keptAt.x), atan2f(west.y, west.x), .001f);
+
+  // a sun aimed straight down is noon's, and keeps the north
+  WeatherSun down = WEATHER_SUN_DEFAULT;
+  Weather_AnchorSun(&down, Vec3_Up(), false);
+  ck_assert_float_eq(down.north, 90.f);
+
+  // the compass's north leaves the sky as it is
+  const WeatherSun compass = WEATHER_SUN_DEFAULT;
+  ck_assert_float_lt(Test_Angle(Weather_SunAt(&compass, 0), Weather_SunDirection(12.f, compass.day, compass.latitude)), .001f);
+} END_TEST
+
+/**
  * @brief Rain, snow and ash hide the distance: a downpour beyond 1.2 km, a light rain beyond some 5 km,
  * a blizzard beyond 400 m, and the thickest ash beyond 600 m, while clear air hides nothing a map
  * holds. They overcast the sky.
@@ -268,6 +366,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Weather_SunNoon);
   tcase_add_test(tcase, check_Weather_SunDawn);
   tcase_add_test(tcase, check_Weather_TimeOfDay);
+  tcase_add_test(tcase, check_Weather_AnchorSun);
   tcase_add_test(tcase, check_Weather_Precipitation);
 
   Suite *suite = suite_create("check_weather");

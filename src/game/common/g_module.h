@@ -23,6 +23,7 @@
 
 #include "g_types.h"
 #include "bg_pmove.h"
+#include "bg_weather.h"
 
 #if defined(__G_LOCAL_H__)
 
@@ -100,6 +101,22 @@ void G_Module_Shutdown(void);
 typedef void (*GameConfigureLevelHook)(void);
 
 extern GameConfigureLevelHook G_ConfigureLevel;
+
+/**
+ * @brief The day that a level has though it names no time of day, and the bearing of the world's
+ * north, by which the time of day places the sun. Tail in g_weather.c.
+ * @details Replace it; it does not chain, because the world has one compass. The tail answers false:
+ * the world is built to no compass, and a level that names no time keeps its map's sun where the map
+ * aims it, and its sky as it is painted, while one that names a time turns the sun along the day's
+ * path through where the map aims it. A module whose world is the real one, built to a compass, as
+ * aces's is, fills the sun with its day, its time, its season, its rate, its latitude and its north,
+ * which the level's keys and the server's cvars then override, and answers true: its levels have a
+ * time of day though they name none, and the sun keeps to its compass, wherever a map aims it.
+ * @return True if the world is built to a compass, and has a day of its own.
+ */
+typedef bool (*GameDefaultSunHook)(WeatherSun *sun);
+
+extern GameDefaultSunHook G_DefaultSun;
 
 /**
  * @brief Indexes the models and sounds the module needs for the level ahead.

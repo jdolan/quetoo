@@ -122,6 +122,14 @@ typedef enum {
 #define CS_PRECIPITATION (CS_CORPSES + MAX_CORPSES)
 
 /**
+ * @brief The time of day, which turns the sun: the time at an epoch of the level's time, the rate at
+ * which the day passes, the day of the year, the latitude and the bearing of north
+ * (`WEATHER_SUN_FORMAT`), or empty, for none, and the sun stands where the map aims it. Every game
+ * publishes it, in g_weather.c.
+ */
+#define CS_SUN (CS_PRECIPITATION + 1)
+
+/**
  * @brief Where a team's flag is, after the ':' of the team's entry in `CS_TEAM_STATE`.
  */
 typedef enum {

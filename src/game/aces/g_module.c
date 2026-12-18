@@ -89,6 +89,8 @@ void G_Module_Init(void) {
     gamePrevious.CheckCvars = G_CheckCvars;
     G_CheckCvars = G_CheckCvars_Aces;
 
+    G_DefaultSun = G_DefaultSun_Aces;
+
     G_CheckWinner = G_CheckWinner_Aces;
 
     G_InitMedia = G_InitMedia_Aces;
