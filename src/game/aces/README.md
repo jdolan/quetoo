@@ -57,8 +57,8 @@ which players and bots alike may fly. Neither carries a gun for its pilot; they 
 There is one map so far, **cappy**: rolling farmland on the Somme, 16 km across, with woods, villages,
 rivers and an aerodrome at each end (Bertangles for the Entente, Cappy for the Central Powers). Each
 team's pilots start on their own field or in the air above it, according to their `spawn` setting.
-It is played as it was built, and as two [scenarios](#scenarios): the Somme in the summer of 1916, and
-in the autumn of 1918.
+It is played as it was built, and as fourteen [scenarios](#scenarios), one for each quarter of the air
+war from the summer of 1915 to the autumn of 1918.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
@@ -322,40 +322,89 @@ list entry's key, else the worldspawn's, which is the scenario's where it sets o
 
 ### Cappy's scenarios
 
-The aces map list plays cappy as it was built, and then as each of its scenarios:
+A scenario for each quarter of the air war on the Western Front, from the summer of 1915 to the autumn of
+1918. Winter is January and February. Each sets the season, the hour and the weather that fit its
+quarter, and the aircraft that its aerodromes keep. Those marked in the rotation are played by the aces
+map list, after cappy as it was built; the others are played as `map cappy <scenario>`.
 
-| Scenario | Title | Season | Time | Wind |
-|---|---|---|---|---|
-| `summer-1916` | The Somme, summer 1916 | `summer` | `07:30`, the hour the battle began on the 1st of July | 3 m/s from the west, gusting 1 |
-| `autumn-1918` | The Somme, autumn 1918 | `autumn` | `16:30`, a late afternoon of the Hundred Days | 6 m/s from the west-southwest, gusting 3 |
+| Scenario | Title | Time | Weather | Wind | Rotation |
+|---|---|---|---|---|---|
+| `summer-1915` | The Somme, summer 1915 | `09:30` | Fair, a few clouds at 1,800 m | 3 m/s from the west, gusting 1 | yes |
+| `autumn-1915` | The Somme, autumn 1915 | `11:00` | Light rain, broken cloud at 1,300 m | 5 m/s from the west-southwest, gusting 2 | |
+| `winter-1916` | The Somme, winter 1916 | `10:30` | Light snow, low cloud at 1,100 m | 4 m/s from the west, gusting 2 | |
+| `spring-1916` | The Somme, spring 1916 | `08:00` | Showers, broken cloud at 1,300 m | 4 m/s from the west, gusting 2 | |
+| `summer-1916` | The Somme, summer 1916 | `07:30`, the hour the battle began on the 1st of July | Fair | 3 m/s from the west, gusting 1 | yes |
+| `autumn-1916` | The Somme, autumn 1916 | `09:30` | Rain, heavy cloud at 1,100 m | 5 m/s from the west, gusting 2.5 | |
+| `winter-1917` | The Somme, winter 1917 | `14:30`, a low sun, the clock at twice its rate | Snow under low cloud at 1,100 m, a pale haze | 4 m/s from the northeast, gusting 2 | yes |
+| `spring-1917` | The Somme, spring 1917 | `07:30` | Showers, broken cloud at 1,400 m | 5 m/s from the west, gusting 2.5 | |
+| `summer-1917` | The Somme, summer 1917 | `18:30` | Fair, a few clouds at 1,600 m | 4 m/s from the west, gusting 2 | |
+| `autumn-1917` | The Somme, autumn 1917 | `10:30` | Rain, heavy cloud at 1,200 m | 6 m/s from the west-southwest, gusting 3 | |
+| `winter-1918` | The Somme, winter 1918 | `11:00` | Light snow, cloud at 1,200 m | 4 m/s from the west, gusting 2 | |
+| `spring-1918` | The Somme, spring 1918 | `10:30`, the morning the Red Baron died | Fair, a few clouds at 1,400 m | 5 m/s from the west, gusting 2.5 | |
+| `summer-1918` | The Somme, summer 1918 | `17:30` | Fair, a few clouds at 1,700 m | 4 m/s from the west, gusting 2 | |
+| `autumn-1918` | The Somme, autumn 1918 | `16:30`, a late afternoon of the Hundred Days | Fair | 6 m/s from the west-southwest, gusting 3 | yes |
 
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
-carried the Entente's aircraft over them, and held them back on their way home.
+carried the Entente's aircraft over them, and held them back on their way home. In the winter of 1917 the
+cold came out of the northeast, and reversed it.
+
+Four are built out in full, which is to say that every key of the worldspawn was considered, and the
+balloons and the AI pilots chosen to suit: `summer-1915`, `summer-1916`, `winter-1917` and `autumn-1918`.
+`summer-1915` and `winter-1917` also set the kite balloons, which are two each, at the height their
+season hung them, and name the pilots of the day, in the `ai` key. The other ten set the season, the
+hour, the weather and the aircraft, and leave the map's balloons as they are. Each scenario file begins
+with its history, a line for each aircraft it keeps, and the mission objectives that would suit it, which
+are not yet built: see issue #1229.
 
 Each scenario sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that
-flew over the Somme in that season. The spawn menu offers what the place chosen keeps, and bots fly one
-of those, as players do. Each team's field keeps its fighters and its two-seaters or bombers, and its
-air start its fighters alone, so that a two-seater or a bomber takes off, and climbs with its load.
+flew on the Western Front in that quarter, as far as aces has them. The spawn menu offers what the place
+chosen keeps, and bots fly one of those, an armed one, as players do. Each team's field keeps its
+fighters and its two-seaters or bombers, and its air start its fighters alone, so that a two-seater or a
+bomber takes off, and climbs with its load.
 
 | Scenario | Team | Field | Air start |
 |---|---|---|---|
+| Summer 1915 | Entente | Airco DH.2, Caudron G.3 | Airco DH.2 |
+| Summer 1915 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
+| Autumn 1915 | Entente | Nieuport 11, Caudron G.3, Caudron G.4 | Nieuport 11 |
+| Autumn 1915 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
+| Winter 1916 | Entente | Nieuport 11, Airco DH.2, Caudron G.3, Caudron G.4 | Nieuport 11, Airco DH.2 |
+| Winter 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
+| Spring 1916 | Entente | Nieuport 11, Nieuport 17, Airco DH.2, Caudron G.3, Caudron G.4 | Nieuport 11, Nieuport 17, Airco DH.2 |
+| Spring 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
 | Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17 |
 | Summer 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
+| Autumn 1916 | Entente | Airco DH.2, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, Nieuport 17, SPAD S.VII |
+| Autumn 1916 | Central Powers | Albatros D.Va, Albatros B.II | Albatros D.Va |
+| Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane |
+| Winter 1917 | Central Powers | Albatros D.Va, Albatros B.II | Albatros D.Va |
+| Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, Caudron G.4 | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2 |
+| Spring 1917 | Central Powers | Albatros D.Va, Albatros B.II | Albatros D.Va |
+| Summer 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
+| Summer 1917 | Central Powers | Albatros D.Va, Albatros B.II | Albatros D.Va |
+| Autumn 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
+| Autumn 1917 | Central Powers | Albatros D.Va, Pfalz D.III, Fokker Dr.I, Albatros B.II, Gotha G.V | Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Winter 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
+| Winter 1918 | Central Powers | Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Spring 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
+| Spring 1918 | Central Powers | Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Summer 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
+| Summer 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
 | Autumn 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
 | Autumn 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
 
-In the summer of 1916 the Fokker Eindecker's reign was ending: the DH.2, in France from February, and
-the Nieuports had overtaken it, and the Albatros fighters came only in September. The Caudron G.4 flew
-as a day bomber from late 1915 until that autumn. The Caudron G.3 had left the front for the schools
-by mid-1916, and the first SPAD S.VIIs reached it only at the end of August, a few at a time, so
-neither is kept. The Albatros B.II stands in for the Central Powers' two-seaters, as the armed C-types
-that had replaced it at the front are not yet flown in aces.
+Where aces lacks the aircraft of a quarter, another stands in, and the scenario's file says so. The
+Airco DH.2 is in the summer of 1915 on request, though it reached France in February 1916, and the
+Nieuport 11 in the autumn of 1915 a few weeks early. The Albatros D.Va stands in for the D.I, D.II and
+D.III of the autumn of 1916 to the spring of 1917, the Albatros B.II for the German two-seaters until the
+autumn of 1917, and the Fokker E.III for the E.I and E.II. The Caudron G.3 had left the front for the
+schools by mid-1916, and the first SPAD S.VIIs reached it only at the end of August, a few at a time. In
+the summer and the autumn of 1918 the Caproni Ca.3 is kept because Italian squadriglie bombed from France
+that year, and the Ansaldo SVA.5, which flew on the Italian front, is kept in none.
 
-In the autumn of 1918, the Hundred Days, the D.VII had been at the front since May, the D.VIIF since
-the summer and the D.IV since August, while the D.Va, the Pfalz and the few Dr.Is left flew on,
-outclassed. The O/400 bombed by night from the spring of 1918, and the Gotha G.V bombed the front by
-night once the raids on England ended in May. The Caproni Ca.3 is kept because Italian squadriglie
-bombed from France that year; the Ansaldo SVA.5 is not, as it flew on the Italian front.
+The front moved, as the Somme in 1916, the withdrawal to the Hindenburg Line in 1917 and the German and
+then the Entente's offensives of 1918 carried it past cappy, but cappy's no man's land is painted once,
+and every scenario plays on it. Painting it for each is a future item.
 
 ## Map authoring
 

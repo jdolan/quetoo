@@ -478,12 +478,49 @@ enum { BERTANGLES, CAPPY, AIR_CHUIGNES, AIR_DOMPIERRE, NUM_CAPPY_AERODROMES };
 
 /**
  * @brief cappy's scenarios, and the aircraft that each of its aerodromes keeps in each, by the order of
- * `cappyAerodromes`: the aircraft of each team that flew over the Somme in that season.
+ * `cappyAerodromes`: the aircraft of each team that flew over the Somme in that quarter, in chronological
+ * order from the summer of 1915 to the autumn of 1918.
  */
 static const struct {
   const char *scenario;
   const char *kept[NUM_CAPPY_AERODROMES];
 } cappyScenarios[] = {
+  {
+    .scenario = "summer-1915",
+    .kept = {
+      [BERTANGLES] = "airco-dh2 caudron-g3",
+      [CAPPY] = "fokker-e3 albatros-b2",
+      [AIR_CHUIGNES] = "airco-dh2",
+      [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
+  {
+    .scenario = "autumn-1915",
+    .kept = {
+      [BERTANGLES] = "nieuport-11 caudron-g3 caudron-g4",
+      [CAPPY] = "fokker-e3 albatros-b2",
+      [AIR_CHUIGNES] = "nieuport-11",
+      [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
+  {
+    .scenario = "winter-1916",
+    .kept = {
+      [BERTANGLES] = "nieuport-11 airco-dh2 caudron-g3 caudron-g4",
+      [CAPPY] = "fokker-e3 albatros-b2",
+      [AIR_CHUIGNES] = "nieuport-11 airco-dh2",
+      [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
+  {
+    .scenario = "spring-1916",
+    .kept = {
+      [BERTANGLES] = "nieuport-11 nieuport-17 airco-dh2 caudron-g3 caudron-g4",
+      [CAPPY] = "fokker-e3 albatros-b2",
+      [AIR_CHUIGNES] = "nieuport-11 nieuport-17 airco-dh2",
+      [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
   {
     .scenario = "summer-1916",
     .kept = {
@@ -491,6 +528,78 @@ static const struct {
       [CAPPY] = "fokker-e3 albatros-b2",
       [AIR_CHUIGNES] = "airco-dh2 nieuport-11 nieuport-17",
       [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
+  {
+    .scenario = "autumn-1916",
+    .kept = {
+      [BERTANGLES] = "airco-dh2 nieuport-17 spad-s7 caudron-g4",
+      [CAPPY] = "albatros-d5 albatros-b2",
+      [AIR_CHUIGNES] = "airco-dh2 nieuport-17 spad-s7",
+      [AIR_DOMPIERRE] = "albatros-d5",
+    },
+  },
+  {
+    .scenario = "winter-1917",
+    .kept = {
+      [BERTANGLES] = "nieuport-17 spad-s7 airco-dh2 sopwith-triplane caudron-g4",
+      [CAPPY] = "albatros-d5 albatros-b2",
+      [AIR_CHUIGNES] = "nieuport-17 spad-s7 airco-dh2 sopwith-triplane",
+      [AIR_DOMPIERRE] = "albatros-d5",
+    },
+  },
+  {
+    .scenario = "spring-1917",
+    .kept = {
+      [BERTANGLES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2 caudron-g4",
+      [CAPPY] = "albatros-d5 albatros-b2",
+      [AIR_CHUIGNES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2",
+      [AIR_DOMPIERRE] = "albatros-d5",
+    },
+  },
+  {
+    .scenario = "summer-1917",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14",
+      [CAPPY] = "albatros-d5 albatros-b2",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane",
+      [AIR_DOMPIERRE] = "albatros-d5",
+    },
+  },
+  {
+    .scenario = "autumn-1917",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14",
+      [CAPPY] = "albatros-d5 pfalz-d3 fokker-dr1 albatros-b2 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane",
+      [AIR_DOMPIERRE] = "albatros-d5 pfalz-d3 fokker-dr1",
+    },
+  },
+  {
+    .scenario = "winter-1918",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14",
+      [CAPPY] = "albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
+      [AIR_DOMPIERRE] = "albatros-d5 pfalz-d3 fokker-dr1",
+    },
+  },
+  {
+    .scenario = "spring-1918",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400",
+      [CAPPY] = "albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
+      [AIR_DOMPIERRE] = "albatros-d5 pfalz-d3 fokker-dr1",
+    },
+  },
+  {
+    .scenario = "summer-1918",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400 caproni-ca3",
+      [CAPPY] = "fokker-d7 fokker-d7f albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
+      [AIR_DOMPIERRE] = "fokker-d7 fokker-d7f albatros-d5 pfalz-d3 fokker-dr1",
     },
   },
   {
@@ -551,8 +660,6 @@ static bool Test_SpawnScenario(const char *scenario) {
   Entity_Overlay(defs, string, path);
   Fs_Free(string);
 
-  ck_assert_int_eq(NUM_CAPPY_AERODROMES + 1, defs->count);
-
   gi.EntityValue = Entity_Value;
   gi.Warn = Test_ScenarioWarn;
   gi.SetModel = Test_ScenarioSetModel;
@@ -566,16 +673,21 @@ static bool Test_SpawnScenario(const char *scenario) {
   static GameEntity ents[NUM_CAPPY_AERODROMES];
   memset(ents, 0, sizeof(ents));
 
-  // the aerodromes, after the worldspawn
+  // the aerodromes, after the worldspawn, among the balloons that a scenario may set
   int32_t i = 0;
-  for (const ListNode *node = defs->head->next; node; node = node->next, i++) {
+  for (const ListNode *node = defs->head->next; node; node = node->next) {
     const Entity *def = node->element;
 
-    GameEntity *ent = &ents[i];
+    if (Str_CompareN(Entity_Value(def, "classname")->string, "func_aerodrome", 14)) {
+      continue;
+    }
+
+    ck_assert_int_lt(i, NUM_CAPPY_AERODROMES);
+    GameEntity *ent = &ents[i++];
     ent->def = def;
     ent->classname = Entity_Value(def, "classname")->string;
     ent->model = Entity_Value(def, "model")->nullableString;
-    ent->s.number = i + 1;
+    ent->s.number = i;
 
     scenarioField = Str_CompareN(Entity_Value(def, "targetname")->string, "air_", 4) != 0;
     G_func_aerodrome(ent);
@@ -590,10 +702,10 @@ static bool Test_SpawnScenario(const char *scenario) {
 }
 
 /**
- * @brief Each of cappy's scenarios sets what each of its aerodromes keeps, for its season, with no
+ * @brief Each of cappy's scenarios sets what each of its aerodromes keeps, for its quarter, with no
  * warning: each aircraft one of the aerodrome's team's. Each team's field keeps all that its air
  * start does, and its two-seaters or bombers besides, which take off and climb; its air start keeps
- * armed aircraft only. The scenarios keep no aircraft in common, at any aerodrome. Players and bots
+ * armed aircraft only. Players and bots
  * alike spawn in an aircraft that their aerodrome keeps, whatever their `aircraft` asks for.
  */
 START_TEST(scenario_aircraft_sets)
@@ -675,13 +787,6 @@ START_TEST(scenario_aircraft_sets)
           ck_assert_int_gt(Pm_Aircraft(spawned)->numGuns, 0);
         }
         cl->ai = NULL;
-      }
-    }
-
-    // the two seasons share no aircraft, at any aerodrome
-    for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
-      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-        ck_assert(!(Pm_AircraftKept(cappyScenarios[0].kept[a], i) && Pm_AircraftKept(cappyScenarios[1].kept[a], i)));
       }
     }
   }
