@@ -71,6 +71,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "appearance",
                   "label": {
                     "text": {
                       "text": "Appearance"

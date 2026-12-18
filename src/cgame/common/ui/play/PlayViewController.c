@@ -25,6 +25,7 @@
 
 #include "CreateServerViewController.h"
 #include "JoinServerViewController.h"
+#include "PlayerSetupViewController.h"
 #include "PracticeViewController.h"
 
 #define _Class _PlayViewController
@@ -79,7 +80,7 @@ static void loadView(ViewController *self) {
     release(viewController);
   }
 
-  viewController = $((ViewController *) _alloc(Cg_PlayerViewController()), init);
+  viewController = $((ViewController *) alloc(PlayerSetupViewController), init);
   $(tabViewController, addChildViewController, viewController);
   release(viewController);
 
