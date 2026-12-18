@@ -767,6 +767,14 @@ void Cmd_Init(void) {
   for (int32_t i = 1; i < Com_Argc(); i++) {
     const char *c = Com_Argv(i);
 
+    // the game that +game <name> names is current before these commands run (Com_CommandLineGame),
+    // so it is not changed to again; a bare +game, which asks what the game is, still runs
+    if (!Str_Compare(c, "+game") && i + 1 < Com_Argc() && *Com_Argv(i + 1) != '+' &&
+        !Str_Compare(Com_Argv(i + 1), Com_CommandLineGame())) {
+      i++;
+      continue;
+    }
+
     // if we encounter a non-set command, consume until the next + or EOL
     if (*c == '+' && Str_CompareN(c, "+set", 4)) {
       Cbuf_AddText(c + 1);

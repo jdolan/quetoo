@@ -246,6 +246,48 @@ static void S_EndLoading_Collect(const HashTable *table, ident k, ident v, ident
 }
 
 /**
+ * @brief `S_FreeMediaOfType` context.
+ */
+typedef struct {
+  SoundMediaType type;
+  Vector *media;
+} SoundFreeMediaOfType;
+
+/**
+ * @brief Collects the media of a type into a Vector for deferred removal.
+ */
+static void S_FreeMediaOfType_Collect(const HashTable *table, ident k, ident v, ident data) {
+  (void) table; (void) k;
+  SoundMedia *media = (SoundMedia *) v;
+  SoundFreeMediaOfType *ctx = data;
+  if (media->type == ctx->type) {
+    $(ctx->media, add, &media);
+  }
+}
+
+/**
+ * @brief Frees every media of the type now, whatever its seed, and even if it is retained.
+ */
+void S_FreeMediaOfType(SoundMediaType type) {
+
+  SoundFreeMediaOfType ctx = {
+    .type = type,
+    .media = $(alloc(Vector), initWithSize, sizeof(SoundMedia *))
+  };
+
+  $(module.media, enumerate, S_FreeMediaOfType_Collect, &ctx);
+
+  for (size_t i = 0; i < ctx.media->count; i++) {
+    SoundMedia *media = VectorValue(ctx.media, SoundMedia *, i);
+    $(module.media, remove, media->name);
+    S_FreeMedia_(NULL, media, true);
+    Mem_Free(media);
+  }
+
+  release(ctx.media);
+}
+
+/**
  * @brief Frees any media that has a stale seed and is not explicitly retained.
  */
 void S_EndLoading(void) {

@@ -124,6 +124,39 @@ void S_ClearPlaylist(void) {
 }
 
 /**
+ * @brief Closes the music: stops it, and frees every track that is loaded, each of which holds its
+ * file open to stream from it, so that none keeps its game's directory mounted while the game
+ * changes. The menu music is loaded again when it is next played.
+ */
+void S_CloseMusic(void) {
+
+  SDL_LockMutex(module.mutex);
+
+  S_StopMusic();
+
+  module.playlist = release(module.playlist);
+  module.defaultMusic = NULL;
+
+  S_FreeMediaOfType(S_MEDIA_MUSIC);
+
+  SDL_UnlockMutex(module.mutex);
+}
+
+static SoundMusic *S_LoadMusic_(const char *name);
+
+/**
+ * @return The menu music, loaded again if the music was closed.
+ */
+static SoundMusic *S_DefaultMusic(void) {
+
+  if (!module.defaultMusic && module.source) {
+    module.defaultMusic = S_LoadMusic_(*menuMusic ? menuMusic : DEFAULT_MENU_MUSIC);
+  }
+
+  return module.defaultMusic;
+}
+
+/**
  * @brief Returns the currently playing music track, or `NULL` if none.
  */
 SoundMusic *S_CurrentMusic(void) {
@@ -364,7 +397,7 @@ static SoundMusic *S_PrevMusic(void) {
     return (SoundMusic *) module.playlist->tail->element;
   }
 
-  return module.defaultMusic;
+  return S_DefaultMusic();
 }
 
 /**
@@ -386,7 +419,7 @@ static SoundMusic *S_NextMusic(void) {
     return (SoundMusic *) module.playlist->head->element;
   }
 
-  return module.defaultMusic;
+  return S_DefaultMusic();
 }
 
 /**

@@ -28,6 +28,7 @@ SoundMusic *S_CurrentMusic(void);
 bool S_PlaylistContains(const SoundMusic *music);
 void S_StopMusic(void);
 void S_ClearPlaylist(void);
+void S_CloseMusic(void);
 void S_SetMenuMusic(const char *name);
 void S_NextTrack_f(void);
 void S_PrevTrack_f(void);

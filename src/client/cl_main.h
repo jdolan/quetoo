@@ -37,6 +37,7 @@ extern Cvar *password;
 extern Cvar *qport;
 
 void Cl_Connect(const NetAddr *addr);
+void Cl_CloseMusic(void);
 void Cl_Disconnect(void);
 void Cl_Drop(const char *text);
 

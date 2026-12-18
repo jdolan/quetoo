@@ -129,6 +129,12 @@ static struct {
   bool installedData;
 
   /**
+   * @brief True once the installer has written or removed a data file, which the search path has
+   * to mount again.
+   */
+  bool changedData;
+
+  /**
    * @brief The answer to the question the current state is asking.
    * @details Zero until answered, then 1 to accept or -1 to decline. Cleared
    * once a state consumes it, so that the next question starts unanswered.
@@ -577,6 +583,7 @@ static void Installer_PruneStaleEntry(const HashTable *table, ident key, ident v
       return;
     }
     if (SDL_RemovePath(fullPath)) {
+      module.changedData = true;
       Com_Debug(DEBUG_COMMON, "Pruned stale file: %s\n", entry->path);
     } else {
       Com_Warn("Failed to remove stale file: %s\n", fullPath);
@@ -951,6 +958,7 @@ static int Installer_Thread(void *unused) {
 
         if (module.game == 0 && !module.installedData && !Installer_HasManifest()) {
           module.installedData = true;
+          module.changedData = true;
           if (!Installer_InstallData()) {
             Com_Warn("Falling back to a file by file sync\n");
           }
@@ -1009,6 +1017,7 @@ static int Installer_Thread(void *unused) {
           if (filesTotal == 0) {
             in->state = INSTALLER_COMMITTING_DATA;
           } else {
+            module.changedData = true;
             in->state = INSTALLER_DOWNLOADING_DATA;
             in->filesTotal = filesTotal;
             in->kbytesTotal = kbytesTotal;
@@ -1409,6 +1418,13 @@ void Installer_Consent(bool accept) {
 
 bool Installer_ShouldRelaunch(void) {
   return module.relaunch;
+}
+
+/**
+ * @return True if the installer wrote or removed any data file.
+ */
+bool Installer_ChangedData(void) {
+  return module.changedData;
 }
 
 void Installer_ApplyPending(void) {

@@ -297,6 +297,14 @@ void Cl_SendDisconnect(void) {
 }
 
 /**
+ * @brief Closes the music, which streams from its files, so that it holds none of the current
+ * game's directories open while the game changes.
+ */
+void Cl_CloseMusic(void) {
+  S_CloseMusic();
+}
+
+/**
  * @brief Sends a disconnect message to the current server, stops any pending
  * demo recording, and updates `cls.state` so that we drop to console.
  */

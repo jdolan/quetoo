@@ -109,6 +109,7 @@ void Installer_Consent(bool accept);
  * that a restart never lands the player back in the version they just left.
  */
 bool Installer_ShouldRelaunch(void);
+bool Installer_ChangedData(void);
 
 void Installer_ApplyPending(void);
 

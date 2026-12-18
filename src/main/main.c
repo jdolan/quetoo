@@ -285,6 +285,9 @@ static void Main_Game_f(void) {
 
   if (Com_WasInit(QUETOO_CLIENT)) {
     Cl_Disconnect();
+
+    // the music streams from its files, which would keep the outgoing game's directories mounted
+    Cl_CloseMusic();
   }
 
   if (!Com_SetGame(game, cgame)) {
@@ -444,8 +447,8 @@ static void Main_Init(void) {
   Fs_Init(FS_AUTO_LOAD_ARCHIVES);
 
   // the game must be current before Cl_Init, which loads the client game, and the deferred
-  // command buffer that carries +commands does not run until after it. The game command is
-  // idempotent, so when +game runs from there it finds this game already current
+  // command buffer that carries +commands does not run until after it, so it leaves out the
+  // +game <name> that makes it current here
   const char *game = Com_CommandLineGame();
 
   if (!Com_SetGame(game, Sys_LibraryDir(game, "cgame"))) {
@@ -482,9 +485,13 @@ static void Main_Init(void) {
     Com_Shutdown("Restarting to apply the update\n");
   }
 
-  // mount the data the installer just wrote; Com_SetGame would return at once, as the game is
-  // unchanged
-  Fs_SetGame(Com_Game(), Com_Cgame());
+  // mount the data the installer wrote, if it changed any: Com_SetGame would return at once, as the
+  // game is unchanged. The music streams from its files, and is closed first, so as not to hold the
+  // game's directories open
+  if (Installer_ChangedData()) {
+    Cl_CloseMusic();
+    Fs_SetGame(Com_Game(), Com_Cgame());
+  }
 
   // after Cl_Init has executed the default binds and the product's config, so that
   // autoexec.cfg has the last word, and a dedicated server reaches it too
