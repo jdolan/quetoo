@@ -467,6 +467,24 @@ static Box3 Cg_ClientBounds_Aces(const RenderModel *model) {
   return model->bounds;
 }
 
+/**
+ * @brief Aces plays none of Quetoo's weapon, ambient or effect sounds.
+ */
+static void Cg_LoadSounds_Aces(void) {
+}
+
+/**
+ * @brief Aces draws none of Quetoo's weapon or effect sprites or beams.
+ */
+static void Cg_LoadSprites_Aces(RenderAtlas *atlas) {
+}
+
+/**
+ * @brief Aces leaves none of Quetoo's bullet burns or slug marks.
+ */
+static void Cg_LoadDecals_Aces(RenderAtlas *atlas) {
+}
+
 static void Cg_MediaDidLoad_Aces(void) {
 
   previous.MediaDidLoad();
@@ -674,6 +692,9 @@ void Cg_Module_Init(void) {
     Cg_InstallView();
 
     Cg_ClientBounds = Cg_ClientBounds_Aces;
+    Cg_LoadSounds = Cg_LoadSounds_Aces;
+    Cg_LoadSprites = Cg_LoadSprites_Aces;
+    Cg_LoadDecals = Cg_LoadDecals_Aces;
 
     previous.MediaDidLoad = Cg_MediaDidLoad;
     Cg_MediaDidLoad = Cg_MediaDidLoad_Aces;

@@ -348,6 +348,33 @@ typedef Box3 (*CGameClientBoundsHook)(const RenderModel *model);
 
 extern CGameClientBoundsHook Cg_ClientBounds;
 
+/**
+ * @brief Loads the sounds the default module plays: Quetoo's weapons, ambients and the like, into
+ * `cgameMedia`. The sounds every module plays are loaded around it.
+ * @details A module with none of them replaces it, and loads its own.
+ */
+typedef void (*CGameLoadSoundsHook)(void);
+
+extern CGameLoadSoundsHook Cg_LoadSounds;
+
+/**
+ * @brief Loads the images the default module draws as sprites and beams, into `cgameMedia`.
+ * @param atlas The sprite atlas, which is compiled once the hook returns.
+ * @details As `Cg_LoadSounds`.
+ */
+typedef void (*CGameLoadSpritesHook)(RenderAtlas *atlas);
+
+extern CGameLoadSpritesHook Cg_LoadSprites;
+
+/**
+ * @brief Loads the images the default module draws as decals, into `cgameMedia`.
+ * @param atlas The decal atlas, which is compiled once the hook returns.
+ * @details As `Cg_LoadSounds`.
+ */
+typedef void (*CGameLoadDecalsHook)(RenderAtlas *atlas);
+
+extern CGameLoadDecalsHook Cg_LoadDecals;
+
 typedef struct MainViewController MainViewController;
 
 /**
