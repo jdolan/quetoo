@@ -268,6 +268,7 @@ void R_UpdateUniforms(const RenderView *view) {
 
     const bool fog = distanceFog || edgeFog || horizonFog;
     out->fogColor = Vec3_ToVec4(view->fogColor, fog ? Clampf01(r_fog->value) : 0.f);
+    out->fogOpacity = view->fogOpacity > 0.f ? Minf(view->fogOpacity, 1.f) : 1.f;
 
     // without distance fog, push its ramp beyond anything that can be seen
     out->fogParams = MakeVec4(distanceFog ? fogNear : MAX_WORLD_DIST * 2.f,

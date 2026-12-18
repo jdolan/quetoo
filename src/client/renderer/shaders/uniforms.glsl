@@ -297,6 +297,13 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
    * @brief The color of the glow about the sun (xyz), zero for none.
    */
   vec4 sunGlow;
+
+  /**
+   * @brief The share of what lies at and beyond the fog's far distance that the distance fog hides,
+   * from 0 to 1: all of it, but at the edge of a cloud, where what is seen beyond the vapor about
+   * the eye, the land as the sky, is veiled alike, and only as much as the vapor is thick.
+   */
+  float fogOpacity;
 };
 
 /**
@@ -375,15 +382,16 @@ float horizonFactor(in vec3 position) {
 
 /**
  * @return How much of the distance fog lies between the eye and a point at the distance, from 0
- * to 1.
+ * to 1: no more than its opacity, however far.
  */
 float fogFactor(in float dist) {
-  return fogColor.a * smoothstep(fogParams.x, max(fogParams.y, fogParams.x + 1.0), dist);
+  return fogColor.a * fogOpacity * smoothstep(fogParams.x, max(fogParams.y, fogParams.x + 1.0), dist);
 }
 
 /**
- * @return How much the distance fog hazes the sky in the direction: all of it at and below the
- * horizon, and none above the haze's elevation. Without distance fog, there is no haze.
+ * @return How much the distance fog hazes the sky in the direction: as much as it hides the distance
+ * at and below the horizon, and none above the haze's elevation. Without distance fog, there is no
+ * haze.
  */
 float hazeFactor(in vec3 dir) {
 
@@ -391,7 +399,7 @@ float hazeFactor(in vec3 dir) {
     return 0.0;
   }
 
-  return fogColor.a * (1.0 - smoothstep(0.0, fogParams.z, normalize(dir).z));
+  return fogColor.a * fogOpacity * (1.0 - smoothstep(0.0, fogParams.z, normalize(dir).z));
 }
 
 /**

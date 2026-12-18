@@ -30,9 +30,9 @@
  * season that the level loads in dresses it.
  *
  * The clouds are the field that the server's clouds build, the same as the game's: each a cluster of
- * puffs, drawn as soft sprites of several kinds that cover what is behind them, lit by the sun on top
- * and shaded beneath, and sorted from the farthest. A pilot in one sees nothing but its white, and is
- * hidden.
+ * puffs, drawn as soft, partly transparent sprites of several kinds that cover what is behind them,
+ * lit by the sun on top and shaded beneath, and sorted from the farthest. A pilot in one sees a gray
+ * mist, a hundred-odd metres into it, and is hidden; at its edge, a thinning veil over all beyond.
  */
 
 /**
@@ -64,21 +64,25 @@ static const Vec3 cloudSkyLight = { { .6f, .63f, .7f } };
 #define CG_CLOUD_PUFF_SIZE 2.6f
 
 /**
- * @brief The opacity of a puff's sprite, at its densest.
+ * @brief The opacity of a puff's sprite, at its densest: a puff is partly transparent, and a cloud is
+ * opaque only where several lie one behind another, as through its heart.
  */
-#define CG_CLOUD_PUFF_OPACITY 1.f
+#define CG_CLOUD_PUFF_OPACITY .8f
 
 /**
- * @brief The fog, in metres, that the eye sees through within a cloud.
+ * @brief The distance, in metres, at which the fog within a cloud hides everything: within a cumulus,
+ * one sees some tens of metres clearly, and a hundred dimly.
  */
-#define CG_CLOUD_WHITEOUT 30.f
+#define CG_CLOUD_WHITEOUT 150.f
 
 /**
- * @brief The multiple of a puff's radius to which the whiteout reaches about it, and within which its
- * sprite fades out, for the whiteout to take it: close to a puff, its sprite would fill the view, and
- * many of them, one over another, would cost a frame to draw.
+ * @brief The multiple of a puff's radius to which its vapor veils the view about it, and within which
+ * its sprite fades out, for the veil to take it: close to a puff, its sprite would fill the view, and
+ * many of them, one over another, would cost a frame to draw. The veil thickens from nothing at this
+ * reach to all of it at three fifths of it, the sprite thinning as it does, so that the eye passes
+ * into and out of a cloud through a soft edge.
  */
-#define CG_CLOUD_REACH 1.35f
+#define CG_CLOUD_REACH 1.6f
 
 /**
  * @brief The clouds' field, which `CS_CLOUDS` builds over the world, the same as the game's.
@@ -203,27 +207,78 @@ static Vec3 Cg_CloudLight(float height, float facing, const Vec3 sky, const Vec3
 }
 
 /**
- * @brief Whites out the view within a cloud: a fog of its lit vapor, through which only some tens
- * of metres are seen, and which hides the sky; and lightly at its edge, as the eye enters it.
+ * @return The cloud about the point, whose vapor may reach it: the one whose heart it is nearest, of
+ * those whose bounds, widened by their vapor's reach, hold it; or `NULL` if none does.
+ */
+static const WeatherCloud *Cg_CloudAbout(const Vec3 point) {
+
+  const WeatherCloud *about = NULL;
+  float nearest = FLT_MAX;
+
+  const WeatherCloud *cloud = cloudField.cloud;
+  for (int32_t i = 0; i < cloudField.numClouds; i++, cloud++) {
+
+    const Box3 bounds = Box3_Expand(cloud->bounds, (CG_CLOUD_REACH - 1.f) * cloud->radius);
+    if (!Box3_ContainsPoint(bounds, point)) {
+      continue;
+    }
+
+    const float distance = Vec3_DistanceSquared(Box3_Center(cloud->bounds), point);
+    if (distance < nearest) {
+      nearest = distance;
+      about = cloud;
+    }
+  }
+
+  return about;
+}
+
+/**
+ * @brief Veils the view within a cloud, and at its edge, in the light of its vapor: gray, lit by the
+ * sun above it and the sky beneath it as the cloud is at the eye's height in it, and dimmer for the
+ * vapor between. Deep within, a hundred-odd metres are seen, and nothing of the sky; at the edge,
+ * all that is seen beyond the vapor about the eye, the land as the sky, is veiled alike, as much as
+ * the vapor is thick, so that the eye comes out of a cloud through a thinning mist.
  */
 static void Cg_UpdateCloudFog(void) {
 
-  module.cloudDensity = Weather_CloudDensity(&cloudField, cgi.view->origin, CG_CLOUD_REACH);
+  const Vec3 eye = cgi.view->origin;
+
+  module.cloudDensity = Weather_CloudDensity(&cloudField, eye, CG_CLOUD_REACH);
   if (module.cloudDensity <= 0.f) {
     return;
   }
 
   const float density = module.cloudDensity;
 
-  // the distance closes geometrically, so that it narrows evenly as the eye goes in
-  const float outside = cgi.view->fogFar > cgi.view->fogNear ? cgi.view->fogFar : WEATHER_CLEAR_VISIBILITY;
-  cgi.view->fogFar = expf(Mixf(logf(outside), logf(CG_CLOUD_WHITEOUT), density));
-  cgi.view->fogNear = Mixf(Minf(cgi.view->fogNear, cgi.view->fogFar * .5f), 0.f, density);
+  const WeatherCloud *cloud = Cg_CloudAbout(eye);
+  const float height = cloud ? Clampf01((eye.z - module.clouds.base) / Maxf(cloud->height, 1.f)) : .5f;
 
-  // its vapor is lit as the cloud's middle is
-  const Vec3 vapor = Vec3_Scale(cgi.view->skyTint, .82f * (1.f - .35f * Cg_Overcast()));
-  cgi.view->fogColor = Vec3_Mix(cgi.view->fogColor, vapor, density);
-  cgi.view->fogHaze = Maxf(cgi.view->fogHaze, 90.f * density);
+  Vec3 sky, sun;
+  Cg_CloudLights(&sky, &sun);
+
+  // lit all round, as the cloud's vapor about it is at that height, and grayer for the light having
+  // scattered through it, which mixes the sky's blue and the sun's gold
+  Vec3 vapor = Vec3_Scale(Cg_CloudLight(height, .5f, sky, sun), .85f);
+  vapor = Vec3_Mix(Vec3_Scale(Vec3_One(), (vapor.x + vapor.y + vapor.z) / 3.f), vapor, .5f);
+
+  if (cgi.view->fogFar > cgi.view->fogNear) {
+
+    // a fog without, of rain or of haze, hides the distance already: the cloud's closes it in on the
+    // eye geometrically as it goes in, so that it narrows evenly, and hazes the sky as it does
+    cgi.view->fogFar = expf(Mixf(logf(cgi.view->fogFar), logf(CG_CLOUD_WHITEOUT), density));
+    cgi.view->fogNear = Mixf(Minf(cgi.view->fogNear, cgi.view->fogFar * .5f), 0.f, density);
+    cgi.view->fogColor = Vec3_Mix(cgi.view->fogColor, vapor, density);
+    cgi.view->fogHaze = Maxf(cgi.view->fogHaze, 90.f * density);
+  } else {
+
+    // in clear air, the vapor about the eye veils what is beyond it, near and far, as it veils the
+    // sky: were the far land hidden while the sky showed through, it would stand out against the sky
+    cgi.view->fogNear = 0.f;
+    cgi.view->fogFar = CG_CLOUD_WHITEOUT;
+    cgi.view->fogOpacity = density;
+    cgi.view->fogColor = vapor;
+  }
 
   cgi.view->skyFog = Maxf(cgi.view->skyFog, density);
 }
@@ -253,8 +308,9 @@ static float Cg_SunVisibility(void) {
 
   float visibility = Clampf01((sun->elevation + 1.f) / 2.f);
 
-  // the clouds dim it, as far as their vapor is thick between
-  visibility *= expf(-Weather_CloudDepth(&cloudField, eye, Vec3_Fmaf(eye, 16000.f, sun->direction)) / 15.f);
+  // the clouds dim it, as far as their vapor is thick between, to a twentieth where it hides the land
+  const float depth = Weather_CloudDepth(&cloudField, eye, Vec3_Fmaf(eye, 16000.f, sun->direction));
+  visibility *= expf(-3.f * depth / WEATHER_CLOUD_OPAQUE);
   if (visibility <= .001f) {
     return 0.f;
   }
@@ -369,8 +425,9 @@ static float Cg_CloudHorizon(void) {
 
   const float fogNear = module.fogNear->value < 0.f ? cgi.view->fogNear : module.fogNear->value;
   const float fogFar = module.fogFar->value < 0.f ? cgi.view->fogFar : module.fogFar->value;
+  const bool opaque = cgi.view->fogOpacity <= 0.f || cgi.view->fogOpacity >= 1.f;
 
-  if (cgi.view->fogFar > cgi.view->fogNear && fogFar > fogNear) {
+  if (cgi.view->fogFar > cgi.view->fogNear && fogFar > fogNear && opaque) {
     horizon = Minf(horizon, fogFar);
   }
 
@@ -382,7 +439,7 @@ static float Cg_CloudHorizon(void) {
  * facing the eye, upright to the world, leaning a little of its own, and of one of the variants. A
  * cloud beyond the horizon or the fog, or outside the cone of the view, is left out: each cloud's
  * bounding sphere holds its puffs' sprites, which reach nine tenths of it at most. A puff the eye
- * comes close to fades, for the whiteout to take it.
+ * comes close to fades, for the veil of its vapor to take it.
  * @remarks Drawing every cloud, as every frame of the turning view must, costs as much again on the
  * CPU in a sky full of them, for sprites that the GPU then clips away: under a full deck, 8,200
  * sprites to the 2,800 in the view.
@@ -431,7 +488,7 @@ static void Cg_AddClouds(void) {
       const Vec3 toEye = Vec3_NormalizeLength(Vec3_Subtract(eye, puff->xyz), &d);
 
       // close to a puff, its sprite would fill the view, and within it be a flat card about the eye:
-      // the whiteout is the puff there; and beyond the horizon, or the fog, it is lost
+      // its vapor's veil is the puff there; and beyond the horizon, or the fog, it is lost
       const float fade = Clampf01((d - .9f * puff->w) / ((CG_CLOUD_REACH - .9f) * puff->w));
       if (fade <= 0.f || d - puff->w > horizon) {
         continue;

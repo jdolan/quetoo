@@ -202,6 +202,7 @@ static bool R_AddSubview(RenderView *view, RenderSubview *subview, const Vec3 or
   pooled->fogColor = view->fogColor;
   pooled->fogNear = view->fogNear;
   pooled->fogFar = view->fogFar;
+  pooled->fogOpacity = view->fogOpacity;
   pooled->fogHaze = view->fogHaze;
   pooled->fogEdge = view->fogEdge;
   pooled->fogHorizon = view->fogHorizon;

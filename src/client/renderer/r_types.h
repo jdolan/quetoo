@@ -2512,6 +2512,14 @@ typedef struct RenderView {
   float fogNear, fogFar;
 
   /**
+   * @brief The share of what lies at and beyond the far distance that the fog hides, from 0 to 1,
+   * or 0, as a view that does not set it has, for all of it. At the edge of a cloud, the vapor about
+   * the eye veils all that is seen beyond it alike, the land as the sky, and only as much as it is
+   * thick.
+   */
+  float fogOpacity;
+
+  /**
    * @brief The elevation, in degrees, to which the fog hazes the sky above the horizon, so that the
    * fogged distance meets the sky in the fog's color.
    */

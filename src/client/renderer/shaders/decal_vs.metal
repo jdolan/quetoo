@@ -59,6 +59,7 @@ struct uniformsBlock
     float4 sunDirection;
     float4 sunColor;
     float4 sunGlow;
+    float fogOpacity;
 };
 
 struct DecalInstance
@@ -113,7 +114,7 @@ struct main0_in
 static inline __attribute__((always_inline))
 float fogFactor(thread const float& dist, constant uniformsBlock& _45)
 {
-    return _45.fogColor.w * smoothstep(_45.fogParams.x, fast::max(_45.fogParams.y, _45.fogParams.x + 1.0), dist);
+    return (_45.fogColor.w * _45.fogOpacity) * smoothstep(_45.fogParams.x, fast::max(_45.fogParams.y, _45.fogParams.x + 1.0), dist);
 }
 
 static inline __attribute__((always_inline))
@@ -165,33 +166,33 @@ float horizonFactor(thread const float3& position, constant uniformsBlock& _45)
     return _45.fogColor.w * fast::max(distanceFactor(param, param_1, _45), edgeFactor(param_2, param_3, _45));
 }
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _45 [[buffer(0)]], constant localsBlock& _276 [[buffer(1)]], const device decalInstancesBlock& _224 [[buffer(2)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _45 [[buffer(0)]], constant localsBlock& _280 [[buffer(1)]], const device decalInstancesBlock& _228 [[buffer(2)]])
 {
     main0_out out = {};
-    uint _229 = in.inInstance & 16777215u;
+    uint _233 = in.inInstance & 16777215u;
     DecalInstance instance;
-    instance.origin = _224.decalInstances[_229].origin;
-    instance.normal = _224.decalInstances[_229].normal;
-    instance.tangent = _224.decalInstances[_229].tangent;
-    instance.bitangent = _224.decalInstances[_229].bitangent;
-    instance.texcoords = _224.decalInstances[_229].texcoords;
-    instance.color = _224.decalInstances[_229].color;
-    instance.params = _224.decalInstances[_229].params;
+    instance.origin = _228.decalInstances[_233].origin;
+    instance.normal = _228.decalInstances[_233].normal;
+    instance.tangent = _228.decalInstances[_233].tangent;
+    instance.bitangent = _228.decalInstances[_233].bitangent;
+    instance.texcoords = _228.decalInstances[_233].texcoords;
+    instance.color = _228.decalInstances[_233].color;
+    instance.params = _228.decalInstances[_233].params;
     uint age = uint(_45.ticks) - instance.params.x;
     uint lifetime = instance.params.y;
     float4 position = float4(in.inPosition, 1.0);
-    out.outModelPosition = float3((_276.model * position).xyz);
-    out.outModelNormal = fast::normalize(float3((_276.model * float4(instance.normal.xyz, 0.0)).xyz));
+    out.outModelPosition = float3((_280.model * position).xyz);
+    out.outModelNormal = fast::normalize(float3((_280.model * float4(instance.normal.xyz, 0.0)).xyz));
     float3 delta = in.inPosition - instance.origin.xyz;
     float2 st = ((float2(dot(delta, instance.tangent.xyz), dot(delta, instance.bitangent.xyz)) / float2(instance.origin.w)) * 0.5) + float2(0.5);
     out.outTexcoord = mix(instance.texcoords.xy, instance.texcoords.zw, st);
     out.outColor = instance.color;
     out.outColor.w *= (1.0 - fast::clamp(float(age) / float(lifetime), 0.0, 1.0));
-    float4x4 _360 = _45.projection3D * _45.view;
-    float4x4 _363 = _360 * _276.model;
-    float4 _365 = _363 * position;
-    out.gl_Position = _365;
-    float param = length(((_45.view * _276.model) * position).xyz);
+    float4x4 _364 = _45.projection3D * _45.view;
+    float4x4 _367 = _364 * _280.model;
+    float4 _369 = _367 * position;
+    out.gl_Position = _369;
+    float param = length(((_45.view * _280.model) * position).xyz);
     out.outFog = fogFactor(param, _45);
     float3 param_1 = out.outModelPosition;
     out.outHorizon = horizonFactor(param_1, _45);

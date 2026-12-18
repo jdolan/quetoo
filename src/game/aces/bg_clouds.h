@@ -72,10 +72,12 @@ typedef struct {
 #define WEATHER_MAX_PUFFS 8192
 
 /**
- * @brief The distance, in metres, through cloud beyond which nothing is seen: within a cumulus, one
- * sees some tens of metres.
+ * @brief The distance, in metres, through the cores of the clouds' puffs beyond which nothing is
+ * seen: within a cumulus, one sees some tens of metres clearly, and a hundred dimly, as the client
+ * draws it, its fog hiding nine tenths at this depth; and from without, a line this deep in a puff's
+ * core passes near its heart, where its sprite is all but opaque.
  */
-#define WEATHER_CLOUD_OPAQUE 40.f
+#define WEATHER_CLOUD_OPAQUE 120.f
 
 /**
  * @brief A cloud: a cluster of puffs, each a sphere of vapor, about its centre, its base flat on the

@@ -259,10 +259,11 @@ players do. It is set as the wind is, and `default` defers to the level.
 
 A level may have banks of cumulus, their flat bases at one altitude and their tops heaped up to
 another, over a share of it. Every pilot sees the same clouds, which the server and each client build
-alike from four numbers. A pilot may fly into one and hide in it: inside, the view is white, and no one
-outside sees in, players and bots alike; its name is not shown, and a bot does not find it. A cloud
-before the sun shades its glare. With clouds, the rain, the snow and the ash fall from their bases,
-and above them the sky is clear. They are set as the wind is, and `default` defers to the level.
+alike from four numbers. A pilot may fly into one and hide in it: inside, the view is a gray mist in
+which a hundred-odd metres are seen, and no one sees more than 120 m of cloud through, players and
+bots alike; its name is not shown, and a bot does not find it. A cloud before the sun shades its
+glare. With clouds, the rain, the snow and the ash fall from their bases, and above them the sky is
+clear. They are set as the wind is, and `default` defers to the level.
 
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|

@@ -374,6 +374,13 @@ typedef struct {
      * @brief The color of the glow about the sun (xyz), zero for none.
      */
     Vec4 sunGlow;
+
+    /**
+     * @brief The share of what lies at and beyond the fog's far distance that the distance fog
+     * hides, from 0 to 1, and the padding that rounds the block to its vectors.
+     */
+    float fogOpacity;
+    float padding[3];
   } block;
 
 } RenderUniforms;

@@ -254,7 +254,7 @@ START_TEST(check_R_QualityBudgets) {
     ck_assert_int_eq((int32_t) (scales[i] * 16), 4 << (R_QualityLevel(&quality) - 1));
   }
 
-  ck_assert_int_eq(1728, sizeof(renderUniforms.block));
+  ck_assert_int_eq(1744, sizeof(renderUniforms.block));
   ck_assert_int_eq(432, offsetof(struct RenderUniformBlock, shadowSamples));
   ck_assert_int_eq(436, offsetof(struct RenderUniformBlock, parallaxShadow));
   ck_assert_int_eq(440, offsetof(struct RenderUniformBlock, parallaxSamples));
@@ -271,6 +271,7 @@ START_TEST(check_R_QualityBudgets) {
   ck_assert_int_eq(1680, offsetof(struct RenderUniformBlock, sunDirection));
   ck_assert_int_eq(1696, offsetof(struct RenderUniformBlock, sunColor));
   ck_assert_int_eq(1712, offsetof(struct RenderUniformBlock, sunGlow));
+  ck_assert_int_eq(1728, offsetof(struct RenderUniformBlock, fogOpacity));
 } END_TEST
 
 /**
@@ -389,6 +390,17 @@ START_TEST(check_R_HorizonUniforms) {
   R_UpdateUniforms(&view);
   ck_assert_float_eq(8192.f, renderUniforms.block.fogHorizon.y);
   ck_assert_float_eq(.5f, renderUniforms.block.fogColor.w);
+
+  // the distance fog hides all beyond its far distance, unless the view says how much, as at the
+  // edge of a cloud, which the horizon is not
+  ck_assert_float_eq(1.f, renderUniforms.block.fogOpacity);
+  view.fogOpacity = .4f;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(.4f, renderUniforms.block.fogOpacity);
+  ck_assert_float_eq(.5f, renderUniforms.block.fogColor.w);
+  view.fogOpacity = 2.f;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(1.f, renderUniforms.block.fogOpacity);
 
   Test_RestoreUniforms();
 } END_TEST
