@@ -86,6 +86,7 @@ static void Cg_AddEmoji(const char *path, void *data) {
   }
 }
 
+#if !defined(G_ACES)
 /**
  * @brief `FsEnumerator` registering one image with the Theme's icon atlas under its resource
  * name, e.g. `pics/game_ctf`, for Views that fetch app art by `Theme::icon`.
@@ -103,6 +104,7 @@ static void Cg_AddIcon(const char *path, void *data) {
     Cg_Warn("Failed to load %s\n", path);
   }
 }
+#endif
 
 /**
  * @brief Registers a TTF from the game filesystem with MVC under the given family, so that
@@ -171,7 +173,9 @@ void Cg_InitUi(void) {
   // once per emoji; one compile covers them all
   ImageAtlas *icons = $(theme, icons);
   cgi.EnumerateFiles("pics/emoji/*", Cg_AddEmoji, icons);
+#if !defined(G_ACES) // the badges are Quetoo's games', and aces is none of them
   cgi.EnumerateFiles("pics/game_*", Cg_AddIcon, icons);
+#endif
 
   if (!$(icons, compile)) {
     Cg_Warn("Failed to compile the icon atlas\n");

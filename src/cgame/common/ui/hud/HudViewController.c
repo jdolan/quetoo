@@ -452,6 +452,7 @@ static void updateEditorViews(View *view, ident data) {
  */
 static void warm(HudViewController *self) {
 
+#if !defined(G_ACES) // aces shows no item or health icon, and warms none
   for (GameItemTag t = ITEM_NONE + 1; t < ITEM_TOTAL; t++) {
     if (gameItemDefs[t].icon) {
       $(self, image, gameItemDefs[t].icon);
@@ -465,6 +466,7 @@ static void warm(HudViewController *self) {
   for (size_t i = 0; i < lengthof(pics); i++) {
     $(self, image, pics[i]);
   }
+#endif
 
   Theme *theme = cgi.Theme();
   if (theme && self->atlasDirty) {

@@ -86,6 +86,7 @@ static size_t Cg_SplitClientInfo(char *str, char **info, size_t len) {
   }
 }
 
+#if !defined(G_ACES)
 /**
  * @brief Resolves a single skin line, matching the surface name against
  * all three mesh models and storing the material in the appropriate skins array.
@@ -196,6 +197,7 @@ static bool Cg_LoadClientSkins(CGameClientInfo *ci, const char *skin) {
 
   return true;
 }
+#endif
 
 /**
  * @brief Resolves a single line of a model's skin, `material,replacement`, into the skin's next
@@ -300,6 +302,7 @@ void Cg_ApplyModelSkin(const CGameModelSkin *skin, RenderEntity *e) {
   }
 }
 
+#if !defined(G_ACES)
 /**
  * @brief Ensures that models and skins were resolved for the specified client info.
  */
@@ -388,6 +391,7 @@ static bool Cg_LoadClientModel(CGameClientInfo *ci, const char *model, const cha
 
   return true;
 }
+#endif
 
 /**
  * @brief Resolves the player name, model and skins for the specified user info string.
@@ -395,7 +399,9 @@ static bool Cg_LoadClientModel(CGameClientInfo *ci, const char *model, const cha
  */
 void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
   const char *t;
+#if !defined(G_ACES)
   char *v = NULL;
+#endif
   int32_t i;
 
   Cg_Debug("%s\n", s);
@@ -440,6 +446,9 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
     // copy in the name
     Str_Copy(ci->name, info[1], sizeof(ci->name));
 
+#if !defined(G_ACES)
+    // aces draws a pilot from the aircraft's own model, and loads no player model at all
+
     // check for valid skin
     if ((v = Str_FindChar(info[2], '/'))) { // it's well-formed
       *v = '\0';
@@ -453,6 +462,7 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
         }
       }
     }
+#endif
 
     if (!Color_Parse(info[3], &ci->shirt)) {
       ci->shirt.a = 0;
@@ -489,6 +499,7 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
       }
     }
 
+#if !defined(G_ACES)
     // ensure we were able to load everything; a skin with no '/' never reached
     // Cg_LoadClientModel at all
     const bool models = v && IS_MESH_MODEL(ci->head) && IS_MESH_MODEL(ci->torso) && IS_MESH_MODEL(ci->legs);
@@ -516,6 +527,7 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
     if (*cgi.state > CL_DISCONNECTED) {
       cgi.LoadClientModelSamples(ci->model, ci->torso->mesh->sounds);
     }
+#endif
   }
 }
 

@@ -43,10 +43,14 @@ static void updateBindings(View *self, ident data) {
 
     $(this->name->text, setText, name);
 
-    SDL_Surface *surface = cgi.LoadSurface(this->client->icon->media.name);
-    $(this->icon, setImageWithSurface, surface);
-    SDL_DestroySurface(surface);
-    
+    if (this->client->icon) {
+      SDL_Surface *surface = cgi.LoadSurface(this->client->icon->media.name);
+      $(this->icon, setImageWithSurface, surface);
+      SDL_DestroySurface(surface);
+    } else {
+      $(this->icon, setImage, NULL);
+    }
+
   } else {
     $(this->name->text, setText, NULL);
     $(this->icon, setImage, NULL);

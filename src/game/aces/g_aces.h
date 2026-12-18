@@ -610,6 +610,13 @@ bool G_CheckWinner_Aces(void);
 void G_ConfigureLevel_Aces(void);
 
 /**
+ * @brief Indexes only the media that aces plays: the shared chat ping, the water's splash, the
+ * match's end and a client's departure. The deathmatch's weapons, powerups, gibs and player voices
+ * are not aces's, and are not registered, so no client loads them.
+ */
+void G_InitMedia_Aces(void);
+
+/**
  * @brief Reads the roster afresh, and forgets the last level's aerodromes, as the next spawns its own.
  */
 void G_LevelWillSpawn_Aces(void);

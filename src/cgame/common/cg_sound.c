@@ -52,7 +52,8 @@ void Cg_ParseSound(void) {
     .sample = validIndex ? cgi.client->sounds[sampleIndex] : NULL
   };
 
-  if (validIndex && !play.sample) {
+  // index zero is no sound at all, which a module that registers none of a sound's media plays
+  if (validIndex && sampleIndex && !play.sample) {
     Cg_Warn("NULL sample for sound index %u\n", sampleIndex);
   }
 

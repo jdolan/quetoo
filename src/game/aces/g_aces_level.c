@@ -650,6 +650,23 @@ static void G_misc_windsock(GameEntity *ent) {
 /**
  * @see g_aces.h
  */
+void G_InitMedia_Aces(void) {
+
+  memset(&gameMedia, 0, sizeof(gameMedia));
+
+  // the items must still be indexed, as their pickups and precaches register their own media
+  G_InitItems();
+
+  gameMedia.sounds.chat = gi.SoundIndex("misc/chat");
+  gameMedia.sounds.teleport = gi.SoundIndex("misc/teleport");
+  gameMedia.sounds.waterIn = gi.SoundIndex("misc/water_in");
+  gameMedia.sounds.waterOut = gi.SoundIndex("misc/water_out");
+  gameMedia.sounds.roar = gi.SoundIndex("misc/ominous_bwah");
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_ConfigureLevel_Aces(void) {
 
   gamePrevious.ConfigureLevel();

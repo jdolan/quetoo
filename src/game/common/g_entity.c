@@ -744,6 +744,12 @@ static void G_worldspawn_Music(void) {
 
   if (*gameLevel.music == '\0') {
 
+#if defined(G_ACES)
+    // aces has no music of its own to enumerate yet, and the default's is Quetoo's: a level that
+    // names none plays none, and the engine's own menu track is all that is heard
+    return;
+#endif
+
     Vector *tracks = $(alloc(Vector), initWithSize, MAX_QPATH);
     gi.EnumerateFiles("music/*.ogg", G_worldspawn_EnumerateMusic, tracks);
     $(tracks, sort, G_worldspawn_MusicShuffle);

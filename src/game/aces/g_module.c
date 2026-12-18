@@ -91,6 +91,8 @@ void G_Module_Init(void) {
 
     G_CheckWinner = G_CheckWinner_Aces;
 
+    G_InitMedia = G_InitMedia_Aces;
+
     gamePrevious.InitItem = G_InitItem;
     G_InitItem = G_InitItem_Aces;
 
