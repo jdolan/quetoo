@@ -459,8 +459,8 @@ holed, and in time brought down; one who jinks is seldom hit.
 
 The crew sees an aircraft by day as far as its gun reaches, through the weather and the clouds, and at night
 as far as the moon lights it, as a pilot would, some 1,200 m under a full moon, unless the aircraft burns,
-or fires its guns. It holds its fire where its round would burst within 100 m of its own team's aircraft,
-and its fragments harm its own team's as `g_friendlyFire` allows. A pilot whom the guns bring down with no
+or fires its guns. It holds its fire while an aircraft of its own team's is within 400 m of the one it
+engages, or of where its round would burst, and its fragments harm its own team's as `g_friendlyFire` allows. A pilot whom the guns bring down with no
 enemy pilot's hand in it scores nothing and loses nothing.
 
 The client game draws the gun's flash, its smoke and its report, as a field gun's, and each burst: a red

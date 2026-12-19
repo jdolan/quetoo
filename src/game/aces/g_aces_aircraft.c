@@ -191,6 +191,10 @@ static void G_RefitAircraft(GameAircraftState *s, bool running) {
   memset(s->harm, 0, sizeof(s->harm));
   s->blow = NULL;
 
+  // and no report of the last aircraft's hurts, which its pilot would read in this one
+  memset(s->hurt, 0, sizeof(s->hurt));
+  s->hurtTime = 0;
+
   for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
     const PMoveGun *g = i < a->numMounts ? a->mounts[i].gunType : NULL;
     s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = g ? g->drum : 0 };
