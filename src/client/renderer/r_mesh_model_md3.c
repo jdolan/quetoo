@@ -334,7 +334,7 @@ static bool R_LoadMd3Model(RenderModel *mod, void *buffer) {
 
   if (Str_CompareN(mod->media.name, "players/", 8)) {
     Com_Warn("%s: MD3 is only supported for player models; use OBJ instead\n", mod->media.name);
-    return true;
+    return false;
   }
 
   mod->mesh = Mem_LinkMalloc(sizeof(RenderMeshModel), mod);
