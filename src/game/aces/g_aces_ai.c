@@ -104,9 +104,11 @@ typedef struct {
   /**
    * @brief The height above the ground that a bot taking off climbs out to, wings level along its
    * runway, before it turns: a bomber's wingtip, 15 m from its middle, is as low as a few degrees of bank
-   * puts it into the ground below this.
+   * puts it into the ground below this. And how long, in milliseconds, at the most, after it lifts off: a
+   * loaded O/400, out of a field 500 m up, climbs no more than 15 m in the first 30 s.
    */
   float climbOut;
+  int32_t climbOutMillis;
 
   /**
    * @brief The least wind, in metres per second, from ahead or abeam, that a bot on its field turns into
@@ -487,6 +489,7 @@ static const GameAiDoctrine doctrine = {
   .clearance = 150.f,
   .lookAhead = 4.f,
   .climbOut = 40.f,
+  .climbOutMillis = 120000,
   .takeOffWind = 1.5f,
   .takeOffTurn = 45.f,
   .takeOffRun = 200.f,
@@ -2548,7 +2551,8 @@ static Vec3 G_Ai_Runway(const GameClient *cl, const PMoveAircraft *a) {
  * circle, sliding sideways as it lifted off; nor away from a teammate rolling beside it, which each holding
  * its own runway keeps clear of, and a turn on the ground drove into. Once it lifts off, it climbs out the
  * way that its nose points, wings level, as steeply as its airspeed lets it, and never back down onto the
- * ground, until it is the climb-out height above it, where a turn does not put a wingtip into it. Until it
+ * ground, until it is the climb-out height above it, where a turn does not put a wingtip into it, or for
+ * as long as the doctrine allows, should the ground rise as fast as it climbs. Until it
  * is clear of the ground, it holds its stick back as it flew off: Pm_FlyToward works the stick by how far
  * the nose is from where it is asked for, and a heavy aircraft holds its nose well above its flight path to
  * climb, so that asked for its climb alone, or pulled up as from ground ahead, it lowered its nose, and
@@ -2559,22 +2563,24 @@ static bool G_Ai_TakeOff(const GameClient *cl, GameAiPilot *p, const PMoveAircra
 
   const PMoveState *s = &cl->ps.pmState;
 
-  if (s->flags & PMF_ON_GROUND) {
+  // its take-off is the first time that it rolls after it spawns: a bounce or a forced landing later is
+  // no take-off, and is not flown as one
+  if ((s->flags & PMF_ON_GROUND) && !p->departed) {
     if (Vec3_Equal(p->runway, Vec3_Zero())) {
       p->runway = G_Ai_Runway(cl, a);
     }
   } else if (Vec3_Equal(p->runway, Vec3_Zero())) {
     return false;
-  } else if (height >= doctrine.climbOut) {
+  } else if (height >= doctrine.climbOut || (p->lifted && gameLevel.time - p->liftedTime > (uint32_t) doctrine.climbOutMillis)) {
     p->runway = Vec3_Zero();
-    p->lifted = false;
+    p->departed = true;
     return false;
   }
 
   p->aiming = p->fire = false;
   p->throttle = 1.f;
 
-  // on its wheels it steers along its runway, and Pm_FlyTowardInWind holds the stick back; but its nose
+  // on its wheels it steers along its runway, and G_Ai_PrepareCommand_Aces works the stick; but its nose
   // is asked for where it is, so that if it bounces into the air before it decides again, it holds it
   // there, rather than pushing it down onto the ground
   p->rolling = s->flags & PMF_ON_GROUND;
@@ -2592,6 +2598,7 @@ static bool G_Ai_TakeOff(const GameClient *cl, GameAiPilot *p, const PMoveAircra
 
   if (!p->lifted) {
     p->lifted = true;
+    p->liftedTime = gameLevel.time;
     p->runway = heading;
   }
 
@@ -3116,7 +3123,7 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   const bool rolling = cl->ps.pmState.flags & PMF_ON_GROUND;
   Pm_FlyTowardInWind(a, &cl->ps.pmState, direction, rolling && !Vec3_Equal(p->runway, Vec3_Zero()) ? Vec3_Zero() : wind, &controls);
 
-  // on its wheels, it holds its wings level with its ailerons, which Pm_FlyTowardInWind leaves alone
+  // on its wheels, it holds its wings level with its ailerons, which Pm_FlyTowardInWind centres
   // there: at a walking pace they do nothing, but at its flying speed, as it bounces back onto its
   // wheels on lifting off, the torque or a gust drops a wing, and a bomber's tip is in the ground within
   // a few degrees of bank
