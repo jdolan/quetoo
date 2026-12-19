@@ -150,7 +150,8 @@ jobs:
         make -j$(nproc)
 
     # check_aces flies the aces aircraft, which are data: their aircraft.json, engines and guns, from
-    # aces-data's branch of the same name, or main, beside quetoo. Their models are not fetched.
+    # aces-data's branch of the same name, or main, beside quetoo. Their models are not fetched. The
+    # scenarios and cappy's .map are fetched for the tests that read them, which would otherwise skip.
     - name: Fetch the aces aircraft
       env:
         HEAD_REF: ${{ github.head_ref }}
@@ -161,7 +162,8 @@ jobs:
         git ls-remote --exit-code --heads "$url" "$ref" > /dev/null || ref=main
         git clone --depth 1 --branch "$ref" --filter=blob:none --no-checkout "$url" aces-data
         git -C aces-data sparse-checkout set --no-cone \
-          '/target/aces/models/aircraft/*/aircraft.json' '/target/aces/engines/' '/target/aces/guns/'
+          '/target/aces/models/aircraft/*/aircraft.json' '/target/aces/engines/' '/target/aces/guns/' \
+          '/target/aces/scenarios/' '/target/aces/maps/cappy.map'
         git -C aces-data checkout "$ref"
 
     # make check runs the tools' tests with the Python that src/tools/.venv holds, if it holds the dependencies
