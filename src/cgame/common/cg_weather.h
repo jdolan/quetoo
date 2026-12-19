@@ -39,6 +39,13 @@
 #define CG_MOON_DISC_DAY .3f
 
 /**
+ * @brief The brightness of the halo about a full moon in the night sky, as a multiple of its disc's:
+ * the air scatters its light about it, a glow that fades over some degrees, and less for a crescent,
+ * whose light is less. By day it has none.
+ */
+#define CG_MOON_HALO .5f
+
+/**
  * @brief The light of a full moon high in the sky, as a share of the sun's at noon, with which it lights
  * the world through the level's `light_sun` once the sun has set: far more than the real moon's, which
  * the eye adapts to, as a screen's player cannot.

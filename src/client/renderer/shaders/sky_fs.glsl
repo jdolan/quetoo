@@ -96,6 +96,25 @@ vec3 moonLight(in vec3 dir) {
 }
 
 /**
+ * @return The halo about the moon in the direction, of the cosine `c` of its angle from the moon: its
+ * light that the air scatters, bright at the limb of its disc and fading over some degrees beyond it,
+ * as bright as `moonColor.w` times its disc, and none over the disc, whose seas it would wash out.
+ */
+vec3 moonHalo(in float c) {
+
+  const float beyond = acos(clamp(c, -1.0, 1.0)) - acos(moonDirection.w);
+  if (beyond <= 0.0) {
+    return vec3(0.0);
+  }
+
+  // within a degree of the limb, and within some six
+  const float near = exp(-beyond / 0.016);
+  const float far = exp(-beyond / 0.1);
+
+  return moonColor.rgb * moonColor.w * (.5 * near + .15 * far);
+}
+
+/**
  * @brief Applies the material stage transform to sky UVs.
  */
 vec2 transformStageUv(in vec2 uv) {
@@ -153,9 +172,13 @@ void main(void) {
     const float disc = smoothstep(sunDirection.w - limb, sunDirection.w + limb, c);
     outColor.rgb += sunColor.rgb * (disc + .02 * pow(max(c, 0.0), 4096.0));
 
-    // and the moon's, where there is one
+    // and the moon's, where there is one, and its halo
     if (moonColor.r + moonColor.g + moonColor.b > 0.0) {
       outColor.rgb += moonLight(dir);
+
+      if (moonColor.w > 0.0) {
+        outColor.rgb += moonHalo(dot(dir, moonDirection.xyz));
+      }
     }
 
     outColor.rgb = mix(outColor.rgb, fogColor.rgb, skyFogFactor(cubemapCoord));

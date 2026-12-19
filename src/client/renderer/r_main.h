@@ -389,7 +389,7 @@ typedef struct {
     Vec4 moonDirection;
 
     /**
-     * @brief The color of the moon's lit disc (xyz), zero for none.
+     * @brief The color of the moon's lit disc (xyz), zero for none, and the brightness of its halo (w).
      */
     Vec4 moonColor;
   } block;

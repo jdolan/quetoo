@@ -293,7 +293,7 @@ void R_UpdateUniforms(const RenderView *view) {
 
     const Vec3 moon = Vec3_Equal(view->moonDirection, Vec3_Zero()) ? Vec3_Up() : Vec3_Normalize(view->moonDirection);
     out->moonDirection = Vec3_ToVec4(moon, cosf(Radians(R_MOON_RADIUS)));
-    out->moonColor = Vec3_ToVec4(Vec3_Maxf(view->moonColor, Vec3_Zero()), 0.f);
+    out->moonColor = Vec3_ToVec4(Vec3_Maxf(view->moonColor, Vec3_Zero()), Maxf(view->moonHalo, 0.f));
     out->modulate = r_modulate->value;
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;

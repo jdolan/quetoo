@@ -215,6 +215,7 @@ static bool R_AddSubview(RenderView *view, RenderSubview *subview, const Vec3 or
   pooled->sunGlow = view->sunGlow;
   pooled->moonDirection = view->moonDirection;
   pooled->moonColor = view->moonColor;
+  pooled->moonHalo = view->moonHalo;
 
   pooled->origin = Mat4_Transform(matrix, origin);
   pooled->forward = Mat4_RotateVector(matrix, view->forward);

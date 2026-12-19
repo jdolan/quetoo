@@ -241,7 +241,8 @@ in the autumn, at the Somme's latitude, 50°N. Its elevation colors its light, t
 sky and the haze: warm and dim at dawn and dusk, white at noon, and dark at night. It is drawn in the
 sky, where the land, the aircraft and the clouds hide it as they pass before it, and it dazzles a pilot
 who looks into it, so that an enemy may attack out of it. The moon is drawn too, in its phase, pale by
-day and bright by night. The server decides them, and every client sees the same sun and moon.
+day and bright by night, some five times the real moon's size, with a halo about it at night, as bright
+as it is full. The server decides them, and every client sees the same sun and moon.
 
 The level's `light_sun` is the sun: its color and intensity are noon's, and the time of day turns
 it, so its target no longer aims it. A level without one has no sun to place, and the time of day
@@ -273,17 +274,17 @@ the next level.
 The day runs through the night and into the next. Dawn and dusk, when the sun is 2° below the horizon,
 come at about 04:00 and 20:00 in the summer, and at about 06:30 and 17:30 in the autumn; between dusk
 and dawn the sun is down, and it is night: the twilight fades to dark by the time the sun is 12° below
-the horizon, the sky to a deep blue and its stars, and the land to all but black. The moon lights the
-night, if it is up. It rises and sets as the sun does, a day's turn behind it in a month: a full moon
-rises at sunset and is due south at midnight, low in the summer and high in the winter, and a first
-quarter is due south at six in the evening and sets at midnight. Its light, cool and dim, falls through
-the level's `light_sun`, and casts shadows, as much as it is full, and high, and clear of an overcast:
-a full moon lights the land enough to fly by, and a crescent hardly at all. It brightens the night sky,
-and lights the clouds from above, silver over a dim land. A level that flies through the night at real
-time sees a dawn hours later, as a summer's night is short and a winter's long; `time_rate` passes it
-faster. The moon's phase is a level's or the server's, else the phase on the season's day in 1918, so
-that every level of a season sees the same moon: a waxing gibbous moon in the summer, and a crescent in
-the winter.
+the horizon, the sky to a deep blue and its stars, and the land to a dim gray, in which its shapes and
+an aircraft's are still made out. The moon lights the night, if it is up. It rises and sets as the sun
+does, a day's turn behind it in a month: a full moon rises at sunset and is due south at midnight, low
+in the summer and high in the winter, and a first quarter is due south at six in the evening and sets at
+midnight. Its light, cool and dim, falls through the level's `light_sun`, and casts shadows, as much as
+it is full, and high, and clear of an overcast: a full moon lights the land enough to fly by, and a
+crescent hardly at all. It brightens the night sky, and lights the clouds from above, silver over a dim
+land. A level that flies through the night at real time sees a dawn hours later, as a summer's night is
+short and a winter's long; `time_rate` passes it faster. The moon's phase is a level's or the server's,
+else the phase on the season's day in 1918, so that every level of a season sees the same moon: a waxing
+gibbous moon in the summer, and a crescent in the winter.
 
 At night, the fire and the light that the war makes are what light it: a burning aircraft, an
 explosion, the flashes of the guns, which light the aircraft that fires them, and a signal flare, which

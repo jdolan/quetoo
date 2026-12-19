@@ -202,9 +202,9 @@ static const struct {
   Vec3 fog;
   Vec3 layered;
 } daylightColors[] = {
-  { -18.f, { { .05f, .06f, .10f } }, { { 0.f, 0.f, 0.f } }, { { .15f, .17f, .25f } }, { { .05f, .06f, .09f } }, { { 1.f, 1.f, 1.f } } },
-  { -12.f, { { .07f, .08f, .14f } }, { { .02f, .01f, .01f } }, { { .18f, .19f, .27f } }, { { .07f, .08f, .12f } }, { { 1.f, 1.f, 1.f } } },
-  {  -6.f, { { .20f, .19f, .28f } }, { { .14f, .05f, .03f } }, { { .32f, .31f, .40f } }, { { .19f, .18f, .25f } }, { { .82f, .8f, .86f } } },
+  { -18.f, { { .05f, .06f, .10f } }, { { 0.f, 0.f, 0.f } }, { { .36f, .38f, .52f } }, { { .05f, .06f, .09f } }, { { 1.f, 1.f, 1.f } } },
+  { -12.f, { { .07f, .08f, .14f } }, { { .02f, .01f, .01f } }, { { .38f, .39f, .52f } }, { { .07f, .08f, .12f } }, { { 1.f, 1.f, 1.f } } },
+  {  -6.f, { { .20f, .19f, .28f } }, { { .14f, .05f, .03f } }, { { .42f, .41f, .50f } }, { { .19f, .18f, .25f } }, { { .82f, .8f, .86f } } },
   {  -2.f, { { .42f, .38f, .48f } }, { { .30f, .10f, .05f } }, { { .50f, .47f, .60f } }, { { .36f, .33f, .42f } }, { { .95f, .92f, .96f } } },
   {   0.f, { { .62f, .52f, .55f } }, { { .70f, .26f, .07f } }, { { .62f, .57f, .64f } }, { { .76f, .56f, .46f } }, { { 1.f, 1.f, 1.f } } },
   {   4.f, { { .84f, .71f, .64f } }, { { .60f, .30f, .10f } }, { { .78f, .72f, .68f } }, { { .94f, .78f, .62f } }, { { 1.f, 1.f, 1.f } } },
@@ -647,6 +647,7 @@ static void Cg_UpdateMoon(void) {
 
   cgi.view->moonDirection = moon->direction;
   cgi.view->moonColor = Vec3_Scale(disc, Mixf(CG_MOON_DISC_DAY, CG_MOON_DISC, module.darkness) * sunk * clear * clear);
+  cgi.view->moonHalo = CG_MOON_HALO * module.darkness * powf(moon->illumination, 1.5f);
 }
 
 /**

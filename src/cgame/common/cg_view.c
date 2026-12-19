@@ -763,6 +763,7 @@ static void Cg_UpdateFog(void) {
   cgi.view->sunGlow = Vec3_Zero();
   cgi.view->moonDirection = Vec3_Zero();
   cgi.view->moonColor = Vec3_Zero();
+  cgi.view->moonHalo = 0.f;
   cgi.view->skyBlend = (RenderSkyBlend) { 0 };
 }
 

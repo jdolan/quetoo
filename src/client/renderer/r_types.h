@@ -48,10 +48,11 @@
 #define R_SUN_RADIUS .55f
 
 /**
- * @brief The angular radius, in degrees, of the moon's disc in the sky: the sun's, as it is in the real
- * sky.
+ * @brief The angular radius, in degrees, of the moon's disc in the sky: some five times the real moon's,
+ * as a game draws it, so that its phase and its seas are seen at a wide field of view, where the
+ * real moon's would be a dot of a dozen pixels.
  */
-#define R_MOON_RADIUS R_SUN_RADIUS
+#define R_MOON_RADIUS 1.2f
 
 /**
  * @brief The layers of a sky family: its sky at three times of day, `sky/<family>_day`,
@@ -2609,6 +2610,12 @@ typedef struct RenderView {
    */
   Vec3 moonDirection;
   Vec3 moonColor;
+
+  /**
+   * @brief The brightness of the halo about the moon, its light that the air scatters about its disc,
+   * as a multiple of its disc's color: zero for none.
+   */
+  float moonHalo;
 
   /**
    * @brief How the view blends the layers of a sky family, where the map's sky is one; a sky of one

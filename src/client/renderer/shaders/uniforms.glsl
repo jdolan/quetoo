@@ -311,7 +311,7 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
   vec4 moonDirection;
 
   /**
-   * @brief The color of the moon's lit disc (xyz), zero for none.
+   * @brief The color of the moon's lit disc (xyz), zero for none, and the brightness of its halo (w).
    */
   vec4 moonColor;
 };
