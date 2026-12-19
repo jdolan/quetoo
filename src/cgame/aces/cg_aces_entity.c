@@ -152,8 +152,8 @@ static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], dustTimes[
 
 /**
  * @brief A flare's light, in metres, by day and by night, when it lights the dark about it farther and
- * brighter. It burns in the colour of its pilot, or their team's in team play, as every effect a player owns
- * does; else this red, a Very light's.
+ * brighter. It burns in the colour of its pilot, never their team's, for a team has no colour of its own in
+ * aces; else this red, a Very light's.
  */
 #define CG_FLARE_RADIUS 60.f
 #define CG_FLARE_NIGHT_RADIUS 150.f
@@ -195,12 +195,19 @@ static struct {
 /**
  * @see cg_aces.h
  */
-void Cg_ClearTrails(void) {
+void Cg_ClearEntities(void) {
 
   // the trails' times are the last level's clock, which starts again at 0
   memset(exhaustTimes, 0, sizeof(exhaustTimes));
   memset(steamTimes, 0, sizeof(steamTimes));
   memset(dustTimes, 0, sizeof(dustTimes));
+
+  // and the rest are the last level's entities', whose numbers this level's take
+  memset(surfaces, 0, sizeof(surfaces));
+  memset(wheelRolls, 0, sizeof(wheelRolls));
+  memset(rides, 0, sizeof(rides));
+  memset(rideTimes, 0, sizeof(rideTimes));
+  memset(propellerAngles, 0, sizeof(propellerAngles));
 }
 
 /**

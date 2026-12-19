@@ -379,6 +379,9 @@ void Cg_EngineKnockSound(const ClientEntity *ent, int32_t index, const Vec3 engi
  */
 void Cg_ClearEngines(void) {
   memset(engines, 0, sizeof(engines));
+
+  // and how each entity's engine fired, and when it was heard, by the last level's clock
+  memset(engineStates, 0, sizeof(engineStates));
 }
 
 /**

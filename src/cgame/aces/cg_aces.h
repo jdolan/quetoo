@@ -407,6 +407,11 @@ void Cg_Hit(const Vec3 point, const Vec3 normal);
 void Cg_InstallControls(void);
 
 /**
+ * @brief Forgets when our engine next coughs or knocks, which was by the last level's clock.
+ */
+void Cg_ClearControls(void);
+
+/**
  * @brief The aircraft's controls that an axis may be bound to: the module's own analog functions,
  * from `ANALOG_GAME`, which `Cg_AnalogAxis` names.
  */
@@ -671,7 +676,8 @@ bool Cg_CrashPredicted(void);
  */
 
 /**
- * @brief Forgets every aircraft's engine sound, which was the last level's.
+ * @brief Forgets every aircraft's engine sound, and how each entity's engine fired, which were the
+ * last level's.
  */
 void Cg_ClearEngines(void);
 
@@ -738,10 +744,12 @@ void Cg_EngineKnockSound(const ClientEntity *ent, int32_t index, const Vec3 engi
 void Cg_InstallEntities(void);
 
 /**
- * @brief Forgets when each aircraft's exhaust, steam and dust are next due, which was by the last
- * level's clock.
+ * @brief Forgets what was kept of each entity of the last level, by its number: when its exhaust,
+ * steam and dust are next due, by the last level's clock; what of it was lost or scattered; how its
+ * wheels rolled, how it rode the turf, and how its propellers turned. The next level's entities take
+ * the same numbers, and an aircraft first seen with one would inherit what the last holder did.
  */
-void Cg_ClearTrails(void);
+void Cg_ClearEntities(void);
 
 /**
  * @brief Loads the model a falling bomb is drawn with, and scales it to a bomb's length.

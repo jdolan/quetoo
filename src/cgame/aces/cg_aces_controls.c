@@ -155,6 +155,17 @@ static struct {
 /**
  * @see cg_aces.h
  */
+void Cg_ClearControls(void) {
+
+  // the cough and the knock are due by the last level's clock, which starts again at 0
+  module.coughs = 0;
+  module.cough = module.knock = 0;
+  module.knocking = false;
+}
+
+/**
+ * @see cg_aces.h
+ */
 bool Cg_IsFlying(void) {
   return cgi.client->frame.ps.pmState.type == PM_NORMAL && !cgi.client->demoServer;
 }

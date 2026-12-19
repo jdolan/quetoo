@@ -594,7 +594,8 @@ static void Cg_MediaDidLoad_Aces(void) {
   Cg_ClearBullets();
   Cg_ClearDebris();
   Cg_LoadDebris();
-  Cg_ClearTrails();
+  Cg_ClearEntities();
+  Cg_ClearControls();
 
   Cg_LoadBalloons();
 
