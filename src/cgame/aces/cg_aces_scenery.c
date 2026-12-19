@@ -37,9 +37,11 @@
 
 /**
  * @brief The slipstream, which takes over from the gusts as the aircraft flies: the rush of the air
- * past the pilot, which is the gusts' rush and whistle, pitched higher the faster they fly; and the
- * wires, which sing with the air that passes them, in a note that rises with the airspeed.
+ * past the pilot, a strong wind of its own, and the gusts' whistle over it, pitched higher the faster
+ * they fly; and the wires, which sing with the air that passes them, in a note that rises with the
+ * airspeed.
  */
+#define CG_WIND_SLIPSTREAM "ambient/slipstream"
 #define CG_WIND_WIRES "ambient/wires"
 
 /**
@@ -103,10 +105,10 @@ static struct {
   float gusting;
 
   /**
-   * @brief The slipstream's wires, and how loud each of its layers is this frame, which follows the
-   * airspeed.
+   * @brief The slipstream's rush and wires, and how loud each of its layers is this frame, which
+   * follows the airspeed.
    */
-  SoundSample *wires;
+  SoundSample *slipstreamRush, *wires;
   float slipstream[3];
 } module;
 
@@ -198,6 +200,7 @@ void Cg_LoadWindSound(void) {
 
   module.rush = cgi.LoadSample(CG_WIND_RUSH, ASSET_CONTEXT_SOUNDS);
   module.whistle = cgi.LoadSample(CG_WIND_WHISTLE, ASSET_CONTEXT_SOUNDS);
+  module.slipstreamRush = cgi.LoadSample(CG_WIND_SLIPSTREAM, ASSET_CONTEXT_SOUNDS);
   module.wires = cgi.LoadSample(CG_WIND_WIRES, ASSET_CONTEXT_SOUNDS);
 
   module.gusting = 0.f;
@@ -213,7 +216,7 @@ static int32_t Cg_SlipstreamPitch(float x, float from, float to) {
 
 /**
  * @return The slipstream at an airspeed, in metres per second, for an aircraft that must never
- * exceed `vne`: a rush, which is the gusts' rush, from silence at rest to a roar at `vne`, and
+ * exceed `vne`: a rush, a strong wind of its own, from silence at rest to a roar at `vne`, and
  * brighter as it goes; a hiss over it, the gusts' whistle, which comes in at cruising speed; and,
  * above it, the wires, whose note rises with the airspeed, and which sing only at speed. From the
  * chase camera all of it is the air that passes the aircraft, and quieter.
@@ -267,9 +270,9 @@ static CGameSlipstream Cg_UpdateSlipstream(float airspeed) {
 
 /**
  * @brief Plays one of the wind's samples about the eye, as the gusts and the slipstream are heard in
- * it together. They share the rush and the whistle, and a frame's sound is one channel for each
- * sample and entity, so the last of two to be added would silence the first. Here they are heard as
- * two sources of one sound are: by their power, at their pitches weighted by it.
+ * it together. They share the whistle, and a frame's sound is one channel for each sample and
+ * entity, so the last of two to be added would silence the first. Here they are heard as two sources
+ * of one sound are: by their power, at their pitches weighted by it.
  */
 static void Cg_AddWind(SoundSample *sample, float gust, int32_t gustPitch, float slip, int32_t slipPitch) {
 
@@ -341,7 +344,8 @@ void Cg_AddWindSound(void) {
     pitch = (int32_t) lroundf(log2f(1.f + .08f * module.gusting) * TONES_PER_OCTAVE);
   }
 
-  Cg_AddWind(module.rush, rush, pitch, slipstream.gain[SLIPSTREAM_RUSH], slipstream.pitch[SLIPSTREAM_RUSH]);
+  Cg_AddWind(module.rush, rush, pitch, 0.f, 0);
+  Cg_AddWind(module.slipstreamRush, 0.f, 0, slipstream.gain[SLIPSTREAM_RUSH], slipstream.pitch[SLIPSTREAM_RUSH]);
   Cg_AddWind(module.whistle, whistle, pitch, slipstream.gain[SLIPSTREAM_HISS], slipstream.pitch[SLIPSTREAM_HISS]);
   Cg_AddWind(module.wires, 0.f, 0, slipstream.gain[SLIPSTREAM_WIRES], slipstream.pitch[SLIPSTREAM_WIRES]);
 }
