@@ -61,18 +61,31 @@ static void Main_Verbose(const char *msg);
 static void Main_Warn(const char *msg);
 
 /**
- * @brief The least and greatest time scale, between which timeScaleUp and timeScaleDown double and
- * halve it.
+ * @brief The least and greatest time scale, between which timeScaleUp and timeScaleDown step it on a
+ * ladder of powers of two: 0.25, 0.5, 1, 2, 4 and 8.
  */
 #define TIME_SCALE_MIN .25f
 #define TIME_SCALE_MAX 8.f
+
+/**
+ * @return The time scale `steps` rungs up the ladder from the current one, or down it. A demo plays
+ * at rates between the rungs, 0.75 and 3, which a step leaves for the rung beyond it, rather than
+ * doubling or halving it to 1.5 or 0.375.
+ */
+static float Main_TimeScaleStep(int32_t steps) {
+
+  const float rung = log2f(Clampf(timeScale->value, TIME_SCALE_MIN, TIME_SCALE_MAX));
+  const float from = steps > 0 ? floorf(rung + .01f) : ceilf(rung - .01f);
+
+  return Clampf(exp2f(from + steps), TIME_SCALE_MIN, TIME_SCALE_MAX);
+}
 
 /**
  * @brief Console command to double the time scale, up to TIME_SCALE_MAX.
  */
 static void Main_TimeScaleUp_f(void) {
 
-  const float value = Minf(timeScale->value * 2.f, TIME_SCALE_MAX);
+  const float value = Main_TimeScaleStep(1);
 
   Cvar_SetValue(timeScale->name, value);
   Com_Print("Time scale %g\n", value);
@@ -83,7 +96,7 @@ static void Main_TimeScaleUp_f(void) {
  */
 static void Main_TimeScaleDown_f(void) {
 
-  const float value = Maxf(timeScale->value * .5f, TIME_SCALE_MIN);
+  const float value = Main_TimeScaleStep(-1);
 
   Cvar_SetValue(timeScale->name, value);
   Com_Print("Time scale %g\n", value);
