@@ -296,6 +296,13 @@ void Cg_ArtilleryFire(const Vec3 muzzle, const Vec3 dir, int32_t calibre);
 void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth);
 
 /**
+ * @brief An anti-aircraft gun's shell bursting in the air: a red flash, its fragments flung out, and a
+ * puff of black smoke, which thins, spreads and pales as the wind carries it off, over half a minute; and
+ * its crump, heard when the sound of it reaches the listener.
+ */
+void Cg_FlakBurst(const Vec3 point);
+
+/**
  * @brief A piece destroyed: a bomb's burst, and its ammunition going up after it.
  */
 void Cg_ArtilleryDestroyed(const Vec3 origin);
@@ -321,6 +328,7 @@ void Cg_ClearBullets(void);
  * fired while the aircraft flies through it.
  */
 void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, int32_t number, const Vec3 velocity);
+
 
 /**
  * @brief A bullet striking the ground or a building, as Quetoo's own bullets strike, in metres and in

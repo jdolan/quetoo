@@ -419,6 +419,9 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     case AE_ARTILLERY_DESTROYED:
       Cg_ArtilleryDestroyed(cgi.ReadPosition());
       break;
+    case AE_FLAK_BURST:
+      Cg_FlakBurst(cgi.ReadPosition());
+      break;
     case AE_CRASH: {
       const Vec3 origin = cgi.ReadPosition();
       const int32_t entity = cgi.ReadShort();

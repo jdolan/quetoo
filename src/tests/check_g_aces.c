@@ -93,8 +93,22 @@ bool G_Ai_Profile_Recording(void) {
   return false;
 }
 
+/**
+ * @brief The entities that the tests' guns fire, which G_AllocEntity hands out in turn, and how many it
+ * has handed out.
+ */
+static GameEntity allocatedEntities[8];
+static int32_t numAllocatedEntities;
+
 GameEntity *G_AllocEntity(const char *classname) {
-  return NULL;
+
+  GameEntity *ent = &allocatedEntities[numAllocatedEntities++ % lengthof(allocatedEntities)];
+  memset(ent, 0, sizeof(*ent));
+
+  ent->inUse = true;
+  ent->classname = classname;
+
+  return ent;
 }
 
 GameBalloon *G_Balloon(const GameEntity *ent) {
@@ -156,8 +170,13 @@ bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
   return true;
 }
 
+/**
+ * @brief How light it is, which the tests set: the day's, unless a test says otherwise.
+ */
+static float light = 1.f;
+
 float G_Light(void) {
-  return 1.f;
+  return light;
 }
 
 bool G_CanDamage(const GameEntity *targ, const GameEntity *inflictor) {
@@ -224,6 +243,9 @@ static void setup(void) {
   memset(gamePilots, 0, sizeof(gamePilots));
   memset(gameAerodromes, 0, sizeof(gameAerodromes));
   memset(gameTeamList, 0, sizeof(gameTeamList));
+
+  light = 1.f;
+  numAllocatedEntities = 0;
 
   gameTeamList[TEAM_RED].id = TEAM_RED;
   gameTeamList[TEAM_BLUE].id = TEAM_BLUE;
@@ -1505,6 +1527,245 @@ START_TEST(destruction_scores_by_harm)
 END_TEST
 
 /**
+ * @brief The trace of an open world, which nothing solid stands in.
+ */
+static CollisionTrace Test_OpenTrace(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+  return (CollisionTrace) { .fraction = 1.f, .end = end };
+}
+
+static int32_t Test_ModelIndex(const char *name) {
+  return 1;
+}
+
+static void Test_WriteDir(const Vec3 dir) {
+}
+
+static void Test_WriteShort(const int32_t c) {
+}
+
+static void Test_Warn(const char *func, const char *fmt, ...) {
+}
+
+static void Test_Print(const char *fmt, ...) {
+}
+
+/**
+ * @return The level's only gun, which `Spawn` stands as the entity string describes it, of the team, at
+ * the origin.
+ */
+static GameArtillery *Test_SpawnGun(const char *string, void (*Spawn)(GameEntity *ent, const GameTeam *team), const GameTeam *team) {
+
+  gi.EntityValue = Entity_Value;
+  gi.Trace = Test_OpenTrace;
+  gi.ModelIndex = Test_ModelIndex;
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WriteShort = Test_WriteShort;
+  gi.WritePosition = Test_WritePosition;
+  gi.WriteDir = Test_WriteDir;
+  gi.Multicast = Test_Multicast;
+  gi.SetConfigString = Test_SetConfigString;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+  gi.Warn = Test_Warn;
+  gi.Print = Test_Print;
+
+  memset(gameArtillery, 0, sizeof(gameArtillery));
+  gameNumArtillery = 0;
+
+  memset(&pieceEntity, 0, sizeof(pieceEntity));
+  pieceEntity.inUse = true;
+
+  List *defs = Entity_LoadAll(string);
+  const Entity *def = defs->head->element;
+
+  pieceEntity.def = def;
+  pieceEntity.classname = Entity_Value(def, "classname")->string;
+  pieceEntity.model = Entity_Value(def, "model")->nullableString;
+  pieceEntity.spawnFlags = Entity_Value(def, "spawnflags")->integer;
+
+  Spawn(&pieceEntity, team);
+
+  pieceEntity.def = NULL;
+  pieceEntity.classname = NULL;
+  pieceEntity.model = NULL;
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+
+  ck_assert_int_eq(gameNumArtillery, 1);
+  return &gameArtillery[0];
+}
+
+/**
+ * @brief Puts the client in the air, of the team, at the origin, flying at the velocity.
+ */
+static GameClient *Test_Flier(int32_t n, GameTeam *team, const Vec3 origin, const Vec3 velocity) {
+
+  GameClient *cl = Test_Client(n, NULL, NULL);
+  cl->persistent.team = team;
+  cl->ps.pmState.type = PM_NORMAL;
+  cl->ps.pmState.velocity = velocity;
+  cl->entity->s.origin = origin;
+
+  return cl;
+}
+
+/**
+ * @brief An anti-aircraft gun stands as an artillery piece does, and is one: of its team, with its keys or
+ * its piece's, published by its role, and scored and destroyed alike.
+ */
+START_TEST(aaa_stands_as_artillery)
+  {
+    gameLevel.teams = true;
+    configStrings = 0;
+
+    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team2\" \"name\" \"Flak\" \"points\" \"4\" }", G_func_aaa,
+                                     &gameTeamList[TEAM_BLUE]);
+
+    ck_assert_ptr_eq(G_Artillery(&pieceEntity), a);
+    ck_assert_int_eq(a->piece->role, ARTILLERY_FLAK);
+    ck_assert_ptr_eq(a->team, &gameTeamList[TEAM_BLUE]);
+    ck_assert_str_eq(a->name, "Flak");
+    ck_assert_int_eq(a->points, 4);
+    ck_assert_float_eq(a->rate, 15.f);
+    ck_assert_float_eq(a->range, 4000.f);
+    ck_assert_int_eq(pieceEntity.health, 250);
+    ck_assert_int_eq(pieceEntity.solid, SOLID_BOX);
+    ck_assert(a->firing);
+
+    // its keys, and START_OFF
+    a = Test_SpawnGun("{ \"classname\" \"func_aaa\" \"rate\" \"20\" \"range\" \"2500\" \"health\" \"400\" \"spawnflags\" \"1\" }",
+                      G_func_aaa, NULL);
+    ck_assert_ptr_null(a->team);
+    ck_assert_float_eq(a->rate, 20.f);
+    ck_assert_float_eq(a->range, 2500.f);
+    ck_assert(!a->firing);
+
+    // destroyed, it scores as a piece does: its points to the enemy who did it the most harm
+    GameClient *red = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
+    a = Test_SpawnGun("{ \"classname\" \"func_aaa_team2\" }", G_func_aaa, &gameTeamList[TEAM_BLUE]);
+
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = red->entity, .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert(!G_Artillery_IsStanding(a));
+    ck_assert_int_eq(red->persistent.score, 3);
+  }
+END_TEST
+
+/**
+ * @brief An anti-aircraft gun engages the enemy in the air within its range, beyond its nearest, and none
+ * of its own team's, nor one on the ground; its crew lays on it for a few seconds before they fire, and
+ * fires a shell on its fuse, leading it; and it engages nothing beyond its range.
+ */
+START_TEST(aaa_engages_the_enemy_in_the_air)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" \"range\" \"3000\" }", G_func_aaa,
+                                     &gameTeamList[TEAM_RED]);
+
+    Test_Flier(0, &gameTeamList[TEAM_RED], MakeVec3(1500.f, 0.f, 1500.f), MakeVec3(50.f, 0.f, 0.f));
+    GameClient *grounded = Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(1000.f, 0.f, 0.f), Vec3_Zero());
+    grounded->ps.pmState.flags |= PMF_ON_GROUND;
+    Test_Flier(2, &gameTeamList[TEAM_BLUE], MakeVec3(200.f, 0.f, 150.f), MakeVec3(50.f, 0.f, 0.f));
+    GameClient *enemy = Test_Flier(3, &gameTeamList[TEAM_BLUE], MakeVec3(2000.f, 500.f, 1500.f), MakeVec3(0.f, 50.f, 0.f));
+
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+    ck_assert_int_eq(numAllocatedEntities, 0);
+
+    // it lays on it, and then fires
+    ck_assert_uint_ge(a->nextFire, gameLevel.time + 2000);
+    gameLevel.time = a->nextFire;
+    G_Antiaircraft_Think(a);
+
+    ck_assert_int_eq(numAllocatedEntities, 1);
+    const GameEntity *shell = &allocatedEntities[0];
+    ck_assert_ptr_eq(shell->owner, &pieceEntity);
+    ck_assert_ptr_nonnull(shell->Think);
+    ck_assert_float_gt(shell->wait, 1.f);
+    ck_assert_float_lt(shell->wait, a->piece->fuse);
+    ck_assert_float_eq_tol(Vec3_Length(shell->velocity), a->piece->velocity, .1f);
+    ck_assert_float_gt(shell->velocity.z, 0.f);
+    ck_assert_uint_gt(a->nextFire, gameLevel.time + 3000);
+
+    // the gun turned toward it
+    ck_assert_float_gt(pieceEntity.s.angles.y, 0.f);
+
+    // beyond its range, it engages nothing
+    enemy->entity->s.origin = MakeVec3(5000.f, 0.f, 1500.f);
+    gameLevel.time = a->nextFire;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_null(a->aircraft);
+    ck_assert_int_eq(numAllocatedEntities, 1);
+
+    // and a gun of no team's engages any aircraft
+    a = Test_SpawnGun("{ \"classname\" \"func_aaa\" }", G_func_aaa, NULL);
+    enemy->entity->s.origin = MakeVec3(3500.f, 0.f, 1500.f);
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, clients[0].entity);
+  }
+END_TEST
+
+/**
+ * @brief An anti-aircraft gun sees an aircraft by day as far as it reaches, and at night as far as the
+ * moon lights it, or farther if it burns.
+ */
+START_TEST(aaa_sees_by_the_light)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" }", G_func_aaa, &gameTeamList[TEAM_RED]);
+    GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(1500.f, 0.f, 1500.f), MakeVec3(0.f, 50.f, 0.f));
+
+    light = 0.f;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_null(a->aircraft);
+
+    gameAircraft[enemy->ps.client].fire = true;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+
+    gameAircraft[enemy->ps.client].fire = false;
+    light = 1.f;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+  }
+END_TEST
+
+/**
+ * @brief A gun's fire harms an aircraft of its own team's as g_friendlyFire allows, and every other
+ * aircraft, and every aircraft in a game without teams, wholly.
+ */
+START_TEST(aaa_spares_its_own)
+  {
+    gameLevel.teams = true;
+
+    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" }", G_func_aaa, &gameTeamList[TEAM_RED]);
+    GameClient *red = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
+    GameClient *blue = Test_Flier(1, &gameTeamList[TEAM_BLUE], Vec3_Zero(), Vec3_Zero());
+
+    friendlyFire.value = 0.f;
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(a->ent, red->entity), 0.f);
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(a->ent, blue->entity), 1.f);
+
+    friendlyFire.value = .5f;
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(a->ent, red->entity), .5f);
+
+    gameLevel.teams = false;
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(a->ent, red->entity), 1.f);
+
+    // what is no gun's fire is not its to spare
+    gameLevel.teams = true;
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(blue->entity, red->entity), 1.f);
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -1545,6 +1806,10 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, destruction_scores_by_harm);
+  tcase_add_test(tcase, aaa_stands_as_artillery);
+  tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
+  tcase_add_test(tcase, aaa_sees_by_the_light);
+  tcase_add_test(tcase, aaa_spares_its_own);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

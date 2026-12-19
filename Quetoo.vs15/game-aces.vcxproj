@@ -47,6 +47,7 @@
     <ClCompile Include="..\src\game\aces\g_aces_client.c" />
     <ClCompile Include="..\src\game\aces\g_aces_balloon.c" />
     <ClCompile Include="..\src\game\aces\g_aces_artillery.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_antiaircraft.c" />
     <ClCompile Include="..\src\game\aces\g_aces_aircraft.c" />
     <ClCompile Include="..\src\game\aces\g_aces_ai.c" />
     <ClCompile Include="..\src\game\aces\g_aces_aerodrome.c" />

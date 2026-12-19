@@ -35,6 +35,7 @@ game_la_SOURCES = \
 	bg_weather.c \
 	g_aces_aerodrome.c \
 	g_aces_ai.c \
+	g_aces_antiaircraft.c \
 	g_aces_artillery.c \
 	g_aces_aircraft.c \
 	g_aces_balloon.c \

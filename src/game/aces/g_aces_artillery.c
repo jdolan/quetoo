@@ -162,10 +162,9 @@ const GameArtilleryTarget *G_Artillery_NextTarget(GameArtillery *a) {
 }
 
 /**
- * @return The point, in the piece's own axes, in the world: forward along the way it faces, to its left,
- * and up.
+ * @see g_aces.h
  */
-static Vec3 G_Artillery_Point(const GameArtillery *a, const Vec3 local) {
+Vec3 G_Artillery_Point(const GameArtillery *a, const Vec3 local) {
 
   Vec3 forward, right;
   Vec3_Vectors(MakeVec3(0.f, a->ent->s.angles.y, 0.f), &forward, &right, NULL);
@@ -178,16 +177,16 @@ static Vec3 G_Artillery_Point(const GameArtillery *a, const Vec3 local) {
 }
 
 /**
- * @return The interval, in milliseconds, to the piece's next round, at its rate, early or late by a little.
+ * @see g_aces.h
  */
-static uint32_t G_Artillery_Interval(const GameArtillery *a) {
+uint32_t G_Artillery_Interval(const GameArtillery *a) {
   return (uint32_t) (60000.f / a->rate * (1.f + RandomRangef(-G_ARTILLERY_JITTER, G_ARTILLERY_JITTER)));
 }
 
 /**
- * @return A number drawn from the normal distribution, of mean 0 and standard deviation 1.
+ * @see g_aces.h
  */
-static float G_Artillery_Normal(void) {
+float G_Artillery_Normal(void) {
 
   const float u = Maxf(Randomf(), 1e-6f), v = Randomf();
 
@@ -582,6 +581,12 @@ static void G_Artillery_Think(GameEntity *ent) {
     return;
   }
 
+  // a gun that fires at aircraft finds its own, and keeps its own time
+  if (a->firing && a->piece->role != ARTILLERY_FIELD) {
+    G_Antiaircraft_Think(a);
+    return;
+  }
+
   if (!a->firing || !a->numTargets) {
     ent->nextThink = 0;
     return;
@@ -605,7 +610,7 @@ static void G_Artillery_Use(GameEntity *ent, GameEntity *other, GameEntity *acti
 
   a->firing = !a->firing;
 
-  if (a->firing && a->numTargets) {
+  if (a->firing && (a->numTargets || a->piece->role != ARTILLERY_FIELD)) {
     ent->nextThink = gameLevel.time + (uint32_t) RandomRangef(QUETOO_TICK_MILLIS, G_ARTILLERY_OPENING);
   } else {
     ent->nextThink = 0;
@@ -752,9 +757,14 @@ void G_InitArtillery(void) {
 
     G_Artillery_Publish(a);
 
-    // the battery's fire is spread through its first interval, rather than every piece at once
-    if (a->firing && a->numTargets && !a->destroyed) {
-      a->ent->nextThink = gameLevel.time + (uint32_t) RandomRangef(1000.f, 60000.f / a->rate);
+    // the battery's fire is spread through its first interval, rather than every piece at once; a gun
+    // that fires at aircraft is manned at once, and looks for them
+    if (a->firing && !a->destroyed) {
+      if (a->piece->role != ARTILLERY_FIELD) {
+        a->ent->nextThink = gameLevel.time + (uint32_t) RandomRangef(QUETOO_TICK_MILLIS, G_ARTILLERY_OPENING);
+      } else if (a->numTargets) {
+        a->ent->nextThink = gameLevel.time + (uint32_t) RandomRangef(1000.f, 60000.f / a->rate);
+      }
     }
   }
 }

@@ -67,6 +67,14 @@ static SoundSample *whistleSample;
 #define CG_REPORT_BURST 450.f
 
 /**
+ * @brief The distance, in metres, at which an anti-aircraft gun's shell's burst is heard at half its
+ * loudness, a crump that carries less than a field gun's shell's, which throws up the earth; and the
+ * longest, in milliseconds, that its puff hangs, drifting with the wind.
+ */
+#define CG_REPORT_FLAK 300.f
+#define CG_FLAK_PUFF_LIFE 40000
+
+/**
  * @brief A report on its way to the listener: where and when it was made, how far it carries, and its
  * pitch.
  */
@@ -530,6 +538,86 @@ void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
     .lifetime = 120000 + Randomf() * 60000,
     .rotation = RandomRadian(),
   });
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_FlakBurst(const Vec3 point) {
+
+  Cg_AddReport(point, CG_REPORT_FLAK, TONES_PER_OCTAVE / 4);
+
+  // its flash, red in the black, which at night is all that is seen of it
+  Cg_AddLight(&(const CGameLight) {
+    .origin = point,
+    .radius = 40.f,
+    .color = MakeVec3(1.f, .55f, .25f),
+    .intensity = 3.f,
+    .decay = 300,
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.flame,
+    .origin = point,
+    .lifetime = 160,
+    .size = 4.f,
+    .sizeVelocity = 25.f,
+    .rotation = RandomRadian(),
+    .color = MakeVec3(1.f, .6f, .3f),
+  });
+
+  // its fragments, flung out, seen only near
+  for (int32_t i = 0; i < 10; i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = point,
+      .velocity = Vec3_Scale(Vec3_RandomDir(), RandomRangef(60.f, 120.f)),
+      .acceleration.z = -PM_GRAVITY,
+      .lifetime = RandomRangeu(300, 600),
+      .size = .25f,
+      .color = MakeVec3(.15f, .14f, .13f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
+    });
+  }
+
+  // a dense black core, which thins in seconds, and the puff about it, which spreads and pales as the
+  // wind carries it off, and hangs for half a minute
+  for (int32_t i = 0; i < 3; i++) {
+    Cg_AddWindSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(point, Vec3_RandomRange(-1.f, 1.f)),
+      .velocity = Vec3_RandomRange(-3.f, 3.f),
+      .friction = 1.f,
+      .size = RandomRangef(4.f, 6.f),
+      .sizeVelocity = RandomRangef(2.f, 3.f),
+      .sizeAcceleration = -.2f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.1f, .1f),
+      .lifetime = RandomRangeu(6000, 10000),
+      .color = MakeVec3(.04f, .04f, .04f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
+    });
+  }
+
+  for (int32_t i = 0; i < 4; i++) {
+    Cg_AddWindSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(point, Vec3_RandomRange(-2.f, 2.f)),
+      .velocity = Vec3_RandomRange(-4.f, 4.f),
+      .friction = 1.f,
+      .size = RandomRangef(6.f, 9.f),
+      .sizeVelocity = RandomRangef(.8f, 1.2f),
+      .sizeAcceleration = -.025f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.05f, .05f),
+      .lifetime = RandomRangeu(CG_FLAK_PUFF_LIFE / 2, CG_FLAK_PUFF_LIFE),
+      .color = MakeVec3(.22f, .21f, .2f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
+    });
+  }
 }
 
 /**

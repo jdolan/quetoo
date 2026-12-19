@@ -365,6 +365,17 @@ typedef struct {
   GameArtilleryTarget targets[G_MAX_ARTILLERY_TARGETS];
   int32_t numTargets, nextTarget;
 
+  /**
+   * @brief For a gun that fires at aircraft: the slant range, in metres, within which it engages them;
+   * the aircraft that it engages; how settled its crew is on that aircraft's course, from 0 to 1, and the
+   * velocity it flew at when they last fired at it; and when the gun may fire next.
+   */
+  float range;
+  const GameEntity *aircraft;
+  float settle;
+  Vec3 course;
+  uint32_t nextFire;
+
   float harm[MAX_CLIENTS];
 } GameArtillery;
 
@@ -650,6 +661,23 @@ GameArtillery *G_Artillery(const GameEntity *ent);
 bool G_Artillery_IsStanding(const GameArtillery *a);
 
 /**
+ * @return The point, in the artillery piece's own axes, in the world: forward along the way it faces, to
+ * its left, and up.
+ */
+Vec3 G_Artillery_Point(const GameArtillery *a, const Vec3 local);
+
+/**
+ * @return The interval, in milliseconds, to the artillery piece's next round, at its rate, early or late
+ * by a little.
+ */
+uint32_t G_Artillery_Interval(const GameArtillery *a);
+
+/**
+ * @return A number drawn from the normal distribution, of mean 0 and standard deviation 1.
+ */
+float G_Artillery_Normal(void);
+
+/**
  * @return The targets that an artillery piece aiming at `target` fires at in turn, written to `targets`,
  * at most `max`: the target alone, or, if it is of an entity team (its `team` key), the team's members
  * in the team's order, from the target on, and then those before it.
@@ -704,6 +732,27 @@ GameArtillery *G_Artillery_Spawn(GameEntity *ent, const GameTeam *team, const PM
  * describes it.
  */
 void G_func_artillery(GameEntity *ent, const GameTeam *team);
+
+// g_aces_antiaircraft.c
+
+/**
+ * @brief A tick of an artillery piece that fires at aircraft, while it fires: it finds the enemy aircraft
+ * that it sees in its range, and engages one, and keeps its own time.
+ */
+void G_Antiaircraft_Think(GameArtillery *a);
+
+/**
+ * @return The share of its damage that the fire of a gun on the ground, an artillery piece's, does the
+ * target: an aircraft of its own team's takes it as `g_friendlyFire` allows, as from its own pilots, and
+ * every other target all of it.
+ */
+float G_Antiaircraft_FriendlyFire(const GameEntity *gun, const GameEntity *target);
+
+/**
+ * @brief An anti-aircraft gun of the team's, or of no team's, as its entity spawns. Its QUAKED comment
+ * describes it.
+ */
+void G_func_aaa(GameEntity *ent, const GameTeam *team);
 
 // g_aces_ai.c
 

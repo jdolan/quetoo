@@ -553,6 +553,7 @@ static const struct {
 } teamClasses[] = {
   { "misc_balloon", G_misc_balloon },
   { "func_artillery", G_func_artillery },
+  { "func_aaa", G_func_aaa },
 };
 
 /**

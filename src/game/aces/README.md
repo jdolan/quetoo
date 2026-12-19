@@ -90,6 +90,9 @@ enemy, and break away from one, each to its own right in a head-on pass, as they
 - **Artillery.** Batteries of field guns and howitzers shell the trenches, and whatever flies low over
   them: their shells fly, whistle as they pass, and burst, and the guns' reports carry for kilometres.
   Bomb or strafe the enemy's to score. See [Artillery](#artillery).
+- **Anti-aircraft guns.** "Archie" fires flak at the enemy's aircraft: its shells burst in black puffs that
+  hang and drift on the wind, and its fragments hole what flies near them. Jink and change height under
+  it. See [Anti-aircraft guns](#anti-aircraft-guns).
 - **Scenery.** Trees, buildings and grass are instanced, so a map can have thousands of them.
 - **Rivers** are carved into the terrain, with water in them.
 - **Liveries** are coming (#1198).
@@ -376,6 +379,59 @@ or foe, and far off a battery is one marker, of how many guns there are.
 A piece's other keys are its `angle`, the way it faces; its `rate`, in rounds a minute; its `health`; its
 `points`; a `targetname`, by which it is used, to cease fire or open it; and the spawnflag `START_OFF`,
 which holds its fire until it is used, so that a scenario can open a barrage.
+
+## Anti-aircraft guns
+
+A level's anti-aircraft guns, `func_aaa_team1` for the Entente and `func_aaa_team2` for the Central
+Powers, or `func_aaa` for neither, fire flak at the enemy's aircraft in the air, until they are destroyed:
+a gun of a team fires at the other team's, and a gun of no team's, or any gun in a game without teams, at
+every aircraft. Each is an artillery piece, of its own role: it stands on the ground as a field piece
+does, takes damage from bullets and bombs, burns and smokes when it is destroyed, scores its `points`, 3
+unless it says otherwise, and an assist for every other enemy who harmed it, and is marked on the chart,
+by its own icon, and among the markers, as the field pieces are. The bots defend their team's.
+
+It stands for the 3-inch guns that every army had by 1916, the British 13-pounder 9 cwt, the German
+7.7 cm BAK and the French 75 mm autocanon, and each team's fire it alike:
+
+| Calibre | Muzzle velocity | Elevation | Fuse | Rate of fire | Engages | Health |
+|---|---|---|---|---|---|---|
+| 76.2 mm, a shell of 5.7 kg | 580 m/s | 10 to 80° | 20 s, some 5,500 m | 15 a minute | 400 m to 4 km | 250 |
+
+Its crew engages the nearest enemy aircraft that it sees within its range, counting one that comes at it
+nearer than one that goes away, and holds to it until another is markedly nearer. It turns its gun toward
+it, takes 3 s to lay on one it has just seen, and fires a round at it at its rate, each a little early or
+late, leading it to where it will be when the shell gets there, if it holds its course. Its shells fly as
+a field gun's do, a tick at a time, and burst where their fuses run out; one that meets the ground first
+bursts there. A burst throws a thousand fragments evenly about it, each a bullet's 10 damage, which strike
+an aircraft as many as its shadow toward the burst catches, and each on the part it strikes: an S.E.5a
+takes some 80 at 5 m, which cripples it, 20 at 10 m, and 5 at 20 m, and none beyond 60 m.
+
+Real anti-aircraft fire took thousands of rounds to bring an aircraft down. Here it is a threat to jink
+from. The crew's range, fuse and laying err, along the line of sight by 8% of the slant range and across it
+by 1.5°, plus some metres, which at 2.5 km scatters its bursts by 200 m along the line of sight and 70 m
+across it. They settle, round by round, on an aircraft that holds its course, over seven rounds, until
+their errors are 4% and 0.8°, and lose three quarters of it as it changes its velocity by more than 10 m/s
+between rounds: a turn of 12° or more, a climb or a dive begun, or a change of speed. Settled at 2.5 km, a
+gun puts about half a fragment into an S.E.5a a round, and one round in 1,400 cripples it; unsettled, a
+fifth as many, besides what its turn throws off their lead. A pilot who holds his course over the guns is
+holed, and in time brought down; one who jinks is seldom hit.
+
+The crew sees an aircraft by day as far as its gun reaches, through the weather and the clouds, and at night
+as far as the moon lights it, as a pilot would, some 1,200 m under a full moon, unless the aircraft burns,
+or fires its guns. It holds its fire where its round would burst within 100 m of its own team's aircraft,
+and its fragments harm its own team's as `g_friendlyFire` allows. A pilot whom the guns bring down with no
+enemy pilot's hand in it scores nothing and loses nothing.
+
+The client game draws the gun's flash, its smoke and its report, as a field gun's, and each burst: a red
+flash, its fragments flung out, and a puff of black smoke, which thins, spreads and pales as the wind
+carries it off, over half a minute; and its crump, which crosses the air at the speed of sound.
+
+A gun's other keys are its `angle`, the way it faces until it turns toward an aircraft; its `rate`, in
+rounds a minute; its `range`, the slant range in metres within which it engages; its `health`; its
+`points`; its `name`, by which the chart and the markers show it; a `targetname`, by which it is used, to
+cease fire or open it; the spawnflag `START_OFF`, which holds its fire until it is used; and its `model`.
+It has no model of its own yet: the field gun's stands in for it, and its box is the field gun's,
+whatever model draws it.
 
 ## Scenarios
 
