@@ -181,24 +181,27 @@ void MakeHeadnodePortals(Tree *tree) {
  */
 static Winding *BaseWindingForNode(const Node *node) {
 
-  const MapPlane *plane = &planes[node->plane];
-  Winding *w = Winding_ForPlane(plane->normal, plane->dist);
-
-  // clip by all the parents
-  for (const Node *n = node->parent; n && w;) {
-    plane = &planes[n->plane];
-
-    if (n->children[0] == node) { // take front
-      Winding_Clip(&w, plane->normal, plane->dist, SIDE_EPSILON);
-    } else { // take back
-      const Vec3 normal = Vec3_Negate(plane->normal);
-      Winding_Clip(&w, normal, -plane->dist, SIDE_EPSILON);
-    }
-    node = n;
-    n = n->parent;
+  int32_t depth = 0;
+  for (const Node *n = node->parent; n; n = n->parent) {
+    depth++;
   }
 
-  return w;
+  WindingClipPlane clips[depth + 1]; // a VLA must not be empty
+  int32_t numClips = 0;
+
+  // clip by all the parents
+  for (const Node *child = node, *n = node->parent; n; child = n, n = n->parent) {
+    const MapPlane *plane = &planes[n->plane];
+
+    if (n->children[0] == child) { // take front
+      clips[numClips++] = (WindingClipPlane) { .normal = plane->normal, .dist = plane->dist };
+    } else { // take back
+      clips[numClips++] = (WindingClipPlane) { .normal = Vec3_Negate(plane->normal), .dist = -plane->dist };
+    }
+  }
+
+  const MapPlane *plane = &planes[node->plane];
+  return Winding_ForPlaneClipped(plane->normal, plane->dist, clips, numClips, SIDE_EPSILON);
 }
 
 /**

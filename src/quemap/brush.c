@@ -154,8 +154,8 @@ static void MakeCsgBrushWindings(CsgBrush *brush) {
   MapBrushSide *side = brush->brushSides;
   for (int32_t i = 0; i < brush->numBrushSides; i++, side++) {
 
-    const MapPlane *plane = &planes[side->plane];
-    side->winding = Winding_ForPlane(plane->normal, plane->dist);
+    WindingClipPlane clips[brush->numBrushSides];
+    int32_t numClips = 0;
 
     const MapBrushSide *s = brush->brushSides;
     for (int32_t j = 0; j < brush->numBrushSides; j++, s++) {
@@ -163,8 +163,11 @@ static void MakeCsgBrushWindings(CsgBrush *brush) {
         continue;
       }
       const MapPlane *p = &planes[s->plane ^ 1];
-      Winding_Clip(&side->winding, p->normal, p->dist, SIDE_EPSILON);
+      clips[numClips++] = (WindingClipPlane) { .normal = p->normal, .dist = p->dist };
     }
+
+    const MapPlane *plane = &planes[side->plane];
+    side->winding = Winding_ForPlaneClipped(plane->normal, plane->dist, clips, numClips, SIDE_EPSILON);
 
     assert(side->winding);
   }
@@ -372,12 +375,14 @@ void SplitBrush(const CsgBrush *brush, int32_t plane, CsgBrush **front, CsgBrush
 
   // create a new winding from the split plane
 
-  Winding *w = Winding_ForPlane(split->normal, split->dist);
+  WindingClipPlane clips[brush->numBrushSides];
 
-  for (int32_t i = 0; i < brush->numBrushSides && w; i++) {
+  for (int32_t i = 0; i < brush->numBrushSides; i++) {
     const MapPlane *p = &planes[brush->brushSides[i].plane ^ 1];
-    Winding_Clip(&w, p->normal, p->dist, SIDE_EPSILON);
+    clips[i] = (WindingClipPlane) { .normal = p->normal, .dist = p->dist };
   }
+
+  Winding *w = Winding_ForPlaneClipped(split->normal, split->dist, clips, brush->numBrushSides, SIDE_EPSILON);
 
   if (!w || WindingIsSmall(w)) { // the brush isn't really split
 

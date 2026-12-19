@@ -798,6 +798,92 @@ START_TEST(check_Winding_ClipToWinding_edge_aligned) {
 
 } END_TEST
 
+START_TEST(check_Winding_ForPlaneClipped_box) {
+
+  const WindingClipPlane clips[] = {
+    { .normal = MakeVec3( 1,  0, 0), .dist =   0 },
+    { .normal = MakeVec3(-1,  0, 0), .dist = -64 },
+    { .normal = MakeVec3( 0,  1, 0), .dist =   0 },
+    { .normal = MakeVec3( 0, -1, 0), .dist = -32 },
+  };
+
+  Winding *w = Winding_ForPlaneClipped(MakeVec3(0, 0, 1), 16, clips, lengthof(clips), SIDE_EPSILON);
+
+  ck_assert_ptr_nonnull(w);
+  ck_assert_int_eq(4, w->numPoints);
+
+  const Box3 bounds = Winding_Bounds(w);
+
+  ck_assert(Vec3_Equal(MakeVec3(0, 0, 16), bounds.mins));
+  ck_assert(Vec3_Equal(MakeVec3(64, 32, 16), bounds.maxs));
+
+  Winding_Free(w);
+
+} END_TEST
+
+START_TEST(check_Winding_ForPlaneClipped_away) {
+
+  const WindingClipPlane clips[] = {
+    { .normal = MakeVec3( 1, 0, 0), .dist = 64 },
+    { .normal = MakeVec3(-1, 0, 0), .dist =  0 },
+  };
+
+  ck_assert_ptr_null(Winding_ForPlaneClipped(MakeVec3(0, 0, 1), 16, clips, lengthof(clips), SIDE_EPSILON));
+
+} END_TEST
+
+/**
+ * @brief A brush turned off the axes, some way from the origin, which a plane nearly coplanar with
+ * its top crosses, as `SplitBrush` cuts it: the plane leaves the brush through its top halfway
+ * along it, by a thousandth of a unit at its far end. Clipped in float from a quad that spans the
+ * world, the points of its winding were thousandths of a unit off each plane, and the plane that
+ * grazes it moved the edge it cuts by tens of units.
+ */
+START_TEST(check_Winding_ForPlaneClipped_sliver) {
+
+  const Vec3 u = MakeVec3(.8f, 0.f, -.6f);
+  const Vec3 v = MakeVec3(0.f, 1.f, 0.f);
+  const Vec3 w = MakeVec3(.6f, 0.f, .8f);
+
+  const double u0 = 1000.0, v0 = 2000.0, w0 = 1000.0;
+
+  const WindingClipPlane clips[] = {
+    { .normal = u, .dist = u0 },
+    { .normal = Vec3_Negate(u), .dist = -(u0 + 64.0) },
+    { .normal = v, .dist = v0 },
+    { .normal = Vec3_Negate(v), .dist = -(v0 + 64.0) },
+    { .normal = w, .dist = w0 - 64.0 },
+    { .normal = Vec3_Negate(w), .dist = -w0 },
+  };
+
+  const Vec3 normal = Vec3_Normalize(Vec3_Fmaf(w, .001f / 32.f, u));
+
+  const Vec3d middle = Vec3d_Add(Vec3d_Add(Vec3d_Scale(Vec3_CastVec3d(u), u0 + 32.0),
+                                           Vec3d_Scale(Vec3_CastVec3d(v), v0 + 32.0)),
+                                 Vec3d_Scale(Vec3_CastVec3d(w), w0));
+
+  const double dist = Vec3d_Dot(Vec3_CastVec3d(normal), middle);
+
+  Winding *winding = Winding_ForPlaneClipped(normal, dist, clips, lengthof(clips), SIDE_EPSILON);
+
+  ck_assert_ptr_nonnull(winding);
+
+  for (int32_t i = 0; i < winding->numPoints; i++) {
+    const Vec3d p = Vec3_CastVec3d(winding->points[i]);
+
+    ck_assert_double_eq_tol(dist, Vec3d_Dot(p, Vec3_CastVec3d(normal)), .001);
+
+    for (size_t j = 0; j < lengthof(clips); j++) {
+      ck_assert_double_ge(Vec3d_Dot(p, Vec3_CastVec3d(clips[j].normal)) - clips[j].dist, -.001);
+    }
+  }
+
+  ck_assert_double_eq_tol(32.0 * 64.0, Winding_Area(winding), 32.0 * 64.0 * .1);
+
+  Winding_Free(winding);
+
+} END_TEST
+
 START_TEST(check_Winding_Distance) {
 
   Winding *w = Winding_Alloc(3);
@@ -948,6 +1034,15 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_Winding_ClipToWindingInto_parity);
     tcase_add_test(tcase, check_Winding_ClipToWindingInto_full_outside);
     tcase_add_test(tcase, check_Winding_ClipToWindingInto_full_inside);
+    suite_add_tcase(suite, tcase);
+  }
+
+  {
+    TCase *tcase = tcase_create("Winding_ForPlaneClipped");
+    tcase_add_checked_fixture(tcase, setup, teardown);
+    tcase_add_test(tcase, check_Winding_ForPlaneClipped_box);
+    tcase_add_test(tcase, check_Winding_ForPlaneClipped_away);
+    tcase_add_test(tcase, check_Winding_ForPlaneClipped_sliver);
     suite_add_tcase(suite, tcase);
   }
 

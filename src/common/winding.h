@@ -88,6 +88,21 @@ typedef struct {
 } WindingClipPoint;
 
 /**
+ * @brief A plane that clips a winding, which keeps what lies in front of it.
+ */
+typedef struct {
+  /**
+   * @brief The plane normal.
+   */
+  Vec3 normal;
+
+  /**
+   * @brief The plane distance.
+   */
+  double dist;
+} WindingClipPlane;
+
+/**
  * @brief Allocates a winding with space for `numPoints` points.
  */
 Winding *Winding_Alloc(int32_t numPoints);
@@ -132,6 +147,15 @@ float Winding_Distance(const Winding *w, const Vec3 p, Vec3 *dir);
  * @brief Creates a large axially-aligned winding for the given plane.
  */
 Winding *Winding_ForPlane(const Vec3 normal, double dist);
+
+/**
+ * @brief Creates the winding for the given plane, clipped to the front of each of `clips`.
+ * @details This is `Winding_ForPlane`, clipped by `Winding_Clip` to each plane in turn, but in
+ * double precision, which a winding that spans the world needs. Prefer it wherever the winding
+ * for a plane is clipped down to a brush or a node.
+ * @return The clipped winding, or `NULL` if it was clipped away.
+ */
+Winding *Winding_ForPlaneClipped(const Vec3 normal, double dist, const WindingClipPlane *clips, int32_t numClips, double epsilon);
 
 /**
  * @brief Computes the plane normal and distance from a winding's points.
