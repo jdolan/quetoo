@@ -50,6 +50,11 @@
 #define G_BOMB_INTERVAL 500
 
 /**
+ * @brief Where a bomb is released from, in the aircraft's space: beneath its fuselage.
+ */
+#define G_BOMB_RELEASE MakeVec3(.5f, 0.f, -.7f)
+
+/**
  * @brief The skill of the gunners in a player's aircraft, who have no bot's own. A bot pilot's
  * gunners have the bot's.
  */
@@ -622,7 +627,7 @@ void G_DropBomb(GameClient *cl, GameAircraftState *s) {
   GameEntity *bomb = G_AllocEntity(__func__);
 
   bomb->owner = cl->entity;
-  bomb->s.origin = G_AircraftPoint(cl, MakeVec3(.5f, 0.f, -.7f));
+  bomb->s.origin = G_AircraftPoint(cl, G_BOMB_RELEASE);
   bomb->s.angles = cl->angles;
   bomb->velocity = cl->ps.pmState.velocity;
   bomb->bounds = Box3f(.25f, .25f, .25f);
@@ -636,6 +641,32 @@ void G_DropBomb(GameClient *cl, GameAircraftState *s) {
 
   cl->inventory[AMMO_BOMBS]--;
   s->bombTime = gameLevel.time + G_BOMB_INTERVAL;
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_BombImpact(const GameClient *cl, Vec3 *impact) {
+
+  Vec3 origin = G_AircraftPoint(cl, G_BOMB_RELEASE), velocity = cl->ps.pmState.velocity;
+
+  // a few ticks at a time, each as the bomb's own, and the wind read once for them
+  const int32_t ticks = 4;
+
+  for (uint32_t time = 0; time < G_BOMB_LIFE; time += ticks * QUETOO_TICK_MILLIS) {
+    const Vec3 start = origin, wind = G_WindAt(origin);
+    for (int32_t i = 0; i < ticks; i++) {
+      Pm_ProjectileMoveInAir(&origin, &velocity, G_BOMB_DRAG, QUETOO_TICK_SECONDS, wind);
+    }
+
+    const CollisionTrace tr = gi.Trace(start, origin, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID);
+    if (tr.startSolid || tr.fraction < 1.f) {
+      *impact = tr.end;
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**

@@ -64,15 +64,25 @@ Bots fly too. They hunt enemies, defend teammates on their tails, and form fligh
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 They defend their team's balloons, aerodromes and artillery, its anti-aircraft guns and machine gun
-nests among it: an enemy that shoots at a balloon or a
-battery, burns or destroys it, or comes within a kilometre of a balloon, or flies low over a field or a
-battery, raises an alarm, and the nearest bots within 4 km break off and go after it, as many as the
-threat warrants and no more, more for a balloon or a battery lost, and for 30 seconds after. They look
-ahead for a collision, with a friend or an enemy, and break away from one, each to its own right in a
-head-on pass, as they close for a shot, as their skill bids: a novice two seconds ahead, wide, hard and
-long, and an ace one second, a span clear and briefly, as it presses an attack from behind; but none
-closer than a pilot of middling skill to a teammate, or to an aircraft that it meets head on or across
-its path. `sv_minClients` fills a match with them.
+nests among it: an enemy that shoots at a balloon or a battery, burns or destroys it, or comes within a
+kilometre of a balloon, or flies low over a field or a battery, raises an alarm, and the nearest bots
+within 4 km break off and go after it, as many as the threat warrants and no more, more for a balloon
+or a battery lost, and for 30 seconds after. With no enemy in the air to fight, they strike the enemy's
+field guns and howitzers that they see, or that give themselves away by their fire, two of a team's
+fighters at once at the most, or a flight, the nearest: with bombs aboard they bomb them, level, from
+300 m, and with only their guns they strafe them, diving at 20° from 400 m, and they come round for
+another pass until they are destroyed. A fighter strikes no piece within a machine gun nest's reach,
+and comes in across the line to one beyond it, not over the nest; and none strikes the enemy's
+anti-aircraft guns or machine gun nests, which fire back, the one from 400 m to 4 km, all of a run in,
+and the other from 20 to 700 m, all of a pass, which seldom puts as many bullets into a gun as it takes
+to destroy it. A bomber, with no guns of its own, as the Gotha G.V and the Handley Page O/400 are,
+flies with its bombs aboard to bomb the nearest of the enemy's batteries, whatever flies about it, and
+its gunners defend it. A novice reckons where its bombs will fall by tens of metres, and an ace by a
+few. They look ahead for a collision, with a friend or an enemy, and break away from one, each to its
+own right in a head-on pass, as they close for a shot, as their skill bids: a novice two seconds ahead,
+wide, hard and long, and an ace one second, a span clear and briefly, as it presses an attack from
+behind; but none closer than a pilot of middling skill to a teammate, or to an aircraft that it meets
+head on or across its path. `sv_minClients` fills a match with them.
 
 ## Features
 

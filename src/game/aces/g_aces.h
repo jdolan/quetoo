@@ -205,6 +205,24 @@ typedef struct {
   int32_t defend;
 
   /**
+   * @brief The enemy's artillery piece that the bot strikes, by its index, plus one: 0 if it strikes
+   * none, or strikes its leader's; whether it dives on it, and whether it has made its pass, and flies
+   * on to come round for another; how far off its reckoning of where its bombs will fall is on this
+   * pass, and the trim it has learned to put its guns on the piece; and whether it releases a bomb with
+   * its next command.
+   */
+  int32_t strike;
+  bool diving, strikeAway;
+  Vec3 strikeAim, strafeTrim;
+  bool bomb;
+
+  /**
+   * @brief Whether the bot's direction aims its guns, which the wind does not carry, rather than laying
+   * a course over the ground, which it crabs into the wind to make good.
+   */
+  bool aiming;
+
+  /**
    * @brief Until when the bot holds the break that it made away from a collision, and its direction.
    */
   uint32_t breakUntil;
@@ -621,6 +639,13 @@ void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd
  * are doing. It falls with the aircraft's speed, and bursts on what it strikes.
  */
 void G_DropBomb(GameClient *cl, GameAircraftState *s);
+
+/**
+ * @brief Reckons where a bomb that the client's aircraft released now would fall: from beneath its
+ * fuselage, with the aircraft's velocity, through the wind where it falls, as `G_DropBomb`'s falls.
+ * @return True, with the point where it strikes, if it strikes anything before it is spent.
+ */
+bool G_BombImpact(const GameClient *cl, Vec3 *impact);
 
 /**
  * @brief The guns are used as any weapon is, fire by their own means, and are not dropped. The

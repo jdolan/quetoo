@@ -1852,6 +1852,60 @@ START_TEST(machine_gun_nest_fires_bursts)
 END_TEST
 
 /**
+ * @brief The ground, flat at z = 0: a trace stops where it crosses it, and starts solid beneath it.
+ */
+static CollisionTrace Test_TraceGround(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+
+  if (start.z < 0.f) {
+    tr.startSolid = true;
+    tr.fraction = 0.f;
+    tr.end = start;
+  } else if (end.z < 0.f) {
+    tr.fraction = start.z / (start.z - end.z);
+    tr.end = Vec3_Mix(start, end, tr.fraction);
+  }
+
+  return tr;
+}
+
+/**
+ * @brief A bomb is reckoned to fall as a dropped one falls, from beneath the fuselage: ahead along the
+ * aircraft's track, by about its speed for the time it falls, a little less for its drag, onto the ground
+ * beneath that. Over nothing, it strikes nothing.
+ */
+START_TEST(bomb_impact)
+  {
+    gi.Trace = Test_TraceGround;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    entities[0].s.origin = MakeVec3(100.f, 200.f, 400.f);
+    cl->angles = Vec3_Zero();
+    cl->ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+
+    Vec3 impact;
+    ck_assert(G_BombImpact(cl, &impact));
+
+    const float fall = sqrtf(2.f * 399.3f / PM_GRAVITY);
+    ck_assert_float_eq_tol(impact.z, 0.f, .01f);
+    ck_assert_float_eq_tol(impact.y, 200.f, .01f);
+    ck_assert(impact.x > 100.5f + .85f * 40.f * fall);
+    ck_assert(impact.x < 100.5f + 1.05f * 40.f * fall);
+
+    // and a faster one throws it further
+    cl->ps.pmState.velocity = MakeVec3(60.f, 0.f, 0.f);
+
+    Vec3 further;
+    ck_assert(G_BombImpact(cl, &further));
+    ck_assert(further.x > impact.x + 15.f * fall);
+
+    gi.Trace = Test_OpenTrace;
+    ck_assert(!G_BombImpact(cl, &impact));
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -1897,6 +1951,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aaa_sees_by_the_light);
   tcase_add_test(tcase, aaa_spares_its_own);
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);
+  tcase_add_test(tcase, bomb_impact);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

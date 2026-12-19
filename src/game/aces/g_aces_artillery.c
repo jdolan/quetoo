@@ -289,6 +289,10 @@ static void G_Artillery_Destroy(GameArtillery *a, GameClient *blow) {
 
   G_Artillery_Publish(a);
   G_Artillery_Score(a, blow);
+
+  G_Ai_Profile_Event(blow ? blow->ps.client : -1, "ARTILLERY", "event=destroyed piece=%d team=%d credit=%d",
+                     (int32_t) (a - gameArtillery), a->team ? (int32_t) a->team->id : -1,
+                     Pm_BalloonCredit(a->harm, MAX_CLIENTS));
 }
 
 /**
