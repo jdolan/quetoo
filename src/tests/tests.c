@@ -89,7 +89,33 @@ void Test_Init(int32_t argc, char **argv) {
 
   memset(&quetoo, 0, sizeof(quetoo));
 
-  Com_Init(argc, argv);
+  // a test keeps to a home of its own, beside it, and never reads or writes the user's own: their
+  // log, their config and their downloads are left alone, unless the test gives its own -w
+  static char home[MAX_OS_PATH];
+  static char *args[64];
+
+  bool given = false;
+  int32_t count = 0;
+
+  for (int32_t i = 0; i < argc && count < (int32_t) lengthof(args) - 2; i++) {
+    if (!Str_Compare(argv[i], "-w") || !Str_Compare(argv[i], "--wpath")) {
+      given = true;
+    }
+    args[count++] = argv[i];
+  }
+
+  if (!given) {
+    char *cwd = SDL_GetCurrentDirectory();
+    Str_Format(home, sizeof(home), "%stest-home", cwd ? cwd : "./");
+    SDL_free(cwd);
+
+    SDL_CreateDirectory(home);
+
+    args[count++] = "-w";
+    args[count++] = home;
+  }
+
+  Com_Init(count, args);
 }
 
 /**
