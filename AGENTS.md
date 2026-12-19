@@ -256,6 +256,11 @@ bundle and the game it starts in, `PRODUCT_GAME`.
 - configure.ac's product table is the one place a product is spelled, but for the MSVC build, which
   has no configure and spells it again in `Quetoo.vs15/src/config.h`. `Quetoo.vs15/aces.sln` builds
   Aces, to `bin\x64ReleaseAces`, as does any solution given `/p:QuetooProduct=aces`.
+- Engine code that depends on what a product installs, rather than on which game runs, MUST test a
+  capability from the product table, never the product's name. `PRODUCT_QUETOO_DATA`, for example,
+  is 1 when the product installs quetoo-data. The table spells each capability as 0 or 1, so a plain
+  `if (!PRODUCT_QUETOO_DATA)` compiles in every product, where an `#if` would hide one product's
+  code from the other's build. A game's rules still go through hooks or `G_ACES`.
 - The tree builds only in its source directory, not in a separate build directory. Build a second
   product in a second worktree, as CI does.
 

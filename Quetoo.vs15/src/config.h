@@ -92,6 +92,7 @@
   #define PRODUCT_DATA_REPO "jdolan/aces-data"
   #define PRODUCT_DATA_ARCHIVE "aces-data.zip"
   #define PRODUCT_DATA_GAMES "aces"
+  #define PRODUCT_QUETOO_DATA 0
 #else
   #define PRODUCT "quetoo"
   #define PRODUCT_NAME "Quetoo"
@@ -104,6 +105,7 @@
   #define PRODUCT_DATA_REPO "jdolan/quetoo-data"
   #define PRODUCT_DATA_ARCHIVE "quetoo-data.zip"
   #define PRODUCT_DATA_GAMES "default", "ctf"
+  #define PRODUCT_QUETOO_DATA 1
 #endif
 
 /* Define to path containing the game data.

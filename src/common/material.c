@@ -1171,11 +1171,18 @@ static int32_t Material_ResolveFootsteps_Compare(const void *a, const void *b) {
 
 /**
  * @brief Resolves footstep audio sample assets for the given footsteps definition.
+ * @remarks The samples are quetoo-data's, in `players/common/`. A product that does not install
+ * quetoo-data has none, so its materials keep their footsteps' names, resolve no samples, and say
+ * nothing about it. Aces run as a mod of Quetoo still finds them.
  */
 static void Material_ResolveFootsteps(MaterialFootsteps *footsteps) {
 
   if (!Str_Length(footsteps->name)) {
     Str_Copy(footsteps->name, "default", sizeof(footsteps->name));
+  }
+
+  if (!PRODUCT_QUETOO_DATA) {
+    return;
   }
 
   const char *pattern = va("players/common/step_%s_*", footsteps->name);

@@ -264,6 +264,7 @@ case "$PRODUCT" in
 		PRODUCT_DATA_REPO="jdolan/quetoo-data"
 		PRODUCT_DATA_ARCHIVE="quetoo-data.zip"
 		PRODUCT_DATA_GAMES="default ctf"
+		PRODUCT_QUETOO_DATA=1
 		;;
 	aces)
 		PRODUCT_NAME="Aces: Wind in the Wires"
@@ -280,6 +281,8 @@ case "$PRODUCT" in
 		PRODUCT_DATA_REPO="jdolan/aces-data"
 		PRODUCT_DATA_ARCHIVE="aces-data.zip"
 		PRODUCT_DATA_GAMES="aces"
+		dnl aces-data stands alone: an Aces installation has none of quetoo-data's default or ctf
+		PRODUCT_QUETOO_DATA=0
 		;;
 	*)
 		AC_MSG_ERROR([Unknown product $PRODUCT: expected quetoo or aces])
@@ -321,6 +324,10 @@ AC_DEFINE_UNQUOTED(PRODUCT_DATA_ARCHIVE, "${PRODUCT_DATA_ARCHIVE}",
 PRODUCT_DATA_GAMES_LIST=`echo "${PRODUCT_DATA_GAMES}" | sed -e 's/[[^ ]][[^ ]]*/"&"/g' -e 's/  */, /g'`
 AC_DEFINE_UNQUOTED(PRODUCT_DATA_GAMES, ${PRODUCT_DATA_GAMES_LIST},
 	[The game directories whose data the installer syncs, the archive's first, as a list of strings]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_QUETOO_DATA, ${PRODUCT_QUETOO_DATA},
+	[1 when the product installs quetoo-data, whose shared content, such as the players' footsteps,
+	 the engine may then look for; 0 when it does not, so that the engine skips that content]
 )
 
 AC_SUBST(PRODUCT)
