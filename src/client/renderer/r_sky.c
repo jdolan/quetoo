@@ -427,6 +427,13 @@ RenderImage *R_LoadSkyFamily(const char *name, RenderImage *family[SKY_LAYERS]) 
     return NULL;
   }
 
+  // the family's blend, if it is loaded still: a second of the same name would free the first, which a
+  // model may still depend on
+  RenderImage *blend = (RenderImage *) R_FindMedia(va("sky/%s_blend", name), R_MEDIA_IMAGE);
+  if (blend) {
+    return blend;
+  }
+
   RenderImage *sky = (RenderImage *) R_AllocMedia(va("sky/%s_blend", name), sizeof(RenderImage), R_MEDIA_IMAGE);
   sky->media.Free = R_FreeImage;
   sky->type = IMG_CUBEMAP;

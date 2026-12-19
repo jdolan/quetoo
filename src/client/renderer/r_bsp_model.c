@@ -760,6 +760,19 @@ static void R_SetupBspInlineModels(RenderModel *mod) {
  */
 static void R_LoadBspSky(RenderModel *mod) {
 
+  // a sky that another takes the place of, as a scenario's may, is the model's to keep no longer: it
+  // is reaped at the end of the pass, unless the new sky shares it
+  if (mod->media.dependencies) {
+    if (mod->bsp->sky) {
+      $(mod->media.dependencies, remove, mod->bsp->sky);
+    }
+    for (int32_t i = 0; i < SKY_LAYERS; i++) {
+      if (mod->bsp->skyLayers[i]) {
+        $(mod->media.dependencies, remove, mod->bsp->skyLayers[i]);
+      }
+    }
+  }
+
   memset(mod->bsp->skyLayers, 0, sizeof(mod->bsp->skyLayers));
   mod->bsp->skyBlended = false;
   mod->bsp->sky = NULL;
