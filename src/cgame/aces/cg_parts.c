@@ -361,3 +361,332 @@ float Cg_SmoothDeflection(float current, float target, float seconds) {
 
   return current + Clampf(step, -limit, limit);
 }
+
+/**
+ * @brief How a fragment moves: the longest step, in seconds, through which it is moved at once; the
+ * share of its speed into the ground that a blow gives back, and the speed into it, in metres per
+ * second, below which it gives none back; the friction of wood and fabric skidding on turf; how
+ * fast, of each second, the turf takes its speed along the ground and its spin as it ploughs and
+ * rolls through it; and the fastest it spins, in radians per second.
+ */
+#define CG_FRAGMENT_STEP .008f
+#define CG_FRAGMENT_RESTITUTION .3f
+#define CG_FRAGMENT_BOUNCE 1.5f
+#define CG_FRAGMENT_FRICTION .55f
+#define CG_FRAGMENT_PLOUGH .5f
+#define CG_FRAGMENT_ROLL 2.f
+#define CG_FRAGMENT_SPIN_MAX 14.f
+
+/**
+ * @brief How near the ground, in metres, a corner is on it; how slow, in metres per second, and how
+ * slowly turning, in radians per second, a fragment on the ground is still; how long, in seconds, it
+ * is still before it rests, and the longest it skids or rolls before it rests regardless; and how
+ * long it takes to settle flat.
+ */
+#define CG_FRAGMENT_CONTACT .02f
+#define CG_FRAGMENT_STILL_SPEED .6f
+#define CG_FRAGMENT_STILL_SPIN 1.2f
+#define CG_FRAGMENT_STILL_TIME .15f
+#define CG_FRAGMENT_GROUND_TIME 8.f
+#define CG_FRAGMENT_SETTLE .35f
+
+/**
+ * @brief How far below a fragment, in metres, the ground is sought when none is near it; how far it
+ * drifts from where it was sought before it is sought again; how fast, in metres per second, a
+ * fragment whose middle is in the world climbs out of it; and how long, in seconds, it tries.
+ */
+#define CG_FRAGMENT_SOUNDING 256.f
+#define CG_FRAGMENT_SOUNDING_DRIFT 16.f
+#define CG_FRAGMENT_CLIMB 10.f
+#define CG_FRAGMENT_BURIED 1.f
+
+/**
+ * @return The offset from the fragment's middle, in the world, of the corner of its box at the axes
+ * that reaches farthest along `dir`.
+ */
+static Vec3 Cg_FragmentCorner(const Box3 bounds, const Vec3 axes[3], const Vec3 dir) {
+
+  Vec3 corner = Vec3_Zero();
+
+  for (int32_t j = 0; j < 3; j++) {
+    const float d = Vec3_Dot(axes[j], dir);
+    corner = Vec3_Fmaf(corner, d > 0.f ? bounds.maxs.xyz[j] : bounds.mins.xyz[j], axes[j]);
+  }
+
+  return corner;
+}
+
+/**
+ * @see cg_parts.h
+ */
+float Cg_FragmentDepth(const Box3 bounds, const Vec3 axes[3], const Vec3 normal) {
+  return Vec3_Dot(Cg_FragmentCorner(bounds, axes, Vec3_Negate(normal)), Vec3_Negate(normal));
+}
+
+/**
+ * @return The fragment's moment of inertia per unit of its mass, in square metres, about any axis
+ * through its middle: a solid's of its reach, as near as one number gives it.
+ */
+static float Cg_FragmentInertia(const CGameFragment *f) {
+  const float reach = Box3_Radius(f->bounds);
+  return Maxf(reach * reach / 3.f, .01f);
+}
+
+/**
+ * @brief Strikes the fragment against the ground, of the normal, at the point of it `r` from its middle:
+ * the blow takes its speed into the ground there, and gives some back, and friction takes its slide
+ * along it, as far as the blow allows; struck off its middle, each turns it as well.
+ */
+static void Cg_FragmentStrike(CGameFragment *f, const Vec3 r, const Vec3 n) {
+
+  const float inertia = Cg_FragmentInertia(f);
+
+  const Vec3 contact = Vec3_Add(f->velocity, Vec3_Cross(f->spin, r));
+  const float into = -Vec3_Dot(contact, n);
+  if (into <= 0.f) {
+    return;
+  }
+
+  if (into > f->impactSpeed) {
+    f->impactSpeed = into;
+    f->impact = Vec3_Add(f->origin, r);
+  }
+
+  const float restitution = into > CG_FRAGMENT_BOUNCE ? CG_FRAGMENT_RESTITUTION : 0.f;
+
+  const Vec3 rn = Vec3_Cross(r, n);
+  const float blow = (1.f + restitution) * into / (1.f + Vec3_Dot(rn, rn) / inertia);
+
+  f->velocity = Vec3_Fmaf(f->velocity, blow, n);
+  f->spin = Vec3_Fmaf(f->spin, blow / inertia, rn);
+
+  // the point slides along the ground, which the friction of the blow holds back
+  const Vec3 sliding = Vec3_Add(f->velocity, Vec3_Cross(f->spin, r));
+  float slide;
+  const Vec3 t = Vec3_NormalizeLength(Vec3_Fmaf(sliding, -Vec3_Dot(sliding, n), n), &slide);
+
+  if (slide > 0.f) {
+    const Vec3 rt = Vec3_Cross(r, t);
+    const float friction = Minf(CG_FRAGMENT_FRICTION * blow, slide / (1.f + Vec3_Dot(rt, rt) / inertia));
+
+    f->velocity = Vec3_Fmaf(f->velocity, -friction, t);
+    f->spin = Vec3_Fmaf(f->spin, -friction / inertia, rt);
+  }
+}
+
+/**
+ * @brief Brings the fragment to rest where it lies on the ground of the normal, beneath its middle at
+ * `ground`, and readies the turn that lays it flat: the face of its box that is most nearly down
+ * turns down onto the ground, the least way.
+ */
+static void Cg_FragmentRest(CGameFragment *f, const Vec3 ground, const Vec3 n) {
+
+  f->resting = true;
+  f->velocity = Vec3_Zero();
+  f->spin = Vec3_Zero();
+  f->ground = ground;
+  f->normal = n;
+  f->settled = 0.f;
+
+  memcpy(f->restAxes, f->axes, sizeof(f->restAxes));
+
+  const Vec3 down = Vec3_Negate(n);
+
+  Vec3 face = f->axes[0];
+  float best = -FLT_MAX;
+  for (int32_t j = 0; j < 3; j++) {
+    const float d = Vec3_Dot(f->axes[j], down);
+    if (fabsf(d) > best) {
+      best = fabsf(d);
+      face = d < 0.f ? Vec3_Negate(f->axes[j]) : f->axes[j];
+    }
+  }
+
+  float sine;
+  const Vec3 axis = Vec3_NormalizeLength(Vec3_Cross(face, down), &sine);
+
+  f->settleAxis = sine > 1e-6f ? axis : Vec3_Up();
+  f->settleAngle = sine > 1e-6f ? atan2f(sine, Vec3_Dot(face, down)) : 0.f;
+}
+
+/**
+ * @brief Lays the resting fragment toward flat on the ground, by the share it has settled, with its
+ * lowest corner on the ground as it turns.
+ */
+static void Cg_FragmentSettle(CGameFragment *f, float seconds) {
+
+  if (f->settled >= 1.f) {
+    return;
+  }
+
+  f->settled = Minf(1.f, f->settled + seconds / CG_FRAGMENT_SETTLE);
+
+  const float t = 1.f - (1.f - f->settled) * (1.f - f->settled);
+  for (int32_t j = 0; j < 3; j++) {
+    f->axes[j] = Vec3_RotateAxis(f->restAxes[j], f->settleAxis, f->settleAngle * t);
+  }
+
+  const Vec3 n = f->normal;
+  const Vec3 along = Vec3_Fmaf(f->origin, -Vec3_Dot(Vec3_Subtract(f->origin, f->ground), n), n);
+
+  f->origin = Vec3_Fmaf(along, Cg_FragmentDepth(f->bounds, f->axes, n), n);
+}
+
+/**
+ * @brief Turns the axes by the spin through `seconds`, and squares them again.
+ */
+static void Cg_FragmentTumble(CGameFragment *f, float seconds) {
+
+  float rate;
+  const Vec3 axis = Vec3_NormalizeLength(f->spin, &rate);
+
+  if (rate > CG_FRAGMENT_SPIN_MAX) {
+    f->spin = Vec3_Scale(axis, CG_FRAGMENT_SPIN_MAX);
+    rate = CG_FRAGMENT_SPIN_MAX;
+  }
+
+  if (rate <= 0.f) {
+    return;
+  }
+
+  for (int32_t j = 0; j < 3; j++) {
+    f->axes[j] = Vec3_RotateAxis(f->axes[j], axis, rate * seconds);
+  }
+
+  f->axes[0] = Vec3_Normalize(f->axes[0]);
+  f->axes[2] = Vec3_Normalize(Vec3_Cross(f->axes[0], f->axes[1]));
+  f->axes[1] = Vec3_Cross(f->axes[2], f->axes[0]);
+}
+
+/**
+ * @brief Moves the fragment through one step.
+ */
+static void Cg_MoveFragment_step(CGameFragment *f, const Vec3 wind, float dt, CGameFragmentTracer Trace) {
+
+  // gravity, and the drag of the air, which moves at the wind
+  f->velocity.z -= PM_GRAVITY * dt;
+
+  const Vec3 air = Vec3_Subtract(f->velocity, wind);
+  const float drag = PM_GRAVITY * Vec3_Length(air) / (f->descent * f->descent);
+  f->velocity = Vec3_Add(Vec3_Scale(air, Maxf(0.f, 1.f - drag * dt)), wind);
+
+  Cg_FragmentTumble(f, dt);
+
+  // its middle meets the world as a point: a wall, or the ground that it falls onto too fast for
+  // a corner to have met it first. A middle that is in the world, as one thrown from where an
+  // aircraft dug in may begin, or one that a solid entity has come down on, climbs out of it
+  const CollisionTrace tr = Trace(f->origin, Vec3_Fmaf(f->origin, dt, f->velocity));
+  if (tr.startSolid) {
+    f->buried += dt;
+    if (f->buried > CG_FRAGMENT_BURIED) {
+      Cg_FragmentRest(f, f->origin, Vec3_Up());
+      f->settled = 1.f;
+    } else {
+      f->origin.z += CG_FRAGMENT_CLIMB * dt;
+      f->velocity.z = Maxf(0.f, f->velocity.z);
+      f->sounded = false;
+    }
+    return;
+  }
+
+  f->buried = 0.f;
+  f->origin = tr.end;
+
+  if (tr.fraction < 1.f) {
+    Cg_FragmentStrike(f, Vec3_Zero(), tr.plane.normal);
+    f->sounded = false;
+  }
+
+  // high above the ground, only its middle meets the world, until it nears the ground, or drifts far
+  // from where the ground was sought
+  const float reach = Box3_Radius(f->bounds);
+  const float probe = 1.5f * reach + CG_FRAGMENT_CONTACT;
+
+  const Vec2 drift = Vec2_Subtract(Vec3_XY(f->origin), Vec3_XY(f->sounding));
+  if (f->sounded && f->origin.z - probe > f->floor + 1.f && Vec2_Length(drift) < CG_FRAGMENT_SOUNDING_DRIFT) {
+    f->still = 0.f;
+    return;
+  }
+
+  // its corners meet the ground beneath its middle, each that is in it struck in turn, and the
+  // fragment lifted out of it by the deepest
+  const CollisionTrace below = Trace(f->origin, Vec3_Fmaf(f->origin, -probe, Vec3_Up()));
+  if (below.startSolid || below.fraction == 1.f) {
+    const CollisionTrace far = Trace(f->origin, Vec3_Fmaf(f->origin, -CG_FRAGMENT_SOUNDING, Vec3_Up()));
+
+    f->sounded = true;
+    f->sounding = f->origin;
+    f->floor = far.fraction < 1.f && !far.startSolid ? far.end.z : f->origin.z - CG_FRAGMENT_SOUNDING;
+    f->still = 0.f;
+    return;
+  }
+
+  const Vec3 n = below.plane.normal;
+  const float height = Vec3_Dot(Vec3_Subtract(f->origin, below.end), n);
+
+  Vec3 corners[8];
+  Box3_ToPoints(f->bounds, corners);
+
+  float deepest = -FLT_MAX;
+  bool grounded = false;
+
+  for (size_t i = 0; i < lengthof(corners); i++) {
+    const Vec3 c = corners[i];
+    const Vec3 r = Vec3_Add(Vec3_Add(Vec3_Scale(f->axes[0], c.x), Vec3_Scale(f->axes[1], c.y)), Vec3_Scale(f->axes[2], c.z));
+
+    const float gap = height + Vec3_Dot(r, n);
+    if (gap < CG_FRAGMENT_CONTACT) {
+      grounded = true;
+      deepest = Maxf(deepest, -gap);
+      Cg_FragmentStrike(f, r, n);
+    }
+  }
+
+  if (!grounded) {
+    f->still = 0.f;
+    return;
+  }
+
+  f->origin = Vec3_Fmaf(f->origin, Maxf(0.f, deepest), n);
+
+  // the turf takes its speed along the ground, and its spin, as it ploughs and rolls through it
+  const Vec3 normal = Vec3_Scale(n, Vec3_Dot(f->velocity, n));
+  const Vec3 along = Vec3_Subtract(f->velocity, normal);
+  f->velocity = Vec3_Add(normal, Vec3_Scale(along, Maxf(0.f, 1.f - CG_FRAGMENT_PLOUGH * dt)));
+  f->spin = Vec3_Scale(f->spin, Maxf(0.f, 1.f - CG_FRAGMENT_ROLL * dt));
+
+  f->grounded += dt;
+
+  if (Vec3_Length(f->velocity) < CG_FRAGMENT_STILL_SPEED && Vec3_Length(f->spin) < CG_FRAGMENT_STILL_SPIN) {
+    f->still += dt;
+  } else {
+    f->still = 0.f;
+  }
+
+  if (f->still > CG_FRAGMENT_STILL_TIME || f->grounded > CG_FRAGMENT_GROUND_TIME) {
+    Cg_FragmentRest(f, below.end, n);
+  }
+}
+
+/**
+ * @see cg_parts.h
+ */
+void Cg_MoveFragment(CGameFragment *f, const Vec3 wind, float seconds, CGameFragmentTracer Trace) {
+
+  f->impactSpeed = 0.f;
+
+  if (seconds <= 0.f) {
+    return;
+  }
+
+  const int32_t steps = Maxi(1, (int32_t) ceilf(seconds / CG_FRAGMENT_STEP));
+  const float dt = seconds / steps;
+
+  for (int32_t i = 0; i < steps && !f->resting; i++) {
+    Cg_MoveFragment_step(f, wind, dt, Trace);
+  }
+
+  if (f->resting) {
+    Cg_FragmentSettle(f, seconds);
+  }
+}

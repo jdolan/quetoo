@@ -789,9 +789,290 @@ START_TEST(check_Aces_SmoothDeflection) {
 } END_TEST
 
 /**
+ * @brief The ground that the fragment tests throw fragments onto: its normal, and a terrace, the
+ * height of its top and where its face rises, on x, or none.
+ */
+static Vec3 testSlope;
+static float testTerraceHeight, testTerraceX;
+
+/**
+ * @return The height of the test's ground at the point: a plane through the origin, of `testSlope`'s
+ * normal, and the terrace's top beyond its face.
+ */
+static float Test_GroundHeight(const Vec3 p) {
+
+  const float plane = -(testSlope.x * p.x + testSlope.y * p.y) / testSlope.z;
+
+  return p.x >= testTerraceX ? Maxf(plane, testTerraceHeight) : plane;
+}
+
+/**
+ * @brief Traces a point through the test's ground, as the collision model does: it stops where it
+ * enters, on the face it enters by, and starts solid within it.
+ */
+static CollisionTrace Test_TraceGroundPoint(const Vec3 start, const Vec3 end) {
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+
+  if (start.z < Test_GroundHeight(start)) {
+    tr.startSolid = tr.allSolid = true;
+    tr.fraction = 0.f;
+    tr.end = start;
+    return tr;
+  }
+
+  const float length = Vec3_Distance(start, end);
+  const int32_t steps = Maxi(1, (int32_t) ceilf(length / .002f));
+
+  Vec3 previous = start;
+  for (int32_t i = 1; i <= steps; i++) {
+    const float t = (float) i / steps;
+    const Vec3 p = Vec3_Mix(start, end, t);
+
+    if (p.z < Test_GroundHeight(p)) {
+      tr.fraction = (float) (i - 1) / steps;
+      tr.end = previous;
+
+      // entered through the terrace's face, or from above
+      if (previous.x < testTerraceX && p.x >= testTerraceX && previous.z >= Test_GroundHeight(previous) &&
+          p.z < testTerraceHeight && previous.z < testTerraceHeight) {
+        tr.plane.normal = MakeVec3(-1.f, 0.f, 0.f);
+      } else {
+        tr.plane.normal = testSlope;
+      }
+      tr.plane.dist = Vec3_Dot(tr.plane.normal, tr.end);
+      return tr;
+    }
+
+    previous = p;
+  }
+
+  return tr;
+}
+
+/**
+ * @brief Readies a fragment the size of a fighter's wing cell, its middle off its box's middle, as a
+ * piece's is, falling and tumbling from `origin` at `velocity`, over the plane of the normal.
+ */
+static void Test_Fragment(CGameFragment *f, const Vec3 origin, const Vec3 velocity, const Vec3 spin, const Vec3 slope) {
+
+  memset(f, 0, sizeof(*f));
+
+  f->origin = origin;
+  f->velocity = velocity;
+  f->spin = spin;
+  f->axes[0] = MakeVec3(1.f, 0.f, 0.f);
+  f->axes[1] = MakeVec3(0.f, 1.f, 0.f);
+  f->axes[2] = MakeVec3(0.f, 0.f, 1.f);
+  f->bounds = MakeBox3(MakeVec3(-.9f, -2.1f, -.7f), MakeVec3(.9f, 1.8f, 1.1f));
+  f->descent = 30.f;
+
+  testSlope = Vec3_Normalize(slope);
+  testTerraceHeight = -FLT_MAX;
+  testTerraceX = FLT_MAX;
+}
+
+/**
+ * @brief Moves the fragment for the seconds, in frames of the period, as the client game moves it.
+ * @return The number of times it struck the ground harder than a bounce.
+ */
+static int32_t Test_MoveFragment(CGameFragment *f, float seconds, float frame) {
+
+  int32_t bounces = 0;
+  for (float t = 0.f; t < seconds; t += frame) {
+    Cg_MoveFragment(f, Vec3_Zero(), frame, Test_TraceGroundPoint);
+    bounces += f->impactSpeed > 2.f;
+  }
+
+  return bounces;
+}
+
+/**
+ * @return How far the fragment's lowest corner is above the test's plane, along its normal.
+ */
+static float Test_FragmentClearance(const CGameFragment *f) {
+  return Vec3_Dot(f->origin, testSlope) - Cg_FragmentDepth(f->bounds, f->axes, testSlope);
+}
+
+/**
+ * @return How nearly the fragment lies flat on the test's plane: the most that one of its axes lies
+ * along the normal, 1 for flat.
+ */
+static float Test_FragmentFlat(const CGameFragment *f) {
+
+  float flat = 0.f;
+  for (int32_t j = 0; j < 3; j++) {
+    flat = Maxf(flat, fabsf(Vec3_Dot(f->axes[j], testSlope)));
+  }
+
+  return flat;
+}
+
+/**
+ * @brief A fragment that falls, tumbling, onto level ground, at any frame rate, strikes it, comes to
+ * rest, and settles flat on it, its lowest corner on the ground: not above it, as pieces once lay,
+ * floating, where the ground was found from their middles before they fell, nor in it.
+ */
+START_TEST(check_Aces_FragmentRestsOnGround) {
+
+  const float frames[] = { 1.f / 144.f, 1.f / 60.f, 1.f / 20.f };
+
+  for (size_t i = 0; i < lengthof(frames); i++) {
+    for (int32_t j = 0; j < 8; j++) {
+      CGameFragment f;
+      Test_Fragment(&f, MakeVec3(0.f, 0.f, 12.f + j), MakeVec3(4.f * j - 10.f, 3.f, -2.f),
+                    MakeVec3(3.f - j, 1.f + .5f * j, 4.f), Vec3_Up());
+
+      const int32_t bounces = Test_MoveFragment(&f, 20.f, frames[i]);
+
+      Test_Report("a fragment thrown at %.0f m/s, at %.0f fps: %d bounces, rests %.1f m from where it fell, "
+                  "its lowest corner %.4f m up, %.4f flat\n", 4.f * j - 10.f, 1.f / frames[i], bounces,
+                  hypotf(f.origin.x, f.origin.y), Test_FragmentClearance(&f), Test_FragmentFlat(&f));
+
+      ck_assert(f.resting);
+      ck_assert_float_eq(f.settled, 1.f);
+      ck_assert_float_lt(fabsf(Test_FragmentClearance(&f)), .005f);
+      ck_assert_float_gt(Test_FragmentFlat(&f), .999f);
+      ck_assert_int_ge(bounces, 1);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief A fragment that comes to rest on a slope lies flat on the slope, tilted to it, its lowest
+ * corner on it.
+ */
+START_TEST(check_Aces_FragmentRestsOnSlope) {
+
+  for (int32_t j = 0; j < 6; j++) {
+    CGameFragment f;
+    Test_Fragment(&f, MakeVec3(0.f, 0.f, 10.f), MakeVec3(2.f * j, -3.f, 0.f), MakeVec3(2.f, -1.f * j, 3.f),
+                  MakeVec3(.1f + .03f * j, -.05f, 1.f));
+
+    Test_MoveFragment(&f, 20.f, 1.f / 60.f);
+
+    Test_Report("a fragment on a slope of %.1f degrees rests with its lowest corner %.4f m from it, %.4f flat to it\n",
+                Degrees(acosf(testSlope.z)), Test_FragmentClearance(&f), Test_FragmentFlat(&f));
+
+    ck_assert(f.resting);
+    ck_assert_float_lt(fabsf(Test_FragmentClearance(&f)), .005f);
+    ck_assert_float_gt(Test_FragmentFlat(&f), .999f);
+  }
+} END_TEST
+
+/**
+ * @brief A fragment thrown along the ground at a crash's speed bounces, skids and cartwheels some way
+ * along it before it rests: a wing thrown off at 30 m/s goes tens of metres, not one, and not hundreds.
+ */
+START_TEST(check_Aces_FragmentSkids) {
+
+  CGameFragment f;
+  Test_Fragment(&f, MakeVec3(0.f, 0.f, 3.f), MakeVec3(30.f, 0.f, -4.f), MakeVec3(0.f, 6.f, 2.f), Vec3_Up());
+
+  float highest = 0.f;
+  bool struck = false;
+  int32_t bounces = 0;
+  float tumbled = 0.f;
+
+  for (float t = 0.f; t < 20.f; t += 1.f / 60.f) {
+    const Vec3 up = f.axes[2];
+    Cg_MoveFragment(&f, Vec3_Zero(), 1.f / 60.f, Test_TraceGroundPoint);
+    tumbled += acosf(Clampf(Vec3_Dot(up, f.axes[2]), -1.f, 1.f));
+
+    if (f.impactSpeed > 2.f) {
+      bounces++;
+      struck = true;
+    }
+    if (struck) {
+      highest = Maxf(highest, Test_FragmentClearance(&f));
+    }
+  }
+
+  const float distance = f.origin.x;
+
+  Test_Report("a fragment thrown along the ground at 30 m/s bounces %d times, as high as %.2f m, tumbles %.0f degrees, "
+              "and rests %.1f m on\n", bounces, highest, Degrees(tumbled), distance);
+
+  ck_assert(f.resting);
+  ck_assert_int_ge(bounces, 2);
+  ck_assert_float_gt(highest, .2f);
+  ck_assert_float_gt(Degrees(tumbled), 180.f);
+  ck_assert_float_gt(distance, 10.f);
+  ck_assert_float_lt(distance, 120.f);
+} END_TEST
+
+/**
+ * @brief A fragment thrown at a terrace rests on the ground where it comes down, the terrace's top or the
+ * ground before it, not at the height of ground found elsewhere: a piece once took the height of the
+ * ground where it was reckoned to drift to, and lay in the air above lower ground.
+ */
+START_TEST(check_Aces_FragmentRestsWhereItLands) {
+
+  for (int32_t j = 0; j < 6; j++) {
+    CGameFragment f;
+    Test_Fragment(&f, MakeVec3(0.f, 0.f, 4.f), MakeVec3(4.f + 4.f * j, 0.f, 6.f), MakeVec3(1.f, 4.f, -2.f), Vec3_Up());
+
+    testTerraceX = 15.f;
+    testTerraceHeight = 3.f;
+
+    Test_MoveFragment(&f, 20.f, 1.f / 60.f);
+
+    const float ground = Test_GroundHeight(f.origin);
+    const float lowest = f.origin.z - Cg_FragmentDepth(f.bounds, f.axes, Vec3_Up());
+
+    Test_Report("a fragment thrown at a terrace at %.0f m/s rests %.1f m on, its lowest corner %.3f m up, on ground %.1f m up\n",
+                4.f + 4.f * j, f.origin.x, lowest, ground);
+
+    ck_assert(f.resting);
+    ck_assert_float_lt(fabsf(lowest - ground), .01f);
+  }
+} END_TEST
+
+/**
+ * @brief A fragment that comes apart high up falls all the way to the ground, seeking it only now and
+ * then until it nears it, and rests on it; and one whose middle begins in the ground, as one thrown
+ * from where an aircraft dug in may, climbs out of it, and rests on it too, not in it, nor frozen
+ * where it began.
+ */
+START_TEST(check_Aces_FragmentFallsAndClimbs) {
+
+  CGameFragment f;
+  Test_Fragment(&f, MakeVec3(0.f, 0.f, 1500.f), MakeVec3(40.f, 0.f, 0.f), MakeVec3(1.f, 5.f, 0.f), Vec3_Up());
+  testTerraceX = 200.f;
+  testTerraceHeight = 12.f;
+
+  Test_MoveFragment(&f, 180.f, 1.f / 60.f);
+
+  const float ground = Test_GroundHeight(f.origin);
+  const float lowest = f.origin.z - Cg_FragmentDepth(f.bounds, f.axes, Vec3_Up());
+
+  Test_Report("a fragment that comes apart 1500 m up rests %.0f m on, its lowest corner %.3f m up, on ground %.1f m up\n",
+              f.origin.x, lowest, ground);
+
+  ck_assert(f.resting);
+  ck_assert_float_lt(fabsf(lowest - ground), .01f);
+
+  Test_Fragment(&f, MakeVec3(0.f, 0.f, -.4f), MakeVec3(5.f, 0.f, 2.f), MakeVec3(0.f, 3.f, 0.f), Vec3_Up());
+
+  Test_MoveFragment(&f, 20.f, 1.f / 60.f);
+
+  Test_Report("a fragment whose middle began in the ground rests with its lowest corner %.4f m up\n", Test_FragmentClearance(&f));
+
+  ck_assert(f.resting);
+  ck_assert_float_lt(fabsf(Test_FragmentClearance(&f)), .005f);
+  ck_assert_float_gt(f.origin.z, 0.f);
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddPartsTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_FragmentRestsOnGround);
+  tcase_add_test(tcase, check_Aces_FragmentFallsAndClimbs);
+  tcase_add_test(tcase, check_Aces_FragmentRestsOnSlope);
+  tcase_add_test(tcase, check_Aces_FragmentSkids);
+  tcase_add_test(tcase, check_Aces_FragmentRestsWhereItLands);
 
   tcase_add_test(tcase, check_Aces_PartsConfig);
   tcase_add_test(tcase, check_Aces_PartDegrees);

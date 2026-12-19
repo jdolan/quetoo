@@ -199,3 +199,101 @@ void Cg_PartPose(const CGameParts *parts, int32_t index, const float deflections
  * 25 ms steps, or leap from one stop to the other, as a stick that is worked does not.
  */
 float Cg_SmoothDeflection(float current, float target, float seconds);
+
+/**
+ * @brief A fragment of an aircraft: a structure that came away with what is nested in it, or a part
+ * shed from it, as a rigid body of wood and fabric, which tumbles through the air, strikes the ground,
+ * bounces and cartwheels, skids along it, comes to rest, and settles flat on it, its lowest point on
+ * the ground. It is the client game's alone: no entity of the server's is one.
+ */
+typedef struct {
+
+  /**
+   * @brief Its middle, the middle of its box, which it tumbles about, in the world; and its velocity.
+   */
+  Vec3 origin, velocity;
+
+  /**
+   * @brief Its forward, left and up, which turn as it tumbles.
+   */
+  Vec3 axes[3];
+
+  /**
+   * @brief Its angular velocity, in radians per second, about the world's axes.
+   */
+  Vec3 spin;
+
+  /**
+   * @brief Its extent about its middle, in its own axes: the box of its models, which a corner of
+   * meets the ground.
+   */
+  Box3 bounds;
+
+  /**
+   * @brief The speed, in metres per second, at which it falls steadily through still air.
+   */
+  float descent;
+
+  /**
+   * @brief The seconds it has spent on the ground, as it skids and rolls, and whether it has come
+   * to rest.
+   */
+  float grounded;
+  bool resting;
+
+  /**
+   * @brief Where it came to rest: the ground beneath its middle and the ground's normal; its axes as
+   * it came to rest; the turn that lays the face of its box that is most nearly down flat on the
+   * ground, about an axis, in radians; and how far it has settled, from 0 to 1.
+   */
+  Vec3 ground, normal;
+  Vec3 restAxes[3];
+  Vec3 settleAxis;
+  float settleAngle, settled;
+
+  /**
+   * @brief How long, in seconds, it has been still on the ground, and how long its middle has been
+   * in the world, which it climbs out of.
+   */
+  float still, buried;
+
+  /**
+   * @brief Whether the ground far beneath it has been sought, from where, and its height: high above
+   * it, only its middle meets the world, until it is near the ground, or has drifted far from where
+   * the ground was sought.
+   */
+  bool sounded;
+  Vec3 sounding;
+  float floor;
+
+  /**
+   * @brief Where it last struck the ground, and how hard, in metres per second into it, by the last
+   * `Cg_MoveFragment`, or 0.
+   */
+  Vec3 impact;
+  float impactSpeed;
+} CGameFragment;
+
+/**
+ * @brief Traces a point through the world, as a fragment meets it.
+ */
+typedef CollisionTrace (*CGameFragmentTracer)(const Vec3 start, const Vec3 end);
+
+/**
+ * @return How far the fragment's box reaches below its middle along the normal, at the axes: the
+ * depth of its lowest corner.
+ */
+float Cg_FragmentDepth(const Box3 bounds, const Vec3 axes[3], const Vec3 normal);
+
+/**
+ * @brief Moves the fragment through `seconds`, in steps short enough that a bounce is met: gravity
+ * pulls it, drag that grows as the square of its speed through the air, which moves at the wind,
+ * holds it to its descent, and it tumbles. Its middle meets the world as a point, and its lowest
+ * corner the ground beneath it: it bounces off it, and the blow, struck at that corner, turns it, so
+ * that a wing that strikes with its tip cartwheels; it skids, by its friction, and its spin dies on
+ * the ground. Slow and still, or long enough on the ground, it comes to rest, and settles flat, its
+ * lowest point on the ground, tilted to its slope.
+ * @param wind The wind where it is, in metres per second.
+ * @param Trace Traces a point through the world.
+ */
+void Cg_MoveFragment(CGameFragment *f, const Vec3 wind, float seconds, CGameFragmentTracer Trace);
