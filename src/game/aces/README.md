@@ -342,7 +342,9 @@ coming in again at the other. A pilot may fly into one and hide in it: inside, t
 mist in which a hundred-odd metres are seen, and no one sees more than 120 m of cloud through,
 players and bots alike; its name is not shown, and a bot does not find it. A cloud before the sun
 shades its glare. With clouds, the rain, the snow and the ash fall from their bases, and above them
-the sky is clear. They are set as the wind is, and `default` defers to the level.
+the sky is clear. A change of the wind carries them on from where they are, the server sending the
+distance it has carried them with them, so that no cloud jumps, and every pilot still sees each in the
+same place. They are set as the wind is, and `default` defers to the level.
 
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|

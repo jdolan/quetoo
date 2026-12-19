@@ -132,7 +132,7 @@ START_TEST(check_Aces_WeatherCloudSight) {
  * @brief The wind carries the clouds: each as far as the mean wind at its height blows in the time,
  * wrapped about the field's bounds, and faded near the edges that it carries it across, but not
  * near the others; and from moment to moment a cloud moves on smoothly, but where it wraps, where it
- * is unseen. In a calm, none moves.
+ * is unseen. In a calm, none moves, and they fade as its heading would carry them.
  */
 START_TEST(check_Aces_WeatherCloudDrift) {
 
@@ -142,11 +142,17 @@ START_TEST(check_Aces_WeatherCloudDrift) {
 
   Weather_BuildCloudField(&clouds, bounds, &fieldA);
 
-  // a calm carries nothing, and fades nothing, however long
+  // a calm carries nothing, however long, and fades only near the edges that its heading crosses, the
+  // east and the west, as a wind that rose would carry the clouds across them
   Weather_DriftCloudField(&fieldA, &(PMoveWind) { 0 }, 3600000);
   for (int32_t i = 0; i < fieldA.numClouds; i++) {
-    ck_assert(Vec3_Equal(fieldA.cloud[i].drift, Vec3_Zero()));
-    ck_assert_float_eq(fieldA.cloud[i].opacity, 1.f);
+    const WeatherCloud *cloud = &fieldA.cloud[i];
+    ck_assert(Vec3_Equal(cloud->drift, Vec3_Zero()));
+
+    const float edge = Minf(cloud->center.x - bounds.mins.x, bounds.maxs.x - cloud->center.x);
+    if (edge >= WEATHER_CLOUD_WRAP_MARGIN) {
+      ck_assert_float_eq(cloud->opacity, 1.f);
+    }
   }
 
   // 10 m/s at 10 m, and so twice that at the clouds' heights, toward the east, for an hour: some 72 km,
@@ -229,7 +235,8 @@ START_TEST(check_Aces_WeatherCloudDriftAgrees) {
   Weather_DriftCloudField(&fieldA, &wind, time);
 
   // a client's, from the string the game publishes, carried on to the client's time
-  const WeatherClouds parsed = Weather_ParseClouds(va(WEATHER_CLOUDS_FORMAT, clouds.cover, clouds.base, clouds.top, clouds.seed));
+  const WeatherClouds parsed = Weather_ParseClouds(va(WEATHER_CLOUDS_FORMAT, clouds.cover, clouds.base, clouds.top, clouds.seed,
+                                                      clouds.runX, clouds.runY, clouds.runTime));
   Weather_BuildCloudField(&parsed, TEST_CLOUD_BOUNDS, &fieldB);
   Weather_DriftCloudField(&fieldB, &wind, time);
 
@@ -478,6 +485,99 @@ START_TEST(check_Aces_AmbientCappy) {
 } END_TEST
 
 /**
+ * @brief A change of the wind carries the clouds on from where they are: the game takes the wind's run
+ * at the time of the change, and publishes it with the clouds, from which every client builds the
+ * same field, carried on by the new wind. A cloud does not move at the change, but by no more than the
+ * run's millimetre, and after it, it moves on at the new wind's speed. Carried from where the field was
+ * built, as though the new wind had always blown, the clouds would jump by kilometres.
+ */
+START_TEST(check_Aces_WeatherCloudWindChange) {
+
+  const Box3 bounds = TEST_CLOUD_BOUNDS;
+  const PMoveWind before = { .speed = 6.f, .angle = 30.f };
+  const PMoveWind after = { .speed = 15.f, .angle = 30.f };
+  const PMoveWind turned = { .speed = 6.f, .angle = 120.f };
+  const uint32_t change = 754325;
+
+  // the game's clouds, as the level began, carried to the moment of the change
+  const WeatherClouds initial = Weather_ParseClouds("0.4 1500 2400 7");
+  Weather_BuildCloudField(&initial, bounds, &fieldA);
+  Weather_DriftCloudField(&fieldA, &before, change);
+
+  WeatherClouds clouds = initial;
+
+  // the game takes the run at the change, and publishes it, and each side builds from the string
+  const Vec3d run = Weather_CloudRun(&clouds, &before, change);
+  clouds.runX = run.x;
+  clouds.runY = run.y;
+  clouds.runTime = change;
+
+  const WeatherClouds published = Weather_ParseClouds(va(WEATHER_CLOUDS_FORMAT, clouds.cover, clouds.base, clouds.top,
+                                                         clouds.seed, clouds.runX, clouds.runY, clouds.runTime));
+  ck_assert_uint_eq(published.runTime, change);
+
+  for (size_t w = 0; w < 2; w++) {
+    const PMoveWind *wind = w ? &turned : &after;
+
+    // carried from where the field was built, the new wind would put them kilometres away: as far as
+    // the nearer way about the field
+    Weather_BuildCloudField(&initial, bounds, &fieldB);
+    Weather_DriftCloudField(&fieldB, wind, change);
+
+    float jumped = 0.f;
+    for (int32_t i = 0; i < fieldA.numClouds; i++) {
+      const Vec3 size = Box3_Size(bounds);
+      const Vec3 d = Vec3_Subtract(fieldA.cloud[i].drift, fieldB.cloud[i].drift);
+      const float x = fabsf(d.x) > .5f * size.x ? size.x - fabsf(d.x) : fabsf(d.x);
+      const float y = fabsf(d.y) > .5f * size.y ? size.y - fabsf(d.y) : fabsf(d.y);
+      jumped = Maxf(jumped, sqrtf(x * x + y * y));
+    }
+
+    Weather_BuildCloudField(&published, bounds, &fieldB);
+    Weather_DriftCloudField(&fieldB, wind, change);
+
+    float moved = 0.f;
+    int32_t wrapped = 0;
+    for (int32_t i = 0; i < fieldA.numClouds; i++) {
+      const float d = Vec3_Distance(fieldA.cloud[i].drift, fieldB.cloud[i].drift);
+      if (d > 1000.f) {
+        wrapped++; // where it was wrapping about the field as the wind changed, the other side of it
+        continue;
+      }
+      moved = Maxf(moved, d);
+    }
+
+    Test_Report("the wind %s at %.1f s: the clouds move %.4f m, where they would jump %.0f m\n",
+                w ? "turns from 30 to 120 degrees" : "rises from 6 to 15 m/s", change * .001f, moved, jumped);
+
+    ck_assert_int_eq(wrapped, 0);
+    ck_assert_float_lt(moved, .01f);
+    ck_assert_float_gt(jumped, 1000.f);
+  }
+
+  // a second after the rise, each has moved on at the new wind's speed at its height
+  Weather_BuildCloudField(&published, bounds, &fieldA);
+  Weather_DriftCloudField(&fieldA, &after, change);
+  memcpy(fieldB.cloud, fieldA.cloud, sizeof(fieldA.cloud));
+  Weather_DriftCloudField(&fieldA, &after, change + 1000);
+
+  for (int32_t i = 0; i < fieldA.numClouds; i++) {
+    const float speed = 15.f * Pm_WindProfile(fieldA.cloud[i].center.z - bounds.mins.z);
+    const float step = Vec3_Distance(fieldA.cloud[i].drift, fieldB.cloud[i].drift);
+    if (step < 1000.f) {
+      ck_assert_float_eq_tol(step, speed, .05f);
+    }
+  }
+
+  // and a rise or a fall of the wind, into a calm or out of one, fades no cloud at once
+  Weather_DriftCloudField(&fieldA, &after, change);
+  Weather_DriftCloudField(&fieldB, &(PMoveWind) { .speed = 0.f, .angle = 30.f }, change);
+  for (int32_t i = 0; i < fieldA.numClouds; i++) {
+    ck_assert_float_eq_tol(fieldA.cloud[i].opacity, fieldB.cloud[i].opacity, 1e-4f);
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddWeatherTests(TCase *tcase) {
@@ -486,6 +586,7 @@ void Test_AddWeatherTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WeatherCloudSight);
   tcase_add_test(tcase, check_Aces_WeatherCloudDrift);
   tcase_add_test(tcase, check_Aces_WeatherCloudDriftAgrees);
+  tcase_add_test(tcase, check_Aces_WeatherCloudWindChange);
   tcase_add_test(tcase, check_Aces_AmbientSeasons);
   tcase_add_test(tcase, check_Aces_AmbientEngine);
   tcase_add_test(tcase, check_Aces_AmbientCappy);

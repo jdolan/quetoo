@@ -183,21 +183,24 @@ static void G_PublishWind(void) {
 }
 
 /**
- * @brief Builds the clouds' field over the world, which the bots see through, and sends the clouds
- * to the clients, which build the same.
+ * @brief Builds the clouds' field over the world, which the bots see through, and sends the clouds,
+ * and the wind's run that carries them, to the clients, which build the same: from the same string,
+ * so that the game's field and theirs agree to the bit.
  */
 static void G_PublishClouds(void) {
 
-  clouds = (WeatherClouds) {
-    .cover = Clampf01(cloudSettings[CLOUDS_COVER].value),
-    .base = cloudSettings[CLOUDS_BASE].value,
-    .top = cloudSettings[CLOUDS_TOP].value,
-    .seed = (int32_t) cloudSettings[CLOUDS_SEED].value,
-  };
+  const char *string = va(WEATHER_CLOUDS_FORMAT,
+                          Clampf01(cloudSettings[CLOUDS_COVER].value),
+                          cloudSettings[CLOUDS_BASE].value,
+                          cloudSettings[CLOUDS_TOP].value,
+                          (int32_t) cloudSettings[CLOUDS_SEED].value,
+                          clouds.runX, clouds.runY, clouds.runTime);
+
+  gi.SetConfigString(CS_CLOUDS, string);
+
+  clouds = Weather_ParseClouds(gi.GetConfigString(CS_CLOUDS));
 
   Weather_BuildCloudField(&clouds, gi.Bsp()->models[0].bounds, &cloudField);
-
-  gi.SetConfigString(CS_CLOUDS, va(WEATHER_CLOUDS_FORMAT, clouds.cover, clouds.base, clouds.top, clouds.seed));
 }
 
 /**
@@ -354,7 +357,17 @@ bool G_CheckCvars_Aces(void) {
   }
 
   if (windChanged) {
+
+    // the clouds are carried on from where the wind has carried them, and not from where the field was
+    // built, as though the new wind had always blown
+    const Vec3d run = Weather_CloudRun(&clouds, Pm_GetWind(), gameLevel.time);
+
+    clouds.runX = run.x;
+    clouds.runY = run.y;
+    clouds.runTime = gameLevel.time;
+
     G_PublishWind();
+    G_PublishClouds();
 
     gi.BroadcastPrint(PRINT_HIGH, "The wind is now %g m/s toward an angle of %g, gusting %g, turbulence %g\n",
                       windSettings[WIND_SPEED].value, windSettings[WIND_ANGLE].value,
@@ -515,10 +528,13 @@ void G_ConfigureLevel_Aces(void) {
 
   G_PublishWind();
 
-  // the clouds: none unless the level, or the server, says otherwise
+  // the clouds: none unless the level, or the server, says otherwise, which the wind carries from
+  // where the field is built
   for (size_t i = 0; i < NUM_CLOUD_SETTINGS; i++) {
     G_ConfigureWeatherSetting(&cloudSettings[i]);
   }
+
+  clouds = (WeatherClouds) { .runTime = gameLevel.time };
 
   G_PublishClouds();
 

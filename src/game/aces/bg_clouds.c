@@ -29,7 +29,8 @@ WeatherClouds Weather_ParseClouds(const char *string) {
   WeatherClouds clouds = { .base = WEATHER_CLOUD_BASE, .top = WEATHER_CLOUD_TOP };
 
   if (string && *string) {
-    sscanf(string, "%f %f %f %d", &clouds.cover, &clouds.base, &clouds.top, &clouds.seed);
+    sscanf(string, "%f %f %f %d %lf %lf %u", &clouds.cover, &clouds.base, &clouds.top, &clouds.seed,
+           &clouds.runX, &clouds.runY, &clouds.runTime);
   }
 
   clouds.cover = Clampf01(clouds.cover);
@@ -167,11 +168,24 @@ static double Weather_Wrap(double value, double size) {
 /**
  * @see bg_clouds.h
  */
+Vec3d Weather_CloudRun(const WeatherClouds *clouds, const PMoveWind *wind, uint32_t time) {
+
+  const double seconds = ((int64_t) time - (int64_t) clouds->runTime) * .001;
+  const double speed = Maxf(wind->speed, 0.f);
+
+  const double yaw = Radians(wind->angle);
+
+  return MakeVec3d(clouds->runX + cos(yaw) * speed * seconds, clouds->runY + sin(yaw) * speed * seconds, 0.);
+}
+
+/**
+ * @see bg_clouds.h
+ */
 void Weather_DriftCloudField(WeatherCloudField *field, const PMoveWind *wind, uint32_t time) {
 
   field->time = time;
 
-  const double seconds = time * .001;
+  const Vec3d run = Weather_CloudRun(&field->clouds, wind, time);
 
   const double yaw = Radians(wind->angle);
   const double dx = cos(yaw), dy = sin(yaw);
@@ -181,21 +195,23 @@ void Weather_DriftCloudField(WeatherCloudField *field, const PMoveWind *wind, ui
   WeatherCloud *cloud = field->cloud;
   for (int32_t i = 0; i < field->numClouds; i++, cloud++) {
 
-    // the mean wind at the cloud's base, above the world's floor, which is above the height to which
-    // the wind grows for any cloud that it carries
-    const double speed = Maxf(wind->speed, 0.f) * Pm_WindProfile(cloud->center.z - mins.z);
-    if (speed <= 0. || size.x <= 0.f || size.y <= 0.f) {
+    if (size.x <= 0.f || size.y <= 0.f) {
       cloud->drift = Vec3_Zero();
       cloud->opacity = 1.f;
       continue;
     }
 
-    const double x = mins.x + Weather_Wrap(cloud->center.x - mins.x + dx * speed * seconds, size.x);
-    const double y = mins.y + Weather_Wrap(cloud->center.y - mins.y + dy * speed * seconds, size.y);
+    // the mean wind at the cloud's base, above the world's floor, which is above the height to which
+    // the wind grows for any cloud that it carries, as a multiple of the wind at 10 m
+    const double profile = Pm_WindProfile(cloud->center.z - mins.z);
+
+    const double x = mins.x + Weather_Wrap(cloud->center.x - mins.x + run.x * profile, size.x);
+    const double y = mins.y + Weather_Wrap(cloud->center.y - mins.y + run.y * profile, size.y);
 
     cloud->drift = MakeVec3((float) (x - cloud->center.x), (float) (y - cloud->center.y), 0.f);
 
-    // it fades out as it nears an edge that the wind carries it across, and in from the other
+    // it fades out as it nears an edge that the wind's heading carries it across, and in from the
+    // other; in a calm too, so that the wind may rise or fall without fading any at once
     double edge = WEATHER_CLOUD_WRAP_MARGIN;
     if (fabs(dx) > 1e-3) {
       edge = fmin(edge, fmin(x - mins.x, mins.x + size.x - x));

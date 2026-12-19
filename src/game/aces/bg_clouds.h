@@ -53,12 +53,22 @@ typedef struct {
    * @brief The seed of the field, from which every cloud's place and shape follows.
    */
   int32_t seed;
+
+  /**
+   * @brief The wind's run, in metres east and north: how far the mean wind at 10 m had blown since the
+   * level began, at the level's time `runTime`, in milliseconds, when the wind last changed. The wind
+   * carries the clouds on from there, so that a change of it carries them on from where they are.
+   */
+  double runX, runY;
+  uint32_t runTime;
 } WeatherClouds;
 
 /**
- * @brief The format of `CS_CLOUDS`: the cover, the base, the top and the seed.
+ * @brief The format of `CS_CLOUDS`: the cover, the base, the top and the seed, and the wind's run and
+ * its time. The run is written to the millimetre, and the game builds its field from the string it
+ * publishes, as each client does, so that they agree to the bit.
  */
-#define WEATHER_CLOUDS_FORMAT "%g %g %g %d"
+#define WEATHER_CLOUDS_FORMAT "%g %g %g %d %.3f %.3f %u"
 
 /**
  * @brief The altitudes, in metres, of the clouds' bases and tops, unless the level says otherwise.
@@ -135,14 +145,26 @@ WeatherClouds Weather_ParseClouds(const char *string);
 void Weather_BuildCloudField(const WeatherClouds *clouds, const Box3 bounds, WeatherCloudField *field);
 
 /**
+ * @return The clouds' wind run, east and north, at the time, in milliseconds of the level: the run
+ * they were published with, and the mean wind at 10 m blown on from its time, which may be before it
+ * or after. A change of the wind takes it at the time of the change, so that the clouds are carried on
+ * from where they are.
+ */
+Vec3d Weather_CloudRun(const WeatherClouds *clouds, const PMoveWind *wind, uint32_t time);
+
+/**
  * @brief Carries the field's clouds on the wind to where they are at the time, in milliseconds of the
- * level: each from where the field was built, on the mean wind at its height for that long, without
- * its gusts or its eddies, which would only jitter it, wrapped about the field's horizontal bounds,
- * and faded near the edges that the wind carries it across, so that a cloud blown off one edge comes
- * in again at the other unseen. Its puffs move with it.
+ * level: each from where the field was built, by the wind's run, `Weather_CloudRun`, as much farther
+ * as the mean wind at its height outruns the wind at 10 m, without the gusts or the eddies, which
+ * would only jitter it; wrapped about the field's horizontal bounds, and faded near the edges that
+ * the wind's heading carries it across, so that a cloud blown off one edge comes in again at the
+ * other unseen. Its puffs move with it.
  * @details A deterministic function of the field, the wind and the time: the game carries its field
  * to the level's time, and the client game to the client's, which is the time of the server's frames,
  * so that a player and the bots see every cloud in the same place, in a demo, and at any time scale.
+ * A change of the wind's speed carries the clouds on from where they are, and faded as they were,
+ * even into a calm, or out of one, whose clouds fade as its heading would carry them; a change of its
+ * heading carries them on from where they are, but fades them for the edges it now crosses.
  */
 void Weather_DriftCloudField(WeatherCloudField *field, const PMoveWind *wind, uint32_t time);
 
