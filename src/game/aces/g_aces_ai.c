@@ -114,9 +114,11 @@ typedef struct {
 
   /**
    * @brief The rate of climb, in metres per second at its climbing throttle, at the height above which
-   * a bot's aircraft climbs too slowly for it to go higher: a heavy aircraft cruises lower.
+   * a bot's aircraft climbs too slowly for it to go higher: a heavy aircraft cruises lower. And the
+   * share of its climb at sea level that it climbs at there, if that is less: a bomber, which climbs
+   * little faster than that at sea level, climbs on as long as it keeps that share of its climb.
    */
-  float ceilingClimb;
+  float ceilingClimb, ceilingShare;
 
   /**
    * @brief The least height above the ground that a bot cruises at, which one whose aircraft can not
@@ -433,6 +435,7 @@ static const GameAiDoctrine doctrine = {
   .cruiseLow = 2000.f,
   .cruiseHigh = 3000.f,
   .ceilingClimb = 1.5f,
+  .ceilingShare = .5f,
   .cruiseHeight = 700.f,
   .cruiseBand = 100.f,
   .climbThrottle = 1.f,
@@ -2520,7 +2523,8 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     p->abreast = RandomRangef(0.f, 1.f) < .3f;
 
     // it cruises where it likes in the band, if its aircraft climbs there, and else as high as it does
-    p->cruise = Minf(RandomRangef(doctrine.cruiseLow, doctrine.cruiseHigh), Pm_Ceiling(a, doctrine.climbThrottle, doctrine.ceilingClimb));
+    const float climb = Minf(doctrine.ceilingClimb, doctrine.ceilingShare * a->climbRate);
+    p->cruise = Minf(RandomRangef(doctrine.cruiseLow, doctrine.cruiseHigh), Pm_Ceiling(a, doctrine.climbThrottle, climb));
   }
 
   if (gameLevel.time >= p->nextDecision) {
