@@ -61,8 +61,32 @@ install:
 # $(RPATH). configure embeds an rpath for each Homebrew prefix, and
 # dylibbundler rewrites every rpath it finds to the bundle's lib path, so the
 # result is a duplicate that dyld refuses to load since macOS 15. See #1065.
+#
+# dylibbundler (1.0.5) never looks for an @rpath dependency in an absolute
+# LC_RPATH, such as those that configure embeds. It asks on stdin for the
+# library's directory instead, and once stdin is at its end, it asks forever.
+# SDL3_image and SDL3_ttf built without CMAKE_INSTALL_NAME_DIR, which CI and
+# ObjectivelyGPU's install.md pass, have @rpath install names, which every file
+# that links them records. So first resolve each file's @rpath dependencies
+# against its own LC_RPATH, as dyld would, and answer any question that is left
+# with quit, so that dylibbundler fails rather than loops.
 install-lib:
-	dylibbundler -b \
+	@for f in $(BINDIR)/quemap $(BINDIR)/$(PRODUCT) $(BINDIR)/$(PRODUCT)-dedicated \
+			$(BINDIR)/quetoo-master $$(find $(MODULEDIR) -name '*.so'); do \
+		rpaths=`otool -l "$$f" | awk '$$1 == "path" { print $$2 }'`; \
+		otool -L "$$f" | awk 'NR > 1 && $$1 ~ /^@rpath\// { print $$1 }' | \
+		while IFS= read -r dep; do \
+			for r in $$rpaths; do \
+				lib="$$r/$${dep#@rpath/}"; \
+				if test -f "$$lib"; then \
+					echo "Resolving $$dep in $$f to $$lib"; \
+					install_name_tool -change "$$dep" "$$lib" "$$f" || exit 1; \
+					break; \
+				fi; \
+			done; \
+		done || exit 1; \
+	done
+	echo quit | dylibbundler -b \
 		-x $(BINDIR)/quemap \
 		-x $(BINDIR)/$(PRODUCT) \
 		-x $(BINDIR)/$(PRODUCT)-dedicated \
