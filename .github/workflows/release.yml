@@ -831,8 +831,8 @@ jobs:
         ./butler push itch/linux/quetoo-x86_64-pc-linux.tar.gz      wickedoldgames/quetoo:linux   --userversion $VERSION
         ./butler push itch/windows/quetoo-x86_64-pc-windows.zip     wickedoldgames/quetoo:windows --userversion $VERSION
 
-  # Aces's itch.io page is wickedoldgames/aces. Nothing is pushed until the repository variable
-  # ITCH_ACES is true, so that the page can be made, and its channels set up, first.
+  # Aces's itch.io page is wickedoldgames/aces-wind-in-the-wires. Nothing is pushed until the
+  # repository variable ITCH_ACES is true, so that the page can be made, and its channels set up, first.
   publish-itch-aces:
     needs: release-aces
     if: ${{ vars.ITCH_ACES == 'true' }}
@@ -884,6 +884,6 @@ jobs:
         BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         VERSION: ${{ github.event.inputs.version || github.ref_name }}
       run: |
-        ./butler push itch/mac/aces-itch-arm64-apple-darwin.zip   wickedoldgames/aces:mac     --userversion $VERSION
-        ./butler push itch/linux/aces-x86_64-pc-linux.tar.gz      wickedoldgames/aces:linux   --userversion $VERSION
-        ./butler push itch/windows/aces-x86_64-pc-windows.zip     wickedoldgames/aces:windows --userversion $VERSION
+        ./butler push itch/mac/aces-itch-arm64-apple-darwin.zip   wickedoldgames/aces-wind-in-the-wires:mac     --userversion $VERSION
+        ./butler push itch/linux/aces-x86_64-pc-linux.tar.gz      wickedoldgames/aces-wind-in-the-wires:linux   --userversion $VERSION
+        ./butler push itch/windows/aces-x86_64-pc-windows.zip     wickedoldgames/aces-wind-in-the-wires:windows --userversion $VERSION
