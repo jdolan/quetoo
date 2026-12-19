@@ -22,7 +22,7 @@
       "identifier": "layout",
       "subviews": [
         {
-          "class": "InstrumentPanelView",
+          "class": "View",
           "identifier": "instrumentPanel",
           "subviews": [
             {

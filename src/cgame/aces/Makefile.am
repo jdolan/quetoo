@@ -210,8 +210,6 @@ cgame_la_SOURCES = \
 	ui/hud/GaugeView.h \
 	ui/hud/GogglesView.c \
 	ui/hud/GogglesView.h \
-	ui/hud/InstrumentPanelView.c \
-	ui/hud/InstrumentPanelView.h \
 	ui/hud/InstrumentView.c \
 	ui/hud/InstrumentView.h \
 	ui/hud/MarkersView.c \

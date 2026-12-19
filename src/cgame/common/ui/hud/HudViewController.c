@@ -386,6 +386,9 @@ static void reload(HudViewController *self) {
   $(self->viewController.view, bringSubviewToFront, (View *) self->demoControls);
   self->hud = hud;
 
+  // a new hud has hidden nothing for the editor, which hides its elements as it next updates
+  self->editing = false;
+
   // The diagnostics join the hud's layout so that its stylesheet and inset apply to them
   View *layout = $(hud, descendantWithIdentifier, "layout") ?: hud;
   $(layout, addSubview, (View *) self->diagnostics);
@@ -415,19 +418,51 @@ static bool isWrapperView(const View *view) {
 }
 
 /**
- * @brief ViewEnumerator for updateWithFrame: in the editor, only the editor views show. Runs
- * before the hierarchy updates, so an element that hides itself still can. A wrapper is looked
- * through, not hidden, since an editor view may live in it.
+ * @brief ViewEnumerator for holdsEditorView.
+ */
+static void holdsEditorView_enumerate(View *view, ident data) {
+  *(bool *) data |= isEditorView(view);
+}
+
+/**
+ * @return True if an editor view lives in the view.
+ */
+static bool holdsEditorView(const View *view) {
+
+  bool holds = false;
+  $(view, enumerateDescendants, holdsEditorView_enumerate, &holds);
+
+  return holds;
+}
+
+/**
+ * @brief ViewEnumerator for updateWithFrame, as the editor opens, or closes, as `data` says: in
+ * the editor, only the editor views show. A wrapper that an editor view lives in is looked
+ * through, and every other element hides, a wrapper with a background of its own among them.
+ * As the editor closes, each is shown, and its visibility is given back to the stylesheet:
+ * View::setVisibility writes the view's own style, which outranks every rule, so an element
+ * left visible that way could never again be hidden by one. An element that hides itself does
+ * so again as the hierarchy next updates, which this precedes. The editor views keep whatever
+ * visibility they give themselves.
  */
 static void hideForEditor(View *view, ident data) {
 
-  if (isWrapperView(view)) {
+  if (isWrapperView(view) && holdsEditorView(view)) {
     $(view, enumerateSubviews, hideForEditor, data);
     return;
   }
 
-  $(view, setVisibility,
-    editor->value && !isEditorView(view) ? ViewVisibilityHidden : ViewVisibilityVisible);
+  if (isEditorView(view)) {
+    return;
+  }
+
+  if (*(const bool *) data) {
+    $(view, setVisibility, ViewVisibilityHidden);
+  } else {
+    $(view, setVisibility, ViewVisibilityVisible);
+    $(view->style, removeAttribute, "visibility");
+    $(view, invalidateStyle);
+  }
 }
 
 /**
@@ -564,10 +599,18 @@ static void updateWithFrame(HudViewController *self, const ClientFrame *frame) {
       }
     }
 
-    if (!hidden) {
-      $(self->hud, enumerateSubviews, hideForEditor, NULL);
+    // the editor shows only its own views: the others hide as it opens, and as it closes are
+    // given back to the stylesheet, which alone decides them otherwise, so that its rules hold.
+    // This precedes the hierarchy's update, so that an element that hides itself still can
+    const bool editing = editor->integer;
 
-      if (editor->integer) {
+    if (editing != self->editing) {
+      self->editing = editing;
+      $(self->hud, enumerateSubviews, hideForEditor, &self->editing);
+    }
+
+    if (!hidden) {
+      if (editing) {
         $(self->hud, enumerateSubviews, updateEditorViews, (ident) frame);
       } else {
         $(self->hud, updateBindings, (ident) frame);

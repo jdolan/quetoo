@@ -264,9 +264,6 @@
     <ClInclude Include="..\src\cgame\aces\ui\hud\InstrumentView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\cgame\aces\ui\hud\InstrumentPanelView.h">
-      <Filter>src\aces\ui\hud</Filter>
-    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\hud\GaugeView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
@@ -621,9 +618,6 @@
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\InstrumentView.c">
-      <Filter>src\aces\ui\hud</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\aces\ui\hud\InstrumentPanelView.c">
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\GaugeView.c">

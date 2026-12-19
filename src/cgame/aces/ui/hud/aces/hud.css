@@ -38,6 +38,17 @@
 }
 
 /*
+ * A free spectator has no aircraft to read, and no score of their own, so that the instruments, the
+ * consumables and the pilot's score hide, rather than show empty cards. A spectator who follows a
+ * pilot reads that pilot's. The HUD carries the class `spectating` for a free spectator.
+ */
+#hud.spectating #instrumentPanel,
+#hud.spectating #stats,
+#hud.spectating #consumables {
+  visibility: hidden;
+}
+
+/*
  * Typography. The faces are registered by Cg_InitUi. `.caption` is a label over a value, `.number`
  * a value that changes on events, `.live` a value that changes every frame.
  */

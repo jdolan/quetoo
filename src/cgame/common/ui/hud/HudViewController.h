@@ -96,6 +96,11 @@ struct HudViewController {
   DiagnosticsView *diagnostics;
 
   /**
+   * @brief True while the hud's elements are hidden for the editor, which shows only its own.
+   */
+  bool editing;
+
+  /**
    * @brief The primary HUD View shown when active in-game.
    * @details This is the View responsible for rendering vitals, inventory, map time, etc.
    */

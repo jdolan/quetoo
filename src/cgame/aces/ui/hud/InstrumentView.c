@@ -63,19 +63,6 @@ static View *init(View *self) {
   return (View *) $((CounterView *) self, initWithCaption, NULL, COUNTER_VIEW_NO_STAT);
 }
 
-/**
- * @brief Hides the instrument while there is no aircraft to read, so that its card is not left empty.
- */
-static void updateBindings(View *self, ident data) {
-
-  if (data) {
-    const bool reads = Cg_HasInstruments(&((const ClientFrame *) data)->ps);
-    $(self, setVisibility, reads ? ViewVisibilityVisible : ViewVisibilityHidden);
-  }
-
-  super(View, self, updateBindings, data);
-}
-
 #pragma mark - CounterView
 
 /**
@@ -134,7 +121,6 @@ static void initialize(Class *clazz) {
 
   ((ViewInterface *) clazz->interface)->awakeWithDictionary = awakeWithDictionary;
   ((ViewInterface *) clazz->interface)->init = init;
-  ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
 
   ((CounterViewInterface *) clazz->interface)->textForFrame = textForFrame;
 }
