@@ -190,6 +190,15 @@ Changing these breaks something this repository cannot see.
 - **Protocol versions.** `PROTOCOL_MAJOR` is the engine wire format, `PROTOCOL_MINOR` is game-module
   behaviour. `GAME_API_VERSION` and `CGAME_API_VERSION` gate module loading and are a source-level
   contract for out-of-tree mods.
+- **Each product's installer reads what its releases and its data publish.** The product table
+  names them (`PRODUCT_RELEASES`, `PRODUCT_RELEASE_PREFIX` and `PRODUCT_DATA_*`). Quetoo updates
+  from `jdolan/quetoo`'s latest release, and syncs `default` and `ctf` from the `quetoo-data` bucket,
+  starting from `quetoo-data.zip`. Aces updates from the newest `aces-v*` release of the same
+  repository, which `release.yml` cuts beside each `v*` and never marks latest, and syncs `aces` from
+  the bucket `wickedoldgames-aces-data`, starting from `aces-data.zip`; `aces-data` publishes both.
+  The installer looks up a release asset by its name, `<product>-<platform>` (`INSTALLER_ASSET`), and
+  a game's files at `<url>/<game>/manifest.mf`. Rename an asset, a tag prefix or a bucket in a
+  workflow, and installed copies stop updating without a word.
 
 ## Ordering that no call site shows
 
@@ -245,7 +254,10 @@ bundle and the game it starts in, `PRODUCT_GAME`.
 - `DEFAULT_GAME` stays `default` in every product: it is the base directory that every game falls
   back to, which holds the engine's shaders and menus. Aces needs it as much as Quetoo does.
 - configure.ac's product table is the one place a product is spelled, but for the MSVC build, which
-  has no configure and spells it again in `Quetoo.vs15/src/config.h`.
+  has no configure and spells it again in `Quetoo.vs15/src/config.h`. `Quetoo.vs15/aces.sln` builds
+  Aces, to `bin\x64ReleaseAces`, as does any solution given `/p:QuetooProduct=aces`.
+- The tree builds only in its source directory, not in a separate build directory. Build a second
+  product in a second worktree, as CI does.
 
 Quetoo also ships Xcode (`Quetoo.xcodeproj`) and MSVC (`Quetoo.vs15/`) projects.
 
