@@ -35,6 +35,15 @@
 #define CG_THROTTLE_RATE .5f
 
 /**
+ * @brief How long, in milliseconds, the throttle must rest before the pilot is told where it rests;
+ * the least, in its travel, that it must move to have moved, so that an axis's noise is no movement;
+ * and the least, in its travel, from where it was last told, that it is told again.
+ */
+#define CG_THROTTLE_SETTLE 400
+#define CG_THROTTLE_STILL .005f
+#define CG_THROTTLE_TOLD .01f
+
+/**
  * @brief How far along the pilot's line of sight, in metres, the flare pistol's aim is sent: as far
  * as a byte an axis holds, for the finest aim.
  */
@@ -96,6 +105,13 @@ static struct {
   bool flying;
   Vec3 look, kick;
   bool manualMixture, manualRadiator;
+
+  /**
+   * @brief Where the throttle last rested, and since when; and where the pilot was last told it was.
+   */
+  float throttleRest;
+  uint32_t throttleRestTime;
+  float throttleTold;
 
   /**
    * @brief The realism bits that the server allowed at the last check, as `GameRealism`, so that a
@@ -306,6 +322,41 @@ static Vec3 Cg_SavedSeat(void) {
 }
 
 /**
+ * @brief Tells the pilot where the throttle is, as the mixture and the radiator are told, once it has
+ * come to rest somewhere other than where they were last told: it moves continuously, as a key is
+ * held or an axis is moved, and is told once for each movement, not for every step of it. A flight
+ * begins with the pilot knowing where they left it.
+ */
+static void Cg_TellThrottle(bool flying) {
+
+  const float throttle = module.controls.throttle;
+  const uint32_t time = cgi.client->unclampedTime;
+
+  if (!flying) {
+    module.throttleRest = module.throttleTold = throttle;
+    module.throttleRestTime = time;
+    return;
+  }
+
+  if (fabsf(throttle - module.throttleRest) > CG_THROTTLE_STILL) {
+    module.throttleRest = throttle;
+    module.throttleRestTime = time;
+    return;
+  }
+
+  if (time - module.throttleRestTime < CG_THROTTLE_SETTLE) {
+    return;
+  }
+
+  if (fabsf(throttle - module.throttleTold) < CG_THROTTLE_TOLD) {
+    return;
+  }
+
+  module.throttleTold = throttle;
+  cgi.Print("Throttle %d%%\n", (int32_t) lroundf(throttle * 100.f));
+}
+
+/**
  * @brief Moves the stick by the mouse. The mouse turns the client's angles, as it always has, and
  * the angles it turned since they were last written are the stick's movement. The stick then
  * eases back to the middle, as one on a spring does. The controls are written back as the angles.
@@ -326,6 +377,7 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     module.look = Vec3_Zero();
     module.kick = Vec3_Zero();
     module.manualMixture = module.manualRadiator = false;
+    Cg_TellThrottle(false);
 
     // in no-clip the server does not run the engine, and its stats stand as they were; the magnetos
     // stay as the pilot left them, and the commands carry them, since the server flies the aircraft
@@ -476,6 +528,8 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
 
   Cg_SetLevers(controls);
   Cg_EncodeControls(cmd);
+
+  Cg_TellThrottle(true);
 }
 
 /**
