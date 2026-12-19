@@ -1240,14 +1240,19 @@ static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t
         );
 
         Vec3 velocity = fall;
-        float phase = 0.f, t = 0.f;
+        float phase = 0.f;
+        double t = 0.0;
         if (sway > 0.f) {
           phase = Cg_CellHash(x, y, z, seed + 4) * 2.f * (float) M_PI;
-          t = (float) fmod(seconds, 1000.0) * 1.3f + phase;
-          point.x += sway * sinf(t);
-          point.y += sway * cosf(t * .8f);
-          velocity.x += 1.3f * sway * cosf(t);
-          velocity.y -= 1.04f * sway * sinf(t * .8f);
+
+          // in double, and each angle taken within its own turn, so that the sway runs on smoothly,
+          // where a clock wrapped at 1000 s jumped every flake by up to twice its sway
+          t = seconds * 1.3 + phase;
+          const float a = (float) fmod(t, 2.0 * M_PI), b = (float) fmod(t * .8, 2.0 * M_PI);
+          point.x += sway * sinf(a);
+          point.y += sway * cosf(b);
+          velocity.x += 1.3f * sway * cosf(a);
+          velocity.y -= 1.04f * sway * sinf(b);
         }
 
         const float distance = Vec3_Length(point);
@@ -1267,7 +1272,7 @@ static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t
         const float fade = edge * approach;
 
         if (kind == &ash) {
-          const float rotation = phase + t * (Cg_CellHash(x, y, z, seed + 5) - .5f) * 4.f;
+          const float rotation = phase + (float) fmod(t * (Cg_CellHash(x, y, z, seed + 5) - .5) * 4.0, 2.0 * M_PI);
           Cg_AddAsh(Vec3_Add(eye, point), width, rotation, Vec3_Mix(Vec3_One(), color, fade));
         } else {
           const RenderAtlasImage *dot = kind == &snow ? cgameMedia.sprites.snow : cgameMedia.sprites.particle;
