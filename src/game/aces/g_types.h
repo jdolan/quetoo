@@ -103,6 +103,17 @@ typedef enum {
 } GameAircraftEffect;
 
 /**
+ * @brief What an artillery piece is for, which `CS_ARTILLERY` publishes and the chart draws it by: a
+ * field gun or a howitzer, `func_artillery`, shells the ground; an anti-aircraft gun, `func_aaa`, fires
+ * flak at aircraft; and a machine gun, `func_machine_gun_nest`, fires at them too, lower and nearer.
+ */
+typedef enum {
+  ARTILLERY_FIELD,
+  ARTILLERY_FLAK,
+  ARTILLERY_MACHINE_GUN,
+} GameArtilleryRole;
+
+/**
  * @brief The fields of `EntityState` that a balloon carries its own state in, which no other field
  * of a balloon's needs: its char, from 0, whole, to 255, burned black; its livery, 0 for neither
  * team's, else one more than the team's id; and the point its tether is winched to, or zero for

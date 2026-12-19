@@ -466,12 +466,16 @@ PMoveCollisionContact Pm_CollisionContact(PMoveCollisionPart a, PMoveCollisionPa
 /**
  * @brief The artillery pieces that `func_artillery` stands, each modelled on a real piece of the war,
  * whose figures it takes: the British pieces that fired the bombardment of the Somme, which each team's
- * batteries fire alike. Their models are aces-data's, scaled to the real pieces by their wheels.
+ * batteries fire alike. Their models are aces-data's, scaled to the real pieces by their wheels. And the
+ * guns that fire at aircraft, which `func_aaa` and `func_machine_gun_nest` stand, each standing for the
+ * guns of its kind that every army had, as each team's fire them alike.
  */
 typedef enum {
   PM_ARTILLERY_LIGHT_GUN, // the QF 18-pounder field gun
   PM_ARTILLERY_FIELD_HOWITZER, // the QF 4.5-inch howitzer
   PM_ARTILLERY_HEAVY_HOWITZER, // the BL 6-inch 26 cwt howitzer
+  PM_ARTILLERY_AA_GUN, // an anti-aircraft gun: the 13-pounder 9 cwt, the 7.7 cm BAK, the 75 mm autocanon
+  PM_ARTILLERY_MACHINE_GUN, // a machine gun on an anti-aircraft mounting: the Vickers, the MG 08, the Hotchkiss
   PM_NUM_ARTILLERY
 } PMoveArtilleryIndex;
 
@@ -481,10 +485,16 @@ typedef enum {
 typedef struct {
   /**
    * @brief Its name, which is its model's directory's, its model, and what a marker calls it unnamed.
+   * A gun that fires at aircraft has no model of its own yet: a field gun's stands in for it.
    */
   const char *name;
   const char *model;
   const char *title;
+
+  /**
+   * @brief What it is for: to shell the ground, or to fire at aircraft, flak or a machine gun's bullets.
+   */
+  GameArtilleryRole role;
 
   /**
    * @brief Its hit box, in metres, about its origin, which is the middle of its footprint on the ground,
@@ -522,12 +532,35 @@ typedef struct {
   /**
    * @brief Its sustained rate of fire, in rounds a minute; its health, against a bullet's 10 and a bomb's
    * 200; and its shell's burst: its damage at the point of it, which falls away to nothing at its radius,
-   * in metres.
+   * in metres. An anti-aircraft gun's damage is each fragment's, which its burst throws as far as its
+   * radius; a machine gun's is each bullet's.
    */
   float rate;
   int16_t health;
   int16_t damage;
   float radius;
+
+  /**
+   * @brief For a gun that fires at aircraft: the slant range, in metres, within which its crew engages
+   * one, and the least elevation, in degrees, at which they do.
+   */
+  float range;
+  float least;
+
+  /**
+   * @brief For an anti-aircraft gun: the longest that its shell's time fuse runs, in seconds; and the
+   * fragments that its shell bursts into, which fly out evenly all about its burst.
+   */
+  float fuse;
+  int32_t fragments;
+
+  /**
+   * @brief For a machine gun: the spread of its fire, in radians either way, as an aircraft's gun's; the
+   * rounds in its belt; and the time, in milliseconds, that its crew takes to load another.
+   */
+  float spread;
+  int32_t belt;
+  uint32_t reload;
 } PMoveArtillery;
 
 /**
@@ -593,3 +626,83 @@ typedef struct {
  * arc if the barrel elevates to it, else its low.
  */
 PMoveFiringData Pm_FiringData(const PMoveArtillery *piece, float distance, float height);
+
+/**
+ * @brief How an anti-aircraft gun is laid to burst its shell at a point: the direction of its bore, the
+ * time that its fuse is set to, which is its shell's time of flight to the point, and the point.
+ */
+typedef struct {
+  Vec3 dir;
+  float time;
+  Vec3 point;
+
+  /**
+   * @brief False if its shell can not burst there: if its fuse runs out first, or its shell falls away
+   * short of it, or its barrel would have to elevate past its limit.
+   */
+  bool reaches;
+} PMoveFlakData;
+
+/**
+ * @return The laying that bursts the gun's shell, fired from the muzzle, at the point, as the game flies
+ * it, a tick at a time: its bore aimed off the point by as much as its shell falls and slows on its way,
+ * which is found by flying it, and correcting the aim by its miss, until it passes within centimetres.
+ */
+PMoveFlakData Pm_FlakAim(const PMoveArtillery *piece, const Vec3 muzzle, const Vec3 point);
+
+/**
+ * @return The laying that bursts the gun's shell where an aircraft at `target`, flying at `velocity`,
+ * will be when its shell gets there, if it holds its course: its lead.
+ */
+PMoveFlakData Pm_FlakLead(const PMoveArtillery *piece, const Vec3 muzzle, const Vec3 target, const Vec3 velocity);
+
+/**
+ * @brief An anti-aircraft gun's crew's errors, each the standard deviation of a normal spread about the
+ * point where they reckon an aircraft will be, in metres and as a share of the slant range to it, as they
+ * are settled on it, from not at all to wholly: along the line of sight, the range taker's and the fuse
+ * setter's, and across it, the layers'. Unsettled, they miss by hundreds of metres at a few kilometres;
+ * settled on an aircraft that holds its course, by tens.
+ */
+#define PM_FLAK_RANGE_ERROR 15.f
+#define PM_FLAK_RANGE_ERROR_UNSETTLED .08f
+#define PM_FLAK_RANGE_ERROR_SETTLED .04f
+#define PM_FLAK_CROSS_ERROR 6.f
+#define PM_FLAK_CROSS_ERROR_UNSETTLED .026f
+#define PM_FLAK_CROSS_ERROR_SETTLED .014f
+
+/**
+ * @brief How much a crew settles on an aircraft with each round they fire at it while it holds its
+ * course, and the share of it that they keep when its velocity changes, between one round and the next,
+ * by more than PM_FLAK_JINK, in metres per second: a turn of some 12 degrees at 50 m/s, a climb or a dive
+ * begun, or a change of speed.
+ */
+#define PM_FLAK_SETTLE .15f
+#define PM_FLAK_UNSETTLE .25f
+#define PM_FLAK_JINK 10.f
+
+/**
+ * @return How settled a crew is on an aircraft, from 0 to 1, when they fire at it flying at `velocity`,
+ * having fired their last round at it while it flew at `course`.
+ */
+float Pm_FlakSettle(float settle, const Vec3 course, const Vec3 velocity);
+
+/**
+ * @return The point where a crew, so settled, bursts its round, about the point where they reckon the
+ * aircraft will be: dispersed by their errors, by three normal deviates, along the line of sight from the
+ * muzzle, and across it, level and up.
+ */
+Vec3 Pm_FlakDisperse(const Vec3 muzzle, const Vec3 point, float settle, const float dice[3]);
+
+/**
+ * @return The area, in square metres, that the aircraft presents along the direction, a unit vector in
+ * its own space: the sum of its hit boxes' shadows on a plane square to it. Each box's own is written to
+ * `areas`, if it is given.
+ */
+float Pm_AircraftArea(const PMoveAircraft *a, const Vec3 dir, float *areas);
+
+/**
+ * @return How many of an anti-aircraft gun's shell's fragments are expected to strike an aircraft that
+ * presents the area, in square metres, `distance` metres from its burst: its share of the sphere about the
+ * burst that they fly out through evenly, and none beyond the burst's radius.
+ */
+float Pm_FlakHits(const PMoveArtillery *piece, float area, float distance);

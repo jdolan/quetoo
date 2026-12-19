@@ -26,7 +26,9 @@
  * @brief Gun tests of the aces aircraft: the pilot's guns converge on the nose's line and lead a
  * target; a gunner's arcs exclude his own aircraft, his lead hits, and he picks his target. And the
  * artillery's: each piece reaches its real greatest range, and its firing data lands its shell on its
- * target, by a gun's low arc and a howitzer's plunging one.
+ * target, by a gun's low arc and a howitzer's plunging one; an anti-aircraft gun's laying bursts its shell
+ * where it is aimed, and its lead where an aircraft holding its course will be; and its crew, settled on
+ * one, threatens it far more than one that it throws off by jinking.
  */
 
 /**
@@ -360,8 +362,15 @@ START_TEST(check_Aces_ArtilleryRange) {
   for (int32_t i = 0; i < PM_NUM_ARTILLERY; i++) {
     const PMoveArtillery *piece = Pm_Artillery(i);
     ck_assert_ptr_nonnull(piece);
-    ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), i);
     ck_assert_int_eq(Pm_ArtilleryIndex(piece->name), i);
+
+    // the guns that fire at aircraft have no models of their own yet, and no greatest range on the ground
+    if (piece->role != ARTILLERY_FIELD) {
+      ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), PM_ARTILLERY_LIGHT_GUN);
+      continue;
+    }
+
+    ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), i);
 
     // beyond its reach, it fires its full charge at its greatest range toward it
     const PMoveFiringData data = Pm_FiringData(piece, 20000.f, 0.f);
@@ -392,6 +401,9 @@ START_TEST(check_Aces_ArtilleryFiringData) {
 
   for (int32_t i = 0; i < PM_NUM_ARTILLERY; i++) {
     const PMoveArtillery *piece = Pm_Artillery(i);
+    if (piece->role != ARTILLERY_FIELD) {
+      continue;
+    }
 
     for (size_t j = 0; j < lengthof(distances); j++) {
       for (size_t k = 0; k < lengthof(heights); k++) {
@@ -446,6 +458,210 @@ START_TEST(check_Aces_ArtilleryFiringData) {
 } END_TEST
 
 /**
+ * @return Where the anti-aircraft gun's shell, fired from the muzzle along `dir`, is after `time` seconds,
+ * flown as the game flies it, a tick at a time, and between the two ticks about it.
+ */
+static Vec3 Test_FlakFly(const PMoveArtillery *piece, const Vec3 muzzle, const Vec3 dir, float time) {
+
+  Vec3 origin = muzzle, velocity = Vec3_Scale(dir, piece->velocity);
+
+  const int32_t ticks = (int32_t) floorf(time / QUETOO_TICK_SECONDS);
+  for (int32_t i = 0; i < ticks; i++) {
+    Pm_ProjectileMove(&origin, &velocity, piece->drag, QUETOO_TICK_SECONDS);
+  }
+
+  Vec3 next = origin;
+  Pm_ProjectileMove(&next, &velocity, piece->drag, QUETOO_TICK_SECONDS);
+
+  return Vec3_Mix(origin, next, time / QUETOO_TICK_SECONDS - ticks);
+}
+
+/**
+ * @return The point `slant` metres from the origin, at the bearing and the elevation, in degrees.
+ */
+static Vec3 Test_SlantPoint(const Vec3 origin, float bearing, float elevation, float slant) {
+
+  const float b = Radians(bearing), e = Radians(elevation);
+  return Vec3_Fmaf(origin, slant, MakeVec3(cosf(e) * cosf(b), cosf(e) * sinf(b), sinf(e)));
+}
+
+/**
+ * @brief An anti-aircraft gun's laying bursts its shell, flown again as the game flies it, within a metre
+ * of where it was aimed, near and far, low and high, as it is aimed off the point by as much as its shell
+ * falls on its way; but not beyond what its fuse lets it reach, nor above what its barrel elevates to.
+ */
+START_TEST(check_Aces_FlakAim) {
+
+  const PMoveArtillery *piece = Pm_Artillery(PM_ARTILLERY_AA_GUN);
+  ck_assert_int_eq(piece->role, ARTILLERY_FLAK);
+
+  const Vec3 muzzle = MakeVec3(100.f, -200.f, 450.f);
+
+  const struct {
+    float bearing, elevation, slant;
+  } cases[] = {
+    { 0.f, 20.f, 1500.f },
+    { 45.f, 45.f, 3000.f },
+    { 200.f, 70.f, 2500.f },
+    { 300.f, 15.f, 4500.f },
+    { 90.f, 30.f, 5000.f },
+    { 135.f, 78.f, 1200.f },
+  };
+
+  for (size_t i = 0; i < lengthof(cases); i++) {
+    const Vec3 point = Test_SlantPoint(muzzle, cases[i].bearing, cases[i].elevation, cases[i].slant);
+
+    const PMoveFlakData data = Pm_FlakAim(piece, muzzle, point);
+    ck_assert_msg(data.reaches, "bursts %.0f m off at %.0f degrees", cases[i].slant, cases[i].elevation);
+    ck_assert_float_le(data.time, piece->fuse);
+    ck_assert_float_eq_tol(Vec3_Length(data.dir), 1.f, 1e-4f);
+
+    const float miss = Vec3_Distance(Test_FlakFly(piece, muzzle, data.dir, data.time), point);
+    ck_assert_float_lt(miss, 1.f);
+
+    const float above = Degrees(asinf(data.dir.z)) - cases[i].elevation;
+    Test_Report("flak: %4.0f m off at %2.0f degrees, its fuse %4.1f s, laid %.2f degrees above it, bursts %.2f m from it\n",
+                cases[i].slant, cases[i].elevation, data.time, above, miss);
+  }
+
+  // its fuse runs out before its shell is so far
+  ck_assert(!Pm_FlakAim(piece, muzzle, Test_SlantPoint(muzzle, 0.f, 30.f, 8000.f)).reaches);
+
+  // and its barrel elevates no higher than 80 degrees
+  ck_assert(!Pm_FlakAim(piece, muzzle, Test_SlantPoint(muzzle, 0.f, 88.f, 2000.f)).reaches);
+} END_TEST
+
+/**
+ * @brief An anti-aircraft gun's lead bursts its shell within a metre or two of where an aircraft holding
+ * its course will be when the shell gets there: crossing, closing, going away and climbing.
+ */
+START_TEST(check_Aces_FlakLead) {
+
+  const PMoveArtillery *piece = Pm_Artillery(PM_ARTILLERY_AA_GUN);
+  const Vec3 muzzle = MakeVec3(0.f, 0.f, 400.f);
+
+  const struct {
+    const char *name;
+    Vec3 target, velocity;
+  } cases[] = {
+    { "crossing 2 km up", { { 1500.f, 0.f, 2400.f } }, { { 0.f, 50.f, 0.f } } },
+    { "closing 1.5 km up", { { 3000.f, 500.f, 1900.f } }, { { -55.f, 0.f, 0.f } } },
+    { "going away 3 km up", { { 800.f, -800.f, 3400.f } }, { { 30.f, -40.f, 0.f } } },
+    { "climbing 1 km up", { { -900.f, 600.f, 1400.f } }, { { 20.f, 35.f, 6.f } } },
+  };
+
+  for (size_t i = 0; i < lengthof(cases); i++) {
+    const PMoveFlakData data = Pm_FlakLead(piece, muzzle, cases[i].target, cases[i].velocity);
+    ck_assert_msg(data.reaches, "reaches the aircraft %s", cases[i].name);
+
+    const Vec3 then = Vec3_Fmaf(cases[i].target, data.time, cases[i].velocity);
+    const float miss = Vec3_Distance(Test_FlakFly(piece, muzzle, data.dir, data.time), then);
+    ck_assert_float_lt(miss, 2.f);
+
+    Test_Report("flak lead, %s: its fuse %4.1f s, it leads by %4.0f m, and bursts %.2f m from it\n",
+                cases[i].name, data.time, Vec3_Distance(then, cases[i].target), miss);
+  }
+} END_TEST
+
+/**
+ * @return A number drawn from the normal distribution, of mean 0 and standard deviation 1, from a
+ * generator of the test's own, so that the test draws the same every time.
+ */
+static float Test_Normal(uint32_t *seed) {
+
+  *seed = *seed * 1664525u + 1013904223u;
+  const float u = Maxf((*seed >> 8) / 16777216.f, 1e-7f);
+  *seed = *seed * 1664525u + 1013904223u;
+  const float v = (*seed >> 8) / 16777216.f;
+
+  return sqrtf(-2.f * logf(u)) * cosf(2.f * (float) M_PI * v);
+}
+
+/**
+ * @brief A crew settles on an aircraft that holds its course, round by round, and loses most of it to one
+ * that turns, climbs or dives between rounds. Settled, they threaten an S.E.5a flying straight and level
+ * many times more than unsettled, as a pilot who jinks keeps them: by the fragments that strike it in a
+ * round, on the average, near and far.
+ */
+START_TEST(check_Aces_FlakThreat) {
+
+  // settled round by round on a course held, and unsettled by a turn of 30 degrees between rounds
+  const Vec3 course = MakeVec3(50.f, 0.f, 0.f);
+  float settle = 0.f;
+  int32_t rounds = 0;
+  for (; settle < 1.f && rounds < 100; rounds++) {
+    settle = Pm_FlakSettle(settle, course, Vec3_Add(course, MakeVec3(1.f, 1.f, 0.f)));
+  }
+  ck_assert_float_eq(settle, 1.f);
+  ck_assert_int_eq(rounds, (int32_t) ceilf(1.f / PM_FLAK_SETTLE));
+
+  const Vec3 turned = MakeVec3(50.f * cosf(Radians(30.f)), 50.f * sinf(Radians(30.f)), 0.f);
+  ck_assert_float_eq_tol(Pm_FlakSettle(settle, course, turned), PM_FLAK_UNSETTLE, 1e-6f);
+  ck_assert_float_lt(Pm_FlakSettle(0.f, course, MakeVec3(50.f, 0.f, 12.f)), PM_FLAK_SETTLE);
+
+  const PMoveArtillery *piece = Pm_Artillery(PM_ARTILLERY_AA_GUN);
+  const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex("raf-se5a"));
+  ck_assert_ptr_nonnull(a);
+
+  // its shadow from below is about its wings', and from abeam less
+  const float below = Pm_AircraftArea(a, MakeVec3(0.f, 0.f, 1.f), NULL);
+  const float abeam = Pm_AircraftArea(a, MakeVec3(0.f, 1.f, 0.f), NULL);
+  ck_assert_float_gt(below, 15.f);
+  ck_assert_float_lt(below, 40.f);
+  ck_assert_float_lt(abeam, below);
+
+  // a burst within 5 m cripples it, within 10 m tears it, and within 20 m holes it
+  Test_Report("flak: an S.E.5a, %.1f m^2 from below and %.1f m^2 abeam, takes %.0f fragments at 5 m, %.0f at 10 m, "
+              "%.1f at 20 m and %.2f at 40 m, from below\n", below, abeam, Pm_FlakHits(piece, below, 5.f),
+              Pm_FlakHits(piece, below, 10.f), Pm_FlakHits(piece, below, 20.f), Pm_FlakHits(piece, below, 40.f));
+  ck_assert_float_gt(Pm_FlakHits(piece, below, 5.f), 40.f);
+  ck_assert_float_lt(Pm_FlakHits(piece, below, 20.f), 10.f);
+  ck_assert_float_eq(Pm_FlakHits(piece, below, piece->radius), 0.f);
+
+  const Vec3 muzzle = Vec3_Zero();
+  const float slants[] = { 1500.f, 2500.f, 3500.f };
+
+  for (size_t i = 0; i < lengthof(slants); i++) {
+    const Vec3 point = Test_SlantPoint(muzzle, 30.f, 40.f, slants[i]);
+
+    float hits[2] = { 0.f, 0.f };
+    int32_t crippling[2] = { 0, 0 };
+    const int32_t fired = 20000;
+
+    for (int32_t s = 0; s < 2; s++) {
+      uint32_t seed = 1183u + (uint32_t) i;
+
+      for (int32_t j = 0; j < fired; j++) {
+        const float dice[3] = { Test_Normal(&seed), Test_Normal(&seed), Test_Normal(&seed) };
+        const Vec3 burst = Pm_FlakDisperse(muzzle, point, s, dice);
+
+        float distance;
+        const Vec3 dir = Vec3_NormalizeLength(Vec3_Subtract(point, burst), &distance);
+
+        // it flies level along +x: its forward is the world's, its left +y and its up +z
+        const float h = Pm_FlakHits(piece, Pm_AircraftArea(a, dir, NULL), distance);
+        hits[s] += h;
+        crippling[s] += h >= 40.f;
+      }
+
+      hits[s] /= fired;
+    }
+
+    Test_Report("flak at %4.0f m: %5.2f fragments a round, one round in %5.0f crippling, settled; %5.3f, one in %6.0f, "
+                "unsettled\n", slants[i], hits[1], crippling[1] ? fired / (float) crippling[1] : INFINITY, hits[0],
+                crippling[0] ? fired / (float) crippling[0] : INFINITY);
+
+    ck_assert_float_gt(hits[1], 3.f * hits[0]);
+
+    if (slants[i] == 2500.f) {
+      ck_assert_float_gt(hits[1], .2f);
+      ck_assert_float_lt(hits[1], 10.f);
+      ck_assert_float_lt(hits[0], .5f);
+    }
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddGunTests(TCase *tcase) {
@@ -457,4 +673,7 @@ void Test_AddGunTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_MountChoose);
   tcase_add_test(tcase, check_Aces_ArtilleryRange);
   tcase_add_test(tcase, check_Aces_ArtilleryFiringData);
+  tcase_add_test(tcase, check_Aces_FlakAim);
+  tcase_add_test(tcase, check_Aces_FlakLead);
+  tcase_add_test(tcase, check_Aces_FlakThreat);
 }

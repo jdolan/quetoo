@@ -1047,6 +1047,22 @@ PMoveCollisionContact Pm_CollisionContact(PMoveCollisionPart a, PMoveCollisionPa
  * flies a little shorter than it would have. A shell's burst is the explosive it carries: about 0.4 kg in
  * the 18-pounder's, 1.8 kg in the 4.5-inch's and 4.5 to 9 kg in the 6-inch's, beside the 2 kg of a 20 lb
  * bomb, whose 200 damage reaches 30 m.
+ *
+ * And the guns that fire at aircraft, which have no models of their own yet, so that the 18-pounder's
+ * stands in for each, and its box and its muzzle with it:
+ *
+ * - The anti-aircraft gun, "Archie" to the pilots it fired at, stands for the 3-inch guns that every army
+ *   had by 1916: the British 13-pounder 9 cwt, an 18-pounder's barrel lined down to 76.2 mm on a high
+ *   angle mounting; the German 7.7 cm BAK, the Ballonabwehrkanone, on its lorry; and the French 75 mm
+ *   autocanon, on its De Dion-Bouton. Its shell of some 5.7 kg leaves at 580 m/s, about what theirs did,
+ *   its drag reckoned from the 18-pounder's by the shell's size and weight; its barrel elevates from 10 to
+ *   80 degrees, and its time fuse runs 20 s, some 5 km. Its crew fires 15 rounds a minute, and engages
+ *   within 4 km. Its shell bursts into a thousand fragments, each a bullet's 10 damage, spent at 60 m: a
+ *   burst within 5 m of an aircraft cripples it, within 10 m tears it, and within 20 m holes it.
+ * - The machine gun, on an anti-aircraft mounting, stands for the Vickers, the Maxim MG 08 and the
+ *   Hotchkiss, which every aerodrome, balloon winch and trench line had by 1917: a rifle-calibre gun,
+ *   whose bullet is an aircraft gun's, at 500 rounds a minute from a belt of 250, which its crew changes
+ *   in 8 s. It engages aircraft within 700 m, its spread a Vickers'.
  */
 static const PMoveArtillery pmArtillery[PM_NUM_ARTILLERY] = {
   [PM_ARTILLERY_LIGHT_GUN] = {
@@ -1096,6 +1112,48 @@ static const PMoveArtillery pmArtillery[PM_NUM_ARTILLERY] = {
     .health = 450,
     .damage = 300,
     .radius = 35.f,
+  },
+  [PM_ARTILLERY_AA_GUN] = {
+    .name = "aa-gun",
+    .model = "models/mapobjects/artillery/light-gun/light-gun.obj",
+    .title = "Anti-Aircraft Gun",
+    .role = ARTILLERY_FLAK,
+    .bounds = { .mins = { .x = -2.20f, .y = -1.03f, .z = 0.f }, .maxs = { .x = 2.20f, .y = 1.03f, .z = 1.63f } },
+    .muzzle = { .x = 2.20f, .y = 0.f, .z = 1.47f },
+    .calibre = .0762f,
+    .velocity = 580.f,
+    .drag = 1.96e-4f,
+    .elevation = 80.f,
+    .charges = 1,
+    .rate = 15.f,
+    .health = 250,
+    .damage = 10,
+    .radius = 60.f,
+    .range = 4000.f,
+    .least = 10.f,
+    .fuse = 20.f,
+    .fragments = 1000,
+  },
+  [PM_ARTILLERY_MACHINE_GUN] = {
+    .name = "machine-gun",
+    .model = "models/mapobjects/artillery/light-gun/light-gun.obj",
+    .title = "Machine Gun",
+    .role = ARTILLERY_MACHINE_GUN,
+    .bounds = { .mins = { .x = -2.20f, .y = -1.03f, .z = 0.f }, .maxs = { .x = 2.20f, .y = 1.03f, .z = 1.63f } },
+    .muzzle = { .x = 2.20f, .y = 0.f, .z = 1.47f },
+    .calibre = .0077f,
+    .velocity = PM_BULLET_SPEED,
+    .drag = PM_BULLET_DRAG,
+    .elevation = 85.f,
+    .charges = 1,
+    .rate = 500.f,
+    .health = 150,
+    .damage = 10,
+    .range = 700.f,
+    .least = -10.f,
+    .spread = .006f,
+    .belt = 250,
+    .reload = 8000,
   },
 };
 
@@ -1283,4 +1341,173 @@ PMoveFiringData Pm_FiringData(const PMoveArtillery *piece, float distance, float
   data.range = Pm_ShellRange(data.velocity, piece->drag, data.elevation, height, &data.time);
 
   return data;
+}
+
+/**
+ * @return True if the anti-aircraft gun's shell, fired from the muzzle along `dir`, passes through the
+ * plane square to `line`, the line of sight to a point `distance` metres off, before its fuse runs out,
+ * flown as the game flies it, a tick at a time; and where, in `pass`, and when, in `time`. A shell that no
+ * longer closes on the plane, falling away short of it, never passes it.
+ */
+static bool Pm_FlakPass(const PMoveArtillery *piece, const Vec3 muzzle, const Vec3 dir, const Vec3 line, float distance,
+                        Vec3 *pass, float *time) {
+
+  Vec3 origin = muzzle, velocity = Vec3_Scale(dir, piece->velocity);
+  float along = 0.f;
+
+  for (int32_t tick = 0; tick * QUETOO_TICK_SECONDS < piece->fuse; tick++) {
+    const Vec3 prev = origin;
+    const float before = along;
+
+    Pm_ProjectileMove(&origin, &velocity, piece->drag, QUETOO_TICK_SECONDS);
+
+    along = Vec3_Dot(Vec3_Subtract(origin, muzzle), line);
+    if (along >= distance) {
+      const float f = (distance - before) / Maxf(along - before, 1e-6f);
+      *pass = Vec3_Mix(prev, origin, f);
+      *time = (tick + f) * QUETOO_TICK_SECONDS;
+      return *time <= piece->fuse;
+    }
+
+    if (Vec3_Dot(velocity, line) <= 0.f) {
+      break;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+PMoveFlakData Pm_FlakAim(const PMoveArtillery *piece, const Vec3 muzzle, const Vec3 point) {
+
+  PMoveFlakData data = { .point = point, .time = piece->fuse };
+
+  float distance;
+  const Vec3 line = Vec3_NormalizeLength(Vec3_Subtract(point, muzzle), &distance);
+  if (distance < 1.f) {
+    data.dir = Vec3_Up();
+    return data;
+  }
+
+  // the shell falls and slows on its way, so the bore is aimed off the point by as much as it misses it,
+  // which is near enough the same for a little change of aim that a few corrections find it
+  Vec3 aim = point;
+  float miss = FLT_MAX;
+
+  for (int32_t i = 0; i < 8 && miss > .05f; i++) {
+    const Vec3 dir = Vec3_Normalize(Vec3_Subtract(aim, muzzle));
+
+    Vec3 pass;
+    float time;
+    if (!Pm_FlakPass(piece, muzzle, dir, line, distance, &pass, &time)) {
+      data.dir = dir;
+      return data;
+    }
+
+    data.dir = dir;
+    data.time = time;
+
+    const Vec3 delta = Vec3_Subtract(point, pass);
+    miss = Vec3_Length(delta);
+    aim = Vec3_Add(aim, delta);
+  }
+
+  // a barrel elevates no farther than its mounting lets it, which leaves the sky above it unguarded
+  const float elevation = Degrees(asinf(Clampf(data.dir.z, -1.f, 1.f)));
+  data.reaches = miss < 1.f && elevation <= piece->elevation;
+
+  return data;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+PMoveFlakData Pm_FlakLead(const PMoveArtillery *piece, const Vec3 muzzle, const Vec3 target, const Vec3 velocity) {
+
+  // where the aircraft will be when the shell gets there, which takes the longer, the farther it is
+  float time = Vec3_Distance(muzzle, target) / piece->velocity;
+
+  PMoveFlakData data = { 0 };
+
+  for (int32_t i = 0; i < 8; i++) {
+    data = Pm_FlakAim(piece, muzzle, Vec3_Fmaf(target, time, velocity));
+    if (!data.reaches || fabsf(data.time - time) < .001f) {
+      break;
+    }
+    time = data.time;
+  }
+
+  return data;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_FlakSettle(float settle, const Vec3 course, const Vec3 velocity) {
+
+  if (Vec3_Distance(course, velocity) > PM_FLAK_JINK) {
+    return Clampf01(settle) * PM_FLAK_UNSETTLE;
+  }
+
+  return Minf(Clampf01(settle) + PM_FLAK_SETTLE, 1.f);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+Vec3 Pm_FlakDisperse(const Vec3 muzzle, const Vec3 point, float settle, const float dice[3]) {
+
+  float slant;
+  const Vec3 line = Vec3_NormalizeLength(Vec3_Subtract(point, muzzle), &slant);
+
+  // square to the line of sight: level, and up, as the layers see the aircraft in their sights
+  Vec3 across = Vec3_Cross(line, Vec3_Up());
+  across = Vec3_Length(across) > .001f ? Vec3_Normalize(across) : MakeVec3(1.f, 0.f, 0.f);
+  const Vec3 up = Vec3_Cross(across, line);
+
+  const float s = Clampf01(settle);
+  const float along = PM_FLAK_RANGE_ERROR + slant * Mixf(PM_FLAK_RANGE_ERROR_UNSETTLED, PM_FLAK_RANGE_ERROR_SETTLED, s);
+  const float aside = PM_FLAK_CROSS_ERROR + slant * Mixf(PM_FLAK_CROSS_ERROR_UNSETTLED, PM_FLAK_CROSS_ERROR_SETTLED, s);
+
+  Vec3 burst = Vec3_Fmaf(point, along * dice[0], line);
+  burst = Vec3_Fmaf(burst, aside * dice[1], across);
+
+  return Vec3_Fmaf(burst, aside * dice[2], up);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_AircraftArea(const PMoveAircraft *a, const Vec3 dir, float *areas) {
+
+  float area = 0.f;
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    const Vec3 size = Box3_Size(a->hitBoxes[i]);
+    const float shadow = size.y * size.z * fabsf(dir.x) + size.x * size.z * fabsf(dir.y) + size.x * size.y * fabsf(dir.z);
+
+    if (areas) {
+      areas[i] = shadow;
+    }
+
+    area += shadow;
+  }
+
+  return area;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_FlakHits(const PMoveArtillery *piece, float area, float distance) {
+
+  if (distance >= piece->radius) {
+    return 0.f;
+  }
+
+  // no nearer than a metre, where half of them could strike it at the most
+  const float d = Maxf(distance, 1.f);
+  return Minf(piece->fragments * area / (4.f * (float) M_PI * d * d), .5f * piece->fragments);
 }
