@@ -6,7 +6,7 @@ from pathlib import Path
 import mapfile
 import sceneryfu
 from terrainfu import brushes as terrain_brushes
-from mapfile import CAULK, CLIP, SKY, Entity, box_brush, brush_planes, brush_vertices, parse_map
+from mapfile import CAULK, HULL, SKY, Entity, box_brush, brush_planes, brush_vertices, parse_map
 from sceneryfu import Ground, Scatter, SceneryError, include, scatter
 
 try:
@@ -294,7 +294,7 @@ class HullTest(unittest.TestCase):
     mill = sceneryfu.Building("mill", "models/mill.obj", "mill", 15, 20, 20, (-4.7, -2.8, 0.9, 2.8, 11.9), 0.75)
     entity = Entity({"classname": "misc_model", "model": mill.model, "origin": "10 20 11", "angles": "0 90 0"})
     planes = brush_planes(sceneryfu.hull(entity, mill, ground))
-    self.assertEqual({p.texture for p in planes}, {CLIP})
+    self.assertEqual({p.texture for p in planes}, {HULL})
     # turned a quarter, the hull's x runs north and its y west; the ground is lowest on its west side, at
     # 10.72, and the hull reaches its foundation below that, to the unit
     corners = {tuple(round(c, 3) for c in v) for v in brush_vertices(planes)}
@@ -443,7 +443,7 @@ class BuildingsTest(unittest.TestCase):
       entities = mapfile.read_map(out)
       placed = [e for e in entities if e.classname == "misc_model"]
       self.assertGreater(len(placed), 20)
-      hulls = [b for b in entities[0].brushes if {p.texture for p in brush_planes(b)} == {CLIP}]
+      hulls = [b for b in entities[0].brushes if {p.texture for p in brush_planes(b)} == {HULL}]
       self.assertEqual(len(hulls), len(placed))
       self.assertNotIn("models/barn.obj", {e.keys["model"] for e in placed})
       with self.assertRaises(SystemExit):
@@ -556,7 +556,7 @@ class AerodromeTest(unittest.TestCase):
     for e in placed:
       self.assertEqual(e.keys["model"], HANGAR.model)
       self.assertEqual(float(e.keys["origin"].split()[2]), 0.0)
-      self.assertEqual({p.texture for p in brush_planes(sceneryfu.hull(e, HANGAR, Ground(entities)))}, {CLIP})
+      self.assertEqual({p.texture for p in brush_planes(sceneryfu.hull(e, HANGAR, Ground(entities)))}, {HULL})
 
   def test_a_field_with_no_room_or_spawn_points_is_an_error(self):
     entities, _ = aerodrome()

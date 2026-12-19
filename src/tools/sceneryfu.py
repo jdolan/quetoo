@@ -50,7 +50,7 @@ import sys
 from dataclasses import dataclass, field
 from itertools import combinations
 
-from mapfile import CLIP, Entity, MapError, brush_planes, brush_vertices, fmt, load_image, prism_brush, read_map, \
+from mapfile import HULL, Entity, MapError, brush_planes, brush_vertices, fmt, load_image, prism_brush, read_map, \
   write_map
 from toolcommon import MAX_QPATH, open_image
 
@@ -1047,7 +1047,7 @@ def hull(entity, building: Building, ground: Ground) -> list:
   low = ground.lowest(outline)
   if low is None:
     raise SceneryError(f"no ground under the {building.name} at {fmt(x)} {fmt(y)}, for its hull")
-  return prism_brush(outline, math.floor(low - building.foundation), round(z + top, 2), CLIP)
+  return prism_brush(outline, math.floor(low - building.foundation), round(z + top, 2), HULL)
 
 
 def load_terrain(path: str, bounds):

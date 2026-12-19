@@ -18,6 +18,9 @@ from toolcommon import open_image
 HEADER = "// Game: Quetoo\n// Format: Quake3 (Valve)\n"
 CAULK = "common/caulk"
 CLIP = "common/clip"
+# a building's hull: its game's material makes it solid, detail and undrawn, so that it stops aircraft,
+# bullets, bombs and sight alike, and splits no vis
+HULL = "common/hull"
 SKY = "common/sky"
 SCALE = 0.25
 

@@ -532,8 +532,9 @@ far their walls reach below the ground.
   ground under it, so that its walls meet the ground all round. Where the ground falls away too far for
   both, and the building would bury its origin more than 0.9 units, it does not stand: quemap finds an
   entity buried a unit deep outside the map.
-- Each building stands in a hull, a brush of `common/clip` in worldspawn, which aircraft strike and
-  nothing draws. It is the footprint, turned as the building stands, from the `foundation` below the
+- Each building stands in a hull, a brush of `common/hull` in worldspawn, which nothing draws, and
+  which stops aircraft, bullets, bombs and sight alike. The game's material makes it solid, detail and
+  undrawn (aces-data has `textures/common/hull.mat`), so it splits no vis. It is the footprint, turned as the building stands, from the `foundation` below the
   lowest ground under it up to the `height`. Where the footprint takes in more than should be struck,
   such as a windmill's sails, an entry's `hull` gives the box about the model's origin instead:
   `{"x": [x0, x1], "y": [y0, y1], "height": top}`. In the BSP a hull takes six brush sides, or ten if
