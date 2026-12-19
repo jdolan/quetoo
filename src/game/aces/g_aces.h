@@ -159,6 +159,12 @@ typedef struct {
   uint32_t flareTime, bombTime;
 
   /**
+   * @brief The bombs left to fall in the stick that the pilot released: their salvo, less those already
+   * gone.
+   */
+  int32_t salvo;
+
+  /**
    * @brief When its guns, or its gunners', last fired, whose flashes give it away at night.
    */
   uint32_t fireTime;

@@ -681,6 +681,19 @@ static bool Cg_HasMixtureLever(void) {
 /**
  * @see cg_aces.h
  */
+void Cg_BombSalvo_f(void) {
+
+  const int32_t salvo = cgi.GetCvarInteger("salvo");
+  const int32_t next = salvo >= 8 ? 1 : salvo >= 4 ? 8 : salvo >= 2 ? 4 : 2;
+
+  cgi.SetCvarInteger("salvo", next);
+
+  cgi.Print("Salvo %d %s\n", next, next == 1 ? "bomb" : "bombs");
+}
+
+/**
+ * @see cg_aces.h
+ */
 void Cg_MixtureUp_f(void) {
   if (Cg_HasMixtureLever()) {
     Cg_MoveLever(&module.controls.mixture, &module.manualMixture, CG_LEVER_STEP, "Mixture");
@@ -840,6 +853,7 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("shift+e", "engineToggle");
   cgi.BindDefault("b", "+blipEngine");
   cgi.BindDefault("x", "+attack2");
+  cgi.BindDefault("shift+x", "bombSalvo");
   cgi.BindDefault("f", "+attack3");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("i", "markers");

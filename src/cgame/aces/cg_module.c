@@ -710,6 +710,7 @@ void Cg_Module_Init(void) {
   cg_aircraft = cgi.AddCvar("aircraft", CG_DEFAULT_AIRCRAFT, CVAR_USER_INFO | CVAR_ARCHIVE, "The aircraft to fly, and its livery, as <aircraft>/<livery>, which you choose on the spawn menu. Your skin is your pilot.");
   cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air. none until you choose.");
   cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
+  cgi.AddCvar("salvo", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs that a press of the release drops at once, as a stick: 1, 2, 4 or 8. bombSalvo steps through them.");
   cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
 
   cg_markers = cgi.AddCvar("cg_markers", "0", CVAR_ARCHIVE, "Whether to mark the aerodromes and other places on the screen, with their distances, if the server allows it.");
@@ -727,6 +728,7 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("chartZoomIn", Cg_ChartZoomIn_f, CMD_CGAME, "Zoom the chart in flight in, toward 2.5 km.");
   cgi.AddCmd("chartZoomOut", Cg_ChartZoomOut_f, CMD_CGAME, "Zoom the chart in flight out, toward the whole chart.");
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
+  cgi.AddCmd("bombSalvo", Cg_BombSalvo_f, CMD_CGAME, "Step the bombs that a press of the release drops at once: 1, 2, 4, 8, and 1 again.");
   cgi.AddCmd("mixtureUp", Cg_MixtureUp_f, CMD_CGAME, "Richen the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("mixtureDown", Cg_MixtureDown_f, CMD_CGAME, "Lean the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("radiatorUp", Cg_RadiatorUp_f, CMD_CGAME, "Open the radiator, taking it from the automatic for this flight.");

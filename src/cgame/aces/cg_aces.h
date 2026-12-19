@@ -442,6 +442,12 @@ void Cg_EngineKnock(const PMoveAircraft *a, const Vec3 engine, const Vec3 forwar
 void Cg_AutoLevel_f(void);
 
 /**
+ * @brief Steps the bomb salvo, the bombs that a press of the release drops at once: 1, 2, 4, 8, and
+ * 1 again, and tells the pilot.
+ */
+void Cg_BombSalvo_f(void);
+
+/**
  * @brief Richens the mixture, if the engine has a lever for it.
  */
 void Cg_MixtureUp_f(void);

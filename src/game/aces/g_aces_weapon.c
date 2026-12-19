@@ -50,6 +50,11 @@
 #define G_BOMB_INTERVAL 500
 
 /**
+ * @brief The time, in milliseconds, between the bombs of a stick, which falls a few metres apart.
+ */
+#define G_BOMB_STICK_INTERVAL 150
+
+/**
  * @brief Where a bomb is released from, in the aircraft's space: beneath its fuselage.
  */
 #define G_BOMB_RELEASE MakeVec3(.5f, 0.f, -.7f)
@@ -610,17 +615,43 @@ static void G_BombThink(GameEntity *ent) {
 }
 
 /**
+ * @return The bombs that a press of the release drops, as a stick: the pilot's `salvo`, 1, 2, 4 or 8. A
+ * bot drops them one at a time.
+ */
+static int32_t G_BombSalvo(const GameClient *cl) {
+
+  if (cl->ai) {
+    return 1;
+  }
+
+  char value[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "salvo", value, sizeof(value));
+
+  const long salvo = strtol(value, NULL, 10);
+
+  return salvo >= 8 ? 8 : salvo >= 4 ? 4 : salvo >= 2 ? 2 : 1;
+}
+
+/**
  * @see g_aces.h
  */
 void G_DropBomb(GameClient *cl, GameAircraftState *s) {
 
-  if (!(cl->latchedButtons & BUTTON_ATTACK2)) {
+  // a press releases a stick of the pilot's salvo, once the last has fallen
+  if (cl->latchedButtons & BUTTON_ATTACK2) {
+    cl->latchedButtons &= ~BUTTON_ATTACK2;
+
+    if (!s->salvo && s->bombTime <= gameLevel.time) {
+      s->salvo = G_BombSalvo(cl);
+    }
+  }
+
+  if (!s->salvo || s->bombTime > gameLevel.time) {
     return;
   }
 
-  cl->latchedButtons &= ~BUTTON_ATTACK2;
-
-  if (s->bombTime > gameLevel.time || cl->inventory[AMMO_BOMBS] < 1) {
+  if (cl->inventory[AMMO_BOMBS] < 1) {
+    s->salvo = 0;
     return;
   }
 
@@ -640,7 +671,9 @@ void G_DropBomb(GameClient *cl, GameAircraftState *s) {
   gi.LinkEntity(bomb);
 
   cl->inventory[AMMO_BOMBS]--;
-  s->bombTime = gameLevel.time + G_BOMB_INTERVAL;
+
+  s->salvo--;
+  s->bombTime = gameLevel.time + (s->salvo ? G_BOMB_STICK_INTERVAL : G_BOMB_INTERVAL);
 }
 
 /**
