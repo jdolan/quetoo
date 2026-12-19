@@ -323,7 +323,17 @@ List *Entity_LoadAll(const char *entityString) {
           break;
         }
 
+        // a key and its value are two tokens, so a value with spaces MUST be quoted; unquoted, its
+        // words shift every pair after it by one, until a brace is read as a value. A brace there is
+        // that mistake, which is reported at its line, and the brace is left to end the entity.
+        const ParserPosition position = parser.position;
+
         if (!Entity_LoadAll_token(&parser, value, number, key)) {
+          *value = '\0';
+        } else if (!Str_Compare("}", value) || !Str_Compare("{", value)) {
+          Com_Warn("Entity %d, line %u: \"%s\" has no value, or an earlier value has spaces and is "
+                   "not quoted\n", number, position.row + 1, key);
+          parser.position = position;
           *value = '\0';
         }
 
@@ -338,6 +348,12 @@ List *Entity_LoadAll(const char *entityString) {
         Parse_PeekToken(&parser, PARSE_DEFAULT | PARSE_ALLOW_OVERRUN, token, sizeof(token));
 
         if (!Str_Compare("}", token)) {
+          break;
+        }
+
+        // an entity that is not closed ends where the next begins
+        if (!Str_Compare("{", token)) {
+          Com_Warn("Entity %d, line %u: is not closed by a }\n", number, parser.position.row + 1);
           break;
         }
       }

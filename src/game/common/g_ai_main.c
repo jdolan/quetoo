@@ -4381,20 +4381,37 @@ void G_Ai_Frame(void) {
  */
 static void G_Ai_Add_f(void) {
 
-  if (gi.Argc() < 2 || gi.Argc() > 5) {
+  if (gi.Argc() < 2) {
     gi.Print("Usage: %s <name> [skill] [aggression] [awareness]\n", gi.Argv(0));
     G_Ai_PrintRoster();
     return;
   }
 
-  const GameAiRoster *roster = G_Ai_FindRoster(gi.Argv(1));
+  // the name is every argument but the traits that end the line, so that one with spaces need not be
+  // quoted, as a remote console does not keep its quotes: the longest name that the roster has
+  const GameAiRoster *roster = NULL;
+  char name[MAX_QPATH];
+  int32_t traitStart = gi.Argc();
+
+  for (int32_t traits = 0; traits <= 3 && traits < gi.Argc() - 1 && !roster; traits++) {
+    traitStart = gi.Argc() - traits;
+
+    *name = '\0';
+    for (int32_t i = 1; i < traitStart; i++) {
+      Str_Append(name, i > 1 ? " " : "", sizeof(name));
+      Str_Append(name, gi.Argv(i), sizeof(name));
+    }
+
+    roster = G_Ai_FindRoster(name);
+  }
+
   if (!roster) {
     gi.Print("Unknown AI player: %s\n", gi.Argv(1));
     G_Ai_PrintRoster();
     return;
   }
 
-  if (gi.Argc() < 3 && !G_Ai_IsAllowed(roster)) {
+  if (traitStart == gi.Argc() && !G_Ai_IsAllowed(roster)) {
     gi.Print("%s has skill %.2f, above g_aiMaxSkill %.2f\n", roster->name, roster->skill,
              G_Ai_MaxSkill());
     return;
@@ -4402,7 +4419,7 @@ static void G_Ai_Add_f(void) {
 
   float traits[] = { roster->skill, roster->aggression, roster->awareness };
 
-  for (int32_t i = 2; i < gi.Argc(); i++) {
+  for (int32_t i = traitStart; i < gi.Argc(); i++) {
     char *end;
     const float value = strtof(gi.Argv(i), &end);
 
@@ -4411,7 +4428,7 @@ static void G_Ai_Add_f(void) {
       return;
     }
 
-    traits[i - 2] = value;
+    traits[i - traitStart] = value;
   }
 
   if (traits[0] > G_Ai_MaxSkill()) {

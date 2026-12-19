@@ -105,6 +105,78 @@ START_TEST(check_Entity_LoadAll_longValue) {
 
 } END_TEST
 
+/**
+ * @brief A value with spaces is read when it is quoted, as a roster's `name "Guynemer XIII"`.
+ */
+START_TEST(check_Entity_LoadAll_quotedSpaces) {
+
+  List *entities = Entity_LoadAll("{\n\tname \"Guynemer XIII\"\n\tskin pilot/default\n}\n{\n\tname second\n}\n");
+
+  ck_assert_int_eq(entities->count, 2);
+
+  const Entity *first = entities->head->element;
+  const Entity *second = entities->head->next->element;
+
+  ck_assert_str_eq(Entity_Value(first, "name")->string, "Guynemer XIII");
+  ck_assert_str_eq(Entity_Value(first, "skin")->string, "pilot/default");
+  ck_assert_str_eq(Entity_Value(second, "name")->string, "second");
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+
+  release(entities);
+
+} END_TEST
+
+/**
+ * @brief A value with spaces that is not quoted shifts the pairs after it by one, until a brace is
+ * read as a value. That is reported, and the brace still ends the entity, so that the entities after
+ * it are not lost to it.
+ */
+START_TEST(check_Entity_LoadAll_unquotedSpaces) {
+
+  List *entities = Entity_LoadAll("{\n\tname Guynemer XIII\n\tskin pilot/default\n}\n"
+                                  "{\n\tname second\n}\n{\n\tname third\n}\n");
+
+  ck_assert_int_eq(entities->count, 3);
+
+  const Entity *first = entities->head->element;
+  const Entity *second = entities->head->next->element;
+  const Entity *third = entities->head->next->next->element;
+
+  ck_assert_str_eq(Entity_Value(first, "name")->string, "Guynemer");
+  ck_assert_str_eq(Entity_Value(second, "name")->string, "second");
+  ck_assert_str_eq(Entity_Value(third, "name")->string, "third");
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+
+  release(entities);
+
+} END_TEST
+
+/**
+ * @brief An entity that is not closed ends where the next begins, and the next is read whole.
+ */
+START_TEST(check_Entity_LoadAll_unclosed) {
+
+  List *entities = Entity_LoadAll("{\n\tname first\n\tskin\n{\n\tname second\n}\n");
+
+  ck_assert_int_eq(entities->count, 2);
+
+  ck_assert_str_eq(Entity_Value(entities->head->element, "name")->string, "first");
+  ck_assert_str_eq(Entity_Value(entities->head->next->element, "name")->string, "second");
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+
+  release(entities);
+
+} END_TEST
+
 START_TEST(check_Entity_LoadAll_longKey) {
 
   char key[301];
@@ -1209,6 +1281,9 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_Entity_FromInfoString);
     tcase_add_test(tcase, check_Entity_LoadAll_longValue);
     tcase_add_test(tcase, check_Entity_LoadAll_longKey);
+    tcase_add_test(tcase, check_Entity_LoadAll_quotedSpaces);
+    tcase_add_test(tcase, check_Entity_LoadAll_unquotedSpaces);
+    tcase_add_test(tcase, check_Entity_LoadAll_unclosed);
 
     suite_add_tcase(suite, tcase);
   }
