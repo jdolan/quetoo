@@ -627,10 +627,12 @@ static void G_Spectate_f(GameClient *cl) {
 
     G_TossInventory(cl);
 
+#if !defined(G_ACES) // nor one whose pilot turns spectator
     gi.WriteByte(SV_CMD_MUZZLE_FLASH);
     gi.WriteShort(cl->entity->s.number);
     gi.WriteByte(MZ_LOGOUT);
     gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
+#endif
 
     G_ClientSpectate(cl, true);
     return;

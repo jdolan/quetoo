@@ -2249,12 +2249,14 @@ void G_ClientDisconnect(GameClient *cl) {
 
   gi.BroadcastPrint(PRINT_HIGH, "%s disconnected\n", cl->persistent.netName);
 
+#if !defined(G_ACES) // an aircraft that leaves doesn't teleport away in a burst of gibs
   if (G_IsMeat(cl->entity)) {
     gi.WriteByte(SV_CMD_MUZZLE_FLASH);
     gi.WriteShort(cl->entity->s.number);
     gi.WriteByte(MZ_LOGOUT);
     gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
   }
+#endif
 
   const uint8_t client = cl->ps.client;
   gi.SetConfigString(CS_CLIENTS + client, "");
