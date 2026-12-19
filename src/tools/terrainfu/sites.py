@@ -65,7 +65,8 @@ def load(path: str) -> list:
   """The sites in a sites file."""
   sites = []
   try:
-    lines = open(path).read().splitlines()
+    with open(path) as f:
+      lines = f.read().splitlines()
   except OSError as e:
     raise SitesError(f"cannot read the sites {path}: {e}") from e
   for n, line in enumerate(lines, 1):

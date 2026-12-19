@@ -9,7 +9,7 @@ imports="numpy, scipy, skimage, PIL, pygame, OpenGL, cv2, tkinter"
 
 python=
 for candidate in "$dir/.venv/bin/python3" python3; do
-  if "$candidate" -c "import $imports" >/dev/null 2>&1; then
+  if "$candidate" -I -c "import $imports" >/dev/null 2>&1; then
     python=$candidate
     break
   fi
@@ -22,4 +22,4 @@ fi
 
 echo "Running the tools' tests with $python"
 cd "$dir" || exit 1
-PYTHONDONTWRITEBYTECODE=1 SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-dummy} "$python" -m unittest discover -p 'test_*.py'
+PYTHONDONTWRITEBYTECODE=1 SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-dummy} "$python" -I -m unittest discover -s . -p 'test_*.py'
