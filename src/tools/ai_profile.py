@@ -11,7 +11,7 @@ bots and the players. Each line is
     PROFILE <time> <client> <EVENT> <key>=<value> ...
 
 Usage:
-    ai_profile.py run <map> [--seconds 60] [--bot Bastard:0.8] [--clients N] [--graph] [--out DIR] [+set ...]
+    ai_profile.py run <map> [--seconds 60] [--bot Bastard:0.8] [--clients N] [--graph] [--out DIR] [--scenario S] [+set ...]
     ai_profile.py summary <log> [<log> ...]
     ai_profile.py deaths <log> [--link A-B] [--near X,Y,R] [--count N]
     ai_profile.py pushes <log> [--link A-B] [--count N]
@@ -26,6 +26,7 @@ Usage:
     ai_profile.py linktimes <log> [<log> ...] [--min 3] [--count 20]   (logs of one graph build)
     ai_profile.py kills <log> [--module default]
     ai_profile.py heights <log> [<log> ...] [--module aces] [--edge 8112] [--minutes N]   (a flight game's heights, fights and deaths)
+    ai_profile.py aircraft <log> [<log> ...] [--minutes N] [--list]   (a flight game's flights and deaths by aircraft)
     ai_profile.py hooks <log> [<log> ...]   (grapple hook use, per game minute)
     ai_profile.py suite <out> [--seconds 40] [--bot NAME ...] [--maps M,M ...] [--jobs 7] [--graph]
                         [--tree DIR] [+set ...]
@@ -278,7 +279,7 @@ def cmd_run(args):
                '+set', 'g_aiProfile', '3' if args.graph else '1',
                *(['+game', args.module] if args.module != 'default' else []),
                *args.extra,
-               '+map', args.map]
+               '+map', args.map, *([args.scenario] if args.scenario else [])]
 
     with open(out / 'server.log', 'w') as server_log:
         server = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=server_log, stderr=subprocess.STDOUT,
@@ -914,6 +915,75 @@ def cmd_heights(args):
               f'{median([b for _, b in hs if b >= 0]):>11}')
 
 
+#: The height above the ground, in units, that a bot that spawned on a field must have flown above for
+#: its flight to have left the field: below it, its death was on its take-off.
+TAKEOFF_HEIGHT = 50
+
+#: The seconds after a spawn in the air within which a death is one on arrival.
+ARRIVAL_SECONDS = 10
+
+
+def cmd_aircraft(args):
+    """For a flight game, the bots' flights and deaths by the aircraft that they flew, over one or more
+    logs, from each SPAWN event that the game writes: the flights, the deaths an hour and their causes;
+    the deaths on take-off, of a flight from a field that never flew TAKEOFF_HEIGHT above the ground,
+    and on arrival, within ARRIVAL_SECONDS of a spawn in the air; and with --list, each of those."""
+    names = means_of_death(args.module)
+    hours = 0.0
+    flights = collections.Counter()
+    fields = collections.Counter()
+    deaths = collections.defaultdict(collections.Counter)
+    takeoffs = collections.Counter()
+    arrivals = collections.Counter()
+    listed = []
+    for log in args.logs:
+        events = read_log(log)
+        if args.minutes:
+            events = [e for e in events if e.time <= args.minutes * 60000]
+        hours += game_seconds(events) / 3600.0
+        kills = [e for e in events if e.kind == 'KILL']
+        flying = {}
+        for e in events:
+            if e.kind == 'SPAWN' and e.get('bot') == '1':
+                flying[e.client] = {'aircraft': e['aircraft'], 'time': e.time, 'air': e['air'] == '1', 'top': 0}
+                flights[e['aircraft']] += 1
+                if e['air'] != '1':
+                    fields[e['aircraft']] += 1
+            elif e.kind == 'POS' and e.client in flying and 'height' in e.fields:
+                flying[e.client]['top'] = max(flying[e.client]['top'], int(e['height']))
+            elif e.kind == 'KILL' and e['bot'] == '1' and e.client in flying:
+                f = flying.pop(e.client)
+                cause = death_cause(e, names, kills, args.edge)
+                deaths[f['aircraft']][cause] += 1
+                seconds = (e.time - f['time']) / 1000.0
+                when = None
+                if not f['air'] and max(f['top'], int(e.get('height', 0))) < TAKEOFF_HEIGHT:
+                    takeoffs[f['aircraft']] += 1
+                    when = 'take-off'
+                elif f['air'] and seconds < ARRIVAL_SECONDS:
+                    arrivals[f['aircraft']] += 1
+                    when = 'arrival'
+                if when:
+                    listed.append((log, e.time, e.client, f['aircraft'], when, cause, seconds, e['pos'], f['top']))
+    if not hours:
+        sys.exit('No game time in the logs')
+    total = sum(sum(c.values()) for c in deaths.values())
+    print(f'{hours:.2f} game hours, {sum(flights.values())} flights, {total} bot deaths, {total / hours:.1f}/h, '
+          f'{sum(takeoffs.values()) / hours:.1f}/h on take-off, {sum(arrivals.values()) / hours:.1f}/h on arrival')
+    print(f'  {"aircraft":<22}{"flights":>8}{"fields":>8}{"deaths":>8}{"/h":>7}{"take-off":>10}{"/h":>7}'
+          f'{"arrival":>9}{"/h":>7}  causes')
+    for aircraft in sorted(flights, key=lambda a: -sum(deaths[a].values())):
+        d = sum(deaths[aircraft].values())
+        causes = ', '.join(f'{c} {n}' for c, n in deaths[aircraft].most_common(4))
+        print(f'  {aircraft:<22}{flights[aircraft]:>8}{fields[aircraft]:>8}{d:>8}{d / hours:>7.1f}'
+              f'{takeoffs[aircraft]:>10}{takeoffs[aircraft] / hours:>7.1f}{arrivals[aircraft]:>9}'
+              f'{arrivals[aircraft] / hours:>7.1f}  {causes}')
+    if args.list:
+        for log, time, client, aircraft, when, cause, seconds, pos, top in listed:
+            print(f'  {Path(log).parent.parent.name}:{time} client {client} {aircraft} {when}: {cause} '
+                  f'{seconds:.1f} s after spawning, at {pos}, {top} above the ground at the most')
+
+
 FLAG_EVENTS = ('steal', 'pickup', 'capture', 'return', 'drop', 'reset')
 
 
@@ -1149,6 +1219,7 @@ def main():
     p.add_argument('--port', type=int, default=27999)
     p.add_argument('--out', help='the directory for the stage, the write directory and server.log')
     p.add_argument('--tree', help='the tree whose build to run, by default this one')
+    p.add_argument('--scenario', help="the map's scenario to play, as `map <map> <scenario>` plays it, in aces")
     p.set_defaults(func=cmd_run)
 
     p = sub.add_parser('suite', help='a match on each map of a set, several at a time')
@@ -1252,6 +1323,15 @@ def main():
                    help='the half width of a square map about the origin, for its edge to tell strikes on it')
     p.add_argument('--minutes', type=float, default=0, help='only the first game minutes of each log, to compare equal game time')
     p.set_defaults(func=cmd_heights)
+
+    p = sub.add_parser('aircraft', help="in a flight game, the bots' flights and deaths by aircraft, on take-off and on arrival")
+    p.add_argument('logs', nargs='+')
+    p.add_argument('--module', default='aces', help='the game module whose means of death to name')
+    p.add_argument('--edge', type=float, default=0,
+                   help='the half width of a square map about the origin, for its edge to tell strikes on it')
+    p.add_argument('--minutes', type=float, default=0, help='only the first game minutes of each log, to compare equal game time')
+    p.add_argument('--list', action='store_true', help='also list each death on take-off and on arrival')
+    p.set_defaults(func=cmd_aircraft)
 
     p = sub.add_parser('flags', help='CTF flag steals, pickups, captures, returns, drops and resets per game minute')
     p.add_argument('logs', nargs='+')

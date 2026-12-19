@@ -263,6 +263,14 @@ typedef struct {
   bool flying;
 
   /**
+   * @brief For the bot profile: where the bot's flight began, whether it has rolled along the ground,
+   * when it lifted off, whether it has climbed out since, and when it last recorded its take-off.
+   */
+  Vec3 origin;
+  bool rolled, airborne;
+  uint32_t liftoff, rollTime;
+
+  /**
    * @brief Its nature: how loosely it holds its station, as a multiple of the usual spacing; how
    * keenly it hunts, which is how far afield it favours a target and how far off it fires; how boldly
    * it picks a target of its own beside its leader's; and whether it flies a line abreast rather than

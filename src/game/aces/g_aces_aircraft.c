@@ -180,6 +180,21 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   G_Debug("%s spawns at %s in the %s\n", cl->persistent.netName, aerodrome ? aerodrome->name : "no aerodrome",
           Pm_Aircraft(s->index)->title);
 
+  // the profile's values have no spaces, so an aerodrome's name is written with underscores
+  char field[MAX_QPATH] = "none";
+  if (aerodrome && *aerodrome->name) {
+    Str_Copy(field, aerodrome->name, sizeof(field));
+    for (char *c = field; *c; c++) {
+      if (isspace((unsigned char) *c)) {
+        *c = '_';
+      }
+    }
+  }
+
+  G_Ai_Profile_Event(cl->ps.client, "SPAWN", "aircraft=%s aerodrome=%s air=%d bot=%d pos=%d,%d,%d yaw=%d", Pm_Aircraft(s->index)->name,
+                     field, aerodrome && aerodrome->air, cl->ai != NULL, (int32_t) spawn->origin.x, (int32_t) spawn->origin.y,
+                     (int32_t) spawn->origin.z, (int32_t) spawn->angles.y);
+
   // their client info names the aircraft they fly now, which everyone draws them, and their wreck, by
   char *userInfo = Str_Duplicate(cl->persistent.userInfo);
   G_ClientUserInfoChanged(cl, userInfo);

@@ -2485,6 +2485,69 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team) {
 }
 
 /**
+ * @brief How often, in milliseconds, the bot profile records a bot's take-off, and for how long after it
+ * lifts off.
+ */
+#define G_AI_ROLL_MILLIS 250
+#define G_AI_CLIMB_OUT_MILLIS 4000
+
+/**
+ * @brief Records a bot's take-off from a field in the bot profile: its roll along the ground, and its
+ * climb out for G_AI_CLIMB_OUT_MILLIS after it lifts off, each G_AI_ROLL_MILLIS, as a ROLL event, with
+ * whether it is on the ground and its height above it, its ground speed, airspeed and climb, its heading,
+ * its track over the ground and the course that it steers for, in degrees, its attitude, how fast its nose
+ * swings, in degrees a second, the wind from ahead and from its left, and its controls; and its lift-off,
+ * as a LIFTOFF event, with how long and how far it rolled, and how fast it flew. A spawn in the air
+ * records neither.
+ */
+static void G_Ai_ProfileRoll(const GameClient *cl, GameAiPilot *p, const PMoveControls *controls, const Vec3 direction,
+                             const Vec3 wind) {
+
+  const PMoveState *s = &cl->ps.pmState;
+
+  if (!G_Ai_Profile_Recording() || p->airborne || (s->flags & PMF_TIME_TELEPORT)) {
+    return;
+  }
+
+  const bool ground = s->flags & PMF_ON_GROUND;
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 air = Vec3_Subtract(s->velocity, wind);
+
+  if (ground) {
+    p->rolled = true;
+  } else if (!p->rolled) {
+    p->airborne = true;
+    return;
+  } else if (!p->liftoff) {
+    p->liftoff = gameLevel.time ?: 1;
+    G_Ai_Profile_Event(cl->ps.client, "LIFTOFF", "millis=%u distance=%d speed=%.1f air=%.1f", gameLevel.time - p->spawned,
+                       (int32_t) Vec2_Distance(Vec3_XY(origin), Vec3_XY(p->origin)), Vec3_Length(s->velocity), Vec3_Length(air));
+  } else if (gameLevel.time - p->liftoff > G_AI_CLIMB_OUT_MILLIS) {
+    p->airborne = true;
+    return;
+  }
+
+  if (p->rollTime && gameLevel.time - p->rollTime < G_AI_ROLL_MILLIS) {
+    return;
+  }
+  p->rollTime = gameLevel.time ?: 1;
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(s->viewAngles, &forward, &right, &up);
+
+  const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
+  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * doctrine.sounding;
+
+  G_Ai_Profile_Event(cl->ps.client, "ROLL", "pos=%d,%d,%d ground=%d height=%.1f speed=%.1f air=%.1f climb=%.1f yaw=%d track=%d "
+                     "steer=%d pitch=%.1f roll=%.1f swing=%.1f headwind=%.1f crosswind=%.1f throttle=%.2f rudder=%.2f "
+                     "elevator=%.2f aileron=%.2f", (int32_t) origin.x, (int32_t) origin.y, (int32_t) origin.z, ground, height,
+                     Vec3_Length(s->velocity), Vec3_Length(air), s->velocity.z, (int32_t) Degrees(atan2f(forward.y, forward.x)),
+                     (int32_t) Degrees(atan2f(s->velocity.y, s->velocity.x)), (int32_t) Degrees(atan2f(direction.y, direction.x)),
+                     Pm_Pitch(forward), Pm_Roll(right, up), Degrees(s->angularVelocity.y), -Vec3_Dot(wind, forward),
+                     Vec3_Dot(wind, right), controls->throttle, controls->rudder, controls->elevator, controls->aileron);
+}
+
+/**
  * @see g_aces.h
  */
 void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
@@ -2517,6 +2580,7 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   if (!p->flying) {
     p->flying = true;
     p->spawned = gameLevel.time;
+    p->origin = cl->entity->s.origin;
     p->spacing = RandomRangef(.9f, 1.3f);
     p->aggression = RandomRangef(.7f, 1.3f);
     p->independence = RandomRangef(0.f, 1.f);
@@ -2570,6 +2634,8 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     controls.elevator = -1.f;
     controls.aileron = 0.f;
   }
+
+  G_Ai_ProfileRoll(cl, p, &controls, direction, wind);
 
   Pm_EncodeControls(&controls, cmd);
 

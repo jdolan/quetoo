@@ -130,6 +130,28 @@ Link types are the `NavTravelType` values, which `ai_profile.py` and `navInfo` n
 nodes into the graph, 1 `walk`, 2 `crouch`, 3 `walk_off_ledge`, 4 `barrier_jump`, 5 `teleport`,
 6 `push`, 7 `plat`, 8 `swim`, 9 `jump`, 10 `ladder`. The tool prints `-` for no link.
 
+### Aces
+
+Aces has no navigation graph: its bots fly. Run a scenario with `--scenario`, and turn the score
+limit off, or the level ends at a team's 100 points, the rotation loads the next scenario on the same
+map, and its log overwrites the first:
+
+```sh
+python3 src/tools/ai_profile.py run cappy --module aces --scenario autumn-1918 --clients 16 --seconds 150 \
+    --out "$TMPDIR/a1" +set g_scoreLimit 0
+python3 src/tools/ai_profile.py aircraft "$TMPDIR/a1/write/ai_profile_cappy.log" --list
+python3 src/tools/ai_profile.py heights "$TMPDIR/a1/write/ai_profile_cappy.log"
+```
+
+Sixteen bots play about 25 game minutes in each wall minute. The aces game adds its own events:
+`SPAWN` (the aircraft, the aerodrome, and whether it is in the air), `ROLL` (each quarter second of a
+take-off, on the ground and for 4 seconds after it lifts off: speeds, heading, the course steered,
+attitude, wind and controls), `LIFTOFF`, `BREAK`, `PASS`, `COLLIDE`, `ALARM`, `DEFEND`, `STRIKE`,
+`BOMB`, `ARTILLERY` and `BALLOON`. `aircraft` counts the flights and deaths by aircraft, on take-off
+and on arrival in the air; `heights` counts where they fly and fight. A roster or a scenario of your
+own for a test, such as one that puts bots in bombers, goes into `<out>/stage/aces/` before the run:
+the stage is searched before the installed data.
+
 ## 4. Query the graph
 
 ```sh
