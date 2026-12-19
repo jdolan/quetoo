@@ -803,6 +803,9 @@ void R_UpdateDirectionalLights(const RenderView *view) {
 
   block->numDirectionalLights = view->numDirectionalLights;
 
+  // the shadow maps' layers are the casting lights', in order: one that casts none takes none
+  int32_t caster = 0;
+
   const RenderLight *l = view->directionalLights;
   for (int32_t i = 0; i < view->numDirectionalLights; i++, l++) {
 
@@ -839,7 +842,7 @@ void R_UpdateDirectionalLights(const RenderView *view) {
     }
 
     out->cascades = cascades->cascades;
-    out->layer = i * cascades->cascades;
+    out->layer = caster++ * cascades->cascades;
     memcpy(out->shadows, cascades->shadows, sizeof(out->shadows));
   }
 }
@@ -1064,7 +1067,16 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
     return;
   }
 
-  const Uint32 layers = view->numDirectionalLights * R_DirectionalShadowCascades();
+  int32_t casters = 0;
+  for (int32_t i = 0; i < view->numDirectionalLights; i++) {
+    casters += !(view->directionalLights[i].flags & R_LIGHT_NO_SHADOW);
+  }
+
+  if (!casters) {
+    return;
+  }
+
+  const Uint32 layers = (Uint32) casters * R_DirectionalShadowCascades();
   if (module.directionalLayers < layers) {
     if (renderShadowAtlas.directional != module.directionalFallback) {
       release(renderShadowAtlas.directional);
@@ -1076,6 +1088,8 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
   CommandBuffer *commands = renderContext.device->commands;
   const RenderBspModel *bsp = renderModels.world->bsp;
 
+  int32_t caster = 0;
+
   const RenderLight *l = view->directionalLights;
   for (int32_t i = 0; i < view->numDirectionalLights; i++, l++) {
 
@@ -1084,6 +1098,7 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
     }
 
     const RenderDirectionalCascades *cascades = &module.directionalCascades[i];
+    const int32_t first = caster++ * cascades->cascades;
 
     for (int32_t c = 0; c < cascades->cascades; c++) {
 
@@ -1094,7 +1109,7 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
         .clear_depth = 1.f,
         .load_op = SDL_GPU_LOADOP_CLEAR,
         .store_op = SDL_GPU_STOREOP_STORE,
-        .layer = (Uint8) (i * cascades->cascades + c),
+        .layer = (Uint8) (first + c),
       });
 
       $(commands, pushUniformData, SLOT_UNIFORMS_GLOBALS, &renderUniforms.block, sizeof(renderUniforms.block));
