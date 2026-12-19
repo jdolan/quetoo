@@ -423,6 +423,16 @@ static void G_AircraftCollide(const GameAircraftBoxes *a, const GameAircraftBoxe
           a->cl->persistent.netName, G_ContactName(ca), b->cl->persistent.netName, G_ContactName(cb), speed,
           a->cl->persistent.netName, namesA, b->cl->persistent.netName, namesB);
 
+  // for the bot profile: who met whom, how fast, and how squarely, and whether either hunted the other
+  const Vec3 va = a->cl->entity->velocity, vb = b->cl->entity->velocity;
+  const float facing = Vec3_Length(va) > 1.f && Vec3_Length(vb) > 1.f ? Vec3_Dot(Vec3_Normalize(va), Vec3_Normalize(vb)) : 1.f;
+  const bool hunted = (a->cl->ai && gamePilots[a->cl->ps.client].target == b->cl->entity) ||
+                      (b->cl->ai && gamePilots[b->cl->ps.client].target == a->cl->entity);
+
+  G_Ai_Profile_Event(a->cl->ps.client, "COLLIDE", "other=%d closing=%d facing=%.2f contact=%d lost=%d otherLost=%d same=%d bots=%d target=%d",
+                     b->cl->ps.client, (int32_t) speed, facing, contact, lossA, lossB, G_OnSameTeam(a->cl, b->cl),
+                     a->cl->ai && b->cl->ai, hunted);
+
   G_CollisionImpulse(a->cl, b->cl, normal, contact);
 
   G_CollisionLose(a, ca, lossA, b->cl);

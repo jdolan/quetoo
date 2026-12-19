@@ -44,6 +44,14 @@ GameAiPilot gamePilots[MAX_CLIENTS];
 #define G_AI_FLIGHT_SIZE 4
 
 /**
+ * @brief A number of the doctrine that a bot's skill sets: a novice's, at a skill of 0, and an ace's, at
+ * 1, and in proportion between them.
+ */
+typedef struct {
+  float novice, ace;
+} GameAiSkilled;
+
+/**
  * @brief The numbers a bot pilot decides by: the distances, angles and timings of its doctrine. Metres
  * unless a field says otherwise.
  */
@@ -273,9 +281,10 @@ typedef struct {
   float edgeMargin;
 
   /**
-   * @brief How near a bot passing an enemy must be to break away, rather than collide.
+   * @brief How near a bot passing the enemy it hunts, and closing on it, must be to break away, rather
+   * than collide: a novice breaks off well short, and an ace presses in close.
    */
-  float breakOffRange;
+  GameAiSkilled breakOffRange;
 
   /**
    * @brief How near to an enemy another enemy is for the two to count as flying together, which makes either a harder target.
@@ -317,25 +326,37 @@ typedef struct {
   int32_t hurtMillis, alarmMillis, lostMillis;
 
   /**
-   * @brief How far a bot looks for an aircraft that it might strike, and how many seconds ahead it
-   * reckons their closest approach, and no further, so that it closes to gun range, and fires, before
-   * it breaks.
+   * @brief How far a bot looks for an aircraft that it might strike.
    */
-  float collisionRange, collisionHorizon, collisionTargetHorizon;
+  float collisionRange;
+
+  /**
+   * @brief How many seconds ahead a bot reckons its closest approach to another aircraft, and no
+   * further; and to the one it hunts, which it lets nearer, to gun range, so that it fires before it
+   * breaks. A novice looks further ahead, and breaks off early; an ace cuts it fine.
+   */
+  GameAiSkilled collisionHorizon, collisionTargetHorizon;
 
   /**
    * @brief How near their closest approach must be, for a bot to break away: so many of the wider
    * wingspan of the two, and more by so many seconds of their closing speed, which the bot's response
-   * takes.
+   * takes. A novice wants a wide berth, and is slow to see that it needs one; an ace, a span's.
    */
-  float collisionSpans, collisionLag;
+  GameAiSkilled collisionSpans, collisionLag;
 
   /**
    * @brief How long, in milliseconds, a bot holds the break it has made, and how hard it breaks: how
-   * many times as far off its heading, in its nose's lengths, it aims.
+   * many times as far off its heading, in its nose's lengths, it aims. A novice breaks hard and wide,
+   * and holds it; an ace breaks just clear, and is back on the fight the sooner.
    */
-  int32_t breakMillis;
-  float breakGain;
+  GameAiSkilled breakMillis, breakGain;
+
+  /**
+   * @brief The most skill that a bot reckons with toward a teammate, or toward an aircraft that it meets,
+   * head on or across its path, rather than overtakes: an ace cuts it fine as it presses an attack from
+   * behind, but keeps as wide of those as a pilot of middling skill does.
+   */
+  float boldestSkill;
 } GameAiDoctrine;
 
 static const GameAiDoctrine doctrine = {
@@ -393,7 +414,7 @@ static const GameAiDoctrine doctrine = {
   .zoom = .4f,
   .zoomSpeed = 12.f,
   .edgeMargin = 600.f,
-  .breakOffRange = 60.f,
+  .breakOffRange = { 100.f, 40.f },
   .clusterRange = 700.f,
   .defendRange = 4000.f,
   .defendBase = 2,
@@ -413,13 +434,47 @@ static const GameAiDoctrine doctrine = {
   .alarmMillis = 20000,
   .lostMillis = 30000,
   .collisionRange = 900.f,
-  .collisionHorizon = 1.5f,
-  .collisionTargetHorizon = 1.f,
-  .collisionSpans = 1.5f,
-  .collisionLag = .1f,
-  .breakMillis = 600,
-  .breakGain = 2.f,
+  .collisionHorizon = { 2.f, 1.f },
+  .collisionTargetHorizon = { 1.4f, .7f },
+  .collisionSpans = { 2.5f, 1.f },
+  .collisionLag = { .15f, .05f },
+  .breakMillis = { 900.f, 400.f },
+  .breakGain = { 1.2f, 3.f },
+  .boldestSkill = .5f,
 };
+
+/**
+ * @return The bot's skill, from 0, a novice, to 1, an ace: its roster entry's, or what `addAi` gave it.
+ */
+static float G_Ai_Skill(const GameClient *cl) {
+  return cl->ai ? Clampf01(cl->ai->personality.skill) : .5f;
+}
+
+/**
+ * @return The number of the doctrine for a bot of the skill.
+ */
+static float G_Ai_Skilled(const GameAiSkilled *value, float skill) {
+  return Mixf(value->novice, value->ace, Clampf01(skill));
+}
+
+/**
+ * @return The skill that the bot passes the other aircraft with, which closes on it at the velocity: its
+ * own, as it overtakes an enemy; but no more than a pilot of middling skill's toward a teammate, or toward
+ * an aircraft that it meets, closing on it faster than it flies, head on or across its path, as a break
+ * from one of those takes a second, however it is flown.
+ */
+static float G_Ai_PassSkill(const GameClient *cl, const GameClient *other, const Vec3 closing) {
+
+  const float skill = G_Ai_Skill(cl);
+  const Vec3 velocity = cl->ps.pmState.velocity;
+
+  const bool meeting = Vec3_Dot(closing, closing) > Vec3_Dot(velocity, velocity);
+  if (meeting || (other && G_OnSameTeam(cl, other))) {
+    return Minf(skill, doctrine.boldestSkill);
+  }
+
+  return skill;
+}
 
 /**
  * @return The rectangle that a bot keeps to, in the level's x and y: the chart bounds that the level's
@@ -1434,12 +1489,15 @@ static Vec3 G_Ai_Avoid(const GameClient *cl) {
  * approach of two aircraft that fly straight on is where their relative position, along their relative
  * velocity, is least: at `t = -(r . v) / (v . v)` seconds, by as much as `|r + v t|`. If that is within a
  * few seconds, and by less than a margin of a few wingspans, more at a higher closing speed, the bot
- * breaks away. It breaks from the miss that it predicts: it turns away from where the other will pass,
- * to the side that opens the miss soonest, which, for the other aircraft that does the same, is the
- * other side. For a miss too small to tell sides by, a head-on pass, it breaks to its own right, up,
- * as the pilots of the day did, and so does the other, to its own, which is the other side of the
- * pass. It holds a break for a second, so that it does not turn back into a pass that it has just
- * opened, and breaks down only well above the ground.
+ * breaks away: how soon, how wide, how hard and for how long, as its skill is, a novice early, wide and
+ * long, and an ace late, close and briefly, as it overtakes an enemy; but from a teammate, or from an
+ * aircraft that it meets, no later than a pilot of middling skill.
+ * It breaks from the miss that it predicts: it turns away from where the other will pass, to the side
+ * that opens the miss soonest, which, for the other aircraft that does the same, is the other side. For
+ * a miss too small to tell sides by, a head-on pass, it breaks to its own right, up, as the pilots of the
+ * day did, and so does the other, to its own, which is the other side of the pass. It holds a break for
+ * a moment, so that it does not turn back into a pass that it has just opened, and breaks down only well
+ * above the ground.
  * @return True if the bot breaks, or holds a break, and the direction it breaks to.
  */
 static bool G_Ai_Collision(const GameClient *cl, GameAiPilot *p, float height, Vec3 *direction) {
@@ -1448,9 +1506,11 @@ static bool G_Ai_Collision(const GameClient *cl, GameAiPilot *p, float height, V
   const Vec3 velocity = cl->ps.pmState.velocity;
   const float span = Pm_Wingspan(G_Ai_Aircraft(cl));
 
-  float soonest = doctrine.collisionHorizon;
+  float soonest = FLT_MAX, threatSkill = G_Ai_Skill(cl);
   Vec3 miss = Vec3_Zero();
   bool imminent = false;
+  const GameClient *threat = NULL;
+  float threatMargin = 0.f, threatClosing = 0.f;
 
   G_ForEachClient(other, {
     if (other == cl || !G_Ai_IsAirborne(other)) {
@@ -1468,20 +1528,28 @@ static bool G_Ai_Collision(const GameClient *cl, GameAiPilot *p, float height, V
       continue;
     }
 
+    // as near as its skill lets it pass the other
+    const float s = G_Ai_PassSkill(cl, other, v);
+
     // the aircraft it hunts is let closer, to gun range and a little within it, before it breaks from it
     const float t = -Vec3_Dot(r, v) / vv;
-    const float horizon = p->target == other->entity ? doctrine.collisionTargetHorizon : doctrine.collisionHorizon;
+    const float horizon = G_Ai_Skilled(p->target == other->entity ? &doctrine.collisionTargetHorizon : &doctrine.collisionHorizon, s);
     if (t <= 0.f || t >= soonest || t >= horizon) {
       continue;
     }
 
     const Vec3 m = Vec3_Fmaf(r, t, v);
-    const float margin = doctrine.collisionSpans * Maxf(span, Pm_Wingspan(G_Ai_Aircraft(other))) + doctrine.collisionLag * sqrtf(vv);
+    const float margin = G_Ai_Skilled(&doctrine.collisionSpans, s) * Maxf(span, Pm_Wingspan(G_Ai_Aircraft(other))) +
+      G_Ai_Skilled(&doctrine.collisionLag, s) * sqrtf(vv);
 
     if (Vec3_Length(m) < margin) {
       soonest = t;
       miss = m;
       imminent = true;
+      threat = other;
+      threatSkill = s;
+      threatMargin = margin;
+      threatClosing = sqrtf(vv);
     }
   });
 
@@ -1520,8 +1588,12 @@ static bool G_Ai_Collision(const GameClient *cl, GameAiPilot *p, float height, V
     away = Vec3_Length(away) > .01f ? Vec3_Normalize(away) : right;
   }
 
-  p->breakDirection = Vec3_Normalize(Vec3_Fmaf(forward, doctrine.breakGain, away));
-  p->breakUntil = gameLevel.time + doctrine.breakMillis;
+  p->breakDirection = Vec3_Normalize(Vec3_Fmaf(forward, G_Ai_Skilled(&doctrine.breakGain, threatSkill), away));
+  p->breakUntil = gameLevel.time + (uint32_t) G_Ai_Skilled(&doctrine.breakMillis, threatSkill);
+
+  G_Ai_Profile_Event(cl->ps.client, "BREAK", "other=%d target=%d same=%d t=%.2f miss=%.1f margin=%.1f closing=%d range=%d",
+                     threat->ps.client, p->target == threat->entity, G_OnSameTeam(cl, threat), soonest, Vec3_Length(miss),
+                     threatMargin, (int32_t) threatClosing, (int32_t) Vec3_Distance(origin, threat->entity->s.origin));
 
   *direction = p->breakDirection;
   return true;
@@ -1740,9 +1812,12 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     const float distance = Vec3_Distance(origin, p->target->s.origin);
     const Vec3 lead = Pm_GunLead(origin, velocity, p->target->s.origin, targetVelocity);
 
-    // too near, and closing, it breaks away to its side and up, rather than colliding
+    // too near, and closing, it breaks away to its side and up, rather than colliding, as near as its
+    // skill lets it pass its target
     const Vec3 toward = Vec3_Normalize(Vec3_Subtract(p->target->s.origin, origin));
-    if (distance < doctrine.breakOffRange && Vec3_Dot(Vec3_Subtract(velocity, targetVelocity), toward) > 0.f) {
+    const Vec3 approach = Vec3_Subtract(velocity, targetVelocity);
+    const float breakOff = G_Ai_Skilled(&doctrine.breakOffRange, G_Ai_PassSkill(cl, p->target->client, approach));
+    if (distance < breakOff && Vec3_Dot(approach, toward) > 0.f) {
       p->direction = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(toward, Vec3_Up()), .5f, Vec3_Up()));
       p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, G_Ai_Avoid(cl)));
       p->throttle = 1.f;

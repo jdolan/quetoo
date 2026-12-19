@@ -67,9 +67,12 @@ They defend their team's balloons, aerodromes and artillery, its anti-aircraft g
 nests among it: an enemy that shoots at a balloon or a
 battery, burns or destroys it, or comes within a kilometre of a balloon, or flies low over a field or a
 battery, raises an alarm, and the nearest bots within 4 km break off and go after it, as many as the
-threat warrants and no more, more for a balloon or a battery lost, and for 30 seconds after. They look ahead a second and a half for a collision, with a friend or an
-enemy, and break away from one, each to its own right in a head-on pass, as they close for a shot.
-`sv_minClients` fills a match with them.
+threat warrants and no more, more for a balloon or a battery lost, and for 30 seconds after. They look
+ahead for a collision, with a friend or an enemy, and break away from one, each to its own right in a
+head-on pass, as they close for a shot, as their skill bids: a novice two seconds ahead, wide, hard and
+long, and an ace one second, a span clear and briefly, as it presses an attack from behind; but none
+closer than a pilot of middling skill to a teammate, or to an aircraft that it meets head on or across
+its path. `sv_minClients` fills a match with them.
 
 ## Features
 
