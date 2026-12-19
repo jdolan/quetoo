@@ -222,9 +222,8 @@ dnl ----------------------------
 dnl The product is what the player installs and runs: its name, window title,
 dnl icon, executables, app bundle, save folder, the game it starts in, and the
 dnl game modules it builds by default. Every product is built from the same
-dnl engine; only this identity differs. The builds that name their product
-dnl themselves, MSVC's, which has no configure, and Xcode's, which builds both
-dnl products from one configured tree, spell the same identity in products.h.
+dnl engine; only this identity differs. The MSVC build has no configure, and
+dnl spells the same identity in Quetoo.vs15/src/config.h.
 dnl
 dnl The product also names where its installer finds it (#1226):
 dnl
@@ -330,18 +329,6 @@ AC_DEFINE_UNQUOTED(PRODUCT_QUETOO_DATA, ${PRODUCT_QUETOO_DATA},
 	[1 when the product installs quetoo-data, whose shared content, such as the players' footsteps,
 	 the engine may then look for; 0 when it does not, so that the engine skips that content]
 )
-
-dnl Xcode builds either product from a tree that configure set up for one:
-dnl Quetoo.xcworkspace defines PRODUCT_QUETOO, and apple/Aces.xcworkspace
-dnl defines PRODUCT_ACES (apple/Products.xcconfig). config.h then takes the
-dnl product from products.h, in place of the one above. It is included twice in
-dnl some sources, and so is included once, lest the second time define the
-dnl configured product again.
-AH_TOP([#pragma once])
-AH_BOTTOM([/* An Xcode workspace names its product, which replaces the one above */
-#if defined(PRODUCT_QUETOO) || defined(PRODUCT_ACES)
-# include "products.h"
-#endif])
 
 AC_SUBST(PRODUCT)
 AC_SUBST(PRODUCT_NAME)

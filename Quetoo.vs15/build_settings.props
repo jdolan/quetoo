@@ -26,7 +26,7 @@
 
   <!-- The product, as configure.ac's product table names it (#1226): quetoo, or aces, which
        aces.sln builds, or any solution given /p:QuetooProduct=aces. Aces defines PRODUCT_ACES, for
-       which products.h spells its identity; names its executables aces and aces-dedicated; and
+       which src/config.h spells its identity; names its executables aces and aces-dedicated; and
        builds to a directory of its own, so that neither product's objects and binaries overwrite
        the other's. The post-build steps that copy a build to QUETOO_HOME are Quetoo's, and Aces
        skips them. -->

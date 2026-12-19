@@ -253,12 +253,9 @@ bundle and the game it starts in, `PRODUCT_GAME`.
 
 - `DEFAULT_GAME` stays `default` in every product: it is the base directory that every game falls
   back to, which holds the engine's shaders and menus. Aces needs it as much as Quetoo does.
-- configure.ac's product table is the one place a product is spelled, but for the builds that name
-  their product themselves, which spell it again in `products.h`: MSVC's, which has no configure,
-  and Xcode's, which builds both products from a tree configured for one. `Quetoo.vs15/aces.sln`
-  builds Aces, to `bin\x64ReleaseAces`, as does any solution given `/p:QuetooProduct=aces`.
-  `apple/Aces.xcworkspace` builds Aces, as its `aces` scheme does, though Xcode's executables keep
-  the names `quetoo` and `quetoo-dedicated` (`apple/Products.xcconfig` says why).
+- configure.ac's product table is the one place a product is spelled, but for the MSVC build, which
+  has no configure and spells it again in `Quetoo.vs15/src/config.h`. `Quetoo.vs15/aces.sln` builds
+  Aces, to `bin\x64ReleaseAces`, as does any solution given `/p:QuetooProduct=aces`.
 - Engine code that depends on what a product installs, rather than on which game runs, MUST test a
   capability from the product table, never the product's name. `PRODUCT_QUETOO_DATA`, for example,
   is 1 when the product installs quetoo-data. The table spells each capability as 0 or 1, so a plain
@@ -269,14 +266,9 @@ bundle and the game it starts in, `PRODUCT_GAME`.
 
 Quetoo also ships Xcode (`Quetoo.xcodeproj`) and MSVC (`Quetoo.vs15/`) projects.
 
-- Verify Xcode with `xcodebuild -workspace Quetoo.xcworkspace -scheme <target>`, and Aces with
-  `-workspace apple/Aces.xcworkspace -scheme aces`. A `-project` or `-target` build fails
-  spuriously, because the Objectively frameworks are products of sibling projects referenced by the
-  workspace.
-- The workspace chooses the product, not a configuration (`apple/Products.xcconfig`). Xcode builds a
-  sibling project that lacks the scheme's configuration in that project's default, which is Debug
-  for some and Release for others, so a `Debug-Aces` would fail to link. The two workspaces hold the
-  same projects, and MUST list the same ones.
+- Verify Xcode with `xcodebuild -workspace Quetoo.xcworkspace -scheme <target>`. A `-project` or
+  `-target` build fails spuriously, because the Objectively frameworks are products of sibling
+  projects referenced by the workspace.
 - **A new source file MUST be added to all three build systems**: the module's `Makefile.am`,
   `Quetoo.xcodeproj/project.pbxproj`, and the MSBuild list that compiles it, with the matching
   `.vcxproj.filters`. In `Quetoo.vs15/`:
