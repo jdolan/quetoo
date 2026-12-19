@@ -2108,7 +2108,8 @@ static bool G_Ai_Strafing(const GameClient *cl, const GameAiPilot *p, const Game
 }
 
 /**
- * @brief Flies the bot's pass at the artillery piece that it strikes. With bombs aboard, it runs over it
+ * @brief Flies the bot's pass at the artillery piece that it strikes. It comes to it above the deck, and
+ * down to its run's height only on its run in. With bombs aboard, it runs over it
  * level, at the bombing height, its course laid so that its bombs will fall on it, which it reckons as
  * they will fall, through the wind, and releases one while they will. With only its guns, it runs in at
  * the strafing height until the piece lies at its angle of dive below it, then dives on it, firing as its
@@ -2136,6 +2137,11 @@ static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *
 
   const bool bombs = cl->inventory[AMMO_BOMBS] > 0;
   const float run = ground + (bombs ? doctrine.bombHeight : doctrine.strafeHeight);
+
+  // on its way, it flies above the deck over the ground beneath it, and comes down to its run's height
+  // only on its run in: the piece's ground may lie far below the ground between, and a bomber that came
+  // down to its run over the valley before it could not climb again over the ridge beyond
+  const float approach = range < doctrine.strikeExtend ? run : Maxf(run, origin.z - height + doctrine.deck);
 
   const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
   const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
@@ -2188,7 +2194,7 @@ static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *
       course = Vec3_Fmaf(Vec3_Negate(miss), 200.f, track);
     }
 
-    p->direction = G_Ai_Climb(cl, p, course, run, climbSpeed, rate);
+    p->direction = G_Ai_Climb(cl, p, course, approach, climbSpeed, rate);
     return;
   }
 
@@ -2217,7 +2223,7 @@ static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *
   // short of its dive, it runs in at the strafing height, or holds the height it has below the line of its
   // dive, until the piece lies at its angle of dive below it; and once it dives, it holds its dive
   if (!p->diving && (range >= runIn || origin.z - ground < range * tanf(dive))) {
-    const float altitude = range < runIn ? Minf(origin.z, run) : run;
+    const float altitude = range < runIn ? Minf(origin.z, run) : approach;
     p->direction = G_Ai_Climb(cl, p, toward, altitude, climbSpeed, rate);
     return;
   }
