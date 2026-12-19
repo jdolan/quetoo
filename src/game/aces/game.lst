@@ -12,7 +12,7 @@
 
 {
 	name "Aces"
-	description "WW1 air combat, at the scale of the real world: a unit is a metre."
+	description "Air combat over the Western Front, 1915 to 1918.\nFly fighters, two-seaters and bombers for the Entente or the Central Powers."
 	gameplay "team_deathmatch"
 	maps "aces"
 }
