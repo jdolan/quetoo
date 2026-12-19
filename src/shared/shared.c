@@ -250,8 +250,9 @@ bool StrIsEmoji(const char *c) {
   if (c) {
     if (*c == ESC_EMOJI) {
       c++;
-      if (isalpha(*c)) {
-        while (isalnum(*c) || Str_FindChar("_-", *c)) {
+      if (isalpha((unsigned char) *c)) {
+        // strchr finds the terminator too, so it must be ruled out, or this walks past the end
+        while (isalnum((unsigned char) *c) || (*c && Str_FindChar("_-", *c))) {
           c++;
         }
         if (*c == ESC_EMOJI) {

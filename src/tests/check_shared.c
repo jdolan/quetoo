@@ -118,6 +118,21 @@ START_TEST(check_Sound_Ambient) {
 
 } END_TEST
 
+START_TEST(check_StrIsEmoji) {
+
+  ck_assert(StrIsEmoji(":smile:"));
+  ck_assert(StrIsEmoji(":thumbs-up_2:"));
+  ck_assert(!StrIsEmoji(":smile"));
+  ck_assert(!StrIsEmoji("smile:"));
+  ck_assert(!StrIsEmoji(":1st:"));
+  ck_assert(!StrIsEmoji(NULL));
+
+  // an unterminated escape at the end of a string must not read past its end, where this one finds
+  // the colon that follows the string's terminator
+  const char overrun[] = { ':', 'a', 'b', 'c', '\0', ':', '\0' };
+  ck_assert(!StrIsEmoji(overrun));
+} END_TEST
+
 START_TEST(check_Str_HasToken) {
   ck_assert(Str_HasToken("dm ctf race", "dm"));
   ck_assert(Str_HasToken("dm ctf race", "ctf"));
@@ -257,6 +272,7 @@ int32_t main(int32_t argc, char **argv) {
   TCase *tcase = tcase_create("check_shared");
   tcase_add_test(tcase, check_Sound_Attenuation);
   tcase_add_test(tcase, check_Sound_Ambient);
+  tcase_add_test(tcase, check_StrIsEmoji);
   tcase_add_test(tcase, check_Str_HasToken);
   tcase_add_test(tcase, check_InfoString_Get);
   tcase_add_test(tcase, check_Str_KeyModifiers);
