@@ -24,9 +24,10 @@
 /**
  * @file
  * @brief The guns that fire at aircraft: the anti-aircraft guns, which `func_aaa` stands, and which fire
- * flak, time-fused shells that burst about an aircraft and strike it with their fragments. Each is an
- * artillery piece, of its own role, which stands, takes damage, burns, scores and is marked as a field
- * piece is: this is only how it finds an aircraft, and fires at it.
+ * flak, time-fused shells that burst about an aircraft and strike it with their fragments; and the
+ * machine guns, which `func_machine_gun_nest` stands, and which fire bursts of an aircraft gun's bullets,
+ * and their tracer. Each is an artillery piece, of its own role, which stands, takes damage, burns, scores
+ * and is marked as a field piece is: this is only how it finds an aircraft, and fires at it.
  */
 
 /**
@@ -82,6 +83,26 @@
  * smoke and its report, and its shell's burst on the ground.
  */
 #define G_FLAK_CALIBRE 76
+
+/**
+ * @brief A machine gun's crew: their skill, an aircraft's gunner's of middling skill, which sets how long
+ * they take to open fire on an aircraft they have just seen, and their error in a burst; how many rounds
+ * a burst may be, at the fewest and the most; how long, in milliseconds, they rest between bursts, at the
+ * least and the most; the share of their error that each round's tracer leaves them, as they walk their
+ * fire onto the aircraft; how far past their range, as a share, they follow an aircraft they have begun a
+ * burst at; the nearest, in metres, that they engage one; how fast, in degrees a second, they swing their
+ * gun; and the half width, in metres, of an aircraft of their own team's that they will not fire past.
+ */
+#define G_NEST_SKILL .5f
+#define G_NEST_BURST_MIN 10
+#define G_NEST_BURST_MAX 25
+#define G_NEST_REST_MIN 1000.f
+#define G_NEST_REST_MAX 2500.f
+#define G_NEST_WALK .9f
+#define G_NEST_FOLLOW 1.15f
+#define G_NEST_NEAREST 20.f
+#define G_NEST_TRAVERSE 120.f
+#define G_NEST_FRIEND_WIDTH 10.f
 
 /**
  * @see g_aces.h
@@ -518,6 +539,177 @@ static void G_Antiaircraft_Flak(GameArtillery *a) {
 }
 
 /**
+ * @return True if an aircraft of the gun's own team's is in its line of fire from the muzzle, within the
+ * range: near enough to the line that a bullet may strike it, with the crew's error.
+ */
+static bool G_Nest_FriendInLine(const GameArtillery *a, const Vec3 muzzle, const Vec3 dir, float range) {
+
+  if (!gameLevel.teams || !a->team) {
+    return false;
+  }
+
+  G_ForEachClient(cl, {
+    if (!G_IsFlying(cl) || cl->persistent.team != a->team) {
+      continue;
+    }
+
+    const Vec3 offset = Vec3_Subtract(cl->entity->s.origin, muzzle);
+    const float along = Vec3_Dot(offset, dir);
+
+    if (along > 0.f && along < range + G_NEST_FRIEND_WIDTH &&
+        Vec3_Length(Vec3_Fmaf(offset, -along, dir)) < G_NEST_FRIEND_WIDTH + .05f * along) {
+      return true;
+    }
+  });
+
+  return false;
+}
+
+/**
+ * @brief Fires a round of the machine gun's burst along the direction, within its spread: an aircraft
+ * gun's bullet, its own, and its tracer, which the clients that hear it are told of, as they draw it from
+ * the muzzle.
+ */
+static void G_Nest_Fire(GameArtillery *a, const Vec3 muzzle, const Vec3 dir) {
+
+  const float spread = a->piece->spread;
+
+  Vec3 right, up;
+  Vec3_Vectors(Vec3_Euler(dir), NULL, &right, &up);
+
+  Vec3 aim = Vec3_Fmaf(dir, RandomRangef(-spread, spread), right);
+  aim = Vec3_Normalize(Vec3_Fmaf(aim, RandomRangef(-spread, spread), up));
+
+  const GameEntity *bullet = G_SpawnBullet(a->ent, muzzle, Vec3_Scale(aim, PM_BULLET_SPEED), a->piece->damage);
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(AE_GROUND_GUNFIRE);
+  gi.WritePosition(muzzle);
+  gi.WriteShort(bullet->s.number);
+  gi.WritePosition(bullet->velocity);
+  gi.Multicast(muzzle, MULTICAST_PHS);
+}
+
+/**
+ * @brief Ends the machine gun's burst, and rests its crew, or, its belt spent, has them load another.
+ */
+static void G_Nest_Rest(GameArtillery *a) {
+
+  a->burst = 0;
+
+  if (a->rounds <= 0) {
+    a->rounds = a->piece->belt;
+    a->restTime = gameLevel.time + a->piece->reload;
+  } else {
+    a->restTime = gameLevel.time + (uint32_t) RandomRangef(G_NEST_REST_MIN, G_NEST_REST_MAX);
+  }
+
+  a->ent->nextThink = a->restTime;
+}
+
+/**
+ * @brief A machine gun's tick: its crew finds the aircraft to engage, swings their gun onto it, and takes a
+ * moment to open fire on one they have just seen; then fires a burst at it, leading it, at their rate,
+ * their error in the burst walked off it by their tracer, round by round; and rests, or loads a fresh belt.
+ * A burst ends as the aircraft gets away, out of their sight or past their range, or as one of their own
+ * team's comes into the line of fire.
+ */
+static void G_Antiaircraft_MachineGun(GameArtillery *a) {
+
+  GameEntity *ent = a->ent;
+  const PMoveArtillery *piece = a->piece;
+
+  const Vec3 muzzle = G_Artillery_Point(a, piece->muzzle);
+
+  if (a->burst > 0) {
+    const GameClient *target = a->aircraft ? a->aircraft->client : NULL;
+    if (!target || !G_Antiaircraft_Enemy(a, target)) {
+      G_Nest_Rest(a);
+      return;
+    }
+
+    const Vec3 origin = target->entity->s.origin;
+    const float distance = Vec3_Distance(muzzle, origin);
+
+    // they follow one they have begun a burst at a little past their range, and their sight
+    if (!G_Antiaircraft_Sees(a, muzzle, target, distance / G_NEST_FOLLOW)) {
+      G_Nest_Rest(a);
+      return;
+    }
+
+    Vec3 dir = Pm_GunLead(muzzle, Vec3_Zero(), origin, target->ps.pmState.velocity);
+
+    Vec3 right, up;
+    Vec3_Vectors(Vec3_Euler(dir), NULL, &right, &up);
+    dir = Vec3_Normalize(Vec3_Fmaf(Vec3_Fmaf(dir, a->errorRight, right), a->errorUp, up));
+
+    if (G_Nest_FriendInLine(a, muzzle, dir, distance)) {
+      G_Nest_Rest(a);
+      return;
+    }
+
+    G_Antiaircraft_Traverse(a, origin, G_NEST_TRAVERSE);
+
+    if (gameLevel.time >= a->nextFire) {
+      G_Nest_Fire(a, muzzle, dir);
+
+      a->nextFire += (uint32_t) (60000.f / a->rate);
+      a->burst--;
+      a->rounds--;
+
+      // its tracer shows its crew where their fire goes, and they walk it onto the aircraft
+      a->errorRight *= G_NEST_WALK;
+      a->errorUp *= G_NEST_WALK;
+
+      if (a->burst <= 0 || a->rounds <= 0) {
+        G_Nest_Rest(a);
+        return;
+      }
+    }
+
+    ent->nextThink = a->nextFire;
+    return;
+  }
+
+  if (gameLevel.time < a->restTime) {
+    ent->nextThink = a->restTime;
+    return;
+  }
+
+  const GameClient *target = G_Antiaircraft_Choose(a, muzzle, G_NEST_NEAREST);
+  if (!target) {
+    a->aircraft = NULL;
+    ent->nextThink = gameLevel.time + G_ANTIAIRCRAFT_SCAN;
+    return;
+  }
+
+  // one they have just seen takes them a moment to open fire on
+  if (target->entity != a->aircraft) {
+    a->aircraft = target->entity;
+    a->aimTime = gameLevel.time + Pm_GunnerReaction(G_NEST_SKILL);
+  }
+
+  G_Antiaircraft_Traverse(a, target->entity->s.origin, G_NEST_TRAVERSE);
+
+  if (gameLevel.time < a->aimTime) {
+    ent->nextThink = a->aimTime;
+    return;
+  }
+
+  const float spread = Pm_GunnerSpread(G_NEST_SKILL);
+
+  a->burst = RandomRangei(G_NEST_BURST_MIN, G_NEST_BURST_MAX + 1);
+  a->errorRight = RandomRangef(-spread, spread);
+  a->errorUp = RandomRangef(-spread, spread);
+  a->nextFire = gameLevel.time;
+
+  ent->nextThink = gameLevel.time;
+
+  G_Debug("%s fires a burst of %d at %s, %.0f m off\n", etos(ent), a->burst, target->persistent.netName,
+          Vec3_Distance(muzzle, target->entity->s.origin));
+}
+
+/**
  * @see g_aces.h
  */
 void G_Antiaircraft_Think(GameArtillery *a) {
@@ -525,6 +717,9 @@ void G_Antiaircraft_Think(GameArtillery *a) {
   switch (a->piece->role) {
     case ARTILLERY_FLAK:
       G_Antiaircraft_Flak(a);
+      break;
+    case ARTILLERY_MACHINE_GUN:
+      G_Antiaircraft_MachineGun(a);
       break;
     default:
       a->ent->nextThink = 0;
@@ -570,6 +765,35 @@ void G_func_aaa(GameEntity *ent, const GameTeam *team) {
   GameArtillery *a = G_Artillery_Spawn(ent, team, piece, ent->model ?: piece->model);
   if (a) {
     a->range = G_Antiaircraft_Range(ent, piece);
+
+    gi.Print("  %s engages aircraft within ^2%.0f^7 m\n", *a->name ? a->name : piece->title, a->range);
+  }
+}
+
+/*QUAKED func_machine_gun_nest (.4 .45 .35) (-2.5 -1.75 0) (2.5 1.75 2.25) START_OFF
+ Aces: a machine gun nest, a machine gun on an anti-aircraft mounting behind its sandbags, which fires at the enemy's aircraft in the air within its range, until it is destroyed: the defence of an aerodrome, a balloon's winch or a trench line against an aircraft that comes down low. It stands for the Vickers, the Maxim MG 08 and the Hotchkiss: it fires an aircraft gun's bullet, and its tracer, 500 rounds a minute, from a belt of 250, which its crew changes in 8 s. Its crew engages the nearest aircraft that it sees, one coming at it before one going away, and holds to it; takes a moment to open fire on one it has just seen; and fires bursts of 10 to 25 rounds at it, a second or two apart, leading it, as an aircraft's gunner of middling skill does, walking each burst onto it by its tracer, round by round. It follows an aircraft that it has begun a burst at a little past its range, and holds its fire on its own team's aircraft in the line of fire, and its bullets harm its own team's no more than g_friendlyFire allows. It sees by day as far as it reaches, through the weather, and at night only as far as the moon lights an aircraft, unless it burns, or its guns flash. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle, and swings it toward what it engages. This one belongs to no team, and fires at every aircraft; func_machine_gun_nest_team1 is the Entente's, and fires at the Central Powers', and func_machine_gun_nest_team2 the Central Powers', and fires at the Entente's. Bullets and bombs damage it, as they do an artillery piece; destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers. It has no model of its own yet: the field gun's stands in for it, and its box is the field gun's, whatever model draws it.
+
+ -------- Keys --------
+ model : The model it is drawn with (default models/mapobjects/artillery/light-gun/light-gun.obj, the field gun's, which stands in for its own). Its box is the same whatever draws it.
+ name : Its name, which the chart and the markers show, e.g. "Bertangles machine gun"; unset, it is marked by what it is.
+ targetname : The name by which it is used: using it ceases its fire, or opens it again.
+ angle : The way it faces, in degrees (default 0, east), until it swings toward an aircraft.
+ rate : Its rate of fire, in rounds a minute (default 500).
+ range : The slant range, in metres, within which it engages an aircraft (default 700).
+ health : How much damage it takes before it is destroyed (default 150; a bullet does 10, and a bomb up to 200).
+ points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default 3, as an artillery piece's; an aircraft scores 5).
+
+ -------- Spawn flags --------
+ START_OFF : It holds its fire until it is used.
+*/
+void G_func_machine_gun_nest(GameEntity *ent, const GameTeam *team) {
+
+  const PMoveArtillery *piece = Pm_Artillery(PM_ARTILLERY_MACHINE_GUN);
+
+  GameArtillery *a = G_Artillery_Spawn(ent, team, piece, ent->model ?: piece->model);
+  if (a) {
+    a->range = G_Antiaircraft_Range(ent, piece);
+    a->rounds = piece->belt;
 
     gi.Print("  %s engages aircraft within ^2%.0f^7 m\n", *a->name ? a->name : piece->title, a->range);
   }

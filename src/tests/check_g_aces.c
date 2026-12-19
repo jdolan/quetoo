@@ -1766,6 +1766,92 @@ START_TEST(aaa_spares_its_own)
 END_TEST
 
 /**
+ * @brief Thinks the gun until it rests, at the times it asks to, and no more than `most` times.
+ * @return The rounds it fired.
+ */
+static int32_t Test_ThinkUntilRest(GameArtillery *a, int32_t most) {
+
+  const int32_t fired = numAllocatedEntities;
+
+  for (int32_t i = 0; i < most; i++) {
+    gameLevel.time = Maxi(gameLevel.time, pieceEntity.nextThink);
+    G_Antiaircraft_Think(a);
+
+    if (!a->burst) {
+      break;
+    }
+  }
+
+  return numAllocatedEntities - fired;
+}
+
+/**
+ * @brief A machine gun nest is a gun on the ground of its own role: its crew takes a moment to open fire on
+ * an enemy that they have just seen, then fires a burst of bullets at it, each an aircraft gun's, at their
+ * rate, and rests; they load a fresh belt when theirs is spent; and they hold their fire when one of their
+ * own team's flies into the line of fire.
+ */
+START_TEST(machine_gun_nest_fires_bursts)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest,
+                                     &gameTeamList[TEAM_RED]);
+
+    ck_assert_int_eq(a->piece->role, ARTILLERY_MACHINE_GUN);
+    ck_assert_float_eq(a->range, 700.f);
+    ck_assert_float_eq(a->rate, 500.f);
+    ck_assert_int_eq(a->rounds, 250);
+    ck_assert_int_eq(pieceEntity.health, 150);
+
+    GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(300.f, 0.f, 150.f), MakeVec3(0.f, 50.f, 0.f));
+
+    // it sees the enemy, and takes a moment to open fire
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+    ck_assert_int_eq(a->burst, 0);
+    ck_assert_uint_gt(pieceEntity.nextThink, gameLevel.time);
+
+    gameLevel.time = pieceEntity.nextThink;
+    G_Antiaircraft_Think(a);
+
+    const int32_t burst = a->burst;
+    ck_assert_int_ge(burst, 10);
+    ck_assert_int_le(burst, 25);
+
+    // it fires the burst at its rate, an aircraft gun's bullets, and rests
+    const uint32_t opened = gameLevel.time;
+    ck_assert_int_eq(Test_ThinkUntilRest(a, 100), burst);
+    ck_assert_int_eq(a->rounds, 250 - burst);
+    ck_assert_uint_ge(gameLevel.time - opened, (uint32_t) ((burst - 1) * 60000.f / a->rate) - 1);
+    ck_assert_uint_ge(a->restTime, gameLevel.time + 1000);
+
+    const GameEntity *bullet = &allocatedEntities[(numAllocatedEntities - 1) % lengthof(allocatedEntities)];
+    ck_assert_ptr_eq(bullet->owner, &pieceEntity);
+    ck_assert_float_eq_tol(Vec3_Length(bullet->velocity), PM_BULLET_SPEED, .1f);
+    ck_assert_int_eq(bullet->damage, 10);
+
+    // its belt spent, its crew loads another
+    a->rounds = 3;
+    gameLevel.time = a->restTime;
+    G_Antiaircraft_Think(a);
+    ck_assert_int_gt(a->burst, 0);
+    ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 3);
+    ck_assert_int_eq(a->rounds, 250);
+    ck_assert_uint_ge(a->restTime, gameLevel.time + a->piece->reload);
+
+    // one of their own in the line of fire, they hold it
+    Test_Flier(0, &gameTeamList[TEAM_RED], MakeVec3(150.f, 0.f, 75.f), MakeVec3(0.f, 50.f, 0.f));
+
+    gameLevel.time = a->restTime;
+    G_Antiaircraft_Think(a);
+    ck_assert_int_gt(a->burst, 0);
+    ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 0);
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -1810,6 +1896,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
   tcase_add_test(tcase, aaa_sees_by_the_light);
   tcase_add_test(tcase, aaa_spares_its_own);
+  tcase_add_test(tcase, machine_gun_nest_fires_bursts);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

@@ -93,6 +93,8 @@ enemy, and break away from one, each to its own right in a head-on pass, as they
 - **Anti-aircraft guns.** "Archie" fires flak at the enemy's aircraft: its shells burst in black puffs that
   hang and drift on the wind, and its fragments hole what flies near them. Jink and change height under
   it. See [Anti-aircraft guns](#anti-aircraft-guns).
+- **Machine gun nests.** Machine guns guard the aerodromes, the balloons and the lines against an aircraft
+  that comes down low, and walk their tracer onto it. See [Machine gun nests](#machine-gun-nests).
 - **Scenery.** Trees, buildings and grass are instanced, so a map can have thousands of them.
 - **Rivers** are carved into the terrain, with water in them.
 - **Liveries** are coming (#1198).
@@ -432,6 +434,34 @@ rounds a minute; its `range`, the slant range in metres within which it engages;
 cease fire or open it; the spawnflag `START_OFF`, which holds its fire until it is used; and its `model`.
 It has no model of its own yet: the field gun's stands in for it, and its box is the field gun's,
 whatever model draws it.
+
+## Machine gun nests
+
+A level's machine gun nests, `func_machine_gun_nest_team1` for the Entente and
+`func_machine_gun_nest_team2` for the Central Powers, or `func_machine_gun_nest` for neither, fire at the
+enemy's aircraft in the air within their range, as the anti-aircraft guns do, and are artillery pieces as
+they are: they stand, take damage, burn, score their `points`, 3 unless they say otherwise, and are
+marked, by their own icon, alike, and the bots defend their team's. They guard what an aircraft comes
+down low to attack: an aerodrome, a balloon's winch, a trench line.
+
+Each stands for the machine guns that every army mounted against aircraft by 1917, the Vickers, the Maxim
+MG 08 and the Hotchkiss, and fires an aircraft gun's bullet, the .303's at 744 m/s, which the client game
+draws with its tracer as it draws an aircraft's:
+
+| Rate of fire | Belt | Engages | Its bursts | Health |
+|---|---|---|---|---|
+| 500 a minute | 250, loaded in 8 s | 20 to 700 m | 10 to 25 rounds, 1 to 2.5 s apart | 150 |
+
+Its crew engages the nearest enemy aircraft that it sees, as an anti-aircraft gun's does, swings its gun
+onto it, takes a moment to open fire on one it has just seen, as an aircraft's gunner of middling skill
+does, and fires a burst at it, leading it. Their error in a burst is a gunner's, and each round's tracer
+shows them where their fire goes, so that they walk it onto the aircraft, a tenth nearer with each round.
+They follow an aircraft they have begun a burst at up to 15% past their range. They hold their fire when
+one of their own team's aircraft is in the line of fire, and their bullets harm their own team's as
+`g_friendlyFire` allows. They see by day and by night as the anti-aircraft guns' crews do.
+
+A nest's keys are those of an anti-aircraft gun: its `angle`, `rate`, `range`, `health`, `points`, `name`,
+`targetname`, `START_OFF` and `model`. It has no model of its own yet: the field gun's stands in for it.
 
 ## Scenarios
 

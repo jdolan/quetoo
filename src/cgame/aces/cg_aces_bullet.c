@@ -68,6 +68,59 @@ void Cg_ClearBullets(void) {
 }
 
 /**
+ * @brief Puts the bullet in flight, from the muzzle, at its velocity, which the game numbers it by.
+ */
+static void Cg_AddBullet(int32_t number, const Vec3 muzzle, const Vec3 velocity) {
+
+  if (numBullets == CG_MAX_BULLETS) {
+    return;
+  }
+
+  bullets[numBullets++] = (CGameBullet) {
+    .number = number,
+    .muzzle = muzzle,
+    .origin = muzzle,
+    .velocity = velocity,
+    .time = cgi.client->unclampedTime,
+    .stepped = cgi.client->unclampedTime,
+  };
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_GroundGunfire(const Vec3 muzzle, int32_t number, const Vec3 velocity) {
+
+  const Vec3 dir = Vec3_Normalize(velocity);
+
+  // a flash that a pilot sees from above, and at night, the gun and the sandbags about it
+  Cg_AddLight(&(const CGameLight) {
+    .origin = muzzle,
+    .radius = Mixf(2.f, 8.f, Cg_Darkness()),
+    .color = MakeVec3(.9f, .8f, .5f),
+    .intensity = 1.f,
+    .decay = 40,
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.flame,
+    .origin = Vec3_Fmaf(muzzle, .3f, dir),
+    .lifetime = 50,
+    .size = .7f,
+    .rotation = RandomRadian(),
+    .color = MakeVec3(1.f, .85f, .6f),
+  });
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .origin = muzzle,
+    .sample = cgameMedia.sounds.machinegunFire[RandomRangeu(0, lengthof(cgameMedia.sounds.machinegunFire))],
+    .pitch = RandomRangei(-8, 3),
+  });
+
+  Cg_AddBullet(number, muzzle, velocity);
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, int32_t number, const Vec3 velocity) {
@@ -103,18 +156,7 @@ void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, int32_t number, const V
     .pitch = RandomRangei(-5, 6),
   });
 
-  if (numBullets == CG_MAX_BULLETS) {
-    return;
-  }
-
-  bullets[numBullets++] = (CGameBullet) {
-    .number = number,
-    .muzzle = muzzle,
-    .origin = muzzle,
-    .velocity = velocity,
-    .time = cgi.client->unclampedTime,
-    .stepped = cgi.client->unclampedTime,
-  };
+  Cg_AddBullet(number, muzzle, velocity);
 }
 
 /**

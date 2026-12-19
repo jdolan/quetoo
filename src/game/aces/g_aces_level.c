@@ -554,6 +554,7 @@ static const struct {
   { "misc_balloon", G_misc_balloon },
   { "func_artillery", G_func_artillery },
   { "func_aaa", G_func_aaa },
+  { "func_machine_gun_nest", G_func_machine_gun_nest },
 };
 
 /**

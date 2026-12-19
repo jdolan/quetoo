@@ -329,6 +329,11 @@ void Cg_ClearBullets(void);
  */
 void Cg_Gunfire(const ClientEntity *ent, const Vec3 gun, int32_t number, const Vec3 velocity);
 
+/**
+ * @brief A machine gun on the ground firing: its flash, its report, and the bullet it fires, and its
+ * tracer, which the client game moves as it moves an aircraft's.
+ */
+void Cg_GroundGunfire(const Vec3 muzzle, int32_t number, const Vec3 velocity);
 
 /**
  * @brief A bullet striking the ground or a building, as Quetoo's own bullets strike, in metres and in

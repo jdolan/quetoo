@@ -376,6 +376,16 @@ typedef struct {
   Vec3 course;
   uint32_t nextFire;
 
+  /**
+   * @brief For a machine gun: the rounds left in its burst and in its belt; when its crew opens fire on an
+   * aircraft that they have just seen, and when they have rested between bursts, or loaded a belt; and
+   * their error in this burst, to the right of their aim and above it, in radians, which its tracer lets
+   * them walk onto the aircraft.
+   */
+  int32_t burst, rounds;
+  uint32_t aimTime, restTime;
+  float errorRight, errorUp;
+
   float harm[MAX_CLIENTS];
 } GameArtillery;
 
@@ -591,6 +601,13 @@ void G_LocateDamage_Aces(GameDamage *dmg);
 void G_RunGunners(GameClient *cl);
 
 /**
+ * @return A bullet, fired from the muzzle at the velocity by its owner, which it credits with what it
+ * strikes, as an aircraft's guns' are: it flies, falling and slowing, as the client game draws it, and
+ * strikes what it meets. Its owner tells the clients of it.
+ */
+GameEntity *G_SpawnBullet(GameEntity *owner, const Vec3 muzzle, const Vec3 velocity, int32_t damage);
+
+/**
  * @brief Fires a signal flare from the cockpit where the pilot aims it, one each press of its trigger,
  * whatever the guns are doing. It burns as it arcs, and falls.
  * @details The pilot looks about with the mouse, a tracker or the chase camera, which only their
@@ -753,6 +770,12 @@ float G_Antiaircraft_FriendlyFire(const GameEntity *gun, const GameEntity *targe
  * describes it.
  */
 void G_func_aaa(GameEntity *ent, const GameTeam *team);
+
+/**
+ * @brief A machine gun nest of the team's, or of no team's, as its entity spawns. Its QUAKED comment
+ * describes it.
+ */
+void G_func_machine_gun_nest(GameEntity *ent, const GameTeam *team);
 
 // g_aces_ai.c
 

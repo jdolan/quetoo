@@ -55,6 +55,7 @@ typedef enum {
   CHART_ICON_AIRSTART,
   CHART_ICON_ARTILLERY,
   CHART_ICON_AA_GUN,
+  CHART_ICON_MACHINE_GUN,
   CHART_ICON_COUNT
 } ChartIcon;
 
@@ -70,7 +71,8 @@ static const char *chartIcons[] = {
   [CHART_ICON_AIRCRAFT] = "pics/chart/aircraft",
   [CHART_ICON_AIRSTART] = "pics/chart/airstart",
   [CHART_ICON_ARTILLERY] = "pics/chart/artillery",
-  [CHART_ICON_AA_GUN] = "pics/chart/aaa"
+  [CHART_ICON_AA_GUN] = "pics/chart/aaa",
+  [CHART_ICON_MACHINE_GUN] = "pics/chart/machine-gun"
 };
 
 /**
@@ -525,7 +527,8 @@ static void render(View *self, Renderer *renderer) {
       case CG_MARKER_ARTILLERY:
         if (things) {
           // a piece, by what it is for, in the color of friend or foe, and its name beneath, if it has one
-          const ChartIcon which = marker->role == ARTILLERY_FLAK ? CHART_ICON_AA_GUN : CHART_ICON_ARTILLERY;
+          const ChartIcon which = marker->role == ARTILLERY_FLAK ? CHART_ICON_AA_GUN :
+                                  marker->role == ARTILLERY_MACHINE_GUN ? CHART_ICON_MACHINE_GUN : CHART_ICON_ARTILLERY;
           ImageView *icon = nextIcon(this, which, "thing", &color, 0.f);
           if (icon) {
             placeView((View *) icon, px, py, false);

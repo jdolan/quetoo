@@ -172,6 +172,9 @@ static void G_BulletThink(GameEntity *ent) {
       G_BulletImpact(ent, &trace);
     }
 
+    // a gun on the ground spares its own team's aircraft, as g_friendlyFire allows, as their pilots do
+    const float share = G_Antiaircraft_FriendlyFire(ent->owner, trace.ent);
+
     G_Damage(&(GameDamage) {
       .target = trace.ent,
       .inflictor = ent,
@@ -179,7 +182,7 @@ static void G_BulletThink(GameEntity *ent) {
       .dir = Vec3_Normalize(velocity),
       .point = trace.end,
       .normal = trace.plane.normal,
-      .damage = ent->damage,
+      .damage = (int32_t) lroundf(ent->damage * share),
       .flags = DMG_BULLET,
       .mod = MOD_MACHINEGUN,
     });
@@ -196,6 +199,24 @@ static void G_BulletThink(GameEntity *ent) {
   ent->s.origin = origin;
   ent->velocity = velocity;
   ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameEntity *G_SpawnBullet(GameEntity *owner, const Vec3 muzzle, const Vec3 velocity, int32_t damage) {
+
+  GameEntity *bullet = G_AllocEntity(__func__);
+
+  bullet->owner = owner;
+  bullet->damage = (int16_t) Clampf(damage, 0, INT16_MAX);
+  bullet->s.origin = muzzle;
+  bullet->velocity = velocity;
+  bullet->serverFlags = SVF_NO_CLIENT;
+  bullet->Think = G_BulletThink;
+  bullet->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+
+  return bullet;
 }
 
 /**
@@ -219,15 +240,7 @@ static void G_FireBullet(GameClient *cl, int32_t gun, const Vec3 muzzle, const V
   Vec3 spread = Vec3_Fmaf(dir, RandomRangef(-g->spread, g->spread), right);
   spread = Vec3_Normalize(Vec3_Fmaf(spread, RandomRangef(-g->spread, g->spread), up));
 
-  GameEntity *bullet = G_AllocEntity(__func__);
-
-  bullet->owner = cl->entity;
-  bullet->damage = (int16_t) Mini(g->damage, INT16_MAX);
-  bullet->s.origin = muzzle;
-  bullet->velocity = Vec3_Fmaf(cl->ps.pmState.velocity, PM_BULLET_SPEED, spread);
-  bullet->serverFlags = SVF_NO_CLIENT;
-  bullet->Think = G_BulletThink;
-  bullet->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+  GameEntity *bullet = G_SpawnBullet(cl->entity, muzzle, Vec3_Fmaf(cl->ps.pmState.velocity, PM_BULLET_SPEED, spread), g->damage);
 
   gameAircraft[cl->ps.client].fireTime = gameLevel.time;
 

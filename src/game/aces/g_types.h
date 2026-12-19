@@ -101,6 +101,7 @@ typedef enum {
   AE_SHELL_BURST, // [position] point, [byte] calibre in millimetres, [byte] whether it throws earth: a shell bursting
   AE_ARTILLERY_DESTROYED, // [position] origin: an artillery piece destroyed, and its ammunition
   AE_FLAK_BURST, // [position] point: an anti-aircraft gun's shell bursting in the air
+  AE_GROUND_GUNFIRE, // [position] muzzle, [short] bullet, [position] the bullet's velocity: a machine gun on the ground firing
 } GameAircraftEffect;
 
 /**
