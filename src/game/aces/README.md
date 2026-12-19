@@ -63,7 +63,8 @@ war from the summer of 1915 to the autumn of 1918.
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
-They defend their team's balloons, aerodromes and artillery: an enemy that shoots at a balloon or a
+They defend their team's balloons, aerodromes and artillery, its anti-aircraft guns and machine gun
+nests among it: an enemy that shoots at a balloon or a
 battery, burns or destroys it, or comes within a kilometre of a balloon, or flies low over a field or a
 battery, raises an alarm, and the nearest bots within 4 km break off and go after it, as many as the
 threat warrants and no more, more for a balloon or a battery lost, and for 30 seconds after. They look ahead a second and a half for a collision, with a friend or an
@@ -591,6 +592,18 @@ trench along a stretch of 1.25 km, each gun its own way along the chain of targe
 named for the nearest places, Chuignes and Suzanne behind the Entente's line, and Dompierre and
 Herbecourt behind the Central Powers'. In `autumn-1918`, each 6-inch howitzer scores 5 points to destroy.
 
+`summer-1916`, `winter-1917` and `autumn-1918` guard each team's kite balloons as the war guarded them,
+with an anti-aircraft gun some 450 to 700 m behind each, whose flak reaches their height and above, and
+a machine gun nest beside each winch, against an aircraft that comes down low on it, or on the balloon as
+it is hauled down; and each team's aerodrome with two machine gun nests beside its field, and in
+`autumn-1918`, when both teams raided the other's fields, an anti-aircraft gun too. `night-1918` stands
+two anti-aircraft guns and two machine gun nests about each aerodrome, against the night raids, whose
+crews see a bomber by the moon some 1,200 m off; its balloons are hauled down. The guns are unnamed, and
+marked by what they are; their sites are level, and clear of the woods, the roads, the rivers, the
+buildings and no man's land. The other scenarios stand none: in the summer of 1915 nothing had yet been
+done to shoot the balloons down from the air, and the ten that are not built out leave the map's balloons
+as they are.
+
 `night-1918` is the night raids of 1917 and 1918: a moonlit October night over the Somme, the Gothas
 bombing the Entente's rear by night, as they did through the last summer and autumn of the war, the
 Handley Page O/400s going over the lines the other way, and the Sopwith Camels of No. 151 Squadron, the
@@ -681,7 +694,8 @@ aloft, and its pilots start in the air. Its spawn points, `info_aircraft_spawn`,
 spawn point that targets no aerodrome is dropped. The map also holds the sun, the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither team) and the plants:
 a `misc_vegetation` for each species of tree, scattered by the client game as the level loads from
 the terrain map beside it, and a `misc_grass`, which grows grass around the camera where the mask
-says. Its artillery, if any, stands in its scenarios: see [Artillery](#artillery).
+says. Its artillery, its anti-aircraft guns and its machine gun nests, if any, stand in its scenarios: see
+[Artillery](#artillery), [Anti-aircraft guns](#anti-aircraft-guns) and [Machine gun nests](#machine-gun-nests).
 
 ## Aircraft authoring
 
