@@ -23,15 +23,14 @@
 
 /**
  * @file
- * @brief The kite balloons and the observers' parachutes: a balloon on its tether, charred as it burns,
+ * @brief The kite balloons: a balloon on its tether, charred as it burns,
  * its fire, and its crash, and the wreck that burns where it fell.
  */
 
 /**
- * @brief The kite balloons' models, and the observer's parachute, which the game gives its entities
- * as it would any model, and which are told apart by it.
+ * @brief The kite balloon's model, which the game gives its entities as it would any model.
  */
-static const RenderModel *balloonModel, *chuteModel;
+static const RenderModel *balloonModel;
 
 /**
  * @brief The balloons' liveries, by the team the game tells by a balloon's animation: the Entente's
@@ -65,7 +64,6 @@ static Vec3 Cg_BalloonTether(const Vec3 origin, const Vec3 angles) {
 void Cg_LoadBalloons(void) {
 
   balloonModel = cgi.LoadModel("models/mapobjects/balloon/balloon.obj");
-  chuteModel = cgi.LoadModel("models/mapobjects/balloon/parachute.obj");
 
   memset(balloonSkins, 0, sizeof(balloonSkins));
   for (int32_t i = 1; i < (int32_t) lengthof(balloonSkins); i++) {
@@ -168,19 +166,6 @@ bool Cg_AddBalloon(ClientEntity *ent) {
       return false;
     }
     Cg_BalloonFire(ent, s->BALLOON_CHAR / 255.f, true);
-    return true;
-  }
-
-  if (model == chuteModel) {
-    cgi.AddEntity(cgi.view, &(const RenderEntity) {
-      .id = ent,
-      .model = model,
-      .origin = ent->origin,
-      .angles = ent->angles,
-      .scale = 1.f,
-      .lerp = 1.f,
-      .color = Vec4_One(),
-    });
     return true;
   }
 

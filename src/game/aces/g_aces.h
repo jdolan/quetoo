@@ -427,11 +427,6 @@ typedef struct {
 extern GameArtillery gameArtillery[G_MAX_ARTILLERY];
 extern int32_t gameNumArtillery;
 
-/**
- * @brief The field of `GameEntity` that an observer's parachute keeps the velocity it drifts toward
- * in, the wind's and its own, as it has no turn of its own.
- */
-#define CHUTE_DRIFT avelocity
 
 // g_aces_aerodrome.c
 

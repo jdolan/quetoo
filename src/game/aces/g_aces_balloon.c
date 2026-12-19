@@ -26,8 +26,8 @@
  * @brief Kite balloons: placed by `misc_balloon`, they hang over the lines on their tethers, which
  * the winch at the foot of each hauls them up on. A bullet that strikes one damages it, and sets it
  * alight by chance, as a bomb's blast does for certain; there is no incendiary ammunition to model, but
- * a balloon of hydrogen needed little to burn. It burns from the top, drops its observer by parachute,
- * and falls, burning, onto the ground, where it crashes. Its downing scores for the pilot who did it the
+ * a balloon of hydrogen needed little to burn. It burns from the top, and falls, burning, onto the
+ * ground, where it crashes. Its downing scores for the pilot who did it the
  * most harm, and a replacement is hauled up, after a delay.
  */
 
@@ -53,13 +53,6 @@
 #define G_BALLOON_BURN_MILLIS 3000
 #define G_BALLOON_WRECK_MILLIS 25000
 #define G_BALLOON_RESPAWN_MILLIS 120000
-
-/**
- * @brief The speed, in metres per second, an observer's parachute lowers him at, and how long, in
- * milliseconds, it flies before it is taken from the world, whatever it has met.
- */
-#define G_BALLOON_CHUTE_SPEED 6.f
-#define G_BALLOON_CHUTE_LIFE 300000
 
 /**
  * @brief How long, in milliseconds, a balloon takes to burn black, for its model's colour.
@@ -112,73 +105,6 @@ static void G_Balloon_Sway(GameBalloon *b, const Vec3 point) {
 }
 
 /**
- * @brief The observer floats down on his parachute, drifting on the wind, until he lands, and goes.
- */
-static void G_Balloon_ChuteThink(GameEntity *ent) {
-
-  const float dt = QUETOO_TICK_SECONDS;
-
-  if (gameLevel.time - ent->timestamp > G_BALLOON_CHUTE_LIFE) {
-    G_FreeEntity(ent);
-    return;
-  }
-
-  const float t = (gameLevel.time - ent->timestamp) / 1000.f;
-
-  // he swings beneath his canopy, and the wind takes him
-  ent->s.angles.x = 4.f * sinf(t * 1.3f);
-  ent->s.angles.z = 7.f * sinf(t * 1.1f + ent->s.number);
-
-  ent->velocity.x = Mixf(ent->velocity.x, ent->CHUTE_DRIFT.x, Minf(1.f, dt * .2f));
-  ent->velocity.y = Mixf(ent->velocity.y, ent->CHUTE_DRIFT.y, Minf(1.f, dt * .2f));
-  ent->velocity.z = Mixf(ent->velocity.z, -G_BALLOON_CHUTE_SPEED, Minf(1.f, dt * 1.5f));
-
-  const Vec3 end = Vec3_Fmaf(ent->s.origin, dt, ent->velocity);
-  const CollisionTrace tr = gi.Trace(ent->s.origin, end, Box3_Zero(), ent, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
-
-  if (tr.fraction < 1.f || tr.startSolid) {
-    G_FreeEntity(ent);
-    return;
-  }
-
-  ent->s.origin = end;
-  ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
-
-  gi.LinkEntity(ent);
-}
-
-/**
- * @brief The observer jumps from the basket as the balloon ignites. His parachute is an entity, drawn
- * as its model.
- */
-static void G_Balloon_Jump(const GameBalloon *b) {
-
-  const GameEntity *ent = b->ent;
-
-  Vec3 up;
-  Vec3_Vectors(ent->s.angles, NULL, NULL, &up);
-
-  GameEntity *chute = G_AllocEntity("balloon_observer");
-
-  chute->s.model1 = gi.ModelIndex("models/mapobjects/balloon/parachute.obj");
-  chute->s.origin = Vec3_Fmaf(ent->s.origin, -10.f, up);
-  chute->s.angles = MakeVec3(0.f, RandomRangef(0.f, 360.f), 0.f);
-  chute->bounds = MakeBox3(MakeVec3(-3.6f, -3.6f, 0.f), MakeVec3(3.6f, 3.6f, 10.f));
-  chute->solid = SOLID_NOT;
-  chute->moveType = MOVE_TYPE_NONE;
-  chute->timestamp = gameLevel.time;
-
-  // he falls like a stone for a moment, as the canopy opens, and drifts off with the wind
-  chute->velocity = MakeVec3(0.f, 0.f, -2.f);
-  chute->CHUTE_DRIFT = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), 0.f);
-
-  chute->Think = G_Balloon_ChuteThink;
-  chute->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
-
-  gi.LinkEntity(chute);
-}
-
-/**
  * @brief Scores the balloon's downing. The enemy pilot who did it the most harm is credited, with its
  * points, and every other enemy pilot who harmed it with an assist's. If one of its own team burned it,
  * with no enemy's hand in it, it costs them what a team kill does.
@@ -199,8 +125,8 @@ static void G_Balloon_Score(const GameBalloon *b, GameClient *blow) {
 }
 
 /**
- * @brief Sets the balloon alight: its tether burns through, its observer jumps, and its downing is
- * scored, for it can not be saved.
+ * @brief Sets the balloon alight: its tether burns through, and its downing is scored, for it can not
+ * be saved.
  */
 static void G_Balloon_Ignite(GameBalloon *b, GameClient *blow) {
 
@@ -217,7 +143,6 @@ static void G_Balloon_Ignite(GameBalloon *b, GameClient *blow) {
   gi.LinkEntity(ent);
 
   G_Balloon_Score(b, blow);
-  G_Balloon_Jump(b);
 
   G_Ai_Profile_Event(-1, "BALLOON", "event=lost balloon=%d team=%d pos=%d,%d,%d", (int32_t) (b - gameBalloons),
                      b->team ? (int32_t) b->team->id : -1, (int32_t) ent->s.origin.x, (int32_t) ent->s.origin.y,
@@ -409,7 +334,7 @@ void G_Balloon_Think(GameEntity *ent) {
 }
 
 /*QUAKED misc_balloon (0 .5 .5) (-12 -12 -6) (12 12 5)
- Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. This one belongs to no team, wears no mark, and scores for any pilot who brings it down; misc_balloon_team1 is the Entente's, with the British roundel, and misc_balloon_team2 the Central Powers', with the Iron Cross. A bullet that strikes it damages it, and about twenty-five of them burn it, as a bomb does at once; it burns from the top, its observer jumps by parachute, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it, and costs a pilot who burns their own team's what a team kill does. Two minutes after it crashes, its winch hauls up another, which takes about three and a half minutes to reach its height, and may be shot while it rises.
+ Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. This one belongs to no team, wears no mark, and scores for any pilot who brings it down; misc_balloon_team1 is the Entente's, with the British roundel, and misc_balloon_team2 the Central Powers', with the Iron Cross. A bullet that strikes it damages it, and about twenty-five of them burn it, as a bomb does at once; it burns from the top, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it, and costs a pilot who burns their own team's what a team kill does. Two minutes after it crashes, its winch hauls up another, which takes about three and a half minutes to reach its height, and may be shot while it rises.
 
  -------- Keys --------
  height : How high, in metres, it hangs above the ground beneath its origin (default 1000).

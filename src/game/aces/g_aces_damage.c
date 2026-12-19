@@ -105,6 +105,11 @@ typedef struct {
 static uint32_t touchTimes[MAX_CLIENTS][MAX_CLIENTS];
 
 /**
+ * @brief When each client's aircraft was last found touching each balloon, or 0 if it never was.
+ */
+static uint32_t balloonTouchTimes[MAX_CLIENTS][G_MAX_BALLOONS];
+
+/**
  * @brief Remembers the harm that the attacker did the client's aircraft, which credits its death,
  * however it comes, to whoever did it the most: none of their own, nor of a teammate's, nor any done
  * a god.
@@ -514,6 +519,86 @@ static void G_AircraftCollideWith(const GameAircraftBoxes *a, GameClient *other)
 }
 
 /**
+ * @brief Collides the aircraft with the balloon if any of its parts' boxes meets the balloon's, and they
+ * have been apart since they last did. The aircraft pays as it would for meeting another's fuselage at
+ * its own speed, for the balloon scarcely moves: the envelope and its rigging tear away the structure
+ * that struck them, or shatter the propeller, or kill the pilot. The hydrogen fires, and the balloon's
+ * downing is the pilot's who flew into it.
+ */
+static void G_AircraftCollideBalloon(const GameAircraftBoxes *a, GameBalloon *balloon) {
+
+  const GameEntity *ent = balloon->ent;
+  const GameAircraftState *s = &gameAircraft[a->cl->ps.client];
+
+  const Vec3 axes[3] = { MakeVec3(1.f, 0.f, 0.f), MakeVec3(0.f, 1.f, 0.f), MakeVec3(0.f, 0.f, 1.f) };
+  const Box3 box = Box3_Translate(ent->bounds, ent->s.origin);
+  const Vec3 center = Box3_Center(box), extents = Vec3_Scale(Box3_Size(box), .5f);
+
+  GameContact c = { .rank = -1 };
+  Vec3 normal = Vec3_Zero();
+
+  for (int32_t j = 0; j < a->aircraft->numHitBoxes; j++) {
+
+    Vec3 n;
+    if (!G_BoxesOverlap(a->centers[j], a->axes, a->extents[j], center, axes, extents, &n)) {
+      continue;
+    }
+
+    // where the part meets the balloon: the nearest point of the balloon's box to the part's middle
+    const Vec3 point = Vec3_Clamp(a->centers[j], box.mins, box.maxs);
+
+    GameContact p = { .box = j, .rank = G_ContactRank(a->aircraft->hitZones[j]), .point = point };
+    p.part = Pm_CollisionPart(a->aircraft, j, G_AircraftLocal(a, point), &p.structure);
+
+    if (p.structure & s->broken) {
+      continue;
+    }
+
+    if (p.rank > c.rank) {
+      c = p;
+      normal = n;
+    }
+  }
+
+  if (c.rank < 0) {
+    return;
+  }
+
+  const int32_t index = (int32_t) (balloon - gameBalloons);
+
+  uint32_t *touched = &balloonTouchTimes[a->cl->ps.client][index];
+
+  const uint32_t last = *touched;
+  *touched = gameLevel.time;
+
+  if (last && last <= gameLevel.time && gameLevel.time - last <= G_COLLISION_APART) {
+    return;
+  }
+
+  const float speed = Vec3_Length(a->cl->ps.pmState.velocity);
+  const int32_t losses = Pm_CollisionLosses(c.part, PM_PART_FUSELAGE, speed);
+
+  G_Debug("%s, struck in its %s, flew into a balloon at %.1f m/s, and loses %d\n",
+          a->cl->persistent.netName, G_ContactName(&c), speed, losses);
+
+  G_Ai_Profile_Event(a->cl->ps.client, "COLLIDE", "balloon=%d closing=%d lost=%d", index, (int32_t) speed, losses);
+
+  G_CollisionLose(a, &c, losses, NULL);
+
+  G_Balloon_Damage(balloon, &(GameDamage) {
+    .target = balloon->ent,
+    .inflictor = a->cl->entity,
+    .attacker = a->cl->entity,
+    .dir = Vec3_Negate(normal),
+    .point = c.point,
+    .normal = normal,
+    .damage = INT16_MAX,
+    .flags = DMG_NO_ARMOR | DMG_NO_GOD,
+    .mod = MOD_FALLING,
+  });
+}
+
+/**
  * @see g_aces.h
  */
 void G_CollideAircraft(GameClient *cl) {
@@ -564,6 +649,26 @@ void G_CollideAircraft(GameClient *cl) {
 
     G_AircraftCollideWith(&boxes, other);
   });
+
+  // and with the balloons, which hang at the end of their tethers, or rise on them
+  for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
+    GameBalloon *balloon = &gameBalloons[i];
+
+    if (!balloon->ent || !balloon->ent->inUse || !G_Balloon_IsFlying(balloon)) {
+      continue;
+    }
+
+    if (Vec3_Distance(cl->ps.pmState.origin, balloon->ent->s.origin) > a->radius + Box3_Radius(balloon->ent->bounds)) {
+      continue;
+    }
+
+    if (!boxed) {
+      G_AircraftBoxes(cl, &boxes);
+      boxed = true;
+    }
+
+    G_AircraftCollideBalloon(&boxes, balloon);
+  }
 }
 
 /**
