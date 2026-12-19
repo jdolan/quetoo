@@ -544,6 +544,18 @@ void G_LevelWillSpawn_Aces(void) {
 }
 
 /**
+ * @brief The classes of entity that a team owns, as `_team1` or `_team2` ends their classname, or no
+ * team, as neither does: each the Entente's, the Central Powers' or neither's, as the aerodromes are.
+ */
+static const struct {
+  const char *classname;
+  void (*Spawn)(GameEntity *ent, const GameTeam *team);
+} teamClasses[] = {
+  { "misc_balloon", G_misc_balloon },
+  { "func_artillery", G_func_artillery },
+};
+
+/**
  * @see g_aces.h
  */
 bool G_InitEntity_Aces(GameEntity *ent) {
@@ -565,14 +577,13 @@ bool G_InitEntity_Aces(GameEntity *ent) {
     return true;
   }
 
-  if (!Str_CompareN(ent->classname, "misc_balloon", 12) && (!ent->classname[12] || G_ClassTeam(ent->classname))) {
-    G_misc_balloon(ent, G_ClassTeam(ent->classname));
-    return true;
-  }
+  for (size_t i = 0; i < lengthof(teamClasses); i++) {
+    const size_t length = Str_Length(teamClasses[i].classname);
 
-  if (!Str_CompareN(ent->classname, "func_artillery", 14) && (!ent->classname[14] || G_ClassTeam(ent->classname))) {
-    G_func_artillery(ent, G_ClassTeam(ent->classname));
-    return true;
+    if (!Str_CompareN(ent->classname, teamClasses[i].classname, length) && (!ent->classname[length] || G_ClassTeam(ent->classname))) {
+      teamClasses[i].Spawn(ent, G_ClassTeam(ent->classname));
+      return true;
+    }
   }
 
   if (!Str_Compare(ent->classname, "info_landmark")) {

@@ -51,12 +51,14 @@ typedef enum {
  * sphere about it that holds it, which the marker stands clear of; its team, if it belongs to one;
  * whether it is an enemy for being of no team, as every other aircraft is in a game without teams; and,
  * for an aircraft, its heading, in degrees, and whether it is the player's own, which the chart shows;
- * and, for an artillery piece, whether its name is its own, which the chart labels it by.
+ * and, for an artillery piece, whether its name is its own, which the chart labels it by, and what it is
+ * for, which the chart draws it by.
  */
 typedef struct {
   CGameMarkerKind kind;
   char name[MAX_QPATH];
   bool named;
+  GameArtilleryRole role;
   Vec3 center;
   float radius;
   const CGameTeamInfo *team;

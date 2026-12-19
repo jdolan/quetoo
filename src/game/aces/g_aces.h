@@ -343,7 +343,9 @@ typedef struct {
 /**
  * @brief An artillery piece's own state, which the entity has no room for: the piece it is, its team and
  * its name, what destroying it scores, its rate of fire, whether it fires, its targets and the next of
- * them, and the harm each client has done it, for the credit.
+ * them, and the harm each client has done it, for the credit. Every gun on the ground is one, whatever
+ * its role, its piece's: a field gun or a howitzer, an anti-aircraft gun or a machine gun. They stand,
+ * take damage, burn, score and are marked alike, and the bots defend those of their team's alike.
  */
 typedef struct {
   GameEntity *ent;
@@ -680,6 +682,22 @@ void G_Artillery_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t dama
  * the level is configured, once its entity teams are chained.
  */
 void G_InitArtillery(void);
+
+/**
+ * @brief Gives the artillery piece's entity its box, which does not turn, about the piece turned to the
+ * entity's yaw.
+ */
+void G_Artillery_Box(GameArtillery *a);
+
+/**
+ * @brief Stands an artillery piece of the team's, or of no team's, as its entity spawns, whatever its
+ * role: on the ground beneath its origin, facing its angle, level, in a box of the piece's size, drawn
+ * with the model, a solid that bullets, bombs and aircraft meet. It takes the entity's `name`, `health`,
+ * `points` and `rate`, or the piece's own, and the `START_OFF` spawnflag, which holds its fire until it
+ * is used, and is published, marked and scored alike, by its role.
+ * @return The piece, or NULL if the level stands as many as it can, and the entity is dropped.
+ */
+GameArtillery *G_Artillery_Spawn(GameEntity *ent, const GameTeam *team, const PMoveArtillery *piece, const char *model);
 
 /**
  * @brief An artillery piece of the team's, or of no team's, as its entity spawns. Its QUAKED comment

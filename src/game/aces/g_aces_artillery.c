@@ -227,6 +227,7 @@ static void G_Artillery_Publish(const GameArtillery *a) {
   InfoString_Set(info, "title", a->piece->title);
   InfoString_Set(info, "team", va("%d", a->team ? a->team->id : TEAM_NONE));
   InfoString_Set(info, "piece", va("%d", (int32_t) (a->piece - Pm_Artillery(0))));
+  InfoString_Set(info, "role", va("%d", a->piece->role));
   InfoString_Set(info, "entity", va("%d", ent->s.number));
   InfoString_Set(info, "origin", va("%.0f %.0f %.0f", ent->s.origin.x, ent->s.origin.y, ent->s.origin.z));
   if (a->destroyed) {
@@ -744,7 +745,11 @@ void G_InitArtillery(void) {
       continue;
     }
 
-    G_Artillery_Aim(a);
+    // a field piece's targets are the map's; a gun that fires at aircraft finds its own as they come
+    if (a->piece->role == ARTILLERY_FIELD) {
+      G_Artillery_Aim(a);
+    }
+
     G_Artillery_Publish(a);
 
     // the battery's fire is spread through its first interval, rather than every piece at once
@@ -752,6 +757,76 @@ void G_InitArtillery(void) {
       a->ent->nextThink = gameLevel.time + (uint32_t) RandomRangef(1000.f, 60000.f / a->rate);
     }
   }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Artillery_Box(GameArtillery *a) {
+
+  GameEntity *ent = a->ent;
+
+  // its box, which does not turn, holds the piece turned to its angle
+  Vec3 forward, right;
+  Vec3_Vectors(MakeVec3(0.f, ent->s.angles.y, 0.f), &forward, &right, NULL);
+
+  const Box3 bounds = a->piece->bounds;
+  Box3 box = Box3_Null();
+  for (int32_t i = 0; i < 4; i++) {
+    const float x = (i & 1) ? bounds.maxs.x : bounds.mins.x;
+    const float y = (i & 2) ? bounds.maxs.y : bounds.mins.y;
+    const Vec3 corner = Vec3_Fmaf(Vec3_Scale(forward, x), -y, right);
+    box = Box3_Append(box, MakeVec3(corner.x, corner.y, bounds.mins.z));
+    box = Box3_Append(box, MakeVec3(corner.x, corner.y, bounds.maxs.z));
+  }
+
+  ent->bounds = box;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameArtillery *G_Artillery_Spawn(GameEntity *ent, const GameTeam *team, const PMoveArtillery *piece, const char *model) {
+
+  if (gameNumArtillery == G_MAX_ARTILLERY) {
+    G_Warn("%s is more than %d artillery pieces, and is dropped\n", etos(ent), G_MAX_ARTILLERY);
+    G_FreeEntity(ent);
+    return NULL;
+  }
+
+  GameArtillery *a = &gameArtillery[gameNumArtillery++];
+  memset(a, 0, sizeof(*a));
+
+  a->ent = ent;
+  a->piece = piece;
+  a->team = team;
+  a->points = G_EntityPoints(ent, G_ARTILLERY_POINTS);
+  a->firing = !(ent->spawnFlags & G_ARTILLERY_START_OFF);
+
+  Str_Copy(a->name, gi.EntityValue(ent->def, "name")->string, sizeof(a->name));
+
+  // a field piece fires a few rounds a minute, and a machine gun hundreds
+  const Entity *rate = gi.EntityValue(ent->def, "rate");
+  a->rate = (rate->parsed & ENTITY_FLOAT) && rate->value > 0.f ? Clampf(rate->value, .1f, Maxf(30.f, 2.f * piece->rate)) : piece->rate;
+
+  // it stands on the ground beneath it, facing its angle, level
+  ent->s.origin = G_Artillery_Ground(ent, ent->s.origin);
+  ent->s.angles = MakeVec3(0.f, ent->s.angles.y, 0.f);
+
+  G_Artillery_Box(a);
+
+  ent->s.model1 = gi.ModelIndex(model);
+  ent->solid = SOLID_BOX;
+  ent->moveType = MOVE_TYPE_NONE;
+  ent->maxHealth = ent->health = ent->health > 0 ? ent->health : piece->health;
+  ent->takeDamage = true;
+  ent->Use = G_Artillery_Use;
+  ent->Think = G_Artillery_Think;
+  ent->nextThink = 0;
+
+  gi.LinkEntity(ent);
+
+  return a;
 }
 
 /*QUAKED func_artillery (.6 .5 .3) (-2.5 -1.75 0) (2.5 1.75 2.25) START_OFF
@@ -772,64 +847,19 @@ void G_InitArtillery(void) {
 */
 void G_func_artillery(GameEntity *ent, const GameTeam *team) {
 
-  if (gameNumArtillery == G_MAX_ARTILLERY) {
-    G_Warn("%s is more than %d artillery pieces, and is dropped\n", etos(ent), G_MAX_ARTILLERY);
-    G_FreeEntity(ent);
-    return;
-  }
-
   int32_t index = Pm_ArtilleryIndex(ent->model);
-  if (index < 0) {
+  if (index < 0 || Pm_Artillery(index)->role != ARTILLERY_FIELD) {
     if (ent->model) {
       G_Warn("%s's model %s is no artillery piece: it is a field gun\n", etos(ent), ent->model);
     }
     index = PM_ARTILLERY_LIGHT_GUN;
   }
 
-  GameArtillery *a = &gameArtillery[gameNumArtillery++];
-  memset(a, 0, sizeof(*a));
+  const PMoveArtillery *piece = Pm_Artillery(index);
 
-  a->ent = ent;
-  a->piece = Pm_Artillery(index);
-  a->team = team;
-  a->points = G_EntityPoints(ent, G_ARTILLERY_POINTS);
-  a->firing = !(ent->spawnFlags & G_ARTILLERY_START_OFF);
+  if (G_Artillery_Spawn(ent, team, piece, piece->model)) {
 
-  Str_Copy(a->name, gi.EntityValue(ent->def, "name")->string, sizeof(a->name));
-
-  const Entity *rate = gi.EntityValue(ent->def, "rate");
-  a->rate = (rate->parsed & ENTITY_FLOAT) && rate->value > 0.f ? Clampf(rate->value, .1f, 30.f) : a->piece->rate;
-
-  // it stands on the ground beneath it, facing its angle, level
-  ent->s.origin = G_Artillery_Ground(ent, ent->s.origin);
-  ent->s.angles = MakeVec3(0.f, ent->s.angles.y, 0.f);
-
-  // its box, which does not turn, holds the piece turned to its angle
-  Vec3 forward, right;
-  Vec3_Vectors(ent->s.angles, &forward, &right, NULL);
-
-  const Box3 bounds = a->piece->bounds;
-  Box3 box = Box3_Null();
-  for (int32_t i = 0; i < 4; i++) {
-    const float x = (i & 1) ? bounds.maxs.x : bounds.mins.x;
-    const float y = (i & 2) ? bounds.maxs.y : bounds.mins.y;
-    const Vec3 corner = Vec3_Fmaf(Vec3_Scale(forward, x), -y, right);
-    box = Box3_Append(box, MakeVec3(corner.x, corner.y, bounds.mins.z));
-    box = Box3_Append(box, MakeVec3(corner.x, corner.y, bounds.maxs.z));
+    // its shell, registered with it, so that no client loads it late
+    gi.ModelIndex(G_SHELL_MODEL);
   }
-
-  ent->s.model1 = gi.ModelIndex(a->piece->model);
-  ent->bounds = box;
-  ent->solid = SOLID_BOX;
-  ent->moveType = MOVE_TYPE_NONE;
-  ent->maxHealth = ent->health = ent->health > 0 ? ent->health : a->piece->health;
-  ent->takeDamage = true;
-  ent->Use = G_Artillery_Use;
-  ent->Think = G_Artillery_Think;
-  ent->nextThink = 0;
-
-  // its shell, registered with it, so that no client loads it late
-  gi.ModelIndex(G_SHELL_MODEL);
-
-  gi.LinkEntity(ent);
 }

@@ -176,6 +176,7 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
     *marker = (CGameMarker) { .kind = CG_MARKER_ARTILLERY };
     Str_Copy(marker->name, *a->name ? a->name : a->title, sizeof(marker->name));
     marker->named = *a->name != '\0';
+    marker->role = a->role;
     marker->center = Vec3_Add(a->origin, MakeVec3(0.f, 0.f, 1.f));
     marker->radius = 2.5f;
     marker->team = a->team >= 0 && a->team < cgameState.numTeams ? &cgameState.teams[a->team] : NULL;

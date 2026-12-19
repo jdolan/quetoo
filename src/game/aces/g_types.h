@@ -222,15 +222,18 @@ typedef enum {
 #define CS_CLOUDS (CS_PRECIPITATION + 1)
 
 /**
- * @brief The most artillery pieces a level stands, each a `func_artillery`, published in `CS_ARTILLERY`.
+ * @brief The most artillery pieces a level stands, published in `CS_ARTILLERY`: its field guns and
+ * howitzers, `func_artillery`, its anti-aircraft guns, `func_aaa`, and its machine guns,
+ * `func_machine_gun_nest`, together.
  */
-#define MAX_ARTILLERY 32
+#define MAX_ARTILLERY 48
 
 /**
  * @brief The artillery pieces, MAX_ARTILLERY wide, each an info string: its `name`, or none; its `title`,
  * what it is, which marks it without a name; its `team`,
- * the id of the team whose it is, or `TEAM_NONE`; its `piece`, the index of the piece it is; its `entity`,
- * the number of its entity; its `origin`, at its foot; and `destroyed`, 1 once it is.
+ * the id of the team whose it is, or `TEAM_NONE`; its `piece`, the index of the piece it is; its `role`,
+ * what it is for, as `GameArtilleryRole`; its `entity`, the number of its entity; its `origin`, at its
+ * foot; and `destroyed`, 1 once it is.
  */
 #define CS_ARTILLERY (CS_CLOUDS + 1)
 

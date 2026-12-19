@@ -238,14 +238,15 @@ void Cg_BalloonCrash(const Vec3 origin);
 
 /**
  * @brief An artillery piece, as the server publishes it in `CS_ARTILLERY`: its name, or none; what it
- * is, which marks it without one; the team whose it is, or `TEAM_NONE`; the piece it is; its entity's
- * number; its foot; and whether it has been destroyed.
+ * is, which marks it without one; the team whose it is, or `TEAM_NONE`; the piece it is, and what it is
+ * for; its entity's number; its foot; and whether it has been destroyed.
  */
 typedef struct {
   char name[MAX_QPATH];
   char title[MAX_QPATH];
   int32_t team;
   int32_t piece;
+  GameArtilleryRole role;
   int32_t entity;
   Vec3 origin;
   bool destroyed;

@@ -142,6 +142,9 @@ const CGameArtillery *Cg_Artillery(int32_t *count) {
       InfoString_Get(info, "piece", value, sizeof(value));
       a->piece = (int32_t) strtol(value, NULL, 10);
 
+      InfoString_Get(info, "role", value, sizeof(value));
+      a->role = (GameArtilleryRole) strtol(value, NULL, 10);
+
       InfoString_Get(info, "entity", value, sizeof(value));
       a->entity = *value ? (int32_t) strtol(value, NULL, 10) : -1;
 
