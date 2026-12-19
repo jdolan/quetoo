@@ -20,12 +20,14 @@
  */
 
 #include "tests_aces.h"
+#include "cg_aces_goggles.h"
 
 /**
  * @file
  * @brief Damage tests of the aces aircraft: a wreck flown down by its slumped pilot, an aircraft
  * flown down with its surfaces lost or broken up, or shimmying as its airframe weakens, and the kite
- * balloon, which sways, is hauled up, and is shot down.
+ * balloon, which sways, is hauled up, and is shot down; and what the pilot sees their wounds and their
+ * engine's oil by.
  */
 
 /**
@@ -795,6 +797,112 @@ START_TEST(check_Aces_Shimmy) {
 } END_TEST
 
 /**
+ * @brief The red of a pilot's wounds is none while they are unhurt, plain from the first wound, and
+ * deeper with each, its haze only once they have lost half the stick.
+ */
+START_TEST(check_Aces_WoundCurves) {
+
+  ck_assert_float_eq(Cg_WoundVignette(0.f), 0.f);
+  ck_assert_float_eq(Cg_WoundHaze(0.f), 0.f);
+
+  ck_assert(Cg_WoundVignette(.02f) >= .15f);
+  ck_assert(Cg_WoundVignette(1.f) <= .9f);
+  ck_assert_float_eq(Cg_WoundHaze(.5f), 0.f);
+  ck_assert(Cg_WoundHaze(1.f) > 0.f && Cg_WoundHaze(1.f) <= .3f);
+
+  for (float w = .05f; w <= 1.f; w += .05f) {
+    ck_assert(Cg_WoundVignette(w) > Cg_WoundVignette(w - .05f));
+    ck_assert(Cg_WoundHaze(w) >= Cg_WoundHaze(w - .05f));
+  }
+} END_TEST
+
+/**
+ * @brief A whole engine throws no oil, and a hurt one throws it oftener and thicker the worse it is
+ * hurt; the wind wipes it away faster the faster the aircraft flies; and a spatter lands, clings and is
+ * wiped away until none is left.
+ */
+START_TEST(check_Aces_OilCurves) {
+
+  ck_assert_float_eq(Cg_OilLeak(1.f), 0.f);
+  ck_assert_float_eq(Cg_OilLeak(.98f), 0.f);
+  ck_assert(Cg_OilLeak(.9f) > 0.f);
+  ck_assert_float_eq(Cg_OilLeak(0.f), 1.f);
+
+  for (float e = .95f; e >= 0.f; e -= .05f) {
+    ck_assert(Cg_OilLeak(e) >= Cg_OilLeak(e + .05f));
+    ck_assert(Cg_OilInterval(Cg_OilLeak(e)) <= Cg_OilInterval(Cg_OilLeak(e + .05f)));
+    ck_assert(Cg_OilThickness(Cg_OilLeak(e)) >= Cg_OilThickness(Cg_OilLeak(e + .05f)));
+  }
+
+  ck_assert_uint_ge(Cg_OilInterval(0.f), 8000);
+  ck_assert_uint_le(Cg_OilInterval(1.f), 2000);
+
+  ck_assert_uint_lt(Cg_OilWipe(60.f), Cg_OilWipe(30.f));
+  ck_assert_uint_le(Cg_OilWipe(0.f), 5000);
+  ck_assert_uint_ge(Cg_OilWipe(200.f), 1000);
+
+  const uint32_t wipe = Cg_OilWipe(50.f);
+  ck_assert_float_eq(Cg_OilAlpha(0, .8f, wipe), 0.f);
+
+  float most = 0.f, previous = FLT_MAX;
+  for (uint32_t t = 100; t < 100 + wipe; t += 50) {
+    const float alpha = Cg_OilAlpha(t, .8f, wipe);
+    ck_assert(alpha <= previous);
+    most = Maxf(most, alpha);
+    previous = alpha;
+  }
+
+  ck_assert(most > .75f && most <= .8f);
+  ck_assert_float_eq(Cg_OilAlpha(100 + wipe, .8f, wipe), 0.f);
+} END_TEST
+
+/**
+ * @brief A spatter of oil is the seed's own, the same each time it is painted, and another's for
+ * another seed; it covers some of the goggles and not most of them; and more of it is low in the
+ * view, where the engine throws it from, than about the middle, where the pilot aims.
+ */
+START_TEST(check_Aces_OilSpatter) {
+
+  const int32_t w = CG_OIL_WIDTH / 4, h = CG_OIL_HEIGHT / 4;
+
+  uint8_t *a = calloc(w * h * 4, 1), *b = calloc(w * h * 4, 1), *c = calloc(w * h * 4, 1);
+
+  for (uint32_t seed = 1; seed <= 4; seed++) {
+
+    Cg_OilSpatter(a, w, h, w * 4, seed);
+    Cg_OilSpatter(b, w, h, w * 4, seed);
+    Cg_OilSpatter(c, w, h, w * 4, seed + 100);
+
+    ck_assert(!memcmp(a, b, w * h * 4));
+    ck_assert(memcmp(a, c, w * h * 4));
+
+    int32_t covered = 0, low = 0, middle = 0;
+    for (int32_t y = 0; y < h; y++) {
+      for (int32_t x = 0; x < w; x++) {
+        if (a[(y * w + x) * 4 + 3] > 64) {
+          covered++;
+          if (y > 2 * h / 3) {
+            low++;
+          } else if (y > h / 3 && x > w / 3 && x < 2 * w / 3) {
+            middle++;
+          }
+        }
+      }
+    }
+
+    const float share = covered / (float) (w * h);
+    Test_Report("oil spatter %u: %.1f%% covered, %d low, %d middle\n", seed, 100.f * share, low, middle);
+
+    ck_assert(share > .01f && share < .3f);
+    ck_assert_int_gt(low, middle);
+  }
+
+  free(a);
+  free(b);
+  free(c);
+} END_TEST
+
+/**
  * @brief What a collision costs each of two aircraft, and what becomes of their momentum, by the parts
  * that met and how fast they closed: a touch costs nothing; a nose loses its propeller, and breaks a
  * wing or a tail that it meets; a struck cockpit loses its crewman; the fuselage holds, and breaks
@@ -1041,6 +1149,9 @@ void Test_AddDamageTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_LostSurfaces);
   tcase_add_test(tcase, check_Aces_BrokenUp);
   tcase_add_test(tcase, check_Aces_Shimmy);
+  tcase_add_test(tcase, check_Aces_WoundCurves);
+  tcase_add_test(tcase, check_Aces_OilCurves);
+  tcase_add_test(tcase, check_Aces_OilSpatter);
   tcase_add_test(tcase, check_Aces_Collision);
   tcase_add_test(tcase, check_Aces_CollisionPart);
   tcase_add_test(tcase, check_Aces_HitBoxGone);

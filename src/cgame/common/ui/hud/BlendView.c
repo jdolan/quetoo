@@ -29,8 +29,8 @@
 #define BLEND_PICKUP_TIME 600
 
 static const char *flashImages[BlendViewTotal] = {
-#if defined(G_ACES) // aces picks up nothing and holds no powerup: only damage blends the view
-  [BlendViewDamage] = "pics/damage"
+#if defined(G_ACES) // aces picks up nothing and holds no powerup, and its GogglesView keeps the wounds
+  [BlendViewDamage] = NULL
 #else
   "pics/pickup",
   "pics/powerup_quad",

@@ -87,6 +87,8 @@ cgame_la_SOURCES = \
 	cg_aces_debris.c \
 	cg_aces_engine.c \
 	cg_aces_entity.c \
+	cg_aces_goggles.c \
+	cg_aces_goggles.h \
 	cg_aces_scenery.c \
 	cg_aces_team.c \
 	cg_aces_view.c \
@@ -206,6 +208,8 @@ cgame_la_SOURCES = \
 	ui/hud/ConsumableView.h \
 	ui/hud/GaugeView.c \
 	ui/hud/GaugeView.h \
+	ui/hud/GogglesView.c \
+	ui/hud/GogglesView.h \
 	ui/hud/InstrumentPanelView.c \
 	ui/hud/InstrumentPanelView.h \
 	ui/hud/InstrumentView.c \

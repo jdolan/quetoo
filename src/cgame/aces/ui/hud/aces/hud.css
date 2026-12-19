@@ -359,6 +359,13 @@
   autoresizing-mask: fill;
 }
 
+/* the red of the pilot's wounds and the oil on their goggles, over the whole view */
+
+#goggles,
+#goggles > ImageView {
+  autoresizing-mask: fill;
+}
+
 /* the chart, in flight, stands at the foot of the left of the screen, on the instruments */
 
 #hud #chart {

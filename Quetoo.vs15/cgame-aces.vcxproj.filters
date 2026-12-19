@@ -270,6 +270,9 @@
     <ClInclude Include="..\src\cgame\aces\ui\hud\GaugeView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\GogglesView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\hud\ConsumableView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
@@ -531,6 +534,9 @@
     <ClInclude Include="..\src\cgame\aces\cg_aces_windsock.h">
       <Filter>src\aces</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\cg_aces_goggles.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\cg_aces.h">
       <Filter>src\aces</Filter>
     </ClInclude>
@@ -567,6 +573,9 @@
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_entity.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_goggles.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_engine.c">
@@ -618,6 +627,9 @@
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\GaugeView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\GogglesView.c">
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\ConsumableView.c">
