@@ -244,6 +244,23 @@ static bool rolledOn;
 #define PM_BUFFET_WAVELENGTH 9.f
 
 /**
+ * @brief How hard an airframe that the bullets have all but broken shimmies, in radians per second
+ * squared about its pitch, its yaw and its roll, at its top speed: its shot-through fabric flaps and
+ * its slack bracing gives, as a mild turbulence of its own that the pilot must fly through. It grows
+ * as the airframe's health falls, as its damage to the power PM_SHIMMY_ONSET, so that the first few
+ * holes are felt; and with the air's pressure, from PM_SHIMMY_SLOW of itself at the stalling speed.
+ * It follows a pattern in the air, of waves about PM_SHIMMY_WAVELENGTH metres long, so that it shakes
+ * the aircraft about once or twice a second at speed, and the client's prediction shakes it as the
+ * server does.
+ */
+#define PM_SHIMMY_PITCH 1.5f
+#define PM_SHIMMY_YAW 1.f
+#define PM_SHIMMY_ROLL 3.f
+#define PM_SHIMMY_SLOW .4f
+#define PM_SHIMMY_ONSET .7f
+#define PM_SHIMMY_WAVELENGTH 16.f
+
+/**
  * @brief How hard a wing drops toward the side that is stalling the deeper, in radians per second
  * squared, as the stall comes on.
  */
@@ -612,6 +629,52 @@ static float Pm_BuffetDepth(const PMoveAircraft *a, float angle) {
   const float x = angle / a->stallAngle;
   return Pm_Smoothstep((x - PM_BUFFET_ONSET) / (PM_LIFT_PEAK - PM_BUFFET_ONSET))
        * (1.f - Pm_Smoothstep((x - PM_LIFT_PEAK) / (PM_STALL_FULL + .4f - PM_LIFT_PEAK)));
+}
+
+/**
+ * @return A smooth pattern in -1 to 1 over the phases, three waves of unrelated lengths, which the
+ * seed sets apart from another's.
+ */
+static float Pm_ShimmyWave(float u, float v, float w, float seed) {
+  return (sinf(u + .3f * v + seed)
+        + sinf(.43f * v - .7f * w + 2.1f * seed + 1.f)
+        + sinf(1.9f * w + .2f * u + 3.3f * seed + 2.f)) / 3.f;
+}
+
+/**
+ * @return How hard the airframe shimmies, in radians per second squared about the aircraft's pitch,
+ * yaw and roll, at the dynamic pressure, in pascals: not at all while it is whole, nor once it has
+ * broken up, which shakes it worse. The pattern is the aircraft's place in the air, along three
+ * square headings, so that it shakes whichever way it flies, and by the movement's state alone.
+ */
+static Vec3 Pm_Shimmy(const PMoveAircraft *a, float pressure) {
+
+  const float damage = Clampf01(1.f - Pm_Stat(STAT_AIRFRAME, 1.f));
+  if (damage <= 0.f || Pm_Broken()) {
+    return Vec3_Zero();
+  }
+
+  const float weakness = powf(damage, PM_SHIMMY_ONSET);
+
+  const float stall = .5f * PM_AIR_DENSITY * a->stallSpeed * a->stallSpeed;
+  const float top = .5f * PM_AIR_DENSITY * a->maxSpeed * a->maxSpeed;
+
+  const float flow = Clampf01(pressure / stall) * Mixf(PM_SHIMMY_SLOW, 1.f, Clampf01((pressure - stall) / Maxf(top - stall, 1.f)));
+  const float scale = weakness * flow;
+  if (scale <= 0.f) {
+    return Vec3_Zero();
+  }
+
+  const float k = 2.f * (float) M_PI / PM_SHIMMY_WAVELENGTH;
+  const Vec3 o = pm->s.origin;
+
+  const float u = k * Vec3_Dot(o, MakeVec3(.6f, .48f, .64f));
+  const float v = k * Vec3_Dot(o, MakeVec3(-.8f, .36f, .48f));
+  const float w = k * Vec3_Dot(o, MakeVec3(0.f, -.8f, .6f));
+
+  return MakeVec3(scale * PM_SHIMMY_PITCH * Pm_ShimmyWave(u, v, w, 0.f),
+                  scale * PM_SHIMMY_YAW * Pm_ShimmyWave(v, w, u, 1.f),
+                  scale * PM_SHIMMY_ROLL * Pm_ShimmyWave(w, u, v, 2.f));
 }
 
 /**
@@ -1549,6 +1612,14 @@ static void Pm_FlightStep(void) {
   const float shake = 2.f * (float) M_PI * Vec3_Dot(pm->s.origin, MakeVec3(.57f, .74f, .35f)) / PM_BUFFET_WAVELENGTH;
   pitchAccel += PM_BUFFET * buffet * sinf(shake);
   rollAccel += PM_BUFFET * buffet * .8f * sinf(1.7f * shake + 1.f);
+
+  // an airframe that the bullets have weakened shimmies in the air, the more the less is left of it
+  if (!grounded) {
+    const Vec3 shimmy = Pm_Shimmy(a, pressure);
+    pitchAccel += shimmy.x;
+    yawAccel += shimmy.y;
+    rollAccel += shimmy.z;
+  }
 
   const float drop = Clampf01((fabsf(alpha) / a->stallAngle - PM_BUFFET_ONSET) / (PM_STALL_FULL - PM_BUFFET_ONSET));
   if (!grounded) {

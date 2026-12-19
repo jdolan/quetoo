@@ -146,6 +146,7 @@ void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_AILERONS] = (int16_t) lroundf(s->ailerons * 1000.f);
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
   cl->ps.stats[STAT_BROKEN] = (int16_t) s->broken;
+  cl->ps.stats[STAT_AIRFRAME] = (int16_t) lroundf(s->airframe * 1000.f);
   cl->ps.stats[STAT_SCORE] = cl->persistent.score;
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);

@@ -321,9 +321,16 @@ typedef enum {
    * right wings, the tail. What is left of it flies without their lift, control and stability.
    */
   STAT_BROKEN,
+
+  /**
+   * @brief The health of the airframe, its wings and fuselage, in thousandths: what the bullets
+   * through them have left of its strength, until it breaks up. The movement shakes it the harder
+   * the less is left.
+   */
+  STAT_AIRFRAME,
 } GameStat;
 
-_Static_assert(STAT_BROKEN < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_AIRFRAME < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief The bits of `CS_REALISM`: the aids that the server allows its pilots, each as its

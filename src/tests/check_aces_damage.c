@@ -24,8 +24,8 @@
 /**
  * @file
  * @brief Damage tests of the aces aircraft: a wreck flown down by its slumped pilot, an aircraft
- * flown down with its surfaces lost or broken up, and the kite balloon, which sways, is hauled up,
- * and is shot down.
+ * flown down with its surfaces lost or broken up, or shimmying as its airframe weakens, and the kite
+ * balloon, which sways, is hauled up, and is shot down.
  */
 
 /**
@@ -687,6 +687,114 @@ START_TEST(check_Aces_BrokenUp) {
 } END_TEST
 
 /**
+ * @brief How an aircraft shook as it was flown straight and level, at its airframe's health: the root
+ * mean square of its bank, in degrees, and of its roll and pitch rates, in degrees per second; the
+ * most that it strayed from its height, in metres; and whether it stalled.
+ */
+typedef struct {
+  float bank, roll, pitch;
+  float strayed;
+  bool stalled;
+  PMoveState s;
+} Test_ShimmyResult;
+
+/**
+ * @brief Flies the aircraft straight and level at the speed, with its airframe's health in thousandths,
+ * for the seconds, holding its height and its wings level as a pilot does.
+ */
+static Test_ShimmyResult Test_Shimmy(int32_t index, float speed, int16_t airframe, float seconds) {
+
+  const float altitude = 1000.f;
+
+  Test_Flight t;
+  Test_Launch(&t, index, speed, 0.f, altitude);
+  t.stats[STAT_AIRFRAME] = airframe;
+
+  // the throttle that holds the speed, roughly, so that each flies where it was put
+  t.controls.throttle = .75f;
+
+  // it settles into its trim first, which the shimmy is measured from
+  for (int32_t i = 0; i < 2000 / TEST_MSEC; i++) {
+    Test_HoldAltitude(&t, altitude);
+    Test_Step(&t);
+  }
+
+  Test_ShimmyResult r = { 0 };
+  int32_t n = 0;
+
+  for (int32_t i = 0; i < seconds * 1000.f / TEST_MSEC; i++, n++) {
+    Test_HoldAltitude(&t, altitude);
+    Test_Step(&t);
+
+    const float bank = ClampEuler(t.pm.s.viewAngles.z + 180.f) - 180.f;
+    r.bank += bank * bank;
+    r.roll += Degrees(t.pm.s.angularVelocity.z) * Degrees(t.pm.s.angularVelocity.z);
+    r.pitch += Degrees(t.pm.s.angularVelocity.x) * Degrees(t.pm.s.angularVelocity.x);
+    r.strayed = Maxf(r.strayed, fabsf(t.pm.s.origin.z - altitude));
+    r.stalled |= (t.pm.s.flags & (PMF_STALLED | PMF_SPINNING)) != 0;
+  }
+
+  r.bank = sqrtf(r.bank / n);
+  r.roll = sqrtf(r.roll / n);
+  r.pitch = sqrtf(r.pitch / n);
+  r.s = t.pm.s;
+
+  return r;
+}
+
+/**
+ * @brief An airframe that the bullets have weakened shimmies, the more the less is left of it, and
+ * mildly: a whole one flies as smoothly as ever, and one about to break up shakes its pilot, who
+ * holds it straight and level as well as before, near enough. It shakes by the movement's state
+ * alone, so that the same flight shakes the same way twice, as the client predicts the server's.
+ * Prints what each did.
+ */
+START_TEST(check_Aces_Shimmy) {
+
+  const int16_t healths[] = { 1000, 900, 750, 500, 250, 50 };
+
+  Test_Report("\n%-24s %6s %7s %7s %7s %7s\n", "aircraft", "health", "bank", "roll/s", "pitch/s", "strayed");
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    const float speed = .75f * a->maxSpeed;
+
+    Test_ShimmyResult whole = { 0 }, previous = { 0 };
+
+    for (size_t j = 0; j < lengthof(healths); j++) {
+      const Test_ShimmyResult r = Test_Shimmy(i, speed, healths[j], 20.f);
+
+      Test_Report("%-24s %6d %6.2f° %6.2f° %6.2f° %6.1fm%s\n", a->name, healths[j], r.bank, r.roll, r.pitch, r.strayed,
+                  r.stalled ? " stalled" : "");
+
+      if (j == 0) {
+        whole = r;
+        ck_assert_msg(r.roll < .25f, "%s shook whole: %.2f°/s", a->name, r.roll);
+      } else {
+        ck_assert_msg(r.roll > previous.roll, "%s shook no harder at %d than at %d", a->name, healths[j], healths[j - 1]);
+
+        // its pilot holds it as well as before, near enough, and it stalls no more than it did
+        ck_assert_msg(r.bank < whole.bank + 2.f, "%s banked %.2f° at %d", a->name, r.bank, healths[j]);
+        ck_assert_msg(r.strayed < whole.strayed + 3.f, "%s strayed %.1fm at %d", a->name, r.strayed, healths[j]);
+        ck_assert_msg(!r.stalled || whole.stalled, "%s stalled at %d", a->name, healths[j]);
+      }
+
+      previous = r;
+    }
+
+    // a few holes are felt, and an airframe about to break up shakes, mildly
+    ck_assert_msg(previous.roll > 2.f && previous.roll < 6.f, "%s shook %.2f°/s about to break up", a->name, previous.roll);
+  }
+
+  // the same flight shakes the same way twice
+  const Test_ShimmyResult first = Test_Shimmy(0, .75f * Pm_Aircraft(0)->maxSpeed, 250, 5.f);
+  const Test_ShimmyResult second = Test_Shimmy(0, .75f * Pm_Aircraft(0)->maxSpeed, 250, 5.f);
+  ck_assert(!memcmp(&first.s, &second.s, sizeof(first.s)));
+
+  fflush(stdout);
+} END_TEST
+
+/**
  * @brief What a collision costs each of two aircraft, and what becomes of their momentum, by the parts
  * that met and how fast they closed: a touch costs nothing; a nose loses its propeller, and breaks a
  * wing or a tail that it meets; a struck cockpit loses its crewman; the fuselage holds, and breaks
@@ -932,6 +1040,7 @@ void Test_AddDamageTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WreckFlies);
   tcase_add_test(tcase, check_Aces_LostSurfaces);
   tcase_add_test(tcase, check_Aces_BrokenUp);
+  tcase_add_test(tcase, check_Aces_Shimmy);
   tcase_add_test(tcase, check_Aces_Collision);
   tcase_add_test(tcase, check_Aces_CollisionPart);
   tcase_add_test(tcase, check_Aces_HitBoxGone);

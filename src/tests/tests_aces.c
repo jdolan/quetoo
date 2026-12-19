@@ -60,6 +60,7 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
   t->stats[STAT_ELEVATOR] = 1000;
   t->stats[STAT_AILERONS] = 1000;
   t->stats[STAT_RUDDER] = 1000;
+  t->stats[STAT_AIRFRAME] = 1000;
   t->stats[STAT_HEALTH] = (int16_t) PM_PILOT_HEALTH;
 
   t->pm.s.type = PM_NORMAL;
