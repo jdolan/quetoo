@@ -160,7 +160,9 @@ static float Pm_PropellerSpin(const PMoveAircraft *a) {
  */
 float Pm_PropellerTorque(const PMoveAircraft *a, float output) {
 
-  const float omega = a->rpm * 2.f * (float) M_PI / 60.f;
+  // its propeller turns at its engine's speed, or slower through a reduction gear, with the more torque
+  const float reduction = a->powerplant ? a->powerplant->reduction : 1.f;
+  const float omega = reduction * a->rpm * 2.f * (float) M_PI / 60.f;
   const float torque = output * a->power * 1000.f / omega;
 
   return Pm_PropellerSpin(a) * torque / (a->mass * PM_GRAVITY) / PM_TORQUE_UNIT;

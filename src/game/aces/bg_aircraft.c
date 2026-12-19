@@ -508,13 +508,13 @@ static void Pm_ReadEngine(PMoveReader *reader, const PMoveFiles *files, PMoveEng
   if (e->type == PM_ENGINE_INLINE) {
     Pm_ReadKeys(reader, root, NULL, (const char *[]) {
       "title", "type", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
-      "fullThrottleHeight", "heat", "cooling", "airflow", "fuelBurn", "sound", NULL
+      "fullThrottleHeight", "reduction", "heat", "cooling", "airflow", "fuelBurn", "sound", NULL
     });
   } else {
     Pm_ReadKeys(reader, root, NULL, (const char *[]) {
       "title", "type", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
-      "fullThrottleHeight", "heat", "cooling", "airflow", "spinAirflow", "speedAirflow", "fuelBurn",
-      "sound", NULL
+      "fullThrottleHeight", "reduction", "heat", "cooling", "airflow", "spinAirflow", "speedAirflow",
+      "fuelBurn", "sound", NULL
     });
     Pm_ReadFloat(reader, root, NULL, "spinAirflow", &e->spinAirflow, true);
     Pm_ReadFloat(reader, root, NULL, "speedAirflow", &e->speedAirflow, true);
@@ -527,6 +527,8 @@ static void Pm_ReadEngine(PMoveReader *reader, const PMoveFiles *files, PMoveEng
   Pm_ReadFloat(reader, root, NULL, "temperatureMax", &e->temperatureMax, true);
   Pm_ReadBool(reader, root, NULL, "autoMixture", &e->autoMixture, false);
   Pm_ReadFloat(reader, root, NULL, "fullThrottleHeight", &e->fullThrottleHeight, false);
+  e->reduction = 1.f;
+  Pm_ReadFloat(reader, root, NULL, "reduction", &e->reduction, false);
   Pm_ReadFloat(reader, root, NULL, "heat", &e->heat, true);
   Pm_ReadFloat(reader, root, NULL, "cooling", &e->cooling, true);
   Pm_ReadFloat(reader, root, NULL, "airflow", &e->airflow, true);
@@ -537,6 +539,7 @@ static void Pm_ReadEngine(PMoveReader *reader, const PMoveFiles *files, PMoveEng
   Pm_ReadCheck(reader, e->rpm > 0.f && e->rpmMax >= e->rpm, "rpm must be positive, and rpmMax no less");
   Pm_ReadCheck(reader, e->temperatureMax > e->temperatureMin, "temperatureMax must exceed temperatureMin");
   Pm_ReadCheck(reader, e->fullThrottleHeight >= 0.f, "fullThrottleHeight must not be negative");
+  Pm_ReadCheck(reader, e->reduction > 0.f && e->reduction <= 1.f, "reduction must be positive, and no more than 1");
   Pm_ReadCheck(reader, e->heat > 0.f && e->cooling > 0.f && e->airflow > 0.f, "heat, cooling and airflow must be positive");
   Pm_ReadCheck(reader, e->fuelBurn > 0.f, "fuelBurn must be positive");
 

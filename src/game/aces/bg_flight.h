@@ -362,6 +362,13 @@ typedef struct {
   float fullThrottleHeight;
 
   /**
+   * @brief The speed of its propeller, as a share of its own: 1 for one that drives its propeller
+   * directly, and less for one geared down to it, whose propeller's torque, which its airframe bears,
+   * is the greater by as much.
+   */
+  float reduction;
+
+  /**
    * @brief How hard it heats, in degrees per second at full power, and how hard the air cools it:
    * `cooling` times `airflow`, and, for a rotary, `spinAirflow` times its speed's share of its
    * fastest and `speedAirflow` times the aircraft's speed's share of its fastest.
