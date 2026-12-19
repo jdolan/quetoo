@@ -917,6 +917,10 @@ void MakeTreeFaces(Tree *tree, const CsgBrush *brushes) {
         continue;
       }
 
+      if (WindingIsSmall(t->side->winding)) { // it covers nothing, and has no inside to subtract
+        continue;
+      }
+
       pieces = SubtractWinding(pieces, t->side->winding, normal);
     }
 
