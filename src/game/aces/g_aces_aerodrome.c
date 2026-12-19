@@ -236,22 +236,65 @@ const GameAerodrome *G_SpawnAerodrome(const GameClient *cl) {
 #define G_SPAWN_ROOM 5.f
 
 /**
- * @return The room at the point for an aircraft of the wingspan: the least distance between its wingtips
- * and another flying aircraft's, each taken as a disc of its wingspan, which is less than nothing where
- * they would overlap; or FLT_MAX, with none flying.
+ * @brief How far ahead, in seconds, a spawning aircraft and the ones flying are looked at, for them to
+ * pass each other with room: the length of a formation's spacing at a cruise's pace.
+ */
+#define G_SPAWN_HORIZON 3.f
+
+/**
+ * @return The speed that an aircraft of the index is taken to fly at as it spawns in the air, which its
+ * engine's running and its first moves make of it: a little above its stall.
+ */
+static float G_SpawnSpeed(int32_t index) {
+  return 1.2f * Pm_Aircraft(index)->stallSpeed;
+}
+
+/**
+ * @return The room at the point for an aircraft of the aircraft's index, which spawns there flying along
+ * the angles: the least distance between its wingtips and another flying aircraft's, each taken as a
+ * disc of its wingspan, which is less than nothing where they would overlap; or FLT_MAX, with none
+ * flying. It is the least over the next G_SPAWN_HORIZON seconds, with each aircraft flown straight along
+ * its heading at its speed, so that a point that another aircraft is about to pass through is not clear,
+ * and nor is one that this aircraft would fly into another; two flying one way at one speed keep the
+ * room that they have.
  * @details An aircraft flies from the moment it spawns, by its entity: its movement's type becomes
  * PM_NORMAL only with its first move, so that one spawned earlier in the same frame, already on its
- * spawn point, would otherwise leave that point free, and the two would spawn into one another.
+ * spawn point, would otherwise leave that point free, and the two would spawn into one another. Nor has
+ * it yet a velocity, so that its heading and its spawn speed stand for one.
  */
-static float G_SpawnRoom(const GameClient *cl, const Vec3 point, float span) {
+static float G_SpawnRoom(const GameClient *cl, const Vec3 point, const Vec3 angles, int32_t index) {
+
+  const float span = Pm_Wingspan(Pm_Aircraft(index));
+
+  Vec3 forward;
+  Vec3_Vectors(angles, &forward, NULL, NULL);
+
+  const Vec3 velocity = Vec3_Scale(forward, G_SpawnSpeed(index));
 
   float room = FLT_MAX;
 
   G_ForEachClient(other, {
     const GameEntity *ent = other->entity;
     if (other != cl && ent && ent->inUse && !ent->dead && ent->solid != SOLID_NOT && ent->moveType != MOVE_TYPE_NO_CLIP) {
-      const float reach = .5f * (span + Pm_Wingspan(Pm_Aircraft(gameAircraft[other->ps.client].index)));
-      room = Minf(room, Vec3_Distance(other->entity->s.origin, point) - reach);
+      const int32_t theirs = gameAircraft[other->ps.client].index;
+      const float reach = .5f * (span + Pm_Wingspan(Pm_Aircraft(theirs)));
+
+      // one standing on its field goes nowhere yet; one flying goes as it is going, or as it will
+      Vec3 v = ent->velocity;
+      if (Vec3_Length(v) < 5.f) {
+        Vec3 f;
+        Vec3_Vectors(ent->s.angles, &f, NULL, NULL);
+        v = (other->ps.pmState.flags & PMF_ON_GROUND) ? Vec3_Zero() : Vec3_Scale(f, G_SpawnSpeed(theirs));
+      }
+
+      // their closest approach: the two fly straight, so that their distance is least where it stops
+      // falling, or at the horizon or now
+      const Vec3 apart = Vec3_Subtract(ent->s.origin, point);
+      const Vec3 closing = Vec3_Subtract(v, velocity);
+      const float rate = Vec3_Dot(closing, closing);
+      const float t = rate > 0.f ? Clampf(-Vec3_Dot(apart, closing) / rate, 0.f, G_SPAWN_HORIZON) : 0.f;
+
+      room = Minf(room, Vec3_Length(Vec3_Fmaf(apart, t, closing)) - reach);
     }
   });
 
@@ -259,10 +302,10 @@ static float G_SpawnRoom(const GameClient *cl, const Vec3 point, float span) {
 }
 
 /**
- * @return A spawn point of the aerodrome that has G_SPAWN_ROOM about an aircraft of the wingspan, at
+ * @return A spawn point of the aerodrome that has G_SPAWN_ROOM about an aircraft of the index, at
  * random, or NULL with none; and, if `roomiest` is given, the one with the most room, and its room.
  */
-static const GameEntity *G_SpawnChoice_free(const GameClient *cl, const GameAerodrome *aerodrome, float span,
+static const GameEntity *G_SpawnChoice_free(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index,
                                             const GameEntity **roomiest, float *most) {
 
   const GameEntity *chosen = NULL;
@@ -270,7 +313,7 @@ static const GameEntity *G_SpawnChoice_free(const GameClient *cl, const GameAero
 
   for (uint32_t i = 0; i < aerodrome->spawnPoints.count; i++) {
     const GameEntity *spot = aerodrome->spawnPoints.spots[i];
-    const float room = G_SpawnRoom(cl, spot->s.origin, span);
+    const float room = G_SpawnRoom(cl, spot->s.origin, spot->s.angles, index);
 
     // each free one in turn replaces the one chosen so far, by a chance of one in the free so far
     if (room >= G_SPAWN_ROOM && RandomRangeu(0, ++free) == 0) {
@@ -296,13 +339,11 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
     return NULL;
   }
 
-  const float span = Pm_Wingspan(Pm_Aircraft(index));
-
   const GameEntity *roomiest = NULL;
   float most = -FLT_MAX;
 
   const GameAerodrome *taken = aerodrome;
-  const GameEntity *spot = G_SpawnChoice_free(cl, aerodrome, span, &roomiest, &most);
+  const GameEntity *spot = G_SpawnChoice_free(cl, aerodrome, index, &roomiest, &most);
 
   if (!spot) {
     uint32_t others = 0;
@@ -313,7 +354,7 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
         continue;
       }
 
-      const GameEntity *free = G_SpawnChoice_free(cl, other, span, NULL, NULL);
+      const GameEntity *free = G_SpawnChoice_free(cl, other, index, NULL, NULL);
       if (free && RandomRangeu(0, ++others) == 0) {
         spot = free;
         taken = other;
@@ -328,6 +369,31 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
 
   spawn->origin = spot->s.origin;
   spawn->angles = spot->s.angles;
+
+  // with none clear, in the air, it spawns back along its heading, in the formation's line astern, at the
+  // first place that is: or, with none, at the roomiest, as ever; a spawn is never refused for want of room
+  if (taken->air && G_SpawnRoom(cl, spawn->origin, spawn->angles, index) < G_SPAWN_ROOM) {
+    Vec3 forward;
+    Vec3_Vectors(spawn->angles, &forward, NULL, NULL);
+
+    const float step = Pm_Wingspan(Pm_Aircraft(index)) + G_SPAWN_ROOM;
+
+    float best = G_SpawnRoom(cl, spawn->origin, spawn->angles, index);
+    Vec3 origin = spawn->origin;
+
+    for (int32_t i = 1; i <= 8 && best < G_SPAWN_ROOM; i++) {
+      const Vec3 astern = Vec3_Fmaf(spot->s.origin, -step * i, forward);
+      const float room = G_SpawnRoom(cl, astern, spawn->angles, index);
+      if (room > best) {
+        best = room;
+        origin = astern;
+      }
+    }
+
+    spawn->origin = origin;
+  }
+
+  G_Debug("%s spawns with %.1f m of room\n", cl->persistent.netName, G_SpawnRoom(cl, spawn->origin, spawn->angles, index));
 
   return taken;
 }

@@ -277,6 +277,49 @@ START_TEST(spawn_point_taken_this_frame) {
 } END_TEST
 
 /**
+ * @brief A spawn point that an aircraft flying through is about to pass is not clear, though it is far
+ * from it now: the pilot is given the one that it will not pass, every time; and with none clear, the
+ * spawn is still given, along the one that is clearest.
+ */
+START_TEST(spawn_point_in_the_way) {
+
+  GameEntity spots[2];
+  memset(spots, 0, sizeof(spots));
+  GameEntity *pointers[] = { &spots[0], &spots[1] };
+  spots[0].s.origin = MakeVec3(0.f, 0.f, 1000.f);
+  spots[1].s.origin = MakeVec3(0.f, 500.f, 1000.f);
+
+  gameAerodromes[0].spawnPoints.count = lengthof(pointers);
+  gameAerodromes[0].spawnPoints.spots = pointers;
+
+  // an aircraft 60 m behind the first point, flying at it at 100 m/s
+  Test_Client(0, NULL, NULL);
+  entities[0].solid = SOLID_BOX;
+  entities[0].s.origin = MakeVec3(-60.f, 0.f, 1000.f);
+  entities[0].velocity = MakeVec3(100.f, 0.f, 0.f);
+
+  GameClient *next = Test_Client(1, NULL, NULL);
+
+  for (int32_t i = 0; i < 32; i++) {
+    GameClientSpawn spawn;
+    memset(&spawn, 0, sizeof(spawn));
+
+    ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], 0, &spawn), &gameAerodromes[0]);
+    ck_assert(Vec3_Equal(spawn.origin, spots[1].s.origin));
+  }
+
+  // with it in the way of the only point there is, that is given anyway
+  gameNumAerodromes = 1;
+  gameAerodromes[0].spawnPoints.count = 1;
+  spots[1].s.origin = spots[0].s.origin;
+
+  GameClientSpawn spawn;
+  memset(&spawn, 0, sizeof(spawn));
+  ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], 0, &spawn), &gameAerodromes[0]);
+  ck_assert(Vec3_Equal(spawn.origin, spots[0].s.origin));
+} END_TEST
+
+/**
  * @brief A pilot's `spawn` setting names an aerodrome, whatever its case, and gets it.
  */
 START_TEST(spawn_names_aerodrome)
@@ -1208,6 +1251,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_checked_fixture(tcase, setup, NULL);
   tcase_set_timeout(tcase, 60);
 
+  tcase_add_test(tcase, spawn_point_in_the_way);
   tcase_add_test(tcase, spawn_names_aerodrome);
   tcase_add_test(tcase, spawn_point_taken_this_frame);
   tcase_add_test(tcase, spawn_any_is_an_open_aerodrome);
