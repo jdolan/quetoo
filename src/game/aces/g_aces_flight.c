@@ -867,6 +867,21 @@ int32_t Pm_BalloonCredit(const float *harm, int32_t count) {
 /**
  * @see g_aces_flight.h
  */
+bool Pm_HitBoxGone(const PMoveAircraft *a, int32_t box, const Vec3 point, int32_t broken) {
+
+  if (!broken) {
+    return false;
+  }
+
+  int32_t structure;
+  Pm_CollisionPart(a, box, point, &structure);
+
+  return (structure & broken) != 0;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
 PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const Vec3 point, int32_t *structure) {
 
   const int32_t side = point.y > 0.f ? PM_LOST_WING_LEFT : PM_LOST_WING_RIGHT;

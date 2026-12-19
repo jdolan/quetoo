@@ -889,6 +889,38 @@ START_TEST(check_Aces_CollisionPart) {
 } END_TEST
 
 /**
+ * @brief A hit box of a wing or a tail that has broken away is not there to hit, on its own side alone;
+ * and nothing is gone from an airframe that holds, nor from its crew's places.
+ */
+START_TEST(check_Aces_HitBoxGone) {
+
+  ck_assert_int_ge(Pm_AircraftIndex("albatros-d5"), 0);
+  const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex("albatros-d5"));
+
+  const int32_t wings = Test_WingsBox(a);
+  ck_assert_int_ge(wings, 0);
+
+  const Box3 w = a->hitBoxes[wings];
+  const Vec3 middle = Box3_Center(w);
+  const Vec3 left = MakeVec3(middle.x, w.maxs.y - .1f, middle.z);
+  const Vec3 right = MakeVec3(middle.x, w.mins.y + .1f, middle.z);
+
+  ck_assert(!Pm_HitBoxGone(a, wings, left, 0));
+  ck_assert(Pm_HitBoxGone(a, wings, left, PM_LOST_WING_LEFT));
+  ck_assert(!Pm_HitBoxGone(a, wings, right, PM_LOST_WING_LEFT));
+  ck_assert(Pm_HitBoxGone(a, wings, right, PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT));
+
+  const int32_t pilot = Test_ZoneBox(a, PM_ZONE_PILOT);
+  ck_assert_int_ge(pilot, 0);
+  ck_assert(!Pm_HitBoxGone(a, pilot, Box3_Center(a->hitBoxes[pilot]), PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT | PM_LOST_TAIL));
+
+  const int32_t elevator = Test_ZoneBox(a, PM_ZONE_ELEVATOR);
+  ck_assert_int_ge(elevator, 0);
+  ck_assert(Pm_HitBoxGone(a, elevator, Box3_Center(a->hitBoxes[elevator]), PM_LOST_TAIL));
+  ck_assert(!Pm_HitBoxGone(a, elevator, Box3_Center(a->hitBoxes[elevator]), PM_LOST_WING_LEFT));
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddDamageTests(TCase *tcase) {
@@ -902,4 +934,5 @@ void Test_AddDamageTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_BrokenUp);
   tcase_add_test(tcase, check_Aces_Collision);
   tcase_add_test(tcase, check_Aces_CollisionPart);
+  tcase_add_test(tcase, check_Aces_HitBoxGone);
 }

@@ -595,9 +595,16 @@ int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 d
   int32_t numParts = 0;
   bool airframe = false;
 
+  const int32_t broken = gameAircraft[target->client->ps.client].broken;
+
   for (int32_t i = 0; i < a->numHitBoxes; i++) {
     const float fraction = Box3_RayFraction(localStart, localEnd, a->hitBoxes[i]);
     if (fraction >= 1.f) {
+      continue;
+    }
+
+    // a wing or a tail that has broken away is not there to hit, nor the surfaces it carried
+    if (Pm_HitBoxGone(a, i, Vec3_Mix(localStart, localEnd, fraction), broken)) {
       continue;
     }
 

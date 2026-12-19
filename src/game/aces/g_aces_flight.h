@@ -447,6 +447,13 @@ typedef enum {
 PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const Vec3 point, int32_t *structure);
 
 /**
+ * @return True if a line meets the aircraft's hit box `box` at `point`, in the aircraft's own space,
+ * on a structure that has broken away: one of `broken`, as `PMoveLostSurfaces`. That box is not there to
+ * hit: the wing or the tail that it bounded has gone, and a bullet passes where it was.
+ */
+bool Pm_HitBoxGone(const PMoveAircraft *a, int32_t box, const Vec3 point, int32_t broken);
+
+/**
  * @return What a collision at the closing speed costs an aircraft that it meets in the part, met by
  * the other's part, as `PMoveCollisionLoss`. A touch costs nothing. Two hard parts that crush, or any
  * two that meet more nearly head on than across, are destroyed: the pilot is killed, the engine
