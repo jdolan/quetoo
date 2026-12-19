@@ -130,10 +130,38 @@ static void Sv_ShutdownMessage(const char *msg, bool reconnect) {
   }
 
   ServerClient *cl = svs.clients;
-  for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++)
+  for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++) {
+
+    // an AI client's slot has no network channel, and a zeroed one addresses the loopback
+    if (cl->netChan.message.maxSize == 0) {
+      continue;
+    }
+
     if (cl->state >= SV_CLIENT_CONNECTED) {
       NetChan_Transmit(&cl->netChan, netMessage.data, netMessage.size);
     }
+  }
+}
+
+/**
+ * @brief Drops the AI clients ahead of demo playback.
+ * @details They are the game's, and no game runs during a demo: a level change only resets their
+ * slots to connected, and `Sv_SyncGameClients` never runs to free them, so the demo would take
+ * them for viewers. The game is told, as for a kick, while the level they played on is still
+ * loaded, and spawns its bots again with the next level.
+ */
+static void Sv_DropAiClients(void) {
+
+  if (svs.state != SV_ACTIVE_GAME) {
+    return;
+  }
+
+  ServerClient *cl = svs.clients;
+  for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++) {
+    if (cl->state != SV_CLIENT_FREE && cl->gclient && cl->gclient->ai) {
+      Sv_DropClient(cl);
+    }
+  }
 }
 
 /**
@@ -374,6 +402,10 @@ void Sv_InitServer(const char *name, const Entity *mapListEntry, ServerState sta
   }
 
   Cbuf_CopyToDefer();
+
+  if (state == SV_ACTIVE_DEMO) {
+    Sv_DropAiClients();
+  }
 
   // inform any connected clients to reconnect to us
   Sv_ShutdownMessage("Server restarting...\n", true);

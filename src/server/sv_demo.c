@@ -218,6 +218,11 @@ void Sv_SendDemoInfo(void) {
       continue;
     }
 
+    // an AI client's slot has no network buffer to write to, as Sv_Multicast knows
+    if (cl->netChan.message.maxSize == 0) {
+      continue;
+    }
+
     Net_WriteByte(&cl->netChan.message, SV_CMD_DEMO_INFO);
     Net_WriteLong(&cl->netChan.message, sv.demoHeader.duration);
     Net_WriteByte(&cl->netChan.message, sv.demoPaused);
