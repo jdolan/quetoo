@@ -50,6 +50,11 @@
 #define GAME_MENU_MUSIC "gtdstudio-explore"
 
 /**
+ * @brief The minutes a level is played for, when neither `g_timeLimit` nor the level gives its own.
+ */
+#define GAME_TIME_LIMIT 20
+
+/**
  * @brief The movement a level runs when it names none and `g_movement` defers.
  */
 #define G_MOVEMENT_DEFAULT PM_MOVEMENT_RACE

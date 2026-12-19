@@ -49,6 +49,12 @@
 #define GAME_MENU_MUSIC "aces/hands-across-the-sea"
 
 /**
+ * @brief The minutes a level is played for, when neither `g_timeLimit` nor the level gives its own.
+ * An hour, as a sortie is long and a scenario is played through rather than to a score.
+ */
+#define GAME_TIME_LIMIT 60
+
+/**
  * @brief Game protocol version (protocol minor version). To be incremented
  * whenever the game protocol changes.
  */

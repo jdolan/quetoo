@@ -940,7 +940,7 @@ static void G_worldspawn(GameEntity *ent) {
 #if defined(G_CTF)
   gameLevel.captureLimit = G_LevelOption(ent, g_captureLimit, "capture_limit", 8.f, &gameLevel.requested.captureLimit);
 #endif
-  gameLevel.timeLimit = G_LevelOption(ent, g_timeLimit, "time_limit", 20.f, &gameLevel.requested.timeLimit) * 60 * 1000;
+  gameLevel.timeLimit = G_LevelOption(ent, g_timeLimit, "time_limit", GAME_TIME_LIMIT, &gameLevel.requested.timeLimit) * 60 * 1000;
 
   const Entity *aiMap = G_MapListEntryValue("ai");
   if (aiMap && *aiMap->string) {
