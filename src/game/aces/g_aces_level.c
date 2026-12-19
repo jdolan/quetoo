@@ -568,6 +568,9 @@ void G_LevelWillSpawn_Aces(void) {
 
   memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
   gameNumGroundGuns = 0;
+
+  // the bots' state names the last level's guns, sites and teammates: they begin this one anew
+  memset(gamePilots, 0, sizeof(gamePilots));
 }
 
 /**

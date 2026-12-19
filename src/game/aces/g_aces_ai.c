@@ -3084,8 +3084,9 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   const GameAircraftState *s = &gameAircraft[cl->ps.client];
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
+  // a new life begins with nothing of the last: its take-off, its strike and its sortie, and its nature
   if (!p->flying) {
-    p->flying = true;
+    *p = (GameAiPilot) { .flying = true };
     p->spawned = gameLevel.time;
     p->origin = cl->entity->s.origin;
     p->spacing = RandomRangef(.9f, 1.3f);
