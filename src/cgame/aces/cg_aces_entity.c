@@ -360,6 +360,8 @@ static void Cg_AddBomb(ClientEntity *ent) {
     .color = Vec4_One(),
   });
 
+  // it whistles as it falls, higher than a shell, as it is smaller
+  Cg_AddWhistle(ent, .3f);
 }
 
 /**
