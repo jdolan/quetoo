@@ -766,7 +766,7 @@ void G_func_aaa(GameEntity *ent, const GameTeam *team) {
   if (a) {
     a->range = G_Antiaircraft_Range(ent, piece);
 
-    gi.Print("  %s engages aircraft within ^2%.0f^7 m\n", *a->name ? a->name : piece->title, a->range);
+    gi.Print("  %s at %s engages aircraft within ^2%.0f^7 m\n", *a->name ? a->name : piece->title, vtos(ent->s.origin), a->range);
   }
 }
 
@@ -795,6 +795,6 @@ void G_func_machine_gun_nest(GameEntity *ent, const GameTeam *team) {
     a->range = G_Antiaircraft_Range(ent, piece);
     a->rounds = piece->belt;
 
-    gi.Print("  %s engages aircraft within ^2%.0f^7 m\n", *a->name ? a->name : piece->title, a->range);
+    gi.Print("  %s at %s engages aircraft within ^2%.0f^7 m\n", *a->name ? a->name : piece->title, vtos(ent->s.origin), a->range);
   }
 }
