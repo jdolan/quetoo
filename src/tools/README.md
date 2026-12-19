@@ -387,6 +387,17 @@ dark water in them, forest floor under the woods, pale dirt roads, and bare chal
 slopes. No light is painted in, since the engine lights the ground; colours vary only gently. Edges are
 smoothed over a texel, so that strips and fields do not step.
 
+The same seed paints the same land at any `--pixels`, the finer the sharper: fields, hedges, woods and craters lie
+in the same places at 4096 as at 8192. A finer texture also shows what a coarser one cannot hold without aliasing,
+each detail fading in as its texels grow fine enough: sharper rows, a balk of grass between a field's strips, a
+paler headland about each field where the plough turned, bushes and trees along the hedges, crowns in the woods,
+mottling down to a few units, a grass verge along the roads and reeds and mud along the rivers, wheel ruts along
+the roads, and the gun pits' floors and the paths between them. At 8192 over cappy's 16 km, a texel is 2 units, and
+all of it shows; at 4096, 4 units, little of it does. The roads and rivers are as crisp as a texel: the terrain
+map draws a road a pixel or two wide, 8 units at 2048 over 16 km, so its roads are blurred over three quarters of a
+pixel before their edges are found, and run smoothly, about 11 units wide. The terrain map's 2048 pixels still bound
+where everything it holds lies: a road's or a wood's outline is no truer than its pixels, however fine the texture.
+
 `--quality` (default 90) is the JPEG's quality, of the texture and of a JPEG normal or specular map.
 `--size X Y` must be square, as `terrainfu map`'s must.
 
@@ -401,7 +412,10 @@ Name the files for the season, as the engine finds them: `ground_winter.jpg`, `g
 
 `--normalmap` and `--specularmap` also write the mega-map's normal and specular maps: name them
 `ground_norm.png` and `ground_spec.jpg` beside it. A PNG normal map holds the relief's height in its alpha,
-where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none.
+where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none. `--relief-pixels`
+writes them smaller than the texture, a divisor of `--pixels`, each of their texels the average of the texture's
+under it: an 8192 texture with 4096 maps, say. The engine stretches them to the texture's size as it loads them,
+nearest, and warns that it does, so they save disk and download, not video memory.
 
 `--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
 fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them
@@ -420,8 +434,9 @@ scorched. The clearing is flat in the normal map and shines as a road does. Each
 colours. aces-data's `scripts/aces/gun_sites.py` writes cappy's.
 
 A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
-video memory, and an 8192 one four times that. A material stage can lay a small tiling texture over the
-mega-map for the grain seen up close.
+video memory, and an 8192 one four times that, 1.4 GB with its mipmaps. Painting cappy's at 8192 takes about two
+and a half minutes a season and 14 GB of memory, 19 GB for autumn's turned woods; at 4096, 40 seconds and 4 GB.
+A material stage can lay a small tiling texture over the mega-map for the grain seen up close.
 
 ### terrainfu front
 

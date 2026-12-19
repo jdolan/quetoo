@@ -2,14 +2,15 @@
 
 A gun position showed from the air, and was found from it: the earth its crew trod bare about the pieces, the
 track worn to it from the road, the spoil of the pits they were dug into, white on the Somme's chalk, and the ground
-before the muzzles, fanned dark by their blast. A sites file lists a map's gun sites, one to a line, as `X Y ANGLE GUNS`: the middle of the line
+before the muzzles, fanned dark by their blast. Where a texel is a few units across, more shows: each pit's dark floor,
+the gap in its spoil at the back, where the piece was run in, and the paths trodden between the pits. A sites file lists a map's gun sites, one to a line, as `X Y ANGLE GUNS`: the middle of the line
 the pieces stand in, the way they face, in degrees with 0 to the east, as the game's `angle` is, and how many stand
 there, `SPACING` units apart across that way. A `#` begins a comment.
 
 `terrainfu ground --sites` paints each one into the ground: a clearing of bare, trampled earth about the pieces, a
 rounded oblong; a track from it to the nearest road, if there is one within `REACH`; the pits, a ring of darker
-spoil about each piece; and the blast, a fan of scoured ground before each muzzle, fading out into the fields. The
-clearing is flat, and shines as a road does. The pits' parapets rise about the pieces, in the normal map. `terrainfu mask --sites` keeps the grass out of the clearing and the
+spoil about each piece, open at its back; and the blast, a fan of scoured ground before each muzzle, fading out into
+the fields. The clearing is flat, and shines as a road does. `details` adds the pits' floors and the paths. The pits' parapets rise about the pieces, in the normal map. `terrainfu mask --sites` keeps the grass out of the clearing and the
 track, and `terrainfu front --clear-woods --sites` the trees.
 
 It needs numpy and scipy.
@@ -40,6 +41,13 @@ PIT = (3.5, 6.5)
 
 # the blast: how far before a muzzle it reaches, and its half-angle, in degrees
 BLAST = (26.0, 32.0)
+
+# the gap in a pit's spoil at its back, where the piece was run in: its half-angle, in degrees
+OPENING = 22.0
+
+# the paths trodden from the back of each pit to a path along behind the pieces: their half-width, and how far behind
+# the pieces that path runs
+PATH = (1.0, 11.0)
 
 
 class SitesError(ValueError):
@@ -113,6 +121,12 @@ def grid(size, pixels: int, texels: bool):
   return (-sx / 2 + k * sx).astype(np.float64), (sy / 2 - k * sy).astype(np.float64)
 
 
+def softness(step: float) -> float:
+  """How far either side of a site's edges, in units, they fade, for texels `step` units across: over a texel, and
+  over one and a half units at least."""
+  return max(0.75, 0.5 * step)
+
+
 def segment_distance(px, py, ax, ay, bx, by):
   """The distance of each point from the segment between two points."""
   dx, dy = bx - ax, by - ay
@@ -131,7 +145,7 @@ def layers(sites, xs, ys, terrain=None, size=None):
   if not sites:
     return clearing, pits, blast
   step = max(abs(xs[1] - xs[0]) if w > 1 else 1.0, abs(ys[1] - ys[0]) if h > 1 else 1.0)
-  soft = max(1.5, 0.5 * step)
+  soft = softness(step)
   find = nearest_roads(terrain, size) if terrain is not None else None
 
   for s in sites:
@@ -163,7 +177,9 @@ def layers(sites, xs, ys, terrain=None, size=None):
     for px, py in s.pieces():
       du, dv = (X - px) * fx + (Y - py) * fy, -(X - px) * fy + (Y - py) * fx
       r = np.hypot(du, dv)
-      spoil = np.maximum(spoil, smoothstep(PIT[0] - soft, PIT[0], r) * smoothstep(PIT[1] + soft, PIT[1], r))
+      behind = np.degrees(np.abs(np.arctan2(dv, -du)))
+      spoil = np.maximum(spoil, smoothstep(PIT[0] - soft, PIT[0], r) * smoothstep(PIT[1] + soft, PIT[1], r) *
+                         smoothstep(OPENING - 8.0, OPENING + 8.0, behind))
       off = np.degrees(np.abs(np.arctan2(dv, np.maximum(du, 1e-6))))
       fan = np.maximum(fan, (du > 0) * smoothstep(PIT[1], PIT[1] + 2 * soft, r) * smoothstep(BLAST[0], PIT[1], r) *
                        smoothstep(BLAST[1], BLAST[1] * 0.5, off))
@@ -172,3 +188,42 @@ def layers(sites, xs, ys, terrain=None, size=None):
     np.maximum(pits[r0:r1, c0:c1], spoil.astype(np.float32), out=pits[r0:r1, c0:c1])
     np.maximum(blast[r0:r1, c0:c1], fan.astype(np.float32), out=blast[r0:r1, c0:c1])
   return clearing, pits, blast
+
+
+def details(sites, xs, ys):
+  """The sites' finer layers over an image whose columns lie at `xs` and rows at `ys`, each from 0 to 1, which a texel
+  a few units across shows, and a coarser one shows faintly or not at all: each pit's floor, dug below its parapet;
+  and the paths trodden from the gap at the back of each pit to a path along behind the pieces."""
+  h, w = len(ys), len(xs)
+  floors = np.zeros((h, w), dtype=np.float32)
+  paths = np.zeros((h, w), dtype=np.float32)
+  if not sites:
+    return floors, paths
+  step = max(abs(xs[1] - xs[0]) if w > 1 else 1.0, abs(ys[1] - ys[0]) if h > 1 else 1.0)
+  soft = softness(step)
+  # a path narrower than a texel is trodden into it only in part
+  faint = min(1.0, 2.0 * PATH[0] / step)
+  for s in sites:
+    extent = max(DEPTH, PATH[1]) + (s.guns - 1) * SPACING / 2 + SIDE + 2 * soft
+    c0, c1 = np.searchsorted(xs, s.x - extent), np.searchsorted(xs, s.x + extent)
+    r0, r1 = np.searchsorted(-ys, -(s.y + extent)), np.searchsorted(-ys, -(s.y - extent))
+    if c1 <= c0 or r1 <= r0:
+      continue
+    X, Y = np.meshgrid(xs[c0:c1], ys[r0:r1])
+    a = math.radians(s.angle)
+    fx, fy = math.cos(a), math.sin(a)
+    pieces = s.pieces()
+    floor = np.zeros(X.shape)
+    trodden = np.zeros(X.shape)
+    for px, py in pieces:
+      floor = np.maximum(floor, smoothstep(PIT[0] + soft, PIT[0] - soft, np.hypot(X - px, Y - py)))
+      trodden = np.maximum(trodden, smoothstep(PATH[0] + soft, PATH[0] - soft,
+                                               segment_distance(X, Y, px - fx * PIT[0], py - fy * PIT[0],
+                                                                px - fx * PATH[1], py - fy * PATH[1])))
+    (ax, ay), (bx, by) = pieces[0], pieces[-1]
+    trodden = np.maximum(trodden, smoothstep(PATH[0] + soft, PATH[0] - soft,
+                                             segment_distance(X, Y, ax - fx * PATH[1], ay - fy * PATH[1],
+                                                              bx - fx * PATH[1], by - fy * PATH[1])))
+    np.maximum(floors[r0:r1, c0:c1], floor.astype(np.float32), out=floors[r0:r1, c0:c1])
+    np.maximum(paths[r0:r1, c0:c1], (trodden * faint * (1.0 - floor)).astype(np.float32), out=paths[r0:r1, c0:c1])
+  return floors, paths

@@ -977,6 +977,48 @@ class GroundTest(unittest.TestCase):
       for path in maps:
         self.assertEqual(read_image(path).size, (64, 64))
 
+      # the normal and specular maps may be smaller than the texture, by a divisor of its size
+      self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--relief-pixels", "32", "--normalmap", maps[0],
+                                              "--specularmap", maps[1]]), 0)
+      self.assertEqual(read_image(out).size, (64, 64))
+      for path in maps:
+        self.assertEqual(read_image(path).size, (32, 32))
+      with contextlib.redirect_stderr(io.StringIO()):
+        for relief in ("24", "8"):
+          self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--relief-pixels", relief, "--normalmap", maps[0]]), 1)
+
+  def test_the_same_seed_paints_the_same_land_at_any_size(self):
+    terrain = np.zeros((65, 65, 3), dtype=np.float32)
+    terrain[5:25, 5:25, 1] = 1.0  # a wood
+    terrain[:, 40:43, 2] = 1.0  # a river
+    terrain[50:52, :, 0] = 1.0  # a road
+    paint = lambda pixels, seed: ground.ground(np.zeros((16, 16)), terrain, (4000, 4000), (0, 100), pixels, self.preset,
+                                               seed)[0]
+    coarse = paint(128, 7)
+    # the finer is the coarser, but for each texel's own grain and their edges; another seed is other land
+    alike = float(np.abs(ground.shrink(paint(256, 7), 2) - coarse).mean())
+    self.assertLess(alike, 0.4 * float(np.abs(paint(128, 8) - coarse).mean()))
+
+  def test_a_finer_texture_shows_a_roads_verges_and_ruts(self):
+    terrain = np.zeros((257, 257, 3), dtype=np.float32)
+    terrain[127:130, :, 0] = 1.0  # a road three pixels wide, 12 units, east and west across the middle
+    preset = {**self.preset, "detail": {**self.preset["detail"], "verge": ((0, 0, 255), 3.0)}}
+
+    def rows(pixels):
+      """Each row's distance from the road's middle, and its mean colour."""
+      rgb, _, _ = ground.ground(np.zeros((16, 16)), terrain, (1024, 1024), (0, 100), pixels, preset, 3)
+      return np.abs(512 - (np.arange(pixels) + 0.5) * 1024 / pixels), rgb.mean(axis=1)
+
+    # a unit a texel: the ruts darken two lanes a little in from the road's edges, and the verge runs beyond them
+    y, fine = rows(1024)
+    light = fine.mean(axis=1)
+    self.assertGreater(float(light[np.argmin(y)] - light[y < 7].min()), 0.08)
+    self.assertGreater(float(fine[(y > 6) & (y < 12), 2].max()), 0.7)
+    # four units a texel: no ruts, and the verge only in part
+    y, coarse = rows(256)
+    self.assertLess(float(np.ptp(coarse[y < 5].mean(axis=1))), 1e-6)
+    self.assertLess(float(coarse[(y > 6) & (y < 12), 2].max()), 0.6)
+
 
 @unittest.skipUnless(front, "terrainfu front needs numpy, scipy and Pillow")
 class FrontTest(unittest.TestCase):
@@ -1065,6 +1107,16 @@ class FrontTest(unittest.TestCase):
     self.assertGreater(int(pool.sum()), 20)
     self.assertAlmostEqual(float(specular[..., 0][pool & (masks[-1].alpha > 0.99)].mean()), shine["water"], delta=0.05)
     self.assertLess(float(specular[:, :20, 0].mean()), 0.15, "the fields beside do not shine")
+
+  def test_the_craters_lie_where_they_do_at_any_resolution(self):
+    coarse = front.Front(self.band, self.SIZE, 256, self.preset, 5)
+    fine = front.Front(self.band, self.SIZE, 512, self.preset, 5)
+    other = front.Front(self.band, self.SIZE, 256, self.preset, 6)
+    self.assertEqual(coarse.count, fine.count)
+    core = slice(100, 156)
+    a, b, c = coarse.height[:, core].ravel(), ground.shrink(fine.height, 2)[:, core].ravel(), other.height[:, core].ravel()
+    self.assertGreater(np.corrcoef(a, b)[0, 1], 0.8)
+    self.assertLess(abs(np.corrcoef(a, c)[0, 1]), 0.3)
 
   def test_draw_makes_a_kinked_band_clear_of_the_places(self):
     points = [(100, 3900, 200), (-300, 0, 240), (150, -3900, 180)]
@@ -1506,6 +1558,20 @@ class SitesTest(unittest.TestCase):
     terrain[:, 90, 0] = 1.0  # beyond its reach
     xs, ys, (clearing, _, _) = self.layers(sites.Site(0, -300, 90, 1), terrain)
     self.assertEqual(clearing[self.at(xs, ys, 60, -300)], 0.0)
+
+  def test_details_floor_the_pits_and_tread_paths_behind_them_through_their_spoil(self):
+    site = sites.Site(0, 0, 0, 2)
+    xs, ys = sites.grid(self.SIZE, 1024, texels=True)
+    floors, paths = sites.details([site], xs, ys)
+    _, pits, _ = sites.layers([site], xs, ys)
+    for px, py in site.pieces():
+      self.assertGreater(floors[self.at(xs, ys, px, py)], 0.9, "each pit has its floor")
+      self.assertGreater(paths[self.at(xs, ys, px - 8, py)], 0.5, "a path leaves its back")
+      self.assertLess(pits[self.at(xs, ys, px - 5, py)], 0.2, "through a gap in its spoil")
+      self.assertGreater(pits[self.at(xs, ys, px + 5, py)], 0.5)
+    self.assertGreater(paths[self.at(xs, ys, -sites.PATH[1], 0)], 0.5, "and a path runs along behind the pieces")
+    self.assertEqual(floors[self.at(xs, ys, 30, 30)], 0.0)
+    self.assertEqual(paths[self.at(xs, ys, 30, 30)], 0.0)
 
   def test_ground_paints_the_sites_flat_and_mask_and_front_clear_them(self):
     preset = ground.PRESETS["farmland"]

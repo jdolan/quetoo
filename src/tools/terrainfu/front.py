@@ -18,8 +18,8 @@ of the woods; trenches in zig-zag, whose traverses stand out from the air, with 
 and belts of barbed wire in front of the trenches, darker. Trenches break at rivers. The craters sink into the
 normal map and their water shines in the specular map, as the trenches sink into it.
 
-Nothing here is random but by a seed: the same mask and seed paint the same ground. It needs numpy and scipy, and
-Pillow to read and write the mask.
+Nothing here is random but by a seed: the same mask and seed paint the same ground, and at any resolution the same
+craters, in the same places, the finer the sharper. It needs numpy and scipy, and Pillow to read and write the mask.
 """
 
 import sys
@@ -30,6 +30,10 @@ from toolcommon import smoothstep
 
 # the mask's level at the front-line trenches, along the edges of its core
 LEVEL = 0.8
+
+# the cells of the grid the craters are dealt to, in units: each falls anywhere within its cell, so that it lies in
+# the world, and not at a texel
+CRATER_CELL = 4.0
 
 # the earth, craters, trenches and wire the front paints; the colours are RGB bytes, the lengths are in units
 FRONT = {
@@ -189,7 +193,7 @@ def lines(mask, size, level: float = LEVEL, rivers=None):
     # the front's run, from the core's principal axis, along which the traverses and the communication trenches lie
     ky, kx = np.nonzero(core[::4, ::4])
     pts = np.column_stack((xs[kx * 4], ys[ky * 4])) - [xs[kx * 4].mean(), ys[ky * 4].mean()]
-    axis = np.linalg.svd(pts, full_matrices=False)[2][0]
+    axis = np.linalg.svd(pts, full_matrices=False)[2][0].astype(np.float32)
     u = x * axis[0] + y * axis[1]
     del ky, kx, pts
   else:
@@ -215,14 +219,20 @@ def trenches(d, u, p, texel, half=None):
   front_line = ribbon(d - zigzag(u, amplitude, period), half, texel)
   support = ribbon(d - p["support"] - zigzag(u, amplitude, period, 0.5), half * 0.9, texel)
   spacing, jitter = p["comm"]
-  k = np.floor(u / spacing)
+  k = np.floor(u / spacing).astype(np.int32)
+  # each communication trench's place, length and sway are its cell's, looked up rather than hashed at every texel
+  first = int(k.min()) - 1
+  cells = np.arange(first, int(k.max()) + 2)
+  places = ((cells + 0.5 + (hash01(cells, 3) - 0.5) * 0.5) * spacing).astype(np.float32)
+  lengths = (260.0 + 220.0 * hash01(cells, 5)).astype(np.float32)
+  phases = hash01(cells, 7).astype(np.float32)
   comm = np.zeros(d.shape, dtype=np.float32)
   for dk in (-1, 0, 1):
-    cell = k + dk
-    at = (cell + 0.5 + (hash01(cell, 3) - 0.5) * 0.5) * spacing
-    length = 260.0 + 220.0 * hash01(cell, 5)
-    sway = zigzag(d, 7.0, 52.0, hash01(cell, 7))
+    cell = k + (dk - first)
+    at, length = places[cell], lengths[cell]
+    sway = zigzag(d, 7.0, 52.0, phases[cell])
     comm = np.maximum(comm, ribbon(u - at - sway, half * 0.8, texel) * (1.0 - smoothstep(length - 30.0, length, d)))
+  del k, cell, at, length, sway
   comm *= smoothstep(-2.0, 2.0, d)
   return front_line, support, comm
 
@@ -241,7 +251,7 @@ class Front:
 
   def __init__(self, front, size, pixels: int, preset: dict, seed: int, woods=None, rivers=None):
     from scipy.ndimage import gaussian_filter
-    from .ground import at_texels, noise
+    from .ground import at_texels, noise, resample
     p = preset["front"]
     rng = np.random.default_rng(seed + 7)
     sx, sy = size
@@ -270,12 +280,18 @@ class Front:
     height = np.zeros(mask.shape, dtype=np.float32)
     pale = np.zeros(mask.shape, dtype=np.float32)
     level = np.full(mask.shape, -1000.0, dtype=np.float32)
-    # the shelling comes in barrages: some ground is torn more than the rest
-    barrage = np.clip(0.75 + 0.9 * noise(rng, pixels, big, 260.0) + 0.5 * noise(rng, pixels, big, 70.0), 0.15, 1.6)
-    weight = (mask ** 1.5) * barrage * (1.0 - 0.9 * smoothstep(0.1, 0.5, np.zeros_like(mask) if rivers is None else rivers))
+    # the shelling comes in barrages: some ground is torn more than the rest. The craters are dealt to the cells of a
+    # grid by it, whatever the texels, so that they fall where they do at any resolution
+    cells = max(2, int(round(sx / CRATER_CELL)))
+    cell = sx / cells
+    rate = np.clip(at_texels(np.asarray(front, dtype=np.float32), cells), 0.0, 1.0)
+    barrage = np.clip(0.75 + 0.9 * noise(rng, cells, big, 260.0) + 0.5 * noise(rng, cells, big, 70.0), 0.15, 1.6)
+    wet = np.zeros_like(rate) if rivers is None else resample(rivers, cells)
+    weight = (rate ** 1.5) * barrage * (1.0 - 0.9 * smoothstep(0.1, 0.5, wet))
+    del rate, barrage, wet
     index = np.flatnonzero(weight > 0.01)
     if len(index):
-      area = float(weight.ravel()[index].sum()) * texel * texel
+      area = float(weight.ravel()[index].sum()) * cell * cell
       chance = weight.ravel()[index]
       chance = chance / chance.sum()
       craters = []
@@ -289,9 +305,12 @@ class Front:
       radius, where = radius[order] * rng.uniform(0.8, 1.25, len(order)), where[order]
       depth = radius * rng.uniform(*p["depth"], len(order))
       wet = (radius >= p["radii"][1][0]) & (rng.random(len(order)) < p["pools"])
-      cy, cx = np.divmod(where, pixels)
+      cy, cx = np.divmod(where, cells)
       shape = np.column_stack((rng.uniform(0, np.pi, len(order)), rng.uniform(1.0, 1.18, len(order)),
                                rng.integers(2, 6, len(order)), rng.uniform(0, 6.3, len(order))))
+      # each crater's middle, anywhere in its cell, in texels from the middle of the first
+      fall = rng.random((2, len(order)))
+      cy, cx = (cy + fall[0]) * cell / texel - 0.5, (cx + fall[1]) * cell / texel - 0.5
       self.craters(height, pale, level, cy, cx, radius / texel, depth, wet, texel, shape)
     self.count = 0 if not len(index) else len(radius)
     # many overlapping craters do not dig without end: soften what is deepest, and keep the rims
@@ -311,7 +330,10 @@ class Front:
     tone = earth[0] * (1.0 - mix[..., None]) + earth[1] * mix[..., None]
     grey = np.clip(0.5 + 0.9 * noise(rng, pixels, big, 140.0), 0.0, 1.0)[..., None]
     tone = tone * (1.0 - 0.7 * grey) + earth[2] * 0.7 * grey
-    tone *= (1.0 + 0.16 * n3 + 0.07 * noise(rng, pixels, big, 8.0) + 0.05 * rng.standard_normal(mask.shape).astype(np.float32))[..., None]
+    # the grain is a texel's own, and so a stream's own, so that it moves nothing drawn after it
+    grain = np.random.default_rng([seed, 7]).standard_normal(mask.shape, dtype=np.float32)
+    tone *= (1.0 + 0.16 * n3 + 0.07 * noise(rng, pixels, big, 8.0) + 0.05 * grain)[..., None]
+    del grain
     del n1, n2, n3, grey, mix
     # the bowls are darker and damper, the rims and the churned ground between them lighter
     bowl = smoothstep(-1.0, -4.5, height) * (1.0 - trench)
@@ -369,17 +391,20 @@ class Front:
   @staticmethod
   def craters(height, pale, level, cy, cx, radius, depth, wet, texel, shape):
     """Digs the craters, in order, each over the last, into `height`, in units, and notes where their spoil lies
-    pale, and the level their water would stand at. A crater's radius is in texels, its depth in units."""
+    pale, and the level their water would stand at. A crater's middle and radius are in texels, its depth in units."""
     pixels = height.shape[0]
     for j in range(len(radius)):
       r, d = float(radius[j]), float(depth[j])
       reach = int(r * 2.2) + 2
-      y0, y1 = max(0, cy[j] - reach), min(pixels, cy[j] + reach + 1)
-      x0, x1 = max(0, cx[j] - reach), min(pixels, cx[j] + reach + 1)
+      y, x = float(cy[j]), float(cx[j])
+      y0, y1 = max(0, int(y) - reach), min(pixels, int(y) + reach + 1)
+      x0, x1 = max(0, int(x) - reach), min(pixels, int(x) + reach + 1)
+      if y1 <= y0 or x1 <= x0:
+        continue
       yy, xx = np.ogrid[y0:y1, x0:x1]
       # not quite round: a little long, turned any way, and ragged at the lip
       turn, long, lobes, phase = shape[j]
-      dy, dx = yy - cy[j], xx - cx[j]
+      dy, dx = yy - y, xx - x
       along, across = dx * np.cos(turn) + dy * np.sin(turn), dy * np.cos(turn) - dx * np.sin(turn)
       t = np.hypot(along / long, across * long) / r
       t = t * (1.0 + 0.09 * np.sin(lobes * np.arctan2(dy, dx) + phase))
