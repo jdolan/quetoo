@@ -168,7 +168,24 @@ typedef struct {
    * @brief When its guns, or its gunners', last fired, whose flashes give it away at night.
    */
   uint32_t fireTime;
+
+  /**
+   * @brief The damage that the aircraft's pilot, engine and airframe have taken since they were last
+   * told of it, by `GameHurt`, and when the last of it struck: a burst is told of as one.
+   */
+  float hurt[3];
+  uint32_t hurtTime;
 } GameAircraftState;
+
+/**
+ * @brief The parts of an aircraft whose damage its pilot is told of: themselves, the engine and the
+ * airframe.
+ */
+typedef enum {
+  G_HURT_PILOT,
+  G_HURT_ENGINE,
+  G_HURT_AIRFRAME,
+} GameHurt;
 
 /**
  * @brief The aircraft that each client flies, by their number.
@@ -653,6 +670,12 @@ void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd
  * are doing. It falls with the aircraft's speed, and bursts on what it strikes.
  */
 void G_DropBomb(GameClient *cl, GameAircraftState *s);
+
+/**
+ * @brief Tells the pilot what their aircraft's last burst cost them, once it has passed: "Your engine took 30
+ * damage", for each of their pilot, engine and airframe that it struck.
+ */
+void G_ReportHurt(GameClient *cl, GameAircraftState *s);
 
 /**
  * @brief Reckons where a bomb that the client's aircraft released now would fall: from beneath its

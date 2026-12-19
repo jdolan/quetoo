@@ -672,6 +672,37 @@ void G_CollideAircraft(GameClient *cl) {
 }
 
 /**
+ * @brief How long after a burst's last hit its damage is told of, in milliseconds.
+ */
+#define G_HURT_REPORT_DELAY 500
+
+/**
+ * @see g_aces.h
+ */
+void G_ReportHurt(GameClient *cl, GameAircraftState *s) {
+
+  if (!s->hurtTime || gameLevel.time - s->hurtTime < G_HURT_REPORT_DELAY) {
+    return;
+  }
+
+  static const char *parts[] = {
+    [G_HURT_PILOT] = "pilot",
+    [G_HURT_ENGINE] = "engine",
+    [G_HURT_AIRFRAME] = "airframe",
+  };
+
+  for (int32_t i = 0; i < (int32_t) lengthof(parts); i++) {
+    const int32_t damage = (int32_t) lroundf(s->hurt[i]);
+    if (damage > 0 && !cl->ai) {
+      gi.ClientPrint(cl, PRINT_MEDIUM, "Your %s took %d damage\n", parts[i], damage);
+    }
+    s->hurt[i] = 0.f;
+  }
+
+  s->hurtTime = 0;
+}
+
+/**
  * @see g_aces.h
  */
 int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
@@ -854,14 +885,19 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
   // the harm another does it, by bullets, fire or bombs, credits its death; a god takes none
   G_AircraftHarm(cl, dmg->attacker ? dmg->attacker->client : NULL, dmg->damage, god);
 
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  // fire, a blast or a fall harms the pilot whole, and they are told of it
   if (!(dmg->flags & DMG_BULLET)) {
+    if (!god && dmg->damage > 0) {
+      s->hurt[G_HURT_PILOT] += dmg->damage;
+      s->hurtTime = gameLevel.time;
+    }
     return;
   }
 
   // a pilot's aircraft throws debris, not blood
   dmg->flags |= DMG_NO_BLOOD;
-
-  GameAircraftState *s = &gameAircraft[cl->ps.client];
 
   PMoveZone zones[MAX_AIRCRAFT_HIT_BOXES];
   const int32_t count = G_AircraftZones(dmg->target, dmg->point, dmg->dir, zones);
@@ -879,6 +915,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     switch (zones[i]) {
       case PM_ZONE_PILOT:
         pilot = true;
+        s->hurt[G_HURT_PILOT] += damage;
         break;
       case PM_ZONE_GUNNER:
       case PM_ZONE_GUNNER_1:
@@ -888,6 +925,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         break;
       case PM_ZONE_ENGINE:
         s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
+        s->hurt[G_HURT_ENGINE] += damage;
         if (!god && !s->fire && Randomf() < G_FIRE_CHANCE) {
           s->fire = true;
           s->arsonist = dmg->attacker;
@@ -904,6 +942,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         break;
       case PM_ZONE_AIRFRAME:
         s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE);
+        s->hurt[G_HURT_AIRFRAME] += damage;
         if (!s->broken) {
           const int32_t structure = G_AircraftStructure(dmg->target, dmg->point);
           s->strain[structure] += damage;
@@ -916,6 +955,10 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         }
         break;
     }
+  }
+
+  if (damage > 0.f) {
+    s->hurtTime = gameLevel.time;
   }
 
   G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);

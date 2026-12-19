@@ -82,6 +82,9 @@ const GameAiRoster *G_Ai_RosterAt(uint32_t index) {
   return NULL;
 }
 
+void G_ReportHurt(GameClient *cl, GameAircraftState *s) {
+}
+
 int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
   return 0;
 }

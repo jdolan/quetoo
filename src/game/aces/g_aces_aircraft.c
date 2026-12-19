@@ -275,6 +275,7 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   G_FireFlarePistol(cl, s, cmd);
   G_DropBomb(cl, s);
+  G_ReportHurt(cl, s);
 
   // what was flown, not what was commanded: the auto-level and the pilot's wounds changed it
   const PMoveControls flown = Pm_FlownControls();
