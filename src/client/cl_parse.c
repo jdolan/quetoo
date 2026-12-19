@@ -251,16 +251,19 @@ int32_t Cl_ParseConfigString(void) {
 }
 
 /**
- * @brief Parses the demo duration sent once when connecting to a demo relay. Arrives just ahead
- * of, in the same packet as, the relayed SV_CMD_SERVER_DATA - stored on cls.demo rather than cl
- * so Cl_ClearState's memset of cl (triggered by that very next command) doesn't wipe it back out.
+ * @brief Parses the demo's start time and duration sent once when connecting to a demo relay.
+ * Arrives just ahead of, in the same packet as, the relayed SV_CMD_SERVER_DATA - stored on
+ * cls.demo rather than cl so Cl_ClearState's memset of cl (triggered by that very next command)
+ * doesn't wipe it back out.
  */
 static void Cl_ParseDemoInfo(void) {
 
+  cls.demo.startTime = Net_ReadLong(&netMessage);
   cls.demo.duration = Net_ReadLong(&netMessage);
   cls.demo.paused = Net_ReadByte(&netMessage);
 
-  Com_Debug(DEBUG_CLIENT, "Demo duration %d ms, paused %d\n", cls.demo.duration, cls.demo.paused);
+  Com_Debug(DEBUG_CLIENT, "Demo start %d ms, duration %d ms, paused %d\n",
+            cls.demo.startTime, cls.demo.duration, cls.demo.paused);
 }
 
 /**

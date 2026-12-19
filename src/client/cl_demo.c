@@ -59,9 +59,10 @@ static void Cl_AddDemoKeyframe(int32_t frameNum, int32_t offset) {
 
 /**
  * @brief Writes the fixed-size header, `server_data`, `configStrings`, and baselines. Called
- * once, lazily, from the first `Cl_WriteDemoMessage` call after `record`: baselines are already
- * fully populated by then, since reaching `CL_ACTIVE` (a precondition for `record`) requires
- * having received them at connect time.
+ * once, lazily, from the `Cl_WriteDemoMessage` call that records the first frame after `record`,
+ * whose number `startFrameNum` then holds: baselines are already fully populated by then, since
+ * reaching `CL_ACTIVE` (a precondition for `record`) requires having received them at connect
+ * time.
  */
 static void Cl_WriteDemoHeader(void) {
   static EntityState nullState;
@@ -78,6 +79,7 @@ static void Cl_WriteDemoHeader(void) {
   header->title[0] = '\0';
   header->favorite = 0;
   header->duration = 0;
+  header->startTime = LittleLong(cls.demo.startFrameNum * QUETOO_TICK_MILLIS);
   header->numKeyframes = 0;
   header->ofsKeyframes = 0;
   header->protocolMajor = LittleLong(PROTOCOL_MAJOR);
@@ -155,22 +157,18 @@ void Cl_WriteDemoMessage(void) {
     return;
   }
 
-  if (Fs_Tell(cls.demo.file) == 0) {
-    Cl_WriteDemoHeader();
-    cls.demo.lastFrameNum = -1;
-  }
-
   if (!cl.frame.valid || cl.frame.frameNum == cls.demo.lastFrameNum) {
     return; // this packet carried no new frame to record
   }
 
   if (cls.demo.startFrameNum < 0) {
     cls.demo.startFrameNum = cl.frame.frameNum;
+    Cl_WriteDemoHeader();
   }
 
-  // every frameNum persisted to the file is relative to startFrameNum, so the file's own
-  // numbering always starts at 0 - duration and Sv_SeekDemo's millis-to-frameNum conversion
-  // both assume this
+  // the chunk prefix and the keyframe index count from startFrameNum, so the recording's own
+  // numbering always starts at 0: duration and Sv_SeekDemo's millis-to-frameNum conversion both
+  // assume this. The frame message itself keeps the level's frame number, below
   const int32_t frameNum = cl.frame.frameNum - cls.demo.startFrameNum;
 
   cls.demo.lastFrameNum = cl.frame.frameNum;
@@ -186,8 +184,10 @@ void Cl_WriteDemoMessage(void) {
   byte buffer[MAX_MSG_PAYLOAD];
   Mem_InitBuffer(&msg, buffer, sizeof(buffer));
 
+  // the level's own frame number, as the server sent it, so that playback's clock is the level's:
+  // the module reads the time of day, the clouds and the wind from it, as it did live
   Net_WriteByte(&msg, SV_CMD_FRAME);
-  Net_WriteLong(&msg, frameNum);
+  Net_WriteLong(&msg, cl.frame.frameNum);
 
   // -1: every recorded frame is an "uncompressed" frame, matching the server's own convention, so
   // entities always decode from baseline rather than chaining to another recorded frame. This no

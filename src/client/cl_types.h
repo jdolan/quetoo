@@ -1003,12 +1003,11 @@ typedef struct {
 
   /**
    * @brief The (absolute, server-since-map-load) frame number of the first frame written this
-   * recording, or `-1` before it's known. Every frameNum persisted to the file - the per-message
-   * prefix, the synthesized SV_CMD_FRAME's own field, and the keyframe index - is written
-   * relative to this, so the file's numbering always starts at 0 regardless of when in the map's
-   * lifetime `record` was issued. Without this, duration and Sv_SeekDemo's millis-to-frameNum
-   * conversion would be measured against the wrong origin whenever recording didn't start at
-   * frame 0 (i.e. always, in practice).
+   * recording, or `-1` before it's known. The per-message prefix and the keyframe index are
+   * written relative to this, so the recording's own numbering always starts at 0 regardless of
+   * when in the map's lifetime `record` was issued: duration and Sv_SeekDemo's millis-to-frameNum
+   * conversion are measured from it. The synthesized SV_CMD_FRAME's own field keeps the absolute
+   * number, so that playback runs on the level's clock, and the header's `startTime` is this.
    */
   int32_t startFrameNum;
 
@@ -1060,6 +1059,15 @@ typedef struct {
    * @brief The allocated capacity of `keyframes`.
    */
   size_t maxKeyframes;
+
+  /**
+   * @brief The level's time at the first frame of the demo currently being played back, in
+   * milliseconds. Received with `duration`, and on `cls` for the same reason. A recorded frame
+   * carries the level's time, so subtracting this gives the position within the demo, which is
+   * what `duration` and `demoSeek` measure.
+   * @remarks Last, so that the client game, which reads this struct, finds the rest where it was.
+   */
+  int32_t startTime;
 } ClientDemo;
 
 /**

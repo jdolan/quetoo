@@ -38,6 +38,7 @@ TESTS = \
 	check_cmd \
 	check_color \
 	check_cvar \
+	check_demo \
 	check_entity \
 	check_entity_brushes \
 	check_filesystem \
@@ -154,6 +155,19 @@ check_cvar_CFLAGS = \
 	$(TESTS_CFLAGS)
 check_cvar_LDADD = \
 	$(TESTS_LIBS)
+
+check_demo_SOURCES = \
+	check_demo.c \
+	$(top_srcdir)/src/client/cl_demo.c \
+	$(top_srcdir)/src/server/sv_demo.c
+check_demo_CFLAGS = \
+	-I$(top_srcdir)/src \
+	@OPENAL_CFLAGS@ \
+	@SNDFILE_CFLAGS@ \
+	$(TESTS_CFLAGS)
+check_demo_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/net/libnet.la
 
 check_entity_SOURCES = \
 	check_entity.c

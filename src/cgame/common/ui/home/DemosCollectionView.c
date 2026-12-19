@@ -92,8 +92,15 @@ static void enumerateDemos(const char *path, void *data) {
   DemoHeader header;
 
   if (cgi.ReadFile(file, &header, sizeof(header), 1) != 1 ||
-      memcmp(header.magic, DEMO_MAGIC, sizeof(header.magic)) ||
-      LittleLong(header.version) != DEMO_VERSION) {
+      memcmp(header.magic, DEMO_MAGIC, sizeof(header.magic))) {
+    cgi.CloseFile(file);
+    return;
+  }
+
+  header.version = LittleLong(header.version);
+
+  if (header.version != DEMO_VERSION) {
+    Cg_Debug("Skipping %s: demo format %d, this is %d\n", path, header.version, DEMO_VERSION);
     cgi.CloseFile(file);
     return;
   }

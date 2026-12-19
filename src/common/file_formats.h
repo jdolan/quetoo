@@ -36,7 +36,7 @@
  */
 typedef struct {
   /**
-   * @brief The frame number this entry was recorded at.
+   * @brief The frame number this entry was recorded at, counted from the first recorded frame.
    */
   int32_t frameNum;
 
@@ -53,8 +53,9 @@ typedef struct {
 
 /**
  * @brief Format version for demo files; rejects demos recorded by an incompatible version.
+ * @details 4 numbers each recorded frame message by the level's own frame, and adds `startTime`.
  */
-#define DEMO_VERSION 3
+#define DEMO_VERSION 4
 
 /**
  * @brief The fixed-size header written at offset 0 of every recorded demo file.
@@ -97,6 +98,15 @@ typedef struct {
    * @brief The duration of the demo in milliseconds. Written when recording stops.
    */
   int32_t duration;
+
+  /**
+   * @brief The level's time at the first recorded frame, in milliseconds.
+   * @details Each recorded `SV_CMD_FRAME` carries the level's own frame number, so that playback
+   * runs on the clock the level ran on, which the sun, the clouds and the wind are read from. The
+   * chunk prefixes, the keyframe index and `duration` count from the first recorded frame, so
+   * that seeking is in the recording's own time. This is the difference between the two.
+   */
+  int32_t startTime;
 
   /**
    * @brief The number of entries in the keyframe table. Written when recording stops.

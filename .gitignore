@@ -58,6 +58,7 @@ src/tests/check_cm_test
 src/tests/check_cmd
 src/tests/check_color
 src/tests/check_cvar
+src/tests/check_demo
 src/tests/check_entity_brushes
 src/tests/check_filesystem
 src/tests/check_http

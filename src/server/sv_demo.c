@@ -89,10 +89,20 @@ void Sv_LoadDemo(void) {
   }
 
   if (Fs_Read(sv.demoFile, &sv.demoHeader, sizeof(sv.demoHeader), 1) != 1 ||
-      memcmp(sv.demoHeader.magic, DEMO_MAGIC, sizeof(sv.demoHeader.magic)) ||
-      LittleLong(sv.demoHeader.version) != DEMO_VERSION) {
+      memcmp(sv.demoHeader.magic, DEMO_MAGIC, sizeof(sv.demoHeader.magic))) {
 
     Com_Warn("%s is not a valid demo file\n", sv.name);
+    Fs_Close(sv.demoFile);
+    sv.demoFile = NULL;
+    return;
+  }
+
+  // an older format reads as this one's fields at other offsets, or frames on another clock, so
+  // it plays wrong if it plays at all
+  sv.demoHeader.version = LittleLong(sv.demoHeader.version);
+  if (sv.demoHeader.version != DEMO_VERSION) {
+    Com_Warn("%s was recorded in demo format %d; this version of " PRODUCT_SHORT_NAME
+             " plays format %d only\n", sv.name, sv.demoHeader.version, DEMO_VERSION);
     Fs_Close(sv.demoFile);
     sv.demoFile = NULL;
     return;
@@ -113,6 +123,7 @@ void Sv_LoadDemo(void) {
   }
 
   sv.demoHeader.duration = LittleLong(sv.demoHeader.duration);
+  sv.demoHeader.startTime = LittleLong(sv.demoHeader.startTime);
   sv.demoHeader.numKeyframes = LittleLong(sv.demoHeader.numKeyframes);
   sv.demoHeader.ofsKeyframes = LittleLong(sv.demoHeader.ofsKeyframes);
 
@@ -200,10 +211,11 @@ void Sv_FreeDemo(void) {
 }
 
 /**
- * @brief Publishes demo duration and pause state to every connected client. Pause is server
- * authoritative: the client mirrors it to gate the transport controls, the mouse grab and UI
- * event routing, and would otherwise have no way to learn about a pause it did not ask for,
- * such as reaching the end of the recording.
+ * @brief Publishes demo start time, duration and pause state to every connected client. Pause is
+ * server authoritative: the client mirrors it to gate the transport controls, the mouse grab and
+ * UI event routing, and would otherwise have no way to learn about a pause it did not ask for,
+ * such as reaching the end of the recording. The start time is the level's time at the first
+ * recorded frame, which the client subtracts from a frame's time to place it within the demo.
  */
 void Sv_SendDemoInfo(void) {
 
@@ -224,6 +236,7 @@ void Sv_SendDemoInfo(void) {
     }
 
     Net_WriteByte(&cl->netChan.message, SV_CMD_DEMO_INFO);
+    Net_WriteLong(&cl->netChan.message, sv.demoHeader.startTime);
     Net_WriteLong(&cl->netChan.message, sv.demoHeader.duration);
     Net_WriteByte(&cl->netChan.message, sv.demoPaused);
   }

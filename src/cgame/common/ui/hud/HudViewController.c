@@ -563,8 +563,9 @@ static void updateWithFrame(HudViewController *self, const ClientFrame *frame) {
   $((View *) self->demoControls, setVisibility,
     demoControls ? ViewVisibilityVisible : ViewVisibilityHidden);
 
+  // a recorded frame carries the level's time, and the scrubber counts from the demo's start
   if (demoControls) {
-    $(self->demoControls, update, frame->time, cgi.demo->duration);
+    $(self->demoControls, update, (int32_t) frame->time - cgi.demo->startTime, cgi.demo->duration);
   }
 
   // the camera announcement shows itself only while spectating or watching a demo, and only

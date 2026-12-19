@@ -638,7 +638,7 @@ typedef enum {
   SV_CMD_PRINT, // [byte] id [string] null terminated string
   SV_CMD_RECONNECT,
   SV_CMD_SERVER_DATA, // [long] protocol ...
-  SV_CMD_DEMO_INFO, // [long] duration in ms, [byte] paused; from a demo relay, on every change
+  SV_CMD_DEMO_INFO, // [long] start [long] duration, in ms [byte] paused; from a demo relay
   SV_CMD_CHAT, // [byte] speaker [byte] flags [string] message; flags are the game's
   SV_CMD_VOICE, // [byte] speaker [byte] seq [byte] flags [pos] origin [byte] len [data]
   SV_CMD_PAUSE, // [byte] paused; from a practice server, on every change
