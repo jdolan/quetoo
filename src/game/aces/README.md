@@ -384,6 +384,12 @@ every other enemy who harmed it. A balloon scores the same way, by its own `poin
 enemy's guns kill, with no enemy pilot's hand in it, scores nothing and loses nothing. A piece is solid:
 an aircraft that strikes it crashes.
 
+A pilot whom any gun on the ground kills is told of by the gun, by what it is for, and whose, or by its
+`name`: "Udet flew into a barrage from an Entente field gun", or "was shelled on the ground by the
+Chuignes battery"; "Bishop was brought down by Archie, a Central Powers anti-aircraft gun"; "was cut
+down by a machine gun"; or by "their own team's" gun. One that an enemy pilot shot up first is that
+pilot's kill, as ever, and "was finished by" the gun.
+
 The client game draws each piece, darkened when it is wrecked; the flash at its muzzle, its smoke and the
 dust its blast raises; its shells, each whistling as it flies, heard within 450 m, its pitch shifted by
 its approach and its retreat; and the burst, a fountain of earth and a crater, or a column of spray. A

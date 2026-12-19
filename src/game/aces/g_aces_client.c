@@ -195,6 +195,55 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 /**
  * @see g_aces.h
  */
+void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
+
+  // the gun on the ground whose fire dealt the blow, whoever is credited with the death
+  const GameArtillery *a = G_Artillery(gameAircraft[cl->ps.client].blow);
+  if (!a) {
+    gamePrevious.FormatObituary(cl, attacker, mod, obituary, size);
+    return;
+  }
+
+  char gun[MAX_QPATH * 2];
+  G_Artillery_Title(a, cl, gun, sizeof(gun));
+
+  const char *name = cl->persistent.netName;
+  const bool ground = cl->ps.pmState.flags & PMF_ON_GROUND;
+
+  // an enemy pilot who shot them up first is credited, and the gun finished them
+  if (attacker && attacker->client && attacker->client != cl) {
+    const char *shooter = attacker->client->persistent.netName;
+
+    switch (a->piece->role) {
+      case ARTILLERY_FLAK:
+        Str_Format(obituary, size, "%s, shot up by %s, was finished by Archie, %s :explosive:", name, shooter, gun);
+        break;
+      case ARTILLERY_MACHINE_GUN:
+        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s :machinegun:", name, shooter, gun);
+        break;
+      default:
+        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s :explosive:", name, shooter, gun);
+        break;
+    }
+    return;
+  }
+
+  switch (a->piece->role) {
+    case ARTILLERY_FLAK:
+      Str_Format(obituary, size, "%s was brought down by Archie, %s :explosive:", name, gun);
+      break;
+    case ARTILLERY_MACHINE_GUN:
+      Str_Format(obituary, size, ground ? "%s was cut down on the ground by %s :machinegun:" : "%s was cut down by %s :machinegun:", name, gun);
+      break;
+    default:
+      Str_Format(obituary, size, ground ? "%s was shelled on the ground by %s :explosive:" : "%s flew into a barrage from %s :explosive:", name, gun);
+      break;
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_ClientWillDisconnect_Aces(GameClient *cl) {
 
   gamePrevious.ClientWillDisconnect(cl);

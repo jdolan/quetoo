@@ -732,6 +732,9 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
+  // the blow, which, if it kills the pilot, their obituary tells of
+  gameAircraft[cl->ps.client].blow = dmg->attacker;
+
   dmg->knockback = 0;
 
   const bool god = (dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD);

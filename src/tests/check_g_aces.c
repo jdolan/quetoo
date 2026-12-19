@@ -1906,6 +1906,84 @@ START_TEST(bomb_impact)
 END_TEST
 
 /**
+ * @brief The common game's obituary, which aces defers to for every death that no gun on the ground dealt.
+ */
+static void Test_FormatObituary(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
+  Str_Copy(obituary, "common", size);
+}
+
+/**
+ * @brief A pilot whom a gun on the ground killed is told of by the gun, by what it is for, and whose, or by
+ * its name: one that flew into a field piece's barrage, or that it shelled on the ground; one that flak,
+ * "Archie", brought down; one that a machine gun cut down; one whom their own team's guns killed; and one
+ * that an enemy pilot had shot up, who is credited with the death, as finished by the gun. A death whose
+ * blow was no gun's is the common game's.
+ */
+START_TEST(artillery_obituary)
+  {
+    gamePrevious.FormatObituary = Test_FormatObituary;
+    gameLevel.teams = true;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+    Str_Copy(entente->name, "Entente", sizeof(entente->name));
+    Str_Copy(central->name, "Central Powers", sizeof(central->name));
+
+    GameClient *udet = Test_Client(0, NULL, NULL), *bishop = Test_Client(1, NULL, NULL);
+    Str_Copy(udet->persistent.netName, "Udet", sizeof(udet->persistent.netName));
+    Str_Copy(bishop->persistent.netName, "Bishop", sizeof(bishop->persistent.netName));
+    udet->persistent.team = central;
+    bishop->persistent.team = entente;
+
+    char obituary[MAX_PRINT_MSG];
+
+    gameAircraft[0].blow = &entities[1];
+    G_FormatObituary_Aces(udet, &entities[1], MOD_MACHINEGUN, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "common");
+
+    // the Entente's field gun
+    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_artillery_team1\" }", G_func_artillery, entente);
+    gameAircraft[0].blow = gameAircraft[1].blow = &pieceEntity;
+
+    G_FormatObituary_Aces(udet, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Udet flew into a barrage from an Entente field gun :explosive:");
+
+    udet->ps.pmState.flags |= PMF_ON_GROUND;
+    G_FormatObituary_Aces(udet, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Udet was shelled on the ground by an Entente field gun :explosive:");
+    udet->ps.pmState.flags &= ~PMF_ON_GROUND;
+
+    G_FormatObituary_Aces(udet, &entities[1], MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Udet, shot up by Bishop, was finished by an Entente field gun :explosive:");
+
+    Str_Copy(a->name, "Chuignes battery", sizeof(a->name));
+    G_FormatObituary_Aces(udet, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Udet flew into a barrage from the Chuignes battery :explosive:");
+
+    G_FormatObituary_Aces(bishop, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop flew into a barrage from their own team's Chuignes battery :explosive:");
+
+    // the Central Powers' anti-aircraft gun
+    Test_SpawnGun("{ \"classname\" \"func_aaa_team2\" }", G_func_aaa, central);
+
+    G_FormatObituary_Aces(bishop, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop was brought down by Archie, a Central Powers anti-aircraft gun :explosive:");
+
+    G_FormatObituary_Aces(bishop, &entities[0], MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop, shot up by Udet, was finished by Archie, a Central Powers anti-aircraft gun :explosive:");
+
+    // a machine gun of no team's
+    Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest\" }", G_func_machine_gun_nest, NULL);
+
+    G_FormatObituary_Aces(bishop, &pieceEntity, MOD_MACHINEGUN, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop was cut down by a machine gun :machinegun:");
+
+    bishop->ps.pmState.flags |= PMF_ON_GROUND;
+    G_FormatObituary_Aces(bishop, &pieceEntity, MOD_MACHINEGUN, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop was cut down on the ground by a machine gun :machinegun:");
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -1952,6 +2030,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aaa_spares_its_own);
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);
   tcase_add_test(tcase, bomb_impact);
+  tcase_add_test(tcase, artillery_obituary);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

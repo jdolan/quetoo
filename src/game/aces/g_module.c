@@ -122,6 +122,9 @@ void G_Module_Init(void) {
     gamePrevious.ClientScoreKill = G_ClientScoreKill;
     G_ClientScoreKill = G_ClientScoreKill_Aces;
 
+    gamePrevious.FormatObituary = G_FormatObituary;
+    G_FormatObituary = G_FormatObituary_Aces;
+
     gamePrevious.ClientWillDisconnect = G_ClientWillDisconnect;
     G_ClientWillDisconnect = G_ClientWillDisconnect_Aces;
 

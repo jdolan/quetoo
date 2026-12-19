@@ -128,10 +128,10 @@ static void G_ClientScoreKill_Common(GameClient *cl, GameEntity *attacker, uint3
 GameClientScoreKillHook G_ClientScoreKill = G_ClientScoreKill_Common;
 
 /**
- * @brief Make a tasteless death announcement and record scores.
+ * @brief The tail of the `G_FormatObituary` chain: a tasteless death announcement, by the weapon of a
+ * frag, or by the means of a death by the client's own hand or the world's.
  */
-static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod) {
-  char buffer[MAX_PRINT_MSG];
+static void G_FormatObituary_Common(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
 
   const bool frag = attacker && attacker->client && attacker->client != cl;
 
@@ -314,11 +314,11 @@ static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod)
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wformat-nonliteral"
-    Str_Format(buffer, sizeof(buffer), msg, cl->persistent.netName, attacker->client->persistent.netName);
+    Str_Format(obituary, size, msg, cl->persistent.netName, attacker->client->persistent.netName);
 #pragma clang diagnostic pop
 
     if (friendlyFire) {
-      Str_Append(buffer, " (^1TEAMKILL^7)", sizeof(buffer));
+      Str_Append(obituary, " (^1TEAMKILL^7)", size);
     }
 
   } else { // killed by self or world
@@ -463,11 +463,24 @@ static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod)
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wformat-nonliteral"
-    Str_Format(buffer, sizeof(buffer), msg, cl->persistent.netName);
+    Str_Format(obituary, size, msg, cl->persistent.netName);
 #pragma clang diagnostic pop
   }
+}
+
+GameFormatObituaryHook G_FormatObituary = G_FormatObituary_Common;
+
+/**
+ * @brief Make a tasteless death announcement and record scores.
+ */
+static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod) {
+  char buffer[MAX_PRINT_MSG] = "";
+
+  G_FormatObituary(cl, attacker, mod, buffer, sizeof(buffer));
 
   gi.BroadcastPrint(PRINT_HIGH, "%s\n", buffer);
+
+  const bool frag = attacker && attacker->client && attacker->client != cl;
 
   if (frag) {
 

@@ -138,6 +138,12 @@ typedef struct {
   float harm[MAX_CLIENTS];
 
   /**
+   * @brief The entity whose damage it took last: if that kills its pilot, the blow that their obituary
+   * tells of, which for a gun on the ground is told of by the gun, whoever is credited with their death.
+   */
+  const GameEntity *blow;
+
+  /**
    * @brief The gunners at its aircraft's mounts.
    */
   GameGunner gunners[MAX_AIRCRAFT_MOUNTS];
@@ -266,6 +272,7 @@ typedef struct {
   GameInitEntityHook InitEntity;
   GameHandleClientCommandHook HandleClientCommand;
   GameClientScoreKillHook ClientScoreKill;
+  GameFormatObituaryHook FormatObituary;
   GameClientWillDisconnectHook ClientWillDisconnect;
   GameClientWillThinkHook ClientWillThink;
   GameFrameDidEndHook FrameDidEnd;
@@ -733,6 +740,13 @@ int32_t G_Artillery_Targets(const GameEntity *target, const GameEntity **targets
 const GameArtilleryTarget *G_Artillery_NextTarget(GameArtillery *a);
 
 /**
+ * @brief Writes what the artillery piece is, as an obituary names it, to the pilot it killed: by its
+ * name, "the Chuignes battery", or by what it is and whose, "an Entente field gun", or as "their own
+ * team's", if it is the pilot's own team's.
+ */
+void G_Artillery_Title(const GameArtillery *a, const GameClient *cl, char *title, size_t size);
+
+/**
  * @brief A hit on an artillery piece, which the damage that reaches it is spent on, as on a balloon: the
  * harm to be credited to whoever did it, and its destruction, when its health is gone. Its own team's
  * fire does it no harm, but as `g_friendlyFire` allows. A blast reaches it by `G_Artillery_Blast`, not
@@ -971,6 +985,14 @@ GameClient *G_ScoreDestruction(const float *harm, const GameTeam *team, int32_t 
  * teammate's kill, scores as ever.
  */
 void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod);
+
+/**
+ * @brief Tells of a pilot whom a gun on the ground killed by the gun, as `G_Artillery_Title` names it,
+ * and by what it is for: a field piece's shell that they flew into, or that found them on the ground; an
+ * anti-aircraft gun's flak, "Archie"; or a machine gun's bullets. One whom an enemy pilot had shot up
+ * first, who is credited with the death, the gun finished. Every other death is the common game's.
+ */
+void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size);
 
 /**
  * @brief A client who leaves took their harm with them: it credits no one who takes their place.

@@ -630,6 +630,19 @@ typedef GameEntity *(*GameClientKillerHook)(GameClient *cl, GameEntity *attacker
 extern GameClientKillerHook G_ClientKiller;
 
 /**
+ * @brief Writes the obituary of the client's death, which `attacker`, as `G_ClientKiller` credits it,
+ * is credited with, by `mod`, and which everyone is told: by default a frag's by its weapon, with a
+ * teamkill marked, and a death by the client's own hand or the world's by its means.
+ * @param obituary The buffer to format into, empty.
+ * @param size The size of that buffer.
+ * @details Chainable. A feature that has its own words for a death writes them, and defers to
+ * previous for the rest.
+ */
+typedef void (*GameFormatObituaryHook)(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size);
+
+extern GameFormatObituaryHook G_FormatObituary;
+
+/**
  * @brief Scores the client's death, which `attacker`, as `G_ClientKiller` credits it, is
  * credited with: by default a frag and a point to them, and their team, or from them for a
  * teammate; or from the client and their team for a suicide.

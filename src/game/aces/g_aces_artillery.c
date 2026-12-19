@@ -213,6 +213,31 @@ static const char *G_Artillery_Name(const GameArtillery *a) {
 }
 
 /**
+ * @return The article that the word takes: "an Entente field gun", "a Central Powers howitzer".
+ */
+static const char *G_Artillery_Article(const char *word) {
+  return *word && strchr("AEIOUaeiou", *word) ? "an" : "a";
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Artillery_Title(const GameArtillery *a, const GameClient *cl, char *title, size_t size) {
+
+  const char *what = G_Artillery_Name(a);
+
+  if (a->team && cl && cl->persistent.team == a->team) {
+    Str_Format(title, size, "their own team's %s", what);
+  } else if (*a->name) {
+    Str_Format(title, size, "the %s", what);
+  } else if (a->team) {
+    Str_Format(title, size, "%s %s %s", G_Artillery_Article(a->team->name), a->team->name, what);
+  } else {
+    Str_Format(title, size, "%s %s", G_Artillery_Article(what), what);
+  }
+}
+
+/**
  * @brief Publishes the piece in its `CS_ARTILLERY`, for the client game's chart and markers.
  */
 static void G_Artillery_Publish(const GameArtillery *a) {
