@@ -51,17 +51,12 @@ static struct {
 static bool installed;
 
 /**
- * @brief Offers the rotation's entry at `index`, if it is a map this server can actually serve. A
- * rotation may name maps that were never installed; `nextMap` does not check, but a vote would let
- * clients elect one.
- * @details Every entry is a candidate, even one that names a map another does, since a map list
- * names a map more than once to play it with each of its scenarios. What tells entries apart is the
- * label: the scenario's title, which the server reads from its file, or the map's name.
+ * @return The rotation's entry at `index`, or `NULL` where there is none, as for -1.
  */
-static void G_Intermission_Offer(const List *list, int32_t index) {
+static const Entity *G_Intermission_Entry(const List *list, int32_t index) {
 
-  if (module.numMaps == MAX_NEXT_MAPS) {
-    return;
+  if (index < 0) {
+    return NULL;
   }
 
   const ListNode *node = list->head;
@@ -69,20 +64,50 @@ static void G_Intermission_Offer(const List *list, int32_t index) {
     node = node->next;
   }
 
-  if (node == NULL) {
+  return node ? node->element : NULL;
+}
+
+/**
+ * @brief Offers the rotation's entry at `index`, if it is a map this server can actually serve. A
+ * rotation may name maps that were never installed; `nextMap` does not check, but a vote would let
+ * clients elect one.
+ * @details Every entry is a candidate, even one that names a map another does, since a map list
+ * names a map more than once to play it with each of its scenarios. What tells entries apart is the
+ * label: the scenario's title, which the server reads from its file, or the map's name.
+ */
+static void G_Intermission_Offer(const List *list, int32_t index, int32_t current) {
+
+  if (module.numMaps == MAX_NEXT_MAPS) {
     return;
   }
 
-  const Entity *entry = node->element;
+  const Entity *entry = G_Intermission_Entry(list, index);
+  if (entry == NULL) {
+    return;
+  }
 
   const char *name = gi.EntityValue(entry, "name")->string;
   if (!name || !*name) {
     return;
   }
 
-  // the same entry twice, as a shuffled draw may make it, is not a second thing to vote for
+  const char *scenario = gi.EntityValue(entry, "scenario")->string;
+
+  // what we are playing is not a thing to vote for, however often the rotation lists it: the map and
+  // scenario of the entry we came from, or, from outside the rotation, this map without a scenario
+  const Entity *playing = G_Intermission_Entry(list, current);
+  if (playing) {
+    if (!Str_Compare(name, gi.EntityValue(playing, "name")->string) &&
+        !Str_Compare(scenario, gi.EntityValue(playing, "scenario")->string)) {
+      return;
+    }
+  } else if (!*scenario && !Str_Compare(name, gameLevel.name)) {
+    return;
+  }
+
+  // nor is what is already offered, however often the rotation lists it: the same map and scenario
   for (int32_t i = 0; i < module.numMaps; i++) {
-    if (module.indices[i] == index) {
+    if (!Str_Compare(module.maps[i], name) && !Str_Compare(module.scenarios[i], scenario)) {
       return;
     }
   }
@@ -92,8 +117,6 @@ static void G_Intermission_Offer(const List *list, int32_t index) {
     G_Debug("Skipping %s, which is not installed\n", name);
     return;
   }
-
-  const char *scenario = gi.EntityValue(entry, "scenario")->string;
 
   char title[MAX_QPATH] = "";
   if (*scenario && !gi.ScenarioTitle(bsp, scenario, title, sizeof(title))) {
@@ -140,15 +163,13 @@ static void G_Intermission_SelectMaps(void) {
       // pass below tops up whatever the draws duplicated
       for (int32_t i = 0; i < length && module.numMaps < wanted; i++) {
         const int32_t index = (int32_t) RandomRangeu(0, (uint32_t) length);
-        if (index != current) {
-          G_Intermission_Offer(list, index);
-        }
+        G_Intermission_Offer(list, index, current);
       }
     }
 
     // in order from wherever we are, which is what the rotation would have played
     for (int32_t i = 1; i <= length && module.numMaps < wanted; i++) {
-      G_Intermission_Offer(list, (current + i) % length);
+      G_Intermission_Offer(list, (current + i) % length, current);
     }
 
     for (const ListNode *node = list->head; node; node = node->next) {
