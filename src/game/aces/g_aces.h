@@ -200,6 +200,11 @@ typedef struct {
   uint32_t spawned, rescueUntil;
 
   /**
+   * @brief The objective the bot flies to defend, by its slot, plus one: 0 if it defends none.
+   */
+  int32_t defend;
+
+  /**
    * @brief Whether the bot has taken off since it last died.
    */
   bool flying;

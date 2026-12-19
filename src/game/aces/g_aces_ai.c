@@ -281,6 +281,39 @@ typedef struct {
    * @brief How near to an enemy another enemy is for the two to count as flying together, which makes either a harder target.
    */
   float clusterRange;
+
+  /**
+   * @brief How far from an objective a bot answers its alarm, and how near a threat to it must be to
+   * be chased: a bot farther off flies its own patrol, and a threat that has left the objective's
+   * neighbourhood is no longer its business.
+   */
+  float defendRange;
+
+  /**
+   * @brief How many aircraft answer an alarm, at the most: a base, and more for each threat beyond
+   * the first, and the most however many; and how many more answer for an objective that is lost.
+   */
+  int32_t defendBase, defendPerThreat, defendMax, defendLost;
+
+  /**
+   * @brief How near a bot's own target must be, in a fight it can not leave, for it to hold it
+   * rather than answer an alarm.
+   */
+  float lockedRange;
+
+  /**
+   * @brief How near an enemy comes to an objective, and how far above it at the most, for it to be
+   * attacking it: a balloon and an aerodrome each have their own. An enemy that holds its heading on
+   * the objective, and is below its ceiling, is attacking it within the approach range.
+   */
+  float balloonClose, balloonCeiling, aerodromeClose, aerodromeCeiling, approachRange, approachCone;
+
+  /**
+   * @brief How long, in milliseconds, an enemy that has done an objective harm is a threat to it; how
+   * long an alarm lasts after its last threat; and how long one lasts, at the least, for a balloon
+   * lost.
+   */
+  int32_t hurtMillis, alarmMillis, lostMillis;
 } GameAiDoctrine;
 
 static const GameAiDoctrine doctrine = {
@@ -340,6 +373,21 @@ static const GameAiDoctrine doctrine = {
   .edgeMargin = 600.f,
   .breakOffRange = 60.f,
   .clusterRange = 700.f,
+  .defendRange = 4000.f,
+  .defendBase = 2,
+  .defendPerThreat = 2,
+  .defendMax = 6,
+  .defendLost = 1,
+  .lockedRange = 450.f,
+  .balloonClose = 700.f,
+  .balloonCeiling = 300.f,
+  .aerodromeClose = 800.f,
+  .aerodromeCeiling = 400.f,
+  .approachRange = 1500.f,
+  .approachCone = 40.f,
+  .hurtMillis = 10000,
+  .alarmMillis = 20000,
+  .lostMillis = 30000,
 };
 
 /**
@@ -889,6 +937,338 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
 }
 
 /**
+ * @brief Something a team holds, that its enemy attacks: a balloon, or an aerodrome. One notion serves
+ * both, and any other that the game comes to have: where it is, what threatens it, and the alarm that
+ * raises its team's pilots.
+ */
+typedef struct {
+
+  /**
+   * @brief Whether the slot holds an objective of a team in this level.
+   */
+  bool valid;
+
+  /**
+   * @brief The team that holds it.
+   */
+  const GameTeam *team;
+
+  /**
+   * @brief The space it takes, which is a point for a balloon, and its field for an aerodrome.
+   */
+  Box3 bounds;
+
+  /**
+   * @brief How near its bounds an enemy aircraft attacks it, and how high above them at the most.
+   */
+  float close, ceiling;
+
+  /**
+   * @brief Whether it is lost, and when it was, for a balloon that burns: its loss is avenged by the
+   * alarm, whatever is near it, and the pilot who did it, if an enemy, is a threat while it lasts.
+   */
+  bool lost, wasFlying, sounding;
+  uint32_t lostAt;
+  int32_t culprit;
+
+  /**
+   * @brief The harm each client has done it when last looked at, and when each last did it more.
+   */
+  float harm[MAX_CLIENTS];
+  uint32_t hurtAt[MAX_CLIENTS];
+
+  /**
+   * @brief The alarm: until when it sounds, the enemy that the defenders go after, how many enemy
+   * aircraft threaten the objective, and how many of its team's aircraft answer.
+   */
+  uint32_t until;
+  const GameClient *threat;
+  int32_t threats, cap;
+
+  /**
+   * @brief Which clients are threats to it now, so that one that a defender has already engaged is
+   * not mistaken for another fight that it can not leave.
+   */
+  bool threatening[MAX_CLIENTS];
+} GameObjective;
+
+static GameObjective objectives[G_MAX_BALLOONS + MAX_AERODROMES];
+
+/**
+ * @return The nearest point of the objective's bounds to the point.
+ */
+static Vec3 G_Ai_ObjectivePoint(const GameObjective *o, const Vec3 point) {
+  return Box3_ClampPoint(o->bounds, point);
+}
+
+/**
+ * @return True if the enemy aircraft is attacking the objective, as the doctrine takes it: near it,
+ * or approaching it within the approach range, its nose on it, and in either case below the ceiling
+ * above it, so that an aircraft that cruises over it, high, is not.
+ */
+static bool G_Ai_Attacking(const GameObjective *o, const GameClient *enemy) {
+
+  const Vec3 origin = enemy->entity->s.origin;
+  const Vec3 point = G_Ai_ObjectivePoint(o, origin);
+
+  if (origin.z - o->bounds.maxs.z > o->ceiling) {
+    return false;
+  }
+
+  const Vec3 offset = Vec3_Subtract(point, origin);
+  const float distance = Vec3_Length(offset);
+
+  if (distance < o->close) {
+    return true;
+  }
+
+  const Vec3 velocity = enemy->ps.pmState.velocity;
+  return distance < doctrine.approachRange && Vec3_Length(velocity) > 1.f &&
+    Vec3_Dot(Vec3_Normalize(velocity), Vec3_Normalize(offset)) > cosf(Radians(doctrine.approachCone));
+}
+
+/**
+ * @brief Looks at one objective: whether it is lost, who has harmed it, and who threatens it, and
+ * sounds or lets lapse its alarm.
+ */
+static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
+
+  const uint32_t now = gameLevel.time;
+
+  const GameBalloon *b = slot < G_MAX_BALLOONS ? &gameBalloons[slot] : NULL;
+
+  if (b) {
+    const bool flying = G_Balloon_IsFlying(b);
+
+    if (o->wasFlying && !flying && (b->state == G_BALLOON_BURNING || b->state == G_BALLOON_FALLING || b->state == G_BALLOON_WRECK)) {
+      o->lost = true;
+      o->lostAt = now;
+      o->culprit = Pm_BalloonCredit(b->harm, MAX_CLIENTS);
+    } else if (flying) {
+      o->lost = false;
+    }
+    o->wasFlying = flying;
+
+    for (int32_t i = 0; i < MAX_CLIENTS; i++) {
+      if (b->harm[i] > o->harm[i]) {
+        o->hurtAt[i] = now;
+      }
+      o->harm[i] = b->harm[i];
+    }
+
+    const Vec3 at = flying ? b->ent->s.origin : b->rest;
+    o->bounds = MakeBox3(Vec3_Subtract(at, Vec3_One()), Vec3_Add(at, Vec3_One()));
+  }
+
+  const bool lost = o->lost && now - o->lostAt < (uint32_t) doctrine.lostMillis;
+
+  o->threat = NULL;
+  o->threats = 0;
+  memset(o->threatening, 0, sizeof(o->threatening));
+
+  float nearest = FLT_MAX;
+  bool harmful = false;
+
+  G_ForEachClient(enemy, {
+    if (!G_Ai_IsAirborne(enemy) || (enemy->persistent.team && enemy->persistent.team == o->team)) {
+      continue;
+    }
+
+    const int32_t c = enemy->ps.client;
+
+    // a threat only while it stays near the objective: it is not chased off across the lines
+    const float distance = Vec3_Distance(enemy->entity->s.origin, G_Ai_ObjectivePoint(o, enemy->entity->s.origin));
+    if (distance > doctrine.defendRange) {
+      continue;
+    }
+
+    // the one that has harmed it lately, or that burned it, or else the one that attacks it
+    const bool harm = (o->hurtAt[c] && now - o->hurtAt[c] < (uint32_t) doctrine.hurtMillis) || (lost && o->culprit == c);
+    if (!harm && !G_Ai_Attacking(o, enemy)) {
+      continue;
+    }
+
+    o->threats++;
+    o->threatening[c] = true;
+
+    if ((harm && !harmful) || (harm == harmful && distance < nearest)) {
+      o->threat = enemy;
+      nearest = distance;
+      harmful = harm;
+    }
+  });
+
+  if (o->threats) {
+    o->until = now + doctrine.alarmMillis;
+  }
+  if (lost) {
+    o->until = Maxi(o->until, o->lostAt + doctrine.lostMillis);
+  }
+
+  o->cap = Mini(doctrine.defendMax, doctrine.defendBase + doctrine.defendPerThreat * Maxi(o->threats - 1, 0) + (lost ? doctrine.defendLost : 0));
+
+  const bool is = o->until > now;
+  if (is != o->sounding) {
+    o->sounding = is;
+    G_Ai_Profile_Event(-1, "ALARM", "event=%s objective=%d kind=%s team=%d lost=%d threats=%d cap=%d threat=%d", is ? "raise" : "clear",
+                       slot, b ? "balloon" : "aerodrome", o->team ? (int32_t) o->team->id : -1, lost, o->threats, o->cap,
+                       o->threat ? o->threat->ps.client : -1);
+  }
+}
+
+/**
+ * @brief Looks at the level's objectives, once a frame: the balloons that teams fly, and the aerodromes
+ * that they fly from. A level without them has none, and this does nothing.
+ */
+static void G_Ai_UpdateObjectives(void) {
+
+  static uint32_t time = UINT32_MAX;
+  static char level[MAX_QPATH];
+
+  if (time == gameLevel.time) {
+    return;
+  }
+
+  if (gameLevel.time < time || Str_Compare(level, gameLevel.name)) {
+    memset(objectives, 0, sizeof(objectives));
+    Str_Copy(level, gameLevel.name, sizeof(level));
+  }
+  time = gameLevel.time;
+
+  for (int32_t i = 0; i < G_MAX_BALLOONS + MAX_AERODROMES; i++) {
+    GameObjective *o = &objectives[i];
+
+    if (i < G_MAX_BALLOONS) {
+      const GameBalloon *b = &gameBalloons[i];
+      o->valid = b->ent && b->ent->inUse && b->ent->Think == G_Balloon_Think && b->team;
+      if (o->valid) {
+        o->team = b->team;
+        o->close = doctrine.balloonClose;
+        o->ceiling = doctrine.balloonCeiling;
+      }
+    } else {
+      const int32_t j = i - G_MAX_BALLOONS;
+      const GameAerodrome *a = j < gameNumAerodromes ? &gameAerodromes[j] : NULL;
+
+      // one aloft bounds nothing, and one of no team's is no team's to defend
+      o->valid = a && a->team && !a->air && a->entity->inUse;
+      if (o->valid) {
+        o->team = a->team;
+        o->bounds = a->entity->absBounds;
+        o->close = doctrine.aerodromeClose;
+        o->ceiling = doctrine.aerodromeCeiling;
+      }
+    }
+
+    if (o->valid) {
+      G_Ai_UpdateObjective(o, i);
+    }
+  }
+}
+
+/**
+ * @return True if the bot is in a fight that it can not leave: it clears an enemy off a teammate's
+ * tail, or its target, which is not one that threatens the objective, is within the locked range.
+ */
+static bool G_Ai_Locked(const GameClient *cl, const GameAiPilot *p, const GameObjective *o) {
+
+  if (p->rescueUntil > gameLevel.time) {
+    return true;
+  }
+
+  const GameEntity *target = p->target;
+  if (!target || !target->client || !G_IsFlying(target->client) || o->threatening[target->client->ps.client]) {
+    return false;
+  }
+
+  return Vec3_Distance(cl->entity->s.origin, target->s.origin) < doctrine.lockedRange;
+}
+
+/**
+ * @brief Whether the bot answers an alarm, and which: the nearest objective of its team that an enemy
+ * threatens, or that is lost and not yet avenged, within the defend range. Of the team's pilots who
+ * could answer, only the nearest, as many as the alarm's cap allows, do, each flight counting as all of
+ * its aircraft, so that the sky is not emptied of escorts for one enemy, and a bot that is already
+ * answering holds its place. A bot in a fight it can not leave does not answer, and a wingman follows
+ * its leader.
+ * @param p The bot's pilot, whose `defend` is set to the objective it answers, or cleared.
+ * @return The enemy to go after, or NULL: with none, it flies to the objective, and guards it.
+ */
+static const GameEntity *G_Ai_Defend(const GameClient *cl, GameAiPilot *p) {
+
+  G_Ai_UpdateObjectives();
+
+  const int32_t previous = p->defend;
+  p->defend = 0;
+
+  const GameObjective *best = NULL;
+  int32_t slot = -1;
+  float nearest = FLT_MAX;
+
+  if (!p->leader && cl->persistent.team) {
+
+    const Vec3 origin = cl->entity->s.origin;
+
+    for (int32_t i = 0; i < G_MAX_BALLOONS + MAX_AERODROMES; i++) {
+      const GameObjective *o = &objectives[i];
+
+      if (!o->valid || o->team != cl->persistent.team || o->until <= gameLevel.time) {
+        continue;
+      }
+
+      const float mine = Vec3_Distance(origin, G_Ai_ObjectivePoint(o, origin));
+      if (mine > doctrine.defendRange || mine >= nearest || G_Ai_Locked(cl, p, o)) {
+        continue;
+      }
+
+      // those nearer to it answer first, a bot that already does as if it were nearer still, and their
+      // flights count in full: the bot answers if the cap is not met before it
+      const float key = mine * (previous == i + 1 ? .5f : 1.f);
+      int32_t before = 0;
+
+      G_ForEachClient(other, {
+        if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+          continue;
+        }
+
+        const GameAiPilot *q = &gamePilots[other->ps.client];
+        if (q->leader) {
+          continue;
+        }
+
+        const float theirs = Vec3_Distance(other->entity->s.origin, G_Ai_ObjectivePoint(o, other->entity->s.origin));
+        if (theirs > doctrine.defendRange || G_Ai_Locked(other, q, o)) {
+          continue;
+        }
+
+        const float theirKey = theirs * (q->defend == i + 1 ? .5f : 1.f);
+        if (theirKey < key || (theirKey == key && other->ps.client < cl->ps.client)) {
+          const GameClient *wingmen[G_AI_FLIGHT_SIZE];
+          before += 1 + G_Ai_Wingmen(other, wingmen);
+        }
+      });
+
+      if (before < o->cap) {
+        nearest = mine;
+        best = o;
+        slot = i;
+      }
+    }
+  }
+
+  if (best) {
+    p->defend = slot + 1;
+  }
+
+  if (p->defend != previous) {
+    G_Ai_Profile_Event(cl->ps.client, "DEFEND", "event=%s objective=%d distance=%d threat=%d", best ? "begin" : "end",
+                       best ? slot : previous - 1, best ? (int32_t) nearest : 0, best && best->threat ? best->threat->ps.client : -1);
+  }
+
+  return best && best->threat ? best->threat->entity : NULL;
+}
+
+/**
  * @return The enemy the bot attacks, or NULL. A teammate's pursuer comes first, and is cleared. A
  * wingman attacks what its leader does, or an enemy near it, as its nature bids, and a leader, or a bot
  * on its own, hunts what its flight is best to. A bot that has found no flight, and has company that it
@@ -904,6 +1284,13 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
 
   if (p->rescueUntil > gameLevel.time && p->target && p->target->client && G_IsFlying(p->target->client)) {
     return p->target;
+  }
+
+  // an alarm for its team's balloon or aerodrome breaks it off what it was at: it goes after the enemy
+  // that threatens it, or flies to it and guards it
+  const GameEntity *threat = G_Ai_Defend(cl, p);
+  if (p->defend) {
+    return threat;
   }
 
   if (p->leader) {
@@ -1120,6 +1507,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   // on the ground, it flies off alone: it joins a flight in the air
   if (cl->ps.pmState.flags & PMF_ON_GROUND) {
     p->leader = NULL;
+    p->defend = 0;
     p->target = G_Ai_SelectTarget(cl, p);
   } else {
     G_Ai_UpdateFlight(cl, p);
@@ -1296,7 +1684,13 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     straggler = Maxf(straggler, Vec3_Distance(origin, wingmen[i]->entity->s.origin));
   }
 
-  if (straggler > doctrine.regroup) {
+  if (p->defend) {
+
+    // it guards the objective it answers for, over it, and climbs to its cruise as it goes
+    const GameObjective *o = &objectives[p->defend - 1];
+    p->waypoint = Vec3_Scale(Vec3_Add(o->bounds.mins, o->bounds.maxs), .5f);
+    p->waypoint.z = 0.f;
+  } else if (straggler > doctrine.regroup) {
     p->waypoint = Vec3_Scale(gather, 1.f / count);
   } else if (Vec3_Equal(p->waypoint, Vec3_Zero()) || Vec2_Distance(Vec3_XY(origin), Vec3_XY(p->waypoint)) < doctrine.waypointReach) {
     const Vec3 reach = Vec3_Scale(Vec3_Subtract(inside.maxs, inside.mins), .5f * doctrine.waypointMargin);
@@ -1312,7 +1706,8 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     course = Pm_LimitTurn(track, Vec3_Normalize(course), count > 0 ? doctrine.leaderTurn : doctrine.patrolTurn);
   }
 
-  const float throttle = climbing ? (count > 0 ? doctrine.flightThrottle : doctrine.climbThrottle) : doctrine.cruiseThrottle;
+  // and flat out to an objective that it answers for
+  const float throttle = p->defend ? doctrine.climbThrottle : climbing ? (count > 0 ? doctrine.flightThrottle : doctrine.climbThrottle) : doctrine.cruiseThrottle;
 
   float climbSpeed, rate;
   G_Ai_FlightClimb(cl, origin.z, throttle, &climbSpeed, &rate);
@@ -1347,7 +1742,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
       p->throttle = Clampf(.7f + .06f * (cruiseSpeed - speed), .2f, 1.f);
       G_Ai_CruiseThrottle(cl, p, a, p->throttle, false);
     }
-  } else if (!climbing) {
+  } else if (!climbing && !p->defend) {
 
     // alone, with others to wait for, it loiters
     p->throttle = G_Ai_CruiseThrottle(cl, p, a, count == 0 && G_Ai_HasCompany(cl) ? .7f : doctrine.cruiseThrottle, true);
@@ -1388,6 +1783,7 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     p->target = NULL;
     p->formation = (PMoveFormation) { 0 };
     p->rescueUntil = 0;
+    p->defend = 0;
 
     if (gameLevel.frameNum & 1) {
       cmd->buttons = BUTTON_ATTACK;
