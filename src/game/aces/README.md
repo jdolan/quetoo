@@ -63,10 +63,10 @@ war from the summer of 1915 to the autumn of 1918.
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
-They defend their team's balloons and aerodromes: an enemy that shoots at a balloon, burns it, or
-comes within a kilometre of one, or flies low over a field, raises an alarm, and the nearest bots
-within 4 km break off and go after it, as many as the threat warrants and no more, more for a balloon
-lost, and for 30 seconds after. They look ahead a second and a half for a collision, with a friend or an
+They defend their team's balloons, aerodromes and artillery: an enemy that shoots at a balloon or a
+battery, burns or destroys it, or comes within a kilometre of a balloon, or flies low over a field or a
+battery, raises an alarm, and the nearest bots within 4 km break off and go after it, as many as the
+threat warrants and no more, more for a balloon or a battery lost, and for 30 seconds after. They look ahead a second and a half for a collision, with a friend or an
 enemy, and break away from one, each to its own right in a head-on pass, as they close for a shot.
 `sv_minClients` fills a match with them.
 

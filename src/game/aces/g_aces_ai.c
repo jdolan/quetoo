@@ -303,10 +303,11 @@ typedef struct {
 
   /**
    * @brief How near an enemy comes to an objective, and how far above it at the most, for it to be
-   * attacking it: a balloon and an aerodrome each have their own. An enemy that holds its heading on
-   * the objective, and is below its ceiling, is attacking it within the approach range.
+   * attacking it: a balloon, an aerodrome and an artillery piece each have their own. An enemy that holds
+   * its heading on the objective, and is below its ceiling, is attacking it within the approach range.
    */
-  float balloonClose, balloonCeiling, aerodromeClose, aerodromeCeiling, approachRange, approachCone;
+  float balloonClose, balloonCeiling, aerodromeClose, aerodromeCeiling, artilleryClose, artilleryCeiling;
+  float approachRange, approachCone;
 
   /**
    * @brief How long, in milliseconds, an enemy that has done an objective harm is a threat to it; how
@@ -404,6 +405,8 @@ static const GameAiDoctrine doctrine = {
   .balloonCeiling = 300.f,
   .aerodromeClose = 800.f,
   .aerodromeCeiling = 400.f,
+  .artilleryClose = 600.f,
+  .artilleryCeiling = 300.f,
   .approachRange = 1500.f,
   .approachCone = 40.f,
   .hurtMillis = 10000,
@@ -992,8 +995,9 @@ typedef struct {
   float close, ceiling;
 
   /**
-   * @brief Whether it is lost, and when it was, for a balloon that burns: its loss is avenged by the
-   * alarm, whatever is near it, and the pilot who did it, if an enemy, is a threat while it lasts.
+   * @brief Whether it is lost, and when it was, for a balloon that burns or an artillery piece that is
+   * destroyed: its loss is avenged by the alarm, whatever is near it, and the pilot who did it, if an
+   * enemy, is a threat while it lasts.
    */
   bool lost, wasFlying, sounding;
   uint32_t lostAt;
@@ -1020,7 +1024,7 @@ typedef struct {
   bool threatening[MAX_CLIENTS];
 } GameObjective;
 
-static GameObjective objectives[G_MAX_BALLOONS + MAX_AERODROMES];
+static GameObjective objectives[G_MAX_BALLOONS + MAX_AERODROMES + G_MAX_ARTILLERY];
 
 /**
  * @return The nearest point of the objective's bounds to the point.
@@ -1065,26 +1069,34 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
 
   const GameBalloon *b = slot < G_MAX_BALLOONS ? &gameBalloons[slot] : NULL;
 
-  if (b) {
-    const bool flying = G_Balloon_IsFlying(b);
+  const int32_t piece = slot - G_MAX_BALLOONS - MAX_AERODROMES;
+  const GameArtillery *a = piece >= 0 ? &gameArtillery[piece] : NULL;
 
-    if (o->wasFlying && !flying && (b->state == G_BALLOON_BURNING || b->state == G_BALLOON_FALLING || b->state == G_BALLOON_WRECK)) {
+  // a balloon, or an artillery piece, is lost as it burns, or is destroyed, and is harmed by its enemy
+  const float *harm = b ? b->harm : a ? a->harm : NULL;
+  if (harm) {
+    const bool flying = b ? G_Balloon_IsFlying(b) : G_Artillery_IsStanding(a);
+    const bool lost = b ? (b->state == G_BALLOON_BURNING || b->state == G_BALLOON_FALLING || b->state == G_BALLOON_WRECK) : !flying;
+
+    if (o->wasFlying && !flying && lost) {
       o->lost = true;
       o->lostAt = now;
-      o->culprit = Pm_BalloonCredit(b->harm, MAX_CLIENTS);
+      o->culprit = Pm_BalloonCredit(harm, MAX_CLIENTS);
     } else if (flying) {
       o->lost = false;
     }
     o->wasFlying = flying;
 
     for (int32_t i = 0; i < MAX_CLIENTS; i++) {
-      if (b->harm[i] > o->harm[i]) {
+      if (harm[i] > o->harm[i]) {
         o->hurtAt[i] = now;
       }
-      o->harm[i] = b->harm[i];
+      o->harm[i] = harm[i];
     }
+  }
 
-    const Vec3 at = flying ? b->ent->s.origin : b->rest;
+  if (b) {
+    const Vec3 at = G_Balloon_IsFlying(b) ? b->ent->s.origin : b->rest;
     o->bounds = MakeBox3(Vec3_Subtract(at, Vec3_One()), Vec3_Add(at, Vec3_One()));
   }
 
@@ -1139,7 +1151,7 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
   if (is != o->sounding) {
     o->sounding = is;
     G_Ai_Profile_Event(-1, "ALARM", "event=%s objective=%d kind=%s team=%d lost=%d threats=%d cap=%d threat=%d", is ? "raise" : "clear",
-                       slot, b ? "balloon" : "aerodrome", o->team ? (int32_t) o->team->id : -1, lost, o->threats, o->cap,
+                       slot, b ? "balloon" : a ? "artillery" : "aerodrome", o->team ? (int32_t) o->team->id : -1, lost, o->threats, o->cap,
                        o->threat ? o->threat->ps.client : -1);
   }
 }
@@ -1163,7 +1175,7 @@ static void G_Ai_UpdateObjectives(void) {
   }
   time = gameLevel.time;
 
-  for (int32_t i = 0; i < G_MAX_BALLOONS + MAX_AERODROMES; i++) {
+  for (int32_t i = 0; i < (int32_t) lengthof(objectives); i++) {
     GameObjective *o = &objectives[i];
 
     if (i < G_MAX_BALLOONS) {
@@ -1174,7 +1186,7 @@ static void G_Ai_UpdateObjectives(void) {
         o->close = doctrine.balloonClose;
         o->ceiling = doctrine.balloonCeiling;
       }
-    } else {
+    } else if (i < G_MAX_BALLOONS + MAX_AERODROMES) {
       const int32_t j = i - G_MAX_BALLOONS;
       const GameAerodrome *a = j < gameNumAerodromes ? &gameAerodromes[j] : NULL;
 
@@ -1185,6 +1197,19 @@ static void G_Ai_UpdateObjectives(void) {
         o->bounds = a->entity->absBounds;
         o->close = doctrine.aerodromeClose;
         o->ceiling = doctrine.aerodromeCeiling;
+      }
+    } else {
+      const int32_t j = i - G_MAX_BALLOONS - MAX_AERODROMES;
+      const GameArtillery *a = j < gameNumArtillery ? &gameArtillery[j] : NULL;
+
+      // a piece of a team's, while it stands, and while its loss is avenged
+      o->valid = a && a->team && a->ent && a->ent->inUse &&
+        (!a->destroyed || gameLevel.time - a->destroyedTime < (uint32_t) doctrine.lostMillis);
+      if (o->valid) {
+        o->team = a->team;
+        o->bounds = a->ent->absBounds;
+        o->close = doctrine.artilleryClose;
+        o->ceiling = doctrine.artilleryCeiling;
       }
     }
 
@@ -1237,7 +1262,7 @@ static const GameEntity *G_Ai_Defend(const GameClient *cl, GameAiPilot *p) {
 
     const Vec3 origin = cl->entity->s.origin;
 
-    for (int32_t i = 0; i < G_MAX_BALLOONS + MAX_AERODROMES; i++) {
+    for (int32_t i = 0; i < (int32_t) lengthof(objectives); i++) {
       const GameObjective *o = &objectives[i];
 
       if (!o->valid || o->team != cl->persistent.team || o->until <= gameLevel.time) {
