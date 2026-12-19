@@ -42,8 +42,8 @@ static const struct {
 
 /**
  * @brief Adds a line of the table to the column, of the values, one to each of the columns, with the
- * class names given: `captions` for the line of captions, `odd` for every other pilot's line, and
- * `self` for the player's own.
+ * class names given: `captions` for the line of captions, `odd` for every other pilot's line, `self`
+ * for the player's own, and `friendly`, `enemy` or `neutral` for each pilot's, which colors their name.
  */
 static void addLine(StackView *column, const char *values[lengthof(scoreColumns)], const char *classes[], size_t numClasses) {
 
@@ -93,7 +93,7 @@ static void addScore(StackView *column, const GameScore *score) {
 
   const char *values[] = { name, points, kills, assists, deaths, time };
 
-  const char *classes[2];
+  const char *classes[3];
   size_t numClasses = 0;
 
   if (((const Array *) column->view.subviews)->count & 1) {
@@ -103,6 +103,9 @@ static void addScore(StackView *column, const GameScore *score) {
   if (score->client == cgi.client->frame.ps.client) {
     classes[numClasses++] = "self";
   }
+
+  // the name in the color of friend or foe, which the stylesheet gives it by this class
+  classes[numClasses++] = Cg_RelationClassName(Cg_ClientRelation(&cgameState.clients[score->client]));
 
   addLine(column, values, classes, numClasses);
 

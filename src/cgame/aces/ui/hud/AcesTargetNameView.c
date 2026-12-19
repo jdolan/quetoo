@@ -45,7 +45,8 @@ static View *init(View *self) {
 
 /**
  * @see OverlayText::textForFrame(OverlayText *, const ClientFrame *)
- * @remarks A pilot in a cloud is hidden in it: what the clouds hide is not named.
+ * @remarks A pilot in a cloud is hidden in it: what the clouds hide is not named. A name is never in
+ * its pilot's own colors, but in those of friend or foe, or for neither, the stylesheet's.
  */
 static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
 
@@ -56,6 +57,11 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
     if (tr.fraction < 1.f && Cg_CloudsHide(cgi.view->origin, tr.end)) {
       return NULL;
     }
+
+    // TargetNameView's text is a name, of MAX_INFO_STRING_VALUE at most
+    static char name[MAX_INFO_STRING_VALUE];
+    Str_StripColors(text, name);
+    return name;
   }
 
   return text;
@@ -64,10 +70,10 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
 #pragma mark - TargetNameView
 
 /**
- * @see TargetNameView::colorForTeam(const TargetNameView *, const CGameTeamInfo *, SDL_Color *)
+ * @see TargetNameView::colorForClient(const TargetNameView *, const CGameClientInfo *, SDL_Color *)
  */
-static bool colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, SDL_Color *color) {
-  return Cg_TeamColor(team, &((const AcesTargetNameView *) self)->teamColors, color);
+static bool colorForClient(const TargetNameView *self, const CGameClientInfo *client, SDL_Color *color) {
+  return Cg_ClientColor(client, &((const AcesTargetNameView *) self)->teamColors, color);
 }
 
 #pragma mark - Class lifecycle
@@ -79,7 +85,7 @@ static void initialize(Class *clazz) {
 
   ((OverlayTextInterface *) clazz->interface)->textForFrame = textForFrame;
 
-  ((TargetNameViewInterface *) clazz->interface)->colorForTeam = colorForTeam;
+  ((TargetNameViewInterface *) clazz->interface)->colorForClient = colorForClient;
 }
 
 Class *_AcesTargetNameView(void) {

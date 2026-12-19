@@ -175,3 +175,8 @@ void Test_AddAiTests(TCase *tcase);
  * @brief Adds the damage tests, in check_aces_damage.c, to the test case.
  */
 void Test_AddDamageTests(TCase *tcase);
+
+/**
+ * @brief Adds the tests of the pilots' names in the HUD's text, in check_aces_names.c, to the test case.
+ */
+void Test_AddNamesTests(TCase *tcase);

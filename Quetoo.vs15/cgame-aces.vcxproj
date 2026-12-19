@@ -28,6 +28,7 @@
     <ClInclude Include="..\src\cgame\aces\cg_aces_ambience.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces_windsock.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces_goggles.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_names.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces.h" />
     <ClInclude Include="..\src\game\aces\bg_item.h" />
     <ClInclude Include="..\src\game\common\bg_pmove.h" />
@@ -65,6 +66,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_scenery.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_entity.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_goggles.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_names.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_engine.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_debris.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_controls.c" />

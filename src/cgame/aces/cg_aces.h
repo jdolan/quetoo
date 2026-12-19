@@ -772,7 +772,7 @@ CGameTeamRelation Cg_TeamRelation(const CGameTeamInfo *team);
  * @brief The colors of friend and foe, which the views that draw their own geometry take from their
  * styles, by `x-aces-friendly-color` and `x-aces-enemy-color`. A view of Labels or Text takes the
  * `friendly`, `enemy` and `neutral` class names instead, and its colors are plain CSS. The palette is
- * written in hud.css and in chart.css, which are separate stylesheets: keep them alike.
+ * written in hud.css, chart.css and scoreboard.css, which are separate stylesheets: keep them alike.
  */
 typedef struct {
   SDL_Color friendly, enemy;
@@ -791,6 +791,33 @@ void Cg_BindTeamColors(View *view, const Style *style, CGameTeamColors *colors);
  * @return True with the color, or false for no team, or for a viewer of no team.
  */
 bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_Color *color);
+
+/**
+ * @return How the pilot stands to the player in view: the pilot in view is friendly; in team play, a
+ * pilot of their team is friendly, of another an enemy, and of none, a spectator, neutral; and without
+ * teams, every other pilot is an enemy. A free spectator, who flies for no one, has neither friend nor
+ * foe, and a spectator who follows a pilot sees as that pilot does, as the rest of the HUD does.
+ */
+CGameTeamRelation Cg_ClientRelation(const CGameClientInfo *client);
+
+/**
+ * @brief Resolves the color of a pilot's name as the player in view sees it, by Cg_ClientRelation.
+ * @return True with the color, or false for a pilot who is neither friend nor foe.
+ */
+bool Cg_ClientColor(const CGameClientInfo *client, const CGameTeamColors *colors, SDL_Color *color);
+
+/**
+ * @brief The class name of a view of Labels or Text that names a pilot or a thing that stands so to the
+ * player in view: `friendly`, `enemy` or `neutral`.
+ */
+const char *Cg_RelationClassName(CGameTeamRelation relation);
+
+/**
+ * @brief Formats the HUD's text that names pilots, `Cg_FormatNames`: each name is drawn in the color of
+ * friend or foe, blue or red, as Cg_ClientRelation says, and a neutral one in the color of the text
+ * about it, and never in its pilot's own colors.
+ */
+void Cg_FormatNames_Aces(const char *text, char *out, size_t size);
 
 /*
  * The places to spawn at, ui/respawn/RespawnViewController.c.

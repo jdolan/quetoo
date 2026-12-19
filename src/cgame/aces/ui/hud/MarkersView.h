@@ -49,7 +49,8 @@ typedef enum {
 /**
  * @brief A thing that a marker marks: its kind and its name; its middle, and the radius, in metres, of a
  * sphere about it that holds it, which the marker stands clear of; its team, if it belongs to one;
- * whether it is an enemy for being of no team, as every other aircraft is in a game without teams; and,
+ * whether it is an enemy though of no team, as every other aircraft is in a game without teams to a
+ * pilot who flies in it, by Cg_ClientRelation, and not to a free spectator; and,
  * for an aircraft, its heading, in degrees, and whether it is the player's own, which the chart shows;
  * and, for an artillery piece, whether its name is its own, which the chart labels it by, and what it is
  * for, which the chart draws it by.

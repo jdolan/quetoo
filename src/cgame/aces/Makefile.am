@@ -89,6 +89,8 @@ cgame_la_SOURCES = \
 	cg_aces_entity.c \
 	cg_aces_goggles.c \
 	cg_aces_goggles.h \
+	cg_aces_names.c \
+	cg_aces_names.h \
 	cg_aces_scenery.c \
 	cg_aces_team.c \
 	cg_aces_view.c \

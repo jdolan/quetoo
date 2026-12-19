@@ -25,6 +25,15 @@
 #include "ui/hud/HudViewController.h"
 
 /**
+ * @brief The tail of the `Cg_FormatNames` chain: each name as its player spells it.
+ */
+static void Cg_FormatNames_Common(const char *text, char *out, size_t size) {
+  Str_Copy(out, text, size);
+}
+
+CGameFormatNamesHook Cg_FormatNames = Cg_FormatNames_Common;
+
+/**
  * @brief Resets the HUD state when the chase target changes, so nothing carries over.
  */
 static void Cg_UpdateChase(const PlayerState *ps) {

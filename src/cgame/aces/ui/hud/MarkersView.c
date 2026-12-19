@@ -141,7 +141,7 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
       const int32_t index = Cg_AircraftIndex(ent);
       marker->radius = index >= 0 ? .5f * Pm_Wingspan(Pm_Aircraft(index)) : 5.f;
       marker->team = client->team;
-      marker->hostile = cgameState.numTeams == 0;
+      marker->hostile = Cg_ClientRelation(client) == CG_TEAM_ENEMY;
       continue;
     }
 
@@ -368,15 +368,9 @@ static void relate(MarkersView *self, int32_t i, const CGameMarker *marker) {
     return;
   }
 
-  static const char *classNames[] = {
-    [CG_TEAM_NEUTRAL] = "neutral",
-    [CG_TEAM_FRIENDLY] = "friendly",
-    [CG_TEAM_ENEMY] = "enemy"
-  };
-
   View *label = (View *) self->labels[i];
-  $(label, removeClassName, classNames[self->relations[i]]);
-  $(label, addClassName, classNames[relation]);
+  $(label, removeClassName, Cg_RelationClassName(self->relations[i]));
+  $(label, addClassName, Cg_RelationClassName(relation));
 
   self->relations[i] = relation;
 }

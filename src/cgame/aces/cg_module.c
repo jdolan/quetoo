@@ -801,6 +801,8 @@ void Cg_Module_Init(void) {
 
     Cg_TeamsViewController = Cg_TeamsViewController_Aces;
 
+    Cg_FormatNames = Cg_FormatNames_Aces;
+
     Cg_WindAt = Cg_WindAt_Aces;
 
     Cg_PrecipitationCeiling = Cg_PrecipitationCeiling_Aces;

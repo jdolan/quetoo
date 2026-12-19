@@ -20,11 +20,12 @@
  */
 
 #include "cg_aces.h"
+#include "cg_aces_names.h"
 
 /**
  * @file
  * @brief Friend and foe, as the HUD's views tell them apart: by the colors of their styles, and the team
- * of the player in view.
+ * of the player in view; and the pilots' names, in the colors of friend and foe, wherever they are drawn.
  */
 
 /**
@@ -54,11 +55,12 @@ CGameTeamRelation Cg_TeamRelation(const CGameTeamInfo *team) {
 }
 
 /**
- * @see cg_aces.h
+ * @brief Resolves the color of friend or foe.
+ * @return True with the color, or false for neither.
  */
-bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_Color *color) {
+static bool Cg_RelationColor(CGameTeamRelation relation, const CGameTeamColors *colors, SDL_Color *color) {
 
-  switch (Cg_TeamRelation(team)) {
+  switch (relation) {
     case CG_TEAM_FRIENDLY:
       *color = colors->friendly;
       return true;
@@ -68,4 +70,101 @@ bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_
     default:
       return false;
   }
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_Color *color) {
+  return Cg_RelationColor(Cg_TeamRelation(team), colors, color);
+}
+
+/**
+ * @see cg_aces.h
+ */
+CGameTeamRelation Cg_ClientRelation(const CGameClientInfo *client) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+
+  if (!client || (ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE])) {
+    return CG_TEAM_NEUTRAL;
+  }
+
+  // the pilot in view: the player, or the pilot they follow
+  int32_t self = ps->client;
+  if (ps->stats[STAT_CHASE] > 0 && ps->stats[STAT_CHASE] < MAX_ENTITIES) {
+    const ClientEntity *ent = &cgi.client->entities[ps->stats[STAT_CHASE]];
+    if (ent->current.effects & EF_CLIENT) {
+      self = ent->current.client;
+    }
+  }
+
+  if (self >= 0 && self < MAX_CLIENTS && client == &cgameState.clients[self]) {
+    return CG_TEAM_FRIENDLY;
+  }
+
+  if (cgameState.numTeams) {
+    return Cg_TeamRelation(client->team);
+  }
+
+  return CG_TEAM_ENEMY;
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_ClientColor(const CGameClientInfo *client, const CGameTeamColors *colors, SDL_Color *color) {
+  return Cg_RelationColor(Cg_ClientRelation(client), colors, color);
+}
+
+/**
+ * @see cg_aces.h
+ */
+const char *Cg_RelationClassName(CGameTeamRelation relation) {
+
+  static const char *classNames[] = {
+    [CG_TEAM_NEUTRAL] = "neutral",
+    [CG_TEAM_FRIENDLY] = "friendly",
+    [CG_TEAM_ENEMY] = "enemy"
+  };
+
+  return classNames[relation];
+}
+
+/**
+ * @see cg_aces.h
+ * @details The escapes' blue and red are the console's, as a name in the text is drawn by its escapes;
+ * the views that draw a name alone, as the scoreboard and the target's name, draw it in the HUD's own.
+ */
+void Cg_FormatNames_Aces(const char *text, char *out, size_t size) {
+
+  CGameNameTint names[MAX_CLIENTS];
+  size_t count = 0;
+
+  for (int32_t i = 0; i < MAX_CLIENTS; i++) {
+
+    // a slot that a pilot has left is given the default info, and its name, which is no one's
+    if (!*cgi.ConfigString(CS_CLIENTS + i)) {
+      continue;
+    }
+
+    const CGameClientInfo *client = &cgameState.clients[i];
+
+    int32_t color;
+    switch (Cg_ClientRelation(client)) {
+      case CG_TEAM_FRIENDLY:
+        color = ESC_COLOR_BLUE;
+        break;
+      case CG_TEAM_ENEMY:
+        color = ESC_COLOR_RED;
+        break;
+      default:
+        color = -1;
+        break;
+    }
+
+    names[count++] = (CGameNameTint) { .name = client->name, .color = color };
+  }
+
+  Cg_TintNames(text, names, count, out, size);
 }

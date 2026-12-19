@@ -51,13 +51,16 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
   const ClientEntity *ent = cgi.client->entities + e;
   const CGameClientInfo *ci = Cg_ClientInfo(ent);
 
-  static char string[MAX_INFO_STRING_VALUE * 2];
-  Str_Format(string, sizeof(string), "Chasing ^7%s", ci->name);
+  char chasing[MAX_INFO_STRING_VALUE * 2];
+  Str_Format(chasing, sizeof(chasing), "Chasing ^7%s", ci->name);
 
-  char *s = Str_FindChar(string, '\\');
+  char *s = Str_FindChar(chasing, '\\');
   if (s) {
     *s = '\0';
   }
+
+  static char string[MAX_STRING_CHARS];
+  Cg_FormatNames(chasing, string, sizeof(string));
 
   return string;
 }

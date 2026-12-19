@@ -24,8 +24,10 @@
  * draws whatever is of the player's team in the friendly color, and of the other in the enemy's, as
  * the views that draw their own geometry bind them. A spectator, of neither team, sees neither. Views
  * of Labels take the `friendly`, `enemy` and `neutral` classes instead, and their rules spell the same
- * palette. It is spelled again in chart.css, a stylesheet of its own that no @import joins to this one:
- * a change here is a change there.
+ * palette. It is spelled again in chart.css and in scoreboard.css, stylesheets of their own that no
+ * @import joins to this one: a change here is a change there. A pilot's name in the notify lines, the
+ * chat, the chase and the vote is drawn by its color escapes, the console's blue and red, as
+ * Cg_FormatNames_Aces tints it.
  */
 #hud TeamStripeView,
 #hud AcesTargetNameView {
@@ -440,9 +442,10 @@
   padding-top: 160;
 }
 
+/* the pilot's name is of friend or foe, which AcesTargetNameView gives it; of neither, to a spectator, white */
 #hud #targetName {
   font-size: 18;
-  color: #00ff00;
+  color: #f2f5f6;
 }
 
 #hud #voteAnchor {

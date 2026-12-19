@@ -98,6 +98,19 @@ void Cg_Module_Shutdown(void);
  */
 
 /**
+ * @brief Formats text that the HUD shows, and that may name players, as the module would have
+ * their names read: the lines of the console that the notify lines and the chat show, whom the
+ * camera follows, who speaks, and who called a vote. `text` is in its color escapes, and each
+ * name in it in its player's own; the hook writes the text to show to `out`, which is never
+ * `text`, of `size` bytes, to which it is cut.
+ * @details Chainable. The tail copies the text as it is. A module whose players are told apart
+ * otherwise, such as by friend and foe, colors their names so.
+ */
+typedef void (*CGameFormatNamesHook)(const char *text, char *out, size_t size);
+
+extern CGameFormatNamesHook Cg_FormatNames;
+
+/**
  * @}
  * @defgroup cg-hooks-gameplay Gameplay
  * @brief What modes this module offers in the create-server menu. Tail in cg_main.c.
