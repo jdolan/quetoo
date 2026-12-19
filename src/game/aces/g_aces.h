@@ -265,11 +265,11 @@ typedef struct {
   /**
    * @brief An observer's sortie, a bot whose aircraft has no guns of its own, and no battery to bomb: the
    * enemy's site that it spots, a battery, a balloon's winch or a field, plus one, or 0; until when it
-   * circles over it, once it is there; whether it is on its way home, its work done or itself hurt; and
+   * circles over it, once it is there, and until when it may try to get there; whether it is on its way home, its work done or itself hurt; and
    * the enemy fighter that it evades, if any, for the bot profile.
    */
   int32_t spot;
-  uint32_t spotUntil;
+  uint32_t spotUntil, sortieUntil;
   bool homeward;
   const GameClient *evading;
 
@@ -285,8 +285,9 @@ typedef struct {
   uint32_t liftedTime;
 
   /**
-   * @brief For the bot profile: where the bot's flight began, whether it has rolled along the ground,
-   * when it lifted off, whether it has climbed out since, and when it last recorded its take-off.
+   * @brief Where the bot's flight began, which an observer goes home to; and for the bot profile, whether
+   * it has rolled along the ground, when it lifted off, whether it has climbed out since, and when it last
+   * recorded its take-off.
    */
   Vec3 origin;
   bool rolled, airborne;

@@ -423,13 +423,15 @@ typedef struct {
   float nestClear, nestAngle;
 
   /**
-   * @brief How an observer spots for its guns: at the height above the enemy's artillery piece's ground,
-   * it circles it within the range of it, for so many milliseconds, and then takes what it has seen home,
-   * where its sortie is over within the range of where its flight began.
+   * @brief How an observer spots a site of the enemy's: at the height above the site's ground, it circles
+   * it within the range of it, for so many milliseconds, and then takes what it has seen home, where its
+   * sortie is over within the range of where its flight began. And how long it tries to get there before
+   * it gives it up, and goes home, as a site beyond the edge that bots keep inside is not reached.
    */
   float spotHeight, spotRange;
   int32_t spotMillis;
   float homeRange;
+  int32_t sortieMillis;
 
   /**
    * @brief How near an enemy fighter that it sees must be for an observer to turn for home away from it,
@@ -584,6 +586,7 @@ static const GameAiDoctrine doctrine = {
   .spotRange = 600.f,
   .spotMillis = 45000,
   .homeRange = 800.f,
+  .sortieMillis = 1200000,
   .evadeRange = 1200.f,
   .evadeTurn = 45.f,
   .hurtHealth = .6f,
@@ -1022,7 +1025,7 @@ static void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
   if (p->leader) {
     const GameClient *leader = p->leader;
     const bool kept = G_Ai_IsAirborne(leader) && !gamePilots[leader->ps.client].leader && G_OnSameTeam(cl, leader) &&
-      Vec3_Distance(cl->entity->s.origin, leader->entity->s.origin) < doctrine.flightBreak;
+      !G_Ai_IsObserver(leader) && Vec3_Distance(cl->entity->s.origin, leader->entity->s.origin) < doctrine.flightBreak;
 
     if (kept) {
       return;
@@ -2384,7 +2387,8 @@ static int32_t G_Ai_SpotSite(const GameClient *cl, const GameAiPilot *p, Vec3 *p
  * @brief Flies an observer's sortie, as a bomber flies its strike: it flies to a site of the enemy's, a
  * battery, a balloon's winch or a field, wherever it is, climbing to its spotting height above it, and
  * circles over it a while, spotting for its own guns, or seeing what the enemy has there; then it takes what
- * it has seen home, to where its flight began, and goes out again to another. Hurt, it
+ * it has seen home, to where its flight began, and goes out again to another; one that it can not reach in
+ * twenty minutes, it gives up, and goes home. Hurt, it
  * goes home at once, and circles there. An enemy fighter that it sees near it, it turns away from for
  * home, diving for the speed, though no lower than the deck: the fighter is faster, but the nearer home,
  * the nearer the observer's own guns and fighters, and the further the fighter's.
@@ -2426,6 +2430,7 @@ static bool G_Ai_Observe(const GameClient *cl, GameAiPilot *p, const PMoveAircra
     if (p->spot != site + 1) {
       p->spot = site + 1;
       p->spotUntil = 0;
+      p->sortieUntil = gameLevel.time + doctrine.sortieMillis;
       G_Ai_Profile_Event(cl->ps.client, "RECON", "event=begin site=%d distance=%d", site, (int32_t) Vec3_Distance(origin, goal));
     }
 
@@ -2439,6 +2444,16 @@ static bool G_Ai_Observe(const GameClient *cl, GameAiPilot *p, const PMoveAircra
       G_Ai_Profile_Event(cl->ps.client, "RECON", "event=spotted site=%d", site);
       p->homeward = true;
       p->spotUntil = 0;
+    } else if (!p->spotUntil && gameLevel.time >= p->sortieUntil) {
+      G_Ai_Profile_Event(cl->ps.client, "RECON", "event=abandon site=%d", site);
+      p->homeward = true;
+    }
+
+    // its work done, it turns for home at once
+    if (p->homeward) {
+      goal = p->origin;
+      altitude = cruise;
+      circling = false;
     }
   }
 
