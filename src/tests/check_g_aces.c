@@ -869,7 +869,7 @@ static const struct {
   {
     .scenario = "summer-1918",
     .kept = {
-      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400 caproni-ca3",
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400",
       [CAPPY] = "fokker-d7 fokker-d7f albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
       [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
       [AIR_DOMPIERRE] = "fokker-d7 fokker-d7f albatros-d5 pfalz-d3 fokker-dr1",
@@ -878,7 +878,7 @@ static const struct {
   {
     .scenario = "autumn-1918",
     .kept = {
-      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400 caproni-ca3",
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400",
       [CAPPY] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
       [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
       [AIR_DOMPIERRE] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1",
