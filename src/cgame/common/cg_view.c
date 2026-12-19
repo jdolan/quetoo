@@ -695,7 +695,10 @@ static void Cg_UpdateAngles(const PlayerState *ps0, const PlayerState *ps1) {
     if (!(ps1->pmState.flags & PMF_DEATH_CAM)) { // the death camera needs its pitch
       cgi.view->angles.x = 0.0;
     }
-  } else if (ps1->pmState.type == PM_FREEZE) {
+  }
+
+  // a frozen player turns nothing, nor does a demo's viewer, so the client's angles follow the view
+  if (ps1->pmState.type == PM_FREEZE || cgi.client->demoServer) {
     cgi.client->angles = cgi.view->angles;
   }
 

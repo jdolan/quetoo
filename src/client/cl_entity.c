@@ -24,6 +24,9 @@
 /**
  * @brief Parse the `PlayerState` for the current frame from the server, using delta
  * compression for all fields where possible.
+ * @remarks A demo's player state is kept as it was recorded, its movement type too: the client
+ * game places the camera and draws the player by it, flying, dead or spectating, as they were
+ * live. Nothing moves the player in playback, because nothing predicts a demo's frames.
  */
 static void Cl_ParsePlayerState(const ClientFrame *deltaFrame, ClientFrame *frame) {
   static PlayerState nullState;
@@ -32,10 +35,6 @@ static void Cl_ParsePlayerState(const ClientFrame *deltaFrame, ClientFrame *fram
     Net_ReadDeltaPlayerState(&netMessage, &deltaFrame->ps, &frame->ps);
   } else {
     Net_ReadDeltaPlayerState(&netMessage, &nullState, &frame->ps);
-  }
-
-  if (cl.demoServer) { // if playing a demo, force freeze
-    frame->ps.pmState.type = PM_FREEZE;
   }
 }
 
