@@ -270,6 +270,11 @@ static void S_FreeMediaOfType_Collect(const HashTable *table, ident k, ident v, 
  */
 void S_FreeMediaOfType(SoundMediaType type) {
 
+  // sound that never initialized, as with s_disable or no audio device, has no media to free
+  if (!module.media) {
+    return;
+  }
+
   SoundFreeMediaOfType ctx = {
     .type = type,
     .media = $(alloc(Vector), initWithSize, sizeof(SoundMedia *))
