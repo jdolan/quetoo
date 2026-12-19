@@ -154,12 +154,12 @@ static float Cg_TurfTussock(float x, float y) {
   const float cv = Mixf(radius, 1.f - radius, Cg_TurfCorner(i, j, 8));
 
   const float du = u - floorU - cu, dv = v - floorV - cv;
-  const float near = 1.f - (du * du + dv * dv) / (radius * radius);
-  if (near <= 0.f) {
+  const float closeness = 1.f - (du * du + dv * dv) / (radius * radius);
+  if (closeness <= 0.f) {
     return 0.f;
   }
 
-  return Mixf(-CG_TURF_DIP, 1.f, Cg_TurfCorner(i, j, 9)) * near * near;
+  return Mixf(-CG_TURF_DIP, 1.f, Cg_TurfCorner(i, j, 9)) * closeness * closeness;
 }
 
 /**
