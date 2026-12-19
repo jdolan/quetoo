@@ -1,12 +1,21 @@
 # Makefile for Quetoo Linux distributable packages.
 # Produces: AppImage-style archive, and quetoo-client / quetoo-server .deb + .rpm
 # Requires: linuxdeploy, fpm, imagemagick
+#
+# The archive is the product's that ../configure was run for, which configure writes to
+# ../product.mk: quetoo-<build>.tar.gz, or aces-<build>.tar.gz for --with-product=aces, holding
+# its executables, its icon and its desktop entry. The .deb and .rpm packages are Quetoo's.
+
+-include ../product.mk
+
+PRODUCT            ?= quetoo
+PRODUCT_SHORT_NAME ?= Quetoo
 
 ARCH     := $(shell uname -m)
 BUILD    := $(ARCH)-pc-linux
 TARGET    = target
 STAGING   = $(TARGET)/staging
-APPDIR          = $(TARGET)/Quetoo.AppDir
+APPDIR          = $(TARGET)/$(PRODUCT_SHORT_NAME).AppDir
 APPDIR_CLIENT   = $(TARGET)/Quetoo-Client.AppDir
 APPDIR_SERVER   = $(TARGET)/Quetoo-Server.AppDir
 PKGDIR_CLIENT   = $(TARGET)/pkg-client
@@ -21,8 +30,8 @@ QUETOO_DATA_S3_BUCKET = s3://quetoo-data
 
 BINARIES = \
 	$(STAGING)/bin/quemap \
-	$(STAGING)/bin/quetoo \
-	$(STAGING)/bin/quetoo-dedicated \
+	$(STAGING)/bin/$(PRODUCT) \
+	$(STAGING)/bin/$(PRODUCT)-dedicated \
 	$(STAGING)/bin/quetoo-master
 
 # quetoo-client and quetoo-server are independent, fully self-contained
@@ -33,7 +42,7 @@ BINARIES = \
 CLIENT_BINARIES = quemap quetoo quetoo-dedicated
 SERVER_BINARIES = quetoo-dedicated quetoo-master
 
-ARCHIVE     = $(TARGET)/quetoo-$(BUILD).tar.gz
+ARCHIVE     = $(TARGET)/$(PRODUCT)-$(BUILD).tar.gz
 DEB_CLIENT  = $(TARGET)/quetoo-client_$(VERSION)_$(DEB_ARCH).deb
 DEB_SERVER  = $(TARGET)/quetoo-server_$(VERSION)_$(DEB_ARCH).deb
 RPM_CLIENT  = $(TARGET)/quetoo-client-$(VERSION)-1.$(ARCH).rpm
@@ -47,7 +56,8 @@ configure:
 	cd .. && autoreconf -i && ./configure \
 		CFLAGS='-g -O2' \
 		LDFLAGS='-Wl,-rpath=XORIGIN/../lib' \
-		--prefix=/
+		--prefix=/ \
+		--with-product=$(PRODUCT)
 
 compile:
 	$(MAKE) -C .. all
@@ -77,17 +87,17 @@ $(APPDIR): $(STAGING) $(LINUXDEPLOY)
 	cp -a $(STAGING)/lib   $(APPDIR)/usr/
 	cp -a $(STAGING)/share $(APPDIR)/usr/
 
-	convert ../src/main/quetoo.ico[0] $(APPDIR)/quetoo.png
+	convert ../src/main/$(PRODUCT).ico[0] $(APPDIR)/$(PRODUCT).png
 
 	ARCH=$(ARCH) LINUXDEPLOY_DISABLE_STRIP=1 $(LINUXDEPLOY) --appimage-extract-and-run \
 		--appdir $(APPDIR) \
 		$(foreach b,$(notdir $(BINARIES)),--executable $(APPDIR)/usr/bin/$(b)) \
-		--desktop-file quetoo/Quetoo.desktop \
-		--icon-file $(APPDIR)/quetoo.png
+		--desktop-file quetoo/$(PRODUCT_SHORT_NAME).desktop \
+		--icon-file $(APPDIR)/$(PRODUCT).png
 
 	# Install the icon at its XDG path so Sys_RegisterDesktopEntry can reference it.
-	install -Dm644 $(APPDIR)/quetoo.png \
-		$(APPDIR)/usr/share/icons/hicolor/256x256/apps/quetoo.png
+	install -Dm644 $(APPDIR)/$(PRODUCT).png \
+		$(APPDIR)/usr/share/icons/hicolor/256x256/apps/$(PRODUCT).png
 
 $(APPDIR_CLIENT): $(STAGING) $(LINUXDEPLOY)
 	rm -rf $(APPDIR_CLIENT)
@@ -126,7 +136,7 @@ $(APPDIR_SERVER): $(STAGING) $(LINUXDEPLOY)
 # Archive
 
 archive: $(APPDIR)
-	tar czf $(ARCHIVE) -C $(APPDIR) --transform 's|^usr|quetoo|' usr/
+	tar czf $(ARCHIVE) -C $(APPDIR) --transform 's|^usr|$(PRODUCT)|' usr/
 
 # ---------------------------------------------------------------------------
 # .deb / .rpm — reuse the linuxdeploy-bundled AppDir content so we don't

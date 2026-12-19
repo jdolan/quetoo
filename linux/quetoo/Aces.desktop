@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Aces: Wind in the Wires
+Comment=Free, open-source First World War air combat
+Exec=aces %U
+Icon=aces
+Terminal=false
+Type=Application
+Categories=Game;Simulation;
+MimeType=x-scheme-handler/aces;
+StartupNotify=true
