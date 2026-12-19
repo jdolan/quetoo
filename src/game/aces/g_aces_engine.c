@@ -61,6 +61,12 @@
 #define G_FIRE_BLOWOUT_SPEED .85f
 
 /**
+ * @brief The power of the air's density by which an engine's cooling falls with the height: the
+ * exponent of the mass flow in the heat that a surface sheds to a turbulent stream.
+ */
+#define G_COOLING_FLOW .8f
+
+/**
  * @return The fraction of its power that the engine delivers at the temperature: a cold engine runs
  * rough, and a hot one loses power, until it seizes.
  */
@@ -116,13 +122,19 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
   const PMoveEngine *e = a->powerplant;
   assert(e);
 
+  // the air carries the heat away by the mass of it that flows past, which thins with the height as
+  // the power that makes the heat does: a fin or a radiator sheds heat as the 0.8 power of that flow,
+  // as any surface in a turbulent stream does. So an engine holds its working temperature as it climbs,
+  // where a rotary, with no radiator to close, ran ever colder in air that cooled it as well as below
+  const float density = powf(Pm_AirDensity(altitude), G_COOLING_FLOW);
+
   float heat, cooling;
   if (a->engine != PM_ENGINE_INLINE) {
     heat = e->heat * burn;
-    cooling = e->cooling * (e->airflow + e->spinAirflow * s->rpm / a->rpmMax + e->speedAirflow * speed / a->maxSpeed);
+    cooling = e->cooling * density * (e->airflow + e->spinAirflow * s->rpm / a->rpmMax + e->speedAirflow * speed / a->maxSpeed);
   } else {
     heat = e->heat * burn;
-    cooling = e->cooling * (e->airflow + speed / a->maxSpeed) * (.15f + .85f * controls->radiator);
+    cooling = e->cooling * density * (e->airflow + speed / a->maxSpeed) * (.15f + .85f * controls->radiator);
   }
 
   s->temperature += (heat - cooling * (s->temperature - ambient)) * dt;

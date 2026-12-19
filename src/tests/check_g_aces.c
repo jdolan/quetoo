@@ -1296,6 +1296,72 @@ START_TEST(engine_stopped_for_good)
 END_TEST
 
 /**
+ * @return The temperature, in degrees, that the aircraft's engine settles to at the altitude at full
+ * throttle, flying at its climbing speed, the mixture ideal, and the radiator worked as a bot works it.
+ */
+static float Test_EngineTemperature(int32_t index, float altitude) {
+
+  GameClient *cl = Test_Client(0, NULL, NULL);
+  cl->ps.pmState.type = PM_NORMAL;
+  cl->inventory[AMMO_FUEL] = 30000;
+
+  GameAircraftState *s = &gameAircraft[0];
+  s->index = index;
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  s->engine = s->power = 1.f;
+  s->rpm = a->rpm;
+  s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+
+  entities[0].s.origin = MakeVec3(0.f, 0.f, altitude);
+  entities[0].velocity = MakeVec3(Pm_ClimbSpeed(a, altitude), 0.f, 0.f);
+
+  const float middle = .5f * (a->temperatureMin + a->temperatureMax);
+  const float range = a->temperatureMax - a->temperatureMin;
+
+  for (int32_t i = 0; i < 6000; i++) {
+    const PMoveControls controls = {
+      .throttle = 1.f,
+      .mixture = Pm_IdealMixture(a, altitude),
+      .radiator = Clampf(.5f + 2.f * (s->temperature - middle) / range, 0.f, 1.f),
+    };
+    G_RunEngine(cl, s, &controls, true, .1f);
+    s->engine = 1.f;
+  }
+
+  return s->temperature;
+}
+
+/**
+ * @brief An engine is cooled by the air that flows past it, which thins with the height as its power
+ * does: climbing at full throttle, every engine stays warm enough for its working band from the
+ * ground to four kilometres, a rotary's spinning cylinders, which have no radiator to close, as well
+ * as an inline's, and runs no hotter for the height.
+ */
+START_TEST(engine_holds_its_band_at_height)
+  {
+    const float altitudes[] = { 0.f, 2000.f, 4000.f };
+
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      float temperatures[lengthof(altitudes)];
+      for (size_t h = 0; h < lengthof(altitudes); h++) {
+        temperatures[h] = Test_EngineTemperature(i, altitudes[h]);
+      }
+
+      Test_Report("%s: climbing at full throttle, its engine runs at %.0f degrees at sea level, %.0f at 2 km and %.0f at 4 km, "
+                  "in a band of %.0f to %.0f\n", a->name, temperatures[0], temperatures[1], temperatures[2], a->temperatureMin, a->temperatureMax);
+
+      for (size_t h = 0; h < lengthof(altitudes); h++) {
+        ck_assert_float_ge(temperatures[h], a->temperatureMin);
+        ck_assert_float_le(temperatures[h], temperatures[0]);
+      }
+    }
+  }
+END_TEST
+
+/**
  * @brief A piece of artillery's entity, and the entities that mark its targets.
  */
 static GameEntity pieceEntity;
@@ -2142,6 +2208,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
+  tcase_add_test(tcase, engine_holds_its_band_at_height);
   tcase_add_test(tcase, artillery_cycles_its_targets);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
