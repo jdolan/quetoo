@@ -223,6 +223,145 @@ START_TEST(check_Aces_StandsSteady) {
 } END_TEST
 
 /**
+ * @brief Leaves the aircraft at rest on the turf, facing east, as a pilot leaves it on the field, with its
+ * engine stopped, or ticking over if `running`, and stands it in the wind for `seconds`, in commands of
+ * `msec`, the wind's time running with them, as the game's does. Returns how far, in degrees, its nose
+ * turns, and in metres, it moves across the ground.
+ */
+static void Test_Rest(int32_t index, const PMoveWind *wind, bool running, int32_t seconds, uint8_t msec, float *turned, float *moved) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
+  t.pm.Trace = Test_TraceTurf;
+  t.pm.bounds = t.aircraft->bounds;
+  t.pm.s.params.bounds = t.aircraft->bounds;
+  t.pm.s.flags |= PMF_TIME_TELEPORT;
+  t.controls.throttle = 0.f;
+
+  if (!running) {
+    t.buttons = BUTTON_ENGINE_OFF;
+    t.rpm = 0.f;
+    t.stats[STAT_ENGINE_RPM] = 0;
+  }
+
+  Test_Step(&t);
+
+  const Vec3 origin = t.pm.s.origin;
+  const float yaw = t.pm.s.viewAngles.y;
+
+  Pm_SetWind(wind);
+
+  // a passing assertion is a call to the test's runner, so the steps are checked once, at the end
+  bool grounded = true;
+  for (uint32_t time = 0; time < (uint32_t) seconds * 1000; time += msec) {
+    Pm_SetWindTime(time);
+    Test_StepFor(&t, msec);
+
+    grounded = grounded && (t.pm.s.flags & PMF_ON_GROUND);
+  }
+
+  Pm_SetWind(NULL);
+  Pm_SetWindTime(0);
+
+  ck_assert_msg(grounded, "%s leaves the ground", t.aircraft->name);
+  ck_assert_msg(!(t.pm.s.flags & PMF_CRASHED), "%s is wrecked", t.aircraft->name);
+
+  *turned = ClampEuler(t.pm.s.viewAngles.y - yaw + 180.f) - 180.f;
+  *moved = Vec2_Length(MakeVec2(t.pm.s.origin.x - origin.x, t.pm.s.origin.y - origin.y));
+}
+
+/**
+ * @brief Each aircraft left at rest on the field stays where it stands for five minutes, its nose turned
+ * by less than a tenth of a degree and its wheels moved less than a centimetre: in calm air; in a breeze
+ * of 4 m/s at 10 m, 2.5 m/s at its height, 9 km/h on its instruments, from each of eight directions,
+ * which its fin would swing it into and its side would push it along; and in cappy's windiest weather,
+ * 6 m/s gusting 3, with eddies of 1.5, from ahead, behind and either side, its engine stopped, and
+ * ticking over. Its skid, settled into the turf, and its wheels hold it, where they only damped it, so
+ * that the breeze crept it round toward the wind by 20 to 82 degrees in five minutes, and 0.6 to 1.1 m
+ * across the field. Half of the breeze comes in commands of 8 ms, and half in commands of 64, a client's
+ * frames at 125 Hz at a time scale of 8; and the gusts in commands of 133, its frames at 60 Hz at a time
+ * scale of 8, which the move flies in seventeen steps.
+ */
+START_TEST(check_Aces_StandsStill) {
+
+  const PMoveWind gusts = { .speed = 6.f, .gust = 3.f, .turbulence = 1.5f };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    float turned, moved, most = 0.f, furthest = 0.f;
+
+    Test_Rest(i, NULL, false, 300, TEST_MSEC, &turned, &moved);
+    ck_assert_msg(fabsf(turned) < .1f && moved < .01f, "%s turns %.2f degrees and moves %.1f cm in calm air",
+                  a->name, turned, moved * 100.f);
+
+    for (int32_t k = 0; k < 8; k++) {
+      const PMoveWind breeze = { .speed = 4.f, .angle = 45.f * k };
+
+      Test_Rest(i, &breeze, false, 300, (k & 1) ? 64 : TEST_MSEC, &turned, &moved);
+      ck_assert_msg(fabsf(turned) < .1f && moved < .01f, "%s turns %.2f degrees and moves %.1f cm in a breeze toward %.0f degrees",
+                    a->name, turned, moved * 100.f, breeze.angle);
+
+      most = Maxf(most, fabsf(turned));
+      furthest = Maxf(furthest, moved);
+    }
+
+    for (int32_t k = 0; k < 5; k++) {
+      PMoveWind wind = gusts;
+      wind.angle = 90.f * (k % 4);
+
+      Test_Rest(i, &wind, k == 4, 300, 133, &turned, &moved);
+      ck_assert_msg(fabsf(turned) < .1f && moved < .01f, "%s turns %.2f degrees and moves %.1f cm in gusts toward %.0f degrees%s",
+                    a->name, turned, moved * 100.f, wind.angle, k == 4 ? ", ticking over" : "");
+
+      most = Maxf(most, fabsf(turned));
+      furthest = Maxf(furthest, moved);
+    }
+
+    Test_Report("%s: at rest for five minutes in a breeze and in gusts, turns at most %.3f degrees and moves %.2f mm\n",
+                a->name, most, furthest * 1000.f);
+  }
+} END_TEST
+
+/**
+ * @brief A wind abeam of a parked aircraft that grows into a gale breaks it out of the turf at last, and
+ * it swings into the wind, as a weathercock does, rather than sliding across the field: each aircraft,
+ * at rest with its engine stopped, holds in a wind abeam of 15 m/s at 10 m, and the least wind abeam
+ * that turns it, of those to 30 m/s, swings its nose 45 degrees or more into the wind within a minute, and
+ * moves it less than half a metre.
+ */
+START_TEST(check_Aces_WeathercocksInAGale) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    float speed, turned = 0.f, moved = 0.f;
+    for (speed = 15.f; speed <= 30.f; speed += 1.f) {
+
+      // from the south, which is the aircraft's right, facing east: its nose swings right
+      const PMoveWind gale = { .speed = speed, .angle = 90.f };
+      Test_Rest(i, &gale, false, 60, TEST_MSEC, &turned, &moved);
+
+      if (speed == 15.f) {
+        ck_assert_msg(fabsf(turned) < .1f && moved < .01f, "%s turns %.1f degrees and moves %.1f cm in a wind abeam of 15 m/s",
+                      a->name, turned, moved * 100.f);
+      }
+
+      if (fabsf(turned) >= .1f) {
+        break;
+      }
+    }
+
+    Test_Report("%s: parked, a wind abeam of %.0f m/s breaks it out, and it swings %.0f degrees into the wind in a minute, "
+                "moving %.2f m\n", a->name, speed, -turned, moved);
+
+    ck_assert_msg(speed <= 30.f, "%s is never broken out by a wind abeam", a->name);
+    ck_assert_msg(turned < -45.f, "%s swings %.0f degrees, broken out by a wind abeam of %.0f m/s", a->name, -turned, speed);
+    ck_assert_msg(moved < .5f, "%s slides %.1f m, broken out by a wind abeam of %.0f m/s", a->name, moved, speed);
+  }
+} END_TEST
+
+/**
  * @brief The range, in metres, in which an aircraft lifts off the field, in still air, on its
  * three-point attitude: a light single-engined aircraft in about 50 to 260 m, and a heavy one in about
  * 100 to 450 m. The only published figure found is an estimate, of 140 m, for the Camel at its
@@ -1348,6 +1487,8 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_Landing);
   tcase_add_test(tcase, check_Aces_GroundStart);
   tcase_add_test(tcase, check_Aces_StandsSteady);
+  tcase_add_test(tcase, check_Aces_StandsStill);
+  tcase_add_test(tcase, check_Aces_WeathercocksInAGale);
   tcase_add_test(tcase, check_Aces_TakeOff);
   tcase_add_test(tcase, check_Aces_TakeOffCentred);
   tcase_add_test(tcase, check_Aces_TakeOffTorque);

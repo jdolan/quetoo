@@ -218,7 +218,10 @@ fire drift downwind. The wind grows with height as a power law, from its speed a
 it is about half again as strong at 100 m, and twice as strong from 300 m up. A steady wind only carries
 an aircraft along; what it feels are the changes in the wind it flies through. The gusts are fronts some
 600 m across, met every few seconds to half a minute, and the eddies near the ground are some 120 m
-across, met about every second or two, and gone above 120 m.
+across, met about every second or two, and gone above 120 m. An aircraft at rest on the field stands
+still in a breeze and its gusts, held by its wheels and its tail skid, which has settled into the turf:
+only a gale abeam breaks it out, from 17 m/s at 10 m for the lightest and the largest to 26 m/s for the
+heaviest fighters, and swings it into the wind.
 
 Each aerodrome's windsock, a `misc_windsock`, shows the wind at its own place and height, gusts and
 all: it turns downwind, hangs limp in calm air, fills a segment at a time as the wind rises, and

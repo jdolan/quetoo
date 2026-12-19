@@ -327,7 +327,8 @@ static bool rolledOn;
 #define PM_SLIP_DRAG .5f
 
 /**
- * @brief The side force coefficient, per radian of sideslip.
+ * @brief The side force coefficient, per radian of sideslip, at the small sideslips that an aircraft
+ * flies at; at greater, it is a flat plate's, and none abeam or astern.
  */
 #define PM_SIDE_SLOPE 1.f
 
@@ -528,8 +529,9 @@ static bool rolledOn;
 #define PM_GEAR_HOLD .5f
 
 /**
- * @brief How much harder the wheels and the tail skid hold an aircraft at rest than they drag it
- * rolling: a skid that has stopped settles into the turf, and must be broken out of it.
+ * @brief How much harder the wheels and the tail skid hold an aircraft at rest, against rolling and
+ * turning, than they drag it rolling: a skid that has stopped settles into the turf, and must be
+ * broken out of it.
  */
 #define PM_GEAR_STATIC 1.5f
 
@@ -1101,6 +1103,15 @@ float Pm_Wingspan(const PMoveAircraft *a) {
  */
 static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float drive) {
 
+  // on its wheels, nearly stopped, with nothing driving it harder than its wheels and skid grip, it
+  // is held where it stands, even on a slope: it moves not at all across the ground, where moving
+  // by what the air's push added to its speed, and only then stopping, crept it downwind a little
+  // each move. It still settles onto its gear, straight down
+  const bool held = rolling > 0.f && drive < PM_GEAR_STATIC * rolling && Vec3_Length(pm->s.velocity) < PM_GEAR_HOLD;
+  if (held) {
+    pm->s.velocity.x = pm->s.velocity.y = 0.f;
+  }
+
   float time = pmoveLocals.time;
   bool lifted = false;
 
@@ -1178,11 +1189,10 @@ static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float driv
     }
   }
 
-  // on its wheels, once in the move; and nearly stopped, with nothing driving it harder than its
-  // wheels and skid grip, it is held where it stands, even on a slope
+  // on its wheels, once in the move, they drag it, and held, or slowed now to a stop, it stands
   if (rolling > 0.f) {
     const float speed = Vec3_Length(pm->s.velocity);
-    if (speed < PM_GEAR_HOLD && drive < PM_GEAR_STATIC * rolling) {
+    if (held || (speed < PM_GEAR_HOLD && drive < PM_GEAR_STATIC * rolling)) {
       pm->s.velocity = Vec3_Zero();
     } else if (speed > 0.f) {
       const float slowed = Maxf(0.f, speed - rolling * pmoveLocals.time);
@@ -1450,8 +1460,11 @@ static void Pm_FlightStep(void) {
     force = Vec3_Fmaf(force, pressure * liftArea * lift, liftDir);
     lifted = pressure * liftArea * lift * liftDir.z;
 
-    const Vec3 sideDir = Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir))));
-    force = Vec3_Fmaf(force, -pressure * a->wingArea * PM_SIDE_SLOPE * beta, sideDir);
+    // the fuselage and fin, slipping, are pushed back as a flat plate is, by the sine of the slip, of
+    // which the part across the flow is their side force: none with the air abeam, where it is all
+    // their drag, nor from astern
+    const Vec3 across = Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir)));
+    force = Vec3_Fmaf(force, -pressure * a->wingArea * PM_SIDE_SLOPE * sinf(beta), across);
 
     float drag = a->dragZero + a->dragInduced * lift * lift + flaps * PM_FLAPS_DRAG + radiator * PM_RADIATOR_DRAG;
     drag += PM_SLIP_DRAG * sinf(beta) * sinf(beta);
@@ -1657,7 +1670,7 @@ static void Pm_FlightStep(void) {
   // skid the other. Their grip turns its path toward its heading, and turns its nose: the wheels'
   // toward the side that its path lies off, which feeds a swing, and the skid's away from it
   Vec3 grip = Vec3_Zero();
-  float load = 0.f, gripYaw = 0.f;
+  float load = 0.f, gripYaw = 0.f, holdYaw = 0.f;
   if (grounded) {
     load = Clampf01(1.f - lifted / weight);
 
@@ -1685,6 +1698,11 @@ static void Pm_FlightStep(void) {
     const float span = Pm_Wingspan(a);
     gripYaw = (ahead * wheels - behind * skid) / (PM_YAW_GYRATION * span * span);
     grip = Vec3_Scale(side, wheels + skid);
+
+    // at rest, it turns, if at all, about its wheels, which roll, one forward and one back, while its
+    // skid, settled into the turf, must plough sideways through it, across the whole of its wheelbase:
+    // they hold it against turning as hard as they hold it against rolling, at their arms
+    holdYaw = PM_GEAR_STATIC * bearing * (PM_SKID_FRICTION * down * base + PM_WHEEL_FRICTION * .5f * a->track) / (PM_YAW_GYRATION * span * span);
   }
 
   // what turns it on the ground is the swing of the propeller and the rudder: the torque presses
@@ -1696,6 +1714,7 @@ static void Pm_FlightStep(void) {
   // nose on, faster, so that a swing not caught with rudder grows into a ground loop, from above a
   // crawl, where its skid holds it, to near its flying speed, where its fin does. Its nose chases the
   // angle the elevator holds
+  bool standing = false;
   if (grounded) {
     const float down = a->groundPitch > 0.f ? Clampf01(Pm_Pitch(forward) / a->groundPitch) : 0.f;
     const float spiral = 1.f / (1.f + (speed / PM_SWING_SPEED) * (speed / PM_SWING_SPEED));
@@ -1711,7 +1730,15 @@ static void Pm_FlightStep(void) {
     }
 
     const float yawRate = pm->s.angularVelocity.y;
-    const float turn = yawRate + ((1.f - airflow) * PM_GROUND_YAW * (swing + rudder * yawMax - steering * yawRate) + yawAccel + gripYaw) * dt;
+    float turn = yawRate + ((1.f - airflow) * PM_GROUND_YAW * (swing + rudder * yawMax - steering * yawRate) + yawAccel + gripYaw) * dt;
+
+    // and at rest, they hold it against all of that, up to what they grip at rest, which a gale abeam
+    // breaks it out of, to swing it into the wind: a breeze, or a propeller ticking over, turns it not
+    // at all, where a grip that only damped its turning let the least of them creep it round
+    standing = Vec3_Length(groundVelocity) < PM_GEAR_HOLD && fabsf(turn) <= holdYaw * dt;
+    if (standing) {
+      turn = 0.f;
+    }
 
     omega = MakeVec3(airflow * (path + pursuit), Clampf(turn, -2.f * yawMax, 2.f * yawMax), pm->s.angularVelocity.z);
     spinRate = 0.f;
@@ -1761,11 +1788,12 @@ static void Pm_FlightStep(void) {
     pitch = Minf(pitch, a->groundPitch);
 
     // a rotary's tail rising or settling precesses it, as pitching it does in the air: by the whole
-    // of the move's pitch, as the elevator turned it and as its tail settled
+    // of the move's pitch, as the elevator turned it and as its tail settled; but not while its
+    // wheels and skid hold it, as they hold it against the rest
     Vec3 began;
     Vec3_Vectors(pm->s.viewAngles, &began, NULL, NULL);
     const float before = Pm_Pitch(began) - slope.x;
-    const float turned = yaw + (dt > 0.f ? -Degrees(gyro * PM_GYRO_SLIP * Radians(pitch - before)) : 0.f);
+    const float turned = yaw + (dt > 0.f && !standing ? -Degrees(gyro * PM_GYRO_SLIP * Radians(pitch - before)) : 0.f);
 
     // the turn that its wheels' grip makes tips it toward its outside wheel, its centre of gravity
     // standing above them: as far as the weight its wheels bear holds it down, it stands on both,
@@ -1805,9 +1833,15 @@ static void Pm_FlightStep(void) {
     const float skid = a->groundPitch > 0.f ? Clampf01(pitch / a->groundPitch) : 0.f;
     rolling = pm->s.params.gravity * normal.z * load * (PM_WHEEL_FRICTION + PM_SKID_FRICTION * skid);
 
-    // what drives it along the ground: gravity down the slope, its thrust, and the air
+    // what drives it along the ground: gravity down the slope, its thrust, and the air. Its wheels
+    // roll along its heading, but not across it: there they and its skid grip the turf as hard as
+    // they grip it sliding, and what drives it across counts against that grip, as what drives it
+    // along counts against their drag
     const Vec3 along = Vec3_Fmaf(force, -Vec3_Dot(force, normal), normal);
-    drive = Vec3_Length(along) / mass;
+    const Vec3 heading = Vec3_Normalize(Vec3_Fmaf(forward, -Vec3_Dot(forward, normal), normal));
+    const float ahead = Vec3_Dot(along, heading), abeam = Vec3_Dot(along, Vec3_Cross(heading, normal));
+    const float grips = PM_GEAR_FRICTION * pm->s.params.gravity * normal.z * load;
+    drive = hypotf(ahead, abeam * PM_GEAR_STATIC * rolling / Maxf(grips, FLT_EPSILON)) / mass;
 
     Pm_RestOnGear(a, forward, right, up);
   }
