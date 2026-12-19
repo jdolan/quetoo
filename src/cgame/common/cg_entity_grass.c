@@ -345,7 +345,8 @@ static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
 
     const CollisionTrace tr = cgi.BoxTrace(above, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
 
-    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < grass->steepest) {
+    // nor on what is not drawn, as the hull that a building stands in is not
+    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < grass->steepest || (tr.surface & SURF_NO_DRAW)) {
       continue;
     }
 

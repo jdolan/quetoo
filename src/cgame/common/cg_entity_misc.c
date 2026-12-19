@@ -516,7 +516,10 @@ static void Cg_misc_model_Init(CGameEntity *self) {
     entity->model = cgi.LoadModel(model->string);
     if (entity->model) {
       entity->bounds = Box3_Scale(entity->model->bounds, entity->scale);
-      entity->absBounds = Box3_Translate(entity->bounds, entity->origin);
+
+      // turned as the model is, so that what keeps clear of it, grass and trees, keeps clear of its corners
+      const Mat4 matrix = Mat4_FromRotationTranslationScale(entity->angles, entity->origin, 1.f);
+      entity->absBounds = Mat4_TransformBounds(matrix, entity->bounds);
 
       // a skin is a `.skin` file in the model's directory, as an aircraft's liveries are
       const Entity *skin = cgi.EntityValue(self->def, "skin");

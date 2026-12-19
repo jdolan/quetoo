@@ -280,7 +280,8 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
     // the world alone: this runs as the level loads, when the frame has no entities to trace
     const Vec3 below = MakeVec3(point.x, point.y, -MAX_WORLD_COORD);
     const CollisionTrace tr = cgi.BoxTrace(point, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
-    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < vegetation->steepest) {
+    // nor on what is not drawn, as the hull that a building stands in is not
+    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < vegetation->steepest || (tr.surface & SURF_NO_DRAW)) {
       continue;
     }
 
