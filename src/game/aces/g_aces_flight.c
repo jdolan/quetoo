@@ -856,3 +856,177 @@ int32_t Pm_BalloonCredit(const float *harm, int32_t count) {
 
   return credit;
 }
+
+/**
+ * @brief How far aft of the wings' trailing edge, in metres, a point of the airframe off the fuselage
+ * must be to be a boom's or a tailplane's, rather than the wings': a collision's point lies where the
+ * boxes that met overlap, which for a wing struck at its trailing edge is that edge.
+ */
+#define PM_COLLISION_MARGIN .25f
+
+/**
+ * @see g_aces_flight.h
+ */
+PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const Vec3 point, int32_t *structure) {
+
+  const int32_t side = point.y > 0.f ? PM_LOST_WING_LEFT : PM_LOST_WING_RIGHT;
+
+  *structure = 0;
+
+  switch (a->hitZones[box]) {
+    case PM_ZONE_ENGINE:
+      return PM_PART_NOSE;
+    case PM_ZONE_PILOT:
+      return PM_PART_PILOT;
+    case PM_ZONE_GUNNER:
+    case PM_ZONE_GUNNER_1:
+    case PM_ZONE_GUNNER_2:
+      return PM_PART_GUNNER;
+    case PM_ZONE_ELEVATOR:
+    case PM_ZONE_RUDDER:
+      *structure = PM_LOST_TAIL;
+      return PM_PART_TAIL;
+    case PM_ZONE_AILERONS:
+      *structure = side;
+      return PM_PART_WING;
+    case PM_ZONE_AIRFRAME:
+      break;
+  }
+
+  // the tail begins where the boxes of its elevator and rudder do, and the crew's places end where
+  // the rearmost crewman's box does
+  float tail = -FLT_MAX, crew = FLT_MAX;
+  Vec3 pilot = Vec3_Zero();
+  bool piloted = false;
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    switch (a->hitZones[i]) {
+      case PM_ZONE_ELEVATOR:
+      case PM_ZONE_RUDDER:
+        tail = Maxf(tail, a->hitBoxes[i].maxs.x);
+        break;
+      case PM_ZONE_PILOT:
+        if (!piloted) {
+          pilot = Box3_Center(a->hitBoxes[i]);
+          piloted = true;
+        }
+        crew = Minf(crew, a->hitBoxes[i].mins.x);
+        break;
+      case PM_ZONE_GUNNER:
+      case PM_ZONE_GUNNER_1:
+      case PM_ZONE_GUNNER_2:
+        crew = Minf(crew, a->hitBoxes[i].mins.x);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // the wings are the airframe's widest box, and the fuselage its narrowest about the pilot
+  Box3 wings = Box3_Null(), fuselage = Box3_Null();
+  float span = 0.f, width = FLT_MAX;
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] != PM_ZONE_AIRFRAME) {
+      continue;
+    }
+
+    const Box3 b = a->hitBoxes[i];
+    const float w = b.maxs.y - b.mins.y;
+
+    if (w > span) {
+      span = w;
+      wings = b;
+    }
+
+    if (piloted && w < width && pilot.x >= b.mins.x && pilot.x <= b.maxs.x && pilot.y >= b.mins.y && pilot.y <= b.maxs.y) {
+      width = w;
+      fuselage = b;
+    }
+  }
+
+  if (point.x < tail) {
+    *structure = PM_LOST_TAIL;
+    return PM_PART_TAIL;
+  }
+
+  // on the fuselage, the rear fuselage that carries the tail, and the stiff fuselage about the crew
+  if (width < FLT_MAX && point.y >= fuselage.mins.y && point.y <= fuselage.maxs.y &&
+      point.z >= fuselage.mins.z && point.z <= fuselage.maxs.z) {
+    if (point.x < crew) {
+      *structure = PM_LOST_TAIL;
+      return PM_PART_TAIL;
+    }
+    return PM_PART_FUSELAGE;
+  }
+
+  // off it, a boom or a tailplane aft of the wings, which carries the tail, or the wings
+  if (span > 0.f && point.x < wings.mins.x - PM_COLLISION_MARGIN) {
+    *structure = PM_LOST_TAIL;
+    return PM_PART_TAIL;
+  }
+
+  *structure = side;
+  return PM_PART_WING;
+}
+
+/**
+ * @return True if the part is hard: a nose, a cockpit, or the fuselage about them.
+ */
+static bool Pm_CollisionHard(PMoveCollisionPart part) {
+  return part != PM_PART_WING && part != PM_PART_TAIL;
+}
+
+/**
+ * @return True if a collision at the closing speed in the parts destroys both aircraft: two hard parts
+ * that crush, or any two that meet more nearly head on than across.
+ */
+static bool Pm_CollisionDestroys(PMoveCollisionPart a, PMoveCollisionPart b, float speed) {
+  return speed >= PM_COLLISION_DESTROY || (speed >= PM_COLLISION_CRUSH && Pm_CollisionHard(a) && Pm_CollisionHard(b));
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t Pm_CollisionLosses(PMoveCollisionPart part, PMoveCollisionPart other, float speed) {
+
+  if (speed < PM_COLLISION_TOUCH) {
+    return 0;
+  }
+
+  if (Pm_CollisionDestroys(part, other, speed)) {
+    return PM_LOSE_PILOT | PM_LOSE_ENGINE | (Pm_CollisionHard(part) ? PM_LOSE_WINGS : PM_LOSE_STRUCTURE);
+  }
+
+  switch (part) {
+    case PM_PART_NOSE:
+      return PM_LOSE_ENGINE;
+    case PM_PART_PILOT:
+      return PM_LOSE_PILOT;
+    case PM_PART_GUNNER:
+      return PM_LOSE_GUNNER;
+    case PM_PART_FUSELAGE:
+      return 0;
+    case PM_PART_WING:
+    case PM_PART_TAIL:
+      return PM_LOSE_STRUCTURE;
+  }
+
+  return 0;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+PMoveCollisionContact Pm_CollisionContact(PMoveCollisionPart a, PMoveCollisionPart b, float speed) {
+
+  if (Pm_CollisionDestroys(a, b, speed)) {
+    return PM_CONTACT_TANGLE;
+  }
+
+  if (speed < PM_COLLISION_TOUCH || (Pm_CollisionHard(a) && Pm_CollisionHard(b))) {
+    return PM_CONTACT_REBOUND;
+  }
+
+  return PM_CONTACT_TEAR;
+}

@@ -47,34 +47,164 @@
 #define G_AIRFRAME_DAMAGE .0015f
 
 /**
- * @brief Gives the client's aircraft its parts' boxes in the world: each box's centre, its axes, and
- * its half extents along them.
+ * @brief How long, in milliseconds, two aircraft that touched must have been apart to collide again:
+ * their boxes overlap for some moments as they first meet, which are one collision.
  */
-static void G_AircraftBoxes(const GameClient *cl, const PMoveAircraft *a, Vec3 *centers, Vec3 axes[3], Vec3 *extents) {
+#define G_COLLISION_APART 500
 
-  Vec3 forward, right, up;
-  Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
+/**
+ * @brief How long, in milliseconds, after a collision kills a pilot they die: a few frames, so that
+ * everyone is sent their aircraft coming apart, before it is their wreck, which is drawn already
+ * without what it lost.
+ */
+#define G_COLLISION_DEATH 100
 
-  axes[0] = forward;
-  axes[1] = Vec3_Negate(right);
-  axes[2] = up;
+/**
+ * @brief The harm, in points of damage, that a collision does an aircraft that it costs anything,
+ * which credits its death, however it comes, to the other: as much as the bullets that break an
+ * airframe up do.
+ */
+#define G_COLLISION_HARM (1.f / G_AIRFRAME_DAMAGE)
 
-  for (int32_t i = 0; i < a->numHitBoxes; i++) {
-    const Vec3 c = Box3_Center(a->hitBoxes[i]);
+/**
+ * @brief The share of two colliding aircraft's relative momentum that passes between them as what is
+ * soft breaks and what struck it tears on through it; and the share of their closing speed that two
+ * that rebound part at.
+ */
+#define G_COLLISION_TEAR .1f
+#define G_COLLISION_REBOUND .3f
 
-    Vec3 center = Vec3_Fmaf(cl->ps.pmState.origin, c.x, axes[0]);
-    center = Vec3_Fmaf(center, c.y, axes[1]);
-    centers[i] = Vec3_Fmaf(center, c.z, axes[2]);
+/**
+ * @brief An aircraft's parts' boxes in the world: its client, its aircraft, each box's centre, the
+ * axes that every box shares, and each box's half extents along them.
+ */
+typedef struct {
+  GameClient *cl;
+  const PMoveAircraft *aircraft;
+  Vec3 centers[MAX_AIRCRAFT_HIT_BOXES];
+  Vec3 axes[3];
+  Vec3 extents[MAX_AIRCRAFT_HIT_BOXES];
+} GameAircraftBoxes;
 
-    extents[i] = Vec3_Scale(Box3_Size(a->hitBoxes[i]), .5f);
+/**
+ * @brief Where a collision meets an aircraft: its box that met the other's, the most telling of those
+ * that did, by its rank; the part and the structure that it is; and the point, in the world, about
+ * the middle of where the two boxes overlap.
+ */
+typedef struct {
+  int32_t box, rank;
+  PMoveCollisionPart part;
+  int32_t structure;
+  Vec3 point;
+} GameContact;
+
+/**
+ * @brief When each pair of clients' aircraft were last found touching, by their numbers, the lesser
+ * first, or 0 if they never were.
+ */
+static uint32_t touchTimes[MAX_CLIENTS][MAX_CLIENTS];
+
+/**
+ * @brief Remembers the harm that the attacker did the client's aircraft, which credits its death,
+ * however it comes, to whoever did it the most: none of their own, nor of a teammate's, nor any done
+ * a god.
+ */
+static void G_AircraftHarm(GameClient *cl, const GameClient *attacker, float damage, bool god) {
+
+  if (attacker && attacker != cl && !G_OnSameTeam(attacker, cl) && damage > 0.f && !god) {
+    gameAircraft[cl->ps.client].harm[attacker->ps.client] += damage;
   }
 }
 
 /**
- * @return True if the oriented boxes overlap, by the separating axis test: they do unless some
- * axis of either, or some cross of an axis of each, separates their projections.
+ * @brief The structures, as `PMoveLostSurfaces`, fail and separate, and their surfaces with them: the
+ * airframe has broken up, and the aircraft flies on without them, through the flight model, which it
+ * can not be flown out of. Its pilot lives, with their own health, until what is left of it strikes
+ * the ground. The client game sees them go, by its entity's data, and lets each fall as a piece.
  */
-static bool G_BoxesOverlap(const Vec3 ca, const Vec3 aa[3], const Vec3 ea, const Vec3 cb, const Vec3 ab[3], const Vec3 eb) {
+static void G_AircraftBreak(GameAircraftState *s, int32_t structures) {
+
+  s->broken |= structures;
+  s->airframe = 0.f;
+
+  if (structures & PM_LOST_TAIL) {
+    s->elevator = s->rudder = 0.f;
+  }
+
+  if (structures & (PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT)) {
+    s->ailerons = 0.f;
+  }
+}
+
+/**
+ * @brief Gives the client's aircraft its parts' boxes in the world.
+ */
+static void G_AircraftBoxes(GameClient *cl, GameAircraftBoxes *b) {
+
+  b->cl = cl;
+  b->aircraft = Pm_Aircraft(gameAircraft[cl->ps.client].index);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
+
+  b->axes[0] = forward;
+  b->axes[1] = Vec3_Negate(right);
+  b->axes[2] = up;
+
+  for (int32_t i = 0; i < b->aircraft->numHitBoxes; i++) {
+    const Vec3 c = Box3_Center(b->aircraft->hitBoxes[i]);
+
+    Vec3 center = Vec3_Fmaf(cl->ps.pmState.origin, c.x, b->axes[0]);
+    center = Vec3_Fmaf(center, c.y, b->axes[1]);
+    b->centers[i] = Vec3_Fmaf(center, c.z, b->axes[2]);
+
+    b->extents[i] = Vec3_Scale(Box3_Size(b->aircraft->hitBoxes[i]), .5f);
+  }
+}
+
+/**
+ * @return The middle, in the world, of where the first aircraft's box overlaps the second's, along
+ * each of the first's axes: exact for two aircraft turned alike, and within the first's box however
+ * they are turned.
+ */
+static Vec3 G_AircraftOverlap(const GameAircraftBoxes *a, int32_t j, const GameAircraftBoxes *b, int32_t k) {
+
+  const Vec3 d = Vec3_Subtract(b->centers[k], a->centers[j]);
+  const Vec3 eb = b->extents[k];
+
+  Vec3 middle = a->centers[j];
+  for (int32_t i = 0; i < 3; i++) {
+    const Vec3 axis = a->axes[i];
+
+    const float center = Vec3_Dot(d, axis);
+    const float reach = eb.x * fabsf(Vec3_Dot(b->axes[0], axis)) + eb.y * fabsf(Vec3_Dot(b->axes[1], axis)) + eb.z * fabsf(Vec3_Dot(b->axes[2], axis));
+
+    const float low = Maxf(-a->extents[j].xyz[i], center - reach);
+    const float high = Minf(a->extents[j].xyz[i], center + reach);
+
+    middle = Vec3_Fmaf(middle, .5f * (low + high), axis);
+  }
+
+  return middle;
+}
+
+/**
+ * @return The point, in the world, in the aircraft's own space.
+ */
+static Vec3 G_AircraftLocal(const GameAircraftBoxes *b, const Vec3 point) {
+
+  const Vec3 d = Vec3_Subtract(point, b->cl->ps.pmState.origin);
+
+  return MakeVec3(Vec3_Dot(d, b->axes[0]), Vec3_Dot(d, b->axes[1]), Vec3_Dot(d, b->axes[2]));
+}
+
+/**
+ * @return True if the oriented boxes overlap, by the separating axis test: they do unless some
+ * axis of either, or some cross of an axis of each, separates their projections. The normal receives
+ * the axis that they overlap the least along, from the first toward the second, along which they
+ * would soonest part.
+ */
+static bool G_BoxesOverlap(const Vec3 ca, const Vec3 aa[3], const Vec3 ea, const Vec3 cb, const Vec3 ab[3], const Vec3 eb, Vec3 *normal) {
 
   const Vec3 d = Vec3_Subtract(cb, ca);
 
@@ -95,14 +225,24 @@ static bool G_BoxesOverlap(const Vec3 ca, const Vec3 aa[3], const Vec3 ea, const
     }
   }
 
+  float least = FLT_MAX;
+
   for (int32_t i = 0; i < count; i++) {
     const Vec3 l = tests[i];
 
     const float ra = ea.x * fabsf(Vec3_Dot(aa[0], l)) + ea.y * fabsf(Vec3_Dot(aa[1], l)) + ea.z * fabsf(Vec3_Dot(aa[2], l));
     const float rb = eb.x * fabsf(Vec3_Dot(ab[0], l)) + eb.y * fabsf(Vec3_Dot(ab[1], l)) + eb.z * fabsf(Vec3_Dot(ab[2], l));
 
-    if (fabsf(Vec3_Dot(d, l)) > ra + rb) {
+    const float distance = Vec3_Dot(d, l);
+    const float overlap = ra + rb - fabsf(distance);
+
+    if (overlap < 0.f) {
       return false;
+    }
+
+    if (overlap < least) {
+      least = overlap;
+      *normal = distance < 0.f ? Vec3_Negate(l) : l;
     }
   }
 
@@ -110,39 +250,257 @@ static bool G_BoxesOverlap(const Vec3 ca, const Vec3 aa[3], const Vec3 ea, const
 }
 
 /**
- * @brief Two aircraft meet in the air: they tangle, with a burst of flame where they met, and fall
- * together, sharing what momentum they had, and both their pilots die, and both their engines are
- * stopped, for good. Their wrecks fall, their propellers winding down, until they strike the ground,
- * as any other.
+ * @return How telling a meeting in the zone is: a crewman's the most, then the engine's, then a
+ * control surface's, and the airframe's, which encloses them all, the least.
  */
-static void G_AircraftCollide(GameClient *a, GameClient *b) {
+static int32_t G_ContactRank(PMoveZone zone) {
+
+  switch (zone) {
+    case PM_ZONE_PILOT:
+    case PM_ZONE_GUNNER:
+    case PM_ZONE_GUNNER_1:
+    case PM_ZONE_GUNNER_2:
+      return 3;
+    case PM_ZONE_ENGINE:
+      return 2;
+    case PM_ZONE_ELEVATOR:
+    case PM_ZONE_AILERONS:
+    case PM_ZONE_RUDDER:
+      return 1;
+    case PM_ZONE_AIRFRAME:
+      break;
+  }
+
+  return 0;
+}
+
+/**
+ * @return The name of the part that the contact met, for the developer.
+ */
+static const char *G_ContactName(const GameContact *c) {
+
+  switch (c->part) {
+    case PM_PART_NOSE:
+      return "nose";
+    case PM_PART_PILOT:
+      return "cockpit";
+    case PM_PART_GUNNER:
+      return "gunner's cockpit";
+    case PM_PART_FUSELAGE:
+      return "fuselage";
+    case PM_PART_WING:
+      return c->structure == PM_LOST_WING_LEFT ? "left wing" : "right wing";
+    case PM_PART_TAIL:
+      return "tail";
+  }
+
+  return "?";
+}
+
+/**
+ * @brief Writes what a collision costs the aircraft that it met in the contact, as
+ * `PMoveCollisionLoss`, for the developer.
+ */
+static void G_CollisionLossNames(const GameContact *c, int32_t losses, char *names, size_t size) {
+
+  const char *lossNames[] = { G_ContactName(c), "both wings", "propeller", "pilot", "gunner" };
+
+  names[0] = '\0';
+
+  for (size_t i = 0; i < lengthof(lossNames); i++) {
+    if (losses & (1 << i)) {
+      if (names[0]) {
+        Str_Append(names, ", ", size);
+      }
+      Str_Append(names, lossNames[i], size);
+    }
+  }
+
+  if (!names[0]) {
+    Str_Copy(names, "nothing", size);
+  }
+}
+
+/**
+ * @brief Turns the two aircraft's velocities as they collide: tangled, they share their momentum;
+ * tearing on through, a little of their relative momentum passes between them; and rebounding, they
+ * part along the normal, from the first toward the second.
+ */
+static void G_CollisionImpulse(GameClient *a, GameClient *b, const Vec3 normal, PMoveCollisionContact contact) {
 
   const float ma = Pm_Aircraft(gameAircraft[a->ps.client].index)->mass;
   const float mb = Pm_Aircraft(gameAircraft[b->ps.client].index)->mass;
+  const float reduced = ma * mb / (ma + mb);
 
-  const Vec3 momentum = Vec3_Add(Vec3_Scale(a->entity->velocity, ma), Vec3_Scale(b->entity->velocity, mb));
-  const Vec3 shared = Vec3_Scale(momentum, 1.f / (ma + mb));
+  const Vec3 relative = Vec3_Subtract(a->entity->velocity, b->entity->velocity);
 
-  G_AircraftCrash(Vec3_Mix(a->entity->s.origin, b->entity->s.origin, .5f), -1);
+  Vec3 impulse = Vec3_Zero();
 
-  GameClient *pilots[] = { a, b };
-  for (size_t i = 0; i < lengthof(pilots); i++) {
-    GameEntity *ent = pilots[i]->entity;
-    ent->velocity = shared;
+  switch (contact) {
+    case PM_CONTACT_TANGLE:
+      impulse = Vec3_Scale(relative, reduced);
+      break;
+    case PM_CONTACT_TEAR:
+      impulse = Vec3_Scale(relative, G_COLLISION_TEAR * reduced);
+      break;
+    case PM_CONTACT_REBOUND:
+      impulse = Vec3_Scale(normal, (1.f + G_COLLISION_REBOUND) * Maxf(0.f, Vec3_Dot(relative, normal)) * reduced);
+      break;
+  }
 
-    if (!ent->dead) {
-      G_StopEngine(pilots[i], &gameAircraft[pilots[i]->ps.client]);
+  a->entity->velocity = a->ps.pmState.velocity = Vec3_Fmaf(a->entity->velocity, -1.f / ma, impulse);
+  b->entity->velocity = b->ps.pmState.velocity = Vec3_Fmaf(b->entity->velocity, 1.f / mb, impulse);
+}
 
-      G_Damage(&(GameDamage) {
-        .target = ent,
-        .dir = Vec3_Down(),
-        .point = ent->s.origin,
-        .damage = INT16_MAX,
-        .flags = DMG_NO_ARMOR | DMG_NO_GOD,
-        .mod = MOD_FALLING,
-      });
+/**
+ * @brief Costs the aircraft what the collision does, as `PMoveCollisionLoss`, where it met the other.
+ * The harm credits the other with its death, however it comes: a killed pilot's a moment later, a
+ * broken up aircraft's pilot's as it strikes the ground, and a deadstick landing's, if it fails.
+ */
+static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, int32_t losses, const GameClient *other) {
+
+  if (!losses) {
+    return;
+  }
+
+  GameClient *cl = b->cl;
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  // a collision spares no god, as a crash does not, and so its harm counts
+  G_AircraftHarm(cl, other, G_COLLISION_HARM, false);
+
+  int32_t structures = 0;
+  if (losses & PM_LOSE_STRUCTURE) {
+    structures |= c->structure;
+  }
+  if (losses & PM_LOSE_WINGS) {
+    structures |= PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT;
+  }
+
+  if (structures) {
+    G_AircraftBreak(s, structures);
+  }
+
+  if (losses & PM_LOSE_ENGINE) {
+    G_StopEngine(cl, s);
+  }
+
+  if (losses & PM_LOSE_GUNNER) {
+    s->gunners[b->aircraft->hitZones[c->box] - PM_ZONE_GUNNER].health = 0.f;
+  }
+
+  if ((losses & PM_LOSE_PILOT) && !s->killTime) {
+    s->killTime = gameLevel.time + G_COLLISION_DEATH;
+  }
+
+  // everyone is sent what broke away at once, not after the pilot's next command
+  PMoveControls controls;
+  float rpm;
+  int32_t lost;
+  Pm_UnpackAircraftData(cl->entity->s.data, &controls, &rpm, &lost);
+  cl->entity->s.data = Pm_PackAircraftData(&controls, s->rpm, G_LostSurfaces(s));
+}
+
+/**
+ * @brief Two aircraft meet, in the parts that the contacts tell, at the speed they close at, and each
+ * pays for it as `Pm_CollisionLosses` tells: destroyed, they tangle, with a burst of flame where they
+ * met, and fall together; otherwise each flies on, broken up or not, with debris where it was struck.
+ */
+static void G_AircraftCollide(const GameAircraftBoxes *a, const GameAircraftBoxes *b, const GameContact *ca,
+                              const GameContact *cb, const Vec3 normal) {
+
+  const float speed = Vec3_Distance(a->cl->entity->velocity, b->cl->entity->velocity);
+
+  const int32_t lossA = Pm_CollisionLosses(ca->part, cb->part, speed);
+  const int32_t lossB = Pm_CollisionLosses(cb->part, ca->part, speed);
+  const PMoveCollisionContact contact = Pm_CollisionContact(ca->part, cb->part, speed);
+
+  char namesA[64], namesB[64];
+  G_CollisionLossNames(ca, lossA, namesA, sizeof(namesA));
+  G_CollisionLossNames(cb, lossB, namesB, sizeof(namesB));
+
+  G_Debug("%s, struck in its %s, and %s, in its %s, closing at %.1f m/s: %s loses %s; %s loses %s\n",
+          a->cl->persistent.netName, G_ContactName(ca), b->cl->persistent.netName, G_ContactName(cb), speed,
+          a->cl->persistent.netName, namesA, b->cl->persistent.netName, namesB);
+
+  G_CollisionImpulse(a->cl, b->cl, normal, contact);
+
+  G_CollisionLose(a, ca, lossA, b->cl);
+  G_CollisionLose(b, cb, lossB, a->cl);
+
+  if (contact == PM_CONTACT_TANGLE) {
+    G_AircraftCrash(Vec3_Mix(ca->point, cb->point, .5f), -1);
+  } else {
+    if (lossA) {
+      G_AircraftHit(NULL, ca->point, normal);
+    }
+    if (lossB) {
+      G_AircraftHit(NULL, cb->point, Vec3_Negate(normal));
     }
   }
+}
+
+/**
+ * @brief Collides the aircraft with the other's if their parts' boxes meet, and they have been apart
+ * since they last did. Each is met in the most telling of its parts that meet, and a part of a
+ * structure that has broken away already is not there to meet.
+ */
+static void G_AircraftCollideWith(const GameAircraftBoxes *a, GameClient *other) {
+
+  GameAircraftBoxes b;
+  G_AircraftBoxes(other, &b);
+
+  const GameAircraftState *sa = &gameAircraft[a->cl->ps.client];
+  const GameAircraftState *sb = &gameAircraft[other->ps.client];
+
+  GameContact ca = { .rank = -1 }, cb = { .rank = -1 };
+  Vec3 normal = Vec3_Zero();
+
+  for (int32_t j = 0; j < a->aircraft->numHitBoxes; j++) {
+    for (int32_t k = 0; k < b.aircraft->numHitBoxes; k++) {
+
+      Vec3 n;
+      if (!G_BoxesOverlap(a->centers[j], a->axes, a->extents[j], b.centers[k], b.axes, b.extents[k], &n)) {
+        continue;
+      }
+
+      const Vec3 point = Vec3_Mix(G_AircraftOverlap(a, j, &b, k), G_AircraftOverlap(&b, k, a, j), .5f);
+
+      GameContact pa = { .box = j, .rank = G_ContactRank(a->aircraft->hitZones[j]), .point = point };
+      pa.part = Pm_CollisionPart(a->aircraft, j, G_AircraftLocal(a, point), &pa.structure);
+
+      GameContact pb = { .box = k, .rank = G_ContactRank(b.aircraft->hitZones[k]), .point = point };
+      pb.part = Pm_CollisionPart(b.aircraft, k, G_AircraftLocal(&b, point), &pb.structure);
+
+      if ((pa.structure & sa->broken) || (pb.structure & sb->broken)) {
+        continue;
+      }
+
+      if (pa.rank > ca.rank) {
+        ca = pa;
+        normal = n;
+      }
+
+      if (pb.rank > cb.rank) {
+        cb = pb;
+      }
+    }
+  }
+
+  if (ca.rank < 0) {
+    return;
+  }
+
+  uint32_t *touched = &touchTimes[Mini(a->cl->ps.client, other->ps.client)][Maxi(a->cl->ps.client, other->ps.client)];
+
+  const uint32_t last = *touched;
+  *touched = gameLevel.time;
+
+  if (last && last <= gameLevel.time && gameLevel.time - last <= G_COLLISION_APART) {
+    return;
+  }
+
+  G_AircraftCollide(a, &b, &ca, &cb, normal);
 }
 
 /**
@@ -150,9 +508,26 @@ static void G_AircraftCollide(GameClient *a, GameClient *b) {
  */
 void G_CollideAircraft(GameClient *cl) {
 
-  const PMoveAircraft *a = Pm_Aircraft(gameAircraft[cl->ps.client].index);
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
 
-  Vec3 centersA[MAX_AIRCRAFT_HIT_BOXES], axesA[3], extentsA[MAX_AIRCRAFT_HIT_BOXES];
+  // a pilot whom a collision killed dies, now that everyone has seen their aircraft come apart
+  if (s->killTime && gameLevel.time >= s->killTime) {
+    s->killTime = 0;
+
+    G_Damage(&(GameDamage) {
+      .target = cl->entity,
+      .dir = Vec3_Down(),
+      .point = cl->entity->s.origin,
+      .damage = INT16_MAX,
+      .flags = DMG_NO_ARMOR | DMG_NO_GOD,
+      .mod = MOD_FALLING,
+    });
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  GameAircraftBoxes boxes;
   bool boxed = false;
 
   // not G_IsFlying: an aircraft whose pilot is killed flies on, a wreck, and a wreck is struck; so the
@@ -173,23 +548,11 @@ void G_CollideAircraft(GameClient *cl) {
     }
 
     if (!boxed) {
-      G_AircraftBoxes(cl, a, centersA, axesA, extentsA);
+      G_AircraftBoxes(cl, &boxes);
       boxed = true;
     }
 
-    Vec3 centersB[MAX_AIRCRAFT_HIT_BOXES];
-    Vec3 axesB[3];
-    Vec3 extentsB[MAX_AIRCRAFT_HIT_BOXES];
-    G_AircraftBoxes(other, b, centersB, axesB, extentsB);
-
-    for (int32_t j = 0; j < a->numHitBoxes; j++) {
-      for (int32_t k = 0; k < b->numHitBoxes; k++) {
-        if (G_BoxesOverlap(centersA[j], axesA, extentsA[j], centersB[k], axesB, extentsB[k])) {
-          G_AircraftCollide(cl, other);
-          return;
-        }
-      }
-    }
+    G_AircraftCollideWith(&boxes, other);
   });
 }
 
@@ -319,10 +682,7 @@ static int32_t G_AircraftStructure(const GameEntity *target, const Vec3 point) {
 }
 
 /**
- * @brief Breaks the aircraft's airframe up where it was most strained: the structure fails and
- * separates, and the aircraft flies on without it, through the flight model, which it can not be
- * flown out of. Its surfaces go with it, and its pilot lives, with their own health, until what is
- * left strikes the ground.
+ * @brief Breaks the aircraft's airframe up where it was most strained, as `G_AircraftBreak` does.
  * @param last The structure the last hit struck, which wins a tie.
  */
 static void G_AircraftBreakUp(GameAircraftState *s, int32_t last) {
@@ -335,13 +695,7 @@ static void G_AircraftBreakUp(GameAircraftState *s, int32_t last) {
   }
 
   static const int32_t bits[G_NUM_STRUCTURES] = { PM_LOST_WING_LEFT, PM_LOST_WING_RIGHT, PM_LOST_TAIL };
-  s->broken |= bits[structure];
-
-  if (structure == 2) {
-    s->elevator = s->rudder = 0.f;
-  } else {
-    s->ailerons = 0.f;
-  }
+  G_AircraftBreak(s, bits[structure]);
 }
 
 /**
@@ -364,12 +718,10 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
 
   dmg->knockback = 0;
 
+  const bool god = (dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD);
+
   // the harm another does it, by bullets, fire or bombs, credits its death; a god takes none
-  GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
-  if (attacker && attacker != cl && !G_OnSameTeam(attacker, cl) && dmg->damage > 0 &&
-      !((dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD))) {
-    gameAircraft[cl->ps.client].harm[attacker->ps.client] += dmg->damage;
-  }
+  G_AircraftHarm(cl, dmg->attacker ? dmg->attacker->client : NULL, dmg->damage, god);
 
   if (!(dmg->flags & DMG_BULLET)) {
     return;
@@ -388,7 +740,6 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
   }
 
   // a god's aircraft is struck, but takes no harm in any part, and does not catch fire
-  const bool god = (dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD);
   const float damage = god ? 0.f : dmg->damage;
 
   bool pilot = false;

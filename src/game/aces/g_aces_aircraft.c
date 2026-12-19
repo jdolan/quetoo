@@ -165,6 +165,7 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   s->airframe = 1.f;
   memset(s->strain, 0, sizeof(s->strain));
   s->broken = 0;
+  s->killTime = 0;
   memset(s->harm, 0, sizeof(s->harm));
 
   for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {

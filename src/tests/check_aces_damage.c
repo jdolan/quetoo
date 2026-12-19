@@ -687,6 +687,208 @@ START_TEST(check_Aces_BrokenUp) {
 } END_TEST
 
 /**
+ * @brief What a collision costs each of two aircraft, and what becomes of their momentum, by the parts
+ * that met and how fast they closed: a touch costs nothing; a nose loses its propeller, and breaks a
+ * wing or a tail that it meets; a struck cockpit loses its crewman; the fuselage holds, and breaks
+ * the wing that strikes it, as Böhme's struck Boelcke's; and hard parts that crush, or any that meet
+ * more nearly head on than across, destroy both.
+ */
+START_TEST(check_Aces_Collision) {
+
+  const int32_t destroyedSoft = PM_LOSE_PILOT | PM_LOSE_ENGINE | PM_LOSE_STRUCTURE;
+  const int32_t destroyedHard = PM_LOSE_PILOT | PM_LOSE_ENGINE | PM_LOSE_WINGS;
+
+  const struct {
+    PMoveCollisionPart a, b;
+    float speed;
+    int32_t lossA, lossB;
+    PMoveCollisionContact contact;
+  } cases[] = {
+    // a touch, in formation or taxiing, breaks nothing, and the two rebound
+    { PM_PART_WING, PM_PART_WING, 7.9f, 0, 0, PM_CONTACT_REBOUND },
+    { PM_PART_NOSE, PM_PART_TAIL, 5.f, 0, 0, PM_CONTACT_REBOUND },
+    { PM_PART_NOSE, PM_PART_PILOT, 2.f, 0, 0, PM_CONTACT_REBOUND },
+
+    // a nose into a wing or a tail breaks it, and its propeller shatters: the struck aircraft breaks
+    // up, and the other must glide down
+    { PM_PART_NOSE, PM_PART_WING, 8.f, PM_LOSE_ENGINE, PM_LOSE_STRUCTURE, PM_CONTACT_TEAR },
+    { PM_PART_NOSE, PM_PART_TAIL, 20.f, PM_LOSE_ENGINE, PM_LOSE_STRUCTURE, PM_CONTACT_TEAR },
+    { PM_PART_TAIL, PM_PART_NOSE, 74.9f, PM_LOSE_STRUCTURE, PM_LOSE_ENGINE, PM_CONTACT_TEAR },
+
+    // a wing into a wing, or into a tail, and each loses what was struck
+    { PM_PART_WING, PM_PART_WING, 30.f, PM_LOSE_STRUCTURE, PM_LOSE_STRUCTURE, PM_CONTACT_TEAR },
+    { PM_PART_WING, PM_PART_TAIL, 50.f, PM_LOSE_STRUCTURE, PM_LOSE_STRUCTURE, PM_CONTACT_TEAR },
+
+    // the fuselage breaks the wing that strikes it, and holds: Boelcke's wing failed, and Böhme landed
+    { PM_PART_FUSELAGE, PM_PART_WING, 10.f, 0, PM_LOSE_STRUCTURE, PM_CONTACT_TEAR },
+    { PM_PART_FUSELAGE, PM_PART_TAIL, 60.f, 0, PM_LOSE_STRUCTURE, PM_CONTACT_TEAR },
+
+    // a struck cockpit loses its crewman, whatever struck it
+    { PM_PART_WING, PM_PART_PILOT, 15.f, PM_LOSE_STRUCTURE, PM_LOSE_PILOT, PM_CONTACT_TEAR },
+    { PM_PART_NOSE, PM_PART_PILOT, 15.f, PM_LOSE_ENGINE, PM_LOSE_PILOT, PM_CONTACT_REBOUND },
+    { PM_PART_TAIL, PM_PART_GUNNER, 20.f, PM_LOSE_STRUCTURE, PM_LOSE_GUNNER, PM_CONTACT_TEAR },
+
+    // hard parts that do not crush rebound, a nose's propeller shattered
+    { PM_PART_NOSE, PM_PART_NOSE, 24.9f, PM_LOSE_ENGINE, PM_LOSE_ENGINE, PM_CONTACT_REBOUND },
+    { PM_PART_NOSE, PM_PART_FUSELAGE, 12.f, PM_LOSE_ENGINE, 0, PM_CONTACT_REBOUND },
+    { PM_PART_FUSELAGE, PM_PART_FUSELAGE, 20.f, 0, 0, PM_CONTACT_REBOUND },
+
+    // and that crush destroy both, and tangle
+    { PM_PART_NOSE, PM_PART_NOSE, 25.f, destroyedHard, destroyedHard, PM_CONTACT_TANGLE },
+    { PM_PART_FUSELAGE, PM_PART_PILOT, 40.f, destroyedHard, destroyedHard, PM_CONTACT_TANGLE },
+
+    // more nearly head on than across, both are destroyed, whatever met
+    { PM_PART_WING, PM_PART_WING, 75.f, destroyedSoft, destroyedSoft, PM_CONTACT_TANGLE },
+    { PM_PART_NOSE, PM_PART_TAIL, 100.f, destroyedHard, destroyedSoft, PM_CONTACT_TANGLE },
+    { PM_PART_FUSELAGE, PM_PART_WING, 90.f, destroyedHard, destroyedSoft, PM_CONTACT_TANGLE },
+  };
+
+  for (size_t i = 0; i < lengthof(cases); i++) {
+    const int32_t lossA = Pm_CollisionLosses(cases[i].a, cases[i].b, cases[i].speed);
+    const int32_t lossB = Pm_CollisionLosses(cases[i].b, cases[i].a, cases[i].speed);
+
+    ck_assert_msg(lossA == cases[i].lossA && lossB == cases[i].lossB && Pm_CollisionContact(cases[i].a, cases[i].b, cases[i].speed) == cases[i].contact &&
+                  Pm_CollisionContact(cases[i].b, cases[i].a, cases[i].speed) == cases[i].contact,
+                  "case %zu: %d into %d at %.1f m/s costs %#x and %#x, contact %d", i, cases[i].a, cases[i].b, cases[i].speed,
+                  lossA, lossB, Pm_CollisionContact(cases[i].a, cases[i].b, cases[i].speed));
+  }
+} END_TEST
+
+/**
+ * @return The first of the aircraft's hit boxes in the zone, or -1.
+ */
+static int32_t Test_ZoneBox(const PMoveAircraft *a, PMoveZone zone) {
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == zone) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @return The airframe's widest hit box, its wings.
+ */
+static int32_t Test_WingsBox(const PMoveAircraft *a) {
+
+  int32_t wings = -1;
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_AIRFRAME) {
+      if (wings < 0 || Box3_Size(a->hitBoxes[i]).y > Box3_Size(a->hitBoxes[wings]).y) {
+        wings = i;
+      }
+    }
+  }
+
+  return wings;
+}
+
+/**
+ * @brief The part a collision meets, by the box and the point: in every aircraft, its engine is its
+ * nose, its cockpit its pilot's, its elevator and its tailplane the tail, and its wings' tips, and its
+ * ailerons, a side's wings. On a Fokker Dr.I, the fuselage aft of the cockpit carries the tail, and
+ * beneath the wings, abreast of the cockpit, is stiff; and an Albatros D.V's belly, under its pilot,
+ * meeting another's upper left wing, as Böhme's met Boelcke's, breaks that wing and holds.
+ */
+START_TEST(check_Aces_CollisionPart) {
+
+  int32_t structure;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    for (int32_t j = 0; j < a->numHitBoxes; j++) {
+      const Vec3 center = Box3_Center(a->hitBoxes[j]);
+      const PMoveCollisionPart part = Pm_CollisionPart(a, j, center, &structure);
+
+      switch (a->hitZones[j]) {
+        case PM_ZONE_ENGINE:
+          ck_assert_msg(part == PM_PART_NOSE && !structure, "%s's engine is part %d", a->name, part);
+          break;
+        case PM_ZONE_PILOT:
+          ck_assert_msg(part == PM_PART_PILOT && !structure, "%s's pilot is part %d", a->name, part);
+          break;
+        case PM_ZONE_GUNNER:
+        case PM_ZONE_GUNNER_1:
+        case PM_ZONE_GUNNER_2:
+          ck_assert_msg(part == PM_PART_GUNNER && !structure, "%s's gunner is part %d", a->name, part);
+          break;
+        case PM_ZONE_ELEVATOR:
+        case PM_ZONE_RUDDER:
+          ck_assert_msg(part == PM_PART_TAIL && structure == PM_LOST_TAIL, "%s's tail surface is part %d", a->name, part);
+          break;
+        case PM_ZONE_AILERONS:
+          ck_assert_msg(part == PM_PART_WING && structure == (center.y > 0.f ? PM_LOST_WING_LEFT : PM_LOST_WING_RIGHT),
+                        "%s's aileron is part %d, structure %d", a->name, part, structure);
+          break;
+        case PM_ZONE_AIRFRAME:
+          break;
+      }
+    }
+
+    // the wings' tips, on their sides
+    const int32_t wings = Test_WingsBox(a);
+    ck_assert_int_ge(wings, 0);
+
+    const Box3 w = a->hitBoxes[wings];
+    const Vec3 middle = Box3_Center(w);
+
+    ck_assert_int_eq(Pm_CollisionPart(a, wings, MakeVec3(middle.x, w.maxs.y - .1f, middle.z), &structure), PM_PART_WING);
+    ck_assert_int_eq(structure, PM_LOST_WING_LEFT);
+    ck_assert_int_eq(Pm_CollisionPart(a, wings, MakeVec3(middle.x, w.mins.y + .1f, middle.z), &structure), PM_PART_WING);
+    ck_assert_int_eq(structure, PM_LOST_WING_RIGHT);
+  }
+
+  // a Dr.I's rear fuselage, aft of its pilot, carries its tail; abreast of the cockpit, beneath the
+  // wings, it is stiff; and its tail aft of the elevator's leading edge is the tail
+  ck_assert_int_ge(Pm_AircraftIndex("fokker-dr1"), 0);
+  const PMoveAircraft *dr1 = Pm_Aircraft(Pm_AircraftIndex("fokker-dr1"));
+
+  int32_t fuselage = -1;
+  for (int32_t i = 0; i < dr1->numHitBoxes; i++) {
+    if (dr1->hitZones[i] == PM_ZONE_AIRFRAME && i != Test_WingsBox(dr1)) {
+      fuselage = i;
+    }
+  }
+  ck_assert_int_ge(fuselage, 0);
+
+  ck_assert_int_eq(Pm_CollisionPart(dr1, fuselage, MakeVec3(-1.f, 0.f, 0.f), &structure), PM_PART_TAIL);
+  ck_assert_int_eq(structure, PM_LOST_TAIL);
+  ck_assert_int_eq(Pm_CollisionPart(dr1, fuselage, MakeVec3(-2.6f, .3f, 0.f), &structure), PM_PART_TAIL);
+  ck_assert_int_eq(Pm_CollisionPart(dr1, fuselage, MakeVec3(1.5f, 0.f, -.4f), &structure), PM_PART_FUSELAGE);
+  ck_assert_int_eq(structure, 0);
+
+  // Böhme's belly, under his cockpit, meets Boelcke's upper left wing as they close at 10 m/s
+  ck_assert_int_ge(Pm_AircraftIndex("albatros-d5"), 0);
+  const PMoveAircraft *albatros = Pm_Aircraft(Pm_AircraftIndex("albatros-d5"));
+
+  int32_t belly = -1;
+  for (int32_t i = 0; i < albatros->numHitBoxes; i++) {
+    if (albatros->hitZones[i] == PM_ZONE_AIRFRAME && i != Test_WingsBox(albatros)) {
+      belly = i;
+    }
+  }
+  ck_assert_int_ge(belly, 0);
+
+  const PMoveCollisionPart bohme = Pm_CollisionPart(albatros, belly, MakeVec3(1.f, 0.f, -.4f), &structure);
+  ck_assert_int_eq(bohme, PM_PART_FUSELAGE);
+
+  const PMoveCollisionPart boelcke = Pm_CollisionPart(albatros, Test_WingsBox(albatros), MakeVec3(1.5f, 2.f, 1.2f), &structure);
+  ck_assert_int_eq(boelcke, PM_PART_WING);
+  ck_assert_int_eq(structure, PM_LOST_WING_LEFT);
+
+  ck_assert_int_eq(Pm_CollisionLosses(bohme, boelcke, 10.f), 0);
+  ck_assert_int_eq(Pm_CollisionLosses(boelcke, bohme, 10.f), PM_LOSE_STRUCTURE);
+
+  // and had his nose met it, his propeller would have shattered, and he would have glided down
+  const PMoveCollisionPart nose = Pm_CollisionPart(albatros, Test_ZoneBox(albatros, PM_ZONE_ENGINE), MakeVec3(2.5f, 0.f, -.3f), &structure);
+  ck_assert_int_eq(Pm_CollisionLosses(nose, boelcke, 10.f), PM_LOSE_ENGINE);
+  ck_assert_int_eq(Pm_CollisionLosses(boelcke, nose, 10.f), PM_LOSE_STRUCTURE);
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddDamageTests(TCase *tcase) {
@@ -698,4 +900,6 @@ void Test_AddDamageTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WreckFlies);
   tcase_add_test(tcase, check_Aces_LostSurfaces);
   tcase_add_test(tcase, check_Aces_BrokenUp);
+  tcase_add_test(tcase, check_Aces_Collision);
+  tcase_add_test(tcase, check_Aces_CollisionPart);
 }

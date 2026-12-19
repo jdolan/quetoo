@@ -125,6 +125,12 @@ typedef struct {
   int32_t broken;
 
   /**
+   * @brief When its pilot, whom a collision has killed, dies: a moment after it, so that everyone
+   * sees their aircraft come apart before it is their wreck. 0 while no collision has killed them.
+   */
+  uint32_t killTime;
+
+  /**
    * @brief The harm each other client has done it since it spawned, in points of damage, by their
    * number: its death, however it comes, is credited to the one who did the most, and an assist to
    * every other. A teammate's harm is not counted.
@@ -454,8 +460,10 @@ void G_RunFire(GameClient *cl, GameAircraftState *s, float dt);
 // g_aces_damage.c
 
 /**
- * @brief Wrecks the client's aircraft and the first other that one of its parts meets one of theirs:
- * a collision in the air.
+ * @brief Collides the client's aircraft with each other whose parts' boxes meet its own, once as they
+ * first meet: by the parts that met, and how fast they closed, each breaks up, loses its propeller,
+ * its pilot or a gunner, or is destroyed, or the two only touch, as `Pm_CollisionLosses` tells. Kills
+ * the client's pilot, if a collision killed them, a moment after it.
  */
 void G_CollideAircraft(GameClient *cl);
 

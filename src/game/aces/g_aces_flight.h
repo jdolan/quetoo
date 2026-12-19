@@ -336,3 +336,129 @@ float Pm_BalloonClimb(uint32_t elapsed, float height);
  * balloon, or -1 if none is above zero. The first wins a tie.
  */
 int32_t Pm_BalloonCredit(const float *harm, int32_t count);
+
+/**
+ * @brief The closing speeds of a collision, in metres per second, at which what it does changes.
+ * @details Below PM_COLLISION_TOUCH, two aircraft only touch, as a wingtip brushes a wing in
+ * formation, or one taxis into another, and nothing breaks: a side's wing spar fails at about the
+ * 18 kN of a fighter's limit load, over the 20 cm or so that it bends first, some 3.6 kJ, which the
+ * hundred kilograms of airframe that a touch brings to bear carry at 8 m/s.
+ *
+ * From PM_COLLISION_CRUSH, two of the hard parts, the noses, the cockpits and the fuselage about
+ * them, that meet crush into each other, and kill those in them, as 90 km/h kills a driver whom only
+ * a lap belt holds.
+ *
+ * From PM_COLLISION_DESTROY, both are destroyed, whatever met: faster than two fighters close,
+ * crossing at right angles at the 45 to 50 m/s that they fight at, so more nearly head on than
+ * across, as in a joust, which tears them both apart.
+ */
+#define PM_COLLISION_TOUCH 8.f
+#define PM_COLLISION_CRUSH 25.f
+#define PM_COLLISION_DESTROY 75.f
+
+/**
+ * @brief The part of an aircraft that meets another in a collision.
+ */
+typedef enum {
+  /**
+   * @brief The engine and its propeller, which shatters on whatever it meets: the engine's zone,
+   * wherever it is, a pusher's or a bomber's on its wing.
+   */
+  PM_PART_NOSE,
+
+  /**
+   * @brief The pilot's cockpit, and a gunner's.
+   */
+  PM_PART_PILOT,
+  PM_PART_GUNNER,
+
+  /**
+   * @brief The fuselage abreast of the cockpits and ahead of them, about the crew, the tanks and the
+   * engine's bearers, and a nacelle or a gun's position: stiff, and heavy behind.
+   */
+  PM_PART_FUSELAGE,
+
+  /**
+   * @brief A side's wings, with their ailerons; and the tail, with the rear fuselage or the booms
+   * that carry it: wood, wire and fabric, which break.
+   */
+  PM_PART_WING,
+  PM_PART_TAIL,
+} PMoveCollisionPart;
+
+/**
+ * @brief What a collision costs an aircraft, as a mask.
+ */
+typedef enum {
+  /**
+   * @brief The structure struck, a side's wings or the tail, separates.
+   */
+  PM_LOSE_STRUCTURE = 1 << 0,
+
+  /**
+   * @brief The wings of both sides separate, folding about the fuselage.
+   */
+  PM_LOSE_WINGS = 1 << 1,
+
+  /**
+   * @brief The propeller shatters, and the engine stops for good.
+   */
+  PM_LOSE_ENGINE = 1 << 2,
+
+  /**
+   * @brief The pilot is killed, or the gunner in the cockpit struck.
+   */
+  PM_LOSE_PILOT = 1 << 3,
+  PM_LOSE_GUNNER = 1 << 4,
+} PMoveCollisionLoss;
+
+/**
+ * @brief What becomes of two aircraft's momentum as they collide.
+ */
+typedef enum {
+  /**
+   * @brief They meet and part, each turned back from the other, as nothing between them gives.
+   */
+  PM_CONTACT_REBOUND,
+
+  /**
+   * @brief What is soft breaks, and what struck it tears on through: each flies on, all but a little
+   * of its momentum its own.
+   */
+  PM_CONTACT_TEAR,
+
+  /**
+   * @brief They are destroyed, and tangle, and fall together, sharing their momentum.
+   */
+  PM_CONTACT_TANGLE,
+} PMoveCollisionContact;
+
+/**
+ * @return The part of the aircraft that a collision meets in its hit box `box`, at the point, in the
+ * aircraft's own space. Its engine's box is its nose, and its pilot's and gunners' are their
+ * cockpits; its elevator's and rudder's are the tail, and its ailerons' its wings, on their side. Its
+ * airframe is the tail aft of where the elevator and the rudder begin; on the fuselage, the narrowest
+ * of its boxes about the pilot, the tail aft of the rearmost crewman, whose rear fuselage carries it,
+ * and the stiff fuselage abreast of the crew and ahead; and off the fuselage, the wings, on the side of
+ * the point, or aft of them, on a boom or a tailplane, the tail.
+ * @param structure Receives the structure that the part is, as `PMoveLostSurfaces`: a side's wings,
+ * the tail, or 0 for a part that is no structure.
+ */
+PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const Vec3 point, int32_t *structure);
+
+/**
+ * @return What a collision at the closing speed costs an aircraft that it meets in the part, met by
+ * the other's part, as `PMoveCollisionLoss`. A touch costs nothing. Two hard parts that crush, or any
+ * two that meet more nearly head on than across, are destroyed: the pilot is killed, the engine
+ * stops, and the airframe breaks up, losing the structure struck, or about a hard part both wings.
+ * Otherwise a nose loses its propeller; a cockpit, its pilot or its gunner; a wing or the tail breaks
+ * away; and the fuselage holds.
+ */
+int32_t Pm_CollisionLosses(PMoveCollisionPart part, PMoveCollisionPart other, float speed);
+
+/**
+ * @return What becomes of two aircraft's momentum, colliding at the closing speed in the parts:
+ * destroyed, they tangle; two hard parts that do not crush, or any two that only touch, rebound; and
+ * otherwise, as a soft part breaks, they tear on through.
+ */
+PMoveCollisionContact Pm_CollisionContact(PMoveCollisionPart a, PMoveCollisionPart b, float speed);

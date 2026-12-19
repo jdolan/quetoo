@@ -77,6 +77,10 @@ they fight above the deck, 600 m above the ground, rather than chase an enemy do
   by about 2,100 m. Opened early, the engine knocks, loses power and wears out.
 - **Damage.** Bullets break airframes. Engines wear, steam and catch fire, and trail smoke and flame
   as they fail; a burning engine hurts its pilot.
+- **Collisions.** Aircraft that meet in the air break up by what met: a wing or the tail that is
+  struck tears away, a propeller shatters and its engine stops, and a struck cockpit loses its crewman.
+  A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet
+  nearly head on, destroy each other.
 - **Weapons.** Guns, bombs and flares, each fired on its own button.
 - **Scenery.** Trees, buildings and grass are instanced, so a map can have thousands of them.
 - **Rivers** are carved into the terrain, with water in them.
