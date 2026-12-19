@@ -263,6 +263,15 @@ typedef struct {
   bool flying;
 
   /**
+   * @brief The heading of the bot's take-off from a field, its runway: the way it was set down, turned
+   * into the wind, which it rolls along, and then the way that its nose pointed as it lifted off, which it
+   * rolls along should it bounce back onto its wheels; zero once it has climbed out, or if it took off in
+   * the air. Whether it has lifted off it, and whether it was on its wheels when it last decided.
+   */
+  Vec3 runway;
+  bool lifted, rolling;
+
+  /**
    * @brief For the bot profile: where the bot's flight began, whether it has rolled along the ground,
    * when it lifted off, whether it has climbed out since, and when it last recorded its take-off.
    */

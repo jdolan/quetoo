@@ -102,6 +102,39 @@ typedef struct {
   float lookAhead;
 
   /**
+   * @brief The height above the ground that a bot taking off climbs out to, wings level along its
+   * runway, before it turns: a bomber's wingtip, 15 m from its middle, is as low as a few degrees of bank
+   * puts it into the ground below this.
+   */
+  float climbOut;
+
+  /**
+   * @brief The least wind, in metres per second, from ahead or abeam, that a bot on its field turns into
+   * to take off; how far, in degrees, at the most, as its field lies ahead of it, and its sheds behind;
+   * and how far ahead, in metres, its run must be clear for it to turn so far.
+   */
+  float takeOffWind, takeOffTurn, takeOffRun;
+
+  /**
+   * @brief How soon, in seconds, a bot on its wheels means to roll its wings level with its ailerons, at
+   * its aircraft's rate of roll.
+   */
+  float wingsLevel;
+
+  /**
+   * @brief The airspeed, as a multiple of its stalling speed, at which a bot on its take-off roll draws
+   * the stick back to fly off: short of it, the stick is centred.
+   */
+  float rotateSpeed;
+
+  /**
+   * @brief How far, in radians, above its nose a bot that has just lifted off asks for it: Pm_FlyToward
+   * pulls its stick back by four times the angle, so an eighth of a radian holds it half back, as on the
+   * roll. And the height above the ground at which it has eased it off.
+   */
+  float liftOffPull, liftOffClear;
+
+  /**
    * @brief How far below it a bot looks for the ground, which it reckons its height above.
    */
   float sounding;
@@ -431,6 +464,14 @@ static const GameAiDoctrine doctrine = {
   .fireRange = 350.f,
   .clearance = 150.f,
   .lookAhead = 4.f,
+  .climbOut = 40.f,
+  .takeOffWind = 1.5f,
+  .takeOffTurn = 45.f,
+  .takeOffRun = 200.f,
+  .wingsLevel = .4f,
+  .rotateSpeed = 1.3f,
+  .liftOffPull = .125f,
+  .liftOffClear = 15.f,
   .sounding = 4000.f,
   .cruiseLow = 2000.f,
   .cruiseHigh = 3000.f,
@@ -2155,6 +2196,139 @@ static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *
 }
 
 /**
+ * @return True if the bot's take-off run along the heading is clear, as far as the doctrine's run: nothing
+ * stands in the way of its middle, or of either wingtip.
+ */
+static bool G_Ai_RunClear(const GameClient *cl, const PMoveAircraft *a, const Vec3 heading) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 across = Vec3_Cross(heading, Vec3_Up());
+  const float half = .5f * Pm_Wingspan(a);
+
+  for (int32_t i = -1; i <= 1; i++) {
+    const Vec3 start = Vec3_Fmaf(origin, i * half, across);
+    const Vec3 end = Vec3_Fmaf(start, doctrine.takeOffRun, heading);
+    if (gi.Trace(start, end, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction < 1.f) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @return The bot's runway, the heading that it takes off along from where it was set down on its field:
+ * into a wind from ahead or abeam, as far as the doctrine's turn, which shortens its run; and not into one
+ * from behind, which would turn it back across its field toward the sheds. It turns only as far as its run
+ * is clear: set down at the end of a row, a turn into the wind ran it into what stands beside the field.
+ */
+static Vec3 G_Ai_Runway(const GameClient *cl, const PMoveAircraft *a) {
+
+  const Vec3 forward = G_Ai_Forward(cl);
+  const Vec3 ahead = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
+
+  const Vec3 wind = G_WindAt(cl->entity->s.origin);
+  const Vec3 headwind = MakeVec3(-wind.x, -wind.y, 0.f);
+
+  float turn = 0.f;
+  if (Vec3_Length(headwind) >= doctrine.takeOffWind) {
+    const float into = Degrees(atan2f(ahead.x * headwind.y - ahead.y * headwind.x, Vec3_Dot(ahead, headwind)));
+    if (fabsf(into) <= 90.f) {
+      turn = Clampf(into, -doctrine.takeOffTurn, doctrine.takeOffTurn);
+    }
+  }
+
+  for (;; turn -= copysignf(Minf(5.f, fabsf(turn)), turn)) {
+    const float r = Radians(turn);
+    const Vec3 heading = MakeVec3(ahead.x * cosf(r) - ahead.y * sinf(r), ahead.x * sinf(r) + ahead.y * cosf(r), 0.f);
+    if (turn == 0.f || G_Ai_RunClear(cl, a, heading)) {
+      return heading;
+    }
+  }
+}
+
+/**
+ * @brief Flies the bot's take-off from a field. It rolls along its runway, which G_Ai_Runway lays into the
+ * wind as far as its field lets it, and holds it: not the way that its nose points, which a swing or a gust
+ * turns it from, and which, steered for, turned it further, until it rolled across its field, or round in a
+ * circle, sliding sideways as it lifted off; nor away from a teammate rolling beside it, which each holding
+ * its own runway keeps clear of, and a turn on the ground drove into. Once it lifts off, it climbs out the
+ * way that its nose points, wings level, as steeply as its airspeed lets it, and never back down onto the
+ * ground, until it is the climb-out height above it, where a turn does not put a wingtip into it. Until it
+ * is clear of the ground, it holds its stick back as it flew off: Pm_FlyToward works the stick by how far
+ * the nose is from where it is asked for, and a heavy aircraft holds its nose well above its flight path to
+ * climb, so that asked for its climb alone, or pulled up as from ground ahead, it lowered its nose, and
+ * skimmed the ground, or settled back onto it, until the ground rose into it, or a wing dropped.
+ * @return True if the bot is taking off, and has its direction and throttle.
+ */
+static bool G_Ai_TakeOff(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float height) {
+
+  const PMoveState *s = &cl->ps.pmState;
+
+  if (s->flags & PMF_ON_GROUND) {
+    if (Vec3_Equal(p->runway, Vec3_Zero())) {
+      p->runway = G_Ai_Runway(cl, a);
+    }
+  } else if (Vec3_Equal(p->runway, Vec3_Zero())) {
+    return false;
+  } else if (height >= doctrine.climbOut) {
+    p->runway = Vec3_Zero();
+    p->lifted = false;
+    return false;
+  }
+
+  p->aiming = p->fire = false;
+  p->throttle = 1.f;
+
+  // on its wheels it steers along its runway, and Pm_FlyTowardInWind holds the stick back; but its nose
+  // is asked for where it is, so that if it bounces into the air before it decides again, it holds it
+  // there, rather than pushing it down onto the ground
+  p->rolling = s->flags & PMF_ON_GROUND;
+  if (p->rolling) {
+    const float pitch = asinf(Clampf(G_Ai_Forward(cl).z, -1.f, 1.f));
+    p->direction = Vec3_Fmaf(Vec3_Scale(p->runway, cosf(pitch)), sinf(pitch), Vec3_Up());
+    return true;
+  }
+
+  // in the air, it climbs out the way that its nose points, wings level: steered for its runway, or its
+  // track, a few degrees off, it banked toward them, its wingtip near the ground. Should it bounce back
+  // onto its wheels, it rolls on the way that it flew off
+  const Vec3 forward = G_Ai_Forward(cl);
+  const Vec3 heading = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
+
+  if (!p->lifted) {
+    p->lifted = true;
+    p->runway = heading;
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 wind = G_WindAt(origin);
+
+  const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
+  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
+
+  p->direction = G_Ai_Climb(cl, p, heading, origin.z + doctrine.deck, climbSpeed, rate);
+
+  // until it is clear of the ground, it holds the stick back as it flew off, and eases it only as it
+  // climbs, rather than diving for the speed into the ground: its nose asked for above where it is, by
+  // as much as the stick lacks there, less twice its climb. And it learns that much of its climb's
+  // trim at once, which it would learn over seconds, so that the climb takes its nose on from there
+  const Vec3 air = Vec3_Subtract(s->velocity, wind);
+  const float airspeed = Maxf(Vec3_Length(air), 1.f);
+  const float pitch = asinf(Clampf(forward.z, -1.f, 1.f));
+  const float path = asinf(Clampf(air.z / airspeed, -1.f, 1.f));
+  const float pull = doctrine.liftOffPull * Clampf01(1.f - height / doctrine.liftOffClear);
+
+  const float floor = pitch + pull - 2.f * path;
+  if (p->direction.z < sinf(floor)) {
+    p->direction = Vec3_Fmaf(Vec3_Scale(heading, cosf(floor)), sinf(floor), Vec3_Up());
+    p->climb.trim = Maxf(p->climb.trim, floor - path);
+  }
+
+  return true;
+}
+
+/**
  * @brief Decides where the bot flies, how fast, and whether it fires: away from the ground first,
  * then back from the map's edge, then after the enemy its flight hunts, and otherwise in formation
  * with its leader, or on patrol with its wingmen, or by itself. With nothing to fight, it climbs to
@@ -2203,6 +2377,11 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   // means to come near the ground, and looks less far ahead for it
   const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
   const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * doctrine.sounding;
+
+  // taking off from a field, it holds its runway, and climbs out along it, before all else
+  if (G_Ai_TakeOff(cl, p, a, height)) {
+    return;
+  }
 
   const bool strafing = G_Ai_Strafing(cl, p, piece);
   const float clearance = strafing ? doctrine.strafeFloor : doctrine.clearance;
@@ -2486,14 +2665,15 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team) {
 
 /**
  * @brief How often, in milliseconds, the bot profile records a bot's take-off, and for how long after it
- * lifts off.
+ * lifts off at the most.
  */
 #define G_AI_ROLL_MILLIS 250
-#define G_AI_CLIMB_OUT_MILLIS 4000
+#define G_AI_CLIMB_OUT_MILLIS 30000
 
 /**
  * @brief Records a bot's take-off from a field in the bot profile: its roll along the ground, and its
- * climb out for G_AI_CLIMB_OUT_MILLIS after it lifts off, each G_AI_ROLL_MILLIS, as a ROLL event, with
+ * climb out once it lifts off, until it has climbed out, or for G_AI_CLIMB_OUT_MILLIS, each
+ * G_AI_ROLL_MILLIS, as a ROLL event, with
  * whether it is on the ground and its height above it, its ground speed, airspeed and climb, its heading,
  * its track over the ground and the course that it steers for, in degrees, its attitude, how fast its nose
  * swings, in degrees a second, the wind from ahead and from its left, and its controls; and its lift-off,
@@ -2522,7 +2702,7 @@ static void G_Ai_ProfileRoll(const GameClient *cl, GameAiPilot *p, const PMoveCo
     p->liftoff = gameLevel.time ?: 1;
     G_Ai_Profile_Event(cl->ps.client, "LIFTOFF", "millis=%u distance=%d speed=%.1f air=%.1f", gameLevel.time - p->spawned,
                        (int32_t) Vec2_Distance(Vec3_XY(origin), Vec3_XY(p->origin)), Vec3_Length(s->velocity), Vec3_Length(air));
-  } else if (gameLevel.time - p->liftoff > G_AI_CLIMB_OUT_MILLIS) {
+  } else if (Vec3_Equal(p->runway, Vec3_Zero()) || gameLevel.time - p->liftoff > G_AI_CLIMB_OUT_MILLIS) {
     p->airborne = true;
     return;
   }
@@ -2591,7 +2771,13 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     p->cruise = Minf(RandomRangef(doctrine.cruiseLow, doctrine.cruiseHigh), Pm_Ceiling(a, doctrine.climbThrottle, climb));
   }
 
-  if (gameLevel.time >= p->nextDecision) {
+  // the moment it lifts off, it decides again: the course that it steered on its wheels is a degree or
+  // two from the way that its nose points, and flown in the air for a moment, it banks for it, its
+  // wingtip near the ground
+  const bool lifting = !Vec3_Equal(p->runway, Vec3_Zero()) && p->rolling &&
+    !(cl->ps.pmState.flags & (PMF_ON_GROUND | PMF_TIME_TELEPORT));
+
+  if (gameLevel.time >= p->nextDecision || lifting) {
     G_Ai_Decide(cl, p, a);
     p->nextDecision = gameLevel.time + doctrine.decisionMillis;
   }
@@ -2616,14 +2802,41 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   }
 
   // it flies by the air and navigates by the ground: toward a place it crabs into the wind, and at a
-  // target it points its guns, whose bullets the wind does not carry, straight at the lead
+  // target it points its guns, whose bullets the wind does not carry, straight at the lead. Taking off,
+  // it does not crab: on its wheels it goes where it points, and at a walking pace, a crosswind of any
+  // strength would turn it nearly across its way; and climbing out into a headwind, the crab would lower
+  // its nose, which it holds up off the ground, by a degree or two
   const Vec3 wind = G_WindAt(cl->entity->s.origin);
   Vec3 direction = p->direction;
-  if (!p->aiming) {
+  if (!p->aiming && Vec3_Equal(p->runway, Vec3_Zero()) && !(cl->ps.pmState.flags & PMF_ON_GROUND)) {
     direction = Pm_CrabCourse(direction, wind, Vec3_Length(Vec3_Subtract(cl->ps.pmState.velocity, wind)));
   }
 
-  Pm_FlyTowardInWind(a, &cl->ps.pmState, direction, wind, &controls);
+  // on its wheels, its runway is laid into the wind already, which Pm_FlyTowardInWind would turn it into
+  // again, as far as its field allowed or not, were it given it there
+  const bool rolling = cl->ps.pmState.flags & PMF_ON_GROUND;
+  Pm_FlyTowardInWind(a, &cl->ps.pmState, direction, rolling && !Vec3_Equal(p->runway, Vec3_Zero()) ? Vec3_Zero() : wind, &controls);
+
+  // on its wheels, it holds its wings level with its ailerons, which Pm_FlyTowardInWind leaves alone
+  // there: at a walking pace they do nothing, but at its flying speed, as it bounces back onto its
+  // wheels on lifting off, the torque or a gust drops a wing, and a bomber's tip is in the ground within
+  // a few degrees of bank
+  if (cl->ps.pmState.flags & PMF_ON_GROUND) {
+    Vec3 right, up;
+    Vec3_Vectors(cl->ps.pmState.viewAngles, NULL, &right, &up);
+
+    const float roll = Pm_Roll(right, up);
+    controls.aileron = Clampf(-roll / (a->rollRate * doctrine.wingsLevel) -
+                              cl->ps.pmState.angularVelocity.z / Radians(a->rollRate), -1.f, 1.f);
+
+    // and it holds the stick centred, its tail up, until it has the speed to fly with a margin, and
+    // only then draws it back: held back from the first, it flew off at the least speed that its wing
+    // lifted it at, its nose high, where its ailerons could not hold up a wing that dropped
+    const float airspeed = Vec3_Length(Vec3_Subtract(cl->ps.pmState.velocity, wind));
+    if (airspeed < doctrine.rotateSpeed * a->stallSpeed) {
+      controls.elevator = 0.f;
+    }
+  }
 
   // in a spin, it does as a pilot does, until it flies again: it closes the throttle, and puts the
   // rudder full against the spin, which unwinds it, and the stick forward, which brings down the nose
