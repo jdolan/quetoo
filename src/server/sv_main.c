@@ -562,6 +562,13 @@ static void Sv_ReadPackets(void) {
     // check for connectionless packet (0xffffffff) first
     if (*(uint32_t *) netMessage.data == 0xffffffff) {
       Sv_ConnectionlessPacket();
+
+      // an rcon command, such as disconnect or game, may have shut the server down, and freed
+      // the clients that the next packet would be looked up in
+      if (svs.state == SV_UNINITIALIZED) {
+        return;
+      }
+
       continue;
     }
 
@@ -955,6 +962,11 @@ void Sv_Frame(const uint32_t msec) {
 
   // read any pending packets from clients
   Sv_ReadPackets();
+
+  // the server is gone if a remote command shut it down
+  if (svs.state == SV_UNINITIALIZED) {
+    return;
+  }
 
   // check timeouts
   Sv_CheckTimeouts();
