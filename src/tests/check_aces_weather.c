@@ -266,6 +266,258 @@ START_TEST(check_Aces_WeatherCloudDriftAgrees) {
 } END_TEST
 
 /**
+ * @brief The texels on a side of the maps of the clouds' shadows that the tests draw, as many as the
+ * client game's.
+ */
+#define TEST_CLOUD_SHADOW_SIZE 1024
+
+/**
+ * @brief The maps of the clouds' depth and shadows that the tests draw.
+ */
+static float shadowDepth[TEST_CLOUD_SHADOW_SIZE * TEST_CLOUD_SHADOW_SIZE];
+static uint8_t shadowTexels[TEST_CLOUD_SHADOW_SIZE * TEST_CLOUD_SHADOW_SIZE];
+
+/**
+ * @return The direction toward a light at the azimuth and the elevation, in degrees.
+ */
+static Vec3 Test_LightDirection(float azimuth, float elevation) {
+
+  const float a = Radians(azimuth), e = Radians(elevation);
+
+  return MakeVec3(cosf(a) * cosf(e), sinf(a) * cosf(e), sinf(e));
+}
+
+/**
+ * @return The depth of the clouds along the whole of the line through the point toward the light:
+ * from well beneath their bases to well above their tops, in two segments from the point, as the
+ * nearer a segment begins to a puff, the less `Weather_CloudDepth` rounds the line's distance from it.
+ */
+static float Test_CloudLineDepth(const WeatherCloudField *field, const Vec3 point, const Vec3 dir) {
+
+  const float below = Maxf(point.z - (field->clouds.base - 2000.f), 0.f);
+  const float above = Maxf(field->clouds.top + 2000.f - point.z, 0.f);
+
+  return Weather_CloudDepth(field, point, Vec3_Fmaf(point, -below / dir.z, dir)) +
+         Weather_CloudDepth(field, point, Vec3_Fmaf(point, above / dir.z, dir));
+}
+
+/**
+ * @return The share of the light that the map of the clouds' shadows passes to the point, as the
+ * renderer finds it: carried along the light to the plane of the clouds' bases, behind the clouds'
+ * drift since the map was drawn, and read between its four nearest texels, clamped to its edge.
+ */
+static float Test_CloudShadow(const WeatherCloudField *field, const Box3 bounds, const Vec3 dir, const Vec2 offset, const Vec3 point) {
+
+  const float base = field->clouds.base;
+
+  const float x = point.x + dir.x / dir.z * (base - point.z) - (bounds.mins.x + offset.x);
+  const float y = point.y + dir.y / dir.z * (base - point.z) - (bounds.mins.y + offset.y);
+
+  const float u = x / (bounds.maxs.x - bounds.mins.x) * TEST_CLOUD_SHADOW_SIZE - .5f;
+  const float v = y / (bounds.maxs.y - bounds.mins.y) * TEST_CLOUD_SHADOW_SIZE - .5f;
+
+  const int32_t u0 = (int32_t) floorf(u), v0 = (int32_t) floorf(v);
+  const float s = u - u0, t = v - v0;
+
+  float texel[2][2];
+  for (int32_t j = 0; j < 2; j++) {
+    for (int32_t i = 0; i < 2; i++) {
+      const int32_t tu = Clampf(u0 + i, 0, TEST_CLOUD_SHADOW_SIZE - 1);
+      const int32_t tv = Clampf(v0 + j, 0, TEST_CLOUD_SHADOW_SIZE - 1);
+      texel[j][i] = shadowTexels[tv * TEST_CLOUD_SHADOW_SIZE + tu] / 255.f;
+    }
+  }
+
+  const float light = Mixf(Mixf(texel[0][0], texel[0][1], s), Mixf(texel[1][0], texel[1][1], s), t);
+  const float beneath = Clampf01(1.f - (point.z - base) / (field->clouds.top - base));
+
+  return Mixf(1.f, light, beneath);
+}
+
+/**
+ * @brief How well the map of the clouds' shadows agrees with the light that reaches points on the
+ * ground through the clouds, as the sun's glare finds it.
+ */
+typedef struct {
+  int32_t points, agree, shadowed;
+  float error;
+} TestCloudShadowAgreement;
+
+/**
+ * @return How well the map, read as the renderer reads it, agrees with the light that the clouds of
+ * the field pass to points on the ground across the middle of it, the share of them in shadow or in
+ * light alike, and the mean difference of the light.
+ */
+static TestCloudShadowAgreement Test_CloudShadowAgreement(const WeatherCloudField *field, const Box3 bounds, const Vec3 dir,
+                                                          const Vec2 offset) {
+
+  TestCloudShadowAgreement agreement = { 0 };
+
+  uint32_t state = 0x2545f491;
+  for (int32_t i = 0; i < 20000; i++) {
+
+    state ^= state << 13, state ^= state >> 17, state ^= state << 5;
+    const float x = ((state >> 8) / 16777216.f - .5f) * 8000.f;
+    state ^= state << 13, state ^= state >> 17, state ^= state << 5;
+    const float y = ((state >> 8) / 16777216.f - .5f) * 8000.f;
+
+    const Vec3 point = MakeVec3(x, y, 0.f);
+
+    const float light = Weather_CloudTransmission(Test_CloudLineDepth(field, point, dir));
+    const float shadow = Test_CloudShadow(field, bounds, dir, offset, point);
+
+    agreement.points++;
+    agreement.agree += (light < .5f) == (shadow < .5f);
+    agreement.shadowed += light < .5f;
+    agreement.error += fabsf(light - shadow);
+  }
+
+  agreement.error /= agreement.points;
+
+  return agreement;
+}
+
+/**
+ * @brief The map of the clouds' depth along the light holds, at each texel, what the light finds
+ * along the line through it, `Weather_CloudDepth`, wherever the wind has carried them and however
+ * high or low the light; and its edge is clear. The map of their shadows, read where each point on
+ * the ground is carried along the light to the plane of their bases, shades the point as much as the
+ * clouds dim the light that reaches it, but at the edges of their shadows, which it softens.
+ */
+START_TEST(check_Aces_WeatherCloudShadowMap) {
+
+  const WeatherClouds clouds = Weather_ParseClouds("0.4 1500 2400 7");
+  const PMoveWind wind = { .speed = 8.f, .angle = 30.f };
+
+  Weather_BuildCloudField(&clouds, TEST_CLOUD_BOUNDS, &fieldA);
+  Weather_DriftCloudField(&fieldA, &wind, 600000);
+
+  const Box3 bounds = Weather_CloudExtents(&fieldA);
+
+  // the extents hold every puff, wherever the wind carries it, as the field wraps their clouds about
+  for (int32_t i = 0; i < fieldA.numClouds; i++) {
+    const WeatherCloud *cloud = &fieldA.cloud[i];
+    const Box3 drifted = Box3_Translate(cloud->bounds, cloud->drift);
+    ck_assert_float_ge(drifted.mins.x, bounds.mins.x - .01f);
+    ck_assert_float_ge(drifted.mins.y, bounds.mins.y - .01f);
+    ck_assert_float_le(drifted.maxs.x, bounds.maxs.x + .01f);
+    ck_assert_float_le(drifted.maxs.y, bounds.maxs.y + .01f);
+  }
+
+  const float elevations[] = { 70.f, 35.f, 12.f };
+
+  for (size_t e = 0; e < lengthof(elevations); e++) {
+
+    const Vec3 dir = Test_LightDirection(120.f, elevations[e]);
+
+    Weather_CloudDepthMap(&fieldA, dir, bounds, TEST_CLOUD_SHADOW_SIZE, shadowDepth);
+
+    const float width = (bounds.maxs.x - bounds.mins.x) / TEST_CLOUD_SHADOW_SIZE;
+    const float height = (bounds.maxs.y - bounds.mins.y) / TEST_CLOUD_SHADOW_SIZE;
+
+    int32_t texels = 0, clouded = 0;
+    float worst = 0.f;
+
+    for (int32_t y = 0; y < TEST_CLOUD_SHADOW_SIZE; y += 7) {
+      for (int32_t x = 0; x < TEST_CLOUD_SHADOW_SIZE; x += 7) {
+
+        const float depth = shadowDepth[y * TEST_CLOUD_SHADOW_SIZE + x];
+
+        if (x == 0 || y == 0 || x == TEST_CLOUD_SHADOW_SIZE - 1 || y == TEST_CLOUD_SHADOW_SIZE - 1) {
+          ck_assert_float_eq(depth, 0.f);
+          continue;
+        }
+
+        const Vec3 point = MakeVec3(bounds.mins.x + (x + .5f) * width, bounds.mins.y + (y + .5f) * height, clouds.base);
+        const float expected = Test_CloudLineDepth(&fieldA, point, dir);
+
+        // within the rounding of Weather_CloudDepth, whose chords through the rims of puffs a few
+        // kilometres off are uncertain by a metre or two
+        worst = Maxf(worst, fabsf(depth - expected));
+        ck_assert_float_eq_tol(depth, expected, 2.f + .002f * expected);
+
+        texels++;
+        clouded += depth > 0.f;
+      }
+    }
+
+    Weather_CloudShadowMap(&fieldA, dir, bounds, TEST_CLOUD_SHADOW_SIZE, shadowDepth, shadowTexels);
+
+    for (int32_t i = 0; i < TEST_CLOUD_SHADOW_SIZE; i++) {
+      ck_assert_uint_eq(shadowTexels[i], 255);
+      ck_assert_uint_eq(shadowTexels[(TEST_CLOUD_SHADOW_SIZE - 1) * TEST_CLOUD_SHADOW_SIZE + i], 255);
+      ck_assert_uint_eq(shadowTexels[i * TEST_CLOUD_SHADOW_SIZE], 255);
+      ck_assert_uint_eq(shadowTexels[i * TEST_CLOUD_SHADOW_SIZE + TEST_CLOUD_SHADOW_SIZE - 1], 255);
+    }
+
+    const TestCloudShadowAgreement agreement = Test_CloudShadowAgreement(&fieldA, bounds, dir, Vec2_Zero());
+
+    Test_Report("the sun at %.0f degrees: %d of %d texels clouded, within %.3f m of the clouds' depth; "
+                "%.1f%% of the ground shaded, as the map shades it at %.2f%% of points, the light within %.3f\n",
+                elevations[e], clouded, texels, worst, 100.f * agreement.shadowed / agreement.points,
+                100.f * agreement.agree / agreement.points, agreement.error);
+
+    ck_assert_int_gt(clouded, texels / 10);
+    ck_assert_int_gt(agreement.shadowed, agreement.points / 10);
+    ck_assert_int_gt(agreement.agree, agreement.points * 98 / 100);
+    ck_assert_float_lt(agreement.error, .05f);
+  }
+} END_TEST
+
+/**
+ * @brief The wind carries every cloud alike, `Weather_CloudDrift`, but where it wraps them about the
+ * field: so that the map of their shadows, carried as far, shades the ground as the clouds that the
+ * wind has carried on since it was drawn dim the light, without being drawn anew; and uncarried, it
+ * would not.
+ */
+START_TEST(check_Aces_WeatherCloudShadowDrift) {
+
+  const WeatherClouds clouds = Weather_ParseClouds("0.4 1500 2400 7");
+  const Box3 field = TEST_CLOUD_BOUNDS;
+  const Vec3 size = Box3_Size(field);
+  const PMoveWind wind = { .speed = 9.f, .angle = 210.f };
+  const uint32_t drawn = 754325, later = drawn + 20000;
+
+  Weather_BuildCloudField(&clouds, field, &fieldA);
+  Weather_DriftCloudField(&fieldA, &wind, drawn);
+
+  // each cloud has drifted as the field has, about which it wraps
+  const Vec3d drift = Weather_CloudDrift(&fieldA, &wind, drawn);
+  for (int32_t i = 0; i < fieldA.numClouds; i++) {
+    const WeatherCloud *cloud = &fieldA.cloud[i];
+
+    const double x = fmod(cloud->drift.x - drift.x, size.x), y = fmod(cloud->drift.y - drift.y, size.y);
+    ck_assert_float_lt(Minf(fabs(x), size.x - fabs(x)), .05f);
+    ck_assert_float_lt(Minf(fabs(y), size.y - fabs(y)), .05f);
+  }
+
+  const Box3 bounds = Weather_CloudExtents(&fieldA);
+  const Vec3 dir = Test_LightDirection(300.f, 50.f);
+
+  Weather_CloudShadowMap(&fieldA, dir, bounds, TEST_CLOUD_SHADOW_SIZE, shadowDepth, shadowTexels);
+
+  // the clouds drift on, and the map with them, by as far as the wind carries them in the time
+  memcpy(&fieldB, &fieldA, sizeof(fieldA));
+  Weather_DriftCloudField(&fieldB, &wind, later);
+
+  const Vec3d moved = Weather_CloudDrift(&fieldB, &wind, later);
+  const Vec2 offset = MakeVec2((float) (moved.x - drift.x), (float) (moved.y - drift.y));
+
+  const TestCloudShadowAgreement carried = Test_CloudShadowAgreement(&fieldB, bounds, dir, offset);
+  const TestCloudShadowAgreement left = Test_CloudShadowAgreement(&fieldB, bounds, dir, Vec2_Zero());
+
+  Test_Report("20 s on, the clouds %.0f m on: the map carried with them agrees at %.2f%% of points, "
+              "the light within %.3f; left where it was drawn, %.2f%%, within %.3f\n",
+              Vec2_Length(offset), 100.f * carried.agree / carried.points, carried.error,
+              100.f * left.agree / left.points, left.error);
+
+  ck_assert_float_gt(Vec2_Length(offset), 200.f);
+  ck_assert_int_gt(carried.agree, carried.points * 98 / 100);
+  ck_assert_float_lt(carried.error, .05f);
+  ck_assert_int_lt(left.agree, carried.agree - carried.points / 20);
+} END_TEST
+
+/**
  * @brief The seasons an ambient sound is heard in, and the shares it keeps in each.
  */
 START_TEST(check_Aces_AmbientSeasons) {
@@ -587,6 +839,8 @@ void Test_AddWeatherTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WeatherCloudDrift);
   tcase_add_test(tcase, check_Aces_WeatherCloudDriftAgrees);
   tcase_add_test(tcase, check_Aces_WeatherCloudWindChange);
+  tcase_add_test(tcase, check_Aces_WeatherCloudShadowMap);
+  tcase_add_test(tcase, check_Aces_WeatherCloudShadowDrift);
   tcase_add_test(tcase, check_Aces_AmbientSeasons);
   tcase_add_test(tcase, check_Aces_AmbientEngine);
   tcase_add_test(tcase, check_Aces_AmbientCappy);

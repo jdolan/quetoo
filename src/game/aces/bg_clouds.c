@@ -182,11 +182,26 @@ Vec3d Weather_CloudRun(const WeatherClouds *clouds, const PMoveWind *wind, uint3
 /**
  * @see bg_clouds.h
  */
+Vec3d Weather_CloudDrift(const WeatherCloudField *field, const PMoveWind *wind, uint32_t time) {
+
+  const Vec3d run = Weather_CloudRun(&field->clouds, wind, time);
+
+  // the mean wind at the clouds' bases, above the world's floor, which is above the height to which
+  // the wind grows for any cloud that it carries, as a multiple of the wind at 10 m
+  const double profile = Pm_WindProfile(field->clouds.base - field->bounds.mins.z);
+
+  return MakeVec3d(run.x * profile, run.y * profile, 0.);
+}
+
+/**
+ * @see bg_clouds.h
+ */
 void Weather_DriftCloudField(WeatherCloudField *field, const PMoveWind *wind, uint32_t time) {
 
   field->time = time;
 
-  const Vec3d run = Weather_CloudRun(&field->clouds, wind, time);
+  // every cloud's base is the field's, so that the wind carries each alike
+  const Vec3d drift = Weather_CloudDrift(field, wind, time);
 
   const double yaw = Radians(wind->angle);
   const double dx = cos(yaw), dy = sin(yaw);
@@ -202,12 +217,8 @@ void Weather_DriftCloudField(WeatherCloudField *field, const PMoveWind *wind, ui
       continue;
     }
 
-    // the mean wind at the cloud's base, above the world's floor, which is above the height to which
-    // the wind grows for any cloud that it carries, as a multiple of the wind at 10 m
-    const double profile = Pm_WindProfile(cloud->center.z - mins.z);
-
-    const double x = mins.x + Weather_Wrap(cloud->center.x - mins.x + run.x * profile, size.x);
-    const double y = mins.y + Weather_Wrap(cloud->center.y - mins.y + run.y * profile, size.y);
+    const double x = mins.x + Weather_Wrap(cloud->center.x - mins.x + drift.x, size.x);
+    const double y = mins.y + Weather_Wrap(cloud->center.y - mins.y + drift.y, size.y);
 
     cloud->drift = MakeVec3((float) (x - cloud->center.x), (float) (y - cloud->center.y), 0.f);
 
@@ -319,6 +330,166 @@ float Weather_CloudDepth(const WeatherCloudField *field, const Vec3 a, const Vec
  */
 bool Weather_CloudsHide(const WeatherCloudField *field, const Vec3 a, const Vec3 b) {
   return Weather_CloudDepth(field, a, b) > WEATHER_CLOUD_OPAQUE;
+}
+
+/**
+ * @see bg_clouds.h
+ */
+float Weather_CloudTransmission(float depth) {
+  return expf(-3.f * Maxf(depth, 0.f) / WEATHER_CLOUD_OPAQUE);
+}
+
+/**
+ * @see bg_clouds.h
+ */
+Box3 Weather_CloudExtents(const WeatherCloudField *field) {
+
+  float reach = 0.f;
+
+  const WeatherCloud *cloud = field->cloud;
+  for (int32_t i = 0; i < field->numClouds; i++, cloud++) {
+    reach = Maxf(reach, Maxf(Maxf(cloud->center.x - cloud->bounds.mins.x, cloud->bounds.maxs.x - cloud->center.x),
+                             Maxf(cloud->center.y - cloud->bounds.mins.y, cloud->bounds.maxs.y - cloud->center.y)));
+  }
+
+  Box3 extents = field->bounds;
+
+  extents.mins.x -= reach;
+  extents.mins.y -= reach;
+  extents.maxs.x += reach;
+  extents.maxs.y += reach;
+
+  return extents;
+}
+
+/**
+ * @see bg_clouds.h
+ */
+void Weather_CloudDepthMap(const WeatherCloudField *field, const Vec3 dir, const Box3 bounds, int32_t size, float *depth) {
+
+  memset(depth, 0, size * size * sizeof(*depth));
+
+  if (size < 3 || dir.z <= 0.f) {
+    return;
+  }
+
+  const float width = (bounds.maxs.x - bounds.mins.x) / size;
+  const float height = (bounds.maxs.y - bounds.mins.y) / size;
+  if (width <= 0.f || height <= 0.f) {
+    return;
+  }
+
+  // how far across the plane the line toward the light runs, for each metre that it rises
+  const float kx = dir.x / dir.z, ky = dir.y / dir.z;
+
+  // a sphere's shadow along the light, on the plane, is an ellipse, as long across the light as the
+  // sphere is broad, and longer along it as the light is low: these are its reach across the axes
+  const float ex = sqrtf(1.f + kx * kx), ey = sqrtf(1.f + ky * ky);
+
+  const float base = field->clouds.base;
+
+  const WeatherCloud *cloud = field->cloud;
+  for (int32_t i = 0; i < field->numClouds; i++, cloud++) {
+
+    if (cloud->opacity <= 0.f) {
+      continue;
+    }
+
+    const Vec4 *puff = field->puffs + cloud->firstPuff;
+    for (int32_t j = 0; j < cloud->numPuffs; j++, puff++) {
+
+      const float core = puff->w * WEATHER_PUFF_CORE;
+
+      // its heart, carried along the line toward the light to the plane, which is no nearer to or
+      // farther from a line parallel to it than the heart is
+      const Vec3 center = Vec3_Add(puff->xyz, cloud->drift);
+      const float cx = center.x - kx * (center.z - base);
+      const float cy = center.y - ky * (center.z - base);
+
+      // the texels whose centres the ellipse may hold, within the map's clear edge
+      const int32_t x0 = Maxi(1, (int32_t) ceilf((cx - core * ex - bounds.mins.x) / width - .5f));
+      const int32_t x1 = Mini(size - 2, (int32_t) floorf((cx + core * ex - bounds.mins.x) / width - .5f));
+      const int32_t y0 = Maxi(1, (int32_t) ceilf((cy - core * ey - bounds.mins.y) / height - .5f));
+      const int32_t y1 = Mini(size - 2, (int32_t) floorf((cy + core * ey - bounds.mins.y) / height - .5f));
+
+      for (int32_t y = y0; y <= y1; y++) {
+
+        const float wy = bounds.mins.y + (y + .5f) * height - cy;
+
+        float *out = depth + y * size;
+        for (int32_t x = x0; x <= x1; x++) {
+
+          const float wx = bounds.mins.x + (x + .5f) * width - cx;
+
+          // the square of the distance from the heart to the line through the texel toward the light
+          const float along = wx * dir.x + wy * dir.y;
+          const float across = wx * wx + wy * wy - along * along;
+          if (across >= core * core) {
+            continue;
+          }
+
+          out[x] += 2.f * sqrtf(core * core - across) * cloud->opacity;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * @see bg_clouds.h
+ */
+void Weather_CloudShadowMap(const WeatherCloudField *field, const Vec3 dir, const Box3 bounds, int32_t size,
+                            float *depth, uint8_t *texels) {
+
+  assert(size <= WEATHER_CLOUD_SHADOW_MAX_SIZE);
+
+  Weather_CloudDepthMap(field, dir, bounds, size, depth);
+
+  // the light that passes, softened across the rows, in place, and then down the columns, by a
+  // binomial kernel, whose deviation is a texel
+  static const float kernel[5] = { 1.f / 16.f, 4.f / 16.f, 6.f / 16.f, 4.f / 16.f, 1.f / 16.f };
+
+  float row[WEATHER_CLOUD_SHADOW_MAX_SIZE + 4];
+
+  for (int32_t y = 0; y < size; y++) {
+    float *in = depth + y * size;
+
+    for (int32_t x = 0; x < size; x++) {
+      row[x + 2] = Weather_CloudTransmission(in[x]);
+    }
+
+    row[0] = row[1] = row[size + 2] = row[size + 3] = 1.f;
+
+    for (int32_t x = 0; x < size; x++) {
+      in[x] = kernel[0] * row[x] + kernel[1] * row[x + 1] + kernel[2] * row[x + 2] + kernel[3] * row[x + 3] + kernel[4] * row[x + 4];
+    }
+  }
+
+  for (int32_t y = 0; y < size; y++) {
+
+    const float *in[5];
+    for (int32_t i = 0; i < 5; i++) {
+      const int32_t r = y + i - 2;
+      in[i] = r >= 0 && r < size ? depth + r * size : NULL;
+    }
+
+    uint8_t *out = texels + y * size;
+    for (int32_t x = 0; x < size; x++) {
+
+      float light = 0.f;
+      for (int32_t i = 0; i < 5; i++) {
+        light += kernel[i] * (in[i] ? in[i][x] : 1.f);
+      }
+
+      out[x] = (uint8_t) (Clampf01(light) * 255.f + .5f);
+    }
+  }
+
+  // and the edge clear, that a sampler clamped to it finds no cloud beyond the map
+  for (int32_t i = 0; i < size; i++) {
+    texels[i] = texels[(size - 1) * size + i] = 255;
+    texels[i * size] = texels[i * size + size - 1] = 255;
+  }
 }
 
 /**

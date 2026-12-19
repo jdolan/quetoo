@@ -159,12 +159,21 @@ void Weather_BuildCloudField(const WeatherClouds *clouds, const Box3 bounds, Wea
 Vec3d Weather_CloudRun(const WeatherClouds *clouds, const PMoveWind *wind, uint32_t time);
 
 /**
+ * @return How far, in metres east and north, the wind has carried the field's clouds at the time, in
+ * milliseconds of the level, from where the field was built, before it wraps them about the field's
+ * bounds: the wind's run, `Weather_CloudRun`, as much farther as the mean wind at the clouds' bases,
+ * which are all at the field's base, outruns the wind at 10 m. Every cloud is carried by the same,
+ * so that the field drifts as one, but where it wraps.
+ */
+Vec3d Weather_CloudDrift(const WeatherCloudField *field, const PMoveWind *wind, uint32_t time);
+
+/**
  * @brief Carries the field's clouds on the wind to where they are at the time, in milliseconds of the
  * level: each from where the field was built, by the wind's run, `Weather_CloudRun`, as much farther
- * as the mean wind at its height outruns the wind at 10 m, without the gusts or the eddies, which
- * would only jitter it; wrapped about the field's horizontal bounds, and faded near the edges that
- * the wind's heading carries it across, so that a cloud blown off one edge comes in again at the
- * other unseen. Its puffs move with it.
+ * as the mean wind at its height outruns the wind at 10 m, `Weather_CloudDrift`, without the gusts or
+ * the eddies, which would only jitter it; wrapped about the field's horizontal bounds, and faded near
+ * the edges that the wind's heading carries it across, so that a cloud blown off one edge comes in
+ * again at the other unseen. Its puffs move with it.
  * @details A deterministic function of the field, the wind and the time: the game carries its field
  * to the level's time, and the client game to the client's, which is the time of the server's frames,
  * so that a player and the bots see every cloud in the same place, in a demo, and at any time scale.
@@ -185,6 +194,52 @@ float Weather_CloudDepth(const WeatherCloudField *field, const Vec3 a, const Vec
  * than `WEATHER_CLOUD_OPAQUE` of them.
  */
 bool Weather_CloudsHide(const WeatherCloudField *field, const Vec3 a, const Vec3 b);
+
+/**
+ * @return The share of the light, the sun's or the moon's, that passes through the depth, in metres,
+ * of the cores of the clouds' puffs, as `Weather_CloudDepth` finds it: a twentieth through
+ * `WEATHER_CLOUD_OPAQUE` of them, which hides what is behind.
+ */
+float Weather_CloudTransmission(float depth);
+
+/**
+ * @return The horizontal bounds that the field's clouds may reach, wherever the wind carries them:
+ * the field's own, about which it wraps their centres, widened by the reach of the broadest of them.
+ * The heights are the field's.
+ */
+Box3 Weather_CloudExtents(const WeatherCloudField *field);
+
+/**
+ * @brief Draws the depth of the field's clouds along the light into a map over the plane of their
+ * bases: each texel the distance, in metres, that the line through its centre, toward the light and
+ * away from it, runs through the cores of the puffs, where the wind has carried them, each as opaque
+ * as its cloud. It is `Weather_CloudDepth` along the whole of that line, as a point beneath the
+ * clouds sees the light through them, and the shadow that they cast on it.
+ * @param dir The direction toward the light, a unit vector above the horizon.
+ * @param bounds The map's horizontal bounds on the plane: its heights are ignored.
+ * @param size The texels on a side of the map, which is square in texels, and spans the bounds.
+ * @param depth The map, `size` × `size` texels, row by row from the bounds' south, each row from its
+ * west. Its edge is left clear, so that a sampler that clamps to it finds no cloud beyond the map.
+ */
+void Weather_CloudDepthMap(const WeatherCloudField *field, const Vec3 dir, const Box3 bounds, int32_t size, float *depth);
+
+/**
+ * @brief The most texels on a side of a map of the clouds' shadows.
+ */
+#define WEATHER_CLOUD_SHADOW_MAX_SIZE 4096
+
+/**
+ * @brief Draws the shadows of the field's clouds along the light into a map over the plane of their
+ * bases, from the depth that `Weather_CloudDepthMap` draws: each texel the share of the light that
+ * passes them, `Weather_CloudTransmission`, from 0, none, to 255, all of it, softened across a texel
+ * or so, as the vapor at a cloud's edge, and the breadth of the sun's disc, soften its shadow. It is
+ * what the client game shades the world with, beneath the clouds.
+ * @param depth Room for the depth, `size` × `size` floats, which the map is drawn through.
+ * @param size The texels on a side of the map, no more than `WEATHER_CLOUD_SHADOW_MAX_SIZE`.
+ * @param texels The map, `size` × `size` texels, laid out as the depth's. Its edge is clear.
+ */
+void Weather_CloudShadowMap(const WeatherCloudField *field, const Vec3 dir, const Box3 bounds, int32_t size,
+                            float *depth, uint8_t *texels);
 
 /**
  * @return The density of the clouds at the point, from 0, clear air, to 1, deep within a puff, whose
