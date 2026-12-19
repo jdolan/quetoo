@@ -117,6 +117,12 @@ void G_Module_Init(void) {
 
     G_ClientInfo = G_ClientInfo_Aces;
 
+    gamePrevious.ClientWillChangeUserInfo = G_ClientWillChangeUserInfo;
+    G_ClientWillChangeUserInfo = G_ClientWillChangeUserInfo_Aces;
+
+    gamePrevious.ClientDidChangeUserInfo = G_ClientDidChangeUserInfo;
+    G_ClientDidChangeUserInfo = G_ClientDidChangeUserInfo_Aces;
+
     G_ClientKiller = G_ClientKiller_Aces;
 
     gamePrevious.ClientScoreKill = G_ClientScoreKill;

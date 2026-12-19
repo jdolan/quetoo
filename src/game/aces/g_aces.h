@@ -154,6 +154,14 @@ typedef struct {
   bool respawn;
 
   /**
+   * @brief Whether the user info being applied asks for another aircraft than the last did, which the
+   * pilot is swapped into once it is applied, if cheats allow it; and when they last were, from which
+   * its engine settles as an arriving one's does.
+   */
+  bool swap;
+  uint32_t swapTime;
+
+  /**
    * @brief When the pilot may next fire a flare, and release a bomb.
    */
   uint32_t flareTime, bombTime;
@@ -329,6 +337,8 @@ typedef struct {
   GameFormatObituaryHook FormatObituary;
   GameClientWillDisconnectHook ClientWillDisconnect;
   GameClientWillThinkHook ClientWillThink;
+  GameClientWillChangeUserInfoHook ClientWillChangeUserInfo;
+  GameClientDidChangeUserInfoHook ClientDidChangeUserInfo;
   GameFrameDidEndHook FrameDidEnd;
 } GameAcesHooks;
 
@@ -603,12 +613,28 @@ void G_LoadAircraft(void);
 /**
  * @brief A pilot's client info, and their wreck's, ends with the aircraft they fly, as
  * `\<aircraft>/<livery>`, which they chose as they spawned, rather than the one their `aircraft`
- * asks for: an aircraft they choose in the air waits for their next spawn, and one of the other
- * team's is not theirs to fly. Their own livery of it, if they asked for one of it, or else its
- * default. A client game that has no such livery draws the default. A spectator flies none, and the
- * field is empty. Their skin is the pilot, as in Quetoo.
+ * asks for: an aircraft they choose in the air waits for their next spawn, unless cheats swap it in
+ * at once, and one of the other team's is not theirs to fly. Their own livery of it, if they asked
+ * for one of it, or else its default. A client game that has no such livery draws the default. A
+ * spectator flies none, and the field is empty. Their skin is the pilot, as in Quetoo.
  */
 void G_ClientInfo_Aces(const GameClient *cl, const char *userInfo, char *info, size_t size);
+
+/**
+ * @brief Notes whether the user info that the pilot sent asks for another aircraft than they asked
+ * for, by its `aircraft`: a choice of livery alone is not another aircraft.
+ */
+void G_ClientWillChangeUserInfo_Aces(GameClient *cl, const char *userInfo);
+
+/**
+ * @brief Swaps a pilot who asked for another aircraft in flight into it, where cheats are allowed:
+ * alone on the server, or with `g_cheats`. It is the aircraft they fly, in place: where it was, at its
+ * attitude and speed, in the air or on the ground, whole, with its tanks and guns full, its engine
+ * running in the air, and on the ground as it was. On the ground at rest, it stands on its own gear.
+ * No one dies, and no one scores. Bots are never swapped; without cheats, the aircraft waits for the
+ * pilot's next spawn, and they are told so.
+ */
+void G_ClientDidChangeUserInfo_Aces(GameClient *cl);
 
 // g_aces_engine.c
 

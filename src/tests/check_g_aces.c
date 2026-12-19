@@ -189,6 +189,34 @@ bool G_CanDamage(const GameEntity *targ, const GameEntity *inflictor) {
 static Cvar friendlyFire = { .name = "g_friendlyFire" };
 Cvar *g_friendlyFire = &friendlyFire;
 
+static Cvar cheats = { .name = "g_cheats" };
+Cvar *g_cheats = &cheats;
+
+/**
+ * @brief The common game's user info hooks, which aces installs its own over, and which do nothing.
+ */
+static void Test_ClientWillChangeUserInfo(GameClient *cl, const char *userInfo) {
+}
+
+static void Test_ClientDidChangeUserInfo(GameClient *cl) {
+}
+
+/**
+ * @brief What the server last told a client, and how many times it told them anything.
+ */
+static char clientPrinted[MAX_STRING_CHARS];
+static int32_t clientPrints;
+
+static void Test_ClientPrint(const GameClient *cl, const int32_t level, const char *fmt, ...) {
+
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(clientPrinted, sizeof(clientPrinted), fmt, args);
+  va_end(args);
+
+  clientPrints++;
+}
+
 /**
  * @brief What an artillery piece's destruction calls of `gi`: it links its entity, tells the clients of
  * it, publishes itself, and the credit is announced. The configstrings published are counted.
@@ -258,6 +286,12 @@ static void setup(void) {
 
   gameItems = items;
   gamePrevious.ClientScoreKill = Test_ScoreKill;
+  gamePrevious.ClientWillChangeUserInfo = Test_ClientWillChangeUserInfo;
+  gamePrevious.ClientDidChangeUserInfo = Test_ClientDidChangeUserInfo;
+
+  cheats.integer = 0;
+  *clientPrinted = '\0';
+  clientPrints = 0;
 
   for (int32_t i = 0; i < TEST_CLIENTS; i++) {
     clients[i].ps.client = i;
@@ -1466,6 +1500,285 @@ START_TEST(engine_holds_its_band_at_height)
 END_TEST
 
 /**
+ * @brief Puts the client in the aircraft of the index, flying in the air with its engine running, as
+ * it is after a fight: shot up and burning, its tanks low and its guns empty, and its pilot with a
+ * score.
+ */
+static GameClient *Test_Flying(int32_t index) {
+
+  gi.LinkEntity = Test_LinkEntity;
+  gi.ClientPrint = Test_ClientPrint;
+
+  GameClient *cl = Test_Client(0, "aircraft", va("%s/default", Pm_Aircraft(index)->name));
+  cl->ps.pmState.type = PM_NORMAL;
+  cl->ps.pmState.flags = 0;
+
+  entities[0].s.origin = cl->ps.pmState.origin = MakeVec3(100.f, 200.f, 1000.f);
+  entities[0].velocity = cl->ps.pmState.velocity = MakeVec3(40.f, 5.f, -2.f);
+  cl->ps.pmState.viewAngles = MakeVec3(-5.f, 30.f, 10.f);
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  GameAircraftState *s = &gameAircraft[0];
+  s->index = index;
+  s->engine = s->power = .3f;
+  s->rpm = .9f * a->rpm;
+  s->temperature = a->temperatureMax + 20.f;
+  s->airframe = .4f;
+  s->elevator = 0.f;
+  s->strain[0] = 5.f;
+  s->fire = true;
+  s->harm[1] = 30.f;
+
+  cl->inventory[AMMO_FUEL] = 10;
+  cl->inventory[AMMO_BULLETS] = 0;
+
+  cl->persistent.score = 12;
+  cl->persistent.frags = 3;
+
+  return cl;
+}
+
+/**
+ * @brief Applies the client's user info with the aircraft that it asks for changed, between the hooks
+ * that aces installs, as the common game's G_ClientUserInfoChanged does.
+ */
+static void Test_AskAircraft(GameClient *cl, const char *aircraft) {
+
+  char userInfo[sizeof(cl->persistent.userInfo)];
+  Str_Copy(userInfo, cl->persistent.userInfo, sizeof(userInfo));
+  ck_assert(InfoString_Set(userInfo, "aircraft", aircraft));
+
+  G_ClientWillChangeUserInfo_Aces(cl, userInfo);
+  Str_Copy(cl->persistent.userInfo, userInfo, sizeof(cl->persistent.userInfo));
+  G_ClientDidChangeUserInfo_Aces(cl);
+}
+
+/**
+ * @brief With cheats enabled, a pilot who asks for another aircraft in the air is swapped into it, in
+ * place: where they were, at their attitude and speed, whole, with their tanks and guns full and their
+ * engine running at the share of its rated speed that the last one's ran. No one dies, and no one
+ * scores. Its engine runs on for a moment whatever the pilot's levers, which were set for the last one
+ * until the client hears of the new one; and then as any does.
+ */
+START_TEST(aircraft_swap_in_flight)
+  {
+    // one whose mixture is the pilot's to set, and another to swap it in for
+    int32_t to = -1;
+    for (int32_t i = 0; i < Pm_NumAircraft() && to < 0; i++) {
+      if (!Pm_Aircraft(i)->autoMixture) {
+        to = i;
+      }
+    }
+    ck_assert_int_ge(to, 0);
+    const int32_t from = to ? 0 : 1;
+
+    cheats.integer = 1;
+    gameLevel.time = 60000;
+
+    GameClient *cl = Test_Flying(from);
+
+    const Vec3 origin = entities[0].s.origin;
+    const Vec3 velocity = cl->ps.pmState.velocity;
+    const Vec3 attitude = cl->ps.pmState.viewAngles;
+
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(to)->name));
+
+    const GameAircraftState *s = &gameAircraft[0];
+    const PMoveAircraft *a = Pm_Aircraft(to);
+
+    // the aircraft they fly, which the movement and the client read from the statistics
+    ck_assert_int_eq(to, s->index);
+    ck_assert_int_eq(to, cl->ps.stats[STAT_AIRCRAFT]);
+
+    ck_assert(Vec3_Equal(origin, entities[0].s.origin));
+    ck_assert(Vec3_Equal(velocity, cl->ps.pmState.velocity));
+    ck_assert(Vec3_Equal(attitude, cl->ps.pmState.viewAngles));
+    ck_assert(!(cl->ps.pmState.flags & PMF_TIME_TELEPORT));
+
+    ck_assert_float_eq(1.f, s->engine);
+    ck_assert_float_eq(1.f, s->airframe);
+    ck_assert_float_eq(1.f, s->elevator);
+    ck_assert_float_eq(0.f, s->strain[0]);
+    ck_assert_float_eq(0.f, s->harm[1]);
+    ck_assert(!s->fire);
+    ck_assert_float_eq(1.f, s->power);
+    ck_assert_float_eq_tol(Minf(.9f * a->rpm, a->rpmMax), s->rpm, .01f);
+    ck_assert_float_le(s->temperature, a->temperatureMax);
+
+    ck_assert_int_eq(lroundf(a->fuel * 10.f), cl->inventory[AMMO_FUEL]);
+    ck_assert_int_eq(a->bullets * a->numGuns, cl->inventory[AMMO_BULLETS]);
+
+    ck_assert(!entities[0].dead);
+    ck_assert_int_eq(12, cl->persistent.score);
+    ck_assert_int_eq(3, cl->persistent.frags);
+
+    ck_assert_str_eq(va("You are flying the %s\n", a->title), clientPrinted);
+
+    // starved of fuel by a mixture set for the last one, it runs on as it settles
+    const PMoveControls controls = { .throttle = 1.f, .mixture = 0.f };
+    ck_assert_float_eq(0.f, Pm_MixtureEfficiency(a, &controls, origin.z));
+
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, .01f);
+    ck_assert_float_gt(gameAircraft[0].power, 0.f);
+
+    gameLevel.time += 2000;
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, .01f);
+    ck_assert_float_eq(0.f, gameAircraft[0].power);
+  }
+END_TEST
+
+/**
+ * @brief No pilot is swapped into another aircraft but where cheats are allowed, alone on the server or
+ * with `g_cheats`, and they are told that it waits for their next flight; nor into one of the other
+ * team's, nor one that is none's; nor is a bot, nor a pilot who is not flying. A livery alone is no
+ * other aircraft.
+ */
+START_TEST(aircraft_swap_needs_cheats)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 1);
+
+    const char *other = va("%s/default", Pm_Aircraft(1)->name);
+
+    GameClient *cl = Test_Flying(0);
+    Test_AskAircraft(cl, other);
+    ck_assert_int_eq(0, gameAircraft[0].index);
+    ck_assert_float_eq(.3f, gameAircraft[0].engine);
+    ck_assert_str_eq(va("Cheats are disabled: you will fly the %s on your next flight\n", Pm_Aircraft(1)->title), clientPrinted);
+
+    // alone on the server, they may
+    maxClients.integer = 1;
+    cl = Test_Flying(0);
+    Test_AskAircraft(cl, other);
+    ck_assert_int_eq(1, gameAircraft[0].index);
+    maxClients.integer = TEST_CLIENTS;
+
+    cheats.integer = 1;
+
+    cl = Test_Flying(0);
+    clientPrints = 0;
+    Test_AskAircraft(cl, va("%s/red", Pm_Aircraft(0)->name));
+    ck_assert_float_eq(.3f, gameAircraft[0].engine);
+    ck_assert_int_eq(0, clientPrints);
+
+    cl = Test_Flying(0);
+    Test_AskAircraft(cl, "nothing/default");
+    ck_assert_int_eq(0, gameAircraft[0].index);
+    ck_assert_str_eq("There is no aircraft nothing\n", clientPrinted);
+
+    struct GameAi bot;
+    cl = Test_Flying(0);
+    cl->ai = &bot;
+    Test_AskAircraft(cl, other);
+    ck_assert_int_eq(0, gameAircraft[0].index);
+    cl->ai = NULL;
+
+    cl = Test_Flying(0);
+    entities[0].dead = true;
+    Test_AskAircraft(cl, other);
+    ck_assert_int_eq(0, gameAircraft[0].index);
+    entities[0].dead = false;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+    const int32_t ours = Test_TeamAircraft(entente, central), theirs = Test_TeamAircraft(central, entente);
+    ck_assert_int_ge(ours, 0);
+    ck_assert_int_ge(theirs, 0);
+
+    gameLevel.teams = true;
+    cl = Test_Flying(ours);
+    cl->persistent.team = entente;
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(theirs)->name));
+    ck_assert_int_eq(ours, gameAircraft[0].index);
+  }
+END_TEST
+
+/**
+ * @return The height of the lowest of the aircraft's wheels and its tail skid, at its origin and
+ * attitude.
+ */
+static float Test_GearHeight(const PMoveAircraft *a, const Vec3 origin, const Vec3 angles) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  const Vec3 contacts[] = {
+    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
+    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
+    a->skid,
+  };
+
+  float height = FLT_MAX;
+  for (size_t i = 0; i < lengthof(contacts); i++) {
+    height = Minf(height, origin.z + contacts[i].x * forward.z - contacts[i].y * right.z + contacts[i].z * up.z);
+  }
+
+  return height;
+}
+
+/**
+ * @brief On the ground, a swap keeps a stopped engine stopped, and a running one running. At rest, the
+ * new aircraft is set on its own gear by the movement, as one spawned on a field is; rolling, it rolls
+ * on at its speed, its gear as low as the last one's.
+ */
+START_TEST(aircraft_swap_on_the_ground)
+  {
+    // the aircraft that stands lowest on its gear, and the one that stands highest
+    int32_t low = 0, high = 0;
+    for (int32_t i = 1; i < Pm_NumAircraft(); i++) {
+      if (Pm_Aircraft(i)->wheels.z > Pm_Aircraft(low)->wheels.z) {
+        low = i;
+      }
+      if (Pm_Aircraft(i)->wheels.z < Pm_Aircraft(high)->wheels.z) {
+        high = i;
+      }
+    }
+    ck_assert_int_ne(low, high);
+
+    cheats.integer = 1;
+
+    // at rest, its engine stopped
+    GameClient *cl = Test_Flying(low);
+    cl->ps.pmState.flags = PMF_ON_GROUND;
+    entities[0].velocity = cl->ps.pmState.velocity = Vec3_Zero();
+    gameAircraft[0].power = gameAircraft[0].rpm = 0.f;
+
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(high)->name));
+    ck_assert_int_eq(high, gameAircraft[0].index);
+    ck_assert_float_eq(0.f, gameAircraft[0].power);
+    ck_assert_float_eq(0.f, gameAircraft[0].rpm);
+    ck_assert_float_eq(1.f, gameAircraft[0].engine);
+    ck_assert_int_eq(EF_ENGINE_OUT, entities[0].s.effects & EF_ENGINE_STATE);
+    ck_assert(cl->ps.pmState.flags & PMF_TIME_TELEPORT);
+
+    // at rest, its engine idling
+    cl = Test_Flying(low);
+    cl->ps.pmState.flags = PMF_ON_GROUND;
+    entities[0].velocity = cl->ps.pmState.velocity = Vec3_Zero();
+    gameAircraft[0].rpm = .3f * Pm_Aircraft(low)->rpm;
+
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(high)->name));
+    ck_assert_float_eq(1.f, gameAircraft[0].power);
+    ck_assert_float_eq_tol(.3f * Pm_Aircraft(high)->rpm, gameAircraft[0].rpm, .01f);
+
+    // rolling, on its wheels with its tail up
+    cl = Test_Flying(low);
+    cl->ps.pmState.flags = PMF_ON_GROUND;
+    entities[0].velocity = cl->ps.pmState.velocity = MakeVec3(20.f, 0.f, 0.f);
+    cl->ps.pmState.viewAngles = MakeVec3(0.f, 90.f, 0.f);
+
+    const float ground = Test_GearHeight(Pm_Aircraft(low), entities[0].s.origin, cl->ps.pmState.viewAngles);
+
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(high)->name));
+    ck_assert_int_eq(high, gameAircraft[0].index);
+    ck_assert(!(cl->ps.pmState.flags & PMF_TIME_TELEPORT));
+    ck_assert(Vec3_Equal(MakeVec3(20.f, 0.f, 0.f), cl->ps.pmState.velocity));
+    ck_assert_float_eq_tol(ground, Test_GearHeight(Pm_Aircraft(high), entities[0].s.origin, cl->ps.pmState.viewAngles), .001f);
+    ck_assert_float_gt(entities[0].s.origin.z, 1000.f);
+    ck_assert(Vec3_Equal(entities[0].s.origin, cl->ps.pmState.origin));
+  }
+END_TEST
+
+/**
  * @brief A piece of artillery's entity, and the entities that mark its targets.
  */
 static GameEntity pieceEntity;
@@ -2315,6 +2628,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
   tcase_add_test(tcase, engine_holds_its_band_at_height);
+  tcase_add_test(tcase, aircraft_swap_in_flight);
+  tcase_add_test(tcase, aircraft_swap_needs_cheats);
+  tcase_add_test(tcase, aircraft_swap_on_the_ground);
   tcase_add_test(tcase, artillery_cycles_its_targets);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);

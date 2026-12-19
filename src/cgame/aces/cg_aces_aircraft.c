@@ -362,6 +362,185 @@ int32_t Cg_EnumerateLiveries(int32_t index, char (*names)[MAX_QPATH], int32_t ma
 }
 
 /**
+ * @return The team whose aircraft the pilot may fly: the one they fly for, or else, as they spectate or
+ * choose one, the one their `team` setting names; outside team play, none.
+ */
+static int32_t Cg_PilotTeam(void) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+
+  if (!ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE] && ps->client < MAX_CLIENTS) {
+    const CGameTeamInfo *team = cgameState.clients[ps->client].team;
+    if (team) {
+      return team->id;
+    }
+  }
+
+  const char *name = cgi.GetCvar("team")->string;
+
+  for (int32_t i = 0; i < cgameState.numTeams; i++) {
+    if (!Str_ColorCompare(cgameState.teams[i].name, name)) {
+      return cgameState.teams[i].id;
+    }
+  }
+
+  return TEAM_NONE;
+}
+
+/**
+ * @return The aircraft that the `aircraft` setting names, as `<aircraft>/<livery>`, or -1, and its
+ * livery, or the default.
+ */
+static int32_t Cg_SettingAircraft(char *livery, size_t size) {
+
+  char name[MAX_QPATH];
+  Str_Copy(name, cg_aircraft->string, sizeof(name));
+
+  name[strcspn(name, " ")] = '\0';
+
+  Str_Copy(livery, CG_LIVERY_DEFAULT, size);
+
+  char *slash = Str_FindChar(name, '/');
+  if (slash) {
+    *slash++ = '\0';
+    if (*slash) {
+      Str_Copy(livery, slash, size);
+    }
+  }
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (!Str_CaseCompare(name, Pm_Aircraft(i)->name)) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @brief Sets the `aircraft` setting to the aircraft in the livery, and tells the pilot so. The server
+ * swaps them into it at once, where cheats allow it, or else as they next spawn.
+ */
+static void Cg_SetAircraft(int32_t index, const char *livery) {
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  cgi.SetCvarString(cg_aircraft->name, va("%s/%s", a->name, livery));
+
+  cgi.Print("%s, %s livery\n", a->title, livery);
+}
+
+/**
+ * @brief Orders aircraft, by their indices, by their titles, as the respawn menu offers them.
+ */
+static int Cg_StepAircraft_comparator(const void *a, const void *b) {
+  return Str_Compare(Pm_Aircraft(*(const int32_t *) a)->title, Pm_Aircraft(*(const int32_t *) b)->title);
+}
+
+/**
+ * @brief Steps the `aircraft` setting through the aircraft that the pilot's team flew, by their titles,
+ * in its default livery, from the one it names, and around.
+ */
+static void Cg_StepAircraft(int32_t step) {
+
+  const int32_t team = Cg_PilotTeam();
+
+  int32_t offered[MAX_AIRCRAFT], count = 0;
+  for (int32_t i = 0; i < Pm_NumAircraft() && i < MAX_AIRCRAFT; i++) {
+    if (Pm_AircraftAllowed(i, team)) {
+      offered[count++] = i;
+    }
+  }
+
+  if (!count) {
+    return;
+  }
+
+  qsort(offered, count, sizeof(offered[0]), Cg_StepAircraft_comparator);
+
+  char livery[MAX_QPATH];
+  const int32_t current = Cg_SettingAircraft(livery, sizeof(livery));
+
+  int32_t at = step > 0 ? count - 1 : 0;
+  for (int32_t i = 0; i < count; i++) {
+    if (offered[i] == current) {
+      at = i;
+      break;
+    }
+  }
+
+  Cg_SetAircraft(offered[(at + step + count) % count], CG_LIVERY_DEFAULT);
+}
+
+/**
+ * @brief The most liveries of one aircraft that the pilot steps through, its default among them.
+ */
+#define CG_MAX_STEP_LIVERIES 32
+
+/**
+ * @brief Steps the `aircraft` setting through the liveries of the aircraft it names, its default first
+ * and then the rest by name, and around: or, naming none, of the aircraft flown.
+ */
+static void Cg_StepLivery(int32_t step) {
+
+  char livery[MAX_QPATH];
+  int32_t index = Cg_SettingAircraft(livery, sizeof(livery));
+
+  if (index < 0) {
+    if (!Cg_IsFlying()) {
+      cgi.Print("Choose an aircraft first\n");
+      return;
+    }
+    index = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
+  }
+
+  char names[CG_MAX_STEP_LIVERIES][MAX_QPATH];
+  const int32_t count = Cg_EnumerateLiveries(index, names, CG_MAX_STEP_LIVERIES);
+
+  if (!count) {
+    return;
+  }
+
+  int32_t at = step > 0 ? count - 1 : 0;
+  for (int32_t i = 0; i < count; i++) {
+    if (!Str_CaseCompare(names[i], livery)) {
+      at = i;
+      break;
+    }
+  }
+
+  Cg_SetAircraft(index, names[(at + step + count) % count]);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_NextAircraft_f(void) {
+  Cg_StepAircraft(1);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_PrevAircraft_f(void) {
+  Cg_StepAircraft(-1);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_NextLivery_f(void) {
+  Cg_StepLivery(1);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_PrevLivery_f(void) {
+  Cg_StepLivery(-1);
+}
+
+/**
  * @brief Loads the aircraft's media, unless it is loaded: its model, its control surfaces, its
  * propellers and its engine's sounds. An aircraft is loaded as an entity that is it may first be
  * seen, as a client's or a corpse's info names it, rather than every one as the level loads.

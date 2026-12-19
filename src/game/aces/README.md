@@ -141,6 +141,8 @@ of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 | `seatForward`, `seatBack` | Insert, Delete | Move the seat forward and back |
 | `seatLeft`, `seatRight` | | Move the seat left and right |
 | `camera` | | Cycles the camera |
+| `nextAircraft`, `prevAircraft` | | Step `aircraft` through your team's aircraft, by name, in their default liveries; with cheats enabled, you fly each at once |
+| `nextLivery`, `prevLivery` | | Step `aircraft` through your aircraft's liveries, which you wear at once |
 
 The auto-level is only ever engaged by you. Pulling a mixture or radiator lever takes it from its
 automatic setting for the rest of the flight.
@@ -178,7 +180,7 @@ forward, left and up (default `0 0 0`).
 
 | Cvar | Default | Does |
 |---|---|---|
-| `aircraft` | `spad-s7/default` | The aircraft to fly, and its livery, as `<aircraft>/<livery>`, which you choose on the spawn menu. The server gives you another if the place you spawn at does not keep it, or it is the other team's. A user info setting |
+| `aircraft` | `spad-s7/default` | The aircraft to fly, and its livery, as `<aircraft>/<livery>`, which you choose on the spawn menu. The server gives you another if the place you spawn at does not keep it, or it is the other team's. A new livery is worn at once; a new aircraft waits for your next flight, unless cheats are enabled (see [Aircraft authoring](#aircraft-authoring)). A user info setting |
 | `skin` | `pilot/default` | Your pilot, as `<model>/<skin>`, as in Quetoo: the player model seated in the aircraft you fly, which you choose on the Play menu's Player tab. A user info setting |
 | `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
 | `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
@@ -752,6 +754,14 @@ scripts in `scripts/aces`:
 
 `aircraftfu` in `src/tools` views one, with its crew, propeller and control surfaces, and moves its
 seats.
+
+In the game, with cheats enabled (`set g_cheats 1`, or alone on the server), a change to `aircraft`
+swaps you into the new aircraft at once, in place: where you were, at your attitude and speed, whole,
+its tanks and guns full, its engine running in the air, and on the ground as it was. On the ground at
+rest it stands on its own gear. No one dies and no one scores, and bots are never swapped. So
+`aircraft sopwith-triplane`, or `aircraft fokker-dr1/<livery>`, flies one at once, and
+`nextAircraft` and `nextLivery`, bound to keys, step through them. Your team's aircraft only; outside
+team play, any. Without cheats, the server tells you the aircraft waits for your next flight.
 
 ### The aircraft's files
 

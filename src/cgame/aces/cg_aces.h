@@ -133,6 +133,21 @@ void Cg_ClientInfoChanged(int32_t index);
 int32_t Cg_EnumerateLiveries(int32_t index, char (*names)[MAX_QPATH], int32_t max);
 
 /**
+ * @brief Steps the `aircraft` setting to the next or the previous of the aircraft that the pilot's
+ * team flew, by their titles, in its default livery, and around. The server swaps them into it at
+ * once, where cheats allow it, and else they fly it as they next spawn.
+ */
+void Cg_NextAircraft_f(void);
+void Cg_PrevAircraft_f(void);
+
+/**
+ * @brief Steps the `aircraft` setting to the next or the previous livery of its aircraft, and around:
+ * the default, and then the rest by name. A pilot flying that aircraft wears it at once.
+ */
+void Cg_NextLivery_f(void);
+void Cg_PrevLivery_f(void);
+
+/**
  * @brief Loads the aircraft's media, if it is not loaded, for the respawn menu's preview of it.
  * @return The aircraft's model, or `NULL` if it has none.
  */

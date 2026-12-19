@@ -99,7 +99,9 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
   // only with some throttle and a mixture it can light on, and until then it sputters
   const bool catches = s->power > 0.f || Pm_EngineCatches(a, controls, altitude);
 
-  const bool arriving = gameLevel.time - cl->respawnTime < G_SPAWN_SETTLE_MILLIS;
+  // or after it was swapped for another in flight, whose levers the client has yet to set
+  const uint32_t arrived = s->swapTime > cl->respawnTime ? s->swapTime : cl->respawnTime;
+  const bool arriving = gameLevel.time - arrived < G_SPAWN_SETTLE_MILLIS;
   const bool fed = arriving || Pm_MixtureEfficiency(a, controls, altitude) > 0.f;
 
   const bool running = ignition && catches && s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && fed;

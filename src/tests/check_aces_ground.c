@@ -1073,6 +1073,112 @@ START_TEST(check_Aces_Rollout) {
 } END_TEST
 
 /**
+ * @brief Swaps the aircraft for another, as the game does in flight where cheats allow it: the
+ * movement reads it from the statistics, and its box from it.
+ */
+static void Test_Swap(Test_Flight *t, int32_t index) {
+
+  t->aircraft = Pm_Aircraft(index);
+  t->stats[STAT_AIRCRAFT] = index;
+  t->pm.bounds = t->aircraft->bounds;
+  t->pm.s.params.bounds = t->aircraft->bounds;
+}
+
+/**
+ * @brief An aircraft at rest on the field, swapped for another, which the game asks the movement to set
+ * on its own gear as it sets one spawned there, stands where it stood, on that one's wheels and tail
+ * skid, at its three-point attitude, and stays there. One rolling, swapped for another whose gear the
+ * game sets as low as the last one's, rolls on along the ground, and does not crash. Each aircraft is
+ * swapped for the one that stands lowest on its gear, and the one that stands highest.
+ */
+START_TEST(check_Aces_SwapOnTheGround) {
+
+  int32_t low = 0, high = 0;
+  for (int32_t i = 1; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->wheels.z > Pm_Aircraft(low)->wheels.z) {
+      low = i;
+    }
+    if (Pm_Aircraft(i)->wheels.z < Pm_Aircraft(high)->wheels.z) {
+      high = i;
+    }
+  }
+
+  const int32_t into[] = { low, high };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    for (size_t k = 0; k < lengthof(into); k++) {
+      if (into[k] == i) {
+        continue;
+      }
+
+      Test_Flight t;
+      Test_Ground(&t, i, 0.f);
+      t.controls.throttle = 0.f;
+
+      for (int32_t j = 0; j < 500 / TEST_MSEC; j++) {
+        Test_Step(&t);
+      }
+
+      const Vec3 stood = t.pm.s.origin;
+
+      Test_Swap(&t, into[k]);
+      t.pm.s.flags |= PMF_TIME_TELEPORT;
+
+      for (int32_t j = 0; j < 1000 / TEST_MSEC; j++) {
+        Test_Step(&t);
+      }
+
+      Vec3 forward;
+      Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+      const float pitch = Degrees(asinf(forward.z));
+      const float moved = Vec2_Distance(Vec3_XY(stood), Vec3_XY(t.pm.s.origin));
+
+      Test_Report("%s swapped for the %s at rest: %.2f m/s, %.2f m from where it stood, its nose %.1f degrees up, rated %.1f\n",
+                  Pm_Aircraft(i)->name, t.aircraft->name, Test_Speed(&t), moved, pitch, t.aircraft->groundPitch);
+
+      ck_assert(t.pm.s.flags & PMF_ON_GROUND);
+      ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+      ck_assert_float_lt(Test_Speed(&t), .5f);
+      ck_assert_float_lt(moved, .5f);
+      ck_assert_float_eq_tol(pitch, t.aircraft->groundPitch, 1.f);
+      ck_assert_float_lt(fabsf(Test_GearHeight(&t)), .05f);
+
+      const float speed = .5f * Pm_Aircraft(i)->stallSpeed;
+
+      Test_Ground(&t, i, speed);
+      t.controls.throttle = 0.f;
+
+      for (int32_t j = 0; j < 100 / TEST_MSEC; j++) {
+        Test_Step(&t);
+      }
+
+      // its nose no higher than the new one's three-point attitude, as the game sets it
+      const float gear = Test_GearHeight(&t);
+      Test_Swap(&t, into[k]);
+
+      Vec3 nose;
+      Vec3_Vectors(t.pm.s.viewAngles, &nose, NULL, NULL);
+      if (Degrees(asinf(nose.z)) > t.aircraft->groundPitch) {
+        t.pm.s.viewAngles.x = -t.aircraft->groundPitch;
+      }
+
+      t.pm.s.origin.z += gear - Test_GearHeight(&t);
+
+      for (int32_t j = 0; j < 500 / TEST_MSEC; j++) {
+        Test_Step(&t);
+      }
+
+      Test_Report("%s swapped for the %s rolling at %.1f m/s: %.1f m/s half a second on\n",
+                  Pm_Aircraft(i)->name, t.aircraft->name, speed, Test_Speed(&t));
+
+      ck_assert(t.pm.s.flags & PMF_ON_GROUND);
+      ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+      ck_assert_float_gt(Test_Speed(&t), .5f * speed);
+    }
+  }
+} END_TEST
+
+/**
  * @brief The side of a building beside the flight path: solid where x is at least 0 and y at most
  * testWallY, from the ground to the sky, and clear everywhere else, the ground included.
  */
@@ -1253,6 +1359,7 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_GroundLoop);
   tcase_add_test(tcase, check_Aces_PilotTakeOff);
   tcase_add_test(tcase, check_Aces_Rollout);
+  tcase_add_test(tcase, check_Aces_SwapOnTheGround);
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
   tcase_add_test(tcase, check_Aces_WingtipStrikesWall);
   tcase_add_test(tcase, check_Aces_WingtipStrike);

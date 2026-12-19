@@ -107,6 +107,12 @@ static struct {
   bool manualMixture, manualRadiator;
 
   /**
+   * @brief The aircraft flown this flight, by its index: one swapped for another in flight, where
+   * cheats allow it, has its levers and its seat set as a new flight's are.
+   */
+  int32_t aircraft;
+
+  /**
    * @brief Where the throttle last rested, and since when; and where the pilot was last told it was.
    */
   float throttleRest;
@@ -434,6 +440,16 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
 
     module.time = time;
   }
+
+  // one swapped for another in flight, as cheats allow, has its mixture and its seat set for the new
+  // one, as a flight's are as it begins; its throttle, its magnetos and its auto-level are as they were
+  const int32_t aircraft = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
+  if (module.flying && aircraft != module.aircraft) {
+    module.manualMixture = module.manualRadiator = false;
+    module.controls.mixture = Pm_IdealMixture(Pm_Aircraft(aircraft), cgi.client->predictedState.view.origin.z);
+    module.seat = Cg_SavedSeat();
+  }
+  module.aircraft = aircraft;
 
   PMoveControls *controls = &module.controls;
 

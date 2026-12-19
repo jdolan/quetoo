@@ -163,6 +163,41 @@ void G_ClientSpawnEffect_Aces(GameClient *cl) {
 }
 
 /**
+ * @brief Readies the aircraft of the state's index as a new one: its engine whole and at its working
+ * temperature, running or stopped, its airframe, its control surfaces and its gunners whole, with full
+ * drums, nothing burning, no harm done to it, and no stick of bombs falling from it.
+ */
+static void G_RefitAircraft(GameAircraftState *s, bool running) {
+
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  s->flareTime = s->bombTime = 0;
+  s->salvo = 0;
+
+  s->rpm = running ? a->rpm : 0.f;
+  s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+  s->engine = 1.f;
+  s->elevator = s->ailerons = s->rudder = 1.f;
+  s->fuelBurned = 0.f;
+  s->power = running ? 1.f : 0.f;
+  s->fire = false;
+
+  s->arsonist = NULL;
+  s->burns = 0.f;
+  s->airframe = 1.f;
+  memset(s->strain, 0, sizeof(s->strain));
+  s->broken = 0;
+  s->killTime = 0;
+  memset(s->harm, 0, sizeof(s->harm));
+  s->blow = NULL;
+
+  for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
+    const PMoveGun *g = i < a->numMounts ? a->mounts[i].gunType : NULL;
+    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = g ? g->drum : 0 };
+  }
+}
+
+/**
  * @see g_aces.h
  */
 void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
@@ -200,38 +235,10 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   G_ClientUserInfoChanged(cl, userInfo);
   free(userInfo);
   s->respawn = false;
-  s->flareTime = s->bombTime = 0;
-
-  const PMoveAircraft *a = Pm_Aircraft(s->index);
-
-  s->rpm = a->rpm;
-  s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
-  s->engine = 1.f;
-  s->elevator = s->ailerons = s->rudder = 1.f;
-  s->fuelBurned = 0.f;
-  s->power = 1.f;
-  s->fire = false;
 
   // one on a field stands with its engine stopped, and its pilot starts it; one in the air arrives
   // with its engine running
-  if (aerodrome && !aerodrome->air) {
-    s->power = 0.f;
-    s->rpm = 0.f;
-  }
-
-  s->arsonist = NULL;
-  s->burns = 0.f;
-  s->airframe = 1.f;
-  memset(s->strain, 0, sizeof(s->strain));
-  s->broken = 0;
-  s->killTime = 0;
-  memset(s->harm, 0, sizeof(s->harm));
-  s->blow = NULL;
-
-  for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
-    const PMoveGun *g = i < a->numMounts ? a->mounts[i].gunType : NULL;
-    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = g ? g->drum : 0 };
-  }
+  G_RefitAircraft(s, !aerodrome || aerodrome->air);
 
   gamePilots[cl->ps.client] = (GameAiPilot) { 0 };
 
@@ -502,4 +509,182 @@ void G_ClientInfo_Aces(const GameClient *cl, const char *userInfo, char *info, s
   G_Debug("%s flies the %s in the %s livery\n", cl->persistent.netName, a->name, livery);
 
   Str_Format(info, size, "\\%s/%s", a->name, livery);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientWillChangeUserInfo_Aces(GameClient *cl, const char *userInfo) {
+
+  gamePrevious.ClientWillChangeUserInfo(cl, userInfo);
+
+  char was[MAX_INFO_STRING_VALUE], asked[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "aircraft", was, sizeof(was));
+  InfoString_Get(userInfo, "aircraft", asked, sizeof(asked));
+
+  int32_t before = -1, after = -1;
+  G_AircraftChoice(was, 0, &before, NULL, 0);
+  G_AircraftChoice(asked, 0, &after, NULL, 0);
+
+  gameAircraft[cl->ps.client].swap = after != before;
+}
+
+/**
+ * @brief The speed, in metres per second, under which an aircraft on the ground is at rest: the one
+ * swapped in for it stands on its own gear, as one spawned on a field does.
+ */
+#define G_SWAP_REST_SPEED 2.f
+
+/**
+ * @return True if a pilot may swap their aircraft for another in flight: where cheats are allowed,
+ * alone on the server, or with `g_cheats`.
+ */
+static bool G_SwapAllowed(void) {
+  return sv_maxClients->integer <= 1 || g_cheats->integer;
+}
+
+/**
+ * @return How far below its middle the aircraft's landing gear reaches at the attitude: the lowest of
+ * its main wheels and its tail skid.
+ */
+static float G_GearDepth(const PMoveAircraft *a, const Vec3 angles) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  const Vec3 contacts[] = {
+    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
+    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
+    a->skid,
+  };
+
+  float depth = -FLT_MAX;
+  for (size_t i = 0; i < lengthof(contacts); i++) {
+    depth = Maxf(depth, -(contacts[i].x * forward.z - contacts[i].y * right.z + contacts[i].z * up.z));
+  }
+
+  return depth;
+}
+
+/**
+ * @brief Swaps the pilot into the aircraft that their `aircraft` asks for, as
+ * G_ClientDidChangeUserInfo_Aces describes, or tells them why it is not.
+ */
+static void G_SwapAircraft(GameClient *cl) {
+
+  GameEntity *ent = cl->entity;
+
+  // in no-clip, the developer has passed through their aircraft, which goes where they go
+  const bool noClip = cl->inUse && ent && ent->inUse && !ent->dead && !cl->persistent.spectator &&
+                      ent->moveType == MOVE_TYPE_NO_CLIP;
+
+  if (cl->ai || gameLevel.intermission.time || !(G_IsFlying(cl) || noClip)) {
+    return;
+  }
+
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  char aircraft[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
+
+  int32_t index;
+  if (!G_AircraftChoice(aircraft, 0, &index, NULL, 0) || index == s->index) {
+    return;
+  }
+
+  if (index < 0) {
+    aircraft[strcspn(aircraft, "/ ")] = '\0';
+    gi.ClientPrint(cl, PRINT_HIGH, "There is no aircraft %s\n", aircraft);
+    return;
+  }
+
+  const PMoveAircraft *was = Pm_Aircraft(s->index), *a = Pm_Aircraft(index);
+
+  if (!G_SwapAllowed()) {
+    gi.ClientPrint(cl, PRINT_HIGH, "Cheats are disabled: you will fly the %s on your next flight\n", a->title);
+    return;
+  }
+
+  const GameTeam *team = gameLevel.teams ? cl->persistent.team : NULL;
+  if (!Pm_AircraftAllowed(index, team ? team->id : TEAM_NONE)) {
+    gi.ClientPrint(cl, PRINT_HIGH, "The %s do not fly the %s\n", team->name, a->title);
+    return;
+  }
+
+  // one that is already going down goes down as it is
+  if (s->killTime || (cl->ps.pmState.flags & PMF_CRASHED)) {
+    return;
+  }
+
+  // its engine runs in the air, and on the ground as it ran: at the same share of its rated speed, to
+  // the throttle that the pilot holds
+  const bool ground = !noClip && (cl->ps.pmState.flags & PMF_ON_GROUND);
+  const bool running = !ground || s->power > 0.f;
+  const float rpm = was->rpm > 0.f ? s->rpm * a->rpm / was->rpm : a->rpm;
+
+  s->index = index;
+  G_RefitAircraft(s, running);
+  if (running && rpm > 0.f) {
+    s->rpm = Minf(rpm, a->rpmMax);
+  }
+  s->swapTime = gameLevel.time;
+
+  G_InitInventory_Aces(cl);
+
+  // on the ground at rest, it stands on its own gear, at its own attitude, as one spawned on a field
+  // does; rolling, it rolls on, its nose no higher than its own three-point attitude, where the
+  // movement holds it on the ground, and its gear as low as the last one's
+  if (ground) {
+    if (Vec3_Length(cl->ps.pmState.velocity) < G_SWAP_REST_SPEED) {
+      cl->ps.pmState.flags |= PMF_TIME_TELEPORT;
+    } else {
+      const Vec3 attitude = cl->ps.pmState.viewAngles;
+
+      Vec3 forward;
+      Vec3_Vectors(attitude, &forward, NULL, NULL);
+
+      Vec3 rolling = attitude;
+      if (Degrees(asinf(Clampf(forward.z, -1.f, 1.f))) > a->groundPitch) {
+        rolling.x = -a->groundPitch;
+      }
+
+      ent->s.origin.z += G_GearDepth(a, rolling) - G_GearDepth(was, attitude);
+      cl->ps.pmState.origin = ent->s.origin;
+      cl->ps.pmState.viewAngles = rolling;
+    }
+  }
+
+  ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE | EF_ENGINE_STATE);
+  if (!running) {
+    ent->s.effects |= EF_ENGINE_OUT;
+  }
+
+  gi.LinkEntity(ent);
+
+  // the movement reads the aircraft from the statistics, as G_PrepareSpawn_Aces writes them
+  G_WriteAircraftStats(cl);
+
+  // their client info names the aircraft they fly now, which everyone draws them by
+  char *userInfo = Str_Duplicate(cl->persistent.userInfo);
+  G_ClientUserInfoChanged(cl, userInfo);
+  free(userInfo);
+
+  G_Debug("%s swaps the %s for the %s\n", cl->persistent.netName, was->title, a->title);
+
+  gi.ClientPrint(cl, PRINT_HIGH, "You are flying the %s\n", a->title);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientDidChangeUserInfo_Aces(GameClient *cl) {
+
+  gamePrevious.ClientDidChangeUserInfo(cl);
+
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  if (s->swap) {
+    s->swap = false;
+    G_SwapAircraft(cl);
+  }
 }
