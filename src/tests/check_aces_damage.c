@@ -797,6 +797,62 @@ START_TEST(check_Aces_Shimmy) {
 } END_TEST
 
 /**
+ * @brief A bot flies an airframe about to break up as it flies a whole one, near enough: its stick,
+ * worked by Pm_FlyToward, turns it onto a heading and holds it, and its height, climbs and dives,
+ * through the shimmy, and never spins.
+ */
+START_TEST(check_Aces_ShimmyBots) {
+
+  const struct {
+    const char *name;
+    Vec3 direction;
+    int32_t seconds;
+  } cases[] = {
+    { "a right turn", { { 0.f, -1.f, 0.f } }, 15 },
+    { "a reversal", { { -1.f, 0.f, 0.f } }, 20 },
+    { "a climb", { { .97f, 0.f, .242f } }, 15 },
+    { "a 20 degree dive", { { .94f, 0.f, -.342f } }, 10 },
+  };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    for (size_t j = 0; j < lengthof(cases); j++) {
+      Test_Flight t;
+      Test_Launch(&t, i, .8f * Pm_Aircraft(i)->maxSpeed, 0.f, 1500.f);
+      t.stats[STAT_AIRFRAME] = 50;
+
+      // as steep a climb as each climbs well, and no steeper
+      Vec3 direction = cases[j].direction;
+      if (direction.z > 0.f) {
+        const float climb = Minf(asinf(direction.z), .8f * asinf(t.aircraft->climbRate / t.aircraft->climbSpeed));
+        direction = MakeVec3(cosf(climb), 0.f, sinf(climb));
+      }
+
+      t.controls.throttle = direction.z > 0.f ? 1.f : .9f;
+
+      bool spun = false;
+      for (int32_t k = 0; k < cases[j].seconds * 1000 / TEST_MSEC; k++) {
+        Pm_FlyToward(t.aircraft, &t.pm.s, direction, &t.controls);
+        Test_Step(&t);
+        spun |= (t.pm.s.flags & PMF_SPINNING) != 0;
+      }
+
+      const Vec3 path = Vec3_Normalize(t.pm.s.velocity);
+      const float off = Degrees(acosf(Clampf(Vec3_Dot(path, Vec3_Normalize(direction)), -1.f, 1.f)));
+
+      Test_Report("%s, shaking, %s: %.1f degrees off after %d s, %.0f m%s\n", t.aircraft->name, cases[j].name, off,
+                  cases[j].seconds, t.pm.s.origin.z, spun ? ", SPUN" : "");
+
+      ck_assert(!spun);
+      ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+      ck_assert_float_lt(off, 10.f);
+      if (j < 2) {
+        ck_assert_float_lt(fabsf(t.pm.s.origin.z - 1500.f), 200.f);
+      }
+    }
+  }
+} END_TEST
+
+/**
  * @brief The red of a pilot's wounds is none while they are unhurt, plain from the first wound, and
  * deeper with each, its haze only once they have lost half the stick.
  */
@@ -1149,6 +1205,7 @@ void Test_AddDamageTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_LostSurfaces);
   tcase_add_test(tcase, check_Aces_BrokenUp);
   tcase_add_test(tcase, check_Aces_Shimmy);
+  tcase_add_test(tcase, check_Aces_ShimmyBots);
   tcase_add_test(tcase, check_Aces_WoundCurves);
   tcase_add_test(tcase, check_Aces_OilCurves);
   tcase_add_test(tcase, check_Aces_OilSpatter);
