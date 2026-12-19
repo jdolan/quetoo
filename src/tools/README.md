@@ -174,7 +174,7 @@ lists a subcommand's options.
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
-| `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest |
+| `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
 installed script, run it as `PYTHONPATH=src/tools python3 -m terrainfu SUBCOMMAND`.
@@ -404,6 +404,9 @@ terrainfu front cappy-front.png --size 16224 --point 150 8300 200 --point -420 6
   `--fade` (default 450) beyond, the shelling thinning out.
 - `--terrain` with `--clear-woods` writes the terrain map again with its woods cleared out of the front,
   so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there.
+- The mask is read by `terrainfu ground --front`, `terrainfu mask --front` and `terrainfu chart --front`, so
+  draw the ground, the grass mask and the chart again whenever it changes. aces-data's
+  `scripts/aces/cappy_front.sh` does all of it for cappy.
 - `--pixels` (default 2048) is the mask's size, that of the terrain map.
 
 It needs numpy, scipy and Pillow.
@@ -429,13 +432,22 @@ Paints the chart the game's map draws over, as a hand-drawn trench map of the Fi
 
 ```sh
 terrainfu chart cappy-heightmap.png cappy-chart.jpg --size 16224 16224 --z-range 0 800 \
-  --terrain cappy-terrain.png --map cappy.map --buildings buildings.json
+  --terrain cappy-terrain.png --front cappy-front.png --map cappy.map --buildings buildings.json
 ```
 
 - It draws the cartography only: paper, relief washed in sepia, contours every 10 units and every 50 heavier,
   woods stippled with trees, rivers, roads, buildings, a faint red over the villages (clusters of 30 buildings
   or more, each within 150 units of another, so that no farm along a road is shaded), and a grid of 1000 unit
   squares. It draws no text and no icons: the game draws those live.
+- `--front MASK` draws the front (see `terrainfu front`) as the trench maps of 1916 to 1918 did, where `terrainfu
+  ground --front` paints it: the front-line trenches along both edges of the mask's core, heavy, in the teeth of
+  their fire bays and traverses, larger than life so that they read; the support and communication trenches behind,
+  lighter; a row of crosses for the wire in front of each front line; and a wash of churned earth stippled with shell
+  holes, thinning out into each team's rear. Woods are cleared from it as `--clear-woods` clears the trees, and those
+  that stood there are drawn shattered. Trenches and wire break at rivers, and rivers and roads cross the front. Give
+  it the source terrain map, not the one with its woods cleared: the chart clears them itself, and draws what stood.
+  Both teams' trenches are in the same black ink, as the chart is the same image for both; the game draws friend and
+  foe over it in blue and red. Beyond the front the chart is the chart without it, pixel for pixel.
 - The image is `--pixels` square (default 4096) and covers the terrain's whole extent, which is centered on the
   origin, edge to edge, north up: a world position (x, y) is at ((x + size / 2) / size, (size / 2 - y) / size) of it.
 - `--grid` sets the grid squares' side in units (default 1000), and `--quality` (default 90) is a JPEG's quality;

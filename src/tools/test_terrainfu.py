@@ -1292,9 +1292,14 @@ class ChartTest(unittest.TestCase):
     # a village of 40 houses, and a lone farm far from it
     cls.built = [("house", -1500.0 + 40.0 * (i % 8), 1000.0 + 40.0 * (i // 8), 0.0, 0.0, (10.0, 8.0)) for i in range(40)]
     cls.built.append(("barn", 1500.0, -1500.0, 0.0, 0.0, (20.0, 10.0)))
+    # a front down the middle, as FrontTest's: a core of 1, 750 units across, fading to nothing 500 units either side
+    x = np.abs(np.arange(64) - 31.5)
+    cls.band = np.tile(np.clip(1.0 - (x - 4.0) / 8.0, 0.0, 1.0), (64, 1))
 
-  def paint(self, built=None, seed=1, pixels=128):
-    return chart.chart(self.heights, self.terrain, self.built if built is None else built, self.SIZE, (0, 100), pixels, seed)
+  def paint(self, built=None, seed=1, pixels=128, terrain=None, front=None):
+    terrain = self.terrain if terrain is None else terrain
+    built = self.built if built is None else built
+    return chart.chart(self.heights, terrain, built, self.SIZE, (0, 100), pixels, seed, front=front)
 
   def test_is_the_size_asked_for_and_deterministic(self):
     a = self.paint()
@@ -1330,6 +1335,40 @@ class ChartTest(unittest.TestCase):
       with self.assertRaises(chart.ChartError):
         chart.read_buildings(str(d / "m.map"), str(d / "b.json"))
 
+  def test_a_front_is_drawn_within_its_mask_alone(self):
+    from scipy.ndimage import binary_erosion
+    plain, drawn = self.paint(pixels=512), self.paint(pixels=512, front=self.band)
+    # beyond the front the chart is the chart without it, pixel for pixel, the wood that runs into it too, but for the
+    # few pixels that a tree felled at its very edge reached
+    outside = binary_erosion(ground.at_texels(self.band.astype(np.float32), 512) <= 0.0, iterations=6, border_value=1)
+    self.assertGreater(int(outside.sum()), 512 * 200)
+    self.assertTrue(np.array_equal(plain[outside], drawn[outside]))
+    self.assertGreater(float(np.abs(plain[~outside].astype(int) - drawn[~outside]).mean()), 4.0)
+    self.assertTrue(np.array_equal(drawn, self.paint(pixels=512, front=self.band)))
+
+  def test_the_front_inks_its_trenches_on_both_edges_and_breaks_them_at_a_river(self):
+    terrain = np.zeros((32, 32, 3), np.float32)
+    terrain[15:17, :, 2] = 1.0  # a river across the front, at rows 478 to 544 of 1024
+    # about 4 units to a pixel, as cappy's chart is
+    drawn = self.paint(built=[], pixels=1024, terrain=terrain, front=self.band).astype(int)
+    # the trenches' and the wire's ink is black, which nothing else is on a chart with no roads or buildings; the core's
+    # edges, where the mask is 0.8, are at columns 420 and 603
+    black = drawn.max(axis=2) < 90
+    self.assertFalse(black[8:-8, 8:300].any() or black[8:-8, 724:-8].any())
+    for side in (black[:, 380:460], black[:, 563:643]):
+      self.assertGreater(float(side[80:400].any(axis=1).mean()), 0.95)
+      self.assertGreater(float(side[620:940].any(axis=1).mean()), 0.95)
+      self.assertFalse(side[492:532].any(), "a trench crosses the river")
+
+  def test_the_front_clears_the_woods_it_crosses(self):
+    terrain = np.zeros((32, 32, 3), np.float32)
+    terrain[..., 1] = 1.0  # a wood over everything
+    drawn = self.paint(built=[], pixels=256, terrain=terrain, front=self.band).astype(int)
+    green = drawn[..., 1] - drawn[..., 0]
+    # the wood's wash, green, stands beyond the front, and is gone from its core, columns 110 to 145 of 256
+    self.assertGreater(float(green[:, :60].mean()), 15.0)
+    self.assertLess(float(green[:, 110:146].mean()), 5.0)
+
   def test_main_writes_a_chart_and_rejects_a_rectangle(self):
     with tempfile.TemporaryDirectory() as d:
       d = Path(d)
@@ -1340,8 +1379,13 @@ class ChartTest(unittest.TestCase):
                                '"model" "models/mapobjects/buildings/house/house.obj"\n"origin" "0 0 0"\n"angles" "0 90 0"\n}\n')
       args = ["chart", str(d / "h.png"), str(d / "c.png"), "--z-range", "0", "100", "--terrain", str(d / "t.png"),
               "--map", str(d / "m.map"), "--buildings", str(d / "b.json"), "--pixels", "128"]
+      Image.fromarray(np.round(self.band * 255).astype(np.uint8), "L").save(d / "f.png")
       with contextlib.redirect_stderr(io.StringIO()):
         self.assertEqual(terrainfu.main(args + ["--size", "4000", "4000"]), 0)
+        plain = np.asarray(read_image(d / "c.png"))
+        self.assertEqual(terrainfu.main(args + ["--size", "4000", "4000", "--front", str(d / "f.png")]), 0)
+        self.assertFalse(np.array_equal(plain, np.asarray(read_image(d / "c.png"))))
+        self.assertEqual(terrainfu.main(args + ["--size", "4000", "4000", "--front", str(d / "missing.png")]), 1)
         self.assertEqual(terrainfu.main(args + ["--size", "4000", "2000"]), 1)
       self.assertEqual(read_image(d / "c.png").size, (128, 128))
 

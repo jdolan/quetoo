@@ -2,8 +2,10 @@
 
 The front is a band of cratered, trench-cut ground, browns and greys, across the farmland. It is a mask, a
 greyscale image over the terrain's extent as the terrain map is, which `terrainfu ground --front` paints
-the band by, wherever it is white. `terrainfu front` draws that mask from a few points, so that it can be
-drawn again when the ground changes.
+the band by, wherever it is white, and `terrainfu chart --front` draws the front on the chart by, its trenches
+where the ground's are, along `lines`. `terrainfu mask --front` keeps the grass out of it, and `terrainfu front
+--clear-woods` the trees. `terrainfu front` draws that mask from a few points, so that it can be drawn again
+when the ground changes.
 
 The mask has a core, in white, which is no man's land proper, and fades to nothing on either side over a few
 hundred metres, the shelling thinning out. The front-line trenches lie where the mask falls to a level, 0.8 by
@@ -122,13 +124,19 @@ def draw(points, size: float, pixels: int, fade: float = 450.0, seed: int = 1916
   return (1.0 - smoothstep(0.0, 1.0, np.clip(fall, 0.0, 1.0))).reshape(pixels, pixels).astype(np.float32)
 
 
+def standing(mask):
+  """How much of a wood the front leaves standing, from 0 to 1, where its mask is as given: none where it is
+  0.8 or more, between the front-line trenches, and all of it where it is 0."""
+  return np.clip(1.0 - mask * 1.25, 0.0, 1.0)
+
+
 def clear_woods(terrain, front):
   """The terrain map with its woods thinned out of the front, so that no tree is planted there: where the
   mask is 1 the green is 0, and it comes back as the mask fades. The mask is any size; it is sampled at the
   terrain map's pixels, which lie on the same extent."""
   from .ground import at_texels
   out = np.array(terrain, copy=True)
-  out[..., 1] *= np.clip(1.0 - at_texels(front, terrain.shape[0]) * 1.25, 0.0, 1.0)
+  out[..., 1] *= standing(at_texels(front, terrain.shape[0]))
   return out
 
 
@@ -144,6 +152,75 @@ def zigzag(u, amplitude, period, phase=0.0):
   return amplitude * np.clip(2.2 * np.sin(2 * np.pi * (u / period + phase)), -1.0, 1.0)
 
 
+def ribbon(distance, width, texel):
+  """The coverage of a line of this half-width, from 0 to 1, at a distance from its middle, in units, for texels
+  `texel` units across."""
+  return np.clip((width + 0.5 * texel - np.abs(distance)) / texel, 0.0, 1.0)
+
+
+def lines(mask, size, level: float = LEVEL, rivers=None):
+  """Where the front's lines run, at the texels of a mask already sampled at them, square, over the terrain's
+  extent of `size` (X, Y), from its north-west corner:
+  - `d`, the signed distance to the front-line trenches, in units: positive in either team's rear, negative in
+    no man's land;
+  - `u`, the distance along the front's run, the core's principal axis, by which the traverses and the
+    communication trenches are spaced;
+  - `reach`, from 0 to 1, how much of a trench or of the wire there is: it thins out in the rear as the mask
+    does, and breaks at `rivers`, the terrain map's at the same texels, if they are given.
+  `terrainfu ground` paints the trenches along them, and `terrainfu chart` draws them, so that they lie alike."""
+  from scipy.ndimage import distance_transform_edt, gaussian_filter
+  pixels = mask.shape[0]
+  sx, sy = size
+  texel = sx / pixels
+  xs = (-sx / 2 + (np.arange(pixels) + 0.5) / pixels * sx).astype(np.float32)
+  ys = (sy / 2 - (np.arange(pixels) + 0.5) / pixels * sy).astype(np.float32)
+  x, y = np.meshgrid(xs, ys)
+
+  core = mask >= level
+  if float(mask.max()) > 0.05 and core.any() and not core.all():
+    d = (distance_transform_edt(~core) - distance_transform_edt(core)).astype(np.float32) * texel
+    d = gaussian_filter(d, 1.0)
+    # the front's run, from the core's principal axis, along which the traverses and the communication trenches lie
+    ky, kx = np.nonzero(core[::4, ::4])
+    pts = np.column_stack((xs[kx * 4], ys[ky * 4])) - [xs[kx * 4].mean(), ys[ky * 4].mean()]
+    axis = np.linalg.svd(pts, full_matrices=False)[2][0]
+    u = x * axis[0] + y * axis[1]
+    del ky, kx, pts
+  else:
+    d = np.full(mask.shape, 1e4, dtype=np.float32)
+    u = x * 0.0 + y
+
+  break_at = np.ones(mask.shape, dtype=np.float32)
+  if rivers is not None:
+    from scipy.ndimage import maximum_filter
+    near = maximum_filter(rivers, size=max(3, int(round(24.0 / texel)) | 1))
+    break_at = 1.0 - smoothstep(0.1, 0.5, gaussian_filter(near, 1.0))
+  return d, u, smoothstep(0.12, 0.35, mask) * break_at
+
+
+def trenches(d, u, p, texel, half=None):
+  """The front's trenches along `lines`, each as how much of a texel it covers, from 0 to 1, before their reach:
+  the front line, in zig-zag along d = 0; the support line behind it, its traverses a half period on; and the
+  communication trenches running back from the front line through the support line, each its own length, with a
+  zig-zag of its own as it goes. `half` is the front line's half-width, the preset's by default, and the others'
+  are in proportion to it."""
+  amplitude, period = p["zigzag"]
+  half = p["trench"] if half is None else half
+  front_line = ribbon(d - zigzag(u, amplitude, period), half, texel)
+  support = ribbon(d - p["support"] - zigzag(u, amplitude, period, 0.5), half * 0.9, texel)
+  spacing, jitter = p["comm"]
+  k = np.floor(u / spacing)
+  comm = np.zeros(d.shape, dtype=np.float32)
+  for dk in (-1, 0, 1):
+    cell = k + dk
+    at = (cell + 0.5 + (hash01(cell, 3) - 0.5) * 0.5) * spacing
+    length = 260.0 + 220.0 * hash01(cell, 5)
+    sway = zigzag(d, 7.0, 52.0, hash01(cell, 7))
+    comm = np.maximum(comm, ribbon(u - at - sway, half * 0.8, texel) * (1.0 - smoothstep(length - 30.0, length, d)))
+  comm *= smoothstep(-2.0, 2.0, d)
+  return front_line, support, comm
+
+
 class Front:
   """No man's land at a texture's texels, from a mask over the terrain's extent.
 
@@ -157,7 +234,7 @@ class Front:
   """
 
   def __init__(self, front, size, pixels: int, preset: dict, seed: int, woods=None, rivers=None):
-    from scipy.ndimage import distance_transform_edt, gaussian_filter
+    from scipy.ndimage import gaussian_filter
     from .ground import at_texels, noise
     p = preset["front"]
     rng = np.random.default_rng(seed + 7)
@@ -168,62 +245,17 @@ class Front:
 
     mask = np.clip(at_texels(np.asarray(front, dtype=np.float32), pixels), 0.0, 1.0)
     self.alpha = smoothstep(0.02, 0.5, mask).astype(np.float32)
-    present = float(mask.max()) > 0.05
 
-    xs = (-sx / 2 + (np.arange(pixels) + 0.5) / pixels * sx).astype(np.float32)
-    ys = (sy / 2 - (np.arange(pixels) + 0.5) / pixels * sy).astype(np.float32)
-    x, y = np.meshgrid(xs, ys)
-
-    # the signed distance to the front-line trenches, in units: positive in the rear, negative in no man's land
-    core = mask >= p["level"]
-    if present and core.any() and not core.all():
-      d = (distance_transform_edt(~core) - distance_transform_edt(core)).astype(np.float32) * texel
-      d = gaussian_filter(d, 1.0)
-      # the front's run, from the core's principal axis, along which the traverses and the communication trenches lie
-      ky, kx = np.nonzero(core[::4, ::4])
-      pts = np.column_stack((xs[kx * 4], ys[ky * 4])) - [xs[kx * 4].mean(), ys[ky * 4].mean()]
-      axis = np.linalg.svd(pts, full_matrices=False)[2][0]
-      u = x * axis[0] + y * axis[1]
-      del ky, kx, pts
-    else:
-      d = np.full(mask.shape, 1e4, dtype=np.float32)
-      u = x * 0.0 + y
-
-    amplitude, period = p["zigzag"]
-    half = p["trench"]
-    break_at = np.ones(mask.shape, dtype=np.float32)
-    if rivers is not None:
-      from scipy.ndimage import maximum_filter
-      near = maximum_filter(rivers, size=max(3, int(round(24.0 / texel)) | 1))
-      break_at = 1.0 - smoothstep(0.1, 0.5, gaussian_filter(near, 1.0))
-    reach = smoothstep(0.12, 0.35, mask) * break_at
-
-    def ribbon(distance, width):
-      """The coverage of a line of this half-width, from 0 to 1, at a distance from its center in units."""
-      return np.clip((width + 0.5 * texel - np.abs(distance)) / texel, 0.0, 1.0)
-
-    front_line = ribbon(d - zigzag(u, amplitude, period), half)
-    support = ribbon(d - p["support"] - zigzag(u, amplitude, period, 0.5), half * 0.9)
-    # the communication trenches run back from the front line through the support line, each its own length,
-    # with a zig-zag of its own as it goes
-    spacing, jitter = p["comm"]
-    k = np.floor(u / spacing)
-    comm = np.zeros(mask.shape, dtype=np.float32)
-    for dk in (-1, 0, 1):
-      cell = k + dk
-      at = (cell + 0.5 + (hash01(cell, 3) - 0.5) * 0.5) * spacing
-      length = 260.0 + 220.0 * hash01(cell, 5)
-      sway = zigzag(d, 7.0, 52.0, hash01(cell, 7))
-      comm = np.maximum(comm, ribbon(u - at - sway, half * 0.8) * (1.0 - smoothstep(length - 30.0, length, d)))
-    comm *= smoothstep(-2.0, 2.0, d)
-    del k
-    trench = np.maximum.reduce([front_line, support, comm]) * reach
-    del support, comm, front_line
+    # the signed distance to the front-line trenches, the run of the front, and how far its trenches reach
+    d, u, reach = lines(mask, size, p["level"], rivers)
+    trench = np.maximum.reduce(trenches(d, u, p, texel)) * reach
 
     # the wire's belts, a stake and a coil at a time, ragged, in front of the front line
+    amplitude, period = p["zigzag"]
     wire_a, wire_b = p["wire_at"]
     wavy = zigzag(u, amplitude * 0.5, period * 1.7, 0.2)
-    belt = np.maximum(ribbon(d + wire_a - wavy, p["wire_width"]), 0.8 * ribbon(d + wire_b - wavy * 0.6, p["wire_width"] * 0.8))
+    belt = np.maximum(ribbon(d + wire_a - wavy, p["wire_width"], texel),
+                      0.8 * ribbon(d + wire_b - wavy * 0.6, p["wire_width"] * 0.8, texel))
     snag = 0.55 + 0.45 * np.clip(noise(rng, pixels, big, 9.0) * 1.3 + np.sin(u * 0.9) * 0.4, -1.0, 1.0)
     wire = belt * snag * reach * (1.0 - trench)
     del belt, snag, wavy
@@ -370,9 +402,9 @@ def add_arguments(p):
   p.add_argument("--clear-woods", metavar="PNG", help="where to write the terrain map without the front's woods")
 
 
-EPILOG = ("Draws the mask `terrainfu ground --front` paints no man's land by. A point is X Y HALF, as the heightmap "
-          "centered on the origin has it, north (+y) up. `terrainfu mask --front` keeps grass out of it, and "
-          "--terrain with --clear-woods keeps trees out.")
+EPILOG = ("Draws the mask `terrainfu ground --front` paints no man's land by, and `terrainfu chart --front` draws "
+          "it on the chart by. A point is X Y HALF, as the heightmap centered on the origin has it, north (+y) up. "
+          "`terrainfu mask --front` keeps grass out of it, and --terrain with --clear-woods keeps trees out.")
 
 
 def run(args) -> int:
