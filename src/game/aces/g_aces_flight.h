@@ -333,7 +333,7 @@ float Pm_BalloonClimb(uint32_t elapsed, float height);
 
 /**
  * @return The index of the greatest of the `count` harms, which is who is credited with downing the
- * balloon, or -1 if none is above zero. The first wins a tie.
+ * balloon, or destroying the artillery piece, or -1 if none is above zero. The first wins a tie.
  */
 int32_t Pm_BalloonCredit(const float *harm, int32_t count);
 
@@ -462,3 +462,134 @@ int32_t Pm_CollisionLosses(PMoveCollisionPart part, PMoveCollisionPart other, fl
  * otherwise, as a soft part breaks, they tear on through.
  */
 PMoveCollisionContact Pm_CollisionContact(PMoveCollisionPart a, PMoveCollisionPart b, float speed);
+
+/**
+ * @brief The artillery pieces that `func_artillery` stands, each modelled on a real piece of the war,
+ * whose figures it takes: the British pieces that fired the bombardment of the Somme, which each team's
+ * batteries fire alike. Their models are aces-data's, scaled to the real pieces by their wheels.
+ */
+typedef enum {
+  PM_ARTILLERY_LIGHT_GUN, // the QF 18-pounder field gun
+  PM_ARTILLERY_FIELD_HOWITZER, // the QF 4.5-inch howitzer
+  PM_ARTILLERY_HEAVY_HOWITZER, // the BL 6-inch 26 cwt howitzer
+  PM_NUM_ARTILLERY
+} PMoveArtilleryIndex;
+
+/**
+ * @brief An artillery piece, and the shell it fires.
+ */
+typedef struct {
+  /**
+   * @brief Its name, which is its model's directory's, its model, and what a marker calls it unnamed.
+   */
+  const char *name;
+  const char *model;
+  const char *title;
+
+  /**
+   * @brief Its hit box, in metres, about its origin, which is the middle of its footprint on the ground,
+   * facing +x, as its model is; and its muzzle, the middle of its barrel's end, in the same axes.
+   */
+  Box3 bounds;
+  Vec3 muzzle;
+
+  /**
+   * @brief Its calibre, in metres.
+   */
+  float calibre;
+
+  /**
+   * @brief Its shell's muzzle velocity, in metres per second, at its full charge; and its drag, per metre,
+   * as `Pm_ProjectileMove` takes it, which lets the full charge reach the real piece's greatest range
+   * at its greatest elevation.
+   */
+  float velocity;
+  float drag;
+
+  /**
+   * @brief The most its barrel elevates, in degrees.
+   */
+  float elevation;
+
+  /**
+   * @brief The charges it fires: one, the full charge, for a gun, which fires its low arc; more for a
+   * howitzer, whose crew chose the least charge that reached, so that its shell plunges, and fired its
+   * high arc where its barrel elevated to it. They are spaced evenly in velocity from
+   * PM_ARTILLERY_LEAST_CHARGE of the full charge's to the whole.
+   */
+  int32_t charges;
+
+  /**
+   * @brief Its sustained rate of fire, in rounds a minute; its health, against a bullet's 10 and a bomb's
+   * 200; and its shell's burst: its damage at the point of it, which falls away to nothing at its radius,
+   * in metres.
+   */
+  float rate;
+  int16_t health;
+  int16_t damage;
+  float radius;
+} PMoveArtillery;
+
+/**
+ * @brief How far a barrel is depressed, in degrees, at the most: a target below the gun and near it is
+ * fired at no lower.
+ */
+#define PM_ARTILLERY_DEPRESSION -5.f
+
+/**
+ * @brief A howitzer's least charge, as a share of its full charge's velocity.
+ */
+#define PM_ARTILLERY_LEAST_CHARGE .5f
+
+/**
+ * @brief The longest, in seconds, that a shell is flown before it is given up.
+ */
+#define PM_SHELL_LIFE 120.f
+
+/**
+ * @return The artillery piece of the index, or NULL.
+ */
+const PMoveArtillery *Pm_Artillery(int32_t index);
+
+/**
+ * @return The index of the artillery piece of the model, by its path or its name, or -1.
+ */
+int32_t Pm_ArtilleryIndex(const char *model);
+
+/**
+ * @return The velocity, in metres per second, of the piece's charge, from 1 to its `charges`, the full.
+ */
+float Pm_ArtilleryCharge(const PMoveArtillery *piece, int32_t charge);
+
+/**
+ * @return The distance across the ground, in metres, at which a shell fired at the velocity and the
+ * elevation, in degrees, with the drag, from `height` metres above its target, falls back through its
+ * target's height, flown as the game flies it, a tick at a time without the wind; or -1 if it never
+ * rises to it. Its time of flight, in seconds, is written to `time`, if it is given.
+ */
+float Pm_ShellRange(float velocity, float drag, float elevation, float height, float *time);
+
+/**
+ * @brief A piece's firing data for a target: the charge to fire and its velocity, the elevation, in
+ * degrees, and the shell's time of flight and the range it reaches.
+ */
+typedef struct {
+  int32_t charge;
+  float velocity;
+  float elevation;
+  float time;
+  float range;
+
+  /**
+   * @brief False if the target is beyond the piece's range: it fires at its greatest range toward it.
+   */
+  bool reaches;
+} PMoveFiringData;
+
+/**
+ * @return The firing data that lands the piece's shell on a target `distance` metres off across the
+ * ground and `height` metres below its muzzle (above it, if negative), before the shell's dispersal: a
+ * gun's low arc, at its full charge; or a howitzer's least charge that reaches it, and that charge's high
+ * arc if the barrel elevates to it, else its low.
+ */
+PMoveFiringData Pm_FiringData(const PMoveArtillery *piece, float distance, float height);

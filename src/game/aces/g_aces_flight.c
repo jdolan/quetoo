@@ -1030,3 +1030,257 @@ PMoveCollisionContact Pm_CollisionContact(PMoveCollisionPart a, PMoveCollisionPa
 
   return PM_CONTACT_TEAR;
 }
+
+/**
+ * @brief The artillery pieces. Their models are scaled by their wheels, and their bounds and muzzles are
+ * those that aces-data's scripts/aces/artillery.py prints. Each drag is that which lets the full charge
+ * reach the piece's recorded greatest range at its greatest elevation, flown as Pm_ShellRange flies it.
+ *
+ * - The QF 18-pounder, as it fought in 1916, on its pole-trail carriage: an 83.8 mm shell of 18.5 lb at
+ *   492 m/s, elevating to 16 degrees, for 5,966 m (6,525 yd); 4 rounds a minute sustained.
+ * - The QF 4.5-inch howitzer: a 114.3 mm shell of 35 lb at 308 m/s, its fifth charge, elevating to 45
+ *   degrees, for 6,200 m (6,800 yd); five charges; 4 rounds a minute.
+ * - The BL 6-inch 26 cwt howitzer: a 152.4 mm shell of 100 lb at 430 m/s, elevating to 45 degrees, for
+ *   8,700 m (9,500 yd); 2 rounds a minute. Its charges are given as the 4.5-inch's.
+ *
+ * The drag is the air's at the ground: so that the greatest range is the real piece's, a lower trajectory
+ * flies a little shorter than it would have. A shell's burst is the explosive it carries: about 0.4 kg in
+ * the 18-pounder's, 1.8 kg in the 4.5-inch's and 4.5 to 9 kg in the 6-inch's, beside the 2 kg of a 20 lb
+ * bomb, whose 200 damage reaches 30 m.
+ */
+static const PMoveArtillery pmArtillery[PM_NUM_ARTILLERY] = {
+  [PM_ARTILLERY_LIGHT_GUN] = {
+    .name = "light-gun",
+    .model = "models/mapobjects/artillery/light-gun/light-gun.obj",
+    .title = "Field Gun",
+    .bounds = { .mins = { .x = -2.20f, .y = -1.03f, .z = 0.f }, .maxs = { .x = 2.20f, .y = 1.03f, .z = 1.63f } },
+    .muzzle = { .x = 2.20f, .y = 0.f, .z = 1.47f },
+    .calibre = .0838f,
+    .velocity = 492.f,
+    .drag = 1.605e-4f,
+    .elevation = 16.f,
+    .charges = 1,
+    .rate = 4.f,
+    .health = 250,
+    .damage = 120,
+    .radius = 15.f,
+  },
+  [PM_ARTILLERY_FIELD_HOWITZER] = {
+    .name = "field-howitzer",
+    .model = "models/mapobjects/artillery/field-howitzer/field-howitzer.obj",
+    .title = "Howitzer",
+    .bounds = { .mins = { .x = -2.50f, .y = -1.74f, .z = 0.f }, .maxs = { .x = 2.50f, .y = 1.74f, .z = 2.22f } },
+    .muzzle = { .x = 2.50f, .y = 0.f, .z = 1.96f },
+    .calibre = .1143f,
+    .velocity = 308.f,
+    .drag = 7.952e-5f,
+    .elevation = 45.f,
+    .charges = 5,
+    .rate = 4.f,
+    .health = 300,
+    .damage = 180,
+    .radius = 22.f,
+  },
+  [PM_ARTILLERY_HEAVY_HOWITZER] = {
+    .name = "heavy-howitzer",
+    .model = "models/mapobjects/artillery/heavy-howitzer/heavy-howitzer.obj",
+    .title = "Heavy Howitzer",
+    .bounds = { .mins = { .x = -2.10f, .y = -1.41f, .z = 0.f }, .maxs = { .x = 2.10f, .y = 1.41f, .z = 2.23f } },
+    .muzzle = { .x = 2.10f, .y = 0.f, .z = 1.95f },
+    .calibre = .1524f,
+    .velocity = 430.f,
+    .drag = 9.451e-5f,
+    .elevation = 45.f,
+    .charges = 5,
+    .rate = 2.f,
+    .health = 450,
+    .damage = 300,
+    .radius = 35.f,
+  },
+};
+
+/**
+ * @see g_aces_flight.h
+ */
+const PMoveArtillery *Pm_Artillery(int32_t index) {
+  return index >= 0 && index < PM_NUM_ARTILLERY ? &pmArtillery[index] : NULL;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t Pm_ArtilleryIndex(const char *model) {
+
+  if (!model) {
+    return -1;
+  }
+
+  for (int32_t i = 0; i < PM_NUM_ARTILLERY; i++) {
+    if (!Str_CaseCompare(pmArtillery[i].model, model) || !Str_CaseCompare(pmArtillery[i].name, model)) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_ArtilleryCharge(const PMoveArtillery *piece, int32_t charge) {
+
+  if (piece->charges < 2) {
+    return piece->velocity;
+  }
+
+  const float share = (Clampf(charge, 1, piece->charges) - 1.f) / (piece->charges - 1.f);
+  return piece->velocity * Mixf(PM_ARTILLERY_LEAST_CHARGE, 1.f, share);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_ShellRange(float velocity, float drag, float elevation, float height, float *time) {
+
+  const float pitch = Radians(elevation);
+
+  Vec3 origin = MakeVec3(0.f, 0.f, height);
+  Vec3 v = MakeVec3(velocity * cosf(pitch), 0.f, velocity * sinf(pitch));
+
+  bool above = origin.z > 0.f;
+
+  for (float t = 0.f; t < PM_SHELL_LIFE; t += QUETOO_TICK_SECONDS) {
+    const Vec3 prev = origin;
+
+    Pm_ProjectileMove(&origin, &v, drag, QUETOO_TICK_SECONDS);
+
+    if (origin.z > 0.f) {
+      above = true;
+    } else if (above) {
+      const float f = prev.z / (prev.z - origin.z);
+      if (time) {
+        *time = t + f * QUETOO_TICK_SECONDS;
+      }
+      return Mixf(prev.x, origin.x, f);
+    } else if (v.z <= 0.f) {
+      break; // it falls without having risen to its target
+    }
+  }
+
+  return -1.f;
+}
+
+/**
+ * @return The elevation, in degrees, at which a shell reaches farthest toward a target `height` metres
+ * below it, to which a barrel elevates, and that range, in `range`: a coarse search brackets it, and a
+ * golden section finds it.
+ */
+static float Pm_ShellPeak(float velocity, float drag, float limit, float height, float *range) {
+
+  const float step = 2.5f;
+
+  float peak = PM_ARTILLERY_DEPRESSION, farthest = -1.f;
+  for (int32_t i = 0; PM_ARTILLERY_DEPRESSION + i * step < limit + step; i++) {
+    const float elevation = Minf(PM_ARTILLERY_DEPRESSION + i * step, limit);
+    const float r = Pm_ShellRange(velocity, drag, elevation, height, NULL);
+    if (r > farthest) {
+      farthest = r;
+      peak = elevation;
+    }
+  }
+
+  const float ratio = .618034f;
+
+  float a = Maxf(peak - step, PM_ARTILLERY_DEPRESSION), b = Minf(peak + step, limit);
+  float c = b - ratio * (b - a), d = a + ratio * (b - a);
+  float rc = Pm_ShellRange(velocity, drag, c, height, NULL);
+  float rd = Pm_ShellRange(velocity, drag, d, height, NULL);
+
+  for (int32_t i = 0; i < 16; i++) {
+    if (rc > rd) {
+      b = d; d = c; rd = rc;
+      c = b - ratio * (b - a);
+      rc = Pm_ShellRange(velocity, drag, c, height, NULL);
+    } else {
+      a = c; c = d; rc = rd;
+      d = a + ratio * (b - a);
+      rd = Pm_ShellRange(velocity, drag, d, height, NULL);
+    }
+  }
+
+  const float found = .5f * (a + b);
+  const float r = Pm_ShellRange(velocity, drag, found, height, NULL);
+
+  if (r >= farthest) {
+    peak = found;
+    farthest = r;
+  }
+
+  *range = farthest;
+  return peak;
+}
+
+/**
+ * @return The elevation between `low` and `high`, in degrees, at which a shell reaches the distance, by
+ * halving: its range `rising` with the elevation between them, as on the low arc, or falling, as on the
+ * high.
+ */
+static float Pm_ShellElevation(float velocity, float drag, float height, float distance, float low, float high, bool rising) {
+
+  for (int32_t i = 0; i < 24; i++) {
+    const float mid = .5f * (low + high);
+    const float r = Pm_ShellRange(velocity, drag, mid, height, NULL);
+
+    if ((r < distance) == rising) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+
+  return .5f * (low + high);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+PMoveFiringData Pm_FiringData(const PMoveArtillery *piece, float distance, float height) {
+
+  PMoveFiringData data = { 0 };
+
+  for (int32_t charge = 1; charge <= piece->charges; charge++) {
+
+    const float velocity = Pm_ArtilleryCharge(piece, charge);
+
+    float farthest;
+    const float peak = Pm_ShellPeak(velocity, piece->drag, piece->elevation, height, &farthest);
+
+    data = (PMoveFiringData) {
+      .charge = charge,
+      .velocity = velocity,
+      .elevation = peak,
+      .range = farthest,
+      .reaches = farthest >= distance,
+    };
+
+    if (!data.reaches) {
+      continue;
+    }
+
+    if (piece->charges > 1 && peak < piece->elevation &&
+        Pm_ShellRange(velocity, piece->drag, piece->elevation, height, NULL) <= distance) {
+      data.elevation = Pm_ShellElevation(velocity, piece->drag, height, distance, peak, piece->elevation, false);
+    } else if (Pm_ShellRange(velocity, piece->drag, PM_ARTILLERY_DEPRESSION, height, NULL) >= distance) {
+      data.elevation = PM_ARTILLERY_DEPRESSION;
+    } else {
+      data.elevation = Pm_ShellElevation(velocity, piece->drag, height, distance, PM_ARTILLERY_DEPRESSION, peak, true);
+    }
+
+    break;
+  }
+
+  // beyond its reach, it fires its full charge at its greatest range
+  data.range = Pm_ShellRange(data.velocity, piece->drag, data.elevation, height, &data.time);
+
+  return data;
+}

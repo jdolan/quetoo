@@ -24,7 +24,9 @@
 /**
  * @file
  * @brief Gun tests of the aces aircraft: the pilot's guns converge on the nose's line and lead a
- * target; a gunner's arcs exclude his own aircraft, his lead hits, and he picks his target.
+ * target; a gunner's arcs exclude his own aircraft, his lead hits, and he picks his target. And the
+ * artillery's: each piece reaches its real greatest range, and its firing data lands its shell on its
+ * target, by a gun's low arc and a howitzer's plunging one.
  */
 
 /**
@@ -343,6 +345,107 @@ START_TEST(check_Aces_MountChoose) {
 } END_TEST
 
 /**
+ * @brief The greatest range of each artillery piece, at its full charge and its greatest elevation, is
+ * the real piece's, as its drag was found to make it: the 18-pounder's 5,966 m at 16 degrees, the
+ * 4.5-inch howitzer's 6,200 m and the 6-inch's 8,700 m, each within 45 degrees.
+ */
+START_TEST(check_Aces_ArtilleryRange) {
+
+  const float ranges[PM_NUM_ARTILLERY] = {
+    [PM_ARTILLERY_LIGHT_GUN] = 5966.f,
+    [PM_ARTILLERY_FIELD_HOWITZER] = 6200.f,
+    [PM_ARTILLERY_HEAVY_HOWITZER] = 8700.f,
+  };
+
+  for (int32_t i = 0; i < PM_NUM_ARTILLERY; i++) {
+    const PMoveArtillery *piece = Pm_Artillery(i);
+    ck_assert_ptr_nonnull(piece);
+    ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), i);
+    ck_assert_int_eq(Pm_ArtilleryIndex(piece->name), i);
+
+    // beyond its reach, it fires its full charge at its greatest range toward it
+    const PMoveFiringData data = Pm_FiringData(piece, 20000.f, 0.f);
+    ck_assert(!data.reaches);
+    ck_assert_int_eq(data.charge, piece->charges);
+    ck_assert_float_eq_tol(data.velocity, piece->velocity, .01f);
+    ck_assert_float_le(data.elevation, piece->elevation);
+    ck_assert_float_eq_tol(data.range, ranges[i], .01f * ranges[i]);
+
+    Test_Report("artillery: %s reaches %.0f m at %.1f degrees, %.0f m/s, in %.1f s\n",
+                piece->name, data.range, data.elevation, data.velocity, data.time);
+  }
+
+  ck_assert_int_eq(Pm_ArtilleryIndex("models/mapobjects/balloon/balloon.obj"), -1);
+  ck_assert_int_eq(Pm_ArtilleryIndex(NULL), -1);
+} END_TEST
+
+/**
+ * @brief Each piece's firing data lands its shell on its target, within a metre, whether the target is
+ * below the gun or above it: a gun by its low arc, at its full charge; a howitzer by its least charge that
+ * reaches, which it fires steeply, so that its shell plunges. Fired a little faster, or a little higher,
+ * a round falls long, by tens of metres at the longer ranges: its dispersal.
+ */
+START_TEST(check_Aces_ArtilleryFiringData) {
+
+  const float distances[] = { 1500.f, 3000.f, 4500.f };
+  const float heights[] = { 0.f, 60.f, -40.f };
+
+  for (int32_t i = 0; i < PM_NUM_ARTILLERY; i++) {
+    const PMoveArtillery *piece = Pm_Artillery(i);
+
+    for (size_t j = 0; j < lengthof(distances); j++) {
+      for (size_t k = 0; k < lengthof(heights); k++) {
+        const float distance = distances[j], height = heights[k];
+
+        const PMoveFiringData data = Pm_FiringData(piece, distance, height);
+        ck_assert_msg(data.reaches, "%s reaches %.0f m, %.0f m below it", piece->name, distance, height);
+        ck_assert_float_eq_tol(data.range, distance, 1.f);
+        ck_assert_float_le(data.elevation, piece->elevation);
+        ck_assert_float_ge(data.elevation, PM_ARTILLERY_DEPRESSION);
+        ck_assert_float_gt(data.time, 0.f);
+
+        // flown again from the data, it lands where it was aimed
+        float time;
+        ck_assert_float_eq_tol(Pm_ShellRange(data.velocity, piece->drag, data.elevation, height, &time), distance, 1.f);
+        ck_assert_float_eq_tol(time, data.time, .05f);
+
+        const PMoveFiringData gun = Pm_FiringData(Pm_Artillery(PM_ARTILLERY_LIGHT_GUN), distance, height);
+
+        if (piece->charges == 1) {
+          // a gun's low arc, at its full charge: lower than what reaches farthest, and flatter
+          ck_assert_int_eq(data.charge, 1);
+          ck_assert_float_lt(data.elevation, 15.f);
+        } else {
+          // a howitzer's least charge that reaches: a lesser one falls short
+          if (data.charge > 1) {
+            ck_assert(!Pm_FiringData(&(PMoveArtillery) {
+              .velocity = Pm_ArtilleryCharge(piece, data.charge - 1),
+              .drag = piece->drag,
+              .elevation = piece->elevation,
+              .charges = 1,
+            }, distance, height).reaches);
+          }
+
+          // and it is fired more steeply than a gun's, and plunges, beyond the least charge's reach
+          ck_assert_float_gt(data.elevation, gun.elevation);
+          if (data.charge > 1) {
+            ck_assert_float_gt(data.elevation, 20.f);
+          }
+        }
+
+        if (height == 0.f) {
+          const float longer = Pm_ShellRange(data.velocity * 1.003f, piece->drag, data.elevation, height, NULL) - distance;
+          const float higher = fabsf(Pm_ShellRange(data.velocity, piece->drag, data.elevation + .05f, height, NULL) - distance);
+          Test_Report("artillery: %s at %4.0f m: charge %d, %3.0f m/s, %4.1f degrees, %4.1f s; "
+                      "0.3%% faster falls %3.0f m long, 0.05 degrees higher %3.0f m off\n",
+                      piece->name, distance, data.charge, data.velocity, data.elevation, data.time, longer, higher);
+        }
+      }
+    }
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddGunTests(TCase *tcase) {
@@ -352,4 +455,6 @@ void Test_AddGunTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_MountArcs);
   tcase_add_test(tcase, check_Aces_GunnerLead);
   tcase_add_test(tcase, check_Aces_MountChoose);
+  tcase_add_test(tcase, check_Aces_ArtilleryRange);
+  tcase_add_test(tcase, check_Aces_ArtilleryFiringData);
 }
