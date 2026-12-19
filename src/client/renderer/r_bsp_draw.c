@@ -28,6 +28,7 @@ enum {
   BSP_SAMPLER_WARP = R_SAMPLER_MATERIAL_TOTAL,
   BSP_SAMPLER_SUBVIEW,
   BSP_SAMPLER_DIRECTIONAL_SHADOWS,
+  BSP_SAMPLER_CLOUD_SHADOWS,
   BSP_NUM_SAMPLERS,
 };
 
@@ -632,6 +633,11 @@ void R_DrawOpaqueBspEntities(const RenderView *view, RenderPass *pass) {
     .sampler = renderShadowAtlas.sampler->sampler,
   }, 1);
 
+  $(pass, bindFragmentSamplers, BSP_SAMPLER_CLOUD_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
+    .texture = R_CloudShadowTexture(),
+    .sampler = renderShadowAtlas.cloudSampler->sampler,
+  }, 1);
+
   SDL_GPUBuffer *storage[] = {
     renderLights.bspBuffer->buffer,
     renderLights.dynamicBuffer->buffer,
@@ -839,6 +845,11 @@ void R_DrawBlendBspEntities(const RenderView *view, RenderPass *pass) {
   $(pass, bindFragmentSamplers, BSP_SAMPLER_DIRECTIONAL_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
     .texture = renderShadowAtlas.directional->texture,
     .sampler = renderShadowAtlas.sampler->sampler,
+  }, 1);
+
+  $(pass, bindFragmentSamplers, BSP_SAMPLER_CLOUD_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
+    .texture = R_CloudShadowTexture(),
+    .sampler = renderShadowAtlas.cloudSampler->sampler,
   }, 1);
 
   SDL_GPUBuffer *storage[] = {

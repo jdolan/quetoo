@@ -29,6 +29,7 @@ struct DirectionalLight
     float4 texels[2];
     int cascades;
     int layer;
+    float clouds;
     float4x4 shadows[8];
 };
 
@@ -71,6 +72,8 @@ struct uniformsBlock
     float fogOpacity;
     float4 moonDirection;
     float4 moonColor;
+    float4 cloudShadowMap;
+    float4 cloudShadowProjection;
 };
 
 struct main0_out

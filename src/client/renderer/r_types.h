@@ -78,6 +78,59 @@ typedef struct {
 } RenderSkyBlend;
 
 /**
+ * @brief The shadows of a layer of cloud, which a client game draws into a map over the plane of the
+ * clouds' bases, along the light of the view's directional lights that cast shadows, the sun's or the
+ * moon's: each texel the share of that light that passes the clouds along the line through it toward
+ * the light. The world finds its texel by carrying itself along the same line to the plane, and is
+ * lit by as much of the light as passes, all of it above the clouds' tops. The clouds drift, and the
+ * map with them: the client game draws it anew from time to time, and between, says how far they
+ * have drifted since. Where there are no texels, as unless a client game draws them, there are no
+ * clouds, and their shadows cost the world nothing.
+ */
+typedef struct {
+  /**
+   * @brief The map: `size` × `size` texels, from 0, no light, to 255, all of it, row by row from the
+   * south, `mins.y`, each from the west, `mins.x`; or `NULL` for none. The client game holds them,
+   * and leaves them be through the frame that it gives them to the view in.
+   */
+  const uint8_t *texels;
+  int32_t size;
+
+  /**
+   * @brief A number that the client game changes each time that it draws the texels anew, so that
+   * the renderer takes them only then.
+   */
+  uint32_t revision;
+
+  /**
+   * @brief The extents of the map on the plane, in world units, as it was drawn.
+   */
+  Vec2 mins, maxs;
+
+  /**
+   * @brief The heights of the plane of the clouds' bases, which the map lies in, and of their tops,
+   * between which a point within them is shadowed as much less as it is the higher.
+   */
+  float base, top;
+
+  /**
+   * @brief The direction toward the light that the map was drawn along, a unit vector above the
+   * horizon.
+   */
+  Vec3 direction;
+
+  /**
+   * @brief How far the clouds have drifted since the map was drawn, across the plane.
+   */
+  Vec2 offset;
+
+  /**
+   * @brief How much of their shadows the clouds cast, from 0, none, to 1, all.
+   */
+  float strength;
+} RenderCloudShadows;
+
+/**
  * @brief Media types.
  */
 typedef enum {
@@ -2628,6 +2681,11 @@ typedef struct RenderView {
    * cubemap is seen as it is.
    */
   RenderSkyBlend skyBlend;
+
+  /**
+   * @brief The shadows of the clouds, which the client game gives the view each frame, or none.
+   */
+  RenderCloudShadows cloudShadows;
 
   /**
    * @brief The entities to render for the current frame.

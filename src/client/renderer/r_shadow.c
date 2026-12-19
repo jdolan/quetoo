@@ -192,6 +192,16 @@ static struct {
    * @brief The cube face currently being rendered.
    */
   int32_t face;
+
+  /**
+   * @brief The transfer buffer that the map of the clouds' shadows is uploaded through, and the
+   * texels, the revision and the size of the map that it last uploaded, which the client game draws
+   * anew only from time to time.
+   */
+  TransferBuffer *cloudTransfer;
+  const uint8_t *cloudTexels;
+  uint32_t cloudRevision;
+  int32_t cloudSize;
 } module;
 
 /**
@@ -676,6 +686,104 @@ static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *
 }
 
 /**
+ * @return How much of their shadows the clouds cast in the view's directional lights that cast
+ * shadows, from 0 to 1: none where the client game gives the view no map of them, or `r_cloudShadows`
+ * is 0, and none in a view of no world, as the player model's.
+ */
+float R_CloudShadowStrength(const RenderView *view) {
+
+  const RenderCloudShadows *clouds = &view->cloudShadows;
+
+  if (!clouds->texels || clouds->size < 2 || !renderModels.world || view->type == VIEW_PLAYER_MODEL) {
+    return 0.f;
+  }
+
+  if (clouds->direction.z <= 0.f || clouds->top <= clouds->base) {
+    return 0.f;
+  }
+
+  if (clouds->maxs.x <= clouds->mins.x || clouds->maxs.y <= clouds->mins.y) {
+    return 0.f;
+  }
+
+  return Clampf01(clouds->strength) * Clampf01(r_cloudShadows->value);
+}
+
+/**
+ * @return The map of the clouds' shadows to bind, or a single white texel, all of the light, until
+ * the client game first draws one. Nothing samples it unless the view's clouds cast shadows.
+ */
+SDL_GPUTexture *R_CloudShadowTexture(void) {
+  return (renderShadowAtlas.clouds ?: renderContext.nullTexture)->texture;
+}
+
+/**
+ * @brief Uploads the map of the clouds' shadows that the client game has given the view, if it has
+ * drawn it anew since it was last uploaded: from time to time, not each frame, as the clouds drift
+ * and the light turns. It is uploaded before the view's scene is drawn, with its depth, so that it
+ * and its subviews read the map that their uniforms describe.
+ */
+void R_UpdateCloudShadows(const RenderView *view, CommandBuffer *commands) {
+
+  if (R_CloudShadowStrength(view) <= 0.f) {
+    return;
+  }
+
+  const RenderCloudShadows *clouds = &view->cloudShadows;
+
+  if (clouds->texels == module.cloudTexels && clouds->revision == module.cloudRevision && clouds->size == module.cloudSize) {
+    return;
+  }
+
+  const Uint32 size = (Uint32) clouds->size;
+
+  if (clouds->size != module.cloudSize || !renderShadowAtlas.clouds) {
+
+    release(renderShadowAtlas.clouds);
+    release(module.cloudTransfer);
+
+    renderShadowAtlas.clouds = $(renderContext.device, createTexture, &(SDL_GPUTextureCreateInfo) {
+      .type = SDL_GPU_TEXTURETYPE_2D,
+      .format = SDL_GPU_TEXTUREFORMAT_R8_UNORM,
+      .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
+      .width = size,
+      .height = size,
+      .layer_count_or_depth = 1,
+      .num_levels = 1,
+      .sample_count = SDL_GPU_SAMPLECOUNT_1,
+    }, NULL);
+
+    $(renderShadowAtlas.clouds, setName, "cloud shadows");
+
+    module.cloudTransfer = $(renderContext.device, createTransferBuffer, &(SDL_GPUTransferBufferCreateInfo) {
+      .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+      .size = size * size,
+    });
+  }
+
+  $(module.cloudTransfer, write, clouds->texels, size * size, true);
+
+  CopyPass *pass = $(commands, beginCopyPass);
+
+  $(pass, uploadTexture, &(SDL_GPUTextureTransferInfo) {
+    .transfer_buffer = module.cloudTransfer->buffer,
+    .pixels_per_row = size,
+    .rows_per_layer = size,
+  }, &(SDL_GPUTextureRegion) {
+    .texture = renderShadowAtlas.clouds->texture,
+    .w = size,
+    .h = size,
+    .d = 1,
+  }, true);
+
+  pass = release(pass);
+
+  module.cloudTexels = clouds->texels;
+  module.cloudRevision = clouds->revision;
+  module.cloudSize = clouds->size;
+}
+
+/**
  * @brief Writes the view's directional lights, and the transforms to their shadow maps, to the
  * uniforms. The lights are added while the scene is populated, after the uniforms are first
  * built, so this runs with the rest of the lights.
@@ -698,10 +806,14 @@ void R_UpdateDirectionalLights(const RenderView *view) {
 
     memset(out->texels, 0, sizeof(out->texels));
     out->cascades = out->layer = 0;
+    out->clouds = 0.f;
 
     if ((l->flags & R_LIGHT_NO_SHADOW) || !renderModels.world) {
       continue;
     }
+
+    // the clouds shadow the light that the world's shadows are cast in, and not a soft one
+    out->clouds = R_CloudShadowStrength(view);
 
     if (view->type != VIEW_SUBVIEW) {
       R_FitDirectionalCascades(view, l, i);
@@ -1105,6 +1217,10 @@ void R_DrawShadows(const RenderView *view) {
 void R_ClearShadows(void) {
 
   memset(module.hashes, 0, sizeof(module.hashes));
+
+  // and the map of the clouds' shadows, which a client game that loads anew may give again
+  module.cloudTexels = NULL;
+  module.cloudRevision = 0;
 }
 
 /**
@@ -1189,6 +1305,8 @@ void R_InitShadows(void) {
   }
 
   renderShadowAtlas.sampler = $(renderContext.device, createSamplerShadowCompare);
+
+  renderShadowAtlas.cloudSampler = $(renderContext.device, createSamplerLinearClamp);
 
   Shader *vertexShader = $(renderContext.device, loadShader, "shaders/shadow_vs", &(SDL_GPUShaderCreateInfo) {
     .stage = SDL_GPU_SHADERSTAGE_VERTEX,
@@ -1479,6 +1597,13 @@ void R_ShutdownShadows(void) {
   module.directionalLayers = 0;
   module.directionalFallback = release(module.directionalFallback);
   renderShadowAtlas.sampler = release(renderShadowAtlas.sampler);
+
+  renderShadowAtlas.clouds = release(renderShadowAtlas.clouds);
+  renderShadowAtlas.cloudSampler = release(renderShadowAtlas.cloudSampler);
+  module.cloudTransfer = release(module.cloudTransfer);
+  module.cloudTexels = NULL;
+  module.cloudRevision = 0;
+  module.cloudSize = 0;
 
   for (int32_t face = 0; face < 6; face++) {
     renderShadowAtlas.textures[face] = release(renderShadowAtlas.textures[face]);

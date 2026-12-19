@@ -31,6 +31,7 @@ extern Cvar *r_bloom;
 extern Cvar *r_bloomIterations;
 extern Cvar *r_bloomThreshold;
 extern Cvar *r_caustics;
+extern Cvar *r_cloudShadows;
 extern Cvar *r_fog;
 extern Cvar *r_fogNear;
 extern Cvar *r_fogFar;
@@ -182,7 +183,13 @@ typedef struct {
    */
   int32_t cascades;
   int32_t layer;
-  int32_t padding[2];
+
+  /**
+   * @brief How much of their shadows the clouds cast in its light, from 0, none, to 1, all, in the
+   * padding that aligns its shadows' transforms.
+   */
+  float clouds;
+  int32_t padding;
 
   /**
    * @brief The transforms from world space to each cascade's shadow map.
@@ -191,7 +198,7 @@ typedef struct {
 } RenderDirectionalLightUniform;
 
 _Static_assert(MAX_DIRECTIONAL_SHADOW_CASCADES % 4 == 0, "texels holds four cascades a vector");
-_Static_assert(offsetof(RenderDirectionalLightUniform, shadows) == 80,
+_Static_assert(offsetof(RenderDirectionalLightUniform, clouds) == 72 && offsetof(RenderDirectionalLightUniform, shadows) == 80,
                "RenderDirectionalLightUniform must match DirectionalLight in uniforms.glsl");
 
 /**
@@ -392,6 +399,19 @@ typedef struct {
      * @brief The color of the moon's lit disc (xyz), zero for none, and the brightness of its halo (w).
      */
     Vec4 moonColor;
+
+    /**
+     * @brief The map of the clouds' shadows: where its texels begin on the plane of the clouds'
+     * bases, as they have drifted since it was drawn (xy), and the reciprocal of its extents (zw).
+     */
+    Vec4 cloudShadowMap;
+
+    /**
+     * @brief How far across the plane of the clouds' bases a point is carried toward the light for
+     * each unit that it rises to it (xy), the height of the plane (z), and the reciprocal of the
+     * clouds' depth, from their bases to their tops (w).
+     */
+    Vec4 cloudShadowProjection;
   } block;
 
 } RenderUniforms;

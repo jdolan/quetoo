@@ -217,6 +217,9 @@ static bool R_AddSubview(RenderView *view, RenderSubview *subview, const Vec3 or
   pooled->moonColor = view->moonColor;
   pooled->moonHalo = view->moonHalo;
 
+  // and the clouds cast their shadows on the world that it sees, as on the world about it
+  pooled->cloudShadows = view->cloudShadows;
+
   pooled->origin = Mat4_Transform(matrix, origin);
   pooled->forward = Mat4_RotateVector(matrix, view->forward);
   pooled->right = Mat4_RotateVector(matrix, view->right);

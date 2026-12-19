@@ -254,7 +254,7 @@ START_TEST(check_R_QualityBudgets) {
     ck_assert_int_eq((int32_t) (scales[i] * 16), 4 << (R_QualityLevel(&quality) - 1));
   }
 
-  ck_assert_int_eq(1776, sizeof(renderUniforms.block));
+  ck_assert_int_eq(1808, sizeof(renderUniforms.block));
   ck_assert_int_eq(432, offsetof(struct RenderUniformBlock, shadowSamples));
   ck_assert_int_eq(436, offsetof(struct RenderUniformBlock, parallaxShadow));
   ck_assert_int_eq(440, offsetof(struct RenderUniformBlock, parallaxSamples));
@@ -265,6 +265,7 @@ START_TEST(check_R_QualityBudgets) {
   ck_assert_int_eq(480, offsetof(struct RenderUniformBlock, directionalLights));
   ck_assert_int_eq(64, offsetof(RenderDirectionalLightUniform, cascades));
   ck_assert_int_eq(68, offsetof(RenderDirectionalLightUniform, layer));
+  ck_assert_int_eq(72, offsetof(RenderDirectionalLightUniform, clouds));
   ck_assert_int_eq(80, offsetof(RenderDirectionalLightUniform, shadows));
   ck_assert_int_eq(592, sizeof(RenderDirectionalLightUniform));
   ck_assert_int_eq(1664, offsetof(struct RenderUniformBlock, skyTint));
@@ -274,6 +275,8 @@ START_TEST(check_R_QualityBudgets) {
   ck_assert_int_eq(1728, offsetof(struct RenderUniformBlock, fogOpacity));
   ck_assert_int_eq(1744, offsetof(struct RenderUniformBlock, moonDirection));
   ck_assert_int_eq(1760, offsetof(struct RenderUniformBlock, moonColor));
+  ck_assert_int_eq(1776, offsetof(struct RenderUniformBlock, cloudShadowMap));
+  ck_assert_int_eq(1792, offsetof(struct RenderUniformBlock, cloudShadowProjection));
 } END_TEST
 
 /**
@@ -285,7 +288,7 @@ static Cvar **uniformVariables[] = {
   &r_lightingDistance, &r_drawWireframe, &r_parallaxShadow, &r_shadowQuality,
   &r_parallaxQuality, &r_parallaxShadowQuality, &r_parallax, &r_alphaTest,
   &r_roughness, &r_hardness, &r_specularity, &r_fog, &r_fogNear, &r_fogFar,
-  &r_horizonDistance,
+  &r_horizonDistance, &r_cloudShadows,
 };
 static TestCvarStub uniformStubs[lengthof(uniformVariables)];
 
@@ -437,6 +440,86 @@ START_TEST(check_R_SkyUniforms) {
   Test_RestoreUniforms();
 } END_TEST
 
+START_TEST(check_R_CloudShadowUniforms) {
+  static RenderView view;
+  Test_StubUniforms(&view);
+
+  static RenderBspModel bsp;
+  static RenderModel world = { .bsp = &bsp };
+
+  // which a view of the world reads, and the player model's does not
+  TestCvarStub voxels;
+  Test_StubCvar(&voxels, &r_drawBspVoxels, 0.f);
+
+  // a view that the client game gives no clouds samples none, and shadows no light by them
+  view.type = VIEW_MAIN;
+  renderModels.world = &world;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(0.f, R_CloudShadowStrength(&view));
+  ck_assert_float_eq(0.f, renderUniforms.block.cloudShadowMap.z);
+  ck_assert_float_eq(0.f, renderUniforms.block.cloudShadowProjection.w);
+
+  // one that it gives clouds to finds their map where they have drifted since it was drawn, and
+  // carries each point along the line toward the light that it was drawn along to their bases
+  static uint8_t texels[4 * 4];
+  view.cloudShadows = (RenderCloudShadows) {
+    .texels = texels,
+    .size = 4,
+    .revision = 1,
+    .mins = MakeVec2(-1000.f, -2000.f),
+    .maxs = MakeVec2(3000.f, 2000.f),
+    .base = 1500.f,
+    .top = 2400.f,
+    .direction = MakeVec3(-3.f, 0.f, 4.f),
+    .offset = MakeVec2(100.f, -50.f),
+    .strength = .75f,
+  };
+
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(.75f, R_CloudShadowStrength(&view));
+  ck_assert_float_eq(-900.f, renderUniforms.block.cloudShadowMap.x);
+  ck_assert_float_eq(-2050.f, renderUniforms.block.cloudShadowMap.y);
+  ck_assert_float_eq(1.f / 4000.f, renderUniforms.block.cloudShadowMap.z);
+  ck_assert_float_eq(1.f / 4000.f, renderUniforms.block.cloudShadowMap.w);
+  ck_assert_float_eq_tol(-.75f, renderUniforms.block.cloudShadowProjection.x, 1e-6f);
+  ck_assert_float_eq(0.f, renderUniforms.block.cloudShadowProjection.y);
+  ck_assert_float_eq(1500.f, renderUniforms.block.cloudShadowProjection.z);
+  ck_assert_float_eq_tol(1.f / 900.f, renderUniforms.block.cloudShadowProjection.w, 1e-9f);
+
+  // as light.glsl reads it: a point on the ground beneath a texel's centre, as it has drifted, along
+  // the light, finds that texel's centre
+  const Vec4 map = renderUniforms.block.cloudShadowMap, projection = renderUniforms.block.cloudShadowProjection;
+  const Vec3 point = MakeVec3(-1000.f + 100.f + 2.5f * 1000.f + .75f * 1500.f, -2000.f - 50.f + 1.5f * 1000.f, 0.f);
+  const float u = (point.x + projection.x * (projection.z - point.z) - map.x) * map.z;
+  const float v = (point.y + projection.y * (projection.z - point.z) - map.y) * map.w;
+  ck_assert_float_eq_tol(2.5f / 4.f, u, 1e-5f);
+  ck_assert_float_eq_tol(1.5f / 4.f, v, 1e-5f);
+
+  // r_cloudShadows scales their shadows, and at 0, there are none
+  r_cloudShadows->value = .5f;
+  ck_assert_float_eq(.375f, R_CloudShadowStrength(&view));
+  r_cloudShadows->value = 0.f;
+  R_UpdateUniforms(&view);
+  ck_assert_float_eq(0.f, R_CloudShadowStrength(&view));
+  ck_assert_float_eq(0.f, renderUniforms.block.cloudShadowMap.z);
+  r_cloudShadows->value = 1.f;
+
+  // nor are there in a view of no world, as the player model's, nor where the light is below the
+  // horizon, nor without texels
+  view.type = VIEW_PLAYER_MODEL;
+  ck_assert_float_eq(0.f, R_CloudShadowStrength(&view));
+  view.type = VIEW_MAIN;
+  view.cloudShadows.direction = MakeVec3(1.f, 0.f, -.1f);
+  ck_assert_float_eq(0.f, R_CloudShadowStrength(&view));
+  view.cloudShadows.direction = MakeVec3(-3.f, 0.f, 4.f);
+  view.cloudShadows.texels = NULL;
+  ck_assert_float_eq(0.f, R_CloudShadowStrength(&view));
+
+  renderModels.world = NULL;
+  Test_RestoreCvar(&voxels);
+  Test_RestoreUniforms();
+} END_TEST
+
 START_TEST(check_R_SubviewResolutions) {
   SDL_DisplayMode display = { .pixel_density = 1.f };
   Cvar scale = { .value = 1.f };
@@ -495,6 +578,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_R_QualityUniforms);
   tcase_add_test(tcase, check_R_HorizonUniforms);
   tcase_add_test(tcase, check_R_SkyUniforms);
+  tcase_add_test(tcase, check_R_CloudShadowUniforms);
   tcase_add_test(tcase, check_R_SubviewResolutions);
 
   Suite *suite = suite_create("check_r_media");

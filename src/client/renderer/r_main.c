@@ -50,6 +50,7 @@ Cvar *r_bloom;
 Cvar *r_bloomIterations;
 Cvar *r_bloomThreshold;
 Cvar *r_caustics;
+Cvar *r_cloudShadows;
 Cvar *r_fog;
 Cvar *r_fogNear;
 Cvar *r_fogFar;
@@ -294,6 +295,20 @@ void R_UpdateUniforms(const RenderView *view) {
     const Vec3 moon = Vec3_Equal(view->moonDirection, Vec3_Zero()) ? Vec3_Up() : Vec3_Normalize(view->moonDirection);
     out->moonDirection = Vec3_ToVec4(moon, cosf(Radians(R_MOON_RADIUS)));
     out->moonColor = Vec3_ToVec4(Vec3_Maxf(view->moonColor, Vec3_Zero()), Maxf(view->moonHalo, 0.f));
+
+    // the clouds' shadows, if the client game draws any: where the map lies on the plane of their
+    // bases, as they have drifted since it was drawn, and the line along which it was drawn
+    if (R_CloudShadowStrength(view) > 0.f) {
+      const RenderCloudShadows *clouds = &view->cloudShadows;
+      const Vec3 dir = Vec3_Normalize(clouds->direction);
+
+      out->cloudShadowMap = MakeVec4(clouds->mins.x + clouds->offset.x,
+                                     clouds->mins.y + clouds->offset.y,
+                                     1.f / (clouds->maxs.x - clouds->mins.x),
+                                     1.f / (clouds->maxs.y - clouds->mins.y));
+
+      out->cloudShadowProjection = MakeVec4(dir.x / dir.z, dir.y / dir.z, clouds->base, 1.f / (clouds->top - clouds->base));
+    }
     out->modulate = r_modulate->value;
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;
@@ -455,6 +470,7 @@ void R_InitView(RenderView *view) {
   view->numSpriteInstances = 0;
   view->numDecals = 0;
   view->nearDistance = 0.f;
+  view->cloudShadows = (RenderCloudShadows) { 0 };
 
   memset(&view->diagnostics, 0, sizeof(view->diagnostics));
 }
@@ -494,6 +510,9 @@ void R_DrawViewDepth(RenderView *view) {
 
   // a sky family's layers, blended for the time of day, before anything samples the sky
   R_BlendSky(view, commands);
+
+  // and the clouds' shadows, if they were drawn anew, before anything is lit
+  R_UpdateCloudShadows(view, commands);
 
   R_PushDebugGroup(commands, "Depth pass");
   R_DrawDepthPass(view, commands);
@@ -664,6 +683,7 @@ static void R_InitLocal(void) {
   r_bloomIterations = Cvar_Add("r_bloomIterations", "8", CVAR_ARCHIVE, "Controls the number of bloom blur iterations. Higher values produce softer, wider bloom.");
   r_bloomThreshold = Cvar_Add("r_bloomThreshold", "1.0", CVAR_ARCHIVE, "Controls the luminance threshold above which bloom is applied.");
   r_caustics = Cvar_Add("r_caustics", "1", CVAR_ARCHIVE, "Controls the intensity of liquid caustic effects.");
+  r_cloudShadows = Cvar_Add("r_cloudShadows", "1", CVAR_ARCHIVE, "Scales the shadows that clouds cast in the sun's and the moon's light, where a game has clouds: 1 for all of them, 0 for none, which spares drawing them.");
   r_fog = Cvar_Add("r_fog", "1", CVAR_ARCHIVE, "Scales the density of the map's fog, from 0 for none to 1 for as the map sets it.");
   r_fogNear = Cvar_Add("r_fogNear", "-1", 0, "Overrides the distance at which the map's fog begins, unless negative.");
   r_fogFar = Cvar_Add("r_fogFar", "-1", 0, "Overrides the distance at which the map's fog hides everything, unless negative.");

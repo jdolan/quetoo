@@ -18,11 +18,12 @@
 #include "r_local.h"
 
 /**
- * @brief Mesh has one sampler beyond the shared family (r_material.h): the directional lights'
- * shadow maps.
+ * @brief Mesh has two samplers beyond the shared family (r_material.h): the directional lights'
+ * shadow maps, and the map of the clouds' shadows.
  */
 #define MESH_SAMPLER_DIRECTIONAL_SHADOWS R_SAMPLER_MATERIAL_TOTAL
-#define MESH_NUM_SAMPLERS (MESH_SAMPLER_DIRECTIONAL_SHADOWS + 1)
+#define MESH_SAMPLER_CLOUD_SHADOWS (MESH_SAMPLER_DIRECTIONAL_SHADOWS + 1)
+#define MESH_NUM_SAMPLERS (MESH_SAMPLER_CLOUD_SHADOWS + 1)
 
 /**
  * @brief mesh_vs only samples the voxel caustics/occlusion and sky textures
@@ -767,6 +768,11 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   $(pass, bindFragmentSamplers, MESH_SAMPLER_DIRECTIONAL_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
     .texture = renderShadowAtlas.directional->texture,
     .sampler = renderShadowAtlas.sampler->sampler,
+  }, 1);
+
+  $(pass, bindFragmentSamplers, MESH_SAMPLER_CLOUD_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
+    .texture = R_CloudShadowTexture(),
+    .sampler = renderShadowAtlas.cloudSampler->sampler,
   }, 1);
 
   SDL_GPUBuffer *storage[] = {

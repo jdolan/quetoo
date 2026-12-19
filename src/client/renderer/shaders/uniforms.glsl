@@ -118,6 +118,11 @@ struct DirectionalLight {
   int layer;
 
   /**
+   * @brief How much of their shadows the clouds cast in its light, from 0, none, to 1, all.
+   */
+  float clouds;
+
+  /**
    * @brief The transforms from world space to each cascade's shadow map.
    */
   mat4 shadows[MAX_DIRECTIONAL_SHADOW_CASCADES];
@@ -314,6 +319,19 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
    * @brief The color of the moon's lit disc (xyz), zero for none, and the brightness of its halo (w).
    */
   vec4 moonColor;
+
+  /**
+   * @brief The map of the clouds' shadows: where its texels begin on the plane of the clouds'
+   * bases, as they have drifted since it was drawn (xy), and the reciprocal of its extents (zw).
+   */
+  vec4 cloudShadowMap;
+
+  /**
+   * @brief How far across the plane of the clouds' bases a point is carried toward the light for
+   * each unit that it rises to it (xy), the height of the plane (z), and the reciprocal of the
+   * clouds' depth, from their bases to their tops (w).
+   */
+  vec4 cloudShadowProjection;
 };
 
 /**

@@ -37,7 +37,8 @@
 #include "uniforms.glsl"
 
 #define BINDING_SAMPLER_DIRECTIONAL_SHADOWS 12
-#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS 13
+#define BINDING_SAMPLER_CLOUD_SHADOWS       13
+#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS 14
 #define BINDING_UNIFORMS_MATERIAL           2
 
 #include "common.glsl"
@@ -61,6 +62,11 @@ layout (location = 12) flat in float inDissolve;
  * @brief The directional lights' shadow maps, one layer per light.
  */
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DIRECTIONAL_SHADOWS) uniform sampler2DArrayShadow textureDirectionalShadows;
+
+/**
+ * @brief The map of the clouds' shadows, the fraction of the sun's light that passes them.
+ */
+layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_CLOUD_SHADOWS) uniform sampler2D textureCloudShadows;
 
 #include "light.glsl"
 

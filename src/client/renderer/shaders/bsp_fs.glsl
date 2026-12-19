@@ -32,15 +32,16 @@
 #include "uniforms.glsl"
 
 // material.glsl declares the canonical BINDING_SAMPLER_MATERIAL..STAGE_NEXT
-// family unconditionally; BSP additionally has its own liquid-warp, subview and
-// directional shadow samplers after them (mesh/sky never set STAGE_WARP, and only
-// BSP faces show a subview). This stage samples all 12 plus those three (15 total),
-// so storage bindings must follow those 15 -- see material.glsl's
-// BINDING_STORAGE_NUM_ACTIVE_SAMPLERS comment.
+// family unconditionally; BSP additionally has its own liquid-warp, subview,
+// directional shadow and cloud shadow samplers after them (mesh/sky never set
+// STAGE_WARP, and only BSP faces show a subview). This stage samples all 12 plus
+// those four (16 total, SDL_gpu's most for a stage), so storage bindings must
+// follow those 16 -- see material.glsl's BINDING_STORAGE_NUM_ACTIVE_SAMPLERS comment.
 #define BINDING_SAMPLER_WARP                 12
 #define BINDING_SAMPLER_SUBVIEW              13
 #define BINDING_SAMPLER_DIRECTIONAL_SHADOWS  14
-#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS  15
+#define BINDING_SAMPLER_CLOUD_SHADOWS        15
+#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS  16
 #define BINDING_UNIFORMS_MATERIAL            2
 
 #include "common.glsl"
@@ -71,6 +72,11 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform bspLocalsBl
  * @brief The directional lights' shadow maps, one layer per light.
  */
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DIRECTIONAL_SHADOWS) uniform sampler2DArrayShadow textureDirectionalShadows;
+
+/**
+ * @brief The map of the clouds' shadows, the fraction of the sun's light that passes them.
+ */
+layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_CLOUD_SHADOWS) uniform sampler2D textureCloudShadows;
 
 #include "light.glsl"
 
