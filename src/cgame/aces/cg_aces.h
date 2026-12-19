@@ -807,6 +807,17 @@ CGameTeamRelation Cg_ClientRelation(const CGameClientInfo *client);
 bool Cg_ClientColor(const CGameClientInfo *client, const CGameTeamColors *colors, SDL_Color *color);
 
 /**
+ * @brief Draws the blue and red color escapes, which Cg_TintNames names friend and foe with, in the
+ * HUD's own blue and red, while aces is the client game, as the scoreboard and the gunsight draw them.
+ */
+void Cg_InstallNameColors(void);
+
+/**
+ * @brief Gives the blue and red color escapes back the engine's colors, as aces shuts down.
+ */
+void Cg_RestoreNameColors(void);
+
+/**
  * @brief The class name of a view of Labels or Text that names a pilot or a thing that stands so to the
  * player in view: `friendly`, `enemy` or `neutral`.
  */

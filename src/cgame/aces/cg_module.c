@@ -687,6 +687,8 @@ void Cg_Module_Init(void) {
     }
   }
 
+  Cg_InstallNameColors();
+
   cg_stickCentering = cgi.AddCvar("cg_stickCentering", "0.4", CVAR_ARCHIVE, "The time, in seconds, in which the mouse stick eases most of the way back to the middle, or 0 to hold it where it is left.");
   cg_stickRange = cgi.AddCvar("cg_stickRange", "15", CVAR_ARCHIVE, "The mouse movement, in degrees of looking around, that deflects the stick fully.");
 
@@ -820,6 +822,8 @@ void Cg_Module_Init(void) {
  * @brief Releases the respawn menu, and restores the engine's defaults that aces replaced.
  */
 void Cg_Module_Shutdown(void) {
+
+  Cg_RestoreNameColors();
 
   // the main menu is already released, with its Fly button, and let go of the respawn menu as it was
   module.mainMenu = NULL;

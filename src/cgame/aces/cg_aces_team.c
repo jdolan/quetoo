@@ -168,3 +168,46 @@ void Cg_FormatNames_Aces(const char *text, char *out, size_t size) {
 
   Cg_TintNames(text, names, count, out, size);
 }
+
+/**
+ * @brief The engine's colors for the escapes that aces draws friend and foe in, which it gives back as
+ * the client game shuts down.
+ */
+static struct {
+  bool installed;
+  SDL_Color friendly, enemy;
+} nameColors;
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_InstallNameColors(void) {
+
+  // an init that follows another, with no shutdown between, would take aces' own as the engine's
+  if (nameColors.installed) {
+    return;
+  }
+
+  nameColors.friendly = TextEscapeColors[ESC_COLOR_BLUE];
+  nameColors.enemy = TextEscapeColors[ESC_COLOR_RED];
+  nameColors.installed = true;
+
+  // the HUD's x-aces-friendly-color and x-aces-enemy-color, for the escapes are drawn before any
+  // stylesheet is read; the engine's pure blue is hard to read over the ground
+  TextEscapeColors[ESC_COLOR_BLUE] = (SDL_Color) { 0x5b, 0x9d, 0xff, 0xff };
+  TextEscapeColors[ESC_COLOR_RED] = (SDL_Color) { 0xff, 0x5f, 0x52, 0xff };
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_RestoreNameColors(void) {
+
+  if (!nameColors.installed) {
+    return;
+  }
+
+  TextEscapeColors[ESC_COLOR_BLUE] = nameColors.friendly;
+  TextEscapeColors[ESC_COLOR_RED] = nameColors.enemy;
+  nameColors.installed = false;
+}
