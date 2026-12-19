@@ -618,6 +618,7 @@
 		ACE5E0000000000000000071 /* hud.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000070 /* hud.css */; };
 		ACE5E0000000000000000073 /* scoreboard.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000072 /* scoreboard.css */; };
 		ACE5E0000000000000000075 /* chart.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000074 /* chart.css */; };
+		ACE5E0000000000000000081 /* AircraftSettings.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000080 /* AircraftSettings.json */; };
 		ACE5F0000000000000000003 /* cl_headtrack.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F0000000000000000001 /* cl_headtrack.c */; };
 		ACE5F0000000000000000004 /* cl_headtrack.h in Headers */ = {isa = PBXBuildFile; fileRef = ACE5F0000000000000000002 /* cl_headtrack.h */; };
 		ACE5F1000000000000000002 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
@@ -2493,6 +2494,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ACE5E0000000000000000083 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/settings;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5E0000000000000000081 /* AircraftSettings.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C9077C04022B772095186ABC /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -3078,6 +3089,7 @@
 		ACE5E0000000000000000070 /* hud.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = hud.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000072 /* scoreboard.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = scoreboard.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000074 /* chart.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = chart.css; sourceTree = "<group>"; };
+		ACE5E0000000000000000080 /* AircraftSettings.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AircraftSettings.json; sourceTree = "<group>"; };
 		ACE5F0000000000000000001 /* cl_headtrack.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_headtrack.c; sourceTree = "<group>"; };
 		ACE5F0000000000000000002 /* cl_headtrack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_headtrack.h; sourceTree = "<group>"; };
 		ACE5F1000000000000000001 /* bg_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_weather.c; sourceTree = "<group>"; };
@@ -4779,8 +4791,17 @@
 				ACE5E0000000000000000060 /* controls */,
 				ACE5E0000000000000000009 /* hud */,
 				ACE5E0000000000000000017 /* respawn */,
+				ACE5E0000000000000000082 /* settings */,
 			);
 			path = ui;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000082 /* settings */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000080 /* AircraftSettings.json */,
+			);
+			path = settings;
 			sourceTree = "<group>";
 		};
 		ACE5E0000000000000000017 /* respawn */ = {
@@ -7039,6 +7060,7 @@
 				ACE5E0000000000000000005 /* CopyFiles */,
 				ACE5E0000000000000000018 /* CopyFiles */,
 				ACE5E0000000000000000061 /* CopyFiles */,
+				ACE5E0000000000000000083 /* CopyFiles */,
 				ACE500000000000000000068 /* Sources */,
 				ACE5000000000000000000E2 /* Frameworks */,
 				ACE5000000000000000000EA /* Headers */,

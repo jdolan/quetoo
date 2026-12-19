@@ -79,6 +79,13 @@ extern Cvar *cg_aircraft;
  */
 #define CG_DEFAULT_AIRCRAFT "spad-s7/default"
 
+/**
+ * @brief Whether every aircraft but the player's own, and every wreck but theirs, is drawn in its
+ * aircraft's default livery, as `cg_forceSkin` dresses the other players. The other pilots' liveries
+ * are then not loaded, each of which takes much video memory.
+ */
+extern Cvar *cg_forceLiveries;
+
 extern Cvar *cg_markers;
 extern Cvar *cg_chart;
 extern Cvar *cg_chartAlpha;
@@ -107,7 +114,8 @@ int32_t Cg_AircraftIndex(const ClientEntity *ent);
 /**
  * @return The livery the entity wears, by their client info, or for a wreck its corpse's, or `NULL`
  * for the aircraft as modelled. The server publishes the aircraft a pilot flies with its livery, as
- * `<aircraft>/<livery>`; the livery of a bot, whom the server chooses, is no different.
+ * `<aircraft>/<livery>`; the livery of a bot, whom the server chooses, is no different. With
+ * `cg_forceLiveries`, it is `NULL` for all but the player's own aircraft and wreck.
  */
 const CGameModelSkin *Cg_AircraftLivery(const ClientEntity *ent);
 
@@ -168,9 +176,10 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
 
 /**
  * @brief Loads the aircraft that a client's or a corpse's info names, if it names one, and its
- * livery.
+ * livery, unless `cg_forceLiveries` draws it in its default.
+ * @param index The info's configuration string.
  */
-void Cg_LoadAircraftByInfo(const char *info);
+void Cg_LoadAircraftByInfo(int32_t index);
 
 /**
  * @brief Loads the roster: the server's, in its order, once a level's configstrings publish it, so

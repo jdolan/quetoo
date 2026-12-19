@@ -70,6 +70,13 @@ static CGameAircraftMedia aircraftMedia[MAX_AIRCRAFT];
 #define CG_INFO_AIRCRAFT 8
 
 /**
+ * @brief The fields of a client's info that a corpse's has as none: the team, as `TEAM_NONE`, and the
+ * effect hue, as -1. The client game resolves both by client number, never through a corpse.
+ */
+#define CG_INFO_TEAM 0
+#define CG_INFO_HUE 6
+
+/**
  * @brief Copies the aircraft that a client's or a corpse's info names, which the server publishes as
  * `<aircraft>/<livery>`, or nothing, for a spectator.
  */
@@ -220,6 +227,69 @@ static const CGameModelSkin *Cg_InfoLivery(const char *info) {
 }
 
 /**
+ * @return The player's client number, as their frames give it, or -1 before the level's first. A
+ * spectator's is their own, not the pilot's they follow.
+ */
+static int32_t Cg_OwnClient(void) {
+  return cgi.client->frame.valid ? cgi.client->frame.ps.client : -1;
+}
+
+/**
+ * @return True if the corpse's info is the one the player's corpses wear: their client info, but for
+ * the team and the effect hue, which a corpse's has as none. A wreck of theirs from before their info
+ * last changed wears another, and is as anyone's.
+ */
+static bool Cg_IsOwnCorpseInfo(const char *info) {
+
+  const int32_t own = Cg_OwnClient();
+  if (own < 0) {
+    return false;
+  }
+
+  const char *client = cgi.ConfigString(CS_CLIENTS + own);
+
+  for (int32_t i = 0; ; i++) {
+    const size_t a = strcspn(client, "\\");
+    const size_t b = strcspn(info, "\\");
+
+    if (i != CG_INFO_TEAM && i != CG_INFO_HUE && (a != b || strncmp(client, info, a))) {
+      return false;
+    }
+
+    client += a;
+    info += b;
+
+    if (*client == '\0' || *info == '\0') {
+      return *client == *info;
+    }
+
+    client++;
+    info++;
+  }
+}
+
+/**
+ * @return True if the info, a client's or a corpse's by its configuration string, is drawn in the
+ * livery that it names, which is then loaded: every one, but with `cg_forceLiveries`, only the
+ * player's own and their wreck's. The rest are drawn in their aircraft's default, and their liveries
+ * are never loaded. An info that is neither client's nor corpse's, as -1, is another's.
+ */
+static bool Cg_InfoShowsLivery(int32_t index, const char *info) {
+
+  if (!cg_forceLiveries->integer) {
+    return true;
+  }
+
+  if (index >= CS_CORPSES && index < CS_CORPSES + MAX_CORPSES) {
+    return Cg_IsOwnCorpseInfo(info);
+  }
+
+  const int32_t own = Cg_OwnClient();
+
+  return own >= 0 && index == CS_CLIENTS + own;
+}
+
+/**
  * @brief What a client's or a corpse's info names, resolved as the info changes rather than as each
  * entity is drawn: the aircraft, its livery, and the pilot's name without its color escapes.
  */
@@ -234,12 +304,32 @@ static CGameClientAircraft clientAircraft[MAX_CLIENTS];
 static CGameClientAircraft corpseAircraft[MAX_CORPSES];
 
 /**
- * @brief Resolves what the info names.
+ * @brief The player's client number and `cg_forceLiveries`, as what the clients' and the corpses' info
+ * name was last resolved: all of it is resolved again as either changes, so that the cvar takes effect
+ * at once.
  */
-static void Cg_ResolveClientAircraft(CGameClientAircraft *resolved, const CGameClientInfo *ci) {
+static struct {
+  int32_t ownClient;
+  bool forceLiveries;
+} resolvedFor;
+
+/**
+ * @brief Forgets what the clients' and the corpses' info name, which is resolved again as it is next
+ * asked for.
+ */
+static void Cg_UnresolveClientAircraft(void) {
+
+  memset(clientAircraft, 0, sizeof(clientAircraft));
+  memset(corpseAircraft, 0, sizeof(corpseAircraft));
+}
+
+/**
+ * @brief Resolves what the info names, a client's or a corpse's by its configuration string.
+ */
+static void Cg_ResolveClientAircraft(CGameClientAircraft *resolved, const CGameClientInfo *ci, int32_t index) {
 
   resolved->aircraft = Cg_InfoAircraft(ci->info);
-  resolved->livery = Cg_InfoLivery(ci->info);
+  resolved->livery = Cg_InfoShowsLivery(index, ci->info) ? Cg_InfoLivery(ci->info) : NULL;
 
   char *name = MVC_StripColorEscapes(ci->name);
   Str_Copy(resolved->name, name, sizeof(resolved->name));
@@ -250,26 +340,40 @@ static void Cg_ResolveClientAircraft(CGameClientAircraft *resolved, const CGameC
 
 /**
  * @return What the entity's info names, resolved as it is first asked for after the info changes, or
- * the level's media do. An entity that is neither client nor corpse has no slot, and is resolved each
- * time.
+ * the level's media do, or the player's client number or `cg_forceLiveries`. An entity that is
+ * neither client nor corpse has no slot, and is resolved each time.
  */
 static const CGameClientAircraft *Cg_ClientAircraft(const ClientEntity *ent) {
 
   static CGameClientAircraft other;
 
+  const int32_t ownClient = Cg_OwnClient();
+  const bool forceLiveries = cg_forceLiveries->integer;
+
+  if (ownClient != resolvedFor.ownClient || forceLiveries != resolvedFor.forceLiveries) {
+    resolvedFor.ownClient = ownClient;
+    resolvedFor.forceLiveries = forceLiveries;
+
+    Cg_UnresolveClientAircraft();
+  }
+
   const CGameClientInfo *ci = Cg_ClientInfo(ent);
 
   CGameClientAircraft *resolved = &other;
+  int32_t index = -1;
+
   if (ci >= cgameState.clients && ci < cgameState.clients + MAX_CLIENTS) {
     resolved = &clientAircraft[ci - cgameState.clients];
+    index = CS_CLIENTS + (int32_t) (ci - cgameState.clients);
   } else if (ci >= cgameState.corpses && ci < cgameState.corpses + MAX_CORPSES) {
     resolved = &corpseAircraft[ci - cgameState.corpses];
+    index = CS_CORPSES + (int32_t) (ci - cgameState.corpses);
   } else {
     resolved->resolved = false;
   }
 
   if (!resolved->resolved) {
-    Cg_ResolveClientAircraft(resolved, ci);
+    Cg_ResolveClientAircraft(resolved, ci, index);
   }
 
   return resolved;
@@ -282,6 +386,13 @@ void Cg_ClientInfoChanged(int32_t index) {
 
   if (index >= CS_CLIENTS && index < CS_CLIENTS + MAX_CLIENTS) {
     clientAircraft[index - CS_CLIENTS].resolved = false;
+
+    // which wreck is the player's own is by their info
+    if (index == CS_CLIENTS + Cg_OwnClient()) {
+      for (int32_t i = 0; i < MAX_CORPSES; i++) {
+        corpseAircraft[i].resolved = false;
+      }
+    }
   } else if (index >= CS_CORPSES && index < CS_CORPSES + MAX_CORPSES) {
     corpseAircraft[index - CS_CORPSES].resolved = false;
   }
@@ -826,11 +937,16 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
 /**
  * @see cg_aces.h
  */
-void Cg_LoadAircraftByInfo(const char *info) {
+void Cg_LoadAircraftByInfo(int32_t index) {
+
+  const char *info = cgi.ConfigString(index);
 
   if (*info) {
     Cg_LoadAircraft(Cg_InfoAircraft(info));
-    Cg_InfoLivery(info);
+
+    if (Cg_InfoShowsLivery(index, info)) {
+      Cg_InfoLivery(info);
+    }
   }
 }
 
@@ -878,8 +994,7 @@ void Cg_ClearAircraft(void) {
   numLiveries = 0;
 
   // what the clients' info named is resolved anew, against the new roster and liveries
-  memset(clientAircraft, 0, sizeof(clientAircraft));
-  memset(corpseAircraft, 0, sizeof(corpseAircraft));
+  Cg_UnresolveClientAircraft();
 
   // and the respawn menu's pilot, whose media were the last level's
   memset(&previewInfo, 0, sizeof(previewInfo));

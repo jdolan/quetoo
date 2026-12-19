@@ -25,6 +25,7 @@
 #include "HomeViewController.h"
 #include "FlightControlsViewController.h"
 #include "RespawnViewController.h"
+#include "SettingsViewController.h"
 #include "MarkersView.h"
 #include "ChartView.h"
 
@@ -40,6 +41,7 @@
  */
 
 Cvar *cg_aircraft;
+Cvar *cg_forceLiveries;
 Cvar *cg_markers;
 Cvar *cg_chart;
 Cvar *cg_chartAlpha;
@@ -57,6 +59,7 @@ static struct {
   CGameMoveCommandWillRunHook MoveCommandWillRun;
   CGameSceneDidPopulateHook SceneDidPopulate;
   CGameMainMenuDidLoadHook MainMenuDidLoad;
+  CGameSettingsDidLoadHook SettingsDidLoad;
   CGameStateDidClearHook StateDidClear;
   CGameGrassDensityHook GrassDensity;
 } previous;
@@ -478,7 +481,7 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
 
   if ((index >= CS_CLIENTS && index < CS_CLIENTS + MAX_CLIENTS) ||
       (index >= CS_CORPSES && index < CS_CORPSES + MAX_CORPSES)) {
-    Cg_LoadAircraftByInfo(cgi.ConfigString(index));
+    Cg_LoadAircraftByInfo(index);
     Cg_ClientInfoChanged(index);
   }
 
@@ -573,11 +576,11 @@ static void Cg_MediaDidLoad_Aces(void) {
   Cg_LoadCrew();
 
   for (int32_t i = 0; i < MAX_CLIENTS; i++) {
-    Cg_LoadAircraftByInfo(cgi.ConfigString(CS_CLIENTS + i));
+    Cg_LoadAircraftByInfo(CS_CLIENTS + i);
   }
 
   for (int32_t i = 0; i < MAX_CORPSES; i++) {
-    Cg_LoadAircraftByInfo(cgi.ConfigString(CS_CORPSES + i));
+    Cg_LoadAircraftByInfo(CS_CORPSES + i);
   }
 
   Cg_ClearBullets();
@@ -634,6 +637,24 @@ static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
     .didClick = Cg_Fly_didClick,
     .self = mainMenu
   });
+}
+
+/**
+ * @brief Adds the aircraft's settings to the Graphics tab, beneath its display, view and quality:
+ * whether the other pilots' aircraft are drawn in their default liveries.
+ */
+static void Cg_SettingsDidLoad_Aces(SettingsViewController *settings) {
+
+  previous.SettingsDidLoad(settings);
+
+  View *column = $(((ViewController *) settings)->view, descendantWithIdentifier, "displayColumn");
+  assert(column);
+
+  View *aircraft = $$(View, viewWithResourceName, "ui/settings/AircraftSettings.json", NULL);
+  assert(aircraft);
+
+  $(column, addSubview, aircraft);
+  release(aircraft);
 }
 
 /**
@@ -727,6 +748,8 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("nextLivery", Cg_NextLivery_f, CMD_CGAME, "Choose the next livery of your aircraft, which you wear at once.");
   cgi.AddCmd("prevLivery", Cg_PrevLivery_f, CMD_CGAME, "Choose the previous livery of your aircraft, which you wear at once.");
 
+  cg_forceLiveries = cgi.AddCvar("cg_forceLiveries", "0", CVAR_ARCHIVE, "Force all other pilots' aircraft, and their wrecks, into their type's default livery, so that their liveries, each of which takes much video memory, are not loaded.");
+
   cg_markers = cgi.AddCvar("cg_markers", "0", CVAR_ARCHIVE, "Whether to mark the aerodromes and other places on the screen, with their distances, if the server allows it.");
 
   cgi.AddCmd("markers", Cg_Markers_f, CMD_CGAME, "Show or hide the markers of the aerodromes and other places, with their distances.");
@@ -800,6 +823,9 @@ void Cg_Module_Init(void) {
 
     previous.MainMenuDidLoad = Cg_MainMenuDidLoad;
     Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Aces;
+
+    previous.SettingsDidLoad = Cg_SettingsDidLoad;
+    Cg_SettingsDidLoad = Cg_SettingsDidLoad_Aces;
 
     previous.StateDidClear = Cg_StateDidClear;
     Cg_StateDidClear = Cg_StateDidClear_Aces;

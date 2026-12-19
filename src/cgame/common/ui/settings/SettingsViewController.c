@@ -558,6 +558,8 @@ static void loadView(ViewController *self) {
   apply->delegate.didClick = didClickApply;
   apply->delegate.self = self;
 
+  Cg_SettingsDidLoad(this);
+
   refreshQualityControls(this);
 }
 

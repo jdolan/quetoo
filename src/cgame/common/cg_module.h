@@ -409,6 +409,18 @@ typedef void (*CGameMainMenuDidLoadHook)(MainViewController *mainMenu);
 
 extern CGameMainMenuDidLoadHook Cg_MainMenuDidLoad;
 
+typedef struct SettingsViewController SettingsViewController;
+
+/**
+ * @brief The settings menu loaded its tabs. A feature adds settings of its own to them here: a Box in
+ * a column of the Graphics tab, say, `displayColumn` or `lightingColumn`, which the tab styles as
+ * its own.
+ * @details Notification; the tail does nothing. Tail in cg_ui.c.
+ */
+typedef void (*CGameSettingsDidLoadHook)(SettingsViewController *settings);
+
+extern CGameSettingsDidLoadHook Cg_SettingsDidLoad;
+
 /**
  * @brief The class of the view controller the main menu's Controls button opens. A module whose
  * controls differ from the common ones, whose walking, weapons and crosshair a flight sim has no

@@ -62,6 +62,12 @@ cguirespawn_DATA = \
 	ui/respawn/RespawnViewController.css \
 	ui/respawn/RespawnViewController.json
 
+cguisettingsdir = \
+	@PKGLIBDIR@/aces/ui/settings
+
+cguisettings_DATA = \
+	ui/settings/AircraftSettings.json
+
 cgamelibdir = \
 	@PKGLIBDIR@/aces
 

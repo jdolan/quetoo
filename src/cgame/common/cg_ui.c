@@ -136,6 +136,14 @@ static void Cg_MainMenuDidLoad_Common(MainViewController *mainMenu) {
 CGameMainMenuDidLoadHook Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Common;
 
 /**
+ * @brief The tail of the `Cg_SettingsDidLoad` chain: a notification, so it does nothing.
+ */
+static void Cg_SettingsDidLoad_Common(SettingsViewController *settings) {
+}
+
+CGameSettingsDidLoadHook Cg_SettingsDidLoad = Cg_SettingsDidLoad_Common;
+
+/**
  * @brief The default of `Cg_ControlsViewController`: the common controls.
  */
 static Class *Cg_ControlsViewController_Common(void) {

@@ -1,0 +1,25 @@
+{
+  "identifier": "aircraftSettings",
+  "class": "Box",
+  "label": {
+    "text": {
+      "text": "Aircraft"
+    }
+  },
+  "contentView": {
+    "subviews": [
+      {
+        "class": "Input",
+        "label": {
+          "text": {
+            "text": "Default liveries for others"
+          }
+        },
+        "control": {
+          "class": "CvarCheckbox",
+          "var": "cg_forceLiveries"
+        }
+      }
+    ]
+  }
+}

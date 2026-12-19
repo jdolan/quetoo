@@ -18,6 +18,7 @@
           ],
           "subviews": [
             {
+              "identifier": "displayColumn",
               "class": "StackView",
               "classNames": [
                 "column",
@@ -197,6 +198,7 @@
               ]
             },
             {
+              "identifier": "lightingColumn",
               "class": "StackView",
               "classNames": [
                 "column",
