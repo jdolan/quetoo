@@ -314,7 +314,10 @@ static void Sv_LoadMedia(const char *name, const Entity *mapListEntry, ServerSta
 
     Sv_LoadDemo();
 
-    Com_Print("  Loaded demo %s.\n", sv.name);
+    // Sv_LoadDemo has said why one it refused is refused, and playback ends it at once
+    if (sv.demoFile) {
+      Com_Print("  Loaded demo %s.\n", sv.name);
+    }
   } else { // loading a map
     Cvar_ForceSetString(sv_map->name, sv.name);
 
