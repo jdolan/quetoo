@@ -686,6 +686,13 @@ static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *
 }
 
 /**
+ * @brief The cosine of the angle within which a directional light is the one that the map of the
+ * clouds' shadows was drawn along: some 10 degrees, as the sun moves on between the client game's
+ * maps, and a second sun is not.
+ */
+#define R_CLOUD_SHADOW_ALIGNMENT .985f
+
+/**
  * @return How much of their shadows the clouds cast in the view's directional lights that cast
  * shadows, from 0 to 1: none where the client game gives the view no map of them, or `r_cloudShadows`
  * is 0, and none in a view of no world, as the player model's.
@@ -812,8 +819,15 @@ void R_UpdateDirectionalLights(const RenderView *view) {
       continue;
     }
 
-    // the clouds shadow the light that the world's shadows are cast in, and not a soft one
-    out->clouds = R_CloudShadowStrength(view);
+    // the clouds shadow the light that their map was drawn along, which the world's shadows are
+    // cast in, and not a soft one, nor another sun's
+    const float clouds = R_CloudShadowStrength(view);
+    if (clouds > 0.f) {
+      const Vec3 toward = Vec3_Negate(Vec3_Normalize(l->direction));
+      if (Vec3_Dot(toward, Vec3_Normalize(view->cloudShadows.direction)) > R_CLOUD_SHADOW_ALIGNMENT) {
+        out->clouds = clouds;
+      }
+    }
 
     if (view->type != VIEW_SUBVIEW) {
       R_FitDirectionalCascades(view, l, i);

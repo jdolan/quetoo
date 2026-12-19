@@ -79,8 +79,8 @@ typedef struct {
 
 /**
  * @brief The shadows of a layer of cloud, which a client game draws into a map over the plane of the
- * clouds' bases, along the light of the view's directional lights that cast shadows, the sun's or the
- * moon's: each texel the share of that light that passes the clouds along the line through it toward
+ * clouds' bases, along the light of the view's directional light that casts shadows from that
+ * direction, the sun's or the moon's: each texel the share of that light that passes the clouds along the line through it toward
  * the light. The world finds its texel by carrying itself along the same line to the plane, and is
  * lit by as much of the light as passes, all of it above the clouds' tops. The clouds drift, and the
  * map with them: the client game draws it anew from time to time, and between, says how far they

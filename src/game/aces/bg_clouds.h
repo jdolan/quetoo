@@ -215,7 +215,8 @@ Box3 Weather_CloudExtents(const WeatherCloudField *field);
  * away from it, runs through the cores of the puffs, where the wind has carried them, each as opaque
  * as its cloud. It is `Weather_CloudDepth` along the whole of that line, as a point beneath the
  * clouds sees the light through them, and the shadow that they cast on it.
- * @param dir The direction toward the light, a unit vector above the horizon.
+ * @param dir The direction toward the light, a unit vector above the horizon: within a degree of it,
+ * the map is left clear.
  * @param bounds The map's horizontal bounds on the plane: its heights are ignored.
  * @param size The texels on a side of the map, which is square in texels, and spans the bounds.
  * @param depth The map, `size` × `size` texels, row by row from the bounds' south, each row from its

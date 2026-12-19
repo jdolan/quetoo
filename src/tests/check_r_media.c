@@ -495,6 +495,22 @@ START_TEST(check_R_CloudShadowUniforms) {
   ck_assert_float_eq_tol(2.5f / 4.f, u, 1e-5f);
   ck_assert_float_eq_tol(1.5f / 4.f, v, 1e-5f);
 
+  // they shadow the light that their map was drawn along, and none other: not a soft light that
+  // casts no shadows, nor another sun
+  view.type = VIEW_SUBVIEW;
+  view.numDirectionalLights = 2;
+  view.directionalLights[0] = (RenderLight) { .flags = R_LIGHT_DIRECTIONAL, .direction = MakeVec3(.6f, 0.f, -.8f) };
+  view.directionalLights[1] = (RenderLight) { .flags = R_LIGHT_DIRECTIONAL, .direction = MakeVec3(0.f, .6f, -.8f) };
+  R_UpdateUniforms(&view);
+  R_UpdateDirectionalLights(&view);
+  ck_assert_float_eq(.75f, renderUniforms.block.directionalLights[0].clouds);
+  ck_assert_float_eq(0.f, renderUniforms.block.directionalLights[1].clouds);
+  view.directionalLights[0].flags |= R_LIGHT_NO_SHADOW;
+  R_UpdateDirectionalLights(&view);
+  ck_assert_float_eq(0.f, renderUniforms.block.directionalLights[0].clouds);
+  view.numDirectionalLights = 0;
+  view.type = VIEW_MAIN;
+
   // r_cloudShadows scales their shadows, and at 0, there are none
   r_cloudShadows->value = .5f;
   ck_assert_float_eq(.375f, R_CloudShadowStrength(&view));

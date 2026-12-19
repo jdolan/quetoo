@@ -369,7 +369,9 @@ void Weather_CloudDepthMap(const WeatherCloudField *field, const Vec3 dir, const
 
   memset(depth, 0, size * size * sizeof(*depth));
 
-  if (size < 3 || dir.z <= 0.f) {
+  // a light at the horizon would cast each puff's shadow across leagues, and past what a texel
+  // index holds
+  if (size < 3 || dir.z < .01f) {
     return;
   }
 
