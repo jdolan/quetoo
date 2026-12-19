@@ -314,6 +314,19 @@ void Cg_AddWhistle(const ClientEntity *ent, float octaves);
 void Cg_ArtilleryFire(const Vec3 muzzle, const Vec3 dir, int32_t calibre);
 
 /**
+ * @brief An anti-aircraft gun's shell, fired from the muzzle along `dir` on a fuse of `fuse` milliseconds:
+ * the client game flies it as the game does, and draws the faint, wispy trail it leaves, by which a pilot
+ * may follow its burst back to the gun.
+ */
+void Cg_FlakShell(const Vec3 muzzle, const Vec3 dir, int32_t fuse);
+
+/**
+ * @brief Draws the anti-aircraft guns' shells' trails, as far as each has flown, drifting and spreading
+ * with the wind, and fading after its burst.
+ */
+void Cg_AddFlakTrails(void);
+
+/**
  * @brief A shell bursting, to its calibre: on the ground, a flash, a fountain of earth and smoke, and a
  * crater; on the water, a column of spray; and its report.
  */

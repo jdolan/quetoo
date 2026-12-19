@@ -260,6 +260,8 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
   Cg_AddReports();
 
+  Cg_AddFlakTrails();
+
   Cg_AddPieces();
   Cg_AddFires();
 
@@ -410,8 +412,13 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
       break;
     case AE_ARTILLERY_FIRE: {
       const Vec3 muzzle = cgi.ReadPosition();
-      const Vec3 dir = cgi.ReadDir();
-      Cg_ArtilleryFire(muzzle, dir, cgi.ReadByte());
+      const Vec3 dir = cgi.ReadPosition();
+      const int32_t calibre = cgi.ReadByte();
+      const int32_t fuse = cgi.ReadShort();
+      Cg_ArtilleryFire(muzzle, dir, calibre);
+      if (fuse > 0) {
+        Cg_FlakShell(muzzle, dir, fuse);
+      }
       break;
     }
     case AE_SHELL_BURST: {

@@ -532,6 +532,46 @@ START_TEST(check_Aces_FlakAim) {
 } END_TEST
 
 /**
+ * @brief An anti-aircraft gun's shell, flown a tick at a time by `Pm_FlakTick`, as the game flies it and the
+ * client game flies it again to draw its trail, bursts once, where its fuse runs out, as the game's flight
+ * of it has it; and with its fuse set to the millisecond that it is sent to the clients in, within a metre
+ * of where it was laid to.
+ */
+START_TEST(check_Aces_FlakTick) {
+
+  const PMoveArtillery *piece = Pm_Artillery(PM_ARTILLERY_AA_GUN);
+  ck_assert_float_eq(piece->velocity, PM_FLAK_VELOCITY);
+  ck_assert_float_eq(piece->drag, PM_FLAK_DRAG);
+
+  const Vec3 muzzle = MakeVec3(-40.f, 300.f, 220.f);
+  const float slants[] = { 900.f, 2400.f, 4100.f };
+
+  for (size_t i = 0; i < lengthof(slants); i++) {
+    const Vec3 point = Test_SlantPoint(muzzle, 70.f * i, 25.f + 15.f * i, slants[i]);
+
+    const PMoveFlakData data = Pm_FlakAim(piece, muzzle, point);
+    ck_assert(data.reaches);
+
+    const float fuse = roundf(data.time * 1000.f) / 1000.f;
+
+    Vec3 origin = muzzle, velocity = Vec3_Scale(data.dir, PM_FLAK_VELOCITY), end = muzzle;
+    int32_t bursts = 0;
+    uint32_t millis = 0;
+
+    while (!bursts && millis < 30000) {
+      millis += QUETOO_TICK_MILLIS;
+      bursts += Pm_FlakTick(origin, &velocity, millis, fuse, &end);
+      origin = end;
+    }
+
+    ck_assert_int_eq(bursts, 1);
+    ck_assert_float_lt(millis / 1000.f - fuse, QUETOO_TICK_SECONDS + 1e-4f);
+    ck_assert_float_lt(Vec3_Distance(end, Test_FlakFly(piece, muzzle, data.dir, fuse)), .01f);
+    ck_assert_float_lt(Vec3_Distance(end, point), 1.f);
+  }
+} END_TEST
+
+/**
  * @brief An anti-aircraft gun's lead bursts its shell within a metre or two of where an aircraft holding
  * its course will be when the shell gets there: crossing, closing, going away and climbing.
  */
@@ -676,6 +716,7 @@ void Test_AddGunTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_ArtilleryRange);
   tcase_add_test(tcase, check_Aces_ArtilleryFiringData);
   tcase_add_test(tcase, check_Aces_FlakAim);
+  tcase_add_test(tcase, check_Aces_FlakTick);
   tcase_add_test(tcase, check_Aces_FlakLead);
   tcase_add_test(tcase, check_Aces_FlakThreat);
 }

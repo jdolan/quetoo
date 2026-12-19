@@ -394,16 +394,9 @@ static void G_Flak_Burst(GameEntity *shell, const Vec3 point, const CollisionTra
  */
 static void G_Flak_Think(GameEntity *shell) {
 
-  const PMoveArtillery *piece = Pm_Artillery(PM_ARTILLERY_AA_GUN);
-
-  Vec3 origin = shell->s.origin, velocity = shell->velocity;
-  Pm_ProjectileMove(&origin, &velocity, piece->drag, QUETOO_TICK_SECONDS);
-
-  // its fuse runs out this tick, a share of the way through it
-  const float age = (gameLevel.time - shell->timestamp) / 1000.f;
-  const bool fused = age >= shell->FLAK_FUSE;
-
-  const Vec3 end = fused ? Vec3_Mix(shell->s.origin, origin, Clampf01(1.f - (age - shell->FLAK_FUSE) / QUETOO_TICK_SECONDS)) : origin;
+  // its fuse may run out this tick, a share of the way through it; the client game flies it alike
+  Vec3 velocity = shell->velocity, end;
+  const bool fused = Pm_FlakTick(shell->s.origin, &velocity, gameLevel.time - shell->timestamp, shell->FLAK_FUSE, &end);
 
   const CollisionTrace trace = gi.Trace(shell->s.origin, end, Box3_Zero(), shell, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
   if (trace.startSolid || trace.fraction < 1.f) {
@@ -420,7 +413,7 @@ static void G_Flak_Think(GameEntity *shell) {
     return;
   }
 
-  shell->s.origin = origin;
+  shell->s.origin = end;
   shell->velocity = velocity;
   shell->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
 
@@ -452,20 +445,24 @@ static bool G_Flak_FriendNear(const GameGroundGun *a, const Vec3 target, const V
 
 /**
  * @brief Fires the gun's round, laid by the data, from its muzzle: a shell on its fuse, unseen, which the
- * game flies; and its flash, its smoke and its report, which every client is told of, as a field gun's.
+ * game flies; and its flash, its smoke and its report, which every client is told of, as a field gun's,
+ * with its laying and its fuse, by which each flies the shell again, to draw the faint trail it leaves to
+ * its burst. Its fuse is set to the millisecond that it is sent in, so that the two fly it alike.
  */
 static void G_Flak_Fire(GameGroundGun *a, const Vec3 muzzle, const PMoveFlakData *data) {
+
+  const int32_t fuse = (int32_t) Clampf(roundf(data->time * 1000.f), 1.f, INT16_MAX);
 
   GameEntity *shell = G_AllocEntity("flak");
 
   shell->owner = a->ent;
   shell->s.origin = muzzle;
-  shell->velocity = Vec3_Scale(data->dir, a->piece->velocity);
+  shell->velocity = Vec3_Scale(data->dir, PM_FLAK_VELOCITY);
   shell->solid = SOLID_NOT;
   shell->moveType = MOVE_TYPE_NONE;
   shell->serverFlags = SVF_NO_CLIENT;
   shell->timestamp = gameLevel.time;
-  shell->FLAK_FUSE = data->time;
+  shell->FLAK_FUSE = fuse / 1000.f;
   shell->Think = G_Flak_Think;
   shell->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
 
@@ -474,8 +471,9 @@ static void G_Flak_Fire(GameGroundGun *a, const Vec3 muzzle, const PMoveFlakData
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_ARTILLERY_FIRE);
   gi.WritePosition(muzzle);
-  gi.WriteDir(data->dir);
+  gi.WritePosition(data->dir);
   gi.WriteByte(G_FLAK_CALIBRE);
+  gi.WriteShort(fuse);
   gi.Multicast(muzzle, MULTICAST_ALL);
 }
 

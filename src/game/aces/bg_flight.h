@@ -1083,6 +1083,22 @@ void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds);
 void Pm_ProjectileMoveInAir(Vec3 *origin, Vec3 *velocity, float drag, float seconds, const Vec3 wind);
 
 /**
+ * @brief An anti-aircraft gun's shell's muzzle velocity, in metres per second, and its drag, by which the
+ * game flies it on its fuse, and the client game flies it again, to draw the trail it leaves.
+ */
+#define PM_FLAK_VELOCITY 580.f
+#define PM_FLAK_DRAG 1.96e-4f
+
+/**
+ * @brief Flies an anti-aircraft gun's shell from `origin` through the tick that ends `millis` after it
+ * was fired, a whole number of ticks, as `Pm_ProjectileMove` flies it, its velocity with it, to `end`.
+ * The game and the client game fly it alike, so that its trail ends where it bursts.
+ * @return True if its fuse, `fuse` seconds, runs out in this tick: `end` is then where it bursts, the
+ * share of the way through the tick that the fuse ran.
+ */
+bool Pm_FlakTick(const Vec3 origin, Vec3 *velocity, uint32_t millis, float fuse, Vec3 *end);
+
+/**
  * @brief Flies a wreck for `dt` seconds: the move, whose state is the aircraft's, is flown with the
  * controls stuck as given, and the buttons, of which only the ignition's carry, as an aircraft's is.
  * No pilot works them, and no aid does. The move's statistics must give a pilot who is whole, whose

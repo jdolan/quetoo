@@ -79,6 +79,24 @@ void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds) 
 /**
  * @see bg_flight.h
  */
+bool Pm_FlakTick(const Vec3 origin, Vec3 *velocity, uint32_t millis, float fuse, Vec3 *end) {
+
+  Vec3 next = origin;
+  Pm_ProjectileMove(&next, velocity, PM_FLAK_DRAG, QUETOO_TICK_SECONDS);
+
+  const float age = millis / 1000.f;
+  if (age >= fuse) {
+    *end = Vec3_Mix(origin, next, Clampf01(1.f - (age - fuse) / QUETOO_TICK_SECONDS));
+    return true;
+  }
+
+  *end = next;
+  return false;
+}
+
+/**
+ * @see bg_flight.h
+ */
 void Pm_ProjectileMoveInAir(Vec3 *origin, Vec3 *velocity, float drag, float seconds, const Vec3 wind) {
 
   const int32_t steps = (int32_t) ceilf(seconds / .005f);

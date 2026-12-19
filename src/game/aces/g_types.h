@@ -97,7 +97,7 @@ typedef enum {
   AE_IMPACT, // [short] bullet, [position] point, [dir] normal, [byte] whether it throws earth: a bullet striking the world
   AE_SPLASH, // [position] point: a bullet entering water, which it goes on through
   AE_BALLOON_CRASH, // [position] origin: a burning balloon striking the ground
-  AE_ARTILLERY_FIRE, // [position] muzzle, [dir] direction, [byte] calibre in millimetres: an artillery piece firing
+  AE_ARTILLERY_FIRE, // [position] muzzle, [position] direction, [byte] calibre in millimetres, [short] fuse in milliseconds, or 0: an artillery piece firing, and an anti-aircraft gun's shell, which the client game flies on its fuse
   AE_SHELL_BURST, // [position] point, [byte] calibre in millimetres, [byte] whether it throws earth: a shell bursting
   AE_ARTILLERY_DESTROYED, // [position] origin: an artillery piece destroyed, and its ammunition
   AE_FLAK_BURST, // [position] point: an anti-aircraft gun's shell bursting in the air

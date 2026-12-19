@@ -632,8 +632,9 @@ static void G_Artillery_Fire(GameGroundGun *a) {
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_ARTILLERY_FIRE);
   gi.WritePosition(muzzle);
-  gi.WriteDir(dir);
+  gi.WritePosition(dir);
   gi.WriteByte(shell->s.SHELL_CALIBRE);
+  gi.WriteShort(0);
   gi.Multicast(muzzle, MULTICAST_ALL);
 }
 

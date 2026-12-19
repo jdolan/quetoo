@@ -89,6 +89,43 @@ static CGameReport reports[CG_MAX_REPORTS];
 static int32_t numReports;
 
 /**
+ * @brief An anti-aircraft gun's shell's trail is a thread of pale smoke, a beam a little over a tenth of a
+ * second of its flight long, about where it flew: as wide, in metres, as it began, and as it spreads, each
+ * second; as bright as it begins, which it is the fainter for, the wider it spreads; and how long, in
+ * milliseconds, it lingers after the shell bursts. A real shell left no trail to speak of: this is to read
+ * where the guns are, as a pilot over the lines learned to by their bursts' pattern, and is kept faint.
+ */
+#define CG_FLAK_TRAIL_WIDTH .6f
+#define CG_FLAK_TRAIL_SPREAD .35f
+#define CG_FLAK_TRAIL_COLOR .22f
+#define CG_FLAK_TRAIL_LINGER 4000
+
+/**
+ * @brief The ticks of its flight between the points of a trail, the most points one holds, enough for the
+ * longest fuse, and the most shells in flight, or lingering, at once.
+ */
+#define CG_FLAK_TRAIL_TICKS 4
+#define CG_FLAK_TRAIL_POINTS (20 * QUETOO_TICK_RATE / CG_FLAK_TRAIL_TICKS + 2)
+#define CG_MAX_FLAK_SHELLS 64
+
+/**
+ * @brief An anti-aircraft gun's shell, flown to its burst as it is fired, as the game flies it: the points
+ * of its flight, each with the time it passed it and the wind there, and when it was fired, and when it
+ * burst, as the game said, or 0 until it does.
+ */
+typedef struct {
+  Vec3 points[CG_FLAK_TRAIL_POINTS];
+  Vec3 winds[CG_FLAK_TRAIL_POINTS];
+  uint32_t times[CG_FLAK_TRAIL_POINTS];
+  int32_t numPoints;
+  uint32_t fired;
+  uint32_t burst;
+} CGameFlakShell;
+
+static CGameFlakShell flakShells[CG_MAX_FLAK_SHELLS];
+static int32_t numFlakShells;
+
+/**
  * @brief The pieces, as the server publishes them, and the level they were read for.
  */
 static CGameArtillery artillery[MAX_ARTILLERY];
@@ -105,6 +142,7 @@ void Cg_LoadArtillery(void) {
   whistleSample = cgi.LoadSample("artillery/whistle", ASSET_CONTEXT_SOUNDS);
 
   numReports = 0;
+  numFlakShells = 0;
   artilleryRead = false;
 }
 
@@ -458,7 +496,150 @@ void Cg_ArtilleryFire(const Vec3 muzzle, const Vec3 dir, int32_t calibre) {
 /**
  * @see cg_aces.h
  */
+void Cg_FlakShell(const Vec3 muzzle, const Vec3 dir, int32_t fuse) {
+
+  // when every one is taken, the oldest gives way
+  if (numFlakShells == CG_MAX_FLAK_SHELLS) {
+    memmove(flakShells, flakShells + 1, sizeof(flakShells) - sizeof(flakShells[0]));
+    numFlakShells--;
+  }
+
+  CGameFlakShell *shell = &flakShells[numFlakShells++];
+  shell->numPoints = 0;
+  shell->fired = cgi.client->unclampedTime;
+  shell->burst = 0;
+
+  // flown all at once, as the game flies it a tick at a time, to its burst, or to where it strikes the world
+  Vec3 origin = muzzle, velocity = Vec3_Scale(dir, PM_FLAK_VELOCITY);
+
+  shell->points[shell->numPoints] = origin;
+  shell->winds[shell->numPoints] = Cg_WindAt(origin);
+  shell->times[shell->numPoints++] = 0;
+
+  for (uint32_t millis = QUETOO_TICK_MILLIS; shell->numPoints < CG_FLAK_TRAIL_POINTS; millis += QUETOO_TICK_MILLIS) {
+
+    Vec3 end;
+    bool done = Pm_FlakTick(origin, &velocity, millis, fuse / 1000.f, &end);
+
+    const CollisionTrace tr = cgi.BoxTrace(origin, end, Box3_Zero(), 0, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
+    if (tr.startSolid || tr.fraction < 1.f) {
+      end = tr.end;
+      done = true;
+    }
+
+    origin = end;
+
+    if (done || (millis / QUETOO_TICK_MILLIS) % CG_FLAK_TRAIL_TICKS == 0) {
+      shell->points[shell->numPoints] = origin;
+      shell->winds[shell->numPoints] = Cg_WindAt(origin);
+      shell->times[shell->numPoints++] = done ? (uint32_t) Mini(fuse, (int32_t) millis) : millis;
+    }
+
+    if (done) {
+      break;
+    }
+  }
+}
+
+/**
+ * @brief The game says that a shell burst at the point: the trail of the shell that the client game flew
+ * there is done, though its own clock may not have got so far.
+ */
+static void Cg_FlakShellBurst(const Vec3 point) {
+
+  for (int32_t i = 0; i < numFlakShells; i++) {
+    CGameFlakShell *shell = &flakShells[i];
+    if (!shell->burst && Vec3_Distance(shell->points[shell->numPoints - 1], point) < 2.f) {
+      shell->burst = cgi.client->unclampedTime;
+      return;
+    }
+  }
+}
+
+/**
+ * @return A hash of the integer, from 0 to 1, by which each piece of a trail is a little brighter or wider
+ * than the next, as a wisp of smoke is.
+ */
+static float Cg_FlakTrailHash(uint32_t k) {
+
+  k = (k ^ 61u) ^ (k >> 16);
+  k *= 9u;
+  k ^= k >> 4;
+  k *= 0x27d4eb2du;
+  k ^= k >> 15;
+
+  return (k & 0xffff) / 65535.f;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddFlakTrails(void) {
+
+  if (!cgameMedia.beams.tracer) {
+    numFlakShells = 0;
+    return;
+  }
+
+  const uint32_t now = cgi.client->unclampedTime;
+
+  for (int32_t i = 0; i < numFlakShells; i++) {
+    CGameFlakShell *shell = &flakShells[i];
+
+    const uint32_t flown = now - shell->fired;
+    const uint32_t last = shell->times[shell->numPoints - 1];
+
+    // a shell whose burst the game never told of, as one that left the world, bursts on the client's clock
+    if (!shell->burst && flown >= last + 500) {
+      shell->burst = shell->fired + last;
+    }
+
+    const float lingered = shell->burst ? (now - shell->burst) / (float) CG_FLAK_TRAIL_LINGER : 0.f;
+    if (lingered >= 1.f) {
+      flakShells[i--] = flakShells[--numFlakShells];
+      continue;
+    }
+
+    const uint32_t head = shell->burst || flown > last ? last : flown;
+    const float fade = 1.f - lingered;
+
+    for (int32_t j = 0; j + 1 < shell->numPoints && shell->times[j] < head; j++) {
+
+      // where it passed, and the next point, or how far toward it it has flown
+      const float f = Clampf01((head - shell->times[j]) / (float) (shell->times[j + 1] - shell->times[j]));
+      const Vec3 a = shell->points[j];
+      const Vec3 b = Vec3_Mix(a, shell->points[j + 1], f);
+
+      // the smoke drifts with the wind, and spreads, from the moment the shell passed
+      const float age = (now - shell->fired - shell->times[j]) / 1000.f;
+      const Vec3 drift = Vec3_Scale(shell->winds[j], age);
+
+      const float wisp = Cg_FlakTrailHash(shell->fired * 31u + (uint32_t) j);
+      const float width = Minf(CG_FLAK_TRAIL_WIDTH + CG_FLAK_TRAIL_SPREAD * age, 4.f) * (.8f + .4f * wisp);
+      const float shade = CG_FLAK_TRAIL_COLOR * fade * (CG_FLAK_TRAIL_WIDTH / width) * (.75f + .5f * wisp);
+
+      // each piece reaches a quarter beyond its ends, so that their soft ends overlap into one thread
+      const Vec3 span = Vec3_Scale(Vec3_Subtract(b, a), .25f);
+
+      cgi.AddBeam(cgi.view, &(const RenderBeam) {
+        .start = Vec3_Add(Vec3_Subtract(a, span), drift),
+        .end = Vec3_Add(Vec3_Add(b, span), drift),
+        .size = width,
+        .image = cgameMedia.beams.tracer,
+        .color = MakeVec3(shade, shade, shade * .96f),
+        .lighting = 1.f,
+      });
+    }
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
 void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
+
+  Cg_FlakShellBurst(point);
+
 
   const float k = Cg_CalibreScale(calibre);
   const Vec3 center = Vec3_Add(point, MakeVec3(0.f, 0.f, 1.f * k));
@@ -550,6 +731,8 @@ void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
  * @see cg_aces.h
  */
 void Cg_FlakBurst(const Vec3 point) {
+
+  Cg_FlakShellBurst(point);
 
   Cg_AddReport(point, CG_REPORT_FLAK, TONES_PER_OCTAVE / 4);
 
