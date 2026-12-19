@@ -270,7 +270,7 @@ case "$PRODUCT" in
 		PRODUCT_NAME="Aces: Wind in the Wires"
 		PRODUCT_SHORT_NAME="Aces"
 		PRODUCT_DESCRIPTION="Free, open-source First World War air combat"
-		PRODUCT_BUNDLE_ID="org.quetoo.aces"
+		PRODUCT_BUNDLE_ID="com.wickedoldgames.aces"
 		PRODUCT_GAME="aces"
 		PRODUCT_GAMES="aces"
 		dnl Aces is released beside Quetoo, from the same tag: v1.2.3 and aces-v1.2.3
