@@ -86,15 +86,13 @@
   color: #ffffff59;
 }
 
-/* The preview is as wide as the form, and of the screen's proportion */
+/* The preview is as wide as the form, and of the screen's proportion. It has no frame: the aircraft
+   turns against the screen's own color, which the preview clears to */
 
 #respawn AircraftModelView {
   autoresizing-mask: none;
   width: 600;
   height: 338;
-  background-color: #08151a99;
-  border-color: #8fc7dc40;
-  border-width: 1;
 }
 
 #respawn AircraftModelView > .modelView {
