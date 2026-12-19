@@ -559,15 +559,35 @@ Vec3 Cg_Seat(void);
  */
 
 /**
- * @brief Forgets the debris and the pieces, which were the last level's.
+ * @brief Forgets the pieces and the fires, which were the last level's, and our own crash.
  */
 void Cg_ClearDebris(void);
+
+/**
+ * @brief Loads the sounds of a crash: an airframe breaking up, and its fuel burning.
+ */
+void Cg_LoadDebris(void);
+
+/**
+ * @return How violent a crash at the speed, in metres per second, is: 1 for one at about 150 km/h, less
+ * for a slower one, down to a quarter, and more for a faster one, up to 1.6.
+ */
+float Cg_CrashScale(float speed);
 
 /**
  * @brief Throws a part off an aircraft, from where it was drawn: it carries on at the aircraft's
  * speed, kicked away from it, and tumbles.
  */
 void Cg_ShedPart(const RenderEntity *part, const Vec3 velocity);
+
+/**
+ * @brief Throws parts off an aircraft together, as one piece, from where they were drawn, such as a
+ * propeller and its hub, at the velocity and the spin, in radians per second about the world's axes:
+ * it tumbles, strikes the ground, bounces and skids along it, and lies where it comes to rest, its
+ * lowest point on the ground, burning for `burn` milliseconds, if any.
+ * @param from A point that the parts are not in the world from, which they begin short of if they are.
+ */
+void Cg_ThrowParts(const RenderEntity *parts, int32_t count, const Vec3 from, const Vec3 velocity, const Vec3 spin, uint32_t burn);
 
 /**
  * @return The bit of `PMoveLostSurfaces` that is the structure's.
@@ -582,33 +602,31 @@ int32_t Cg_PartOwner(const CGameParts *parts, int32_t i);
 /**
  * @brief Separates a structure from an aircraft, as a piece of its own: the structure's model, and every
  * control surface and wheel that is nested in it, as they were drawn on the aircraft, which now carries
- * them as it tumbles. It begins at the aircraft's velocity, with a kick, and falls with gravity and
- * drag. One trace, as it begins, finds the ground below where it is bound, and one each second as it
- * falls the ground below it, as the wind carries it, so that it is not traced for each frame; it falls
- * all the way down to it, however high it came apart, lands there, settles flat, lies a while, and
- * fades.
+ * them as it tumbles about their middle. It falls with gravity and drag, as `Cg_MoveFragment` moves it,
+ * meeting the world as it goes: it strikes the ground wherever it comes down, however high it came
+ * apart, bounces and skids along it, comes to rest, settles flat, its lowest point on the ground, lies a
+ * while, and fades.
  * @param owner The structure's part.
  * @param aircraft The aircraft's entity as it is drawn, whose pose and livery the piece takes.
- * @param velocity The aircraft's velocity, which the piece leaves at.
- * @param kick Added to it, in the aircraft's own axes: x forward, y to the left, z up.
+ * @param velocity The piece's velocity, as it leaves the aircraft.
+ * @param spin Its spin, in radians per second about the world's axes.
+ * @param burn How long it burns, in milliseconds, or 0 if it does not.
  */
 void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models, int32_t owner, const RenderEntity *aircraft,
                       const CGameModelSkin *livery, const float deflections[CG_NUM_DEFLECTIONS], const float *rolls,
-                      const Vec3 velocity, const Vec3 kick);
+                      const Vec3 velocity, const Vec3 spin, uint32_t burn);
 
 /**
- * @brief Moves the pieces that separated from aircraft, which fall, tumbling, as drag lets them, all
- * the way to the ground found below them; land and settle flat; lie where they landed; and fade, and
- * are gone.
+ * @brief Moves the pieces that came away from aircraft, and adds them to the scene: they fall,
+ * tumbling, as drag lets them, strike the ground, throwing up dust, bounce and skid, come to rest and
+ * settle flat; lie where they rest, the burning ones burning and charring; and fade, and are gone.
  */
 void Cg_AddPieces(void);
 
 /**
- * @brief Moves the pieces shed from aircraft, which fall, tumbling, no faster than their drag lets
- * them, until they strike something, however long that takes, and adds them to the scene. A piece
- * lies where it fell for a while, and then is gone.
+ * @brief Burns the fires of fuel that crashes spilled, which roar up and die down over half a minute.
  */
-void Cg_AddDebris(void);
+void Cg_AddFires(void);
 
 /**
  * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke.
@@ -616,10 +634,37 @@ void Cg_AddDebris(void);
 void Cg_Burst(const Vec3 origin);
 
 /**
- * @brief An aircraft crashing: a flash, a fireball and black smoke, and a crater, smaller than a
- * bomb's burst. Its wreck burns on, by its engine's fire.
+ * @brief An aircraft crashing, as violently as the velocity it struck at: a flash and a fireball of its
+ * fuel, flung on along its way; splinters of its wood and scraps of its fabric; on the ground, a fountain
+ * and clods of earth, its shock racing out along the ground, a cloud of dust, a crater, and its spilled
+ * fuel burning; and black smoke. Its wreck burns on, by its engine's fire.
+ * @param origin Where it struck: the ground beneath it, if near, is where its fire and earth go up.
  */
-void Cg_Crash(const Vec3 origin);
+void Cg_Crash(const Vec3 origin, const Vec3 velocity);
+
+/**
+ * @brief The server's word of an aircraft's crash: its fire and earth where it struck, and its wreck's
+ * wings, tail, wheels and propeller scattered from it, as it lies in the frame that carries the word. Our
+ * own, which we saw as we struck, ahead of the server, is not seen twice.
+ * @param entity The wreck, or -1 for two aircraft that struck each other.
+ */
+void Cg_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity);
+
+/**
+ * @brief Sees our own crash as our prediction strikes, where it strikes, ahead of the server's word of
+ * it: its fire and earth, and our aircraft scattered.
+ */
+void Cg_PredictCrash(const PMove *pm);
+
+/**
+ * @brief Forgets our own crash once our prediction no longer has us crashed: we flew on, or flew again.
+ */
+void Cg_PredictedCrashDidComplete(const PMove *pm);
+
+/**
+ * @return True while our prediction has us crashed, and our crash has been seen.
+ */
+bool Cg_CrashPredicted(void);
 
 /*
  * The engine's sound and its effects, cg_aces_engine.c.
@@ -725,13 +770,22 @@ Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point);
 void Cg_RideAircraft(const ClientEntity *ent, const PMoveAircraft *a, Vec3 *origin, Vec3 *angles);
 
 /**
- * @brief Scatters an aircraft's structures that are still on it, from a crash: each is thrown from the
- * point of impact, up and away, and lands about it, a wing or the tail at a time. What is left of it
- * is the fuselage, which burns where it lies.
- * @param ent The aircraft that crashed.
- * @param impact Where it struck.
+ * @brief Scatters an aircraft's structures that are still on it, from a crash, as violently as it
+ * struck: each carries on with some of its momentum, flung out and up from where it struck, and
+ * tumbling, and some of them burn; and, harder struck, its propellers are torn off and thrown too.
+ * What is left of it is the fuselage, on its wheels, which skids to a stop and burns where it lies.
+ * @param ent The aircraft that crashed, or its wreck.
+ * @param origin Where it struck, and the attitude it struck at.
+ * @param velocity The velocity it struck at.
+ * @return What it scattered, as `Cg_ScatteredFrom` takes it.
  */
-void Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 impact);
+int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity);
+
+/**
+ * @brief Draws the aircraft without what was scattered from it, as `Cg_ScatterAircraft` gave it, without
+ * throwing it again: our wreck, which our own aircraft's prediction scattered as it struck.
+ */
+void Cg_ScatteredFrom(const ClientEntity *ent, int32_t scattered);
 
 /*
  * The wind and the windsocks, cg_aces_scenery.c.

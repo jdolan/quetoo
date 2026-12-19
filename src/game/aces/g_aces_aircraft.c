@@ -331,8 +331,13 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
     G_CollideAircraft(cl);
   }
 
-  // a crash kills its pilot, and is credited as any death is, to whoever did them the most harm
+  // a crash kills its pilot, and is credited as any death is, to whoever did them the most harm; their
+  // wreck crashes at once, where it struck, at the speed it struck at, which the move has taken
   if ((cl->ps.pmState.flags & PMF_CRASHED) && !ent->dead) {
+    if (!Pm_Struck(&s->impact)) {
+      s->impact = ent->velocity;
+    }
+
     G_Damage(&(GameDamage) {
       .target = ent,
       .attacker = NULL,

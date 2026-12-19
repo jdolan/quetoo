@@ -23,62 +23,32 @@
 
 /**
  * @file
- * @brief What breaks and falls: the parts shot or torn off an aircraft, which tumble down; its wings and
- * its tail, which separate as pieces of their own; and the bursts of bombs and the crashes of aircraft,
- * which leave craters.
+ * @brief What breaks and falls: the parts shot or torn off an aircraft, and its wings, its tail, its
+ * wheels and its propeller, which come away as pieces of their own, tumble, strike the ground, bounce
+ * and skid along it, and lie where they come to rest, some of them burning; the bursts of bombs; and
+ * the crashes of aircraft, which throw up fire and earth, leave craters, and burn.
  */
 
 /**
- * @brief The most pieces shed from aircraft that fall at once; the fastest a piece falls, tumbling, in
- * metres per second; and how long one lies where it fell, in milliseconds.
+ * @brief The most pieces that are in the air or lie on the ground at once, which a crash throws several
+ * of at once, and which may fall for minutes; the most models in one; the speed, in metres per second,
+ * at which a structure, and a part shed from it, falls steadily; how long, in milliseconds, one lies
+ * where it came to rest, and how much of that it fades away in; and the longest anything falls: long
+ * enough to fall to the ground from any height an aircraft flies at, at the slowest that anything
+ * falls, so that only what falls where there is no ground beneath it is ever lost in the air.
  */
-#define CG_MAX_DEBRIS 64
-#define CG_DEBRIS_DESCENT 20.f
-#define CG_DEBRIS_LIFETIME 20000
-
-/**
- * @brief The longest, in milliseconds, that anything shed from an aircraft falls: long enough to fall
- * to the ground from any height an aircraft flies at, at the slowest that anything falls, so that only
- * what falls where there is no ground beneath it is ever lost in the air.
- */
-#define CG_DEBRIS_FALL 600000
-
-/**
- * @brief A piece shot or torn off an aircraft, a control surface, which tumbles down and lies where
- * it falls for a while.
- */
-typedef struct {
-  RenderEntity e;
-  Vec3 velocity, spin;
-  uint32_t time, landedTime;
-  bool landed;
-} CGameDebris;
-
-static CGameDebris debris[CG_MAX_DEBRIS];
-static int32_t nextDebris;
-
-/**
- * @brief The most structures that are in the air or lie on the ground at once, as pieces, which a
- * collision sheds several of at once, and which may fall for minutes; the fastest a piece falls, in
- * metres per second; how long, in milliseconds, one lies where it landed and how much of that it fades
- * away in; how long a landed piece takes to settle flat; how far a piece is taken to drift, in seconds
- * of its speed, while the ground below its path is found; and how often, in milliseconds, the ground
- * is found again below a falling piece, which the wind carries from over where it was found.
- */
-#define CG_MAX_PIECES 32
+#define CG_MAX_PIECES 96
 #define CG_PIECE_MEMBERS 12
 #define CG_PIECE_DESCENT 30.f
+#define CG_PART_DESCENT 20.f
 #define CG_PIECE_LIFETIME 30000
+#define CG_PART_LIFETIME 20000
 #define CG_PIECE_FADE 3000
-#define CG_PIECE_SETTLE .4f
-#define CG_PIECE_DRIFT 4.f
-#define CG_PIECE_SOUNDING 1000
+#define CG_PIECE_FALL 600000
 
 /**
- * @brief A structure that separated from an aircraft, in the air or on the ground: its model, and the
- * models of the control surfaces and wheels nested in it, each with where it was, from the structure's
- * pivot, in the aircraft's axes as it came apart, which the piece carries rigidly as it tumbles.
- * Pieces are cosmetic, and the client game's alone: no entity of the server's is one.
+ * @brief A model of a piece, which it carries rigidly as it tumbles: the model's axes and where its
+ * origin is, from the piece's middle, in the piece's axes.
  */
 typedef struct {
   RenderEntity e;
@@ -86,48 +56,281 @@ typedef struct {
   Vec3 translation;
 } CGamePieceMember;
 
+/**
+ * @brief A piece of an aircraft, a structure with what is nested in it, or a part, as a fragment, which
+ * moves as `Cg_MoveFragment` moves it: when it came away, when it came to rest, and how long it lies
+ * there; and how long it burns, how fiercely, and when it next trails its flame and smoke, and throws
+ * up dust where it strikes the ground.
+ */
 typedef struct {
   CGamePieceMember members[CG_PIECE_MEMBERS];
   int32_t numMembers;
 
-  /**
-   * @brief The pivot, in the world, and the piece's forward, left and up, which turn as it tumbles.
-   */
-  Vec3 origin, velocity;
-  Vec3 axes[3];
+  CGameFragment fragment;
 
-  /**
-   * @brief The angular velocity, in radians per second about the world's axes.
-   */
-  Vec3 spin;
+  uint32_t time, restTime, lifetime;
 
-  /**
-   * @brief How far the pivot is above the lowest point of the piece as it lies flat, and the height of
-   * the ground that it falls to, found as it separated, and again each CG_PIECE_SOUNDING as it falls,
-   * or -FLT_MAX if there is none.
-   */
-  float rest, ground;
-
-  /**
-   * @brief When it separated, when the ground was last found below it, and when it landed.
-   */
-  uint32_t time, soundingTime, landedTime;
-  bool landed;
-  Vec3 landedOrigin, landedAxes[3];
+  uint32_t burnTime, burnLength;
+  uint32_t trailTime, dustTime;
 } CGamePiece;
 
 static CGamePiece pieces[CG_MAX_PIECES];
 static int32_t nextPiece;
 
 /**
+ * @brief The most fires that burn on the ground at once, where crashes spilled their fuel.
+ */
+#define CG_MAX_FIRES 16
+
+/**
+ * @brief A fire of spilled fuel on the ground, where an aircraft crashed: where, how large, in metres,
+ * when it began, how long it burns, in milliseconds, and when it next puffs its flames and smoke.
+ */
+typedef struct {
+  Vec3 origin;
+  float size;
+  uint32_t time, lifetime, trailTime;
+} CGameFire;
+
+static CGameFire fires[CG_MAX_FIRES];
+static int32_t nextFire;
+
+/**
+ * @brief The speed, in metres per second, of a crash of full violence, about 150 km/h, to which a crash's
+ * fire, earth and wreckage are scaled, and the least and most of that scale.
+ */
+#define CG_CRASH_SPEED 42.f
+#define CG_CRASH_SCALE_MIN .25f
+#define CG_CRASH_SCALE_MAX 1.6f
+
+/**
+ * @brief How far, in metres, below where an aircraft struck the ground is sought, under its fire; and
+ * how long after our own crash, as we predicted it, in milliseconds, and how near it, in metres, the
+ * server's of our wreck is the same one, which we saw as we struck.
+ */
+#define CG_CRASH_REACH 10.f
+#define CG_CRASH_PREDICTED_MILLIS 1500
+#define CG_CRASH_PREDICTED_DISTANCE 12.f
+
+/**
+ * @brief An airframe breaking up against the ground, and its fuel and wood burning, a loop: aces-data's
+ * own, synthesized by its `scripts/aces/crash.py`.
+ */
+#define CG_CRASH_SAMPLE "aircraft/crash/crunch"
+#define CG_FIRE_SAMPLE "aircraft/crash/fire"
+
+static SoundSample *crashSample, *fireSample;
+
+/**
+ * @brief The gain of a fire of spilled fuel, as it roars at its height, which dies down with it.
+ */
+#define CG_FIRE_GAIN .8f
+
+/**
+ * @brief Our own crash, as our prediction saw it, ahead of the server: whether it has been, when, where,
+ * and what it scattered from our aircraft.
+ */
+static struct {
+  bool predicted;
+  uint32_t time;
+  Vec3 origin;
+  int32_t scattered;
+} ownCrash;
+
+/**
  * @see cg_aces.h
  */
 void Cg_ClearDebris(void) {
 
-  // the debris and the pieces shed on the last level hold its models, which are gone
-  memset(debris, 0, sizeof(debris));
+  // the pieces shed on the last level hold its models, which are gone
   memset(pieces, 0, sizeof(pieces));
   nextPiece = 0;
+
+  memset(fires, 0, sizeof(fires));
+  nextFire = 0;
+
+  memset(&ownCrash, 0, sizeof(ownCrash));
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_LoadDebris(void) {
+
+  crashSample = cgi.LoadSample(CG_CRASH_SAMPLE, ASSET_CONTEXT_SOUNDS);
+  fireSample = cgi.LoadSample(CG_FIRE_SAMPLE, ASSET_CONTEXT_SOUNDS);
+}
+
+/**
+ * @see cg_aces.h
+ */
+float Cg_CrashScale(float speed) {
+  return Clampf(speed / CG_CRASH_SPEED, CG_CRASH_SCALE_MIN, CG_CRASH_SCALE_MAX);
+}
+
+/**
+ * @brief Traces a piece's point through the world.
+ */
+static CollisionTrace Cg_PieceTrace(const Vec3 start, const Vec3 end) {
+  return cgi.Trace(start, end, Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+}
+
+/**
+ * @return The next piece, emptied: the oldest, if every one is taken.
+ */
+static CGamePiece *Cg_AllocPiece(void) {
+
+  CGamePiece *piece = &pieces[nextPiece];
+  nextPiece = (nextPiece + 1) % CG_MAX_PIECES;
+
+  memset(piece, 0, sizeof(*piece));
+
+  piece->time = cgi.client->unclampedTime;
+  piece->lifetime = CG_PIECE_LIFETIME;
+
+  return piece;
+}
+
+/**
+ * @brief Readies the piece, whose members are placed about the pivot, in the axes: its fragment's box is
+ * its members' models' box, whose middle it tumbles about, and from which its members are placed again.
+ * It begins where that is, or short of it if that is in the world, as seen from `from`, which is not.
+ */
+static void Cg_ReadyPiece(CGamePiece *piece, const Vec3 from, const Vec3 pivot, const Vec3 axes[3], const Vec3 velocity,
+                          const Vec3 spin, float descent) {
+
+  Box3 bounds = Box3_Null();
+
+  for (int32_t i = 0; i < piece->numMembers; i++) {
+    const CGamePieceMember *member = &piece->members[i];
+
+    Vec3 corners[8];
+    Box3_ToPoints(member->e.model->bounds, corners);
+
+    for (size_t j = 0; j < lengthof(corners); j++) {
+      const Vec3 c = corners[j];
+      const Vec3 p = Vec3_Add(member->translation, Vec3_Add(Vec3_Add(Vec3_Scale(member->axes[0], c.x),
+                                                                       Vec3_Scale(member->axes[1], c.y)),
+                                                              Vec3_Scale(member->axes[2], c.z)));
+      bounds = Box3_Append(bounds, p);
+    }
+  }
+
+  if (bounds.mins.x > bounds.maxs.x) {
+    bounds = Box3f(.2f, .2f, .2f);
+  }
+
+  const Vec3 middle = Box3_Center(bounds);
+
+  for (int32_t i = 0; i < piece->numMembers; i++) {
+    piece->members[i].translation = Vec3_Subtract(piece->members[i].translation, middle);
+  }
+
+  CGameFragment *f = &piece->fragment;
+
+  f->bounds = MakeBox3(Vec3_Subtract(bounds.mins, middle), Vec3_Subtract(bounds.maxs, middle));
+  memcpy(f->axes, axes, sizeof(f->axes));
+
+  const Vec3 origin = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(pivot, middle.x, axes[0]), middle.y, axes[1]), middle.z, axes[2]);
+  const CollisionTrace tr = Cg_PieceTrace(from, origin);
+  f->origin = tr.fraction < 1.f && !tr.startSolid ? Vec3_Fmaf(tr.end, .05f, tr.plane.normal) : origin;
+
+  f->velocity = velocity;
+  f->spin = spin;
+  f->descent = descent;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models, int32_t owner, const RenderEntity *aircraft,
+                      const CGameModelSkin *livery, const float deflections[CG_NUM_DEFLECTIONS], const float *rolls,
+                      const Vec3 velocity, const Vec3 spin, uint32_t burn) {
+
+  CGamePiece *piece = Cg_AllocPiece();
+
+  const CGamePart *structure = &parts->parts[owner];
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(aircraft->angles, &forward, &right, &up);
+
+  const Vec3 axes[3] = { forward, Vec3_Negate(right), up };
+
+  const Vec3 pivot = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(aircraft->origin, structure->pivot.x, axes[0]), structure->pivot.y, axes[1]),
+                               structure->pivot.z, axes[2]);
+
+  for (int32_t i = 0; i < parts->numParts && piece->numMembers < CG_PIECE_MEMBERS; i++) {
+    if (!models[i] || Cg_PartOwner(parts, i) != owner) {
+      continue;
+    }
+
+    CGamePieceMember *member = &piece->members[piece->numMembers++];
+
+    member->e = *aircraft;
+    member->e.model = models[i];
+    member->e.effects &= ~EF_SELF;
+    Cg_ApplyModelSkin(livery, &member->e);
+
+    Cg_PartFrame(parts, i, deflections, rolls, member->axes, &member->translation);
+    member->translation = Vec3_Subtract(member->translation, structure->pivot);
+  }
+
+  Cg_ReadyPiece(piece, aircraft->origin, pivot, axes, velocity, spin, CG_PIECE_DESCENT);
+
+  piece->burnTime = burn ? piece->time + burn : 0;
+  piece->burnLength = burn;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_ThrowParts(const RenderEntity *parts, int32_t count, const Vec3 from, const Vec3 velocity, const Vec3 spin, uint32_t burn) {
+
+  if (count <= 0) {
+    return;
+  }
+
+  CGamePiece *piece = Cg_AllocPiece();
+
+  // the first part's pose is the piece's, and each other's is placed from it
+  Vec3 forward, right, up;
+  Vec3_Vectors(parts[0].angles, &forward, &right, &up);
+
+  const Vec3 axes[3] = { forward, Vec3_Negate(right), up };
+
+  for (int32_t i = 0; i < count && piece->numMembers < CG_PIECE_MEMBERS; i++) {
+    if (!parts[i].model) {
+      continue;
+    }
+
+    CGamePieceMember *member = &piece->members[piece->numMembers++];
+
+    member->e = parts[i];
+    member->e.effects &= ~EF_SELF;
+
+    Vec3 f, r, u;
+    Vec3_Vectors(parts[i].angles, &f, &r, &u);
+    const Vec3 l = Vec3_Negate(r);
+
+    // its axes and its place, in the first's
+    for (int32_t j = 0; j < 3; j++) {
+      const Vec3 a = j == 0 ? f : j == 1 ? l : u;
+      member->axes[j] = MakeVec3(Vec3_Dot(a, axes[0]), Vec3_Dot(a, axes[1]), Vec3_Dot(a, axes[2]));
+    }
+
+    const Vec3 d = Vec3_Subtract(parts[i].origin, parts[0].origin);
+    member->translation = MakeVec3(Vec3_Dot(d, axes[0]), Vec3_Dot(d, axes[1]), Vec3_Dot(d, axes[2]));
+  }
+
+  if (!piece->numMembers) {
+    return;
+  }
+
+  Cg_ReadyPiece(piece, from, parts[0].origin, axes, velocity, spin, CG_PART_DESCENT);
+
+  piece->lifetime = CG_PART_LIFETIME;
+  piece->burnTime = burn ? piece->time + burn : 0;
+  piece->burnLength = burn;
 }
 
 /**
@@ -135,18 +338,10 @@ void Cg_ClearDebris(void) {
  */
 void Cg_ShedPart(const RenderEntity *part, const Vec3 velocity) {
 
-  CGameDebris *d = &debris[nextDebris];
-  nextDebris = (nextDebris + 1) % CG_MAX_DEBRIS;
+  const Vec3 kick = MakeVec3(RandomRangef(-3.f, 3.f), RandomRangef(-3.f, 3.f), RandomRangef(1.f, 4.f));
+  const Vec3 spin = Vec3_RandomRange(-6.f, 6.f);
 
-  *d = (CGameDebris) {
-    .e = *part,
-    .velocity = Vec3_Add(velocity, MakeVec3(RandomRangef(-3.f, 3.f), RandomRangef(-3.f, 3.f), RandomRangef(1.f, 4.f))),
-    .spin = MakeVec3(RandomRangef(-360.f, 360.f), RandomRangef(-360.f, 360.f), RandomRangef(-360.f, 360.f)),
-    .time = cgi.client->unclampedTime,
-  };
-
-  d->e.id = d;
-  d->e.effects &= ~EF_SELF;
+  Cg_ThrowParts(part, 1, part->origin, Vec3_Add(velocity, kick), spin, 0);
 }
 
 /**
@@ -181,103 +376,112 @@ int32_t Cg_PartOwner(const CGameParts *parts, int32_t i) {
 }
 
 /**
- * @see cg_aces.h
+ * @brief Dust and clods of earth where a piece strikes the ground, as hard as it struck it.
  */
-void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models, int32_t owner, const RenderEntity *aircraft,
-                      const CGameModelSkin *livery, const float deflections[CG_NUM_DEFLECTIONS], const float *rolls,
-                      const Vec3 velocity, const Vec3 kick) {
+static void Cg_PieceDust(const Vec3 point, float speed) {
 
-  CGamePiece *piece = &pieces[nextPiece];
-  nextPiece = (nextPiece + 1) % CG_MAX_PIECES;
+  const float k = Clampf(speed / 10.f, .3f, 1.5f);
 
-  memset(piece, 0, sizeof(*piece));
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.puffCloud,
+    .origin = Vec3_Add(point, MakeVec3(0.f, 0.f, .3f)),
+    .velocity = MakeVec3(RandomRangef(-.5f, .5f), RandomRangef(-.5f, .5f), RandomRangef(.3f, 1.f)),
+    .friction = 1.f,
+    .size = RandomRangef(1.f, 1.8f) * k,
+    .sizeVelocity = 1.5f * k,
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.3f, .3f),
+    .lifetime = RandomRangeu(1500, 2500),
+    .color = MakeVec3(.42f, .36f, .27f),
+    .lighting = 1.f,
+  });
 
-  const CGamePart *structure = &parts->parts[owner];
-
-  Vec3 forward, right, up;
-  Vec3_Vectors(aircraft->angles, &forward, &right, &up);
-  const Vec3 left = Vec3_Negate(right);
-
-  piece->axes[0] = forward;
-  piece->axes[1] = left;
-  piece->axes[2] = up;
-
-  piece->origin = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(aircraft->origin, structure->pivot.x, forward), structure->pivot.y, left), structure->pivot.z, up);
-  piece->rest = structure->rest;
-
-  for (int32_t i = 0; i < parts->numParts && piece->numMembers < CG_PIECE_MEMBERS; i++) {
-    if (!models[i] || Cg_PartOwner(parts, i) != owner) {
-      continue;
-    }
-
-    CGamePieceMember *member = &piece->members[piece->numMembers++];
-
-    member->e = *aircraft;
-    member->e.model = models[i];
-    member->e.effects &= ~EF_SELF;
-    Cg_ApplyModelSkin(livery, &member->e);
-
-    Cg_PartFrame(parts, i, deflections, rolls, member->axes, &member->translation);
-    member->translation = Vec3_Subtract(member->translation, structure->pivot);
+  for (int32_t i = 0; i < (int32_t) (4 * k); i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = Vec3_Add(point, MakeVec3(0.f, 0.f, .1f)),
+      .velocity = MakeVec3(RandomRangef(-2.f, 2.f) * k, RandomRangef(-2.f, 2.f) * k, RandomRangef(2.f, 5.f) * k),
+      .acceleration.z = -PM_GRAVITY,
+      .size = RandomRangef(.06f, .14f),
+      .lifetime = RandomRangeu(500, 900),
+      .color = MakeVec3(.22f, .18f, .13f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
+    });
   }
-
-  // it leaves at the aircraft's speed, thrown off it, and tumbles about a random axis, mostly its own
-  // length, as a wing's lift and drag turn it
-  piece->velocity = Vec3_Add(velocity, Vec3_Add(Vec3_Add(Vec3_Scale(forward, kick.x), Vec3_Scale(left, kick.y)), Vec3_Scale(up, kick.z)));
-  piece->spin = Vec3_Add(Vec3_Scale(forward, RandomRangef(-6.f, 6.f)), Vec3_RandomRange(-3.f, 3.f));
-  piece->time = cgi.client->unclampedTime;
-
-  // the ground below it, where it will have drifted to as its drag takes its speed: one trace
-  const float tau = CG_PIECE_DESCENT * CG_PIECE_DESCENT / PM_GRAVITY;
-  const Vec3 horizontal = MakeVec3(piece->velocity.x, piece->velocity.y, 0.f);
-  const float drift = tau * logf(1.f + PM_GRAVITY * Vec3_Length(horizontal) * CG_PIECE_DRIFT / (CG_PIECE_DESCENT * CG_PIECE_DESCENT));
-  const Vec3 bound = Vec3_Fmaf(piece->origin, drift, Vec3_Normalize(horizontal));
-  const Vec3 above = Vec3_Fmaf(bound, Minf(structure->radius, 3.f) + 1.f, Vec3_Up());
-  const CollisionTrace tr = cgi.Trace(above, Vec3_Fmaf(above, -8192.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
-
-  // one that starts in the ground, as a wreck's do, is already down, and is thrown up from it
-  piece->ground = tr.startSolid ? piece->origin.z - piece->rest : (tr.fraction < 1.f ? tr.end.z : -FLT_MAX);
-  piece->soundingTime = piece->time;
 }
 
 /**
- * @brief Finds the ground again below the falling piece, now and then, as the wind carries it from over
- * where it was found as it separated: a piece that falls from high up drifts far, over a hill or into
- * a valley. Its speed has fallen to the wind's by then, which it falls with, straight down. The trace
- * begins a sounding's fall above it, so that a piece that has fallen into rising ground since the last
- * finds the ground above it, and lands on it.
+ * @brief The flame and the smoke of a burning piece, or a fire, at the point, as fierce as `heat`, from
+ * 0 to 1, over `size` metres.
  */
-static void Cg_SoundPiece(CGamePiece *piece, uint32_t now) {
+static void Cg_Flames(const Vec3 point, float heat, float size, bool light) {
 
-  if (now - piece->soundingTime < CG_PIECE_SOUNDING) {
+  if (heat <= 0.f) {
     return;
   }
 
-  piece->soundingTime = now;
-
-  const float fall = CG_PIECE_DESCENT * CG_PIECE_SOUNDING / 1000.f;
-  const Vec3 above = Vec3_Fmaf(piece->origin, piece->rest + fall + 1.f, Vec3_Up());
-  const CollisionTrace tr = cgi.Trace(above, Vec3_Fmaf(above, -8192.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
-
-  if (!tr.startSolid && tr.fraction < 1.f) {
-    piece->ground = tr.end.z;
+  if (light) {
+    Cg_AddLight(&(const CGameLight) {
+      .origin = Vec3_Add(point, MakeVec3(0.f, 0.f, 1.f)),
+      .radius = 6.f + 10.f * size * heat,
+      .color = MakeVec3(1.f, .55f, .25f),
+      .intensity = 1.5f * heat,
+      .decay = 160,
+    });
   }
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.flame,
+    .origin = Vec3_Add(point, Vec3_RandomRange(-.5f * size, .5f * size)),
+    .velocity = MakeVec3(RandomRangef(-.4f, .4f), RandomRangef(-.4f, .4f), RandomRangef(1.5f, 3.5f)),
+    .lifetime = RandomRangeu(300, 600),
+    .size = RandomRangef(.8f, 1.6f) * Maxf(size, .5f) * (.5f + .5f * heat),
+    .sizeVelocity = -.8f,
+    .rotation = RandomRadian(),
+    .color = ColorHSV(RandomRangef(15.f, 45.f), 1.f, 1.f).vec3,
+  });
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = Vec3_Add(point, MakeVec3(RandomRangef(-.3f, .3f) * size, RandomRangef(-.3f, .3f) * size, .5f * size + .5f)),
+    .velocity = MakeVec3(RandomRangef(-.5f, .5f), RandomRangef(-.5f, .5f), RandomRangef(2.f, 4.f)),
+    .size = RandomRangef(1.f, 2.f) * Maxf(size, .6f),
+    .sizeVelocity = 1.2f + .6f * size,
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.3f, .3f),
+    .lifetime = RandomRangeu(3500, 6000),
+    .color = MakeVec3(.07f, .06f, .05f),
+    .lighting = 1.f,
+  });
 }
 
 /**
- * @brief Falls a velocity through the air for `dt` seconds, at `origin`: gravity pulls it down, drag
- * that grows as the square of its speed through the air holds it to its `descent`, the speed in
- * metres per second at which it falls steadily, and the air carries it downwind.
+ * @brief Burns a piece that was set alight: its flame and black smoke trail from it, in the air and
+ * where it lies, dying down over its last seconds.
  */
-static void Cg_FallThroughAir(Vec3 *velocity, const Vec3 origin, float descent, float dt) {
+static void Cg_BurnPiece(CGamePiece *piece, uint32_t now) {
 
-  velocity->z -= PM_GRAVITY * dt;
+  if (!piece->burnTime || now >= piece->burnTime) {
+    return;
+  }
 
-  const Vec3 wind = Cg_WindAt(origin);
-  *velocity = Vec3_Subtract(*velocity, wind);
+  if (!Cg_TrailDue(&piece->trailTime, 45)) {
+    return;
+  }
 
-  const float drag = PM_GRAVITY * Vec3_Length(*velocity) / (descent * descent);
-  *velocity = Vec3_Add(Vec3_Scale(*velocity, Maxf(0.f, 1.f - drag * dt)), wind);
+  const CGameFragment *f = &piece->fragment;
+  const float left = (piece->burnTime - now) / 2000.f;
+  const float heat = Clampf01(left);
+  const float size = Clampf(Box3_Radius(f->bounds) * .5f, .4f, 1.5f);
+
+  // anywhere along it, as it burns from end to end
+  const Vec3 c = MakeVec3(RandomRangef(f->bounds.mins.x, f->bounds.maxs.x), RandomRangef(f->bounds.mins.y, f->bounds.maxs.y),
+                          RandomRangef(f->bounds.mins.z, f->bounds.maxs.z));
+  const Vec3 point = Vec3_Add(f->origin, Vec3_Add(Vec3_Add(Vec3_Scale(f->axes[0], c.x), Vec3_Scale(f->axes[1], c.y)),
+                                                  Vec3_Scale(f->axes[2], c.z)));
+
+  Cg_Flames(point, heat, size, Randomf() < .3f);
 }
 
 /**
@@ -294,74 +498,50 @@ void Cg_AddPieces(void) {
       continue;
     }
 
+    CGameFragment *f = &piece->fragment;
+
     // it falls all the way to the ground, however high it came apart, and lies there a while; only one
     // with no ground beneath it is lost in the air
-    const uint32_t age = now - (piece->landed ? piece->landedTime : piece->time);
-    if (age > (piece->landed ? CG_PIECE_LIFETIME : CG_DEBRIS_FALL)) {
+    if (piece->restTime ? now - piece->restTime > piece->lifetime : now - piece->time > CG_PIECE_FALL) {
       piece->numMembers = 0;
       continue;
     }
 
-    if (!piece->landed) {
-      Cg_SoundPiece(piece, now);
+    Cg_MoveFragment(f, Cg_WindAt(f->origin), dt, Cg_PieceTrace);
 
-      Cg_FallThroughAir(&piece->velocity, piece->origin, CG_PIECE_DESCENT, dt);
+    if (f->resting && !piece->restTime) {
+      piece->restTime = now ?: 1;
+    }
 
-      piece->spin = Vec3_Scale(piece->spin, Maxf(0.f, 1.f - .15f * dt));
+    // it throws up dust where it strikes the ground, and bounces on
+    if (f->impactSpeed > 3.f && now - piece->dustTime > 120) {
+      piece->dustTime = now;
+      Cg_PieceDust(f->impact, f->impactSpeed);
+    }
 
-      piece->origin = Vec3_Fmaf(piece->origin, dt, piece->velocity);
+    Cg_BurnPiece(piece, now);
 
-      float rate;
-      const Vec3 axis = Vec3_NormalizeLength(piece->spin, &rate);
-      if (rate > 0.f) {
-        for (int32_t j = 0; j < 3; j++) {
-          piece->axes[j] = Vec3_Normalize(Vec3_RotateAxis(piece->axes[j], axis, rate * dt));
-        }
-      }
-
-      if (piece->velocity.z <= 0.f && piece->origin.z - piece->rest <= piece->ground) {
-        piece->landed = true;
-        piece->landedTime = now;
-        piece->landedOrigin = piece->origin;
-        memcpy(piece->landedAxes, piece->axes, sizeof(piece->axes));
-        piece->velocity = Vec3_Zero();
-      }
-    } else {
-
-      // it settles, flat, upright, at the heading that it fell with, onto the ground
-      const float t = Smoothf(Clampf01((now - piece->landedTime) / (1000.f * CG_PIECE_SETTLE)), 0.f, 1.f);
-
-      Vec3 level = piece->landedAxes[0];
-      level.z = 0.f;
-      if (Vec3_Length(level) < .2f) {
-        level = piece->landedAxes[1];
-        level.z = 0.f;
-        level = Vec3_Cross(Vec3_Up(), level);
-      }
-      level = Vec3_Normalize(level);
-
-      const Vec3 flat[3] = { level, Vec3_Cross(Vec3_Up(), level), Vec3_Up() };
-
-      piece->axes[2] = Vec3_Normalize(Vec3_Mix(piece->landedAxes[2], flat[2], t));
-      piece->axes[0] = Vec3_Normalize(Vec3_Subtract(Vec3_Mix(piece->landedAxes[0], flat[0], t), Vec3_Scale(piece->axes[2], Vec3_Dot(Vec3_Mix(piece->landedAxes[0], flat[0], t), piece->axes[2]))));
-      piece->axes[1] = Vec3_Cross(piece->axes[2], piece->axes[0]);
-
-      piece->origin.z = Mixf(piece->landedOrigin.z, piece->ground + piece->rest, t);
+    // what burned is charred, the more the longer it burned
+    float shade = 1.f;
+    if (piece->burnLength) {
+      const uint32_t burned = (now < piece->burnTime ? now : piece->burnTime) - piece->time;
+      shade = 1.f - .7f * Clampf01((float) burned / piece->burnLength);
     }
 
     // in its last moments on the ground it fades
-    const uint32_t left = piece->landed ? CG_PIECE_LIFETIME - age : CG_PIECE_LIFETIME;
+    const uint32_t lain = piece->restTime ? now - piece->restTime : 0;
+    const uint32_t left = lain < piece->lifetime ? piece->lifetime - lain : 0;
     const float fade = left < CG_PIECE_FADE ? (float) left / CG_PIECE_FADE : 1.f;
 
     for (int32_t j = 0; j < piece->numMembers; j++) {
       CGamePieceMember *member = &piece->members[j];
 
       member->e.id = member;
-      Cg_PartPlace(member->axes, member->translation, piece->axes[0], piece->axes[1], piece->axes[2], piece->origin,
+      Cg_PartPlace(member->axes, member->translation, f->axes[0], f->axes[1], f->axes[2], f->origin,
                    &member->e.origin, &member->e.angles);
 
+      member->e.color = MakeVec4(shade, shade, shade, fade);
       if (fade < 1.f) {
-        member->e.color.w = fade;
         member->e.effects |= EF_BLEND | EF_NO_SHADOW;
       }
 
@@ -371,42 +551,80 @@ void Cg_AddPieces(void) {
 }
 
 /**
+ * @brief Lights a fire of spilled fuel on the ground at the point, as large as the crash was violent.
+ */
+static void Cg_AddFire(const Vec3 origin, float k) {
+
+  CGameFire *fire = &fires[nextFire];
+  nextFire = (nextFire + 1) % CG_MAX_FIRES;
+
+  *fire = (CGameFire) {
+    .origin = origin,
+    .size = Clampf(1.f + 1.5f * k, 1.f, 3.f),
+    .time = cgi.client->unclampedTime,
+    .lifetime = (uint32_t) (RandomRangef(12000.f, 20000.f) * Clampf(k, .5f, 1.5f)),
+  };
+}
+
+/**
  * @see cg_aces.h
  */
-void Cg_AddDebris(void) {
+void Cg_AddFires(void) {
 
-  const float dt = cgi.client->worldMsec / 1000.f;
+  const uint32_t now = cgi.client->unclampedTime;
 
-  for (int32_t i = 0; i < CG_MAX_DEBRIS; i++) {
-    CGameDebris *d = &debris[i];
-    if (!d->e.model) {
+  for (int32_t i = 0; i < CG_MAX_FIRES; i++) {
+    CGameFire *fire = &fires[i];
+    if (!fire->lifetime) {
       continue;
     }
 
-    // it falls all the way to the ground, and lies there a while
-    const uint32_t now = cgi.client->unclampedTime;
-    if (d->landed ? now - d->landedTime > CG_DEBRIS_LIFETIME : now - d->time > CG_DEBRIS_FALL) {
-      d->e.model = NULL;
+    const uint32_t age = now - fire->time;
+    if (age > fire->lifetime) {
+      fire->lifetime = 0;
       continue;
     }
 
-    if (!d->landed) {
-      Cg_FallThroughAir(&d->velocity, d->e.origin, CG_DEBRIS_DESCENT, dt);
+    // it roars up, and dies down over its last third
+    const float life = (float) age / fire->lifetime;
+    const float heat = life < .67f ? 1.f : (1.f - life) / .33f;
 
-      d->e.angles = Vec3_ClampEuler(Vec3_Fmaf(d->e.angles, dt, d->spin));
-
-      const Vec3 end = Vec3_Fmaf(d->e.origin, dt, d->velocity);
-      const CollisionTrace tr = cgi.Trace(d->e.origin, end, Box3f(.2f, .2f, .2f), NULL, CONTENTS_MASK_SOLID);
-
-      d->e.origin = tr.end;
-      d->landed = tr.fraction < 1.f || tr.startSolid;
-      if (d->landed) {
-        d->landedTime = now;
-      }
+    // a gain of none is the sound system's whole gain: a fire too low to be heard is not played
+    const float gain = CG_FIRE_GAIN * heat * Clampf(fire->size / 2.5f, .5f, 1.f);
+    if (fireSample && gain > .01f) {
+      Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+        .sample = fireSample,
+        .origin = fire->origin,
+        .entity = fire,
+        .flags = S_PLAY_LOOP | S_PLAY_FRAME,
+        .gain = gain,
+      });
     }
 
-    cgi.AddEntity(cgi.view, &d->e);
+    if (!Cg_TrailDue(&fire->trailTime, 50)) {
+      continue;
+    }
+
+    const Vec3 point = Vec3_Add(fire->origin, MakeVec3(RandomRangef(-1.f, 1.f) * fire->size, RandomRangef(-1.f, 1.f) * fire->size, .3f));
+    Cg_Flames(point, heat, fire->size * .6f, Randomf() < .5f);
   }
+}
+
+/**
+ * @brief Finds the ground where an aircraft struck, below where it was, within CG_CRASH_REACH.
+ * @return True if there was ground there, its point in `ground` and its normal in `normal`.
+ */
+static bool Cg_CrashGround(const Vec3 origin, Vec3 *ground, Vec3 *normal) {
+
+  const CollisionTrace tr = cgi.Trace(origin, Vec3_Fmaf(origin, -CG_CRASH_REACH, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+
+  if (tr.startSolid || tr.fraction == 1.f) {
+    return false;
+  }
+
+  *ground = tr.end;
+  *normal = tr.plane.normal;
+  return true;
 }
 
 /**
@@ -489,49 +707,324 @@ void Cg_Burst(const Vec3 origin) {
 }
 
 /**
- * @see cg_aces.h
+ * @brief The fireball of a crash: its fuel goes up at once, in a flash, and the burning spray of it is
+ * flung on along the way the aircraft was going.
  */
-void Cg_Crash(const Vec3 origin) {
+static void Cg_CrashFireball(const Vec3 point, const Vec3 up, const Vec3 heading, float k) {
 
-  const Vec3 center = Vec3_Add(origin, MakeVec3(0.f, 0.f, 1.f));
+  const Vec3 center = Vec3_Fmaf(point, 1.f + k, up);
 
   Cg_AddLight(&(const CGameLight) {
-    .origin = center,
-    .radius = 25.f,
+    .origin = Vec3_Fmaf(center, 2.f, up),
+    .radius = 20.f + 30.f * k,
     .color = MakeVec3(1.f, .55f, .25f),
-    .intensity = 2.f,
-    .decay = 800,
+    .intensity = 3.f,
+    .decay = 1200,
+  });
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.flash,
+    .origin = center,
+    .lifetime = 150,
+    .size = 8.f + 8.f * k,
+    .sizeVelocity = 40.f * k,
+    .color = MakeVec3(1.f, .8f, .55f),
   });
 
   Cg_AddWindSprite(&(CGameSprite) {
     .animation = cgameMedia.sprites.explosion,
     .origin = center,
-    .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, 30),
-    .size = 6.f,
-    .sizeVelocity = 3.f,
+    .velocity = Vec3_Scale(up, 2.f),
+    .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, 26),
+    .size = 5.f + 5.f * k,
+    .sizeVelocity = 4.f * k,
     .rotation = RandomRadian(),
     .color = MakeVec3(1.f, 1.f, 1.f),
   });
 
-  Cg_Crater(origin, RandomRangef(5.f, 7.f));
+  // the burning spray of its fuel, flung on along its way, and rolling up
+  const int32_t sprays = 2 + (int32_t) (4.f * k);
+  for (int32_t i = 0; i < sprays; i++) {
+    const Vec3 velocity = Vec3_Add(Vec3_Scale(heading, RandomRangef(4.f, 14.f) * k),
+                                   Vec3_Add(Vec3_Scale(up, RandomRangef(2.f, 6.f)), Vec3_RandomRange(-3.f, 3.f)));
+    Cg_AddWindSprite(&(CGameSprite) {
+      .animation = cgameMedia.sprites.explosion,
+      .origin = Vec3_Add(center, Vec3_RandomRange(-1.f, 1.f)),
+      .velocity = velocity,
+      .friction = 1.f,
+      .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, RandomRangef(20.f, 30.f)),
+      .size = RandomRangef(3.f, 5.5f) * Maxf(k, .5f),
+      .sizeVelocity = 2.f * k,
+      .rotation = RandomRadian(),
+      .color = MakeVec3(1.f, 1.f, 1.f),
+    });
+  }
 
-  for (int32_t i = 0; i < 6; i++) {
+  for (int32_t i = 0; i < 4 + (int32_t) (6.f * k); i++) {
+    Cg_AddWindSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.flame,
+      .origin = Vec3_Add(center, Vec3_RandomRange(-1.5f, 1.5f)),
+      .velocity = Vec3_Add(Vec3_Scale(heading, RandomRangef(2.f, 10.f) * k), Vec3_Scale(up, RandomRangef(1.f, 5.f))),
+      .friction = 1.5f,
+      .lifetime = RandomRangeu(500, 1100),
+      .size = RandomRangef(1.5f, 3.f) * Maxf(k, .5f),
+      .sizeVelocity = -1.f,
+      .rotation = RandomRadian(),
+      .color = ColorHSV(RandomRangef(15.f, 40.f), 1.f, 1.f).vec3,
+    });
+  }
+
+  // its black smoke, rolling up from the burning fuel
+  for (int32_t i = 0; i < 5 + (int32_t) (6.f * k); i++) {
     Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.smoke,
-      .origin = Vec3_Add(center, Vec3_RandomRange(-1.5f, 1.5f)),
-      .velocity = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), RandomRangef(3.f, 8.f)),
-      .size = RandomRangef(2.f, 3.5f),
-      .sizeVelocity = 1.5f,
+      .origin = Vec3_Add(center, Vec3_RandomRange(-2.f, 2.f)),
+      .velocity = Vec3_Add(Vec3_Scale(heading, RandomRangef(0.f, 4.f) * k), MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), RandomRangef(3.f, 9.f))),
+      .friction = .5f,
+      .size = RandomRangef(2.5f, 4.f) * Maxf(k, .6f),
+      .sizeVelocity = 1.5f * Maxf(k, .6f),
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-.3f, .3f),
-      .lifetime = RandomRangef(2500.f, 4000.f),
-      .color = MakeVec3(.08f, .07f, .06f),
+      .lifetime = RandomRangeu(3500, 6500),
+      .color = MakeVec3(.06f, .055f, .05f),
+      .lighting = 1.f,
+    });
+  }
+}
+
+/**
+ * @brief The splinters of its wood and the scraps of its fabric, and sparks from its engine, flung out
+ * along its way as it breaks up.
+ */
+static void Cg_CrashSplinters(const Vec3 point, const Vec3 up, const Vec3 heading, const Vec3 velocity, float k) {
+
+  const Vec3 center = Vec3_Fmaf(point, 1.f, up);
+
+  for (int32_t i = 0; i < 12 + (int32_t) (30.f * k); i++) {
+    const bool fabric = Randomf() < .35f;
+    const Vec3 color = fabric ? MakeVec3(.78f, .72f, .58f) : MakeVec3(.35f, .25f, .16f);
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = Vec3_Add(center, Vec3_RandomRange(-1.f, 1.f)),
+      .velocity = Vec3_Add(Vec3_Scale(velocity, RandomRangef(.1f, .5f)),
+                           Vec3_Add(Vec3_Scale(Vec3_RandomDir(), RandomRangef(4.f, 14.f) * k), Vec3_Scale(up, RandomRangef(3.f, 10.f) * k))),
+      .acceleration.z = -PM_GRAVITY,
+      .friction = fabric ? 2.f : .3f,
+      .size = RandomRangef(.08f, fabric ? .3f : .2f),
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-6.f, 6.f),
+      .lifetime = RandomRangeu(1200, 2600),
+      .color = color,
       .lighting = 1.f,
     });
   }
 
-  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
-    .origin = origin,
-    .sample = cgameMedia.sounds.explosion,
+  for (int32_t i = 0; i < 4 + (int32_t) (8.f * k); i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.spark,
+      .origin = center,
+      .velocity = Vec3_Add(Vec3_Scale(heading, RandomRangef(4.f, 12.f) * k), Vec3_Scale(Vec3_RandomDir(), RandomRangef(3.f, 10.f))),
+      .acceleration.z = -PM_GRAVITY,
+      .lifetime = RandomRangeu(300, 700),
+      .size = RandomRangef(.15f, .3f),
+      .color = MakeVec3(1.f, .7f, .35f),
+    });
+  }
+}
+
+/**
+ * @brief The earth that a crash throws up: a fountain and clods of it, flung on along the way the
+ * aircraft was going, the shock of it racing out along the ground, and a cloud of dust that hangs and
+ * drifts.
+ */
+static void Cg_CrashEarth(const Vec3 point, const Vec3 up, const Vec3 heading, float k) {
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.explosionRing02,
+    .origin = Vec3_Fmaf(point, .4f, up),
+    .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosionRing02, 20),
+    .size = 4.f,
+    .sizeVelocity = 70.f * k,
+    .sizeAcceleration = -70.f * k,
+    .rotation = RandomRadian(),
+    .dir = up,
+    .color = MakeVec3(.55f, .5f, .42f),
   });
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.poof01,
+    .origin = Vec3_Fmaf(point, 1.f + k, up),
+    .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.poof01, 24),
+    .size = 6.f + 6.f * k,
+    .sizeVelocity = 3.f * k,
+    .rotation = RandomRadian(),
+    .color = MakeVec3(.5f, .43f, .33f),
+    .lighting = 1.f,
+  });
+
+  // the fountain of earth, which falls back
+  for (int32_t i = 0; i < 6 + (int32_t) (14.f * k); i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(Vec3_Fmaf(point, .5f, up), Vec3_RandomRange(-1.f, 1.f)),
+      .velocity = Vec3_Add(Vec3_Scale(heading, RandomRangef(2.f, 12.f) * k),
+                           Vec3_Add(Vec3_Scale(up, RandomRangef(5.f, 16.f) * k), Vec3_RandomRange(-3.f * k, 3.f * k))),
+      .acceleration = MakeVec3(0.f, 0.f, -PM_GRAVITY),
+      .size = RandomRangef(.8f, 1.6f) * Maxf(k, .5f),
+      .sizeVelocity = .6f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-1.f, 1.f),
+      .lifetime = RandomRangeu(1400, 2600),
+      .color = MakeVec3(.22f, .18f, .13f),
+      .lighting = 1.f,
+    });
+  }
+
+  // its clods
+  for (int32_t i = 0; i < 10 + (int32_t) (24.f * k); i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = Vec3_Add(Vec3_Fmaf(point, .3f, up), Vec3_RandomRange(-1.5f, 1.5f)),
+      .velocity = Vec3_Add(Vec3_Scale(heading, RandomRangef(3.f, 18.f) * k),
+                           Vec3_Add(Vec3_Scale(up, RandomRangef(4.f, 14.f) * k), Vec3_RandomRange(-4.f * k, 4.f * k))),
+      .acceleration.z = -PM_GRAVITY,
+      .size = RandomRangef(.1f, .3f),
+      .lifetime = RandomRangeu(900, 1800),
+      .color = MakeVec3(.2f, .16f, .11f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
+    });
+  }
+
+  // the dust that hangs over it, and drifts on the wind
+  for (int32_t i = 0; i < 4 + (int32_t) (6.f * k); i++) {
+    Cg_AddWindSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.puffCloud,
+      .origin = Vec3_Add(Vec3_Fmaf(point, 1.f, up), MakeVec3(RandomRangef(-3.f, 3.f) * k, RandomRangef(-3.f, 3.f) * k, 0.f)),
+      .velocity = Vec3_Add(Vec3_Scale(heading, RandomRangef(1.f, 5.f) * k), MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), RandomRangef(.5f, 2.f))),
+      .friction = .7f,
+      .size = RandomRangef(3.f, 5.f) * Maxf(k, .5f),
+      .sizeVelocity = 1.5f * k,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.2f, .2f),
+      .lifetime = RandomRangeu(4000, 7000),
+      .color = MakeVec3(.45f, .39f, .3f),
+      .lighting = 1.f,
+    });
+  }
+
+  Cg_Crater(point, RandomRangef(3.f, 4.f) + 3.f * k);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_Crash(const Vec3 origin, const Vec3 velocity) {
+
+  const float speed = Vec3_Length(velocity);
+  const float k = Cg_CrashScale(speed);
+
+  // the way it was going, along the ground, which its fire and earth are flung along
+  Vec3 heading = MakeVec3(velocity.x, velocity.y, 0.f);
+  heading = Vec3_Length(heading) > 1.f ? Vec3_Normalize(heading) : Vec3_Zero();
+
+  Vec3 ground, normal;
+  const bool landed = Cg_CrashGround(origin, &ground, &normal);
+
+  // in water, it goes up where it struck the water, and nothing burns, and no earth is thrown
+  const bool wet = (cgi.PointContents(origin) & CONTENTS_MASK_LIQUID) ||
+                   (landed && (cgi.PointContents(Vec3_Fmaf(ground, .5f, normal)) & CONTENTS_MASK_LIQUID));
+
+  const Vec3 point = landed && !wet ? ground : origin;
+  const Vec3 up = landed && !wet ? normal : Vec3_Up();
+
+  Cg_CrashFireball(point, up, heading, k);
+  Cg_CrashSplinters(point, up, heading, velocity, k);
+
+  if (landed && !wet) {
+    Cg_CrashEarth(point, up, heading, k);
+    Cg_AddFire(Vec3_Fmaf(point, .2f, up), k);
+  }
+
+  // its fuel goes up, and its airframe breaks up, the heavier the deeper
+  const int32_t pitch = (int32_t) lroundf(-TONES_PER_OCTAVE * .25f * (k - 1.f));
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .origin = point,
+    .sample = cgameMedia.sounds.explosion,
+    .pitch = pitch,
+  });
+
+  if (crashSample) {
+    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+      .origin = point,
+      .sample = crashSample,
+      .pitch = pitch,
+      .gain = Clampf(.4f + .6f * k, .5f, 1.f),
+    });
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
+
+  const ClientEntity *ent = NULL;
+  if (entity >= 0 && entity < MAX_ENTITIES && cgi.client->entities[entity].frameNum == cgi.client->frame.frameNum) {
+    ent = &cgi.client->entities[entity];
+  }
+
+  // our own crash, which we saw as we struck, ahead of the server: our wreck is drawn without what
+  // our aircraft threw then, and nothing more is thrown
+  if (ent && entity == cgi.client->frame.ps.entity && ownCrash.predicted &&
+      cgi.client->unclampedTime - ownCrash.time < CG_CRASH_PREDICTED_MILLIS &&
+      Vec3_Distance(origin, ownCrash.origin) < CG_CRASH_PREDICTED_DISTANCE) {
+    Cg_ScatteredFrom(ent, ownCrash.scattered);
+    return;
+  }
+
+  Cg_Crash(origin, velocity);
+
+  // its wreck is new in this frame, which has not yet been drawn: its state is where it struck
+  if (ent) {
+    Cg_ScatterAircraft(ent, ent->current.origin, ent->current.angles, velocity);
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_PredictCrash(const PMove *pm) {
+
+  Vec3 velocity;
+  if (!Cg_IsFlying() || !Pm_Struck(&velocity) || ownCrash.predicted) {
+    return;
+  }
+
+  ownCrash.predicted = true;
+  ownCrash.time = cgi.client->unclampedTime;
+  ownCrash.origin = pm->s.origin;
+
+  Cg_Crash(pm->s.origin, velocity);
+
+  ownCrash.scattered = Cg_ScatterAircraft(cgi.client->entity, pm->s.origin, pm->s.viewAngles, velocity);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_PredictedCrashDidComplete(const PMove *pm) {
+
+  if (!(pm->s.flags & PMF_CRASHED)) {
+    ownCrash.predicted = false;
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_CrashPredicted(void) {
+  return ownCrash.predicted;
 }

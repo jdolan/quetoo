@@ -860,6 +860,15 @@ float Pm_Wingspan(const PMoveAircraft *a);
 PMoveControls Pm_FlownControls(void);
 
 /**
+ * @return True if the last `Pm_Move` crashed the aircraft, which had not crashed as it began: the
+ * move in which it struck the ground or the world. The game and the client game set off its crash by
+ * it, where the move left it.
+ * @param velocity If not `NULL`, receives the velocity it struck at, which the crash has taken from
+ * it, or zero if it did not strike.
+ */
+bool Pm_Struck(Vec3 *velocity);
+
+/**
  * @brief The control surfaces an aircraft has lost, shot or torn away, and the structures it has
  * broken up into, as a mask. A wing that separates takes its ailerons with it, and the tail its
  * elevator and rudder, so a broken structure's surfaces are lost as well.

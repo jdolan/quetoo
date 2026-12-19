@@ -57,6 +57,7 @@ static struct {
   CGameSceneWillPopulateHook SceneWillPopulate;
   CGameParseConfigStringHook ParseConfigString;
   CGameMoveCommandWillRunHook MoveCommandWillRun;
+  CGameMoveCommandDidRunHook MoveCommandDidRun;
   CGameSceneDidPopulateHook SceneDidPopulate;
   CGameMainMenuDidLoadHook MainMenuDidLoad;
   CGameSettingsDidLoadHook SettingsDidLoad;
@@ -259,8 +260,8 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
   Cg_AddReports();
 
-  Cg_AddDebris();
   Cg_AddPieces();
+  Cg_AddFires();
 
   Cg_AddWindsocks();
 
@@ -433,11 +434,8 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     }
     case AE_CRASH: {
       const Vec3 origin = cgi.ReadPosition();
-      const int32_t entity = cgi.ReadShort();
-      Cg_Crash(origin);
-      if (entity >= 0 && entity < MAX_ENTITIES) {
-        Cg_ScatterAircraft(&cgi.client->entities[entity], origin);
-      }
+      const Vec3 velocity = cgi.ReadPosition();
+      Cg_AircraftCrash(origin, velocity, cgi.ReadShort());
       break;
     }
     default:
@@ -455,6 +453,16 @@ static void Cg_MoveCommandWillRun_Aces(PMove *pm, const ClientCmd *cmd) {
   Pm_SetWindTime(cgi.client->time);
 
   previous.MoveCommandWillRun(pm, cmd);
+}
+
+/**
+ * @brief Sees our own crash as soon as the command that strikes is predicted, where it strikes.
+ */
+static void Cg_MoveCommandDidRun_Aces(const PMove *pm, const ClientCmd *cmd) {
+
+  previous.MoveCommandDidRun(pm, cmd);
+
+  Cg_PredictCrash(pm);
 }
 
 /**
@@ -585,6 +593,7 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   Cg_ClearBullets();
   Cg_ClearDebris();
+  Cg_LoadDebris();
   Cg_ClearTrails();
 
   Cg_LoadBalloons();
@@ -814,6 +823,9 @@ void Cg_Module_Init(void) {
 
     previous.MoveCommandWillRun = Cg_MoveCommandWillRun;
     Cg_MoveCommandWillRun = Cg_MoveCommandWillRun_Aces;
+
+    previous.MoveCommandDidRun = Cg_MoveCommandDidRun;
+    Cg_MoveCommandDidRun = Cg_MoveCommandDidRun_Aces;
 
     previous.SceneWillPopulate = Cg_SceneWillPopulate;
     Cg_SceneWillPopulate = Cg_SceneWillPopulate_Aces;

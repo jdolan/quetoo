@@ -183,6 +183,12 @@ typedef struct {
    */
   float hurt[3];
   uint32_t hurtTime;
+
+  /**
+   * @brief The velocity it struck the ground or the world at, in the move that crashed it, which its
+   * wreck's crash is thrown by.
+   */
+  Vec3 impact;
 } GameAircraftState;
 
 /**
@@ -683,10 +689,11 @@ int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 d
 void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3 normal);
 
 /**
- * @brief An aircraft crashing: a burst of flame and smoke, where it struck, and the wreck that it
- * leaves, or -1 for two that struck each other, which scatters its wings and its tail.
+ * @brief An aircraft crashing: a burst of flame and smoke, where it struck, as violent as the velocity
+ * it struck at, and the wreck that it leaves, or -1 for two that struck each other, which scatters its
+ * wings and its tail. It is sent as it strikes, with the first frame that carries its wreck there.
  */
-void G_AircraftCrash(const Vec3 origin, int32_t entity);
+void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity);
 
 /**
  * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes each of its parts

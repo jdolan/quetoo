@@ -115,6 +115,13 @@ PMoveLocals pmoveLocals;
 static PMoveControls flownControls;
 
 /**
+ * @brief True if the last move crashed the aircraft, which had not crashed as it began, and the
+ * velocity it struck at: what it moved at as the move began, which the crash has taken from it.
+ */
+static bool struck;
+static Vec3 struckVelocity;
+
+/**
  * @brief True if the aircraft stood on its wheels as the move began, as the last move left it: the
  * ground that it meets is then ground that it rolls on, rather than ground that it lands on.
  */
@@ -1974,6 +1981,18 @@ PMoveControls Pm_FlownControls(void) {
 }
 
 /**
+ * @see bg_flight.h
+ */
+bool Pm_Struck(Vec3 *velocity) {
+
+  if (velocity) {
+    *velocity = struckVelocity;
+  }
+
+  return struck;
+}
+
+/**
  * @brief Called by the game and the client game to update the player's
  * authoritative or predicted movement state, respectively.
  */
@@ -1983,6 +2002,11 @@ void Pm_Move(PMove *move) {
   flownControls = (PMoveControls) { 0 };
   rolledOn = pm->s.flags & PMF_ON_GROUND;
 
+  struck = false;
+  struckVelocity = Vec3_Zero();
+
+  const bool crashed = (pm->s.flags & PMF_CRASHED) && !(pm->s.flags & PMF_TIME_TELEPORT);
+
   Pm_Init();
 
   if (pm->s.type == PM_FREEZE) { // no movement
@@ -1991,6 +2015,11 @@ void Pm_Move(PMove *move) {
 
   if (Pm_IsFlight()) {
     Pm_FlightMove();
+
+    if (!crashed && (pm->s.flags & PMF_CRASHED)) {
+      struck = true;
+      struckVelocity = pmoveLocals.previousVelocity;
+    }
   } else {
     Pm_FlyMove();
   }

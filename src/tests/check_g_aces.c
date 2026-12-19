@@ -137,7 +137,20 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
 void G_CollideAircraft(GameClient *cl) {
 }
 
+/**
+ * @brief True if a crash kills its pilot, and leaves their wreck, as the game's damage does: only the
+ * crash tests ask it.
+ */
+static bool crashKills;
+
 void G_Damage(const GameDamage *damage) {
+
+  GameEntity *target = damage->target;
+
+  if (crashKills && target->client && damage->mod == MOD_FALLING && !target->dead) {
+    target->dead = true;
+    G_ClientLeaveBody_Aces(target->client, damage->mod, target->velocity);
+  }
 }
 
 GameEntity *G_Find(GameEntity *from, ptrdiff_t field, const char *match) {
@@ -277,6 +290,8 @@ static void setup(void) {
 
   light = 1.f;
   numAllocatedEntities = 0;
+  memset(allocatedEntities, 0, sizeof(allocatedEntities));
+  crashKills = false;
 
   gameTeamList[TEAM_RED].id = TEAM_RED;
   gameTeamList[TEAM_BLUE].id = TEAM_BLUE;
@@ -2589,6 +2604,250 @@ START_TEST(artillery_obituary)
 END_TEST
 
 /**
+ * @brief The crashes that the game sent: where the last was, at what velocity, whose wreck, and how
+ * many it has sent.
+ */
+static struct {
+  Vec3 origin, velocity;
+  int32_t entity;
+  int32_t count;
+} testCrash;
+
+void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
+  testCrash.origin = origin;
+  testCrash.velocity = velocity;
+  testCrash.entity = entity;
+  testCrash.count++;
+}
+
+/**
+ * @brief The ground, flat at z = 0, met by the box's bottom.
+ */
+static CollisionTrace Test_TraceFloorBox(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+  return Test_TraceFloor(start, end, bounds);
+}
+
+static int32_t Test_NoContents(const Vec3 point) {
+  return 0;
+}
+
+static int32_t Test_NoBoxContents(const Box3 bounds) {
+  return 0;
+}
+
+static void Test_NoClientDidMove(GameClient *cl, const PMoveCmd *cmd) {
+}
+
+/**
+ * @brief Runs a frame's thinking: each entity that is due thinks.
+ */
+static void Test_RunThinks(void) {
+
+  for (size_t j = 0; j < lengthof(allocatedEntities); j++) {
+    GameEntity *e = &allocatedEntities[j];
+    if (e->inUse && e->Think && e->nextThink && e->nextThink <= gameLevel.time) {
+      e->nextThink = 0;
+      e->Think(e);
+    }
+  }
+}
+
+/**
+ * @brief Where and how an aircraft struck the ground: the time of the frame that first carries its
+ * wreck, its velocity as the move that crashed it began, where that move left it, and the time of the
+ * frame that carries its crash, or 0.
+ */
+typedef struct {
+  uint32_t impact;
+  Vec3 velocity, origin;
+  uint32_t sent;
+} Test_Crash;
+
+/**
+ * @brief Flies the client's aircraft into flat ground at z = 0, as the server moves it, a command a
+ * frame, and runs the frames until the game sends its crash, or for `most` frames.
+ * @return True if it crashed.
+ */
+static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float pitch, float altitude, int32_t most,
+                               Test_Crash *crash) {
+
+  GameEntity *ent = cl->entity;
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  gi.Trace = Test_TraceFloorBox;
+  gi.PointContents = Test_NoContents;
+  gi.BoxContents = Test_NoBoxContents;
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WriteShort = Test_WriteShort;
+  gi.WritePosition = Test_WritePosition;
+  gi.WriteDir = Test_WriteDir;
+  gi.Multicast = Test_Multicast;
+  gamePrevious.ClientDidMove = Test_NoClientDidMove;
+  crashKills = true;
+  memset(&testCrash, 0, sizeof(testCrash));
+  memset(crash, 0, sizeof(*crash));
+
+  *s = (GameAircraftState) {
+    .index = index,
+    .rpm = a->rpm,
+    .temperature = .5f * (a->temperatureMin + a->temperatureMax),
+    .engine = 1.f,
+    .power = 1.f,
+    .elevator = 1.f,
+    .ailerons = 1.f,
+    .rudder = 1.f,
+    .airframe = 1.f,
+  };
+
+  cl->inventory[AMMO_FUEL] = 1000;
+  cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
+  cl->ps.pmState.params.gravity = PM_GRAVITY;
+  cl->ps.pmState.params.bounds = a->bounds;
+  cl->ps.pmState.viewAngles = MakeVec3(pitch, 0.f, 0.f);
+
+  Vec3 forward;
+  Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
+  cl->ps.pmState.velocity = Vec3_Scale(forward, speed);
+
+  ent->s.origin = MakeVec3(0.f, 0.f, altitude);
+  ent->s.angles = cl->ps.pmState.viewAngles;
+  ent->bounds = Box3fv(Vec3_Scale(Vec3_One(), 2.f * a->radius));
+  ent->dead = false;
+  G_WriteAircraftStats(cl);
+
+  gameLevel.time = 1000;
+
+  for (int32_t i = 0; i < most && !crash->sent; i++) {
+
+    // the pilot's command, which the server runs as it arrives, between frames
+    if (!ent->dead) {
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 0.f), .radiator = 1.f }, &cmd);
+
+      PMove pm = { 0 };
+      pm.s = cl->ps.pmState;
+      pm.s.origin = ent->s.origin;
+      pm.cmd = cmd;
+      pm.stats = cl->ps.stats;
+      pm.bounds = a->bounds;
+      pm.Trace = Test_TraceFloor;
+      pm.PointContents = Test_NoContents;
+      pm.BoxContents = Test_NoBoxContents;
+
+      const Vec3 before = pm.s.velocity;
+
+      Pm_SetWindTime(gameLevel.time);
+      Pm_Move(&pm);
+
+      cl->ps.pmState = pm.s;
+      ent->s.origin = pm.s.origin;
+      ent->s.angles = pm.s.viewAngles;
+      ent->velocity = pm.s.velocity;
+
+      G_ClientDidMove_Aces(cl, &cmd);
+
+      if (ent->dead) {
+        crash->impact = gameLevel.time + QUETOO_TICK_MILLIS;
+        crash->velocity = before;
+        crash->origin = pm.s.origin;
+      }
+    }
+
+    // the frame, which runs what thinks, and carries what was sent since the last
+    gameLevel.time += QUETOO_TICK_MILLIS;
+
+    Test_RunThinks();
+
+    if (testCrash.count) {
+      crash->sent = gameLevel.time;
+    }
+  }
+
+  return crash->impact != 0;
+}
+
+/**
+ * @brief An aircraft that flies into the ground crashes where it strikes, at the velocity it struck
+ * at, and the game sends its crash with the first frame that carries its wreck there. It once sent it
+ * only once the wreck, stopped dead where the aircraft's propeller or nose met the ground, its middle
+ * 1.6 to 7.8 m above it, had fallen from rest until its middle was half a metre from the ground: 425 to
+ * 1175 ms late, and half a metre up.
+ */
+START_TEST(crash_sent_at_impact)
+  {
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      const float pitches[] = { 15.f, 30.f, 60.f };
+      for (size_t p = 0; p < lengthof(pitches); p++) {
+        GameClient *cl = Test_Client(0, NULL, NULL);
+
+        Test_Crash crash;
+        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, 1000, &crash), "%s did not crash", a->name);
+        ck_assert_msg(crash.sent, "%s crashed, but no crash was sent", a->name);
+
+        Test_Report("%s, %.0f degrees nose down at 42 m/s: struck with its middle %.2f m up, at %.1f m/s; its crash is sent "
+                    "%u ms after the frame that carries its wreck, from %.2f m up, at %.1f m/s\n", a->name, pitches[p],
+                    crash.origin.z, Vec3_Length(crash.velocity), crash.sent - crash.impact, testCrash.origin.z,
+                    Vec3_Length(testCrash.velocity));
+
+        ck_assert_int_eq(crash.sent, crash.impact);
+        ck_assert_int_eq(testCrash.count, 1);
+        ck_assert_int_eq(testCrash.entity, cl->corpse->s.number);
+        ck_assert_float_lt(Vec3_Distance(testCrash.origin, crash.origin), .01f);
+        ck_assert_float_lt(Vec3_Distance(testCrash.velocity, crash.velocity), .01f);
+      }
+    }
+  }
+END_TEST
+
+/**
+ * @brief A wreck that crashed skids on a little, its wings and tail torn away, and settles onto the
+ * ground, where it lies on the lowest of what is left of it, not on its middle, nor in the air where its
+ * propeller or nose struck; and burns, without crashing again.
+ */
+START_TEST(crash_wreck_settles)
+  {
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      GameClient *cl = Test_Client(0, NULL, NULL);
+
+      Test_Crash crash;
+      ck_assert(Test_FlyIntoGround(cl, i, 42.f, 30.f, 8.f, 1000, &crash));
+
+      GameEntity *wreck = cl->corpse;
+      ck_assert_ptr_nonnull(wreck);
+
+      for (int32_t j = 0; j < 200; j++) {
+        gameLevel.time += QUETOO_TICK_MILLIS;
+        Test_RunThinks();
+      }
+
+      // it lies on the lowest of it, whose middle is above the ground: no higher than it struck, but for
+      // a nose that dug a few centimetres deeper into the ground than the move met it, which rises out
+      const float lowest = wreck->s.origin.z + wreck->bounds.mins.z;
+
+      const float skid = wreck->s.origin.x - crash.origin.x;
+
+      Test_Report("%s: struck with its middle %.2f m up, and skids %.1f m, to lie with it %.2f m up, its lowest point "
+                  "%.3f m up\n", a->name, crash.origin.z, skid, wreck->s.origin.z, lowest);
+
+      ck_assert_msg(fabsf(lowest) < .01f, "%s lies with its lowest point %.3f m up", a->name, lowest);
+      ck_assert_float_gt(skid, 2.f);
+      ck_assert_float_lt(skid, 25.f);
+      ck_assert_float_gt(wreck->s.origin.z, .1f);
+      ck_assert_float_lt(wreck->s.origin.z, crash.origin.z + .25f);
+      ck_assert(Vec3_Equal(wreck->velocity, Vec3_Zero()));
+      ck_assert(wreck->s.effects & EF_ENGINE_FIRE);
+      ck_assert_int_eq(testCrash.count, 1);
+    }
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -2644,6 +2903,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);
   tcase_add_test(tcase, bomb_impact);
   tcase_add_test(tcase, artillery_obituary);
+  tcase_add_test(tcase, crash_sent_at_impact);
+  tcase_add_test(tcase, crash_wreck_settles);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

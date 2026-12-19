@@ -444,7 +444,7 @@ static void G_AircraftCollide(const GameAircraftBoxes *a, const GameAircraftBoxe
   G_CollisionLose(b, cb, lossB, a->cl);
 
   if (contact == PM_CONTACT_TANGLE) {
-    G_AircraftCrash(Vec3_Mix(ca->point, cb->point, .5f), -1);
+    G_AircraftCrash(Vec3_Mix(ca->point, cb->point, .5f), Vec3_Mix(va, vb, .5f), -1);
   } else {
     if (lossA) {
       G_AircraftHit(NULL, ca->point, normal);
@@ -861,11 +861,12 @@ void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3 normal
 /**
  * @see g_aces.h
  */
-void G_AircraftCrash(const Vec3 origin, int32_t entity) {
+void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
 
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_CRASH);
   gi.WritePosition(origin);
+  gi.WritePosition(velocity);
   gi.WriteShort(entity);
   gi.Multicast(origin, MULTICAST_PHS);
 }

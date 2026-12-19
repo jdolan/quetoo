@@ -177,6 +177,8 @@ static void Cg_PredictionDidComplete_Aces(const PMove *pm) {
 
   module.predicted = pm->s.viewAngles;
   module.flown = Pm_FlownControls();
+
+  Cg_PredictedCrashDidComplete(pm);
 }
 
 /**

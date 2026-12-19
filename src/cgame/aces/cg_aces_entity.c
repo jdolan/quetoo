@@ -40,13 +40,25 @@ static struct {
   int32_t lost;
 
   /**
-   * @brief The structures that a crash has scattered from this entity, as `PMoveLostSurfaces`, and where
-   * it lay when it did: a wreck stays where it crashed, so that a mask that is not where the entity is
-   * is of another that had its number.
+   * @brief The structures that a crash has scattered from this entity, as `PMoveLostSurfaces`, with
+   * CG_SCATTERED_PROPELLERS, and the spawn of the entity it scattered them from: a mask of another
+   * spawn is of another entity that had its number.
    */
   int32_t scattered;
-  Vec3 scatterOrigin;
+  uint8_t scatterSpawnId;
 } surfaces[MAX_ENTITIES];
+
+/**
+ * @brief What a crash scatters of an aircraft besides its structures: its propellers and their hubs,
+ * which are no bit of `PMoveLostSurfaces`, which the game sends. Its wheels stay on what is left of
+ * it, on which the game lies its wreck.
+ */
+#define CG_SCATTERED_PROPELLERS (1 << 16)
+
+/**
+ * @brief How violent a crash, as `Cg_CrashScale` has it, tears off an aircraft's propellers.
+ */
+#define CG_SCATTER_PROPELLERS .5f
 
 /**
  * @brief Wheels that leave the ground spin down over this many seconds, the time their speed takes to
@@ -306,66 +318,143 @@ void Cg_RideAircraft(const ClientEntity *ent, const PMoveAircraft *a, Vec3 *orig
 }
 
 /**
+ * @return The velocity of a piece that a crash, at the velocity and as violent as `k`, throws from
+ * `point`: it carries on with a share of the aircraft's momentum, the share of that into the ground
+ * rebounding, and is flung out from where the aircraft struck, at `from`, and up.
+ */
+static Vec3 Cg_ScatterVelocity(const Vec3 velocity, const Vec3 from, const Vec3 point, float k) {
+
+  Vec3 v = Vec3_Scale(velocity, RandomRangef(.35f, .75f));
+  if (v.z < 0.f) {
+    v.z *= -RandomRangef(.15f, .4f);
+  }
+
+  Vec3 away = Vec3_Subtract(point, from);
+  away.z = 0.f;
+  if (Vec3_Length(away) < .1f) {
+    away = MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), 0.f);
+  }
+  away = Vec3_Normalize(away);
+
+  v = Vec3_Fmaf(v, RandomRangef(4.f, 10.f) * k, away);
+  v.z += RandomRangef(4.f, 11.f) * k;
+
+  return Vec3_Add(v, Vec3_RandomRange(-2.f * k, 2.f * k));
+}
+
+/**
+ * @return The tumble of a piece that a crash as violent as `k` throws: about any axis, in radians per
+ * second about the world's axes.
+ */
+static Vec3 Cg_ScatterSpin(float k) {
+  return Vec3_Scale(Vec3_RandomDir(), RandomRangef(3.f, 10.f) * Maxf(k, .5f));
+}
+
+/**
  * @see cg_aces.h
  */
-void Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 impact) {
+int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity) {
 
   const int32_t index = Cg_AircraftIndex(ent);
   if (index < 0 || !Cg_AircraftModel(index)) {
-    return;
+    return 0;
   }
 
+  const PMoveAircraft *a = Pm_Aircraft(index);
   const CGameParts *parts = Cg_AircraftParts(index);
+  const RenderModel *const *models = Cg_PartModels(index);
+  const CGameModelSkin *livery = Cg_AircraftLivery(ent);
+  const int32_t number = ent->current.number;
 
   PMoveControls controls;
   float rpm;
   int32_t lost;
   Pm_UnpackAircraftData(ent->current.data, &controls, &rpm, &lost);
 
+  // what was scattered from another that had its number is not this one's
+  if (surfaces[number].scatterSpawnId != ent->current.spawnId) {
+    surfaces[number].scattered = 0;
+  }
+
+  int32_t scattered = surfaces[number].scattered;
+
   RenderEntity aircraft = {
     .id = ent,
     .model = Cg_AircraftModel(index),
-    .origin = ent->origin,
-    .angles = ent->angles,
+    .origin = origin,
+    .angles = angles,
     .scale = 1.f,
     .lerp = 1.f,
     .color = Vec4_One(),
-    .effects = ent->current.effects,
+    .effects = ent->current.effects & ~EF_SELF,
   };
 
   const float deflections[CG_NUM_DEFLECTIONS] = { 0.f };
+  const float k = Cg_CrashScale(Vec3_Length(velocity));
 
   Vec3 forward, right, up;
-  Vec3_Vectors(ent->angles, &forward, &right, &up);
+  Vec3_Vectors(angles, &forward, &right, &up);
   const Vec3 left = Vec3_Negate(right);
 
+  // its wings and its tail, some of them alight with its fuel
   for (int32_t i = 0; i < parts->numParts; i++) {
     const CGamePart *part = &parts->parts[i];
     const int32_t bit = Cg_StructureBit(part->structure);
 
-    if (!bit || (lost & bit) || (surfaces[ent->current.number].scattered & bit) || !Cg_PartModels(index)[i]) {
+    if (!bit || (lost & bit) || (scattered & bit) || !models[i]) {
       continue;
     }
 
-    // thrown from where it struck, level with it and a little up
-    const Vec3 center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(ent->origin, part->pivot.x, forward), part->pivot.y, left), part->pivot.z, up);
-    Vec3 away = Vec3_Subtract(center, impact);
-    away.z = 0.f;
-    away = Vec3_Length(away) < .1f ? Vec3_RandomRange(-1.f, 1.f) : away;
-    away.z = 0.f;
-    away = Vec3_Normalize(away);
+    const Vec3 center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, part->pivot.x, forward), part->pivot.y, left), part->pivot.z, up);
+    const uint32_t burn = Randomf() < .3f + .4f * Minf(k, 1.f) ? (uint32_t) (RandomRangef(4000.f, 12000.f) * Maxf(k, .5f)) : 0;
 
-    const Vec3 kick = Vec3_Add(Vec3_Scale(away, RandomRangef(5.f, 11.f)), MakeVec3(0.f, 0.f, RandomRangef(3.f, 8.f)));
+    Cg_SeparatePiece(parts, models, i, &aircraft, livery, deflections, NULL, Cg_ScatterVelocity(velocity, origin, center, k),
+                     Cg_ScatterSpin(k), burn);
 
-    // the kick is in the aircraft's axes, to which the world's is turned back
-    const Vec3 local = MakeVec3(Vec3_Dot(kick, forward), Vec3_Dot(kick, left), Vec3_Dot(kick, up));
-
-    Cg_SeparatePiece(parts, Cg_PartModels(index), i, &aircraft, Cg_AircraftLivery(ent), deflections, NULL, Vec3_Zero(), local);
-
-    surfaces[ent->current.number].scattered |= bit;
+    scattered |= bit;
   }
 
-  surfaces[ent->current.number].scatterOrigin = ent->current.origin;
+  // its propellers, torn from their shafts, and flung on, still turning
+  if (k > CG_SCATTER_PROPELLERS && !(scattered & CG_SCATTERED_PROPELLERS)) {
+    for (int32_t i = 0; i < a->numPropellers; i++) {
+      const PMovePropeller *propeller = &a->propellers[i];
+
+      if (!Cg_PropellerModel(index, i)) {
+        continue;
+      }
+
+      if ((propeller->hub.y > CG_WING_ENGINE && (lost & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (lost & PM_LOST_WING_RIGHT))) {
+        continue;
+      }
+
+      RenderEntity thrown[2];
+      for (int32_t j = 0; j < 2; j++) {
+        thrown[j] = aircraft;
+        thrown[j].model = j ? Cg_PropellerHubModel(index, i) : Cg_PropellerModel(index, i);
+        thrown[j].origin = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, propeller->hub.x, forward), propeller->hub.y, left), propeller->hub.z, up);
+        Cg_ApplyModelSkin(livery, &thrown[j]);
+      }
+
+      const Vec3 spin = Vec3_Add(Vec3_Scale(forward, propeller->spin * RandomRangef(8.f, 14.f)), Vec3_RandomRange(-3.f, 3.f));
+      Cg_ThrowParts(thrown, thrown[1].model ? 2 : 1, origin, Cg_ScatterVelocity(velocity, origin, thrown[0].origin, k), spin, 0);
+    }
+
+    scattered |= CG_SCATTERED_PROPELLERS;
+  }
+
+  surfaces[number].scattered = scattered;
+  surfaces[number].scatterSpawnId = ent->current.spawnId;
+
+  return scattered;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_ScatteredFrom(const ClientEntity *ent, int32_t scattered) {
+
+  surfaces[ent->current.number].scattered = scattered;
+  surfaces[ent->current.number].scatterSpawnId = ent->current.spawnId;
 }
 
 /**
@@ -585,9 +674,11 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
   const int32_t shed = fresh ? 0 : lost & ~surfaces[ent->current.number].lost;
   surfaces[ent->current.number].lost = lost;
 
-  // a crash scatters a wreck's wings and tail once, where it lies; another entity's are not
-  if (surfaces[ent->current.number].scattered &&
-      (!(ent->current.effects & EF_CORPSE) || Vec3_Distance(ent->current.origin, surfaces[ent->current.number].scatterOrigin) > 5.f)) {
+  // a crash scatters a wreck's wings and tail once, wherever it skids to, and our own aircraft's as we
+  // see it strike, until our wreck takes its place; another entity's are not
+  const bool crashing = ent == cgi.client->entity && Cg_CrashPredicted();
+  if (surfaces[ent->current.number].scattered && !crashing &&
+      (!(ent->current.effects & EF_CORPSE) || ent->current.spawnId != surfaces[ent->current.number].scatterSpawnId)) {
     surfaces[ent->current.number].scattered = 0;
   }
   const int32_t apart = lost | surfaces[ent->current.number].scattered;
@@ -604,6 +695,10 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
 
   const Vec3 velocity = Cg_EntityVelocity(ent);
 
+  Vec3 forward, right, up;
+  Vec3_Vectors(aircraft->angles, &forward, &right, &up);
+  const Vec3 left = Vec3_Negate(right);
+
   // a structure that has just separated, with the surfaces and wheels nested in it, falls as a piece
   for (int32_t i = 0; i < parts->numParts; i++) {
     const int32_t bit = Cg_StructureBit(parts->parts[i].structure);
@@ -615,7 +710,11 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
           ? MakeVec3(-RandomRangef(2.f, 5.f), RandomRangef(-2.f, 2.f), RandomRangef(0.f, 2.f))
           : MakeVec3(RandomRangef(-1.f, 1.f), (structure->structure == CG_BREAK_LEFT ? 1.f : -1.f) * RandomRangef(3.f, 7.f), RandomRangef(1.f, 4.f));
 
-      Cg_SeparatePiece(parts, Cg_PartModels(index), i, aircraft, livery, drawn, rolls, velocity, kick);
+      // and tumbling about a random axis, mostly its own length, as a wing's lift and drag turn it
+      const Vec3 thrown = Vec3_Add(velocity, Vec3_Add(Vec3_Add(Vec3_Scale(forward, kick.x), Vec3_Scale(left, kick.y)), Vec3_Scale(up, kick.z)));
+      const Vec3 spin = Vec3_Add(Vec3_Scale(forward, RandomRangef(-6.f, 6.f)), Vec3_RandomRange(-3.f, 3.f));
+
+      Cg_SeparatePiece(parts, Cg_PartModels(index), i, aircraft, livery, drawn, rolls, thrown, spin, 0);
     }
   }
 
@@ -817,15 +916,18 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   const Vec3 origin = e.origin, angles = e.angles;
   const int32_t effects = e.effects;
 
+  // what a crash scattered of it is gone: its propellers, or the wings that carried them
+  const int32_t apart = lost | surfaces[ent->current.number].scattered;
+
   for (int32_t i = 0; i < a->numPropellers; i++) {
     const PMovePropeller *propeller = &a->propellers[i];
 
-    if (!Cg_PropellerModel(index, i)) {
+    if (!Cg_PropellerModel(index, i) || (apart & CG_SCATTERED_PROPELLERS)) {
       continue;
     }
 
     // an engine out on a wing that has gone goes with it
-    if ((propeller->hub.y > CG_WING_ENGINE && (lost & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (lost & PM_LOST_WING_RIGHT))) {
+    if ((propeller->hub.y > CG_WING_ENGINE && (apart & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (apart & PM_LOST_WING_RIGHT))) {
       continue;
     }
 
