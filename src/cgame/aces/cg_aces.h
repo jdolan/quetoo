@@ -431,9 +431,16 @@ bool Cg_Allows(GameRealism realism);
 bool Cg_IsFlying(void);
 
 /**
- * @return True if our aircraft is in the air for the eye: flying, or passed through by the developer
- * in no-clip, which the camera and the drawing treat as flying, but the controls and the movement
- * do not.
+ * @return True if a demo plays back the pilot in flight, with the camera on them rather than flying
+ * free: it is placed, their aircraft drawn and its slipstream heard as they were live, in the cockpit
+ * or behind it, though nothing here flies it or predicts it.
+ */
+bool Cg_IsWatchingFlight(void);
+
+/**
+ * @return True if our aircraft is in the air for the eye: flying, passed through by the developer in
+ * no-clip, or flown in a demo that the camera watches it in, which the camera and the drawing treat as
+ * flying, but the controls and the movement do not.
  */
 bool Cg_IsAloft(void);
 

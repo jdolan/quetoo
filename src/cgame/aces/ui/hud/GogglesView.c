@@ -184,9 +184,10 @@ static void updateOil(GogglesView *this, const PlayerState *ps, uint32_t now) {
     this->nextOil = now + (uint32_t) (Cg_OilInterval(leak) * Mixf(.5f, 1.5f, Randomf()));
   }
 
-  // the air past the goggles wipes the oil away, and in the chase camera there are none to see it on
+  // the air past the goggles wipes the oil away, and in the chase camera, or a demo's free camera,
+  // there are none to see it on
   const uint32_t wipe = Cg_OilWipe(Vec3_Length(ps->pmState.velocity));
-  const bool cockpit = !cgi.client->thirdPerson;
+  const bool cockpit = Cg_ViewIsSelf();
 
   for (size_t i = 0; i < lengthof(this->oil); i++) {
 

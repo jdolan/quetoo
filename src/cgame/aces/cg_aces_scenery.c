@@ -243,15 +243,15 @@ static CGameSlipstream Cg_Slipstream(float airspeed, float vne, bool external) {
 }
 
 /**
- * @return The slipstream heard this frame, for as long as our aircraft flies. Its layers swell and
- * die away as the airspeed changes; they take over from the gusts, and are heard over a throttled
- * engine without drowning one at full power.
+ * @return The slipstream heard this frame, for as long as our aircraft flies, or a demo of its flight
+ * is watched. Its layers swell and die away as the airspeed changes; they take over from the gusts,
+ * and are heard over a throttled engine without drowning one at full power.
  */
 static CGameSlipstream Cg_UpdateSlipstream(float airspeed) {
 
   CGameSlipstream slipstream = { 0 };
 
-  if (Cg_IsFlying()) {
+  if (Cg_IsFlying() || Cg_IsWatchingFlight()) {
     const PlayerState *ps = &cgi.client->frame.ps;
     const PMoveAircraft *a = Pm_Aircraft(Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1));
 

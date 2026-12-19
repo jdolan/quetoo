@@ -171,8 +171,16 @@ static bool Cg_IsNoClipping(void) {
 /**
  * @see cg_aces.h
  */
+bool Cg_IsWatchingFlight(void) {
+  const PlayerState *ps = &cgi.client->frame.ps;
+  return cgi.client->demoServer && ps->pmState.type == PM_NORMAL && Cg_CameraSubject(ps);
+}
+
+/**
+ * @see cg_aces.h
+ */
 bool Cg_IsAloft(void) {
-  return Cg_IsFlying() || Cg_IsNoClipping();
+  return Cg_IsFlying() || Cg_IsNoClipping() || Cg_IsWatchingFlight();
 }
 
 /**
@@ -396,7 +404,9 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
         cmd->buttons |= BUTTON_ENGINE_OFF;
       }
     } else {
-      module.seat = Vec3_Zero();
+      // a demo's flight is seen from the seat that the viewer keeps in its aircraft, as they would
+      // fly it, since the demo does not hold the pilot's
+      module.seat = Cg_IsWatchingFlight() ? Cg_SavedSeat() : Vec3_Zero();
       module.noClip = module.engineOff = false;
     }
     return;

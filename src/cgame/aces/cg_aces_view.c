@@ -102,7 +102,10 @@ static void Cg_WreckCamera(void) {
  */
 static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
-  if (ps->pmState.type == PM_DEAD && !ps->stats[STAT_CHASE]) {
+  // a demo's free camera has left our wreck behind, as it has our aircraft
+  const bool detached = cgi.client->demoServer && !Cg_CameraSubject(ps);
+
+  if (ps->pmState.type == PM_DEAD && !ps->stats[STAT_CHASE] && !detached) {
     Cg_WreckCamera();
     return;
   }
