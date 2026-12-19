@@ -205,6 +205,12 @@ typedef struct {
   int32_t defend;
 
   /**
+   * @brief Until when the bot holds the break that it made away from a collision, and its direction.
+   */
+  uint32_t breakUntil;
+  Vec3 breakDirection;
+
+  /**
    * @brief Whether the bot has taken off since it last died.
    */
   bool flying;

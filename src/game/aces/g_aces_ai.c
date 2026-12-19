@@ -314,6 +314,27 @@ typedef struct {
    * lost.
    */
   int32_t hurtMillis, alarmMillis, lostMillis;
+
+  /**
+   * @brief How far a bot looks for an aircraft that it might strike, and how many seconds ahead it
+   * reckons their closest approach, and no further, so that it closes to gun range, and fires, before
+   * it breaks.
+   */
+  float collisionRange, collisionHorizon, collisionTargetHorizon;
+
+  /**
+   * @brief How near their closest approach must be, for a bot to break away: so many of the wider
+   * wingspan of the two, and more by so many seconds of their closing speed, which the bot's response
+   * takes.
+   */
+  float collisionSpans, collisionLag;
+
+  /**
+   * @brief How long, in milliseconds, a bot holds the break it has made, and how hard it breaks: how
+   * many times as far off its heading, in its nose's lengths, it aims.
+   */
+  int32_t breakMillis;
+  float breakGain;
 } GameAiDoctrine;
 
 static const GameAiDoctrine doctrine = {
@@ -388,6 +409,13 @@ static const GameAiDoctrine doctrine = {
   .hurtMillis = 10000,
   .alarmMillis = 20000,
   .lostMillis = 30000,
+  .collisionRange = 900.f,
+  .collisionHorizon = 1.5f,
+  .collisionTargetHorizon = 1.f,
+  .collisionSpans = 1.5f,
+  .collisionLag = .1f,
+  .breakMillis = 600,
+  .breakGain = 2.f,
 };
 
 /**
@@ -1377,6 +1405,104 @@ static Vec3 G_Ai_Avoid(const GameClient *cl) {
 }
 
 /**
+ * @brief Looks for an aircraft, of any team, that the bot will strike if neither turns. The closest
+ * approach of two aircraft that fly straight on is where their relative position, along their relative
+ * velocity, is least: at `t = -(r . v) / (v . v)` seconds, by as much as `|r + v t|`. If that is within a
+ * few seconds, and by less than a margin of a few wingspans, more at a higher closing speed, the bot
+ * breaks away. It breaks from the miss that it predicts: it turns away from where the other will pass,
+ * to the side that opens the miss soonest, which, for the other aircraft that does the same, is the
+ * other side. For a miss too small to tell sides by, a head-on pass, it breaks to its own right, up,
+ * as the pilots of the day did, and so does the other, to its own, which is the other side of the
+ * pass. It holds a break for a second, so that it does not turn back into a pass that it has just
+ * opened, and breaks down only well above the ground.
+ * @return True if the bot breaks, or holds a break, and the direction it breaks to.
+ */
+static bool G_Ai_Collision(const GameClient *cl, GameAiPilot *p, float height, Vec3 *direction) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 velocity = cl->ps.pmState.velocity;
+  const float span = Pm_Wingspan(G_Ai_Aircraft(cl));
+
+  float soonest = doctrine.collisionHorizon;
+  Vec3 miss = Vec3_Zero();
+  bool imminent = false;
+
+  G_ForEachClient(other, {
+    if (other == cl || !G_Ai_IsAirborne(other)) {
+      continue;
+    }
+
+    const Vec3 r = Vec3_Subtract(other->entity->s.origin, origin);
+    if (Vec3_Length(r) > doctrine.collisionRange) {
+      continue;
+    }
+
+    const Vec3 v = Vec3_Subtract(other->ps.pmState.velocity, velocity);
+    const float vv = Vec3_Dot(v, v);
+    if (vv < 1.f) {
+      continue;
+    }
+
+    // the aircraft it hunts is let closer, to gun range and a little within it, before it breaks from it
+    const float t = -Vec3_Dot(r, v) / vv;
+    const float horizon = p->target == other->entity ? doctrine.collisionTargetHorizon : doctrine.collisionHorizon;
+    if (t <= 0.f || t >= soonest || t >= horizon) {
+      continue;
+    }
+
+    const Vec3 m = Vec3_Fmaf(r, t, v);
+    const float margin = doctrine.collisionSpans * Maxf(span, Pm_Wingspan(G_Ai_Aircraft(other))) + doctrine.collisionLag * sqrtf(vv);
+
+    if (Vec3_Length(m) < margin) {
+      soonest = t;
+      miss = m;
+      imminent = true;
+    }
+  });
+
+  if (!imminent) {
+    if (p->breakUntil > gameLevel.time) {
+      *direction = p->breakDirection;
+      return true;
+    }
+    return false;
+  }
+
+  // a break already made is held, rather than made again from where the bot now points
+  if (p->breakUntil > gameLevel.time) {
+    *direction = p->breakDirection;
+    return true;
+  }
+
+  const Vec3 forward = G_Ai_Forward(cl);
+
+  Vec3 right = Vec3_Cross(forward, Vec3_Up());
+  right = Vec3_Length(right) > .01f ? Vec3_Normalize(right) : MakeVec3(0.f, -1.f, 0.f);
+  const Vec3 up = Vec3_Normalize(Vec3_Cross(right, forward));
+
+  // away from where the other passes, across the bot's heading
+  Vec3 away = Vec3_Negate(miss);
+  away = Vec3_Fmaf(away, -Vec3_Dot(away, forward), forward);
+
+  if (Vec3_Length(away) < 2.f) {
+    away = Vec3_Fmaf(right, .5f, up);
+  }
+  away = Vec3_Normalize(away);
+
+  // not down, near the ground: across, the way it was going
+  if (away.z < 0.f && height < doctrine.deck) {
+    away = Vec3_Fmaf(away, -Vec3_Dot(away, up), up);
+    away = Vec3_Length(away) > .01f ? Vec3_Normalize(away) : right;
+  }
+
+  p->breakDirection = Vec3_Normalize(Vec3_Fmaf(forward, doctrine.breakGain, away));
+  p->breakUntil = gameLevel.time + doctrine.breakMillis;
+
+  *direction = p->breakDirection;
+  return true;
+}
+
+/**
  * @return True if a teammate is in the bot's line of fire, near enough to be hit.
  */
 static bool G_Ai_FriendInLine(const GameClient *cl, const Vec3 aim, float range) {
@@ -1520,6 +1646,23 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   const Vec3 ahead = Vec3_Fmaf(origin, doctrine.lookAhead, velocity);
   const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, CONTENTS_MASK_SOLID).fraction < 1.f;
+
+  // a collision that is about to happen is avoided before anything else, but the ground: it is the
+  // bot's own aircraft, and its pilot's own life, that it has to save
+  if (height >= doctrine.clearance && !closing && G_Ai_Collision(cl, p, height, &p->direction)) {
+    p->throttle = 1.f;
+
+    // and it fires as it goes into the break, while its guns still bear on its target: the pass that it
+    // breaks from is the one it fires on
+    if (p->target) {
+      const Vec3 targetVelocity = p->target->client ? p->target->client->ps.pmState.velocity : Vec3_Zero();
+      const float distance = Vec3_Distance(origin, p->target->s.origin);
+      const Vec3 lead = Pm_GunLead(origin, velocity, p->target->s.origin, targetVelocity);
+      const float bearing = acosf(Clampf(Vec3_Dot(forward, lead), -1.f, 1.f));
+      p->fire = distance < doctrine.fireRange && bearing < atanf(4.f / Maxf(distance, 1.f)) && !G_Ai_FriendInLine(cl, forward, distance);
+    }
+    return;
+  }
 
   if (height < doctrine.clearance || closing) {
 
