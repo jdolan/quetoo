@@ -532,6 +532,66 @@ START_TEST(check_Aces_SpinRecovery) {
 } END_TEST
 
 /**
+ * @return The seconds that the aircraft, spun and then flown out of it as a bot flies it, its throttle
+ * closed, its rudder full against the spin and its stick forward, by a pilot of the health, takes to
+ * fly again, or a negative if it does not within ten seconds.
+ */
+static float Test_WoundedSpinRecovery(int32_t index, int16_t health) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, .85f * Pm_Aircraft(index)->maxSpeed, 0.f, 3000.f);
+  t.controls.elevator = 1.f;
+  t.controls.rudder = .5f;
+
+  for (int32_t j = 0; j < 10 * 1000 / TEST_MSEC && !(t.pm.s.flags & PMF_SPINNING); j++) {
+    Test_Step(&t);
+  }
+
+  for (int32_t j = 0; j < 3 * 1000 / TEST_MSEC; j++) {
+    Test_Step(&t);
+  }
+
+  ck_assert(t.pm.s.flags & PMF_SPINNING);
+
+  // wounded in the spin
+  t.stats[STAT_HEALTH] = health;
+
+  t.controls.throttle = 0.f;
+  t.controls.rudder = (t.pm.s.flags & PMF_SPIN_RIGHT) ? -1.f : 1.f;
+  t.controls.elevator = -1.f;
+
+  for (int32_t j = 0; j < 10 * 1000 / TEST_MSEC; j++) {
+    if (!(t.pm.s.flags & (PMF_SPINNING | PMF_STALLED))) {
+      return j * TEST_MSEC / 1000.f;
+    }
+    Test_Step(&t);
+  }
+
+  return -1.f;
+}
+
+/**
+ * @brief A wounded pilot recovers from a spin as a whole one does, if more slowly as their wounds are
+ * graver, until they are so badly hurt that they can not push the rudder far enough against it.
+ */
+START_TEST(check_Aces_WoundedSpinRecovery) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const float whole = Test_WoundedSpinRecovery(i, (int16_t) PM_PILOT_HEALTH);
+    const float half = Test_WoundedSpinRecovery(i, (int16_t) (.5f * PM_PILOT_HEALTH));
+    const float grave = Test_WoundedSpinRecovery(i, (int16_t) (.3f * PM_PILOT_HEALTH));
+    const float dying = Test_WoundedSpinRecovery(i, (int16_t) (.1f * PM_PILOT_HEALTH));
+
+    Test_Report("%s: flies out of a spin in %.1f s whole, %.1f s at half health and %.1f s at three tenths; at a tenth, %s\n",
+                Pm_Aircraft(i)->name, whole, half, grave, dying < 0.f ? "never" : va("in %.1f s", dying));
+
+    ck_assert(half > 0.f && half < 1.25f * whole);
+    ck_assert(grave > 0.f && grave < 2.f * whole);
+    ck_assert(dying < 0.f);
+  }
+} END_TEST
+
+/**
  * @brief Flies a pull-up, then a roll, then lets go, in commands of the given length.
  */
 static Test_Flight Test_FlyManoeuvre(int32_t index, uint8_t msec) {
@@ -641,6 +701,7 @@ START_TEST(check_Aces_LiftDirection) {
   ck_assert_float_eq_tol(previous, 1.f, 1e-5f);
 } END_TEST
 
+
 /**
  * @see tests_aces.h
  */
@@ -654,6 +715,7 @@ void Test_AddFlightTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_Spin);
   tcase_add_test(tcase, check_Aces_SpinShortCommands);
   tcase_add_test(tcase, check_Aces_SpinRecovery);
+  tcase_add_test(tcase, check_Aces_WoundedSpinRecovery);
   tcase_add_test(tcase, check_Aces_PulsedPullStalls);
   tcase_add_test(tcase, check_Aces_StallsInAClimb);
   tcase_add_test(tcase, check_Aces_RollRate);

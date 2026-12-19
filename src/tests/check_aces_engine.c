@@ -84,8 +84,8 @@ START_TEST(check_Aces_Controls) {
 } END_TEST
 
 /**
- * @brief A wounded pilot works the stick only as far as their health allows: at half health, each
- * aircraft rolls about half as far in a second.
+ * @brief A wounded pilot works the stick only as far as their health allows, which a light wound
+ * costs little of: at half health, each aircraft rolls about three quarters as far in a second.
  */
 START_TEST(check_Aces_WoundedPilot) {
 
@@ -104,7 +104,7 @@ START_TEST(check_Aces_WoundedPilot) {
       rolled[j] = fabsf(t.pm.s.viewAngles.z);
     }
 
-    ck_assert_float_eq_tol(rolled[1] / rolled[0], .5f, .1f);
+    ck_assert_float_eq_tol(rolled[1] / rolled[0], .75f, .1f);
   }
 } END_TEST
 

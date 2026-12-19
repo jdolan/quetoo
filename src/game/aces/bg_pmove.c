@@ -605,10 +605,19 @@ static float Pm_Smoothstep(float t) {
 
 /**
  * @return How much of the stick and the rudder the pilot can work: all of it at full health, and
- * less as they are wounded.
+ * less as they are wounded, the more as their wounds are graver. A light wound costs them little of
+ * their strength, and one that leaves them near death nearly all of it: at half health they work
+ * three quarters of the travel, and at a fifth a third, which is about as little of the rudder
+ * against a spin as unwinds it.
  */
 static float Pm_Pilot(void) {
-  return pm->stats ? Clampf01(pm->stats[STAT_HEALTH] / PM_PILOT_HEALTH) : 1.f;
+
+  if (!pm->stats) {
+    return 1.f;
+  }
+
+  const float health = Clampf01(pm->stats[STAT_HEALTH] / PM_PILOT_HEALTH);
+  return health * (2.f - health);
 }
 
 /**

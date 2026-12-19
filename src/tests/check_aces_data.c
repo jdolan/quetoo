@@ -129,14 +129,14 @@ START_TEST(check_Aces_FlownControls) {
   ck_assert_float_eq_tol(flown.aileron, -.4f, .01f);
   ck_assert_float_eq_tol(flown.rudder, .8f, .01f);
 
-  // a wounded pilot works half the stick
+  // a pilot wounded to half health works three quarters of the stick
   t.stats[STAT_HEALTH] = (int16_t) (PM_PILOT_HEALTH * .5f);
   Test_Step(&t);
 
   flown = Pm_FlownControls();
-  ck_assert_float_eq_tol(flown.elevator, .25f, .01f);
-  ck_assert_float_eq_tol(flown.aileron, -.2f, .01f);
-  ck_assert_float_eq_tol(flown.rudder, .4f, .01f);
+  ck_assert_float_eq_tol(flown.elevator, .375f, .01f);
+  ck_assert_float_eq_tol(flown.aileron, -.3f, .01f);
+  ck_assert_float_eq_tol(flown.rudder, .6f, .01f);
 
   // the auto-level flies a banked aircraft's ailerons whatever the stick says
   t.stats[STAT_HEALTH] = (int16_t) PM_PILOT_HEALTH;

@@ -128,7 +128,7 @@
 
 /**
  * @brief A pilot's full health, as the game spawns them. A wounded pilot works the stick and the
- * rudder only as far as their health allows.
+ * rudder only as far as their health allows, which a light wound costs little of, and a grave one most.
  */
 #define PM_PILOT_HEALTH 100.f
 
