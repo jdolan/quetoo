@@ -646,22 +646,27 @@ PMoveFlakData Pm_FlakLead(const PMoveArtillery *piece, const Vec3 muzzle, const 
  * point where they reckon an aircraft will be, in metres and as a share of the slant range to it, as they
  * are settled on it, from not at all to wholly: along the line of sight, the range taker's and the fuse
  * setter's, and across it, the layers'. Unsettled, they miss by hundreds of metres at a few kilometres;
- * settled on an aircraft that holds its course, by tens.
+ * settled on an aircraft that holds its course, by a hundred or so. Flak was more a nuisance than a
+ * danger: the war's guns fired thousands of rounds for each aircraft they brought down. At 1 km a
+ * Camel that jinks is struck by a fragment or more in one round in nine; one that flies straight, in one
+ * in nine at first and one in three once its crew is settled, a minute on; at 2 km, one in fifty, and one
+ * in ten.
  */
 #define PM_FLAK_RANGE_ERROR 15.f
-#define PM_FLAK_RANGE_ERROR_UNSETTLED .08f
-#define PM_FLAK_RANGE_ERROR_SETTLED .04f
+#define PM_FLAK_RANGE_ERROR_UNSETTLED .12f
+#define PM_FLAK_RANGE_ERROR_SETTLED .06f
 #define PM_FLAK_CROSS_ERROR 6.f
-#define PM_FLAK_CROSS_ERROR_UNSETTLED .026f
-#define PM_FLAK_CROSS_ERROR_SETTLED .014f
+#define PM_FLAK_CROSS_ERROR_UNSETTLED .04f
+#define PM_FLAK_CROSS_ERROR_SETTLED .02f
 
 /**
  * @brief How much a crew settles on an aircraft with each round they fire at it while it holds its
- * course, and the share of it that they keep when its velocity changes, between one round and the next,
- * by more than PM_FLAK_JINK, in metres per second: a turn of some 12 degrees at 50 m/s, a climb or a dive
- * begun, or a change of speed.
+ * course, so that they are settled on one that holds it for seventeen rounds, some seventy seconds; and
+ * the share of it that they keep when its velocity changes, between one round and the next, by more than
+ * PM_FLAK_JINK, in metres per second: a turn of some 12 degrees at 50 m/s, a climb or a dive begun, or a
+ * change of speed.
  */
-#define PM_FLAK_SETTLE .15f
+#define PM_FLAK_SETTLE .06f
 #define PM_FLAK_UNSETTLE .25f
 #define PM_FLAK_JINK 10.f
 

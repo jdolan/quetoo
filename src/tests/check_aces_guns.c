@@ -578,10 +578,10 @@ static float Test_Normal(uint32_t *seed) {
 }
 
 /**
- * @brief A crew settles on an aircraft that holds its course, round by round, and loses most of it to one
- * that turns, climbs or dives between rounds. Settled, they threaten an S.E.5a flying straight and level
- * many times more than unsettled, as a pilot who jinks keeps them: by the fragments that strike it in a
- * round, on the average, near and far.
+ * @brief A crew settles on an aircraft that holds its course, round by round, over some seventy seconds,
+ * and loses most of it to one that turns, climbs or dives between rounds. Settled, they threaten an S.E.5a
+ * flying straight and level many times more than unsettled, as a pilot who jinks keeps them: by the
+ * fragments that strike it in a round, on the average, near and far.
  */
 START_TEST(check_Aces_FlakThreat) {
 
@@ -653,10 +653,12 @@ START_TEST(check_Aces_FlakThreat) {
 
     ck_assert_float_gt(hits[1], 3.f * hits[0]);
 
+    // a nuisance more than a danger: at 2.5 km, settled, a fragment in five rounds or so, and unsettled, one in
+    // thirty; but settled, a crippling round in some three thousand
     if (slants[i] == 2500.f) {
-      ck_assert_float_gt(hits[1], .2f);
-      ck_assert_float_lt(hits[1], 10.f);
-      ck_assert_float_lt(hits[0], .5f);
+      ck_assert_float_gt(hits[1], .1f);
+      ck_assert_float_lt(hits[1], 1.f);
+      ck_assert_float_lt(hits[0], .1f);
     }
   }
 } END_TEST
