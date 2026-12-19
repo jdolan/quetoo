@@ -47,6 +47,13 @@ static void applyStyle(View *self, const Style *style) {
   Cg_BindTeamColors(self, style, &((TeamStripeView *) self)->teamColors);
 }
 
+/**
+ * @see View::init(View *)
+ */
+static View *init(View *self) {
+  return $(self, initWithFrame, NULL);
+}
+
 static void render(View *self, Renderer *renderer) {
 
   super(View, self, render, renderer);
@@ -84,6 +91,7 @@ static void updateBindings(View *self, ident data) {
 static void initialize(Class *clazz) {
   ((ViewInterface *) clazz->interface)->applyStyle = applyStyle;
   ((ViewInterface *) clazz->interface)->awakeWithDictionary = awakeWithDictionary;
+  ((ViewInterface *) clazz->interface)->init = init;
   ((ViewInterface *) clazz->interface)->render = render;
   ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
 }

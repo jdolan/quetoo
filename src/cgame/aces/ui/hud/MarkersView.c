@@ -474,6 +474,13 @@ static void applyStyle(View *self, const Style *style) {
 }
 
 /**
+ * @see View::init(View *)
+ */
+static View *init(View *self) {
+  return $(self, initWithFrame, NULL);
+}
+
+/**
  * @see View::layoutSubviews(View *)
  */
 static void layoutSubviews(View *self) {
@@ -498,8 +505,9 @@ static void layoutSubviews(View *self) {
 static void initialize(Class *clazz) {
 
   ((ViewInterface *) clazz->interface)->applyStyle = applyStyle;
-  ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
+  ((ViewInterface *) clazz->interface)->init = init;
   ((ViewInterface *) clazz->interface)->layoutSubviews = layoutSubviews;
+  ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
 }
 
 /**

@@ -76,10 +76,18 @@ static void applyStyle(View *self, const Style *style) {
   $(self, bind, inlets, style->attributes);
 }
 
+/**
+ * @see View::init(View *)
+ */
+static View *init(View *self) {
+  return $(self, initWithFrame, NULL);
+}
+
 #pragma mark - Class lifecycle
 
 static void initialize(Class *clazz) {
   ((ViewInterface *) clazz->interface)->applyStyle = applyStyle;
+  ((ViewInterface *) clazz->interface)->init = init;
   ((ViewInterface *) clazz->interface)->render = render;
 }
 

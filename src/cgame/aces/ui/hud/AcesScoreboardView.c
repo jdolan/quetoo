@@ -159,6 +159,15 @@ static void addTable(ScoreboardView *self, const GameScore *scores, size_t count
   }
 }
 
+#pragma mark - View
+
+/**
+ * @see View::init(View *)
+ */
+static View *init(View *self) {
+  return super(View, self, init);
+}
+
 #pragma mark - ScoreboardView
 
 /**
@@ -215,6 +224,9 @@ static void rebuild(ScoreboardView *self) {
 #pragma mark - Class lifecycle
 
 static void initialize(Class *clazz) {
+
+  ((ViewInterface *) clazz->interface)->init = init;
+
   ((ScoreboardViewInterface *) clazz->interface)->rebuild = rebuild;
 }
 

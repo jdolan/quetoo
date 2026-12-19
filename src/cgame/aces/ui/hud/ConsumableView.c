@@ -50,6 +50,13 @@ static void awakeWithDictionary(View *self, const Dictionary *dictionary) {
 }
 
 /**
+ * @see View::init(View *)
+ */
+static View *init(View *self) {
+  return super(View, self, init);
+}
+
+/**
  * @brief Fills the gauge with what is left of the aircraft's full load: the bullets that all of its
  * guns hold, the bombs that it can carry, or the fuel that its tank holds, of which the pilot may have
  * taken only some.
@@ -107,6 +114,7 @@ static void updateBindings(View *self, ident data) {
 
 static void initialize(Class *clazz) {
   ((ViewInterface *) clazz->interface)->awakeWithDictionary = awakeWithDictionary;
+  ((ViewInterface *) clazz->interface)->init = init;
   ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
 }
 

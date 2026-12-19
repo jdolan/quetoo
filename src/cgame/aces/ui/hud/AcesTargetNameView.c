@@ -34,6 +34,13 @@ static void applyStyle(View *self, const Style *style) {
   Cg_BindTeamColors(self, style, &((AcesTargetNameView *) self)->teamColors);
 }
 
+/**
+ * @see View::init(View *)
+ */
+static View *init(View *self) {
+  return super(View, self, init);
+}
+
 #pragma mark - OverlayText
 
 /**
@@ -68,6 +75,7 @@ static bool colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, 
 static void initialize(Class *clazz) {
 
   ((ViewInterface *) clazz->interface)->applyStyle = applyStyle;
+  ((ViewInterface *) clazz->interface)->init = init;
 
   ((OverlayTextInterface *) clazz->interface)->textForFrame = textForFrame;
 
