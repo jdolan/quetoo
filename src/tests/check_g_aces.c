@@ -73,6 +73,14 @@ bool G_AddClientToTeam(GameClient *cl, const char *teamName) {
 void G_AddSpawn(Vector **spawns, GameEntity *spot) {
 }
 
+uint32_t G_Ai_RosterCount(void) {
+  return 0;
+}
+
+const GameAiRoster *G_Ai_RosterAt(uint32_t index) {
+  return NULL;
+}
+
 int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
   return 0;
 }
@@ -151,6 +159,9 @@ static void Test_ScoreKill(GameClient *cl, GameEntity *killer, uint32_t mod) {
  */
 static const char *const names[] = { "Bertangles", "Vert-Galant", "Lille" };
 
+static void Test_Debug(const DebugFlags debug, const char *func, const char *fmt, ...) {
+}
+
 static GameEntity spawnSpots[3];
 static GameEntity *spawnPointers[3][1];
 
@@ -161,6 +172,7 @@ static GameEntity *spawnPointers[3][1];
 static void setup(void) {
 
   memset(&gi, 0, sizeof(gi));
+  gi.Debug = Test_Debug;
   memset(&gameLevel, 0, sizeof(gameLevel));
   memset(clients, 0, sizeof(clients));
   memset(entities, 0, sizeof(entities));
@@ -398,6 +410,15 @@ START_TEST(client_info_is_the_aircraft)
     G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
     ck_assert_str_eq(va("\\%s/default", Pm_Aircraft(0)->name), info);
 
+    // a bot flies the livery its roster entry names, as a player the one they chose
+    struct GameAi bot;
+    cl->ai = &bot;
+    gameAircraft[0].index = 1;
+    Test_Client(0, "aircraft", va("%s/red", Pm_Aircraft(1)->name));
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq(va("\\%s/red", Pm_Aircraft(1)->name), info);
+    cl->ai = NULL;
+
     cl->persistent.spectator = true;
     G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
     ck_assert_str_eq("\\", info);
@@ -460,6 +481,62 @@ START_TEST(spawn_aircraft_is_the_teams)
     Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(ours)->name);
     Test_Client(0, "aircraft", aircraft);
     ck_assert_int_eq(ours, G_SpawnAircraft(cl, NULL));
+  }
+END_TEST
+
+/**
+ * @brief The level offers a team the aircraft that one of its open aerodromes keeps, and no other team's,
+ * and a roster entry flies where its own aircraft is offered: the order that the level's bots are drawn
+ * in, the entries that fly their own first, hangs on it.
+ */
+START_TEST(roster_flies_where_offered)
+  {
+    gameLevel.teams = true;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED];
+    GameTeam *central = &gameTeamList[TEAM_BLUE];
+
+    const int32_t ours = Test_TeamAircraft(entente, central);
+    const int32_t theirs = Test_TeamAircraft(central, entente);
+    ck_assert_int_ge(ours, 0);
+    ck_assert_int_ge(theirs, 0);
+
+    // the Entente's field keeps one aircraft, the Central Powers' another
+    gameAerodromes[0].team = entente;
+    Str_Copy(gameAerodromes[0].aircraft, Pm_Aircraft(ours)->name, sizeof(gameAerodromes[0].aircraft));
+    gameAerodromes[1].team = central;
+    Str_Copy(gameAerodromes[1].aircraft, Pm_Aircraft(theirs)->name, sizeof(gameAerodromes[1].aircraft));
+    gameAerodromes[2].spawnPoints.count = 0;
+
+    ck_assert(G_AircraftOffered(entente, ours));
+    ck_assert(G_AircraftOffered(central, theirs));
+    ck_assert(!G_AircraftOffered(entente, theirs));
+    ck_assert(!G_AircraftOffered(central, ours));
+
+    GameAiRoster entry;
+    memset(&entry, 0, sizeof(entry));
+
+    // with or without its livery, an entry flies where its aircraft is offered, and not elsewhere
+    Str_Format(entry.aircraft, sizeof(entry.aircraft), "%s/livery", Pm_Aircraft(ours)->name);
+    ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
+    ck_assert(!G_Ai_RosterFlies_Aces(&entry, central));
+
+    Str_Copy(entry.aircraft, Pm_Aircraft(ours)->name, sizeof(entry.aircraft));
+    ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
+
+    // one that names none, or none that there is, is as good as any
+    Str_Copy(entry.aircraft, "", sizeof(entry.aircraft));
+    ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
+    Str_Copy(entry.aircraft, "nonesuch/default", sizeof(entry.aircraft));
+    ck_assert(G_Ai_RosterFlies_Aces(&entry, central));
+
+    // an aerodrome with no spawn point offers nothing, and one that keeps none by name, all its team's
+    gameAerodromes[0].spawnPoints.count = 0;
+    ck_assert(!G_AircraftOffered(entente, ours));
+    gameAerodromes[0].spawnPoints.count = 1;
+    gameAerodromes[0].aircraft[0] = '\0';
+    ck_assert(G_AircraftOffered(entente, ours));
+    ck_assert(!G_AircraftOffered(entente, theirs));
   }
 END_TEST
 
@@ -1048,6 +1125,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, client_info_is_the_aircraft);
   tcase_add_test(tcase, spawn_aircraft_is_kept);
   tcase_add_test(tcase, spawn_aircraft_is_the_teams);
+  tcase_add_test(tcase, roster_flies_where_offered);
   tcase_add_test(tcase, scenario_aircraft_sets);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);

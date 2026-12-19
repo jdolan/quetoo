@@ -1266,6 +1266,24 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 /**
  * @see g_aces.h
  */
+bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team) {
+
+  char name[MAX_QPATH];
+  Str_Copy(name, entry->aircraft, sizeof(name));
+
+  char *slash = Str_FindChar(name, '/');
+  if (slash) {
+    *slash = '\0';
+  }
+
+  // Pm_AircraftIndex answers the first aircraft for a name that is none's
+  const int32_t index = Pm_AircraftIndex(name);
+  return Str_CaseCompare(Pm_Aircraft(index)->name, name) || G_AircraftOffered(team, index);
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   GameAiPilot *p = &gamePilots[cl->ps.client];

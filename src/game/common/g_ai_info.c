@@ -360,6 +360,15 @@ bool G_Ai_IsAnyAllowed(void) {
 }
 
 /**
+ * @brief The tail of the `G_Ai_RosterFlies` chain: every entry flies.
+ */
+static bool G_Ai_RosterFlies_Common(const GameAiRoster *entry, const GameTeam *team) {
+  return true;
+}
+
+GameAiRosterFliesHook G_Ai_RosterFlies = G_Ai_RosterFlies_Common;
+
+/**
  * @return True if a connected AI player has the roster entry.
  */
 static bool G_Ai_RosterInGame(const GameAiRoster *entry) {
@@ -420,6 +429,22 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
 
   bool reshuffled = false;
 
+  // an entry whose own machine the level offers is the one the level needs, and comes before one
+  // that would fly another's: the first of the shuffled order that the team may have and that is not
+  // in the game, without spending the order for those that it passes over
+  for (uint32_t i = 0; G_Ai_RosterFlies != G_Ai_RosterFlies_Common && !entry && i < aiRosterCount; i++) {
+    const GameAiRoster *next = &aiRoster[aiRosterOrder[(aiRosterIndex + i) % aiRosterCount]];
+
+    if (!G_Ai_IsAllowed(next) || G_Ai_RosterInGame(next)) {
+      continue;
+    }
+
+    const GameTeam *team = *next->team ? G_TeamByName(next->team) : smallest;
+    if ((!smallest || !*next->team || team == smallest) && G_Ai_RosterFlies(next, team)) {
+      entry = next;
+    }
+  }
+
   for (uint32_t i = 0; !entry && i < aiRosterCount; i++) {
     if (aiRosterIndex == aiRosterCount) {
       G_Ai_ShuffleRoster();
@@ -459,6 +484,13 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
   G_Ai_GetRosterInfo(cl, entry, info);
 
   return entry;
+}
+
+/**
+ * @see g_ai_info.h
+ */
+const GameAiRoster *G_Ai_RosterAt(uint32_t index) {
+  return index < aiRosterCount ? &aiRoster[index] : NULL;
 }
 
 /**

@@ -29,6 +29,22 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info);
 const GameAiRoster *G_Ai_FindRoster(const char *name);
 
 /**
+ * @return The roster entry at the index, in the order of the roster file, or NULL past its end.
+ */
+const GameAiRoster *G_Ai_RosterAt(uint32_t index);
+
+/**
+ * @brief Whether the level offers the roster entry's own machine to the team that the entry would
+ * join, so that the entry is a pilot who flies it in this level.
+ * @details Replaceable. A game whose pilots fly machines of their own, and whose levels offer some
+ * of them, answers here; `G_Ai_GetRoster` then hands out the entries that fly their own first. The
+ * default answers true for every entry, so that the order is the roster's alone.
+ */
+typedef bool (*GameAiRosterFliesHook)(const GameAiRoster *entry, const GameTeam *team);
+
+extern GameAiRosterFliesHook G_Ai_RosterFlies;
+
+/**
  * @brief Gives the prefix of an AI player's name the color of its team: the prefix's red, which
  * `g_aiNamePrefix` documents, becomes the team's. Outside team play, or for any other client, or
  * when the name no longer begins with the prefix, it leaves the name as it is.

@@ -491,7 +491,8 @@ typedef struct {
 #if defined(G_ACES)
   /**
    * @brief The aircraft the AI pilot flies, by its name, such as `spad-s7`, where their aerodrome
-   * keeps it; empty, or elsewhere, the one `G_SpawnAircraft` gives them.
+   * keeps it; empty, or elsewhere, the one `G_SpawnAircraft` gives them. It may name the pilot's
+   * livery, as `<aircraft>/<livery>`, such as `fokker-d7f/goring`, which they fly in that aircraft.
    */
   char aircraft[MAX_QPATH];
 #endif

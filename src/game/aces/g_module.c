@@ -126,6 +126,7 @@ void G_Module_Init(void) {
     G_ClientWillDisconnect = G_ClientWillDisconnect_Aces;
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
+    G_Ai_RosterFlies = G_Ai_RosterFlies_Aces;
 
     G_InitInventory = G_InitInventory_Aces;
 

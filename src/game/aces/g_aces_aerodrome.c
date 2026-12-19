@@ -94,6 +94,27 @@ static bool G_SpawnAircraft_candidate(const GameClient *cl, const GameAerodrome 
 /**
  * @see g_aces.h
  */
+bool G_AircraftOffered(const GameTeam *team, int32_t index) {
+
+  if (index < 0 || !Pm_AircraftAllowed(index, gameLevel.teams && team ? team->id : TEAM_NONE)) {
+    return false;
+  }
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    const GameAerodrome *aerodrome = &gameAerodromes[i];
+
+    if (aerodrome->spawnPoints.count && (!team || !aerodrome->team || aerodrome->team == team) &&
+        Pm_AircraftKept(aerodrome->aircraft, index)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @see g_aces.h
+ */
 int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome) {
 
   const int32_t chosen = G_AircraftIndex(cl);

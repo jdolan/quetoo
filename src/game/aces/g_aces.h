@@ -323,6 +323,12 @@ const GameTeam *G_ClassTeam(const char *classname);
 bool G_IsAerodrome(const GameEntity *ent);
 
 /**
+ * @return True if the level offers the aircraft to the team: an aerodrome that has spawn points, that is
+ * the team's or of no team's, and that keeps it. With no team, any aerodrome's will do.
+ */
+bool G_AircraftOffered(const GameTeam *team, int32_t index);
+
+/**
  * @return The aircraft the client flies as they spawn at the aerodrome: the one their `aircraft`
  * names, if they may fly it from there, or else an armed one that they may, or with none armed any, a
  * bot's at random and a player's the first.
@@ -547,6 +553,13 @@ void G_Balloon_Think(GameEntity *ent);
 void G_misc_balloon(GameEntity *ent, const GameTeam *team);
 
 // g_aces_ai.c
+
+/**
+ * @brief `G_Ai_RosterFlies` for aces: the entry's `aircraft`, without its livery, is one that the level
+ * offers its team (`G_AircraftOffered`). An entry that names no aircraft, or one that is not an
+ * aircraft, flies whatever it is given, and is as good as any.
+ */
+bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
 
 /**
  * @brief Flies the bot as a pilot would: it decides, now and then, where to fly and whether to fire,
