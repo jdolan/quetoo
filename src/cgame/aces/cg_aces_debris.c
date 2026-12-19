@@ -37,13 +37,20 @@
 #define CG_DEBRIS_LIFETIME 20000
 
 /**
+ * @brief The longest, in milliseconds, that anything shed from an aircraft falls: long enough to fall
+ * to the ground from any height an aircraft flies at, at the slowest that anything falls, so that only
+ * what falls where there is no ground beneath it is ever lost in the air.
+ */
+#define CG_DEBRIS_FALL 600000
+
+/**
  * @brief A piece shot or torn off an aircraft, a control surface, which tumbles down and lies where
  * it falls for a while.
  */
 typedef struct {
   RenderEntity e;
   Vec3 velocity, spin;
-  uint32_t time;
+  uint32_t time, landedTime;
   bool landed;
 } CGameDebris;
 
@@ -51,18 +58,21 @@ static CGameDebris debris[CG_MAX_DEBRIS];
 static int32_t nextDebris;
 
 /**
- * @brief The most structures that are in the air or lie on the ground at once, as pieces; the fastest a
- * piece falls, in metres per second; how long, in milliseconds, one lasts and how much of it fades
- * away; how long a landed piece takes to settle flat; and how far a piece is taken to drift, in
- * seconds of its speed, while the ground below its path is found.
+ * @brief The most structures that are in the air or lie on the ground at once, as pieces, which a
+ * collision sheds several of at once, and which may fall for minutes; the fastest a piece falls, in
+ * metres per second; how long, in milliseconds, one lies where it landed and how much of that it fades
+ * away in; how long a landed piece takes to settle flat; how far a piece is taken to drift, in seconds
+ * of its speed, while the ground below its path is found; and how often, in milliseconds, the ground
+ * is found again below a falling piece, which the wind carries from over where it was found.
  */
-#define CG_MAX_PIECES 8
+#define CG_MAX_PIECES 32
 #define CG_PIECE_MEMBERS 12
 #define CG_PIECE_DESCENT 30.f
 #define CG_PIECE_LIFETIME 30000
 #define CG_PIECE_FADE 3000
 #define CG_PIECE_SETTLE .4f
 #define CG_PIECE_DRIFT 4.f
+#define CG_PIECE_SOUNDING 1000
 
 /**
  * @brief A structure that separated from an aircraft, in the air or on the ground: its model, and the
@@ -93,11 +103,15 @@ typedef struct {
 
   /**
    * @brief How far the pivot is above the lowest point of the piece as it lies flat, and the height of
-   * the ground that it falls to, found once as it separated, or -FLT_MAX if there is none.
+   * the ground that it falls to, found as it separated, and again each CG_PIECE_SOUNDING as it falls,
+   * or -FLT_MAX if there is none.
    */
   float rest, ground;
 
-  uint32_t time, landedTime;
+  /**
+   * @brief When it separated, when the ground was last found below it, and when it landed.
+   */
+  uint32_t time, soundingTime, landedTime;
   bool landed;
   Vec3 landedOrigin, landedAxes[3];
 } CGamePiece;
@@ -223,6 +237,31 @@ void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models,
 
   // one that starts in the ground, as a wreck's do, is already down, and is thrown up from it
   piece->ground = tr.startSolid ? piece->origin.z - piece->rest : (tr.fraction < 1.f ? tr.end.z : -FLT_MAX);
+  piece->soundingTime = piece->time;
+}
+
+/**
+ * @brief Finds the ground again below the falling piece, now and then, as the wind carries it from over
+ * where it was found as it separated: a piece that falls from high up drifts far, over a hill or into
+ * a valley. Its speed has fallen to the wind's by then, which it falls with, straight down. The trace
+ * begins a sounding's fall above it, so that a piece that has fallen into rising ground since the last
+ * finds the ground above it, and lands on it.
+ */
+static void Cg_SoundPiece(CGamePiece *piece, uint32_t now) {
+
+  if (now - piece->soundingTime < CG_PIECE_SOUNDING) {
+    return;
+  }
+
+  piece->soundingTime = now;
+
+  const float fall = CG_PIECE_DESCENT * CG_PIECE_SOUNDING / 1000.f;
+  const Vec3 above = Vec3_Fmaf(piece->origin, piece->rest + fall + 1.f, Vec3_Up());
+  const CollisionTrace tr = cgi.Trace(above, Vec3_Fmaf(above, -8192.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+
+  if (!tr.startSolid && tr.fraction < 1.f) {
+    piece->ground = tr.end.z;
+  }
 }
 
 /**
@@ -255,13 +294,17 @@ void Cg_AddPieces(void) {
       continue;
     }
 
-    const uint32_t age = now - piece->time;
-    if (age > CG_PIECE_LIFETIME) {
+    // it falls all the way to the ground, however high it came apart, and lies there a while; only one
+    // with no ground beneath it is lost in the air
+    const uint32_t age = now - (piece->landed ? piece->landedTime : piece->time);
+    if (age > (piece->landed ? CG_PIECE_LIFETIME : CG_DEBRIS_FALL)) {
       piece->numMembers = 0;
       continue;
     }
 
     if (!piece->landed) {
+      Cg_SoundPiece(piece, now);
+
       Cg_FallThroughAir(&piece->velocity, piece->origin, CG_PIECE_DESCENT, dt);
 
       piece->spin = Vec3_Scale(piece->spin, Maxf(0.f, 1.f - .15f * dt));
@@ -306,8 +349,8 @@ void Cg_AddPieces(void) {
       piece->origin.z = Mixf(piece->landedOrigin.z, piece->ground + piece->rest, t);
     }
 
-    // in its last moments it fades
-    const uint32_t left = CG_PIECE_LIFETIME - age;
+    // in its last moments on the ground it fades
+    const uint32_t left = piece->landed ? CG_PIECE_LIFETIME - age : CG_PIECE_LIFETIME;
     const float fade = left < CG_PIECE_FADE ? (float) left / CG_PIECE_FADE : 1.f;
 
     for (int32_t j = 0; j < piece->numMembers; j++) {
@@ -340,7 +383,9 @@ void Cg_AddDebris(void) {
       continue;
     }
 
-    if (cgi.client->unclampedTime - d->time > CG_DEBRIS_LIFETIME) {
+    // it falls all the way to the ground, and lies there a while
+    const uint32_t now = cgi.client->unclampedTime;
+    if (d->landed ? now - d->landedTime > CG_DEBRIS_LIFETIME : now - d->time > CG_DEBRIS_FALL) {
       d->e.model = NULL;
       continue;
     }
@@ -355,6 +400,9 @@ void Cg_AddDebris(void) {
 
       d->e.origin = tr.end;
       d->landed = tr.fraction < 1.f || tr.startSolid;
+      if (d->landed) {
+        d->landedTime = now;
+      }
     }
 
     cgi.AddEntity(cgi.view, &d->e);

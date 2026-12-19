@@ -459,8 +459,10 @@ int32_t Cg_PartOwner(const CGameParts *parts, int32_t i);
  * @brief Separates a structure from an aircraft, as a piece of its own: the structure's model, and every
  * control surface and wheel that is nested in it, as they were drawn on the aircraft, which now carries
  * them as it tumbles. It begins at the aircraft's velocity, with a kick, and falls with gravity and
- * drag. One trace, as it begins, finds the ground below where it is bound, so that it is not traced
- * for as it falls; it lands there, settles flat, lies a while, and fades.
+ * drag. One trace, as it begins, finds the ground below where it is bound, and one each second as it
+ * falls the ground below it, as the wind carries it, so that it is not traced for each frame; it falls
+ * all the way down to it, however high it came apart, lands there, settles flat, lies a while, and
+ * fades.
  * @param owner The structure's part.
  * @param aircraft The aircraft's entity as it is drawn, whose pose and livery the piece takes.
  * @param velocity The aircraft's velocity, which the piece leaves at.
@@ -471,16 +473,16 @@ void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models,
                       const Vec3 velocity, const Vec3 kick);
 
 /**
- * @brief Moves the pieces that separated from aircraft, which fall, tumbling, as drag lets them, to the
- * ground that was found below them; land and settle flat; lie where they landed; and fade, and are
- * gone.
+ * @brief Moves the pieces that separated from aircraft, which fall, tumbling, as drag lets them, all
+ * the way to the ground found below them; land and settle flat; lie where they landed; and fade, and
+ * are gone.
  */
 void Cg_AddPieces(void);
 
 /**
  * @brief Moves the pieces shed from aircraft, which fall, tumbling, no faster than their drag lets
- * them, until they strike something, and adds them to the scene. A piece lies where it fell for a
- * while, and then is gone.
+ * them, until they strike something, however long that takes, and adds them to the scene. A piece
+ * lies where it fell for a while, and then is gone.
  */
 void Cg_AddDebris(void);
 
