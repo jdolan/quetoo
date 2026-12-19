@@ -494,7 +494,9 @@ typedef struct Material {
   Asset normalmap;
 
   /**
-   * @brief The specularmap asset.
+   * @brief The specularmap asset: the specular color in its rgb, which hardness scales, and the
+   * gloss in its alpha, which scales specularity per texel. An opaque map (a JPEG) shines at the
+   * material's specularity throughout.
    */
   Asset specularmap;
 
@@ -539,7 +541,8 @@ typedef struct Material {
   float hardness;
 
   /**
-   * @brief The specular factor to use for the specularmap.
+   * @brief The specular factor to use for the specularmap: the sharpness of the highlight, the
+   * Blinn exponent being `(1 + specularity * gloss)^4`, where gloss is the specularmap's alpha.
    */
   float specularity;
 

@@ -217,7 +217,8 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
   float hardness;
 
   /**
-   * @brief The material specularity.
+   * @brief The material specularity: the sharpness of its highlight, which the specularmap's
+   * alpha scales per texel (see sampleMaterialSpecular).
    */
   float specularity;
 
@@ -418,16 +419,27 @@ vec3 sampleMaterialNormal(in vec2 texcoord, in mat3 tbn) {
 
 /**
  * @brief Samples the specular map with Toksvig filtering.
+ * @return The specular color in rgb, and the Blinn exponent in w.
+ * @details The map's rgb is the specular color, scaled by the material's hardness. Its alpha is the
+ * gloss: it scales the material's specularity, so that the exponent is
+ * `(1 + specularity * alpha)^4`, and one texture can hold metal, lacquer, linen and rubber, each
+ * with a highlight of its own sharpness. The material's specularity is the sharpest, at alpha 1.
+ * An opaque map, a JPEG's or one that the renderer derives from the diffusemap, shines at the
+ * material's specularity throughout, as every map did before the alpha was read. The alpha is in
+ * the sample that the color is, so the gloss costs no fetch: it is filtered and mipmapped with
+ * the color, and Toksvig then lowers the exponent it gives where the normalmap varies.
  */
 vec4 sampleMaterialSpecular(in vec2 texcoord) {
+  const vec4 texel = texture(textureMaterial, vec3(texcoord, 2));
+
   vec4 specularmap;
-  specularmap.rgb = texture(textureMaterial, vec3(texcoord, 2)).rgb * material.hardness;
+  specularmap.rgb = texel.rgb * material.hardness;
 
   vec3 roughness = vec3(vec2(material.roughness), 1.0);
   vec3 normalmap0 = (textureLod(textureMaterial, vec3(texcoord, 1), 0.0).xyz * 2.0 - 1.0) * roughness;
   vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), 1.0).xyz * 2.0 - 1.0) * roughness;
 
-  float power = pow(1.0 + material.specularity, 4.0);
+  float power = pow(1.0 + material.specularity * texel.a, 4.0);
   specularmap.w = power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power));
 
   return specularmap;
