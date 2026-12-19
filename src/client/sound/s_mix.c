@@ -102,7 +102,7 @@ static bool S_SpatializeChannel(const SoundStage *stage, SoundChannel *ch) {
   }
 
   if (ch->play.pitch) {
-    const float octaves = (float) pow(2.0, 0.69314718 * ((float) ch->play.pitch / TONES_PER_OCTAVE));
+    const float octaves = powf(2.f, (float) ch->play.pitch / TONES_PER_OCTAVE);
     ch->pitch *= octaves;
   }
 
