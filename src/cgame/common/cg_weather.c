@@ -280,6 +280,15 @@ static struct {
   Vec3 eyeVelocity;
   Vec3 lastEye;
   uint32_t lastTime;
+
+  /**
+   * @brief The wind at the eye this frame, and how far, in metres, it has carried the precipitation's
+   * grid, east and north, by the client's time `driftTime`: the wind summed frame by frame, so that the
+   * grid moves at the wind's speed as it changes, and not at the change of the wind times the time.
+   */
+  Vec3 wind;
+  double drift[2];
+  uint32_t driftTime;
 } module;
 
 /**
@@ -496,6 +505,10 @@ void Cg_LoadWeather(void) {
   module.overcast = 0.f;
   module.eyeVelocity = Vec3_Zero();
   module.lastTime = 0;
+
+  module.wind = Vec3_Zero();
+  module.drift[0] = module.drift[1] = 0.0;
+  module.driftTime = 0;
 }
 
 /**
@@ -998,6 +1011,35 @@ static void Cg_AddSplashes(float intensity, const Vec3 color) {
 }
 
 /**
+ * @brief The longest step, in milliseconds of the client's time, over which the wind carries the
+ * precipitation's grid: a longer one, as a level loads, or a demo seeks, carries it nowhere.
+ */
+#define CG_PRECIPITATION_DRIFT_STEP 250
+
+/**
+ * @brief Carries the precipitation's grid on the wind at the eye, from where it was the last frame.
+ * @remarks The wind at the eye changes as the eye flies through the gusts and the eddies, and with its
+ * height above the ground. The grid once stood at that wind times the level's time, so that each
+ * change of it moved the grid by the change times the whole time: in a gust met at 50 m/s, some
+ * minutes into a level, hundreds of metres a second, to and fro, so that the snow stood still before
+ * the eye and then streamed past it again, in time with the gusts. It now moves at the wind's speed.
+ */
+static void Cg_DriftPrecipitation(void) {
+
+  const uint32_t time = cgi.client->time;
+  const int32_t step = (int32_t) (time - module.driftTime);
+
+  module.wind = Cg_WindAt(cgi.view->origin);
+
+  if (module.driftTime && abs(step) <= CG_PRECIPITATION_DRIFT_STEP) {
+    module.drift[0] += module.wind.x * step * .001;
+    module.drift[1] += module.wind.y * step * .001;
+  }
+
+  module.driftTime = time;
+}
+
+/**
  * @return A hash of the cell, from 0 to 1, for each of its seeds.
  */
 static float Cg_CellHash(int32_t x, int32_t y, int32_t z, uint32_t seed) {
@@ -1106,12 +1148,12 @@ static void Cg_AddPrecipitationLayer(const CGamePrecipitationKind *kind, int32_t
   const uint32_t seed = kind->seed + index * 16;
 
   const Vec3 eye = cgi.view->origin;
-  const Vec3 wind = Cg_WindAt(eye);
+  const Vec3 wind = module.wind;
   const double seconds = cgi.client->time / 1000.0;
   const float ceiling = Cg_PrecipitationCeiling();
 
   // the grid falls with the drops, and drifts with the wind, so that each keeps to its cell
-  const double offset[3] = { wind.x * seconds, wind.y * seconds, -speed * seconds };
+  const double offset[3] = { module.drift[0], module.drift[1], -speed * seconds };
   const double frame[3] = { eye.x - offset[0], eye.y - offset[1], eye.z - offset[2] };
 
   const int32_t reach = (int32_t) ceilf(radius / cell);
@@ -1225,6 +1267,8 @@ void Cg_AddWeather(void) {
 
   // the sky over the air near the eye, the nearest first
   Cg_UpdateSkyMask(&coarseMask, Cg_UpdateSkyMask(&fineMask, CG_SKY_MASK_BUDGET));
+
+  Cg_DriftPrecipitation();
 
   // lit as the fog is, which the daylight and the overcast tint
   const Vec3 light = cgi.view->fogColor;
