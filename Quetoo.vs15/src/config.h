@@ -76,20 +76,34 @@
 /* Define to the version of this package. */
 #define PACKAGE_VERSION "-1"
 
-/* The product, as configure.ac's --with-product spells it: Quetoo, unless the
- * configuration defines PRODUCT_ACES, which an Aces configuration would. */
+/* The product, as configure.ac's product table spells it: Quetoo, unless the
+ * configuration defines PRODUCT_ACES, as the Aces configurations do. */
 #if defined(PRODUCT_ACES)
   #define PRODUCT "aces"
   #define PRODUCT_NAME "Aces: Wind in the Wires"
   #define PRODUCT_SHORT_NAME "Aces"
   #define PRODUCT_DESCRIPTION "Free, open-source First World War air combat"
   #define PRODUCT_GAME "aces"
+  /* Aces is released beside Quetoo, from the same tag: v1.2.3 and aces-v1.2.3 */
+  #define PRODUCT_RELEASES "jdolan/quetoo"
+  #define PRODUCT_RELEASE_PREFIX "aces-"
+  /* The S3 bucket wickedoldgames-aces-data, to which aces-data publishes its target/ */
+  #define PRODUCT_DATA_URL "https://wickedoldgames-aces-data.s3.amazonaws.com"
+  #define PRODUCT_DATA_REPO "jdolan/aces-data"
+  #define PRODUCT_DATA_ARCHIVE "aces-data.zip"
+  #define PRODUCT_DATA_GAMES "aces"
 #else
   #define PRODUCT "quetoo"
   #define PRODUCT_NAME "Quetoo"
   #define PRODUCT_SHORT_NAME "Quetoo"
   #define PRODUCT_DESCRIPTION "Free, open-source arena first-person shooter"
   #define PRODUCT_GAME "default"
+  #define PRODUCT_RELEASES "jdolan/quetoo"
+  #define PRODUCT_RELEASE_PREFIX ""
+  #define PRODUCT_DATA_URL "https://quetoo-data.s3.amazonaws.com"
+  #define PRODUCT_DATA_REPO "jdolan/quetoo-data"
+  #define PRODUCT_DATA_ARCHIVE "quetoo-data.zip"
+  #define PRODUCT_DATA_GAMES "default", "ctf"
 #endif
 
 /* Define to path containing the game data.

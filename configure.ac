@@ -224,6 +224,17 @@ dnl icon, executables, app bundle, save folder, the game it starts in, and the
 dnl game modules it builds by default. Every product is built from the same
 dnl engine; only this identity differs. The MSVC build has no configure, and
 dnl spells the same identity in Quetoo.vs15/src/config.h.
+dnl
+dnl The product also names where its installer finds it (#1226):
+dnl
+dnl   PRODUCT_RELEASES        the GitHub repository whose releases carry its builds
+dnl   PRODUCT_RELEASE_PREFIX  what its release tags begin with, before v<version>. Empty takes
+dnl                           the repository's latest release; any other lists the releases and
+dnl                           takes the newest whose tag begins with it
+dnl   PRODUCT_DATA_URL        where its game data is published, file by file, as <url>/<game>/
+dnl   PRODUCT_DATA_REPO       the GitHub repository whose latest release carries its data archive
+dnl   PRODUCT_DATA_ARCHIVE    that archive, which a fresh installation starts from
+dnl   PRODUCT_DATA_GAMES      the game directories whose data it syncs, the archive's first
 
 AC_MSG_CHECKING(which product to build)
 
@@ -247,6 +258,12 @@ case "$PRODUCT" in
 		PRODUCT_BUNDLE_ID="org.quetoo.quetoo"
 		PRODUCT_GAME="default"
 		PRODUCT_GAMES="ctf default lithium race"
+		PRODUCT_RELEASES="jdolan/quetoo"
+		PRODUCT_RELEASE_PREFIX=""
+		PRODUCT_DATA_URL="https://quetoo-data.s3.amazonaws.com"
+		PRODUCT_DATA_REPO="jdolan/quetoo-data"
+		PRODUCT_DATA_ARCHIVE="quetoo-data.zip"
+		PRODUCT_DATA_GAMES="default ctf"
 		;;
 	aces)
 		PRODUCT_NAME="Aces: Wind in the Wires"
@@ -255,6 +272,14 @@ case "$PRODUCT" in
 		PRODUCT_BUNDLE_ID="org.quetoo.aces"
 		PRODUCT_GAME="aces"
 		PRODUCT_GAMES="aces"
+		dnl Aces is released beside Quetoo, from the same tag: v1.2.3 and aces-v1.2.3
+		PRODUCT_RELEASES="jdolan/quetoo"
+		PRODUCT_RELEASE_PREFIX="aces-"
+		dnl The S3 bucket wickedoldgames-aces-data, to which aces-data publishes its target/
+		PRODUCT_DATA_URL="https://wickedoldgames-aces-data.s3.amazonaws.com"
+		PRODUCT_DATA_REPO="jdolan/aces-data"
+		PRODUCT_DATA_ARCHIVE="aces-data.zip"
+		PRODUCT_DATA_GAMES="aces"
 		;;
 	*)
 		AC_MSG_ERROR([Unknown product $PRODUCT: expected quetoo or aces])
@@ -277,6 +302,25 @@ AC_DEFINE_UNQUOTED(PRODUCT_DESCRIPTION, "${PRODUCT_DESCRIPTION}",
 )
 AC_DEFINE_UNQUOTED(PRODUCT_GAME, "${PRODUCT_GAME}",
 	[The game that the product starts in, unless +game names another]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_RELEASES, "${PRODUCT_RELEASES}",
+	[The GitHub repository whose releases carry the product's builds]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_RELEASE_PREFIX, "${PRODUCT_RELEASE_PREFIX}",
+	[What the product's release tags begin with, before v<version>; empty for the latest release]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_DATA_URL, "${PRODUCT_DATA_URL}",
+	[Where the product's game data is published, file by file, as <url>/<game>/]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_DATA_REPO, "${PRODUCT_DATA_REPO}",
+	[The GitHub repository whose latest release carries the product's data archive]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_DATA_ARCHIVE, "${PRODUCT_DATA_ARCHIVE}",
+	[The archive of the product's game data, which a fresh installation starts from]
+)
+PRODUCT_DATA_GAMES_LIST=`echo "${PRODUCT_DATA_GAMES}" | sed -e 's/[[^ ]][[^ ]]*/"&"/g' -e 's/  */, /g'`
+AC_DEFINE_UNQUOTED(PRODUCT_DATA_GAMES, ${PRODUCT_DATA_GAMES_LIST},
+	[The game directories whose data the installer syncs, the archive's first, as a list of strings]
 )
 
 AC_SUBST(PRODUCT)
@@ -533,6 +577,11 @@ Automatic configuration OK.
 
     Game modules: ...... $GAME_MODULES
     Unit tests: ........ $BUILD_TESTS
+
+  Installer:
+    Releases: .......... $PRODUCT_RELEASES, tagged ${PRODUCT_RELEASE_PREFIX}v<version>
+    Game data: ......... $PRODUCT_DATA_GAMES, from $PRODUCT_DATA_URL
+    Data archive: ...... $PRODUCT_DATA_ARCHIVE, from $PRODUCT_DATA_REPO
 
   Installation directories:
     Program: ........... $BINDIR

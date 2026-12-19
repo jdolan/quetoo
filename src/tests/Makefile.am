@@ -45,6 +45,7 @@ TESTS = \
 	check_g_race \
 	check_grass \
 	check_http \
+	check_installer \
 	check_manifest \
 	check_master \
 	check_material \
@@ -242,6 +243,13 @@ check_http_CFLAGS = \
 check_http_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/net/libnet.la
+
+check_installer_SOURCES = \
+	check_installer.c
+check_installer_CFLAGS = \
+	$(TESTS_CFLAGS)
+check_installer_LDADD = \
+	$(TESTS_LIBS)
 
 check_manifest_SOURCES = \
 	check_manifest.c
