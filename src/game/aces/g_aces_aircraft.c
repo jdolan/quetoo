@@ -42,17 +42,60 @@ GameAircraftState gameAircraft[MAX_CLIENTS];
 /**
  * @see g_aces.h
  */
+bool G_AircraftChoice(const char *choices, int32_t n, int32_t *index, char *livery, size_t size) {
+
+  const char *c = choices;
+
+  for (int32_t i = 0; ; i++) {
+    c += strspn(c, " ");
+    if (!*c) {
+      return false;
+    }
+
+    const size_t length = strcspn(c, " ");
+    if (i == n) {
+      char token[MAX_QPATH];
+      Str_Copy(token, c, Mini((int32_t) length + 1, (int32_t) sizeof(token)));
+
+      char *slash = Str_FindChar(token, '/');
+      if (slash) {
+        *slash++ = '\0';
+      }
+
+      // Pm_AircraftIndex answers the first aircraft for a name that is none's
+      *index = Pm_AircraftIndex(token);
+      if (Str_CaseCompare(Pm_Aircraft(*index)->name, token)) {
+        *index = -1;
+      }
+
+      if (livery) {
+        *livery = '\0';
+        if (slash && *slash && !Str_Find(slash, "..")) {
+          Str_Copy(livery, slash, size);
+        }
+      }
+
+      return true;
+    }
+
+    c += length;
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
 int32_t G_AircraftIndex(const GameClient *cl) {
 
-  char aircraft[MAX_QPATH];
+  char aircraft[MAX_INFO_STRING_VALUE];
   InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
 
-  char *slash = Str_FindChar(aircraft, '/');
-  if (slash) {
-    *slash = '\0';
+  int32_t index = 0;
+  if (!G_AircraftChoice(aircraft, 0, &index, NULL, 0) || index < 0) {
+    index = Pm_AircraftIndex(NULL);
   }
 
-  return Pm_AircraftIndex(aircraft);
+  return index;
 }
 
 /**
@@ -342,19 +385,14 @@ static bool G_AircraftLivery_reserved(const PMoveAircraft *a, const char *livery
   for (uint32_t i = 0; i < G_Ai_RosterCount(); i++) {
     const GameAiRoster *entry = G_Ai_RosterAt(i);
 
-    char name[MAX_QPATH];
-    Str_Copy(name, entry->aircraft, sizeof(name));
+    int32_t index;
+    char named[MAX_QPATH];
 
-    char *slash = Str_FindChar(name, '/');
-    if (!slash || Str_CaseCompare(slash + 1, livery)) {
-      continue;
-    }
-    *slash = '\0';
-
-    const int32_t index = Pm_AircraftIndex(name);
-    if (!Str_CaseCompare(Pm_Aircraft(index)->name, name) &&
-        !Str_Compare(Pm_AircraftModel(Pm_Aircraft(index)), Pm_AircraftModel(a))) {
-      return true;
+    for (int32_t n = 0; G_AircraftChoice(entry->aircraft, n, &index, named, sizeof(named)); n++) {
+      if (index >= 0 && !Str_CaseCompare(named, livery) &&
+          !Str_Compare(Pm_AircraftModel(Pm_Aircraft(index)), Pm_AircraftModel(a))) {
+        return true;
+      }
     }
   }
 
@@ -402,14 +440,18 @@ static void G_AircraftLivery(const GameClient *cl, const char *userInfo, const P
 
   Str_Copy(livery, "default", size);
 
-  char aircraft[MAX_QPATH];
+  char aircraft[MAX_INFO_STRING_VALUE];
   InfoString_Get(userInfo, "aircraft", aircraft, sizeof(aircraft));
 
-  const size_t length = strlen(a->name);
-  if (!Str_CaseCompareN(aircraft, a->name, length) && aircraft[length] == '/' && aircraft[length + 1] &&
-      !Str_Find(aircraft, "..")) {
-    Str_Copy(livery, aircraft + length + 1, size);
-    return;
+  // the livery of the first of the aircraft they ask for that is the one they fly
+  int32_t index;
+  char named[MAX_QPATH];
+
+  for (int32_t n = 0; G_AircraftChoice(aircraft, n, &index, named, sizeof(named)); n++) {
+    if (index >= 0 && !Str_CaseCompare(Pm_Aircraft(index)->name, a->name) && *named) {
+      Str_Copy(livery, named, size);
+      return;
+    }
   }
 
   if (cl->ai) {

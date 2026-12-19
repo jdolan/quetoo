@@ -546,6 +546,93 @@ START_TEST(roster_flies_where_offered)
 END_TEST
 
 /**
+ * @brief An `aircraft` names one aircraft, or several in the order preferred, each with its livery or
+ * without; a name that is none's, or a livery that is not a name, is read as such.
+ */
+START_TEST(aircraft_choices)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+
+    const char *first = Pm_Aircraft(0)->name;
+    const char *second = Pm_Aircraft(1)->name;
+
+    char choices[MAX_INFO_STRING_VALUE];
+    Str_Format(choices, sizeof(choices), "  %s/red  nonesuch %s %s/../x ", first, second, first);
+
+    int32_t index;
+    char livery[MAX_QPATH];
+
+    ck_assert(G_AircraftChoice(choices, 0, &index, livery, sizeof(livery)));
+    ck_assert_int_eq(0, index);
+    ck_assert_str_eq("red", livery);
+
+    ck_assert(G_AircraftChoice(choices, 1, &index, livery, sizeof(livery)));
+    ck_assert_int_eq(-1, index);
+
+    ck_assert(G_AircraftChoice(choices, 2, &index, livery, sizeof(livery)));
+    ck_assert_int_eq(1, index);
+    ck_assert_str_eq("", livery);
+
+    ck_assert(G_AircraftChoice(choices, 3, &index, livery, sizeof(livery)));
+    ck_assert_int_eq(0, index);
+    ck_assert_str_eq("", livery);
+
+    ck_assert(!G_AircraftChoice(choices, 4, &index, livery, sizeof(livery)));
+    ck_assert(!G_AircraftChoice("", 0, &index, livery, sizeof(livery)));
+  }
+END_TEST
+
+/**
+ * @brief A pilot of several machines flies the first that the aerodrome keeps, in the order they are
+ * written, and a bot spawns at an aerodrome that keeps one of them if there is one, any of those at
+ * random, and else anywhere that is open.
+ */
+START_TEST(bot_prefers_its_machines)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+
+    struct GameAi bot;
+    GameClient *cl = Test_Client(0, "aircraft", va("%s/x %s/y", Pm_Aircraft(0)->name, Pm_Aircraft(1)->name));
+    cl->ai = &bot;
+
+    // both are kept: the first written
+    ck_assert_int_eq(0, G_SpawnAircraft(cl, NULL));
+    ck_assert_int_eq(0, G_SpawnAircraft(cl, &gameAerodromes[0]));
+
+    // only the second is
+    Str_Copy(gameAerodromes[0].aircraft, Pm_Aircraft(1)->name, sizeof(gameAerodromes[0].aircraft));
+    ck_assert_int_eq(1, G_SpawnAircraft(cl, &gameAerodromes[0]));
+
+    // one field keeps the second, another the first, and the third keeps neither, or has no room to
+    Str_Copy(gameAerodromes[1].aircraft, Pm_Aircraft(0)->name, sizeof(gameAerodromes[1].aircraft));
+    Str_Copy(gameAerodromes[2].aircraft, Pm_Aircraft(2)->name, sizeof(gameAerodromes[2].aircraft));
+
+    bool seen[3] = { 0 };
+    for (int32_t i = 0; i < 200; i++) {
+      seen[G_SpawnAerodrome(cl) - gameAerodromes] = true;
+    }
+    ck_assert(seen[0] && seen[1] && !seen[2]);
+
+    // only one keeps either: that one, every time
+    Str_Copy(gameAerodromes[0].aircraft, Pm_Aircraft(2)->name, sizeof(gameAerodromes[0].aircraft));
+    for (int32_t i = 0; i < 100; i++) {
+      ck_assert_ptr_eq(&gameAerodromes[1], G_SpawnAerodrome(cl));
+    }
+
+    // none does: it spawns, anywhere, and flies what the field keeps
+    Str_Copy(gameAerodromes[1].aircraft, Pm_Aircraft(2)->name, sizeof(gameAerodromes[1].aircraft));
+    memset(seen, 0, sizeof(seen));
+    for (int32_t i = 0; i < 300; i++) {
+      const GameAerodrome *a = G_SpawnAerodrome(cl);
+      ck_assert_ptr_nonnull(a);
+      seen[a - gameAerodromes] = true;
+      ck_assert_int_eq(2, G_SpawnAircraft(cl, a));
+    }
+    ck_assert(seen[0] && seen[1] && seen[2]);
+  }
+END_TEST
+
+/**
  * @brief cappy's worldspawn and aerodromes, as its map has them: each team's field, and then each
  * team's air start.
  */
@@ -1131,6 +1218,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, spawn_aircraft_is_kept);
   tcase_add_test(tcase, spawn_aircraft_is_the_teams);
   tcase_add_test(tcase, roster_flies_where_offered);
+  tcase_add_test(tcase, aircraft_choices);
+  tcase_add_test(tcase, bot_prefers_its_machines);
   tcase_add_test(tcase, scenario_aircraft_sets);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);

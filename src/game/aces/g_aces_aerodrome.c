@@ -117,6 +117,17 @@ bool G_AircraftOffered(const GameTeam *team, int32_t index) {
  */
 int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome) {
 
+  // the first that they ask for, in the order they ask, that they may fly from here
+  char aircraft[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
+
+  int32_t asked;
+  for (int32_t n = 0; G_AircraftChoice(aircraft, n, &asked, NULL, 0); n++) {
+    if (asked >= 0 && G_AircraftAllowed(cl, aerodrome, asked)) {
+      return asked;
+    }
+  }
+
   const int32_t chosen = G_AircraftIndex(cl);
   if (G_AircraftAllowed(cl, aerodrome, chosen)) {
     return chosen;
@@ -187,6 +198,31 @@ const GameAerodrome *G_SpawnAerodrome(const GameClient *cl) {
         return aerodrome;
       }
       open[count++] = aerodrome;
+    }
+  }
+
+  // a bot spawns, if it can, at a field that keeps one of the aircraft that its roster entry names, at
+  // random among those, as it does among all; with none that does, anywhere open, and it flies what
+  // that field keeps
+  if (cl->ai && count) {
+    char aircraft[MAX_INFO_STRING_VALUE];
+    InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
+
+    const GameAerodrome *keeps[MAX_AERODROMES];
+    uint32_t kept = 0;
+
+    for (uint32_t i = 0; i < count; i++) {
+      int32_t asked;
+      for (int32_t n = 0; G_AircraftChoice(aircraft, n, &asked, NULL, 0); n++) {
+        if (asked >= 0 && G_AircraftAllowed(cl, open[i], asked)) {
+          keeps[kept++] = open[i];
+          break;
+        }
+      }
+    }
+
+    if (kept) {
+      return keeps[RandomRangeu(0, kept)];
     }
   }
 

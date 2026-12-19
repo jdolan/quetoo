@@ -381,8 +381,18 @@ void G_info_landmark(GameEntity *ent);
 // g_aces_aircraft.c
 
 /**
- * @return The aircraft the client asks to fly, by the name their user info's `aircraft` gives it, as
- * `<aircraft>/<livery>`.
+ * @brief Reads the nth of the aircraft that an `aircraft` names: one or more `<aircraft>[/<livery>]`
+ * separated by spaces, as a player's user info has one, and a roster entry several, in the order that
+ * the pilot prefers them.
+ * @param index Set to the aircraft's index, or -1 for a name that is none's.
+ * @param livery Set to its livery, or to nothing for none, or for one that is not a name.
+ * @return False if there are not so many aircraft.
+ */
+bool G_AircraftChoice(const char *choices, int32_t n, int32_t *index, char *livery, size_t size);
+
+/**
+ * @return The first aircraft the client asks to fly, by the name their user info's `aircraft` gives it,
+ * as `<aircraft>/<livery>`.
  */
 int32_t G_AircraftIndex(const GameClient *cl);
 
@@ -568,9 +578,9 @@ void G_misc_balloon(GameEntity *ent, const GameTeam *team);
 // g_aces_ai.c
 
 /**
- * @brief `G_Ai_RosterFlies` for aces: the entry's `aircraft`, without its livery, is one that the level
- * offers its team (`G_AircraftOffered`). An entry that names no aircraft, or one that is not an
- * aircraft, flies whatever it is given, and is as good as any.
+ * @brief `G_Ai_RosterFlies` for aces: one of the entry's `aircraft` is one that the level offers its
+ * team (`G_AircraftOffered`). An entry that names no aircraft, or none that there is, flies whatever
+ * it is given, and is as good as any.
  */
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
 

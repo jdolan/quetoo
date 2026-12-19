@@ -1359,17 +1359,20 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
  */
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team) {
 
-  char name[MAX_QPATH];
-  Str_Copy(name, entry->aircraft, sizeof(name));
+  // any of its machines will do, and one that names none, or none that there is, is as good as any
+  bool any = true;
 
-  char *slash = Str_FindChar(name, '/');
-  if (slash) {
-    *slash = '\0';
+  int32_t index;
+  for (int32_t n = 0; G_AircraftChoice(entry->aircraft, n, &index, NULL, 0); n++) {
+    if (index >= 0) {
+      any = false;
+      if (G_AircraftOffered(team, index)) {
+        return true;
+      }
+    }
   }
 
-  // Pm_AircraftIndex answers the first aircraft for a name that is none's
-  const int32_t index = Pm_AircraftIndex(name);
-  return Str_CaseCompare(Pm_Aircraft(index)->name, name) || G_AircraftOffered(team, index);
+  return any;
 }
 
 /**
