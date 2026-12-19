@@ -3021,6 +3021,8 @@
 		ACE500000000000000000009 /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
 		ACE50000000000000000000F /* game-aces.so */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = "game-aces.so"; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACE500000000000000000067 /* cgame-aces.so */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = "cgame-aces.so"; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE5C0F10000000000000001 /* Products.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Products.xcconfig; sourceTree = "<group>"; };
+		ACE5C0F10000000000000003 /* products.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = products.h; sourceTree = "<group>"; };
 		ACE5D1000000000000000001 /* shadow_directional_fs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = shadow_directional_fs.glsl; sourceTree = "<group>"; };
 		ACE5D1000000000000000002 /* shadow_directional_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_fs.metal; sourceTree = "<group>"; };
 		ACE5D1000000000000000003 /* shadow_directional_vs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = shadow_directional_vs.glsl; sourceTree = "<group>"; };
@@ -4930,6 +4932,7 @@
 				CE818839309774CC000E3CA4 /* CONTRIBUTING.md */,
 				CE12D50C1C5C58C300CD0B13 /* Doxyfile */,
 				CE12D51B1C5C58C300CD0B13 /* Makefile.am */,
+				ACE5C0F10000000000000003 /* products.h */,
 				CE12D5371C5C58C300CD0B13 /* README.md */,
 				CE12D7281C5C58C300CD0B13 /* TODO */,
 			);
@@ -5510,6 +5513,7 @@
 			isa = PBXGroup;
 			children = (
 				CE12D72B1C5C58D800CD0B13 /* Makefile */,
+				ACE5C0F10000000000000001 /* Products.xcconfig */,
 				CEAAA50C25C6E75000EE81B3 /* Quetoo.app */,
 			);
 			path = apple;
@@ -10124,6 +10128,7 @@
 		};
 		CE12D4A51C5C579D00CD0B13 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = ACE5C0F10000000000000001 /* Products.xcconfig */;
 			buildSettings = {
 				CLANG_WARN_BOOL_CONVERSION = YES;
 				CLANG_WARN_COMMA = YES;
@@ -10174,6 +10179,7 @@
 		};
 		CE12D4A61C5C579D00CD0B13 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = ACE5C0F10000000000000001 /* Products.xcconfig */;
 			buildSettings = {
 				CLANG_WARN_BOOL_CONVERSION = YES;
 				CLANG_WARN_COMMA = YES;
