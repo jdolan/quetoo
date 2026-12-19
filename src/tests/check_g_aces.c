@@ -612,6 +612,56 @@ START_TEST(spawn_aircraft_is_kept)
 END_TEST
 
 /**
+ * @brief A bot whose own machines the field does not keep crews its two-seater while fewer than one in
+ * four of the bots fly one, and otherwise flies its armed aircraft, as a player does.
+ */
+START_TEST(bot_crews_two_seater)
+  {
+    int32_t twoSeater = -1, armed = -1, asked = -1;
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+      if (twoSeater < 0 && a->numGuns == 0 && a->crew == 2) {
+        twoSeater = i;
+      } else if (armed < 0 && a->numGuns > 0) {
+        armed = i;
+      } else if (asked < 0) {
+        asked = i;
+      }
+    }
+    ck_assert_int_ge(twoSeater, 0);
+    ck_assert_int_ge(armed, 0);
+    ck_assert_int_ge(asked, 0);
+
+    Str_Format(gameAerodromes[0].aircraft, sizeof(gameAerodromes[0].aircraft), "%s %s", Pm_Aircraft(armed)->name,
+               Pm_Aircraft(twoSeater)->name);
+
+    struct GameAi bots[4];
+    GameClient *cl = Test_Client(0, "aircraft", va("%s/default", Pm_Aircraft(asked)->name));
+    cl->ai = &bots[0];
+
+    // alone, it crews the two-seater
+    ck_assert_int_eq(twoSeater, G_SpawnAircraft(cl, &gameAerodromes[0]));
+
+    // with three other bots, one of them in a two-seater, it flies the armed aircraft
+    for (int32_t i = 1; i < 4; i++) {
+      Test_Client(i, NULL, NULL)->ai = &bots[i];
+      gameAircraft[i].index = i == 1 ? twoSeater : armed;
+    }
+    for (int32_t i = 0; i < 20; i++) {
+      ck_assert_int_eq(armed, G_SpawnAircraft(cl, &gameAerodromes[0]));
+    }
+
+    // and with none of them in one, it crews it
+    gameAircraft[1].index = armed;
+    ck_assert_int_eq(twoSeater, G_SpawnAircraft(cl, &gameAerodromes[0]));
+
+    // a player is given the armed one
+    cl->ai = NULL;
+    ck_assert_int_eq(armed, G_SpawnAircraft(cl, &gameAerodromes[0]));
+  }
+END_TEST
+
+/**
  * @brief In team play, a pilot is not given an aircraft that the other team flew.
  */
 START_TEST(spawn_aircraft_is_the_teams)
@@ -1101,13 +1151,15 @@ START_TEST(scenario_aircraft_sets)
         const int32_t flown = G_SpawnAircraft(cl, aerodrome);
         ck_assert(Pm_AircraftKept(aerodrome->aircraft, flown));
 
+        // a bot, alone, crews the field's two-seater, and never a bomber
         struct GameAi bot;
         cl->ai = &bot;
         for (int32_t i = 0; i < 50; i++) {
           const int32_t spawned = G_SpawnAircraft(cl, aerodrome);
           ck_assert_msg(Pm_AircraftKept(aerodrome->aircraft, spawned), "a bot at %s flies %s",
                         aerodrome->name, Pm_Aircraft(spawned)->name);
-          ck_assert_int_gt(Pm_Aircraft(spawned)->numGuns, 0);
+          ck_assert_msg(Pm_Aircraft(spawned)->numGuns > 0 || Pm_Aircraft(spawned)->crew == 2, "a bot at %s flies %s",
+                        aerodrome->name, Pm_Aircraft(spawned)->name);
         }
         cl->ai = NULL;
       }
@@ -2250,6 +2302,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, spawn_aircraft_is_asked);
   tcase_add_test(tcase, client_info_is_the_aircraft);
   tcase_add_test(tcase, spawn_aircraft_is_kept);
+  tcase_add_test(tcase, bot_crews_two_seater);
   tcase_add_test(tcase, spawn_aircraft_is_the_teams);
   tcase_add_test(tcase, roster_flies_where_offered);
   tcase_add_test(tcase, aircraft_choices);

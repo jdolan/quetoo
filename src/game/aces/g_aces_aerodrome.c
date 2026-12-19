@@ -84,11 +84,68 @@ static bool G_AircraftAllowed(const GameClient *cl, const GameAerodrome *aerodro
 }
 
 /**
- * @return True if the client may spawn in the aircraft at the aerodrome, and it is armed, or for
- * `armed` false, whether or not it is: a candidate for G_SpawnAircraft to choose.
+ * @return True if the aircraft is a two-seater: a pilot and an observer, and no guns of the pilot's own.
+ * Its work is to see over the lines, and its observer's gun, if it has one, defends it.
  */
-static bool G_SpawnAircraft_candidate(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index, bool armed) {
-  return G_AircraftAllowed(cl, aerodrome, index) && (!armed || Pm_Aircraft(index)->numGuns > 0);
+static bool G_TwoSeater(const PMoveAircraft *a) {
+  return a->numGuns == 0 && a->crew == 2;
+}
+
+/**
+ * @brief One in how many of a team's bots crews a two-seater, where its fields keep one.
+ */
+#define G_TWO_SEATER_SHARE 4
+
+/**
+ * @return True if a bot should crew a two-seater, if its field keeps one: fewer than a share of its
+ * team's bots, or of all the bots without teams, fly one now.
+ */
+static bool G_SpawnAircraft_observer(const GameClient *cl) {
+
+  int32_t bots = 1, crews = 0;
+
+  G_ForEachClient(other, {
+    if (other == cl || !other->ai || other->persistent.spectator || (gameLevel.teams && !G_OnSameTeam(cl, other))) {
+      continue;
+    }
+
+    bots++;
+    if (G_TwoSeater(Pm_Aircraft(gameAircraft[other->ps.client].index))) {
+      crews++;
+    }
+  });
+
+  return crews * G_TWO_SEATER_SHARE < bots;
+}
+
+/**
+ * @brief The aircraft that G_SpawnAircraft draws a client's from, when its own are not kept where it
+ * spawns: a two-seater, an armed aircraft, or any.
+ */
+typedef enum {
+  G_SPAWN_TWO_SEATER,
+  G_SPAWN_ARMED,
+  G_SPAWN_ANY,
+} GameSpawnKind;
+
+/**
+ * @return True if the client may spawn in the aircraft at the aerodrome, and it is of the kind: a
+ * candidate for G_SpawnAircraft to choose.
+ */
+static bool G_SpawnAircraft_candidate(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index, GameSpawnKind kind) {
+
+  if (!G_AircraftAllowed(cl, aerodrome, index)) {
+    return false;
+  }
+
+  switch (kind) {
+    case G_SPAWN_TWO_SEATER:
+      return G_TwoSeater(Pm_Aircraft(index));
+    case G_SPAWN_ARMED:
+      return Pm_Aircraft(index)->numGuns > 0;
+    default:
+      return true;
+  }
 }
 
 /**
@@ -133,11 +190,16 @@ int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome) {
     return chosen;
   }
 
-  for (int32_t armed = 1; armed >= 0; armed--) {
+  // else one that the field keeps: a bot crews its two-seater while too few of its team's bots do, as
+  // their work is to see over the lines, and the enemy's fighters' to stop them; and else flies an armed
+  // aircraft, if there is one, rather than one with no guns of its own
+  const GameSpawnKind first = cl->ai && G_SpawnAircraft_observer(cl) ? G_SPAWN_TWO_SEATER : G_SPAWN_ARMED;
+
+  for (GameSpawnKind kind = first; kind <= G_SPAWN_ANY; kind++) {
 
     uint32_t count = 0;
     for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-      if (G_SpawnAircraft_candidate(cl, aerodrome, i, armed)) {
+      if (G_SpawnAircraft_candidate(cl, aerodrome, i, kind)) {
         count++;
       }
     }
@@ -150,7 +212,7 @@ int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome) {
 
     uint32_t seen = 0;
     for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-      if (G_SpawnAircraft_candidate(cl, aerodrome, i, armed)) {
+      if (G_SpawnAircraft_candidate(cl, aerodrome, i, kind)) {
         if (seen == pick) {
           return i;
         }

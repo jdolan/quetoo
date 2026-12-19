@@ -263,6 +263,17 @@ typedef struct {
   bool flying;
 
   /**
+   * @brief An observer's sortie, a bot whose aircraft has no guns of its own, and no battery to bomb: the
+   * enemy's site that it spots, a battery, a balloon's winch or a field, plus one, or 0; until when it
+   * circles over it, once it is there; whether it is on its way home, its work done or itself hurt; and
+   * the enemy fighter that it evades, if any, for the bot profile.
+   */
+  int32_t spot;
+  uint32_t spotUntil;
+  bool homeward;
+  const GameClient *evading;
+
+  /**
    * @brief The heading of the bot's take-off from a field, its runway: the way it was set down, turned
    * into the wind, which it rolls along, and then the way that its nose pointed as it lifted off, which it
    * rolls along should it bounce back onto its wheels; zero once it has climbed out, or if it took off in
@@ -491,7 +502,8 @@ bool G_AircraftOffered(const GameTeam *team, int32_t index);
 /**
  * @return The aircraft the client flies as they spawn at the aerodrome: the one their `aircraft`
  * names, if they may fly it from there, or else an armed one that they may, or with none armed any, a
- * bot's at random and a player's the first.
+ * bot's at random and a player's the first. A bot crews a two-seater that they may instead, while fewer
+ * than one in four of its team's bots fly one.
  */
 int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome);
 
