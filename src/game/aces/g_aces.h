@@ -876,7 +876,7 @@ float G_Antiaircraft_FriendlyFire(const GameEntity *gun, const GameEntity *targe
  * @brief An anti-aircraft gun of the team's, or of no team's, as its entity spawns. Its QUAKED comment
  * describes it.
  */
-void G_func_aaa(GameEntity *ent, const GameTeam *team);
+void G_func_flak(GameEntity *ent, const GameTeam *team);
 
 /**
  * @brief A machine gun nest of the team's, or of no team's, as its entity spawns. Its QUAKED comment

@@ -1851,7 +1851,7 @@ START_TEST(aaa_stands_as_artillery)
     gameLevel.teams = true;
     configStrings = 0;
 
-    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team2\" \"name\" \"Flak\" \"points\" \"4\" }", G_func_aaa,
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team2\" \"name\" \"Flak\" \"points\" \"4\" }", G_func_flak,
                                      &gameTeamList[TEAM_BLUE]);
 
     ck_assert_ptr_eq(G_GroundGun(&pieceEntity), a);
@@ -1866,8 +1866,8 @@ START_TEST(aaa_stands_as_artillery)
     ck_assert(a->firing);
 
     // its keys, and START_OFF
-    a = Test_SpawnGun("{ \"classname\" \"func_aaa\" \"rate\" \"20\" \"range\" \"2500\" \"health\" \"400\" \"spawnflags\" \"1\" }",
-                      G_func_aaa, NULL);
+    a = Test_SpawnGun("{ \"classname\" \"func_flak\" \"rate\" \"20\" \"range\" \"2500\" \"health\" \"400\" \"spawnflags\" \"1\" }",
+                      G_func_flak, NULL);
     ck_assert_ptr_null(a->team);
     ck_assert_float_eq(a->rate, 20.f);
     ck_assert_float_eq(a->range, 2500.f);
@@ -1875,7 +1875,7 @@ START_TEST(aaa_stands_as_artillery)
 
     // destroyed, it scores as a piece does: its points to the enemy who did it the most harm
     GameClient *red = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
-    a = Test_SpawnGun("{ \"classname\" \"func_aaa_team2\" }", G_func_aaa, &gameTeamList[TEAM_BLUE]);
+    a = Test_SpawnGun("{ \"classname\" \"func_flak_team2\" }", G_func_flak, &gameTeamList[TEAM_BLUE]);
 
     G_GroundGun_Damage(a, &(GameDamage) { .attacker = red->entity, .damage = 1000, .flags = DMG_BULLET });
     ck_assert(a->destroyed);
@@ -1894,7 +1894,7 @@ START_TEST(aaa_engages_the_enemy_in_the_air)
     gameLevel.teams = true;
     gameLevel.time = 10000;
 
-    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" \"range\" \"3000\" }", G_func_aaa,
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team1\" \"range\" \"3000\" }", G_func_flak,
                                      &gameTeamList[TEAM_RED]);
 
     Test_Flier(0, &gameTeamList[TEAM_RED], MakeVec3(1500.f, 0.f, 1500.f), MakeVec3(50.f, 0.f, 0.f));
@@ -1933,7 +1933,7 @@ START_TEST(aaa_engages_the_enemy_in_the_air)
     ck_assert_int_eq(numAllocatedEntities, 1);
 
     // and a gun of no team's engages any aircraft
-    a = Test_SpawnGun("{ \"classname\" \"func_aaa\" }", G_func_aaa, NULL);
+    a = Test_SpawnGun("{ \"classname\" \"func_flak\" }", G_func_flak, NULL);
     enemy->entity->s.origin = MakeVec3(3500.f, 0.f, 1500.f);
     G_Antiaircraft_Think(a);
     ck_assert_ptr_eq(a->aircraft, clients[0].entity);
@@ -1949,7 +1949,7 @@ START_TEST(aaa_sees_by_the_light)
     gameLevel.teams = true;
     gameLevel.time = 10000;
 
-    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" }", G_func_aaa, &gameTeamList[TEAM_RED]);
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team1\" }", G_func_flak, &gameTeamList[TEAM_RED]);
     GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(1500.f, 0.f, 1500.f), MakeVec3(0.f, 50.f, 0.f));
 
     light = 0.f;
@@ -1975,7 +1975,7 @@ START_TEST(aaa_spares_its_own)
   {
     gameLevel.teams = true;
 
-    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" }", G_func_aaa, &gameTeamList[TEAM_RED]);
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team1\" }", G_func_flak, &gameTeamList[TEAM_RED]);
     GameClient *red = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
     GameClient *blue = Test_Flier(1, &gameTeamList[TEAM_BLUE], Vec3_Zero(), Vec3_Zero());
 
@@ -2255,7 +2255,7 @@ START_TEST(artillery_obituary)
     ck_assert_str_eq(obituary, "Bishop flew into a barrage from their own team's Chuignes battery :explosive:");
 
     // the Central Powers' anti-aircraft gun
-    Test_SpawnGun("{ \"classname\" \"func_aaa_team2\" }", G_func_aaa, central);
+    Test_SpawnGun("{ \"classname\" \"func_flak_team2\" }", G_func_flak, central);
 
     G_FormatObituary_Aces(bishop, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
     ck_assert_str_eq(obituary, "Bishop was brought down by Archie, a Central Powers anti-aircraft gun :explosive:");

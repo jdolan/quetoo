@@ -418,8 +418,8 @@ which holds its fire until it is used, so that a scenario can open a barrage.
 
 ## Anti-aircraft guns
 
-A level's anti-aircraft guns, `func_aaa_team1` for the Entente and `func_aaa_team2` for the Central
-Powers, or `func_aaa` for neither, fire flak at the enemy's aircraft in the air, until they are destroyed:
+A level's anti-aircraft guns, `func_flak_team1` for the Entente and `func_flak_team2` for the Central
+Powers, or `func_flak` for neither, fire flak at the enemy's aircraft in the air, until they are destroyed:
 a gun of a team fires at the other team's, and a gun of no team's, or any gun in a game without teams, at
 every aircraft. Each is an artillery piece, of its own role: it stands on the ground as a field piece
 does, takes damage from bullets and bombs, burns and smokes when it is destroyed, scores its `points`, 3

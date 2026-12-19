@@ -452,7 +452,7 @@ PMoveCollisionContact Pm_CollisionContact(PMoveCollisionPart a, PMoveCollisionPa
  * @brief The artillery pieces that `func_artillery` stands, each modelled on a real piece of the war,
  * whose figures it takes: the British pieces that fired the bombardment of the Somme, which each team's
  * batteries fire alike. Their models are aces-data's, scaled to the real pieces by their wheels. And the
- * guns that fire at aircraft, which `func_aaa` and `func_machine_gun_nest` stand, each standing for the
+ * guns that fire at aircraft, which `func_flak` and `func_machine_gun_nest` stand, each standing for the
  * guns of its kind that every army had, as each team's fire them alike.
  */
 typedef enum {

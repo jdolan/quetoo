@@ -106,7 +106,7 @@ typedef enum {
 
 /**
  * @brief What an artillery piece is for, which `CS_ARTILLERY` publishes and the chart draws it by: a
- * field gun or a howitzer, `func_artillery`, shells the ground; an anti-aircraft gun, `func_aaa`, fires
+ * field gun or a howitzer, `func_artillery`, shells the ground; an anti-aircraft gun, `func_flak`, fires
  * flak at aircraft; and a machine gun, `func_machine_gun_nest`, fires at them too, lower and nearer.
  */
 typedef enum {
@@ -225,7 +225,7 @@ typedef enum {
 
 /**
  * @brief The most artillery pieces a level stands, published in `CS_ARTILLERY`: its field guns and
- * howitzers, `func_artillery`, its anti-aircraft guns, `func_aaa`, and its machine guns,
+ * howitzers, `func_artillery`, its anti-aircraft guns, `func_flak`, and its machine guns,
  * `func_machine_gun_nest`, together.
  */
 #define MAX_ARTILLERY 48
