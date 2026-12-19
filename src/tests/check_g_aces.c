@@ -160,6 +160,9 @@ float G_Light(void) {
   return 1.f;
 }
 
+static void Test_BroadcastPrint(const int32_t level, const char *fmt, ...) {
+}
+
 static void Test_ScoreKill(GameClient *cl, GameEntity *killer, uint32_t mod) {
   if (killer && killer->client) {
     killer->client->persistent.frags += killer->client == cl ? -1 : 1;
@@ -1242,6 +1245,57 @@ START_TEST(engine_stopped_for_good)
 END_TEST
 
 /**
+ * @brief A balloon, or anything else destroyed, scores by the harm done it as a piece does: its points to
+ * the enemy pilot who did it the most harm, an assist's to the other enemies who harmed it, nothing to its
+ * own team's, and nothing to anyone if no pilot harmed it; and destroyed by its own team alone, a team
+ * kill's cost to the one who did it.
+ */
+START_TEST(destruction_scores_by_harm)
+  {
+    GameClient *a = Test_Client(0, NULL, NULL), *b = Test_Client(1, NULL, NULL), *c = Test_Client(2, NULL, NULL);
+    a->persistent.team = b->persistent.team = &gameTeamList[TEAM_RED];
+    c->persistent.team = &gameTeamList[TEAM_BLUE];
+    gameLevel.teams = true;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    float harm[MAX_CLIENTS] = { 0.f };
+    bool own;
+
+    ck_assert_ptr_null(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 3, NULL, &own));
+
+    harm[0] = 40.f;
+    harm[1] = 90.f;
+    harm[2] = 10.f;
+
+    ck_assert_ptr_eq(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 5, c, &own), b);
+    ck_assert(!own);
+    ck_assert_int_eq(b->persistent.score, 5);
+    ck_assert_int_eq(a->persistent.score, G_ASSIST_POINTS);
+    ck_assert_int_eq(c->persistent.score, 0); // its own team's harm, and blow, earn nothing, and cost nothing
+
+    // the most harm, if it is its own team's, is not credited, and does not take the enemy's credit
+    harm[2] = 500.f;
+    ck_assert_ptr_eq(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 5, c, &own), b);
+    ck_assert_int_eq(b->persistent.score, 10);
+    ck_assert_int_eq(c->persistent.score, 0);
+
+    // destroyed by its own team alone, it costs the one who dealt the blow a team kill's points
+    memset(harm, 0, sizeof(harm));
+    harm[2] = 500.f;
+    ck_assert_ptr_eq(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 5, c, &own), c);
+    ck_assert(own);
+    ck_assert_int_eq(c->persistent.score, -G_KILL_POINTS);
+
+    // and a thing of no team's is any pilot's to destroy
+    memset(harm, 0, sizeof(harm));
+    harm[2] = 1.f;
+    ck_assert_ptr_eq(G_ScoreDestruction(harm, NULL, 3, c, &own), c);
+    ck_assert(!own);
+    ck_assert_int_eq(c->persistent.score, -G_KILL_POINTS + 3);
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -1278,6 +1332,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
+  tcase_add_test(tcase, destruction_scores_by_harm);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

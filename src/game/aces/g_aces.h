@@ -304,13 +304,14 @@ typedef enum {
 } GameBalloonState;
 
 /**
- * @brief A balloon's own state, which the entity has no room for: its team, where its winch is and
- * where it hangs, how it is turned, and the harm each client has done it, for the credit.
+ * @brief A balloon's own state, which the entity has no room for: its team, what downing it scores, where
+ * its winch is and where it hangs, how it is turned, and the harm each client has done it, for the credit.
  */
 typedef struct {
   GameEntity *ent;
   GameBalloonState state;
   const GameTeam *team;
+  int32_t points;
   Vec3 ground, rest;
   float heading, phase, fall;
   int32_t model;
@@ -732,6 +733,22 @@ GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t m
  * @brief Adds the points to the client's score, and their team's, which is the sum of theirs.
  */
 void G_ScorePoints(GameClient *cl, int32_t points);
+
+/**
+ * @return The points that destroying the entity scores an enemy: its `points` key, if it gives a
+ * whole number of none or more, else `points`.
+ */
+int32_t G_EntityPoints(const GameEntity *ent, int32_t points);
+
+/**
+ * @brief Scores the destruction of a thing of the team's, or of no team's, that the clients did the harm
+ * to, by their number, and that `blow` dealt the destroying blow to, if a client did: its points to the
+ * enemy who did it the most harm, and an assist's to every other enemy who harmed it; a pilot of its own
+ * team is credited with none of it. Destroyed by one of its own team, with no enemy's hand in it, it costs
+ * them what a team kill does. It is scored once, as the thing is destroyed.
+ * @return The client credited, or NULL; and whether it was their own team's, in `own`.
+ */
+GameClient *G_ScoreDestruction(const float *harm, const GameTeam *team, int32_t points, GameClient *blow, bool *own);
 
 /**
  * @brief Scores a downed aircraft: a kill, and its points, to whoever did it the most harm, and an

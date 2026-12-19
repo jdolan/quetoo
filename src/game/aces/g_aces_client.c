@@ -99,6 +99,66 @@ void G_ScorePoints(GameClient *cl, int32_t points) {
 /**
  * @see g_aces.h
  */
+int32_t G_EntityPoints(const GameEntity *ent, int32_t points) {
+
+  const Entity *value = gi.EntityValue(ent->def, "points");
+
+  if (*value->string && (value->parsed & ENTITY_INTEGER)) {
+    if (value->integer >= 0) {
+      return value->integer;
+    }
+    G_Warn("%s scores %d points: it scores none or more, and scores %d\n", etos(ent), value->integer, points);
+  }
+
+  return points;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameClient *G_ScoreDestruction(const float *harm, const GameTeam *team, int32_t points, GameClient *blow, bool *own) {
+
+  *own = false;
+
+  // the harm that counts is the enemy's: a pilot of its own team is credited with none of it
+  float enemy[MAX_CLIENTS] = { 0.f };
+  G_ForEachClient(cl, {
+    if (!team || cl->persistent.team != team) {
+      enemy[cl->ps.client] = harm[cl->ps.client];
+    }
+  });
+
+  const int32_t credit = Pm_BalloonCredit(enemy, MAX_CLIENTS);
+  if (credit < 0) {
+
+    // its own team's, destroyed by one of its own, costs them what a team kill does
+    if (blow && blow->inUse && team && blow->persistent.team == team) {
+      blow->persistent.frags--;
+      G_ScorePoints(blow, -G_KILL_POINTS);
+      *own = true;
+      return blow;
+    }
+
+    return NULL;
+  }
+
+  GameClient *cl = ge.clients[credit];
+
+  G_ScorePoints(cl, points);
+
+  G_ForEachClient(other, {
+    if (other != cl && enemy[other->ps.client] > 0.f) {
+      G_ScorePoints(other, G_ASSIST_POINTS);
+      other->persistent.assists++;
+    }
+  });
+
+  return cl;
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 
   if (!killer || !killer->client || killer->client == cl) {
