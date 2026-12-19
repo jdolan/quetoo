@@ -528,7 +528,7 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
   }
   surfaces[ent->current.number].frameNum = frameNum;
 
-  const Vec3 velocity = Vec3_Scale(Vec3_Subtract(ent->current.origin, ent->prev.origin), 1.f / QUETOO_TICK_SECONDS);
+  const Vec3 velocity = Cg_EntityVelocity(ent);
 
   // a structure that has just separated, with the surfaces and wheels nested in it, falls as a piece
   for (int32_t i = 0; i < parts->numParts; i++) {
@@ -710,7 +710,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   // on the ground, it raises dust as it rolls, and as its slipstream blows the turf; ours, seen from
   // the cockpit, rises behind us, as our exhaust does, rather than over the cockpit as we roll on
   if (distance < CG_EXHAUST_RANGE) {
-    const Vec3 moved = Vec3_Scale(Vec3_Subtract(ent->current.origin, ent->prev.origin), 1.f / QUETOO_TICK_SECONDS);
+    const Vec3 moved = Cg_EntityVelocity(ent);
     const float speed = hypotf(moved.x, moved.y);
 
     const float roll = speed < CG_DUST_SPEED_MAX ? Clampf01(speed / CG_DUST_SPEED) : 0.f;

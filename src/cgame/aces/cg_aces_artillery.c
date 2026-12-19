@@ -175,13 +175,6 @@ static const CGameArtillery *Cg_ArtilleryForEntity(const ClientEntity *ent) {
 }
 
 /**
- * @return The velocity of the entity, in metres per second, by how far it moved in the last frame.
- */
-static Vec3 Cg_EntityVelocity(const ClientEntity *ent) {
-  return Vec3_Scale(Vec3_Subtract(ent->current.origin, ent->prev.origin), 1.f / QUETOO_TICK_SECONDS);
-}
-
-/**
  * @see cg_aces.h
  */
 void Cg_AddWhistle(const ClientEntity *ent, float octaves) {

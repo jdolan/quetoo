@@ -197,6 +197,14 @@ ClientEntity *Cg_Self(void) {
 }
 
 /**
+ * @return The entity's velocity, in units per second, by how far it moved between its last two
+ * server frames. An entity that has just appeared, or reappeared, has not moved.
+ */
+Vec3 Cg_EntityVelocity(const ClientEntity *ent) {
+  return Vec3_Scale(Vec3_Subtract(ent->current.origin, ent->prev.origin), 1.f / QUETOO_TICK_SECONDS);
+}
+
+/**
  * @return True if the entity is ducking, false otherwise.
  */
 bool Cg_IsDucking(const ClientEntity *ent) {

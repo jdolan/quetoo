@@ -141,6 +141,7 @@ void Cg_LoadEntities(void);
 void Cg_FreeEntities(void);
 
 ClientEntity *Cg_Self(void);
+Vec3 Cg_EntityVelocity(const ClientEntity *ent);
 bool Cg_IsDucking(const ClientEntity *ent);
 void Cg_Interpolate(const ClientFrame *frame);
 void Cg_AddEntities(const ClientFrame *frame);
