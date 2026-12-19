@@ -268,6 +268,8 @@ void G_FrameDidEnd_Aces(void) {
 
   gamePrevious.FrameDidEnd();
 
+  G_Ai_ProfilePasses();
+
   G_ForEachClient(cl, {
     G_RunGunners(cl);
 

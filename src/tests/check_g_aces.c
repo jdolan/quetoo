@@ -86,6 +86,13 @@ int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 d
   return 0;
 }
 
+void G_Ai_Profile_Event(const int32_t client, const char *event, const char *fmt, ...) {
+}
+
+bool G_Ai_Profile_Recording(void) {
+  return false;
+}
+
 GameEntity *G_AllocEntity(const char *classname) {
   return NULL;
 }

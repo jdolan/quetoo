@@ -625,6 +625,13 @@ bool G_DefaultSun_Aces(WeatherSun *sun);
 void G_FrameDidEnd_Aces(void);
 
 /**
+ * @brief Follows each pass of two aircraft within a few hundred metres of each other, for the bot
+ * profile: the nearest they came, and how fast they closed, as a `PASS` event when they part or one
+ * is lost. It does nothing unless the profile records the bots.
+ */
+void G_Ai_ProfilePasses(void);
+
+/**
  * @return The velocity of the air at the point, which a bomb, a flare or a wreck falls through. Its
  * height above the ground is sought only if the air moves.
  */

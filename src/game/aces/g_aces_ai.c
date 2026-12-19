@@ -1468,3 +1468,106 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     cmd->buttons |= BUTTON_ATTACK;
   }
 }
+
+/**
+ * @brief How near two aircraft come for the bot profile to follow their pass, and how many passes it
+ * follows at once.
+ */
+#define G_AI_PASS_RANGE 400.f
+#define G_AI_MAX_PASSES 128
+
+/**
+ * @brief A pass that the profile follows: two aircraft within range of each other, and the nearest
+ * that they came.
+ */
+typedef struct {
+  int32_t a, b;
+  float closest, closing;
+  bool died;
+} GameAiPass;
+
+/**
+ * @return True if the client's aircraft is in the air, alive or a wreck still falling: a wreck is struck.
+ */
+static bool G_Ai_Aloft(const GameClient *cl) {
+  return cl->inUse && cl->entity && cl->entity->inUse && cl->ps.pmState.type == PM_NORMAL &&
+    !(cl->ps.pmState.flags & (PMF_ON_GROUND | PMF_CRASHED));
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Ai_ProfilePasses(void) {
+
+  static GameAiPass passes[G_AI_MAX_PASSES];
+  static int32_t numPasses;
+  static Vec3 previous[MAX_CLIENTS];
+  static bool had[MAX_CLIENTS];
+  static uint32_t time;
+
+  if (!G_Ai_Profile_Recording()) {
+    return;
+  }
+
+  // a new level, or a new match, forgets the passes that it was following
+  if (gameLevel.time < time) {
+    numPasses = 0;
+    memset(had, 0, sizeof(had));
+  }
+  time = gameLevel.time;
+
+  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
+    const GameClient *a = ge.clients[i];
+    if (!a->inUse) {
+      continue;
+    }
+
+    for (int32_t j = i + 1; j < sv_maxClients->integer; j++) {
+      const GameClient *b = ge.clients[j];
+
+      GameAiPass *pass = NULL;
+      for (int32_t k = 0; k < numPasses; k++) {
+        if (passes[k].a == i && passes[k].b == j) {
+          pass = &passes[k];
+          break;
+        }
+      }
+
+      const bool both = b->inUse && G_Ai_Aloft(a) && G_Ai_Aloft(b) && had[i] && had[j];
+      const Vec3 now = both ? Vec3_Subtract(b->entity->s.origin, a->entity->s.origin) : Vec3_Zero();
+      const Vec3 then = both ? Vec3_Subtract(previous[j], previous[i]) : Vec3_Zero();
+
+      // the nearest that they came since last frame, along the straight line that they flew between
+      const Vec3 step = Vec3_Subtract(now, then);
+      const float length = Vec3_Dot(step, step);
+      const float u = length > 0.f ? Clampf(-Vec3_Dot(then, step) / length, 0.f, 1.f) : 1.f;
+      const float closest = both ? Vec3_Length(Vec3_Fmaf(then, u, step)) : FLT_MAX;
+
+      if (both && closest < G_AI_PASS_RANGE) {
+        if (!pass && numPasses < G_AI_MAX_PASSES) {
+          pass = &passes[numPasses++];
+          *pass = (GameAiPass) { .a = i, .b = j, .closest = FLT_MAX };
+        }
+        if (pass && closest < pass->closest) {
+          pass->closest = closest;
+          pass->closing = Vec3_Distance(a->ps.pmState.velocity, b->ps.pmState.velocity);
+        }
+      }
+
+      // a pass ends when they part, or one is gone: a collision kills both, so a death is a pass's end
+      if (pass && (!both || Vec3_Length(now) > G_AI_PASS_RANGE || a->entity->dead || b->entity->dead)) {
+        const PMoveAircraft *pa = G_Ai_Aircraft(a), *pb = G_Ai_Aircraft(b);
+        G_Ai_Profile_Event(i, "PASS", "other=%d closest=%.1f closing=%d span=%.1f reach=%.1f same=%d bots=%d died=%d", j,
+                           pass->closest, (int32_t) pass->closing, Maxf(Pm_Wingspan(pa), Pm_Wingspan(pb)),
+                           .5f * (pa->radius + pb->radius), G_OnSameTeam(a, b), a->ai && b->ai,
+                           !both || a->entity->dead || b->entity->dead);
+        *pass = passes[--numPasses];
+      }
+    }
+  }
+
+  G_ForEachClient(cl, {
+    previous[cl->ps.client] = cl->entity->s.origin;
+    had[cl->ps.client] = G_Ai_Aloft(cl);
+  });
+}

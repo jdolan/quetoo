@@ -1192,6 +1192,13 @@ void G_Ai_Profile_Points(const GameClient *cl, const char *event, const int32_t 
 /**
  * @see g_ai_profile.h
  */
+bool G_Ai_Profile_Recording(void) {
+  return G_Ai_Profile_Records(AI_PROFILE_BOTS);
+}
+
+/**
+ * @see g_ai_profile.h
+ */
 void G_Ai_Profile_Event(const int32_t client, const char *event, const char *fmt, ...) {
 
   if (!G_Ai_Profile_Records(AI_PROFILE_BOTS)) {
