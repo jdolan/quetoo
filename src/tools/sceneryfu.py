@@ -524,6 +524,7 @@ class Buildings:
   gap: float = 2.0
   village_radius: float = 220.0
   village_density: float = 0.85
+  yard_density: float = 0.5
   farm_density: float = 1.5
   weights: dict = field(default_factory=lambda: dict(CATEGORY_WEIGHTS))
   max_slope: float = 90.0
@@ -535,8 +536,8 @@ class Buildings:
 def build(entities, ground: Ground, terrain: TerrainMap, b: Buildings) -> tuple:
   """Stands buildings along the roads, facing them, clear of the roads, the rivers, the woods and each other.
 
-  In a village, houses line every road and square edge but a few; one landmark, such as a church, stands as
-  near the village's center as it fits. Between villages, farms and barns stand thinly, `farm_density` to a
+  In a village, houses line every road and square edge but a few, and behind `yard_density` of them stands a
+  barn or a shed; one landmark, such as a church, stands as near the village's center as it fits. Between villages, farms and barns stand thinly, `farm_density` to a
   kilometre of each side of the road. Trees and other models standing where a building goes are cleared.
   Returns the buildings' entities, the villages, and how many models were cleared.
   """
@@ -643,7 +644,7 @@ def build(entities, ground: Ground, terrain: TerrainMap, b: Buildings) -> tuple:
           break
 
   # the village's houses, in two sweeps along its frontage, so that the second fills what the first left;
-  # behind half of them stands a barn or a shed, across a yard
+  # behind some of them, yard_density of them, stands a barn or a shed, across a yard
   yard_pool = [(building, w) for building, w in village_pool if building.category in ("barn", "shed")]
   village_placed = 0
   if village_pool:
@@ -656,7 +657,7 @@ def build(entities, ground: Ground, terrain: TerrainMap, b: Buildings) -> tuple:
         if lot is None:
           continue
         village_placed += 1
-        if yard_pool and rng.random() < 0.5:
+        if yard_pool and rng.random() < b.yard_density:
           (ux, uy), _ = lot.axes()
           back = (lot.x - ux * (lot.hx + b.gap * 2 - b.setback), lot.y - uy * (lot.hx + b.gap * 2 - b.setback), -ux, -uy)
           if place(draw(yard_pool), back):
@@ -1061,8 +1062,8 @@ def load_terrain(path: str, bounds):
 
 
 SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "mask")
-BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_density", "farm_density", "weight",
-                    "aerodrome_buildings")
+BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_density", "yard_density", "farm_density",
+                    "weight", "aerodrome_buildings")
 AERODROME_OPTIONS = ("aerodrome_radius", "aerodrome_span", "aerodrome_gap", "aerodrome_clearance")
 WINDSOCK_OPTIONS = ("windsock_down", "windsock_out", "windsock_clearance")
 
@@ -1108,6 +1109,9 @@ def parse_args(argv=None):
                  help="buildings: how far a village reaches from its square or crossroads (default 220)")
   p.add_argument("--village-density", type=float,
                  help="buildings: the share of a village's road frontage that is built on, from 0 to 1 (default 0.85)")
+  p.add_argument("--yard-density", type=float,
+                 help="buildings: the share of a village's houses with a barn or a shed behind them, across a yard, "
+                      "from 0 to 1 (default 0.5)")
   p.add_argument("--farm-density", type=float,
                  help="buildings: farms and barns to a kilometre of each side of the road between villages "
                       "(default 1.5)")
@@ -1224,7 +1228,7 @@ def main(argv=None) -> int:
       ground = Ground(entities)
       b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
                     margin=args.margin, seed=args.seed)
-      for name in ("setback", "gap", "village_radius", "village_density", "farm_density"):
+      for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density"):
         if getattr(args, name) is not None:
           setattr(b, name, getattr(args, name))
       if entities[0].classname != "worldspawn":

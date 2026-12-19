@@ -378,6 +378,22 @@ class BuildingsTest(unittest.TestCase):
       for b, _ in self.lots[k + 1:]:
         self.assertFalse(a.overlaps(b, 2.0 - 1e-6), (a, b))
 
+  def test_yard_density_is_the_share_of_village_houses_with_a_yard_behind(self):
+    def yards(density):
+      placed, _ = sceneryfu.build(self.entities, self.ground, self.terrain,
+                                  sceneryfu.Buildings(self.manifest, yard_density=density, farm_density=0.0, seed=3))
+      behind = 0
+      for lot, b in lots(placed, self.manifest):
+        (ux, uy), _ = lot.axes()
+        # a yard's barn faces its house, across the yard, not the road
+        behind += self.terrain.sample(lot.x + ux * (lot.hx + 6), lot.y + uy * (lot.hx + 6))[0] <= 0.5
+      return behind, len(placed)
+    none, some, every = yards(0.0), yards(0.5), yards(1.0)
+    self.assertEqual(none[0], 0)
+    self.assertGreater(some[0], 0)
+    self.assertGreater(every[0], some[0])
+    self.assertGreater(every[1], none[1])
+
   def test_one_landmark_stands_near_the_village_center(self):
     churches = [lot for lot, b in self.lots if b.category == "church"]
     self.assertEqual(len(churches), 1)

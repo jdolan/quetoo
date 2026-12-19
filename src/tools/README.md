@@ -518,7 +518,8 @@ far their walls reach below the ground.
   roads, the rivers, the woods and every other building by `--gap` (default 2).
 - Villages stand where a road widens into a square, as `terrainfu map`'s villages do, and where roads meet.
   Within `--village-radius` (default 220) houses line every road and square but a few: `--village-density`
-  (default 0.85) is the share of the frontage built on, and a barn or a shed stands behind half of them.
+  (default 0.85) is the share of the frontage built on, and a barn or a shed stands behind
+  `--yard-density` (default 0.5) of them.
   One landmark (a church, chapel, mill, chateau, tower or hall) stands in each village, as near its
   center as it fits.
 - Between villages, farms and barns stand thinly: `--farm-density` (default 1.5) to a kilometre of each
