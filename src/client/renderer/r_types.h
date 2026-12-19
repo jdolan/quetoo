@@ -1307,6 +1307,12 @@ typedef struct {
   RenderImage *skyLayers[SKY_LAYERS];
 
   /**
+   * @brief The worldspawn's `sky`, from which `sky` and `skyLayers` were resolved, or empty for none.
+   * A scenario may name another for the same map, whose model is kept from level to level.
+   */
+  char skyName[MAX_QPATH];
+
+  /**
    * @brief The blend of the layers that `sky` holds, and whether it holds any yet.
    */
   RenderSkyBlend skyBlend;

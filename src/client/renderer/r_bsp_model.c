@@ -765,6 +765,7 @@ static void R_LoadBspSky(RenderModel *mod) {
   mod->bsp->sky = NULL;
 
   const char *name = Entity_Value(Cm_Worldspawn(), "sky")->nullableString;
+  Str_Copy(mod->bsp->skyName, name ?: "", sizeof(mod->bsp->skyName));
   if (name) {
     if (!R_SkyExists(va("sky/%s", name))) {
       mod->bsp->sky = R_LoadSkyFamily(name, mod->bsp->skyLayers);
@@ -871,6 +872,13 @@ static bool R_LoadBspModel(RenderModel *mod, void *buffer) {
 static void R_RegisterBspModel(RenderMedia *self) {
 
   RenderModel *mod = (RenderModel *) self;
+
+  // the model is kept from level to level of the same map, but each level's scenario may name
+  // another sky: winter's overcast, say, after which summer's clear sky must load again
+  const char *name = Entity_Value(Cm_Worldspawn(), "sky")->nullableString;
+  if (Str_Compare(mod->bsp->skyName, name ?: "")) {
+    R_LoadBspSky(mod);
+  }
 
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.caustics);
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.occlusion);
