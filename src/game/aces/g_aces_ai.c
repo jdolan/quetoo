@@ -1161,6 +1161,11 @@ static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPil
  */
 static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
 
+  // with no guns of its own, a bot clears no tail: a bomber's or an observer's gunners defend it alone
+  if (G_Ai_Aircraft(cl)->numGuns == 0) {
+    return NULL;
+  }
+
   const GameClient *pursuer = NULL;
   float closest = doctrine.tailRange;
 
@@ -1202,9 +1207,10 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
     return NULL;
   }
 
-  // the nearest teammate to it goes, and the others keep their stations
+  // the nearest teammate to it that can clear it goes, and the others keep their stations
   G_ForEachClient(other, {
-    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) ||
+        G_Ai_Aircraft(other)->numGuns == 0) {
       continue;
     }
 
