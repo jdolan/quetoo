@@ -18,12 +18,13 @@ class MaskError(ValueError):
   pass
 
 
-def fields(terrain, margin, front=None):
+def fields(terrain, margin, front=None, sites=None, size=None):
   """The density of grass over a terrain map's extent, from 0 to 1: 1 in the fields, and 0 on the roads, in the
   villages, under the woods and in the rivers, and for `margin` pixels about them, softened at their edges.
 
   No man's land, a `front` mask over the same extent as `terrainfu front` draws, grows none: its cratered earth
-  takes the grass out as it takes the fields, fading with it.
+  takes the grass out as it takes the fields, fading with it. Nor do the clearings and tracks of the gun `sites`, as
+  `terrainfu.sites` loads them, over the terrain's extent, `size`, where their crews have trodden it bare.
 
   The green of the lone trees the terrain map holds between its woods is a few 255ths, which is not a wood.
   """
@@ -41,15 +42,23 @@ def fields(terrain, margin, front=None):
     from .ground import at_texels
     from toolcommon import smoothstep
     density *= 1.0 - smoothstep(0.02, 0.5, at_texels(front, density.shape[0]))
+  if sites:
+    from . import sites as gunsites
+    xs, ys = gunsites.grid(size, density.shape[0], texels=False)
+    clearing, pits, _ = gunsites.layers(sites, xs, ys, terrain, size)
+    density *= 1.0 - np.maximum(clearing, pits)
   return density
 
 
-def mask(terrain_path, output, margin, front_path=None):
+def mask(terrain_path, output, margin, front_path=None, sites_path=None, size=None):
   from PIL import Image
   from .ground import load_gray
+  from . import sites as gunsites
 
   terrain = np.asarray(open_image(terrain_path, MaskError).convert("RGB"), dtype=np.float64) / 255.0
-  density = np.rint(fields(terrain, margin, load_gray(front_path) if front_path else None) * 255.0).astype(np.uint8)
+  sites = gunsites.load(sites_path) if sites_path else None
+  density = fields(terrain, margin, load_gray(front_path) if front_path else None, sites, size)
+  density = np.rint(density * 255.0).astype(np.uint8)
 
   Image.fromarray(np.dstack([density] * 3), "RGB").save(output, optimize=True)
   return density
@@ -60,12 +69,19 @@ def add_arguments(p):
   p.add_argument("output", help="the mask to write, grass in every channel")
   p.add_argument("--front", metavar="MASK", help="a front mask, as `terrainfu front` draws, to keep grass out of")
   p.add_argument("--margin", type=int, default=1, help="the pixels kept clear about roads, woods and rivers (default 1)")
+  p.add_argument("--sites", metavar="FILE",
+                 help="a map's gun sites, X Y ANGLE GUNS to a line, as `terrainfu ground --sites` paints them, to keep grass "
+                      "out of their clearings and tracks; it needs --size")
+  p.add_argument("--size", type=float, nargs=2, metavar=("X", "Y"), help="the terrain's extent, which --sites needs")
 
 
 def run(args) -> int:
+  from .sites import SitesError
   try:
-    density = mask(args.terrain, args.output, args.margin, args.front)
-  except (MaskError, OSError) as e:
+    if args.sites and not args.size:
+      raise MaskError("--sites needs --size, the terrain's extent")
+    density = mask(args.terrain, args.output, args.margin, args.front, args.sites, args.size)
+  except (MaskError, SitesError, OSError) as e:
     print(f"terrainfu mask: {e}", file=sys.stderr)
     return 1
   print(f"terrainfu mask: wrote {args.output}, {(density > 127).mean():.0%} of it grass", file=sys.stderr)

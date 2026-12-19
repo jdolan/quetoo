@@ -2,6 +2,7 @@
 
   heights  makes a heightmap from fractal noise
   map      makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
+  roads    adds villages and roads to a terrain map, where they are asked for, keeping what it holds
   brushes  makes the terrain's brushes, worldspawn and sky box from the heightmap
   ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
   front    draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
@@ -21,6 +22,7 @@ import sys
 COMMANDS = {
   "heights": ("heights", "Generate a 16 bit grayscale heightmap from fractal noise, for `terrainfu brushes`."),
   "map": ("terrainmap", "Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B)."),
+  "roads": ("roads", "Add villages and roads to a terrain map, where they are asked for, keeping its rivers, woods and roads."),
   "brushes": ("brushes", "Build terrain from a grayscale heightmap as integer-exact Valve 220 brushwork, centered "
                          "on the origin, and optionally enclose it in a box of sky."),
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),

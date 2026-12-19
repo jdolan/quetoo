@@ -31,10 +31,15 @@ except ImportError:
 
 try:
   import skimage  # noqa: F401
-  from terrainfu import chart, terrainmap, water
+  from terrainfu import chart, roads, terrainmap, water
   from terrainfu.water import WaterSpec
 except ImportError:
-  chart = terrainmap = water = None
+  chart = roads = terrainmap = water = None
+
+try:
+  from terrainfu import sites
+except ImportError:
+  sites = None
 
 TEXTURE = "quake/city2_6"
 
@@ -1388,6 +1393,154 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(terrainfu.main(args + ["--size", "4000", "4000", "--front", str(d / "missing.png")]), 1)
         self.assertEqual(terrainfu.main(args + ["--size", "4000", "2000"]), 1)
       self.assertEqual(read_image(d / "c.png").size, (128, 128))
+
+
+@unittest.skipUnless(roads, "terrainfu roads needs numpy, scipy, scikit-image and Pillow")
+class RoadsTest(unittest.TestCase):
+  # a terrain map of some 8 m to a pixel, as cappy's is
+  SIZE = (2040, 2040)
+
+  @staticmethod
+  def pixel(x, y, n=256, size=2040):
+    return round((x + size / 2) / size * (n - 1)), round((size / 2 - y) / size * (n - 1))
+
+  def test_a_road_runs_between_its_points_and_clears_the_trees(self):
+    terrain = np.zeros((256, 256, 3))
+    terrain[..., 1] = 3 / 255  # trees standing alone in the fields
+    out, lengths = roads.lay(np.zeros((64, 64)), terrain, self.SIZE, (0, 100), [[(-800, 0), (800, 0)]])
+    row = self.pixel(0, 0)[1]
+    # as sceneryfu finds a road: where its red is a quarter or more
+    self.assertGreater(out[row - 1:row + 2, self.pixel(-700, 0)[0]:self.pixel(700, 0)[0], 0].max(axis=0).min(), 0.25)
+    self.assertEqual(out[row, 128, 1], 0.0, "no tree stands on the road")
+    self.assertEqual(out[20, 128, 1], terrain[20, 128, 1], "the fields keep theirs")
+    self.assertLess(out[:100, :, 0].max(), 0.5, "the road is drawn nowhere else")
+    self.assertAlmostEqual(lengths[0], 1600, delta=60)
+
+  def test_a_road_goes_round_a_river_to_its_bridge(self):
+    terrain = np.zeros((256, 256, 3))
+    terrain[:, 120:136, 2] = 1.0  # a river running north and south
+    terrain[40:44, :, 0] = 1.0  # an old road crossing it, in the north
+    out, lengths = roads.lay(np.zeros((64, 64)), terrain, self.SIZE, (0, 100), [[(-600, -400), (600, -400)]])
+    # the new road does not ford the river where it is asked to cross, but crosses by the old road's bridge
+    row = self.pixel(0, -400)[1]
+    self.assertLess(out[row - 40:row + 40, 120:136, 0].max(), 0.25)
+    self.assertTrue(np.array_equal(out[..., 2], terrain[..., 2]), "the river is left as it is")
+    self.assertGreater(lengths[0], 1200)
+
+  def test_only_what_leaves_the_old_roads_is_drawn(self):
+    old = np.zeros((8, 8), dtype=bool)
+    old[3, :] = True
+    path = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 3), (2, 3), (3, 3), (3, 4), (3, 5)]
+    self.assertEqual(roads.stretches(path, old), [[(0, 0), (0, 1), (0, 2), (0, 3)], [(3, 3), (3, 4), (3, 5)]])
+    self.assertEqual(roads.stretches([(1, 3), (2, 3)], old), [])
+
+  def test_a_village_is_a_square_of_road(self):
+    out, _ = roads.lay(np.zeros((64, 64)), np.zeros((256, 256, 3)), self.SIZE, (0, 100), [], [(300, -300)])
+    c, r = self.pixel(300, -300)
+    self.assertGreater(out[r - 1:r + 2, c - 1:c + 2, 0].min(), 0.5)
+    self.assertLess(out[r, c + 8, 0], 0.5)
+
+  def test_main_writes_the_terrain_map_again(self):
+    with tempfile.TemporaryDirectory() as d:
+      heights, terrain, out = (str(Path(d) / n) for n in ("heights.png", "terrain.png", "out.png"))
+      Image.fromarray(np.zeros((16, 16), dtype=np.uint8), "L").save(heights)
+      Image.fromarray(np.zeros((64, 64, 3), dtype=np.uint8), "RGB").save(terrain)
+      args = ["roads", heights, terrain, out, "--size", "504", "504", "--z-range", "0", "50"]
+      self.assertEqual(terrainfu.main(args + ["--road", "-200", "0", "200", "0", "--village", "0", "0"]), 0)
+      image = read_image(out)
+      self.assertEqual((image.mode, image.size), ("RGB", (64, 64)))
+      self.assertGreater(image.getpixel((32, 32))[0], 127)
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(args + ["--road", "0", "0", "100"]), 1)
+        self.assertEqual(terrainfu.main(args), 1)
+
+
+@unittest.skipUnless(sites and ground, "terrainfu's gun sites need numpy and scipy")
+class SitesTest(unittest.TestCase):
+  SIZE = (2000, 2000)
+
+  def layers(self, site, terrain=None, pixels=512):
+    xs, ys = sites.grid(self.SIZE, pixels, texels=True)
+    return xs, ys, sites.layers([site], xs, ys, terrain, self.SIZE)
+
+  @staticmethod
+  def at(xs, ys, x, y):
+    return int(np.argmin(np.abs(ys - y))), int(np.argmin(np.abs(xs - x)))
+
+  def test_load_reads_a_site_to_a_line(self):
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "sites.txt"
+      path.write_text("# sites\n\n100 -200 90 2  # a battery\n-5.5 7 180 1\n")
+      self.assertEqual(sites.load(str(path)), [sites.Site(100, -200, 90, 2), sites.Site(-5.5, 7, 180, 1)])
+      path.write_text("100 -200 90\n")
+      with self.assertRaises(sites.SitesError):
+        sites.load(str(path))
+      path.write_text("100 -200 90 0\n")
+      with self.assertRaises(sites.SitesError):
+        sites.load(str(path))
+
+  def test_a_batterys_pieces_stand_across_the_way_it_faces(self):
+    east = sites.Site(0, 0, 0, 2).pieces()
+    np.testing.assert_allclose(east, [(0, -sites.SPACING / 2), (0, sites.SPACING / 2)], atol=1e-9)
+    north = sites.Site(10, 20, 90, 3).pieces()
+    np.testing.assert_allclose(north, [(10 + sites.SPACING, 20), (10, 20), (10 - sites.SPACING, 20)], atol=1e-9)
+
+  def test_the_clearing_holds_the_pieces_in_their_pits_with_the_blast_before_them(self):
+    xs, ys, (clearing, pits, blast) = self.layers(sites.Site(0, 0, 0, 2))
+    for px, py in sites.Site(0, 0, 0, 2).pieces():
+      self.assertGreater(clearing[self.at(xs, ys, px, py)], 0.99)
+      self.assertGreater(pits[self.at(xs, ys, px + 5, py)], 0.5, "spoil rings each piece")
+      self.assertLess(pits[self.at(xs, ys, px, py)], 0.25, "but not where it stands")
+      self.assertGreater(blast[self.at(xs, ys, px + 14, py)], 0.3, "its blast fans out before it")
+      self.assertEqual(blast[self.at(xs, ys, px - 14, py)], 0.0, "and not behind it")
+    self.assertEqual(clearing[self.at(xs, ys, 0, 80)], 0.0)
+    self.assertEqual(clearing[self.at(xs, ys, 60, 0)], 0.0)
+
+  def test_a_track_runs_to_the_nearest_road_within_reach(self):
+    terrain = np.zeros((101, 101, 3))
+    terrain[:, 55, 0] = 1.0  # a road running north and south, at x 100
+    xs, ys, (clearing, _, _) = self.layers(sites.Site(0, -300, 90, 1), terrain)
+    self.assertGreater(clearing[self.at(xs, ys, 60, -300)], 0.9, "the track runs east to the road")
+    self.assertEqual(clearing[self.at(xs, ys, 60, -250)], 0.0, "and nowhere else")
+    terrain[:, 55, 0] = 0.0
+    terrain[:, 90, 0] = 1.0  # beyond its reach
+    xs, ys, (clearing, _, _) = self.layers(sites.Site(0, -300, 90, 1), terrain)
+    self.assertEqual(clearing[self.at(xs, ys, 60, -300)], 0.0)
+
+  def test_ground_paints_the_sites_flat_and_mask_and_front_clear_them(self):
+    preset = ground.PRESETS["farmland"]
+    terrain = np.zeros((257, 257, 3))
+    terrain[..., 1] = 1.0
+    site = [sites.Site(-200, 300, 0, 2)]
+    rgb, crops, maps = ground.ground(np.zeros((16, 16)), terrain, self.SIZE, (0, 100), 256, preset, 4, None, site)
+    xs, ys = sites.grid(self.SIZE, 256, texels=True)
+    r, c = self.at(xs, ys, -190, 300)
+    np.testing.assert_allclose(rgb[r, c], np.array(preset["site"]["earth"]) / 255, atol=0.06)
+    self.assertLess(abs(crops[r, c]), 0.05, "the clearing is flat")
+    self.assertGreater(maps[0][r, c], 0.9, "and shines as a road")
+    plain, _, _ = ground.ground(np.zeros((16, 16)), terrain, self.SIZE, (0, 100), 256, preset, 4)
+    np.testing.assert_allclose(rgb[:64], plain[:64], atol=1e-6, err_msg="the rest is as it was")
+    grass = mask.fields(terrain * [1, 0, 1], 1, None, site, self.SIZE)
+    r, c = round((1000 - 300) / 2000 * 256), round((-200 + 1000) / 2000 * 256)
+    self.assertLess(grass[r, c], 0.05)
+    self.assertGreater(grass[5, 5], 0.99)
+    cleared = front.clear_woods(terrain, np.zeros((8, 8)), site, self.SIZE)
+    self.assertLess(cleared[r, c, 1], 0.05)
+    self.assertEqual(cleared[5, 5, 1], 1.0)
+
+  def test_main_takes_sites(self):
+    with tempfile.TemporaryDirectory() as d:
+      heights, terrain, out, listed = (str(Path(d) / n) for n in ("heights.png", "terrain.png", "ground.jpg", "sites.txt"))
+      Image.fromarray(np.zeros((8, 8), dtype=np.uint8), "L").save(heights)
+      Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8), "RGB").save(terrain)
+      Path(listed).write_text("0 0 0 2\n")
+      args = ["ground", heights, out, "--size", "2000", "2000", "--z-range", "0", "50", "--terrain", terrain, "--pixels", "64"]
+      self.assertEqual(terrainfu.main(args + ["--sites", listed]), 0)
+      grass = str(Path(d) / "grass.png")
+      self.assertEqual(terrainfu.main(["mask", terrain, grass, "--sites", listed, "--size", "2000", "2000"]), 0)
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(["mask", terrain, grass, "--sites", listed]), 1)
+        self.assertEqual(terrainfu.main(args + ["--sites", str(Path(d) / "missing.txt")]), 1)
 
 
 if __name__ == "__main__":

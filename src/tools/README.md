@@ -55,7 +55,7 @@ what they cannot find there.
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
-- `terrainfu/`: make a map's terrain, one subcommand a step: `heights`, `map`, `brushes`, `ground`, `mask` and `chart`
+- `terrainfu/`: make a map's terrain, one subcommand a step: `heights`, `map`, `roads`, `brushes`, `ground`, `front`, `mask` and `chart`
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
@@ -171,6 +171,7 @@ lists a subcommand's options.
 |---|---|---|
 | `terrainfu heights` | the heightmap, a 16 bit grayscale PNG | fractal noise |
 | `terrainfu map` | the terrain map, of roads (R), woods (G) and rivers (B) | the heightmap |
+| `terrainfu roads` | the terrain map again, with more villages and roads | the heightmap and terrain map |
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
@@ -229,6 +230,31 @@ terrainfu map heights.png terrain.png --size 16224 16224 --z-range 0 800 --wood 
 `--pixels` (default 2048), `--seed` and `--preset` (`farmland`) shape it. It needs numpy, scipy and
 scikit-image, as the other image tools do.
 
+### terrainfu roads
+
+Adds villages and roads to a terrain map where they are asked for, keeping its rivers, woods and roads, and
+writes it again: a map that `terrainfu map` made and that has since been painted over, or whose rivers were drawn
+again alone, can not be made anew without losing those, and its villages may fall more thickly on one side than
+the other.
+
+```sh
+terrainfu roads cappy-heightmap.png cappy-terrain.png cappy-terrain.png --size 16224 16224 --z-range 0 800 \
+  --road -4625 5576 -4400 3750 -4400 1350 --road -4400 1350 -6500 2550 -8200 2600 --village -4400 1350
+```
+
+- `--road X Y X Y ...` runs a road through the points in order, by the path of least effort between each and the
+  next, as `terrainfu map` lays its own: it climbs little, crosses rivers rarely and skirts woods. An old road is a
+  little easier going than level fields, so a new one meets it and runs on along it, and crosses a river by its
+  bridge. Only what leaves the old roads is drawn, or the two would run side by side and meet and part, which
+  sceneryfu would take for villages; so laying the same roads again on the map that has them adds little. A point
+  beyond the map's edge takes the road off it. Each road's length is printed.
+- `--village X Y` paints a square of road there, of the preset's `village_radius`, which sceneryfu stands its houses
+  about, as `terrainfu map` paints its villages. sceneryfu also finds a village wherever two roads meet, so a road
+  that joins another away from a village makes a hamlet there: start and end roads at villages to have none.
+- The woods and the trees standing alone in the fields are cleared from under the new roads and villages.
+
+It needs numpy, scipy, scikit-image and Pillow.
+
 ### terrainfu brushes
 
 Builds terrain from a grayscale heightmap, 16 or 8 bit, as Valve 220 brushwork in worldspawn, and
@@ -278,8 +304,8 @@ that quemap's padded root volume still halves evenly into blocks.
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
 (0x80000): a 16 km square fits at most 181 by 181 cells, of about 90 units, before `MAX_BSP_BRUSHES` (0x10000)
 runs out too. Cappy's rivers, which run the length of its ravines, refine 748 cells four ways, which with the water's
-2,655 brushes and the buildings' hulls comes to 41,201 brushes and 338,669 sides in quemap, 63% and 65% of the
-limits; its planes, at 80% of `MAX_BSP_PLANES`, are nearest theirs.
+2,655 brushes and its 901 buildings' hulls comes to 41,493 brushes and 341,237 sides in the BSP, 63% and 65% of the
+limits; its planes, at 84% of `MAX_BSP_PLANES`, are nearest theirs.
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
 heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
@@ -384,6 +410,15 @@ holding water; no crops, hedges or woods, but for stumps; zig-zag trenches along
 rear; and belts of darker wire in front of the front line. The trenches break at rivers, and roads cross. The
 normal map sinks the trenches and shapes the craters' bowls and rims, and the specular map shines their water.
 
+`--sites FILE` paints a map's gun sites, as a pilot found batteries from the air. The file lists them one to a
+line, `X Y ANGLE GUNS`, `#` beginning a comment: the middle of the line the pieces stand in, the way they face, in
+degrees with 0 to the east as the game's `angle` is, and how many stand there, 20 units apart across that way. Each is
+a clearing of bare, trampled earth about its pieces, paler than the road, 36 units deep and 32 across with 20 more
+for each piece past the first; a track from it to the nearest road of `--terrain` within 250 units; a ring of white
+spoil about each piece, the chalk its pit was dug from; and before each muzzle a fan of ground its blast has
+scorched. The clearing is flat in the normal map and shines as a road does. Each season paints them in its own
+colours. aces-data's `scripts/aces/gun_sites.py` writes cappy's.
+
 A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
 video memory, and an 8192 one four times that. A material stage can lay a small tiling texture over the
 mega-map for the grain seen up close.
@@ -403,7 +438,8 @@ terrainfu front cappy-front.png --size 16224 --point 150 8300 200 --point -420 6
   as they are, and wanders a little (`--wander`). The mask is 1 within the trenches and fades to 0 over
   `--fade` (default 450) beyond, the shelling thinning out.
 - `--terrain` with `--clear-woods` writes the terrain map again with its woods cleared out of the front,
-  so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there.
+  so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there. With `--sites`, as
+  `terrainfu ground --sites` reads them, it clears the trees from the gun sites' clearings and tracks too.
 - The mask is read by `terrainfu ground --front`, `terrainfu mask --front` and `terrainfu chart --front`, so
   draw the ground, the grass mask and the chart again whenever it changes. aces-data's
   `scripts/aces/cappy_front.sh` does all of it for cappy.
@@ -414,7 +450,8 @@ It needs numpy, scipy and Pillow.
 ### terrainfu mask
 
 Makes the density mask `misc_grass` grows grass by, from a terrain map. `--front MASK` keeps grass out of no
-man's land too.
+man's land too, and `--sites FILE` with `--size X Y` out of the gun sites' clearings and tracks, as `terrainfu
+ground --sites` reads them.
 
 ```sh
 terrainfu mask cappy-terrain.png cappy-grass.png

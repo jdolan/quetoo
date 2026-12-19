@@ -22,6 +22,8 @@ EXTRA_DIST = \
 	terrainfu/ground.py \
 	terrainfu/heights.py \
 	terrainfu/mask.py \
+	terrainfu/roads.py \
+	terrainfu/sites.py \
 	terrainfu/terrainmap.py \
 	terrainfu/water.py \
 	test_terrainfu.py \

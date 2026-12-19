@@ -31,6 +31,7 @@ import numpy as np
 from toolcommon import open_image, smoothstep
 
 from .front import FRONT, Front
+from . import sites as gunsites
 
 PRESETS = {
   # the fields, woods, roads and rivers of the Western Front
@@ -82,6 +83,10 @@ PRESETS = {
     "undulation": (0.4, 40.0),
     # the specular maps' shine, from 0 to 1, of the fields, the woods, the roads and the water
     "shine": {"fields": 0.10, "woods": 0.04, "roads": 0.22, "water": 0.85},
+    # the gun sites, as `terrainfu.sites` lays them out: the bare, trampled earth of the clearing and its track,
+    # paler than the road it leaves; the pits' spoil, the white chalk the Somme's gun pits were dug from, and the
+    # height of their parapets, in units; and the ground before the muzzles, scorched dark by their blast
+    "site": {"earth": (196, 186, 160), "spoil": (222, 216, 198), "blast": (88, 82, 66), "parapet": 0.8},
   },
 }
 
@@ -118,6 +123,7 @@ OVERRIDES = {
     "hedge": ((56, 58, 28), 4.5, 3.0),
     "variation": 0.1,
     "shine": {"fields": 0.18, "woods": 0.08, "roads": 0.32, "water": 0.85},
+    "site": {"earth": (176, 162, 134), "spoil": (210, 202, 182), "blast": (76, 68, 56), "parapet": 0.8},
     "front": {
       "earth": ((112, 94, 70), (84, 70, 54), (100, 94, 82), (70, 58, 44)),
       "mud": (50, 43, 34), "chalk": (156, 146, 124), "water": (62, 66, 58), "pools": 0.34, "stump": (50, 40, 30),
@@ -151,6 +157,8 @@ OVERRIDES = {
     "ice": 0.45,  # the share of the water under ice
     "ice_colour": (146, 160, 170),
     "shine": {"fields": 0.34, "woods": 0.10, "roads": 0.12, "water": 0.85, "ice": 0.6},
+    # the snow trodden to slush and mud about the guns, its chalk spoil muddied, and blackened before them
+    "site": {"earth": (118, 108, 94), "spoil": (164, 158, 144), "blast": (64, 60, 56), "parapet": 0.8},
     "front": {
       "earth": ((96, 82, 66), (74, 64, 52), (88, 84, 76), (62, 54, 44)),
       "mud": (46, 40, 34), "chalk": (150, 142, 124), "water": (46, 54, 54), "pools": 0.34, "stump": (46, 40, 34),
@@ -180,6 +188,7 @@ OVERRIDES = {
     "chalk": (172, 160, 134),
     "hedge": ((54, 92, 38), 4.5, 3.0),
     "shine": {"fields": 0.16, "woods": 0.06, "roads": 0.30, "water": 0.85},
+    "site": {"earth": (188, 174, 146), "spoil": (220, 212, 192), "blast": (84, 78, 62), "parapet": 0.8},
     "front": {
       "earth": ((108, 90, 68), (82, 68, 52), (98, 92, 80), (70, 58, 44)),
       "mud": (54, 46, 36), "chalk": (164, 154, 132), "water": (70, 76, 66), "pools": 0.36,
@@ -338,14 +347,18 @@ class Fields:
     return np.concatenate((blend, extra.astype(np.float32)), axis=-1)
 
 
-def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None):
+def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, sites=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
 
   `front` is a mask of no man's land over the terrain's extent, as `terrainfu front` draws: wherever it is
   white the fields give way to cratered, trench-cut earth, and the crops' height to the craters', and the
-  woods to stumps. The `Front` painted is then a fourth of the terrain's maps returned, for `relief`."""
+  woods to stumps. The `Front` painted is then a fourth of the terrain's maps returned, for `relief`.
+
+  `sites` are gun sites, as `terrainfu.sites` loads them: each is painted over the fields, the woods and the
+  roads, a clearing of trampled earth with its track to the nearest road, its pits and its blast, and its
+  clearing returned with the roads, so that `relief` lays it flat and shines it as a road."""
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed)
   sx, sy = size
@@ -435,7 +448,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       colour += (white * drift[..., None] - colour) * cover[..., None]
   del slope
 
-  if terrain is None and front is not None:
+  if terrain is None and (front is not None or sites):
     terrain = np.zeros((2, 2, 3), dtype=np.float32)
   if terrain is None and lay_snow:
     lay_snow()
@@ -490,6 +503,17 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       colour += (road * (1.15 - preset["ruts"] * worn[..., None]) - colour) * track[..., None]
     else:
       paint(track, preset["road"])
+    if sites:
+      # the gun sites, over the roads that their tracks leave, so that a road does not paint out a pit
+      clearing, pits, blast = gunsites.layers(sites, xs, ys, terrain, size)
+      site = preset["site"]
+      paint(clearing * 0.95, site["earth"])
+      paint(blast * 0.5, site["blast"])
+      paint(pits * 0.85, site["spoil"])
+      crops *= 1.0 - clearing
+      crops += pits * site["parapet"]
+      roads = np.maximum(roads, clearing)
+      del clearing, pits, blast
     paint(smoothstep(0.25, 0.75, rivers), preset["water"])
     if preset.get("ice"):
       paint(smoothstep(0.25, 0.75, rivers) * ice_sheet(seed, pixels, big, preset["ice"]), preset["ice_colour"])
@@ -583,6 +607,9 @@ def add_arguments(p):
   p.add_argument("--front", metavar="MASK",
                  help="a grayscale mask over the same extent, as `terrainfu front` draws: where it is white, paint no man's "
                       "land, cratered and trench-cut, in place of the fields, fading out where it does")
+  p.add_argument("--sites", metavar="FILE",
+                 help="a map's gun sites, one to a line, X Y ANGLE GUNS: paint each one's clearing of trampled earth, its "
+                      "track to the nearest road of --terrain, its pits and the blast before its muzzles")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="IMAGE",
                  help="also write the mega-map's normal map: a PNG holds the relief's height in its alpha, which "
@@ -611,7 +638,8 @@ def run(args) -> int:
     heights = load_gray(args.heightmap)
     terrain = load_rgb(args.terrain) if args.terrain else None
     front = load_gray(args.front) if args.front else None
-    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front)
+    sites = gunsites.load(args.sites) if args.sites else None
+    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, sites)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:
@@ -623,7 +651,7 @@ def run(args) -> int:
           save(normal, args.normalmap, args.quality)
       if args.specularmap:
         save(specular, args.specularmap, args.quality)
-  except (GroundError, OSError) as e:
+  except (GroundError, gunsites.SitesError, OSError) as e:
     print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1
   print(f"terrainfu ground: wrote {args.output}, {args.pixels} x {args.pixels}, {args.preset}, {args.season}, seed {seed}", file=sys.stderr)
