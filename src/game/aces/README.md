@@ -443,19 +443,25 @@ nearer than one that goes away, and holds to it until another is markedly nearer
 it, takes 3 s to lay on one it has just seen, and fires a round at it at its rate, each a little early or
 late, leading it to where it will be when the shell gets there, if it holds its course. Its shells fly as
 a field gun's do, a tick at a time, and burst where their fuses run out; one that meets the ground first
-bursts there. A burst throws a thousand fragments evenly about it, each a bullet's 10 damage, which strike
+bursts there. Each client flies the shell again, from the laying and the fuse that the game sends with its
+firing, alike to the millimetre, and draws the faint, wispy thread of pale smoke it leaves, which spreads and
+drifts with the wind and lingers 4 s after its burst: by it a pilot follows a burst back to its gun. A real
+shell left no trail to speak of, so this one is kept faint, a reading aid; a field gun's shell leaves none. A burst throws a thousand fragments evenly about it, each a bullet's 10 damage, which strike
 an aircraft as many as its shadow toward the burst catches, and each on the part it strikes: an S.E.5a
 takes some 80 at 5 m, which cripples it, 20 at 10 m, and 5 at 20 m, and none beyond 60 m.
 
-Real anti-aircraft fire took thousands of rounds to bring an aircraft down. Here it is a threat to jink
-from. The crew's range, fuse and laying err, along the line of sight by 8% of the slant range and across it
-by 1.5°, plus some metres, which at 2.5 km scatters its bursts by 200 m along the line of sight and 70 m
-across it. They settle, round by round, on an aircraft that holds its course, over seven rounds, until
-their errors are 4% and 0.8°, and lose three quarters of it as it changes its velocity by more than 10 m/s
+Real anti-aircraft fire took thousands of rounds to bring an aircraft down, and was more a nuisance than a
+danger. Here it is a threat to jink from, and to keep a long straight run away from. The crew's range, fuse
+and laying err, along the line of sight by 12% of the slant range and across it by 2.3°, plus some metres,
+which at 2.5 km scatters its bursts by 315 m along the line of sight and 106 m across it. They settle,
+round by round, on an aircraft that holds its course, over seventeen rounds, some seventy seconds, until
+their errors are 6% and 1.1°, and lose three quarters of it as it changes its velocity by more than 10 m/s
 between rounds: a turn of 12° or more, a climb or a dive begun, or a change of speed. Settled at 2.5 km, a
-gun puts about half a fragment into an S.E.5a a round, and one round in 1,400 cripples it; unsettled, a
-fifth as many, besides what its turn throws off their lead. A pilot who holds his course over the guns is
-holed, and in time brought down; one who jinks is seldom hit.
+gun puts about a fifth of a fragment into an S.E.5a a round, and one round in some 2,900 cripples it;
+unsettled, a sixth as many, besides what its turn throws off their lead. At 1 km a Camel that jinks is
+struck by a fragment or more one round in nine; one that flies straight, one in nine at first and one in
+three a minute on. A pilot who holds his course over the guns for long is holed, and in time brought down;
+one who jinks is holed now and then.
 
 The crew sees an aircraft by day as far as its gun reaches, through the weather and the clouds, and at night
 as far as the moon lights it, as a pilot would, some 1,200 m under a full moon, unless the aircraft burns,
@@ -624,23 +630,30 @@ sky's family, `overcast` where it rains or snows, and `clear` where it is fair. 
 with its history, a line for each aircraft it keeps, and the mission objectives that would suit it, which
 are not yet built: see issue #1229.
 
-`summer-1916` and `autumn-1918` stand artillery: each team has a battery of two 18-pounders and one of a
-4.5-inch and a 6-inch howitzer, 4 to 5.5 km behind its own front line, which shell the other's front-line
-trench along a stretch of 1.25 km, each gun its own way along the chain of targets. The batteries are
-named for the nearest places, Chuignes and Suzanne behind the Entente's line, and Dompierre and
-Herbecourt behind the Central Powers'. In `autumn-1918`, each 6-inch howitzer scores 5 points to destroy.
+Every scenario stands guns, each team as many as its year had at the front, which aces-data's
+`scripts/aces/cappy_guns.py` writes at the end of it, at the map's gun sites beside its roads, where the
+ground shows them from the air:
 
-`summer-1916`, `winter-1917` and `autumn-1918` guard each team's kite balloons as the war guarded them,
-with an anti-aircraft gun some 450 to 700 m behind each, whose flak reaches their height and above, and
-a machine gun nest beside each winch, against an aircraft that comes down low on it, or on the balloon as
-it is hauled down; and each team's aerodrome with two machine gun nests beside its field, and in
-`autumn-1918`, when both teams raided the other's fields, an anti-aircraft gun too. `night-1918` stands
-two anti-aircraft guns and two machine gun nests about each aerodrome, against the night raids, whose
-crews see a bomber by the moon some 1,200 m off; its balloons are hauled down. The guns are unnamed, and
-marked by what they are; their sites are level, and clear of the woods, the roads, the rivers, the
-buildings and no man's land. The other scenarios stand none: in the summer of 1915 nothing had yet been
-done to shoot the balloons down from the air, and the ten that are not built out leave the map's balloons
-as they are.
+| Year | Guns, each team's | Anti-aircraft guns | Machine gun nests |
+|---|---|---|---|
+| 1915 | a battery of two 18-pounders | one | two or three |
+| 1916 | three or four, a 4.5-inch howitzer among them | two or three | three or four |
+| 1917 | four, a 4.5-inch and a 6-inch howitzer among them | three | four or five |
+| 1918 | four or five, two 4.5-inch howitzers among them | three or four | five |
+
+A winter has an anti-aircraft gun fewer, and `night-1918` stands its about each team's aerodrome against
+the night raids, whose crews see a bomber by the moon some 1,200 m off, and its machine gun nests beside its
+field and its batteries, whose flashes show for kilometres. Each scenario takes its own sites, its own
+stretches of the enemy's trench and its own names, for the places about the lines: Bray, Etinehem,
+Chuignes, Morcourt, Proyart, Cerisy, Mericourt, Suzanne, Vaux, Curlu, Sailly, Corbie and Bertangles behind
+the Entente's, and Eclusier, Fay, Dompierre, Assevillers, Becquincourt, Flaucourt, Biaches, Herbecourt,
+Frise, Feuilleres, Estrees, Barleux and Cappy behind the Central Powers'. Each battery shells the other's
+front-line trench along a stretch of 1.25 km, 3.5 to 5.3 km off, and a 6-inch howitzer's 6 to 7 km off, each
+piece its own way along the chain of targets, and a 6-inch howitzer scores 5 points to destroy. The
+anti-aircraft guns guard each team's kite balloons as the war guarded them, some 650 m to 1.1 km behind
+each, and its fields; the machine gun nests stand beside the winches, against an aircraft that comes down
+low on a balloon as it is hauled down, and beside the fields. The anti-aircraft guns and the nests are
+unnamed, and marked by what they are.
 
 `night-1918` is the night raids of 1917 and 1918: a moonlit October night over the Somme, the Gothas
 bombing the Entente's rear by night, as they did through the last summer and autumn of the war, the
