@@ -26,10 +26,11 @@
 #if defined(__CG_LOCAL_H__)
 extern const CGameEntityClass cgameMiscDust;
 extern const CGameEntityClass cgameMiscFlame;
+extern const CGameEntityClass cgameMiscGrass;
 extern const CGameEntityClass cgameMiscModel;
 extern const CGameEntityClass cgameMiscSound;
 extern const CGameEntityClass cgameMiscSparks;
 extern const CGameEntityClass cgameMiscSprite;
 extern const CGameEntityClass cgameMiscSteam;
-extern const CGameEntityClass cgameMiscWeather;
+extern const CGameEntityClass cgameMiscVegetation;
 #endif

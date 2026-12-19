@@ -179,9 +179,15 @@ def resolve_obj_path(obj_arg: str, search_paths: list[Path]) -> Path:
 
 
 def load_texture(path: Path) -> int:
-  surf = pygame.image.load(str(path)).convert_alpha()
-  data = pygame.image.tostring(surf, "RGBA", True)
-  w, h = surf.get_size()
+  try:
+    surf = pygame.image.load(str(path)).convert_alpha()
+    data = pygame.image.tostring(surf, "RGBA", True)
+    w, h = surf.get_size()
+  except pygame.error:
+    # a pygame built without SDL_image reads only BMP; the aircraft's textures are JPEG and PNG
+    image = Image.open(path).convert("RGBA")
+    data = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM).tobytes()
+    w, h = image.size
   tex = glGenTextures(1)
   glBindTexture(GL_TEXTURE_2D, tex)
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)

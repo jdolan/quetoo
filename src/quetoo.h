@@ -115,7 +115,7 @@
  * @brief Console variable flags.
  */
 #define CVAR_CLI         0x1 // will retain value through initialization
-#define CVAR_ARCHIVE     0x2 // saved to quetoo.cfg
+#define CVAR_ARCHIVE     0x2 // saved to the product's config, e.g. quetoo.cfg
 #define CVAR_USER_INFO   0x4 // added to userInfo when changed
 #define CVAR_SERVER_INFO 0x8 // added to server_info when changed
 #define CVAR_DEVELOPER   0x10 // don't allow change when connected
@@ -125,6 +125,7 @@
 #define CVAR_R_MEDIA     0x100 // affects renderer media filtering
 #define CVAR_S_DEVICE    0x200 // affects sound device parameters
 #define CVAR_S_MEDIA     0x400 // affects sound media
+#define CVAR_MODULE_DEFAULT 0x800 // its default is a client game's, and the config does not save it at it
 #define CVAR_R_MASK      (CVAR_R_CONTEXT | CVAR_R_MEDIA)
 #define CVAR_S_MASK      (CVAR_S_DEVICE | CVAR_S_MEDIA)
 
@@ -273,18 +274,19 @@ typedef enum {
 #define SURF_MASK_NO_DRAW_ELEMENTS (SURF_NO_DRAW | SURF_HINT)
 
 /**
- * @brief The absolute world bounds is +/- 4096. This is the largest box we can
- * safely encode using 16 bit integers (float * 8.0).
+ * @brief The absolute world bounds is +/- 16384. Positions are sent as floats, so the bound is the
+ * map compiler's, sized for large outdoor maps. The float step at the edge is 1/512, still far
+ * below `TRACE_EPSILON`.
  */
-#define MIN_WORLD_COORD -4096.0
-#define MAX_WORLD_COORD  4096.0
+#define MIN_WORLD_COORD -16384.0
+#define MAX_WORLD_COORD  16384.0
 #define MAX_WORLD_AXIAL (MAX_WORLD_COORD - MIN_WORLD_COORD)
 
 /**
  * @brief Therefore, the maximum distance across the world is the
- * sqrtf((2 * 4096.0)^2 + (2 * 4096.0)^2) = 11585.237
+ * sqrtf((2 * 16384.0)^2 + (2 * 16384.0)^2) = 46340.950
  */
-#define MAX_WORLD_DIST 11586.0
+#define MAX_WORLD_DIST 46341.0
 
 /** @brief Near plane distance. */
 #define NEAR_DIST 1.f

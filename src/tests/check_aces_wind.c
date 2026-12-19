@@ -1,0 +1,324 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "tests_aces.h"
+
+/**
+ * @file
+ * @brief Wind tests of the aces aircraft: the wind field, and what it does to an aircraft in flight,
+ * on its take-off roll and as a wreck, and to a bomb.
+ */
+
+/**
+ * @brief Flies the aircraft level at 10 m, hands on the stick, for twenty seconds, in the wind, which
+ * it enters already moving with: its airspeed is what it would have in calm air. Returns where it ends.
+ */
+static Vec3 Test_Drift(int32_t index, const PMoveWind *wind, float *airspeed) {
+
+  Pm_SetWind(wind);
+
+  Test_Flight t;
+  Test_Launch(&t, index, .8f * Pm_Aircraft(index)->maxSpeed, 0.f, 10.f);
+  t.pm.Trace = Test_TraceFloor;
+  t.pm.bounds = t.aircraft->bounds;
+
+  // already moving with the air
+  t.pm.s.velocity = Vec3_Add(t.pm.s.velocity, Pm_WindAt(t.pm.s.origin, 10.f));
+
+  for (int32_t j = 0; j < 20 * 1000 / TEST_MSEC; j++) {
+    Test_HoldAltitude(&t, 10.f);
+    Test_Step(&t);
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+  }
+
+  *airspeed = Vec3_Length(Vec3_Subtract(t.pm.s.velocity, Pm_WindAt(t.pm.s.origin, t.pm.s.origin.z)));
+
+  Pm_SetWind(NULL);
+  return t.pm.s.origin;
+}
+
+/**
+ * @brief An aircraft flying level in a wind flies the same through the air, and so is carried over the
+ * ground at the wind's speed, toward its angle, whichever way the aircraft points.
+ */
+START_TEST(check_Aces_WindDrift) {
+
+  const PMoveWind wind = { .speed = 10.f, .angle = 60.f };
+  const Vec3 expected = Vec3_Scale(MakeVec3(cosf(Radians(60.f)), sinf(Radians(60.f)), 0.f), 10.f * 20.f);
+
+  const char *name = "sopwith-camel";
+  const int32_t index = Pm_AircraftIndex(name);
+
+  float calmSpeed, windSpeed;
+  const Vec3 calm = Test_Drift(index, NULL, &calmSpeed);
+  const Vec3 blown = Test_Drift(index, &wind, &windSpeed);
+
+  const Vec3 drift = Vec3_Subtract(blown, calm);
+
+  Test_Report("%s: in a 10 m/s wind, flown level for 20 s, it drifts (%.1f, %.1f) m, expected (%.1f, %.1f); airspeed %.2f in the wind, %.2f in calm air\n",
+         name, drift.x, drift.y, expected.x, expected.y, windSpeed, calmSpeed);
+
+  ck_assert_float_lt(Vec3_Distance(drift, expected), 12.f);
+  ck_assert_float_eq_tol(windSpeed, calmSpeed, 1.f);
+} END_TEST
+
+/**
+ * @brief The wind is a deterministic function of its inputs: the same at the same place and time, however
+ * often it is asked, stronger with height, calm when calm, and gusting and turbulent as it is set to.
+ */
+START_TEST(check_Aces_WindField) {
+
+  const Vec3 origin = MakeVec3(100.f, -50.f, 5.f);
+
+  Pm_SetWind(NULL);
+  ck_assert(Vec3_Equal(Pm_WindAt(origin, 10.f), Vec3_Zero()));
+
+  PMoveWind wind = { .speed = 8.f, .angle = 90.f };
+  Pm_SetWind(&wind);
+
+  const Vec3 surface = Pm_WindAt(origin, PM_WIND_REFERENCE_HEIGHT);
+  const Vec3 high = Pm_WindAt(origin, 100.f);
+  ck_assert_float_eq_tol(Vec3_Length(surface), 8.f, .01f);
+  ck_assert_float_eq_tol(surface.y, 8.f, .01f);
+  ck_assert_float_gt(Vec3_Length(high), 1.3f * Vec3_Length(surface));
+  ck_assert_float_lt(Vec3_Length(Pm_WindAt(origin, 1.f)), Vec3_Length(surface));
+
+  wind.gust = 4.f;
+  wind.turbulence = 2.f;
+  Pm_SetWind(&wind);
+
+  float lowest = 1e9f, highest = 0.f;
+  for (uint32_t time = 0; time < 60000; time += 250) {
+    Pm_SetWindTime(time);
+    const Vec3 a = Pm_WindAt(origin, 10.f);
+    const Vec3 b = Pm_WindAt(origin, 10.f);
+    ck_assert(Vec3_Equal(a, b));
+
+    lowest = Minf(lowest, a.y);
+    highest = Maxf(highest, a.y);
+  }
+
+  Test_Report("a wind of 8 m/s gusting 4 m/s at 10 m over a minute: %.1f to %.1f m/s\n", lowest, highest);
+  ck_assert_float_lt(lowest, 7.f);
+  ck_assert_float_gt(highest, 9.f);
+  ck_assert_float_ge(lowest, 8.f - 4.f - 2.f - .01f);
+  ck_assert_float_le(highest, 8.f + 4.f + 2.f + .01f);
+
+  // the turbulence has died away high up
+  Pm_SetWind(&(PMoveWind) { .turbulence = 3.f });
+  ck_assert(Vec3_Equal(Pm_WindAt(origin, 200.f), Vec3_Zero()));
+
+  Pm_SetWind(NULL);
+  Pm_SetWindTime(0);
+} END_TEST
+
+/**
+ * @brief Rolls from rest on the field at full throttle, a bot at the stick, in the wind, and returns the
+ * distance along the field at which the wheels leave it.
+ */
+static float Test_WindRoll(int32_t index, const PMoveWind *wind, float *liftSpeed) {
+
+  Pm_SetWind(wind);
+
+  Test_Flight t;
+  Test_Ground(&t, index, 0.f);
+
+  float run = 0.f;
+  for (int32_t j = 0; j < 60 * 1000 / TEST_MSEC; j++) {
+    if (t.pm.s.flags & PMF_ON_GROUND) {
+      Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+    } else {
+      Test_HoldWings(&t);
+      t.controls.rudder = 0.f;
+    }
+    Test_Step(&t);
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+
+    if (!(t.pm.s.flags & PMF_ON_GROUND) && j > 0) {
+      run = t.pm.s.origin.x;
+      *liftSpeed = Test_Speed(&t);
+      break;
+    }
+  }
+
+  Pm_SetWind(NULL);
+  return run;
+}
+
+/**
+ * @brief Into a headwind the wing has its flying speed sooner, and the ground roll is shorter; with the
+ * wind behind, it is longer.
+ */
+START_TEST(check_Aces_WindTakeOff) {
+
+  const PMoveWind head = { .speed = 8.f, .angle = 180.f };
+  const PMoveWind tail = { .speed = 8.f, .angle = 0.f };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    float liftCalm, liftHead, liftTail;
+    const float calm = Test_WindRoll(i, NULL, &liftCalm);
+    const float into = Test_WindRoll(i, &head, &liftHead);
+    const float behind = Test_WindRoll(i, &tail, &liftTail);
+
+    Test_Report("%s: lifts off in %.0f m in calm air, %.0f m into an 8 m/s headwind, and %.0f m with it behind (ground speed at lift-off %.1f, %.1f, %.1f)\n",
+           a->name, calm, into, behind, liftCalm, liftHead, liftTail);
+
+    ck_assert_float_gt(calm, 0.f);
+    ck_assert_float_lt(into, .9f * calm);
+    ck_assert_float_gt(behind, 1.1f * calm);
+    ck_assert_float_lt(liftHead, liftCalm);
+  }
+} END_TEST
+
+/**
+ * @brief A pilot's rudder against the swing: it holds the nose to the heading.
+ */
+static void Test_HoldHeading(Test_Flight *t, float heading) {
+  const float off = ClampEuler(t->pm.s.viewAngles.y - heading + 180.f) - 180.f;
+  t->controls.rudder = Clampf(-6.f * t->pm.s.angularVelocity.y + 4.f * Radians(off), -1.f, 1.f);
+}
+
+/**
+ * @brief Rolls the aircraft along the field, nose east, in a crosswind from the south, and reports the
+ * most its nose turns, and how far north it is carried, over the roll's first six seconds.
+ */
+static void Test_CrosswindRoll(int32_t index, float speed, bool rudder, float *yaw, float *lateral, float *roll) {
+
+  Pm_SetWind(&(PMoveWind) { .speed = speed, .angle = 90.f });
+
+  Test_Flight t;
+  Test_Ground(&t, index, 0.f);
+  t.controls.elevator = .3f;
+
+  *yaw = *lateral = *roll = 0.f;
+
+  for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+    t.controls.rudder = 0.f;
+    if (rudder) {
+      Test_HoldHeading(&t, 0.f);
+    }
+    Test_Step(&t);
+    if (t.pm.s.flags & PMF_CRASHED) {
+      break;
+    }
+
+    const float off = ClampEuler(t.pm.s.viewAngles.y + 180.f) - 180.f;
+    *yaw = fabsf(off) > fabsf(*yaw) ? off : *yaw;
+    *roll = Maxf(*roll, fabsf(ClampEuler(t.pm.s.viewAngles.z + 180.f) - 180.f));
+  }
+
+  *lateral = t.pm.s.origin.y;
+  Pm_SetWind(NULL);
+}
+
+/**
+ * @brief A crosswind on the roll pushes the aircraft sideways and turns its nose into the wind, as the
+ * air strikes its fin; the rudder, held against it, keeps the nose on the heading, and the aircraft on
+ * the line, to within what the wind's side force carries.
+ */
+START_TEST(check_Aces_WindCrosswind) {
+
+  const char *name = "sopwith-camel";
+  const int32_t index = Pm_AircraftIndex(name);
+
+  float yaw0, side0, roll0, yaw1, side1, roll1, yaw2, side2, roll2;
+  Test_CrosswindRoll(index, 0.f, false, &yaw0, &side0, &roll0);
+  Test_CrosswindRoll(index, 8.f, false, &yaw1, &side1, &roll1);
+  Test_CrosswindRoll(index, 8.f, true, &yaw2, &side2, &roll2);
+
+  Test_Report("%s: rolling for 6 s: calm, its nose strays %.1f degrees and it is %.1f m off line; in an 8 m/s crosswind, %.1f degrees and %.1f m; "
+         "with rudder held, %.1f degrees and %.1f m\n", name, yaw0, side0, yaw1, side1, yaw2, side2);
+
+  ck_assert_float_gt(fabsf(side1 - side0), 5.f);
+  ck_assert_float_gt(fabsf(yaw1 - yaw0), 3.f);
+  ck_assert_float_lt(fabsf(yaw2), .5f * fabsf(yaw1));
+  ck_assert_float_lt(fabsf(yaw2), 15.f);
+} END_TEST
+
+/**
+ * @brief A wreck falls with the air, and lies where it lands; in calm air it falls straight down.
+ */
+START_TEST(check_Aces_WindWreck) {
+
+  for (int32_t k = 0; k < 2; k++) {
+    Pm_SetWind(k ? &(PMoveWind) { .speed = 6.f, .angle = 0.f } : NULL);
+
+    Test_Flight t;
+    Test_Launch(&t, Pm_AircraftIndex("sopwith-camel"), 0.f, 0.f, 200.f);
+    t.pm.Trace = Test_TraceFloor;
+    t.pm.bounds = t.aircraft->bounds;
+    t.pm.s.flags |= PMF_CRASHED;
+
+    for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    Test_Report("a wreck falling for 5 s from 200 m, %s, has moved %.1f m downwind\n", k ? "in a 6 m/s wind" : "in calm air", t.pm.s.origin.x);
+
+    if (k) {
+      ck_assert_float_gt(t.pm.s.origin.x, 20.f);
+    } else {
+      ck_assert_float_eq_tol(t.pm.s.origin.x, 0.f, .01f);
+    }
+  }
+
+  Pm_SetWind(NULL);
+} END_TEST
+
+/**
+ * @brief A bomb dropped in a wind is carried with it, by its drag, as far as its fall is long, and falls as it did in calm air;
+ * a bullet, moved by Pm_ProjectileMove, does not drift.
+ */
+START_TEST(check_Aces_WindBomb) {
+
+  const Vec3 wind = MakeVec3(0.f, 6.f, 0.f);
+
+  Vec3 calm = MakeVec3(0.f, 0.f, 500.f), calmVelocity = Vec3_Zero();
+  Vec3 blown = calm, blownVelocity = Vec3_Zero();
+
+  for (int32_t i = 0; i < 100; i++) {
+    Pm_ProjectileMoveInAir(&calm, &calmVelocity, .0005f, .1f, Vec3_Zero());
+    Pm_ProjectileMoveInAir(&blown, &blownVelocity, .0005f, .1f, wind);
+  }
+
+  Test_Report("a bomb dropped from 500 m, falling for 10 s: calm, it is at (%.1f, %.1f, %.1f); in a 6 m/s wind, (%.1f, %.1f, %.1f)\n",
+         calm.x, calm.y, calm.z, blown.x, blown.y, blown.z);
+
+  ck_assert_float_eq_tol(calm.y, 0.f, .01f);
+  ck_assert_float_gt(blown.y, 2.f);
+  ck_assert_float_lt(blown.y, 60.f);
+  ck_assert_float_eq_tol(blown.z, calm.z, 1.f);
+} END_TEST
+
+/**
+ * @see tests_aces.h
+ */
+void Test_AddWindTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_WindField);
+  tcase_add_test(tcase, check_Aces_WindDrift);
+  tcase_add_test(tcase, check_Aces_WindTakeOff);
+  tcase_add_test(tcase, check_Aces_WindCrosswind);
+  tcase_add_test(tcase, check_Aces_WindWreck);
+  tcase_add_test(tcase, check_Aces_WindBomb);
+}

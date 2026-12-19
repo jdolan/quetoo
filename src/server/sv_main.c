@@ -44,6 +44,7 @@ Cvar *sv_master;
 Cvar *sv_paused;
 Cvar *sv_practice;
 Cvar *sv_public;
+Cvar *sv_scenario;
 Cvar *sv_statsUrl;
 Cvar *sv_timeout;
 
@@ -392,11 +393,21 @@ static void Sv_Rcon_f(void) {
 
   const char *addr = Net_NetaddrToString(&netFrom);
 
-  // first print to the server console
+  // the command, without the password before it
+  char cmd[MAX_STRING_CHARS];
+  cmd[0] = '\0';
+
+  for (int32_t i = 2; i < Cmd_Argc(); i++) {
+    Str_Append(cmd, Cmd_Argv(i), sizeof(cmd));
+    Str_Append(cmd, " ", sizeof(cmd));
+  }
+
+  // first print to the server console: the command alone, as the packet holds the password, and
+  // is not terminated where it ends
   if (auth) {
-    Com_Print("Rcon from %s:\n%s\n", addr, netMessage.data + 4);
+    Com_Print("Rcon from %s:\n%s\n", addr, cmd);
   } else {
-    Com_Print("Bad rcon from %s:\n%s\n", addr, netMessage.data + 4);
+    Com_Print("Bad rcon from %s:\n%s\n", addr, cmd);
   }
 
   // then redirect the remaining output back to the client
@@ -407,14 +418,6 @@ static void Sv_Rcon_f(void) {
   Con_AddConsole(&rcon);
 
   if (auth) {
-    char cmd[MAX_STRING_CHARS];
-    cmd[0] = '\0';
-
-    for (int32_t i = 2; i < Cmd_Argc(); i++) {
-      Str_Append(cmd, Cmd_Argv(i), sizeof(cmd));
-      Str_Append(cmd, " ", sizeof(cmd));
-    }
-
     Cmd_ExecuteString(cmd);
   } else {
     Com_Print("Bad rconPassword\n");
@@ -811,7 +814,7 @@ int32_t Sv_InstallerFrame(const InstallerStatus *in) {
         Com_Print("Checking for updates\u2026\n");
         break;
       case INSTALLER_BIN_AVAILABLE:
-        Com_Warn("A new version of Quetoo is available.\n"
+        Com_Warn("A new version of " PRODUCT_SHORT_NAME " is available.\n"
                  "Run quetoo-update to install it.\n"
                  "Your server will not be public until you do.\n");
         Cvar_ForceSetInteger("sv_public", 0);
@@ -1012,7 +1015,7 @@ void Sv_Frame(const uint32_t msec) {
 static void Sv_InitLocal(void) {
 
   sv_enforceTime = Cvar_Add("sv_enforceTime", va("%d", CMD_MSEC_MAX_DRIFT_ERRORS), 0, "Prevents the most blatant form of speed cheating, disable at your own risk.");
-  sv_hostname = Cvar_Add("sv_hostname", "Quetoo", CVAR_SERVER_INFO | CVAR_ARCHIVE, "The server hostname, visible in the server browser.");
+  sv_hostname = Cvar_Add("sv_hostname", PRODUCT_SHORT_NAME, CVAR_SERVER_INFO | CVAR_ARCHIVE, "The server hostname, visible in the server browser.");
   sv_map = Cvar_Add("sv_map", "", CVAR_SERVER_INFO | CVAR_NO_SET, "The name of the current map.");
   sv_mapList = Cvar_Add("sv_mapList", "maps.lst", 0, "The map list filename.");
   sv_mapListShuffle = Cvar_Add("sv_mapListShuffle", "0", 0, "Enables map shuffling.");
@@ -1023,6 +1026,7 @@ static void Sv_InitLocal(void) {
   sv_paused = Cvar_Add("sv_paused", "0", 0, "Set to 1 to pause a practice game.");
   sv_practice = Cvar_Add("sv_practice", "0", CVAR_LATCH, "Set to 1 to run a practice game, which only the local client may join.");
   sv_public = Cvar_Add("sv_public", "0", CVAR_SERVER_INFO, "Set to 1 to to advertise this server via the master server.");
+  sv_scenario = Cvar_Add("sv_scenario", "", CVAR_SERVER_INFO | CVAR_NO_SET, "The name of the current map's scenario, or empty for none.");
   sv_statsUrl = Cvar_Add("sv_statsUrl", "https://giblets.quetoo.org", CVAR_ARCHIVE, "URL to POST per-match stats to. Requires sv_public 1. Set to 0 to disable.");
   char uuid[37];
   Com_Uuid(uuid, sizeof(uuid));
@@ -1052,7 +1056,7 @@ void Sv_Init(void) {
 
   memset(&svs, 0, sizeof(svs));
 
-  Cm_LoadModel(NULL);
+  Cm_LoadModel(NULL, NULL);
 
   Sv_InitConsole();
 

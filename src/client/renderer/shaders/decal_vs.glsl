@@ -67,6 +67,8 @@ layout (location = 0) out vec3 outModelPosition;
 layout (location = 1) out vec3 outModelNormal;
 layout (location = 2) out vec2 outTexcoord;
 layout (location = 3) out vec4 outColor;
+layout (location = 4) out float outFog;
+layout (location = 5) out float outHorizon;
 
 invariant gl_Position;
 
@@ -95,6 +97,9 @@ void main(void) {
   outColor.a *= 1.0 - clamp(float(age) / float(lifetime), 0.0, 1.0);
 
   gl_Position = projection3D * view * model * position;
+
+  outFog = fogFactor(length((view * model * position).xyz));
+  outHorizon = horizonFactor(outModelPosition);
 
   /*
    * An instance slot is reclaimed once the ring wraps onto it, so a vertex can

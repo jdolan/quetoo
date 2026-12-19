@@ -90,14 +90,16 @@ CGameEntity *Cg_EntityForDefinition(const Entity *e) {
 }
 
 const CGameEntityClass *cgameEntityClasses[] = {
+  &cgameLightSun,
   &cgameMiscDust,
   &cgameMiscFlame,
+  &cgameMiscGrass,
   &cgameMiscModel,
   &cgameMiscSound,
   &cgameMiscSparks,
   &cgameMiscSprite,
   &cgameMiscSteam,
-  &cgameMiscWeather
+  &cgameMiscVegetation
 };
 
 const size_t cgameNumEntityClasses = lengthof(cgameEntityClasses);
@@ -161,6 +163,12 @@ void Cg_LoadEntities(void) {
       }
     }
   }
+
+  for (size_t i = 0; i < cgameNumEntityClasses; i++) {
+    if (cgameEntityClasses[i]->PostInit) {
+      cgameEntityClasses[i]->PostInit();
+    }
+  }
 }
 
 /**
@@ -186,6 +194,14 @@ ClientEntity *Cg_Self(void) {
   }
 
   return cgi.client->entities + index;
+}
+
+/**
+ * @return The entity's velocity, in units per second, by how far it moved between its last two
+ * server frames. An entity that has just appeared, or reappeared, has not moved.
+ */
+Vec3 Cg_EntityVelocity(const ClientEntity *ent) {
+  return Vec3_Scale(Vec3_Subtract(ent->current.origin, ent->prev.origin), 1.f / QUETOO_TICK_SECONDS);
 }
 
 /**

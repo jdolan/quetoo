@@ -84,7 +84,8 @@ static void Cg_UpdateFollowLook(const SDL_Event *event) {
     return;
   }
 
-  const float sensitivity = cgi.GetCvarValue("m_sensitivity");
+  // the zoom scales the turn, as the client's does its own
+  const float sensitivity = cgi.GetCvarValue("m_sensitivity") * cgi.client->lookScale;
   const float invert = cgi.GetCvarValue("m_invert") ? -1.f : 1.f;
 
   cgameState.follow.yaw -= cgi.GetCvarValue("m_yaw") * event->motion.xrel * sensitivity;
@@ -318,7 +319,7 @@ static void Cg_WeaponKick(const PMoveCmd *cmd) {
  * @brief Augments the view offset and angles for the specified command.
  * @see Cl_Look(PMoveCmd)
  */
-void Cg_Look(PMoveCmd *cmd) {
+static void Cg_Look_Common(PMoveCmd *cmd) {
 
   if (cgi.client->demoServer && cgameState.spectate.detached) {
     return; // a camera that has left the recorded player behind does not take their recoil
@@ -328,6 +329,39 @@ void Cg_Look(PMoveCmd *cmd) {
 
   Cg_WeaponKick(cmd);
 }
+
+CGameLookHook Cg_Look = Cg_Look_Common;
+
+/**
+ * @brief The `Look` export. The client holds this rather than the chain head, so
+ * that the chain a module installs from `Cg_Module_Init` is the one that gets
+ * called.
+ */
+void Cg_ExportLook(PMoveCmd *cmd) {
+  Cg_Look(cmd);
+}
+
+/**
+ * @brief Sets walk and the grapple's hook, which Quetoo's movement reads.
+ */
+static void Cg_EncodeButtons_Common(PMoveCmd *cmd) {
+
+  if (cgameButtons.hook.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    cmd->buttons |= BUTTON_HOOK;
+  }
+
+  if (cg_run->value) {
+    if (cgameButtons.speed.state & BUTTON_STATE_HELD) {
+      cmd->buttons |= BUTTON_WALK;
+    }
+  } else {
+    if (!(cgameButtons.speed.state & BUTTON_STATE_HELD)) {
+      cmd->buttons |= BUTTON_WALK;
+    }
+  }
+}
+
+CGameEncodeButtonsHook Cg_EncodeButtons = Cg_EncodeButtons_Common;
 
 /**
  * @brief Accumulate movement and button interactions for the specified command.
@@ -367,25 +401,13 @@ static void Cg_Move_Common(PMoveCmd *cmd) {
     cgameButtons.hook.state &= ~BUTTON_STATE_DOWN;
   }
 
-  if (cgameButtons.hook.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
-    cmd->buttons |= BUTTON_HOOK;
-  }
+  Cg_EncodeButtons(cmd);
 
   if (cgameButtons.score.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
     cmd->buttons |= BUTTON_SCORE;
   }
 
   cgameButtons.attack.state &= ~BUTTON_STATE_DOWN;
-
-  if (cg_run->value) {
-    if (cgameButtons.speed.state & BUTTON_STATE_HELD) {
-      cmd->buttons |= BUTTON_WALK;
-    }
-  } else {
-    if (!(cgameButtons.speed.state & BUTTON_STATE_HELD)) {
-      cmd->buttons |= BUTTON_WALK;
-    }
-  }
 
   if (Cg_FollowEligible(&cgi.client->frame.ps)) {
     // +forward/+back are otherwise idle whenever the follow camera is active - a chasing
@@ -588,6 +610,7 @@ static void Cg_BindKeys_Common(void) {
   static const struct {
     const char *key, *bind;
   } binds[] = {
+#if !defined(G_ACES) // an aircraft has no weapons to choose among, nor items to use
     { "1", "use blaster" },
     { "2", "use shotgun" },
     { "3", "use super shotgun" },
@@ -599,6 +622,7 @@ static void Cg_BindKeys_Common(void) {
     { "9", "use railgun" },
     { "0", "use bfg10k" },
     { "g", "use hand grenades" },
+#endif
 
     { "w", "+forward" },
     { "a", "+moveLeft" },
@@ -610,7 +634,9 @@ static void Cg_BindKeys_Common(void) {
     { "right", "+right" },
     { "home", "centerView" },
     { "left shift", "+speed" },
+#if !defined(G_ACES)
     { "e", "use" },
+#endif
 
     { "v", "+voice" },
 
@@ -621,29 +647,35 @@ static void Cg_BindKeys_Common(void) {
     { "mouse 1", "+attack" },
     { "mouse 2", "+hook" },
     { "mouse 3", "+moveUp" },
+#if !defined(G_ACES)
     { "mouse wheel up", "cg_weaponPrevious" },
     { "mouse wheel down", "cg_weaponNext" },
+#endif
 
     { "tab", "+score" },
 
     { "f1", "vote yes" },
     { "f2", "vote no" },
 
-    { "left alt", "+ZOOM" },
+    { "left alt", "+zoom" },
+    { "keypad +", "+zoomIn" },
+    { "keypad -", "+zoomOut" },
+    { "keypad *", "zoomReset" },
 
     { "p", "toggle sv_paused" },
-  };
 
-  cgi.Cbuf("alias +ZOOM \""
-           "set f $cg_fov;"
-           "set cg_fov $cg_fovZoom;"
-           "set s $m_sensitivity;"
-           "set m_sensitivity $m_sensitivityZoom;"
-           "\"\n"
-           "alias -ZOOM \""
-           "set cg_fov $f;"
-           "set m_sensitivity $s;"
-           "\"\n");
+    // a gamepad's sticks move and look by the client's default axis bindings
+    { "pad righttrigger", "+attack" },
+    { "pad lefttrigger", "+hook" },
+    { "pad a", "+moveUp" },
+    { "pad b", "+moveDown" },
+#if !defined(G_ACES)
+    { "pad x", "use" },
+    { "pad rightshoulder", "cg_weaponNext" },
+    { "pad leftshoulder", "cg_weaponPrevious" },
+#endif
+    { "pad back", "+score" },
+  };
 
   for (size_t i = 0; i < lengthof(binds); i++) {
     cgi.BindDefault(binds[i].key, binds[i].bind);
@@ -653,12 +685,51 @@ static void Cg_BindKeys_Common(void) {
 CGameBindKeysHook Cg_BindKeys = Cg_BindKeys_Common;
 
 /**
+ * @brief The client's own analog functions, which every client game names alike.
+ */
+static const CGameAnalogAxis analogAxes[ANALOG_GAME] = {
+  [ANALOG_MOVE_FORWARD] = { "moveForward", "Move forward", false },
+  [ANALOG_MOVE_RIGHT] = { "moveRight", "Move right", false },
+  [ANALOG_MOVE_UP] = { "moveUp", "Move up", false },
+  [ANALOG_LOOK_PITCH] = { "lookPitch", "Look up and down", false },
+  [ANALOG_LOOK_YAW] = { "lookYaw", "Look left and right", false },
+  [ANALOG_ZOOM] = { "zoom", "Zoom", true },
+};
+
+/**
+ * @brief The tail of the `Cg_AnalogAxis` chain: the client's own analog functions.
+ */
+static const CGameAnalogAxis *Cg_AnalogAxis_Common(int32_t analog) {
+  return analog >= 0 && analog < ANALOG_GAME ? &analogAxes[analog] : NULL;
+}
+
+CGameAnalogAxisHook Cg_AnalogAxis = Cg_AnalogAxis_Common;
+
+/**
  * @brief The `BindKeys` export. The client holds this rather than the chain
  * head, so that the chain a module installs from `Cg_Module_Init` is the one that
  * gets called.
  */
 void Cg_ExportBindKeys(void) {
   Cg_BindKeys();
+}
+
+/**
+ * @brief The `AnalogAxisName` export, which calls the chain's head, as `Cg_ExportBindKeys` does.
+ */
+const char *Cg_ExportAnalogAxisName(int32_t analog) {
+
+  const CGameAnalogAxis *axis = Cg_AnalogAxis(analog);
+  return axis ? axis->name : NULL;
+}
+
+/**
+ * @brief The `AnalogAxisIsLever` export.
+ */
+bool Cg_ExportAnalogAxisIsLever(int32_t analog) {
+
+  const CGameAnalogAxis *axis = Cg_AnalogAxis(analog);
+  return axis && axis->lever;
 }
 
 /**
@@ -680,6 +751,13 @@ void Cg_InitInput(void) {
   cgi.AddCmd("-voice", Cg_Voice_up_f, CMD_CGAME, NULL);
   cgi.AddCmd("+voiceTeam", Cg_VoiceTeam_down_f, CMD_CGAME, "Transmit voice chat to your team while held.");
   cgi.AddCmd("-voiceTeam", Cg_Voice_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("+zoom", Cg_Zoom_down_f, CMD_CGAME, "Zoom in as far as cg_fovZoomMin while held.");
+  cgi.AddCmd("-zoom", Cg_Zoom_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("+zoomIn", Cg_ZoomIn_down_f, CMD_CGAME, "Zoom in a step as pressed, and on while held, as far as cg_fovZoomMin.");
+  cgi.AddCmd("-zoomIn", Cg_ZoomIn_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("+zoomOut", Cg_ZoomOut_down_f, CMD_CGAME, "Zoom out a step as pressed, and on while held, as far as cg_fovZoomMax.");
+  cgi.AddCmd("-zoomOut", Cg_ZoomOut_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("zoomReset", Cg_ZoomReset_f, CMD_CGAME, "Zoom back to cg_fov.");
 
   Cg_ClearInput();
 }

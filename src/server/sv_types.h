@@ -480,7 +480,7 @@ typedef struct {
   EntityState *entityStates;
 
   /**
-   * @brief Length of `entityStates`; always `PACKET_BACKUP` * `MAX_ENTITIES`.
+   * @brief Length of `entityStates`; always `ENTITY_STATE_BACKUP`.
    */
   uint32_t numEntityStates;
 

@@ -1,0 +1,472 @@
+{
+  "identifier": "View",
+  "class": "StackView",
+  "classNames": [
+    "viewControls",
+    "container"
+  ],
+  "subviews": [
+    {
+      "class": "StackView",
+      "classNames": [
+        "columns",
+        "container"
+      ],
+      "subviews": [
+        {
+          "identifier": "cameraColumn",
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Camera"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Cycle camera"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "camera"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Show markers"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "markers"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Chase camera"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarCheckbox",
+                      "var": "cg_thirdPerson"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Distance"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": -40,
+                      "max": 0,
+                      "var": "cg_thirdPersonX",
+                      "step": 1
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Side"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": -5,
+                      "max": 5,
+                      "var": "cg_thirdPersonY",
+                      "step": 0.5
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Height"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": -5,
+                      "max": 15,
+                      "var": "cg_thirdPersonZ",
+                      "step": 0.5
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Chart"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Show chart"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "chart"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Zoom in"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "chartZoomIn"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Zoom out"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "chartZoomOut"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Chart in flight"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarCheckbox",
+                      "var": "cg_chart"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Opacity"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 0,
+                      "max": 1,
+                      "var": "cg_chartAlpha",
+                      "step": 0.05
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Size"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 0.1,
+                      "max": 1,
+                      "var": "cg_chartSize",
+                      "step": 0.05
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Range"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 0,
+                      "max": 3,
+                      "var": "cg_chartZoom",
+                      "step": 1
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "identifier": "seatColumn",
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Seat"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Up"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatUp"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Down"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatDown"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Forward"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatForward"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Back"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatBack"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Left"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatLeft"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Right"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "seatRight"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Zoom"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Zoom"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+zoom"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Zoom in"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+zoomIn"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Zoom out"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+zoomOut"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Reset zoom"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "zoomReset"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Narrowest FOV"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 10,
+                      "max": 90,
+                      "step": 1,
+                      "var": "cg_fovZoomMin"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Widest FOV"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 90,
+                      "max": 160,
+                      "step": 1,
+                      "var": "cg_fovZoomMax"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Zoom easing"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 0,
+                      "max": 2,
+                      "step": 0.1,
+                      "var": "cg_fovInterpolate"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "identifier": "timeColumn",
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Time"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Slower"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "timeScaleDown"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Faster"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "timeScaleUp"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

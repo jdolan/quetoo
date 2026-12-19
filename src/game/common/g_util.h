@@ -42,6 +42,7 @@ void G_SetMoveDir(GameEntity *ent);
 const GamePlay *G_GamePlayByName(const char *c);
 const GamePlay *G_GamePlayById(GamePlayId id);
 GameTeam *G_TeamByName(const char *c);
+GameTeam *G_RequestedTeam(const GameClient *cl);
 size_t G_TeamSize(const GameTeam *team);
 GameTeam *G_SmallestTeam(void);
 GameClient *G_ClientByName(char *name);

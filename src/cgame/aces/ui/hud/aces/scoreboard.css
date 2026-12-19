@@ -1,0 +1,133 @@
+/*
+ * Aces' scoreboard: a table for each team, side by side, below the score cards. Each is a card, like
+ * the HUD's, headed by the team's name and its points, over a line of captions and a line of 20 points
+ * for each pilot: their name, their points, their kills, their assists, their deaths, and their time
+ * aloft. Every other line is a shade lighter, so that a long table reads across, and the player's own
+ * is lit. It is of no team's color. The spectators are listed beneath.
+ *
+ * It shows through the intermission, when the HUD does not, so it is arranged apart from hud.css.
+ */
+
+ScoreboardView {
+  autoresizing-mask: fill;
+}
+
+ScoreboardView Text {
+  font-family: Barlow Condensed;
+  font-style: regular;
+  font-size: 16;
+  color: #f2f5f6;
+}
+
+ScoreboardView > .board {
+  alignment: top-center;
+  autoresizing-mask: contain;
+  axis: vertical;
+  padding-top: 128;
+  spacing: 16;
+}
+
+ScoreboardView .columns {
+  alignment: center;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 32;
+}
+
+/* a team's table, on a card */
+
+ScoreboardView .rows {
+  autoresizing-mask: contain;
+  axis: vertical;
+  background-color: #08151ab8;
+  border-color: #9fb8c440;
+  border-width: 1;
+  border-radius: 8;
+  padding: 10 12 10 12;
+  spacing: 0;
+}
+
+ScoreboardView .heading {
+  autoresizing-mask: contain;
+  axis: horizontal;
+  padding-bottom: 8;
+  spacing: 12;
+}
+
+ScoreboardView .heading > .team {
+  font-size: 24;
+}
+
+ScoreboardView .heading > .total {
+  font-family: Share Tech Mono;
+  font-size: 24;
+  color: #dededeaa;
+}
+
+/* the lines, of a cell to each column, which their classes size and align */
+
+ScoreboardView .line {
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 0;
+}
+
+ScoreboardView .line.odd {
+  background-color: #ffffff0d;
+}
+
+ScoreboardView .line.self {
+  background-color: #8fc7dc33;
+}
+
+ScoreboardView .cell {
+  height: 20;
+  padding: 0 6 0 6;
+}
+
+/* the numbers are monospaced, so that their digits line up down a column */
+ScoreboardView .cell > Text {
+  alignment: middle-right;
+  font-family: Share Tech Mono;
+  font-size: 15;
+}
+
+ScoreboardView .cell.name {
+  width: 200;
+}
+
+ScoreboardView .cell.name > Text {
+  alignment: middle-left;
+  font-family: Barlow Condensed;
+  font-size: 16;
+}
+
+ScoreboardView .cell.points,
+ScoreboardView .cell.kills,
+ScoreboardView .cell.assists,
+ScoreboardView .cell.deaths {
+  width: 64;
+}
+
+ScoreboardView .cell.time {
+  width: 88;
+}
+
+ScoreboardView .line.captions .cell > Text {
+  text-transform: uppercase;
+  font-family: Barlow Condensed;
+  font-size: 12;
+  color: #dededeaa;
+}
+
+/* the spectators, beneath */
+
+ScoreboardView .spectators {
+  alignment: center;
+  autoresizing-mask: contain;
+}
+
+ScoreboardView .spectators Text {
+  font-size: 14;
+  color: #dededeaa;
+}

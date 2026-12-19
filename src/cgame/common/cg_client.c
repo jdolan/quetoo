@@ -24,20 +24,39 @@
 
 // team\name\model/skin\shirt\pants\helmet\hue, and the standing box's floor/ceiling
 // since 1.0.85; fields beyond these are ignored, so that a newer server's string
-// still dresses a player here. A tint is rrggbb[aa], or "default" for the skin's
-// tintmap defaults
+// still dresses a player here, and so that a module may follow them with its own,
+// as aces does with the aircraft. A tint is rrggbb[aa], or "default" for the
+// skin's tintmap defaults
 #define MIN_CLIENT_INFO_ENTRIES 7
 #define MAX_CLIENT_INFO_ENTRIES 8
 
-// where a standing box may plausibly sit and how much it may span, against a garbled field
+// where a standing box may plausibly sit and how much it may span, against a garbled field. These
+// are in the module's units but are not scaled by cgameUnitsPerMetre: they bound the box the
+// module's own movement reports (the default's, or aces's PM_BOUNDS, which is not in metres), and
+// scaling them to a unit to a metre would reject aces's own box
 #define MAX_CLIENT_INFO_EXTENT 128.f
-#define MIN_CLIENT_INFO_HEIGHT 16.f
+#define MIN_CLIENT_INFO_HEIGHT 1.f
 
-#define DEFAULT_MODEL "enforcer"
-#define DEFAULT_SKIN "default"
+// the team, the name, the skin, the shirt, the pants, the helmet and the hue
+#define DEFAULT_CLIENT_INFO "-1\\newbie\\" CG_DEFAULT_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\default"
 
-//                         team name    skin             shirt    pants    helmet   hue
-#define DEFAULT_CLIENT_INFO "-1\\newbie\\enforcer/default\\default\\default\\default\\default"
+/**
+ * @brief The tail of `Cg_ClientBounds`: the player box the stock player models are built to.
+ */
+static Box3 Cg_ClientBounds_Common(const RenderModel *model) {
+  return PM_BOUNDS;
+}
+
+CGameClientBoundsHook Cg_ClientBounds = Cg_ClientBounds_Common;
+
+/**
+ * @brief The tail of `Cg_OffersPlayerModel`: every model there is.
+ */
+static bool Cg_OffersPlayerModel_Common(const char *model) {
+  return true;
+}
+
+CGameOffersPlayerModelHook Cg_OffersPlayerModel = Cg_OffersPlayerModel_Common;
 
 /**
  * @brief Trims leading and trailing whitespace in place.
@@ -195,6 +214,109 @@ static bool Cg_LoadClientSkins(CGameClientInfo *ci, const char *skin) {
 }
 
 /**
+ * @brief Resolves a single line of a model's skin, `material,replacement`, into the skin's next
+ * replacement. A line that names no replacement, or one too many, is ignored.
+ */
+static void Cg_LoadModelSkin_line(CGameModelSkin *skin, char *line) {
+
+  char *to = Str_FindChar(line, ',');
+  if (!to) {
+    return;
+  }
+
+  *to++ = '\0';
+
+  const char *from = Cg_StripWhitespace(line);
+  to = Cg_StripWhitespace(to);
+
+  if (!*from || !*to) {
+    return;
+  }
+
+  if (skin->numMaps == CG_MAX_MODEL_SKIN_MAPS) {
+    Cg_Warn("A skin replaces no more than %d materials: %s is ignored\n", CG_MAX_MODEL_SKIN_MAPS, from);
+    return;
+  }
+
+  skin->maps[skin->numMaps].from = cgi.LoadMaterial(from, ASSET_CONTEXT_MODELS);
+  skin->maps[skin->numMaps].to = cgi.LoadMaterial(to, ASSET_CONTEXT_MODELS);
+  skin->numMaps++;
+}
+
+/**
+ * @brief Loads a skin for a model that is not a player's: a `.skin` file, as `material,replacement`
+ * on each line, the materials by the names the model's faces use, as its OBJ's `usemtl` gives them.
+ * A skin is loaded for the whole of a model that has parts, as an aircraft does, and applies to
+ * each of them. The materials are the level's media: a skin is loaded again as a level is.
+ * @return False if the file could not be read, in which case the skin replaces nothing.
+ */
+bool Cg_LoadModelSkin(const char *path, CGameModelSkin *skin) {
+
+  skin->numMaps = 0;
+
+  char *buffer;
+  const int64_t length = cgi.LoadFile(path, (void *) &buffer);
+  if (length == -1) {
+    return false;
+  }
+
+  char line[MAX_STRING_CHARS];
+  size_t j = 0;
+
+  for (int64_t i = 0; i < length; i++) {
+    const char c = buffer[i];
+
+    if (c != '\n' && c != '\r' && j < sizeof(line) - 1) {
+      line[j++] = c;
+    }
+
+    if (c == '\n' || c == '\r' || i == length - 1) {
+      line[j] = '\0';
+      j = 0;
+
+      // a line that begins with a hash is a comment
+      if (*Cg_StripWhitespace(line) != '#') {
+        Cg_LoadModelSkin_line(skin, line);
+      }
+    }
+  }
+
+  cgi.FreeFile(buffer);
+
+  return true;
+}
+
+/**
+ * @brief Dresses the entity's model in the skin: each face's material, or its replacement. A `NULL`
+ * skin, or one that replaces none of the model's materials, leaves the entity as its model is.
+ */
+void Cg_ApplyModelSkin(const CGameModelSkin *skin, RenderEntity *e) {
+
+  e->hasSkins = false;
+
+  if (!skin || !skin->numMaps || !IS_MESH_MODEL(e->model)) {
+    return;
+  }
+
+  // the entity has a skin for each of the model's faces, and for no more than a model may have
+  const int32_t numFaces = Mini(e->model->mesh->numFaces, MAX_MESH_FACES);
+
+  const RenderMeshFace *face = e->model->mesh->faces;
+  for (int32_t i = 0; i < numFaces; i++, face++) {
+
+    e->skins[i] = face->material;
+
+    for (int32_t j = 0; j < skin->numMaps; j++) {
+      if (face->material == skin->maps[j].from) {
+        e->skins[i] = skin->maps[j].to;
+        e->hasSkins = true;
+        break;
+      }
+    }
+  }
+}
+
+/**
  * @brief Ensures that models and skins were resolved for the specified client info.
  */
 static bool Cg_ValidateSkin(CGameClientInfo *ci) {
@@ -340,9 +462,9 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
 
       // load the models
       if (!Cg_LoadClientModel(ci, info[2], v + 1)) {
-        if (!Cg_LoadClientModel(ci, info[2], DEFAULT_SKIN)) {
-          if (!Cg_LoadClientModel(ci, DEFAULT_MODEL, DEFAULT_SKIN)) {
-            Cg_Error("Failed to load default client skin %s/%s\n", DEFAULT_MODEL, DEFAULT_SKIN);
+        if (!Cg_LoadClientModel(ci, info[2], CG_DEFAULT_SKIN)) {
+          if (!Cg_LoadClientModel(ci, CG_DEFAULT_MODEL, CG_DEFAULT_SKIN)) {
+            Cg_Error("Failed to load default client skin %s/%s\n", CG_DEFAULT_MODEL, CG_DEFAULT_SKIN);
           }
         }
       }
@@ -402,7 +524,7 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
       return;
     }
 
-    ci->legs->bounds = PM_BOUNDS;
+    ci->legs->bounds = Cg_ClientBounds(ci->legs);
 
     ci->legs->radius = Box3_Size(ci->legs->bounds).z / 2.0;
 
@@ -475,7 +597,7 @@ static void Cg_SkinAutocomplete_SkinEnumerate(const char *path, void *data) {
   const CGameSkinAutocomplete *autocomplete = (CGameSkinAutocomplete *) data;
 
   char name[MAX_QPATH];
-  StripExtension(path + strlen("players/"), name);
+  StripExtension(path + strlen("players/"), name, sizeof(name));
 
   if (!Str_CaseCompareN(name, autocomplete->partial, strlen(autocomplete->partial))) {
     cgi.AutocompleteMatch(autocomplete->matches, name, NULL);

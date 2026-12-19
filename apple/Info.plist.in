@@ -5,15 +5,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleDisplayName</key>
-	<string>Quetoo</string>
+	<string>@PRODUCT_SHORT_NAME@</string>
 	<key>CFBundleExecutable</key>
-	<string>quetoo</string>
+	<string>@PRODUCT@</string>
 	<key>CFBundleIconFile</key>
-	<string>default/icons/quetoo.icns</string>
+	<string>default/icons/@PRODUCT@.icns</string>
 	<key>CFBundleIdentifier</key>
-	<string>org.quetoo.quetoo</string>
+	<string>@PRODUCT_BUNDLE_ID@</string>
 	<key>CFBundleName</key>
-	<string>Quetoo</string>
+	<string>@PRODUCT_SHORT_NAME@</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -25,15 +25,15 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Quetoo uses your microphone for in-game voice chat.</string>
+	<string>@PRODUCT_SHORT_NAME@ uses your microphone for in-game voice chat.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>Quetoo Game Server</string>
+			<string>@PRODUCT_SHORT_NAME@ Game Server</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>quetoo</string>
+				<string>@PRODUCT@</string>
 			</array>
 		</dict>
 	</array>

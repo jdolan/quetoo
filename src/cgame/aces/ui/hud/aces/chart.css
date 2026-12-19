@@ -1,0 +1,105 @@
+/*
+ * The chart, on a sheet of paper, framed in ink, with its icons and its labels at a size of
+ * their own, so that they read at any zoom. It is the chart's own stylesheet, so that the chart looks the
+ * same in flight and on the spawn menu. What is on the sheet takes no pointer, so that the pointer
+ * drags and zooms the chart itself.
+ */
+
+/* the colors of friend and foe, as hud.css has them: that is a stylesheet of its own, so keep them alike */
+ChartView {
+  autoresizing-mask: fill;
+  x-aces-friendly-color: #5b9dff;
+  x-aces-enemy-color: #ff5f52;
+}
+
+ChartView .sheet {
+  background-color: #ece3ca;
+  border-color: #26201ccc;
+  border-width: 2;
+  clips-subviews: true;
+  pointer-events: none;
+}
+
+ChartView .chart,
+ChartView .icon,
+ChartView .label {
+  pointer-events: none;
+}
+
+/* the teams' marks on the aerodromes, and the aircraft, the balloons and the artillery */
+
+ChartView .icon.mark {
+  width: 34;
+  height: 34;
+}
+
+ChartView .icon.thing {
+  width: 26;
+  height: 26;
+}
+
+/* an aerodrome aloft, on the spawn menu, a vic of aircraft in the color of friend or foe */
+
+ChartView .icon.formation {
+  width: 44;
+  height: 44;
+}
+
+/* the names, in ink, on a wash of the paper, so that they read over the contours. A label is a Label:
+   the wash, its padding and its ring are the Label's, and the type and the ink are its Text's, as a
+   Text discards padding */
+
+ChartView .label {
+  background-color: #ece3cab3;
+  border-radius: 3;
+  padding: 2 4 2 4;
+}
+
+ChartView .label > Text {
+  font-family: Barlow Condensed;
+  font-style: regular;
+  font-size: 17;
+  color: #26201c;
+}
+
+ChartView .label.landmark > Text {
+  text-transform: uppercase;
+}
+
+ChartView .label.aerodrome > Text {
+  font-size: 16;
+  color: #a8281e;
+}
+
+ChartView .label.airStart > Text {
+  font-size: 15;
+}
+
+/* an artillery piece's name, beneath its icon, smaller than a place's */
+
+ChartView .label.artillery > Text {
+  font-size: 14;
+}
+
+/* on the spawn menu, the places to spawn at are ringed faintly, and answer the pointer: the one it is
+   over is ringed in ink, and the one chosen is inked */
+
+ChartView .label.spawn {
+  border-color: #26201c99;
+  border-width: 1;
+}
+
+/* `hover` is the class that ChartView gives the label under the pointer; :hover would lag it */
+ChartView .label.spawn.hover {
+  border-color: #26201c;
+  background-color: #fbf6e8;
+}
+
+ChartView .label.spawn.selected {
+  border-color: #26201c;
+  background-color: #26201c;
+}
+
+ChartView .label.spawn.selected > Text {
+  color: #ece3ca;
+}

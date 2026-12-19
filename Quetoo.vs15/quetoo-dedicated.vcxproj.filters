@@ -23,11 +23,17 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <Image Include="..\src\main\aces.ico">
+      <Filter>src\main</Filter>
+    </Image>
     <Image Include="..\src\main\quetoo-dedicated.ico">
       <Filter>src\main</Filter>
     </Image>
   </ItemGroup>
   <ItemGroup>
+    <ResourceCompile Include="..\src\main\aces-icon.rc">
+      <Filter>src\main</Filter>
+    </ResourceCompile>
     <ResourceCompile Include="..\src\main\quetoo-dedicated-icon.rc">
       <Filter>src\main</Filter>
     </ResourceCompile>

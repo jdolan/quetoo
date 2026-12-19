@@ -52,7 +52,8 @@ void Cg_ParseSound(void) {
     .sample = validIndex ? cgi.client->sounds[sampleIndex] : NULL
   };
 
-  if (validIndex && !play.sample) {
+  // index zero is no sound at all, which a module that registers none of a sound's media plays
+  if (validIndex && sampleIndex && !play.sample) {
     Cg_Warn("NULL sample for sound index %u\n", sampleIndex);
   }
 
@@ -116,10 +117,10 @@ static void Cg_PlaySampleThink(const SoundStage *stage, SoundPlaySample *play) {
       play->flags |= S_PLAY_RELATIVE;
     } else if (ent->current.solid == SOLID_BSP) {
       play->origin = Box3_ClampPoint(ent->absBounds, stage->origin);
-      play->velocity = Vec3_Subtract(ent->prev.origin, ent->current.origin);
+      play->velocity = Cg_EntityVelocity(ent);
     } else {
       play->origin = ent->origin;
-      play->velocity = Vec3_Subtract(ent->prev.origin, ent->current.origin);
+      play->velocity = Cg_EntityVelocity(ent);
     }
   }
 

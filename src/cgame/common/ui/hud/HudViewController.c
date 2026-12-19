@@ -34,7 +34,26 @@
 
 #define HUD_DEFAULT "default"
 
+#if defined(G_ACES)
+/**
+ * @brief Aces draws its own HUD, an aviator's: its instruments, its consumables and the score of the
+ * war, whatever `cg_hud` names for Quetoo's game modules.
+ */
+#define HUD_ACES "aces"
+#endif
+
 HudViewController *cgameHudViewController;
+
+/**
+ * @return The name of the HUD variant to load: aces' own, else the one `cg_hud` names.
+ */
+static const char *hudName(void) {
+#if defined(G_ACES)
+  return HUD_ACES;
+#else
+  return cg_hud->string;
+#endif
+}
 
 AtlasImage *Cg_HudImage(const char *name) {
 
@@ -319,7 +338,9 @@ static IntermissionView *loadIntermission(const char *hud) {
  */
 static void reload(HudViewController *self) {
 
-  checkHud(cg_hud->string);
+  const char *name = hudName();
+
+  checkHud(name);
 
   if (self->hud) {
     $((View *) self->hud, removeFromSuperview);
@@ -338,14 +359,14 @@ static void reload(HudViewController *self) {
     self->intermission = release(self->intermission);
   }
 
-  self->scoreboard = loadScoreboard(cg_hud->string);
+  self->scoreboard = loadScoreboard(name);
   $(self->viewController.view, addSubview, (View *) self->scoreboard);
 
-  self->intermission = loadIntermission(cg_hud->string);
+  self->intermission = loadIntermission(name);
   $(self->viewController.view, addSubview, (View *) self->intermission);
 
-  View *hud = loadHud(cg_hud->string);
-  if (hud == NULL && Str_Compare(cg_hud->string, HUD_DEFAULT)) {
+  View *hud = loadHud(name);
+  if (hud == NULL && Str_Compare(name, HUD_DEFAULT)) {
     Cg_Warn("Falling back to the %s HUD\n", HUD_DEFAULT);
     hud = loadHud(HUD_DEFAULT);
   }
@@ -431,6 +452,7 @@ static void updateEditorViews(View *view, ident data) {
  */
 static void warm(HudViewController *self) {
 
+#if !defined(G_ACES) // aces shows no item or health icon, and warms none
   for (GameItemTag t = ITEM_NONE + 1; t < ITEM_TOTAL; t++) {
     if (gameItemDefs[t].icon) {
       $(self, image, gameItemDefs[t].icon);
@@ -444,6 +466,7 @@ static void warm(HudViewController *self) {
   for (size_t i = 0; i < lengthof(pics); i++) {
     $(self, image, pics[i]);
   }
+#endif
 
   Theme *theme = cgi.Theme();
   if (theme && self->atlasDirty) {
@@ -463,10 +486,12 @@ static void updateWithFrame(HudViewController *self, const ClientFrame *frame) {
 
   assert(frame);
 
+#if !defined(G_ACES)
   if (cg_hud->modified) {
     cg_hud->modified = false;
     $(self, reload);
   }
+#endif
 
   const PlayerState *ps = &frame->ps;
 

@@ -93,10 +93,9 @@ static void updateBindings(View *self, ident data) {
     const char *caption = $(this, captionForTeam, team);
     $(counter->caption, setText, caption);
 
-    const Color32 rgba = Color_Color32(team->color);
-    const SDL_Color color = { rgba.r, rgba.g, rgba.b, 255 };
+    SDL_Color color;
 
-    if (memcmp(&color, &this->color, sizeof(color))) {
+    if ($(this, colorForTeam, team, &color) && memcmp(&color, &this->color, sizeof(color))) {
       this->color = color;
 
       $(counter->value->view.style, addColorAttribute, "color", &color);
@@ -145,6 +144,18 @@ static const char *captionForTeam(const TeamScoreView *self, const CGameTeamInfo
   return team->name;
 }
 
+/**
+ * @fn bool TeamScoreView::colorForTeam(const TeamScoreView *self, const CGameTeamInfo *team, SDL_Color *color)
+ * @memberof TeamScoreView
+ */
+static bool colorForTeam(const TeamScoreView *self, const CGameTeamInfo *team, SDL_Color *color) {
+
+  const Color32 rgba = Color_Color32(team->color);
+  *color = (SDL_Color) { rgba.r, rgba.g, rgba.b, 255 };
+
+  return true;
+}
+
 #pragma mark - Class lifecycle
 
 static void initialize(Class *clazz) {
@@ -157,6 +168,7 @@ static void initialize(Class *clazz) {
   ((CounterViewInterface *) clazz->interface)->valueForFrame = valueForFrame;
 
   ((TeamScoreViewInterface *) clazz->interface)->captionForTeam = captionForTeam;
+  ((TeamScoreViewInterface *) clazz->interface)->colorForTeam = colorForTeam;
 }
 
 /**

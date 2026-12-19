@@ -100,6 +100,25 @@ START_TEST(_Vec3_Euler) {
   Test_AssertVec3Eq(MakeVec3(0, 270, 0), Vec3_Euler(MakeVec3(0, -1, 0)));
 } END_TEST
 
+START_TEST(_Vec3_EulerVectors) {
+  const Vec3 angles[] = {
+    MakeVec3(0, 0, 0), MakeVec3(-30, 45, 20), MakeVec3(60, -120, -170), MakeVec3(-85, 179, 90), MakeVec3(10, -10, 135),
+  };
+  for (size_t i = 0; i < lengthof(angles); i++) {
+    Vec3 forward, right, up;
+    Vec3_Vectors(angles[i], &forward, &right, &up);
+    const Vec3 euler = Vec3_EulerVectors(forward, right, up);
+    ck_assert(Vec3_EqualEpsilon(angles[i], euler, .01f));
+  }
+} END_TEST
+
+START_TEST(_Vec3_RotateAxis) {
+  ck_assert(Vec3_EqualEpsilon(MakeVec3(0, 1, 0), Vec3_RotateAxis(MakeVec3(1, 0, 0), MakeVec3(0, 0, 1), M_PI_2), .0001f));
+  ck_assert(Vec3_EqualEpsilon(MakeVec3(0, 0, 1), Vec3_RotateAxis(MakeVec3(0, 1, 0), MakeVec3(1, 0, 0), M_PI_2), .0001f));
+  ck_assert(Vec3_EqualEpsilon(MakeVec3(1, 2, 3), Vec3_RotateAxis(MakeVec3(1, 2, 3), MakeVec3(0, 0, 1), 2.f * M_PI), .0001f));
+  ck_assert(Vec3_EqualEpsilon(MakeVec3(0, 0, 5), Vec3_RotateAxis(MakeVec3(0, 0, 5), MakeVec3(0, 0, 1), 1.f), .0001f));
+} END_TEST
+
 START_TEST(_Vec3_Length) {
   Test_AssertFloatEq(M_SQRT2, Vec3_Length(MakeVec3(1, 1, 0)));
   Test_AssertFloatEq(sqrtf(3), Vec3_Length(MakeVec3(1, 1, 1)));
@@ -195,6 +214,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, _Vec3_Down);
   tcase_add_test(tcase, _Vec3_Equal);
   tcase_add_test(tcase, _Vec3_Euler);
+  tcase_add_test(tcase, _Vec3_EulerVectors);
+  tcase_add_test(tcase, _Vec3_RotateAxis);
   tcase_add_test(tcase, _Vec3_Length);
   tcase_add_test(tcase, _Vec3_Negate);
   tcase_add_test(tcase, _Vec3_Normalize);

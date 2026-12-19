@@ -259,9 +259,10 @@ static void loadMaps(PracticeViewController *self) {
   for (size_t i = 0; i < count; i++) {
     MapListItemInfo *info = &self->maps[i];
 
-    if (!Cg_LoadMapListItemInfo(va("maps/%s.bsp", ladder[i].name), info)) {
+    if (!Cg_LoadMapListItemInfo(va("maps/%s.bsp", ladder[i].name), ladder[i].scenario, info)) {
       Str_Copy(info->mapname, ladder[i].name, sizeof(info->mapname));
       Str_Copy(info->message, ladder[i].name, sizeof(info->message));
+      Str_Copy(info->scenario, ladder[i].scenario, sizeof(info->scenario));
     }
 
     info->games[0] = '\0';

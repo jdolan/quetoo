@@ -66,6 +66,7 @@
 
 #define STAGE_MASK_SUBVIEW  (STAGE_PORTAL | STAGE_REFLECT)
 
+#define STAGE_FADE          (1 << 24)
 #define STAGE_DRAW          (1 << 30)
 
 const float PI = 3.141592653589793115997963468544185161590576171875;
@@ -140,6 +141,19 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_VOXEL_OCCLUSION) uniform sa
  * @brief Declares the sky cubemap sampler.
  */
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_SKY) uniform samplerCube textureSky;
+
+#if defined(FRAGMENT_SHADER)
+/**
+ * @return The sky's color behind a point, along the line of sight from the eye, as the sky is
+ * drawn there, tinted and veiled, without the sun's disc: its cubemap is addressed with x mirrored
+ * (see skyProjection).
+ */
+vec3 skyColor(in vec3 position) {
+  const vec3 dir = normalize(position - viewOrigin());
+  const vec3 sky = skyLight(texture(textureSky, vec3(-dir.x, dir.y, dir.z)).rgb, dir);
+  return mix(sky, fogColor.rgb, fogColor.a * skyTint.w);
+}
+#endif
 
 /**
  * @brief Declares the shared material and stage uniform block.
@@ -263,10 +277,15 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
   float envmap;
 
   /**
-   * @brief Pads the block to a multiple of 16 bytes, so that the tint colors that follow it in
-   * the mesh program align as they do in RenderMaterialUniforms.
+   * @brief The stage fade distances: full strength within fadeNear, gone beyond fadeFar.
    */
-  float padding0, padding1, padding2, padding3;
+  float fadeNear, fadeFar;
+
+  /**
+   * @brief The stage color and alpha that leave the destination unchanged under the stage's blend
+   * function, which the fog and a fading stage approach. A negative neutralColor means none exists.
+   */
+  float neutralColor, neutralAlpha;
 
 #if defined(MATERIAL_TINTS)
   /**
@@ -443,5 +462,37 @@ vec4 sampleMaterialStage(in vec2 texcoord) {
  */
 vec4 sampleMaterialTint(in vec2 texcoord) {
   return texture(textureMaterial, vec3(texcoord, 3));
+}
+
+/**
+ * @brief Fogs and fades a material stage's color, which is drawn over the fogged base.
+ * @param color The stage's color, in and out.
+ * @param viewDist The fragment's distance from the eye.
+ * @param modelPosition The fragment's position in model space, by which the horizon is found.
+ */
+void fogMaterialStage(inout vec4 color, in float viewDist, in vec3 modelPosition) {
+
+  // a stage is drawn over the fogged base, so the fog takes its part of it, as a fading stage's
+  // distance does, by approaching the value that leaves the destination as it is, which the
+  // blend function decides: scaling its color alone would darken the base under an alpha blend,
+  // and blacken it under a multiplicative one
+  const float fog = fogFactor(viewDist), horizon = horizonFactor(modelPosition);
+
+  float fade = 1.0;
+  if ((material.flags & STAGE_FADE) == STAGE_FADE) {
+    fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, viewDist);
+  }
+
+  if (material.neutralColor < 0.0) {
+    // an opaque stage replaces the base, so it is fogged as the base is, and fading, which it
+    // can not, it drops out
+    if (fade < 0.5) {
+      discard;
+    }
+    color.rgb = mix(color.rgb, fogColor.rgb, fog);
+    color.rgb = mix(color.rgb, skyColor(modelPosition), horizon);
+  } else {
+    color = mix(vec4(vec3(material.neutralColor), material.neutralAlpha), color, (1.0 - fog) * (1.0 - horizon) * fade);
+  }
 }
 #endif

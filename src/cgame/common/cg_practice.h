@@ -97,6 +97,12 @@ typedef struct {
   char name[MAX_QPATH];
 
   /**
+   * @brief The scenario played on the map, by name, or empty for the map as it was built. A ladder
+   * may hold the same map more than once, with a different scenario each.
+   */
+  char scenario[MAX_QPATH];
+
+  /**
    * @brief The AI players, by name and separated by spaces.
    */
   char ai[MAX_STRING_CHARS];
@@ -142,6 +148,13 @@ bool Cg_Practice_PlayNext(void);
  * the menu, so it pauses the match too.
  */
 void Cg_Practice_CheckPause(void);
+
+/**
+ * @brief Resumes a practice match that the open menu paused, for a menu that sends the game a
+ * command and stays open or closes with it: a paused server drops a command it does not own.
+ * @remarks A pause that the player made stays.
+ */
+void Cg_Practice_Resume(void);
 
 void Cg_Practice_Retry(void);
 void Cg_Practice_Exit(void);

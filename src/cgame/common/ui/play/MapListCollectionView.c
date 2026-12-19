@@ -79,7 +79,7 @@ static CollectionItemView *itemForObjectAtIndexPath(const CollectionView *collec
  * `message`, and the games it is made for.
  * @return True if the map loaded.
  */
-bool Cg_LoadMapListItemInfo(const char *path, MapListItemInfo *info) {
+bool Cg_LoadMapListItemInfo(const char *path, const char *scenario, MapListItemInfo *info) {
 
   memset(info, 0, sizeof(*info));
 
@@ -158,6 +158,19 @@ bool Cg_LoadMapListItemInfo(const char *path, MapListItemInfo *info) {
 
       free(entities);
 
+      Str_Copy(info->mapMessage, info->message, sizeof(info->mapMessage));
+
+      // a scenario is titled by its own message, or by its name where it has none
+      if (scenario && *scenario) {
+        Str_Copy(info->scenario, scenario, sizeof(info->scenario));
+        Str_Copy(info->message, scenario, sizeof(info->message));
+
+        char title[MAX_TOKEN_CHARS];
+        if (cgi.ScenarioTitle(path, scenario, title, sizeof(title))) {
+          Str_Copy(info->message, title, sizeof(info->message));
+        }
+      }
+
       loaded = true;
     }
 
@@ -167,6 +180,40 @@ bool Cg_LoadMapListItemInfo(const char *path, MapListItemInfo *info) {
   return loaded;
 }
 
+
+/**
+ * @brief What `enumerateScenarios` needs to know of the map whose scenarios it enumerates.
+ */
+typedef struct {
+  MapList *maps;
+  const char *path;
+  const char *games;
+} ScenarioEnumeration;
+
+/**
+ * @brief FsEnumerator for a map's scenarios, `scenarios/<map>/<scenario>.ent`.
+ */
+static void enumerateScenarios(const char *path, void *data) {
+
+  const Thread *thread = $$(Thread, currentThread);
+  if (thread && $(thread, isCancelled)) {
+    return;
+  }
+
+  const ScenarioEnumeration *scenarios = data;
+
+  char scenario[MAX_QPATH];
+  StripExtension(Basename(path), scenario, sizeof(scenario));
+
+  MapListItemInfo *info = calloc(1, sizeof(*info));
+  assert(info);
+
+  if (Cg_LoadMapListItemInfo(scenarios->path, scenario, info)) {
+    $(scenarios->maps, add, info);
+  } else {
+    free(info);
+  }
+}
 
 /**
  * @brief FsEnumerator for map discovery.
@@ -183,8 +230,16 @@ static void enumerateMaps(const char *path, void *data) {
   MapListItemInfo *info = calloc(1, sizeof(*info));
   assert(info);
 
-  if (Cg_LoadMapListItemInfo(path, info) && GameInfo_HasMap(&cgameInfo, info->games)) {
+  if (Cg_LoadMapListItemInfo(path, NULL, info) && GameInfo_HasMap(&cgameInfo, info->games)) {
     $(maps, add, info);
+
+    // and each of the map's scenarios, as a tile of its own, which plays the same map
+    ScenarioEnumeration scenarios = { .maps = maps, .path = path, .games = info->games };
+
+    char name[MAX_QPATH];
+    StripExtension(Basename(path), name, sizeof(name));
+
+    cgi.EnumerateFiles(va("scenarios/%s/*.ent", name), enumerateScenarios, &scenarios);
   } else {
     free(info);
   }

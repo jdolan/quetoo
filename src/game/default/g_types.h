@@ -36,6 +36,24 @@
 #define GAME_NAME "default"
 
 /**
+ * @brief The product this module belongs to, which names the config that the client reads and
+ * writes while it runs, `quetoo.cfg`.
+ */
+#define GAME_PRODUCT "quetoo"
+
+/**
+ * @brief The music that plays in the menus, and wherever a level's playlist is empty: the name of a
+ * track below `music/`, without its extension. The client game exports it with `Cg_MenuMusic`, and
+ * the game leaves it out of the playlist that it builds for a level.
+ */
+#define GAME_MENU_MUSIC "gtdstudio-explore"
+
+/**
+ * @brief The minutes a level is played for, when neither `g_timeLimit` nor the level gives its own.
+ */
+#define GAME_TIME_LIMIT 20
+
+/**
  * @brief The movement a level runs when it names none and `g_movement` defers.
  */
 
@@ -111,6 +129,20 @@ typedef enum {
 #define CS_ITEM_TIMER_INVISIBILITY (CS_GAME + 11) // seconds until the next invisibility respawns (g_itemTimers)
 #define CS_TEAM_STATE (CS_GAME + 12) // each team's score, separated by \, and after a ':' what a feature adds (CTF: its flag)
 #define CS_CORPSES   (CS_GAME + 13) // the client info that corpses wear, MAX_CORPSES wide
+
+/**
+ * @brief The precipitation: how hard it rains and snows, and how thickly ash falls
+ * (`WEATHER_PRECIPITATION_FORMAT`), which every game publishes, in g_weather.c.
+ */
+#define CS_PRECIPITATION (CS_CORPSES + MAX_CORPSES)
+
+/**
+ * @brief The time of day, which turns the sun: the time at an epoch of the level's time, the rate at
+ * which the day passes, the day of the year, the latitude and the bearing of north
+ * (`WEATHER_SUN_FORMAT`), or empty, for none, and the sun stands where the map aims it. Every game
+ * publishes it, in g_weather.c.
+ */
+#define CS_SUN (CS_PRECIPITATION + 1)
 
 /**
  * @brief Player state statistics (inventory, score, etc).
@@ -1096,6 +1128,7 @@ typedef struct {
 #define DMG_BULLET   0x4  // damage is from a bullet
 #define DMG_NO_ARMOR 0x8  // armor does not protect from this damage
 #define DMG_NO_GOD   0x10  // armor and god mode have no effect
+#define DMG_NO_BLOOD 0x20  // damage to a client spawns no blood
 
 /**
  * @brief Damage parameters for `G_Damage`.

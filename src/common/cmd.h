@@ -27,6 +27,7 @@
 void Cbuf_AddText(const char *text);
 void Cbuf_InsertText(const char *text);
 void Cbuf_Execute(void);
+void Cbuf_ExecuteText(const char *text);
 void Cbuf_CopyToDefer(void);
 void Cbuf_InsertFromDefer(void);
 

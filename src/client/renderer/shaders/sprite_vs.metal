@@ -59,6 +59,16 @@ struct Voxels
     float4 size;
 };
 
+struct DirectionalLight
+{
+    float4 direction;
+    float4 color;
+    float4 texels[2];
+    int cascades;
+    int layer;
+    float4x4 shadows[8];
+};
+
 struct uniformsBlock
 {
     int4 viewport;
@@ -67,6 +77,9 @@ struct uniformsBlock
     float4x4 skyProjection;
     float4x4 lightProjection;
     Voxels voxels;
+    float4 fogColor;
+    float4 fogParams;
+    float4 fogBounds;
     float2 depthRange;
     int viewType;
     int ticks;
@@ -85,6 +98,16 @@ struct uniformsBlock
     int developer;
     int wireframe;
     int drawVoxels;
+    int numDirectionalLights;
+    float2 fogHorizon;
+    DirectionalLight directionalLights[2];
+    float4 skyTint;
+    float4 sunDirection;
+    float4 sunColor;
+    float4 sunGlow;
+    float fogOpacity;
+    float4 moonDirection;
+    float4 moonColor;
 };
 
 struct voxelLightDataBlock
@@ -146,43 +169,45 @@ struct spriteInstancesBlock
     SpriteInstance_1 spriteInstances[1];
 };
 
-constant spvUnsafeArray<float2, 4> _336 = spvUnsafeArray<float2, 4>({ float2(1.0, -1.0), float2(1.0), float2(-1.0, 1.0), float2(-1.0) });
-constant spvUnsafeArray<float2, 4> _371 = spvUnsafeArray<float2, 4>({ float2(0.0), float2(1.0, 0.0), float2(1.0), float2(0.0, 1.0) });
+constant spvUnsafeArray<float2, 4> _520 = spvUnsafeArray<float2, 4>({ float2(1.0, -1.0), float2(1.0), float2(-1.0, 1.0), float2(-1.0) });
+constant spvUnsafeArray<float2, 4> _555 = spvUnsafeArray<float2, 4>({ float2(0.0), float2(1.0, 0.0), float2(1.0), float2(0.0, 1.0) });
 
 struct main0_out
 {
     float2 outDiffusemap [[user(locn0)]];
     float2 outNextDiffusemap [[user(locn1)]];
-    float3 outColor [[user(locn2)]];
+    float4 outColor [[user(locn2)]];
     float outLerp [[user(locn3)]];
     float outLighting [[user(locn4)]];
     float3 outDiffuse [[user(locn5)]];
+    float outFog [[user(locn6)]];
+    float outSurface [[user(locn7)]];
     float4 gl_Position [[position, invariant]];
 };
 
 static inline __attribute__((always_inline))
-int3 spriteVoxelXyz(thread const float3& position, constant uniformsBlock& _60)
+int3 spriteVoxelXyz(thread const float3& position, constant uniformsBlock& _76)
 {
-    float3 pos = position - _60.voxels.mins.xyz;
+    float3 pos = position - _76.voxels.mins.xyz;
     int3 voxel = int3(floor(pos / float3(32.0)));
-    return clamp(voxel, int3(0), int3(_60.voxels.size.xyz) - int3(1));
+    return clamp(voxel, int3(0), int3(_76.voxels.size.xyz) - int3(1));
 }
 
 static inline __attribute__((always_inline))
-float3 lightColor(thread const Light& l, constant uniformsBlock& _60)
+float3 lightColor(thread const Light& l, constant uniformsBlock& _76)
 {
-    float3 color = (l.color.xyz * l.color.w) * _60.modulate;
+    float3 color = (l.color.xyz * l.color.w) * _76.modulate;
     float luma = dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
-    return mix(float3(luma), color, float3(_60.saturation));
+    return mix(float3(luma), color, float3(_76.saturation));
 }
 
 static inline __attribute__((always_inline))
-float3 spriteLight(thread const Light& light, thread const float3& position, constant uniformsBlock& _60)
+float3 spriteLight(thread const Light& light, thread const float3& position, constant uniformsBlock& _76)
 {
     float dist = distance(light.origin.xyz, position);
     float atten = fast::clamp(1.0 - (dist / light.origin.w), 0.0, 1.0);
     Light param = light;
-    return lightColor(param, _60) * atten;
+    return lightColor(param, _76) * atten;
 }
 
 static inline __attribute__((always_inline))
@@ -192,69 +217,128 @@ bool dynamicLightActive(thread const spvUnsafeArray<uint4, 4>& mask, thread cons
 }
 
 static inline __attribute__((always_inline))
-float3 spriteLighting(thread const float3& position, constant uniformsBlock& _60, const device voxelLightDataBlock& _183, const device bspLightsBlock& _211, const device voxelLightIndicesBlock& _215, const device dynamicLightsBlock& _250, constant spriteLocalsBlock& _257)
+float3 spriteLighting(thread const float3& position, constant uniformsBlock& _76, const device voxelLightDataBlock& _369, const device bspLightsBlock& _396, const device voxelLightIndicesBlock& _400, const device dynamicLightsBlock& _434, constant spriteLocalsBlock& _441)
 {
     float3 diffuse = float3(0.0);
     float3 param = position;
-    int3 voxel = spriteVoxelXyz(param, _60);
-    int index = (((voxel.z * int(_60.voxels.size.y)) + voxel.y) * int(_60.voxels.size.x)) + voxel.x;
-    int2 data = int2(_183.voxelLightDataElements[(index * 2) + 0], _183.voxelLightDataElements[(index * 2) + 1]);
+    int3 voxel = spriteVoxelXyz(param, _76);
+    int index = (((voxel.z * int(_76.voxels.size.y)) + voxel.y) * int(_76.voxels.size.x)) + voxel.x;
+    int2 data = int2(_369.voxelLightDataElements[(index * 2) + 0], _369.voxelLightDataElements[(index * 2) + 1]);
     Light param_1;
     for (int i = 0; i < data.y; i++)
     {
-        int _219 = data.x + i;
-        param_1.origin = _211.bspLights[_215.voxelLightIndices[_219]].origin;
-        param_1.color = _211.bspLights[_215.voxelLightIndices[_219]].color;
-        param_1.tile = _211.bspLights[_215.voxelLightIndices[_219]].tile;
+        int _404 = data.x + i;
+        param_1.origin = _396.bspLights[_400.voxelLightIndices[_404]].origin;
+        param_1.color = _396.bspLights[_400.voxelLightIndices[_404]].color;
+        param_1.tile = _396.bspLights[_400.voxelLightIndices[_404]].tile;
         float3 param_2 = position;
-        diffuse += spriteLight(param_1, param_2, _60);
+        diffuse += spriteLight(param_1, param_2, _76);
     }
     spvUnsafeArray<uint4, 4> param_3;
     Light param_5;
-    for (int j = 0; j < _250.numDynamicLights; j++)
+    for (int j = 0; j < _434.numDynamicLights; j++)
     {
-        param_3[0] = _257.activeDynamicLights[0];
-        param_3[1] = _257.activeDynamicLights[1];
-        param_3[2] = _257.activeDynamicLights[2];
-        param_3[3] = _257.activeDynamicLights[3];
+        param_3[0] = _441.activeDynamicLights[0];
+        param_3[1] = _441.activeDynamicLights[1];
+        param_3[2] = _441.activeDynamicLights[2];
+        param_3[3] = _441.activeDynamicLights[3];
         int param_4 = j;
         if (dynamicLightActive(param_3, param_4))
         {
-            param_5.origin = _250.dynamicLights[j].origin;
-            param_5.color = _250.dynamicLights[j].color;
-            param_5.tile = _250.dynamicLights[j].tile;
+            param_5.origin = _434.dynamicLights[j].origin;
+            param_5.color = _434.dynamicLights[j].color;
+            param_5.tile = _434.dynamicLights[j].tile;
             float3 param_6 = position;
-            diffuse += spriteLight(param_5, param_6, _60);
+            diffuse += spriteLight(param_5, param_6, _76);
         }
     }
     return diffuse;
 }
 
-vertex main0_out main0(constant uniformsBlock& _60 [[buffer(0)]], constant spriteLocalsBlock& _257 [[buffer(1)]], const device bspLightsBlock& _211 [[buffer(2)]], const device dynamicLightsBlock& _250 [[buffer(3)]], const device voxelLightDataBlock& _183 [[buffer(4)]], const device voxelLightIndicesBlock& _215 [[buffer(5)]], const device spriteInstancesBlock& _309 [[buffer(6)]], uint gl_VertexIndex [[vertex_id]])
+static inline __attribute__((always_inline))
+float fogFactor(thread const float& dist, constant uniformsBlock& _76)
+{
+    return (_76.fogColor.w * _76.fogOpacity) * smoothstep(_76.fogParams.x, fast::max(_76.fogParams.y, _76.fogParams.x + 1.0), dist);
+}
+
+static inline __attribute__((always_inline))
+float3 viewOrigin(constant uniformsBlock& _76)
+{
+    return -(transpose(float3x3(_76.view[0].xyz, _76.view[1].xyz, _76.view[2].xyz)) * _76.view[3].xyz);
+}
+
+static inline __attribute__((always_inline))
+float distanceFactor(thread const float3& eye, thread const float3& position, constant uniformsBlock& _76)
+{
+    if (_76.fogHorizon.y <= 0.0)
+    {
+        return 0.0;
+    }
+    return smoothstep(_76.fogHorizon.x, fast::max(_76.fogHorizon.y, _76.fogHorizon.x + 1.0), distance(eye, position));
+}
+
+static inline __attribute__((always_inline))
+float edgeFactor(thread const float3& eye, thread const float3& position, constant uniformsBlock& _76)
+{
+    if (_76.fogParams.w <= 0.0)
+    {
+        return 0.0;
+    }
+    float density = 0.0;
+    for (int i = 0; i < 16; i++)
+    {
+        float2 p = mix(eye.xy, position.xy, float2((float(i) + 0.5) / 16.0));
+        float2 inside = fast::min(p - _76.fogBounds.xy, _76.fogBounds.zw - p);
+        density += (1.0 - smoothstep(0.0, _76.fogParams.w, fast::min(inside.x, inside.y)));
+    }
+    float depth = (((6.0 * density) / 16.0) * distance(eye.xy, position.xy)) / _76.fogParams.w;
+    return 1.0 - exp(-depth);
+}
+
+static inline __attribute__((always_inline))
+float horizonFactor(thread const float3& position, constant uniformsBlock& _76)
+{
+    if (_76.fogColor.w <= 0.0)
+    {
+        return 0.0;
+    }
+    float3 eye = viewOrigin(_76);
+    float3 param = eye;
+    float3 param_1 = position;
+    float3 param_2 = eye;
+    float3 param_3 = position;
+    return _76.fogColor.w * fast::max(distanceFactor(param, param_1, _76), edgeFactor(param_2, param_3, _76));
+}
+
+vertex main0_out main0(constant uniformsBlock& _76 [[buffer(0)]], constant spriteLocalsBlock& _441 [[buffer(1)]], const device bspLightsBlock& _396 [[buffer(2)]], const device dynamicLightsBlock& _434 [[buffer(3)]], const device voxelLightDataBlock& _369 [[buffer(4)]], const device voxelLightIndicesBlock& _400 [[buffer(5)]], const device spriteInstancesBlock& _493 [[buffer(6)]], uint gl_VertexIndex [[vertex_id]])
 {
     main0_out out = {};
     uint corner = uint(int(gl_VertexIndex)) & 3u;
-    uint _312 = uint(int(gl_VertexIndex)) >> uint(2);
+    uint _496 = uint(int(gl_VertexIndex)) >> uint(2);
     SpriteInstance instance;
-    instance.center = _309.spriteInstances[_312].center;
-    instance.a = _309.spriteInstances[_312].a;
-    instance.b = _309.spriteInstances[_312].b;
-    instance.texcoords = _309.spriteInstances[_312].texcoords;
-    instance.nextTexcoords = _309.spriteInstances[_312].nextTexcoords;
-    instance.color = _309.spriteInstances[_312].color;
-    float2 signs = _336[corner];
+    instance.center = _493.spriteInstances[_496].center;
+    instance.a = _493.spriteInstances[_496].a;
+    instance.b = _493.spriteInstances[_496].b;
+    instance.texcoords = _493.spriteInstances[_496].texcoords;
+    instance.nextTexcoords = _493.spriteInstances[_496].nextTexcoords;
+    instance.color = _493.spriteInstances[_496].color;
+    float2 signs = _520[corner];
     float3 position = (instance.center.xyz + (instance.a.xyz * signs.x)) + (instance.b.xyz * signs.y);
-    out.outDiffusemap = mix(instance.texcoords.xy, instance.texcoords.zw, _371[corner]);
-    out.outNextDiffusemap = mix(instance.nextTexcoords.xy, instance.nextTexcoords.zw, _371[corner]);
-    out.outColor = instance.color.xyz;
+    out.outDiffusemap = mix(instance.texcoords.xy, instance.texcoords.zw, _555[corner]);
+    out.outNextDiffusemap = mix(instance.nextTexcoords.xy, instance.nextTexcoords.zw, _555[corner]);
+    out.outColor = instance.color;
     out.outLerp = instance.center.w;
     out.outLighting = instance.a.w;
+    out.outSurface = instance.b.w;
     float3 param = position;
-    out.outDiffuse = spriteLighting(param, _60, _183, _211, _215, _250, _257);
-    float4x4 _414 = _60.projection3D * _60.view;
-    float4 _419 = float4(position, 1.0);
-    float4 _420 = _414 * _419;
-    out.gl_Position = _420;
+    out.outDiffuse = spriteLighting(param, _76, _369, _396, _400, _434, _441);
+    float4x4 _600 = _76.projection3D * _76.view;
+    float4 _605 = float4(position, 1.0);
+    float4 _606 = _600 * _605;
+    out.gl_Position = _606;
+    float param_1 = length((_76.view * float4(position, 1.0)).xyz);
+    float3 param_2 = position;
+    out.outFog = fast::max(fogFactor(param_1, _76), horizonFactor(param_2, _76));
     return out;
 }
 

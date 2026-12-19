@@ -8,8 +8,10 @@ shaders_DATA = \
 	decal_vs.glsl \
 	depth_pass_fs.glsl \
 	depth_pass_vs.glsl \
+	dither.glsl \
 	draw_3d_fs.glsl \
 	draw_3d_vs.glsl \
+	instance.glsl \
 	light.glsl \
 	light_types.glsl \
 	material.glsl \
@@ -20,8 +22,11 @@ shaders_DATA = \
 	post_vs.glsl \
 	shadow_clear_fs.glsl \
 	shadow_clear_vs.glsl \
+	shadow_directional_fs.glsl \
+	shadow_directional_vs.glsl \
 	shadow_fs.glsl \
 	shadow_vs.glsl \
+	sky_blend_fs.glsl \
 	sky_fs.glsl \
 	sky_vs.glsl \
 	soften.glsl \
@@ -38,15 +43,29 @@ shaders_DATA = \
 # DXIL is neither generated nor shipped: D3D12 is unusable pending an SDL_gpu
 # fix, so only Vulkan and Metal are supported.
 
-VERTEX_SHADERS = depth_pass_vs draw_3d_vs post_vs bsp_vs mesh_vs shadow_vs shadow_clear_vs sky_vs sprite_vs decal_vs occlude_vs
-FRAGMENT_SHADERS = depth_pass_fs draw_3d_fs post_fs bsp_fs mesh_fs shadow_fs shadow_clear_fs sky_fs sprite_fs decal_fs
+VERTEX_SHADERS = depth_pass_vs draw_3d_vs post_vs bsp_vs mesh_vs shadow_vs shadow_clear_vs shadow_directional_vs sky_vs sprite_vs decal_vs occlude_vs
+FRAGMENT_SHADERS = depth_pass_fs draw_3d_fs post_fs bsp_fs mesh_fs shadow_fs shadow_clear_fs shadow_directional_fs sky_fs sky_blend_fs sprite_fs decal_fs
 
 # Fragment shaders with an ALPHA_TEST compile-time variant due to the implications of discard.
-ALPHA_TEST_FRAGMENT_SHADERS = bsp_fs mesh_fs shadow_fs
+ALPHA_TEST_FRAGMENT_SHADERS = bsp_fs mesh_fs shadow_fs shadow_directional_fs
 
 # Vertex shaders with an ALPHA_TEST compile-time variant that also passes
 # through diffusemap texcoords for their fragment-stage counterpart.
-ALPHA_TEST_VERTEX_SHADERS = shadow_vs
+ALPHA_TEST_VERTEX_SHADERS = shadow_vs shadow_directional_vs
+
+# Shaders that draw a mesh once for each placement in a vertex buffer, compiled with INSTANCED.
+# The variants of the alpha-tested ones are named for both, as in `mesh_fs_alpha_test_instanced`.
+INSTANCED_VERTEX_SHADERS = mesh_vs shadow_vs shadow_directional_vs
+INSTANCED_FRAGMENT_SHADERS = mesh_fs
+INSTANCED_ALPHA_TEST_VERTEX_SHADERS = shadow_vs shadow_directional_vs
+INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS = mesh_fs
+
+# Fragment shaders with a DARKEN variant, whose output multiplies the scene rather than adding to it.
+DARKEN_FRAGMENT_SHADERS = sprite_fs
+
+# Fragment shaders with a BLEND variant, whose output covers the scene by its alpha, and a BLEND and
+# DEPTH variant, which writes the depth where it is all but opaque.
+BLEND_FRAGMENT_SHADERS = sprite_fs
 
 shaders_DATA += \
 	$(VERTEX_SHADERS:=.spv) \
@@ -56,7 +75,21 @@ shaders_DATA += \
 	$(ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test.spv) \
 	$(ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test.metal) \
 	$(ALPHA_TEST_VERTEX_SHADERS:=_alpha_test.spv) \
-	$(ALPHA_TEST_VERTEX_SHADERS:=_alpha_test.metal)
+	$(ALPHA_TEST_VERTEX_SHADERS:=_alpha_test.metal) \
+	$(INSTANCED_VERTEX_SHADERS:=_instanced.spv) \
+	$(INSTANCED_VERTEX_SHADERS:=_instanced.metal) \
+	$(INSTANCED_FRAGMENT_SHADERS:=_instanced.spv) \
+	$(INSTANCED_FRAGMENT_SHADERS:=_instanced.metal) \
+	$(INSTANCED_ALPHA_TEST_VERTEX_SHADERS:=_alpha_test_instanced.spv) \
+	$(INSTANCED_ALPHA_TEST_VERTEX_SHADERS:=_alpha_test_instanced.metal) \
+	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.spv) \
+	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.metal) \
+	$(DARKEN_FRAGMENT_SHADERS:=_darken.spv) \
+	$(DARKEN_FRAGMENT_SHADERS:=_darken.metal) \
+	$(BLEND_FRAGMENT_SHADERS:=_blend.spv) \
+	$(BLEND_FRAGMENT_SHADERS:=_blend.metal) \
+	$(BLEND_FRAGMENT_SHADERS:=_blend_depth.spv) \
+	$(BLEND_FRAGMENT_SHADERS:=_blend_depth.metal)
 
 EXTRA_DIST = $(shaders_DATA)
 
@@ -77,4 +110,30 @@ shaders:
 	for s in $(ALPHA_TEST_VERTEX_SHADERS); do \
 		$(GLSLC) -DVERTEX_SHADER -DALPHA_TEST -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_alpha_test.spv || exit 1; \
 		$(SHADERCROSS) $${s}_alpha_test.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_alpha_test.metal || exit 1; \
+	done
+	for s in $(INSTANCED_VERTEX_SHADERS); do \
+		$(GLSLC) -DVERTEX_SHADER -DINSTANCED -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_instanced.spv || exit 1; \
+		$(SHADERCROSS) $${s}_instanced.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_instanced.metal || exit 1; \
+	done
+	for s in $(INSTANCED_FRAGMENT_SHADERS); do \
+		$(GLSLC) -DFRAGMENT_SHADER -DINSTANCED -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_instanced.spv || exit 1; \
+		$(SHADERCROSS) $${s}_instanced.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_instanced.metal || exit 1; \
+	done
+	for s in $(INSTANCED_ALPHA_TEST_VERTEX_SHADERS); do \
+		$(GLSLC) -DVERTEX_SHADER -DALPHA_TEST -DINSTANCED -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_alpha_test_instanced.spv || exit 1; \
+		$(SHADERCROSS) $${s}_alpha_test_instanced.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_alpha_test_instanced.metal || exit 1; \
+	done
+	for s in $(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS); do \
+		$(GLSLC) -DFRAGMENT_SHADER -DALPHA_TEST -DINSTANCED -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_alpha_test_instanced.spv || exit 1; \
+		$(SHADERCROSS) $${s}_alpha_test_instanced.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_alpha_test_instanced.metal || exit 1; \
+	done
+	for s in $(DARKEN_FRAGMENT_SHADERS); do \
+		$(GLSLC) -DFRAGMENT_SHADER -DDARKEN -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_darken.spv || exit 1; \
+		$(SHADERCROSS) $${s}_darken.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_darken.metal || exit 1; \
+	done
+	for s in $(BLEND_FRAGMENT_SHADERS); do \
+		$(GLSLC) -DFRAGMENT_SHADER -DBLEND -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_blend.spv || exit 1; \
+		$(SHADERCROSS) $${s}_blend.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_blend.metal || exit 1; \
+		$(GLSLC) -DFRAGMENT_SHADER -DBLEND -DDEPTH -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_blend_depth.spv || exit 1; \
+		$(SHADERCROSS) $${s}_blend_depth.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_blend_depth.metal || exit 1; \
 	done

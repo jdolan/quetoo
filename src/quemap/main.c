@@ -224,7 +224,7 @@ static void PrintHelpMessage(void) {
   Com_Print("-t --threads <int> - Specify the number of worker threads (default auto)\n");
   Com_Print("-p --path <path> - add the path to the search directory\n");
   Com_Print("-w --wpath <path> - add the write path to the search directory\n");
-  Com_Print("-g --game <name> - compile against the given game/mod, e.g. ctf\n");
+  Com_Print("-g --game <name> - compile against the given game/mod, e.g. ctf (default " PRODUCT_GAME ")\n");
   Com_Print("\n");
 
   Com_Print("-bsp               BSP stage options:\n");
@@ -234,7 +234,6 @@ static void PrintHelpMessage(void) {
   Com_Print(" --no-liquid - skip liquid brushes\n");
   Com_Print(" --no-phong - don't apply Phong shading\n");
   Com_Print(" --no-tjunc - don't fix T-junctions\n");
-  Com_Print(" --only-ents - only update the entity string from the .map\n");
   Com_Print("\n");
 
   Com_Print("-zip               ZIP stage options:\n");
@@ -254,7 +253,7 @@ static void PrintHelpMessage(void) {
  */
 int32_t main(int32_t argc, char **argv) {
   int32_t numThreads = 0;
-  const char *game = DEFAULT_GAME;
+  const char *game = PRODUCT_GAME;
 
   printf("Quemap %s %s\n", VERSION, BUILD);
 
@@ -351,16 +350,16 @@ int32_t main(int32_t argc, char **argv) {
   }
 
   // resolve the base name, used for all output files
-  StripExtension(Basename(filename), mapBase);
+  StripExtension(Basename(filename), mapBase, sizeof(mapBase));
 
-  StripExtension(filename, mapName);
+  StripExtension(filename, mapName, sizeof(mapName));
   Str_Append(mapName, ".map", sizeof(mapName));
 
   if (!Fs_Exists(mapName)) {
     Str_Format(mapName, sizeof(mapName), "maps/%s.map", mapBase);
   }
 
-  StripExtension(filename, bspName);
+  StripExtension(filename, bspName, sizeof(bspName));
   Str_Append(bspName, ".bsp", sizeof(bspName));
 
   if (!Fs_Exists(bspName)) {

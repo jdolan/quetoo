@@ -27,6 +27,7 @@
 				CE052A9721483352003446C9 /* PBXTargetDependency */,
 				CE052A9921483352003446C9 /* PBXTargetDependency */,
 				CE052A9B21483352003446C9 /* PBXTargetDependency */,
+				ACE5D3F6332602C6FF7A11FA /* PBXTargetDependency */,
 				D9A5C10000000000000000BA /* PBXTargetDependency */,
 				CE948B2D2235660C00D961FA /* PBXTargetDependency */,
 				CEB3850229A3D2E3006DEA13 /* PBXTargetDependency */,
@@ -52,6 +53,8 @@
 				CEA029F91C5E560100341079 /* PBXTargetDependency */,
 				D2A5C1000000000000000F03 /* PBXTargetDependency */,
 				D2A5C1000000000000000F04 /* PBXTargetDependency */,
+				ACE50000000000000000010C /* PBXTargetDependency */,
+				ACE50000000000000000010E /* PBXTargetDependency */,
 			);
 			name = "quetoo-all";
 			productName = Quetoo;
@@ -226,6 +229,71 @@
 		A1F809FD3D4907D862309E48 /* PickupView.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = 2E9A665C836946BF25073235 /* PickupView.json */; };
 		A2E677309CBD4262ADCE7EA5 /* ConsoleViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = 9352803A21064843A7D64A86 /* ConsoleViewController.c */; };
 		A36A95B1FECEDF46C0B15D62 /* BarlowCondensed-SemiBold.ttf in CopyFiles */ = {isa = PBXBuildFile; fileRef = 02E20C6F468B8DCFDF5BB1A0 /* BarlowCondensed-SemiBold.ttf */; };
+		A5018C9B79B9B6E0B797D0C6 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A506B6A675B9B4DFD6909A2D /* g_aces_ai.c in Sources */ = {isa = PBXBuildFile; fileRef = A56CBCF6BF330E13722F2628 /* g_aces_ai.c */; };
+		A506E7E4E05016742CAAFA43 /* cg_aces_debris.c in Sources */ = {isa = PBXBuildFile; fileRef = A553A4F5ED7DA59007210B14 /* cg_aces_debris.c */; };
+		A507D6F3CA1A88EF6B07E28D /* cg_entity_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = A52F03AF7058F62F4C1DB4A7 /* cg_entity_vegetation.c */; };
+		A50886B407400E8C63EC0966 /* CommunicationTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = A5C2B1ABB286458839381610 /* CommunicationTab.json */; };
+		A50CA1668698607DF9A7A55F /* cg_entity_grass.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A9032358A47BA8811764D7 /* cg_entity_grass.c */; };
+		A50D52F8AF95B63BD60AF911 /* ConsumableView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CA012A2676B0E51E6E019D /* ConsumableView.c */; };
+		A50DB5AC2F787331A6937BF8 /* g_aces_aerodrome.c in Sources */ = {isa = PBXBuildFile; fileRef = A563F3742A738006C1AC5A9A /* g_aces_aerodrome.c */; };
+		A512DDED1451BD7D928424BC /* cg_entity_instance.c in Sources */ = {isa = PBXBuildFile; fileRef = A52BE175F91ABCC409DB8CFA /* cg_entity_instance.c */; };
+		A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = A5749F97580B9C322755974B /* cg_aces_entity.c */; };
+		A5175D7F358EA5B6BB6E2E0A /* cg_entity_grass.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A9032358A47BA8811764D7 /* cg_entity_grass.c */; };
+		A519D08C9E7333F18BEA228C /* cg_entity_instance.c in Sources */ = {isa = PBXBuildFile; fileRef = A52BE175F91ABCC409DB8CFA /* cg_entity_instance.c */; };
+		A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */ = {isa = PBXBuildFile; fileRef = A53C2F321BAC7D1984454399 /* g_aces_level.c */; };
+		A5232F1760E2B80905CB562D /* cg_entity_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = A52F03AF7058F62F4C1DB4A7 /* cg_entity_vegetation.c */; };
+		A523E526E7BE904876457292 /* cg_entity_grass.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A9032358A47BA8811764D7 /* cg_entity_grass.c */; };
+		A529664B844251CDD0E52144 /* InstrumentView.c in Sources */ = {isa = PBXBuildFile; fileRef = A50D70D0C7E8C7DB60419245 /* InstrumentView.c */; };
+		A52C41648D1C4311EFF97958 /* g_aces_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = A5E496A45230C3265E4D8E1F /* g_aces_flight.c */; };
+		A5407F24FE61747B20D52B96 /* cg_aces_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = A5042B43AB2207D72EDC90EE /* cg_aces_aircraft.c */; };
+		A5A0AB1E0C0FFEE000000003 /* cg_aces_ambience.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A0AB1E0C0FFEE000000001 /* cg_aces_ambience.c */; };
+		A545C79AAE25BDC0631C91BB /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
+		A546D66E1998C858119B217E /* cg_aces_bullet.c in Sources */ = {isa = PBXBuildFile; fileRef = A511172C942FDE1CFAF49506 /* cg_aces_bullet.c */; };
+		A54DA665D0803D0E7F827776 /* cg_aces_view.c in Sources */ = {isa = PBXBuildFile; fileRef = A583F781CABAFB5A82C09B74 /* cg_aces_view.c */; };
+		A556FB67F24BD54F4501D862 /* cg_entity_instance.c in Sources */ = {isa = PBXBuildFile; fileRef = A52BE175F91ABCC409DB8CFA /* cg_entity_instance.c */; };
+		A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */; };
+		A55C1AD7DF4C9F5A353689D6 /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
+		A55DAC77BE899C975F5AC2C2 /* cg_entity_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = A52F03AF7058F62F4C1DB4A7 /* cg_entity_vegetation.c */; };
+		A56047716ACDE5A0C68B4C56 /* TeamStripeView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5D52EF20DD2F36C884D3C8C /* TeamStripeView.c */; };
+		A565A48425730717631FDC68 /* cg_entity_grass.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A9032358A47BA8811764D7 /* cg_entity_grass.c */; };
+		A5683DD8DA59420EB8328942 /* AcesTargetNameView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5F62469E4395EE8911E7D6F /* AcesTargetNameView.c */; };
+		A568E7FB450D889B424E498E /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
+		A56A3FF1DF90FF1D5C2821FE /* ChartView.c in Sources */ = {isa = PBXBuildFile; fileRef = A593FC9A9DDD25E9669D0FE9 /* ChartView.c */; };
+		A56C2D12433DAD78E7651F86 /* cg_entity_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = A52F03AF7058F62F4C1DB4A7 /* cg_entity_vegetation.c */; };
+		A572A2D23E33E6DCCD060945 /* g_aces_damage.c in Sources */ = {isa = PBXBuildFile; fileRef = A524724F0A0F075156FEB45D /* g_aces_damage.c */; };
+		A577BCDEBD3A3ED19375B79D /* AcesScoreboardView.c in Sources */ = {isa = PBXBuildFile; fileRef = A515C7A27CBC9154300C3BE7 /* AcesScoreboardView.c */; };
+		A57C76CCA26ABA1131950BA7 /* cg_entity_instance.c in Sources */ = {isa = PBXBuildFile; fileRef = A52BE175F91ABCC409DB8CFA /* cg_entity_instance.c */; };
+		A57CD6F4DEF397B027102209 /* g_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */; };
+		A58075912600290C12B30901 /* cg_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */; };
+		A5809F3A7B716A7C3464491F /* AcesTeamScoreView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5E85E982077195CD72E80D0 /* AcesTeamScoreView.c */; };
+		A58634BC0D5173BF42EBF99D /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
+		A58D4B177ECE990F54B811F6 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A5910BAE44A7BC0371E29883 /* HeadTrackingViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = A52782638A4168B997A3FF58 /* HeadTrackingViewController.json */; };
+		A591D0E46B434A84694266E3 /* cg_aces_balloon.c in Sources */ = {isa = PBXBuildFile; fileRef = A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */; };
+		A560D2A0176871400DAF81A9 /* cg_aces_artillery.c in Sources */ = {isa = PBXBuildFile; fileRef = A5F0E6FB844030D05B00B5AC /* cg_aces_artillery.c */; };
+		A59AEF1C24EAE9B9BC6855D6 /* WindView.c in Sources */ = {isa = PBXBuildFile; fileRef = A519148C23CD105F103982C2 /* WindView.c */; };
+		A5A03A5CA6191364391A7C1B /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A5A1B924991987A4A98433A0 /* cg_entity_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = A52F03AF7058F62F4C1DB4A7 /* cg_entity_vegetation.c */; };
+		A5A444D2A4A6634C7AC3CF14 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A5A810B4E18B8C09723676CF /* cg_aces_team.c in Sources */ = {isa = PBXBuildFile; fileRef = A58EA15B7BDEBA11C85153D2 /* cg_aces_team.c */; };
+		A5ACAFB4B18411197F0B5BCD /* InstrumentPanelView.c in Sources */ = {isa = PBXBuildFile; fileRef = A50070D29C9B2D32566E9663 /* InstrumentPanelView.c */; };
+		A5B34A5834D318B916F760F6 /* g_aces_balloon.c in Sources */ = {isa = PBXBuildFile; fileRef = A50A9DE5A32457C9872E8EE7 /* g_aces_balloon.c */; };
+		A55968D3139EB1BA7AC23AB0 /* g_aces_artillery.c in Sources */ = {isa = PBXBuildFile; fileRef = A510225552924214E3C79FD8 /* g_aces_artillery.c */; };
+		A5AA1183F1A4C0DE00000001 /* g_aces_antiaircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = A5AA1183F1A4C0DE00000002 /* g_aces_antiaircraft.c */; };
+		A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */ = {isa = PBXBuildFile; fileRef = A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */; };
+		A5BC2A1D87092B191EBC2968 /* MarkersView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5BD3637C0F8F928E6A5035E /* MarkersView.c */; };
+		A5C4F98830C74C5D70AE3A90 /* GaugeView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */; };
+		A5D0D65B43D1A57824C88147 /* WindArrowView.c in Sources */ = {isa = PBXBuildFile; fileRef = A553FB0AF4E73FF208C91A02 /* WindArrowView.c */; };
+		A5D493FF1B22A831F7FC7BAC /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
+		A5DCC579337163F8775BC7A4 /* g_aces_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = A555C6B7C4115BC92EFB61A0 /* g_aces_aircraft.c */; };
+		A5E28DAD2E0A6A7C2FC40D27 /* cg_entity_instance.c in Sources */ = {isa = PBXBuildFile; fileRef = A52BE175F91ABCC409DB8CFA /* cg_entity_instance.c */; };
+		A5E6179E185EE278A42A654E /* g_aces_client.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A1797820601EF338FA4038 /* g_aces_client.c */; };
+		A5E7B5E9698D932601B1F2ED /* cg_aces_windsock.c in Sources */ = {isa = PBXBuildFile; fileRef = A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */; };
+		A5E837DB0D23040A339CCD34 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
+		A5E988F2290043E2C3DA1B1D /* cg_entity_grass.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A9032358A47BA8811764D7 /* cg_entity_grass.c */; };
+		A5F1132CB5E46B381ACD3484 /* cg_aces_scenery.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */; };
+		A5FFA3FD792EA2A6150E3EB1 /* cg_aces_controls.c in Sources */ = {isa = PBXBuildFile; fileRef = A58768132648CFEB76843D85 /* cg_aces_controls.c */; };
 		A6129EABAA31EC923157E0CF /* g_ai_combat.h in Headers */ = {isa = PBXBuildFile; fileRef = 7610ECCDD66E323A33218A5E /* g_ai_combat.h */; };
 		A69263E40A6EBBF8C8D92466 /* TeamScoreView.c in Sources */ = {isa = PBXBuildFile; fileRef = 474D0188C1E8EA1C39DA01B3 /* TeamScoreView.c */; };
 		A790EABCD57D46D9B0A80850 /* material_light.c in Sources */ = {isa = PBXBuildFile; fileRef = 0CCDA7DD47374DC3BA55D24A /* material_light.c */; };
@@ -263,10 +331,321 @@
 		AA5E0000000000000000002E /* cg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000021 /* cg_nav.c */; };
 		AB5844CCEFD30974680FBF24 /* MPlusU-Bold.ttf in CopyFiles */ = {isa = PBXBuildFile; fileRef = B73290DBC38EE6D335FC9BB9 /* MPlusU-Bold.ttf */; };
 		AC814FDD1291470DA9883B6C /* ChatView.c in Sources */ = {isa = PBXBuildFile; fileRef = 2EA8B25732BD4FBCA2BCECC4 /* ChatView.c */; };
+		ACE500000000000000000011 /* game.lst in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000005 /* game.lst */; };
+		ACE500000000000000000013 /* bg_item.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000002 /* bg_item.c */; };
+		ACE500000000000000000014 /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
+		ACE50000000000000000001A /* g_ai_combat.c in Sources */ = {isa = PBXBuildFile; fileRef = C81D850BEE668DE6AAC93A05 /* g_ai_combat.c */; };
+		ACE50000000000000000001B /* g_ai_goal.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F127BDA2AE003D56AC /* g_ai_goal.c */; };
+		ACE50000000000000000001C /* g_ai_grid.c in Sources */ = {isa = PBXBuildFile; fileRef = CE4E05402FDAE2CE00B92C32 /* g_ai_grid.c */; };
+		ACE50000000000000000001D /* g_ai_info.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F427BDA2AE003D56AC /* g_ai_info.c */; };
+		ACE50000000000000000001E /* g_ai_item.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F227BDA2AE003D56AC /* g_ai_item.c */; };
+		ACE50000000000000000001F /* g_ai_profile.c in Sources */ = {isa = PBXBuildFile; fileRef = 24CBFB8B8E393C7A86B6F94A /* g_ai_profile.c */; };
+		ACE500000000000000000020 /* g_ai_main.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F527BDA2AE003D56AC /* g_ai_main.c */; };
+		ACE500000000000000000021 /* g_ai_node.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F827BDA2AE003D56AC /* g_ai_node.c */; };
+		ACE500000000000000000022 /* g_ai_state.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000001 /* g_ai_state.c */; };
+		ACE500000000000000000023 /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		ACE500000000000000000024 /* g_ballistics.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6471C5C58C300CD0B13 /* g_ballistics.c */; };
+		ACE500000000000000000025 /* g_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6491C5C58C300CD0B13 /* g_client.c */; };
+		ACE500000000000000000026 /* g_client_chase.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D64B1C5C58C300CD0B13 /* g_client_chase.c */; };
+		ACE500000000000000000027 /* g_client_stats.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D64D1C5C58C300CD0B13 /* g_client_stats.c */; };
+		ACE500000000000000000028 /* g_client_view.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D64F1C5C58C300CD0B13 /* g_client_view.c */; };
+		ACE500000000000000000029 /* g_cmd.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6511C5C58C300CD0B13 /* g_cmd.c */; };
+		ACE50000000000000000002A /* g_combat.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6531C5C58C300CD0B13 /* g_combat.c */; };
+		ACE50000000000000000002B /* g_effect.c in Sources */ = {isa = PBXBuildFile; fileRef = CEC011002026010200000001 /* g_effect.c */; };
+		ACE50000000000000000002C /* g_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6551C5C58C300CD0B13 /* g_entity.c */; };
+		ACE50000000000000000002D /* g_entity_func.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6571C5C58C300CD0B13 /* g_entity_func.c */; };
+		ACE50000000000000000002E /* g_entity_info.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6591C5C58C300CD0B13 /* g_entity_info.c */; };
+		ACE50000000000000000002F /* g_entity_misc.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D65B1C5C58C300CD0B13 /* g_entity_misc.c */; };
+		ACE500000000000000000030 /* g_entity_target.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D65D1C5C58C300CD0B13 /* g_entity_target.c */; };
+		ACE500000000000000000031 /* g_entity_trigger.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D65F1C5C58C300CD0B13 /* g_entity_trigger.c */; };
+		ACE500000000000000000032 /* g_item.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6611C5C58C300CD0B13 /* g_item.c */; };
+		ACE500000000000000000033 /* g_main.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6641C5C58C300CD0B13 /* g_main.c */; };
+		ACE500000000000000000034 /* g_module.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000003 /* g_module.c */; };
+		ACE500000000000000000035 /* g_physics.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66A1C5C58C300CD0B13 /* g_physics.c */; };
+		ACE500000000000000000036 /* g_rules.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFEEE00000000000000A101 /* g_rules.c */; };
+		ACE500000000000000000037 /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		ACE500000000000000000038 /* g_intermission.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000300 /* g_intermission.c */; };
+		ACE500000000000000000039 /* g_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFF1296277D439B001E1500 /* g_sound.c */; };
+		ACE50000000000000000003A /* g_util.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66D1C5C58C300CD0B13 /* g_util.c */; };
+		ACE50000000000000000003B /* g_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66F1C5C58C300CD0B13 /* g_weapon.c */; };
+		ACE50000000000000000003D /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE50000000000000000003E /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE500000000000000000040 /* g_ai_combat.h in Headers */ = {isa = PBXBuildFile; fileRef = 7610ECCDD66E323A33218A5E /* g_ai_combat.h */; };
+		ACE500000000000000000041 /* g_ai_goal.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E9F327BDA2AE003D56AC /* g_ai_goal.h */; };
+		ACE500000000000000000042 /* g_ai_grid.h in Headers */ = {isa = PBXBuildFile; fileRef = CE4E053F2FDAE2CE00B92C32 /* g_ai_grid.h */; };
+		ACE500000000000000000043 /* g_ai_info.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E9FB27BDA2AE003D56AC /* g_ai_info.h */; };
+		ACE500000000000000000044 /* g_ai_item.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E9FA27BDA2AE003D56AC /* g_ai_item.h */; };
+		ACE500000000000000000045 /* g_ai_profile.h in Headers */ = {isa = PBXBuildFile; fileRef = 608CEB7EF8E5DE6CF12E3854 /* g_ai_profile.h */; };
+		ACE500000000000000000046 /* g_ai_main.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E9F727BDA2AE003D56AC /* g_ai_main.h */; };
+		ACE500000000000000000047 /* g_ai_node.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E9F927BDA2AE003D56AC /* g_ai_node.h */; };
+		ACE500000000000000000048 /* g_ai_state.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000002 /* g_ai_state.h */; };
+		ACE500000000000000000049 /* bg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000012 /* bg_nav.h */; };
+		ACE50000000000000000004A /* g_ai_types.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E9F627BDA2AE003D56AC /* g_ai_types.h */; };
+		ACE50000000000000000004B /* g_ballistics.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6481C5C58C300CD0B13 /* g_ballistics.h */; };
+		ACE50000000000000000004C /* g_client.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D64A1C5C58C300CD0B13 /* g_client.h */; };
+		ACE50000000000000000004D /* g_client_chase.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D64C1C5C58C300CD0B13 /* g_client_chase.h */; };
+		ACE50000000000000000004E /* g_client_stats.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D64E1C5C58C300CD0B13 /* g_client_stats.h */; };
+		ACE50000000000000000004F /* g_client_view.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6501C5C58C300CD0B13 /* g_client_view.h */; };
+		ACE500000000000000000050 /* g_cmd.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6521C5C58C300CD0B13 /* g_cmd.h */; };
+		ACE500000000000000000051 /* g_combat.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6541C5C58C300CD0B13 /* g_combat.h */; };
+		ACE500000000000000000052 /* g_effect.h in Headers */ = {isa = PBXBuildFile; fileRef = CEC011002026010200000003 /* g_effect.h */; };
+		ACE500000000000000000053 /* g_entity.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6561C5C58C300CD0B13 /* g_entity.h */; };
+		ACE500000000000000000054 /* g_entity_func.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6581C5C58C300CD0B13 /* g_entity_func.h */; };
+		ACE500000000000000000055 /* g_entity_info.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D65A1C5C58C300CD0B13 /* g_entity_info.h */; };
+		ACE500000000000000000056 /* g_entity_misc.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D65C1C5C58C300CD0B13 /* g_entity_misc.h */; };
+		ACE500000000000000000057 /* g_entity_target.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D65E1C5C58C300CD0B13 /* g_entity_target.h */; };
+		ACE500000000000000000058 /* g_entity_trigger.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6601C5C58C300CD0B13 /* g_entity_trigger.h */; };
+		ACE500000000000000000059 /* g_item.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6621C5C58C300CD0B13 /* g_item.h */; };
+		ACE50000000000000000005A /* g_local.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6631C5C58C300CD0B13 /* g_local.h */; };
+		ACE50000000000000000005B /* g_main.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6651C5C58C300CD0B13 /* g_main.h */; };
+		ACE50000000000000000005C /* g_physics.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D66B1C5C58C300CD0B13 /* g_physics.h */; };
+		ACE50000000000000000005D /* g_sound.h in Headers */ = {isa = PBXBuildFile; fileRef = CEFF1295277D439B001E1500 /* g_sound.h */; };
+		ACE50000000000000000005E /* g_types.h in Headers */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000004 /* g_types.h */; };
+		ACE50000000000000000005F /* g_util.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D66E1C5C58C300CD0B13 /* g_util.h */; };
+		ACE500000000000000000060 /* g_weapon.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6701C5C58C300CD0B13 /* g_weapon.h */; };
+		ACE500000000000000000069 /* AiCollectionItemView.c in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000001 /* AiCollectionItemView.c */; };
+		ACE50000000000000000006A /* AiCollectionView.c in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000003 /* AiCollectionView.c */; };
+		ACE50000000000000000006B /* BindTextView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE32529B1F760D3F00512523 /* BindTextView.c */; };
+		ACE50000000000000000006C /* ControlsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A283E1F75FEB1005F62A9 /* ControlsViewController.c */; };
+		ACE50000000000000000006D /* CreateServerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58707F1F5CDFE0004CAAB2 /* CreateServerViewController.c */; };
+		ACE50000000000000000006E /* CreditsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEA1A0072F9F00000087B100 /* CreditsViewController.c */; };
+		ACE50000000000000000006F /* CrosshairPreviewView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A28441F7600AC005F62A9 /* CrosshairPreviewView.c */; };
+		ACE500000000000000000070 /* CvarCheckbox.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarCheckbox.c */; };
+		ACE500000000000000000071 /* CvarSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709E1F5CE97C004CAAB2 /* CvarSelect.c */; };
+		ACE500000000000000000072 /* CvarSlider.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A01F5CE97C004CAAB2 /* CvarSlider.c */; };
+		ACE500000000000000000073 /* CvarTextView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A21F5CE97C004CAAB2 /* CvarTextView.c */; };
+		ACE500000000000000000074 /* DialogViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE8819581F882D9F000D5AB7 /* DialogViewController.c */; };
+		ACE500000000000000000075 /* EditorViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA000042F9100000000C004 /* EditorViewController.c */; };
+		ACE500000000000000000076 /* EntityView.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA000072F9100000000C007 /* EntityView.c */; };
+		ACE500000000000000000077 /* EntityViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA0000A2F9100000000C00A /* EntityViewController.c */; };
+		ACE500000000000000000078 /* HomeViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE7D2C11202F690A004BC58E /* HomeViewController.c */; };
+		ACE500000000000000000079 /* DemosCollectionItemView.c in Sources */ = {isa = PBXBuildFile; fileRef = F790A4C9147BE48A3BBCC99D /* DemosCollectionItemView.c */; };
+		ACE50000000000000000007A /* DemosCollectionView.c in Sources */ = {isa = PBXBuildFile; fileRef = 73D76D16B380D05D4DE32AEE /* DemosCollectionView.c */; };
+		ACE50000000000000000007B /* DemoList.c in Sources */ = {isa = PBXBuildFile; fileRef = 3F2DF6B726C775FE05708017 /* DemoList.c */; };
+		ACE50000000000000000007C /* DemosViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = 5B494B9785D852307F27967A /* DemosViewController.c */; };
+		ACE50000000000000000007D /* CounterView.c in Sources */ = {isa = PBXBuildFile; fileRef = A59EB892C12DF10ACA8253DD /* CounterView.c */; };
+		ACE50000000000000000007E /* CrosshairView.c in Sources */ = {isa = PBXBuildFile; fileRef = 1A75866341F13821D2FC91FA /* CrosshairView.c */; };
+		ACE50000000000000000007F /* HudViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = C21FD90BD08D804DE1A792B1 /* HudViewController.c */; };
+		ACE500000000000000000080 /* PickupView.c in Sources */ = {isa = PBXBuildFile; fileRef = E106ACFB28FF47443FB3C9FE /* PickupView.c */; };
+		ACE500000000000000000081 /* PowerupView.c in Sources */ = {isa = PBXBuildFile; fileRef = 755F8C8CBA7F7C48E79A578C /* PowerupView.c */; };
+		ACE500000000000000000082 /* RespawnTimerView.c in Sources */ = {isa = PBXBuildFile; fileRef = 49BAAC74B246E09899D1B849 /* RespawnTimerView.c */; };
+		ACE500000000000000000083 /* ScoreView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5B027972461629119D87F7A6 /* ScoreView.c */; };
+		ACE500000000000000000084 /* ScoreboardView.c in Sources */ = {isa = PBXBuildFile; fileRef = 45969B731C08AA84C8D318F6 /* ScoreboardView.c */; };
+		ACE500000000000000000085 /* IntermissionView.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000401 /* IntermissionView.c */; };
+		ACE500000000000000000086 /* StatView.c in Sources */ = {isa = PBXBuildFile; fileRef = 9CA6BC01A9434CCDBF23E8C0 /* StatView.c */; };
+		ACE500000000000000000087 /* TeamBannerView.c in Sources */ = {isa = PBXBuildFile; fileRef = A73DD77B1D5B8231028B01FA /* TeamBannerView.c */; };
+		ACE500000000000000000088 /* TeamScoreView.c in Sources */ = {isa = PBXBuildFile; fileRef = 474D0188C1E8EA1C39DA01B3 /* TeamScoreView.c */; };
+		ACE500000000000000000089 /* DiagnosticsView.c in Sources */ = {isa = PBXBuildFile; fileRef = 20A922B6551C4CA8A3DCF8D8 /* DiagnosticsView.c */; };
+		ACE50000000000000000008A /* FpsView.c in Sources */ = {isa = PBXBuildFile; fileRef = EA8FE4E62B47061B1ADBD908 /* FpsView.c */; };
+		ACE50000000000000000008B /* NotifyView.c in Sources */ = {isa = PBXBuildFile; fileRef = EB4A4D641AA8495FB08D9F0E /* NotifyView.c */; };
+		ACE50000000000000000008C /* ConsoleText.c in Sources */ = {isa = PBXBuildFile; fileRef = 09A28D5220214F20A1942F76 /* ConsoleText.c */; };
+		ACE50000000000000000008D /* ChatView.c in Sources */ = {isa = PBXBuildFile; fileRef = 2EA8B25732BD4FBCA2BCECC4 /* ChatView.c */; };
+		ACE50000000000000000008E /* VoiceView.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAF01CE0000000000000001 /* VoiceView.c */; };
+		ACE50000000000000000008F /* CameraControlsView.c in Sources */ = {isa = PBXBuildFile; fileRef = C22C8B9ED966181A40EEE5A3 /* CameraControlsView.c */; };
+		ACE500000000000000000090 /* DemoControlsView.c in Sources */ = {isa = PBXBuildFile; fileRef = 7BC864F2F7EB0F4254F1ABAA /* DemoControlsView.c */; };
+		ACE500000000000000000091 /* PingView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5624F1C74F4646918DA71088 /* PingView.c */; };
+		ACE500000000000000000092 /* TimeView.c in Sources */ = {isa = PBXBuildFile; fileRef = C92F4D9E4BF61FF1C7E51B0C /* TimeView.c */; };
+		ACE500000000000000000093 /* ItemTimerView.c in Sources */ = {isa = PBXBuildFile; fileRef = 7460F457CA7284873B6B7FDD /* ItemTimerView.c */; };
+		ACE500000000000000000094 /* WeaponBarView.c in Sources */ = {isa = PBXBuildFile; fileRef = 7773870519E25AD88B29F618 /* WeaponBarView.c */; };
+		ACE500000000000000000095 /* BlendView.c in Sources */ = {isa = PBXBuildFile; fileRef = 4BF47DA7893C8563C1D59CDA /* BlendView.c */; };
+		ACE500000000000000000096 /* CenterPrintView.c in Sources */ = {isa = PBXBuildFile; fileRef = 07C9A88ED1D718092FD62601 /* CenterPrintView.c */; };
+		ACE500000000000000000097 /* ChaseView.c in Sources */ = {isa = PBXBuildFile; fileRef = 1C923406FE86A096F618B0A6 /* ChaseView.c */; };
+		ACE500000000000000000098 /* OverlayText.c in Sources */ = {isa = PBXBuildFile; fileRef = 8238DE2CC5A406DE6DF84E71 /* OverlayText.c */; };
+		ACE500000000000000000099 /* SpectatorView.c in Sources */ = {isa = PBXBuildFile; fileRef = 94D1F06AFA9AE2182216CC46 /* SpectatorView.c */; };
+		ACE50000000000000000009A /* TargetNameView.c in Sources */ = {isa = PBXBuildFile; fileRef = E6ACB2EEAD95B3757AE36A7A /* TargetNameView.c */; };
+		ACE50000000000000000009B /* VoteView.c in Sources */ = {isa = PBXBuildFile; fileRef = D7275B0BE3C194B1854A8FD6 /* VoteView.c */; };
+		ACE50000000000000000009C /* GameCollectionItemView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1152000000000000000001 /* GameCollectionItemView.c */; };
+		ACE50000000000000000009D /* GamesViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1152000000000000000003 /* GamesViewController.c */; };
+		ACE50000000000000000009E /* JoinServerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870811F5CDFE0004CAAB2 /* JoinServerViewController.c */; };
+		ACE50000000000000000009F /* LeaderboardViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEA9B3B16C6E4B3A9F010001 /* LeaderboardViewController.c */; };
+		ACE5000000000000000000A0 /* LoadingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870961F5CE7D2004CAAB2 /* LoadingViewController.c */; };
+		ACE5000000000000000000A1 /* MainView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870AC1F5CE98D004CAAB2 /* MainView.c */; };
+		ACE5000000000000000000A2 /* MainViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870981F5CE7D2004CAAB2 /* MainViewController.c */; };
+		ACE5000000000000000000A3 /* MapListCollectionItemView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870AE1F5CE99C004CAAB2 /* MapListCollectionItemView.c */; };
+		ACE5000000000000000000A4 /* MapListCollectionView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870B01F5CE99C004CAAB2 /* MapListCollectionView.c */; };
+		ACE5000000000000000000A5 /* MapList.c in Sources */ = {isa = PBXBuildFile; fileRef = 90D8067392DE8E9D0A68FFBF /* MapList.c */; };
+		ACE5000000000000000000A6 /* MaterialViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA0000E2F9100000000C00E /* MaterialViewController.c */; };
+		ACE5000000000000000000A7 /* StageView.c in Sources */ = {isa = PBXBuildFile; fileRef = C412F8050FB26E0D40018D29 /* StageView.c */; };
+		ACE5000000000000000000A8 /* StageViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA000122F9100000000C025 /* StageViewController.c */; };
+		ACE5000000000000000000A9 /* MovementCombatViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A284C1F7602F2005F62A9 /* MovementCombatViewController.c */; };
+		ACE5000000000000000000AA /* PlayerModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A282D1F75FC1D005F62A9 /* PlayerModelView.c */; };
+		ACE5000000000000000000AB /* PlayerSetupViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A282F1F75FC1D005F62A9 /* PlayerSetupViewController.c */; };
+		ACE5000000000000000000AC /* PracticeViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = 625ACCE1299A91F667AD182E /* PracticeViewController.c */; };
+		ACE5000000000000000000AD /* PlayViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870831F5CDFE0004CAAB2 /* PlayViewController.c */; };
+		ACE5000000000000000000AE /* CrosshairHudViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A28381F75FE70005F62A9 /* CrosshairHudViewController.c */; };
+		ACE5000000000000000000AF /* CommunicationCaptureViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1111000000000000000001 /* CommunicationCaptureViewController.c */; };
+		ACE5000000000000000000B0 /* SettingsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58708D1F5CDFE0004CAAB2 /* SettingsViewController.c */; };
+		ACE5000000000000000000B1 /* CaptureLevelView.c in Sources */ = {isa = PBXBuildFile; fileRef = CECA90000000000000000001 /* CaptureLevelView.c */; };
+		ACE5000000000000000000B2 /* StatsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEA9B3B36C6E4B3A9F010001 /* StatsViewController.c */; };
+		ACE5000000000000000000B3 /* TeamPlayerView.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFF1376277FB721001E1500 /* TeamPlayerView.c */; };
+		ACE5000000000000000000B4 /* TeamsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAA78182775337300EAC853 /* TeamsViewController.c */; };
+		ACE5000000000000000000B5 /* VoteViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000205 /* VoteViewController.c */; };
+		ACE5000000000000000000B6 /* TeamView.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAA78EB2775388700EAC853 /* TeamView.c */; };
+		ACE5000000000000000000B7 /* ImageQueue.c in Sources */ = {isa = PBXBuildFile; fileRef = B0D6F39C720CF8C8006B8E67 /* ImageQueue.c */; };
+		ACE5000000000000000000B8 /* MapshotThumbnailView.c in Sources */ = {isa = PBXBuildFile; fileRef = 2ED568F0033A530D0DF9F821 /* MapshotThumbnailView.c */; };
+		ACE5000000000000000000B9 /* UpdateViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAD8FB82F93A4990087A850 /* UpdateViewController.c */; };
+		ACE5000000000000000000BA /* bg_item.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000002 /* bg_item.c */; };
+		ACE5000000000000000000BB /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
+		ACE5000000000000000000BC /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
+		ACE5000000000000000000C2 /* cg_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D55E1C5C58C300CD0B13 /* cg_client.c */; };
+		ACE5000000000000000000C3 /* cg_discord.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E6B727AC95D1003D56AC /* cg_discord.c */; };
+		ACE5000000000000000000C4 /* cg_editor.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA000022F9100000000C002 /* cg_editor.c */; };
+		ACE5000000000000000000C5 /* cg_effect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5601C5C58C300CD0B13 /* cg_effect.c */; };
+		ACE5000000000000000000C6 /* cg_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5641C5C58C300CD0B13 /* cg_entity.c */; };
+		ACE5000000000000000000C7 /* cg_entity_effect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5661C5C58C300CD0B13 /* cg_entity_effect.c */; };
+		ACE5000000000000000000C8 /* cg_entity_event.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5681C5C58C300CD0B13 /* cg_entity_event.c */; };
+		ACE5000000000000000000C9 /* cg_entity_misc.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5621C5C58C300CD0B13 /* cg_entity_misc.c */; };
+		ACE5000000000000000000CA /* cg_entity_trail.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D56A1C5C58C300CD0B13 /* cg_entity_trail.c */; };
+		ACE5000000000000000000CB /* cg_flare.c in Sources */ = {isa = PBXBuildFile; fileRef = CE61772225C0D41F0087A5E7 /* cg_flare.c */; };
+		ACE5000000000000000000CC /* cg_hud.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D56C1C5C58C300CD0B13 /* cg_hud.c */; };
+		ACE5000000000000000000CD /* cg_hud_draw.c in Sources */ = {isa = PBXBuildFile; fileRef = CEC0FD002026010500000009 /* cg_hud_draw.c */; };
+		ACE5000000000000000000CE /* cg_input.c in Sources */ = {isa = PBXBuildFile; fileRef = CEB8D6231E00B72100043814 /* cg_input.c */; };
+		ACE5000000000000000000CF /* cg_inventory.c in Sources */ = {isa = PBXBuildFile; fileRef = FCD76A809F00440F99BC0068 /* cg_inventory.c */; };
+		ACE5000000000000000000D0 /* cg_light.c in Sources */ = {isa = PBXBuildFile; fileRef = CE9CFC9123E792FE0009DA65 /* cg_light.c */; };
+		ACE5000000000000000000D1 /* cg_portal.c in Sources */ = {isa = PBXBuildFile; fileRef = E960839170EAFC21DD702B32 /* cg_portal.c */; };
+		ACE5000000000000000000D2 /* cg_practice.c in Sources */ = {isa = PBXBuildFile; fileRef = 139D9A9FC63B45E8E9F07DD4 /* cg_practice.c */; };
+		ACE5000000000000000000D3 /* cg_main.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D56F1C5C58C300CD0B13 /* cg_main.c */; };
+		ACE5000000000000000000D4 /* cg_media.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5711C5C58C300CD0B13 /* cg_media.c */; };
+		ACE5000000000000000000D5 /* cg_muzzle_flash.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5731C5C58C300CD0B13 /* cg_muzzle_flash.c */; };
+		ACE5000000000000000000D6 /* cg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000021 /* cg_nav.c */; };
+		ACE5000000000000000000D7 /* cg_predict.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5771C5C58C300CD0B13 /* cg_predict.c */; };
+		ACE5000000000000000000D8 /* cg_score.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5791C5C58C300CD0B13 /* cg_score.c */; };
+		ACE5000000000000000000D9 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
+		ACE5000000000000000000DA /* cg_intermission.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000405 /* cg_intermission.c */; };
+		ACE5000000000000000000DB /* cg_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CEBDD1B525A0C2710055860E /* cg_sound.c */; };
+		ACE5000000000000000000DC /* cg_sprite.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAC32B7242124BB007E1253 /* cg_sprite.c */; };
+		ACE5000000000000000000DD /* cg_module.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE500000000000000000008 /* cg_module.c */; };
+		ACE5000000000000000000DE /* cg_temp_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D57B1C5C58C300CD0B13 /* cg_temp_entity.c */; };
+		ACE5000000000000000000DF /* cg_ui.c in Sources */ = {isa = PBXBuildFile; fileRef = CE6EE40F1F72919800FBC830 /* cg_ui.c */; };
+		ACE5000000000000000000E0 /* cg_view.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D57E1C5C58C300CD0B13 /* cg_view.c */; };
+		ACE5000000000000000000E1 /* cg_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = CE4DCF05256DCCA100FECAFC /* cg_weapon.c */; };
+		ACE5000000000000000000E3 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE5000000000000000000E4 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE5000000000000000000E5 /* ObjectivelyMVC.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BD2FE6083F005C680C /* ObjectivelyMVC.framework */; };
+		ACE5000000000000000000E6 /* libc++.1.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = CE82F2952D0F9FBE004EE5DF /* libc++.1.tbd */; };
+		ACE5000000000000000000E7 /* libdiscord-rpc.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE27E11527AC26E6003D56AC /* libdiscord-rpc.a */; };
+		ACE5000000000000000000E8 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE5000000000000000000E9 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8191C5C614B00CD0B13 /* AppKit.framework */; };
+		ACE5000000000000000000EB /* cg_client.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D55F1C5C58C300CD0B13 /* cg_client.h */; };
+		ACE5000000000000000000EC /* cg_discord.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E6B827AC95D1003D56AC /* cg_discord.h */; };
+		ACE5000000000000000000ED /* cg_editor.h in Headers */ = {isa = PBXBuildFile; fileRef = CFA000032F9100000000C003 /* cg_editor.h */; };
+		ACE5000000000000000000EE /* cg_effect.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5611C5C58C300CD0B13 /* cg_effect.h */; };
+		ACE5000000000000000000EF /* cg_entity.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5651C5C58C300CD0B13 /* cg_entity.h */; };
+		ACE5000000000000000000F0 /* cg_entity_effect.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5671C5C58C300CD0B13 /* cg_entity_effect.h */; };
+		ACE5000000000000000000F1 /* cg_entity_event.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5691C5C58C300CD0B13 /* cg_entity_event.h */; };
+		ACE5000000000000000000F2 /* cg_entity_misc.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5631C5C58C300CD0B13 /* cg_entity_misc.h */; };
+		ACE5000000000000000000F3 /* cg_entity_trail.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D56B1C5C58C300CD0B13 /* cg_entity_trail.h */; };
+		ACE5000000000000000000F4 /* cg_flare.h in Headers */ = {isa = PBXBuildFile; fileRef = CE61772125C0D41F0087A5E7 /* cg_flare.h */; };
+		ACE5000000000000000000F5 /* cg_hud.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D56D1C5C58C300CD0B13 /* cg_hud.h */; };
+		ACE5000000000000000000F6 /* cg_inventory.h in Headers */ = {isa = PBXBuildFile; fileRef = 066246FB7ACD4B74AC6A10C8 /* cg_inventory.h */; };
+		ACE5000000000000000000F7 /* cg_light.h in Headers */ = {isa = PBXBuildFile; fileRef = CE9CFC9023E792FE0009DA65 /* cg_light.h */; };
+		ACE5000000000000000000F8 /* cg_portal.h in Headers */ = {isa = PBXBuildFile; fileRef = F1709306B7EECB871EDD5BE3 /* cg_portal.h */; };
+		ACE5000000000000000000F9 /* cg_practice.h in Headers */ = {isa = PBXBuildFile; fileRef = D7AB3D4FA20D7444F3B31A23 /* cg_practice.h */; };
+		ACE5000000000000000000FA /* cg_local.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D56E1C5C58C300CD0B13 /* cg_local.h */; };
+		ACE5000000000000000000FB /* cg_main.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5701C5C58C300CD0B13 /* cg_main.h */; };
+		ACE5000000000000000000FC /* cg_media.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5721C5C58C300CD0B13 /* cg_media.h */; };
+		ACE5000000000000000000FD /* cg_module.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5721C5C58C300CD0C21 /* cg_module.h */; };
+		ACE5000000000000000000FE /* cg_muzzle_flash.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5741C5C58C300CD0B13 /* cg_muzzle_flash.h */; };
+		ACE5000000000000000000FF /* cg_nav.h in Headers */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000022 /* cg_nav.h */; };
+		ACE500000000000000000100 /* cg_predict.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5781C5C58C300CD0B13 /* cg_predict.h */; };
+		ACE500000000000000000101 /* cg_score.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D57A1C5C58C300CD0B13 /* cg_score.h */; };
+		ACE500000000000000000102 /* cg_sound.h in Headers */ = {isa = PBXBuildFile; fileRef = CEBDD1B425A0C2710055860E /* cg_sound.h */; };
+		ACE500000000000000000103 /* cg_sprite.h in Headers */ = {isa = PBXBuildFile; fileRef = CEAC32B6242124BB007E1253 /* cg_sprite.h */; };
+		ACE500000000000000000104 /* cg_temp_entity.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D57C1C5C58C300CD0B13 /* cg_temp_entity.h */; };
+		ACE500000000000000000105 /* cg_types.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D57D1C5C58C300CD0B13 /* cg_types.h */; };
+		ACE500000000000000000106 /* cg_ui.h in Headers */ = {isa = PBXBuildFile; fileRef = CE6EE4101F72919800FBC830 /* cg_ui.h */; };
+		ACE500000000000000000107 /* cg_view.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D57F1C5C58C300CD0B13 /* cg_view.h */; };
+		ACE500000000000000000108 /* cg_weapon.h in Headers */ = {isa = PBXBuildFile; fileRef = CE4DCF04256DCCA100FECAFC /* cg_weapon.h */; };
+		ACE5D1000000000000000005 /* shadow_directional_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000002 /* shadow_directional_fs.metal */; };
+		ACE5D1000000000000000006 /* shadow_directional_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000004 /* shadow_directional_vs.metal */; };
+		ACE5D1000000000000000009 /* shadow_directional_fs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000007 /* shadow_directional_fs_alpha_test.metal */; };
+		ACE5D100000000000000000A /* shadow_directional_vs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000008 /* shadow_directional_vs_alpha_test.metal */; };
+		ACE5D1000000000000000012 /* shadow_fs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000010 /* shadow_fs_alpha_test.metal */; };
+		ACE5D1000000000000000013 /* shadow_vs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000011 /* shadow_vs_alpha_test.metal */; };
+		ACE5D1000000000000000041 /* sprite_fs_darken.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000040 /* sprite_fs_darken.metal */; };
+		ACE5D2183DC5E5796758E124 /* r_instance.h in Headers */ = {isa = PBXBuildFile; fileRef = ACE5D2CB0D970543AE23DEBF /* r_instance.h */; };
+		ACE5D24B8C213983DFFC436F /* shadow_directional_vs_alpha_test_instanced.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D2765E29BFCC5F5F0162 /* shadow_directional_vs_alpha_test_instanced.metal */; };
+		ACE5D2546D552A12AF6B30E3 /* mesh_fs_alpha_test_instanced.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D20473A90F9E0DFDEBFA /* mesh_fs_alpha_test_instanced.metal */; };
+		ACE5D28E0E68B455F54FFD52 /* shadow_vs_instanced.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D277F234049D56E693BC /* shadow_vs_instanced.metal */; };
+		ACE5D2AE2F30173A51D5E0A9 /* shadow_vs_alpha_test_instanced.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D24B7888C04F4F66B40C /* shadow_vs_alpha_test_instanced.metal */; };
+		ACE5D2C8B853FE33131AC4BD /* shadow_directional_vs_instanced.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D2B3118761D7C73DCD0F /* shadow_directional_vs_instanced.metal */; };
+		ACE5D2C8C98DE07062CEA54A /* mesh_vs_instanced.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D2E3C83E9200BFC06448 /* mesh_vs_instanced.metal */; };
+		ACE5D2DCC4B672D45D94AD6B /* mesh_fs_instanced.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D204FB88025E8DE12693 /* mesh_fs_instanced.metal */; };
+		ACE5D2FE441516B49883960D /* r_instance.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D24001EED7434A0C8E79 /* r_instance.c */; };
+		ACE5D300327EA5CD885450FC /* libcollision.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE381C5E421900A21A51 /* libcollision.a */; };
+		ACE5D308FECB38F7E1F9D5B5 /* ObjectivelyGPU.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643932FF5A65900863996 /* ObjectivelyGPU.framework */; };
+		ACE5D31B4FB881A24CA1CC2E /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE5D3440A2AFB6C5642FBCA /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE5D35B11CD1645AB00A231 /* check_r_instance.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D35A65543286829D9C9F /* check_r_instance.c */; };
+		ACE5D37350191FB3F81BB3C4 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE5D37D19FC332843B4CB8F /* SDL3_image.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601C42FE711B7005C680C /* SDL3_image.xcframework */; };
+		ACE5D38A1648F6A1AC0B3228 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE5D3D29990CBC678C964B3 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE5D3E5693F9D6FF1CAF677 /* libclient-renderer.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CED438AD1D9D34450052BAFA /* libclient-renderer.a */; };
+		ACE5D3F97D369D562836A649 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE5D5000000000000000003 /* cl_joystick.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D5000000000000000001 /* cl_joystick.c */; };
+		ACE5D5000000000000000004 /* cl_joystick.h in Headers */ = {isa = PBXBuildFile; fileRef = ACE5D5000000000000000002 /* cl_joystick.h */; };
+		ACE5D7000000000000000001 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		ACE5D7000000000000000002 /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
+		ACE5D7000000000000000003 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		ACE5D7000000000000000004 /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
+		ACE5D7000000000000000005 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		ACE5D7000000000000000006 /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
+		ACE5D7000000000000000007 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		ACE5D7000000000000000008 /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
+		ACE5D7000000000000000009 /* JoystickAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000001 /* JoystickAxisView.c */; };
+		ACE5D700000000000000000A /* JoystickViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000003 /* JoystickViewController.c */; };
+		ACE5D700000000000000000B /* JoystickViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000005 /* JoystickViewController.css */; };
+		ACE5D700000000000000000C /* JoystickViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D6000000000000000006 /* JoystickViewController.json */; };
+		ACE5D8000000000000000002 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
+		ACE5D8000000000000000003 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
+		ACE5D8000000000000000102 /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
+		ACE5D8000000000000000103 /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
+		ACE5D9000000000000000003 /* cg_parts.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D9000000000000000001 /* cg_parts.c */; };
+		ACE5E0000000000000000003 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000001 /* hud.json */; };
+		ACE5E0000000000000000014 /* RespawnViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000010 /* RespawnViewController.c */; };
+		ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000012 /* RespawnViewController.json */; };
+		ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000013 /* RespawnViewController.css */; };
+		ACE5E0000000000000000021 /* AircraftModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000019 /* AircraftModelView.c */; };
+		ACE5E0000000000000000032 /* scoreboard.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000030 /* scoreboard.json */; };
+		ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000040 /* FlightControlsViewController.c */; };
+		ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000042 /* FlightControlsViewController.css */; };
+		ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000044 /* FlightTab.json */; };
+		ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000045 /* ViewTab.json */; };
+		ACE5E0000000000000000071 /* hud.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000070 /* hud.css */; };
+		ACE5E0000000000000000073 /* scoreboard.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000072 /* scoreboard.css */; };
+		ACE5E0000000000000000075 /* chart.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000074 /* chart.css */; };
+		ACE5F0000000000000000003 /* cl_headtrack.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F0000000000000000001 /* cl_headtrack.c */; };
+		ACE5F0000000000000000004 /* cl_headtrack.h in Headers */ = {isa = PBXBuildFile; fileRef = ACE5F0000000000000000002 /* cl_headtrack.h */; };
+		ACE5F1000000000000000002 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		ACE5F1000000000000000003 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		ACE5F3000000000000000002 /* cg_aces_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F3000000000000000001 /* cg_aces_weather.c */; };
+		ACE5F4000000000000000002 /* sprite_fs_blend.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5F4000000000000000001 /* sprite_fs_blend.metal */; };
+		ACE5F4000000000000000004 /* sprite_fs_blend_depth.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5F4000000000000000003 /* sprite_fs_blend_depth.metal */; };
 		AD9B2D464FD840D5A031FC6A /* PingView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5624F1C74F4646918DA71088 /* PingView.c */; };
 		AE4EA13B59877C5736940695 /* OverlayText.c in Sources */ = {isa = PBXBuildFile; fileRef = 8238DE2CC5A406DE6DF84E71 /* OverlayText.c */; };
 		AF637037D323F5359A9E5F26 /* ChaseView.c in Sources */ = {isa = PBXBuildFile; fileRef = 1C923406FE86A096F618B0A6 /* ChaseView.c */; };
 		AF8056E19DEC77694B63EDD7 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		B0A7E1000000000000000001 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		B0A7E1000000000000000002 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		B0A7E1000000000000000003 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		B0A7E1000000000000000004 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		B0A7E1000000000000000005 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		B0A7E1000000000000000006 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		B0A7E1000000000000000007 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		B0A7E1000000000000000008 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		B0A7E2000000000000000002 /* bg_clouds.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E2000000000000000001 /* bg_clouds.c */; };
+		B0A7E2000000000000000003 /* bg_clouds.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E2000000000000000001 /* bg_clouds.c */; };
+		B0A7E4000000000000000002 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
+		B0A7E4000000000000000003 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
+		B0A7E4000000000000000004 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
+		B0A7E4000000000000000005 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
+		B0A7E4000000000000000006 /* g_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E4000000000000000001 /* g_weather.c */; };
+		B0A7E6000000000000000002 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
+		B0A7E6000000000000000003 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
+		B0A7E6000000000000000004 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
+		B0A7E6000000000000000005 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
+		B0A7E6000000000000000006 /* cg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E6000000000000000001 /* cg_weather.c */; };
 		B0F1E4D1823545B993F57B81 /* ChatView.c in Sources */ = {isa = PBXBuildFile; fileRef = 2EA8B25732BD4FBCA2BCECC4 /* ChatView.c */; };
 		B221DFE8D70C9012A418D37B /* cg_portal.h in Headers */ = {isa = PBXBuildFile; fileRef = F1709306B7EECB871EDD5BE3 /* cg_portal.h */; };
 		B2B62AE1E7C09567B299F1AA /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
@@ -594,6 +973,7 @@
 		CE1643A52FF69B6100863996 /* shadow_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643A12FF6962600863996 /* shadow_vs.metal */; };
 		CE1643A62FF69B6700863996 /* shadow_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16439F2FF6962600863996 /* shadow_fs.metal */; };
 		CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643A82FF6B48600863996 /* sky_fs.metal */; };
+		A5F59C33047D4C3CFFB6D37D /* sky_blend_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = A56A3E9E60006C4FEA75BA2F /* sky_blend_fs.metal */; };
 		CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AA2FF6B48600863996 /* sky_vs.metal */; };
 		CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AE2FF6BBF200863996 /* sprite_fs.metal */; };
 		CE1643B32FF6BC1800863996 /* sprite_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643B02FF6BBF200863996 /* sprite_vs.metal */; };
@@ -1648,6 +2028,34 @@
 			remoteGlobalIDString = CE80FE0E1C5E421900A21A51;
 			remoteInfo = collision;
 		};
+		ACE50000000000000000010B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE50000000000000000000B;
+			remoteInfo = "game-aces";
+		};
+		ACE50000000000000000010D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE500000000000000000063;
+			remoteInfo = "cgame-aces";
+		};
+		ACE5D3081E3C6143858B7E55 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE5D342AEFBAE01D2DFD981;
+			remoteInfo = check_r_instance;
+		};
+		ACE5D3431387EB7262E1CFC7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CED438201D9D34450052BAFA;
+			remoteInfo = "client-renderer";
+		};
 		CE052A9021483352003446C9 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
@@ -2034,6 +2442,54 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ACE500000000000000000010 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE500000000000000000011 /* game.lst in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5E0000000000000000005 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/hud/aces;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5E0000000000000000075 /* chart.css in CopyFiles */,
+				ACE5E0000000000000000071 /* hud.css in CopyFiles */,
+				ACE5E0000000000000000003 /* hud.json in CopyFiles */,
+				ACE5E0000000000000000073 /* scoreboard.css in CopyFiles */,
+				ACE5E0000000000000000032 /* scoreboard.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5E0000000000000000018 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/respawn;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */,
+				ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5E0000000000000000061 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/controls;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */,
+				ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */,
+				ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */,
+				A50886B407400E8C63EC0966 /* CommunicationTab.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C9077C04022B772095186ABC /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -2101,17 +2557,34 @@
 				CE16437D2FF5A23300863996 /* draw_3d_vs.metal in CopyFiles */,
 				CE1643A32FF69B3C00863996 /* mesh_fs.metal in CopyFiles */,
 				CE49FD4830083B0000B90D43 /* mesh_fs_alpha_test.metal in CopyFiles */,
+				ACE5D24B8C213983DFFC436F /* shadow_directional_vs_alpha_test_instanced.metal in CopyFiles */,
+				ACE5D2C8B853FE33131AC4BD /* shadow_directional_vs_instanced.metal in CopyFiles */,
+				ACE5D2AE2F30173A51D5E0A9 /* shadow_vs_alpha_test_instanced.metal in CopyFiles */,
+				ACE5D28E0E68B455F54FFD52 /* shadow_vs_instanced.metal in CopyFiles */,
+				ACE5D2546D552A12AF6B30E3 /* mesh_fs_alpha_test_instanced.metal in CopyFiles */,
+				ACE5D2DCC4B672D45D94AD6B /* mesh_fs_instanced.metal in CopyFiles */,
+				ACE5D2C8C98DE07062CEA54A /* mesh_vs_instanced.metal in CopyFiles */,
 				CE1643A42FF69B3F00863996 /* mesh_vs.metal in CopyFiles */,
 				CE49FD4930083B0D00B90D43 /* occlude_vs.metal in CopyFiles */,
 				CE1643842FF5A23300863996 /* post_fs.metal in CopyFiles */,
 				CE1643872FF5A23300863996 /* post_vs.metal in CopyFiles */,
 				CE1643F12FFB3A7800863996 /* shadow_clear_fs.metal in CopyFiles */,
 				CE1643F22FFB3A8600863996 /* shadow_clear_vs.metal in CopyFiles */,
+				ACE5D1000000000000000005 /* shadow_directional_fs.metal in CopyFiles */,
+				ACE5D1000000000000000009 /* shadow_directional_fs_alpha_test.metal in CopyFiles */,
+				ACE5D1000000000000000006 /* shadow_directional_vs.metal in CopyFiles */,
+				ACE5D100000000000000000A /* shadow_directional_vs_alpha_test.metal in CopyFiles */,
 				CE1643A62FF69B6700863996 /* shadow_fs.metal in CopyFiles */,
+				ACE5D1000000000000000012 /* shadow_fs_alpha_test.metal in CopyFiles */,
 				CE1643A52FF69B6100863996 /* shadow_vs.metal in CopyFiles */,
+				ACE5D1000000000000000013 /* shadow_vs_alpha_test.metal in CopyFiles */,
 				CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */,
+				A5F59C33047D4C3CFFB6D37D /* sky_blend_fs.metal in CopyFiles */,
 				CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */,
 				CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */,
+				ACE5D1000000000000000041 /* sprite_fs_darken.metal in CopyFiles */,
+				ACE5F4000000000000000004 /* sprite_fs_blend_depth.metal in CopyFiles */,
+				ACE5F4000000000000000002 /* sprite_fs_blend.metal in CopyFiles */,
 				CE1643B32FF6BC1800863996 /* sprite_vs.metal in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2147,6 +2620,9 @@
 				CE7D2C282030B0F8004BC58E /* CrosshairHudViewController.json in CopyFiles */,
 				CE1111000000000000000009 /* CommunicationCaptureViewController.css in CopyFiles */,
 				CE111100000000000000000A /* CommunicationCaptureViewController.json in CopyFiles */,
+				ACE5D700000000000000000B /* JoystickViewController.css in CopyFiles */,
+				ACE5D700000000000000000C /* JoystickViewController.json in CopyFiles */,
+				A5910BAE44A7BC0371E29883 /* HeadTrackingViewController.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2426,6 +2902,7 @@
 		798D1D350CCC161F92103924 /* drawelements.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = drawelements.c; sourceTree = "<group>"; };
 		7BAA84C3F169633FB1587357 /* DemoControlsView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DemoControlsView.h; sourceTree = "<group>"; };
 		7BC864F2F7EB0F4254F1ABAA /* DemoControlsView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = DemoControlsView.c; sourceTree = "<group>"; };
+		7CA4AFDFB126DE79B22EACEE /* dither.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = dither.glsl; sourceTree = "<group>"; };
 		7CE0633BA281A5303C6F4A6C /* ChatView.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ChatView.json; sourceTree = "<group>"; };
 		7F6A5E1D6B8246A7B4EAD906 /* ConsoleView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ConsoleView.c; sourceTree = "<group>"; };
 		8238DE2CC5A406DE6DF84E71 /* OverlayText.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = OverlayText.c; sourceTree = "<group>"; };
@@ -2451,7 +2928,72 @@
 		A1C0FFEE0000000000000004 /* AiCollectionView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AiCollectionView.h; sourceTree = "<group>"; };
 		A2AC5066CAE474DC8C332F7E /* StageView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StageView.h; sourceTree = "<group>"; };
 		A499587CCAB9D1B603E5A857 /* StageView.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = StageView.json; sourceTree = "<group>"; };
+		A50070D29C9B2D32566E9663 /* InstrumentPanelView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = InstrumentPanelView.c; sourceTree = "<group>"; };
+		A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = HeadTrackingAxisView.c; sourceTree = "<group>"; };
+		A5042B43AB2207D72EDC90EE /* cg_aces_aircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_aircraft.c; sourceTree = "<group>"; };
+		A5A0AB1E0C0FFEE000000001 /* cg_aces_ambience.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_ambience.c; sourceTree = "<group>"; };
+		A5A0AB1E0C0FFEE000000002 /* cg_aces_ambience.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_ambience.h; sourceTree = "<group>"; };
+		A50A9DE5A32457C9872E8EE7 /* g_aces_balloon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_balloon.c; sourceTree = "<group>"; };
+		A510225552924214E3C79FD8 /* g_aces_artillery.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_artillery.c; sourceTree = "<group>"; };
+		A5AA1183F1A4C0DE00000002 /* g_aces_antiaircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_antiaircraft.c; sourceTree = "<group>"; };
+		A50D70D0C7E8C7DB60419245 /* InstrumentView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = InstrumentView.c; sourceTree = "<group>"; };
+		A511172C942FDE1CFAF49506 /* cg_aces_bullet.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_bullet.c; sourceTree = "<group>"; };
+		A5112C28F10B62D304EDF842 /* ChartView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ChartView.h; sourceTree = "<group>"; };
+		A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_balloon.c; sourceTree = "<group>"; };
+		A5F0E6FB844030D05B00B5AC /* cg_aces_artillery.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_artillery.c; sourceTree = "<group>"; };
+		A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_wreck.c; sourceTree = "<group>"; };
+		A515C7A27CBC9154300C3BE7 /* AcesScoreboardView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesScoreboardView.c; sourceTree = "<group>"; };
+		A51735B04BF17545852BC22D /* InstrumentView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = InstrumentView.h; sourceTree = "<group>"; };
+		A519148C23CD105F103982C2 /* WindView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = WindView.c; sourceTree = "<group>"; };
+		A52096EC5A6C582485572EE4 /* cg_aces.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces.h; sourceTree = "<group>"; };
+		A524724F0A0F075156FEB45D /* g_aces_damage.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_damage.c; sourceTree = "<group>"; };
+		A52782638A4168B997A3FF58 /* HeadTrackingViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = HeadTrackingViewController.json; sourceTree = "<group>"; };
+		A52BE175F91ABCC409DB8CFA /* cg_entity_instance.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_entity_instance.c; sourceTree = "<group>"; };
+		A52F03AF7058F62F4C1DB4A7 /* cg_entity_vegetation.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_entity_vegetation.c; sourceTree = "<group>"; };
+		A53304D08D8B7A5C277A8E18 /* cg_aces_windsock.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_windsock.h; sourceTree = "<group>"; };
+		A53C2F321BAC7D1984454399 /* g_aces_level.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_level.c; sourceTree = "<group>"; };
+		A5466A2F57CF2FC11B835ADD /* ConsumableView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ConsumableView.h; sourceTree = "<group>"; };
+		A548B3A379D22C1746FDA079 /* TeamStripeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TeamStripeView.h; sourceTree = "<group>"; };
+		A54B41052EF4E1E2DEBDF01A /* HeadTrackingAxisView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HeadTrackingAxisView.h; sourceTree = "<group>"; };
+		A54D256517C143DF6C973440 /* MarkersView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MarkersView.h; sourceTree = "<group>"; };
+		A553A4F5ED7DA59007210B14 /* cg_aces_debris.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_debris.c; sourceTree = "<group>"; };
+		A553FB0AF4E73FF208C91A02 /* WindArrowView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = WindArrowView.c; sourceTree = "<group>"; };
+		A555C6B7C4115BC92EFB61A0 /* g_aces_aircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_aircraft.c; sourceTree = "<group>"; };
+		A563F3742A738006C1AC5A9A /* g_aces_aerodrome.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_aerodrome.c; sourceTree = "<group>"; };
+		A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_weapon.c; sourceTree = "<group>"; };
+		A56CBCF6BF330E13722F2628 /* g_aces_ai.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_ai.c; sourceTree = "<group>"; };
+		A56F830D5B8618A222F5604B /* HeadTrackingViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HeadTrackingViewController.h; sourceTree = "<group>"; };
+		A572EC13652D4454EBE69D26 /* AcesTargetNameView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesTargetNameView.h; sourceTree = "<group>"; };
+		A5749F97580B9C322755974B /* cg_aces_entity.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_entity.c; sourceTree = "<group>"; };
+		A57678CC21F86437B6CA67A8 /* g_aces.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_aces.h; sourceTree = "<group>"; };
+		A583F781CABAFB5A82C09B74 /* cg_aces_view.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_view.c; sourceTree = "<group>"; };
+		A58768132648CFEB76843D85 /* cg_aces_controls.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_controls.c; sourceTree = "<group>"; };
+		A58EA15B7BDEBA11C85153D2 /* cg_aces_team.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_team.c; sourceTree = "<group>"; };
+		A593FC9A9DDD25E9669D0FE9 /* ChartView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ChartView.c; sourceTree = "<group>"; };
+		A5941748B2B35CCB8FFF8C2C /* WindArrowView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WindArrowView.h; sourceTree = "<group>"; };
+		A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = HeadTrackingViewController.c; sourceTree = "<group>"; };
+		A59A0FC2CF8BE4A3AEA7C6C0 /* cg_entity_instance.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_entity_instance.h; sourceTree = "<group>"; };
+		A59B9123A450FAE1A5B43EA3 /* AcesScoreboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesScoreboardView.h; sourceTree = "<group>"; };
 		A59EB892C12DF10ACA8253DD /* CounterView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CounterView.c; sourceTree = "<group>"; };
+		A5A1797820601EF338FA4038 /* g_aces_client.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_client.c; sourceTree = "<group>"; };
+		A5A9032358A47BA8811764D7 /* cg_entity_grass.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_entity_grass.c; sourceTree = "<group>"; };
+		A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_scenery.c; sourceTree = "<group>"; };
+		A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_windsock.c; sourceTree = "<group>"; };
+		A5BD3637C0F8F928E6A5035E /* MarkersView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MarkersView.c; sourceTree = "<group>"; };
+		A5C2B1ABB286458839381610 /* CommunicationTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = CommunicationTab.json; sourceTree = "<group>"; };
+		A5CA012A2676B0E51E6E019D /* ConsumableView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ConsumableView.c; sourceTree = "<group>"; };
+		A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = GaugeView.c; sourceTree = "<group>"; };
+		A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_engine.c; sourceTree = "<group>"; };
+		A5D52EF20DD2F36C884D3C8C /* TeamStripeView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = TeamStripeView.c; sourceTree = "<group>"; };
+		A5E0083EB0E66FFF9562CD14 /* InstrumentPanelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = InstrumentPanelView.h; sourceTree = "<group>"; };
+		A5E1B8A5AB3C757F29ED3217 /* g_aces_flight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_aces_flight.h; sourceTree = "<group>"; };
+		A5E496A45230C3265E4D8E1F /* g_aces_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_flight.c; sourceTree = "<group>"; };
+		A5E85E982077195CD72E80D0 /* AcesTeamScoreView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesTeamScoreView.c; sourceTree = "<group>"; };
+		A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_engine.c; sourceTree = "<group>"; };
+		A5F101B4C2029568708433E3 /* GaugeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GaugeView.h; sourceTree = "<group>"; };
+		A5F62469E4395EE8911E7D6F /* AcesTargetNameView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesTargetNameView.c; sourceTree = "<group>"; };
+		A5FE43C36FF76D90D1EE6395 /* AcesTeamScoreView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesTeamScoreView.h; sourceTree = "<group>"; };
+		A5FEB16C4E17908713448CCA /* WindView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WindView.h; sourceTree = "<group>"; };
 		A73DD77B1D5B8231028B01FA /* TeamBannerView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = TeamBannerView.c; sourceTree = "<group>"; };
 		A8EE5A964B0C7980A2D249D0 /* DemosCollectionView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DemosCollectionView.h; sourceTree = "<group>"; };
 		A980A8F791ED9C0A50C6C948 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
@@ -2463,8 +3005,83 @@
 		AA5E00000000000000000022 /* cg_nav.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_nav.h; sourceTree = "<group>"; };
 		ABD78D80980A456A917E4BEA /* ChatView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ChatView.h; sourceTree = "<group>"; };
 		AC727F6BFFF40568A39B2DF0 /* ChaseView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ChaseView.h; sourceTree = "<group>"; };
+		ACE500000000000000000001 /* bg_item.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_item.h; sourceTree = "<group>"; };
+		ACE500000000000000000002 /* bg_item.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_item.c; sourceTree = "<group>"; };
+		ACE500000000000000000003 /* g_module.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_module.c; sourceTree = "<group>"; };
+		ACE500000000000000000004 /* g_types.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_types.h; sourceTree = "<group>"; };
+		ACE500000000000000000005 /* game.lst */ = {isa = PBXFileReference; lastKnownFileType = text; path = game.lst; sourceTree = "<group>"; };
+		ACE500000000000000000006 /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
+		ACE500000000000000000008 /* cg_module.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_module.c; sourceTree = "<group>"; };
+		ACE500000000000000000009 /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
+		ACE50000000000000000000F /* game-aces.so */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = "game-aces.so"; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE500000000000000000067 /* cgame-aces.so */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = "cgame-aces.so"; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE5D1000000000000000001 /* shadow_directional_fs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = shadow_directional_fs.glsl; sourceTree = "<group>"; };
+		ACE5D1000000000000000002 /* shadow_directional_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_fs.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000003 /* shadow_directional_vs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = shadow_directional_vs.glsl; sourceTree = "<group>"; };
+		ACE5D1000000000000000004 /* shadow_directional_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_vs.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000007 /* shadow_directional_fs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_fs_alpha_test.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000008 /* shadow_directional_vs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_vs_alpha_test.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000010 /* shadow_fs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_fs_alpha_test.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000011 /* shadow_vs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_vs_alpha_test.metal; sourceTree = "<group>"; };
+		ACE5D1000000000000000040 /* sprite_fs_darken.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_fs_darken.metal; sourceTree = "<group>"; };
+		ACE5D2000000000000000001 /* bg_pmove.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_pmove.c; sourceTree = "<group>"; };
+		ACE5D20473A90F9E0DFDEBFA /* mesh_fs_alpha_test_instanced.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = mesh_fs_alpha_test_instanced.metal; sourceTree = "<group>"; };
+		ACE5D204FB88025E8DE12693 /* mesh_fs_instanced.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = mesh_fs_instanced.metal; sourceTree = "<group>"; };
+		ACE5D24001EED7434A0C8E79 /* r_instance.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = r_instance.c; sourceTree = "<group>"; };
+		ACE5D24B7888C04F4F66B40C /* shadow_vs_alpha_test_instanced.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_vs_alpha_test_instanced.metal; sourceTree = "<group>"; };
+		ACE5D25756A686BADEA01F55 /* instance.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = instance.glsl; sourceTree = "<group>"; };
+		ACE5D2765E29BFCC5F5F0162 /* shadow_directional_vs_alpha_test_instanced.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_vs_alpha_test_instanced.metal; sourceTree = "<group>"; };
+		ACE5D277F234049D56E693BC /* shadow_vs_instanced.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_vs_instanced.metal; sourceTree = "<group>"; };
+		ACE5D2B3118761D7C73DCD0F /* shadow_directional_vs_instanced.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_vs_instanced.metal; sourceTree = "<group>"; };
+		ACE5D2CB0D970543AE23DEBF /* r_instance.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = r_instance.h; sourceTree = "<group>"; };
+		ACE5D2E3C83E9200BFC06448 /* mesh_vs_instanced.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = mesh_vs_instanced.metal; sourceTree = "<group>"; };
+		ACE5D35A65543286829D9C9F /* check_r_instance.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_r_instance.c; sourceTree = "<group>"; };
+		ACE5D3F5BF48AA40CAD7891E /* check_r_instance */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_r_instance; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE5D4000000000000000001 /* bg_flight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_flight.h; sourceTree = "<group>"; };
+		ACE5D4000000000000000101 /* bg_aircraft.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_aircraft.h; sourceTree = "<group>"; };
+		ACE5D5000000000000000001 /* cl_joystick.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_joystick.c; sourceTree = "<group>"; };
+		ACE5D5000000000000000002 /* cl_joystick.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_joystick.h; sourceTree = "<group>"; };
+		ACE5D6000000000000000001 /* JoystickAxisView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = JoystickAxisView.c; sourceTree = "<group>"; };
+		ACE5D6000000000000000002 /* JoystickAxisView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JoystickAxisView.h; sourceTree = "<group>"; };
+		ACE5D6000000000000000003 /* JoystickViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = JoystickViewController.c; sourceTree = "<group>"; };
+		ACE5D6000000000000000004 /* JoystickViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = JoystickViewController.h; sourceTree = "<group>"; };
+		ACE5D6000000000000000005 /* JoystickViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = JoystickViewController.css; sourceTree = "<group>"; };
+		ACE5D6000000000000000006 /* JoystickViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = JoystickViewController.json; sourceTree = "<group>"; };
+		ACE5D8000000000000000001 /* bg_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_flight.c; sourceTree = "<group>"; };
+		ACE5D8000000000000000101 /* bg_aircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_aircraft.c; sourceTree = "<group>"; };
+		ACE5D9000000000000000001 /* cg_parts.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_parts.c; sourceTree = "<group>"; };
+		ACE5D9000000000000000002 /* cg_parts.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_parts.h; sourceTree = "<group>"; };
+		ACE5E0000000000000000001 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000010 /* RespawnViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = RespawnViewController.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000011 /* RespawnViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RespawnViewController.h; sourceTree = "<group>"; };
+		ACE5E0000000000000000012 /* RespawnViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = RespawnViewController.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000013 /* RespawnViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = RespawnViewController.css; sourceTree = "<group>"; };
+		ACE5E0000000000000000019 /* AircraftModelView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AircraftModelView.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000020 /* AircraftModelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AircraftModelView.h; sourceTree = "<group>"; };
+		ACE5E0000000000000000030 /* scoreboard.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = scoreboard.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000040 /* FlightControlsViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = FlightControlsViewController.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000041 /* FlightControlsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FlightControlsViewController.h; sourceTree = "<group>"; };
+		ACE5E0000000000000000042 /* FlightControlsViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = FlightControlsViewController.css; sourceTree = "<group>"; };
+		ACE5E0000000000000000044 /* FlightTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = FlightTab.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000045 /* ViewTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ViewTab.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000070 /* hud.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = hud.css; sourceTree = "<group>"; };
+		ACE5E0000000000000000072 /* scoreboard.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = scoreboard.css; sourceTree = "<group>"; };
+		ACE5E0000000000000000074 /* chart.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = chart.css; sourceTree = "<group>"; };
+		ACE5F0000000000000000001 /* cl_headtrack.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_headtrack.c; sourceTree = "<group>"; };
+		ACE5F0000000000000000002 /* cl_headtrack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_headtrack.h; sourceTree = "<group>"; };
+		ACE5F1000000000000000001 /* bg_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_weather.c; sourceTree = "<group>"; };
+		ACE5F2000000000000000001 /* bg_weather.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_weather.h; sourceTree = "<group>"; };
+		ACE5F3000000000000000001 /* cg_aces_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_weather.c; sourceTree = "<group>"; };
+		ACE5F4000000000000000001 /* sprite_fs_blend.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_fs_blend.metal; sourceTree = "<group>"; };
+		ACE5F4000000000000000003 /* sprite_fs_blend_depth.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_fs_blend_depth.metal; sourceTree = "<group>"; };
 		AF339E8DC908A7FE1C759AEA /* VoteView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VoteView.h; sourceTree = "<group>"; };
 		B00A6FD23FF3A3B4F77B3694 /* StatView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = StatView.h; sourceTree = "<group>"; };
+		B0A7E2000000000000000001 /* bg_clouds.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_clouds.c; sourceTree = "<group>"; };
+		B0A7E3000000000000000001 /* bg_clouds.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_clouds.h; sourceTree = "<group>"; };
+		B0A7E4000000000000000001 /* g_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_weather.c; sourceTree = "<group>"; };
+		B0A7E5000000000000000001 /* g_weather.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_weather.h; sourceTree = "<group>"; };
+		B0A7E6000000000000000001 /* cg_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_weather.c; sourceTree = "<group>"; };
+		B0A7E7000000000000000001 /* cg_weather.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_weather.h; sourceTree = "<group>"; };
 		B0D6F39C720CF8C8006B8E67 /* ImageQueue.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ImageQueue.c; sourceTree = "<group>"; };
 		B2BB7E5AE1E2CA9AF9C61681 /* BarlowCondensed-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "BarlowCondensed-OFL.txt"; sourceTree = "<group>"; };
 		B2E16C0958E1D740E74F5216 /* MapshotThumbnailView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MapshotThumbnailView.h; sourceTree = "<group>"; };
@@ -2828,6 +3445,7 @@
 		CE16439F2FF6962600863996 /* shadow_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_fs.metal; sourceTree = "<group>"; };
 		CE1643A12FF6962600863996 /* shadow_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_vs.metal; sourceTree = "<group>"; };
 		CE1643A82FF6B48600863996 /* sky_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_fs.metal; sourceTree = "<group>"; };
+		A56A3E9E60006C4FEA75BA2F /* sky_blend_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_blend_fs.metal; sourceTree = "<group>"; };
 		CE1643AA2FF6B48600863996 /* sky_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_vs.metal; sourceTree = "<group>"; };
 		CE1643AE2FF6BBF200863996 /* sprite_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_fs.metal; sourceTree = "<group>"; };
 		CE1643B02FF6BBF200863996 /* sprite_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_vs.metal; sourceTree = "<group>"; };
@@ -3039,6 +3657,7 @@
 		CE67EF8C1E350D54009C2819 /* Makefile.am */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
 		CE69DC9D202D3EE600E5C8B1 /* miniz.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = miniz.h; sourceTree = "<group>"; };
 		CE69DC9E202D3EE700E5C8B1 /* miniz.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = miniz.c; sourceTree = "<group>"; };
+		CE6A55F020260101000000A1 /* cg_grass.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_grass.h; sourceTree = "<group>"; };
 		CE6C2D0F1E24902900F55B0A /* cm_bsp.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = cm_bsp.c; sourceTree = "<group>"; };
 		CE6C2D101E24902900F55B0A /* cm_bsp.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = cm_bsp.h; sourceTree = "<group>"; };
 		CE6EE40F1F72919800FBC830 /* cg_ui.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = cg_ui.c; sourceTree = "<group>"; };
@@ -3080,6 +3699,7 @@
 		CE89C2C02FE56453000B6244 /* qstring.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = qstring.h; sourceTree = "<group>"; };
 		CE8FD2F923D70A11002FD074 /* sky_vs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = sky_vs.glsl; sourceTree = "<group>"; };
 		CE8FD2FA23D70A1E002FD074 /* sky_fs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = sky_fs.glsl; sourceTree = "<group>"; };
+		A580FEC181D60EE800A6D25E /* sky_blend_fs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = sky_blend_fs.glsl; sourceTree = "<group>"; };
 		CE91924C2055731E007AC8FF /* tjunction.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = tjunction.c; sourceTree = "<group>"; };
 		CE92B3A91D2FF72200E9153A /* quemap-icon.rc */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "quemap-icon.rc"; sourceTree = "<group>"; };
 		CE92B3AA1D2FF77800E9153A /* quemap.ico */ = {isa = PBXFileReference; lastKnownFileType = image.ico; path = quemap.ico; sourceTree = "<group>"; };
@@ -3373,6 +3993,45 @@
 				93E3C4D327C8457BAE598423 /* libshared.a in Frameworks */,
 				7D15C1A91F54482CB47DCB24 /* libcommon.a in Frameworks */,
 				8384218FD11548C58EB5CC4C /* libcollision.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE50000000000000000003C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE50000000000000000003D /* Objectively.framework in Frameworks */,
+				ACE50000000000000000003E /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5000000000000000000E2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE5000000000000000000E3 /* SDL3.framework in Frameworks */,
+				ACE5000000000000000000E4 /* Objectively.framework in Frameworks */,
+				ACE5000000000000000000E5 /* ObjectivelyMVC.framework in Frameworks */,
+				ACE5000000000000000000E6 /* libc++.1.tbd in Frameworks */,
+				ACE5000000000000000000E7 /* libdiscord-rpc.a in Frameworks */,
+				ACE5000000000000000000E8 /* libshared.a in Frameworks */,
+				ACE5000000000000000000E9 /* AppKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5D34F6F5CC3FCCF73F75A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE5D3440A2AFB6C5642FBCA /* libminizip.a in Frameworks */,
+				ACE5D37D19FC332843B4CB8F /* SDL3_image.xcframework in Frameworks */,
+				ACE5D3D29990CBC678C964B3 /* SDL3.framework in Frameworks */,
+				ACE5D3F97D369D562836A649 /* Objectively.framework in Frameworks */,
+				ACE5D308FECB38F7E1F9D5B5 /* ObjectivelyGPU.framework in Frameworks */,
+				ACE5D38A1648F6A1AC0B3228 /* libshared.a in Frameworks */,
+				ACE5D31B4FB881A24CA1CC2E /* libcommon.a in Frameworks */,
+				ACE5D300327EA5CD885450FC /* libcollision.a in Frameworks */,
+				ACE5D3E5693F9D6FF1CAF677 /* libclient-renderer.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3989,6 +4648,150 @@
 			path = hud;
 			sourceTree = "<group>";
 		};
+		ACE500000000000000000007 /* aces */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5D4000000000000000101 /* bg_aircraft.h */,
+				ACE5D4000000000000000001 /* bg_flight.h */,
+				B0A7E3000000000000000001 /* bg_clouds.h */,
+				ACE500000000000000000001 /* bg_item.h */,
+				ACE500000000000000000002 /* bg_item.c */,
+				ACE5D8000000000000000101 /* bg_aircraft.c */,
+				ACE5D8000000000000000001 /* bg_flight.c */,
+				B0A7E2000000000000000001 /* bg_clouds.c */,
+				ACE5D2000000000000000001 /* bg_pmove.c */,
+				ACE500000000000000000003 /* g_module.c */,
+				A5E1B8A5AB3C757F29ED3217 /* g_aces_flight.h */,
+				A5E496A45230C3265E4D8E1F /* g_aces_flight.c */,
+				A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */,
+				A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */,
+				A53C2F321BAC7D1984454399 /* g_aces_level.c */,
+				A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */,
+				A524724F0A0F075156FEB45D /* g_aces_damage.c */,
+				A5A1797820601EF338FA4038 /* g_aces_client.c */,
+				A50A9DE5A32457C9872E8EE7 /* g_aces_balloon.c */,
+				A510225552924214E3C79FD8 /* g_aces_artillery.c */,
+				A5AA1183F1A4C0DE00000002 /* g_aces_antiaircraft.c */,
+				A555C6B7C4115BC92EFB61A0 /* g_aces_aircraft.c */,
+				A56CBCF6BF330E13722F2628 /* g_aces_ai.c */,
+				A563F3742A738006C1AC5A9A /* g_aces_aerodrome.c */,
+				A57678CC21F86437B6CA67A8 /* g_aces.h */,
+				ACE500000000000000000004 /* g_types.h */,
+				ACE500000000000000000005 /* game.lst */,
+				ACE500000000000000000006 /* Makefile.am */,
+			);
+			path = aces;
+			sourceTree = "<group>";
+		};
+		ACE50000000000000000000A /* aces */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E000000000000000000A /* ui */,
+				A52096EC5A6C582485572EE4 /* cg_aces.h */,
+				A5042B43AB2207D72EDC90EE /* cg_aces_aircraft.c */,
+				A5A0AB1E0C0FFEE000000001 /* cg_aces_ambience.c */,
+				A5A0AB1E0C0FFEE000000002 /* cg_aces_ambience.h */,
+				A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */,
+				A5F0E6FB844030D05B00B5AC /* cg_aces_artillery.c */,
+				A511172C942FDE1CFAF49506 /* cg_aces_bullet.c */,
+				A58768132648CFEB76843D85 /* cg_aces_controls.c */,
+				A553A4F5ED7DA59007210B14 /* cg_aces_debris.c */,
+				A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */,
+				A5749F97580B9C322755974B /* cg_aces_entity.c */,
+				A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */,
+				A58EA15B7BDEBA11C85153D2 /* cg_aces_team.c */,
+				A583F781CABAFB5A82C09B74 /* cg_aces_view.c */,
+				ACE5F3000000000000000001 /* cg_aces_weather.c */,
+				A53304D08D8B7A5C277A8E18 /* cg_aces_windsock.h */,
+				A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */,
+				ACE500000000000000000008 /* cg_module.c */,
+				ACE5D9000000000000000002 /* cg_parts.h */,
+				ACE5D9000000000000000001 /* cg_parts.c */,
+				ACE500000000000000000009 /* Makefile.am */,
+			);
+			path = aces;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000007 /* aces */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000074 /* chart.css */,
+				ACE5E0000000000000000070 /* hud.css */,
+				ACE5E0000000000000000001 /* hud.json */,
+				ACE5E0000000000000000072 /* scoreboard.css */,
+				ACE5E0000000000000000030 /* scoreboard.json */,
+			);
+			path = aces;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000009 /* hud */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000007 /* aces */,
+				A515C7A27CBC9154300C3BE7 /* AcesScoreboardView.c */,
+				A59B9123A450FAE1A5B43EA3 /* AcesScoreboardView.h */,
+				A5F62469E4395EE8911E7D6F /* AcesTargetNameView.c */,
+				A572EC13652D4454EBE69D26 /* AcesTargetNameView.h */,
+				A5E85E982077195CD72E80D0 /* AcesTeamScoreView.c */,
+				A5FE43C36FF76D90D1EE6395 /* AcesTeamScoreView.h */,
+				A593FC9A9DDD25E9669D0FE9 /* ChartView.c */,
+				A5112C28F10B62D304EDF842 /* ChartView.h */,
+				A5CA012A2676B0E51E6E019D /* ConsumableView.c */,
+				A5466A2F57CF2FC11B835ADD /* ConsumableView.h */,
+				A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */,
+				A5F101B4C2029568708433E3 /* GaugeView.h */,
+				A50070D29C9B2D32566E9663 /* InstrumentPanelView.c */,
+				A5E0083EB0E66FFF9562CD14 /* InstrumentPanelView.h */,
+				A50D70D0C7E8C7DB60419245 /* InstrumentView.c */,
+				A51735B04BF17545852BC22D /* InstrumentView.h */,
+				A5BD3637C0F8F928E6A5035E /* MarkersView.c */,
+				A54D256517C143DF6C973440 /* MarkersView.h */,
+				A5D52EF20DD2F36C884D3C8C /* TeamStripeView.c */,
+				A548B3A379D22C1746FDA079 /* TeamStripeView.h */,
+				A553FB0AF4E73FF208C91A02 /* WindArrowView.c */,
+				A5941748B2B35CCB8FFF8C2C /* WindArrowView.h */,
+				A519148C23CD105F103982C2 /* WindView.c */,
+				A5FEB16C4E17908713448CCA /* WindView.h */,
+			);
+			path = hud;
+			sourceTree = "<group>";
+		};
+		ACE5E000000000000000000A /* ui */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000060 /* controls */,
+				ACE5E0000000000000000009 /* hud */,
+				ACE5E0000000000000000017 /* respawn */,
+			);
+			path = ui;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000017 /* respawn */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5E0000000000000000019 /* AircraftModelView.c */,
+				ACE5E0000000000000000020 /* AircraftModelView.h */,
+				ACE5E0000000000000000013 /* RespawnViewController.css */,
+				ACE5E0000000000000000010 /* RespawnViewController.c */,
+				ACE5E0000000000000000011 /* RespawnViewController.h */,
+				ACE5E0000000000000000012 /* RespawnViewController.json */,
+			);
+			path = respawn;
+			sourceTree = "<group>";
+		};
+		ACE5E0000000000000000060 /* controls */ = {
+			isa = PBXGroup;
+			children = (
+				A5C2B1ABB286458839381610 /* CommunicationTab.json */,
+				ACE5E0000000000000000041 /* FlightControlsViewController.h */,
+				ACE5E0000000000000000040 /* FlightControlsViewController.c */,
+				ACE5E0000000000000000042 /* FlightControlsViewController.css */,
+				ACE5E0000000000000000044 /* FlightTab.json */,
+				ACE5E0000000000000000045 /* ViewTab.json */,
+			);
+			path = controls;
+			sourceTree = "<group>";
+		};
 		C023233C4867F860B4702F9D /* ui */ = {
 			isa = PBXGroup;
 			children = (
@@ -4197,6 +5000,7 @@
 		CE12D55B1C5C58C300CD0B13 /* cgame */ = {
 			isa = PBXGroup;
 			children = (
+				ACE50000000000000000000A /* aces */,
 				CEC011002026010100000001 /* common */,
 				CEC0FF00202601030000005F /* ctf */,
 				CE12D55D1C5C58C300CD0B13 /* default */,
@@ -4240,6 +5044,10 @@
 				CE12D58E1C5C58C300CD0B13 /* cl_entity.c */,
 				CE12D5931C5C58C300CD0B13 /* cl_input.h */,
 				CE12D5921C5C58C300CD0B13 /* cl_input.c */,
+				ACE5F0000000000000000002 /* cl_headtrack.h */,
+				ACE5F0000000000000000001 /* cl_headtrack.c */,
+				ACE5D5000000000000000002 /* cl_joystick.h */,
+				ACE5D5000000000000000001 /* cl_joystick.c */,
 				CE12D5951C5C58C300CD0B13 /* cl_keys.h */,
 				CE12D5941C5C58C300CD0B13 /* cl_keys.c */,
 				CE12D5961C5C58C300CD0B13 /* cl_local.h */,
@@ -4294,7 +5102,9 @@
 				CE12D5C31C5C58C300CD0B13 /* r_entity.h */,
 				CE12D5C21C5C58C300CD0B13 /* r_entity.c */,
 				CE12D5C91C5C58C300CD0B13 /* r_image.h */,
+				ACE5D2CB0D970543AE23DEBF /* r_instance.h */,
 				CE12D5C81C5C58C300CD0B13 /* r_image.c */,
+				ACE5D24001EED7434A0C8E79 /* r_instance.c */,
 				CE12D5CB1C5C58C300CD0B13 /* r_light.h */,
 				CE12D5CA1C5C58C300CD0B13 /* r_light.c */,
 				CE12D5D01C5C58C300CD0B13 /* r_local.h */,
@@ -4344,6 +5154,7 @@
 				CEFD07F62B671DE600642169 /* bsp_vs.glsl */,
 				CE1643512FF5A1E400863996 /* bsp_vs.metal */,
 				CE3CFD3525A29932003D6148 /* common.glsl */,
+				7CA4AFDFB126DE79B22EACEE /* dither.glsl */,
 				CE5ABAD42F32D84000D05D09 /* decal_fs.glsl */,
 				CE1643C62FF7EE8B00863996 /* decal_fs.metal */,
 				CE5ABAD52F32D84000D05D09 /* decal_vs.glsl */,
@@ -4362,7 +5173,15 @@
 				CEFD07FA2B671DE700642169 /* mesh_fs.glsl */,
 				CE16439B2FF6962600863996 /* mesh_fs.metal */,
 				CE49FD4330083A4500B90D43 /* mesh_fs_alpha_test.metal */,
+				ACE5D2765E29BFCC5F5F0162 /* shadow_directional_vs_alpha_test_instanced.metal */,
+				ACE5D2B3118761D7C73DCD0F /* shadow_directional_vs_instanced.metal */,
+				ACE5D24B7888C04F4F66B40C /* shadow_vs_alpha_test_instanced.metal */,
+				ACE5D277F234049D56E693BC /* shadow_vs_instanced.metal */,
+				ACE5D20473A90F9E0DFDEBFA /* mesh_fs_alpha_test_instanced.metal */,
+				ACE5D204FB88025E8DE12693 /* mesh_fs_instanced.metal */,
+				ACE5D2E3C83E9200BFC06448 /* mesh_vs_instanced.metal */,
 				CEFD07F92B671DE700642169 /* mesh_vs.glsl */,
+				ACE5D25756A686BADEA01F55 /* instance.glsl */,
 				CE16439D2FF6962600863996 /* mesh_vs.metal */,
 				CE49FD4430083A4500B90D43 /* occlude_vs.glsl */,
 				CE49FD4530083A4500B90D43 /* occlude_vs.metal */,
@@ -4376,17 +5195,30 @@
 				CE1643EC2FFB3A0300863996 /* shadow_clear_fs.metal */,
 				CE1643EE2FFB3A0300863996 /* shadow_clear_vs.glsl */,
 				CE1643EF2FFB3A0300863996 /* shadow_clear_vs.metal */,
+				ACE5D1000000000000000001 /* shadow_directional_fs.glsl */,
+				ACE5D1000000000000000002 /* shadow_directional_fs.metal */,
+				ACE5D1000000000000000007 /* shadow_directional_fs_alpha_test.metal */,
+				ACE5D1000000000000000003 /* shadow_directional_vs.glsl */,
+				ACE5D1000000000000000004 /* shadow_directional_vs.metal */,
+				ACE5D1000000000000000008 /* shadow_directional_vs_alpha_test.metal */,
 				CEF7B4A52ED94FED00B551CA /* shadow_fs.glsl */,
 				CE16439F2FF6962600863996 /* shadow_fs.metal */,
+				ACE5D1000000000000000010 /* shadow_fs_alpha_test.metal */,
 				CEF7B4A62ED94FED00B551CA /* shadow_vs.glsl */,
 				CE1643A12FF6962600863996 /* shadow_vs.metal */,
+				ACE5D1000000000000000011 /* shadow_vs_alpha_test.metal */,
 				CE8FD2FA23D70A1E002FD074 /* sky_fs.glsl */,
+				A580FEC181D60EE800A6D25E /* sky_blend_fs.glsl */,
 				CE1643A82FF6B48600863996 /* sky_fs.metal */,
+				A56A3E9E60006C4FEA75BA2F /* sky_blend_fs.metal */,
 				CE8FD2F923D70A11002FD074 /* sky_vs.glsl */,
 				CE1643AA2FF6B48600863996 /* sky_vs.metal */,
 				CE49FD4630083A4500B90D43 /* soften.glsl */,
 				CEAC32C0242125ED007E1253 /* sprite_fs.glsl */,
 				CE1643AE2FF6BBF200863996 /* sprite_fs.metal */,
+				ACE5D1000000000000000040 /* sprite_fs_darken.metal */,
+				ACE5F4000000000000000003 /* sprite_fs_blend_depth.metal */,
+				ACE5F4000000000000000001 /* sprite_fs_blend.metal */,
 				CEAC32BF242125ED007E1253 /* sprite_vs.glsl */,
 				CE1643B02FF6BBF200863996 /* sprite_vs.metal */,
 				CE45F4C625728264004DEFED /* uniforms.glsl */,
@@ -4449,6 +5281,7 @@
 		CE12D63F1C5C58C300CD0B13 /* game */ = {
 			isa = PBXGroup;
 			children = (
+				ACE500000000000000000007 /* aces */,
 				CEC011002026010100000002 /* common */,
 				CEC0FF002026010300000001 /* ctf */,
 				CE12D6401C5C58C300CD0B13 /* default */,
@@ -4564,6 +5397,7 @@
 				02233F4B105F40BD8A258E69 /* check_material.c */,
 				CE12D6D31C5C58C300CD0B13 /* check_mem.c */,
 				CE12D6D51C5C58C300CD0B13 /* check_r_media.c */,
+				ACE5D35A65543286829D9C9F /* check_r_instance.c */,
 				CE948B0F223564E900D961FA /* check_shared.c */,
 				CE9CFC9C23EB3BF50009DA65 /* check_vector.c */,
 				CEE3A0EF21EE2A5E0070FD3E /* check_winding.c */,
@@ -4676,6 +5510,7 @@
 			children = (
 				CEC0FF0020260103000001D4 /* cgame.so */,
 				CE05B3F030224900C0DE0930 /* cgame.so */,
+				ACE500000000000000000067 /* cgame-aces.so */,
 				CE12D7EB1C5C5DF900CD0B13 /* cgame-default.so */,
 				D2A5C1000000000000000061 /* cgame-race.so */,
 				CE354EFE22075132008AE0C2 /* check_atlas */,
@@ -4693,9 +5528,11 @@
 				39EBD366CBE94F4CACE5CD03 /* check_material */,
 				CE052A6E214831FE003446C9 /* check_mem */,
 				CE51FB8A214819B000ABE14F /* check_r_media */,
+				ACE5D3F5BF48AA40CAD7891E /* check_r_instance */,
 				CE948B222235652600D961FA /* check_shared */,
 				CE9CFCAF23EB3D020009DA65 /* check_vector */,
 				CEA509052EA5D20A00F27205 /* check_winding */,
+				ACE50000000000000000000F /* game-aces.so */,
 				CEC0FF0020260103000000EA /* game-ctf.so */,
 				CE12D7CD1C5C5D5C00CD0B13 /* game-default.so */,
 				CE05B2D53022486E0012862B /* game-lithium.so */,
@@ -4762,6 +5599,17 @@
 				CE7D2C272030B0D6004BC58E /* CrosshairHudViewController.json */,
 				CE1A28451F7600AC005F62A9 /* CrosshairPreviewView.h */,
 				CE1A28441F7600AC005F62A9 /* CrosshairPreviewView.c */,
+				A54B41052EF4E1E2DEBDF01A /* HeadTrackingAxisView.h */,
+				A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */,
+				A56F830D5B8618A222F5604B /* HeadTrackingViewController.h */,
+				A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */,
+				A52782638A4168B997A3FF58 /* HeadTrackingViewController.json */,
+				ACE5D6000000000000000002 /* JoystickAxisView.h */,
+				ACE5D6000000000000000001 /* JoystickAxisView.c */,
+				ACE5D6000000000000000004 /* JoystickViewController.h */,
+				ACE5D6000000000000000003 /* JoystickViewController.c */,
+				ACE5D6000000000000000005 /* JoystickViewController.css */,
+				ACE5D6000000000000000006 /* JoystickViewController.json */,
 				CE1A284D1F7602F2005F62A9 /* MovementCombatViewController.h */,
 				CE1A284C1F7602F2005F62A9 /* MovementCombatViewController.c */,
 				CE4E07BA20267EAB000B276C /* MovementCombatViewController.css */,
@@ -5025,12 +5873,12 @@
 		CE5870861F5CDFE0004CAAB2 /* settings */ = {
 			isa = PBXGroup;
 			children = (
-				CE58708E1F5CDFE0004CAAB2 /* SettingsViewController.h */,
-				CECA90000000000000000001 /* CaptureLevelView.c */,
 				CECA90000000000000000002 /* CaptureLevelView.h */,
+				CECA90000000000000000001 /* CaptureLevelView.c */,
+				EC1BDE3495A956825F0F39E1 /* GraphicsSettings.json */,
+				CE58708E1F5CDFE0004CAAB2 /* SettingsViewController.h */,
 				CE58708D1F5CDFE0004CAAB2 /* SettingsViewController.c */,
 				CE7D2C2F20310763004BC58E /* SettingsViewController.json */,
-				EC1BDE3495A956825F0F39E1 /* GraphicsSettings.json */,
 				F5BFD9B9C30A304CE5838F1C /* SoundSettings.json */,
 			);
 			path = settings;
@@ -5174,12 +6022,17 @@
 				CE12D5661C5C58C300CD0B13 /* cg_entity_effect.c */,
 				CE12D5691C5C58C300CD0B13 /* cg_entity_event.h */,
 				CE12D5681C5C58C300CD0B13 /* cg_entity_event.c */,
+				A5A9032358A47BA8811764D7 /* cg_entity_grass.c */,
+				A59A0FC2CF8BE4A3AEA7C6C0 /* cg_entity_instance.h */,
+				A52BE175F91ABCC409DB8CFA /* cg_entity_instance.c */,
 				CE12D5631C5C58C300CD0B13 /* cg_entity_misc.h */,
 				CE12D5621C5C58C300CD0B13 /* cg_entity_misc.c */,
 				CE12D56B1C5C58C300CD0B13 /* cg_entity_trail.h */,
 				CE12D56A1C5C58C300CD0B13 /* cg_entity_trail.c */,
+				A52F03AF7058F62F4C1DB4A7 /* cg_entity_vegetation.c */,
 				CE61772125C0D41F0087A5E7 /* cg_flare.h */,
 				CE61772225C0D41F0087A5E7 /* cg_flare.c */,
+				CE6A55F020260101000000A1 /* cg_grass.h */,
 				CE12D56D1C5C58C300CD0B13 /* cg_hud.h */,
 				CE12D56C1C5C58C300CD0B13 /* cg_hud.c */,
 				CEC0FD00202601050000000B /* cg_hud_draw.h */,
@@ -5199,12 +6052,12 @@
 				CE12D5711C5C58C300CD0B13 /* cg_media.c */,
 				CE12D5721C5C58C300CD0C21 /* cg_module.h */,
 				CE12D5741C5C58C300CD0B13 /* cg_muzzle_flash.h */,
-				AA5E00000000000000000022 /* cg_nav.h */,
 				CE12D5731C5C58C300CD0B13 /* cg_muzzle_flash.c */,
+				AA5E00000000000000000022 /* cg_nav.h */,
 				AA5E00000000000000000021 /* cg_nav.c */,
 				F1709306B7EECB871EDD5BE3 /* cg_portal.h */,
-				D7AB3D4FA20D7444F3B31A23 /* cg_practice.h */,
 				E960839170EAFC21DD702B32 /* cg_portal.c */,
+				D7AB3D4FA20D7444F3B31A23 /* cg_practice.h */,
 				139D9A9FC63B45E8E9F07DD4 /* cg_practice.c */,
 				CE12D5781C5C58C300CD0B13 /* cg_predict.h */,
 				CE12D5771C5C58C300CD0B13 /* cg_predict.c */,
@@ -5227,6 +6080,8 @@
 				D1A5B0000000000000000201 /* cg_vote.c */,
 				CE4DCF04256DCCA100FECAFC /* cg_weapon.h */,
 				CE4DCF05256DCCA100FECAFC /* cg_weapon.c */,
+				B0A7E7000000000000000001 /* cg_weather.h */,
+				B0A7E6000000000000000001 /* cg_weather.c */,
 			);
 			path = common;
 			sourceTree = "<group>";
@@ -5238,7 +6093,9 @@
 				CEC011002026010200000009 /* bg_hook.h */,
 				D1A5B0000000000000000304 /* bg_intermission.h */,
 				AA5E00000000000000000012 /* bg_nav.h */,
+				ACE5F2000000000000000001 /* bg_weather.h */,
 				AA5E00000000000000000011 /* bg_nav.c */,
+				ACE5F1000000000000000001 /* bg_weather.c */,
 				CE12D6421C5C58C300CD0B13 /* bg_pmove.h */,
 				CE12D6411C5C58C300CD0B13 /* bg_pmove.c */,
 				D1A5B0000000000000000001 /* bg_pmove_local.h */,
@@ -5322,7 +6179,9 @@
 				CE12D66E1C5C58C300CD0B13 /* g_util.h */,
 				CE12D66D1C5C58C300CD0B13 /* g_util.c */,
 				D1A5B0000000000000000108 /* g_vote.h */,
+				B0A7E5000000000000000001 /* g_weather.h */,
 				D1A5B0000000000000000101 /* g_vote.c */,
+				B0A7E4000000000000000001 /* g_weather.c */,
 				CE12D6701C5C58C300CD0B13 /* g_weapon.h */,
 				CE12D66F1C5C58C300CD0B13 /* g_weapon.c */,
 			);
@@ -5461,6 +6320,83 @@
 /* End PBXGroup section */
 
 /* Begin PBXHeadersBuildPhase section */
+		ACE50000000000000000003F /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE500000000000000000040 /* g_ai_combat.h in Headers */,
+				ACE500000000000000000041 /* g_ai_goal.h in Headers */,
+				ACE500000000000000000042 /* g_ai_grid.h in Headers */,
+				ACE500000000000000000043 /* g_ai_info.h in Headers */,
+				ACE500000000000000000044 /* g_ai_item.h in Headers */,
+				ACE500000000000000000045 /* g_ai_profile.h in Headers */,
+				ACE500000000000000000046 /* g_ai_main.h in Headers */,
+				ACE500000000000000000047 /* g_ai_node.h in Headers */,
+				ACE500000000000000000048 /* g_ai_state.h in Headers */,
+				ACE500000000000000000049 /* bg_nav.h in Headers */,
+				ACE50000000000000000004A /* g_ai_types.h in Headers */,
+				ACE50000000000000000004B /* g_ballistics.h in Headers */,
+				ACE50000000000000000004C /* g_client.h in Headers */,
+				ACE50000000000000000004D /* g_client_chase.h in Headers */,
+				ACE50000000000000000004E /* g_client_stats.h in Headers */,
+				ACE50000000000000000004F /* g_client_view.h in Headers */,
+				ACE500000000000000000050 /* g_cmd.h in Headers */,
+				ACE500000000000000000051 /* g_combat.h in Headers */,
+				ACE500000000000000000052 /* g_effect.h in Headers */,
+				ACE500000000000000000053 /* g_entity.h in Headers */,
+				ACE500000000000000000054 /* g_entity_func.h in Headers */,
+				ACE500000000000000000055 /* g_entity_info.h in Headers */,
+				ACE500000000000000000056 /* g_entity_misc.h in Headers */,
+				ACE500000000000000000057 /* g_entity_target.h in Headers */,
+				ACE500000000000000000058 /* g_entity_trigger.h in Headers */,
+				ACE500000000000000000059 /* g_item.h in Headers */,
+				ACE50000000000000000005A /* g_local.h in Headers */,
+				ACE50000000000000000005B /* g_main.h in Headers */,
+				ACE50000000000000000005C /* g_physics.h in Headers */,
+				ACE50000000000000000005D /* g_sound.h in Headers */,
+				ACE50000000000000000005E /* g_types.h in Headers */,
+				ACE50000000000000000005F /* g_util.h in Headers */,
+				ACE500000000000000000060 /* g_weapon.h in Headers */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5000000000000000000EA /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE5000000000000000000EB /* cg_client.h in Headers */,
+				ACE5000000000000000000EC /* cg_discord.h in Headers */,
+				ACE5000000000000000000ED /* cg_editor.h in Headers */,
+				ACE5000000000000000000EE /* cg_effect.h in Headers */,
+				ACE5000000000000000000EF /* cg_entity.h in Headers */,
+				ACE5000000000000000000F0 /* cg_entity_effect.h in Headers */,
+				ACE5000000000000000000F1 /* cg_entity_event.h in Headers */,
+				ACE5000000000000000000F2 /* cg_entity_misc.h in Headers */,
+				ACE5000000000000000000F3 /* cg_entity_trail.h in Headers */,
+				ACE5000000000000000000F4 /* cg_flare.h in Headers */,
+				ACE5000000000000000000F5 /* cg_hud.h in Headers */,
+				ACE5000000000000000000F6 /* cg_inventory.h in Headers */,
+				ACE5000000000000000000F7 /* cg_light.h in Headers */,
+				ACE5000000000000000000F8 /* cg_portal.h in Headers */,
+				ACE5000000000000000000F9 /* cg_practice.h in Headers */,
+				ACE5000000000000000000FA /* cg_local.h in Headers */,
+				ACE5000000000000000000FB /* cg_main.h in Headers */,
+				ACE5000000000000000000FC /* cg_media.h in Headers */,
+				ACE5000000000000000000FD /* cg_module.h in Headers */,
+				ACE5000000000000000000FE /* cg_muzzle_flash.h in Headers */,
+				ACE5000000000000000000FF /* cg_nav.h in Headers */,
+				ACE500000000000000000100 /* cg_predict.h in Headers */,
+				ACE500000000000000000101 /* cg_score.h in Headers */,
+				ACE500000000000000000102 /* cg_sound.h in Headers */,
+				ACE500000000000000000103 /* cg_sprite.h in Headers */,
+				ACE500000000000000000104 /* cg_temp_entity.h in Headers */,
+				ACE500000000000000000105 /* cg_types.h in Headers */,
+				ACE500000000000000000106 /* cg_ui.h in Headers */,
+				ACE500000000000000000107 /* cg_view.h in Headers */,
+				ACE500000000000000000108 /* cg_weapon.h in Headers */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CE05B2AC3022486E0012862B /* Headers */ = {
 			isa = PBXHeadersBuildPhase;
 			buildActionMask = 2147483647;
@@ -5748,6 +6684,8 @@
 				CE80FF841C5E49E700A21A51 /* cl_demo.h in Headers */,
 				CE80FF851C5E49E700A21A51 /* cl_entity.h in Headers */,
 				CE80FF871C5E49E700A21A51 /* cl_input.h in Headers */,
+				ACE5D5000000000000000004 /* cl_joystick.h in Headers */,
+				ACE5F0000000000000000004 /* cl_headtrack.h in Headers */,
 				CE80FF881C5E49E700A21A51 /* cl_keys.h in Headers */,
 				CE80FF891C5E49E700A21A51 /* cl_local.h in Headers */,
 				CE80FF8A1C5E49E700A21A51 /* cl_main.h in Headers */,
@@ -5907,6 +6845,7 @@
 				CED5BB152406A95800784D93 /* r_draw_3d.h in Headers */,
 				CED438881D9D34450052BAFA /* r_entity.h in Headers */,
 				CED4388B1D9D34450052BAFA /* r_image.h in Headers */,
+				ACE5D2183DC5E5796758E124 /* r_instance.h in Headers */,
 				CED4388C1D9D34450052BAFA /* r_light.h in Headers */,
 				CED4388F1D9D34450052BAFA /* r_local.h in Headers */,
 				CED438901D9D34450052BAFA /* r_main.h in Headers */,
@@ -6053,6 +6992,63 @@
 			name = check_material;
 			productName = "test-r_media";
 			productReference = 39EBD366CBE94F4CACE5CD03 /* check_material */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE50000000000000000000B /* game-aces */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE50000000000000000000C /* Build configuration list for PBXNativeTarget "game-aces" */;
+			buildPhases = (
+				ACE500000000000000000010 /* CopyFiles */,
+				ACE500000000000000000012 /* Sources */,
+				ACE50000000000000000003C /* Frameworks */,
+				ACE50000000000000000003F /* Headers */,
+				ACE500000000000000000062 /* Install module */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "game-aces";
+			productName = "game-aces";
+			productReference = ACE50000000000000000000F /* game-aces.so */;
+			productType = "com.apple.product-type.library.dynamic";
+		};
+		ACE500000000000000000063 /* cgame-aces */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE500000000000000000064 /* Build configuration list for PBXNativeTarget "cgame-aces" */;
+			buildPhases = (
+				ACE5E0000000000000000005 /* CopyFiles */,
+				ACE5E0000000000000000018 /* CopyFiles */,
+				ACE5E0000000000000000061 /* CopyFiles */,
+				ACE500000000000000000068 /* Sources */,
+				ACE5000000000000000000E2 /* Frameworks */,
+				ACE5000000000000000000EA /* Headers */,
+				ACE50000000000000000010A /* Install module */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "cgame-aces";
+			productName = "cgame-aces";
+			productReference = ACE500000000000000000067 /* cgame-aces.so */;
+			productType = "com.apple.product-type.library.dynamic";
+		};
+		ACE5D342AEFBAE01D2DFD981 /* check_r_instance */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE5D310AE9FC7D453B0DD52 /* Build configuration list for PBXNativeTarget "check_r_instance" */;
+			buildPhases = (
+				ACE5D3F2AB5FB218DA8B8462 /* Sources */,
+				ACE5D34F6F5CC3FCCF73F75A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE5D32254342BECCEAFBD04 /* PBXTargetDependency */,
+			);
+			name = check_r_instance;
+			productName = "test-r_instance";
+			productReference = ACE5D3F5BF48AA40CAD7891E /* check_r_instance */;
 			productType = "com.apple.product-type.tool";
 		};
 		CE052A5B214831FE003446C9 /* check_mem */ = {
@@ -6795,6 +7791,9 @@
 				LastUpgradeCheck = 2660;
 				ORGANIZATIONNAME = "https://github.com/jdolan";
 				TargetAttributes = {
+					ACE5D342AEFBAE01D2DFD981 = {
+						CreatedOnToolsVersion = 9.4.1;
+					};
 					CE052A8C2148333C003446C9 = {
 						CreatedOnToolsVersion = 9.4.1;
 						ProvisioningStyle = Automatic;
@@ -6843,6 +7842,7 @@
 				CE80FE431C5E431000A21A51 /* net */,
 				CE80FF6D1C5E49C400A21A51 /* server */,
 				CE12D7CC1C5C5D5C00CD0B13 /* game-default */,
+				ACE50000000000000000000B /* game-aces */,
 				CEC0FF0020260103000000E3 /* game-ctf */,
 				CE05B2863022486E0012862B /* game-lithium */,
 				D2A5C1000000000000000006 /* game-race */,
@@ -6852,6 +7852,7 @@
 				CE5CDC1A1D9F51580034757D /* client-ui */,
 				CE80FED21C5E45EC00A21A51 /* client */,
 				CE12D7EA1C5C5DF900CD0B13 /* cgame-default */,
+				ACE500000000000000000063 /* cgame-aces */,
 				CEC0FF0020260103000001CD /* cgame-ctf */,
 				CE05B3F030224900C0DE0940 /* cgame-lithium */,
 				D2A5C1000000000000000058 /* cgame-race */,
@@ -6875,6 +7876,7 @@
 				75D08AE2AF1245A4BCA3DE4B /* check_material */,
 				CE052A5B214831FE003446C9 /* check_mem */,
 				CE51FB89214819B000ABE14F /* check_r_media */,
+				ACE5D342AEFBAE01D2DFD981 /* check_r_instance */,
 				CE948B102235652600D961FA /* check_shared */,
 				CE9CFC9E23EB3D020009DA65 /* check_vector */,
 				CEA508F52EA5D20A00F27205 /* check_winding */,
@@ -6884,6 +7886,36 @@
 /* End PBXProject section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		ACE500000000000000000062 /* Install module */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Install module";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "mkdir -p \"$BUILT_PRODUCTS_DIR/aces\"\ncp \"$BUILT_PRODUCTS_DIR/game-aces.so\" \"$BUILT_PRODUCTS_DIR/aces/game.so\"\ncodesign --force --sign - \"$BUILT_PRODUCTS_DIR/aces/game.so\"\n";
+		};
+		ACE50000000000000000010A /* Install module */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Install module";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "mkdir -p \"$BUILT_PRODUCTS_DIR/aces\"\ncp \"$BUILT_PRODUCTS_DIR/cgame-aces.so\" \"$BUILT_PRODUCTS_DIR/aces/cgame.so\"\ncodesign --force --sign - \"$BUILT_PRODUCTS_DIR/aces/cgame.so\"\n";
+		};
 		CE052A9E21483387003446C9 /* ShellScript */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -7048,6 +8080,241 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ACE500000000000000000012 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE500000000000000000013 /* bg_item.c in Sources */,
+				ACE5D8000000000000000102 /* bg_aircraft.c in Sources */,
+				ACE5D8000000000000000002 /* bg_flight.c in Sources */,
+				B0A7E2000000000000000002 /* bg_clouds.c in Sources */,
+				ACE5F1000000000000000002 /* bg_weather.c in Sources */,
+				ACE500000000000000000014 /* bg_pmove.c in Sources */,
+				ACE50000000000000000001A /* g_ai_combat.c in Sources */,
+				ACE50000000000000000001B /* g_ai_goal.c in Sources */,
+				ACE50000000000000000001C /* g_ai_grid.c in Sources */,
+				ACE50000000000000000001D /* g_ai_info.c in Sources */,
+				ACE50000000000000000001E /* g_ai_item.c in Sources */,
+				ACE50000000000000000001F /* g_ai_profile.c in Sources */,
+				ACE500000000000000000020 /* g_ai_main.c in Sources */,
+				ACE500000000000000000021 /* g_ai_node.c in Sources */,
+				ACE500000000000000000022 /* g_ai_state.c in Sources */,
+				ACE500000000000000000023 /* bg_nav.c in Sources */,
+				ACE500000000000000000024 /* g_ballistics.c in Sources */,
+				ACE500000000000000000025 /* g_client.c in Sources */,
+				ACE500000000000000000026 /* g_client_chase.c in Sources */,
+				ACE500000000000000000027 /* g_client_stats.c in Sources */,
+				ACE500000000000000000028 /* g_client_view.c in Sources */,
+				ACE500000000000000000029 /* g_cmd.c in Sources */,
+				ACE50000000000000000002A /* g_combat.c in Sources */,
+				ACE50000000000000000002B /* g_effect.c in Sources */,
+				ACE50000000000000000002C /* g_entity.c in Sources */,
+				ACE50000000000000000002D /* g_entity_func.c in Sources */,
+				ACE50000000000000000002E /* g_entity_info.c in Sources */,
+				ACE50000000000000000002F /* g_entity_misc.c in Sources */,
+				ACE500000000000000000030 /* g_entity_target.c in Sources */,
+				ACE500000000000000000031 /* g_entity_trigger.c in Sources */,
+				ACE500000000000000000032 /* g_item.c in Sources */,
+				ACE500000000000000000033 /* g_main.c in Sources */,
+				ACE500000000000000000034 /* g_module.c in Sources */,
+				A52C41648D1C4311EFF97958 /* g_aces_flight.c in Sources */,
+				A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */,
+				A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */,
+				A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */,
+				A57CD6F4DEF397B027102209 /* g_aces_engine.c in Sources */,
+				A572A2D23E33E6DCCD060945 /* g_aces_damage.c in Sources */,
+				A5E6179E185EE278A42A654E /* g_aces_client.c in Sources */,
+				A5B34A5834D318B916F760F6 /* g_aces_balloon.c in Sources */,
+				A55968D3139EB1BA7AC23AB0 /* g_aces_artillery.c in Sources */,
+				A5AA1183F1A4C0DE00000001 /* g_aces_antiaircraft.c in Sources */,
+				A5DCC579337163F8775BC7A4 /* g_aces_aircraft.c in Sources */,
+				A506B6A675B9B4DFD6909A2D /* g_aces_ai.c in Sources */,
+				A50DB5AC2F787331A6937BF8 /* g_aces_aerodrome.c in Sources */,
+				ACE500000000000000000035 /* g_physics.c in Sources */,
+				ACE500000000000000000036 /* g_rules.c in Sources */,
+				ACE500000000000000000037 /* g_vote.c in Sources */,
+				B0A7E4000000000000000002 /* g_weather.c in Sources */,
+				ACE500000000000000000038 /* g_intermission.c in Sources */,
+				ACE500000000000000000039 /* g_sound.c in Sources */,
+				ACE50000000000000000003A /* g_util.c in Sources */,
+				ACE50000000000000000003B /* g_weapon.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE500000000000000000068 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE500000000000000000069 /* AiCollectionItemView.c in Sources */,
+				ACE50000000000000000006A /* AiCollectionView.c in Sources */,
+				ACE50000000000000000006B /* BindTextView.c in Sources */,
+				ACE50000000000000000006C /* ControlsViewController.c in Sources */,
+				ACE50000000000000000006D /* CreateServerViewController.c in Sources */,
+				ACE50000000000000000006E /* CreditsViewController.c in Sources */,
+				ACE50000000000000000006F /* CrosshairPreviewView.c in Sources */,
+				ACE500000000000000000070 /* CvarCheckbox.c in Sources */,
+				ACE500000000000000000071 /* CvarSelect.c in Sources */,
+				ACE500000000000000000072 /* CvarSlider.c in Sources */,
+				ACE500000000000000000073 /* CvarTextView.c in Sources */,
+				ACE500000000000000000074 /* DialogViewController.c in Sources */,
+				ACE500000000000000000075 /* EditorViewController.c in Sources */,
+				ACE500000000000000000076 /* EntityView.c in Sources */,
+				ACE500000000000000000077 /* EntityViewController.c in Sources */,
+				ACE500000000000000000078 /* HomeViewController.c in Sources */,
+				ACE500000000000000000079 /* DemosCollectionItemView.c in Sources */,
+				ACE50000000000000000007A /* DemosCollectionView.c in Sources */,
+				ACE50000000000000000007B /* DemoList.c in Sources */,
+				ACE50000000000000000007C /* DemosViewController.c in Sources */,
+				ACE50000000000000000007D /* CounterView.c in Sources */,
+				ACE50000000000000000007E /* CrosshairView.c in Sources */,
+				ACE50000000000000000007F /* HudViewController.c in Sources */,
+				ACE500000000000000000080 /* PickupView.c in Sources */,
+				ACE500000000000000000081 /* PowerupView.c in Sources */,
+				ACE500000000000000000082 /* RespawnTimerView.c in Sources */,
+				ACE500000000000000000083 /* ScoreView.c in Sources */,
+				ACE500000000000000000084 /* ScoreboardView.c in Sources */,
+				ACE500000000000000000085 /* IntermissionView.c in Sources */,
+				ACE500000000000000000086 /* StatView.c in Sources */,
+				ACE500000000000000000087 /* TeamBannerView.c in Sources */,
+				ACE500000000000000000088 /* TeamScoreView.c in Sources */,
+				ACE500000000000000000089 /* DiagnosticsView.c in Sources */,
+				ACE50000000000000000008A /* FpsView.c in Sources */,
+				ACE50000000000000000008B /* NotifyView.c in Sources */,
+				ACE50000000000000000008C /* ConsoleText.c in Sources */,
+				ACE50000000000000000008D /* ChatView.c in Sources */,
+				ACE50000000000000000008E /* VoiceView.c in Sources */,
+				ACE50000000000000000008F /* CameraControlsView.c in Sources */,
+				ACE500000000000000000090 /* DemoControlsView.c in Sources */,
+				ACE500000000000000000091 /* PingView.c in Sources */,
+				ACE500000000000000000092 /* TimeView.c in Sources */,
+				ACE500000000000000000093 /* ItemTimerView.c in Sources */,
+				ACE500000000000000000094 /* WeaponBarView.c in Sources */,
+				ACE500000000000000000095 /* BlendView.c in Sources */,
+				ACE500000000000000000096 /* CenterPrintView.c in Sources */,
+				ACE500000000000000000097 /* ChaseView.c in Sources */,
+				ACE500000000000000000098 /* OverlayText.c in Sources */,
+				ACE500000000000000000099 /* SpectatorView.c in Sources */,
+				ACE50000000000000000009A /* TargetNameView.c in Sources */,
+				ACE50000000000000000009B /* VoteView.c in Sources */,
+				ACE50000000000000000009C /* GameCollectionItemView.c in Sources */,
+				ACE50000000000000000009D /* GamesViewController.c in Sources */,
+				ACE50000000000000000009E /* JoinServerViewController.c in Sources */,
+				ACE50000000000000000009F /* LeaderboardViewController.c in Sources */,
+				ACE5000000000000000000A0 /* LoadingViewController.c in Sources */,
+				ACE5000000000000000000A1 /* MainView.c in Sources */,
+				ACE5000000000000000000A2 /* MainViewController.c in Sources */,
+				ACE5000000000000000000A3 /* MapListCollectionItemView.c in Sources */,
+				ACE5000000000000000000A4 /* MapListCollectionView.c in Sources */,
+				ACE5000000000000000000A5 /* MapList.c in Sources */,
+				ACE5000000000000000000A6 /* MaterialViewController.c in Sources */,
+				ACE5000000000000000000A7 /* StageView.c in Sources */,
+				ACE5000000000000000000A8 /* StageViewController.c in Sources */,
+				ACE5000000000000000000A9 /* MovementCombatViewController.c in Sources */,
+				ACE5000000000000000000AA /* PlayerModelView.c in Sources */,
+				ACE5000000000000000000AB /* PlayerSetupViewController.c in Sources */,
+				ACE5000000000000000000AC /* PracticeViewController.c in Sources */,
+				ACE5000000000000000000AD /* PlayViewController.c in Sources */,
+				ACE5000000000000000000AE /* CrosshairHudViewController.c in Sources */,
+				ACE5000000000000000000AF /* CommunicationCaptureViewController.c in Sources */,
+				ACE5D7000000000000000001 /* JoystickAxisView.c in Sources */,
+				A5A444D2A4A6634C7AC3CF14 /* HeadTrackingViewController.c in Sources */,
+				A568E7FB450D889B424E498E /* HeadTrackingAxisView.c in Sources */,
+				ACE5D7000000000000000002 /* JoystickViewController.c in Sources */,
+				ACE5000000000000000000B0 /* SettingsViewController.c in Sources */,
+				ACE5000000000000000000B1 /* CaptureLevelView.c in Sources */,
+				ACE5000000000000000000B2 /* StatsViewController.c in Sources */,
+				ACE5000000000000000000B3 /* TeamPlayerView.c in Sources */,
+				ACE5000000000000000000B4 /* TeamsViewController.c in Sources */,
+				ACE5000000000000000000B5 /* VoteViewController.c in Sources */,
+				ACE5000000000000000000B6 /* TeamView.c in Sources */,
+				ACE5000000000000000000B7 /* ImageQueue.c in Sources */,
+				ACE5000000000000000000B8 /* MapshotThumbnailView.c in Sources */,
+				ACE5000000000000000000B9 /* UpdateViewController.c in Sources */,
+				ACE5000000000000000000BA /* bg_item.c in Sources */,
+				ACE5D8000000000000000103 /* bg_aircraft.c in Sources */,
+				ACE5D8000000000000000003 /* bg_flight.c in Sources */,
+				B0A7E2000000000000000003 /* bg_clouds.c in Sources */,
+				ACE5F1000000000000000003 /* bg_weather.c in Sources */,
+				ACE5000000000000000000BB /* bg_pmove.c in Sources */,
+				ACE5000000000000000000BC /* bg_nav.c in Sources */,
+				ACE5000000000000000000C2 /* cg_client.c in Sources */,
+				ACE5000000000000000000C3 /* cg_discord.c in Sources */,
+				ACE5000000000000000000C4 /* cg_editor.c in Sources */,
+				ACE5000000000000000000C5 /* cg_effect.c in Sources */,
+				ACE5000000000000000000C6 /* cg_entity.c in Sources */,
+				ACE5000000000000000000C7 /* cg_entity_effect.c in Sources */,
+				ACE5000000000000000000C8 /* cg_entity_event.c in Sources */,
+				ACE5000000000000000000C9 /* cg_entity_misc.c in Sources */,
+				A507D6F3CA1A88EF6B07E28D /* cg_entity_vegetation.c in Sources */,
+				A556FB67F24BD54F4501D862 /* cg_entity_instance.c in Sources */,
+				A565A48425730717631FDC68 /* cg_entity_grass.c in Sources */,
+				ACE5000000000000000000CA /* cg_entity_trail.c in Sources */,
+				ACE5000000000000000000CB /* cg_flare.c in Sources */,
+				ACE5000000000000000000CC /* cg_hud.c in Sources */,
+				ACE5000000000000000000CD /* cg_hud_draw.c in Sources */,
+				ACE5000000000000000000CE /* cg_input.c in Sources */,
+				ACE5000000000000000000CF /* cg_inventory.c in Sources */,
+				ACE5000000000000000000D0 /* cg_light.c in Sources */,
+				ACE5000000000000000000D1 /* cg_portal.c in Sources */,
+				ACE5000000000000000000D2 /* cg_practice.c in Sources */,
+				ACE5000000000000000000D3 /* cg_main.c in Sources */,
+				ACE5000000000000000000D4 /* cg_media.c in Sources */,
+				ACE5000000000000000000D5 /* cg_muzzle_flash.c in Sources */,
+				ACE5000000000000000000D6 /* cg_nav.c in Sources */,
+				ACE5000000000000000000D7 /* cg_predict.c in Sources */,
+				ACE5000000000000000000D8 /* cg_score.c in Sources */,
+				ACE5000000000000000000D9 /* cg_vote.c in Sources */,
+				B0A7E6000000000000000002 /* cg_weather.c in Sources */,
+				ACE5000000000000000000DA /* cg_intermission.c in Sources */,
+				ACE5000000000000000000DB /* cg_sound.c in Sources */,
+				ACE5000000000000000000DC /* cg_sprite.c in Sources */,
+				ACE5000000000000000000DD /* cg_module.c in Sources */,
+				A5E7B5E9698D932601B1F2ED /* cg_aces_windsock.c in Sources */,
+				A54DA665D0803D0E7F827776 /* cg_aces_view.c in Sources */,
+				ACE5F3000000000000000002 /* cg_aces_weather.c in Sources */,
+				A5A810B4E18B8C09723676CF /* cg_aces_team.c in Sources */,
+				A5F1132CB5E46B381ACD3484 /* cg_aces_scenery.c in Sources */,
+				A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */,
+				A58075912600290C12B30901 /* cg_aces_engine.c in Sources */,
+				A506E7E4E05016742CAAFA43 /* cg_aces_debris.c in Sources */,
+				A5FFA3FD792EA2A6150E3EB1 /* cg_aces_controls.c in Sources */,
+				A546D66E1998C858119B217E /* cg_aces_bullet.c in Sources */,
+				A591D0E46B434A84694266E3 /* cg_aces_balloon.c in Sources */,
+				A560D2A0176871400DAF81A9 /* cg_aces_artillery.c in Sources */,
+				A5407F24FE61747B20D52B96 /* cg_aces_aircraft.c in Sources */,
+				A5A0AB1E0C0FFEE000000003 /* cg_aces_ambience.c in Sources */,
+				ACE5D9000000000000000003 /* cg_parts.c in Sources */,
+				ACE5E0000000000000000021 /* AircraftModelView.c in Sources */,
+				A59AEF1C24EAE9B9BC6855D6 /* WindView.c in Sources */,
+				A5D0D65B43D1A57824C88147 /* WindArrowView.c in Sources */,
+				A56047716ACDE5A0C68B4C56 /* TeamStripeView.c in Sources */,
+				A5BC2A1D87092B191EBC2968 /* MarkersView.c in Sources */,
+				A529664B844251CDD0E52144 /* InstrumentView.c in Sources */,
+				A5ACAFB4B18411197F0B5BCD /* InstrumentPanelView.c in Sources */,
+				A5C4F98830C74C5D70AE3A90 /* GaugeView.c in Sources */,
+				A50D52F8AF95B63BD60AF911 /* ConsumableView.c in Sources */,
+				A56A3FF1DF90FF1D5C2821FE /* ChartView.c in Sources */,
+				A5809F3A7B716A7C3464491F /* AcesTeamScoreView.c in Sources */,
+				A5683DD8DA59420EB8328942 /* AcesTargetNameView.c in Sources */,
+				A577BCDEBD3A3ED19375B79D /* AcesScoreboardView.c in Sources */,
+				ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */,
+				ACE5E0000000000000000014 /* RespawnViewController.c in Sources */,
+				ACE5000000000000000000DE /* cg_temp_entity.c in Sources */,
+				ACE5000000000000000000DF /* cg_ui.c in Sources */,
+				ACE5000000000000000000E0 /* cg_view.c in Sources */,
+				ACE5000000000000000000E1 /* cg_weapon.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE5D3F2AB5FB218DA8B8462 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE5D35B11CD1645AB00A231 /* check_r_instance.c in Sources */,
+				ACE5D37350191FB3F81BB3C4 /* tests.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CE052A5E214831FE003446C9 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -7078,6 +8345,7 @@
 				CE05B28F3022486E0012862B /* g_ai_node.c in Sources */,
 				AA5E00000000000000000003 /* g_ai_state.c in Sources */,
 				AA5E00000000000000000013 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000001 /* bg_weather.c in Sources */,
 				CE05B2903022486E0012862B /* g_ballistics.c in Sources */,
 				CE05B2A03022486E0012862B /* g_client.c in Sources */,
 				CE05B2913022486E0012862B /* g_client_chase.c in Sources */,
@@ -7100,6 +8368,7 @@
 				CE05B29A3022486E0012862B /* g_physics.c in Sources */,
 				CE05B2883022486E0012862B /* g_rules.c in Sources */,
 				D1A5B0000000000000000102 /* g_vote.c in Sources */,
+				B0A7E4000000000000000003 /* g_weather.c in Sources */,
 				D1A5B0000000000000000301 /* g_intermission.c in Sources */,
 				CE05B29B3022486E0012862B /* g_sound.c in Sources */,
 				CE05B29C3022486E0012862B /* g_tech.c in Sources */,
@@ -7183,6 +8452,10 @@
 				CE05B3F030224900C0DE0038 /* PlayViewController.c in Sources */,
 				CE05B3F030224900C0DE0039 /* CrosshairHudViewController.c in Sources */,
 				CE1111000000000000000005 /* CommunicationCaptureViewController.c in Sources */,
+				ACE5D7000000000000000003 /* JoystickAxisView.c in Sources */,
+				A58D4B177ECE990F54B811F6 /* HeadTrackingViewController.c in Sources */,
+				A545C79AAE25BDC0631C91BB /* HeadTrackingAxisView.c in Sources */,
+				ACE5D7000000000000000004 /* JoystickViewController.c in Sources */,
 				CE05B3F030224900C0DE003A /* SettingsViewController.c in Sources */,
 				CECA90000000000000000011 /* CaptureLevelView.c in Sources */,
 				CE05B3F030224900C0DE003B /* StatsViewController.c in Sources */,
@@ -7196,6 +8469,7 @@
 				CE05B3F030224900C0DE0001 /* bg_item.c in Sources */,
 				CE05B3F030224900C0DE0002 /* bg_pmove.c in Sources */,
 				AA5E00000000000000000027 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000002 /* bg_weather.c in Sources */,
 				D3A5C100000000000000002B /* bg_pmove_quetoo.c in Sources */,
 				D4A5C100000000000000002B /* bg_pmove_quake.c in Sources */,
 				D5A5C100000000000000002B /* bg_pmove_quake2.c in Sources */,
@@ -7209,6 +8483,9 @@
 				CE05B3F030224900C0DE0009 /* cg_entity_effect.c in Sources */,
 				CE05B3F030224900C0DE000A /* cg_entity_event.c in Sources */,
 				CE05B3F030224900C0DE000B /* cg_entity_misc.c in Sources */,
+				A56C2D12433DAD78E7651F86 /* cg_entity_vegetation.c in Sources */,
+				A519D08C9E7333F18BEA228C /* cg_entity_instance.c in Sources */,
+				A50CA1668698607DF9A7A55F /* cg_entity_grass.c in Sources */,
 				CE05B3F030224900C0DE000C /* cg_entity_trail.c in Sources */,
 				CE05B3F030224900C0DE000D /* cg_flare.c in Sources */,
 				CE05B3F030224900C0DE000E /* cg_hud.c in Sources */,
@@ -7226,6 +8503,7 @@
 				CE05B3F030224900C0DE0016 /* cg_predict.c in Sources */,
 				CE05B3F030224900C0DE0017 /* cg_score.c in Sources */,
 				D1A5B0000000000000000202 /* cg_vote.c in Sources */,
+				B0A7E6000000000000000003 /* cg_weather.c in Sources */,
 				D1A5B0000000000000000406 /* cg_intermission.c in Sources */,
 				CE05B3F030224900C0DE0018 /* cg_sound.c in Sources */,
 				CE05B3F030224900C0DE0019 /* cg_sprite.c in Sources */,
@@ -7266,6 +8544,7 @@
 				CE27EA0327BDA2AF003D56AC /* g_ai_node.c in Sources */,
 				AA5E00000000000000000005 /* g_ai_state.c in Sources */,
 				AA5E00000000000000000015 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000003 /* bg_weather.c in Sources */,
 				CE12D7D31C5C5D6A00CD0B13 /* g_ballistics.c in Sources */,
 				CE12D7D41C5C5D6A00CD0B13 /* g_client.c in Sources */,
 				CE12D7D51C5C5D6A00CD0B13 /* g_client_chase.c in Sources */,
@@ -7286,6 +8565,7 @@
 				CE12D7E41C5C5D6A00CD0B13 /* g_physics.c in Sources */,
 				CEFEEE00000000000000A102 /* g_rules.c in Sources */,
 				D1A5B0000000000000000103 /* g_vote.c in Sources */,
+				B0A7E4000000000000000004 /* g_weather.c in Sources */,
 				D1A5B0000000000000000302 /* g_intermission.c in Sources */,
 				CEFF1298277D439B001E1500 /* g_sound.c in Sources */,
 				CE12D7E51C5C5D6A00CD0B13 /* g_util.c in Sources */,
@@ -7368,6 +8648,10 @@
 				CE6EE3E51F720D9A00FBC830 /* PlayViewController.c in Sources */,
 				CE1A283C1F75FE70005F62A9 /* CrosshairHudViewController.c in Sources */,
 				CE1111000000000000000006 /* CommunicationCaptureViewController.c in Sources */,
+				ACE5D7000000000000000005 /* JoystickAxisView.c in Sources */,
+				A5E837DB0D23040A339CCD34 /* HeadTrackingViewController.c in Sources */,
+				A58634BC0D5173BF42EBF99D /* HeadTrackingAxisView.c in Sources */,
+				ACE5D7000000000000000006 /* JoystickViewController.c in Sources */,
 				CE6EE3ED1F720D9A00FBC830 /* SettingsViewController.c in Sources */,
 				CECA90000000000000000012 /* CaptureLevelView.c in Sources */,
 				CEA9B3A36C6E4B3A9F010001 /* StatsViewController.c in Sources */,
@@ -7381,6 +8665,7 @@
 				CEFEED000000000000000004 /* bg_item.c in Sources */,
 				CEFEED000000000000000002 /* bg_pmove.c in Sources */,
 				AA5E00000000000000000029 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000004 /* bg_weather.c in Sources */,
 				D3A5C100000000000000006B /* bg_pmove_quetoo.c in Sources */,
 				D4A5C100000000000000006B /* bg_pmove_quake.c in Sources */,
 				D5A5C100000000000000006B /* bg_pmove_quake2.c in Sources */,
@@ -7394,6 +8679,9 @@
 				CE12D7F31C5C5E0200CD0B13 /* cg_entity_effect.c in Sources */,
 				CE12D7F41C5C5E0200CD0B13 /* cg_entity_event.c in Sources */,
 				CE12D7F11C5C5E0200CD0B13 /* cg_entity_misc.c in Sources */,
+				A55DAC77BE899C975F5AC2C2 /* cg_entity_vegetation.c in Sources */,
+				A5E28DAD2E0A6A7C2FC40D27 /* cg_entity_instance.c in Sources */,
+				A523E526E7BE904876457292 /* cg_entity_grass.c in Sources */,
 				CE12D7F51C5C5E0200CD0B13 /* cg_entity_trail.c in Sources */,
 				CE61772425C0D41F0087A5E7 /* cg_flare.c in Sources */,
 				CE12D7F61C5C5E0200CD0B13 /* cg_hud.c in Sources */,
@@ -7410,6 +8698,7 @@
 				CE12D7FB1C5C5E0200CD0B13 /* cg_predict.c in Sources */,
 				CE12D7FC1C5C5E0200CD0B13 /* cg_score.c in Sources */,
 				D1A5B0000000000000000203 /* cg_vote.c in Sources */,
+				B0A7E6000000000000000004 /* cg_weather.c in Sources */,
 				D1A5B0000000000000000407 /* cg_intermission.c in Sources */,
 				CEBDD1B725A0C2710055860E /* cg_sound.c in Sources */,
 				CEAC32B9242124BB007E1253 /* cg_sprite.c in Sources */,
@@ -7630,6 +8919,8 @@
 				CE80FF341C5E473500A21A51 /* cl_demo.c in Sources */,
 				CE80FF351C5E473500A21A51 /* cl_entity.c in Sources */,
 				CE80FF371C5E473500A21A51 /* cl_input.c in Sources */,
+				ACE5D5000000000000000003 /* cl_joystick.c in Sources */,
+				ACE5F0000000000000000003 /* cl_headtrack.c in Sources */,
 				CE80FF381C5E473500A21A51 /* cl_keys.c in Sources */,
 				CE80FF391C5E473500A21A51 /* cl_main.c in Sources */,
 				CE80FF3A1C5E473500A21A51 /* cl_media.c in Sources */,
@@ -7763,6 +9054,7 @@
 				CEC0FF0020260103000000F4 /* g_ai_node.c in Sources */,
 				AA5E00000000000000000007 /* g_ai_state.c in Sources */,
 				AA5E00000000000000000017 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000005 /* bg_weather.c in Sources */,
 				CEC0FF0020260103000000F5 /* g_ballistics.c in Sources */,
 				CEC0FF0020260103000000F6 /* g_client.c in Sources */,
 				CEC0FF0020260103000000F7 /* g_client_chase.c in Sources */,
@@ -7786,6 +9078,7 @@
 				CEC0FF002026010300000108 /* g_physics.c in Sources */,
 				CEFEEE00000000000000A103 /* g_rules.c in Sources */,
 				D1A5B0000000000000000104 /* g_vote.c in Sources */,
+				B0A7E4000000000000000005 /* g_weather.c in Sources */,
 				D1A5B0000000000000000303 /* g_intermission.c in Sources */,
 				CEC0FF002026010300000109 /* g_sound.c in Sources */,
 				CEFEEE0000000000000000D1 /* g_tech.c in Sources */,
@@ -7869,6 +9162,10 @@
 				CEC0FF002026010300000196 /* PlayViewController.c in Sources */,
 				CEC0FF002026010300000199 /* CrosshairHudViewController.c in Sources */,
 				CE1111000000000000000007 /* CommunicationCaptureViewController.c in Sources */,
+				ACE5D7000000000000000007 /* JoystickAxisView.c in Sources */,
+				A5A03A5CA6191364391A7C1B /* HeadTrackingViewController.c in Sources */,
+				A55C1AD7DF4C9F5A353689D6 /* HeadTrackingAxisView.c in Sources */,
+				ACE5D7000000000000000008 /* JoystickViewController.c in Sources */,
 				CEC0FF00202601030000019A /* SettingsViewController.c in Sources */,
 				CECA90000000000000000013 /* CaptureLevelView.c in Sources */,
 				CEC0FF00202601030000019B /* StatsViewController.c in Sources */,
@@ -7882,6 +9179,7 @@
 				CEFEED000000000000000005 /* bg_item.c in Sources */,
 				CEFEED000000000000000003 /* bg_pmove.c in Sources */,
 				AA5E0000000000000000002B /* bg_nav.c in Sources */,
+				B0A7E1000000000000000006 /* bg_weather.c in Sources */,
 				D3A5C100000000000000007B /* bg_pmove_quetoo.c in Sources */,
 				D4A5C100000000000000007B /* bg_pmove_quake.c in Sources */,
 				D5A5C100000000000000007B /* bg_pmove_quake2.c in Sources */,
@@ -7895,6 +9193,9 @@
 				CEC0FF0020260103000001E5 /* cg_entity_effect.c in Sources */,
 				CEC0FF0020260103000001E6 /* cg_entity_event.c in Sources */,
 				CEC0FF0020260103000001E7 /* cg_entity_misc.c in Sources */,
+				A5A1B924991987A4A98433A0 /* cg_entity_vegetation.c in Sources */,
+				A57C76CCA26ABA1131950BA7 /* cg_entity_instance.c in Sources */,
+				A5E988F2290043E2C3DA1B1D /* cg_entity_grass.c in Sources */,
 				CEC0FF0020260103000001E8 /* cg_entity_trail.c in Sources */,
 				CEC0FF0020260103000001E9 /* cg_flare.c in Sources */,
 				CEC0FD002026010500000002 /* cg_hud.c in Sources */,
@@ -7913,6 +9214,7 @@
 				CEC0FF0020260103000001F1 /* cg_predict.c in Sources */,
 				CEC0FD002026010500000006 /* cg_score.c in Sources */,
 				D1A5B0000000000000000204 /* cg_vote.c in Sources */,
+				B0A7E6000000000000000005 /* cg_weather.c in Sources */,
 				D1A5B0000000000000000408 /* cg_intermission.c in Sources */,
 				CEC0FF0020260103000001F3 /* cg_sound.c in Sources */,
 				CEC0FF0020260103000001F4 /* cg_sprite.c in Sources */,
@@ -7939,6 +9241,7 @@
 				CED5BB162406A95800784D93 /* r_draw_3d.c in Sources */,
 				CED438411D9D34450052BAFA /* r_entity.c in Sources */,
 				CED438441D9D34450052BAFA /* r_image.c in Sources */,
+				ACE5D2FE441516B49883960D /* r_instance.c in Sources */,
 				CED438451D9D34450052BAFA /* r_light.c in Sources */,
 				CED438481D9D34450052BAFA /* r_main.c in Sources */,
 				CED438491D9D34450052BAFA /* r_material.c in Sources */,
@@ -8002,6 +9305,7 @@
 				D2A5C1000000000000000017 /* g_ai_node.c in Sources */,
 				AA5E00000000000000000009 /* g_ai_state.c in Sources */,
 				AA5E00000000000000000019 /* bg_nav.c in Sources */,
+				B0A7E1000000000000000007 /* bg_weather.c in Sources */,
 				D2A5C1000000000000000018 /* g_ballistics.c in Sources */,
 				D2A5C1000000000000000019 /* g_client.c in Sources */,
 				D2A5C100000000000000001A /* g_client_chase.c in Sources */,
@@ -8028,6 +9332,7 @@
 				D2A5C100000000000000002A /* g_physics.c in Sources */,
 				D2A5C100000000000000002B /* g_rules.c in Sources */,
 				D2A5C100000000000000002C /* g_vote.c in Sources */,
+				B0A7E4000000000000000006 /* g_weather.c in Sources */,
 				D1A5B000000000000000030A /* g_intermission.c in Sources */,
 				D2A5C100000000000000002D /* g_sound.c in Sources */,
 				D2A5C100000000000000002E /* g_util.c in Sources */,
@@ -8110,6 +9415,10 @@
 				D2A5C100000000000000007C /* PlayViewController.c in Sources */,
 				D2A5C100000000000000007D /* CrosshairHudViewController.c in Sources */,
 				CE1111000000000000000008 /* CommunicationCaptureViewController.c in Sources */,
+				ACE5D7000000000000000009 /* JoystickAxisView.c in Sources */,
+				A5018C9B79B9B6E0B797D0C6 /* HeadTrackingViewController.c in Sources */,
+				A5D493FF1B22A831F7FC7BAC /* HeadTrackingAxisView.c in Sources */,
+				ACE5D700000000000000000A /* JoystickViewController.c in Sources */,
 				D2A5C100000000000000007E /* SettingsViewController.c in Sources */,
 				CECA90000000000000000014 /* CaptureLevelView.c in Sources */,
 				D2A5C100000000000000007F /* StatsViewController.c in Sources */,
@@ -8123,6 +9432,7 @@
 				D2A5C1000000000000000085 /* bg_item.c in Sources */,
 				D2A5C1000000000000000086 /* bg_pmove.c in Sources */,
 				AA5E0000000000000000002D /* bg_nav.c in Sources */,
+				B0A7E1000000000000000008 /* bg_weather.c in Sources */,
 				D3A5C100000000000000003B /* bg_pmove_quetoo.c in Sources */,
 				D4A5C100000000000000003B /* bg_pmove_quake.c in Sources */,
 				D5A5C100000000000000003B /* bg_pmove_quake2.c in Sources */,
@@ -8136,6 +9446,9 @@
 				D2A5C100000000000000008C /* cg_entity_effect.c in Sources */,
 				D2A5C100000000000000008D /* cg_entity_event.c in Sources */,
 				D2A5C100000000000000008E /* cg_entity_misc.c in Sources */,
+				A5232F1760E2B80905CB562D /* cg_entity_vegetation.c in Sources */,
+				A512DDED1451BD7D928424BC /* cg_entity_instance.c in Sources */,
+				A5175D7F358EA5B6BB6E2E0A /* cg_entity_grass.c in Sources */,
 				D2A5C100000000000000008F /* cg_entity_trail.c in Sources */,
 				D2A5C1000000000000000090 /* cg_flare.c in Sources */,
 				D2A5C1000000000000000091 /* cg_hud.c in Sources */,
@@ -8152,6 +9465,7 @@
 				D2A5C1000000000000000099 /* cg_predict.c in Sources */,
 				D2A5C100000000000000009A /* cg_score.c in Sources */,
 				D2A5C100000000000000009B /* cg_vote.c in Sources */,
+				B0A7E6000000000000000006 /* cg_weather.c in Sources */,
 				D1A5B000000000000000040A /* cg_intermission.c in Sources */,
 				D2A5C100000000000000009C /* cg_sound.c in Sources */,
 				D2A5C100000000000000009D /* cg_sprite.c in Sources */,
@@ -8190,6 +9504,26 @@
 			isa = PBXTargetDependency;
 			target = CE80FE0E1C5E421900A21A51 /* collision */;
 			targetProxy = 71B71AAFB26B4000BEDD1C89 /* PBXContainerItemProxy */;
+		};
+		ACE50000000000000000010C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE50000000000000000000B /* game-aces */;
+			targetProxy = ACE50000000000000000010B /* PBXContainerItemProxy */;
+		};
+		ACE50000000000000000010E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE500000000000000000063 /* cgame-aces */;
+			targetProxy = ACE50000000000000000010D /* PBXContainerItemProxy */;
+		};
+		ACE5D32254342BECCEAFBD04 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CED438201D9D34450052BAFA /* client-renderer */;
+			targetProxy = ACE5D3431387EB7262E1CFC7 /* PBXContainerItemProxy */;
+		};
+		ACE5D3F6332602C6FF7A11FA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE5D342AEFBAE01D2DFD981 /* check_r_instance */;
+			targetProxy = ACE5D3081E3C6143858B7E55 /* PBXContainerItemProxy */;
 		};
 		CE052A9121483352003446C9 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -8434,6 +9768,172 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		ACE50000000000000000000D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DYLIB_COMPATIBILITY_VERSION = "";
+				DYLIB_CURRENT_VERSION = "";
+				EXECUTABLE_EXTENSION = so;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					G_ACES,
+					G_NO_NAV,
+				);
+				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
+				MACH_O_TYPE = mh_bundle;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-ffp-contract=off",
+					"-fms-extensions",
+					"-Wno-microsoft-anon-tag",
+				);
+				PRODUCT_NAME = "game-aces";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/game/common",
+					"$(SRCROOT)/src/game/aces",
+				);
+			};
+			name = Debug;
+		};
+		ACE50000000000000000000E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DYLIB_COMPATIBILITY_VERSION = "";
+				DYLIB_CURRENT_VERSION = "";
+				EXECUTABLE_EXTENSION = so;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					G_ACES,
+					G_NO_NAV,
+				);
+				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
+				MACH_O_TYPE = mh_bundle;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-ffp-contract=off",
+					"-fms-extensions",
+					"-Wno-microsoft-anon-tag",
+				);
+				PRODUCT_NAME = "game-aces";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/game/common",
+					"$(SRCROOT)/src/game/aces",
+				);
+			};
+			name = Release;
+		};
+		ACE500000000000000000065 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DYLIB_COMPATIBILITY_VERSION = "";
+				DYLIB_CURRENT_VERSION = "";
+				EXECUTABLE_EXTENSION = so;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					G_ACES,
+				);
+				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
+				MACH_O_TYPE = mh_bundle;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-ffp-contract=off",
+				);
+				OTHER_LDFLAGS = "-all_load";
+				PRODUCT_NAME = "cgame-aces";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/cgame",
+					"$(SRCROOT)/src/cgame/common",
+					"$(SRCROOT)/src/cgame/aces",
+					"$(SRCROOT)/src/cgame/aces/ui/controls",
+					"$(SRCROOT)/src/cgame/aces/ui/hud",
+					"$(SRCROOT)/src/cgame/aces/ui/respawn",
+					"$(SRCROOT)/src/game/common",
+					"$(SRCROOT)/src/game/aces",
+					"$(SRCROOT)/src/cgame/common/ui",
+					"$(SRCROOT)/src/cgame/common/ui/controls",
+					"$(SRCROOT)/src/cgame/common/ui/editor",
+					"$(SRCROOT)/src/cgame/common/ui/home",
+					"$(SRCROOT)/src/cgame/common/ui/main",
+					"$(SRCROOT)/src/cgame/common/ui/play",
+					"$(SRCROOT)/src/cgame/common/ui/settings",
+					"$(SRCROOT)/src/cgame/common/ui/teams",
+					"$(SRCROOT)/src/cgame/common/ui/vote",
+					"$(SRCROOT)/src/cgame/common/ui/hud",
+				);
+			};
+			name = Debug;
+		};
+		ACE500000000000000000066 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DYLIB_COMPATIBILITY_VERSION = "";
+				DYLIB_CURRENT_VERSION = "";
+				EXECUTABLE_EXTENSION = so;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					G_ACES,
+				);
+				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
+				MACH_O_TYPE = mh_bundle;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-ffp-contract=off",
+				);
+				OTHER_LDFLAGS = "-all_load";
+				PRODUCT_NAME = "cgame-aces";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/cgame",
+					"$(SRCROOT)/src/cgame/common",
+					"$(SRCROOT)/src/cgame/aces",
+					"$(SRCROOT)/src/cgame/aces/ui/controls",
+					"$(SRCROOT)/src/cgame/aces/ui/hud",
+					"$(SRCROOT)/src/cgame/aces/ui/respawn",
+					"$(SRCROOT)/src/game/common",
+					"$(SRCROOT)/src/game/aces",
+					"$(SRCROOT)/src/cgame/common/ui",
+					"$(SRCROOT)/src/cgame/common/ui/controls",
+					"$(SRCROOT)/src/cgame/common/ui/editor",
+					"$(SRCROOT)/src/cgame/common/ui/home",
+					"$(SRCROOT)/src/cgame/common/ui/main",
+					"$(SRCROOT)/src/cgame/common/ui/play",
+					"$(SRCROOT)/src/cgame/common/ui/settings",
+					"$(SRCROOT)/src/cgame/common/ui/teams",
+					"$(SRCROOT)/src/cgame/common/ui/vote",
+					"$(SRCROOT)/src/cgame/common/ui/hud",
+				);
+			};
+			name = Release;
+		};
+		ACE5D3123FEAD50246387983 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		ACE5D3AD42F6697B035B7580 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
 		CE052A6C214831FE003446C9 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -9839,6 +11339,33 @@
 			buildConfigurations = (
 				D6863D67DBDE458DBF3E934C /* Debug */,
 				D60F979D6BB34D0CB9A79609 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE50000000000000000000C /* Build configuration list for PBXNativeTarget "game-aces" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE50000000000000000000D /* Debug */,
+				ACE50000000000000000000E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE500000000000000000064 /* Build configuration list for PBXNativeTarget "cgame-aces" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE500000000000000000065 /* Debug */,
+				ACE500000000000000000066 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE5D310AE9FC7D453B0DD52 /* Build configuration list for PBXNativeTarget "check_r_instance" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE5D3AD42F6697B035B7580 /* Debug */,
+				ACE5D3123FEAD50246387983 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -61,6 +61,48 @@ static void Main_Verbose(const char *msg);
 static void Main_Warn(const char *msg);
 
 /**
+ * @brief The least and greatest time scale, between which timeScaleUp and timeScaleDown step it on a
+ * ladder of powers of two: 0.25, 0.5, 1, 2, 4 and 8.
+ */
+#define TIME_SCALE_MIN .25f
+#define TIME_SCALE_MAX 8.f
+
+/**
+ * @return The time scale `steps` rungs up the ladder from the current one, or down it. A demo plays
+ * at rates between the rungs, 0.75 and 3, which a step leaves for the rung beyond it, rather than
+ * doubling or halving it to 1.5 or 0.375.
+ */
+static float Main_TimeScaleStep(int32_t steps) {
+
+  const float rung = log2f(Clampf(timeScale->value, TIME_SCALE_MIN, TIME_SCALE_MAX));
+  const float from = steps > 0 ? floorf(rung + .01f) : ceilf(rung - .01f);
+
+  return Clampf(exp2f(from + steps), TIME_SCALE_MIN, TIME_SCALE_MAX);
+}
+
+/**
+ * @brief Console command to double the time scale, up to TIME_SCALE_MAX.
+ */
+static void Main_TimeScaleUp_f(void) {
+
+  const float value = Main_TimeScaleStep(1);
+
+  Cvar_SetValue(timeScale->name, value);
+  Com_Print("Time scale %g\n", value);
+}
+
+/**
+ * @brief Console command to halve the time scale, down to TIME_SCALE_MIN.
+ */
+static void Main_TimeScaleDown_f(void) {
+
+  const float value = Main_TimeScaleStep(-1);
+
+  Cvar_SetValue(timeScale->name, value);
+  Com_Print("Time scale %g\n", value);
+}
+
+/**
  * @brief Console command to set or toggle active debug categories.
  */
 static void Main_Debug_f(void) {
@@ -256,6 +298,9 @@ static void Main_Game_f(void) {
 
   if (Com_WasInit(QUETOO_CLIENT)) {
     Cl_Disconnect();
+
+    // the music streams from its files, which would keep the outgoing game's directories mounted
+    Cl_CloseMusic();
   }
 
   if (!Com_SetGame(game, cgame)) {
@@ -415,12 +460,12 @@ static void Main_Init(void) {
   Fs_Init(FS_AUTO_LOAD_ARCHIVES);
 
   // the game must be current before Cl_Init, which loads the client game, and the deferred
-  // command buffer that carries +commands does not run until after it. The game command is
-  // idempotent, so when +game runs from there it finds this game already current
+  // command buffer that carries +commands does not run until after it, so it leaves out the
+  // +game <name> that makes it current here
   const char *game = Com_CommandLineGame();
 
   if (!Com_SetGame(game, Sys_LibraryDir(game, "cgame"))) {
-    Com_SetGame(DEFAULT_GAME, Sys_LibraryDir(DEFAULT_GAME, "cgame"));
+    Com_SetGame(PRODUCT_GAME, Sys_LibraryDir(PRODUCT_GAME, "cgame"));
   }
 
   Thread_Init(threads->integer);
@@ -431,7 +476,9 @@ static void Main_Init(void) {
   Cmd_SetAutocomplete(gameCmd, Main_Game_Autocomplete_f);
   Cmd_Add("memStats", Main_MemStats_f, CMD_SYSTEM, "Print memory stats.");
   Cmd_Add("debug", Main_Debug_f, CMD_SYSTEM, "Control debugging output.");
-  Cmd_Add("quit", Main_Quit_f, CMD_SYSTEM, "Quit Quetoo.");
+  Cmd_Add("quit", Main_Quit_f, CMD_SYSTEM, "Quit " PRODUCT_SHORT_NAME ".");
+  Cmd_Add("timeScaleUp", Main_TimeScaleUp_f, CMD_SYSTEM, "Double the time scale, up to 8.");
+  Cmd_Add("timeScaleDown", Main_TimeScaleDown_f, CMD_SYSTEM, "Halve the time scale, down to 0.25.");
 
   NetChan_Init();
 
@@ -439,7 +486,7 @@ static void Main_Init(void) {
 
   Cl_Init();
 
-  Com_Print("Quetoo %s initialized", version->string);
+  Com_Print(PRODUCT_SHORT_NAME " %s initialized", version->string);
 
   // reset debug value since Cbuf may change it from Com's "all" init
   Com_SetDebug("0");
@@ -451,11 +498,15 @@ static void Main_Init(void) {
     Com_Shutdown("Restarting to apply the update\n");
   }
 
-  // mount the data the installer just wrote; Com_SetGame would return at once, as the game is
-  // unchanged
-  Fs_SetGame(Com_Game(), Com_Cgame());
+  // mount the data the installer wrote, if it changed any: Com_SetGame would return at once, as the
+  // game is unchanged. The music streams from its files, and is closed first, so as not to hold the
+  // game's directories open
+  if (Installer_ChangedData()) {
+    Cl_CloseMusic();
+    Fs_SetGame(Com_Game(), Com_Cgame());
+  }
 
-  // after Cl_Init has queued the default binds and their quetoo.cfg, so that
+  // after Cl_Init has executed the default binds and the product's config, so that
   // autoexec.cfg has the last word, and a dedicated server reaches it too
   if (Fs_Exists("autoexec.cfg")) {
     Cbuf_AddText("exec autoexec.cfg\n");
@@ -538,7 +589,7 @@ int32_t main(int32_t argc, char *argv[]) {
   static uint32_t oldTime;
   uint32_t msec;
 
-  printf("Quetoo %s %s\n", VERSION, BUILD);
+  printf(PRODUCT_SHORT_NAME " %s %s\n", VERSION, BUILD);
 
   const int sdlLinked = SDL_GetVersion();
   printf("SDL %d.%d.%d (compiled %d.%d.%d)\n",
@@ -570,21 +621,21 @@ int32_t main(int32_t argc, char *argv[]) {
 
 #if defined(_WIN32)
   {
-    // Register quetoo:// URI scheme in HKCU so no elevation is needed.
+    // Register the product's URI scheme, e.g. quetoo://, in HKCU so no elevation is needed.
     char exePath[MAX_PATH];
     GetModuleFileName(NULL, exePath, sizeof(exePath));
 
     HKEY key;
-    if (RegCreateKeyEx(HKEY_CURRENT_USER, "Software\\Classes\\quetoo", 0, NULL,
+    if (RegCreateKeyEx(HKEY_CURRENT_USER, "Software\\Classes\\" PRODUCT, 0, NULL,
                        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &key, NULL) == ERROR_SUCCESS) {
-      const char *urlProto = "URL:Quetoo Protocol";
+      const char *urlProto = "URL:" PRODUCT_SHORT_NAME " Protocol";
       RegSetValueEx(key, NULL, 0, REG_SZ, (const BYTE *) urlProto, (DWORD) Str_Length(urlProto) + 1);
       RegSetValueEx(key, "URL Protocol", 0, REG_SZ, (const BYTE *) "", 1);
       RegCloseKey(key);
     }
 
     HKEY cmdKey;
-    if (RegCreateKeyEx(HKEY_CURRENT_USER, "Software\\Classes\\quetoo\\shell\\open\\command", 0, NULL,
+    if (RegCreateKeyEx(HKEY_CURRENT_USER, "Software\\Classes\\" PRODUCT "\\shell\\open\\command", 0, NULL,
                        REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &cmdKey, NULL) == ERROR_SUCCESS) {
       char cmd[MAX_PATH + 8];
       Str_Format(cmd, sizeof(cmd), "\"%s\" \"%%1\"", exePath);
@@ -594,10 +645,10 @@ int32_t main(int32_t argc, char *argv[]) {
   }
 #endif
 
-  // Handle quetoo:// URI scheme launch (Linux / Windows pass the URL as argv).
+  // Handle a launch by the product's URI scheme (Linux / Windows pass the URL as argv).
   for (int32_t i = 1; i < argc; i++) {
-    if (!Str_CompareN(argv[i], "quetoo://", 9)) {
-      Cbuf_AddText(va("connect %s\n", argv[i] + Str_Length("quetoo://")));
+    if (!Str_CompareN(argv[i], PRODUCT_URL_SCHEME, Str_Length(PRODUCT_URL_SCHEME))) {
+      Cbuf_AddText(va("connect %s\n", argv[i] + Str_Length(PRODUCT_URL_SCHEME)));
       break;
     }
   }
@@ -622,7 +673,7 @@ int32_t main(int32_t argc, char *argv[]) {
 
     if (timeScale->modified) {
       timeScale->modified = false;
-      timeScale->value = Clampf(timeScale->value, 0.25, 3.0);
+      timeScale->value = Clampf(timeScale->value, TIME_SCALE_MIN, TIME_SCALE_MAX);
     }
 
     do {

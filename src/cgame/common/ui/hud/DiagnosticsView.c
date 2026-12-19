@@ -116,6 +116,8 @@ static void refresh(DiagnosticsView *self, const ClientFrame *frame) {
          r->bspInlineModels, r->bspDrawElements, r->bspTriangles);
   addRow(self, "mesh", "%d models, %d draws, %d triangles",
          r->meshModels, r->meshDrawElements, r->meshTriangles);
+  addRow(self, "  instanced", "%d instances, %d draws", r->meshInstances, r->meshInstancedDraws);
+  addRow(self, "shadows", "%d draws", r->shadowDraws);
   addRow(self, "sprites", "%d sprites, %d beams, %d instances, %d draws",
          view->numSprites, view->numBeams, view->numSpriteInstances, r->spriteDrawElements);
   addRow(self, "decals", "%d draws", r->decalDrawElements);

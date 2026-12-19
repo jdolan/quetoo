@@ -29,6 +29,7 @@
 #include "installer.h"
 
 #include <Objectively/Array.h>
+#include <Objectively/Boole.h>
 #include <Objectively/Dictionary.h>
 #include <Objectively/JSONContext.h>
 #include <Objectively/Number.h>
@@ -42,36 +43,77 @@
 #include "archive.h"
 
 /**
- * @brief The release asset carrying this platform's engine build.
+ * @brief The release asset carrying this platform's build of the product.
  * @details Not derived from `BUILD`, which is an autoconf host triplet
- * (`x86_64-pc-linux-gnu`) and does not match how the assets are named.
+ * (`x86_64-pc-linux-gnu`) and does not match how the assets are named. Each
+ * product has its own, so that one product never updates itself to another.
  */
 #if defined(_WIN32)
-  #define INSTALLER_ASSET "quetoo-x86_64-pc-windows.zip"
+  #define INSTALLER_ASSET PRODUCT "-x86_64-pc-windows.zip"
 #elif defined(__APPLE__) && defined(__aarch64__)
-  #define INSTALLER_ASSET "quetoo-arm64-apple-darwin.dmg"
+  #define INSTALLER_ASSET PRODUCT "-arm64-apple-darwin.dmg"
 #elif defined(__aarch64__)
-  #define INSTALLER_ASSET "quetoo-aarch64-pc-linux.tar.gz"
+  #define INSTALLER_ASSET PRODUCT "-aarch64-pc-linux.tar.gz"
 #elif defined(__linux__)
-  #define INSTALLER_ASSET "quetoo-x86_64-pc-linux.tar.gz"
+  #define INSTALLER_ASSET PRODUCT "-x86_64-pc-linux.tar.gz"
 #else
   #define INSTALLER_ASSET NULL
 #endif
 
 /**
- * @brief The latest release, as reported by the GitHub Releases API.
+ * @brief The GitHub API, which the installer asks for the product's releases and its data's.
+ * @remarks A test build MAY define this and `INSTALLER_DATA_URL` to point the installer at a server
+ * of its own, for example with `CPPFLAGS='-include installer-test.h'`.
+ */
+#if !defined(INSTALLER_API_URL)
+  #define INSTALLER_API_URL "https://api.github.com"
+#endif
+
+/**
+ * @brief Where the product's game data is published, file by file, as `<url>/<game>/<path>`.
+ */
+#if !defined(INSTALLER_DATA_URL)
+  #define INSTALLER_DATA_URL PRODUCT_DATA_URL
+#endif
+
+/**
+ * @brief The releases of the product's repository.
+ */
+#define INSTALLER_RELEASES_URL INSTALLER_API_URL "/repos/" PRODUCT_RELEASES "/releases"
+
+/**
+ * @brief The repository's newest releases, among which a product whose tags take a prefix finds
+ * its own. The products are released together, so each one's newest is among the newest few.
+ */
+#define INSTALLER_RELEASES_LIST_URL INSTALLER_RELEASES_URL "?per_page=20"
+
+/**
+ * @brief The latest release of the product's data, which carries the data archive.
+ */
+#define INSTALLER_DATA_RELEASE_URL INSTALLER_API_URL "/repos/" PRODUCT_DATA_REPO "/releases/latest"
+
+/**
+ * @brief A release, as reported by the GitHub Releases API.
  */
 typedef struct {
   char tag[64];
+
+  /**
+   * @brief The tag, less the product's release prefix: `v1.2.3` for `aces-v1.2.3`, and for `v1.2.3`.
+   */
+  char version[64];
+
   char asset[MAX_QPATH];
   char url[MAX_OS_PATH * 2];
 } InstallerRelease;
 
 /**
- * @brief The games whose data every installation syncs, in order, whichever game is active.
- * @remarks A game module that ships data MUST be listed here, or players never receive it.
+ * @brief The games whose data the product syncs, in order, whichever game is active. The first is
+ * the one whose missing manifest has a fresh installation start from the data archive.
+ * @remarks A game module that ships data MUST be listed in its product's `PRODUCT_DATA_GAMES`, in
+ * configure.ac and in Quetoo.vs15/src/config.h, or players never receive it.
  */
-static const char *installerGames[] = { DEFAULT_GAME, "ctf" };
+static const char *installerGames[] = { PRODUCT_DATA_GAMES };
 
 /**
  * @brief The module type.
@@ -127,6 +169,12 @@ static struct {
    * a failure falls through to the file by file sync instead of retrying.
    */
   bool installedData;
+
+  /**
+   * @brief True once the installer has written or removed a data file, which the search path has
+   * to mount again.
+   */
+  bool changedData;
 
   /**
    * @brief The answer to the question the current state is asking.
@@ -197,19 +245,74 @@ static ident Installer_Cast(ident object, Class *clazz) {
 }
 
 /**
- * @brief Queries a GitHub Releases API endpoint for its latest release and the
- * named asset.
- * @details `/releases/latest` excludes drafts and prereleases, and carries the
- * asset list in the same response, so one request yields everything needed.
+ * @return True if `release`, from the GitHub Releases API, has `key` and it is true.
  */
-static bool Installer_FetchRelease(const char *api, const char *want, InstallerRelease *out) {
+static bool Installer_IsFlagged(const Dictionary *release, const char *key) {
+
+  const Boole *flag = Installer_Cast($(release, objectForKeyPath, key), _Boole());
+
+  return flag && flag->value;
+}
+
+/**
+ * @brief Finds the newest release in a GitHub Releases API listing whose tag begins with `prefix`.
+ * @details Drafts and prereleases are skipped, as `/releases/latest` skips them. The newest is the
+ * highest version after the prefix, whatever order the listing is in.
+ * @return The release, or `NULL` if none is the product's.
+ */
+static const Dictionary *Installer_NewestRelease(const Array *releases, const char *prefix) {
+
+  const Dictionary *newest = NULL;
+  const char *newestVersion = NULL;
+
+  const size_t len = Str_Length(prefix);
+
+  for (size_t i = 0; i < releases->count; i++) {
+
+    const Dictionary *release = Installer_Cast($(releases, objectAtIndex, i), _Dictionary());
+    if (release == NULL) {
+      continue;
+    }
+
+    if (Installer_IsFlagged(release, "draft") || Installer_IsFlagged(release, "prerelease")) {
+      continue;
+    }
+
+    const String *tag = Installer_Cast($(release, objectForKeyPath, "tag_name"), _String());
+    if (tag == NULL || !Str_HasPrefix(tag->chars, prefix)) {
+      continue;
+    }
+
+    if (newest == NULL || Installer_CompareVersions(tag->chars + len, newestVersion) > 0) {
+      newest = release;
+      newestVersion = tag->chars + len;
+    }
+  }
+
+  return newest;
+}
+
+/**
+ * @brief Queries a GitHub Releases API endpoint for a release and its named asset.
+ * @details With no `prefix`, `api` is a single release, such as `/releases/latest`, which
+ * excludes drafts and prereleases. With one, `api` is a listing of releases, of which the newest
+ * whose tag begins with `prefix` is taken. Either way, the release carries its asset list, so one
+ * request yields everything needed.
+ * @return True if `out` holds the release and its asset, or if a listing held no release of the
+ * product at all, which leaves `out->tag` empty: there is nothing to update to, and that is not a
+ * failure.
+ */
+static bool Installer_FetchRelease(const char *api, const char *prefix, const char *want,
+                                   InstallerRelease *out) {
 
   const char *headers[] = {
     "Accept", "application/vnd.github+json",
     "X-GitHub-Api-Version", "2022-11-28",
-    "User-Agent", "quetoo/" VERSION,
+    "User-Agent", PRODUCT "/" VERSION,
     NULL
   };
+
+  memset(out, 0, sizeof(*out));
 
   Data *data = NULL;
   const int32_t status = $(module.restClient, get, api, headers, &data);
@@ -226,7 +329,20 @@ static bool Installer_FetchRelease(const char *api, const char *want, InstallerR
 
   bool success = false;
 
-  Dictionary *root = Installer_Cast(object, _Dictionary());
+  const Dictionary *root = NULL;
+
+  if (prefix && *prefix) {
+    const Array *releases = Installer_Cast(object, _Array());
+    if (releases) {
+      root = Installer_NewestRelease(releases, prefix);
+      if (root == NULL) {
+        Com_Print("No %sv* release in %s\n", prefix, api);
+        success = true;
+      }
+    }
+  } else {
+    root = Installer_Cast(object, _Dictionary());
+  }
 
   if (root) {
 
@@ -236,6 +352,7 @@ static bool Installer_FetchRelease(const char *api, const char *want, InstallerR
     if (tag && assets) {
 
       Str_Copy(out->tag, tag->chars, sizeof(out->tag));
+      Str_Copy(out->version, tag->chars + (prefix ? Str_Length(prefix) : 0), sizeof(out->version));
 
       for (size_t i = 0; i < assets->count; i++) {
 
@@ -266,12 +383,40 @@ static bool Installer_FetchRelease(const char *api, const char *want, InstallerR
   release(context);
 
   if (success) {
-    Com_Debug(DEBUG_INSTALLER, "Latest release %s, asset %s\n", out->tag, out->asset);
+    if (*out->tag) {
+      Com_Debug(DEBUG_INSTALLER, "Latest release %s, asset %s\n", out->tag, out->asset);
+    }
   } else {
     Com_Warn("No %s in %s\n", want, api);
   }
 
   return success;
+}
+
+/**
+ * @brief Queries the product's repository for its newest release and the named asset.
+ * @details A product whose tags take a `prefix` shares its repository, and finds its own releases
+ * among the others'. Otherwise the repository's latest release is the product's.
+ */
+static bool Installer_FetchProductRelease(const char *prefix, const char *want, InstallerRelease *out) {
+
+  if (*prefix) {
+    return Installer_FetchRelease(INSTALLER_RELEASES_LIST_URL, prefix, want, out);
+  }
+
+  return Installer_FetchRelease(INSTALLER_RELEASES_URL "/latest", NULL, want, out);
+}
+
+/**
+ * @brief The page from which the player may download the product's `release` by hand.
+ */
+static void Installer_ReleasePage(const char *prefix, const InstallerRelease *release, char *out, size_t len) {
+
+  if (*prefix) {
+    Str_Format(out, len, "https://github.com/" PRODUCT_RELEASES "/releases/tag/%s", release->tag);
+  } else {
+    Str_Copy(out, "https://github.com/" PRODUCT_RELEASES "/releases/latest", len);
+  }
 }
 
 /**
@@ -347,9 +492,9 @@ static void Installer_RemoveTree(const char *path) {
  * in a source tree. Only engine updates depend on it; game content is written
  * to `Fs_DataDir()` and syncs as usual.
  * @details Everywhere but macOS this is the installation itself, and an update
- * replaces files within it. On macOS the installation *is* `Quetoo.app` and an
- * update replaces the whole bundle, so staging inside it would carry the staged
- * payload along when the bundle is renamed aside.
+ * replaces files within it. On macOS the installation *is* the app bundle,
+ * `Quetoo.app` or `Aces.app`, and an update replaces the whole bundle, so staging
+ * inside it would carry the staged payload along when the bundle is renamed aside.
  */
 static void Installer_StagingParent(char *out, size_t len) {
 
@@ -366,14 +511,15 @@ static void Installer_StagingParent(char *out, size_t len) {
 }
 
 /**
- * @brief The directory holding a downloaded update until it is applied.
+ * @brief The directory holding a downloaded update until it is applied, named for the product,
+ * since on macOS every product's bundle stages beside the others in Applications.
  */
 static void Installer_PendingDir(char *out, size_t len) {
 
   char parent[MAX_OS_PATH];
   Installer_StagingParent(parent, sizeof(parent));
 
-  Str_Format(out, (int32_t) len, "%s/.quetoo-pending", parent);
+  Str_Format(out, (int32_t) len, "%s/." PRODUCT "-pending", parent);
 }
 
 /**
@@ -521,11 +667,11 @@ static void Installer_WritePending(const char *pending) {
 
   char root[MAX_OS_PATH];
 #if defined(__APPLE__)
-  Str_Format(root, sizeof(root), "%s/Quetoo.app", pending);
+  Str_Format(root, sizeof(root), "%s/" PRODUCT_SHORT_NAME ".app", pending);
 #elif defined(_WIN32)
   Str_Copy(root, pending, sizeof(root));
 #else
-  Str_Format(root, sizeof(root), "%s/quetoo", pending);
+  Str_Format(root, sizeof(root), "%s/" PRODUCT, pending);
 #endif
 
   char path[MAX_OS_PATH], temp[MAX_OS_PATH];
@@ -538,7 +684,7 @@ static void Installer_WritePending(const char *pending) {
     return;
   }
 
-  fprintf(file, "%s\n%s\n", module.release.tag, root);
+  fprintf(file, "%s\n%s\n", module.release.version, root);
 
 #if !defined(__APPLE__)
   SDL_EnumerateDirectory(root, Installer_EnumeratePending, file);
@@ -577,6 +723,7 @@ static void Installer_PruneStaleEntry(const HashTable *table, ident key, ident v
       return;
     }
     if (SDL_RemovePath(fullPath)) {
+      module.changedData = true;
       Com_Debug(DEBUG_COMMON, "Pruned stale file: %s\n", entry->path);
     } else {
       Com_Warn("Failed to remove stale file: %s\n", fullPath);
@@ -652,7 +799,7 @@ static bool Installer_DownloadFile(const ManifestEntry *entry) {
   *dst = '\0';
 
   char url[MAX_OS_PATH * 2];
-  Str_Format(url, sizeof(url), QUETOO_DATA_BASE_URL "/%s/%s", Installer_Game(), encoded);
+  Str_Format(url, sizeof(url), INSTALLER_DATA_URL "/%s/%s", Installer_Game(), encoded);
 
   Data *data = NULL;
 
@@ -768,12 +915,12 @@ static bool Installer_InstallData(void) {
   InstallerStatus *in = &module.status;
 
   InstallerRelease data;
-  if (!Installer_FetchRelease(QUETOO_DATA_API_URL, QUETOO_DATA_ARCHIVE, &data)) {
+  if (!Installer_FetchRelease(INSTALLER_DATA_RELEASE_URL, NULL, PRODUCT_DATA_ARCHIVE, &data)) {
     return false;
   }
 
   char archive[MAX_OS_PATH];
-  Str_Format(archive, sizeof(archive), "%s/%s", Fs_DataDir(), QUETOO_DATA_ARCHIVE);
+  Str_Format(archive, sizeof(archive), "%s/%s", Fs_DataDir(), PRODUCT_DATA_ARCHIVE);
 
   if (!SDL_CreateDirectory(Fs_DataDir())) {
     Com_Warn("Failed to create %s: %s\n", Fs_DataDir(), SDL_GetError());
@@ -910,7 +1057,7 @@ static int Installer_Thread(void *unused) {
           break;
         }
 
-        const bool ok = Installer_FetchRelease(QUETOO_RELEASES_API_URL, asset, &module.release);
+        const bool ok = Installer_FetchProductRelease(PRODUCT_RELEASE_PREFIX, asset, &module.release);
 
         char parent[MAX_OS_PATH];
         Installer_StagingParent(parent, sizeof(parent));
@@ -927,16 +1074,20 @@ static int Installer_Thread(void *unused) {
           if (!ok) {
             in->state = INSTALLER_ERROR;
             Str_Format(in->error, sizeof(in->error), "Failed to check for updates");
-          } else if (Installer_CompareVersions(module.release.tag, version->string) > 0) {
+          } else if (*module.release.tag &&
+                     Installer_CompareVersions(module.release.version, version->string) > 0) {
             if (writable) {
               in->state = INSTALLER_BIN_AVAILABLE;
               Str_Copy(in->currentFile, module.release.asset, sizeof(in->currentFile));
             } else {
               in->state = INSTALLER_CHECKING_DATA;
               if (!managed) {
-                Com_Warn("Quetoo %s is available, but %s is not writable.\n"
-                         "Download it from %s\n", module.release.tag,
-                         *parent ? parent : "this installation", QUETOO_RELEASES_PAGE);
+                char page[MAX_OS_PATH];
+                Installer_ReleasePage(PRODUCT_RELEASE_PREFIX, &module.release, page, sizeof(page));
+
+                Com_Warn(PRODUCT_SHORT_NAME " %s is available, but %s is not writable.\n"
+                         "Download it from %s\n", module.release.version,
+                         *parent ? parent : "this installation", page);
               }
             }
           } else {
@@ -951,6 +1102,7 @@ static int Installer_Thread(void *unused) {
 
         if (module.game == 0 && !module.installedData && !Installer_HasManifest()) {
           module.installedData = true;
+          module.changedData = true;
           if (!Installer_InstallData()) {
             Com_Warn("Falling back to a file by file sync\n");
           }
@@ -964,7 +1116,7 @@ static int Installer_Thread(void *unused) {
 
         Data *data = NULL;
         char manifestUrl[MAX_OS_PATH];
-        Str_Format(manifestUrl, sizeof(manifestUrl), QUETOO_DATA_BASE_URL "/%s/manifest.mf", Installer_Game());
+        Str_Format(manifestUrl, sizeof(manifestUrl), INSTALLER_DATA_URL "/%s/manifest.mf", Installer_Game());
         const int32_t httpStatus = $(module.restClient, get, manifestUrl, NULL, &data);
         if (httpStatus == 404 && module.game > 0) {
           Com_Print("No game data is published for %s\n", Installer_Game());
@@ -1009,6 +1161,7 @@ static int Installer_Thread(void *unused) {
           if (filesTotal == 0) {
             in->state = INSTALLER_COMMITTING_DATA;
           } else {
+            module.changedData = true;
             in->state = INSTALLER_DOWNLOADING_DATA;
             in->filesTotal = filesTotal;
             in->kbytesTotal = kbytesTotal;
@@ -1063,7 +1216,7 @@ static int Installer_Thread(void *unused) {
             in->kbytesDone = 0;
             in->kbytesTotal = 0;
           } else {
-            Com_Print("Skipping the update to Quetoo %s.\n", module.release.tag);
+            Com_Print("Skipping the update to " PRODUCT_SHORT_NAME " %s.\n", module.release.version);
             in->state = INSTALLER_CHECKING_DATA;
           }
         }
@@ -1112,7 +1265,7 @@ static int Installer_Thread(void *unused) {
 
         if (ok) {
           Installer_WritePending(pending);
-          Com_Print("Quetoo %s staged; it will be applied when you quit.\n", module.release.tag);
+          Com_Print(PRODUCT_SHORT_NAME " %s staged; it will be applied when you quit.\n", module.release.version);
         } else {
           Installer_RemoveTree(pending);
         }
@@ -1411,6 +1564,13 @@ bool Installer_ShouldRelaunch(void) {
   return module.relaunch;
 }
 
+/**
+ * @return True if the installer wrote or removed any data file.
+ */
+bool Installer_ChangedData(void) {
+  return module.changedData;
+}
+
 void Installer_ApplyPending(void) {
 
   if (*Fs_BaseDir() == '\0') {
@@ -1494,7 +1654,7 @@ void Installer_ApplyPending(void) {
 
   if (success) {
     Installer_RemoveTree(pending);
-    Com_Print("Updated to Quetoo %s.\n", version);
+    Com_Print("Updated to " PRODUCT_SHORT_NAME " %s.\n", version);
   } else {
     Com_Warn("Could not apply the staged update; the previous version is intact "
              "and it will be retried on the next exit.\n");

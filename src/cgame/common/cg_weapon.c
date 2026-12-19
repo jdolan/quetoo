@@ -154,6 +154,10 @@ void Cg_AddWeapon(ClientEntity *ent, RenderEntity *self) {
 
   w.model = cgameWeapons[active].model;
 
+  if (!w.model) {
+    return; // a weapon without a model, such as an aircraft's guns, is not held in view
+  }
+
   if (cgameWeapons[active].tag < WEAPON_QUAKE_SHOTGUN ||
       cgameWeapons[active].tag > WEAPON_QUAKE_THUNDERBOLT) {
     switch (cg_hand->integer) {

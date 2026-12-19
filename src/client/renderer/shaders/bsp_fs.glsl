@@ -32,14 +32,15 @@
 #include "uniforms.glsl"
 
 // material.glsl declares the canonical BINDING_SAMPLER_MATERIAL..STAGE_NEXT
-// family unconditionally; BSP additionally has its own liquid-warp and subview
-// samplers after them (mesh/sky never set STAGE_WARP, and only BSP faces show a
-// subview). This stage samples all 12 plus those two (14 total), so storage
-// bindings must follow those 14 -- see material.glsl's
+// family unconditionally; BSP additionally has its own liquid-warp, subview and
+// directional shadow samplers after them (mesh/sky never set STAGE_WARP, and only
+// BSP faces show a subview). This stage samples all 12 plus those three (15 total),
+// so storage bindings must follow those 15 -- see material.glsl's
 // BINDING_STORAGE_NUM_ACTIVE_SAMPLERS comment.
 #define BINDING_SAMPLER_WARP                 12
 #define BINDING_SAMPLER_SUBVIEW              13
-#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS  14
+#define BINDING_SAMPLER_DIRECTIONAL_SHADOWS  14
+#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS  15
 #define BINDING_UNIFORMS_MATERIAL            2
 
 #include "common.glsl"
@@ -65,6 +66,11 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform bspLocalsBl
    */
   int subviewMirrored;
 };
+
+/**
+ * @brief The directional lights' shadow maps, one layer per light.
+ */
+layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DIRECTIONAL_SHADOWS) uniform sampler2DArrayShadow textureDirectionalShadows;
 
 #include "light.glsl"
 
@@ -233,6 +239,14 @@ void main(void) {
     outColor.rgb *= (fragment.ambient + fragment.diffuse);
     outColor.rgb += fragment.specular;
 
+    outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist));
+
+    // the sky is sought only where the world fades into it, which most of what is seen does not
+    const float horizon = horizonFactor(vertex.modelPosition);
+    if (horizon > 0.0) {
+      outColor.rgb = mix(outColor.rgb, skyColor(vertex.modelPosition), horizon);
+    }
+
   } else {
 
     // a `portal` or `reflect` stage draws the subview its face shows, in place of a texture.
@@ -323,6 +337,8 @@ void main(void) {
     if ((material.flags & STAGE_EMISSIVE) == STAGE_EMISSIVE) {
       outColor.rgb += fragment.diffuseSample.rgb * material.emissive;
     }
+
+    fogMaterialStage(outColor, fragment.viewDist, vertex.modelPosition);
   }
 
   if (drawVoxels == 1) {

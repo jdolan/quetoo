@@ -61,6 +61,11 @@ struct MapshotThumbnailView {
   char map[MAX_QPATH];
 
   /**
+   * @brief The scenario played on the map, or empty.
+   */
+  char scenario[MAX_QPATH];
+
+  /**
    * @brief The slideshow, which fills this view.
    * @private
    */
@@ -94,14 +99,16 @@ struct MapshotThumbnailViewInterface {
   MapshotThumbnailView *(*initWithFrame)(MapshotThumbnailView *self, const SDL_Rect *frame);
 
   /**
-   * @fn void MapshotThumbnailView::setMap(MapshotThumbnailView *self, const char *map)
-   * @brief Shows the mapshots of `map`, replacing any shown before.
+   * @fn void MapshotThumbnailView::setMap(MapshotThumbnailView *self, const char *map, const char *scenario)
+   * @brief Shows the mapshots of `map`, or of its `scenario` where it has some of its own, replacing
+   * any shown before.
    * @param self The MapshotThumbnailView.
    * @param map The map name, or `NULL` to show nothing.
+   * @param scenario The scenario's name, or `NULL` or empty for none.
    * @remarks The mapshots are found on the worker thread, since that enumerates the filesystem.
    * @memberof MapshotThumbnailView
    */
-  void (*setMap)(MapshotThumbnailView *self, const char *map);
+  void (*setMap)(MapshotThumbnailView *self, const char *map, const char *scenario);
 };
 
 CGAME_EXPORT Class *_MapshotThumbnailView(void);

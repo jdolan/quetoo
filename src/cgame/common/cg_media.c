@@ -45,10 +45,10 @@ void Cg_CreateFramebuffer(void) {
     .size = MakeSize(rect.w, rect.h),
     .colorAttachments = {
       { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = { 0.f, 0.f, 0.f, 1.f } },
-      { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { 1.f, 1.f, 1.f, 1.f }, .doubleBuffered = true },
+      { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
     },
     .numColorTargets = 2,
-    .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = 1.f },
+    .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
   });
 }
 
@@ -84,18 +84,10 @@ static RenderAnimation *Cg_LoadAnimatedSprite(RenderAtlas *atlas, char *basePath
 }
 
 /**
- * @brief Updates all media references for the client game.
+ * @brief The default module's sounds: Quetoo's weapons, ambients and the like.
  */
-void Cg_LoadMedia(void) {
+static void Cg_LoadSounds_Common(void) {
   char name[MAX_QPATH];
-
-  cgi.FreeTag(MEM_TAG_CGAME);
-  cgi.FreeTag(MEM_TAG_CGAME_LEVEL);
-  
-  cgi.LoadingProgress(-1, "sounds");
-
-  cgameMedia.sounds.chat = cgi.LoadSample("misc/chat", ASSET_CONTEXT_SOUNDS);
-  cgameMedia.sounds.teamChat = cgi.LoadSample("misc/teamchat", ASSET_CONTEXT_SOUNDS);
 
   cgameMedia.sounds.blasterFire = cgi.LoadSample("weapons/blaster/fire", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.blasterHit = cgi.LoadSample("weapons/blaster/hit", ASSET_CONTEXT_SOUNDS);
@@ -112,10 +104,6 @@ void Cg_LoadMedia(void) {
   cgameMedia.sounds.bfgFire = cgi.LoadSample("weapons/bfg/fire", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.bfgHit = cgi.LoadSample("weapons/bfg/hit", ASSET_CONTEXT_SOUNDS);
 
-#if defined(G_HOOK)
-  cgameMedia.sounds.hookHit = cgi.LoadSample("grapplehook/hit", ASSET_CONTEXT_SOUNDS);
-#endif
-
   cgameMedia.sounds.quakeShotgunFire = cgi.LoadSample("weapons/quake_shotgun/fire", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.quakeSuperShotgunFire = cgi.LoadSample("weapons/quake_supershotgun/fire", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.quakeNailgunFire = cgi.LoadSample("weapons/quake_nailgun/fire", ASSET_CONTEXT_SOUNDS);
@@ -127,12 +115,111 @@ void Cg_LoadMedia(void) {
   cgameMedia.sounds.quake2ShotgunFire = cgi.LoadSample("weapons/quake2_shotgun/fire", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.quake2HyperblasterFire = cgi.LoadSample("weapons/quake2_hyperblaster/fire", ASSET_CONTEXT_SOUNDS);
 
-  cgameMedia.sounds.explosion = cgi.LoadSample("weapons/common/explosion", ASSET_CONTEXT_SOUNDS);
-  cgameMedia.sounds.teleport = cgi.LoadSample("misc/teleport", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.respawn = cgi.LoadSample("misc/respawn", ASSET_CONTEXT_SOUNDS);
-  cgameMedia.sounds.sparks = cgi.LoadSample("ambient/sparks", ASSET_CONTEXT_SOUNDS);
+
   cgameMedia.sounds.fire = cgi.LoadSample("ambient/fire_1", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.steam = cgi.LoadSample("ambient/steam_1", ASSET_CONTEXT_SOUNDS);
+
+  for (uint32_t i = 0; i < lengthof(cgameMedia.sounds.quake2MachinegunFire); i++) {
+    Str_Format(name, sizeof(name), "weapons/quake2_machinegun/fire_%" PRIu32, i + 1);
+    cgameMedia.sounds.quake2MachinegunFire[i] = cgi.LoadSample(name, ASSET_CONTEXT_SOUNDS);
+  }
+}
+
+CGameLoadSoundsHook Cg_LoadSounds = Cg_LoadSounds_Common;
+
+/**
+ * @brief The default module's sprites and beams: Quetoo's weapons, effects and the like.
+ */
+static void Cg_LoadSprites_Common(RenderAtlas *atlas) {
+  cgameMedia.beams.line = cgi.LoadImage("sprites/line", IMG_SPRITE);
+  cgameMedia.beams.rail = cgi.LoadImage("sprites/beam", IMG_SPRITE);
+  cgameMedia.beams.lightning = cgi.LoadImage("sprites/lightning", IMG_SPRITE);
+
+  cgameMedia.beams.tail = cgi.LoadImage("sprites/particle_tail", IMG_SPRITE);
+
+  cgameMedia.sprites.particle3 = cgi.LoadAtlasImage(atlas, "sprites/particle3", IMG_SPRITE);
+
+  cgameMedia.sprites.ring = cgi.LoadAtlasImage(atlas, "sprites/ring", IMG_SPRITE);
+  cgameMedia.sprites.blasterFlash = cgi.LoadAtlasImage(atlas, "sprites/blast_01/blast_01_flash", IMG_SPRITE);
+  cgameMedia.sprites.anisoFlare01 = cgi.LoadAtlasImage(atlas, "sprites/aniso_flare_01", IMG_SPRITE);
+
+  cgameMedia.sprites.explosionFlash = cgi.LoadAtlasImage(atlas, "sprites/explosion_flash", IMG_SPRITE);
+
+  cgameMedia.sprites.steam = cgi.LoadAtlasImage(atlas, "sprites/steam", IMG_SPRITE);
+
+  cgameMedia.sprites.plasmaVar01 = cgi.LoadAtlasImage(atlas, "sprites/plasma/plasma_var01", IMG_SPRITE);
+  cgameMedia.sprites.plasmaVar02 = cgi.LoadAtlasImage(atlas, "sprites/plasma/plasma_var02", IMG_SPRITE);
+  cgameMedia.sprites.plasmaVar03 = cgi.LoadAtlasImage(atlas, "sprites/plasma/plasma_var03", IMG_SPRITE);
+  cgameMedia.sprites.blob01 = cgi.LoadAtlasImage(atlas, "sprites/blob_01", IMG_SPRITE);
+  cgameMedia.sprites.electro02 = cgi.LoadAtlasImage(atlas, "sprites/electro_02/electro_02", IMG_SPRITE);
+  cgameMedia.sprites.teleport = cgi.LoadAtlasImage(atlas, "sprites/teleport", IMG_SPRITE);
+  cgameMedia.sprites.teleportCore = cgi.LoadAtlasImage(atlas, "sprites/teleport_core", IMG_SPRITE);
+
+  cgameMedia.sprites.abstract01 = cgi.LoadAtlasImage(atlas, "sprites/abstract/abstract_01", IMG_SPRITE);
+
+  cgameMedia.sprites.blasterRing = Cg_LoadAnimatedSprite(atlas, "sprites/blast_01/blast_01_ring", "_%02" PRIu32, 1, 7);
+
+  cgameMedia.sprites.rocketFlame = Cg_LoadAnimatedSprite(atlas, "sprites/flame_03/flame_03", "_%02" PRIu32, 1, 29);
+  cgameMedia.sprites.blasterFlame = Cg_LoadAnimatedSprite(atlas, "sprites/flame_mono_01/flame_mono_01", "_%02" PRIu32, 1, 21);
+  cgameMedia.sprites.smoke04 = Cg_LoadAnimatedSprite(atlas, "sprites/smoke_04/smoke_04", "_%02" PRIu32, 1, 90);
+  cgameMedia.sprites.smoke05 = Cg_LoadAnimatedSprite(atlas, "sprites/smoke_05/smoke_05", "_%02" PRIu32, 1, 99);
+  cgameMedia.sprites.bfgExplosion2 = Cg_LoadAnimatedSprite(atlas, "sprites/bfg_explosion_02/bfg_explosion_02", "_%02" PRIu32, 1, 23);
+  cgameMedia.sprites.bfgExplosion3 = Cg_LoadAnimatedSprite(atlas, "sprites/bfg_explosion_03/bfg_explosion_03", "_%02" PRIu32, 1, 21);
+
+  cgameMedia.sprites.poof02 = Cg_LoadAnimatedSprite(atlas, "sprites/poof_02/poof_02", "_%02" PRIu32, 1, 17);
+
+  cgameMedia.sprites.electro01 = Cg_LoadAnimatedSprite(atlas, "sprites/electro_01/electro_01", "_%02" PRIu32, 1, 5);
+  cgameMedia.sprites.fireball01 = Cg_LoadAnimatedSprite(atlas, "sprites/fireball_01/fireball_01", "_%02" PRIu32, 0, 63);
+
+  cgameMedia.sprites.hyperball01 = Cg_LoadAnimatedSprite(atlas, "sprites/hyperball_01/hyperball_01", "_%02" PRIu32, 1, 32);
+  cgameMedia.sprites.fizz01 = Cg_LoadAnimatedSprite(atlas, "sprites/fizz_01/fizz_01", "_%02" PRIu32, 1, 24);
+}
+
+CGameLoadSpritesHook Cg_LoadSprites = Cg_LoadSprites_Common;
+
+/**
+ * @brief The default module's decals: Quetoo's bullet burns and slug marks.
+ */
+static void Cg_LoadDecals_Common(RenderAtlas *atlas) {
+  char name[MAX_QPATH];
+
+  for (size_t i = 0; i < lengthof(cgameMedia.decals.burn); i++) {
+    Str_Format(name, sizeof(name), "decals/burn_%zd", i);
+    cgameMedia.decals.burn[i] = cgi.LoadAtlasImage(atlas, name, IMG_SPRITE);
+  }
+
+  for (size_t i = 0; i < lengthof(cgameMedia.decals.slug); i++) {
+      Str_Format(name, sizeof(name), "decals/slug_%zd", i);
+      cgameMedia.decals.slug[i] = cgi.LoadAtlasImage(atlas, name, IMG_SPRITE);
+  }
+}
+
+CGameLoadDecalsHook Cg_LoadDecals = Cg_LoadDecals_Common;
+
+/**
+ * @brief Updates all media references for the client game.
+ */
+void Cg_LoadMedia(void) {
+  char name[MAX_QPATH];
+
+  cgi.FreeTag(MEM_TAG_CGAME);
+  cgi.FreeTag(MEM_TAG_CGAME_LEVEL);
+  
+  cgi.LoadingProgress(-1, "sounds");
+
+  cgameMedia.sounds.chat = cgi.LoadSample("misc/chat", ASSET_CONTEXT_SOUNDS);
+  cgameMedia.sounds.teamChat = cgi.LoadSample("misc/teamchat", ASSET_CONTEXT_SOUNDS);
+
+
+#if defined(G_HOOK)
+  cgameMedia.sounds.hookHit = cgi.LoadSample("grapplehook/hit", ASSET_CONTEXT_SOUNDS);
+#endif
+
+
+  cgameMedia.sounds.explosion = cgi.LoadSample("weapons/common/explosion", ASSET_CONTEXT_SOUNDS);
+  cgameMedia.sounds.teleport = cgi.LoadSample("misc/teleport", ASSET_CONTEXT_SOUNDS);
+  cgameMedia.sounds.sparks = cgi.LoadSample("ambient/sparks", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.rain = cgi.LoadSample("ambient/rain", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.snow = cgi.LoadSample("ambient/snow", ASSET_CONTEXT_SOUNDS);
   cgameMedia.sounds.ash = cgi.LoadSample("ambient/ash", ASSET_CONTEXT_SOUNDS);
@@ -149,78 +236,47 @@ void Cg_LoadMedia(void) {
     cgameMedia.sounds.machinegunFire[i] = cgi.LoadSample(name, ASSET_CONTEXT_SOUNDS);
   }
 
-  for (uint32_t i = 0; i < lengthof(cgameMedia.sounds.quake2MachinegunFire); i++) {
-    Str_Format(name, sizeof(name), "weapons/quake2_machinegun/fire_%" PRIu32, i + 1);
-    cgameMedia.sounds.quake2MachinegunFire[i] = cgi.LoadSample(name, ASSET_CONTEXT_SOUNDS);
-  }
 
   for (uint32_t i = 0; i < lengthof(cgameMedia.sounds.machinegunHit); i++) {
     Str_Format(name, sizeof(name), "weapons/machinegun/hit_%" PRIu32, i + 1);
     cgameMedia.sounds.machinegunHit[i] = cgi.LoadSample(name, ASSET_CONTEXT_SOUNDS);
   }
 
+  Cg_LoadSounds();
+
   cgi.LoadingProgress(-1, "sprites");
 
   Cg_FreeSprites();
 
   cgameMedia.beams.hook = cgi.LoadImage("sprites/rope", IMG_SPRITE);
-  cgameMedia.beams.line = cgi.LoadImage("sprites/line", IMG_SPRITE);
-  cgameMedia.beams.rail = cgi.LoadImage("sprites/beam", IMG_SPRITE);
-  cgameMedia.beams.lightning = cgi.LoadImage("sprites/lightning", IMG_SPRITE);
   cgameMedia.beams.tracer = cgi.LoadImage("sprites/tracer", IMG_SPRITE);
-  cgameMedia.beams.tail = cgi.LoadImage("sprites/particle_tail", IMG_SPRITE);
 
   spriteAtlas = cgi.LoadAtlas("cg_sprite_atlas");
   cgameMedia.sprites.particle = cgi.LoadAtlasImage(spriteAtlas, "sprites/particle", IMG_SPRITE);
   cgameMedia.sprites.particle2 = cgi.LoadAtlasImage(spriteAtlas, "sprites/particle2", IMG_SPRITE);
-  cgameMedia.sprites.particle3 = cgi.LoadAtlasImage(spriteAtlas, "sprites/particle3", IMG_SPRITE);
   cgameMedia.sprites.flash = cgi.LoadAtlasImage(spriteAtlas, "sprites/flash", IMG_SPRITE);
-  cgameMedia.sprites.ring = cgi.LoadAtlasImage(spriteAtlas, "sprites/ring", IMG_SPRITE);
-  cgameMedia.sprites.blasterFlash = cgi.LoadAtlasImage(spriteAtlas, "sprites/blast_01/blast_01_flash", IMG_SPRITE);
-  cgameMedia.sprites.anisoFlare01 = cgi.LoadAtlasImage(spriteAtlas, "sprites/aniso_flare_01", IMG_SPRITE);
   cgameMedia.sprites.smoke = cgi.LoadAtlasImage(spriteAtlas, "sprites/smoke", IMG_SPRITE);
   cgameMedia.sprites.flame = cgi.LoadAtlasImage(spriteAtlas, "sprites/flame", IMG_SPRITE);
   cgameMedia.sprites.explosionGlow = cgi.LoadAtlasImage(spriteAtlas, "sprites/explosion_glow", IMG_SPRITE);
-  cgameMedia.sprites.explosionFlash = cgi.LoadAtlasImage(spriteAtlas, "sprites/explosion_flash", IMG_SPRITE);
   cgameMedia.sprites.spark = cgi.LoadAtlasImage(spriteAtlas, "sprites/spark", IMG_SPRITE);
-  cgameMedia.sprites.rain = cgi.LoadAtlasImage(spriteAtlas, "sprites/rain", IMG_SPRITE);
   cgameMedia.sprites.snow = cgi.LoadAtlasImage(spriteAtlas, "sprites/snow", IMG_SPRITE);
   cgameMedia.sprites.ash = cgi.LoadAtlasImage(spriteAtlas, "sprites/ash", IMG_SPRITE);
-  cgameMedia.sprites.steam = cgi.LoadAtlasImage(spriteAtlas, "sprites/steam", IMG_SPRITE);
   cgameMedia.sprites.bubble = cgi.LoadAtlasImage(spriteAtlas, "sprites/bubble", IMG_SPRITE);
   cgameMedia.sprites.inactive = cgi.LoadAtlasImage(spriteAtlas, "sprites/inactive", IMG_SPRITE);
-  cgameMedia.sprites.plasmaVar01 = cgi.LoadAtlasImage(spriteAtlas, "sprites/plasma/plasma_var01", IMG_SPRITE);
-  cgameMedia.sprites.plasmaVar02 = cgi.LoadAtlasImage(spriteAtlas, "sprites/plasma/plasma_var02", IMG_SPRITE);
-  cgameMedia.sprites.plasmaVar03 = cgi.LoadAtlasImage(spriteAtlas, "sprites/plasma/plasma_var03", IMG_SPRITE);
-  cgameMedia.sprites.blob01 = cgi.LoadAtlasImage(spriteAtlas, "sprites/blob_01", IMG_SPRITE);
-  cgameMedia.sprites.electro02 = cgi.LoadAtlasImage(spriteAtlas, "sprites/electro_02/electro_02", IMG_SPRITE);
-  cgameMedia.sprites.teleport = cgi.LoadAtlasImage(spriteAtlas, "sprites/teleport", IMG_SPRITE);
-  cgameMedia.sprites.teleportCore = cgi.LoadAtlasImage(spriteAtlas, "sprites/teleport_core", IMG_SPRITE);
   cgameMedia.sprites.splash0203 = cgi.LoadAtlasImage(spriteAtlas, "sprites/splash_02/splash_02_03", IMG_SPRITE);
   cgameMedia.sprites.impactSpark01Dot = cgi.LoadAtlasImage(spriteAtlas, "sprites/impact_spark_01/impact_spark_01_dot", IMG_SPRITE);
   cgameMedia.sprites.puffCloud = cgi.LoadAtlasImage(spriteAtlas, "sprites/puff_cloud", IMG_SPRITE);
   cgameMedia.sprites.waterCircle = cgi.LoadAtlasImage(spriteAtlas, "sprites/water/splash_01_circle", IMG_SPRITE);
   cgameMedia.sprites.waterRing = cgi.LoadAtlasImage(spriteAtlas, "sprites/water/splash_01_ring", IMG_SPRITE);
   cgameMedia.sprites.waterRing2 = cgi.LoadAtlasImage(spriteAtlas, "sprites/water/splash_01_ring2", IMG_SPRITE);
-  cgameMedia.sprites.abstract01 = cgi.LoadAtlasImage(spriteAtlas, "sprites/abstract/abstract_01", IMG_SPRITE);
 
-  cgameMedia.sprites.blasterRing = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/blast_01/blast_01_ring", "_%02" PRIu32, 1, 7);
   cgameMedia.sprites.explosion = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/explosion_01/explosion_01", "_%02" PRIu32, 1, 36);
   cgameMedia.sprites.explosionRing02 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/explosion_ring_02/explosion_ring_02", "_%02" PRIu32, 1, 7);
-  cgameMedia.sprites.rocketFlame = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/flame_03/flame_03", "_%02" PRIu32, 1, 29);
-  cgameMedia.sprites.blasterFlame = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/flame_mono_01/flame_mono_01", "_%02" PRIu32, 1, 21);
-  cgameMedia.sprites.smoke04 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/smoke_04/smoke_04", "_%02" PRIu32, 1, 90);
-  cgameMedia.sprites.smoke05 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/smoke_05/smoke_05", "_%02" PRIu32, 1, 99);
-  cgameMedia.sprites.bfgExplosion2 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/bfg_explosion_02/bfg_explosion_02", "_%02" PRIu32, 1, 23);
-  cgameMedia.sprites.bfgExplosion3 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/bfg_explosion_03/bfg_explosion_03", "_%02" PRIu32, 1, 21);
   cgameMedia.sprites.poof01 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/poof_01/poof_01", "_%02" PRIu32, 1, 34);
-  cgameMedia.sprites.poof02 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/poof_02/poof_02", "_%02" PRIu32, 1, 17);
   cgameMedia.sprites.blood01 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/blood_01/blood_01", "_%02" PRIu32, 1, 10);
-  cgameMedia.sprites.electro01 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/electro_01/electro_01", "_%02" PRIu32, 1, 5);
-  cgameMedia.sprites.fireball01 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/fireball_01/fireball_01", "_%02" PRIu32, 0, 63);
   cgameMedia.sprites.impactSpark01 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/impact_spark_01/impact_spark_01", "_%02" PRIu32, 0, 4);
-  cgameMedia.sprites.hyperball01 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/hyperball_01/hyperball_01", "_%02" PRIu32, 1, 32);
-  cgameMedia.sprites.fizz01 = Cg_LoadAnimatedSprite(spriteAtlas, "sprites/fizz_01/fizz_01", "_%02" PRIu32, 1, 24);
+
+  Cg_LoadSprites(spriteAtlas);
 
   cgi.LoadingProgress(-1, "compiling sprite atlas");
 
@@ -240,15 +296,13 @@ void Cg_LoadMedia(void) {
     cgameMedia.decals.blood[i] = cgi.LoadAtlasImage(decalAtlas, name, IMG_SPRITE);
   }
 
-  for (size_t i = 0; i < lengthof(cgameMedia.decals.burn); i++) {
-    Str_Format(name, sizeof(name), "decals/burn_%zd", i);
-    cgameMedia.decals.burn[i] = cgi.LoadAtlasImage(decalAtlas, name, IMG_SPRITE);
+
+  for (size_t i = 0; i < lengthof(cgameMedia.decals.crater); i++) {
+    Str_Format(name, sizeof(name), "decals/crater_%zd", i);
+    cgameMedia.decals.crater[i] = cgi.LoadAtlasImage(decalAtlas, name, IMG_SPRITE);
   }
 
-  for (size_t i = 0; i < lengthof(cgameMedia.decals.slug); i++) {
-      Str_Format(name, sizeof(name), "decals/slug_%zd", i);
-      cgameMedia.decals.slug[i] = cgi.LoadAtlasImage(decalAtlas, name, IMG_SPRITE);
-  }
+  Cg_LoadDecals(decalAtlas);
 
   cgi.LoadingProgress(-1, "compiling decal atlas");
 
@@ -270,6 +324,8 @@ void Cg_LoadMedia(void) {
 
   Cg_LoadClients();
 
+  Cg_LoadWeather();
+
   cgi.LoadingProgress(-1, "hud");
 
   cg_drawCrosshair->modified = true;
@@ -288,6 +344,23 @@ static void Cg_MediaDidLoad_Common(void) {
 }
 
 CGameMediaDidLoadHook Cg_MediaDidLoad = Cg_MediaDidLoad_Common;
+
+/**
+ * @brief The tail of `Cg_MaterialVariant`: none, so that the textures load as themselves.
+ */
+static const char *Cg_MaterialVariant_Common(void) {
+  return NULL;
+}
+
+CGameMaterialVariantHook Cg_MaterialVariant = Cg_MaterialVariant_Common;
+
+/**
+ * @brief The `MaterialVariant` export, which calls the hook a module installs, as
+ * `Cg_ExportBindKeys` does.
+ */
+const char *Cg_ExportMaterialVariant(void) {
+  return Cg_MaterialVariant();
+}
 
 /**
  * @brief Frees all client game media and resets per-level subsystem state.

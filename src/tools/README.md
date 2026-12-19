@@ -18,7 +18,11 @@ source .venv/bin/activate
 Run any of the installed commands:
 
 - `ai-profile`
+- `aircraftfu`
 - `brushfu`
+- `terrainfu`
+- `sceneryfu`
+- `grassfu`
 - `matfu`
 - `unpak`
 - `mdl2obj`
@@ -31,18 +35,43 @@ Run any of the installed commands:
 - `symbolicate-dmp`
 - `verify-projects`
 
+## Tests
+
+Each tool with logic has a `test_*.py` of `unittest` tests. `make check` runs them all, with the Python in
+`src/tools/.venv` or else `python3`, if it can import the tools' dependencies, and otherwise prints that it
+skipped them. CI's Linux job installs `requirements.txt` into that virtual environment first. To run them by
+hand:
+
+```sh
+cd src/tools
+.venv/bin/python3 -m unittest discover -p 'test_*.py'
+```
+
+The tests of the aces aircraft read aces-data's `target/aces` where it lies beside this repository, and skip
+what they cannot find there.
+
 ## Tool scripts
 
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
+- `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
+- `terrainfu/`: make a map's terrain, one subcommand a step: `heights`, `map`, `brushes`, `ground`, `mask` and `chart`
+- `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
+- `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
+- `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
+- `toolcommon.py`: what the map tools also share: reading an image, `smoothstep`, and the engine's
+  `MAX_QPATH` and `UNITS_PER_METRE`
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
+- `check_tools.sh`: what `make check` runs, to run the tests below
 - `mdl2obj.py`: Quake MDL v6 to OBJ
 - `md22obj.py`: Quake II MD2 to OBJ
 - `md32obj.py`: Quake III MD3 to OBJ
 - `md3.py`: MD3 reader shared by the player model tools
 - `md3fu.py`: MD3 player model animation viewer
 - `tintfu.py`: build player skin tintmaps from mesh coverage and a region recipe
+- `normalize_player_scale.py`: measure a player model and write the scale and translation that fit it to
+  Quetoo's reference player in its `model.cfg`
 - `playerfu.py`: normalize a third-party Quake III player model into Quetoo's
   `players/<name>/` layout
 - `objfu.py`: OBJ viewer, muzzle helper and world/link/view configuration editor
@@ -133,10 +162,458 @@ cleanly; the cost is that it stretches across the width of the bend, and texels
 are square only along the middle ring. In a straight hallway it is the distance
 along `X`.
 
-## md32obj
+## terrainfu
 
-Converts a single-frame MD3 to OBJ. Multi-frame inputs require an explicit,
-zero-based pose selection; animation is not retained in an OBJ:
+Makes a map's terrain, one subcommand a step. Each reads what the one before made; `terrainfu SUBCOMMAND --help`
+lists a subcommand's options.
+
+| Subcommand | Makes | From |
+|---|---|---|
+| `terrainfu heights` | the heightmap, a 16 bit grayscale PNG | fractal noise |
+| `terrainfu map` | the terrain map, of roads (R), woods (G) and rivers (B) | the heightmap |
+| `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
+| `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
+| `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
+| `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
+
+It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
+installed script, run it as `PYTHONPATH=src/tools python3 -m terrainfu SUBCOMMAND`.
+
+### terrainfu heights
+
+Generates a 16 bit grayscale heightmap from fractal noise, for `terrainfu brushes`. It writes the PNG with Pillow.
+
+```sh
+terrainfu heights --preset farmland --size 16224 --pixels 1024 cappy-heightmap.png
+```
+
+The land is fractal value noise, and a few valleys meander across it along the warped zero contours
+of a broader noise. A preset holds the land's shape and its seed; `farmland`, the rolling country of
+cappy, is the only one yet. Wavelengths are measured across `--size`, the terrain's extent, so a
+larger image is the same land in finer detail. Black is the lowest ground and white the highest:
+`terrainfu brushes --z-range` sets the heights they stand for.
+
+`--flatten X Y W H` levels a field, `W` by `H` units and centred on `X` `Y` (the extent is centred on 0), to
+its mean height, as an airfield is levelled; repeat it for each field. The land eases back to the field's
+edge over `--falloff` units (default 150) outside it. `--seed` sets the random seed, which the preset
+otherwise gives.
+
+### terrainfu map
+
+Makes a heightmap's terrain map: an RGB overlay of roads (R), woods (G) and rivers (B), each a density
+from 0 to 1, over the heightmap's extent. `terrainfu ground` colours the ground by it, and sceneryfu plants trees
+by its green with `--mask IMAGE --channel G`.
+
+```sh
+terrainfu map heights.png terrain.png --size 16224 16224 --z-range 0 800 --wood 4079 61 400
+```
+
+- Rivers run where water gathers, and down every ravine. Every point drains to the edge, and out of a
+  hollow along its floor and over its lowest lip, the path of least cost, so that a river keeps to the
+  floor of a valley that rises and falls. A hollow more than 100 m below its lip would be a lake: the
+  rivers that run into it end there. The cells that drain enough of the land are rivers, and so is a
+  ravine's floor, 120 m or more below the ground within 600 m of it, once it drains a fifth of a square
+  kilometre. Above that, toward the head, the river climbs on up the floor along its deepest ground, while
+  the ravine stays 90 m deep and the floor rises no more steeply than 7°: it rises at the foot of the
+  head, or, where the ravine's floor drains away both ways from a divide, 100 m or more from the river on
+  the other side of it, since one body of water cannot fall both ways. Where rivers meet, the one with
+  the longer course goes on, and a tributary under 1 km long, a gully down a valley's side, is left out.
+  Rivers are found on the heightmap's own pixels, up to 1024 across, and drawn from 24 to 32 m wide,
+  wider as they gather more.
+- Roads join a few villages on gentle ground by the paths of least effort, which climb little, cross
+  rivers rarely and skirt woods, and a few run on off the map.
+- Woods are patches of ragged outline, a few hundred units across, kept off the roads and rivers;
+  `--wood X Y R` places one, besides the random ones. Elsewhere green holds a low density, for trees
+  standing alone in the fields.
+
+`--pixels` (default 2048), `--seed` and `--preset` (`farmland`) shape it. It needs numpy, scipy and
+scikit-image, as the other image tools do.
+
+### terrainfu brushes
+
+Builds terrain from a grayscale heightmap, 16 or 8 bit, as Valve 220 brushwork in worldspawn, and
+writes the `.map` to `-o` or standard output. It reads the image with Pillow.
+
+```sh
+terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
+  --texture aces/aerial_grass_rock --texture-scale 0.0018310546875 \
+  --sky-box 6000 --key message "Aces Box" --key sky miramar -o floor.map
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--size X Y` | required | the terrain's extent, even, centered on the origin |
+| `--cell` | 128 | the grid's spacing, adjusted so that it divides `--size` evenly |
+| `--z-range MIN MAX` | 0 128 | the z of the heightmap's black and white |
+| `--base` | 64 below `MIN` | the z of every brush's flat bottom |
+| `--texture`, `--texture-scale` | required, 0.25 | texture the top, projected straight down |
+| `--texture-span WIDTH HEIGHT` | none | stretch one copy of the texture, of this size in pixels, over the whole terrain, instead of tiling it |
+| `--sky-box CEILING` | none | enclose the terrain in sky, under a ceiling at this z |
+| `--water IMAGE` | none | carve rivers and ponds into the terrain where the image's blue channel exceeds `--water-threshold`, as a terrain map's does for rivers, and fill them with water |
+| `--water-texture` | required with `--water` | the texture of every water face, a material whose `contents "water"` makes it water |
+| `--water-texture-scale` | 1 / 39.37 | the water texture's scale, so that 256 pixels span 6.5 m in a world of metres, as they do in Quetoo |
+| `--water-threshold` | 0.5 | the blue, from 0 to 1, above which there is water |
+| `--water-river-depth` | 3 | how far a river's bed lies below its water where the blue is densest, away from its shores |
+| `--water-pond-depth` | 10 | the same for a pond, a body of water not much longer than it is wide |
+| `--water-freeboard` | 1 | how far the water lies below the lowest bank beside it |
+| `--water-refine` | 4 | how many finer cells across each cell that the water touches is split into |
+| `--water-margin` | 1 | how many cells more, all round, are refined |
+| `--wall` | 64 | the sky box's thickness |
+| `--key KEY VALUE` | none | a worldspawn key, such as `message`, `sky`, `ambient` or `fog_far`; repeatable |
+
+The image covers `--size` with its top row to `+Y`, and the centers of its corner pixels on the
+terrain's corners. Each grid point takes the image's height there, sampled bilinearly and rounded
+to an integer, so neighbouring cells share their edges exactly. Each cell is two triangular prisms:
+a sloped top on the surface, vertical sides and a flat bottom at `--base`. Every face but the top is
+caulk. A cell folds along the diagonal whose midpoint is nearer the image's height at the cell's
+center, so that the folds follow ridges and valleys instead of notching across them; where both are
+as near, the diagonals alternate, so that flat ground has no grain. An 8192 by 8192 image takes
+under a second.
+
+`--sky-box` stands sky walls `--wall` thick around the terrain, from its base to the ceiling, and lays
+a sky ceiling over them. The map's `block_size` is the smallest that keeps quemap's blocks within
+bounds, unless `--key block_size` gives one. Keep the box inside about `±8176` for a 16 km map, so
+that quemap's padded root volume still halves evenly into blocks.
+
+quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
+(0x80000): a 16 km square fits at most 181 by 181 cells, of about 90 units, before `MAX_BSP_BRUSHES` (0x10000)
+runs out too. Cappy's rivers, which run the length of its ravines, refine 748 cells four ways, which with the water's
+2,655 brushes and the buildings' hulls comes to 41,201 brushes and 338,669 sides in quemap, 63% and 65% of the
+limits; its planes, at 80% of `MAX_BSP_PLANES`, are nearest theirs.
+
+`--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
+heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
+heightmap, as `terrainfu ground` paints one, lies on the ground exactly.
+
+`--water` reads the image as the heightmap is read, its corner pixels' centers on the terrain's corners, and
+needs numpy, scipy and scikit-image besides Pillow. The committed heightmap stays the land's shape: the
+carve is made in memory, as the terrain is built, and `terrainfu ground` paints the land as it was. Without
+`--water`, or where the image has no water, the map is byte for byte what it was.
+
+Each body of water, a connected region of blue, is made in three steps.
+
+1. **Plan, relative to the ground.** The body's mouth is its lowest ground, and its pixels are ordered from it
+   by geodesic distance within the body. Its banks are the lowest ground just outside it, a little smoothed,
+   and the ground at every vertex outside it that can share a triangle with one in it, which is a bank of the
+   pixel of the body nearest it alone. The water can be no higher than the banks beside it less `--water-freeboard`,
+   nor higher than any water upstream of it, so that it never rises downstream: it is the lowest limit of the
+   pixels upstream, within reach of each other, and a branch that runs low holds down only the water below
+   it. It is then smoothed along the course, each pixel taking the mean of the water within reach downstream
+   of it, so that where a low bank holds the water down, it falls over a reach instead of at once. The water's
+   height is in whole quarters of a unit, which quemap never takes two planes for one by. A pond, a body
+   whose length is under eight times its width, takes the lowest of its limits, so that it is flat, as is
+   any water whose banks are level. A bed lies below the water by `--water-river-depth` or
+   `--water-pond-depth` where the blue is 1, away from the shores, and reaches half a finest cell beyond
+   the blue, so that the cells about it are refined.
+2. **Refine the cells along the water, and lay them along the rivers.** Each cell that a bed reaches, and
+   `--water-margin` cells more all round, is split into `--water-refine` by `--water-refine` finer cells.
+   Where a refined cell borders a coarse one, its vertices lie exactly on the coarse edge's line, at heights
+   interpolated along it, so that no crack opens; those heights are fractions, written as the nearest
+   decimal. T-junctions on faces are left to quemap. The vertex nearest each stretch of a river moves onto
+   its middle, halfway between its painted edges, to a whole unit and less than about half a finest cell, so
+   that the river runs through vertices and along the edges between them. The water is linear over a
+   triangle, so a river that crossed a triangle between two dry corners would leave the river beyond its
+   shore dry, and one that ran between vertices could not be wet at all without water on the land about
+   it. A vertex stays if that would leave a triangle with an angle under 15 degrees, a vertex on the
+   terrain's edge only slides along it, and the seams with coarse cells stay.
+3. **Fill with one surface of water, out to the painted edge.** A vertex inside a painted river is wet, and so
+   is the nearer end of an edge that crosses a river between two dry ends, so that the water runs on
+   unbroken. A wet vertex takes the water's height; over each triangle with a wet corner, the water is a
+   convex column below the plane through its corners' water heights, above the triangle's own plane, and
+   within its vertical prism. Where the ground rises through the water, the two planes meet in the shoreline,
+   a wedge that needs no face, which crosses an edge from a wet vertex to a dry one at the fraction
+   depth / (depth + the dry end's ground above its water). So the ground at each wet vertex lies up to
+   12 units below the water, and the water at each dry one up to 4 units above or below the water's
+   height there and below its ground, chosen in turn for each other until the shoreline falls nearest the
+   edge of the river as `terrainfu ground` paints it, where the blue is a half. The ground at a wet vertex
+   may so lie above the land, under the water; a wet vertex with no dry neighbour lies on the bed, and a dry
+   vertex keeps the land's height. The vertical faces stand on the triangle's own edges, and only where water
+   stands on them, so that quemap finds none of them a sliver to clip away, and neighbouring columns share
+   their top's corners and so every edge of the surface. Heights at wet vertices are in whole quarters, as
+   the water's are. A column under 0.25 cubic units, a sliver at a shoreline, is dropped. The water goes in
+   worldspawn after the sky box.
+
+Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x10000) and `MAX_BSP_BRUSH_SIDES`
+(0x80000), which is what limits `--water-refine`: each refined cell costs 2 * refine^2 brushes in place of two, and
+quemap adds an axial bevel to a brush for each axis direction it has no face toward, three for a terrain prism and
+four to six for a column of water, whose top and bottom slope. `terrainfu brushes` stops with a message if its own
+brushes are over either, though the buildings' hulls that sceneryfu adds count too. On cappy, the shore lies a median
+0.8 units from the painted edge, and within 3 of it nine times in ten; where a narrow river runs between two
+rows of vertices, or two meet, the water still reaches a vertex beside it. Every sloped top is a plane of its own, so the water's
+material must not reflect: `SURF_REFLECT` holds `MAX_BSP_REFLECTIONS`, 64, planes.
+
+From Python, `build_terrain(load_image(png), ...)` makes a `Terrain`, whose `z(x, y)` is the height
+of the surface on the same triangles as the brushes.
+
+### terrainfu ground
+
+Paints the ground of a whole terrain into one texture, a mega-map, from its heightmap and, optionally,
+its terrain map, and writes it as a JPEG. Stretch it over the terrain with `terrainfu brushes --texture-span`:
+it then shows no repeat from any height.
+
+```sh
+terrainfu ground heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png --pixels 4096
+```
+
+The `farmland` preset paints the Western Front: a patchwork of fields, most of them in long strips of
+crops, fallow, meadow and ploughed earth running with the lie of the land; wet meadow along the rivers,
+dark water in them, forest floor under the woods, pale dirt roads, and bare chalky earth on the steepest
+slopes. No light is painted in, since the engine lights the ground; colours vary only gently. Edges are
+smoothed over a texel, so that strips and fields do not step.
+
+`--quality` (default 90) is the JPEG's quality, of the texture and of a JPEG normal or specular map.
+`--size X Y` must be square, as `terrainfu map`'s must.
+
+`--season` (`summer`, the default and the preset as it is, `autumn`, `winter` or `spring`) paints the preset in a
+season, the fields lying where they do in summer: autumn has stubble and fresh ploughland among the late crops,
+browner meadows, woods turned to rust, ochre and brown, and darker, wetter earth; winter, snow over the open ground
+with the strips, furrows and hedges faint under it, bare grey-brown woods with snow among them, dark water with
+patches of ice, and the roads as dark, rutted lines; spring, fresh bright greens, young crops in pale rows and wet
+brown ploughland. The front takes each season too: mud in autumn, winter and spring, and in winter the craters'
+water frozen or snowed over. Snow smooths the normal map and shines the specular map; wet earth shines more than dry.
+Name the files for the season, as the engine finds them: `ground_winter.jpg`, `ground_winter_norm.png`.
+
+`--normalmap` and `--specularmap` also write the mega-map's normal and specular maps: name them
+`ground_norm.png` and `ground_spec.jpg` beside it. A PNG normal map holds the relief's height in its alpha,
+where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none.
+
+`--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
+fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them
+holding water; no crops, hedges or woods, but for stumps; zig-zag trenches along both edges of the mask's core
+(where it falls to 0.8), a support trench behind, and communication trenches running back toward each team's
+rear; and belts of darker wire in front of the front line. The trenches break at rivers, and roads cross. The
+normal map sinks the trenches and shapes the craters' bowls and rims, and the specular map shines their water.
+
+A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
+video memory, and an 8192 one four times that. A material stage can lay a small tiling texture over the
+mega-map for the grain seen up close.
+
+### terrainfu front
+
+Draws the mask of no man's land, a greyscale image over the terrain's extent, as the terrain map is, from a few
+points on the front.
+
+```sh
+terrainfu front cappy-front.png --size 16224 --point 150 8300 200 --point -420 6500 230 --point -150 4800 260 \
+  --terrain cappy-terrain.png --clear-woods cappy-terrain-front.png
+```
+
+- A point is `X Y HALF`: where the front runs and half the width between the front-line trenches there,
+  150 to 300 for a no man's land of 300 to 600 units. The front runs through the points in order, kinked
+  as they are, and wanders a little (`--wander`). The mask is 1 within the trenches and fades to 0 over
+  `--fade` (default 450) beyond, the shelling thinning out.
+- `--terrain` with `--clear-woods` writes the terrain map again with its woods cleared out of the front,
+  so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there.
+- The mask is read by `terrainfu ground --front`, `terrainfu mask --front` and `terrainfu chart --front`, so
+  draw the ground, the grass mask and the chart again whenever it changes. aces-data's
+  `scripts/aces/cappy_front.sh` does all of it for cappy.
+- `--pixels` (default 2048) is the mask's size, that of the terrain map.
+
+It needs numpy, scipy and Pillow.
+
+### terrainfu mask
+
+Makes the density mask `misc_grass` grows grass by, from a terrain map. `--front MASK` keeps grass out of no
+man's land too.
+
+```sh
+terrainfu mask cappy-terrain.png cappy-grass.png
+```
+
+- The terrain map has no channel for fields. The mask is what remains of it once the roads and villages
+  (R), the woods (G, apart from the few 255ths that hold lone trees) and the rivers (B) are taken, and
+  `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
+
+It needs numpy, scipy and Pillow.
+
+### terrainfu chart
+
+Paints the chart the game's map draws over, as a hand-drawn trench map of the First World War.
+
+```sh
+terrainfu chart cappy-heightmap.png cappy-chart.jpg --size 16224 16224 --z-range 0 800 \
+  --terrain cappy-terrain.png --front cappy-front.png --map cappy.map --buildings buildings.json
+```
+
+- It draws the cartography only: paper, relief washed in sepia, contours every 10 units and every 50 heavier,
+  woods stippled with trees, rivers, roads, buildings, a faint red over the villages (clusters of 30 buildings
+  or more, each within 150 units of another, so that no farm along a road is shaded), and a grid of 1000 unit
+  squares. It draws no text and no icons: the game draws those live.
+- `--front MASK` draws the front (see `terrainfu front`) as the trench maps of 1916 to 1918 did, where `terrainfu
+  ground --front` paints it: the front-line trenches along both edges of the mask's core, heavy, in the teeth of
+  their fire bays and traverses, larger than life so that they read; the support and communication trenches behind,
+  lighter; a row of crosses for the wire in front of each front line; and a wash of churned earth stippled with shell
+  holes, thinning out into each team's rear. Woods are cleared from it as `--clear-woods` clears the trees, and those
+  that stood there are drawn shattered. Trenches and wire break at rivers, and rivers and roads cross the front. Give
+  it the source terrain map, not the one with its woods cleared: the chart clears them itself, and draws what stood.
+  Both teams' trenches are in the same black ink, as the chart is the same image for both; the game draws friend and
+  foe over it in blue and red. Beyond the front the chart is the chart without it, pixel for pixel.
+- The image is `--pixels` square (default 4096) and covers the terrain's whole extent, which is centered on the
+  origin, edge to edge, north up: a world position (x, y) is at ((x + size / 2) / size, (size / 2 - y) / size) of it.
+- `--grid` sets the grid squares' side in units (default 1000), and `--quality` (default 90) is a JPEG's quality;
+  a `.png` output is written as a PNG.
+- The same seed (`--seed`) makes the same chart.
+
+It needs numpy, scipy, scikit-image and Pillow.
+
+## sceneryfu
+
+Reads a `.map` (`-i`, or standard input), adds to it, and writes it (`-o`, or standard output), so
+that passes chain through pipes. Each pass merges any `--include` maps first, then makes one
+`--scatter` of a model, or stands `--buildings` along the roads.
+
+```sh
+terrainfu brushes heights.png ... \
+  | sceneryfu --scatter models/mapobjects/pine/pine.obj --game target/aces --count 1200 \
+      --height 15 25 --clusters 6 --cluster-radius 100 400 --cluster-share 0.7 --margin 50 \
+      --keep-out 3600 -300 80 --seed 1 \
+  | sceneryfu --include entities.map -o cappy.map
+```
+
+The ground is found from the map itself. A vertical ray at each point meets the world's brushes,
+worldspawn's and func_groups', and the highest top it meets is the ground. A brush whose faces are
+all tool textures (`common/`, such as sky, caulk and clip) is not ground. So scenery stands on any
+map's brushes, not only `terrainfu brushes`'s, and the ground's extent is that of those brushes.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--include FILE` | none | merge a map: its worldspawn keys (which win) and brushes into worldspawn, its other entities after the map's; repeatable |
+| `--scatter MODEL` | none | place `misc_model`s of this model, a path in the game |
+| `--count` | required | how many to place |
+| `--height MIN MAX`, `--game DIR` | none | their heights in units, each scaled from the model's own height, read from the OBJ under `DIR` |
+| `--spacing` | 0 | the least distance between two `misc_model`s, these or any already in the map |
+| `--max-slope` | 90 | the steepest ground to stand on, in degrees from level |
+| `--clusters N`, `--cluster-radius MIN MAX` | 0 | clusters at random places, of random radii |
+| `--cluster-at X Y R` | none | a cluster here, besides the random ones; repeatable |
+| `--cluster-share` | 1 | the share of the models placed in clusters, in a normal spread of half the radius about each center; the rest stand anywhere |
+| `--keep-out X Y R` | none | place nothing within `R` of this point; repeatable |
+| `--margin` | 0 | place nothing within this distance of the ground's edges |
+| `--mask IMAGE`, `--channel R\|G\|B` | none, G | a density mask |
+| `--seed` | 0 | the random seed |
+
+Each model takes a random yaw, and is written with `classname`, `model`, `origin` (whole x and y, and
+z on the ground), `angles` and, with `--height`, `scale`.
+
+A mask is an image over the ground's extent, with its top row to `+Y` and the centers of its corner
+pixels on the extent's corners, as a heightmap covers `terrainfu brushes`'s `--size`. A channel's value is the
+chance that a model is kept there. By convention the channels are **R** roads, **G** trees and **B**
+rivers. A scatter reads the channel it is given; buildings read all three.
+
+### Buildings
+
+`--buildings MANIFEST --terrain IMAGE` stands buildings along the roads of a terrain map, as `terrainfu map`
+writes one, drawing each from the manifest by its kind:
+
+```sh
+sceneryfu --buildings models/mapobjects/buildings/buildings.json --terrain terrain.png \
+  --max-slope 15 --margin 50 --seed 6
+```
+
+The manifest is a JSON list of entries, or an object holding one as `buildings`. Each gives a `model`,
+a `category`, a `footprint` in units, `[x, y]`, and a `height`; the model's front faces `+X`, and its
+origin is the middle of its footprint on the ground. The object may give the models' `foundation`, how
+far their walls reach below the ground.
+
+- Each building fronts a road at `--setback` (default 4) from its edge, turned to face it, clear of the
+  roads, the rivers, the woods and every other building by `--gap` (default 2).
+- Villages stand where a road widens into a square, as `terrainfu map`'s villages do, and where roads meet.
+  Within `--village-radius` (default 220) houses line every road and square but a few: `--village-density`
+  (default 0.85) is the share of the frontage built on, and a barn or a shed stands behind half of them.
+  One landmark (a church, chapel, mill, chateau, tower or hall) stands in each village, as near its
+  center as it fits.
+- Between villages, farms and barns stand thinly: `--farm-density` (default 1.5) to a kilometre of each
+  side of the road.
+- `--weight KIND VILLAGE COUNTRYSIDE` sets how often a kind is drawn in each; by default houses fill the
+  villages and farms and barns the countryside. A kind with no weight is never drawn.
+- Trees and other models standing where a building goes are cleared, and buildings already in the map
+  stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply as to a
+  scatter.
+- A building stands on the ground at its middle, but no higher than its `foundation` above the lowest
+  ground under it, so that its walls meet the ground all round. Where the ground falls away too far for
+  both, and the building would bury its origin more than 0.9 units, it does not stand: quemap finds an
+  entity buried a unit deep outside the map.
+- Each building stands in a hull, a brush of `common/clip` in worldspawn, which aircraft strike and
+  nothing draws. It is the footprint, turned as the building stands, from the `foundation` below the
+  lowest ground under it up to the `height`. Where the footprint takes in more than should be struck,
+  such as a windmill's sails, an entry's `hull` gives the box about the model's origin instead:
+  `{"x": [x0, x1], "y": [y0, y1], "height": top}`. In the BSP a hull takes six brush sides, or ten if
+  it is turned off the axes, for quemap's axial bevels.
+
+Buildings need numpy, scipy and scikit-image, as the other image tools do.
+
+### Aerodrome buildings
+
+`--aerodrome-buildings N` stands `N` buildings of the manifest's `aerodrome` kind, such as hangars, at the back
+of each aerodrome on the ground: a `func_aerodrome`, `func_aerodrome_team1` or `func_aerodrome_team2` with a
+brush. The kind is drawn nowhere else, and the manifest must have one. The map must hold the aerodromes'
+entities, so merge them first with `--include`. The other aerodrome options need this one:
+
+```sh
+sceneryfu --include entities.map --buildings buildings.json --terrain terrain.png --aerodrome-buildings 4 -o cappy.map
+```
+
+- An aerodrome aloft, an air start, whose brushes bound no ground, has none.
+- A field's back is the end behind its spawn points (`info_aircraft_spawn`, which target it), which face down
+  the field. The buildings stand on an arc about a point on the field's middle line, opening toward the field,
+  their doors toward its middle. The arc sits as far forward as the rest allows, so that as much of it as can
+  stands on the levelled field.
+- `--aerodrome-radius` is the arc's radius in units (default 180, wide enough that its ends stand beside the strip
+  the aircraft taxi along, on the field's flanks) and `--aerodrome-span` its span in degrees about the direction of
+  the field's back, from the first building to the last (default 140).
+- `--aerodrome-gap` (default 8) is the least distance between two of them, and `--aerodrome-clearance` (default 15)
+  the least from a ground spawn point and from the taxi strip, which runs from the spawn points down the field
+  across their width.
+
+### Windsocks
+
+`--aerodrome-windsocks` stands a `misc_windsock` at each aerodrome, any `func_aerodrome*` entity with a brush,
+after any buildings the same pass stands:
+
+```sh
+sceneryfu --include entities.map --aerodrome-windsocks -o cappy.map
+```
+
+- A field's take-off run is the way its spawn points (`info_aircraft_spawn`, which target it) face; a field with
+  none runs along its longer side, from its end. An aerodrome aloft, an air start, has no windsock.
+- The windsock stands `--windsock-out` (default 12) beyond the field's edge on the left of the run, and
+  `--windsock-down` (default 200) down the field from the spawn points, where a pilot waiting to take off sees
+  it ahead.
+- It keeps `--windsock-clearance` (default 25) from every `misc_model`, by its footprint in the manifest if the
+  pass has one, or a lot 30 units square, and from the strip the aircraft take off along. Where it may not stand,
+  for that or for no ground or ground steeper than `--max-slope`, it moves on down the field, and then tries the
+  field's right.
+
+## grassfu
+
+Makes what `misc_grass` grows grass from. `pack` makes a model, a material and a texture for each of the
+three texture sets of Nobiax's Grass Pack #01 (CC0, opengameart.org/content/grass-pack-01).
+
+```sh
+grassfu pack grass-pack-01/ aces-data/target/aces/models/mapobjects/grass
+```
+
+- A model is two quads crossed at right angles, `--height` metres tall and as wide (default 0.4), with
+  both windings, because the engine culls back faces, and its normals straight up, so that a card is lit
+  as the ground is. The pack's normal and specular maps are not used.
+- The pack's tufts are dry and yellow, so `pack` makes them light grey, neutral in hue, keeping the alpha.
+  `misc_grass` tints each clump by the colour of the ground it stands on, so the grey is what that colour is
+  multiplied into: green over a green field, straw over a dry one. The colour of the tufts' edges is spread
+  under the transparent pixels so that mipmaps leave no halos. `--brightness` (default 1.1) is the grey the
+  opaque pixels average before the top is clipped.
+- Each material discards the pixels below an opacity, `--alpha-test` (default 0.4).
+
+It needs numpy, scipy and Pillow.
+
+## mdl2obj, md22obj and md32obj
+
+Convert a Quake MDL, a Quake II MD2 or a Quake III MD3 to a Wavefront OBJ. Each takes one or more inputs
+and writes one OBJ with `-o`, or, with `--in-place`, one beside each input; with neither, into the current
+directory by the input's name.
+
+- `mdl2obj` has `--material PATH`, a Quetoo texture path to write as the `usemtl`.
+- `md22obj` writes the frame `--frame` (default 0).
+- `md32obj` converts a single-frame MD3. A multi-frame input requires an explicit, zero-based pose, `--frame`;
+  animation is not retained in an OBJ:
 
 ```sh
 md32obj pickup.md3 --frame 0 -o tris.obj
@@ -144,6 +621,131 @@ md32obj pickup.md3 --frame 0 -o tris.obj
 
 Some Q2PRO packs name their MD3 replacements `tris.md2`. Check the file magic,
 not the extension, before choosing `md32obj` versus `md22obj`.
+
+## unpak
+
+Extracts a Quake or Quake II `.pak`, with `unzip`'s options:
+
+```sh
+unpak -l pak0.pak              # list its contents
+unpak -d out pak0.pak 'maps/*' # extract the members that match, into out/
+```
+
+`-l` lists, `-t` tests the archive, `-d DIR` extracts into `DIR`, `-x PATTERN...` excludes members, `-o`
+overwrites files and `-n` never does, and `-q` is quiet. The members are patterns; without any, all of them.
+
+## skyfu
+
+Composes a skybox's cubemap cross from six face images, onto a template cross:
+
+```sh
+skyfu --template sky/template.jpg --output sky/sky4.jpg \
+  --bk bk.png --up up.png --dn dn.png --ft ft.png --lf lf.png --rt rt.png
+```
+
+`--quality` (default 95) is the JPEG quality of a `.jpg` output.
+
+`skyfu erase-sun` paints a sky's sun out of its cross, for a game that draws its own sun where it is, as
+aces does:
+
+```sh
+skyfu erase-sun --input sky/miramar.jpg --output aces/sky/miramar.jpg
+```
+
+It finds the sun, the brightest point of the faces once blurred, fits the sky in a ring about it, from
+`--radius` (default 0.18 of a face) to twice that, with a smooth surface, and blends that in over the
+sun and its glare.
+
+## tintfu
+
+Builds a player skin's tintmaps: an RGBA image the size of its diffuse map, whose alpha masks the region that
+takes a player's colour and whose R, G and B shade the shirt, pants and helmet. It needs the same
+dependencies as the other image tools, and the stages are subcommands. `--data` (default
+`/usr/local/share/quetoo/default`) is the game data root holding `players/`, `--model` the player model and
+`--skin` the skin (default `default`).
+
+- `tintfu propose --out DIR` rasterizes the skin's meshes into texture space, segments what they cover into
+  regions, and writes a numbered overlay of them for review, one per texture. `--recipe` takes the
+  segmentation's parameters from a recipe.
+- `tintfu build --recipe RECIPE` reads a recipe, a JSON file that assigns the surfaces and regions to channels,
+  writes the `<texture>_tint.png` files, and updates the `.mat` tint defaults so that an untinted player looks
+  like the original skin. `--proposals DIR` reuses the label images that `propose --out DIR` wrote,
+  `--preview DIR` renders preview strips (`--preview-size`, default 384), `--feather` (default 1) is the alpha's
+  blur in pixels, `--pad` (default 4) the pixels past the UV edges, and `--dry-run` renders previews and writes
+  nothing to the data root. The recipe's format is in `tintfu.py`'s docstring.
+- `tintfu wire --out DIR` draws the UV wireframe of every mesh on a transparent image the size of its diffuse
+  map, `<texture>_tris.png`, to use as a layer when a skin is edited by hand. `--obj` takes an OBJ instead of
+  `--model`, one image per `usemtl`, at `--size` (default 1024) pixels when its texture is not found.
+
+## normalize_player_scale
+
+`normalize_player_scale.py` (not an installed command) measures a player model's standing bounds, and derives
+the uniform scale and translation that fit it to Quetoo's reference player, `qforcer`:
+
+```sh
+python3 src/tools/normalize_player_scale.py players/bloodseeker players/ranger
+```
+
+`--reference DIR` names another reference model (default `qforcer`, beside the first model's `players/`).
+It only reports, unless `--write` updates the `world` and `link` blocks of each `model.cfg`, and then not where
+the scale is within `--epsilon` (default 0.02) of 1 and the translation within a unit.
+
+## symbolicate-dmp
+
+Symbolicates a Windows crash dump, or a `.zip` that holds one:
+
+```sh
+symbolicate-dmp crash.dmp [--pdb quetoo.pdb]
+```
+
+Without `--pdb` it downloads the matching release's symbols with the `gh` CLI, which must be authenticated. It
+also needs `llvm-pdbutil` and `cstool` (capstone).
+
+## aircraftfu
+
+View the aces aircraft as the game draws them, and place each pilot's eye and each seat:
+
+```sh
+aircraftfu                   # every aircraft; Tab, PgUp and PgDn cycle them
+aircraftfu 'sopwith-camel' 'spad-*'
+```
+
+The aircraft are names or globs. `-p PATH` adds a data root to search, repeatable. `--cockpit` starts in the cockpit
+view and `--markers` with the eye and gun markers shown; `--yaw` (default 35) and `--pitch` (default 20) are the
+external camera's starting angles in degrees. `--screenshot PATH` renders one frame of the first aircraft into a
+hidden window, saves it and exits.
+
+The aircraft are the game's roster: every `models/aircraft/<name>/aircraft.json` in the data roots
+(`-p`, by default aces-data's `target/aces` and quetoo-data's `target/default`), sorted by name. Propellers,
+guns, hit boxes and seats come from each aircraft's own `aircraft.json`; its airframe, propeller
+models, `model.cfg` and parts from its model's directory, which is its own unless its `model` names
+another's (the D.VIIF, `fokker-d7f`, is drawn as `fokker-d7`). Its crew is the pilot model,
+`players/pilot`'s `head`, `upper` and `lower` OBJs in its `default.skin`, drawn whole at each seat, as
+the client game seats it; the first seat is the pilot's, which the cockpit view leaves out. The guns'
+convergence is `PM_GUN_CONVERGENCE`, read from `src/game/aces/g_aces_flight.h`.
+
+`V` toggles the external and cockpit views, `M` the eye and gun markers, `B` the hit boxes (the
+aircraft's own, its parts' and its gunners', as the game collects them). The arrow keys and `R`/`F`
+nudge the eye (`Shift` for coarse steps), `0` resets it and `Ctrl+S` writes it into the model's
+`model.cfg`, changing only the eye's origin. Propellers are drawn at rest.
+
+Control surfaces are the `parts` of the model's `aircraft.json`, turned about their hinges as the
+client game turns them. `K`/`I` work the elevator (stick aft and forward), `L`/`J` the ailerons
+(stick right and left) and `.`/`,` the rudder, a quarter of its travel at a time; `C` centres them.
+`N` selects the aircraft's seats one after another, and then the eye again: the pilot's first, then
+the rest of its crew's, the figure in it boxed in red and the seat marked (the pilot's is not drawn in the
+cockpit view, as in the game). The nudge keys, `0` and `Ctrl+S` then work on that seat instead of the eye,
+and the view updates live. Saving writes the seat's `origin` into the `aircraft.json` it was read from,
+changing nothing else of the file, and moves the matching seat of the `CREW` table in aces-data's
+`scripts/aces/pilots.py` by the same shift, found by matching the seats to CREW's, so that a later run of
+`pilots.py` keeps it. An aircraft that `CREW` does not list, which `pilots.py` does not seat, has its
+`aircraft.json` alone written; if the table cannot be read, or its entry does not fit the seats, nothing is
+written.
+
+`--deflect elevator=1,aileron=-1,rudder=.5` sets them, each from -1 to 1, which is how to take a
+`--screenshot` of a surface at full travel. A `--screenshot` renders into a hidden window. The
+wheels, which the game turns by the distance an aircraft rolls on the ground, and the wings and tail
+it breaks into, are drawn at rest.
 
 ## objfu
 
@@ -347,6 +949,8 @@ build on macOS or Linux only exercises the first. This compares all three:
 python3 src/tools/verify_projects.py --verbose
 ```
 
+`--root DIR` verifies another checkout than the one that holds the script.
+
 It reports a source present in one system and missing from another, a module
 building a sibling's manifest, duplicate entries, feature defines that disagree
 between a module's three descriptions, and a file in `src/{game,cgame}/common`
@@ -390,9 +994,11 @@ with Quake's V-down texture coordinates.
 
 The GUI's `Source convention` radio (DirectX / OpenGL) tells the tool how
 to interpret the file you loaded. Internally everything is processed in
-OpenGL convention (Y-up, required by the Frankot-Chellappa heightmap
-integration), and the saved output is always converted back to DirectX
-before writing.
+the engine's DirectX convention: the loaded map is converted to it, the
+generators make it, and the Frankot-Chellappa heightmap integration reads
+it (its `q` is `-G/B`, dh/drow), so the output is saved as it stands.
+Generating a normalmap sets the radio to DirectX, since that is what the
+generated map is.
 
 ### GUI
 

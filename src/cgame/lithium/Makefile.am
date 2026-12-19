@@ -61,6 +61,7 @@ cgame_la_SOURCES = \
 	bg_pmove_quake3.c \
 	bg_pmove_quetoo.c \
 	bg_pmove_race.c \
+	bg_weather.c \
 	cg_client.c \
 	cg_discord.c \
 	cg_editor.c \
@@ -68,8 +69,11 @@ cgame_la_SOURCES = \
 	cg_entity.c \
 	cg_entity_effect.c \
 	cg_entity_event.c \
+	cg_entity_grass.c \
+	cg_entity_instance.c \
 	cg_entity_misc.c \
 	cg_entity_trail.c \
+	cg_entity_vegetation.c \
 	cg_flare.c \
 	cg_hud.c \
 	cg_hud_draw.c \
@@ -94,6 +98,7 @@ cgame_la_SOURCES = \
 	cg_view.c \
 	cg_vote.c \
 	cg_weapon.c \
+	cg_weather.c \
 	ui/BindTextView.c \
 	ui/CvarCheckbox.c \
 	ui/CvarSelect.c \
@@ -106,6 +111,10 @@ cgame_la_SOURCES = \
 	ui/controls/ControlsViewController.c \
 	ui/controls/CrosshairHudViewController.c \
 	ui/controls/CrosshairPreviewView.c \
+	ui/controls/HeadTrackingAxisView.c \
+	ui/controls/HeadTrackingViewController.c \
+	ui/controls/JoystickAxisView.c \
+	ui/controls/JoystickViewController.c \
 	ui/controls/MovementCombatViewController.c \
 	ui/editor/EditorViewController.c \
 	ui/editor/EntityView.c \

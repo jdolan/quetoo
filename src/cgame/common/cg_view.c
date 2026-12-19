@@ -46,64 +46,198 @@ static Vec2 Cg_Fov(float fovDegrees, float width, float height) {
 }
 
 /**
- * @brief Recovers the reference FOV value (horizontal FOV at
- * @c CG_FOV_REFERENCE_ASPECT) that produced the given actual half-angle FOV at the
- * given viewport size. The inverse of @c Cg_Fov, used to reconstruct the FOV we are
- * interpolating away from when @c cg_fov changes mid-transition.
+ * @brief A press of `+zoomIn` or `+zoomOut` zooms by this step, as the log of the magnification:
+ * four steps double it.
  */
-static float Cg_FovInverse(const Vec2 fov, float width, float height) {
+#define CG_ZOOM_STEP (0.6931472f / 4.f)
 
-  const float aspect = width / height;
+/**
+ * @brief Holding `+zoomIn` or `+zoomOut` zooms by this each second, as the log of the
+ * magnification: half as much again as double.
+ */
+#define CG_ZOOM_SPEED (0.6931472f * 1.5f)
 
-  if (aspect >= CG_FOV_REFERENCE_ASPECT) {
-    const float fovHalf = atanf(tanf(Radians(fov.y)) * CG_FOV_REFERENCE_ASPECT);
-    return 2.f * Degrees(fovHalf);
-  } else {
-    return 2.f * fov.x;
+/**
+ * @brief The fraction of its travel that the zoom axis moves to take the zoom back from the keys.
+ */
+#define CG_ZOOM_AXIS_SLOP .02f
+
+/**
+ * @brief The zoom. Each field of view in it is held as the log of the tangent of half its angle, in
+ * which a step is the same magnification at any zoom: ten degrees narrower than 90 magnifies by 1.19,
+ * but ten narrower than 30 by 1.52.
+ */
+static struct {
+  /**
+   * @brief True once the zoom has begun, at `cg_fov`, which a new connection clears it to do.
+   */
+  bool begun;
+
+  /**
+   * @brief The field of view that the keys and the axis steer, and the one that the view eases
+   * toward it, or toward the narrowest while `+zoom` is held.
+   */
+  float target, current;
+
+  /**
+   * @brief The momentary zoom, and the zoom in and out.
+   */
+  InputButton zoom, in, out;
+
+  /**
+   * @brief The steps that `+zoomIn` and `+zoomOut` were pressed for since the last frame, a step
+   * each press, however brief: a turn of the wheel is released in the frame it is pressed in.
+   */
+  int32_t steps;
+
+  /**
+   * @brief True while the zoom axis steers the zoom, and where it was last read. It takes the zoom
+   * from the keys as it moves, and gives it up as they steer it, or as it is reset.
+   */
+  bool axis;
+  float axisValue;
+
+  /**
+   * @brief The input time of the last update.
+   */
+  uint32_t time;
+} zoom;
+
+/**
+ * @return The field of view, in degrees, as the zoom holds it.
+ */
+static float Cg_FovToZoom(float fov) {
+  return logf(tanf(Radians(fov) * .5f));
+}
+
+/**
+ * @return The field of view, in degrees, that the zoom holds as the given value.
+ */
+static float Cg_ZoomToFov(float value) {
+  return Degrees(2.f * atanf(expf(value)));
+}
+
+/**
+ * @brief Presses `+zoomIn` or `+zoomOut`, which steps the zoom as it is first held, whichever key
+ * holds it, but not as a key repeats or a second key joins the first.
+ */
+static void Cg_PressZoom(InputButton *button, int32_t step) {
+
+  const bool held = button->state & BUTTON_STATE_HELD;
+
+  cgi.KeyDown(button);
+
+  if (!held && (button->state & BUTTON_STATE_HELD)) {
+    zoom.steps += step;
   }
 }
 
 /**
- * @brief Update the field of view, which affects the view port as well as the culling
- * frustum.
+ * @brief Clears the zoom, which begins again at `cg_fov`.
+ */
+void Cg_ClearZoom(void) {
+  memset(&zoom, 0, sizeof(zoom));
+}
+
+/**
+ * @brief The zoom's commands.
+ */
+void Cg_Zoom_down_f(void) { cgi.KeyDown(&zoom.zoom); }
+void Cg_Zoom_up_f(void) { cgi.KeyUp(&zoom.zoom); }
+void Cg_ZoomIn_down_f(void) { Cg_PressZoom(&zoom.in, 1); }
+void Cg_ZoomIn_up_f(void) { cgi.KeyUp(&zoom.in); }
+void Cg_ZoomOut_down_f(void) { Cg_PressZoom(&zoom.out, -1); }
+void Cg_ZoomOut_up_f(void) { cgi.KeyUp(&zoom.out); }
+
+/**
+ * @brief Zooms back to `cg_fov`, which the axis leaves until it is moved again.
+ */
+void Cg_ZoomReset_f(void) {
+  zoom.target = Cg_FovToZoom(cg_fov->value);
+  zoom.axis = false;
+}
+
+/**
+ * @brief Updates the field of view by the zoom, which affects the view port as well as the culling
+ * frustum, and scales the turn that the client gives the view by it.
  */
 static void Cg_UpdateFov(void) {
 
   cg_fov->value = Clampf(cg_fov->value, 10.f, 160.f);
   cg_fovInterpolate->value = Clampf(cg_fovInterpolate->value, 0.f, 10.f);
 
-  const float width = cgi.view->viewport.z;
-  const float height = cgi.view->viewport.w;
+  // the zoom always reaches the preferred field of view, whatever its limits say
+  const float fov = Cg_FovToZoom(cg_fov->value);
+  const float min = Cg_FovToZoom(Clampf(cg_fovZoomMin->value, 10.f, cg_fov->value));
+  const float max = Cg_FovToZoom(Clampf(cg_fovZoomMax->value, cg_fov->value, 160.f));
 
-  float fov = cg_fov->value;
+  const ClientAnalogState *analog = &cgi.client->analog;
 
-  if (cg_fovInterpolate->value && cgi.view->fov.x && cgi.view->fov.y) {
-    static float prev, next;
-    static uint32_t time;
-
-    if (next && next != cg_fov->value) {
-      time = 0;
-    }
-
-    if (time == 0) {
-      prev = Cg_FovInverse(cgi.view->fov, width, height);
-      next = cg_fov->value;
-      time = cgi.client->unclampedTime;
-    }
-
-    const float frac = (cgi.client->unclampedTime - time) / (cg_fovInterpolate->value * 100.f);
-    if (frac >= 1.f) {
-      time = 0;
-      fov = next;
-      cg_fov->modified = false;
-    } else {
-      fov = prev + frac * (next - prev);
-    }
-  } else {
+  // the zoom begins at the preferred field of view, and goes back to it as that is changed
+  if (!zoom.begun || cg_fov->modified) {
+    zoom.target = fov;
+    zoom.axis = false;
+    zoom.axisValue = Clampf01(analog->value[ANALOG_ZOOM]);
     cg_fov->modified = false;
+
+    if (!zoom.begun) {
+      zoom.current = fov;
+      zoom.time = cgi.client->inputTime;
+      zoom.begun = true;
+    }
   }
 
-  cgi.view->fov = Cg_Fov(fov, width, height);
+  const float seconds = Clampf((int32_t) (cgi.client->inputTime - zoom.time) / 1000.f, 0.f, 1.f);
+  zoom.time = cgi.client->inputTime;
+
+  // the axis reads its rest while the console or a menu has the keys, which is not its moving
+  if (analog->bound[ANALOG_ZOOM] && cgi.GetKeyDest() == KEY_GAME) {
+    const float value = Clampf01(analog->value[ANALOG_ZOOM]);
+
+    if (fabsf(value - zoom.axisValue) > CG_ZOOM_AXIS_SLOP) {
+      zoom.axis = true;
+    }
+
+    if (zoom.axis) {
+      zoom.target = max + value * (min - max);
+      zoom.axisValue = value;
+    }
+  }
+
+  // a step for each press, and steadily for as long as it is held
+  float steer = zoom.steps * CG_ZOOM_STEP;
+  zoom.steps = 0;
+
+  if (zoom.in.state & BUTTON_STATE_HELD) {
+    steer += CG_ZOOM_SPEED * seconds;
+  }
+
+  if (zoom.out.state & BUTTON_STATE_HELD) {
+    steer -= CG_ZOOM_SPEED * seconds;
+  }
+
+  // zooming in narrows the field of view
+  if (steer) {
+    zoom.target -= steer;
+    zoom.axis = false;
+  }
+
+  zoom.target = Clampf(zoom.target, min, max);
+
+  const float target = (zoom.zoom.state & BUTTON_STATE_HELD) ? min : zoom.target;
+
+  // the view eases most of the way, nineteen parts in twenty, in cg_fovInterpolate tenths of a second
+  if (cg_fovInterpolate->value) {
+    zoom.current += (target - zoom.current) * (1.f - expf(-seconds * 30.f / cg_fovInterpolate->value));
+  } else {
+    zoom.current = target;
+  }
+
+  cgi.view->fov = Cg_Fov(Cg_ZoomToFov(zoom.current), cgi.view->viewport.z, cgi.view->viewport.w);
+
+  // the turn that the client gives the view is scaled by the magnification, so that the world crosses
+  // the screen as fast at any zoom
+  cgi.client->lookScale = expf(zoom.current - fov);
 }
 
 /**
@@ -231,7 +365,7 @@ void Cg_CameraModeCycle_f(void) {
  * @brief Update the third person offset, if any. This is used as a client-side
  * option, as the default chase camera view, and as the follow camera.
  */
-static void Cg_UpdateThirdPerson(const PlayerState *ps) {
+static void Cg_UpdateThirdPerson_Common(const PlayerState *ps) {
   Vec3 forward, right, up, origin, point;
 
   const Box3 bounds = Box3f(32.f, 32.f, 32.f);
@@ -307,6 +441,8 @@ static void Cg_UpdateThirdPerson(const PlayerState *ps) {
   Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
 }
 
+CGameUpdateThirdPersonHook Cg_UpdateThirdPerson = Cg_UpdateThirdPerson_Common;
+
 /**
  * @brief Periodically calculates the player's horizontal speed, and interpolates it
  * over a small interval to smooth out rapid changes in velocity.
@@ -349,7 +485,7 @@ static float Cg_BobSpeedModulus(const PlayerState *ps) {
  * simple sin function. The player's speed, as well as whether or not they
  * are on the ground, determine the bob frequency and amplitude.
  */
-static void Cg_UpdateBob(const PlayerState *ps) {
+static void Cg_UpdateBob_Common(const PlayerState *ps) {
   static uint32_t time;
   static float bob;
 
@@ -403,6 +539,65 @@ static void Cg_UpdateBob(const PlayerState *ps) {
   cgi.view->origin = Vec3_Fmaf(cgi.view->origin,  cgameView.bob, cgi.view->right);
   cgi.view->origin = Vec3_Fmaf(cgi.view->origin,  cgameView.bob, cgi.view->up);
 }
+
+CGameUpdateBobHook Cg_UpdateBob = Cg_UpdateBob_Common;
+
+/**
+ * @brief Turns and moves the view by the player's head. The head moves in the view's frame, and
+ * then turns within it: it yaws about the view's up, pitches about its turned right, and rolls
+ * about its turned forward, so that a head turns as it does in a seat that is itself rolled.
+ * @param unitsPerMetre The world units in a metre, by which the head's position is scaled.
+ */
+void Cg_ApplyHeadPose(float unitsPerMetre) {
+
+  const ClientHeadPose *pose = &cgi.client->headPose;
+  if (!pose->active) {
+    return;
+  }
+
+  Vec3 forward = cgi.view->forward, right = cgi.view->right, up = cgi.view->up;
+
+  Vec3 origin = Vec3_Fmaf(cgi.view->origin, pose->position.x * unitsPerMetre, forward);
+  origin = Vec3_Fmaf(origin, -pose->position.y * unitsPerMetre, right);
+  cgi.view->origin = Vec3_Fmaf(origin, pose->position.z * unitsPerMetre, up);
+
+  const float yaw = Radians(pose->angles.y);
+  forward = Vec3_RotateAxis(forward, up, yaw);
+  right = Vec3_RotateAxis(right, up, yaw);
+
+  const float pitch = -Radians(pose->angles.x);
+  forward = Vec3_RotateAxis(forward, right, pitch);
+  up = Vec3_RotateAxis(up, right, pitch);
+
+  const float roll = Radians(pose->angles.z);
+  right = Vec3_RotateAxis(right, forward, roll);
+  up = Vec3_RotateAxis(up, forward, roll);
+
+  cgi.view->forward = forward;
+  cgi.view->right = right;
+  cgi.view->up = up;
+
+  cgi.view->angles = Vec3_EulerVectors(forward, right, up);
+}
+
+/**
+ * @brief Applies the head's pose to a first person view, at a unit to the inch. A third person
+ * view, and a demo's free camera, hold still.
+ */
+static void Cg_UpdateHeadPose_Common(const PlayerState *ps) {
+
+  if (cgi.client->thirdPerson) {
+    return;
+  }
+
+  if (cgi.client->demoServer && cgameState.spectate.detached) {
+    return;
+  }
+
+  Cg_ApplyHeadPose(cgameUnitsPerMetre);
+}
+
+CGameUpdateHeadPoseHook Cg_UpdateHeadPose = Cg_UpdateHeadPose_Common;
 
 /**
  * @brief Resolves the view origin for the pending frame.
@@ -528,6 +723,50 @@ static void Cg_UpdateAmbient(void) {
 }
 
 /**
+ * @brief Updates the view's fog from the worldspawn entity definition: `fog_color`, `fog_near`
+ * and `fog_far`, `fog_haze`, the elevation in degrees to which it hazes the sky, 8 if unset,
+ * `fog_edge`, the distance over which the world fades into the sky at its horizontal bounds, and
+ * `fog_horizon`, the distances from the eye at which it begins to fade into the sky and is lost.
+ * The sky is left as the map has it, untinted and with no sun drawn in it.
+ */
+static void Cg_UpdateFog(void) {
+
+  const Entity *worldspawn = editor->value
+  ? cgameEditor.entities[0].def
+  : cgi.WorldModel()->bsp->collision->entities[0];
+
+  const Entity *color = cgi.EntityValue(worldspawn, "fog_color");
+  const Entity *haze = cgi.EntityValue(worldspawn, "fog_haze");
+  const Entity *horizon = cgi.EntityValue(worldspawn, "fog_horizon");
+
+  cgi.view->fogColor = (color->parsed & ENTITY_VEC3) ? color->vec3 : Vec3_One();
+  cgi.view->fogNear = cgi.EntityValue(worldspawn, "fog_near")->value;
+  cgi.view->fogFar = cgi.EntityValue(worldspawn, "fog_far")->value;
+  cgi.view->fogOpacity = 1.f;
+  cgi.view->fogHaze = (haze->parsed & ENTITY_FLOAT) ? haze->value : 8.f;
+  cgi.view->fogEdge = Maxf(0.f, cgi.EntityValue(worldspawn, "fog_edge")->value);
+
+  // the horizon wants both of its distances, the far beyond the near: a lone one says too little
+  // to guess the other from, and hazing from the eye itself would fog the pilot's own aircraft
+  const float horizonNear = Maxf(0.f, horizon->vec2.x);
+  if ((horizon->parsed & ENTITY_VEC2) && horizon->vec2.y > horizonNear) {
+    cgi.view->fogHorizon = MakeVec2(horizonNear, horizon->vec2.y);
+  } else {
+    cgi.view->fogHorizon = Vec2_Zero();
+  }
+
+  // the sky is the map's own, and has no sun drawn in it, unless the time of day says otherwise
+  cgi.view->skyTint = Vec3_One();
+  cgi.view->skyFog = 0.f;
+  cgi.view->sunDirection = Vec3_Zero();
+  cgi.view->sunColor = Vec3_Zero();
+  cgi.view->sunGlow = Vec3_Zero();
+  cgi.view->moonDirection = Vec3_Zero();
+  cgi.view->moonColor = Vec3_Zero();
+  cgi.view->skyBlend = (RenderSkyBlend) { 0 };
+}
+
+/**
  * @brief Updates the view origin, angles, and field of view.
  */
 void Cg_PrepareView(const ClientFrame *frame) {
@@ -561,11 +800,14 @@ void Cg_PrepareView(const ClientFrame *frame) {
 
   Cg_UpdateThirdPerson(ps1);
 
+  Cg_UpdateHeadPose(ps1);
+
   Cg_UpdateFov();
 
   Cg_UpdateBob(ps1);
 
   Cg_UpdateAmbient();
+  Cg_UpdateFog();
 
   cgi.view->contents = cgi.PointContents(cgi.view->origin);
 

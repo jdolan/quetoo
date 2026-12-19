@@ -83,6 +83,20 @@ void Manifest_AddEntry(HashTable *manifest, const char *path, const void *data, 
  * @return true if the local file exists and its `MD5` matches the entry's hash.
  */
 bool Manifest_CheckEntry(const ManifestEntry *entry);
+
+/**
+ * @brief Computes the `MD5` hex digest of the given data, as a manifest's entries hash their files.
+ * @param data The data.
+ * @param len The length of the data in bytes.
+ * @param hex The output buffer, of at least 33 bytes for the whole digest.
+ * @param hexSize The size of `hex`.
+ */
+void Manifest_HashData(const void *data, size_t len, char *hex, size_t hexSize);
+
+/**
+ * @brief Computes the `MD5` hex digest of the file at `path`, as `Manifest_HashData` does.
+ * @return True on success, false if the file could not be read.
+ */
 bool Manifest_HashFile(const char *path, char *hex, size_t hexSize);
 
 /**

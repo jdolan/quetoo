@@ -83,4 +83,6 @@ void Cg_AddLights(void);
 void Cg_InitLights(void);
 void Cg_FreeLights(void);
 
+extern const CGameEntityClass cgameLightSun;
+
 #endif

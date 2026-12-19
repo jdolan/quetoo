@@ -60,4 +60,23 @@ int32_t Cg_UpdateInstaller(const InstallerStatus *status);
 
 #if defined(__CG_LOCAL_H__)
 void Cg_BindCvar(const Inlet *inlet, ident obj);
+
+/**
+ * @brief Makes the offscreen framebuffer that a model preview is drawn to, at the size given: a
+ * framebuffer of another size is dropped first, with the picture of it that the view holds.
+ * @param framebuffer The preview's framebuffer, which is `NULL` before it is made.
+ * @param view The view that shows the preview.
+ * @param size The size of the preview's viewport.
+ */
+void Cg_ResizePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view, SDL_Size size);
+
+/**
+ * @brief Drops the preview's framebuffer, and the picture of it that the view holds.
+ */
+void Cg_ReleasePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view);
+
+/**
+ * @brief Resolves the preview that was drawn to the framebuffer, and shows it in the view.
+ */
+void Cg_PresentPreview(Framebuffer *framebuffer, ImageView *view);
 #endif

@@ -165,7 +165,7 @@ static void enumerateModels(const char *path, void *data) {
     int32_t count = 0;
     cgi.EnumerateFiles(va("%s/*.skin", path), countFiles, &count);
 
-    if (count > 0) {
+    if (count > 0 && Cg_OffersPlayerModel(title)) {
       const Array *options = (Array *) this->modelSelect->options;
       bool exists = false;
       for (size_t i = 0; i < options->count; i++) {
@@ -319,7 +319,8 @@ static void loadView(ViewController *self) {
     model[0] = '\0';
   }
 
-  if (!*model || !selectOptionWithTitle(this->modelSelect, model)) {
+  // a skin of a model that is not offered, as another game's may be, shows the default model
+  if ((!*model || !selectOptionWithTitle(this->modelSelect, model)) && !selectOptionWithTitle(this->modelSelect, CG_DEFAULT_MODEL)) {
     const Array *options = (Array *) this->modelSelect->options;
     if (options->count) {
       Option *first = (Option *) $(options, objectAtIndex, 0);
@@ -347,6 +348,21 @@ static void loadView(ViewController *self) {
   $(this->hand, addOption, "Center", (ident) 0);
   $(this->hand, addOption, "Right", (ident) 1);
   $(this->hand, addOption, "Left", (ident) 2);
+
+#if defined(G_ACES)
+  // a pilot has no helmet, shirt or pants to color yet, nor a weapon to hold in either hand: they are
+  // their name, their figure, and the color of the flares they fire, which is their effects'
+  $($(self->view, descendantWithIdentifier, "appearance"), setVisibility, ViewVisibilityHidden);
+  $(((View *) this->hand)->superview, setVisibility, ViewVisibilityHidden);
+
+  // which leaves the one row in a box that is not about combat: it is the flares they fire, and the
+  // row's own label says what of them it picks
+  const Box *combat = (Box *) $(self->view, descendantWithIdentifier, "combat");
+  $(combat->label->text, setText, "Flares");
+
+  const Input *effects = (Input *) ((View *) this->effectsColorPicker)->superview;
+  $(effects->label->text, setText, "Color");
+#endif
 }
 
 /**

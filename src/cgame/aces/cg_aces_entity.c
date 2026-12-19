@@ -1,0 +1,799 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "cg_aces.h"
+
+/**
+ * @file
+ * @brief Drawing an aircraft and what it carries: its airframe, its crew, its control surfaces and its
+ * wheels, its propellers, and the trails of its engines and the dust it raises, as it is seen; what a
+ * crash scatters of it; and the flares and the bombs.
+ */
+
+/**
+ * @brief Each aircraft's control surfaces' deflections as they are drawn, by entity, and the frame
+ * they were last drawn in, so that a surface that was not drawn is not eased from where it was; and
+ * the surfaces it had lost then, so that one it loses is seen to go.
+ */
+static struct {
+  int32_t frameNum;
+  float deflections[CG_NUM_DEFLECTIONS];
+  int32_t lost;
+
+  /**
+   * @brief The structures that a crash has scattered from this entity, as `PMoveLostSurfaces`, and where
+   * it lay when it did: a wreck stays where it crashed, so that a mask that is not where the entity is
+   * is of another that had its number.
+   */
+  int32_t scattered;
+  Vec3 scatterOrigin;
+} surfaces[MAX_ENTITIES];
+
+/**
+ * @brief Wheels that leave the ground spin down over this many seconds, the time their speed takes to
+ * fall to a third of what it was, and stop below CG_WHEEL_STOP metres per second of rolling speed.
+ */
+#define CG_WHEEL_COAST 3.f
+#define CG_WHEEL_STOP .1f
+
+/**
+ * @brief Each aircraft's wheels' turn, in degrees, by entity and by part, as it was last drawn, and where
+ * the aircraft was and the frame it was drawn in, so that the wheels turn by the distance it has rolled
+ * since, and one that was not drawn is not turned by the distance it has moved since it was. Their
+ * speed, in metres per second of ground rolled, is what they coast on in the air.
+ */
+typedef struct {
+  int32_t frameNum;
+  Vec3 origin;
+  float speed;
+  float degrees[CG_MAX_PARTS];
+} CGameWheelRoll;
+
+static CGameWheelRoll wheelRolls[MAX_ENTITIES];
+
+/**
+ * @brief The most a propeller turns in a frame, in degrees. Any faster, its blades step so far
+ * between frames that they strobe, or seem to turn slowly backward, as on film. So it turns no
+ * faster than this, and a trail of fainter blades behind them shows its speed instead.
+ */
+#define CG_PROPELLER_STEP 12.f
+
+/**
+ * @brief The arc, in degrees, that our own propeller's trail of fainter blades covers at speed, and
+ * how many blades it has.
+ */
+#define CG_PROPELLER_TRAIL 30.f
+#define CG_PROPELLER_GHOSTS 6
+
+/**
+ * @brief How much of a propeller's opacity its blades lose at speed, where they blur, so that its
+ * pilot sees through them as through a real propeller's.
+ */
+#define CG_PROPELLER_BLUR .75f
+
+/**
+ * @brief Below this many rpm a propeller's blades are seen, standing or turning over slowly, and
+ * cast their shadow; above it they blur, and a blur casts none.
+ */
+#define CG_PROPELLER_SHADOW_RPM 100.f
+
+/**
+ * @brief Each aircraft's propellers' turn, in degrees, by entity.
+ */
+static float propellerAngles[MAX_ENTITIES];
+
+/**
+ * @brief The interval, in milliseconds, at which a smoking or burning engine leaves its trail.
+ */
+#define CG_ENGINE_TRAIL_INTERVAL 40
+
+/**
+ * @brief How far behind the pilot's eye, in metres, our own exhaust begins, seen from the cockpit: it
+ * streams away behind us, rather than from the engine in front, through the windscreen.
+ */
+#define CG_EXHAUST_BEHIND 2.f
+
+/**
+ * @brief The time, by entity, at which an aircraft's exhaust, its steam and its dust are next due.
+ */
+static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
+
+/**
+ * @brief A flare's light, in metres, by day and by night, when it lights the dark about it farther and
+ * brighter, and the interval at which it leaves its smoke. It burns in the colour of its pilot, or their team's
+ * in team play, as every effect a player owns does; else this red, a Very light's.
+ */
+#define CG_FLARE_RADIUS 60.f
+#define CG_FLARE_NIGHT_RADIUS 150.f
+#define CG_FLARE_TRAIL_INTERVAL 50
+#define CG_FLARE_HUE 8.f
+
+/**
+ * @brief A bomb's length, in metres.
+ */
+#define CG_BOMB_LENGTH .6f
+
+/**
+ * @brief The model a falling bomb is drawn with, and its scale.
+ */
+static const RenderModel *bombModel;
+static float bombScale;
+
+/**
+ * @brief How far, in metres, from the centre line an engine is, to be on a wing and not the fuselage.
+ */
+#define CG_WING_ENGINE 1.f
+
+static struct {
+  CGameAddEntityHook AddEntity;
+} previous;
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_ClearTrails(void) {
+
+  // the trails' times are the last level's clock, which starts again at 0
+  memset(exhaustTimes, 0, sizeof(exhaustTimes));
+  memset(steamTimes, 0, sizeof(steamTimes));
+  memset(dustTimes, 0, sizeof(dustTimes));
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_LoadBomb(void) {
+
+  bombModel = cgi.LoadModel("models/projectiles/bomb/tris.obj");
+  if (bombModel) {
+    const Vec3 size = Box3_Size(bombModel->bounds);
+    bombScale = CG_BOMB_LENGTH / Maxf(Maxf(size.x, size.y), Maxf(size.z, 1.f));
+  } else {
+    Cg_Warn("Failed to load the bomb\n");
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_TrailDue(uint32_t *time, uint32_t interval) {
+
+  if (*time > cgi.client->unclampedTime) {
+    return false;
+  }
+
+  *time = cgi.client->unclampedTime + interval;
+  return true;
+}
+
+/**
+ * @return The interval, in milliseconds, at which a trail of the near interval leaves its puffs,
+ * which widens with the distance it is seen from.
+ */
+static uint32_t Cg_TrailInterval(uint32_t interval, float distance) {
+  return distance < CG_EXHAUST_NEAR ? interval : distance < CG_EXHAUST_FAR ? 2 * interval : 3 * interval;
+}
+
+/**
+ * @see cg_aces.h
+ */
+Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point) {
+
+  Vec3 origin = ent->origin, angles = ent->angles;
+
+  if (ent == cgi.client->entity && Cg_IsAloft()) {
+    origin = Cg_OwnOrigin();
+    angles = Cg_OwnAttitude();
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  Vec3 p = Vec3_Fmaf(origin, point.x, forward);
+  p = Vec3_Fmaf(p, -point.y, right);
+  return Vec3_Fmaf(p, point.z, up);
+}
+
+/**
+ * @brief Finds the ground under an aircraft's main wheels, if they are within CG_DUST_REACH metres of it,
+ * which is where it raises dust, and where its wheels turn as it rolls.
+ * @param ground Receives the point on the ground, under the wheels, if there is one.
+ * @return True if the wheels are within reach of ground that is level enough to roll on.
+ */
+static bool Cg_WheelsGround(const ClientEntity *ent, const PMoveAircraft *a, Vec3 *ground) {
+
+  const Vec3 wheels = Cg_AircraftPoint(ent, a->wheels);
+  const CollisionTrace tr = cgi.Trace(wheels, Vec3_Fmaf(wheels, -CG_DUST_REACH, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
+
+  if (tr.fraction < 1.f && tr.plane.normal.z > .7f) {
+    *ground = tr.end;
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 impact) {
+
+  const int32_t index = Cg_AircraftIndex(ent);
+  if (index < 0 || !Cg_AircraftModel(index)) {
+    return;
+  }
+
+  const CGameParts *parts = Cg_AircraftParts(index);
+
+  PMoveControls controls;
+  float rpm;
+  int32_t lost;
+  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm, &lost);
+
+  RenderEntity aircraft = {
+    .id = ent,
+    .model = Cg_AircraftModel(index),
+    .origin = ent->origin,
+    .angles = ent->angles,
+    .scale = 1.f,
+    .lerp = 1.f,
+    .color = Vec4_One(),
+    .effects = ent->current.effects,
+  };
+
+  const float deflections[CG_NUM_DEFLECTIONS] = { 0.f };
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(ent->angles, &forward, &right, &up);
+  const Vec3 left = Vec3_Negate(right);
+
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    const CGamePart *part = &parts->parts[i];
+    const int32_t bit = Cg_StructureBit(part->structure);
+
+    if (!bit || (lost & bit) || (surfaces[ent->current.number].scattered & bit) || !Cg_PartModels(index)[i]) {
+      continue;
+    }
+
+    // thrown from where it struck, level with it and a little up
+    const Vec3 center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(ent->origin, part->pivot.x, forward), part->pivot.y, left), part->pivot.z, up);
+    Vec3 away = Vec3_Subtract(center, impact);
+    away.z = 0.f;
+    away = Vec3_Length(away) < .1f ? Vec3_RandomRange(-1.f, 1.f) : away;
+    away.z = 0.f;
+    away = Vec3_Normalize(away);
+
+    const Vec3 kick = Vec3_Add(Vec3_Scale(away, RandomRangef(5.f, 11.f)), MakeVec3(0.f, 0.f, RandomRangef(3.f, 8.f)));
+
+    // the kick is in the aircraft's axes, to which the world's is turned back
+    const Vec3 local = MakeVec3(Vec3_Dot(kick, forward), Vec3_Dot(kick, left), Vec3_Dot(kick, up));
+
+    Cg_SeparatePiece(parts, Cg_PartModels(index), i, &aircraft, Cg_AircraftLivery(ent), deflections, NULL, Vec3_Zero(), local);
+
+    surfaces[ent->current.number].scattered |= bit;
+  }
+
+  surfaces[ent->current.number].scatterOrigin = ent->current.origin;
+}
+
+/**
+ * @brief Presents a signal flare: a light, burning, that trails white smoke, in its pilot's own color,
+ * or red. Not their team's: a team has no color of its own in aces.
+ */
+static void Cg_AddFlare(ClientEntity *ent) {
+
+  float hue = ent->current.client < MAX_CLIENTS ? cgameState.clients[ent->current.client].hue : -1.f;
+  const Vec3 color = Cg_EffectColor(&hue, CG_FLARE_HUE);
+
+  // its bounds, by which the renderer finds what it lights, and without which it lights nothing
+  const float radius = Mixf(CG_FLARE_RADIUS, CG_FLARE_NIGHT_RADIUS, Cg_Darkness());
+
+  cgi.AddLight(cgi.view, &(const RenderLight) {
+    .origin = ent->origin,
+    .radius = radius,
+    .color = color,
+    .intensity = Mixf(1.5f, 3.f, Cg_Darkness()),
+    .bounds = Box3_FromCenterRadius(ent->origin, radius),
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.flame,
+    .origin = ent->origin,
+    .lifetime = 60,
+    .size = RandomRangef(.8f, 1.2f),
+    .color = color,
+  });
+
+  if (ent->timestamp > cgi.client->unclampedTime) {
+    return;
+  }
+
+  ent->timestamp = cgi.client->unclampedTime + CG_FLARE_TRAIL_INTERVAL;
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = ent->origin,
+    .velocity = Vec3_RandomRange(-.3f, .3f),
+    .lifetime = 4000 + Randomf() * 1000,
+    .size = .5f,
+    .sizeVelocity = 1.f,
+    .color = MakeVec3(.9f, .9f, .9f),
+  });
+}
+
+/**
+ * @brief Presents a falling bomb, nose down along its fall.
+ */
+static void Cg_AddBomb(ClientEntity *ent) {
+
+  if (!bombModel) {
+    return;
+  }
+
+  const Vec3 velocity = Vec3_Subtract(ent->current.origin, ent->prev.origin);
+
+  cgi.AddEntity(cgi.view, &(const RenderEntity) {
+    .id = ent,
+    .model = bombModel,
+    .origin = ent->origin,
+    .angles = Vec3_Equal(velocity, Vec3_Zero()) ? ent->angles : Vec3_Euler(Vec3_Normalize(velocity)),
+    .scale = bombScale,
+    .lerp = 1.f,
+    .color = Vec4_One(),
+  });
+
+  // it whistles as it falls, higher than a shell, as it is smaller
+  Cg_AddWhistle(ent, .3f);
+}
+
+/**
+ * @return True if the part is shed by the lost surfaces: its control is lost, or that of a part it is
+ * nested in, and it is not fixed, as a warping wing is.
+ */
+static bool Cg_PartShed(const CGameParts *parts, int32_t i, int32_t lost) {
+
+  static const int32_t drivers[CG_NUM_DEFLECTIONS] = {
+    [CG_DEFLECTION_ELEVATOR] = PM_LOST_ELEVATOR,
+    [CG_DEFLECTION_AILERON] = PM_LOST_AILERONS,
+    [CG_DEFLECTION_RUDDER] = PM_LOST_RUDDER,
+  };
+
+  for (; i >= 0; i = parts->parts[i].parent) {
+    const CGamePart *part = &parts->parts[i];
+    if (!part->fixed && !part->wheels && !part->structure && (lost & drivers[part->driver])) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief Turns an aircraft's wheels by the distance it has rolled along its heading since it was last
+ * drawn, over the ground divided by their radius, and so backward as it rolls backward. In the air
+ * they coast, spinning down from the speed they left the ground at over CG_WHEEL_COAST seconds, as
+ * their bearings and the wind slow them. The distance is of the aircraft as it is drawn: our own is
+ * smooth with prediction, and another's with the lerp, as no tick of 25 ms is. A move faster than
+ * CG_DUST_SPEED_MAX is a respawn, not a roll.
+ * @return The turn, in degrees, of each part that is the aircraft's wheels, or `NULL` if it has none.
+ */
+static const float *Cg_RollWheels(const ClientEntity *ent, const PMoveAircraft *a, const CGameParts *parts, const RenderEntity *aircraft) {
+
+  int32_t numWheels = 0;
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    numWheels += parts->parts[i].wheels;
+  }
+
+  if (!numWheels) {
+    return NULL;
+  }
+
+  const int32_t frameNum = cgi.client->frame.frameNum;
+  const float seconds = cgi.client->worldMsec / 1000.f;
+
+  CGameWheelRoll *roll = &wheelRolls[ent->current.number];
+
+  const Vec3 moved = Vec3_Subtract(aircraft->origin, roll->origin);
+  const bool fresh = frameNum - roll->frameNum > 2;
+
+  roll->frameNum = frameNum;
+  roll->origin = aircraft->origin;
+
+  if (fresh || Vec3_Length(moved) > CG_DUST_SPEED_MAX * Maxf(seconds, QUETOO_TICK_SECONDS)) {
+    roll->speed = 0.f;
+    return roll->degrees;
+  }
+
+  if (seconds <= 0.f) {
+    return roll->degrees;
+  }
+
+  Vec3 forward;
+  Vec3_Vectors(aircraft->angles, &forward, NULL, NULL);
+
+  float distance = Vec3_Dot(moved, forward);
+
+  // standing still, they stand; on the ground, they roll as it rolls; in the air, they coast down
+  Vec3 ground;
+  if (distance == 0.f) {
+    roll->speed = 0.f;
+  } else if (Cg_WheelsGround(ent, a, &ground)) {
+    roll->speed = distance / seconds;
+  } else {
+    roll->speed *= expf(-seconds / CG_WHEEL_COAST);
+    if (fabsf(roll->speed) < CG_WHEEL_STOP) {
+      roll->speed = 0.f;
+    }
+    distance = roll->speed * seconds;
+  }
+
+  if (distance != 0.f) {
+    for (int32_t i = 0; i < parts->numParts; i++) {
+      if (parts->parts[i].wheels) {
+        roll->degrees[i] = fmodf(roll->degrees[i] + Cg_WheelDegrees(&parts->parts[i], distance), 360.f);
+      }
+    }
+  }
+
+  return roll->degrees;
+}
+
+/**
+ * @brief Draws an aircraft's control surfaces, each as an entity of its own, turned about its hinge
+ * by the deflection its pilot flies. Our own aircraft's are those we flew in our last predicted move,
+ * which no network delay or loss has touched; another's are in its entity's data, which arrives
+ * 25 ms apart, and are mixed by the frame's lerp. Either way a surface moves toward what is flown
+ * and does not jump to it, as a pilot's stick does not. Its wheels are drawn the same way, turned by
+ * the distance it rolls.
+ * @param aircraft The aircraft's entity, as it is drawn, whose pose and effects the parts take.
+ * @param livery The aircraft's livery, which each part wears as the airframe does, or `NULL`.
+ */
+static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderEntity *aircraft, const CGameModelSkin *livery) {
+
+  const CGameParts *parts = Cg_AircraftParts(index);
+  if (!parts->numParts) {
+    return;
+  }
+
+  const float *rolls = Cg_RollWheels(ent, Pm_Aircraft(index), parts, aircraft);
+
+  PMoveControls previousControls, currentControls;
+  float rpm;
+  int32_t previousLost, lost;
+  Pm_UnpackAircraftData(ent->prev.data, &previousControls, &rpm, &previousLost);
+  Pm_UnpackAircraftData(ent->current.data, &currentControls, &rpm, &lost);
+
+  PMoveControls flown;
+  if (ent == cgi.client->entity && Cg_IsFlying() && Cg_UsePrediction()) {
+    flown = Cg_FlownControls();
+  } else {
+    const float lerp = cgi.client->lerp;
+    flown.elevator = Mixf(previousControls.elevator, currentControls.elevator, lerp);
+    flown.aileron = Mixf(previousControls.aileron, currentControls.aileron, lerp);
+    flown.rudder = Mixf(previousControls.rudder, currentControls.rudder, lerp);
+  }
+
+  // a lost control turns nothing: a fixed part it turned goes slack
+  flown.elevator = (lost & PM_LOST_ELEVATOR) ? 0.f : flown.elevator;
+  flown.aileron = (lost & PM_LOST_AILERONS) ? 0.f : flown.aileron;
+  flown.rudder = (lost & PM_LOST_RUDDER) ? 0.f : flown.rudder;
+
+  const float target[CG_NUM_DEFLECTIONS] = {
+    [CG_DEFLECTION_ELEVATOR] = flown.elevator,
+    [CG_DEFLECTION_AILERON] = flown.aileron,
+    [CG_DEFLECTION_RUDDER] = flown.rudder,
+  };
+
+  // an entity not drawn last frame, or new to this client, starts where it is flown, and with the
+  // surfaces it has lost already gone; one that loses a surface as it is drawn is seen to shed it
+  float *drawn = surfaces[ent->current.number].deflections;
+  const int32_t frameNum = cgi.client->frame.frameNum;
+  const bool fresh = frameNum - surfaces[ent->current.number].frameNum > 2;
+
+  const int32_t shed = fresh ? 0 : lost & ~surfaces[ent->current.number].lost;
+  surfaces[ent->current.number].lost = lost;
+
+  // a crash scatters a wreck's wings and tail once, where it lies; another entity's are not
+  if (surfaces[ent->current.number].scattered &&
+      (!(ent->current.effects & EF_CORPSE) || Vec3_Distance(ent->current.origin, surfaces[ent->current.number].scatterOrigin) > 5.f)) {
+    surfaces[ent->current.number].scattered = 0;
+  }
+  const int32_t apart = lost | surfaces[ent->current.number].scattered;
+
+  if (fresh) {
+    memcpy(drawn, target, sizeof(target));
+  } else {
+    const float seconds = cgi.client->worldMsec / 1000.f;
+    for (int32_t i = 0; i < CG_NUM_DEFLECTIONS; i++) {
+      drawn[i] = Cg_SmoothDeflection(drawn[i], target[i], seconds);
+    }
+  }
+  surfaces[ent->current.number].frameNum = frameNum;
+
+  const Vec3 velocity = Cg_EntityVelocity(ent);
+
+  // a structure that has just separated, with the surfaces and wheels nested in it, falls as a piece
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    const int32_t bit = Cg_StructureBit(parts->parts[i].structure);
+    if (bit && (shed & bit) && Cg_PartModels(index)[i]) {
+      const CGamePart *structure = &parts->parts[i];
+
+      // thrown clear of the aircraft: a wing out to its side and up, the tail back
+      const Vec3 kick = structure->structure == CG_BREAK_TAIL
+          ? MakeVec3(-RandomRangef(2.f, 5.f), RandomRangef(-2.f, 2.f), RandomRangef(0.f, 2.f))
+          : MakeVec3(RandomRangef(-1.f, 1.f), (structure->structure == CG_BREAK_LEFT ? 1.f : -1.f) * RandomRangef(3.f, 7.f), RandomRangef(1.f, 4.f));
+
+      Cg_SeparatePiece(parts, Cg_PartModels(index), i, aircraft, livery, drawn, rolls, velocity, kick);
+    }
+  }
+
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    if (!Cg_PartModels(index)[i]) {
+      continue;
+    }
+
+    // a structure that has separated, or has been scattered, takes what is nested in it
+    const int32_t owner = Cg_PartOwner(parts, i);
+    if (owner >= 0 && (apart & Cg_StructureBit(parts->parts[owner].structure))) {
+      continue;
+    }
+
+    const bool gone = Cg_PartShed(parts, i, lost);
+    if (gone && !Cg_PartShed(parts, i, shed)) {
+      continue;
+    }
+
+    RenderEntity part = *aircraft;
+    part.model = Cg_PartModels(index)[i];
+    Cg_ApplyModelSkin(livery, &part);
+    Cg_PartPose(parts, i, drawn, rolls, aircraft->origin, aircraft->angles, &part.origin, &part.angles);
+
+    if (gone) {
+      Cg_ShedPart(&part, velocity);
+    } else {
+      cgi.AddEntity(cgi.view, &part);
+    }
+  }
+}
+
+/**
+ * @brief Presents a player as the aircraft they fly, at the angles it flies at, with its propeller
+ * spinning. Our own is where the camera was placed from, so that the two never part, and is drawn
+ * around the cockpit as well as from behind.
+ */
+static void Cg_AddEntity_Aces(ClientEntity *ent) {
+
+  if (ent->current.effects & EF_FLARE) {
+    Cg_AddFlare(ent);
+    return;
+  }
+
+  if (ent->current.effects & EF_BOMB) {
+    Cg_AddBomb(ent);
+    return;
+  }
+
+  if (!(ent->current.effects & EF_CLIENT)) {
+    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent)) {
+      previous.AddEntity(ent);
+    }
+    return;
+  }
+
+  // a client in the world, or their wreck, is an aircraft; a spectator, whose own entity is sent to
+  // them all the same, or the dead, who watch their wreck, are not drawn at all
+  if (ent->current.model1 != MODEL_CLIENT) {
+    return;
+  }
+
+  const int32_t index = Cg_AircraftIndex(ent);
+  if (index < 0 || !Cg_AircraftModel(index)) {
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+  const CGameModelSkin *livery = Cg_AircraftLivery(ent);
+
+  // the propeller turns at the engine's speed, which its entity carries; the power the engine
+  // makes we know only for our own
+  PMoveControls controls;
+  float rpm, power = 1.f;
+  int32_t lost;
+  Pm_UnpackAircraftData(ent->current.data, &controls, &rpm, &lost);
+
+  RenderEntity e = {
+    .id = ent,
+    .model = Cg_AircraftModel(index),
+    .origin = ent->origin,
+    .angles = ent->angles,
+    .scale = 1.f,
+    .lerp = 1.f,
+    .color = Vec4_One(),
+    .effects = ent->current.effects,
+  };
+
+  if (ent == cgi.client->entity && Cg_IsAloft()) {
+    e.origin = Cg_OwnOrigin();
+    e.angles = Cg_OwnAttitude();
+
+    rpm = cgi.client->frame.ps.stats[STAT_ENGINE_RPM];
+    power = cgi.client->frame.ps.stats[STAT_ENGINE_POWER] / 1000.f;
+
+    // from the cockpit, it is all around us
+    if (Cg_ViewIsSelf()) {
+      e.effects |= EF_SELF;
+    }
+  }
+
+  Cg_ApplyModelSkin(livery, &e);
+
+  cgi.AddEntity(cgi.view, &e);
+
+  // its pilot sits in it, as their client info dresses them, seen from anywhere but their own eyes,
+  // and the rest of its crew, whom they see from the cockpit too
+  Cg_AddCrew(cgi.view, index, &e, Cg_ClientInfo(ent), e.effects & EF_SELF);
+
+  Cg_AddSurfaces(ent, index, &e, livery);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(e.angles, &forward, &right, &up);
+
+  // from the cockpit, our own steam would only fog the view, and our exhaust begins behind us; the
+  // damage smoke is left
+  const bool own = e.effects & EF_SELF;
+  const float distance = Vec3_Distance(e.origin, cgi.view->origin);
+  const bool flying = ent == cgi.client->entity && Cg_IsFlying();
+
+  // the game's word that the engine fires, which is the only one for another aircraft's, and which
+  // our own pilot's blip switch and magnetos do not wait for
+  const bool firing = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT && (!flying || Cg_OwnIgnition(a));
+  const bool running = firing && rpm > 0.f;
+
+  const bool exhaust = running && distance < CG_EXHAUST_RANGE &&
+                       Cg_TrailDue(&exhaustTimes[ent->current.number], Cg_TrailInterval(CG_EXHAUST_INTERVAL, distance));
+  const bool steam = !own && (ent->current.effects & EF_ENGINE_STATE) == EF_ENGINE_STEAM && distance < CG_EXHAUST_RANGE &&
+                     Cg_TrailDue(&steamTimes[ent->current.number], CG_EXHAUST_INTERVAL_STEAM);
+  const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) &&
+                     Cg_TrailDue(&ent->timestamp, CG_ENGINE_TRAIL_INTERVAL);
+
+  // each engine smokes and burns from its own part, and the first sounds for them all
+  bool sounded = false;
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] != PM_ZONE_ENGINE) {
+      continue;
+    }
+
+    const Vec3 c = Box3_Center(a->hitBoxes[i]);
+
+    Vec3 engine = Vec3_Fmaf(e.origin, c.x, forward);
+    engine = Vec3_Fmaf(engine, -c.y, right);
+    engine = Vec3_Fmaf(engine, c.z, up);
+
+    if (smoke || steam) {
+      Cg_EngineTrail(ent, engine, smoke, steam);
+    }
+
+    if (flying && !sounded) {
+      Cg_EngineSputter(a, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
+      Cg_EngineKnock(a, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
+    }
+
+    if (exhaust) {
+      const float behind = Vec3_Dot(Vec3_Subtract(cgi.view->origin, engine), forward) - CG_EXHAUST_BEHIND;
+      Cg_EngineExhaust(a, own ? Vec3_Fmaf(engine, behind, forward) : engine, forward, rpm, distance);
+    }
+
+    if (!sounded) {
+      Cg_EngineSound(ent, index, engine, rpm, power, firing);
+      sounded = true;
+    }
+  }
+
+  // on the ground, it raises dust as it rolls, and as its slipstream blows the turf; ours, seen from
+  // the cockpit, rises behind us, as our exhaust does, rather than over the cockpit as we roll on
+  if (distance < CG_EXHAUST_RANGE) {
+    const Vec3 moved = Cg_EntityVelocity(ent);
+    const float speed = hypotf(moved.x, moved.y);
+
+    const float roll = speed < CG_DUST_SPEED_MAX ? Clampf01(speed / CG_DUST_SPEED) : 0.f;
+    const float wash = running ? CG_DUST_WASH * powf(Clampf01(rpm / a->rpmMax), 3.f) : 0.f;
+
+    if (Maxf(roll, wash) > CG_DUST_MIN && Cg_TrailDue(&dustTimes[ent->current.number], Cg_TrailInterval(CG_DUST_INTERVAL, distance))) {
+      Vec3 ground;
+      if (Cg_WheelsGround(ent, a, &ground)) {
+        const Vec3 heading = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
+
+        if (own) {
+          ground = Vec3_Fmaf(ground, Minf(0.f, Vec3_Dot(Vec3_Subtract(cgi.view->origin, ground), heading) - CG_EXHAUST_BEHIND), heading);
+        }
+
+        Cg_GroundDust(ground, heading, roll, wash);
+      }
+    }
+  }
+
+  // the propellers turn no faster than they can be drawn without strobing, and trail their speed
+  const float speed = rpm * 6.f * cgi.client->worldMsec / 1000.f;
+  const float trail = Minf(speed, CG_PROPELLER_TRAIL);
+  const float blur = CG_PROPELLER_BLUR * Smoothf(speed, CG_PROPELLER_STEP, 2.f * CG_PROPELLER_TRAIL);
+
+  float *phase = &propellerAngles[ent->current.number];
+  *phase = fmodf(*phase + Minf(speed, CG_PROPELLER_STEP), 360.f);
+
+  const Vec3 origin = e.origin, angles = e.angles;
+  const int32_t effects = e.effects;
+
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    const PMovePropeller *propeller = &a->propellers[i];
+
+    if (!Cg_PropellerModel(index, i)) {
+      continue;
+    }
+
+    // an engine out on a wing that has gone goes with it
+    if ((propeller->hub.y > CG_WING_ENGINE && (lost & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (lost & PM_LOST_WING_RIGHT))) {
+      continue;
+    }
+
+    e.model = Cg_PropellerModel(index, i);
+    Cg_ApplyModelSkin(livery, &e);
+    e.origin = Vec3_Fmaf(origin, propeller->hub.x, forward);
+    e.origin = Vec3_Fmaf(e.origin, -propeller->hub.y, right);
+    e.origin = Vec3_Fmaf(e.origin, propeller->hub.z, up);
+
+    // the blades, and then fainter blades behind them, when they turn fast enough to trail any. Only
+    // our own propeller trails: it is the one seen close, from the cockpit or the chase camera, and the
+    // trail is six more entities and draws for each propeller, which other aircraft cannot spare
+    const int32_t ghosts = trail < 1.f || ent != cgi.client->entity ? 0 : CG_PROPELLER_GHOSTS;
+    for (int32_t j = 0; j <= ghosts; j++) {
+      e.angles = angles;
+      e.angles.z += propeller->spin * (*phase - trail * j / CG_PROPELLER_GHOSTS);
+      e.color.w = (1.f - blur) * (j ? .6f * (1.f - j / (CG_PROPELLER_GHOSTS + 1.f)) : 1.f);
+      // only the blades themselves cast a shadow, and only while they turn slowly enough to be seen:
+      // a blur's, or a ghost's, would be a solid blade sweeping the ground and the wings. The hub,
+      // below, is always seen, and always casts its own
+      const bool shadow = j == 0 && rpm < CG_PROPELLER_SHADOW_RPM;
+      e.effects = effects | (e.color.w < 1.f ? EF_BLEND : 0) | (shadow ? 0 : EF_NO_SHADOW);
+
+      cgi.AddEntity(cgi.view, &e);
+    }
+
+    if (Cg_PropellerHubModel(index, i)) {
+      e.model = Cg_PropellerHubModel(index, i);
+      Cg_ApplyModelSkin(livery, &e);
+      e.angles = angles;
+      e.angles.z += propeller->spin * *phase;
+      e.color.w = 1.f;
+      e.effects = effects;
+
+      cgi.AddEntity(cgi.view, &e);
+    }
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_InstallEntities(void) {
+
+  previous.AddEntity = Cg_AddEntity;
+  Cg_AddEntity = Cg_AddEntity_Aces;
+}

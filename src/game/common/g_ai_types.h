@@ -46,7 +46,7 @@
 /**
  * @brief The default user info string (name and skin).
  */
-#define DEFAULT_AI_INFO "\\name\\Claude\\skin\\enforcer/default"
+#define DEFAULT_AI_INFO "\\name\\Claude\\skin\\" DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN
 
 /**
  * @brief The type of goal we're after. This controls which variant in `GameAiGoal`
@@ -488,10 +488,27 @@ typedef struct {
    */
   char skin[MAX_QPATH];
 
+#if defined(G_ACES)
+  /**
+   * @brief The aircraft the AI pilot flies, by its name, such as `spad-s7`, where their aerodrome
+   * keeps it; empty, or elsewhere, the one `G_SpawnAircraft` gives them. It may name the pilot's
+   * livery, as `<aircraft>/<livery>`, such as `fokker-d7f/goring`, which they fly in that aircraft.
+   * A pilot of several machines names each, separated by spaces, in the order they prefer: they
+   * fly the first that their aerodrome keeps.
+   */
+  char aircraft[MAX_INFO_STRING_VALUE];
+#endif
+
   /**
    * @brief The stable UUID by which stats track the AI player.
    */
   char guid[MAX_QPATH];
+
+  /**
+   * @brief The team the AI player always joins, by name, or empty to join the smallest: a
+   * historical pilot flies for the side they flew for.
+   */
+  char team[MAX_QPATH];
 
   /**
    * @brief The effect hue, from 0 to 360, or empty for a random one.

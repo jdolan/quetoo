@@ -22,9 +22,11 @@
 #include "cg_local.h"
 
 #include "ui/DialogViewController.h"
+#include "ui/controls/ControlsViewController.h"
 #include "ui/main/MainViewController.h"
 #include "ui/main/LoadingViewController.h"
 #include "ui/main/UpdateViewController.h"
+#include "ui/teams/TeamsViewController.h"
 #include "ui/hud/HudViewController.h"
 
 static MainViewController *mainViewController;
@@ -70,10 +72,10 @@ Image *Cg_LoadImage(const char *name) {
 static void Cg_AddEmoji(const char *path, void *data) {
 
   char name[MAX_OS_PATH];
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
 
   char resource[MAX_OS_PATH];
-  StripExtension(path, resource);
+  StripExtension(path, resource, sizeof(resource));
 
   Image *image = Cg_LoadImage(resource);
   if (image) {
@@ -84,6 +86,7 @@ static void Cg_AddEmoji(const char *path, void *data) {
   }
 }
 
+#if !defined(G_ACES)
 /**
  * @brief `FsEnumerator` registering one image with the Theme's icon atlas under its resource
  * name, e.g. `pics/game_ctf`, for Views that fetch app art by `Theme::icon`.
@@ -91,7 +94,7 @@ static void Cg_AddEmoji(const char *path, void *data) {
 static void Cg_AddIcon(const char *path, void *data) {
 
   char resource[MAX_OS_PATH];
-  StripExtension(path, resource);
+  StripExtension(path, resource, sizeof(resource));
 
   Image *image = Cg_LoadImage(resource);
   if (image) {
@@ -101,6 +104,7 @@ static void Cg_AddIcon(const char *path, void *data) {
     Cg_Warn("Failed to load %s\n", path);
   }
 }
+#endif
 
 /**
  * @brief Registers a TTF from the game filesystem with MVC under the given family, so that
@@ -123,6 +127,32 @@ static void Cg_CacheFont(const char *path, const char *family) {
   }
 }
 
+/**
+ * @brief The tail of the `Cg_MainMenuDidLoad` chain: a notification, so it does nothing.
+ */
+static void Cg_MainMenuDidLoad_Common(MainViewController *mainMenu) {
+}
+
+CGameMainMenuDidLoadHook Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Common;
+
+/**
+ * @brief The default of `Cg_ControlsViewController`: the common controls.
+ */
+static Class *Cg_ControlsViewController_Common(void) {
+  return _ControlsViewController();
+}
+
+CGameControlsViewControllerHook Cg_ControlsViewController = Cg_ControlsViewController_Common;
+
+/**
+ * @brief The default of `Cg_TeamsViewController`: a new common teams menu.
+ */
+static ViewController *Cg_TeamsViewController_Common(void) {
+  return $((ViewController *) alloc(TeamsViewController), init);
+}
+
+CGameTeamsViewControllerHook Cg_TeamsViewController = Cg_TeamsViewController_Common;
+
 void Cg_InitUi(void) {
 
   // The HUD's faces: M PLUS U for numbers, tabular digits and an unmarked zero; Barlow
@@ -143,7 +173,9 @@ void Cg_InitUi(void) {
   // once per emoji; one compile covers them all
   ImageAtlas *icons = $(theme, icons);
   cgi.EnumerateFiles("pics/emoji/*", Cg_AddEmoji, icons);
+#if !defined(G_ACES) // the badges are Quetoo's games', and aces is none of them
   cgi.EnumerateFiles("pics/game_*", Cg_AddIcon, icons);
+#endif
 
   if (!$(icons, compile)) {
     Cg_Warn("Failed to compile the icon atlas\n");
@@ -314,7 +346,7 @@ int32_t Cg_UpdateInstaller(const InstallerStatus *in) {
       askedToInstall = true;
 
       static char message[MAX_STRING_CHARS];
-      Str_Format(message, sizeof(message), "Quetoo %s is available. Install it?", in->currentFile);
+      Str_Format(message, sizeof(message), PRODUCT_SHORT_NAME " %s is available. Install it?", in->currentFile);
 
       Cg_InstallerDialog(message, "Install", Cg_AcceptUpdate);
     }
@@ -363,4 +395,51 @@ void Cg_BindCvar(const Inlet *inlet, ident obj) {
   }
 
   *(Cvar **) inlet->dest = var;
+}
+
+/**
+ * @see cg_ui.h
+ */
+void Cg_ReleasePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view) {
+
+  if (view) {
+    view->texture = release(view->texture);
+  }
+
+  cgi.DestroyFramebuffer(*framebuffer);
+  *framebuffer = NULL;
+}
+
+/**
+ * @see cg_ui.h
+ */
+void Cg_ResizePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view, SDL_Size size) {
+
+  if (*framebuffer && ((*framebuffer)->size.w != size.w || (*framebuffer)->size.h != size.h)) {
+    Cg_ReleasePreviewFramebuffer(framebuffer, view);
+  }
+
+  if (*framebuffer == NULL) {
+    *framebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
+      .size = size,
+      .colorAttachments = {
+        { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = { .031f, .082f, .102f, 1.f } },
+        { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
+      },
+      .numColorTargets = 2,
+      .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
+    });
+  }
+}
+
+/**
+ * @see cg_ui.h
+ */
+void Cg_PresentPreview(Framebuffer *framebuffer, ImageView *view) {
+
+  Texture *texture = $(framebuffer, resolveColorTexture, 0);
+  if (view->texture != texture) {
+    view->texture = release(view->texture);
+    view->texture = retain(texture);
+  }
 }

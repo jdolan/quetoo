@@ -601,7 +601,7 @@ static void Fs_CompleteFile_enumerate(const char *path, void *data) {
   List *matches = data;
 
   char name[MAX_OS_PATH];
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
 
   Con_AutocompleteMatch(matches, name, NULL);
 }
@@ -1162,19 +1162,19 @@ void Fs_Init(const uint32_t flags) {
     Com_Debug(DEBUG_FILESYSTEM, "Resolved executable path: %s\n", path);
 
 #if defined(__APPLE__)
-    if ((c = Str_Find(path, "Quetoo.app"))) {
-      *(c + Str_Length("Quetoo.app")) = '\0';
+    if ((c = Str_Find(path, PRODUCT_SHORT_NAME ".app"))) {
+      *(c + Str_Length(PRODUCT_SHORT_NAME ".app")) = '\0';
       Str_Copy(module.baseDir, path, sizeof(module.baseDir));
 
       if (Str_Find(module.baseDir, "AppTranslocation")) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-          "Move Quetoo to Applications",
-          "Quetoo cannot run from this location.\n\n"
-          "Please move Quetoo.app to your Applications folder and try again.",
+          "Move " PRODUCT_SHORT_NAME " to Applications",
+          PRODUCT_SHORT_NAME " cannot run from this location.\n\n"
+          "Please move " PRODUCT_SHORT_NAME ".app to your Applications folder and try again.",
           NULL);
         Com_Error(ERROR_FATAL,
-          "Quetoo cannot run from this location.\n\n"
-          "Please move Quetoo.app to your Applications folder and try again.\n");
+          PRODUCT_SHORT_NAME " cannot run from this location.\n\n"
+          "Please move " PRODUCT_SHORT_NAME ".app to your Applications folder and try again.\n");
       }
 
       /*

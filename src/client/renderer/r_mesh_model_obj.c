@@ -28,8 +28,13 @@ typedef struct {
   uint32_t el;
 } RenderObjFaceVertex;
 
+/**
+ * @brief The most corners an OBJ face may have: a triangle or a quad.
+ */
+#define OBJ_FACE_VERTEXES 4
+
 typedef struct {
-  RenderObjFaceVertex fv[4];
+  RenderObjFaceVertex fv[OBJ_FACE_VERTEXES];
 } RenderObjFace;
 
 typedef struct {
@@ -45,42 +50,74 @@ typedef struct {
 } RenderObj;
 
 /**
- * @brief Finds or appends a face vertex and returns its index.
+ * @brief A face's vertexes by the hash of their bytes, open addressed, so that each corner finds
+ * its vertex in constant time. A linear search took seconds for a model of a few hundred thousand
+ * triangles.
  */
-static uint32_t R_FindOrAppendObjVertex(RenderMeshFace *face, const RenderMeshVertex *v) {
+typedef struct {
+  uint32_t *slots;
+  size_t mask;
+} RenderObjVertexTable;
 
-  for (int32_t i = 0; i < face->numVertexes; i++) {
-    if (!memcmp(v, face->vertexes + i, sizeof(*v))) {
-      return i;
-    }
+#define OBJ_VERTEX_TABLE_EMPTY UINT32_MAX
+
+/**
+ * @return The FNV-1a hash of the vertex's bytes, which are all floats, so it has no padding.
+ */
+static uint32_t R_HashObjVertex(const RenderMeshVertex *v) {
+
+  const uint8_t *bytes = (const uint8_t *) v;
+
+  uint32_t hash = 2166136261u;
+  for (size_t i = 0; i < sizeof(*v); i++) {
+    hash = (hash ^ bytes[i]) * 16777619u;
   }
 
-  face->numVertexes++;
-  face->vertexes = Mem_Realloc(face->vertexes, face->numVertexes * sizeof(RenderMeshVertex));
-
-  face->vertexes[face->numVertexes - 1] = *v;
-  return face->numVertexes - 1;
+  return hash;
 }
 
 /**
- * @brief Appends one triangle to a face's element list.
+ * @brief Finds or appends a face vertex and returns its index. The face's vertexes have room for
+ * every corner of its group.
+ */
+static uint32_t R_FindOrAppendObjVertex(RenderMeshFace *face, RenderObjVertexTable *table, const RenderMeshVertex *v) {
+
+  for (size_t i = R_HashObjVertex(v) & table->mask;; i = (i + 1) & table->mask) {
+    const uint32_t index = table->slots[i];
+
+    if (index == OBJ_VERTEX_TABLE_EMPTY) {
+      table->slots[i] = face->numVertexes;
+      face->vertexes[face->numVertexes] = *v;
+      return face->numVertexes++;
+    }
+
+    if (!memcmp(v, face->vertexes + index, sizeof(*v))) {
+      return index;
+    }
+  }
+}
+
+/**
+ * @brief Appends one triangle to a face's element list, which has room for every triangle of its
+ * group.
  */
 static void R_AppendObjElements(RenderMeshFace *face, uint32_t a, uint32_t b, uint32_t c) {
 
-  face->numElements += 3;
-  face->elements = Mem_Realloc(face->elements, face->numElements * sizeof(uint32_t));
-
-  uint32_t *elements = ((uint32_t *) face->elements) + face->numElements - 3;
+  uint32_t *elements = ((uint32_t *) face->elements) + face->numElements;
 
   elements[0] = a;
   elements[1] = b;
   elements[2] = c;
+
+  face->numElements += 3;
 }
 
 /**
  * @brief Loads an OBJ model into the mesh renderer format.
+ * @return False, with a warning, for a model of more groups than `MAX_MESH_FACES`: a render entity has
+ * a skin for no more.
  */
-static void R_LoadObjModel(RenderModel *mod, void *buffer) {
+static bool R_LoadObjModel(RenderModel *mod, void *buffer) {
   RenderMeshModel *out;
 
   mod->mesh = out = Mem_LinkMalloc(sizeof(RenderMeshModel), mod);
@@ -171,18 +208,54 @@ static void R_LoadObjModel(RenderModel *mod, void *buffer) {
     release(group.f);
   }
 
+  if (obj.g->count > MAX_MESH_FACES) {
+    Com_Warn("Failed to load %s: %zu faces exceeds the maximum of %d\n", mod->media.name, obj.g->count, MAX_MESH_FACES);
+
+    for (size_t i = 0; i < obj.g->count; i++) {
+      release(VectorElement(obj.g, RenderObjGroup, i)->f);
+    }
+
+    release(obj.v);
+    release(obj.vt);
+    release(obj.vn);
+    release(obj.g);
+
+    return false;
+  }
+
   out->numFaces = (int32_t) obj.g->count;
-  assert(out->numFaces <= MAX_MESH_FACES);
 
   out->faces = Mem_LinkMalloc(out->numFaces * sizeof(RenderMeshFace), out);
+
+  // a player model's faces are its meshes, which its skins dress, by their names, as an MD3's are: their
+  // materials are the players' own
+  const AssetContext context = Str_CompareN(mod->media.name, "players/", 8) ? ASSET_CONTEXT_MODELS : ASSET_CONTEXT_PLAYERS;
 
   for (int32_t i = 0; i < out->numFaces; i++) {
     const RenderObjGroup *group = VectorElement(obj.g, RenderObjGroup, i);
     RenderMeshFace *face = out->faces + i;
 
     Str_Copy(face->name, group->name, sizeof(face->name));
-    face->material = R_LoadMaterial(face->name, ASSET_CONTEXT_MODELS);
+    face->material = R_LoadMaterial(face->name, context);
     R_RegisterDependency((RenderMedia *) mod, (RenderMedia *) face->material);
+
+    // room for every corner and every triangle, trimmed once the group is read
+    const size_t corners = group->f->count ? group->f->count * OBJ_FACE_VERTEXES : 1;
+    const size_t triangles = group->f->count ? group->f->count * (OBJ_FACE_VERTEXES - 2) : 1;
+
+    face->vertexes = Mem_Malloc(corners * sizeof(RenderMeshVertex));
+    face->elements = Mem_Malloc(triangles * 3 * sizeof(uint32_t));
+
+    // at most half full, so that a probe ends soon
+    RenderObjVertexTable table = { .mask = 1 };
+    while (table.mask + 1 < corners * 2) {
+      table.mask = (table.mask << 1) | 1;
+    }
+
+    table.slots = Mem_Malloc((table.mask + 1) * sizeof(uint32_t));
+    for (size_t j = 0; j <= table.mask; j++) {
+      table.slots[j] = OBJ_VERTEX_TABLE_EMPTY;
+    }
 
     for (size_t j = 0; j < group->f->count; j++) {
       RenderObjFace *f = VectorElement(group->f, RenderObjFace, j);
@@ -212,7 +285,7 @@ static void R_LoadObjModel(RenderModel *mod, void *buffer) {
           .normal = VectorValue(obj.vn, Vec3, fv->vn - 1),
         };
 
-        fv->el = R_FindOrAppendObjVertex(face, &v);
+        fv->el = R_FindOrAppendObjVertex(face, &table, &v);
       }
 
       for (size_t k = 2; k < lengthof(f->fv); k++) {
@@ -228,6 +301,11 @@ static void R_LoadObjModel(RenderModel *mod, void *buffer) {
         R_AppendObjElements(face, a->el, b->el, c->el);
       }
     }
+
+    Mem_Free(table.slots);
+
+    face->vertexes = Mem_Realloc(face->vertexes, Maxi(1, face->numVertexes) * sizeof(RenderMeshVertex));
+    face->elements = Mem_Realloc(face->elements, Maxi(1, face->numElements) * sizeof(uint32_t));
 
     release(group->f);
   }
@@ -250,6 +328,8 @@ static void R_LoadObjModel(RenderModel *mod, void *buffer) {
   Com_Debug(DEBUG_RENDERER, "!  Faces:          %d\n", mod->mesh->numFaces);
   Com_Debug(DEBUG_RENDERER, "!  Animations:     %d\n", mod->mesh->numAnimations);
   Com_Debug(DEBUG_RENDERER, "!================================\n");
+
+  return true;
 }
 
 /**

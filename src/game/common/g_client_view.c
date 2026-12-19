@@ -206,7 +206,7 @@ static void G_ClientWaterInteraction(GameClient *cl) {
  * @brief Set the angles of the client's world model, after clamping them to sane
  * values.
  */
-static void G_ClientWorldAngles(GameClient *cl) {
+static void G_ClientWorldAngles_Common(GameClient *cl) {
 
   GameEntity *ent = cl->entity;
 
@@ -222,8 +222,21 @@ static void G_ClientWorldAngles(GameClient *cl) {
   const float dot = Vec3_Dot(ent->velocity, cl->right);
 
   ent->s.angles.z = ent->ground.ent ? dot * 0.015 : dot * 0.005;
+}
 
-  // check for footsteps
+GameClientWorldAnglesHook G_ClientWorldAngles = G_ClientWorldAngles_Common;
+
+/**
+ * @brief Plays the client's footsteps as they walk.
+ */
+static void G_ClientFootsteps(GameClient *cl) {
+
+  GameEntity *ent = cl->entity;
+
+  if (ent->dead) {
+    return;
+  }
+
   if (ent->ground.ent && ent->moveType == MOVE_TYPE_WALK && !ent->s.event) {
 
     if (cl->speed > 250.0 && cl->footstepTime < gameLevel.time) {
@@ -511,6 +524,8 @@ void G_ClientEndFrame(GameClient *cl) {
 
   // and the angles on the world model
   G_ClientWorldAngles(cl);
+
+  G_ClientFootsteps(cl);
 
   // detach the view if we died an inglorious death
   G_ClientDeathCam(cl);

@@ -42,6 +42,7 @@
 #define PS_PM_HOOK_LENGTH   (1 << 13)
 #define PS_PM_STEP_OFFSET   (1 << 14)
 #define PS_PM_PARAMS        (1 << 15)
+#define PS_PM_ANGULAR_VELOCITY (1 << 16)
 
 /**
  * @brief Delta compression flags for `user_cmd_t`.
@@ -57,7 +58,10 @@
 
 /**
  * @brief These flags indicate which fields in a given `EntityState` must be
- * written or read for delta compression from one snapshot to the next.
+ * written or read for delta compression from one snapshot to the next. The
+ * low 15 are written as a short; `U_MORE` says that the high 16 follow, as a
+ * second, for the fields that few entities change, so that the others pay
+ * nothing for them.
  */
 #define U_ORIGIN      (1 << 0)
 #define U_TERMINATION (1 << 1)
@@ -73,8 +77,10 @@
 #define U_SOLID       (1 << 11)
 #define U_BOUNDS      (1 << 12)
 #define U_REMOVE      (1 << 13)
-#define U_SPAWN_ID    (1 << 14)
-#define U_STEP_OFFSET (1 << 15)
+#define U_STEP_OFFSET (1 << 14)
+#define U_MORE        (1 << 15)
+#define U_SPAWN_ID    (1 << 16)
+#define U_DATA        (1 << 17)
 
 /**
  * @brief Message writing and reading facilities.
@@ -95,6 +101,12 @@ void Net_WriteDeltaMoveCmd(NetMessage *msg, const PMoveCmd *from, const PMoveCmd
 void Net_WriteDeltaPlayerState(NetMessage *msg, const PlayerState *from, const PlayerState *to);
 void Net_WriteDeltaEntity(NetMessage *msg, const EntityState *from, const EntityState *to, bool force);
 
+/**
+ * @brief Writes an entity's delta flags: the low 15 as a short, and, if any of the high 16 is set,
+ * `U_MORE` with them, and them as a second.
+ */
+void Net_WriteEntityBits(NetMessage *msg, uint32_t bits);
+
 void Net_BeginReading(NetMessage *msg);
 void Net_ReadData(NetMessage *msg, void *data, size_t len);
 int32_t Net_ReadChar(NetMessage *msg);
@@ -111,4 +123,9 @@ Vec3 Net_ReadDir(NetMessage *msg);
 Box3 Net_ReadBounds(NetMessage *msg);
 void Net_ReadDeltaMoveCmd(NetMessage *msg, const PMoveCmd *from, PMoveCmd *to);
 void Net_ReadDeltaPlayerState(NetMessage *msg, const PlayerState *from, PlayerState *to);
-void Net_ReadDeltaEntity(NetMessage *msg, const EntityState *from, EntityState *to, int16_t number, uint16_t bits);
+void Net_ReadDeltaEntity(NetMessage *msg, const EntityState *from, EntityState *to, int16_t number, uint32_t bits);
+
+/**
+ * @brief Reads an entity's delta flags, as `Net_WriteEntityBits` wrote them, without `U_MORE`.
+ */
+uint32_t Net_ReadEntityBits(NetMessage *msg);

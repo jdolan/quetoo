@@ -71,6 +71,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "appearance",
                   "label": {
                     "text": {
                       "text": "Appearance"
@@ -137,6 +138,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "combat",
                   "label": {
                     "text": {
                       "text": "Combat"

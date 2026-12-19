@@ -64,7 +64,7 @@ const char *Com_CommandLineGame(void) {
     }
   }
 
-  return DEFAULT_GAME;
+  return PRODUCT_GAME;
 }
 
 /**
@@ -88,7 +88,7 @@ static const char *Com_CommandLineWriteDir(void) {
  */
 static void Com_InitLog(void) {
 
-  const char *logName = quetoo.logFileName ? : "quetoo.log";
+  const char *logName = quetoo.logFileName ? : PRODUCT ".log";
   const char *writeDir = Com_CommandLineWriteDir();
 
   char path[MAX_OS_PATH];
@@ -112,7 +112,7 @@ static void Com_InitLog(void) {
     fprintf(stderr, "Failed to open log file %s\n", path);
   }
 
-  Com_LogString(va("Quetoo %s %s\n", VERSION, BUILD));
+  Com_LogString(va(PRODUCT_SHORT_NAME " %s %s\n", VERSION, BUILD));
 
   if (Com_Argc()) {
     Com_LogString("Launch arguments:\n");
@@ -310,9 +310,10 @@ bool Com_SetGame(const char *game, const char *cgame) {
     return true;
   }
 
-  // startup queues the first game's autoexec.cfg itself, once the default binds
-  // have queued quetoo.cfg ahead of it; only a change from one game to another
-  // has to run the new game's config from here
+  // startup queues the first game's autoexec.cfg itself, once the client has
+  // executed the product's config ahead of it; only a change from one game to
+  // another has to queue the new game's from here, and the client executes a
+  // new product's config ahead of it
   const bool initial = *quetoo.game == '\0';
 
   if (!Fs_SetGame(game, cgame)) {

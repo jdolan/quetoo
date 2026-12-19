@@ -216,17 +216,142 @@ AC_CHECK_HEADER(execinfo.h,
 	),
 )
 
+dnl ----------------------------
+dnl Check which product to build
+dnl ----------------------------
+dnl The product is what the player installs and runs: its name, window title,
+dnl icon, executables, app bundle, save folder, the game it starts in, and the
+dnl game modules it builds by default. Every product is built from the same
+dnl engine; only this identity differs. The MSVC build has no configure, and
+dnl spells the same identity in Quetoo.vs15/src/config.h.
+dnl
+dnl The product also names where its installer finds it (#1226):
+dnl
+dnl   PRODUCT_RELEASES        the GitHub repository whose releases carry its builds
+dnl   PRODUCT_RELEASE_PREFIX  what its release tags begin with, before v<version>. Empty takes
+dnl                           the repository's latest release; any other lists the releases and
+dnl                           takes the newest whose tag begins with it
+dnl   PRODUCT_DATA_URL        where its game data is published, file by file, as <url>/<game>/
+dnl   PRODUCT_DATA_REPO       the GitHub repository whose latest release carries its data archive
+dnl   PRODUCT_DATA_ARCHIVE    that archive, which a fresh installation starts from
+dnl   PRODUCT_DATA_GAMES      the game directories whose data it syncs, the archive's first
+
+AC_MSG_CHECKING(which product to build)
+
+PRODUCT="quetoo"
+
+AC_ARG_WITH(product,
+	AS_HELP_STRING([--with-product=quetoo|aces],
+		[build the named product (default: quetoo)]
+	)
+)
+
+if test "x${with_product}" != x; then
+	PRODUCT="${with_product}"
+fi
+
+case "$PRODUCT" in
+	quetoo)
+		PRODUCT_NAME="Quetoo"
+		PRODUCT_SHORT_NAME="Quetoo"
+		PRODUCT_DESCRIPTION="Free, open-source arena first-person shooter"
+		PRODUCT_BUNDLE_ID="org.quetoo.quetoo"
+		PRODUCT_GAME="default"
+		PRODUCT_GAMES="ctf default lithium race"
+		PRODUCT_RELEASES="jdolan/quetoo"
+		PRODUCT_RELEASE_PREFIX=""
+		PRODUCT_DATA_URL="https://quetoo-data.s3.amazonaws.com"
+		PRODUCT_DATA_REPO="jdolan/quetoo-data"
+		PRODUCT_DATA_ARCHIVE="quetoo-data.zip"
+		PRODUCT_DATA_GAMES="default ctf"
+		PRODUCT_QUETOO_DATA=1
+		;;
+	aces)
+		PRODUCT_NAME="Aces: Wind in the Wires"
+		PRODUCT_SHORT_NAME="Aces"
+		PRODUCT_DESCRIPTION="Free, open-source First World War air combat"
+		PRODUCT_BUNDLE_ID="org.quetoo.aces"
+		PRODUCT_GAME="aces"
+		PRODUCT_GAMES="aces"
+		dnl Aces is released beside Quetoo, from the same tag: v1.2.3 and aces-v1.2.3
+		PRODUCT_RELEASES="jdolan/quetoo"
+		PRODUCT_RELEASE_PREFIX="aces-"
+		dnl The S3 bucket wickedoldgames-aces-data, to which aces-data publishes its target/
+		PRODUCT_DATA_URL="https://wickedoldgames-aces-data.s3.amazonaws.com"
+		PRODUCT_DATA_REPO="jdolan/aces-data"
+		PRODUCT_DATA_ARCHIVE="aces-data.zip"
+		PRODUCT_DATA_GAMES="aces"
+		dnl aces-data stands alone: an Aces installation has none of quetoo-data's default or ctf
+		PRODUCT_QUETOO_DATA=0
+		;;
+	*)
+		AC_MSG_ERROR([Unknown product $PRODUCT: expected quetoo or aces])
+		;;
+esac
+
+AC_MSG_RESULT($PRODUCT_NAME)
+
+AC_DEFINE_UNQUOTED(PRODUCT, "${PRODUCT}",
+	[The product in file names: its executable, config, log, icon and URL scheme]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_NAME, "${PRODUCT_NAME}",
+	[The product's full name, which its window bears]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_SHORT_NAME, "${PRODUCT_SHORT_NAME}",
+	[The product's short name: its app bundle, its save folder, and its version string]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_DESCRIPTION, "${PRODUCT_DESCRIPTION}",
+	[The product in one line, for the desktop entry]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_GAME, "${PRODUCT_GAME}",
+	[The game that the product starts in, unless +game names another]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_RELEASES, "${PRODUCT_RELEASES}",
+	[The GitHub repository whose releases carry the product's builds]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_RELEASE_PREFIX, "${PRODUCT_RELEASE_PREFIX}",
+	[What the product's release tags begin with, before v<version>; empty for the latest release]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_DATA_URL, "${PRODUCT_DATA_URL}",
+	[Where the product's game data is published, file by file, as <url>/<game>/]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_DATA_REPO, "${PRODUCT_DATA_REPO}",
+	[The GitHub repository whose latest release carries the product's data archive]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_DATA_ARCHIVE, "${PRODUCT_DATA_ARCHIVE}",
+	[The archive of the product's game data, which a fresh installation starts from]
+)
+PRODUCT_DATA_GAMES_LIST=`echo "${PRODUCT_DATA_GAMES}" | sed -e 's/[[^ ]][[^ ]]*/"&"/g' -e 's/  */, /g'`
+AC_DEFINE_UNQUOTED(PRODUCT_DATA_GAMES, ${PRODUCT_DATA_GAMES_LIST},
+	[The game directories whose data the installer syncs, the archive's first, as a list of strings]
+)
+AC_DEFINE_UNQUOTED(PRODUCT_QUETOO_DATA, ${PRODUCT_QUETOO_DATA},
+	[1 when the product installs quetoo-data, whose shared content, such as the players' footsteps,
+	 the engine may then look for; 0 when it does not, so that the engine skips that content]
+)
+
+AC_SUBST(PRODUCT)
+AC_SUBST(PRODUCT_NAME)
+AC_SUBST(PRODUCT_SHORT_NAME)
+AC_SUBST(PRODUCT_DESCRIPTION)
+AC_SUBST(PRODUCT_BUNDLE_ID)
+AC_SUBST(PRODUCT_GAME)
+
+AM_CONDITIONAL([PRODUCT_ACES], [test "x$PRODUCT" = "xaces"])
+
 dnl ---------------------------------
 dnl Check which game modules to build
 dnl ---------------------------------
+dnl The product's own games by default. A Quetoo build may add aces to run it
+dnl as a mod: --with-games='aces ctf default lithium race'.
 
 AC_MSG_CHECKING(which game modules to build)
 
-GAME_MODULES="ctf default lithium race"
+GAME_MODULES="${PRODUCT_GAMES}"
 
 AC_ARG_WITH(games,
 	AS_HELP_STRING([--with-games='default ...'],
-		[build specified game modules]
+		[build specified game modules (default: the product's)]
 	)
 )
 
@@ -236,6 +361,14 @@ fi
 
 AC_SUBST(GAME_MODULES)
 AC_MSG_RESULT($GAME_MODULES)
+
+case " $GAME_MODULES " in
+	*" $PRODUCT_GAME "*)
+		;;
+	*)
+		AC_MSG_WARN([$PRODUCT_NAME starts in $PRODUCT_GAME, which is not among the game modules])
+		;;
+esac
 
 dnl ---------------------------------
 dnl Check whether to build unit tests
@@ -392,6 +525,8 @@ dnl -----------------------------------------------------------
 
 AC_CONFIG_FILES([
 	Makefile
+	product.mk
+	apple/Info.plist
 	deps/Makefile
 	deps/discord-rpc/Makefile
 	deps/discord-rpc/include/Makefile
@@ -405,6 +540,7 @@ AC_CONFIG_FILES([
 	src/Makefile
 	src/collision/Makefile
 	src/cgame/Makefile
+	src/cgame/aces/Makefile
 	src/cgame/default/Makefile
 	src/cgame/ctf/Makefile
 	src/cgame/lithium/Makefile
@@ -416,6 +552,7 @@ AC_CONFIG_FILES([
 	src/client/ui/Makefile
 	src/common/Makefile
 	src/game/Makefile
+	src/game/aces/Makefile
 	src/game/default/Makefile
 	src/game/ctf/Makefile
 	src/game/lithium/Makefile
@@ -436,6 +573,7 @@ AC_MSG_RESULT([
 Automatic configuration OK.
 
   Configuration summary:
+    Product: ........... $PRODUCT_NAME ($PRODUCT)
     Version: ........... $VERSION
     Build number: ...... $BUILD_NUMBER
     Build: ............. $BUILD
@@ -447,10 +585,15 @@ Automatic configuration OK.
     Game modules: ...... $GAME_MODULES
     Unit tests: ........ $BUILD_TESTS
 
+  Installer:
+    Releases: .......... $PRODUCT_RELEASES, tagged ${PRODUCT_RELEASE_PREFIX}v<version>
+    Game data: ......... $PRODUCT_DATA_GAMES, from $PRODUCT_DATA_URL
+    Data archive: ...... $PRODUCT_DATA_ARCHIVE, from $PRODUCT_DATA_REPO
+
   Installation directories:
     Program: ........... $BINDIR
     Libraries: ......... $PKGLIBDIR
     Data: .............. $PKGDATADIR
 
-Type 'make' to build Quetoo. Type 'make install' to install it.
+Type 'make' to build $PRODUCT_SHORT_NAME. Type 'make install' to install it.
 ])

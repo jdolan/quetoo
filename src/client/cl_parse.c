@@ -127,7 +127,7 @@ void Cl_CheckOrDownloadFile(const char *filename) {
 
   // write to a temp file, then rename
   char tempname[MAX_OS_PATH];
-  StripExtension(filename, tempname);
+  StripExtension(filename, tempname, sizeof(tempname));
   Str_Append(tempname, ".tmp", sizeof(tempname));
 
   File *file = Fs_OpenWrite(tempname);
@@ -193,7 +193,7 @@ static void Cl_ParseBaseline(void) {
   static EntityState nullState;
 
   const int16_t number = Net_ReadShort(&netMessage);
-  const uint16_t bits = Net_ReadShort(&netMessage);
+  const uint32_t bits = Net_ReadEntityBits(&netMessage);
 
   if (number < 0 || number >= MAX_ENTITIES) {
     Com_Error(ERROR_DROP, "Invalid entity number: %d\n", number);

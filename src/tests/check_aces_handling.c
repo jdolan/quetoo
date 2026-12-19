@@ -1,0 +1,527 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "tests_aces.h"
+
+/**
+ * @file
+ * @brief Handling tests of the aces aircraft: how each answers its controls, from moment to
+ * moment. The roll's step response, the ailerons' adverse yaw, the nose's Dutch roll, a spin and a
+ * stall that come on and go gradually, and the propeller's torque and precession.
+ */
+
+/**
+ * @brief Hands off at full power and low speed, as in a climb, each aircraft rolls against its
+ * propeller's turn: to the left for one that turns clockwise.
+ */
+START_TEST(check_Aces_TorqueRoll) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, 1.3f * a->stallSpeed, 0.f, 500.f);
+
+    float roll = 0.f;
+    for (int32_t j = 0; j < 3 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+      roll = t.pm.s.viewAngles.z;
+    }
+
+    const float spin = Test_NetSpin(a);
+
+    Test_Report("%s: hands off at full power at 1.3 times its stalling speed, rolls %.1f degrees to the %s in 3 s\n", a->name, fabsf(roll),
+           roll > 0.f ? "right" : "left");
+
+    if (fabsf(spin) > .5f) {
+      ck_assert_float_gt(-spin * roll, 1.f);
+    } else {
+      ck_assert_float_lt(fabsf(roll), 1.f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief Pitched up at cruise, a rotary engine's aircraft yaws toward the side that its propeller turns
+ * toward at the top, to the right for one that turns clockwise as its pilot sees it; an inline's does
+ * not yaw at all.
+ */
+START_TEST(check_Aces_Precession) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .85f * a->maxSpeed, 0.f, 500.f);
+    t.controls.throttle = .8f;
+    t.controls.elevator = .3f;
+
+    for (int32_t j = 0; j < 1500 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    const float yaw = t.pm.s.viewAngles.y;
+    const float spin = Test_NetSpin(a);
+
+    Test_Report("%s: pitched up for 1.5 s, yaws %.2f degrees to the %s\n", a->name, fabsf(yaw), yaw > 0.f ? "left" : "right");
+
+    if (a->engine == PM_ENGINE_ROTARY && fabsf(spin) > .5f) {
+      ck_assert_float_gt(-spin * yaw, .1f);
+    } else {
+      ck_assert_float_lt(fabsf(yaw), .01f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief The Camel, whose rotary turns clockwise, turns right quicker than left: pulled as hard to
+ * either side at the same bank, it comes round further to the right.
+ */
+START_TEST(check_Aces_CamelTurns) {
+
+  const int32_t sopwithCamel = Pm_AircraftIndex("sopwith-camel");
+  const PMoveAircraft *a = Pm_Aircraft(sopwithCamel);
+
+  float turned[2];
+  for (int32_t side = 0; side < 2; side++) {
+    Test_Flight t;
+    Test_Launch(&t, sopwithCamel, .8f * a->maxSpeed, 0.f, 1500.f);
+
+    // right, then left, banked to 60 degrees and held there, pulling
+    const float bank = side ? -60.f : 60.f;
+    float heading = 0.f, last = 0.f;
+    for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+      t.controls.aileron = Clampf(.05f * (bank - t.pm.s.viewAngles.z), -1.f, 1.f);
+      t.controls.elevator = j * TEST_MSEC > 1000 ? .5f : 0.f;
+      Test_Step(&t);
+
+      const float yaw = t.pm.s.viewAngles.y;
+      heading += fmodf(yaw - last + 540.f, 360.f) - 180.f;
+      last = yaw;
+    }
+
+    turned[side] = fabsf(heading);
+  }
+
+  Test_Report("sopwith-camel: turns %.0f degrees to the right and %.0f degrees to the left in 6 s at 60 degrees of bank\n", turned[0], turned[1]);
+
+  ck_assert_float_gt(turned[0], turned[1] + 5.f);
+} END_TEST
+
+/**
+ * @brief An aircraft in level flight at cruise, trimmed and settled: at a good speed, with its
+ * altitude held for a few seconds, which is where the step responses begin.
+ */
+static void Test_Cruise(Test_Flight *t, int32_t index, float speed) {
+
+  Test_Launch(t, index, speed, 0.f, 1000.f);
+  t->controls.throttle = .8f;
+
+  for (int32_t j = 0; j < 4000 / TEST_MSEC; j++) {
+    Test_HoldAltitude(t, 1000.f);
+    Test_Step(t);
+  }
+
+  t->controls.elevator = t->controls.aileron = t->controls.rudder = 0.f;
+}
+
+/**
+ * @return The rate, in degrees per second, at which the right wing turned about the nose in the last
+ * step: the roll about the aircraft's own axis, which its Euler roll does not give once its nose is
+ * pitched or yawed away.
+ */
+static float Test_RollRate(Test_Flight *t, Vec3 *right) {
+
+  Vec3 f, r;
+  Vec3_Vectors(t->pm.s.viewAngles, &f, &r, NULL);
+
+  const float rate = Degrees(atan2f(Vec3_Dot(Vec3_Cross(*right, r), f), Vec3_Dot(*right, r))) / (TEST_MSEC / 1000.f);
+  *right = r;
+
+  return rate;
+}
+
+/**
+ * @return The nose's sideslip against its flight path, in degrees, positive as the air comes from
+ * the right.
+ */
+static float Test_Slip(const Test_Flight *t) {
+
+  Vec3 f, r;
+  Vec3_Vectors(t->pm.s.viewAngles, &f, &r, NULL);
+
+  return Degrees(atan2f(Vec3_Dot(t->pm.s.velocity, r), Vec3_Dot(t->pm.s.velocity, f)));
+}
+
+/**
+ * @brief With the ailerons put fully over, a fighter's roll rate climbs to its rated rate, and
+ * overshoots it: the yaw that the ailerons make, and the dihedral's roll against the slip that the
+ * yaw makes, take it back, and it rocks about the rate that it settles at. A bomber does too, but
+ * its rate is too slow to show it.
+ */
+START_TEST(check_Aces_RollStep) {
+
+  float fast = 0.f;
+  int32_t numFast = 0;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Cruise(&t, i, Maxf(.7f * a->maxSpeed, 1.8f * a->stallSpeed));
+
+    Vec3 right;
+    Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, NULL);
+
+    t.controls.aileron = 1.f;
+
+    float rates[500];
+    const int32_t steps = lengthof(rates);
+    for (int32_t j = 0; j < steps; j++) {
+      Test_Step(&t);
+      rates[j] = Test_RollRate(&t, &right);
+    }
+
+    // it settles to the mean of the last half second, and peaks above it after the first tenth
+    float settled = 0.f, peak = 0.f;
+    for (int32_t j = steps - 62; j < steps; j++) {
+      settled += rates[j] / 62.f;
+    }
+    for (int32_t j = 12; j < steps; j++) {
+      peak = Maxf(peak, rates[j]);
+    }
+
+    int32_t rise = 0, last = 0;
+    while (rise < steps && rates[rise] < .9f * settled) {
+      rise++;
+    }
+    for (int32_t j = 0; j < steps; j++) {
+      if (fabsf(rates[j] - settled) > .05f * settled) {
+        last = j;
+      }
+    }
+
+    const float overshoot = 100.f * (peak - settled) / settled;
+    Test_Report("%s: ailerons over, rolls at %.0f of %.0f degrees per second: 90%% in %.2f s, %.0f%% overshoot, within 5%% after %.1f s\n",
+           a->name, settled, a->rollRate, rise * TEST_MSEC / 1000.f, overshoot, (last + 1) * TEST_MSEC / 1000.f);
+    fflush(stdout);
+
+    ck_assert_float_ge(settled, .75f * a->rollRate);
+    ck_assert_float_le(settled, 1.25f * a->rollRate);
+
+    // quickly, not at once
+    ck_assert_float_lt(rise * TEST_MSEC / 1000.f, .6f);
+    ck_assert_float_gt(rise * TEST_MSEC / 1000.f, .08f);
+
+    if (a->rollRate >= 90.f) {
+      ck_assert_float_gt(overshoot, 1.f);
+      ck_assert_float_lt(overshoot, 50.f);
+
+      fast += overshoot;
+      numFast++;
+    }
+  }
+
+  ck_assert_float_gt(fast / numFast, 6.f);
+} END_TEST
+
+/**
+ * @brief The ailerons yaw the nose away from the roll, so that a turn needs rudder: put fully over,
+ * the air comes from the side that the wing is rolling toward, and more so at low speed and high
+ * angle of attack than at high speed.
+ */
+START_TEST(check_Aces_AdverseYaw) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    float slips[2][2];
+    const float speeds[] = { 1.35f * a->stallSpeed, Maxf(.8f * a->maxSpeed, 2.2f * a->stallSpeed) };
+    for (int32_t j = 0; j < 2; j++) {
+      for (int32_t side = 0; side < 2; side++) {
+        Test_Flight t;
+        Test_Cruise(&t, i, speeds[j]);
+        t.controls.aileron = side ? -1.f : 1.f;
+
+        float slip = 0.f;
+        for (int32_t k = 0; k < 1000 / TEST_MSEC; k++) {
+          Test_Step(&t);
+          slip = side ? Minf(slip, Test_Slip(&t)) : Maxf(slip, Test_Slip(&t));
+        }
+        slips[j][side] = slip;
+      }
+    }
+
+    Test_Report("%s: ailerons over for a second slip the nose %.1f degrees off its path at %.0f m/s, and %.1f at %.0f m/s\n",
+           a->name, slips[0][0], speeds[0], slips[1][0], speeds[1]);
+    fflush(stdout);
+
+    // a roll to the right yaws the nose to the left, so the air comes from the right, and a roll to the
+    // left the other way
+    ck_assert_float_gt(slips[0][0], 1.f);
+    ck_assert_float_lt(slips[0][1], -1.f);
+    ck_assert_float_gt(slips[0][0], slips[1][0]);
+  }
+} END_TEST
+
+/**
+ * @brief The nose rocks about the air: kicked with the rudder, it swings back past where it began and
+ * again, in a Dutch roll that the yaw's damping brings to rest over some cycles, at a period of a
+ * few seconds.
+ */
+START_TEST(check_Aces_DutchRoll) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Cruise(&t, i, Maxf(.7f * a->maxSpeed, 1.8f * a->stallSpeed));
+
+    // the rudder, over for half a second, and then let go
+    t.controls.rudder = .6f;
+    for (int32_t j = 0; j < 500 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+    t.controls.rudder = 0.f;
+
+    // the sideslip's extremes after that, which alternate
+    float extremes[8], times[8];
+    int32_t n = 0;
+
+    float previous = Test_Slip(&t), slope = 0.f;
+    for (int32_t j = 0; j < 14 * 1000 / TEST_MSEC && n < 6; j++) {
+      Test_Step(&t);
+
+      const float slip = Test_Slip(&t);
+      const float rate = slip - previous;
+      if (slope != 0.f && rate * slope < 0.f && fabsf(previous) > .1f) {
+        extremes[n] = previous;
+        times[n++] = j * TEST_MSEC / 1000.f;
+      }
+      if (fabsf(rate) > 1e-5f) {
+        slope = rate;
+      }
+      previous = slip;
+    }
+
+    // the period from every other extreme, and the damping ratio from the ratio of their sizes
+    float period = 0.f, damping = 0.f;
+    if (n >= 3) {
+      period = times[2] - times[0];
+      const float decay = logf(fabsf(extremes[2] / extremes[0]));
+      damping = -decay / sqrtf(4.f * (float) M_PI * (float) M_PI + decay * decay);
+    }
+
+    Test_Report("%s: kicked with the rudder, its slip rocks %d times, with a period of %.1f s and a damping ratio of %.2f:",
+           a->name, n, period, damping);
+    for (int32_t j = 0; j < n && j < 5; j++) {
+      Test_Report(" %.1f", extremes[j]);
+    }
+    Test_Report("\n");
+    fflush(stdout);
+
+    // it rocks back past zero at least once, which a nose with no inertia does not
+    ck_assert_int_ge(n, 3);
+    ck_assert(extremes[0] * extremes[1] < 0.f);
+    ck_assert_float_gt(period, .8f);
+    ck_assert_float_lt(period, 8.f);
+    ck_assert_float_gt(damping, 0.f);
+    ck_assert_float_lt(damping, .8f);
+  }
+} END_TEST
+
+/**
+ * @return The spin's turn about its flight path, in degrees per second, from the step that the
+ * aircraft's right wing took about it.
+ */
+static float Test_SpinTurn(Test_Flight *t, Vec3 *right) {
+
+  Vec3 r;
+  Vec3_Vectors(t->pm.s.viewAngles, NULL, &r, NULL);
+
+  const Vec3 dir = Vec3_Normalize(t->pm.s.velocity);
+  const float rate = Degrees(atan2f(Vec3_Dot(Vec3_Cross(*right, r), dir), Vec3_Dot(*right, r))) / (TEST_MSEC / 1000.f);
+  *right = r;
+
+  return rate;
+}
+
+/**
+ * @brief A spin builds and dies away gradually, through the rate of its turn, rather than being on or
+ * off: stalled with the rudder over, the turn takes a good part of a second to come from a tenth of
+ * its rate to nine tenths, in no step more than a few percent of it; and held against by the rudder,
+ * with the stick forward, it dies away as slowly.
+ */
+START_TEST(check_Aces_SpinIsGradual) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .85f * a->maxSpeed, 0.f, 3000.f);
+    t.controls.elevator = 1.f;
+    t.controls.rudder = .5f;
+
+    Vec3 right;
+    Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, NULL);
+
+    // the rate of its turn, from the stall to a developed spin and out of it
+    float rates[2000];
+    int32_t n = 0, spinning = -1;
+    for (int32_t j = 0; j < 16 * 1000 / TEST_MSEC; j++) {
+      if (spinning >= 0 && n - spinning == 3000 / TEST_MSEC) {
+        t.controls.elevator = -1.f;
+        t.controls.rudder = (t.pm.s.flags & PMF_SPIN_RIGHT) ? -1.f : 1.f;
+      }
+
+      Test_Step(&t);
+      rates[n++] = fabsf(Test_SpinTurn(&t, &right));
+
+      if (spinning < 0 && (t.pm.s.flags & PMF_SPINNING)) {
+        spinning = n;
+      }
+    }
+
+    ck_assert(spinning >= 0);
+
+    // smoothed over a twentieth of a second, which is as fast as the rate is read
+    float smooth[2000];
+    for (int32_t j = 0; j < n; j++) {
+      float sum = 0.f;
+      int32_t count = 0;
+      for (int32_t k = Maxi(0, j - 6); k <= j; k++, count++) {
+        sum += rates[k];
+      }
+      smooth[j] = sum / count;
+    }
+
+    // its developed rate is the most that it reaches before the recovery
+    const int32_t recovery = spinning + 3000 / TEST_MSEC;
+    float developed = 0.f;
+    for (int32_t j = 0; j < recovery; j++) {
+      developed = Maxf(developed, smooth[j]);
+    }
+
+    // entry, from a tenth to nine tenths of the developed rate
+    int32_t from = 0, to;
+    while (from < n && smooth[from] < .1f * developed) {
+      from++;
+    }
+    to = from;
+    while (to < n && smooth[to] < .9f * developed) {
+      to++;
+    }
+    const float entry = (to - from) * TEST_MSEC / 1000.f;
+
+    // and out, from nine tenths of the rate at the start of the recovery to a tenth of it
+    const float held = smooth[recovery];
+    int32_t out = recovery, end;
+    while (out < n && smooth[out] > .9f * held) {
+      out++;
+    }
+    end = out;
+    while (end < n && smooth[end] > .1f * held) {
+      end++;
+    }
+    const float exit = (end - out) * TEST_MSEC / 1000.f;
+
+    // the biggest change from one step to the next, as a share of the developed rate
+    float jump = 0.f;
+    for (int32_t j = 1; j < n; j++) {
+      jump = Maxf(jump, fabsf(smooth[j] - smooth[j - 1]) / developed);
+    }
+
+    Test_Report("%s: spins up from 10%% to 90%% of %.0f degrees per second in %.2f s, and out in %.2f s, in no step more than %.1f%%\n",
+           a->name, developed, entry, exit, 100.f * jump);
+    fflush(stdout);
+
+    ck_assert_float_gt(developed, 100.f);
+    ck_assert_float_gt(entry, .25f);
+    ck_assert_float_gt(exit, .2f);
+    ck_assert_float_lt(jump, .06f);
+  }
+} END_TEST
+
+/**
+ * @brief The lift that the wing makes does not step as it stalls, or as it flies again: pulled slowly
+ * through the peak of its lift and eased back, the load on the aircraft, from one step to the next,
+ * never changes by more than a part of a g, where a stall that turned on and off would change it by
+ * several.
+ */
+START_TEST(check_Aces_StallIsMush) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, 1.3f * a->stallSpeed, 0.f, 2000.f);
+    t.controls.throttle = .6f;
+
+    float biggest = 0.f, peak = 0.f, low = 1000.f, previous = 1.f;
+    bool stalled = false, recovered = false;
+
+    // the stick slowly back through the stall, and then forward again
+    for (int32_t j = 0; j < 14 * 1000 / TEST_MSEC; j++) {
+      const float seconds = j * TEST_MSEC / 1000.f;
+      t.controls.elevator = seconds < 6.f ? Minf(1.f, seconds / 4.f) : Maxf(-.3f, 1.f - (seconds - 6.f) / 1.5f);
+
+      const Vec3 velocity = t.pm.s.velocity;
+      Test_Step(&t);
+
+      const float load = Test_LoadFactor(&t, velocity);
+      if (j > 1) {
+        biggest = Maxf(biggest, fabsf(load - previous));
+      }
+      previous = load;
+      peak = Maxf(peak, load);
+
+      if (t.pm.s.flags & PMF_STALLED) {
+        stalled = true;
+        low = Minf(low, load);
+      } else if (stalled) {
+        recovered = true;
+      }
+    }
+
+    Test_Report("%s: through the stall and out of it, the load peaks at %.1f g, falls to %.1f g, and changes by %.2f g in a step at most\n",
+           a->name, peak, low, biggest);
+    fflush(stdout);
+
+    ck_assert(stalled);
+    ck_assert(recovered);
+    ck_assert_float_lt(biggest, .35f);
+  }
+} END_TEST
+
+/**
+ * @see tests_aces.h
+ */
+void Test_AddHandlingTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_RollStep);
+  tcase_add_test(tcase, check_Aces_AdverseYaw);
+  tcase_add_test(tcase, check_Aces_DutchRoll);
+  tcase_add_test(tcase, check_Aces_SpinIsGradual);
+  tcase_add_test(tcase, check_Aces_StallIsMush);
+  tcase_add_test(tcase, check_Aces_TorqueRoll);
+  tcase_add_test(tcase, check_Aces_Precession);
+  tcase_add_test(tcase, check_Aces_CamelTurns);
+}

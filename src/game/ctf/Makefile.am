@@ -35,6 +35,7 @@ game_la_SOURCES = \
 	bg_pmove_quake3.c \
 	bg_pmove_quetoo.c \
 	bg_pmove_race.c \
+	bg_weather.c \
 	g_ai_combat.c \
 	g_ai_ctf.c \
 	g_ai_goal.c \
@@ -72,7 +73,8 @@ game_la_SOURCES = \
 	g_tech.c \
 	g_util.c \
 	g_vote.c \
-	g_weapon.c
+	g_weapon.c \
+	g_weather.c
 
 game_la_LDFLAGS = \
 	-avoid-version \

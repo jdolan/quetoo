@@ -33,7 +33,7 @@
 static void enumerateCrosshairs(const char *path, void *data) {
   char name[MAX_QPATH];
 
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
 
   intptr_t value = strtol(name + Str_Length("ch"), NULL, 10);
   assert(value);

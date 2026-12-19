@@ -45,6 +45,7 @@ jobs:
           check \
           cmake \
           imagemagick \
+          python3-venv python3-tk \
           ruby ruby-dev rubygems rpm
         sudo gem install fpm --no-document
 
@@ -138,16 +139,43 @@ jobs:
         path: quetoo
         fetch-depth: 0
 
+    # Quetoo's games leave out aces (#1226), which CI adds, to build and test it as a mod of Quetoo as
+    # well as the product of its own that it builds below (--with-product=aces).
     - name: Build Quetoo
       working-directory: quetoo
       run: |
         export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH}"
         autoreconf -i
-        ./configure --with-build-number=$(git rev-list --count HEAD) --enable-optimizations --with-tests LDFLAGS='-Wl,-rpath=XORIGIN/../lib' --prefix=/
+        ./configure --with-build-number=$(git rev-list --count HEAD) --enable-optimizations --with-tests --with-games='aces ctf default lithium race' LDFLAGS='-Wl,-rpath=XORIGIN/../lib' --prefix=/
         make -j$(nproc)
+
+    # check_aces flies the aces aircraft, which are data: their aircraft.json, engines and guns, from
+    # aces-data's branch of the same name, or main, beside quetoo. Their models are not fetched.
+    - name: Fetch the aces aircraft
+      env:
+        HEAD_REF: ${{ github.head_ref }}
+        REF_NAME: ${{ github.ref_name }}
+      run: |
+        ref="${HEAD_REF:-$REF_NAME}"
+        url=https://github.com/jdolan/aces-data.git
+        git ls-remote --exit-code --heads "$url" "$ref" > /dev/null || ref=main
+        git clone --depth 1 --branch "$ref" --filter=blob:none --no-checkout "$url" aces-data
+        git -C aces-data sparse-checkout set --no-cone \
+          '/target/aces/models/aircraft/*/aircraft.json' '/target/aces/engines/' '/target/aces/guns/'
+        git -C aces-data checkout "$ref"
+
+    # make check runs the tools' tests with the Python that src/tools/.venv holds, if it holds the dependencies
+    - name: Install the Python tools' test dependencies
+      working-directory: quetoo/src/tools
+      run: |
+        python3 -m venv .venv
+        .venv/bin/python3 -m pip install --upgrade pip
+        .venv/bin/python3 -m pip install -r requirements.txt
 
     - name: Test Quetoo
       working-directory: quetoo
+      env:
+        SDL_VIDEODRIVER: dummy
       run: |
         export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH}"
         make check || (cat src/tests/test-suite.log 2>/dev/null; exit 1)
@@ -183,6 +211,30 @@ jobs:
       with:
         name: quetoo-x86_64-pc-linux-rpm
         path: quetoo/linux/target/quetoo-*.x86_64.rpm
+
+    # Aces is a product of its own (#1226), built here against the dependencies built above, so that
+    # its compile is the only cost it adds. The tree builds only within its source directory, so Aces
+    # is configured in a worktree of the checkout.
+    - name: Build Aces
+      run: |
+        export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH}"
+        git -C quetoo worktree add --detach ../aces HEAD
+        cd aces
+        autoreconf -i
+        ./configure --with-product=aces --with-build-number=$(git rev-list --count HEAD) --enable-optimizations LDFLAGS='-Wl,-rpath=XORIGIN/../lib' --prefix=/
+        make -j$(nproc)
+
+    - name: Package Aces
+      working-directory: aces/linux
+      run: |
+        export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH}"
+        make archive
+
+    - name: Upload Aces archive artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: aces-x86_64-pc-linux-archive
+        path: aces/linux/target/aces-x86_64-pc-linux.tar.gz
 
   build-windows:
     needs: resolve-deps
@@ -242,6 +294,7 @@ jobs:
         New-Item -ItemType Directory -Force -Path "$staging\bin" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\default\shaders" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\default\ui" | Out-Null
+        New-Item -ItemType Directory -Force -Path "$staging\lib\aces" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\ctf" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\lithium" | Out-Null
         New-Item -ItemType Directory -Force -Path "$staging\lib\race" | Out-Null
@@ -259,6 +312,10 @@ jobs:
         Copy-Item "Quetoo.vs15\bin\x64Release\cgame.pdb" "$staging\lib\default\"
         Copy-Item "Quetoo.vs15\bin\x64Release\game.dll" "$staging\lib\default\"
         Copy-Item "Quetoo.vs15\bin\x64Release\game.pdb" "$staging\lib\default\"
+        Copy-Item "Quetoo.vs15\bin\x64Release\aces\cgame.dll" "$staging\lib\aces\"
+        Copy-Item "Quetoo.vs15\bin\x64Release\aces\cgame.pdb" "$staging\lib\aces\"
+        Copy-Item "Quetoo.vs15\bin\x64Release\aces\game.dll" "$staging\lib\aces\"
+        Copy-Item "Quetoo.vs15\bin\x64Release\aces\game.pdb" "$staging\lib\aces\"
         Copy-Item "Quetoo.vs15\bin\x64Release\ctf\cgame.dll" "$staging\lib\ctf\"
         Copy-Item "Quetoo.vs15\bin\x64Release\ctf\cgame.pdb" "$staging\lib\ctf\"
         Copy-Item "Quetoo.vs15\bin\x64Release\ctf\game.dll" "$staging\lib\ctf\"
@@ -273,16 +330,17 @@ jobs:
         Copy-Item "Quetoo.vs15\bin\x64Release\race\game.pdb" "$staging\lib\race\"
 
         # Game descriptions, beside each game module
-        foreach ($module in @("default", "ctf", "lithium", "race")) {
+        foreach ($module in @("default", "aces", "ctf", "lithium", "race")) {
           Copy-Item "src\game\$module\game.lst" "$staging\lib\$module\"
         }
 
-        # Module HUD layouts, one directory per variant
-        foreach ($module in @("ctf", "lithium", "race")) {
-          $hudSource = "src\cgame\$module\ui\hud"
-          Get-ChildItem -Path $hudSource -Include "*.css","*.json" -Recurse -File | ForEach-Object {
-            $relativePath = $_.FullName.Substring((Resolve-Path $hudSource).Path.Length).TrimStart('\')
-            $destPath = Join-Path "$staging\lib\$module\ui\hud" $relativePath
+        # Module UI resources: the HUD layouts, one directory per variant, and any views of the
+        # module's own, such as aces's respawn menu, at the paths the module loads them from
+        foreach ($module in @("aces", "ctf", "lithium", "race")) {
+          $uiSource = "src\cgame\$module\ui"
+          Get-ChildItem -Path $uiSource -Include "*.css","*.json" -Recurse -File | ForEach-Object {
+            $relativePath = $_.FullName.Substring((Resolve-Path $uiSource).Path.Length).TrimStart('\')
+            $destPath = Join-Path "$staging\lib\$module\ui" $relativePath
             $destDir = Split-Path $destPath -Parent
             if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
             Copy-Item $_.FullName -Destination $destPath
@@ -335,6 +393,36 @@ jobs:
         name: quetoo-x86_64-pc-windows
         path: quetoo/quetoo-x86_64-pc-windows.zip
 
+    # Aces is a product of its own (#1226): aces.sln builds the engine with PRODUCT_ACES and the aces
+    # modules alone, to bin\x64ReleaseAces, beside Quetoo's build, whose Objectively builds it reuses.
+    - name: Restore NuGet packages for Aces
+      working-directory: ${{ github.workspace }}/quetoo
+      run: nuget restore Quetoo.vs15/aces.sln
+
+    - name: Build Aces
+      working-directory: ${{ github.workspace }}/quetoo
+      shell: pwsh
+      run: |
+        $buildNumber = (git rev-list --count HEAD).Trim()
+        $release = (git describe --tags --always).Trim()
+        msbuild /m /p:Configuration=$env:BUILD_CONFIGURATION /p:DebugSymbols=true /p:DebugType=full "/p:ExtraPreprocessorDefinitions=BUILD_NUMBER=`"$buildNumber`"%3BVERSION=`"$release`"" Quetoo.vs15/aces.sln
+
+    - name: Install Aces
+      working-directory: ${{ github.workspace }}/quetoo
+      shell: pwsh
+      run: ./windows/stage.ps1 -Product aces -Build x64ReleaseAces -Modules aces
+
+    - name: Create Aces archive
+      working-directory: ${{ github.workspace }}/quetoo
+      run: |
+        Compress-Archive -Path windows\target\aces\* -DestinationPath aces-x86_64-pc-windows.zip
+
+    - name: Upload Aces artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: aces-x86_64-pc-windows
+        path: quetoo/aces-x86_64-pc-windows.zip
+
   release:
     needs: [build-linux, build-windows]
     if: github.event_name == 'push'
@@ -346,8 +434,10 @@ jobs:
       with:
         fetch-depth: 0
 
-    - name: Download all artifacts
+    - name: Download Quetoo's artifacts
       uses: actions/download-artifact@v8
+      with:
+        pattern: quetoo-*
 
     - name: Publish version to S3
       env:

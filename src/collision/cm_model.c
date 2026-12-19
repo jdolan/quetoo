@@ -42,6 +42,28 @@ static void Cm_LoadBspEntities(CollisionBsp *bsp) {
 }
 
 /**
+ * @brief Takes the distance traces stop short of brushes from the worldspawn's `trace_epsilon`, or
+ * else TRACE_EPSILON. TRACE_EPSILON is about 3 mm where a unit is about an inch; a world built a
+ * unit to a metre, as aces's are, is 12.5 cm, by which a resting aircraft sinks onto the ground
+ * and then pops back up as it moves, and so wants its own.
+ */
+static void Cm_LoadBspTraceEpsilon(CollisionBsp *bsp) {
+
+  bsp->traceEpsilon = TRACE_EPSILON;
+
+  if (bsp->numEntities) {
+    const Entity *epsilon = Entity_Value(bsp->entities[0], "trace_epsilon");
+    if (epsilon->parsed & ENTITY_FLOAT) {
+      if (epsilon->value > 0.f) {
+        bsp->traceEpsilon = epsilon->value;
+      } else {
+        Com_Warn("Ignoring trace_epsilon %g: it must be greater than 0\n", epsilon->value);
+      }
+    }
+  }
+}
+
+/**
  * @brief Loads and converts the planes lump into `collisionBsp.planes`.
  */
 static void Cm_LoadBspPlanes(CollisionBsp *bsp) {
@@ -279,6 +301,7 @@ CollisionModel *Cm_LoadBspFile(BspFile *file) {
 
   Cm_LoadBspMaterials(&collisionBsp);
   Cm_LoadBspEntities(&collisionBsp);
+  Cm_LoadBspTraceEpsilon(&collisionBsp);
   Cm_LoadBspPlanes(&collisionBsp);
   Cm_LoadBspNodes(&collisionBsp);
   Cm_LoadBspLeafs(&collisionBsp);
@@ -312,14 +335,117 @@ void Cm_FreeBspFile(BspFile *file) {
   Mem_Free(collisionBsp.voxels);
 
   memset(&collisionBsp, 0, sizeof(collisionBsp));
+  collisionBsp.traceEpsilon = TRACE_EPSILON;
 }
 
 /**
- * @brief Loads in the BSP for collision detection.
+ * @see cm_model.h
+ */
+bool Cm_ScenarioPath(const char *bsp, const char *scenario, char *path, size_t size) {
+
+  if (!scenario || !*scenario || Str_Find(scenario, "..") || strpbrk(scenario, "/\\: ")) {
+    return false;
+  }
+
+  if (!bsp || !*bsp) {
+    return false;
+  }
+
+  char map[MAX_QPATH];
+  StripExtension(Basename(bsp), map, sizeof(map));
+
+  if (!*map) {
+    return false;
+  }
+
+  const int32_t length = Str_Format(path, size, "scenarios/%s/%s.ent", map, scenario);
+  return length > 0 && (size_t) length < size;
+}
+
+/**
+ * @see cm_model.h
+ */
+bool Cm_ScenarioTitle(const char *bsp, const char *scenario, char *title, size_t size) {
+
+  char path[MAX_QPATH];
+  if (!Cm_ScenarioPath(bsp, scenario, path, sizeof(path))) {
+    return false;
+  }
+
+  char *string;
+  if (Fs_Load(path, (void **) &string) <= 0) {
+    return false;
+  }
+
+  const bool found = Entity_Title(string, title, size);
+
+  Fs_Free(string);
+
+  return found;
+}
+
+/**
+ * @brief Overlays the scenario's entities on the BSP's, which keep their indices; any it adds follow
+ * them. See `Entity_Overlay`.
+ */
+static void Cm_LoadScenario(CollisionBsp *bsp, const char *name, const char *scenario) {
+
+  if (!scenario || !*scenario) {
+    return;
+  }
+
+  char path[MAX_QPATH];
+  if (!Cm_ScenarioPath(name, scenario, path, sizeof(path))) {
+    Com_Warn("\"%s\" is not a scenario's name: the map's entities are its own\n", scenario);
+    return;
+  }
+
+  char *string;
+  const int64_t length = Fs_Load(path, (void **) &string);
+  if (length <= 0) {
+    Com_Warn("Failed to load %s: the map's entities are its own\n", path);
+    return;
+  }
+
+  // hashed as it was read, which the server announces, and against which a client proves its copy
+  Manifest_HashData(string, (size_t) length, bsp->scenarioHash, sizeof(bsp->scenarioHash));
+
+  List *entities = $(alloc(List), init);
+  for (int32_t i = 0; i < bsp->numEntities; i++) {
+    $(entities, append, bsp->entities[i]);
+  }
+
+  Entity_Overlay(entities, string, path);
+
+  Fs_Free(string);
+
+  Mem_Free(bsp->entities);
+
+  bsp->numEntities = (int32_t) entities->count;
+  bsp->entities = Mem_TagMalloc(sizeof(Entity *) * bsp->numEntities, MEM_TAG_COLLISION);
+
+  Entity **out = bsp->entities;
+  for (const ListNode *node = entities->head; node; node = node->next, out++) {
+    *out = node->element;
+  }
+
+  release(entities);
+
+  Str_Copy(bsp->scenario, scenario, sizeof(bsp->scenario));
+
+  // the worldspawn may be the scenario's
+  Cm_LoadBspTraceEpsilon(bsp);
+
+  Com_Print("  Loaded scenario %s\n", path);
+}
+
+/**
+ * @brief Loads in the BSP for collision detection, with the scenario's entities overlaid on its own.
  * @param name The Quake path of the BSP file, or @p NULL to clear state.
+ * @param scenario The scenario's name, or @p NULL or empty for none.
  * @return The @p CollisionModel.
  */
-CollisionModel *Cm_LoadModel(const char *name) {
+CollisionModel *Cm_LoadModel(const char *name, const char *scenario) {
   static BspFile file;
 
   Cm_FreeBspFile(&file);
@@ -346,7 +472,11 @@ CollisionModel *Cm_LoadModel(const char *name) {
 
   Fs_Free(header);
 
-  return Cm_LoadBspFile(&file);
+  CollisionModel *world = Cm_LoadBspFile(&file);
+
+  Cm_LoadScenario(&collisionBsp, name, scenario);
+
+  return world;
 }
 
 /**

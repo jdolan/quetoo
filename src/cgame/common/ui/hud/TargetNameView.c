@@ -43,6 +43,7 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
 
   static uint32_t time;
   static char name[MAX_INFO_STRING_VALUE];
+  static const CGameTeamInfo *team;
 
   if (!cg_drawTargetName->integer) {
     return NULL;
@@ -65,7 +66,17 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
 
       const CGameClientInfo *client = Cg_ClientInfo(ent);
 
-      Str_Copy(name, client->name, sizeof(name));
+      team = client->team;
+
+      // in team play the team's color names them, and not the colors of their own name
+      if (team) {
+        char *plain = MVC_StripColorEscapes(client->name);
+        Str_Copy(name, plain, sizeof(name));
+        free(plain);
+      } else {
+        Str_Copy(name, client->name, sizeof(name));
+      }
+
       time = cgi.client->unclampedTime;
     }
   }
@@ -74,7 +85,42 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
     return NULL;
   }
 
+  TargetNameView *this = (TargetNameView *) self;
+  View *view = (View *) self;
+
+  // the color is a style attribute: it is the one thing here that changes with the target
+  SDL_Color tint;
+  if (team && $(this, colorForTeam, team, &tint)) {
+
+    if (!this->tinted || memcmp(&tint, &this->tint, sizeof(tint))) {
+      this->tinted = true;
+      this->tint = tint;
+
+      $(view->style, addColorAttribute, "color", &tint);
+      $(view, invalidateStyle);
+    }
+  } else if (this->tinted) {
+    this->tinted = false;
+
+    $(view->style, removeAttribute, "color");
+    $(view, invalidateStyle);
+  }
+
   return *name ? name : NULL;
+}
+
+#pragma mark - TargetNameView
+
+/**
+ * @fn bool TargetNameView::colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, SDL_Color *color)
+ * @memberof TargetNameView
+ */
+static bool colorForTeam(const TargetNameView *self, const CGameTeamInfo *team, SDL_Color *color) {
+
+  const Color32 rgba = Color_Color32(team->color);
+  *color = (SDL_Color) { rgba.r, rgba.g, rgba.b, 255 };
+
+  return true;
 }
 
 #pragma mark - Class lifecycle
@@ -87,6 +133,8 @@ static void initialize(Class *clazz) {
   ((ViewInterface *) clazz->interface)->init = init;
 
   ((OverlayTextInterface *) clazz->interface)->textForFrame = textForFrame;
+
+  ((TargetNameViewInterface *) clazz->interface)->colorForTeam = colorForTeam;
 }
 
 /**

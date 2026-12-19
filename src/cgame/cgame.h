@@ -38,7 +38,7 @@
 #include <Objectively/RESTClient.h>
 #include <Objectively/Vector.h>
 
-#define CGAME_API_VERSION 75
+#define CGAME_API_VERSION 76
 
 /**
  * @brief The client game import struct imports engine functionailty to the client game.
@@ -309,6 +309,12 @@ typedef struct {
   const char *(*Game)(void);
 
   /**
+   * @return The real directory or archive that the given file resolves in, or `NULL`. A file that
+   * a game provides is in that game's directory; one that it inherits from `default` is in that.
+   */
+  const char *(*RealDir)(const char *filename);
+
+  /**
    * @brief Calls `enumerator` once for each installed game, with its name and the absolute
    * directory that holds its `game.lst`. A directory with no `game.lst` is not a game.
    * @param enumerator The enumerator function.
@@ -383,6 +389,19 @@ typedef struct {
    * @return The modified variable.
    */
   Cvar *(*ForceSetCvarValue)(const char *name, float value);
+
+  /**
+   * @brief Gives the console variable by `name` this client game's default, for its own scale or
+   * style. Its value follows unless the player changed it, and the config does not save it at it.
+   * @return The variable, or `NULL` if it has not been registered.
+   */
+  Cvar *(*SetCvarDefault)(const char *name, const char *value);
+
+  /**
+   * @brief Gives the console variable by `name` back the engine's default, `value`, which
+   * `SetCvarDefault` replaced, as this client game shuts down.
+   */
+  Cvar *(*RestoreCvarDefault)(const char *name, const char *value);
 
   /**
    * @brief Toggles the console variable by `name`.
@@ -503,23 +522,56 @@ typedef struct {
   SDL_Scancode (*KeyForBind)(SDL_Scancode from, const char *bind);
 
   /**
-   * @return The human readable name of the given `key`.
+   * @return The human readable name of the given `key`, or of a chord such as `shift+m`.
    */
   const char *(*KeyName)(SDL_Scancode key);
 
   /**
    * @brief Binds or unbinds `key`.
-   * @param key The key to bind or unbind.
+   * @param key The key or chord to bind or unbind. See `KEY_CHORD`.
    * @param bind The binding, or `NULL` to unbind.
    */
   void (*BindKey)(SDL_Scancode key, const char *bind);
 
   /**
    * @brief Binds `key` to `bind`, unless the player has bound it already.
-   * @param key The key name, as the `bind` command takes it (e.g. `"left shift"`).
+   * @param key The key or chord name, as the `bind` command takes it (e.g. `"left shift"`, `"shift+m"`).
    * @param bind The binding.
    */
   void (*BindDefault)(const char *key, const char *bind);
+
+  /**
+   * @return The count of connected joysticks and gamepads.
+   */
+  int32_t (*NumJoysticks)(void);
+
+  /**
+   * @brief Describes the connected joystick or gamepad at `index`, for a menu.
+   * @return True if there is one.
+   */
+  bool (*JoystickInfo)(int32_t index, ClientJoystickInfo *info);
+
+  /**
+   * @return The position of the `device`'s `axis`, from -1 to 1, or from 0 to 1 for a trigger, as
+   * it reads before any binding, or 0 if the device is not connected.
+   */
+  float (*JoystickAxis)(const char *device, const char *axis);
+
+  /**
+   * @brief Copies the binding of the `device`'s `axis`.
+   * @return True if it is bound.
+   */
+  bool (*AxisBinding)(const char *device, const char *axis, ClientAxisBinding *binding);
+
+  /**
+   * @brief Binds the axis that `binding` names, replacing any binding it has.
+   */
+  void (*BindAxis)(const ClientAxisBinding *binding);
+
+  /**
+   * @brief Unbinds the `device`'s `axis`.
+   */
+  void (*UnbindAxis)(const char *device, const char *axis);
 
   /**
    * @brief Set the keyboard input destination.
@@ -584,9 +636,12 @@ typedef struct {
   void (*Connect)(const NetAddr *addr);
 
   /**
+   * @param map The map.
+   * @param scenario The scenario played on the map, or `NULL` or empty. The mapshots named for it, as
+   * `mapshots/<map>/<scenario>*.jpg`, where there are any; else the map's.
    * @return The list of mapshots (char *) for the given map.
    */
-  List *(*Mapshots)(const char *map);
+  List *(*Mapshots)(const char *map, const char *scenario);
 
   /**
    * @}
@@ -694,6 +749,16 @@ typedef struct {
    * parsed types on the returned pair to differentiate "not present" from "0."
    */
   const Entity *(*EntityValue)(const Entity *entity, const char *key);
+
+  /**
+   * @brief Reads a scenario's title, the `message` of its worldspawn, from its file.
+   * @param bsp The Quake path of the map's BSP, `maps/<map>.bsp`.
+   * @param scenario The scenario's name.
+   * @param title The title.
+   * @param size The size of `title`.
+   * @return True if the scenario has a file with a title.
+   */
+  bool (*ScenarioTitle)(const char *bsp, const char *scenario, char *title, size_t size);
 
   /**
    * @brief Returns a new entity list with keys from src assigned into a copy of dst.
@@ -1060,6 +1125,25 @@ typedef struct {
   RenderModel *(*WorldModel)(void);
 
   /**
+   * @brief Creates a buffer of the instances, for an entity to draw its mesh model at every one of
+   * in a single call. The buffer is media, which the level's load pass frees unless it was created
+   * in it, and the next one's does.
+   * @param instances The instances, or `NULL` for a buffer of `count` room, for `UpdateInstanceBuffer`.
+   * @param count The count of instances, or of room for them.
+   */
+  RenderInstanceBuffer *(*CreateInstanceBuffer)(const RenderInstance *instances, int32_t count);
+
+  /**
+   * @brief Replaces the instances of the buffer, which grows as they require.
+   */
+  void (*UpdateInstanceBuffer)(RenderInstanceBuffer *buffer, const RenderInstance *instances, int32_t count);
+
+  /**
+   * @brief Frees the buffer at once, which no entity may draw again.
+   */
+  void (*FreeInstanceBuffer)(RenderInstanceBuffer *buffer);
+
+  /**
    * @}
    * @defgroup scene Scene management
    * @{
@@ -1211,6 +1295,17 @@ typedef struct CGameExport {
   void (*FreeMedia)(void);
 
   /**
+   * @brief The variant of the materials' textures that the level loads in, such as a season's,
+   * `"winter"`: each texture `<name>` loads as `<name>_<variant>`, and its normalmap and specularmap
+   * as `<name>_<variant>_norm` and `<name>_<variant>_spec`, where those exist, and as itself where
+   * they do not.
+   * @details The client asks as each load pass begins, the level's or a subsystem restart's,
+   * before any of its media load, and the textures keep it until the next.
+   * @return The variant, or `NULL` for none.
+   */
+  const char *(*MaterialVariant)(void);
+
+  /**
    * @}
    * @defgroup cg-messages Server messages
    * @{
@@ -1287,6 +1382,19 @@ typedef struct CGameExport {
    * again for the same one, so that a key the player cleared stays clear.
    */
   void (*BindKeys)(void);
+
+  /**
+   * @brief Names an analog function that an axis may be bound to: the client's own, below
+   * `ANALOG_GAME`, and the module's, from it.
+   * @return The function's name, by which `bindAxis` binds it, or `NULL` if there is none.
+   */
+  const char *(*AnalogAxisName)(int32_t analog);
+
+  /**
+   * @return True if the analog function is a lever, such as a throttle, which rests at one end of
+   * its travel and reads from 0 to 1 across all of it, rather than from -1 to 1 about its middle.
+   */
+  bool (*AnalogAxisIsLever)(int32_t analog);
 
   /**
    * @}

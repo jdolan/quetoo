@@ -30,6 +30,7 @@ libtests_la_LIBADD = \
 	$(top_builddir)/src/common/libcommon.la
 
 TESTS = \
+	check_aces \
 	check_archive \
 	check_atlas \
 	check_box \
@@ -40,8 +41,11 @@ TESTS = \
 	check_entity \
 	check_entity_brushes \
 	check_filesystem \
+	check_g_aces \
 	check_g_race \
+	check_grass \
 	check_http \
+	check_installer \
 	check_manifest \
 	check_master \
 	check_material \
@@ -49,12 +53,52 @@ TESTS = \
 	check_net_chan \
 	check_net_message \
 	check_pmove \
+	check_r_instance \
 	check_r_media \
 	check_shared \
 	check_vector \
+	check_weather \
 	check_winding
 
 noinst_PROGRAMS = $(TESTS)
+
+check_aces_SOURCES = \
+	check_aces.c \
+	check_aces_ai.c \
+	check_aces_damage.c \
+	check_aces_data.c \
+	check_aces_engine.c \
+	check_aces_flight.c \
+	check_aces_ground.c \
+	check_aces_guns.c \
+	check_aces_handling.c \
+	check_aces_parts.c \
+	check_aces_weather.c \
+	check_aces_wind.c \
+	tests_aces.c \
+	tests_aces.h \
+	$(top_srcdir)/src/cgame/aces/cg_aces_ambience.c \
+	$(top_srcdir)/src/cgame/aces/cg_aces_windsock.c \
+	$(top_srcdir)/src/cgame/aces/cg_parts.c \
+	$(top_srcdir)/src/game/aces/bg_aircraft.c \
+	$(top_srcdir)/src/game/aces/bg_clouds.c \
+	$(top_srcdir)/src/game/aces/bg_flight.c \
+	$(top_srcdir)/src/game/aces/bg_pmove.c \
+	$(top_srcdir)/src/game/common/bg_weather.c \
+	$(top_srcdir)/src/game/aces/g_aces_flight.c
+check_aces_CFLAGS = \
+	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/cgame/aces \
+	-I$(top_srcdir)/src/game/aces \
+	-I$(top_srcdir)/src/game/common \
+	-ffp-contract=off \
+	-fms-extensions \
+	-Wno-microsoft-anon-tag \
+	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../aces-data/target/aces"' \
+	$(TESTS_CFLAGS)
+check_aces_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
 
 check_archive_SOURCES = \
 	check_archive.c
@@ -129,6 +173,39 @@ check_filesystem_CFLAGS = \
 check_filesystem_LDADD = \
 	$(TESTS_LIBS)
 
+check_g_aces_SOURCES = \
+	check_g_aces.c \
+	tests_aces.c \
+	tests_aces.h \
+	$(top_srcdir)/src/game/aces/bg_aircraft.c \
+	$(top_srcdir)/src/game/aces/bg_clouds.c \
+	$(top_srcdir)/src/game/aces/bg_flight.c \
+	$(top_srcdir)/src/game/aces/bg_pmove.c \
+	$(top_srcdir)/src/game/common/bg_weather.c \
+	$(top_srcdir)/src/game/aces/g_aces_aerodrome.c \
+	$(top_srcdir)/src/game/aces/g_aces_ai.c \
+	$(top_srcdir)/src/game/aces/g_aces_aircraft.c \
+	$(top_srcdir)/src/game/aces/g_aces_antiaircraft.c \
+	$(top_srcdir)/src/game/aces/g_aces_artillery.c \
+	$(top_srcdir)/src/game/aces/g_aces_client.c \
+	$(top_srcdir)/src/game/aces/g_aces_engine.c \
+	$(top_srcdir)/src/game/aces/g_aces_flight.c \
+	$(top_srcdir)/src/game/aces/g_aces_weapon.c
+check_g_aces_CFLAGS = \
+	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/game/aces \
+	-I$(top_srcdir)/src/game/common \
+	-DG_ACES \
+	-DG_NO_NAV \
+	-ffp-contract=off \
+	-fms-extensions \
+	-Wno-microsoft-anon-tag \
+	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../aces-data/target/aces"' \
+	$(TESTS_CFLAGS)
+check_g_aces_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
+
 check_g_race_SOURCES = \
 	check_g_race.c \
 	$(top_srcdir)/src/game/common/bg_pmove.c \
@@ -151,6 +228,14 @@ check_g_race_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
 
+check_grass_SOURCES = \
+	check_grass.c
+check_grass_CFLAGS = \
+	-I$(top_srcdir)/src/cgame/common \
+	$(TESTS_CFLAGS)
+check_grass_LDADD = \
+	$(TESTS_LIBS)
+
 check_http_SOURCES = \
 	check_http.c
 check_http_CFLAGS = \
@@ -159,6 +244,13 @@ check_http_CFLAGS = \
 check_http_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/net/libnet.la
+
+check_installer_SOURCES = \
+	check_installer.c
+check_installer_CFLAGS = \
+	$(TESTS_CFLAGS)
+check_installer_LDADD = \
+	$(TESTS_LIBS)
 
 check_manifest_SOURCES = \
 	check_manifest.c
@@ -225,6 +317,16 @@ check_pmove_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
 
+check_r_instance_SOURCES = \
+	check_r_instance.c
+check_r_instance_CFLAGS = \
+	-I$(top_srcdir)/src/client/renderer \
+	$(TESTS_CFLAGS)
+check_r_instance_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/client/renderer/librenderer.la \
+	$(top_builddir)/src/collision/libcollision.la
+
 check_r_media_SOURCES = \
 	check_r_media.c
 check_r_media_CFLAGS = \
@@ -248,6 +350,15 @@ check_vector_SOURCES = \
 check_vector_CFLAGS = \
 	$(TESTS_CFLAGS)
 check_vector_LDADD = \
+	$(TESTS_LIBS)
+
+check_weather_SOURCES = \
+	check_weather.c \
+	$(top_srcdir)/src/game/common/bg_weather.c
+check_weather_CFLAGS = \
+	-I$(top_srcdir)/src/game/common \
+	$(TESTS_CFLAGS)
+check_weather_LDADD = \
 	$(TESTS_LIBS)
 
 check_winding_SOURCES = \

@@ -450,9 +450,152 @@ void fragmentLighting(in CommonVertex v, inout CommonFragment f) {
   fragmentCaustics(v, f);
 }
 
+#if defined(BINDING_SAMPLER_DIRECTIONAL_SHADOWS)
+/**
+ * @brief The fraction of a cascade's square, in from each of its edges, across which its shadows
+ * fade into the next's, so that the step between their texels shows as no line.
+ */
+#define DIRECTIONAL_SHADOW_BLEND 0.1
+
+/**
+ * @brief Finds the fragment in one of the light's cascades.
+ * @param coord The fragment's place in the cascade's shadow map, and its depth there.
+ * @param edge How far in the fragment lies from the nearest edge of the cascade's square, past the
+ * margin that its 3x3 kernel needs, as a fraction of the square.
+ * @return True if the cascade holds the fragment and its kernel.
+ */
+bool directionalShadowCascade(in int index, in int c, in vec3 position, in vec3 normal,
+                              in vec2 size, out vec3 coord, out float edge) {
+
+  // offset along the normal by a texel, so that a lit surface clears its own depth
+  const float texel = directionalLights[index].texels[c / 4][c % 4];
+  const vec4 clip = directionalLights[index].shadows[c] * vec4(position + normal * texel, 1.0);
+
+  coord = vec3(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5, clip.z);
+  edge = min(min(coord.x, coord.y), min(1.0 - coord.x, 1.0 - coord.y)) - size.x * 2.0;
+
+  return edge >= 0.0;
+}
+
+/**
+ * @brief Samples one of the light's cascades with a 3x3 PCF kernel.
+ * @return The fraction of the fragment that the light reaches.
+ */
+float sampleDirectionalCascade(in int index, in int c, in vec3 coord, in vec2 size) {
+
+  const float layer = float(directionalLights[index].layer + c);
+
+  float lit = 0.0;
+  for (int x = -1; x <= 1; x++) {
+    for (int y = -1; y <= 1; y++) {
+      lit += texture(textureDirectionalShadows, vec4(coord.xy + vec2(x, y) * size, layer, coord.z));
+    }
+  }
+
+  return lit / 9.0;
+}
+
+/**
+ * @brief Samples a directional light's shadow maps, in the first, and so the sharpest, of its
+ * cascades that holds the fragment, faded into the next across the outer edge of its square.
+ * @details The light is read where it lies in the uniforms, by its index, and never copied: a copy
+ * of its eight cascades' matrices, indexed by a cascade that the loop finds as it runs, is kept in
+ * memory rather than registers, for every fragment, and cost the frame four times over.
+ * @return The fraction of the fragment that the light reaches.
+ */
+float sampleDirectionalShadow(in int index, in CommonVertex v) {
+
+  const int cascades = directionalLights[index].cascades;
+  if (cascades == 0) {
+    return 1.0;
+  }
+
+  const vec2 size = 1.0 / vec2(textureSize(textureDirectionalShadows, 0).xy);
+  const vec3 normal = normalize(v.modelNormal);
+
+  for (int c = 0; c < cascades; c++) {
+
+    vec3 coord;
+    float edge;
+    if (!directionalShadowCascade(index, c, v.modelPosition, normal, size, coord, edge)) {
+      continue;
+    }
+
+    float lit = sampleDirectionalCascade(index, c, coord, size);
+
+    const float blend = edge / DIRECTIONAL_SHADOW_BLEND;
+    if (blend < 1.0 && c + 1 < cascades) {
+
+      vec3 next;
+      float nextEdge;
+      if (directionalShadowCascade(index, c + 1, v.modelPosition, normal, size, next, nextEdge)) {
+        lit = mix(sampleDirectionalCascade(index, c + 1, next, size), lit, blend);
+      }
+    }
+
+    return lit;
+  }
+
+  return 1.0;
+}
+#endif
+
+/**
+ * @brief Accumulates diffuse, specular, and shadowing from the directional lights.
+ */
+void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
+
+  bool isBlend = bool(material.surface & SURF_MASK_BLEND);
+  bool isLiquid = bool(material.surface & SURF_LIQUID);
+  bool isStage = bool(material.flags != STAGE_NONE);
+
+  for (int i = 0; i < numDirectionalLights; i++) {
+
+    // the light is read in place, not copied, as sampleDirectionalShadow explains
+    const vec3 dir = normalize(view * vec4(directionalLights[i].direction.xyz, 0.0)).xyz;
+
+    float lambert = dot(dir, f.normalSample);
+    lambert = isBlend || isLiquid || isStage ? abs(lambert) : max(0.0, lambert);
+
+    if (lambert <= 0.0) {
+      continue;
+    }
+
+    float shadow = 1.0;
+#if defined(BINDING_SAMPLER_DIRECTIONAL_SHADOWS)
+    shadow = sampleDirectionalShadow(i, v);
+    if (shadow <= 0.0) {
+      continue;
+    }
+#endif
+
+    // modulated and saturated as every other light is, by lightColor, but read in place
+    vec3 color = directionalLights[i].color.rgb * directionalLights[i].color.a * modulate;
+    color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, saturation);
+
+    f.diffuse += color * lambert * shadow;
+    f.specular += blinnPhong(color * shadow, dir, f);
+  }
+}
+
+/**
+ * @brief Samples the material's normal and specular maps for the fragment.
+ */
+void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
+
+  if ((material.flags & STAGE_LIGHTING_FLAT) == STAGE_LIGHTING_FLAT) {
+    f.normalSample = normalize(v.normal);
+    f.specularSample = vec4(f.diffuseSample.rgb, pow(1.0 + material.specularity, 4.0));
+  } else {
+    f.normalSample = sampleMaterialNormal(f.parallax, mat3(v.tangent, v.bitangent, v.normal));
+    f.specularSample = sampleMaterialSpecular(f.parallax);
+  }
+}
+
 /**
  * @brief Computes full fragment lighting, blending down to vertex lighting as
- * fragment.viewDist approaches lightingDistance.
+ * fragment.viewDist approaches lightingDistance. Directional lights reach every fragment, near
+ * or far, so they are never blended down.
  */
 void fragmentLightingLod(in CommonVertex v, inout CommonFragment f) {
 
@@ -462,16 +605,15 @@ void fragmentLightingLod(in CommonVertex v, inout CommonFragment f) {
     f.ambient = v.ambient;
     f.diffuse = v.diffuse;
     f.specular = vec3(0.0);
+
+    if (numDirectionalLights > 0) {
+      sampleFragmentMaterial(v, f);
+      fragmentDirectionalLighting(v, f);
+    }
     return;
   }
 
-  if ((material.flags & STAGE_LIGHTING_FLAT) == STAGE_LIGHTING_FLAT) {
-    f.normalSample = normalize(v.normal);
-    f.specularSample = vec4(f.diffuseSample.rgb, pow(1.0 + material.specularity, 4.0));
-  } else {
-    f.normalSample = sampleMaterialNormal(f.parallax, mat3(v.tangent, v.bitangent, v.normal));
-    f.specularSample = sampleMaterialSpecular(f.parallax);
-  }
+  sampleFragmentMaterial(v, f);
 
   float angle = randomAngle(v.modelPosition);
   f.shadowSinCos = vec2(sin(angle), cos(angle));
@@ -481,5 +623,7 @@ void fragmentLightingLod(in CommonVertex v, inout CommonFragment f) {
   f.ambient = mix(f.ambient, v.ambient, lightingLod);
   f.diffuse = mix(f.diffuse, v.diffuse, lightingLod);
   f.specular *= 1.0 - lightingLod;
+
+  fragmentDirectionalLighting(v, f);
 }
 #endif

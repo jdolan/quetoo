@@ -37,6 +37,23 @@ void Cg_LoadGameInfo(GameInfo *info, const char *game, const char *dir);
 float Cg_GetHookPullSpeed(void);
 #endif
 
+/**
+ * @brief The world units in a metre by default, a unit being about an inch.
+ */
+#define CG_UNITS_PER_METRE UNITS_PER_METRE
+
+/**
+ * @brief The world units in a metre, CG_UNITS_PER_METRE unless the module's world is built to
+ * another scale, as aces's is, a unit to a metre, which it sets in Cg_Module_Init.
+ */
+extern float cgameUnitsPerMetre;
+
+/**
+ * @brief The distances, in world units, within which a sound is at full volume and beyond which it
+ * is silent, or 0 for the default's at the module's scale. A module sets them in Cg_Module_Init.
+ */
+extern float cgameSoundReference, cgameSoundMax;
+
 extern Cvar *cg_addAtmospheric;
 extern Cvar *cg_addDecals;
 extern Cvar *cg_addEntities;
@@ -77,13 +94,16 @@ extern Cvar *cg_entityBob;
 extern Cvar *cg_entityRotate;
 extern Cvar *cg_forceSkin;
 extern Cvar *cg_fov;
-extern Cvar *cg_fovZoom;
+extern Cvar *cg_fovZoomMin;
+extern Cvar *cg_fovZoomMax;
 extern Cvar *cg_fovInterpolate;
+extern Cvar *cg_grassDensity;
 extern Cvar *cg_hitSound;
 extern Cvar *cg_predict;
 extern Cvar *cg_quickJoinMaxPing;
 extern Cvar *cg_quickJoinMinClients;
 extern Cvar *cg_spritePhysics;
+extern Cvar *cg_vegetationDensity;
 extern Cvar *cg_cameraMode;
 extern Cvar *cg_thirdPerson;
 extern Cvar *cg_thirdPersonX;
@@ -106,5 +126,7 @@ extern Cvar *cg_skin;
 extern CGameImport cgi;
 
 CGAME_EXPORT CGameExport *Cg_LoadCgame(CGameImport *import);
+CGAME_EXPORT const char *Cg_Product(void);
+CGAME_EXPORT const char *Cg_MenuMusic(void);
 
 #endif

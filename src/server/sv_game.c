@@ -372,6 +372,7 @@ void Sv_InitGame(void) {
   import.Bsp = Cm_Bsp;
   import.Worldspawn = Cm_Worldspawn;
   import.EntityValue = Entity_Value;
+  import.ScenarioTitle = Cm_ScenarioTitle;
   import.EntityBrushes = Entity_Brushes;
   import.LoadEntities = Entity_LoadAll;
   import.FreeEntity = Entity_Free;

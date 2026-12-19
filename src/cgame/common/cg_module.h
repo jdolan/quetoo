@@ -126,6 +126,27 @@ typedef void (*CGameBindKeysHook)(void);
 extern CGameBindKeysHook Cg_BindKeys;
 
 /**
+ * @brief An analog function that an axis may be bound to: its name, by which `bindAxis` binds it;
+ * its title, for the controls menu; and whether it is a lever, such as a throttle, which rests at
+ * one end of its travel and reads from 0 to 1 across all of it.
+ */
+typedef struct {
+  const char *name;
+  const char *title;
+  bool lever;
+} CGameAnalogAxis;
+
+/**
+ * @brief Describes the analog function at the index: the client's own, below `ANALOG_GAME`, or the
+ * module's, from it; or `NULL` for none.
+ * @details Chainable. A module that defines its own describes them, from `ANALOG_GAME`, and
+ * defers to previous for the rest. The client's own are the tail's.
+ */
+typedef const CGameAnalogAxis *(*CGameAnalogAxisHook)(int32_t analog);
+
+extern CGameAnalogAxisHook Cg_AnalogAxis;
+
+/**
  * @}
  * @defgroup cg-hooks-movement Movement
  * @brief How the client predicts movement. Tails in cg_predict.c.
@@ -168,6 +189,64 @@ extern CGameUsePredictionHook Cg_UsePrediction;
 typedef void (*CGameMoveHook)(PMoveCmd *cmd);
 
 extern CGameMoveHook Cg_Move;
+
+/**
+ * @brief Sets the buttons that are the game's own, those but attack and the scores, on the command
+ * `Cg_Move` builds. The default sets walk and the grapple's hook, which Quetoo's movement reads.
+ * @details Replaceable. A game whose movement reads none of them gives their bits its own meaning,
+ * and does not defer to previous, which would set them for walking and the hook.
+ */
+typedef void (*CGameEncodeButtonsHook)(PMoveCmd *cmd);
+
+extern CGameEncodeButtonsHook Cg_EncodeButtons;
+
+/**
+ * @brief Augments the view angles for the command, which the client has turned
+ * by the mouse, before they are written to it as `cgi.client->angles`. It runs
+ * every frame, so that the command is predicted as soon as it is begun, where
+ * `Cg_Move` runs only as the command is sent. The default adds the view and
+ * weapon kick.
+ * @details Chainable. A feature that reads the mouse otherwise, such as a flight
+ * stick, replaces `cgi.client->angles` after deferring to previous.
+ */
+typedef void (*CGameLookHook)(PMoveCmd *cmd);
+
+extern CGameLookHook Cg_Look;
+
+/**
+ * @brief Moves the view out of the subject's eyes, for a third person or a chase
+ * camera, and sets `cgi.client->thirdPerson` to say whether it did. The view's
+ * origin and angles are the subject's when it is called. The default places the
+ * camera at the `cg_thirdPerson*` offset, or where the follow camera holds it.
+ * Tail in cg_view.c.
+ * @details Chainable. A module whose subjects are seen otherwise, such as an
+ * aircraft that rolls, places its own camera and does not defer to previous.
+ */
+typedef void (*CGameUpdateThirdPersonHook)(const PlayerState *ps);
+
+extern CGameUpdateThirdPersonHook Cg_UpdateThirdPerson;
+
+/**
+ * @brief Bobs the first person view, after the camera is placed, and sets `cgameView.bob`,
+ * which the weapon bobs by. The default bobs to the player's gait, as `cg_bob` scales it.
+ * Tail in cg_view.c.
+ * @details Chainable. A module whose camera holds steady, such as a cockpit's, zeroes
+ * `cgameView.bob` and does not defer to previous.
+ */
+typedef void (*CGameUpdateBobHook)(const PlayerState *ps);
+
+extern CGameUpdateBobHook Cg_UpdateBob;
+
+/**
+ * @brief Turns and moves the first person view by the player's head, as a head tracker reads
+ * it, after the camera is placed. The default applies `cgi.client->headPose` by
+ * Cg_ApplyHeadPose, at a unit to the inch, and not to a third person view. Tail in cg_view.c.
+ * @details Chainable. A module of another scale, such as one whose unit is a metre, applies
+ * the pose itself and does not defer to previous.
+ */
+typedef void (*CGameUpdateHeadPoseHook)(const PlayerState *ps);
+
+extern CGameUpdateHeadPoseHook Cg_UpdateHeadPose;
 
 /**
  * @brief A pending command with time is about to be run through `Pm_Move` for
@@ -260,6 +339,102 @@ typedef void (*CGameMediaDidLoadHook)(void);
 extern CGameMediaDidLoadHook Cg_MediaDidLoad;
 
 /**
+ * @brief The bounds a player's model is culled, shadowed and lit by, in the model's own space.
+ * @param model The player's legs model, whose own bounds the loader measured.
+ * @details The default's player box, `PM_BOUNDS`, which the stock player models are
+ * built to; a module whose player is another size, or in other units, answers with its own.
+ */
+typedef Box3 (*CGameClientBoundsHook)(const RenderModel *model);
+
+extern CGameClientBoundsHook Cg_ClientBounds;
+
+/**
+ * @brief Loads the sounds the default module plays: Quetoo's weapons, ambients and the like, into
+ * `cgameMedia`. The sounds every module plays are loaded around it.
+ * @details A module with none of them replaces it, and loads its own.
+ */
+typedef void (*CGameLoadSoundsHook)(void);
+
+extern CGameLoadSoundsHook Cg_LoadSounds;
+
+/**
+ * @brief Loads the images the default module draws as sprites and beams, into `cgameMedia`.
+ * @param atlas The sprite atlas, which is compiled once the hook returns.
+ * @details As `Cg_LoadSounds`.
+ */
+typedef void (*CGameLoadSpritesHook)(RenderAtlas *atlas);
+
+extern CGameLoadSpritesHook Cg_LoadSprites;
+
+/**
+ * @brief Loads the images the default module draws as decals, into `cgameMedia`.
+ * @param atlas The decal atlas, which is compiled once the hook returns.
+ * @details As `Cg_LoadSounds`.
+ */
+typedef void (*CGameLoadDecalsHook)(RenderAtlas *atlas);
+
+extern CGameLoadDecalsHook Cg_LoadDecals;
+
+/**
+ * @brief Whether the Player tab offers a player model.
+ * @param model The model's name, a directory under `players/`.
+ * @details The default offers every model the game's search path resolves, including those that
+ * `default` supplies beneath every game; a game that wants only its own says so.
+ */
+typedef bool (*CGameOffersPlayerModelHook)(const char *model);
+
+extern CGameOffersPlayerModelHook Cg_OffersPlayerModel;
+
+typedef struct MainViewController MainViewController;
+
+/**
+ * @brief The main menu loaded its buttons. A feature adds a button of its own to it here, with
+ * `MainViewController::secondaryButton`, which the menu shows while a game is on.
+ * @details Notification; the tail does nothing. Tail in cg_ui.c.
+ */
+typedef void (*CGameMainMenuDidLoadHook)(MainViewController *mainMenu);
+
+extern CGameMainMenuDidLoadHook Cg_MainMenuDidLoad;
+
+/**
+ * @brief The class of the view controller the main menu's Controls button opens. A module whose
+ * controls differ from the common ones, whose walking, weapons and crosshair a flight sim has no
+ * use for, returns its own.
+ * @details Replace it; it does not chain, because one menu opens. Defaults to the common
+ * `ControlsViewController`, in cg_ui.c.
+ */
+typedef Class *(*CGameControlsViewControllerHook)(void);
+
+extern CGameControlsViewControllerHook Cg_ControlsViewController;
+
+typedef struct ViewController ViewController;
+
+/**
+ * @brief The view controller in which a player joins the game: the main menu's Teams button shows
+ * it, and the main menu shows it as it appears to a player of no team, in team play. A module whose
+ * players join otherwise, as pilots who choose on the chart where to spawn, and so their team,
+ * returns its own.
+ * @return A reference, which the caller releases. A module may keep its own and return it
+ * retained, so that it is the same from one showing to the next.
+ * @details Replace it; it does not chain, because one menu opens. Defaults to a new common
+ * `TeamsViewController`, in cg_ui.c.
+ */
+typedef ViewController *(*CGameTeamsViewControllerHook)(void);
+
+extern CGameTeamsViewControllerHook Cg_TeamsViewController;
+
+/**
+ * @brief The view is prepared for this frame, and the scene is about to be
+ * populated. Called on the main thread each frame the client is active, with
+ * a menu up or not, so a feature that opens, updates or closes a menu of its
+ * own does so here; the scene is populated on another thread.
+ * @details Notification; the tail does nothing.
+ */
+typedef void (*CGameSceneWillPopulateHook)(const ClientFrame *frame);
+
+extern CGameSceneWillPopulateHook Cg_SceneWillPopulate;
+
+/**
  * @brief The scene holds every entity, effect, flare, sprite and light the
  * client game adds for this frame. A feature adds its own here.
  * @details Notification; the tail does nothing.
@@ -276,6 +451,69 @@ extern CGameSceneDidPopulateHook Cg_SceneDidPopulate;
 typedef void (*CGameScreenDidUpdateHook)(const ClientFrame *frame);
 
 extern CGameScreenDidUpdateHook Cg_ScreenDidUpdate;
+
+/**
+ * @}
+ * @defgroup cg-hooks-world World
+ * @brief How the level's world looks: its textures and its grass. Tails in cg_media.c and
+ * cg_entity_grass.c.
+ * @{
+ */
+
+/**
+ * @brief The variant of the materials' textures that the level loads in, such as a season's,
+ * `"winter"`: the renderer loads each texture `<name>` as `<name>_<variant>`, and its normalmap and
+ * specularmap as `<name>_<variant>_norm` and `<name>_<variant>_spec`, where those exist, and as
+ * itself where they do not. A `misc_grass`'s colour map, a texture, loads in it too.
+ * @details Replace it; it does not chain, because the textures load in one variant. The client asks
+ * as each load pass begins, before any of the level's media load, so a module answers from the
+ * config strings it has. The tail answers `NULL`, for none, and the textures load as themselves.
+ * @return A static string, or `NULL` for none.
+ */
+typedef const char *(*CGameMaterialVariantHook)(void);
+
+extern CGameMaterialVariantHook Cg_MaterialVariant;
+
+typedef struct CGameEntity CGameEntity;
+
+/**
+ * @brief The density of the grass a `misc_grass` grows, as a multiple of its own and of
+ * `cg_grassDensity`. A module that thins the grass, or clears it, as aces does under winter's snow,
+ * answers less than 1.
+ * @details Chainable: a feature multiplies what previous answers. The tail answers 1. It is asked
+ * each frame for each `misc_grass`, which builds its tiles again when the answer changes.
+ */
+typedef float (*CGameGrassDensityHook)(const CGameEntity *grass);
+
+extern CGameGrassDensityHook Cg_GrassDensity;
+
+/**
+ * @}
+ * @defgroup cg-hooks-weather Weather
+ * @brief The air that the rain, the snow and the ash fall through. Tails in cg_weather.c.
+ * @{
+ */
+
+/**
+ * @brief The velocity of the air, in world units per second, at the point: the wind, which carries
+ * the rain, the snow and the ash as they fall.
+ * @details Replace it; it does not chain, because the air has one velocity. The tail answers still
+ * air. A module whose levels have a wind, as aces's do, answers it.
+ */
+typedef Vec3 (*CGameWindAtHook)(const Vec3 point);
+
+extern CGameWindAtHook Cg_WindAt;
+
+/**
+ * @brief The height, in world units, above which nothing falls: the base of the clouds that the rain,
+ * the snow and the ash fall from, above which the sky is clear.
+ * @details Replace it; it does not chain. It is asked each frame. The tail answers `MAX_WORLD_DIST`:
+ * the precipitation falls from above the world. A module with clouds of its own, as aces has,
+ * answers their base, while there are any.
+ */
+typedef float (*CGamePrecipitationCeilingHook)(void);
+
+extern CGamePrecipitationCeilingHook Cg_PrecipitationCeiling;
 
 /**
  * @}
@@ -319,6 +557,18 @@ extern CGameEntityEffectsHook Cg_EntityEffects;
 typedef CGameClientInfo *(*CGameClientInfoHook)(const ClientEntity *ent);
 
 extern CGameClientInfoHook Cg_ClientInfo;
+
+/**
+ * @brief The share, from 0 to 1, of its gain that an ambient `misc_sound` keeps this frame, over what
+ * its own keys give it: the sun, the weather, the height above the ground and the distance. A module
+ * with a reason to quiet a sound that the level's keys cannot say, as aces has for the season, which a
+ * sound's `seasons` key names, and for an engine that drowns it out, answers it. It is asked each
+ * frame, of each such sound. The default answers 1.
+ * @details Replace it; it does not chain.
+ */
+typedef float (*CGameAmbientGainHook)(const struct CGameEntity *self);
+
+extern CGameAmbientGainHook Cg_AmbientGain;
 
 /**
  * @}

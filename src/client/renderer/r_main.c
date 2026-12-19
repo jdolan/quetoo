@@ -50,10 +50,15 @@ Cvar *r_bloom;
 Cvar *r_bloomIterations;
 Cvar *r_bloomThreshold;
 Cvar *r_caustics;
+Cvar *r_fog;
+Cvar *r_fogNear;
+Cvar *r_fogFar;
+Cvar *r_horizonDistance;
 Cvar *r_framebufferScale;
 Cvar *r_fullscreen;
 Cvar *r_gpuDriver;
 Cvar *r_hardness;
+Cvar *r_entityDistance;
 Cvar *r_lightingDistance;
 Cvar *r_modulate;
 Cvar *r_modulateMesh;
@@ -67,6 +72,9 @@ Cvar *r_screenshotFormat;
 Cvar *r_shadows;
 Cvar *r_shadowQuality;
 Cvar *r_shadowTileSize;
+Cvar *r_shadowDirectionalCascades;
+Cvar *r_shadowDirectionalDistance;
+Cvar *r_shadowDirectionalSize;
 Cvar *r_specularity;
 Cvar *r_swapInterval;
 Cvar *r_windowHeight;
@@ -95,6 +103,52 @@ SDL_GPUSampleCount R_SampleCount(void) {
     case 8:  return SDL_GPU_SAMPLECOUNT_8;
     default: return SDL_GPU_SAMPLECOUNT_1;
   }
+}
+
+/**
+ * @brief The view's matrix: its rotation from its axes alone, and its translation by that rotation of
+ * its origin, summed in double.
+ * @details `Mat4_LookAt` of the origin and the point a unit ahead of it rounds that point to the
+ * floats about the origin, half a millimetre apart 6 km from the world's origin, which turned the
+ * view by as much as a quarter of a milliradian, and by a different amount each frame as it turned.
+ */
+Mat4 R_ViewMatrix(const RenderView *view) {
+
+  Mat4 m = Mat4_LookAt(Vec3_Zero(), view->forward, view->up);
+
+  for (int32_t i = 0; i < 3; i++) {
+    m.m[3][i] = (float) -((double) m.m[0][i] * view->origin.x +
+                          (double) m.m[1][i] * view->origin.y +
+                          (double) m.m[2][i] * view->origin.z);
+  }
+
+  return m;
+}
+
+/**
+ * @brief The matrix that takes a model to the view: the view's matrix and the model's, concatenated,
+ * with the translation taken from the model's offset from the view's origin, in double.
+ * @details Concatenated in float, as the shaders do, each translation is as large as the origins are
+ * far from the world's, and the two all but cancel: what is left, a model's place before the eye,
+ * carries the rounding of thousands of metres, a millimetre or so 6 km out, and differently each
+ * frame as the two move. A cockpit, a hand's breadth from the eye and flown with it, shook by as much
+ * as a pixel. The offset of one float from another is exact in double, and the cockpit holds still.
+ */
+Mat4 R_ModelViewMatrix(const RenderView *view, const Mat4 model) {
+
+  const Mat4 v = R_ViewMatrix(view);
+
+  Mat4 m = Mat4_Concat(v, model);
+
+  for (int32_t i = 0; i < 3; i++) {
+    double t = 0.0;
+    for (int32_t j = 0; j < 3; j++) {
+      t += (double) v.m[j][i] * ((double) model.m[3][j] - (double) view->origin.xyz[j]);
+    }
+    m.m[3][i] = (float) t;
+  }
+
+  return m;
 }
 
 /**
@@ -152,7 +206,10 @@ void R_UpdateUniforms(const RenderView *view) {
 
     const float aspect = view->viewport.z / (float) view->viewport.w;
 
-    const float ymax = tanf(Radians(view->fov.y));
+    const float nearDistance = view->nearDistance ?: NEAR_DIST;
+
+    // the frustum's extents are at its near plane
+    const float ymax = nearDistance * tanf(Radians(view->fov.y));
     const float ymin = -ymax;
 
     const float xmin = ymin * aspect;
@@ -165,27 +222,78 @@ void R_UpdateUniforms(const RenderView *view) {
       0.f, 0.f, .5f, 1.f
     });
 
-    out->view = Mat4_LookAt(view->origin, Vec3_Add(view->origin, view->forward), view->up);
+    // the view's depth is reversed (see DEPTH_FAR); the point lights' shadows keep their own
+    const Mat4 reversedClip = MakeMat4((const float[]) {
+      1.f, 0.f, 0.f, 0.f,
+      0.f, 1.f, 0.f, 0.f,
+      0.f, 0.f, -.5f, 0.f,
+      0.f, 0.f, .5f, 1.f
+    });
 
-    Mat4 projection = Mat4_FromFrustum(xmin, xmax, ymin, ymax, NEAR_DIST, MAX_WORLD_DIST);
+    out->view = R_ViewMatrix(view);
+
+    Mat4 projection = Mat4_FromFrustum(xmin, xmax, ymin, ymax, nearDistance, MAX_WORLD_DIST);
 
     // skewed before the clip matrix, whose depth remap the formula's frustum terms do not survive
     if (!Vec4_Equal(view->clipPlane, Vec4_Zero())) {
       projection = R_ObliqueProjection(projection, R_ViewClipPlane(view, out->view));
     }
 
-    out->projection3D = Mat4_Concat(clip, projection);
+    out->projection3D = Mat4_Concat(reversedClip, projection);
 
     out->skyProjection = Mat4_FromScale3(MakeVec3(-1.f, 1.f, 1.f));
     out->skyProjection = Mat4_ConcatTranslation(out->skyProjection, Vec3_Negate(view->origin));
 
     out->lightProjection = Mat4_Concat(clip, Mat4_FromFrustum(-1.f, 1.f, -1.f, 1.f, NEAR_DIST, MAX_WORLD_DIST));
 
-    out->depthRange.x = NEAR_DIST;
+    out->depthRange.x = nearDistance;
     out->depthRange.y = MAX_WORLD_DIST;
     out->viewType = view->type;
     out->ticks = view->ticks;
     out->ambient = Vec3_Scale(view->ambient, r_ambient->value);
+
+    // the map's fog, which the cvars may thin, or bring nearer or push farther
+    const float fogNear = r_fogNear->value < 0.f ? view->fogNear : r_fogNear->value;
+    const float fogFar = r_fogFar->value < 0.f ? view->fogFar : r_fogFar->value;
+    const bool distanceFog = view->fogFar > view->fogNear && fogFar > fogNear;
+    const bool edgeFog = view->fogEdge > 0.f && renderModels.world;
+
+    // the map's horizon, which the cvar may bring nearer or push farther, its near distance in
+    // proportion, or remove. A map without one gets none: its sky was not chosen to meet the land
+    Vec2 horizon = view->fogHorizon;
+    if (horizon.y > horizon.x && r_horizonDistance->value >= 0.f) {
+      horizon = Vec2_Scale(horizon, r_horizonDistance->value / horizon.y);
+    }
+    const bool horizonFog = horizon.y > horizon.x;
+
+    const bool fog = distanceFog || edgeFog || horizonFog;
+    out->fogColor = Vec3_ToVec4(view->fogColor, fog ? Clampf01(r_fog->value) : 0.f);
+    out->fogOpacity = view->fogOpacity > 0.f ? Minf(view->fogOpacity, 1.f) : 1.f;
+
+    // without distance fog, push its ramp beyond anything that can be seen
+    out->fogParams = MakeVec4(distanceFog ? fogNear : MAX_WORLD_DIST * 2.f,
+                              distanceFog ? fogFar : MAX_WORLD_DIST * 4.f,
+                              distanceFog ? sinf(Radians(view->fogHaze)) : 0.f,
+                              edgeFog ? view->fogEdge : 0.f);
+
+    out->fogBounds = edgeFog
+      ? MakeVec4(renderModels.world->bounds.mins.x, renderModels.world->bounds.mins.y,
+                 renderModels.world->bounds.maxs.x, renderModels.world->bounds.maxs.y)
+      : Vec4_Zero();
+    out->fogHorizon = horizonFog ? horizon : Vec2_Zero();
+
+    // the sky as the view tints it, untinted unless it is told; and its sun, if it has one
+    const Vec3 skyTint = Vec3_Equal(view->skyTint, Vec3_Zero()) ? Vec3_One() : view->skyTint;
+    out->skyTint = Vec3_ToVec4(skyTint, Clampf01(view->skyFog));
+
+    const Vec3 sun = Vec3_Equal(view->sunDirection, Vec3_Zero()) ? Vec3_Up() : Vec3_Normalize(view->sunDirection);
+    out->sunDirection = Vec3_ToVec4(sun, cosf(Radians(R_SUN_RADIUS)));
+    out->sunColor = Vec3_ToVec4(Vec3_Maxf(view->sunColor, Vec3_Zero()), 0.f);
+    out->sunGlow = Vec3_ToVec4(Vec3_Maxf(view->sunGlow, Vec3_Zero()), 0.f);
+
+    const Vec3 moon = Vec3_Equal(view->moonDirection, Vec3_Zero()) ? Vec3_Up() : Vec3_Normalize(view->moonDirection);
+    out->moonDirection = Vec3_ToVec4(moon, cosf(Radians(R_MOON_RADIUS)));
+    out->moonColor = Vec3_ToVec4(Vec3_Maxf(view->moonColor, Vec3_Zero()), 0.f);
     out->modulate = r_modulate->value;
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;
@@ -342,9 +450,11 @@ void R_InitView(RenderView *view) {
   view->clipPlane = Vec4_Zero();
   view->numEntities = 0;
   view->numLights = 0;
+  view->numDirectionalLights = 0;
   view->numSprites = 0;
   view->numSpriteInstances = 0;
   view->numDecals = 0;
+  view->nearDistance = 0.f;
 
   memset(&view->diagnostics, 0, sizeof(view->diagnostics));
 }
@@ -381,6 +491,9 @@ void R_DrawViewDepth(RenderView *view) {
   R_UpdateUniforms(view);
 
   CommandBuffer *commands = $(renderContext.device, acquireCommandBuffer);
+
+  // a sky family's layers, blended for the time of day, before anything samples the sky
+  R_BlendSky(view, commands);
 
   R_PushDebugGroup(commands, "Depth pass");
   R_DrawDepthPass(view, commands);
@@ -551,10 +664,15 @@ static void R_InitLocal(void) {
   r_bloomIterations = Cvar_Add("r_bloomIterations", "8", CVAR_ARCHIVE, "Controls the number of bloom blur iterations. Higher values produce softer, wider bloom.");
   r_bloomThreshold = Cvar_Add("r_bloomThreshold", "1.0", CVAR_ARCHIVE, "Controls the luminance threshold above which bloom is applied.");
   r_caustics = Cvar_Add("r_caustics", "1", CVAR_ARCHIVE, "Controls the intensity of liquid caustic effects.");
+  r_fog = Cvar_Add("r_fog", "1", CVAR_ARCHIVE, "Scales the density of the map's fog, from 0 for none to 1 for as the map sets it.");
+  r_fogNear = Cvar_Add("r_fogNear", "-1", 0, "Overrides the distance at which the map's fog begins, unless negative.");
+  r_fogFar = Cvar_Add("r_fogFar", "-1", 0, "Overrides the distance at which the map's fog hides everything, unless negative.");
+  r_horizonDistance = Cvar_Add("r_horizonDistance", "-1", CVAR_ARCHIVE, "Overrides the distance at which a map's horizon, its fog_horizon, hides the land in the sky, unless negative, and moves the distance at which the land begins to fade with it, in proportion. 0 removes the horizon. A map without one has none.");
   r_framebufferScale = Cvar_Add("r_framebufferScale", "1", CVAR_ARCHIVE, "Controls the render scale of 3D elements.");
   r_fullscreen = Cvar_Add("r_fullscreen", "1", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls fullscreen mode. 1 = borderless, 2 = exclusive.");
   r_gpuDriver = Cvar_Add("r_gpuDriver", "", CVAR_NO_SET, "Forces the SDL_gpu backend driver: \"vulkan\", \"direct3d12\" or \"metal\". Empty lets SDL choose. Set via +set at the command line.");
   r_hardness = Cvar_Add("r_hardness", "1", CVAR_ARCHIVE, "Controls the hardness of bump-mapping effects.");
+  r_entityDistance = Cvar_Add("r_entityDistance", "0", CVAR_ARCHIVE, "The distance beyond which a map's models (misc_model, misc_vegetation) are not drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
   r_lightingDistance = Cvar_Add("r_lightingDistance", "2048", CVAR_ARCHIVE, "Distance threshold for vertex lighting.");
   r_modulate = Cvar_Add("r_modulate", "1", CVAR_ARCHIVE, "Controls the brightness of static lighting.");
   r_modulateMesh = Cvar_Add("r_modulateMesh", "1", CVAR_ARCHIVE, "Controls the brightness of players and items, to increase their visibility.");
@@ -568,6 +686,9 @@ static void R_InitLocal(void) {
   r_shadows = Cvar_Add("r_shadows", "1", CVAR_ARCHIVE, "Controls shadowmap rendering.");
   r_shadowQuality = Cvar_Add("r_shadowQuality", "3", CVAR_ARCHIVE, "Shadow PCF quality: 1 = 2, 2 = 4, 3 = 8 taps maximum.");
   r_shadowTileSize = Cvar_Add("r_shadowTileSize", "256", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls shadow atlas tile resolution (128-512).");
+  r_shadowDirectionalCascades = Cvar_Add("r_shadowDirectionalCascades", "4", CVAR_ARCHIVE, "The count of a directional light's shadow cascades, such as the sun's (2-8): squares about the view, each a quarter the size of the next, and the last the whole world. More reach nearer the view, and sharpen its shadows there.");
+  r_shadowDirectionalDistance = Cvar_Add("r_shadowDirectionalDistance", "1024", CVAR_ARCHIVE, "The distance from the view, across the light, to which a directional light's shadow cascades about the view reach. Beyond it, one shadow map covers the whole world.");
+  r_shadowDirectionalSize = Cvar_Add("r_shadowDirectionalSize", "4096", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the resolution of each of a directional light's shadow cascades, such as the sun's (1024-8192).");
   r_specularity = Cvar_Add("r_specularity", "1", CVAR_ARCHIVE, "Controls the specularity of bump-mapping effects.");
   r_swapInterval = Cvar_Add("r_swapInterval", "1", CVAR_ARCHIVE, "Controls vertical refresh synchronization. 0 disables, 1 enables, -1 enables mailbox (low latency, no tearing).");
   r_windowHeight = Cvar_Add("r_windowHeight", "1080", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the window height for windowed mode.");
@@ -688,6 +809,8 @@ void R_Shutdown(void) {
   R_ShutdownSprites();
 
   R_ShutdownDecals();
+
+  R_ShutdownInstances();
 
   R_ShutdownBspPipeline();
 

@@ -107,7 +107,7 @@ static bool Add(const char *name) {
 static bool AddFirstWithExtensions(const char *name, const char **extensions) {
 	char base[MAX_QPATH];
 
-	StripExtension(name, base);
+	StripExtension(name, base, sizeof(base));
 
 	const char **ext = extensions;
 	while (*ext) {
@@ -220,7 +220,8 @@ static void AddModel(const char *model) {
 }
 
 /**
- * @brief Adds all entity-referenced assets (sounds, models, sky).
+ * @brief Adds all entity-referenced assets: sounds, models, the sky, and the masks over which a
+ * `misc_vegetation` or a `misc_grass` places its models, without which it places them anywhere.
  */
 static void AddEntities(void) {
 
@@ -235,6 +236,8 @@ static void AddEntities(void) {
 				AddSound(e->string);
 			} else if (!Str_Compare(e->key, "model")) {
 				AddModel(e->string);
+			} else if (!Str_Compare(e->key, "mask")) {
+				AddImage(e->string);
 			} else if (!Str_Compare(e->key, "sky")) {
 				AddSky(e->string);
 			}

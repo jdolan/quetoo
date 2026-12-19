@@ -36,7 +36,13 @@ RenderModel *R_LoadModel(const char *name) {
   if (*name == '*') {
     Str_Format(key, sizeof(key), "%s#%s", renderModels.world->media.name, name + 1);
   } else {
-    StripExtension(name, key);
+    // a name too long to be a path, from a map or a server, names no model; cut short to fit, it
+    // could name another
+    if (Str_Length(name) >= MAX_QPATH) {
+      Com_Warn("Failed to load %s: the name is too long\n", name);
+      return NULL;
+    }
+    StripExtension(name, key, sizeof(key));
   }
 
   RenderModel *mod = (RenderModel *) R_FindMedia(key, R_MEDIA_MODEL);
@@ -96,9 +102,14 @@ RenderModel *R_LoadModel(const char *name) {
       return NULL;
     }
 
-    format->Load(mod, buf);
+    const bool loaded = format->Load(mod, buf);
 
     Fs_Free(buf);
+
+    if (!loaded) {
+      Mem_Free(mod);
+      return NULL;
+    }
 
     mod->radius = Box3_Radius(mod->bounds);
 

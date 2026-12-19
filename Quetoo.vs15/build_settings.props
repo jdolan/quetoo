@@ -24,6 +24,24 @@
     <CharacterSet>MultiByte</CharacterSet>
   </PropertyGroup>
 
+  <!-- The product, as configure.ac's product table names it (#1226): quetoo, or aces, which
+       aces.sln builds, or any solution given /p:QuetooProduct=aces. Aces defines PRODUCT_ACES, for
+       which src/config.h spells its identity; names its executables aces and aces-dedicated; and
+       builds to a directory of its own, so that neither product's objects and binaries overwrite
+       the other's. The post-build steps that copy a build to QUETOO_HOME are Quetoo's, and Aces
+       skips them. -->
+  <PropertyGroup>
+    <QuetooProduct Condition="'$(QuetooProduct)'=='' and '$(SolutionName)'=='aces'">aces</QuetooProduct>
+    <QuetooProduct Condition="'$(QuetooProduct)'==''">quetoo</QuetooProduct>
+    <QuetooBuildName>$(Platform)$(Configuration)</QuetooBuildName>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(QuetooProduct)'=='aces'">
+    <QuetooProductDefinitions>PRODUCT_ACES</QuetooProductDefinitions>
+    <QuetooBuildName>$(Platform)$(Configuration)Aces</QuetooBuildName>
+    <PostBuildEventUseInBuild>false</PostBuildEventUseInBuild>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
     <UseDebugLibraries>false</UseDebugLibraries>
     <WholeProgramOptimization>true</WholeProgramOptimization>
@@ -39,8 +57,8 @@
 
   <PropertyGroup Label="Configuration">
     <PlatformToolset>ClangCL</PlatformToolset>
-    <QuetooOutDir>bin\$(Platform)$(Configuration)\</QuetooOutDir>
-    <QuetooIntDir>tmp\$(MSBuildProjectName)\$(Platform)$(Configuration)\</QuetooIntDir>
+    <QuetooOutDir>bin\$(QuetooBuildName)\</QuetooOutDir>
+    <QuetooIntDir>tmp\$(MSBuildProjectName)\$(QuetooBuildName)\</QuetooIntDir>
 
     <UseMultiToolTask>true</UseMultiToolTask>
     <WholeProgramOptimization>false</WholeProgramOptimization>
@@ -73,7 +91,7 @@
     <QuetooWinPath>$(SolutionDir)</QuetooWinPath>
     <QuetooLibsPath>$(SolutionDir)libs\</QuetooLibsPath>
     <QuetooIncludePath>$(QuetooPath);$(QuetooPath)src\;$(QuetooWinPath)src\</QuetooIncludePath>
-    <QuetooLibraryPath>$(QuetooLibsPath)bin\$(Platform)$(Configuration)\</QuetooLibraryPath>
+    <QuetooLibraryPath>$(QuetooLibsPath)bin\$(QuetooBuildName)\</QuetooLibraryPath>
 
     <QuetooCursesPath>$(QuetooLibsPath)curses\</QuetooCursesPath>
     <QuetooCursesIncludePath>$(QuetooCursesPath)</QuetooCursesIncludePath>
@@ -142,7 +160,7 @@
     <ClCompile>
       <WarningLevel>EnableAllWarnings</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>$(ExtraPreprocessorDefinitions);$(QuetooPhysFSDefs);HAVE_DLFCN_H=1;WIN32_LEAN_AND_MEAN;SDL_MAIN_HANDLED;NOCRYPT;CURL_STATICLIB;HAVE_STRUCT_TIMESPEC=1;_CRT_SECURE_NO_WARNINGS;__clang__;_CRT_DECLARE_NONSTDC_NAMES=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>$(ExtraPreprocessorDefinitions);$(QuetooProductDefinitions);$(QuetooPhysFSDefs);HAVE_DLFCN_H=1;WIN32_LEAN_AND_MEAN;SDL_MAIN_HANDLED;NOCRYPT;CURL_STATICLIB;HAVE_STRUCT_TIMESPEC=1;_CRT_SECURE_NO_WARNINGS;__clang__;_CRT_DECLARE_NONSTDC_NAMES=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <CLanguageStandard>gnu17</CLanguageStandard>
       <!-- Without BUILDING_OBJECTIVELYGPU defined, this takes the dllimport branch,
            so quetoo correctly imports ObjectivelyGPU.dll's exported data (e.g. the

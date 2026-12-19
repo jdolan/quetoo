@@ -32,4 +32,5 @@ void Cg_CreateFramebuffer(void);
 void Cg_DestroyFramebuffer(void);
 void Cg_LoadMedia(void);
 void Cg_FreeMedia(void);
+const char *Cg_ExportMaterialVariant(void);
 #endif

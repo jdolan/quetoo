@@ -1,39 +1,53 @@
-# Makefile for Quetoo.app bundle assembly, code signing, and notarization.
+# Makefile for the app bundle's assembly, code signing, and notarization: Quetoo.app, or Aces.app.
 # Requires dylibbundler: https://github.com/auriamg/macdylibbundler
 #
 # Typical local workflow:
-#   make                    # build, install, bundle libs, move assets
+#   make                    # configure, build, install, bundle libs, move assets
 #   make sign               # sign with Developer ID (cert must be in Keychain)
 #   make dmg                # create distributable DMG
 #   make notarize           # notarize and staple DMG (needs APPLE_* env vars)
+#
+# The bundle is the product's that ../configure was run for, which configure writes to
+# ../product.mk: Quetoo.app, or Aces.app for --with-product=aces. `make PRODUCT=aces` configures
+# for Aces. The bundle starts from the template here that bears its name, which holds the product's
+# icon, and takes the Info.plist that configure writes from Info.plist.in.
 
 CODESIGN_IDENTITY ?= "Developer ID Application: Jay Dolan (C5PXKE9CU5)"
+
+-include ../product.mk
+
+PRODUCT  ?= quetoo
 
 ARCH      = arm64
 BUILD     = $(ARCH)-apple-darwin
 TARGET    = target
-INSTALL   = $(TARGET)/Quetoo.app
+BUNDLE    = $(PRODUCT_SHORT_NAME).app
+INSTALL   = $(TARGET)/$(BUNDLE)
 BINDIR    = $(INSTALL)/Contents/MacOS
 LIBDIR    = $(BINDIR)/lib
 MODULEDIR = $(LIBDIR)/quetoo
 DATADIR   = $(INSTALL)/Contents/Resources
 RPATH     = @executable_path/lib/
 
-SNAPSHOT        = $(TARGET)/Quetoo-$(BUILD).dmg
-VOLUME_NAME     = "Quetoo"
+SNAPSHOT        = $(TARGET)/$(PRODUCT_SHORT_NAME)-$(BUILD).dmg
+VOLUME_NAME     = "$(PRODUCT_SHORT_NAME)"
 DMG_ROOT        = $(TARGET)/dmg-root
 
-all: configure compile pre-install install install-lib move-resources
+# configure writes ../product.mk, which names the bundle, so a second make, which reads it, does the rest
+all: configure
+	$(MAKE) compile pre-install install install-lib move-resources
 
 configure:
-	cd .. ; autoreconf -i; ./configure CFLAGS='-g -O2' --prefix=/
+	cd .. ; autoreconf -i; ./configure CFLAGS='-g -O2' --prefix=/ --with-product=$(PRODUCT)
 
 compile:
 	make -C .. -j$(shell sysctl -n hw.logicalcpu) all
 
 pre-install:
-	install -d $(INSTALL)
-	cp -r Quetoo.app/* $(INSTALL)
+	@test -n "$(PRODUCT_SHORT_NAME)" || { echo "Configure the tree first: make configure"; exit 1; }
+	install -d $(INSTALL)/Contents/MacOS/lib $(INSTALL)/Contents/Resources
+	cp -r $(BUNDLE)/* $(INSTALL)
+	cp Info.plist $(INSTALL)/Contents/Info.plist
 	find $(INSTALL) -name .turd -delete
 
 install:
@@ -50,8 +64,8 @@ install:
 install-lib:
 	dylibbundler -b \
 		-x $(BINDIR)/quemap \
-		-x $(BINDIR)/quetoo \
-		-x $(BINDIR)/quetoo-dedicated \
+		-x $(BINDIR)/$(PRODUCT) \
+		-x $(BINDIR)/$(PRODUCT)-dedicated \
 		-x $(BINDIR)/quetoo-master \
 		$$(find $(MODULEDIR) -name '*.so' | sed 's/^/-x /') \
 		-d $(LIBDIR) -of -p $(RPATH)
@@ -92,7 +106,7 @@ sign:
 	find "$(INSTALL)" -type f \( -name "*.dylib" -o -name "*.so" \) \
 		-exec codesign --force --timestamp --options runtime \
 			--sign $(CODESIGN_IDENTITY) {} \;
-	for exe in quemap quetoo quetoo-dedicated quetoo-master; do \
+	for exe in quemap $(PRODUCT) $(PRODUCT)-dedicated quetoo-master; do \
 		bin="$(BINDIR)/$$exe"; \
 		if [ -f "$$bin" ]; then \
 			codesign --force --timestamp --options runtime \

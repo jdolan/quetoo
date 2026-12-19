@@ -1,0 +1,102 @@
+/*
+ * The chart fills the main menu between its menus, but for a column at its right, in which the menu
+ * stands, so that the menu hides none of the chart: the chart's padding is the column's width. The
+ * pilot chooses where to spawn on the chart, and the menu then offers their aircraft. The secondary
+ * menu's Fly flies it.
+ */
+
+#respawnScreen {
+  autoresizing-mask: fill;
+  background-color: #08151a;
+}
+
+#respawnScreen > ChartView {
+  padding-right: 680;
+}
+
+#sidebar {
+  alignment: middle-right;
+  autoresizing-mask: height;
+  width: 680;
+  padding: 28 28 28 28;
+}
+
+#respawn {
+  alignment: top-center;
+  spacing: 12;
+}
+
+/* The level's title, its scenario's or else its map's, heads the menu, quieter than the place */
+
+#level > Text {
+  font-size: 18;
+  color: #8fc7dc;
+}
+
+#place > Text {
+  font-style: bold;
+  font-size: 24;
+}
+
+/* Until the pilot chooses where to spawn, the menu asks them to, and offers no aircraft */
+
+#respawn #place,
+#respawn .body {
+  visibility: hidden;
+}
+
+#respawnScreen.picked #respawn #place,
+#respawnScreen.picked #respawn .body {
+  visibility: visible;
+}
+
+/* The preview stands over the form, the two as wide as one another */
+
+#respawn .body {
+  axis: vertical;
+  spacing: 16;
+}
+
+#respawn .form {
+  spacing: 12;
+}
+
+/* The labels share one width, and the selects another, so that the fields share a left and a right
+   edge; a Select sizes itself to its widest option, so its width is pinned with min and max */
+
+#respawn .form > Input {
+  autoresizing-mask: contain;
+  spacing: 12;
+}
+
+#respawn .form > Input > Label {
+  min-width: 96;
+  min-height: 48;
+}
+
+#respawn .form > Input > Select {
+  min-width: 492;
+  max-width: 492;
+  min-height: 48;
+}
+
+/* An aircraft that carries no bombs shows their row, disabled and dimmed */
+
+#respawn .form > Input.disabled Text {
+  color: #ffffff59;
+}
+
+/* The preview is as wide as the form, and of the screen's proportion */
+
+#respawn AircraftModelView {
+  autoresizing-mask: none;
+  width: 600;
+  height: 338;
+  background-color: #08151a99;
+  border-color: #8fc7dc40;
+  border-width: 1;
+}
+
+#respawn AircraftModelView > .modelView {
+  autoresizing-mask: fill;
+}

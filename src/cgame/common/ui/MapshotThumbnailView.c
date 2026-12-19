@@ -32,6 +32,7 @@
 typedef struct {
   ImageQueue *queue;
   char map[MAX_QPATH];
+  char scenario[MAX_QPATH];
   int32_t width, height;
 } MapshotThumbnailJob;
 
@@ -49,7 +50,7 @@ static ident loadMapshots(Thread *thread) {
     return NULL;
   }
 
-  List *mapshots = cgi.Mapshots(job->map);
+  List *mapshots = cgi.Mapshots(job->map, job->scenario);
 
   const ListNode *node = mapshots->head;
   for (uint32_t i = RandomRangeu(0, (uint32_t) mapshots->count); node && i; i--) {
@@ -140,6 +141,7 @@ static void render(View *self, Renderer *renderer) {
 
       job->queue = retain(this->queue);
       Str_Copy(job->map, this->map, sizeof(job->map));
+      Str_Copy(job->scenario, this->scenario, sizeof(job->scenario));
       job->width = width;
       job->height = height;
 
@@ -196,12 +198,12 @@ static MapshotThumbnailView *initWithFrame(MapshotThumbnailView *self, const SDL
 }
 
 /**
- * @fn void MapshotThumbnailView::setMap(MapshotThumbnailView *self, const char *map)
+ * @fn void MapshotThumbnailView::setMap(MapshotThumbnailView *self, const char *map, const char *scenario)
  * @memberof MapshotThumbnailView
  */
-static void setMap(MapshotThumbnailView *self, const char *map) {
+static void setMap(MapshotThumbnailView *self, const char *map, const char *scenario) {
 
-  if (!Str_Compare(self->map, map ?: "")) {
+  if (!Str_Compare(self->map, map ?: "") && !Str_Compare(self->scenario, scenario ?: "")) {
     return;
   }
 
@@ -213,6 +215,7 @@ static void setMap(MapshotThumbnailView *self, const char *map) {
   resetSlideShow(self);
 
   Str_Copy(self->map, map ?: "", sizeof(self->map));
+  Str_Copy(self->scenario, scenario ?: "", sizeof(self->scenario));
 }
 
 #pragma mark - Class lifecycle

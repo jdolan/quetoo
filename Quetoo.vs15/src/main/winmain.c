@@ -89,7 +89,7 @@ static HRESULT GenerateCrashDump(MINIDUMP_TYPE flags, EXCEPTION_POINTERS *seh) {
   // close the file
   CloseHandle(hFile);
 
-  MessageBox(NULL, "Quetoo has encountered an unrecoverable error. Please go to https://github.com/jdolan/quetoo/issues and file a bug report. Attach the .dmp file from the bin folder AND the quetoo.log file from %APPDATA%\\WickedOldGames\\Quetoo\\default\\ — both are essential for debugging. Thank you!", "Crash!", MB_OK | MB_ICONERROR);
+  MessageBox(NULL, PRODUCT_SHORT_NAME " has encountered an unrecoverable error. Please go to https://github.com/jdolan/quetoo/issues and file a bug report. Attach the .dmp file from the bin folder AND the " PRODUCT ".log file from %APPDATA%\\WickedOldGames\\" PRODUCT_SHORT_NAME "\\" PRODUCT_GAME "\\ — both are essential for debugging. Thank you!", "Crash!", MB_OK | MB_ICONERROR);
   exit(error);
 }
 #endif

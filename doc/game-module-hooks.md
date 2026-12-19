@@ -273,6 +273,7 @@ have produced a module that did not compile.
 | `ResolveInventoryItem` | `g_item.c` | ctf, techs |
 | `TossInventory` | `g_item.c` | ctf, techs, hook, race |
 | `ModifyDamage` | `g_combat.c` | techs, race |
+| `LocateDamage` | `g_combat.c` | aces |
 | `CheckCvars` | `g_rules.c` | ctf, techs, hook |
 | `CheckWinner` | `g_rules.c` | ctf |
 | `FormatGameName` | `g_rules.c` | ctf |
@@ -284,9 +285,16 @@ have produced a module that did not compile.
 | `PrepareMove` | `g_client.c` | hook |
 | `ClipEntity` | `g_client.c` | race |
 | `InitInventory` | `g_client.c` | — |
-| `PrepareSpawn` | `g_client.c` | race |
+| `PrepareSpawn` | `g_client.c` | race, aces |
+| `ClientSpawnEffect` | `g_client.c` | aces |
 | `ClientWillBegin` | `g_client.c` | — |
 | `ClientDidBegin` | `g_client.c` | — |
+| `AutoJoin` | `g_client.c` | aces |
+| `ClientRequestTeam` | `g_client.c` | aces |
+| `ClientSkin` | `g_client.c` | aces |
+| `ClientLeaveBody` | `g_client.c` | aces |
+| `ClientKiller` | `g_client.c` | aces |
+| `ClientScoreKill` | `g_client.c` | aces |
 | `ClientWillChangeUserInfo` | `g_client.c` | — |
 | `ClientDidChangeUserInfo` | `g_client.c` | — |
 | `ClientWillDisconnect` | `g_client.c` | race |
@@ -298,7 +306,7 @@ have produced a module that did not compile.
 | `ClientDidChat` | `g_cmd.c` | — |
 | `WriteStats` | `g_client_stats.c` | race |
 | `WriteScore` | `g_client_stats.c` | race |
-| `LevelWillSpawn` | `g_entity.c` | race |
+| `LevelWillSpawn` | `g_entity.c` | race, aces |
 | `InitEntity` | `g_entity.c` | race |
 | `AllowNextMap` | `g_rules.c` | — |
 | `PrepareVote` | `g_vote.c` | — |
@@ -306,6 +314,8 @@ have produced a module that did not compile.
 | `AllowHook` | `g_hook.c` | race |
 | `FrameWillBegin` | `g_main.c` | — |
 | `FrameDidEnd` | `g_client_view.c` | vote, race |
+| `ClientWorldAngles` | `g_client_view.c` | aces |
+| `Ai_PrepareCommand` | `g_ai_main.c` | aces |
 
 The tail of each chain lives beside the code that calls it, never in a catch-all:
 `g_module.c` was deleted once its last default moved out, because a file that
@@ -360,19 +370,29 @@ and make the block additive instead.
 
 | hook | tail lives in | installed by |
 | --- | --- | --- |
-| `BindKeys` | `cg_input.c` | — |
+| `BindKeys` | `cg_input.c` | aces |
+| `AnalogAxis` | `cg_input.c` | aces |
 | `ClipEntity` | `cg_predict.c` | race |
 | `UsePrediction` | `cg_predict.c` | — |
 | `Move` | `cg_input.c` | — |
+| `EncodeButtons` | `cg_input.c` | aces |
+| `Look` | `cg_input.c` | aces |
 | `MoveCommandWillRun` | `cg_predict.c` | — |
 | `MoveCommandDidRun` | `cg_predict.c` | — |
 | `PredictionDidComplete` | `cg_predict.c` | — |
 | `ParseServerCommand` | `cg_main.c` | race |
 | `ParseConfigString` | `cg_main.c` | vote, race |
-| `StateDidClear` | `cg_main.c` | — |
+| `StateDidClear` | `cg_main.c` | aces |
 | `MediaDidLoad` | `cg_media.c` | race |
+| `MainMenuDidLoad` | `cg_ui.c` | aces |
+| `ControlsViewController` | `cg_ui.c` | aces |
+| `TeamsViewController` | `cg_ui.c` | aces |
+| `SceneWillPopulate` | `cg_main.c` | — |
 | `SceneDidPopulate` | `cg_main.c` | — |
 | `ScreenDidUpdate` | `cg_main.c` | — |
+| `UpdateThirdPerson` | `cg_view.c` | aces |
+| `UpdateBob` | `cg_view.c` | aces |
+| `UpdateHeadPose` | `cg_view.c` | aces |
 | `AddEntity` | `cg_entity.c` | race |
 | `ClientInfo` | `cg_client.c` | race |
 | `EntityEffects` | `cg_entity_effect.c` | race |

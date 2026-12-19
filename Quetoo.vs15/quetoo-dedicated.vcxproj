@@ -24,10 +24,12 @@
     <ClCompile Include="src\main\winmain.c" />
   </ItemGroup>
   <ItemGroup>
+    <Image Include="..\src\main\aces.ico" />
     <Image Include="..\src\main\quetoo-dedicated.ico" />
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="..\src\main\quetoo-dedicated-icon.rc" />
+    <ResourceCompile Include="..\src\main\aces-icon.rc" Condition="'$(QuetooProduct)'=='aces'" />
+    <ResourceCompile Include="..\src\main\quetoo-dedicated-icon.rc" Condition="'$(QuetooProduct)'!='aces'" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Objectively\Objectively.vs15\Objectively.vcxproj">
@@ -59,6 +61,7 @@
   <PropertyGroup>
     <OutDir>$(QuetooOutDir)</OutDir>
     <IntDir>$(QuetooIntDir)</IntDir>
+    <TargetName Condition="'$(QuetooProduct)'=='aces'">aces-dedicated</TargetName>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Label="Configuration">

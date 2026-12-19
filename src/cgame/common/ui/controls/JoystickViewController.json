@@ -1,0 +1,63 @@
+{
+  "identifier": "Joysticks",
+  "classNames": [
+    "joysticks"
+  ],
+  "subviews": [
+    {
+      "class": "StackView",
+      "classNames": [
+        "container"
+      ],
+      "subviews": [
+        {
+          "class": "Box",
+          "label": {
+            "text": {
+              "text": "Axes"
+            }
+          },
+          "contentView": {
+            "subviews": [
+              {
+                "class": "StackView",
+                "classNames": [
+                  "calibration"
+                ],
+                "subviews": [
+                  {
+                    "identifier": "calibrate",
+                    "class": "Button",
+                    "title": {
+                      "text": "Calibrate"
+                    }
+                  },
+                  {
+                    "identifier": "calibrationHint",
+                    "class": "Label",
+                    "text": {
+                      "text": "Calibrate if an axis does not reach the ends of its travel."
+                    }
+                  }
+                ]
+              },
+              {
+                "identifier": "axes",
+                "class": "StackView",
+                "classNames": [
+                  "axes"
+                ]
+              },
+              {
+                "class": "Label",
+                "text": {
+                  "text": "Bind buttons in the other tabs, as you bind keys: Joy 1 Button 1, Pad a."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

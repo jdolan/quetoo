@@ -37,6 +37,7 @@ extern Cvar *password;
 extern Cvar *qport;
 
 void Cl_Connect(const NetAddr *addr);
+void Cl_CloseMusic(void);
 void Cl_Disconnect(void);
 void Cl_Drop(const char *text);
 
@@ -58,6 +59,7 @@ extern SoundStage clientStage;
 extern Client cl;
 extern ClientStatic cls;
 
+void Cl_SetProduct(const char *product);
 void Cl_SendDisconnect(void);
 void Cl_Reconnect_f(void);
 void Cl_ClearState(void);

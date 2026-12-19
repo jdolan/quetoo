@@ -23,6 +23,8 @@
 
 #include "MovementCombatViewController.h"
 
+#include "HeadTrackingViewController.h"
+
 #define _Class _MovementCombatViewController
 
 #pragma mark - Delegates
@@ -76,6 +78,16 @@ static void loadView(ViewController *self) {
   assert(self->view->stylesheet);
   
   $(self->view, enumerateSelection, "BindTextView", setDelegate, self);
+
+  // head tracking is a pilot's and a marine's alike, and the Combat column is the shortest
+  HeadTrackingViewController *headTracking = (HeadTrackingViewController *) $((ViewController *) alloc(HeadTrackingViewController), init);
+  assert(headTracking);
+
+  View *combatColumn = $(self->view, descendantWithIdentifier, "combatColumn");
+  assert(combatColumn);
+
+  $(headTracking, addToColumn, combatColumn);
+  release(headTracking);
 
 #if defined(G_HOOK)
   $(hookStyle, addOption, GameHookStyle_Name(HOOK_PULL), NULL);

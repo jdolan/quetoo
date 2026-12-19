@@ -30,6 +30,80 @@ typedef struct {
 } RenderShadowLocals;
 
 /**
+ * @brief The locals of an entity of instances, which `shadow_vs` reads as its `fade`: no distance
+ * or band, as the point lights' shadows do not dissolve, but the model's radius, with which it
+ * culls the instances that cannot reach the light.
+ */
+typedef struct {
+  Mat4 model;
+  Mat4 lightView;
+  Vec4 lightOrigin;
+  float lerp;
+  float padding[3];
+  Vec4 fade;
+} RenderShadowInstancedLocals;
+
+static_assert(offsetof(RenderShadowInstancedLocals, fade) == 160 && sizeof(RenderShadowInstancedLocals) == 176,
+              "RenderShadowInstancedLocals must match localsBlock in shadow_vs.glsl");
+
+/**
+ * @brief A directional light's shadow cascades.
+ */
+typedef struct {
+  /**
+   * @brief The transform from world space to the light's space, which looks down -z.
+   */
+  Mat4 view;
+
+  /**
+   * @brief The count of cascades.
+   */
+  int32_t cascades;
+
+  /**
+   * @brief Each cascade's extents in the light's space.
+   */
+  Box3 bounds[MAX_DIRECTIONAL_SHADOW_CASCADES];
+
+  /**
+   * @brief Each cascade's transform from world space to its shadow map.
+   */
+  Mat4 shadows[MAX_DIRECTIONAL_SHADOW_CASCADES];
+
+  /**
+   * @brief The world size of a texel of each cascade.
+   */
+  float texels[MAX_DIRECTIONAL_SHADOW_CASCADES];
+} RenderDirectionalCascades;
+
+/**
+ * @brief Per-draw directional shadow uniform locals, pushed to vertex uniform slot 1, and the share
+ * of a dissolving map model's shadow discarded with it.
+ */
+typedef struct {
+  Mat4 model;
+  Mat4 shadow;
+  float lerp;
+  float dissolve;
+} RenderDirectionalShadowLocals;
+
+/**
+ * @brief The locals of an entity of instances, whose `fade` is the distance beyond which they are
+ * not drawn, the width of the band in which they dissolve, and the model's radius.
+ */
+typedef struct {
+  Mat4 model;
+  Mat4 shadow;
+  float lerp;
+  float dissolve;
+  float padding[2];
+  Vec4 fade;
+} RenderDirectionalShadowInstancedLocals;
+
+static_assert(offsetof(RenderDirectionalShadowInstancedLocals, fade) == 144 && sizeof(RenderDirectionalShadowInstancedLocals) == 160,
+              "RenderDirectionalShadowInstancedLocals must match localsBlock in shadow_directional_vs.glsl");
+
+/**
  * @brief Shadow draw pipelines, samplers, and per-face transient state.
  */
 static struct {
@@ -63,9 +137,46 @@ static struct {
   GraphicsPipeline *meshAlphaTestPipeline;
 
   /**
+   * @brief The mesh shadow pipelines for entities of instances, which read a third vertex buffer of
+   * them at the instance rate.
+   */
+  GraphicsPipeline *meshOpaqueInstancedPipeline;
+  GraphicsPipeline *meshAlphaTestInstancedPipeline;
+
+  /**
    * @brief The shadow-atlas clear pipeline.
    */
   GraphicsPipeline *clearPipeline;
+
+  /**
+   * @brief The BSP and mesh pipelines for directional light shadow maps, opaque and alpha-tested.
+   */
+  GraphicsPipeline *directionalBspPipeline;
+  GraphicsPipeline *directionalBspAlphaTestPipeline;
+  GraphicsPipeline *directionalMeshPipeline;
+  GraphicsPipeline *directionalMeshAlphaTestPipeline;
+
+  /**
+   * @brief The directional mesh pipelines for entities of instances.
+   */
+  GraphicsPipeline *directionalMeshInstancedPipeline;
+  GraphicsPipeline *directionalMeshAlphaTestInstancedPipeline;
+
+  /**
+   * @brief The single texel bound as the directional shadow maps until they are allocated.
+   */
+  Texture *directionalFallback;
+
+  /**
+   * @brief The layers of the directional shadow maps, a cascade's to each.
+   */
+  Uint32 directionalLayers;
+
+  /**
+   * @brief The directional lights' cascades, fit to the last view to draw their shadow maps,
+   * whose subviews sample those same maps.
+   */
+  RenderDirectionalCascades directionalCascades[MAX_DIRECTIONAL_LIGHTS];
 
   /**
    * @brief The sampler used to bind alpha-tested materials' diffuse textures.
@@ -125,6 +236,14 @@ static uint64_t R_HashLightEntity(uint64_t hash, const RenderEntity *e) {
     hash = R_HashShadowBytes(hash, &e->oldFrame, sizeof(e->oldFrame));
     hash = R_HashShadowBytes(hash, &e->lerp, sizeof(e->lerp));
     hash = R_HashShadowBytes(hash, e->skins, e->model->mesh->numFaces * sizeof(e->skins[0]));
+  }
+
+  // a buffer's placements change in place, as grass refills, so the buffer alone does not say what
+  // was drawn from it
+  if (e->instances) {
+    hash = R_HashShadowBytes(hash, &e->instances, sizeof(e->instances));
+    hash = R_HashShadowBytes(hash, &e->instances->generation, sizeof(e->instances->generation));
+    hash = R_HashShadowBytes(hash, &e->instances->count, sizeof(e->instances->count));
   }
 
   return hash;
@@ -192,6 +311,12 @@ void R_UpdateLightEntities(const RenderView *view, RenderLight *l, int32_t index
         continue;
       }
 
+      // a light holds fewer casters than a view holds entities
+      if (l->numEntities == lengthof(l->entities)) {
+        Com_Debug(DEBUG_RENDERER, "Light @ %s has too many casters\n", vtos(l->origin));
+        break;
+      }
+
       l->entities[l->numEntities++] = e;
 
       hash = R_HashLightEntity(hash, e);
@@ -249,6 +374,7 @@ static GraphicsPipeline *R_DrawBspDrawElementsShadow(RenderPass *pass, const Ren
 
   const uint32_t firstIndex = (uint32_t) ((uintptr_t) draw->elements / sizeof(uint32_t));
   $(pass, drawIndexedPrimitives, draw->numElements, 1, firstIndex, 0, 0);
+  renderDiagnostics->shadowDraws++;
 
   return pipeline;
 }
@@ -369,18 +495,36 @@ static void R_DrawMeshEntityShadow(const RenderView *view, const RenderLight *l,
     return;
   }
 
+  const bool instanced = e->instances != NULL;
+
+  if (instanced && (!e->instances->buffer || !e->instances->count)) {
+    return;
+  }
+
   $(pass, bindIndexBuffer, &(SDL_GPUBufferBinding) {
     .buffer = mesh->elementsBuffer->buffer
   }, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
   const uint32_t stride = sizeof(RenderMeshVertex);
 
-  $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &(const RenderShadowLocals) {
-    .model = e->matrix,
-    .lightView =  module.lightView[module.face],
-    .lightOrigin = Vec3_ToVec4(l->origin, l->radius),
-    .lerp = e->lerp,
-  }, sizeof(RenderShadowLocals));
+  if (instanced) {
+    $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &(const RenderShadowInstancedLocals) {
+      .model = e->matrix,
+      .lightView =  module.lightView[module.face],
+      .lightOrigin = Vec3_ToVec4(l->origin, l->radius),
+      .lerp = e->lerp,
+      .fade = MakeVec4(0.f, 0.f, R_InstanceModelRadius(e), 0.f),
+    }, sizeof(RenderShadowInstancedLocals));
+
+    $(pass, bindVertexBuffers, 2, &(SDL_GPUBufferBinding) { .buffer = e->instances->buffer->buffer }, 1);
+  } else {
+    $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &(const RenderShadowLocals) {
+      .model = e->matrix,
+      .lightView =  module.lightView[module.face],
+      .lightOrigin = Vec3_ToVec4(l->origin, l->radius),
+      .lerp = e->lerp,
+    }, sizeof(RenderShadowLocals));
+  }
 
   const RenderMeshFace *face = mesh->faces;
   for (int32_t i = 0; i < mesh->numFaces; i++, face++) {
@@ -394,10 +538,10 @@ static void R_DrawMeshEntityShadow(const RenderView *view, const RenderLight *l,
       continue;
     }
 
-    GraphicsPipeline *pipeline = module.meshOpaquePipeline;
+    GraphicsPipeline *pipeline = instanced ? module.meshOpaqueInstancedPipeline : module.meshOpaquePipeline;
 
     if (material->def->surface & SURF_ALPHA_TEST) {
-      pipeline = module.meshAlphaTestPipeline;
+      pipeline = instanced ? module.meshAlphaTestInstancedPipeline : module.meshAlphaTestPipeline;
 
       $(pass, bindFragmentSamplers, 0, &(SDL_GPUTextureSamplerBinding) {
         .texture = material->texture->texture->texture,
@@ -419,7 +563,8 @@ static void R_DrawMeshEntityShadow(const RenderView *view, const RenderLight *l,
     }, 2);
 
     const uint32_t firstIndex = (uint32_t) ((uintptr_t) face->indices / sizeof(uint32_t));
-    $(pass, drawIndexedPrimitives, face->numElements, 1, firstIndex, 0, 0);
+    $(pass, drawIndexedPrimitives, face->numElements, instanced ? e->instances->count : 1, firstIndex, 0, 0);
+    renderDiagnostics->shadowDraws++;
   }
 }
 
@@ -455,9 +600,415 @@ static void R_DrawMeshEntitiesShadows(const RenderView *view, const RenderLight 
 }
 
 /**
+ * @return The count of a directional light's shadow cascades.
+ */
+static int32_t R_DirectionalShadowCascades(void) {
+  return Mini(Maxi(r_shadowDirectionalCascades->integer, 2), MAX_DIRECTIONAL_SHADOW_CASCADES);
+}
+
+/**
+ * @brief Fits the light's cascades to the view: each but the last a square across the light, about
+ * the view, a quarter the size of the next, the farthest reaching `r_shadowDirectionalDistance` from
+ * it; and the last the whole world.
+ * @details The squares depend on nothing but where the view is: not on the way that it looks, nor on
+ * its field of view, so that turning, banking and zooming move no cascade's edge across the world.
+ * As each is a quarter the size of the next, the texels of the cascade that draws a shadow are about
+ * the same size on screen wherever it falls. Each square is held to whole texels from the view's
+ * `shadowAnchor`, so that its texels move only as the anchor does, and the edges of the shadows on
+ * what holds still with the anchor hold still: the world's, for the world's origin, or the view's
+ * own subject's, for its own. Every cascade spans the world's depth along the light, to take in all
+ * that may cast a shadow into it.
+ */
+static void R_FitDirectionalCascades(const RenderView *view, const RenderLight *l, int32_t index) {
+
+  RenderDirectionalCascades *out = &module.directionalCascades[index];
+
+  const Vec3 dir = Vec3_Normalize(l->direction);
+  const Vec3 up = fabsf(dir.z) > .99f ? MakeVec3(1.f, 0.f, 0.f) : MakeVec3(0.f, 0.f, 1.f);
+
+  out->view = Mat4_LookAt(Vec3_Zero(), dir, up);
+
+  const Box3 world = Mat4_TransformBounds(out->view, renderModels.world->bounds);
+
+  const Mat4 clip = MakeMat4((const float[]) {
+    1.f, 0.f, 0.f, 0.f,
+    0.f, 1.f, 0.f, 0.f,
+    0.f, 0.f, .5f, 0.f,
+    0.f, 0.f, .5f, 1.f
+  });
+
+  const float size = renderShadowAtlas.directionalSize;
+  const float distance = Maxf(1.f, r_shadowDirectionalDistance->value);
+
+  const Vec3 eye = Mat4_Transform(out->view, view->origin);
+  const Vec3 anchor = Mat4_Transform(out->view, view->shadowAnchor);
+
+  out->cascades = R_DirectionalShadowCascades();
+
+  for (int32_t i = 0; i < out->cascades; i++) {
+
+    Box3 bounds = world;
+    float texel;
+
+    if (i < out->cascades - 1) {
+      const float half = distance / powf(4.f, (float) (out->cascades - 2 - i));
+      texel = 2.f * half / size;
+
+      const float x = anchor.x + roundf((eye.x - anchor.x) / texel) * texel;
+      const float y = anchor.y + roundf((eye.y - anchor.y) / texel) * texel;
+
+      bounds.mins.x = x - half;
+      bounds.mins.y = y - half;
+      bounds.maxs.x = x + half;
+      bounds.maxs.y = y + half;
+    } else {
+      const Vec3 extent = Box3_Size(world);
+      texel = Maxf(extent.x, extent.y) / size;
+    }
+
+    // the light looks down -z, so the nearest of the bounds is the greatest z
+    const Mat4 ortho = Mat4_FromOrtho(bounds.mins.x, bounds.maxs.x, bounds.mins.y, bounds.maxs.y, -bounds.maxs.z, -bounds.mins.z);
+
+    out->bounds[i] = bounds;
+    out->shadows[i] = Mat4_Concat(clip, Mat4_Concat(ortho, out->view));
+    out->texels[i] = texel;
+  }
+}
+
+/**
+ * @brief Writes the view's directional lights, and the transforms to their shadow maps, to the
+ * uniforms. The lights are added while the scene is populated, after the uniforms are first
+ * built, so this runs with the rest of the lights.
+ * @details A subview draws no shadow maps of its own: it samples those of the view that does, by
+ * that view's cascades, which were fit before it, in its frame or the last.
+ */
+void R_UpdateDirectionalLights(const RenderView *view) {
+
+  struct RenderUniformBlock *block = &renderUniforms.block;
+
+  block->numDirectionalLights = view->numDirectionalLights;
+
+  const RenderLight *l = view->directionalLights;
+  for (int32_t i = 0; i < view->numDirectionalLights; i++, l++) {
+
+    RenderDirectionalLightUniform *out = &block->directionalLights[i];
+
+    out->direction = Vec3_ToVec4(Vec3_Negate(Vec3_Normalize(l->direction)), 0.f);
+    out->color = Vec3_ToVec4(l->color, l->intensity);
+
+    memset(out->texels, 0, sizeof(out->texels));
+    out->cascades = out->layer = 0;
+
+    if ((l->flags & R_LIGHT_NO_SHADOW) || !renderModels.world) {
+      continue;
+    }
+
+    if (view->type != VIEW_SUBVIEW) {
+      R_FitDirectionalCascades(view, l, i);
+    }
+
+    const RenderDirectionalCascades *cascades = &module.directionalCascades[i];
+    for (int32_t c = 0; c < cascades->cascades; c++) {
+      out->texels[c / 4].xyzw[c % 4] = cascades->texels[c];
+    }
+
+    out->cascades = cascades->cascades;
+    out->layer = i * cascades->cascades;
+    memcpy(out->shadows, cascades->shadows, sizeof(out->shadows));
+  }
+}
+
+/**
+ * @brief Whether the entity casts a shadow from a directional light, by the rules of the others.
+ */
+static bool R_IsDirectionalShadowCaster(const RenderEntity *e) {
+
+  if (e->model == NULL) {
+    return false;
+  }
+
+  if (e->effects & (EF_NO_SHADOW | EF_BLEND)) {
+    return false;
+  }
+
+  if (IS_MESH_MODEL(e->model) && !r_shadows->value) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * @brief Binds the alpha-tested material's diffuse texture and threshold for the next draw.
+ */
+static void R_BindDirectionalAlphaTest(RenderPass *pass, const RenderMaterial *material) {
+
+  $(pass, bindFragmentSamplers, 0, &(SDL_GPUTextureSamplerBinding) {
+    .texture = material->texture->texture->texture,
+    .sampler = module.repeatSampler->sampler,
+  }, 1);
+
+  const float alphaTest = material->def->alphaTest * r_alphaTest->value;
+  $(pass->commands, pushFragmentUniformData, SLOT_UNIFORMS_LOCALS, &alphaTest, sizeof(alphaTest));
+}
+
+/**
+ * @brief Draws a BSP inline model into a directional light's shadow map.
+ * @details The blocks' draw elements carry their surface flags, which the lumped depth pass
+ * elements do not, so that sky, which would otherwise shade the whole world, can be skipped.
+ * @return The pipeline now bound, so the caller can avoid redundant re-binds across calls.
+ */
+static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderEntity *e, const Mat4 shadow, RenderPass *pass, GraphicsPipeline *pipeline) {
+
+  const RenderBspInlineModel *in = e->model->bspInline;
+
+  $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &(const RenderDirectionalShadowLocals) {
+    .model = e->matrix,
+    .shadow = shadow,
+    .lerp = 0.f,
+  }, sizeof(RenderDirectionalShadowLocals));
+
+  const RenderBspBlock *block = in->blocks;
+  for (int32_t i = 0; i < in->numBlocks; i++, block++) {
+
+    const RenderBspDrawElements *draw = block->drawElements;
+    for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
+
+      if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_MATERIAL | SURF_LIQUID | SURF_MASK_NO_DRAW_ELEMENTS)) {
+        continue;
+      }
+
+      const bool alphaTest = (draw->surface & SURF_ALPHA_TEST) && draw->material;
+
+      GraphicsPipeline *drawPipeline = alphaTest
+        ? module.directionalBspAlphaTestPipeline
+        : module.directionalBspPipeline;
+
+      if (pipeline != drawPipeline) {
+        pipeline = drawPipeline;
+        $(pass, bindPipeline, pipeline);
+      }
+
+      if (alphaTest) {
+        R_BindDirectionalAlphaTest(pass, draw->material);
+      }
+
+      const uint32_t firstIndex = (uint32_t) ((uintptr_t) draw->elements / sizeof(uint32_t));
+      $(pass, drawIndexedPrimitives, draw->numElements, 1, firstIndex, 0, 0);
+      renderDiagnostics->shadowDraws++;
+    }
+  }
+
+  return pipeline;
+}
+
+/**
+ * @brief Draws a mesh entity into a directional light's shadow map. Translucent faces cast no
+ * shadow.
+ * @return The pipeline now bound, so the caller can avoid redundant re-binds across calls.
+ */
+static GraphicsPipeline *R_DrawDirectionalMeshEntityShadow(const RenderEntity *e, const Mat4 shadow, RenderPass *pass, GraphicsPipeline *pipeline) {
+
+  const RenderMeshModel *mesh = e->model->mesh;
+
+  if (!mesh->elementsBuffer) {
+    return pipeline;
+  }
+
+  const bool instanced = e->instances != NULL;
+
+  if (instanced && (!e->instances->buffer || !e->instances->count)) {
+    return pipeline;
+  }
+
+  $(pass, bindIndexBuffer, &(SDL_GPUBufferBinding) {
+    .buffer = mesh->elementsBuffer->buffer
+  }, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+
+  if (instanced) {
+    $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &(const RenderDirectionalShadowInstancedLocals) {
+      .model = e->matrix,
+      .shadow = shadow,
+      .lerp = e->lerp,
+      .fade = MakeVec4(e->fadeDistance, e->fadeDistance * R_ENTITY_DISSOLVE, R_InstanceModelRadius(e), 0.f),
+    }, sizeof(RenderDirectionalShadowInstancedLocals));
+
+    $(pass, bindVertexBuffers, 2, &(SDL_GPUBufferBinding) { .buffer = e->instances->buffer->buffer }, 1);
+  } else {
+    $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &(const RenderDirectionalShadowLocals) {
+      .model = e->matrix,
+      .shadow = shadow,
+      .lerp = e->lerp,
+      .dissolve = e->dissolve,
+    }, sizeof(RenderDirectionalShadowLocals));
+  }
+
+  const uint32_t stride = sizeof(RenderMeshVertex);
+
+  const RenderMeshFace *face = mesh->faces;
+  for (int32_t i = 0; i < mesh->numFaces; i++, face++) {
+
+    const RenderMaterial *material = R_MeshEntityFaceMaterial(e, face, i);
+    if (!material) {
+      continue;
+    }
+
+    if (material->def->surface & SURF_MASK_BLEND) {
+      continue;
+    }
+
+    const bool alphaTest = material->def->surface & SURF_ALPHA_TEST;
+
+    GraphicsPipeline *drawPipeline = alphaTest
+      ? (instanced ? module.directionalMeshAlphaTestInstancedPipeline : module.directionalMeshAlphaTestPipeline)
+      : (instanced ? module.directionalMeshInstancedPipeline : module.directionalMeshPipeline);
+
+    if (pipeline != drawPipeline) {
+      pipeline = drawPipeline;
+      $(pass, bindPipeline, pipeline);
+    }
+
+    if (alphaTest) {
+      R_BindDirectionalAlphaTest(pass, material);
+    }
+
+    const uint32_t oldOffset = (uint32_t) (face->baseVertex + e->oldFrame * face->numVertexes) * stride;
+    const uint32_t curOffset = (uint32_t) (face->baseVertex + e->frame * face->numVertexes) * stride;
+
+    $(pass, bindVertexBuffers, 0, (SDL_GPUBufferBinding[]) {
+      { .buffer = mesh->vertexBuffer->buffer, .offset = oldOffset },
+      { .buffer = mesh->vertexBuffer->buffer, .offset = curOffset },
+    }, 2);
+
+    const uint32_t firstIndex = (uint32_t) ((uintptr_t) face->indices / sizeof(uint32_t));
+    $(pass, drawIndexedPrimitives, face->numElements, instanced ? e->instances->count : 1, firstIndex, 0, 0);
+    renderDiagnostics->shadowDraws++;
+  }
+
+  return pipeline;
+}
+
+/**
+ * @brief Creates the directional lights' shadow maps, a layer for each cascade of each.
+ * @details Each cascade spans the world's depth along the light, which 16 bits would step through
+ * by tens of centimetres on a map built a unit to the metre, so that thin parts lose their shadows,
+ * and the depth bias, a step, lifts every shadow off its caster by as much. In 32 bits of float, a
+ * step is a millimetre or less.
+ */
+static Texture *R_CreateDirectionalShadowTexture(Uint32 size, Uint32 layers) {
+
+  Texture *texture = $(renderContext.device, createTexture, &(SDL_GPUTextureCreateInfo) {
+    .type = SDL_GPU_TEXTURETYPE_2D_ARRAY,
+    .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
+    .usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+    .width = size,
+    .height = size,
+    .layer_count_or_depth = layers,
+    .num_levels = 1,
+    .sample_count = SDL_GPU_SAMPLECOUNT_1,
+  }, NULL);
+
+  $(texture, setName, "directional shadows");
+  return texture;
+}
+
+/**
+ * @brief Whether the entity may cast a shadow into the light's cascade: whether it is within the
+ * cascade's extents, across the light.
+ */
+static bool R_IsDirectionalCascadeCaster(const RenderEntity *e, int32_t index, int32_t cascade) {
+
+  if (cascade == module.directionalCascades[index].cascades - 1) {
+    return true;
+  }
+
+  const Box3 bounds = Mat4_TransformBounds(module.directionalCascades[index].view, e->absModelBounds);
+  return Box3_Intersects(bounds, module.directionalCascades[index].bounds[cascade]);
+}
+
+/**
+ * @brief Renders the shadow maps of the view's directional lights.
+ * @details The nearer cascades follow the view, and anything moving anywhere may be in the
+ * farthest, so all are redrawn every frame. The maps are allocated when the view's directional
+ * lights first cast shadows, so that a world without them spends no memory on them.
+ */
+static void R_DrawDirectionalShadows(const RenderView *view) {
+
+  if (!view->numDirectionalLights || !renderModels.world) {
+    return;
+  }
+
+  const Uint32 layers = view->numDirectionalLights * R_DirectionalShadowCascades();
+  if (module.directionalLayers < layers) {
+    if (renderShadowAtlas.directional != module.directionalFallback) {
+      release(renderShadowAtlas.directional);
+    }
+    renderShadowAtlas.directional = R_CreateDirectionalShadowTexture(renderShadowAtlas.directionalSize, layers);
+    module.directionalLayers = layers;
+  }
+
+  CommandBuffer *commands = renderContext.device->commands;
+  const RenderBspModel *bsp = renderModels.world->bsp;
+
+  const RenderLight *l = view->directionalLights;
+  for (int32_t i = 0; i < view->numDirectionalLights; i++, l++) {
+
+    if (l->flags & R_LIGHT_NO_SHADOW) {
+      continue;
+    }
+
+    const RenderDirectionalCascades *cascades = &module.directionalCascades[i];
+
+    for (int32_t c = 0; c < cascades->cascades; c++) {
+
+      const Mat4 shadow = cascades->shadows[c];
+
+      RenderPass *pass = $(commands, beginRenderPass, NULL, 0, &(SDL_GPUDepthStencilTargetInfo) {
+        .texture = renderShadowAtlas.directional->texture,
+        .clear_depth = 1.f,
+        .load_op = SDL_GPU_LOADOP_CLEAR,
+        .store_op = SDL_GPU_STOREOP_STORE,
+        .layer = (Uint8) (i * cascades->cascades + c),
+      });
+
+      $(commands, pushUniformData, SLOT_UNIFORMS_GLOBALS, &renderUniforms.block, sizeof(renderUniforms.block));
+
+      $(pass, bindVertexBuffers, 0, (SDL_GPUBufferBinding[]) {
+        { .buffer = bsp->vertexBuffer->buffer },
+        { .buffer = bsp->vertexBuffer->buffer },
+      }, 2);
+
+      $(pass, bindIndexBuffer, &(SDL_GPUBufferBinding) {
+        .buffer = bsp->elementsBuffer->buffer
+      }, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+
+      GraphicsPipeline *pipeline = NULL;
+
+      const RenderEntity *e = view->entities;
+      for (int32_t j = 0; j < view->numEntities; j++, e++) {
+        if (R_IsDirectionalShadowCaster(e) && IS_BSP_INLINE_MODEL(e->model) && R_IsDirectionalCascadeCaster(e, i, c)) {
+          pipeline = R_DrawDirectionalBspEntityShadow(e, shadow, pass, pipeline);
+        }
+      }
+
+      e = view->entities;
+      for (int32_t j = 0; j < view->numEntities; j++, e++) {
+        if (R_IsDirectionalShadowCaster(e) && IS_MESH_MODEL(e->model) && R_IsDirectionalCascadeCaster(e, i, c)) {
+          pipeline = R_DrawDirectionalMeshEntityShadow(e, shadow, pass, pipeline);
+        }
+      }
+
+      pass = release(pass);
+    }
+  }
+}
+
+/**
  * @brief Renders shadow maps for lights that need a redraw.
  */
 void R_DrawShadows(const RenderView *view) {
+
+  R_DrawDirectionalShadows(view);
 
   CommandBuffer *commands = renderContext.device->commands;
 
@@ -557,6 +1108,59 @@ void R_ClearShadows(void) {
 }
 
 /**
+ * @brief Creates a mesh shadow pipeline for entities of instances: the base's, with the vertex
+ * shader that reads their origin, angles and scale from a third vertex buffer, at the instance rate.
+ * @param base The pipeline's state, its fragment shader included.
+ * @param vertexShader The name of the instanced vertex shader.
+ * @param alphaTest Whether the shader also reads the diffusemap, to discard the texels that are clear.
+ */
+static GraphicsPipeline *R_CreateInstancedShadowPipeline(const SDL_GPUGraphicsPipelineCreateInfo *base,
+                                                         const char *vertexShader,
+                                                         bool alphaTest) {
+
+  Shader *shader = $(renderContext.device, loadShader, vertexShader, &(SDL_GPUShaderCreateInfo) {
+    .stage = SDL_GPU_SHADERSTAGE_VERTEX,
+    .num_uniform_buffers = 2,
+  });
+
+  SDL_GPUVertexAttribute attributes[6] = {
+    { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
+    { .location = 1, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
+  };
+  Uint32 numAttributes = 2;
+
+  if (alphaTest) {
+    attributes[numAttributes++] = (SDL_GPUVertexAttribute) {
+      .location = 2, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = offsetof(RenderMeshVertex, diffusemap)
+    };
+  }
+
+  attributes[numAttributes++] = (SDL_GPUVertexAttribute) { .location = 9, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 0 };
+  attributes[numAttributes++] = (SDL_GPUVertexAttribute) { .location = 10, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 16 };
+  attributes[numAttributes++] = (SDL_GPUVertexAttribute) { .location = 11, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 32 };
+
+  SDL_GPUGraphicsPipelineCreateInfo info = *base;
+  info.vertex_shader = shader->shader;
+
+  info.vertex_input_state = (SDL_GPUVertexInputState) {
+    .vertex_buffer_descriptions = (SDL_GPUVertexBufferDescription[]) {
+      { .slot = 0, .pitch = sizeof(RenderMeshVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+      { .slot = 1, .pitch = sizeof(RenderMeshVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+      { .slot = 2, .pitch = RENDER_INSTANCE_DATA_SIZE, .input_rate = SDL_GPU_VERTEXINPUTRATE_INSTANCE },
+    },
+    .num_vertex_buffers = 3,
+    .vertex_attributes = attributes,
+    .num_vertex_attributes = numAttributes,
+  };
+
+  GraphicsPipeline *pipeline = $(renderContext.device, createGraphicsPipeline, &info);
+
+  release(shader);
+
+  return pipeline;
+}
+
+/**
  * @brief Initializes shadow atlas textures, samplers, and pipelines.
  */
 void R_InitShadows(void) {
@@ -646,6 +1250,7 @@ void R_InitShadows(void) {
   };
 
   module.meshOpaquePipeline = $(renderContext.device, createGraphicsPipeline, &info);
+  module.meshOpaqueInstancedPipeline = R_CreateInstancedShadowPipeline(&info, "shaders/shadow_vs_instanced", false);
 
   release(vertexShader);
   release(fragmentShader);
@@ -678,6 +1283,7 @@ void R_InitShadows(void) {
   };
 
   module.meshAlphaTestPipeline = $(renderContext.device, createGraphicsPipeline, &info);
+  module.meshAlphaTestInstancedPipeline = R_CreateInstancedShadowPipeline(&info, "shaders/shadow_vs_alpha_test_instanced", true);
 
   info.vertex_input_state = (SDL_GPUVertexInputState) {
     .vertex_buffer_descriptions = (SDL_GPUVertexBufferDescription[]) {
@@ -697,6 +1303,116 @@ void R_InitShadows(void) {
 
   release(alphaTestVertexShader);
   release(alphaTestFragmentShader);
+
+  Shader *directionalVertexShader = $(renderContext.device, loadShader, "shaders/shadow_directional_vs", &(SDL_GPUShaderCreateInfo) {
+    .stage = SDL_GPU_SHADERSTAGE_VERTEX,
+    .num_uniform_buffers = 2,
+  });
+
+  Shader *directionalFragmentShader = $(renderContext.device, loadShader, "shaders/shadow_directional_fs", &(SDL_GPUShaderCreateInfo) {
+    .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
+  });
+
+  // a directional map's depth is the rasterized depth of an orthographic projection, and so
+  // linear; the slope-scaled bias keeps surfaces at a glancing angle to the light clear of their
+  // own shadow
+  SDL_GPUGraphicsPipelineCreateInfo directionalInfo = info;
+  directionalInfo.vertex_shader = directionalVertexShader->shader;
+  directionalInfo.fragment_shader = directionalFragmentShader->shader;
+  directionalInfo.rasterizer_state.enable_depth_bias = true;
+  directionalInfo.rasterizer_state.depth_bias_constant_factor = 1.f;
+  directionalInfo.rasterizer_state.depth_bias_slope_factor = 2.f;
+  directionalInfo.target_info.depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+  directionalInfo.target_info.has_depth_stencil_target = true;
+
+  directionalInfo.vertex_input_state = (SDL_GPUVertexInputState) {
+    .vertex_buffer_descriptions = (SDL_GPUVertexBufferDescription[]) {
+      { .slot = 0, .pitch = sizeof(RenderBspVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+      { .slot = 1, .pitch = sizeof(RenderBspVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+    },
+    .num_vertex_buffers = 2,
+    .vertex_attributes = (SDL_GPUVertexAttribute[]) {
+      { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, position) },
+      { .location = 1, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, position) },
+    },
+    .num_vertex_attributes = 2,
+  };
+
+  module.directionalBspPipeline = $(renderContext.device, createGraphicsPipeline, &directionalInfo);
+
+  directionalInfo.vertex_input_state = (SDL_GPUVertexInputState) {
+    .vertex_buffer_descriptions = (SDL_GPUVertexBufferDescription[]) {
+      { .slot = 0, .pitch = sizeof(RenderMeshVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+      { .slot = 1, .pitch = sizeof(RenderMeshVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+    },
+    .num_vertex_buffers = 2,
+    .vertex_attributes = (SDL_GPUVertexAttribute[]) {
+      { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
+      { .location = 1, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
+    },
+    .num_vertex_attributes = 2,
+  };
+
+  module.directionalMeshPipeline = $(renderContext.device, createGraphicsPipeline, &directionalInfo);
+  module.directionalMeshInstancedPipeline = R_CreateInstancedShadowPipeline(&directionalInfo, "shaders/shadow_directional_vs_instanced", false);
+
+  release(directionalVertexShader);
+  release(directionalFragmentShader);
+
+  Shader *directionalAlphaTestVertexShader = $(renderContext.device, loadShader, "shaders/shadow_directional_vs_alpha_test", &(SDL_GPUShaderCreateInfo) {
+    .stage = SDL_GPU_SHADERSTAGE_VERTEX,
+    .num_uniform_buffers = 2,
+  });
+
+  Shader *directionalAlphaTestFragmentShader = $(renderContext.device, loadShader, "shaders/shadow_directional_fs_alpha_test", &(SDL_GPUShaderCreateInfo) {
+    .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
+    .num_samplers = 1,
+    .num_uniform_buffers = 2,
+  });
+
+  directionalInfo.vertex_shader = directionalAlphaTestVertexShader->shader;
+  directionalInfo.fragment_shader = directionalAlphaTestFragmentShader->shader;
+
+  directionalInfo.vertex_input_state = (SDL_GPUVertexInputState) {
+    .vertex_buffer_descriptions = (SDL_GPUVertexBufferDescription[]) {
+      { .slot = 0, .pitch = sizeof(RenderBspVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+      { .slot = 1, .pitch = sizeof(RenderBspVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+    },
+    .num_vertex_buffers = 2,
+    .vertex_attributes = (SDL_GPUVertexAttribute[]) {
+      { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, position) },
+      { .location = 1, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, position) },
+      { .location = 2, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = offsetof(RenderBspVertex, diffusemap) },
+    },
+    .num_vertex_attributes = 3,
+  };
+
+  module.directionalBspAlphaTestPipeline = $(renderContext.device, createGraphicsPipeline, &directionalInfo);
+
+  directionalInfo.vertex_input_state = (SDL_GPUVertexInputState) {
+    .vertex_buffer_descriptions = (SDL_GPUVertexBufferDescription[]) {
+      { .slot = 0, .pitch = sizeof(RenderMeshVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+      { .slot = 1, .pitch = sizeof(RenderMeshVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX },
+    },
+    .num_vertex_buffers = 2,
+    .vertex_attributes = (SDL_GPUVertexAttribute[]) {
+      { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
+      { .location = 1, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
+      { .location = 2, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = offsetof(RenderMeshVertex, diffusemap) },
+    },
+    .num_vertex_attributes = 3,
+  };
+
+  module.directionalMeshAlphaTestPipeline = $(renderContext.device, createGraphicsPipeline, &directionalInfo);
+  module.directionalMeshAlphaTestInstancedPipeline = R_CreateInstancedShadowPipeline(&directionalInfo, "shaders/shadow_directional_vs_alpha_test_instanced", true);
+
+  release(directionalAlphaTestVertexShader);
+  release(directionalAlphaTestFragmentShader);
+
+  renderShadowAtlas.directionalSize = Clampf(r_shadowDirectionalSize->integer, 1024, 8192);
+
+  module.directionalFallback = R_CreateDirectionalShadowTexture(1, 1);
+  renderShadowAtlas.directional = module.directionalFallback;
 
   module.repeatSampler = $(renderContext.device, createSamplerLinearRepeat);
 
@@ -745,8 +1461,23 @@ void R_ShutdownShadows(void) {
   module.bspAlphaTestPipeline = release(module.bspAlphaTestPipeline);
   module.meshOpaquePipeline = release(module.meshOpaquePipeline);
   module.meshAlphaTestPipeline = release(module.meshAlphaTestPipeline);
+  module.meshOpaqueInstancedPipeline = release(module.meshOpaqueInstancedPipeline);
+  module.meshAlphaTestInstancedPipeline = release(module.meshAlphaTestInstancedPipeline);
   module.clearPipeline = release(module.clearPipeline);
+  module.directionalBspPipeline = release(module.directionalBspPipeline);
+  module.directionalBspAlphaTestPipeline = release(module.directionalBspAlphaTestPipeline);
+  module.directionalMeshPipeline = release(module.directionalMeshPipeline);
+  module.directionalMeshAlphaTestPipeline = release(module.directionalMeshAlphaTestPipeline);
+  module.directionalMeshInstancedPipeline = release(module.directionalMeshInstancedPipeline);
+  module.directionalMeshAlphaTestInstancedPipeline = release(module.directionalMeshAlphaTestInstancedPipeline);
   module.repeatSampler = release(module.repeatSampler);
+
+  if (renderShadowAtlas.directional != module.directionalFallback) {
+    release(renderShadowAtlas.directional);
+  }
+  renderShadowAtlas.directional = NULL;
+  module.directionalLayers = 0;
+  module.directionalFallback = release(module.directionalFallback);
   renderShadowAtlas.sampler = release(renderShadowAtlas.sampler);
 
   for (int32_t face = 0; face < 6; face++) {

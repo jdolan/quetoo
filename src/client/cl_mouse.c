@@ -120,7 +120,8 @@ void Cl_MouseMotionEvent(const SDL_Event *event) {
       cls.mouseState.y = -cls.mouseState.y;
     }
 
-    cl.angles.y -= m_yaw->value * cls.mouseState.x;
-    cl.angles.x += m_pitch->value * cls.mouseState.y;
+    // the client game's zoom scales the turn, so that the world crosses the screen as fast at any
+    cl.angles.y -= m_yaw->value * cls.mouseState.x * cl.lookScale;
+    cl.angles.x += m_pitch->value * cls.mouseState.y * cl.lookScale;
   }
 }

@@ -1,0 +1,12 @@
+.flightControls,
+.viewControls {
+  autoresizing-mask: contain | width;
+}
+
+/* The labels are short, so the bind fields take the width, which a long bind such as
+   "Mouse 1, Pad righttrigger, Joy 1 Button 1" needs */
+
+.flightControls Box > .contentView > Input > Label,
+.viewControls Box > .contentView > Input > Label {
+  min-width: 130;
+}

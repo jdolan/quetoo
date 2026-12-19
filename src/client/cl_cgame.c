@@ -198,6 +198,71 @@ static RESTClient *Cl_InitCgame_restClient(void) {
 }
 
 /**
+ * @return The product that the open client game `library` names with `Cg_Product`, or
+ * `DEFAULT_PRODUCT` for one that names none. The string is the module's, and lives only as long as
+ * the module stays open.
+ */
+static const char *Cl_LibraryProduct(void *library) {
+
+  const char *(*func)(void) = (const char *(*)(void)) Sys_LibrarySymbol(library, "Cg_Product");
+  const char *product = func ? func() : NULL;
+
+  return product && *product ? product : DEFAULT_PRODUCT;
+}
+
+/**
+ * @return The music that plays in the menus of the open client game `library`, which it names with
+ * `Cg_MenuMusic`, or `DEFAULT_MENU_MUSIC` for one that names none. The string is the module's, and
+ * lives only as long as the module stays open.
+ */
+static const char *Cl_LibraryMenuMusic(void *library) {
+
+  const char *(*func)(void) = (const char *(*)(void)) Sys_LibrarySymbol(library, "Cg_MenuMusic");
+  const char *music = func ? func() : NULL;
+
+  return music && *music ? music : DEFAULT_MENU_MUSIC;
+}
+
+/**
+ * @return The product of the client game that `Com_Cgame` names, or `DEFAULT_PRODUCT`.
+ * @details The client asks at startup, before it initializes the renderer that the product's
+ * config configures, and so before the client game can run. The module is opened only to ask, and
+ * `Cl_InitCgame` opens it again.
+ */
+const char *Cl_CgameProduct(void) {
+  static char product[MAX_QPATH];
+
+  Str_Copy(product, DEFAULT_PRODUCT, sizeof(product));
+
+  void *library = *Com_Cgame() ? Sys_OpenLibrary(Com_Cgame(), "cgame") : NULL;
+  if (library) {
+    Str_Copy(product, Cl_LibraryProduct(library), sizeof(product));
+    Sys_CloseLibrary(library);
+  }
+
+  return product;
+}
+
+/**
+ * @return The menu music of the client game that `Com_Cgame` names, or `DEFAULT_MENU_MUSIC`.
+ * @details The client asks at startup, before it initializes the sound that plays it, as
+ * `Cl_CgameProduct` is asked before the renderer.
+ */
+const char *Cl_CgameMenuMusic(void) {
+  static char music[MAX_QPATH];
+
+  Str_Copy(music, DEFAULT_MENU_MUSIC, sizeof(music));
+
+  void *library = *Com_Cgame() ? Sys_OpenLibrary(Com_Cgame(), "cgame") : NULL;
+  if (library) {
+    Str_Copy(music, Cl_LibraryMenuMusic(library), sizeof(music));
+    Sys_CloseLibrary(library);
+  }
+
+  return music;
+}
+
+/**
  * @brief Initializes the client game subsystem, running the client game that
  * `Com_Cgame` names.
  */
@@ -255,6 +320,7 @@ void Cl_InitCgame(void) {
   import.FreeFile = Fs_Free;
   import.EnumerateFiles = Fs_Enumerate;
   import.Game = Com_Game;
+  import.RealDir = Fs_RealDir;
   import.EnumerateGames = Com_EnumerateGames;
 
   import.AddCvar = Cvar_Add;
@@ -267,6 +333,8 @@ void Cl_InitCgame(void) {
   import.SetCvarValue = Cvar_SetValue;
   import.ForceSetCvarString = Cvar_ForceSetString;
   import.ForceSetCvarValue = Cvar_ForceSetValue;
+  import.SetCvarDefault = Cvar_SetDefault;
+  import.RestoreCvarDefault = Cvar_RestoreDefault;
   import.ToggleCvar = Cvar_Toggle;
   import.AddCmd = Cmd_Add;
   import.Argv = Cmd_Argv;
@@ -287,6 +355,12 @@ void Cl_InitCgame(void) {
   import.KeyForBind = Cl_KeyForBind;
   import.KeyName = Cl_KeyName;
   import.BindKey = Cl_Bind;
+  import.NumJoysticks = Cl_NumJoysticks;
+  import.JoystickInfo = Cl_JoystickInfo;
+  import.JoystickAxis = Cl_JoystickAxis;
+  import.AxisBinding = Cl_GetAxisBinding;
+  import.BindAxis = Cl_BindAxis;
+  import.UnbindAxis = Cl_UnbindAxis;
   import.BindDefault = Cl_BindDefault;
   import.SetKeyDest = Cl_SetKeyDest;
   import.GetKeyDest = Cl_GetKeyDest;
@@ -318,6 +392,7 @@ void Cl_InitCgame(void) {
   import.Bsp = Cm_Bsp;
   import.Worldspawn = Cm_Worldspawn;
   import.EntityValue = Entity_Value;
+  import.ScenarioTitle = Cm_ScenarioTitle;
   import.EntityAssign = Entity_Assign;
   import.EntityBrushes = Entity_Brushes;
   import.AllocEntity = Entity_Alloc;
@@ -365,6 +440,9 @@ void Cl_InitCgame(void) {
   import.ReloadMaterialStages = R_ReloadMaterialStages;
   import.LoadModel = R_LoadModel;
   import.WorldModel = R_WorldModel;
+  import.CreateInstanceBuffer = R_CreateInstanceBuffer;
+  import.UpdateInstanceBuffer = R_UpdateInstanceBuffer;
+  import.FreeInstanceBuffer = R_FreeInstanceBuffer;
 
   import.InitView = R_InitView;
   import.AddEntity = R_AddEntity;
@@ -381,6 +459,13 @@ void Cl_InitCgame(void) {
   // that its Cg_LoadCgame cannot have work undone by the outgoing module's
   // teardown. Nothing below may fail without leaving us no client game at all
   Cl_ShutdownCgame();
+
+  // between the two, as at startup before any client game, so that a change of product swaps the
+  // configs before the incoming module registers its cvars, and binds the keys it leaves unbound
+  Cl_SetProduct(Cl_LibraryProduct(library));
+
+  // and the menu music, which plays until a level names a playlist of its own
+  S_SetMenuMusic(Cl_LibraryMenuMusic(library));
 
   pool = $(alloc(ThreadPool), initWithSize, 4);
   import.threadPool = pool;
@@ -414,6 +499,8 @@ void Cl_InitCgame(void) {
   cls.cgame = cgame;
   cls.cgame->Init();
 
+  Cl_ResolveAxisBindings();
+
   if (Str_Compare(boundCgame, dir)) {
     Str_Copy(boundCgame, dir, sizeof(boundCgame));
     cls.cgame->BindKeys();
@@ -438,6 +525,11 @@ void Cl_ShutdownCgame(void) {
 
   cls.cgame->Shutdown();
   cls.cgame = NULL;
+
+  // the variant of the textures is the client game's, and outlives it in no other's
+  R_SetMaterialVariant(NULL);
+
+  Cl_ResolveAxisBindings();
 
   Cl_PollServers(false);
 

@@ -22,6 +22,62 @@
 #include "sv_local.h"
 
 /**
+ * @brief The scenario the editor edits, if the level has one.
+ */
+static struct {
+  /**
+   * @brief The scenario's name.
+   */
+  char scenario[MAX_QPATH];
+
+  /**
+   * @brief The map's own entities, which the scenario overlays, or `NULL` if the editor edits the
+   * map itself.
+   */
+  List *entities;
+
+  /**
+   * @brief True for each of the level's entities, the map's and the scenario's, that the scenario or
+   * the editor removed.
+   */
+  bool removed[MAX_ENTITIES];
+} module;
+
+/**
+ * @brief Frees the map's own entities that the editor's scenario overlays.
+ */
+static void Sv_FreeEditorScenario(void) {
+
+  if (module.entities) {
+    for (const ListNode *node = module.entities->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    module.entities = release(module.entities);
+  }
+
+  memset(module.removed, 0, sizeof(module.removed));
+  module.scenario[0] = '\0';
+}
+
+/**
+ * @return The map's own entity at the index, without its scenario's keys, or `NULL` if the editor
+ * edits no scenario, or the entity is not the map's.
+ */
+static const Entity *Sv_EditorMapEntity(int32_t number) {
+
+  if (!module.entities || number < 0) {
+    return NULL;
+  }
+
+  const ListNode *node = module.entities->head;
+  for (int32_t i = 0; i < number && node; i++) {
+    node = node->next;
+  }
+
+  return node ? node->element : NULL;
+}
+
+/**
  * @brief Applies editor presentation to the entity the game module spawned, and
  * publishes its definition to the client.
  * @details Entities the game left as `SOLID_EDITOR` are non-functional bounding
@@ -103,15 +159,64 @@ void Sv_ConfigureEditorEntity(int32_t number) {
 }
 
 /**
- * @brief Updates or creates an editor entity from an info string.
+ * @brief Checks an edit against what a scenario can say. Its overlay overrides the keys of one of
+ * the map's entities in place, finding it by its name, or else its targetname, and can remove one and
+ * add another in its place, but not one with a brush, which is the map's own. So an entity with a
+ * brush can not change its class, nor the identity it is found by, nor be changed at all if it has
+ * none; and none can be added.
+ * @return True if the scenario can make the entity at `number`, or a new one for -1, the definition.
  */
-void Sv_EditEditorEntity(int32_t number, const char *info) {
+static bool Sv_EditorScenarioAllows(int32_t number, const Entity *def) {
+
+  if (!module.entities) {
+    return true;
+  }
+
+  const char *classname = Entity_Value(def, "classname")->string;
+
+  const Entity *entity = Sv_EditorMapEntity(number);
+  if (entity) {
+
+    if (*Entity_Value(entity, "model")->string != '*' || Entity_OverlayCanOverride(entity, def)) {
+      return true;
+    }
+
+    if (*Entity_Value(entity, "name")->string || *Entity_Value(entity, "targetname")->string) {
+      Com_Warn("%s has a brush, so the scenario can only override its keys: its class, and its name, "
+               "or else its targetname, by which the scenario finds it, can not change\n", classname);
+    } else {
+      Com_Warn("%s has a brush, and neither name nor targetname, so the scenario can not find it to "
+               "change it: name it in the map, or edit the map\n", classname);
+    }
+
+    return false;
+  }
+
+  if (*Entity_Value(def, "model")->string == '*') {
+    Com_Warn("%s has a brush, so the scenario can not add it: only the map's own can be overridden\n",
+             classname);
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * @brief Updates or creates an editor entity from an info string.
+ * @return True if the edit is made, false if it is refused, and the entity left as it was.
+ */
+bool Sv_EditEditorEntity(int32_t number, const char *info) {
 
   Entity *def = Entity_FromInfoString(info);
 
   if (!def) {
     Com_Warn("Invalid entity info string for %d\n", number);
-    return;
+    return false;
+  }
+
+  if (!Sv_EditorScenarioAllows(number, def)) {
+    Entity_Free(def);
+    return false;
   }
 
   if (number > -1) {
@@ -137,13 +242,19 @@ void Sv_EditEditorEntity(int32_t number, const char *info) {
     if (number == -1) {
       Com_Warn("No free entity slots available\n");
       Entity_Free(def);
-      return;
+      return false;
     }
   }
 
   svs.game->SpawnEditorEntity(number, def);
 
   Sv_ConfigureEditorEntity(number);
+
+  if (number < Cm_Bsp()->numEntities) {
+    module.removed[number] = false;
+  }
+
+  return true;
 }
 
 /**
@@ -160,14 +271,81 @@ void Sv_FreeEditorEntity(int32_t number) {
   Entity_Free(def);
 
   Sv_SetConfigString(CS_ENTITIES + number, "");
+
+  // one of the level's own, which the scenario no longer has: see Sv_SaveEditorScenario
+  if (number < Cm_Bsp()->numEntities) {
+    module.removed[number] = true;
+  }
 }
 
 /**
- * @brief Resolves the map brushes for each BSP entity.
+ * @brief Frees the level's entities that the editor's scenario removed, which it overlaid as
+ * `info_null`s in their places, so that the editor shows the level as it is played, and the scenario
+ * goes on removing them, unless they are added back.
  */
-void Sv_LoadEditorMap(void) {
+void Sv_ConfigureEditorScenario(void) {
+
+  if (!module.entities) {
+    return;
+  }
+
+  const ListNode *node = module.entities->head;
+  for (int32_t i = 0; i < Cm_Bsp()->numEntities && node; i++, node = node->next) {
+
+    const Entity *entity = node->element;
+    const Entity *overlaid = Cm_Bsp()->entities[i];
+
+    if (i == 0) {
+      continue; // the worldspawn
+    }
+    if (overlaid->next || Str_Compare(Entity_Value(overlaid, "classname")->string, "info_null")) {
+      continue;
+    }
+
+    if (!entity->next && !Str_Compare(Entity_Value(entity, "classname")->string, "info_null")) {
+      continue; // the map's own, empty
+    }
+
+    if (sv.entities[i].gent->inUse) {
+      Sv_FreeEditorEntity(i);
+    } else {
+      module.removed[i] = true;
+    }
+  }
+}
+
+/**
+ * @brief Resolves the map brushes for each BSP entity, and with a scenario, the map's own entities,
+ * which it overlays.
+ * @param mapListEntry The level's map list entry, which may name a scenario that does not load.
+ */
+void Sv_LoadEditorMap(const Entity *mapListEntry) {
+
+  Sv_FreeEditorScenario();
+
+  // the scenario the level plays; or the one it was to, which does not load, because it is not
+  // written yet, which the editor writes, rather than write what is meant for it to the map
+  const char *scenario = sv.configStrings[CS_SCENARIO];
+  if (!*scenario && mapListEntry) {
+
+    scenario = Entity_Value(mapListEntry, "scenario")->string;
+
+    char path[MAX_QPATH];
+    if (Cm_ScenarioPath(sv.configStrings[CS_BSP], scenario, path, sizeof(path))) {
+      Com_Print("Editing scenario %s, which does not load: saving writes %s\n", scenario, path);
+    } else {
+      scenario = "";
+    }
+  }
+
+  // its entities are overlaid on the map's, and saved as the difference, to the scenario
+  if (*scenario) {
+    Str_Copy(module.scenario, scenario, sizeof(module.scenario));
+    module.entities = Entity_LoadAll(Cm_EntityString());
+  }
+
   char path[MAX_QPATH];
-  StripExtension(sv.configStrings[CS_BSP], path);
+  StripExtension(sv.configStrings[CS_BSP], path, sizeof(path));
   Str_Append(path, ".map", sizeof(path));
 
   void *buffer;
@@ -183,7 +361,98 @@ void Sv_LoadEditorMap(void) {
 }
 
 /**
- * @brief Saves all current editor entity changes back to the .map file.
+ * @return The entity at `number` as the editor left it, or `NULL` if there is none, or it was removed.
+ * One of the level's own that the game did not keep, as the aces game drops an aircraft spawn whose
+ * aerodrome is but an editor's placeholder, stands as it was loaded, and is saved so.
+ */
+static const Entity *Sv_EditorEntity(int32_t number) {
+
+  const GameEntity *ent = sv.entities[number].gent;
+  if (*sv.configStrings[CS_ENTITIES + number] && ent->def) {
+    return ent->def;
+  }
+
+  if (number < Cm_Bsp()->numEntities && !module.removed[number]) {
+    return Cm_Bsp()->entities[number];
+  }
+
+  return NULL;
+}
+
+/**
+ * @brief Saves the editor's changes to the scenario, as the overlay that makes the map's entities
+ * the level's as the editor left them. The scenario's entries that still apply keep their places and
+ * their comments, and the map is untouched. See `Entity_WriteOverlay`.
+ */
+static void Sv_SaveEditorScenario(void) {
+
+  char path[MAX_QPATH];
+  if (!Cm_ScenarioPath(sv.configStrings[CS_BSP], module.scenario, path, sizeof(path))) {
+    Com_Warn("\"%s\" is not a scenario's name\n", module.scenario);
+    return;
+  }
+
+  // each of the level's entities, by number, as the editor left it, or NULL if it is removed: the
+  // map's, then the scenario's additions, then the editor's
+  const int32_t numEdited = sv_maxEntities->integer;
+  const Entity **edited = Mem_Malloc(sizeof(Entity *) * numEdited);
+
+  for (int32_t i = 0; i < numEdited; i++) {
+    edited[i] = Sv_EditorEntity(i);
+  }
+
+  void *buffer = NULL;
+  if (Fs_Load(path, &buffer) <= 0) {
+    buffer = NULL;
+  }
+
+  int32_t errors = 0;
+  char *overlay = Entity_WriteOverlay(module.entities, edited, numEdited, buffer, path, &errors);
+
+  const bool existed = buffer != NULL;
+  if (buffer) {
+    Fs_Free(buffer);
+  }
+
+  Mem_Free(edited);
+
+  if (!existed && !*overlay) {
+    Com_Print("Nothing to write to %s: the level is as the map has it\n", path);
+    Mem_Free(overlay);
+    return;
+  }
+
+  File *file = Fs_OpenWrite(path);
+  if (!file) {
+    Com_Warn("Failed to save %s\n", path);
+    Mem_Free(overlay);
+    return;
+  }
+
+  const size_t length = Str_Length(overlay);
+  Fs_Write(file, overlay, 1, length);
+  Fs_Close(file);
+
+  // announce the scenario as it is now, which a client that loads the level reads; one not written
+  // before is not announced, nor overlaid, until the level is loaded again
+  if (*sv.configStrings[CS_SCENARIO]) {
+    char hash[MAX_QPATH];
+    Manifest_HashData(overlay, length, hash, sizeof(hash));
+    Sv_SetConfigString(CS_SCENARIO_HASH, hash);
+  }
+
+  Mem_Free(overlay);
+
+  if (errors) {
+    Com_Warn("Wrote %s, in which %d of your edits are not as you made them: see above\n", path, errors);
+  } else {
+    Com_Print("Wrote %s\n", path);
+  }
+}
+
+/**
+ * @brief Saves all current editor entity changes back to the .map file, or with a scenario, to the
+ * scenario.
  */
 void Sv_SaveEditorMap_f(void) {
 
@@ -197,8 +466,13 @@ void Sv_SaveEditorMap_f(void) {
     return;
   }
 
+  if (module.entities) {
+    Sv_SaveEditorScenario();
+    return;
+  }
+
   char path[MAX_QPATH];
-  StripExtension(sv.configStrings[CS_BSP], path);
+  StripExtension(sv.configStrings[CS_BSP], path, sizeof(path));
   Str_Append(path, ".map", sizeof(path));
 
   File *file = Fs_OpenWrite(path);
@@ -213,19 +487,15 @@ void Sv_SaveEditorMap_f(void) {
   int32_t entityNum = 0;
   for (int32_t i = 0; i < sv_maxEntities->integer; i++) {
 
-    if (!sv.configStrings[CS_ENTITIES + i][0]) {
-      continue;
-    }
-
-    const GameEntity *ent = sv.entities[i].gent;
-    if (!ent->def) {
+    const Entity *def = Sv_EditorEntity(i);
+    if (!def) {
       continue;
     }
 
     Fs_Print(file, "// entity %d\n", entityNum++);
     Fs_Print(file, "{\n");
 
-    for (const Entity *e = ent->def; e; e = e->next) {
+    for (const Entity *e = def; e; e = e->next) {
       Fs_Write(file, "\"", 1, 1);
       Fs_Write(file, e->key, 1, strlen(e->key));
       Fs_Write(file, "\" \"", 3, 1);
@@ -234,7 +504,7 @@ void Sv_SaveEditorMap_f(void) {
     }
 
     const char *brushes = "";
-    for (const Entity *e = ent->def; e; e = e->next) {
+    for (const Entity *e = def; e; e = e->next) {
       if (e->brushes) {
         brushes = e->brushes;
         break;

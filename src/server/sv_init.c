@@ -184,7 +184,7 @@ static void Sv_InitClients(void) {
  * @brief Allocates the entity state ring buffer used for delta compression.
  */
 static void Sv_InitEntityState(void) {
-  svs.numEntityStates = PACKET_BACKUP * MAX_ENTITIES;
+  svs.numEntityStates = ENTITY_STATE_BACKUP;
   svs.entityStates = Mem_TagMalloc(sizeof(EntityState) * svs.numEntityStates, MEM_TAG_SERVER);
 }
 
@@ -280,6 +280,7 @@ static void Sv_LoadMedia(const char *name, const Entity *mapListEntry, ServerSta
 
   if (state == SV_ACTIVE_DEMO) { // loading a demo
     Cvar_ForceSetString(sv_map->name, "");
+    Cvar_ForceSetString(sv_scenario->name, "");
 
     svs.spawnCount = 0;
 
@@ -291,7 +292,24 @@ static void Sv_LoadMedia(const char *name, const Entity *mapListEntry, ServerSta
 
     Str_Format(sv.configStrings[CS_BSP], MAX_STRING_CHARS, "maps/%s.bsp", sv.name);
 
-    sv.collisionModels[0] = Cm_LoadModel(sv.configStrings[CS_BSP]);
+    // the scenario that the map list entry names, whose entities overlay the map's. The editor
+    // edits the scenario, if there is one, and saves it as an overlay; else the map, and saves it
+    // to the map's source
+    const char *scenario = "";
+    if (mapListEntry) {
+      scenario = Entity_Value(mapListEntry, "scenario")->string;
+    }
+
+    sv.collisionModels[0] = Cm_LoadModel(sv.configStrings[CS_BSP], scenario);
+
+    // announced to the clients, which overlay the same, as they load the map; or none, if it failed.
+    // Its hash is the file's as we read it, so that a client can prove that its copy is ours: it
+    // downloads a scenario it does not have, but would otherwise overlay a stale one unawares
+    Str_Copy(sv.configStrings[CS_SCENARIO], Cm_Bsp()->scenario, MAX_STRING_CHARS);
+    Str_Copy(sv.configStrings[CS_SCENARIO_HASH], Cm_Bsp()->scenarioHash, MAX_STRING_CHARS);
+
+    // and to the server browser, beside the map, in the status that each server answers itself
+    Cvar_ForceSetString(sv_scenario->name, Cm_Bsp()->scenario);
 
     // advertise the bsp we actually loaded, so that a client can prove it loaded
     // the same one. Hashing the file rather than trusting our own manifest: a

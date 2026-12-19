@@ -27,6 +27,7 @@
 enum {
   BSP_SAMPLER_WARP = R_SAMPLER_MATERIAL_TOTAL,
   BSP_SAMPLER_SUBVIEW,
+  BSP_SAMPLER_DIRECTIONAL_SHADOWS,
   BSP_NUM_SAMPLERS,
 };
 
@@ -232,6 +233,7 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
 
   SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
   info.multisample_state.sample_count = renderSceneSamples;
+  info.depth_stencil_state.compare_op = DEPTH_TEST;
   info.vertex_shader = vertexShader->shader;
   info.fragment_shader = fragmentShader->shader;
 
@@ -349,9 +351,12 @@ static void R_DrawBspDrawElementsMaterialStage(const RenderView *view,
 
 /**
  * @brief Draws all active material stages for a BSP draw batch.
+ * @param block The worldspawn block that holds @p draw, or `NULL`. Its bounds are in world space,
+ * so a fading stage can be skipped for a block that lies wholly beyond the stage's far distance.
  */
 static void R_DrawBspDrawElementsMaterialStages(const RenderView *view,
                                                 const RenderEntity *entity,
+                                                const RenderBspBlock *block,
                                                 const RenderBspDrawElements *draw,
                                                 bool depthWrite,
                                                 RenderPass *pass) {
@@ -373,10 +378,24 @@ static void R_DrawBspDrawElementsMaterialStages(const RenderView *view,
 
   R_PushBspSubviewLayer(view, draw, pass);
 
+  float blockDistance = -1.f;
+
   for (const RenderStage *stage = material->stages; stage; stage = stage->next) {
 
     if (!(stage->def->flags & STAGE_DRAW)) {
       continue;
+    }
+
+    if (block && (stage->def->flags & STAGE_FADE)) {
+
+      if (blockDistance < 0.f) {
+        const Vec3 closest = Box3_ClampPoint(block->visibleBounds, view->origin);
+        blockDistance = Vec3_Distance(closest, view->origin);
+      }
+
+      if (blockDistance > stage->def->fade.end) {
+        continue;
+      }
     }
 
     R_DrawBspDrawElementsMaterialStage(view, entity, draw, stage, depthWrite, pass);
@@ -419,7 +438,7 @@ static void R_DrawBspEntityMaterialStages(const RenderView *view, const RenderEn
         continue;
       }
 
-      R_DrawBspDrawElementsMaterialStages(view, entity, draw, true, pass);
+      R_DrawBspDrawElementsMaterialStages(view, entity, IS_WORLDSPAWN(entity->model) ? block : NULL, draw, true, pass);
     }
   }
 }
@@ -608,6 +627,11 @@ void R_DrawOpaqueBspEntities(const RenderView *view, RenderPass *pass) {
     .sampler = module.clampSampler->sampler,
   }, 1);
 
+  $(pass, bindFragmentSamplers, BSP_SAMPLER_DIRECTIONAL_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
+    .texture = renderShadowAtlas.directional->texture,
+    .sampler = renderShadowAtlas.sampler->sampler,
+  }, 1);
+
   SDL_GPUBuffer *storage[] = {
     renderLights.bspBuffer->buffer,
     renderLights.dynamicBuffer->buffer,
@@ -707,7 +731,7 @@ static void R_DrawBlendBspBlock(const RenderView *view, const RenderEntity *enti
     renderDiagnostics->bspDrawElements++;
 
     if (r_drawMaterialStages->integer) {
-      R_DrawBspDrawElementsMaterialStages(view, entity, draw, false, pass);
+      R_DrawBspDrawElementsMaterialStages(view, entity, IS_WORLDSPAWN(entity->model) ? block : NULL, draw, false, pass);
 
       module.material = NULL;
     }
@@ -812,6 +836,11 @@ void R_DrawBlendBspEntities(const RenderView *view, RenderPass *pass) {
     .sampler = module.clampSampler->sampler,
   }, 1);
 
+  $(pass, bindFragmentSamplers, BSP_SAMPLER_DIRECTIONAL_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
+    .texture = renderShadowAtlas.directional->texture,
+    .sampler = renderShadowAtlas.sampler->sampler,
+  }, 1);
+
   SDL_GPUBuffer *storage[] = {
     renderLights.bspBuffer->buffer,
     renderLights.dynamicBuffer->buffer,
@@ -861,6 +890,7 @@ void R_InitBspPipeline(void) {
 
   SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
   info.multisample_state.sample_count = renderSceneSamples;
+  info.depth_stencil_state.compare_op = DEPTH_TEST;
   info.vertex_shader = vertexShader->shader;
   info.fragment_shader = fragmentShader->shader;
 

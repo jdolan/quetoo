@@ -1,0 +1,58 @@
+"""Make a map's terrain, from the heightmap to the ground the aircraft fly over, one subcommand a step.
+
+  heights  makes a heightmap from fractal noise
+  map      makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
+  brushes  makes the terrain's brushes, worldspawn and sky box from the heightmap
+  ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
+  front    draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
+  mask     makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
+  chart    paints the in-game map's chart, a hand-drawn trench map of the terrain, from the heightmap, terrain map and buildings,
+           and the front, from its mask
+
+Each subcommand is a module of this package, imported only when it runs, so that `heights` and `brushes`
+need no numpy, unless `brushes` is given `--water`. `terrainfu SUBCOMMAND --help` says what its options are.
+"""
+
+import argparse
+import importlib
+import sys
+
+# the subcommands, in the order a map is made: each one's module and what it makes
+COMMANDS = {
+  "heights": ("heights", "Generate a 16 bit grayscale heightmap from fractal noise, for `terrainfu brushes`."),
+  "map": ("terrainmap", "Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B)."),
+  "brushes": ("brushes", "Build terrain from a grayscale heightmap as integer-exact Valve 220 brushwork, centered "
+                         "on the origin, and optionally enclose it in a box of sky."),
+  "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),
+  "front": ("front", "Draw the mask of no man's land, a band of cratered, trench-cut ground, from a few points."),
+  "mask": ("mask", "Make a density mask of the fields from a terrain map."),
+  "chart": ("chart", "Paint the terrain as a hand-drawn trench map, for the game's map, from its heightmap, terrain map and "
+                     "buildings, and its front from the front's mask."),
+}
+
+
+def usage() -> str:
+  lines = ["usage: terrainfu SUBCOMMAND [OPTIONS]", "", "subcommands:"]
+  for name, (_, summary) in COMMANDS.items():
+    lines.append(f"  {name:<8}{summary}")
+  return "\n".join(lines)
+
+
+def main(argv=None) -> int:
+  argv = sys.argv[1:] if argv is None else argv
+  if not argv:
+    print(usage(), file=sys.stderr)
+    return 2
+  if argv[0] in ("-h", "--help"):
+    print(usage())
+    return 0
+  if argv[0] not in COMMANDS:
+    print(f"terrainfu: unknown subcommand {argv[0]!r}, one of {', '.join(COMMANDS)}", file=sys.stderr)
+    return 2
+
+  name, (module, summary) = argv[0], COMMANDS[argv[0]]
+  module = importlib.import_module(f"{__name__}.{module}")
+  parser = argparse.ArgumentParser(prog=f"terrainfu {name}", description=summary,
+                                   epilog=getattr(module, "EPILOG", None))
+  module.add_arguments(parser)
+  return module.run(parser.parse_args(argv[1:]))

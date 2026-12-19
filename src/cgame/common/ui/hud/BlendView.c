@@ -29,11 +29,15 @@
 #define BLEND_PICKUP_TIME 600
 
 static const char *flashImages[BlendViewTotal] = {
+#if defined(G_ACES) // aces picks up nothing and holds no powerup: only damage blends the view
+  [BlendViewDamage] = "pics/damage"
+#else
   "pics/pickup",
   "pics/powerup_quad",
   "pics/powerup_invisibility",
   "pics/powerup_invulnerability",
   "pics/damage"
+#endif
 };
 
 #pragma mark - Object
@@ -142,6 +146,9 @@ static void updateBindings(View *self, ident data) {
 
   if (data == NULL) {
     for (size_t i = 0; i < BlendViewTotal; i++) {
+      if (!flashImages[i]) {
+        continue;
+      }
       SDL_Surface *surface = cgi.LoadSurface(flashImages[i]);
       if (surface) {
         $(this->flashes[i], setImageWithSurface, surface);

@@ -36,8 +36,6 @@ Quetoo quetoo;
  * the reason anyone wants this movement at all.
  */
 
-#define TEST_FLOOR 0.f
-
 // a ladder that faces down the -X axis
 #define TEST_LADDER 18.f
 
@@ -47,44 +45,12 @@ Quetoo quetoo;
 // the upward speed above which Quake stops considering a player grounded
 #define PM_QUAKE_UP_SPEED_FOR_TEST 180.f
 
-static void *testGroundEnt = (void *) (intptr_t) 1;
-
-/**
- * @brief A world that is nothing but a floor at z = 0.
- */
-static CollisionTrace Test_Trace(const Vec3 start, const Vec3 end, const Box3 bounds) {
-
-  CollisionTrace trace = { .fraction = 1.f, .end = end };
-
-  const float from = start.z + bounds.mins.z;
-  const float to = end.z + bounds.mins.z;
-
-  if (from < TEST_FLOOR) { // started inside the floor
-    trace.startSolid = true;
-    trace.allSolid = to < TEST_FLOOR;
-    trace.fraction = 0.f;
-    trace.end = start;
-    trace.plane.normal = Vec3_Up();
-    trace.ent = testGroundEnt;
-    return trace;
-  }
-
-  if (to < TEST_FLOOR) { // struck it
-    trace.fraction = (from - TEST_FLOOR) / (from - to);
-    trace.end = Vec3_Mix(start, end, trace.fraction);
-    trace.plane.normal = Vec3_Up();
-    trace.ent = testGroundEnt;
-  }
-
-  return trace;
-}
-
 /**
  * @brief The floor, and a ladder that faces down the -X axis just ahead of the player.
  */
 static CollisionTrace Test_LadderTrace(const Vec3 start, const Vec3 end, const Box3 bounds) {
 
-  CollisionTrace trace = Test_Trace(start, end, bounds);
+  CollisionTrace trace = Test_TraceFloor(start, end, bounds);
 
   const float from = start.x + bounds.maxs.x;
   const float to = end.x + bounds.maxs.x;
@@ -96,7 +62,7 @@ static CollisionTrace Test_LadderTrace(const Vec3 start, const Vec3 end, const B
       trace.end = Vec3_Mix(start, end, fraction);
       trace.plane.normal = MakeVec3(-1.f, 0.f, 0.f);
       trace.contents = CONTENTS_LADDER;
-      trace.ent = testGroundEnt;
+      trace.ent = TEST_GROUND_ENT;
     }
   }
 
@@ -129,7 +95,7 @@ static PMove Test_Move(PMovement movement) {
   PMove pm = {
     .PointContents = Test_PointContents,
     .BoxContents = Test_BoxContents,
-    .Trace = Test_Trace,
+    .Trace = Test_TraceFloor,
     .Debug = Test_Debug,
     .DebugMask = Test_DebugMask,
   };

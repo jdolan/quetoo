@@ -81,6 +81,12 @@ void Cl_RequestNextDownload(void) {
 
       Manifest_Free(manifest);
     }
+
+    // the scenario, whose entities we overlay on the map's, as the server does
+    char path[MAX_QPATH];
+    if (Cm_ScenarioPath(cl.configStrings[CS_BSP], cl.configStrings[CS_SCENARIO], path, sizeof(path))) {
+      Cl_CheckOrDownloadFile(path);
+    }
   }
 
   Cl_LoadMedia();
@@ -106,14 +112,35 @@ static void Cl_Mapshots_enumerate(const char *path, void *data) {
 /**
  * @return A List of known mapshots for the given map.
  */
-List *Cl_Mapshots(const char *mapname) {
+List *Cl_Mapshots(const char *mapname, const char *scenario) {
 
   char map[MAX_QPATH];
-  StripExtension(mapname, map);
+  StripExtension(mapname, map, sizeof(map));
 
   List *list = $(alloc(List), init);
   list->destroy = free;
   Fs_Enumerate(va("mapshots/%s/*", Basename(map)), Cl_Mapshots_enumerate, (void *) list);
+
+  // a scenario's own mapshots, which are named for it, else the map's
+  if (scenario && *scenario) {
+    List *named = $(alloc(List), init);
+    named->destroy = free;
+
+    const size_t length = Str_Length(scenario);
+
+    for (const ListNode *node = list->head; node; node = node->next) {
+      if (!Str_CompareN(Basename(node->element), scenario, length)) {
+        $(named, append, Str_Duplicate(node->element));
+      }
+    }
+
+    if (named->count) {
+      release(list);
+      return named;
+    }
+
+    release(named);
+  }
 
   return list;
 }
@@ -244,7 +271,7 @@ void Cl_LoadMedia(void) {
 
   cls.state = CL_LOADING;
 
-  List *mapshots = Cl_Mapshots(cl.configStrings[CS_BSP]);
+  List *mapshots = Cl_Mapshots(cl.configStrings[CS_BSP], cl.configStrings[CS_SCENARIO]);
   const size_t len = mapshots->count;
 
   if (len > 0) {
@@ -261,6 +288,10 @@ void Cl_LoadMedia(void) {
   release(mapshots);
 
   Cl_UpdatePrediction();
+
+  // the variant the level's textures load in, a season's, say: asked before any of them loads,
+  // the world's in Cl_LoadModels among them
+  R_SetMaterialVariant(cls.cgame->MaterialVariant());
 
   R_BeginLoading();
 

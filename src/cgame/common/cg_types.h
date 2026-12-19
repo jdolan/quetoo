@@ -109,9 +109,13 @@ typedef struct {
   bool practice;
 
   /**
-   * @brief The candidates, and the tally each has drawn.
+   * @brief The candidates, and the tally each has drawn. A candidate is a map list entry: a map,
+   * and the scenario played on it, whose title, as the server read it, is the label. A candidate
+   * without a scenario has no title, and is labelled by its map.
    */
   char maps[MAX_NEXT_MAPS][MAX_QPATH];
+  char scenarios[MAX_NEXT_MAPS][MAX_QPATH];
+  char titles[MAX_NEXT_MAPS][MAX_QPATH];
   int32_t votes[MAX_NEXT_MAPS];
   int32_t numMaps;
 
@@ -237,11 +241,6 @@ typedef struct {
    */
   Vec3 weaponMuzzle;
 } CGameClientInfo;
-
-#define WEATHER_NONE 0x0
-#define WEATHER_RAIN 0x1
-#define WEATHER_SNOW 0x2
-#define WEATHER_ASH  0x4
 
 /**
  * @brief How the camera frames whatever it is watching, in demo playback and while spectating a
@@ -390,7 +389,6 @@ typedef struct {
     RenderAtlasImage *ring;
     RenderAtlasImage *blasterFlash;
     RenderAtlasImage *anisoFlare01;
-    RenderAtlasImage *rain;
     RenderAtlasImage *snow;
     RenderAtlasImage *ash;
     RenderAtlasImage *smoke;
@@ -450,6 +448,7 @@ typedef struct {
     RenderAtlasImage *blood[4];
     RenderAtlasImage *burn[4];
     RenderAtlasImage *slug[4];
+    RenderAtlasImage *crater[3];
   } decals;
 } CGameMedia;
 

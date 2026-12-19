@@ -13,18 +13,13 @@
 -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClCompile Include="..\src\game\common\bg_pmove.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_quetoo.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_quake.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_quake2.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_race.c" />
-    <ClCompile Include="..\src\game\common\bg_pmove_quake3.c" />
     <ClInclude Include="..\src\game\common\bg_pmove.h" />
     <ClInclude Include="..\src\game\common\bg_game.h" />
     <ClInclude Include="..\src\game\common\bg_intermission.h" />
     <ClInclude Include="..\src\game\common\bg_vote.h" />
     <ClInclude Include="..\src\game\common\g_intermission.h" />
     <ClInclude Include="..\src\game\common\g_vote.h" />
+    <ClInclude Include="..\src\game\common\g_weather.h" />
     <ClInclude Include="..\src\game\common\bg_pmove_local.h" />
     <ClCompile Include="..\src\game\common\g_ai_combat.c" />
     <ClCompile Include="..\src\game\common\g_ai_goal.c" />
@@ -39,7 +34,9 @@
     <ClCompile Include="..\src\game\common\g_ai_main.c" />
     <ClInclude Include="..\src\game\common\g_ai_main.h" />
     <ClCompile Include="..\src\game\common\bg_nav.c" />
+    <ClCompile Include="..\src\game\common\bg_weather.c" />
     <ClInclude Include="..\src\game\common\bg_nav.h" />
+    <ClInclude Include="..\src\game\common\bg_weather.h" />
     <ClCompile Include="..\src\game\common\g_ai_node.c" />
     <ClCompile Include="..\src\game\common\g_ai_profile.c" />
     <ClInclude Include="..\src\game\common\g_ai_node.h" />
@@ -71,6 +68,7 @@
     <ClCompile Include="..\src\game\common\g_rules.c" />
     <ClCompile Include="..\src\game\common\g_intermission.c" />
     <ClCompile Include="..\src\game\common\g_vote.c" />
+    <ClCompile Include="..\src\game\common\g_weather.c" />
     <ClCompile Include="..\src\game\common\g_main.c" />
     <ClInclude Include="..\src\game\common\g_main.h" />
     <ClCompile Include="..\src\game\common\g_weapon.c" />
@@ -92,6 +90,18 @@
     <ClInclude Include="..\src\game\common\g_sound.h" />
     <ClCompile Include="..\src\game\common\g_util.c" />
     <ClInclude Include="..\src\game\common\g_util.h" />
+  </ItemGroup>
+  <!-- The movement, for modules that do not bring their own: a module that sets
+       QuetooGameOwnPmove compiles its own bg_pmove.c, as aces does; the
+       counterpart of a module's own bg_pmove.c, which vpath prefers, with no
+       kernels in its _SOURCES. -->
+  <ItemGroup Condition="'$(QuetooGameOwnPmove)'!='true'">
+    <ClCompile Include="..\src\game\common\bg_pmove.c" />
+    <ClCompile Include="..\src\game\common\bg_pmove_quetoo.c" />
+    <ClCompile Include="..\src\game\common\bg_pmove_quake.c" />
+    <ClCompile Include="..\src\game\common\bg_pmove_quake2.c" />
+    <ClCompile Include="..\src\game\common\bg_pmove_race.c" />
+    <ClCompile Include="..\src\game\common\bg_pmove_quake3.c" />
   </ItemGroup>
   <!-- The grapple, for modules that opt in by setting QuetooGameHook and
        defining G_HOOK; the counterpart of listing g_hook.c in a module's

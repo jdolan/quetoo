@@ -196,6 +196,26 @@ static bool R_AddSubview(RenderView *view, RenderSubview *subview, const Vec3 or
   pooled->ticks = view->ticks;
   pooled->ambient = view->ambient;
 
+  // the world seen in a mirror or through a portal is fogged as the outer view's is, or it would
+  // show clear where the view around it is hazed. A mirror's eye is this one's reflection, so
+  // that what it shows is fogged, and lost toward the horizon, by the whole path of its light
+  pooled->fogColor = view->fogColor;
+  pooled->fogNear = view->fogNear;
+  pooled->fogFar = view->fogFar;
+  pooled->fogOpacity = view->fogOpacity;
+  pooled->fogHaze = view->fogHaze;
+  pooled->fogEdge = view->fogEdge;
+  pooled->fogHorizon = view->fogHorizon;
+
+  // and its sky is the outer view's, with the sun where it is in the world
+  pooled->skyTint = view->skyTint;
+  pooled->skyFog = view->skyFog;
+  pooled->sunDirection = view->sunDirection;
+  pooled->sunColor = view->sunColor;
+  pooled->sunGlow = view->sunGlow;
+  pooled->moonDirection = view->moonDirection;
+  pooled->moonColor = view->moonColor;
+
   pooled->origin = Mat4_Transform(matrix, origin);
   pooled->forward = Mat4_RotateVector(matrix, view->forward);
   pooled->right = Mat4_RotateVector(matrix, view->right);
@@ -371,14 +391,14 @@ static void R_UpdateSubviewFramebuffer(void) {
       },
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
-        .clearColor = { 1.f, 1.f, 1.f, 1.f },
+        .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f },
         .doubleBuffered = true,
       },
     },
     .numColorTargets = 2,
     .depthAttachment = {
       .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
-      .clearDepth = 1.f
+      .clearDepth = DEPTH_FAR
     },
   });
 }
@@ -591,8 +611,8 @@ static void R_UpdateSubviewScene(const RenderView *view, RenderView *out) {
   for (int32_t j = 0; j < view->numEntities; j++, e++) {
 
     // the view weapon is placed relative to the camera it was added for, so it would appear
-    // adrift in the world of any other view
-    if (e->effects & EF_WEAPON) {
+    // adrift in the world of any other view; and what asks not to be drawn in one is not
+    if (e->effects & (EF_WEAPON | EF_NO_SUBVIEW)) {
       continue;
     }
 
@@ -606,6 +626,9 @@ static void R_UpdateSubviewScene(const RenderView *view, RenderView *out) {
 
   memcpy(out->lights, view->lights, view->numLights * sizeof(out->lights[0]));
   out->numLights = view->numLights;
+
+  memcpy(out->directionalLights, view->directionalLights, view->numDirectionalLights * sizeof(out->directionalLights[0]));
+  out->numDirectionalLights = view->numDirectionalLights;
 
   memcpy(out->sprites, view->sprites, view->numSprites * sizeof(out->sprites[0]));
   out->numSprites = view->numSprites;

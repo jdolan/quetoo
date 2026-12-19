@@ -26,6 +26,7 @@
 
 RenderMaterial *R_LoadMaterial(const char *name, AssetContext context);
 void R_ReloadMaterialStages(RenderMaterial *material);
+void R_SetMaterialVariant(const char *variant);
 
 #if defined(__R_LOCAL_H__)
 
@@ -89,7 +90,8 @@ typedef struct {
   float lerp;
   float shell;
   float envmap;
-  float padding0, padding1, padding2, padding3;
+  float fadeNear, fadeFar;
+  float neutralColor, neutralAlpha;
 } RenderMaterialUniforms;
 
 void R_MaterialUniforms(const RenderMaterial *material, int32_t surface, RenderMaterialUniforms *out);

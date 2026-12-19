@@ -50,9 +50,10 @@ PRESET_FILENAME = ".mat-fu.json"
 # Quetoo's renderer uses Quake's V-down texture coordinates, which makes the
 # per-vertex bitangent point in the image-down direction. As a result the
 # engine expects normalmaps where G encodes "+Y = image-down" -- i.e. the
-# DirectX convention. All processed normalmaps are saved in this convention.
-# (The math pipeline internally normalizes everything to OpenGL/Y-up because
-# that's what Frankot-Chellappa integration assumes.)
+# DirectX convention. The whole pipeline works in this convention: a source
+# map is brought to it (to_engine_normal), the Sobel generators make it, and
+# Frankot-Chellappa integrates it (q = -G/B is dh/drow), so a processed map is
+# saved in it as it stands.
 ENGINE_NORMAL_CONVENTION = "DirectX"
 
 
@@ -476,18 +477,10 @@ def specular_from_diffuse(diffuse_u8: np.ndarray, height_u8: np.ndarray | None,
 # Pipeline (pure functions, shared by GUI and CLI)
 # ---------------------------------------------------------------------------
 
-def to_engine_normal(opengl_u8: np.ndarray) -> np.ndarray:
-  """Convert an internal (OpenGL) normalmap to the engine's expected convention."""
-  if ENGINE_NORMAL_CONVENTION == "OpenGL":
-    return opengl_u8
-  out = opengl_u8.copy()
-  out[:, :, 1] = 255 - out[:, :, 1]
-  return out
-
-
-def to_opengl_normal(raw_u8: np.ndarray, *, source_is_directx: bool) -> np.ndarray:
-  """Return the normalmap in OpenGL convention (Y up), flipping G if needed."""
-  if not source_is_directx:
+def to_engine_normal(raw_u8: np.ndarray, *, source_is_directx: bool) -> np.ndarray:
+  """Return the normalmap in the engine's convention (DirectX, Y down), flipping G if the source
+  is the other way up."""
+  if source_is_directx == (ENGINE_NORMAL_CONVENTION == "DirectX"):
     return raw_u8
   out = raw_u8.copy()
   out[:, :, 1] = 255 - out[:, :, 1]
@@ -497,8 +490,9 @@ def to_opengl_normal(raw_u8: np.ndarray, *, source_is_directx: bool) -> np.ndarr
 def process_normal(orig_normal_u8: np.ndarray, params: dict) -> np.ndarray:
   """Apply strength + denoise + slope-gate + freq reweight to a normalmap.
 
-  The input is assumed to already be in OpenGL convention (Y up); callers
-  are responsible for converting via `to_opengl_normal` first if needed.
+  The input is assumed to already be in the engine's convention (DirectX, Y
+  down), which the output keeps; callers are responsible for converting via
+  `to_engine_normal` first if needed.
   """
   n = attenuate_normals(orig_normal_u8, float(params.get("normal_strength", 1.0)))
 
@@ -1236,7 +1230,7 @@ class NormalmapFuApp:
       return
 
     self.normal.modified = process_normal(
-      to_opengl_normal(self.normal.original,
+      to_engine_normal(self.normal.original,
                        source_is_directx=self.normal_convention_var.get() == "DirectX"),
       self._params_dict())
     self._update_tile("normal")
@@ -1348,7 +1342,9 @@ class NormalmapFuApp:
       high_gain=self._fv("n_freq_high_gain"),
     )
     # Treat the generated normals as the new "original" so that subsequent
-    # re-processing stays consistent.
+    # re-processing stays consistent. They are in the engine's convention,
+    # whatever the loaded source's was, so the source is now that.
+    self.normal_convention_var.set(ENGINE_NORMAL_CONVENTION)
     self.normal.original = normals
     self.normal.modified = normals
     if self._height_enabled():
@@ -1374,6 +1370,8 @@ class NormalmapFuApp:
       return
 
     normals = normals_from_height(src, strength=self._fv("normal_strength"))
+    # in the engine's convention, whatever the loaded source's was
+    self.normal_convention_var.set(ENGINE_NORMAL_CONVENTION)
     self.normal.original = normals
     self.normal.modified = None
     if self.normal.path is None and self.base_path is not None \
@@ -1796,7 +1794,7 @@ def _enumerate_bases(directory: Path) -> list[tuple[str, Path]]:
 def cmd_batch(args) -> int:
   preset = json.loads(Path(args.preset).read_text())
   params = preset.get("params") or {}
-  dx_to_gl = preset.get("normal_convention", "OpenGL") == "DirectX"
+  source_is_directx = preset.get("normal_convention", "OpenGL") == "DirectX"
   as_heightmap = preset.get("height_convention", "Heightmap") == "Heightmap"
   generate_height = bool(preset.get("generate_height", True))
   save_set = set(s.strip() for s in args.save.split(",") if s.strip())
@@ -1880,7 +1878,7 @@ def cmd_batch(args) -> int:
       norm_alpha = proc_height
     elif norm_rgb is not None:
       proc_normal = process_normal(
-        to_opengl_normal(norm_rgb, source_is_directx=dx_to_gl), params)
+        to_engine_normal(norm_rgb, source_is_directx=source_is_directx), params)
       if generate_height:
         proc_height = process_height(proc_normal, params, as_heightmap=as_heightmap)
 

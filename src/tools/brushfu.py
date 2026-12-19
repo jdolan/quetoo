@@ -13,16 +13,17 @@ which are evenly spaced at any segment count. Rounding warps the faces between t
 cell, one piece of the profile in one slice, is the convex hull of its corners: a single brush whose
 neighbours overlap it in slivers, never leaving a gap. A straight hallway needs no hulls; it is one
 prism per wall and per arch facet, and shares its cross section with the curve exactly.
+
 """
 
 import argparse
 import math
-import os
 import sys
-import tempfile
 from dataclasses import dataclass, replace
 from itertools import combinations
 from math import atan2, cos, gcd, hypot, radians, sin
+
+from mapfile import CAULK, SCALE, Brush, Entity, Face, cross3, dot3, face_line, sub3, write_map
 
 
 class BrushError(ValueError):
@@ -187,26 +188,6 @@ def build_section(h: Hallway) -> Section:
   return Section(pieces, rhos, visible, chain)
 
 
-def cross3(a, b):
-  return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
-
-
-def sub3(a, b):
-  return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-
-def dot3(a, b):
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-@dataclass
-class Face:
-  normal: tuple
-  dist: int
-  points: list
-  triple: tuple
-
-
 def hull_faces(points):
   """Exact convex hull of integer points: every supporting plane with at least three of them."""
   points = sorted(set(points))
@@ -254,36 +235,10 @@ def check_convex(points, faces):
 
 
 @dataclass
-class Brush:
-  lines: list
-  points: list
-  faces: list
-
-
-@dataclass
 class Hall:
   """The brushes of a hallway, grouped as they are written: one group per slice of a curve."""
   groups: list
   stats: dict
-
-
-CAULK = "common/caulk"
-SCALE = 0.25
-
-
-def axial_axes(n):
-  ax, ay, az = abs(n[0]), abs(n[1]), abs(n[2])
-  if az >= ax and az >= ay:
-    return "1 0 0", "0 -1 0"
-  if ax >= ay:
-    return "0 1 0", "0 0 -1"
-  return "1 0 0", "0 0 -1"
-
-
-def face_line(face) -> str:
-  pts = " ".join(f"( {p[0]} {p[1]} {p[2]} )" for p in face.triple)
-  u, v = axial_axes(face.normal)
-  return f"{pts} {CAULK} [ {u} 0 ] [ {v} 0 ] 0 {SCALE} {SCALE}"
 
 
 def ring_paths(rhos, count, angle):
@@ -510,35 +465,10 @@ def build_straight(h: Hallway, length: int, texture: str = None, scale: float = 
   return Hall([brushes], {"radial": 0.0, "inverted": 0})
 
 
-def render_entities(hall: Hall) -> str:
-  out = ["// entity 0\n{\n\"classname\" \"func_group\"\n"]
-  brushes = [brush for group in hall.groups for brush in group]
-  for n, brush in enumerate(brushes):
-    out.append(f"// brush {n}\n{{\n" + "\n".join(brush.lines) + "\n}\n")
-  out.append("}\n")
-  return "".join(out)
-
-
-HEADER = "// Game: Quetoo\n// Format: Quake3 (Valve)\n"
-WORLDSPAWN = "// entity 0\n{\n\"mapversion\" \"220\"\n\"classname\" \"worldspawn\"\n}\n"
-
-
-def renumber(text: str) -> str:
-  count = iter(range(1 << 30))
-  return "".join(f"// entity {next(count)}\n" if line == "// entity 0\n" else line for line in text.splitlines(True))
-
-
-def write_atomic(path: str, text: str) -> None:
-  directory = os.path.dirname(os.path.abspath(path))
-  fd, temp = tempfile.mkstemp(dir=directory, suffix=".tmp")
-  try:
-    with os.fdopen(fd, "w") as f:
-      f.write(text)
-    os.replace(temp, path)
-  except BaseException:
-    if os.path.exists(temp):
-      os.unlink(temp)
-    raise
+def hall_entities(hall: Hall) -> list:
+  """A worldspawn, and a func_group holding every brush of the hallway."""
+  brushes = [brush.lines for group in hall.groups for brush in group]
+  return [Entity({"mapversion": "220", "classname": "worldspawn"}), Entity({"classname": "func_group"}, brushes)]
 
 
 def parse_args(argv=None):
@@ -581,11 +511,7 @@ def main(argv=None) -> int:
     print(f"brushfu: {e}", file=sys.stderr)
     return 1
 
-  text = renumber(HEADER + WORLDSPAWN + render_entities(hall))
-  if args.output:
-    write_atomic(args.output, text)
-  else:
-    sys.stdout.write(text)
+  write_map(hall_entities(hall), args.output)
 
   brushes = sum(len(g) for g in hall.groups)
   if args.straight is not None:

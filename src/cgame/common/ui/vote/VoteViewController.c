@@ -111,7 +111,7 @@ static void enumerateMaps(const char *path, void *data) {
   Select *select = data;
 
   char name[MAX_QPATH];
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
 
   $(select, addOption, name, NULL);
 }

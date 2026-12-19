@@ -267,7 +267,7 @@ Vec3 G_GetOrigin(const GameEntity *ent) {
 /**
  * @brief Emits a temporary damage visual effect at the specified position and surface normal.
  */
-static void G_SpawnDamage(GameTempEntity type, const Vec3 pos, const Vec3 normal, int32_t damage) {
+void G_SpawnDamage(GameTempEntity type, const Vec3 pos, const Vec3 normal, int32_t damage) {
 
   if (damage < 1) {
     return;
@@ -343,6 +343,53 @@ static bool G_ModifyDamage_Common(GameEntity *target, GameEntity *attacker, int3
 }
 
 GameModifyDamageHook G_ModifyDamage = G_ModifyDamage_Common;
+
+/**
+ * @brief The tail of the `G_LocateDamage` chain: the attack strikes the target as a whole.
+ */
+static void G_LocateDamage_Common(GameDamage *dmg) {
+}
+
+GameLocateDamageHook G_LocateDamage = G_LocateDamage_Common;
+
+/**
+ * @return The index of the box among `boxes` that the line of an attack enters first, or -1 if it
+ * misses them all. The attack lands at `point`, travelling along `dir`. The boxes are in `ent`'s own
+ * space: forward, left and up from its origin, turned by its angles. A box that encloses others,
+ * such as a body about a head, is best tested apart, after them.
+ */
+int32_t G_HitBox(const GameEntity *ent, const Vec3 point, const Vec3 dir, const Box3 *boxes, int32_t count) {
+
+  if (Vec3_Equal(dir, Vec3_Zero())) {
+    return -1;
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(ent->s.angles, &forward, &right, &up);
+
+  // the line through the entity, from well before it to well beyond it
+  const float reach = 2.f * Box3_Radius(ent->bounds) + 1.f;
+  const Vec3 line = Vec3_Normalize(dir);
+
+  const Vec3 start = Vec3_Subtract(Vec3_Fmaf(point, -reach, line), ent->s.origin);
+  const Vec3 end = Vec3_Subtract(Vec3_Fmaf(point, reach, line), ent->s.origin);
+
+  const Vec3 localStart = MakeVec3(Vec3_Dot(start, forward), -Vec3_Dot(start, right), Vec3_Dot(start, up));
+  const Vec3 localEnd = MakeVec3(Vec3_Dot(end, forward), -Vec3_Dot(end, right), Vec3_Dot(end, up));
+
+  int32_t hit = -1;
+  float first = 1.f;
+
+  for (int32_t i = 0; i < count; i++) {
+    const float fraction = Box3_RayFraction(localStart, localEnd, boxes[i]);
+    if (fraction < first) {
+      first = fraction;
+      hit = i;
+    }
+  }
+
+  return hit;
+}
 
 /**
  * @brief Damage routine. The inflictor imparts damage on the target on behalf
@@ -445,6 +492,19 @@ void G_Damage(const GameDamage *dmg) {
     }
   }
 
+  // the part of the target struck decides what of it the damage reaches
+  GameDamage located = *dmg;
+  located.damage = damage;
+  located.knockback = knockback;
+  located.mod = mod;
+
+  G_LocateDamage(&located);
+
+  damage = located.damage;
+  knockback = located.knockback;
+  dflags = located.flags;
+  mod = located.mod;
+
   GameClient *client = target->client;
 
   // calculate velocity change due to knockback
@@ -489,7 +549,9 @@ void G_Damage(const GameDamage *dmg) {
   if ((target->flags & FL_GOD_MODE) && !(dflags & DMG_NO_GOD)) {
     damageArmor = damage;
     damageHealth = 0;
-    G_SpawnDamage(TE_BLOOD, pos, normal, damage);
+    if (!(dflags & DMG_NO_BLOOD)) {
+      G_SpawnDamage(TE_BLOOD, pos, normal, damage);
+    }
   } else { // or armor protection
     damageArmor = G_CheckArmor(target, pos, normal, damage, dflags);
     damageHealth = damage - damageArmor;
@@ -508,7 +570,9 @@ void G_Damage(const GameDamage *dmg) {
   // do the damage
   if (damageHealth && (target->health || target->dead)) {
     if (G_IsMeat(target)) {
-      G_SpawnDamage(TE_BLOOD, pos, normal, damageHealth);
+      if (!(dflags & DMG_NO_BLOOD)) {
+        G_SpawnDamage(TE_BLOOD, pos, normal, damageHealth);
+      }
     } else if (dflags & DMG_BULLET) {
       G_SpawnDamage(TE_BULLET, pos, normal, damageHealth);
     } else {

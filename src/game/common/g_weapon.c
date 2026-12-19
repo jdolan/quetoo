@@ -329,7 +329,7 @@ GameEntity *G_DropBackpack(GameClient *cl, bool allWeapons) {
  * @brief Returns true if the specified client can fire their weapon, false
  * otherwise.
  */
-static bool G_FireWeapon(GameClient *cl) {
+bool G_FireWeapon(GameClient *cl) {
 
   const uint32_t buttons = (cl->latchedButtons | cl->buttons);
 
@@ -376,7 +376,7 @@ static bool G_FireWeapon(GameClient *cl) {
 /**
  * @brief Records that the weapon was fired, decrementing ammo and advancing the attack animation.
  */
-static void G_WeaponFired(GameClient *cl, uint32_t interval, uint32_t ammoNeeded) {
+void G_WeaponFired(GameClient *cl, uint32_t interval, uint32_t ammoNeeded) {
 
   // set the attack animation
   G_SetAnimation(cl, ANIM_TORSO_ATTACK1, true);

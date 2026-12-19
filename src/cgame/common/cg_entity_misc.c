@@ -20,6 +20,7 @@
  */
 
 #include "cg_local.h"
+#include "cg_entity_instance.h"
 
 /**
  * @brief The `misc_dist` type.
@@ -500,13 +501,15 @@ const CGameEntityClass cgameMiscFlame = {
  */
 static void Cg_misc_model_Init(CGameEntity *self) {
 
-  RenderEntity *entity = self->data;
+  CGameMiscModel *misc = self->data;
+  RenderEntity *entity = &misc->entity;
 
   entity->origin = self->origin;
   entity->angles = cgi.EntityValue(self->def, "angles")->vec3;
   entity->scale = cgi.EntityValue(self->def, "scale")->value ?: 1.f;
   entity->lerp = 1.f;
   entity->color = Vec4_One();
+  entity->effects = EF_SCENERY;
 
   const Entity *model = cgi.EntityValue(self->def, "model");
   if (model->parsed & ENTITY_STRING) {
@@ -514,6 +517,25 @@ static void Cg_misc_model_Init(CGameEntity *self) {
     if (entity->model) {
       entity->bounds = Box3_Scale(entity->model->bounds, entity->scale);
       entity->absBounds = Box3_Translate(entity->bounds, entity->origin);
+
+      // a skin is a `.skin` file in the model's directory, as an aircraft's liveries are
+      const Entity *skin = cgi.EntityValue(self->def, "skin");
+      if ((skin->parsed & ENTITY_STRING) && *skin->string) {
+
+        char dir[MAX_QPATH];
+        Dirname(model->string, dir);
+
+        const char *path = va("%s%s.skin", dir, skin->string);
+
+        CGameModelSkin *modelSkin = cgi.Malloc(sizeof(*modelSkin), MEM_TAG_CGAME_LEVEL);
+        if (Cg_LoadModelSkin(path, modelSkin)) {
+          Str_Copy(misc->skin, skin->string, sizeof(misc->skin));
+          Cg_ApplyModelSkin(modelSkin, entity);
+        } else {
+          Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), path);
+        }
+        cgi.Free(modelSkin);
+      }
     } else {
       Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), model->string);
     }
@@ -523,14 +545,208 @@ static void Cg_misc_model_Init(CGameEntity *self) {
 }
 
 /**
- * @brief Adds the `misc_model` entity's render entity to the view each frame.
+ * @return True if the `misc_model` may be drawn with others of its model and skin, as an instance of one entity:
+ * if nothing about it varies from frame to frame, or is not an instance's to vary, and what the
+ * instanced draw omits, which is the material stages, the faces that blend, and the frames of an
+ * animation, its model does not have.
+ */
+static bool Cg_misc_model_Instancable(const CGameEntity *self) {
+
+  const CGameMiscModel *misc = self->data;
+  const RenderEntity *entity = &misc->entity;
+
+  if (!IS_MESH_MODEL(entity->model) || entity->model->mesh->numFrames != 1) {
+    return false;
+  }
+
+  if (entity->effects != EF_SCENERY || self->target) {
+    return false;
+  }
+
+  // a model that is another's target, a teammate or in any way given a state is left as it is
+  static const char *keys[] = { "target", "targetname", "team", "effects", "frame" };
+  for (size_t i = 0; i < lengthof(keys); i++) {
+    if (cgi.EntityValue(self->def, keys[i])->parsed) {
+      return false;
+    }
+  }
+
+  const RenderMeshFace *face = entity->model->mesh->faces;
+  for (int32_t i = 0; i < entity->model->mesh->numFaces; i++, face++) {
+
+    const RenderMaterial *worn = entity->hasSkins ? entity->skins[i] : face->material;
+
+    const Material *material = worn ? worn->def : NULL;
+    if (material && ((material->surface & (SURF_MASK_BLEND | SURF_MATERIAL)) || (material->stageFlags & STAGE_DRAW))) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @brief A group of `misc_model`s of the same model and skin that stand in the same block, which are
+ * drawn as the instances of one buffer.
+ */
+typedef struct {
+  int64_t key;
+  const RenderModel *model;
+  CGameEntity *leader;
+  int32_t count;
+  RenderInstance *instances;
+  int32_t numInstances;
+} CGameMiscModelInstanced;
+
+/**
+ * @brief Draws the map's static `misc_model`s instanced, an entity for each model in each BSP block, as
+ * the level loads, so that a map with hundreds of buildings draws a few dozen entities, in a few
+ * dozen draws, for them. The rest, which have effects, a target, animation or a state, or
+ * materials the instanced draw omits, stay as entities of their own; so do any in the editor,
+ * which edits them.
+ */
+static void Cg_misc_model_PostInit(void) {
+
+  if (editor->value) {
+    return;
+  }
+
+  int32_t numModels = 0;
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+    numModels += VectorElement(cgameEntities, CGameEntity, i)->clazz == &cgameMiscModel;
+  }
+
+  if (numModels == 0) {
+    return;
+  }
+
+  CGameMiscModelInstanced *instanced = cgi.Malloc(numModels * sizeof(*instanced), MEM_TAG_CGAME_LEVEL);
+  int32_t *instancedOf = cgi.Malloc(numModels * sizeof(*instancedOf), MEM_TAG_CGAME_LEVEL);
+  int32_t numInstanced = 0;
+
+  int32_t m = 0;
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+
+    CGameEntity *self = VectorElement(cgameEntities, CGameEntity, i);
+    if (self->clazz != &cgameMiscModel) {
+      continue;
+    }
+
+    instancedOf[m] = -1;
+
+    if (Cg_misc_model_Instancable(self)) {
+
+      const CGameMiscModel *misc = self->data;
+      const int64_t key = Cg_EntityInstancedKey(misc->entity.origin, 0.f);
+
+      int32_t b = 0;
+      while (b < numInstanced && (instanced[b].key != key || instanced[b].model != misc->entity.model ||
+                                  Str_Compare(((const CGameMiscModel *) instanced[b].leader->data)->skin, misc->skin))) {
+        b++;
+      }
+
+      if (b == numInstanced) {
+        instanced[numInstanced++] = (CGameMiscModelInstanced) { .key = key, .model = misc->entity.model, .leader = self };
+      }
+
+      instanced[b].count++;
+      instancedOf[m] = b;
+    }
+
+    m++;
+  }
+
+  for (int32_t b = 0; b < numInstanced; b++) {
+    instanced[b].instances = instanced[b].count > 1 ? cgi.Malloc(instanced[b].count * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL) : NULL;
+  }
+
+  m = 0;
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+
+    CGameEntity *self = VectorElement(cgameEntities, CGameEntity, i);
+    if (self->clazz != &cgameMiscModel) {
+      continue;
+    }
+
+    CGameMiscModelInstanced *group = instancedOf[m] >= 0 ? &instanced[instancedOf[m]] : NULL;
+    m++;
+
+    // a model alone in its block is drawn as it is
+    if (!group || group->count < 2) {
+      continue;
+    }
+
+    CGameMiscModel *misc = self->data;
+
+    group->instances[group->numInstances++] = (RenderInstance) {
+      .origin = misc->entity.origin,
+      .angles = misc->entity.angles,
+      .scale = misc->entity.scale,
+      .color = Vec4_One(),
+    };
+
+    misc->instanced = true;
+    self->bounds = misc->entity.absBounds;
+  }
+
+  int32_t numEntities = 0, numInstances = 0;
+
+  for (int32_t b = 0; b < numInstanced; b++) {
+
+    const CGameMiscModelInstanced *group = &instanced[b];
+    if (group->count < 2) {
+      continue;
+    }
+
+    CGameMiscModel *leader = group->leader->data;
+
+    // the instances wear the leader's skin, which is theirs: a group is of one skin
+    leader->instancedEntity = cgi.LinkMalloc(sizeof(RenderEntity), leader);
+    *leader->instancedEntity = (RenderEntity) {
+      .id = leader,
+      .model = group->model,
+      .instances = cgi.CreateInstanceBuffer(group->instances, group->count),
+      .scale = 1.f,
+      .lerp = 1.f,
+      .color = Vec4_One(),
+      .effects = EF_SCENERY,
+      .hasSkins = leader->entity.hasSkins,
+    };
+
+    memcpy(leader->instancedEntity->skins, leader->entity.skins, sizeof(leader->entity.skins));
+
+    numEntities++;
+    numInstances += group->count;
+
+    cgi.Free(group->instances);
+  }
+
+  cgi.Free(instanced);
+  cgi.Free(instancedOf);
+
+  Cg_Debug("%d of %d models in %d instanced entities\n", numInstances, numModels, numEntities);
+}
+
+/**
+ * @brief Adds the `misc_model` entity's render entity to the view each frame, or the instanced entity it
+ * leads.
+ * It is scenery, which the renderer draws only within `r_entityDistance`.
  */
 static void Cg_misc_model_Think(CGameEntity *self) {
 
-  const RenderEntity *entity = self->data;
+  const CGameMiscModel *misc = self->data;
 
-  if (entity->model) {
-    RenderEntity *out = cgi.AddEntity(cgi.view, entity);
+  if (misc->instanced) {
+
+    if (misc->instancedEntity) {
+      cgi.AddEntity(cgi.view, misc->instancedEntity);
+    }
+
+    return;
+  }
+
+  if (misc->entity.model) {
+    const RenderEntity *out = cgi.AddEntity(cgi.view, &misc->entity);
     if (out) {
       self->bounds = out->absModelBounds;
     }
@@ -544,7 +760,8 @@ const CGameEntityClass cgameMiscModel = {
   .classname = "misc_model",
   .Init = Cg_misc_model_Init,
   .Think = Cg_misc_model_Think,
-  .dataSize = sizeof(RenderEntity)
+  .PostInit = Cg_misc_model_PostInit,
+  .dataSize = sizeof(CGameMiscModel)
 };
 
 /**
@@ -555,7 +772,99 @@ typedef struct {
    * @brief The play sample template.
    */
   SoundPlaySample play;
+
+  /**
+   * @brief What the sound asks of the world to be heard, from its keys, in world units.
+   */
+  SoundAmbient ambient;
+
+  /**
+   * @brief The gain the sound has this frame, which eases toward the gain it should have, and when
+   * it was last eased.
+   */
+  float gain;
+  uint32_t time;
 } CGameMiscSound;
+
+/**
+ * @brief The seconds in which an ambient sound eases to its gain: the sun, the weather and the
+ * pilot's height change slowly, but a climb or a passing cloud must not click.
+ */
+#define CG_AMBIENT_EASE 1.f
+
+/**
+ * @brief The reach, in metres, of the downward trace that finds the ground beneath the eye.
+ */
+#define CG_AMBIENT_REACH 400.f
+
+/**
+ * @brief The height of the eye above the ground, shared by every ambient sound of a frame.
+ */
+static struct {
+  uint32_t time;
+  float height;
+  bool known;
+} eyeGround;
+
+/**
+ * @brief The default of `Cg_AmbientGain`: the sound is not changed.
+ */
+static float Cg_AmbientGain_Common(const struct CGameEntity *self) {
+  return 1.f;
+}
+
+CGameAmbientGainHook Cg_AmbientGain = Cg_AmbientGain_Common;
+
+/**
+ * @return The height of the eye above the ground beneath it, in world units, eased, which is found
+ * once a frame by one trace, for every ambient sound that has a ceiling.
+ */
+static float Cg_AmbientHeight(void) {
+
+  const uint32_t time = cgi.client->unclampedTime;
+  if (time == eyeGround.time && eyeGround.known) {
+    return eyeGround.height;
+  }
+
+  const Vec3 eye = cgi.view->origin;
+  const float reach = CG_AMBIENT_REACH * cgameUnitsPerMetre;
+
+  const CollisionTrace tr = cgi.Trace(eye, Vec3_Fmaf(eye, -reach, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+  const float height = tr.startSolid ? 0.f : tr.fraction * reach;
+
+  if (!eyeGround.known || time < eyeGround.time) {
+    eyeGround.height = height;
+  } else {
+    const float seconds = (time - eyeGround.time) / 1000.f;
+    eyeGround.height += (height - eyeGround.height) * Minf(1.f, seconds / .5f);
+  }
+
+  eyeGround.time = time;
+  eyeGround.known = true;
+
+  return eyeGround.height;
+}
+
+/**
+ * @return The gain, from 0 to 1, that the sound should have this frame: where the sun is, how it
+ * rains and snows, how high above the ground, and how far from the sound, the listener is, and what
+ * the module says of the rest.
+ */
+static float Cg_MiscSoundGain(const CGameEntity *self, const CGameMiscSound *sound) {
+
+  const WeatherPrecipitation *p = Cg_Precipitation();
+
+  const SoundAmbientListener listener = {
+    // with no time of day, it is day
+    .elevation = Cg_Sun()->shines ? Cg_Sun()->elevation : 45.f,
+    .rain = p->rain,
+    .snow = p->snow,
+    .height = sound->ambient.ceiling > 0.f ? Cg_AmbientHeight() : 0.f,
+    .distance = sound->ambient.radius > 0.f ? Vec3_Distance(cgi.view->origin, self->origin) : 0.f
+  };
+
+  return Sound_AmbientGain(&sound->ambient, &listener) * Cg_AmbientGain(self);
+}
 
 /**
  * @brief Initializes a `misc_sound` entity by loading its sample and configuring play parameters.
@@ -580,6 +889,37 @@ static void Cg_misc_sound_Init(CGameEntity *self) {
     sound->play.flags |= S_PLAY_LOOP | S_PLAY_FRAME;
   }
 
+  // a sound with no attenuation is global: it is heard about the listener, wherever they are
+  const Entity *attenuation = cgi.EntityValue(self->def, "attenuation");
+  if ((attenuation->parsed & ENTITY_STRING) && !Str_Compare(attenuation->string, "none")) {
+    sound->play.flags |= S_PLAY_RELATIVE;
+  }
+
+  SoundAmbient *ambient = &sound->ambient;
+
+  const Entity *volume = cgi.EntityValue(self->def, "volume");
+  ambient->volume = (volume->parsed & ENTITY_FLOAT) ? volume->value : 1.f;
+
+  ambient->ceiling = cgi.EntityValue(self->def, "ceiling")->value * cgameUnitsPerMetre;
+  ambient->radius = cgi.EntityValue(self->def, "radius")->value * cgameUnitsPerMetre;
+
+  const Entity *window = cgi.EntityValue(self->def, "sun");
+  if (window->parsed & ENTITY_VEC2) {
+    ambient->sunMin = window->vec2.x;
+    ambient->sunMax = window->vec2.y;
+    ambient->timed = true;
+  }
+
+  const Entity *fade = cgi.EntityValue(self->def, "fade");
+  ambient->fade = (fade->parsed & ENTITY_FLOAT) && fade->value > 0.f ? fade->value : 4.f;
+
+  const Entity *rain = cgi.EntityValue(self->def, "rain");
+  ambient->rain = (rain->parsed & ENTITY_FLOAT) ? rain->value : 1.f;
+
+  const Entity *snow = cgi.EntityValue(self->def, "snow");
+  ambient->snow = (snow->parsed & ENTITY_FLOAT) ? snow->value : 1.f;
+
+  sound->gain = -1.f;
   sound->play.data = sound;
 }
 
@@ -588,11 +928,37 @@ static void Cg_misc_sound_Init(CGameEntity *self) {
  */
 static void Cg_misc_sound_Think(CGameEntity *self) {
 
-  const CGameMiscSound *sound = self->data;
+  CGameMiscSound *sound = self->data;
 
-  if (sound->play.sample) {
-    Cg_AddSample(cgi.stage, &sound->play);
+  if (!sound->play.sample) {
+    return;
   }
+
+  SoundPlaySample play = sound->play;
+
+  if (self->hz == 0.f) {
+    const float target = Cg_MiscSoundGain(self, sound);
+
+    const uint32_t time = cgi.client->unclampedTime;
+    if (sound->gain < 0.f) {
+      sound->gain = target;
+    } else {
+      const float seconds = time > sound->time ? (time - sound->time) / 1000.f : 0.f;
+      sound->gain += (target - sound->gain) * Minf(1.f, seconds / CG_AMBIENT_EASE);
+    }
+    sound->time = time;
+
+    if (sound->gain < .004f) {
+      return;
+    }
+
+    play.gain = sound->gain;
+  } else if (sound->ambient.volume != 1.f) {
+    // a sound emitted again and again is one shot each time, at its volume
+    play.gain = sound->ambient.volume;
+  }
+
+  Cg_AddSample(cgi.stage, &play);
 }
 
 /**
@@ -897,294 +1263,4 @@ const CGameEntityClass cgameMiscSteam = {
   .Init = Cg_misc_steam_Init,
   .Think = Cg_misc_steam_Think,
   .dataSize = sizeof(CGameMiscSteam)
-};
-
-/**
- * @brief The `misc_weather` type.
- */
-typedef struct {
-  /**
-   * @brief The weather type bitmask.
-   */
-  int32_t weather;
-
-  /**
-   * @brief The sprite origins (xyz) and fall heights (w).
-   */
-  Vec4 *origins;
-
-  /**
-   * @brief The count of sprite origins.
-   */
-  int32_t numOrigins;
-
-  /**
-   * @brief The density multiplier.
-   */
-  float density;
-
-  /**
-   * @brief The count of active sprites.
-   */
-  int32_t numActive;
-
-  /**
-   * @brief The ambient sound sample.
-   */
-  SoundSample *sample;
-
-  /**
-   * @brief The last client time this emitter was visible.
-   */
-  uint32_t lastVisible;
-} CGameWeather;
-
-/**
- * @brief Initializes a `misc_weather` entity by reading weather type, sound, and brush spawn origins.
- */
-static void Cg_misc_weather_Init(CGameEntity *self) {
-
-  CGameWeather *weather = self->data;
-
-  const char *type = cgi.EntityValue(self->def, "weather")->nullableString;
-  if (type) {
-    if (Str_Find(type, "rain")) {
-      weather->weather |= WEATHER_RAIN;
-    }
-    if (Str_Find(type, "snow")) {
-      weather->weather |= WEATHER_SNOW;
-    }
-    if (Str_Find(type, "ash")) {
-      weather->weather |= WEATHER_ASH;
-    }
-  }
-
-  if (!weather->weather) {
-    weather->weather = WEATHER_RAIN;
-  }
-
-  const char *sound = cgi.EntityValue(self->def, "sound")->nullableString;
-  if (sound) {
-    if (Str_Compare(sound, "none")) {
-      weather->sample = cgi.LoadSample(sound, ASSET_CONTEXT_SOUNDS);
-    }
-  } else {
-    if (weather->weather & WEATHER_RAIN) {
-      weather->sample = cgameMedia.sounds.rain;
-    } else if (weather->weather & WEATHER_SNOW) {
-      weather->sample = cgameMedia.sounds.snow;
-    } else if (weather->weather & WEATHER_ASH) {
-      weather->sample = cgameMedia.sounds.ash;
-    }
-  }
-
-  weather->density = cgi.EntityValue(self->def, "density")->value ?: 1.f;
-
-  if (weather->weather & WEATHER_RAIN) {
-    self->hz = cgi.EntityValue(self->def, "hz")->value ?: 30.f;
-  } else {
-    self->hz = cgi.EntityValue(self->def, "hz")->value ?: 10.f;
-  }
-
-  self->bounds = Box3_Null();
-
-  const CollisionBsp *bsp = cgi.WorldModel()->bsp->collision;
-  const Entity *brushDef = self->id < bsp->numEntities ? bsp->entities[self->id] : self->def;
-  Vector *brushes = cgi.EntityBrushes(brushDef);
-  for (size_t i = 0; i < brushes->count; i++) {
-
-    const CollisionBrush *brush = VectorValue(brushes, CollisionBrush *, i);
-    self->bounds = Box3_Union(self->bounds, brush->bounds);
-
-    const Vec3 brushSize = Box3_Size(brush->bounds);
-
-    // Grid spacing derived from XY footprint and density, independent of brush height
-    const float spacing = powf(brushSize.x * brushSize.y, 0.25f) / sqrtf(weather->density);
-    const int32_t numCols = Maxi((int32_t) (brushSize.x / spacing), 1);
-    const int32_t numRows = Maxi((int32_t) (brushSize.y / spacing), 1);
-    const float dx = brushSize.x / numCols;
-    const float dy = brushSize.y / numRows;
-
-    if (weather->origins) {
-      weather->origins = cgi.Realloc(weather->origins, (weather->numOrigins + numCols * numRows) * sizeof(Vec4));
-    } else {
-      weather->origins = cgi.LinkMalloc(numCols * numRows * sizeof(Vec4), weather);
-    }
-
-    for (int32_t row = 0; row < numRows; row++) {
-      for (int32_t col = 0; col < numCols; col++) {
-
-        const float x = brush->bounds.mins.x + (col + 0.5f) * dx;
-        const float y = brush->bounds.mins.y + (row + 0.5f) * dy;
-
-        for (float z = brush->bounds.maxs.z; z >= brush->bounds.mins.z; z -= 1.f) {
-          if (cgi.PointInsideBrush(MakeVec3(x, y, z), brush)) {
-            weather->origins[weather->numOrigins++] = MakeVec4(x, y, z, 0.f);
-            break;
-          }
-        }
-      }
-    }
-  }
-
-  release(brushes);
-}
-
-/**
- * @brief Think callback that decrements the active weather sprite count when a sprite expires.
- */
-static void Cg_misc_weather_SpriteThink(CGameSprite *sprite, float life, float delta) {
-
-  CGameWeather *weather = sprite->data;
-
-  if (life >= 1.f) {
-    weather->numActive--;
-  }
-}
-
-/**
- * @brief Spawns one weather sprite and optionally backdates it for visibility catch-up.
- */
-static CGameSprite *Cg_misc_weather_SpawnSprite(CGameEntity *self, CGameWeather *weather, uint32_t ageMsec) {
-
-  const int32_t index = RandomRangei(0, weather->numOrigins);
-  Vec4 *origin = &weather->origins[index];
-  Vec3 pos = MakeVec3(origin->x, origin->y, origin->z);
-
-  if (origin->w == 0.f) {
-    const Vec3 end = MakeVec3(pos.x, pos.y, pos.z - MAX_WORLD_AXIAL);
-    const CollisionTrace trace = cgi.Trace(pos, end, Box3_Zero(), NULL, CONTENTS_SOLID);
-    origin->w = pos.z - trace.end.z;
-    self->bounds = Box3_Append(self->bounds, trace.end);
-  }
-
-  float height = origin->w;
-
-  // Distribute spawn origins randomly along the vertical axis to avoid "sheet" effect.
-  const float verticalOffset = Randomf() * origin->w;
-  pos.z -= verticalOffset;
-  height = origin->w - verticalOffset;
-
-  CGameSprite s = {
-    .origin = pos,
-    .Think = Cg_misc_weather_SpriteThink,
-    .data = weather,
-    .flags = SPRITE_DATA_NO_FREE,
-  };
-
-  if (weather->weather & WEATHER_RAIN) {
-    s.atlasImage = cgameMedia.sprites.rain;
-    s.color = MakeVec3(1.f, 1.f, 1.f);
-    s.size = 32.f;
-    s.velocity = Vec3_Subtract(Vec3_RandomRange(-2.f, 2.f), MakeVec3(0.f, 0.f, 800.f));
-    s.axis = SPRITE_AXIS_X | SPRITE_AXIS_Y;
-    s.lifetime = 1000.f * Maxf(height - s.size, 0.f) / 800.f * RandomRangef(.8f, 1.2f);
-    s.lighting = 1.f;
-
-    // Suppress splash bursts for catch-up sprites; they should appear already in-flight.
-    if (!ageMsec && Randomf() > .8f) {
-      Cg_AddSprite(&(CGameSprite) {
-        .atlasImage = cgameMedia.sprites.waterRing,
-        .lifetime = 300,
-        .origin = MakeVec3(pos.x, pos.y, pos.z - height + 2.f),
-        .size = 4.f,
-        .sizeVelocity = 4.f * 6.f,
-        .rotation = RandomRadian(),
-        .dir = Vec3_Up(),
-        .color = MakeVec3(1.f, 1.f, 1.f),
-        .lighting = 1.f
-      });
-    }
-  } else if (weather->weather & WEATHER_SNOW) {
-    s.atlasImage = cgameMedia.sprites.snow;
-    s.color = MakeVec3(1.f, 1.f, 1.f);
-    s.size = 4.f;
-    s.velocity = Vec3_Subtract(Vec3_RandomRange(-12.f, 12.f), MakeVec3(0.f, 0.f, 120.f));
-    s.acceleration = Vec3_RandomRange(-12.f, 12.f);
-    s.lifetime = 1000.f * height / 120.f * RandomRangef(.8f, 1.2f);
-  } else if (weather->weather & WEATHER_ASH) {
-    const float color = RandomRangef(0.25f, 0.75f);
-    s.atlasImage = cgameMedia.sprites.ash;
-    s.color = MakeVec3(color, color, color);
-    s.size = RandomRangef(1.f, 3.f);
-    s.velocity = Vec3_Subtract(Vec3_RandomRange(-12.f, 12.f), MakeVec3(0.f, 0.f, 25.f));
-    s.acceleration = Vec3_RandomRange(-12.f, 12.f);
-    s.rotation = RandomRadian();
-    s.lifetime = 1000.f * height / 25.f * RandomRangef(.8f, 1.2f);
-  }
-
-  CGameSprite *emitted = Cg_AddSprite(&s);
-  if (!emitted) {
-    return NULL;
-  }
-
-  if (ageMsec && emitted->lifetime > 1) {
-    ageMsec = (uint32_t) Minui64(ageMsec, emitted->lifetime - 1);
-    emitted->time -= ageMsec;
-    emitted->timestamp -= ageMsec;
-  }
-
-  weather->numActive++;
-  return emitted;
-}
-
-/**
- * @brief Edit callback that purges all live sprites referencing this entity's data.
- */
-static void Cg_misc_weather_Free(CGameEntity *self) {
-  Cg_FreeSpritesByData(self->data);
-  ((CGameWeather *)self->data)->lastVisible = 0;
-}
-
-static void Cg_misc_weather_Think(CGameEntity *self) {
-
-  if (!cg_addWeather->value) {
-    return;
-  }
-
-  CGameWeather *weather = self->data;
-
-  const uint32_t now = cgi.client->unclampedTime;
-  if (weather->sample) {
-    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
-      .sample = weather->sample,
-      .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
-      .entity = Cg_Self()
-    });
-  }
-
-  uint32_t hiddenMsec = 0;
-  if (weather->lastVisible) {
-    const uint32_t elapsed = now - weather->lastVisible;
-    const uint32_t gapThreshold = (uint32_t) Maxui64(cgi.client->worldMsec * 2u, 64u);
-    if (elapsed > gapThreshold) {
-      hiddenMsec = elapsed;
-    }
-  }
-
-  while (weather->numActive < weather->numOrigins * cg_addWeather->value) {
-    uint32_t ageMsec = 0;
-    if (hiddenMsec) {
-      const uint32_t maxAge = (uint32_t) Minui64(hiddenMsec, 1500u);
-      const uint32_t minAge = (uint32_t) Minui64(maxAge, maxAge / 10);
-      ageMsec = RandomRangeu(minAge, maxAge + 1);
-    }
-
-    if (!Cg_misc_weather_SpawnSprite(self, weather, ageMsec)) {
-      break;
-    }
-  }
-
-  weather->lastVisible = now;
-}
-
-/**
- * @brief The client-side entity class descriptor for the `misc_weather` ambient weather system.
- */
-const CGameEntityClass cgameMiscWeather = {
-  .classname = "misc_weather",
-  .Init = Cg_misc_weather_Init,
-  .Free = Cg_misc_weather_Free,
-  .Think = Cg_misc_weather_Think,
-  .dataSize = sizeof(CGameWeather)
 };
