@@ -994,9 +994,11 @@ with Quake's V-down texture coordinates.
 
 The GUI's `Source convention` radio (DirectX / OpenGL) tells the tool how
 to interpret the file you loaded. Internally everything is processed in
-OpenGL convention (Y-up, required by the Frankot-Chellappa heightmap
-integration), and the saved output is always converted back to DirectX
-before writing.
+the engine's DirectX convention: the loaded map is converted to it, the
+generators make it, and the Frankot-Chellappa heightmap integration reads
+it (its `q` is `-G/B`, dh/drow), so the output is saved as it stands.
+Generating a normalmap sets the radio to DirectX, since that is what the
+generated map is.
 
 ### GUI
 
