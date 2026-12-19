@@ -236,7 +236,7 @@ START_TEST(check_Aces_WeatherCloudDriftAgrees) {
 
   // a client's, from the string the game publishes, carried on to the client's time
   const WeatherClouds parsed = Weather_ParseClouds(va(WEATHER_CLOUDS_FORMAT, clouds.cover, clouds.base, clouds.top, clouds.seed,
-                                                      clouds.runX, clouds.runY, clouds.runTime));
+                                                      clouds.overcast, clouds.runX, clouds.runY, clouds.runTime));
   Weather_BuildCloudField(&parsed, TEST_CLOUD_BOUNDS, &fieldB);
   Weather_DriftCloudField(&fieldB, &wind, time);
 
@@ -513,7 +513,7 @@ START_TEST(check_Aces_WeatherCloudWindChange) {
   clouds.runTime = change;
 
   const WeatherClouds published = Weather_ParseClouds(va(WEATHER_CLOUDS_FORMAT, clouds.cover, clouds.base, clouds.top,
-                                                         clouds.seed, clouds.runX, clouds.runY, clouds.runTime));
+                                                         clouds.seed, clouds.overcast, clouds.runX, clouds.runY, clouds.runTime));
   ck_assert_uint_eq(published.runTime, change);
 
   for (size_t w = 0; w < 2; w++) {

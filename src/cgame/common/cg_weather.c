@@ -224,6 +224,17 @@ static const struct {
 #define CG_SKY_GOLDEN_NIGHT_LOW -12.f
 
 /**
+ * @brief An overcast hides the sun, and spreads its light about the sky. Under a full overcast by day,
+ * the sky's light rises by a share of a clear sky's, and the overcast itself lights the world from
+ * above, gray, as brightly as this share of the sun's light, so that what the sun lit, as snow, still
+ * reads white, though there is no sun to light it. At night, the sky's light rises by less, as much as
+ * the moon's and the stars' light is spread.
+ */
+#define CG_OVERCAST_DAY 1.f
+#define CG_OVERCAST_NIGHT .5f
+#define CG_OVERCAST_LIGHT .9f
+
+/**
  * @brief The tint that a full moon high in the sky gives the night: the sky's, which it lights a deep
  * blue, and the ambient light's, which it adds to, as a multiple of the night's.
  */
@@ -234,6 +245,12 @@ static const Vec3 moonlitAmbient = { { 1.8f, 2.f, 2.4f } };
  * @brief The color of the moon's light, which is the sun's, the eye seeing it bluer at night.
  */
 static const Vec3 moonColor = { { .62f, .74f, 1.f } };
+
+/**
+ * @brief The weights of red, green and blue in a color's brightness, by which an overcast grays the
+ * light it spreads.
+ */
+static const Vec3 luminance = { { .2126f, .7152f, .0722f } };
 
 /**
  * @brief How much each of red, green and blue of the sun's light the air takes from it, for each air
@@ -266,6 +283,11 @@ static struct {
    * @brief The light of the sky this frame, by the sun's elevation and the moon.
    */
   Vec3 skyLight;
+
+  /**
+   * @brief The light of an overcast from above this frame, by day, as a share of the sun's, gray.
+   */
+  float overcastLight;
 
   /**
    * @brief The precipitation, `CS_PRECIPITATION`, and how overcast it makes the sky this frame.
@@ -308,6 +330,15 @@ static float Cg_PrecipitationCeiling_Common(void) {
 }
 
 CGamePrecipitationCeilingHook Cg_PrecipitationCeiling = Cg_PrecipitationCeiling_Common;
+
+/**
+ * @brief The tail of `Cg_SkyOvercast`: no overcast but the precipitation's.
+ */
+static float Cg_SkyOvercast_Common(void) {
+  return 0.f;
+}
+
+CGameSkyOvercastHook Cg_SkyOvercast = Cg_SkyOvercast_Common;
 
 /**
  * @return The air mass that the sun's light comes through at the elevation, in degrees, as a
@@ -506,6 +537,8 @@ void Cg_LoadWeather(void) {
   module.eyeVelocity = Vec3_Zero();
   module.lastTime = 0;
 
+  module.overcastLight = 0.f;
+
   module.wind = Vec3_Zero();
   module.drift[0] = module.drift[1] = 0.0;
   module.driftTime = 0;
@@ -513,7 +546,8 @@ void Cg_LoadWeather(void) {
 
 /**
  * @brief Thickens the fog to the visibility through the precipitation, which grays it, and veils the
- * sky with the overcast it falls from, which clears as the eye climbs above it.
+ * sky with the overcast it falls from, which clears as the eye climbs above it. The sky's own
+ * overcast, the module's, hides the sun as much, at every height, but fogs nothing.
  */
 static void Cg_UpdatePrecipitation(void) {
 
@@ -523,8 +557,11 @@ static void Cg_UpdatePrecipitation(void) {
   const float ceiling = Cg_PrecipitationCeiling();
   const float above = Clampf01((cgi.view->origin.z - ceiling) / (CG_PRECIPITATION_ABOVE * metre));
 
-  module.overcast = Weather_Overcast(p) * (1.f - above);
-  if (module.overcast <= 0.f) {
+  const float overcast = Weather_Overcast(p) * (1.f - above);
+
+  module.overcast = Maxf(overcast, Clampf01(Cg_SkyOvercast()));
+
+  if (overcast <= 0.f) {
     return;
   }
 
@@ -542,12 +579,12 @@ static void Cg_UpdatePrecipitation(void) {
   tint = Vec3_Fmaf(tint, p->snow / total, snowFog);
   tint = Vec3_Fmaf(tint, p->ash / total, ashFog);
 
-  const Vec3 fog = Vec3_Scale(tint, Mixf(1.f, .75f, module.overcast));
+  const Vec3 fog = Vec3_Scale(tint, Mixf(1.f, .75f, overcast));
 
-  cgi.view->fogColor = Vec3_Mix(cgi.view->fogColor, Vec3_Multiply(cgi.view->fogColor, fog), module.overcast);
-  cgi.view->fogHaze = Maxf(cgi.view->fogHaze, 30.f * module.overcast);
+  cgi.view->fogColor = Vec3_Mix(cgi.view->fogColor, Vec3_Multiply(cgi.view->fogColor, fog), overcast);
+  cgi.view->fogHaze = Maxf(cgi.view->fogHaze, 30.f * overcast);
 
-  cgi.view->skyFog = Maxf(cgi.view->skyFog, .85f * module.overcast);
+  cgi.view->skyFog = Maxf(cgi.view->skyFog, .85f * overcast);
 }
 
 /**
@@ -638,6 +675,8 @@ static void Cg_UpdateSun(void) {
   const float set = Clampf01((sun->elevation + 1.f) / 3.f);
   sun->light = set * set * (3.f - 2.f * set);
 
+  const float daylight = sun->light;
+
   module.darkness = Cg_Smoothstep(0.f, -12.f, sun->elevation);
 
   const bool layered = Cg_SkyIsFamily();
@@ -663,6 +702,20 @@ static void Cg_UpdateSun(void) {
   ambient = Vec3_Multiply(ambient, Vec3_Mix(Vec3_One(), moonlitAmbient, moonlight));
   fog = Vec3_Multiply(fog, Vec3_Mix(Vec3_One(), moonlitSky, moonlight));
 
+  // an overcast hides the sun, and spreads its light about the sky: by day, the warmth of a low sun
+  // is lost in it, the sky's light rises, and the overcast lights the world from above, gray
+  const float overcast = Cg_Overcast();
+  const float clear = 1.f - overcast;
+
+  const float gray = overcast * daylight;
+  ambient = Vec3_Mix(ambient, Vec3_Scale(Vec3_One(), Vec3_Dot(ambient, luminance)), gray);
+  fog = Vec3_Mix(fog, Vec3_Scale(Vec3_One(), Vec3_Dot(fog, luminance)), gray);
+
+  const float spread = 1.f + overcast * Mixf(CG_OVERCAST_NIGHT, CG_OVERCAST_DAY, daylight);
+  ambient = Vec3_Scale(ambient, spread);
+  module.skyLight = Vec3_Scale(module.skyLight, spread);
+  module.overcastLight = CG_OVERCAST_LIGHT * gray;
+
   cgi.view->ambient = Vec3_Multiply(cgi.view->ambient, ambient);
   cgi.view->fogColor = Vec3_Multiply(cgi.view->fogColor, fog);
 
@@ -676,12 +729,8 @@ static void Cg_UpdateSun(void) {
 
   cgi.view->sunColor = Vec3_Scale(disc, CG_SUN_DISC * sunk);
 
-  // an overcast hides the sun, and spreads its light about the sky
-  const float overcast = Cg_Overcast();
-  const float clear = 1.f - overcast;
-
+  // and the disc, its glow and its light are hidden in it
   sun->light *= Mixf(.05f, 1.f, clear * clear);
-  cgi.view->ambient = Vec3_Scale(cgi.view->ambient, 1.f + .5f * overcast);
   cgi.view->sunColor = Vec3_Scale(cgi.view->sunColor, clear * clear);
   cgi.view->sunGlow = Vec3_Scale(cgi.view->sunGlow, clear);
 }
@@ -732,6 +781,17 @@ static void Cg_TurnSun(void) {
   RenderLight *light = &cgi.view->directionalLights[0];
 
   if (sun->light > 0.f) {
+
+    // the overcast's own light, from above, gray, and soft: it casts no shadow
+    if (module.overcastLight > 0.f && cgi.view->numDirectionalLights < MAX_DIRECTIONAL_LIGHTS) {
+      cgi.view->directionalLights[cgi.view->numDirectionalLights++] = (RenderLight) {
+        .flags = R_LIGHT_DIRECTIONAL | R_LIGHT_NO_SHADOW,
+        .direction = Vec3_Down(),
+        .color = Vec3_Scale(Vec3_One(), Vec3_Dot(light->color, luminance)),
+        .intensity = light->intensity * module.overcastLight,
+      };
+    }
+
     light->direction = Vec3_Negate(Cg_LightDirection(sun->direction));
     light->color = Vec3_Multiply(light->color, sun->transmission);
     light->intensity *= sun->light;

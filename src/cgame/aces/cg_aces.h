@@ -962,6 +962,12 @@ bool Cg_CloudsHide(const Vec3 eye, const Vec3 point);
 float Cg_PrecipitationCeiling_Aces(void);
 
 /**
+ * @brief The clouds' overcast, which hides the sun and the moon whether or not it rains:
+ * `Cg_SkyOvercast`.
+ */
+float Cg_SkyOvercast_Aces(void);
+
+/**
  * @brief The seasons in which an ambient `misc_sound` is heard, by its `seasons` key, and the engine
  * that drowns it: `Cg_AmbientGain`.
  */

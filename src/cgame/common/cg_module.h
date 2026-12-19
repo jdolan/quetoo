@@ -529,6 +529,17 @@ typedef float (*CGamePrecipitationCeilingHook)(void);
 extern CGamePrecipitationCeilingHook Cg_PrecipitationCeiling;
 
 /**
+ * @brief How much of the sky an overcast of the module's own covers, from 0 to 1, whether or not it
+ * rains: it hides the sun and the moon, as the precipitation's does, at every height.
+ * @details Replace it; it does not chain. It is asked each frame. The tail answers none: the sky is
+ * overcast only where the precipitation falls. A module with clouds of its own, as aces has, answers
+ * their overcast.
+ */
+typedef float (*CGameSkyOvercastHook)(void);
+
+extern CGameSkyOvercastHook Cg_SkyOvercast;
+
+/**
  * @}
  * @defgroup cg-hooks-entities Entities
  * @brief The entities the server sends. Tails in cg_entity.c.

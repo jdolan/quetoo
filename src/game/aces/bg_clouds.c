@@ -29,11 +29,12 @@ WeatherClouds Weather_ParseClouds(const char *string) {
   WeatherClouds clouds = { .base = WEATHER_CLOUD_BASE, .top = WEATHER_CLOUD_TOP };
 
   if (string && *string) {
-    sscanf(string, "%f %f %f %d %lf %lf %u", &clouds.cover, &clouds.base, &clouds.top, &clouds.seed,
-           &clouds.runX, &clouds.runY, &clouds.runTime);
+    sscanf(string, "%f %f %f %d %f %lf %lf %u", &clouds.cover, &clouds.base, &clouds.top, &clouds.seed,
+           &clouds.overcast, &clouds.runX, &clouds.runY, &clouds.runTime);
   }
 
   clouds.cover = Clampf01(clouds.cover);
+  clouds.overcast = Clampf01(clouds.overcast);
 
   return clouds;
 }

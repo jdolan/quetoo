@@ -55,6 +55,12 @@ typedef struct {
   int32_t seed;
 
   /**
+   * @brief How much of the sky an overcast covers, high above the cumulus, from 0, none, to 1, all of
+   * it: a sheet of cloud that hides the sun and the moon at every height, whether or not it rains.
+   */
+  float overcast;
+
+  /**
    * @brief The wind's run, in metres east and north: how far the mean wind at 10 m had blown since the
    * level began, at the level's time `runTime`, in milliseconds, when the wind last changed. The wind
    * carries the clouds on from there, so that a change of it carries them on from where they are.
@@ -64,11 +70,11 @@ typedef struct {
 } WeatherClouds;
 
 /**
- * @brief The format of `CS_CLOUDS`: the cover, the base, the top and the seed, and the wind's run and
- * its time. The run is written to the millimetre, and the game builds its field from the string it
- * publishes, as each client does, so that they agree to the bit.
+ * @brief The format of `CS_CLOUDS`: the cover, the base, the top and the seed, the overcast, and the
+ * wind's run and its time. The run is written to the millimetre, and the game builds its field from
+ * the string it publishes, as each client does, so that they agree to the bit.
  */
-#define WEATHER_CLOUDS_FORMAT "%g %g %g %d %.3f %.3f %u"
+#define WEATHER_CLOUDS_FORMAT "%g %g %g %d %g %.3f %.3f %u"
 
 /**
  * @brief The altitudes, in metres, of the clouds' bases and tops, unless the level says otherwise.

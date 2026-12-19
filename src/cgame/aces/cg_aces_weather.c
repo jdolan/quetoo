@@ -167,6 +167,13 @@ float Cg_PrecipitationCeiling_Aces(void) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+float Cg_SkyOvercast_Aces(void) {
+  return module.clouds.overcast;
+}
+
+/**
  * @brief The names of the variants of a puff's sprite that the directory holds, gathered to be sorted.
  */
 typedef struct {

@@ -313,9 +313,11 @@ none of them shows a sun of its own.
 | `clear` | A clear blue sky | A clear dusk, the sun just set, a warm glow on the horizon | A clear, moonless night: the Milky Way, and its stars |
 | `overcast` | A gray, even overcast | An overcast dawn, a warm break on the horizon | An overcast night, faint gray cloud |
 
-A scenario names the family that fits its weather: `overcast` where it rains or snows, which hides the
-sun and the moon as it hides the stars, and `clear` where it is fair. The skies' photographs, and how they
-are made into the skies, are recorded in the aces data's `docs/sky-<family>.txt`.
+A scenario names the family that fits its weather: `overcast` where it rains or snows, and `clear` where
+it is fair. One that names `overcast` sets the clouds' `overcast` too (see Clouds), which hides the sun and
+the moon, as the family hides the stars, at every height, whether or not it rains. The skies'
+photographs, and how they are made into the skies, are recorded in the aces data's
+`docs/sky-<family>.txt`.
 
 ### Rain, snow and ash
 
@@ -344,7 +346,10 @@ players and bots alike; its name is not shown, and a bot does not find it. A clo
 shades its glare. With clouds, the rain, the snow and the ash fall from their bases, and above them
 the sky is clear. A change of the wind carries them on from where they are, the server sending the
 distance it has carried them with them, so that no cloud jumps, and every pilot still sees each in the
-same place. They are set as the wind is, and `default` defers to the level.
+same place. Above them, an overcast may cover the sky: it hides the sun, its disc, its glare and its
+light, and the moon, at every height, whether or not it rains, and lights the world itself, from above,
+gray and even, without shadows, so that the snow still reads white. They are set as the wind is, and
+`default` defers to the level.
 
 | Cvar | Map list or worldspawn key | Does |
 |---|---|---|
@@ -352,6 +357,7 @@ same place. They are set as the wind is, and `default` defers to the level.
 | `g_cloudBase` | `cloud_base` | The altitude of their bases, in metres, as the altimeter reads it; unset, `1500` |
 | `g_cloudTop` | `cloud_top` | The altitude of the highest of their tops, in metres; unset, `2400` |
 | `g_cloudSeed` | `cloud_seed` | The seed of their field: another seed, other clouds; unset, `0` |
+| `g_overcast` | `overcast` | The share of the sky that an overcast covers, from `0`, none, to `1`, all of it, which a level whose sky is the `overcast` family sets to `1`; unset, `0` |
 
 ## Artillery
 

@@ -102,7 +102,7 @@ static GameWeatherSetting windSettings[NUM_WIND_SETTINGS] = {
   },
 };
 
-enum { CLOUDS_COVER, CLOUDS_BASE, CLOUDS_TOP, CLOUDS_SEED, NUM_CLOUD_SETTINGS };
+enum { CLOUDS_COVER, CLOUDS_BASE, CLOUDS_TOP, CLOUDS_SEED, CLOUDS_OVERCAST, NUM_CLOUD_SETTINGS };
 
 static GameWeatherSetting cloudSettings[NUM_CLOUD_SETTINGS] = {
   [CLOUDS_COVER] = {
@@ -120,6 +120,10 @@ static GameWeatherSetting cloudSettings[NUM_CLOUD_SETTINGS] = {
   [CLOUDS_SEED] = {
     .name = "g_cloudSeed", .key = "cloud_seed",
     .help = "The seed of the clouds' field, from which every cloud's place and shape follows. \"default\" defers to the level, else 0.",
+  },
+  [CLOUDS_OVERCAST] = {
+    .name = "g_overcast", .key = "overcast",
+    .help = "How much of the sky an overcast covers above the clouds, which hides the sun and the moon whether or not it rains, from 0, none, to 1, all of it. \"default\" defers to the level, else 0.",
   },
 };
 
@@ -194,6 +198,7 @@ static void G_PublishClouds(void) {
                           cloudSettings[CLOUDS_BASE].value,
                           cloudSettings[CLOUDS_TOP].value,
                           (int32_t) cloudSettings[CLOUDS_SEED].value,
+                          Clampf01(cloudSettings[CLOUDS_OVERCAST].value),
                           clouds.runX, clouds.runY, clouds.runTime);
 
   gi.SetConfigString(CS_CLOUDS, string);
@@ -235,7 +240,12 @@ float G_Light(void) {
     time = gameLevel.time;
 
     const WeatherSun *sun = G_Sun();
-    light = sun ? Weather_Light(sun, gameLevel.time, Weather_Overcast(G_Precipitation())) : 1.f;
+
+    // the overcast that the precipitation falls from, or the clouds' own, which hides the moon
+    // whether or not it rains
+    const float overcast = Maxf(Weather_Overcast(G_Precipitation()), clouds.overcast);
+
+    light = sun ? Weather_Light(sun, gameLevel.time, overcast) : 1.f;
   }
 
   return light;
@@ -382,8 +392,8 @@ bool G_CheckCvars_Aces(void) {
   if (cloudsChanged) {
     G_PublishClouds();
 
-    gi.BroadcastPrint(PRINT_HIGH, "The clouds now cover %.0f%%, from %.0f m to %.0f m\n",
-                      clouds.cover * 100.f, clouds.base, clouds.top);
+    gi.BroadcastPrint(PRINT_HIGH, "The clouds now cover %.0f%%, from %.0f m to %.0f m, under %.0f%% overcast\n",
+                      clouds.cover * 100.f, clouds.base, clouds.top, clouds.overcast * 100.f);
   }
 
   return gamePrevious.CheckCvars();
@@ -458,6 +468,7 @@ bool G_CheckWinner_Aces(void) {
  cloud_base : The altitude of the clouds' flat bases, in metres, as the altimeter reads it, as g_cloudBase; unset, 1500.
  cloud_top : The altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.
  cloud_seed : The seed of the clouds' field, from which every cloud's place and shape follows, as g_cloudSeed; unset, 0.
+ overcast : The share of the sky that a sheet of cloud covers, high above the cumulus, from 0, none, to 1, all of it, which hides the sun and the moon at every height, whether or not it rains, as g_overcast; unset, 0. A level whose sky is the overcast family sets 1.
  music : A comma-delimited list of music tracks, each music/<name>.ogg, so that aces's are aces/radetzky-march and so on; unset, the tracks in music/aces, but the menu track, are shuffled.
  author : The creator of the map, and any other credits. Metadata only: the game does not read it.
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
