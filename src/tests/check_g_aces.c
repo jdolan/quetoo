@@ -2269,6 +2269,39 @@ START_TEST(aaa_engages_the_enemy_in_the_air)
 END_TEST
 
 /**
+ * @brief An anti-aircraft gun's crew holds their fire while an aircraft of their own team's is within 400 m
+ * of the enemy they engage, as their bursts would fall among them, and fires once it is clear.
+ */
+START_TEST(aaa_holds_fire_near_its_own)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team1\" \"range\" \"3000\" }", G_func_flak,
+                                     &gameTeamList[TEAM_RED]);
+
+    const Vec3 origin = MakeVec3(2000.f, 500.f, 1500.f);
+    GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], origin, MakeVec3(0.f, 50.f, 0.f));
+    GameClient *friendly = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Add(origin, MakeVec3(0.f, -300.f, 0.f)),
+                                      MakeVec3(0.f, 50.f, 0.f));
+
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+
+    // laid, it would fire, but its own are on the enemy's tail
+    gameLevel.time = a->nextFire;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+    ck_assert_int_eq(numAllocatedEntities, 0);
+
+    // clear of it, it fires at once
+    friendly->entity->s.origin = Vec3_Add(origin, MakeVec3(0.f, -1200.f, 0.f));
+    G_Antiaircraft_Think(a);
+    ck_assert_int_eq(numAllocatedEntities, 1);
+  }
+END_TEST
+
+/**
  * @brief An anti-aircraft gun sees an aircraft by day as far as it reaches, and at night as far as the
  * moon lights it, or farther if it burns.
  */
@@ -2898,6 +2931,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, destruction_scores_by_harm);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
+  tcase_add_test(tcase, aaa_holds_fire_near_its_own);
   tcase_add_test(tcase, aaa_sees_by_the_light);
   tcase_add_test(tcase, aaa_spares_its_own);
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);

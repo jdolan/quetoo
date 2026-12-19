@@ -59,12 +59,13 @@
 /**
  * @brief An anti-aircraft gun's crew: how long, in milliseconds, they take to lay their gun on an
  * aircraft they have just seen, before they fire; the nearest, in metres, that they engage one, as their
- * fuse can be set no shorter; and how near, in metres, an aircraft of their own team's may be to where
- * their round would burst before they hold their fire.
+ * fuse can be set no shorter; and how near, in metres, an aircraft of their own team's may be to the one
+ * they engage, or to where their round would burst, before they hold their fire. Their bursts err by
+ * hundreds of metres, and would fall among their own as readily as on the enemy they fight.
  */
 #define G_FLAK_LAYING 3000
 #define G_FLAK_NEAREST 400.f
-#define G_FLAK_FRIEND 100.f
+#define G_FLAK_FRIEND 400.f
 
 /**
  * @brief The most of a burst's fragments that strike one aircraft, which spares the network a storm of
@@ -427,18 +428,21 @@ static void G_Flak_Think(GameEntity *shell) {
 }
 
 /**
- * @return True if an aircraft of the gun's own team's is so near where its round would burst that its crew
- * holds its fire: on a fight that their own are in.
+ * @return True if an aircraft of the gun's own team's is so near the aircraft it engages, at `target`, or
+ * where its round would burst, at `point`, that its crew holds its fire: on a fight that their own are in.
  */
-static bool G_Flak_FriendNear(const GameGroundGun *a, const Vec3 point) {
+static bool G_Flak_FriendNear(const GameGroundGun *a, const Vec3 target, const Vec3 point) {
 
   if (!gameLevel.teams || !a->team) {
     return false;
   }
 
+  const float reach = G_FLAK_FRIEND * G_FLAK_FRIEND;
+
   G_ForEachClient(cl, {
     if (G_IsFlying(cl) && cl->persistent.team == a->team &&
-        Vec3_DistanceSquared(cl->entity->s.origin, point) < G_FLAK_FRIEND * G_FLAK_FRIEND) {
+        (Vec3_DistanceSquared(cl->entity->s.origin, target) < reach ||
+         Vec3_DistanceSquared(cl->entity->s.origin, point) < reach)) {
       return true;
     }
   });
@@ -516,7 +520,7 @@ static void G_Antiaircraft_Flak(GameGroundGun *a) {
   }
 
   PMoveFlakData data = Pm_FlakLead(piece, muzzle, origin, velocity);
-  if (!data.reaches || G_Flak_FriendNear(a, data.point)) {
+  if (!data.reaches || G_Flak_FriendNear(a, origin, data.point)) {
     return;
   }
 
@@ -743,7 +747,7 @@ static float G_Antiaircraft_Range(const GameEntity *ent, const PMoveArtillery *p
 }
 
 /*QUAKED func_flak (.45 .45 .55) (-2.5 -1.75 0) (2.5 1.75 2.25) START_OFF
- Aces: an anti-aircraft gun, "Archie" to the pilots it fired at, which fires flak at the enemy's aircraft in the air within its range, until it is destroyed. It stands for the 3-inch guns of 1916 to 1918, the British 13-pounder 9 cwt, the German 7.7 cm BAK and the French 75 mm autocanon: its shell leaves at 580 m/s on a time fuse, 15 rounds a minute, from 10 to 80 degrees of elevation, and bursts in a black puff that hangs and drifts with the wind, its fragments striking an aircraft within 60 m of it, the more the nearer. Its crew engages the nearest aircraft that it sees, one coming at it before one going away, and holds to it; takes a few seconds to lay on one it has just seen; and leads it. But their range, their fuse and their laying err, by hundreds of metres at a few kilometres, and by tens as they settle on an aircraft that holds its course, round by round, and by hundreds again as it turns, climbs or dives between rounds: a pilot who jinks is seldom hit, and one who holds his course over it is holed, and in time brought down. They hold their fire where it would burst among their own team's aircraft, and its fragments harm their own team's no more than g_friendlyFire allows. They see by day as far as the gun reaches, through the weather, and at night only as far as the moon lights an aircraft, unless it burns, or its guns flash. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle, and turns it toward what it engages. This one belongs to no team, and fires at every aircraft; func_flak_team1 is the Entente's, and fires at the Central Powers', and func_flak_team2 the Central Powers', and fires at the Entente's. Bullets and bombs damage it, and bullets send its crew under cover, as they do an artillery piece's; destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers. It has no model of its own yet: the field gun's stands in for it, and its box is the field gun's, whatever model draws it.
+ Aces: an anti-aircraft gun, "Archie" to the pilots it fired at, which fires flak at the enemy's aircraft in the air within its range, until it is destroyed. It stands for the 3-inch guns of 1916 to 1918, the British 13-pounder 9 cwt, the German 7.7 cm BAK and the French 75 mm autocanon: its shell leaves at 580 m/s on a time fuse, 15 rounds a minute, from 10 to 80 degrees of elevation, and bursts in a black puff that hangs and drifts with the wind, its fragments striking an aircraft within 60 m of it, the more the nearer. Its crew engages the nearest aircraft that it sees, one coming at it before one going away, and holds to it; takes a few seconds to lay on one it has just seen; and leads it. But their range, their fuse and their laying err, by hundreds of metres at a few kilometres, and by tens as they settle on an aircraft that holds its course, round by round, and by hundreds again as it turns, climbs or dives between rounds: a pilot who jinks is seldom hit, and one who holds his course over it is holed, and in time brought down. They hold their fire while an aircraft of their own team's is within 400 m of the aircraft they engage, or of where their round would burst, and its fragments harm their own team's no more than g_friendlyFire allows. They see by day as far as the gun reaches, through the weather, and at night only as far as the moon lights an aircraft, unless it burns, or its guns flash. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle, and turns it toward what it engages. This one belongs to no team, and fires at every aircraft; func_flak_team1 is the Entente's, and fires at the Central Powers', and func_flak_team2 the Central Powers', and fires at the Entente's. Bullets and bombs damage it, and bullets send its crew under cover, as they do an artillery piece's; destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers. It has no model of its own yet: the field gun's stands in for it, and its box is the field gun's, whatever model draws it.
 
  -------- Keys --------
  model : The model it is drawn with (default models/mapobjects/artillery/light-gun/light-gun.obj, the field gun's, which stands in for its own). Its box is the same whatever draws it.
