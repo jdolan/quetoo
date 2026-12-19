@@ -876,6 +876,8 @@ void Cg_Module_Init(void) {
  */
 void Cg_Module_Shutdown(void) {
 
+  Cg_WaitCloudShadows();
+
   Cg_RestoreNameColors();
 
   // the main menu is already released, with its Fly button, and let go of the respawn menu as it was

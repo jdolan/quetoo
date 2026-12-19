@@ -1100,6 +1100,12 @@ void Cg_LoadCloudSprites(RenderAtlas *atlas);
 void Cg_LoadSky(void);
 
 /**
+ * @brief Waits for the clouds' shadows that a worker draws, if it draws them, so that the module that
+ * holds its code can be unloaded.
+ */
+void Cg_WaitCloudShadows(void);
+
+/**
  * @brief Whites out the view within a cloud.
  */
 void Cg_UpdateSky(void);

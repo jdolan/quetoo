@@ -571,6 +571,17 @@ static void Cg_DrawCloudShadows(const Vec3d drift, const Vec3 dir) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+void Cg_WaitCloudShadows(void) {
+
+  // the worker draws with this module's code, which must not be unloaded under it
+  while (SDL_GetAtomicInt(&cloudShadows.state) == CG_CLOUD_SHADOWS_DRAWING) {
+    SDL_Delay(1);
+  }
+}
+
+/**
  * @brief Gives the view the clouds' shadows, carried on with the clouds since their map was drawn,
  * and draws them anew, once they would slip from the clouds', on a worker: the map that it has drawn
  * is taken in a later frame.
