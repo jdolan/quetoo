@@ -114,12 +114,18 @@ void Net_WritePosition(NetMessage *msg, const Vec3 pos) {
  */
 void Net_WriteAngle(NetMessage *msg, float angle) {
 
-  while (angle < 0.f) {
-    angle += 360.f;
-  }
-
-  while (angle >= 360.f) {
-    angle -= 360.f;
+  // an angle that is no number, or infinite, is written as none, for no loop would ever bring it
+  // into range; and one that is merely large is brought into range at once, not a turn at a time
+  if (!isfinite(angle)) {
+    angle = 0.f;
+  } else {
+    angle = fmodf(angle, 360.f);
+    if (angle < 0.f) {
+      angle += 360.f;
+    }
+    if (angle >= 360.f) {
+      angle = 0.f;
+    }
   }
 
   Net_WriteShort(msg, (uint16_t) ((angle / 360.0f) * UINT16_MAX));
