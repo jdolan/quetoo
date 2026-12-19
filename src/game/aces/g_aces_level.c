@@ -558,9 +558,30 @@ static const struct {
 };
 
 /**
+ * @brief Quetoo's movers, triggers and teleporters, which no aircraft can use: Aces's .fgd lists
+ * none of them, and a map that has one has it dropped.
+ */
+static const char *quetooClasses[] = {
+  "func_bob", "func_button", "func_conveyor", "func_door", "func_door_rotating", "func_door_secret",
+  "func_plat", "func_rotating", "func_timer", "func_train", "func_wall", "func_water",
+  "misc_fireball", "misc_portal", "misc_teleporter", "misc_teleporter_dest", "path_corner",
+  "target_light", "target_string",
+  "trigger_always", "trigger_exec", "trigger_hurt", "trigger_multiple", "trigger_once", "trigger_push",
+  "trigger_relay", "trigger_teleporter",
+};
+
+/**
  * @see g_aces.h
  */
 bool G_InitEntity_Aces(GameEntity *ent) {
+
+  for (size_t i = 0; i < lengthof(quetooClasses); i++) {
+    if (!Str_Compare(ent->classname, quetooClasses[i])) {
+      G_Warn("%s is Quetoo's, not Aces's, and is dropped\n", etos(ent));
+      G_FreeEntity(ent);
+      return true;
+    }
+  }
 
   if (G_IsAerodrome(ent)) {
     G_func_aerodrome(ent);
