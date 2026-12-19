@@ -260,7 +260,9 @@ static float G_SpawnSpeed(int32_t index) {
  * @details An aircraft flies from the moment it spawns, by its entity: its movement's type becomes
  * PM_NORMAL only with its first move, so that one spawned earlier in the same frame, already on its
  * spawn point, would otherwise leave that point free, and the two would spawn into one another. Nor has
- * it yet a velocity, so that its heading and its spawn speed stand for one.
+ * it yet a velocity, so that its heading and its spawn speed stand for one. Until that move, it stands
+ * the step height above its spawn point, as G_ClientSpawn lifts every spawn, and its entity's angles are
+ * not yet its heading, which its movement's view angles are.
  */
 static float G_SpawnRoom(const GameClient *cl, const Vec3 point, const Vec3 angles, int32_t index) {
 
@@ -279,17 +281,26 @@ static float G_SpawnRoom(const GameClient *cl, const Vec3 point, const Vec3 angl
       const int32_t theirs = gameAircraft[other->ps.client].index;
       const float reach = .5f * (span + Pm_Wingspan(Pm_Aircraft(theirs)));
 
+      // one spawned this frame stands a step above its spawn point: the two are compared as spawned, or
+      // a step's height between them would pass for room, and the second be lifted onto the first
+      Vec3 origin = ent->s.origin;
+      Vec3 heading = ent->s.angles;
+      if (other->ps.pmState.flags & PMF_TIME_TELEPORT) {
+        origin.z -= PM_STEP_HEIGHT;
+        heading = other->ps.pmState.viewAngles;
+      }
+
       // one standing on its field goes nowhere yet; one flying goes as it is going, or as it will
       Vec3 v = ent->velocity;
       if (Vec3_Length(v) < 5.f) {
         Vec3 f;
-        Vec3_Vectors(ent->s.angles, &f, NULL, NULL);
+        Vec3_Vectors(heading, &f, NULL, NULL);
         v = (other->ps.pmState.flags & PMF_ON_GROUND) ? Vec3_Zero() : Vec3_Scale(f, G_SpawnSpeed(theirs));
       }
 
       // their closest approach: the two fly straight, so that their distance is least where it stops
       // falling, or at the horizon or now
-      const Vec3 apart = Vec3_Subtract(ent->s.origin, point);
+      const Vec3 apart = Vec3_Subtract(origin, point);
       const Vec3 closing = Vec3_Subtract(v, velocity);
       const float rate = Vec3_Dot(closing, closing);
       const float t = rate > 0.f ? Clampf(-Vec3_Dot(apart, closing) / rate, 0.f, G_SPAWN_HORIZON) : 0.f;

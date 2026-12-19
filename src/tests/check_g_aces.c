@@ -341,6 +341,53 @@ START_TEST(spawn_point_taken_this_frame) {
 } END_TEST
 
 /**
+ * @brief A pilot who spawned earlier in the same frame stands where G_ClientSpawn put them, the step
+ * height above their spawn point, facing as the point faces, which their entity's angles do not yet: the
+ * next pilot, in an aircraft whose wingspan is less than that height, is still given another point. At a
+ * level's start every bot spawns in one frame, and two fighters given one point collided as they arrived.
+ */
+START_TEST(spawn_point_taken_this_frame_lifted) {
+
+  GameEntity spots[2];
+  memset(spots, 0, sizeof(spots));
+  GameEntity *pointers[] = { &spots[0], &spots[1] };
+  spots[0].s.origin = MakeVec3(0.f, 0.f, 1000.f);
+  spots[0].s.angles = MakeVec3(0.f, 180.f, 0.f);
+  spots[1].s.origin = MakeVec3(500.f, 0.f, 1000.f);
+  spots[1].s.angles = MakeVec3(0.f, 180.f, 0.f);
+
+  gameAerodromes[0].spawnPoints.count = lengthof(pointers);
+  gameAerodromes[0].spawnPoints.spots = pointers;
+
+  // the smallest aircraft there is, whose wingspan the step height exceeds by more than the room
+  int32_t index = 0;
+  for (int32_t i = 1; i < Pm_NumAircraft(); i++) {
+    if (Pm_Wingspan(Pm_Aircraft(i)) < Pm_Wingspan(Pm_Aircraft(index))) {
+      index = i;
+    }
+  }
+  ck_assert_float_lt(Pm_Wingspan(Pm_Aircraft(index)), PM_STEP_HEIGHT - 5.f);
+
+  GameClient *first = Test_Client(0, NULL, NULL);
+  first->ps.pmState.type = PM_DEAD;
+  first->ps.pmState.flags = PMF_TIME_TELEPORT;
+  first->ps.pmState.viewAngles = spots[0].s.angles;
+  gameAircraft[0].index = index;
+  entities[0].solid = SOLID_BOX;
+  entities[0].s.origin = Vec3_Fmaf(spots[0].s.origin, PM_STEP_HEIGHT, Vec3_Up());
+
+  GameClient *next = Test_Client(1, NULL, NULL);
+
+  for (int32_t i = 0; i < 32; i++) {
+    GameClientSpawn spawn;
+    memset(&spawn, 0, sizeof(spawn));
+
+    ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], index, &spawn), &gameAerodromes[0]);
+    ck_assert(Vec3_Equal(spawn.origin, spots[1].s.origin));
+  }
+} END_TEST
+
+/**
  * @brief A spawn point that an aircraft flying through is about to pass is not clear, though it is far
  * from it now: the pilot is given the one that it will not pass, every time; and with none clear, the
  * spawn is still given, along the one that is clearest.
@@ -2196,6 +2243,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, spawn_point_in_the_way);
   tcase_add_test(tcase, spawn_names_aerodrome);
   tcase_add_test(tcase, spawn_point_taken_this_frame);
+  tcase_add_test(tcase, spawn_point_taken_this_frame_lifted);
   tcase_add_test(tcase, spawn_any_is_an_open_aerodrome);
   tcase_add_test(tcase, spawn_none_open);
   tcase_add_test(tcase, spawn_team_play);
