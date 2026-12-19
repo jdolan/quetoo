@@ -1474,7 +1474,7 @@ static GameEntity targetEntities[3];
 /**
  * @return The level's only artillery piece, a field gun of the team, scoring the points, whole.
  */
-static GameArtillery *Test_Artillery(const GameTeam *team, int32_t points) {
+static GameGroundGun *Test_Artillery(const GameTeam *team, int32_t points) {
 
   gi.LinkEntity = Test_LinkEntity;
   gi.WriteByte = Test_WriteByte;
@@ -1491,10 +1491,10 @@ static GameArtillery *Test_Artillery(const GameTeam *team, int32_t points) {
   pieceEntity.inUse = true;
   pieceEntity.takeDamage = true;
 
-  memset(gameArtillery, 0, sizeof(gameArtillery));
-  gameNumArtillery = 1;
+  memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
+  gameNumGroundGuns = 1;
 
-  GameArtillery *a = &gameArtillery[0];
+  GameGroundGun *a = &gameGroundGuns[0];
   a->ent = &pieceEntity;
   a->piece = Pm_Artillery(PM_ARTILLERY_LIGHT_GUN);
   a->team = team;
@@ -1545,7 +1545,7 @@ START_TEST(artillery_cycles_its_targets)
     ck_assert_ptr_eq(targets[1], a);
 
     // and it fires at them in turn, round and round
-    GameArtillery *piece = Test_Artillery(NULL, 3);
+    GameGroundGun *piece = Test_Artillery(NULL, 3);
     const int32_t count = G_Artillery_Targets(b, targets, lengthof(targets));
     for (int32_t i = 0; i < count; i++) {
       piece->targets[piece->numTargets++].ent = targets[i];
@@ -1571,21 +1571,21 @@ START_TEST(artillery_destroyed_scores_once)
     GameClient *first = Test_Client(0, NULL, NULL), *second = Test_Client(1, NULL, NULL);
     first->persistent.team = second->persistent.team = &gameTeamList[TEAM_RED];
 
-    GameArtillery *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 3);
+    GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 3);
 
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 150, .flags = DMG_BULLET });
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 20, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 150, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 20, .flags = DMG_BULLET });
     ck_assert(!a->destroyed);
     ck_assert_int_eq(pieceEntity.health, a->piece->health - 170);
 
-    // the generic radius damage does not reach it: G_Artillery_Blast does
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 200, .flags = DMG_RADIUS });
+    // the generic radius damage does not reach it: G_GroundGun_Blast does
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 200, .flags = DMG_RADIUS });
     ck_assert(!a->destroyed);
     ck_assert_int_eq(pieceEntity.health, a->piece->health - 170);
 
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 100, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 100, .flags = DMG_BULLET });
     ck_assert(a->destroyed);
-    ck_assert(!G_Artillery_IsStanding(a));
+    ck_assert(!G_GroundGun_IsStanding(a));
     ck_assert(!pieceEntity.takeDamage);
     ck_assert(pieceEntity.s.effects & EF_CORPSE);
     ck_assert_int_eq(configStrings, 1);
@@ -1596,7 +1596,7 @@ START_TEST(artillery_destroyed_scores_once)
     ck_assert_int_eq(gameTeamList[TEAM_RED].frags, 3 + G_ASSIST_POINTS);
 
     // destroyed, it scores no more
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 500, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 500, .flags = DMG_BULLET });
     ck_assert_int_eq(first->persistent.score, 3);
     ck_assert_int_eq(second->persistent.score, G_ASSIST_POINTS);
     ck_assert_int_eq(configStrings, 1);
@@ -1613,13 +1613,13 @@ START_TEST(artillery_points_and_friendly_fire)
     red->persistent.team = &gameTeamList[TEAM_RED];
     blue->persistent.team = &gameTeamList[TEAM_BLUE];
 
-    GameArtillery *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
+    GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
 
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
     ck_assert(!a->destroyed);
     ck_assert_int_eq(pieceEntity.health, a->piece->health);
 
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 1000, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 1000, .flags = DMG_BULLET });
     ck_assert(a->destroyed);
     ck_assert_int_eq(red->persistent.score, 12);
     ck_assert_int_eq(blue->persistent.score, 0);
@@ -1628,7 +1628,7 @@ START_TEST(artillery_points_and_friendly_fire)
     a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
     friendlyFire.value = 1.f;
 
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
     ck_assert(a->destroyed);
     ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
     ck_assert_int_eq(blue->persistent.frags, -1);
@@ -1637,8 +1637,8 @@ START_TEST(artillery_points_and_friendly_fire)
     a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
     friendlyFire.value = 1.f;
 
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 50, .flags = DMG_BULLET });
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 50, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
     ck_assert(a->destroyed);
     ck_assert_int_eq(red->persistent.score, 24);
     ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
@@ -1658,7 +1658,7 @@ START_TEST(artillery_cover)
     red->persistent.team = &gameTeamList[TEAM_RED];
     blue->persistent.team = &gameTeamList[TEAM_BLUE];
 
-    GameArtillery *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 3);
+    GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 3);
     pieceEntity.s.origin = Vec3_Zero();
 
     const Vec3 origins[] = { MakeVec3(25.f, 0.f, 0.f), MakeVec3(200.f, 0.f, 0.f) };
@@ -1666,42 +1666,42 @@ START_TEST(artillery_cover)
       memset(&coverEntities[i], 0, sizeof(coverEntities[i]));
       coverEntities[i].inUse = true;
       coverEntities[i].s.origin = origins[i];
-      gameArtillery[1 + i] = *a;
-      gameArtillery[1 + i].ent = &coverEntities[i];
+      gameGroundGuns[1 + i] = *a;
+      gameGroundGuns[1 + i].ent = &coverEntities[i];
     }
-    gameNumArtillery = 3;
+    gameNumGroundGuns = 3;
 
-    GameArtillery *near = &gameArtillery[1], *far = &gameArtillery[2];
+    GameGroundGun *near = &gameGroundGuns[1], *far = &gameGroundGuns[2];
 
     gameLevel.time = 10000;
 
-    // a bomb's blast reaches it by G_Artillery_Blast, and scatters no one here
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_RADIUS });
-    ck_assert(!G_Artillery_IsUnderCover(a));
+    // a bomb's blast reaches it by G_GroundGun_Blast, and scatters no one here
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_RADIUS });
+    ck_assert(!G_GroundGun_IsUnderCover(a));
 
     // nor do their own team's bullets
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 10, .flags = DMG_BULLET });
-    ck_assert(!G_Artillery_IsUnderCover(a));
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 10, .flags = DMG_BULLET });
+    ck_assert(!G_GroundGun_IsUnderCover(a));
 
     // an enemy's do, and the crew beside them
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_BULLET });
-    ck_assert(G_Artillery_IsUnderCover(a));
-    ck_assert(G_Artillery_IsUnderCover(near));
-    ck_assert(!G_Artillery_IsUnderCover(far));
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_BULLET });
+    ck_assert(G_GroundGun_IsUnderCover(a));
+    ck_assert(G_GroundGun_IsUnderCover(near));
+    ck_assert(!G_GroundGun_IsUnderCover(far));
     ck_assert(!a->destroyed);
 
     // for a minute after the last
     gameLevel.time = 50000;
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_BULLET });
 
     gameLevel.time = 100000;
-    ck_assert(G_Artillery_IsUnderCover(a));
+    ck_assert(G_GroundGun_IsUnderCover(a));
 
     gameLevel.time = 110000;
-    ck_assert(!G_Artillery_IsUnderCover(a));
-    ck_assert(!G_Artillery_IsUnderCover(near));
+    ck_assert(!G_GroundGun_IsUnderCover(a));
+    ck_assert(!G_GroundGun_IsUnderCover(near));
 
-    gameNumArtillery = 0;
+    gameNumGroundGuns = 0;
   }
 END_TEST
 
@@ -1783,7 +1783,7 @@ static void Test_Print(const char *fmt, ...) {
  * @return The level's only gun, which `Spawn` stands as the entity string describes it, of the team, at
  * the origin.
  */
-static GameArtillery *Test_SpawnGun(const char *string, void (*Spawn)(GameEntity *ent, const GameTeam *team), const GameTeam *team) {
+static GameGroundGun *Test_SpawnGun(const char *string, void (*Spawn)(GameEntity *ent, const GameTeam *team), const GameTeam *team) {
 
   gi.EntityValue = Entity_Value;
   gi.Trace = Test_OpenTrace;
@@ -1799,8 +1799,8 @@ static GameArtillery *Test_SpawnGun(const char *string, void (*Spawn)(GameEntity
   gi.Warn = Test_Warn;
   gi.Print = Test_Print;
 
-  memset(gameArtillery, 0, sizeof(gameArtillery));
-  gameNumArtillery = 0;
+  memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
+  gameNumGroundGuns = 0;
 
   memset(&pieceEntity, 0, sizeof(pieceEntity));
   pieceEntity.inUse = true;
@@ -1824,8 +1824,8 @@ static GameArtillery *Test_SpawnGun(const char *string, void (*Spawn)(GameEntity
   }
   release(defs);
 
-  ck_assert_int_eq(gameNumArtillery, 1);
-  return &gameArtillery[0];
+  ck_assert_int_eq(gameNumGroundGuns, 1);
+  return &gameGroundGuns[0];
 }
 
 /**
@@ -1851,10 +1851,10 @@ START_TEST(aaa_stands_as_artillery)
     gameLevel.teams = true;
     configStrings = 0;
 
-    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team2\" \"name\" \"Flak\" \"points\" \"4\" }", G_func_aaa,
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team2\" \"name\" \"Flak\" \"points\" \"4\" }", G_func_aaa,
                                      &gameTeamList[TEAM_BLUE]);
 
-    ck_assert_ptr_eq(G_Artillery(&pieceEntity), a);
+    ck_assert_ptr_eq(G_GroundGun(&pieceEntity), a);
     ck_assert_int_eq(a->piece->role, ARTILLERY_FLAK);
     ck_assert_ptr_eq(a->team, &gameTeamList[TEAM_BLUE]);
     ck_assert_str_eq(a->name, "Flak");
@@ -1877,9 +1877,9 @@ START_TEST(aaa_stands_as_artillery)
     GameClient *red = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
     a = Test_SpawnGun("{ \"classname\" \"func_aaa_team2\" }", G_func_aaa, &gameTeamList[TEAM_BLUE]);
 
-    G_Artillery_Damage(a, &(GameDamage) { .attacker = red->entity, .damage = 1000, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = red->entity, .damage = 1000, .flags = DMG_BULLET });
     ck_assert(a->destroyed);
-    ck_assert(!G_Artillery_IsStanding(a));
+    ck_assert(!G_GroundGun_IsStanding(a));
     ck_assert_int_eq(red->persistent.score, 3);
   }
 END_TEST
@@ -1894,7 +1894,7 @@ START_TEST(aaa_engages_the_enemy_in_the_air)
     gameLevel.teams = true;
     gameLevel.time = 10000;
 
-    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" \"range\" \"3000\" }", G_func_aaa,
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" \"range\" \"3000\" }", G_func_aaa,
                                      &gameTeamList[TEAM_RED]);
 
     Test_Flier(0, &gameTeamList[TEAM_RED], MakeVec3(1500.f, 0.f, 1500.f), MakeVec3(50.f, 0.f, 0.f));
@@ -1949,7 +1949,7 @@ START_TEST(aaa_sees_by_the_light)
     gameLevel.teams = true;
     gameLevel.time = 10000;
 
-    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" }", G_func_aaa, &gameTeamList[TEAM_RED]);
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" }", G_func_aaa, &gameTeamList[TEAM_RED]);
     GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(1500.f, 0.f, 1500.f), MakeVec3(0.f, 50.f, 0.f));
 
     light = 0.f;
@@ -1975,7 +1975,7 @@ START_TEST(aaa_spares_its_own)
   {
     gameLevel.teams = true;
 
-    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" }", G_func_aaa, &gameTeamList[TEAM_RED]);
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_aaa_team1\" }", G_func_aaa, &gameTeamList[TEAM_RED]);
     GameClient *red = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
     GameClient *blue = Test_Flier(1, &gameTeamList[TEAM_BLUE], Vec3_Zero(), Vec3_Zero());
 
@@ -1999,7 +1999,7 @@ END_TEST
  * @brief Thinks the gun until it rests, at the times it asks to, and no more than `most` times.
  * @return The rounds it fired.
  */
-static int32_t Test_ThinkUntilRest(GameArtillery *a, int32_t most) {
+static int32_t Test_ThinkUntilRest(GameGroundGun *a, int32_t most) {
 
   const int32_t fired = numAllocatedEntities;
 
@@ -2026,7 +2026,7 @@ START_TEST(machine_gun_nest_fires_bursts)
     gameLevel.teams = true;
     gameLevel.time = 10000;
 
-    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest,
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest,
                                      &gameTeamList[TEAM_RED]);
 
     ck_assert_int_eq(a->piece->role, ARTILLERY_MACHINE_GUN);
@@ -2233,7 +2233,7 @@ START_TEST(artillery_obituary)
     ck_assert_str_eq(obituary, "common");
 
     // the Entente's field gun
-    GameArtillery *a = Test_SpawnGun("{ \"classname\" \"func_artillery_team1\" }", G_func_artillery, entente);
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_artillery_team1\" }", G_func_artillery, entente);
     gameAircraft[0].blow = gameAircraft[1].blow = &pieceEntity;
 
     G_FormatObituary_Aces(udet, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));

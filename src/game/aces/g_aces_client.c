@@ -162,7 +162,7 @@ GameClient *G_ScoreDestruction(const float *harm, const GameTeam *team, int32_t 
 void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 
   // the enemy's guns, which no pilot had a hand in, score for no one, and cost the pilot nothing
-  if (killer && G_Artillery(killer)) {
+  if (killer && G_GroundGun(killer)) {
     return;
   }
 
@@ -198,14 +198,14 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
 
   // the gun on the ground whose fire dealt the blow, whoever is credited with the death
-  const GameArtillery *a = G_Artillery(gameAircraft[cl->ps.client].blow);
+  const GameGroundGun *a = G_GroundGun(gameAircraft[cl->ps.client].blow);
   if (!a) {
     gamePrevious.FormatObituary(cl, attacker, mod, obituary, size);
     return;
   }
 
   char gun[MAX_QPATH * 2];
-  G_Artillery_Title(a, cl, gun, sizeof(gun));
+  G_GroundGun_Title(a, cl, gun, sizeof(gun));
 
   const char *name = cl->persistent.netName;
   const bool ground = cl->ps.pmState.flags & PMF_ON_GROUND;
@@ -256,8 +256,8 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
     gameBalloons[i].harm[cl->ps.client] = 0.f;
   }
 
-  for (int32_t i = 0; i < G_MAX_ARTILLERY; i++) {
-    gameArtillery[i].harm[cl->ps.client] = 0.f;
+  for (int32_t i = 0; i < G_MAX_GROUND_GUNS; i++) {
+    gameGroundGuns[i].harm[cl->ps.client] = 0.f;
   }
 }
 

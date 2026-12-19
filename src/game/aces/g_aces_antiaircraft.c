@@ -109,7 +109,7 @@
  */
 float G_Antiaircraft_FriendlyFire(const GameEntity *gun, const GameEntity *target) {
 
-  const GameArtillery *a = G_Artillery(gun);
+  const GameGroundGun *a = G_GroundGun(gun);
   if (!a || !a->team || !gameLevel.teams || !target || !target->client) {
     return 1.f;
   }
@@ -125,7 +125,7 @@ float G_Antiaircraft_FriendlyFire(const GameEntity *gun, const GameEntity *targe
  * @return True if the aircraft is one that the gun fires at: in the air, and not of its own team's. A gun
  * of no team's, or one in a game without teams, fires at every aircraft.
  */
-static bool G_Antiaircraft_Enemy(const GameArtillery *a, const GameClient *cl) {
+static bool G_Antiaircraft_Enemy(const GameGroundGun *a, const GameClient *cl) {
 
   if (!G_IsFlying(cl) || (cl->ps.pmState.flags & PMF_ON_GROUND)) {
     return false;
@@ -138,7 +138,7 @@ static bool G_Antiaircraft_Enemy(const GameArtillery *a, const GameClient *cl) {
  * @return How far the gun's crew sees the aircraft: by day, as far as the gun reaches; at night, as far
  * as the moon lights it, unless it gives itself away, burning, or firing its guns.
  */
-static float G_Antiaircraft_Sight(const GameArtillery *a, const GameClient *cl) {
+static float G_Antiaircraft_Sight(const GameGroundGun *a, const GameClient *cl) {
 
   const float light = G_Light();
   if (light >= 1.f) {
@@ -163,7 +163,7 @@ static float G_Antiaircraft_Sight(const GameArtillery *a, const GameClient *cl) 
  * @return True if the gun's crew sees the aircraft, `distance` metres from its muzzle: near enough, by
  * day or by the light of the night, through the weather, with nothing solid between them.
  */
-static bool G_Antiaircraft_Sees(const GameArtillery *a, const Vec3 muzzle, const GameClient *cl, float distance) {
+static bool G_Antiaircraft_Sees(const GameGroundGun *a, const Vec3 muzzle, const GameClient *cl, float distance) {
 
   if (distance > G_Antiaircraft_Sight(a, cl)) {
     return false;
@@ -183,7 +183,7 @@ static bool G_Antiaircraft_Sees(const GameArtillery *a, const Vec3 muzzle, const
  * range, above their least elevation and beyond `nearest`, the nearest, one coming at them counted nearer
  * than one going away; but they hold to the one they engage until another is markedly nearer.
  */
-static const GameClient *G_Antiaircraft_Choose(const GameArtillery *a, const Vec3 muzzle, float nearest) {
+static const GameClient *G_Antiaircraft_Choose(const GameGroundGun *a, const Vec3 muzzle, float nearest) {
 
   const GameClient *best = NULL;
   float closest = FLT_MAX;
@@ -231,7 +231,7 @@ static const GameClient *G_Antiaircraft_Choose(const GameArtillery *a, const Vec
  * @brief Turns the gun toward the point, as fast as its crew traverses it, since it last turned: its
  * model, its box and its muzzle with it.
  */
-static void G_Antiaircraft_Traverse(GameArtillery *a, const Vec3 point, float rate) {
+static void G_Antiaircraft_Traverse(GameGroundGun *a, const Vec3 point, float rate) {
 
   GameEntity *ent = a->ent;
 
@@ -247,7 +247,7 @@ static void G_Antiaircraft_Traverse(GameArtillery *a, const Vec3 point, float ra
   ent->s.angles.y = AngleMod(ent->s.angles.y + step);
   ent->timestamp = gameLevel.time;
 
-  G_Artillery_Box(a);
+  G_GroundGun_Box(a);
   gi.LinkEntity(ent);
 }
 
@@ -430,7 +430,7 @@ static void G_Flak_Think(GameEntity *shell) {
  * @return True if an aircraft of the gun's own team's is so near where its round would burst that its crew
  * holds its fire: on a fight that their own are in.
  */
-static bool G_Flak_FriendNear(const GameArtillery *a, const Vec3 point) {
+static bool G_Flak_FriendNear(const GameGroundGun *a, const Vec3 point) {
 
   if (!gameLevel.teams || !a->team) {
     return false;
@@ -450,7 +450,7 @@ static bool G_Flak_FriendNear(const GameArtillery *a, const Vec3 point) {
  * @brief Fires the gun's round, laid by the data, from its muzzle: a shell on its fuse, unseen, which the
  * game flies; and its flash, its smoke and its report, which every client is told of, as a field gun's.
  */
-static void G_Flak_Fire(GameArtillery *a, const Vec3 muzzle, const PMoveFlakData *data) {
+static void G_Flak_Fire(GameGroundGun *a, const Vec3 muzzle, const PMoveFlakData *data) {
 
   GameEntity *shell = G_AllocEntity("flak");
 
@@ -481,7 +481,7 @@ static void G_Flak_Fire(GameArtillery *a, const Vec3 muzzle, const PMoveFlakData
  * their rate, leading it, as settled on its course as it lets them, their burst dispersed by their errors.
  * They hold their fire where it would burst among their own team's.
  */
-static void G_Antiaircraft_Flak(GameArtillery *a) {
+static void G_Antiaircraft_Flak(GameGroundGun *a) {
 
   GameEntity *ent = a->ent;
   const PMoveArtillery *piece = a->piece;
@@ -542,7 +542,7 @@ static void G_Antiaircraft_Flak(GameArtillery *a) {
  * @return True if an aircraft of the gun's own team's is in its line of fire from the muzzle, within the
  * range: near enough to the line that a bullet may strike it, with the crew's error.
  */
-static bool G_Nest_FriendInLine(const GameArtillery *a, const Vec3 muzzle, const Vec3 dir, float range) {
+static bool G_Nest_FriendInLine(const GameGroundGun *a, const Vec3 muzzle, const Vec3 dir, float range) {
 
   if (!gameLevel.teams || !a->team) {
     return false;
@@ -570,7 +570,7 @@ static bool G_Nest_FriendInLine(const GameArtillery *a, const Vec3 muzzle, const
  * gun's bullet, its own, and its tracer, which the clients that hear it are told of, as they draw it from
  * the muzzle.
  */
-static void G_Nest_Fire(GameArtillery *a, const Vec3 muzzle, const Vec3 dir) {
+static void G_Nest_Fire(GameGroundGun *a, const Vec3 muzzle, const Vec3 dir) {
 
   const float spread = a->piece->spread;
 
@@ -593,7 +593,7 @@ static void G_Nest_Fire(GameArtillery *a, const Vec3 muzzle, const Vec3 dir) {
 /**
  * @brief Ends the machine gun's burst, and rests its crew, or, its belt spent, has them load another.
  */
-static void G_Nest_Rest(GameArtillery *a) {
+static void G_Nest_Rest(GameGroundGun *a) {
 
   a->burst = 0;
 
@@ -614,7 +614,7 @@ static void G_Nest_Rest(GameArtillery *a) {
  * A burst ends as the aircraft gets away, out of their sight or past their range, or as one of their own
  * team's comes into the line of fire.
  */
-static void G_Antiaircraft_MachineGun(GameArtillery *a) {
+static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
 
   GameEntity *ent = a->ent;
   const PMoveArtillery *piece = a->piece;
@@ -712,7 +712,7 @@ static void G_Antiaircraft_MachineGun(GameArtillery *a) {
 /**
  * @see g_aces.h
  */
-void G_Antiaircraft_Think(GameArtillery *a) {
+void G_Antiaircraft_Think(GameGroundGun *a) {
 
   switch (a->piece->role) {
     case ARTILLERY_FLAK:
@@ -762,7 +762,7 @@ void G_func_aaa(GameEntity *ent, const GameTeam *team) {
 
   const PMoveArtillery *piece = Pm_Artillery(PM_ARTILLERY_AA_GUN);
 
-  GameArtillery *a = G_Artillery_Spawn(ent, team, piece, ent->model ?: piece->model);
+  GameGroundGun *a = G_GroundGun_Spawn(ent, team, piece, ent->model ?: piece->model);
   if (a) {
     a->range = G_Antiaircraft_Range(ent, piece);
 
@@ -790,7 +790,7 @@ void G_func_machine_gun_nest(GameEntity *ent, const GameTeam *team) {
 
   const PMoveArtillery *piece = Pm_Artillery(PM_ARTILLERY_MACHINE_GUN);
 
-  GameArtillery *a = G_Artillery_Spawn(ent, team, piece, ent->model ?: piece->model);
+  GameGroundGun *a = G_GroundGun_Spawn(ent, team, piece, ent->model ?: piece->model);
   if (a) {
     a->range = G_Antiaircraft_Range(ent, piece);
     a->rounds = piece->belt;

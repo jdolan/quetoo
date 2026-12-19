@@ -864,9 +864,9 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
-  GameArtillery *artillery = G_Artillery(dmg->target);
+  GameGroundGun *artillery = G_GroundGun(dmg->target);
   if (artillery) {
-    G_Artillery_Damage(artillery, dmg);
+    G_GroundGun_Damage(artillery, dmg);
     return;
   }
 

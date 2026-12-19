@@ -539,8 +539,8 @@ void G_LevelWillSpawn_Aces(void) {
   memset(gameAerodromes, 0, sizeof(gameAerodromes));
   gameNumAerodromes = 0;
 
-  memset(gameArtillery, 0, sizeof(gameArtillery));
-  gameNumArtillery = 0;
+  memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
+  gameNumGroundGuns = 0;
 }
 
 /**

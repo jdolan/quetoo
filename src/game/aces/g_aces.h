@@ -472,14 +472,14 @@ typedef struct {
   float errorRight, errorUp;
 
   float harm[MAX_CLIENTS];
-} GameArtillery;
+} GameGroundGun;
 
 /**
  * @brief The level's artillery pieces, in the order of their `CS_ARTILLERY`.
  */
-#define G_MAX_ARTILLERY MAX_ARTILLERY
-extern GameArtillery gameArtillery[G_MAX_ARTILLERY];
-extern int32_t gameNumArtillery;
+#define G_MAX_GROUND_GUNS MAX_ARTILLERY
+extern GameGroundGun gameGroundGuns[G_MAX_GROUND_GUNS];
+extern int32_t gameNumGroundGuns;
 
 
 // g_aces_aerodrome.c
@@ -764,30 +764,30 @@ void G_misc_balloon(GameEntity *ent, const GameTeam *team);
 /**
  * @return The artillery piece that the entity is, or NULL.
  */
-GameArtillery *G_Artillery(const GameEntity *ent);
+GameGroundGun *G_GroundGun(const GameEntity *ent);
 
 /**
  * @return True if the artillery piece stands, and has not been destroyed: one to attack, or to defend.
  */
-bool G_Artillery_IsStanding(const GameArtillery *a);
+bool G_GroundGun_IsStanding(const GameGroundGun *a);
 
 /**
  * @return True if the artillery piece's crew is under cover, strafed within the last minute: it holds
  * its fire.
  */
-bool G_Artillery_IsUnderCover(const GameArtillery *a);
+bool G_GroundGun_IsUnderCover(const GameGroundGun *a);
 
 /**
  * @return The point, in the artillery piece's own axes, in the world: forward along the way it faces, to
  * its left, and up.
  */
-Vec3 G_Artillery_Point(const GameArtillery *a, const Vec3 local);
+Vec3 G_Artillery_Point(const GameGroundGun *a, const Vec3 local);
 
 /**
  * @return The interval, in milliseconds, to the artillery piece's next round, at its rate, early or late
  * by a little.
  */
-uint32_t G_Artillery_Interval(const GameArtillery *a);
+uint32_t G_Artillery_Interval(const GameGroundGun *a);
 
 /**
  * @return A number drawn from the normal distribution, of mean 0 and standard deviation 1.
@@ -805,28 +805,28 @@ int32_t G_Artillery_Targets(const GameEntity *target, const GameEntity **targets
  * @return The target that the artillery piece fires its next round at, which it then passes on from to
  * the next of its targets, in turn; or NULL if it has none.
  */
-const GameArtilleryTarget *G_Artillery_NextTarget(GameArtillery *a);
+const GameArtilleryTarget *G_Artillery_NextTarget(GameGroundGun *a);
 
 /**
  * @brief Writes what the artillery piece is, as an obituary names it, to the pilot it killed: by its
  * name, "the Chuignes battery", or by what it is and whose, "an Entente field gun", or as "their own
  * team's", if it is the pilot's own team's.
  */
-void G_Artillery_Title(const GameArtillery *a, const GameClient *cl, char *title, size_t size);
+void G_GroundGun_Title(const GameGroundGun *a, const GameClient *cl, char *title, size_t size);
 
 /**
  * @brief A hit on an artillery piece, which the damage that reaches it is spent on, as on a balloon: the
  * harm to be credited to whoever did it, and its destruction, when its health is gone. Its own team's
- * fire does it no harm, but as `g_friendlyFire` allows. A blast reaches it by `G_Artillery_Blast`, not
+ * fire does it no harm, but as `g_friendlyFire` allows. A blast reaches it by `G_GroundGun_Blast`, not
  * by the generic radius damage, which its own box would hide it from.
  */
-void G_Artillery_Damage(GameArtillery *a, GameDamage *dmg);
+void G_GroundGun_Damage(GameGroundGun *a, GameDamage *dmg);
 
 /**
  * @brief A blast at the inflictor's origin, a bomb's or a shell's, reaches the artillery pieces within
  * its radius that it sees, with its damage falling away to nothing at its radius.
  */
-void G_Artillery_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t damage, float radius);
+void G_GroundGun_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t damage, float radius);
 
 /**
  * @brief Resolves each artillery piece's targets, and their firing data, warns of any beyond its range
@@ -839,7 +839,7 @@ void G_InitArtillery(void);
  * @brief Gives the artillery piece's entity its box, which does not turn, about the piece turned to the
  * entity's yaw.
  */
-void G_Artillery_Box(GameArtillery *a);
+void G_GroundGun_Box(GameGroundGun *a);
 
 /**
  * @brief Stands an artillery piece of the team's, or of no team's, as its entity spawns, whatever its
@@ -849,7 +849,7 @@ void G_Artillery_Box(GameArtillery *a);
  * is used, and is published, marked and scored alike, by its role.
  * @return The piece, or NULL if the level stands as many as it can, and the entity is dropped.
  */
-GameArtillery *G_Artillery_Spawn(GameEntity *ent, const GameTeam *team, const PMoveArtillery *piece, const char *model);
+GameGroundGun *G_GroundGun_Spawn(GameEntity *ent, const GameTeam *team, const PMoveArtillery *piece, const char *model);
 
 /**
  * @brief An artillery piece of the team's, or of no team's, as its entity spawns. Its QUAKED comment
@@ -863,7 +863,7 @@ void G_func_artillery(GameEntity *ent, const GameTeam *team);
  * @brief A tick of an artillery piece that fires at aircraft, while it fires: it finds the enemy aircraft
  * that it sees in its range, and engages one, and keeps its own time.
  */
-void G_Antiaircraft_Think(GameArtillery *a);
+void G_Antiaircraft_Think(GameGroundGun *a);
 
 /**
  * @return The share of its damage that the fire of a gun on the ground, an artillery piece's, does the
@@ -1055,7 +1055,7 @@ GameClient *G_ScoreDestruction(const float *harm, const GameTeam *team, int32_t 
 void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod);
 
 /**
- * @brief Tells of a pilot whom a gun on the ground killed by the gun, as `G_Artillery_Title` names it,
+ * @brief Tells of a pilot whom a gun on the ground killed by the gun, as `G_GroundGun_Title` names it,
  * and by what it is for: a field piece's shell that they flew into, or that found them on the ground; an
  * anti-aircraft gun's flak, "Archie"; or a machine gun's bullets. One whom an enemy pilot had shot up
  * first, who is credited with the death, the gun finished. Every other death is the common game's.

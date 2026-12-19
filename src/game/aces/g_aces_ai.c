@@ -778,9 +778,9 @@ static bool G_Ai_IsBomber(const GameClient *cl) {
     return false;
   }
 
-  for (int32_t i = 0; i < gameNumArtillery; i++) {
-    const GameArtillery *a = &gameArtillery[i];
-    if (G_Artillery_IsStanding(a) && a->piece->role == ARTILLERY_FIELD && !(a->team && a->team == cl->persistent.team)) {
+  for (int32_t i = 0; i < gameNumGroundGuns; i++) {
+    const GameGroundGun *a = &gameGroundGuns[i];
+    if (G_GroundGun_IsStanding(a) && a->piece->role == ARTILLERY_FIELD && !(a->team && a->team == cl->persistent.team)) {
       return true;
     }
   }
@@ -1221,16 +1221,16 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
  * @return The nearest machine gun nest of the enemy's, or of no team's, that stands within its reach of the
  * artillery piece, and the margin beyond it, or NULL.
  */
-static const GameArtillery *G_Ai_Nest(const GameClient *cl, const GameArtillery *a, float margin) {
+static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const GameGroundGun *a, float margin) {
 
   const Vec3 point = Box3_Center(a->ent->absBounds);
 
-  const GameArtillery *nearest = NULL;
+  const GameGroundGun *nearest = NULL;
   float distance = FLT_MAX;
 
-  for (int32_t i = 0; i < gameNumArtillery; i++) {
-    const GameArtillery *nest = &gameArtillery[i];
-    if (!G_Artillery_IsStanding(nest) || nest->piece->role != ARTILLERY_MACHINE_GUN ||
+  for (int32_t i = 0; i < gameNumGroundGuns; i++) {
+    const GameGroundGun *nest = &gameGroundGuns[i];
+    if (!G_GroundGun_IsStanding(nest) || nest->piece->role != ARTILLERY_MACHINE_GUN ||
         (nest->team && nest->team == cl->persistent.team)) {
       continue;
     }
@@ -1254,10 +1254,10 @@ static const GameArtillery *G_Ai_Nest(const GameClient *cl, const GameArtillery 
  * nest's reach, as its pass would be within it whichever way it came; a bomber, whose work it is, bombs
  * it whatever.
  */
-static const GameArtillery *G_Ai_StrikePiece(const GameClient *cl, const GameEntity *ent) {
+static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEntity *ent) {
 
-  const GameArtillery *a = G_Artillery(ent);
-  if (!G_Artillery_IsStanding(a) || a->piece->role != ARTILLERY_FIELD || (a->team && a->team == cl->persistent.team)) {
+  const GameGroundGun *a = G_GroundGun(ent);
+  if (!G_GroundGun_IsStanding(a) || a->piece->role != ARTILLERY_FIELD || (a->team && a->team == cl->persistent.team)) {
     return NULL;
   }
 
@@ -1277,7 +1277,7 @@ static const GameArtillery *G_Ai_StrikePiece(const GameClient *cl, const GameEnt
  * fires: near enough, by day or by the light of the night, through the weather, with nothing but the
  * piece itself between them.
  */
-static bool G_Ai_SeesPiece(const GameClient *cl, const GameArtillery *a) {
+static bool G_Ai_SeesPiece(const GameClient *cl, const GameGroundGun *a) {
 
   const Vec3 eye = cl->entity->s.origin, point = Box3_Center(a->ent->absBounds);
 
@@ -1351,7 +1351,7 @@ typedef struct {
   bool threatening[MAX_CLIENTS];
 } GameObjective;
 
-static GameObjective objectives[G_MAX_BALLOONS + MAX_AERODROMES + G_MAX_ARTILLERY];
+static GameObjective objectives[G_MAX_BALLOONS + MAX_AERODROMES + G_MAX_GROUND_GUNS];
 
 /**
  * @return The nearest point of the objective's bounds to the point.
@@ -1397,12 +1397,12 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
   const GameBalloon *b = slot < G_MAX_BALLOONS ? &gameBalloons[slot] : NULL;
 
   const int32_t piece = slot - G_MAX_BALLOONS - MAX_AERODROMES;
-  const GameArtillery *a = piece >= 0 ? &gameArtillery[piece] : NULL;
+  const GameGroundGun *a = piece >= 0 ? &gameGroundGuns[piece] : NULL;
 
   // a balloon, or an artillery piece, is lost as it burns, or is destroyed, and is harmed by its enemy
   const float *harm = b ? b->harm : a ? a->harm : NULL;
   if (harm) {
-    const bool flying = b ? G_Balloon_IsFlying(b) : G_Artillery_IsStanding(a);
+    const bool flying = b ? G_Balloon_IsFlying(b) : G_GroundGun_IsStanding(a);
     const bool lost = b ? (b->state == G_BALLOON_BURNING || b->state == G_BALLOON_FALLING || b->state == G_BALLOON_WRECK) : !flying;
 
     if (o->wasFlying && !flying && lost) {
@@ -1527,7 +1527,7 @@ static void G_Ai_UpdateObjectives(void) {
       }
     } else {
       const int32_t j = i - G_MAX_BALLOONS - MAX_AERODROMES;
-      const GameArtillery *a = j < gameNumArtillery ? &gameArtillery[j] : NULL;
+      const GameGroundGun *a = j < gameNumGroundGuns ? &gameGroundGuns[j] : NULL;
 
       // a piece of a team's, while it stands, and while its loss is avenged
       o->valid = a && a->team && a->ent && a->ent->inUse &&
@@ -1677,14 +1677,14 @@ static const GameEntity *G_Ai_Strike(const GameClient *cl, GameAiPilot *p) {
   const int32_t previous = p->strike;
   const bool bomber = G_Ai_IsBomber(cl);
 
-  const GameArtillery *best = NULL;
+  const GameGroundGun *best = NULL;
   float nearest = FLT_MAX;
 
   if (!p->leader) {
     const Vec3 origin = cl->entity->s.origin;
 
-    for (int32_t i = 0; i < gameNumArtillery; i++) {
-      const GameArtillery *a = G_Ai_StrikePiece(cl, gameArtillery[i].ent);
+    for (int32_t i = 0; i < gameNumGroundGuns; i++) {
+      const GameGroundGun *a = G_Ai_StrikePiece(cl, gameGroundGuns[i].ent);
       if (!a) {
         continue;
       }
@@ -1713,7 +1713,7 @@ static const GameEntity *G_Ai_Strike(const GameClient *cl, GameAiPilot *p) {
         continue;
       }
 
-      const float theirs = Vec3_Distance(other->entity->s.origin, Box3_Center(gameArtillery[q->strike - 1].ent->absBounds));
+      const float theirs = Vec3_Distance(other->entity->s.origin, Box3_Center(gameGroundGuns[q->strike - 1].ent->absBounds));
       if (theirs < nearest || (theirs == nearest && other->ps.client < cl->ps.client)) {
         const GameClient *wingmen[G_AI_FLIGHT_SIZE];
         before += 1 + G_Ai_Wingmen(other, wingmen);
@@ -1725,7 +1725,7 @@ static const GameEntity *G_Ai_Strike(const GameClient *cl, GameAiPilot *p) {
     }
   }
 
-  p->strike = best ? (int32_t) (best - gameArtillery) + 1 : 0;
+  p->strike = best ? (int32_t) (best - gameGroundGuns) + 1 : 0;
 
   if (p->strike != previous) {
     p->strikeAway = false;
@@ -2103,7 +2103,7 @@ static float G_Ai_CruiseThrottle(const GameClient *cl, GameAiPilot *p, const PMo
  * @return True if the bot dives on the artillery piece to strafe it: it has no bombs aboard, has begun
  * its dive, and has not yet pulled out of it.
  */
-static bool G_Ai_Strafing(const GameClient *cl, const GameAiPilot *p, const GameArtillery *piece) {
+static bool G_Ai_Strafing(const GameClient *cl, const GameAiPilot *p, const GameGroundGun *piece) {
   return piece && p->diving && !p->strikeAway && cl->inventory[AMMO_BOMBS] < 1;
 }
 
@@ -2117,7 +2117,7 @@ static bool G_Ai_Strafing(const GameClient *cl, const GameAiPilot *p, const Game
  * flies on past the piece, climbing to its run's height, and comes round for another pass, until the
  * piece is destroyed, or its bombs and bullets are spent.
  */
-static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, const GameArtillery *piece, float height) {
+static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, const GameGroundGun *piece, float height) {
 
   const Vec3 origin = cl->entity->s.origin;
   const Vec3 velocity = cl->ps.pmState.velocity;
@@ -2130,7 +2130,7 @@ static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *
 
   const Vec3 target = Box3_Center(piece->ent->absBounds);
   const float ground = piece->ent->s.origin.z;
-  const int32_t index = (int32_t) (piece - gameArtillery);
+  const int32_t index = (int32_t) (piece - gameGroundGuns);
 
   const Vec3 toward = MakeVec3(target.x - origin.x, target.y - origin.y, 0.f);
   const float range = Vec3_Length(toward), distance = Vec3_Distance(origin, target);
@@ -2203,7 +2203,7 @@ static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *
 
   // a machine gun nest of the enemy's near the piece, it comes in across the line between them, from its
   // own side of it, and pulls out away from the nest, rather than diving over it
-  const GameArtillery *nest = p->diving ? NULL : G_Ai_Nest(cl, piece, doctrine.nestClear);
+  const GameGroundGun *nest = p->diving ? NULL : G_Ai_Nest(cl, piece, doctrine.nestClear);
   if (nest) {
     const Vec3 line = Vec3_Normalize(MakeVec3(nest->ent->s.origin.x - target.x, nest->ent->s.origin.y - target.y, 0.f));
     const Vec3 from = Vec3_Normalize(Vec3_Negate(toward));
@@ -2315,7 +2315,7 @@ static const GameClient *G_Ai_Threat(const GameClient *cl) {
  * one before's: its field guns and howitzers, the winches of its balloons, which stand behind its lines,
  * and its fields.
  */
-#define G_AI_SITE_BALLOON G_MAX_ARTILLERY
+#define G_AI_SITE_BALLOON G_MAX_GROUND_GUNS
 #define G_AI_SITE_AERODROME (G_AI_SITE_BALLOON + G_MAX_BALLOONS)
 #define G_AI_SITES (G_AI_SITE_AERODROME + MAX_AERODROMES)
 
@@ -2327,8 +2327,8 @@ static bool G_Ai_Site(const GameClient *cl, int32_t site, Vec3 *point) {
   const GameTeam *team = NULL;
 
   if (site < G_AI_SITE_BALLOON) {
-    const GameArtillery *a = site < gameNumArtillery ? &gameArtillery[site] : NULL;
-    if (!a || !G_Artillery_IsStanding(a) || a->piece->role != ARTILLERY_FIELD) {
+    const GameGroundGun *a = site < gameNumGroundGuns ? &gameGroundGuns[site] : NULL;
+    if (!a || !G_GroundGun_IsStanding(a) || a->piece->role != ARTILLERY_FIELD) {
       return false;
     }
     team = a->team;
@@ -2686,7 +2686,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   // a strike that it has given up, for another target or for none, is over
-  const GameArtillery *piece = G_Ai_StrikePiece(cl, p->target);
+  const GameGroundGun *piece = G_Ai_StrikePiece(cl, p->target);
   if (!piece) {
     G_Ai_EndStrike(cl, p);
   }
