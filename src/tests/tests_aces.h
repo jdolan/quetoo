@@ -83,12 +83,6 @@ void Test_StepFor(Test_Flight *t, uint8_t msec);
 float Test_Speed(const Test_Flight *t);
 
 /**
- * @return The aircraft's state as its move rolls it, beneath the bumps in the turf that jolt it,
- * which `Pm_Move` adds to the state that it leaves on the ground.
- */
-PMoveState Test_Unbumped(const Test_Flight *t);
-
-/**
  * @brief Holds the wings level with the ailerons.
  */
 void Test_HoldWings(Test_Flight *t);
@@ -186,3 +180,9 @@ void Test_AddDamageTests(TCase *tcase);
  * @brief Adds the tests of the pilots' names in the HUD's text, in check_aces_names.c, to the test case.
  */
 void Test_AddNamesTests(TCase *tcase);
+
+/**
+ * @brief Adds the tests of the turf and how an aircraft rides over it, in check_aces_turf.c, to the
+ * test case.
+ */
+void Test_AddTurfTests(TCase *tcase);

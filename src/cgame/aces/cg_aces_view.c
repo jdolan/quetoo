@@ -119,8 +119,11 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
   // the view's predicted angles are the command's, which carry the controls, not the attitude
   if (Cg_IsFlying() && Cg_UsePrediction()) {
     cgi.view->angles = module.predicted;
-    Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
   }
+
+  // our aircraft rides over the turf as every other does, and we with it, in the cockpit and behind it
+  Cg_RideAircraft(cgi.client->entity, Pm_Aircraft(ps->stats[STAT_AIRCRAFT]), &cgi.view->origin, &cgi.view->angles);
+  Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
 
   module.origin = cgi.view->origin;
   module.attitude = cgi.view->angles;

@@ -93,6 +93,8 @@ cgame_la_SOURCES = \
 	cg_aces_names.h \
 	cg_aces_scenery.c \
 	cg_aces_team.c \
+	cg_aces_turf.c \
+	cg_aces_turf.h \
 	cg_aces_view.c \
 	cg_aces_weather.c \
 	cg_aces_windsock.c \

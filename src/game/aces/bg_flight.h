@@ -860,24 +860,6 @@ float Pm_Wingspan(const PMoveAircraft *a);
 PMoveControls Pm_FlownControls(void);
 
 /**
- * @brief How the bumps in the turf jolt an aircraft that rolls over it: the height, in metres, by
- * which they lift its middle, and the degrees by which they pitch its nose down and roll its right
- * wing down, in the sense of its view angles.
- */
-typedef struct {
-  float height;
-  float pitch;
-  float roll;
-} PMoveBumps;
-
-/**
- * @return How the bumps in the turf beneath its wheels and its tail skid jolt the aircraft, rolling
- * as the state has it, which `Pm_Move` adds to the state that it leaves on the ground, and takes off
- * the state that it begins from: none at rest, nor clear of the ground, nor wrecked.
- */
-PMoveBumps Pm_Bumps(const PMoveAircraft *a, const PMoveState *s);
-
-/**
  * @brief The control surfaces an aircraft has lost, shot or torn away, and the structures it has
  * broken up into, as a mask. A wing that separates takes its ailerons with it, and the tail its
  * elevator and rudder, so a broken structure's surfaces are lost as well.

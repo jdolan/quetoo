@@ -125,21 +125,6 @@ float Test_Speed(const Test_Flight *t) {
 /**
  * @see tests_aces.h
  */
-PMoveState Test_Unbumped(const Test_Flight *t) {
-
-  PMoveState s = t->pm.s;
-
-  const PMoveBumps bumps = Pm_Bumps(t->aircraft, &s);
-  s.origin.z -= bumps.height;
-  s.viewAngles.x -= bumps.pitch;
-  s.viewAngles.z -= bumps.roll;
-
-  return s;
-}
-
-/**
- * @see tests_aces.h
- */
 void Test_HoldWings(Test_Flight *t) {
   t->controls.aileron = Clampf(-.03f * t->pm.s.viewAngles.z, -1.f, 1.f);
 }

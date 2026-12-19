@@ -59,6 +59,7 @@ int32_t main(int32_t argc, char **argv) {
   Test_AddAiTests(tcase);
   Test_AddDamageTests(tcase);
   Test_AddNamesTests(tcase);
+  Test_AddTurfTests(tcase);
 
   Suite *suite = suite_create("check_aces");
   suite_add_tcase(suite, tcase);

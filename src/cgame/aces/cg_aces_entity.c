@@ -20,6 +20,7 @@
  */
 
 #include "cg_aces.h"
+#include "cg_aces_turf.h"
 
 /**
  * @file
@@ -68,6 +69,27 @@ typedef struct {
 } CGameWheelRoll;
 
 static CGameWheelRoll wheelRolls[MAX_ENTITIES];
+
+/**
+ * @brief How each aircraft rides over the turf, by entity, and the time it last rode, in milliseconds
+ * of the client's unclamped clock, so that it rides once a frame, however often it is placed, and one
+ * that has been out of view starts afresh.
+ */
+static CGameRide rides[MAX_ENTITIES];
+static uint32_t rideTimes[MAX_ENTITIES];
+
+/**
+ * @brief How long, in milliseconds, an aircraft may go unplaced and still ride on from where it was;
+ * and how far, in metres, it may move in a frame, beyond which it has come into the world anew.
+ */
+#define CG_RIDE_STALE 250
+#define CG_RIDE_LEAP 20.f
+
+/**
+ * @brief How far, in metres, below an aircraft's wheels the ground is sought, within which they meet
+ * the turf, more fully the nearer it is: a bounce lifts them from it, and flying off leaves it.
+ */
+#define CG_RIDE_REACH .3f
 
 /**
  * @brief The most a propeller turns in a frame, in degrees. Any faster, its blades step so far
@@ -229,6 +251,58 @@ static bool Cg_WheelsGround(const ClientEntity *ent, const PMoveAircraft *a, Vec
   }
 
   return false;
+}
+
+/**
+ * @return How fully the aircraft's wheels meet the turf, where the movement has it: from 1 with them on
+ * the ground to 0 at CG_RIDE_REACH above it, or clear of anything level enough to roll on.
+ */
+static float Cg_RideContact(const ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin, const Vec3 angles) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  const Vec3 wheels = Vec3_Fmaf(Vec3_Fmaf(origin, a->wheels.x, forward), a->wheels.z, up);
+  const CollisionTrace tr = cgi.Trace(wheels, Vec3_Fmaf(wheels, -CG_RIDE_REACH, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
+
+  if (tr.fraction == 1.f || tr.plane.normal.z <= .7f) {
+    return 0.f;
+  }
+
+  return 1.f - tr.fraction;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_RideAircraft(const ClientEntity *ent, const PMoveAircraft *a, Vec3 *origin, Vec3 *angles) {
+
+  if (!ent || ent->current.number < 0 || ent->current.number >= MAX_ENTITIES) {
+    return;
+  }
+
+  const int32_t number = ent->current.number;
+
+  CGameRide *ride = &rides[number];
+
+  const uint32_t time = cgi.client->unclampedTime;
+  if (time != rideTimes[number]) {
+
+    if (time - rideTimes[number] > CG_RIDE_STALE || Vec3_Distance(ride->origin, *origin) > CG_RIDE_LEAP) {
+      Cg_RideReset(ride, a, *origin, angles->y);
+    } else {
+      const Vec3 velocity = Cg_EntityVelocity(ent);
+      const float contact = Cg_RideShare(a, velocity) > 0.f ? Cg_RideContact(ent, a, *origin, *angles) : 0.f;
+
+      Cg_RideUpdate(ride, a, *origin, angles->y, velocity, contact, cgi.client->worldMsec / 1000.f);
+    }
+
+    rideTimes[number] = time;
+  }
+
+  origin->z += ride->height.position;
+  angles->x += ride->pitch.position;
+  angles->z += ride->roll.position;
 }
 
 /**
@@ -641,6 +715,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     if (Cg_ViewIsSelf()) {
       e.effects |= EF_SELF;
     }
+  } else {
+    Cg_RideAircraft(ent, a, &e.origin, &e.angles);
   }
 
   Cg_ApplyModelSkin(livery, &e);

@@ -685,6 +685,15 @@ bool Cg_TrailDue(uint32_t *time, uint32_t interval);
 Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point);
 
 /**
+ * @brief Rides the aircraft over the turf, once a frame, and jolts the origin and the angles that it is
+ * drawn at by how it rides: from where the movement has it, which they are given as, it bounces and
+ * rocks on its gear over the turf's bumps, and rings a cycle or two before it settles back. Every client
+ * finds the same turf, but each rides every aircraft that it draws by its own frames: it is how the
+ * aircraft is seen, and not how it moves. See cg_aces_turf.h.
+ */
+void Cg_RideAircraft(const ClientEntity *ent, const PMoveAircraft *a, Vec3 *origin, Vec3 *angles);
+
+/**
  * @brief Scatters an aircraft's structures that are still on it, from a crash: each is thrown from the
  * point of impact, up and away, and lands about it, a wing or the tail at a time. What is left of it
  * is the fuselage, which burns where it lies.

@@ -141,16 +141,14 @@ static CollisionTrace Test_TraceTurf(const Vec3 start, const Vec3 end, const Box
 }
 
 /**
- * @return The height above the turf of the lowest of the aircraft's wheels and its tail skid, as its
- * move rolls it, beneath the bumps in the turf that jolt it.
+ * @return The height above the turf of the lowest of the aircraft's wheels and its tail skid.
  */
 static float Test_GearHeight(const Test_Flight *t) {
 
   const PMoveAircraft *a = t->aircraft;
-  const PMoveState s = Test_Unbumped(t);
 
   Vec3 forward, right, up;
-  Vec3_Vectors(s.viewAngles, &forward, &right, &up);
+  Vec3_Vectors(t->pm.s.viewAngles, &forward, &right, &up);
 
   const Vec3 contacts[] = {
     MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
@@ -161,7 +159,7 @@ static float Test_GearHeight(const Test_Flight *t) {
   float height = FLT_MAX;
   for (size_t i = 0; i < lengthof(contacts); i++) {
     const Vec3 offset = Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, contacts[i].x), -contacts[i].y, right), contacts[i].z, up);
-    height = Minf(height, s.origin.z + offset.z);
+    height = Minf(height, t->pm.s.origin.z + offset.z);
   }
 
   return height;
@@ -173,7 +171,7 @@ static float Test_GearHeight(const Test_Flight *t) {
  * centimetre by its weight a move at a time, until it starts a move in the turf and is lifted the
  * whole centimetre at once, which shook an aircraft at rest up and down several times a second.
  * Its commands are 8 ms long, and then of uneven lengths, at which the weight's last step is a little
- * shorter or longer. Rolling, it is measured beneath the bumps in the turf, which jolt it by more.
+ * shorter or longer.
  */
 START_TEST(check_Aces_StandsSteady) {
 
@@ -1237,249 +1235,6 @@ START_TEST(check_Aces_WingtipStrike) {
 } END_TEST
 
 /**
- * @brief How a measurement rocks about its mean through a run: how widely it spreads, as its root mean
- * square from its mean, the most that it strays from its mean, and how often it crosses it.
- */
-typedef struct {
-  float spread;
-  float most;
-  int32_t crossings;
-} Test_Rocking;
-
-/**
- * @return How the samples rock about their mean.
- */
-static Test_Rocking Test_Rock(const float *samples, int32_t count) {
-
-  double mean = 0.;
-  for (int32_t i = 0; i < count; i++) {
-    mean += samples[i];
-  }
-  mean /= count;
-
-  Test_Rocking rocking = { 0 };
-  double squares = 0.;
-
-  for (int32_t i = 0; i < count; i++) {
-    const double from = samples[i] - mean;
-    squares += from * from;
-    rocking.most = Maxf(rocking.most, (float) fabs(from));
-
-    if (i && (from > 0.) != (samples[i - 1] - mean > 0.)) {
-      rocking.crossings++;
-    }
-  }
-
-  rocking.spread = (float) sqrt(squares / count);
-  return rocking;
-}
-
-/**
- * @brief The seconds that check_Aces_TaxiBumps taxis for before it measures, and measures for.
- */
-#define TEST_TAXI_SETTLE 3
-#define TEST_TAXI_SECONDS 6
-
-/**
- * @brief Taxis the aircraft east across the field at 10 m/s with the stick back, as
- * check_Aces_StandsSteady rolls it, for one command.
- */
-static void Test_Taxi(Test_Flight *t) {
-
-  Pm_FlyToward(t->aircraft, &t->pm.s, MakeVec3(1.f, 0.f, 0.f), &t->controls);
-  t->controls.elevator = 1.f;
-  t->controls.throttle = Clampf(.3f + .3f * (10.f - Test_Speed(t)), 0.f, 1.f);
-
-  Test_Step(t);
-}
-
-/**
- * @brief The bumps in the turf jolt an aircraft that rolls over it, and not one that stands. Each
- * aircraft, standing on the field with its engine closed, is not stirred by them. Taxiing at 10 m/s,
- * its height, its pitch and its roll rock about their means, by centimetres and tenths of a degree,
- * within 5 cm, 1.5 degrees and 3 degrees of them, its height across them at least once a second, as
- * the swells pass beneath it, and its pitch and its roll at least twice, as the tussocks do; and
- * beneath the bumps, its move rolls it as steadily as on a smooth field. Its moves are the same,
- * each between another aircraft's, as the server moves its clients in turn, as alone, as its client
- * predicts them.
- */
-START_TEST(check_Aces_TaxiBumps) {
-
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    Test_Flight t;
-    Test_Ground(&t, i, 0.f);
-    t.controls.throttle = 0.f;
-
-    const PMoveState rest = t.pm.s;
-    float still = 0.f;
-
-    for (int32_t j = 0; j < 2 * 1000 / TEST_MSEC; j++) {
-      Test_Step(&t);
-
-      const PMoveBumps bumps = Pm_Bumps(t.aircraft, &t.pm.s);
-      ck_assert(bumps.height == 0.f && bumps.pitch == 0.f && bumps.roll == 0.f);
-
-      still = Maxf(still, fabsf(t.pm.s.origin.z - rest.origin.z));
-      still = Maxf(still, fabsf(t.pm.s.viewAngles.x - rest.viewAngles.x));
-      still = Maxf(still, fabsf(t.pm.s.viewAngles.z - rest.viewAngles.z));
-    }
-
-    ck_assert_msg(still < .001f, "%s stirs %f at rest", t.aircraft->name, still);
-
-    Test_Flight twin, other;
-    Test_Ground(&t, i, 10.f);
-    Test_Ground(&twin, i, 10.f);
-    Test_Ground(&other, (i + 1) % Pm_NumAircraft(), 10.f);
-
-    static float heights[TEST_TAXI_SECONDS * 1000 / TEST_MSEC];
-    static float pitches[lengthof(heights)], rolls[lengthof(heights)];
-
-    float lowest = FLT_MAX, highest = -FLT_MAX;
-
-    for (int32_t j = 0; j < (TEST_TAXI_SETTLE + TEST_TAXI_SECONDS) * 1000 / TEST_MSEC; j++) {
-
-      Test_Taxi(&t);
-      Test_Taxi(&other);
-      Test_Taxi(&twin);
-
-      ck_assert(t.pm.s.flags & PMF_ON_GROUND);
-      ck_assert(!(t.pm.s.flags & PMF_CRASHED));
-
-      const int32_t k = j - TEST_TAXI_SETTLE * 1000 / TEST_MSEC;
-      if (k < 0) {
-        continue;
-      }
-
-      Vec3 forward, right, up;
-      Vec3_Vectors(t.pm.s.viewAngles, &forward, &right, &up);
-
-      heights[k] = t.pm.s.origin.z;
-      pitches[k] = Pm_Pitch(forward);
-      rolls[k] = Pm_Roll(right, up);
-
-      const PMoveState smooth = Test_Unbumped(&t);
-      lowest = Minf(lowest, smooth.origin.z);
-      highest = Maxf(highest, smooth.origin.z);
-    }
-
-    const Test_Rocking height = Test_Rock(heights, lengthof(heights));
-    const Test_Rocking pitch = Test_Rock(pitches, lengthof(pitches));
-    const Test_Rocking roll = Test_Rock(rolls, lengthof(rolls));
-
-    Test_Report("%s: taxiing at %.1f m/s, its height rocks %.2f cm, at most %.1f, crossing %d times; its pitch %.2f degrees, "
-                "at most %.2f, %d times; its roll %.2f, at most %.2f, %d times; beneath its bumps, its height moves %.2f mm\n",
-                t.aircraft->name, Test_Speed(&t), 100.f * height.spread, 100.f * height.most, height.crossings,
-                pitch.spread, pitch.most, pitch.crossings, roll.spread, roll.most, roll.crossings, 1000.f * (highest - lowest));
-
-    ck_assert_float_gt(height.spread, .002f);
-    ck_assert_float_lt(height.most, .05f);
-    ck_assert_int_ge(height.crossings, TEST_TAXI_SECONDS);
-
-    ck_assert_float_gt(pitch.spread, .02f);
-    ck_assert_float_lt(pitch.most, 1.5f);
-    ck_assert_int_ge(pitch.crossings, TEST_TAXI_SECONDS);
-
-    ck_assert_float_gt(roll.spread, .05f);
-    ck_assert_float_lt(roll.most, 3.f);
-    ck_assert_int_ge(roll.crossings, TEST_TAXI_SECONDS);
-
-    ck_assert_msg(highest - lowest < .002f, "%s beneath its bumps moves %.2f mm", t.aircraft->name, 1000.f * (highest - lowest));
-    ck_assert_msg(!memcmp(&t.pm.s, &twin.pm.s, sizeof(t.pm.s)), "%s moves otherwise between another's", t.aircraft->name);
-  }
-} END_TEST
-
-/**
- * @brief The bands of an aircraft's ground speed, as shares of its stalling speed, through which
- * check_Aces_TakeOffBumps measures the turf's bumps on its take-off roll, in still air: rolling away,
- * at a walk; the middle of its roll, where a fast taxi runs into its run; and once the air over its
- * wing passes its stalling speed, and its wing carries it, until it lifts off.
- */
-static const float testTakeOffBands[][2] = { { 0.f, .2f }, { .4f, .8f }, { 1.f, 2.f } };
-
-/**
- * @brief From rest on the field at full throttle, fighters and bombers, flown as a bot flies them, are
- * jolted by the turf's bumps on their take-off roll: hardly as they roll away, and by centimetres and
- * the better part of a degree through the middle of their roll, but not at all as their wings take
- * their weight, before they lift off. They lift off as they do on a smooth field, within the range of
- * a WWI aircraft's take-off, along their runway.
- */
-START_TEST(check_Aces_TakeOffBumps) {
-
-  const char *names[] = { "sopwith-camel", "fokker-d7", "gotha-g5", "handley-page-o400" };
-
-  for (size_t i = 0; i < lengthof(names); i++) {
-    Test_Flight t;
-    Test_Ground(&t, Pm_AircraftIndex(names[i]), 0.f);
-
-    const float rest = t.pm.s.origin.z;
-
-    PMoveBumps most[lengthof(testTakeOffBands)] = { 0 };
-    float run = 0.f, liftSpeed = 0.f, stray = 0.f;
-    bool lifted = false;
-
-    for (int32_t j = 0; j < 60 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 10.f; j++) {
-
-      if (t.pm.s.flags & PMF_ON_GROUND) {
-        Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
-      } else {
-        Test_HoldWings(&t);
-        t.controls.rudder = 0.f;
-      }
-      Test_Step(&t);
-      ck_assert(!(t.pm.s.flags & PMF_CRASHED));
-
-      if (lifted) {
-        continue;
-      }
-
-      if (!(t.pm.s.flags & PMF_ON_GROUND)) {
-        lifted = true;
-        run = t.pm.s.origin.x;
-        liftSpeed = Test_Speed(&t);
-        continue;
-      }
-
-      stray = Maxf(stray, fabsf(t.pm.s.origin.y));
-
-      const float share = Test_Speed(&t) / t.aircraft->stallSpeed;
-      const PMoveBumps bumps = Pm_Bumps(t.aircraft, &t.pm.s);
-
-      for (size_t k = 0; k < lengthof(testTakeOffBands); k++) {
-        if (share >= testTakeOffBands[k][0] && share < testTakeOffBands[k][1]) {
-          most[k].height = Maxf(most[k].height, fabsf(bumps.height));
-          most[k].pitch = Maxf(most[k].pitch, fabsf(bumps.pitch));
-          most[k].roll = Maxf(most[k].roll, fabsf(bumps.roll));
-        }
-      }
-    }
-
-    Test_Report("%s: on its take-off roll, the bumps lift it, pitch it and roll it at most %.1f cm, %.2f and %.2f degrees "
-                "rolling away, %.1f cm, %.2f and %.2f through the middle of its roll, and %.1f cm, %.2f and %.2f near its "
-                "flying speed; it lifts off in %.0f m at %.1f m/s, %.1f m off its line\n", t.aircraft->name,
-                100.f * most[0].height, most[0].pitch, most[0].roll, 100.f * most[1].height, most[1].pitch, most[1].roll,
-                100.f * most[2].height, most[2].pitch, most[2].roll, run, liftSpeed, stray);
-
-    float min, max;
-    Test_TakeOffRange(t.aircraft, &min, &max);
-
-    ck_assert(lifted);
-    ck_assert_float_gt(t.pm.s.origin.z, rest + 10.f);
-    ck_assert_float_ge(run, min);
-    ck_assert_float_le(run, max);
-    ck_assert_float_ge(liftSpeed, .8f * t.aircraft->stallSpeed);
-    ck_assert_float_lt(stray, 5.f);
-
-    ck_assert_float_gt(most[1].height, .01f);
-    ck_assert_float_gt(most[1].roll, .3f);
-    ck_assert_float_gt(most[1].height, 2.f * most[0].height);
-    ck_assert_float_gt(most[1].roll, 2.f * most[0].roll);
-    ck_assert_float_eq(most[2].height, 0.f);
-    ck_assert_float_eq(most[2].pitch, 0.f);
-    ck_assert_float_eq(most[2].roll, 0.f);
-  }
-} END_TEST
-
-/**
  * @see tests_aces.h
  */
 void Test_AddGroundTests(TCase *tcase) {
@@ -1492,8 +1247,6 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_TakeOffTorque);
   tcase_add_test(tcase, check_Aces_LeavesTheGround);
   tcase_add_test(tcase, check_Aces_RollsOverSeams);
-  tcase_add_test(tcase, check_Aces_TaxiBumps);
-  tcase_add_test(tcase, check_Aces_TakeOffBumps);
   tcase_add_test(tcase, check_Aces_TakeOffSwing);
   tcase_add_test(tcase, check_Aces_NoseOver);
   tcase_add_test(tcase, check_Aces_LandingRolls);
