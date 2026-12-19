@@ -152,13 +152,25 @@ static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], dustTimes[
 
 /**
  * @brief A flare's light, in metres, by day and by night, when it lights the dark about it farther and
- * brighter, and the interval at which it leaves its smoke. It burns in the colour of its pilot, or their team's
- * in team play, as every effect a player owns does; else this red, a Very light's.
+ * brighter. It burns in the colour of its pilot, or their team's in team play, as every effect a player owns
+ * does; else this red, a Very light's.
  */
 #define CG_FLARE_RADIUS 60.f
 #define CG_FLARE_NIGHT_RADIUS 150.f
-#define CG_FLARE_TRAIL_INTERVAL 50
 #define CG_FLARE_HUE 8.f
+
+/**
+ * @brief The metres a flare burns between the puffs of its smoke, the most it lays in a frame, and the
+ * interval at which it leaves one where it hangs, falling too slowly to lay them by distance.
+ */
+#define CG_FLARE_TRAIL_SPACING 1.5f
+#define CG_FLARE_TRAIL_PUFFS 8
+#define CG_FLARE_TRAIL_INTERVAL 150
+
+/**
+ * @brief The interval, in milliseconds, at which a flare's sputter changes, toward which it eases.
+ */
+#define CG_FLARE_SPUTTER_INTERVAL 40
 
 /**
  * @brief A bomb's length, in metres.
@@ -458,48 +470,128 @@ void Cg_ScatteredFrom(const ClientEntity *ent, int32_t scattered) {
 }
 
 /**
- * @brief Presents a signal flare: a light, burning, that trails white smoke, in its pilot's own color,
- * or red. Not their team's: a team has no color of its own in aces.
+ * @return A number in [0, 1], the same for the same input, and unrelated to its neighbours'.
+ */
+static float Cg_FlareHash(uint32_t i) {
+
+  i = (i ^ 61u) ^ (i >> 16);
+  i *= 9u;
+  i ^= i >> 4;
+  i *= 0x27d4eb2du;
+  i ^= i >> 15;
+
+  return (i & 0xffff) / 65535.f;
+}
+
+/**
+ * @return A flare's brightness, about 1, between .4 and 1.6, as it sputters: three waves at unrelated rates,
+ * and a sputter that changes every few hundredths of a second and eases between, each flare its own by its
+ * number. It is a function of the time, not of the frame, so that it sputters alike at any framerate.
+ */
+static float Cg_FlareBrightness(const ClientEntity *ent) {
+
+  const uint32_t time = cgi.client->unclampedTime + ent->current.number * 7919u;
+  const float t = MILLIS_TO_SECONDS(time % 600000u) * 2.f * (float) M_PI;
+
+  const float waves = .5f * sinf(t * 3.1f) + .3f * sinf(t * 7.3f) + .2f * sinf(t * 13.7f);
+
+  const uint32_t step = time / CG_FLARE_SPUTTER_INTERVAL;
+  const float ease = (time % CG_FLARE_SPUTTER_INTERVAL) / (float) CG_FLARE_SPUTTER_INTERVAL;
+  const float sputter = Mixf(Cg_FlareHash(step), Cg_FlareHash(step + 1), ease);
+
+  return 1.f + .25f * waves + .7f * (sputter - .5f);
+}
+
+/**
+ * @brief Adds a puff of a flare's smoke: thin and grey, as a Very light's is, each turned, sized and shaded
+ * its own, so that the trail neither glows nor repeats. Its head is lit by the flare, faintly, in its color.
+ */
+static void Cg_AddFlareSmoke(const Vec3 origin, const Vec3 color) {
+
+  const float shade = RandomRangef(.62f, .76f);
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = Vec3_Add(origin, Vec3_RandomRange(-.15f, .15f)),
+    .velocity = Vec3_RandomRange(-.2f, .2f),
+    .acceleration.z = .3f,
+    .friction = .5f,
+    .lifetime = 2000 + Randomf() * 1000,
+    .size = RandomRangef(.25f, .4f),
+    .sizeVelocity = RandomRangef(.5f, .8f),
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.4f, .4f),
+    .color = MakeVec3(shade, shade, shade),
+    .endColor = Vec3_One(),
+    .flags = SPRITE_DARKEN,
+  });
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = origin,
+    .lifetime = 300,
+    .size = RandomRangef(.4f, .6f),
+    .sizeVelocity = .5f,
+    .rotation = RandomRadian(),
+    .color = Vec3_Scale(color, Mixf(.08f, .25f, Cg_Darkness())),
+  });
+}
+
+/**
+ * @brief Presents a signal flare: a light, burning and sputtering, that trails grey smoke, in its pilot's own
+ * color, or red. Not their team's: a team has no color of its own in aces.
  */
 static void Cg_AddFlare(ClientEntity *ent) {
 
   float hue = ent->current.client < MAX_CLIENTS ? cgameState.clients[ent->current.client].hue : -1.f;
   const Vec3 color = Cg_EffectColor(&hue, CG_FLARE_HUE);
 
+  const float brightness = Cg_FlareBrightness(ent);
+
   // its bounds, by which the renderer finds what it lights, and without which it lights nothing
-  const float radius = Mixf(CG_FLARE_RADIUS, CG_FLARE_NIGHT_RADIUS, Cg_Darkness());
+  const float radius = Mixf(CG_FLARE_RADIUS, CG_FLARE_NIGHT_RADIUS, Cg_Darkness()) * (.7f + .3f * brightness);
 
   cgi.AddLight(cgi.view, &(const RenderLight) {
     .origin = ent->origin,
     .radius = radius,
     .color = color,
-    .intensity = Mixf(1.5f, 3.f, Cg_Darkness()),
+    .intensity = Mixf(1.5f, 3.f, Cg_Darkness()) * brightness,
     .bounds = Box3_FromCenterRadius(ent->origin, radius),
   });
 
+  // one frame's flame, lest the frames before it, overlapping, average its sputter away
   Cg_AddSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.flame,
     .origin = ent->origin,
-    .lifetime = 60,
-    .size = RandomRangef(.8f, 1.2f),
-    .color = color,
+    .lifetime = 1,
+    .size = RandomRangef(.9f, 1.1f) * (.6f + .4f * brightness),
+    .rotation = RandomRadian(),
+    .color = Vec3_Scale(color, brightness),
   });
 
-  if (ent->timestamp > cgi.client->unclampedTime) {
-    return;
+  // its smoke, a puff every so many metres of the path it burned since the last, anywhere within each
+  Vec3 *trail = &ent->trailOrigins[TRAIL_PRIMARY];
+
+  const float distance = Vec3_Distance(*trail, ent->origin);
+  if (distance >= CG_FLARE_TRAIL_SPACING) {
+
+    const Vec3 dir = Vec3_Scale(Vec3_Subtract(ent->origin, *trail), 1.f / distance);
+    const int32_t puffs = (int32_t) (distance / CG_FLARE_TRAIL_SPACING);
+
+    for (int32_t i = 0; i < Mini(puffs, CG_FLARE_TRAIL_PUFFS); i++) {
+      Cg_AddFlareSmoke(Vec3_Fmaf(*trail, (i + Randomf()) * CG_FLARE_TRAIL_SPACING, dir), color);
+    }
+
+    *trail = puffs > CG_FLARE_TRAIL_PUFFS ? ent->origin : Vec3_Fmaf(*trail, puffs * CG_FLARE_TRAIL_SPACING, dir);
+    ent->timestamp = cgi.client->unclampedTime + CG_FLARE_TRAIL_INTERVAL;
+
+  } else if (ent->timestamp <= cgi.client->unclampedTime) {
+
+    Cg_AddFlareSmoke(ent->origin, color);
+
+    *trail = ent->origin;
+    ent->timestamp = cgi.client->unclampedTime + CG_FLARE_TRAIL_INTERVAL;
   }
-
-  ent->timestamp = cgi.client->unclampedTime + CG_FLARE_TRAIL_INTERVAL;
-
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.smoke,
-    .origin = ent->origin,
-    .velocity = Vec3_RandomRange(-.3f, .3f),
-    .lifetime = 4000 + Randomf() * 1000,
-    .size = .5f,
-    .sizeVelocity = 1.f,
-    .color = MakeVec3(.9f, .9f, .9f),
-  });
 }
 
 /**
