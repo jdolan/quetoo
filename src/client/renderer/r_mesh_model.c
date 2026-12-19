@@ -337,6 +337,24 @@ static void R_LoadMeshTangents(RenderModel *mod) {
       }
 
       Winding_Tangents(vertexes, 0, face->numVertexes, (int32_t *) face->elements, face->numElements);
+
+      // a triangle whose texture coordinates meet in a point or a line, as a plain-coloured glass or
+      // strut mapped to one texel of a palette is, gives its vertexes no tangent, and a zero one is
+      // lit as nothing at all: they take one about their normal instead, as quemap gives a face's
+      v = face->vertexes + face->numVertexes * j;
+      for (int32_t k = 0; k < face->numVertexes; k++, v++) {
+
+        const float length = Vec3_Length(v->tangent);
+        if (isfinite(length) && length > .5f && isfinite(Vec3_Length(v->bitangent))) {
+          continue;
+        }
+
+        const Vec3 n = v->normal;
+        const Vec3 axis = fabsf(n.z) < .9f ? Vec3_Up() : MakeVec3(1.f, 0.f, 0.f);
+        const Vec3 t = Vec3_Cross(axis, n);
+
+        Vec3_Tangents(n, t, Vec3_Cross(n, t), &v->tangent, &v->bitangent);
+      }
     }
 
     Mem_Free(vertexes);
