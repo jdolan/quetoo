@@ -546,9 +546,16 @@ static void Cg_LoadSprites_Aces(RenderAtlas *atlas) {
 }
 
 /**
- * @brief Aces leaves none of Quetoo's bullet burns or slug marks.
+ * @brief Aces leaves none of Quetoo's bullet burns or slug marks, but craters, which only
+ * aces-data holds.
  */
 static void Cg_LoadDecals_Aces(RenderAtlas *atlas) {
+  char name[MAX_QPATH];
+
+  for (size_t i = 0; i < lengthof(cgameMedia.decals.crater); i++) {
+    Str_Format(name, sizeof(name), "decals/crater_%zd", i);
+    cgameMedia.decals.crater[i] = cgi.LoadAtlasImage(atlas, name, IMG_SPRITE);
+  }
 }
 
 static void Cg_MediaDidLoad_Aces(void) {
