@@ -321,7 +321,10 @@ void Cl_Disconnect(void) {
 
   Cl_SendDisconnect();
 
-  if (timeDemo->value) {
+  // only a demo begun with timeDemo set was timed from its first frame, and has a result to report
+  const bool timed = cl.timeDemo && timeDemo->value && cl.timeDemoFrames;
+
+  if (timed) {
     const float s = (quetoo.ticks - cl.timeDemoStart) / 1000.f;
     Com_Print("%u frames, %3.2f seconds: %4.2f fps\n", cl.timeDemoFrames, s, cl.timeDemoFrames / s);
   }
@@ -341,7 +344,7 @@ void Cl_Disconnect(void) {
   cls.server.challengeTime = 0;
   cls.state = CL_DISCONNECTED;
 
-  Cl_SetKeyDest(timeDemo->value ? KEY_CONSOLE : KEY_UI);
+  Cl_SetKeyDest(timed ? KEY_CONSOLE : KEY_UI);
 
   cls.broadcastTime = 0;
 }
@@ -955,7 +958,7 @@ void Cl_Frame(const uint32_t msec) {
   cl.ticks = quetoo.ticks;
 
   if (timeDemo->value) { // accumulate timed demo statistics, from the first frame of the demo
-    if (cls.state == CL_ACTIVE) {
+    if (cls.state == CL_ACTIVE && cl.timeDemo) {
       if (!cl.timeDemoStart) {
         cl.timeDemoStart = quetoo.ticks;
       }

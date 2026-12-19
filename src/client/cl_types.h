@@ -463,6 +463,13 @@ typedef struct {
  */
 typedef struct {
   /**
+   * @brief True if this connection is a timedemo run: a demo begun with `timeDemo` set. Only its
+   * frames are counted, and reported as it ends. Setting `timeDemo` during ordinary playback, or
+   * a game, uncaps the frame rate, but times nothing.
+   */
+  bool timeDemo;
+
+  /**
    * @brief Total frames rendered during a timedemo run.
    */
   uint32_t timeDemoFrames;

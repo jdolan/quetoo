@@ -336,8 +336,9 @@ static void Cl_ParseServerData(void) {
     Com_Error(ERROR_DROP, "Server is using protocol major %d, you have %d\n", major, PROTOCOL_MAJOR);
   }
 
-  // determine if we're viewing a demo
+  // determine if we're viewing a demo, and timing it
   cl.demoServer = Net_ReadByte(&netMessage);
+  cl.timeDemo = cl.demoServer && timeDemo->value;
 
   if (cl.demoServer && !timeDemo->value) {
     Com_Print("^3Demo playback controls:^7\n"
