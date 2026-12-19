@@ -344,12 +344,6 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 }
 
 /**
- * @brief Pm_ClimbSpeed's least climbing speed, as a share of the stalling speed, which an aircraft
- * whose best climbing speed is nearer its stall climbs at instead, with room to turn.
- */
-#define PM_CLIMB_STALL 1.3f
-
-/**
  * @brief Pm_ClimbLimit's gain, in radians of the flight path for each metre per second that the
  * aircraft flies faster than its climbing speed, which it trades for height, or slower, which it
  * dives to win back; the steepest it climbs, as it zooms, and the steepest it dives, in radians.
@@ -384,41 +378,6 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 #define PM_CLIMB_PULL .1f
 
 /**
- * @brief The highest altitude, in metres, that Pm_Ceiling looks for an aircraft's ceiling below.
- */
-#define PM_CEILING_MAX 10000.f
-
-/**
- * @see g_aces_flight.h
- */
-float Pm_ClimbRate(const PMoveAircraft *a, float altitude, float airspeed, float throttle, float condition) {
-
-  const float weight = a->mass * PM_GRAVITY;
-  const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(altitude) * airspeed * airspeed;
-
-  const PMoveControls controls = { .throttle = throttle, .mixture = Pm_IdealMixture(a, altitude), .radiator = 1.f };
-  const float thrust = Pm_Thrust(a, Pm_EngineOutput(a, &controls, altitude, condition), airspeed);
-
-  // its wing carries the part of its weight across its flight path, and its drag is the drag at that
-  // lift, with its radiator open, as Pm_InitAircraft fits it: so its climb and its lift are each the
-  // other's, and a second pass finds both
-  float climb = 0.f;
-  for (int32_t i = 0; i < 2; i++) {
-    const float sine = Clampf(climb / Maxf(airspeed, 1.f), -1.f, 1.f);
-    const float lift = weight * sqrtf(1.f - sine * sine) / Maxf(pressure * a->wingArea, 1.f);
-
-    float drag = a->dragZero + a->dragInduced * lift * lift;
-    if (a->engine == PM_ENGINE_INLINE) {
-      drag += PM_RADIATOR_DRAG;
-    }
-
-    climb = (thrust - pressure * a->wingArea * drag) * airspeed / weight;
-  }
-
-  return climb;
-}
-
-/**
  * @see g_aces_flight.h
  */
 float Pm_ClimbThrottle(const PMoveAircraft *a, float altitude, float airspeed, float rate, float condition) {
@@ -436,40 +395,6 @@ float Pm_ClimbThrottle(const PMoveAircraft *a, float altitude, float airspeed, f
   }
 
   return high;
-}
-
-/**
- * @see g_aces_flight.h
- */
-float Pm_ClimbSpeed(const PMoveAircraft *a, float altitude) {
-
-  // the wing flies by the air's pressure on it, so that in the thinner air the same pressure, and the
-  // same stall, comes at a higher speed through it
-  return Maxf(a->climbSpeed, PM_CLIMB_STALL * a->stallSpeed) / sqrtf(Pm_AirDensity(altitude));
-}
-
-/**
- * @see g_aces_flight.h
- */
-float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb) {
-
-  float low = 0.f, high = PM_CEILING_MAX;
-
-  if (Pm_ClimbRate(a, low, Pm_ClimbSpeed(a, low), throttle, 1.f) <= climb) {
-    return low;
-  }
-
-  // its climb falls away with the height, as its engine and its wing breathe thinner air
-  for (int32_t i = 0; i < 20; i++) {
-    const float altitude = .5f * (low + high);
-    if (Pm_ClimbRate(a, altitude, Pm_ClimbSpeed(a, altitude), throttle, 1.f) > climb) {
-      low = altitude;
-    } else {
-      high = altitude;
-    }
-  }
-
-  return low;
 }
 
 /**

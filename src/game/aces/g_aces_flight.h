@@ -143,33 +143,11 @@ Vec3 Pm_Separation(const Vec3 origin, const Vec3 velocity, const Vec3 otherOrigi
 void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 wind, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle);
 
 /**
- * @return The rate, in metres per second, at which the aircraft climbs, flying steadily at the
- * altitude and the airspeed, its throttle at `throttle` and its engine at `condition` of its power,
- * its mixture right for the height and its radiator open: its power to spare, over its weight. Less
- * than nothing, it can not hold its height there.
- */
-float Pm_ClimbRate(const PMoveAircraft *a, float altitude, float airspeed, float throttle, float condition);
-
-/**
  * @return The throttle at which the aircraft climbs at `rate` metres per second, flying steadily at the
  * altitude and the airspeed with its engine at `condition` of its power: open, if it can climb no
  * faster, and closed, if it would climb faster even so.
  */
 float Pm_ClimbThrottle(const PMoveAircraft *a, float altitude, float airspeed, float rate, float condition);
-
-/**
- * @return The airspeed, in metres per second, at which the aircraft climbs at the altitude: its best
- * climbing speed, or a little more if that is near its stall, through the thinner air of the height,
- * where the wing is flown, and stalls, at the same pressure as below.
- */
-float Pm_ClimbSpeed(const PMoveAircraft *a, float altitude);
-
-/**
- * @return The altitude, in metres, above which the aircraft, at its climbing speed with its throttle
- * at `throttle`, climbs no faster than `climb` metres per second: a ceiling of its own, lower for a
- * heavy aircraft than for a light one.
- */
-float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb);
 
 /**
  * @return The angle of the flight path, in radians, at which the aircraft in the state climbs as a

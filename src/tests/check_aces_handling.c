@@ -310,11 +310,19 @@ START_TEST(check_Aces_DutchRoll) {
     for (int32_t j = 0; j < 14 * 1000 / TEST_MSEC && n < 6; j++) {
       Test_Step(&t);
 
+      // a wobble at the top of a swing, which turns back the same side of zero, is the same extreme
       const float slip = Test_Slip(&t);
       const float rate = slip - previous;
       if (slope != 0.f && rate * slope < 0.f && fabsf(previous) > .1f) {
-        extremes[n] = previous;
-        times[n++] = j * TEST_MSEC / 1000.f;
+        if (n > 0 && extremes[n - 1] * previous > 0.f) {
+          if (fabsf(previous) > fabsf(extremes[n - 1])) {
+            extremes[n - 1] = previous;
+            times[n - 1] = j * TEST_MSEC / 1000.f;
+          }
+        } else {
+          extremes[n] = previous;
+          times[n++] = j * TEST_MSEC / 1000.f;
+        }
       }
       if (fabsf(rate) > 1e-5f) {
         slope = rate;

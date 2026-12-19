@@ -903,7 +903,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadKeys(reader, root, NULL, (const char *[]) {
     "title", "model", "faction", "mass", "emptyMass", "crew", "bullets", "bombMass", "maxBombs",
     "wingArea", "bounds", "flaps", "engine", "power", "fuel", "stallSpeed", "maxSpeed", "climbRate",
-    "climbSpeed", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
+    "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
     "skid", "track", "propellers", "guns", "mounts", "seats", "hitBoxes", "parts", NULL
   });
 
@@ -950,6 +950,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadFloat(reader, root, NULL, "maxSpeed", &a->maxSpeed, true);
   Pm_ReadFloat(reader, root, NULL, "climbRate", &a->climbRate, true);
   Pm_ReadFloat(reader, root, NULL, "climbSpeed", &a->climbSpeed, true);
+  Pm_ReadFloat(reader, root, NULL, "ceiling", &a->ceiling, false);
   Pm_ReadFloat(reader, root, NULL, "vne", &a->vne, true);
   Pm_ReadFloat(reader, root, NULL, "rollRate", &a->rollRate, true);
   Pm_ReadFloat(reader, root, NULL, "pitchRate", &a->pitchRate, true);
@@ -988,6 +989,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
                "stallSpeed must be positive, maxSpeed exceed it, and vne be no less than maxSpeed");
   Pm_ReadCheck(reader, a->climbSpeed > 0.f && a->climbRate > 0.f && a->climbRate < a->climbSpeed,
                "climbSpeed and climbRate must be positive, climbRate the less");
+  Pm_ReadCheck(reader, a->ceiling >= 0.f, "ceiling must not be negative");
   Pm_ReadCheck(reader, a->rollRate > 0.f && a->pitchRate > 0.f && a->yawRate > 0.f && a->gLimit > 0.f && a->crashSpeed > 0.f,
                "the rates, gLimit and crashSpeed must be positive");
   Pm_ReadCheck(reader, a->wheels.x != a->skid.x, "its wheels and its skid must differ in x");

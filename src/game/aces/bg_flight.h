@@ -605,6 +605,13 @@ typedef struct {
   float climbSpeed;
 
   /**
+   * @brief Its service ceiling, in metres: the height at which, at full throttle and its climbing
+   * speed, it climbs no faster than PM_SERVICE_CLIMB. Zero, its engine loses its power to the
+   * thinning air as the density law has it, and its ceiling is what follows from that.
+   */
+  float ceiling;
+
+  /**
    * @brief The speed it must never exceed, in metres per second, beyond which it comes apart.
    */
   float vne;
@@ -717,6 +724,21 @@ typedef struct {
   float dragZero, dragInduced;
 
   /**
+   * @brief The share more thrust that its propeller gives at its climbing speed than a fixed pitch
+   * propeller pitched for its maximum speed does: none, unless its climb asks more of the propeller
+   * than a wing leaves it, with no less induced drag than PM_DRAG_INDUCED_MIN, when it is solved from
+   * its climb, as a propeller whose pitch suits the climb better. See `Pm_Thrust`.
+   */
+  float propellerClimb;
+
+  /**
+   * @brief The share of an ordinary engine's loss of power to the thinning air that its engine
+   * suffers, above its full-throttle height: solved from its ceiling, or 1 if it has none. Less than
+   * 1, it holds its power with the height better than the density law has it; more, worse.
+   */
+  float powerLapse;
+
+  /**
    * @brief Its reach: the farthest any of its parts is from its middle, so that a cube twice
    * as wide about it encloses it at any attitude. Solved from its parts.
    */
@@ -731,11 +753,48 @@ typedef struct {
 } PMoveAircraft;
 
 /**
+ * @brief The rate of climb, in metres per second, at which an aircraft is at its service ceiling.
+ */
+#define PM_SERVICE_CLIMB .5f
+
+/**
+ * @brief The least induced drag factor that the fit leaves a wing: about half of what a fighter's wing
+ * has by its span and its area, at the efficiency of a biplane's cell, and about the Camel's, which was
+ * fitted to turn with the Dr.I. A climb that would leave a wing less is its propeller's.
+ */
+#define PM_DRAG_INDUCED_MIN .05f
+
+/**
  * @brief Solves the aircraft's coefficients from its spec sheet. Its stalling speed sets its
  * maximum lift. Its drag is solved so that, at full power at sea level, thrust meets drag at its
- * maximum speed, and the power to spare at its best climbing speed lifts it at its best climb.
+ * maximum speed, and the power to spare at its best climbing speed lifts it at its best climb. If
+ * that climb leaves its wing less induced drag than PM_DRAG_INDUCED_MIN, its propeller is credited
+ * with it instead, as one that suits the climb. And its engine's loss of power with the height is
+ * solved from its ceiling, so that it climbs PM_SERVICE_CLIMB there.
  */
 void Pm_InitAircraft(PMoveAircraft *a);
+
+/**
+ * @return The rate, in metres per second, at which the aircraft climbs, flying steadily at the
+ * altitude and the airspeed, its throttle at `throttle` and its engine at `condition` of its power,
+ * its mixture right for the height and its radiator open: its power to spare, over its weight. Less
+ * than nothing, it can not hold its height there.
+ */
+float Pm_ClimbRate(const PMoveAircraft *a, float altitude, float airspeed, float throttle, float condition);
+
+/**
+ * @return The airspeed, in metres per second, at which the aircraft climbs at the altitude: its best
+ * climbing speed, or a little more if that is near its stall, through the thinner air of the height,
+ * where the wing is flown, and stalls, at the same pressure as below.
+ */
+float Pm_ClimbSpeed(const PMoveAircraft *a, float altitude);
+
+/**
+ * @return The altitude, in metres, above which the aircraft, at its climbing speed with its throttle
+ * at `throttle`, climbs no faster than `climb` metres per second: a ceiling of its own, lower for a
+ * heavy aircraft than for a light one.
+ */
+float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb);
 
 /**
  * @return The roster's aircraft at the index, or its first if there is none. See `Pm_LoadAircraft`.
@@ -960,7 +1019,8 @@ bool Pm_EngineCatches(const PMoveAircraft *aircraft, const PMoveControls *contro
  * @return The fraction of its rated power that the engine delivers to the propeller, by its
  * condition, from `STAT_ENGINE_POWER`, the throttle, the mixture and the altitude. An ordinary
  * engine's falls with the density of the air; one with a full-throttle height holds, and a little
- * more, to it, and falls from there.
+ * more, to it, and falls from there. Each loses its aircraft's `powerLapse` of what the density law
+ * takes from an ordinary engine.
  */
 float Pm_EngineOutput(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude, float condition);
 
@@ -1020,7 +1080,9 @@ void Pm_FlyWreck(PMove *move, const PMoveControls *controls, uint8_t buttons, fl
  * where it turns PM_PROPELLER_EFFICIENCY of the power into thrust. Slower, it slips, so that its
  * thrust grows to twice that, standing still, and by PM_STATIC_THRUST more, falling away to none at
  * the aircraft's climbing speed, which a take-off wants. A counter-rotary's slower, larger propeller
- * slips less between the two, and keeps more of its power in the climb.
+ * slips less between the two, and keeps more of its power in the climb; and one whose pitch suits the
+ * climb better gives its aircraft's `propellerClimb` more there, less on either side, and no more at
+ * the maximum speed, nor at the stalling speed and below it, where its aircraft can not hang on it.
  */
 float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed);
 

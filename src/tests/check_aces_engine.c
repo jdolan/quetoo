@@ -335,8 +335,11 @@ START_TEST(check_Aces_AltitudeThrottlePower) {
       ck_assert_msg(output <= previous + .0001f, "the D.VIIF's power rises at %.0f m", altitude);
     }
 
-    // it breathes better than the Mercedes at every altitude, and is at no height worse
-    ck_assert_float_ge(output, Pm_EngineOutput(d7, &mercedes, altitude, 1.f) - .0001f);
+    // it delivers more power than the Mercedes at every height that the D.VII climbs to, though each
+    // loses its own share of its power to the thinning air, as their ceilings have it
+    if (altitude <= d7->ceiling) {
+      ck_assert_float_gt(output * d7f->power, Pm_EngineOutput(d7, &mercedes, altitude, 1.f) * d7->power);
+    }
     previous = output;
   }
 

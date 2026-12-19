@@ -791,6 +791,17 @@ says otherwise, from which it is the load shared among the bombs. An aircraft's 
 from its own published figures, as the same engine's differs between airframes: the Mercedes D.IIIa
 is 130 kW in the Pfalz D.III, and 134 in the D.VII and the D.Va.
 
+Its `climbRate` is its climb at sea level, and its `ceiling` its service ceiling, where it climbs
+0.5 m/s, both read from its published times to height where those were found: a climb that falls
+steadily with the height is fitted to them, and its rate at the ground and its height at 0.5 m/s
+taken from that. The comment beside each says where they come from, and which published figure the
+times bear out better than another. The fit takes its drag from its top speed and its climb, and,
+should that leave its wing less induced drag than any wing has, credits its propeller with the climb
+instead; and it takes from its ceiling how much of its power its engine loses to the thinning air,
+as a share of what the density law takes from an ordinary engine. The published figures ask
+something different of each: the bombers' engines lose about half of the law's loss, and the
+rotaries' a little more than all of it.
+
 An **engine**'s `heat` is how hard it heats, in degrees per second at full power, and its `cooling`
 how hard the air cools it, per degree above the air's temperature and per second, times its
 `airflow`. An inline engine's are set so that at full power it runs in the middle of its range at

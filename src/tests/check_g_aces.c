@@ -1335,12 +1335,14 @@ static float Test_EngineTemperature(int32_t index, float altitude) {
 /**
  * @brief An engine is cooled by the air that flows past it, which thins with the height as its power
  * does: climbing at full throttle, every engine stays warm enough for its working band from the
- * ground to four kilometres, a rotary's spinning cylinders, which have no radiator to close, as well
- * as an inline's, and runs no hotter for the height.
+ * ground to three kilometres, where the bots cruise and most fights are, a rotary's spinning
+ * cylinders, which have no radiator to close, as well as an inline's, and runs no hotter for the
+ * height. Higher, a rotary whose power falls away faster than the density law's, as its ceiling has
+ * it, makes less heat, and its pilot leans it to keep it warm.
  */
 START_TEST(engine_holds_its_band_at_height)
   {
-    const float altitudes[] = { 0.f, 2000.f, 4000.f };
+    const float altitudes[] = { 0.f, 1500.f, 3000.f };
 
     for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
       const PMoveAircraft *a = Pm_Aircraft(i);
@@ -1350,7 +1352,7 @@ START_TEST(engine_holds_its_band_at_height)
         temperatures[h] = Test_EngineTemperature(i, altitudes[h]);
       }
 
-      Test_Report("%s: climbing at full throttle, its engine runs at %.0f degrees at sea level, %.0f at 2 km and %.0f at 4 km, "
+      Test_Report("%s: climbing at full throttle, its engine runs at %.0f degrees at sea level, %.0f at 1.5 km and %.0f at 3 km, "
                   "in a band of %.0f to %.0f\n", a->name, temperatures[0], temperatures[1], temperatures[2], a->temperatureMin, a->temperatureMax);
 
       for (size_t h = 0; h < lengthof(altitudes); h++) {

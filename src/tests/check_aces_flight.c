@@ -81,6 +81,62 @@ START_TEST(check_Aces_ClimbRate) {
 } END_TEST
 
 /**
+ * @brief Held at its climbing speed at full throttle, each aircraft climbs at its service ceiling at
+ * PM_SERVICE_CLIMB, as its engine's loss of power with the height is solved for it to, and halfway
+ * there at the rate that its steady climb is reckoned at; and each fit is one that a wing and an
+ * engine could have.
+ */
+START_TEST(check_Aces_Ceiling) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->ceiling <= 0.f) {
+      continue;
+    }
+
+    float rates[2];
+    const float altitudes[] = { .5f * a->ceiling, a->ceiling };
+
+    for (size_t k = 0; k < lengthof(altitudes); k++) {
+      Test_Flight t;
+      Test_Launch(&t, i, Pm_ClimbSpeed(a, altitudes[k]), 0.f, altitudes[k]);
+
+      for (int32_t j = 0; j < 20 * 1000 / TEST_MSEC; j++) {
+        Test_HoldSpeed(&t, Pm_ClimbSpeed(a, t.pm.s.origin.z));
+        Test_Step(&t);
+      }
+
+      const float start = t.pm.s.origin.z;
+
+      for (int32_t j = 0; j < 20 * 1000 / TEST_MSEC; j++) {
+        Test_HoldSpeed(&t, Pm_ClimbSpeed(a, t.pm.s.origin.z));
+        Test_Step(&t);
+      }
+
+      rates[k] = (t.pm.s.origin.z - start) / 20.f;
+    }
+
+    const float half = Pm_ClimbRate(a, altitudes[0], Pm_ClimbSpeed(a, altitudes[0]), 1.f, 1.f);
+
+    Test_Report("%s: climbs %.2f m/s at %.0f m, reckoned %.2f, and %.2f m/s at its ceiling of %.0f m; its engine loses "
+                "%.2f of the density law's loss of power, and its propeller gives %.2f more in the climb, its induced drag %.3f\n",
+                a->name, rates[0], altitudes[0], half, rates[1], a->ceiling, a->powerLapse, a->propellerClimb, a->dragInduced);
+
+    ck_assert_float_eq_tol(Pm_Ceiling(a, 1.f, PM_SERVICE_CLIMB), a->ceiling, .02f * a->ceiling);
+    ck_assert_float_eq_tol(rates[0], half, .15f * half);
+    ck_assert_float_eq_tol(rates[1], PM_SERVICE_CLIMB, .3f);
+
+    // an engine that holds its power with the height at least as well as a supercharged one's, or
+    // loses it twice as fast as the density law has it, and a propeller that gives half as much again
+    // in the climb, are each a figure that is wrong
+    ck_assert_float_gt(a->powerLapse, .25f);
+    ck_assert_float_lt(a->powerLapse, 2.f);
+    ck_assert_float_lt(a->propellerClimb, .5f);
+    ck_assert_float_ge(a->dragInduced, PM_DRAG_INDUCED_MIN - .001f);
+  }
+} END_TEST
+
+/**
  * @brief Slowed, power off, while it holds its altitude, each aircraft sinks at its stalling speed.
  */
 START_TEST(check_Aces_StallSpeed) {
@@ -709,6 +765,7 @@ void Test_AddFlightTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_MaxSpeed);
   tcase_add_test(tcase, check_Aces_ClimbRate);
+  tcase_add_test(tcase, check_Aces_Ceiling);
   tcase_add_test(tcase, check_Aces_StallSpeed);
   tcase_add_test(tcase, check_Aces_Loop);
   tcase_add_test(tcase, check_Aces_SnapPull);

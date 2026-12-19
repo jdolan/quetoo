@@ -126,6 +126,15 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed) {
       slipping += PM_COUNTER_ROTARY_GRIP * slip * slip * (1.f - slip);
     }
 
+    // and one whose pitch suits the climb better than another's adds its share more there, less on
+    // either side of it, and nothing at the maximum speed, where its pitch is set, nor at the
+    // stalling speed and below it, where its blades meet the slow air too steeply to bite it harder
+    const float vs = aircraft->stallSpeed, vy = aircraft->climbSpeed, vm = aircraft->maxSpeed;
+    if (aircraft->propellerClimb > 0.f && speed > vs && vy > vs && vy < vm) {
+      const float share = (speed - vs) * (vm - speed) / ((vy - vs) * (vm - vy));
+      slipping += aircraft->propellerClimb * (2.f - vy / vm) * share;
+    }
+
     return bite * power * slipping / aircraft->maxSpeed;
   }
 
@@ -240,19 +249,14 @@ static void Pm_InitAircraftReach(PMoveAircraft *a) {
 }
 
 /**
- * @see bg_flight.h
+ * @brief Solves the aircraft's drag at its propeller's thrust: so that at full power at sea level,
+ * thrust meets drag at its maximum speed, and the power to spare at its best climbing speed lifts it
+ * at its best climb.
  */
-void Pm_InitAircraft(PMoveAircraft *a) {
+static void Pm_InitDrag(PMoveAircraft *a) {
 
   const float weight = a->mass * PM_GRAVITY;
   const float area = a->wingArea;
-
-  a->liftMax = 2.f * weight / (PM_AIR_DENSITY * area * a->stallSpeed * a->stallSpeed);
-  a->stallAngle = a->liftMax / PM_LIFT_SLOPE;
-  const float top = PM_TRIM_TOP * a->maxSpeed;
-  a->trimAngle = Maxf(PM_TRIM_ANGLE, a->stallAngle * (a->stallSpeed * a->stallSpeed) / (top * top));
-  a->takeoffAngle = Maxf(a->trimAngle, a->stallAngle / (PM_TRIM_SPEED * PM_TRIM_SPEED));
-  a->groundPitch = Degrees(atan2f(a->skid.z - a->wheels.z, a->wheels.x - a->skid.x));
 
   // drag times speed, the power it takes, is dragZero * q S V + dragInduced * W^2 V / (q S)
   const float qm = .5f * PM_AIR_DENSITY * a->maxSpeed * a->maxSpeed;
@@ -275,6 +279,158 @@ void Pm_InitAircraft(PMoveAircraft *a) {
   // it flies at full power with its radiator open, which adds its own drag
   if (a->engine == PM_ENGINE_INLINE) {
     a->dragZero -= PM_RADIATOR_DRAG;
+  }
+}
+
+/**
+ * @return The fraction of its rated power that an ordinary engine delivers at the altitude, at full
+ * throttle and the ideal mixture, as the density law has it; or, for one with a full-throttle height,
+ * above that height.
+ */
+static float Pm_DensityPower(const PMoveAircraft *a, float altitude) {
+
+  if (a->fullThrottleHeight > 0.f) {
+    altitude -= Minf(altitude, a->fullThrottleHeight);
+  }
+
+  return Maxf(0.f, 1.13f * Pm_AirDensity(altitude) - .13f);
+}
+
+/**
+ * @return The drag, in newtons, of the aircraft flying steadily at the altitude and the airspeed,
+ * climbing at the rate, its radiator open: its wing carries the part of its weight across its flight
+ * path.
+ */
+static float Pm_ClimbDrag(const PMoveAircraft *a, float altitude, float airspeed, float climb) {
+
+  const float weight = a->mass * PM_GRAVITY;
+  const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(altitude) * airspeed * airspeed;
+
+  const float sine = Clampf(climb / Maxf(airspeed, 1.f), -1.f, 1.f);
+  const float lift = weight * sqrtf(1.f - sine * sine) / Maxf(pressure * a->wingArea, 1.f);
+
+  float drag = a->dragZero + a->dragInduced * lift * lift;
+  if (a->engine == PM_ENGINE_INLINE) {
+    drag += PM_RADIATOR_DRAG;
+  }
+
+  return pressure * a->wingArea * drag;
+}
+
+/**
+ * @brief Pm_ClimbSpeed's least climbing speed, as a share of the stalling speed, which an aircraft
+ * whose best climbing speed is nearer its stall climbs at instead, with room to turn.
+ */
+#define PM_CLIMB_STALL 1.3f
+
+/**
+ * @brief The highest altitude, in metres, that Pm_Ceiling looks for an aircraft's ceiling below.
+ */
+#define PM_CEILING_MAX 10000.f
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_ClimbRate(const PMoveAircraft *a, float altitude, float airspeed, float throttle, float condition) {
+
+  const float weight = a->mass * PM_GRAVITY;
+
+  const PMoveControls controls = { .throttle = throttle, .mixture = Pm_IdealMixture(a, altitude), .radiator = 1.f };
+  const float thrust = Pm_Thrust(a, Pm_EngineOutput(a, &controls, altitude, condition), airspeed);
+
+  // its wing carries the part of its weight across its flight path, and its drag is the drag at that
+  // lift, with its radiator open, as Pm_InitAircraft fits it: so its climb and its lift are each the
+  // other's, and a second pass finds both
+  float climb = 0.f;
+  for (int32_t i = 0; i < 2; i++) {
+    climb = (thrust - Pm_ClimbDrag(a, altitude, airspeed, climb)) * airspeed / weight;
+  }
+
+  return climb;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_ClimbSpeed(const PMoveAircraft *a, float altitude) {
+
+  // the wing flies by the air's pressure on it, so that in the thinner air the same pressure, and the
+  // same stall, comes at a higher speed through it
+  return Maxf(a->climbSpeed, PM_CLIMB_STALL * a->stallSpeed) / sqrtf(Pm_AirDensity(altitude));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb) {
+
+  float low = 0.f, high = PM_CEILING_MAX;
+
+  if (Pm_ClimbRate(a, low, Pm_ClimbSpeed(a, low), throttle, 1.f) <= climb) {
+    return low;
+  }
+
+  // its climb falls away with the height, as its engine and its wing breathe thinner air
+  for (int32_t i = 0; i < 20; i++) {
+    const float altitude = .5f * (low + high);
+    if (Pm_ClimbRate(a, altitude, Pm_ClimbSpeed(a, altitude), throttle, 1.f) > climb) {
+      low = altitude;
+    } else {
+      high = altitude;
+    }
+  }
+
+  return low;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_InitAircraft(PMoveAircraft *a) {
+
+  const float weight = a->mass * PM_GRAVITY;
+  const float area = a->wingArea;
+
+  a->liftMax = 2.f * weight / (PM_AIR_DENSITY * area * a->stallSpeed * a->stallSpeed);
+  a->stallAngle = a->liftMax / PM_LIFT_SLOPE;
+  const float top = PM_TRIM_TOP * a->maxSpeed;
+  a->trimAngle = Maxf(PM_TRIM_ANGLE, a->stallAngle * (a->stallSpeed * a->stallSpeed) / (top * top));
+  a->takeoffAngle = Maxf(a->trimAngle, a->stallAngle / (PM_TRIM_SPEED * PM_TRIM_SPEED));
+  a->groundPitch = Degrees(atan2f(a->skid.z - a->wheels.z, a->wheels.x - a->skid.x));
+
+  // a fixed pitch propeller's thrust grows as it slips, and its power to spare climbs the aircraft
+  // at its climb; what of its power the climb does not take is its drag at its climbing speed
+  a->propellerClimb = 0.f;
+  Pm_InitDrag(a);
+
+  // a climb that leaves its wing less induced drag than any wing has is its propeller's: the induced
+  // drag grows in proportion to the thrust the propeller adds in the climb, so the share that leaves
+  // it the least is found from two
+  if (a->dragInduced < PM_DRAG_INDUCED_MIN) {
+    const float induced = a->dragInduced;
+
+    a->propellerClimb = 1.f;
+    Pm_InitDrag(a);
+
+    a->propellerClimb = (PM_DRAG_INDUCED_MIN - induced) / (a->dragInduced - induced);
+    Pm_InitDrag(a);
+  }
+
+  // its engine loses power to the thinning air as the density law has it, unless its ceiling says
+  // otherwise: there it climbs PM_SERVICE_CLIMB, with the power that thrust and its drag ask for,
+  // in proportion to which its propeller thrusts, and which it delivers at full throttle
+  a->powerLapse = 1.f;
+
+  if (a->ceiling > 0.f) {
+    const float speed = Pm_ClimbSpeed(a, a->ceiling);
+    const float drag = Pm_ClimbDrag(a, a->ceiling, speed, PM_SERVICE_CLIMB);
+
+    const float output = (weight * PM_SERVICE_CLIMB / speed + drag) / Pm_Thrust(a, 1.f, speed);
+    const float loss = 1.f - Pm_DensityPower(a, a->ceiling);
+
+    if (loss > 0.f) {
+      a->powerLapse = Maxf(0.f, (1.f - output) / loss);
+    }
   }
 
   Pm_InitAircraftReach(a);
@@ -717,15 +873,10 @@ bool Pm_EngineCatches(const PMoveAircraft *a, const PMoveControls *controls, flo
  */
 float Pm_EngineOutput(const PMoveAircraft *a, const PMoveControls *controls, float altitude, float condition) {
 
-  // an engine without a supercharger breathes thinner air as it climbs
-  float altitudeFactor = Maxf(0.f, 1.13f * Pm_AirDensity(altitude) - .13f);
-
-  // an over-compressed one holds its power to its full-throttle height, and breathes thinner air
-  // above it
-  if (a->fullThrottleHeight > 0.f) {
-    const float height = Minf(altitude, a->fullThrottleHeight);
-    altitudeFactor = Maxf(0.f, 1.13f * Pm_AirDensity(altitude - height) - .13f);
-  }
+  // an engine without a supercharger breathes thinner air as it climbs, and an over-compressed one
+  // holds its power to its full-throttle height, and breathes thinner air above it; each loses its
+  // own share of what the density law takes
+  const float altitudeFactor = Maxf(0.f, 1.f - a->powerLapse * (1.f - Pm_DensityPower(a, altitude)));
 
   const float detonation = 1.f - PM_DETONATION_POWER_LOSS * Pm_Detonation(a, controls, altitude);
 
