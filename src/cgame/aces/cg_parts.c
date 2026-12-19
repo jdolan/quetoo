@@ -612,11 +612,11 @@ static void Cg_MoveFragment_step(CGameFragment *f, const Vec3 wind, float dt, CG
   // fragment lifted out of it by the deepest
   const CollisionTrace below = Trace(f->origin, Vec3_Fmaf(f->origin, -probe, Vec3_Up()));
   if (below.startSolid || below.fraction == 1.f) {
-    const CollisionTrace far = Trace(f->origin, Vec3_Fmaf(f->origin, -CG_FRAGMENT_SOUNDING, Vec3_Up()));
+    const CollisionTrace deeper = Trace(f->origin, Vec3_Fmaf(f->origin, -CG_FRAGMENT_SOUNDING, Vec3_Up()));
 
     f->sounded = true;
     f->sounding = f->origin;
-    f->floor = far.fraction < 1.f && !far.startSolid ? far.end.z : f->origin.z - CG_FRAGMENT_SOUNDING;
+    f->floor = deeper.fraction < 1.f && !deeper.startSolid ? deeper.end.z : f->origin.z - CG_FRAGMENT_SOUNDING;
     f->still = 0.f;
     return;
   }
