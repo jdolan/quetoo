@@ -163,9 +163,9 @@ static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], dustTimes[
  * @brief The metres a flare burns between the puffs of its smoke, the most it lays in a frame, and the
  * interval at which it leaves one where it hangs, falling too slowly to lay them by distance.
  */
-#define CG_FLARE_TRAIL_SPACING 1.5f
-#define CG_FLARE_TRAIL_PUFFS 8
-#define CG_FLARE_TRAIL_INTERVAL 150
+#define CG_FLARE_TRAIL_SPACING .4f
+#define CG_FLARE_TRAIL_PUFFS 24
+#define CG_FLARE_TRAIL_INTERVAL 30
 
 /**
  * @brief The interval, in milliseconds, at which a flare's sputter changes, toward which it eases.
@@ -503,37 +503,27 @@ static float Cg_FlareBrightness(const ClientEntity *ent) {
 }
 
 /**
- * @brief Adds a puff of a flare's smoke: thin and grey, as a Very light's is, each turned, sized and shaded
- * its own, so that the trail neither glows nor repeats. Its head is lit by the flare, faintly, in its color.
+ * @brief Adds a puff of a flare's smoke: fine and grey, as a Very light's is, each turned, sized and shaded
+ * its own, and soon gone, so that the trail is a thread that neither glows nor repeats.
  */
-static void Cg_AddFlareSmoke(const Vec3 origin, const Vec3 color) {
+static void Cg_AddFlareSmoke(const Vec3 origin) {
 
-  const float shade = RandomRangef(.62f, .76f);
+  const float shade = RandomRangef(.7f, .82f);
 
   Cg_AddWindSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
-    .origin = Vec3_Add(origin, Vec3_RandomRange(-.15f, .15f)),
-    .velocity = Vec3_RandomRange(-.2f, .2f),
-    .acceleration.z = .3f,
+    .origin = Vec3_Add(origin, Vec3_RandomRange(-.05f, .05f)),
+    .velocity = Vec3_RandomRange(-.1f, .1f),
+    .acceleration.z = .2f,
     .friction = .5f,
-    .lifetime = 2000 + Randomf() * 1000,
-    .size = RandomRangef(.25f, .4f),
-    .sizeVelocity = RandomRangef(.5f, .8f),
+    .lifetime = 1000 + Randomf() * 600,
+    .size = RandomRangef(.12f, .2f),
+    .sizeVelocity = RandomRangef(.25f, .4f),
     .rotation = RandomRadian(),
     .rotationVelocity = RandomRangef(-.4f, .4f),
     .color = MakeVec3(shade, shade, shade),
     .endColor = Vec3_One(),
     .flags = SPRITE_DARKEN,
-  });
-
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.smoke,
-    .origin = origin,
-    .lifetime = 300,
-    .size = RandomRangef(.4f, .6f),
-    .sizeVelocity = .5f,
-    .rotation = RandomRadian(),
-    .color = Vec3_Scale(color, Mixf(.08f, .25f, Cg_Darkness())),
   });
 }
 
@@ -559,17 +549,32 @@ static void Cg_AddFlare(ClientEntity *ent) {
     .bounds = Box3_FromCenterRadius(ent->origin, radius),
   });
 
-  // one frame's flame, lest the frames before it, overlapping, average its sputter away
+  // its head, a corona of its color about a hot core, near white, wider at night: each pulses on two
+  // waves, jitters, and sputters, and lives one frame, lest the frames before it, overlapping, average
+  // its sputter away
+  const float t = MILLIS_TO_SECONDS(cgi.client->unclampedTime % 600000u) * 2.f * (float) M_PI;
+  const float phase = ent->current.number * 1.3f;
+  const float pulse = 1.f + .12f * sinf(t * 9.f + phase) + .08f * sinf(t * 23.f + 2.f * phase);
+
+  const float corona = Mixf(1.6f, 2.6f, Cg_Darkness()) * pulse * RandomRangef(.92f, 1.08f) * (.7f + .3f * brightness);
+
   Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.flame,
+    .atlasImage = cgameMedia.sprites.particle,
     .origin = ent->origin,
     .lifetime = 1,
-    .size = RandomRangef(.9f, 1.1f) * (.6f + .4f * brightness),
-    .rotation = RandomRadian(),
-    .color = Vec3_Scale(color, brightness),
+    .size = corona,
+    .color = Vec3_Scale(color, .8f * brightness),
   });
 
-  // its smoke, a puff every so many metres of the path it burned since the last, anywhere within each
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.particle,
+    .origin = ent->origin,
+    .lifetime = 1,
+    .size = corona * RandomRangef(.25f, .35f),
+    .color = Vec3_Scale(Vec3_Mix(color, Vec3_One(), .7f), brightness),
+  });
+
+  // its smoke, a puff every so many centimetres of the path it burned since the last, anywhere within each
   Vec3 *trail = &ent->trailOrigins[TRAIL_PRIMARY];
 
   const float distance = Vec3_Distance(*trail, ent->origin);
@@ -579,7 +584,7 @@ static void Cg_AddFlare(ClientEntity *ent) {
     const int32_t puffs = (int32_t) (distance / CG_FLARE_TRAIL_SPACING);
 
     for (int32_t i = 0; i < Mini(puffs, CG_FLARE_TRAIL_PUFFS); i++) {
-      Cg_AddFlareSmoke(Vec3_Fmaf(*trail, (i + Randomf()) * CG_FLARE_TRAIL_SPACING, dir), color);
+      Cg_AddFlareSmoke(Vec3_Fmaf(*trail, (i + Randomf()) * CG_FLARE_TRAIL_SPACING, dir));
     }
 
     *trail = puffs > CG_FLARE_TRAIL_PUFFS ? ent->origin : Vec3_Fmaf(*trail, puffs * CG_FLARE_TRAIL_SPACING, dir);
@@ -587,7 +592,7 @@ static void Cg_AddFlare(ClientEntity *ent) {
 
   } else if (ent->timestamp <= cgi.client->unclampedTime) {
 
-    Cg_AddFlareSmoke(ent->origin, color);
+    Cg_AddFlareSmoke(ent->origin);
 
     *trail = ent->origin;
     ent->timestamp = cgi.client->unclampedTime + CG_FLARE_TRAIL_INTERVAL;
