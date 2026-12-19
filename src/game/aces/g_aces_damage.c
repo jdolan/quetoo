@@ -711,6 +711,12 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
+  GameArtillery *artillery = G_Artillery(dmg->target);
+  if (artillery) {
+    G_Artillery_Damage(artillery, dmg);
+    return;
+  }
+
   GameClient *cl = dmg->target->client;
   if (!cl || cl->ps.pmState.type != PM_NORMAL) {
     return;

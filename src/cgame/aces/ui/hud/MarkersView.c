@@ -162,6 +162,25 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
     }
   }
 
+  // the artillery pieces, which stand where the server published them, seen or not
+  int32_t numArtillery;
+  const CGameArtillery *artillery = Cg_Artillery(&numArtillery);
+
+  for (int32_t i = 0; i < numArtillery && count < CG_MAX_MARKERS; i++) {
+    const CGameArtillery *a = &artillery[i];
+    if (a->destroyed) {
+      continue;
+    }
+
+    CGameMarker *marker = &markers[count++];
+    *marker = (CGameMarker) { .kind = CG_MARKER_ARTILLERY };
+    Str_Copy(marker->name, *a->name ? a->name : a->title, sizeof(marker->name));
+    marker->named = *a->name != '\0';
+    marker->center = Vec3_Add(a->origin, MakeVec3(0.f, 0.f, 1.f));
+    marker->radius = 2.5f;
+    marker->team = a->team >= 0 && a->team < cgameState.numTeams ? &cgameState.teams[a->team] : NULL;
+  }
+
   return count;
 }
 
@@ -238,7 +257,7 @@ static const char *groupName(const CGameMarker *marker, int32_t count) {
     team = "Enemy ";
   }
 
-  const char *things = marker->kind == CG_MARKER_AIRCRAFT ? "Aircraft" : "Balloons";
+  const char *things = marker->kind == CG_MARKER_AIRCRAFT ? "Aircraft" : marker->kind == CG_MARKER_ARTILLERY ? "Guns" : "Balloons";
 
   return va("%d %s%s", count, team, things);
 }

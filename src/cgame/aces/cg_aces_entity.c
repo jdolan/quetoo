@@ -359,6 +359,7 @@ static void Cg_AddBomb(ClientEntity *ent) {
     .lerp = 1.f,
     .color = Vec4_One(),
   });
+
 }
 
 /**
@@ -589,7 +590,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   }
 
   if (!(ent->current.effects & EF_CLIENT)) {
-    if (!Cg_AddBalloon(ent)) {
+    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent)) {
       previous.AddEntity(ent);
     }
     return;

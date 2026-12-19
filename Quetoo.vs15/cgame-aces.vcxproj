@@ -68,6 +68,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_controls.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_bullet.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_balloon.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_artillery.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_aircraft.c" />
     <ClCompile Include="..\src\cgame\aces\cg_parts.c" />
     <ClCompile Include="..\src\cgame\aces\ui\controls\FlightControlsViewController.c" />

@@ -25,35 +25,38 @@
 
 /**
  * @file
- * @brief The markers of the places, the balloons and the aircraft, on the screen.
+ * @brief The markers of the places, the balloons, the artillery and the aircraft, on the screen.
  */
 
 /**
- * @brief The most places that the markers mark, and the most markers: the places, the balloons and the
- * aircraft.
+ * @brief The most places that the markers mark, and the most markers: the places, the balloons, the
+ * artillery and the aircraft.
  */
 #define CG_MAX_PLACES 16
-#define CG_MAX_MARKERS (CG_MAX_PLACES + MAX_CLIENTS + 32)
+#define CG_MAX_MARKERS (CG_MAX_PLACES + MAX_CLIENTS + MAX_ARTILLERY + 32)
 
 /**
- * @brief The kinds of thing that markers mark: a place, which is never grouped, and aircraft and
- * balloons, which are, far off.
+ * @brief The kinds of thing that markers mark: a place, which is never grouped, and aircraft, balloons
+ * and artillery, which are, far off.
  */
 typedef enum {
   CG_MARKER_PLACE,
   CG_MARKER_AIRCRAFT,
   CG_MARKER_BALLOON,
+  CG_MARKER_ARTILLERY,
 } CGameMarkerKind;
 
 /**
  * @brief A thing that a marker marks: its kind and its name; its middle, and the radius, in metres, of a
  * sphere about it that holds it, which the marker stands clear of; its team, if it belongs to one;
  * whether it is an enemy for being of no team, as every other aircraft is in a game without teams; and,
- * for an aircraft, its heading, in degrees, and whether it is the player's own, which the chart shows.
+ * for an aircraft, its heading, in degrees, and whether it is the player's own, which the chart shows;
+ * and, for an artillery piece, whether its name is its own, which the chart labels it by.
  */
 typedef struct {
   CGameMarkerKind kind;
   char name[MAX_QPATH];
+  bool named;
   Vec3 center;
   float radius;
   const CGameTeamInfo *team;
@@ -67,14 +70,15 @@ typedef struct MarkersViewInterface MarkersViewInterface;
 
 /**
  * @brief The markers: a label, with a name and a distance, for each place that the level names, which are
- * its aerodromes and its other `func_` entities, for each balloon aloft, and for each aircraft but our own.
+ * its aerodromes and its other `func_` entities, for each balloon aloft, for each artillery piece standing,
+ * by its name or what it is, and for each aircraft but our own.
  * A marker is drawn in the color of friend or foe, as Cg_TeamColor resolves the thing's team, or the
  * enemy's for an aircraft in a game without teams, or the stylesheet's for a thing of no team. Where the thing is on the screen,
  * the marker stands just above it, up the screen, however the view is rolled: clear of its size as it
  * is seen, by the stylesheet's `x-aces-marker-gap`, in points, so that it hugs a distant speck and
  * stands over a near aircraft's wingtips. Where it is not, the marker stands at the screen's edge,
- * toward it. Far off, aircraft, and balloons, of a team whose markers would stand on one another are one
- * marker, of how many there are: "3 Enemy Aircraft".
+ * toward it. Far off, aircraft, balloons, and artillery, of a team whose markers would stand on one
+ * another are one marker, of how many there are: "3 Enemy Aircraft", "2 Enemy Guns".
  * @extends View
  */
 struct MarkersView {
@@ -140,7 +144,8 @@ int32_t Cg_FindPlaces(CGameMarker *places, int32_t max);
 
 /**
  * @return The things to mark in the frame, after the places: the balloons aloft, by the team their
- * livery is, and every aircraft by its pilot's team, with its heading; but our own, or the one we watch,
- * only for `withSelf`, as the chart shows it. Wrecks and burning balloons are not marked.
+ * livery is; the artillery pieces standing, wherever they are, by their name, or what they are, and
+ * their team; and every aircraft by its pilot's team, with its heading; but our own, or the one we watch,
+ * only for `withSelf`, as the chart shows it. Wrecks, burning balloons and destroyed pieces are not marked.
  */
 int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t count, bool withSelf);

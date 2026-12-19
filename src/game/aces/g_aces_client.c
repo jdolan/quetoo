@@ -161,6 +161,11 @@ GameClient *G_ScoreDestruction(const float *harm, const GameTeam *team, int32_t 
  */
 void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 
+  // the enemy's guns, which no pilot had a hand in, score for no one, and cost the pilot nothing
+  if (killer && G_Artillery(killer)) {
+    return;
+  }
+
   if (!killer || !killer->client || killer->client == cl) {
     gamePrevious.ClientScoreKill(cl, killer, mod);
     return;
@@ -200,6 +205,10 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
 
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
     gameBalloons[i].harm[cl->ps.client] = 0.f;
+  }
+
+  for (int32_t i = 0; i < G_MAX_ARTILLERY; i++) {
+    gameArtillery[i].harm[cl->ps.client] = 0.f;
   }
 }
 

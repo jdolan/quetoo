@@ -523,6 +523,8 @@ void G_ConfigureLevel_Aces(void) {
   G_PublishClouds();
 
   G_InitAerodromes();
+
+  G_InitArtillery();
 }
 
 /**
@@ -536,6 +538,9 @@ void G_LevelWillSpawn_Aces(void) {
 
   memset(gameAerodromes, 0, sizeof(gameAerodromes));
   gameNumAerodromes = 0;
+
+  memset(gameArtillery, 0, sizeof(gameArtillery));
+  gameNumArtillery = 0;
 }
 
 /**
@@ -562,6 +567,11 @@ bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_CompareN(ent->classname, "misc_balloon", 12) && (!ent->classname[12] || G_ClassTeam(ent->classname))) {
     G_misc_balloon(ent, G_ClassTeam(ent->classname));
+    return true;
+  }
+
+  if (!Str_CompareN(ent->classname, "func_artillery", 14) && (!ent->classname[14] || G_ClassTeam(ent->classname))) {
+    G_func_artillery(ent, G_ClassTeam(ent->classname));
     return true;
   }
 

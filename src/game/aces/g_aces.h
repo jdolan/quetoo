@@ -326,6 +326,54 @@ typedef struct {
 extern GameBalloon gameBalloons[G_MAX_BALLOONS];
 
 /**
+ * @brief The most targets an artillery piece fires at in turn: its target's team's members.
+ */
+#define G_MAX_ARTILLERY_TARGETS 16
+
+/**
+ * @brief A target that an artillery piece fires at: the entity that marks it, the point on the ground
+ * beneath it that its shells are aimed at, and its firing data, before their dispersal.
+ */
+typedef struct {
+  const GameEntity *ent;
+  Vec3 point;
+  PMoveFiringData data;
+} GameArtilleryTarget;
+
+/**
+ * @brief An artillery piece's own state, which the entity has no room for: the piece it is, its team and
+ * its name, what destroying it scores, its rate of fire, whether it fires, its targets and the next of
+ * them, and the harm each client has done it, for the credit.
+ */
+typedef struct {
+  GameEntity *ent;
+  const PMoveArtillery *piece;
+  const GameTeam *team;
+  char name[MAX_QPATH];
+  int32_t points;
+  float rate;
+  bool firing;
+
+  /**
+   * @brief True once it is destroyed, which it is for the rest of the level, and since when.
+   */
+  bool destroyed;
+  uint32_t destroyedTime;
+
+  GameArtilleryTarget targets[G_MAX_ARTILLERY_TARGETS];
+  int32_t numTargets, nextTarget;
+
+  float harm[MAX_CLIENTS];
+} GameArtillery;
+
+/**
+ * @brief The level's artillery pieces, in the order of their `CS_ARTILLERY`.
+ */
+#define G_MAX_ARTILLERY MAX_ARTILLERY
+extern GameArtillery gameArtillery[G_MAX_ARTILLERY];
+extern int32_t gameNumArtillery;
+
+/**
  * @brief The field of `GameEntity` that an observer's parachute keeps the velocity it drifts toward
  * in, the wind's and its own, as it has no turn of its own.
  */
@@ -586,6 +634,58 @@ void G_Balloon_Think(GameEntity *ent);
  * @brief A kite balloon of the team's, or of no team's, as its entity spawns. Its QUAKED comment describes it.
  */
 void G_misc_balloon(GameEntity *ent, const GameTeam *team);
+
+// g_aces_artillery.c
+
+/**
+ * @return The artillery piece that the entity is, or NULL.
+ */
+GameArtillery *G_Artillery(const GameEntity *ent);
+
+/**
+ * @return True if the artillery piece stands, and has not been destroyed: one to attack, or to defend.
+ */
+bool G_Artillery_IsStanding(const GameArtillery *a);
+
+/**
+ * @return The targets that an artillery piece aiming at `target` fires at in turn, written to `targets`,
+ * at most `max`: the target alone, or, if it is of an entity team (its `team` key), the team's members
+ * in the team's order, from the target on, and then those before it.
+ */
+int32_t G_Artillery_Targets(const GameEntity *target, const GameEntity **targets, int32_t max);
+
+/**
+ * @return The target that the artillery piece fires its next round at, which it then passes on from to
+ * the next of its targets, in turn; or NULL if it has none.
+ */
+const GameArtilleryTarget *G_Artillery_NextTarget(GameArtillery *a);
+
+/**
+ * @brief A hit on an artillery piece, which the damage that reaches it is spent on, as on a balloon: the
+ * harm to be credited to whoever did it, and its destruction, when its health is gone. Its own team's
+ * fire does it no harm, but as `g_friendlyFire` allows. A blast reaches it by `G_Artillery_Blast`, not
+ * by the generic radius damage, which its own box would hide it from.
+ */
+void G_Artillery_Damage(GameArtillery *a, GameDamage *dmg);
+
+/**
+ * @brief A blast at the inflictor's origin, a bomb's or a shell's, reaches the artillery pieces within
+ * its radius that it sees, with its damage falling away to nothing at its radius.
+ */
+void G_Artillery_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t damage, float radius);
+
+/**
+ * @brief Resolves each artillery piece's targets, and their firing data, warns of any beyond its range
+ * or far from the way it faces, publishes the pieces in `CS_ARTILLERY`, and opens their fire. Called as
+ * the level is configured, once its entity teams are chained.
+ */
+void G_InitArtillery(void);
+
+/**
+ * @brief An artillery piece of the team's, or of no team's, as its entity spawns. Its QUAKED comment
+ * describes it.
+ */
+void G_func_artillery(GameEntity *ent, const GameTeam *team);
 
 // g_aces_ai.c
 

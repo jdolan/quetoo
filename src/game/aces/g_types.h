@@ -97,6 +97,9 @@ typedef enum {
   AE_IMPACT, // [short] bullet, [position] point, [dir] normal, [byte] whether it throws earth: a bullet striking the world
   AE_SPLASH, // [position] point: a bullet entering water, which it goes on through
   AE_BALLOON_CRASH, // [position] origin: a burning balloon striking the ground
+  AE_ARTILLERY_FIRE, // [position] muzzle, [dir] direction, [byte] calibre in millimetres: an artillery piece firing
+  AE_SHELL_BURST, // [position] point, [byte] calibre in millimetres, [byte] whether it throws earth: a shell bursting
+  AE_ARTILLERY_DESTROYED, // [position] origin: an artillery piece destroyed, and its ammunition
 } GameAircraftEffect;
 
 /**
@@ -108,6 +111,12 @@ typedef enum {
 #define BALLOON_CHAR animation1
 #define BALLOON_LIVERY animation2
 #define BALLOON_WINCH termination
+
+/**
+ * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by
+ * which the client game scales its model.
+ */
+#define SHELL_CALIBRE animation1
 
 /**
  * @brief Game-specific client protocol commands. These are parsed directly by
@@ -201,7 +210,20 @@ typedef enum {
  */
 #define CS_CLOUDS (CS_PRECIPITATION + 1)
 
-static_assert(CS_CLOUDS + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The most artillery pieces a level stands, each a `func_artillery`, published in `CS_ARTILLERY`.
+ */
+#define MAX_ARTILLERY 32
+
+/**
+ * @brief The artillery pieces, MAX_ARTILLERY wide, each an info string: its `name`, or none; its `title`,
+ * what it is, which marks it without a name; its `team`,
+ * the id of the team whose it is, or `TEAM_NONE`; its `piece`, the index of the piece it is; its `entity`,
+ * the number of its entity; its `origin`, at its foot; and `destroyed`, 1 once it is.
+ */
+#define CS_ARTILLERY (CS_CLOUDS + 1)
+
+static_assert(CS_ARTILLERY + MAX_ARTILLERY <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own

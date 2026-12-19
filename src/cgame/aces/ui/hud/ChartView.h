@@ -27,7 +27,7 @@
 
 /**
  * @file
- * @brief The chart: the level's, with its places, its balloons and its aircraft on it.
+ * @brief The chart: the level's, with its places, its balloons, its artillery and its aircraft on it.
  */
 
 typedef struct ChartView ChartView;
@@ -35,10 +35,11 @@ typedef struct ChartViewInterface ChartViewInterface;
 
 /**
  * @brief The chart: the level's, `maps/<map>-chart.jpg`, which `terrainfu chart` draws, and on it
- * the level's places, named, its aerodromes with their teams' marks, and its balloons and its aircraft,
- * the player's own in white and the rest in the colors of friend or foe, each aircraft turned to its
- * heading. Its labels and its icons are drawn at their own size, which its stylesheet sets, so that they
- * read at any zoom. Other aircraft and the balloons are shown only where the server allows the markers.
+ * the level's places, named, its aerodromes with their teams' marks, and its balloons, its artillery,
+ * each piece named beneath its icon if it has a name, and its aircraft, the player's own in white and the
+ * rest in the colors of friend or foe, each aircraft turned to its heading. Its labels and its icons are
+ * drawn at their own size, which its stylesheet sets, so that they read at any zoom. Other aircraft, the
+ * balloons and the artillery are shown only where the server allows the markers.
  *
  * In flight, it stands at the foot of the left of the screen, above the instruments, in the chart's own
  * proportion and as tall as cg_chartSize's share of the screen, as translucent as cg_chartAlpha makes it,

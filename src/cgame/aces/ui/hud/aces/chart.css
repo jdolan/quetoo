@@ -26,7 +26,7 @@ ChartView .label {
   pointer-events: none;
 }
 
-/* the teams' marks on the aerodromes, and the aircraft and the balloons */
+/* the teams' marks on the aerodromes, and the aircraft, the balloons and the artillery */
 
 ChartView .icon.mark {
   width: 34;
@@ -73,6 +73,12 @@ ChartView .label.aerodrome > Text {
 
 ChartView .label.airStart > Text {
   font-size: 15;
+}
+
+/* an artillery piece's name, beneath its icon, smaller than a place's */
+
+ChartView .label.artillery > Text {
+  font-size: 14;
 }
 
 /* on the spawn menu, the places to spawn at are ringed faintly, and answer the pointer: the one it is

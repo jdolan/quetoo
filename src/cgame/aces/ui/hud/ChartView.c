@@ -53,6 +53,7 @@ typedef enum {
   CHART_ICON_BALLOON,
   CHART_ICON_AIRCRAFT,
   CHART_ICON_AIRSTART,
+  CHART_ICON_ARTILLERY,
   CHART_ICON_COUNT
 } ChartIcon;
 
@@ -66,7 +67,8 @@ static const char *chartIcons[] = {
   [CHART_ICON_CROSS] = "pics/chart/cross",
   [CHART_ICON_BALLOON] = "pics/chart/balloon",
   [CHART_ICON_AIRCRAFT] = "pics/chart/aircraft",
-  [CHART_ICON_AIRSTART] = "pics/chart/airstart"
+  [CHART_ICON_AIRSTART] = "pics/chart/airstart",
+  [CHART_ICON_ARTILLERY] = "pics/chart/artillery"
 };
 
 /**
@@ -238,6 +240,7 @@ static Label *nextLabel(ChartView *self, const char *text, const char *className
     $(view, removeClassName, "aerodrome");
     $(view, removeClassName, "landmark");
     $(view, removeClassName, "airStart");
+    $(view, removeClassName, "artillery");
     $(view, addClassName, className);
     $(view, invalidateStyle);
     $(label->text, setText, NULL);
@@ -454,7 +457,7 @@ static void render(View *self, Renderer *renderer) {
     ((View *) this->chart)->frame = MakeRect(0, 0, 0, 0);
   }
 
-  // what is on it: the places, and the balloons and the aircraft, the player's own always; and on the
+  // what is on it: the places, and the balloons, the artillery and the aircraft, the player's own always; and on the
   // spawn menu, in team play, the places to spawn at, which the pointer chooses among
   CGameMarker markers[CG_MAX_MARKERS];
   const int32_t count = Cg_FindThings(&cgi.client->frame, markers, Cg_FindPlaces(markers, CG_MAX_PLACES), true);
@@ -513,6 +516,22 @@ static void render(View *self, Renderer *renderer) {
           ImageView *icon = nextIcon(this, CHART_ICON_BALLOON, "thing", &color, 0.f);
           if (icon) {
             placeView((View *) icon, px, py, false);
+          }
+        }
+        break;
+
+      case CG_MARKER_ARTILLERY:
+        if (things) {
+          // a piece, in the color of friend or foe, and its name beneath, if it has one
+          ImageView *icon = nextIcon(this, CHART_ICON_ARTILLERY, "thing", &color, 0.f);
+          if (icon) {
+            placeView((View *) icon, px, py, false);
+            if (marker->named) {
+              Label *label = nextLabel(this, marker->name, "artillery", false, false);
+              if (label) {
+                placeView((View *) label, px, py + $((View *) icon, size).h * .5f, true);
+              }
+            }
           }
         }
         break;

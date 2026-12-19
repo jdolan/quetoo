@@ -87,6 +87,9 @@ enemy, and break away from one, each to its own right in a head-on pass, as they
   A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet
   nearly head on, destroy each other. What breaks away falls all the way to the ground.
 - **Weapons.** Guns, bombs and flares, each fired on its own button.
+- **Artillery.** Batteries of field guns and howitzers shell the trenches, and whatever flies low over
+  them: their shells fly, whistle as they pass, and burst, and the guns' reports carry for kilometres.
+  Bomb or strafe the enemy's to score. See [Artillery](#artillery).
 - **Scenery.** Trees, buildings and grass are instanced, so a map can have thousands of them.
 - **Rivers** are carved into the terrain, with water in them.
 - **Liveries** are coming (#1198).
@@ -161,7 +164,7 @@ forward, left and up (default `0 0 0`).
 | `cg_thirdPerson` | `0` | The chase camera |
 | `cg_thirdPersonX`, `cg_thirdPersonY`, `cg_thirdPersonZ` | `-14`, `0`, `3.5` | The chase camera's distance behind, to the side and above the aircraft, in metres. These are aces's defaults; other games use `-200`, `0` and `40` |
 | `cg_thirdPersonPitch`, `cg_thirdPersonYaw` | `0` | The chase camera's angles |
-| `g_scoreLimit` | `default` | The score that ends a match: `default` is 100, and `0` is no limit. A kill scores 5, and an assist 1 |
+| `g_scoreLimit` | `default` | The score that ends a match: `default` is 100, and `0` is no limit. A kill scores 5, a balloon burned or an artillery piece destroyed 3, or its `points`, and an assist 1 |
 
 The server decides which aids its pilots may use, with five realism settings. Each is `0` or `1`, and
 `default` defers to the level: first its `maps.lst` entry's key, then its worldspawn's (its
@@ -325,6 +328,55 @@ the sky is clear. They are set as the wind is, and `default` defers to the level
 | `g_cloudTop` | `cloud_top` | The altitude of the highest of their tops, in metres; unset, `2400` |
 | `g_cloudSeed` | `cloud_seed` | The seed of their field: another seed, other clouds; unset, `0` |
 
+## Artillery
+
+A level's artillery, `func_artillery_team1` for the Entente and `func_artillery_team2` for the Central
+Powers, or `func_artillery` for neither, stands behind the lines and shells its targets, round after
+round, until it is destroyed. Its target is an `info_notnull`; if that has a `team`, the piece fires at
+each member of the team in turn, from the one it targets on, at the ground beneath each. Each piece is one
+of three, modelled on the British pieces that fired the bombardment of the Somme, and each team's
+batteries fire them alike:
+
+| Model | Stands for | Shell | Muzzle velocity | Greatest range | Rate of fire | Health |
+|---|---|---|---|---|---|---|
+| `light-gun` | QF 18-pounder field gun, on its 1916 carriage | 83.8 mm, 18.5 lb | 492 m/s | 5,966 m at 16° | 4 a minute | 250 |
+| `field-howitzer` | QF 4.5-inch howitzer | 114.3 mm, 35 lb | 308 m/s, at its fifth charge | 6,200 m at 45° | 4 a minute | 300 |
+| `heavy-howitzer` | BL 6-inch 26 cwt howitzer | 152.4 mm, 100 lb | 430 m/s | 8,700 m at 45° | 2 a minute | 450 |
+
+Each is scaled to the real piece by its wheels. Its shells fly under gravity and the air's drag, which
+gives each piece its real greatest range, a tick at a time, as entities, which the client game draws to
+their calibre. A gun fires its low arc at its full charge. A howitzer fires the least of its five charges
+that reaches, from half its full velocity to the whole, and its high arc where its barrel elevates to
+it, so that its shells fall steeply, at 25 to 45°. A target beyond a piece's range is fired at at its
+greatest, toward it, and the level is warned; as it is of a target more than 30° from the way the piece
+faces, or one whose rounds strike a crest short of it. Each round disperses about its aim, by a normal
+spread of 0.3% of its muzzle velocity, 0.05° of elevation and 0.08° of bearing: at 4 km, half of a field
+gun's rounds fall within 10 m of the aim along the line of fire and 4 m across it, and nine in ten
+within 26 m and 9 m. Rounds are a little early or late, by up to 15% of the interval, so a battery's
+guns never fire together but when a barrage opens.
+
+A shell bursts on the ground, on water, or on another piece, and its burst reaches 15 m for the
+18-pounder's, 22 m for the 4.5-inch's and 35 m for the 6-inch's, its damage falling away to nothing
+there: the aircraft on the ground or low, the balloons and the other artillery about it, but not its own
+team's, as `g_friendlyFire` allows. A shell passes an aircraft in the air. Bullets and bombs damage a
+piece; destroyed, it burns, then smokes, and fires no more for the rest of the level, and scores its
+`points` for the enemy pilot who did it the most harm, 3 unless it says otherwise, and an assist for
+every other enemy who harmed it. A balloon scores the same way, by its own `points`. A pilot that the
+enemy's guns kill, with no enemy pilot's hand in it, scores nothing and loses nothing. A piece is solid:
+an aircraft that strikes it crashes.
+
+The client game draws each piece, darkened when it is wrecked; the flash at its muzzle, its smoke and the
+dust its blast raises; its shells, each whistling as it flies, heard within 450 m, its pitch shifted by
+its approach and its retreat; and the burst, a fountain of earth and a crater, or a column of spray. A
+gun's report, and a burst's, crosses the ground at the speed of sound, and is heard kilometres off, as
+a thunderclap is: a pilot sees a battery's flashes before he hears them. A bomb whistles as it falls, too.
+The chart and the markers show each piece standing, by its `name` or what it is, in the colour of friend
+or foe, and far off a battery is one marker, of how many guns there are.
+
+A piece's other keys are its `angle`, the way it faces; its `rate`, in rounds a minute; its `health`; its
+`points`; a `targetname`, by which it is used, to cease fire or open it; and the spawnflag `START_OFF`,
+which holds its fire until it is used, so that a scenario can open a barrage.
+
 ## Scenarios
 
 A map can host several scenarios, each with its own entities and settings, without being built again.
@@ -447,6 +499,12 @@ sky's family, `overcast` where it rains or snows, and `clear` where it is fair. 
 with its history, a line for each aircraft it keeps, and the mission objectives that would suit it, which
 are not yet built: see issue #1229.
 
+`summer-1916` and `autumn-1918` stand artillery: each team has a battery of two 18-pounders and one of a
+4.5-inch and a 6-inch howitzer, 4 to 5.5 km behind its own front line, which shell the other's front-line
+trench along a stretch of 1.25 km, each gun its own way along the chain of targets. The batteries are
+named for the nearest places, Chuignes and Suzanne behind the Entente's line, and Dompierre and
+Herbecourt behind the Central Powers'. In `autumn-1918`, each 6-inch howitzer scores 5 points to destroy.
+
 `night-1918` is the night raids of 1917 and 1918: a moonlit October night over the Somme, the Gothas
 bombing the Entente's rear by night, as they did through the last summer and autumn of the war, the
 Handley Page O/400s going over the lines the other way, and the Sopwith Camels of No. 151 Squadron, the
@@ -537,7 +595,7 @@ aloft, and its pilots start in the air. Its spawn points, `info_aircraft_spawn`,
 spawn point that targets no aerodrome is dropped. The map also holds the sun, the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither team) and the plants:
 a `misc_vegetation` for each species of tree, scattered by the client game as the level loads from
 the terrain map beside it, and a `misc_grass`, which grows grass around the camera where the mask
-says.
+says. Its artillery, if any, stands in its scenarios: see [Artillery](#artillery).
 
 ## Aircraft authoring
 

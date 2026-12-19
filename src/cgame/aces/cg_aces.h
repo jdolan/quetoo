@@ -233,6 +233,79 @@ bool Cg_AddBalloon(ClientEntity *ent);
 void Cg_BalloonCrash(const Vec3 origin);
 
 /*
+ * The artillery, cg_aces_artillery.c.
+ */
+
+/**
+ * @brief An artillery piece, as the server publishes it in `CS_ARTILLERY`: its name, or none; what it
+ * is, which marks it without one; the team whose it is, or `TEAM_NONE`; the piece it is; its entity's
+ * number; its foot; and whether it has been destroyed.
+ */
+typedef struct {
+  char name[MAX_QPATH];
+  char title[MAX_QPATH];
+  int32_t team;
+  int32_t piece;
+  int32_t entity;
+  Vec3 origin;
+  bool destroyed;
+} CGameArtillery;
+
+/**
+ * @brief Loads the shell's model and its whistle, and forgets the reports still on their way, which
+ * were the last level's.
+ */
+void Cg_LoadArtillery(void);
+
+/**
+ * @brief Reads the artillery pieces again, as a configstring of theirs changes.
+ */
+void Cg_ArtilleryChanged(void);
+
+/**
+ * @return The level's artillery pieces and their count, as the server publishes them; read again once
+ * they change, or the level does.
+ */
+const CGameArtillery *Cg_Artillery(int32_t *count);
+
+/**
+ * @brief Presents an artillery piece, whole, or wrecked, darkened, burning and then smoking; or a shell
+ * in flight, to its calibre, whistling.
+ * @return True if the entity is one of them, and is drawn.
+ */
+bool Cg_AddArtillery(ClientEntity *ent);
+
+/**
+ * @brief The whistle of a shell, or a falling bomb, in flight, the projectile's own, which it carries
+ * with it: heard a few hundred metres off, pitched by its size, `octaves` above the whistle's own, and
+ * by its approach and retreat, as OpenAL's Doppler shifts it.
+ */
+void Cg_AddWhistle(const ClientEntity *ent, float octaves);
+
+/**
+ * @brief A piece firing: the flash at its muzzle, and its light, its smoke, the dust its blast raises,
+ * and its report, which is heard as far as it carries, when the sound of it reaches the listener.
+ */
+void Cg_ArtilleryFire(const Vec3 muzzle, const Vec3 dir, int32_t calibre);
+
+/**
+ * @brief A shell bursting, to its calibre: on the ground, a flash, a fountain of earth and smoke, and a
+ * crater; on the water, a column of spray; and its report.
+ */
+void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth);
+
+/**
+ * @brief A piece destroyed: a bomb's burst, and its ammunition going up after it.
+ */
+void Cg_ArtilleryDestroyed(const Vec3 origin);
+
+/**
+ * @brief Plays the reports whose sound has reached the listener: the speed of sound carries each from
+ * where it was made, across the ground, as the listener flies.
+ */
+void Cg_AddReports(void);
+
+/*
  * Bullets, cg_aces_bullet.c.
  */
 

@@ -160,6 +160,35 @@ float G_Light(void) {
   return 1.f;
 }
 
+bool G_CanDamage(const GameEntity *targ, const GameEntity *inflictor) {
+  return true;
+}
+
+static Cvar friendlyFire = { .name = "g_friendlyFire" };
+Cvar *g_friendlyFire = &friendlyFire;
+
+/**
+ * @brief What an artillery piece's destruction calls of `gi`: it links its entity, tells the clients of
+ * it, publishes itself, and the credit is announced. The configstrings published are counted.
+ */
+static int32_t configStrings;
+
+static void Test_LinkEntity(GameEntity *ent) {
+}
+
+static void Test_WriteByte(const int32_t c) {
+}
+
+static void Test_WritePosition(const Vec3 pos) {
+}
+
+static void Test_Multicast(const Vec3 org, Multicast to) {
+}
+
+static void Test_SetConfigString(const int32_t index, const char *string) {
+  configStrings++;
+}
+
 static void Test_BroadcastPrint(const int32_t level, const char *fmt, ...) {
 }
 
@@ -1245,6 +1274,186 @@ START_TEST(engine_stopped_for_good)
 END_TEST
 
 /**
+ * @brief A piece of artillery's entity, and the entities that mark its targets.
+ */
+static GameEntity pieceEntity;
+static GameEntity targetEntities[3];
+
+/**
+ * @return The level's only artillery piece, a field gun of the team, scoring the points, whole.
+ */
+static GameArtillery *Test_Artillery(const GameTeam *team, int32_t points) {
+
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WritePosition = Test_WritePosition;
+  gi.Multicast = Test_Multicast;
+  gi.SetConfigString = Test_SetConfigString;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+
+  configStrings = 0;
+  friendlyFire.value = 0.f;
+  gameLevel.teams = true;
+
+  memset(&pieceEntity, 0, sizeof(pieceEntity));
+  pieceEntity.inUse = true;
+  pieceEntity.takeDamage = true;
+
+  memset(gameArtillery, 0, sizeof(gameArtillery));
+  gameNumArtillery = 1;
+
+  GameArtillery *a = &gameArtillery[0];
+  a->ent = &pieceEntity;
+  a->piece = Pm_Artillery(PM_ARTILLERY_LIGHT_GUN);
+  a->team = team;
+  a->points = points;
+  a->rate = a->piece->rate;
+  a->firing = true;
+
+  pieceEntity.health = pieceEntity.maxHealth = a->piece->health;
+
+  return a;
+}
+
+/**
+ * @brief A piece fires at its target alone, again and again; or, if its target is of an entity team, at
+ * each of the team's members in turn, from its target on, and around again.
+ */
+START_TEST(artillery_cycles_its_targets)
+  {
+    memset(targetEntities, 0, sizeof(targetEntities));
+
+    GameEntity *a = &targetEntities[0], *b = &targetEntities[1], *c = &targetEntities[2];
+
+    // alone, it is its only target
+    const GameEntity *targets[G_MAX_ARTILLERY_TARGETS];
+    ck_assert_int_eq(G_Artillery_Targets(b, targets, lengthof(targets)), 1);
+    ck_assert_ptr_eq(targets[0], b);
+
+    // chained, as G_InitEntityTeams chains a team: a, the master, then b, then c
+    a->team = b->team = c->team = "line";
+    a->teamMaster = b->teamMaster = c->teamMaster = a;
+    a->teamNext = b;
+    b->teamNext = c;
+    b->flags = c->flags = FL_TEAM_SLAVE;
+
+    ck_assert_int_eq(G_Artillery_Targets(b, targets, lengthof(targets)), 3);
+    ck_assert_ptr_eq(targets[0], b);
+    ck_assert_ptr_eq(targets[1], c);
+    ck_assert_ptr_eq(targets[2], a);
+
+    ck_assert_int_eq(G_Artillery_Targets(a, targets, lengthof(targets)), 3);
+    ck_assert_ptr_eq(targets[0], a);
+    ck_assert_ptr_eq(targets[1], b);
+    ck_assert_ptr_eq(targets[2], c);
+
+    // no more than it has room for
+    ck_assert_int_eq(G_Artillery_Targets(c, targets, 2), 2);
+    ck_assert_ptr_eq(targets[0], c);
+    ck_assert_ptr_eq(targets[1], a);
+
+    // and it fires at them in turn, round and round
+    GameArtillery *piece = Test_Artillery(NULL, 3);
+    const int32_t count = G_Artillery_Targets(b, targets, lengthof(targets));
+    for (int32_t i = 0; i < count; i++) {
+      piece->targets[piece->numTargets++].ent = targets[i];
+    }
+
+    const GameEntity *order[] = { b, c, a, b, c, a, b };
+    for (size_t i = 0; i < lengthof(order); i++) {
+      ck_assert_ptr_eq(G_Artillery_NextTarget(piece)->ent, order[i]);
+    }
+
+    piece->numTargets = 0;
+    ck_assert_ptr_null(G_Artillery_NextTarget(piece));
+  }
+END_TEST
+
+/**
+ * @brief An enemy piece is destroyed when its health is gone, by bullets or a blast, and scores once: its
+ * points to the pilot who did it the most harm, and an assist's to another who harmed it. It is published
+ * destroyed, takes no more damage, and scores no more.
+ */
+START_TEST(artillery_destroyed_scores_once)
+  {
+    GameClient *first = Test_Client(0, NULL, NULL), *second = Test_Client(1, NULL, NULL);
+    first->persistent.team = second->persistent.team = &gameTeamList[TEAM_RED];
+
+    GameArtillery *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 3);
+
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 150, .flags = DMG_BULLET });
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 20, .flags = DMG_BULLET });
+    ck_assert(!a->destroyed);
+    ck_assert_int_eq(pieceEntity.health, a->piece->health - 170);
+
+    // the generic radius damage does not reach it: G_Artillery_Blast does
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 200, .flags = DMG_RADIUS });
+    ck_assert(!a->destroyed);
+    ck_assert_int_eq(pieceEntity.health, a->piece->health - 170);
+
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 100, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert(!G_Artillery_IsStanding(a));
+    ck_assert(!pieceEntity.takeDamage);
+    ck_assert(pieceEntity.s.effects & EF_CORPSE);
+    ck_assert_int_eq(configStrings, 1);
+
+    ck_assert_int_eq(first->persistent.score, 3);
+    ck_assert_int_eq(second->persistent.score, G_ASSIST_POINTS);
+    ck_assert_int_eq(second->persistent.assists, 1);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].frags, 3 + G_ASSIST_POINTS);
+
+    // destroyed, it scores no more
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 500, .flags = DMG_BULLET });
+    ck_assert_int_eq(first->persistent.score, 3);
+    ck_assert_int_eq(second->persistent.score, G_ASSIST_POINTS);
+    ck_assert_int_eq(configStrings, 1);
+  }
+END_TEST
+
+/**
+ * @brief A piece scores its own `points`, as a mission author sets them, and its own team's fire does it
+ * no harm, but as g_friendlyFire allows, which then costs a team kill's points.
+ */
+START_TEST(artillery_points_and_friendly_fire)
+  {
+    GameClient *red = Test_Client(0, NULL, NULL), *blue = Test_Client(1, NULL, NULL);
+    red->persistent.team = &gameTeamList[TEAM_RED];
+    blue->persistent.team = &gameTeamList[TEAM_BLUE];
+
+    GameArtillery *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
+
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(!a->destroyed);
+    ck_assert_int_eq(pieceEntity.health, a->piece->health);
+
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert_int_eq(red->persistent.score, 12);
+    ck_assert_int_eq(blue->persistent.score, 0);
+
+    // with friendly fire, a piece of the pilot's own team can be destroyed, at a team kill's cost
+    a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
+    friendlyFire.value = 1.f;
+
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
+    ck_assert_int_eq(blue->persistent.frags, -1);
+
+    // but an enemy who harmed it is credited, though its own team struck the blow
+    a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
+    friendlyFire.value = 1.f;
+
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 50, .flags = DMG_BULLET });
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert_int_eq(red->persistent.score, 24);
+    ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
+  }
+END_TEST
+
+/**
  * @brief A balloon, or anything else destroyed, scores by the harm done it as a piece does: its points to
  * the enemy pilot who did it the most harm, an assist's to the other enemies who harmed it, nothing to its
  * own team's, and nothing to anyone if no pilot harmed it; and destroyed by its own team alone, a team
@@ -1332,6 +1541,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
+  tcase_add_test(tcase, artillery_cycles_its_targets);
+  tcase_add_test(tcase, artillery_destroyed_scores_once);
+  tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, destruction_scores_by_harm);
 
   Suite *suite = suite_create("check_g_aces");

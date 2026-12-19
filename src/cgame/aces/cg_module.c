@@ -245,14 +245,16 @@ static void Cg_UpdateRespawn(void) {
 }
 
 /**
- * @brief Adds the bullets in flight to the scene, the pieces shed from aircraft, the windsocks and the
- * gusts' sound, the sun's glare and the clouds.
+ * @brief Adds the bullets in flight to the scene, the reports of the guns that reach the listener, the
+ * pieces shed from aircraft, the windsocks and the gusts' sound, the sun's glare and the clouds.
  */
 static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
   previous.SceneDidPopulate(frame);
 
   Cg_AddBullets();
+
+  Cg_AddReports();
 
   Cg_AddDebris();
   Cg_AddPieces();
@@ -402,6 +404,21 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     case AE_BALLOON_CRASH:
       Cg_BalloonCrash(cgi.ReadPosition());
       break;
+    case AE_ARTILLERY_FIRE: {
+      const Vec3 muzzle = cgi.ReadPosition();
+      const Vec3 dir = cgi.ReadDir();
+      Cg_ArtilleryFire(muzzle, dir, cgi.ReadByte());
+      break;
+    }
+    case AE_SHELL_BURST: {
+      const Vec3 point = cgi.ReadPosition();
+      const int32_t calibre = cgi.ReadByte();
+      Cg_ShellBurst(point, calibre, cgi.ReadByte() != 0);
+      break;
+    }
+    case AE_ARTILLERY_DESTROYED:
+      Cg_ArtilleryDestroyed(cgi.ReadPosition());
+      break;
     case AE_CRASH: {
       const Vec3 origin = cgi.ReadPosition();
       const int32_t entity = cgi.ReadShort();
@@ -444,6 +461,10 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
 
   if (index >= CS_AERODROMES && index < CS_AERODROMES + MAX_AERODROMES) {
     Cg_SpawnPlacesChanged();
+  }
+
+  if (index >= CS_ARTILLERY && index < CS_ARTILLERY + MAX_ARTILLERY) {
+    Cg_ArtilleryChanged();
   }
 
   if ((index >= CS_CLIENTS && index < CS_CLIENTS + MAX_CLIENTS) ||
@@ -554,6 +575,7 @@ static void Cg_MediaDidLoad_Aces(void) {
   Cg_LoadWindSound();
 
   Cg_LoadBomb();
+  Cg_LoadArtillery();
 
   Cg_LoadSky();
 }
