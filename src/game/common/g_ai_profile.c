@@ -1192,6 +1192,25 @@ void G_Ai_Profile_Points(const GameClient *cl, const char *event, const int32_t 
 /**
  * @see g_ai_profile.h
  */
+void G_Ai_Profile_Event(const int32_t client, const char *event, const char *fmt, ...) {
+
+  if (!G_Ai_Profile_Records(AI_PROFILE_BOTS)) {
+    return;
+  }
+
+  char fields[AI_PROFILE_LINE];
+
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(fields, sizeof(fields), fmt, args);
+  va_end(args);
+
+  G_Ai_Profile_Print(client, event, "%s", fields);
+}
+
+/**
+ * @see g_ai_profile.h
+ */
 void G_Ai_Profile_Task(const GameClient *cl, const GameAiNodeId node, const char *reason) {
 
   if (!G_Ai_Profile_Records(AI_PROFILE_BOTS)) {

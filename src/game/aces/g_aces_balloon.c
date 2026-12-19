@@ -232,6 +232,10 @@ static void G_Balloon_Ignite(GameBalloon *b) {
 
   G_Balloon_Score(b);
   G_Balloon_Jump(b);
+
+  G_Ai_Profile_Event(-1, "BALLOON", "event=lost balloon=%d team=%d pos=%d,%d,%d", (int32_t) (b - gameBalloons),
+                     b->team ? (int32_t) b->team->id : -1, (int32_t) ent->s.origin.x, (int32_t) ent->s.origin.y,
+                     (int32_t) ent->s.origin.z);
 }
 
 /**
@@ -251,6 +255,10 @@ void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
 
   if (attacker && damage > 0) {
     b->harm[attacker->ps.client] += damage;
+
+    G_Ai_Profile_Event(attacker->ps.client, "BALLOON", "event=hurt balloon=%d team=%d pos=%d,%d,%d damage=%d",
+                       (int32_t) (b - gameBalloons), b->team ? (int32_t) b->team->id : -1, (int32_t) ent->s.origin.x,
+                       (int32_t) ent->s.origin.y, (int32_t) ent->s.origin.z, damage);
   }
 
   G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
