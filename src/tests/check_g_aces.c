@@ -1476,6 +1476,66 @@ START_TEST(artillery_points_and_friendly_fire)
 END_TEST
 
 /**
+ * @brief Bullets from an enemy send the crew of the piece they strike under cover for a minute, and the
+ * crews of their team's pieces within 40 m; a piece further off, their own team's bullets and a bomb's
+ * blast scatter no one; and each strafing run keeps them down a minute longer.
+ */
+static GameEntity coverEntities[2];
+
+START_TEST(artillery_cover)
+  {
+    GameClient *red = Test_Client(0, NULL, NULL), *blue = Test_Client(1, NULL, NULL);
+    red->persistent.team = &gameTeamList[TEAM_RED];
+    blue->persistent.team = &gameTeamList[TEAM_BLUE];
+
+    GameArtillery *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 3);
+    pieceEntity.s.origin = Vec3_Zero();
+
+    const Vec3 origins[] = { MakeVec3(25.f, 0.f, 0.f), MakeVec3(200.f, 0.f, 0.f) };
+    for (int32_t i = 0; i < 2; i++) {
+      memset(&coverEntities[i], 0, sizeof(coverEntities[i]));
+      coverEntities[i].inUse = true;
+      coverEntities[i].s.origin = origins[i];
+      gameArtillery[1 + i] = *a;
+      gameArtillery[1 + i].ent = &coverEntities[i];
+    }
+    gameNumArtillery = 3;
+
+    GameArtillery *near = &gameArtillery[1], *far = &gameArtillery[2];
+
+    gameLevel.time = 10000;
+
+    // a bomb's blast reaches it by G_Artillery_Blast, and scatters no one here
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_RADIUS });
+    ck_assert(!G_Artillery_IsUnderCover(a));
+
+    // nor do their own team's bullets
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 10, .flags = DMG_BULLET });
+    ck_assert(!G_Artillery_IsUnderCover(a));
+
+    // an enemy's do, and the crew beside them
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_BULLET });
+    ck_assert(G_Artillery_IsUnderCover(a));
+    ck_assert(G_Artillery_IsUnderCover(near));
+    ck_assert(!G_Artillery_IsUnderCover(far));
+    ck_assert(!a->destroyed);
+
+    // for a minute after the last
+    gameLevel.time = 50000;
+    G_Artillery_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_BULLET });
+
+    gameLevel.time = 100000;
+    ck_assert(G_Artillery_IsUnderCover(a));
+
+    gameLevel.time = 110000;
+    ck_assert(!G_Artillery_IsUnderCover(a));
+    ck_assert(!G_Artillery_IsUnderCover(near));
+
+    gameNumArtillery = 0;
+  }
+END_TEST
+
+/**
  * @brief A balloon, or anything else destroyed, scores by the harm done it as a piece does: its points to
  * the enemy pilot who did it the most harm, an assist's to the other enemies who harmed it, nothing to its
  * own team's, and nothing to anyone if no pilot harmed it; and destroyed by its own team alone, a team
@@ -2023,6 +2083,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_cycles_its_targets);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
+  tcase_add_test(tcase, artillery_cover);
   tcase_add_test(tcase, destruction_scores_by_harm);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);

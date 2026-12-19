@@ -402,6 +402,12 @@ typedef struct {
   uint32_t nextFire;
 
   /**
+   * @brief Until when its crew keeps under cover, having been strafed: they hold their fire, and lay
+   * on an aircraft afresh when they come out.
+   */
+  uint32_t coverTime;
+
+  /**
    * @brief For a machine gun: the rounds left in its burst and in its belt; when its crew opens fire on an
    * aircraft that they have just seen, and when they have rested between bursts, or loaded a belt; and
    * their error in this burst, to the right of their aim and above it, in radians, which its tracer lets
@@ -708,6 +714,12 @@ GameArtillery *G_Artillery(const GameEntity *ent);
  * @return True if the artillery piece stands, and has not been destroyed: one to attack, or to defend.
  */
 bool G_Artillery_IsStanding(const GameArtillery *a);
+
+/**
+ * @return True if the artillery piece's crew is under cover, strafed within the last minute: it holds
+ * its fire.
+ */
+bool G_Artillery_IsUnderCover(const GameArtillery *a);
 
 /**
  * @return The point, in the artillery piece's own axes, in the world: forward along the way it faces, to

@@ -122,6 +122,13 @@ bool G_Artillery_IsStanding(const GameArtillery *a) {
 /**
  * @see g_aces.h
  */
+bool G_Artillery_IsUnderCover(const GameArtillery *a) {
+  return a && gameLevel.time < a->coverTime;
+}
+
+/**
+ * @see g_aces.h
+ */
 int32_t G_Artillery_Targets(const GameEntity *target, const GameEntity **targets, int32_t max) {
 
   if (!target || max < 1) {
@@ -354,6 +361,50 @@ static void G_Artillery_Harm(GameArtillery *a, const GameEntity *attacker, float
 }
 
 /**
+ * @brief How long a crew keeps under cover after the last bullets strike their piece, or one of their
+ * team's within `G_ARTILLERY_COVER_RADIUS` metres of it, whose crew scatter too.
+ */
+#define G_ARTILLERY_COVER_MILLIS 60000
+#define G_ARTILLERY_COVER_RADIUS 40.f
+
+/**
+ * @brief Bullets from an enemy send the crew of the piece they strike to cover, and the crews of their
+ * team's pieces beside it: they hold their fire for a minute after the last. Strafing so silences a
+ * battery, while a wingman goes for its balloon, but scarcely harms it: destroying one wants bombs.
+ * Their own team's bullets, and a gun that belongs to no team, scatter no one.
+ */
+static void G_Artillery_Strafe(GameArtillery *a, const GameEntity *attacker) {
+
+  if (a->destroyed || !a->team || !attacker) {
+    return;
+  }
+
+  const GameClient *cl = attacker->client;
+  const GameArtillery *gun = G_Artillery(attacker);
+  const GameTeam *team = cl ? cl->persistent.team : gun ? gun->team : NULL;
+
+  if (team == a->team) {
+    return;
+  }
+
+  const uint32_t coverTime = gameLevel.time + G_ARTILLERY_COVER_MILLIS;
+
+  for (int32_t i = 0; i < gameNumArtillery; i++) {
+    GameArtillery *b = &gameArtillery[i];
+
+    if (!G_Artillery_IsStanding(b) || b->team != a->team) {
+      continue;
+    }
+
+    if (b != a && Vec3_Distance(b->ent->s.origin, a->ent->s.origin) > G_ARTILLERY_COVER_RADIUS) {
+      continue;
+    }
+
+    b->coverTime = coverTime;
+  }
+}
+
+/**
  * @see g_aces.h
  */
 void G_Artillery_Damage(GameArtillery *a, GameDamage *dmg) {
@@ -365,6 +416,10 @@ void G_Artillery_Damage(GameArtillery *a, GameDamage *dmg) {
   // a blast reaches it by G_Artillery_Blast, which sees it past its own box
   if (dmg->flags & DMG_RADIUS) {
     return;
+  }
+
+  if (dmg->flags & DMG_BULLET) {
+    G_Artillery_Strafe(a, dmg->attacker);
   }
 
   G_Artillery_Harm(a, dmg->attacker, damage);
@@ -607,6 +662,14 @@ static void G_Artillery_Think(GameEntity *ent) {
     }
 
     ent->nextThink = gameLevel.time + 1000;
+    return;
+  }
+
+  // a crew under cover holds its fire, and comes out to lay on an aircraft afresh
+  if (a->firing && G_Artillery_IsUnderCover(a)) {
+    a->aircraft = NULL;
+    a->settle = 0.f;
+    ent->nextThink = a->coverTime;
     return;
   }
 
@@ -869,7 +932,7 @@ GameArtillery *G_Artillery_Spawn(GameEntity *ent, const GameTeam *team, const PM
 }
 
 /*QUAKED func_artillery (.6 .5 .3) (-2.5 -1.75 0) (2.5 1.75 2.25) START_OFF
- Aces: an artillery piece, which stands behind the lines and shells its target, or, if its target is of a team, each of the team's members in turn, at its rate of fire, until it is destroyed. Its model is one of three pieces, each modelled on a real piece of the war, whose size, muzzle velocity, range, rate of fire and burst it takes. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle. Its target is an info_notnull, or a chain of them that share a team key; it fires at the ground beneath each. A gun fires its low arc, at its full charge; a howitzer fires the least of its five charges that reaches, at its high arc where its barrel elevates to it, so that its shells plunge. Each round disperses about its aim, tens of metres along the line of fire at long range. A target beyond its range is fired at at its greatest range, toward it, and warned of. The shells burst on what they strike, and damage what is about them: aircraft on the ground or low, balloons and other artillery, but not their own team's, but as g_friendlyFire allows. This one belongs to no team, and every pilot's fire harms it; func_artillery_team1 is the Entente's, and func_artillery_team2 the Central Powers'. Bullets and bombs damage it, and its own team's harm it no more than they harm its aircraft. Destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers.
+ Aces: an artillery piece, which stands behind the lines and shells its target, or, if its target is of a team, each of the team's members in turn, at its rate of fire, until it is destroyed. Its model is one of three pieces, each modelled on a real piece of the war, whose size, muzzle velocity, range, rate of fire and burst it takes. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle. Its target is an info_notnull, or a chain of them that share a team key; it fires at the ground beneath each. A gun fires its low arc, at its full charge; a howitzer fires the least of its five charges that reaches, at its high arc where its barrel elevates to it, so that its shells plunge. Each round disperses about its aim, tens of metres along the line of fire at long range. A target beyond its range is fired at at its greatest range, toward it, and warned of. The shells burst on what they strike, and damage what is about them: aircraft on the ground or low, balloons and other artillery, but not their own team's, but as g_friendlyFire allows. This one belongs to no team, and every pilot's fire harms it; func_artillery_team1 is the Entente's, and func_artillery_team2 the Central Powers'. Bullets and bombs damage it, and its own team's harm it no more than they harm its aircraft. Bullets from an enemy also send its crew under cover for a minute after the last, and the crews of its team's pieces within 40 m of it: they hold their fire. A pilot can so silence a battery, but destroying one wants bombs. Destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers.
 
  -------- Keys --------
  model : The piece: models/mapobjects/artillery/light-gun/light-gun.obj, a field gun, the QF 18-pounder; models/mapobjects/artillery/field-howitzer/field-howitzer.obj, the QF 4.5-inch howitzer; or models/mapobjects/artillery/heavy-howitzer/heavy-howitzer.obj, the BL 6-inch 26 cwt howitzer (default the field gun).
