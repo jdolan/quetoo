@@ -303,6 +303,19 @@ static void placeView(View *view, float x, float y, bool below) {
   view->frame.y = below ? y : y - size.h * .5f;
 }
 
+/**
+ * @brief Keeps the world point at the middle of the sheet where the chart, at the scale, fills the sheet
+ * about it, wherever the chart is larger than the sheet's view; and where it is not, at the chart's middle.
+ */
+static void keepOnChart(const ChartView *self, int32_t w, int32_t h, float scale, float *x, float *y) {
+
+  const float *b = self->bounds;
+  const float halfWidth = w / scale * .5f, halfHeight = h / scale * .5f;
+
+  *x = b[2] - b[0] > 2.f * halfWidth ? Clampf(*x, b[0] + halfWidth, b[2] - halfWidth) : (b[0] + b[2]) * .5f;
+  *y = b[3] - b[1] > 2.f * halfHeight ? Clampf(*y, b[1] + halfHeight, b[3] - halfHeight) : (b[1] + b[3]) * .5f;
+}
+
 #pragma mark - View
 
 /**
@@ -431,10 +444,8 @@ static void render(View *self, Renderer *renderer) {
   }
 
   const float scale = sheet.h / range;
-  const float halfWidth = sheet.w / scale * .5f, halfHeight = sheet.h / scale * .5f;
 
-  x = b[2] - b[0] > 2.f * halfWidth ? Clampf(x, b[0] + halfWidth, b[2] - halfWidth) : (b[0] + b[2]) * .5f;
-  y = b[3] - b[1] > 2.f * halfHeight ? Clampf(y, b[1] + halfHeight, b[3] - halfHeight) : (b[1] + b[3]) * .5f;
+  keepOnChart(this, sheet.w, sheet.h, scale, &x, &y);
 
   this->x = x;
   this->y = y;
@@ -626,8 +637,41 @@ static void choose(ChartView *self, const SDL_Point *point) {
 }
 
 /**
- * @brief On the spawn menu, the pointer drags the chart, and its wheel zooms it; and a press that does
- * not drag it chooses the place to spawn at that it is on.
+ * @brief Zooms the spawn menu's chart, its range by the ratio, within the ranges it may show, about the
+ * point, in the window's points: the place on the chart under the point stays under it, as far as the
+ * chart can be moved, which it never is beyond its edges. A point off the sheet is taken at its edge.
+ */
+static void zoomAbout(ChartView *self, float ratio, SDL_FPoint point) {
+
+  const SDL_Rect sheet = $(self->sheet, renderFrame);
+  if (sheet.w <= 0 || sheet.h <= 0) {
+    return;
+  }
+
+  const float range = Clampf(self->range * ratio, Minf(CG_CHART_NEAREST, self->fill), self->fill);
+  const float scale = sheet.h / range;
+
+  // the point, from the middle of the sheet, is a metre for every `scale` points of it: at the scale the
+  // chart was last drawn at, and at the new one, the middle moves by the difference, so that the place
+  // under the point does not
+  const float dx = Clampf(point.x, sheet.x, sheet.x + sheet.w) - (sheet.x + sheet.w * .5f);
+  const float dy = Clampf(point.y, sheet.y, sheet.y + sheet.h) - (sheet.y + sheet.h * .5f);
+
+  self->x += dx / self->scale - dx / scale;
+  self->y -= dy / self->scale - dy / scale;
+
+  keepOnChart(self, sheet.w, sheet.h, scale, &self->x, &self->y);
+
+  // as it will be drawn, so that the next turn of the wheel before it is drawn zooms from there
+  self->range = range;
+  self->scale = scale;
+}
+
+/**
+ * @brief On the spawn menu, the pointer drags the chart, and its wheel, or a pinch, zooms it about the
+ * pointer; and a press that does not drag it chooses the place to spawn at that it is on.
+ * @remarks A pinch has no point of its own, and so reaches no view under the pointer, as a turn of the
+ * wheel does: the spawn menu hands it to the chart.
  * @see View::respondToEvent(View *, const SDL_Event *)
  */
 static bool respondToEvent(View *self, const SDL_Event *event) {
@@ -662,7 +706,14 @@ static bool respondToEvent(View *self, const SDL_Event *event) {
         }
         break;
       case SDL_EVENT_MOUSE_WHEEL:
-        this->range = Clampf(this->range * powf(.85f, event->wheel.y), Minf(CG_CHART_NEAREST, this->fill), this->fill);
+        zoomAbout(this, powf(.85f, event->wheel.y), (SDL_FPoint) { event->wheel.mouse_x, event->wheel.mouse_y });
+        return true;
+      case SDL_EVENT_PINCH_UPDATE:
+        if (event->pinch.scale > 0.f) {
+          SDL_FPoint pointer;
+          SDL_GetMouseState(&pointer.x, &pointer.y);
+          zoomAbout(this, 1.f / event->pinch.scale, pointer);
+        }
         return true;
       default:
         break;

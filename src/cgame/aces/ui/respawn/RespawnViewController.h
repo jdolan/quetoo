@@ -26,6 +26,7 @@
 #include <ObjectivelyMVC.h>
 
 #include "AircraftModelView.h"
+#include "ChartView.h"
 
 /**
  * @file
@@ -53,6 +54,11 @@ struct RespawnViewController {
    * @private
    */
   RespawnViewControllerInterface *interface[0];
+
+  /**
+   * @brief The chart, on which the pilot chooses where to spawn.
+   */
+  ChartView *chart;
 
   /**
    * @brief The title of the level: its scenario's, or else its map's.

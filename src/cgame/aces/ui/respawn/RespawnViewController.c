@@ -550,6 +550,7 @@ static void loadView(ViewController *self) {
   RespawnViewController *this = (RespawnViewController *) self;
 
   Outlet outlets[] = MakeOutlets(
+    MakeOutlet("chart", &this->chart),
     MakeOutlet("level", &this->level),
     MakeOutlet("place", &this->place),
     MakeOutlet("status", &this->status),
@@ -574,6 +575,25 @@ static void loadView(ViewController *self) {
 
   self->view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/respawn/RespawnViewController.css");
   assert(self->view->stylesheet);
+}
+
+/**
+ * @see ViewController::respondToEvent(ViewController *, const SDL_Event *)
+ * @remarks A pinch has no point, and so reaches no view under the pointer, as a turn of the wheel
+ * does: the chart, while it shows, is handed it, and zooms about the pointer.
+ */
+static bool respondToEvent(ViewController *self, const SDL_Event *event) {
+
+  RespawnViewController *this = (RespawnViewController *) self;
+
+  if (event->type == SDL_EVENT_PINCH_UPDATE) {
+    View *chart = (View *) this->chart;
+    if (chart && chart->window && $(chart, isVisible) && $(chart, respondToEvent, event)) {
+      return true;
+    }
+  }
+
+  return super(ViewController, self, respondToEvent, event);
 }
 
 /**
@@ -690,6 +710,7 @@ static bool fly(RespawnViewController *self) {
 static void initialize(Class *clazz) {
 
   ((ViewControllerInterface *) clazz->interface)->loadView = loadView;
+  ((ViewControllerInterface *) clazz->interface)->respondToEvent = respondToEvent;
   ((ViewControllerInterface *) clazz->interface)->viewWillAppear = viewWillAppear;
 
   ((RespawnViewControllerInterface *) clazz->interface)->fly = fly;
