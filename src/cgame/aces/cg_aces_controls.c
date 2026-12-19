@@ -565,8 +565,9 @@ bool Cg_OwnIgnition(const PMoveAircraft *a) {
 /**
  * @see cg_aces.h
  */
-void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance) {
+void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float distance) {
 
+  const PMoveAircraft *a = Pm_Aircraft(index);
   const PlayerState *ps = &cgi.client->frame.ps;
   const float altitude = cgi.client->predictedState.view.origin.z;
 
@@ -576,6 +577,11 @@ void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Vec3 forw
     module.coughs = 0;
     module.cough = 0;
     return;
+  }
+
+  // the engine turns over for as long as the try lasts, and falls quiet as it ends, or catches
+  if (module.coughs) {
+    Cg_EngineFailedStartSound(ent, index, engine, ps->stats[STAT_ENGINE_RPM]);
   }
 
   const uint32_t now = cgi.client->unclampedTime;
@@ -599,6 +605,8 @@ void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Vec3 forw
   module.coughs++;
   module.cough = now + CG_ENGINE_COUGH_INTERVAL;
 
+  Cg_EngineSputterSound(ent, index, engine);
+
   for (int32_t i = 0; i < 3; i++) {
     Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);
   }
@@ -607,8 +615,9 @@ void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Vec3 forw
 /**
  * @see cg_aces.h
  */
-void Cg_EngineKnock(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance) {
+void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float distance) {
 
+  const PMoveAircraft *a = Pm_Aircraft(index);
   const PlayerState *ps = &cgi.client->frame.ps;
   const float altitude = cgi.client->predictedState.view.origin.z;
 
@@ -630,6 +639,8 @@ void Cg_EngineKnock(const PMoveAircraft *a, const Vec3 engine, const Vec3 forwar
   }
 
   module.knock = now + (uint32_t) (CG_ENGINE_KNOCK_INTERVAL * (1.f - .6f * detonation));
+
+  Cg_EngineKnockSound(ent, index, engine, ps->stats[STAT_ENGINE_RPM], detonation);
 
   for (int32_t i = 0; i < 2; i++) {
     Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);

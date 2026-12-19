@@ -692,8 +692,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     }
 
     if (flying && !sounded) {
-      Cg_EngineSputter(a, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
-      Cg_EngineKnock(a, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
+      Cg_EngineSputter(ent, index, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
+      Cg_EngineKnock(ent, index, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
     }
 
     if (exhaust) {

@@ -424,17 +424,17 @@ bool Cg_OwnIgnition(const PMoveAircraft *a);
  * why. The engine is stopped, its magnetos on and its tanks not dry, and the controls are not
  * where it catches: its throttle closed, or its mixture hopeless. The controls set right while it
  * coughs catch it; if they are not by its last cough, the try is over, and the magnetos go off, so
- * that it does not start of itself as the throttle is opened later: the pilot tries again. No
- * recording of an engine that coughs and fails to catch is among the sounds, so it is silent.
+ * that it does not start of itself as the throttle is opened later: the pilot tries again. The
+ * engine is heard turning over for as long as the try lasts, and each cough.
  */
-void Cg_EngineSputter(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance);
+void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float distance);
 
 /**
- * @brief Puffs a dark smoke from our engine, as it detonates: its altitude throttle is open below
- * the height that asks for it. The pilot is told once, and the engine loses power, which its speed
- * and the climb show. No recording of an engine knocking is among the sounds, so it is silent.
+ * @brief Rattles and puffs a dark smoke from our engine, as it detonates: its altitude throttle is
+ * open below the height that asks for it. The pilot is told once, and the engine loses power, which
+ * its speed and the climb show.
  */
-void Cg_EngineKnock(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float distance);
+void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float distance);
 
 /**
  * @brief Engages or releases the auto-level.
@@ -632,6 +632,24 @@ void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smoke, bool
  * Cg_RotarySound's.
  */
 void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float power, bool firing);
+
+/**
+ * @brief Sounds an engine turned over by hand that does not catch, as long as it is called each
+ * frame, from its start: the compressions of its cylinders, its valves and its propeller, coasting to
+ * a stop within two seconds. An engine that the wind turns over, as it windmills, is not.
+ */
+void Cg_EngineFailedStartSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm);
+
+/**
+ * @brief Sounds one cough of an engine that misfires, each a little apart in pitch.
+ */
+void Cg_EngineSputterSound(const ClientEntity *ent, int32_t index, const Vec3 engine);
+
+/**
+ * @brief Sounds a rattle of detonation, louder as the engine knocks harder, and pitched by its speed
+ * against its rated speed, as the firings it knocks on come faster.
+ */
+void Cg_EngineKnockSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float detonation);
 
 /*
  * Drawing an aircraft and what it carries, cg_aces_entity.c.

@@ -24,8 +24,9 @@
 /**
  * @file
  * @brief An aircraft's engine as it is heard and seen: its sound, at its speed and as loud as the power
- * it makes, a rotary's catching and windmilling among it; and the exhaust, the smoke, the fire and the
- * steam it leaves, and the dust it raises.
+ * it makes, a rotary's catching and windmilling among it, and its faults: a try at starting it that
+ * does not catch, its coughs and its knocking; and the exhaust, the smoke, the fire and the steam it
+ * leaves, and the dust it raises.
  */
 
 /**
@@ -40,12 +41,21 @@ static const PMoveEngineLayer windmill = { "aircraft/rotary/windmill", 605.6f };
 #define CG_ENGINE_START "aircraft/rotary/start"
 
 /**
- * @brief Each aircraft's engine sound, and its loops' samples, as loaded.
+ * @brief Every engine's faults: turned over by hand without catching, a cough as it misfires, and the
+ * rattle of detonation.
+ */
+#define CG_ENGINE_FAILED_START "aircraft/engine/failedstart"
+#define CG_ENGINE_SPUTTER "aircraft/engine/sputter"
+#define CG_ENGINE_KNOCK "aircraft/engine/knock"
+
+/**
+ * @brief Each aircraft's engine sound, and its loops' samples, as loaded, and its faults'.
  */
 static struct {
   const PMoveEngine *sound;
   SoundSample *running, *idle;
   SoundSample *layers[MAX_ENGINE_LAYERS], *windmill, *start;
+  SoundSample *failedStart, *sputter, *knock;
 } engines[MAX_AIRCRAFT];
 
 /**
@@ -77,6 +87,14 @@ static CGameEngineState engineStates[MAX_ENTITIES];
  */
 #define CG_ENGINE_START_RPM .15f
 #define CG_ENGINE_HEARD 500
+
+/**
+ * @brief How far apart, in tones, the pitches of an engine's coughs fall: a semitone and a half either
+ * way. And the share of its rated speed that a knocking engine's rattle is pitched across, either
+ * way: the rattle's own pitch is the engine's at its rated speed.
+ */
+#define CG_ENGINE_SPUTTER_PITCH 6
+#define CG_ENGINE_KNOCK_SPEED .5f
 
 /**
  * @see cg_aces.h
@@ -311,6 +329,54 @@ void Cg_EngineSound(const ClientEntity *ent, int32_t index, const Vec3 engine, f
 /**
  * @see cg_aces.h
  */
+void Cg_EngineFailedStartSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm) {
+
+  // in the air, the wind turns the engine over, and it windmills
+  if (rpm >= CG_ENGINE_START_RPM * Pm_Aircraft(index)->rpm) {
+    return;
+  }
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .sample = engines[index].failedStart,
+    .origin = engine,
+    .entity = ent,
+    .flags = S_PLAY_FRAME,
+  });
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EngineSputterSound(const ClientEntity *ent, int32_t index, const Vec3 engine) {
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .sample = engines[index].sputter,
+    .origin = engine,
+    .entity = ent,
+    .pitch = RandomRangei(-CG_ENGINE_SPUTTER_PITCH, CG_ENGINE_SPUTTER_PITCH + 1),
+    .gain = RandomRangef(.8f, 1.f),
+  });
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EngineKnockSound(const ClientEntity *ent, int32_t index, const Vec3 engine, float rpm, float detonation) {
+
+  const float speed = rpm / Pm_Aircraft(index)->rpm;
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .sample = engines[index].knock,
+    .origin = engine,
+    .entity = ent,
+    .pitch = (int32_t) lroundf(log2f(Clampf(speed, 1.f - CG_ENGINE_KNOCK_SPEED, 1.f + CG_ENGINE_KNOCK_SPEED)) * TONES_PER_OCTAVE),
+    .gain = .5f + .5f * Clampf01(detonation),
+  });
+}
+
+/**
+ * @see cg_aces.h
+ */
 void Cg_ClearEngines(void) {
   memset(engines, 0, sizeof(engines));
 }
@@ -335,4 +401,9 @@ void Cg_LoadEngineSound(int32_t i) {
       engines[i].idle = cgi.LoadSample(powerplant->idle.sample, ASSET_CONTEXT_SOUNDS);
     }
   }
+
+  // every engine's faults sound alike
+  engines[i].failedStart = cgi.LoadSample(CG_ENGINE_FAILED_START, ASSET_CONTEXT_SOUNDS);
+  engines[i].sputter = cgi.LoadSample(CG_ENGINE_SPUTTER, ASSET_CONTEXT_SOUNDS);
+  engines[i].knock = cgi.LoadSample(CG_ENGINE_KNOCK, ASSET_CONTEXT_SOUNDS);
 }
