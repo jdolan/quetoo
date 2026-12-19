@@ -389,57 +389,63 @@ static float Cg_CalibreScale(int32_t calibre) {
 void Cg_ArtilleryFire(const Vec3 muzzle, const Vec3 dir, int32_t calibre) {
 
   const float k = Cg_CalibreScale(calibre);
-  const Vec3 flash = Vec3_Fmaf(muzzle, .8f * k, dir);
+  const Vec3 flash = Vec3_Fmaf(muzzle, 1.2f * k, dir);
 
+  // the flash lights the ground about the piece, which at dusk and at night shows it from kilometres off, as
+  // the flash spotters found the batteries
   Cg_AddLight(&(const CGameLight) {
     .origin = flash,
-    .radius = 30.f * k,
+    .radius = 60.f * k,
     .color = MakeVec3(1.f, .75f, .45f),
-    .intensity = 3.f,
-    .decay = 180,
+    .intensity = 4.f,
+    .decay = 250,
   });
 
-  // the flash, a tongue of flame along the bore
-  for (int32_t i = 0; i < 3; i++) {
+  // the flash, a tongue of flame along the bore some 3 m long for a field gun and 5 m for the 6-inch, which a
+  // pilot sees by day from a kilometre or more
+  for (int32_t i = 0; i < 4; i++) {
     Cg_AddSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.flame,
-      .origin = Vec3_Fmaf(muzzle, (.4f + .7f * i) * k, dir),
-      .velocity = Vec3_Scale(dir, 6.f),
-      .lifetime = 90 + i * 20,
-      .size = (1.8f - .4f * i) * k,
-      .sizeVelocity = 4.f * k,
+      .origin = Vec3_Fmaf(muzzle, (.5f + .9f * i) * k, dir),
+      .velocity = Vec3_Scale(dir, 10.f),
+      .lifetime = 120 + i * 40,
+      .size = (3.f - .5f * i) * k,
+      .sizeVelocity = 10.f * k,
       .rotation = RandomRadian(),
-      .color = MakeVec3(1.f, .8f, .5f),
+      .color = MakeVec3(1.f, .82f, .55f),
     });
   }
 
-  // the smoke of the charge, blown out along the bore, which hangs and drifts with the wind
-  for (int32_t i = 0; i < 8; i++) {
+  // the smoke of the charge, blown out along the bore, a puff some 10 m across that hangs, spreads and
+  // drifts with the wind for ten seconds or so: a pilot who hears a report, or sees a flash, finds the
+  // battery by it
+  for (int32_t i = 0; i < 10; i++) {
     Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.smoke,
-      .origin = Vec3_Add(Vec3_Fmaf(muzzle, RandomRangef(.5f, 3.f) * k, dir), Vec3_RandomRange(-.4f, .4f)),
-      .velocity = Vec3_Add(Vec3_Scale(dir, RandomRangef(2.f, 9.f)), MakeVec3(0.f, 0.f, RandomRangef(.3f, 1.2f))),
-      .size = RandomRangef(1.2f, 2.f) * k,
-      .sizeVelocity = 1.2f * k,
+      .origin = Vec3_Add(Vec3_Fmaf(muzzle, RandomRangef(1.f, 6.f) * k, dir), Vec3_RandomRange(-1.f, 1.f)),
+      .velocity = Vec3_Add(Vec3_Scale(dir, RandomRangef(3.f, 12.f)), MakeVec3(0.f, 0.f, RandomRangef(.4f, 1.4f))),
+      .size = RandomRangef(2.5f, 4.f) * k,
+      .sizeVelocity = 1.4f * k,
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-.3f, .3f),
-      .lifetime = RandomRangef(3000.f, 6000.f),
-      .color = MakeVec3(.62f, .6f, .57f),
+      .lifetime = RandomRangef(8000.f, 14000.f),
+      .color = MakeVec3(.58f, .56f, .53f),
       .lighting = 1.f,
     });
   }
 
-  // and the dust that its blast raises off the ground before it
+  // and the dust that its blast raises off the ground before it, a brown cloud as broad, which settles
+  // sooner
   const Vec3 ground = MakeVec3(flash.x, flash.y, muzzle.z - 1.4f * k);
-  for (int32_t i = 0; i < 5; i++) {
+  for (int32_t i = 0; i < 6; i++) {
     Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.smoke,
-      .origin = Vec3_Add(ground, MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), 0.f)),
-      .velocity = MakeVec3(RandomRangef(-2.f, 2.f) + 3.f * dir.x, RandomRangef(-2.f, 2.f) + 3.f * dir.y, RandomRangef(.5f, 1.5f)),
-      .size = RandomRangef(1.f, 1.8f) * k,
-      .sizeVelocity = 1.f,
+      .origin = Vec3_Add(ground, MakeVec3(RandomRangef(-3.f, 3.f) * k, RandomRangef(-3.f, 3.f) * k, 0.f)),
+      .velocity = MakeVec3(RandomRangef(-2.f, 2.f) + 4.f * dir.x, RandomRangef(-2.f, 2.f) + 4.f * dir.y, RandomRangef(.5f, 1.5f)),
+      .size = RandomRangef(2.f, 3.5f) * k,
+      .sizeVelocity = 1.2f * k,
       .rotation = RandomRadian(),
-      .lifetime = RandomRangef(2000.f, 3500.f),
+      .lifetime = RandomRangef(4000.f, 7000.f),
       .color = MakeVec3(.48f, .42f, .33f),
       .lighting = 1.f,
     });
