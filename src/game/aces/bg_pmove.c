@@ -548,6 +548,31 @@ static bool rolledOn;
 #define PM_GROUND_START 8.f
 
 /**
+ * @brief The bumps in the turf, which the world's ground is too coarse to hold, and which jolt an
+ * aircraft that rolls over it: the height, in metres, from the deepest of the swells to the highest,
+ * about the ground, where the field is roughest; the sizes, in metres, of the lattices of the swells,
+ * across a few metres, and of the tussocks upon them, across a metre or two, and the tussocks' height
+ * as a share of the swells'; and the size, in metres, of the patches over which a field is rougher
+ * or smoother, and the share of its bumps that the smoothest keeps. The turf lies within 9 cm of the
+ * ground at the most, and mostly within 2 cm of it. Raise PM_TURF_HEIGHT for a rougher field, and
+ * lower it for a smoother one: the jolts grow and shrink with it.
+ */
+#define PM_TURF_HEIGHT .1f
+#define PM_TURF_SWELL 4.f
+#define PM_TURF_TUSSOCK 1.5f
+#define PM_TURF_TUSSOCKS .75f
+#define PM_TURF_PATCH 25.f
+#define PM_TURF_SMOOTH .4f
+
+/**
+ * @brief The ground speed, in metres per second, at which an aircraft's wheels feel the whole of the
+ * turf's bumps: at a walk its tyres and its gear's bungee soak them up, and through a fast taxi and
+ * into its take-off roll they jolt it more and more. The air over its wing, as it nears its stalling
+ * speed, takes them away again, as it takes the weight off its wheels.
+ */
+#define PM_TURF_SPEED 15.f
+
+/**
  * @return The statistic, in thousandths, as a fraction, or `fallback` if the move has none.
  */
 static float Pm_Stat(int32_t stat, float fallback) {
@@ -1053,6 +1078,134 @@ static bool Pm_StepGear(float time) {
 
   pm->s.origin = land.end;
   return true;
+}
+
+/**
+ * @return The value, from 0 to 1, of a corner of a lattice of the turf, hashed from the corner and
+ * the lattice's seed in integers alone, so that the server and every client find the same.
+ */
+static float Pm_TurfCorner(int32_t x, int32_t y, uint32_t seed) {
+
+  uint32_t hash = ((uint32_t) x * 0x8da6b343u) ^ ((uint32_t) y * 0xd8163841u) ^ (seed * 0xcb1ab31fu);
+  hash ^= hash >> 13;
+  hash *= 0x5bd1e995u;
+  hash ^= hash >> 15;
+
+  return (hash & 0xffffu) / 65535.f;
+}
+
+/**
+ * @return The turf's noise, from 0 to 1, at the point: the values of the corners of the lattice of
+ * the size, in metres, about it, blended smoothly between them.
+ */
+static float Pm_TurfNoise(float x, float y, float size, uint32_t seed) {
+
+  const float u = x / size, v = y / size;
+  const float floorU = floorf(u), floorV = floorf(v);
+  const int32_t i = (int32_t) floorU, j = (int32_t) floorV;
+
+  const float s = Pm_Smoothstep(u - floorU), t = Pm_Smoothstep(v - floorV);
+
+  return Mixf(Mixf(Pm_TurfCorner(i, j, seed), Pm_TurfCorner(i + 1, j, seed), s),
+              Mixf(Pm_TurfCorner(i, j + 1, seed), Pm_TurfCorner(i + 1, j + 1, seed), s), t);
+}
+
+/**
+ * @return The height of the turf's bumps at the point, in metres above the ground or below it: swells
+ * across a few metres, and tussocks across a metre or two upon them, in patches that are rougher
+ * and smoother. Their lattices are turned from the world's axes, and from each other, so that a
+ * run along an axis does not meet their corners in step. They are noise, without a rhythm, so that
+ * the turf reads as grass and not as a washboard.
+ */
+static float Pm_TurfHeight(float x, float y) {
+
+  const float swell = Pm_TurfNoise((12.f * x - 5.f * y) / 13.f, (5.f * x + 12.f * y) / 13.f, PM_TURF_SWELL, 1) - .5f;
+  const float tussock = Pm_TurfNoise(.8f * x + .6f * y, .8f * y - .6f * x, PM_TURF_TUSSOCK, 2) - .5f;
+  const float patch = Mixf(PM_TURF_SMOOTH, 1.f, Pm_TurfNoise(x, y, PM_TURF_PATCH, 3));
+
+  return PM_TURF_HEIGHT * patch * (swell + PM_TURF_TUSSOCKS * tussock);
+}
+
+/**
+ * @return The share of the turf's bumps that jolt an aircraft rolling as the state has it: none at
+ * rest, and more as it rolls faster, to the whole at PM_TURF_SPEED; and less as its wing takes its
+ * weight off its wheels, which skim the turf as the air over the wing nears its stalling speed. It
+ * is reckoned by the aircraft's velocity and the level's mean wind, which the bumps that it is
+ * jolted by do not change, so that the bumps that a move adds are the bumps that the next takes off.
+ */
+static float Pm_TurfShare(const PMoveAircraft *a, const PMoveState *s) {
+
+  const Vec2 ground = MakeVec2(s->velocity.x, s->velocity.y);
+
+  const PMoveWind *wind = Pm_GetWind();
+  Vec2 air = ground;
+  if (wind->speed > 0.f) {
+    float sy, cy;
+    SinCosf(Radians(wind->angle), &sy, &cy);
+
+    const float mean = wind->speed * Pm_WindProfile(-a->wheels.z);
+    air = MakeVec2(ground.x - mean * cy, ground.y - mean * sy);
+  }
+
+  const float rolling = Pm_Smoothstep(Vec2_Length(ground) / PM_TURF_SPEED);
+  const float lift = Clampf01(Vec2_LengthSquared(air) / (a->stallSpeed * a->stallSpeed));
+
+  return rolling * (1.f - lift * lift);
+}
+
+/**
+ * @see bg_flight.h
+ * @details The turf beneath each main wheel and the tail skid is sought at its place along the
+ * aircraft's heading, which its bumps do not turn, and its bumps lift each of the three: the wheels'
+ * difference rolls the aircraft, their mean's from the skid's pitches it, and its middle rises as
+ * far as the plane through the three lies above it there.
+ */
+PMoveBumps Pm_Bumps(const PMoveAircraft *a, const PMoveState *s) {
+
+  if (!(s->flags & PMF_ON_GROUND) || (s->flags & PMF_CRASHED)) {
+    return (PMoveBumps) { 0 };
+  }
+
+  const float share = Pm_TurfShare(a, s);
+  if (share <= 0.f) {
+    return (PMoveBumps) { 0 };
+  }
+
+  float sy, cy;
+  SinCosf(Radians(s->viewAngles.y), &sy, &cy);
+
+  const Vec3 o = s->origin;
+  const float half = .5f * a->track;
+
+  const float left = share * Pm_TurfHeight(o.x + cy * a->wheels.x - sy * half, o.y + sy * a->wheels.x + cy * half);
+  const float right = share * Pm_TurfHeight(o.x + cy * a->wheels.x + sy * half, o.y + sy * a->wheels.x - cy * half);
+  const float skid = share * Pm_TurfHeight(o.x + cy * a->skid.x, o.y + sy * a->skid.x);
+
+  const float wheels = .5f * (left + right);
+  const float base = Maxf(a->wheels.x - a->skid.x, 1.f);
+
+  return (PMoveBumps) {
+    .height = wheels + (skid - wheels) * a->wheels.x / base,
+    .pitch = -Degrees(atan2f(wheels - skid, base)),
+    .roll = Degrees(atan2f(left - right, a->track)),
+  };
+}
+
+/**
+ * @brief Adds the turf's bumps to the move's state, or takes them off it. A move leaves an aircraft
+ * on the ground standing where the bumps jolt it to, where it is drawn and seen, and the next takes
+ * them off, and moves it from where it rolls beneath them, on the ground that the move meets the
+ * world by: they jolt how it is seen, and not how it rolls. They are reckoned from the parts of the
+ * state that they do not change, its place across the ground, its heading and its velocity, so that
+ * what one move adds the next takes off, on the server and its client alike.
+ */
+static void Pm_Bump(const PMoveAircraft *a, float sign) {
+
+  const PMoveBumps bumps = Pm_Bumps(a, &pm->s);
+
+  pm->s.origin.z += sign * bumps.height;
+  pm->s.viewAngles.x += sign * bumps.pitch;
+  pm->s.viewAngles.z += sign * bumps.roll;
 }
 
 /**
@@ -1949,6 +2102,13 @@ void Pm_Move(PMove *move) {
   flownControls = (PMoveControls) { 0 };
   rolledOn = pm->s.flags & PMF_ON_GROUND;
 
+  // an aircraft that the last move left on the ground moves from where it rolls, beneath the bumps
+  // that it was left standing on
+  const PMoveAircraft *a = Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
+  if (Pm_IsFlight()) {
+    Pm_Bump(a, -1.f);
+  }
+
   Pm_Init();
 
   if (pm->s.type == PM_FREEZE) { // no movement
@@ -1957,6 +2117,9 @@ void Pm_Move(PMove *move) {
 
   if (Pm_IsFlight()) {
     Pm_FlightMove();
+
+    Pm_Bump(a, 1.f);
+    pm->angles = pm->s.viewAngles;
   } else {
     Pm_FlyMove();
   }

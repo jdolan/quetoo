@@ -94,6 +94,10 @@ head on or across its path. `sv_minClients` fills a match with them.
   among the Central Powers' inlines: its lever is its altitude throttle, the Höhengas. Take off with
   it closed (lever full), and open it a quarter of its travel in each 500 m you climb, fully open
   by about 2,100 m. Opened early, the engine knocks, loses power and wears out.
+- **Rough fields.** The turf is bumpy: an aircraft that rolls over it rocks and bounces on its wheels,
+  by a centimetre or two and up to a degree or two, hardly at a walk, more in a fast taxi, and most
+  through the middle of its take-off roll, until its wing takes its weight. Every player sees the same
+  bumps, in the cockpit and watching another aircraft taxi.
 - **Damage.** Bullets break airframes. Engines wear, steam and catch fire, and trail smoke and flame
   as they fail; a burning engine hurts its pilot.
 - **Collisions.** Aircraft that meet in the air break up by what met: a wing or the tail that is
