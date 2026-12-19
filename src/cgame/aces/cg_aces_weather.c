@@ -93,9 +93,98 @@ static const Vec3 cloudSkyLight = { { .6f, .63f, .7f } };
 #define CG_CLOUD_REACH 1.6f
 
 /**
+ * @brief The texels on a side of the map of the clouds' shadows: some 17 m each over a level 16 km
+ * across, as cappy is, and the reach of its clouds beyond it.
+ */
+#define CG_CLOUD_SHADOW_SIZE 1024
+
+/**
+ * @brief How far, in metres, the clouds' shadows may slip before their map is drawn anew: as the
+ * clouds drift, with which the renderer carries the map, but for those that fade and wrap about the
+ * field's edges, or as the light turns, which casts them along another line.
+ */
+#define CG_CLOUD_SHADOW_SLIP 50.f
+
+/**
+ * @brief How far, in metres, the clouds' shadows may slip before none are cast until their map is
+ * drawn anew: as where the level's time jumps, or the time of day, and clouds that the field has
+ * wrapped about since might be seen in the map where they were.
+ */
+#define CG_CLOUD_SHADOW_SLIP_MAX 200.f
+
+/**
+ * @brief The elevations, in degrees, of the light between which the clouds' shadows come in: below
+ * the lower, the shadows of clouds a kilometre and more aloft fall leagues off, beyond the world, and
+ * a map that held them would be long to draw.
+ */
+#define CG_CLOUD_SHADOW_ELEVATION_MIN 2.f
+#define CG_CLOUD_SHADOW_ELEVATION_MAX 4.f
+
+/**
  * @brief The clouds' field, which `CS_CLOUDS` builds over the world, the same as the game's.
  */
 static WeatherCloudField cloudField;
+
+/**
+ * @brief The work of drawing the clouds' shadows: idle, drawing, or drawn, and not yet taken.
+ */
+typedef enum {
+  CG_CLOUD_SHADOWS_IDLE,
+  CG_CLOUD_SHADOWS_DRAWING,
+  CG_CLOUD_SHADOWS_DRAWN,
+} CGameCloudShadowsState;
+
+/**
+ * @brief A map of the clouds' shadows, and what it was drawn of: the clouds' drift then, the
+ * direction toward the light, the map's bounds, the heights of the clouds' bases and tops, the
+ * generation of the clouds, and which of the texels hold it.
+ */
+typedef struct {
+  Vec3d drift;
+  Vec3 dir;
+  Box3 bounds;
+  float base, top;
+  uint32_t generation;
+  int32_t texels;
+} CGameCloudShadowMap;
+
+/**
+ * @brief The clouds' shadows, which a worker draws from a copy of the field, as the wind had carried
+ * it, along the light; and which the view is given, carried on with the clouds since, until the
+ * worker has drawn them anew.
+ */
+static struct {
+  /**
+   * @brief The work's state, which the worker sets once it has drawn, and the client game otherwise.
+   */
+  SDL_AtomicInt state;
+
+  /**
+   * @brief The generation of the clouds, which changes when they are other clouds, whose shadows the
+   * last map is not; and whether it is stale, as when the wind changes, which carries the clouds on
+   * from where they are, but may fade others at the field's edges.
+   */
+  uint32_t generation;
+  bool stale;
+
+  /**
+   * @brief The field that the worker draws, and the map that it draws, and the map that the view is
+   * given, and its revision, which changes as it does.
+   */
+  WeatherCloudField field;
+  CGameCloudShadowMap drawing;
+  CGameCloudShadowMap drawn;
+  uint32_t revision;
+
+  /**
+   * @brief The depth of the clouds, through which the worker draws, and the two maps' texels: the
+   * one that the view is given, and the one that the worker draws.
+   */
+  float depth[CG_CLOUD_SHADOW_SIZE * CG_CLOUD_SHADOW_SIZE];
+  uint8_t texels[2][CG_CLOUD_SHADOW_SIZE * CG_CLOUD_SHADOW_SIZE];
+} cloudShadows = {
+  .drawn = { .texels = -1 },
+};
 
 static struct {
   /**
@@ -115,9 +204,11 @@ static struct {
 
   /**
    * @brief The renderer's cvars that thin its fog, or bring it or the horizon nearer or push them
-   * farther, by which it hides the clouds that the view leaves out.
+   * farther, by which it hides the clouds that the view leaves out; and that scales the clouds'
+   * shadows, which are not drawn while it is 0.
    */
   Cvar *fog, *fogNear, *fogFar, *horizonDistance;
+  Cvar *cloudShadows;
 } module;
 
 /**
@@ -138,9 +229,29 @@ const char *Cg_Season(void) {
 }
 
 /**
+ * @brief Marks the clouds' shadows to be drawn anew, the clouds having been parsed anew: with none
+ * cast meanwhile, if they are other clouds; but where only the wind has changed, which carries them
+ * on from where they are, the last map is carried on with them.
+ */
+static void Cg_CloudShadowsChanged(const WeatherClouds *before, const Box3 bounds) {
+
+  const WeatherClouds *after = &cloudField.clouds;
+
+  if (before->cover != after->cover || before->base != after->base || before->top != after->top ||
+      before->seed != after->seed || !Box3_Equal(bounds, cloudField.bounds)) {
+    cloudShadows.generation++;
+  }
+
+  cloudShadows.stale = true;
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_ParseClouds(void) {
+
+  const WeatherClouds before = cloudField.clouds;
+  const Box3 bounds = cloudField.bounds;
 
   module.clouds = Weather_ParseClouds(cgi.ConfigString(CS_CLOUDS));
 
@@ -150,6 +261,8 @@ void Cg_ParseClouds(void) {
   } else {
     cloudField.numClouds = cloudField.numPuffs = 0;
   }
+
+  Cg_CloudShadowsChanged(&before, bounds);
 }
 
 /**
@@ -240,6 +353,7 @@ void Cg_LoadSky(void) {
   module.fogNear = cgi.GetCvar("r_fogNear");
   module.fogFar = cgi.GetCvar("r_fogFar");
   module.horizonDistance = cgi.GetCvar("r_horizonDistance");
+  module.cloudShadows = cgi.GetCvar("r_cloudShadows");
 }
 
 /**
@@ -359,6 +473,163 @@ static void Cg_UpdateCloudFog(void) {
 }
 
 /**
+ * @return How much of their shadows the clouds cast, from 0 to 1, and the direction toward the light
+ * that casts them: the sun's, or the moon's once it has set, as the world is lit by. By night with
+ * no moon, there is none; an overcast hides all but a twentieth of the light, whose shadows fade
+ * out as it closes; and a light so low that the shadows fall beyond the world casts none.
+ */
+static float Cg_CloudShadowLight(Vec3 *dir) {
+
+  if (!cloudField.numClouds || !module.cloudShadows || module.cloudShadows->value <= 0.f) {
+    return 0.f;
+  }
+
+  const CGameSun *sun = Cg_Sun();
+  const CGameMoon *moon = Cg_Moon();
+
+  if (!sun->shines) {
+    return 0.f;
+  }
+
+  float elevation;
+  if (sun->light > 0.f) {
+    *dir = sun->direction;
+    elevation = sun->elevation;
+  } else if (moon->light > .001f) {
+    *dir = moon->direction;
+    elevation = moon->elevation;
+  } else {
+    return 0.f;
+  }
+
+  const float clear = Clampf01((1.f - Cg_Overcast()) * 10.f);
+
+  const float risen = Clampf01((elevation - CG_CLOUD_SHADOW_ELEVATION_MIN) /
+                               (CG_CLOUD_SHADOW_ELEVATION_MAX - CG_CLOUD_SHADOW_ELEVATION_MIN));
+
+  return clear * risen * risen * (3.f - 2.f * risen);
+}
+
+/**
+ * @return How far, in metres, the shadows in the map would slip from the clouds' as they are: as the
+ * clouds have drifted since it was drawn, which the map is carried with, but for their fading and
+ * wrapping about the field's edges; or as the light has turned, which casts their shadows across the
+ * world's floor along another line.
+ */
+static float Cg_CloudShadowSlip(const CGameCloudShadowMap *map, const Vec3d drift, const Vec3 dir) {
+
+  const float drifted = (float) sqrt((drift.x - map->drift.x) * (drift.x - map->drift.x) +
+                                     (drift.y - map->drift.y) * (drift.y - map->drift.y));
+
+  const Vec2 k = MakeVec2(dir.x / dir.z, dir.y / dir.z);
+  const Vec2 k0 = MakeVec2(map->dir.x / map->dir.z, map->dir.y / map->dir.z);
+
+  const float turned = Vec2_Distance(k, k0) * (map->base - cloudField.bounds.mins.z);
+
+  return Maxf(drifted, turned);
+}
+
+/**
+ * @brief `ThreadFunction` for `Cg_DrawCloudShadows`, which draws the map of the clouds' shadows from
+ * the copy of the field, and says that it has.
+ */
+static ident Cg_DrawCloudShadows_work(Thread *thread) {
+
+  const CGameCloudShadowMap *map = &cloudShadows.drawing;
+
+  Weather_CloudShadowMap(&cloudShadows.field, map->dir, map->bounds, CG_CLOUD_SHADOW_SIZE,
+                         cloudShadows.depth, cloudShadows.texels[map->texels]);
+
+  SDL_SetAtomicInt(&cloudShadows.state, CG_CLOUD_SHADOWS_DRAWN);
+
+  return NULL;
+}
+
+/**
+ * @brief Draws the clouds' shadows anew, on a worker, from a copy of the field as the wind has
+ * carried it, into the texels that the view is not given, so that a frame never waits on it.
+ */
+static void Cg_DrawCloudShadows(const Vec3d drift, const Vec3 dir) {
+
+  memcpy(&cloudShadows.field, &cloudField, sizeof(cloudField));
+
+  cloudShadows.drawing = (CGameCloudShadowMap) {
+    .drift = drift,
+    .dir = dir,
+    .bounds = Weather_CloudExtents(&cloudField),
+    .base = cloudField.clouds.base,
+    .top = cloudField.clouds.top,
+    .generation = cloudShadows.generation,
+    .texels = cloudShadows.drawn.texels == 0 ? 1 : 0,
+  };
+
+  cloudShadows.stale = false;
+
+  SDL_SetAtomicInt(&cloudShadows.state, CG_CLOUD_SHADOWS_DRAWING);
+
+  $(cgi.threadPool, detach, Cg_DrawCloudShadows_work, NULL);
+}
+
+/**
+ * @brief Gives the view the clouds' shadows, carried on with the clouds since their map was drawn,
+ * and draws them anew, once they would slip from the clouds', on a worker: the map that it has drawn
+ * is taken in a later frame.
+ */
+static void Cg_UpdateCloudShadows(void) {
+
+  if (SDL_GetAtomicInt(&cloudShadows.state) == CG_CLOUD_SHADOWS_DRAWN) {
+
+    // unless the clouds are others than those it was drawn of
+    if (cloudShadows.drawing.generation == cloudShadows.generation) {
+      cloudShadows.drawn = cloudShadows.drawing;
+      cloudShadows.revision++;
+    }
+
+    SDL_SetAtomicInt(&cloudShadows.state, CG_CLOUD_SHADOWS_IDLE);
+  }
+
+  Vec3 dir;
+  const float strength = Cg_CloudShadowLight(&dir);
+  if (strength <= 0.f) {
+    return;
+  }
+
+  // as far as the wind has carried every cloud, the same as Weather_DriftCloudField carried them
+  const Vec3d drift = Weather_CloudDrift(&cloudField, Pm_GetWind(), cgi.client->time);
+
+  // the map holds the clouds' shadows, unless they are other clouds, carried on with them since
+  const CGameCloudShadowMap *map = &cloudShadows.drawn;
+
+  float slip = FLT_MAX;
+  if (map->texels >= 0 && map->generation == cloudShadows.generation) {
+    slip = Cg_CloudShadowSlip(map, drift, dir);
+  }
+
+  if (SDL_GetAtomicInt(&cloudShadows.state) == CG_CLOUD_SHADOWS_IDLE) {
+    if (cloudShadows.stale || slip > CG_CLOUD_SHADOW_SLIP) {
+      Cg_DrawCloudShadows(drift, dir);
+    }
+  }
+
+  if (slip > CG_CLOUD_SHADOW_SLIP_MAX) {
+    return;
+  }
+
+  cgi.view->cloudShadows = (RenderCloudShadows) {
+    .texels = cloudShadows.texels[map->texels],
+    .size = CG_CLOUD_SHADOW_SIZE,
+    .revision = cloudShadows.revision,
+    .mins = MakeVec2(map->bounds.mins.x, map->bounds.mins.y),
+    .maxs = MakeVec2(map->bounds.maxs.x, map->bounds.maxs.y),
+    .base = map->base,
+    .top = map->top,
+    .direction = map->dir,
+    .offset = MakeVec2((float) (drift.x - map->drift.x), (float) (drift.y - map->drift.y)),
+    .strength = strength,
+  };
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_UpdateSky(void) {
@@ -367,6 +638,8 @@ void Cg_UpdateSky(void) {
   Weather_DriftCloudField(&cloudField, Pm_GetWind(), cgi.client->time);
 
   Cg_UpdateCloudFog();
+
+  Cg_UpdateCloudShadows();
 }
 
 /**
@@ -389,7 +662,7 @@ static float Cg_SunVisibility(void) {
 
   // the clouds dim it, as far as their vapor is thick between, to a twentieth where it hides the land
   const float depth = Weather_CloudDepth(&cloudField, eye, Vec3_Fmaf(eye, 16000.f, sun->direction));
-  visibility *= expf(-3.f * depth / WEATHER_CLOUD_OPAQUE);
+  visibility *= Weather_CloudTransmission(depth);
   if (visibility <= .001f) {
     return 0.f;
   }
