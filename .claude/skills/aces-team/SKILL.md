@@ -74,8 +74,10 @@ them breaks them.
   - Before its debut, the closest aircraft aces has stands in, and the scenario says so.
   - `check_g_aces`'s `.kept` table and the README's roster rows follow every change.
 - **Python.** Run it with `-I`.
-- **Decisions.** Ask Jay a short question at a real decision point rather than guessing. When he
-  isn't talking with you, put the question in your hand-back.
+- **Decisions.** Ask Jay a short question at a real decision point rather than guessing.
+  - Your hand-back reaches only the coordinating session, never Jay's view of you. So write every
+    report and question as plain text in your own final message too, where Jay reads it, before
+    handing back.
 
 **Hand-back** (an agent's final message), kept short:
 - what's built and how it was verified, with screenshot paths for anything visual;
