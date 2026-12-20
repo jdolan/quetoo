@@ -3251,6 +3251,19 @@ void G_Ai_ProfilePasses(void) {
   }
   time = gameLevel.time;
 
+  // a client that has gone leaves no position behind to be compared with when its slot is taken again, and
+  // no pass that it began: its aircraft is not there to report one
+  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
+    if (!ge.clients[i]->inUse) {
+      had[i] = false;
+      for (int32_t k = numPasses - 1; k >= 0; k--) {
+        if (passes[k].a == i) {
+          passes[k] = passes[--numPasses];
+        }
+      }
+    }
+  }
+
   for (int32_t i = 0; i < sv_maxClients->integer; i++) {
     const GameClient *a = ge.clients[i];
     if (!a->inUse) {
