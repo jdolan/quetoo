@@ -101,7 +101,7 @@ static int32_t nextFire;
  */
 #define CG_CRASH_SPEED 42.f
 #define CG_CRASH_SCALE_MIN .25f
-#define CG_CRASH_SCALE_MAX 1.6f
+#define CG_CRASH_SCALE_MAX 1.f
 
 /**
  * @brief How far, in metres, below where an aircraft struck the ground is sought, under its fire; and
