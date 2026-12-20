@@ -55,6 +55,14 @@ cguicontrols_DATA = \
 	ui/controls/FlightTab.json \
 	ui/controls/ViewTab.json
 
+cguiplaydir = \
+	@PKGLIBDIR@/aces/ui/play
+
+cguiplay_DATA = \
+	ui/play/CreateServer.css \
+	ui/play/TimeSettings.json \
+	ui/play/WeatherSettings.json
+
 cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn
 

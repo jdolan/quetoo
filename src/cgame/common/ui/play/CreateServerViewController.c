@@ -159,6 +159,8 @@ static void createServer(Button *button) {
           $(string, appendFormat, "\tai \"%s\"\n", ai->chars);
         }
 
+        Cg_CreateServerWillWriteMapListEntry(this, string);
+
         $(string, appendCharacters, "}\n");
       }
 
@@ -262,6 +264,8 @@ static void loadView(ViewController *self) {
 
   this->create->delegate.didClick = createServer;
   this->create->delegate.self = this;
+
+  Cg_CreateServerDidLoad(this);
 }
 
 #pragma mark - Class lifecycle

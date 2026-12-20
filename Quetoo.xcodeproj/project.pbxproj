@@ -618,6 +618,9 @@
 		ACE5E0000000000000000075 /* chart.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000074 /* chart.css */; };
 		ACE5E0000000000000000081 /* AircraftSettings.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000080 /* AircraftSettings.json */; };
 		ACE7E5F00000000000003001 /* VegetationSettings.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE7E5F00000000000002001 /* VegetationSettings.json */; };
+		ACE7C5E00000000000003001 /* CreateServer.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE7C5E00000000000002001 /* CreateServer.css */; };
+		ACE7C5E00000000000003002 /* TimeSettings.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE7C5E00000000000002002 /* TimeSettings.json */; };
+		ACE7C5E00000000000003003 /* WeatherSettings.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE7C5E00000000000002003 /* WeatherSettings.json */; };
 		ACE5F0000000000000000003 /* cl_headtrack.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F0000000000000000001 /* cl_headtrack.c */; };
 		ACE5F0000000000000000004 /* cl_headtrack.h in Headers */ = {isa = PBXBuildFile; fileRef = ACE5F0000000000000000002 /* cl_headtrack.h */; };
 		ACE5F1000000000000000002 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
@@ -2920,6 +2923,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ACE7C5E00000000000001002 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/play;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE7C5E00000000000003001 /* CreateServer.css in CopyFiles */,
+				ACE7C5E00000000000003002 /* TimeSettings.json in CopyFiles */,
+				ACE7C5E00000000000003003 /* WeatherSettings.json in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C9077C04022B772095186ABC /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -3503,6 +3518,9 @@
 		ACE5E0000000000000000074 /* chart.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = chart.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000080 /* AircraftSettings.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AircraftSettings.json; sourceTree = "<group>"; };
 		ACE7E5F00000000000002001 /* VegetationSettings.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = VegetationSettings.json; sourceTree = "<group>"; };
+		ACE7C5E00000000000002001 /* CreateServer.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = CreateServer.css; sourceTree = "<group>"; };
+		ACE7C5E00000000000002002 /* TimeSettings.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = TimeSettings.json; sourceTree = "<group>"; };
+		ACE7C5E00000000000002003 /* WeatherSettings.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = WeatherSettings.json; sourceTree = "<group>"; };
 		ACE5F0000000000000000001 /* cl_headtrack.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_headtrack.c; sourceTree = "<group>"; };
 		ACE5F0000000000000000002 /* cl_headtrack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_headtrack.h; sourceTree = "<group>"; };
 		ACE5F1000000000000000001 /* bg_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_weather.c; sourceTree = "<group>"; };
@@ -5381,6 +5399,7 @@
 			children = (
 				ACE5E0000000000000000060 /* controls */,
 				ACE5E0000000000000000009 /* hud */,
+				ACE7C5E00000000000001001 /* play */,
 				ACE5E0000000000000000017 /* respawn */,
 				ACE5E0000000000000000082 /* settings */,
 			);
@@ -5394,6 +5413,16 @@
 				ACE7E5F00000000000002001 /* VegetationSettings.json */,
 			);
 			path = settings;
+			sourceTree = "<group>";
+		};
+		ACE7C5E00000000000001001 /* play */ = {
+			isa = PBXGroup;
+			children = (
+				ACE7C5E00000000000002001 /* CreateServer.css */,
+				ACE7C5E00000000000002002 /* TimeSettings.json */,
+				ACE7C5E00000000000002003 /* WeatherSettings.json */,
+			);
+			path = play;
 			sourceTree = "<group>";
 		};
 		ACE5E0000000000000000017 /* respawn */ = {
@@ -7682,6 +7711,7 @@
 				ACE5E0000000000000000018 /* CopyFiles */,
 				ACE5E0000000000000000061 /* CopyFiles */,
 				ACE5E0000000000000000083 /* CopyFiles */,
+				ACE7C5E00000000000001002 /* CopyFiles */,
 				ACE500000000000000000068 /* Sources */,
 				ACE5000000000000000000E2 /* Frameworks */,
 				ACE5000000000000000000EA /* Headers */,

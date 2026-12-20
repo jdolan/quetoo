@@ -16,6 +16,7 @@
           "subviews": [
             {
               "class": "StackView",
+              "identifier": "settingsColumn",
               "classNames": [
                 "column",
                 "container"
@@ -226,6 +227,7 @@
             },
             {
               "class": "StackView",
+              "identifier": "listsColumn",
               "classNames": [
                 "column-2",
                 "container"

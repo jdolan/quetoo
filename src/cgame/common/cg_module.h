@@ -421,6 +421,29 @@ typedef void (*CGameSettingsDidLoadHook)(SettingsViewController *settings);
 
 extern CGameSettingsDidLoadHook Cg_SettingsDidLoad;
 
+typedef struct CreateServerViewController CreateServerViewController;
+
+/**
+ * @brief The Create Server menu loaded its boxes. A feature adds settings of its own to it here: a
+ * Box in one of its columns, `settingsColumn`, beneath the server's and the game's, or
+ * `listsColumn`, beneath the bots and the map list, which the menu styles as its own.
+ * @details Notification; the tail does nothing. Tail in cg_ui.c.
+ */
+typedef void (*CGameCreateServerDidLoadHook)(CreateServerViewController *createServer);
+
+extern CGameCreateServerDidLoadHook Cg_CreateServerDidLoad;
+
+/**
+ * @brief The Create Server menu is writing the map list entry of a map or a scenario that it was
+ * given to play. A feature that added settings in `Cg_CreateServerDidLoad` writes them into it here,
+ * as keys of the entry, a `\t<key> <value>\n` line each, appended to `entry`. The level reads a map
+ * list entry's keys before its worldspawn, and so before its scenario's.
+ * @details Notification; the tail writes nothing. Tail in cg_ui.c.
+ */
+typedef void (*CGameCreateServerWillWriteMapListEntryHook)(CreateServerViewController *createServer, String *entry);
+
+extern CGameCreateServerWillWriteMapListEntryHook Cg_CreateServerWillWriteMapListEntry;
+
 /**
  * @brief The class of the view controller the main menu's Controls button opens. A module whose
  * controls differ from the common ones, whose walking, weapons and crosshair a flight sim has no

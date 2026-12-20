@@ -144,6 +144,23 @@ static void Cg_SettingsDidLoad_Common(SettingsViewController *settings) {
 CGameSettingsDidLoadHook Cg_SettingsDidLoad = Cg_SettingsDidLoad_Common;
 
 /**
+ * @brief The tail of the `Cg_CreateServerDidLoad` chain: a notification, so it does nothing.
+ */
+static void Cg_CreateServerDidLoad_Common(CreateServerViewController *createServer) {
+}
+
+CGameCreateServerDidLoadHook Cg_CreateServerDidLoad = Cg_CreateServerDidLoad_Common;
+
+/**
+ * @brief The tail of the `Cg_CreateServerWillWriteMapListEntry` chain: a notification, so it
+ * writes nothing.
+ */
+static void Cg_CreateServerWillWriteMapListEntry_Common(CreateServerViewController *createServer, String *entry) {
+}
+
+CGameCreateServerWillWriteMapListEntryHook Cg_CreateServerWillWriteMapListEntry = Cg_CreateServerWillWriteMapListEntry_Common;
+
+/**
  * @brief The default of `Cg_ControlsViewController`: the common controls.
  */
 static Class *Cg_ControlsViewController_Common(void) {

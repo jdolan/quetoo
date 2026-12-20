@@ -585,6 +585,11 @@ shows each scenario as a tile of its own, after its map, and a Practice ladder's
 `scenario`, as an entry does. A scenario's tile or vote shows the mapshots named for it, as
 `mapshots/<map>/<scenario>*.jpg`, where there are any, else the map's.
 
+Create Server sets the time, the season and the weather too, in its Time, Wind and Sky boxes, and
+writes each that is changed into the entry of every map and scenario it starts, where it outranks the
+scenario's. Each starts at Scenario, which writes nothing, so that the scenario's own holds. A cloud
+height sets the bases and the tops together, and a precipitation the rain, the snow and the ash.
+
 The server announces the scenario to its clients in `CS_SCENARIO`, and each overlays the same file on
 the map as it loads it, downloading it from the server if it has none, so that the game, the client
 game and the renderer all read the same entities: the aerodromes, the balloons and the landmarks, and

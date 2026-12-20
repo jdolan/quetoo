@@ -1,0 +1,147 @@
+{
+  "identifier": "weatherSettings",
+  "class": "StackView",
+  "classNames": [
+    "columns"
+  ],
+  "subviews": [
+    {
+      "class": "StackView",
+      "classNames": [
+        "column"
+      ],
+      "subviews": [
+        {
+          "identifier": "windSettings",
+          "class": "Box",
+          "label": {
+            "text": {
+              "text": "Wind"
+            }
+          },
+          "contentView": {
+            "subviews": [
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Speed"
+                  }
+                },
+                "control": {
+                  "class": "Select",
+                  "identifier": "windSpeed"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "From"
+                  }
+                },
+                "control": {
+                  "class": "Select",
+                  "identifier": "windFrom"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Gusts"
+                  }
+                },
+                "control": {
+                  "class": "Select",
+                  "identifier": "windGust"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Turbulence"
+                  }
+                },
+                "control": {
+                  "class": "Select",
+                  "identifier": "windTurbulence"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "class": "StackView",
+      "classNames": [
+        "column"
+      ],
+      "subviews": [
+        {
+          "identifier": "skySettings",
+          "class": "Box",
+          "label": {
+            "text": {
+              "text": "Sky"
+            }
+          },
+          "contentView": {
+            "subviews": [
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Clouds"
+                  }
+                },
+                "control": {
+                  "class": "Select",
+                  "identifier": "clouds"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Cloud height"
+                  }
+                },
+                "control": {
+                  "class": "Select",
+                  "identifier": "cloudHeight"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Overcast"
+                  }
+                },
+                "control": {
+                  "class": "Select",
+                  "identifier": "overcast"
+                }
+              },
+              {
+                "class": "Input",
+                "label": {
+                  "text": {
+                    "text": "Precipitation"
+                  }
+                },
+                "control": {
+                  "class": "Select",
+                  "identifier": "precipitation"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
