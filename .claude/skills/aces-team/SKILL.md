@@ -93,6 +93,13 @@ them breaks them.
     other agents are touching, so it stays out of their files.
   - Name it after its bucket in the description ("Scenarios"), so Jay can find it.
   - One agent per bucket at a time, unless the work splits cleanly (two aircraft, two agents).
+- **Teammates.** With agent teams on (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, in this machine's
+  `.claude/settings.local.json`), spawn each bucket as a named teammate: **Aircraft**, **Maps**,
+  **Scenarios**, using its `aces-*` agent type.
+- **Handoff notes.** Each bucket keeps a handoff note at `~/Coding/aces-sources/plans/agents/<bucket>.md`
+  (`aircraft`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
+  what's built and tested, what's half-done, the next steps and the open questions. An agent
+  updates its note before a session ends, and a new agent for the bucket starts by reading it.
 - **Merging.** Review an agent's branches, then merge them onto `aces` (quetoo) and `main`
   (aces-data).
   - Keep its worktrees until Jay has tried the work. Removing one makes the agent unresumable.
