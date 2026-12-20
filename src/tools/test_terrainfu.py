@@ -554,13 +554,16 @@ class WaterTest(unittest.TestCase):
 
   def test_too_many_brushes_are_refused(self):
     prism = terrain_brushes(build_terrain(lambda fx, fy: fx, (200, 100), 100, (0, 100)), TEXTURE, 0.5)[0].lines
-    # each prism is five faces and three bevels, so as many as fit is the limit of both
-    self.assertEqual(MAX_BSP_BRUSHES * 8, MAX_BSP_BRUSH_SIDES)
+    # each prism is five faces and three bevels, eight sides, so the sides hold a full set of brushes: the brush
+    # limit is the one reached first
+    self.assertGreaterEqual(MAX_BSP_BRUSH_SIDES, MAX_BSP_BRUSHES * 8)
     brush_budget([prism] * MAX_BSP_BRUSHES)
     with self.assertRaises(TerrainError):
       brush_budget([prism] * (MAX_BSP_BRUSHES + 1))
+    # within the brush limit, but over the sides: about eighteen sides a brush, more than the limit holds
+    tripled = prism * 3
     with self.assertRaises(TerrainError):
-      brush_budget([prism] * (MAX_BSP_BRUSHES - 1) + [prism + [prism[0]]])
+      brush_budget([tripled] * (MAX_BSP_BRUSHES - 1) + [prism])
 
   def test_rejects_bad_water(self):
     for kwargs in ({"river_depth": 0}, {"pond_depth": -1}, {"freeboard": 0}, {"threshold": 1}):
@@ -836,6 +839,12 @@ class TerrainMapTest(unittest.TestCase):
     px, py = round((2000 + 4000) / 8000 * 255), round((4000 - 2500) / 8000 * 255)
     self.assertGreater(self.rgb[py, px, 1], 0.5)
     self.assertEqual(len(self.woods), self.preset["woods"] + 1)
+
+  def test_open_country_has_no_random_woods(self):
+    # --woods 0 scatters none, so that a map with few trees, such as Ypres, has only the woods it is given
+    open_preset = dict(self.preset, woods=0)
+    _, _, woods = terrainmap.overlay(valley(), (8000, 8000), (0, 200), 256, open_preset, 7, [(2000, 2500, 300)])
+    self.assertEqual(woods, [(2000, 2500, 300)])
 
   def test_roads_join_the_villages(self):
     self.assertGreaterEqual(len(self.villages), 2)

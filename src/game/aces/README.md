@@ -800,6 +800,11 @@ environment. In the order the Makefile runs them:
 6. `grassfu` makes the grass models from a pack of grass cards.
 7. `quemap` compiles the `.map` into a BSP.
 
+Every aces map sets `voxels 0` in its worldspawn. quemap's light voxels are a dense grid of 32 unit cells over
+the map's visible bounds, capped at `MAX_BSP_VOXELS` (256 cubed). Ypres's bounds, at 16 km with its sky box,
+outgrew the cap, and lighting failed; the voxels serve Quetoo's static lights, and an aces map has few or none,
+so `voxels 0` skips them and lighting runs without the grid.
+
 The entities map holds the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the Entente and
 `func_aerodrome_team2` for the Central Powers), each a trigger brush with a unique `name`, a
 `targetname`, and optionally the `aircraft` it keeps, by name; one whose brush bounds nothing solid is

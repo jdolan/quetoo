@@ -36,6 +36,32 @@ PRESETS = {
     "shoulder_depth": 0.2,
     "shoulder_width": 0.15,
   },
+  # the Meuse heights of Verdun: firm ridges and a wide river valley that winds through the town
+  "meuse": {
+    "seed": 1916,
+    "land": (9000, 4500, 2250, 1100, 550, 275),
+    "persistence": 0.55,
+    "valleys": ((12000, 7000), (6000, 3500)),
+    "warp": 3500,
+    "reach": 1200,
+    "valley_depth": 0.45,
+    "valley_width": 0.06,
+    "shoulder_depth": 0.3,
+    "shoulder_width": 0.12,
+  },
+  # the Alps of the Isonzo and the Trentino: rough, steep ground with deep valleys between high ridges
+  "alps": {
+    "seed": 1917,
+    "land": (9000, 4500, 2250, 1100, 550, 275, 140),
+    "persistence": 0.62,
+    "valleys": ((9000, 5000), (4000, 2000), (3000, 1500)),
+    "warp": 2500,
+    "reach": 900,
+    "valley_depth": 0.55,
+    "valley_width": 0.07,
+    "shoulder_depth": 0.35,
+    "shoulder_width": 0.18,
+  },
 }
 
 
