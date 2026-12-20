@@ -2320,8 +2320,10 @@ typedef struct RenderEntity {
 #define MAX_DIRECTIONAL_LIGHTS 2
 
 /**
- * @brief The shadow maps of a directional light: each but the last fits a farther slice of the
- * view, and the last fits the whole world.
+ * @brief The most shadow maps of a directional light, its cascades, which `r_shadowDirectionalCascades`
+ * sets from 2: each but the last a square across the light about the view, a quarter the size of the
+ * next, held to whole texels from the view's `shadowAnchor`; and the last the whole world. See
+ * `R_FitDirectionalCascades`.
  */
 #define MAX_DIRECTIONAL_SHADOW_CASCADES 8
 
