@@ -23,10 +23,12 @@
 
 #include "MainViewController.h"
 
+#include "ControlsViewController.h"
 #include "GamesViewController.h"
 #include "HomeViewController.h"
 #include "PlayViewController.h"
 #include "SettingsViewController.h"
+#include "TeamsViewController.h"
 
 #include "VoteViewController.h"
 
@@ -53,27 +55,13 @@ static void didClickNavigateViewController(Button *button) {
 }
 
 /**
- * @brief Shows the view controller in which a player joins the game, unless one of its kind already
- * shows.
- */
-static void showTeams(MainViewController *self) {
-
-  ViewController *viewController = Cg_TeamsViewController();
-  assert(viewController);
-
-  ViewController *topViewController = $(self->navigationViewController, topViewController);
-  if (!topViewController || !$((Object *) topViewController, isKindOfClass, ((Object *) viewController)->clazz)) {
-    $(self, showViewController, viewController);
-  }
-
-  release(viewController);
-}
-
-/**
  * @brief ButtonDelegate for Teams.
  */
 static void didClickTeams(Button *button) {
-  showTeams(button->delegate.self);
+
+  MainViewController *this = button->delegate.self;
+
+  $(this, showTeams);
 }
 
 /**
@@ -90,12 +78,7 @@ static void didClickQuit(Button *button) {
 
   MainViewController *this = button->delegate.self;
 
-  $(this, presentDialog, &(const Dialog) {
-    .message = "Are you sure you want to quit?",
-    .ok = "Yes",
-    .cancel = "No",
-    .okFunction = quit
-  });
+  $(this, confirmQuit);
 }
 
 /**
@@ -112,12 +95,7 @@ static void didClickDisconnect(Button *button) {
 
   MainViewController *this = button->delegate.self;
 
-  $(this, presentDialog, &(const Dialog) {
-    .message = "Are you sure you want to disconnect?",
-    .ok = "Yes",
-    .cancel = "No",
-    .okFunction = disconnect
-  });
+  $(this, confirmDisconnect);
 }
 
 #pragma mark - Object
@@ -155,63 +133,12 @@ static void loadView(ViewController *self) {
 
   $(self, setView, (View *) this->mainView);
 
-  $(this, primaryButton, "Home", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _HomeViewController()
-  });
-
-  $(this, primaryButton, "Games", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _GamesViewController()
-  });
-
-  $(this, primaryButton, "Play", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _PlayViewController()
-  });
-
-  $(this, primaryButton, "Controls", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = Cg_ControlsViewController()
-  });
-
-  $(this, primaryButton, "Settings", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _SettingsViewController()
-  });
-
-  $(this, primaryButton, "Quit", &(const ButtonDelegate) {
-    .didClick = didClickQuit,
-    .self = self
-  });
-
-  $(this, secondaryButton, "Teams", &(const ButtonDelegate) {
-    .didClick = didClickTeams,
-    .self = self
-  });
-
-  $(this, secondaryButton, "Vote", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _VoteViewController()
-  });
-
-  $(this, secondaryButton, "Disconnect", &(const ButtonDelegate) {
-    .didClick = didClickDisconnect,
-    .self = self
-  });
+  $(this, loadMenus);
 
   $(self, addChildViewController, (ViewController *) this->navigationViewController);
   $(this->mainView->contentView, addSubview, this->navigationViewController->viewController.view);
 
   $(this, navigateToViewController, _HomeViewController());
-
-  Cg_MainMenuDidLoad(this);
 }
 
 /**
@@ -226,12 +153,40 @@ static void viewWillAppear(ViewController *self) {
   if (cgameState.numTeams > 0) {
     const int16_t team = cgi.client->frame.ps.stats[STAT_TEAM];
     if (team == TEAM_NONE) {
-      showTeams(this);
+      $(this, showTeams);
     }
   }
 }
 
 #pragma mark - MainViewController
+
+/**
+ * @fn void MainViewController::confirmDisconnect(MainViewController *self)
+ * @memberof MainViewController
+ */
+static void confirmDisconnect(MainViewController *self) {
+
+  $(self, presentDialog, &(const Dialog) {
+    .message = "Are you sure you want to disconnect?",
+    .ok = "Yes",
+    .cancel = "No",
+    .okFunction = disconnect
+  });
+}
+
+/**
+ * @fn void MainViewController::confirmQuit(MainViewController *self)
+ * @memberof MainViewController
+ */
+static void confirmQuit(MainViewController *self) {
+
+  $(self, presentDialog, &(const Dialog) {
+    .message = "Are you sure you want to quit?",
+    .ok = "Yes",
+    .cancel = "No",
+    .okFunction = quit
+  });
+}
 
 /**
  * @fn MainViewController *MainViewController::init(MainViewController *self)
@@ -246,6 +201,64 @@ static MainViewController *init(MainViewController *self) {
     assert(self->navigationViewController);
   }
   return self;
+}
+
+/**
+ * @fn void MainViewController::loadMenus(MainViewController *self)
+ * @memberof MainViewController
+ */
+static void loadMenus(MainViewController *self) {
+
+  $(self, primaryButton, "Home", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _HomeViewController()
+  });
+
+  $(self, primaryButton, "Games", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _GamesViewController()
+  });
+
+  $(self, primaryButton, "Play", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _PlayViewController()
+  });
+
+  $(self, primaryButton, "Controls", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _ControlsViewController()
+  });
+
+  $(self, primaryButton, "Settings", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _SettingsViewController()
+  });
+
+  $(self, primaryButton, "Quit", &(const ButtonDelegate) {
+    .didClick = didClickQuit,
+    .self = self
+  });
+
+  $(self, secondaryButton, "Teams", &(const ButtonDelegate) {
+    .didClick = didClickTeams,
+    .self = self
+  });
+
+  $(self, secondaryButton, "Vote", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _VoteViewController()
+  });
+
+  $(self, secondaryButton, "Disconnect", &(const ButtonDelegate) {
+    .didClick = didClickDisconnect,
+    .self = self
+  });
 }
 
 /**
@@ -322,6 +335,23 @@ static Button *secondaryButton(MainViewController *self, const char *title, cons
 }
 
 /**
+ * @fn void MainViewController::showTeams(MainViewController *self)
+ * @memberof MainViewController
+ */
+static void showTeams(MainViewController *self) {
+
+  ViewController *viewController = $(self, teamsViewController);
+  assert(viewController);
+
+  ViewController *topViewController = $(self->navigationViewController, topViewController);
+  if (!topViewController || !$((Object *) topViewController, isKindOfClass, ((Object *) viewController)->clazz)) {
+    $(self, showViewController, viewController);
+  }
+
+  release(viewController);
+}
+
+/**
  * @fn void MainViewController::showViewController(MainViewController *self, ViewController *viewController)
  * @memberof MainViewController
  */
@@ -343,6 +373,14 @@ static void showViewController(MainViewController *self, ViewController *viewCon
   release(that);
 }
 
+/**
+ * @fn ViewController *MainViewController::teamsViewController(MainViewController *self)
+ * @memberof MainViewController
+ */
+static ViewController *teamsViewController(MainViewController *self) {
+  return $((ViewController *) alloc(TeamsViewController), init);
+}
+
 #pragma mark - Class lifecycle
 
 /**
@@ -356,11 +394,16 @@ static void initialize(Class *clazz) {
   ((ViewControllerInterface *) clazz->interface)->viewWillAppear = viewWillAppear;
 
   ((MainViewControllerInterface *) clazz->interface)->init = init;
+  ((MainViewControllerInterface *) clazz->interface)->confirmDisconnect = confirmDisconnect;
+  ((MainViewControllerInterface *) clazz->interface)->confirmQuit = confirmQuit;
+  ((MainViewControllerInterface *) clazz->interface)->loadMenus = loadMenus;
   ((MainViewControllerInterface *) clazz->interface)->navigateToViewController = navigateToViewController;
   ((MainViewControllerInterface *) clazz->interface)->presentDialog = presentDialog;
   ((MainViewControllerInterface *) clazz->interface)->primaryButton = primaryButton;
   ((MainViewControllerInterface *) clazz->interface)->secondaryButton = secondaryButton;
+  ((MainViewControllerInterface *) clazz->interface)->showTeams = showTeams;
   ((MainViewControllerInterface *) clazz->interface)->showViewController = showViewController;
+  ((MainViewControllerInterface *) clazz->interface)->teamsViewController = teamsViewController;
 }
 
 /**

@@ -21,9 +21,8 @@
 
 #include "cg_aces.h"
 
-#include "MainViewController.h"
+#include "AcesMainViewController.h"
 #include "HomeViewController.h"
-#include "FlightControlsViewController.h"
 #include "RespawnViewController.h"
 #include "SettingsViewController.h"
 #include "CreateServerViewController.h"
@@ -62,7 +61,6 @@ static struct {
   CGameMoveCommandWillRunHook MoveCommandWillRun;
   CGameMoveCommandDidRunHook MoveCommandDidRun;
   CGameSceneDidPopulateHook SceneDidPopulate;
-  CGameMainMenuDidLoadHook MainMenuDidLoad;
   CGameSettingsDidLoadHook SettingsDidLoad;
   CGameCreateServerDidLoadHook CreateServerDidLoad;
   CGameCreateServerWillWriteMapListEntryHook CreateServerWillWriteMapListEntry;
@@ -81,7 +79,6 @@ static struct {
   MainViewController *mainMenu;
   RespawnViewController *respawn;
   uint32_t died, rested;
-  Button *fly;
   bool respawnOpened, respawnShown;
 } module;
 
@@ -128,10 +125,9 @@ static struct {
 #define CG_RESPAWN_MENU_WAIT 60000
 
 /**
- * @return The respawn menu, made as it is first asked for, and kept from one showing to the next, so
- * that its chart stays where the pilot left it.
+ * @see cg_aces.h
  */
-static RespawnViewController *Cg_Respawn(void) {
+RespawnViewController *Cg_Respawn(void) {
 
   if (!module.respawn) {
     module.respawn = (RespawnViewController *) $((ViewController *) alloc(RespawnViewController), init);
@@ -278,12 +274,12 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 }
 
 /**
- * @brief ButtonDelegate for Fly, or Finish Flight. Flying, it asks the game to end the flight, and
- * returns to it, where the game's answer shows if it refuses; a practice match the menu paused
- * resumes first, or the paused server would drop the command. Not, it flies where, and in what, the
- * respawn menu has chosen.
+ * @see cg_aces.h
+ * @remarks Flying, it asks the game to end the flight, and returns to it, where the game's answer
+ * shows if it refuses; a practice match the menu paused resumes first, or the paused server would
+ * drop the command.
  */
-static void Cg_Fly_didClick(Button *button) {
+void Cg_FlyOrFinishFlight(void) {
 
   if (Cg_InFlight()) {
     Cg_Practice_Resume();
@@ -302,18 +298,19 @@ static void Cg_Fly_didClick(Button *button) {
  */
 static void Cg_UpdateFlyButton(void) {
 
-  if (!module.fly) {
+  Button *fly = module.mainMenu ? ((AcesMainViewController *) module.mainMenu)->fly : NULL;
+  if (!fly) {
     return;
   }
 
   const bool flying = Cg_InFlight();
 
   const char *title = flying ? "Finish Flight" : "Fly";
-  if (Str_Compare(module.fly->title->text ?: "", title)) {
-    $(module.fly->title, setText, title);
+  if (Str_Compare(fly->title->text ?: "", title)) {
+    $(fly->title, setText, title);
   }
 
-  Control *control = (Control *) module.fly;
+  Control *control = (Control *) fly;
 
   const bool enabled = flying || Cg_ChosenSpawnPlace() || !cgameState.numTeams;
   const unsigned int state = enabled ? control->state & ~ControlStateDisabled : control->state | ControlStateDisabled;
@@ -658,18 +655,14 @@ static const CGameEntityClass *const *Cg_EntityClasses_Aces(size_t *count) {
 }
 
 /**
- * @brief Offers Fly, or Finish Flight, in the main menu.
+ * @brief The main menu is aces's own, AcesMainViewController. The module keeps it, without a reference
+ * of its own, to show the respawn menu between its menus.
  */
-static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
+static MainViewController *Cg_MainViewController_Aces(void) {
 
-  previous.MainMenuDidLoad(mainMenu);
+  module.mainMenu = $((MainViewController *) alloc(AcesMainViewController), init);
 
-  module.mainMenu = mainMenu;
-
-  module.fly = $(mainMenu, secondaryButton, "Finish Flight", &(const ButtonDelegate) {
-    .didClick = Cg_Fly_didClick,
-    .self = mainMenu
-  });
+  return module.mainMenu;
 }
 
 /**
@@ -892,21 +885,6 @@ static void Cg_StateDidClear_Aces(void) {
 }
 
 /**
- * @brief A pilot joins by choosing on the chart where to spawn, which in team play chooses their
- * team: the teams menu is the respawn menu.
- */
-static ViewController *Cg_TeamsViewController_Aces(void) {
-  return retain(Cg_Respawn());
-}
-
-/**
- * @brief A pilot's controls are not a marine's: the Controls menu is the aces one.
- */
-static Class *Cg_ControlsViewController_Aces(void) {
-  return _FlightControlsViewController();
-}
-
-/**
  * @brief Installs the flight controls, the aircraft, and the cockpit and chase cameras.
  */
 void Cg_Module_Init(void) {
@@ -1047,8 +1025,7 @@ void Cg_Module_Init(void) {
     previous.SceneDidPopulate = Cg_SceneDidPopulate;
     Cg_SceneDidPopulate = Cg_SceneDidPopulate_Aces;
 
-    previous.MainMenuDidLoad = Cg_MainMenuDidLoad;
-    Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Aces;
+    Cg_MainViewController = Cg_MainViewController_Aces;
 
     previous.SettingsDidLoad = Cg_SettingsDidLoad;
     Cg_SettingsDidLoad = Cg_SettingsDidLoad_Aces;
@@ -1061,10 +1038,6 @@ void Cg_Module_Init(void) {
 
     previous.StateDidClear = Cg_StateDidClear;
     Cg_StateDidClear = Cg_StateDidClear_Aces;
-
-    Cg_ControlsViewController = Cg_ControlsViewController_Aces;
-
-    Cg_TeamsViewController = Cg_TeamsViewController_Aces;
 
     Cg_FormatNames = Cg_FormatNames_Aces;
 
@@ -1094,7 +1067,6 @@ void Cg_Module_Shutdown(void) {
 
   // the main menu is already released, with its Fly button, and let go of the respawn menu as it was
   module.mainMenu = NULL;
-  module.fly = NULL;
 
   module.respawn = release(module.respawn);
   module.respawnOpened = module.respawnShown = false;

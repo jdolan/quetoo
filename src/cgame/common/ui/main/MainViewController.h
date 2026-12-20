@@ -86,6 +86,32 @@ struct MainViewControllerInterface {
   MainViewController *(*init)(MainViewController *self);
 
   /**
+   * @fn void MainViewController::confirmDisconnect(MainViewController *self)
+   * @brief Asks whether to leave the game, and leaves it if the player says yes.
+   * @param self The MainViewController.
+   * @memberof MainViewController
+   */
+  void (*confirmDisconnect)(MainViewController *self);
+
+  /**
+   * @fn void MainViewController::confirmQuit(MainViewController *self)
+   * @brief Asks whether to quit, and quits if the player says yes.
+   * @param self The MainViewController.
+   * @memberof MainViewController
+   */
+  void (*confirmQuit)(MainViewController *self);
+
+  /**
+   * @fn void MainViewController::loadMenus(MainViewController *self)
+   * @brief Adds the buttons of the primary and secondary menus, as the view loads.
+   * @param self The MainViewController.
+   * @remarks Quetoo's menu by default. A game whose menus differ subclasses MainViewController and
+   * builds its own here, with `primaryButton` and `secondaryButton`.
+   * @memberof MainViewController
+   */
+  void (*loadMenus)(MainViewController *self);
+
+  /**
    * @fn void MainViewController::navigateToViewController(MainViewController *self, Class *clazz)
    * @brief Navigates to an instance of the ViewController `clazz`.
    * @param self The MainViewController.
@@ -128,6 +154,15 @@ struct MainViewControllerInterface {
   Button *(*secondaryButton)(MainViewController *self, const char *title, const ButtonDelegate *delegate);
 
   /**
+   * @fn void MainViewController::showTeams(MainViewController *self)
+   * @brief Shows the view controller in which a player joins the game, unless one of its kind
+   * already shows.
+   * @param self The MainViewController.
+   * @memberof MainViewController
+   */
+  void (*showTeams)(MainViewController *self);
+
+  /**
    * @fn void MainViewController::showViewController(MainViewController *self, ViewController *viewController)
    * @brief Shows `viewController` between the menus, in place of what they showed.
    * @param self The MainViewController.
@@ -137,6 +172,18 @@ struct MainViewControllerInterface {
    * @memberof MainViewController
    */
   void (*showViewController)(MainViewController *self, ViewController *viewController);
+
+  /**
+   * @fn ViewController *MainViewController::teamsViewController(MainViewController *self)
+   * @brief The view controller in which a player joins the game: the Teams button shows it, and the
+   * menu shows it to a player of no team in team play.
+   * @param self The MainViewController.
+   * @return A reference, which the caller releases. A subclass may keep its own and return it
+   * retained, so that it is the same from one showing to the next.
+   * @remarks A new TeamsViewController by default.
+   * @memberof MainViewController
+   */
+  ViewController *(*teamsViewController)(MainViewController *self);
 };
 
 /**

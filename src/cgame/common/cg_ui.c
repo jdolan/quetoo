@@ -22,11 +22,9 @@
 #include "cg_local.h"
 
 #include "ui/DialogViewController.h"
-#include "ui/controls/ControlsViewController.h"
 #include "ui/main/MainViewController.h"
 #include "ui/main/LoadingViewController.h"
 #include "ui/main/UpdateViewController.h"
-#include "ui/teams/TeamsViewController.h"
 #include "ui/hud/HudViewController.h"
 
 static MainViewController *mainViewController;
@@ -128,12 +126,13 @@ static void Cg_CacheFont(const char *path, const char *family) {
 }
 
 /**
- * @brief The tail of the `Cg_MainMenuDidLoad` chain: a notification, so it does nothing.
+ * @brief The default of `Cg_MainViewController`: Quetoo's main menu.
  */
-static void Cg_MainMenuDidLoad_Common(MainViewController *mainMenu) {
+static MainViewController *Cg_MainViewController_Common(void) {
+  return $(alloc(MainViewController), init);
 }
 
-CGameMainMenuDidLoadHook Cg_MainMenuDidLoad = Cg_MainMenuDidLoad_Common;
+CGameMainViewControllerHook Cg_MainViewController = Cg_MainViewController_Common;
 
 /**
  * @brief The tail of the `Cg_SettingsDidLoad` chain: a notification, so it does nothing.
@@ -159,24 +158,6 @@ static void Cg_CreateServerWillWriteMapListEntry_Common(CreateServerViewControll
 }
 
 CGameCreateServerWillWriteMapListEntryHook Cg_CreateServerWillWriteMapListEntry = Cg_CreateServerWillWriteMapListEntry_Common;
-
-/**
- * @brief The default of `Cg_ControlsViewController`: the common controls.
- */
-static Class *Cg_ControlsViewController_Common(void) {
-  return _ControlsViewController();
-}
-
-CGameControlsViewControllerHook Cg_ControlsViewController = Cg_ControlsViewController_Common;
-
-/**
- * @brief The default of `Cg_TeamsViewController`: a new common teams menu.
- */
-static ViewController *Cg_TeamsViewController_Common(void) {
-  return $((ViewController *) alloc(TeamsViewController), init);
-}
-
-CGameTeamsViewControllerHook Cg_TeamsViewController = Cg_TeamsViewController_Common;
 
 void Cg_InitUi(void) {
 
@@ -206,7 +187,7 @@ void Cg_InitUi(void) {
     Cg_Warn("Failed to compile the icon atlas\n");
   }
 
-  mainViewController = $(alloc(MainViewController), init);
+  mainViewController = Cg_MainViewController();
   assert(mainViewController);
 
   cgi.PushViewController((ViewController *) mainViewController);

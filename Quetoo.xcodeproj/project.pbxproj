@@ -610,6 +610,7 @@
 		ACE5E0000000000000000021 /* AircraftModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000019 /* AircraftModelView.c */; };
 		ACE5E0000000000000000032 /* scoreboard.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000030 /* scoreboard.json */; };
 		ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000040 /* FlightControlsViewController.c */; };
+		ACE7C5E00000000000004003 /* AcesMainViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7C5E00000000000004001 /* AcesMainViewController.c */; };
 		ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000042 /* FlightControlsViewController.css */; };
 		ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000044 /* FlightTab.json */; };
 		ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000045 /* ViewTab.json */; };
@@ -3509,6 +3510,8 @@
 		ACE5E0000000000000000020 /* AircraftModelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AircraftModelView.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000030 /* scoreboard.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = scoreboard.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000040 /* FlightControlsViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = FlightControlsViewController.c; sourceTree = "<group>"; };
+		ACE7C5E00000000000004001 /* AcesMainViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesMainViewController.c; sourceTree = "<group>"; };
+		ACE7C5E00000000000004002 /* AcesMainViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesMainViewController.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000041 /* FlightControlsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = FlightControlsViewController.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000042 /* FlightControlsViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = FlightControlsViewController.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000044 /* FlightTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = FlightTab.json; sourceTree = "<group>"; };
@@ -5394,11 +5397,21 @@
 			path = hud;
 			sourceTree = "<group>";
 		};
+		ACE7C5E00000000000004004 /* main */ = {
+			isa = PBXGroup;
+			children = (
+				ACE7C5E00000000000004002 /* AcesMainViewController.h */,
+				ACE7C5E00000000000004001 /* AcesMainViewController.c */,
+			);
+			path = main;
+			sourceTree = "<group>";
+		};
 		ACE5E000000000000000000A /* ui */ = {
 			isa = PBXGroup;
 			children = (
 				ACE5E0000000000000000060 /* controls */,
 				ACE5E0000000000000000009 /* hud */,
+				ACE7C5E00000000000004004 /* main */,
 				ACE7C5E00000000000001001 /* play */,
 				ACE5E0000000000000000017 /* respawn */,
 				ACE5E0000000000000000082 /* settings */,
@@ -9208,6 +9221,7 @@
 				A5683DD8DA59420EB8328942 /* AcesTargetNameView.c in Sources */,
 				A577BCDEBD3A3ED19375B79D /* AcesScoreboardView.c in Sources */,
 				ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */,
+				ACE7C5E00000000000004003 /* AcesMainViewController.c in Sources */,
 				ACE5E0000000000000000014 /* RespawnViewController.c in Sources */,
 				ACE5000000000000000000DE /* cg_temp_entity.c in Sources */,
 				ACE5000000000000000000DF /* cg_ui.c in Sources */,
@@ -11101,6 +11115,7 @@
 					"$(SRCROOT)/src/cgame/aces",
 					"$(SRCROOT)/src/cgame/aces/ui/controls",
 					"$(SRCROOT)/src/cgame/aces/ui/hud",
+					"$(SRCROOT)/src/cgame/aces/ui/main",
 					"$(SRCROOT)/src/cgame/aces/ui/respawn",
 					"$(SRCROOT)/src/game/common",
 					"$(SRCROOT)/src/game/aces",
@@ -11144,6 +11159,7 @@
 					"$(SRCROOT)/src/cgame/aces",
 					"$(SRCROOT)/src/cgame/aces/ui/controls",
 					"$(SRCROOT)/src/cgame/aces/ui/hud",
+					"$(SRCROOT)/src/cgame/aces/ui/main",
 					"$(SRCROOT)/src/cgame/aces/ui/respawn",
 					"$(SRCROOT)/src/game/common",
 					"$(SRCROOT)/src/game/aces",

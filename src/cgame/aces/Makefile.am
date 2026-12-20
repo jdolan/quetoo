@@ -22,6 +22,7 @@ AM_CPPFLAGS = \
 	-I$(CGAME_COMMON_DIR)/ui/vote \
 	-I$(srcdir)/ui/controls \
 	-I$(srcdir)/ui/hud \
+	-I$(srcdir)/ui/main \
 	-I$(srcdir)/ui/respawn \
 	-I$(GAME_DIR) \
 	-I$(GAME_COMMON_DIR)
@@ -239,6 +240,8 @@ cgame_la_SOURCES = \
 	ui/hud/WindArrowView.h \
 	ui/hud/WindView.c \
 	ui/hud/WindView.h \
+	ui/main/AcesMainViewController.c \
+	ui/main/AcesMainViewController.h \
 	ui/main/GameCollectionItemView.c \
 	ui/main/GamesViewController.c \
 	ui/main/LoadingViewController.c \

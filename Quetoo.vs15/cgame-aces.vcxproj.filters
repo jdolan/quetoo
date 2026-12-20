@@ -55,6 +55,9 @@
     <Filter Include="src\aces\ui\hud">
       <UniqueIdentifier>{1a15d1b6-e249-46da-a874-03a7127dc5d2}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\aces\ui\main">
+      <UniqueIdentifier>{0d3ae967-3993-5c98-a4fa-9f0d07228d11}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src\aces\ui\respawn">
       <UniqueIdentifier>{2a5061fa-1e7b-4fc3-aedb-9966f03a8de6}</UniqueIdentifier>
     </Filter>
@@ -242,6 +245,9 @@
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h">
       <Filter>src\aces\ui\respawn</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\main\AcesMainViewController.h">
+      <Filter>src\aces\ui\main</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\hud\WindView.h">
       <Filter>src\aces\ui\hud</Filter>
@@ -619,6 +625,9 @@
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c">
       <Filter>src\aces\ui\respawn</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\main\AcesMainViewController.c">
+      <Filter>src\aces\ui\main</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\WindView.c">
       <Filter>src\aces\ui\hud</Filter>

@@ -401,13 +401,17 @@ extern CGameOffersPlayerModelHook Cg_OffersPlayerModel;
 typedef struct MainViewController MainViewController;
 
 /**
- * @brief The main menu loaded its buttons. A feature adds a button of its own to it here, with
- * `MainViewController::secondaryButton`, which the menu shows while a game is on.
- * @details Notification; the tail does nothing. Tail in cg_ui.c.
+ * @brief The main menu: the root of the client game's menus, which holds the primary and secondary
+ * menus, the page between them and its dialogs. A game whose menus differ from Quetoo's returns a
+ * subclass of MainViewController of its own, which builds its buttons in `loadMenus`, and may
+ * answer `teamsViewController` with its own.
+ * @return A new reference, which the client game keeps, and releases as it shuts down.
+ * @details Replace it; it does not chain, because there is one main menu. Defaults to a new
+ * common MainViewController, in cg_ui.c.
  */
-typedef void (*CGameMainMenuDidLoadHook)(MainViewController *mainMenu);
+typedef MainViewController *(*CGameMainViewControllerHook)(void);
 
-extern CGameMainMenuDidLoadHook Cg_MainMenuDidLoad;
+extern CGameMainViewControllerHook Cg_MainViewController;
 
 typedef struct SettingsViewController SettingsViewController;
 
@@ -443,33 +447,6 @@ extern CGameCreateServerDidLoadHook Cg_CreateServerDidLoad;
 typedef void (*CGameCreateServerWillWriteMapListEntryHook)(CreateServerViewController *createServer, String *entry);
 
 extern CGameCreateServerWillWriteMapListEntryHook Cg_CreateServerWillWriteMapListEntry;
-
-/**
- * @brief The class of the view controller the main menu's Controls button opens. A module whose
- * controls differ from the common ones, whose walking, weapons and crosshair a flight sim has no
- * use for, returns its own.
- * @details Replace it; it does not chain, because one menu opens. Defaults to the common
- * `ControlsViewController`, in cg_ui.c.
- */
-typedef Class *(*CGameControlsViewControllerHook)(void);
-
-extern CGameControlsViewControllerHook Cg_ControlsViewController;
-
-typedef struct ViewController ViewController;
-
-/**
- * @brief The view controller in which a player joins the game: the main menu's Teams button shows
- * it, and the main menu shows it as it appears to a player of no team, in team play. A module whose
- * players join otherwise, as pilots who choose on the chart where to spawn, and so their team,
- * returns its own.
- * @return A reference, which the caller releases. A module may keep its own and return it
- * retained, so that it is the same from one showing to the next.
- * @details Replace it; it does not chain, because one menu opens. Defaults to a new common
- * `TeamsViewController`, in cg_ui.c.
- */
-typedef ViewController *(*CGameTeamsViewControllerHook)(void);
-
-extern CGameTeamsViewControllerHook Cg_TeamsViewController;
 
 /**
  * @brief The view is prepared for this frame, and the scene is about to be

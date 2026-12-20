@@ -1023,6 +1023,20 @@ const CGameSpawnPlace *Cg_ChosenSpawnPlace(void);
  */
 bool Cg_InFlight(void);
 
+typedef struct RespawnViewController RespawnViewController;
+
+/**
+ * @return The respawn menu, made as it is first asked for, and kept from one showing to the next, so
+ * that its chart stays where the pilot left it. It is the main menu's teams menu.
+ */
+RespawnViewController *Cg_Respawn(void);
+
+/**
+ * @brief The main menu's Finish Flight, or Fly: flying, asks the game to end the flight; not, flies
+ * where, and in what, the respawn menu has chosen.
+ */
+void Cg_FlyOrFinishFlight(void);
+
 /**
  * @brief Chooses to spawn at the place, by the `spawn` setting; and to fly for its team, by the `team`
  * setting, if that names another, which the server honours as it would any change of team.
