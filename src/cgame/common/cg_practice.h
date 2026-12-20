@@ -42,12 +42,12 @@
 /**
  * @brief The most tiers of a ladder.
  */
-#define PRACTICE_MAX_TIERS 3
+#define PRACTICE_MAX_TIERS 4
 
 /**
  * @brief The most entries of a tier.
  */
-#define PRACTICE_MAX_TIER_ENTRIES 3
+#define PRACTICE_MAX_TIER_ENTRIES 6
 
 /**
  * @brief The most AI players of an entry.
@@ -87,7 +87,8 @@ typedef struct {
  */
 typedef struct {
   /**
-   * @brief The tier, 1 to `PRACTICE_MAX_TIERS`, which groups entries into rows.
+   * @brief The tier, a positive number, which groups entries into rows: 1, 2 and 3, or the year
+   * of the war that a scenario is set in. A ladder has at most `PRACTICE_MAX_TIERS`.
    */
   int32_t tier;
 

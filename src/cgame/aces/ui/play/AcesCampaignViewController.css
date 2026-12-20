@@ -1,0 +1,11 @@
+/* A theater's years, 1915 to 1918, stand one above another, each a row of as many as five of its
+   scenarios: its seasons, and a night */
+
+.practiceTier CollectionView {
+  item-size: 176 99;
+  height: 115;
+}
+
+.practiceTier MapListCollectionItemView Text {
+  font-size: 12;
+}

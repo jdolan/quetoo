@@ -24,7 +24,6 @@
 #include "AcesMainViewController.h"
 #include "HomeViewController.h"
 #include "RespawnViewController.h"
-#include "CreateServerViewController.h"
 #include "MarkersView.h"
 #include "ChartView.h"
 
@@ -60,8 +59,6 @@ static struct {
   CGameMoveCommandWillRunHook MoveCommandWillRun;
   CGameMoveCommandDidRunHook MoveCommandDidRun;
   CGameSceneDidPopulateHook SceneDidPopulate;
-  CGameCreateServerDidLoadHook CreateServerDidLoad;
-  CGameCreateServerWillWriteMapListEntryHook CreateServerWillWriteMapListEntry;
   CGameStateDidClearHook StateDidClear;
   CGameEntityClassesHook EntityClasses;
 } previous;
@@ -664,182 +661,6 @@ static MainViewController *Cg_MainViewController_Aces(void) {
 }
 
 /**
- * @brief The time, the season and the weather that the Create Server menu offers, in its Time, Wind
- * and Sky boxes: each Select's options, and the keys of the map list entry that each writes for every
- * map and scenario selected. Each Select's first option, Scenario, writes none, so that the
- * scenario's own setting holds, or the map's, or the built-in default.
- * @remarks The times are local solar time, at which the sun is due south at noon: early morning and
- * late afternoon are a low sun in winter, and evening is the golden hour in summer and dark in winter.
- * A cloud height sets the clouds' bases and tops together, so that the tops are never beneath the
- * bases, where no cloud forms. A precipitation sets the rain, the snow and the ash together, so that
- * rain over a winter scenario stops its snow. The wind blows from the point that its Select names,
- * toward the yaw that `wind_angle` keeps: 0 is east, and so from the west.
- */
-static const struct {
-  const char *select;
-  struct {
-    const char *title, *keys;
-  } options[8];
-} worldSettings[] = {
-  { "time", {
-    { "Early morning", "\ttime 07:30\n" },
-    { "Late morning", "\ttime 10:30\n" },
-    { "Early afternoon", "\ttime 13:30\n" },
-    { "Late afternoon", "\ttime 16:30\n" },
-    { "Evening", "\ttime 19:00\n" },
-    { "Night", "\ttime 23:00\n" },
-  } },
-  { "timeRate", {
-    { "Stopped", "\ttime_rate 0\n" },
-    { "Real time", "\ttime_rate 1\n" },
-    { "Twice as fast", "\ttime_rate 2\n" },
-    { "Ten times as fast", "\ttime_rate 10\n" },
-    { "An hour a minute", "\ttime_rate 60\n" },
-  } },
-  { "season", {
-    { "Spring", "\tseason spring\n" },
-    { "Summer", "\tseason summer\n" },
-    { "Autumn", "\tseason autumn\n" },
-    { "Winter", "\tseason winter\n" },
-  } },
-  { "moon", {
-    { "New", "\tmoon new\n" },
-    { "First quarter", "\tmoon first\n" },
-    { "Full", "\tmoon full\n" },
-    { "Last quarter", "\tmoon last\n" },
-  } },
-  { "windSpeed", {
-    { "Calm", "\twind_speed 0\n" },
-    { "Light", "\twind_speed 3\n" },
-    { "Moderate", "\twind_speed 6\n" },
-    { "Fresh", "\twind_speed 9\n" },
-    { "Strong", "\twind_speed 12\n" },
-  } },
-  { "windFrom", {
-    { "North", "\twind_angle 270\n" },
-    { "Northeast", "\twind_angle 225\n" },
-    { "East", "\twind_angle 180\n" },
-    { "Southeast", "\twind_angle 135\n" },
-    { "South", "\twind_angle 90\n" },
-    { "Southwest", "\twind_angle 45\n" },
-    { "West", "\twind_angle 0\n" },
-    { "Northwest", "\twind_angle 315\n" },
-  } },
-  { "windGust", {
-    { "None", "\twind_gust 0\n" },
-    { "Light", "\twind_gust 1\n" },
-    { "Moderate", "\twind_gust 2.5\n" },
-    { "Strong", "\twind_gust 4\n" },
-  } },
-  { "windTurbulence", {
-    { "None", "\twind_turbulence 0\n" },
-    { "Light", "\twind_turbulence 0.5\n" },
-    { "Moderate", "\twind_turbulence 1\n" },
-    { "Strong", "\twind_turbulence 2\n" },
-  } },
-  { "clouds", {
-    { "Clear", "\tclouds 0\n" },
-    { "Few", "\tclouds 0.2\n" },
-    { "Scattered", "\tclouds 0.4\n" },
-    { "Broken", "\tclouds 0.65\n" },
-  } },
-  { "cloudHeight", {
-    { "Low", "\tcloud_base 800\n\tcloud_top 1500\n" },
-    { "Medium", "\tcloud_base 1300\n\tcloud_top 2100\n" },
-    { "High", "\tcloud_base 2000\n\tcloud_top 2800\n" },
-    { "Towering", "\tcloud_base 1200\n\tcloud_top 3500\n" },
-  } },
-  { "overcast", {
-    { "None", "\tovercast 0\n" },
-    { "Partial", "\tovercast 0.5\n" },
-    { "Full", "\tovercast 1\n" },
-  } },
-  { "precipitation", {
-    { "None", "\train 0\n\tsnow 0\n\tash 0\n" },
-    { "Light rain", "\train 0.15\n\tsnow 0\n\tash 0\n" },
-    { "Rain", "\train 0.35\n\tsnow 0\n\tash 0\n" },
-    { "Heavy rain", "\train 0.7\n\tsnow 0\n\tash 0\n" },
-    { "Light snow", "\train 0\n\tsnow 0.15\n\tash 0\n" },
-    { "Snow", "\train 0\n\tsnow 0.3\n\tash 0\n" },
-    { "Heavy snow", "\train 0\n\tsnow 0.6\n\tash 0\n" },
-    { "Falling ash", "\train 0\n\tsnow 0\n\tash 0.35\n" },
-  } },
-};
-
-/**
- * @brief Adds the time, the season and the weather to the Create Server menu: its Time beneath the
- * game's settings, and its Wind and its Sky, side by side, beneath the map list, which aces's own
- * stylesheet shortens to make room for them. Each starts at Scenario.
- */
-static void Cg_CreateServerDidLoad_Aces(CreateServerViewController *createServer) {
-
-  previous.CreateServerDidLoad(createServer);
-
-  View *view = ((ViewController *) createServer)->view;
-
-  const struct {
-    const char *column, *resource, *stylesheet;
-  } boxes[] = {
-    { "settingsColumn", "ui/play/TimeSettings.json", NULL },
-    { "listsColumn", "ui/play/WeatherSettings.json", "ui/play/CreateServer.css" },
-  };
-
-  for (size_t i = 0; i < lengthof(boxes); i++) {
-
-    View *column = $(view, descendantWithIdentifier, boxes[i].column);
-    assert(column);
-
-    View *box = $$(View, viewWithResourceName, boxes[i].resource, NULL);
-    assert(box);
-
-    if (boxes[i].stylesheet) {
-      box->stylesheet = $$(Stylesheet, stylesheetWithResourceName, boxes[i].stylesheet);
-      assert(box->stylesheet);
-    }
-
-    $(column, addSubview, box);
-    release(box);
-  }
-
-  for (size_t i = 0; i < lengthof(worldSettings); i++) {
-
-    Select *select = (Select *) $(view, descendantWithIdentifier, worldSettings[i].select);
-    assert(select);
-
-    $(select, addOption, "Scenario", NULL);
-
-    for (size_t j = 0; j < lengthof(worldSettings[i].options) && worldSettings[i].options[j].title; j++) {
-      $(select, addOption, worldSettings[i].options[j].title, (ident) worldSettings[i].options[j].keys);
-    }
-
-    $(select, selectOptionWithValue, NULL);
-  }
-}
-
-/**
- * @brief Writes the time, the season and the weather chosen in the Create Server menu into the map
- * list entry, where each outranks the scenario's.
- */
-static void Cg_CreateServerWillWriteMapListEntry_Aces(CreateServerViewController *createServer, String *entry) {
-
-  previous.CreateServerWillWriteMapListEntry(createServer, entry);
-
-  const View *view = ((ViewController *) createServer)->view;
-
-  for (size_t i = 0; i < lengthof(worldSettings); i++) {
-
-    const Select *select = (Select *) $(view, descendantWithIdentifier, worldSettings[i].select);
-    if (select) {
-
-      const Option *option = $(select, selectedOption);
-      if (option && option->value) {
-        $(entry, appendCharacters, (const char *) option->value);
-      }
-    }
-  }
-}
-
-/**
  * @brief Closes the respawn menu as the client leaves the server, or the server changes its level,
  * so that the main menu shows no chart of a level that is gone, and the wait begins anew.
  */
@@ -995,12 +816,6 @@ void Cg_Module_Init(void) {
     Cg_SceneDidPopulate = Cg_SceneDidPopulate_Aces;
 
     Cg_MainViewController = Cg_MainViewController_Aces;
-
-    previous.CreateServerDidLoad = Cg_CreateServerDidLoad;
-    Cg_CreateServerDidLoad = Cg_CreateServerDidLoad_Aces;
-
-    previous.CreateServerWillWriteMapListEntry = Cg_CreateServerWillWriteMapListEntry;
-    Cg_CreateServerWillWriteMapListEntry = Cg_CreateServerWillWriteMapListEntry_Aces;
 
     previous.StateDidClear = Cg_StateDidClear;
     Cg_StateDidClear = Cg_StateDidClear_Aces;

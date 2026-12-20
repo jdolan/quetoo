@@ -39,6 +39,13 @@
     <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\WindView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\main\AcesMainViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesCampaignViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesFlyViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesJoinViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesMapListCollectionView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesPilotViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\settings\AcesSettingsViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\WindArrowView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\TeamStripeView.h" />
@@ -86,6 +93,13 @@
     <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\WindView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\main\AcesMainViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesCampaignViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesFlyViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesJoinViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesMapListCollectionView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesPilotViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\settings\AcesSettingsViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\WindArrowView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\TeamStripeView.c" />
@@ -134,7 +148,7 @@
            These are per project rather than in QuetooFullIncludePath because
            every module has a cg_local.h and a g_types.h: one global list
            would make them ambiguous. -->
-      <AdditionalIncludeDirectories>..\src\cgame\aces;..\src\cgame\aces\ui\controls;..\src\cgame\aces\ui\hud;..\src\cgame\aces\ui\main;..\src\cgame\aces\ui\respawn;..\src\cgame\aces\ui\settings;..\src\cgame\common;..\src\cgame\common\ui;..\src\cgame\common\ui\controls;..\src\cgame\common\ui\editor;..\src\cgame\common\ui\home;..\src\cgame\common\ui\hud;..\src\cgame\common\ui\main;..\src\cgame\common\ui\play;..\src\cgame\common\ui\settings;..\src\cgame\common\ui\teams;..\src\cgame\common\ui\vote;..\src\cgame;..\src\game\aces;..\src\game\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\src\cgame\aces;..\src\cgame\aces\ui\controls;..\src\cgame\aces\ui\hud;..\src\cgame\aces\ui\main;..\src\cgame\aces\ui\play;..\src\cgame\aces\ui\respawn;..\src\cgame\aces\ui\settings;..\src\cgame\common;..\src\cgame\common\ui;..\src\cgame\common\ui\controls;..\src\cgame\common\ui\editor;..\src\cgame\common\ui\home;..\src\cgame\common\ui\hud;..\src\cgame\common\ui\main;..\src\cgame\common\ui\play;..\src\cgame\common\ui\settings;..\src\cgame\common\ui\teams;..\src\cgame\common\ui\vote;..\src\cgame;..\src\game\aces;..\src\game\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>%(AdditionalOptions) /clang:-ffp-contract=off -Wno-overriding-option</AdditionalOptions>
       <!-- G_ACES marks the common sources' aces-only paths, as it does in game-aces. -->
       <PreprocessorDefinitions>G_ACES;%(PreprocessorDefinitions)</PreprocessorDefinitions>

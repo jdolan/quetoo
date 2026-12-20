@@ -348,21 +348,6 @@ static void loadView(ViewController *self) {
   $(this->hand, addOption, "Left", (ident) 2);
   $(this->hand, addOption, "Center", (ident) 0);
   $(this->hand, addOption, "Right", (ident) 1);
-
-#if defined(G_ACES)
-  // a pilot has no helmet, shirt or pants to color yet, nor a weapon to hold in either hand: they are
-  // their name, their figure, and the color of the flares they fire, which is their effects'
-  $($(self->view, descendantWithIdentifier, "appearance"), setVisibility, ViewVisibilityHidden);
-  $(((View *) this->hand)->superview, setVisibility, ViewVisibilityHidden);
-
-  // which leaves the one row in a box that is not about combat: it is the flares they fire, and the
-  // row's own label says what of them it picks
-  const Box *combat = (Box *) $(self->view, descendantWithIdentifier, "combat");
-  $(combat->label->text, setText, "Flares");
-
-  const Input *effects = (Input *) ((View *) this->effectsColorPicker)->superview;
-  $(effects->label->text, setText, "Color");
-#endif
 }
 
 /**

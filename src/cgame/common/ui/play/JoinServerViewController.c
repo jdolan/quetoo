@@ -147,11 +147,16 @@ static const char *sourceLabel(const ClientServerInfo *server) {
 }
 
 /**
- * @return The server's map, and the scenario whose entities overlay it, if it plays one.
+ * @return The server's map, and the scenario whose entities overlay it, if it plays one: the
+ * scenario's title, where its file is installed, else its name beside the map's.
  */
 static const char *mapAndScenario(const ClientServerInfo *server) {
 
   if (*server->scenario) {
+    static char title[MAX_STRING_CHARS];
+    if (cgi.ScenarioTitle(va("maps/%s.bsp", server->name), server->scenario, title, sizeof(title))) {
+      return title;
+    }
     return va("%s (%s)", server->name, server->scenario);
   }
 

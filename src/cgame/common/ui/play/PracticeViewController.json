@@ -23,6 +23,7 @@
               "subviews": [
                 {
                   "class": "Box",
+                  "identifier": "practiceLadder",
                   "label": {
                     "text": {
                       "text": "Practice"

@@ -134,23 +134,6 @@ static MainViewController *Cg_MainViewController_Common(void) {
 
 CGameMainViewControllerHook Cg_MainViewController = Cg_MainViewController_Common;
 
-/**
- * @brief The tail of the `Cg_CreateServerDidLoad` chain: a notification, so it does nothing.
- */
-static void Cg_CreateServerDidLoad_Common(CreateServerViewController *createServer) {
-}
-
-CGameCreateServerDidLoadHook Cg_CreateServerDidLoad = Cg_CreateServerDidLoad_Common;
-
-/**
- * @brief The tail of the `Cg_CreateServerWillWriteMapListEntry` chain: a notification, so it
- * writes nothing.
- */
-static void Cg_CreateServerWillWriteMapListEntry_Common(CreateServerViewController *createServer, String *entry) {
-}
-
-CGameCreateServerWillWriteMapListEntryHook Cg_CreateServerWillWriteMapListEntry = Cg_CreateServerWillWriteMapListEntry_Common;
-
 void Cg_InitUi(void) {
 
   // The HUD's faces: M PLUS U for numbers, tabular digits and an unmarked zero; Barlow

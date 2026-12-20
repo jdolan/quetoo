@@ -1,7 +1,0 @@
-/* aces's map list shows its maps and scenarios three to a row, in a shorter list than Quetoo's, so
-   that the Create Server menu has room beneath it for the wind and the sky */
-
-#Create MapListCollectionView {
-  item-size: 280 158;
-  height: 280;
-}

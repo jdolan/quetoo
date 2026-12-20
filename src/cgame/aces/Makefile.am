@@ -23,6 +23,7 @@ AM_CPPFLAGS = \
 	-I$(srcdir)/ui/controls \
 	-I$(srcdir)/ui/hud \
 	-I$(srcdir)/ui/main \
+	-I$(srcdir)/ui/play \
 	-I$(srcdir)/ui/respawn \
 	-I$(srcdir)/ui/settings \
 	-I$(GAME_DIR) \
@@ -62,9 +63,9 @@ cguiplaydir = \
 	@PKGLIBDIR@/aces/ui/play
 
 cguiplay_DATA = \
-	ui/play/CreateServer.css \
-	ui/play/TimeSettings.json \
-	ui/play/WeatherSettings.json
+	ui/play/AcesCampaignViewController.css \
+	ui/play/AcesCreateServerViewController.css \
+	ui/play/AcesCreateServerViewController.json
 
 cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn
@@ -252,6 +253,20 @@ cgame_la_SOURCES = \
 	ui/main/MainView.c \
 	ui/main/MainViewController.c \
 	ui/main/UpdateViewController.c \
+	ui/play/AcesBotCollectionItemView.c \
+	ui/play/AcesBotCollectionItemView.h \
+	ui/play/AcesCampaignViewController.c \
+	ui/play/AcesCampaignViewController.h \
+	ui/play/AcesCreateServerViewController.c \
+	ui/play/AcesCreateServerViewController.h \
+	ui/play/AcesFlyViewController.c \
+	ui/play/AcesFlyViewController.h \
+	ui/play/AcesJoinViewController.c \
+	ui/play/AcesJoinViewController.h \
+	ui/play/AcesMapListCollectionView.c \
+	ui/play/AcesMapListCollectionView.h \
+	ui/play/AcesPilotViewController.c \
+	ui/play/AcesPilotViewController.h \
 	ui/play/AiCollectionItemView.c \
 	ui/play/AiCollectionView.c \
 	ui/play/CreateServerViewController.c \

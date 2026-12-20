@@ -114,7 +114,7 @@ static void Cg_Practice_FreeEntities(List *entities) {
 
 /**
  * @brief Loads the ladder. The `title` entity, an entry without a map or AI players, an entry
- * with no tier or a tier above `PRACTICE_MAX_TIERS`, an entry past its tier's
+ * with no tier or a tier past the ladder's `PRACTICE_MAX_TIERS`, an entry past its tier's
  * `PRACTICE_MAX_TIER_ENTRIES`, and an entry with more than `PRACTICE_MAX_AI` AI players, are
  * skipped.
  */
@@ -137,7 +137,10 @@ static void Cg_Practice_LoadLadder(void) {
   module.ladder = calloc(entities->count, sizeof(CGamePracticeEntry));
   assert(module.ladder);
 
+  // the tiers, by their numbers, in the order that the ladder names them, and their entries
+  int32_t tiers[PRACTICE_MAX_TIERS] = { 0 };
   size_t tierEntries[PRACTICE_MAX_TIERS] = { 0 };
+  size_t numTiers = 0;
 
   for (ListNode *node = entities->head; node; node = node->next) {
     const Entity *entity = node->element;
@@ -166,13 +169,18 @@ static void Cg_Practice_LoadLadder(void) {
       continue;
     }
 
-    if (entry->tier > PRACTICE_MAX_TIERS) {
+    size_t tier = 0;
+    while (tier < numTiers && tiers[tier] != entry->tier) {
+      tier++;
+    }
+
+    if (tier == PRACTICE_MAX_TIERS) {
       Cg_Warn("Skipping %s in tier %d: a ladder has at most %d tiers\n",
               entry->name, entry->tier, PRACTICE_MAX_TIERS);
       continue;
     }
 
-    if (tierEntries[entry->tier - 1] == PRACTICE_MAX_TIER_ENTRIES) {
+    if (tierEntries[tier] == PRACTICE_MAX_TIER_ENTRIES) {
       Cg_Warn("Skipping %s in tier %d: a tier has at most %d entries\n",
               entry->name, entry->tier, PRACTICE_MAX_TIER_ENTRIES);
       continue;
@@ -192,7 +200,11 @@ static void Cg_Practice_LoadLadder(void) {
       continue;
     }
 
-    tierEntries[entry->tier - 1]++;
+    if (tier == numTiers) {
+      tiers[numTiers++] = entry->tier;
+    }
+
+    tierEntries[tier]++;
 
     module.maxClients = Maxi(module.maxClients, numAi + 1);
     module.ladderLength++;
