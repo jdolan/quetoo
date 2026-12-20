@@ -86,6 +86,14 @@ extern Cvar *cg_aircraft;
  */
 extern Cvar *cg_forceLiveries;
 
+/**
+ * @brief The density of the grass that a `misc_grass` grows about the camera, and of the trees that a
+ * `misc_vegetation` scatters, each as a multiple of the map's, or 0 for none: the Graphics tab's Grass
+ * and Trees.
+ */
+extern Cvar *cg_grassDensity;
+extern Cvar *cg_vegetationDensity;
+
 extern Cvar *cg_markers;
 extern Cvar *cg_chart;
 extern Cvar *cg_chartAlpha;
@@ -1060,6 +1068,14 @@ const char *Cg_LoadSeason(void);
  * @return The season the level loaded in, `spring`, `summer`, `autumn` or `winter`; summer before any.
  */
 const char *Cg_Season(void);
+
+/**
+ * @brief The grass, `misc_grass`, grown in tiles about the camera, and the trees, `misc_vegetation`,
+ * scattered over the ground as the level loads: aces's own entities, which Quetoo's maps have none of.
+ * See cg_aces_vegetation.c.
+ */
+extern const CGameEntityClass cgameMiscGrass;
+extern const CGameEntityClass cgameMiscVegetation;
 
 /**
  * @brief Takes the clouds from `CS_CLOUDS`, and builds their field over the world, the same as the

@@ -96,12 +96,6 @@
     <ClInclude Include="..\src\cgame\common\cg_entity_misc.h">
       <Filter>src\common</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\cgame\common\cg_entity_instance.h">
-      <Filter>src\common</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\cgame\common\cg_grass.h">
-      <Filter>src\common</Filter>
-    </ClInclude>
     <ClInclude Include="..\src\cgame\common\cg_entity_trail.h">
       <Filter>src\common</Filter>
     </ClInclude>
@@ -507,15 +501,6 @@
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_entity_misc.c">
-      <Filter>src\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\cg_entity_vegetation.c">
-      <Filter>src\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\cg_entity_instance.c">
-      <Filter>src\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\cg_entity_grass.c">
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_entity_trail.c">

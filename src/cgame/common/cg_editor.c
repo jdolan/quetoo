@@ -501,10 +501,13 @@ static void Cg_InitEditorEntity(int16_t number) {
 
   const char *classname = cgi.EntityValue(edit->def, "classname")->string;
 
+  size_t numClasses;
+  const CGameEntityClass *const *classes = Cg_EntityClasses(&numClasses);
+
   const CGameEntityClass *clazz = NULL;
-  for (size_t j = 0; j < cgameNumEntityClasses; j++) {
-    if (!Str_Compare(classname, cgameEntityClasses[j]->classname)) {
-      clazz = cgameEntityClasses[j];
+  for (size_t j = 0; j < numClasses; j++) {
+    if (!Str_Compare(classname, classes[j]->classname)) {
+      clazz = classes[j];
       break;
     }
   }

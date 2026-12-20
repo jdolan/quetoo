@@ -131,9 +131,6 @@ struct CGameEntity {
   void *data;
 };
 
-extern const CGameEntityClass *cgameEntityClasses[];
-extern const size_t cgameNumEntityClasses;
-
 extern Vector *cgameEntities;
 
 CGameEntity *Cg_EntityForDefinition(const Entity *e);

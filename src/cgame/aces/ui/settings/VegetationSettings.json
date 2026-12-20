@@ -1,0 +1,43 @@
+{
+  "identifier": "vegetationSettings",
+  "class": "Box",
+  "label": {
+    "text": {
+      "text": "Vegetation"
+    }
+  },
+  "contentView": {
+    "subviews": [
+      {
+        "class": "Input",
+        "label": {
+          "text": {
+            "text": "Grass"
+          }
+        },
+        "control": {
+          "class": "CvarSlider",
+          "var": "cg_grassDensity",
+          "classNames": ["effectQuality"],
+          "values": [1, 2, 4],
+          "labels": ["Low", "Medium", "High"]
+        }
+      },
+      {
+        "class": "Input",
+        "label": {
+          "text": {
+            "text": "Trees"
+          }
+        },
+        "control": {
+          "class": "CvarSlider",
+          "var": "cg_vegetationDensity",
+          "classNames": ["effectQuality"],
+          "values": [1, 2, 3],
+          "labels": ["Low", "Medium", "High"]
+        }
+      }
+    ]
+  }
+}

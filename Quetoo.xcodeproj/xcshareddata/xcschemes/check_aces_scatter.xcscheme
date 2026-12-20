@@ -16,8 +16,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "ACE7E5000000000000000049"
-               BuildableName = "check_grass"
-               BlueprintName = "check_grass"
+               BuildableName = "check_aces_scatter"
+               BlueprintName = "check_aces_scatter"
                ReferencedContainer = "container:Quetoo.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -47,8 +47,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "ACE7E5000000000000000049"
-            BuildableName = "check_grass"
-            BlueprintName = "check_grass"
+            BuildableName = "check_aces_scatter"
+            BlueprintName = "check_aces_scatter"
             ReferencedContainer = "container:Quetoo.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -64,8 +64,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "ACE7E5000000000000000049"
-            BuildableName = "check_grass"
-            BlueprintName = "check_grass"
+            BuildableName = "check_aces_scatter"
+            BlueprintName = "check_aces_scatter"
             ReferencedContainer = "container:Quetoo.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

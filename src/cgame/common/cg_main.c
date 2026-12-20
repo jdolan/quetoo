@@ -70,14 +70,12 @@ Cvar *cg_fov;
 Cvar *cg_fovZoomMin;
 Cvar *cg_fovZoomMax;
 Cvar *cg_fovInterpolate;
-Cvar *cg_grassDensity;
 Cvar *cg_hitSound;
 Cvar *cg_hud;
 Cvar *cg_predict;
 Cvar *cg_quickJoinMaxPing;
 Cvar *cg_quickJoinMinClients;
 Cvar *cg_spritePhysics;
-Cvar *cg_vegetationDensity;
 Cvar *cg_cameraMode;
 Cvar *cg_thirdPerson;
 Cvar *cg_thirdPersonX;
@@ -212,14 +210,12 @@ static void Cg_Init(void) {
   cg_fovZoomMin = cgi.AddCvar("cg_fovZoomMin", "55", CVAR_ARCHIVE, "The narrowest field of view, in degrees, that the zoom reaches, and the one that +zoom holds.");
   cg_fovZoomMax = cgi.AddCvar("cg_fovZoomMax", "140", CVAR_ARCHIVE, "The widest field of view, in degrees, that the zoom reaches: wider than cg_fov, to see more for a moment.");
   cg_fovInterpolate = cgi.AddCvar("cg_fovInterpolate", "1", CVAR_ARCHIVE, "The time, in tenths of a second, in which the view eases most of the way to a new field of view, or 0 to change at once.");
-  cg_grassDensity = cgi.AddCvar("cg_grassDensity", "1", CVAR_ARCHIVE, "The density of the grass a map grows around the camera (misc_grass), as a multiple of the map's, or 0 for none.");
   cg_hitSound = cgi.AddCvar("cg_hitSound", "1", CVAR_ARCHIVE, "Play a hit sound when damaging an enemy.");
   cg_hud = cgi.AddCvar("cg_hud", "default", CVAR_ARCHIVE, "The HUD variant: the ui/hud/<name> directory its layout and style are read from (Default is default)");
   cg_predict = cgi.AddCvar("cg_predict", "1", 0, "Use client side movement prediction");
   cg_quickJoinMaxPing = cgi.AddCvar("cg_quickJoinMaxPing", "200", CVAR_ARCHIVE, "Maximum ping allowed for quick join");
   cg_quickJoinMinClients = cgi.AddCvar("cg_quickJoinMinClients", "1", CVAR_ARCHIVE, "Minimum clients allowed for quick join");
   cg_spritePhysics = cgi.AddCvar("cg_spritePhysics", "1", CVAR_ARCHIVE, "Whether to enable sprite physics or not.");
-  cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "3", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
   // deliberately not archived: the server overrules this whenever it decides what, if anything,
   // is being watched, so a persisted value would be one the player never chose
   cg_cameraMode = cgi.AddCvar("cg_cameraMode", "0", 0,

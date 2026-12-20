@@ -20,7 +20,7 @@
  */
 
 #include "tests.h"
-#include "cg_grass.h"
+#include "cg_aces_scatter.h"
 
 Quetoo quetoo;
 
@@ -333,7 +333,7 @@ int32_t main(int32_t argc, char **argv) {
 
   Test_Init(argc, argv);
 
-  TCase *tcase = tcase_create("check_grass");
+  TCase *tcase = tcase_create("check_aces_scatter");
   tcase_add_checked_fixture(tcase, setup, teardown);
 
   tcase_add_test(tcase, check_Cg_SplitMix);
@@ -348,7 +348,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_ColorMapSize);
   tcase_add_test(tcase, check_Cg_ColorMapShrink);
 
-  Suite *suite = suite_create("check_grass");
+  Suite *suite = suite_create("check_aces_scatter");
   suite_add_tcase(suite, tcase);
 
   int32_t failed = Test_Run(suite);

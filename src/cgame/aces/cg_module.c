@@ -42,6 +42,7 @@
 
 Cvar *cg_aircraft;
 Cvar *cg_forceLiveries;
+Cvar *cg_grassDensity;
 Cvar *cg_markers;
 Cvar *cg_chart;
 Cvar *cg_chartAlpha;
@@ -49,6 +50,7 @@ Cvar *cg_chartSize;
 Cvar *cg_chartZoom;
 Cvar *cg_stickCentering;
 Cvar *cg_stickRange;
+Cvar *cg_vegetationDensity;
 Cvar *cg_seats[MAX_AIRCRAFT];
 
 static struct {
@@ -62,7 +64,7 @@ static struct {
   CGameMainMenuDidLoadHook MainMenuDidLoad;
   CGameSettingsDidLoadHook SettingsDidLoad;
   CGameStateDidClearHook StateDidClear;
-  CGameGrassDensityHook GrassDensity;
+  CGameEntityClassesHook EntityClasses;
 } previous;
 
 static bool installed;
@@ -626,17 +628,30 @@ static const char *Cg_MaterialVariant_Aces(void) {
 }
 
 /**
- * @brief No grass grows through winter's snow. The grass is the season's that the level loaded in, as
- * the ground is, whose colour tints it, so that it does not stand white on the snow if the season
- * turns before the next level.
+ * @brief The most classes of entity that the client game makes from a level's: Quetoo's and aces's.
  */
-static float Cg_GrassDensity_Aces(const CGameEntity *grass) {
+#define CG_MAX_ENTITY_CLASSES 32
 
-  if (!Str_Compare(Cg_Season(), "winter")) {
-    return 0.f;
+/**
+ * @brief Aces's grass and trees, which it alone makes, besides Quetoo's entities.
+ */
+static const CGameEntityClass *const *Cg_EntityClasses_Aces(size_t *count) {
+
+  static const CGameEntityClass *classes[CG_MAX_ENTITY_CLASSES];
+  static size_t numClasses;
+
+  if (!numClasses) {
+    const CGameEntityClass *const *quetoo = previous.EntityClasses(&numClasses);
+    assert(numClasses + 2 <= lengthof(classes));
+
+    memcpy(classes, quetoo, numClasses * sizeof(*classes));
+
+    classes[numClasses++] = &cgameMiscGrass;
+    classes[numClasses++] = &cgameMiscVegetation;
   }
 
-  return previous.GrassDensity(grass);
+  *count = numClasses;
+  return classes;
 }
 
 /**
@@ -656,20 +671,31 @@ static void Cg_MainMenuDidLoad_Aces(MainViewController *mainMenu) {
 
 /**
  * @brief Adds the aircraft's settings to the Graphics tab, beneath its display, view and quality:
- * whether the other pilots' aircraft are drawn in their default liveries.
+ * whether the other pilots' aircraft are drawn in their default liveries; and the vegetation's,
+ * beneath its lighting and effects: how dense the grass and the trees grow.
  */
 static void Cg_SettingsDidLoad_Aces(SettingsViewController *settings) {
 
   previous.SettingsDidLoad(settings);
 
-  View *column = $(((ViewController *) settings)->view, descendantWithIdentifier, "displayColumn");
-  assert(column);
+  const struct {
+    const char *column, *resource;
+  } boxes[] = {
+    { "displayColumn", "ui/settings/AircraftSettings.json" },
+    { "lightingColumn", "ui/settings/VegetationSettings.json" },
+  };
 
-  View *aircraft = $$(View, viewWithResourceName, "ui/settings/AircraftSettings.json", NULL);
-  assert(aircraft);
+  for (size_t i = 0; i < lengthof(boxes); i++) {
 
-  $(column, addSubview, aircraft);
-  release(aircraft);
+    View *column = $(((ViewController *) settings)->view, descendantWithIdentifier, boxes[i].column);
+    assert(column);
+
+    View *box = $$(View, viewWithResourceName, boxes[i].resource, NULL);
+    assert(box);
+
+    $(column, addSubview, box);
+    release(box);
+  }
 }
 
 /**
@@ -764,6 +790,9 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("prevLivery", Cg_PrevLivery_f, CMD_CGAME, "Choose the previous livery of your aircraft, which you wear at once.");
 
   cg_forceLiveries = cgi.AddCvar("cg_forceLiveries", "0", CVAR_ARCHIVE, "Force all other pilots' aircraft, and their wrecks, into their type's default livery, so that their liveries, each of which takes much video memory, are not loaded.");
+
+  cg_grassDensity = cgi.AddCvar("cg_grassDensity", "1", CVAR_ARCHIVE, "The density of the grass a map grows around the camera (misc_grass), as a multiple of the map's, or 0 for none.");
+  cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "3", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
 
   cg_markers = cgi.AddCvar("cg_markers", "0", CVAR_ARCHIVE, "Whether to mark the aerodromes and other places on the screen, with their distances, if the server allows it.");
 
@@ -864,8 +893,8 @@ void Cg_Module_Init(void) {
 
     Cg_MaterialVariant = Cg_MaterialVariant_Aces;
 
-    previous.GrassDensity = Cg_GrassDensity;
-    Cg_GrassDensity = Cg_GrassDensity_Aces;
+    previous.EntityClasses = Cg_EntityClasses;
+    Cg_EntityClasses = Cg_EntityClasses_Aces;
   }
 }
 

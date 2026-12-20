@@ -72,7 +72,7 @@ src/tests/check_r_instance
 src/tests/check_r_media
 src/tests/check_g_aces
 src/tests/check_g_race
-src/tests/check_grass
+src/tests/check_aces_scatter
 src/tests/check_shared
 src/tests/check_vector
 src/tests/check_weather

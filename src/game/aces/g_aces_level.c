@@ -607,9 +607,24 @@ static const char *quetooClasses[] = {
 };
 
 /**
+ * @brief Aces's entities that the client game alone makes, its grass and its trees, which the server has
+ * no part in, and frees as it spawns them.
+ */
+static const char *clientClasses[] = {
+  "misc_grass", "misc_vegetation",
+};
+
+/**
  * @see g_aces.h
  */
 bool G_InitEntity_Aces(GameEntity *ent) {
+
+  for (size_t i = 0; i < lengthof(clientClasses); i++) {
+    if (!Str_Compare(ent->classname, clientClasses[i])) {
+      G_FreeEntity(ent);
+      return true;
+    }
+  }
 
   for (size_t i = 0; i < lengthof(quetooClasses); i++) {
     if (!Str_Compare(ent->classname, quetooClasses[i])) {

@@ -31,6 +31,7 @@ libtests_la_LIBADD = \
 
 TESTS = \
 	check_aces \
+	check_aces_scatter \
 	check_archive \
 	check_atlas \
 	check_box \
@@ -44,7 +45,6 @@ TESTS = \
 	check_filesystem \
 	check_g_aces \
 	check_g_race \
-	check_grass \
 	check_http \
 	check_installer \
 	check_manifest \
@@ -105,6 +105,15 @@ check_aces_CFLAGS = \
 check_aces_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
+
+check_aces_scatter_SOURCES = \
+	check_aces_scatter.c \
+	$(top_srcdir)/src/cgame/aces/cg_aces_scatter.c
+check_aces_scatter_CFLAGS = \
+	-I$(top_srcdir)/src/cgame/aces \
+	$(TESTS_CFLAGS)
+check_aces_scatter_LDADD = \
+	$(TESTS_LIBS)
 
 check_archive_SOURCES = \
 	check_archive.c
@@ -248,14 +257,6 @@ check_g_race_CFLAGS = \
 check_g_race_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
-
-check_grass_SOURCES = \
-	check_grass.c
-check_grass_CFLAGS = \
-	-I$(top_srcdir)/src/cgame/common \
-	$(TESTS_CFLAGS)
-check_grass_LDADD = \
-	$(TESTS_LIBS)
 
 check_http_SOURCES = \
 	check_http.c

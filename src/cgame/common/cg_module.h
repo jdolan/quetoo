@@ -480,16 +480,17 @@ extern CGameScreenDidUpdateHook Cg_ScreenDidUpdate;
 /**
  * @}
  * @defgroup cg-hooks-world World
- * @brief How the level's world looks: its textures and its grass. Tails in cg_media.c and
- * cg_entity_grass.c.
+ * @brief How the level's world looks: its textures, and the entities that the client game makes from
+ * the level's own. Tails in cg_media.c and cg_entity.c.
  * @{
  */
 
 /**
  * @brief The variant of the materials' textures that the level loads in, such as a season's,
- * `"winter"`: the renderer loads each texture `<name>` as `<name>_<variant>`, and its normalmap and
- * specularmap as `<name>_<variant>_norm` and `<name>_<variant>_spec`, where those exist, and as
- * itself where they do not. A `misc_grass`'s colour map, a texture, loads in it too.
+ * `"winter"`: the renderer loads each texture `<name>` as `<name>-<variant>`, and its normalmap and
+ * specularmap as `<name>-<variant>_norm` and `<name>-<variant>_spec`, where those exist, and as
+ * itself, or as its material's own variant, where they do not. A module that reads a texture as an
+ * image of its own, as aces's grass reads the ground's colours, may load it in the variant too.
  * @details Replace it; it does not chain, because the textures load in one variant. The client asks
  * as each load pass begins, before any of the level's media load, so a module answers from the
  * config strings it has. The tail answers `NULL`, for none, and the textures load as themselves.
@@ -499,18 +500,18 @@ typedef const char *(*CGameMaterialVariantHook)(void);
 
 extern CGameMaterialVariantHook Cg_MaterialVariant;
 
-typedef struct CGameEntity CGameEntity;
-
 /**
- * @brief The density of the grass a `misc_grass` grows, as a multiple of its own and of
- * `cg_grassDensity`. A module that thins the grass, or clears it, as aces does under winter's snow,
- * answers less than 1.
- * @details Chainable: a feature multiplies what previous answers. The tail answers 1. It is asked
- * each frame for each `misc_grass`, which builds its tiles again when the answer changes.
+ * @brief The classes of the entities that the client game makes from the level's, by which
+ * `Cg_LoadEntities` and the editor find a classname's. A module that makes entities of its own, as
+ * aces makes its grass and its trees, answers the previous classes and its own.
+ * @details Chainable: a feature answers the previous list with its own added, in an array that lives
+ * as long as the module. The tail answers Quetoo's. It is asked as each level's entities load.
+ * @param count The number of classes, out.
+ * @return The classes.
  */
-typedef float (*CGameGrassDensityHook)(const CGameEntity *grass);
+typedef const CGameEntityClass *const *(*CGameEntityClassesHook)(size_t *count);
 
-extern CGameGrassDensityHook Cg_GrassDensity;
+extern CGameEntityClassesHook Cg_EntityClasses;
 
 /**
  * @}

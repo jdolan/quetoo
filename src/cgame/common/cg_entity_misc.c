@@ -20,7 +20,34 @@
  */
 
 #include "cg_local.h"
-#include "cg_entity_instance.h"
+
+/**
+ * @brief The edge of the grid cell in which models that stand in no BSP block are instanced together.
+ */
+#define CG_INSTANCED_CELL 2048.f
+
+/**
+ * @see cg_entity_misc.h
+ */
+int64_t Cg_EntityInstancedKey(const Vec3 point, float cell) {
+
+  if (cell <= 0.f) {
+    const RenderBspModel *bsp = cgi.WorldModel()->bsp;
+
+    const RenderBspBlock *block = bsp->blocks;
+    for (int32_t i = 0; i < bsp->numBlocks; i++, block++) {
+      if (Box3_ContainsPoint(block->node->bounds, point)) {
+        return i;
+      }
+    }
+
+    cell = CG_INSTANCED_CELL;
+  }
+
+  const int64_t x = (int64_t) floorf(point.x / cell), y = (int64_t) floorf(point.y / cell);
+
+  return -1 - ((((x + 0x8000) & 0xffff) << 16) | ((y + 0x8000) & 0xffff));
+}
 
 /**
  * @brief The `misc_dist` type.

@@ -74,16 +74,6 @@ struct SettingsViewController {
   Slider *shadowResolution;
   Slider *lightingDistance;
 
-  /**
-   * @brief The grass density Slider, whose values are `cg_grassDensity`.
-   */
-  Slider *grassDensity;
-
-  /**
-   * @brief The trees' density Slider, whose values are `cg_vegetationDensity`.
-   */
-  Slider *vegetationDensity;
-
   Slider *voiceThreshold;
 };
 
