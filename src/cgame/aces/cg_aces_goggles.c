@@ -340,8 +340,12 @@ void Cg_OilSpatter(uint8_t *pixels, int32_t width, int32_t height, int32_t pitch
     float color[3];
     memcpy(color, oilColors[2 + (int32_t) (2.f * Cg_OilRandom(&state))], sizeof(color));
 
-    Cg_OilSmear(buffer, width, height, x, y, scale * Mixf(90.f, 200.f, Cg_OilRandom(&state)),
-                scale * Mixf(30.f, 70.f, Cg_OilRandom(&state)), angle, color, Mixf(.12f, .22f, Cg_OilRandom(&state)));
+    // drawn in order, as an argument list's are not
+    const float rx = scale * Mixf(90.f, 200.f, Cg_OilRandom(&state));
+    const float ry = scale * Mixf(30.f, 70.f, Cg_OilRandom(&state));
+    const float alpha = Mixf(.12f, .22f, Cg_OilRandom(&state));
+
+    Cg_OilSmear(buffer, width, height, x, y, rx, ry, angle, color, alpha);
   }
 
   // splashes of drops, more of them low in the view, where the engine throws them from
