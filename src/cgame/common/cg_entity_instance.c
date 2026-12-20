@@ -103,7 +103,7 @@ byte *Cg_LoadColorMap(const char *name, void *owner, int32_t *width, int32_t *he
     char stripped[MAX_QPATH];
     StripExtension(name, stripped, sizeof(stripped));
 
-    surface = cgi.LoadSurface(va("%s_%s", stripped, variant));
+    surface = cgi.LoadSurface(va("%s-%s", stripped, variant));
   }
 
   if (!surface) {

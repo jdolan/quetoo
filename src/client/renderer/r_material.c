@@ -31,9 +31,9 @@ static struct {
 
 /**
  * @brief Sets the variant of the materials' textures for the load pass about to begin: each texture
- * `<name>` resolves as `<name>_<variant>`, and its normalmap and specularmap as
- * `<name>_<variant>_norm` and `<name>_<variant>_spec`, where those exist, and as itself where they
- * do not. See `Material_ResolveVariant`.
+ * `<name>` resolves as `<name>-<variant>`, and its normalmap and specularmap as
+ * `<name>-<variant>_norm` and `<name>-<variant>_spec`, where those exist, and as the material's own
+ * variant's or as itself where they do not. See `Material_ResolveVariant`.
  * @details The client sets it before `R_BeginLoading`, as the client game answers it, and to
  * none as the client game shuts down, so that a game that sets none sees no change. A material
  * kept from a load pass in another variant is resolved again as the pass registers it, and its

@@ -354,24 +354,24 @@ START_TEST(check_Material_VariantName) {
 	char name[MAX_QPATH];
 
 	Material_VariantName("aces/cappy-ground", NULL, "winter", name, sizeof(name));
-	ck_assert_str_eq(name, "aces/cappy-ground_winter");
+	ck_assert_str_eq(name, "aces/cappy-ground-winter");
 
 	// a map's variant goes before its suffix, so that it is the variant's own map
 	Material_VariantName("aces/cappy-ground_norm", "_norm", "winter", name, sizeof(name));
-	ck_assert_str_eq(name, "aces/cappy-ground_winter_norm");
+	ck_assert_str_eq(name, "aces/cappy-ground-winter_norm");
 
 	Material_VariantName("aces/cappy-ground_spec", "_spec", "autumn", name, sizeof(name));
-	ck_assert_str_eq(name, "aces/cappy-ground_autumn_spec");
+	ck_assert_str_eq(name, "aces/cappy-ground-autumn_spec");
 
 	Material_VariantName("aces/cappy-ground_d", "_d", "spring", name, sizeof(name));
-	ck_assert_str_eq(name, "aces/cappy-ground_spring_d");
+	ck_assert_str_eq(name, "aces/cappy-ground-spring_d");
 
 	// a map named otherwise, and a name that is only the suffix, take the variant at their end
 	Material_VariantName("aces/relief", "_norm", "spring", name, sizeof(name));
-	ck_assert_str_eq(name, "aces/relief_spring");
+	ck_assert_str_eq(name, "aces/relief-spring");
 
 	Material_VariantName("_norm", "_norm", "winter", name, sizeof(name));
-	ck_assert_str_eq(name, "_norm_winter");
+	ck_assert_str_eq(name, "_norm-winter");
 
 } END_TEST
 
@@ -380,9 +380,9 @@ START_TEST(check_Material_ResolveVariant_preferred) {
 	Test_WriteFile("check_season.png", "x");
 	Test_WriteFile("check_season_norm.png", "x");
 	Test_WriteFile("check_season_spec.png", "x");
-	Test_WriteFile("check_season_winter.png", "x");
-	Test_WriteFile("check_season_winter_norm.png", "x");
-	Test_WriteFile("check_season_winter_spec.png", "x");
+	Test_WriteFile("check_season-winter.png", "x");
+	Test_WriteFile("check_season-winter_norm.png", "x");
+	Test_WriteFile("check_season-winter_spec.png", "x");
 
 	Material *m = Material_Load("check_season", ASSET_CONTEXT_NONE);
 	ck_assert_ptr_nonnull(m);
@@ -393,9 +393,9 @@ START_TEST(check_Material_ResolveVariant_preferred) {
 
 	ck_assert_int_eq(Material_ResolveVariant(m, "winter"), 3);
 
-	ck_assert_str_eq(m->diffusemap.path, "check_season_winter.png");
-	ck_assert_str_eq(m->normalmap.path, "check_season_winter_norm.png");
-	ck_assert_str_eq(m->specularmap.path, "check_season_winter_spec.png");
+	ck_assert_str_eq(m->diffusemap.path, "check_season-winter.png");
+	ck_assert_str_eq(m->normalmap.path, "check_season-winter_norm.png");
+	ck_assert_str_eq(m->specularmap.path, "check_season-winter_spec.png");
 
 	// the names are kept, so that the material saves as it was written
 	ck_assert_str_eq(m->diffusemap.name, "check_season");
@@ -411,8 +411,8 @@ START_TEST(check_Material_ResolveVariant_fallback) {
 	Test_WriteFile("check_fall.png", "x");
 	Test_WriteFile("check_fall_norm.png", "x");
 	Test_WriteFile("check_fall_spec.png", "x");
-	Test_WriteFile("check_fall_autumn.png", "x");
-	Test_WriteFile("check_fall_spring_spec.png", "x");
+	Test_WriteFile("check_fall-autumn.png", "x");
+	Test_WriteFile("check_fall-spring_spec.png", "x");
 
 	Material *m = Material_Load("check_fall", ASSET_CONTEXT_NONE);
 	ck_assert_ptr_nonnull(m);
@@ -420,7 +420,7 @@ START_TEST(check_Material_ResolveVariant_fallback) {
 	// autumn's diffusemap is its own, and its normalmap and specularmap are summer's
 	ck_assert_int_eq(Material_ResolveVariant(m, "autumn"), 1);
 
-	ck_assert_str_eq(m->diffusemap.path, "check_fall_autumn.png");
+	ck_assert_str_eq(m->diffusemap.path, "check_fall-autumn.png");
 	ck_assert_str_eq(m->normalmap.path, "check_fall_norm.png");
 	ck_assert_str_eq(m->specularmap.path, "check_fall_spec.png");
 
@@ -429,7 +429,7 @@ START_TEST(check_Material_ResolveVariant_fallback) {
 
 	ck_assert_str_eq(m->diffusemap.path, "check_fall.png");
 	ck_assert_str_eq(m->normalmap.path, "check_fall_norm.png");
-	ck_assert_str_eq(m->specularmap.path, "check_fall_spring_spec.png");
+	ck_assert_str_eq(m->specularmap.path, "check_fall-spring_spec.png");
 
 	// and winter has none of its own
 	ck_assert_int_eq(Material_ResolveVariant(m, "winter"), 0);
@@ -446,9 +446,9 @@ START_TEST(check_Material_ResolveVariant_none) {
 
 	Test_WriteFile("check_none.png", "x");
 	Test_WriteFile("check_none_norm.png", "x");
-	Test_WriteFile("check_none_winter.png", "x");
-	Test_WriteFile("check_none_winter_norm.png", "x");
-	Test_WriteFile("check_none_winter_spec.png", "x");
+	Test_WriteFile("check_none-winter.png", "x");
+	Test_WriteFile("check_none-winter_norm.png", "x");
+	Test_WriteFile("check_none-winter_spec.png", "x");
 
 	Material *m = Material_Load("check_none", ASSET_CONTEXT_NONE);
 	ck_assert_ptr_nonnull(m);
@@ -463,8 +463,8 @@ START_TEST(check_Material_ResolveVariant_none) {
 	// a texture the material does not have has no variant: winter's specularmap is not taken
 	ck_assert_int_eq(Material_ResolveVariant(m, "winter"), 2);
 
-	ck_assert_str_eq(m->diffusemap.path, "check_none_winter.png");
-	ck_assert_str_eq(m->normalmap.path, "check_none_winter_norm.png");
+	ck_assert_str_eq(m->diffusemap.path, "check_none-winter.png");
+	ck_assert_str_eq(m->normalmap.path, "check_none-winter_norm.png");
 	ck_assert_str_eq(m->specularmap.path, "");
 
 	// and back again, as a level in winter is followed by one in summer
@@ -492,11 +492,11 @@ START_TEST(check_Material_ResolveVariant_named) {
 	);
 
 	Test_WriteFile("check_ground_d.png", "x");
-	Test_WriteFile("check_ground_winter_d.png", "x");
+	Test_WriteFile("check_ground-winter_d.png", "x");
 	Test_WriteFile("check_relief.png", "x");
-	Test_WriteFile("check_relief_winter.png", "x");
+	Test_WriteFile("check_relief-winter.png", "x");
 	Test_WriteFile("check_detail.png", "x");
-	Test_WriteFile("check_detail_winter.png", "x");
+	Test_WriteFile("check_detail-winter.png", "x");
 
 	Material *m = Material_Load("check_ground", ASSET_CONTEXT_NONE);
 	ck_assert_ptr_nonnull(m);
@@ -507,9 +507,9 @@ START_TEST(check_Material_ResolveVariant_named) {
 	// the maps the material names, and its stage's texture, each take their variant
 	ck_assert_int_eq(Material_ResolveVariant(m, "winter"), 3);
 
-	ck_assert_str_eq(m->diffusemap.path, "check_ground_winter_d.png");
-	ck_assert_str_eq(m->normalmap.path, "check_relief_winter.png");
-	ck_assert_str_eq(m->stages->asset.path, "check_detail_winter.png");
+	ck_assert_str_eq(m->diffusemap.path, "check_ground-winter_d.png");
+	ck_assert_str_eq(m->normalmap.path, "check_relief-winter.png");
+	ck_assert_str_eq(m->stages->asset.path, "check_detail-winter.png");
 	ck_assert_str_eq(m->stages->asset.name, "check_detail");
 
 	// and save as they were written
@@ -522,6 +522,68 @@ START_TEST(check_Material_ResolveVariant_named) {
 	ck_assert_str_eq(m->diffusemap.path, "check_ground_d.png");
 	ck_assert_str_eq(m->normalmap.path, "check_relief.png");
 	ck_assert_str_eq(m->stages->asset.path, "check_detail.png");
+
+	Material_Free(m);
+
+} END_TEST
+
+START_TEST(check_Material_ResolveVariant_own) {
+
+	Test_WriteFile("check_terrain.mat",
+		"{\n"
+		"	diffusemap check_terrain\n"
+		"	variant summer\n"
+		"	{\n"
+		"		texture check_grain\n"
+		"		blend zero one_minus_src_color\n"
+		"	}\n"
+		"}\n"
+	);
+
+	Test_WriteFile("check_terrain-summer.png", "x");
+	Test_WriteFile("check_terrain-summer_norm.png", "x");
+	Test_WriteFile("check_terrain-summer_spec.png", "x");
+	Test_WriteFile("check_terrain-winter.png", "x");
+	Test_WriteFile("check_terrain-winter_norm.png", "x");
+	Test_WriteFile("check_grain.png", "x");
+
+	Material *m = Material_Load("check_terrain", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_ptr_nonnull(m->stages);
+	ck_assert_str_eq(m->variant, "summer");
+
+	// with none asked for, its textures are its own variant's, for there are none of its own name
+	ck_assert_str_eq(m->diffusemap.path, "check_terrain-summer.png");
+	ck_assert_str_eq(m->normalmap.path, "check_terrain-summer_norm.png");
+	ck_assert_str_eq(m->specularmap.path, "check_terrain-summer_spec.png");
+	ck_assert_str_eq(m->stages->asset.path, "check_grain.png");
+
+	// winter's are winter's where it has them, and its own variant's where it has not
+	ck_assert_int_eq(Material_ResolveVariant(m, "winter"), 2);
+
+	ck_assert_str_eq(m->diffusemap.path, "check_terrain-winter.png");
+	ck_assert_str_eq(m->normalmap.path, "check_terrain-winter_norm.png");
+	ck_assert_str_eq(m->specularmap.path, "check_terrain-summer_spec.png");
+	ck_assert_str_eq(m->stages->asset.path, "check_grain.png");
+
+	// its own variant asked for is its own, and none asked for is too
+	ck_assert_int_eq(Material_ResolveVariant(m, "summer"), 3);
+	ck_assert_str_eq(m->diffusemap.path, "check_terrain-summer.png");
+
+	ck_assert_int_eq(Material_ResolveVariant(m, NULL), 0);
+	ck_assert_str_eq(m->diffusemap.path, "check_terrain-summer.png");
+	ck_assert_str_eq(m->normalmap.path, "check_terrain-summer_norm.png");
+
+	// it saves its variant, and none of its maps' names, which it takes from its own
+	ck_assert(Material_Save(m));
+	Material_Free(m);
+
+	m = Material_Load("check_terrain", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+
+	ck_assert_str_eq(m->variant, "summer");
+	ck_assert_str_eq(m->diffusemap.path, "check_terrain-summer.png");
+	ck_assert_str_eq(m->normalmap.path, "check_terrain-summer_norm.png");
 
 	Material_Free(m);
 
@@ -550,6 +612,7 @@ int32_t main(int32_t argc, char **argv) {
 	tcase_add_test(tcase, check_Material_ResolveVariant_fallback);
 	tcase_add_test(tcase, check_Material_ResolveVariant_none);
 	tcase_add_test(tcase, check_Material_ResolveVariant_named);
+	tcase_add_test(tcase, check_Material_ResolveVariant_own);
 
 	Suite *suite = suite_create("check_material");
 	suite_add_tcase(suite, tcase);

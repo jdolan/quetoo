@@ -479,6 +479,14 @@ typedef struct Material {
   char basename[MAX_QPATH];
 
   /**
+   * @brief The variant, such as a season, `summer`, that the material's textures resolve as where
+   * none is asked for, and where the variant asked for has none of its own: a material whose
+   * textures are each named for a variant, and none for itself, as a map's ground in each season is,
+   * `cappy-ground-summer`. Empty for a material whose textures are named for themselves.
+   */
+  char variant[MAX_QPATH];
+
+  /**
    * @brief The asset context for this material (e.g. textures, models, players).
    */
   AssetContext context;
@@ -585,9 +593,10 @@ void Material_Free(Material *material);
 bool Material_Resolve(Material *material);
 
 /**
- * @brief Writes the name of a texture's variant: the variant inserted before the suffix that the
- * name ends with, or else appended. `cappy-ground` in `winter` is `cappy-ground_winter`, and its
- * normalmap, `cappy-ground_norm` with the suffix `_norm`, is `cappy-ground_winter_norm`.
+ * @brief Writes the name of a texture's variant: the variant, after a hyphen, inserted before the
+ * suffix that the name ends with, or else appended. `cappy-ground` in `winter` is
+ * `cappy-ground-winter`, and its normalmap, `cappy-ground_norm` with the suffix `_norm`, is
+ * `cappy-ground-winter_norm`.
  * @param name The texture's name.
  * @param suffix The suffix of the map that the texture is, such as `_norm`, or `NULL` for none.
  * @param variant The variant, such as `winter`.
@@ -596,10 +605,12 @@ void Material_VariantName(const char *name, const char *suffix, const char *vari
 
 /**
  * @brief Resolves the paths of the material's textures in the variant, such as a season, `winter`:
- * each as its variant, `<name>_<variant>`, where that exists, and as itself where it does not. The
- * diffusemap `<name>` is looked up as `<name>_<variant>`, its normalmap and specularmap as
- * `<name>_<variant>_norm` and `<name>_<variant>_spec`, and a stage's texture as the diffusemap is.
- * A texture has a variant only where it has itself: a material with no normalmap takes no variant's.
+ * each as its variant, `<name>-<variant>`, where that exists, and else as the material's own variant
+ * (`variant`), where its textures are each named for one, and else as itself. The diffusemap
+ * `<name>` is looked up as `<name>-<variant>`, its normalmap and specularmap as
+ * `<name>-<variant>_norm` and `<name>-<variant>_spec`, and a stage's texture as the diffusemap is.
+ * A texture has a variant only where it has itself, or its own variant has: a material with no
+ * normalmap takes no variant's.
  * @details The names are kept, and only the paths change, so that the material saves as it was
  * written, and may be resolved again in another variant, or in none, which resolves each texture
  * as `Material_Resolve` does. An animation's frames and a flare's sprite are not varied.

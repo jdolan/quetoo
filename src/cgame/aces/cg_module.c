@@ -618,13 +618,11 @@ static void Cg_MediaDidLoad_Aces(void) {
 
 /**
  * @brief The level's textures are its season's: the ground under snow in winter, and the leaves
- * turned in autumn and fresh in spring. Summer's are the textures themselves.
+ * turned in autumn and fresh in spring. Summer is a season as the others are: a texture with no
+ * season's of its own, as a tree's in summer, is itself, and the ground's is named for each.
  */
 static const char *Cg_MaterialVariant_Aces(void) {
-
-  const char *season = Cg_LoadSeason();
-
-  return Str_Compare(season, "summer") ? season : NULL;
+  return Cg_LoadSeason();
 }
 
 /**
