@@ -52,20 +52,21 @@ PRESETS = {
     "main_crop": 0.55,  # the share of a parcel's strips in its first crop, the rest sharing the others
     "contrast": 1.0,  # how far the crops' colours stand from their mean
     # the crops, as colours, how common they are, how tall they stand, in units, and how plainly their rows
-    # show, from 0 to 1
+    # show, from 0 to 1. Summer's greens, the crops', the meadows', the woods' and the hedges', are rich, deep and
+    # dark, darker than spring's fresh ones, among the straw and the earth
     "crops": (
       ((172, 152, 104), 0.16, 1.0, 0.7),  # ripe wheat
-      ((80, 106, 46), 0.09, 0.7, 0.6),  # green wheat
+      ((63, 102, 29), 0.09, 0.7, 0.6),  # green wheat
       ((134, 128, 82), 0.14, 0.8, 0.7),  # oats and barley
-      ((62, 86, 36), 0.08, 0.4, 1.0),  # beet and potatoes
-      ((86, 112, 52), 0.10, 0.3, 0.1),  # meadow
+      ((47, 84, 21), 0.08, 0.4, 1.0),  # beet and potatoes
+      ((64, 110, 31), 0.10, 0.3, 0.1),  # meadow
       ((120, 122, 76), 0.14, 0.2, 0.2),  # fallow
       ((130, 106, 82), 0.12, 0.0, 1.0),  # ploughed loam
       ((170, 150, 120), 0.05, 0.0, 0.9),  # ploughed over chalk
-      ((70, 98, 42), 0.06, 0.4, 0.3),  # clover and lucerne
+      ((52, 94, 24), 0.06, 0.4, 0.3),  # clover and lucerne
     ),
-    "wet_meadow": (84, 114, 60),
-    "forest_floor": (46, 66, 30),
+    "wet_meadow": (63, 108, 40),
+    "forest_floor": (34, 62, 20),
     "road": (186, 176, 150),
     "water": (52, 62, 60),
     "chalk": (164, 156, 132),
@@ -77,7 +78,7 @@ PRESETS = {
     "grain": 0.045,
     "rows": 0.10,
     "tramlines": 0.12,
-    "hedge": ((38, 58, 24), 4.5, 3.0),
+    "hedge": ((30, 54, 18), 4.5, 3.0),
     "row_relief": 0.18,  # the rows' depth, in units
     "row_spacing": (12.0, 18.0),  # the distance between rows, in units, from field to field
     # the relief, in units: the land's, exaggerated by this; the woods' canopy, and its lumps, a crown
@@ -102,8 +103,8 @@ PRESETS = {
     # road's edge they run
     "detail": {
       "verge": ((112, 124, 70), 3.0),
-      "bank": ((72, 88, 50), 2.5),
-      "balk": ((100, 116, 62), 0.6),
+      "bank": ((56, 86, 38), 2.5),
+      "balk": ((82, 112, 50), 0.6),
       "headland": (9.0, 0.06),
       "ruts": (0.16, 2.2),
     },
