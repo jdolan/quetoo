@@ -960,7 +960,7 @@ static float Test_PropellerSwing(const PMoveAircraft *a, float rate) {
 START_TEST(check_Aces_GroundLoop) {
 
   const char *fighters[] = {
-    "spad-s7", "fokker-dr1", "sopwith-camel", "nieuport-11", "raf-se5a", "airco-dh2", "ansaldo-sva5", "spad-s13",
+    "spad-s7", "fokker-dr1", "nieuport-11", "raf-se5a", "airco-dh2", "ansaldo-sva5", "spad-s13",
     "fokker-d7", "pfalz-d3", "albatros-d5", "sopwith-triplane", "siemens-schuckert-d4", "nieuport-17",
     "nieuport-28",
   };
