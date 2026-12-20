@@ -82,6 +82,20 @@ typedef struct {
 } FlightControlsBox;
 
 /**
+ * @return A tab's view, inflated from its JSON layout, with the tabs' stylesheet.
+ */
+static View *loadTab(const char *name) {
+
+  View *view = $$(View, viewWithResourceName, name, NULL);
+  assert(view);
+
+  view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/controls/FlightControlsViewController.css");
+  assert(view->stylesheet);
+
+  return view;
+}
+
+/**
  * @brief Adds a tab of binds and cvars, which a JSON layout describes, to the tab view. Such a tab
  * needs no code of its own: a command added to aces is a row in its tab's JSON.
  * @param boxes The boxes of other ViewControllers that the tab takes into its columns.
@@ -89,11 +103,7 @@ typedef struct {
  */
 static void addTab(TabViewController *tabViewController, const char *name, const FlightControlsBox *boxes, size_t count) {
 
-  View *view = $$(View, viewWithResourceName, name, NULL);
-  assert(view);
-
-  view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/controls/FlightControlsViewController.css");
-  assert(view->stylesheet);
+  View *view = loadTab(name);
 
   for (size_t i = 0; i < count; i++) {
     $(boxes[i].adopted, loadViewIfNeeded);
@@ -113,6 +123,46 @@ static void addTab(TabViewController *tabViewController, const char *name, const
 
   $((ViewController *) tabViewController, addChildViewController, viewController);
   release(viewController);
+}
+
+/**
+ * @brief Adds the Devices tab: the joysticks, the mouse and head tracking. The joysticks' box is the
+ * common JoystickViewController's, which relays the axes' motion to its rows and reloads them as
+ * devices come and go, all within its own view: so the tab's layout becomes that controller's view,
+ * with the box moved into it, and the controller is the tab.
+ */
+static void addDevicesTab(TabViewController *tabViewController) {
+
+  ViewController *joystick = $((ViewController *) alloc(JoystickViewController), init);
+  assert(joystick);
+
+  $(joystick, loadViewIfNeeded);
+
+  ViewController *headTracking = $((ViewController *) alloc(HeadTrackingViewController), init);
+  assert(headTracking);
+
+  $(headTracking, loadViewIfNeeded);
+
+  View *view = loadTab("ui/controls/DevicesTab.json");
+
+  // the axes' rows are styled by the joystick controller's own stylesheet, which goes with them
+  View *axes = $(joystick->view, descendantWithIdentifier, "joystickAxes");
+  assert(axes);
+
+  axes->stylesheet = retain(joystick->view->stylesheet);
+
+  $(((Box *) axes)->label->text, setText, "Joysticks");
+
+  adoptBox(view, joystick->view, "joystickAxes", "joystickRow");
+  adoptBox(view, headTracking->view, "headTracking", "headTrackingColumn");
+
+  release(headTracking);
+
+  $(joystick, setView, view);
+  release(view);
+
+  $((ViewController *) tabViewController, addChildViewController, joystick);
+  release(joystick);
 }
 
 #pragma mark - Object
@@ -148,36 +198,23 @@ static void loadView(ViewController *self) {
   assert(this->tabViewController);
 
   addTab(this->tabViewController, "ui/controls/FlightTab.json", NULL, 0);
+  addTab(this->tabViewController, "ui/controls/ViewTab.json", NULL, 0);
 
-  // head tracking is the pilot's view, so the View tab takes its box into the Time column
-  ViewController *headTracking = $((ViewController *) alloc(HeadTrackingViewController), init);
-  assert(headTracking);
-
-  addTab(this->tabViewController, "ui/controls/ViewTab.json", (const FlightControlsBox []) {
-    { headTracking, "headTracking", "timeColumn" },
-  }, 1);
-  release(headTracking);
+  addDevicesTab(this->tabViewController);
 
   // the common communication, vote and capture boxes are the pilot's as much as a marine's, so the
-  // Communication tab takes them into its columns rather than copying their rows
+  // General tab takes them into its columns rather than copying their rows
   ViewController *communication = $((ViewController *) alloc(CommunicationCaptureViewController), init);
   assert(communication);
 
-  addTab(this->tabViewController, "ui/controls/CommunicationTab.json", (const FlightControlsBox []) {
+  addTab(this->tabViewController, "ui/controls/GeneralTab.json", (const FlightControlsBox []) {
     { communication, "communication", "communicationColumn" },
-    { communication, "vote", "voteColumn" },
+    { communication, "vote", "communicationColumn" },
     { communication, "capture", "captureColumn" },
   }, 3);
   release(communication);
 
-  // joysticks are as much a pilot's as a marine's, so the common tab serves as it is
-  ViewController *joystick = $((ViewController *) alloc(JoystickViewController), init);
-  assert(joystick);
-
   ViewController *tabViewController = (ViewController *) this->tabViewController;
-
-  $(tabViewController, addChildViewController, joystick);
-  release(joystick);
 
   $(self, addChildViewController, tabViewController);
   $((View *) ((Panel *) view)->contentView, addSubview, tabViewController->view);

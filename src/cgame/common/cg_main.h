@@ -97,6 +97,7 @@ extern Cvar *cg_fov;
 extern Cvar *cg_fovZoomMin;
 extern Cvar *cg_fovZoomMax;
 extern Cvar *cg_fovInterpolate;
+extern Cvar *cg_zoomSpeed;
 extern Cvar *cg_hitSound;
 extern Cvar *cg_predict;
 extern Cvar *cg_quickJoinMaxPing;

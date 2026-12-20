@@ -52,10 +52,10 @@ static Vec2 Cg_Fov(float fovDegrees, float width, float height) {
 #define CG_ZOOM_STEP (0.6931472f / 4.f)
 
 /**
- * @brief Holding `+zoomIn` or `+zoomOut` zooms by this each second, as the log of the
- * magnification: half as much again as double.
+ * @brief The log of two: holding `+zoomIn` or `+zoomOut` zooms by `cg_zoomSpeed` of these each
+ * second, each doubling the magnification.
  */
-#define CG_ZOOM_SPEED (0.6931472f * 1.5f)
+#define CG_ZOOM_DOUBLING 0.6931472f
 
 /**
  * @brief The fraction of its travel that the zoom axis moves to take the zoom back from the keys.
@@ -165,6 +165,7 @@ static void Cg_UpdateFov(void) {
 
   cg_fov->value = Clampf(cg_fov->value, 10.f, 160.f);
   cg_fovInterpolate->value = Clampf(cg_fovInterpolate->value, 0.f, 10.f);
+  cg_zoomSpeed->value = Clampf(cg_zoomSpeed->value, 0.25f, 8.f);
 
   // the zoom always reaches the preferred field of view, whatever its limits say
   const float fov = Cg_FovToZoom(cg_fov->value);
@@ -209,11 +210,11 @@ static void Cg_UpdateFov(void) {
   zoom.steps = 0;
 
   if (zoom.in.state & BUTTON_STATE_HELD) {
-    steer += CG_ZOOM_SPEED * seconds;
+    steer += CG_ZOOM_DOUBLING * cg_zoomSpeed->value * seconds;
   }
 
   if (zoom.out.state & BUTTON_STATE_HELD) {
-    steer -= CG_ZOOM_SPEED * seconds;
+    steer -= CG_ZOOM_DOUBLING * cg_zoomSpeed->value * seconds;
   }
 
   // zooming in narrows the field of view

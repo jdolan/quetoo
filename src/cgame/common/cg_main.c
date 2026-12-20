@@ -70,6 +70,7 @@ Cvar *cg_fov;
 Cvar *cg_fovZoomMin;
 Cvar *cg_fovZoomMax;
 Cvar *cg_fovInterpolate;
+Cvar *cg_zoomSpeed;
 Cvar *cg_hitSound;
 Cvar *cg_hud;
 Cvar *cg_predict;
@@ -210,6 +211,7 @@ static void Cg_Init(void) {
   cg_fovZoomMin = cgi.AddCvar("cg_fovZoomMin", "55", CVAR_ARCHIVE, "The narrowest field of view, in degrees, that the zoom reaches, and the one that +zoom holds.");
   cg_fovZoomMax = cgi.AddCvar("cg_fovZoomMax", "140", CVAR_ARCHIVE, "The widest field of view, in degrees, that the zoom reaches: wider than cg_fov, to see more for a moment.");
   cg_fovInterpolate = cgi.AddCvar("cg_fovInterpolate", "1", CVAR_ARCHIVE, "The time, in tenths of a second, in which the view eases most of the way to a new field of view, or 0 to change at once.");
+  cg_zoomSpeed = cgi.AddCvar("cg_zoomSpeed", "1.5", CVAR_ARCHIVE, "How fast holding +zoomIn or +zoomOut zooms, in doublings of the magnification a second.");
   cg_hitSound = cgi.AddCvar("cg_hitSound", "1", CVAR_ARCHIVE, "Play a hit sound when damaging an enemy.");
   cg_hud = cgi.AddCvar("cg_hud", "default", CVAR_ARCHIVE, "The HUD variant: the ui/hud/<name> directory its layout and style are read from (Default is default)");
   cg_predict = cgi.AddCvar("cg_predict", "1", 0, "Use client side movement prediction");
@@ -264,6 +266,8 @@ static void Cg_Init(void) {
   cgi.AddCmd("ready", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("unready", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("playerList", NULL, CMD_CGAME, NULL);
+  cgi.AddCmd("chaseNext", NULL, CMD_CGAME, "Chase the next player, as a spectator or while dead.");
+  cgi.AddCmd("chasePrevious", NULL, CMD_CGAME, "Chase the previous player, as a spectator or while dead.");
   cgi.AddCmd("chaseStop", NULL, CMD_CGAME, "Stop chasing and return to free spectator flight.");
 
   cgi.AddCmd("camera", Cg_CameraModeCycle_f, CMD_CGAME,

@@ -10,3 +10,11 @@
 .viewControls Box > .contentView > Input > Label {
   min-width: 130;
 }
+
+/* A box's note: what its controls do, or when they apply */
+
+.flightControls .hint > Text,
+.viewControls .hint > Text {
+  color: #8fb1bdff;
+  font-size: 14;
+}

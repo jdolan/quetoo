@@ -11,6 +11,7 @@
       ],
       "subviews": [
         {
+          "identifier": "joystickAxes",
           "class": "Box",
           "label": {
             "text": {

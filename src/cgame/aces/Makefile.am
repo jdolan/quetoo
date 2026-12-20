@@ -51,9 +51,10 @@ cguicontrolsdir = \
 	@PKGLIBDIR@/aces/ui/controls
 
 cguicontrols_DATA = \
-	ui/controls/CommunicationTab.json \
+	ui/controls/DevicesTab.json \
 	ui/controls/FlightControlsViewController.css \
 	ui/controls/FlightTab.json \
+	ui/controls/GeneralTab.json \
 	ui/controls/ViewTab.json
 
 cguiplaydir = \

@@ -1,5 +1,5 @@
 {
-  "identifier": "Aircraft",
+  "identifier": "Flight",
   "class": "StackView",
   "classNames": [
     "flightControls",
@@ -33,30 +33,6 @@
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Nose up"
-                      }
-                    },
-                    "control": {
-                      "class": "BindTextView",
-                      "bind": "+lookUp"
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Nose down"
-                      }
-                    },
-                    "control": {
-                      "class": "BindTextView",
-                      "bind": "+lookDown"
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
                         "text": "Roll left"
                       }
                     },
@@ -75,6 +51,30 @@
                     "control": {
                       "class": "BindTextView",
                       "bind": "+right"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Nose up"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+lookUp"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Nose down"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+lookDown"
                     }
                   },
                   {
@@ -124,18 +124,6 @@
                       "class": "BindTextView",
                       "bind": "+back"
                     }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Auto-level"
-                      }
-                    },
-                    "control": {
-                      "class": "BindTextView",
-                      "bind": "autoLevel"
-                    }
                   }
                 ]
               }
@@ -153,7 +141,7 @@
               "class": "Box",
               "label": {
                 "text": {
-                  "text": "Ignition"
+                  "text": "Engine"
                 }
               },
               "contentView": {
@@ -162,7 +150,19 @@
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Start"
+                        "text": "Ignition"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "engineToggle"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Ignition on"
                       }
                     },
                     "control": {
@@ -174,24 +174,12 @@
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Stop"
+                        "text": "Ignition off"
                       }
                     },
                     "control": {
                       "class": "BindTextView",
                       "bind": "engineStop"
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Toggle"
-                      }
-                    },
-                    "control": {
-                      "class": "BindTextView",
-                      "bind": "engineToggle"
                     }
                   },
                   {
@@ -205,24 +193,12 @@
                       "class": "BindTextView",
                       "bind": "+blipEngine"
                     }
-                  }
-                ]
-              }
-            },
-            {
-              "class": "Box",
-              "label": {
-                "text": {
-                  "text": "Mixture"
-                }
-              },
-              "contentView": {
-                "subviews": [
+                  },
                   {
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Richer"
+                        "text": "Mixture richer"
                       }
                     },
                     "control": {
@@ -234,7 +210,7 @@
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Leaner"
+                        "text": "Mixture leaner"
                       }
                     },
                     "control": {
@@ -246,31 +222,7 @@
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Automatic"
-                      }
-                    },
-                    "control": {
-                      "class": "BindTextView",
-                      "bind": "autoMixture"
-                    }
-                  }
-                ]
-              }
-            },
-            {
-              "class": "Box",
-              "label": {
-                "text": {
-                  "text": "Radiator"
-                }
-              },
-              "contentView": {
-                "subviews": [
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Open"
+                        "text": "Radiator open"
                       }
                     },
                     "control": {
@@ -282,24 +234,12 @@
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Close"
+                        "text": "Radiator closed"
                       }
                     },
                     "control": {
                       "class": "BindTextView",
                       "bind": "radiatorDown"
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Automatic"
-                      }
-                    },
-                    "control": {
-                      "class": "BindTextView",
-                      "bind": "autoRadiator"
                     }
                   }
                 ]
@@ -378,7 +318,7 @@
               "class": "Box",
               "label": {
                 "text": {
-                  "text": "Swap aircraft"
+                  "text": "Aids"
                 }
               },
               "contentView": {
@@ -387,116 +327,45 @@
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Next aircraft"
+                        "text": "Auto-level"
                       }
                     },
                     "control": {
                       "class": "BindTextView",
-                      "bind": "nextAircraft"
+                      "bind": "autoLevel"
                     }
                   },
                   {
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Previous aircraft"
+                        "text": "Automatic mixture"
                       }
                     },
                     "control": {
                       "class": "BindTextView",
-                      "bind": "prevAircraft"
+                      "bind": "autoMixture"
                     }
                   },
                   {
                     "class": "Input",
                     "label": {
                       "text": {
-                        "text": "Next livery"
+                        "text": "Automatic radiator"
                       }
                     },
                     "control": {
                       "class": "BindTextView",
-                      "bind": "nextLivery"
+                      "bind": "autoRadiator"
                     }
                   },
                   {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Previous livery"
-                      }
-                    },
-                    "control": {
-                      "class": "BindTextView",
-                      "bind": "prevLivery"
-                    }
-                  }
-                ]
-              }
-            },
-            {
-              "class": "Box",
-              "label": {
-                "text": {
-                  "text": "Mouse stick"
-                }
-              },
-              "contentView": {
-                "subviews": [
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Sensitivity"
-                      }
-                    },
-                    "control": {
-                      "class": "CvarSlider",
-                      "min": 0.125,
-                      "max": 6,
-                      "var": "m_sensitivity"
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Invert"
-                      }
-                    },
-                    "control": {
-                      "class": "CvarCheckbox",
-                      "var": "m_invert"
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Stick range"
-                      }
-                    },
-                    "control": {
-                      "class": "CvarSlider",
-                      "min": 5,
-                      "max": 45,
-                      "var": "cg_stickRange",
-                      "step": 1
-                    }
-                  },
-                  {
-                    "class": "Input",
-                    "label": {
-                      "text": {
-                        "text": "Centering time"
-                      }
-                    },
-                    "control": {
-                      "class": "CvarSlider",
-                      "min": 0,
-                      "max": 2,
-                      "var": "cg_stickCentering",
-                      "step": 0.05
+                    "class": "Label",
+                    "classNames": [
+                      "hint"
+                    ],
+                    "text": {
+                      "text": "A server may turn the aids off for its pilots."
                     }
                   }
                 ]
