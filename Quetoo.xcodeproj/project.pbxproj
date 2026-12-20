@@ -31,6 +31,17 @@
 				D9A5C10000000000000000BA /* PBXTargetDependency */,
 				CE948B2D2235660C00D961FA /* PBXTargetDependency */,
 				CEB3850229A3D2E3006DEA13 /* PBXTargetDependency */,
+				ACE7E5000000000000000015 /* PBXTargetDependency */,
+				ACE7E500000000000000002F /* PBXTargetDependency */,
+				ACE7E5000000000000000047 /* PBXTargetDependency */,
+				ACE7E500000000000000005C /* PBXTargetDependency */,
+				ACE7E5000000000000000071 /* PBXTargetDependency */,
+				ACE7E5000000000000000089 /* PBXTargetDependency */,
+				ACE7E50000000000000000A1 /* PBXTargetDependency */,
+				ACE7E50000000000000000BF /* PBXTargetDependency */,
+				ACE7E50000000000000000D5 /* PBXTargetDependency */,
+				ACE7E50000000000000000FE /* PBXTargetDependency */,
+				ACE7E500000000000000013D /* PBXTargetDependency */,
 			);
 			name = "quetoo-tests";
 			productName = "quetoo-tests";
@@ -2022,6 +2033,141 @@
 		FBA34330EDE55ADE01202579 /* SDL3_image.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601C42FE711B7005C680C /* SDL3_image.xcframework */; };
 		FC50131A3C56E2363DB2272D /* VoteView.c in Sources */ = {isa = PBXBuildFile; fileRef = D7275B0BE3C194B1854A8FD6 /* VoteView.c */; };
 		FE14562A6928D2D3C96B4543 /* CameraControlsView.c in Sources */ = {isa = PBXBuildFile; fileRef = C22C8B9ED966181A40EEE5A3 /* CameraControlsView.c */; };
+		ACE7E5000000000000000009 /* check_archive.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000008 /* check_archive.c */; };
+		ACE7E500000000000000000A /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E500000000000000000B /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E500000000000000000C /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E500000000000000000D /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E500000000000000000E /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E500000000000000000F /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E500000000000000001E /* check_demo.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000001D /* check_demo.c */; };
+		ACE7E500000000000000001F /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E5000000000000000020 /* cl_demo.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D58C1C5C58C300CD0B13 /* cl_demo.c */; };
+		ACE7E5000000000000000021 /* sv_demo.c in Sources */ = {isa = PBXBuildFile; fileRef = DA0011000000000000000001 /* sv_demo.c */; };
+		ACE7E5000000000000000022 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E5000000000000000023 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E5000000000000000024 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E5000000000000000025 /* libnet.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE661C5E431000A21A51 /* libnet.a */; };
+		ACE7E5000000000000000026 /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E5000000000000000027 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E5000000000000000038 /* check_entity_brushes.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000037 /* check_entity_brushes.c */; };
+		ACE7E5000000000000000039 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E500000000000000003A /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E500000000000000003B /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E500000000000000003C /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E500000000000000003D /* libcollision.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE381C5E421900A21A51 /* libcollision.a */; };
+		ACE7E500000000000000003E /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E500000000000000003F /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E5000000000000000050 /* check_grass.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000004F /* check_grass.c */; };
+		ACE7E5000000000000000051 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E5000000000000000052 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E5000000000000000053 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E5000000000000000054 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E5000000000000000055 /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E5000000000000000056 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E5000000000000000065 /* check_installer.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000064 /* check_installer.c */; };
+		ACE7E5000000000000000066 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E5000000000000000067 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E5000000000000000068 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E5000000000000000069 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E500000000000000006A /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E500000000000000006B /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E500000000000000007A /* check_net_chan.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000079 /* check_net_chan.c */; };
+		ACE7E500000000000000007B /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E500000000000000007C /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E500000000000000007D /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E500000000000000007E /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E500000000000000007F /* libnet.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE661C5E431000A21A51 /* libnet.a */; };
+		ACE7E5000000000000000080 /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E5000000000000000081 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E5000000000000000092 /* check_net_message.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000091 /* check_net_message.c */; };
+		ACE7E5000000000000000093 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E5000000000000000094 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E5000000000000000095 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E5000000000000000096 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E5000000000000000097 /* libnet.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE661C5E431000A21A51 /* libnet.a */; };
+		ACE7E5000000000000000098 /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E5000000000000000099 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E50000000000000000AA /* check_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E50000000000000000A9 /* check_pmove.c */; };
+		ACE7E50000000000000000AB /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E50000000000000000AC /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6411C5C58C300CD0B13 /* bg_pmove.c */; };
+		ACE7E50000000000000000AD /* bg_pmove_quake.c in Sources */ = {isa = PBXBuildFile; fileRef = D4A5C10000000000000000A1 /* bg_pmove_quake.c */; };
+		ACE7E50000000000000000AE /* bg_pmove_quake2.c in Sources */ = {isa = PBXBuildFile; fileRef = D5A5C10000000000000000A1 /* bg_pmove_quake2.c */; };
+		ACE7E50000000000000000AF /* bg_pmove_quake3.c in Sources */ = {isa = PBXBuildFile; fileRef = D7A5C10000000000000000A1 /* bg_pmove_quake3.c */; };
+		ACE7E50000000000000000B0 /* bg_pmove_quetoo.c in Sources */ = {isa = PBXBuildFile; fileRef = D3A5C10000000000000000A1 /* bg_pmove_quetoo.c */; };
+		ACE7E50000000000000000B1 /* bg_pmove_race.c in Sources */ = {isa = PBXBuildFile; fileRef = D6A5C10000000000000000A1 /* bg_pmove_race.c */; };
+		ACE7E50000000000000000B2 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E50000000000000000B3 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E50000000000000000B4 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E50000000000000000B5 /* libcollision.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE381C5E421900A21A51 /* libcollision.a */; };
+		ACE7E50000000000000000B6 /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E50000000000000000B7 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E50000000000000000C8 /* check_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E50000000000000000C7 /* check_weather.c */; };
+		ACE7E50000000000000000C9 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E50000000000000000CA /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		ACE7E50000000000000000CB /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E50000000000000000CC /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E50000000000000000CD /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E50000000000000000CE /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E50000000000000000CF /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E50000000000000000DF /* check_g_aces.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E50000000000000000DD /* check_g_aces.c */; };
+		ACE7E50000000000000000E0 /* tests_aces.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E50000000000000000DE /* tests_aces.c */; };
+		ACE7E50000000000000000E1 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E50000000000000000E2 /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
+		ACE7E50000000000000000E3 /* bg_clouds.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E2000000000000000001 /* bg_clouds.c */; };
+		ACE7E50000000000000000E4 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
+		ACE7E50000000000000000E5 /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
+		ACE7E50000000000000000E6 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		ACE7E50000000000000000E7 /* g_aces_aerodrome.c in Sources */ = {isa = PBXBuildFile; fileRef = A563F3742A738006C1AC5A9A /* g_aces_aerodrome.c */; };
+		ACE7E50000000000000000E8 /* g_aces_ai.c in Sources */ = {isa = PBXBuildFile; fileRef = A56CBCF6BF330E13722F2628 /* g_aces_ai.c */; };
+		ACE7E50000000000000000E9 /* g_aces_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = A555C6B7C4115BC92EFB61A0 /* g_aces_aircraft.c */; };
+		ACE7E50000000000000000EA /* g_aces_antiaircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = A5AA1183F1A4C0DE00000002 /* g_aces_antiaircraft.c */; };
+		ACE7E50000000000000000EB /* g_aces_artillery.c in Sources */ = {isa = PBXBuildFile; fileRef = A510225552924214E3C79FD8 /* g_aces_artillery.c */; };
+		ACE7E50000000000000000EC /* g_aces_client.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A1797820601EF338FA4038 /* g_aces_client.c */; };
+		ACE7E50000000000000000ED /* g_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */; };
+		ACE7E50000000000000000EE /* g_aces_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = A5E496A45230C3265E4D8E1F /* g_aces_flight.c */; };
+		ACE7E50000000000000000EF /* g_aces_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */; };
+		ACE7E50000000000000000F0 /* g_aces_wreck.c in Sources */ = {isa = PBXBuildFile; fileRef = A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */; };
+		ACE7E50000000000000000F1 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E50000000000000000F2 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E50000000000000000F3 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E50000000000000000F4 /* libcollision.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE381C5E421900A21A51 /* libcollision.a */; };
+		ACE7E50000000000000000F5 /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E50000000000000000F6 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E5000000000000000114 /* check_aces.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000106 /* check_aces.c */; };
+		ACE7E5000000000000000115 /* check_aces_ai.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000107 /* check_aces_ai.c */; };
+		ACE7E5000000000000000116 /* check_aces_damage.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000108 /* check_aces_damage.c */; };
+		ACE7E5000000000000000117 /* check_aces_data.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000109 /* check_aces_data.c */; };
+		ACE7E5000000000000000118 /* check_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000010A /* check_aces_engine.c */; };
+		ACE7E5000000000000000119 /* check_aces_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000010B /* check_aces_flight.c */; };
+		ACE7E500000000000000011A /* check_aces_ground.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000010C /* check_aces_ground.c */; };
+		ACE7E500000000000000011B /* check_aces_guns.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000010D /* check_aces_guns.c */; };
+		ACE7E500000000000000011C /* check_aces_handling.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000010E /* check_aces_handling.c */; };
+		ACE7E500000000000000011D /* check_aces_names.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000010F /* check_aces_names.c */; };
+		ACE7E500000000000000011E /* check_aces_parts.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000110 /* check_aces_parts.c */; };
+		ACE7E500000000000000011F /* check_aces_turf.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000111 /* check_aces_turf.c */; };
+		ACE7E5000000000000000120 /* check_aces_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000112 /* check_aces_weather.c */; };
+		ACE7E5000000000000000121 /* check_aces_wind.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000113 /* check_aces_wind.c */; };
+		ACE7E5000000000000000122 /* tests_aces.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E50000000000000000DE /* tests_aces.c */; };
+		ACE7E5000000000000000123 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
+		ACE7E5000000000000000124 /* cg_aces_ambience.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A0AB1E0C0FFEE000000001 /* cg_aces_ambience.c */; };
+		ACE7E5000000000000000125 /* cg_aces_goggles.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000A3 /* cg_aces_goggles.c */; };
+		ACE7E5000000000000000126 /* cg_aces_names.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000B3 /* cg_aces_names.c */; };
+		ACE7E5000000000000000127 /* cg_aces_turf.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000D3 /* cg_aces_turf.c */; };
+		ACE7E5000000000000000128 /* cg_aces_windsock.c in Sources */ = {isa = PBXBuildFile; fileRef = A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */; };
+		ACE7E5000000000000000129 /* cg_parts.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D9000000000000000001 /* cg_parts.c */; };
+		ACE7E500000000000000012A /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
+		ACE7E500000000000000012B /* bg_clouds.c in Sources */ = {isa = PBXBuildFile; fileRef = B0A7E2000000000000000001 /* bg_clouds.c */; };
+		ACE7E500000000000000012C /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
+		ACE7E500000000000000012D /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D2000000000000000001 /* bg_pmove.c */; };
+		ACE7E500000000000000012E /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
+		ACE7E500000000000000012F /* g_aces_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = A5E496A45230C3265E4D8E1F /* g_aces_flight.c */; };
+		ACE7E5000000000000000130 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
+		ACE7E5000000000000000131 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
+		ACE7E5000000000000000132 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
+		ACE7E5000000000000000133 /* libcollision.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE381C5E421900A21A51 /* libcollision.a */; };
+		ACE7E5000000000000000134 /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
+		ACE7E5000000000000000135 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2395,6 +2541,286 @@
 			proxyType = 1;
 			remoteGlobalIDString = D9A5C10000000000000000B4;
 			remoteInfo = check_race;
+		};
+		ACE7E5000000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E5000000000000000012 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E5000000000000000014 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E5000000000000000002;
+			remoteInfo = check_archive;
+		};
+		ACE7E5000000000000000028 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FE431C5E431000A21A51;
+			remoteInfo = net;
+		};
+		ACE7E500000000000000002A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E500000000000000002C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E500000000000000002E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E5000000000000000017;
+			remoteInfo = check_demo;
+		};
+		ACE7E5000000000000000040 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FE0E1C5E421900A21A51;
+			remoteInfo = collision;
+		};
+		ACE7E5000000000000000042 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E5000000000000000044 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E5000000000000000046 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E5000000000000000031;
+			remoteInfo = check_entity_brushes;
+		};
+		ACE7E5000000000000000057 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E5000000000000000059 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E500000000000000005B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E5000000000000000049;
+			remoteInfo = check_grass;
+		};
+		ACE7E500000000000000006C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E500000000000000006E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E5000000000000000070 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E500000000000000005E;
+			remoteInfo = check_installer;
+		};
+		ACE7E5000000000000000082 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FE431C5E431000A21A51;
+			remoteInfo = net;
+		};
+		ACE7E5000000000000000084 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E5000000000000000086 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E5000000000000000088 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E5000000000000000073;
+			remoteInfo = check_net_chan;
+		};
+		ACE7E500000000000000009A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FE431C5E431000A21A51;
+			remoteInfo = net;
+		};
+		ACE7E500000000000000009C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E500000000000000009E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E50000000000000000A0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E500000000000000008B;
+			remoteInfo = check_net_message;
+		};
+		ACE7E50000000000000000B8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FE0E1C5E421900A21A51;
+			remoteInfo = collision;
+		};
+		ACE7E50000000000000000BA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E50000000000000000BC /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E50000000000000000BE /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E50000000000000000A3;
+			remoteInfo = check_pmove;
+		};
+		ACE7E50000000000000000D0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E50000000000000000D2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E50000000000000000D4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E50000000000000000C1;
+			remoteInfo = check_weather;
+		};
+		ACE7E50000000000000000F7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FE0E1C5E421900A21A51;
+			remoteInfo = collision;
+		};
+		ACE7E50000000000000000F9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E50000000000000000FB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E50000000000000000FD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E50000000000000000D7;
+			remoteInfo = check_g_aces;
+		};
+		ACE7E5000000000000000136 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FE0E1C5E421900A21A51;
+			remoteInfo = collision;
+		};
+		ACE7E5000000000000000138 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDD91C5E3E1100A21A51;
+			remoteInfo = common;
+		};
+		ACE7E500000000000000013A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
+			remoteInfo = shared;
+		};
+		ACE7E500000000000000013C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACE7E5000000000000000100;
+			remoteInfo = check_aces;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -4001,6 +4427,42 @@
 		F9C8530409A93832A522641A /* DemosViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DemosViewController.h; sourceTree = "<group>"; };
 		FC6374C1D47393EA62C8EC20 /* CounterView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CounterView.h; sourceTree = "<group>"; };
 		FCD76A809F00440F99BC0068 /* cg_inventory.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = cg_inventory.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000008 /* check_archive.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_archive.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000001 /* check_archive */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_archive; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E500000000000000001D /* check_demo.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_demo.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000016 /* check_demo */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_demo; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E5000000000000000037 /* check_entity_brushes.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_entity_brushes.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000030 /* check_entity_brushes */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_entity_brushes; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E500000000000000004F /* check_grass.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_grass.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000048 /* check_grass */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_grass; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E5000000000000000064 /* check_installer.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_installer.c; sourceTree = "<group>"; };
+		ACE7E500000000000000005D /* check_installer */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_installer; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E5000000000000000079 /* check_net_chan.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_net_chan.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000072 /* check_net_chan */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_net_chan; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E5000000000000000091 /* check_net_message.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_net_message.c; sourceTree = "<group>"; };
+		ACE7E500000000000000008A /* check_net_message */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_net_message; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E50000000000000000A9 /* check_pmove.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_pmove.c; sourceTree = "<group>"; };
+		ACE7E50000000000000000A2 /* check_pmove */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_pmove; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E50000000000000000C7 /* check_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_weather.c; sourceTree = "<group>"; };
+		ACE7E50000000000000000C0 /* check_weather */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_weather; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E50000000000000000DD /* check_g_aces.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces.c; sourceTree = "<group>"; };
+		ACE7E50000000000000000DE /* tests_aces.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = tests_aces.c; sourceTree = "<group>"; };
+		ACE7E50000000000000000D6 /* check_g_aces */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_g_aces; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E5000000000000000106 /* check_aces.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000107 /* check_aces_ai.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_ai.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000108 /* check_aces_damage.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_damage.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000109 /* check_aces_data.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_data.c; sourceTree = "<group>"; };
+		ACE7E500000000000000010A /* check_aces_engine.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_engine.c; sourceTree = "<group>"; };
+		ACE7E500000000000000010B /* check_aces_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_flight.c; sourceTree = "<group>"; };
+		ACE7E500000000000000010C /* check_aces_ground.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_ground.c; sourceTree = "<group>"; };
+		ACE7E500000000000000010D /* check_aces_guns.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_guns.c; sourceTree = "<group>"; };
+		ACE7E500000000000000010E /* check_aces_handling.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_handling.c; sourceTree = "<group>"; };
+		ACE7E500000000000000010F /* check_aces_names.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_names.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000110 /* check_aces_parts.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_parts.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000111 /* check_aces_turf.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_turf.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000112 /* check_aces_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_weather.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000113 /* check_aces_wind.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_wind.c; sourceTree = "<group>"; };
+		ACE7E50000000000000000FF /* check_aces */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_aces; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -4497,6 +4959,145 @@
 				D9A5C10000000000000000D2 /* libshared.a in Frameworks */,
 				D9A5C10000000000000000D3 /* libcommon.a in Frameworks */,
 				D9A5C10000000000000000D4 /* libcollision.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E500000000000000000B /* libminizip.a in Frameworks */,
+				ACE7E500000000000000000C /* SDL3.framework in Frameworks */,
+				ACE7E500000000000000000D /* Objectively.framework in Frameworks */,
+				ACE7E500000000000000000E /* libcommon.a in Frameworks */,
+				ACE7E500000000000000000F /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000019 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000022 /* libminizip.a in Frameworks */,
+				ACE7E5000000000000000023 /* SDL3.framework in Frameworks */,
+				ACE7E5000000000000000024 /* Objectively.framework in Frameworks */,
+				ACE7E5000000000000000025 /* libnet.a in Frameworks */,
+				ACE7E5000000000000000026 /* libcommon.a in Frameworks */,
+				ACE7E5000000000000000027 /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000033 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E500000000000000003A /* libminizip.a in Frameworks */,
+				ACE7E500000000000000003B /* SDL3.framework in Frameworks */,
+				ACE7E500000000000000003C /* Objectively.framework in Frameworks */,
+				ACE7E500000000000000003D /* libcollision.a in Frameworks */,
+				ACE7E500000000000000003E /* libcommon.a in Frameworks */,
+				ACE7E500000000000000003F /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E500000000000000004B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000052 /* libminizip.a in Frameworks */,
+				ACE7E5000000000000000053 /* SDL3.framework in Frameworks */,
+				ACE7E5000000000000000054 /* Objectively.framework in Frameworks */,
+				ACE7E5000000000000000055 /* libcommon.a in Frameworks */,
+				ACE7E5000000000000000056 /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000060 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000067 /* libminizip.a in Frameworks */,
+				ACE7E5000000000000000068 /* SDL3.framework in Frameworks */,
+				ACE7E5000000000000000069 /* Objectively.framework in Frameworks */,
+				ACE7E500000000000000006A /* libcommon.a in Frameworks */,
+				ACE7E500000000000000006B /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000075 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E500000000000000007C /* libminizip.a in Frameworks */,
+				ACE7E500000000000000007D /* SDL3.framework in Frameworks */,
+				ACE7E500000000000000007E /* Objectively.framework in Frameworks */,
+				ACE7E500000000000000007F /* libnet.a in Frameworks */,
+				ACE7E5000000000000000080 /* libcommon.a in Frameworks */,
+				ACE7E5000000000000000081 /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E500000000000000008D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000094 /* libminizip.a in Frameworks */,
+				ACE7E5000000000000000095 /* SDL3.framework in Frameworks */,
+				ACE7E5000000000000000096 /* Objectively.framework in Frameworks */,
+				ACE7E5000000000000000097 /* libnet.a in Frameworks */,
+				ACE7E5000000000000000098 /* libcommon.a in Frameworks */,
+				ACE7E5000000000000000099 /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E50000000000000000A5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E50000000000000000B2 /* libminizip.a in Frameworks */,
+				ACE7E50000000000000000B3 /* SDL3.framework in Frameworks */,
+				ACE7E50000000000000000B4 /* Objectively.framework in Frameworks */,
+				ACE7E50000000000000000B5 /* libcollision.a in Frameworks */,
+				ACE7E50000000000000000B6 /* libcommon.a in Frameworks */,
+				ACE7E50000000000000000B7 /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E50000000000000000C3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E50000000000000000CB /* libminizip.a in Frameworks */,
+				ACE7E50000000000000000CC /* SDL3.framework in Frameworks */,
+				ACE7E50000000000000000CD /* Objectively.framework in Frameworks */,
+				ACE7E50000000000000000CE /* libcommon.a in Frameworks */,
+				ACE7E50000000000000000CF /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E50000000000000000D9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E50000000000000000F1 /* libminizip.a in Frameworks */,
+				ACE7E50000000000000000F2 /* SDL3.framework in Frameworks */,
+				ACE7E50000000000000000F3 /* Objectively.framework in Frameworks */,
+				ACE7E50000000000000000F4 /* libcollision.a in Frameworks */,
+				ACE7E50000000000000000F5 /* libcommon.a in Frameworks */,
+				ACE7E50000000000000000F6 /* libshared.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000102 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000130 /* libminizip.a in Frameworks */,
+				ACE7E5000000000000000131 /* SDL3.framework in Frameworks */,
+				ACE7E5000000000000000132 /* Objectively.framework in Frameworks */,
+				ACE7E5000000000000000133 /* libcollision.a in Frameworks */,
+				ACE7E5000000000000000134 /* libcommon.a in Frameworks */,
+				ACE7E5000000000000000135 /* libshared.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -5440,6 +6041,31 @@
 				CE12D6DD1C5C58C300CD0B13 /* tests.h */,
 				CE12D6DC1C5C58C300CD0B13 /* tests.c */,
 				CE12D6DA1C5C58C300CD0B13 /* Makefile.am */,
+				ACE7E5000000000000000008 /* check_archive.c */,
+				ACE7E500000000000000001D /* check_demo.c */,
+				ACE7E5000000000000000037 /* check_entity_brushes.c */,
+				ACE7E500000000000000004F /* check_grass.c */,
+				ACE7E5000000000000000064 /* check_installer.c */,
+				ACE7E5000000000000000079 /* check_net_chan.c */,
+				ACE7E5000000000000000091 /* check_net_message.c */,
+				ACE7E50000000000000000A9 /* check_pmove.c */,
+				ACE7E50000000000000000C7 /* check_weather.c */,
+				ACE7E50000000000000000DD /* check_g_aces.c */,
+				ACE7E50000000000000000DE /* tests_aces.c */,
+				ACE7E5000000000000000106 /* check_aces.c */,
+				ACE7E5000000000000000107 /* check_aces_ai.c */,
+				ACE7E5000000000000000108 /* check_aces_damage.c */,
+				ACE7E5000000000000000109 /* check_aces_data.c */,
+				ACE7E500000000000000010A /* check_aces_engine.c */,
+				ACE7E500000000000000010B /* check_aces_flight.c */,
+				ACE7E500000000000000010C /* check_aces_ground.c */,
+				ACE7E500000000000000010D /* check_aces_guns.c */,
+				ACE7E500000000000000010E /* check_aces_handling.c */,
+				ACE7E500000000000000010F /* check_aces_names.c */,
+				ACE7E5000000000000000110 /* check_aces_parts.c */,
+				ACE7E5000000000000000111 /* check_aces_turf.c */,
+				ACE7E5000000000000000112 /* check_aces_weather.c */,
+				ACE7E5000000000000000113 /* check_aces_wind.c */,
 			);
 			path = tests;
 			sourceTree = "<group>";
@@ -5589,6 +6215,17 @@
 				CE12D7351C5C5B9300CD0B13 /* quetoo */,
 				CE12D8F41C5CF86600CD0B13 /* quetoo-dedicated */,
 				CEA029F41C5E558100341079 /* quetoo-master */,
+				ACE7E5000000000000000001 /* check_archive */,
+				ACE7E5000000000000000016 /* check_demo */,
+				ACE7E5000000000000000030 /* check_entity_brushes */,
+				ACE7E5000000000000000048 /* check_grass */,
+				ACE7E500000000000000005D /* check_installer */,
+				ACE7E5000000000000000072 /* check_net_chan */,
+				ACE7E500000000000000008A /* check_net_message */,
+				ACE7E50000000000000000A2 /* check_pmove */,
+				ACE7E50000000000000000C0 /* check_weather */,
+				ACE7E50000000000000000D6 /* check_g_aces */,
+				ACE7E50000000000000000FF /* check_aces */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -7818,6 +8455,211 @@
 			productReference = D9A5C10000000000000000B1 /* check_g_race */;
 			productType = "com.apple.product-type.tool";
 		};
+		ACE7E5000000000000000002 /* check_archive */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E5000000000000000005 /* Build configuration list for PBXNativeTarget "check_archive" */;
+			buildPhases = (
+				ACE7E5000000000000000003 /* Sources */,
+				ACE7E5000000000000000004 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E5000000000000000011 /* PBXTargetDependency */,
+				ACE7E5000000000000000013 /* PBXTargetDependency */,
+			);
+			name = check_archive;
+			productName = check_archive;
+			productReference = ACE7E5000000000000000001 /* check_archive */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E5000000000000000017 /* check_demo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E500000000000000001A /* Build configuration list for PBXNativeTarget "check_demo" */;
+			buildPhases = (
+				ACE7E5000000000000000018 /* Sources */,
+				ACE7E5000000000000000019 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E5000000000000000029 /* PBXTargetDependency */,
+				ACE7E500000000000000002B /* PBXTargetDependency */,
+				ACE7E500000000000000002D /* PBXTargetDependency */,
+			);
+			name = check_demo;
+			productName = check_demo;
+			productReference = ACE7E5000000000000000016 /* check_demo */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E5000000000000000031 /* check_entity_brushes */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E5000000000000000034 /* Build configuration list for PBXNativeTarget "check_entity_brushes" */;
+			buildPhases = (
+				ACE7E5000000000000000032 /* Sources */,
+				ACE7E5000000000000000033 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E5000000000000000041 /* PBXTargetDependency */,
+				ACE7E5000000000000000043 /* PBXTargetDependency */,
+				ACE7E5000000000000000045 /* PBXTargetDependency */,
+			);
+			name = check_entity_brushes;
+			productName = check_entity_brushes;
+			productReference = ACE7E5000000000000000030 /* check_entity_brushes */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E5000000000000000049 /* check_grass */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E500000000000000004C /* Build configuration list for PBXNativeTarget "check_grass" */;
+			buildPhases = (
+				ACE7E500000000000000004A /* Sources */,
+				ACE7E500000000000000004B /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E5000000000000000058 /* PBXTargetDependency */,
+				ACE7E500000000000000005A /* PBXTargetDependency */,
+			);
+			name = check_grass;
+			productName = check_grass;
+			productReference = ACE7E5000000000000000048 /* check_grass */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E500000000000000005E /* check_installer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E5000000000000000061 /* Build configuration list for PBXNativeTarget "check_installer" */;
+			buildPhases = (
+				ACE7E500000000000000005F /* Sources */,
+				ACE7E5000000000000000060 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E500000000000000006D /* PBXTargetDependency */,
+				ACE7E500000000000000006F /* PBXTargetDependency */,
+			);
+			name = check_installer;
+			productName = check_installer;
+			productReference = ACE7E500000000000000005D /* check_installer */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E5000000000000000073 /* check_net_chan */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E5000000000000000076 /* Build configuration list for PBXNativeTarget "check_net_chan" */;
+			buildPhases = (
+				ACE7E5000000000000000074 /* Sources */,
+				ACE7E5000000000000000075 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E5000000000000000083 /* PBXTargetDependency */,
+				ACE7E5000000000000000085 /* PBXTargetDependency */,
+				ACE7E5000000000000000087 /* PBXTargetDependency */,
+			);
+			name = check_net_chan;
+			productName = check_net_chan;
+			productReference = ACE7E5000000000000000072 /* check_net_chan */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E500000000000000008B /* check_net_message */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E500000000000000008E /* Build configuration list for PBXNativeTarget "check_net_message" */;
+			buildPhases = (
+				ACE7E500000000000000008C /* Sources */,
+				ACE7E500000000000000008D /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E500000000000000009B /* PBXTargetDependency */,
+				ACE7E500000000000000009D /* PBXTargetDependency */,
+				ACE7E500000000000000009F /* PBXTargetDependency */,
+			);
+			name = check_net_message;
+			productName = check_net_message;
+			productReference = ACE7E500000000000000008A /* check_net_message */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E50000000000000000A3 /* check_pmove */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E50000000000000000A6 /* Build configuration list for PBXNativeTarget "check_pmove" */;
+			buildPhases = (
+				ACE7E50000000000000000A4 /* Sources */,
+				ACE7E50000000000000000A5 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E50000000000000000B9 /* PBXTargetDependency */,
+				ACE7E50000000000000000BB /* PBXTargetDependency */,
+				ACE7E50000000000000000BD /* PBXTargetDependency */,
+			);
+			name = check_pmove;
+			productName = check_pmove;
+			productReference = ACE7E50000000000000000A2 /* check_pmove */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E50000000000000000C1 /* check_weather */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E50000000000000000C4 /* Build configuration list for PBXNativeTarget "check_weather" */;
+			buildPhases = (
+				ACE7E50000000000000000C2 /* Sources */,
+				ACE7E50000000000000000C3 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E50000000000000000D1 /* PBXTargetDependency */,
+				ACE7E50000000000000000D3 /* PBXTargetDependency */,
+			);
+			name = check_weather;
+			productName = check_weather;
+			productReference = ACE7E50000000000000000C0 /* check_weather */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E50000000000000000D7 /* check_g_aces */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E50000000000000000DA /* Build configuration list for PBXNativeTarget "check_g_aces" */;
+			buildPhases = (
+				ACE7E50000000000000000D8 /* Sources */,
+				ACE7E50000000000000000D9 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E50000000000000000F8 /* PBXTargetDependency */,
+				ACE7E50000000000000000FA /* PBXTargetDependency */,
+				ACE7E50000000000000000FC /* PBXTargetDependency */,
+			);
+			name = check_g_aces;
+			productName = check_g_aces;
+			productReference = ACE7E50000000000000000D6 /* check_g_aces */;
+			productType = "com.apple.product-type.tool";
+		};
+		ACE7E5000000000000000100 /* check_aces */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ACE7E5000000000000000103 /* Build configuration list for PBXNativeTarget "check_aces" */;
+			buildPhases = (
+				ACE7E5000000000000000101 /* Sources */,
+				ACE7E5000000000000000102 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACE7E5000000000000000137 /* PBXTargetDependency */,
+				ACE7E5000000000000000139 /* PBXTargetDependency */,
+				ACE7E500000000000000013B /* PBXTargetDependency */,
+			);
+			name = check_aces;
+			productName = check_aces;
+			productReference = ACE7E50000000000000000FF /* check_aces */;
+			productType = "com.apple.product-type.tool";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -7917,6 +8759,17 @@
 				CE948B102235652600D961FA /* check_shared */,
 				CE9CFC9E23EB3D020009DA65 /* check_vector */,
 				CEA508F52EA5D20A00F27205 /* check_winding */,
+				ACE7E5000000000000000002 /* check_archive */,
+				ACE7E5000000000000000017 /* check_demo */,
+				ACE7E5000000000000000031 /* check_entity_brushes */,
+				ACE7E5000000000000000049 /* check_grass */,
+				ACE7E500000000000000005E /* check_installer */,
+				ACE7E5000000000000000073 /* check_net_chan */,
+				ACE7E500000000000000008B /* check_net_message */,
+				ACE7E50000000000000000A3 /* check_pmove */,
+				ACE7E50000000000000000C1 /* check_weather */,
+				ACE7E50000000000000000D7 /* check_g_aces */,
+				ACE7E5000000000000000100 /* check_aces */,
 				CE052A8C2148333C003446C9 /* quetoo-tests */,
 			);
 		};
@@ -9537,6 +10390,156 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ACE7E5000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000009 /* check_archive.c in Sources */,
+				ACE7E500000000000000000A /* tests.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000018 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E500000000000000001E /* check_demo.c in Sources */,
+				ACE7E500000000000000001F /* tests.c in Sources */,
+				ACE7E5000000000000000020 /* cl_demo.c in Sources */,
+				ACE7E5000000000000000021 /* sv_demo.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000032 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000038 /* check_entity_brushes.c in Sources */,
+				ACE7E5000000000000000039 /* tests.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E500000000000000004A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000050 /* check_grass.c in Sources */,
+				ACE7E5000000000000000051 /* tests.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E500000000000000005F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000065 /* check_installer.c in Sources */,
+				ACE7E5000000000000000066 /* tests.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000074 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E500000000000000007A /* check_net_chan.c in Sources */,
+				ACE7E500000000000000007B /* tests.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E500000000000000008C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000092 /* check_net_message.c in Sources */,
+				ACE7E5000000000000000093 /* tests.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E50000000000000000A4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E50000000000000000AA /* check_pmove.c in Sources */,
+				ACE7E50000000000000000AB /* tests.c in Sources */,
+				ACE7E50000000000000000AC /* bg_pmove.c in Sources */,
+				ACE7E50000000000000000AD /* bg_pmove_quake.c in Sources */,
+				ACE7E50000000000000000AE /* bg_pmove_quake2.c in Sources */,
+				ACE7E50000000000000000AF /* bg_pmove_quake3.c in Sources */,
+				ACE7E50000000000000000B0 /* bg_pmove_quetoo.c in Sources */,
+				ACE7E50000000000000000B1 /* bg_pmove_race.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E50000000000000000C2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E50000000000000000C8 /* check_weather.c in Sources */,
+				ACE7E50000000000000000C9 /* tests.c in Sources */,
+				ACE7E50000000000000000CA /* bg_weather.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E50000000000000000D8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E50000000000000000DF /* check_g_aces.c in Sources */,
+				ACE7E50000000000000000E0 /* tests_aces.c in Sources */,
+				ACE7E50000000000000000E1 /* tests.c in Sources */,
+				ACE7E50000000000000000E2 /* bg_aircraft.c in Sources */,
+				ACE7E50000000000000000E3 /* bg_clouds.c in Sources */,
+				ACE7E50000000000000000E4 /* bg_flight.c in Sources */,
+				ACE7E50000000000000000E5 /* bg_pmove.c in Sources */,
+				ACE7E50000000000000000E6 /* bg_weather.c in Sources */,
+				ACE7E50000000000000000E7 /* g_aces_aerodrome.c in Sources */,
+				ACE7E50000000000000000E8 /* g_aces_ai.c in Sources */,
+				ACE7E50000000000000000E9 /* g_aces_aircraft.c in Sources */,
+				ACE7E50000000000000000EA /* g_aces_antiaircraft.c in Sources */,
+				ACE7E50000000000000000EB /* g_aces_artillery.c in Sources */,
+				ACE7E50000000000000000EC /* g_aces_client.c in Sources */,
+				ACE7E50000000000000000ED /* g_aces_engine.c in Sources */,
+				ACE7E50000000000000000EE /* g_aces_flight.c in Sources */,
+				ACE7E50000000000000000EF /* g_aces_weapon.c in Sources */,
+				ACE7E50000000000000000F0 /* g_aces_wreck.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ACE7E5000000000000000101 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ACE7E5000000000000000114 /* check_aces.c in Sources */,
+				ACE7E5000000000000000115 /* check_aces_ai.c in Sources */,
+				ACE7E5000000000000000116 /* check_aces_damage.c in Sources */,
+				ACE7E5000000000000000117 /* check_aces_data.c in Sources */,
+				ACE7E5000000000000000118 /* check_aces_engine.c in Sources */,
+				ACE7E5000000000000000119 /* check_aces_flight.c in Sources */,
+				ACE7E500000000000000011A /* check_aces_ground.c in Sources */,
+				ACE7E500000000000000011B /* check_aces_guns.c in Sources */,
+				ACE7E500000000000000011C /* check_aces_handling.c in Sources */,
+				ACE7E500000000000000011D /* check_aces_names.c in Sources */,
+				ACE7E500000000000000011E /* check_aces_parts.c in Sources */,
+				ACE7E500000000000000011F /* check_aces_turf.c in Sources */,
+				ACE7E5000000000000000120 /* check_aces_weather.c in Sources */,
+				ACE7E5000000000000000121 /* check_aces_wind.c in Sources */,
+				ACE7E5000000000000000122 /* tests_aces.c in Sources */,
+				ACE7E5000000000000000123 /* tests.c in Sources */,
+				ACE7E5000000000000000124 /* cg_aces_ambience.c in Sources */,
+				ACE7E5000000000000000125 /* cg_aces_goggles.c in Sources */,
+				ACE7E5000000000000000126 /* cg_aces_names.c in Sources */,
+				ACE7E5000000000000000127 /* cg_aces_turf.c in Sources */,
+				ACE7E5000000000000000128 /* cg_aces_windsock.c in Sources */,
+				ACE7E5000000000000000129 /* cg_parts.c in Sources */,
+				ACE7E500000000000000012A /* bg_aircraft.c in Sources */,
+				ACE7E500000000000000012B /* bg_clouds.c in Sources */,
+				ACE7E500000000000000012C /* bg_flight.c in Sources */,
+				ACE7E500000000000000012D /* bg_pmove.c in Sources */,
+				ACE7E500000000000000012E /* bg_weather.c in Sources */,
+				ACE7E500000000000000012F /* g_aces_flight.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -9804,6 +10807,206 @@
 			isa = PBXTargetDependency;
 			target = D9A5C10000000000000000B4 /* check_g_race */;
 			targetProxy = D9A5C10000000000000000BB /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E5000000000000000010 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000013 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E5000000000000000012 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000015 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E5000000000000000002 /* check_archive */;
+			targetProxy = ACE7E5000000000000000014 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000029 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FE431C5E431000A21A51 /* net */;
+			targetProxy = ACE7E5000000000000000028 /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000002B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E500000000000000002A /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000002D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E500000000000000002C /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000002F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E5000000000000000017 /* check_demo */;
+			targetProxy = ACE7E500000000000000002E /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000041 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FE0E1C5E421900A21A51 /* collision */;
+			targetProxy = ACE7E5000000000000000040 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000043 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E5000000000000000042 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000045 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E5000000000000000044 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000047 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E5000000000000000031 /* check_entity_brushes */;
+			targetProxy = ACE7E5000000000000000046 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000058 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E5000000000000000057 /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000005A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E5000000000000000059 /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000005C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E5000000000000000049 /* check_grass */;
+			targetProxy = ACE7E500000000000000005B /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000006D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E500000000000000006C /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000006F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E500000000000000006E /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000071 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E500000000000000005E /* check_installer */;
+			targetProxy = ACE7E5000000000000000070 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000083 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FE431C5E431000A21A51 /* net */;
+			targetProxy = ACE7E5000000000000000082 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000085 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E5000000000000000084 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000087 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E5000000000000000086 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000089 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E5000000000000000073 /* check_net_chan */;
+			targetProxy = ACE7E5000000000000000088 /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000009B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FE431C5E431000A21A51 /* net */;
+			targetProxy = ACE7E500000000000000009A /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000009D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E500000000000000009C /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000009F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E500000000000000009E /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000A1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E500000000000000008B /* check_net_message */;
+			targetProxy = ACE7E50000000000000000A0 /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000B9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FE0E1C5E421900A21A51 /* collision */;
+			targetProxy = ACE7E50000000000000000B8 /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000BB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E50000000000000000BA /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000BD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E50000000000000000BC /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000BF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E50000000000000000A3 /* check_pmove */;
+			targetProxy = ACE7E50000000000000000BE /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000D1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E50000000000000000D0 /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000D3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E50000000000000000D2 /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000D5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E50000000000000000C1 /* check_weather */;
+			targetProxy = ACE7E50000000000000000D4 /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000F8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FE0E1C5E421900A21A51 /* collision */;
+			targetProxy = ACE7E50000000000000000F7 /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000FA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E50000000000000000F9 /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000FC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E50000000000000000FB /* PBXContainerItemProxy */;
+		};
+		ACE7E50000000000000000FE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E50000000000000000D7 /* check_g_aces */;
+			targetProxy = ACE7E50000000000000000FD /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000137 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FE0E1C5E421900A21A51 /* collision */;
+			targetProxy = ACE7E5000000000000000136 /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000139 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDD91C5E3E1100A21A51 /* common */;
+			targetProxy = ACE7E5000000000000000138 /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000013B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FDB41C5E3D4E00A21A51 /* shared */;
+			targetProxy = ACE7E500000000000000013A /* PBXContainerItemProxy */;
+		};
+		ACE7E500000000000000013D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACE7E5000000000000000100 /* check_aces */;
+			targetProxy = ACE7E500000000000000013C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -11371,6 +12574,404 @@
 			};
 			name = Release;
 		};
+		ACE7E5000000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E5000000000000000007 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Release;
+		};
+		ACE7E500000000000000001B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E500000000000000001C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Release;
+		};
+		ACE7E5000000000000000035 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E5000000000000000036 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Release;
+		};
+		ACE7E500000000000000004D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/cgame/common",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E500000000000000004E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/cgame/common",
+				);
+			};
+			name = Release;
+		};
+		ACE7E5000000000000000062 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E5000000000000000063 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Release;
+		};
+		ACE7E5000000000000000077 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E5000000000000000078 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Release;
+		};
+		ACE7E500000000000000008F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E5000000000000000090 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Release;
+		};
+		ACE7E50000000000000000A7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-fms-extensions",
+					"-Wno-microsoft-anon-tag",
+				);
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E50000000000000000A8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-fms-extensions",
+					"-Wno-microsoft-anon-tag",
+				);
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+				);
+			};
+			name = Release;
+		};
+		ACE7E50000000000000000C5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/game/common",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E50000000000000000C6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/game/common",
+				);
+			};
+			name = Release;
+		};
+		ACE7E50000000000000000DB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-ffp-contract=off",
+					"-fms-extensions",
+					"-Wno-microsoft-anon-tag",
+				);
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"G_ACES",
+					"G_NO_NAV",
+					"ACES_DATA_DEFAULT=\"\\\"$(SRCROOT)/../aces-data/target/aces\\\"\"",
+				);
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/game/aces",
+					"$(SRCROOT)/src/game/common",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E50000000000000000DC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-ffp-contract=off",
+					"-fms-extensions",
+					"-Wno-microsoft-anon-tag",
+				);
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"G_ACES",
+					"G_NO_NAV",
+					"ACES_DATA_DEFAULT=\"\\\"$(SRCROOT)/../aces-data/target/aces\\\"\"",
+				);
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/game/aces",
+					"$(SRCROOT)/src/game/common",
+				);
+			};
+			name = Release;
+		};
+		ACE7E5000000000000000104 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-ffp-contract=off",
+					"-fms-extensions",
+					"-Wno-microsoft-anon-tag",
+				);
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"ACES_DATA_DEFAULT=\"\\\"$(SRCROOT)/../aces-data/target/aces\\\"\"",
+				);
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/cgame/aces",
+					"$(SRCROOT)/src/game/aces",
+					"$(SRCROOT)/src/game/common",
+				);
+			};
+			name = Debug;
+		};
+		ACE7E5000000000000000105 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-ffp-contract=off",
+					"-fms-extensions",
+					"-Wno-microsoft-anon-tag",
+				);
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"ACES_DATA_DEFAULT=\"\\\"$(SRCROOT)/../aces-data/target/aces\\\"\"",
+				);
+				OTHER_LDFLAGS = (
+					"-lcheck",
+					"-lphysfs",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				USER_HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)",
+					"$(SRCROOT)/src",
+					"$(SRCROOT)/src/cgame/aces",
+					"$(SRCROOT)/src/game/aces",
+					"$(SRCROOT)/src/game/common",
+				);
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -11802,6 +13403,105 @@
 			buildConfigurations = (
 				D9A5C10000000000000000B6 /* Debug */,
 				D9A5C10000000000000000B7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E5000000000000000005 /* Build configuration list for PBXNativeTarget "check_archive" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E5000000000000000006 /* Debug */,
+				ACE7E5000000000000000007 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E500000000000000001A /* Build configuration list for PBXNativeTarget "check_demo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E500000000000000001B /* Debug */,
+				ACE7E500000000000000001C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E5000000000000000034 /* Build configuration list for PBXNativeTarget "check_entity_brushes" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E5000000000000000035 /* Debug */,
+				ACE7E5000000000000000036 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E500000000000000004C /* Build configuration list for PBXNativeTarget "check_grass" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E500000000000000004D /* Debug */,
+				ACE7E500000000000000004E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E5000000000000000061 /* Build configuration list for PBXNativeTarget "check_installer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E5000000000000000062 /* Debug */,
+				ACE7E5000000000000000063 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E5000000000000000076 /* Build configuration list for PBXNativeTarget "check_net_chan" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E5000000000000000077 /* Debug */,
+				ACE7E5000000000000000078 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E500000000000000008E /* Build configuration list for PBXNativeTarget "check_net_message" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E500000000000000008F /* Debug */,
+				ACE7E5000000000000000090 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E50000000000000000A6 /* Build configuration list for PBXNativeTarget "check_pmove" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E50000000000000000A7 /* Debug */,
+				ACE7E50000000000000000A8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E50000000000000000C4 /* Build configuration list for PBXNativeTarget "check_weather" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E50000000000000000C5 /* Debug */,
+				ACE7E50000000000000000C6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E50000000000000000DA /* Build configuration list for PBXNativeTarget "check_g_aces" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E50000000000000000DB /* Debug */,
+				ACE7E50000000000000000DC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		ACE7E5000000000000000103 /* Build configuration list for PBXNativeTarget "check_aces" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ACE7E5000000000000000104 /* Debug */,
+				ACE7E5000000000000000105 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
