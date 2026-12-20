@@ -227,13 +227,14 @@ static const struct {
 /**
  * @brief An overcast hides the sun, and spreads its light about the sky. Under a full overcast by day,
  * the sky's light rises by a share of a clear sky's, and the overcast itself lights the world from
- * above, gray, as brightly as this share of the sun's light, so that what the sun lit, as snow, still
- * reads white, though there is no sun to light it. At night, the sky's light rises by less, as much as
- * the moon's and the stars' light is spread.
+ * above, gray, with this share of the light that the sun it hides would have given level ground, at
+ * its height and through the air it shines through: darker than the sun's, as an overcast is, and
+ * darker in the morning and the evening than at noon, as the sun is. At night, the sky's light rises
+ * by less, as much as the moon's and the stars' light is spread.
  */
 #define CG_OVERCAST_DAY 1.f
 #define CG_OVERCAST_NIGHT .5f
-#define CG_OVERCAST_LIGHT .9f
+#define CG_OVERCAST_LIGHT .5f
 
 /**
  * @brief The tint that a full moon high in the sky gives the night: the sky's, which it lights a deep
@@ -723,7 +724,11 @@ static void Cg_UpdateSun(void) {
   const float spread = 1.f + overcast * Mixf(CG_OVERCAST_NIGHT, CG_OVERCAST_DAY, daylight);
   ambient = Vec3_Scale(ambient, spread);
   module.skyLight = Vec3_Scale(module.skyLight, spread);
-  module.overcastLight = CG_OVERCAST_LIGHT * gray;
+  // the overcast's light falls from straight above, on level ground whole, where the sun's falls at
+  // its height, the less the lower it is: so it is a share of what the sun would have given it, at
+  // the height that Cg_LightDirection holds its light to, and through the air it comes through
+  const float level = sinf(Radians(Maxf(sun->elevation, 1.f))) * Vec3_Dot(sun->transmission, luminance);
+  module.overcastLight = CG_OVERCAST_LIGHT * gray * level;
 
   cgi.view->ambient = Vec3_Multiply(cgi.view->ambient, ambient);
   cgi.view->fogColor = Vec3_Multiply(cgi.view->fogColor, fog);
