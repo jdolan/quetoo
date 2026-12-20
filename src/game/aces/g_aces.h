@@ -403,7 +403,7 @@ typedef struct {
 
   /**
    * @brief For a field of a team's: the damage that the enemy's bombs have yet to do it to close it, of
-   * the whole that they must; the objective points that closing it scores; how long, in milliseconds,
+   * the whole that they must; the points that closing it scores; how long, in milliseconds,
    * it is closed for, until it is repaired; until when it is closed, or 0 while it is open; and the harm
    * each client has done it since it was last repaired, for the credit.
    */
@@ -452,7 +452,7 @@ extern GameBalloon gameBalloons[G_MAX_BALLOONS];
 
 /**
  * @brief A combat air patrol's own state, which the entity has no room for: its name, its cylinder of
- * sky, what a minute's hold scores; the team that holds it now, by flying more aircraft in it than the
+ * sky, and the objective that a minute's hold counts toward; the team that holds it now, by flying more aircraft in it than the
  * other, or NULL, and since when, toward its next minute's points; the last team that took it, which
  * everyone was told of; and the whole seconds of its hold last published.
  */
@@ -462,7 +462,6 @@ typedef struct {
   char objective[MAX_QPATH];
   Vec3 origin;
   float radius, height;
-  int32_t points;
   const GameTeam *holder, *taken;
   uint32_t since;
   int32_t published;
@@ -1159,8 +1158,7 @@ void G_func_machine_gun_nest(GameEntity *ent, const GameTeam *team);
 void G_ScoreObjective(GameClient *cl, int32_t points);
 
 /**
- * @brief Adds the objective points to the team's alone, as for a combat air patrol that it holds,
- * whose pilots are credited each on their own.
+ * @brief Adds the objective points to the team's alone, as an objective scores a team event with no pilot.
  */
 void G_ScoreTeamObjective(const GameTeam *team, int32_t points);
 
@@ -1206,6 +1204,12 @@ bool G_Cap_Counts(const GameCap *cap, const GameClient *cl);
  * NULL, for one that is empty, or tied.
  */
 const GameTeam *G_Cap_Holder(const GameCap *cap);
+
+/**
+ * @brief The objective points that a minute of a combat air patrol scores: those of the objective it
+ * names, or 0 if it names none, or none that the level has.
+ */
+int32_t G_Objective_Points(const char *name);
 
 /**
  * @brief Notes that a member of the objective `name` was in this level: a `objective` key names it. The

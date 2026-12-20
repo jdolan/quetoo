@@ -394,17 +394,18 @@ destroyed, is one of its team's progress toward the objective, and scores the ob
 scoring pilot and the team. The first team to reach its `count` (by default, the number of its members)
 completes the objective, and everyone is told once.
 
-A member's own points still score as they always did, whether or not it counts toward an objective. Closing a
-field and holding a patrol still score objective points directly, as described below, whether or not they
-name an objective; whether they should instead score only through an objective is not yet decided. Completing
-an objective ends nothing yet: a level's match still ends by the objective limit above.
+A member's own points, its destruction's or its field's, go to the player's score as they always did, whether or
+not it counts toward an objective. Objective points are a separate count: a pilot can have the highest score and
+still lose on objectives. Completing an objective ends nothing by itself. Only the objective limit ends a match
+for objectives, as the level's worldspawn, map list or scenario sets it.
 
 ### Combat air patrols
 
 A level's combat air patrols, `func_cap`, are cylinders of sky over the lines, which a team holds by flying
 more aircraft in one than the other team does: a tie, or an empty sky, is no one's, and an aircraft on the
-ground does not count. A team that holds one every moment of a minute scores its `points`, 5 unless it says
-otherwise, and each of its pilots in it scores the same on their own line; and so on, for each minute it
+ground does not count. A team that holds one every moment of a minute counts that minute toward the objective it names, by its `objective`
+key, and scores that objective's points, with each of its pilots in it on their own line; a patrol that names none
+scores nothing; and so on, for each minute it
 holds it. The moment it changes hands, or is tied, or empties, the minute begins again. Everyone is told
 when a team takes it, and each minute that a team scores by it. The chart draws each as a disc of its
 radius, shaded in the color of friend or foe for the team that holds it, or in ink for none, within a
@@ -426,7 +427,7 @@ team's do not. When their damage reaches its `health`, 1,200 unless it says othe
 on it, the field is closed, bombed out, for its `repair`, 180 seconds unless it says otherwise: no one
 spawns at it, the spawn menu does not offer it, and its marker says so, "Bertangles (closed)". Everyone is
 told, "Bertangles is bombed out by Udet, and closed for 3 minutes", and the enemy pilot who did it the most
-harm scores its `points` toward the objective limit, 5 unless it says otherwise, and their team with them.
+harm scores its `points` to the player's score, 5 unless it says otherwise, as a destruction does; the objective points it scores are those of the objective it counts toward, by its `objective` key.
 Repaired, it is open again, whole, and everyone is told. An aerodrome aloft can not be bombed, nor one of
 no team's.
 

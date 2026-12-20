@@ -3212,7 +3212,6 @@ static GameCap *Test_Cap(void) {
   cap->origin = MakeVec3(0.f, 0.f, 1500.f);
   cap->radius = 1000.f;
   cap->height = 1000.f;
-  cap->points = 5;
 
   return cap;
 }
@@ -3265,13 +3264,11 @@ START_TEST(cap_spawns_as_a_cylinder)
 
     ck_assert_float_eq(a->radius, 1000.f);
     ck_assert_float_eq(a->height, 1000.f);
-    ck_assert_int_eq(a->points, 5);
     ck_assert_str_eq(a->name, "");
 
     ck_assert_str_eq(b->name, "Proyart");
     ck_assert_float_eq(b->radius, 1500.f);
     ck_assert_float_eq(b->height, 600.f);
-    ck_assert_int_eq(b->points, 2);
 
     // the floor is half the height below the origin, and the ceiling half above
     ck_assert(G_Cap_Contains(a, MakeVec3(100.f, 200.f, 1001.f)));
@@ -3343,6 +3340,14 @@ END_TEST
 START_TEST(cap_scores_a_minute_unbroken)
   {
     GameCap *cap = Test_Cap();
+
+    // a minute counts toward the objective the patrol names, which scores its points
+    G_ResetObjectives();
+    Str_Copy(gameObjectives[0].name, "Patrol", sizeof(gameObjectives[0].name));
+    gameObjectives[0].points = 5;
+    gameObjectives[0].count = 100;
+    gameNumObjectives = 1;
+    Str_Copy(cap->objective, "Patrol", sizeof(cap->objective));
 
     GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
 
@@ -3432,6 +3437,14 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     bertangles->team = entente;
     bertangles->maxHealth = bertangles->health = 1100;
     bertangles->points = 5;
+
+    // it counts toward the objective it names, which scores that objective's points
+    G_ResetObjectives();
+    Str_Copy(gameObjectives[0].name, "Mission", sizeof(gameObjectives[0].name));
+    gameObjectives[0].points = 2;
+    gameObjectives[0].count = 10;
+    gameNumObjectives = 1;
+    Str_Copy(bertangles->objective, "Mission", sizeof(bertangles->objective));
     bertangles->repair = 180000;
     fields[0].absBounds = MakeBox3(MakeVec3(-200.f, -100.f, 0.f), MakeVec3(200.f, 100.f, 50.f));
 
@@ -3474,15 +3487,17 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     ck_assert_str_eq(broadcast, "Bertangles is bombed out by Udet, and closed for 3 minutes\n");
 
     // Udet did the most harm, and is credited with it, and his team
-    ck_assert_int_eq(udet->persistent.objectives, 5);
+    // its points are the destruction's, to the frag score, and its objective points the objective's
+    ck_assert_int_eq(udet->persistent.score, 5);
+    ck_assert_int_eq(udet->persistent.objectives, 2);
     ck_assert_int_eq(goering->persistent.objectives, 0);
-    ck_assert_int_eq(central->objectives, 5);
+    ck_assert_int_eq(central->objectives, 2);
     ck_assert_int_eq(entente->objectives, 0);
 
     // closed, no one spawns at it, and it takes no more harm
     ck_assert_ptr_ne(G_SpawnAerodrome(ball), bertangles);
     G_Aerodrome_Blast(&bomb, &entities[0], 200, 30.f);
-    ck_assert_int_eq(udet->persistent.objectives, 5);
+    ck_assert_int_eq(udet->persistent.objectives, 2);
 
     // repaired, it is open again, whole, and its harm forgotten
     gameLevel.time += 179000;

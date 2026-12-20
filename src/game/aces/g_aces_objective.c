@@ -221,13 +221,12 @@ bool G_CheckWinner_Aces(void) {
 }
 
 /**
- * @brief How long, in milliseconds, a team holds a combat air patrol, without a break, to score its
- * points; and the radius and the height of one that does not give them, in metres; and its points.
+ * @brief How long, in milliseconds, a team holds a combat air patrol, without a break, to count a minute
+ * toward its objective; and the radius and the height of one, in metres, by default.
  */
 #define G_CAP_HOLD_MILLIS 60000
 #define G_CAP_RADIUS 1000.f
 #define G_CAP_HEIGHT 1000.f
-#define G_CAP_POINTS 5
 
 /**
  * @see g_aces.h
@@ -320,7 +319,7 @@ static void G_Cap_Publish(GameCap *cap) {
   InfoString_Set(info, "origin", va("%.0f %.0f %.0f", cap->origin.x, cap->origin.y, cap->origin.z));
   InfoString_Set(info, "radius", va("%.0f", cap->radius));
   InfoString_Set(info, "height", va("%.0f", cap->height));
-  InfoString_Set(info, "points", va("%d", cap->points));
+  InfoString_Set(info, "points", va("%d", G_Objective_Points(cap->objective)));
   InfoString_Set(info, "team", va("%d", cap->holder ? cap->holder->id : TEAM_NONE));
   InfoString_Set(info, "held", va("%d", cap->published));
 
@@ -364,16 +363,19 @@ void G_Cap_Think(GameEntity *ent) {
   if (gameLevel.time - cap->since >= G_CAP_HOLD_MILLIS) {
     cap->since += G_CAP_HOLD_MILLIS;
 
-    G_ScoreTeamObjective(holder, cap->points);
+    // a minute counts toward the objective that the patrol names, if any, and scores that objective's points
+    const int32_t points = G_Objective_Points(cap->objective);
     G_Objective_Event(cap->objective, holder, NULL);
 
-    G_ForEachClient(cl, {
-      if (cl->persistent.team == holder && G_Cap_Counts(cap, cl)) {
-        cl->persistent.objectives += (uint32_t) cap->points;
-      }
-    });
+    if (points) {
+      G_ForEachClient(cl, {
+        if (cl->persistent.team == holder && G_Cap_Counts(cap, cl)) {
+          cl->persistent.objectives += (uint32_t) points;
+        }
+      });
 
-    gi.BroadcastPrint(PRINT_HIGH, "The %s held %s for a minute: %d objective points\n", holder->name, G_Cap_Title(cap), cap->points);
+      gi.BroadcastPrint(PRINT_HIGH, "The %s held %s for a minute: %d objective points\n", holder->name, G_Cap_Title(cap), points);
+    }
   }
 
   if ((int32_t) ((gameLevel.time - cap->since) / 1000) != cap->published) {
@@ -382,14 +384,13 @@ void G_Cap_Think(GameEntity *ent) {
 }
 
 /*QUAKED func_cap (.9 .7 .2) (-32 -32 -32) (32 32 32)
- Aces: a combat air patrol, a cylinder of sky that a team holds by flying more aircraft in it than the other team does. A team that holds it every moment of a minute scores its points, and so on for each minute that it holds it; the moment it changes hands, or is tied, or is empty, the minute begins again. Aircraft on the ground do not count. Everyone is told when a team takes it, and each minute that a team scores by it. The chart draws it, shaded in the color of the team that holds it, and the markers name it. Place it over the lines, by its origin alone if its defaults suit: a scenario can add one, as it has no brush.
+ Aces: a combat air patrol, a cylinder of sky that a team holds by flying more aircraft in it than the other team does. A team that holds it every moment of a minute counts that minute toward the objective it names, if any, and scores the objective's points, and so on for each minute that it holds it; the moment it changes hands, or is tied, or is empty, the minute begins again. Aircraft on the ground do not count. Everyone is told when a team takes it, and each minute that a team scores by it. The chart draws it, shaded in the color of the team that holds it, and the markers name it. Place it over the lines, by its origin alone if its defaults suit: a scenario can add one, as it has no brush.
  -------- KEYS --------
  origin : The middle of the cylinder.
  name : Its name, which the chart, the markers and the messages give it, as "the Proyart CAP" (e.g. Proyart).
  radius : Its radius, in metres (default 1000).
  height : Its height, in metres (default 1000): its floor is half of it below its origin, and its ceiling half of it above.
- points : The objective points that a minute's hold scores the team that holds it, and each of its pilots in it: a whole number, 0 or more (default 5).
- objective : The `func_objective` that each minute's hold counts toward, by its name, if any.
+ objective : The func_objective that each minute's hold counts toward, by its name. A minute scores only toward an objective: unset, a minute scores nothing; otherwise it scores that objective's points, to the team that holds it and to each of its pilots in it.
 */
 void G_func_cap(GameEntity *ent) {
 
@@ -415,8 +416,6 @@ void G_func_cap(GameEntity *ent) {
 
   const Entity *height = gi.EntityValue(ent->def, "height");
   cap->height = (height->parsed & ENTITY_FLOAT) && height->value > 0.f ? height->value : G_CAP_HEIGHT;
-
-  cap->points = G_EntityPoints(ent, G_CAP_POINTS);
 
   ent->solid = SOLID_NOT;
   ent->serverFlags |= SVF_NO_CLIENT;
@@ -527,6 +526,15 @@ void G_InitObjectives(void) {
       objective->count = 1;
     }
   }
+}
+
+/**
+ * @see g_aces.h
+ */
+int32_t G_Objective_Points(const char *name) {
+
+  const GameObjectiveControl *objective = G_Objective(name);
+  return objective ? objective->points : 0;
 }
 
 /*QUAKED func_objective (.2 .8 .9) (-16 -16 -16) (16 16 16)
