@@ -43,6 +43,7 @@ There are currently 23 flyable aircraft, 14 Entente and 9 Central Powers:
 |---|---|---|
 | Albatros B.II | 1914 | An unarmed two-seat reconnaissance biplane, stable and rugged, among the most important German aircraft of the war's first year. It served on as a trainer long after. |
 | Fokker E.III | 1915 | The main variant of the Fokker Eindecker, which reached the Western Front in December 1915. It was the first German fighter to arrive in numbers, and it formed the first specialist German fighter units. |
+| Albatros D.III | 1916 | A German sesquiplane fighter, with two guns, that reached the Jagdstaffeln in December 1916. It gave them the air in Bloody April, and the D.V that followed it offered so little more that many pilots kept it. Its single-spar lower wing could fail in a dive. |
 | Pfalz D.III | 1917 | A German fighter that reached front-line units in August 1917, mostly with Bavarian Jastas. Its strong twin-spar lower wing let it dive hard and made it good at attacking observation balloons. |
 | Gotha G.V | 1917 | A German heavy bomber used mainly for night bombing, of which about 205 were built. Its fuel tanks were moved into the fuselage, and its "Gotha tunnel" let a rear gun cover the blind spot beneath it. |
 | Fokker Dr.I | 1917 | A German triplane fighter prized for its manoeuvrability, though its wings were prone to structural failure. Manfred von Richthofen flew one in the last months of his career, until he was killed in April 1918. |
@@ -734,19 +735,19 @@ bomber takes off, and climbs with its load.
 | Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17 |
 | Summer 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
 | Autumn 1916 | Entente | Airco DH.2, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, Nieuport 17, SPAD S.VII |
-| Autumn 1916 | Central Powers | Albatros D.Va, Albatros B.II | Albatros D.Va |
+| Autumn 1916 | Central Powers | Albatros D.III, Albatros B.II | Albatros D.III |
 | Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane |
-| Winter 1917 | Central Powers | Albatros D.Va, Albatros B.II | Albatros D.Va |
+| Winter 1917 | Central Powers | Albatros D.III, Albatros B.II | Albatros D.III |
 | Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, Caudron G.4 | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2 |
-| Spring 1917 | Central Powers | Albatros D.Va, Albatros B.II | Albatros D.Va |
+| Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Albatros B.II | Albatros D.Va, Albatros D.III |
 | Summer 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
-| Summer 1917 | Central Powers | Albatros D.Va, Albatros B.II | Albatros D.Va |
+| Summer 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Pfalz D.III |
 | Autumn 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
-| Autumn 1917 | Central Powers | Albatros D.Va, Pfalz D.III, Fokker Dr.I, Albatros B.II, Gotha G.V | Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Autumn 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Albatros B.II, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
 | Winter 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
-| Winter 1918 | Central Powers | Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Winter 1918 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
 | Spring 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
-| Spring 1918 | Central Powers | Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Spring 1918 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
 | Summer 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
 | Summer 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
 | Autumn 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
@@ -756,9 +757,10 @@ bomber takes off, and climbs with its load.
 
 Where aces lacks the aircraft of a quarter, another stands in, and the scenario's file says so. The
 Airco DH.2 is in the summer of 1915 on request, though it reached France in February 1916, and the
-Nieuport 11 in the autumn of 1915 a few weeks early. The Albatros D.Va stands in for the D.I, D.II and
-D.III of the autumn of 1916 to the spring of 1917, the Albatros B.II for the German two-seaters until the
-autumn of 1917, and the Fokker E.III for the E.I and E.II. The Caudron G.3 had left the front for the
+Nieuport 11 in the autumn of 1915 a few weeks early. The Albatros D.III stands in for the D.I and D.II
+of the autumn of 1916 and the winter of 1917, and the D.Va for the D.V from the spring of 1917; the
+Albatros B.II for the German two-seaters until the autumn of 1917, and the Fokker E.III for the E.I and
+E.II. The Caudron G.3 had left the front for the
 schools by mid-1916, and the first SPAD S.VIIs reached it only at the end of August, a few at a time. In
 the summer and the autumn of 1918 the Caproni Ca.3 is kept because Italian squadriglie bombed from France
 that year, and the Ansaldo SVA.5, which flew on the Italian front, is kept in none.
@@ -846,7 +848,7 @@ and every key is checked: one that is misspelt, or a value of the wrong kind, is
 place in the file, and the aircraft is left out. An aircraft's `name` is its directory's: its
 identity, and the aircraft of a pilot's `aircraft`. Its `model`, if set, names the directory it shares
 with another aircraft, whose parts it takes: the Fokker D.VIIF flies the D.VII's model and wears its
-liveries. Adding an aircraft is adding its directory: no code changes.
+liveries, as the Albatros D.III does the D.Va's. Adding an aircraft is adding its directory: no code changes.
 
 Its **seats** are where its crew sit, each the origin of the pilot model seated there, in the
 aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and no more than its

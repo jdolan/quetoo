@@ -321,6 +321,50 @@ START_TEST(check_Aces_FokkerD7F) {
 } END_TEST
 
 /**
+ * @return The seconds that the aircraft takes to climb from sea level to the altitude, at full
+ * throttle and its best climbing speed, as Pm_ClimbRate reckons each 10 m of it.
+ */
+static float Test_TimeToHeight(const PMoveAircraft *a, float altitude) {
+
+  float seconds = 0.f;
+  for (float h = 5.f; h < altitude; h += 10.f) {
+    seconds += 10.f / Pm_ClimbRate(a, h, Pm_ClimbSpeed(a, h), 1.f, 1.f);
+  }
+
+  return seconds;
+}
+
+/**
+ * @brief The Albatros D.III is its own aircraft in the D.Va's model directory, which climbs to
+ * 1,000 m in its published 4 min, and flies a little behind the D.Va: a little slower, and a little
+ * slower to every height.
+ */
+START_TEST(check_Aces_AlbatrosD3) {
+
+  const PMoveAircraft *d3 = Test_Aircraft("albatros-d3"), *d5 = Test_Aircraft("albatros-d5");
+
+  ck_assert_str_eq(Pm_AircraftModel(d3), "albatros-d5");
+  ck_assert_str_eq(d3->title, "Albatros D.III");
+  ck_assert_int_eq(d3->faction, PM_FACTION_CENTRAL);
+
+  const float to1000 = Test_TimeToHeight(d3, 1000.f);
+  ck_assert_msg(to1000 > 225.f && to1000 < 255.f, "1,000 m in %.0f s", to1000);
+
+  for (float altitude = 1000.f; altitude <= 5000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(d3, altitude), d5Seconds = Test_TimeToHeight(d5, altitude);
+    Test_Report("albatros-d3: climbs to %.0f m in %.1f min, the D.Va in %.1f min\n", altitude,
+                seconds / 60.f, d5Seconds / 60.f);
+
+    ck_assert_msg(seconds > d5Seconds && seconds < 1.15f * d5Seconds, "%.0f m in %.0f s, the D.Va in %.0f s",
+                  altitude, seconds, d5Seconds);
+  }
+
+  ck_assert_float_lt(d3->maxSpeed, d5->maxSpeed);
+  ck_assert_float_lt(d3->ceiling, d5->ceiling);
+  ck_assert_float_lt(d3->mass, d5->mass);
+} END_TEST
+
+/**
  * @brief The BMW IIIa holds its power, set on its altitude throttle's ideal, from sea level to its
  * full-throttle height, and falls off with the air's density above it, as any engine does; the
  * Mercedes falls off from sea level.
@@ -614,6 +658,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AutoMixtureAircraft);
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);
+  tcase_add_test(tcase, check_Aces_AlbatrosD3);
   tcase_add_test(tcase, check_Aces_AltitudeThrottlePower);
   tcase_add_test(tcase, check_Aces_AltitudeThrottleDetonates);
   tcase_add_test(tcase, check_Aces_AltitudeThrottleClimb);
