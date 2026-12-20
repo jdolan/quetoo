@@ -320,7 +320,8 @@ def smooth_noise(rng, shape, sigma):
   return field / (3 * field.std())
 
 
-def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
+def overlay(heights, size, z_range, pixels, preset, seed, woods_at=(), lakes=(), river_width=None,
+            city=None, city_block=150.0, city_angle=0.0, town_out=None):
   """The terrain map, an array of `pixels` square by 3 channels of densities from 0 to 1."""
   from PIL import Image, ImageDraw
   rng = np.random.default_rng(seed)
@@ -358,7 +359,7 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
   ok = (deep >= preset["ravine_head_depth"]) & (near_divide >= preset["divide_gap"] / 2)
   blue = canvas()
   draw = ImageDraw.Draw(blue)
-  w0, w1 = preset["river_width"]
+  w0, w1 = river_width if river_width else preset["river_width"]
   largest = area.max() * fcell[0] * fcell[1]
   river_cells = np.zeros((WORK, WORK), dtype=bool)
   scale = (pixels - 1) / (fine - 1)
@@ -378,6 +379,11 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
         t = k / steps
         river_cells[round((y0 + (y1 - y0) * t) * to_work), round((x0 + (x1 - x0) * t) * to_work)] = True
 
+  # lakes, each an ellipse of water in the blue, which brushes plans and fills as a flat pond
+  for x, y, rx, ry in lakes:
+    px, py = pixel(x, y)
+    draw.ellipse((2 * px - 2 * rx * unit, 2 * py - 2 * ry * unit, 2 * px + 2 * rx * unit, 2 * py + 2 * ry * unit), fill=1.0)
+
   # villages on gentle ground, away from the rivers and the edges, joined by roads
   near_river = distance_transform_edt(~river_cells) * cell[0]
   margin = int(1000 / cell[0])
@@ -388,11 +394,159 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
 
   red = canvas()
   draw = ImageDraw.Draw(red)
+  if city:
+    # the city's centre is a village too, so the roads of the network join it: a spanning tree, with no stub
+    # villages are cells of the work grid, so the centre goes there too
+    cell_x = (city[0] + sx / 2) / sx * (WORK - 1)
+    cell_y = (sy / 2 - city[1]) / sy * (WORK - 1)
+    villages = list(villages) + [(int(round(cell_x)), int(round(cell_y)))]
   if len(villages) >= 2:
     cost = 1.0 + 4.0 * (slope / 10.0) ** 2 + 40.0 * river_cells
     for path in roads(cost, villages, rng, preset["roads_off_map"]):
       points = chaikin([(2 * x * to_pixels, 2 * y * to_pixels) for x, y in path], 3)
       draw.line(points, fill=1.0, width=max(1, round(2 * preset["road_width"] * unit)), joint="curve")
+  city_layer = None
+  city_parks = []
+  if city:
+    # a walled town, drawn as the out-of-town roads are: coarse polylines, smoothed by chaikin, at the same width.
+    # The wall hugs the river where it runs near; a square stands at the centre; radial streets run from it to the
+    # wall, and lanes wander round it and break. Parks inside the wall are ringed by roads. Streets stay inside the
+    # wall and off the water, bar two bridges. The town's streets are drawn to a layer of their own, merged below.
+    from scipy.ndimage import binary_dilation
+    cx, cy, cr = city
+    city_angle_rad = math.radians(city_angle)
+    city_layer = canvas()
+    cdraw = ImageDraw.Draw(city_layer)
+    phases = [(k, rng.uniform(0, 2 * math.pi), rng.uniform(0.1, 0.2) / k) for k in (2, 3, 5, 7)]
+    bins = 360
+
+    def lumps(a):
+      return sum(amp * math.sin(k * a + ph) for k, ph, amp in phases)
+
+    blue_arr = np.asarray(blue)
+    ry, rx = np.nonzero(blue_arr > 0.5)
+    wx = (rx / 2.0) / (pixels - 1) * sx - sx / 2
+    wy = sy / 2 - (ry / 2.0) / (pixels - 1) * sy
+    near = np.hypot(wx - cx, wy - cy) < 2.0 * cr
+    wx, wy = wx[near], wy[near]
+    angle = (np.arctan2(wy - cy, wx - cx) - city_angle_rad) % (2 * math.pi)
+    dist = np.hypot(wx - cx, wy - cy)
+    nearest = np.full(bins, np.inf)
+    bin_of = (angle / (2 * math.pi) * bins).astype(int) % bins
+    np.minimum.at(nearest, bin_of, dist)
+
+    table = np.zeros(bins)
+    for i in range(bins):
+      a = 2 * math.pi * i / bins
+      table[i] = cr * (1 + lumps(a))
+      if np.isfinite(nearest[i]) and abs(nearest[i] - table[i]) < 500 and nearest[i] > 0.5 * cr:
+        table[i] = nearest[i] + 70  # hug the bank, just outside the water
+    table = np.array([np.mean([table[(i + k) % bins] for k in range(-2, 3)]) for i in range(bins)])
+
+    def wall(a):
+      return table[int((a % (2 * math.pi)) / (2 * math.pi) * bins) % bins]
+
+    def point(a, r):
+      return cx + r * math.cos(a + city_angle_rad), cy + r * math.sin(a + city_angle_rad)
+
+    def canvas_points(points):
+      out = []
+      for x, y in points:
+        px, py = pixel(x, y)
+        out.append((2 * px, 2 * py))
+      return out
+
+    road = max(1, round(2 * preset["road_width"] * unit))  # the width of the roads out of town
+
+    def street(points):
+      cdraw.line(chaikin(canvas_points(points), 3), fill=1.0, width=road, joint="curve")
+
+    # the town's wall, as a polygon for the town mask
+    wall_pts = [point(a, wall(a)) for a in np.linspace(0, 2 * math.pi, 73)[:-1]]
+    if town_out is not None:
+      town_img = canvas()
+      ImageDraw.Draw(town_img).polygon(canvas_points(wall_pts), fill=1.0)
+      town_out.append(np.asarray(town_img.reduce(2)))
+
+    bridges = []
+    inside = np.hypot(wx - cx, wy - cy) < 0.95 * np.array([wall(a) for a in angle]) if len(wx) else np.array([], bool)
+    cands = np.column_stack([wx[inside], wy[inside]]) if inside.any() else np.zeros((0, 2))
+    if len(cands):
+      first = cands[np.argmin(np.hypot(cands[:, 0] - cx, cands[:, 1] - cy))]
+      far = cands[np.argmax(np.hypot(cands[:, 0] - first[0], cands[:, 1] - first[1]))]
+      bridges = [first, far] if np.hypot(*(far - first)) > 600 else [first]
+    bridge_angles = [(math.atan2(by - cy, bx - cx) - city_angle_rad) % (2 * math.pi) for bx, by in bridges]
+
+    gates = list(bridge_angles) + [rng.uniform(0, 2 * math.pi) for _ in range(4 - len(bridge_angles))]
+
+    def at_gate(a):
+      return any(abs((a - g + math.pi) % (2 * math.pi) - math.pi) < math.radians(6) for g in gates)
+
+    run = []
+    for a in np.linspace(0, 2 * math.pi, 73):
+      if at_gate(a):
+        if len(run) > 1:
+          street(run)
+        run = []
+      else:
+        run.append(point(a, wall(a)))
+    if len(run) > 1:
+      street(run)
+
+    street([point(a, 90.0) for a in np.linspace(0, 2 * math.pi, 13)])
+
+    # parks: a few woods inside the wall, each ringed by a road, which the streets go round rather than through
+    for _ in range(int(rng.integers(2, 4))):
+      for _try in range(50):
+        a = rng.uniform(0, 2 * math.pi)
+        d = rng.uniform(600.0, 0.6 * wall(a))
+        pr = rng.uniform(150.0, 230.0)
+        x, y = point(a, d)
+        if math.hypot(x - cx, y - cy) > 500 and all(math.hypot(x - px_, y - py_) > pr + pr2 + 200 for px_, py_, pr2 in city_parks):
+          city_parks.append((x, y, pr))
+          break
+    for x, y, pr in city_parks:
+      street([(x + 1.2 * pr * math.cos(a), y + 1.2 * pr * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 13)])
+
+    spokes = int(rng.integers(12, 17))
+    for k in range(spokes):
+      a0 = 2 * math.pi * (k + rng.uniform(-0.3, 0.3)) / spokes
+      end = rng.uniform(0.75, 1.0)
+      pts = [point(a0 + 0.04 * math.sin(r / 300.0 + k), r) for r in np.linspace(90.0, wall(a0) * end, 9)]
+      if rng.uniform() < 0.2:
+        pts = pts[: len(pts) // 2 + 1]
+      street(pts)
+
+    wander = [(k, rng.uniform(0, 2 * math.pi), rng.uniform(0.04, 0.12) / k) for k in (2, 3, 4, 6, 9)]
+    rho = 90.0 + city_block * rng.uniform(0.6, 1.0)
+    while rho < cr * 1.2:
+      run = []
+      for a in np.linspace(0, 2 * math.pi, 49):
+        r = rho * (1 + sum(amp * math.sin(k * a + ph + rho / 300.0) for k, ph, amp in wander))
+        x, y = point(a, r)
+        inside_wall = math.hypot(x - cx, y - cy) < wall(math.atan2(y - cy, x - cx) - city_angle_rad) * 0.97
+        if inside_wall and rng.uniform() > 0.05:
+          run.append((x, y))
+        else:
+          if len(run) > 2:
+            street(run)
+          run = []
+      if len(run) > 2:
+        street(run)
+      rho += city_block * rng.uniform(0.5, 1.5)
+
+    # the streets and wall stay off the water, bar the two bridges, where a street may cross, and out of the parks
+    water = binary_dilation(blue_arr > 0.5, iterations=max(1, road))
+    parkland = np.zeros_like(water)
+    yy, xx = np.ogrid[:water.shape[0], :water.shape[1]]
+    for x, y, pr in city_parks:
+      px, py = pixel(x, y)
+      parkland |= (xx - 2 * px) ** 2 + (yy - 2 * py) ** 2 <= (2 * pr * unit) ** 2
+    for bx, by in bridges:
+      px, py = pixel(bx, by)
+      water &= ~((xx - 2 * px) ** 2 + (yy - 2 * py) ** 2 <= (2 * 90 * unit) ** 2)
+    city_layer = np.where(water | parkland, 0.0, np.asarray(city_layer))
+
   radius = 2 * preset["village_radius"] * unit
   for x, y in villages:
     px, py = 2 * x * to_pixels, 2 * y * to_pixels
@@ -402,12 +556,18 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=()):
   ragged = smooth_noise(rng, (pixels, pixels), 90 * unit)
   green = np.zeros((pixels, pixels))
   r0, r1 = preset["wood_radius"]
+  if city_layer is not None:
+    # the town's streets and wall, merged into the roads
+    red = Image.fromarray(np.maximum(np.asarray(red), city_layer).astype(np.float32))
   red, blue = reduce(red), reduce(blue)
   roads_rivers = np.maximum(red, blue)
   spots = [(x, y, r) for x, y, r in woods_at]
+  spots += city_parks
   while len(spots) < preset["woods"] + len(woods_at):
     x, y = rng.uniform(-sx / 2 + r1, sx / 2 - r1), rng.uniform(-sy / 2 + r1, sy / 2 - r1)
     px, py = pixel(x, y)
+    if city and math.hypot(x - city[0], y - city[1]) < city[2] * 1.05:
+      continue  # the town's woods are its parks, and no others
     if roads_rivers[int(py), int(px)] < 0.5:
       spots.append((x, y, rng.uniform(r0, r1)))
   edge = 15 * unit
@@ -440,6 +600,15 @@ def add_arguments(p):
                  help="how many random woods to scatter, besides any --wood (default: the preset's; 0 for open country)")
   p.add_argument("--wood", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="a wood centered here, of this radius, besides the random ones; repeatable")
+  p.add_argument("--river-width", type=float, nargs=2, metavar=("MIN", "MAX"),
+                 help="the width of a river in units, from its head to its widest, in place of the preset's")
+  p.add_argument("--lake", type=float, nargs=4, action="append", default=[], metavar=("X", "Y", "RX", "RY"),
+                 help="a lake, an ellipse of these radii centred here, drawn as water; repeatable")
+  p.add_argument("--city", type=float, nargs=3, metavar=("X", "Y", "R"),
+                 help="a city centred here, of this radius: a street grid, a ring road and avenues, joined to the roads")
+  p.add_argument("--city-block", type=float, default=150.0, help="the city's street spacing in units (default 150)")
+  p.add_argument("--town", metavar="PATH", help="write the town's mask here, white inside its wall (with --city)")
+  p.add_argument("--city-angle", type=float, default=0.0, help="the city's grid bearing in degrees (default 0)")
 
 
 def run(args) -> int:
@@ -455,9 +624,15 @@ def run(args) -> int:
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise TerrainMapError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_heights(args.heightmap)
-    rgb, villages, woods = overlay(heights, args.size, args.z_range, args.pixels, preset, seed, args.wood)
+    town = []
+    rgb, villages, woods = overlay(heights, args.size, args.z_range, args.pixels, preset, seed, args.wood,
+                                   args.lake, args.river_width, args.city, args.city_block, args.city_angle,
+                                   town_out=town if args.town else None)
     from PIL import Image
     Image.fromarray(np.round(rgb * 255).astype(np.uint8), "RGB").save(args.output, optimize=True)
+    if args.town:
+      # the town's mask, white inside its wall: `terrainfu ground --town` paints it as a town's ground
+      Image.fromarray(np.round(town[0] * 255).astype(np.uint8), "L").save(args.town, optimize=True)
   except (TerrainMapError, OSError) as e:
     print(f"terrainfu map: {e}", file=sys.stderr)
     return 1
