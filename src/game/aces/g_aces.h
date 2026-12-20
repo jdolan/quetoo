@@ -469,6 +469,130 @@ extern GameCap gameCaps[G_MAX_CAPS];
 extern int32_t gameNumCaps;
 
 /**
+ * @brief The spawnflags of a waypoint: its flight bombs the ground beneath it, or circles it, spotting,
+ * and scores what it saw when it is home.
+ */
+#define G_WAYPOINT_BOMB 1
+#define G_WAYPOINT_SPOT 2
+
+/**
+ * @brief A waypoint of a scripted flight's route, an `info_waypoint`: where it flies through, its
+ * height included; what its flight does there, by its spawnflags; how long it circles it, in
+ * milliseconds; how near the ground beneath it its bombs fall to count, in metres; what spotting it
+ * scores; and the next waypoint, by its index, or -1 for none, when the flight goes home.
+ */
+typedef struct {
+  char targetName[MAX_QPATH], target[MAX_QPATH];
+  Vec3 origin;
+  int32_t flags;
+  uint32_t wait;
+  float radius;
+  int32_t points;
+  int32_t next;
+} GameWaypoint;
+
+/**
+ * @brief The most crews that a scripted flight flies: a leader and its wingmen.
+ */
+#define G_MAX_FLIGHT_CREWS 4
+
+/**
+ * @brief What a scripted flight is doing: waiting to take off, flying its route, or done for the level,
+ * having flown as many times as it flies.
+ */
+typedef enum {
+  G_FLIGHT_WAITING,
+  G_FLIGHT_FLYING,
+  G_FLIGHT_DONE,
+} GameFlightState;
+
+/**
+ * @brief A scripted flight, an `info_flight`: the aircraft that a team sends along a route of waypoints,
+ * with their respawn rules, which bots fly.
+ */
+typedef struct {
+
+  /**
+   * @brief Its name, which the messages give it, e.g. "the Gotha raid".
+   */
+  char name[MAX_QPATH];
+
+  /**
+   * @brief The aerodrome it takes off from, by its name or its targetname, and the one that is; whose
+   * team it flies for.
+   */
+  char aerodromeName[MAX_QPATH];
+  const GameAerodrome *aerodrome;
+
+  /**
+   * @brief Its first waypoint, by its targetname, and by its index, or -1.
+   */
+  char target[MAX_QPATH];
+  int32_t route;
+
+  /**
+   * @brief The aircraft its crews fly, each `<aircraft>[/<livery>]`, separated by spaces, which each crew
+   * takes in turn; and the AI players who crew it first, by name, separated by spaces.
+   */
+  char aircraft[MAX_INFO_STRING_VALUE];
+  char ai[MAX_INFO_STRING_VALUE];
+
+  /**
+   * @brief How many aircraft it flies, up to G_MAX_FLIGHT_CREWS.
+   */
+  int32_t count;
+
+  /**
+   * @brief How long, in milliseconds, after the level begins it first takes off; and how long, in
+   * seconds, after the last of a sortie is down or home it takes off again, or -1 for never.
+   */
+  uint32_t delay;
+  int32_t respawn;
+
+  /**
+   * @brief How many times it has taken off, what it is doing, and when it next takes off.
+   */
+  int32_t runs;
+  GameFlightState state;
+  uint32_t launchTime;
+
+  /**
+   * @brief The clients who crew it on this sortie, the first its leader while it flies, each NULL once
+   * they leave; and whether each has been struck off, home, and is leaving.
+   */
+  GameClient *crews[G_MAX_FLIGHT_CREWS];
+  bool home[G_MAX_FLIGHT_CREWS];
+
+  /**
+   * @brief The waypoint it flies to, by its index, or -1 on its way home; until when it circles it, once
+   * it is there, or 0; and the objective points of what it has spotted on this sortie, which each crew
+   * scores as it gets home.
+   */
+  int32_t waypoint;
+  uint32_t waitUntil;
+  int32_t spotted;
+} GameInfoFlight;
+
+/**
+ * @brief The most scripted flights, and waypoints, that a level holds.
+ */
+#define G_MAX_FLIGHTS 8
+#define G_MAX_WAYPOINTS 64
+
+/**
+ * @brief What the level's scenario scripts, beyond its entities: its flights, and their routes' waypoints.
+ */
+typedef struct {
+  GameWaypoint waypoints[G_MAX_WAYPOINTS];
+  int32_t numWaypoints;
+
+  GameInfoFlight flights[G_MAX_FLIGHTS];
+  int32_t numFlights;
+} GameScenario;
+
+extern GameScenario gameScenario;
+
+/**
  * @brief The most targets an artillery piece fires at in turn: its target's team's members.
  */
 #define G_MAX_ARTILLERY_TARGETS 16
@@ -1064,6 +1188,77 @@ void G_Cap_Think(GameEntity *ent);
  * @brief A combat air patrol, as its entity spawns. Its QUAKED comment describes it.
  */
 void G_func_cap(GameEntity *ent);
+
+// g_aces_scenario.c
+
+/**
+ * @brief A waypoint of a scripted flight's route, as its entity spawns, which the scenario keeps, and frees.
+ * Its QUAKED comment describes it.
+ */
+void G_info_waypoint(GameEntity *ent);
+
+/**
+ * @brief A scripted flight, as its entity spawns, which the scenario keeps, and frees. Its QUAKED comment
+ * describes it.
+ */
+void G_info_flight(GameEntity *ent);
+
+/**
+ * @brief Resolves each waypoint's next, and each flight's aerodrome and first waypoint, warning of any
+ * that it can not find, and schedules each flight's first take-off. Called as the level is configured,
+ * once its aerodromes are.
+ */
+void G_InitFlights(void);
+
+/**
+ * @brief Each frame: takes off each flight whose time has come, from an open field, its crews bots of its
+ * team in its aircraft; and ends each sortie whose crews are all down or home, scheduling the next, if
+ * it flies again.
+ */
+void G_RunFlights(void);
+
+/**
+ * @return The flight that the client crews, or NULL.
+ */
+GameInfoFlight *G_Flight(const GameClient *cl);
+
+/**
+ * @return The client's place in their flight's crews, or -1.
+ */
+int32_t G_Flight_Crew(const GameInfoFlight *flight, const GameClient *cl);
+
+/**
+ * @return The flight's leader: the first of its crews who flies, and is not yet home; or NULL.
+ */
+GameClient *G_Flight_Leader(const GameInfoFlight *flight);
+
+/**
+ * @return The waypoint that the flight flies to, or NULL on its way home.
+ */
+const GameWaypoint *G_Flight_Waypoint(const GameInfoFlight *flight);
+
+/**
+ * @brief The flight has done what it came to do at its waypoint, and goes on to the next, or home: having
+ * spotted, it has seen what it is to score.
+ */
+void G_Flight_Advance(GameInfoFlight *flight);
+
+/**
+ * @brief The crew is home, over their aerodrome, at the end of their route: they score what their flight
+ * spotted, and are struck off, as though they landed, leaving the level.
+ */
+void G_Flight_Home(GameInfoFlight *flight, GameClient *cl);
+
+/**
+ * @return The aircraft that the client flies for their flight, the next of its `aircraft` by their place
+ * in its crews, with its livery in `livery`, if it names one; or -1 for one that is none.
+ */
+int32_t G_Flight_Aircraft(const GameInfoFlight *flight, const GameClient *cl, char *livery, size_t size);
+
+/**
+ * @brief Forgets the client, who leaves, from the flight they crew.
+ */
+void G_Flight_ClientWillDisconnect(const GameClient *cl);
 
 // g_aces_ai.c
 

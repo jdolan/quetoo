@@ -4163,6 +4163,38 @@ static void G_Ai_Connect(GameClient *cl, const GameAiRoster *roster) {
 }
 
 /**
+ * @brief Connects a bot of the roster entry to the free client slot, as `addAi` does: one that the
+ * population control neither counts nor kicks, which stays until it is kicked. Its user info is its
+ * roster entry's, with the keys of `userInfo` set over it, if any, such as its `team`.
+ * @param cl A free client slot.
+ * @param roster The roster entry.
+ * @param userInfo An info string of the keys to set over the roster entry's, or NULL.
+ * @return The client, which has begun, and spawned if it may.
+ */
+GameClient *G_Ai_Add(GameClient *cl, const GameAiRoster *roster, const char *userInfo) {
+
+  char info[MAX_INFO_STRING_STRING];
+  G_Ai_GetRosterInfo(cl, roster, info);
+
+  if (userInfo) {
+    char key[MAX_INFO_STRING_KEY], value[MAX_INFO_STRING_VALUE];
+    for (const char *s = userInfo; (s = InfoString_Next(s, key, value)) != NULL;) {
+      InfoString_Set(info, key, value);
+    }
+  }
+
+  cl->ai = gi.Malloc(sizeof(GameAi), MEM_TAG_AI);
+  cl->ai->roster = roster;
+  cl->ai->added = true;
+
+  G_ClientConnect(cl, info);
+
+  G_Ai_ClientBegin(cl);
+
+  return cl;
+}
+
+/**
  * @brief Builds the level's navigation graph again, for a movement or gravity that changed during
  * the level. The entities that added nodes to the graph add them again: the teleporters, by their
  * `Think`, and the items and spawn points that `G_Ai_Node_AddEntity` linked. Items that hover
@@ -4437,9 +4469,8 @@ static void G_Ai_Add_f(void) {
   }
 
   G_ForEachFreeClient(cl, {
-    G_Ai_Connect(cl, roster);
+    G_Ai_Add(cl, roster, NULL);
 
-    cl->ai->added = true;
     cl->ai->personality.skill = traits[0];
     cl->ai->personality.aggression = traits[1];
     cl->ai->personality.awareness = traits[2];
