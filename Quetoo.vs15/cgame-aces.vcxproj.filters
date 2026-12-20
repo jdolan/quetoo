@@ -309,6 +309,9 @@
     <ClInclude Include="..\src\cgame\aces\ui\hud\ChartView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\CapsView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
@@ -711,6 +714,9 @@
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\ChartView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\CapsView.c">
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.c">

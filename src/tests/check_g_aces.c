@@ -248,7 +248,17 @@ static void Test_SetConfigString(const int32_t index, const char *string) {
   configStrings++;
 }
 
+/**
+ * @brief What the server last told everyone.
+ */
+static char broadcast[MAX_STRING_CHARS];
+
 static void Test_BroadcastPrint(const int32_t level, const char *fmt, ...) {
+
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(broadcast, sizeof(broadcast), fmt, args);
+  va_end(args);
 }
 
 static void Test_ScoreKill(GameClient *cl, GameEntity *killer, uint32_t mod) {
@@ -304,6 +314,10 @@ static void setup(void) {
   cheats.integer = 0;
   *clientPrinted = '\0';
   clientPrints = 0;
+  *broadcast = '\0';
+
+  memset(gameCaps, 0, sizeof(gameCaps));
+  gameNumCaps = 0;
 
   for (int32_t i = 0; i < TEST_CLIENTS; i++) {
     clients[i].ps.client = i;
@@ -3090,6 +3104,306 @@ START_TEST(balloon_friendly_fire) {
 } END_TEST
 
 /**
+ * @brief An objective scores the pilot and their team; the team that reaches the objective limit wins,
+ * and the team's state carries its objectives and the limit after its points.
+ */
+START_TEST(objective_score_and_limit)
+  {
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+    Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+
+    GameClient *pilot = Test_Client(0, NULL, NULL);
+    pilot->persistent.team = &gameTeamList[TEAM_RED];
+
+    G_ScoreObjective(pilot, 3);
+    ck_assert_int_eq(pilot->persistent.objectives, 3);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].objectives, 3);
+    ck_assert_int_eq(gameTeamList[TEAM_BLUE].objectives, 0);
+
+    // the team's alone, as a combat air patrol scores it
+    G_ScoreTeamObjective(&gameTeamList[TEAM_RED], 5);
+    ck_assert_int_eq(pilot->persistent.objectives, 3);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].objectives, 8);
+
+    // no limit, no winner
+    ck_assert(!G_CheckWinner_Aces());
+
+    gameLevel.objectiveLimit = 10;
+    ck_assert(!G_CheckWinner_Aces());
+
+    char state[64];
+    gameTeamList[TEAM_RED].frags = 34;
+    G_FormatTeamState_Aces(&gameTeamList[TEAM_RED], state, sizeof(state));
+    ck_assert_str_eq(state, "34:8/10");
+
+    G_ScoreObjective(pilot, 2);
+    ck_assert(G_CheckWinner_Aces());
+    ck_assert_str_eq(broadcast, "Objective limit hit: the Entente win\n");
+
+    // the points still end a match at their own limit
+    gameLevel.objectiveLimit = 0;
+    gameLevel.scoreLimit = 30;
+    ck_assert(G_CheckWinner_Aces());
+    ck_assert_str_eq(broadcast, "Score limit hit: the Entente win\n");
+  }
+END_TEST
+
+/**
+ * @brief At the time limit, the team ahead on objectives wins, where the level plays for them, the
+ * points breaking a tie; and without objectives, the team ahead on points.
+ */
+START_TEST(time_limit_winner)
+  {
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+    Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+    Str_Copy(gameTeamList[TEAM_BLUE].name, "Central Powers", sizeof(gameTeamList[TEAM_BLUE].name));
+
+    gameTeamList[TEAM_RED].frags = 40;
+    gameTeamList[TEAM_BLUE].frags = 25;
+
+    G_AnnounceTimeLimit();
+    ck_assert_str_eq(broadcast, "The Entente win on points, 40 to 25\n");
+
+    gameTeamList[TEAM_BLUE].objectives = 10;
+    gameTeamList[TEAM_RED].objectives = 5;
+
+    G_AnnounceTimeLimit();
+    ck_assert_str_eq(broadcast, "The Central Powers win on objectives, 10 to 5\n");
+
+    gameTeamList[TEAM_RED].objectives = 10;
+    G_AnnounceTimeLimit();
+    ck_assert_str_eq(broadcast, "The Entente win on points, 40 to 25\n");
+
+    gameTeamList[TEAM_BLUE].frags = 40;
+    G_AnnounceTimeLimit();
+    ck_assert_str_eq(broadcast, "The match is drawn\n");
+  }
+END_TEST
+
+/**
+ * @brief The level's only combat air patrol, Proyart, 1 km about its origin and 1 km tall, 1.5 km up,
+ * scoring 5 a minute, of two teams in play.
+ */
+static GameCap *Test_Cap(void) {
+
+  gi.SetConfigString = Test_SetConfigString;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+
+  gameLevel.teams = true;
+  gameLevel.numTeams = 2;
+  Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+  Str_Copy(gameTeamList[TEAM_BLUE].name, "Central Powers", sizeof(gameTeamList[TEAM_BLUE].name));
+
+  static GameEntity capEntity;
+  memset(&capEntity, 0, sizeof(capEntity));
+  capEntity.inUse = true;
+
+  gameNumCaps = 1;
+
+  GameCap *cap = &gameCaps[0];
+  cap->ent = &capEntity;
+  Str_Copy(cap->name, "Proyart", sizeof(cap->name));
+  cap->origin = MakeVec3(0.f, 0.f, 1500.f);
+  cap->radius = 1000.f;
+  cap->height = 1000.f;
+  cap->points = 5;
+
+  return cap;
+}
+
+/**
+ * @brief Runs the combat air patrol's ticks for the milliseconds.
+ */
+static void Test_RunCap(GameCap *cap, uint32_t millis) {
+
+  for (uint32_t t = 0; t < millis; t += QUETOO_TICK_MILLIS) {
+    gameLevel.time += QUETOO_TICK_MILLIS;
+    G_Cap_Think(cap->ent);
+  }
+}
+
+/**
+ * @brief A func_cap is a cylinder about its origin, its radius across the ground and half its height
+ * above and below; with no keys, 1 km across and 1 km tall, scoring 5 a minute.
+ */
+START_TEST(cap_spawns_as_a_cylinder)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.SetConfigString = Test_SetConfigString;
+    gi.Warn = Test_Warn;
+
+    configStrings = 0;
+
+    List *defs = Entity_LoadAll("{\n\"classname\" \"func_cap\"\n\"origin\" \"100 200 1500\"\n}\n"
+                                "{\n\"classname\" \"func_cap\"\n\"name\" \"Proyart\"\n\"origin\" \"0 0 2000\"\n"
+                                "\"radius\" \"1500\"\n\"height\" \"600\"\n\"points\" \"2\"\n}\n");
+
+    static GameEntity ents[2];
+    memset(ents, 0, sizeof(ents));
+
+    int32_t i = 0;
+    for (const ListNode *node = defs->head; node; node = node->next, i++) {
+      ents[i].def = node->element;
+      ents[i].inUse = true;
+      ents[i].classname = Entity_Value(node->element, "classname")->string;
+      ents[i].s.origin = Entity_Value(node->element, "origin")->vec3;
+      G_func_cap(&ents[i]);
+    }
+
+    ck_assert_int_eq(gameNumCaps, 2);
+    ck_assert_int_eq(configStrings, 2);
+
+    const GameCap *a = &gameCaps[0], *b = &gameCaps[1];
+    ck_assert_ptr_eq(G_Cap(&ents[0]), a);
+    ck_assert(ents[0].Think == G_Cap_Think);
+
+    ck_assert_float_eq(a->radius, 1000.f);
+    ck_assert_float_eq(a->height, 1000.f);
+    ck_assert_int_eq(a->points, 5);
+    ck_assert_str_eq(a->name, "");
+
+    ck_assert_str_eq(b->name, "Proyart");
+    ck_assert_float_eq(b->radius, 1500.f);
+    ck_assert_float_eq(b->height, 600.f);
+    ck_assert_int_eq(b->points, 2);
+
+    // the floor is half the height below the origin, and the ceiling half above
+    ck_assert(G_Cap_Contains(a, MakeVec3(100.f, 200.f, 1001.f)));
+    ck_assert(!G_Cap_Contains(a, MakeVec3(100.f, 200.f, 999.f)));
+    ck_assert(G_Cap_Contains(a, MakeVec3(100.f, 200.f, 1999.f)));
+    ck_assert(!G_Cap_Contains(a, MakeVec3(100.f, 200.f, 2001.f)));
+    ck_assert(G_Cap_Contains(a, MakeVec3(1090.f, 200.f, 1500.f)));
+    ck_assert(!G_Cap_Contains(a, MakeVec3(800.f, 950.f, 1500.f)));
+
+    ck_assert(!G_Cap_Contains(b, MakeVec3(0.f, 0.f, 1690.f)));
+    ck_assert(G_Cap_Contains(b, MakeVec3(1400.f, 0.f, 2290.f)));
+
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(defs);
+  }
+END_TEST
+
+/**
+ * @brief The team with more aircraft in a combat air patrol holds it; a tie, or an empty one, is no
+ * one's; and an aircraft on the ground, or outside its cylinder, or dead, does not count.
+ */
+START_TEST(cap_held_by_the_greater_number)
+  {
+    GameCap *cap = Test_Cap();
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    GameClient *a = Test_Flier(0, entente, MakeVec3(100.f, 0.f, 1500.f), Vec3_Zero());
+    ck_assert_ptr_eq(G_Cap_Holder(cap), entente);
+
+    GameClient *b = Test_Flier(1, central, MakeVec3(-300.f, 200.f, 1200.f), Vec3_Zero());
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    GameClient *c = Test_Flier(2, central, MakeVec3(0.f, -900.f, 1900.f), Vec3_Zero());
+    ck_assert_ptr_eq(G_Cap_Holder(cap), central);
+
+    // above its ceiling, or beyond its radius, an aircraft is not in it
+    c->entity->s.origin = MakeVec3(0.f, 0.f, 2100.f);
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    c->entity->s.origin = MakeVec3(1100.f, 0.f, 1500.f);
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    // nor on the ground within it, nor dead
+    c->entity->s.origin = MakeVec3(0.f, 0.f, 1500.f);
+    c->ps.pmState.flags |= PMF_ON_GROUND;
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    c->ps.pmState.flags &= ~PMF_ON_GROUND;
+    ck_assert_ptr_eq(G_Cap_Holder(cap), central);
+
+    b->entity->dead = true;
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    a->entity->dead = true;
+    ck_assert_ptr_eq(G_Cap_Holder(cap), central);
+  }
+END_TEST
+
+/**
+ * @brief A team that holds a combat air patrol every moment of a minute scores its points, and so does
+ * each of its pilots in it; the moment it changes hands, or is tied, the minute begins again. Everyone
+ * is told when a team takes it, and when a minute scores. Its hold is published as it passes.
+ */
+START_TEST(cap_scores_a_minute_unbroken)
+  {
+    GameCap *cap = Test_Cap();
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+
+    GameClient *a = Test_Flier(0, entente, MakeVec3(100.f, 0.f, 1500.f), Vec3_Zero());
+    GameClient *b = Test_Flier(1, entente, MakeVec3(5000.f, 0.f, 1500.f), Vec3_Zero());
+
+    gameLevel.time = 1000;
+
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    ck_assert_ptr_eq(cap->holder, entente);
+    ck_assert_str_eq(broadcast, "The Entente hold the Proyart CAP\n");
+
+    // most of a minute, then a tie: the hold begins again
+    Test_RunCap(cap, 50000);
+    ck_assert_int_eq(entente->objectives, 0);
+
+    GameClient *c = Test_Flier(2, central, MakeVec3(-200.f, 0.f, 1500.f), Vec3_Zero());
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    ck_assert_ptr_null(cap->holder);
+
+    // and a moment later the Entente have it back, which they are not told again
+    *broadcast = '\0';
+    c->entity->s.origin = MakeVec3(-5000.f, 0.f, 1500.f);
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    ck_assert_ptr_eq(cap->holder, entente);
+    ck_assert_str_eq(broadcast, "");
+
+    Test_RunCap(cap, 59000);
+    ck_assert_int_eq(entente->objectives, 0);
+
+    configStrings = 0;
+    Test_RunCap(cap, 1000);
+    ck_assert_int_eq(entente->objectives, 5);
+    ck_assert_int_eq(a->persistent.objectives, 5);
+    ck_assert_int_eq(b->persistent.objectives, 0);
+    ck_assert_int_eq(central->objectives, 0);
+    ck_assert_str_eq(broadcast, "The Entente held the Proyart CAP for a minute: 5 objective points\n");
+    ck_assert_int_ge(configStrings, 1);
+
+    // and the next minute scores again
+    Test_RunCap(cap, 60000);
+    ck_assert_int_eq(entente->objectives, 10);
+    ck_assert_int_eq(a->persistent.objectives, 10);
+
+    // the other team takes it: its hold is its own, from the moment it took it
+    c->entity->s.origin = MakeVec3(-200.f, 0.f, 1500.f);
+    Test_Flier(3, central, MakeVec3(200.f, 0.f, 1500.f), Vec3_Zero());
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    ck_assert_ptr_eq(cap->holder, central);
+    ck_assert_str_eq(broadcast, "The Central Powers hold the Proyart CAP\n");
+
+    Test_RunCap(cap, 59000);
+    ck_assert_int_eq(central->objectives, 0);
+    Test_RunCap(cap, 1000);
+    ck_assert_int_eq(central->objectives, 5);
+    ck_assert_int_eq(c->persistent.objectives, 5);
+    ck_assert_int_eq(entente->objectives, 10);
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -3155,6 +3469,11 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_obituary);
   tcase_add_test(tcase, crash_sent_at_impact);
   tcase_add_test(tcase, crash_wreck_settles);
+  tcase_add_test(tcase, objective_score_and_limit);
+  tcase_add_test(tcase, time_limit_winner);
+  tcase_add_test(tcase, cap_spawns_as_a_cylinder);
+  tcase_add_test(tcase, cap_held_by_the_greater_number);
+  tcase_add_test(tcase, cap_scores_a_minute_unbroken);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

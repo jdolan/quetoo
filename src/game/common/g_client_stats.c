@@ -143,6 +143,7 @@ void G_ClientResetStats(GameClient *cl) {
   // aces' own counts of the match, which its scoreboard shows
   cl->persistent.assists = 0;
   cl->persistent.flightTime = 0;
+  cl->persistent.objectives = 0;
 #endif
 }
 
@@ -378,6 +379,9 @@ static size_t G_UpdateScores(GameScore *scores) {
       s->score = team->frags;
 #if defined(G_CTF)
       s->captures = team->captures;
+#endif
+#if defined(G_ACES)
+      s->objectives = (uint16_t) Maxi(team->objectives, 0);
 #endif
       s->flags = team->id | SCORE_AGGREGATE;
       s++;

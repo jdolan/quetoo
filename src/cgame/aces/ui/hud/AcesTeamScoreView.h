@@ -36,7 +36,8 @@ typedef struct AcesTeamScoreViewInterface AcesTeamScoreViewInterface;
 
 /**
  * @brief A team's score on its card: the team's name over its score, in the stylesheet's colors, which
- * read against any sky, and a stripe along the card's foot, friendly or the enemy's to the player in
+ * read against any sky; beneath it, where the level plays for objectives, the team's objective points
+ * and the objective limit; and a stripe along the card's foot, friendly or the enemy's to the player in
  * view. Configured in JSON as a TeamScoreView.
  * @extends TeamScoreView
  */
@@ -53,6 +54,12 @@ struct AcesTeamScoreView {
    * @private
    */
   AcesTeamScoreViewInterface *interface[0];
+
+  /**
+   * @brief The team's objective points, and the limit, from the team's entry in `CS_TEAM_STATE`,
+   * hidden where the level plays for none.
+   */
+  Text *objectives;
 
   /**
    * @brief The stripe of friend or foe.

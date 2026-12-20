@@ -1652,6 +1652,48 @@ static const GameEntity *G_Ai_Defend(const GameClient *cl, GameAiPilot *p) {
 }
 
 /**
+ * @brief Whether the bot patrols a combat air patrol, and which: the nearest that its team does not
+ * hold, or with none such, the nearest, which it keeps. A fighter does, a leader or a bot alone, with
+ * nothing else to do; a bomber and an observer have their own work.
+ * @param p The bot's pilot, whose `patrol` is set to the patrol it flies, or cleared.
+ * @return The patrol, or NULL.
+ */
+static const GameCap *G_Ai_Patrol(const GameClient *cl, GameAiPilot *p) {
+
+  const int32_t previous = p->patrol;
+
+  const GameCap *best = NULL;
+  float nearest = FLT_MAX;
+  bool wanted = false;
+
+  if (!p->leader && !p->defend && cl->persistent.team && G_Ai_Aircraft(cl)->numGuns > 0) {
+    const Vec3 origin = cl->entity->s.origin;
+
+    for (int32_t i = 0; i < gameNumCaps; i++) {
+      const GameCap *cap = &gameCaps[i];
+
+      const bool want = cap->holder != cl->persistent.team;
+      const float distance = Vec2_Distance(Vec3_XY(origin), Vec3_XY(cap->origin));
+
+      if ((want && !wanted) || (want == wanted && distance < nearest)) {
+        best = cap;
+        nearest = distance;
+        wanted = want;
+      }
+    }
+  }
+
+  p->patrol = best ? (int32_t) (best - gameCaps) + 1 : 0;
+
+  if (p->patrol != previous) {
+    G_Ai_Profile_Event(cl->ps.client, "PATROL", "event=%s cap=%d distance=%d", best ? "begin" : "end",
+                       best ? p->patrol - 1 : previous - 1, best ? (int32_t) nearest : 0);
+  }
+
+  return best;
+}
+
+/**
  * @brief Readies the bot for its next pass: rolls how far off its reckoning of where its bombs will fall
  * is, at random within its skill's error, and forgets the trim that it learned for its guns.
  */
@@ -2753,9 +2795,22 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
+  // a fighter with nothing else to do patrols a combat air patrol, and flies at its height, within it
+  const GameCap *patrol = NULL;
+  if (!p->target && !piece) {
+    patrol = G_Ai_Patrol(cl, p);
+  } else if (p->patrol) {
+    G_Ai_Profile_Event(cl->ps.client, "PATROL", "event=end cap=%d distance=0", p->patrol - 1);
+    p->patrol = 0;
+  }
+
   // the altitude it climbs to, which is its flight's, and keeps it well above the ground beneath it
   const float ground = height < doctrine.sounding ? origin.z - height : -FLT_MAX;
-  const float cruise = Maxf(G_Ai_FlightCruise(cl), ground + doctrine.cruiseHeight);
+  float cruise = Maxf(G_Ai_FlightCruise(cl), ground + doctrine.cruiseHeight);
+  if (patrol) {
+    const float band = .3f * patrol->height;
+    cruise = Maxf(Clampf(cruise, patrol->origin.z - band, patrol->origin.z + band), ground + doctrine.deck);
+  }
   const bool climbing = origin.z < cruise - doctrine.cruiseBand;
 
   // it turns back for the middle before it reaches the edge, rather than at it, climbing as it turns
@@ -2915,6 +2970,15 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->waypoint.z = 0.f;
   } else if (straggler > doctrine.regroup) {
     p->waypoint = Vec3_Scale(gather, 1.f / count);
+  } else if (patrol) {
+
+    // it flies from one point to another within the patrol, at random, as it would over the level
+    const float reach = .6f * patrol->radius;
+    if (Vec2_Distance(Vec3_XY(p->waypoint), Vec3_XY(patrol->origin)) > reach ||
+        Vec2_Distance(Vec3_XY(origin), Vec3_XY(p->waypoint)) < Minf(doctrine.waypointReach, .5f * reach)) {
+      const float angle = RandomRangef(0.f, 2.f * (float) M_PI), r = reach * sqrtf(Randomf());
+      p->waypoint = MakeVec3(patrol->origin.x + r * cosf(angle), patrol->origin.y + r * sinf(angle), 0.f);
+    }
   } else if (Vec3_Equal(p->waypoint, Vec3_Zero()) || Vec2_Distance(Vec3_XY(origin), Vec3_XY(p->waypoint)) < doctrine.waypointReach) {
     const Vec3 reach = Vec3_Scale(Vec3_Subtract(inside.maxs, inside.mins), .5f * doctrine.waypointMargin);
     p->waypoint = MakeVec3(RandomRangef(middle.x - reach.x, middle.x + reach.x),

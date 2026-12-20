@@ -227,6 +227,8 @@ cgame_la_SOURCES = \
 	ui/hud/AcesTargetNameView.h \
 	ui/hud/AcesTeamScoreView.c \
 	ui/hud/AcesTeamScoreView.h \
+	ui/hud/CapsView.c \
+	ui/hud/CapsView.h \
 	ui/hud/ChartView.c \
 	ui/hud/ChartView.h \
 	ui/hud/ConsumableView.c \

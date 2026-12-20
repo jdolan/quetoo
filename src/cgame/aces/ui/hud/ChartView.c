@@ -361,6 +361,11 @@ static View *init(View *self) {
     $(this->sheet, addSubview, (View *) this->chart);
     release(this->chart);
 
+    this->caps = (CapsView *) $((View *) alloc(CapsView), init);
+    $((View *) this->caps, addClassName, "caps");
+    $(this->sheet, addSubview, (View *) this->caps);
+    release(this->caps);
+
     // the icons and the labels are all made at once, and hidden until they are needed: the hierarchy
     // is not changed as it is drawn
     for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
@@ -475,6 +480,12 @@ static void render(View *self, Renderer *renderer) {
     ((View *) this->chart)->frame = MakeRect(0, 0, 0, 0);
   }
 
+  // the combat air patrols, across the sheet, where the server allows the chart's things
+  ((View *) this->caps)->frame = MakeRect(0, 0, sheet.w, sheet.h);
+  this->caps->x = x;
+  this->caps->y = y;
+  this->caps->scale = charted && Cg_Allows(REALISM_ICONS) ? scale : 0.f;
+
   // what is on it: the places, and the balloons, the artillery and the aircraft, the player's own always; and on the
   // spawn menu, in team play, the places to spawn at, which the pointer chooses among
   CGameMarker markers[CG_MAX_MARKERS];
@@ -527,6 +538,16 @@ static void render(View *self, Renderer *renderer) {
           }
         }
       }
+        break;
+
+      case CG_MARKER_CAP:
+        if (things) {
+          // a combat air patrol's name, with who holds it, at its middle: CapsView draws its disc
+          Label *label = nextLabel(this, marker->name, "cap", false, false);
+          if (label) {
+            placeView((View *) label, px, py, false);
+          }
+        }
         break;
 
       case CG_MARKER_BALLOON:

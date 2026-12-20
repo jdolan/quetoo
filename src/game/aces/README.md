@@ -85,7 +85,8 @@ few. They look ahead for a collision, with a friend or an enemy, and break away 
 own right in a head-on pass, as they close for a shot, as their skill bids: a novice two seconds ahead,
 wide, hard and long, and an ace one second, a span clear and briefly, as it presses an attack from
 behind; but none closer than a pilot of middling skill to a teammate, or to an aircraft that it meets
-head on or across its path. `sv_minClients` fills a match with them.
+head on or across its path. With nothing else to do, they patrol a [combat air patrol](#combat-air-patrols),
+one that their team does not hold before one that it does. `sv_minClients` fills a match with them.
 
 ## Features
 
@@ -194,6 +195,7 @@ forward, left and up (default `0 0 0`).
 | `cg_thirdPersonX`, `cg_thirdPersonY`, `cg_thirdPersonZ` | `-14`, `0`, `3.5` | The chase camera's distance behind, to the side and above the aircraft, in metres. These are aces's defaults; other games use `-200`, `0` and `40` |
 | `cg_thirdPersonPitch`, `cg_thirdPersonYaw` | `0` | The chase camera's angles |
 | `g_scoreLimit` | `default` | The score that ends a match: `default` is 100, and `0` is no limit. A kill scores 5, a balloon burned or an artillery piece destroyed 3, or its `points`, and an assist 1 |
+| `g_objectiveLimit` | `default` | The objective points that end a match (see [Objectives](#objectives)): `default` defers to the level, its map list entry's `objective_limit`, else its worldspawn's, which is its scenario's where it sets one, else none; `0` is no limit |
 
 The server decides which aids its pilots may use, with five realism settings. Each is `0` or `1`, and
 `default` defers to the level: first its `maps.lst` entry's key, then its worldspawn's (its
@@ -368,6 +370,40 @@ gray and even, without shadows, so that the snow still reads white. They are set
 | `g_cloudTop` | `cloud_top` | The altitude of the highest of their tops, in metres; unset, `2400` |
 | `g_cloudSeed` | `cloud_seed` | The seed of their field: another seed, other clouds; unset, `0` |
 | `g_overcast` | `overcast` | The share of the sky that an overcast covers, from `0`, none, to `1`, all of it, which a level whose sky is the `overcast` family sets to `1`; unset, `0` |
+
+## Objectives
+
+A match is played for points, which a pilot scores by kills, assists and what they destroy, and their team
+with them; and, where the level sets them, for objectives, which score **objective points**, each pilot's
+and each team's, on a count of their own. A match ends at the time limit, at the score limit, or when a
+team reaches the objective limit, `objective_limit` in the level's worldspawn, its map list entry or its
+scenario, or `g_objectiveLimit` on the server; without one, objectives still score, and end nothing. At
+the time limit, the team ahead on objectives wins, where the level plays for them, with the points to break
+a tie, or else the team ahead on points: "The Entente win on objectives, 15 to 10".
+
+Each team's card beside the clock shows its objective points beneath its points, and the limit, where the
+level has one or a team has scored any; the scoreboard shows each pilot's beside their points, and each
+team's beside its own.
+
+### Combat air patrols
+
+A level's combat air patrols, `func_cap`, are cylinders of sky over the lines, which a team holds by flying
+more aircraft in one than the other team does: a tie, or an empty sky, is no one's, and an aircraft on the
+ground does not count. A team that holds one every moment of a minute scores its `points`, 5 unless it says
+otherwise, and each of its pilots in it scores the same on their own line; and so on, for each minute it
+holds it. The moment it changes hands, or is tied, or empties, the minute begins again. Everyone is told
+when a team takes it, and each minute that a team scores by it. The chart draws each as a disc of its
+radius, shaded in the color of friend or foe for the team that holds it, or in ink for none, within a
+dashed rim, and the markers name it, with who holds it and for how long: "Proyart CAP: Entente 0:42".
+
+It is a point entity, so that a scenario can add one: its `origin` is its middle, its `radius` reaches
+across the ground about it, 1,000 m unless it says otherwise, and its `height` is centred on its origin,
+1,000 m unless it says otherwise, its floor half of it below and its ceiling half of it above. Its `name`
+is the chart's, the markers' and the messages', "the Proyart CAP". A level holds up to four.
+
+The bots fly to them: a fighter with nothing else to do, no enemy in the air to fight, no alarm to answer
+and no gun to strike, patrols the nearest that its team does not hold, or with none such, the nearest,
+which it keeps, from point to point within it, at a height within it.
 
 ## Artillery
 
@@ -605,7 +641,8 @@ The overlay is applied entity by entity, in the file's order:
 
 - **The worldspawn** sets its keys on the map's: the scenario's title, `message`, which heads the spawn
   menu; its season, `season`, one of `summer`, `autumn`, `winter` or `spring`; its time of day, `time`,
-  as `HH:MM`; and any other key of the worldspawn's, as its wind, its `sky` or its fog.
+  as `HH:MM`; its `objective_limit`; and any other key of the worldspawn's, as its wind, its `sky` or its
+  fog.
 - **An entity with a `name`, or else a `targetname`,** sets its keys on the map's entities of its class
   with the same name, or targetname: an aerodrome's `aircraft`, say. If the map has none, it is added.
 - **An entity with neither** is added.

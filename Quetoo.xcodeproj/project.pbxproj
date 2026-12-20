@@ -252,6 +252,7 @@
 		A5600661E5000000000000B1 /* cg_aces_names.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000B3 /* cg_aces_names.c */; };
 		A5600661E5000000000000D1 /* cg_aces_turf.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000D3 /* cg_aces_turf.c */; };
 		A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */ = {isa = PBXBuildFile; fileRef = A53C2F321BAC7D1984454399 /* g_aces_level.c */; };
+		55766BD155C14085D63193DA /* g_aces_objective.c in Sources */ = {isa = PBXBuildFile; fileRef = 5474DE00C143FCC8835B6267 /* g_aces_objective.c */; };
 		A529664B844251CDD0E52144 /* InstrumentView.c in Sources */ = {isa = PBXBuildFile; fileRef = A50D70D0C7E8C7DB60419245 /* InstrumentView.c */; };
 		A52C41648D1C4311EFF97958 /* g_aces_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = A5E496A45230C3265E4D8E1F /* g_aces_flight.c */; };
 		A5407F24FE61747B20D52B96 /* cg_aces_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = A5042B43AB2207D72EDC90EE /* cg_aces_aircraft.c */; };
@@ -266,6 +267,7 @@
 		A5683DD8DA59420EB8328942 /* AcesTargetNameView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5F62469E4395EE8911E7D6F /* AcesTargetNameView.c */; };
 		A568E7FB450D889B424E498E /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
 		A56A3FF1DF90FF1D5C2821FE /* ChartView.c in Sources */ = {isa = PBXBuildFile; fileRef = A593FC9A9DDD25E9669D0FE9 /* ChartView.c */; };
+		57AFCEA7CFEC2A67F739BF68 /* CapsView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5FE2CB437C195133979B8685 /* CapsView.c */; };
 		A572A2D23E33E6DCCD060945 /* g_aces_damage.c in Sources */ = {isa = PBXBuildFile; fileRef = A524724F0A0F075156FEB45D /* g_aces_damage.c */; };
 		A577BCDEBD3A3ED19375B79D /* AcesScoreboardView.c in Sources */ = {isa = PBXBuildFile; fileRef = A515C7A27CBC9154300C3BE7 /* AcesScoreboardView.c */; };
 		A57CD6F4DEF397B027102209 /* g_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */; };
@@ -2134,6 +2136,7 @@
 		ACE7E50000000000000000EC /* g_aces_client.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A1797820601EF338FA4038 /* g_aces_client.c */; };
 		ACE7E50000000000000000ED /* g_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */; };
 		ACE7E50000000000000000EE /* g_aces_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = A5E496A45230C3265E4D8E1F /* g_aces_flight.c */; };
+		361A339C115A80E9FF69D966 /* g_aces_objective.c in Sources */ = {isa = PBXBuildFile; fileRef = 5474DE00C143FCC8835B6267 /* g_aces_objective.c */; };
 		ACE7E50000000000000000EF /* g_aces_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */; };
 		ACE7E50000000000000000F0 /* g_aces_wreck.c in Sources */ = {isa = PBXBuildFile; fileRef = A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */; };
 		ACE7E50000000000000000F1 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
@@ -3401,6 +3404,7 @@
 		A50D70D0C7E8C7DB60419245 /* InstrumentView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = InstrumentView.c; sourceTree = "<group>"; };
 		A511172C942FDE1CFAF49506 /* cg_aces_bullet.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_bullet.c; sourceTree = "<group>"; };
 		A5112C28F10B62D304EDF842 /* ChartView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ChartView.h; sourceTree = "<group>"; };
+		1F18F062B8D3BE4640C8167D /* CapsView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CapsView.h; sourceTree = "<group>"; };
 		A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_balloon.c; sourceTree = "<group>"; };
 		A5F0E6FB844030D05B00B5AC /* cg_aces_artillery.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_artillery.c; sourceTree = "<group>"; };
 		A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_wreck.c; sourceTree = "<group>"; };
@@ -3413,6 +3417,7 @@
 		A52F03AF7058F62F4C1DB4A7 /* cg_aces_vegetation.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_vegetation.c; sourceTree = "<group>"; };
 		A53304D08D8B7A5C277A8E18 /* cg_aces_windsock.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_windsock.h; sourceTree = "<group>"; };
 		A53C2F321BAC7D1984454399 /* g_aces_level.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_level.c; sourceTree = "<group>"; };
+		5474DE00C143FCC8835B6267 /* g_aces_objective.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_objective.c; sourceTree = "<group>"; };
 		A5466A2F57CF2FC11B835ADD /* ConsumableView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ConsumableView.h; sourceTree = "<group>"; };
 		A548B3A379D22C1746FDA079 /* TeamStripeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TeamStripeView.h; sourceTree = "<group>"; };
 		A54B41052EF4E1E2DEBDF01A /* HeadTrackingAxisView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HeadTrackingAxisView.h; sourceTree = "<group>"; };
@@ -3437,6 +3442,7 @@
 		A58768132648CFEB76843D85 /* cg_aces_controls.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_controls.c; sourceTree = "<group>"; };
 		A58EA15B7BDEBA11C85153D2 /* cg_aces_team.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_team.c; sourceTree = "<group>"; };
 		A593FC9A9DDD25E9669D0FE9 /* ChartView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ChartView.c; sourceTree = "<group>"; };
+		5FE2CB437C195133979B8685 /* CapsView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CapsView.c; sourceTree = "<group>"; };
 		A5941748B2B35CCB8FFF8C2C /* WindArrowView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WindArrowView.h; sourceTree = "<group>"; };
 		A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = HeadTrackingViewController.c; sourceTree = "<group>"; };
 		A59B9123A450FAE1A5B43EA3 /* AcesScoreboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesScoreboardView.h; sourceTree = "<group>"; };
@@ -5335,6 +5341,7 @@
 				A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */,
 				A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */,
 				A53C2F321BAC7D1984454399 /* g_aces_level.c */,
+				5474DE00C143FCC8835B6267 /* g_aces_objective.c */,
 				A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */,
 				A524724F0A0F075156FEB45D /* g_aces_damage.c */,
 				A5A1797820601EF338FA4038 /* g_aces_client.c */,
@@ -5413,7 +5420,9 @@
 				A5E85E982077195CD72E80D0 /* AcesTeamScoreView.c */,
 				A5FE43C36FF76D90D1EE6395 /* AcesTeamScoreView.h */,
 				A593FC9A9DDD25E9669D0FE9 /* ChartView.c */,
+				5FE2CB437C195133979B8685 /* CapsView.c */,
 				A5112C28F10B62D304EDF842 /* ChartView.h */,
+				1F18F062B8D3BE4640C8167D /* CapsView.h */,
 				A5CA012A2676B0E51E6E019D /* ConsumableView.c */,
 				A5466A2F57CF2FC11B835ADD /* ConsumableView.h */,
 				A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */,
@@ -9099,6 +9108,7 @@
 				A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */,
 				A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */,
 				A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */,
+				55766BD155C14085D63193DA /* g_aces_objective.c in Sources */,
 				A57CD6F4DEF397B027102209 /* g_aces_engine.c in Sources */,
 				A572A2D23E33E6DCCD060945 /* g_aces_damage.c in Sources */,
 				A5E6179E185EE278A42A654E /* g_aces_client.c in Sources */,
@@ -9275,6 +9285,7 @@
 				A5600661E5000000000000A2 /* GogglesView.c in Sources */,
 				A50D52F8AF95B63BD60AF911 /* ConsumableView.c in Sources */,
 				A56A3FF1DF90FF1D5C2821FE /* ChartView.c in Sources */,
+				57AFCEA7CFEC2A67F739BF68 /* CapsView.c in Sources */,
 				A5809F3A7B716A7C3464491F /* AcesTeamScoreView.c in Sources */,
 				A5683DD8DA59420EB8328942 /* AcesTargetNameView.c in Sources */,
 				A577BCDEBD3A3ED19375B79D /* AcesScoreboardView.c in Sources */,
@@ -10590,6 +10601,7 @@
 				ACE7E50000000000000000EC /* g_aces_client.c in Sources */,
 				ACE7E50000000000000000ED /* g_aces_engine.c in Sources */,
 				ACE7E50000000000000000EE /* g_aces_flight.c in Sources */,
+				361A339C115A80E9FF69D966 /* g_aces_objective.c in Sources */,
 				ACE7E50000000000000000EF /* g_aces_weapon.c in Sources */,
 				ACE7E50000000000000000F0 /* g_aces_wreck.c in Sources */,
 			);

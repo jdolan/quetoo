@@ -43,6 +43,7 @@ void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
 
   s->assists = (uint16_t) Mini(cl->persistent.assists, UINT16_MAX);
   s->flightTime = (uint16_t) Mini(cl->persistent.flightTime / 60000, UINT16_MAX);
+  s->objectives = (uint16_t) Mini(cl->persistent.objectives, UINT16_MAX);
 }
 
 /**

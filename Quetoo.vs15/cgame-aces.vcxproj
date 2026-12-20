@@ -55,6 +55,7 @@
     <ClInclude Include="..\src\cgame\aces\ui\hud\GogglesView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\ConsumableView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\ChartView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\CapsView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.h" />
@@ -109,6 +110,7 @@
     <ClCompile Include="..\src\cgame\aces\ui\hud\GogglesView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\ConsumableView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\ChartView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\CapsView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.c" />

@@ -161,6 +161,16 @@
   alignment: center;
 }
 
+/* a team's objective points and the limit, beneath its points, where the level plays for objectives */
+#hud #clockRow AcesTeamScoreView > .objectives {
+  alignment: center;
+  font-family: Share Tech Mono;
+  font-style: regular;
+  font-size: 14;
+  color: #f2d27a;
+  padding: 0 0 3 0;
+}
+
 /* the stripe runs the card's width, and its padding none, so that the stripe meets the card's edges */
 #hud #clockRow TeamStripeView {
   autoresizing-mask: width;

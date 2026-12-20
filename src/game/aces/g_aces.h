@@ -34,7 +34,7 @@
  * @details What the files of the aces game share: `g_module.c` installs the hooks, and each
  * `g_aces_<topic>.c` keeps a subject of its own, which its brief describes: the aerodromes, the
  * aircraft, its engine, the damage it takes, its weapons, the balloons, the bots, the wrecks, the
- * level and the clients.
+ * objectives, the level and the clients.
  */
 
 /**
@@ -256,6 +256,12 @@ typedef struct {
   int32_t defend;
 
   /**
+   * @brief The combat air patrol that the bot patrols, with nothing else to do, by its index, plus one:
+   * 0 if it patrols none.
+   */
+  int32_t patrol;
+
+  /**
    * @brief The enemy's artillery piece that the bot strikes, by its index, plus one: 0 if it strikes
    * none, or strikes its leader's; whether it dives on it, and whether it has made its pass, and flies
    * on to come round for another; how far off its reckoning of where its bombs will fall is on this
@@ -427,6 +433,30 @@ typedef struct {
  */
 #define G_MAX_BALLOONS 16
 extern GameBalloon gameBalloons[G_MAX_BALLOONS];
+
+/**
+ * @brief A combat air patrol's own state, which the entity has no room for: its name, its cylinder of
+ * sky, what a minute's hold scores; the team that holds it now, by flying more aircraft in it than the
+ * other, or NULL, and since when, toward its next minute's points; the last team that took it, which
+ * everyone was told of; and the whole seconds of its hold last published.
+ */
+typedef struct {
+  GameEntity *ent;
+  char name[MAX_QPATH];
+  Vec3 origin;
+  float radius, height;
+  int32_t points;
+  const GameTeam *holder, *taken;
+  uint32_t since;
+  int32_t published;
+} GameCap;
+
+/**
+ * @brief The most combat air patrols that a level has, and the level's.
+ */
+#define G_MAX_CAPS MAX_CAPS
+extern GameCap gameCaps[G_MAX_CAPS];
+extern int32_t gameNumCaps;
 
 /**
  * @brief The most targets an artillery piece fires at in turn: its target's team's members.
@@ -938,6 +968,74 @@ void G_func_flak(GameEntity *ent, const GameTeam *team);
  */
 void G_func_machine_gun_nest(GameEntity *ent, const GameTeam *team);
 
+// g_aces_objective.c
+
+/**
+ * @brief Adds the objective points to the client's own, and their team's, which with teams scores
+ * toward the objective limit.
+ */
+void G_ScoreObjective(GameClient *cl, int32_t points);
+
+/**
+ * @brief Adds the objective points to the team's alone, as for a combat air patrol that it holds,
+ * whose pilots are credited each on their own.
+ */
+void G_ScoreTeamObjective(const GameTeam *team, int32_t points);
+
+/**
+ * @brief Plays for objectives and points rather than frags, and so does not defer to previous. The
+ * first team to reach the objective limit, or the score limit, wins, and in a free-for-all the first
+ * pilot. The intermission announces the winner, as it does for any other limit.
+ */
+bool G_CheckWinner_Aces(void);
+
+/**
+ * @brief Tells everyone who won the match that the time limit ended: the team ahead on objectives,
+ * where the level plays for them, with the points breaking a tie, or else on points; or that it is
+ * drawn. Without teams, the pilot, alike.
+ */
+void G_AnnounceTimeLimit(void);
+
+/**
+ * @brief A team's entry in `CS_TEAM_STATE`: its points, and after a ':' its objective points and the
+ * objective limit, as `<points>:<objectives>/<limit>`.
+ */
+void G_FormatTeamState_Aces(const GameTeam *team, char *state, size_t size);
+
+/**
+ * @return The combat air patrol that the entity is, or NULL.
+ */
+GameCap *G_Cap(const GameEntity *ent);
+
+/**
+ * @return True if the point is within the combat air patrol's cylinder: within its radius of its
+ * origin, across the ground, and within half its height above or below it.
+ */
+bool G_Cap_Contains(const GameCap *cap, const Vec3 point);
+
+/**
+ * @return True if the client's aircraft counts toward holding the combat air patrol: flying, of a team,
+ * off the ground, and within its cylinder.
+ */
+bool G_Cap_Counts(const GameCap *cap, const GameClient *cl);
+
+/**
+ * @return The team that holds the combat air patrol now, with more aircraft in it than any other; or
+ * NULL, for one that is empty, or tied.
+ */
+const GameTeam *G_Cap_Holder(const GameCap *cap);
+
+/**
+ * @brief A combat air patrol's tick: who holds it, whether it has changed hands, and whether a minute's
+ * hold has scored.
+ */
+void G_Cap_Think(GameEntity *ent);
+
+/**
+ * @brief A combat air patrol, as its entity spawns. Its QUAKED comment describes it.
+ */
+void G_func_cap(GameEntity *ent);
+
 // g_aces_ai.c
 
 /**
@@ -1018,12 +1116,6 @@ float G_Light(void);
  */
 bool G_CheckCvars_Aces(void);
 
-/**
- * @brief Plays for points rather than frags, and so does not defer to previous. The first team to
- * reach the limit wins, and in a free-for-all the first pilot. The intermission announces the
- * winner, as it does for any other limit.
- */
-bool G_CheckWinner_Aces(void);
 
 /**
  * @brief Everything falls as it does on Earth, a unit being a metre, and no one is protected as they
@@ -1059,7 +1151,7 @@ bool G_InitEntity_Aces(GameEntity *ent);
 bool G_IsFlying(const GameClient *cl);
 
 /**
- * @brief Writes the client's scoreboard entry: their assists, and their time aloft, in minutes, beside
+ * @brief Writes the client's scoreboard entry: their assists, their objective points, and their time aloft, in minutes, beside
  * the points, the kills, which are frags, and the deaths that every module's carries.
  */
 void G_WriteScore_Aces(const GameClient *cl, GameScore *s);

@@ -69,6 +69,48 @@ static const CGameTeamInfo *teamById(int32_t id) {
 /**
  * @see MarkersView.h
  */
+int32_t Cg_FindCaps(CGameCap *caps) {
+
+  int32_t count = 0;
+
+  for (int32_t i = 0; i < MAX_CAPS; i++) {
+    const char *info = cgi.ConfigString(CS_CAPS + i);
+    if (!*info) {
+      continue;
+    }
+
+    CGameCap *cap = &caps[count++];
+    memset(cap, 0, sizeof(*cap));
+
+    char value[MAX_INFO_STRING_VALUE];
+
+    InfoString_Get(info, "name", cap->name, sizeof(cap->name));
+
+    InfoString_Get(info, "origin", value, sizeof(value));
+    sscanf(value, "%f %f %f", &cap->origin.x, &cap->origin.y, &cap->origin.z);
+
+    InfoString_Get(info, "radius", value, sizeof(value));
+    cap->radius = strtof(value, NULL);
+
+    InfoString_Get(info, "height", value, sizeof(value));
+    cap->height = strtof(value, NULL);
+
+    InfoString_Get(info, "points", value, sizeof(value));
+    cap->points = (int32_t) strtol(value, NULL, 10);
+
+    InfoString_Get(info, "team", value, sizeof(value));
+    cap->team = *value ? teamById((int32_t) strtol(value, NULL, 10)) : NULL;
+
+    InfoString_Get(info, "held", value, sizeof(value));
+    cap->held = (int32_t) strtol(value, NULL, 10);
+  }
+
+  return count;
+}
+
+/**
+ * @see MarkersView.h
+ */
 int32_t Cg_FindPlaces(CGameMarker *places, int32_t max) {
 
   const CollisionBsp *bsp = cgi.Bsp();
@@ -94,6 +136,24 @@ int32_t Cg_FindPlaces(CGameMarker *places, int32_t max) {
     Str_Copy(place->name, field->name, sizeof(place->name));
 
     place->team = teamById(field->team);
+  }
+
+  // the combat air patrols, each by its name, and of the team that holds it, with how long it has
+  CGameCap caps[MAX_CAPS];
+  const int32_t numCaps = Cg_FindCaps(caps);
+
+  for (int32_t i = 0; i < numCaps && count < max; i++) {
+    const CGameCap *cap = &caps[i];
+
+    CGameMarker *place = &places[count++];
+    *place = (CGameMarker) { .kind = CG_MARKER_CAP, .center = cap->origin, .team = cap->team };
+
+    const char *name = *cap->name ? va("%s CAP", cap->name) : "CAP";
+    if (cap->team) {
+      Str_Format(place->name, sizeof(place->name), "%s: %s %d:%02d", name, cap->team->name, cap->held / 60, cap->held % 60);
+    } else {
+      Str_Copy(place->name, name, sizeof(place->name));
+    }
   }
 
   if (Str_Compare(level, landmarksLevel)) {
@@ -309,7 +369,7 @@ static int32_t group(const MarkersView *self, CGameMarker *markers, float *dista
 
   for (int32_t i = 0; i < count; i++) {
     const CGameMarker *a = &markers[i];
-    if (a->kind == CG_MARKER_PLACE || distances[i] < CG_MARKER_GROUP_DISTANCE) {
+    if (a->kind == CG_MARKER_PLACE || a->kind == CG_MARKER_CAP || distances[i] < CG_MARKER_GROUP_DISTANCE) {
       continue;
     }
 

@@ -93,6 +93,8 @@ void G_Module_Init(void) {
 
     G_CheckWinner = G_CheckWinner_Aces;
 
+    G_FormatTeamState = G_FormatTeamState_Aces;
+
     G_InitMedia = G_InitMedia_Aces;
 
     gamePrevious.InitItem = G_InitItem;

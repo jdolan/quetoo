@@ -21,9 +21,18 @@ ChartView .sheet {
 }
 
 ChartView .chart,
+ChartView .caps,
 ChartView .icon,
 ChartView .label {
   pointer-events: none;
+}
+
+/* the combat air patrols: a disc shaded in the color of friend or foe for the team that holds it, or in
+   ink for one that no team holds, within a dashed rim */
+ChartView .caps {
+  x-aces-friendly-color: #5b9dff;
+  x-aces-enemy-color: #ff5f52;
+  x-aces-neutral-color: #26201c;
 }
 
 /* the teams' marks on the aerodromes, and the aircraft, the balloons and the artillery */
@@ -72,6 +81,12 @@ ChartView .label.aerodrome > Text {
 }
 
 ChartView .label.airStart > Text {
+  font-size: 15;
+}
+
+/* a combat air patrol's name, and who holds it, at its middle */
+
+ChartView .label.cap > Text {
   font-size: 15;
 }
 

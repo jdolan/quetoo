@@ -44,6 +44,15 @@ static View *init(View *self) {
 
   AcesTeamScoreView *this = (AcesTeamScoreView *) super(View, self, init);
   if (this) {
+    this->objectives = $(alloc(Text), initWithText, NULL, NULL);
+    assert(this->objectives);
+
+    $((View *) this->objectives, addClassName, "objectives");
+    $((View *) this->objectives, setVisibility, ViewVisibilityHidden);
+
+    $((View *) this, addSubview, (View *) this->objectives);
+    release(this->objectives);
+
     this->stripe = (TeamStripeView *) $((View *) alloc(TeamStripeView), initWithFrame, NULL);
 
     $((View *) this, addSubview, (View *) this->stripe);
@@ -51,6 +60,39 @@ static View *init(View *self) {
   }
 
   return (View *) this;
+}
+
+/**
+ * @see View::updateBindings(View *, ident)
+ * @details The team's state is `<points>:<objectives>/<limit>`: the objectives show where the level
+ * has an objective limit, or the team has scored any.
+ */
+static void updateBindings(View *self, ident data) {
+
+  super(View, self, updateBindings, data);
+
+  AcesTeamScoreView *this = (AcesTeamScoreView *) self;
+
+  int32_t objectives = 0, limit = 0;
+
+  const char *colon = strchr(this->teamScoreView.state, ':');
+  if (this->teamScoreView.plays && colon) {
+    sscanf(colon + 1, "%d/%d", &objectives, &limit);
+  }
+
+  const bool shown = this->teamScoreView.plays && (limit > 0 || objectives > 0);
+  if (shown) {
+    if (limit > 0) {
+      $(this->objectives, setText, va("Obj %d / %d", objectives, limit));
+    } else {
+      $(this->objectives, setText, va("Obj %d", objectives));
+    }
+  }
+
+  const ViewVisibility visibility = shown ? ViewVisibilityVisible : ViewVisibilityHidden;
+  if (((View *) this->objectives)->visibility != visibility) {
+    $((View *) this->objectives, setVisibility, visibility);
+  }
 }
 
 #pragma mark - TeamScoreView
@@ -69,6 +111,7 @@ static void initialize(Class *clazz) {
 
   ((ViewInterface *) clazz->interface)->awakeWithDictionary = awakeWithDictionary;
   ((ViewInterface *) clazz->interface)->init = init;
+  ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
 
   ((TeamScoreViewInterface *) clazz->interface)->colorForTeam = colorForTeam;
 }

@@ -29,18 +29,19 @@
  */
 
 /**
- * @brief The most places that the markers mark, and the most markers: the places, the balloons, the
- * artillery and the aircraft.
+ * @brief The most places that the markers mark, the combat air patrols among them, and the most markers:
+ * the places, the balloons, the artillery and the aircraft.
  */
-#define CG_MAX_PLACES 16
+#define CG_MAX_PLACES (16 + MAX_CAPS)
 #define CG_MAX_MARKERS (CG_MAX_PLACES + MAX_CLIENTS + MAX_ARTILLERY + 32)
 
 /**
- * @brief The kinds of thing that markers mark: a place, which is never grouped, and aircraft, balloons
- * and artillery, which are, far off.
+ * @brief The kinds of thing that markers mark: a place, or a combat air patrol, which are never grouped,
+ * and aircraft, balloons and artillery, which are, far off.
  */
 typedef enum {
   CG_MARKER_PLACE,
+  CG_MARKER_CAP,
   CG_MARKER_AIRCRAFT,
   CG_MARKER_BALLOON,
   CG_MARKER_ARTILLERY,
@@ -67,6 +68,20 @@ typedef struct {
   float yaw;
   bool self;
 } CGameMarker;
+
+/**
+ * @brief A combat air patrol, as the server publishes it in `CS_CAPS`: its name, or none; its cylinder of
+ * sky, about its origin; what a minute's hold scores; the team that holds it now, or `NULL`; and the
+ * whole seconds that team has held it since it took it.
+ */
+typedef struct {
+  char name[MAX_QPATH];
+  Vec3 origin;
+  float radius, height;
+  int32_t points;
+  const CGameTeamInfo *team;
+  int32_t held;
+} CGameCap;
 
 typedef struct MarkersView MarkersView;
 typedef struct MarkersViewInterface MarkersViewInterface;
@@ -138,9 +153,16 @@ CGAME_EXPORT Class *_MarkersView(void);
 void Cg_Markers_f(void);
 
 /**
+ * @brief Finds the level's combat air patrols, as the server publishes them.
+ * @return The number of them, up to `MAX_CAPS`.
+ */
+int32_t Cg_FindCaps(CGameCap *caps);
+
+/**
  * @brief Finds the places of the level: its fields, the aerodromes on the ground that the server
- * publishes, each at its middle, and of its team, if any; and its landmarks. An aerodrome aloft is no
- * place on the ground, and is not marked. A level with none has none.
+ * publishes, each at its middle, and of its team, if any; its combat air patrols, by their names, with
+ * who holds each, and for how long, of the team that holds it; and its landmarks. An aerodrome aloft is
+ * no place on the ground, and is not marked. A level with none has none.
  * @return The number of places, up to `max`.
  */
 int32_t Cg_FindPlaces(CGameMarker *places, int32_t max);

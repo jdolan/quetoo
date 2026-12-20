@@ -23,10 +23,10 @@
 
 /**
  * @file
- * @brief The level: its score limit, the realism settings that it and the server allow, the wind that
- * the game and the clients fly through, the clouds they see through, its day, which places the sun
- * by the compass, the entity classes of aces's own, and the end of each frame. The rain, the snow and
- * the ash, and the time of day, are every game's, in g_weather.c.
+ * @brief The level: its score limit and its objective limit, the realism settings that it and the
+ * server allow, the wind that the game and the clients fly through, the clouds they see through, its
+ * day, which places the sun by the compass, the entity classes of aces's own, and the end of each
+ * frame. The rain, the snow and the ash, and the time of day, are every game's, in g_weather.c.
  */
 
 /**
@@ -38,6 +38,14 @@
  * @brief The score limit per level: "default" defers to the built-in limit, else the points.
  */
 static Cvar *g_scoreLimit;
+
+/**
+ * @brief The objective limit per level: "default" defers to the level, else the objective points, 0
+ * for none. And what the level asked for, from its map list entry or its worldspawn, which is its
+ * scenario's where it sets one, to return to as the cvar goes back to "default".
+ */
+static Cvar *g_objectiveLimit;
+static float objectiveLimitRequested;
 
 /**
  * @brief A realism setting: an aid, or a situational aid, that the server allows its pilots, as its
@@ -141,6 +149,9 @@ void G_InitLevelSettings(void) {
 
   g_scoreLimit = gi.AddCvar("g_scoreLimit", "default", CVAR_SERVER_INFO, "The score limit per level: \"default\" defers to the built-in limit, else 100.");
   g_scoreLimit->modified = false;
+
+  g_objectiveLimit = gi.AddCvar("g_objectiveLimit", "default", CVAR_SERVER_INFO, "The objective limit per level, in objective points: \"default\" defers to the level, else none.");
+  g_objectiveLimit->modified = false;
 
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
@@ -281,6 +292,11 @@ void G_FrameDidEnd_Aces(void) {
 
   gamePrevious.FrameDidEnd();
 
+  // the time limit ended the match this frame: who won it
+  if (gameLevel.intermission.time == gameLevel.time && gameLevel.timeLimit && gameLevel.time >= (uint32_t) gameLevel.timeLimit) {
+    G_AnnounceTimeLimit();
+  }
+
   G_Ai_ProfilePasses();
 
   G_ForEachClient(cl, {
@@ -347,6 +363,13 @@ bool G_CheckCvars_Aces(void) {
     gi.BroadcastPrint(PRINT_HIGH, "Score limit has been changed to %d\n", gameLevel.scoreLimit);
   }
 
+  if (g_objectiveLimit->modified) {
+    g_objectiveLimit->modified = false;
+    gameLevel.objectiveLimit = G_LevelSetting(g_objectiveLimit, objectiveLimitRequested, NULL);
+
+    gi.BroadcastPrint(PRINT_HIGH, "Objective limit has been changed to %d\n", gameLevel.objectiveLimit);
+  }
+
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
 
@@ -399,36 +422,8 @@ bool G_CheckCvars_Aces(void) {
   return gamePrevious.CheckCvars();
 }
 
-/**
- * @see g_aces.h
- */
-bool G_CheckWinner_Aces(void) {
-
-  if (!gameLevel.scoreLimit) {
-    return false;
-  }
-
-  if (gameLevel.teams) {
-    for (int32_t i = 0; i < gameLevel.numTeams; i++) {
-      if (gameTeamList[i].frags >= gameLevel.scoreLimit) {
-        gi.BroadcastPrint(PRINT_HIGH, "Score limit hit: the %s win\n", gameTeamList[i].name);
-        return true;
-      }
-    }
-  } else {
-    G_ForEachClient(cl, {
-      if (cl->persistent.score >= gameLevel.scoreLimit) {
-        gi.BroadcastPrint(PRINT_HIGH, "Score limit hit: %s wins\n", cl->persistent.netName);
-        return true;
-      }
-    });
-  }
-
-  return false;
-}
-
 /*QUAKED worldspawn (0 0 0) ?
- The worldspawn entity defines global conditions and behavior for the entire level. All brushes not belonging to an explicit entity implicitly belong to worldspawn. A unit is a metre. The map list's entry for the level takes precedence over the min_clients, ai, time_limit and music given here. A server setting other than "default" takes precedence over both, except for ai and music, which have no server setting.
+ The worldspawn entity defines global conditions and behavior for the entire level. All brushes not belonging to an explicit entity implicitly belong to worldspawn. A unit is a metre. The map list's entry for the level takes precedence over the min_clients, ai, time_limit, objective_limit and music given here. A server setting other than "default" takes precedence over both, except for ai and music, which have no server setting.
  -------- KEYS --------
  message : The map title.
  games : Space-delimited games this map is made for, as the game module's game.lst names them: aces.
@@ -447,6 +442,7 @@ bool G_CheckWinner_Aces(void) {
  min_clients : The number of clients, humans and AI, the game fills to; unset, 0.
  ai : The AI players, by name and separated by spaces, that join the level first. They always join, even beyond min_clients; any others that min_clients asks for are picked at random.
  time_limit : The time limit in minutes; unset, 20.
+ objective_limit : The objective points that end a match, when a team, or a pilot without teams, has scored them, as g_objectiveLimit; unset, none. A scenario that plays objectives sets it.
  allow_icons : Whether pilots may have markers of the places on their screens, as g_allowIcons; unset, 1.
  allow_auto_mixture : Whether pilots may hold a mixture lever at its ideal, as g_allowAutoMixture; unset, 1.
  allow_auto_radiator : Whether pilots may hold a radiator at its automatic setting, as g_allowAutoRadiator; unset, 1.
@@ -522,6 +518,14 @@ void G_ConfigureLevel_Aces(void) {
   // no level key sets it: it is the built-in limit, or g_scoreLimit's
   gi.Print("  scoreLimit: ^2%d^7 (%s)\n", gameLevel.scoreLimit, source);
 
+  // the objective limit is the level's, its scenario's where it has one, else none
+  gameLevel.objectiveLimit = G_LevelOption(ge.entities[0], g_objectiveLimit, "objective_limit", 0.f, &objectiveLimitRequested);
+
+  // a match begun, or begun again, has scored no objective yet
+  for (int32_t i = 0; i < MAX_TEAMS; i++) {
+    gameTeamList[i].objectives = 0;
+  }
+
   // the world is entity zero, and the level's metadata is still loaded, as the level is configured
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
@@ -574,6 +578,10 @@ void G_LevelWillSpawn_Aces(void) {
 
   // and the last level's balloons name its entities, which this level's may reuse as anything else
   memset(gameBalloons, 0, sizeof(gameBalloons));
+
+  // as do its combat air patrols
+  memset(gameCaps, 0, sizeof(gameCaps));
+  gameNumCaps = 0;
 
   // and the contacts that its aircraft made with them, and with each other
   G_ForgetTouches(NULL);
@@ -662,6 +670,11 @@ bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_Compare(ent->classname, "info_landmark")) {
     G_info_landmark(ent);
+    return true;
+  }
+
+  if (!Str_Compare(ent->classname, "func_cap")) {
+    G_func_cap(ent);
     return true;
   }
 

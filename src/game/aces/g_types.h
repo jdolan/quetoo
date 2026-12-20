@@ -245,7 +245,21 @@ typedef enum {
  */
 #define CS_ARTILLERY (CS_CLOUDS + 1)
 
-static_assert(CS_ARTILLERY + MAX_ARTILLERY <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The most combat air patrols a level has, each a `func_cap`, published in `CS_CAPS`.
+ */
+#define MAX_CAPS 4
+
+/**
+ * @brief The combat air patrols, MAX_CAPS wide, each an info string: its `name`, or none; its `origin`,
+ * its middle; its `radius` and its `height`, in metres, which make the cylinder of sky about it; its
+ * `points`, what a minute's hold scores; its `team`, the id of the team that holds it now, by flying
+ * more aircraft in it than the other, or `TEAM_NONE`; and `held`, the whole seconds that team has held
+ * it since it last took it, toward the next minute's points.
+ */
+#define CS_CAPS (CS_ARTILLERY + MAX_ARTILLERY)
+
+static_assert(CS_CAPS + MAX_CAPS <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own
@@ -534,6 +548,12 @@ typedef struct {
    * @brief Time aloft, in minutes.
    */
   uint16_t flightTime;
+
+  /**
+   * @brief Objective points: what the pilot, or the team, scored toward the mission's objectives,
+   * which the objective limit ends a match by.
+   */
+  uint16_t objectives;
 } GameScore;
 
 /**
@@ -1193,6 +1213,12 @@ typedef struct {
   int32_t scoreLimit;
 
   /**
+   * @brief Objective limit; game ends when a team, or a pilot in a free-for-all, reaches this many
+   * objective points. 0 for none.
+   */
+  int32_t objectiveLimit;
+
+  /**
    * @brief Time limit in minutes; game ends when exceeded.
    */
   int32_t timeLimit;
@@ -1486,6 +1512,11 @@ typedef struct {
    */
   int16_t frags;
 
+  /**
+   * @brief The team's objective points, toward the objective limit.
+   */
+  int16_t objectives;
+
     /**
    * @brief Spawn points for this team.
    */
@@ -1669,6 +1700,11 @@ typedef struct {
    * @brief Time aloft, in milliseconds: flying, and off the ground.
    */
   uint32_t flightTime;
+
+  /**
+   * @brief Objective points: what the pilot scored toward the mission's objectives.
+   */
+  uint32_t objectives;
 } GameClientPersistent;
 
 /**

@@ -34,6 +34,7 @@ static const struct {
 } scoreColumns[] = {
   { "Name", "name" },
   { "Points", "points" },
+  { "Objectives", "objectives" },
   { "Kills", "kills" },
   { "Assists", "assists" },
   { "Deaths", "deaths" },
@@ -84,14 +85,15 @@ static void addScore(StackView *column, const GameScore *score) {
 
   char *name = MVC_StripColorEscapes(cgameState.clients[score->client].name);
 
-  char points[16], kills[16], assists[16], deaths[16], time[16];
+  char points[16], objectives[16], kills[16], assists[16], deaths[16], time[16];
   snprintf(points, sizeof(points), "%d", score->score);
+  snprintf(objectives, sizeof(objectives), "%d", score->objectives);
   snprintf(kills, sizeof(kills), "%d", score->frags);
   snprintf(assists, sizeof(assists), "%d", score->assists);
   snprintf(deaths, sizeof(deaths), "%d", score->deaths);
   snprintf(time, sizeof(time), "%d h %02d m", score->flightTime / 60, score->flightTime % 60);
 
-  const char *values[] = { name, points, kills, assists, deaths, time };
+  const char *values[] = { name, points, objectives, kills, assists, deaths, time };
 
   const char *classes[3];
   size_t numClasses = 0;
@@ -113,7 +115,7 @@ static void addScore(StackView *column, const GameScore *score) {
 }
 
 /**
- * @brief Adds a team's table to the board: its heading, of its name and its points, the line of
+ * @brief Adds a team's table to the board: its heading, of its name, its points and its objective points, the line of
  * captions, and a line for each of its pilots, in the order of their points. Without teams, the table
  * is of everyone, and has no heading.
  */
@@ -131,8 +133,12 @@ static void addTable(ScoreboardView *self, const GameScore *scores, size_t count
     const GameScore *teamScores = Cg_TeamScores(&numTeams);
     assert(team <= (int32_t) numTeams);
 
+    // its objective points beside its points, where it has scored any
+    const GameScore *teamScore = &teamScores[team - 1];
+    const char *sum = teamScore->objectives ? va("%d  |  %d obj", teamScore->score, teamScore->objectives) : va("%d", teamScore->score);
+
     Text *name = $(alloc(Text), initWithText, cgameState.teams[team - 1].name, NULL);
-    Text *total = $(alloc(Text), initWithText, va("%d", teamScores[team - 1].score), NULL);
+    Text *total = $(alloc(Text), initWithText, sum, NULL);
     assert(name && total);
 
     $((View *) name, addClassName, "team");

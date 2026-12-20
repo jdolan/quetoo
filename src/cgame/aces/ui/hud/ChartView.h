@@ -23,6 +23,7 @@
 
 #include "cg_aces.h"
 
+#include "CapsView.h"
 #include "MarkersView.h"
 
 /**
@@ -78,6 +79,11 @@ struct ChartView {
    */
   View *sheet;
   ImageView *chart;
+
+  /**
+   * @brief The combat air patrols, over the chart and under the icons and the labels, across the sheet.
+   */
+  CapsView *caps;
 
   /**
    * @brief The level the chart was loaded for, by its BSP's name, whether there is a chart, and the world
