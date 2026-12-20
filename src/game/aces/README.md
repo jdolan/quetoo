@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 25 flyable aircraft, 15 Entente and 10 Central Powers:
+There are currently 26 flyable aircraft, 15 Entente and 11 Central Powers:
 
 ### Entente
 
@@ -44,6 +44,7 @@ There are currently 25 flyable aircraft, 15 Entente and 10 Central Powers:
 |---|---|---|
 | Albatros B.II | 1914 | An unarmed two-seat reconnaissance biplane, stable and rugged, among the most important German aircraft of the war's first year. It served on as a trainer long after. |
 | Fokker E.III | 1915 | The main variant of the Fokker Eindecker, which reached the Western Front in December 1915. It was the first German fighter to arrive in numbers, and it formed the first specialist German fighter units. |
+| Halberstadt D.III | 1916 | The Halberstadt D.II with an Argus As.II in place of its Mercedes, which reached the Jagdstaffeln in the autumn of 1916 and flew beside the first Albatros fighters. Strong, stable and easy to fly, with one gun, it was let down by its pilot's view forward. Boelcke and Richthofen both flew the Halberstadt. |
 | Albatros D.III | 1916 | A German sesquiplane fighter, with two guns, that reached the Jagdstaffeln in December 1916. It gave them the air in Bloody April, and the D.V that followed it offered so little more that many pilots kept it. Its single-spar lower wing could fail in a dive. |
 | Pfalz D.III | 1917 | A German fighter that reached front-line units in August 1917, mostly with Bavarian Jastas. Its strong twin-spar lower wing let it dive hard and made it good at attacking observation balloons. |
 | Gotha G.V | 1917 | A German heavy bomber used mainly for night bombing, of which about 205 were built. Its fuel tanks were moved into the fuselage, and its "Gotha tunnel" let a rear gun cover the blind spot beneath it. |
@@ -91,8 +92,8 @@ head on or across its path. `sv_minClients` fills a match with them.
 - **Flight model.** Inertia, stalls and spins, and engines with a power curve, a spool and wear.
   Rotary engines have gyroscopic coupling and a blip switch; water-cooled engines have a radiator.
   Rotaries and the Entente's engines have a mixture to manage. The Central Powers' Mercedes inlines
-  (Fokker D.VII, Pfalz D.III, Albatros D.Va and B.II, Gotha G.V) set their own, and their pilots work
-  the radiator only: the mixture keys do nothing there. The Fokker D.VIIF's BMW IIIa is the exception
+  (Fokker D.VII, Pfalz D.III, Albatros D.Va and B.II, Gotha G.V) and the Halberstadt D.III's Argus set
+  their own, and their pilots work the radiator only: the mixture keys do nothing there. The Fokker D.VIIF's BMW IIIa is the exception
   among the Central Powers' inlines: its lever is its altitude throttle, the Höhengas. Take off with
   it closed (lever full), and open it a quarter of its travel in each 500 m you climb, fully open
   by about 2,100 m. Opened early, the engine knocks, loses power and wears out.
@@ -741,11 +742,11 @@ bomber takes off, and climbs with its load.
 | Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17 |
 | Summer 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
 | Autumn 1916 | Entente | Airco DH.2, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, Nieuport 17, SPAD S.VII |
-| Autumn 1916 | Central Powers | Albatros D.III, Albatros B.II | Albatros D.III |
+| Autumn 1916 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
 | Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane |
-| Winter 1917 | Central Powers | Albatros D.III, Albatros B.II | Albatros D.III |
+| Winter 1917 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
 | Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, Caudron G.4 | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2 |
-| Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Albatros B.II | Albatros D.Va, Albatros D.III |
+| Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Halberstadt D.III |
 | Summer 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
 | Summer 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Pfalz D.III |
 | Autumn 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
@@ -765,6 +766,8 @@ Where aces lacks the aircraft of a quarter, another stands in, and the scenario'
 Airco DH.2 is in the summer of 1915 on request, though it reached France in February 1916, and the
 Nieuport 11 in the autumn of 1915 a few weeks early. The Albatros D.III stands in for the D.I and D.II
 of the autumn of 1916 and the winter of 1917, and the D.Va for the D.V from the spring of 1917; the
+Halberstadt D.III for the D.II as well as itself, from the autumn of 1916, when the D.III reached Jasta 1,
+to the spring of 1917, after which the Halberstadts had left the Western Front; the
 Albatros B.II for the German two-seaters until the autumn of 1917, and the Fokker E.III for the E.I and
 E.II. The Caudron G.3 had left the front for the
 schools by mid-1916, and the first SPAD S.VIIs reached it only at the end of August, a few at a time. In

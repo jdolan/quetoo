@@ -953,27 +953,27 @@ static const struct {
     .scenario = "autumn-1916",
     .kept = {
       [BERTANGLES] = "airco-dh2 nieuport-17 spad-s7 caudron-g4",
-      [CAPPY] = "albatros-d3 albatros-b2",
+      [CAPPY] = "albatros-d3 halberstadt-d3 albatros-b2",
       [AIR_CHUIGNES] = "airco-dh2 nieuport-17 spad-s7",
-      [AIR_DOMPIERRE] = "albatros-d3",
+      [AIR_DOMPIERRE] = "albatros-d3 halberstadt-d3",
     },
   },
   {
     .scenario = "winter-1917",
     .kept = {
       [BERTANGLES] = "nieuport-17 spad-s7 airco-dh2 sopwith-triplane caudron-g4",
-      [CAPPY] = "albatros-d3 albatros-b2",
+      [CAPPY] = "albatros-d3 halberstadt-d3 albatros-b2",
       [AIR_CHUIGNES] = "nieuport-17 spad-s7 airco-dh2 sopwith-triplane",
-      [AIR_DOMPIERRE] = "albatros-d3",
+      [AIR_DOMPIERRE] = "albatros-d3 halberstadt-d3",
     },
   },
   {
     .scenario = "spring-1917",
     .kept = {
       [BERTANGLES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2 caudron-g4",
-      [CAPPY] = "albatros-d5 albatros-d3 albatros-b2",
+      [CAPPY] = "albatros-d5 albatros-d3 halberstadt-d3 albatros-b2",
       [AIR_CHUIGNES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2",
-      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3",
+      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 halberstadt-d3",
     },
   },
   {

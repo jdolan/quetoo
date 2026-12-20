@@ -211,12 +211,12 @@ START_TEST(check_Aces_EngineCatches) {
 
 /**
  * @brief The Central Powers' inline engines set their own mixture: the Mercedes D.III family and the
- * Gotha's had a self-compensating carburettor, and no lever. Every rotary, and every Entente
- * aircraft, has one.
+ * Gotha's had a self-compensating carburettor, and no lever, and the Halberstadt's Argus As.II is
+ * flown as they are. Every rotary, and every Entente aircraft, has one.
  */
 START_TEST(check_Aces_AutoMixtureAircraft) {
 
-  const char *automatic[] = { "fokker-d7", "pfalz-d3", "albatros-d5", "albatros-b2", "gotha-g5" };
+  const char *automatic[] = { "fokker-d7", "pfalz-d3", "albatros-d5", "albatros-b2", "gotha-g5", "halberstadt-d3" };
   const char *manual[] = { "fokker-dr1", "fokker-e3", "siemens-schuckert-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
 
   for (size_t i = 0; i < lengthof(automatic); i++) {
@@ -362,6 +362,34 @@ START_TEST(check_Aces_AlbatrosD3) {
   ck_assert_float_lt(d3->maxSpeed, d5->maxSpeed);
   ck_assert_float_lt(d3->ceiling, d5->ceiling);
   ck_assert_float_lt(d3->mass, d5->mass);
+} END_TEST
+
+/**
+ * @brief The Halberstadt D.III climbs to its published heights in their published times, 1,000 m in
+ * 4 min, 2,000 m in 9 and 3,000 m in 15, each within a tenth; and it is the slower of the autumn of
+ * 1916's two German fighters, with one gun to the Albatros D.III's two, but the lighter loaded.
+ */
+START_TEST(check_Aces_HalberstadtD3) {
+
+  const PMoveAircraft *h = Test_Aircraft("halberstadt-d3"), *d3 = Test_Aircraft("albatros-d3");
+
+  ck_assert_str_eq(Pm_AircraftModel(h), "halberstadt-d3");
+  ck_assert_str_eq(h->title, "Halberstadt D.III");
+  ck_assert_int_eq(h->faction, PM_FACTION_CENTRAL);
+  ck_assert_int_eq(h->numGuns, 1);
+  ck_assert(h->autoMixture);
+
+  const float published[][2] = { { 1000.f, 240.f }, { 2000.f, 540.f }, { 3000.f, 900.f } };
+  for (size_t i = 0; i < lengthof(published); i++) {
+    const float seconds = Test_TimeToHeight(h, published[i][0]);
+    Test_Report("halberstadt-d3: climbs to %.0f m in %.1f min, published %.1f min\n", published[i][0],
+                seconds / 60.f, published[i][1] / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i][1]) < 0.1f * published[i][1], "%.0f m in %.0f s, published %.0f s",
+                  published[i][0], seconds, published[i][1]);
+  }
+
+  ck_assert_float_lt(h->maxSpeed, d3->maxSpeed);
+  ck_assert_float_lt(h->mass, d3->mass);
 } END_TEST
 
 /**
@@ -659,6 +687,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
+  tcase_add_test(tcase, check_Aces_HalberstadtD3);
   tcase_add_test(tcase, check_Aces_AltitudeThrottlePower);
   tcase_add_test(tcase, check_Aces_AltitudeThrottleDetonates);
   tcase_add_test(tcase, check_Aces_AltitudeThrottleClimb);
