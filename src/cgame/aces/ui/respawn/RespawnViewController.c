@@ -147,6 +147,9 @@ static bool readSpawnPlaces(void) {
     InfoString_Get(info, "spawns", value, sizeof(value));
     place->spawns = (int32_t) strtol(value, NULL, 10);
 
+    InfoString_Get(info, "closed", value, sizeof(value));
+    place->closed = *value != '\0';
+
     InfoString_Get(info, "entity", value, sizeof(value));
     if (!aerodromeCenter((int32_t) strtol(value, NULL, 10), &place->center)) {
       read = false;
@@ -212,7 +215,7 @@ const CGameSpawnPlace *Cg_ChosenSpawnPlace(void) {
 
   for (int32_t i = 0; i < count; i++) {
     const CGameSpawnPlace *place = &places[i];
-    if (place->spawns && (place->team == TEAM_NONE || place->team == team) && !Str_CaseCompare(place->name, spawn)) {
+    if (place->spawns && !place->closed && (place->team == TEAM_NONE || place->team == team) && !Str_CaseCompare(place->name, spawn)) {
       return place;
     }
   }

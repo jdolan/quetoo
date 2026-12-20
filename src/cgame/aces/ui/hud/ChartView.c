@@ -270,7 +270,7 @@ static const CGameSpawnPlace *aerodrome(const char *name) {
   const CGameSpawnPlace *places = Cg_SpawnPlaces(&count);
 
   for (int32_t i = 0; i < count; i++) {
-    if (!places[i].air && places[i].spawns && !Str_Compare(places[i].name, name)) {
+    if (!places[i].air && places[i].spawns && !places[i].closed && !Str_Compare(places[i].name, name)) {
       return &places[i];
     }
   }

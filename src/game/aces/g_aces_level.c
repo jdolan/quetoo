@@ -299,6 +299,8 @@ void G_FrameDidEnd_Aces(void) {
 
   G_Ai_ProfilePasses();
 
+  G_RunAerodromes();
+
   G_ForEachClient(cl, {
     G_RunGunners(cl);
 

@@ -996,6 +996,11 @@ typedef struct {
   int32_t spawns;
 
   /**
+   * @brief True while its field is closed, bombed out, until it is repaired: it is offered to no one.
+   */
+  bool closed;
+
+  /**
    * @brief The names of the aircraft it keeps, separated by spaces, or empty for all of its team's.
    */
   char aircraft[MAX_INFO_STRING_VALUE];

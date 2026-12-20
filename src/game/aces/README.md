@@ -405,6 +405,17 @@ The bots fly to them: a fighter with nothing else to do, no enemy in the air to 
 and no gun to strike, patrols the nearest that its team does not hold, or with none such, the nearest,
 which it keeps, from point to point within it, at a height within it.
 
+### Bombing an aerodrome
+
+The enemy's bombs that fall on a team's field, or within a bomb's blast of its edge, damage it, and its own
+team's do not. When their damage reaches its `health`, 1,200 unless it says otherwise, some six 20 lb bombs
+on it, the field is closed, bombed out, for its `repair`, 180 seconds unless it says otherwise: no one
+spawns at it, the spawn menu does not offer it, and its marker says so, "Bertangles (closed)". Everyone is
+told, "Bertangles is bombed out by Udet, and closed for 3 minutes", and the enemy pilot who did it the most
+harm scores its `points` toward the objective limit, 5 unless it says otherwise, and their team with them.
+Repaired, it is open again, whole, and everyone is told. An aerodrome aloft can not be bombed, nor one of
+no team's.
+
 ## Artillery
 
 A level's artillery, `func_artillery_team1` for the Entente and `func_artillery_team2` for the Central

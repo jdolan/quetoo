@@ -24,9 +24,17 @@
 /**
  * @file
  * @brief Where pilots spawn: the aerodromes, which spawn points belong to each and which aircraft
- * each keeps, the choice of an aerodrome, an aircraft and a spawn point with room about it, and the
- * landmarks that the chart names.
+ * each keeps, the choice of an aerodrome, an aircraft and a spawn point with room about it, the bombing
+ * that closes a field until it is repaired, and the landmarks that the chart names.
  */
+
+/**
+ * @brief A field's defaults: the bombs' damage that closes it, some six 20 lb bombs on it; the objective
+ * points that closing it scores; and how long, in seconds, it is closed for.
+ */
+#define G_AERODROME_HEALTH 1200
+#define G_AERODROME_POINTS 5
+#define G_AERODROME_REPAIR 180
 
 /**
  * @see g_aces.h
@@ -230,7 +238,7 @@ int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome) {
  */
 static bool G_AerodromeOpen(const GameClient *cl, const GameAerodrome *aerodrome) {
 
-  if (!aerodrome->spawnPoints.count) {
+  if (!aerodrome->spawnPoints.count || G_Aerodrome_IsClosed(aerodrome)) {
     return false;
   }
 
@@ -472,12 +480,15 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
 }
 
 /*QUAKED func_aerodrome (0 .5 0) ?
- An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing.
+ An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most harm scores its points, toward the objective limit. One aloft can not be bombed.
 
  -------- Keys --------
  name : Its name, unique in the level, which the chart labels it and the spawn setting chooses it by, e.g. "Bertangles".
  targetname : The name its spawn points target it by.
  aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. With none, it keeps every aircraft of its team's.
+ health : The bombs' damage that closes its field, some six 20 lb bombs on it (default 1200).
+ points : The objective points that closing its field scores the enemy pilot who did it the most harm, and their team: a whole number, 0 or more (default 5).
+ repair : How long, in seconds, its field is closed for, until it is repaired (default 180).
 */
 void G_func_aerodrome(GameEntity *ent) {
 
@@ -519,6 +530,15 @@ void G_func_aerodrome(GameEntity *ent) {
   aerodrome->air = !(gi.BoxContents(ent->absBounds) & CONTENTS_MASK_SOLID);
   Str_Copy(aerodrome->name, name, sizeof(aerodrome->name));
 
+  // what bombing it takes to close it, what that scores, and how long it takes to repair
+  const Entity *health = gi.EntityValue(ent->def, "health");
+  aerodrome->maxHealth = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : G_AERODROME_HEALTH;
+  aerodrome->health = aerodrome->maxHealth;
+  aerodrome->points = G_EntityPoints(ent, G_AERODROME_POINTS);
+
+  const Entity *repair = gi.EntityValue(ent->def, "repair");
+  aerodrome->repair = 1000 * (uint32_t) ((repair->parsed & ENTITY_FLOAT) && repair->value > 0.f ? repair->value : G_AERODROME_REPAIR);
+
   // the aircraft it keeps: each one named that its team flew, and none of the other team's
   char names[MAX_STRING_CHARS];
   Str_Copy(names, gi.EntityValue(ent->def, "aircraft")->string, sizeof(names));
@@ -546,6 +566,29 @@ void G_func_aerodrome(GameEntity *ent) {
       Str_Append(aerodrome->aircraft, Pm_Aircraft(index)->name, sizeof(aerodrome->aircraft));
     }
   }
+}
+
+/**
+ * @brief Publishes the aerodrome in `CS_AERODROMES`: its name, its team, whether it is aloft, its entity,
+ * its spawn points, the aircraft it keeps, and, while it is closed, `closed`, the level time until which
+ * it is.
+ */
+static void G_Aerodrome_Publish(const GameAerodrome *aerodrome) {
+
+  char info[MAX_INFO_STRING_STRING] = "";
+  InfoString_Set(info, "name", aerodrome->name);
+  InfoString_Set(info, "team", va("%d", aerodrome->team ? aerodrome->team->id : TEAM_NONE));
+  InfoString_Set(info, "air", aerodrome->air ? "1" : "0");
+  InfoString_Set(info, "entity", va("%d", aerodrome->entity->s.number));
+  InfoString_Set(info, "spawns", va("%u", aerodrome->spawnPoints.count));
+  if (*aerodrome->aircraft) {
+    InfoString_Set(info, "aircraft", aerodrome->aircraft);
+  }
+  if (G_Aerodrome_IsClosed(aerodrome)) {
+    InfoString_Set(info, "closed", va("%u", aerodrome->closedUntil));
+  }
+
+  gi.SetConfigString(CS_AERODROMES + (int32_t) (aerodrome - gameAerodromes), info);
 }
 
 /*QUAKED info_aircraft_spawn (0 .5 1) (-16 -16 -24) (16 16 32)
@@ -596,17 +639,124 @@ void G_InitAerodromes(void) {
     // what it keeps, which a scenario sets, for the admin to see
     gi.Print("  %s keeps ^2%s^7\n", aerodrome->name, *aerodrome->aircraft ? aerodrome->aircraft : "every aircraft of its team's");
 
-    char info[MAX_INFO_STRING_STRING] = "";
-    InfoString_Set(info, "name", aerodrome->name);
-    InfoString_Set(info, "team", va("%d", aerodrome->team ? aerodrome->team->id : TEAM_NONE));
-    InfoString_Set(info, "air", aerodrome->air ? "1" : "0");
-    InfoString_Set(info, "entity", va("%d", aerodrome->entity->s.number));
-    InfoString_Set(info, "spawns", va("%u", aerodrome->spawnPoints.count));
-    if (*aerodrome->aircraft) {
-      InfoString_Set(info, "aircraft", aerodrome->aircraft);
+    G_Aerodrome_Publish(aerodrome);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Aerodrome_IsClosed(const GameAerodrome *aerodrome) {
+  return aerodrome->closedUntil != 0;
+}
+
+/**
+ * @return The time, as a message gives it: "3 minutes", "1 minute" or "45 seconds".
+ */
+static const char *G_Aerodrome_Duration(uint32_t millis) {
+
+  const uint32_t seconds = (millis + 500) / 1000;
+
+  if (seconds < 60) {
+    return va("%u second%s", seconds, seconds == 1 ? "" : "s");
+  }
+
+  const uint32_t minutes = (seconds + 30) / 60;
+  return va("%u minute%s", minutes, minutes == 1 ? "" : "s");
+}
+
+/**
+ * @brief Closes the aerodrome's field, bombed out, until it is repaired, and scores its objective points
+ * for the enemy pilot who did it the most harm, and their team; with no such pilot to credit, for the
+ * team of the one whose bomb closed it.
+ */
+static void G_Aerodrome_Close(GameAerodrome *aerodrome, const GameEntity *attacker) {
+
+  aerodrome->health = 0;
+  aerodrome->closedUntil = Maxui64(gameLevel.time + aerodrome->repair, 1);
+
+  const int32_t credit = Pm_BalloonCredit(aerodrome->harm, MAX_CLIENTS);
+
+  GameClient *cl = credit >= 0 ? ge.clients[credit] : NULL;
+  if (cl && cl->inUse) {
+    G_ScoreObjective(cl, aerodrome->points);
+    gi.BroadcastPrint(PRINT_HIGH, "%s is bombed out by %s, and closed for %s\n", aerodrome->name,
+                      cl->persistent.netName, G_Aerodrome_Duration(aerodrome->repair));
+  } else {
+    if (attacker && attacker->client && attacker->client->persistent.team) {
+      G_ScoreTeamObjective(attacker->client->persistent.team, aerodrome->points);
+    }
+    gi.BroadcastPrint(PRINT_HIGH, "%s is bombed out, and closed for %s\n", aerodrome->name,
+                      G_Aerodrome_Duration(aerodrome->repair));
+  }
+
+  G_Aerodrome_Publish(aerodrome);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Aerodrome_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t damage, float radius) {
+
+  const GameClient *bomber = attacker ? attacker->client : NULL;
+  const Vec3 point = inflictor->s.origin;
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    GameAerodrome *aerodrome = &gameAerodromes[i];
+
+    // a field of a team's, open, which its own team's bombs do no harm
+    if (aerodrome->air || !aerodrome->team || G_Aerodrome_IsClosed(aerodrome) || !aerodrome->entity || !aerodrome->entity->inUse) {
+      continue;
     }
 
-    gi.SetConfigString(CS_AERODROMES + i, info);
+    if (bomber && bomber->persistent.team == aerodrome->team) {
+      continue;
+    }
+
+    // on the field, the whole of it; beyond its edge, falling away to nothing at the blast's radius
+    const Box3 bounds = aerodrome->entity->absBounds;
+    if (point.z > bounds.maxs.z + radius || point.z < bounds.mins.z - radius) {
+      continue;
+    }
+
+    const Vec3 nearest = Box3_ClampPoint(bounds, point);
+    const float distance = Vec2_Distance(Vec3_XY(point), Vec3_XY(nearest));
+    if (distance >= radius) {
+      continue;
+    }
+
+    const int32_t dealt = (int32_t) ceilf(damage * (1.f - distance / radius));
+    if (dealt <= 0) {
+      continue;
+    }
+
+    if (bomber) {
+      aerodrome->harm[bomber->ps.client] += dealt;
+    }
+
+    aerodrome->health -= dealt;
+    if (aerodrome->health <= 0) {
+      G_Aerodrome_Close(aerodrome, attacker);
+    }
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_RunAerodromes(void) {
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    GameAerodrome *aerodrome = &gameAerodromes[i];
+
+    if (G_Aerodrome_IsClosed(aerodrome) && gameLevel.time >= aerodrome->closedUntil) {
+      aerodrome->closedUntil = 0;
+      aerodrome->health = aerodrome->maxHealth;
+      memset(aerodrome->harm, 0, sizeof(aerodrome->harm));
+
+      gi.BroadcastPrint(PRINT_HIGH, "%s is repaired, and open again\n", aerodrome->name);
+      G_Aerodrome_Publish(aerodrome);
+    }
   }
 }
 

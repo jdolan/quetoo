@@ -3404,6 +3404,102 @@ START_TEST(cap_scores_a_minute_unbroken)
 END_TEST
 
 /**
+ * @brief The enemy's bombs on a field of a team's close it, once their damage reaches its health: none
+ * spawns at it, and the pilot who did it the most harm scores its objective points. Its own team's bombs,
+ * and those that burst beyond a blast of it, do it no harm. Once it is repaired, it is open again, whole.
+ */
+START_TEST(aerodrome_bombed_closes_and_reopens)
+  {
+    gi.SetConfigString = Test_SetConfigString;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+
+    // Bertangles, the Entente's field, 400 m by 200 m, and a bomb's worth less than six of its health
+    static GameEntity fields[3];
+    memset(fields, 0, sizeof(fields));
+
+    for (int32_t i = 0; i < gameNumAerodromes; i++) {
+      fields[i].inUse = true;
+      fields[i].s.number = 100 + i;
+      gameAerodromes[i].entity = &fields[i];
+    }
+
+    GameAerodrome *bertangles = &gameAerodromes[0];
+    bertangles->team = entente;
+    bertangles->maxHealth = bertangles->health = 1100;
+    bertangles->points = 5;
+    bertangles->repair = 180000;
+    fields[0].absBounds = MakeBox3(MakeVec3(-200.f, -100.f, 0.f), MakeVec3(200.f, 100.f, 50.f));
+
+    GameClient *udet = Test_Client(0, NULL, NULL);
+    GameClient *goering = Test_Client(1, NULL, NULL);
+    GameClient *ball = Test_Client(2, "spawn", "Bertangles");
+    udet->persistent.team = goering->persistent.team = central;
+    ball->persistent.team = entente;
+    Str_Copy(udet->persistent.netName, "Udet", sizeof(udet->persistent.netName));
+
+    static GameEntity bomb;
+    memset(&bomb, 0, sizeof(bomb));
+
+    // its own team's bomb does it no harm, nor one that bursts beyond a blast of its edge
+    bomb.s.origin = MakeVec3(0.f, 0.f, 10.f);
+    G_Aerodrome_Blast(&bomb, &entities[2], 200, 30.f);
+    ck_assert_int_eq(bertangles->health, 1100);
+
+    bomb.s.origin = MakeVec3(240.f, 0.f, 10.f);
+    G_Aerodrome_Blast(&bomb, &entities[0], 200, 30.f);
+    ck_assert_int_eq(bertangles->health, 1100);
+
+    // one that bursts just beyond its edge, some of it; on it, the whole of it
+    bomb.s.origin = MakeVec3(215.f, 0.f, 10.f);
+    G_Aerodrome_Blast(&bomb, &entities[1], 200, 30.f);
+    ck_assert_int_eq(bertangles->health, 1000);
+
+    bomb.s.origin = MakeVec3(-50.f, 20.f, 10.f);
+    for (int32_t i = 0; i < 4; i++) {
+      G_Aerodrome_Blast(&bomb, &entities[0], 200, 30.f);
+    }
+    ck_assert_int_eq(bertangles->health, 200);
+    ck_assert(!G_Aerodrome_IsClosed(bertangles));
+    ck_assert_ptr_eq(G_SpawnAerodrome(ball), bertangles);
+
+    configStrings = 0;
+    G_Aerodrome_Blast(&bomb, &entities[1], 200, 30.f);
+    ck_assert(G_Aerodrome_IsClosed(bertangles));
+    ck_assert_int_eq(configStrings, 1);
+    ck_assert_str_eq(broadcast, "Bertangles is bombed out by Udet, and closed for 3 minutes\n");
+
+    // Udet did the most harm, and is credited with it, and his team
+    ck_assert_int_eq(udet->persistent.objectives, 5);
+    ck_assert_int_eq(goering->persistent.objectives, 0);
+    ck_assert_int_eq(central->objectives, 5);
+    ck_assert_int_eq(entente->objectives, 0);
+
+    // closed, no one spawns at it, and it takes no more harm
+    ck_assert_ptr_ne(G_SpawnAerodrome(ball), bertangles);
+    G_Aerodrome_Blast(&bomb, &entities[0], 200, 30.f);
+    ck_assert_int_eq(udet->persistent.objectives, 5);
+
+    // repaired, it is open again, whole, and its harm forgotten
+    gameLevel.time += 179000;
+    G_RunAerodromes();
+    ck_assert(G_Aerodrome_IsClosed(bertangles));
+
+    gameLevel.time += 1000;
+    G_RunAerodromes();
+    ck_assert(!G_Aerodrome_IsClosed(bertangles));
+    ck_assert_int_eq(bertangles->health, 1100);
+    ck_assert_float_eq(bertangles->harm[0], 0.f);
+    ck_assert_str_eq(broadcast, "Bertangles is repaired, and open again\n");
+    ck_assert_ptr_eq(G_SpawnAerodrome(ball), bertangles);
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -3474,6 +3570,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, cap_spawns_as_a_cylinder);
   tcase_add_test(tcase, cap_held_by_the_greater_number);
   tcase_add_test(tcase, cap_scores_a_minute_unbroken);
+  tcase_add_test(tcase, aerodrome_bombed_closes_and_reopens);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

@@ -587,6 +587,9 @@ static void G_BombExplode(GameEntity *ent) {
   // the artillery's own boxes would hide them from the generic blast
   G_GroundGun_Blast(ent, ent->owner, G_BOMB_DAMAGE, G_BOMB_RADIUS);
 
+  // and the fields, which it closes, bombed enough
+  G_Aerodrome_Blast(ent, ent->owner, G_BOMB_DAMAGE, G_BOMB_RADIUS);
+
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_BURST);
   gi.WritePosition(ent->s.origin);

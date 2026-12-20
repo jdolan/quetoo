@@ -395,6 +395,16 @@ typedef struct {
    * @brief The spawn points that target it.
    */
   GameSpawnPoints spawnPoints;
+
+  /**
+   * @brief For a field of a team's: the damage that the enemy's bombs have yet to do it to close it, of
+   * the whole that they must; the objective points that closing it scores; how long, in milliseconds,
+   * it is closed for, until it is repaired; until when it is closed, or 0 while it is open; and the harm
+   * each client has done it since it was last repaired, for the credit.
+   */
+  int32_t health, maxHealth, points;
+  uint32_t repair, closedUntil;
+  float harm[MAX_CLIENTS];
 } GameAerodrome;
 
 /**
@@ -581,6 +591,25 @@ const GameAerodrome *G_SpawnAerodrome(const GameClient *cl);
  */
 const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index,
                                    GameClientSpawn *spawn);
+
+/**
+ * @return True if the aerodrome is closed, bombed out, until it is repaired: no one spawns at it.
+ */
+bool G_Aerodrome_IsClosed(const GameAerodrome *aerodrome);
+
+/**
+ * @brief A blast at the inflictor's origin, a bomb's, damages the field of each aerodrome of a team's
+ * that it falls on, or near, within its radius of the field, its damage falling away to nothing there.
+ * Its own team's bombs do it no harm. A field whose damage is done is closed, until it is repaired: no
+ * one spawns at it, everyone is told, and the enemy pilot who did it the most harm scores its objective
+ * points.
+ */
+void G_Aerodrome_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t damage, float radius);
+
+/**
+ * @brief Repairs each closed aerodrome whose time is up, and tells everyone that it is open again.
+ */
+void G_RunAerodromes(void);
 
 /**
  * @brief Resolves each spawn point to the aerodrome that it targets, which one that targets none is

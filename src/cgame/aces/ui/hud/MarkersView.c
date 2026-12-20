@@ -133,7 +133,13 @@ int32_t Cg_FindPlaces(CGameMarker *places, int32_t max) {
 
     CGameMarker *place = &places[count++];
     *place = (CGameMarker) { .kind = CG_MARKER_PLACE, .center = field->center };
-    Str_Copy(place->name, field->name, sizeof(place->name));
+
+    // a field that the enemy's bombs have closed says so, until it is repaired
+    if (field->closed) {
+      Str_Format(place->name, sizeof(place->name), "%s (closed)", field->name);
+    } else {
+      Str_Copy(place->name, field->name, sizeof(place->name));
+    }
 
     place->team = teamById(field->team);
   }
