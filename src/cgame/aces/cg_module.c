@@ -504,10 +504,6 @@ static bool Cg_ParseConfigString_Aces(int32_t index) {
 }
 
 /**
- * @brief Loads the aircraft that the level's clients and wrecks are, their crews, the bomb, the
- * balloons, the windsocks and the weather.
- */
-/**
  * @brief The pilot is a person at aircraft scale, one unit to a metre: its own bounds, not the
  * default's player box, which would cull and shadow it as a marine many times its size.
  */
@@ -576,6 +572,10 @@ static void Cg_LoadDecals_Aces(RenderAtlas *atlas) {
   }
 }
 
+/**
+ * @brief Loads the aircraft that the level's clients and wrecks are, their crews, the bomb, the
+ * balloons, the windsocks and the weather.
+ */
 static void Cg_MediaDidLoad_Aces(void) {
 
   previous.MediaDidLoad();

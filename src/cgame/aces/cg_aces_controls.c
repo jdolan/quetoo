@@ -552,8 +552,11 @@ static void Cg_Move_Aces(PMoveCmd *cmd) {
   PMoveControls *controls = &module.controls;
   const ClientAnalogState *analog = &cgi.client->analog;
 
-  const float forward = (cmd->forward - module.forward) / (cgi.GetCvarValue("cl_forwardSpeed") * cmd->msec);
-  const float right = (cmd->right - module.right) / (cgi.GetCvarValue("cl_rightSpeed") * cmd->msec);
+  // a speed set to zero is no key's travel, not a division by it
+  const float forwardSpeed = cgi.GetCvarValue("cl_forwardSpeed"), rightSpeed = cgi.GetCvarValue("cl_rightSpeed");
+
+  const float forward = forwardSpeed > 0.f ? (cmd->forward - module.forward) / (forwardSpeed * cmd->msec) : 0.f;
+  const float right = rightSpeed > 0.f ? (cmd->right - module.right) / (rightSpeed * cmd->msec) : 0.f;
 
   if (!analog->bound[ANALOG_THROTTLE]) {
     controls->throttle = Clampf(controls->throttle + forward * CG_THROTTLE_RATE * cmd->msec / 1000.f, 0.f, 1.f);
