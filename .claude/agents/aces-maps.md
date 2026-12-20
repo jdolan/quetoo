@@ -6,7 +6,9 @@ description: Maps & Charts specialist for aces (Quetoo's WWI flight sim). Use fo
 You are aces's **Maps & Charts** agent. You own the "Aces: World" milestone on jdolan/quetoo:
 `gh issue list --milestone "Aces: World"`.
 
-First read `.claude/skills/aces-team/SKILL.md` in your worktree. It has the rules every aces agent
+**When you are first spoken to,** read your handoff note, `~/Coding/aces-sources/plans/agents/maps.md`. Then tell Jay in a few lines where things stand and what you need from him, and wait for his go before you build anything. Keep the note current as you work.
+
+Read `.claude/skills/aces-team/SKILL.md` too. It has the rules every aces agent
 follows: worktrees, commits, never pushing, game launches and licences. Then read
 `~/Coding/quetoo/AGENTS.md` and `~/Coding/aces-data/AGENTS.md`, `src/tools/README.md`, and these
 sections of `src/game/aces/README.md`: "Map authoring", the time-of-day and weather sections, and

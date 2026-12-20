@@ -1,18 +1,26 @@
 #!/bin/bash
 #
-# Opens a macOS Terminal tab for each aces agent and starts its Claude Code session there: named
-# for its bucket, started as its .claude/agents type, and told to read its handoff note.
+# Opens a macOS Terminal tab for each aces agent and starts its Claude Code session there, named for
+# its bucket and started as its .claude/agents type. The command is kept short, because Terminal
+# titles a tab with the running command and its arguments: a prompt there would push the agent's
+# name out of the tab. Each agent reads its handoff note when it is first spoken to; the
+# coordinating session starts it with a message, by name.
 #
-# Usage: open-team.sh [aircraft] [maps] [scenarios]    (all three by default)
+# Usage: open-team.sh [--restart] [aircraft] [maps] [scenarios]    (all three by default)
 #
-# A bucket whose session is already running is skipped. Tabs need Terminal to be allowed to control
-# the computer (System Settings > Privacy & Security > Accessibility); without it, each session
-# opens in a window of its own instead.
+# A bucket whose session is running is skipped, unless --restart, which ends that session and
+# closes its tab first. Tabs need Terminal to be allowed to control the computer (System Settings >
+# Privacy & Security > Accessibility); without it, each session opens in a window of its own.
 
 set -u
 
 repo="${ACES_QUETOO:-$HOME/Coding/quetoo}"
-notes="$HOME/Coding/aces-sources/plans/agents"
+
+restart=0
+if [ "${1:-}" = "--restart" ]; then
+	restart=1
+	shift
+fi
 
 buckets=("$@")
 if [ ${#buckets[@]} -eq 0 ]; then
@@ -27,13 +35,32 @@ for bucket in "${buckets[@]}"; do
 		*) echo "Unknown bucket: $bucket (aircraft, maps or scenarios)" >&2; exit 1 ;;
 	esac
 
-	if pgrep -f "claude --agent aces-$bucket " > /dev/null; then
-		echo "$name is already running"
-		continue
+	pid=$(pgrep -f "claude --agent aces-$bucket( |$)" | head -1)
+	if [ -n "$pid" ]; then
+		if [ $restart -eq 0 ]; then
+			echo "$name is already running"
+			continue
+		fi
+
+		tty="/dev/$(ps -o tty= -p "$pid" | tr -d ' ')"
+		kill "$pid"
+		while kill -0 "$pid" 2> /dev/null; do
+			sleep 0.2
+		done
+
+		# the tab's shell remains: tell it to exit, which closes the tab
+		osascript -e "tell application \"Terminal\"
+			repeat with w in windows
+				repeat with t in tabs of w
+					if tty of t is \"$tty\" then do script \"exit\" in t
+				end repeat
+			end repeat
+		end tell" > /dev/null 2>&1
+		echo "$name stopped"
+		sleep 0.5
 	fi
 
-	prompt="Read $notes/$bucket.md, then tell Jay in a few lines where things stand and what you need from him. Wait for his go before you build anything."
-	command="cd '$repo' && claude --agent aces-$bucket -n $name \\\"$prompt\\\""
+	command="cd '$repo' && claude --agent aces-$bucket -n $name"
 
 	if osascript \
 		-e 'tell application "Terminal" to activate' \

@@ -97,12 +97,16 @@ them breaks them.
   Terminal tab, named for its bucket: **Aircraft**, **Maps** and **Scenarios**. Jay switches
   between the tabs, and the coordinating session reaches each one by name (`ListAgents`,
   `SendMessage`).
-  - Open them with `.claude/skills/aces-team/open-team.sh [aircraft] [maps] [scenarios]` (all three
-    by default). It skips a bucket whose session is already running.
-  - Each tab runs
-    `cd ~/Coding/quetoo && claude --agent aces-<bucket> -n <Name> "Read <its handoff note>…"`,
-    so the session starts as its agent type, reads its note, tells Jay where things stand, and
-    waits for his go.
+  - Open them with
+    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [maps] [scenarios]` (all three
+    by default). It skips a bucket whose session is running, unless `--restart`, which ends that
+    session and closes its tab first.
+  - Each tab runs just `cd ~/Coding/quetoo && claude --agent aces-<bucket> -n <Name>`, with no
+    prompt. Terminal labels a tab with the running command and its arguments, and a prompt there
+    would push the agent's name out of the tab.
+  - Then start each agent by name with SendMessage, for example "Start: read your handoff note,
+    tell Jay where things stand, and wait for his go". Its definition tells it to read its note
+    when it's first spoken to, so Jay can start one just as well by typing in its tab.
   - On another terminal or OS, run that command by hand in a tab of your own.
   - Use these sessions rather than in-process subagents. A subagent drops out of the agent panel
     when it finishes, and its final report never shows in its own view.
