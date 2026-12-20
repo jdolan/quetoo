@@ -420,15 +420,10 @@ void G_LoadAircraft(void) {
 }
 
 /**
- * @brief The most liveries of one aircraft that a bot chooses among, its default included.
- */
-#define G_MAX_LIVERIES 16
-
-/**
  * @brief The liveries of one aircraft: its default, and then those of its `.skin` files.
  */
 typedef struct {
-  char names[G_MAX_LIVERIES][MAX_QPATH];
+  char names[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
   int32_t count;
   const PMoveAircraft *aircraft;
 } GameLiveries;
@@ -463,7 +458,7 @@ static bool G_AircraftLivery_reserved(const PMoveAircraft *a, const char *livery
 static void G_AircraftLivery_enumerate(const char *path, void *data) {
 
   GameLiveries *liveries = data;
-  if (liveries->count == G_MAX_LIVERIES) {
+  if (liveries->count == MAX_AIRCRAFT_LIVERIES) {
     return;
   }
 

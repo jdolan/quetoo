@@ -120,7 +120,9 @@ int32_t Cg_AircraftIndex(const ClientEntity *ent);
 const CGameModelSkin *Cg_AircraftLivery(const ClientEntity *ent);
 
 /**
- * @return The entity's pilot's name, by their client info, without its color escapes.
+ * @return The entity's pilot's name, by their client info, without its color escapes. For an entity
+ * that is neither a client nor a corpse the name is shared, and the next call overwrites it: copy it
+ * to keep it.
  */
 const char *Cg_AircraftPilotName(const ClientEntity *ent);
 

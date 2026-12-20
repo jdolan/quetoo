@@ -147,11 +147,23 @@ typedef struct {
 
 /**
  * @brief The liveries loaded for this level, which are loaded as a client or the respawn menu first
- * asks for them. A livery that has no file is kept, with nothing in it, so that it is not sought
- * again each frame.
+ * asks for them. A livery that has no file takes no slot: `failedLiveries` remembers it.
  */
 static CGameLivery liveries[CG_MAX_LIVERIES];
 static int32_t numLiveries;
+
+/**
+ * @brief The liveries whose files could not be read, the newest of this many, so that a name that has
+ * no file is not sought again each frame, and yet cannot fill the table of those that are loaded: a
+ * client's info is another pilot's word.
+ */
+#define CG_MAX_FAILED_LIVERIES 16
+
+static struct {
+  int32_t aircraft;
+  char name[CG_MAX_LIVERY_NAME];
+} failedLiveries[CG_MAX_FAILED_LIVERIES];
+static int32_t numFailedLiveries;
 
 /**
  * @return True if the name may be a livery's: a short word of letters, digits, hyphens and
@@ -177,7 +189,7 @@ static bool Cg_IsLiveryName(const char *name) {
  * @brief Loads the aircraft's livery, unless it is loaded.
  * @return The livery's materials, or `NULL` for the default, which is the aircraft as modelled, as it
  * is for a name that is no livery's, or one that cannot be kept. A livery whose file cannot be
- * read is the default, with a warning.
+ * read is the default, with a warning, once.
  */
 static const CGameModelSkin *Cg_LoadLivery(int32_t index, const char *name) {
 
@@ -191,11 +203,17 @@ static const CGameModelSkin *Cg_LoadLivery(int32_t index, const char *name) {
     }
   }
 
+  for (int32_t i = 0; i < Mini(numFailedLiveries, CG_MAX_FAILED_LIVERIES); i++) {
+    if (failedLiveries[i].aircraft == index && !Str_CaseCompare(failedLiveries[i].name, name)) {
+      return NULL;
+    }
+  }
+
   if (numLiveries == CG_MAX_LIVERIES) {
     return NULL;
   }
 
-  CGameLivery *livery = &liveries[numLiveries++];
+  CGameLivery *livery = &liveries[numLiveries];
 
   livery->aircraft = index;
   Str_Copy(livery->name, name, sizeof(livery->name));
@@ -203,8 +221,15 @@ static const CGameModelSkin *Cg_LoadLivery(int32_t index, const char *name) {
   const char *path = va("models/aircraft/%s/%s.skin", Pm_AircraftModel(Pm_Aircraft(index)), name);
   if (!Cg_LoadModelSkin(path, &livery->skin)) {
     Cg_Warn("Failed to load livery %s\n", path);
+
+    const int32_t slot = numFailedLiveries++ % CG_MAX_FAILED_LIVERIES;
+    failedLiveries[slot].aircraft = index;
+    Str_Copy(failedLiveries[slot].name, name, sizeof(failedLiveries[slot].name));
+
+    return NULL;
   }
 
+  numLiveries++;
   return &livery->skin;
 }
 
@@ -584,11 +609,6 @@ static void Cg_StepAircraft(int32_t step) {
 }
 
 /**
- * @brief The most liveries of one aircraft that the pilot steps through, its default among them.
- */
-#define CG_MAX_STEP_LIVERIES 32
-
-/**
  * @brief Steps the `aircraft` setting through the liveries of the aircraft it names, its default first
  * and then the rest by name, and around: or, naming none, of the aircraft flown.
  */
@@ -605,8 +625,8 @@ static void Cg_StepLivery(int32_t step) {
     index = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
   }
 
-  char names[CG_MAX_STEP_LIVERIES][MAX_QPATH];
-  const int32_t count = Cg_EnumerateLiveries(index, names, CG_MAX_STEP_LIVERIES);
+  char names[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
+  const int32_t count = Cg_EnumerateLiveries(index, names, MAX_AIRCRAFT_LIVERIES);
 
   if (!count) {
     return;
@@ -981,7 +1001,15 @@ void Cg_LoadRoster(void) {
     }
   }
 
-  Pm_LoadAircraft(names, count, &files, NULL);
+  bool loaded[MAX_AIRCRAFT] = { false };
+  Pm_LoadAircraft(names, count, &files, loaded);
+
+  // the roster keeps the server's indices by standing the first aircraft in for one that did not load
+  for (int32_t i = 0; i < count; i++) {
+    if (!loaded[i]) {
+      Cg_Warn("Aircraft %s did not load, and is flown as another\n", names[i]);
+    }
+  }
 }
 
 /**
@@ -992,6 +1020,8 @@ void Cg_ClearAircraft(void) {
   memset(aircraftMedia, 0, sizeof(aircraftMedia));
   memset(liveries, 0, sizeof(liveries));
   numLiveries = 0;
+  memset(failedLiveries, 0, sizeof(failedLiveries));
+  numFailedLiveries = 0;
 
   // what the clients' info named is resolved anew, against the new roster and liveries
   Cg_UnresolveClientAircraft();

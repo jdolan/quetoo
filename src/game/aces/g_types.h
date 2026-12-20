@@ -191,6 +191,12 @@ typedef enum {
 #define MAX_AIRCRAFT 32
 
 /**
+ * @brief The liveries of one aircraft that a pilot or a bot chooses among, its default included: the
+ * respawn menu offers this many, as the swap commands step through, and the bots choose among.
+ */
+#define MAX_AIRCRAFT_LIVERIES 32
+
+/**
  * @brief The roster, MAX_AIRCRAFT wide: each aircraft's name, in order, as the server read them
  * from its files. `STAT_AIRCRAFT` and every other aircraft index count in this order, and the client
  * orders its own roster to match.
