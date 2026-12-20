@@ -168,11 +168,22 @@ void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
   GameEntity *ent = b->ent;
   const GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
 
-  const int32_t damage = dmg->damage;
+  int32_t damage = dmg->damage;
   dmg->damage = 0;
 
   if (!G_Balloon_IsFlying(b)) {
     return;
+  }
+
+  // its own team's harm it as `g_friendlyFire` allows, as they do a gun or an aircraft of it
+  const GameGroundGun *gun = dmg->attacker ? G_GroundGun(dmg->attacker) : NULL;
+  const GameTeam *team = attacker ? attacker->persistent.team : gun ? gun->team : NULL;
+
+  if (gameLevel.teams && b->team && team == b->team) {
+    damage = (int32_t) ceilf(damage * Clampf(g_friendlyFire->value, 0.f, 1.f));
+    if (damage <= 0) {
+      return;
+    }
   }
 
   if (attacker && damage > 0) {
@@ -343,7 +354,7 @@ void G_Balloon_Think(GameEntity *ent) {
 }
 
 /*QUAKED misc_balloon (0 .5 .5) (-12 -12 -6) (12 12 5)
- Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. This one belongs to no team, wears no mark, and scores for any pilot who brings it down; misc_balloon_team1 is the Entente's, with the British roundel, and misc_balloon_team2 the Central Powers', with the Iron Cross. A bullet that strikes it damages it, and about twenty-five of them burn it, as a bomb does at once; it burns from the top, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it, and costs a pilot who burns their own team's what a team kill does. Two minutes after it crashes, its winch hauls up another, which takes about three and a half minutes to reach its height, and may be shot while it rises.
+ Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. This one belongs to no team, wears no mark, and scores for any pilot who brings it down; misc_balloon_team1 is the Entente's, with the British roundel, and misc_balloon_team2 the Central Powers', with the Iron Cross. A bullet that strikes it damages it, and about twenty-five of them burn it, as a bomb does at once; it burns from the top, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it, and costs a pilot who burns their own team's what a team kill does, so far as g_friendlyFire lets their fire harm it. Two minutes after it crashes, its winch hauls up another, which takes about three and a half minutes to reach its height, and may be shot while it rises.
 
  -------- Keys --------
  height : How high, in metres, it hangs above the ground beneath its origin (default 1000).
