@@ -639,6 +639,25 @@ sceneryfu --include entities.map --aerodrome-windsocks -o cappy.map
   for that or for no ground or ground steeper than `--max-slope`, it moves on down the field, and then tries the
   field's right.
 
+### River sounds
+
+`--river-sound` stands a `misc_sound` along the terrain map's rivers (`--terrain`, its B channel), one in each
+square of `--river-spacing` units that holds river, at the river pixel nearest the middle of the river's pixels in
+it, over the ground there, which is the water's surface. It runs after any buildings in the same pass, needs no
+manifest, and is repeatable:
+
+```sh
+sceneryfu --include entities.map --terrain terrain.png --river-sound "sound=ambient/water_2 radius=450" -o cappy.map
+```
+
+- The option takes the entity's keys, separated by spaces, with a comma standing for a space, as in `sun=-90,8`.
+  It must name a `sound=`.
+- Three keys are the pass's own, and are not keys of the entity: `spacing=` places this sound's emitters at another
+  spacing than `--river-spacing`; `shift=` moves its squares along by that share of one, so that two sounds along a
+  river do not stand together; and `lift=` is the units it stands over the water, as a sound in the water is
+  heard as from under it, muffled.
+- `--river-spacing` is the side of the squares, in units (default 300).
+
 ## grassfu
 
 Makes what `misc_grass` grows grass from. `pack` makes a model, a material and a texture for each of the

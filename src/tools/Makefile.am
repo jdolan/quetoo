@@ -1,5 +1,6 @@
 EXTRA_DIST = \
 	README.md \
+	check_platform_syntax.sh \
 	check_tools.sh \
 	requirements.txt \
 	__init__.py \
@@ -37,6 +38,7 @@ EXTRA_DIST = \
 	test_md32obj.py \
 	md3.py \
 	md3fu.py \
+	normalize_player_scale.py \
 	objfu.py \
 	test_objfu.py \
 	playerfu.py \
