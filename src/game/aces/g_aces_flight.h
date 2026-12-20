@@ -84,6 +84,18 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, int32
 void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls);
 
 /**
+ * @brief The speed of the wind, in metres per second, from which a bot on the ground turns into it to
+ * take off.
+ */
+#define PM_FLY_WIND_TAKEOFF 1.5f
+
+/**
+ * @brief The most, in degrees, that a bot on the ground turns from the way it was set down to take off
+ * into the wind: its field lies ahead of it, and its sheds behind.
+ */
+#define PM_FLY_WIND_TAKEOFF_TURN 45.f
+
+/**
  * @brief As `Pm_FlyToward`, in a wind: the aerodynamics, the stall margin and the g limit read the
  * airspeed, the velocity less the wind, and on the ground the nose is held into the wind, whichever way
  * the aircraft was set down, if it blows at more than a breeze. The direction is where the nose should

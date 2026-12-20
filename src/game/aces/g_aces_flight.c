@@ -74,18 +74,6 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, int32
 #define PM_FLY_ELEVATOR .5f
 
 /**
- * @brief The speed of the wind, in metres per second, from which a bot on the ground turns into it to
- * take off.
- */
-#define PM_FLY_WIND_TAKEOFF 1.5f
-
-/**
- * @brief The most, in degrees, that a bot on the ground turns from the way it was set down to take off
- * into the wind: its field lies ahead of it, and its sheds behind.
- */
-#define PM_FLY_WIND_TAKEOFF_TURN 45.f
-
-/**
  * @see g_aces_flight.h
  */
 void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls) {

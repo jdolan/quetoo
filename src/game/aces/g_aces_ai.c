@@ -111,11 +111,10 @@ typedef struct {
   int32_t climbOutMillis;
 
   /**
-   * @brief The least wind, in metres per second, from ahead or abeam, that a bot on its field turns into
-   * to take off; how far, in degrees, at the most, as its field lies ahead of it, and its sheds behind;
-   * and how far ahead, in metres, its run must be clear for it to turn so far.
+   * @brief How far ahead, in metres, a bot's run must be clear for it to turn into the wind to take off,
+   * as far as `PM_FLY_WIND_TAKEOFF_TURN` allows, from a wind of at least `PM_FLY_WIND_TAKEOFF`.
    */
-  float takeOffWind, takeOffTurn, takeOffRun;
+  float takeOffRun;
 
   /**
    * @brief How soon, in seconds, a bot on its wheels means to roll its wings level with its ailerons, at
@@ -492,8 +491,6 @@ static const GameAiDoctrine doctrine = {
   .lookAhead = 4.f,
   .climbOut = 40.f,
   .climbOutMillis = 120000,
-  .takeOffWind = 1.5f,
-  .takeOffTurn = 45.f,
   .takeOffRun = 200.f,
   .wingsLevel = .4f,
   .rotateSpeed = 1.3f,
@@ -2555,10 +2552,10 @@ static Vec3 G_Ai_Runway(const GameClient *cl, const PMoveAircraft *a) {
   const Vec3 headwind = MakeVec3(-wind.x, -wind.y, 0.f);
 
   float turn = 0.f;
-  if (Vec3_Length(headwind) >= doctrine.takeOffWind) {
+  if (Vec3_Length(headwind) >= PM_FLY_WIND_TAKEOFF) {
     const float into = Degrees(atan2f(ahead.x * headwind.y - ahead.y * headwind.x, Vec3_Dot(ahead, headwind)));
     if (fabsf(into) <= 90.f) {
-      turn = Clampf(into, -doctrine.takeOffTurn, doctrine.takeOffTurn);
+      turn = Clampf(into, -PM_FLY_WIND_TAKEOFF_TURN, PM_FLY_WIND_TAKEOFF_TURN);
     }
   }
 
