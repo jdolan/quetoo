@@ -21,6 +21,10 @@
             },
             {
               "class": "Label",
+              "identifier": "brief"
+            },
+            {
+              "class": "Label",
               "identifier": "place"
             },
             {

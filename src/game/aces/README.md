@@ -385,6 +385,8 @@ Each team's card beside the clock shows its objective points where the level pla
 the server decides; beneath it, its points and the objective limit, in a smaller font. The scoreboard shows each pilot's beside their points, and each
 team's beside its own.
 
+A level's `brief`, in its worldspawn or its scenario's, is a few lines of text that say what the level is for and how to win it: the respawn menu shows it beneath the title, so that a pilot knows the objectives. Break its lines with a newline between the quotes. The server sends it as `CS_BRIEF`.
+
 ### Objectives: `func_objective`
 
 What a level plays for is set by a `func_objective`, which names the objective with `name`, and by the members
@@ -723,21 +725,21 @@ map list, after cappy as it was built; the others are played as `map cappy <scen
 
 | Scenario | Title | Time | Weather | Wind | Rotation |
 |---|---|---|---|---|---|
-| `summer-1915` | The Somme, summer 1915 | `09:30` | Fair, a few clouds at 1,800 m | 3 m/s from the west, gusting 1 | yes |
-| `autumn-1915` | The Somme, autumn 1915 | `11:00` | Light rain, broken cloud at 1,300 m | 5 m/s from the west-southwest, gusting 2 | |
-| `winter-1916` | The Somme, winter 1916 | `10:30` | Light snow, low cloud at 1,100 m | 4 m/s from the west, gusting 2 | |
-| `spring-1916` | The Somme, spring 1916 | `08:00` | Showers, broken cloud at 1,300 m | 4 m/s from the west, gusting 2 | |
-| `summer-1916` | The Somme, summer 1916 | `07:30`, the hour the battle began on the 1st of July | Fair | 3 m/s from the west, gusting 1 | yes |
-| `autumn-1916` | The Somme, autumn 1916 | `09:30` | Rain, heavy cloud at 1,100 m | 5 m/s from the west, gusting 2.5 | |
-| `winter-1917` | The Somme, winter 1917 | `14:30`, a low sun, the clock at twice its rate | Snow under low cloud at 1,100 m, a pale haze | 4 m/s from the northeast, gusting 2 | yes |
-| `spring-1917` | The Somme, spring 1917 | `07:30` | Showers, broken cloud at 1,400 m | 5 m/s from the west, gusting 2.5 | |
-| `summer-1917` | The Somme, summer 1917 | `18:30` | Fair, a few clouds at 1,600 m | 4 m/s from the west, gusting 2 | |
-| `autumn-1917` | The Somme, autumn 1917 | `10:30` | Rain, heavy cloud at 1,200 m | 6 m/s from the west-southwest, gusting 3 | |
-| `winter-1918` | The Somme, winter 1918 | `11:00` | Light snow, cloud at 1,200 m | 4 m/s from the west, gusting 2 | |
-| `spring-1918` | The Somme, spring 1918 | `10:30`, the morning the Red Baron died | Fair, a few clouds at 1,400 m | 5 m/s from the west, gusting 2.5 | |
-| `summer-1918` | The Somme, summer 1918 | `17:30` | Fair, a few clouds at 1,700 m | 4 m/s from the west, gusting 2 | |
-| `autumn-1918` | The Somme, autumn 1918 | `16:30`, a late afternoon of the Hundred Days | Fair | 6 m/s from the west-southwest, gusting 3 | yes |
-| `night-1918` | The Somme by night, autumn 1918 | `21:00`, under a full moon, the night raids | Clear, a few clouds at 1,600 m | 3 m/s from the west, gusting 1 | yes |
+| `summer-1915` | Balloon Bust: Summer 1915 | `09:30` | Fair, a few clouds at 1,800 m | 3 m/s from the west, gusting 1 | yes |
+| `autumn-1915` | Combat Patrol: Autumn 1915 | `11:00` | Light rain, broken cloud at 1,300 m | 5 m/s from the west-southwest, gusting 2 | |
+| `winter-1916` | Aerodrome Raid: Winter 1916 | `10:30` | Light snow, low cloud at 1,100 m | 4 m/s from the west, gusting 2 | |
+| `spring-1916` | Combat Patrol: Spring 1916 | `08:00` | Showers, broken cloud at 1,300 m | 4 m/s from the west, gusting 2 | |
+| `summer-1916` | Aerodrome Raid: Summer 1916 | `07:30`, the hour the battle began on the 1st of July | Fair | 3 m/s from the west, gusting 1 | yes |
+| `autumn-1916` | Combat Patrol: Autumn 1916 | `09:30` | Rain, heavy cloud at 1,100 m | 5 m/s from the west, gusting 2.5 | |
+| `winter-1917` | War on the Western Front: Winter 1917 | `14:30`, a low sun, the clock at twice its rate | Snow under low cloud at 1,100 m, a pale haze | 4 m/s from the northeast, gusting 2 | yes |
+| `spring-1917` | Combat Patrol: Spring 1917 | `07:30` | Showers, broken cloud at 1,400 m | 5 m/s from the west, gusting 2.5 | |
+| `summer-1917` | Aerodrome Raid: Summer 1917 | `18:30` | Fair, a few clouds at 1,600 m | 4 m/s from the west, gusting 2 | |
+| `autumn-1917` | Combat Patrol: Autumn 1917 | `10:30` | Rain, heavy cloud at 1,200 m | 6 m/s from the west-southwest, gusting 3 | |
+| `winter-1918` | Aerodrome Raid: Winter 1918 | `11:00` | Light snow, cloud at 1,200 m | 4 m/s from the west, gusting 2 | |
+| `spring-1918` | Combat Patrol: Spring 1918 | `10:30`, the morning the Red Baron died | Fair, a few clouds at 1,400 m | 5 m/s from the west, gusting 2.5 | |
+| `summer-1918` | Aerodrome Raid: Summer 1918 | `17:30` | Fair, a few clouds at 1,700 m | 4 m/s from the west, gusting 2 | |
+| `autumn-1918` | Combat Patrol: Autumn 1918 | `16:30`, a late afternoon of the Hundred Days | Fair | 6 m/s from the west-southwest, gusting 3 | yes |
+| `night-1918` | Aerodrome Raid by Night: Autumn 1918 | `21:00`, under a full moon, the night raids | Clear, a few clouds at 1,600 m | 3 m/s from the west, gusting 1 | yes |
 
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
 carried the Entente's aircraft over them, and held them back on their way home. In the winter of 1917 the
@@ -750,8 +752,10 @@ their season hung them, and name the pilots of the day, in the `ai` key; `night-
 were hauled down at night, and names no pilot, as none of the roster flew by night. The other ten set the
 season, the hour, the weather and the aircraft, and leave the map's balloons as they are. Each names its
 sky's family, `overcast` where it rains or snows, and `clear` where it is fair. Each scenario file begins
-with its history, a line for each aircraft it keeps, and the mission objectives that would suit it, which
-are not yet built: see issue #1229.
+with its history, a line for each aircraft it keeps, and its mission: the objectives it plays for, which
+its title names, and the brief that the respawn menu shows the pilot. Its title leads with the mission: a
+balloon bust, a combat patrol or an aerodrome raid, and a kitchen sink, War on the Western Front, where
+they all count. Each is set by a `func_objective` (see Objectives), with `objective_limit` in its worldspawn.
 
 Every scenario stands guns, each team as many as its year had at the front, which aces-data's
 `scripts/aces/cappy_guns.py` writes at the end of it, at the map's gun sites beside its roads, where the

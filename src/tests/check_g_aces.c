@@ -3232,6 +3232,21 @@ static void Test_RunCap(GameCap *cap, uint32_t millis) {
  * @brief A func_cap is a cylinder about its origin, its radius across the ground and half its height
  * above and below; with no keys, 1 km across and 1 km tall, scoring 5 a minute.
  */
+START_TEST(brief_keeps_its_new_lines)
+  {
+    // a scenario's brief runs over several lines, which its \n escapes make; the respawn menu shows them
+    List *defs = Entity_LoadAll("{\n\"classname\" \"worldspawn\"\n\"brief\" \"Hold the air.\nTen minutes wins.\"\n}\n");
+    const Entity *def = defs->head->element;
+
+    ck_assert_str_eq(Entity_Value(def, "brief")->nullableString, "Hold the air.\nTen minutes wins.");
+
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(defs);
+  }
+END_TEST
+
 START_TEST(cap_spawns_as_a_cylinder)
   {
     gi.EntityValue = Entity_Value;
@@ -3758,6 +3773,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, objective_completed_by_a_team);
   tcase_add_test(tcase, team_card_shows_points_without_objectives);
   tcase_add_test(tcase, cap_scores_points_without_an_objective);
+  tcase_add_test(tcase, brief_keeps_its_new_lines);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

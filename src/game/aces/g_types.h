@@ -259,7 +259,13 @@ typedef enum {
  */
 #define CS_CAPS (CS_ARTILLERY + MAX_ARTILLERY)
 
-static_assert(CS_CAPS + MAX_CAPS <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The scenario's brief: the worldspawn's `brief`, a few lines of text that tell the pilot what the
+ * level is for and how to win it, as the respawn menu shows them. Empty where the level has none.
+ */
+#define CS_BRIEF (CS_CAPS + MAX_CAPS)
+
+static_assert(CS_BRIEF + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own

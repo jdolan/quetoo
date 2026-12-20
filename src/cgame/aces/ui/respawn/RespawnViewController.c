@@ -555,6 +555,7 @@ static void loadView(ViewController *self) {
   Outlet outlets[] = MakeOutlets(
     MakeOutlet("chart", &this->chart),
     MakeOutlet("level", &this->level),
+    MakeOutlet("brief", &this->brief),
     MakeOutlet("place", &this->place),
     MakeOutlet("status", &this->status),
     MakeOutlet("aircraft", &this->aircraft),
@@ -654,6 +655,12 @@ static void update(RespawnViewController *self) {
       $(view, removeClassName, "picked");
     }
     $(view, invalidateStyle);
+  }
+
+  // the brief, which the server sends with the level, and says how to win it
+  const char *brief = cgi.ConfigString(CS_BRIEF);
+  if (Str_Compare(self->brief->text->text ?: "", brief)) {
+    $(self->brief->text, setText, brief);
   }
 
   // the level's title, its scenario's, or else its map's

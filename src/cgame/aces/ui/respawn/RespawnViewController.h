@@ -66,6 +66,11 @@ struct RespawnViewController {
   Label *level;
 
   /**
+   * @brief The scenario's brief: what the level is for, and how to win it. Empty where it has none.
+   */
+  Label *brief;
+
+  /**
    * @brief The title of the place the pilot has chosen to spawn at.
    */
   Label *place;

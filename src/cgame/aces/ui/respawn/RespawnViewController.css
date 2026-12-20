@@ -34,6 +34,13 @@
   color: #8fc7dc;
 }
 
+/* The brief, beneath the title, says what the level is for and how to win it: a few lines, quieter than either */
+
+#brief > Text {
+  font-size: 16;
+  color: #d8d8d8;
+}
+
 #place > Text {
   font-style: bold;
   font-size: 24;
