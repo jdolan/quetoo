@@ -67,6 +67,66 @@ START_TEST(check_Aces_Landing) {
 } END_TEST
 
 /**
+ * @brief A crashing landing is struck once, at the step that crashes it, at the velocity it had as that
+ * step began, which the crash takes from it: the server's crash and the client's prediction both read it
+ * so. The steps before report none, and the steps after, with the crash already set, report none.
+ */
+START_TEST(check_Aces_Struck) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Launch(&t, i, 0.f, 0.f, 0.f);
+
+    const PMoveAircraft *a = t.aircraft;
+
+    t.pm.Trace = Test_TraceFloor;
+    t.pm.bounds = a->bounds;
+    t.pm.s.params.bounds = a->bounds;
+    t.pm.s.origin.z = -a->bounds.mins.z + .5f;
+    t.pm.s.viewAngles = MakeVec3(-5.f, 0.f, 0.f);
+    t.pm.s.velocity = MakeVec3(1.2f * a->stallSpeed, 0.f, -2.f * a->crashSpeed);
+    t.controls.throttle = 0.f;
+
+    int32_t strikes = 0;
+    for (int32_t j = 0; j < 1000 / TEST_MSEC; j++) {
+      const Vec3 before = t.pm.s.velocity;
+      const bool crashed = t.pm.s.flags & PMF_CRASHED;
+
+      Test_Step(&t);
+
+      Vec3 velocity = Vec3_Zero();
+      if (Pm_Struck(&velocity)) {
+        strikes++;
+        ck_assert(!crashed);
+        ck_assert(t.pm.s.flags & PMF_CRASHED);
+        ck_assert(Vec3_Equal(velocity, before));
+      } else {
+        ck_assert(Vec3_Equal(velocity, Vec3_Zero()));
+      }
+    }
+
+    ck_assert_int_eq(strikes, 1);
+    ck_assert(t.pm.s.flags & PMF_CRASHED);
+
+    // a landing that does not crash strikes nothing
+    Test_Launch(&t, i, 0.f, 0.f, 0.f);
+    t.pm.Trace = Test_TraceFloor;
+    t.pm.bounds = a->bounds;
+    t.pm.s.params.bounds = a->bounds;
+    t.pm.s.origin.z = -a->bounds.mins.z + .5f;
+    t.pm.s.viewAngles = MakeVec3(-5.f, 0.f, 0.f);
+    t.pm.s.velocity = MakeVec3(1.2f * a->stallSpeed, 0.f, -.5f * a->crashSpeed);
+    t.controls.throttle = 0.f;
+
+    for (int32_t j = 0; j < 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+      ck_assert(!Pm_Struck(NULL));
+    }
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+  }
+} END_TEST
+
+/**
  * @brief Each aircraft arriving at a spawn point on the field, lifted by the step height as every
  * spawn is, starts at rest on its wheels and its tail skid, at its three-point attitude, and stays
  * there; arriving at a spawn point high above it, it starts in flight, at 85% of its top speed.
@@ -1485,6 +1545,7 @@ START_TEST(check_Aces_WingtipStrike) {
 void Test_AddGroundTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_Landing);
+  tcase_add_test(tcase, check_Aces_Struck);
   tcase_add_test(tcase, check_Aces_GroundStart);
   tcase_add_test(tcase, check_Aces_StandsSteady);
   tcase_add_test(tcase, check_Aces_StandsStill);

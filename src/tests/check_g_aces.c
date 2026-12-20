@@ -65,8 +65,6 @@ void G_UseWeapon(GameClient *cl, const GameItem *item) {
  * @brief The rest of the module's files and the common game's, which the files under test call and
  * these tests do not reach: spawning, damage, the balloons, the engine and fire.
  */
-GameBalloon gameBalloons[G_MAX_BALLOONS];
-
 bool G_AddClientToTeam(GameClient *cl, const char *teamName) {
   return false;
 }
@@ -114,17 +112,6 @@ GameEntity *G_AllocEntity(const char *classname) {
   return ent;
 }
 
-GameBalloon *G_Balloon(const GameEntity *ent) {
-  return NULL;
-}
-
-bool G_Balloon_IsFlying(const GameBalloon *b) {
-  return false;
-}
-
-void G_Balloon_Think(GameEntity *ent) {
-}
-
 void G_ClientRespawn(GameClient *cl, bool voluntary) {
 }
 
@@ -135,6 +122,15 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
 }
 
 void G_CollideAircraft(GameClient *cl) {
+}
+
+void G_ForgetTouches(const GameClient *cl) {
+}
+
+static int32_t aircraftHits;
+
+void G_AircraftHit(const GameEntity *inflictor, const Vec3 point, const Vec3 normal) {
+  aircraftHits++;
 }
 
 /**
@@ -286,6 +282,7 @@ static void setup(void) {
   memset(gameAircraft, 0, sizeof(gameAircraft));
   memset(gamePilots, 0, sizeof(gamePilots));
   memset(gameAerodromes, 0, sizeof(gameAerodromes));
+  memset(gameBalloons, 0, sizeof(gameBalloons));
   memset(gameTeamList, 0, sizeof(gameTeamList));
 
   light = 1.f;
@@ -2941,6 +2938,158 @@ START_TEST(crash_wreck_settles)
 END_TEST
 
 /**
+ * @brief The entity of the level's only balloon.
+ */
+static GameEntity balloonEntity;
+
+/**
+ * @return The level's only balloon, which `G_misc_balloon` stands as the entity string describes it, of the
+ * team, in the open air.
+ */
+static GameBalloon *Test_SpawnBalloon(const char *string, const GameTeam *team) {
+
+  gi.EntityValue = Entity_Value;
+  gi.Trace = Test_OpenTrace;
+  gi.ModelIndex = Test_ModelIndex;
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WritePosition = Test_WritePosition;
+  gi.Multicast = Test_Multicast;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+  gi.Warn = Test_Warn;
+
+  memset(gameBalloons, 0, sizeof(gameBalloons));
+
+  memset(&balloonEntity, 0, sizeof(balloonEntity));
+  balloonEntity.inUse = true;
+
+  List *defs = Entity_LoadAll(string);
+  balloonEntity.def = defs->head->element;
+  balloonEntity.classname = Entity_Value(balloonEntity.def, "classname")->string;
+
+  G_misc_balloon(&balloonEntity, team);
+
+  balloonEntity.def = NULL;
+  balloonEntity.classname = NULL;
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+
+  GameBalloon *b = G_Balloon(&balloonEntity);
+  ck_assert_ptr_nonnull(b);
+  return b;
+}
+
+/**
+ * @brief A balloon's box, which bullets meet it by, is its envelope and basket turned as it hangs, and
+ * kept to the world's axes: long along x when it points along x, and along y when it points along y.
+ */
+START_TEST(balloon_bounds_turn_with_its_heading) {
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"angle\" \"0\" }", NULL);
+  ck_assert_float_eq(b->heading, 0.f);
+
+  Vec3 size = Box3_Size(balloonEntity.bounds);
+  ck_assert_float_gt(size.x, 1.5f * size.y);
+
+  b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"angle\" \"90\" }", NULL);
+  ck_assert_float_eq(b->heading, 90.f);
+
+  size = Box3_Size(balloonEntity.bounds);
+  ck_assert_float_gt(size.y, 1.5f * size.x);
+
+  // it hangs, and bounds, about its origin as it sways
+  gameLevel.time = 5000;
+  G_Balloon_Think(&balloonEntity);
+  size = Box3_Size(balloonEntity.bounds);
+  ck_assert_float_gt(size.y, 1.5f * size.x);
+  ck_assert_int_eq(b->state, G_BALLOON_HANGING);
+} END_TEST
+
+/**
+ * @brief A balloon burns when its health is gone, and scores for the enemy pilot who did it the most harm,
+ * once: its tether burns through, it is no more to be shot, and it falls, burning, after its burn.
+ */
+START_TEST(balloon_burns_and_scores_once) {
+
+  GameClient *red = Test_Client(0, NULL, NULL), *blue = Test_Client(1, NULL, NULL);
+  red->persistent.team = &gameTeamList[TEAM_RED];
+  blue->persistent.team = &gameTeamList[TEAM_BLUE];
+  gameLevel.teams = true;
+  friendlyFire.value = 0.f;
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" \"points\" \"7\" }",
+                                     &gameTeamList[TEAM_BLUE]);
+  ck_assert_int_eq(b->points, 7);
+  ck_assert_int_eq(balloonEntity.health, 100);
+
+  // a bullet harms it and does not burn it, and is remembered
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 40, .flags = DMG_BULLET });
+  ck_assert_int_eq(balloonEntity.health, 60);
+  ck_assert_int_eq(b->state, G_BALLOON_HANGING);
+  ck_assert_float_eq(b->harm[0], 40.f);
+  ck_assert_int_eq(red->persistent.score, 0);
+
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 60, .flags = DMG_BULLET });
+  ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+  ck_assert_int_eq(balloonEntity.solid, SOLID_NOT);
+  ck_assert(!balloonEntity.takeDamage);
+  ck_assert_int_eq(red->persistent.score, 7);
+
+  // a burning balloon is not scored again
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert_int_eq(red->persistent.score, 7);
+
+  // and falls, still burning, once it has burned
+  gameLevel.time = 4000;
+  b->time = 0;
+  G_Balloon_Think(&balloonEntity);
+  ck_assert_int_eq(b->state, G_BALLOON_FALLING);
+} END_TEST
+
+/**
+ * @brief A balloon takes its own team's fire as `g_friendlyFire` allows, as a gun and an aircraft do: none
+ * at 0, which costs the pilot nothing, and a share at one half; and at 1, the whole of it, which burns it,
+ * at a team kill's cost.
+ */
+START_TEST(balloon_friendly_fire) {
+
+  GameClient *blue = Test_Client(1, NULL, NULL);
+  blue->persistent.team = &gameTeamList[TEAM_BLUE];
+  gameLevel.teams = true;
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" }", &gameTeamList[TEAM_BLUE]);
+
+  friendlyFire.value = 0.f;
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert_int_eq(balloonEntity.health, 100);
+  ck_assert_int_eq(b->state, G_BALLOON_HANGING);
+  ck_assert_float_eq(b->harm[1], 0.f);
+  ck_assert_int_eq(blue->persistent.score, 0);
+
+  friendlyFire.value = .5f;
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[1], .damage = 40, .flags = DMG_BULLET });
+  ck_assert_int_eq(balloonEntity.health, 80);
+  ck_assert_int_eq(b->state, G_BALLOON_HANGING);
+
+  friendlyFire.value = 1.f;
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+  ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
+
+  // the enemy's fire is not shielded by it
+  GameClient *red = Test_Client(0, NULL, NULL);
+  red->persistent.team = &gameTeamList[TEAM_RED];
+
+  friendlyFire.value = 0.f;
+  b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" }", &gameTeamList[TEAM_BLUE]);
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -2992,6 +3141,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, artillery_cover);
   tcase_add_test(tcase, bomb_salvo);
+  tcase_add_test(tcase, balloon_bounds_turn_with_its_heading);
+  tcase_add_test(tcase, balloon_burns_and_scores_once);
+  tcase_add_test(tcase, balloon_friendly_fire);
   tcase_add_test(tcase, destruction_scores_by_harm);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);

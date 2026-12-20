@@ -206,6 +206,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/g_aces_aircraft.c \
 	$(top_srcdir)/src/game/aces/g_aces_antiaircraft.c \
 	$(top_srcdir)/src/game/aces/g_aces_artillery.c \
+	$(top_srcdir)/src/game/aces/g_aces_balloon.c \
 	$(top_srcdir)/src/game/aces/g_aces_client.c \
 	$(top_srcdir)/src/game/aces/g_aces_engine.c \
 	$(top_srcdir)/src/game/aces/g_aces_flight.c \
