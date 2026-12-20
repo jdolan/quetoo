@@ -80,7 +80,7 @@ void G_ScoreTeamObjective(const GameTeam *team, int32_t points) {
  */
 static bool G_PlaysObjectives(void) {
 
-  if (gameLevel.objectiveLimit || gameNumCaps) {
+  if (gameLevel.objectiveLimit || gameNumCaps || gameNumObjectives) {
     return true;
   }
 
@@ -171,7 +171,18 @@ void G_AnnounceTimeLimit(void) {
  * @see g_aces.h
  */
 void G_FormatTeamState_Aces(const GameTeam *team, char *state, size_t size) {
-  snprintf(state, size, "%d:%d/%d", team->frags, team->objectives, gameLevel.objectiveLimit);
+
+  // the server decides what the team's card shows: its objectives where the level plays for them, else its
+  // points; the client shows the number before the colon, and the text after it, if any, beneath
+  if (G_PlaysObjectives()) {
+    if (gameLevel.objectiveLimit) {
+      snprintf(state, size, "%d:Objectives, of %d", team->objectives, gameLevel.objectiveLimit);
+    } else {
+      snprintf(state, size, "%d:Objectives", team->objectives);
+    }
+  } else {
+    snprintf(state, size, "%d:", team->frags);
+  }
 }
 
 /**

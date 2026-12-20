@@ -64,8 +64,8 @@ static View *init(View *self) {
 
 /**
  * @see View::updateBindings(View *, ident)
- * @details The team's state is `<points>:<objectives>/<limit>`: the objectives show where the level
- * has an objective limit, or the team has scored any.
+ * @details The team's state is `<number>:<text>`, as the server writes it: the text beneath the number shows
+ * where the server gave one.
  */
 static void updateBindings(View *self, ident data) {
 
@@ -73,20 +73,12 @@ static void updateBindings(View *self, ident data) {
 
   AcesTeamScoreView *this = (AcesTeamScoreView *) self;
 
-  int32_t objectives = 0, limit = 0;
-
+  // the server writes the text beneath the number, if any, and the client shows it
   const char *colon = strchr(this->teamScoreView.state, ':');
-  if (this->teamScoreView.plays && colon) {
-    sscanf(colon + 1, "%d/%d", &objectives, &limit);
-  }
+  const bool shown = this->teamScoreView.plays && colon && colon[1];
 
-  const bool shown = this->teamScoreView.plays && (limit > 0 || objectives > 0);
   if (shown) {
-    if (limit > 0) {
-      $(this->objectives, setText, va("Obj %d / %d", objectives, limit));
-    } else {
-      $(this->objectives, setText, va("Obj %d", objectives));
-    }
+    $(this->objectives, setText, colon + 1);
   }
 
   const ViewVisibility visibility = shown ? ViewVisibilityVisible : ViewVisibilityHidden;

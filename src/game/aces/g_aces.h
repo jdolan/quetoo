@@ -1177,8 +1177,9 @@ bool G_CheckWinner_Aces(void);
 void G_AnnounceTimeLimit(void);
 
 /**
- * @brief A team's entry in `CS_TEAM_STATE`: its points, and after a ':' its objective points and the
- * objective limit, as `<points>:<objectives>/<limit>`.
+ * @brief A team's entry in `CS_TEAM_STATE`, as the server writes it: the number its card shows, before a ':', and
+ * the text beneath it after, if any: its objectives where the level plays for them, else its points.
+ * The server decides what the card shows; the client displays it.
  */
 void G_FormatTeamState_Aces(const GameTeam *team, char *state, size_t size);
 

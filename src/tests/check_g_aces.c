@@ -3137,7 +3137,7 @@ START_TEST(objective_score_and_limit)
     char state[64];
     gameTeamList[TEAM_RED].frags = 34;
     G_FormatTeamState_Aces(&gameTeamList[TEAM_RED], state, sizeof(state));
-    ck_assert_str_eq(state, "34:8/10");
+    ck_assert_str_eq(state, "8:Objectives, of 10");
 
     G_ScoreObjective(pilot, 2);
     ck_assert(G_CheckWinner_Aces());
@@ -3627,6 +3627,31 @@ START_TEST(objective_completed_by_a_team)
 END_TEST
 
 /**
+ * @brief Where the level plays for no objectives, a team's card shows its points, and no text beneath.
+ */
+START_TEST(team_card_shows_points_without_objectives)
+  {
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+    gameLevel.objectiveLimit = 0;
+    gameNumCaps = 0;
+    gameNumObjectives = 0;
+
+    gameTeamList[TEAM_RED].frags = 34;
+    gameTeamList[TEAM_RED].objectives = 0;
+    gameTeamList[TEAM_BLUE].objectives = 0;
+
+    G_ForEachClient(cl, {
+      cl->persistent.objectives = 0;
+    });
+
+    char state[64];
+    G_FormatTeamState_Aces(&gameTeamList[TEAM_RED], state, sizeof(state));
+    ck_assert_str_eq(state, "34:");
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -3700,6 +3725,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aerodrome_bombed_closes_and_reopens);
   tcase_add_test(tcase, objective_spawns_and_counts_its_members);
   tcase_add_test(tcase, objective_completed_by_a_team);
+  tcase_add_test(tcase, team_card_shows_points_without_objectives);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

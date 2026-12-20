@@ -381,8 +381,8 @@ scenario, or `g_objectiveLimit` on the server; without one, objectives still sco
 the time limit, the team ahead on objectives wins, where the level plays for them, with the points to break
 a tie, or else the team ahead on points: "The Entente win on objectives, 15 to 10".
 
-Each team's card beside the clock shows its objective points beneath its points, and the limit, where the
-level has one or a team has scored any; the scoreboard shows each pilot's beside their points, and each
+Each team's card beside the clock shows its objective points where the level plays for objectives, else its points, as
+the server decides; beneath it, its objectives and the limit. The scoreboard shows each pilot's beside their points, and each
 team's beside its own.
 
 ### Objectives: `func_objective`
