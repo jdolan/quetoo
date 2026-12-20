@@ -29,21 +29,11 @@
 #define _Class _RespawnViewController
 
 /**
- * @brief The most aircraft the menu offers.
- */
-#define MAX_RESPAWN_AIRCRAFT 32
-
-/**
- * @brief The most liveries the menu offers one aircraft, its default among them.
- */
-#define MAX_RESPAWN_LIVERIES 16
-
-/**
  * @brief The liveries of the aircraft offered, by name, and the `aircraft` settings that they set, as
  * `<aircraft>/<livery>`, which the Options hold by reference.
  */
-static char liveries[MAX_RESPAWN_LIVERIES][MAX_QPATH];
-static char settings[MAX_RESPAWN_LIVERIES][MAX_QPATH];
+static char liveries[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
+static char settings[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
 
 /**
  * @brief The most bombs the menu offers, which the Options of the bombs hold by their value.
@@ -67,7 +57,7 @@ static char chosenSettings[MAX_TEAMS + 1][MAX_QPATH];
  * @brief The livery the pilot last chose of each aircraft, by its index, or empty for none, which the
  * menu offers again as they choose that aircraft again.
  */
-static char chosenLiveries[MAX_RESPAWN_AIRCRAFT][MAX_QPATH];
+static char chosenLiveries[MAX_AIRCRAFT][MAX_QPATH];
 
 /**
  * @return The team the `team` setting names, as the server finds it, by its name, which outside team
@@ -188,6 +178,13 @@ const CGameSpawnPlace *Cg_SpawnPlaces(int32_t *count) {
 
   if (!spawnPlacesRead) {
     spawnPlacesRead = readSpawnPlaces();
+
+    // the baselines are known by the level's first frame: an entity that is not by then is the mapper's
+    // mistake, and is not sought again until the aerodromes change
+    if (!spawnPlacesRead && cgi.client->frame.valid) {
+      Cg_Warn("An aerodrome's entity is not an inline model of %s\n", level);
+      spawnPlacesRead = true;
+    }
   }
 
   *count = numSpawnPlaces;
@@ -262,12 +259,12 @@ static void reloadAircraft(RespawnViewController *self, int32_t team, bool chose
     return;
   }
 
-  if (Pm_NumAircraft() > MAX_RESPAWN_AIRCRAFT) {
-    Cg_Warn("%d aircraft, but the respawn menu offers %d\n", Pm_NumAircraft(), MAX_RESPAWN_AIRCRAFT);
+  if (Pm_NumAircraft() > MAX_AIRCRAFT) {
+    Cg_Warn("%d aircraft, but the respawn menu offers %d\n", Pm_NumAircraft(), MAX_AIRCRAFT);
   }
 
-  int32_t offered[MAX_RESPAWN_AIRCRAFT], count = 0;
-  for (int32_t i = 0; i < Mini(Pm_NumAircraft(), MAX_RESPAWN_AIRCRAFT); i++) {
+  int32_t offered[MAX_AIRCRAFT], count = 0;
+  for (int32_t i = 0; i < Mini(Pm_NumAircraft(), MAX_AIRCRAFT); i++) {
     if (Pm_AircraftAllowed(i, team) && Pm_AircraftKept(place ? place->aircraft : NULL, i)) {
       offered[count++] = i;
     }
@@ -377,7 +374,10 @@ static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_
   }
 
   const char *name = Pm_Aircraft(aircraft)->name;
-  const int32_t count = Cg_EnumerateLiveries(aircraft, liveries, MAX_RESPAWN_LIVERIES);
+  const int32_t count = Cg_EnumerateLiveries(aircraft, liveries, MAX_AIRCRAFT_LIVERIES);
+  if (count == MAX_AIRCRAFT_LIVERIES) {
+    Cg_Warn("%s has %d liveries or more, but the menu offers %d\n", name, count, MAX_AIRCRAFT_LIVERIES);
+  }
 
   for (int32_t i = 0; i < count; i++) {
     Str_Format(settings[i], sizeof(settings[i]), "%s/%s", name, liveries[i]);
