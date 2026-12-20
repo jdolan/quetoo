@@ -36,6 +36,8 @@ static void dealloc(Object *self) {
 
   free(this->bind);
 
+  release(this->keys);
+
   super(Object, self, dealloc);
 }
 
@@ -67,34 +69,112 @@ static View *init(View *self) {
 /**
  * @see View::updateBindings(View *, ident)
  */
+/**
+ * @brief The keycap names of a gamepad's buttons and triggers, by SDL's names for them.
+ */
+static const struct {
+  const char *name;
+  const char *keycap;
+} padKeycaps[] = {
+  { "a", "Pad A" },
+  { "b", "Pad B" },
+  { "x", "Pad X" },
+  { "y", "Pad Y" },
+  { "back", "Pad Back" },
+  { "guide", "Pad Guide" },
+  { "start", "Pad Start" },
+  { "leftstick", "Pad LS" },
+  { "rightstick", "Pad RS" },
+  { "leftshoulder", "Pad LB" },
+  { "rightshoulder", "Pad RB" },
+  { "lefttrigger", "Pad LT" },
+  { "righttrigger", "Pad RT" },
+  { "dpup", "D-pad Up" },
+  { "dpdown", "D-pad Down" },
+  { "dpleft", "D-pad Left" },
+  { "dpright", "D-pad Right" },
+};
+
+/**
+ * @brief Writes the name a keycap shows for the key or chord. It is the key's own name, shortened
+ * where a joystick's or a gamepad's would crowd the field: `Joy 1 Button 3` reads `Joy 1 · 3`, and
+ * `Pad righttrigger` reads `Pad RT`.
+ */
+static void keycapName(SDL_Scancode chord, char *out, size_t size) {
+
+  char name[MAX_STRING_CHARS];
+  Str_Copy(name, cgi.KeyName(KEY_CHORD_KEY(chord)), sizeof(name));
+
+  // the modifiers, such as `ctrl+`, are what the chord's name has before the key's
+  const char *chordName = cgi.KeyName(chord);
+  const size_t prefix = Str_Length(chordName) - Str_Length(name);
+
+  Str_Copy(out, chordName, min(prefix + 1, size));
+
+  char keycap[MAX_STRING_CHARS];
+  Str_Copy(keycap, name, sizeof(keycap));
+
+  int32_t joystick, button;
+  char hat[16];
+  if (sscanf(name, "Joy %d Button %d", &joystick, &button) == 2) {
+    Str_Format(keycap, sizeof(keycap), "Joy %d \xc2\xb7 %d", joystick, button);
+  } else if (sscanf(name, "Joy %d Hat %15s", &joystick, hat) == 2) {
+    Str_Format(keycap, sizeof(keycap), "Joy %d \xc2\xb7 Hat %s", joystick, hat);
+  } else if (!strncmp(name, "Pad ", 4)) {
+    for (size_t i = 0; i < lengthof(padKeycaps); i++) {
+      if (!Str_Compare(name + 4, padKeycaps[i].name)) {
+        Str_Copy(keycap, padKeycaps[i].keycap, sizeof(keycap));
+        break;
+      }
+    }
+  }
+
+  Str_Append(out, keycap, size);
+}
+
+/**
+ * @brief Adds a Label of the given class, with the given text, to the keycaps.
+ */
+static void addKeycap(BindTextView *self, const char *className, const char *text) {
+
+  Label *label = $(alloc(Label), initWithText, text, NULL);
+  assert(label);
+
+  $((View *) label, addClassName, className);
+  $((View *) self->keys, addSubview, (View *) label);
+
+  release(label);
+}
+
 static void updateBindings(View *self, ident data) {
 
   super(View, self, updateBindings, data);
 
   BindTextView *this = (BindTextView *) self;
-  if (this->bind) {
 
-    Array *keys = $$(Array, array);
+  $((View *) this->keys, removeAllSubviews);
+
+  if (this->bind && *this->bind) {
+
     SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
     while (true) {
-      key = cgi.KeyForBind(key, ((BindTextView *) this)->bind);
+      key = cgi.KeyForBind(key, this->bind);
       if (key == SDL_SCANCODE_UNKNOWN) {
         break;
       }
 
-      $(keys, addObject, str(cgi.KeyName(key)));
+      char name[MAX_STRING_CHARS];
+      keycapName(key, name, sizeof(name));
+
+      addKeycap(this, "keycap", name);
     }
 
-    String *keyNames = $((Array *) keys, componentsJoinedByCharacters, ", ");
-
-    $((TextView *) self, setDefaultText, keyNames->chars);
-
-    release(keyNames);
-    release(keys);
-
-  } else {
-    $((TextView *) self, setDefaultText, NULL);
+    if (this->keys->view.subviews->count == 0) {
+      addKeycap(this, "unbound", "Unbound");
+    }
   }
+
+  $(self, setNeedsLayout);
 }
 
 #pragma mark - Control
@@ -212,6 +292,12 @@ static BindTextView *initWithBind(BindTextView *self, const char *bind) {
 
     self->bind = Str_Duplicate(bind ?: "");
     assert(self->bind);
+
+    self->keys = $(alloc(StackView), initWithFrame, NULL);
+    assert(self->keys);
+
+    $((View *) self->keys, addClassName, "keys");
+    $((View *) self, addSubview, (View *) self->keys);
   }
 
   return self;

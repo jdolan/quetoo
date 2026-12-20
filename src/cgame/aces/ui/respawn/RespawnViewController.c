@@ -614,7 +614,7 @@ static void viewWillAppear(ViewController *self) {
   $((View *) this->fuel, updateBindings, NULL);
 
   if (!$(this->fuel, selectedOption)) {
-    Option *full = $((Array *) this->fuel->options, lastObject);
+    Option *full = $(this->fuel->options, lastObject);
     $(this->fuel, selectOption, full);
   }
 

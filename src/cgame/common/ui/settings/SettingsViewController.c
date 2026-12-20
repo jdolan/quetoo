@@ -439,7 +439,8 @@ static void loadView(ViewController *self) {
   this->tabViewController->delegate.self = this;
   this->tabViewController->delegate.didSelectTab = didSelectTab;
 
-  Select *windowMode, *maxFps, *verticalSync, *anisotropy, *antialias, *voiceMode;
+  Select *maxFps, *anisotropy, *antialias;
+  ButtonSelect *windowMode, *verticalSync, *voiceMode;
   CvarSelect *playbackDevice, *captureDevice;
   Button *apply;
 
@@ -495,10 +496,10 @@ static void loadView(ViewController *self) {
 
   $(windowMode, addOption, "Window", (ident) 0);
   $(windowMode, addOption, "Fullscreen", (ident) 1);
-  $(windowMode, addOption, "Exclusive Fullscreen", (ident) 2);
+  $(windowMode, addOption, "Exclusive", (ident) 2);
 
-  $(verticalSync, addOption, "Disabled", (ident) 0);
-  $(verticalSync, addOption, "Enabled", (ident) 1);
+  $(verticalSync, addOption, "Off", (ident) 0);
+  $(verticalSync, addOption, "On", (ident) 1);
   $(verticalSync, addOption, "Adaptive", (ident) -1);
 
   $(maxFps, addOption, "Custom", (ident) MAX_FPS_CUSTOM);

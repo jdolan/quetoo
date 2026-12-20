@@ -174,7 +174,10 @@
     <ClInclude Include="..\src\cgame\common\ui\BindTextView.h">
       <Filter>src\common\ui</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\cgame\common\ui\CvarCheckbox.h">
+    <ClInclude Include="..\src\cgame\common\ui\CvarToggleSwitch.h">
+      <Filter>src\common\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\CvarButtonSelect.h">
       <Filter>src\common\ui</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\common\ui\CvarSelect.h">
@@ -572,7 +575,10 @@
     <ClCompile Include="..\src\cgame\common\ui\BindTextView.c">
       <Filter>src\common\ui</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\CvarCheckbox.c">
+    <ClCompile Include="..\src\cgame\common\ui\CvarToggleSwitch.c">
+      <Filter>src\common\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\CvarButtonSelect.c">
       <Filter>src\common\ui</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\CvarSelect.c">

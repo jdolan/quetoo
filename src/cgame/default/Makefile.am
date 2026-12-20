@@ -82,7 +82,8 @@ cgame_la_SOURCES = \
 	cg_weapon.c \
 	cg_weather.c \
 	ui/BindTextView.c \
-	ui/CvarCheckbox.c \
+	ui/CvarToggleSwitch.c \
+	ui/CvarButtonSelect.c \
 	ui/CvarSelect.c \
 	ui/CvarSlider.c \
 	ui/CvarTextView.c \

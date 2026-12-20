@@ -60,7 +60,7 @@ static void loadView(ViewController *self) {
   super(ViewController, self, loadView);
 
 #if defined(G_HOOK)
-  Select *hookStyle;
+  ButtonSelect *hookStyle;
   Outlet outlets[] = MakeOutlets(
     MakeOutlet("hookStyle", &hookStyle)
   );

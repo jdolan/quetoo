@@ -43,7 +43,8 @@ static void dealloc(Object *self) {
   JoystickAxisView *this = (JoystickAxisView *) self;
 
   release(this->name);
-  release(this->position);
+  release(this->meter);
+  release(this->reading);
   release(this->function);
   release(this->invert);
 
@@ -51,6 +52,50 @@ static void dealloc(Object *self) {
 }
 
 #pragma mark - View
+
+/**
+ * @see View::applyStyle(View *, const Style *)
+ */
+static void applyStyle(View *self, const Style *style) {
+
+  super(View, self, applyStyle, style);
+
+  JoystickAxisView *this = (JoystickAxisView *) self;
+
+  const Inlet inlets[] = MakeInlets(
+    MakeInlet("-meter-color", InletTypeColor, &this->meterColor, NULL)
+  );
+
+  $(self, bind, inlets, style->attributes);
+}
+
+/**
+ * @see View::render(View *, Renderer *)
+ * @details The meter's bar runs from the centre of its track to the axis's position.
+ */
+static void render(View *self, Renderer *renderer) {
+
+  super(View, self, render, renderer);
+
+  const JoystickAxisView *this = (JoystickAxisView *) self;
+
+  const SDL_Rect track = $(this->meter, renderFrame);
+  if (track.w <= 0 || track.h <= 0) {
+    return;
+  }
+
+  const int32_t center = track.x + track.w / 2;
+  const int32_t length = (int32_t) lroundf(fabsf(this->position) * (track.w / 2));
+
+  const SDL_Rect bar = {
+    .x = this->position < 0.f ? center - length : center,
+    .y = track.y,
+    .w = max(length, 1),
+    .h = track.h,
+  };
+
+  $(renderer, drawRectFilled, &bar, &this->meterColor);
+}
 
 /**
  * @see View::respondToEvent(View *, const SDL_Event *)
@@ -96,16 +141,18 @@ static void updateBindings(View *self, ident data) {
   ClientAxisBinding binding;
   const bool bound = cgi.AxisBinding(this->device, this->axis, &binding);
 
-  // a calibrated axis's slider spans its own travel, so that it reaches both ends
+  const float value = cgi.JoystickAxis(this->device, this->axis);
+
+  // a calibrated axis's meter spans its own travel, so that it reaches both ends
+  float low = -1.f, high = 1.f;
   if (!this->calibrating && bound && binding.max > binding.min) {
-    this->position->min = binding.min;
-    this->position->max = binding.max;
-  } else {
-    this->position->min = -1.0;
-    this->position->max = 1.0;
+    low = binding.min;
+    high = binding.max;
   }
 
-  $(this->position, setValue, cgi.JoystickAxis(this->device, this->axis));
+  this->position = Clampf((value - low) / (high - low) * 2.f - 1.f, -1.f, 1.f);
+
+  $(this->reading->text, setText, va("%0.2f", value));
 
   const ClientAnalog function = bound ? binding.function : FUNCTION_NONE;
 
@@ -236,17 +283,17 @@ static JoystickAxisView *initWithAxis(JoystickAxisView *self, const ClientJoysti
     $((View *) self->name, addClassName, "axisName");
     $((View *) self, addSubview, (View *) self->name);
 
-    self->position = $(alloc(Slider), initWithFrame, NULL);
-    assert(self->position);
+    self->meter = $(alloc(View), initWithFrame, NULL);
+    assert(self->meter);
 
-    self->position->min = -1.0;
-    self->position->max = 1.0;
-    $(self->position, setLabelFormat, "%0.2f");
+    $(self->meter, addClassName, "meter");
+    $((View *) self, addSubview, self->meter);
 
-    // it shows where the axis is, and is not moved by hand
-    ((Control *) self->position)->state = ControlStateDisabled;
+    self->reading = $(alloc(Label), initWithText, "0.00", NULL);
+    assert(self->reading);
 
-    $((View *) self, addSubview, (View *) self->position);
+    $((View *) self->reading, addClassName, "reading");
+    $((View *) self, addSubview, (View *) self->reading);
 
     self->function = $(alloc(Select), initWithFrame, NULL);
     assert(self->function);
@@ -268,7 +315,7 @@ static JoystickAxisView *initWithAxis(JoystickAxisView *self, const ClientJoysti
 
     $((View *) self, addSubview, (View *) self->function);
 
-    self->invert = $(alloc(Checkbox), initWithFrame, NULL);
+    self->invert = (Checkbox *) $(alloc(ToggleSwitch), initWithFrame, NULL);
     assert(self->invert);
 
     self->invert->delegate = (CheckboxDelegate) {
@@ -303,6 +350,8 @@ static void initialize(Class *clazz) {
 
   ((ObjectInterface *) clazz->interface)->dealloc = dealloc;
 
+  ((ViewInterface *) clazz->interface)->applyStyle = applyStyle;
+  ((ViewInterface *) clazz->interface)->render = render;
   ((ViewInterface *) clazz->interface)->respondToEvent = respondToEvent;
   ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
 

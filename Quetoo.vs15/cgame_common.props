@@ -85,9 +85,11 @@
   <ItemGroup>
     <ClCompile Include="..\src\cgame\common\ui\BindTextView.c" />
     <ClInclude Include="..\src\cgame\common\ui\BindTextView.h" />
-    <ClCompile Include="..\src\cgame\common\ui\CvarCheckbox.c" />
-    <ClInclude Include="..\src\cgame\common\ui\CvarCheckbox.h" />
+    <ClCompile Include="..\src\cgame\common\ui\CvarToggleSwitch.c" />
+    <ClInclude Include="..\src\cgame\common\ui\CvarToggleSwitch.h" />
+    <ClCompile Include="..\src\cgame\common\ui\CvarButtonSelect.c" />
     <ClCompile Include="..\src\cgame\common\ui\CvarSelect.c" />
+    <ClInclude Include="..\src\cgame\common\ui\CvarButtonSelect.h" />
     <ClInclude Include="..\src\cgame\common\ui\CvarSelect.h" />
     <ClCompile Include="..\src\cgame\common\ui\CvarSlider.c" />
     <ClInclude Include="..\src\cgame\common\ui\CvarSlider.h" />

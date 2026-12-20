@@ -37,8 +37,27 @@ JoystickAxisView > .axisName {
   min-width: 90;
 }
 
-JoystickAxisView > Slider {
+/* A bar from the centre of the meter's track shows where the axis is, as the reading says */
+
+JoystickAxisView {
+  -meter-color: #8fc7dc;
+}
+
+JoystickAxisView > .meter {
+  alignment: middle-left;
+  background-color: #dedede18;
+  height: 8;
+  min-width: 120;
   stretch: true;
+}
+
+JoystickAxisView > .reading {
+  min-width: 48;
+}
+
+JoystickAxisView > .reading > Text {
+  alignment: middle-right;
+  color: #dededeaa;
 }
 
 /* The calibrate button heads the axes, with what to do beside it */

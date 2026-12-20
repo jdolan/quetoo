@@ -61,7 +61,7 @@
                       }
                     },
                     "control": {
-                      "class": "CvarCheckbox",
+                      "class": "CvarToggleSwitch",
                       "var": "m_invert"
                     }
                   },
@@ -77,6 +77,7 @@
                       "min": 5,
                       "max": 45,
                       "var": "cg_stickRange",
+                      "labelFormat": "%0.0f°",
                       "step": 1
                     }
                   },
@@ -92,6 +93,7 @@
                       "min": 0,
                       "max": 2,
                       "var": "cg_stickCentering",
+                      "labelFormat": "%0.2f s",
                       "step": 0.05
                     }
                   },

@@ -149,7 +149,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "cg_run"
                         }
                       }
@@ -279,7 +279,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarSelect",
+                          "class": "CvarButtonSelect",
                           "identifier": "hookStyle",
                           "expectsStringValue": true,
                           "var": "hookStyle"

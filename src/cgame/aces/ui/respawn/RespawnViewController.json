@@ -77,7 +77,7 @@
                         }
                       },
                       "control": {
-                        "class": "CvarSelect",
+                        "class": "CvarButtonSelect",
                         "identifier": "fuel",
                         "var": "fuel",
                         "expectsStringValue": true

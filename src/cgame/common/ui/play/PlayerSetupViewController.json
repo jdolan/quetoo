@@ -169,7 +169,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarSelect",
+                          "class": "CvarButtonSelect",
                           "identifier": "hand",
                           "var": "hand"
                         }

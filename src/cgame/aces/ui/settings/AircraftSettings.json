@@ -16,7 +16,7 @@
           }
         },
         "control": {
-          "class": "CvarCheckbox",
+          "class": "CvarToggleSwitch",
           "var": "cg_forceLiveries"
         }
       }

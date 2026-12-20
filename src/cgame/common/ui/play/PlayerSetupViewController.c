@@ -345,9 +345,9 @@ static void loadView(ViewController *self) {
   this->pantsColorPicker->delegate.self = self;
   this->pantsColorPicker->delegate.didPickColor = didPickPlayerColor;
 
+  $(this->hand, addOption, "Left", (ident) 2);
   $(this->hand, addOption, "Center", (ident) 0);
   $(this->hand, addOption, "Right", (ident) 1);
-  $(this->hand, addOption, "Left", (ident) 2);
 
 #if defined(G_ACES)
   // a pilot has no helmet, shirt or pants to color yet, nor a weapon to hold in either hand: they are

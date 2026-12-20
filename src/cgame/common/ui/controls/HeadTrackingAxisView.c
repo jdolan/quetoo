@@ -166,7 +166,7 @@ static HeadTrackingAxisView *initWithVariable(HeadTrackingAxisView *self, Cvar *
 
     $((View *) self, addSubview, (View *) self->magnitude);
 
-    self->invert = $(alloc(Checkbox), initWithFrame, NULL);
+    self->invert = (Checkbox *) $(alloc(ToggleSwitch), initWithFrame, NULL);
     assert(self->invert);
 
     self->invert->delegate = (CheckboxDelegate) {

@@ -76,7 +76,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "sv_public"
                         }
                       },
@@ -178,7 +178,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "g_weaponStay"
                         }
                       },
@@ -190,7 +190,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "g_spawnFarthest"
                         }
                       },
@@ -203,7 +203,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "g_hook"
                         }
                       },
@@ -216,7 +216,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "g_techs"
                         }
                       }

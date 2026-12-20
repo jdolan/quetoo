@@ -22,7 +22,7 @@
               }
             },
             "control": {
-              "class": "CvarCheckbox",
+              "class": "CvarToggleSwitch",
               "var": "cl_headTracking"
             }
           },

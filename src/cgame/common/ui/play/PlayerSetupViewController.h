@@ -97,7 +97,7 @@ struct PlayerSetupViewController {
   /**
    * @brief The handedness Select.
    */
-  Select *hand;
+  ButtonSelect *hand;
 };
 
 /**

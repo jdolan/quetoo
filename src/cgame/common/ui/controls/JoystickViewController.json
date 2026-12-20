@@ -52,7 +52,7 @@
               {
                 "class": "Label",
                 "text": {
-                  "text": "Bind buttons in the other tabs, as you bind keys: Joy 1 Button 1, Pad a."
+                  "text": "Bind buttons in the other tabs as you bind keys, where they read as Joy 1 · 1 or Pad A."
                 }
               }
             ]

@@ -411,7 +411,8 @@
 		ACE50000000000000000006D /* CreateServerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58707F1F5CDFE0004CAAB2 /* CreateServerViewController.c */; };
 		ACE50000000000000000006E /* CreditsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEA1A0072F9F00000087B100 /* CreditsViewController.c */; };
 		ACE50000000000000000006F /* CrosshairPreviewView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A28441F7600AC005F62A9 /* CrosshairPreviewView.c */; };
-		ACE500000000000000000070 /* CvarCheckbox.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarCheckbox.c */; };
+		ACE500000000000000000070 /* CvarToggleSwitch.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarToggleSwitch.c */; };
+		B5E1EC710000000000000001 /* CvarButtonSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = B5E1EC710000000000000002 /* CvarButtonSelect.c */; };
 		ACE500000000000000000071 /* CvarSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709E1F5CE97C004CAAB2 /* CvarSelect.c */; };
 		ACE500000000000000000072 /* CvarSlider.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A01F5CE97C004CAAB2 /* CvarSlider.c */; };
 		ACE500000000000000000073 /* CvarTextView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A21F5CE97C004CAAB2 /* CvarTextView.c */; };
@@ -831,7 +832,8 @@
 		CE05B3F030224900C0DE0020 /* CreateServerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58707F1F5CDFE0004CAAB2 /* CreateServerViewController.c */; };
 		CE05B3F030224900C0DE0021 /* CreditsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEA1A0072F9F00000087B100 /* CreditsViewController.c */; };
 		CE05B3F030224900C0DE0022 /* CrosshairPreviewView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A28441F7600AC005F62A9 /* CrosshairPreviewView.c */; };
-		CE05B3F030224900C0DE0023 /* CvarCheckbox.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarCheckbox.c */; };
+		CE05B3F030224900C0DE0023 /* CvarToggleSwitch.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarToggleSwitch.c */; };
+		B5E1EC710000000000000003 /* CvarButtonSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = B5E1EC710000000000000002 /* CvarButtonSelect.c */; };
 		CE05B3F030224900C0DE0024 /* CvarSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709E1F5CE97C004CAAB2 /* CvarSelect.c */; };
 		CE05B3F030224900C0DE0025 /* CvarSlider.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A01F5CE97C004CAAB2 /* CvarSlider.c */; };
 		CE05B3F030224900C0DE0026 /* CvarTextView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A21F5CE97C004CAAB2 /* CvarTextView.c */; };
@@ -1108,7 +1110,8 @@
 		CE69DCA0202D3EE700E5C8B1 /* miniz.c in Sources */ = {isa = PBXBuildFile; fileRef = CE69DC9E202D3EE700E5C8B1 /* miniz.c */; };
 		CE6C2D111E24902900F55B0A /* cm_bsp.c in Sources */ = {isa = PBXBuildFile; fileRef = CE6C2D0F1E24902900F55B0A /* cm_bsp.c */; };
 		CE6C2D121E24902900F55B0A /* cm_bsp.h in Headers */ = {isa = PBXBuildFile; fileRef = CE6C2D101E24902900F55B0A /* cm_bsp.h */; };
-		CE6EE3D21F720D6700FBC830 /* CvarCheckbox.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarCheckbox.c */; };
+		CE6EE3D21F720D6700FBC830 /* CvarToggleSwitch.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarToggleSwitch.c */; };
+		B5E1EC710000000000000004 /* CvarButtonSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = B5E1EC710000000000000002 /* CvarButtonSelect.c */; };
 		CE6EE3D31F720D6700FBC830 /* CvarSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709E1F5CE97C004CAAB2 /* CvarSelect.c */; };
 		CE6EE3D41F720D6700FBC830 /* CvarSlider.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A01F5CE97C004CAAB2 /* CvarSlider.c */; };
 		CE6EE3D51F720D6700FBC830 /* CvarTextView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A21F5CE97C004CAAB2 /* CvarTextView.c */; };
@@ -1461,7 +1464,8 @@
 		CEC0FF002026010300000180 /* CreateServerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58707F1F5CDFE0004CAAB2 /* CreateServerViewController.c */; };
 		CEC0FF002026010300000181 /* CreditsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEA1A0072F9F00000087B100 /* CreditsViewController.c */; };
 		CEC0FF002026010300000182 /* CrosshairPreviewView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A28441F7600AC005F62A9 /* CrosshairPreviewView.c */; };
-		CEC0FF002026010300000183 /* CvarCheckbox.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarCheckbox.c */; };
+		CEC0FF002026010300000183 /* CvarToggleSwitch.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarToggleSwitch.c */; };
+		B5E1EC710000000000000005 /* CvarButtonSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = B5E1EC710000000000000002 /* CvarButtonSelect.c */; };
 		CEC0FF002026010300000184 /* CvarSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709E1F5CE97C004CAAB2 /* CvarSelect.c */; };
 		CEC0FF002026010300000185 /* CvarSlider.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A01F5CE97C004CAAB2 /* CvarSlider.c */; };
 		CEC0FF002026010300000186 /* CvarTextView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A21F5CE97C004CAAB2 /* CvarTextView.c */; };
@@ -1795,7 +1799,8 @@
 		D2A5C1000000000000000064 /* CreateServerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58707F1F5CDFE0004CAAB2 /* CreateServerViewController.c */; };
 		D2A5C1000000000000000065 /* CreditsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEA1A0072F9F00000087B100 /* CreditsViewController.c */; };
 		D2A5C1000000000000000066 /* CrosshairPreviewView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A28441F7600AC005F62A9 /* CrosshairPreviewView.c */; };
-		D2A5C1000000000000000067 /* CvarCheckbox.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarCheckbox.c */; };
+		D2A5C1000000000000000067 /* CvarToggleSwitch.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarToggleSwitch.c */; };
+		B5E1EC710000000000000006 /* CvarButtonSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = B5E1EC710000000000000002 /* CvarButtonSelect.c */; };
 		D2A5C1000000000000000068 /* CvarSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709E1F5CE97C004CAAB2 /* CvarSelect.c */; };
 		D2A5C1000000000000000069 /* CvarSlider.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A01F5CE97C004CAAB2 /* CvarSlider.c */; };
 		D2A5C100000000000000006A /* CvarTextView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870A21F5CE97C004CAAB2 /* CvarTextView.c */; };
@@ -4084,9 +4089,11 @@
 		CE5870971F5CE7D2004CAAB2 /* LoadingViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LoadingViewController.h; sourceTree = "<group>"; };
 		CE5870981F5CE7D2004CAAB2 /* MainViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MainViewController.c; sourceTree = "<group>"; };
 		CE5870991F5CE7D2004CAAB2 /* MainViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MainViewController.h; sourceTree = "<group>"; };
-		CE58709C1F5CE97C004CAAB2 /* CvarCheckbox.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CvarCheckbox.c; sourceTree = "<group>"; };
-		CE58709D1F5CE97C004CAAB2 /* CvarCheckbox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CvarCheckbox.h; sourceTree = "<group>"; };
+		CE58709C1F5CE97C004CAAB2 /* CvarToggleSwitch.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CvarToggleSwitch.c; sourceTree = "<group>"; };
+		CE58709D1F5CE97C004CAAB2 /* CvarToggleSwitch.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CvarToggleSwitch.h; sourceTree = "<group>"; };
+		B5E1EC710000000000000002 /* CvarButtonSelect.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CvarButtonSelect.c; sourceTree = "<group>"; };
 		CE58709E1F5CE97C004CAAB2 /* CvarSelect.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CvarSelect.c; sourceTree = "<group>"; };
+		B5E1EC710000000000000007 /* CvarButtonSelect.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CvarButtonSelect.h; sourceTree = "<group>"; };
 		CE58709F1F5CE97C004CAAB2 /* CvarSelect.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CvarSelect.h; sourceTree = "<group>"; };
 		CE5870A01F5CE97C004CAAB2 /* CvarSlider.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CvarSlider.c; sourceTree = "<group>"; };
 		CE5870A11F5CE97C004CAAB2 /* CvarSlider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CvarSlider.h; sourceTree = "<group>"; };
@@ -6521,9 +6528,11 @@
 				CEAD8FC72F9650560087A850 /* click.wav */,
 				CE4E07B320264B15000B276C /* common.css */,
 				CEAD8FCB2F9650560087A850 /* conback.png */,
-				CE58709D1F5CE97C004CAAB2 /* CvarCheckbox.h */,
-				CE58709C1F5CE97C004CAAB2 /* CvarCheckbox.c */,
+				CE58709D1F5CE97C004CAAB2 /* CvarToggleSwitch.h */,
+				CE58709C1F5CE97C004CAAB2 /* CvarToggleSwitch.c */,
+				B5E1EC710000000000000007 /* CvarButtonSelect.h */,
 				CE58709F1F5CE97C004CAAB2 /* CvarSelect.h */,
+				B5E1EC710000000000000002 /* CvarButtonSelect.c */,
 				CE58709E1F5CE97C004CAAB2 /* CvarSelect.c */,
 				CE5870A11F5CE97C004CAAB2 /* CvarSlider.h */,
 				CE5870A01F5CE97C004CAAB2 /* CvarSlider.c */,
@@ -9077,7 +9086,8 @@
 				ACE50000000000000000006D /* CreateServerViewController.c in Sources */,
 				ACE50000000000000000006E /* CreditsViewController.c in Sources */,
 				ACE50000000000000000006F /* CrosshairPreviewView.c in Sources */,
-				ACE500000000000000000070 /* CvarCheckbox.c in Sources */,
+				ACE500000000000000000070 /* CvarToggleSwitch.c in Sources */,
+				B5E1EC710000000000000001 /* CvarButtonSelect.c in Sources */,
 				ACE500000000000000000071 /* CvarSelect.c in Sources */,
 				ACE500000000000000000072 /* CvarSlider.c in Sources */,
 				ACE500000000000000000073 /* CvarTextView.c in Sources */,
@@ -9316,7 +9326,8 @@
 				CE05B3F030224900C0DE0020 /* CreateServerViewController.c in Sources */,
 				CE05B3F030224900C0DE0021 /* CreditsViewController.c in Sources */,
 				CE05B3F030224900C0DE0022 /* CrosshairPreviewView.c in Sources */,
-				CE05B3F030224900C0DE0023 /* CvarCheckbox.c in Sources */,
+				CE05B3F030224900C0DE0023 /* CvarToggleSwitch.c in Sources */,
+				B5E1EC710000000000000003 /* CvarButtonSelect.c in Sources */,
 				CE05B3F030224900C0DE0024 /* CvarSelect.c in Sources */,
 				CE05B3F030224900C0DE0025 /* CvarSlider.c in Sources */,
 				CE05B3F030224900C0DE0026 /* CvarTextView.c in Sources */,
@@ -9509,7 +9520,8 @@
 				CE6EE3E11F720D9A00FBC830 /* CreateServerViewController.c in Sources */,
 				CEA1A0012F9F00000087B100 /* CreditsViewController.c in Sources */,
 				CE1A28481F7600AC005F62A9 /* CrosshairPreviewView.c in Sources */,
-				CE6EE3D21F720D6700FBC830 /* CvarCheckbox.c in Sources */,
+				CE6EE3D21F720D6700FBC830 /* CvarToggleSwitch.c in Sources */,
+				B5E1EC710000000000000004 /* CvarButtonSelect.c in Sources */,
 				CE6EE3D31F720D6700FBC830 /* CvarSelect.c in Sources */,
 				CE6EE3D41F720D6700FBC830 /* CvarSlider.c in Sources */,
 				CE6EE3D51F720D6700FBC830 /* CvarTextView.c in Sources */,
@@ -10020,7 +10032,8 @@
 				CEC0FF002026010300000180 /* CreateServerViewController.c in Sources */,
 				CEC0FF002026010300000181 /* CreditsViewController.c in Sources */,
 				CEC0FF002026010300000182 /* CrosshairPreviewView.c in Sources */,
-				CEC0FF002026010300000183 /* CvarCheckbox.c in Sources */,
+				CEC0FF002026010300000183 /* CvarToggleSwitch.c in Sources */,
+				B5E1EC710000000000000005 /* CvarButtonSelect.c in Sources */,
 				CEC0FF002026010300000184 /* CvarSelect.c in Sources */,
 				CEC0FF002026010300000185 /* CvarSlider.c in Sources */,
 				CEC0FF002026010300000186 /* CvarTextView.c in Sources */,
@@ -10270,7 +10283,8 @@
 				D2A5C1000000000000000064 /* CreateServerViewController.c in Sources */,
 				D2A5C1000000000000000065 /* CreditsViewController.c in Sources */,
 				D2A5C1000000000000000066 /* CrosshairPreviewView.c in Sources */,
-				D2A5C1000000000000000067 /* CvarCheckbox.c in Sources */,
+				D2A5C1000000000000000067 /* CvarToggleSwitch.c in Sources */,
+				B5E1EC710000000000000006 /* CvarButtonSelect.c in Sources */,
 				D2A5C1000000000000000068 /* CvarSelect.c in Sources */,
 				D2A5C1000000000000000069 /* CvarSlider.c in Sources */,
 				D2A5C100000000000000006A /* CvarTextView.c in Sources */,

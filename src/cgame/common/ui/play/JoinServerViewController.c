@@ -22,7 +22,7 @@
 #include "cg_local.h"
 
 #include "JoinServerViewController.h"
-#include "CvarCheckbox.h"
+#include "CvarToggleSwitch.h"
 #include "CvarSlider.h"
 
 static const char *columnServer = "Server";
@@ -336,14 +336,14 @@ static void updateServers(JoinServerViewController *self) {
 
 static void didToggleHideBots(Checkbox *checkbox) {
 
-  cvarCheckboxDidToggle(checkbox);
+  cvarToggleSwitchDidToggle(checkbox);
 
   $((JoinServerViewController *) checkbox->delegate.self, reloadServers);
 }
 
 static void didToggleHideEmpty(Checkbox *checkbox) {
 
-  cvarCheckboxDidToggle(checkbox);
+  cvarToggleSwitchDidToggle(checkbox);
 
   $((JoinServerViewController *) checkbox->delegate.self, reloadServers);
 }

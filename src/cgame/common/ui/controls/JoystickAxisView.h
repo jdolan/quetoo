@@ -24,7 +24,6 @@
 #include <ObjectivelyMVC/Checkbox.h>
 #include <ObjectivelyMVC/Label.h>
 #include <ObjectivelyMVC/Select.h>
-#include <ObjectivelyMVC/Slider.h>
 #include <ObjectivelyMVC/StackView.h>
 
 #include "cg_types.h"
@@ -86,9 +85,24 @@ struct JoystickAxisView {
   Label *name;
 
   /**
-   * @brief The axis's position, from -1 to 1.
+   * @brief The meter's track, along which a bar from its centre shows the axis's position.
    */
-  Slider *position;
+  View *meter;
+
+  /**
+   * @brief The axis's reading.
+   */
+  Label *reading;
+
+  /**
+   * @brief The axis's position along its travel, from -1 at one end to 1 at the other.
+   */
+  float position;
+
+  /**
+   * @brief The color of the meter's bar.
+   */
+  SDL_Color meterColor;
 
   /**
    * @brief The function the axis is bound to, or none.

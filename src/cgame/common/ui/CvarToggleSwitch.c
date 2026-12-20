@@ -21,9 +21,9 @@
 
 #include "cg_local.h"
 
-#include "CvarCheckbox.h"
+#include "CvarToggleSwitch.h"
 
-#define _Class _CvarCheckbox
+#define _Class _CvarToggleSwitch
 
 #pragma mark - View
 
@@ -34,7 +34,7 @@ static void awakeWithDictionary(View *self, const Dictionary *dictionary) {
 
   super(View, self, awakeWithDictionary, dictionary);
 
-  CvarCheckbox *this = (CvarCheckbox *) self;
+  CvarToggleSwitch *this = (CvarToggleSwitch *) self;
 
   const Inlet inlets[] = MakeInlets(
     MakeInlet("var", InletTypeApplicationDefined, &this->var, Cg_BindCvar)
@@ -47,7 +47,7 @@ static void awakeWithDictionary(View *self, const Dictionary *dictionary) {
  * @see View::init(View *)
  */
 static View *init(View *self) {
-  return (View *) $((CvarCheckbox *) self, initWithVariable, NULL);
+  return (View *) $((CvarToggleSwitch *) self, initWithVariable, NULL);
 }
 
 /**
@@ -61,7 +61,7 @@ static void updateBindings(View *self, ident data) {
 
   const ControlState state = this->state;
 
-  const Cvar *var = ((CvarCheckbox *) self)->var;
+  const Cvar *var = ((CvarToggleSwitch *) self)->var;
   if (var) {
 
     this->state = var->value ? ControlStateSelected : ControlStateDefault;
@@ -72,14 +72,14 @@ static void updateBindings(View *self, ident data) {
   }
 }
 
-#pragma mark - CvarCheckbox
+#pragma mark - CvarToggleSwitch
 
 /**
  * @brief CheckboxDelegate.
  */
-void cvarCheckboxDidToggle(Checkbox *checkbox) {
+void cvarToggleSwitchDidToggle(Checkbox *checkbox) {
 
-  const CvarCheckbox *this = (CvarCheckbox *) checkbox;
+  const CvarToggleSwitch *this = (CvarToggleSwitch *) checkbox;
 
   if (this->var) {
     cgi.SetCvarInteger(this->var->name, $((Control *) this, isSelected));
@@ -87,18 +87,18 @@ void cvarCheckboxDidToggle(Checkbox *checkbox) {
 }
 
 /**
- * @fn CvarCheckbox *CvarCheckbox::initWithVariable(CvarCheckbox *self, Cvar *var)
+ * @fn CvarToggleSwitch *CvarToggleSwitch::initWithVariable(CvarToggleSwitch *self, Cvar *var)
  *
- * @memberof CvarCheckbox
+ * @memberof CvarToggleSwitch
  */
-static CvarCheckbox *initWithVariable(CvarCheckbox *self, Cvar *var) {
+static CvarToggleSwitch *initWithVariable(CvarToggleSwitch *self, Cvar *var) {
 
-  self = (CvarCheckbox *) super(Checkbox, self, initWithFrame, NULL);
+  self = (CvarToggleSwitch *) super(ToggleSwitch, self, initWithFrame, NULL);
   if (self) {
 
     self->var = var;
 
-    self->checkbox.delegate.didToggle = cvarCheckboxDidToggle;
+    self->toggleSwitch.checkbox.delegate.didToggle = cvarToggleSwitchDidToggle;
   }
 
   return self;
@@ -115,23 +115,23 @@ static void initialize(Class *clazz) {
   ((ViewInterface *) clazz->interface)->init = init;
   ((ViewInterface *) clazz->interface)->updateBindings = updateBindings;
 
-  ((CvarCheckboxInterface *) clazz->interface)->initWithVariable = initWithVariable;
+  ((CvarToggleSwitchInterface *) clazz->interface)->initWithVariable = initWithVariable;
 }
 
 /**
- * @fn Class *CvarCheckbox::_CvarCheckbox(void)
- * @memberof CvarCheckbox
+ * @fn Class *CvarToggleSwitch::_CvarToggleSwitch(void)
+ * @memberof CvarToggleSwitch
  */
-Class *_CvarCheckbox(void) {
+Class *_CvarToggleSwitch(void) {
   static Class *clazz;
   static Once once;
 
   do_once(&once, {
     clazz = _initialize(&(const ClassDef) {
-      .name = "CvarCheckbox",
-      .superclass = _Checkbox(),
-      .instanceSize = sizeof(CvarCheckbox),
-      .interfaceSize = sizeof(CvarCheckboxInterface),
+      .name = "CvarToggleSwitch",
+      .superclass = _ToggleSwitch(),
+      .instanceSize = sizeof(CvarToggleSwitch),
+      .interfaceSize = sizeof(CvarToggleSwitchInterface),
       .initialize = initialize,
     });
   });

@@ -25,10 +25,33 @@
 
 #define _Class _CvarSlider
 
+/**
+ * @return The label format that shows a value of the given step as it is, with as many decimals as
+ * the step has, or `NULL` for a slider without one, which keeps the Slider's.
+ */
+static const char *labelFormatForStep(double step) {
+
+  if (step >= 1.0) {
+    return "%g";
+  }
+
+  if (step > 0.0) {
+    int32_t decimals = 1;
+    while (decimals < 6 && fabs(step * pow(10.0, decimals) - round(step * pow(10.0, decimals))) > 1e-6) {
+      decimals++;
+    }
+
+    return va("%%.%df", decimals);
+  }
+
+  return NULL;
+}
+
 #pragma mark - View
 
 /**
  * @see View::awakeWithDictionary(View *, const Dictionary *)
+ * @details A layout's own `labelFormat`, which may carry a unit, wins over the step's.
  */
 static void awakeWithDictionary(View *self, const Dictionary *dictionary) {
 
@@ -42,16 +65,11 @@ static void awakeWithDictionary(View *self, const Dictionary *dictionary) {
 
   $(self, bind, inlets, dictionary);
 
-  const double step = this->slider.step;
-
-  if (step > 0.0 && step < 1.0 && !$(dictionary, objectForKeyPath, "labelFormat")) {
-
-    int32_t decimals = 1;
-    while (decimals < 6 && fabs(step * pow(10.0, decimals) - round(step * pow(10.0, decimals))) > 1e-6) {
-      decimals++;
+  if (!$(dictionary, objectForKeyPath, "labelFormat")) {
+    const char *labelFormat = labelFormatForStep(this->slider.step);
+    if (labelFormat) {
+      $((Slider *) this, setLabelFormat, labelFormat);
     }
-
-    $((Slider *) this, setLabelFormat, va("%%.%df", decimals));
   }
 }
 
@@ -70,10 +88,6 @@ static void updateBindings(View *self, ident data) {
   super(View, self, updateBindings, data);
 
   CvarSlider *this = (CvarSlider *) self;
-
-  if (this->slider.step >= 1.f) {
-    $((Slider *) this, setLabelFormat, "%g");
-  }
 
   if (this->var) {
     $((Slider *) this, setValue, this->var->value);
@@ -121,6 +135,11 @@ static CvarSlider *initWithVariable(CvarSlider *self, Cvar *var, double min, dou
     this->max = max;
     this->step = step;
     this->snapToStep = true;
+
+    const char *labelFormat = labelFormatForStep(step);
+    if (labelFormat) {
+      $(this, setLabelFormat, labelFormat);
+    }
   }
 
   return self;

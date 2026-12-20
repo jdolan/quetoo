@@ -88,7 +88,7 @@ struct RespawnViewController {
   /**
    * @brief The share of the tank to spawn with, which sets their `fuel`.
    */
-  Select *fuel;
+  ButtonSelect *fuel;
 
   /**
    * @brief The bombs to spawn with, up to what the aircraft carries, which sets their `bombs`. Its

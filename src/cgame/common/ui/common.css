@@ -34,6 +34,42 @@ BindTextView {
   autoresizing-mask: none;
 }
 
+/* Each key bound to a command is a keycap, and a command bound to none says so, dimly */
+
+BindTextView > .keys {
+  alignment: middle-left;
+  axis: horizontal;
+  spacing: 4;
+}
+
+BindTextView > .keys > .keycap {
+  background-color: #dedede18;
+  border-color: #8fc7dc50;
+  border-radius: 3;
+  border-width: 1;
+  padding: 0 6 0 6;
+}
+
+BindTextView > .keys > .unbound > Text {
+  color: #dedede55;
+}
+
+/* The theme's accent marks the option a ButtonSelect has selected, and a switch that is on */
+
+ButtonSelect > StackView > Option {
+  background-color: #dedede10;
+  border-color: #8fc7dc50;
+}
+
+ButtonSelect > StackView > Option:hover {
+  background-color: #1e4e6266;
+}
+
+ButtonSelect > StackView > Option:selected {
+  background-color: #1e4e62;
+  border-color: #8fc7dc;
+}
+
 Checkbox > Control {
   background-color: #dedede10;
 }
@@ -104,6 +140,20 @@ TabView > .tabSelectionView > Label.selected {
 TextView {
   background-color: #dedede10;
   min-width: 200;
+}
+
+ToggleSwitch > Control {
+  background-color: #dedede10;
+  border-color: #8fc7dc50;
+}
+
+ToggleSwitch:selected > Control {
+  background-color: #1e4e62;
+  border-color: #8fc7dc;
+}
+
+ToggleSwitch:selected .knob {
+  background-color: #8fc7dc;
 }
 
 .options {
