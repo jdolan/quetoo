@@ -397,16 +397,6 @@ static void Cg_Daylight(float elevation, bool layered, Vec3 *sky, Vec3 *glow, Ve
 }
 
 /**
- * @return The Hermite smoothstep of the value from the edge `a` to the edge `b`, which may be the lower.
- */
-static float Cg_Smoothstep(float a, float b, float x) {
-
-  const float t = Clampf01((x - a) / (b - a));
-
-  return t * t * (3.f - 2.f * t);
-}
-
-/**
  * @return True if the world's sky is a family of skies, whose layers the view blends.
  */
 static bool Cg_SkyIsFamily(void) {
@@ -434,8 +424,8 @@ static void Cg_BlendSky(const CGameSun *sun) {
 
   const float e = sun->elevation;
 
-  const float day = Cg_Smoothstep(CG_SKY_GOLDEN_DAY_LOW, CG_SKY_GOLDEN_DAY_HIGH, e);
-  const float night = Cg_Smoothstep(CG_SKY_GOLDEN_NIGHT_HIGH, CG_SKY_GOLDEN_NIGHT_LOW, e);
+  const float day = Smoothstepf(CG_SKY_GOLDEN_DAY_LOW, CG_SKY_GOLDEN_DAY_HIGH, e);
+  const float night = Smoothstepf(CG_SKY_GOLDEN_NIGHT_HIGH, CG_SKY_GOLDEN_NIGHT_LOW, e);
 
   const float yaw = Degrees(atan2f(sun->direction.y, sun->direction.x));
 
@@ -643,7 +633,7 @@ static void Cg_UpdateMoon(void) {
   }
 
   const float clear = 1.f - Cg_Overcast();
-  const float risen = Cg_Smoothstep(-1.f, 12.f, moon->elevation);
+  const float risen = Smoothstepf(-1.f, 12.f, moon->elevation);
 
   // its light grows faster than its lit share, as the real moon's does, so that a crescent lights
   // little, and only once the twilight has faded
@@ -687,7 +677,7 @@ static void Cg_UpdateSun(void) {
 
   const float daylight = sun->light;
 
-  module.darkness = Cg_Smoothstep(0.f, -12.f, sun->elevation);
+  module.darkness = Smoothstepf(0.f, -12.f, sun->elevation);
 
   const bool layered = Cg_SkyIsFamily();
 

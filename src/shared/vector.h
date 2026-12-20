@@ -385,6 +385,21 @@ static inline float __attribute__ ((warn_unused_result)) Clampf01(float f) {
   return Minf(Maxf(f, 0.f), 1.f);
 }
 
+/**
+ * @return The Hermite smoothstep of `x`, from 0 at the edge `a` to 1 at the edge `b`, which may be the lower,
+ * for a step that falls as `x` rises. Equal edges step at them: 0 at or below, 1 above.
+ */
+static inline float __attribute__ ((warn_unused_result)) Smoothstepf(float a, float b, float x) {
+
+  if (a == b) {
+    return x <= a ? 0.f : 1.f;
+  }
+
+  const float t = Clampf01((x - a) / (b - a));
+
+  return t * t * (3.f - 2.f * t);
+}
+
 #define DegreesScalar ((float) (180.0 / M_PI))
 #define RadiansScalar ((float) (M_PI / 180.0))
 

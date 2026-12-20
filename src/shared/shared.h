@@ -442,14 +442,6 @@ typedef struct {
 } SoundAmbientListener;
 
 /**
- * @return The smooth step of `f`, from 0 at `min` to 1 at `max`.
- */
-static inline float Sound_AmbientStep(float f, float min, float max) {
-  const float s = f <= min ? 0.f : (f >= max ? 1.f : (f - min) / (max - min));
-  return s * s * (3.f - 2.f * s);
-}
-
-/**
  * @return The share, from 0 to 1, of its own loudness that the ambient sound has for the listener: its
  * volume, in the window of the sun's elevations it plays in, less the rain and the snow, and fading out
  * with the listener's height above the ground and their distance from it.
@@ -460,8 +452,8 @@ static inline float Sound_AmbientGain(const SoundAmbient *sound, const SoundAmbi
 
   if (sound->timed) {
     const float half = sound->fade * .5f;
-    gain *= Sound_AmbientStep(listener->elevation, sound->sunMin - half, sound->sunMin + half);
-    gain *= 1.f - Sound_AmbientStep(listener->elevation, sound->sunMax - half, sound->sunMax + half);
+    gain *= Smoothstepf(sound->sunMin - half, sound->sunMin + half, listener->elevation);
+    gain *= 1.f - Smoothstepf(sound->sunMax - half, sound->sunMax + half, listener->elevation);
   }
 
   const float rain = listener->rain < 0.f ? 0.f : (listener->rain > 1.f ? 1.f : listener->rain);
@@ -470,11 +462,11 @@ static inline float Sound_AmbientGain(const SoundAmbient *sound, const SoundAmbi
   gain *= 1.f + (sound->snow - 1.f) * snow;
 
   if (sound->ceiling > 0.f) {
-    gain *= 1.f - Sound_AmbientStep(listener->height, 0.f, sound->ceiling);
+    gain *= 1.f - Smoothstepf(0.f, sound->ceiling, listener->height);
   }
 
   if (sound->radius > 0.f) {
-    gain *= 1.f - Sound_AmbientStep(listener->distance, sound->radius * .25f, sound->radius);
+    gain *= 1.f - Smoothstepf(sound->radius * .25f, sound->radius, listener->distance);
   }
 
   return gain;

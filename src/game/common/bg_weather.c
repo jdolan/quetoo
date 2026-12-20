@@ -304,27 +304,17 @@ Vec3 Weather_MoonAt(const WeatherSun *sun, uint32_t time) {
 }
 
 /**
- * @return The Hermite smoothstep of the value from the edge `a` to the edge `b`, which may be the lower.
- */
-static float Weather_Smoothstep(float a, float b, float x) {
-
-  const float t = Clampf01((x - a) / (b - a));
-
-  return t * t * (3.f - 2.f * t);
-}
-
-/**
  * @see bg_weather.h
  */
 float Weather_Light(const WeatherSun *sun, uint32_t time, float overcast) {
 
-  const float day = Weather_Smoothstep(-12.f, 0.f, Weather_SunElevation(Weather_SunAt(sun, time)));
+  const float day = Smoothstepf(-12.f, 0.f, Weather_SunElevation(Weather_SunAt(sun, time)));
   if (day >= 1.f) {
     return 1.f;
   }
 
   // the moon's light grows faster than its lit share, as the real moon's does
-  const float risen = Weather_Smoothstep(-1.f, 12.f, Weather_SunElevation(Weather_MoonAt(sun, time)));
+  const float risen = Smoothstepf(-1.f, 12.f, Weather_SunElevation(Weather_MoonAt(sun, time)));
   const float full = powf(Weather_MoonIllumination(Weather_MoonAge(sun, time)), 1.5f);
   const float clear = 1.f - Clampf01(overcast);
 
