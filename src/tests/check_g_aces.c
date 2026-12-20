@@ -3137,7 +3137,7 @@ START_TEST(objective_score_and_limit)
     char state[64];
     gameTeamList[TEAM_RED].frags = 34;
     G_FormatTeamState_Aces(&gameTeamList[TEAM_RED], state, sizeof(state));
-    ck_assert_str_eq(state, "8:Objectives, of 10");
+    ck_assert_str_eq(state, "8:34 points, 10 to win");
 
     G_ScoreObjective(pilot, 2);
     ck_assert(G_CheckWinner_Aces());
@@ -3212,6 +3212,7 @@ static GameCap *Test_Cap(void) {
   cap->origin = MakeVec3(0.f, 0.f, 1500.f);
   cap->radius = 1000.f;
   cap->height = 1000.f;
+  cap->points = 5;
 
   return cap;
 }
@@ -3384,7 +3385,7 @@ START_TEST(cap_scores_a_minute_unbroken)
     ck_assert_int_eq(a->persistent.objectives, 5);
     ck_assert_int_eq(b->persistent.objectives, 0);
     ck_assert_int_eq(central->objectives, 0);
-    ck_assert_str_eq(broadcast, "The Entente held the Proyart CAP for a minute: 5 objective points\n");
+    ck_assert_str_eq(broadcast, "The Entente held the Proyart CAP for a minute: 5 points, 5 objective points\n");
     ck_assert_int_ge(configStrings, 1);
 
     // and the next minute scores again
@@ -3627,6 +3628,36 @@ START_TEST(objective_completed_by_a_team)
 END_TEST
 
 /**
+ * @brief A combat air patrol that names no objective still scores its points: each pilot of the holding team
+ * in it scores them, as a kill does, and the team with them, and no objective points at all.
+ */
+START_TEST(cap_scores_points_without_an_objective)
+  {
+    GameCap *cap = Test_Cap();
+
+    G_ResetObjectives();
+    cap->objective[0] = '\0';
+
+    GameTeam *entente = &gameTeamList[TEAM_RED];
+    GameClient *a = Test_Flier(0, entente, MakeVec3(100.f, 0.f, 1500.f), Vec3_Zero());
+    GameClient *b = Test_Flier(1, entente, MakeVec3(5000.f, 0.f, 1500.f), Vec3_Zero());
+
+    gameLevel.time = 1000;
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    *broadcast = '\0';
+
+    Test_RunCap(cap, 60000);
+    ck_assert_int_eq(a->persistent.score, 5);
+    // b is outside the patrol, and scores nothing
+    ck_assert_int_eq(b->persistent.score, 0);
+    ck_assert_int_eq(entente->frags, 5);
+    ck_assert_int_eq(a->persistent.objectives, 0);
+    ck_assert_int_eq(entente->objectives, 0);
+    ck_assert_str_eq(broadcast, "The Entente held the Proyart CAP for a minute: 5 points\n");
+  }
+END_TEST
+
+/**
  * @brief Where the level plays for no objectives, a team's card shows its points, and no text beneath.
  */
 START_TEST(team_card_shows_points_without_objectives)
@@ -3726,6 +3757,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, objective_spawns_and_counts_its_members);
   tcase_add_test(tcase, objective_completed_by_a_team);
   tcase_add_test(tcase, team_card_shows_points_without_objectives);
+  tcase_add_test(tcase, cap_scores_points_without_an_objective);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

@@ -161,12 +161,12 @@
   alignment: center;
 }
 
-/* a team's objective points and the limit, beneath its points, where the level plays for objectives */
+/* a team's points, beneath its objective points, where the level plays for objectives: smaller */
 #hud #clockRow AcesTeamScoreView > .objectives {
   alignment: center;
   font-family: Share Tech Mono;
   font-style: regular;
-  font-size: 14;
+  font-size: 11;
   color: #f2d27a;
   padding: 0 0 3 0;
 }

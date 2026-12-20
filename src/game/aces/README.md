@@ -403,9 +403,10 @@ for objectives, as the level's worldspawn, map list or scenario sets it.
 
 A level's combat air patrols, `func_cap`, are cylinders of sky over the lines, which a team holds by flying
 more aircraft in one than the other team does: a tie, or an empty sky, is no one's, and an aircraft on the
-ground does not count. A team that holds one every moment of a minute counts that minute toward the objective it names, by its `objective`
-key, and scores that objective's points, with each of its pilots in it on their own line; a patrol that names none
-scores nothing; and so on, for each minute it
+ground does not count. A team that holds one every moment of a minute scores each of its pilots in it its `points`, 5 unless it says
+otherwise, as a kill does, whether or not it names an objective; it also counts that minute toward the objective
+it names, by its `objective` key, which scores that objective's points, to the team and to each of its pilots in
+it. So on, for each minute it
 holds it. The moment it changes hands, or is tied, or empties, the minute begins again. Everyone is told
 when a team takes it, and each minute that a team scores by it. The chart draws each as a disc of its
 radius, shaded in the color of friend or foe for the team that holds it, or in ink for none, within a

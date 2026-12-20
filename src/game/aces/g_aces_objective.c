@@ -176,9 +176,9 @@ void G_FormatTeamState_Aces(const GameTeam *team, char *state, size_t size) {
   // points; the client shows the number before the colon, and the text after it, if any, beneath
   if (G_PlaysObjectives()) {
     if (gameLevel.objectiveLimit) {
-      snprintf(state, size, "%d:Objectives, of %d", team->objectives, gameLevel.objectiveLimit);
+      snprintf(state, size, "%d:%d points, %d to win", team->objectives, team->frags, gameLevel.objectiveLimit);
     } else {
-      snprintf(state, size, "%d:Objectives", team->objectives);
+      snprintf(state, size, "%d:%d points", team->objectives, team->frags);
     }
   } else {
     snprintf(state, size, "%d:", team->frags);
@@ -232,12 +232,13 @@ bool G_CheckWinner_Aces(void) {
 }
 
 /**
- * @brief How long, in milliseconds, a team holds a combat air patrol, without a break, to count a minute
- * toward its objective; and the radius and the height of one, in metres, by default.
+ * @brief How long, in milliseconds, a team holds a combat air patrol, without a break, to score a minute;
+ * and the radius and the height of one, in metres, and its points a minute, by default.
  */
 #define G_CAP_HOLD_MILLIS 60000
 #define G_CAP_RADIUS 1000.f
 #define G_CAP_HEIGHT 1000.f
+#define G_CAP_POINTS 5
 
 /**
  * @see g_aces.h
@@ -374,18 +375,26 @@ void G_Cap_Think(GameEntity *ent) {
   if (gameLevel.time - cap->since >= G_CAP_HOLD_MILLIS) {
     cap->since += G_CAP_HOLD_MILLIS;
 
-    // a minute counts toward the objective that the patrol names, if any, and scores that objective's points
-    const int32_t points = G_Objective_Points(cap->objective);
+    // a minute scores each pilot of the holding team in the patrol its points, as a kill does, whether or not
+    // the patrol names an objective; and counts toward that objective, if it names one, which scores its points
+    const int32_t objectivePoints = G_Objective_Points(cap->objective);
     G_Objective_Event(cap->objective, holder, NULL);
 
-    if (points) {
-      G_ForEachClient(cl, {
-        if (cl->persistent.team == holder && G_Cap_Counts(cap, cl)) {
-          cl->persistent.objectives += (uint32_t) points;
-        }
-      });
+    G_ForEachClient(cl, {
+      if (cl->persistent.team == holder && G_Cap_Counts(cap, cl)) {
+        G_ScorePoints(cl, cap->points);
 
-      gi.BroadcastPrint(PRINT_HIGH, "The %s held %s for a minute: %d objective points\n", holder->name, G_Cap_Title(cap), points);
+        if (objectivePoints) {
+          cl->persistent.objectives += (uint32_t) objectivePoints;
+        }
+      }
+    });
+
+    if (objectivePoints) {
+      gi.BroadcastPrint(PRINT_HIGH, "The %s held %s for a minute: %d points, %d objective points\n", holder->name,
+                        G_Cap_Title(cap), cap->points, objectivePoints);
+    } else {
+      gi.BroadcastPrint(PRINT_HIGH, "The %s held %s for a minute: %d points\n", holder->name, G_Cap_Title(cap), cap->points);
     }
   }
 
@@ -395,13 +404,14 @@ void G_Cap_Think(GameEntity *ent) {
 }
 
 /*QUAKED func_cap (.9 .7 .2) (-32 -32 -32) (32 32 32)
- Aces: a combat air patrol, a cylinder of sky that a team holds by flying more aircraft in it than the other team does. A team that holds it every moment of a minute counts that minute toward the objective it names, if any, and scores the objective's points, and so on for each minute that it holds it; the moment it changes hands, or is tied, or is empty, the minute begins again. Aircraft on the ground do not count. Everyone is told when a team takes it, and each minute that a team scores by it. The chart draws it, shaded in the color of the team that holds it, and the markers name it. Place it over the lines, by its origin alone if its defaults suit: a scenario can add one, as it has no brush.
+ Aces: a combat air patrol, a cylinder of sky that a team holds by flying more aircraft in it than the other team does. A team that holds it every moment of a minute scores each of its pilots in it its points, and counts that minute toward the objective it names, if any, and so on for each minute that it holds it; the moment it changes hands, or is tied, or is empty, the minute begins again. Aircraft on the ground do not count. Everyone is told when a team takes it, and each minute that a team scores by it. The chart draws it, shaded in the color of the team that holds it, and the markers name it. Place it over the lines, by its origin alone if its defaults suit: a scenario can add one, as it has no brush.
  -------- KEYS --------
  origin : The middle of the cylinder.
  name : Its name, which the chart, the markers and the messages give it, as "the Proyart CAP" (e.g. Proyart).
  radius : Its radius, in metres (default 1000).
  height : Its height, in metres (default 1000): its floor is half of it below its origin, and its ceiling half of it above.
- objective : The func_objective that each minute's hold counts toward, by its name. A minute scores only toward an objective: unset, a minute scores nothing; otherwise it scores that objective's points, to the team that holds it and to each of its pilots in it.
+ points : The score points that a minute's hold awards each of the holding team's pilots in it, as a kill does, whether or not the patrol names an objective: a whole number, 0 or more (default 5).
+ objective : The func_objective that each minute's hold counts toward, by its name, if any: unset, a minute scores no objective points; otherwise it scores that objective's points, to the team that holds it and to each of its pilots in it.
 */
 void G_func_cap(GameEntity *ent) {
 
@@ -418,6 +428,8 @@ void G_func_cap(GameEntity *ent) {
   cap->origin = ent->s.origin;
 
   Str_Copy(cap->name, gi.EntityValue(ent->def, "name")->string, sizeof(cap->name));
+
+  cap->points = G_EntityPoints(ent, G_CAP_POINTS);
 
   Str_Copy(cap->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(cap->objective));
   G_Objective_Ref(cap->objective);

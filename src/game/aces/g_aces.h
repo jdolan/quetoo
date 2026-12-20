@@ -462,6 +462,7 @@ typedef struct {
   char objective[MAX_QPATH];
   Vec3 origin;
   float radius, height;
+  int32_t points;
   const GameTeam *holder, *taken;
   uint32_t since;
   int32_t published;
