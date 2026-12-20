@@ -365,6 +365,25 @@ START_TEST(check_Aces_AlbatrosD3) {
 } END_TEST
 
 /**
+ * @brief The Nieuport 28 climbs to 3,000 m within the published range, from 7 min 53 s (aircraftinvestigation.info)
+ * to 11 min 30 s (Bowers), and it climbs faster than the Camel, which it was flown against, at every height.
+ */
+START_TEST(check_Aces_NieuportD28) {
+
+  const PMoveAircraft *n28 = Test_Aircraft("nieuport-28"), *camel = Test_Aircraft("sopwith-camel");
+
+  for (float altitude = 1000.f; altitude <= 3000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(n28, altitude), camelSeconds = Test_TimeToHeight(camel, altitude);
+    Test_Report("nieuport-28: climbs to %.0f m in %.2f min, the Camel in %.2f min\n", altitude,
+                seconds / 60.f, camelSeconds / 60.f);
+    ck_assert_msg(seconds < camelSeconds, "%.0f m in %.0f s, the Camel in %.0f s", altitude, seconds, camelSeconds);
+  }
+
+  const float to3000 = Test_TimeToHeight(n28, 3000.f) / 60.f;
+  ck_assert_msg(to3000 > 7.9f && to3000 < 11.5f, "3,000 m in %.2f min", to3000);
+} END_TEST
+
+/**
  * @brief The Halberstadt D.III climbs to its published heights in their published times, 1,000 m in
  * 4 min, 2,000 m in 9 and 3,000 m in 15, each within a tenth; and it is the slower of the autumn of
  * 1916's two German fighters, with one gun to the Albatros D.III's two, but the lighter loaded.
@@ -687,6 +706,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
+  tcase_add_test(tcase, check_Aces_NieuportD28);
   tcase_add_test(tcase, check_Aces_HalberstadtD3);
   tcase_add_test(tcase, check_Aces_AltitudeThrottlePower);
   tcase_add_test(tcase, check_Aces_AltitudeThrottleDetonates);
