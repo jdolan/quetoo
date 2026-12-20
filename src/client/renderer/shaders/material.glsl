@@ -489,7 +489,7 @@ void fogMaterialStage(inout vec4 color, in float viewDist, in vec3 modelPosition
   // distance does, by approaching the value that leaves the destination as it is, which the
   // blend function decides: scaling its color alone would darken the base under an alpha blend,
   // and blacken it under a multiplicative one
-  const float fog = fogFactor(viewDist), horizon = horizonFactor(modelPosition);
+  const float fog = fogFactor(viewDist, modelPosition), horizon = horizonFactor(modelPosition);
 
   float fade = 1.0;
   if ((material.flags & STAGE_FADE) == STAGE_FADE) {

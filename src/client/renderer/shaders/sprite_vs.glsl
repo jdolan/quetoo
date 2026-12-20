@@ -155,5 +155,5 @@ void main(void) {
 
   gl_Position = projection3D * view * vec4(position, 1.0);
 
-  outFog = max(fogFactor(length((view * vec4(position, 1.0)).xyz)), horizonFactor(position));
+  outFog = max(fogFactor(length((view * vec4(position, 1.0)).xyz), position), horizonFactor(position));
 }

@@ -271,6 +271,11 @@ void R_UpdateUniforms(const RenderView *view) {
     out->fogColor = Vec3_ToVec4(view->fogColor, fog ? Clampf01(r_fog->value) : 0.f);
     out->fogOpacity = view->fogOpacity > 0.f ? Minf(view->fogOpacity, 1.f) : 1.f;
 
+    // a fog with no ceiling lies at every height: its ceiling is beyond any that can be seen
+    out->fogCeiling = view->fogCeiling != 0.f ? view->fogCeiling : MAX_WORLD_DIST * 4.f;
+    out->fogAbove = Clampf01(view->fogAbove);
+    out->fogFalloff = Maxf(view->fogFalloff, 1.f);
+
     // without distance fog, push its ramp beyond anything that can be seen
     out->fogParams = MakeVec4(distanceFog ? fogNear : MAX_WORLD_DIST * 2.f,
                               distanceFog ? fogFar : MAX_WORLD_DIST * 4.f,

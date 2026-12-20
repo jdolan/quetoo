@@ -137,7 +137,7 @@ void main(void) {
     outColor.rgb *= (fragment.ambient + fragment.diffuse);
     outColor.rgb += fragment.specular;
 
-    outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist));
+    outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist, vertex.modelPosition));
 
     // the sky is sought only where the world fades into it, which most of what is seen does not
     const float horizon = horizonFactor(vertex.modelPosition);

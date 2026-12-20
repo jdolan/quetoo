@@ -107,6 +107,9 @@ struct uniformsBlock
     float4 sunColor;
     float4 sunGlow;
     float fogOpacity;
+    float fogCeiling;
+    float fogAbove;
+    float fogFalloff;
     float4 moonDirection;
     float4 moonColor;
     float4 cloudShadowMap;

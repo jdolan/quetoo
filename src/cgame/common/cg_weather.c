@@ -125,10 +125,11 @@ static const Vec3 ashFog = { { .46f, .43f, .40f } };
 static const Vec3 ashColor = { { .34f, .32f, .3f } };
 
 /**
- * @brief The height, in metres, over which the overcast clears as the eye climbs above the height
- * that the precipitation falls from.
+ * @brief The height, in metres, over which the precipitation's haze thins by a factor of e above the
+ * height that it falls from, and the overcast it falls from clears as the eye climbs above it: so
+ * that the haze has no top to be seen, from beneath or from above.
  */
-#define CG_PRECIPITATION_ABOVE 150.f
+#define CG_PRECIPITATION_ABOVE 250.f
 
 /**
  * @brief A column of the sky mask: which it is, in columns of its mask's width from the world's
@@ -545,9 +546,11 @@ void Cg_LoadWeather(void) {
 }
 
 /**
- * @brief Thickens the fog to the visibility through the precipitation, which grays it, and veils the
- * sky with the overcast it falls from, which clears as the eye climbs above it. The sky's own
- * overcast, the module's, hides the sun as much, at every height, but fogs nothing.
+ * @brief Thickens the fog to the visibility through the precipitation, which grays it, beneath the
+ * height that it falls from: a line of sight is fogged for as much of it as runs through the
+ * precipitation, from beneath it or from above it alike. The overcast that it falls from veils the
+ * sky, and clears as the eye climbs above it. The sky's own overcast, the module's, hides the sun as
+ * much, at every height, but fogs nothing.
  */
 static void Cg_UpdatePrecipitation(void) {
 
@@ -555,22 +558,27 @@ static void Cg_UpdatePrecipitation(void) {
   const float metre = cgameUnitsPerMetre;
 
   const float ceiling = Cg_PrecipitationCeiling();
-  const float above = Clampf01((cgi.view->origin.z - ceiling) / (CG_PRECIPITATION_ABOVE * metre));
+  const float falloff = CG_PRECIPITATION_ABOVE * metre;
 
-  const float overcast = Weather_Overcast(p) * (1.f - above);
+  // the precipitation's overcast, as thick at every height that it falls through; and as the eye
+  // sees the sky through it, which clears as its haze thins above that
+  const float falling = Weather_Overcast(p);
+  const float overcast = falling * expf(-Maxf(cgi.view->origin.z - ceiling, 0.f) / falloff);
 
   module.overcast = Maxf(overcast, Clampf01(Cg_SkyOvercast()));
 
-  if (overcast <= 0.f) {
+  if (falling <= 0.f) {
     return;
   }
 
   const float visibility = Weather_Visibility(p) * metre;
 
-  // the map's fog, or the precipitation's, whichever is the thicker
+  // the map's fog, which lies at every height, or the precipitation's, whichever is the thicker
   if (cgi.view->fogFar <= cgi.view->fogNear || visibility < cgi.view->fogFar) {
     cgi.view->fogNear = visibility * .02f;
     cgi.view->fogFar = visibility;
+    cgi.view->fogCeiling = ceiling;
+    cgi.view->fogFalloff = falloff;
   }
 
   // each falls in its own gray, in the share it has of the whole
@@ -579,10 +587,10 @@ static void Cg_UpdatePrecipitation(void) {
   tint = Vec3_Fmaf(tint, p->snow / total, snowFog);
   tint = Vec3_Fmaf(tint, p->ash / total, ashFog);
 
-  const Vec3 fog = Vec3_Scale(tint, Mixf(1.f, .75f, overcast));
+  const Vec3 fog = Vec3_Scale(tint, Mixf(1.f, .75f, falling));
 
-  cgi.view->fogColor = Vec3_Mix(cgi.view->fogColor, Vec3_Multiply(cgi.view->fogColor, fog), overcast);
-  cgi.view->fogHaze = Maxf(cgi.view->fogHaze, 30.f * overcast);
+  cgi.view->fogColor = Vec3_Mix(cgi.view->fogColor, Vec3_Multiply(cgi.view->fogColor, fog), falling);
+  cgi.view->fogHaze = Maxf(cgi.view->fogHaze, 30.f * falling);
 
   cgi.view->skyFog = Maxf(cgi.view->skyFog, .85f * overcast);
 }

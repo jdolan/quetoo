@@ -384,10 +384,13 @@ typedef struct {
 
     /**
      * @brief The share of what lies at and beyond the fog's far distance that the distance fog
-     * hides, from 0 to 1, and the padding that rounds the block to its vectors.
+     * hides, from 0 to 1; the height beneath which the fog lies whole, the share of it that lies at
+     * every height, and the height over which it thins by e above its ceiling.
      */
     float fogOpacity;
-    float padding[3];
+    float fogCeiling;
+    float fogAbove;
+    float fogFalloff;
 
     /**
      * @brief The direction toward the moon (xyz), and the cosine of the angular radius of its disc

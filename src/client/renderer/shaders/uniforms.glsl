@@ -311,6 +311,24 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
   float fogOpacity;
 
   /**
+   * @brief The height beneath which the distance fog lies whole, as rain does beneath its clouds;
+   * beyond any height that can be seen where the fog lies at every height. It and the next two sit
+   * in the padding after the opacity, so that no other uniform moves.
+   */
+  float fogCeiling;
+
+  /**
+   * @brief The share of the distance fog that lies at every height, from 0 to 1: the vapor of a
+   * cloud about the eye, which veils every line of sight alike.
+   */
+  float fogAbove;
+
+  /**
+   * @brief The height over which the distance fog thins by a factor of e above its ceiling.
+   */
+  float fogFalloff;
+
+  /**
    * @brief The direction toward the moon (xyz), and the cosine of the angular radius of its disc (w).
    */
   vec4 moonDirection;
@@ -409,17 +427,61 @@ float horizonFactor(in vec3 position) {
 }
 
 /**
- * @return How much of the distance fog lies between the eye and a point at the distance, from 0
- * to 1: no more than its opacity, however far.
+ * @return The distance fog's density at the height, from 0 to 1: all of it beneath its ceiling, as
+ * rain falls beneath its clouds, and above it thinning by a factor of e in each `fogFalloff`, so
+ * that it has no top to be seen.
  */
-float fogFactor(in float dist) {
-  return fogColor.a * fogOpacity * smoothstep(fogParams.x, max(fogParams.y, fogParams.x + 1.0), dist);
+float fogDensity(in float z) {
+  return exp(-max(z - fogCeiling, 0.0) / fogFalloff);
+}
+
+/**
+ * @return The distance fog between two heights, `low` beneath `high`: the integral of its density
+ * over them, which is their difference beneath the ceiling, and its falloff's share of its density
+ * at each end above it.
+ */
+float fogColumn(in float low, in float high) {
+
+  const float beneath = min(high, fogCeiling) - min(low, fogCeiling);
+  const float above = fogFalloff * (fogDensity(max(low, fogCeiling)) - fogDensity(max(high, fogCeiling)));
+
+  return beneath + above;
+}
+
+/**
+ * @return The share of the line of sight from the eye to the point that runs through the distance
+ * fog, from 0 to 1: its mean density along the line, which the heights of its ends give exactly,
+ * as the density varies with the height alone. The share of the fog that lies at every height
+ * reaches all of it.
+ */
+float fogLayer(in vec3 position) {
+
+  const float eye = viewOrigin().z;
+  const float low = min(eye, position.z), high = max(eye, position.z);
+
+  const float span = high - low;
+  const float mean = span > 1.0 ? fogColumn(low, high) / span : fogDensity(.5 * (low + high));
+
+  return mix(mean, 1.0, fogAbove);
+}
+
+/**
+ * @return How much of the distance fog lies between the eye and a point at the distance, from 0
+ * to 1: no more than its opacity, however far, and only for the share of the line of sight to it
+ * that runs through the fog.
+ * @param dist The distance from the eye to the point.
+ * @param position The point, in world space.
+ */
+float fogFactor(in float dist, in vec3 position) {
+  return fogColor.a * fogOpacity * smoothstep(fogParams.x, max(fogParams.y, fogParams.x + 1.0), dist * fogLayer(position));
 }
 
 /**
  * @return How much the distance fog hazes the sky in the direction: as much as it hides the distance
  * at and below the horizon, and none above the haze's elevation. Without distance fog, there is no
- * haze.
+ * haze. Above the horizon, a line of sight runs through only the column of fog over the eye, along
+ * it, which thins the haze as the eye climbs toward the ceiling and above it, and least toward the
+ * zenith; toward the horizon the column is ever longer, and the haze whole, as below it.
  */
 float hazeFactor(in vec3 dir) {
 
@@ -427,7 +489,17 @@ float hazeFactor(in vec3 dir) {
     return 0.0;
   }
 
-  return fogColor.a * fogOpacity * (1.0 - smoothstep(0.0, fogParams.z, normalize(dir).z));
+  const vec3 d = normalize(dir);
+
+  float layer = 1.0;
+  if (d.z > 0.0) {
+    const float eye = viewOrigin().z;
+    const float column = max(fogCeiling - eye, 0.0) + fogFalloff * fogDensity(max(eye, fogCeiling));
+    layer = clamp(column / (d.z * fogParams.y), 0.0, 1.0);
+  }
+  layer = mix(layer, 1.0, fogAbove);
+
+  return fogColor.a * fogOpacity * (1.0 - smoothstep(0.0, fogParams.z, d.z)) * layer;
 }
 
 /**

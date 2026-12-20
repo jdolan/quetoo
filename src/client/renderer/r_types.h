@@ -2628,6 +2628,21 @@ typedef struct RenderView {
   float fogOpacity;
 
   /**
+   * @brief The height, in units, beneath which the fog lies whole, as rain does beneath its clouds,
+   * or 0 for a fog at every height. Above it, the fog thins by a factor of e in each `fogFalloff`
+   * units, so that it has no top to be seen. A line of sight is fogged by the mean of the fog's
+   * density along it.
+   */
+  float fogCeiling;
+  float fogFalloff;
+
+  /**
+   * @brief The share of the fog, from 0 to 1, that lies at every height: the vapor of a cloud about
+   * the eye, which veils every line of sight alike.
+   */
+  float fogAbove;
+
+  /**
    * @brief The elevation, in degrees, to which the fog hazes the sky above the horizon, so that the
    * fogged distance meets the sky in the fog's color.
    */

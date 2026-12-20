@@ -746,6 +746,7 @@ static void Cg_UpdateFog(void) {
   cgi.view->fogNear = cgi.EntityValue(worldspawn, "fog_near")->value;
   cgi.view->fogFar = cgi.EntityValue(worldspawn, "fog_far")->value;
   cgi.view->fogOpacity = 1.f;
+  cgi.view->fogCeiling = cgi.view->fogFalloff = cgi.view->fogAbove = 0.f;
   cgi.view->fogHaze = (haze->parsed & ENTITY_FLOAT) ? haze->value : 8.f;
   cgi.view->fogEdge = Maxf(0.f, cgi.EntityValue(worldspawn, "fog_edge")->value);
 

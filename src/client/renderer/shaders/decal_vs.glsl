@@ -98,7 +98,7 @@ void main(void) {
 
   gl_Position = projection3D * view * model * position;
 
-  outFog = fogFactor(length((view * model * position).xyz));
+  outFog = fogFactor(length((view * model * position).xyz), outModelPosition);
   outHorizon = horizonFactor(outModelPosition);
 
   /*

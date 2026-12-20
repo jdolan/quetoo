@@ -454,11 +454,14 @@ static void Cg_UpdateCloudFog(void) {
   if (cgi.view->fogFar > cgi.view->fogNear) {
 
     // a fog without, of rain or of haze, hides the distance already: the cloud's closes it in on the
-    // eye geometrically as it goes in, so that it narrows evenly, and hazes the sky as it does
+    // eye geometrically as it goes in, so that it narrows evenly, and hazes the sky as it does. The
+    // rain lies beneath the clouds, but the vapor is about the eye, and veils every line of sight,
+    // above the rain as within it, as much as it is thick
     cgi.view->fogFar = expf(Mixf(logf(cgi.view->fogFar), logf(CG_CLOUD_WHITEOUT), density));
     cgi.view->fogNear = Mixf(Minf(cgi.view->fogNear, cgi.view->fogFar * .5f), 0.f, density);
     cgi.view->fogColor = Vec3_Mix(cgi.view->fogColor, vapor, density);
     cgi.view->fogHaze = Maxf(cgi.view->fogHaze, 90.f * density);
+    cgi.view->fogAbove = Maxf(cgi.view->fogAbove, density);
   } else {
 
     // in clear air, the vapor about the eye veils what is beyond it, near and far, as it veils the
@@ -467,6 +470,7 @@ static void Cg_UpdateCloudFog(void) {
     cgi.view->fogFar = CG_CLOUD_WHITEOUT;
     cgi.view->fogOpacity = density;
     cgi.view->fogColor = vapor;
+    cgi.view->fogAbove = 1.f;
   }
 
   cgi.view->skyFog = Maxf(cgi.view->skyFog, density);
@@ -766,12 +770,16 @@ static uint32_t Cg_PuffHash(int32_t index) {
 }
 
 /**
- * @return The distance, in metres, beyond which the view sees no cloud, as the renderer fogs the
- * sprites: the horizon's far distance, and the fog's where it hides all beyond it, as their cvars
- * may bring them nearer or push them farther; or `FLT_MAX` where nothing hides them, as where the
- * fog is thinned. A cloud left out nearer than this would vanish while it is seen.
+ * @return The distance, in metres, beyond which the view sees no cloud, as the renderer fades the
+ * sprites: the horizon's far distance, as its cvar may bring it nearer or push it farther. And in
+ * `fog`, the fog's far distance, where it hides all beyond it, as its cvars may move it, which
+ * hides a cloud only as far as the line of sight to it runs through the fog. Each is `FLT_MAX`
+ * where nothing hides them, as where the fog is thinned. A cloud left out nearer than these would
+ * vanish while it is seen.
  */
-static float Cg_CloudHorizon(void) {
+static float Cg_CloudHorizon(float *fog) {
+
+  *fog = FLT_MAX;
 
   if (!module.fog || module.fog->value < 1.f) {
     return FLT_MAX;
@@ -792,10 +800,38 @@ static float Cg_CloudHorizon(void) {
   const bool opaque = cgi.view->fogOpacity <= 0.f || cgi.view->fogOpacity >= 1.f;
 
   if (cgi.view->fogFar > cgi.view->fogNear && fogFar > fogNear && opaque) {
-    horizon = Minf(horizon, fogFar);
+    *fog = fogFar;
   }
 
   return horizon;
+}
+
+/**
+ * @return The share of the line of sight from the eye's height to the height that runs through the
+ * fog, as the renderer reckons it (fogLayer): all of it for a fog at every height; and for one that
+ * lies whole beneath its ceiling and thins above it, the mean of its density along the line, and
+ * the share of it that lies at every height.
+ */
+static float Cg_FogLayer(float eye, float z) {
+
+  const float ceiling = cgi.view->fogCeiling;
+  if (ceiling == 0.f) {
+    return 1.f;
+  }
+
+  const float falloff = Maxf(cgi.view->fogFalloff, 1.f);
+  const float low = Minf(eye, z), high = Maxf(eye, z);
+
+  float mean;
+  if (high - low > 1.f) {
+    const float beneath = Minf(high, ceiling) - Minf(low, ceiling);
+    const float above = falloff * (expf(-Maxf(low - ceiling, 0.f) / falloff) - expf(-Maxf(high - ceiling, 0.f) / falloff));
+    mean = (beneath + above) / (high - low);
+  } else {
+    mean = expf(-Maxf(.5f * (low + high) - ceiling, 0.f) / falloff);
+  }
+
+  return Mixf(mean, 1.f, Clampf01(cgi.view->fogAbove));
 }
 
 /**
@@ -817,7 +853,8 @@ static void Cg_AddClouds(void) {
   const Vec3 eye = cgi.view->origin;
   const Vec3 forward = cgi.view->forward;
 
-  const float horizon = Cg_CloudHorizon();
+  float fog;
+  const float horizon = Cg_CloudHorizon(&fog);
 
   // the cone of the view, whose fov holds its half angles, widened to its corners
   const float tanX = tanf(Radians(cgi.view->fov.x)), tanY = tanf(Radians(cgi.view->fov.y));
@@ -839,6 +876,12 @@ static void Cg_AddClouds(void) {
     float distance;
     const Vec3 dir = Vec3_NormalizeLength(Vec3_Subtract(center, eye), &distance);
     if (distance - radius > horizon) {
+      continue;
+    }
+
+    // the fog hides it as far as the line of sight to it runs through the fog: reckoned to its top,
+    // of which the fog beneath the clouds hides the least
+    if ((distance - radius) * Cg_FogLayer(eye.z, center.z + radius) > fog) {
       continue;
     }
 
