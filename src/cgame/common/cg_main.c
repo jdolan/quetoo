@@ -219,7 +219,7 @@ static void Cg_Init(void) {
   cg_quickJoinMaxPing = cgi.AddCvar("cg_quickJoinMaxPing", "200", CVAR_ARCHIVE, "Maximum ping allowed for quick join");
   cg_quickJoinMinClients = cgi.AddCvar("cg_quickJoinMinClients", "1", CVAR_ARCHIVE, "Minimum clients allowed for quick join");
   cg_spritePhysics = cgi.AddCvar("cg_spritePhysics", "1", CVAR_ARCHIVE, "Whether to enable sprite physics or not.");
-  cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "1", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
+  cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "3", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
   // deliberately not archived: the server overrules this whenever it decides what, if anything,
   // is being watched, so a persisted value would be one the player never chose
   cg_cameraMode = cgi.AddCvar("cg_cameraMode", "0", 0,

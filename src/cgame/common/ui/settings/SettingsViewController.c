@@ -229,6 +229,7 @@ static void refreshQualityControls(SettingsViewController *self) {
   $(self->bloom, setValue, cgi.GetCvarValue("r_bloom") > 0.f
     ? max(2, cgi.GetCvarInteger("r_bloomIterations")) : 0);
   $(self->grassDensity, setValue, cgi.GetCvarValue("cg_grassDensity"));
+  $(self->vegetationDensity, setValue, cgi.GetCvarValue("cg_vegetationDensity"));
   $(self->quality, selectOptionWithValue, (ident) detectQualityPreset());
   $(self->voiceThreshold, setValue, cgi.GetCvarValue("s_voiceThreshold"));
   $(self->viewController.view, updateBindings, NULL);
@@ -272,6 +273,15 @@ static void didSetLightingDistance(Slider *slider, double value) {
  */
 static void didSetGrassDensity(Slider *slider, double value) {
   cgi.SetCvarInteger("cg_grassDensity", (int32_t) value);
+  refreshQualityControls(slider->delegate.self);
+}
+
+/**
+ * @brief SliderDelegate callback for trees. The Slider chooses `cg_vegetationDensity`, as a
+ * multiple of the map's own.
+ */
+static void didSetVegetationDensity(Slider *slider, double value) {
+  cgi.SetCvarInteger("cg_vegetationDensity", (int32_t) value);
   refreshQualityControls(slider->delegate.self);
 }
 
@@ -464,6 +474,7 @@ static void loadView(ViewController *self) {
     MakeOutlet("lightingDistance", &this->lightingDistance),
     MakeOutlet("bloom", &this->bloom),
     MakeOutlet("grassDensity", &this->grassDensity),
+    MakeOutlet("vegetationDensity", &this->vegetationDensity),
     MakeOutlet("playbackDevice", &playbackDevice),
     MakeOutlet("captureDevice", &captureDevice),
     MakeOutlet("voiceMode", &voiceMode),
@@ -501,6 +512,11 @@ static void loadView(ViewController *self) {
   this->grassDensity->delegate = (SliderDelegate) {
     .self = this,
     .didSetValue = didSetGrassDensity,
+  };
+
+  this->vegetationDensity->delegate = (SliderDelegate) {
+    .self = this,
+    .didSetValue = didSetVegetationDensity,
   };
 
   this->voiceThreshold->delegate.didSetValue = didSetVoiceThreshold;

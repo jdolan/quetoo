@@ -408,6 +408,21 @@
                           "values": [1, 2, 4],
                           "labels": ["Low", "Medium", "High"]
                         }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Trees"
+                          }
+                        },
+                        "control": {
+                          "class": "Slider",
+                          "identifier": "vegetationDensity",
+                          "classNames": ["effectQuality"],
+                          "values": [1, 2, 3],
+                          "labels": ["Low", "Medium", "High"]
+                        }
                       }
                     ]
                   }
