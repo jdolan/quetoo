@@ -508,6 +508,57 @@ one of their own team's aircraft is in the line of fire, and their bullets harm 
 A nest's keys are those of an anti-aircraft gun: its `angle`, `rate`, `range`, `health`, `points`, `name`,
 `targetname`, `START_OFF` and `model`. It has no model of its own yet: the field gun's stands in for it.
 
+## Kite balloons
+
+A level's kite balloons, `misc_balloon_team1` for the Entente, `misc_balloon_team2` for the Central
+Powers, or `misc_balloon` for neither, hang over the lines on their tethers, as the war's observers
+did: a Caquot type, 28 m from nose to fins, its basket beneath it. A balloon hangs where its `height`
+puts it above the ground beneath its origin, 1,000 m unless it says otherwise, and sways at its tether,
+heaving, rolling and wandering about it with the wind's gusts, with its nose along its `angle`, into the
+wind. It has the `health` its key gives, 250 unless it says otherwise: a bullet does 10, so that about
+twenty-five of them burn it, as a bomb does at once. An enemy pilot who harms it is remembered, for the
+credit.
+
+A balloon is in one of six states, and each leads to the next:
+
+| State | What it is | How long |
+|---|---|---|
+| Hanging | At its tether, swaying; it can be shot | Until its health is gone |
+| Rising | A new balloon, hauled up from its winch at 4.5 m/s, which can be shot as it rises | About three and a half minutes to a kilometre, then it hangs |
+| Burning | Alight from the top, and charring black, its tether burnt through, still where it hung; it can no longer be harmed | 3 s |
+| Falling | Fallen free, burning, turning as it comes, at up to 24 m/s | Until it strikes the ground or anything solid |
+| Wreck | A fire where it crashed, in a burst of flame, with no model of its own, fading | 25 s |
+| Down | Gone | Until two minutes after it crashed, when its winch hauls up another, whole and unburnt, with the harm done the last forgotten |
+
+Its downing is scored the moment it catches fire, and not when it crashes: the pilot who did it the most
+harm scores its `points`, 3 unless it says otherwise, and every other enemy pilot who harmed it an assist's
+point, and the game tells everyone of it. A balloon that burns with no enemy's hand in it scores no one
+anything, and one that a pilot burns of their own team's costs them what a team kill does. Their own
+team's fire harms a balloon, as it does a gun or an aircraft, no more than `g_friendlyFire` allows: none at
+`0`, and the whole of it at `1`. A pilot who flies into a balloon burns it, and pays for it, as the next paragraph tells.
+The bots defend their team's balloons, and go after whoever threatens them, as [Overview](#overview)
+tells.
+
+A balloon's box is its envelope and basket, 29.2 m long, 11.7 m across and 16 m tall, with most of it above
+its origin, turned as the balloon hangs and swings. An aircraft meets that box as it is, turned, and meets
+it with whichever of its parts' boxes touches it first: the envelope and its rigging tear away the
+structure that struck them, shatter the propeller or kill the pilot, as meeting another aircraft's
+fuselage at the same speed would, and the balloon burns, and is credited to the pilot who flew into it. The
+bullets and the shells that strike it meet the least box about the turned one, along the world's axes, as
+every entity's is, which is larger than the balloon is at its nose and its fins.
+
+Its keys, in `misc_balloon`'s entity definition:
+
+| Key | Meaning | Default |
+|---|---|---|
+| `height` | How high above the ground beneath its origin it hangs, in metres | `1000` |
+| `health` | The damage it takes before it burns | `250` |
+| `angle` | The heading of its nose, in degrees | `180` |
+| `points` | The points that downing it scores an enemy pilot: a whole number, 0 or more | `3` |
+
+Place a balloon with its origin higher than the highest terrain beneath it: the game finds the ground
+beneath it, and warns of a balloon that has none. A level holds up to 16 balloons; the rest are dropped, and warned of.
+
 ## Scenarios
 
 A map can host several scenarios, each with its own entities and settings, without being built again.
