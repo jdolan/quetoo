@@ -259,6 +259,8 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
   for (int32_t i = 0; i < G_MAX_GROUND_GUNS; i++) {
     gameGroundGuns[i].harm[cl->ps.client] = 0.f;
   }
+
+  G_ForgetTouches(cl);
 }
 
 /**

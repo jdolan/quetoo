@@ -628,6 +628,26 @@ static void G_AircraftCollideBalloon(const GameAircraftBoxes *a, GameBalloon *ba
 /**
  * @see g_aces.h
  */
+void G_ForgetTouches(const GameClient *cl) {
+
+  if (!cl) {
+    memset(touchTimes, 0, sizeof(touchTimes));
+    memset(balloonTouchTimes, 0, sizeof(balloonTouchTimes));
+    return;
+  }
+
+  const int32_t client = cl->ps.client;
+
+  for (int32_t i = 0; i < MAX_CLIENTS; i++) {
+    touchTimes[Mini(client, i)][Maxi(client, i)] = 0;
+  }
+
+  memset(balloonTouchTimes[client], 0, sizeof(balloonTouchTimes[client]));
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_CollideAircraft(GameClient *cl) {
 
   GameAircraftState *s = &gameAircraft[cl->ps.client];

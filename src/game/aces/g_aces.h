@@ -688,6 +688,13 @@ void G_RunFire(GameClient *cl, GameAircraftState *s, float dt);
 void G_CollideAircraft(GameClient *cl);
 
 /**
+ * @brief Forgets when the client's aircraft last touched another's, or a balloon: of a client who leaves,
+ * so that whoever takes their slot meets what they touch afresh, or, for a null client, of every client,
+ * as a new level begins, whose clock and balloons are not the last's.
+ */
+void G_ForgetTouches(const GameClient *cl);
+
+/**
  * @brief Fills `zones` with the parts of the flying aircraft that an attack along the direction
  * passes through, in the order it meets them: on through each, as a bullet goes on through fabric
  * and wood and the pilot, until the engine's block stops it, or out the other side. The fuselage

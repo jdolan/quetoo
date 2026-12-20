@@ -574,6 +574,9 @@ void G_LevelWillSpawn_Aces(void) {
 
   // and the last level's balloons name its entities, which this level's may reuse as anything else
   memset(gameBalloons, 0, sizeof(gameBalloons));
+
+  // and the contacts that its aircraft made with them, and with each other
+  G_ForgetTouches(NULL);
 }
 
 /**
