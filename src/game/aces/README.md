@@ -382,7 +382,7 @@ the time limit, the team ahead on objectives wins, where the level plays for the
 a tie, or else the team ahead on points: "The Entente win on objectives, 15 to 10".
 
 Each team's card beside the clock shows its objective points where the level plays for objectives, else its points, as
-the server decides; beneath it, its objectives and the limit. The scoreboard shows each pilot's beside their points, and each
+the server decides; beneath it, its points and the objective limit, in a smaller font. The scoreboard shows each pilot's beside their points, and each
 team's beside its own.
 
 ### Objectives: `func_objective`
