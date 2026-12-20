@@ -53,6 +53,20 @@ static int32_t numLandmarks;
 static char landmarksLevel[MAX_QPATH];
 
 /**
+ * @return The team with the id, or `NULL` for none: a team's id is not its index in the game's teams.
+ */
+static const CGameTeamInfo *teamById(int32_t id) {
+
+  for (int32_t i = 0; i < cgameState.numTeams; i++) {
+    if (cgameState.teams[i].id == id) {
+      return &cgameState.teams[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
  * @see MarkersView.h
  */
 int32_t Cg_FindPlaces(CGameMarker *places, int32_t max) {
@@ -79,7 +93,7 @@ int32_t Cg_FindPlaces(CGameMarker *places, int32_t max) {
     *place = (CGameMarker) { .kind = CG_MARKER_PLACE, .center = field->center };
     Str_Copy(place->name, field->name, sizeof(place->name));
 
-    place->team = field->team >= 0 && field->team < MAX_TEAMS ? &cgameState.teams[field->team] : NULL;
+    place->team = teamById(field->team);
   }
 
   if (Str_Compare(level, landmarksLevel)) {
@@ -158,7 +172,7 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
       Str_Copy(marker->name, "Balloon", sizeof(marker->name));
       marker->center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(ent->origin, middle.x, forward), -middle.y, right), middle.z, up);
       marker->radius = model->radius;
-      marker->team = s->BALLOON_LIVERY == 1 || s->BALLOON_LIVERY == 2 ? &cgameState.teams[s->BALLOON_LIVERY - 1] : NULL;
+      marker->team = (s->BALLOON_LIVERY == 1 || s->BALLOON_LIVERY == 2) && s->BALLOON_LIVERY <= cgameState.numTeams ? &cgameState.teams[s->BALLOON_LIVERY - 1] : NULL;
     }
   }
 
@@ -179,7 +193,7 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
     marker->role = a->role;
     marker->center = Vec3_Add(a->origin, MakeVec3(0.f, 0.f, 1.f));
     marker->radius = 2.5f;
-    marker->team = a->team >= 0 && a->team < cgameState.numTeams ? &cgameState.teams[a->team] : NULL;
+    marker->team = teamById(a->team);
   }
 
   return count;

@@ -199,7 +199,6 @@ static ImageView *nextIcon(ChartView *self, ChartIcon which, const char *classNa
     $(view, removeClassName, "thing");
     $(view, removeClassName, "formation");
     $(view, addClassName, className);
-    $(view, invalidateStyle);
   }
 
   icon->color = *color;
@@ -220,7 +219,6 @@ static void setClassName(View *view, const char *className, bool on) {
     } else {
       $(view, removeClassName, className);
     }
-    $(view, invalidateStyle);
   }
 }
 
@@ -246,7 +244,6 @@ static Label *nextLabel(ChartView *self, const char *text, const char *className
     $(view, removeClassName, "airStart");
     $(view, removeClassName, "artillery");
     $(view, addClassName, className);
-    $(view, invalidateStyle);
     $(label->text, setText, NULL);
   }
 
@@ -419,6 +416,12 @@ static void render(View *self, Renderer *renderer) {
   }
 
   this->sheet->frame = sheet;
+
+  // a sheet with no area has nothing to scale to: before the first layout, or on a screen with no height
+  if (sheet.w <= 0 || sheet.h <= 0) {
+    super(View, self, render, renderer);
+    return;
+  }
 
   // the chart in flight is as translucent as the pilot likes, so that it hides little of the world
   this->sheet->alpha = this->fullscreen ? 1.f : Clampf(cg_chartAlpha->value, 0.f, 1.f);
