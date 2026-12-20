@@ -259,6 +259,31 @@ START_TEST(check_Aces_RideTakeOff) {
 } END_TEST
 
 /**
+ * @brief The share of a ride that an aircraft keeps is of the air over its wing, not of the ground
+ * under its wheels: all of it at rest and none at flying speed, in a calm; and none at all in a wind
+ * that blows the air over it fast enough to fly, though it moves slowly over the ground.
+ */
+START_TEST(check_Aces_RideShare) {
+
+  Pm_SetWind(NULL);
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    ck_assert_float_eq(Cg_RideShare(a, Vec3_Zero()), 0.f);
+    ck_assert_float_eq(Cg_RideShare(a, MakeVec3(-2.f * a->stallSpeed, 0.f, 0.f)), 0.f);
+
+    const Vec3 taxi = MakeVec3(-10.f, 0.f, 0.f);
+    ck_assert_float_gt(Cg_RideShare(a, taxi), 0.f);
+
+    // a gale blowing east, at the aircraft that taxis west into it
+    Pm_SetWind(&(PMoveWind) { .speed = 20.f * a->stallSpeed, .angle = 0.f });
+    ck_assert_float_eq(Cg_RideShare(a, taxi), 0.f);
+    Pm_SetWind(NULL);
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddTurfTests(TCase *tcase) {
@@ -267,4 +292,5 @@ void Test_AddTurfTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_RideRest);
   tcase_add_test(tcase, check_Aces_RideRolls);
   tcase_add_test(tcase, check_Aces_RideTakeOff);
+  tcase_add_test(tcase, check_Aces_RideShare);
 }
