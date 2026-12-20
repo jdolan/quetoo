@@ -837,6 +837,12 @@ class TerrainMapTest(unittest.TestCase):
     self.assertGreater(self.rgb[py, px, 1], 0.5)
     self.assertEqual(len(self.woods), self.preset["woods"] + 1)
 
+  def test_open_country_has_no_random_woods(self):
+    # --woods 0 scatters none, so that a map with few trees, such as Ypres, has only the woods it is given
+    open_preset = dict(self.preset, woods=0)
+    _, _, woods = terrainmap.overlay(valley(), (8000, 8000), (0, 200), 256, open_preset, 7, [(2000, 2500, 300)])
+    self.assertEqual(woods, [(2000, 2500, 300)])
+
   def test_roads_join_the_villages(self):
     self.assertGreaterEqual(len(self.villages), 2)
     roads = self.rgb[..., 0]

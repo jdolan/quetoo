@@ -436,14 +436,20 @@ def add_arguments(p):
   p.add_argument("--pixels", type=int, default=2048, help="the terrain map's width and height (default 2048)")
   p.add_argument("--preset", choices=sorted(PRESETS), default="farmland", help="the terrain map's kind (default farmland)")
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
+  p.add_argument("--woods", type=int, metavar="N",
+                 help="how many random woods to scatter, besides any --wood (default: the preset's; 0 for open country)")
   p.add_argument("--wood", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="a wood centered here, of this radius, besides the random ones; repeatable")
 
 
 def run(args) -> int:
-  preset = PRESETS[args.preset]
+  preset = dict(PRESETS[args.preset])
+  if args.woods is not None:
+    preset["woods"] = args.woods
   seed = preset["seed"] if args.seed is None else args.seed
   try:
+    if args.woods is not None and args.woods < 0:
+      raise TerrainMapError("--woods must be zero or more")
     if args.pixels < 64:
       raise TerrainMapError("the terrain map needs at least 64 pixels across")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
