@@ -304,6 +304,30 @@ START_TEST(check_EntityState_Bits) {
 } END_TEST
 
 /**
+ * @brief An angle that is no number, infinite, or huge is written in range at once, not looped
+ * into range, and a non-finite one is written as none.
+ */
+START_TEST(check_Angle_NonFinite) {
+  const float angles[] = { NAN, INFINITY, -INFINITY, 1e9f, -1e9f, -1e-9f, 360.f, -360.f };
+  for (size_t i = 0; i < lengthof(angles); i++) {
+    byte buffer[MAX_MSG_SIZE];
+    MemBuf buf;
+    Mem_InitBuffer(&buf, buffer, sizeof(buffer));
+    Net_WriteAngle(&buf, angles[i]);
+    ck_assert_uint_eq(buf.size, 2);
+    // the reader returns what a signed short holds, so an angle past 180 reads back negative
+    float angle = Net_ReadAngle(&buf);
+    if (angle < 0.f) {
+      angle += 360.f;
+    }
+    ck_assert(angle >= 0.f && angle < 360.f);
+    if (i < 3 || i >= 6) {
+      ck_assert_float_eq(angle, 0.f);
+    }
+  }
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -322,6 +346,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_EntityState_Media_RoundTrip);
   tcase_add_test(tcase, check_EntityState_Data_RoundTrip);
   tcase_add_test(tcase, check_EntityState_Bits);
+  tcase_add_test(tcase, check_Angle_NonFinite);
 
   Suite *suite = suite_create("check_net_message");
   suite_add_tcase(suite, tcase);
