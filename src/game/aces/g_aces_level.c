@@ -301,6 +301,8 @@ void G_FrameDidEnd_Aces(void) {
 
   G_RunAerodromes();
 
+  G_RunFlights();
+
   G_ForEachClient(cl, {
     G_RunGunners(cl);
 
@@ -566,6 +568,9 @@ void G_ConfigureLevel_Aces(void) {
   // after every member has spawned, so each one's objective is known
   G_InitObjectives();
 
+  // the flights take off from the aerodromes, and fly their waypoints
+  G_InitFlights();
+
   G_InitArtillery();
 }
 
@@ -583,6 +588,8 @@ void G_LevelWillSpawn_Aces(void) {
 
   memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
   gameNumGroundGuns = 0;
+
+  memset(&gameScenario, 0, sizeof(gameScenario));
 
   // the bots' state names the last level's guns, sites and teammates: they begin this one anew
   memset(gamePilots, 0, sizeof(gamePilots));
@@ -694,6 +701,16 @@ bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_Compare(ent->classname, "func_objective")) {
     G_func_objective(ent);
+    return true;
+  }
+
+  if (!Str_Compare(ent->classname, "info_waypoint")) {
+    G_info_waypoint(ent);
+    return true;
+  }
+
+  if (!Str_Compare(ent->classname, "info_flight")) {
+    G_info_flight(ent);
     return true;
   }
 

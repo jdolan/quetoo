@@ -566,6 +566,12 @@ typedef struct {
   char ai[MAX_INFO_STRING_VALUE];
 
   /**
+   * @brief The objective its crews count toward, by its name, or none: each crew that gets home is a
+   * progress of its team's, and each crew shot down is one of the enemy's.
+   */
+  char objective[MAX_QPATH];
+
+  /**
    * @brief How many aircraft it flies, up to G_MAX_FLIGHT_CREWS.
    */
   int32_t count;
@@ -1265,6 +1271,12 @@ void G_info_waypoint(GameEntity *ent);
  * describes it.
  */
 void G_info_flight(GameEntity *ent);
+
+/**
+ * @brief Where a scripted flight's leader flies, at what altitude, and whether it bombs now. False unless
+ * the client leads a flight that is flying its route, or heading home.
+ */
+bool G_Flight_Leg(const GameClient *cl, Vec3 *point, float *altitude, bool *bomb);
 
 /**
  * @brief Resolves each waypoint's next, and each flight's aerodrome and first waypoint, warning of any

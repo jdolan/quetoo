@@ -1,0 +1,626 @@
+/*
+ * Copyright(c) 2002-2026 Jay Dolan, Quetoo: Aces
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
+
+#include "g_aces.h"
+
+#include "g_ai_info.h"
+#include "g_ai_main.h"
+
+GameScenario gameScenario;
+
+/**
+ * @brief How far, in metres, a flight leader must be from its waypoint to have reached it, and how long,
+ * in milliseconds, a flight waits for its field to open before it takes off.
+ */
+#define G_FLIGHT_REACH 300.f
+#define G_FLIGHT_RETRY_MILLIS 5000
+
+/**
+ * @brief How near, in metres, a flight must come to its aerodrome's middle to be home, and how high
+ * above it it flies there.
+ */
+#define G_FLIGHT_HOME_RANGE 800.f
+#define G_FLIGHT_HOME_HEIGHT 300.f
+
+/**
+ * @brief How long, in milliseconds, a flight circles a bombing waypoint when its `wait` is none, for its
+ * leader to bomb it, and a spotting waypoint when it is none.
+ */
+#define G_FLIGHT_BOMB_MILLIS 20000
+
+/**
+ * @brief How far, in metres, a circling flight leader's course is from its waypoint, and a waypoint's
+ * spotting points when its `points` is none.
+ */
+#define G_FLIGHT_CIRCLE_RADIUS 400.f
+#define G_FLIGHT_SPOT_POINTS 5
+
+/**
+ * @return The value of a numeric key of an entity, or the fallback if it is unset.
+ */
+static float Flight_Value(const GameEntity *ent, const char *key, float fallback) {
+  const Entity *value = gi.EntityValue(ent->def, key);
+  return (value->parsed & ENTITY_FLOAT) ? value->value : fallback;
+}
+
+/**
+ * @return The waypoint with the targetname, by its index, or -1.
+ */
+static int32_t Flight_Waypoint(const char *targetName) {
+
+  if (!*targetName) {
+    return -1;
+  }
+
+  for (int32_t i = 0; i < gameScenario.numWaypoints; i++) {
+    if (!Str_Compare(gameScenario.waypoints[i].targetName, targetName)) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @return The flight's aerodrome's middle, which is where it goes home to.
+ */
+static Vec3 Flight_Middle(const GameInfoFlight *flight) {
+  return flight->aerodrome->entity->s.origin;
+}
+
+/**
+ * @return The nth of the space-separated words of a string, into the buffer, or false if there are not so many.
+ */
+static bool Flight_Word(const char *words, int32_t n, char *word, size_t size) {
+
+  const char *s = words;
+  for (int32_t i = 0; i <= n; i++) {
+
+    while (*s == ' ') {
+      s++;
+    }
+
+    if (!*s) {
+      return false;
+    }
+
+    const char *end = s;
+    while (*end && *end != ' ') {
+      end++;
+    }
+
+    if (i == n) {
+      const size_t length = Minf(end - s, size - 1);
+      memcpy(word, s, length);
+      word[length] = '\0';
+      return true;
+    }
+
+    s = end;
+  }
+
+  return false;
+}
+
+/**
+ * @return The number of the space-separated words of a string.
+ */
+static int32_t Flight_Count(const char *words) {
+
+  char word[MAX_INFO_STRING_VALUE];
+  int32_t count = 0;
+
+  while (Flight_Word(words, count, word, sizeof(word))) {
+    count++;
+  }
+
+  return Maxi(count, 1);
+}
+
+/*QUAKED info_waypoint (.9 .6 .1) (-16 -16 -16) (16 16 16) BOMB SPOT
+ Aces: a waypoint on a scripted flight's route, at its origin, which is the height the flight flies at there. The route is chained by `target`: each waypoint's target names the next one's targetname, and the last has none, when the flight goes home to its aerodrome. A flight flies to the waypoint, circles it for its wait, and goes on. The waypoint is a point, which nothing draws, and which the level frees as it spawns.
+ -------- SPAWNFLAGS --------
+ BOMB (1): the flight's leader bombs the ground beneath it, as the waypoint's radius reaches, and the flight goes on once its bombs are gone.
+ SPOT (2): the flight spots from it, and scores its points when it is home.
+ -------- KEYS --------
+ targetname : The name that the previous waypoint, or the flight's target, chains to it.
+ target : The targetname of the next waypoint of the route; unset, the route ends here and the flight goes home.
+ wait : How long the flight circles the waypoint, in seconds, before it goes on (default: none, for a bombing waypoint 20 seconds, to let its leader bomb).
+ radius : How near, in metres, the leader comes to bomb, and how near it must come to reach the waypoint (default 150).
+ points : The objective points that a spotting waypoint scores, when its flight is home (default 5).
+*/
+/**
+ * @brief Forms a `info_waypoint`: a point on a flight's route, which the entity names by its targetname
+ * and chains to the next by its target. What the flight does there is by its spawnflags, how long it
+ * circles, and what it scores by spotting it. The entity is not needed once it is read.
+ */
+void G_info_waypoint(GameEntity *ent) {
+
+  if (gameScenario.numWaypoints == G_MAX_WAYPOINTS) {
+    G_Warn("%s is one more than the %d waypoints a level holds, and is dropped\n", etos(ent), G_MAX_WAYPOINTS);
+    G_FreeEntity(ent);
+    return;
+  }
+
+  GameWaypoint *waypoint = &gameScenario.waypoints[gameScenario.numWaypoints++];
+  memset(waypoint, 0, sizeof(*waypoint));
+
+  Str_Copy(waypoint->targetName, gi.EntityValue(ent->def, "targetname")->string, sizeof(waypoint->targetName));
+  Str_Copy(waypoint->target, gi.EntityValue(ent->def, "target")->string, sizeof(waypoint->target));
+
+  waypoint->origin = ent->s.origin;
+  waypoint->flags = (int32_t) Flight_Value(ent, "spawnflags", 0.f);
+  waypoint->wait = (uint32_t) (Maxf(Flight_Value(ent, "wait", 0.f), 0.f) * 1000.f);
+  waypoint->radius = Maxf(Flight_Value(ent, "radius", 150.f), 1.f);
+  waypoint->points = (int32_t) Flight_Value(ent, "points", G_FLIGHT_SPOT_POINTS);
+  waypoint->next = -1;
+
+  G_FreeEntity(ent);
+}
+
+/*QUAKED info_flight (.9 .6 .1) (-16 -16 -16) (16 16 16)
+ Aces: a scripted flight: a team's aircraft that take off from an aerodrome, and fly a route of info_waypoints, bombing and spotting as they go, and that are home when they reach their aerodrome. Its crews are bots, which fly its aircraft in turn; the leader flies the route and its wingmen fly on it, in formation. A crew that is shot down is struck off, and is not respawned for the flight. The flight takes off `delay` seconds after the level begins, and again `respawn` seconds after each sortie, or never when `respawn` is -1. The entity is not needed once it is read.
+ -------- KEYS --------
+ name : Its name, which its take-off is announced by, e.g. "the Gotha raid". Default "the flight".
+ aerodrome : The name of the aerodrome that it takes off from: the aerodrome's name, not its targetname.
+ target : The targetname of its first waypoint.
+ aircraft : The aircraft that its crews fly, each `<aircraft>[/<livery>]`, separated by spaces: the leader the first, and each wingman the next in turn.
+ ai : The AI players who crew it first, by name, separated by spaces; the rest are chosen at random from the roster.
+ count : How many aircraft it flies, from 1 to 4 (default 1).
+ delay : How long, in seconds, after the level begins that it first takes off (default 120).
+ respawn : How long, in seconds, after a sortie ends that it takes off again, or -1 to fly only once (default 180).
+*/
+/**
+ * @brief Forms a `info_flight`: a flight of up to four aircraft that a team sends from an aerodrome along
+ * a route of waypoints, with its respawn rules. Its crews are bots, which fly its aircraft in turn, and
+ * the AI players named in its `ai` key come first. The entity is not needed once it is read.
+ */
+void G_info_flight(GameEntity *ent) {
+
+  if (gameScenario.numFlights == G_MAX_FLIGHTS) {
+    G_Warn("%s is one more than the %d flights a level holds, and is dropped\n", etos(ent), G_MAX_FLIGHTS);
+    G_FreeEntity(ent);
+    return;
+  }
+
+  GameInfoFlight *flight = &gameScenario.flights[gameScenario.numFlights++];
+  memset(flight, 0, sizeof(*flight));
+
+  Str_Copy(flight->name, gi.EntityValue(ent->def, "name")->string, sizeof(flight->name));
+  Str_Copy(flight->aerodromeName, gi.EntityValue(ent->def, "aerodrome")->string, sizeof(flight->aerodromeName));
+  Str_Copy(flight->target, gi.EntityValue(ent->def, "target")->string, sizeof(flight->target));
+  Str_Copy(flight->aircraft, gi.EntityValue(ent->def, "aircraft")->string, sizeof(flight->aircraft));
+  Str_Copy(flight->ai, gi.EntityValue(ent->def, "ai")->string, sizeof(flight->ai));
+  Str_Copy(flight->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(flight->objective));
+
+  flight->count = (int32_t) Clampf(Flight_Value(ent, "count", 1.f), 1.f, (float) G_MAX_FLIGHT_CREWS);
+  flight->delay = (uint32_t) (Maxf(Flight_Value(ent, "delay", 120.f), 0.f) * 1000.f);
+  flight->respawn = (int32_t) Flight_Value(ent, "respawn", 180.f);
+
+  if (!*flight->name) {
+    Str_Copy(flight->name, "the flight", sizeof(flight->name));
+  }
+
+  G_FreeEntity(ent);
+}
+
+/**
+ * @brief Resolves each waypoint's next, and each flight's aerodrome and first waypoint, and schedules each
+ * flight's first take-off. A flight that cannot find its aerodrome, or its route, is warned of, and does
+ * not fly.
+ */
+void G_InitFlights(void) {
+
+  for (int32_t i = 0; i < gameScenario.numWaypoints; i++) {
+    GameWaypoint *waypoint = &gameScenario.waypoints[i];
+
+    if (*waypoint->target) {
+      waypoint->next = Flight_Waypoint(waypoint->target);
+      if (waypoint->next == -1) {
+        G_Warn("The waypoint %s targets %s, which is not a waypoint of the level\n", waypoint->targetName, waypoint->target);
+      }
+    }
+  }
+
+  for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+    GameInfoFlight *flight = &gameScenario.flights[i];
+
+    flight->aerodrome = NULL;
+    for (int32_t j = 0; j < gameNumAerodromes && !flight->aerodrome; j++) {
+      // as the spawn menu names a field, by its name, and without regard to case
+      if (!Str_CaseCompare(gameAerodromes[j].name, flight->aerodromeName)) {
+        flight->aerodrome = &gameAerodromes[j];
+      }
+    }
+
+    flight->route = Flight_Waypoint(flight->target);
+
+    if (!flight->aerodrome) {
+      G_Warn("The flight %s takes off from %s, which is not an aerodrome of the level\n", flight->name, flight->aerodromeName);
+    } else if (flight->route == -1) {
+      G_Warn("The flight %s has no route: its target is not a waypoint of the level\n", flight->name);
+    }
+
+    flight->state = G_FLIGHT_WAITING;
+    flight->launchTime = gameLevel.time + flight->delay;
+    flight->waypoint = -1;
+
+    if (!flight->aerodrome || flight->route == -1) {
+      flight->state = G_FLIGHT_DONE;
+    }
+  }
+}
+
+/**
+ * @return The client's place in the flight's crews, or -1.
+ */
+int32_t G_Flight_Crew(const GameInfoFlight *flight, const GameClient *cl) {
+
+  for (int32_t i = 0; i < flight->count; i++) {
+    if (flight->crews[i] == cl) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameInfoFlight *G_Flight(const GameClient *cl) {
+
+  if (!cl || !cl->ai) {
+    return NULL;
+  }
+
+  for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+    GameInfoFlight *flight = &gameScenario.flights[i];
+
+    if (G_Flight_Crew(flight, cl) != -1) {
+      return flight;
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameClient *G_Flight_Leader(const GameInfoFlight *flight) {
+
+  for (int32_t i = 0; i < flight->count; i++) {
+    GameClient *cl = flight->crews[i];
+
+    if (cl && cl->inUse && !flight->home[i] && cl->entity && !cl->entity->dead) {
+      return cl;
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+const GameWaypoint *G_Flight_Waypoint(const GameInfoFlight *flight) {
+  return flight->waypoint >= 0 ? &gameScenario.waypoints[flight->waypoint] : NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Flight_Advance(GameInfoFlight *flight) {
+
+  if (flight->waypoint < 0) {
+    return;
+  }
+
+  const GameWaypoint *waypoint = &gameScenario.waypoints[flight->waypoint];
+  if (waypoint->flags & G_WAYPOINT_SPOT) {
+    flight->spotted += waypoint->points;
+  }
+
+  flight->waypoint = waypoint->next;
+  flight->waitUntil = 0;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Flight_Home(GameInfoFlight *flight, GameClient *cl) {
+
+  const int32_t place = G_Flight_Crew(flight, cl);
+  if (place == -1 || flight->home[place]) {
+    return;
+  }
+
+  if (flight->spotted > 0) {
+    G_ScoreObjective(cl, flight->spotted);
+  }
+
+  flight->home[place] = true;
+  G_Ai_Profile_Event(cl->ps.client, "FLIGHT", "event=home spotted=%d", flight->spotted);
+
+  // a crew home is a progress of its team's toward the flight's objective, if it names one
+  if (*flight->objective) {
+    G_Objective_Event(flight->objective, cl->persistent.team, cl);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+int32_t G_Flight_Aircraft(const GameInfoFlight *flight, const GameClient *cl, char *livery, size_t size) {
+
+  const int32_t place = G_Flight_Crew(flight, cl);
+  if (place == -1) {
+    return -1;
+  }
+
+  // a crew flies the aircraft that its place names, the leader the first, and each wingman the next in turn
+  char choice[MAX_INFO_STRING_VALUE];
+  if (!Flight_Word(flight->aircraft, place % Flight_Count(flight->aircraft), choice, sizeof(choice))) {
+    return -1;
+  }
+
+  int32_t index = -1;
+  G_AircraftChoice(choice, 0, &index, livery, size);
+  return index;
+}
+
+/**
+ * @brief Takes the flight off from its aerodrome, if the field is open and a free client slot for each of
+ * its crews is free: bots of its team, in its aircraft, the AI players it names first.
+ * @return True if it took off.
+ */
+static bool Flight_TakeOff(GameInfoFlight *flight) {
+
+  if (G_Aerodrome_IsClosed(flight->aerodrome)) {
+    return false;
+  }
+
+  // every crew needs a free client slot, or none takes off
+  int32_t free = 0;
+  for (int32_t i = 0; i < sv_maxClients->integer; i++) {
+    if (!ge.clients[i]->inUse) {
+      free++;
+    }
+  }
+
+  if (free < flight->count) {
+    return false;
+  }
+
+  const GameTeam *team = flight->aerodrome->team;
+  const char *teamName = team ? team->name : "";
+
+  for (int32_t i = 0; i < flight->count; i++) {
+
+    // the crew's slot is its own before its bot connects, so that its spawn knows it crews the flight
+    GameClient *cl = NULL;
+    for (int32_t j = 0; j < sv_maxClients->integer && !cl; j++) {
+      if (!ge.clients[j]->inUse) {
+        cl = ge.clients[j];
+      }
+    }
+
+    flight->crews[i] = cl;
+    flight->home[i] = false;
+
+    const GameAiRoster *roster = NULL;
+    for (int32_t n = 0; !roster; n++) {
+      char name[MAX_QPATH];
+      if (!Flight_Word(flight->ai, n, name, sizeof(name))) {
+        break;
+      }
+
+      const GameAiRoster *entry = G_Ai_FindRoster(name);
+      if (entry && G_Ai_IsAllowed(entry)) {
+        roster = entry;
+      }
+    }
+
+    // the crew flies the aircraft that its place names, as G_Flight_Aircraft finds it
+    char aircraft[MAX_INFO_STRING_VALUE] = "";
+    Flight_Word(flight->aircraft, i % Flight_Count(flight->aircraft), aircraft, sizeof(aircraft));
+
+    char info[MAX_INFO_STRING_STRING] = "";
+    InfoString_Set(info, "team", teamName);
+    InfoString_Set(info, "aircraft", aircraft);
+
+    // with no roster entry named, or free, one is drawn as a connection does
+    if (!roster) {
+      char scratch[MAX_INFO_STRING_STRING];
+      roster = G_Ai_GetRoster(cl, scratch);
+    }
+
+    G_Ai_Add(cl, roster, info);
+  }
+
+  flight->runs++;
+  flight->state = G_FLIGHT_FLYING;
+  flight->waypoint = flight->route;
+  flight->waitUntil = 0;
+  flight->spotted = 0;
+
+  gi.BroadcastPrint(PRINT_HIGH, "%s takes off from %s\n", flight->name, flight->aerodrome->name);
+  return true;
+}
+
+/**
+ * @brief Each frame, for a flight in the air: leaves the crews that are down, struck off, or home, and
+ * ends the sortie when none are left, or takes the leader on along its route.
+ */
+static void Flight_Run(GameInfoFlight *flight) {
+
+  bool airborne = false;
+
+  for (int32_t i = 0; i < flight->count; i++) {
+    GameClient *cl = flight->crews[i];
+    if (!cl || flight->home[i]) {
+      continue;
+    }
+
+    // a crew that is down is struck off, and is not respawned for the flight; and it is a progress of the
+    // enemy's toward the flight's objective, if it names one: the enemy is who it is most likely to be shot
+    // down by, so a crew lost otherwise also counts for them
+    if (!cl->inUse || !cl->entity || cl->entity->dead) {
+      flight->home[i] = true;
+      if (cl->inUse) {
+        gi.Cbuf(va("kick %d\n", cl->ps.client));
+      }
+
+      if (*flight->objective && flight->aerodrome->team && gameLevel.teams) {
+        const GameTeam *enemy = &gameTeamList[flight->aerodrome->team->id == TEAM_RED ? TEAM_BLUE : TEAM_RED];
+        G_Objective_Event(flight->objective, enemy, NULL);
+      }
+      continue;
+    }
+
+    airborne = true;
+  }
+
+  if (!airborne) {
+    for (int32_t i = 0; i < flight->count; i++) {
+      GameClient *cl = flight->crews[i];
+      if (cl && cl->inUse) {
+        gi.Cbuf(va("kick %d\n", cl->ps.client));
+      }
+    }
+
+    gi.BroadcastPrint(PRINT_HIGH, "%s ends its sortie\n", flight->name);
+
+    if (flight->respawn < 0) {
+      flight->state = G_FLIGHT_DONE;
+    } else {
+      flight->state = G_FLIGHT_WAITING;
+      flight->launchTime = gameLevel.time + (uint32_t) flight->respawn * 1000;
+    }
+    return;
+  }
+
+  const GameClient *leader = G_Flight_Leader(flight);
+  if (!leader) {
+    return;
+  }
+
+  // on its way home, the flight is home when its leader is over its aerodrome, and each crew is struck off
+  if (flight->waypoint < 0) {
+    const Vec3 home = Flight_Middle(flight);
+    if (Vec2_Distance(Vec3_XY(leader->entity->s.origin), Vec3_XY(home)) < G_FLIGHT_HOME_RANGE) {
+      for (int32_t i = 0; i < flight->count; i++) {
+        if (flight->crews[i] && !flight->home[i]) {
+          G_Flight_Home(flight, flight->crews[i]);
+        }
+      }
+    }
+    return;
+  }
+
+  // at a waypoint, the flight circles for its wait, or until its leader has bombed it, and then goes on
+  const GameWaypoint *waypoint = &gameScenario.waypoints[flight->waypoint];
+  const float distance = Vec2_Distance(Vec3_XY(leader->entity->s.origin), Vec3_XY(waypoint->origin));
+
+  if (distance < Maxf(G_FLIGHT_REACH, waypoint->radius)) {
+    if (!flight->waitUntil) {
+      const uint32_t wait = waypoint->flags & G_WAYPOINT_BOMB ? (waypoint->wait ?: G_FLIGHT_BOMB_MILLIS) : waypoint->wait;
+      flight->waitUntil = gameLevel.time + wait;
+    }
+
+    const bool bombed = waypoint->flags & G_WAYPOINT_BOMB && leader->inventory[AMMO_BOMBS] == 0;
+    if (gameLevel.time >= flight->waitUntil || (bombed && !(waypoint->flags & G_WAYPOINT_SPOT))) {
+      G_Flight_Advance(flight);
+    }
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_RunFlights(void) {
+
+  for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+    GameInfoFlight *flight = &gameScenario.flights[i];
+
+    if (flight->state == G_FLIGHT_WAITING && gameLevel.time >= flight->launchTime) {
+      if (!Flight_TakeOff(flight)) {
+        flight->launchTime = gameLevel.time + G_FLIGHT_RETRY_MILLIS;
+      }
+    } else if (flight->state == G_FLIGHT_FLYING) {
+      Flight_Run(flight);
+    }
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Flight_ClientWillDisconnect(const GameClient *cl) {
+
+  for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+    GameInfoFlight *flight = &gameScenario.flights[i];
+
+    for (int32_t j = 0; j < flight->count; j++) {
+      if (flight->crews[j] == cl) {
+        flight->crews[j] = NULL;
+        flight->home[j] = false;
+      }
+    }
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Flight_Leg(const GameClient *cl, Vec3 *point, float *altitude, bool *bomb) {
+
+  const GameInfoFlight *flight = G_Flight(cl);
+  if (!flight || flight->state != G_FLIGHT_FLYING || G_Flight_Leader(flight) != cl) {
+    return false;
+  }
+
+  *bomb = false;
+
+  // on its way home, the leader flies to the middle of its aerodrome, high above it
+  if (flight->waypoint < 0) {
+    const Vec3 middle = Flight_Middle(flight);
+    *point = middle;
+    *altitude = middle.z + G_FLIGHT_HOME_HEIGHT;
+    return true;
+  }
+
+  const GameWaypoint *waypoint = &gameScenario.waypoints[flight->waypoint];
+  *point = waypoint->origin;
+  *altitude = waypoint->origin.z;
+
+  // once it is there, the leader circles the waypoint, its course a circle about it, for its wait
+  if (flight->waitUntil) {
+    const float angle = .1f * (float) gameLevel.time / 1000.f;
+    point->x += G_FLIGHT_CIRCLE_RADIUS * cosf(angle);
+    point->y += G_FLIGHT_CIRCLE_RADIUS * sinf(angle);
+  }
+
+  // and over a bombing waypoint, it releases a bomb while it is within the waypoint's radius of it
+  const float distance = Vec2_Distance(Vec3_XY(cl->entity->s.origin), Vec3_XY(waypoint->origin));
+  *bomb = (waypoint->flags & G_WAYPOINT_BOMB) && distance < waypoint->radius && cl->inventory[AMMO_BOMBS] > 0 &&
+    gameAircraft[cl->ps.client].bombTime <= gameLevel.time;
+
+  return true;
+}

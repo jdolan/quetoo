@@ -182,6 +182,16 @@ bool G_AircraftOffered(const GameTeam *team, int32_t index) {
  */
 int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome) {
 
+  // a crew spawns in its flight's aircraft, which its aerodrome need not keep
+  const GameInfoFlight *flight = G_Flight(cl);
+  if (flight) {
+    char livery[MAX_QPATH];
+    const int32_t index = G_Flight_Aircraft(flight, cl, livery, sizeof(livery));
+    if (index >= 0) {
+      return index;
+    }
+  }
+
   // the first that they ask for, in the order they ask, that they may fly from here
   char aircraft[MAX_INFO_STRING_VALUE];
   InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
@@ -253,6 +263,12 @@ static bool G_AerodromeOpen(const GameClient *cl, const GameAerodrome *aerodrome
  * @see g_aces.h
  */
 const GameAerodrome *G_SpawnAerodrome(const GameClient *cl) {
+
+  // a crew spawns at its flight's aerodrome
+  const GameInfoFlight *flight = G_Flight(cl);
+  if (flight) {
+    return flight->aerodrome;
+  }
 
   char choice[MAX_QPATH] = "";
   InfoString_Get(cl->persistent.userInfo, "spawn", choice, sizeof(choice));

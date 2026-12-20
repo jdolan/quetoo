@@ -249,6 +249,29 @@ static void Test_SetConfigString(const int32_t index, const char *string) {
 }
 
 /**
+ * @brief The bots that the flights added, and the roster entries that they were asked for, which the
+ * tests do not connect: a flight's crew is only counted.
+ */
+static int32_t flightCrewsAdded;
+
+GameClient *G_Ai_Add(GameClient *cl, const GameAiRoster *roster, const char *userInfo) {
+  flightCrewsAdded++;
+  return cl;
+}
+
+const GameAiRoster *G_Ai_FindRoster(const char *name) {
+  return NULL;
+}
+
+const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
+  return NULL;
+}
+
+bool G_Ai_IsAllowed(const GameAiRoster *entry) {
+  return true;
+}
+
+/**
  * @brief What the server last told everyone.
  */
 static char broadcast[MAX_STRING_CHARS];
@@ -2172,6 +2195,9 @@ static void Test_WriteDir(const Vec3 dir) {
 static void Test_WriteShort(const int32_t c) {
 }
 
+static void Test_Cbuf(const char *text) {
+}
+
 static void Test_Warn(const char *func, const char *fmt, ...) {
 }
 
@@ -3232,6 +3258,208 @@ static void Test_RunCap(GameCap *cap, uint32_t millis) {
  * @brief A func_cap is a cylinder about its origin, its radius across the ground and half its height
  * above and below; with no keys, 1 km across and 1 km tall, scoring 5 a minute.
  */
+/**
+ * @brief A scripted flight's route, as its entities spawn: a flight takes off from bertangles, flies a spotting
+ * waypoint, then bombs one, and goes home. The entities are read, and the route resolved as the level configures.
+ */
+static void Test_FlightLevel(void) {
+
+  gameLevel.time = 1000;
+
+  memset(gameAerodromes, 0, sizeof(gameAerodromes));
+  gameNumAerodromes = 1;
+  Str_Copy(gameAerodromes[0].name, "Bertangles", sizeof(gameAerodromes[0].name));
+  static GameEntity field;
+  memset(&field, 0, sizeof(field));
+  field.s.origin = MakeVec3(1000.f, 2000.f, 0.f);
+  gameAerodromes[0].entity = &field;
+
+  memset(&gameScenario, 0, sizeof(gameScenario));
+
+  List *defs = Entity_LoadAll(
+    "{\n\"classname\" \"info_waypoint\"\n\"targetname\" \"spot\"\n\"target\" \"bomb\"\n\"origin\" \"0 0 1500\"\n"
+    "\"spawnflags\" \"2\"\n\"wait\" \"4\"\n\"points\" \"7\"\n}\n"
+    "{\n\"classname\" \"info_waypoint\"\n\"targetname\" \"bomb\"\n\"origin\" \"500 0 1500\"\n\"spawnflags\" \"1\"\n\"radius\" \"100\"\n}\n"
+    "{\n\"classname\" \"info_flight\"\n\"name\" \"the Gotha raid\"\n\"aerodrome\" \"bertangles\"\n\"target\" \"spot\"\n"
+    "\"aircraft\" \"gotha-g5 handley-page-o400\"\n\"count\" \"2\"\n\"delay\" \"30\"\n\"respawn\" \"-1\"\n}\n");
+
+  static GameEntity ents[8];
+  int32_t n = 0;
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    const Entity *def = node->element;
+
+    GameEntity *ent = &ents[n++];
+    memset(ent, 0, sizeof(*ent));
+    ent->def = def;
+    ent->classname = Entity_Value(def, "classname")->string;
+    ent->s.origin = Entity_Value(def, "origin")->vec3;
+
+    if (!Str_Compare(ent->classname, "info_waypoint")) {
+      G_info_waypoint(ent);
+    } else {
+      G_info_flight(ent);
+    }
+  }
+
+  G_InitFlights();
+}
+
+START_TEST(flight_parses_its_route)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+
+    ck_assert_int_eq(gameScenario.numWaypoints, 2);
+    ck_assert_int_eq(gameScenario.numFlights, 1);
+
+    // the spotting waypoint chains to the bombing one, which goes home
+    const GameWaypoint *spot = &gameScenario.waypoints[0];
+    const GameWaypoint *bomb = &gameScenario.waypoints[1];
+    ck_assert_int_eq(spot->next, 1);
+    ck_assert_int_eq(bomb->next, -1);
+    ck_assert_int_eq(spot->flags, G_WAYPOINT_SPOT);
+    ck_assert_int_eq(spot->points, 7);
+    ck_assert_int_eq(spot->wait, 4000);
+    ck_assert_int_eq(bomb->flags, G_WAYPOINT_BOMB);
+    ck_assert_float_eq(bomb->radius, 100.f);
+    ck_assert_int_eq(bomb->points, 5);
+
+    // the flight takes off from its aerodrome, by its name, at its route's first waypoint, after its delay
+    const GameInfoFlight *flight = &gameScenario.flights[0];
+    ck_assert(flight->aerodrome == &gameAerodromes[0]);
+    ck_assert_int_eq(flight->route, 0);
+    ck_assert_int_eq(flight->count, 2);
+    ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
+    ck_assert_int_eq(flight->launchTime, 1000 + 30000);
+    ck_assert_int_eq(flight->respawn, -1);
+  }
+END_TEST
+
+START_TEST(flight_flies_once_or_respawns)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    // a flight in the air whose crews are gone ends its sortie: with a respawn of -1, it flies once
+    flight->state = G_FLIGHT_FLYING;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_DONE);
+
+    // and one with a respawn relaunches that many seconds after the sortie
+    Test_FlightLevel();
+    flight = &gameScenario.flights[0];
+    flight->respawn = 180;
+    flight->state = G_FLIGHT_FLYING;
+    gameLevel.time = 50000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
+    ck_assert_int_eq(flight->launchTime, 50000 + 180000);
+  }
+END_TEST
+
+START_TEST(flight_leader_flies_its_route)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *leader = Test_Client(0, NULL, NULL);
+    static GameAi crewAi;
+    leader->ai = &crewAi;
+    leader->entity->dead = false;
+    leader->inventory[AMMO_BOMBS] = 2;
+    gameAircraft[leader->ps.client].bombTime = 0;
+
+    flight->crews[0] = leader;
+    flight->state = G_FLIGHT_FLYING;
+    flight->waypoint = 0;
+
+    // the leader is the flight's, and flies to its spotting waypoint, at its height
+    Vec3 point;
+    float altitude;
+    bool bomb;
+    leader->entity->s.origin = MakeVec3(-2000.f, 0.f, 1500.f);
+    ck_assert(G_Flight_Leg(leader, &point, &altitude, &bomb));
+    ck_assert(Vec3_Equal(point, gameScenario.waypoints[0].origin));
+    ck_assert_float_eq(altitude, 1500.f);
+    ck_assert(!bomb);
+
+    // over the bombing waypoint, it bombs, within its radius
+    flight->waypoint = 1;
+    leader->entity->s.origin = MakeVec3(480.f, 0.f, 1500.f);
+    ck_assert(G_Flight_Leg(leader, &point, &altitude, &bomb));
+    ck_assert(bomb);
+
+    // away from it, it does not
+    leader->entity->s.origin = MakeVec3(0.f, 0.f, 1500.f);
+    ck_assert(G_Flight_Leg(leader, &point, &altitude, &bomb));
+    ck_assert(!bomb);
+
+    // and a client that leads no flight does not fly one
+    GameClient *stranger = Test_Client(1, NULL, NULL);
+    ck_assert(!G_Flight_Leg(stranger, &point, &altitude, &bomb));
+  }
+END_TEST
+
+START_TEST(flight_advances_and_spots)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *leader = Test_Client(0, NULL, NULL);
+    static GameAi crewAi;
+    leader->ai = &crewAi;
+    leader->entity->dead = false;
+    leader->inventory[AMMO_BOMBS] = 2;
+
+    flight->crews[0] = leader;
+    flight->state = G_FLIGHT_FLYING;
+    flight->waypoint = 0;
+
+    // at the spotting waypoint, the flight circles it for its wait, then goes on, having spotted its points
+    leader->entity->s.origin = MakeVec3(0.f, 0.f, 1500.f);
+    gameLevel.time = 10000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->waypoint, 0);
+    ck_assert_int_eq(flight->waitUntil, 10000 + 4000);
+
+    gameLevel.time = 14000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->waypoint, 1);
+    ck_assert_int_eq(flight->spotted, 7);
+
+    // the bombing waypoint is over when its bombs are gone, and the route ends there, for home
+    leader->inventory[AMMO_BOMBS] = 0;
+    leader->entity->s.origin = MakeVec3(500.f, 0.f, 1500.f);
+    gameLevel.time = 15000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->waypoint, -1);
+
+    // home over its aerodrome, the leader's crew scores what it spotted, and is struck off
+    leader->entity->s.origin = MakeVec3(1000.f, 2000.f, 0.f);
+    G_RunFlights();
+    ck_assert_int_eq(leader->persistent.objectives, 7);
+    ck_assert_int_eq(flight->home[0], true);
+  }
+END_TEST
+
 START_TEST(brief_keeps_its_new_lines)
   {
     // a scenario's brief runs over several lines, which its \n escapes make; the respawn menu shows them
@@ -3774,6 +4002,10 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, team_card_shows_points_without_objectives);
   tcase_add_test(tcase, cap_scores_points_without_an_objective);
   tcase_add_test(tcase, brief_keeps_its_new_lines);
+  tcase_add_test(tcase, flight_parses_its_route);
+  tcase_add_test(tcase, flight_flies_once_or_respawns);
+  tcase_add_test(tcase, flight_leader_flies_its_route);
+  tcase_add_test(tcase, flight_advances_and_spots);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

@@ -423,6 +423,26 @@ The bots fly to them: a fighter with nothing else to do, no enemy in the air to 
 and no gun to strike, patrols the nearest that its team does not hold, or with none such, the nearest,
 which it keeps, from point to point within it, at a height within it.
 
+### Scripted flights
+
+A scenario can fly a team's aircraft along a route of its own, as a raid or a sortie: an `info_flight` takes off
+from an aerodrome, by the aerodrome's `name`, and flies a route of `info_waypoint`s, which are chained by `target`
+and end where the flight goes home. Its crews are bots, of its team, flying its `aircraft` in turn; the first of
+them leads, and the rest fly on it in formation. The route's waypoints do what their spawnflags say: a `BOMB`
+waypoint is bombed by the leader, within its `radius`, and a `SPOT` waypoint is spotted, its `points` scoring when
+the flight is home. A flight circles a waypoint for its `wait`, then goes on.
+
+A flight takes off `delay` seconds after the level begins, which is 120 unless it says otherwise, so that humans
+joining the server have time to take the place; and it takes off again `respawn` seconds after each sortie, which
+is 180, or never with -1. A crew that is shot down is struck off, and is not respawned for its flight. A crew that
+gets home is struck off, too, as though it had landed, and scores what its flight spotted. The bots are added as
+the level's roster would add them; the `ai` key names any it should crew first.
+
+A flight that names an `objective` counts its crews toward it, as the members of an objective do: each crew that
+gets home is a progress of its team's, and each crew shot down is a progress of the enemy's, as the enemy is the one
+most likely to have done it. That makes a bomber escort: the raid's team wants its crews home, and the other team
+wants them down.
+
 ### Bombing an aerodrome
 
 The enemy's bombs that fall on a team's field, or within a bomb's blast of its edge, damage it, and its own

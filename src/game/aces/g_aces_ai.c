@@ -1012,6 +1012,14 @@ static bool G_Ai_HasCompany(const GameClient *cl) {
  */
 static void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
 
+  // a crew of a scripted flight flies on its leader, and leads no one: the flight is the only flight it joins
+  const GameInfoFlight *flight = G_Flight(cl);
+  if (flight) {
+    const GameClient *leader = G_Flight_Leader(flight);
+    p->leader = leader != cl ? leader : NULL;
+    return;
+  }
+
   // an observer flies alone, about its own work, and a bomber whose bombs are gone leaves its flight
   if (G_Ai_IsObserver(cl)) {
     p->leader = NULL;
@@ -1804,6 +1812,11 @@ static void G_Ai_EndStrike(const GameClient *cl, GameAiPilot *p) {
  * enough.
  */
 static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p) {
+
+  // a crew of a scripted flight flies its route, and fights nothing on it
+  if (G_Flight(cl)) {
+    return NULL;
+  }
 
   // an observer, with no guns, and no battery to bomb, fights nothing: it goes about its work, G_Ai_Observe
   if (G_Ai_IsObserver(cl)) {
@@ -2828,6 +2841,24 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->direction = G_Ai_Climb(cl, p, MakeVec3(middle.x - origin.x, middle.y - origin.y, 0.f), cruise, climbSpeed, rate);
     p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, G_Ai_Avoid(cl)));
     p->throttle = climbing ? doctrine.climbThrottle : .9f;
+    return;
+  }
+
+  // a leader of a scripted flight flies its route, circling each waypoint for its wait, and bombs over those
+  // that are bombed; its wingmen fly on it, as the formation below has them
+  Vec3 route;
+  float routeAltitude;
+  bool bomb;
+  if (G_Flight_Leg(cl, &route, &routeAltitude, &bomb)) {
+    const Vec3 course = MakeVec3(route.x - origin.x, route.y - origin.y, 0.f);
+    const Vec3 heading = speed > 10.f && Vec3_Length(track) > 0.f ? Pm_LimitTurn(track, Vec3_Normalize(course), doctrine.leaderTurn) : course;
+
+    float climbSpeed, rate;
+    G_Ai_FlightClimb(cl, origin.z, doctrine.flightThrottle, &climbSpeed, &rate);
+
+    p->direction = G_Ai_Climb(cl, p, heading, Maxf(routeAltitude, ground + doctrine.deck), climbSpeed, rate);
+    p->throttle = doctrine.flightThrottle;
+    p->bomb = p->bomb || bomb;
     return;
   }
 

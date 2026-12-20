@@ -249,6 +249,8 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
 
   gamePrevious.ClientWillDisconnect(cl);
 
+  G_Flight_ClientWillDisconnect(cl);
+
   for (int32_t i = 0; i < MAX_CLIENTS; i++) {
     gameAircraft[i].harm[cl->ps.client] = 0.f;
   }
