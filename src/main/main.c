@@ -477,8 +477,8 @@ static void Main_Init(void) {
   Cmd_Add("memStats", Main_MemStats_f, CMD_SYSTEM, "Print memory stats.");
   Cmd_Add("debug", Main_Debug_f, CMD_SYSTEM, "Control debugging output.");
   Cmd_Add("quit", Main_Quit_f, CMD_SYSTEM, "Quit " PRODUCT_SHORT_NAME ".");
-  Cmd_Add("timeScaleUp", Main_TimeScaleUp_f, CMD_SYSTEM, "Double the time scale, up to 8.");
-  Cmd_Add("timeScaleDown", Main_TimeScaleDown_f, CMD_SYSTEM, "Halve the time scale, down to 0.25.");
+  Cmd_Add("timeScaleUp", Main_TimeScaleUp_f, CMD_SYSTEM, "Step the time scale up to the next power of two, to 8.");
+  Cmd_Add("timeScaleDown", Main_TimeScaleDown_f, CMD_SYSTEM, "Step the time scale down to the next power of two, to 0.25.");
 
   NetChan_Init();
 
