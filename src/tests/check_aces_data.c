@@ -142,7 +142,7 @@ START_TEST(check_Aces_FlownControls) {
   t.stats[STAT_HEALTH] = (int16_t) PM_PILOT_HEALTH;
   t.pm.s.viewAngles.z = 60.f;
   t.controls = (PMoveControls) { .throttle = 1.f, .rudder = .5f };
-  t.buttons = BUTTON_AUTO_LEVEL;
+  t.buttons = BUTTON_MAGNETOS | BUTTON_AUTO_LEVEL;
   Test_Step(&t);
 
   flown = Pm_FlownControls();
@@ -161,7 +161,7 @@ START_TEST(check_Aces_FlownControls) {
 
   // and what is packed is what was flown
   t.pm.s.flags &= ~PMF_CRASHED;
-  t.buttons = 0;
+  t.buttons = BUTTON_MAGNETOS;
   t.controls = (PMoveControls) { .throttle = 1.f, .elevator = -1.f };
   Test_Step(&t);
   flown = Pm_FlownControls();

@@ -165,14 +165,24 @@ void G_ClientSpawnEffect_Aces(GameClient *cl) {
 /**
  * @brief Readies the aircraft of the state's index as a new one: its engine whole and at its working
  * temperature, running or stopped, its airframe, its control surfaces and its gunners whole, with full
- * drums, nothing burning, no harm done to it, and no stick of bombs falling from it.
+ * drums, nothing burning, no harm done to it, and no stick of bombs falling from it. Its levers are as
+ * a mechanic leaves them, at the altitude, until the pilot's commands carry their own: the throttle
+ * open and the magnetos on for an engine that runs, and the throttle closed and the magnetos off for
+ * one that the pilot must start.
  */
-static void G_RefitAircraft(GameAircraftState *s, bool running) {
+static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
   s->flareTime = s->bombTime = 0;
   s->salvo = 0;
+
+  s->controls = (PMoveControls) {
+    .throttle = running ? 1.f : 0.f,
+    .mixture = Pm_IdealMixture(a, altitude),
+    .radiator = .5f,
+  };
+  s->ignition = running;
 
   s->rpm = running ? a->rpm : 0.f;
   s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
@@ -242,7 +252,7 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 
   // one on a field stands with its engine stopped, and its pilot starts it; one in the air arrives
   // with its engine running
-  G_RefitAircraft(s, !aerodrome || aerodrome->air);
+  G_RefitAircraft(s, !aerodrome || aerodrome->air, spawn->origin.z);
 
   gamePilots[cl->ps.client] = (GameAiPilot) { 0 };
 
@@ -280,6 +290,19 @@ int32_t G_LostSurfaces(const GameAircraftState *s) {
 /**
  * @see g_aces.h
  */
+void G_TakeControls(GameAircraftState *s, const PMoveCmd *cmd) {
+
+  // a command that carries none, sent before the pilot's client knew they flew, holds the view's
+  // angles and no buttons, and leaves the levers and the magnetos as they were
+  if (cmd->buttons & BUTTON_CONTROLS) {
+    s->controls = Pm_Controls(cmd);
+    s->ignition = Pm_Ignition(Pm_Aircraft(s->index), cmd->buttons);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   gamePrevious.ClientDidMove(cl, cmd);
@@ -292,10 +315,10 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   GameEntity *ent = cl->entity;
   GameAircraftState *s = &gameAircraft[cl->ps.client];
 
-  const PMoveControls controls = Pm_Controls(cmd);
   const float dt = cmd->msec / 1000.f;
 
-  G_RunEngine(cl, s, &controls, Pm_Ignition(Pm_Aircraft(s->index), cmd->buttons), dt);
+  G_TakeControls(s, cmd);
+  G_RunEngine(cl, s, &s->controls, s->ignition, dt);
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
 
@@ -632,7 +655,7 @@ static void G_SwapAircraft(GameClient *cl) {
   const float rpm = was->rpm > 0.f ? s->rpm * a->rpm / was->rpm : a->rpm;
 
   s->index = index;
-  G_RefitAircraft(s, running);
+  G_RefitAircraft(s, running, cl->entity->s.origin.z);
   if (running && rpm > 0.f) {
     s->rpm = Minf(rpm, a->rpmMax);
   }

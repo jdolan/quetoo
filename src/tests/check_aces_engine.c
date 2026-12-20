@@ -55,7 +55,8 @@ START_TEST(check_Aces_EngineOverspeeds) {
 } END_TEST
 
 /**
- * @brief The controls survive the command they travel in.
+ * @brief The controls survive the command they travel in, which is marked as carrying them; and a
+ * command that carries none, the view's angles, reads as no hand on the stick or the levers.
  */
 START_TEST(check_Aces_Controls) {
 
@@ -81,6 +82,15 @@ START_TEST(check_Aces_Controls) {
   ck_assert_float_eq_tol(decoded.radiator, controls.radiator, .005f);
   ck_assert_float_eq_tol(decoded.mixture, controls.mixture, .001f);
   ck_assert_float_eq_tol(decoded.flaps, controls.flaps, .005f);
+  ck_assert(cmd.buttons & BUTTON_CONTROLS);
+
+  const PMoveCmd view = { .angles = MakeVec3(-30.f, 90.f, 20.f), .forward = 200, .right = 100 };
+  const PMoveControls none = Pm_Controls(&view);
+
+  ck_assert_float_eq(none.elevator, 0.f);
+  ck_assert_float_eq(none.aileron, 0.f);
+  ck_assert_float_eq(none.rudder, 0.f);
+  ck_assert_float_eq(none.throttle, 0.f);
 } END_TEST
 
 /**
@@ -119,7 +129,7 @@ START_TEST(check_Aces_EngineOff) {
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
     t.controls.throttle = 1.f;
-    t.buttons = BUTTON_ENGINE_OFF;
+    t.buttons = 0;
 
     for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
       Test_Step(&t);
@@ -127,7 +137,7 @@ START_TEST(check_Aces_EngineOff) {
 
     ck_assert_msg(Test_Speed(&t) < .5f, "%s rolls at %.1f m/s with its engine off", t.aircraft->name, Test_Speed(&t));
 
-    t.buttons = 0;
+    t.buttons = BUTTON_MAGNETOS;
     for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
       Test_Step(&t);
     }
@@ -146,7 +156,7 @@ START_TEST(check_Aces_Blip) {
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
     t.controls.throttle = 1.f;
-    t.buttons = BUTTON_BLIP;
+    t.buttons = BUTTON_MAGNETOS | BUTTON_BLIP;
 
     for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
       Test_Step(&t);
@@ -155,7 +165,7 @@ START_TEST(check_Aces_Blip) {
     if (t.aircraft->engine == PM_ENGINE_ROTARY) {
       ck_assert_msg(Test_Speed(&t) < .5f, "%s rolls at %.1f m/s, blipped", t.aircraft->name, Test_Speed(&t));
 
-      t.buttons = 0;
+      t.buttons = BUTTON_MAGNETOS;
       for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
         Test_Step(&t);
       }
@@ -449,7 +459,7 @@ static float Test_Recovery(const PMoveAircraft *a, float rpm) {
 
   float seconds = 0.f;
   while (rpm < .95f * a->rpm && seconds < 30.f) {
-    rpm = Test_Spool(a, rpm, 0, a->maxSpeed, TEST_MSEC / 1000.f);
+    rpm = Test_Spool(a, rpm, BUTTON_MAGNETOS, a->maxSpeed, TEST_MSEC / 1000.f);
     seconds += TEST_MSEC / 1000.f;
   }
 
@@ -475,14 +485,14 @@ START_TEST(check_Aces_BlipSpool) {
 
     const float floor = Pm_EngineRpm(a, false, 0.f, a->maxSpeed);
 
-    const float half = Test_Spool(a, a->rpm, BUTTON_BLIP, a->maxSpeed, .5f);
-    const float two = Test_Spool(a, a->rpm, BUTTON_BLIP, a->maxSpeed, 2.f);
-    const float held = Test_Spool(a, a->rpm, BUTTON_BLIP, a->maxSpeed, 30.f);
-    const float stopped = Test_Spool(a, Pm_EngineRpm(a, true, 0.f, 0.f), BUTTON_BLIP, 0.f, 10.f);
+    const float half = Test_Spool(a, a->rpm, BUTTON_MAGNETOS | BUTTON_BLIP, a->maxSpeed, .5f);
+    const float two = Test_Spool(a, a->rpm, BUTTON_MAGNETOS | BUTTON_BLIP, a->maxSpeed, 2.f);
+    const float held = Test_Spool(a, a->rpm, BUTTON_MAGNETOS | BUTTON_BLIP, a->maxSpeed, 30.f);
+    const float stopped = Test_Spool(a, Pm_EngineRpm(a, true, 0.f, 0.f), BUTTON_MAGNETOS | BUTTON_BLIP, 0.f, 10.f);
 
     const float standing = Pm_EngineRpm(a, true, 1.f, 0.f);
-    const float cut = Test_Spool(a, standing, BUTTON_BLIP, 0.f, .4f);
-    const float caught = Test_Spool(a, cut, 0, 0.f, .6f);
+    const float cut = Test_Spool(a, standing, BUTTON_MAGNETOS | BUTTON_BLIP, 0.f, .4f);
+    const float caught = Test_Spool(a, cut, BUTTON_MAGNETOS, 0.f, .6f);
     const float fall = (standing - cut) / .4f, rise = (caught - cut) / .6f;
 
     Test_Report("blip, %s: %.0f rpm, %.0f after 0.5 s, back in %.2f s; %.0f after 2 s, back in %.2f s; windmills at %.0f; held, %.0f, back in %.2f s\n",
@@ -566,23 +576,23 @@ START_TEST(check_Aces_RotaryInertia) {
       }
     }
 
-    const float kept = Test_Spool(rotary, rotary->rpm, BUTTON_ENGINE_OFF, rotary->maxSpeed, .5f) / rotary->rpm;
-    const float nearestKept = Test_Spool(nearest, nearest->rpm, BUTTON_ENGINE_OFF, nearest->maxSpeed, .5f) / nearest->rpm;
+    const float kept = Test_Spool(rotary, rotary->rpm, 0, rotary->maxSpeed, .5f) / rotary->rpm;
+    const float nearestKept = Test_Spool(nearest, nearest->rpm, 0, nearest->maxSpeed, .5f) / nearest->rpm;
 
     float running = Pm_EngineRpm(rotary, true, 0.f, 0.f), nearestRunning = Pm_EngineRpm(nearest, true, 0.f, 0.f);
     float seconds = 0.f, nearestSeconds = 0.f;
     while (running > 0.f && seconds < 30.f) {
-      running = Test_Spool(rotary, running, BUTTON_ENGINE_OFF, 0.f, TEST_MSEC / 1000.f);
+      running = Test_Spool(rotary, running, 0, 0.f, TEST_MSEC / 1000.f);
       seconds += TEST_MSEC / 1000.f;
     }
     while (nearestRunning > 0.f && nearestSeconds < 30.f) {
-      nearestRunning = Test_Spool(nearest, nearestRunning, BUTTON_ENGINE_OFF, 0.f, TEST_MSEC / 1000.f);
+      nearestRunning = Test_Spool(nearest, nearestRunning, 0, 0.f, TEST_MSEC / 1000.f);
       nearestSeconds += TEST_MSEC / 1000.f;
     }
 
     const float standing = Pm_EngineRpm(rotary, true, 1.f, 0.f), nearestStanding = Pm_EngineRpm(nearest, true, 1.f, 0.f);
-    const float keptStanding = Test_Spool(rotary, standing, BUTTON_ENGINE_OFF, 0.f, .4f) / standing;
-    const float nearestKeptStanding = Test_Spool(nearest, nearestStanding, BUTTON_ENGINE_OFF, 0.f, .4f) / nearestStanding;
+    const float keptStanding = Test_Spool(rotary, standing, 0, 0.f, .4f) / standing;
+    const float nearestKeptStanding = Test_Spool(nearest, nearestStanding, 0, 0.f, .4f) / nearestStanding;
 
     Test_Report("cut, %s: keeps %.0f%% in 0.5 s, %.0f%% in 0.4 s standing, stops from idle in %.1f s; %s: %.0f%%, %.0f%%, %.1f s\n",
            rotary->name, 100.f * kept, 100.f * keptStanding, seconds,

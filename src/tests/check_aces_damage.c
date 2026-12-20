@@ -93,7 +93,7 @@ static Test_WreckResult Test_Wreck(int32_t index, float speed, float pitch, floa
     const Vec3 velocity = t.pm.s.velocity;
     const float yaw = t.pm.s.viewAngles.y;
 
-    Pm_FlyWreck(&t.pm, &controls, 0, dt);
+    Pm_FlyWreck(&t.pm, &controls, BUTTON_MAGNETOS, dt);
     Pm_SlumpCreep(&controls, dt);
 
     r.seconds += dt;
@@ -575,7 +575,7 @@ static Test_BreakResult Test_Break(int32_t index, float speed, float pitch, floa
   while (r.seconds < 200.f) {
 
     if (wreck) {
-      Pm_FlyWreck(&t.pm, &slump, 0, dt);
+      Pm_FlyWreck(&t.pm, &slump, BUTTON_MAGNETOS, dt);
     } else {
       Test_HoldAltitude(&t, altitude);
 

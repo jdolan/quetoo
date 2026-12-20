@@ -41,11 +41,11 @@
 #define G_DETONATION_WEAR .05f
 
 /**
- * @brief How long, in milliseconds, an engine that arrives running runs on, whatever the mixture,
- * after its pilot spawns: their first commands were sent before they knew they flew, and carry no
- * levers, which would starve it.
+ * @brief How long, in milliseconds, an engine runs on, whatever the mixture, after it is swapped for
+ * another in flight: the pilot's commands carry the last aircraft's mixture until their client hears
+ * of the swap, which would starve it.
  */
-#define G_SPAWN_SETTLE_MILLIS 1500
+#define G_SWAP_SETTLE_MILLIS 1500
 
 /**
  * @brief What a burning engine loses of its health each second, and its pilot of theirs.
@@ -99,10 +99,9 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
   // only with some throttle and a mixture it can light on, and until then it sputters
   const bool catches = s->power > 0.f || Pm_EngineCatches(a, controls, altitude);
 
-  // or after it was swapped for another in flight, whose levers the client has yet to set
-  const uint32_t arrived = s->swapTime > cl->respawnTime ? s->swapTime : cl->respawnTime;
-  const bool arriving = gameLevel.time - arrived < G_SPAWN_SETTLE_MILLIS;
-  const bool fed = arriving || Pm_MixtureEfficiency(a, controls, altitude) > 0.f;
+  // the levers are the last aircraft's for a moment after a swap in flight
+  const bool swapping = s->swapTime && gameLevel.time - s->swapTime < G_SWAP_SETTLE_MILLIS;
+  const bool fed = swapping || Pm_MixtureEfficiency(a, controls, altitude) > 0.f;
 
   const bool running = ignition && catches && s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && fed;
 

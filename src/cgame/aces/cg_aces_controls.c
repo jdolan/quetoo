@@ -303,8 +303,8 @@ static void Cg_EncodeControls(PMoveCmd *cmd) {
     cmd->buttons |= BUTTON_AUTO_LEVEL;
   }
 
-  if (module.engineOff) {
-    cmd->buttons |= BUTTON_ENGINE_OFF;
+  if (!module.engineOff) {
+    cmd->buttons |= BUTTON_MAGNETOS;
   }
 
   // a press of the blip switch shorter than a command still interrupts the ignition for one
@@ -411,8 +411,8 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
       module.noClip = true;
       module.seat = Cg_SavedSeat();
       Pm_EncodeControls(&module.controls, cmd);
-      if (module.engineOff) {
-        cmd->buttons |= BUTTON_ENGINE_OFF;
+      if (!module.engineOff) {
+        cmd->buttons |= BUTTON_MAGNETOS;
       }
     } else {
       // a demo's flight is seen from the seat that the viewer keeps in its aircraft, as they would
@@ -589,8 +589,8 @@ Vec3 Cg_Seat(void) {
 bool Cg_OwnIgnition(const PMoveAircraft *a) {
 
   uint8_t buttons = 0;
-  if (module.engineOff) {
-    buttons |= BUTTON_ENGINE_OFF;
+  if (!module.engineOff) {
+    buttons |= BUTTON_MAGNETOS;
   }
   if (module.blip.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
     buttons |= BUTTON_BLIP;

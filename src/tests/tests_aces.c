@@ -55,6 +55,9 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
 
   t->aircraft = Pm_Aircraft(index);
 
+  // the pilot has the magnetos on, as one who starts the engine, or flies one that arrives running
+  t->buttons = BUTTON_MAGNETOS;
+
   t->stats[STAT_AIRCRAFT] = index;
   t->stats[STAT_ENGINE_POWER] = 1000;
   t->stats[STAT_ELEVATOR] = 1000;

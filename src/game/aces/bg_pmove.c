@@ -2034,7 +2034,7 @@ void Pm_FlyWreck(PMove *move, const PMoveControls *controls, uint8_t buttons, fl
 
   move->cmd = (PMoveCmd) {
     .msec = (uint8_t) lroundf(dt * 1000.f),
-    .buttons = buttons & BUTTON_ENGINE_OFF,
+    .buttons = buttons & BUTTON_MAGNETOS,
   };
   Pm_EncodeControls(controls, &move->cmd);
 

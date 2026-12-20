@@ -51,7 +51,7 @@ START_TEST(check_Aces_AutoLevel) {
       t.pm.s.velocity = Vec3_Scale(forward, .8f * t.aircraft->maxSpeed);
 
       t.controls.throttle = .75f;
-      t.buttons = BUTTON_AUTO_LEVEL;
+      t.buttons = BUTTON_MAGNETOS | BUTTON_AUTO_LEVEL;
 
       for (int32_t k = 0; k < 20 * 1000 / TEST_MSEC; k++) {
         Test_Step(&t);

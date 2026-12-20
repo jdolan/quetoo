@@ -178,11 +178,13 @@
 #define BUTTON_AUTO_LEVEL (1 << 4)
 
 /**
- * @brief Set in every command while the pilot has switched the engine's magnetos off, so that a
- * command lost on the way does not switch them back on: the engine delivers no power, and turns over
- * only as the air windmills its propeller, until they are switched on again.
+ * @brief Set in every command while the engine's magnetos are on, which only the pilot's starting it
+ * switches them, or an engine that arrives running: so that a command lost on the way does not
+ * switch them off, and one that says nothing of them, as a client's does before it knows it flies,
+ * does not switch them on. With them off the engine delivers no power, and turns over only as the
+ * air windmills its propeller.
  */
-#define BUTTON_ENGINE_OFF (1 << 5)
+#define BUTTON_MAGNETOS (1 << 5)
 
 /**
  * @brief Set while the pilot holds a rotary engine's blip switch, which interrupts its ignition
@@ -190,6 +192,14 @@
  * go. An engine with a throttle has no blip switch, and ignores it.
  */
 #define BUTTON_BLIP (1 << 6)
+
+/**
+ * @brief Set in every command that carries an aircraft's controls, which `Pm_EncodeControls` writes
+ * into its angles and movement, and sets. A command without it carries the view's angles: a
+ * client's, sent before it knew that it flew, whose yaw would read as an open throttle.
+ * `Pm_Controls` reads it as no hand on the stick or the levers.
+ */
+#define BUTTON_CONTROLS (1 << 7)
 
 /**
  * @brief The controls of an aircraft, each a fraction of its travel.
@@ -838,12 +848,13 @@ bool Pm_AircraftAllowed(int32_t index, int32_t team);
 bool Pm_AircraftKept(const char *kept, int32_t index);
 
 /**
- * @return The controls that the command carries.
+ * @return The controls that the command carries: or, for one that carries none, without
+ * `BUTTON_CONTROLS`, the stick, the rudder and every lever at nought.
  */
 PMoveControls Pm_Controls(const PMoveCmd *cmd);
 
 /**
- * @brief Writes the controls into the command.
+ * @brief Writes the controls into the command, and marks it as carrying them, `BUTTON_CONTROLS`.
  */
 void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
 

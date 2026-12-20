@@ -162,6 +162,14 @@ typedef struct {
   uint32_t swapTime;
 
   /**
+   * @brief The pilot's controls and magnetos, as the last of their commands that carried them set
+   * them, or as a mechanic leaves them when the aircraft arrives. A command that carries none, sent
+   * before their client knew that they flew, leaves them as they were.
+   */
+  PMoveControls controls;
+  bool ignition;
+
+  /**
    * @brief When the pilot may next fire a flare, and release a bomb.
    */
   uint32_t flareTime, bombTime;
@@ -603,6 +611,12 @@ void G_ClientSpawnEffect_Aces(GameClient *cl);
  * shot away or torn off, and the surfaces that its broken structures carried, which everyone sees gone.
  */
 int32_t G_LostSurfaces(const GameAircraftState *s);
+
+/**
+ * @brief Takes the pilot's controls and magnetos from the command, if it carries them
+ * (`BUTTON_CONTROLS`): a command that carries none leaves them as they were.
+ */
+void G_TakeControls(GameAircraftState *s, const PMoveCmd *cmd);
 
 /**
  * @brief Runs the client's aircraft for the command they flew, fires the flares and drops the bombs

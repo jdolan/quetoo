@@ -3186,6 +3186,9 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   Pm_EncodeControls(&controls, cmd);
 
+  // a bot never switches its magnetos off: it starts its engine by opening the throttle
+  cmd->buttons |= BUTTON_MAGNETOS;
+
   if ((cl->ps.pmState.flags & PMF_STALLED) && !(cl->ps.pmState.flags & PMF_SPINNING)) {
     cmd->buttons |= BUTTON_AUTO_LEVEL;
   }

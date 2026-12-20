@@ -1429,10 +1429,10 @@ START_TEST(engine_stopped_for_good)
     ck_assert_float_eq(0.f, s->engine);
     ck_assert_int_eq(EF_ENGINE_OUT, entities[0].s.effects & EF_ENGINE_STATE);
 
-    // a respawn within the settling time that an arriving engine runs on, and a pilot hard at work
-    // to restart it, changes nothing
+    // a swap within the settling time that a swapped engine runs on, and a pilot hard at work to
+    // restart it, changes nothing
     gameLevel.time = 1000;
-    cl->respawnTime = gameLevel.time;
+    s->swapTime = gameLevel.time;
 
     for (int32_t i = 0; i < 1000; i++) {
       G_RunEngine(cl, s, &controls, true, .01f);
@@ -1443,6 +1443,66 @@ START_TEST(engine_stopped_for_good)
     G_WriteAircraftStats(cl);
     ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_POWER]);
     ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_HEALTH]);
+  }
+END_TEST
+
+/**
+ * @brief An engine that arrives stopped, on a field, starts only when its pilot switches its magnetos
+ * on: not from their client's first commands, which carry the view's angles, whose yaw reads as an
+ * open throttle, and no buttons; nor from the throttle opened with the magnetos off.
+ */
+START_TEST(engine_starts_by_its_magnetos)
+  {
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ps.pmState.type = PM_NORMAL;
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    // the Albatros's Mercedes sets its own mixture, so no lever but the throttle stops it catching
+    GameAircraftState *s = &gameAircraft[0];
+    s->index = Pm_AircraftIndex("albatros-d5");
+    ck_assert_int_ge(s->index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    ck_assert(a->autoMixture);
+
+    // as a spawn on a field leaves it
+    s->engine = 1.f;
+    s->power = s->rpm = 0.f;
+    s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+    s->swapTime = 0;
+    s->controls = (PMoveControls) { .mixture = Pm_IdealMixture(a, 0.f), .radiator = .5f };
+    s->ignition = false;
+
+    // the view turned 90 degrees, which would read as the throttle wide open
+    const PMoveCmd view = { .msec = 10, .angles = MakeVec3(0.f, 90.f, 0.f) };
+    ck_assert_float_eq(0.f, Pm_Controls(&view).throttle);
+
+    for (int32_t i = 0; i < 100; i++) {
+      G_TakeControls(s, &view);
+      G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+      ck_assert_float_eq(0.f, s->controls.throttle);
+      ck_assert(!s->ignition);
+      ck_assert_float_eq(0.f, s->power);
+    }
+
+    // the pilot opens the throttle, the magnetos off
+    PMoveCmd cmd = { .msec = 10 };
+    Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 0.f) }, &cmd);
+    ck_assert(cmd.buttons & BUTTON_CONTROLS);
+
+    for (int32_t i = 0; i < 100; i++) {
+      G_TakeControls(s, &cmd);
+      G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+      ck_assert_float_eq(1.f, s->controls.throttle);
+      ck_assert_float_eq(0.f, s->power);
+    }
+
+    // and switches them on
+    cmd.buttons |= BUTTON_MAGNETOS;
+    G_TakeControls(s, &cmd);
+    G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+    ck_assert(s->ignition);
+    ck_assert(s->power > 0.f);
   }
 END_TEST
 
@@ -2756,7 +2816,7 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
 
     // the pilot's command, which the server runs as it arrives, between frames
     if (!ent->dead) {
-      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS, .buttons = BUTTON_MAGNETOS };
       Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 0.f), .radiator = 1.f }, &cmd);
 
       PMove pm = { 0 };
@@ -2922,6 +2982,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
+  tcase_add_test(tcase, engine_starts_by_its_magnetos);
   tcase_add_test(tcase, engine_holds_its_band_at_height);
   tcase_add_test(tcase, aircraft_swap_in_flight);
   tcase_add_test(tcase, aircraft_swap_needs_cheats);

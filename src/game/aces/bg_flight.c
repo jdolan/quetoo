@@ -507,6 +507,11 @@ static float Pm_ControlAngle(float angle) {
  */
 PMoveControls Pm_Controls(const PMoveCmd *cmd) {
 
+  // a command that carries no controls carries the view's angles, which are not the stick's
+  if (!(cmd->buttons & BUTTON_CONTROLS)) {
+    return (PMoveControls) { 0 };
+  }
+
   const uint16_t levers = (uint16_t) cmd->up;
 
   return (PMoveControls) {
@@ -535,6 +540,8 @@ void Pm_EncodeControls(const PMoveControls *c, PMoveCmd *cmd) {
   const uint16_t flaps = (uint16_t) lroundf(Clampf(c->flaps, 0.f, 1.f) * 255.f);
 
   cmd->up = (int16_t) (radiator | (flaps << 8));
+
+  cmd->buttons |= BUTTON_CONTROLS;
 }
 
 /**
@@ -874,7 +881,7 @@ float Pm_Detonation(const PMoveAircraft *a, const PMoveControls *controls, float
  */
 bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons) {
 
-  if (buttons & BUTTON_ENGINE_OFF) {
+  if (!(buttons & BUTTON_MAGNETOS)) {
     return false;
   }
 
