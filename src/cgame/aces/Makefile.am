@@ -24,6 +24,7 @@ AM_CPPFLAGS = \
 	-I$(srcdir)/ui/hud \
 	-I$(srcdir)/ui/main \
 	-I$(srcdir)/ui/respawn \
+	-I$(srcdir)/ui/settings \
 	-I$(GAME_DIR) \
 	-I$(GAME_COMMON_DIR)
 
@@ -76,7 +77,8 @@ cguisettingsdir = \
 	@PKGLIBDIR@/aces/ui/settings
 
 cguisettings_DATA = \
-	ui/settings/AircraftSettings.json \
+	ui/settings/AcesSettingsViewController.css \
+	ui/settings/LiverySettings.json \
 	ui/settings/VegetationSettings.json
 
 cgamelibdir = \
@@ -263,6 +265,8 @@ cgame_la_SOURCES = \
 	ui/play/PracticeViewController.c \
 	ui/settings/CaptureLevelView.c \
 	ui/settings/CaptureLevelView.h \
+	ui/settings/AcesSettingsViewController.c \
+	ui/settings/AcesSettingsViewController.h \
 	ui/settings/SettingsViewController.c \
 	ui/teams/TeamPlayerView.c \
 	ui/teams/TeamView.c \

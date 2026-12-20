@@ -135,14 +135,6 @@ static MainViewController *Cg_MainViewController_Common(void) {
 CGameMainViewControllerHook Cg_MainViewController = Cg_MainViewController_Common;
 
 /**
- * @brief The tail of the `Cg_SettingsDidLoad` chain: a notification, so it does nothing.
- */
-static void Cg_SettingsDidLoad_Common(SettingsViewController *settings) {
-}
-
-CGameSettingsDidLoadHook Cg_SettingsDidLoad = Cg_SettingsDidLoad_Common;
-
-/**
  * @brief The tail of the `Cg_CreateServerDidLoad` chain: a notification, so it does nothing.
  */
 static void Cg_CreateServerDidLoad_Common(CreateServerViewController *createServer) {

@@ -22,13 +22,13 @@
 #include "cg_aces.h"
 
 #include "AcesMainViewController.h"
+#include "AcesSettingsViewController.h"
 
 #include "FlightControlsViewController.h"
 #include "GamesViewController.h"
 #include "HomeViewController.h"
 #include "PlayViewController.h"
 #include "RespawnViewController.h"
-#include "SettingsViewController.h"
 #include "VoteViewController.h"
 
 #define _Class _AcesMainViewController
@@ -124,7 +124,7 @@ static void loadMenus(MainViewController *self) {
   $(self, primaryButton, "Settings", &(const ButtonDelegate) {
     .didClick = didClickNavigate,
     .self = self,
-    .data = _SettingsViewController()
+    .data = _AcesSettingsViewController()
   });
 
   $(self, primaryButton, "Quit", &(const ButtonDelegate) {

@@ -94,6 +94,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "viewSettings",
                   "label": {
                     "text": {
                       "text": "View"
@@ -131,6 +132,7 @@
                       },
                       {
                         "class": "Input",
+                        "identifier": "fieldOfView",
                         "label": {
                           "text": {
                             "text": "Field of View"
@@ -150,6 +152,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "qualitySettings",
                   "label": {
                     "text": {
                       "text": "Quality"

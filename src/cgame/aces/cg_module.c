@@ -24,7 +24,6 @@
 #include "AcesMainViewController.h"
 #include "HomeViewController.h"
 #include "RespawnViewController.h"
-#include "SettingsViewController.h"
 #include "CreateServerViewController.h"
 #include "MarkersView.h"
 #include "ChartView.h"
@@ -61,7 +60,6 @@ static struct {
   CGameMoveCommandWillRunHook MoveCommandWillRun;
   CGameMoveCommandDidRunHook MoveCommandDidRun;
   CGameSceneDidPopulateHook SceneDidPopulate;
-  CGameSettingsDidLoadHook SettingsDidLoad;
   CGameCreateServerDidLoadHook CreateServerDidLoad;
   CGameCreateServerWillWriteMapListEntryHook CreateServerWillWriteMapListEntry;
   CGameStateDidClearHook StateDidClear;
@@ -666,35 +664,6 @@ static MainViewController *Cg_MainViewController_Aces(void) {
 }
 
 /**
- * @brief Adds the aircraft's settings to the Graphics tab, beneath its display, view and quality:
- * whether the other pilots' aircraft are drawn in their default liveries; and the vegetation's,
- * beneath its lighting and effects: how dense the grass and the trees grow.
- */
-static void Cg_SettingsDidLoad_Aces(SettingsViewController *settings) {
-
-  previous.SettingsDidLoad(settings);
-
-  const struct {
-    const char *column, *resource;
-  } boxes[] = {
-    { "displayColumn", "ui/settings/AircraftSettings.json" },
-    { "lightingColumn", "ui/settings/VegetationSettings.json" },
-  };
-
-  for (size_t i = 0; i < lengthof(boxes); i++) {
-
-    View *column = $(((ViewController *) settings)->view, descendantWithIdentifier, boxes[i].column);
-    assert(column);
-
-    View *box = $$(View, viewWithResourceName, boxes[i].resource, NULL);
-    assert(box);
-
-    $(column, addSubview, box);
-    release(box);
-  }
-}
-
-/**
  * @brief The time, the season and the weather that the Create Server menu offers, in its Time, Wind
  * and Sky boxes: each Select's options, and the keys of the map list entry that each writes for every
  * map and scenario selected. Each Select's first option, Scenario, writes none, so that the
@@ -1026,9 +995,6 @@ void Cg_Module_Init(void) {
     Cg_SceneDidPopulate = Cg_SceneDidPopulate_Aces;
 
     Cg_MainViewController = Cg_MainViewController_Aces;
-
-    previous.SettingsDidLoad = Cg_SettingsDidLoad;
-    Cg_SettingsDidLoad = Cg_SettingsDidLoad_Aces;
 
     previous.CreateServerDidLoad = Cg_CreateServerDidLoad;
     Cg_CreateServerDidLoad = Cg_CreateServerDidLoad_Aces;

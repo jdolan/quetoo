@@ -413,18 +413,6 @@ typedef MainViewController *(*CGameMainViewControllerHook)(void);
 
 extern CGameMainViewControllerHook Cg_MainViewController;
 
-typedef struct SettingsViewController SettingsViewController;
-
-/**
- * @brief The settings menu loaded its tabs. A feature adds settings of its own to them here: a Box in
- * a column of the Graphics tab, say, `displayColumn` or `lightingColumn`, which the tab styles as
- * its own.
- * @details Notification; the tail does nothing. Tail in cg_ui.c.
- */
-typedef void (*CGameSettingsDidLoadHook)(SettingsViewController *settings);
-
-extern CGameSettingsDidLoadHook Cg_SettingsDidLoad;
-
 typedef struct CreateServerViewController CreateServerViewController;
 
 /**

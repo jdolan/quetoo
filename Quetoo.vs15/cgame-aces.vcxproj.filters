@@ -61,6 +61,9 @@
     <Filter Include="src\aces\ui\respawn">
       <UniqueIdentifier>{2a5061fa-1e7b-4fc3-aedb-9966f03a8de6}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\aces\ui\settings">
+      <UniqueIdentifier>{7c3e9a14-58d2-4b6f-a0e1-3f9d2c8b5a47}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src\game">
       <UniqueIdentifier>{92a36082-a73f-542f-bf4c-5190a8a06168}</UniqueIdentifier>
     </Filter>
@@ -251,6 +254,9 @@
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\main\AcesMainViewController.h">
       <Filter>src\aces\ui\main</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\settings\AcesSettingsViewController.h">
+      <Filter>src\aces\ui\settings</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\hud\WindView.h">
       <Filter>src\aces\ui\hud</Filter>
@@ -631,6 +637,9 @@
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\main\AcesMainViewController.c">
       <Filter>src\aces\ui\main</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\settings\AcesSettingsViewController.c">
+      <Filter>src\aces\ui\settings</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\WindView.c">
       <Filter>src\aces\ui\hud</Filter>
