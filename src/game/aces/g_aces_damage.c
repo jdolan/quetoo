@@ -519,28 +519,6 @@ static void G_AircraftCollideWith(const GameAircraftBoxes *a, GameClient *other)
 }
 
 /**
- * @brief The envelope of the kite balloon, as balloon.obj draws it: a sphere for each 2 m of its length,
- * each at its station along the envelope's axis, its height above the balloon's origin and its radius,
- * in metres, from the model's cross-sections. The fins widen the tail's. Spheres 2 m apart sag between
- * one another by some 10 cm at most.
- */
-static const struct {
-  float x, z, radius;
-} balloonEnvelope[] = {
-  { -13.5f, -0.9f, 2.6f }, { -12.f, -1.2f, 4.56f }, { -10.f, -1.37f, 5.21f }, { -8.f, -1.37f, 5.86f },
-  { -6.f, -1.37f, 5.85f }, { -4.f, -1.2f, 5.66f }, { -2.f, -.49f, 4.61f }, { 0.f, 0.f, 4.42f },
-  { 2.f, 0.f, 4.5f }, { 4.f, 0.f, 4.49f }, { 6.f, 0.f, 4.4f }, { 8.f, 0.f, 4.19f }, { 10.f, 0.f, 3.87f },
-  { 12.f, 0.f, 3.2f }, { 13.f, 0.f, 1.9f },
-};
-
-/**
- * @brief The basket that hangs below the envelope, as balloon.obj draws it: its middle and its half
- * extents, in metres, along the balloon's forward, left and up.
- */
-static const Vec3 balloonBasketCenter = {{ 0.f, 0.f, -10.075f }};
-static const Vec3 balloonBasketExtents = {{ .88f, .79f, 1.375f }};
-
-/**
  * @return The point of the oriented box nearest `point`.
  */
 static Vec3 G_BoxNearest(const Vec3 center, const Vec3 axes[3], const Vec3 extents, const Vec3 point) {
@@ -557,66 +535,44 @@ static Vec3 G_BoxNearest(const Vec3 center, const Vec3 axes[3], const Vec3 exten
 }
 
 /**
- * @return True if the aircraft's part, its box `j`, meets the balloon's envelope or its basket, with
- * where they meet and the direction from the part toward the balloon.
- */
-static bool G_PartMeetsBalloon(const GameAircraftBoxes *a, int32_t j, const Vec3 origin, const Vec3 axes[3],
-                               Vec3 *point, Vec3 *normal) {
-
-  for (size_t i = 0; i < lengthof(balloonEnvelope); i++) {
-
-    Vec3 center = Vec3_Fmaf(origin, balloonEnvelope[i].x, axes[0]);
-    center = Vec3_Fmaf(center, balloonEnvelope[i].z, axes[2]);
-
-    const Vec3 nearest = G_BoxNearest(a->centers[j], a->axes, a->extents[j], center);
-    const Vec3 toward = Vec3_Subtract(center, nearest);
-    const float distance = Vec3_Length(toward);
-
-    if (distance < balloonEnvelope[i].radius) {
-      *point = nearest;
-      *normal = distance > FLT_EPSILON ? Vec3_Scale(toward, 1.f / distance) : axes[2];
-      return true;
-    }
-  }
-
-  Vec3 basket = Vec3_Fmaf(origin, balloonBasketCenter.x, axes[0]);
-  basket = Vec3_Fmaf(basket, balloonBasketCenter.y, axes[1]);
-  basket = Vec3_Fmaf(basket, balloonBasketCenter.z, axes[2]);
-
-  if (G_BoxesOverlap(a->centers[j], a->axes, a->extents[j], basket, axes, balloonBasketExtents, normal)) {
-    *point = G_BoxNearest(basket, axes, balloonBasketExtents, a->centers[j]);
-    return true;
-  }
-
-  return false;
-}
-
-/**
- * @brief Collides the aircraft with the balloon if any of its parts' boxes meets the balloon's envelope
- * or its basket, as they are drawn, and they have been apart since they last did. The aircraft pays as
- * it would for meeting another's fuselage at its own speed, for the balloon scarcely moves: the
- * envelope and its rigging tear away the structure that struck them, or shatter the propeller, or kill
- * the pilot. The hydrogen fires, and the balloon's downing is the pilot's who flew into it.
+ * @brief Collides the aircraft with the balloon if any of its parts' boxes meets the balloon's, about
+ * its envelope and its basket and turned with them, and they have been apart since they last did. The
+ * aircraft pays as it would for meeting another's fuselage at its own speed, for the balloon scarcely
+ * moves: the envelope and its rigging tear away the structure that struck them, or shatter the
+ * propeller, or kill the pilot. The hydrogen fires, and the balloon's downing is the pilot's who flew
+ * into it.
  */
 static void G_AircraftCollideBalloon(const GameAircraftBoxes *a, GameBalloon *balloon) {
 
   const GameEntity *ent = balloon->ent;
   const GameAircraftState *s = &gameAircraft[a->cl->ps.client];
 
-  // the balloon's own axes, which turn with it into the wind and sway with it: forward, left and up
+  // the balloon's box, on its own axes, which turn with it into the wind and sway with it: forward,
+  // left and up
   Vec3 forward, right, up;
   Vec3_Vectors(ent->s.angles, &forward, &right, &up);
   const Vec3 axes[3] = { forward, Vec3_Negate(right), up };
+
+  const Box3 box = MakeBox3(PM_BALLOON_MINS, PM_BALLOON_MAXS);
+  const Vec3 middle = Box3_Center(box), extents = Vec3_Scale(Box3_Size(box), .5f);
+
+  Vec3 center = ent->s.origin;
+  for (int32_t i = 0; i < 3; i++) {
+    center = Vec3_Fmaf(center, middle.xyz[i], axes[i]);
+  }
 
   GameContact c = { .rank = -1 };
   Vec3 normal = Vec3_Zero();
 
   for (int32_t j = 0; j < a->aircraft->numHitBoxes; j++) {
 
-    Vec3 point, n;
-    if (!G_PartMeetsBalloon(a, j, ent->s.origin, axes, &point, &n)) {
+    Vec3 n;
+    if (!G_BoxesOverlap(a->centers[j], a->axes, a->extents[j], center, axes, extents, &n)) {
       continue;
     }
+
+    // where the part meets the balloon: the nearest point of the balloon's box to the part's middle
+    const Vec3 point = G_BoxNearest(center, axes, extents, a->centers[j]);
 
     GameContact p = { .box = j, .rank = G_ContactRank(a->aircraft->hitZones[j]), .point = point };
     p.part = Pm_CollisionPart(a->aircraft, j, G_AircraftLocal(a, point), &p.structure);

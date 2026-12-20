@@ -90,6 +90,16 @@ bool G_Balloon_IsFlying(const GameBalloon *b) {
 }
 
 /**
+ * @brief Bounds the balloon by its envelope and basket, turned as it hangs, and kept to the world's
+ * axes, as an entity's bounds are: the box that bullets and shells meet it by.
+ */
+static void G_Balloon_Bound(GameEntity *ent) {
+
+  const Mat4 turn = Mat4_FromRotationTranslationScale(ent->s.angles, Vec3_Zero(), 1.f);
+  ent->bounds = Mat4_TransformBounds(turn, MakeBox3(PM_BALLOON_MINS, PM_BALLOON_MAXS));
+}
+
+/**
  * @brief Hangs the balloon where it swings, about the point: a balloon on its way up sways as one at
  * its tether.
  */
@@ -101,6 +111,7 @@ static void G_Balloon_Sway(GameBalloon *b, const Vec3 point) {
   b->ent->s.origin = Vec3_Add(point, offset);
   b->ent->s.angles = Vec3_Add(MakeVec3(0.f, b->heading, 0.f), angles);
 
+  G_Balloon_Bound(b->ent);
   gi.LinkEntity(b->ent);
 }
 
@@ -259,8 +270,6 @@ static void G_Balloon_Respawn(GameBalloon *b) {
   ent->s.effects = 0;
   ent->s.BALLOON_CHAR = 0;
   ent->s.BALLOON_WINCH = b->ground;
-  ent->bounds = MakeBox3(MakeVec3(-PM_BALLOON_HALF_WIDTH, -PM_BALLOON_HALF_WIDTH, -PM_BALLOON_BELOW),
-                         MakeVec3(PM_BALLOON_HALF_WIDTH, PM_BALLOON_HALF_WIDTH, PM_BALLOON_ABOVE));
   ent->solid = SOLID_DEAD;
   ent->health = ent->maxHealth;
   ent->takeDamage = true;
@@ -392,8 +401,6 @@ void G_misc_balloon(GameEntity *ent, const GameTeam *team) {
 
   ent->s.model1 = b->model;
   ent->s.BALLOON_WINCH = b->ground;
-  ent->bounds = MakeBox3(MakeVec3(-PM_BALLOON_HALF_WIDTH, -PM_BALLOON_HALF_WIDTH, -PM_BALLOON_BELOW),
-                         MakeVec3(PM_BALLOON_HALF_WIDTH, PM_BALLOON_HALF_WIDTH, PM_BALLOON_ABOVE));
   ent->solid = SOLID_DEAD;
   ent->moveType = MOVE_TYPE_NONE;
   ent->maxHealth = ent->health = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : PM_BALLOON_HEALTH;

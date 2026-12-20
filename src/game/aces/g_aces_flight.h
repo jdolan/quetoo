@@ -261,12 +261,11 @@ void Pm_SlumpCreep(PMoveControls *controls, float dt);
 float Pm_EngineSpool(const PMoveAircraft *aircraft, float rpm, bool running, float output, float speed, float dt);
 
 /**
- * @brief The half-extents of a balloon's hit box, in metres, about its origin: not the envelope's
- * length, which it swings about, but near it, and from just beneath the envelope to above it.
+ * @brief A balloon's box, in metres, about its origin and along its own forward, left and up: its
+ * envelope, nose to fins, and the basket that hangs beneath it, as balloon.obj draws them.
  */
-#define PM_BALLOON_HALF_WIDTH 12.f
-#define PM_BALLOON_BELOW 6.f
-#define PM_BALLOON_ABOVE 5.2f
+#define PM_BALLOON_MINS MakeVec3(-15.2f, -5.86f, -11.45f)
+#define PM_BALLOON_MAXS MakeVec3(14.f, 5.86f, 4.5f)
 
 /**
  * @brief The fastest a burning balloon falls, in metres per second, and how much of gravity it falls
