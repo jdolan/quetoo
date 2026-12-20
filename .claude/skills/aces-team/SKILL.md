@@ -103,7 +103,8 @@ them breaks them.
   - aces-data first, after `git pull --rebase`: the publish job commits `Update manifest.mf` to
     `main` after every push.
   - Then quetoo, whose CI reads aces-data's `main`.
-- **Reaping.** Stop agents that have finished or sit idle (`ListAgents`, `TaskStop`). A stopped
-  agent can still be resumed with SendMessage.
+- **Reaping.** Don't. Jay keeps every agent of the session open, so he can switch back to one even
+  after it has finished. Stop an agent (`TaskStop`) only when Jay asks. A finished agent can be
+  resumed with SendMessage.
 - **Punchlist.** Record outcomes and open decisions in the punchlist doc, not as questions buried in
   long messages.
