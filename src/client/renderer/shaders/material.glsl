@@ -145,13 +145,14 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_SKY) uniform samplerCube te
 #if defined(FRAGMENT_SHADER)
 /**
  * @return The sky's color behind a point, along the line of sight from the eye, as the sky is
- * drawn there, tinted and veiled, without the sun's disc: its cubemap is addressed with x mirrored
- * (see skyProjection).
+ * drawn there, tinted, veiled and hazed toward the horizon, without the sun's disc: its cubemap is
+ * addressed with x mirrored (see skyProjection). The world fades into it at the horizon, so it
+ * must be hazed as sky_fs hazes it, or the far land stands out against the sky behind it.
  */
 vec3 skyColor(in vec3 position) {
   const vec3 dir = normalize(position - viewOrigin());
   const vec3 sky = skyLight(texture(textureSky, vec3(-dir.x, dir.y, dir.z)).rgb, dir);
-  return mix(sky, fogColor.rgb, fogColor.a * skyTint.w);
+  return mix(sky, fogColor.rgb, skyFogFactor(dir));
 }
 #endif
 
