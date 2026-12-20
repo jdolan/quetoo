@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 23 flyable aircraft, 14 Entente and 9 Central Powers:
+There are currently 25 flyable aircraft, 15 Entente and 10 Central Powers:
 
 ### Entente
 
@@ -34,6 +34,7 @@ There are currently 23 flyable aircraft, 14 Entente and 9 Central Powers:
 | Breguet 14 | 1917 | A French two-seat bomber and reconnaissance biplane, one of the first mass-produced aircraft with much aluminium in its structure. It was flown by French, American and Belgian crews, and it was known for its speed. |
 | RAF S.E.5a | 1917 | A British fighter, fast and strong, whose stable airframe made it a steady gun platform rather than a nimble dogfighter. Aces such as Mannock, McCudden and Bishop flew it. |
 | Sopwith Camel | 1917 | A British fighter famous for its agility in a dogfight, though hard to fly for novices. It is credited with more kills than any other Allied fighter of the war, and Billy Barker scored 46 victories in one. |
+| Nieuport 28 | 1918 | A French rotary-engined fighter, slim and fast, which the French passed over for the SPAD S.XIII, and the first fighter of the American pursuit squadrons. In it Douglas Campbell and Alan Winslow of the 94th Aero Squadron, the Hat in the Ring, scored the AEF's first victories on 14 April 1918, and Eddie Rickenbacker became an ace. |
 | Ansaldo SVA.5 | 1918 | An Italian reconnaissance biplane, fast and with good range and ceiling, that could also carry bombs. The 87th Squadriglia flew it on Gabriele D'Annunzio's 1918 propaganda flight over Vienna. |
 | Handley Page O/400 | 1918 | A British heavy bomber, one of the largest aircraft of its time, used for night and strategic bombing by the RNAS and RAF. Handley Page Transport later flew converted versions as airliners. |
 
@@ -751,9 +752,9 @@ bomber takes off, and climbs with its load.
 | Autumn 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Albatros B.II, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
 | Winter 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
 | Winter 1918 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
-| Spring 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
+| Spring 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Breguet 14, Handley Page O/400 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28 |
 | Spring 1918 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
-| Summer 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
+| Summer 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28 |
 | Summer 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
 | Autumn 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
 | Autumn 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
