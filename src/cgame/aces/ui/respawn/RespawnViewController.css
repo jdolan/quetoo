@@ -22,14 +22,15 @@
 }
 
 #respawn {
-  alignment: top-center;
+  alignment: top-left;
   spacing: 12;
 }
 
 /* The level's title, its scenario's or else its map's, heads the menu, quieter than the place */
 
 #level > Text {
-  font-size: 18;
+  font-style: bold;
+  font-size: 28;
   color: #8fc7dc;
 }
 
