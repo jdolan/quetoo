@@ -93,9 +93,19 @@ them breaks them.
     other agents are touching, so it stays out of their files.
   - Name it after its bucket in the description ("Scenarios"), so Jay can find it.
   - One agent per bucket at a time, unless the work splits cleanly (two aircraft, two agents).
-- **Teammates.** With agent teams on (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`, in this machine's
-  `.claude/settings.local.json`), spawn each bucket as a named teammate: **Aircraft**, **Maps**,
-  **Scenarios**, using its `aces-*` agent type.
+- **The agents' sessions.** Each bucket runs as a Claude Code session of its own, in its own
+  Terminal tab, named for its bucket: **Aircraft**, **Maps** and **Scenarios**. Jay switches
+  between the tabs, and the coordinating session reaches each one by name (`ListAgents`,
+  `SendMessage`).
+  - Open them with `.claude/skills/aces-team/open-team.sh [aircraft] [maps] [scenarios]` (all three
+    by default). It skips a bucket whose session is already running.
+  - Each tab runs
+    `cd ~/Coding/quetoo && claude --agent aces-<bucket> -n <Name> "Read <its handoff note>…"`,
+    so the session starts as its agent type, reads its note, tells Jay where things stand, and
+    waits for his go.
+  - On another terminal or OS, run that command by hand in a tab of your own.
+  - Use these sessions rather than in-process subagents. A subagent drops out of the agent panel
+    when it finishes, and its final report never shows in its own view.
 - **Handoff notes.** Each bucket keeps a handoff note at `~/Coding/aces-sources/plans/agents/<bucket>.md`
   (`aircraft`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
   what's built and tested, what's half-done, the next steps and the open questions. An agent
