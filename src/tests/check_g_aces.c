@@ -944,9 +944,9 @@ static const struct {
     .scenario = "summer-1916",
     .kept = {
       [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 caudron-g4",
-      [CAPPY] = "fokker-e3 albatros-b2",
+      [CAPPY] = "fokker-e3 halberstadt-d3 albatros-b2",
       [AIR_CHUIGNES] = "airco-dh2 nieuport-11 nieuport-17",
-      [AIR_DOMPIERRE] = "fokker-e3",
+      [AIR_DOMPIERRE] = "fokker-e3 halberstadt-d3",
     },
   },
   {

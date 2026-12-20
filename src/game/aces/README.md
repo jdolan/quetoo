@@ -740,7 +740,7 @@ bomber takes off, and climbs with its load.
 | Spring 1916 | Entente | Nieuport 11, Nieuport 17, Airco DH.2, Caudron G.3, Caudron G.4 | Nieuport 11, Nieuport 17, Airco DH.2 |
 | Spring 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
 | Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17 |
-| Summer 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
+| Summer 1916 | Central Powers | Fokker E.III, Halberstadt D.III, Albatros B.II | Fokker E.III, Halberstadt D.III |
 | Autumn 1916 | Entente | Airco DH.2, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, Nieuport 17, SPAD S.VII |
 | Autumn 1916 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
 | Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane |
@@ -766,7 +766,7 @@ Where aces lacks the aircraft of a quarter, another stands in, and the scenario'
 Airco DH.2 is in the summer of 1915 on request, though it reached France in February 1916, and the
 Nieuport 11 in the autumn of 1915 a few weeks early. The Albatros D.III stands in for the D.I and D.II
 of the autumn of 1916 and the winter of 1917, and the D.Va for the D.V from the spring of 1917; the
-Halberstadt D.III for the D.II as well as itself, from the autumn of 1916, when the D.III reached Jasta 1,
+Halberstadt D.III for the D.II as well as itself, from the summer of 1916, when the D.II reached the front,
 to the spring of 1917, after which the Halberstadts had left the Western Front; the
 Albatros B.II for the German two-seaters until the autumn of 1917, and the Fokker E.III for the E.I and
 E.II. The Caudron G.3 had left the front for the
