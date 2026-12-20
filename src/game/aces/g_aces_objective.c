@@ -37,6 +37,25 @@ int32_t gameNumCaps;
 /**
  * @see g_aces.h
  */
+GameObjectiveControl gameObjectives[G_MAX_OBJECTIVES];
+int32_t gameNumObjectives;
+
+/**
+ * @brief The most members that name an objective a level has, and the names they give, as they spawn.
+ */
+#define G_MAX_OBJECTIVE_REFS 64
+static char objectiveRefs[G_MAX_OBJECTIVE_REFS][MAX_QPATH];
+static int32_t numObjectiveRefs;
+
+/**
+ * @brief The objective points that a member event scores its pilot, and its team, unless the objective's
+ * `points` says otherwise.
+ */
+#define G_OBJECTIVE_POINTS 1
+
+/**
+ * @see g_aces.h
+ */
 void G_ScoreObjective(GameClient *cl, int32_t points) {
 
   cl->persistent.objectives = (uint32_t) Maxi((int32_t) cl->persistent.objectives + points, 0);
@@ -346,6 +365,7 @@ void G_Cap_Think(GameEntity *ent) {
     cap->since += G_CAP_HOLD_MILLIS;
 
     G_ScoreTeamObjective(holder, cap->points);
+    G_Objective_Event(cap->objective, holder, NULL);
 
     G_ForEachClient(cl, {
       if (cl->persistent.team == holder && G_Cap_Counts(cap, cl)) {
@@ -369,6 +389,7 @@ void G_Cap_Think(GameEntity *ent) {
  radius : Its radius, in metres (default 1000).
  height : Its height, in metres (default 1000): its floor is half of it below its origin, and its ceiling half of it above.
  points : The objective points that a minute's hold scores the team that holds it, and each of its pilots in it: a whole number, 0 or more (default 5).
+ objective : The `func_objective` that each minute's hold counts toward, by its name, if any.
 */
 void G_func_cap(GameEntity *ent) {
 
@@ -386,6 +407,9 @@ void G_func_cap(GameEntity *ent) {
 
   Str_Copy(cap->name, gi.EntityValue(ent->def, "name")->string, sizeof(cap->name));
 
+  Str_Copy(cap->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(cap->objective));
+  G_Objective_Ref(cap->objective);
+
   const Entity *radius = gi.EntityValue(ent->def, "radius");
   cap->radius = (radius->parsed & ENTITY_FLOAT) && radius->value > 0.f ? radius->value : G_CAP_RADIUS;
 
@@ -400,4 +424,138 @@ void G_func_cap(GameEntity *ent) {
   ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
 
   G_Cap_Publish(cap);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Objective_Ref(const char *name) {
+
+  if (!*name) {
+    return;
+  }
+
+  if (numObjectiveRefs == G_MAX_OBJECTIVE_REFS) {
+    G_Warn("More than %d objective members name an objective: %s is not counted\n", G_MAX_OBJECTIVE_REFS, name);
+    return;
+  }
+
+  Str_Copy(objectiveRefs[numObjectiveRefs++], name, MAX_QPATH);
+}
+
+/**
+ * @return The objective named `name`, or NULL if no `func_objective` has it.
+ */
+static GameObjectiveControl *G_Objective(const char *name) {
+
+  for (int32_t i = 0; i < gameNumObjectives; i++) {
+    if (!Str_Compare(gameObjectives[i].name, name)) {
+      return &gameObjectives[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Objective_Event(const char *name, const GameTeam *team, GameClient *pilot) {
+
+  if (!*name || !team) {
+    return;
+  }
+
+  GameObjectiveControl *objective = G_Objective(name);
+  if (!objective) {
+    return;
+  }
+
+  objective->progress[team->id]++;
+
+  if (pilot) {
+    G_ScoreObjective(pilot, objective->points);
+  } else {
+    G_ScoreTeamObjective(team, objective->points);
+  }
+
+  // announced once, by the first team to complete it
+  if (!objective->winner && objective->progress[team->id] >= objective->count) {
+    objective->winner = team;
+    gi.BroadcastPrint(PRINT_HIGH, "The %s complete the %s objective\n", team->name, objective->name);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ResetObjectives(void) {
+  memset(gameObjectives, 0, sizeof(gameObjectives));
+  gameNumObjectives = 0;
+
+  memset(objectiveRefs, 0, sizeof(objectiveRefs));
+  numObjectiveRefs = 0;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_InitObjectives(void) {
+
+  for (int32_t i = 0; i < numObjectiveRefs; i++) {
+    if (!G_Objective(objectiveRefs[i])) {
+      G_Warn("A member counts toward the objective %s, and no func_objective names it\n", objectiveRefs[i]);
+    }
+  }
+
+  for (int32_t i = 0; i < gameNumObjectives; i++) {
+    GameObjectiveControl *objective = &gameObjectives[i];
+
+    if (objective->count > 0) {
+      continue;
+    }
+
+    // by default, a team completes it with every one of its members' events
+    for (int32_t j = 0; j < numObjectiveRefs; j++) {
+      if (!Str_Compare(objectiveRefs[j], objective->name)) {
+        objective->count++;
+      }
+    }
+
+    if (objective->count == 0) {
+      G_Warn("%s has no members, and no team can complete it\n", objective->name);
+      objective->count = 1;
+    }
+  }
+}
+
+/*QUAKED func_objective (.2 .8 .9) (-16 -16 -16) (16 16 16)
+ Aces: an objective, which the members that name it count toward: a balloon, a gun, an aerodrome or a combat air patrol, each with an `objective` key that is this one's name. Each event of a member that a team scores, by destroying it, closing its field or holding its patrol, is one of the team's progress toward the objective, and scores the objective's points to the pilot who made it, if any, and to the team. The first team to reach the count completes the objective, and everyone is told so once. A member scores its own points as it always did, whether or not it counts toward an objective; a member that counts toward none scores nothing toward one. The objective is a point, which nothing draws, and which the level frees as it spawns.
+ -------- KEYS --------
+ name : Its name, which its members' `objective` keys name. Required, and unique in the level.
+ points : The objective points that each member event scores, to the pilot who made it and to the team: a whole number, 0 or more (default 1).
+ count : How many member events a team needs to complete the objective: a whole number, 1 or more (default: the number of its members).
+*/
+void G_func_objective(GameEntity *ent) {
+
+  const char *name = gi.EntityValue(ent->def, "name")->string;
+
+  if (gameNumObjectives == G_MAX_OBJECTIVES) {
+    G_Warn("%s is one more than the %d objectives a level holds, and is dropped\n", etos(ent), G_MAX_OBJECTIVES);
+  } else if (!*name) {
+    G_Warn("%s has no name, and no member can count toward it: it is dropped\n", etos(ent));
+  } else if (G_Objective(name)) {
+    G_Warn("%s names an objective that is already in the level: it is dropped\n", etos(ent));
+  } else {
+    GameObjectiveControl *objective = &gameObjectives[gameNumObjectives++];
+    memset(objective, 0, sizeof(*objective));
+
+    Str_Copy(objective->name, name, sizeof(objective->name));
+    objective->points = G_EntityPoints(ent, G_OBJECTIVE_POINTS);
+
+    const Entity *count = gi.EntityValue(ent->def, "count");
+    objective->count = (count->parsed & ENTITY_FLOAT) && count->value >= 1.f ? (int32_t) count->value : 0;
+  }
+
+  G_FreeEntity(ent);
 }

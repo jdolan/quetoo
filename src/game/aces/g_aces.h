@@ -387,6 +387,11 @@ typedef struct {
   char name[MAX_QPATH];
 
   /**
+   * @brief The name of the objective it counts toward, by its `objective` key, or empty for none.
+   */
+  char objective[MAX_QPATH];
+
+  /**
    * @brief The names of the aircraft it keeps, separated by spaces, or empty for all of its team's.
    */
   char aircraft[MAX_INFO_STRING_VALUE];
@@ -431,6 +436,7 @@ typedef struct {
   GameBalloonState state;
   const GameTeam *team;
   int32_t points;
+  char objective[MAX_QPATH];
   Vec3 ground, rest;
   float heading, phase, fall;
   int32_t model;
@@ -453,6 +459,7 @@ extern GameBalloon gameBalloons[G_MAX_BALLOONS];
 typedef struct {
   GameEntity *ent;
   char name[MAX_QPATH];
+  char objective[MAX_QPATH];
   Vec3 origin;
   float radius, height;
   int32_t points;
@@ -467,6 +474,27 @@ typedef struct {
 #define G_MAX_CAPS MAX_CAPS
 extern GameCap gameCaps[G_MAX_CAPS];
 extern int32_t gameNumCaps;
+
+/**
+ * @brief An objective, a `func_objective`: a controller that its members count toward, by their
+ * `objective` key. Each member event that a team scores increments the team's progress, and scores the
+ * objective's points to the pilot who made it, if any, and to the team; a team whose progress reaches
+ * the count completes the objective, which is announced once. The objective is named by its `name`.
+ */
+typedef struct {
+  char name[MAX_QPATH];
+  int32_t points;
+  int32_t count;
+  int32_t progress[MAX_TEAMS];
+  const GameTeam *winner;
+} GameObjectiveControl;
+
+/**
+ * @brief The most objectives that a level has, and the level's.
+ */
+#define G_MAX_OBJECTIVES 8
+extern GameObjectiveControl gameObjectives[G_MAX_OBJECTIVES];
+extern int32_t gameNumObjectives;
 
 /**
  * @brief The spawnflags of a waypoint: its flight bombs the ground beneath it, or circles it, spotting,
@@ -619,6 +647,7 @@ typedef struct {
   const PMoveArtillery *piece;
   const GameTeam *team;
   char name[MAX_QPATH];
+  char objective[MAX_QPATH];
   int32_t points;
   float rate;
   bool firing;
@@ -1177,6 +1206,34 @@ bool G_Cap_Counts(const GameCap *cap, const GameClient *cl);
  * NULL, for one that is empty, or tied.
  */
 const GameTeam *G_Cap_Holder(const GameCap *cap);
+
+/**
+ * @brief Notes that a member of the objective `name` was in this level: a `objective` key names it. The
+ * level checks each against the `func_objective`s as it is configured.
+ */
+void G_Objective_Ref(const char *name);
+
+/**
+ * @brief Records that a team scored a member event of the objective `name`, by `pilot`, or by the team
+ * alone if NULL: its progress, its points, and its completion, the first time it reaches the count.
+ */
+void G_Objective_Event(const char *name, const GameTeam *team, GameClient *pilot);
+
+/**
+ * @brief Forgets the last level's objectives and the members that named them, as a level spawns.
+ */
+void G_ResetObjectives(void);
+
+/**
+ * @brief Checks each member's objective names a `func_objective`, and sets the count of any that has
+ * none: the number of its members.
+ */
+void G_InitObjectives(void);
+
+/**
+ * @brief Spawns a `func_objective` from its entity, and frees the entity.
+ */
+void G_func_objective(GameEntity *ent);
 
 /**
  * @brief A combat air patrol's tick: who holds it, whether it has changed hands, and whether a minute's

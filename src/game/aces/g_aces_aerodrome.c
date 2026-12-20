@@ -488,6 +488,7 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
  aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. With none, it keeps every aircraft of its team's.
  health : The bombs' damage that closes its field, some six 20 lb bombs on it (default 1200).
  points : The objective points that closing its field scores the enemy pilot who did it the most harm, and their team: a whole number, 0 or more (default 5).
+ objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
  repair : How long, in seconds, its field is closed for, until it is repaired (default 180).
 */
 void G_func_aerodrome(GameEntity *ent) {
@@ -535,6 +536,9 @@ void G_func_aerodrome(GameEntity *ent) {
   aerodrome->maxHealth = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : G_AERODROME_HEALTH;
   aerodrome->health = aerodrome->maxHealth;
   aerodrome->points = G_EntityPoints(ent, G_AERODROME_POINTS);
+
+  Str_Copy(aerodrome->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(aerodrome->objective));
+  G_Objective_Ref(aerodrome->objective);
 
   const Entity *repair = gi.EntityValue(ent->def, "repair");
   aerodrome->repair = 1000 * (uint32_t) ((repair->parsed & ENTITY_FLOAT) && repair->value > 0.f ? repair->value : G_AERODROME_REPAIR);
@@ -680,11 +684,13 @@ static void G_Aerodrome_Close(GameAerodrome *aerodrome, const GameEntity *attack
   GameClient *cl = credit >= 0 ? ge.clients[credit] : NULL;
   if (cl && cl->inUse) {
     G_ScoreObjective(cl, aerodrome->points);
+    G_Objective_Event(aerodrome->objective, cl->persistent.team, cl);
     gi.BroadcastPrint(PRINT_HIGH, "%s is bombed out by %s, and closed for %s\n", aerodrome->name,
                       cl->persistent.netName, G_Aerodrome_Duration(aerodrome->repair));
   } else {
     if (attacker && attacker->client && attacker->client->persistent.team) {
       G_ScoreTeamObjective(attacker->client->persistent.team, aerodrome->points);
+      G_Objective_Event(aerodrome->objective, attacker->client->persistent.team, NULL);
     }
     gi.BroadcastPrint(PRINT_HIGH, "%s is bombed out, and closed for %s\n", aerodrome->name,
                       G_Aerodrome_Duration(aerodrome->repair));

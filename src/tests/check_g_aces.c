@@ -3500,6 +3500,118 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
 END_TEST
 
 /**
+ * @brief A `func_objective` spawns as its name, its points and its count; a member names it by its
+ * `objective` key, and the level counts each objective's members when it is configured, by default.
+ */
+START_TEST(objective_spawns_and_counts_its_members)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.SetConfigString = Test_SetConfigString;
+    gi.Warn = Test_Warn;
+
+    configStrings = 0;
+    memset(gameCaps, 0, sizeof(gameCaps));
+    gameNumCaps = 0;
+    G_ResetObjectives();
+
+    List *defs = Entity_LoadAll("{\n\"classname\" \"func_objective\"\n\"name\" \"Mission\"\n\"points\" \"2\"\n}\n"
+                                "{\n\"classname\" \"func_cap\"\n\"name\" \"Proyart\"\n\"origin\" \"0 0 2000\"\n"
+                                "\"objective\" \"Mission\"\n}\n"
+                                "{\n\"classname\" \"func_cap\"\n\"origin\" \"500 0 2000\"\n\"objective\" \"Nowhere\"\n}\n");
+
+    static GameEntity ents[3];
+    memset(ents, 0, sizeof(ents));
+
+    int32_t i = 0;
+    for (const ListNode *node = defs->head; node; node = node->next, i++) {
+      ents[i].def = node->element;
+      ents[i].inUse = true;
+      ents[i].classname = Entity_Value(node->element, "classname")->string;
+      ents[i].s.origin = Entity_Value(node->element, "origin")->vec3;
+
+      if (!Str_Compare(ents[i].classname, "func_objective")) {
+        G_func_objective(&ents[i]);
+      } else {
+        G_func_cap(&ents[i]);
+      }
+    }
+
+    ck_assert_int_eq(gameNumObjectives, 1);
+    ck_assert_str_eq(gameObjectives[0].name, "Mission");
+    ck_assert_int_eq(gameObjectives[0].points, 2);
+    ck_assert_int_eq(gameObjectives[0].count, 0);
+
+    ck_assert_str_eq(gameCaps[0].objective, "Mission");
+    ck_assert_str_eq(gameCaps[1].objective, "Nowhere");
+
+    // one member names Mission, so it is completed by one event, and the other names nothing the level has
+    G_InitObjectives();
+    ck_assert_int_eq(gameObjectives[0].count, 1);
+
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(defs);
+
+    G_ResetObjectives();
+    ck_assert_int_eq(gameNumObjectives, 0);
+  }
+END_TEST
+
+/**
+ * @brief A team completes an objective with the count of its members' events, announced once; each event
+ * scores the objective's points to the pilot who made it, if any, and to the team; and an event of an
+ * objective that no one has is nothing.
+ */
+START_TEST(objective_completed_by_a_team)
+  {
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+    Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+    gameTeamList[TEAM_RED].objectives = 0;
+    gameTeamList[TEAM_BLUE].objectives = 0;
+
+    G_ResetObjectives();
+    Str_Copy(gameObjectives[0].name, "Mission", sizeof(gameObjectives[0].name));
+    gameObjectives[0].points = 2;
+    gameObjectives[0].count = 2;
+    gameNumObjectives = 1;
+
+    GameClient *pilot = Test_Client(0, NULL, NULL);
+    pilot->persistent.team = &gameTeamList[TEAM_RED];
+
+    // a pilot's event scores the pilot, and the team
+    G_Objective_Event("Mission", pilot->persistent.team, pilot);
+    ck_assert_int_eq(gameObjectives[0].progress[TEAM_RED], 1);
+    ck_assert_int_eq(pilot->persistent.objectives, 2);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].objectives, 2);
+    ck_assert_ptr_eq(gameObjectives[0].winner, NULL);
+
+    // a team's event alone scores the team, and completes it, once
+    broadcast[0] = '\0';
+    G_Objective_Event("Mission", &gameTeamList[TEAM_RED], NULL);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].objectives, 4);
+    ck_assert_ptr_eq(gameObjectives[0].winner, &gameTeamList[TEAM_RED]);
+    ck_assert_str_eq(broadcast, "The Entente complete the Mission objective\n");
+
+    broadcast[0] = '\0';
+    G_Objective_Event("Mission", &gameTeamList[TEAM_BLUE], NULL);
+    ck_assert_int_eq(gameObjectives[0].progress[TEAM_BLUE], 1);
+    ck_assert_ptr_eq(gameObjectives[0].winner, &gameTeamList[TEAM_RED]);
+    ck_assert_str_eq(broadcast, "");
+
+    // one that no objective has is nothing
+    G_Objective_Event("Nowhere", &gameTeamList[TEAM_RED], NULL);
+    G_Objective_Event("", &gameTeamList[TEAM_RED], NULL);
+    ck_assert_int_eq(gameObjectives[0].progress[TEAM_RED], 2);
+
+    G_ResetObjectives();
+  }
+END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -3571,6 +3683,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, cap_held_by_the_greater_number);
   tcase_add_test(tcase, cap_scores_a_minute_unbroken);
   tcase_add_test(tcase, aerodrome_bombed_closes_and_reopens);
+  tcase_add_test(tcase, objective_spawns_and_counts_its_members);
+  tcase_add_test(tcase, objective_completed_by_a_team);
 
   Suite *suite = suite_create("check_g_aces");
   suite_add_tcase(suite, tcase);

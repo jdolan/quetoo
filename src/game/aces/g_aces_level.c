@@ -557,6 +557,9 @@ void G_ConfigureLevel_Aces(void) {
 
   G_InitAerodromes();
 
+  // after every member has spawned, so each one's objective is known
+  G_InitObjectives();
+
   G_InitArtillery();
 }
 
@@ -584,6 +587,9 @@ void G_LevelWillSpawn_Aces(void) {
   // as do its combat air patrols
   memset(gameCaps, 0, sizeof(gameCaps));
   gameNumCaps = 0;
+
+  // and its objectives, and the members that count toward them
+  G_ResetObjectives();
 
   // and the contacts that its aircraft made with them, and with each other
   G_ForgetTouches(NULL);
@@ -677,6 +683,11 @@ bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_Compare(ent->classname, "func_cap")) {
     G_func_cap(ent);
+    return true;
+  }
+
+  if (!Str_Compare(ent->classname, "func_objective")) {
+    G_func_objective(ent);
     return true;
   }
 

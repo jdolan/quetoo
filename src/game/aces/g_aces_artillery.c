@@ -276,17 +276,21 @@ static void G_GroundGun_Publish(const GameGroundGun *a) {
 static void G_GroundGun_Score(const GameGroundGun *a, GameClient *blow) {
 
   bool own;
-  const GameClient *cl = G_ScoreDestruction(a->harm, a->team, a->points, blow, &own);
+  GameClient *cl = G_ScoreDestruction(a->harm, a->team, a->points, blow, &own);
   if (!cl) {
     return;
   }
 
   if (own) {
     gi.BroadcastPrint(PRINT_HIGH, "%s destroyed their own team's %s\n", cl->persistent.netName, G_GroundGun_Name(a));
-  } else if (*a->name) {
-    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed the enemy's %s\n", cl->persistent.netName, a->name);
   } else {
-    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed an enemy %s\n", cl->persistent.netName, G_GroundGun_Name(a));
+    if (*a->name) {
+      gi.BroadcastPrint(PRINT_HIGH, "%s destroyed the enemy's %s\n", cl->persistent.netName, a->name);
+    } else {
+      gi.BroadcastPrint(PRINT_HIGH, "%s destroyed an enemy %s\n", cl->persistent.netName, G_GroundGun_Name(a));
+    }
+
+    G_Objective_Event(a->objective, cl->persistent.team, cl);
   }
 }
 
@@ -908,6 +912,9 @@ GameGroundGun *G_GroundGun_Spawn(GameEntity *ent, const GameTeam *team, const PM
 
   Str_Copy(a->name, gi.EntityValue(ent->def, "name")->string, sizeof(a->name));
 
+  Str_Copy(a->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(a->objective));
+  G_Objective_Ref(a->objective);
+
   // a field piece fires a few rounds a minute, and a machine gun hundreds
   const Entity *rate = gi.EntityValue(ent->def, "rate");
   a->rate = (rate->parsed & ENTITY_FLOAT) && rate->value > 0.f ? Clampf(rate->value, .1f, Maxf(30.f, 2.f * piece->rate)) : piece->rate;
@@ -944,6 +951,7 @@ GameGroundGun *G_GroundGun_Spawn(GameEntity *ent, const GameTeam *team, const PM
  rate : Its rate of fire, in rounds a minute, each a little early or late (default 4 for the field gun and the 4.5-inch howitzer, and 2 for the 6-inch).
  health : How much damage it takes before it is destroyed (default 250 for the field gun, 300 for the 4.5-inch and 450 for the 6-inch; a bullet does 10, and a bomb up to 200).
  points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default 3, as a balloon's; an aircraft scores 5): more for a well defended objective.
+ objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
 
  -------- Spawn flags --------
  START_OFF : It holds its fire until it is used.

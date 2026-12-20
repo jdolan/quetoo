@@ -385,6 +385,20 @@ Each team's card beside the clock shows its objective points beneath its points,
 level has one or a team has scored any; the scoreboard shows each pilot's beside their points, and each
 team's beside its own.
 
+### Objectives: `func_objective`
+
+What a level plays for is set by a `func_objective`, which names the objective with `name`, and by the members
+that count toward it: a balloon, a gun, an aerodrome or a combat air patrol, each naming one with its
+`objective` key. Each event of a member that an enemy pilot or a team scores, such as a balloon downed or a gun
+destroyed, is one of its team's progress toward the objective, and scores the objective's `points` to the
+scoring pilot and the team. The first team to reach its `count` (by default, the number of its members)
+completes the objective, and everyone is told once.
+
+A member's own points still score as they always did, whether or not it counts toward an objective. Closing a
+field and holding a patrol still score objective points directly, as described below, whether or not they
+name an objective; whether they should instead score only through an objective is not yet decided. Completing
+an objective ends nothing yet: a level's match still ends by the objective limit above.
+
 ### Combat air patrols
 
 A level's combat air patrols, `func_cap`, are cylinders of sky over the lines, which a team holds by flying

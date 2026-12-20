@@ -123,7 +123,7 @@ static void G_Balloon_Sway(GameBalloon *b, const Vec3 point) {
 static void G_Balloon_Score(const GameBalloon *b, GameClient *blow) {
 
   bool own;
-  const GameClient *cl = G_ScoreDestruction(b->harm, b->team, b->points, blow, &own);
+  GameClient *cl = G_ScoreDestruction(b->harm, b->team, b->points, blow, &own);
   if (!cl) {
     return;
   }
@@ -132,6 +132,8 @@ static void G_Balloon_Score(const GameBalloon *b, GameClient *blow) {
     gi.BroadcastPrint(PRINT_HIGH, "%s burned their own team's balloon\n", cl->persistent.netName);
   } else {
     gi.BroadcastPrint(PRINT_HIGH, "%s burned an enemy balloon\n", cl->persistent.netName);
+
+    G_Objective_Event(b->objective, cl->persistent.team, cl);
   }
 }
 
@@ -361,6 +363,7 @@ void G_Balloon_Think(GameEntity *ent) {
  health : How much damage it takes before it burns (default 250; a bullet does 10, give or take a quarter).
  angle : The heading its nose points, which is into the wind (default 180).
  points : The points that downing it scores an enemy pilot, a whole number, 0 or more (default 3; an aircraft scores 5): more for one that is well defended, or that a mission needs downed.
+ objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
 */
 void G_misc_balloon(GameEntity *ent, const GameTeam *team) {
 
@@ -388,6 +391,9 @@ void G_misc_balloon(GameEntity *ent, const GameTeam *team) {
 
   b->team = team;
   b->points = G_EntityPoints(ent, G_BALLOON_POINTS);
+
+  Str_Copy(b->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(b->objective));
+  G_Objective_Ref(b->objective);
 
   const Entity *height = gi.EntityValue(ent->def, "height");
   const Entity *health = gi.EntityValue(ent->def, "health");
