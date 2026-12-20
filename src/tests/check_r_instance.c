@@ -332,23 +332,23 @@ START_TEST(check_R_ViewMatrix) {
   memset(&view, 0, sizeof(view));
   Vec3_Vectors(MakeVec3(-12.3f, 31.7f, 23.9f), &view.forward, &view.right, &view.up);
 
-  const Mat4 near = R_ViewMatrix(&view);
+  const Mat4 atOrigin = R_ViewMatrix(&view);
 
   view.origin = MakeVec3(-6500.31f, 40.77f, 1400.13f);
-  const Mat4 far = R_ViewMatrix(&view);
+  const Mat4 afar = R_ViewMatrix(&view);
 
   for (int32_t i = 0; i < 3; i++) {
     for (int32_t j = 0; j < 3; j++) {
-      ck_assert_float_eq(near.m[i][j], far.m[i][j]);
+      ck_assert_float_eq(atOrigin.m[i][j], afar.m[i][j]);
     }
   }
 
   // the view looks down its negative z, and carries its origin to its own
   for (int32_t i = 0; i < 3; i++) {
-    ck_assert_float_eq_tol(-view.forward.xyz[i], far.m[i][2], 1e-6f);
+    ck_assert_float_eq_tol(-view.forward.xyz[i], afar.m[i][2], 1e-6f);
   }
 
-  const Vec3 origin = Mat4_Transform(far, view.origin);
+  const Vec3 origin = Mat4_Transform(afar, view.origin);
   ck_assert_float_eq_tol(0.f, Vec3_Length(origin), 1e-3f);
 } END_TEST
 
