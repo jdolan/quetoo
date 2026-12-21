@@ -238,14 +238,15 @@ void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forw
 
   const Vec3 tint = a->engine == PM_ENGINE_INLINE ? MakeVec3(.77f, .72f, .78f) : MakeVec3(.88f, .92f, .88f);
 
+  // each puff lives, spreads and drifts in the wake as it will, so that the trail is ragged and frays
   Cg_AddPropwashSprite(propwash, &(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(Vec3_Fmaf(engine, -1.f, forward), Vec3_RandomRange(-.1f, .1f)),
-    .velocity = Vec3_Scale(forward, -2.f),
+    .velocity = Vec3_Add(Vec3_Scale(forward, -2.f), Vec3_RandomRange(-1.f, 1.f)),
     .friction = 3.f,
-    .lifetime = CG_EXHAUST_LIFETIME + Randomf() * 800,
+    .lifetime = (uint32_t) (CG_EXHAUST_LIFETIME * RandomRangef(.5f, 1.5f)),
     .size = RandomRangef(.5f, .75f) * (.6f + .6f * speed) * scale,
-    .sizeVelocity = 2.f * scale,
+    .sizeVelocity = RandomRangef(1.f, 3.f) * scale,
     .rotation = RandomRadian(),
     .color = Vec3_Mix(Vec3_One(), tint, (.3f + .7f * speed) * density),
     .endColor = Vec3_One(),
