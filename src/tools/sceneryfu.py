@@ -1116,6 +1116,164 @@ def hull(entity, building: Building, ground: Ground) -> list:
   return prism_brush(outline, math.floor(low - building.foundation), round(z + top, 2), HULL)
 
 
+# neighbouring buildings share a hull, a box about them all, no longer than HULL_SPAN, over no open ground wider than
+# HULL_GAP, of buildings whose tops are within HULL_RISE of each other, and of no more than HULL_MOST of them
+HULL_SPAN = 40.0
+HULL_GAP = 6.0
+HULL_RISE = 3.0
+HULL_MOST = 12
+
+
+def footprint(entity, building: Building):
+  """A building's hull as it stands: the corners of its box, counterclockwise from above, and its top."""
+  x, y, z = (float(v) for v in entity.keys["origin"].split())
+  yaw = math.radians(float(entity.keys["angles"].split()[1]))
+  c, s = math.cos(yaw), math.sin(yaw)
+  x0, y0, x1, y1, top = building.hull or (-building.depth / 2, -building.width / 2, building.depth / 2,
+                                          building.width / 2, building.height)
+  outline = [(x + c * u - s * v, y + s * u + c * v) for u, v in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+  return outline, z + top
+
+
+def oriented_box(points):
+  """The smallest rectangle about the points, as its corners counterclockwise from above, its area and its longer
+  side: one of its sides lies along an edge of the points' convex hull."""
+  hull_points = sorted(set(points))
+  if len(hull_points) < 3:
+    raise SceneryError("a box needs three points or more")
+
+  def cross(o, a, b):
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+  lower, upper = [], []
+  for p in hull_points:
+    while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+      lower.pop()
+    lower.append(p)
+  for p in reversed(hull_points):
+    while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+      upper.pop()
+    upper.append(p)
+  convex = lower[:-1] + upper[:-1]
+
+  best = None
+  for a, b in zip(convex, convex[1:] + convex[:1]):
+    length = math.hypot(b[0] - a[0], b[1] - a[1])
+    if length < 1e-9:
+      continue
+    ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    us = [px * ux + py * uy for px, py in convex]
+    vs = [-px * uy + py * ux for px, py in convex]
+    area = (max(us) - min(us)) * (max(vs) - min(vs))
+    if best is None or area < best[0]:
+      best = (area, ux, uy, min(us), max(us), min(vs), max(vs))
+  area, ux, uy, u0, u1, v0, v1 = best
+  corners = [(u * ux - v * uy, u * uy + v * ux) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
+  return corners, area, max(u1 - u0, v1 - v0)
+
+
+def open_ground(corners, outlines, step: float = 1.0) -> float:
+  """The widest open ground inside a box, its corners counterclockwise from above, that none of the outlines
+  covers: the diameter of the largest circle that fits between them and the box's sides, to about `step`."""
+  import numpy as np
+  from scipy.ndimage import distance_transform_edt
+  (ax, ay), (bx, by), _, (dx, dy) = corners
+  lu, lv = math.hypot(bx - ax, by - ay), math.hypot(dx - ax, dy - ay)
+  if lu < 1e-9 or lv < 1e-9:
+    return 0.0
+  ux, uy, vx, vy = (bx - ax) / lu, (by - ay) / lu, (dx - ax) / lv, (dy - ay) / lv
+  nu, nv = max(math.ceil(lu / step), 1), max(math.ceil(lv / step), 1)
+  u, v = np.meshgrid((np.arange(nu) + 0.5) * lu / nu, (np.arange(nv) + 0.5) * lv / nv)
+  x, y = ax + u * ux + v * vx, ay + u * uy + v * vy
+  covered = np.zeros(u.shape, dtype=bool)
+  for outline in outlines:
+    inside = np.ones(u.shape, dtype=bool)
+    for (px, py), (qx, qy) in zip(outline, outline[1:] + outline[:1]):
+      inside &= (qx - px) * (y - py) - (qy - py) * (x - px) >= -1e-9
+    covered |= inside
+  # the box's sides bound the open ground as the buildings do
+  open_cells = np.pad(~covered, 1, constant_values=False)
+  if not open_cells.any():
+    return 0.0
+  return 2.0 * float(distance_transform_edt(open_cells).max()) * max(lu / nu, lv / nv)
+
+
+def over_road(terrain, outline) -> bool:
+  """True if a convex outline, its corners counterclockwise, covers any of the terrain map's road, where its
+  density is a half or more."""
+  import numpy as np
+  x0, y0, x1, y1 = terrain.bounds
+  cols = [(x - x0) / (x1 - x0) * (terrain.w - 1) for x, _ in outline]
+  rows = [(y1 - y) / (y1 - y0) * (terrain.h - 1) for _, y in outline]
+  c0, c1 = max(math.floor(min(cols)), 0), min(math.ceil(max(cols)), terrain.w - 1)
+  r0, r1 = max(math.floor(min(rows)), 0), min(math.ceil(max(rows)), terrain.h - 1)
+  if c0 > c1 or r0 > r1:
+    return False
+  c, r = np.meshgrid(np.arange(c0, c1 + 1), np.arange(r0, r1 + 1))
+  inside = np.ones(c.shape, dtype=bool)
+  # the outline runs counterclockwise in the world, whose y the rows turn over: so clockwise in pixels
+  for (ac, ar), (bc, br) in zip(zip(cols, rows), list(zip(cols, rows))[1:] + [(cols[0], rows[0])]):
+    inside &= (bc - ac) * (r - ar) - (br - ar) * (c - ac) <= 1e-9
+  return bool((terrain.rgb[r0:r1 + 1, c0:c1 + 1, 0][inside] >= 0.5).any())
+
+
+def hulls(placed, by_model: dict, ground: Ground, span: float = HULL_SPAN, terrain=None) -> list:
+  """The hulls of the buildings, brushes of clip that aircraft strike and nothing draws. Neighbouring buildings
+  share one: the smallest box about their hulls, from a foundation below the lowest ground under it to the highest
+  of their tops, if it is no longer than `span`, covers no open ground between them wider than HULL_GAP, a gap no
+  aircraft flies through, covers none of the `terrain` map's roads, and their tops are within HULL_RISE of each
+  other. Each building gathers its nearest
+  neighbours first. A building with a hull of its own in the manifest, as the church and the post mill have, keeps
+  it alone, as does every building if `span` is 0."""
+  from scipy.spatial import cKDTree
+
+  brushes, shared = [], []
+  for e in placed:
+    building = by_model[e.keys["model"]]
+    if span > 0 and building.hull is None:
+      shared.append((e, building))
+    else:
+      brushes.append(hull(e, building, ground))
+  if not shared:
+    return brushes
+
+  feet = [footprint(e, building) for e, building in shared]
+  centres = [(sum(x for x, _ in outline) / 4, sum(y for _, y in outline) / 4) for outline, _ in feet]
+  tree = cKDTree(centres)
+  grouped = [False] * len(shared)
+  for i in range(len(shared)):
+    if grouped[i]:
+      continue
+    grouped[i] = True
+    members = [i]
+    box = feet[i][0]
+    for j in sorted(tree.query_ball_point(centres[i], span), key=lambda j: math.dist(centres[i], centres[j])):
+      if grouped[j] or len(members) >= HULL_MOST:
+        continue
+      tops = [feet[k][1] for k in members] + [feet[j][1]]
+      if max(tops) - min(tops) > HULL_RISE:
+        continue
+      corners, _, length = oriented_box([p for k in members + [j] for p in feet[k][0]])
+      if length > span or open_ground(corners, [feet[k][0] for k in members + [j]]) > HULL_GAP:
+        continue
+      if terrain is not None and over_road(terrain, corners):
+        continue
+      members.append(j)
+      grouped[j] = True
+      box = corners
+    if len(members) == 1:
+      brushes.append(hull(*shared[i], ground))
+      continue
+    outline = [(round(x, 3), round(y, 3)) for x, y in box]
+    low = ground.lowest(outline)
+    if low is None:
+      raise SceneryError(f"no ground under the buildings about {fmt(centres[i][0])} {fmt(centres[i][1])}, for their hull")
+    foundation = max(shared[k][1].foundation for k in members)
+    top = max(feet[k][1] for k in members)
+    brushes.append(prism_brush(outline, math.floor(low - foundation), round(top, 2), HULL))
+  return brushes
+
+
 def load_terrain(path: str, bounds, city: str = None):
   try:
     import numpy as np
@@ -1177,6 +1335,9 @@ def parse_args(argv=None):
   p.add_argument("--city", metavar="MASK",
                  help="buildings: the city, white inside it, the same size as --terrain; its roads are built up as a village's "
                       "are, from every road edge inside it, and the ground between them is filled with buildings")
+  p.add_argument("--hull-span", type=float, default=HULL_SPAN,
+                 help="buildings: the longest a hull that neighbouring buildings share may be, or 0 for a hull to each "
+                      f"(default {HULL_SPAN:g})")
   p.add_argument("--setback", type=float, help="buildings: from the road's edge to a building's front (default 4)")
   p.add_argument("--gap", type=float, help="buildings: the least distance between two buildings (default 2)")
   p.add_argument("--village-radius", type=float,
@@ -1310,7 +1471,8 @@ def main(argv=None) -> int:
           setattr(b, name, getattr(args, name))
       if entities[0].classname != "worldspawn":
         raise SceneryError("the map does not begin with its worldspawn, to hold the buildings' hulls")
-      placed, counts = build(entities, ground, load_terrain(args.terrain, ground.bounds, args.city), b)
+      terrain = load_terrain(args.terrain, ground.bounds, args.city)
+      placed, counts = build(entities, ground, terrain, b)
       entities.extend(placed)
       hangars = []
       if args.aerodrome_buildings:
@@ -1327,8 +1489,9 @@ def main(argv=None) -> int:
         placed += hangars
         entities.extend(hangars)
       by_model = {building.model: building for building in manifest}
-      entities[0].brushes.extend(hull(e, by_model[e.keys["model"]], ground) for e in placed)
-      print(f"sceneryfu: stood {len(placed)} buildings, each in a hull of clip: {counts['village']} houses and "
+      boxes = hulls(placed, by_model, ground, args.hull_span, terrain)
+      entities[0].brushes.extend(boxes)
+      print(f"sceneryfu: stood {len(placed)} buildings, in {len(boxes)} hulls of clip: {counts['village']} houses and "
             f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['city']} filling the "
             f"city, {counts['countryside']} in the countryside, {len(hangars)} at the aerodromes; cleared {counts['cleared']} models from their ground",
             file=sys.stderr)

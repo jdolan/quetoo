@@ -696,6 +696,14 @@ far their walls reach below the ground.
   such as a windmill's sails, an entry's `hull` gives the box about the model's origin instead:
   `{"x": [x0, x1], "y": [y0, y1], "height": top}`. In the BSP a hull takes six brush sides, or ten if
   it is turned off the axes, for quemap's axial bevels.
+- Neighbouring buildings share a hull, the smallest box about theirs, up to the highest of their tops,
+  so that a row of houses takes one brush instead of one each. A building gathers its nearest neighbours
+  first, while the box stays no longer than `--hull-span` (40), takes in no open ground wider than 6, a
+  gap that no aircraft flies through, covers none of the terrain map's roads, and holds tops within 3 of
+  each other, and no more than 12 buildings. A building with a `hull` of its own keeps it alone, as does
+  every building at `--hull-span 0`. On Verdun, 36,741 buildings stand in 26,119 hulls, 10,622 fewer
+  brushes. Hulls spend the brush limit far more than the pk3's size, which the terrain's drawn faces
+  fill.
 
 Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
