@@ -814,7 +814,7 @@ void Cg_FlakBurst(const Vec3 point) {
  */
 void Cg_ArtilleryDestroyed(const Vec3 origin) {
 
-  Cg_Burst(origin);
+  Cg_Burst(origin, 1.f);
 
   // its ammunition goes up after it, in fireballs
   for (int32_t i = 0; i < 4; i++) {

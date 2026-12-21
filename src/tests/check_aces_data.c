@@ -361,6 +361,79 @@ START_TEST(check_Aces_FuelFitsStat) {
 } END_TEST
 
 /**
+ * @brief The types of bomb weigh what the Air Ministry's leaflets say the British did, and each blast
+ * reaches by the cube root of its mass from the 20 lb Cooper's. Every aircraft's loads are each offered
+ * whole and then halved, but a load of one bomb, and the aircraft that carried them carry their
+ * published loads: the O/400 its sixteen 112 lb bombs first, which its climb was published with, eight
+ * 250 lb, or the one 1,650 lb SN; the Breguet 14 B.2 Michelin's 32 bombs of 8 kg; the Camel and the
+ * S.E.5a four Cooper bombs; and the Gotha G.V seven of 50 kg first, or one of 300 kg.
+ */
+START_TEST(check_Aces_BombLoads) {
+
+  ck_assert_ptr_eq(Pm_Bomb(0), Pm_FindBomb("20lb"));
+  ck_assert_ptr_null(Pm_FindBomb("cookie"));
+  ck_assert_float_eq_tol(Pm_FindBomb("20lb")->mass, 24.f * .4536f, .05f);
+  ck_assert_float_eq_tol(Pm_FindBomb("112lb")->mass, 116.5f * .4536f, .05f);
+  ck_assert_float_eq_tol(Pm_FindBomb("250lb")->mass, 250.f * .4536f, .05f);
+  ck_assert_float_eq_tol(Pm_FindBomb("1650lb")->mass, 1650.f * .4536f, .05f);
+
+  ck_assert_float_eq_tol(Pm_BombScale(Pm_Bomb(0)), 1.f, .001f);
+  ck_assert_float_eq_tol(Pm_BombScale(Pm_FindBomb("1650lb")), 4.09f, .01f);
+
+  for (int32_t i = 0; i < Pm_NumBombs(); i++) {
+    ck_assert_ptr_eq(Pm_Bomb(Pm_BombIndex(Pm_Bomb(i))), Pm_Bomb(i));
+    ck_assert_ptr_eq(Pm_FindBomb(Pm_Bomb(i)->name), Pm_Bomb(i));
+  }
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    for (int32_t j = 0; j < a->numBombLoads; j++) {
+      const PMoveBombLoad *load = &a->bombLoads[j];
+      if (load->count == 1) {
+        continue;
+      }
+
+      ck_assert_msg(j + 1 < a->numBombLoads, "%s's load of %d is not halved", a->name, load->count);
+      const PMoveBombLoad *half = &a->bombLoads[++j];
+      ck_assert_msg(half->bomb == load->bomb && half->count == load->count / 2, "%s's load of %d %s is halved as %d %s",
+                    a->name, load->count, load->bomb->name, half->count, half->bomb->name);
+    }
+  }
+
+  const struct {
+    const char *aircraft, *bomb;
+    int32_t count;
+    bool first;
+  } published[] = {
+    { "handley-page-o400", "112lb", 16, true },
+    { "handley-page-o400", "250lb", 8, false },
+    { "handley-page-o400", "1650lb", 1, false },
+    { "breguet-14", "8kg", 32, false },
+    { "sopwith-camel", "20lb", 4, true },
+    { "raf-se5a", "20lb", 4, true },
+    { "gotha-g5", "50kg", 7, true },
+    { "gotha-g5", "300kg", 1, false },
+  };
+
+  for (size_t i = 0; i < lengthof(published); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex(published[i].aircraft));
+    ck_assert_str_eq(a->name, published[i].aircraft);
+
+    bool found = false;
+    for (int32_t j = 0; j < a->numBombLoads; j++) {
+      const PMoveBombLoad *load = &a->bombLoads[j];
+      if (!strcmp(load->bomb->name, published[i].bomb) && load->count == published[i].count) {
+        ck_assert_msg(j == 0 || !published[i].first, "%s's first load is not %d %s", a->name, published[i].count,
+                      published[i].bomb);
+        found = true;
+      }
+    }
+    ck_assert_msg(found, "%s does not carry %d %s", a->name, published[i].count, published[i].bomb);
+  }
+} END_TEST
+
+/**
  * @brief What the game assumes of every aircraft that its loader cannot express: the coefficients that
  * are solved from its spec sheet are positive and finite, its damage zones have the pilot and the engine
  * that the damage and the flare pistol look for, and a gunner for each mount, and its loadout and
@@ -430,8 +503,11 @@ START_TEST(check_Aces_AircraftInvariants) {
     }
     ck_assert_msg((int64_t) a->bullets * a->numGuns <= INT16_MAX, "%s carries %d rounds", name, a->bullets * a->numGuns);
     ck_assert_msg(a->numGuns == 0 || a->bullets > 0, "%s has guns and no rounds", name);
-    ck_assert_msg(a->maxBombs <= INT16_MAX, "%s carries %d bombs", name, a->maxBombs);
-    ck_assert_msg(a->maxBombs == 0 || a->bombMass > 0.f, "%s has bombs and no mass for them", name);
+    for (int32_t j = 0; j < a->numBombLoads; j++) {
+      const PMoveBombLoad *load = &a->bombLoads[j];
+      ck_assert_msg(load->bomb && load->count > 0 && load->count <= INT16_MAX, "%s's load %d carries %d bombs", name,
+                    j, load->count);
+    }
   }
 } END_TEST
 
@@ -594,6 +670,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_BrokenData);
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
+  tcase_add_test(tcase, check_Aces_BombLoads);
   tcase_add_test(tcase, check_Aces_SeatsConfig);
   tcase_add_test(tcase, check_Aces_Seats);
   tcase_add_test(tcase, check_Aces_OilPaintings);

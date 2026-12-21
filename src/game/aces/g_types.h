@@ -92,7 +92,7 @@ typedef enum {
 typedef enum {
   AE_GUNFIRE, // [short] entity, [byte] gun (a fixed gun, or MAX_AIRCRAFT_GUNS plus a mount's number), [short] bullet, [position] the bullet's velocity
   AE_HIT, // [short] bullet, [position] point, [dir] normal: a bullet striking an aircraft
-  AE_BURST, // [position] origin: a bomb bursting
+  AE_BURST, // [position] origin, [byte] the bomb's type, its index for Pm_Bomb: a bomb bursting
   AE_CRASH, // [position] origin, [position] the velocity it struck at, [short] entity: an aircraft crashing, and its wreck, or -1
   AE_IMPACT, // [short] bullet, [position] point, [dir] normal, [byte] whether it throws earth: a bullet striking the world
   AE_SPLASH, // [position] point: a bullet entering water, which it goes on through

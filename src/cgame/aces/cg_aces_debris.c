@@ -647,13 +647,13 @@ static void Cg_Crater(const Vec3 origin, float radius) {
 /**
  * @see cg_aces.h
  */
-void Cg_Burst(const Vec3 origin) {
+void Cg_Burst(const Vec3 origin, float scale) {
 
-  const Vec3 center = Vec3_Add(origin, MakeVec3(0.f, 0.f, 2.f));
+  const Vec3 center = Vec3_Add(origin, MakeVec3(0.f, 0.f, 2.f * scale));
 
   Cg_AddLight(&(const CGameLight) {
     .origin = center,
-    .radius = 40.f,
+    .radius = 40.f * scale,
     .color = MakeVec3(1.f, .6f, .3f),
     .intensity = 3.f,
     .decay = 600,
@@ -663,8 +663,8 @@ void Cg_Burst(const Vec3 origin) {
     .animation = cgameMedia.sprites.explosion,
     .origin = center,
     .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, 30),
-    .size = 10.f,
-    .sizeVelocity = 4.f,
+    .size = 10.f * scale,
+    .sizeVelocity = 4.f * scale,
     .rotation = RandomRadian(),
     .color = MakeVec3(1.f, 1.f, 1.f),
   });
@@ -674,24 +674,27 @@ void Cg_Burst(const Vec3 origin) {
     .animation = cgameMedia.sprites.explosionRing02,
     .origin = Vec3_Add(origin, MakeVec3(0.f, 0.f, .5f)),
     .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosionRing02, 20),
-    .size = 6.f,
-    .sizeVelocity = 160.f,
-    .sizeAcceleration = -160.f,
+    .size = 6.f * scale,
+    .sizeVelocity = 160.f * scale,
+    .sizeAcceleration = -160.f * scale,
     .rotation = RandomRadian(),
     .dir = Vec3_Up(),
     .color = MakeVec3(.6f, .55f, .5f),
   });
 
   // and leaves a crater, seen from the air long after the smoke has gone
-  Cg_Crater(origin, RandomRangef(9.f, 12.f));
+  Cg_Crater(origin, RandomRangef(9.f, 12.f) * scale);
 
-  for (int32_t i = 0; i < 8; i++) {
+  // a larger bomb throws more of it, and higher
+  const int32_t puffs = (int32_t) lroundf(8.f * scale);
+
+  for (int32_t i = 0; i < puffs; i++) {
     Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.smoke,
-      .origin = Vec3_Add(center, Vec3_RandomRange(-2.f, 2.f)),
-      .velocity = MakeVec3(RandomRangef(-3.f, 3.f), RandomRangef(-3.f, 3.f), RandomRangef(4.f, 12.f)),
-      .size = RandomRangef(3.f, 5.f),
-      .sizeVelocity = 2.f,
+      .origin = Vec3_Add(center, Vec3_RandomRange(-2.f * scale, 2.f * scale)),
+      .velocity = Vec3_Scale(MakeVec3(RandomRangef(-3.f, 3.f), RandomRangef(-3.f, 3.f), RandomRangef(4.f, 12.f)), scale),
+      .size = RandomRangef(3.f, 5.f) * scale,
+      .sizeVelocity = 2.f * scale,
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-.3f, .3f),
       .lifetime = RandomRangef(3000.f, 5000.f),

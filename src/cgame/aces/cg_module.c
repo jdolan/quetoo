@@ -404,9 +404,11 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     case AE_SPLASH:
       Cg_BulletSplash(cgi.ReadPosition());
       break;
-    case AE_BURST:
-      Cg_Burst(cgi.ReadPosition());
+    case AE_BURST: {
+      const Vec3 origin = cgi.ReadPosition();
+      Cg_Burst(origin, Pm_BombScale(Pm_Bomb(cgi.ReadByte())));
       break;
+    }
     case AE_BALLOON_CRASH:
       Cg_BalloonCrash(cgi.ReadPosition());
       break;
@@ -751,7 +753,7 @@ void Cg_Module_Init(void) {
   cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air. none until you choose.");
   cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cgi.AddCvar("salvo", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs that a press of the release drops at once, as a stick: 1, 2, 4 or 8. bombSalvo steps through them.");
-  cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
+  cgi.AddCvar("bombLoad", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bomb load to spawn with, which you choose on the spawn menu: 0 for none, or the number of one of the aircraft's loads, counting from 1, each whole and then halved. The server gives you the first for one the aircraft has not.");
 
   cgi.AddCmd("nextAircraft", Cg_NextAircraft_f, CMD_CGAME, "Choose the next aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("prevAircraft", Cg_PrevAircraft_f, CMD_CGAME, "Choose the previous aircraft that your team flew. With cheats enabled, you fly it at once, in place.");

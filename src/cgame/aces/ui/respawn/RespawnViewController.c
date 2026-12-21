@@ -36,16 +36,13 @@ static char liveries[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
 static char settings[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
 
 /**
- * @brief The most bombs the menu offers, which the Options of the bombs hold by their value.
- */
-#define MAX_RESPAWN_BOMBS 32
-
-/**
- * @brief The fuel shares the menu offers, in percent of the tank, and the bomb counts it offers the
- * aircraft, as the strings that their Options set.
+ * @brief The fuel shares the menu offers, in percent of the tank, and the bomb loads it offers the
+ * aircraft, by the titles that their Options show, such as "16 × 112 lb", and the `bombLoad` values
+ * that they set, which the Options hold.
  */
 static const char *fuels[] = { "25", "50", "75", "100" };
-static char bombCounts[MAX_RESPAWN_BOMBS + 1][8];
+static char loadTitles[MAX_AIRCRAFT_BOMB_LOADS][MAX_QPATH];
+static char loadValues[MAX_AIRCRAFT_BOMB_LOADS][8];
 
 /**
  * @brief The aircraft, by its livery's setting, that the pilot last chose for each team, by its slot,
@@ -402,16 +399,17 @@ static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_
 }
 
 /**
- * @brief Offers the bombs the aircraft carries, from none to all of them: the pilot's own, if the
- * aircraft carries that many, or else all of them. A load of more than four is offered in pairs, as
- * bombs hang from both sides of a rack. An aircraft that carries none shows the row disabled, at
- * none, and leaves the pilot's setting as it is for the next aircraft that carries some.
+ * @brief Offers the bomb loads the aircraft carries, None and then each of its loads, each whole and then
+ * halved: the pilot's own, if the aircraft has it, or else its first. An aircraft that carries none
+ * shows the row disabled, at none, and leaves the pilot's setting as it is for the next aircraft that
+ * carries some.
  */
 static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
 
   $(self->bombs, removeAllOptions);
 
-  const int32_t max = aircraft < 0 ? 0 : Mini(Pm_Aircraft(aircraft)->maxBombs, MAX_RESPAWN_BOMBS);
+  const PMoveAircraft *a = aircraft < 0 ? NULL : Pm_Aircraft(aircraft);
+  const int32_t max = a ? a->numBombLoads : 0;
 
   Control *control = (Control *) self->bombs;
   View *row = ((View *) self->bombs)->superview;
@@ -435,31 +433,29 @@ static void reloadBombs(RespawnViewController *self, int32_t aircraft) {
     // None is the pilot's own setting, which selecting it would overwrite, so that the bindings
     // find it selected and it is shown, and nothing is written
     static char setting[MAX_STRING_CHARS];
-    Str_Copy(setting, cgi.GetCvar("bombs")->string, sizeof(setting));
+    Str_Copy(setting, cgi.GetCvar("bombLoad")->string, sizeof(setting));
 
     $(self->bombs, addOption, "None", setting);
     $((View *) self->bombs, updateBindings, NULL);
     return;
   }
 
-  const int32_t step = max > 4 ? 2 : 1;
+  $(self->bombs, addOption, "None", "0");
 
-  for (int32_t i = 0; i <= max; i += step) {
-    Str_Format(bombCounts[i], sizeof(bombCounts[i]), "%d", i);
-    $(self->bombs, addOption, bombCounts[i], bombCounts[i]);
+  for (int32_t i = 0; i < max; i++) {
+    const PMoveBombLoad *load = &a->bombLoads[i];
 
-    // an odd load is offered whole, after the pairs
-    if (i < max && i + step > max) {
-      Str_Format(bombCounts[max], sizeof(bombCounts[max]), "%d", max);
-      $(self->bombs, addOption, bombCounts[max], bombCounts[max]);
-    }
+    Str_Format(loadTitles[i], sizeof(loadTitles[i]), "%d × %s", load->count, load->bomb->title);
+    Str_Format(loadValues[i], sizeof(loadValues[i]), "%d", i + 1);
+
+    $(self->bombs, addOption, loadTitles[i], loadValues[i]);
   }
 
   $((View *) self->bombs, updateBindings, NULL);
 
   if (!$(self->bombs, selectedOption)) {
-    Option *all = $((Array *) self->bombs->options, lastObject);
-    $(self->bombs, selectOption, all);
+    Option *first = $((Array *) self->bombs->options, objectAtIndex, 1);
+    $(self->bombs, selectOption, first);
   }
 }
 

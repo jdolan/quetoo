@@ -96,8 +96,8 @@ struct RespawnViewController {
   ButtonSelect *fuel;
 
   /**
-   * @brief The bombs to spawn with, up to what the aircraft carries, which sets their `bombs`. Its
-   * row is hidden for an aircraft that carries none.
+   * @brief The bomb load to spawn with, of those the aircraft carries, which sets their `bombLoad`.
+   * Its row is disabled for an aircraft that carries none.
    */
   Select *bombs;
 

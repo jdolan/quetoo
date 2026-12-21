@@ -97,7 +97,7 @@
                       "control": {
                         "class": "CvarSelect",
                         "identifier": "bombs",
-                        "var": "bombs",
+                        "var": "bombLoad",
                         "expectsStringValue": true
                       }
                     }

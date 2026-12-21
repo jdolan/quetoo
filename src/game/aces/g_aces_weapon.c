@@ -38,10 +38,11 @@
 #define G_FLARES 6
 
 /**
- * @brief The 20 lb bombs: each one's damage and blast radius, their drag, per metre, which lets
- * one fall at up to 140 m/s, how long, in milliseconds, one that strikes nothing falls before it
- * is taken from the world, and the interval between them. How many an aircraft carries is its own,
- * `maxBombs`.
+ * @brief The bombs: the damage and the blast radius of a 20 lb Cooper, the first type, from which every
+ * other's damage grows with its mass and its radius with `Pm_BombScale`; their drag, per metre, which
+ * lets one fall at up to 140 m/s; how long, in milliseconds, one that strikes nothing falls before it
+ * is taken from the world; and the interval between them. The loads an aircraft carries are its own,
+ * `bombLoads`.
  */
 #define G_BOMB_DAMAGE 200
 #define G_BOMB_RADIUS 30.f
@@ -578,21 +579,28 @@ void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd
 }
 
 /**
- * @brief Bursts the bomb where it is.
+ * @brief Bursts the bomb where it is, with the damage of its mass and the blast of its scale. Its
+ * entity's `data` is its type's index.
  */
 static void G_BombExplode(GameEntity *ent) {
 
-  G_RadiusDamage(ent, ent->owner, NULL, G_BOMB_DAMAGE, 0, G_BOMB_RADIUS, MOD_EXPLOSIVE);
+  const PMoveBomb *bomb = Pm_Bomb((int32_t) ent->s.data);
+
+  const int32_t damage = (int32_t) lroundf(G_BOMB_DAMAGE * bomb->mass / Pm_Bomb(0)->mass);
+  const float radius = G_BOMB_RADIUS * Pm_BombScale(bomb);
+
+  G_RadiusDamage(ent, ent->owner, NULL, damage, 0, radius, MOD_EXPLOSIVE);
 
   // the artillery's own boxes would hide them from the generic blast
-  G_GroundGun_Blast(ent, ent->owner, G_BOMB_DAMAGE, G_BOMB_RADIUS);
+  G_GroundGun_Blast(ent, ent->owner, damage, radius);
 
   // and the fields, which it closes, bombed enough
-  G_Aerodrome_Blast(ent, ent->owner, G_BOMB_DAMAGE, G_BOMB_RADIUS);
+  G_Aerodrome_Blast(ent, ent->owner, damage, radius);
 
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_BURST);
   gi.WritePosition(ent->s.origin);
+  gi.WriteByte((int32_t) ent->s.data);
   gi.Multicast(ent->s.origin, MULTICAST_PHS);
 
   G_FreeEntity(ent);
@@ -638,6 +646,13 @@ static int32_t G_BombSalvo(const GameClient *cl) {
 /**
  * @see g_aces.h
  */
+const PMoveBomb *G_Bomb(const GameAircraftState *s) {
+  return s->bomb ?: Pm_Bomb(0);
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_DropBomb(GameClient *cl, GameAircraftState *s) {
 
   // a press releases a stick of the pilot's salvo, once the last has fallen
@@ -668,6 +683,7 @@ void G_DropBomb(GameClient *cl, GameAircraftState *s) {
   // a bomb meets the world; an aircraft's entity is a cube of its reach, mostly empty air
   bomb->clipMask = CONTENTS_MASK_SOLID;
   bomb->s.effects = EF_BOMB;
+  bomb->s.data = (uint32_t) Pm_BombIndex(G_Bomb(s));
   bomb->Think = G_BombThink;
   bomb->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
 
@@ -728,13 +744,15 @@ void G_InitItem_Aces(GameItem *it) {
 }
 
 /**
- * @brief The loadout a client chooses in the respawn menu: the share of the tank, in percent, and the
- * bombs, which their user info's `fuel` and `bombs` set. Either clamps to what the aircraft holds, and
- * a bot, or a client who sets none, flies with a full tank and all of its bombs.
+ * @brief The loadout a client chooses in the respawn menu: the share of the tank, in percent, which
+ * their user info's `fuel` sets, clamped to what the tank holds; and the bombs, of the load that their
+ * `bombLoad` names: 0 for none, or one of the aircraft's loads, counting from 1. A bot, or a client who
+ * names no load that the aircraft has, flies with a full tank and its first load.
  */
-static void G_ClientLoadout(const GameClient *cl, const PMoveAircraft *a, int16_t *fuel, int16_t *bombs) {
+static void G_ClientLoadout(const GameClient *cl, const PMoveAircraft *a, int16_t *fuel, int16_t *bombs,
+                            const PMoveBomb **bomb) {
 
-  long percent = 100, count = a->maxBombs;
+  long percent = 100, load = 1;
 
   if (!cl->ai) {
     char value[MAX_QPATH];
@@ -746,15 +764,25 @@ static void G_ClientLoadout(const GameClient *cl, const PMoveAircraft *a, int16_
       percent = strtol(value, NULL, 10);
     }
 
-    InfoString_Get(cl->persistent.userInfo, "bombs", value, sizeof(value));
-    if (*value && strtol(value, NULL, 10) >= 0) {
-      count = strtol(value, NULL, 10);
+    InfoString_Get(cl->persistent.userInfo, "bombLoad", value, sizeof(value));
+
+    char *end;
+    const long chosen = strtol(value, &end, 10);
+    if (end != value && chosen >= 0 && chosen <= a->numBombLoads) {
+      load = chosen;
     }
   }
 
   // a tank is never left empty by the menu, and holds its full capacity at most
   *fuel = (int16_t) lroundf(a->fuel * 10.f * Clampf((float) percent, 1, 100) / 100.f);
-  *bombs = (int16_t) Clampf((float) count, 0, a->maxBombs);
+
+  if (load > 0 && load <= a->numBombLoads) {
+    *bombs = (int16_t) a->bombLoads[load - 1].count;
+    *bomb = a->bombLoads[load - 1].bomb;
+  } else {
+    *bombs = 0;
+    *bomb = NULL;
+  }
 }
 
 /**
@@ -762,13 +790,14 @@ static void G_ClientLoadout(const GameClient *cl, const PMoveAircraft *a, int16_
  */
 void G_InitInventory_Aces(GameClient *cl) {
 
-  const PMoveAircraft *a = Pm_Aircraft(gameAircraft[cl->ps.client].index);
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
 
   cl->inventory[WEAPON_GUNS] = 1;
   cl->inventory[AMMO_BULLETS] = a->bullets * a->numGuns;
   cl->inventory[AMMO_FLARES] = G_FLARES;
 
-  G_ClientLoadout(cl, a, &cl->inventory[AMMO_FUEL], &cl->inventory[AMMO_BOMBS]);
+  G_ClientLoadout(cl, a, &cl->inventory[AMMO_FUEL], &cl->inventory[AMMO_BOMBS], &s->bomb);
 
   G_UseWeapon(cl, &gameItems[WEAPON_GUNS]);
 }
