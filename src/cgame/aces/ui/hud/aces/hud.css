@@ -20,20 +20,9 @@
 }
 
 /*
- * Friend or foe. A team has no color of its own in aces, where each is known by its aircraft: the HUD
- * draws whatever is of the player's team in the friendly color, and of the other in the enemy's, as
- * the views that draw their own geometry bind them. A spectator, of neither team, sees neither. Views
- * of Labels take the `friendly`, `enemy` and `neutral` classes instead, and their rules spell the same
- * palette. It is spelled again in chart.css and in scoreboard.css, stylesheets of their own that no
- * @import joins to this one: a change here is a change there. A pilot's name in the notify lines, the
- * chat, the chase and the vote is drawn by its color escapes, the console's blue and red, as
- * Cg_FormatNames_Aces tints it.
+ * Friend or foe: the palette is ui/aces.css's, the module's stylesheet, which spells it once for every
+ * view that draws in it, and for the color escapes that the HUD's text names a pilot in.
  */
-#hud TeamStripeView,
-#hud AcesTargetNameView {
-  x-aces-friendly-color: #5b9dff;
-  x-aces-enemy-color: #ff5f52;
-}
 
 #layout {
   autoresizing-mask: fill;
@@ -409,8 +398,8 @@
  * it is seen; the prefix marks the attribute as aces' own, which MarkersView binds, not ObjectivelyMVC's.
  * Off the screen, it stands at its edge, within this padding: below the score cards and above the
  * instrument panel. Each is a card, like the HUD's, so that the color of friend or foe reads against
- * the sky; a thing of no team's, such as a landmark, is white. MarkersView gives each label the class
- * of friend, foe or neither, `friendly`, `enemy` or `neutral`.
+ * the sky; a thing of no team's, such as a landmark, is white. MarkersView draws the label of a friend
+ * or a foe in its color escape, in the palette of ui/aces.css.
  */
 #hud #markers {
   autoresizing-mask: fill;
@@ -427,14 +416,6 @@
 #hud #markers .marker > Text {
   font-size: 14;
   color: #f2f5f6;
-}
-
-#hud #markers .marker.friendly > Text {
-  color: #5b9dff;
-}
-
-#hud #markers .marker.enemy > Text {
-  color: #ff5f52;
 }
 
 /*

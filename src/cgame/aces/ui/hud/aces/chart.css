@@ -5,11 +5,9 @@
  * drags and zooms the chart itself.
  */
 
-/* the colors of friend and foe, as hud.css has them: that is a stylesheet of its own, so keep them alike */
+/* the colors of friend and foe are the palette of ui/aces.css, the module's stylesheet */
 ChartView {
   autoresizing-mask: fill;
-  x-aces-friendly-color: #5b9dff;
-  x-aces-enemy-color: #ff5f52;
 }
 
 ChartView .sheet {
@@ -27,11 +25,9 @@ ChartView .label {
   pointer-events: none;
 }
 
-/* the combat air patrols: a disc shaded in the color of friend or foe for the team that holds it, or in
-   ink for one that no team holds, within a dashed rim */
+/* the combat air patrols: a disc shaded in the color of friend or foe for the team that holds it, the
+   palette's, or in ink for one that no team holds, within a dashed rim */
 ChartView .caps {
-  x-aces-friendly-color: #5b9dff;
-  x-aces-enemy-color: #ff5f52;
   x-aces-neutral-color: #26201c;
 }
 

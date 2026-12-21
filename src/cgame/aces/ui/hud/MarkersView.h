@@ -121,12 +121,11 @@ struct MarkersView {
   int32_t gap;
 
   /**
-   * @brief The Label of each marker, with the text it shows, how it stands to the player (its class
-   * name, `friendly`, `enemy` or `neutral`, colors it), and where it is to be, in points.
+   * @brief The Label of each marker, with the text it shows, in the color escape of friend or foe or
+   * in none, and where it is to be, in points.
    */
   Label *labels[CG_MAX_MARKERS];
   char texts[CG_MAX_MARKERS][MAX_QPATH + 16];
-  CGameTeamRelation relations[CG_MAX_MARKERS];
   SDL_Point points[CG_MAX_MARKERS];
 };
 

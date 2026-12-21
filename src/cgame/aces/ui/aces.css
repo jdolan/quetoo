@@ -462,3 +462,21 @@
   color: #efe3c6;
   font-family: Libre Franklin SemiBold;
 }
+
+/*
+ * Friend and foe: the palette, which is spelled here and nowhere else. A team has no color of its own
+ * in aces, where each is known by its aircraft: whatever is of the player's team is drawn in the
+ * friendly color, and of the other in the enemy's, and a spectator, of neither team, sees neither. The
+ * views that draw their own geometry bind these two from their styles. A name in the HUD's text, in
+ * the notify lines, the chat, the chase, the vote, the scoreboard and the markers, is drawn by its
+ * color escapes, blue and red, which Cg_InstallNameColors gives this rule's colors as this stylesheet
+ * loads. This is the module's stylesheet, under every HUD and the chart's own, and none of theirs
+ * spells either color, so that this rule is the one that every view reads.
+ */
+ChartView,
+CapsView,
+TeamStripeView,
+AcesTargetNameView {
+  x-aces-friendly-color: #5b9dff;
+  x-aces-enemy-color: #ff5f52;
+}

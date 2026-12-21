@@ -1010,9 +1010,9 @@ CGameTeamRelation Cg_TeamRelation(const CGameTeamInfo *team);
 
 /**
  * @brief The colors of friend and foe, which the views that draw their own geometry take from their
- * styles, by `x-aces-friendly-color` and `x-aces-enemy-color`. A view of Labels or Text takes the
- * `friendly`, `enemy` and `neutral` class names instead, and its colors are plain CSS. The palette is
- * written in hud.css, chart.css and scoreboard.css, which are separate stylesheets: keep them alike.
+ * styles, by `x-aces-friendly-color` and `x-aces-enemy-color`. The palette is spelled once, in
+ * ui/aces.css, the module's stylesheet. A view of Labels or Text draws a name in the color escapes
+ * instead, which Cg_InstallNameColors gives the same palette.
  */
 typedef struct {
   SDL_Color friendly, enemy;
@@ -1048,9 +1048,11 @@ bool Cg_ClientColor(const CGameClientInfo *client, const CGameTeamColors *colors
 
 /**
  * @brief Draws the blue and red color escapes, which Cg_TintNames names friend and foe with, in the
- * HUD's own blue and red, while aces is the client game, as the scoreboard and the gunsight draw them.
+ * palette of the stylesheet, ui/aces.css, while aces is the client game, as the views that draw their
+ * own geometry draw friend and foe. Without the stylesheet, or a palette in it, the escapes keep the
+ * colors that they have.
  */
-void Cg_InstallNameColors(void);
+void Cg_InstallNameColors(const Stylesheet *stylesheet);
 
 /**
  * @brief Gives the blue and red color escapes back the engine's colors, as aces shuts down.
@@ -1058,10 +1060,11 @@ void Cg_InstallNameColors(void);
 void Cg_RestoreNameColors(void);
 
 /**
- * @brief The class name of a view of Labels or Text that names a pilot or a thing that stands so to the
- * player in view: `friendly`, `enemy` or `neutral`.
+ * @return The color escape that names a pilot or a thing that stands so to the player in view:
+ * `ESC_COLOR_BLUE` for a friend and `ESC_COLOR_RED` for a foe, or -1 for neither, which is drawn in the
+ * color of the text about it.
  */
-const char *Cg_RelationClassName(CGameTeamRelation relation);
+int32_t Cg_RelationEscape(CGameTeamRelation relation);
 
 /**
  * @brief Formats the HUD's text that names pilots, `Cg_FormatNames`: each name is drawn in the color of
