@@ -502,7 +502,7 @@ void G_InitMedia_Aces(void) {
   gameMedia.sounds.teleport = gi.SoundIndex("misc/teleport");
   gameMedia.sounds.waterIn = gi.SoundIndex("misc/water_in");
   gameMedia.sounds.waterOut = gi.SoundIndex("misc/water_out");
-  gameMedia.sounds.roar = gi.SoundIndex("misc/ominous_bwah");
+  gameMedia.sounds.roar = gi.SoundIndex("misc/recall");
 }
 
 /**
