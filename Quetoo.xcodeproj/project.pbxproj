@@ -249,6 +249,7 @@
 		A50DB5AC2F787331A6937BF8 /* g_aces_aerodrome.c in Sources */ = {isa = PBXBuildFile; fileRef = A563F3742A738006C1AC5A9A /* g_aces_aerodrome.c */; };
 		A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = A5749F97580B9C322755974B /* cg_aces_entity.c */; };
 		A5600661E5000000000000A1 /* cg_aces_goggles.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000A3 /* cg_aces_goggles.c */; };
+		ACEF1A2E0000000000000003 /* cg_aces_flare.c in Sources */ = {isa = PBXBuildFile; fileRef = ACEF1A2E0000000000000001 /* cg_aces_flare.c */; };
 		A5600661E5000000000000B1 /* cg_aces_names.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000B3 /* cg_aces_names.c */; };
 		A5600661E5000000000000D1 /* cg_aces_turf.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000D3 /* cg_aces_turf.c */; };
 		A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */ = {isa = PBXBuildFile; fileRef = A53C2F321BAC7D1984454399 /* g_aces_level.c */; };
@@ -2177,6 +2178,7 @@
 		ACE7E5000000000000000123 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
 		ACE7E5000000000000000124 /* cg_aces_ambience.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A0AB1E0C0FFEE000000001 /* cg_aces_ambience.c */; };
 		ACE7E5000000000000000125 /* cg_aces_goggles.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000A3 /* cg_aces_goggles.c */; };
+		ACEF1A2E0000000000000004 /* cg_aces_flare.c in Sources */ = {isa = PBXBuildFile; fileRef = ACEF1A2E0000000000000001 /* cg_aces_flare.c */; };
 		ACE7E5000000000000000126 /* cg_aces_names.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000B3 /* cg_aces_names.c */; };
 		ACE7E5000000000000000127 /* cg_aces_turf.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000D3 /* cg_aces_turf.c */; };
 		ACE7E5000000000000000128 /* cg_aces_windsock.c in Sources */ = {isa = PBXBuildFile; fileRef = A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */; };
@@ -3456,6 +3458,8 @@
 		A56F830D5B8618A222F5604B /* HeadTrackingViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = HeadTrackingViewController.h; sourceTree = "<group>"; };
 		A572EC13652D4454EBE69D26 /* AcesTargetNameView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesTargetNameView.h; sourceTree = "<group>"; };
 		A5749F97580B9C322755974B /* cg_aces_entity.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_entity.c; sourceTree = "<group>"; };
+		ACEF1A2E0000000000000001 /* cg_aces_flare.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_flare.c; sourceTree = "<group>"; };
+		ACEF1A2E0000000000000002 /* cg_aces_flare.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_flare.h; sourceTree = "<group>"; };
 		A5600661E5000000000000A3 /* cg_aces_goggles.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_goggles.c; sourceTree = "<group>"; };
 		A5600661E5000000000000A4 /* cg_aces_goggles.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_goggles.h; sourceTree = "<group>"; };
 		A5600661E5000000000000B3 /* cg_aces_names.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_names.c; sourceTree = "<group>"; };
@@ -5405,6 +5409,8 @@
 				A553A4F5ED7DA59007210B14 /* cg_aces_debris.c */,
 				A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */,
 				A5749F97580B9C322755974B /* cg_aces_entity.c */,
+				ACEF1A2E0000000000000001 /* cg_aces_flare.c */,
+				ACEF1A2E0000000000000002 /* cg_aces_flare.h */,
 				A5600661E5000000000000A3 /* cg_aces_goggles.c */,
 				A5600661E5000000000000A4 /* cg_aces_goggles.h */,
 				A5600661E5000000000000B3 /* cg_aces_names.c */,
@@ -9307,6 +9313,7 @@
 				A5A810B4E18B8C09723676CF /* cg_aces_team.c in Sources */,
 				A5F1132CB5E46B381ACD3484 /* cg_aces_scenery.c in Sources */,
 				A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */,
+				ACEF1A2E0000000000000003 /* cg_aces_flare.c in Sources */,
 				A5600661E5000000000000A1 /* cg_aces_goggles.c in Sources */,
 				A5600661E5000000000000B1 /* cg_aces_names.c in Sources */,
 				A5600661E5000000000000D1 /* cg_aces_turf.c in Sources */,
@@ -10678,6 +10685,7 @@
 				ACE7E5000000000000000122 /* tests_aces.c in Sources */,
 				ACE7E5000000000000000123 /* tests.c in Sources */,
 				ACE7E5000000000000000124 /* cg_aces_ambience.c in Sources */,
+				ACEF1A2E0000000000000004 /* cg_aces_flare.c in Sources */,
 				ACE7E5000000000000000125 /* cg_aces_goggles.c in Sources */,
 				ACE7E5000000000000000126 /* cg_aces_names.c in Sources */,
 				ACE7E5000000000000000127 /* cg_aces_turf.c in Sources */,
