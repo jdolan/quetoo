@@ -62,6 +62,12 @@
   visibility: visible;
 }
 
+/* Spectate leaves the pilot's team to watch; a spectator already does */
+
+#respawnScreen.spectating #spectate {
+  visibility: hidden;
+}
+
 /* The preview stands over the form, the two as wide as one another */
 
 #respawn .body {

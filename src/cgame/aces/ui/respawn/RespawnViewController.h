@@ -107,6 +107,11 @@ struct RespawnViewController {
   AircraftModelView *preview;
 
   /**
+   * @brief Leaves the pilot's team to watch, hidden while they already do.
+   */
+  Button *spectate;
+
+  /**
    * @brief The `team` and `spawn` settings that the aircraft were last offered for, which offers them
    * anew as either changes, as the pilot chooses another place, which keeps its own aircraft.
    */

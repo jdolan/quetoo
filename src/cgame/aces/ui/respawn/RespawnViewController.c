@@ -544,6 +544,14 @@ static void didSelectLivery(Select *select, Option *option) {
 #pragma mark - ViewController
 
 /**
+ * @brief ButtonDelegate for Spectate, which leaves the pilot's team to watch, as Quetoo's teams menu
+ * does.
+ */
+static void didClickSpectate(Button *button) {
+  cgi.Cbuf("spectate\n");
+}
+
+/**
  * @see ViewController::loadView(ViewController *)
  */
 static void loadView(ViewController *self) {
@@ -562,7 +570,8 @@ static void loadView(ViewController *self) {
     MakeOutlet("livery", &this->livery),
     MakeOutlet("fuel", &this->fuel),
     MakeOutlet("bombs", &this->bombs),
-    MakeOutlet("preview", &this->preview)
+    MakeOutlet("preview", &this->preview),
+    MakeOutlet("spectate", &this->spectate)
   );
 
   View *view = $$(View, viewWithResourceName, "ui/respawn/RespawnViewController.json", outlets);
@@ -573,6 +582,9 @@ static void loadView(ViewController *self) {
 
   this->livery->delegate.didSelectOption = didSelectLivery;
   this->livery->delegate.self = self;
+
+  this->spectate->delegate.didClick = didClickSpectate;
+  this->spectate->delegate.self = self;
 
   $(self, setView, view);
   release(view);
@@ -653,6 +665,17 @@ static void update(RespawnViewController *self) {
       $(view, addClassName, "picked");
     } else {
       $(view, removeClassName, "picked");
+    }
+    $(view, invalidateStyle);
+  }
+
+  // Spectate, which a spectator has no use for
+  const bool spectating = cgi.client->frame.ps.stats[STAT_SPECTATOR];
+  if (spectating != $(view, hasClassName, "spectating")) {
+    if (spectating) {
+      $(view, addClassName, "spectating");
+    } else {
+      $(view, removeClassName, "spectating");
     }
     $(view, invalidateStyle);
   }

@@ -104,6 +104,13 @@
                   ]
                 }
               ]
+            },
+            {
+              "class": "Button",
+              "identifier": "spectate",
+              "title": {
+                "text": "Spectate"
+              }
             }
           ]
         }
