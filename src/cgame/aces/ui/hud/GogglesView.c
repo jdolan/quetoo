@@ -186,7 +186,8 @@ static void updateOil(GogglesView *this, const PlayerState *ps, uint32_t now) {
   const bool flying = ps->pmState.type == PM_NORMAL && !ps->stats[STAT_SPECTATOR];
   const bool turning = a->rpm > 0.f && ps->stats[STAT_ENGINE_RPM] > GOGGLES_OIL_TURNING * a->rpm;
 
-  const float leak = flying && turning ? Cg_OilLeak(ps->stats[STAT_ENGINE_HEALTH] / 1000.f) : 0.f;
+  const bool rotary = a->engine == PM_ENGINE_ROTARY || a->engine == PM_ENGINE_COUNTER_ROTARY;
+  const float leak = flying && turning ? Cg_OilLeak(ps->stats[STAT_ENGINE_HEALTH] / 1000.f, rotary) : 0.f;
 
   if (leak <= 0.f) {
     this->nextOil = 0;

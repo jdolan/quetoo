@@ -38,6 +38,13 @@
 #define CG_OIL_WORST .25f
 
 /**
+ * @brief How badly a whole rotary leaks: its oil is lost as it runs, pumped through it once, burned
+ * with its fuel or thrown out with its exhaust, a lightly hurt engine's spatter every seven seconds or
+ * so, and thinly.
+ */
+#define CG_OIL_ROTARY .05f
+
+/**
  * @brief The mean milliseconds between the spatters of an engine that leaks a little, and of one that
  * leaks its worst; and the thickness that each lands at. A spatter is one layer of oil, over a part
  * of the view, so that they land often, and no two alike.
@@ -91,8 +98,11 @@ float Cg_WoundHaze(float wound) {
 /**
  * @see cg_aces_goggles.h
  */
-float Cg_OilLeak(float engine) {
-  return Clampf01((CG_OIL_HEALTHY - engine) / (CG_OIL_HEALTHY - CG_OIL_WORST));
+float Cg_OilLeak(float engine, bool rotary) {
+
+  const float hurt = Clampf01((CG_OIL_HEALTHY - engine) / (CG_OIL_HEALTHY - CG_OIL_WORST));
+
+  return rotary ? Maxf(CG_OIL_ROTARY, hurt) : hurt;
 }
 
 /**

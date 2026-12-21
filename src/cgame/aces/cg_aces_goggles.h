@@ -56,10 +56,12 @@ float Cg_WoundHaze(float wound);
 
 /**
  * @param engine The engine's health, from 0 to 1.
- * @return How badly the engine leaks oil, from 0, not at all, to 1: none while it is whole or nearly,
- * and the worse the more it is hurt.
+ * @param rotary True if it is a rotary, or a counter-rotary, whose oil is lost as it runs.
+ * @return How badly the engine leaks oil, from 0, not at all, to 1: an inline engine none while it is
+ * whole or nearly, and a rotary a little even then, as it throws the castor oil that it burns through
+ * out with its exhaust; and either the worse the more it is hurt.
  */
-float Cg_OilLeak(float engine);
+float Cg_OilLeak(float engine, bool rotary);
 
 /**
  * @param leak How badly the engine leaks, as `Cg_OilLeak`.
