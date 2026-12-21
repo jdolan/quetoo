@@ -335,7 +335,7 @@ static void Cg_OilDroplet_Think(CGameSprite *s, float life, float delta) {
   const CGameOilDroplet *droplet = s->data;
   const RenderView *view = cgi.view;
 
-  const float near = (view->nearDistance ?: NEAR_DIST) * CG_OIL_DROPLET_NEAR;
+  const float depth = (view->nearDistance ?: NEAR_DIST) * CG_OIL_DROPLET_NEAR;
 
   // the view's half width and half height, at a distance of one
   const float w = tanf(Radians(view->fov.x)), h = tanf(Radians(view->fov.y));
@@ -346,11 +346,11 @@ static void Cg_OilDroplet_Think(CGameSprite *s, float life, float delta) {
   const float x = (droplet->place.x + cosf(out) * run) * h / w;
   const float y = droplet->place.y + sinf(out) * run;
 
-  Vec3 origin = Vec3_Fmaf(view->origin, near, view->forward);
-  origin = Vec3_Fmaf(origin, x * w * near, view->right);
-  s->origin = Vec3_Fmaf(origin, y * h * near, view->up);
+  Vec3 origin = Vec3_Fmaf(view->origin, depth, view->forward);
+  origin = Vec3_Fmaf(origin, x * w * depth, view->right);
+  s->origin = Vec3_Fmaf(origin, y * h * depth, view->up);
 
-  s->size = droplet->width * 2.f * w * near;
+  s->size = droplet->width * 2.f * w * depth;
 
   // its roll takes the place of the view's: its head is turned out from the middle, its tail behind
   s->rotation = Radians(view->angles.z) - out;

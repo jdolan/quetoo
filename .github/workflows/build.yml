@@ -163,7 +163,7 @@ jobs:
         git clone --depth 1 --branch "$ref" --filter=blob:none --no-checkout "$url" aces-data
         git -C aces-data sparse-checkout set --no-cone \
           '/target/aces/models/aircraft/*/aircraft.json' '/target/aces/engines/' '/target/aces/guns/' \
-          '/target/aces/scenarios/' '/target/aces/maps/cappy.map'
+          '/target/aces/scenarios/' '/target/aces/maps/cappy.map' '/target/aces/pics/oil/' '/target/aces/sprites/oil/'
         git -C aces-data checkout "$ref"
 
     # make check runs the tools' tests with the Python that src/tools/.venv holds, if it holds the dependencies

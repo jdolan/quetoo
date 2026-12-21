@@ -560,8 +560,9 @@ START_TEST(check_Aces_UnitsPerMetre) {
 } END_TEST
 
 /**
- * @brief The paintings of oil that GogglesView lands on the goggles, three of each of its layers, are
- * in aces-data, as its goggles_oil.py paints them.
+ * @brief The paintings of oil that GogglesView lands on the goggles, three of each of its layers, and
+ * the droplets that a rotary showers them with, six sprites, are in aces-data, as its goggles_oil.py
+ * paints them.
  */
 START_TEST(check_Aces_OilPaintings) {
 
@@ -572,6 +573,11 @@ START_TEST(check_Aces_OilPaintings) {
       const char *name = va("pics/oil/%s-%d.png", layers[i], n);
       ck_assert_msg(Fs_Exists(name), "%s is missing", name);
     }
+  }
+
+  for (int32_t n = 0; n < 6; n++) {
+    const char *name = va("sprites/oil/drop_%d.png", n);
+    ck_assert_msg(Fs_Exists(name), "%s is missing", name);
   }
 } END_TEST
 
