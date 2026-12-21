@@ -438,7 +438,8 @@ quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_
 (0x400000): a 16 km square fits at most 362 by 362 cells, of about 45 units, before `MAX_BSP_BRUSHES` (0x40000)
 runs out too. Cappy's rivers, which run the length of its ravines, refine 748 cells four ways, which with the water's
 2,655 brushes and its 901 buildings' hulls comes to 41,493 brushes and 341,237 sides in the BSP, 63% and 65% of the
-limits; its planes, at 84% of `MAX_BSP_PLANES`, are nearest theirs.
+limits, and its planes 42% of `MAX_BSP_PLANES` (0x200000). That limit was doubled for Verdun's buildings' stand-in
+brushes, which are each turned their own way and so share few planes: its BSP holds 1,060,182.
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
 heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
