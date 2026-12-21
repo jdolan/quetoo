@@ -1188,6 +1188,16 @@ float Pm_EngineRpm(const PMoveAircraft *aircraft, bool running, float output, fl
 float Pm_PropellerTorque(const PMoveAircraft *aircraft, float output);
 
 /**
+ * @return The rate, in radians per second, at which the propeller's slipstream spins, the way the
+ * propeller turns, within its disc's radius: positive for one that turns clockwise as the pilot sees
+ * it, about the aircraft's forward axis, and negative for the other way. It is the propeller's torque,
+ * which falls as the engine slows, over the air that passes through its disc, so it spins fastest
+ * standing still at full power, and more slowly as the aircraft flies faster. Its engines turn at `rpm`
+ * and it flies at `speed`, in metres per second.
+ */
+float Pm_SlipstreamSwirl(const PMoveAircraft *aircraft, int32_t propeller, float rpm, float speed, float altitude);
+
+/**
  * @return The gyroscopic coupling of the aircraft's engine, in units of a Camel's, which is 1:
  * positive when the engine turns clockwise as the pilot sees it, which yaws the nose to the right as
  * it pitches up and pitches it down as it yaws to the right; negative the other way. Only a rotary

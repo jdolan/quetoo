@@ -740,11 +740,39 @@ void Cg_ClearEngines(void);
 void Cg_LoadEngineSound(int32_t i);
 
 /**
+ * @brief The slipstream of an aircraft's propellers this frame, which spins the way each turns: the
+ * aircraft's forward axis, and each propeller's hub, its disc's radius and its slipstream's rate, in
+ * radians per second, from `Pm_SlipstreamSwirl`. What its engines trail, and the dust it raises, twist
+ * in it.
+ */
+typedef struct {
+  Vec3 axis;
+  Vec3 hubs[MAX_AIRCRAFT_PROPELLERS];
+  float radii[MAX_AIRCRAFT_PROPELLERS];
+  float rates[MAX_AIRCRAFT_PROPELLERS];
+  int32_t numPropellers;
+} CGamePropwash;
+
+/**
+ * @brief Takes the slipstream of the aircraft, at the origin and axes it is drawn at, its engines
+ * turning at `rpm`, or 0 for an engine that is not firing, and flying at `speed`.
+ */
+void Cg_InitPropwash(CGamePropwash *propwash, const PMoveAircraft *a, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up, float rpm, float speed);
+
+/**
+ * @brief Adds a sprite that the wind carries, as `Cg_AddWindSprite` does, released in the slipstream
+ * of the propeller nearest it, which twists it about the propeller's axis for a second or two, as it
+ * mixes away. With no slipstream, it is only the wind's.
+ * @return The sprite, or `NULL` if there was no room for it.
+ */
+CGameSprite *Cg_AddPropwashSprite(const CGamePropwash *propwash, const CGameSprite *sprite);
+
+/**
  * @brief A thin exhaust that a running engine leaves behind it, so that others can find the
  * aircraft. It darkens the sky behind it, and darkens it more with the engine's speed. A rotary's is
  * a light bluish grey from its castor oil, and an inline's a darker grey-brown.
  */
-void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance);
+void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance, const CGamePropwash *propwash);
 
 /**
  * @brief Loads the sprites of the droplets of castor oil that a rotary throws onto its pilot's goggles.
@@ -764,31 +792,31 @@ void Cg_AddOilShower(void);
  * and fainter than its exhaust, and thicker as it rolls faster, or as its slipstream, which blows it
  * back along the heading, blows harder.
  */
-void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash);
+void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash, const CGamePropwash *propwash);
 
 /**
  * @brief Trails smoke behind an engine that is worn or damaged, darker and thicker as it fails, and
  * flames and black smoke behind one that burns, from just behind its propeller.
  */
-void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine);
+void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, const CGamePropwash *propwash);
 
 /**
  * @brief Trails white steam behind a water-cooled engine above its safe temperature, boiling from its
  * radiator, larger with distance to stay seen.
  */
-void Cg_EngineSteam(const Vec3 engine, float distance);
+void Cg_EngineSteam(const Vec3 engine, float distance, const CGamePropwash *propwash);
 
 /**
  * @brief Puffs black smoke from a rich engine's exhaust, the fuel it does not burn, darker and thicker
  * as its soot, from 0 to 1, thickens, and larger with distance to stay seen.
  */
-void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance);
+void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance, const CGamePropwash *propwash);
 
 /**
  * @brief Coughs our engine, or another's, as it misfires near either end of its mixture: a rich one
  * puffs soot, and a lean one a pop of exhaust.
  */
-void Cg_EngineMisfire(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float excess, float distance);
+void Cg_EngineMisfire(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float excess, float distance, const CGamePropwash *propwash);
 
 /**
  * @brief Sounds an aircraft's engine, at its speed, and as loud as the power it makes: its idle
@@ -903,8 +931,9 @@ Vec3 Cg_WindAt_Aces(const Vec3 point);
 /**
  * @brief Adds a sprite that the wind carries, a puff of smoke, steam, dust or fire: it starts with the
  * wind's velocity, and what slows it, its friction, leaves it drifting downwind, as it fades.
+ * @return The sprite, or `NULL` if there was no room for it.
  */
-void Cg_AddWindSprite(const CGameSprite *sprite);
+CGameSprite *Cg_AddWindSprite(const CGameSprite *sprite);
 
 /**
  * @brief Loads the sounds of the gusts.

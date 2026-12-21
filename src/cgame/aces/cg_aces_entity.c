@@ -971,6 +971,12 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     Cg_TellMisfire(running ? excess : 0.f);
   }
 
+  // its trails and its dust twist in its propellers' slipstream, which spins as they turn
+  const Vec3 moved = Cg_EntityVelocity(ent);
+
+  CGamePropwash propwash;
+  Cg_InitPropwash(&propwash, a, e.origin, forward, right, up, running ? rpm : 0.f, Vec3_Length(moved));
+
   // each engine smokes and burns from its own part, and the first sounds for them all
   bool sounded = false;
   for (int32_t i = 0; i < a->numHitBoxes; i++) {
@@ -988,11 +994,11 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     const Vec3 aft = own ? Vec3_Fmaf(engine, behind, forward) : engine;
 
     if (smoke) {
-      Cg_EngineTrail(ent, engine);
+      Cg_EngineTrail(ent, engine, &propwash);
     }
 
     if (steam) {
-      Cg_EngineSteam(aft, distance);
+      Cg_EngineSteam(aft, distance, &propwash);
     }
 
     if (flying && !sounded) {
@@ -1001,15 +1007,15 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     }
 
     if (misfire && !sounded) {
-      Cg_EngineMisfire(ent, index, Vec3_Fmaf(engine, 2.f, forward), forward, excess, distance);
+      Cg_EngineMisfire(ent, index, Vec3_Fmaf(engine, 2.f, forward), forward, excess, distance, &propwash);
     }
 
     if (exhaust) {
-      Cg_EngineExhaust(a, aft, forward, rpm, distance);
+      Cg_EngineExhaust(a, aft, forward, rpm, distance, &propwash);
     }
 
     if (sooty) {
-      Cg_EngineSoot(aft, forward, soot, distance);
+      Cg_EngineSoot(aft, forward, soot, distance, &propwash);
     }
 
     if (!sounded) {
@@ -1021,7 +1027,6 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   // on the ground, it raises dust as it rolls, and as its slipstream blows the turf; ours, seen from
   // the cockpit, rises behind us, as our exhaust does, rather than over the cockpit as we roll on
   if (distance < CG_EXHAUST_RANGE) {
-    const Vec3 moved = Cg_EntityVelocity(ent);
     const float speed = hypotf(moved.x, moved.y);
 
     const float roll = speed < CG_DUST_SPEED_MAX ? Clampf01(speed / CG_DUST_SPEED) : 0.f;
@@ -1036,7 +1041,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
           ground = Vec3_Fmaf(ground, Minf(0.f, Vec3_Dot(Vec3_Subtract(cgi.view->origin, ground), heading) - CG_EXHAUST_BEHIND), heading);
         }
 
-        Cg_GroundDust(ground, heading, roll, wash);
+        Cg_GroundDust(ground, heading, roll, wash, &propwash);
       }
     }
   }
