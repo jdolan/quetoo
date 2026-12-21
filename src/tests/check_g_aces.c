@@ -2859,6 +2859,63 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
 }
 
 /**
+ * @brief Every client sees how an aircraft's engine runs on its mixture: the game carries its
+ * Pm_MixtureExcess, in twentieths, while the engine runs, positive rich and negative lean, and none
+ * once it stops.
+ */
+START_TEST(engine_mixture_is_sent)
+  {
+    gi.Trace = Test_TraceFloorBox;
+    gi.PointContents = Test_NoContents;
+    gi.BoxContents = Test_NoBoxContents;
+    gi.LinkEntity = Test_LinkEntity;
+    gamePrevious.ClientDidMove = Test_NoClientDidMove;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    GameEntity *ent = cl->entity;
+    ent->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    GameAircraftState *s = &gameAircraft[0];
+    s->index = Pm_AircraftIndex("spad-s7");
+    ck_assert_int_ge(s->index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    ck_assert(!a->autoMixture);
+
+    s->engine = s->power = 1.f;
+    s->rpm = a->rpm;
+    s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+    s->swapTime = 0;
+
+    const float ideal = Pm_IdealMixture(a, ent->s.origin.z);
+    const float levers[] = { ideal, ideal + .25f, ideal - .25f };
+
+    for (size_t i = 0; i < lengthof(levers); i++) {
+      PMoveCmd cmd = { .msec = 10, .buttons = BUTTON_MAGNETOS };
+      Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = levers[i], .radiator = 1.f }, &cmd);
+
+      G_ClientDidMove_Aces(cl, &cmd);
+      ck_assert(s->power > 0.f);
+
+      const float excess = Pm_MixtureExcess(a, &s->controls, ent->s.origin.z);
+      ck_assert_float_eq_tol(ent->s.AIRCRAFT_MIXTURE, roundf(excess * 20.f) / 20.f, .0001f);
+    }
+
+    ck_assert_float_lt(ent->s.AIRCRAFT_MIXTURE, -.5f);
+
+    G_StopEngine(cl, s);
+
+    PMoveCmd cmd = { .msec = 10, .buttons = BUTTON_MAGNETOS };
+    Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = ideal + .25f, .radiator = 1.f }, &cmd);
+    G_ClientDidMove_Aces(cl, &cmd);
+    ck_assert_float_eq(ent->s.AIRCRAFT_MIXTURE, 0.f);
+  }
+END_TEST
+
+/**
  * @brief An aircraft that flies into the ground crashes where it strikes, at the velocity it struck
  * at, and the game sends its crash with the first frame that carries its wreck there. It once sent it
  * only once the wreck, stopped dead where the aircraft's propeller or nose met the ground, its middle
@@ -3132,6 +3189,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
   tcase_add_test(tcase, engine_starts_by_its_magnetos);
+  tcase_add_test(tcase, engine_mixture_is_sent);
   tcase_add_test(tcase, engine_holds_its_band_at_height);
   tcase_add_test(tcase, aircraft_swap_in_flight);
   tcase_add_test(tcase, aircraft_swap_needs_cheats);

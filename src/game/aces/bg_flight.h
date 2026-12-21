@@ -1021,6 +1021,14 @@ float Pm_Mixture(const PMoveAircraft *aircraft, const PMoveControls *controls, f
 float Pm_MixtureEfficiency(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
 
 /**
+ * @return How far the engine's mixture runs from the altitude's ideal, toward the point on its side
+ * at which the engine stops: 0 at the ideal, 1 at the rich end, where it chokes, and -1 at the lean
+ * end, where it no longer fires; beyond them, further. A rich engine smokes, black with the fuel it
+ * does not burn, and near either end it misfires.
+ */
+float Pm_MixtureExcess(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
+
+/**
  * @return How hard the engine detonates, from 0 to 1: an engine with an altitude throttle, its
  * throttle open, whose lever is leaner than the altitude's ideal by more than the margin that
  * its cylinders stand, because the valve was opened below the height that its thinner air asks

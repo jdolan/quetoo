@@ -593,4 +593,5 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
   ent->s.model3 = 0;
   ent->s.model4 = 0;
   ent->s.sound = 0;
+  ent->s.AIRCRAFT_MIXTURE = 0.f;
 }

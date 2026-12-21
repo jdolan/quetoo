@@ -126,6 +126,13 @@ typedef enum {
 #define BALLOON_WINCH termination
 
 /**
+ * @brief The field of `EntityState` that an aircraft carries its engine's mixture in, which no other
+ * field of an aircraft's needs: its Pm_MixtureExcess while the engine runs, in twentieths, else 0,
+ * so that every client sees a rich engine's smoke, and hears a misfiring one cough.
+ */
+#define AIRCRAFT_MIXTURE termination.x
+
+/**
  * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by
  * which the client game scales its model.
  */
