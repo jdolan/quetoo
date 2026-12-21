@@ -437,7 +437,7 @@ static float Test_TimeToHeight(const PMoveAircraft *a, float altitude) {
 }
 
 /**
- * @brief The Albatros D.III is its own aircraft in the D.Va's model directory, which climbs to
+ * @brief The Albatros D.III is its own aircraft with a model of its own, which climbs to
  * 1,000 m in its best published 3 min 18 s to 3 min 20 s, and flies a little behind the D.Va: a
  * little slower, and a little slower to every height.
  */
@@ -445,7 +445,7 @@ START_TEST(check_Aces_AlbatrosD3) {
 
   const PMoveAircraft *d3 = Test_Aircraft("albatros-d3"), *d5 = Test_Aircraft("albatros-d5");
 
-  ck_assert_str_eq(Pm_AircraftModel(d3), "albatros-d5");
+  ck_assert_str_eq(Pm_AircraftModel(d3), "albatros-d3");
   ck_assert_str_eq(d3->title, "Albatros D.III");
   ck_assert_int_eq(d3->faction, PM_FACTION_CENTRAL);
 

@@ -975,7 +975,7 @@ and every key is checked: one that is misspelt, or a value of the wrong kind, is
 place in the file, and the aircraft is left out. An aircraft's `name` is its directory's: its
 identity, and the aircraft of a pilot's `aircraft`. Its `model`, if set, names the directory it shares
 with another aircraft, whose parts it takes: the Fokker D.VIIF flies the D.VII's model and wears its
-liveries, as the Albatros D.III does the D.Va's. Adding an aircraft is adding its directory: no code changes.
+liveries. Adding an aircraft is adding its directory: no code changes.
 
 Its **seats** are where its crew sit, each the origin of the pilot model seated there, in the
 aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and no more than its
