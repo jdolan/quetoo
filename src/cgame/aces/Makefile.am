@@ -114,6 +114,8 @@ cgame_la_SOURCES = \
 	cg_aces_debris.c \
 	cg_aces_engine.c \
 	cg_aces_entity.c \
+	cg_aces_flare.c \
+	cg_aces_flare.h \
 	cg_aces_goggles.c \
 	cg_aces_goggles.h \
 	cg_aces_names.c \

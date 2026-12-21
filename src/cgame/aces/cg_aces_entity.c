@@ -20,6 +20,7 @@
  */
 
 #include "cg_aces.h"
+#include "cg_aces_flare.h"
 #include "cg_aces_turf.h"
 
 /**
@@ -182,19 +183,6 @@ static uint32_t misfireTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
 #define CG_FLARE_RADIUS 60.f
 #define CG_FLARE_NIGHT_RADIUS 150.f
 #define CG_FLARE_HUE 8.f
-
-/**
- * @brief The metres a flare burns between the puffs of its smoke, the most it lays in a frame, and the
- * interval at which it leaves one where it hangs, falling too slowly to lay them by distance.
- */
-#define CG_FLARE_TRAIL_SPACING .4f
-#define CG_FLARE_TRAIL_PUFFS 24
-#define CG_FLARE_TRAIL_INTERVAL 30
-
-/**
- * @brief The interval, in milliseconds, at which a flare's sputter changes, toward which it eases.
- */
-#define CG_FLARE_SPUTTER_INTERVAL 40
 
 /**
  * @brief A 20 lb bomb's length, in metres. Every other is `Pm_BombScale` times as long.
@@ -599,39 +587,6 @@ void Cg_ScatteredFrom(const ClientEntity *ent, int32_t scattered) {
 }
 
 /**
- * @return A number in [0, 1], the same for the same input, and unrelated to its neighbours'.
- */
-static float Cg_FlareHash(uint32_t i) {
-
-  i = (i ^ 61u) ^ (i >> 16);
-  i *= 9u;
-  i ^= i >> 4;
-  i *= 0x27d4eb2du;
-  i ^= i >> 15;
-
-  return (i & 0xffff) / 65535.f;
-}
-
-/**
- * @return A flare's brightness, about 1, between .4 and 1.6, as it sputters: three waves at unrelated rates,
- * and a sputter that changes every few hundredths of a second and eases between, each flare its own by its
- * number. It is a function of the time, not of the frame, so that it sputters alike at any framerate.
- */
-static float Cg_FlareBrightness(const ClientEntity *ent) {
-
-  const uint32_t time = cgi.client->unclampedTime + ent->current.number * 7919u;
-  const float t = MILLIS_TO_SECONDS(time % 600000u) * 2.f * (float) M_PI;
-
-  const float waves = .5f * sinf(t * 3.1f) + .3f * sinf(t * 7.3f) + .2f * sinf(t * 13.7f);
-
-  const uint32_t step = time / CG_FLARE_SPUTTER_INTERVAL;
-  const float ease = (time % CG_FLARE_SPUTTER_INTERVAL) / (float) CG_FLARE_SPUTTER_INTERVAL;
-  const float sputter = Mixf(Cg_FlareHash(step), Cg_FlareHash(step + 1), ease);
-
-  return 1.f + .25f * waves + .7f * (sputter - .5f);
-}
-
-/**
  * @brief Adds a puff of a flare's smoke: fine and grey, as a Very light's is, each turned, sized and shaded
  * its own, and soon gone, so that the trail is a thread that neither glows nor repeats.
  */
@@ -665,7 +620,7 @@ static void Cg_AddFlare(ClientEntity *ent) {
   float hue = ent->current.client < MAX_CLIENTS ? cgameState.clients[ent->current.client].hue : -1.f;
   const Vec3 color = Cg_EffectColor(&hue, CG_FLARE_HUE);
 
-  const float brightness = Cg_FlareBrightness(ent);
+  const float brightness = Cg_FlareBrightness(cgi.client->unclampedTime, ent->current.number);
 
   // its bounds, by which the renderer finds what it lights, and without which it lights nothing
   const float radius = Mixf(CG_FLARE_RADIUS, CG_FLARE_NIGHT_RADIUS, Cg_Darkness()) * (.7f + .3f * brightness);
@@ -706,17 +661,15 @@ static void Cg_AddFlare(ClientEntity *ent) {
   // its smoke, a puff every so many centimetres of the path it burned since the last, anywhere within each
   Vec3 *trail = &ent->trailOrigins[TRAIL_PRIMARY];
 
-  const float distance = Vec3_Distance(*trail, ent->origin);
-  if (distance >= CG_FLARE_TRAIL_SPACING) {
+  Vec3 puffs[CG_FLARE_TRAIL_PUFFS];
+  const int32_t count = Cg_FlareTrail(trail, ent->origin, puffs);
 
-    const Vec3 dir = Vec3_Scale(Vec3_Subtract(ent->origin, *trail), 1.f / distance);
-    const int32_t puffs = (int32_t) (distance / CG_FLARE_TRAIL_SPACING);
+  if (count) {
 
-    for (int32_t i = 0; i < Mini(puffs, CG_FLARE_TRAIL_PUFFS); i++) {
-      Cg_AddFlareSmoke(Vec3_Fmaf(*trail, (i + Randomf()) * CG_FLARE_TRAIL_SPACING, dir));
+    for (int32_t i = 0; i < count; i++) {
+      Cg_AddFlareSmoke(puffs[i]);
     }
 
-    *trail = puffs > CG_FLARE_TRAIL_PUFFS ? ent->origin : Vec3_Fmaf(*trail, puffs * CG_FLARE_TRAIL_SPACING, dir);
     ent->timestamp = cgi.client->unclampedTime + CG_FLARE_TRAIL_INTERVAL;
 
   } else if (ent->timestamp <= cgi.client->unclampedTime) {

@@ -1456,6 +1456,12 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
 void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p);
 
 /**
+ * @return The enemy aircraft the bot's flight is best to hunt that the bot sees, or NULL. With none,
+ * an enemy balloon it sees. An aircraft that burns is left to burn. Exposed for the tests.
+ */
+const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p);
+
+/**
  * @brief Flies the bot as a pilot would: it decides, now and then, where to fly and whether to fire,
  * and works the stick toward it each pass, levers set as the client game sets a player's. On the
  * ground, it runs to fly off; stalled or spinning, the auto-level recovers it. Dead, it keeps

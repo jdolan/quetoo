@@ -43,8 +43,8 @@ static const struct {
 
 /**
  * @brief Adds a line of the table to the column, of the values, one to each of the columns, with the
- * class names given: `captions` for the line of captions, `odd` for every other pilot's line, `self`
- * for the player's own, and `friendly`, `enemy` or `neutral` for each pilot's, which colors their name.
+ * class names given: `captions` for the line of captions, `odd` for every other pilot's line, and `self`
+ * for the player's own.
  */
 static void addLine(StackView *column, const char *values[lengthof(scoreColumns)], const char *classes[], size_t numClasses) {
 
@@ -83,7 +83,20 @@ static void addLine(StackView *column, const char *values[lengthof(scoreColumns)
  */
 static void addScore(StackView *column, const GameScore *score) {
 
-  char *name = MVC_StripColorEscapes(cgameState.clients[score->client].name);
+  const CGameClientInfo *client = &cgameState.clients[score->client];
+
+  // the name in the color of friend or foe, by its escape, and never in the pilot's own
+  char *stripped = MVC_StripColorEscapes(client->name);
+
+  char name[sizeof(client->name) + 2];
+  const int32_t color = Cg_RelationEscape(Cg_ClientRelation(client));
+  if (color < 0) {
+    Str_Copy(name, stripped, sizeof(name));
+  } else {
+    snprintf(name, sizeof(name), "^%d%s", color, stripped);
+  }
+
+  free(stripped);
 
   char points[16], objectives[16], kills[16], assists[16], deaths[16], time[16];
   snprintf(points, sizeof(points), "%d", score->score);
@@ -95,7 +108,7 @@ static void addScore(StackView *column, const GameScore *score) {
 
   const char *values[] = { name, points, objectives, kills, assists, deaths, time };
 
-  const char *classes[3];
+  const char *classes[2];
   size_t numClasses = 0;
 
   if (((const Array *) column->view.subviews)->count & 1) {
@@ -106,12 +119,7 @@ static void addScore(StackView *column, const GameScore *score) {
     classes[numClasses++] = "self";
   }
 
-  // the name in the color of friend or foe, which the stylesheet gives it by this class
-  classes[numClasses++] = Cg_RelationClassName(Cg_ClientRelation(&cgameState.clients[score->client]));
-
   addLine(column, values, classes, numClasses);
-
-  free(name);
 }
 
 /**

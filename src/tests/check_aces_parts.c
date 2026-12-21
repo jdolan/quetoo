@@ -24,13 +24,15 @@
 #include <Objectively/Data.h>
 #include <Objectively/JSONContext.h>
 
+#include "cg_aces_flare.h"
 #include "cg_aces_windsock.h"
 #include "cg_parts.h"
 
 /**
  * @file
  * @brief Parts tests of the aces aircraft: the control surfaces, wheels and structures that an
- * aircraft.json gives, read and posed as the client game draws them; and the windsock's physics.
+ * aircraft.json gives, read and posed as the client game draws them, and the fragments that they fall
+ * as; the windsock's physics; and the signal flare's sputter and smoke.
  */
 
 /**
@@ -1064,6 +1066,158 @@ START_TEST(check_Aces_FragmentFallsAndClimbs) {
 } END_TEST
 
 /**
+ * @brief A fragment that comes apart high up, however it was flung, soon falls at its descent through
+ * the air, and the air carries it: in a wind, it drifts with the wind, at any frame rate.
+ */
+START_TEST(check_Aces_FragmentFallsWithTheWind) {
+
+  const float frames[] = { 1.f / 30.f, 1.f / 60.f, 1.f / 144.f };
+  const Vec3 winds[] = { Vec3_Zero(), MakeVec3(12.f, -5.f, 0.f) };
+
+  for (size_t i = 0; i < lengthof(frames); i++) {
+    for (size_t j = 0; j < lengthof(winds); j++) {
+
+      CGameFragment f;
+      Test_Fragment(&f, MakeVec3(0.f, 0.f, 3000.f), MakeVec3(-40.f, 25.f, 15.f), MakeVec3(1.f, 5.f, 0.f), Vec3_Up());
+
+      const int32_t steps = (int32_t) (20.f / frames[i]);
+      for (int32_t k = 0; k < steps; k++) {
+        Cg_MoveFragment(&f, winds[j], frames[i], Test_TraceGroundPoint);
+      }
+
+      const Vec3 air = Vec3_Subtract(f.velocity, winds[j]);
+
+      Test_Report("a fragment flung in a wind of %.0f m/s, at %.0f fps, falls at %.2f m/s, of its descent of %.0f, "
+                  "and drifts %.3f m/s from the wind\n", Vec3_Length(winds[j]), 1.f / frames[i], -f.velocity.z,
+                  f.descent, Vec2_Length(Vec3_XY(air)));
+
+      ck_assert(!f.resting);
+      ck_assert_float_lt(fabsf(-f.velocity.z - f.descent), .5f);
+      ck_assert_float_lt(Vec2_Length(Vec3_XY(air)), .5f);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief A flare's brightness sputters about 1, between .4 and 1.6, all of that range in a minute; it
+ * eases from one sputter to the next rather than jumping, a millisecond at a time; and each flare
+ * sputters its own way, by its number.
+ */
+START_TEST(check_Aces_FlareSputters) {
+
+  const uint32_t start = 5000, end = 65000;
+
+  float least = FLT_MAX, most = -FLT_MAX, leap = 0.f, apart = 0.f;
+  float previous = Cg_FlareBrightness(start, 3);
+
+  for (uint32_t time = start + 1; time < end; time++) {
+    const float brightness = Cg_FlareBrightness(time, 3);
+
+    least = Minf(least, brightness);
+    most = Maxf(most, brightness);
+    leap = Maxf(leap, fabsf(brightness - previous));
+    apart += fabsf(brightness - Cg_FlareBrightness(time, 4));
+
+    previous = brightness;
+  }
+
+  apart /= end - start - 1;
+
+  Test_Report("a flare's brightness in a minute: %.2f to %.2f, changing by %.3f at the most in a millisecond; "
+              "another's differs from it by %.2f on the average\n", least, most, leap, apart);
+
+  ck_assert_float_ge(least, .4f);
+  ck_assert_float_le(most, 1.6f);
+  ck_assert_float_lt(least, .7f);
+  ck_assert_float_gt(most, 1.3f);
+  ck_assert_float_lt(leap, .05f);
+  ck_assert_float_gt(apart, .1f);
+} END_TEST
+
+/**
+ * @brief A flare that falls lays its smoke along its path at any frame rate: each puff within its own
+ * CG_FLARE_TRAIL_SPACING of the path, one to each, and none lost between frames, so that its trail
+ * ends within a spacing of it.
+ */
+START_TEST(check_Aces_FlareTrail) {
+
+  const float frames[] = { 1.f / 30.f, 1.f / 60.f, 1.f / 144.f, 1.f / 500.f };
+
+  const Vec3 start = MakeVec3(10.f, -20.f, 800.f);
+  const Vec3 velocity = MakeVec3(3.f, 1.f, -9.f);
+
+  for (size_t i = 0; i < lengthof(frames); i++) {
+
+    Vec3 trail = start, origin = start;
+    int32_t laid = 0, misplaced = 0;
+
+    const int32_t steps = (int32_t) (10.f / frames[i]);
+    for (int32_t k = 1; k <= steps; k++) {
+
+      origin = Vec3_Fmaf(start, k * frames[i], velocity);
+
+      Vec3 puffs[CG_FLARE_TRAIL_PUFFS];
+      const int32_t count = Cg_FlareTrail(&trail, origin, puffs);
+
+      for (int32_t j = 0; j < count; j++, laid++) {
+        const float along = Vec3_Distance(start, puffs[j]);
+        misplaced += along < laid * CG_FLARE_TRAIL_SPACING - .001f || along > (laid + 1) * CG_FLARE_TRAIL_SPACING + .001f;
+      }
+    }
+
+    const float path = Vec3_Distance(start, origin);
+    const int32_t spacings = (int32_t) (path / CG_FLARE_TRAIL_SPACING);
+
+    Test_Report("a flare that falls %.1f m, at %.0f fps, lays %d puffs of its %d spacings, %d of them misplaced, "
+                "and its trail ends %.3f m behind it\n", path, 1.f / frames[i], laid, spacings, misplaced,
+                Vec3_Distance(trail, origin));
+
+    ck_assert_int_ge(laid, spacings - 1);
+    ck_assert_int_le(laid, spacings);
+    ck_assert_int_eq(misplaced, 0);
+    ck_assert_float_lt(Vec3_Distance(trail, origin), CG_FLARE_TRAIL_SPACING);
+  }
+} END_TEST
+
+/**
+ * @brief A flare that leaps, as one first seen far from where its trail began, lays CG_FLARE_TRAIL_PUFFS
+ * at the most, along the start of its leap, and its trail begins again where it is, not part of the
+ * way; one that leaps no more than the most lays them all, and its trail goes on from the last; and one
+ * that has hardly moved lays none, and its trail stays where it was.
+ */
+START_TEST(check_Aces_FlareTrailLeaps) {
+
+  Vec3 puffs[CG_FLARE_TRAIL_PUFFS];
+
+  Vec3 trail = Vec3_Zero();
+  const Vec3 there = MakeVec3(300.f, 0.f, 400.2f);
+
+  int32_t count = Cg_FlareTrail(&trail, there, puffs);
+
+  ck_assert_int_eq(count, CG_FLARE_TRAIL_PUFFS);
+  ck_assert_float_lt(Vec3_Distance(trail, there), .0001f);
+
+  const Vec3 dir = Vec3_Normalize(there);
+  for (int32_t i = 0; i < count; i++) {
+    ck_assert_float_lt(Vec3_Length(Vec3_Cross(puffs[i], dir)), .001f);
+    ck_assert_float_le(Vec3_Length(puffs[i]), CG_FLARE_TRAIL_PUFFS * CG_FLARE_TRAIL_SPACING + .001f);
+  }
+
+  const Vec3 near = Vec3_Fmaf(there, .5f * CG_FLARE_TRAIL_SPACING, Vec3_Up());
+  count = Cg_FlareTrail(&trail, near, puffs);
+
+  ck_assert_int_eq(count, 0);
+  ck_assert_float_lt(Vec3_Distance(trail, there), .0001f);
+
+  trail = Vec3_Zero();
+  const Vec3 most = MakeVec3(0.f, (CG_FLARE_TRAIL_PUFFS + .5f) * CG_FLARE_TRAIL_SPACING, 0.f);
+  count = Cg_FlareTrail(&trail, most, puffs);
+
+  ck_assert_int_eq(count, CG_FLARE_TRAIL_PUFFS);
+  ck_assert_float_lt(fabsf(trail.y - CG_FLARE_TRAIL_PUFFS * CG_FLARE_TRAIL_SPACING), .0001f);
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddPartsTests(TCase *tcase) {
@@ -1073,6 +1227,11 @@ void Test_AddPartsTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FragmentRestsOnSlope);
   tcase_add_test(tcase, check_Aces_FragmentSkids);
   tcase_add_test(tcase, check_Aces_FragmentRestsWhereItLands);
+  tcase_add_test(tcase, check_Aces_FragmentFallsWithTheWind);
+
+  tcase_add_test(tcase, check_Aces_FlareSputters);
+  tcase_add_test(tcase, check_Aces_FlareTrail);
+  tcase_add_test(tcase, check_Aces_FlareTrailLeaps);
 
   tcase_add_test(tcase, check_Aces_PartsConfig);
   tcase_add_test(tcase, check_Aces_PartDegrees);

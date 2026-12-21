@@ -129,7 +129,7 @@ typedef struct {
   float rotateSpeed;
 
   /**
-   * @brief How far, in radians, above its nose a bot that has just lifted off asks for it: Pm_FlyToward
+   * @brief How far, in radians, above its nose a bot that has just lifted off asks for it: Pm_FlyTowardInWind
    * pulls its stick back by four times the angle, so an eighth of a radian holds it half back, as on the
    * roll. And the height above the ground at which it has eased it off.
    */
@@ -783,6 +783,16 @@ static bool G_Ai_IsAirborne(const GameClient *cl) {
 }
 
 /**
+ * @return True if the enemy aircraft is one a bot hunts: flying, and not burning. One that burns is left
+ * to burn, as the pilots of the day left it: it is going down, and its arsonist has the credit for it, so
+ * a bot that hounds it wastes its rounds on it, and its time. One whose fire a dive blows out is hunted
+ * again.
+ */
+static bool G_Ai_Quarry(const GameClient *enemy) {
+  return G_IsFlying(enemy) && !gameAircraft[enemy->ps.client].fire;
+}
+
+/**
  * @return The way the client's aircraft points.
  */
 static Vec3 G_Ai_Forward(const GameClient *cl) {
@@ -1153,10 +1163,9 @@ static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 }
 
 /**
- * @return The enemy aircraft the bot's flight is best to hunt that the bot sees, or NULL. With none,
- * an enemy balloon it sees.
+ * @see g_aces.h
  */
-static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p) {
+const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p) {
 
   const GameClient *wingmen[G_AI_FLIGHT_SIZE];
   const int32_t strength = 1 + G_Ai_Wingmen(cl, wingmen);
@@ -1165,7 +1174,7 @@ static const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPil
   float bestScore = -FLT_MAX;
 
   G_ForEachClient(other, {
-    if (other == cl || !G_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
+    if (other == cl || !G_Ai_Quarry(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
       continue;
     }
 
@@ -1207,7 +1216,7 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
     const Vec3 mateForward = G_Ai_Forward(mate);
 
     G_ForEachClient(enemy, {
-      if (G_OnSameTeam(cl, enemy) || !G_IsFlying(enemy)) {
+      if (G_OnSameTeam(cl, enemy) || !G_Ai_Quarry(enemy)) {
         continue;
       }
 
@@ -1477,7 +1486,7 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
   bool harmful = false;
 
   G_ForEachClient(enemy, {
-    if (!G_Ai_IsAirborne(enemy) || (enemy->persistent.team && enemy->persistent.team == o->team)) {
+    if (!G_Ai_IsAirborne(enemy) || !G_Ai_Quarry(enemy) || (enemy->persistent.team && enemy->persistent.team == o->team)) {
       continue;
     }
 
@@ -1597,7 +1606,7 @@ static bool G_Ai_Locked(const GameClient *cl, const GameAiPilot *p, const GameOb
   }
 
   const GameEntity *target = p->target;
-  if (!target || !target->client || !G_IsFlying(target->client) || o->threatening[target->client->ps.client]) {
+  if (!target || !target->client || !G_Ai_Quarry(target->client) || o->threatening[target->client->ps.client]) {
     return false;
   }
 
@@ -1867,7 +1876,7 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
     return rescue;
   }
 
-  if (p->rescueUntil > gameLevel.time && p->target && p->target->client && G_IsFlying(p->target->client)) {
+  if (p->rescueUntil > gameLevel.time && p->target && p->target->client && G_Ai_Quarry(p->target->client)) {
     return p->target;
   }
 
@@ -1886,7 +1895,7 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
       return shared;
     }
 
-    if (shared && shared->client && G_IsFlying(shared->client) &&
+    if (shared && shared->client && G_Ai_Quarry(shared->client) &&
         Vec3_Distance(cl->entity->s.origin, shared->s.origin) < doctrine.sight + 500.f) {
 
       // a bold wingman takes the enemy next to the leader's, which it sees, rather than the same one
@@ -1895,7 +1904,7 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
         float distance = doctrine.clusterRange;
 
         G_ForEachClient(other, {
-          if (other->entity == shared || !G_IsFlying(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
+          if (other->entity == shared || !G_Ai_Quarry(other) || G_OnSameTeam(cl, other) || !G_Ai_Sees(cl, other)) {
             continue;
           }
           if (G_Ai_BelowDeck(other) && Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) > doctrine.selfDefence) {
@@ -2661,7 +2670,7 @@ static Vec3 G_Ai_Runway(const GameClient *cl, const PMoveAircraft *a) {
  * way that its nose points, wings level, as steeply as its airspeed lets it, and never back down onto the
  * ground, until it is the climb-out height above it, where a turn does not put a wingtip into it, or for
  * as long as the doctrine allows, should the ground rise as fast as it climbs. Until it
- * is clear of the ground, it holds its stick back as it flew off: Pm_FlyToward works the stick by how far
+ * is clear of the ground, it holds its stick back as it flew off: Pm_FlyTowardInWind works the stick by how far
  * the nose is from where it is asked for, and a heavy aircraft holds its nose well above its flight path to
  * climb, so that asked for its climb alone, or pulled up as from ground ahead, it lowered its nose, and
  * skimmed the ground, or settled back onto it, until the ground rose into it, or a wing dropped.

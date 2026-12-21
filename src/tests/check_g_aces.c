@@ -1599,7 +1599,7 @@ static int32_t Test_Argc(void) {
 /**
  * @brief Each of aces's commands reaches its own handler: respawn, which the respawn menu's Fly sends,
  * latches a dead pilot's respawn, and says nothing; release and claim answer a pilot who has no flight's
- * plane to hand back or to take; and any other command is Quetoo's.
+ * plane to hand back or to take; give is refused; and any other command is Quetoo's.
  */
 START_TEST(client_commands_reach_their_handlers) {
 
@@ -1620,6 +1620,11 @@ START_TEST(client_commands_reach_their_handlers) {
 
   ck_assert(G_HandleClientCommand_Aces(cl, "claim"));
   ck_assert_ptr_nonnull(strstr(clientPrinted, "No seat to claim"));
+  ck_assert_ptr_null(previousCommand);
+
+  // give is refused, and never reaches Quetoo's, which would fill the pilot's inventory
+  ck_assert(G_HandleClientCommand_Aces(cl, "give"));
+  ck_assert_str_eq(clientPrinted, "There is nothing to give in Aces\n");
   ck_assert_ptr_null(previousCommand);
 
   ck_assert(!G_HandleClientCommand_Aces(cl, "say"));
@@ -2530,6 +2535,27 @@ START_TEST(bot_breaks_for_a_cloud_only_when_chased)
     clients[0].entity->health = 5;
     G_Ai_Clouds(&clients[0], p);
     ck_assert_float_gt(p->direction.y, .8f);
+  }
+END_TEST
+
+/**
+ * @brief A bot hunts an enemy aircraft that it sees, but leaves one that burns to burn, and hunts it again
+ * if a dive blows its fire out.
+ */
+START_TEST(bot_leaves_a_burning_aircraft)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
+    p->aggression = .5f;
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(300.f, 0.f, 1000.f));
+
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &entities[1]);
+
+    gameAircraft[1].fire = true;
+    ck_assert_ptr_null(G_Ai_SelectTarget(&clients[0], p));
+
+    gameAircraft[1].fire = false;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &entities[1]);
   }
 END_TEST
 
@@ -4866,6 +4892,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_skirts_a_cloud_across_its_course);
   tcase_add_test(tcase, bot_is_lost_in_a_cloud);
   tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);
+  tcase_add_test(tcase, bot_leaves_a_burning_aircraft);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, artillery_cover);

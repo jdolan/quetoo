@@ -35,7 +35,7 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 }
 
 /**
- * @brief Pm_FlyToward's time, in seconds, to roll most of the way to the wanted bank, for a slow roller,
+ * @brief Pm_FlyTowardInWind's time, in seconds, to roll most of the way to the wanted bank, for a slow roller,
  * and for a fast one, which turns by inertia and wants longer, from PM_FLY_QUICK_FROM degrees per
  * second of rated roll rate, over PM_FLY_QUICK_RANGE of it; its damping of that roll rate, as a share
  * of its aileron for each share of its rated roll rate that it rolls at; its rudder, as a share of
@@ -62,7 +62,7 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 #define PM_FLY_STALL_MARGIN .85f
 
 /**
- * @brief On the ground, Pm_FlyToward's rudder, as a share of its travel, for each radian that the
+ * @brief On the ground, Pm_FlyTowardInWind's rudder, as a share of its travel, for each radian that the
  * nose points off the direction, which holds the propeller's swing, and against each radian per
  * second that it swings, which catches a swing before it grows; and its elevator, as a share of its
  * travel, which holds the stick back, so that the aircraft lifts off on its three-point attitude as
@@ -71,13 +71,6 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 #define PM_FLY_STEER 4.f
 #define PM_FLY_STEER_DAMP 4.f
 #define PM_FLY_ELEVATOR .5f
-
-/**
- * @see g_aces_flight.h
- */
-void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls) {
-  Pm_FlyTowardInWind(a, s, direction, Vec3_Zero(), controls);
-}
 
 /**
  * @see g_aces_flight.h

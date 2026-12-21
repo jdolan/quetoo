@@ -257,7 +257,7 @@ START_TEST(check_Aces_StandsSteady) {
 
     float lowest = FLT_MAX, highest = -FLT_MAX;
     for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
-      Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+      Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), &t.controls);
       t.controls.elevator = 1.f;
       t.controls.throttle = Clampf(.3f + .3f * (5.f - Test_Speed(&t)), 0.f, 1.f);
 
@@ -456,7 +456,7 @@ START_TEST(check_Aces_TakeOff) {
       // a bot on the ground, and then the stick a little back, and the wings held level against the
       // torque, which rolls the aircraft as it lifts off
       if (t.pm.s.flags & PMF_ON_GROUND) {
-        Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+        Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), &t.controls);
       } else {
         Test_HoldWings(&t);
         t.controls.rudder = 0.f;
@@ -511,7 +511,7 @@ START_TEST(check_Aces_TakeOffTorque) {
     for (int32_t j = 0; j < 60 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 3.f; j++) {
 
       if (t.pm.s.flags & PMF_ON_GROUND) {
-        Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+        Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), &t.controls);
       } else {
         t.controls.rudder = 0.f;
       }
@@ -552,7 +552,7 @@ START_TEST(check_Aces_TakeOffCentred) {
     for (j = 0; j < 90 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 10.f; j++) {
 
       if (t.pm.s.flags & PMF_ON_GROUND) {
-        Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+        Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), &t.controls);
         t.controls.elevator = 0.f;
       } else {
         Test_HoldWings(&t);
@@ -663,7 +663,7 @@ START_TEST(check_Aces_LeavesTheGround) {
       float since = -1.f, drop = 0.f, ground = 0.f;
       for (int32_t j = 0; j < 12 * 1000 / TEST_MSEC && since < 1.f; j++) {
         if (t.pm.s.flags & PMF_ON_GROUND) {
-          Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+          Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), &t.controls);
           t.controls.elevator = 0.f;
         }
         Test_Step(&t);
@@ -815,7 +815,7 @@ START_TEST(check_Aces_RollsOverSeams) {
 
     for (int32_t j = 0; j < 30 * 1000 / TEST_MSEC && t.pm.s.origin.x < 12.f * TEST_SEAM; j++) {
 
-      Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+      Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), &t.controls);
       t.controls.elevator = .5f;
       t.controls.throttle = Clampf(.3f + .3f * (10.f - Test_Speed(&t)), 0.f, 1.f);
 
@@ -1103,7 +1103,7 @@ static bool Test_TakeOffRoll(int32_t index, float (*stick)(const Test_Flight *t)
 
   for (int32_t j = 0; j < 60 * 1000 / TEST_MSEC && t.pm.s.origin.z < rest + 5.f; j++) {
     if (t.pm.s.flags & PMF_ON_GROUND) {
-      Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+      Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), &t.controls);
     } else {
       Test_HoldWings(&t);
       t.controls.rudder = 0.f;
@@ -1200,7 +1200,7 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
     eased = eased || (touched && Test_Speed(&t) < ease * t.aircraft->stallSpeed);
 
     if (touched) {
-      Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+      Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), &t.controls);
     }
     t.controls.elevator = !touched ? air : (eased ? after : ground);
     t.controls.aileron = 0.f;
@@ -1474,7 +1474,7 @@ START_TEST(check_Aces_WingtipStrikesWall) {
     float closest = FLT_MAX;
     for (int32_t j = 0; j < 4000 / TEST_MSEC && !crashed; j++) {
       const Vec3 ahead = MakeVec3(t.pm.s.origin.x + 50.f, 0.f, 50.f);
-      Pm_FlyToward(a, &t.pm.s, Vec3_Normalize(Vec3_Subtract(ahead, t.pm.s.origin)), &t.controls);
+      Pm_FlyTowardInWind(a, &t.pm.s, Vec3_Normalize(Vec3_Subtract(ahead, t.pm.s.origin)), Vec3_Zero(), &t.controls);
       Test_Step(&t);
       crashed = t.pm.s.flags & PMF_CRASHED;
       if (t.pm.s.origin.x > 0.f) {

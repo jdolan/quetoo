@@ -434,25 +434,17 @@ static int32_t group(const MarkersView *self, CGameMarker *markers, float *dista
 }
 
 /**
- * @brief Gives the label the class of friend or foe, or of enemy for a hostile thing of no team, or, for
- * a thing of no team, of neither: the stylesheet colors it.
+ * @return The color escape of the marker: of friend or foe, or of enemy for a hostile thing of no team,
+ * or, for a thing of no team, -1, for the stylesheet's color.
  */
-static void relate(MarkersView *self, int32_t i, const CGameMarker *marker) {
+static int32_t colorOf(const CGameMarker *marker) {
 
   CGameTeamRelation relation = Cg_TeamRelation(marker->team);
   if (relation == CG_TEAM_NEUTRAL && marker->hostile) {
     relation = CG_TEAM_ENEMY;
   }
 
-  if (relation == self->relations[i]) {
-    return;
-  }
-
-  View *label = (View *) self->labels[i];
-  $(label, removeClassName, Cg_RelationClassName(self->relations[i]));
-  $(label, addClassName, Cg_RelationClassName(relation));
-
-  self->relations[i] = relation;
+  return Cg_RelationEscape(relation);
 }
 
 #pragma mark - View
@@ -499,7 +491,6 @@ static void updateBindings(View *self, ident data) {
     if (!this->labels[i]) {
       this->labels[i] = $(alloc(Label), initWithText, "", NULL);
       $((View *) this->labels[i], addClassName, "marker");
-      $((View *) this->labels[i], addClassName, "neutral");
       $(self, addSubview, (View *) this->labels[i]);
       release(this->labels[i]);
     }
@@ -507,13 +498,19 @@ static void updateBindings(View *self, ident data) {
     Label *label = this->labels[i];
     const CGameMarker *marker = &markers[i];
 
-    const char *text = va("%s %s", marker->name, distanceText(distances[i]));
+    // in the color of friend or foe, by its escape, so that the text changes as the color does
+    char text[sizeof(this->texts[i])];
+    const int32_t color = colorOf(marker);
+    if (color < 0) {
+      snprintf(text, sizeof(text), "%s %s", marker->name, distanceText(distances[i]));
+    } else {
+      snprintf(text, sizeof(text), "^%d%s %s", color, marker->name, distanceText(distances[i]));
+    }
+
     if (Str_Compare(text, this->texts[i])) {
       Str_Copy(this->texts[i], text, sizeof(this->texts[i]));
       $(label->text, setText, text);
     }
-
-    relate(this, i, marker);
 
     $((View *) label, setVisibility, ViewVisibilityVisible);
 
