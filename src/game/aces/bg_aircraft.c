@@ -856,9 +856,24 @@ static void Pm_ReadGuns(PMoveReader *reader, const PMoveFiles *files, const Dict
 
     char name[MAX_QPATH] = "";
 
-    Pm_ReadKeys(reader, gun, where, (const char *[]) { "gun", "muzzle", NULL });
+    Pm_ReadKeys(reader, gun, where, (const char *[]) { "gun", "muzzle", "trigger", "direction", NULL });
     Pm_ReadString(reader, gun, where, "gun", name, sizeof(name), true);
     Pm_ReadVec3(reader, gun, where, "muzzle", &a->guns[a->numGuns], true);
+
+    a->gunTriggers[a->numGuns] = 1;
+    if (Pm_ReadInt(reader, gun, where, "trigger", &a->gunTriggers[a->numGuns], false) &&
+        a->gunTriggers[a->numGuns] != 1 && a->gunTriggers[a->numGuns] != 2) {
+      Pm_ReadError(reader, "%s.trigger must be 1 or 2", where);
+    }
+
+    Vec3 direction;
+    if (Pm_ReadVec3(reader, gun, where, "direction", &direction, false)) {
+      if (Vec3_Length(direction) < .001f) {
+        Pm_ReadError(reader, "%s.direction must not be zero", where);
+      } else {
+        a->gunDirections[a->numGuns] = Vec3_Normalize(direction);
+      }
+    }
 
     a->gunTypes[a->numGuns++] = Pm_LoadGun(reader, files, name);
   }

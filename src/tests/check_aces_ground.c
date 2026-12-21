@@ -299,7 +299,7 @@ static void Test_Rest(int32_t index, const PMoveWind *wind, bool running, int32_
   t.controls.throttle = 0.f;
 
   if (!running) {
-    t.buttons = 0;
+    t.stats[STAT_MAGNETOS] = 0;
     t.rpm = 0.f;
     t.stats[STAT_ENGINE_RPM] = 0;
   }

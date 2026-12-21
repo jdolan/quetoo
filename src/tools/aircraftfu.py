@@ -52,6 +52,7 @@ class Aircraft:
   title: str = ""
   propellers: list = field(default_factory=list)  # (model, hub, spin)
   guns: list = field(default_factory=list)  # the muzzles of the pilot's guns
+  gun_directions: list = field(default_factory=list)  # each gun's own direction, for one mounted at an angle, or None
   hit_boxes: list = field(default_factory=list)  # (mins, maxs): its own, its parts', depth first, and its mounts'
   seats: list = field(default_factory=list)  # where the pilot model sits in each seat, the pilot's first
   path: Path = None  # the aircraft.json it was read from
@@ -175,6 +176,22 @@ def parse_seats(data):
   return out
 
 
+def parse_gun_direction(gun, where):
+  """A gun's `direction`, as Pm_ReadGuns reads it with its `trigger`: a unit vector, for a gun mounted at
+  an angle, or None for one converged on the nose's line; raises ValueError, saying where, if it is zero
+  or its trigger is not 1 or 2."""
+  trigger = gun.get("trigger", 1)
+  if trigger not in (1, 2) or isinstance(trigger, bool):
+    raise ValueError(f"{where}.trigger must be 1 or 2")
+  if "direction" not in gun:
+    return None
+  d = vec3(gun["direction"], where + ".direction")
+  length = math.sqrt(sum(c * c for c in d))
+  if length < 0.001:
+    raise ValueError(f"{where}.direction must not be zero")
+  return tuple(c / length for c in d)
+
+
 def parse_aircraft(data, name):
   """An aircraft, from its aircraft.json's value; raises ValueError, saying where, if it lacks what the
   viewer draws. Its hit boxes are its own, then its parts', then each mount's, as the game collects
@@ -189,7 +206,9 @@ def parse_aircraft(data, name):
     if not isinstance(model, str):
       raise ValueError(f"{where}.model must be a string")
     a.propellers.append((model, vec3(required(p, "hub", where), where + ".hub"), number(required(p, "spin", where), where + ".spin")))
-  a.guns = [vec3(required(g, "muzzle", f"guns[{i}]"), f"guns[{i}].muzzle") for i, g in enumerate(data.get("guns") or [])]
+  for i, g in enumerate(data.get("guns") or []):
+    a.guns.append(vec3(required(g, "muzzle", f"guns[{i}]"), f"guns[{i}].muzzle"))
+    a.gun_directions.append(parse_gun_direction(g, f"guns[{i}]"))
   a.hit_boxes = boxes(data, "") + parts_boxes(data, "")
   for i, mount in enumerate(data.get("mounts") or []):
     a.hit_boxes += boxes(mount, f"mounts[{i}]")
@@ -231,18 +250,23 @@ def gun_convergence(header_path=FLIGHT_CONSTANTS):
   return float_value(match.group(1))
 
 
-def gun_direction(gun, convergence):
+def gun_direction(gun, convergence, direction=None):
   """Pm_GunDirection, in the aircraft's own space (x forward, y left, z up): from the gun's muzzle
-  toward the point `convergence` metres ahead along the nose."""
-  d = (convergence - gun[0], -gun[1], -gun[2])
+  toward the point `convergence` metres ahead along the nose, or along its own direction, for a gun
+  mounted at an angle."""
+  d = direction or (convergence - gun[0], -gun[1], -gun[2])
   length = math.sqrt(sum(c * c for c in d))
   return tuple(c / length for c in d)
 
 
-def gun_target(gun, convergence):
-  """Where a gun's line ends: the point on the nose's line where they all converge."""
-  d = gun_direction(gun, convergence)
-  length = math.sqrt((convergence - gun[0]) ** 2 + gun[1] ** 2 + gun[2] ** 2)
+def gun_target(gun, convergence, direction=None):
+  """Where a gun's line ends: the point on the nose's line where they all converge, or, for a gun
+  mounted at an angle, as far along its angle."""
+  d = gun_direction(gun, convergence, direction)
+  if direction:
+    length = convergence
+  else:
+    length = math.sqrt((convergence - gun[0]) ** 2 + gun[1] ** 2 + gun[2] ** 2)
   return tuple(g + c * length for g, c in zip(gun, d))
 
 
@@ -1009,13 +1033,13 @@ class AircraftView:
     glDisable(GL_TEXTURE_2D)
     glDisable(GL_DEPTH_TEST)
     objfu.draw_crosshair(self.eye, 0.08)
-    for gun in self.aircraft.guns:
+    for gun, direction in zip(self.aircraft.guns, self.aircraft.gun_directions):
       objfu.draw_crosshair(gun, 0.04)
       glLineWidth(1.5)
       glBegin(GL_LINES)
       glColor3f(1.0, 0.9, 0.2)
       glVertex3f(*gun)
-      glVertex3f(*gun_target(gun, convergence))
+      glVertex3f(*gun_target(gun, convergence, direction))
       glEnd()
     objfu.draw_crosshair((convergence, 0.0, 0.0), 0.3)
     if boxes:

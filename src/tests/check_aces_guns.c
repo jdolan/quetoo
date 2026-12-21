@@ -24,7 +24,8 @@
 /**
  * @file
  * @brief Gun tests of the aces aircraft: the pilot's guns converge on the nose's line and lead a
- * target; a gunner's arcs exclude his own aircraft, his lead hits, and he picks his target. And the
+ * target, but for one mounted at an angle, which fires along it and clears its own aircraft; a
+ * gunner's arcs exclude his own aircraft, his lead hits, and he picks his target. And the
  * artillery's: each piece reaches its real greatest range, and its firing data lands its shell on its
  * target, by a gun's low arc and a howitzer's plunging one; an anti-aircraft gun's laying bursts its shell
  * where it is aimed, and its lead where an aircraft holding its course will be; and its crew, settled on
@@ -33,7 +34,8 @@
 
 /**
  * @brief Each aircraft's guns converge on its nose's line, PM_GUN_CONVERGENCE ahead, whatever its
- * attitude: a bullet fired from each muzzle along its direction reaches that point.
+ * attitude: a bullet fired from each muzzle along its direction reaches that point. A gun mounted at
+ * an angle is not converged; check_Aces_GunsAngled tests it.
  */
 START_TEST(check_Aces_GunsConverge) {
 
@@ -48,6 +50,10 @@ START_TEST(check_Aces_GunsConverge) {
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     for (int32_t j = 0; j < a->numGuns; j++) {
+      if (!Vec3_Equal(a->gunDirections[j], Vec3_Zero())) {
+        continue;
+      }
+
       const Vec3 g = a->guns[j];
       const Vec3 muzzle = Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, g.x), -g.y, right), g.z, up);
 
@@ -128,14 +134,12 @@ static bool Test_RayInterval(const Vec3 origin, const Vec3 dir, const Box3 box, 
 }
 
 /**
- * @return True if a bullet leaving the mount's muzzle along the direction, in the aircraft's space,
- * strikes the aircraft's own structure within `reach` metres: a box of its airframe, engines or
- * control surfaces that it does not start in, or that it starts in and does not leave within
- * 3 m, as through a wing it can not climb out of; or a propeller's disc.
+ * @return True if a bullet leaving the muzzle along the direction, in the aircraft's space, strikes
+ * the aircraft's own structure within `reach` metres: a box of its airframe, engines or control
+ * surfaces that it does not start in, or that it starts in and does not leave within 3 m, as
+ * through a wing it can not climb out of; or a propeller's disc.
  */
-static bool Test_MountStrikesOwn(const PMoveAircraft *a, int32_t mount, const Vec3 dir, float reach) {
-
-  const Vec3 muzzle = a->mounts[mount].gun;
+static bool Test_StrikesOwn(const PMoveAircraft *a, const Vec3 muzzle, const Vec3 dir, float reach) {
 
   for (int32_t i = 0; i < a->numHitBoxes; i++) {
     const PMoveZone zone = a->hitZones[i];
@@ -170,6 +174,62 @@ static bool Test_MountStrikesOwn(const PMoveAircraft *a, int32_t mount, const Ve
 
   return false;
 }
+
+/**
+ * @brief A gun mounted at an angle, to fire past its propeller rather than through it, fires along
+ * the angle, whatever the aircraft's attitude, and its bullets clear its own aircraft as far as 60 m:
+ * its propeller's disc, its airframe and its surfaces. Every gun fires on the first trigger or the
+ * second; the Bristol Scouts' side Lewis, on the second, points 29 degrees outward, to the left,
+ * as their model's does.
+ */
+START_TEST(check_Aces_GunsAngled) {
+
+  const Vec3 angles = MakeVec3(-20.f, 75.f, 30.f);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  int32_t angled = 0;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    for (int32_t j = 0; j < a->numGuns; j++) {
+      ck_assert_msg(a->gunTriggers[j] == 1 || a->gunTriggers[j] == 2, "%s's gun %d is on trigger %d", a->name, j, a->gunTriggers[j]);
+
+      const Vec3 d = a->gunDirections[j];
+      if (Vec3_Equal(d, Vec3_Zero())) {
+        continue;
+      }
+
+      ck_assert_float_eq_tol(Vec3_Length(d), 1.f, 1e-5f);
+
+      const Vec3 expected = Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, d.x), -d.y, right), d.z, up);
+      ck_assert_float_lt(Vec3_Distance(Pm_GunDirection(a, j, forward, right, up), expected), 1e-5f);
+
+      ck_assert_msg(!Test_StrikesOwn(a, a->guns[j], d, 60.f), "%s's gun %d strikes its own aircraft", a->name, j);
+
+      Test_Report("angled gun: %s's gun %d, on trigger %d, %.1f degrees outward and %.1f up\n", a->name, j,
+                  a->gunTriggers[j], Degrees(atan2f(d.y, d.x)), Degrees(asinf(d.z)));
+      angled++;
+    }
+  }
+
+  const char *scouts[] = { "bristol-scout", "bristol-scout-d" };
+  for (size_t i = 0; i < lengthof(scouts); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex(scouts[i]));
+    ck_assert_ptr_nonnull(a);
+    ck_assert_int_eq(a->numGuns, 2);
+
+    ck_assert_int_eq(a->gunTriggers[0], 1);
+    ck_assert(Vec3_Equal(a->gunDirections[0], Vec3_Zero()));
+
+    ck_assert_int_eq(a->gunTriggers[1], 2);
+    ck_assert_float_eq_tol(Degrees(atan2f(a->gunDirections[1].y, a->gunDirections[1].x)), 29.f, 1.f);
+  }
+
+  ck_assert_int_ge(angled, (int32_t) lengthof(scouts));
+} END_TEST
 
 /**
  * @return The direction, in the aircraft's space, at the bearing to the left, and the elevation.
@@ -218,7 +278,7 @@ START_TEST(check_Aces_MountArcs) {
             const Vec3 dir = Test_MountDirection(side * bearing, elevation);
 
             ck_assert_msg(Pm_MountBears(a, m, dir), "%s mount %d does not bear on its own arc", a->name, m);
-            ck_assert_msg(!Test_MountStrikesOwn(a, m, dir, 60.f), "%s mount %d strikes its own aircraft at bearing %.1f, elevation %.1f",
+            ck_assert_msg(!Test_StrikesOwn(a, mount->gun, dir, 60.f), "%s mount %d strikes its own aircraft at bearing %.1f, elevation %.1f",
                           a->name, m, side * bearing, elevation);
             rays++;
           }
@@ -709,6 +769,7 @@ START_TEST(check_Aces_FlakThreat) {
 void Test_AddGunTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_GunsConverge);
+  tcase_add_test(tcase, check_Aces_GunsAngled);
   tcase_add_test(tcase, check_Aces_GunLead);
   tcase_add_test(tcase, check_Aces_MountArcs);
   tcase_add_test(tcase, check_Aces_GunnerLead);

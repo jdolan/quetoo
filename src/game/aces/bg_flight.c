@@ -955,9 +955,9 @@ float Pm_Detonation(const PMoveAircraft *a, const PMoveControls *controls, float
 /**
  * @see bg_flight.h
  */
-bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons) {
+bool Pm_Ignition(const PMoveAircraft *aircraft, bool magnetos, uint8_t buttons) {
 
-  if (!(buttons & BUTTON_MAGNETOS)) {
+  if (!magnetos) {
     return false;
   }
 

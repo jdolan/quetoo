@@ -132,9 +132,10 @@ of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 
 | Command | Key | Does |
 |---|---|---|
-| `+attack` | Mouse 1 | Fires the guns |
-| `+attack2` | X | Releases a bomb, one each press |
-| `+attack3` | F | Fires a flare, one each press |
+| `+attack` | Mouse 1, right trigger | Fires the guns |
+| `+attack2` | Mouse 2, left trigger | Fires the second guns, which few aircraft carry: the Bristol Scout's side Lewis |
+| `+attack3` | X | Releases a bomb, one each press |
+| `+attack4` | F | Fires a flare, one each press |
 | `bombSalvo` | Shift+X | Steps the bombs that a press of the release drops at once: 1, 2, 4, 8, and 1 again |
 | `bombSight` | Z | Looks through a level bomber's bomb sight, at where a bomb released now would fall in still air, or looks away again |
 | `engineToggle` | Shift+E | Switches the magnetos on or off; a stopped engine that does not catch in a few coughs switches them off again |
@@ -1002,6 +1003,13 @@ aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and 
 their `skin` dresses them, and is left out of the view from their own cockpit. Every other seat,
 an observer's or a gunner's, is the default pilot's, `pilot/default`, whom the pilot sees from the
 cockpit too.
+
+Its **guns** are its pilot's, each a gun of `guns/` at its muzzle, in its space:
+`"guns": [ { "gun": "vickers", "muzzle": [x, y, z] }, ... ]`. They fire together on `+attack`, and
+converge on its nose's line, 100 m ahead. A gun that it carries apart from those, fired on `+attack2`,
+has `"trigger": 2`, and one mounted at an angle, to fire past its propeller rather than through it,
+has the `"direction": [x, y, z]` it fires along, in its space. The Bristol Scout's side Lewis has
+both. The guns share their bullets, `bullets` for each.
 
 Its **bomb sight**, a level bomber's, is where its aimer looks down from, in its space:
 `"bombSight": [x, y, z]`, beneath its floor, where nothing of the aircraft hides the ground below and

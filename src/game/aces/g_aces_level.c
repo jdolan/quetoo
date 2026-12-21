@@ -351,6 +351,13 @@ static int32_t G_RealismBits(void) {
 }
 
 /**
+ * @see g_aces.h
+ */
+bool G_Allows(int32_t realism) {
+  return (G_RealismBits() & realism) == realism;
+}
+
+/**
  * @brief Sends the realism that the server allows to the clients, which withhold what it does not.
  */
 static void G_PublishRealism(void) {
@@ -457,6 +464,17 @@ bool G_CheckCvars_Aces(void) {
 
       gi.BroadcastPrint(PRINT_HIGH, "%s is now %s by the server\n", setting->title, setting->allowed ? "allowed" : "forbidden");
       G_PublishRealism();
+
+      // an auto-level that a pilot has engaged is released; a bot's, which flies it out of a stall,
+      // is not theirs to forbid
+      if (setting->bit == REALISM_AUTO_LEVEL && !setting->allowed) {
+        G_ForEachClient(cl, {
+          if (!cl->ai && gameAircraft[cl->ps.client].autoLevel) {
+            G_SetSwitches(cl, gameAircraft[cl->ps.client].magnetos, false);
+            gi.ClientPrint(cl, PRINT_HIGH, "The server no longer allows the auto-level, so it is released\n");
+          }
+        });
+      }
     }
   }
 

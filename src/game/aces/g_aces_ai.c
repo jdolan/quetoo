@@ -3442,20 +3442,18 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   Pm_EncodeControls(&controls, cmd);
 
-  // a bot never switches its magnetos off: it starts its engine by opening the throttle
-  cmd->buttons |= BUTTON_MAGNETOS;
-
-  if ((cl->ps.pmState.flags & PMF_STALLED) && !(cl->ps.pmState.flags & PMF_SPINNING)) {
-    cmd->buttons |= BUTTON_AUTO_LEVEL;
-  }
+  // a bot never switches its magnetos off: it starts its engine by opening the throttle; and it
+  // engages the auto-level while it is stalled, short of a spin
+  const bool stalled = (cl->ps.pmState.flags & PMF_STALLED) && !(cl->ps.pmState.flags & PMF_SPINNING);
+  G_SetSwitches(cl, true, stalled);
 
   if (p->fire) {
     cmd->buttons |= BUTTON_ATTACK;
   }
 
   // a bomb is released by a press of its button, which the command after lets go of
-  if (p->bomb && !(cl->buttons & BUTTON_ATTACK2)) {
-    cmd->buttons |= BUTTON_ATTACK2;
+  if (p->bomb && !(cl->buttons & BUTTON_ATTACK3)) {
+    cmd->buttons |= BUTTON_ATTACK3;
     p->bomb = false;
   }
 }

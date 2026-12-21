@@ -256,34 +256,83 @@ static void G_FireBullet(GameClient *cl, int32_t gun, const Vec3 muzzle, const V
 }
 
 /**
- * @brief Fires the aircraft's guns, each from its own muzzle toward the point ahead where they
- * converge, as long as the bullets last.
+ * @brief Fires the aircraft's guns on the trigger, each from its own muzzle, toward the point ahead
+ * where they converge or along the angle it is mounted at, as long as the bullets last. They fire
+ * together, as fast as the slowest of them, whose interval is returned with the rounds fired.
  */
-static void G_FireGuns(GameClient *cl) {
-
-  if (!G_FireWeapon(cl)) {
-    return;
-  }
+static int32_t G_FireTrigger(GameClient *cl, int32_t trigger, uint32_t *interval) {
 
   const PMoveAircraft *a = Pm_Aircraft(gameAircraft[cl->ps.client].index);
 
   Vec3 forward, right, up;
   Vec3_Vectors(cl->angles, &forward, &right, &up);
 
-  // the guns fire together, as fast as the slowest of them
-  uint32_t interval = 0;
+  *interval = 0;
   int32_t fired = 0;
 
-  for (int32_t i = 0; i < a->numGuns && cl->inventory[AMMO_BULLETS] > fired; i++, fired++) {
+  for (int32_t i = 0; i < a->numGuns && cl->inventory[AMMO_BULLETS] > fired; i++) {
+    if (a->gunTriggers[i] != trigger) {
+      continue;
+    }
+
     const Vec3 muzzle = G_AircraftPoint(cl, a->guns[i]);
 
     G_FireBullet(cl, i, muzzle, Pm_GunDirection(a, i, forward, right, up));
-    if (a->gunTypes[i]->interval > interval) {
-      interval = a->gunTypes[i]->interval;
+    if (a->gunTypes[i]->interval > *interval) {
+      *interval = a->gunTypes[i]->interval;
     }
+    fired++;
   }
 
-  G_WeaponFired(cl, interval, fired);
+  return fired;
+}
+
+/**
+ * @brief Fires the aircraft's second guns while the pilot holds their trigger, `BUTTON_ATTACK2`, at
+ * their own rate, from the bullets that the first guns share.
+ */
+static void G_FireSecondGuns(GameClient *cl) {
+
+  if (!((cl->buttons | cl->latchedButtons) & BUTTON_ATTACK2)) {
+    return;
+  }
+
+  cl->latchedButtons &= ~BUTTON_ATTACK2;
+
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  // a small epsilon for low server frame rates, as the first guns have
+  if (s->secondGunTime > gameLevel.time + 1) {
+    return;
+  }
+
+  uint32_t interval;
+  const int32_t fired = G_FireTrigger(cl, 2, &interval);
+  if (fired == 0) {
+    return;
+  }
+
+  s->secondGunTime = gameLevel.time + interval;
+
+  cl->spawnProtectionTime = 0;
+  cl->inventory[AMMO_BULLETS] -= fired;
+
+  G_ClientShotStats(cl);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_FireGuns(GameClient *cl) {
+
+  if (G_FireWeapon(cl)) {
+    uint32_t interval;
+    const int32_t fired = G_FireTrigger(cl, 1, &interval);
+
+    G_WeaponFired(cl, interval, fired);
+  }
+
+  G_FireSecondGuns(cl);
 }
 
 /**
@@ -598,11 +647,11 @@ static void G_FlareThink(GameEntity *ent) {
  */
 void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd) {
 
-  if (!(cl->latchedButtons & BUTTON_ATTACK3)) {
+  if (!(cl->latchedButtons & BUTTON_ATTACK4)) {
     return;
   }
 
-  cl->latchedButtons &= ~BUTTON_ATTACK3;
+  cl->latchedButtons &= ~BUTTON_ATTACK4;
 
   if (s->flareTime > gameLevel.time || cl->inventory[AMMO_FLARES] < 1) {
     return;
@@ -713,8 +762,8 @@ const PMoveBomb *G_Bomb(const GameAircraftState *s) {
 void G_DropBomb(GameClient *cl, GameAircraftState *s) {
 
   // a press releases a stick of the pilot's salvo, once the last has fallen
-  if (cl->latchedButtons & BUTTON_ATTACK2) {
-    cl->latchedButtons &= ~BUTTON_ATTACK2;
+  if (cl->latchedButtons & BUTTON_ATTACK3) {
+    cl->latchedButtons &= ~BUTTON_ATTACK3;
 
     if (!s->salvo && s->bombTime <= gameLevel.time) {
       s->salvo = G_BombSalvo(cl);

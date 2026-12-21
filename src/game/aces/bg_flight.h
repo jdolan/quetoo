@@ -163,28 +163,14 @@
 #define PMF_CRASHED (PMF_GAME << 15)
 
 /**
- * @brief The buttons that release a bomb and fire a flare, one each press, apart from the guns'
- * trigger and from each other. They take the bits of Quetoo's walk and grapple's hook, which the
+ * @brief The second guns' trigger, held as the first guns' is, which fires the guns an aircraft
+ * carries apart from its first (`"trigger": 2`); and the buttons that release a bomb and fire a
+ * flare, one each press. The first two take the bits of Quetoo's walk and grapple's hook, which the
  * flight model does not read.
  */
 #define BUTTON_ATTACK2 (1 << 1)
 #define BUTTON_ATTACK3 (1 << 2)
-
-/**
- * @brief The button that engages the auto-level: the aircraft works its own stick and rudder to
- * roll its wings level and hold its flight path level, as far as its wing allows short of the
- * stall. The throttle stays the pilot's.
- */
-#define BUTTON_AUTO_LEVEL (1 << 4)
-
-/**
- * @brief Set in every command while the engine's magnetos are on, which only the pilot's starting it
- * switches them, or an engine that arrives running: so that a command lost on the way does not
- * switch them off, and one that says nothing of them, as a client's does before it knows it flies,
- * does not switch them on. With them off the engine delivers no power, and turns over only as the
- * air windmills its propeller.
- */
-#define BUTTON_MAGNETOS (1 << 5)
+#define BUTTON_ATTACK4 (1 << 4)
 
 /**
  * @brief Set while the pilot holds a rotary engine's blip switch, which interrupts its ignition
@@ -726,6 +712,20 @@ typedef struct {
   const PMoveGun *gunTypes[MAX_AIRCRAFT_GUNS];
 
   /**
+   * @brief The trigger each of its guns fires on: 1, the first, `BUTTON_ATTACK`, which its bots
+   * fire too, or 2, `BUTTON_ATTACK2`, for a gun it carries apart from those, as the Bristol Scout's
+   * side Lewis.
+   */
+  int32_t gunTriggers[MAX_AIRCRAFT_GUNS];
+
+  /**
+   * @brief The way each of its guns points, along the nose, to the left and up, a unit vector; or
+   * zero, for a gun that is converged on its nose's line, `PM_GUN_CONVERGENCE` ahead. One mounted at
+   * an angle, to fire past its propeller rather than through it, fires along the angle.
+   */
+  Vec3 gunDirections[MAX_AIRCRAFT_GUNS];
+
+  /**
    * @brief The count of its guns.
    */
   int32_t numGuns;
@@ -1130,10 +1130,10 @@ float Pm_MixtureExcess(const PMoveAircraft *aircraft, const PMoveControls *contr
 float Pm_Detonation(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
 
 /**
- * @return True if the aircraft's engine fires for the command's buttons: its magnetos are on, and its
- * blip switch, if it has one, is not held.
+ * @return True if the aircraft's engine fires: its magnetos are on, and its blip switch, if it has
+ * one, is not held among the command's buttons.
  */
-bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons);
+bool Pm_Ignition(const PMoveAircraft *aircraft, bool magnetos, uint8_t buttons);
 
 /**
  * @return True if the controls would catch an engine that has stopped, or is only windmilling: some
@@ -1239,11 +1239,11 @@ bool Pm_FlakTick(const Vec3 origin, Vec3 *velocity, uint32_t millis, float fuse,
 
 /**
  * @brief Flies a wreck for `dt` seconds: the move, whose state is the aircraft's, is flown with the
- * controls stuck as given, and the buttons, of which only the ignition's carry, as an aircraft's is.
- * No pilot works them, and no aid does. The move's statistics must give a pilot who is whole, whose
- * hand is on the stick, and its aircraft's engine and surfaces as they were.
+ * controls stuck as given, as an aircraft's is. No pilot works them, and no aid does. The move's
+ * statistics must give a pilot who is whole, whose hand is on the stick, the auto-level released,
+ * and its aircraft's engine, its magnetos and its surfaces as they were.
  */
-void Pm_FlyWreck(PMove *move, const PMoveControls *controls, uint8_t buttons, float dt);
+void Pm_FlyWreck(PMove *move, const PMoveControls *controls, float dt);
 
 /**
  * @return The thrust, in newtons, of the propeller driven at the fraction of its engine's rated

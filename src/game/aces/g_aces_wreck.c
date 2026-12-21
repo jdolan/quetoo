@@ -350,7 +350,6 @@ typedef struct {
   PMoveState s;
   int16_t stats[MAX_STATS];
   PMoveControls controls;
-  uint8_t buttons;
   int32_t lost;
   float rpm;
   uint32_t flyTime;
@@ -420,7 +419,7 @@ static void G_Wreck_Fly(GameEntity *ent) {
 
   flyingWreck = ent;
   Pm_SetWindTime(gameLevel.time);
-  Pm_FlyWreck(&pm, &flight->controls, flight->buttons, dt);
+  Pm_FlyWreck(&pm, &flight->controls, dt);
   flyingWreck = NULL;
 
   // what it struck at, if it struck, which the move has taken from it; else what it moves at
@@ -509,13 +508,14 @@ static bool G_Wreck_BeginFlight(GameClient *cl, GameEntity *wreck, const Vec3 ve
 
   memcpy(flight->stats, cl->ps.stats, sizeof(flight->stats));
 
-  // no hand on the stick: it is the pilot's whole, whatever they were wounded to
+  // no hand on the stick: it is the pilot's whole, whatever they were wounded to; and no aid flies
+  // it, though its magnetos stay as the pilot left them
   flight->stats[STAT_HEALTH] = (int16_t) PM_PILOT_HEALTH;
+  flight->stats[STAT_AUTO_LEVEL] = 0;
 
   const float dice[] = { Randomf(), Randomf(), Randomf(), Randomf() };
   const PMoveControls held = Pm_Controls(&cl->cmd);
   flight->controls = Pm_Slump(&held, dice);
-  flight->buttons = cl->cmd.buttons;
 
   flight->lost = G_LostSurfaces(s);
   flight->rpm = s->rpm;

@@ -37,7 +37,8 @@
 #define TEST_MSEC 8
 
 /**
- * @brief An aircraft in flight, its controls, the buttons its pilot holds, and its statistics.
+ * @brief An aircraft in flight, its controls, the buttons its pilot holds, and its statistics, which
+ * hold its switches too.
  */
 typedef struct {
   const PMoveAircraft *aircraft;

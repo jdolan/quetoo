@@ -56,7 +56,7 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
   t->aircraft = Pm_Aircraft(index);
 
   // the pilot has the magnetos on, as one who starts the engine, or flies one that arrives running
-  t->buttons = BUTTON_MAGNETOS;
+  t->stats[STAT_MAGNETOS] = 1;
 
   t->stats[STAT_AIRCRAFT] = index;
   t->stats[STAT_ENGINE_POWER] = 1000;
@@ -111,7 +111,7 @@ void Test_StepFor(Test_Flight *t, uint8_t msec) {
   const float altitude = t->pm.s.origin.z;
   const float power = t->stats[STAT_ENGINE_POWER] / 1000.f;
 
-  const bool running = Pm_Ignition(a, t->buttons) && power > 0.f && Pm_MixtureEfficiency(a, &t->controls, altitude) > 0.f;
+  const bool running = Pm_Ignition(a, t->stats[STAT_MAGNETOS], t->buttons) && power > 0.f && Pm_MixtureEfficiency(a, &t->controls, altitude) > 0.f;
   const float output = running ? Pm_EngineOutput(a, &t->controls, altitude, power) : 0.f;
 
   t->rpm = Pm_EngineSpool(a, t->rpm, running, output, Vec3_Length(t->pm.s.velocity), msec / 1000.f);

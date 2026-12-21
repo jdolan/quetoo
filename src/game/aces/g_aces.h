@@ -162,17 +162,26 @@ typedef struct {
   uint32_t swapTime;
 
   /**
-   * @brief The pilot's controls and magnetos, as the last of their commands that carried them set
-   * them, or as a mechanic leaves them when the aircraft arrives. A command that carries none, sent
-   * before their client knew that they flew, leaves them as they were.
+   * @brief The pilot's controls, as the last of their commands that carried them set them, or as a
+   * mechanic leaves them when the aircraft arrives, and whether the engine fires, by the magnetos and
+   * the blip switch of that command. A command that carries none, sent before their client knew that
+   * they flew, leaves them as they were.
    */
   PMoveControls controls;
   bool ignition;
 
   /**
-   * @brief When the pilot may next fire a flare, and release a bomb.
+   * @brief The pilot's switches, which they set and leave, by `setMagnetos` and `setAutoLevel`, and
+   * which `STAT_MAGNETOS` and `STAT_AUTO_LEVEL` carry to the flight model: the magnetos on as a
+   * mechanic leaves them for an engine that arrives running, and off for one the pilot must start,
+   * and the auto-level released.
    */
-  uint32_t flareTime, bombTime;
+  bool magnetos, autoLevel;
+
+  /**
+   * @brief When the pilot may next fire a flare, release a bomb, and fire the second guns.
+   */
+  uint32_t flareTime, bombTime, secondGunTime;
 
   /**
    * @brief The bombs left to fall in the stick that the pilot released: their salvo, less those already
@@ -895,10 +904,17 @@ void G_ClientSpawnEffect_Aces(GameClient *cl);
 int32_t G_LostSurfaces(const GameAircraftState *s);
 
 /**
- * @brief Takes the pilot's controls and magnetos from the command, if it carries them
- * (`BUTTON_CONTROLS`): a command that carries none leaves them as they were.
+ * @brief Takes the pilot's controls from the command, and whether the engine fires, by the magnetos
+ * and the command's blip switch, if it carries them (`BUTTON_CONTROLS`): a command that carries none
+ * leaves them as they were.
  */
 void G_TakeControls(GameAircraftState *s, const PMoveCmd *cmd);
+
+/**
+ * @brief Sets the pilot's magnetos and auto-level, and the statistics that carry them to the flight
+ * model, at once, so that the move that follows reads them.
+ */
+void G_SetSwitches(GameClient *cl, bool magnetos, bool autoLevel);
 
 /**
  * @brief Runs the client's aircraft for the command they flew, fires the flares and drops the bombs
@@ -1023,6 +1039,14 @@ void G_RunGunners(GameClient *cl);
  * strikes what it meets. Its owner tells the clients of it.
  */
 GameEntity *G_SpawnBullet(GameEntity *owner, const Vec3 muzzle, const Vec3 velocity, int32_t damage);
+
+/**
+ * @brief The guns' think, as the weapon's, on each of the pilot's commands and each frame: the first
+ * guns fire while the pilot holds their trigger, `BUTTON_ATTACK`, as Quetoo's weapons do; and the
+ * second, an aircraft's `"trigger": 2`, while they hold theirs, `BUTTON_ATTACK2`, at their own rate,
+ * from the bullets that the first guns share.
+ */
+void G_FireGuns(GameClient *cl);
 
 /**
  * @brief Fires a signal flare from the cockpit where the pilot aims it, one each press of its trigger,
@@ -1554,6 +1578,18 @@ bool G_InitEntity_Aces(GameEntity *ent);
 bool G_IsFlying(const GameClient *cl);
 
 /**
+ * @return True if the client is a pilot in no-clip, who has passed through their aircraft, which
+ * goes where they go.
+ */
+bool G_IsNoClipping(const GameClient *cl);
+
+/**
+ * @return True if the server allows its pilots the aids of the `GameRealism` bits, as its `g_allow*`
+ * cvars decide.
+ */
+bool G_Allows(int32_t realism);
+
+/**
  * @brief Writes the client's scoreboard entry: their assists, their objective points, and their time aloft, in minutes, beside
  * the points, the kills, which are frags, and the deaths that every module's carries.
  */
@@ -1563,6 +1599,11 @@ void G_WriteScore_Aces(const GameClient *cl, GameScore *s);
  * @brief Writes the common statistics, and the client's aircraft.
  */
 void G_WriteStats_Aces(GameClient *cl);
+
+/**
+ * @brief Writes no item stats: a pilot wears no armour, and picks up nothing.
+ */
+void G_WriteItemStats_Aces(GameClient *cl);
 
 /**
  * @brief An aircraft is seen at the angles it flies at, through any loop or roll.
