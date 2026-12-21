@@ -1012,18 +1012,18 @@ static const struct {
   {
     .scenario = "spring-1916",
     .kept = {
-      [BERTANGLES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout caudron-g3 caudron-g4",
+      [BERTANGLES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout-d bristol-scout caudron-g3 caudron-g4",
       [CAPPY] = "fokker-e3 albatros-b2",
-      [AIR_CHUIGNES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout",
+      [AIR_CHUIGNES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout-d bristol-scout",
       [AIR_DOMPIERRE] = "fokker-e3",
     },
   },
   {
     .scenario = "summer-1916",
     .kept = {
-      [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout caudron-g4",
+      [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout-d bristol-scout caudron-g4",
       [CAPPY] = "fokker-e3 halberstadt-d3 albatros-b2",
-      [AIR_CHUIGNES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout",
+      [AIR_CHUIGNES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout-d bristol-scout",
       [AIR_DOMPIERRE] = "fokker-e3 halberstadt-d3",
     },
   },
