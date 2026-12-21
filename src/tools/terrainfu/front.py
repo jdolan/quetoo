@@ -22,6 +22,7 @@ Nothing here is random but by a seed: the same mask and seed paint the same grou
 craters, in the same places, the finer the sharper. It needs numpy and scipy, and Pillow to read and write the mask.
 """
 
+import os
 import sys
 
 import numpy as np
@@ -422,9 +423,12 @@ class Front:
 def add_arguments(p):
   p.add_argument("output", help="the mask to write, a grayscale PNG")
   p.add_argument("--size", type=float, required=True, help="the terrain's extent, square")
-  p.add_argument("--point", type=float, nargs="+", action="append", required=True, metavar="V",
+  p.add_argument("--point", type=float, nargs="+", action="append", default=[], metavar="V",
                  help="X Y HALF, a point on the front and half the width of no man's land there, 150 to 300 for 300 to "
                       "600 units (repeat; the front runs through them in order)")
+  p.add_argument("--mask", metavar="PNG",
+                 help="a front painted by hand, as `terrainfu xcf` makes one, in place of the points: it is written as "
+                      "the output, and --terrain with --clear-woods clears its woods as they are cleared from a drawn one")
   p.add_argument("--pixels", type=int, default=2048, help="the mask's width and height, the terrain map's (default 2048)")
   p.add_argument("--fade", type=float, default=450.0, help="how far the mask fades beyond the trenches (default 450)")
   p.add_argument("--wander", type=float, default=40.0, help="how far the front strays from the line through the points")
@@ -451,8 +455,16 @@ def run(args) -> int:
       if len(v) != 3:
         raise FrontError("each --point is X Y HALF")
       points.append(v)
-    front = draw(points, args.size, args.pixels, args.fade, args.seed, args.wander)
-    Image.fromarray(np.rint(front * 255).astype(np.uint8), "L").save(args.output, optimize=True)
+    if bool(points) == bool(args.mask):
+      raise FrontError("the front is drawn from --point, or painted and given as --mask, one or the other")
+    if args.mask:
+      painted = Image.open(args.mask).convert("L")
+      front = np.asarray(painted, dtype=np.float64) / 255.0
+      args.pixels = painted.width
+    else:
+      front = draw(points, args.size, args.pixels, args.fade, args.seed, args.wander)
+    if not (args.mask and os.path.abspath(args.mask) == os.path.abspath(args.output)):
+      Image.fromarray(np.rint(front * 255).astype(np.uint8), "L").save(args.output, optimize=True)
     if bool(args.terrain) != bool(args.clear_woods):
       raise FrontError("--terrain and --clear-woods go together")
     if args.sites and not args.clear_woods:

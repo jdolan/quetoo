@@ -444,7 +444,7 @@ class Fields:
     return np.concatenate((blend, extra.astype(np.float32)), axis=-1)
 
 
-def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, sites=None, town=None):
+def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, sites=None, city=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -646,11 +646,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       woods = woods * (1.0 - shelled.alpha)
     canopy = smoothstep(0.3, 0.7, woods)
     paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
-    if town is not None:
-      # a town's ground: paved, sandy brown and light grey like its roads, over the fields and the gardens, but
+    if city is not None:
+      # a city's ground: paved, sandy brown and light grey like its roads, over the fields and the gardens, but
       # not the parks, which are woods, nor the roads and water, which are painted after
-      inside = at_texels(town, pixels)
-      paint(inside * (1.0 - woods) * 0.95, preset.get("town", (176, 166, 146)))
+      inside = at_texels(city, pixels)
+      paint(inside * (1.0 - woods) * 0.95, preset.get("city", (176, 166, 146)))
     if "woods_palette" in preset:
       # the crowns turn, a tree at a time and a stand at a time
       palette = np.array(preset["woods_palette"], dtype=np.float32) / 255.0
@@ -810,8 +810,8 @@ EPILOG = ("The texture's first texel lies at the terrain's north-west corner, wh
 
 
 def add_arguments(p):
-  p.add_argument("--town", metavar="MASK",
-                 help="a town's mask from `terrainfu map --town`, white inside its wall: its ground is paved, not fields")
+  p.add_argument("--city", metavar="MASK",
+                 help="a city's mask from `terrainfu map --city-mask` or `terrainfu xcf`, white inside it: its ground is paved, not fields")
   p.add_argument("heightmap", help="a grayscale heightmap, 16 or 8 bit")
   p.add_argument("output", help="the JPEG to write")
   p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent, square")
@@ -866,8 +866,8 @@ def run(args) -> int:
     terrain = load_rgb(args.terrain) if args.terrain else None
     front = load_gray(args.front) if args.front else None
     sites = gunsites.load(args.sites) if args.sites else None
-    town = load_gray(args.town) if getattr(args, "town", None) else None
-    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, sites, town)
+    city = load_gray(args.city) if getattr(args, "city", None) else None
+    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, sites, city)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:
