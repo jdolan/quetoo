@@ -222,7 +222,7 @@ START_TEST(check_Aces_RideTakeOff) {
     for (int32_t j = 0; j < 60 * 1000 / TEST_MSEC; j++) {
 
       if (t.pm.s.flags & PMF_ON_GROUND) {
-        Pm_FlyToward(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), &t.controls);
+        Pm_FlyTowardInWind(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), &t.controls);
       } else {
         Test_HoldWings(&t);
         t.controls.rudder = 0.f;

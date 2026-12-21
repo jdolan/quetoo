@@ -72,7 +72,7 @@ START_TEST(check_Aces_AutoLevel) {
 } END_TEST
 
 /**
- * @brief Each aircraft, its stick worked by Pm_FlyToward, turns 90 degrees and 180 degrees onto a
+ * @brief Each aircraft, its stick worked by Pm_FlyTowardInWind, turns 90 degrees and 180 degrees onto a
  * heading and holds it, its height kept, climbs at full throttle at most of its best climbing
  * angle, and dives at an angle, never spinning, as a bot flies it.
  */
@@ -104,7 +104,7 @@ START_TEST(check_Aces_FlyToward) {
 
       bool spun = false;
       for (int32_t k = 0; k < cases[j].seconds * 1000 / TEST_MSEC; k++) {
-        Pm_FlyToward(t.aircraft, &t.pm.s, direction, &t.controls);
+        Pm_FlyTowardInWind(t.aircraft, &t.pm.s, direction, Vec3_Zero(), &t.controls);
         Test_Step(&t);
         spun |= (t.pm.s.flags & PMF_SPINNING) != 0;
       }
@@ -150,7 +150,7 @@ static Vec3 Test_LeadDirection(const Test_Flight *leader, const Vec3 course, con
 }
 
 /**
- * @brief Flies a wingman, by Pm_FormationCourse and Pm_FlyToward, at its slot off a leader that flies
+ * @brief Flies a wingman, by Pm_FormationCourse and Pm_FlyTowardInWind, at its slot off a leader that flies
  * toward the direction at the speed, as a bot leads its flight: its throttle set by Pm_LeadThrottle, its
  * altitude held by Test_LeadDirection, turning gently, and a decision every 100 ms, as the bots make.
  * Reports the worst error from the slot over the last ten seconds, the least distance between the two
@@ -172,7 +172,7 @@ static void Test_Formation(Test_Flight *leader, Test_Flight *wing, PMoveFormatio
       leader->controls.throttle = Pm_LeadThrottle(leader->aircraft, leader->pm.s.origin.z, Test_Speed(leader), speed, 0.f, 1.f, 1.f);
       leading = Test_LeadDirection(leader, direction, Vec3_Zero(), climb);
     }
-    Pm_FlyToward(leader->aircraft, &leader->pm.s, leading, &leader->controls);
+    Pm_FlyTowardInWind(leader->aircraft, &leader->pm.s, leading, Vec3_Zero(), &leader->controls);
     Test_Step(leader);
 
     if (k % decide == 0) {
@@ -190,7 +190,7 @@ static void Test_Formation(Test_Flight *leader, Test_Flight *wing, PMoveFormatio
     }
 
     wing->controls.throttle = throttle;
-    Pm_FlyToward(wing->aircraft, &wing->pm.s, course, &wing->controls);
+    Pm_FlyTowardInWind(wing->aircraft, &wing->pm.s, course, Vec3_Zero(), &wing->controls);
     Test_Step(wing);
 
     const float distance = Vec3_Distance(leader->pm.s.origin, wing->pm.s.origin);
@@ -693,7 +693,7 @@ START_TEST(check_Aces_BotPatrolClimb) {
         direction = Vec3_Fmaf(Vec3_Scale(course, cosf(angle)), sinf(angle), Vec3_Up());
       }
 
-      Pm_FlyToward(a, &t.pm.s, direction, &t.controls);
+      Pm_FlyTowardInWind(a, &t.pm.s, direction, Vec3_Zero(), &t.controls);
       Test_Step(&t);
 
       const float altitude = t.pm.s.origin.z;
@@ -802,9 +802,9 @@ START_TEST(check_Aces_FormationClimb) {
         Pm_FormationCourse(follow, &wing.pm.s, Test_FormationSlot(&leader, back, side), leader.pm.s.velocity, Vec3_Zero(), avoid, .1f, &f, &wingCourse, &wing.controls.throttle);
       }
 
-      Pm_FlyToward(lead, &leader.pm.s, leaderCourse, &leader.controls);
+      Pm_FlyTowardInWind(lead, &leader.pm.s, leaderCourse, Vec3_Zero(), &leader.controls);
       Test_Step(&leader);
-      Pm_FlyToward(follow, &wing.pm.s, wingCourse, &wing.controls);
+      Pm_FlyTowardInWind(follow, &wing.pm.s, wingCourse, Vec3_Zero(), &wing.controls);
       Test_Step(&wing);
 
       closest = Minf(closest, Vec3_Distance(leader.pm.s.origin, wing.pm.s.origin));
