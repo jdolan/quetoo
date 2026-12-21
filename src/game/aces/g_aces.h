@@ -495,6 +495,13 @@ typedef struct {
   uint32_t aimTime, restTime;
   float errorRight, errorUp;
 
+  /**
+   * @brief For a machine gun: how its mount is laid. Its barrel's bearing is its entity's yaw, and these are
+   * its elevation, in degrees, and the speeds, in degrees a second, at which its crew swing it in bearing
+   * and in elevation, which they take up and bring to rest at the rate the mount allows.
+   */
+  float elevation, yawRate, elevationRate;
+
   float harm[MAX_CLIENTS];
 } GameGroundGun;
 
@@ -918,6 +925,17 @@ void G_func_artillery(GameEntity *ent, const GameTeam *team);
  * that it sees in its range, and engages one, and keeps its own time.
  */
 void G_Antiaircraft_Think(GameGroundGun *a);
+
+/**
+ * @brief Swings a machine gun's barrel toward the direction, as far as its crew can in the time since they last
+ * did: at most the mount's speed, which they take up and bring to rest at its acceleration.
+ */
+void G_Nest_Aim(GameGroundGun *a, Vec3 lead);
+
+/**
+ * @return The direction that a machine gun's barrel points, which its rounds leave along.
+ */
+Vec3 G_Nest_Barrel(const GameGroundGun *a);
 
 /**
  * @return The share of its damage that the fire of a gun on the ground, an artillery piece's, does the
