@@ -351,13 +351,17 @@ static bool rolledOn;
 #define PM_FLAPS_DRAG .03f
 
 /**
- * @brief The rolling resistance of an aircraft's wheels on turf, and the drag of its tail skid while
- * its tail is down, per the weight that its wing does not lift. The skid carries PM_SKID_SHARE of the
- * weight, and ploughs the turf ahead at about a quarter of that, so it adds most of a tenth to the
- * wheels': with no brakes, it is what stops an aircraft that has landed.
+ * @brief The rolling resistance of an aircraft's wheels on turf, per the weight that they bear; the
+ * grip of its tail skid, settled into the turf, against its turning at rest, per the weight that its
+ * wing does not lift; and the drag of its skid ploughing the turf ahead, per the weight that the skid
+ * bears. With no brakes, the skid is what stops an aircraft that has landed: with its tail down and
+ * its throttle closed, it bears PM_SKID_SHARE of the weight, and ploughs a furrow against most of it.
+ * Opened, the propeller's thrust, pulling at its hub above the wheels, tips the aircraft forward onto
+ * them and lightens its tail, so that it takes off nearly on its wheels alone.
  */
 #define PM_WHEEL_FRICTION .05f
 #define PM_SKID_FRICTION .08f
+#define PM_SKID_PLOUGH .8f
 
 /**
  * @brief The rigging that trims an aircraft's propeller torque out for cruise: the engine output, and
@@ -1105,6 +1109,26 @@ float Pm_Wingspan(const PMoveAircraft *a) {
 }
 
 /**
+ * @return The height of an aircraft's propellers' hubs above its wheels' footing, over its
+ * wheelbase: the share of its thrust that, pulling at its hubs, tips it forward about its wheels
+ * onto them, off its tail skid.
+ */
+static float Pm_ThrustLever(const PMoveAircraft *a) {
+
+  const float base = a->wheels.x - a->skid.x;
+  if (base <= 0.f || a->numPropellers == 0) {
+    return 0.f;
+  }
+
+  float height = 0.f;
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    height += a->propellers[i].hub.z - a->wheels.z;
+  }
+
+  return Maxf(0.f, height / (a->numPropellers * base));
+}
+
+/**
  * @brief Moves the aircraft along its velocity, sliding along what it strikes, slowing as it rolls
  * on the ground, and wrecked if it strikes it badly, or with its nose, a wingtip or its tail.
  */
@@ -1837,8 +1861,13 @@ static void Pm_FlightStep(void) {
     // the wheels and the skid grip: the path turns toward the heading, as the aircraft swings
     pm->s.velocity = Vec3_Fmaf(pm->s.velocity, dt, grip);
 
+    // its skid bears its share of the weight with its tail down, less what its propeller's thrust,
+    // pulling at its hub above its wheels, tips forward onto them; it ploughs the turf against what it
+    // bears, and its wheels roll against the rest
     const float skid = a->groundPitch > 0.f ? Clampf01(pitch / a->groundPitch) : 0.f;
-    rolling = pm->s.params.gravity * normal.z * load * (PM_WHEEL_FRICTION + PM_SKID_FRICTION * skid);
+    const float borne = weight * normal.z * load;
+    const float tail = Maxf(0.f, PM_SKID_SHARE * skid * borne - thrust * Pm_ThrustLever(a));
+    rolling = (PM_WHEEL_FRICTION * (borne - tail) + PM_SKID_PLOUGH * tail) / mass;
 
     // what drives it along the ground: gravity down the slope, its thrust, and the air. Its wheels
     // roll along its heading, but not across it: there they and its skid grip the turf as hard as
