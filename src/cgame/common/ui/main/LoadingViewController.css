@@ -13,8 +13,11 @@
   height: 32;
 }
 
+/* the label is centred on the bar's height, and held off the window's edge */
+
 #progress > Text {
-  alignment: middle-left;
+  alignment: middle;
+  left: 12;
 }
 
 #loadingInfo {
