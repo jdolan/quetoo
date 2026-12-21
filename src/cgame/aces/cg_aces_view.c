@@ -38,7 +38,6 @@
 static struct {
   CGameUpdateThirdPersonHook UpdateThirdPerson;
   CGameUsePredictionHook UsePrediction;
-  CGameUpdateBobHook UpdateBob;
   CGamePredictionDidCompleteHook PredictionDidComplete;
   CGameUpdateHeadPoseHook UpdateHeadPose;
   CGameClipClientEntityHook ClipEntity;
@@ -240,16 +239,11 @@ static bool Cg_ClipEntity_Aces(const ClientEntity *mover, const ClientEntity *en
 }
 
 /**
- * @brief An aircraft does not walk, so its cockpit does not bob.
+ * @brief Nobody walks in aces, so no view bobs, nor does `cg_bob` do anything: not in the cockpit,
+ * nor taxiing, nor from any chase or spectator camera.
  */
 static void Cg_UpdateBob_Aces(const PlayerState *ps) {
-
-  if (Cg_IsAloft()) {
-    cgameView.bob = 0.f;
-    return;
-  }
-
-  previous.UpdateBob(ps);
+  cgameView.bob = 0.f;
 }
 
 /**
@@ -298,7 +292,6 @@ void Cg_InstallView(void) {
   previous.UsePrediction = Cg_UsePrediction;
   Cg_UsePrediction = Cg_UsePrediction_Aces;
 
-  previous.UpdateBob = Cg_UpdateBob;
   Cg_UpdateBob = Cg_UpdateBob_Aces;
 
   previous.PredictionDidComplete = Cg_PredictionDidComplete;
