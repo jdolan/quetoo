@@ -2370,7 +2370,7 @@ static CollisionTrace Test_OpenTrace(const Vec3 start, const Vec3 end, const Box
 /**
  * @brief Puts a bot in the air, flying east at the height, on the team, and returns its pilot.
  */
-static GameAiPilot *Test_CloudBot(int32_t n, const GameTeam *team, int32_t aircraft, const Vec3 origin) {
+static GameAiPilot *Test_CloudBot(int32_t n, GameTeam *team, int32_t aircraft, const Vec3 origin) {
 
   GameClient *cl = Test_Client(n, NULL, NULL);
   gi.Trace = Test_OpenTrace;
