@@ -147,12 +147,25 @@ static float propellerAngles[MAX_ENTITIES];
 
 /**
  * @brief A trail that an aircraft lays along its path: where the aircraft was as it laid its last
- * puff, and when its next is due where it is, should it hardly move.
+ * puff, and when its next is due where it is, should it hardly move; and its gust, how thick it
+ * runs here, as its engine's firing and the air about it vary.
  */
 typedef struct {
   Vec3 origin;
   uint32_t time;
+  float gust;
 } CGameTrail;
+
+/**
+ * @brief How a trail's gust wanders along it: at each puff, it drifts CG_TRAIL_GUST_RETURN of the way
+ * back toward 1 and is jostled by as much as CG_TRAIL_GUST_STEP either way, within CG_TRAIL_GUST_LEAST
+ * and CG_TRAIL_GUST_MOST. So a trail comes in clumps a few metres long, with thin stretches between
+ * them, and is as thick as it was on the whole.
+ */
+#define CG_TRAIL_GUST_RETURN .05f
+#define CG_TRAIL_GUST_STEP .2f
+#define CG_TRAIL_GUST_LEAST .15f
+#define CG_TRAIL_GUST_MOST 1.8f
 
 /**
  * @brief The trails, by entity, of an aircraft's exhaust, its steam and its soot; and the time at
@@ -302,6 +315,19 @@ static int32_t Cg_LayTrail(CGameTrail *trail, bool laid, const Vec3 origin, floa
   }
 
   return 0;
+}
+
+/**
+ * @brief Moves a trail's gust on to its next puff.
+ * @return The density of the puff, as against the trail's on the whole.
+ */
+static float Cg_TrailGust(CGameTrail *trail) {
+
+  const float gust = trail->gust ?: 1.f;
+  const float step = RandomRangef(-CG_TRAIL_GUST_STEP, CG_TRAIL_GUST_STEP);
+
+  trail->gust = Clampf(gust + (1.f - gust) * CG_TRAIL_GUST_RETURN + step, CG_TRAIL_GUST_LEAST, CG_TRAIL_GUST_MOST);
+  return trail->gust;
 }
 
 /**
@@ -1070,6 +1096,19 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   const int32_t sooty = Cg_LayTrail(&sootTrails[number], soot > 0.f && distance < CG_ENGINE_TRAIL_RANGE,
                                     e.origin, spacing, interval, soots);
 
+  // and each puff as thick as its trail runs where it is laid
+  float exhaustGusts[CG_TRAIL_PUFFS], steamGusts[CG_TRAIL_PUFFS], sootGusts[CG_TRAIL_PUFFS];
+
+  for (int32_t j = 0; j < exhaust; j++) {
+    exhaustGusts[j] = Cg_TrailGust(&exhaustTrails[number]);
+  }
+  for (int32_t j = 0; j < steam; j++) {
+    steamGusts[j] = Cg_TrailGust(&steamTrails[number]);
+  }
+  for (int32_t j = 0; j < sooty; j++) {
+    sootGusts[j] = Cg_TrailGust(&sootTrails[number]);
+  }
+
   const bool misfire = rough > 0.f &&
                        Cg_TrailDue(&misfireTimes[ent->current.number], (uint32_t) (Mixf(CG_MISFIRE_INTERVAL, CG_MISFIRE_INTERVAL_END, rough) * RandomRangef(.6f, 1.4f)));
 
@@ -1104,7 +1143,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     }
 
     for (int32_t j = 0; j < steam; j++) {
-      Cg_EngineSteam(Vec3_Add(aft, steams[j]), distance, CG_TRAIL_FAINT, &propwash);
+      Cg_EngineSteam(Vec3_Add(aft, steams[j]), distance, CG_TRAIL_FAINT * steamGusts[j], &propwash);
     }
 
     if (flying && !sounded) {
@@ -1125,11 +1164,11 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       const Vec3 port = Vec3_Add(aft, ports[p]);
 
       for (int32_t j = 0; j < exhaust; j++) {
-        Cg_EngineExhaust(a, Vec3_Add(port, exhausts[j]), forward, rpm, distance, CG_TRAIL_FAINT, &propwash);
+        Cg_EngineExhaust(a, Vec3_Add(port, exhausts[j]), forward, rpm, distance, CG_TRAIL_FAINT * exhaustGusts[j], &propwash);
       }
 
       for (int32_t j = 0; j < sooty; j++) {
-        Cg_EngineSoot(Vec3_Add(port, soots[j]), forward, soot, distance, CG_TRAIL_FAINT, &propwash);
+        Cg_EngineSoot(Vec3_Add(port, soots[j]), forward, soot, distance, CG_TRAIL_FAINT * sootGusts[j], &propwash);
       }
     }
 

@@ -38,7 +38,9 @@
 /**
  * @brief The exhaust a running engine leaves, which is seen from afar to find an aircraft by, drawn
  * no farther than CG_EXHAUST_RANGE. Its puffs grow larger with distance beyond CG_EXHAUST_NEAR metres,
- * up to CG_EXHAUST_MAX_SCALE times, to stay seen, and last CG_EXHAUST_LIFETIME milliseconds, fading.
+ * up to CG_EXHAUST_MAX_SCALE times, to stay seen, and last CG_EXHAUST_LIFETIME milliseconds on average,
+ * fading: from half as long to half as long again, so that a trail frays out at its end, rather than
+ * ending all at once where its puffs are largest.
  * Where its aircraft hardly moves, as it stands, they come every CG_EXHAUST_INTERVAL milliseconds
  * within CG_EXHAUST_NEAR, at twice that within CG_EXHAUST_FAR, and at three times beyond.
  */
