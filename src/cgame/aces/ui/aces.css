@@ -1,0 +1,464 @@
+/*
+ * Doped linen: aces's look. The Theme applies this over ui/common.css (Cg_Stylesheet_Aces), so a
+ * rule here wins over Quetoo's there, whatever their specificity; a View's own stylesheet still
+ * wins over both. Text is ink on linen and set in Libre Franklin. The menu bars, the tabs, the
+ * titles of boxes and the buttons are stenciled, as a fuselage's serial is.
+ *
+ * Linen #e3d4b1, its panels #e6d9b9, boxes #efe6cf and fields #fcf8ec; a darker linen #d8c8a2 for
+ * tracks, stripes and hovers. Ink #221d17, the dark of the bars #2a231b, and the boxes' titles
+ * #5a4a35. Borders #7a6649, and quieter text #66573f. Red #a8261d.
+ */
+
+/* The linen keeps its proportions at any shape of window, and the emblem on it its round */
+
+#background {
+  object-fit: cover;
+}
+
+/* Every text of the menus and the dialogs is ink, in Libre Franklin. Every rule below that colors
+   one again begins with #main or #dialog, to outrank these */
+
+#main Text,
+#dialog Text {
+  color: #221d17;
+  font-family: Libre Franklin;
+}
+
+#main Control:disabled Text,
+#dialog Control:disabled Text,
+#main TabView > .tabSelectionView > Label.disabled > Text {
+  color: #221d1766;
+}
+
+/* The menu bars are the dark of a cockpit's coaming, and their buttons stenciled */
+
+#primaryMenu,
+#secondaryMenu {
+  background-color: #2a231b;
+}
+
+#main #primaryMenu Button,
+#main #secondaryMenu Button {
+  background-color: #3a3026;
+  border-color: #6b5a42;
+  border-radius: 0;
+}
+
+#main #primaryMenu Button:hover,
+#main #secondaryMenu Button:hover {
+  background-color: #a8261d;
+  border-color: #d9a58f;
+}
+
+#main #primaryMenu Button > Text,
+#main #secondaryMenu Button > Text {
+  color: #efe3c6;
+  font-family: Stardos Stencil;
+  font-size: 21;
+  font-style: regular;
+  text-transform: uppercase;
+}
+
+/* The pages and the dialogs are panels of linen, square, edged in the dark of the bars */
+
+#main Panel,
+#dialog > Panel {
+  background-color: #e6d9b9;
+  border-color: #2a231b;
+  border-radius: 0;
+  border-width: 2;
+}
+
+#main Panel > .resizeHandle {
+  border-radius: 0;
+}
+
+#dialog {
+  background-color: #2a231b99;
+}
+
+#dialog > Panel #message > Text {
+  font-family: Libre Franklin SemiBold;
+  font-style: regular;
+}
+
+/* The tabs are stenciled; the one shown is a dark tab, as the box titles are */
+
+#main TabView > .tabPageView {
+  border-color: #7a6649;
+  border-radius: 0;
+}
+
+#main TabView > .tabSelectionView > Label:hover {
+  background-color: #d8c8a2;
+}
+
+#main TabView > .tabSelectionView > Label.selected {
+  background-color: #2a231b;
+}
+
+#main TabView > .tabSelectionView > Label > Text {
+  color: #2a231b;
+  font-family: Stardos Stencil;
+  font-size: 18;
+  text-transform: uppercase;
+}
+
+#main TabView > .tabSelectionView > Label.selected > Text {
+  color: #efe3c6;
+}
+
+/* A box is a lighter linen, and its title a brown tab stenciled across its edge */
+
+#main Box {
+  background-color: #efe6cf;
+  border-color: #7a6649;
+  border-radius: 0;
+}
+
+#main Box > Label {
+  background-color: #5a4a35;
+}
+
+#main Box > Label > Text {
+  color: #efe3c6;
+  font-family: Stardos Stencil;
+  font-size: 13;
+  text-transform: uppercase;
+}
+
+/* A button is doped red, and stenciled */
+
+#main Button,
+#dialog Button {
+  background-color: #a8261d;
+  bevel: none;
+  border-color: #5e140f;
+  border-radius: 0;
+  border-width: 1;
+}
+
+#main Button:highlighted,
+#dialog Button:highlighted {
+  background-color: #7d1c15;
+}
+
+#main Button > Text,
+#dialog Button > Text {
+  color: #f3e7cb;
+  font-family: Stardos Stencil;
+  font-size: 19;
+  text-transform: uppercase;
+}
+
+/* The fields are paper, edged in the borders' brown */
+
+#main TextView,
+#main Select,
+#main Checkbox > Control {
+  background-color: #fcf8ec;
+  bevel: none;
+  border-color: #7a6649;
+  border-radius: 0;
+  border-width: 1;
+}
+
+#main Checkbox:selected > Control {
+  background-color: #a8261d;
+  border-color: #5e140f;
+}
+
+/* A Select's options open at the window's root, not in the menu, so these name no #main */
+
+.options {
+  background-color: #fcf8ec;
+  border-color: #7a6649;
+  border-radius: 0;
+}
+
+.options > Option {
+  background-color: #fcf8ec;
+  border-radius: 0;
+}
+
+.options > Option:hover {
+  background-color: #e3d4b1;
+}
+
+.options > Option:selected {
+  background-color: #d6c49e;
+}
+
+.options > Option > Text {
+  color: #221d17;
+  font-family: Libre Franklin;
+}
+
+#main ButtonSelect > StackView > Option {
+  background-color: #fcf8ec;
+  border-color: #7a6649;
+  border-radius: 0;
+}
+
+#main ButtonSelect > StackView > Option:hover {
+  background-color: #e3d4b1;
+}
+
+#main ButtonSelect > StackView > Option:selected {
+  background-color: #2a231b;
+  border-color: #2a231b;
+}
+
+#main ButtonSelect > StackView > Option:selected > Text {
+  color: #efe3c6;
+}
+
+/* A switch is a slim paper track with a brown knob, red with a paper knob while it is on */
+
+#main ToggleSwitch > Control {
+  background-color: #fcf8ec;
+  border-color: #7a6649;
+  border-radius: 0;
+  min-height: 16;
+  min-width: 30;
+}
+
+#main ToggleSwitch:selected > Control {
+  background-color: #a8261d;
+  border-color: #5e140f;
+}
+
+#main ToggleSwitch .knob {
+  background-color: #7a6649;
+  border-radius: 0;
+  height: 12;
+  width: 12;
+}
+
+#main ToggleSwitch:selected .knob {
+  background-color: #fcf8ec;
+}
+
+/* A slider's handle is red, on a brown track */
+
+#main Slider {
+  track-color: #7a6649;
+}
+
+#main Slider > .bar > .handle {
+  background-color: #a8261d;
+  border-color: #5e140f;
+  border-radius: 0;
+}
+
+/* A joystick's axis meter is a brown bar and needle on a darker linen track */
+
+#main JoystickAxisView {
+  -meter-color: #5a4a35;
+}
+
+#main JoystickAxisView > .meter {
+  background-color: #d8c8a2;
+}
+
+#main JoystickAxisView > .reading > Text {
+  color: #66573f;
+}
+
+/* Each key bound to a command is a paper keycap */
+
+#main BindTextView > .keys > .keycap {
+  background-color: #fcf8ec;
+  border-color: #7a6649;
+  border-radius: 0;
+}
+
+#main BindTextView > .keys > .unbound > Text {
+  color: #221d1766;
+}
+
+/* The tables have a dark, stenciled header, faint linen stripes, and a red selection */
+
+#main TableHeaderView {
+  background-color: #2a231b;
+}
+
+#main TableHeaderView Text {
+  color: #efe3c6;
+  font-family: Stardos Stencil;
+  text-transform: uppercase;
+}
+
+/* The header is a row too, and the stripes would wash it out: its cells outrank them */
+
+#main TableView > TableHeaderView:nth-child(even) TableCellView,
+#main TableView > TableHeaderView:nth-child(odd) TableCellView {
+  background-color: transparent;
+}
+
+#main TableRowView:nth-child(even) TableCellView {
+  background-color: #d8c8a266;
+}
+
+#main TableRowView:selected {
+  background-color: #a8261d;
+}
+
+#main TableRowView:selected Text {
+  color: #f3ecd9;
+}
+
+#main ScrollBar {
+  background-color: #d8c8a2;
+}
+
+#main ScrollBar > .handle {
+  background-color: #7a6649;
+}
+
+#main ProgressBar > .background {
+  background-color: #ddd0b0;
+}
+
+#main ProgressBar > .foreground {
+  background-color: #7a6649;
+}
+
+/* A collection's items are square prints, edged in the bars' dark, and red once chosen */
+
+#main CollectionView {
+  background-color: transparent;
+}
+
+#main CollectionItemView,
+#main CollectionItemView > ImageView,
+#main CollectionItemView > MapshotThumbnailView ImageView,
+#main CollectionItemView > .selectionOverlay {
+  border-radius: 0;
+}
+
+#main CollectionItemView {
+  border-color: #2a231b;
+  border-width: 1;
+}
+
+#main CollectionItemView:selected {
+  border-color: #a8261d;
+  border-width: 3;
+}
+
+#main CollectionItemView:selected > .selectionOverlay {
+  background-color: #a8261d33;
+}
+
+#main MapListCollectionItemView Text {
+  color: #fbf6e8;
+}
+
+/* Home's figures are stenciled on tiles of the boxes' linen */
+
+#main .tile {
+  background-color: #efe6cf;
+  border-color: #7a6649;
+}
+
+#main .statValue > Text {
+  color: #1d1a15;
+  font-family: Stardos Stencil;
+  font-style: regular;
+}
+
+#main .statCaption > Text {
+  color: #66573f;
+  font-family: Stardos Stencil;
+  text-transform: uppercase;
+}
+
+#main #version > Text {
+  color: #4f4231;
+}
+
+/* Quetoo's pages, in colors that read on linen */
+
+#main #leaderboard .gold > Text {
+  color: #8a6d0b;
+}
+
+#main #leaderboard .silver > Text {
+  color: #5f6266;
+}
+
+#main #leaderboard .bronze > Text {
+  color: #8a4f1e;
+}
+
+#main #leaderboard .me > Text,
+#main #servers .error > Text,
+#main #servers .pingOver > Text {
+  color: #a8261d;
+}
+
+#main #servers .pingFast > Text {
+  color: #22346a;
+}
+
+#main #servers .pingUnanswered > Text,
+#main .joinEmptyState > Text,
+#main .joinDetailAddress > Text,
+#main .joinDetailHint > Text,
+#main .joinDetailCaption > Text {
+  color: #66573f;
+}
+
+#main DemosCollectionItemView > Text {
+  color: #fbf6e8;
+}
+
+#main .demoItemTitle {
+  background-color: #fcf8ecdd;
+}
+
+/* The loading and the update screens: the map's title stenciled in red on a band of linen, as the
+   respawn screen's level is; Aces's logo a watermark at the foot of the right, its image clear of
+   the bar beneath it; and the bar red, on the dark of the menu bars */
+
+#loading #logo,
+#updating #logo {
+  alignment: bottom-right;
+  height: 170;
+  width: 440;
+}
+
+#loadingInfo {
+  background-color: #e6d9b9;
+  border-color: #2a231b;
+  border-width: 2;
+}
+
+#mapTitle > Text {
+  color: #a8261d;
+  font-family: Stardos Stencil;
+  font-size: 34;
+  text-transform: uppercase;
+}
+
+#serverName > Text {
+  color: #221d17;
+  font-family: Libre Franklin SemiBold;
+}
+
+#loading #progress > .background,
+#updating #progress > .background {
+  background-color: #2a231b;
+}
+
+#loading #progress > .foreground,
+#updating #progress > .foreground {
+  background-color: #a8261d;
+}
+
+#loading #progress > Text,
+#updating #progress > Text {
+  color: #efe3c6;
+  font-family: Libre Franklin SemiBold;
+}

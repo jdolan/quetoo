@@ -22,8 +22,7 @@ cgui_DATA = \
 	$(CGUI_DIR)/common.css \
 	$(CGUI_DIR)/conback.png \
 	$(CGUI_DIR)/loading.png \
-	$(CGUI_DIR)/logo.png \
-	$(CGUI_DIR)/progress_bar.png
+	$(CGUI_DIR)/logo.png
 
 cguibackgroundsdir = \
 	@PKGLIBDIR@/default/ui/backgrounds

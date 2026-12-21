@@ -22,6 +22,7 @@
 #pragma once
 
 #include "cg_aces.h"
+#include "cg_aces_goggles.h"
 
 /**
  * @file
@@ -30,9 +31,12 @@
  */
 
 /**
- * @brief The spatters of oil that may be on the goggles at once.
+ * @brief The layers of oil, and the paintings of each, pics/oil/<layer>-<n>, one spatter to each
+ * painting, which may all be on the goggles at once.
  */
-#define GOGGLES_SPATTERS 4
+#define GOGGLES_OIL_LAYERS 3
+#define GOGGLES_OIL_PAINTINGS 3
+#define GOGGLES_SPATTERS (GOGGLES_OIL_LAYERS * GOGGLES_OIL_PAINTINGS)
 
 typedef struct GogglesView GogglesView;
 typedef struct GogglesViewInterface GogglesViewInterface;
@@ -63,12 +67,15 @@ struct GogglesView {
   GogglesViewInterface *interface[0];
 
   /**
-   * @brief The spatters of oil, each a painting of its own, which land in turn; when each landed, or 0
-   * for none on the goggles, and how thickly.
+   * @brief The spatters of oil, each a painting of one layer, which land at random; when
+   * each landed, or 0 for none on the goggles, and how thickly; how far the view is zoomed in on its
+   * painting, and where across and down it the region seen lies, as `Cg_OilRegion` takes them.
    */
   ImageView *oil[GOGGLES_SPATTERS];
   uint32_t oilTime[GOGGLES_SPATTERS];
   float oilThickness[GOGGLES_SPATTERS];
+  float oilZoom[GOGGLES_SPATTERS];
+  Vec2 oilPlace[GOGGLES_SPATTERS];
 
   /**
    * @brief When the next spatter lands, or 0 while the engine throws none.

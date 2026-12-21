@@ -33,7 +33,6 @@
 #secondaryMenu {
   autoresizing-mask: contain | width;
   axis: horizontal;
-  background-color: #222222aa;
   distribution: fill-equally;
   min-height: 48;
   max-height: 48;
@@ -43,16 +42,10 @@
 
 #primaryMenu Button,
 #secondaryMenu Button {
-  background-color: #08151a;
-  border-color: #8fc7dcaa;
   border-width: 1;
   bevel: none;
   min-height: 40;
   max-height: 40;
-}
-
-#primaryMenu Button > Text {
-  font-style: bold;
 }
 
 #secondaryMenu {

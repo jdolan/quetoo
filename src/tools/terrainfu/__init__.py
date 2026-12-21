@@ -1,7 +1,8 @@
 """Make a map's terrain, from the heightmap to the ground the aircraft fly over, one subcommand a step.
 
   heights  makes a heightmap from fractal noise
-  map      makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
+  dem      makes a heightmap from an elevation model, a survey's GeoTIFF or ASCII grid, cut to the map's square
+  map     makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
   roads    adds villages and roads to a terrain map, where they are asked for, keeping what it holds
   brushes  makes the terrain's brushes, worldspawn and sky box from the heightmap
   ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
@@ -21,7 +22,8 @@ import sys
 # the subcommands, in the order a map is made: each one's module and what it makes
 COMMANDS = {
   "heights": ("heights", "Generate a 16 bit grayscale heightmap from fractal noise, for `terrainfu brushes`."),
-  "map": ("terrainmap", "Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B)."),
+  "dem": ("dem", "Make a heightmap from an elevation model, cut to the map's square, from a survey's GeoTIFF or ASCII grid."),
+  "map": ("terrainmap","Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B)."),
   "roads": ("roads", "Add villages and roads to a terrain map, where they are asked for, keeping its rivers, woods and roads."),
   "brushes": ("brushes", "Build terrain from a grayscale heightmap as integer-exact Valve 220 brushwork, centered "
                          "on the origin, and optionally enclose it in a box of sky."),

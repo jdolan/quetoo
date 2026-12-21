@@ -873,21 +873,32 @@ START_TEST(check_Aces_WoundCurves) {
 } END_TEST
 
 /**
- * @brief A whole engine throws no oil, and a hurt one throws it oftener and thicker the worse it is
- * hurt; the wind wipes it away faster the faster the aircraft flies; and a spatter lands, clings and is
+ * @brief A whole engine throws no oil but a rotary, which throws a little, and a hurt one throws it
+ * oftener and thicker the worse it is hurt; the wind wipes it away faster the faster the aircraft flies; and a spatter lands, clings and is
  * wiped away until none is left.
  */
 START_TEST(check_Aces_OilCurves) {
 
-  ck_assert_float_eq(Cg_OilLeak(1.f), 0.f);
-  ck_assert_float_eq(Cg_OilLeak(.98f), 0.f);
-  ck_assert(Cg_OilLeak(.9f) > 0.f);
-  ck_assert_float_eq(Cg_OilLeak(0.f), 1.f);
+  ck_assert_float_eq(Cg_OilLeak(1.f, false), 0.f);
+  ck_assert_float_eq(Cg_OilLeak(.98f, false), 0.f);
+  ck_assert(Cg_OilLeak(.9f, false) > 0.f);
+  ck_assert_float_eq(Cg_OilLeak(0.f, false), 1.f);
 
   for (float e = .95f; e >= 0.f; e -= .05f) {
-    ck_assert(Cg_OilLeak(e) >= Cg_OilLeak(e + .05f));
-    ck_assert(Cg_OilInterval(Cg_OilLeak(e)) <= Cg_OilInterval(Cg_OilLeak(e + .05f)));
-    ck_assert(Cg_OilThickness(Cg_OilLeak(e)) >= Cg_OilThickness(Cg_OilLeak(e + .05f)));
+    ck_assert(Cg_OilLeak(e, false) >= Cg_OilLeak(e + .05f, false));
+    ck_assert(Cg_OilInterval(Cg_OilLeak(e, false)) <= Cg_OilInterval(Cg_OilLeak(e + .05f, false)));
+    ck_assert(Cg_OilThickness(Cg_OilLeak(e, false)) >= Cg_OilThickness(Cg_OilLeak(e + .05f, false)));
+  }
+
+  // a whole rotary throws its castor oil now and then, thinly, as it runs; hurt, as any engine does
+  const float rotary = Cg_OilLeak(1.f, true);
+  ck_assert(rotary > 0.f);
+  ck_assert_uint_ge(Cg_OilInterval(rotary), 5000);
+  ck_assert(Cg_OilThickness(rotary) < .6f);
+  ck_assert_float_eq(Cg_OilLeak(0.f, true), 1.f);
+
+  for (float e = 0.f; e <= 1.f; e += .05f) {
+    ck_assert(Cg_OilLeak(e, true) >= Cg_OilLeak(e, false));
   }
 
   ck_assert_uint_ge(Cg_OilInterval(0.f), 8000);
@@ -913,49 +924,51 @@ START_TEST(check_Aces_OilCurves) {
 } END_TEST
 
 /**
- * @brief A spatter of oil is the seed's own, the same each time it is painted, and another's for
- * another seed; it covers some of the goggles and not most of them; and more of it is low in the
- * view, where the engine throws it from, than about the middle, where the pilot aims.
+ * @brief The region of a spatter's painting that the view shows takes the view's shape, lies wholly
+ * within the painting, is smaller the further the view is zoomed in, and narrows about its middle as
+ * the wind runs the oil out.
  */
-START_TEST(check_Aces_OilSpatter) {
+START_TEST(check_Aces_OilRegion) {
 
-  const int32_t w = CG_OIL_WIDTH / 4, h = CG_OIL_HEIGHT / 4;
+  // the paintings' size, as aces-data's goggles_oil.py paints them
+  const int32_t w = 1280, h = 720;
 
-  uint8_t *a = calloc(w * h * 4, 1), *b = calloc(w * h * 4, 1), *c = calloc(w * h * 4, 1);
+  // unzoomed, at the painting's own shape, it is the whole of it
+  CGameOilRegion r = Cg_OilRegion(w, h, w / (float) h, 1.f, .5f, .5f, 0.f);
+  ck_assert_int_eq(r.x, 0);
+  ck_assert_int_eq(r.y, 0);
+  ck_assert_int_eq(r.w, w);
+  ck_assert_int_eq(r.h, h);
 
-  for (uint32_t seed = 1; seed <= 4; seed++) {
+  const float aspects[] = { 4.f / 3.f, 16.f / 10.f, 16.f / 9.f, 21.f / 9.f, 32.f / 9.f };
+  const float zooms[] = { 1.f, 1.2f, 1.5f, 1.8f };
+  const float places[] = { 0.f, .3f, .5f, 1.f };
 
-    Cg_OilSpatter(a, w, h, w * 4, seed);
-    Cg_OilSpatter(b, w, h, w * 4, seed);
-    Cg_OilSpatter(c, w, h, w * 4, seed + 100);
+  for (size_t i = 0; i < lengthof(aspects); i++) {
+    for (size_t j = 0; j < lengthof(zooms); j++) {
+      for (size_t k = 0; k < lengthof(places); k++) {
+        for (float run = 0.f; run <= 1.f; run += .25f) {
+          r = Cg_OilRegion(w, h, aspects[i], zooms[j], places[k], 1.f - places[k], run);
 
-    ck_assert(!memcmp(a, b, w * h * 4));
-    ck_assert(memcmp(a, c, w * h * 4));
+          ck_assert(r.x >= 0 && r.y >= 0);
+          ck_assert(r.x + r.w <= w && r.y + r.h <= h);
+          ck_assert(fabsf(r.w / (float) r.h - aspects[i]) < .02f);
+        }
 
-    int32_t covered = 0, low = 0, middle = 0;
-    for (int32_t y = 0; y < h; y++) {
-      for (int32_t x = 0; x < w; x++) {
-        if (a[(y * w + x) * 4 + 3] > 64) {
-          covered++;
-          if (y > 2 * h / 3) {
-            low++;
-          } else if (y > h / 3 && x > w / 3 && x < 2 * w / 3) {
-            middle++;
-          }
+        const CGameOilRegion landed = Cg_OilRegion(w, h, aspects[i], zooms[j], places[k], .5f, 0.f);
+        const CGameOilRegion run = Cg_OilRegion(w, h, aspects[i], zooms[j], places[k], .5f, 1.f);
+
+        ck_assert_int_lt(run.w, landed.w);
+        ck_assert(abs((run.x + run.w / 2) - (landed.x + landed.w / 2)) <= 1);
+        ck_assert(abs((run.y + run.h / 2) - (landed.y + landed.h / 2)) <= 1);
+
+        if (j) {
+          const CGameOilRegion less = Cg_OilRegion(w, h, aspects[i], zooms[j - 1], places[k], .5f, 0.f);
+          ck_assert_int_lt(landed.w, less.w);
         }
       }
     }
-
-    const float share = covered / (float) (w * h);
-    Test_Report("oil spatter %u: %.1f%% covered, %d low, %d middle\n", seed, 100.f * share, low, middle);
-
-    ck_assert(share > .01f && share < .3f);
-    ck_assert_int_gt(low, middle);
   }
-
-  free(a);
-  free(b);
-  free(c);
 } END_TEST
 
 /**
@@ -1208,7 +1221,7 @@ void Test_AddDamageTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_ShimmyBots);
   tcase_add_test(tcase, check_Aces_WoundCurves);
   tcase_add_test(tcase, check_Aces_OilCurves);
-  tcase_add_test(tcase, check_Aces_OilSpatter);
+  tcase_add_test(tcase, check_Aces_OilRegion);
   tcase_add_test(tcase, check_Aces_Collision);
   tcase_add_test(tcase, check_Aces_CollisionPart);
   tcase_add_test(tcase, check_Aces_HitBoxGone);

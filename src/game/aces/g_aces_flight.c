@@ -190,11 +190,15 @@ void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 
  * the most it closes at near the slot and the share of the distance it adds to that, in metres per
  * second; the heading, in degrees, it may turn from the leader's near the slot and the further turn
  * it is given as it is far, over PM_FORM_FAR metres, beyond PM_FORM_NEAR; the turn, in degrees, it is
- * given to avoid another aircraft; the cruising speed of a flight, as a share of its slowest aircraft's top
- * speed, and the least of it, as a multiple of its highest stalling speed, and the most it may need; how fast it pushes clear of one, in metres per second; the speed it
- * keeps above its stall, as a share of its stalling speed; and its throttle's
- * gain on its speed's error, per metre per second, and its trim's; and the rate at which it learns the
- * sink to cancel, per second, and the most of it, in metres per second.
+ * given to avoid another aircraft, and how fast it pushes clear of one, in metres per second; the speed
+ * it keeps above its stall, as a share of its stalling speed; and its throttle's gain on its speed's
+ * error, per metre per second, and its trim's, per second. Pm_FormationSpeed's cruising speed of a
+ * flight, as a share of its slowest aircraft's top speed, the least of it, as a multiple of its highest
+ * stalling speed, and the most of the slowest's top speed that the least may come to. The rate at which
+ * the wingman learns the sink to cancel, per second, and the most of it, as a share of the leader's
+ * airspeed: the tangent of the angle by which the stick may leave the nose short, which is as much as
+ * Pm_ClimbAngle may learn; and the most of its speed's error, in metres per second, from which it learns
+ * either its trim or its sink.
  */
 #define PM_FORM_GAIN .12f
 #define PM_FORM_CLOSE 6.f
@@ -206,13 +210,14 @@ void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 #define PM_FORM_TURN_AVOID 55.f
 #define PM_FORM_AVOID 25.f
 #define PM_FORM_SPEED_FLOOR 1.3f
-#define PM_FORM_THROTTLE .04f
-#define PM_FORM_TRIM .02f
+#define PM_FORM_THROTTLE .12f
+#define PM_FORM_TRIM .005f
 #define PM_FORM_CRUISE .75f
 #define PM_FORM_CRUISE_FLOOR 1.4f
-#define PM_FORM_CRUISE_CEILING .75f
+#define PM_FORM_CRUISE_CEILING .95f
 #define PM_FORM_SINK .03f
-#define PM_FORM_SINK_MAX 3.f
+#define PM_FORM_SINK_MAX .35f
+#define PM_FORM_LEARN 3.f
 
 /**
  * @see g_aces_flight.h
@@ -280,8 +285,10 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
   const Vec3 error = Vec3_Subtract(slot, s->origin);
   const float distance = Vec3_Length(error);
 
-  const float leaderSpeed = Vec3_Length(slotVelocity);
-  const Vec3 heading = leaderSpeed > 1.f ? Vec3_Scale(slotVelocity, 1.f / leaderSpeed) : Vec3_Normalize(s->velocity);
+  // the leader's heading is the way its nose points, through the air, not its track over the ground
+  const Vec3 leaderAir = Vec3_Subtract(slotVelocity, wind);
+  const float leaderSpeed = Vec3_Length(leaderAir);
+  const Vec3 heading = leaderSpeed > 1.f ? Vec3_Scale(leaderAir, 1.f / leaderSpeed) : Vec3_Normalize(Vec3_Subtract(s->velocity, wind));
 
   Vec3 close = Vec3_Scale(error, PM_FORM_GAIN);
   const float most = PM_FORM_CLOSE + PM_FORM_CLOSE_RATE * Minf(distance, PM_FORM_FAR);
@@ -289,18 +296,14 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
     close = Vec3_Scale(Vec3_Normalize(close), most);
   }
 
-  // the stick leaves a steady sink, which it learns near the slot and forgets far from it
-  if (distance < PM_FORM_FAR) {
-    f->sink = Clampf(f->sink + PM_FORM_SINK * dt * error.z, -PM_FORM_SINK_MAX, PM_FORM_SINK_MAX);
-  } else {
-    f->sink = 0.f;
-  }
-
   const Vec3 wanted = Vec3_Fmaf(Vec3_Add(Vec3_Add(slotVelocity, close), Vec3_Scale(Vec3_Up(), f->sink)), PM_FORM_AVOID, avoid);
-  const float wantedSpeed = Vec3_Length(wanted);
+  const Vec3 wantedAir = Vec3_Subtract(wanted, wind);
+  const float wantedSpeed = Vec3_Length(wantedAir);
 
-  // near the slot it keeps within a few degrees of the leader's heading, and far from it, turns freely
-  Vec3 dir = wantedSpeed > 1.f ? Vec3_Scale(wanted, 1.f / wantedSpeed) : heading;
+  // near the slot it keeps within a few degrees of the leader's heading, and far from it, turns freely.
+  // It turns and climbs through the air, where it flies: into a wind, a climb over the ground is steeper
+  // than the same climb through the air, and the turn it is given over the ground would leave it little
+  Vec3 dir = wantedSpeed > 1.f ? Vec3_Scale(wantedAir, 1.f / wantedSpeed) : heading;
 
   const float strayed = Clampf01((distance - PM_FORM_NEAR) / (PM_FORM_FAR - PM_FORM_NEAR));
   float turn = PM_FORM_TURN_NEAR + (PM_FORM_TURN_FAR - PM_FORM_TURN_NEAR) * strayed;
@@ -310,24 +313,39 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 
   dir = Pm_LimitTurn(heading, dir, turn);
 
-  *direction = dir;
+  // and its course is that path over the ground, at its airspeed, which Pm_CrabCourse turns back into it
+  const float airspeed = Maxf(Vec3_Length(Vec3_Subtract(s->velocity, wind)), a->stallSpeed);
+  *direction = Vec3_Normalize(Vec3_Fmaf(wind, airspeed, dir));
 
-  // the throttle holds the airspeed the closing asks of it, never slower than it can fly, and
-  // saturates where the aircraft has no more to give: into a wind, a slow leader's ground speed may be
-  // less than any airspeed the wingman can fly at, and a ground speed held above it never falls back
-  const float wantSpeed = Maxf(Vec3_Length(Vec3_Subtract(wanted, wind)), PM_FORM_SPEED_FLOOR * a->stallSpeed);
+  // the throttle is set for the airspeed and the climb that the closing asks of it, as the flight model
+  // gives them, never slower than it can fly: so that a slow wingman low on its slot, with little power
+  // to spare, opens up to climb back to it, rather than holding its airspeed below it. Its trim learns
+  // what the model leaves short, and it saturates where the aircraft has no more to give: into a wind, a
+  // slow leader's ground speed may be less than any airspeed the wingman can fly at, and a ground speed
+  // held above it never falls back
+  const float wantSpeed = Maxf(wantedSpeed, PM_FORM_SPEED_FLOOR * a->stallSpeed);
   const float speedError = wantSpeed - Vec3_Length(Vec3_Subtract(s->velocity, wind));
 
-  if (!f->trimmed) {
-    f->trim = Clampf01(powf(wantSpeed / a->maxSpeed, 3.f));
-    f->trimmed = true;
+  const float set = Pm_ClimbThrottle(a, s->origin.z, wantSpeed, slotVelocity.z + close.z, 1.f);
+  *throttle = Clampf(set + f->trim + PM_FORM_THROTTLE * speedError, 0.f, 1.f);
+
+  // its trim stops climbing once the throttle is full, or falling once it is closed, and it learns from
+  // a steady error, not from the closing, in which the error is the closing's to take up
+  if ((*throttle < 1.f || speedError < 0.f) && (*throttle > 0.f || speedError > 0.f)) {
+    f->trim = Clampf(f->trim + PM_FORM_TRIM * Clampf(speedError, -PM_FORM_LEARN, PM_FORM_LEARN) * dt, -1.f, 1.f);
   }
 
-  *throttle = Clampf(f->trim + PM_FORM_THROTTLE * speedError, 0.f, 1.f);
-
-  // its trim stops climbing once the throttle is full, or falling once it is closed
-  if ((*throttle < 1.f || speedError < 0.f) && (*throttle > 0.f || speedError > 0.f)) {
-    f->trim = Clampf(f->trim + PM_FORM_TRIM * speedError * dt, 0.f, 1.f);
+  // the stick leaves a steady sink, which it learns near the slot and forgets far from it: the nose of
+  // a slow aircraft, at the angle of attack that holds it up, flies well short of its direction. It
+  // learns it only near the speed it wants: slower, it is short of power, not of stick, and a climb
+  // asked of it then only slows it further
+  if (distance < PM_FORM_FAR) {
+    if (fabsf(speedError) < PM_FORM_LEARN) {
+      const float most = PM_FORM_SINK_MAX * Maxf(leaderSpeed, a->stallSpeed);
+      f->sink = Clampf(f->sink + PM_FORM_SINK * dt * error.z, -most, most);
+    }
+  } else {
+    f->sink = 0.f;
   }
 }
 
@@ -383,6 +401,86 @@ float Pm_ClimbThrottle(const PMoveAircraft *a, float altitude, float airspeed, f
   }
 
   return high;
+}
+
+/**
+ * @brief Pm_LeadThrottle's gain, in throttle for each metre per second that the leader is slow, and the
+ * least throttle that it holds.
+ */
+#define PM_LEAD_THROTTLE .06f
+#define PM_LEAD_THROTTLE_LEAST .2f
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_LeadThrottle(const PMoveAircraft *a, float altitude, float airspeed, float speed, float rate, float condition, float most) {
+
+  const float set = Pm_ClimbThrottle(a, altitude, speed, rate, condition);
+
+  return Clampf(set + PM_LEAD_THROTTLE * (speed - airspeed), PM_LEAD_THROTTLE_LEAST, most);
+}
+
+/**
+ * @brief The steps Pm_FlightClimb takes through the speeds between its aircraft's climbing speeds.
+ */
+#define PM_FLIGHT_CLIMB_STEPS 8
+
+/**
+ * @return The rate at which a flight climbs at the speed: the slowest of its aircraft whose bit is set
+ * in `climbs`.
+ */
+static float Pm_FlightClimb_rate(const PMoveAircraft *const *aircraft, const float *condition, uint32_t climbs, int32_t count, float altitude, float speed, float throttle) {
+
+  float rate = FLT_MAX;
+  for (int32_t i = 0; i < count; i++) {
+    if (climbs & (1u << i)) {
+      rate = Minf(rate, Pm_ClimbRate(aircraft[i], altitude, speed, throttle, condition[i]));
+    }
+  }
+
+  return rate;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_FlightClimb(const PMoveAircraft *const *aircraft, const float *condition, int32_t count, float altitude, float throttle, float *speed, float *rate) {
+
+  // each climbs the fastest at its own climbing speed, and slower either side of it, so that the slowest
+  // climber of them climbs the fastest between their climbing speeds; but none flies slower than it keeps
+  // in formation, which in the thinner air, as its stall, comes at a higher speed through it
+  const float thin = 1.f / sqrtf(Pm_AirDensity(altitude));
+
+  // and a wingman climbs with it if it can climb at all, at its own climbing speed; the leader always
+  count = Mini(count, 32);
+  uint32_t climbs = 0;
+
+  float slowest = FLT_MAX, fastest = 0.f, least = 0.f;
+  for (int32_t i = 0; i < count; i++) {
+    const float climbSpeed = Pm_ClimbSpeed(aircraft[i], altitude);
+    slowest = Minf(slowest, climbSpeed);
+    fastest = Maxf(fastest, climbSpeed);
+    least = Maxf(least, PM_FORM_SPEED_FLOOR * aircraft[i]->stallSpeed * thin);
+
+    if (i == 0 || Pm_ClimbRate(aircraft[i], altitude, climbSpeed, throttle, condition[i]) > 0.f) {
+      climbs |= 1u << i;
+    }
+  }
+
+  const float from = Clampf(slowest, least, fastest);
+
+  // from the fastest down, so that of two as good, it climbs at the faster, further from any stall
+  *speed = fastest;
+  *rate = Pm_FlightClimb_rate(aircraft, condition, climbs, count, altitude, fastest, throttle);
+
+  for (int32_t i = 1; i <= PM_FLIGHT_CLIMB_STEPS; i++) {
+    const float s = fastest - (fastest - from) * i / PM_FLIGHT_CLIMB_STEPS;
+    const float r = Pm_FlightClimb_rate(aircraft, condition, climbs, count, altitude, s, throttle);
+    if (r > *rate) {
+      *speed = s;
+      *rate = r;
+    }
+  }
 }
 
 /**

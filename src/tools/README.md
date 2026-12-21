@@ -170,6 +170,7 @@ lists a subcommand's options.
 | Subcommand | Makes | From |
 |---|---|---|
 | `terrainfu heights` | the heightmap, a 16 bit grayscale PNG | fractal noise |
+| `terrainfu dem` | the heightmap, cut from a survey's elevation model | a GeoTIFF or ASCII grid of metres |
 | `terrainfu map` | the terrain map, of roads (R), woods (G) and rivers (B) | the heightmap |
 | `terrainfu roads` | the terrain map again, with more villages and roads | the heightmap and terrain map |
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
@@ -198,6 +199,29 @@ larger image is the same land in finer detail. Black is the lowest ground and wh
 its mean height, as an airfield is levelled; repeat it for each field. The land eases back to the field's
 edge over `--falloff` units (default 150) outside it. `--seed` sets the random seed, which the preset
 otherwise gives.
+
+### terrainfu dem
+
+Makes a heightmap from an elevation model, a survey's GeoTIFF or ESRI ASCII grid, cut to the map's square, for
+`terrainfu brushes`. Real ground, unlike `terrainfu heights`'s, is fetched as tiles of a national survey's bare-earth
+model, and mosaicked: fetch them at the resolution the map needs, since the inputs are read whole.
+
+```sh
+terrainfu dem ypres-heightmap.png tiles/tile-*.tif --size 16224 --pixels 2048 --centre 49509.443 173640.725 \
+  --north 1.1015 --z-range 0 100
+```
+
+- `--centre X Y` is the map's centre, in the models' own coordinates, which must be metric; `--north DEG` is the
+  bearing of true north from grid north, east of it, which the map's +Y takes, so that its compass is the real one.
+  A survey's grid north is seldom true north, by a degree or more at the edges of a projection.
+- Pixel (c, r) lies where `terrainfu heights` lays its own, the corners' centres on the square's corners and the top
+  row to +Y. Each height is bilinear from the model, in metres, and a point the models do not cover or hold no
+  height for is an error.
+- `--z-range MIN MAX` is the metres that black and white stand for, as `terrainfu brushes` reads them; heights
+  beyond it are clipped, and the count is reported.
+- `--flatten X Y W H` levels a field as `terrainfu heights` does, for an aerodrome, and `--falloff` eases it back.
+
+It needs numpy, scipy and Pillow.
 
 ### terrainfu map
 

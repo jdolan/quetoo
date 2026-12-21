@@ -306,16 +306,17 @@ START_TEST(check_Aces_FokkerD7F) {
   ck_assert(d7f->fullThrottleHeight > 2000.f && d7f->fullThrottleHeight < 2500.f);
   ck_assert_msg(!d7f->autoMixture, "the D.VIIF's altitude throttle is the pilot's");
 
-  // the BMW IIIa climbs far better, at sea level and more so at altitude, and is a little faster
+  // the BMW IIIa climbs far better, at sea level and more so at altitude, where it holds its power,
+  // as its published 1.7 times the D.VII's best at 3,000 m; and it is a little faster
   for (float altitude = 0.f; altitude <= 4000.f; altitude += 2000.f) {
     const float climb = Test_ClimbAt(d7, altitude, -1.f), climbF = Test_ClimbAt(d7f, altitude, -1.f);
     Test_Report("fokker-d7f: climbs %.2f m/s at %.0f m, the D.VII %.2f m/s\n", climbF, altitude, climb);
 
-    ck_assert_float_gt(climbF, 1.7f * climb);
+    ck_assert_float_gt(climbF, (altitude > 0.f ? 1.7f : 1.4f) * climb);
   }
 
   ck_assert_float_gt(d7f->maxSpeed, d7->maxSpeed);
-  ck_assert_float_gt(d7f->climbRate, 1.7f * d7->climbRate);
+  ck_assert_float_gt(d7f->climbRate, 1.3f * d7->climbRate);
   ck_assert_float_eq(d7f->wingArea, d7->wingArea);
   ck_assert_float_eq(d7f->mass, d7->mass);
 } END_TEST
@@ -336,8 +337,8 @@ static float Test_TimeToHeight(const PMoveAircraft *a, float altitude) {
 
 /**
  * @brief The Albatros D.III is its own aircraft in the D.Va's model directory, which climbs to
- * 1,000 m in its published 4 min, and flies a little behind the D.Va: a little slower, and a little
- * slower to every height.
+ * 1,000 m in its best published 3 min 18 s to 3 min 20 s, and flies a little behind the D.Va: a
+ * little slower, and a little slower to every height.
  */
 START_TEST(check_Aces_AlbatrosD3) {
 
@@ -348,7 +349,7 @@ START_TEST(check_Aces_AlbatrosD3) {
   ck_assert_int_eq(d3->faction, PM_FACTION_CENTRAL);
 
   const float to1000 = Test_TimeToHeight(d3, 1000.f);
-  ck_assert_msg(to1000 > 225.f && to1000 < 255.f, "1,000 m in %.0f s", to1000);
+  ck_assert_msg(to1000 > 190.f && to1000 < 210.f, "1,000 m in %.0f s", to1000);
 
   for (float altitude = 1000.f; altitude <= 5000.f; altitude += 1000.f) {
     const float seconds = Test_TimeToHeight(d3, altitude), d5Seconds = Test_TimeToHeight(d5, altitude);
@@ -362,6 +363,50 @@ START_TEST(check_Aces_AlbatrosD3) {
   ck_assert_float_lt(d3->maxSpeed, d5->maxSpeed);
   ck_assert_float_lt(d3->ceiling, d5->ceiling);
   ck_assert_float_lt(d3->mass, d5->mass);
+} END_TEST
+
+/**
+ * @brief The Albatros D.III and the Pfalz D.III climb with the Nieuport 17 and the SPAD VII that they
+ * were flown against: to 1,000 m and to 3,000 m within a tenth of the slower one's time.
+ */
+START_TEST(check_Aces_AlbatrosAndPfalz) {
+
+  const PMoveAircraft *n17 = Test_Aircraft("nieuport-17"), *spad = Test_Aircraft("spad-s7");
+  const PMoveAircraft *german[] = { Test_Aircraft("albatros-d3"), Test_Aircraft("pfalz-d3") };
+
+  for (size_t i = 0; i < lengthof(german); i++) {
+    for (float altitude = 1000.f; altitude <= 3000.f; altitude += 2000.f) {
+      const float seconds = Test_TimeToHeight(german[i], altitude);
+      const float slower = Maxf(Test_TimeToHeight(n17, altitude), Test_TimeToHeight(spad, altitude));
+      Test_Report("%s: climbs to %.0f m in %.2f min, the slower of the N17 and SPAD VII in %.2f min\n",
+                  german[i]->name, altitude, seconds / 60.f, slower / 60.f);
+      ck_assert_msg(seconds < 1.1f * slower, "%s: %.0f m in %.0f s, the slower of the N17 and SPAD VII in %.0f s",
+                    german[i]->name, altitude, seconds, slower);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief The S.E.5a climbs as the 200 hp Hispano's published figures: to 6,500 ft in 6 min, and to
+ * 10,000 ft in 10 min 20 s to 11 min 20 s (Bruce). The Fokker D.VII climbs to 3,000 m within its
+ * published 12 min to 13 min 48 s, with the Albatros D.Va that it replaced.
+ */
+START_TEST(check_Aces_SE5aAndD7) {
+
+  const PMoveAircraft *se5a = Test_Aircraft("raf-se5a"), *d7 = Test_Aircraft("fokker-d7"), *d5 = Test_Aircraft("albatros-d5");
+
+  const float to6500 = Test_TimeToHeight(se5a, 1981.f), to10000 = Test_TimeToHeight(se5a, 3048.f);
+  Test_Report("raf-se5a: climbs to 6,500 ft in %.2f min and to 10,000 ft in %.2f min\n", to6500 / 60.f, to10000 / 60.f);
+
+  ck_assert_msg(to6500 > 345.f && to6500 < 390.f, "6,500 ft in %.0f s", to6500);
+  ck_assert_msg(to10000 > 620.f && to10000 < 680.f, "10,000 ft in %.0f s", to10000);
+
+  const float to3000 = Test_TimeToHeight(d7, 3000.f), d5To3000 = Test_TimeToHeight(d5, 3000.f);
+  Test_Report("fokker-d7: climbs to 3,000 m in %.2f min, the D.Va in %.2f min\n", to3000 / 60.f, d5To3000 / 60.f);
+
+  ck_assert_msg(to3000 > 700.f && to3000 < 828.f, "3,000 m in %.0f s", to3000);
+  ck_assert_msg(to3000 < 1.05f * d5To3000, "3,000 m in %.0f s, the D.Va in %.0f s", to3000, d5To3000);
+  ck_assert_float_gt(d7->ceiling, d5->ceiling);
 } END_TEST
 
 /**
@@ -706,6 +751,8 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
+  tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
+  tcase_add_test(tcase, check_Aces_SE5aAndD7);
   tcase_add_test(tcase, check_Aces_NieuportD28);
   tcase_add_test(tcase, check_Aces_HalberstadtD3);
   tcase_add_test(tcase, check_Aces_AltitudeThrottlePower);

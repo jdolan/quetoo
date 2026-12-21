@@ -112,12 +112,12 @@ Vec3 Pm_CrabCourse(const Vec3 direction, const Vec3 wind, float airspeed);
 
 /**
  * @brief A wingman's memory of how to hold station: the throttle trim it has found, as a share of the
- * throttle, and the climb it has found that cancels the sink that Pm_FlyToward leaves, in metres per
- * second, which it learns as a pilot learns the power and the trim that match a leader.
+ * throttle, over what Pm_ClimbThrottle gives its aircraft, and the climb it has found that cancels the
+ * sink that Pm_FlyToward leaves, in metres per second, which it learns as a pilot learns the power and
+ * the trim that match a leader.
  */
 typedef struct {
   float trim;
-  bool trimmed;
   float sink;
 } PMoveFormation;
 
@@ -149,8 +149,9 @@ Vec3 Pm_Separation(const Vec3 origin, const Vec3 velocity, const Vec3 otherOrigi
  * that an aircraft that is unstable if it is pushed hard is never asked to roll hard beside another.
  * Far from the slot, it turns toward it freely. `avoid`, from Pm_Separation, pushes it clear of
  * another aircraft. It runs every `dt` seconds.
- * @details The course is over the ground, to be crabbed into the `wind` by Pm_CrabCourse; the throttle
- * holds the airspeed that makes it good, since the wind carries leader and wingman alike.
+ * @details It turns and climbs through the air, where it flies, and its course is that path over the
+ * ground, at its airspeed, to be crabbed into the `wind` by Pm_CrabCourse; the throttle holds the
+ * airspeed that makes it good, since the wind carries leader and wingman alike.
  */
 void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 slot, const Vec3 slotVelocity, const Vec3 wind, const Vec3 avoid, float dt, PMoveFormation *f, Vec3 *direction, float *throttle);
 
@@ -160,6 +161,25 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
  * faster, and closed, if it would climb faster even so.
  */
 float Pm_ClimbThrottle(const PMoveAircraft *a, float altitude, float airspeed, float rate, float condition);
+
+/**
+ * @return The throttle at which a flight's leader holds its flight's `speed`, flying at `airspeed`: the
+ * throttle that Pm_ClimbThrottle gives its aircraft for that speed, level or climbing at `rate`, and a
+ * share of the error, so that a powerful aircraft does not run from wingmen that have less to give. It
+ * is at most `most`, and never closed.
+ */
+float Pm_LeadThrottle(const PMoveAircraft *a, float altitude, float airspeed, float speed, float rate, float condition, float most);
+
+/**
+ * @brief Works out how a flight of `count` aircraft, its leader first, each with the share of its
+ * engine's power in `condition`, climbs at the altitude, at the throttle: at the speed between their
+ * climbing speeds at which the slowest climber among them climbs the fastest, and no slower than any of
+ * them keeps in formation; and at the rate at which that one climbs there, so that each keeps up with the
+ * rest. A wingman that can not climb at all, its engine shot out or stopped, can not keep up whatever the
+ * flight does, and falls out of it, rather than taking it down with it. A bot alone climbs as its own
+ * aircraft does.
+ */
+void Pm_FlightClimb(const PMoveAircraft *const *aircraft, const float *condition, int32_t count, float altitude, float throttle, float *speed, float *rate);
 
 /**
  * @return The angle of the flight path, in radians, at which the aircraft in the state climbs as a

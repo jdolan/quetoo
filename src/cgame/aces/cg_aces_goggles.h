@@ -32,11 +32,11 @@
  */
 
 /**
- * @brief The width and the height, in pixels, of a spatter of oil as `Cg_OilSpatter` paints it, which
- * is drawn over the whole view.
+ * @brief A region of a painting of oil, in its pixels, from its top left.
  */
-#define CG_OIL_WIDTH 960
-#define CG_OIL_HEIGHT 540
+typedef struct {
+  int32_t x, y, w, h;
+} CGameOilRegion;
 
 /**
  * @param wound How badly the pilot is wounded, from 0, unhurt, to 1, dead: the share of the stick and
@@ -56,15 +56,17 @@ float Cg_WoundHaze(float wound);
 
 /**
  * @param engine The engine's health, from 0 to 1.
- * @return How badly the engine leaks oil, from 0, not at all, to 1: none while it is whole or nearly,
- * and the worse the more it is hurt.
+ * @param rotary True if it is a rotary, or a counter-rotary, whose oil is lost as it runs.
+ * @return How badly the engine leaks oil, from 0, not at all, to 1: an inline engine none while it is
+ * whole or nearly, and a rotary a little even then, as it throws the castor oil that it burns through
+ * out with its exhaust; and either the worse the more it is hurt.
  */
-float Cg_OilLeak(float engine);
+float Cg_OilLeak(float engine, bool rotary);
 
 /**
  * @param leak How badly the engine leaks, as `Cg_OilLeak`.
  * @return The mean time, in milliseconds, between the spatters of oil that the engine throws onto the
- * pilot's goggles: some seconds while it leaks a little, and about one as it leaks its worst.
+ * pilot's goggles: some seconds while it leaks a little, and half of one as it leaks its worst.
  */
 uint32_t Cg_OilInterval(float leak);
 
@@ -91,10 +93,17 @@ uint32_t Cg_OilWipe(float speed);
 float Cg_OilAlpha(uint32_t elapsed, float thickness, uint32_t wipe);
 
 /**
- * @brief Paints a spatter of oil, of the seed's own pattern, into the pixels: castor oil and burnt oil,
- * amber, brown and black, a film of it smeared by the wind and drops of it drawn out away from the
- * middle of the view, thicker toward its foot, where the engine throws it from.
- * @param pixels The pixels, `width` by `height`, four bytes each, red, green, blue and alpha, in rows
- * of `pitch` bytes.
+ * @param width The painting's width, in pixels.
+ * @param height Its height.
+ * @param aspect The view's width over its height, which the region takes, so that the drops are
+ * round however wide the view is.
+ * @param zoom How far the view is zoomed in on the painting: at 1, it shows as much of it as its
+ * shape allows, and at 2, half as wide a region.
+ * @param x Where the region lies across the painting, from 0, at its left, to 1, at its right.
+ * @param y Where it lies down the painting, from 0, at its top, to 1, at its foot.
+ * @param run How far the wind has run the oil, from 0, as it lands, to 1, as the last of it is
+ * wiped away: the region narrows about its middle, so that the oil runs out from the middle of the
+ * view as it thins.
+ * @return The region of the painting that the view shows of a spatter.
  */
-void Cg_OilSpatter(uint8_t *pixels, int32_t width, int32_t height, int32_t pitch, uint32_t seed);
+CGameOilRegion Cg_OilRegion(int32_t width, int32_t height, float aspect, float zoom, float x, float y, float run);

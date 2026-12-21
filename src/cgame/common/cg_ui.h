@@ -44,6 +44,15 @@ Image *Cg_LoadImageScaled(const char *name, float scale);
 Image *Cg_LoadImage(const char *name);
 
 /**
+ * @brief Registers a TTF from the game filesystem with MVC under the given family, so that
+ * stylesheets can name it. MVC keeps one face for each family, and draws its bold and italic
+ * from it, so a weight of its own is a family of its own: `Libre Franklin SemiBold`.
+ * @param path The TTF's path, e.g. `ui/fonts/Rajdhani-Bold.ttf`.
+ * @param family The family that stylesheets name it by, in `font-family`.
+ */
+void Cg_CacheFont(const char *path, const char *family);
+
+/**
  * @brief Initializes the user interface.
  */
 void Cg_InitUi(void);
@@ -63,7 +72,8 @@ void Cg_BindCvar(const Inlet *inlet, ident obj);
 
 /**
  * @brief Makes the offscreen framebuffer that a model preview is drawn to, at the size given: a
- * framebuffer of another size is dropped first, with the picture of it that the view holds.
+ * framebuffer of another size is dropped first, with the picture of it that the view holds. It
+ * clears to the view's background color, or to the dark of Quetoo's panels if the view has none.
  * @param framebuffer The preview's framebuffer, which is `NULL` before it is made.
  * @param view The view that shows the preview.
  * @param size The size of the preview's viewport.

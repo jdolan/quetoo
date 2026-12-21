@@ -19,6 +19,10 @@
    takes what its name, value, function and invert leave. The width is fixed, so that a device with
    an odd number of axes does not stretch its last one across the row. */
 
+.axes {
+  spacing: 6;
+}
+
 .axisRow {
   autoresizing-mask: contain | width;
   axis: horizontal;
@@ -37,15 +41,11 @@ JoystickAxisView > .axisName {
   min-width: 90;
 }
 
-/* A bar from the centre of the meter's track shows where the axis is, as the reading says */
-
-JoystickAxisView {
-  -meter-color: #8fc7dc;
-}
+/* A bar from the centre of the meter's track shows where the axis is, as the reading says. Its
+   colors are in common.css, where a game's stylesheet can restyle them */
 
 JoystickAxisView > .meter {
   alignment: middle-left;
-  background-color: #dedede18;
   height: 8;
   min-width: 120;
   stretch: true;
@@ -57,7 +57,6 @@ JoystickAxisView > .reading {
 
 JoystickAxisView > .reading > Text {
   alignment: middle-right;
-  color: #dededeaa;
 }
 
 /* The calibrate button heads the axes, with what to do beside it */

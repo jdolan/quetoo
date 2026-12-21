@@ -1251,7 +1251,8 @@ START_TEST(check_Aces_LandingRolls) {
 
 /**
  * @brief Touching down at a little over its stalling speed with the throttle closed, each aircraft
- * rolls to a stop, as an aircraft without brakes does, on its tail skid.
+ * rolls to a stop, as an aircraft without brakes does, on its tail skid, which ploughs the turf: in
+ * not much more than its take-off run, and at most 170 m.
  */
 START_TEST(check_Aces_Rollout) {
 
@@ -1268,7 +1269,7 @@ START_TEST(check_Aces_Rollout) {
     Test_Report("%s: rolls to a stop in %.0f m and %.1f s\n", t.aircraft->name, t.pm.s.origin.x, j * TEST_MSEC / 1000.f);
 
     ck_assert_float_lt(Test_Speed(&t), .5f);
-    ck_assert_float_lt(t.pm.s.origin.x, 300.f);
+    ck_assert_float_lt(t.pm.s.origin.x, 170.f);
   }
 } END_TEST
 

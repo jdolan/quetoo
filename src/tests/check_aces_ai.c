@@ -126,25 +126,53 @@ START_TEST(check_Aces_FlyToward) {
 } END_TEST
 
 /**
- * @brief Flies a wingman, by Pm_FormationCourse and Pm_FlyToward, at its slot off a leader that flies
- * toward the direction at the speed, turning gently as it does when it leads a flight, and a decision
- * every 100 ms, as the bots make. Reports the worst error from the slot over the last ten seconds, the
- * least distance between the two over the flight, in metres, and whether either left controlled flight.
+ * @brief The altitude, in metres, at which the formations are flown, and which their leaders hold.
  */
-static void Test_Formation(Test_Flight *leader, Test_Flight *wing, PMoveFormation *f, const Vec3 direction, float speed, float back, float side, float seconds, float *worst, float *closest, bool *unstable) {
+#define TEST_FORMATION_ALTITUDE 1500.f
+
+/**
+ * @return The direction in which a leader flies toward `course` over the ground, as a bot leads its
+ * flight (G_Ai_Climb): turning no more than five degrees from its track, and holding its altitude by the
+ * flight path that Pm_ClimbAngle gives it and learns in `climb`, in the `wind`. It runs every 100 ms.
+ */
+static Vec3 Test_LeadDirection(const Test_Flight *leader, const Vec3 course, const Vec3 wind, PMoveClimb *climb) {
+
+  const PMoveState *s = &leader->pm.s;
+
+  const Vec3 track = Vec3_Normalize(MakeVec3(s->velocity.x, s->velocity.y, 0.f));
+  const Vec3 level = Pm_LimitTurn(track, Vec3_Normalize(MakeVec3(course.x, course.y, 0.f)), 5.f);
+
+  const float speed = Pm_ClimbSpeed(leader->aircraft, s->origin.z);
+  const float rate = Pm_ClimbRate(leader->aircraft, s->origin.z, speed, .85f, 1.f);
+  const float angle = Pm_ClimbAngle(s, wind, TEST_FORMATION_ALTITUDE, speed, rate, .1f, climb);
+
+  return Vec3_Fmaf(Vec3_Scale(level, cosf(angle)), sinf(angle), Vec3_Up());
+}
+
+/**
+ * @brief Flies a wingman, by Pm_FormationCourse and Pm_FlyToward, at its slot off a leader that flies
+ * toward the direction at the speed, as a bot leads its flight: its throttle set by Pm_LeadThrottle, its
+ * altitude held by Test_LeadDirection, turning gently, and a decision every 100 ms, as the bots make.
+ * Reports the worst error from the slot over the last ten seconds, the least distance between the two
+ * over the flight, in metres, and whether either left controlled flight.
+ */
+static void Test_Formation(Test_Flight *leader, Test_Flight *wing, PMoveFormation *f, PMoveClimb *climb, const Vec3 direction, float speed, float back, float side, float seconds, float *worst, float *closest, bool *unstable) {
 
   const float steps = seconds * 1000.f / TEST_MSEC;
   const int32_t decide = 100 / TEST_MSEC;
 
-  Vec3 course = Vec3_Normalize(wing->pm.s.velocity);
+  Vec3 course = Vec3_Normalize(wing->pm.s.velocity), leading = Vec3_Normalize(leader->pm.s.velocity);
   float throttle = wing->controls.throttle;
 
   *worst = 0.f;
 
   for (int32_t k = 0; k < steps; k++) {
 
-    leader->controls.throttle = Clampf(.7f + .06f * (speed - Test_Speed(leader)), .2f, 1.f);
-    Pm_FlyToward(leader->aircraft, &leader->pm.s, Pm_LimitTurn(Vec3_Normalize(leader->pm.s.velocity), direction, 5.f), &leader->controls);
+    if (k % decide == 0) {
+      leader->controls.throttle = Pm_LeadThrottle(leader->aircraft, leader->pm.s.origin.z, Test_Speed(leader), speed, 0.f, 1.f, 1.f);
+      leading = Test_LeadDirection(leader, direction, Vec3_Zero(), climb);
+    }
+    Pm_FlyToward(leader->aircraft, &leader->pm.s, leading, &leader->controls);
     Test_Step(leader);
 
     if (k % decide == 0) {
@@ -185,71 +213,120 @@ static void Test_Formation(Test_Flight *leader, Test_Flight *wing, PMoveFormatio
 }
 
 /**
- * @brief A wingman flown by Pm_FormationCourse, starting off station, closes on its slot off a leader
- * that flies straight and then turns, and holds it within a few wingspans (four straight, eight in the
- * turn, where the outside wingman lags), never nearer the leader than two, and never stalling, spinning
- * or crashing. Every aircraft that can fly with another is flown beside itself, the slowest and the
- * fastest, left and right. Those whose speeds are too far apart, or too near their stall, are not
- * asked to: Pm_FormationSpeed finds no speed for them, and the bots do not form them into flights.
+ * @brief The period pairs that fly in formation, each as leader and wingman, and the other way about:
+ * those that flew alongside one another, in the same years, so that every aircraft has a pairing it
+ * could have flown in. Every aircraft in the fleet must appear in one of them.
  */
-START_TEST(check_Aces_Formation) {
+static const struct {
+  const char *leader, *wing;
+} formationPairs[] = {
+  { "airco-dh2", "caproni-ca3" },
+  { "fokker-e3", "albatros-b2" },
+  { "breguet-14", "spad-s7" },
+  { "fokker-d7f", "siemens-schuckert-d4" },
+  { "ansaldo-sva5", "raf-se5a" },
+  { "sopwith-camel", "fokker-dr1" },
+  { "spad-s13", "fokker-d7" },
+  { "nieuport-28", "spad-s13" },
+  { "nieuport-17", "albatros-d3" },
+  { "nieuport-11", "fokker-e3" },
+  { "sopwith-triplane", "albatros-d3" },
+  { "halberstadt-d3", "pfalz-d3" },
+  { "albatros-d5", "raf-se5a" },
+  { "caudron-g3", "caudron-g4" },
+  { "handley-page-o400", "gotha-g5" },
+};
 
-  int32_t slowest = 0, fastest = 0;
+/**
+ * @return The index of the aircraft of the name, or -1 if there is none.
+ */
+static int32_t Test_AircraftIndex(const char *name) {
+
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->maxSpeed < Pm_Aircraft(slowest)->maxSpeed) {
-      slowest = i;
-    }
-    if (Pm_Aircraft(i)->maxSpeed > Pm_Aircraft(fastest)->maxSpeed) {
-      fastest = i;
+    if (!strcmp(Pm_Aircraft(i)->name, name)) {
+      return i;
     }
   }
 
-  int32_t flown = 0;
+  return -1;
+}
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    const int32_t leaders[] = { i, slowest, fastest };
+/**
+ * @brief A wingman flown by Pm_FormationCourse, starting ten metres behind its slot, closes on it off a
+ * leader that holds the flight's speed and altitude straight and then turns, and holds it within a few
+ * wingspans (four straight, eight in the turn, where the outside wingman lags), never nearer the leader
+ * than two, and never stalling, spinning or crashing. Each pair of formationPairs flies both ways about,
+ * on either side, and every aircraft in the fleet flies in at least one of them: Pm_FormationSpeed finds
+ * a speed for every one listed.
+ */
+START_TEST(check_Aces_Formation) {
 
-    for (size_t l = 0; l < lengthof(leaders); l++) {
-      for (int32_t side = -1; side <= 1; side += 2) {
+  bool inFlight[64] = { false };
+  ck_assert_int_le(Pm_NumAircraft(), (int32_t) lengthof(inFlight));
 
-        const PMoveAircraft *lead = Pm_Aircraft(leaders[l]), *follow = Pm_Aircraft(i);
+  int32_t flown = 0, failures = 0;
+  const char *failedWing = NULL, *failedLeader = NULL;
 
-        const float cruise = Pm_FormationSpeed(Minf(lead->maxSpeed, follow->maxSpeed), Maxf(lead->stallSpeed, follow->stallSpeed));
-        if (cruise == 0.f) {
-          continue;
-        }
-        flown++;
+  for (size_t p = 0; p < 2 * lengthof(formationPairs); p++) {
 
-        Test_Flight leader, wing;
-        Test_Launch(&leader, leaders[l], cruise, 0.f, 1500.f);
-        Test_Launch(&wing, i, cruise, 0.f, 1500.f);
+    const bool swapped = p >= lengthof(formationPairs);
+    const size_t pair = p % lengthof(formationPairs);
 
-        const float span = Maxf(Pm_Wingspan(lead), Pm_Wingspan(follow));
-        const float back = 2.5f * span, lateral = 4.f * span * side;
+    const int32_t li = Test_AircraftIndex(swapped ? formationPairs[pair].wing : formationPairs[pair].leader);
+    const int32_t wi = Test_AircraftIndex(swapped ? formationPairs[pair].leader : formationPairs[pair].wing);
+    ck_assert_int_ge(li, 0);
+    ck_assert_int_ge(wi, 0);
 
-        // it starts well off its slot, behind and to the side, and a little low
-        wing.pm.s.origin = Vec3_Add(leader.pm.s.origin, MakeVec3(-150.f, -120.f * side, -20.f));
+    for (int32_t side = -1; side <= 1; side += 2) {
 
-        PMoveFormation f = { 0 };
-        float closest = FLT_MAX, straight, turning;
-        bool unstable = false;
+      const PMoveAircraft *lead = Pm_Aircraft(li), *follow = Pm_Aircraft(wi);
+      const float cruise = Pm_FormationSpeed(Minf(lead->maxSpeed, follow->maxSpeed), Maxf(lead->stallSpeed, follow->stallSpeed));
+      ck_assert_msg(cruise > 0.f, "%s and %s can not fly together", lead->name, follow->name);
 
-        Test_Formation(&leader, &wing, &f, MakeVec3(1.f, 0.f, 0.f), cruise, back, lateral, 60.f, &straight, &closest, &unstable);
-        Test_Formation(&leader, &wing, &f, MakeVec3(0.f, 1.f, 0.f), cruise, back, lateral, 40.f, &turning, &closest, &unstable);
+      inFlight[li] = inFlight[wi] = true;
+      flown++;
 
-        Test_Report("%s beside %s, %s: %.0f m off its slot straight, %.0f m turning, %.0f m at the nearest, "
-               "span %.1f m%s\n", wing.aircraft->name, leader.aircraft->name, side < 0 ? "left" : "right",
-               straight, turning, closest, span, unstable ? ", UNSTABLE" : "");
+      Test_Flight leader, wing;
+      Test_Launch(&leader, li, cruise, 0.f, TEST_FORMATION_ALTITUDE);
+      Test_Launch(&wing, wi, cruise, 0.f, TEST_FORMATION_ALTITUDE);
 
-        ck_assert(!unstable);
-        ck_assert_float_gt(closest, 2.f * span);
-        ck_assert_float_lt(straight, 4.f * span);
-        ck_assert_float_lt(turning, 8.f * span);
+      const float span = Maxf(Pm_Wingspan(lead), Pm_Wingspan(follow));
+      const float back = 2.5f * span, lateral = 4.f * span * side;
+
+      // it starts ten metres behind its slot, and a little low
+      wing.pm.s.origin = Vec3_Add(leader.pm.s.origin, MakeVec3(-back - 10.f, -lateral, -2.f));
+
+      PMoveFormation f = { 0 };
+      PMoveClimb climb = { 0 };
+      float closest = FLT_MAX, straight, turning;
+      bool unstable = false;
+
+      Test_Formation(&leader, &wing, &f, &climb, MakeVec3(1.f, 0.f, 0.f), cruise, back, lateral, 60.f, &straight, &closest, &unstable);
+      Test_Formation(&leader, &wing, &f, &climb, MakeVec3(0.f, 1.f, 0.f), cruise, back, lateral, 40.f, &turning, &closest, &unstable);
+
+      const bool held = !unstable && closest > 2.f * span && straight < 4.f * span && turning < 8.f * span;
+
+      Test_Report("%s beside %s, %s, at %.1f m/s: %.0f m off its slot straight, %.0f m turning, %.0f m at the "
+             "nearest, span %.1f m%s%s\n", wing.aircraft->name, leader.aircraft->name, side < 0 ? "left" : "right",
+             cruise, straight, turning, closest, span, unstable ? ", UNSTABLE" : "", held ? "" : ", FAILED");
+
+      if (!held && failures++ == 0) {
+        failedWing = wing.aircraft->name;
+        failedLeader = leader.aircraft->name;
       }
     }
   }
 
-  ck_assert_int_gt(flown, 2 * Pm_NumAircraft());
+  ck_assert_msg(failures == 0, "%d of %d formations failed, the first %s beside %s", failures, flown, failedWing, failedLeader);
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (!inFlight[i]) {
+      Test_Report("%s is in no formation pair\n", Pm_Aircraft(i)->name);
+    }
+    ck_assert(inFlight[i]);
+  }
+
+  ck_assert_int_eq(flown, 4 * (int32_t) lengthof(formationPairs));
 } END_TEST
 
 /**
@@ -272,13 +349,13 @@ static Vec3 Test_FormationSlot(const Test_Flight *leader, float back, float side
  * the wingman's least airspeed as a share of its stalling speed, and whether either left controlled
  * flight.
  */
-static void Test_FormationInWind(Test_Flight *leader, Test_Flight *wing, PMoveFormation *f, const Vec3 direction, float cruise,
+static void Test_FormationInWind(Test_Flight *leader, Test_Flight *wing, PMoveFormation *f, PMoveClimb *climb, const Vec3 direction, float cruise,
                                  float back, float side, float seconds, float *worst, float *closest, float *slowest, bool *unstable) {
 
   const float steps = seconds * 1000.f / TEST_MSEC;
   const int32_t decide = 100 / TEST_MSEC;
 
-  Vec3 course = Vec3_Normalize(wing->pm.s.velocity);
+  Vec3 course = Vec3_Normalize(wing->pm.s.velocity), leading = Vec3_Normalize(leader->pm.s.velocity);
   float throttle = wing->controls.throttle;
 
   *worst = 0.f;
@@ -288,9 +365,11 @@ static void Test_FormationInWind(Test_Flight *leader, Test_Flight *wing, PMoveFo
     const Vec3 leaderWind = Pm_WindAt(leader->pm.s.origin, 300.f);
     const float leaderAirspeed = Vec3_Length(Vec3_Subtract(leader->pm.s.velocity, leaderWind));
 
-    leader->controls.throttle = Clampf(.7f + .06f * (cruise - leaderAirspeed), .2f, 1.f);
-    const Vec3 leaderCourse = Pm_LimitTurn(Vec3_Normalize(leader->pm.s.velocity), direction, 5.f);
-    Pm_FlyTowardInWind(leader->aircraft, &leader->pm.s, Pm_CrabCourse(leaderCourse, leaderWind, leaderAirspeed), leaderWind, &leader->controls);
+    if (k % decide == 0) {
+      leader->controls.throttle = Pm_LeadThrottle(leader->aircraft, leader->pm.s.origin.z, leaderAirspeed, cruise, 0.f, 1.f, 1.f);
+      leading = Test_LeadDirection(leader, direction, leaderWind, climb);
+    }
+    Pm_FlyTowardInWind(leader->aircraft, &leader->pm.s, Pm_CrabCourse(leading, leaderWind, leaderAirspeed), leaderWind, &leader->controls);
     Test_Step(leader);
 
     const Vec3 wind = Pm_WindAt(wing->pm.s.origin, 300.f);
@@ -343,21 +422,23 @@ START_TEST(check_Aces_FormationInWind) {
     { "abeam", 8.f, 90.f },
   };
 
+  // ten metres behind or ahead of its slot, along the track
   const struct {
     const char *name;
-    Vec3 offset;
+    float along;
   } starts[] = {
-    { "behind", { { -150.f, -120.f, -20.f } } },
-    { "ahead", { { 150.f, -100.f, 20.f } } },
+    { "behind", -10.f },
+    { "ahead", 10.f },
   };
+
+  int32_t flown = 0, failures = 0;
+  const char *failed = NULL, *failedWind = NULL;
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     const float cruise = Pm_FormationSpeed(a->maxSpeed, a->stallSpeed);
-    if (cruise == 0.f) {
-      continue;
-    }
+    ck_assert_msg(cruise > 0.f, "%s can not fly beside itself", a->name);
 
     for (size_t w = 0; w < lengthof(winds); w++) {
       for (size_t s = 0; s < lengthof(starts); s++) {
@@ -365,39 +446,44 @@ START_TEST(check_Aces_FormationInWind) {
         Pm_SetWind(&(PMoveWind) { .speed = winds[w].speed, .angle = winds[w].angle });
 
         Test_Flight leader, wing;
-        Test_Launch(&leader, i, cruise, 0.f, 1500.f);
-        Test_Launch(&wing, i, cruise, 0.f, 1500.f);
+        Test_Launch(&leader, i, cruise, 0.f, TEST_FORMATION_ALTITUDE);
+        Test_Launch(&wing, i, cruise, 0.f, TEST_FORMATION_ALTITUDE);
 
         const float span = Pm_Wingspan(a);
         const float back = 2.5f * span, lateral = 4.f * span;
 
-        wing.pm.s.origin = Vec3_Add(leader.pm.s.origin, starts[s].offset);
+        wing.pm.s.origin = Vec3_Add(leader.pm.s.origin, MakeVec3(-back + starts[s].along, -lateral, 0.f));
 
         // both are launched at the cruising speed through the air, carried by it
         leader.pm.s.velocity = Vec3_Add(leader.pm.s.velocity, Pm_WindAt(leader.pm.s.origin, 300.f));
         wing.pm.s.velocity = Vec3_Add(wing.pm.s.velocity, Pm_WindAt(wing.pm.s.origin, 300.f));
 
         PMoveFormation f = { 0 };
+        PMoveClimb climb = { 0 };
         float closest = FLT_MAX, slowest = FLT_MAX, straight, turning;
         bool unstable = false;
 
-        Test_FormationInWind(&leader, &wing, &f, MakeVec3(1.f, 0.f, 0.f), cruise, back, lateral, 90.f, &straight, &closest, &slowest, &unstable);
-        Test_FormationInWind(&leader, &wing, &f, MakeVec3(0.f, 1.f, 0.f), cruise, back, lateral, 40.f, &turning, &closest, &slowest, &unstable);
+        Test_FormationInWind(&leader, &wing, &f, &climb, MakeVec3(1.f, 0.f, 0.f), cruise, back, lateral, 90.f, &straight, &closest, &slowest, &unstable);
+        Test_FormationInWind(&leader, &wing, &f, &climb, MakeVec3(0.f, 1.f, 0.f), cruise, back, lateral, 40.f, &turning, &closest, &slowest, &unstable);
 
         Pm_SetWind(NULL);
 
-        Test_Report("%s, the wind %s, from %s its slot: %.0f m off its slot straight, %.0f m turning, %.0f m at the nearest, "
-               "%.2f of its stall at the slowest, span %.1f m%s\n", a->name, winds[w].name, starts[s].name,
-               straight, turning, closest, slowest, span, unstable ? ", UNSTABLE" : "");
+        const bool held = !unstable && closest > 2.f * span && slowest > 1.1f && straight < 4.f * span && turning < 10.f * span;
+        flown++;
 
-        ck_assert(!unstable);
-        ck_assert_float_gt(closest, 2.f * span);
-        ck_assert_float_gt(slowest, 1.1f);
-        ck_assert_float_lt(straight, 4.f * span);
-        ck_assert_float_lt(turning, 10.f * span);
+        Test_Report("%s, the wind %s, from %s its slot: %.0f m off its slot straight, %.0f m turning, %.0f m at the nearest, "
+               "%.2f of its stall at the slowest, span %.1f m%s%s\n", a->name, winds[w].name, starts[s].name,
+               straight, turning, closest, slowest, span, unstable ? ", UNSTABLE" : "", held ? "" : ", FAILED");
+
+        if (!held && failures++ == 0) {
+          failed = a->name;
+          failedWind = winds[w].name;
+        }
       }
     }
   }
+
+  ck_assert_msg(failures == 0, "%d of %d formations in the wind failed, the first %s, the wind %s", failures, flown, failed, failedWind);
 } END_TEST
 
 /**
@@ -633,101 +719,114 @@ START_TEST(check_Aces_BotPatrolClimb) {
 } END_TEST
 
 /**
- * @brief A flight climbs as its leader climbs it in the game: at the climbing speed of its aircraft that
- * climbs the fastest, and at the rate at which its aircraft that climbs the slowest climbs there at 0.85
- * of its throttle, the leader's own throttle set for that climb, and holding the speed, and turning
- * gently, while its wingman holds its slot by Pm_FormationCourse, a decision every 100 ms. From 500 m
- * to 1500 m, each aircraft beside itself, and beside the best climber of all as its leader, its
- * wingman holds its slot within six wingspans, never nearer the leader than two, and neither stalls,
- * spins or crashes.
+ * @brief A flight climbs as its leader climbs it in the game: at the speed and the rate that
+ * Pm_FlightClimb gives it at 0.85 of its throttle, the leader's own throttle set for that climb, and
+ * holding the speed, and turning gently, while its wingman holds its slot by Pm_FormationCourse, a
+ * decision every 100 ms. From 500 m to 1500 m, each aircraft beside itself, and each pair of
+ * formationPairs both ways about, that can climb there, its wingman holds its slot within six wingspans,
+ * never nearer the leader than two, and neither stalls, spins or crashes. A heavy bomber at 0.85 of its
+ * throttle takes twenty minutes or more.
  */
 START_TEST(check_Aces_FormationClimb) {
 
-  int32_t best = 0;
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->climbRate > Pm_Aircraft(best)->climbRate) {
-      best = i;
-    }
-  }
-
   const int32_t decide = 100 / TEST_MSEC;
-  int32_t flown = 0;
+  int32_t flown = 0, failures = 0;
+  const char *failedWing = NULL, *failedLeader = NULL;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    const int32_t leaders[] = { i, best };
+  const int32_t selves = Pm_NumAircraft(), pairs = 2 * (int32_t) lengthof(formationPairs);
 
-    for (size_t l = 0; l < lengthof(leaders); l++) {
-      const PMoveAircraft *lead = Pm_Aircraft(leaders[l]), *follow = Pm_Aircraft(i);
+  for (int32_t p = 0; p < selves + pairs; p++) {
 
-      const float cruise = Pm_FormationSpeed(Minf(lead->maxSpeed, follow->maxSpeed), Maxf(lead->stallSpeed, follow->stallSpeed));
-      if ((l > 0 && leaders[l] == i) || cruise == 0.f || Pm_Ceiling(follow, .85f, .5f) < 1500.f || Pm_Ceiling(lead, .85f, .5f) < 1500.f) {
-        continue;
+    int32_t li, wi;
+    if (p < selves) {
+      li = wi = p;
+    } else {
+      const int32_t pair = (p - selves) % (int32_t) lengthof(formationPairs);
+      const bool swapped = p - selves >= (int32_t) lengthof(formationPairs);
+      li = Test_AircraftIndex(swapped ? formationPairs[pair].wing : formationPairs[pair].leader);
+      wi = Test_AircraftIndex(swapped ? formationPairs[pair].leader : formationPairs[pair].wing);
+      ck_assert_int_ge(li, 0);
+      ck_assert_int_ge(wi, 0);
+    }
+
+    const PMoveAircraft *lead = Pm_Aircraft(li), *follow = Pm_Aircraft(wi);
+
+    const float cruise = Pm_FormationSpeed(Minf(lead->maxSpeed, follow->maxSpeed), Maxf(lead->stallSpeed, follow->stallSpeed));
+    ck_assert_msg(cruise > 0.f, "%s and %s can not fly together", lead->name, follow->name);
+
+    if (Pm_Ceiling(follow, .85f, .5f) < 1500.f || Pm_Ceiling(lead, .85f, .5f) < 1500.f) {
+      continue;
+    }
+    flown++;
+
+    Test_Flight leader, wing;
+    Test_Launch(&leader, li, cruise, 0.f, 500.f);
+    Test_Launch(&wing, wi, cruise, 0.f, 500.f);
+
+    const float span = Maxf(Pm_Wingspan(lead), Pm_Wingspan(follow));
+    const float back = 2.5f * span, side = 4.f * span;
+
+    wing.pm.s.origin = Test_FormationSlot(&leader, back, side);
+
+    const PMoveAircraft *flight[] = { lead, follow };
+    const float condition[] = { 1.f, 1.f };
+
+    PMoveClimb climb = { 0 };
+    PMoveFormation f = { 0 };
+    Vec3 leaderCourse = MakeVec3(1.f, 0.f, 0.f), wingCourse = MakeVec3(1.f, 0.f, 0.f);
+
+    float worst = 0.f, closest = FLT_MAX, seconds = 0.f;
+    bool unstable = false;
+
+    for (int32_t k = 0; leader.pm.s.origin.z < 1450.f && seconds < 1800.f; k++, seconds += TEST_MSEC / 1000.f) {
+
+      if (k % decide == 0) {
+        const float altitude = leader.pm.s.origin.z;
+
+        float speed, rate;
+        Pm_FlightClimb(flight, condition, lengthof(flight), altitude, .85f, &speed, &rate);
+        const float angle = Pm_ClimbAngle(&leader.pm.s, Vec3_Zero(), 1500.f, speed, rate, .1f, &climb);
+
+        leader.controls.throttle = Pm_LeadThrottle(lead, altitude, Test_Speed(&leader), speed, rate, 1.f, .85f);
+
+        // straight for a minute, and then a gentle turn to the left
+        const Vec3 waypoint = seconds < 60.f ? MakeVec3(1.f, 0.f, 0.f) : MakeVec3(0.f, 1.f, 0.f);
+        const Vec3 track = Vec3_Normalize(MakeVec3(leader.pm.s.velocity.x, leader.pm.s.velocity.y, 0.f));
+        const Vec3 course = Pm_LimitTurn(track, waypoint, 5.f);
+        leaderCourse = Vec3_Fmaf(Vec3_Scale(course, cosf(angle)), sinf(angle), Vec3_Up());
+
+        const float keep = 2.5f * span;
+        const Vec3 avoid = Pm_Separation(wing.pm.s.origin, wing.pm.s.velocity, leader.pm.s.origin, leader.pm.s.velocity, keep);
+        Pm_FormationCourse(follow, &wing.pm.s, Test_FormationSlot(&leader, back, side), leader.pm.s.velocity, Vec3_Zero(), avoid, .1f, &f, &wingCourse, &wing.controls.throttle);
       }
-      flown++;
 
-      Test_Flight leader, wing;
-      Test_Launch(&leader, leaders[l], cruise, 0.f, 500.f);
-      Test_Launch(&wing, i, cruise, 0.f, 500.f);
+      Pm_FlyToward(lead, &leader.pm.s, leaderCourse, &leader.controls);
+      Test_Step(&leader);
+      Pm_FlyToward(follow, &wing.pm.s, wingCourse, &wing.controls);
+      Test_Step(&wing);
 
-      const float span = Maxf(Pm_Wingspan(lead), Pm_Wingspan(follow));
-      const float back = 2.5f * span, side = 4.f * span;
+      closest = Minf(closest, Vec3_Distance(leader.pm.s.origin, wing.pm.s.origin));
+      unstable |= (leader.pm.s.flags & (PMF_SPINNING | PMF_STALLED | PMF_CRASHED)) != 0;
+      unstable |= (wing.pm.s.flags & (PMF_SPINNING | PMF_STALLED | PMF_CRASHED)) != 0;
 
-      wing.pm.s.origin = Test_FormationSlot(&leader, back, side);
-
-      PMoveClimb climb = { 0 };
-      PMoveFormation f = { 0 };
-      Vec3 leaderCourse = MakeVec3(1.f, 0.f, 0.f), wingCourse = MakeVec3(1.f, 0.f, 0.f);
-
-      float worst = 0.f, closest = FLT_MAX, seconds = 0.f;
-      bool unstable = false;
-
-      for (int32_t k = 0; leader.pm.s.origin.z < 1450.f && seconds < 1200.f; k++, seconds += TEST_MSEC / 1000.f) {
-
-        if (k % decide == 0) {
-          const float altitude = leader.pm.s.origin.z;
-          const float speed = Maxf(Pm_ClimbSpeed(lead, altitude), Pm_ClimbSpeed(follow, altitude));
-          const float rate = Minf(Pm_ClimbRate(lead, altitude, speed, .85f, 1.f), Pm_ClimbRate(follow, altitude, speed, .85f, 1.f));
-          const float angle = Pm_ClimbAngle(&leader.pm.s, Vec3_Zero(), 1500.f, speed, rate, .1f, &climb);
-
-          const float throttle = Pm_ClimbThrottle(lead, altitude, speed, rate, 1.f);
-          leader.controls.throttle = Clampf(throttle + .06f * (speed - Test_Speed(&leader)), .2f, .85f);
-
-          // straight for a minute, and then a gentle turn to the left
-          const Vec3 waypoint = seconds < 60.f ? MakeVec3(1.f, 0.f, 0.f) : MakeVec3(0.f, 1.f, 0.f);
-          const Vec3 track = Vec3_Normalize(MakeVec3(leader.pm.s.velocity.x, leader.pm.s.velocity.y, 0.f));
-          const Vec3 course = Pm_LimitTurn(track, waypoint, 5.f);
-          leaderCourse = Vec3_Fmaf(Vec3_Scale(course, cosf(angle)), sinf(angle), Vec3_Up());
-
-          const float keep = 2.5f * span;
-          const Vec3 avoid = Pm_Separation(wing.pm.s.origin, wing.pm.s.velocity, leader.pm.s.origin, leader.pm.s.velocity, keep);
-          Pm_FormationCourse(follow, &wing.pm.s, Test_FormationSlot(&leader, back, side), leader.pm.s.velocity, Vec3_Zero(), avoid, .1f, &f, &wingCourse, &wing.controls.throttle);
-        }
-
-        Pm_FlyToward(lead, &leader.pm.s, leaderCourse, &leader.controls);
-        Test_Step(&leader);
-        Pm_FlyToward(follow, &wing.pm.s, wingCourse, &wing.controls);
-        Test_Step(&wing);
-
-        closest = Minf(closest, Vec3_Distance(leader.pm.s.origin, wing.pm.s.origin));
-        unstable |= (leader.pm.s.flags & (PMF_SPINNING | PMF_STALLED | PMF_CRASHED)) != 0;
-        unstable |= (wing.pm.s.flags & (PMF_SPINNING | PMF_STALLED | PMF_CRASHED)) != 0;
-
-        if (seconds > 30.f) {
-          worst = Maxf(worst, Vec3_Distance(Test_FormationSlot(&leader, back, side), wing.pm.s.origin));
-        }
+      if (seconds > 30.f) {
+        worst = Maxf(worst, Vec3_Distance(Test_FormationSlot(&leader, back, side), wing.pm.s.origin));
       }
+    }
 
-      Test_Report("%s beside %s, climbing: %.0f m in %.1f min, %.0f m off its slot at the worst, %.0f m at the nearest, "
-                  "span %.1f m%s\n", follow->name, lead->name, leader.pm.s.origin.z - 500.f, seconds / 60.f, worst, closest,
-                  span, unstable ? ", UNSTABLE" : "");
+    const bool held = !unstable && leader.pm.s.origin.z >= 1450.f && closest > 2.f * span && worst < 6.f * span;
 
-      ck_assert(!unstable);
-      ck_assert_float_ge(leader.pm.s.origin.z, 1450.f);
-      ck_assert_float_gt(closest, 2.f * span);
-      ck_assert_float_lt(worst, 6.f * span);
+    Test_Report("%s beside %s, climbing: %.0f m in %.1f min, %.0f m off its slot at the worst, %.0f m at the nearest, "
+                "span %.1f m%s%s\n", follow->name, lead->name, leader.pm.s.origin.z - 500.f, seconds / 60.f, worst, closest,
+                span, unstable ? ", UNSTABLE" : "", held ? "" : ", FAILED");
+
+    if (!held && failures++ == 0) {
+      failedWing = follow->name;
+      failedLeader = lead->name;
     }
   }
 
+  ck_assert_msg(failures == 0, "%d of %d climbing formations failed, the first %s beside %s", failures, flown, failedWing, failedLeader);
   ck_assert_int_gt(flown, Pm_NumAircraft());
 } END_TEST
 

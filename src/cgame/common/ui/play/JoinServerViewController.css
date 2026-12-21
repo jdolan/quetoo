@@ -24,40 +24,12 @@
   min-width: 100;
 }
 
-#servers .error > Text {
-  color: darkred;
-}
-
-#servers .pingUnanswered > Text {
-  color: #888888;
-}
-
-#servers .pingOver > Text {
-  color: #e06060;
-}
-
-#servers .pingFast > Text {
-  color: #8fc7dc;
-}
-
 .joinEmptyState {
   min-height: 620;
 }
 
-.joinEmptyState > Text {
-  color: #888888;
-}
-
 .joinDetailTitle > Text {
   font-size: 24;
-}
-
-.joinDetailAddress > Text {
-  color: #888888;
-}
-
-.joinDetailHint > Text {
-  color: #888888;
 }
 
 .joinDetailMapshot {
@@ -75,8 +47,4 @@
 
 .joinDetailCaption {
   min-width: 140;
-}
-
-.joinDetailCaption > Text {
-  color: #888888;
 }

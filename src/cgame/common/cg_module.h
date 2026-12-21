@@ -413,6 +413,23 @@ typedef MainViewController *(*CGameMainViewControllerHook)(void);
 
 extern CGameMainViewControllerHook Cg_MainViewController;
 
+typedef struct Stylesheet Stylesheet;
+
+/**
+ * @brief The game's own look: a stylesheet that the Theme applies over `ui/common.css`, with the
+ * palette and the faces of its menus. Register each font it names with `Cg_CacheFont` first.
+ * @return A new reference, which the client game adds to the Theme just after `ui/common.css`,
+ * and removes and releases as it shuts down; or `NULL`, for Quetoo's look.
+ * @details Replace it; it does not chain. Defaults to `NULL`, in cg_ui.c.
+ * @remarks The Theme applies its stylesheets in the order they were added, and a later one wins
+ * whatever the specificity of its selectors. This one wins over `ui/common.css`, then, but not over
+ * a View's own stylesheet, which the View adds later, as it moves to the window. A color that a
+ * game restyles belongs in `ui/common.css`, not in a View's stylesheet.
+ */
+typedef Stylesheet *(*CGameStylesheetHook)(void);
+
+extern CGameStylesheetHook Cg_Stylesheet;
+
 /**
  * @brief The view is prepared for this frame, and the scene is about to be
  * populated. Called on the main thread each frame the client is active, with

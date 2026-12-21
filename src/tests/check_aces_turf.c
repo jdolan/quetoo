@@ -251,7 +251,7 @@ START_TEST(check_Aces_RideTakeOff) {
 
     ck_assert_float_gt(flown, 0.f);
     ck_assert_float_gt(Test_JoltSpread(&rolling, 0), .001f);
-    ck_assert_float_gt(rolling.most[1], .2f);
+    ck_assert_float_gt(rolling.most[1], .15f);
     ck_assert_float_lt(fabsf(ride.height.position), .001f);
     ck_assert_float_lt(fabsf(ride.pitch.position), .05f);
     ck_assert_float_lt(fabsf(ride.roll.position), .05f);

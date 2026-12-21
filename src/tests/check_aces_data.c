@@ -559,6 +559,22 @@ START_TEST(check_Aces_UnitsPerMetre) {
 
 } END_TEST
 
+/**
+ * @brief The paintings of oil that GogglesView lands on the goggles, three of each of its layers, are
+ * in aces-data, as its goggles_oil.py paints them.
+ */
+START_TEST(check_Aces_OilPaintings) {
+
+  const char *layers[] = { "film", "splash", "spray" };
+
+  for (size_t i = 0; i < lengthof(layers); i++) {
+    for (int32_t n = 1; n <= 3; n++) {
+      const char *name = va("pics/oil/%s-%d.png", layers[i], n);
+      ck_assert_msg(Fs_Exists(name), "%s is missing", name);
+    }
+  }
+} END_TEST
+
 void Test_AddDataTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_UnitsPerMetre);
@@ -574,4 +590,5 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
   tcase_add_test(tcase, check_Aces_SeatsConfig);
   tcase_add_test(tcase, check_Aces_Seats);
+  tcase_add_test(tcase, check_Aces_OilPaintings);
 }

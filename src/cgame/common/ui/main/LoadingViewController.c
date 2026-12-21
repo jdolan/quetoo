@@ -51,7 +51,6 @@ static void loadView(ViewController *self) {
   assert(self->view->stylesheet);
 
   $(this->logo, setImageWithResourceName, "ui/loading.png");
-  $(this->progressBar->foreground, setImageWithResourceName, "ui/progress_bar.png");
 }
 
 #pragma mark - LoadingViewController
