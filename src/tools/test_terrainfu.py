@@ -32,10 +32,10 @@ except ImportError:
 
 try:
   import skimage  # noqa: F401
-  from terrainfu import chart, roads, streets, terrainmap, water
+  from terrainfu import chart, grade, roads, streets, terrainmap, water
   from terrainfu.water import WaterSpec
 except ImportError:
-  chart = roads = streets = terrainmap = water = None
+  chart = grade = roads = streets = terrainmap = water = None
 
 try:
   from terrainfu import sites
@@ -1993,6 +1993,100 @@ class SitesTest(unittest.TestCase):
       with contextlib.redirect_stderr(io.StringIO()):
         self.assertEqual(terrainfu.main(["mask", terrain, grass, "--sites", listed]), 1)
         self.assertEqual(terrainfu.main(args + ["--sites", str(Path(d) / "missing.txt")]), 1)
+
+
+@unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class GradeTest(unittest.TestCase):
+  """A river 20 units wide, painted straight across rolling land that rises to the east, on a 401 by 401 map of a
+  2000 unit square, five units a pixel."""
+
+  EXTENT = (2000.0, 2000.0)
+
+  def land(self):
+    xs = np.linspace(-1000, 1000, 401)
+    x, y = np.meshgrid(xs, xs[::-1])
+    return 100 + 0.01 * x + 20 * np.sin(x / 120) + 10 * np.cos(y / 170), x, y
+
+  def river(self, y, lake=None):
+    blue = (np.abs(y) <= 10).astype(float)
+    if lake is not None:
+      x = np.meshgrid(np.linspace(-1000, 1000, 401), np.linspace(-1000, 1000, 401))[0]
+      blue[np.hypot(x - lake[0], y - lake[1]) <= lake[2]] = 1.0
+    return blue
+
+  def water_above_banks(self, z, blue, out):
+    """The ground `out` units beside the water, less the water's height, at each pixel `out` from it."""
+    def height(x, y):
+      col, row = (x + 1000) / 5, (1000 - y) / 5
+      return float(ndimage_map(z, row, col))
+    from scipy import ndimage
+
+    def ndimage_map(a, row, col):
+      return ndimage.map_coordinates(a, [[row], [col]], order=1, mode="nearest")[0]
+    plan = water.plan_water(WaterSpec(blue), height, (-1000, 1000), (-1000, 1000), 12)
+    dist, (nr, nc) = ndimage.distance_transform_edt(blue <= 0.5, return_indices=True, sampling=5)
+    ring = (blue <= 0.5) & (np.abs(dist - out) < 2.6)
+    return z[ring] - plan.level[nr[ring], nc[ring]]
+
+  def test_the_banks_never_rise_downstream_and_the_water_lies_just_below_them(self):
+    z, x, y = self.land()
+    blue = self.river(y)
+    graded, report = grade.grade(z, blue, self.EXTENT)
+    self.assertEqual(len(report), 1)
+    # the river leaves the map at both ends: its mouth is the west, where its bank is lower
+    self.assertLess(report[0]["mouth"][0], -900)
+    bank = graded[np.abs(y[:, 0]) <= 40]
+    self.assertTrue((np.diff(bank, axis=1) >= -1e-6).all())
+    # the water lies a freeboard below its banks, and a little more where the river runs steep, as here it climbs
+    # up to eight in a hundred, where `terrainfu brushes` lowers it toward the water just downstream
+    before, after = self.water_above_banks(z, blue, 15), self.water_above_banks(graded, blue, 15)
+    self.assertGreater(float(np.median(before)), 5)
+    self.assertGreater(float(before.max()), 30)
+    self.assertLess(float(np.median(after)), 1.6)
+    self.assertLess(float(after.max()), 4)
+    self.assertGreater(float(after.min()), 0)
+
+  def test_the_land_beyond_is_cut_no_steeper_than_the_slope_and_far_land_is_untouched(self):
+    z, x, y = self.land()
+    graded, _ = grade.grade(z, self.river(y), self.EXTENT, slope=20)
+    changed = np.abs(graded - z) > 0.01
+    self.assertTrue(changed.any())
+    gy, gx = np.gradient(graded, 5.0)
+    steepest = np.degrees(np.arctan(np.hypot(gx, gy)))
+    beyond = np.abs(y) > 10 + 60 + 10
+    # the land itself is no steeper than 14 degrees: a valley's cut walls are no steeper than the slope, and where the
+    # land lies below the river, it falls from the bank no steeper than the fall, 35
+    cut, filled = beyond & (graded < z - 0.01), beyond & (graded > z + 0.01)
+    self.assertTrue(cut.any() and filled.any())
+    self.assertLess(float(steepest[cut].max()), 21)
+    self.assertLess(float(steepest[filled].max()), 36)
+    far = np.abs(y) > 600
+    np.testing.assert_array_equal(graded[far], z[far])
+
+  def test_a_lake_on_the_river_is_flat(self):
+    z, x, y = self.land()
+    blue = self.river(y, lake=(200, 0, 150))
+    graded, _ = grade.grade(z, blue, self.EXTENT)
+    middle = np.hypot(x - 200, y) <= 60
+    self.assertLess(float(np.ptp(graded[middle])), 0.01)
+
+  def test_the_cli_writes_a_heightmap_the_size_of_the_one_given(self):
+    z, x, y = self.land()
+    with tempfile.TemporaryDirectory() as d:
+      heights, terrain, out = (str(Path(d) / n) for n in ("h.png", "t.png", "g.png"))
+      Image.frombytes("I;16", (401, 401), np.round((z - 0) / 400 * 65535).astype("<u2").tobytes()).save(heights)
+      # the terrain map twice the size, as Verdun's is
+      big = np.kron(self.river(y), np.ones((2, 2)))[:801, :801]
+      rgb = np.zeros((801, 801, 3), dtype=np.uint8)
+      rgb[..., 2] = np.round(big * 255).astype(np.uint8)
+      Image.fromarray(rgb, "RGB").save(terrain)
+      args = ["grade", heights, terrain, out, "--size", "2000", "2000", "--z-range", "0", "400"]
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(args), 0)
+        self.assertEqual(terrainfu.main(args + ["--fill", "2"]), 1)
+      graded = Image.open(out)
+      self.assertEqual((graded.size, graded.mode), ((401, 401), "I;16"))
+      self.assertFalse(np.array_equal(np.asarray(graded), np.asarray(Image.open(heights))))
 
 
 if __name__ == "__main__":
