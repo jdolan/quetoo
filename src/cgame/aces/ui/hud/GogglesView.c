@@ -33,12 +33,6 @@
 #define GOGGLES_WOUND_DEEPEN .15f
 
 /**
- * @brief The share of its speed at full throttle in level flight that the engine must turn at to throw
- * oil: one that has stopped, or only windmills, throws none.
- */
-#define GOGGLES_OIL_TURNING .25f
-
-/**
  * @brief The least and the most that the view is zoomed in on a spatter's painting, so that each is
  * seen a region of its own, and its drops larger than the painting's; and the share of the interval
  * between spatters, at the least and the most, that the next lands after, so that they land
@@ -184,10 +178,9 @@ static void updateOil(GogglesView *this, const PlayerState *ps, uint32_t now) {
   const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
 
   const bool flying = ps->pmState.type == PM_NORMAL && !ps->stats[STAT_SPECTATOR];
-  const bool turning = a->rpm > 0.f && ps->stats[STAT_ENGINE_RPM] > GOGGLES_OIL_TURNING * a->rpm;
+  const bool turning = a->rpm > 0.f && Cg_OilTurning(ps->stats[STAT_ENGINE_RPM] / a->rpm);
 
-  const bool rotary = a->engine == PM_ENGINE_ROTARY || a->engine == PM_ENGINE_COUNTER_ROTARY;
-  const float leak = flying && turning ? Cg_OilLeak(ps->stats[STAT_ENGINE_HEALTH] / 1000.f, rotary) : 0.f;
+  const float leak = flying && turning ? Cg_OilLeak(ps->stats[STAT_ENGINE_HEALTH] / 1000.f) : 0.f;
 
   if (leak <= 0.f) {
     this->nextOil = 0;

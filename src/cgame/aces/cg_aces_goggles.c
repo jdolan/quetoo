@@ -38,11 +38,19 @@
 #define CG_OIL_WORST .25f
 
 /**
- * @brief How badly a whole rotary leaks: its oil is lost as it runs, pumped through it once, burned
- * with its fuel or thrown out with its exhaust, a lightly hurt engine's spatter every seven seconds or
- * so, and thinly.
+ * @brief The droplets of castor oil that a whole rotary throws back onto its pilot's goggles each
+ * second at its rated speed, and the share of that speed beyond which it throws no more. Its oil is
+ * lost as it runs, pumped through it once, and burned with its fuel or thrown out with its exhaust,
+ * and its pilot flew in a fine shower of it.
  */
-#define CG_OIL_ROTARY .05f
+#define CG_OIL_SHOWER 30.f
+#define CG_OIL_SHOWER_RPM 1.25f
+
+/**
+ * @brief The share of its rated speed, its speed at full throttle in level flight, that an engine must
+ * turn at to throw any oil: one that has stopped, or only windmills, throws none.
+ */
+#define CG_OIL_TURNING .25f
 
 /**
  * @brief The mean milliseconds between the spatters of an engine that leaks a little, and of one that
@@ -98,11 +106,27 @@ float Cg_WoundHaze(float wound) {
 /**
  * @see cg_aces_goggles.h
  */
-float Cg_OilLeak(float engine, bool rotary) {
+float Cg_OilLeak(float engine) {
+  return Clampf01((CG_OIL_HEALTHY - engine) / (CG_OIL_HEALTHY - CG_OIL_WORST));
+}
 
-  const float hurt = Clampf01((CG_OIL_HEALTHY - engine) / (CG_OIL_HEALTHY - CG_OIL_WORST));
+/**
+ * @see cg_aces_goggles.h
+ */
+bool Cg_OilTurning(float rpm) {
+  return rpm > CG_OIL_TURNING;
+}
 
-  return rotary ? Maxf(CG_OIL_ROTARY, hurt) : hurt;
+/**
+ * @see cg_aces_goggles.h
+ */
+float Cg_OilShower(float rpm) {
+
+  if (!Cg_OilTurning(rpm)) {
+    return 0.f;
+  }
+
+  return CG_OIL_SHOWER * Minf(rpm, CG_OIL_SHOWER_RPM);
 }
 
 /**

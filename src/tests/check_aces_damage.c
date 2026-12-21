@@ -873,32 +873,37 @@ START_TEST(check_Aces_WoundCurves) {
 } END_TEST
 
 /**
- * @brief A whole engine throws no oil but a rotary, which throws a little, and a hurt one throws it
- * oftener and thicker the worse it is hurt; the wind wipes it away faster the faster the aircraft flies; and a spatter lands, clings and is
- * wiped away until none is left.
+ * @brief A whole engine throws no spatters of oil, and a hurt one throws them oftener and thicker the
+ * worse it is hurt; a rotary showers its pilot in droplets of castor oil as it runs, a few every few
+ * frames; the wind wipes the oil away faster the faster the aircraft flies; and a spatter lands, clings
+ * and is wiped away until none is left.
  */
 START_TEST(check_Aces_OilCurves) {
 
-  ck_assert_float_eq(Cg_OilLeak(1.f, false), 0.f);
-  ck_assert_float_eq(Cg_OilLeak(.98f, false), 0.f);
-  ck_assert(Cg_OilLeak(.9f, false) > 0.f);
-  ck_assert_float_eq(Cg_OilLeak(0.f, false), 1.f);
+  ck_assert_float_eq(Cg_OilLeak(1.f), 0.f);
+  ck_assert_float_eq(Cg_OilLeak(.98f), 0.f);
+  ck_assert(Cg_OilLeak(.9f) > 0.f);
+  ck_assert_float_eq(Cg_OilLeak(0.f), 1.f);
 
   for (float e = .95f; e >= 0.f; e -= .05f) {
-    ck_assert(Cg_OilLeak(e, false) >= Cg_OilLeak(e + .05f, false));
-    ck_assert(Cg_OilInterval(Cg_OilLeak(e, false)) <= Cg_OilInterval(Cg_OilLeak(e + .05f, false)));
-    ck_assert(Cg_OilThickness(Cg_OilLeak(e, false)) >= Cg_OilThickness(Cg_OilLeak(e + .05f, false)));
+    ck_assert(Cg_OilLeak(e) >= Cg_OilLeak(e + .05f));
+    ck_assert(Cg_OilInterval(Cg_OilLeak(e)) <= Cg_OilInterval(Cg_OilLeak(e + .05f)));
+    ck_assert(Cg_OilThickness(Cg_OilLeak(e)) >= Cg_OilThickness(Cg_OilLeak(e + .05f)));
   }
 
-  // a whole rotary throws its castor oil now and then, thinly, as it runs; hurt, as any engine does
-  const float rotary = Cg_OilLeak(1.f, true);
-  ck_assert(rotary > 0.f);
-  ck_assert_uint_ge(Cg_OilInterval(rotary), 5000);
-  ck_assert(Cg_OilThickness(rotary) < .6f);
-  ck_assert_float_eq(Cg_OilLeak(0.f, true), 1.f);
+  // a rotary throws none at rest or turning over, and at its rated speed, one to three droplets at a
+  // time, a few every few frames of sixty a second: a burst at least every ten
+  ck_assert(!Cg_OilTurning(0.f));
+  ck_assert(!Cg_OilTurning(.2f));
+  ck_assert(Cg_OilTurning(.5f));
+  ck_assert_float_eq(Cg_OilShower(0.f), 0.f);
+  ck_assert_float_eq(Cg_OilShower(.2f), 0.f);
+  ck_assert(Cg_OilShower(.4f) > 0.f);
+  ck_assert(2.f / Cg_OilShower(1.f) < 10.f / 60.f);
+  ck_assert(Cg_OilShower(1.f) < 60.f);
 
-  for (float e = 0.f; e <= 1.f; e += .05f) {
-    ck_assert(Cg_OilLeak(e, true) >= Cg_OilLeak(e, false));
+  for (float rpm = .3f; rpm <= 1.5f; rpm += .05f) {
+    ck_assert(Cg_OilShower(rpm) >= Cg_OilShower(rpm - .05f));
   }
 
   ck_assert_uint_ge(Cg_OilInterval(0.f), 8000);
