@@ -171,22 +171,6 @@
 #define BUTTON_ATTACK3 (1 << 2)
 
 /**
- * @brief The button that engages the auto-level: the aircraft works its own stick and rudder to
- * roll its wings level and hold its flight path level, as far as its wing allows short of the
- * stall. The throttle stays the pilot's.
- */
-#define BUTTON_AUTO_LEVEL (1 << 4)
-
-/**
- * @brief Set in every command while the engine's magnetos are on, which only the pilot's starting it
- * switches them, or an engine that arrives running: so that a command lost on the way does not
- * switch them off, and one that says nothing of them, as a client's does before it knows it flies,
- * does not switch them on. With them off the engine delivers no power, and turns over only as the
- * air windmills its propeller.
- */
-#define BUTTON_MAGNETOS (1 << 5)
-
-/**
  * @brief Set while the pilot holds a rotary engine's blip switch, which interrupts its ignition
  * circuit, the magnetos still on: it delivers no power while held, and catches again as it is let
  * go. An engine with a throttle has no blip switch, and ignores it.
@@ -1130,10 +1114,10 @@ float Pm_MixtureExcess(const PMoveAircraft *aircraft, const PMoveControls *contr
 float Pm_Detonation(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
 
 /**
- * @return True if the aircraft's engine fires for the command's buttons: its magnetos are on, and its
- * blip switch, if it has one, is not held.
+ * @return True if the aircraft's engine fires: its magnetos are on, and its blip switch, if it has
+ * one, is not held among the command's buttons.
  */
-bool Pm_Ignition(const PMoveAircraft *aircraft, uint8_t buttons);
+bool Pm_Ignition(const PMoveAircraft *aircraft, bool magnetos, uint8_t buttons);
 
 /**
  * @return True if the controls would catch an engine that has stopped, or is only windmilling: some
@@ -1239,11 +1223,11 @@ bool Pm_FlakTick(const Vec3 origin, Vec3 *velocity, uint32_t millis, float fuse,
 
 /**
  * @brief Flies a wreck for `dt` seconds: the move, whose state is the aircraft's, is flown with the
- * controls stuck as given, and the buttons, of which only the ignition's carry, as an aircraft's is.
- * No pilot works them, and no aid does. The move's statistics must give a pilot who is whole, whose
- * hand is on the stick, and its aircraft's engine and surfaces as they were.
+ * controls stuck as given, as an aircraft's is. No pilot works them, and no aid does. The move's
+ * statistics must give a pilot who is whole, whose hand is on the stick, the auto-level released,
+ * and its aircraft's engine, its magnetos and its surfaces as they were.
  */
-void Pm_FlyWreck(PMove *move, const PMoveControls *controls, uint8_t buttons, float dt);
+void Pm_FlyWreck(PMove *move, const PMoveControls *controls, float dt);
 
 /**
  * @return The thrust, in newtons, of the propeller driven at the fraction of its engine's rated

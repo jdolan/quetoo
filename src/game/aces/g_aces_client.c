@@ -37,6 +37,14 @@ bool G_IsFlying(const GameClient *cl) {
 /**
  * @see g_aces.h
  */
+bool G_IsNoClipping(const GameClient *cl) {
+  const GameEntity *ent = cl->entity;
+  return cl->inUse && ent && ent->inUse && !ent->dead && !cl->persistent.spectator && ent->moveType == MOVE_TYPE_NO_CLIP;
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
 
   gamePrevious.WriteScore(cl, s);
@@ -54,6 +62,13 @@ void G_WriteStats_Aces(GameClient *cl) {
   gamePrevious.WriteStats(cl);
 
   G_WriteAircraftStats(cl);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_WriteItemStats_Aces(GameClient *cl) {
+  (void) cl;
 }
 
 /**
@@ -319,6 +334,22 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
 
   if (!Str_CaseCompare(cmd, "finishFlight")) {
     G_FinishFlight(cl);
+    return true;
+  }
+
+  // the pilot's switches, as they work them, each set to 1 or 0: the magnetos, in no-clip too, where
+  // they stay as the pilot leaves them, and the auto-level, if the server allows it
+  if (!Str_CaseCompare(cmd, "setMagnetos") || !Str_CaseCompare(cmd, "setAutoLevel")) {
+    if (gi.Argc() > 1 && (G_IsFlying(cl) || G_IsNoClipping(cl))) {
+      const GameAircraftState *s = &gameAircraft[cl->ps.client];
+      const bool on = strtol(gi.Argv(1), NULL, 10) != 0;
+
+      if (!Str_CaseCompare(cmd, "setMagnetos")) {
+        G_SetSwitches(cl, on, s->autoLevel);
+      } else {
+        G_SetSwitches(cl, s->magnetos, on && G_Allows(REALISM_AUTO_LEVEL));
+      }
+    }
     return true;
   }
 

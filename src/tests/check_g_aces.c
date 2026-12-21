@@ -229,6 +229,10 @@ bool G_CanDamage(const GameEntity *targ, const GameEntity *inflictor) {
   return true;
 }
 
+bool G_Allows(int32_t realism) {
+  return true;
+}
+
 static Cvar friendlyFire = { .name = "g_friendlyFire" };
 Cvar *g_friendlyFire = &friendlyFire;
 
@@ -1571,7 +1575,7 @@ START_TEST(engine_starts_by_its_magnetos)
     s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
     s->swapTime = 0;
     s->controls = (PMoveControls) { .mixture = Pm_IdealMixture(a, 0.f), .radiator = .5f };
-    s->ignition = false;
+    s->ignition = s->magnetos = false;
 
     // the view turned 90 degrees, which would read as the throttle wide open
     const PMoveCmd view = { .msec = 10, .angles = MakeVec3(0.f, 90.f, 0.f) };
@@ -1598,7 +1602,7 @@ START_TEST(engine_starts_by_its_magnetos)
     }
 
     // and switches them on
-    cmd.buttons |= BUTTON_MAGNETOS;
+    G_SetSwitches(cl, true, false);
     G_TakeControls(s, &cmd);
     G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
     ck_assert(s->ignition);
@@ -1716,6 +1720,67 @@ START_TEST(client_commands_reach_their_handlers) {
 
   ck_assert(!G_HandleClientCommand_Aces(cl, "say"));
   ck_assert_str_eq(previousCommand, "say");
+} END_TEST
+
+/**
+ * @brief The argument of the switch command a test sends.
+ */
+static const char *switchArgument;
+
+static int32_t Test_SwitchArgc(void) {
+  return 2;
+}
+
+static const char *Test_SwitchArgv(int32_t n) {
+  return n == 1 ? switchArgument : "";
+}
+
+/**
+ * @brief A pilot's switches, which the server holds, are set by their commands, and reach the flight
+ * model by their stats at once: the magnetos on and off, and the auto-level engaged and released, each
+ * leaving the other as it was. A pilot who is not flying sets neither.
+ */
+START_TEST(switch_commands_set_the_stats) {
+
+  gi.Argc = Test_SwitchArgc;
+  gi.Argv = Test_SwitchArgv;
+  gamePrevious.HandleClientCommand = Test_HandleClientCommand;
+
+  GameClient *cl = Test_Client(0, NULL, NULL);
+  cl->ps.pmState.type = PM_NORMAL;
+  entities[0].dead = false;
+
+  GameAircraftState *s = &gameAircraft[0];
+  memset(s, 0, sizeof(*s));
+
+  switchArgument = "1";
+  ck_assert(G_HandleClientCommand_Aces(cl, "setMagnetos"));
+  ck_assert(s->magnetos);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_MAGNETOS]);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_AUTO_LEVEL]);
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "setAutoLevel"));
+  ck_assert(s->autoLevel);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_AUTO_LEVEL]);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_MAGNETOS]);
+
+  switchArgument = "0";
+  ck_assert(G_HandleClientCommand_Aces(cl, "setMagnetos"));
+  ck_assert(!s->magnetos);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_MAGNETOS]);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_AUTO_LEVEL]);
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "setAutoLevel"));
+  ck_assert(!s->autoLevel);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_AUTO_LEVEL]);
+
+  // a dead pilot's are left as they are, and the command is still aces's own
+  entities[0].dead = true;
+  switchArgument = "1";
+  ck_assert(G_HandleClientCommand_Aces(cl, "setMagnetos"));
+  ck_assert(!s->magnetos);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_MAGNETOS]);
+  entities[0].dead = false;
 } END_TEST
 
 /**
@@ -3241,6 +3306,7 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
     .ailerons = 1.f,
     .rudder = 1.f,
     .airframe = 1.f,
+    .magnetos = true,
   };
 
   cl->inventory[AMMO_FUEL] = 1000;
@@ -3265,7 +3331,7 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
 
     // the pilot's command, which the server runs as it arrives, between frames
     if (!ent->dead) {
-      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS, .buttons = BUTTON_MAGNETOS };
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
       Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 0.f), .radiator = 1.f }, &cmd);
 
       PMove pm = { 0 };
@@ -3341,12 +3407,13 @@ START_TEST(engine_mixture_is_sent)
     s->rpm = a->rpm;
     s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
     s->swapTime = 0;
+    s->magnetos = true;
 
     const float ideal = Pm_IdealMixture(a, ent->s.origin.z);
     const float levers[] = { ideal, ideal + .25f, ideal - .25f };
 
     for (size_t i = 0; i < lengthof(levers); i++) {
-      PMoveCmd cmd = { .msec = 10, .buttons = BUTTON_MAGNETOS };
+      PMoveCmd cmd = { .msec = 10 };
       Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = levers[i], .radiator = 1.f }, &cmd);
 
       G_ClientDidMove_Aces(cl, &cmd);
@@ -3360,7 +3427,7 @@ START_TEST(engine_mixture_is_sent)
 
     G_StopEngine(cl, s);
 
-    PMoveCmd cmd = { .msec = 10, .buttons = BUTTON_MAGNETOS };
+    PMoveCmd cmd = { .msec = 10 };
     Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = ideal + .25f, .radiator = 1.f }, &cmd);
     G_ClientDidMove_Aces(cl, &cmd);
     ck_assert_float_eq(ent->s.AIRCRAFT_MIXTURE, 0.f);
@@ -4774,6 +4841,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, cap_scores_points_without_an_objective);
   tcase_add_test(tcase, brief_keeps_its_new_lines);
   tcase_add_test(tcase, client_commands_reach_their_handlers);
+  tcase_add_test(tcase, switch_commands_set_the_stats);
   tcase_add_test(tcase, flight_parses_its_route);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
