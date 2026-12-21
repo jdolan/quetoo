@@ -871,30 +871,23 @@ static float G_Ai_FlightCruise(const GameClient *leader) {
 }
 
 /**
- * @brief Works out how the leader's flight climbs at the altitude, at the throttle: at the climbing
- * speed of its aircraft that climbs the fastest, so that none flies near its stall, and at the rate at
- * which its aircraft that climbs the slowest there climbs, at that speed, with what its engine has
- * left, so that each keeps up with the rest. A bot alone climbs as its own aircraft does.
+ * @brief Works out how the leader's flight climbs at the altitude, at the throttle, by Pm_FlightClimb,
+ * each of its aircraft with what its engine has left.
  */
 static void G_Ai_FlightClimb(const GameClient *leader, float altitude, float throttle, float *speed, float *rate) {
 
   const GameClient *wingmen[G_AI_FLIGHT_SIZE];
   const int32_t count = G_Ai_Wingmen(leader, wingmen);
 
-  *speed = Pm_ClimbSpeed(G_Ai_Aircraft(leader), altitude);
+  const PMoveAircraft *aircraft[G_AI_FLIGHT_SIZE] = { G_Ai_Aircraft(leader) };
+  float condition[G_AI_FLIGHT_SIZE] = { gameAircraft[leader->ps.client].power };
+
   for (int32_t i = 0; i < count; i++) {
-    *speed = Maxf(*speed, Pm_ClimbSpeed(G_Ai_Aircraft(wingmen[i]), altitude));
+    aircraft[i + 1] = G_Ai_Aircraft(wingmen[i]);
+    condition[i + 1] = gameAircraft[wingmen[i]->ps.client].power;
   }
 
-  // a wingman that can not climb at all, its engine shot out or stopped, can not keep up whatever the
-  // flight does, and falls out of it, rather than taking it down with it
-  *rate = Pm_ClimbRate(G_Ai_Aircraft(leader), altitude, *speed, throttle, gameAircraft[leader->ps.client].power);
-  for (int32_t i = 0; i < count; i++) {
-    const float climb = Pm_ClimbRate(G_Ai_Aircraft(wingmen[i]), altitude, *speed, throttle, gameAircraft[wingmen[i]->ps.client].power);
-    if (climb > 0.f) {
-      *rate = Minf(*rate, climb);
-    }
-  }
+  Pm_FlightClimb(aircraft, condition, count + 1, altitude, throttle, speed, rate);
 }
 
 /**
@@ -2946,14 +2939,14 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   if (count > 0 && speed > 10.f) {
     if (climbing) {
 
-      // a leader climbs its flight at the climbing speed of its fastest climber, at the rate of its
-      // slowest, its own throttle set for that climb and holding the speed, so that what its own
-      // aircraft has to spare goes to none of its height, which its wingmen would lose station to
-      const float set = Pm_ClimbThrottle(a, origin.z, climbSpeed, rate, gameAircraft[cl->ps.client].power);
-      p->throttle = Clampf(set + .06f * (climbSpeed - speed), .2f, doctrine.flightThrottle);
+      // a leader climbs its flight at the speed and the rate that G_Ai_FlightClimb gives it, its own
+      // throttle set for that climb and holding the speed, so that what its own aircraft has to spare
+      // goes to none of its height, which its wingmen would lose station to
+      p->throttle = Pm_LeadThrottle(a, origin.z, speed, climbSpeed, rate, gameAircraft[cl->ps.client].power, doctrine.flightThrottle);
     } else {
 
-      // and cruises at a speed that its wingmen can keep, which they can not if it runs from them
+      // and cruises at a speed that its wingmen can keep, which they can not if it runs from them: its
+      // throttle is set for that speed, level, as its climb is, so that a powerful aircraft holds it
       float cruiseSpeed = G_Ai_FlightSpeed(cl, NULL);
       if (cruiseSpeed == 0.f) {
         cruiseSpeed = .75f * a->maxSpeed;
@@ -2962,7 +2955,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
         cruiseSpeed *= .92f;
       }
 
-      p->throttle = Clampf(.7f + .06f * (cruiseSpeed - speed), .2f, 1.f);
+      p->throttle = Pm_LeadThrottle(a, origin.z, speed, cruiseSpeed, 0.f, gameAircraft[cl->ps.client].power, 1.f);
       G_Ai_CruiseThrottle(cl, p, a, p->throttle, false);
     }
   } else if (!climbing && !p->defend) {
