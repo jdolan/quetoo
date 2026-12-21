@@ -2632,6 +2632,27 @@ START_TEST(bot_breaks_for_a_cloud_only_when_chased)
   }
 END_TEST
 
+/**
+ * @brief A bot hunts an enemy aircraft that it sees, but leaves one that burns to burn, and hunts it again
+ * if a dive blows its fire out.
+ */
+START_TEST(bot_leaves_a_burning_aircraft)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
+    p->aggression = .5f;
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(300.f, 0.f, 1000.f));
+
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &entities[1]);
+
+    gameAircraft[1].fire = true;
+    ck_assert_ptr_null(G_Ai_SelectTarget(&clients[0], p));
+
+    gameAircraft[1].fire = false;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &entities[1]);
+  }
+END_TEST
+
 static int32_t Test_ModelIndex(const char *name) {
   return 1;
 }
@@ -4965,6 +4986,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_skirts_a_cloud_across_its_course);
   tcase_add_test(tcase, bot_is_lost_in_a_cloud);
   tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);
+  tcase_add_test(tcase, bot_leaves_a_burning_aircraft);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, artillery_cover);
