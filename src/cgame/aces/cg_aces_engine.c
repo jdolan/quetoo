@@ -98,11 +98,11 @@ static CGameEngineState engineStates[MAX_ENTITIES];
 #define CG_ENGINE_KNOCK_SPEED .5f
 
 /**
- * @brief How many puffs at once the slipstream can twist, and the time, in seconds, over which a
- * puff's twist falls by a factor of e, as the slipstream mixes into the air behind the aircraft. A
- * puff that has outlived four of them no longer turns.
+ * @brief How many puffs at once the slipstream can twist, as many as a dozen aircraft trail near by,
+ * and the time, in seconds, over which a puff's twist falls by a factor of e, as the slipstream mixes
+ * into the air behind the aircraft. A puff that has outlived four of them no longer turns.
  */
-#define CG_SWIRLS 4096
+#define CG_SWIRLS 16384
 #define CG_SWIRL_DECAY 1.5f
 
 /**
@@ -231,7 +231,7 @@ CGameSprite *Cg_AddPropwashSprite(const CGamePropwash *propwash, const CGameSpri
 /**
  * @see cg_aces.h
  */
-void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance, const CGamePropwash *propwash) {
+void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance, float density, const CGamePropwash *propwash) {
 
   const float speed = Clampf01(rpm / a->rpmMax);
   const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
@@ -247,7 +247,7 @@ void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forw
     .size = RandomRangef(.5f, .75f) * (.6f + .6f * speed) * scale,
     .sizeVelocity = 2.f * scale,
     .rotation = RandomRadian(),
-    .color = Vec3_Mix(Vec3_One(), tint, .3f + .7f * speed),
+    .color = Vec3_Mix(Vec3_One(), tint, (.3f + .7f * speed) * density),
     .endColor = Vec3_One(),
     .flags = SPRITE_DARKEN,
   });
@@ -487,7 +487,7 @@ void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, const CGamePropw
 /**
  * @see cg_aces.h
  */
-void Cg_EngineSteam(const Vec3 engine, float distance, const CGamePropwash *propwash) {
+void Cg_EngineSteam(const Vec3 engine, float distance, float density, const CGamePropwash *propwash) {
 
   const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
 
@@ -500,14 +500,14 @@ void Cg_EngineSteam(const Vec3 engine, float distance, const CGamePropwash *prop
     .size = RandomRangef(.8f, 1.2f) * scale,
     .sizeVelocity = 2.5f * scale,
     .rotationVelocity = RandomRangef(-.5f, .5f),
-    .color = MakeVec3(.82f, .84f, .87f),
+    .color = Vec3_Scale(MakeVec3(.82f, .84f, .87f), density),
   });
 }
 
 /**
  * @see cg_aces.h
  */
-void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance, const CGamePropwash *propwash) {
+void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance, float density, const CGamePropwash *propwash) {
 
   const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
 
@@ -522,7 +522,7 @@ void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float dist
     .sizeVelocity = (1.5f + 1.5f * soot) * scale,
     .rotation = RandomRadian(),
     .rotationVelocity = RandomRangef(-.4f, .4f),
-    .color = Vec3_Mix(MakeVec3(.55f, .53f, .5f), MakeVec3(.1f, .09f, .08f), soot),
+    .color = Vec3_Mix(Vec3_One(), Vec3_Mix(MakeVec3(.55f, .53f, .5f), MakeVec3(.1f, .09f, .08f), soot), density),
     .endColor = Vec3_One(),
     .flags = SPRITE_DARKEN,
   });
@@ -539,9 +539,9 @@ void Cg_EngineMisfire(const ClientEntity *ent, int32_t index, const Vec3 engine,
 
   for (int32_t i = 0; i < 2; i++) {
     if (excess > 0.f) {
-      Cg_EngineSoot(engine, forward, 1.f, distance, propwash);
+      Cg_EngineSoot(engine, forward, 1.f, distance, 1.f, propwash);
     } else {
-      Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, propwash);
+      Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, 1.f, propwash);
     }
   }
 }

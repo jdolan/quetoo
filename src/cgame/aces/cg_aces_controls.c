@@ -655,7 +655,7 @@ void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine,
   Cg_EngineSputterSound(ent, index, engine);
 
   for (int32_t i = 0; i < 3; i++) {
-    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, NULL);
+    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, 1.f, NULL);
   }
 }
 
@@ -690,7 +690,7 @@ void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, c
   Cg_EngineKnockSound(ent, index, engine, ps->stats[STAT_ENGINE_RPM], detonation);
 
   for (int32_t i = 0; i < 2; i++) {
-    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, NULL);
+    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, 1.f, NULL);
   }
 }
 
