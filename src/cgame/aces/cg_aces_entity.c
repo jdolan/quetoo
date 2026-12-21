@@ -146,9 +146,10 @@ static float propellerAngles[MAX_ENTITIES];
 #define CG_EXHAUST_BEHIND 2.f
 
 /**
- * @brief The time, by entity, at which an aircraft's exhaust, its steam and its dust are next due.
+ * @brief The time, by entity, at which an aircraft's exhaust, its steam, its soot, its misfire and its
+ * dust are next due.
  */
-static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
+static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], sootTimes[MAX_ENTITIES], misfireTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
 
 /**
  * @brief A flare's light, in metres, by day and by night, when it lights the dark about it farther and
@@ -200,6 +201,8 @@ void Cg_ClearEntities(void) {
   // the trails' times are the last level's clock, which starts again at 0
   memset(exhaustTimes, 0, sizeof(exhaustTimes));
   memset(steamTimes, 0, sizeof(steamTimes));
+  memset(sootTimes, 0, sizeof(sootTimes));
+  memset(misfireTimes, 0, sizeof(misfireTimes));
   memset(dustTimes, 0, sizeof(dustTimes));
 
   // and the rest are the last level's entities', whose numbers this level's take
@@ -935,8 +938,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   Vec3 forward, right, up;
   Vec3_Vectors(e.angles, &forward, &right, &up);
 
-  // from the cockpit, our own steam would only fog the view, and our exhaust begins behind us; the
-  // damage smoke is left
+  // from the cockpit, our own exhaust, soot and steam begin behind us, where they stream away rather
+  // than fog the windscreen, and are seen looking back; the damage smoke is left
   const bool own = e.effects & EF_SELF;
   const float distance = Vec3_Distance(e.origin, cgi.view->origin);
   const bool flying = ent == cgi.client->entity && Cg_IsFlying();
@@ -948,10 +951,31 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   const bool exhaust = running && distance < CG_EXHAUST_RANGE &&
                        Cg_TrailDue(&exhaustTimes[ent->current.number], Cg_TrailInterval(CG_EXHAUST_INTERVAL, distance));
-  const bool steam = !own && (ent->current.effects & EF_ENGINE_STATE) == EF_ENGINE_STEAM && distance < CG_EXHAUST_RANGE &&
-                     Cg_TrailDue(&steamTimes[ent->current.number], CG_EXHAUST_INTERVAL_STEAM);
+  const bool steam = (ent->current.effects & EF_ENGINE_STATE) == EF_ENGINE_STEAM && distance < CG_ENGINE_TRAIL_RANGE &&
+                     Cg_TrailDue(&steamTimes[ent->current.number], Cg_TrailInterval(CG_EXHAUST_INTERVAL_STEAM, distance));
   const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) &&
                      Cg_TrailDue(&ent->timestamp, CG_ENGINE_TRAIL_INTERVAL);
+
+  // its mixture: our own as our levers set it, another's as the game tells it. A rich engine smokes
+  // black, thicker the richer, and near either end of its mixture an engine misfires
+  const float excess = !running ? 0.f : flying ? Cg_OwnMixtureExcess(a) : ent->current.AIRCRAFT_MIXTURE;
+  const float soot = Clampf01((excess - CG_SOOT_FROM) / (1.f - CG_SOOT_FROM));
+  const float rough = Clampf01((fabsf(excess) - CG_MISFIRE_FROM) / (1.f - CG_MISFIRE_FROM));
+
+  const bool sooty = soot > 0.f && distance < CG_ENGINE_TRAIL_RANGE &&
+                     Cg_TrailDue(&sootTimes[ent->current.number], Cg_TrailInterval((uint32_t) (CG_SOOT_INTERVAL * (3.f - 2.f * soot)), distance));
+  const bool misfire = rough > 0.f &&
+                       Cg_TrailDue(&misfireTimes[ent->current.number], (uint32_t) (Mixf(CG_MISFIRE_INTERVAL, CG_MISFIRE_INTERVAL_END, rough) * RandomRangef(.6f, 1.4f)));
+
+  if (flying) {
+    Cg_TellMisfire(running ? excess : 0.f);
+  }
+
+  // its trails and its dust twist in its propellers' slipstream, which spins as they turn
+  const Vec3 moved = Cg_EntityVelocity(ent);
+
+  CGamePropwash propwash;
+  Cg_InitPropwash(&propwash, a, e.origin, forward, right, up, running ? rpm : 0.f, Vec3_Length(moved));
 
   // each engine smokes and burns from its own part, and the first sounds for them all
   bool sounded = false;
@@ -966,8 +990,15 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     engine = Vec3_Fmaf(engine, -c.y, right);
     engine = Vec3_Fmaf(engine, c.z, up);
 
-    if (smoke || steam) {
-      Cg_EngineTrail(ent, engine, smoke, steam);
+    const float behind = Vec3_Dot(Vec3_Subtract(cgi.view->origin, engine), forward) - CG_EXHAUST_BEHIND;
+    const Vec3 aft = own ? Vec3_Fmaf(engine, behind, forward) : engine;
+
+    if (smoke) {
+      Cg_EngineTrail(ent, engine, &propwash);
+    }
+
+    if (steam) {
+      Cg_EngineSteam(aft, distance, &propwash);
     }
 
     if (flying && !sounded) {
@@ -975,9 +1006,16 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       Cg_EngineKnock(ent, index, Vec3_Fmaf(engine, 2.f, forward), forward, distance);
     }
 
+    if (misfire && !sounded) {
+      Cg_EngineMisfire(ent, index, Vec3_Fmaf(engine, 2.f, forward), forward, excess, distance, &propwash);
+    }
+
     if (exhaust) {
-      const float behind = Vec3_Dot(Vec3_Subtract(cgi.view->origin, engine), forward) - CG_EXHAUST_BEHIND;
-      Cg_EngineExhaust(a, own ? Vec3_Fmaf(engine, behind, forward) : engine, forward, rpm, distance);
+      Cg_EngineExhaust(a, aft, forward, rpm, distance, &propwash);
+    }
+
+    if (sooty) {
+      Cg_EngineSoot(aft, forward, soot, distance, &propwash);
     }
 
     if (!sounded) {
@@ -989,7 +1027,6 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   // on the ground, it raises dust as it rolls, and as its slipstream blows the turf; ours, seen from
   // the cockpit, rises behind us, as our exhaust does, rather than over the cockpit as we roll on
   if (distance < CG_EXHAUST_RANGE) {
-    const Vec3 moved = Cg_EntityVelocity(ent);
     const float speed = hypotf(moved.x, moved.y);
 
     const float roll = speed < CG_DUST_SPEED_MAX ? Clampf01(speed / CG_DUST_SPEED) : 0.f;
@@ -1004,7 +1041,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
           ground = Vec3_Fmaf(ground, Minf(0.f, Vec3_Dot(Vec3_Subtract(cgi.view->origin, ground), heading) - CG_EXHAUST_BEHIND), heading);
         }
 
-        Cg_GroundDust(ground, heading, roll, wash);
+        Cg_GroundDust(ground, heading, roll, wash, &propwash);
       }
     }
   }

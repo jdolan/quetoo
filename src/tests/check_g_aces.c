@@ -1615,6 +1615,50 @@ START_TEST(engine_holds_its_band_at_height)
 END_TEST
 
 /**
+ * @brief The command that a test last passed on to Quetoo's handler.
+ */
+static const char *previousCommand;
+
+static bool Test_HandleClientCommand(GameClient *cl, const char *cmd) {
+  previousCommand = cmd;
+  return false;
+}
+
+static int32_t Test_Argc(void) {
+  return 1;
+}
+
+/**
+ * @brief Each of aces's commands reaches its own handler: respawn, which the respawn menu's Fly sends,
+ * latches a dead pilot's respawn, and says nothing; release and claim answer a pilot who has no flight's
+ * plane to hand back or to take; and any other command is Quetoo's.
+ */
+START_TEST(client_commands_reach_their_handlers) {
+
+  gi.ClientPrint = Test_ClientPrint;
+  gi.Argc = Test_Argc;
+  gamePrevious.HandleClientCommand = Test_HandleClientCommand;
+
+  GameClient *cl = Test_Client(0, NULL, NULL);
+  entities[0].dead = true;
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "respawn"));
+  ck_assert(gameAircraft[0].respawn);
+  ck_assert_int_eq(clientPrints, 0);
+  ck_assert_ptr_null(previousCommand);
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "release"));
+  ck_assert_str_eq(clientPrinted, "You are not flying a flight's plane\n");
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "claim"));
+  ck_assert_ptr_nonnull(strstr(clientPrinted, "No seat to claim"));
+  ck_assert_ptr_null(previousCommand);
+
+  ck_assert(!G_HandleClientCommand_Aces(cl, "say"));
+  ck_assert_str_eq(previousCommand, "say");
+} END_TEST
+
+/**
  * @brief Puts the client in the aircraft of the index, flying in the air with its engine running, as
  * it is after a fight: shot up and burning, its tanks low and its guns empty, and its pilot with a
  * score.
@@ -3005,6 +3049,63 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
 }
 
 /**
+ * @brief Every client sees how an aircraft's engine runs on its mixture: the game carries its
+ * Pm_MixtureExcess, in twentieths, while the engine runs, positive rich and negative lean, and none
+ * once it stops.
+ */
+START_TEST(engine_mixture_is_sent)
+  {
+    gi.Trace = Test_TraceFloorBox;
+    gi.PointContents = Test_NoContents;
+    gi.BoxContents = Test_NoBoxContents;
+    gi.LinkEntity = Test_LinkEntity;
+    gamePrevious.ClientDidMove = Test_NoClientDidMove;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    GameEntity *ent = cl->entity;
+    ent->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    GameAircraftState *s = &gameAircraft[0];
+    s->index = Pm_AircraftIndex("spad-s7");
+    ck_assert_int_ge(s->index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    ck_assert(!a->autoMixture);
+
+    s->engine = s->power = 1.f;
+    s->rpm = a->rpm;
+    s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+    s->swapTime = 0;
+
+    const float ideal = Pm_IdealMixture(a, ent->s.origin.z);
+    const float levers[] = { ideal, ideal + .25f, ideal - .25f };
+
+    for (size_t i = 0; i < lengthof(levers); i++) {
+      PMoveCmd cmd = { .msec = 10, .buttons = BUTTON_MAGNETOS };
+      Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = levers[i], .radiator = 1.f }, &cmd);
+
+      G_ClientDidMove_Aces(cl, &cmd);
+      ck_assert(s->power > 0.f);
+
+      const float excess = Pm_MixtureExcess(a, &s->controls, ent->s.origin.z);
+      ck_assert_float_eq_tol(ent->s.AIRCRAFT_MIXTURE, roundf(excess * 20.f) / 20.f, .0001f);
+    }
+
+    ck_assert_float_lt(ent->s.AIRCRAFT_MIXTURE, -.5f);
+
+    G_StopEngine(cl, s);
+
+    PMoveCmd cmd = { .msec = 10, .buttons = BUTTON_MAGNETOS };
+    Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = ideal + .25f, .radiator = 1.f }, &cmd);
+    G_ClientDidMove_Aces(cl, &cmd);
+    ck_assert_float_eq(ent->s.AIRCRAFT_MIXTURE, 0.f);
+  }
+END_TEST
+
+/**
  * @brief An aircraft that flies into the ground crashes where it strikes, at the velocity it struck
  * at, and the game sends its crash with the first frame that carries its wreck there. It once sent it
  * only once the wreck, stopped dead where the aircraft's propeller or nose met the ground, its middle
@@ -3193,6 +3294,43 @@ START_TEST(balloon_burns_and_scores_once) {
   b->time = 0;
   G_Balloon_Think(&balloonEntity);
   ck_assert_int_eq(b->state, G_BALLOON_FALLING);
+} END_TEST
+
+/**
+ * @brief A balloon shot down on its way up burns where it caught, short of its height, and does not leap
+ * up to its height to fall from there.
+ */
+START_TEST(balloon_burns_where_it_caught) {
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"health\" \"100\" }", NULL);
+
+  // half a minute into its haul, it is some hundreds of metres short of its height
+  b->state = G_BALLOON_RISING;
+  b->time = 0;
+  gameLevel.time = 30000;
+  G_Balloon_Think(&balloonEntity);
+  ck_assert_int_eq(b->state, G_BALLOON_RISING);
+
+  const float caught = balloonEntity.s.origin.z;
+  ck_assert_float_lt(caught, b->rest.z - 500.f);
+
+  Test_Client(0, NULL, NULL);
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 100, .flags = DMG_BULLET });
+  ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+
+  // it sways a metre or two as it burns, and no more
+  for (uint32_t t = 0; t < 3000; t += QUETOO_TICK_MILLIS) {
+    gameLevel.time = 30000 + t;
+    G_Balloon_Think(&balloonEntity);
+    ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+    ck_assert_float_lt(fabsf(balloonEntity.s.origin.z - caught), 4.f);
+  }
+
+  // and falls from there
+  gameLevel.time = 34000;
+  G_Balloon_Think(&balloonEntity);
+  ck_assert_int_eq(b->state, G_BALLOON_FALLING);
+  ck_assert_float_lt(balloonEntity.s.origin.z, caught + 4.f);
 } END_TEST
 
 /**
@@ -4331,6 +4469,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
   tcase_add_test(tcase, engine_starts_by_its_magnetos);
+  tcase_add_test(tcase, engine_mixture_is_sent);
   tcase_add_test(tcase, engine_holds_its_band_at_height);
   tcase_add_test(tcase, aircraft_swap_in_flight);
   tcase_add_test(tcase, aircraft_swap_needs_cheats);
@@ -4344,6 +4483,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bomb_salvo);
   tcase_add_test(tcase, balloon_bounds_turn_with_its_heading);
   tcase_add_test(tcase, balloon_burns_and_scores_once);
+  tcase_add_test(tcase, balloon_burns_where_it_caught);
   tcase_add_test(tcase, balloon_friendly_fire);
   tcase_add_test(tcase, destruction_scores_by_harm);
   tcase_add_test(tcase, aaa_stands_as_artillery);
@@ -4367,6 +4507,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, team_card_shows_points_without_objectives);
   tcase_add_test(tcase, cap_scores_points_without_an_objective);
   tcase_add_test(tcase, brief_keeps_its_new_lines);
+  tcase_add_test(tcase, client_commands_reach_their_handlers);
   tcase_add_test(tcase, flight_parses_its_route);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);

@@ -429,7 +429,8 @@ typedef enum {
 
 /**
  * @brief A balloon's own state, which the entity has no room for: its team, what downing it scores, where
- * its winch is and where it hangs, how it is turned, and the harm each client has done it, for the credit.
+ * its winch is, where it hangs and where it is now, about which it sways, how it is turned, and the harm
+ * each client has done it, for the credit.
  */
 typedef struct {
   GameEntity *ent;
@@ -437,7 +438,7 @@ typedef struct {
   const GameTeam *team;
   int32_t points;
   char objective[MAX_QPATH];
-  Vec3 ground, rest;
+  Vec3 ground, rest, point;
   float heading, phase, fall;
   int32_t model;
   uint32_t time, respawn;

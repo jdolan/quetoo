@@ -342,9 +342,15 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
     ent->s.effects |= EF_ENGINE_SMOKE;
   }
 
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  // its mixture, while it runs, so that every client sees a rich engine smoke and hears a misfiring
+  // one cough; in twentieths, so that it changes as the lever or the height moves it, not every frame
+  const float excess = s->power > 0.f ? Pm_MixtureExcess(a, &s->controls, ent->s.origin.z) : 0.f;
+  ent->s.AIRCRAFT_MIXTURE = roundf(Clampf(excess, -1.f, 1.f) * 20.f) / 20.f;
+
   // the engine's condition is one state at a time: an engine that is out neither steams nor needs
   // the darker smoke told apart, and its smoke, if any, is told by EF_ENGINE_SMOKE
-  const PMoveAircraft *a = Pm_Aircraft(s->index);
   if (s->power <= 0.f) {
     ent->s.effects |= EF_ENGINE_OUT;
   } else if (!s->fire && s->engine < .5f * G_ENGINE_SMOKE) {

@@ -32,6 +32,13 @@
 #define PM_START_MIXTURE .6f
 
 /**
+ * @brief How far the mixture lever runs from the altitude's ideal before the engine stops: a lean
+ * charge no longer fires, and a rich one chokes it.
+ */
+#define PM_MIXTURE_LEAN .35f
+#define PM_MIXTURE_RICH .4f
+
+/**
  * @brief Detonation, the knock of an over-compressed engine whose altitude throttle is opened below
  * the height that asks for it. Its cylinders stand a lever .08 leaner than the altitude's ideal, a
  * quarter of the valve's travel, and knock fully by .2, two thirds; they knock only under load, from
@@ -184,6 +191,38 @@ float Pm_PropellerTorque(const PMoveAircraft *a, float output) {
   const float torque = output * a->power * 1000.f / omega;
 
   return Pm_PropellerSpin(a) * torque / (a->mass * PM_GRAVITY) / PM_TORQUE_UNIT;
+}
+
+/**
+ * @brief The speed, in metres per second, at which a propeller drives the air through its disc
+ * standing still: a Camel's static thrust over its disc, by momentum theory.
+ */
+#define PM_SLIPSTREAM_STATIC 14.f
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_SlipstreamSwirl(const PMoveAircraft *a, int32_t propeller, float rpm, float speed, float altitude) {
+
+  if (propeller < 0 || propeller >= a->numPropellers || rpm <= 0.f) {
+    return 0.f;
+  }
+
+  const PMovePropeller *p = &a->propellers[propeller];
+
+  // its torque, which a fixed-pitch propeller draws as the square of its speed, its share of the rated
+  const float reduction = a->powerplant ? a->powerplant->reduction : 1.f;
+  const float omega = reduction * a->rpm * 2.f * (float) M_PI / 60.f;
+  const float load = Clampf01(rpm / a->rpm);
+  const float torque = a->power * 1000.f / a->numPropellers / omega * load * load;
+
+  // the air through its disc, faster than the aircraft by what the propeller adds, takes the torque
+  // as the slipstream's spin, an angular momentum of half its radius squared
+  const float disc = .5f * speed + sqrtf(.25f * speed * speed + PM_SLIPSTREAM_STATIC * PM_SLIPSTREAM_STATIC);
+  const float density = PM_AIR_DENSITY * Pm_AirDensity(altitude);
+  const float r2 = p->radius * p->radius;
+
+  return p->spin * 2.f * torque / (density * (float) M_PI * r2 * r2 * disc);
 }
 
 /**
@@ -854,11 +893,21 @@ float Pm_MixtureEfficiency(const PMoveAircraft *a, const PMoveControls *controls
 
   const float error = Pm_Mixture(a, controls, altitude) - Pm_IdealMixture(a, altitude);
 
-  if (error < -.35f || error > .4f) {
+  if (error < -PM_MIXTURE_LEAN || error > PM_MIXTURE_RICH) {
     return 0.f;
   }
 
   return 1.f - 4.f * error * error;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_MixtureExcess(const PMoveAircraft *a, const PMoveControls *controls, float altitude) {
+
+  const float error = Pm_Mixture(a, controls, altitude) - Pm_IdealMixture(a, altitude);
+
+  return error > 0.f ? error / PM_MIXTURE_RICH : error / PM_MIXTURE_LEAN;
 }
 
 /**

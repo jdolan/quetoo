@@ -210,6 +210,81 @@ START_TEST(check_Aces_EngineCatches) {
 } END_TEST
 
 /**
+ * @brief An engine's mixture excess is 0 at the altitude's ideal, negative leaner and positive richer,
+ * and reaches -1 at the lean end and 1 at the rich, where the engine stops: within them it runs, and
+ * beyond them it does not. A carburettor that sets its own mixture runs at none, whatever its lever.
+ */
+START_TEST(check_Aces_MixtureExcess) {
+
+  const PMoveAircraft *a = Test_Aircraft("spad-s7"), *d7 = Test_Aircraft("fokker-d7");
+  ck_assert(!a->autoMixture);
+  ck_assert(d7->autoMixture);
+
+  for (float altitude = 0.f; altitude <= 4000.f; altitude += 1000.f) {
+    const float ideal = Pm_IdealMixture(a, altitude);
+    PMoveControls controls = { .throttle = 1.f, .mixture = ideal };
+
+    ck_assert_float_eq_tol(Pm_MixtureExcess(a, &controls, altitude), 0.f, .0001f);
+
+    controls.mixture = ideal - .1f;
+    ck_assert_float_lt(Pm_MixtureExcess(a, &controls, altitude), 0.f);
+    controls.mixture = ideal + .1f;
+    ck_assert_float_gt(Pm_MixtureExcess(a, &controls, altitude), 0.f);
+
+    for (int32_t side = -1; side <= 1; side += 2) {
+      for (float error = .01f; error < .6f; error += .01f) {
+        controls.mixture = ideal + side * error;
+
+        const float excess = Pm_MixtureExcess(a, &controls, altitude);
+        const bool runs = Pm_MixtureEfficiency(a, &controls, altitude) > 0.f;
+
+        ck_assert_msg(runs == (fabsf(excess) <= 1.f), "%+.2f from the ideal at %.0f m: excess %.2f, %s", side * error, altitude,
+                      excess, runs ? "runs" : "stops");
+      }
+    }
+
+    const PMoveControls lever = { .throttle = 1.f, .mixture = 0.f };
+    ck_assert_float_eq_tol(Pm_MixtureExcess(d7, &lever, altitude), 0.f, .0001f);
+  }
+} END_TEST
+
+/**
+ * @brief A propeller's slipstream spins the way it turns, fastest standing still at full power, where a
+ * Camel's turns about once a second, and slower as the aircraft flies faster, and as the engine slows:
+ * at its top speed, under a third as fast. The SE5a's propeller turns the other way, the Gotha's pair
+ * turn opposite ways, and a stopped engine's slipstream does not spin.
+ */
+START_TEST(check_Aces_SlipstreamSwirl) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    Test_Report("%s: its slipstream spins at %.1f rad/s standing, %.1f at %.0f m/s\n", a->name,
+                Pm_SlipstreamSwirl(a, 0, a->rpm, 0.f, 0.f), Pm_SlipstreamSwirl(a, 0, a->rpm, a->maxSpeed, 0.f), a->maxSpeed);
+  }
+
+  const PMoveAircraft *camel = Test_Aircraft("sopwith-camel");
+
+  const float standing = Pm_SlipstreamSwirl(camel, 0, camel->rpm, 0.f, 0.f);
+  ck_assert_float_gt(standing, 2.f * (float) M_PI * .75f);
+  ck_assert_float_lt(standing, 2.f * (float) M_PI * 1.25f);
+
+  const float flying = Pm_SlipstreamSwirl(camel, 0, camel->rpm, camel->maxSpeed, 0.f);
+  ck_assert_float_gt(flying, 0.f);
+  ck_assert_float_lt(flying, standing / 3.f);
+
+  ck_assert_float_lt(Pm_SlipstreamSwirl(camel, 0, .5f * camel->rpm, 0.f, 0.f), standing / 3.f);
+  ck_assert_float_eq(Pm_SlipstreamSwirl(camel, 0, 0.f, 0.f, 0.f), 0.f);
+  ck_assert_float_eq(Pm_SlipstreamSwirl(camel, 1, camel->rpm, 0.f, 0.f), 0.f);
+
+  const PMoveAircraft *se5a = Test_Aircraft("raf-se5a");
+  ck_assert_float_lt(Pm_SlipstreamSwirl(se5a, 0, se5a->rpm, 0.f, 0.f), 0.f);
+
+  const PMoveAircraft *gotha = Test_Aircraft("gotha-g5");
+  ck_assert_int_eq(gotha->numPropellers, 2);
+  ck_assert_float_lt(Pm_SlipstreamSwirl(gotha, 0, gotha->rpm, 0.f, 0.f) * Pm_SlipstreamSwirl(gotha, 1, gotha->rpm, 0.f, 0.f), 0.f);
+} END_TEST
+
+/**
  * @brief The Central Powers' inline engines set their own mixture: the Mercedes D.III family and the
  * Gotha's had a self-compensating carburettor, and no lever, and the Halberstadt's Argus As.II is
  * flown as they are. Every rotary, and every Entente aircraft, has one.
@@ -747,6 +822,8 @@ void Test_AddEngineTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_Controls);
   tcase_add_test(tcase, check_Aces_EngineCatches);
+  tcase_add_test(tcase, check_Aces_MixtureExcess);
+  tcase_add_test(tcase, check_Aces_SlipstreamSwirl);
   tcase_add_test(tcase, check_Aces_AutoMixtureAircraft);
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);

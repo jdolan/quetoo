@@ -1021,6 +1021,14 @@ float Pm_Mixture(const PMoveAircraft *aircraft, const PMoveControls *controls, f
 float Pm_MixtureEfficiency(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
 
 /**
+ * @return How far the engine's mixture runs from the altitude's ideal, toward the point on its side
+ * at which the engine stops: 0 at the ideal, 1 at the rich end, where it chokes, and -1 at the lean
+ * end, where it no longer fires; beyond them, further. A rich engine smokes, black with the fuel it
+ * does not burn, and near either end it misfires.
+ */
+float Pm_MixtureExcess(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
+
+/**
  * @return How hard the engine detonates, from 0 to 1: an engine with an altitude throttle, its
  * throttle open, whose lever is leaner than the altitude's ideal by more than the margin that
  * its cylinders stand, because the valve was opened below the height that its thinner air asks
@@ -1178,6 +1186,16 @@ float Pm_EngineRpm(const PMoveAircraft *aircraft, bool running, float output, fl
  * propellers of a multi-engine aircraft share its power, so those that turn opposite ways cancel.
  */
 float Pm_PropellerTorque(const PMoveAircraft *aircraft, float output);
+
+/**
+ * @return The rate, in radians per second, at which the propeller's slipstream spins, the way the
+ * propeller turns, within its disc's radius: positive for one that turns clockwise as the pilot sees
+ * it, about the aircraft's forward axis, and negative for the other way. It is the propeller's torque,
+ * which falls as the engine slows, over the air that passes through its disc, so it spins fastest
+ * standing still at full power, and more slowly as the aircraft flies faster. Its engines turn at `rpm`
+ * and it flies at `speed`, in metres per second.
+ */
+float Pm_SlipstreamSwirl(const PMoveAircraft *aircraft, int32_t propeller, float rpm, float speed, float altitude);
 
 /**
  * @return The gyroscopic coupling of the aircraft's engine, in units of a Camel's, which is 1:

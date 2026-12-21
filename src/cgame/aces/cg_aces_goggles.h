@@ -56,12 +56,25 @@ float Cg_WoundHaze(float wound);
 
 /**
  * @param engine The engine's health, from 0 to 1.
- * @param rotary True if it is a rotary, or a counter-rotary, whose oil is lost as it runs.
- * @return How badly the engine leaks oil, from 0, not at all, to 1: an inline engine none while it is
- * whole or nearly, and a rotary a little even then, as it throws the castor oil that it burns through
- * out with its exhaust; and either the worse the more it is hurt.
+ * @return How badly the engine leaks oil, from 0, not at all, to 1: none while it is whole or nearly,
+ * and the worse the more it is hurt.
  */
-float Cg_OilLeak(float engine, bool rotary);
+float Cg_OilLeak(float engine);
+
+/**
+ * @param rpm The engine's speed, as a share of its rated speed.
+ * @return True if it turns fast enough to throw oil: a hurt engine its spatters, and a rotary its
+ * shower of castor oil.
+ */
+bool Cg_OilTurning(float rpm);
+
+/**
+ * @param rpm A rotary's speed, as a share of its rated speed.
+ * @return The droplets of castor oil a second that it throws back onto its pilot's goggles, whole or
+ * hurt: a few every few frames as it runs, the more the faster it turns, and none until it turns over
+ * in earnest.
+ */
+float Cg_OilShower(float rpm);
 
 /**
  * @param leak How badly the engine leaks, as `Cg_OilLeak`.
