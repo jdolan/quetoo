@@ -332,6 +332,14 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
     return gamePrevious.HandleClientCommand(cl, cmd);
   }
 
+  // a human takes an open seat of a flight holding on its field, for their team, to fly it
+  if (Str_CaseCompare(cmd, "claim")) {
+    if (!G_Flight_Claim(cl)) {
+      gi.ClientPrint(cl, PRINT_HIGH, "No seat to claim: die or join first, and find a flight holding on your field\n");
+    }
+    return true;
+  }
+
   if (gameLevel.intermission.time || !cl->entity) {
     return true;
   }

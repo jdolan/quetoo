@@ -31,6 +31,12 @@ GameScenario gameScenario;
 #define G_FLIGHT_RETRY_MILLIS 5000
 
 /**
+ * @brief How long a flight that starts on the ground holds on its field before its takeoff roll, so that
+ * humans have the time to claim its seats.
+ */
+#define G_FLIGHT_HOLD_MILLIS 60000
+
+/**
  * @brief How near, in metres, a flight must come to its aerodrome's middle to be home, and how high
  * above it it flies there.
  */
@@ -390,13 +396,70 @@ int32_t G_Flight_Aircraft(const GameInfoFlight *flight, const GameClient *cl, ch
  * its crews is free: bots of its team, in its aircraft, the AI players it names first.
  * @return True if it took off.
  */
+/**
+ * @brief Whether a seat of a flight is held by a human pilot, who flies it instead of a bot.
+ */
+static bool Flight_Held(const GameInfoFlight *flight, int32_t place) {
+  return flight->crews[place] && !flight->crews[place]->ai;
+}
+
+/**
+ * @brief Seats a bot in a seat of a flight: the bot of the roster its flight names first, flying the aircraft
+ * that its seat names, as a connection does. The seat is the client's own before the bot connects.
+ */
+static void Flight_Seat(GameInfoFlight *flight, int32_t place, GameClient *cl) {
+
+  flight->crews[place] = cl;
+  flight->home[place] = false;
+  flight->down[place] = false;
+  flight->refill[place] = false;
+
+  const GameTeam *team = flight->aerodrome->team;
+  const char *teamName = team ? team->name : "";
+
+  const GameAiRoster *roster = NULL;
+  for (int32_t n = 0; !roster; n++) {
+    char name[MAX_QPATH];
+    if (!Flight_Word(flight->ai, n, name, sizeof(name))) {
+      break;
+    }
+
+    const GameAiRoster *entry = G_Ai_FindRoster(name);
+    if (entry && G_Ai_IsAllowed(entry)) {
+      roster = entry;
+    }
+  }
+
+  // the crew flies the aircraft that its place names, as G_Flight_Aircraft finds it
+  char aircraft[MAX_INFO_STRING_VALUE] = "";
+  Flight_Word(flight->aircraft, place % Flight_Count(flight->aircraft), aircraft, sizeof(aircraft));
+
+  char info[MAX_INFO_STRING_STRING] = "";
+  InfoString_Set(info, "team", teamName);
+  InfoString_Set(info, "aircraft", aircraft);
+
+  // with no roster entry named, or free, one is drawn as a connection does
+  if (!roster) {
+    char scratch[MAX_INFO_STRING_STRING];
+    roster = G_Ai_GetRoster(cl, scratch);
+  }
+
+  G_Ai_Add(cl, roster, info);
+}
+
+/**
+ * @brief Takes the flight off from its aerodrome, if the field is open and a free client slot for each seat that
+ * no human holds is free: bots of its team, in its aircraft, the AI players it names first. A seat a human holds
+ * flies with them.
+ * @return True if it took off.
+ */
 static bool Flight_TakeOff(GameInfoFlight *flight) {
 
   if (G_Aerodrome_IsClosed(flight->aerodrome)) {
     return false;
   }
 
-  // every crew needs a free client slot, or none takes off
+  // every seat that no human holds needs a free client slot, or none takes off
   int32_t free = 0;
   for (int32_t i = 0; i < sv_maxClients->integer; i++) {
     if (!ge.clients[i]->inUse) {
@@ -404,14 +467,21 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
     }
   }
 
-  if (free < flight->count) {
+  int32_t bots = 0;
+  for (int32_t i = 0; i < flight->count; i++) {
+    bots += Flight_Held(flight, i) ? 0 : 1;
+  }
+
+  if (free < bots) {
     return false;
   }
 
-  const GameTeam *team = flight->aerodrome->team;
-  const char *teamName = team ? team->name : "";
-
   for (int32_t i = 0; i < flight->count; i++) {
+
+    if (Flight_Held(flight, i)) {
+      flight->down[i] = false;
+      continue;
+    }
 
     // the crew's slot is its own before its bot connects, so that its spawn knows it crews the flight
     GameClient *cl = NULL;
@@ -421,38 +491,7 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
       }
     }
 
-    flight->crews[i] = cl;
-    flight->home[i] = false;
-    flight->down[i] = false;
-
-    const GameAiRoster *roster = NULL;
-    for (int32_t n = 0; !roster; n++) {
-      char name[MAX_QPATH];
-      if (!Flight_Word(flight->ai, n, name, sizeof(name))) {
-        break;
-      }
-
-      const GameAiRoster *entry = G_Ai_FindRoster(name);
-      if (entry && G_Ai_IsAllowed(entry)) {
-        roster = entry;
-      }
-    }
-
-    // the crew flies the aircraft that its place names, as G_Flight_Aircraft finds it
-    char aircraft[MAX_INFO_STRING_VALUE] = "";
-    Flight_Word(flight->aircraft, i % Flight_Count(flight->aircraft), aircraft, sizeof(aircraft));
-
-    char info[MAX_INFO_STRING_STRING] = "";
-    InfoString_Set(info, "team", teamName);
-    InfoString_Set(info, "aircraft", aircraft);
-
-    // with no roster entry named, or free, one is drawn as a connection does
-    if (!roster) {
-      char scratch[MAX_INFO_STRING_STRING];
-      roster = G_Ai_GetRoster(cl, scratch);
-    }
-
-    G_Ai_Add(cl, roster, info);
+    Flight_Seat(flight, i, cl);
   }
 
   flight->runs++;
@@ -463,6 +502,30 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
 
   gi.BroadcastPrint(PRINT_HIGH, "%s takes off from %s\n", flight->name, flight->aerodrome->name);
   return true;
+}
+
+/**
+ * @brief Seats a bot in each seat that a human left in the air, if a client slot is free for it.
+ */
+static void Flight_Refill(GameInfoFlight *flight) {
+
+  for (int32_t i = 0; i < flight->count; i++) {
+    if (!flight->refill[i]) {
+      continue;
+    }
+
+    GameClient *cl = NULL;
+    for (int32_t j = 0; j < sv_maxClients->integer && !cl; j++) {
+      if (!ge.clients[j]->inUse) {
+        cl = ge.clients[j];
+      }
+    }
+
+    if (cl) {
+      Flight_Seat(flight, i, cl);
+      gi.BroadcastPrint(PRINT_HIGH, "A bot takes the seat of a pilot who left %s\n", flight->name);
+    }
+  }
 }
 
 /**
@@ -511,7 +574,7 @@ static void Flight_Run(GameInfoFlight *flight) {
   if (!airborne) {
     for (int32_t i = 0; i < flight->count; i++) {
       GameClient *cl = flight->crews[i];
-      if (cl && cl->inUse) {
+      if (cl && cl->inUse && cl->ai) {
         gi.Cbuf(va("kick %d\n", cl->ps.client));
       }
     }
@@ -565,16 +628,61 @@ static void Flight_Run(GameInfoFlight *flight) {
 /**
  * @see g_aces.h
  */
+bool G_Flight_Claim(GameClient *cl) {
+
+  if (!gameLevel.teams || !cl->persistent.team || (cl->entity && !cl->entity->dead && !cl->persistent.spectator)) {
+    return false;
+  }
+
+  for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+    GameInfoFlight *flight = &gameScenario.flights[i];
+
+    if (flight->state != G_FLIGHT_HOLDING || flight->aerodrome->team != cl->persistent.team) {
+      continue;
+    }
+
+    for (int32_t j = 0; j < flight->count; j++) {
+      if (!flight->crews[j]) {
+        flight->crews[j] = cl;
+        flight->home[j] = false;
+        flight->down[j] = false;
+        flight->refill[j] = false;
+
+        // their pilot spawns into the seat at its aerodrome, as a pilot's respawn does
+        gameAircraft[cl->ps.client].respawn = true;
+
+        gi.BroadcastPrint(PRINT_HIGH, "%s claims a seat in %s\n", cl->persistent.netName, flight->name);
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_RunFlights(void) {
 
   for (int32_t i = 0; i < gameScenario.numFlights; i++) {
     GameInfoFlight *flight = &gameScenario.flights[i];
 
     if (flight->state == G_FLIGHT_WAITING && gameLevel.time >= flight->launchTime) {
+      if (flight->aerodrome->air) {
+        if (!Flight_TakeOff(flight)) {
+          flight->launchTime = gameLevel.time + G_FLIGHT_RETRY_MILLIS;
+        }
+      } else {
+        flight->state = G_FLIGHT_HOLDING;
+        flight->holdUntil = gameLevel.time + G_FLIGHT_HOLD_MILLIS;
+      }
+    } else if (flight->state == G_FLIGHT_HOLDING && gameLevel.time >= flight->holdUntil) {
       if (!Flight_TakeOff(flight)) {
-        flight->launchTime = gameLevel.time + G_FLIGHT_RETRY_MILLIS;
+        flight->holdUntil = gameLevel.time + G_FLIGHT_RETRY_MILLIS;
       }
     } else if (flight->state == G_FLIGHT_FLYING) {
+      Flight_Refill(flight);
       Flight_Run(flight);
     }
   }
@@ -593,6 +701,9 @@ void G_Flight_ClientWillDisconnect(const GameClient *cl) {
         flight->crews[j] = NULL;
         flight->home[j] = false;
         flight->down[j] = false;
+
+        // a human who flies a seat in the air leaves it to a bot at once, so that the flight goes on
+        flight->refill[j] = !cl->ai && flight->state == G_FLIGHT_FLYING;
       }
     }
   }

@@ -525,11 +525,12 @@ typedef struct {
 #define G_MAX_FLIGHT_CREWS 4
 
 /**
- * @brief What a scripted flight is doing: waiting to take off, flying its route, or done for the level,
- * having flown as many times as it flies.
+ * @brief What a scripted flight is doing: waiting to take off, holding on its field for humans to claim its
+ * seats, flying its route, or done for the level, having flown as many times as it flies.
  */
 typedef enum {
   G_FLIGHT_WAITING,
+  G_FLIGHT_HOLDING,
   G_FLIGHT_FLYING,
   G_FLIGHT_DONE,
 } GameFlightState;
@@ -598,6 +599,16 @@ typedef struct {
   GameClient *crews[G_MAX_FLIGHT_CREWS];
   bool home[G_MAX_FLIGHT_CREWS];
   bool down[G_MAX_FLIGHT_CREWS];
+
+  /**
+   * @brief Whether each seat lost its human pilot in the air, and needs a bot in its place.
+   */
+  bool refill[G_MAX_FLIGHT_CREWS];
+
+  /**
+   * @brief When a flight that holds on its field takes off, once its hold is over.
+   */
+  uint32_t holdUntil;
 
   /**
    * @brief The waypoint it flies to, by its index, or -1 on its way home; until when it circles it, once
@@ -757,6 +768,12 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
  * @return True if the aerodrome is closed, bombed out, until it is repaired: no one spawns at it.
  */
 bool G_Aerodrome_IsClosed(const GameAerodrome *aerodrome);
+
+/**
+ * @brief A human claims an open seat of a flight that is holding on its field, for their team.
+ * @return True if they took a seat.
+ */
+bool G_Flight_Claim(GameClient *cl);
 
 /**
  * @brief A blast at the inflictor's origin, a bomb's, damages the field of each aerodrome of a team's

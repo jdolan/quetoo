@@ -3403,6 +3403,131 @@ START_TEST(flight_respawns_a_crew_shot_down)
   }
 END_TEST
 
+START_TEST(flight_holds_on_its_field_before_its_roll)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    sv_maxClients->integer = TEST_CLIENTS;
+    flightCrewsAdded = 0;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->state = G_FLIGHT_WAITING;
+    flight->launchTime = 0;
+
+    // a flight on the ground holds on its field for a minute, so that humans may claim its seats
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_HOLDING);
+    ck_assert_int_eq(flight->holdUntil, 61000);
+    ck_assert_int_eq(flightCrewsAdded, 0);
+
+    gameLevel.time = 60999;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_HOLDING);
+
+    // and when the hold is over, its bots take the open seats, and it takes off
+    gameLevel.time = 61000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert_int_eq(flightCrewsAdded, 2);
+  }
+END_TEST
+
+START_TEST(flight_human_claims_a_seat_while_it_holds)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    gameLevel.teams = true;
+    gameAerodromes[0].team = &gameTeamList[TEAM_RED];
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->state = G_FLIGHT_HOLDING;
+
+    GameClient *first = Test_Client(0, NULL, NULL);
+    first->persistent.team = &gameTeamList[TEAM_RED];
+    first->entity->dead = true;
+
+    // a dead pilot of the flight's team claims an open seat, and is set to respawn into it
+    ck_assert(G_Flight_Claim(first));
+    ck_assert(flight->crews[0] == first);
+    ck_assert(gameAircraft[first->ps.client].respawn);
+
+    // a second claims the next seat; a third, with no seat left, does not
+    GameClient *second = Test_Client(1, NULL, NULL);
+    second->persistent.team = &gameTeamList[TEAM_RED];
+    second->entity->dead = true;
+    ck_assert(G_Flight_Claim(second));
+    ck_assert(flight->crews[1] == second);
+
+    GameClient *third = Test_Client(2, NULL, NULL);
+    third->persistent.team = &gameTeamList[TEAM_RED];
+    third->entity->dead = true;
+    ck_assert(!G_Flight_Claim(third));
+
+    // a living pilot, who is flying elsewhere, may not claim one
+    GameClient *flying = Test_Client(3, NULL, NULL);
+    flying->persistent.team = &gameTeamList[TEAM_RED];
+    flying->entity->dead = false;
+    ck_assert(!G_Flight_Claim(flying));
+  }
+END_TEST
+
+START_TEST(flight_keeps_a_human_in_a_held_seat)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    sv_maxClients->integer = TEST_CLIENTS;
+    flightCrewsAdded = 0;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *human = Test_Client(0, NULL, NULL);
+    flight->state = G_FLIGHT_HOLDING;
+    flight->crews[0] = human;
+    flight->holdUntil = 0;
+
+    // the human's seat stays theirs at take-off, and only the open seat is given a bot
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert(flight->crews[0] == human);
+    ck_assert_int_eq(flightCrewsAdded, 1);
+  }
+END_TEST
+
+START_TEST(flight_refills_a_seat_a_human_leaves)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    sv_maxClients->integer = TEST_CLIENTS;
+    flightCrewsAdded = 0;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *human = Test_Client(0, NULL, NULL);
+    flight->state = G_FLIGHT_FLYING;
+    flight->crews[0] = human;
+
+    // a human who leaves in the air leaves their seat to a bot at once
+    G_Flight_ClientWillDisconnect(human);
+    ck_assert(flight->refill[0]);
+
+    G_RunFlights();
+    ck_assert(flight->crews[0] != NULL);
+    ck_assert(flight->crews[0] != human);
+    ck_assert(!flight->refill[0]);
+    ck_assert_int_eq(flightCrewsAdded, 1);
+  }
+END_TEST
+
 START_TEST(flight_leader_flies_its_route)
   {
     gi.EntityValue = Entity_Value;
@@ -4041,6 +4166,10 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_parses_its_route);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
+  tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
+  tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
+  tcase_add_test(tcase, flight_keeps_a_human_in_a_held_seat);
+  tcase_add_test(tcase, flight_refills_a_seat_a_human_leaves);
   tcase_add_test(tcase, flight_leader_flies_its_route);
   tcase_add_test(tcase, flight_advances_and_spots);
 
