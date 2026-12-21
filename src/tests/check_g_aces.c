@@ -3196,6 +3196,43 @@ START_TEST(balloon_burns_and_scores_once) {
 } END_TEST
 
 /**
+ * @brief A balloon shot down on its way up burns where it caught, short of its height, and does not leap
+ * up to its height to fall from there.
+ */
+START_TEST(balloon_burns_where_it_caught) {
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"health\" \"100\" }", NULL);
+
+  // half a minute into its haul, it is some hundreds of metres short of its height
+  b->state = G_BALLOON_RISING;
+  b->time = 0;
+  gameLevel.time = 30000;
+  G_Balloon_Think(&balloonEntity);
+  ck_assert_int_eq(b->state, G_BALLOON_RISING);
+
+  const float caught = balloonEntity.s.origin.z;
+  ck_assert_float_lt(caught, b->rest.z - 500.f);
+
+  Test_Client(0, NULL, NULL);
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 100, .flags = DMG_BULLET });
+  ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+
+  // it sways a metre or two as it burns, and no more
+  for (uint32_t t = 0; t < 3000; t += QUETOO_TICK_MILLIS) {
+    gameLevel.time = 30000 + t;
+    G_Balloon_Think(&balloonEntity);
+    ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+    ck_assert_float_lt(fabsf(balloonEntity.s.origin.z - caught), 4.f);
+  }
+
+  // and falls from there
+  gameLevel.time = 34000;
+  G_Balloon_Think(&balloonEntity);
+  ck_assert_int_eq(b->state, G_BALLOON_FALLING);
+  ck_assert_float_lt(balloonEntity.s.origin.z, caught + 4.f);
+} END_TEST
+
+/**
  * @brief A balloon takes its own team's fire as `g_friendlyFire` allows, as a gun and an aircraft do: none
  * at 0, which costs the pilot nothing, and a share at one half; and at 1, the whole of it, which burns it,
  * at a team kill's cost.
@@ -4344,6 +4381,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bomb_salvo);
   tcase_add_test(tcase, balloon_bounds_turn_with_its_heading);
   tcase_add_test(tcase, balloon_burns_and_scores_once);
+  tcase_add_test(tcase, balloon_burns_where_it_caught);
   tcase_add_test(tcase, balloon_friendly_fire);
   tcase_add_test(tcase, destruction_scores_by_harm);
   tcase_add_test(tcase, aaa_stands_as_artillery);

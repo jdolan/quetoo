@@ -100,10 +100,12 @@ static void G_Balloon_Bound(GameEntity *ent) {
 }
 
 /**
- * @brief Hangs the balloon where it swings, about the point: a balloon on its way up sways as one at
- * its tether.
+ * @brief Hangs the balloon where it swings, about the point, which it remembers: a balloon on its way up
+ * sways as one at its tether.
  */
 static void G_Balloon_Sway(GameBalloon *b, const Vec3 point) {
+
+  b->point = point;
 
   Vec3 angles;
   const Vec3 offset = Pm_BalloonSway(gameLevel.time, b->phase, &angles);
@@ -322,7 +324,8 @@ void G_Balloon_Think(GameEntity *ent) {
     }
 
     case G_BALLOON_BURNING:
-      G_Balloon_Sway(b, b->rest);
+      // it burns where it caught, at its height, or short of it on its way up
+      G_Balloon_Sway(b, b->point);
       ent->s.BALLOON_CHAR = (uint8_t) Mini(255, elapsed * 255 / G_BALLOON_CHAR_MILLIS);
 
       if (elapsed > G_BALLOON_BURN_MILLIS) {
