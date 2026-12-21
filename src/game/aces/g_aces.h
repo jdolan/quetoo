@@ -286,6 +286,15 @@ typedef struct {
   Vec3 breakDirection;
 
   /**
+   * @brief How the bot fares with the clouds: when it flew into one, or 0 if it is clear of them; the
+   * side that it turned to skirt one, which it keeps, rather than dither; how sound it was when it last
+   * decided, until when it counts itself pursued and shot at, and so breaks for cover in a cloud, and
+   * when it may do so again.
+   */
+  uint32_t cloudSince, attackedUntil, hideReady;
+  float cloudSide, soundness;
+
+  /**
    * @brief Whether the bot has taken off since it last died.
    */
   bool flying;
@@ -1463,6 +1472,23 @@ Vec3 G_WindAt(const Vec3 point);
  * does, and an aircraft in a cloud is hidden from it.
  */
 bool G_WeatherClear(const Vec3 eye, const Vec3 point);
+
+/**
+ * @return The density of the clouds at the point, from 0, clear air, to 1, deep within a cloud.
+ */
+float G_CloudDensity(const Vec3 point);
+
+/**
+ * @return The distance, in metres, that the segment runs through the clouds' cores.
+ */
+float G_CloudDepth(const Vec3 a, const Vec3 b);
+
+/**
+ * @brief Finds the nearest cloud to the point within range, which a bot may hide in.
+ * @param center Receives a point within the cloud.
+ * @return True if there is a cloud within range.
+ */
+bool G_CloudNear(const Vec3 point, float range, Vec3 *center);
 
 /**
  * @return How light it is out of doors now, from 0, a moonless night, to 1, the day, by which the bots

@@ -182,6 +182,18 @@ bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
   return true;
 }
 
+float G_CloudDensity(const Vec3 point) {
+  return 0.f;
+}
+
+float G_CloudDepth(const Vec3 a, const Vec3 b) {
+  return 0.f;
+}
+
+bool G_CloudNear(const Vec3 point, float range, Vec3 *center) {
+  return false;
+}
+
 /**
  * @brief How light it is, which the tests set: the day's, unless a test says otherwise.
  */

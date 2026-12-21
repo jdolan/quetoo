@@ -240,6 +240,78 @@ bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
 }
 
 /**
+ * @brief Carries the clouds to where the wind has them at the level's time, as every client sees them.
+ */
+static void G_DriftClouds(void) {
+
+  if (cloudField.numClouds && cloudField.time != gameLevel.time) {
+    Weather_DriftCloudField(&cloudField, Pm_GetWind(), gameLevel.time);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+float G_CloudDensity(const Vec3 point) {
+
+  if (!cloudField.numClouds) {
+    return 0.f;
+  }
+
+  G_DriftClouds();
+
+  return Weather_CloudDensity(&cloudField, point, 1.f);
+}
+
+/**
+ * @see g_aces.h
+ */
+float G_CloudDepth(const Vec3 a, const Vec3 b) {
+
+  if (!cloudField.numClouds) {
+    return 0.f;
+  }
+
+  G_DriftClouds();
+
+  return Weather_CloudDepth(&cloudField, a, b);
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_CloudNear(const Vec3 point, float range, Vec3 *center) {
+
+  if (!cloudField.numClouds) {
+    return false;
+  }
+
+  G_DriftClouds();
+
+  float nearest = range;
+  bool found = false;
+
+  const WeatherCloud *cloud = cloudField.cloud;
+  for (int32_t i = 0; i < cloudField.numClouds; i++, cloud++) {
+
+    if (cloud->opacity < .5f) {
+      continue;
+    }
+
+    const Vec3 heart = Vec3_Add(Vec3_Add(cloud->center, cloud->drift), MakeVec3(0.f, 0.f, .4f * cloud->height));
+    const float distance = Vec3_Distance(point, heart) - cloud->radius;
+
+    if (distance < nearest) {
+      nearest = distance;
+      *center = heart;
+      found = true;
+    }
+  }
+
+  return found;
+}
+
+/**
  * @see g_aces.h
  */
 float G_Light(void) {

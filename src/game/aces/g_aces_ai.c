@@ -477,6 +477,18 @@ typedef struct {
    * behind, but keeps as wide of those as a pilot of middling skill does.
    */
   float boldestSkill;
+
+  /**
+   * @brief How a bot treats the clouds. It is in one where the density is over `cloudInside`. It looks
+   * `cloudLook` ahead for a cloud, and skirts it if the line runs more than `cloudDepth` through it. Hit
+   * with an armed enemy within `cloudChase`, it breaks for a cloud within `cloudHideRange` for no more
+   * than `cloudHideMillis`, and does not again for `cloudHideCooldown`: cover to shake a pursuer, not a
+   * place to hide.
+   * Within one, it loses its bearings over `cloudLoseMillis`, until it is off course by up to `cloudYaw`
+   * degrees, and its nose falls by up to `cloudPitch`, above `cloudHeight` of the ground.
+   */
+  float cloudInside, cloudLook, cloudDepth, cloudHideRange, cloudChase, cloudYaw, cloudPitch, cloudHeight;
+  int32_t cloudHideMillis, cloudHideCooldown, cloudLoseMillis;
 } GameAiDoctrine;
 
 static const GameAiDoctrine doctrine = {
@@ -596,6 +608,17 @@ static const GameAiDoctrine doctrine = {
   .breakMillis = { 900.f, 400.f },
   .breakGain = { 1.2f, 3.f },
   .boldestSkill = .5f,
+  .cloudInside = .3f,
+  .cloudLook = 900.f,
+  .cloudDepth = 25.f,
+  .cloudHideRange = 5000.f,
+  .cloudHideMillis = 5000,
+  .cloudHideCooldown = 30000,
+  .cloudChase = 700.f,
+  .cloudLoseMillis = 15000,
+  .cloudYaw = 70.f,
+  .cloudPitch = 25.f,
+  .cloudHeight = 500.f,
 };
 
 /**
@@ -732,7 +755,12 @@ static float G_Ai_Sight(const GameClient *other) {
  */
 static bool G_Ai_Sees(const GameClient *cl, const GameClient *other) {
 
+  // within a cloud, it sees nothing
   const Vec3 a = cl->entity->s.origin, b = other->entity->s.origin;
+  if (G_CloudDensity(a) > doctrine.cloudInside) {
+    return false;
+  }
+
   if (Vec3_Distance(a, b) > G_Ai_Sight(other) || !G_WeatherClear(a, b)) {
     return false;
   }
@@ -1093,6 +1121,10 @@ static bool G_Ai_BelowDeck(const GameClient *cl) {
 static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 
   // a balloon is seen as an aircraft is, by the light of the night, or of a flare
+  if (G_CloudDensity(cl->entity->s.origin) > doctrine.cloudInside) {
+    return NULL;
+  }
+
   const GameEntity *best = NULL;
   const float sight = doctrine.sight * Mixf(doctrine.nightSight, 1.f, G_Light());
   float nearest = doctrine.sight;
@@ -1284,6 +1316,10 @@ static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEnt
 static bool G_Ai_SeesPiece(const GameClient *cl, const GameGroundGun *a) {
 
   const Vec3 eye = cl->entity->s.origin, point = Box3_Center(a->ent->absBounds);
+
+  if (G_CloudDensity(eye) > doctrine.cloudInside) {
+    return false;
+  }
 
   // one that fires gives itself away, by day or night, by its flashes and its smoke, as far off across
   // the ground as an aircraft is seen by day
@@ -3146,6 +3182,133 @@ static void G_Ai_ProfileRoll(const GameClient *cl, GameAiPilot *p, const PMoveCo
 }
 
 /**
+ * @brief Rotates the direction about the vertical, leaving its climb as it is.
+ */
+static Vec3 G_Ai_Yaw(const Vec3 direction, float radians) {
+
+  const float c = cosf(radians), s = sinf(radians);
+
+  return MakeVec3(direction.x * c - direction.y * s, direction.x * s + direction.y * c, direction.z);
+}
+
+/**
+ * @brief Flies the bot by the clouds, after it has decided. A bot does not see through a cloud, nor hunt
+ * in one: it holds its fire. It skirts the clouds on its way, turning from one that lies ahead, to the
+ * side that it turned to before, and it flies into one only to hide, when it has been hit, in the nearest
+ * within reach. And in a cloud, it loses its bearings, as a pilot without instruments did: the longer it
+ * is there, the further it wanders from its course, its nose falling as it does.
+ */
+static void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  // a bot hit counts itself attacked for a while
+  const float soundness = cl->entity->health / Maxf(cl->entity->maxHealth, 1.f) + s->engine + s->airframe;
+  if (soundness < p->soundness - .001f && gameLevel.time >= p->hideReady) {
+    bool chased = false;
+    G_ForEachClient(other, {
+      chased = chased || (!G_OnSameTeam(cl, other) && G_Ai_IsAirborne(other) && G_Ai_Aircraft(other)->numGuns > 0 &&
+                          Vec3_Distance(origin, other->entity->s.origin) < doctrine.cloudChase);
+    });
+    if (chased) {
+      p->attackedUntil = gameLevel.time + doctrine.cloudHideMillis;
+      p->hideReady = p->attackedUntil + doctrine.cloudHideCooldown;
+    }
+  }
+  p->soundness = soundness;
+
+  const bool inside = G_CloudDensity(origin) > doctrine.cloudInside;
+  if (inside) {
+    if (!p->cloudSince) {
+      p->cloudSince = gameLevel.time ?: 1;
+      G_Ai_Profile_Event(cl->ps.client, "CLOUD", "event=enter hiding=%d", p->attackedUntil > gameLevel.time);
+    }
+    p->fire = false;
+    p->bomb = false;
+  } else {
+    if (p->cloudSince) {
+      G_Ai_Profile_Event(cl->ps.client, "CLOUD", "event=leave millis=%u", gameLevel.time - p->cloudSince);
+    }
+    p->cloudSince = 0;
+  }
+
+  Vec3 direction = p->direction;
+  if (Vec3_Length(direction) < .01f) {
+    return;
+  }
+  direction = Vec3_Normalize(direction);
+
+  // a wingman follows its leader, wherever it flies
+  const bool follows = p->leader != NULL;
+
+  Vec3 heart;
+  if (p->attackedUntil > gameLevel.time && !follows && G_CloudNear(origin, doctrine.cloudHideRange, &heart)) {
+
+    // hit and chased, it makes for the cloud, flat out, level or climbing, for a few seconds
+    if (!inside) {
+      Vec3 toward = Vec3_Normalize(Vec3_Subtract(heart, origin));
+      toward.z = Clampf(toward.z, -.3f, .5f);
+      p->direction = Vec3_Normalize(toward);
+      p->throttle = 1.f;
+    }
+  } else if (!follows) {
+
+    // otherwise it keeps clear, and out of a cloud that it is in, the shortest way
+    const float depth = G_CloudDepth(origin, Vec3_Fmaf(origin, doctrine.cloudLook, direction));
+    if (depth > (inside ? 0.f : doctrine.cloudDepth)) {
+
+      static const float turns[] = { 20.f, 40.f, 60.f, 90.f, 120.f, 150.f, 180.f };
+
+      const float side = p->cloudSide != 0.f ? p->cloudSide : (cl->ps.client & 1 ? 1.f : -1.f);
+      float least = depth;
+      Vec3 best = direction;
+
+      for (size_t i = 0; i < lengthof(turns) && least > 0.f; i++) {
+        for (int32_t j = 0; j < 2; j++) {
+          const float turn = Radians(turns[i]) * (j ? -side : side);
+          const Vec3 course = G_Ai_Yaw(direction, turn);
+          const float d = G_CloudDepth(origin, Vec3_Fmaf(origin, doctrine.cloudLook, course));
+          if (d < least) {
+            least = d;
+            best = course;
+            p->cloudSide = turn < 0.f ? -1.f : 1.f;
+          }
+          if (d < 1.f) {
+            break;
+          }
+        }
+        if (least < 1.f) {
+          break;
+        }
+      }
+
+      if (least < depth) {
+        p->direction = best;
+        p->fire = false;
+      }
+    }
+  }
+
+  // lost in a cloud, it wanders off its course, and goes down by the nose, as long as it is high enough
+  // to do it
+  if (inside) {
+    const float lost = Clampf01((gameLevel.time - p->cloudSince) / (float) doctrine.cloudLoseMillis);
+    const float t = gameLevel.time * .001f, phase = cl->ps.client * 1.7f;
+    const float wander = sinf(t * .9f + phase) * .6f + sinf(t * 2.3f + 2.f * phase) * .4f;
+
+    const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
+    const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * doctrine.sounding;
+
+    if (height > doctrine.cloudHeight) {
+      Vec3 lose = G_Ai_Yaw(p->direction, lost * Radians(doctrine.cloudYaw) * wander);
+      lose.z -= lost * sinf(Radians(doctrine.cloudPitch)) * (.5f + .5f * sinf(t * .7f + phase));
+      p->direction = Vec3_Normalize(lose);
+    }
+  }
+}
+
+/**
  * @see g_aces.h
  */
 void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
@@ -3198,6 +3361,11 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   if (gameLevel.time >= p->nextDecision || lifting) {
     G_Ai_Decide(cl, p, a);
+
+    if (!(cl->ps.pmState.flags & PMF_ON_GROUND) && Vec3_Equal(p->runway, Vec3_Zero())) {
+      G_Ai_Clouds(cl, p);
+    }
+
     p->nextDecision = gameLevel.time + doctrine.decisionMillis;
   }
 

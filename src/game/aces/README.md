@@ -401,6 +401,14 @@ not it counts toward an objective. Objective points are a separate count: a pilo
 still lose on objectives. Completing an objective ends nothing by itself. Only the objective limit ends a match
 for objectives, as the level's worldspawn, map list or scenario sets it.
 
+Bots fly by the clouds as a pilot would. A bot looks 900 m ahead and skirts a cloud that lies across
+its course, to the side it turned to before, so that its flight makes for its objective around the
+banks, not through them; a wingman keeps its leader's company. In a cloud it sees nothing, hunts
+nothing and holds its fire and its bombs, and the longer it is lost there, up to 15 s, the further it
+wanders from its course, up to 70 degrees, its nose falling as it goes, when it is high enough to
+spare the height. Only when it is hit with an armed enemy within 700 m does it break for the nearest
+cloud, for 5 s, to shake its pursuer, and it does not again for 30 s: cover, not a place to hide.
+
 ### Combat air patrols
 
 A level's combat air patrols, `func_cap`, are cylinders of sky over the lines, which a team holds by flying
