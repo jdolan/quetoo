@@ -39,6 +39,17 @@
 #define GOGGLES_OIL_TURNING .25f
 
 /**
+ * @brief The least and the most that the view is zoomed in on a spatter's painting, so that each is
+ * seen a region of its own, and its drops larger than the painting's; and the share of the interval
+ * between spatters, at the least and the most, that the next lands after, so that they land
+ * irregularly.
+ */
+#define GOGGLES_OIL_ZOOM_LEAST 1.2f
+#define GOGGLES_OIL_ZOOM_MOST 1.8f
+#define GOGGLES_OIL_IRREGULAR_LEAST .25f
+#define GOGGLES_OIL_IRREGULAR_MOST 1.75f
+
+/**
  * @brief The red of the wounds, which the haze and the edges are drawn in.
  */
 static const SDL_Color woundColor = { 255, 30, 20, 0 };
@@ -84,13 +95,13 @@ static ImageView *addImage(View *self, SDL_Surface *surface) {
 }
 
 /**
- * @return A surface with a spatter of oil painted on it, of the seed's pattern.
+ * @return A surface with a layer of oil painted on it, of the seed's pattern.
  */
-static SDL_Surface *oilSurface(uint32_t seed) {
+static SDL_Surface *oilSurface(CGameOilLayer layer, uint32_t seed) {
 
   SDL_Surface *surface = SDL_CreateSurface(CG_OIL_WIDTH, CG_OIL_HEIGHT, SDL_PIXELFORMAT_RGBA32);
   if (surface) {
-    Cg_OilSpatter(surface->pixels, surface->w, surface->h, surface->pitch, seed);
+    Cg_OilSpatter(surface->pixels, surface->w, surface->h, surface->pitch, layer, seed);
   } else {
     Cg_Warn("Failed to paint a spatter of oil: %s\n", SDL_GetError());
   }
@@ -153,8 +164,28 @@ static void updateWound(GogglesView *this, const PlayerState *ps, uint32_t now) 
 }
 
 /**
+ * @return The spatter to land next: one at random of those that are not on the goggles, or, if all
+ * are, the one that landed longest ago.
+ */
+static size_t nextSpatter(const GogglesView *this) {
+
+  size_t idle[GOGGLES_SPATTERS], count = 0, oldest = 0;
+  for (size_t i = 0; i < lengthof(this->oil); i++) {
+    if (!this->oilTime[i]) {
+      idle[count++] = i;
+    }
+    if (this->oilTime[i] < this->oilTime[oldest]) {
+      oldest = i;
+    }
+  }
+
+  return count ? idle[RandomRangei(0, (int32_t) count)] : oldest;
+}
+
+/**
  * @brief Lands a spatter of oil on our goggles from time to time, as our engine leaks, and wipes each
- * away as the wind does. One lands where the one that landed longest ago was.
+ * away as the wind does. Each is a layer of oil, seen zoomed in on a region of its painting of its
+ * own, which the wind runs out from the middle of the view as it wipes it away.
  */
 static void updateOil(GogglesView *this, const PlayerState *ps, uint32_t now) {
 
@@ -171,17 +202,15 @@ static void updateOil(GogglesView *this, const PlayerState *ps, uint32_t now) {
     this->nextOil = now + (uint32_t) (Cg_OilInterval(leak) * Randomf());
   } else if (now >= this->nextOil) {
 
-    size_t spatter = 0;
-    for (size_t i = 1; i < lengthof(this->oil); i++) {
-      if (this->oilTime[i] < this->oilTime[spatter]) {
-        spatter = i;
-      }
-    }
+    const size_t spatter = nextSpatter(this);
 
     this->oilTime[spatter] = now ?: 1;
     this->oilThickness[spatter] = Clampf01(Cg_OilThickness(leak) * Mixf(.8f, 1.15f, Randomf()));
+    this->oilZoom[spatter] = Mixf(GOGGLES_OIL_ZOOM_LEAST, GOGGLES_OIL_ZOOM_MOST, Randomf());
+    this->oilPlace[spatter] = MakeVec2(Randomf(), Randomf());
 
-    this->nextOil = now + (uint32_t) (Cg_OilInterval(leak) * Mixf(.5f, 1.5f, Randomf()));
+    const float irregular = Mixf(GOGGLES_OIL_IRREGULAR_LEAST, GOGGLES_OIL_IRREGULAR_MOST, Randomf());
+    this->nextOil = now + (uint32_t) (Cg_OilInterval(leak) * irregular);
   }
 
   // the air past the goggles wipes the oil away, and in the chase camera, or a demo's free camera,
@@ -189,12 +218,21 @@ static void updateOil(GogglesView *this, const PlayerState *ps, uint32_t now) {
   const uint32_t wipe = Cg_OilWipe(Vec3_Length(ps->pmState.velocity));
   const bool cockpit = Cg_ViewIsSelf();
 
+  const SDL_Rect frame = ((View *) this)->frame;
+  const float aspect = frame.w > 0 && frame.h > 0 ? frame.w / (float) frame.h : CG_OIL_WIDTH / (float) CG_OIL_HEIGHT;
+
   for (size_t i = 0; i < lengthof(this->oil); i++) {
 
     float alpha = 0.f;
     if (this->oilTime[i]) {
       if (now >= this->oilTime[i]) {
-        alpha = Cg_OilAlpha(now - this->oilTime[i], this->oilThickness[i], wipe);
+        const uint32_t elapsed = now - this->oilTime[i];
+        alpha = Cg_OilAlpha(elapsed, this->oilThickness[i], wipe);
+
+        const float run = elapsed / (float) Maxi(wipe, 1);
+        const CGameOilRegion r = Cg_OilRegion(CG_OIL_WIDTH, CG_OIL_HEIGHT, aspect, this->oilZoom[i],
+                                              this->oilPlace[i].x, this->oilPlace[i].y, run);
+        this->oil[i]->region = (SDL_Rect) { .x = r.x, .y = r.y, .w = r.w, .h = r.h };
       }
       if (alpha <= 0.f && now != this->oilTime[i]) {
         this->oilTime[i] = 0;
@@ -218,7 +256,7 @@ static View *init(View *self) {
 
     // the oil is on the goggles, and the red is in the pilot's eye, over everything
     for (size_t i = 0; i < lengthof(this->oil); i++) {
-      this->oil[i] = addImage(self, oilSurface((uint32_t) i + 1));
+      this->oil[i] = addImage(self, oilSurface(i % CG_OIL_LAYERS, (uint32_t) (i / CG_OIL_LAYERS) + 1));
       this->oil[i]->color = Colors.White;
     }
 

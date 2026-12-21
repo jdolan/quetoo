@@ -39,10 +39,11 @@
 
 /**
  * @brief The mean milliseconds between the spatters of an engine that leaks a little, and of one that
- * leaks its worst; and the thickness that each lands at.
+ * leaks its worst; and the thickness that each lands at. A spatter is one layer of oil, over a part
+ * of the view, so that they land often, and no two alike.
  */
-#define CG_OIL_INTERVAL_LEAST 14000.f
-#define CG_OIL_INTERVAL_WORST 1200.f
+#define CG_OIL_INTERVAL_LEAST 8000.f
+#define CG_OIL_INTERVAL_WORST 500.f
 #define CG_OIL_THICKNESS_LEAST .35f
 #define CG_OIL_THICKNESS_WORST .9f
 
@@ -58,6 +59,12 @@
  * @brief The milliseconds a spatter takes to land.
  */
 #define CG_OIL_LAND 60
+
+/**
+ * @brief How much further the view zooms in on a spatter as the wind runs it out, by the time the
+ * last of it is wiped away.
+ */
+#define CG_OIL_RUN .15f
 
 /**
  * @brief The width, in pixels, over which the edge of a drop is smoothed; and the share of its rim's
@@ -315,81 +322,108 @@ static void Cg_OilStreak(float *buffer, int32_t width, int32_t height, uint32_t 
 }
 
 /**
+ * @brief Paints the film: smears of it, which the wind spreads out from the middle of the view, low
+ * down, and the streaks it draws out of it.
+ */
+static void Cg_OilFilm(float *buffer, int32_t width, int32_t height, uint32_t *state, float scale) {
+
+  const int32_t smears = 2 + (int32_t) (2.f * Cg_OilRandom(state));
+  for (int32_t i = 0; i < smears; i++) {
+    const float x = width * Mixf(.15f, .85f, Cg_OilRandom(state));
+    const float y = height * Mixf(.62f, .95f, Cg_OilRandom(state));
+    const float angle = atan2f(y - .5f * height, x - .5f * width);
+
+    float color[3];
+    memcpy(color, oilColors[2 + (int32_t) (2.f * Cg_OilRandom(state))], sizeof(color));
+
+    // drawn in order, as an argument list's are not
+    const float rx = scale * Mixf(90.f, 200.f, Cg_OilRandom(state));
+    const float ry = scale * Mixf(30.f, 70.f, Cg_OilRandom(state));
+    const float alpha = Mixf(.12f, .22f, Cg_OilRandom(state));
+
+    Cg_OilSmear(buffer, width, height, x, y, rx, ry, angle, color, alpha);
+  }
+
+  const int32_t streaks = 25 + (int32_t) (25.f * Cg_OilRandom(state));
+  for (int32_t i = 0; i < streaks; i++) {
+    const float x = width * Cg_OilRandom(state);
+    const float y = height * sqrtf(Cg_OilRandom(state));
+    Cg_OilStreak(buffer, width, height, state, x, y, scale);
+  }
+}
+
+/**
+ * @brief Paints splashes of drops, more of them low in the view, where the engine throws them from.
+ */
+static void Cg_OilSplash(float *buffer, int32_t width, int32_t height, uint32_t *state, float scale) {
+
+  const int32_t splashes = 4 + (int32_t) (3.f * Cg_OilRandom(state));
+  for (int32_t i = 0; i < splashes; i++) {
+    const float x = width * Mixf(.08f, .92f, Cg_OilRandom(state));
+    const float y = height * Mixf(.3f, .95f, sqrtf(Cg_OilRandom(state)));
+    const float spread = scale * Mixf(40.f, 110.f, Cg_OilRandom(state));
+
+    const int32_t drops = 20 + (int32_t) (20.f * Cg_OilRandom(state));
+    for (int32_t j = 0; j < drops; j++) {
+      const float dx = spread * Cg_OilSpread(state), dy = spread * Cg_OilSpread(state);
+      Cg_OilDropAt(buffer, width, height, state, x + dx, y + dy, scale);
+    }
+  }
+}
+
+/**
+ * @brief Paints the spray: drops anywhere, fewer high in the view, and a fine mist of it.
+ */
+static void Cg_OilSpray(float *buffer, int32_t width, int32_t height, uint32_t *state, float scale) {
+
+  const int32_t scattered = 30 + (int32_t) (20.f * Cg_OilRandom(state));
+  for (int32_t i = 0; i < scattered; i++) {
+    const float x = width * Cg_OilRandom(state);
+    const float y = height * sqrtf(Cg_OilRandom(state));
+    Cg_OilDropAt(buffer, width, height, state, x, y, scale);
+  }
+
+  const int32_t specks = 150 + (int32_t) (100.f * Cg_OilRandom(state));
+  for (int32_t i = 0; i < specks; i++) {
+    const float x = width * Cg_OilRandom(state);
+    const float y = height * sqrtf(Cg_OilRandom(state));
+    const float radius = scale * Mixf(.6f, 1.3f, Cg_OilRandom(state));
+
+    float color[3];
+    Cg_OilColor(state, color);
+
+    const float alpha = Mixf(.25f, .5f, Cg_OilRandom(state));
+    Cg_OilDrop(buffer, width, height, x, y, x, y, radius, radius, color, alpha, alpha);
+  }
+}
+
+/**
  * @see cg_aces_goggles.h
  */
-void Cg_OilSpatter(uint8_t *pixels, int32_t width, int32_t height, int32_t pitch, uint32_t seed) {
+void Cg_OilSpatter(uint8_t *pixels, int32_t width, int32_t height, int32_t pitch, CGameOilLayer layer, uint32_t seed) {
 
   float *buffer = calloc((size_t) width * height * 4, sizeof(float));
   if (!buffer) {
     return;
   }
 
-  uint32_t state = seed * 2654435761u + 0x9e3779b9u;
+  uint32_t state = (seed * CG_OIL_LAYERS + layer) * 2654435761u + 0x9e3779b9u;
   Cg_OilRandom(&state);
 
-  // the sizes are a 960 pixel wide spatter's, scaled to this one's
+  // the sizes are a 960 pixel wide painting's, scaled to this one's
   const float scale = width / (float) CG_OIL_WIDTH;
 
-  // a film of it, which the wind spreads out from the middle of the view, low down
-  const int32_t smears = 2 + (int32_t) (2.f * Cg_OilRandom(&state));
-  for (int32_t i = 0; i < smears; i++) {
-    const float x = width * Mixf(.15f, .85f, Cg_OilRandom(&state));
-    const float y = height * Mixf(.62f, .95f, Cg_OilRandom(&state));
-    const float angle = atan2f(y - .5f * height, x - .5f * width);
-
-    float color[3];
-    memcpy(color, oilColors[2 + (int32_t) (2.f * Cg_OilRandom(&state))], sizeof(color));
-
-    // drawn in order, as an argument list's are not
-    const float rx = scale * Mixf(90.f, 200.f, Cg_OilRandom(&state));
-    const float ry = scale * Mixf(30.f, 70.f, Cg_OilRandom(&state));
-    const float alpha = Mixf(.12f, .22f, Cg_OilRandom(&state));
-
-    Cg_OilSmear(buffer, width, height, x, y, rx, ry, angle, color, alpha);
-  }
-
-  // splashes of drops, more of them low in the view, where the engine throws them from
-  const int32_t splashes = 4 + (int32_t) (3.f * Cg_OilRandom(&state));
-  for (int32_t i = 0; i < splashes; i++) {
-    const float x = width * Mixf(.08f, .92f, Cg_OilRandom(&state));
-    const float y = height * Mixf(.3f, .95f, sqrtf(Cg_OilRandom(&state)));
-    const float spread = scale * Mixf(40.f, 110.f, Cg_OilRandom(&state));
-
-    const int32_t drops = 20 + (int32_t) (20.f * Cg_OilRandom(&state));
-    for (int32_t j = 0; j < drops; j++) {
-      const float dx = spread * Cg_OilSpread(&state), dy = spread * Cg_OilSpread(&state);
-      Cg_OilDropAt(buffer, width, height, &state, x + dx, y + dy, scale);
-    }
-  }
-
-  // and drops anywhere, fewer high in the view
-  const int32_t scattered = 30 + (int32_t) (20.f * Cg_OilRandom(&state));
-  for (int32_t i = 0; i < scattered; i++) {
-    const float x = width * Cg_OilRandom(&state);
-    const float y = height * sqrtf(Cg_OilRandom(&state));
-    Cg_OilDropAt(buffer, width, height, &state, x, y, scale);
-  }
-
-  // and a fine mist of it
-  const int32_t specks = 150 + (int32_t) (100.f * Cg_OilRandom(&state));
-  for (int32_t i = 0; i < specks; i++) {
-    const float x = width * Cg_OilRandom(&state);
-    const float y = height * sqrtf(Cg_OilRandom(&state));
-    const float radius = scale * Mixf(.6f, 1.3f, Cg_OilRandom(&state));
-
-    float color[3];
-    Cg_OilColor(&state, color);
-
-    const float alpha = Mixf(.25f, .5f, Cg_OilRandom(&state));
-    Cg_OilDrop(buffer, width, height, x, y, x, y, radius, radius, color, alpha, alpha);
-  }
-
-  // and streaks of it, which the wind draws out
-  const int32_t streaks = 25 + (int32_t) (25.f * Cg_OilRandom(&state));
-  for (int32_t i = 0; i < streaks; i++) {
-    const float x = width * Cg_OilRandom(&state);
-    const float y = height * sqrtf(Cg_OilRandom(&state));
-    Cg_OilStreak(buffer, width, height, &state, x, y, scale);
+  switch (layer) {
+    case CG_OIL_FILM:
+      Cg_OilFilm(buffer, width, height, &state, scale);
+      break;
+    case CG_OIL_SPLASH:
+      Cg_OilSplash(buffer, width, height, &state, scale);
+      break;
+    case CG_OIL_SPRAY:
+    default:
+      Cg_OilSpray(buffer, width, height, &state, scale);
+      break;
   }
 
   for (int32_t y = 0; y < height; y++) {
@@ -409,4 +443,36 @@ void Cg_OilSpatter(uint8_t *pixels, int32_t width, int32_t height, int32_t pitch
   }
 
   free(buffer);
+}
+
+/**
+ * @see cg_aces_goggles.h
+ */
+CGameOilRegion Cg_OilRegion(int32_t width, int32_t height, float aspect, float zoom, float x, float y, float run) {
+
+  // the most of the painting that the view's shape allows, zoomed in on
+  float w = width, h = height;
+  if (aspect > w / h) {
+    h = w / aspect;
+  } else {
+    w = h * aspect;
+  }
+
+  w /= Maxf(zoom, 1.f);
+  h /= Maxf(zoom, 1.f);
+
+  // it lies wholly within the painting as it lands, and narrows about its middle as the oil runs
+  const float cx = .5f * w + Clampf01(x) * (width - w);
+  const float cy = .5f * h + Clampf01(y) * (height - h);
+
+  const float narrow = 1.f + CG_OIL_RUN * Clampf01(run);
+  w /= narrow;
+  h /= narrow;
+
+  return (CGameOilRegion) {
+    .x = (int32_t) lroundf(cx - .5f * w),
+    .y = (int32_t) lroundf(cy - .5f * h),
+    .w = Maxi(1, (int32_t) lroundf(w)),
+    .h = Maxi(1, (int32_t) lroundf(h)),
+  };
 }
