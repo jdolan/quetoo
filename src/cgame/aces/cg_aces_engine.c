@@ -319,30 +319,12 @@ void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash
 /**
  * @see cg_aces.h
  */
-void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smoke, bool steam) {
+void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine) {
 
   const int32_t effects = ent->current.effects;
 
   const bool fire = effects & EF_ENGINE_FIRE;
   const bool heavy = (effects & EF_ENGINE_STATE) == EF_ENGINE_HEAVY;
-
-  if (steam) {
-    Cg_AddWindSprite(&(CGameSprite) {
-      .atlasImage = cgameMedia.sprites.smoke,
-      .origin = Vec3_Add(engine, Vec3_RandomRange(-.3f, .3f)),
-      .velocity = Vec3_Add(Vec3_RandomRange(-.6f, .6f), Vec3_Up()),
-      .acceleration.z = 1.f,
-      .lifetime = 1500 + Randomf() * 500,
-      .size = RandomRangef(.8f, 1.2f),
-      .sizeVelocity = 2.5f,
-      .rotationVelocity = RandomRangef(-.5f, .5f),
-      .color = MakeVec3(.7f, .72f, .75f),
-    });
-  }
-
-  if (!smoke) {
-    return;
-  }
 
   Cg_AddWindSprite(&(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
@@ -368,6 +350,68 @@ void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smoke, bool
       .sizeVelocity = -1.f,
       .color = ColorHSV(RandomRangef(20.f, 45.f), 1.f, 1.f).vec3,
     });
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EngineSteam(const Vec3 engine, float distance) {
+
+  const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = Vec3_Add(engine, Vec3_RandomRange(-.3f, .3f)),
+    .velocity = Vec3_Add(Vec3_RandomRange(-.6f, .6f), Vec3_Up()),
+    .acceleration.z = 1.f,
+    .lifetime = 2500 + Randomf() * 1000,
+    .size = RandomRangef(.8f, 1.2f) * scale,
+    .sizeVelocity = 2.5f * scale,
+    .rotationVelocity = RandomRangef(-.5f, .5f),
+    .color = MakeVec3(.82f, .84f, .87f),
+  });
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance) {
+
+  const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = Vec3_Add(Vec3_Fmaf(engine, -1.f, forward), Vec3_RandomRange(-.2f, .2f)),
+    .velocity = Vec3_Scale(forward, -2.f),
+    .friction = 2.f,
+    .acceleration.z = .3f,
+    .lifetime = 2500 + 1500 * soot + Randomf() * 800,
+    .size = RandomRangef(.7f, 1.f) * (.6f + .9f * soot) * scale,
+    .sizeVelocity = (1.5f + 1.5f * soot) * scale,
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.4f, .4f),
+    .color = Vec3_Mix(MakeVec3(.55f, .53f, .5f), MakeVec3(.1f, .09f, .08f), soot),
+    .endColor = Vec3_One(),
+    .flags = SPRITE_DARKEN,
+  });
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EngineMisfire(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float excess, float distance) {
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  Cg_EngineSputterSound(ent, index, engine);
+
+  for (int32_t i = 0; i < 2; i++) {
+    if (excess > 0.f) {
+      Cg_EngineSoot(engine, forward, 1.f, distance);
+    } else {
+      Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);
+    }
   }
 }
 

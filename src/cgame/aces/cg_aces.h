@@ -51,6 +51,25 @@
 #define CG_EXHAUST_INTERVAL_STEAM 80
 
 /**
+ * @brief A hot engine's steam, and a rich one's soot, trail as far as a damaged engine's smoke is seen,
+ * and are drawn to CG_ENGINE_TRAIL_RANGE. A rich engine smokes from CG_SOOT_FROM of the way to its
+ * rich end, thickest there, its puffs every CG_SOOT_INTERVAL milliseconds at its thickest and three
+ * times that at its thinnest, widening with distance as the exhaust's do.
+ */
+#define CG_ENGINE_TRAIL_RANGE 3000.f
+#define CG_SOOT_FROM .15f
+#define CG_SOOT_INTERVAL 50
+
+/**
+ * @brief An engine misfires from CG_MISFIRE_FROM of the way to either end of its mixture, coughing
+ * every CG_MISFIRE_INTERVAL milliseconds there, and more often toward the end, where it coughs every
+ * CG_MISFIRE_INTERVAL_END, each a little sooner or later, until it stops.
+ */
+#define CG_MISFIRE_FROM .6f
+#define CG_MISFIRE_INTERVAL 1600
+#define CG_MISFIRE_INTERVAL_END 250
+
+/**
  * @brief The dust an aircraft raises on the ground: from under its wheels as it rolls, thickest at
  * CG_DUST_SPEED metres per second, and from the turf its propeller's slipstream blows, at up to
  * CG_DUST_WASH of that at full speed, none of it fainter than CG_DUST_MIN. Its puffs come every
@@ -496,6 +515,16 @@ void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine,
 void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float distance);
 
 /**
+ * @return Our engine's Pm_MixtureExcess, as our levers set it, at our height.
+ */
+float Cg_OwnMixtureExcess(const PMoveAircraft *a);
+
+/**
+ * @brief Tells the pilot, once, that our engine misfires, and which way to move the mixture lever.
+ */
+void Cg_TellMisfire(float excess);
+
+/**
  * @brief Engages or releases the auto-level.
  */
 void Cg_AutoLevel_f(void);
@@ -739,10 +768,27 @@ void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash
 
 /**
  * @brief Trails smoke behind an engine that is worn or damaged, darker and thicker as it fails, and
- * flames and black smoke behind one that burns, from just behind its propeller. A water-cooled engine
- * above its safe temperature trails white steam.
+ * flames and black smoke behind one that burns, from just behind its propeller.
  */
-void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, bool smoke, bool steam);
+void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine);
+
+/**
+ * @brief Trails white steam behind a water-cooled engine above its safe temperature, boiling from its
+ * radiator, larger with distance to stay seen.
+ */
+void Cg_EngineSteam(const Vec3 engine, float distance);
+
+/**
+ * @brief Puffs black smoke from a rich engine's exhaust, the fuel it does not burn, darker and thicker
+ * as its soot, from 0 to 1, thickens, and larger with distance to stay seen.
+ */
+void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance);
+
+/**
+ * @brief Coughs our engine, or another's, as it misfires near either end of its mixture: a rich one
+ * puffs soot, and a lean one a pop of exhaust.
+ */
+void Cg_EngineMisfire(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float excess, float distance);
 
 /**
  * @brief Sounds an aircraft's engine, at its speed, and as loud as the power it makes: its idle

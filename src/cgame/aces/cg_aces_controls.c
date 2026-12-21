@@ -147,6 +147,11 @@ static struct {
   uint32_t knock;
   bool knocking;
 
+  /**
+   * @brief True while our engine misfires, of which the pilot is told once.
+   */
+  bool misfiring;
+
   InputButton attack2, attack3;
 } module = {
   .controls = { .throttle = .8f },
@@ -157,10 +162,12 @@ static struct {
  */
 void Cg_ClearControls(void) {
 
-  // the cough and the knock are due by the last level's clock, which starts again at 0
+  // the cough and the knock are due by the last level's clock, which starts again at 0; a misfire
+  // is told again
   module.coughs = 0;
   module.cough = module.knock = 0;
   module.knocking = false;
+  module.misfiring = false;
 }
 
 /**
@@ -685,6 +692,27 @@ void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, c
   for (int32_t i = 0; i < 2; i++) {
     Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);
   }
+}
+
+/**
+ * @see cg_aces.h
+ */
+float Cg_OwnMixtureExcess(const PMoveAircraft *a) {
+  return Pm_MixtureExcess(a, &module.controls, cgi.client->predictedState.view.origin.z);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_TellMisfire(float excess) {
+
+  const bool misfiring = fabsf(excess) > CG_MISFIRE_FROM;
+
+  if (misfiring && !module.misfiring) {
+    cgi.Print("The engine is misfiring, too %s: %s the mixture\n", excess > 0.f ? "rich" : "lean", excess > 0.f ? "lean" : "enrich");
+  }
+
+  module.misfiring = misfiring;
 }
 
 /**

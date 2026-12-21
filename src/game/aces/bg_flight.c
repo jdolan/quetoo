@@ -32,6 +32,13 @@
 #define PM_START_MIXTURE .6f
 
 /**
+ * @brief How far the mixture lever runs from the altitude's ideal before the engine stops: a lean
+ * charge no longer fires, and a rich one chokes it.
+ */
+#define PM_MIXTURE_LEAN .35f
+#define PM_MIXTURE_RICH .4f
+
+/**
  * @brief Detonation, the knock of an over-compressed engine whose altitude throttle is opened below
  * the height that asks for it. Its cylinders stand a lever .08 leaner than the altitude's ideal, a
  * quarter of the valve's travel, and knock fully by .2, two thirds; they knock only under load, from
@@ -854,11 +861,21 @@ float Pm_MixtureEfficiency(const PMoveAircraft *a, const PMoveControls *controls
 
   const float error = Pm_Mixture(a, controls, altitude) - Pm_IdealMixture(a, altitude);
 
-  if (error < -.35f || error > .4f) {
+  if (error < -PM_MIXTURE_LEAN || error > PM_MIXTURE_RICH) {
     return 0.f;
   }
 
   return 1.f - 4.f * error * error;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_MixtureExcess(const PMoveAircraft *a, const PMoveControls *controls, float altitude) {
+
+  const float error = Pm_Mixture(a, controls, altitude) - Pm_IdealMixture(a, altitude);
+
+  return error > 0.f ? error / PM_MIXTURE_RICH : error / PM_MIXTURE_LEAN;
 }
 
 /**
