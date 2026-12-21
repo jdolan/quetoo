@@ -342,7 +342,10 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
 
   // a human takes an open seat of a flight holding on its field, or a bot's plane in the air, for their team
   if (Str_CaseCompare(cmd, "claim")) {
-    if (!G_Flight_Claim(cl)) {
+    // with a client number, the plane of that bot, which the chart's click names
+    const int32_t client = gi.Argc() > 1 ? (int32_t) strtol(gi.Argv(1), NULL, 10) : -1;
+
+    if (!G_Flight_Claim(cl, client)) {
       gi.ClientPrint(cl, PRINT_HIGH, "No seat to claim: die or join first, and find a flight holding on your field\n");
     }
     return true;

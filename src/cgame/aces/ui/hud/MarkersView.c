@@ -215,7 +215,7 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
       const CGameClientInfo *client = Cg_ClientInfo(ent);
 
       CGameMarker *marker = &markers[count++];
-      *marker = (CGameMarker) { .kind = CG_MARKER_AIRCRAFT, .yaw = ent->angles.y, .self = ent == self };
+      *marker = (CGameMarker) { .kind = CG_MARKER_AIRCRAFT, .yaw = ent->angles.y, .self = ent == self, .number = s->number };
       Str_Copy(marker->name, Cg_AircraftPilotName(ent), sizeof(marker->name));
       marker->center = ent->origin;
       const int32_t index = Cg_AircraftIndex(ent);

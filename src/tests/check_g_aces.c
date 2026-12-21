@@ -244,8 +244,14 @@ static void Test_WritePosition(const Vec3 pos) {
 static void Test_Multicast(const Vec3 org, Multicast to) {
 }
 
+static char flightsString[MAX_STRING_CHARS];
+
 static void Test_SetConfigString(const int32_t index, const char *string) {
   configStrings++;
+
+  if (index == CS_FLIGHTS) {
+    Str_Copy(flightsString, string, sizeof(flightsString));
+  }
 }
 
 /**
@@ -3275,6 +3281,7 @@ static void Test_FlightLevel(void) {
   gameAerodromes[0].entity = &field;
 
   memset(&gameScenario, 0, sizeof(gameScenario));
+  gi.SetConfigString = Test_SetConfigString;
 
   List *defs = Entity_LoadAll(
     "{\n\"classname\" \"info_waypoint\"\n\"targetname\" \"spot\"\n\"target\" \"bomb\"\n\"origin\" \"0 0 1500\"\n"
@@ -3453,7 +3460,7 @@ START_TEST(flight_human_claims_a_seat_while_it_holds)
     first->entity->dead = true;
 
     // a dead pilot of the flight's team claims an open seat, and is set to respawn into it
-    ck_assert(G_Flight_Claim(first));
+    ck_assert(G_Flight_Claim(first, -1));
     ck_assert(flight->crews[0] == first);
     ck_assert(gameAircraft[first->ps.client].respawn);
 
@@ -3461,19 +3468,19 @@ START_TEST(flight_human_claims_a_seat_while_it_holds)
     GameClient *second = Test_Client(1, NULL, NULL);
     second->persistent.team = &gameTeamList[TEAM_RED];
     second->entity->dead = true;
-    ck_assert(G_Flight_Claim(second));
+    ck_assert(G_Flight_Claim(second, -1));
     ck_assert(flight->crews[1] == second);
 
     GameClient *third = Test_Client(2, NULL, NULL);
     third->persistent.team = &gameTeamList[TEAM_RED];
     third->entity->dead = true;
-    ck_assert(!G_Flight_Claim(third));
+    ck_assert(!G_Flight_Claim(third, -1));
 
     // a living pilot, who is flying elsewhere, may not claim one
     GameClient *flying = Test_Client(3, NULL, NULL);
     flying->persistent.team = &gameTeamList[TEAM_RED];
     flying->entity->dead = false;
-    ck_assert(!G_Flight_Claim(flying));
+    ck_assert(!G_Flight_Claim(flying, -1));
   }
 END_TEST
 
@@ -3553,7 +3560,7 @@ START_TEST(flight_human_takes_over_a_bot_in_the_air)
     human->entity->dead = true;
 
     // the human takes the bot's seat, and spawns where it flew, in the air
-    ck_assert(G_Flight_Claim(human));
+    ck_assert(G_Flight_Claim(human, bot->ps.client));
     ck_assert(flight->crews[0] == human);
     ck_assert(flight->takeOver[0]);
     ck_assert_float_eq(flight->poseOrigin[0].z, 1500.f - PM_STEP_HEIGHT);
@@ -3581,7 +3588,45 @@ START_TEST(flight_human_takes_over_a_bot_in_the_air)
     GameClient *another = Test_Client(2, NULL, NULL);
     another->persistent.team = &gameTeamList[TEAM_RED];
     another->entity->dead = true;
-    ck_assert(!G_Flight_Claim(another));
+    ck_assert(!G_Flight_Claim(another, -1));
+  }
+END_TEST
+
+START_TEST(flight_publishes_the_planes_a_human_may_take)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    static GameAi botAi;
+    GameClient *first = Test_Client(0, NULL, NULL);
+    GameClient *second = Test_Client(1, NULL, NULL);
+    first->ai = second->ai = &botAi;
+    first->entity->dead = second->entity->dead = false;
+    first->entity->s.origin = second->entity->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    flight->state = G_FLIGHT_FLYING;
+    flight->crews[0] = first;
+    flight->crews[1] = second;
+    flight->waypoint = 0;
+
+    // each plane that a bot flies in the air is published, by its client's number
+    G_RunFlights();
+    ck_assert_str_eq(flightsString, "0 1");
+
+    // one that is down is not
+    second->entity->dead = true;
+    G_RunFlights();
+    ck_assert_str_eq(flightsString, "0");
+
+    // nor one that a human has taken over
+    first->ai = NULL;
+    G_RunFlights();
+    ck_assert_str_eq(flightsString, "");
   }
 END_TEST
 
@@ -4228,6 +4273,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_keeps_a_human_in_a_held_seat);
   tcase_add_test(tcase, flight_refills_a_seat_a_human_leaves);
   tcase_add_test(tcase, flight_human_takes_over_a_bot_in_the_air);
+  tcase_add_test(tcase, flight_publishes_the_planes_a_human_may_take);
   tcase_add_test(tcase, flight_leader_flies_its_route);
   tcase_add_test(tcase, flight_advances_and_spots);
 

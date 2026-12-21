@@ -441,7 +441,9 @@ the level's roster would add them; the `ai` key names any it should crew first.
 A flight that starts on its field holds there for a minute before its takeoff roll. In that minute a human of its
 team, dead or spectating, takes an open pilot's seat with `claim`, and flies it in the flight's aircraft; the bots
 take the seats still open at the roll, and the gunners are always AI. A human may also `claim` a plane that a bot
-flies in the air: the bot leaves, and the human spawns where it flew, with the engine running. The plane is then
+flies in the air: the bot leaves, and the human spawns where it flew, with the engine running. The
+server publishes these planes, by their clients' numbers, in `CS_FLIGHTS`; on the spawn menu's chart those of
+the player's team pulse, and a click on one sends `claim` with its client's number. The plane is then
 no longer on the flight, whose route is only a guide for the AI, and the human earns only the objective points
 they score themselves. `release` hands it back: a bot takes the seat where the human flew, and a human who
 disconnects in the air leaves their seat to a bot, which drops in just as it. A sortie's end does not kick a

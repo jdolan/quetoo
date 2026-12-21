@@ -780,9 +780,10 @@ bool G_Aerodrome_IsClosed(const GameAerodrome *aerodrome);
 /**
  * @brief A human claims a seat of a flight for their team: an open one of a flight holding on its field,
  * or one that a bot flies in the air, which the human takes over, and spawns into where the bot flew.
+ * With a client number, only the plane of that bot, in the air, is taken over; with -1, the first seat found is.
  * @return True if they took a seat.
  */
-bool G_Flight_Claim(GameClient *cl);
+bool G_Flight_Claim(GameClient *cl, int32_t client);
 
 /**
  * @brief A human hands the seat they fly back to its flight, which a bot takes up where they flew.

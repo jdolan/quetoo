@@ -419,6 +419,42 @@ static bool Flight_Held(const GameInfoFlight *flight, int32_t place) {
 }
 
 /**
+ * @brief Whether a seat of a flight in the air is a plane that a human may take over: one that a bot pilots, whole
+ * and in the air, and has not landed.
+ */
+static bool Flight_Claimable(const GameInfoFlight *flight, int32_t place) {
+
+  const GameClient *bot = flight->crews[place];
+
+  return flight->state == G_FLIGHT_FLYING && bot && bot->ai && bot->inUse && !flight->home[place] && !flight->down[place] &&
+         bot->entity && !bot->entity->dead;
+}
+
+/**
+ * @brief Publishes the planes that a human may take over, in `CS_FLIGHTS`, when they change.
+ */
+static void Flight_Publish(void) {
+
+  static char published[MAX_STRING_CHARS];
+
+  char planes[MAX_STRING_CHARS] = "";
+  for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+    const GameInfoFlight *flight = &gameScenario.flights[i];
+
+    for (int32_t j = 0; j < flight->count; j++) {
+      if (Flight_Claimable(flight, j)) {
+        Str_Append(planes, va("%s%d", *planes ? " " : "", flight->crews[j]->ps.client), sizeof(planes));
+      }
+    }
+  }
+
+  if (strcmp(planes, published)) {
+    Str_Copy(published, planes, sizeof(published));
+    gi.SetConfigString(CS_FLIGHTS, planes);
+  }
+}
+
+/**
  * @brief Seats a bot in a seat of a flight: the bot of the roster its flight names first, flying the aircraft
  * that its seat names, as a connection does. The seat is the client's own before the bot connects.
  */
@@ -644,7 +680,7 @@ static void Flight_Run(GameInfoFlight *flight) {
 /**
  * @see g_aces.h
  */
-bool G_Flight_Claim(GameClient *cl) {
+bool G_Flight_Claim(GameClient *cl, int32_t client) {
 
   if (!gameLevel.teams || !cl->persistent.team || (cl->entity && !cl->entity->dead && !cl->persistent.spectator)) {
     return false;
@@ -660,11 +696,10 @@ bool G_Flight_Claim(GameClient *cl) {
     for (int32_t j = 0; j < flight->count; j++) {
       GameClient *bot = flight->crews[j];
 
-      if (flight->state == G_FLIGHT_HOLDING && !bot) {
+      if (flight->state == G_FLIGHT_HOLDING && !bot && client < 0) {
         flight->takeOver[j] = false;
         gi.BroadcastPrint(PRINT_HIGH, "%s claims a seat in %s\n", cl->persistent.netName, flight->name);
-      } else if (flight->state == G_FLIGHT_FLYING && bot && bot->ai && bot->inUse && !flight->home[j] && !flight->down[j] &&
-                 bot->entity && !bot->entity->dead) {
+      } else if (flight->state == G_FLIGHT_FLYING && bot && Flight_Claimable(flight, j) && (client < 0 || bot->ps.client == client)) {
 
         // a bot's plane in the air is taken over where it flies, and its pilot leaves it
         Flight_Pose(flight, j, bot);
@@ -771,6 +806,8 @@ void G_RunFlights(void) {
       Flight_Run(flight);
     }
   }
+
+  Flight_Publish();
 }
 
 /**

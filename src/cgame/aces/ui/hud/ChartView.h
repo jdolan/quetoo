@@ -112,6 +112,14 @@ struct ChartView {
   int32_t numSpawnPlaces;
 
   /**
+   * @brief The planes of the scripted flights that the player may take over, on the spawn menu, as they were last
+   * drawn, by their icons and their clients' numbers, which a press on the chart names.
+   */
+  View *claimIcons[CG_MAX_MARKERS];
+  int32_t claimClients[CG_MAX_MARKERS];
+  int32_t numClaims;
+
+  /**
    * @brief The icons and the labels, all made at once, which are taken in order, as many as are needed,
    * each frame.
    */

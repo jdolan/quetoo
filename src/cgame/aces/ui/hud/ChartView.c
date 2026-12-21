@@ -208,6 +208,8 @@ static ImageView *nextIcon(ChartView *self, ChartIcon which, const char *classNa
   return icon;
 }
 
+static bool flightClaimable(int32_t number);
+
 /**
  * @brief Gives the view the class, or takes it away, restyling it if that changes it.
  */
@@ -497,7 +499,7 @@ static void render(View *self, Renderer *renderer) {
   const bool offers = this->fullscreen && cgameState.numTeams;
   const CGameSpawnPlace *chosen = offers ? Cg_ChosenSpawnPlace() : NULL;
 
-  this->numIcons = this->numLabels = this->numSpawnPlaces = 0;
+  this->numIcons = this->numLabels = this->numSpawnPlaces = this->numClaims = 0;
 
   for (int32_t i = 0; i < count; i++) {
     const CGameMarker *marker = &markers[i];
@@ -579,10 +581,23 @@ static void render(View *self, Renderer *renderer) {
 
       case CG_MARKER_AIRCRAFT:
         if (things || marker->self) {
+          // a plane of a flight that a bot pilots, and its team's player may take over, pulses
+          const bool claimable = !marker->self && !marker->hostile && flightClaimable(marker->number);
+
+          SDL_Color tint = color;
+          if (claimable) {
+            tint.a = (uint8_t) (150.f + 105.f * sinf(cgi.client->unclampedTime * .008f));
+          }
+
           // its icon points north, and a yaw of 90 degrees is north
-          ImageView *icon = nextIcon(this, CHART_ICON_AIRCRAFT, "thing", &color, 90.f - marker->yaw);
+          ImageView *icon = nextIcon(this, CHART_ICON_AIRCRAFT, "thing", &tint, 90.f - marker->yaw);
           if (icon) {
             placeView((View *) icon, px, py, false);
+
+            if (claimable && this->numClaims < CG_MAX_MARKERS) {
+              this->claimIcons[this->numClaims] = (View *) icon;
+              this->claimClients[this->numClaims++] = marker->number - 1;
+            }
           }
         }
         break;
@@ -648,9 +663,42 @@ static void render(View *self, Renderer *renderer) {
 }
 
 /**
- * @brief Chooses the place to spawn at whose icon or label is at the point, if any is.
+ * @return True if the entity is the plane of a scripted flight that a bot pilots, and a human may take over, as the
+ * server publishes them in `CS_FLIGHTS`, by their clients' numbers: an entity's number is its client's, one higher.
+ */
+static bool flightClaimable(int32_t number) {
+
+  for (const char *s = cgi.ConfigString(CS_FLIGHTS); *s;) {
+    char *end;
+    const long client = strtol(s, &end, 10);
+    if (end == s) {
+      break;
+    }
+
+    if (client + 1 == number) {
+      return true;
+    }
+
+    s = end;
+  }
+
+  return false;
+}
+
+/**
+ * @brief Takes over the plane whose icon is at the point, if any is, and otherwise chooses the place to spawn at
+ * whose icon or label is, if any is.
  */
 static void choose(ChartView *self, const SDL_Point *point) {
+
+  for (int32_t i = 0; i < self->numClaims; i++) {
+    if ($(self->claimIcons[i], containsPoint, point)) {
+      char command[MAX_QPATH];
+      snprintf(command, sizeof(command), "claim %d\n", self->claimClients[i]);
+      cgi.Cbuf(command);
+      return;
+    }
+  }
 
   for (int32_t i = 0; i < self->numSpawnPlaces; i++) {
     if ($(self->spawnIcons[i], containsPoint, point) || $(self->spawnLabels[i], containsPoint, point)) {

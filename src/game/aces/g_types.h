@@ -265,7 +265,13 @@ typedef enum {
  */
 #define CS_BRIEF (CS_CAPS + MAX_CAPS)
 
-static_assert(CS_BRIEF + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The planes of the level's scripted flights that a human may take over: the numbers of the clients, in
+ * decimal and separated by spaces, of the bots that pilot them in the air. The chart pulses them. Empty with none.
+ */
+#define CS_FLIGHTS (CS_BRIEF + 1)
+
+static_assert(CS_FLIGHTS + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own
