@@ -390,7 +390,7 @@ A match is played for points, which a pilot scores by kills, assists and what th
 with them; and, where the level sets them, for objectives, which score **objective points**, each pilot's
 and each team's, on a count of their own. A match ends at the time limit, at the score limit, or when a
 team reaches the objective limit, `objective_limit` in the level's worldspawn, its map list entry or its
-scenario, or `g_objectiveLimit` on the server; without one, objectives still score, and end nothing. At
+scenario, or `g_objectiveLimit` on the server; without one, objectives still score, and end nothing, and a level that has objectives warns the operator at load. At
 the time limit, the team ahead on objectives wins, where the level plays for them, with the points to break
 a tie, or else the team ahead on points: "The Entente win on objectives, 15 to 10".
 
