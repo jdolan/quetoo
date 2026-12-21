@@ -353,7 +353,7 @@ void Cg_AddWindSound(void) {
 /**
  * @see cg_aces.h
  */
-void Cg_AddWindSprite(const CGameSprite *sprite) {
+CGameSprite *Cg_AddWindSprite(const CGameSprite *sprite) {
 
   CGameSprite s = *sprite;
 
@@ -363,7 +363,7 @@ void Cg_AddWindSprite(const CGameSprite *sprite) {
     s.acceleration = Vec3_Fmaf(s.acceleration, s.friction * Clampf01(Vec3_Length(wind) / 2.f), Vec3_Normalize(wind));
   }
 
-  Cg_AddSprite(&s);
+  return Cg_AddSprite(&s);
 }
 
 /**

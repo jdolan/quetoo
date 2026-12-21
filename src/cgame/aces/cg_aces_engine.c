@@ -98,16 +98,145 @@ static CGameEngineState engineStates[MAX_ENTITIES];
 #define CG_ENGINE_KNOCK_SPEED .5f
 
 /**
+ * @brief How many puffs at once the slipstream can twist, and the time, in seconds, over which a
+ * puff's twist falls by a factor of e, as the slipstream mixes into the air behind the aircraft. A
+ * puff that has outlived four of them no longer turns.
+ */
+#define CG_SWIRLS 4096
+#define CG_SWIRL_DECAY 1.5f
+
+/**
+ * @brief The slipstream a puff was released in: a point on its axis, which drifts with the air that
+ * carries the puff, the axis, its disc's radius, and its rate, in radians per second, as it was
+ * released. The puff it twists is named, so that a newer one that takes its place is not twisted
+ * twice.
+ */
+typedef struct {
+  const CGameSprite *sprite;
+  Vec3 hub;
+  Vec3 axis;
+  float radius;
+  float rate;
+} CGameSwirl;
+
+static CGameSwirl swirls[CG_SWIRLS];
+static uint32_t numSwirls;
+
+/**
  * @see cg_aces.h
  */
-void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance) {
+void Cg_InitPropwash(CGamePropwash *propwash, const PMoveAircraft *a, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up, float rpm, float speed) {
+
+  *propwash = (CGamePropwash) {
+    .axis = forward,
+    .numPropellers = a->numPropellers,
+  };
+
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    const PMovePropeller *propeller = &a->propellers[i];
+
+    Vec3 hub = Vec3_Fmaf(origin, propeller->hub.x, forward);
+    hub = Vec3_Fmaf(hub, -propeller->hub.y, right);
+    hub = Vec3_Fmaf(hub, propeller->hub.z, up);
+
+    propwash->hubs[i] = hub;
+    propwash->radii[i] = propeller->radius;
+    propwash->rates[i] = Pm_SlipstreamSwirl(a, i, rpm, speed, origin.z);
+  }
+}
+
+/**
+ * @brief Turns a puff about its slipstream's axis, as the slipstream spins, while it mixes away. The
+ * spin is the slipstream's own: within its disc's radius it turns as one, and it fades to nothing
+ * within half as far again, so that the dust it blows from beneath it, and the air beside it, do not
+ * whirl about it. The puff's own drift carries the axis with it, so that the twist only turns it. It is
+ * seen to turn, too, as much as it is seen along the axis.
+ */
+static void Cg_Swirl_Think(CGameSprite *s, float life, float delta) {
+
+  CGameSwirl *swirl = s->data;
+
+  const float age = life * s->lifetime / 1000.f;
+
+  if (swirl->sprite != s || age > 4.f * CG_SWIRL_DECAY) {
+    if (swirl->sprite == s) {
+      swirl->sprite = NULL;
+    }
+    s->Think = NULL;
+    s->data = NULL;
+    return;
+  }
+
+  swirl->hub = Vec3_Fmaf(swirl->hub, delta, s->velocity);
+
+  const Vec3 offset = Vec3_Subtract(s->origin, swirl->hub);
+  const float along = Vec3_Dot(offset, swirl->axis);
+  const Vec3 radial = Vec3_Fmaf(offset, -along, swirl->axis);
+  const float r = Vec3_Length(radial);
+
+  const float within = 1.f - Clampf01((r - swirl->radius) / (.5f * swirl->radius));
+  const float angle = swirl->rate * expf(-age / CG_SWIRL_DECAY) * within * delta;
+
+  const Vec3 turned = Vec3_Add(Vec3_Scale(radial, cosf(angle)), Vec3_Scale(Vec3_Cross(swirl->axis, radial), sinf(angle)));
+  s->origin = Vec3_Add(Vec3_Fmaf(swirl->hub, along, swirl->axis), turned);
+
+  s->rotation += angle * Vec3_Dot(cgi.view->forward, swirl->axis);
+}
+
+/**
+ * @see cg_aces.h
+ */
+CGameSprite *Cg_AddPropwashSprite(const CGamePropwash *propwash, const CGameSprite *sprite) {
+
+  CGameSprite *s = Cg_AddWindSprite(sprite);
+  if (!s || !propwash) {
+    return s;
+  }
+
+  // it is released in the slipstream of the propeller it is nearest across the axis
+  int32_t nearest = -1;
+  float least = FLT_MAX;
+
+  for (int32_t i = 0; i < propwash->numPropellers; i++) {
+    const Vec3 offset = Vec3_Subtract(s->origin, propwash->hubs[i]);
+    const float across = Vec3_Length(Vec3_Fmaf(offset, -Vec3_Dot(offset, propwash->axis), propwash->axis));
+
+    if (across < least) {
+      least = across;
+      nearest = i;
+    }
+  }
+
+  if (nearest < 0 || propwash->rates[nearest] == 0.f) {
+    return s;
+  }
+
+  CGameSwirl *swirl = &swirls[numSwirls++ % CG_SWIRLS];
+  *swirl = (CGameSwirl) {
+    .sprite = s,
+    .hub = propwash->hubs[nearest],
+    .axis = propwash->axis,
+    .radius = propwash->radii[nearest],
+    .rate = propwash->rates[nearest],
+  };
+
+  s->Think = Cg_Swirl_Think;
+  s->data = swirl;
+
+  return s;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance, const CGamePropwash *propwash) {
 
   const float speed = Clampf01(rpm / a->rpmMax);
   const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
 
   const Vec3 tint = a->engine == PM_ENGINE_INLINE ? MakeVec3(.77f, .72f, .78f) : MakeVec3(.88f, .92f, .88f);
 
-  Cg_AddWindSprite(&(CGameSprite) {
+  Cg_AddPropwashSprite(propwash, &(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(Vec3_Fmaf(engine, -1.f, forward), Vec3_RandomRange(-.1f, .1f)),
     .velocity = Vec3_Scale(forward, -2.f),
@@ -294,7 +423,7 @@ void Cg_AddOilShower(void) {
 /**
  * @see cg_aces.h
  */
-void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash) {
+void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash, const CGamePropwash *propwash) {
 
   const float thickness = Maxf(roll, wash);
   const Vec3 side = MakeVec3(heading.y, -heading.x, 0.f);
@@ -302,7 +431,7 @@ void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash
   Vec3 origin = Vec3_Fmaf(ground, RandomRangef(-1.f, 1.f), side);
   origin = Vec3_Add(Vec3_Fmaf(origin, .5f, Vec3_Up()), Vec3_RandomRange(-.2f, .2f));
 
-  Cg_AddWindSprite(&(CGameSprite) {
+  Cg_AddPropwashSprite(propwash, &(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = origin,
     .velocity = Vec3_Add(Vec3_Scale(heading, -6.f * wash), MakeVec3(RandomRangef(-.5f, .5f), RandomRangef(-.5f, .5f), RandomRangef(.2f, .6f))),
@@ -319,14 +448,14 @@ void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash
 /**
  * @see cg_aces.h
  */
-void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine) {
+void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, const CGamePropwash *propwash) {
 
   const int32_t effects = ent->current.effects;
 
   const bool fire = effects & EF_ENGINE_FIRE;
   const bool heavy = (effects & EF_ENGINE_STATE) == EF_ENGINE_HEAVY;
 
-  Cg_AddWindSprite(&(CGameSprite) {
+  Cg_AddPropwashSprite(propwash, &(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(engine, Vec3_RandomRange(-.3f, .3f)),
     .velocity = Vec3_RandomRange(-.5f, .5f),
@@ -341,7 +470,7 @@ void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine) {
   });
 
   if (fire) {
-    Cg_AddWindSprite(&(CGameSprite) {
+    Cg_AddPropwashSprite(propwash, &(CGameSprite) {
       .atlasImage = cgameMedia.sprites.flame,
       .origin = Vec3_Add(engine, Vec3_RandomRange(-.2f, .2f)),
       .velocity = Vec3_RandomRange(-.5f, .5f),
@@ -356,11 +485,11 @@ void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine) {
 /**
  * @see cg_aces.h
  */
-void Cg_EngineSteam(const Vec3 engine, float distance) {
+void Cg_EngineSteam(const Vec3 engine, float distance, const CGamePropwash *propwash) {
 
   const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
 
-  Cg_AddWindSprite(&(CGameSprite) {
+  Cg_AddPropwashSprite(propwash, &(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(engine, Vec3_RandomRange(-.3f, .3f)),
     .velocity = Vec3_Add(Vec3_RandomRange(-.6f, .6f), Vec3_Up()),
@@ -376,11 +505,11 @@ void Cg_EngineSteam(const Vec3 engine, float distance) {
 /**
  * @see cg_aces.h
  */
-void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance) {
+void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance, const CGamePropwash *propwash) {
 
   const float scale = Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
 
-  Cg_AddWindSprite(&(CGameSprite) {
+  Cg_AddPropwashSprite(propwash, &(CGameSprite) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(Vec3_Fmaf(engine, -1.f, forward), Vec3_RandomRange(-.2f, .2f)),
     .velocity = Vec3_Scale(forward, -2.f),
@@ -400,7 +529,7 @@ void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float dist
 /**
  * @see cg_aces.h
  */
-void Cg_EngineMisfire(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float excess, float distance) {
+void Cg_EngineMisfire(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float excess, float distance, const CGamePropwash *propwash) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
 
@@ -408,9 +537,9 @@ void Cg_EngineMisfire(const ClientEntity *ent, int32_t index, const Vec3 engine,
 
   for (int32_t i = 0; i < 2; i++) {
     if (excess > 0.f) {
-      Cg_EngineSoot(engine, forward, 1.f, distance);
+      Cg_EngineSoot(engine, forward, 1.f, distance, propwash);
     } else {
-      Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance);
+      Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, propwash);
     }
   }
 }
