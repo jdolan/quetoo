@@ -220,8 +220,10 @@ CGameSprite *Cg_AddPropwashSprite(const CGamePropwash *propwash, const CGameSpri
     .rate = propwash->rates[nearest],
   };
 
+  // the swirl is the pool's, not the heap's: a puff that dies while it is held must not free it
   s->Think = Cg_Swirl_Think;
   s->data = swirl;
+  s->flags |= SPRITE_DATA_NO_FREE;
 
   return s;
 }
