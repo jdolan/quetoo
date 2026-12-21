@@ -1936,6 +1936,103 @@ static GameGroundGun *Test_Artillery(const GameTeam *team, int32_t points) {
 }
 
 /**
+ * @brief A machine gun's crew swing it as a mount swung by hand goes: no faster than its limit, slow to start
+ * and to stop, and without passing the lead.
+ */
+START_TEST(nest_swings_at_the_rate_its_mount_allows)
+  {
+    GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_RED], 3);
+    GameEntity *ent = a->ent;
+
+    ent->s.angles.y = 0.f;
+    a->yawRate = a->elevation = a->elevationRate = 0.f;
+    gameLevel.time = 10000;
+    ent->timestamp = gameLevel.time;
+
+    // a lead at right angles to the barrel: the first tick turns it hardly at all, for it must take up its swing
+    const Vec3 lead = MakeVec3(0.f, 1.f, 0.f);
+    float previous = 0.f, most = 0.f;
+
+    gameLevel.time += 50;
+    G_Nest_Aim(a, lead);
+    ck_assert_float_lt(ent->s.angles.y, 1.f);
+    previous = ent->s.angles.y;
+
+    for (int32_t i = 1; i < 20; i++) {
+      gameLevel.time += 50;
+      G_Nest_Aim(a, lead);
+      most = Maxf(most, ent->s.angles.y - previous);
+      previous = ent->s.angles.y;
+    }
+
+    // after a second, it has swung 40 degrees a second at most, and is the less for the start it took
+    ck_assert_float_le(ent->s.angles.y, 40.f);
+    ck_assert_float_gt(ent->s.angles.y, 15.f);
+    ck_assert_float_le(most, 40.f * .05f + .01f);
+
+    // and it comes to rest on the lead, and does not pass it
+    float highest = 0.f;
+    for (int32_t i = 0; i < 100; i++) {
+      gameLevel.time += 50;
+      G_Nest_Aim(a, lead);
+      highest = Maxf(highest, ent->s.angles.y);
+    }
+
+    ck_assert_float_le(highest, 90.01f);
+    ck_assert_float_ge(ent->s.angles.y, 89.f);
+    ck_assert_float_le(fabsf(a->yawRate), 1.f);
+
+    // the barrel rises to a lead above it, at the least of the elevation's limit
+    a->elevation = 0.f;
+    for (int32_t i = 0; i < 100; i++) {
+      gameLevel.time += 50;
+      G_Nest_Aim(a, Vec3_Normalize(MakeVec3(0.f, 1.f, 1.f)));
+    }
+    ck_assert_float_ge(a->elevation, 44.f);
+    ck_assert_float_le(a->elevation, 45.01f);
+  }
+END_TEST
+
+/**
+ * @brief An aircraft that crosses close by outruns the gun, and one that crosses far off does not.
+ */
+START_TEST(nest_loses_an_aircraft_that_crosses_close)
+  {
+    static const float offsets[] = { 25.f, 300.f };
+    float worst[2] = { 0.f, 0.f };
+
+    for (int32_t n = 0; n < 2; n++) {
+      GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_RED], 3);
+      GameEntity *ent = a->ent;
+      ent->s.origin = Vec3_Zero();
+      a->yawRate = a->elevation = a->elevationRate = 0.f;
+
+      // it flies past the nest, at 40 m/s, from 80 m of it on one side to 80 m on the other
+      gameLevel.time = 10000;
+      for (float t = -2.f; t <= 2.f; t += .05f) {
+        const Vec3 aircraft = MakeVec3(40.f * t, offsets[n], 0.f);
+        const Vec3 dir = Vec3_Normalize(aircraft);
+
+        if (t == -2.f) {
+          ent->s.angles.y = Degrees(atan2f(dir.y, dir.x));
+          ent->timestamp = gameLevel.time;
+        }
+
+        gameLevel.time += 50;
+        G_Nest_Aim(a, dir);
+
+        const float off = Degrees(acosf(Clampf(Vec3_Dot(G_Nest_Barrel(a), dir), -1.f, 1.f)));
+        worst[n] = Maxf(worst[n], off);
+      }
+    }
+
+    // close by, it is swept away from the barrel by more than the crew lose an aircraft at, and far off it is not
+    ck_assert_float_gt(worst[0], 30.f);
+    ck_assert_float_lt(worst[1], 5.f);
+  }
+END_TEST
+
+/**
  * @brief A piece fires at its target alone, again and again; or, if its target is of an entity team, at
  * each of the team's members in turn, from its target on, and around again.
  */
@@ -2507,8 +2604,11 @@ START_TEST(machine_gun_nest_fires_bursts)
     ck_assert_int_eq(a->burst, 0);
     ck_assert_uint_gt(pieceEntity.nextThink, gameLevel.time);
 
-    gameLevel.time = pieceEntity.nextThink;
-    G_Antiaircraft_Think(a);
+    // its crew swing their gun onto it as they take that moment, and open fire
+    for (int32_t i = 0; i < 100 && !a->burst; i++) {
+      gameLevel.time = pieceEntity.nextThink;
+      G_Antiaircraft_Think(a);
+    }
 
     const int32_t burst = a->burst;
     ck_assert_int_ge(burst, 10);
@@ -4236,6 +4336,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aircraft_swap_needs_cheats);
   tcase_add_test(tcase, aircraft_swap_on_the_ground);
   tcase_add_test(tcase, artillery_cycles_its_targets);
+  tcase_add_test(tcase, nest_swings_at_the_rate_its_mount_allows);
+  tcase_add_test(tcase, nest_loses_an_aircraft_that_crosses_close);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, artillery_cover);

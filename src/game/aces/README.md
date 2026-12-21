@@ -598,7 +598,13 @@ draws with its tracer as it draws an aircraft's:
 
 Its crew engages the nearest enemy aircraft that it sees, as an anti-aircraft gun's does, swings its gun
 onto it, takes a moment to open fire on one it has just seen, as an aircraft's gunner of middling skill
-does, and fires a burst at it, leading it. Their error in a burst is a gunner's, and each round's tracer
+does, and fires a burst at it, leading it. The gun is swung by hand, 40 degrees a second at most in bearing
+and 30 in elevation, and takes up and checks its swing at 80 degrees a second a second, so that it is slow
+to follow. A round leaves along its barrel, with the crew's error, and they hold their fire until the barrel
+is within 3 degrees of the lead. An aircraft that crosses close by sweeps faster than they can follow, and
+when it is more than 30 degrees ahead of the barrel they lose it, and lay on it afresh, with the moment that
+takes. At 40 m/s and 100 m off, it sweeps 23 degrees a second at its nearest, which they can follow; at 25 m
+it sweeps 90, which they cannot. Their error in a burst is a gunner's, and each round's tracer
 shows them where their fire goes, so that they walk it onto the aircraft, a tenth nearer with each round.
 They follow an aircraft they have begun a burst at up to 15% past their range. They hold their fire when
 one of their own team's aircraft is in the line of fire, and their bullets harm their own team's as
