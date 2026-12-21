@@ -226,6 +226,11 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   spawn->killBox = false;
   aerodrome = G_SpawnChoice(cl, aerodrome, s->index, spawn);
 
+  // a pilot who takes over a plane in the air arrives where it flies, with its engine running
+  if (G_Flight_TakeOver(cl, spawn)) {
+    aerodrome = NULL;
+  }
+
   G_Debug("%s spawns at %s in the %s\n", cl->persistent.netName, aerodrome ? aerodrome->name : "no aerodrome",
           Pm_Aircraft(s->index)->title);
 

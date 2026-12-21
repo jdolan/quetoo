@@ -332,7 +332,15 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
     return gamePrevious.HandleClientCommand(cl, cmd);
   }
 
-  // a human takes an open seat of a flight holding on its field, for their team, to fly it
+  // a human hands the plane of a flight that they fly back to it, and a bot flies on
+  if (Str_CaseCompare(cmd, "release")) {
+    if (!G_Flight_Release(cl)) {
+      gi.ClientPrint(cl, PRINT_HIGH, "You are not flying a flight's plane\n");
+    }
+    return true;
+  }
+
+  // a human takes an open seat of a flight holding on its field, or a bot's plane in the air, for their team
   if (Str_CaseCompare(cmd, "claim")) {
     if (!G_Flight_Claim(cl)) {
       gi.ClientPrint(cl, PRINT_HIGH, "No seat to claim: die or join first, and find a flight holding on your field\n");

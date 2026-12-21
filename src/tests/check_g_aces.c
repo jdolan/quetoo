@@ -3528,6 +3528,63 @@ START_TEST(flight_refills_a_seat_a_human_leaves)
   }
 END_TEST
 
+START_TEST(flight_human_takes_over_a_bot_in_the_air)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    gameLevel.teams = true;
+    gameAerodromes[0].team = &gameTeamList[TEAM_RED];
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    static GameAi botAi;
+    GameClient *bot = Test_Client(0, NULL, NULL);
+    bot->ai = &botAi;
+    bot->entity->dead = false;
+    bot->entity->s.origin = MakeVec3(100.f, 200.f, 1500.f);
+    flight->state = G_FLIGHT_FLYING;
+    flight->crews[0] = bot;
+
+    GameClient *human = Test_Client(1, NULL, NULL);
+    human->persistent.team = &gameTeamList[TEAM_RED];
+    human->entity->dead = true;
+
+    // the human takes the bot's seat, and spawns where it flew, in the air
+    ck_assert(G_Flight_Claim(human));
+    ck_assert(flight->crews[0] == human);
+    ck_assert(flight->takeOver[0]);
+    ck_assert_float_eq(flight->poseOrigin[0].z, 1500.f - PM_STEP_HEIGHT);
+
+    GameClientSpawn spawn = { 0 };
+    ck_assert(G_Flight_TakeOver(human, &spawn));
+    ck_assert(Vec3_Equal(spawn.origin, flight->poseOrigin[0]));
+    ck_assert(!flight->takeOver[0]);
+    ck_assert(!G_Flight_TakeOver(human, &spawn));
+
+    // and hands it back where it flies: a bot takes the seat up, and drops in there
+    human->entity->dead = false;
+    human->entity->s.origin = MakeVec3(300.f, 400.f, 1200.f);
+    ck_assert(G_Flight_Release(human));
+    ck_assert(flight->crews[0] == NULL);
+    ck_assert(flight->refill[0]);
+    ck_assert(flight->takeOver[0]);
+    ck_assert_float_eq(flight->poseOrigin[0].x, 300.f);
+
+    // a bot's plane that is down, or a human's, is not one to take over
+    bot->entity->dead = true;
+    flight->crews[0] = bot;
+    flight->refill[0] = false;
+    flight->takeOver[0] = false;
+    GameClient *another = Test_Client(2, NULL, NULL);
+    another->persistent.team = &gameTeamList[TEAM_RED];
+    another->entity->dead = true;
+    ck_assert(!G_Flight_Claim(another));
+  }
+END_TEST
+
 START_TEST(flight_leader_flies_its_route)
   {
     gi.EntityValue = Entity_Value;
@@ -4170,6 +4227,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
   tcase_add_test(tcase, flight_keeps_a_human_in_a_held_seat);
   tcase_add_test(tcase, flight_refills_a_seat_a_human_leaves);
+  tcase_add_test(tcase, flight_human_takes_over_a_bot_in_the_air);
   tcase_add_test(tcase, flight_leader_flies_its_route);
   tcase_add_test(tcase, flight_advances_and_spots);
 

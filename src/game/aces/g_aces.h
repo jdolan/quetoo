@@ -606,6 +606,14 @@ typedef struct {
   bool refill[G_MAX_FLIGHT_CREWS];
 
   /**
+   * @brief Whether each seat's next pilot spawns in the air, where the last one flew, and its pose: a human
+   * who takes the seat of a bot, a bot that takes the seat of a human, in the air, drops into the plane.
+   */
+  bool takeOver[G_MAX_FLIGHT_CREWS];
+  Vec3 poseOrigin[G_MAX_FLIGHT_CREWS];
+  Vec3 poseAngles[G_MAX_FLIGHT_CREWS];
+
+  /**
    * @brief When a flight that holds on its field takes off, once its hold is over.
    */
   uint32_t holdUntil;
@@ -770,10 +778,23 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
 bool G_Aerodrome_IsClosed(const GameAerodrome *aerodrome);
 
 /**
- * @brief A human claims an open seat of a flight that is holding on its field, for their team.
+ * @brief A human claims a seat of a flight for their team: an open one of a flight holding on its field,
+ * or one that a bot flies in the air, which the human takes over, and spawns into where the bot flew.
  * @return True if they took a seat.
  */
 bool G_Flight_Claim(GameClient *cl);
+
+/**
+ * @brief A human hands the seat they fly back to its flight, which a bot takes up where they flew.
+ * @return True if they were in a flight's seat in the air.
+ */
+bool G_Flight_Release(GameClient *cl);
+
+/**
+ * @brief Moves a spawn to where a seat's last pilot flew, if the client's is a seat that is taken over.
+ * @return True if the client spawns in the air, in a plane taken over.
+ */
+bool G_Flight_TakeOver(const GameClient *cl, GameClientSpawn *spawn);
 
 /**
  * @brief A blast at the inflictor's origin, a bomb's, damages the field of each aerodrome of a team's

@@ -397,6 +397,21 @@ int32_t G_Flight_Aircraft(const GameInfoFlight *flight, const GameClient *cl, ch
  * @return True if it took off.
  */
 /**
+ * @brief Remembers where a seat's pilot flies, if they fly, so that the next pilot of the seat spawns there, in
+ * the air, with its engine running.
+ */
+static void Flight_Pose(GameInfoFlight *flight, int32_t place, const GameClient *cl) {
+
+  if (cl->entity && cl->entity->inUse && !cl->entity->dead) {
+    flight->takeOver[place] = true;
+
+    // an entity stands a step above the spawn point that it spawned at
+    flight->poseOrigin[place] = Vec3_Subtract(cl->entity->s.origin, MakeVec3(0.f, 0.f, PM_STEP_HEIGHT));
+    flight->poseAngles[place] = cl->entity->s.angles;
+  }
+}
+
+/**
  * @brief Whether a seat of a flight is held by a human pilot, who flies it instead of a bot.
  */
 static bool Flight_Held(const GameInfoFlight *flight, int32_t place) {
@@ -491,6 +506,7 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
       }
     }
 
+    flight->takeOver[i] = false;
     Flight_Seat(flight, i, cl);
   }
 
@@ -637,21 +653,90 @@ bool G_Flight_Claim(GameClient *cl) {
   for (int32_t i = 0; i < gameScenario.numFlights; i++) {
     GameInfoFlight *flight = &gameScenario.flights[i];
 
-    if (flight->state != G_FLIGHT_HOLDING || flight->aerodrome->team != cl->persistent.team) {
+    if (flight->aerodrome->team != cl->persistent.team) {
       continue;
     }
 
     for (int32_t j = 0; j < flight->count; j++) {
-      if (!flight->crews[j]) {
-        flight->crews[j] = cl;
-        flight->home[j] = false;
-        flight->down[j] = false;
-        flight->refill[j] = false;
+      GameClient *bot = flight->crews[j];
 
-        // their pilot spawns into the seat at its aerodrome, as a pilot's respawn does
-        gameAircraft[cl->ps.client].respawn = true;
-
+      if (flight->state == G_FLIGHT_HOLDING && !bot) {
+        flight->takeOver[j] = false;
         gi.BroadcastPrint(PRINT_HIGH, "%s claims a seat in %s\n", cl->persistent.netName, flight->name);
+      } else if (flight->state == G_FLIGHT_FLYING && bot && bot->ai && bot->inUse && !flight->home[j] && !flight->down[j] &&
+                 bot->entity && !bot->entity->dead) {
+
+        // a bot's plane in the air is taken over where it flies, and its pilot leaves it
+        Flight_Pose(flight, j, bot);
+        gi.Cbuf(va("kick %d\n", bot->ps.client));
+        gi.BroadcastPrint(PRINT_HIGH, "%s takes over a plane of %s\n", cl->persistent.netName, flight->name);
+      } else {
+        continue;
+      }
+
+      flight->crews[j] = cl;
+      flight->home[j] = false;
+      flight->down[j] = false;
+      flight->refill[j] = false;
+
+      // their pilot spawns into the seat: a spectator joins, and a dead pilot respawns, as the menu does
+      if (cl->persistent.spectator) {
+        cl->persistent.spectator = false;
+        G_ClientRespawn(cl, true);
+      } else {
+        gameAircraft[cl->ps.client].respawn = true;
+      }
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Flight_Release(GameClient *cl) {
+
+  if (cl->ai || !cl->entity || cl->entity->dead) {
+    return false;
+  }
+
+  // G_Flight answers for a bot, which the flight steers: a human is found in the crews
+  GameInfoFlight *flight = NULL;
+  int32_t place = -1;
+  for (int32_t i = 0; i < gameScenario.numFlights && place == -1; i++) {
+    flight = &gameScenario.flights[i];
+    place = G_Flight_Crew(flight, cl);
+  }
+
+  if (place == -1 || flight->state != G_FLIGHT_FLYING || flight->home[place]) {
+    return false;
+  }
+
+  // the flight takes the seat up again, with a bot that drops in where the human flew
+  Flight_Pose(flight, place, cl);
+  flight->crews[place] = NULL;
+  flight->refill[place] = true;
+
+  G_ClientSpectate(cl, false);
+  gi.BroadcastPrint(PRINT_HIGH, "%s hands a plane back to %s\n", cl->persistent.netName, flight->name);
+  return true;
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Flight_TakeOver(const GameClient *cl, GameClientSpawn *spawn) {
+
+  for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+    GameInfoFlight *flight = &gameScenario.flights[i];
+
+    for (int32_t j = 0; j < flight->count; j++) {
+      if (flight->crews[j] == cl && flight->takeOver[j]) {
+        flight->takeOver[j] = false;
+        spawn->origin = flight->poseOrigin[j];
+        spawn->angles = flight->poseAngles[j];
         return true;
       }
     }
@@ -698,12 +783,16 @@ void G_Flight_ClientWillDisconnect(const GameClient *cl) {
 
     for (int32_t j = 0; j < flight->count; j++) {
       if (flight->crews[j] == cl) {
+
+        // a human who flies a seat in the air leaves it to a bot at once, which drops in where they flew
+        flight->refill[j] = !cl->ai && flight->state == G_FLIGHT_FLYING;
+        if (flight->refill[j]) {
+          Flight_Pose(flight, j, cl);
+        }
+
         flight->crews[j] = NULL;
         flight->home[j] = false;
         flight->down[j] = false;
-
-        // a human who flies a seat in the air leaves it to a bot at once, so that the flight goes on
-        flight->refill[j] = !cl->ai && flight->state == G_FLIGHT_FLYING;
       }
     }
   }

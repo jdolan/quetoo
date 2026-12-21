@@ -438,6 +438,15 @@ is 180, or never with -1. A crew that is shot down respawns at its aerodrome, in
 rejoins its flight; the enemy scores each time it goes down. A crew that gets home lands, and scores what its flight spotted. The bots are added as
 the level's roster would add them; the `ai` key names any it should crew first.
 
+A flight that starts on its field holds there for a minute before its takeoff roll. In that minute a human of its
+team, dead or spectating, takes an open pilot's seat with `claim`, and flies it in the flight's aircraft; the bots
+take the seats still open at the roll, and the gunners are always AI. A human may also `claim` a plane that a bot
+flies in the air: the bot leaves, and the human spawns where it flew, with the engine running. The plane is then
+no longer on the flight, whose route is only a guide for the AI, and the human earns only the objective points
+they score themselves. `release` hands it back: a bot takes the seat where the human flew, and a human who
+disconnects in the air leaves their seat to a bot, which drops in just as it. A sortie's end does not kick a
+human.
+
 A flight that names an `objective` counts its crews toward it, as the members of an objective do: each crew that
 gets home is a progress of its team's, and each crew shot down is a progress of the enemy's, as the enemy is the one
 most likely to have done it. That makes a bomber escort: the raid's team wants its crews home, and the other team
