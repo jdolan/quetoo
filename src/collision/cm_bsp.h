@@ -33,19 +33,19 @@
 /**
  * @brief BSP file format limits.
  */
-#define MAX_BSP_ENTITIES_SIZE 0x1000000
-#define MAX_BSP_ENTITIES      0x4000
+#define MAX_BSP_ENTITIES_SIZE 0x2000000
+#define MAX_BSP_ENTITIES      0x10000
 #define MAX_BSP_MATERIALS     0x400
-#define MAX_BSP_PLANES        0x80000
-#define MAX_BSP_BRUSH_SIDES   0x200000
-#define MAX_BSP_BRUSHES       0x20000
-#define MAX_BSP_VERTEXES      0x200000
+#define MAX_BSP_PLANES        0x100000
+#define MAX_BSP_BRUSH_SIDES   0x400000
+#define MAX_BSP_BRUSHES       0x40000
+#define MAX_BSP_VERTEXES      0x400000
 #define MAX_BSP_ELEMENTS      0x1000000
-#define MAX_BSP_FACES         0x80000
-#define MAX_BSP_NODES         0x80000
-#define MAX_BSP_LEAF_BRUSHES  0x80000
-#define MAX_BSP_LEAFS         0x80000
-#define MAX_BSP_DRAW_ELEMENTS 0x80000
+#define MAX_BSP_FACES         0x100000
+#define MAX_BSP_NODES         0x100000
+#define MAX_BSP_LEAF_BRUSHES  0x100000
+#define MAX_BSP_LEAFS         0x100000
+#define MAX_BSP_DRAW_ELEMENTS 0x100000
 #define MAX_BSP_BLOCKS        0x400
 #define MAX_BSP_MODELS        0x100
 #define MAX_BSP_LIGHTS        0x200

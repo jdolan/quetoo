@@ -304,4 +304,6 @@ def load_image(path: str, channel: str = None):
     bottom = pixels[x0, y1] * (1 - tx) + pixels[x1, y1] * tx
     return (top * (1 - ty) + bottom * ty) / peak
 
+  # the image itself, for a caller that samples it all at once, as `terrainfu brushes --tolerance` does
+  sample.image, sample.peak = image, peak
   return sample

@@ -394,6 +394,58 @@ class BuildingsTest(unittest.TestCase):
     self.assertGreater(every[0], some[0])
     self.assertGreater(every[1], none[1])
 
+  def city_mask(self):
+    """The map's city: 800 units square about the middle, whose blocks lie north and south of the road."""
+    pixels, extent = 401, 2000
+    xs = -extent / 2 + np.arange(pixels) / (pixels - 1) * extent
+    x, y = np.meshgrid(xs, extent / 2 - np.arange(pixels) / (pixels - 1) * extent)
+    return (np.abs(x) <= 400) & (np.abs(y) <= 400)
+
+  def build_city(self, density, with_city=True):
+    entities = world(flat(-1000, -1000, 1000, 1000))
+    ground = Ground(entities)
+    terrain = sceneryfu.TerrainMap(road_map(), ground.bounds, city=self.city_mask() if with_city else None)
+    placed, counts = sceneryfu.build(entities, ground, terrain,
+                                     sceneryfu.Buildings(self.manifest, farm_density=0.0, city_density=density, seed=3))
+    return terrain, placed, counts
+
+  def test_the_city_fills_its_blocks_with_houses_facing_the_nearest_road(self):
+    terrain, placed, counts = self.build_city(0.3)
+    self.assertGreater(counts["city"], 100)
+    # a block's houses stand 40 or more units from the road, beyond the frontage the road's own houses line
+    blocks = [(lot, b) for lot, b in lots(placed, self.manifest) if abs(lot.y) > 40 and abs(lot.x) > 120]
+    self.assertGreater(len(blocks), 100)
+    for lot, b in blocks:
+      self.assertLessEqual(abs(lot.x), 400 + lot.hx + lot.hy)
+      self.assertLessEqual(abs(lot.y), 400 + lot.hx + lot.hy)
+      (ux, uy), _ = lot.axes()
+      ahead = lot.y + uy * lot.hx
+      behind = lot.y - uy * lot.hx
+      # the front is the nearer to the road, which runs along y = 0
+      self.assertLess(abs(ahead), abs(behind), (lot, b.name))
+
+  def test_the_city_fill_keeps_off_the_roads_and_apart(self):
+    terrain, placed, counts = self.build_city(0.4)
+    found = lots(placed, self.manifest)
+    for lot, _ in found:
+      for x, y in lot.points():
+        self.assertLessEqual(terrain.sample(x, y)[0], 0.35)
+    # placed 2 apart as exactly as the building's angle allows, and then written to a tenth of a unit and of a degree
+    for k, (a, _) in enumerate(found):
+      for c, _ in found[k + 1:]:
+        self.assertFalse(a.overlaps(c, 2.0 - 0.5), (a, c))
+
+  def test_the_city_density_is_the_share_of_its_ground_built_on(self):
+    sparse, dense = self.build_city(0.1)[2]["city"], self.build_city(0.4)[2]["city"]
+    self.assertGreater(sparse, 0)
+    self.assertGreater(dense, 2 * sparse)
+    self.assertEqual(self.build_city(0.0)[2]["city"], 0)
+
+  def test_with_no_city_nothing_fills_the_blocks(self):
+    terrain, placed, counts = self.build_city(0.3, with_city=False)
+    self.assertEqual(counts["city"], 0)
+    self.assertFalse([lot for lot, _ in lots(placed, self.manifest) if abs(lot.y) > 40 and abs(lot.x) > 120])
+
   def test_one_landmark_stands_near_the_village_center(self):
     churches = [lot for lot, b in self.lots if b.category == "church"]
     self.assertEqual(len(churches), 1)

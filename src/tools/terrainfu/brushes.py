@@ -56,8 +56,11 @@ WATER_SLIVER, WATER_ACROSS = 0.966, 40
 WATER_REFINE = 4
 WATER_MARGIN = 1
 
+# a quadtree leaf's error is measured at this many points across each of the finest cells, each way
+QUAD_SAMPLES = 4
+
 # quemap's limits on a map's brushes and their sides, which src/collision/cm_bsp.h sets
-MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES = 0x20000, 0x200000
+MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES = 0x40000, 0x400000
 
 # the defaults of a WaterSpec, which are here because water.py needs numpy and this module need not
 WATER_RIVER_DEPTH, WATER_POND_DEPTH, WATER_FREEBOARD = 3.0, 10.0, 1.0
@@ -81,6 +84,10 @@ class Terrain:
   fill it. `water` is the water's height at each refined vertex, and `wet` the vertices it stands over.
   A refined vertex near a river may stand off its grid point, on the river's middle: `moved[(i, j)]` is
   where, still an integer point, and within the cells about its grid point.
+
+  A terrain built to a tolerance (see `quadtree_terrain`) is a quadtree in each cell instead: `quads[(i, j)]`
+  lists the leaves that stand in the cell's place, each a terrain of one cell, and `children` holds those of
+  them that the water refines, by their south-west corner.
   """
   xs: list
   ys: list
@@ -93,6 +100,8 @@ class Terrain:
   water: dict = field(default_factory=dict)
   wet: set = field(default_factory=set)
   moved: dict = field(default_factory=dict)
+  quads: dict = field(default_factory=dict)
+  pins: dict = field(default_factory=dict)
 
   def corner(self, i: int, j: int) -> tuple:
     x, y = self.moved.get((i, j), (self.xs[i], self.ys[j]))
@@ -109,6 +118,10 @@ class Terrain:
     """Every surface triangle, as its corners counterclockwise seen from above."""
     for j in range(len(self.ys) - 1):
       for i in range(len(self.xs) - 1):
+        if (i, j) in self.quads:
+          for leaf in self.quads[(i, j)]:
+            yield from leaf.cell_triangles(0, 0)
+          continue
         child = self.children.get((i, j))
         yield from child.triangles() if child else self.cell_triangles(i, j)
 
@@ -117,6 +130,8 @@ class Terrain:
     heights = [z for row in self.zs for z in row]
     for child in self.children.values():
       heights += [z for row in child.zs for z in row]
+    for leaves in self.quads.values():
+      heights += [z for leaf in leaves for row in leaf.zs for z in row]
     return min(heights), max(heights)
 
   def z(self, x: float, y: float) -> float:
@@ -126,6 +141,17 @@ class Terrain:
       raise TerrainError(f"({x}, {y}) is outside the terrain")
     i = min(bisect_right(xs, x) - 1, len(xs) - 2)
     j = min(bisect_right(ys, y) - 1, len(ys) - 2)
+    if self.quads:
+      # the leaves of the point's cell first, then of those about it, into which a moved vertex may bend an edge
+      for jj in (j, j - 1, j + 1):
+        for ii in (i, i - 1, i + 1):
+          for leaf in self.quads.get((ii, jj), ()):
+            if leaf.xs[0] - 1 <= x <= leaf.xs[1] + 1 and leaf.ys[0] - 1 <= y <= leaf.ys[1] + 1 or leaf.moved:
+              try:
+                return leaf.z(x, y)
+              except TerrainError:
+                pass
+      raise TerrainError(f"({x}, {y}) lies in no leaf of its cell or those about it")
     if (i, j) in self.children:
       # a vertex shared with a neighbouring refined cell may have moved into this one, so that the point lies
       # in a triangle of that cell's
@@ -169,7 +195,8 @@ def grid_lines(size: int, cell: int) -> list:
 
 
 def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None, refine: int = WATER_REFINE,
-                  margin: int = WATER_MARGIN) -> Terrain:
+                  margin: int = WATER_MARGIN, tolerance: float = None, finest: int = None, shore: int = None,
+                  shore_width: float = None) -> Terrain:
   """Lays a grid of `cell` over `size` (x, y), centered on the origin, onto the heights from `sample`.
 
   `sample(fx, fy)` gives a height from 0 to 1 at a fraction of the way across the terrain, as
@@ -180,6 +207,11 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
 
   `water`, a `WaterSpec`, carves its bodies into the ground and refines the cells they touch into `refine`
   by `refine` finer ones, and `margin` cells more all round, so that the brushes carry the channels.
+
+  With a `tolerance`, each cell is a quadtree instead, whose leaves halve, down to `finest` across, until the
+  ground they lay is within `tolerance` of the heightmap's, carved, and down to `shore` across within
+  `shore_width` of the water's painted edge (see `quadtree_terrain`); `margin` is then in the finest leaves, and
+  `refine` is not used.
   """
   sx, sy = size
   lo, hi = z_range
@@ -207,9 +239,316 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
       row.append(falling < rising or (falling == rising and (i + j) % 2 == 1))
     flip.append(row)
   terrain = Terrain(xs, ys, zs, flip, base)
-  if water is not None:
+  if tolerance is not None:
+    grid = lambda gx, gy: lo + (hi - lo) * sample_grid(sample, (gx - xs[0]) / sx, (gy - ys[0]) / sy)
+    quadtree_terrain(terrain, height, grid, water, tolerance, finest, margin, shore, shore_width)
+  elif water is not None:
     refine_terrain(terrain, height, water, refine, margin)
   return terrain
+
+
+def sample_grid(sample, fx, fy):
+  """`sample` at every pair of the arrays `fx` and `fy`, as an array: from its image at once, when `load_image`
+  made it, or else a point at a time."""
+  import numpy as np
+  image = getattr(sample, "image", None)
+  if image is None:
+    return np.vectorize(sample, otypes=[float])(fx, fy)
+  pixels = getattr(sample, "pixels_array", None)
+  if pixels is None:
+    pixels = sample.pixels_array = np.asarray(image, dtype=np.float64) / sample.peak
+  h, w = pixels.shape
+  px, py = np.asarray(fx) * (w - 1), (1.0 - np.asarray(fy)) * (h - 1)
+  x0, y0 = np.minimum(px.astype(int), w - 1), np.minimum(py.astype(int), h - 1)
+  x1, y1 = np.minimum(x0 + 1, w - 1), np.minimum(y0 + 1, h - 1)
+  tx, ty = px - x0, py - y0
+  top = pixels[y0, x0] * (1 - tx) + pixels[y0, x1] * tx
+  bottom = pixels[y1, x0] * (1 - tx) + pixels[y1, x1] * tx
+  return top * (1 - ty) + bottom * ty
+
+
+def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, finest: int, margin: int,
+                     shore: int = None, shore_width: float = None) -> None:
+  """Lays each cell of `terrain` as a quadtree of leaves, each two triangles as a cell is, that halve where the
+  ground changes fast, so that the brushes go where the heightmap needs them.
+
+  The leaves lie on one lattice, each cell's grid lines halved again and again in whole units, to the sizes
+  nearest `finest` and `shore`. A leaf halves,
+  into four, while it is larger than `finest` and the ground departs from its triangles by more than `tolerance`
+  anywhere over it, as measured at QUAD_SAMPLES points across each leaf of the finest size; `grid(xs, ys)` gives
+  the heightmap's heights over arrays of points, as `height(x, y)` does at one.
+
+  A vertex inside the edge of a larger leaf cannot take its own height, since the larger leaf has only its two
+  corners there: it takes the height on the line between them, exactly, so that no crack opens between leaves of
+  different sizes. The larger leaves are laid first, so that a corner on the edge of a larger leaf still is.
+
+  `water`, a `WaterSpec`, carves its bodies, and the ground that the leaves follow is the carved ground. The
+  leaves within `shore_width` of the water's painted edge, either side, halve on down to `shore`, so that the
+  shoreline, which is straight across a triangle, follows the painted edge closely. The leaves that hold the
+  carve, and `margin` leaves of the finest size more all round, are the `children` that the water's vertices
+  move on and are laid over, as a refined cell's are (see `refine_terrain`). Their vertices on a leaf the water
+  does not refine are seams, which stay where they are and keep the land's height; those on the edge of a
+  larger one of them are its `pins`, whose ground and water lie on that edge, after the water is laid.
+  """
+  import numpy as np
+  from bisect import bisect_left
+  from collections import defaultdict
+
+  xs, ys = terrain.xs, terrain.ys
+  if tolerance <= 0:
+    raise TerrainError("the tolerance must be positive")
+  smallest = min(min(b - a for a, b in zip(xs, xs[1:])), min(b - a for a, b in zip(ys, ys[1:])))
+  finest = smallest / 8 if finest is None else finest
+  if not 2 <= finest <= smallest:
+    raise TerrainError(f"the finest leaf must be from 2 units across to a cell's {smallest}")
+  shore = finest if shore is None else shore
+  if not 2 <= shore <= finest:
+    raise TerrainError(f"the shore's leaf must be from 2 units across to the finest leaf's {finest}")
+  shore_width = 2 * shore if shore_width is None else shore_width
+  if shore_width < 0:
+    raise TerrainError("the shore's width cannot be negative")
+
+  def halvings(size):
+    """How many times a cell halves to the size nearest `size`, by their ratio."""
+    depth = 0
+    while smallest / 2 ** (depth + 1) >= size / 2 ** 0.5:
+      depth += 1
+    return depth
+
+  depth = halvings(shore)
+  n, f = 2 ** depth, 2 ** (depth - halvings(finest))
+
+  def lattice(lines):
+    out = [lines[0]]
+    for a, b in zip(lines, lines[1:]):
+      out += [a + (m * (b - a)) // n for m in range(1, n + 1)]
+    return out
+
+  gx, gy = lattice(xs), lattice(ys)
+  nx, ny = len(gx) - 1, len(gy) - 1
+  unit = smallest / n
+
+  # the water's carve, the leaves that must hold it, and the band along its painted edge
+  forced = np.zeros((ny, nx), dtype=bool)
+  band = np.zeros((ny, nx), dtype=bool)
+  plan = None
+  if water is not None:
+    from scipy import ndimage
+    from terrainfu.water import plan_water
+    plan = terrain.plan = plan_water(water, height, (xs[0], xs[-1]), (ys[0], ys[-1]), unit * f)
+    h, w = plan.bed.shape
+    middles = lambda lines: (np.asarray(lines[:-1], dtype=float) + np.asarray(lines[1:], dtype=float)) / 2
+    mid_rows = np.clip(np.floor((plan.y1 - middles(gy)) / plan.sy + 0.5).astype(int), 0, h - 1)
+    mid_cols = np.clip(np.floor((middles(gx) - plan.x0) / plan.sx + 0.5).astype(int), 0, w - 1)
+
+    def mark(mask):
+      """The lattice cells that hold a pixel of `mask`, or whose middle's pixel is one."""
+      out = mask[mid_rows[:, None], mid_cols[None, :]].copy()
+      rows, cols = np.nonzero(mask)
+      if len(rows):
+        out[np.clip(np.searchsorted(gy, plan.y1 - rows * plan.sy, side="right") - 1, 0, ny - 1),
+            np.clip(np.searchsorted(gx, plan.x0 + cols * plan.sx, side="right") - 1, 0, nx - 1)] = True
+      return out
+
+    forced = mark(np.isfinite(plan.bed))
+    if margin and forced.any():
+      forced = ndimage.binary_dilation(forced, structure=np.ones((3, 3)), iterations=margin * f)
+    body = plan.blue > plan.threshold
+    if body.any() and not body.all():
+      sampling = (plan.sy, plan.sx)
+      edge = np.where(body, ndimage.distance_transform_edt(body, sampling=sampling),
+                      ndimage.distance_transform_edt(~body, sampling=sampling)) - min(plan.sx, plan.sy) / 2
+      band = mark(edge <= shore_width)
+
+  # the ground, carved, at QUAD_SAMPLES points across each leaf of the finest size, at the middles of as many
+  # equal parts of it
+  k = max(1, QUAD_SAMPLES // f)
+  part = (np.arange(k) + 0.5) / k
+  lx = np.concatenate([a + (b - a) * part for a, b in zip(gx, gx[1:])])
+  ly = np.concatenate([a + (b - a) * part for a, b in zip(gy, gy[1:])])
+  sampled = grid(lx[None, :], ly[:, None])
+  if plan is not None:
+    h, w = plan.bed.shape
+    rows = np.clip(np.floor((plan.y1 - ly) / plan.sy + 0.5).astype(int), 0, h - 1)
+    cols = np.clip(np.floor((lx - plan.x0) / plan.sx + 0.5).astype(int), 0, w - 1)
+    sampled = np.minimum(sampled, plan.bed[rows[:, None], cols[None, :]])
+
+  def carved(x, y):
+    return height(x, y) if plan is None else min(height(x, y), plan.bed_at(x, y))
+
+  natural, cut = {}, {}
+
+  def land(I, J):
+    if (I, J) not in natural:
+      natural[(I, J)] = floor(height(gx[I], gy[J]) + 0.5)
+    return natural[(I, J)]
+
+  def ground(I, J):
+    if (I, J) not in cut:
+      cut[(I, J)] = floor(carved(gx[I], gy[J]) + 0.5)
+    return cut[(I, J)]
+
+  def folds(I0, J0, I1, J1, sw, se, nw, ne, centre):
+    """Whether the leaf folds from its south-east corner to its north-west, as a cell does (see build_terrain)."""
+    rising, falling = abs((sw + ne) / 2 - centre), abs((se + nw) / 2 - centre)
+    return bool(falling < rising or (falling == rising and (I0 + J0) // (I1 - I0) % 2 == 1))
+
+  def error(I0, J0, I1, J1):
+    x0, x1, y0, y1 = gx[I0], gx[I1], gy[J0], gy[J1]
+    sw, se, nw, ne = ground(I0, J0), ground(I1, J0), ground(I0, J1), ground(I1, J1)
+    flip = folds(I0, J0, I1, J1, sw, se, nw, ne, carved((x0 + x1) / 2, (y0 + y1) / 2))
+    u = ((lx[I0 * k:I1 * k] - x0) / (x1 - x0))[None, :]
+    v = ((ly[J0 * k:J1 * k] - y0) / (y1 - y0))[:, None]
+    if flip:
+      surface = np.where(u + v <= 1, sw + u * (se - sw) + v * (nw - sw), ne + (1 - u) * (nw - ne) + (1 - v) * (se - ne))
+    else:
+      surface = np.where(u >= v, sw + u * (se - sw) + v * (ne - se), sw + v * (nw - sw) + u * (ne - nw))
+    return float(np.abs(sampled[J0 * k:J1 * k, I0 * k:I1 * k] - surface).max())
+
+  # each cell halves into its leaves
+  leaves = []
+  for j in range(len(ys) - 1):
+    for i in range(len(xs) - 1):
+      stack = [(i * n, j * n, (i + 1) * n, (j + 1) * n)]
+      while stack:
+        I0, J0, I1, J1 = stack.pop()
+        size = I1 - I0
+        if size > 1 and (band[J0:J1, I0:I1].any() or (size > f and error(I0, J0, I1, J1) > tolerance)):
+          h = size // 2
+          stack += [(I0, J0, I0 + h, J0 + h), (I0 + h, J0, I1, J0 + h), (I0, J0 + h, I0 + h, J1), (I0 + h, J0 + h, I1, J1)]
+        else:
+          leaves.append((I0, J0, I1, J1))
+
+  corners_of = lambda I0, J0, I1, J1: ((I0, J0), (I1, J0), (I0, J1), (I1, J1))
+  zone = [leaf for leaf in leaves if forced[leaf[1]:leaf[3], leaf[0]:leaf[2]].any()]
+  zoned = set(zone)
+  rows, cols, dry = defaultdict(list), defaultdict(list), set()
+  for leaf in leaves:
+    for corner in corners_of(*leaf):
+      if leaf not in zoned:
+        dry.add(corner)
+      rows[corner[1]].append(corner[0])
+      cols[corner[0]].append(corner[1])
+  for line in list(rows.values()) + list(cols.values()):
+    line[:] = sorted(set(line))
+
+  # each vertex inside a larger leaf's edge, the larger leaves first, and the ends of every edge that has one,
+  # which must stay where they are
+  pins, anchored = [], set()
+  pinned = {}
+  for leaf in sorted(leaves, key=lambda leaf: leaf[0] - leaf[2]):
+    I0, J0, I1, J1 = leaf
+    if I1 - I0 == 1:
+      break
+    for J in (J0, J1):
+      line = rows[J]
+      inside = line[bisect_left(line, I0 + 1):bisect_left(line, I1)]
+      if inside:
+        anchored |= {(I0, J), (I1, J)}
+      for I in inside:
+        if (I, J) not in pinned:
+          pinned[(I, J)] = leaf
+          pins.append(((I, J), (I0, J), (I1, J), Fraction(gx[I] - gx[I0], gx[I1] - gx[I0])))
+    for I in (I0, I1):
+      line = cols[I]
+      inside = line[bisect_left(line, J0 + 1):bisect_left(line, J1)]
+      if inside:
+        anchored |= {(I, J0), (I, J1)}
+      for J in inside:
+        if (I, J) not in pinned:
+          pinned[(I, J)] = leaf
+          pins.append(((I, J), (I, J0), (I, J1), Fraction(gy[J] - gy[J0], gy[J1] - gy[J0])))
+
+  def along(z0, z1, t):
+    v = z0 + (z1 - z0) * t
+    return int(v) if Fraction(v).denominator == 1 else Fraction(v)
+
+  def pin(heights):
+    for v, a, b, t in pins:
+      if a in heights and b in heights:
+        heights[v] = along(heights[a], heights[b], t)
+
+  # the heights the leaves lay first: the land's, and those inside a larger leaf's edge on that edge
+  z = {corner: land(*corner) for leaf in leaves for corner in corners_of(*leaf)}
+  pin(z)
+
+  # the water's vertices: those of the leaves it refines, of which the seams stay, and the pins lie on the edges
+  # of larger ones
+  edges = ((xs[0], xs[-1]), (ys[0], ys[-1]))
+  wet_vertices = {corner for leaf in zone for corner in corners_of(*leaf)}
+  seams = {c for c in wet_vertices if c in dry or (c in pinned and pinned[c] not in zoned)}
+  floating = {c for c in wet_vertices if c in pinned and pinned[c] in zoned}
+  terrain.seams = {(gx[I], gy[J]) for I, J in seams}
+  terrain.pins = {(gx[v[0]], gy[v[1]]): ((gx[a[0]], gy[a[1]]), (gx[b[0]], gy[b[1]]), t)
+                  for v, a, b, t in pins if v in floating}
+  moved, middle = {}, set()
+  if plan is not None and zone:
+    stay = seams | floating | anchored
+    kinds = {(gx[I], gy[J]): edge_kind(gx[I], gy[J], edges, (I, J) in stay) for I, J in wet_vertices}
+    moved, middle = snap_to_rivers(plan, kinds, unit)
+
+  def lay(I0, J0, I1, J1, water_leaf):
+    x0, x1, y0, y1 = gx[I0], gx[I1], gy[J0], gy[J1]
+    sw, se, nw, ne = z[(I0, J0)], z[(I1, J0)], z[(I0, J1)], z[(I1, J1)]
+    there = {}
+    if water_leaf:
+      corners = {(0, 0): (x0, y0), (1, 0): (x1, y0), (0, 1): (x0, y1), (1, 1): (x1, y1)}
+      there = {mn: moved[p] for mn, p in corners.items() if p in moved}
+      if (x0, y0) in middle and (x1, y1) in middle and not ((x1, y0) in middle and (x0, y1) in middle):
+        flip = False
+      elif (x1, y0) in middle and (x0, y1) in middle:
+        flip = True
+      else:
+        flip = folds(I0, J0, I1, J1, sw, se, nw, ne, carved((x0 + x1) / 2, (y0 + y1) / 2))
+    else:
+      flip = folds(I0, J0, I1, J1, sw, se, nw, ne, height((x0 + x1) / 2, (y0 + y1) / 2))
+    return Terrain([x0, x1], [y0, y1], [[sw, se], [nw, ne]], [[flip]], terrain.base, moved=there)
+
+  def lay_zone():
+    # a vertex the water may move takes the ground's height where it went, carved
+    for I, J in wet_vertices - seams - floating:
+      x, y = moved.get((gx[I], gy[J]), (gx[I], gy[J]))
+      z[(I, J)] = floor(carved(x, y) + 0.5)
+    pin(z)
+    terrain.children = {(gx[leaf[0]], gy[leaf[1]]): lay(*leaf, True) for leaf in zone}
+
+  # where a triangle is thin, or turned over, the corner of it that moved furthest goes back to its grid point
+  while zone:
+    lay_zone()
+    back = set()
+    for child in terrain.children.values():
+      grid_points = {(child.xs[m], child.ys[n]) for m in (0, 1) for n in (0, 1)} & set(moved)
+      if grid_points and any(sliver(t) for t in child.cell_triangles(0, 0)):
+        back.add(max(grid_points, key=lambda p: (moved[p][0] - p[0]) ** 2 + (moved[p][1] - p[1]) ** 2))
+    if not back:
+      break
+    for p in back:
+      del moved[p]
+      middle.discard(p)
+
+  terrain.quads, laid = {}, {}
+  for leaf in leaves:
+    child = terrain.children.get((gx[leaf[0]], gy[leaf[1]])) if leaf in zoned else None
+    laid[leaf] = child or lay(*leaf, False)
+    terrain.quads.setdefault((leaf[0] // n, leaf[1] // n), []).append(laid[leaf])
+  if plan is not None:
+    lay_water(terrain, height)
+    if terrain.children:
+      # the water moved the ground at its vertices, so the pins go back on their edges, and the water over
+      # them on the water's edge over those
+      for leaf in zone:
+        child = laid[leaf]
+        for m, I in ((0, leaf[0]), (1, leaf[2])):
+          for nn, J in ((0, leaf[1]), (1, leaf[3])):
+            z[(I, J)] = child.zs[nn][m]
+      pin(z)
+      for leaf, child in laid.items():
+        I0, J0, I1, J1 = leaf
+        child.zs = [[z[(I0, J0)], z[(I1, J0)]], [z[(I0, J1)], z[(I1, J1)]]]
+      for v, (a, b, t) in terrain.pins.items():
+        terrain.water[v] = along(Fraction(terrain.water[a]), Fraction(terrain.water[b]), t)
+      if min(z[c] for c in wet_vertices) <= terrain.base:
+        raise TerrainError("the water carves the ground down to the base; the base must be lower")
 
 
 def refine_terrain(terrain: Terrain, height, water, refine: int, margin: int) -> None:
@@ -248,7 +587,7 @@ def refine_terrain(terrain: Terrain, height, water, refine: int, margin: int) ->
     grids[(i, j)] = (lines(xs[i], xs[i + 1]), lines(ys[j], ys[j + 1]),
                      (i > 0 and (i - 1, j) not in cells, i < nx - 1 and (i + 1, j) not in cells,
                       j > 0 and (i, j - 1) not in cells, j < ny - 1 and (i, j + 1) not in cells))
-  moved, middle = snap_to_rivers(plan, grids, refine, fine, ((xs[0], xs[-1]), (ys[0], ys[-1])))
+  moved, middle = snap_to_rivers(plan, grid_kinds(grids, refine, ((xs[0], xs[-1]), (ys[0], ys[-1]))), fine)
 
   def build(i, j):
     fx, fy, (west, east, south, north) = grids[(i, j)]
@@ -328,17 +667,38 @@ def sliver(triangle) -> bool:
   return False
 
 
-def snap_to_rivers(plan, grids, refine: int, fine: float, edges):
+def grid_kinds(grids, refine: int, edges) -> dict:
+  """How each vertex of the refined cells' `grids` may move onto a river: "fixed" on a seam with a coarse cell or
+  a corner of the terrain, along the terrain's edge, "x" or "y", or "free"."""
+  kinds = {}
+  for fx, fy, (west, east, south, north) in grids.values():
+    for n, y in enumerate(fy):
+      for m, x in enumerate(fx):
+        seam = (m == 0 and west) or (m == refine and east) or (n == 0 and south) or (n == refine and north)
+        kind = edge_kind(x, y, edges, seam)
+        kinds[(x, y)] = "fixed" if kinds.get((x, y), kind) != kind else kind
+  return kinds
+
+
+def edge_kind(x, y, edges, fixed: bool) -> str:
+  """A vertex's kind (see `grid_kinds`): "fixed" if it must stay, or stands on a corner of the terrain, whose
+  `edges` are (x0, x1) and (y0, y1); "y" on a west or east edge, which it slides along; "x" on a south or north
+  one; or "free"."""
+  on_x, on_y = x in edges[0], y in edges[1]
+  return "fixed" if fixed or (on_x and on_y) else "y" if on_x else "x" if on_y else "free"
+
+
+def snap_to_rivers(plan, kinds: dict, fine: float):
   """Moves refined vertices onto the middles of the rivers, so that a river runs through vertices and along
   edges between them: water is linear over a triangle, so a river that crossed a triangle between two dry
   corners would leave the river beyond the shore dry, and one that ran between vertices could not be wet at
   all without water on the land about it.
 
-  Returns where each moved vertex goes, by its grid point, an integer point a little over half a finest cell
-  away at most, and the grid points that stand on a river's middle, moved or not. A vertex goes to the
-  nearest point of the middle, and every refined cell that shares it moves it the same. One on the terrain's
-  `edges`, (x0, x1) and (y0, y1), slides along that edge to where the middle crosses it. The seams with coarse
-  cells stay, and count as on the middle only if they nearly are. The vertices nearest the middle go first,
+  `kinds` gives each vertex that may move, and how (see `grid_kinds`). Returns where each moved vertex goes, by
+  its grid point, an integer point a little over half a finest cell away at most, and the grid points that
+  stand on a river's middle, moved or not. A vertex goes to the nearest point of the middle, and every refined
+  cell that shares it moves it the same. One on the terrain's edge slides along that edge to where the middle
+  crosses it. A fixed vertex stays, and counts as on the middle only if it nearly is. The vertices nearest the middle go first,
   and none goes within 0.8 of a finest cell of another on it, so that the river's vertices stand about a cell
   apart along it, and the cells between them keep their shape.
   """
@@ -375,16 +735,6 @@ def snap_to_rivers(plan, grids, refine: int, fine: float, edges):
       middle[k] += (offsets[left[-1]] + offsets[right[0]]) / 2 * normal[k]
   tree = cKDTree(middle)
   reach = 0.55 * fine
-
-  # the seams with coarse cells, which stay, and the terrain's own edges, along which a vertex slides
-  kinds = {}
-  for fx, fy, (west, east, south, north) in grids.values():
-    for n, y in enumerate(fy):
-      for m, x in enumerate(fx):
-        seam = (m == 0 and west) or (m == refine and east) or (n == 0 and south) or (n == refine and north)
-        on_x, on_y = x in edges[0], y in edges[1]
-        kind = "fixed" if seam or (on_x and on_y) else "y" if on_x else "x" if on_y else "free"
-        kinds[(x, y)] = "fixed" if kinds.get((x, y), kind) != kind else kind
 
   # each vertex's place on the middle: the nearest point of the line through the nearest middle point, along
   # the course there
@@ -484,15 +834,17 @@ def lay_water(terrain: Terrain, height) -> None:
 
   vertices = sorted(places)
   painted = plan.blue_along(np.array(vertices, dtype=float)) > plan.threshold
-  inside = {p for p, i in zip(vertices, painted) if i and p not in terrain.seams}
+  # a seam keeps its height, and a pin lies on a larger edge, so neither is wet, nor a shore
+  fixed = terrain.seams | set(terrain.pins)
+  inside = {p for p, i in zip(vertices, painted) if i and p not in fixed}
   wet = set(inside)
   for a, b in edges:
-    if a in inside or b in inside or a in terrain.seams or b in terrain.seams or (a, b) not in crossings:
+    if a in inside or b in inside or a in fixed or b in fixed or (a, b) not in crossings:
       continue
     cuts = crossings[(a, b)]
     wet.add(a if cuts[0] <= 1.0 - cuts[-1] else b)
 
-  natural = {p: (floor(height(*p) + 0.5) if p not in terrain.seams else places[p][0][0].zs[places[p][0][1]]
+  natural = {p: (floor(height(*p) + 0.5) if p not in fixed else places[p][0][0].zs[places[p][0][1]]
                  [places[p][0][2]]) for p in places}
   level = {p: Fraction(plan.level_at(*p)) for p in places}
   quarter = lambda v: Fraction(floor(Fraction(v) / q)) * q
@@ -505,7 +857,7 @@ def lay_water(terrain: Terrain, height) -> None:
   for p in wet:
     water[p] = level[p]
     for c in links[p]:
-      if c not in wet:
+      if c not in wet and c not in terrain.pins:
         cuts = along(p, c)
         target = (cuts[0] if p in inside else cuts[-1]) if cuts else 0.0
         shores[(p, c)] = (target, ((c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2) ** 0.5)
@@ -710,13 +1062,14 @@ def brush_budget(brushes) -> None:
   if len(brushes) > MAX_BSP_BRUSHES or sides > MAX_BSP_BRUSH_SIDES:
     raise TerrainError(f"{len(brushes)} brushes of {sides} sides are more than quemap holds, {MAX_BSP_BRUSHES} brushes "
                        f"of {MAX_BSP_BRUSH_SIDES} sides, and the map's other brushes count too: refine fewer cells "
-                       "(--water-refine, --water-margin) or use bigger ones (--cell)")
+                       "(--water-refine, --water-margin) or use bigger ones (--cell), or with --tolerance, raise it, "
+                       "or --finest, --shore, or narrow --shore-width")
 
 
 def sky_box(terrain: Terrain, ceiling: int, wall: int = WALL) -> list:
   """The lines of the sky brushes around the terrain: four walls from its base, and a ceiling over them."""
   x0, x1, y0, y1, z0 = terrain.xs[0], terrain.xs[-1], terrain.ys[0], terrain.ys[-1], terrain.base
-  if ceiling <= max(z for row in terrain.zs for z in row):
+  if ceiling <= terrain.bounds()[1]:
     raise TerrainError("the sky box's ceiling must be above the terrain")
   if wall <= 0:
     raise TerrainError("the sky box's walls must be thicker than nothing")
@@ -792,6 +1145,18 @@ def add_arguments(p):
                  help=f"how many finer cells across each cell the water touches is split into (default {WATER_REFINE})")
   p.add_argument("--water-margin", type=int, default=WATER_MARGIN,
                  help=f"how many cells more, all round the water's, are refined (default {WATER_MARGIN})")
+  p.add_argument("--tolerance", type=float, metavar="UNITS",
+                 help="lay each --cell as a quadtree whose leaves halve until the ground is within this of the "
+                      "heightmap's everywhere, so that the brushes go where the ground changes fast; the water "
+                      "refines to the finest leaves, and --water-refine is not used")
+  p.add_argument("--finest", type=int, metavar="UNITS",
+                 help="with --tolerance, the least a leaf halves to, a little more as the cell halves (default an "
+                      "eighth of the cell); --water-margin counts leaves this size")
+  p.add_argument("--shore", type=int, metavar="UNITS",
+                 help="with --tolerance and --water, the least a leaf halves to along the water's painted edge, so "
+                      "that the shoreline follows it (default --finest)")
+  p.add_argument("--shore-width", type=float, metavar="UNITS",
+                 help="how far either side of the painted edge the leaves halve to --shore (default twice --shore)")
   p.add_argument("--key", nargs=2, action="append", default=[], metavar=("KEY", "VALUE"),
                  help="a worldspawn key, such as message, sky or fog_far; repeatable")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
@@ -805,6 +1170,8 @@ def run(args) -> int:
       raise TerrainError("--water-texture needs --water, the image that says where the water lies")
     if args.water and not args.water_texture:
       raise TerrainError("--water needs a --water-texture")
+    if args.tolerance is None and (args.finest, args.shore, args.shore_width) != (None, None, None):
+      raise TerrainError("--finest, --shore and --shore-width shape a quadtree, which --tolerance lays")
     spec = None
     if args.water:
       try:
@@ -814,7 +1181,8 @@ def run(args) -> int:
       spec = WaterSpec(read_blue(args.water), args.water_threshold, args.water_river_depth, args.water_pond_depth,
                        args.water_freeboard)
     terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base, spec,
-                            args.water_refine, args.water_margin)
+                            args.water_refine, args.water_margin, args.tolerance, args.finest, args.shore,
+                            args.shore_width)
     scale = SCALE if args.texture_scale is None else args.texture_scale
     water = water_brushes(terrain, args.water_texture, args.water_texture_scale) if args.water else []
     entities = terrain_map(terrain, args.texture, scale, args.sky_box, args.wall, args.key, args.texture_span, water)
@@ -831,7 +1199,17 @@ def run(args) -> int:
         f"{len(entities[0].brushes)} brushes{f' ({len(water)} of them water)' if water else ''}, "
         f"z {float(low):g} to {float(high):g} over a base at {terrain.base}, "
         f"block_size {entities[0].keys['block_size']}", file=sys.stderr)
-  if terrain.plan:
+  if terrain.quads:
+    sizes = {}
+    for leaves in terrain.quads.values():
+      for leaf in leaves:
+        sizes[leaf.xs[1] - leaf.xs[0]] = sizes.get(leaf.xs[1] - leaf.xs[0], 0) + 1
+    print(f"terrainfu brushes: {sum(sizes.values())} leaves within {args.tolerance:g} of the heightmap, by their size: "
+          + ", ".join(f"{count} of {size}" for size, count in sorted(sizes.items(), reverse=True)), file=sys.stderr)
+  if terrain.plan and terrain.quads:
+    print(f"terrainfu brushes: {len(terrain.children)} leaves for {len(terrain.plan.bodies)} bodies of water, "
+          f"{len(terrain.pins)} of their vertices on larger leaves' edges", file=sys.stderr)
+  elif terrain.plan:
     print(f"terrainfu brushes: {len(terrain.children)} cells refined {args.water_refine} ways for "
           f"{len(terrain.plan.bodies)} bodies of water", file=sys.stderr)
     for n, body in enumerate(terrain.plan.bodies, 1):

@@ -321,7 +321,7 @@ def smooth_noise(rng, shape, sigma):
 
 
 def overlay(heights, size, z_range, pixels, preset, seed, woods_at=(), lakes=(), river_width=None,
-            city=None, city_block=150.0, city_angle=0.0, town_out=None):
+            city=None, city_block=150.0, city_angle=0.0, city_out=None, river_lines=()):
   """The terrain map, an array of `pixels` square by 3 channels of densities from 0 to 1."""
   from PIL import Image, ImageDraw
   rng = np.random.default_rng(seed)
@@ -378,6 +378,30 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=(), lakes=(),
       for k in range(steps + 1):
         t = k / steps
         river_cells[round((y0 + (y1 - y0) * t) * to_work), round((x0 + (x1 - x0) * t) * to_work)] = True
+
+  # rivers drawn as they are asked for, each a polyline from (w0, w1, [(x, y), ...]) whose width tapers from w0 at its
+  # head to w1 at its mouth; they are water, and the cells they run through are river cells, as the traced rivers' are
+  for w0, w1, line in river_lines:
+    lengths = [0.0]
+    for (ax, ay), (bx, by) in zip(line, line[1:]):
+      lengths.append(lengths[-1] + math.hypot(bx - ax, by - ay))
+    total = lengths[-1] or 1.0
+    samples = []
+    for k in range(int(total // 10) + 2):
+      d = min(total, k * 10.0)
+      seg = max(1, next(i for i in range(1, len(lengths)) if lengths[i] >= d))
+      t = (d - lengths[seg - 1]) / max(lengths[seg] - lengths[seg - 1], 1e-9)
+      x = line[seg - 1][0] + (line[seg][0] - line[seg - 1][0]) * t
+      y = line[seg - 1][1] + (line[seg][1] - line[seg - 1][1]) * t
+      samples.append((x, y, w0 + (w1 - w0) * (d / total)))
+    for (x0, y0, wa), (x1, y1, wb) in zip(samples, samples[1:]):
+      p0, p1 = pixel(x0, y0), pixel(x1, y1)
+      draw.line([2 * p0[0], 2 * p0[1], 2 * p1[0], 2 * p1[1]], fill=1.0, width=max(1, round(2 * (wa + wb) / 2 * unit)))
+    for x, y, w in samples:
+      px, py = pixel(x, y)
+      r = max(1.0, w * unit)
+      draw.ellipse((2 * px - r, 2 * py - r, 2 * px + r, 2 * py + r), fill=1.0)
+      river_cells[round((sy / 2 - y) / sy * (WORK - 1)), round((x + sx / 2) / sx * (WORK - 1))] = True
 
   # lakes, each an ellipse of water in the blue, which brushes plans and fills as a flat pond
   for x, y, rx, ry in lakes:
@@ -463,10 +487,10 @@ def overlay(heights, size, z_range, pixels, preset, seed, woods_at=(), lakes=(),
 
     # the town's wall, as a polygon for the town mask
     wall_pts = [point(a, wall(a)) for a in np.linspace(0, 2 * math.pi, 73)[:-1]]
-    if town_out is not None:
+    if city_out is not None:
       town_img = canvas()
       ImageDraw.Draw(town_img).polygon(canvas_points(wall_pts), fill=1.0)
-      town_out.append(np.asarray(town_img.reduce(2)))
+      city_out.append(np.asarray(town_img.reduce(2)))
 
     bridges = []
     inside = np.hypot(wx - cx, wy - cy) < 0.95 * np.array([wall(a) for a in angle]) if len(wx) else np.array([], bool)
@@ -602,12 +626,15 @@ def add_arguments(p):
                  help="a wood centered here, of this radius, besides the random ones; repeatable")
   p.add_argument("--river-width", type=float, nargs=2, metavar=("MIN", "MAX"),
                  help="the width of a river in units, from its head to its widest, in place of the preset's")
+  p.add_argument("--river-line", type=float, nargs="+", action="append", default=[], metavar="V",
+                 help="a river drawn along points, W0 W1 X Y X Y ..., its width tapering from W0 at its head to W1 at "
+                      "its mouth, in units; repeatable")
   p.add_argument("--lake", type=float, nargs=4, action="append", default=[], metavar=("X", "Y", "RX", "RY"),
                  help="a lake, an ellipse of these radii centred here, drawn as water; repeatable")
   p.add_argument("--city", type=float, nargs=3, metavar=("X", "Y", "R"),
                  help="a city centred here, of this radius: a street grid, a ring road and avenues, joined to the roads")
   p.add_argument("--city-block", type=float, default=150.0, help="the city's street spacing in units (default 150)")
-  p.add_argument("--town", metavar="PATH", help="write the town's mask here, white inside its wall (with --city)")
+  p.add_argument("--city-mask", metavar="PATH", help="write the city's mask here, white inside its wall (with --city)")
   p.add_argument("--city-angle", type=float, default=0.0, help="the city's grid bearing in degrees (default 0)")
 
 
@@ -627,12 +654,13 @@ def run(args) -> int:
     town = []
     rgb, villages, woods = overlay(heights, args.size, args.z_range, args.pixels, preset, seed, args.wood,
                                    args.lake, args.river_width, args.city, args.city_block, args.city_angle,
-                                   town_out=town if args.town else None)
+                                   city_out=town if args.city_mask else None,
+                                   river_lines=[(v[0], v[1], list(zip(v[2::2], v[3::2]))) for v in args.river_line])
     from PIL import Image
     Image.fromarray(np.round(rgb * 255).astype(np.uint8), "RGB").save(args.output, optimize=True)
-    if args.town:
-      # the town's mask, white inside its wall: `terrainfu ground --town` paints it as a town's ground
-      Image.fromarray(np.round(town[0] * 255).astype(np.uint8), "L").save(args.town, optimize=True)
+    if args.city_mask:
+      # the town's mask, white inside its wall: `terrainfu ground --city` paints it as a city's ground
+      Image.fromarray(np.round(town[0] * 255).astype(np.uint8), "L").save(args.city_mask, optimize=True)
   except (TerrainMapError, OSError) as e:
     print(f"terrainfu map: {e}", file=sys.stderr)
     return 1
