@@ -29,14 +29,19 @@
  */
 
 /**
+ * @brief The inlets of the colors of friend and foe, by their attributes in the palette of ui/aces.css.
+ */
+#define TEAM_COLOR_INLETS(colors) MakeInlets( \
+    MakeInlet("x-aces-friendly-color", InletTypeColor, &(colors)->friendly, NULL), \
+    MakeInlet("x-aces-enemy-color", InletTypeColor, &(colors)->enemy, NULL) \
+  )
+
+/**
  * @see cg_aces.h
  */
 void Cg_BindTeamColors(View *view, const Style *style, CGameTeamColors *colors) {
 
-  const Inlet inlets[] = MakeInlets(
-    MakeInlet("x-aces-friendly-color", InletTypeColor, &colors->friendly, NULL),
-    MakeInlet("x-aces-enemy-color", InletTypeColor, &colors->enemy, NULL)
-  );
+  const Inlet inlets[] = TEAM_COLOR_INLETS(colors);
 
   $(view, bind, inlets, style->attributes);
 }
@@ -120,21 +125,20 @@ bool Cg_ClientColor(const CGameClientInfo *client, const CGameTeamColors *colors
 /**
  * @see cg_aces.h
  */
-const char *Cg_RelationClassName(CGameTeamRelation relation) {
+int32_t Cg_RelationEscape(CGameTeamRelation relation) {
 
-  static const char *classNames[] = {
-    [CG_TEAM_NEUTRAL] = "neutral",
-    [CG_TEAM_FRIENDLY] = "friendly",
-    [CG_TEAM_ENEMY] = "enemy"
-  };
-
-  return classNames[relation];
+  switch (relation) {
+    case CG_TEAM_FRIENDLY:
+      return ESC_COLOR_BLUE;
+    case CG_TEAM_ENEMY:
+      return ESC_COLOR_RED;
+    default:
+      return -1;
+  }
 }
 
 /**
  * @see cg_aces.h
- * @details The escapes' blue and red are the console's, as a name in the text is drawn by its escapes;
- * the views that draw a name alone, as the scoreboard and the target's name, draw it in the HUD's own.
  */
 void Cg_FormatNames_Aces(const char *text, char *out, size_t size) {
 
@@ -150,20 +154,7 @@ void Cg_FormatNames_Aces(const char *text, char *out, size_t size) {
 
     const CGameClientInfo *client = &cgameState.clients[i];
 
-    int32_t color;
-    switch (Cg_ClientRelation(client)) {
-      case CG_TEAM_FRIENDLY:
-        color = ESC_COLOR_BLUE;
-        break;
-      case CG_TEAM_ENEMY:
-        color = ESC_COLOR_RED;
-        break;
-      default:
-        color = -1;
-        break;
-    }
-
-    names[count++] = (CGameNameTint) { .name = client->name, .color = color };
+    names[count++] = (CGameNameTint) { .name = client->name, .color = Cg_RelationEscape(Cg_ClientRelation(client)) };
   }
 
   Cg_TintNames(text, names, count, out, size);
@@ -181,21 +172,37 @@ static struct {
 /**
  * @see cg_aces.h
  */
-void Cg_InstallNameColors(void) {
+void Cg_InstallNameColors(const Stylesheet *stylesheet) {
 
   // an init that follows another, with no shutdown between, would take aces' own as the engine's
-  if (nameColors.installed) {
-    return;
+  if (!nameColors.installed) {
+    nameColors.friendly = TextEscapeColors[ESC_COLOR_BLUE];
+    nameColors.enemy = TextEscapeColors[ESC_COLOR_RED];
+    nameColors.installed = true;
   }
 
-  nameColors.friendly = TextEscapeColors[ESC_COLOR_BLUE];
-  nameColors.enemy = TextEscapeColors[ESC_COLOR_RED];
-  nameColors.installed = true;
+  // the palette's rule, the first that gives a color of friend or foe; the engine's pure blue is hard
+  // to read over the ground
+  CGameTeamColors colors = {
+    .friendly = TextEscapeColors[ESC_COLOR_BLUE],
+    .enemy = TextEscapeColors[ESC_COLOR_RED]
+  };
 
-  // the HUD's x-aces-friendly-color and x-aces-enemy-color, for the escapes are drawn before any
-  // stylesheet is read; the engine's pure blue is hard to read over the ground
-  TextEscapeColors[ESC_COLOR_BLUE] = (SDL_Color) { 0x5b, 0x9d, 0xff, 0xff };
-  TextEscapeColors[ESC_COLOR_RED] = (SDL_Color) { 0xff, 0x5f, 0x52, 0xff };
+  const Array *selectors = stylesheet ? (Array *) stylesheet->selectors : NULL;
+  for (size_t i = 0; selectors && i < selectors->count; i++) {
+
+    const Selector *selector = $(selectors, objectAtIndex, i);
+    if ($(selector->style, attributeValue, "x-aces-friendly-color")) {
+
+      const Inlet inlets[] = TEAM_COLOR_INLETS(&colors);
+
+      bindInlets(inlets, selector->style->attributes);
+      break;
+    }
+  }
+
+  TextEscapeColors[ESC_COLOR_BLUE] = colors.friendly;
+  TextEscapeColors[ESC_COLOR_RED] = colors.enemy;
 }
 
 /**

@@ -693,7 +693,13 @@ static Stylesheet *Cg_Stylesheet_Aces(void) {
   Cg_CacheFont("ui/fonts/LibreFranklin-Regular.ttf", "Libre Franklin");
   Cg_CacheFont("ui/fonts/LibreFranklin-SemiBold.ttf", "Libre Franklin SemiBold");
 
-  return $$(Stylesheet, stylesheetWithResourceName, "ui/aces.css");
+  Stylesheet *stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/aces.css");
+
+  // a name in the HUD's text is drawn by its escapes, in the palette that the stylesheet spells, and the
+  // HUD draws nothing before it is read
+  Cg_InstallNameColors(stylesheet);
+
+  return stylesheet;
 }
 
 /**
@@ -735,8 +741,6 @@ void Cg_Module_Init(void) {
       cgi.SetCvarDefault(defaults[i].name, defaults[i].value);
     }
   }
-
-  Cg_InstallNameColors();
 
   cg_stickCentering = cgi.AddCvar("cg_stickCentering", "0.4", CVAR_ARCHIVE, "The time, in seconds, in which the mouse stick eases most of the way back to the middle, or 0 to hold it where it is left.");
   cg_stickRange = cgi.AddCvar("cg_stickRange", "15", CVAR_ARCHIVE, "The mouse movement, in degrees of looking around, that deflects the stick fully.");

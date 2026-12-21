@@ -74,16 +74,6 @@
 float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float bombs);
 
 /**
- * @brief Works the stick, as a pilot flying the aircraft in the state toward `direction` would: it
- * rolls its lift toward the side the direction lies, pulls toward it as the wings come round, short
- * of the stall, and pushes gently for a direction a little below the nose. Near the direction, it
- * holds the wings level. The rudder is left centred, and the levers to the caller. On the ground, it
- * holds the nose to the direction, as far as it lies along the ground, with the rudder, against the
- * propeller's swing, and the stick back, to fly off on its three-point attitude.
- */
-void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, PMoveControls *controls);
-
-/**
  * @brief The speed of the wind, in metres per second, from which a bot on the ground turns into it to
  * take off.
  */
@@ -96,10 +86,16 @@ void Pm_FlyToward(const PMoveAircraft *a, const PMoveState *s, const Vec3 direct
 #define PM_FLY_WIND_TAKEOFF_TURN 45.f
 
 /**
- * @brief As `Pm_FlyToward`, in a wind: the aerodynamics, the stall margin and the g limit read the
- * airspeed, the velocity less the wind, and on the ground the nose is held into the wind, whichever way
- * the aircraft was set down, if it blows at more than a breeze. The direction is where the nose should
- * point: for a course to be made good over the ground, see `Pm_CrabCourse`.
+ * @brief Works the stick, as a pilot flying the aircraft in the state toward `direction` would: it
+ * rolls its lift toward the side the direction lies, pulls toward it as the wings come round, short
+ * of the stall, and pushes gently for a direction a little below the nose. Near the direction, it
+ * holds the wings level. The rudder is left centred, and the levers to the caller. On the ground, it
+ * holds the nose to the direction, as far as it lies along the ground, with the rudder, against the
+ * propeller's swing, and the stick back, to fly off on its three-point attitude.
+ * @details In a wind, the aerodynamics, the stall margin and the g limit read the airspeed, the
+ * velocity less the wind, and on the ground the nose is held into the wind, whichever way the aircraft
+ * was set down, if it blows at more than a breeze. In still air, the wind is zero. The direction is
+ * where the nose should point: for a course to be made good over the ground, see `Pm_CrabCourse`.
  */
 void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls);
 
@@ -113,7 +109,7 @@ Vec3 Pm_CrabCourse(const Vec3 direction, const Vec3 wind, float airspeed);
 /**
  * @brief A wingman's memory of how to hold station: the throttle trim it has found, as a share of the
  * throttle, over what Pm_ClimbThrottle gives its aircraft, and the climb it has found that cancels the
- * sink that Pm_FlyToward leaves, in metres per second, which it learns as a pilot learns the power and
+ * sink that Pm_FlyTowardInWind leaves, in metres per second, which it learns as a pilot learns the power and
  * the trim that match a leader.
  */
 typedef struct {
@@ -144,7 +140,7 @@ Vec3 Pm_Separation(const Vec3 origin, const Vec3 velocity, const Vec3 otherOrigi
 
 /**
  * @brief Works out the course and throttle that hold the aircraft at a station off a leader, for
- * Pm_FlyToward to fly. It closes on the slot at a speed that grows with its distance, matching the
+ * Pm_FlyTowardInWind to fly. It closes on the slot at a speed that grows with its distance, matching the
  * leader's velocity, and turns from the leader's heading by only a few degrees near the slot, so
  * that an aircraft that is unstable if it is pushed hard is never asked to roll hard beside another.
  * Far from the slot, it turns toward it freely. `avoid`, from Pm_Separation, pushes it clear of

@@ -798,7 +798,7 @@ START_TEST(check_Aces_Shimmy) {
 
 /**
  * @brief A bot flies an airframe about to break up as it flies a whole one, near enough: its stick,
- * worked by Pm_FlyToward, turns it onto a heading and holds it, and its height, climbs and dives,
+ * worked by Pm_FlyTowardInWind, turns it onto a heading and holds it, and its height, climbs and dives,
  * through the shimmy, and never spins.
  */
 START_TEST(check_Aces_ShimmyBots) {
@@ -831,7 +831,7 @@ START_TEST(check_Aces_ShimmyBots) {
 
       bool spun = false;
       for (int32_t k = 0; k < cases[j].seconds * 1000 / TEST_MSEC; k++) {
-        Pm_FlyToward(t.aircraft, &t.pm.s, direction, &t.controls);
+        Pm_FlyTowardInWind(t.aircraft, &t.pm.s, direction, Vec3_Zero(), &t.controls);
         Test_Step(&t);
         spun |= (t.pm.s.flags & PMF_SPINNING) != 0;
       }

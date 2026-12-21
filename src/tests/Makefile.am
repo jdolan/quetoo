@@ -81,6 +81,7 @@ check_aces_SOURCES = \
 	tests_aces.c \
 	tests_aces.h \
 	$(top_srcdir)/src/cgame/aces/cg_aces_ambience.c \
+	$(top_srcdir)/src/cgame/aces/cg_aces_flare.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_goggles.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_names.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_turf.c \

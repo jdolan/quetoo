@@ -1698,7 +1698,7 @@ static int32_t Test_Argc(void) {
 /**
  * @brief Each of aces's commands reaches its own handler: respawn, which the respawn menu's Fly sends,
  * latches a dead pilot's respawn, and says nothing; release and claim answer a pilot who has no flight's
- * plane to hand back or to take; and any other command is Quetoo's.
+ * plane to hand back or to take; give is refused; and any other command is Quetoo's.
  */
 START_TEST(client_commands_reach_their_handlers) {
 
@@ -1719,6 +1719,11 @@ START_TEST(client_commands_reach_their_handlers) {
 
   ck_assert(G_HandleClientCommand_Aces(cl, "claim"));
   ck_assert_ptr_nonnull(strstr(clientPrinted, "No seat to claim"));
+  ck_assert_ptr_null(previousCommand);
+
+  // give is refused, and never reaches Quetoo's, which would fill the pilot's inventory
+  ck_assert(G_HandleClientCommand_Aces(cl, "give"));
+  ck_assert_str_eq(clientPrinted, "There is nothing to give in Aces\n");
   ck_assert_ptr_null(previousCommand);
 
   ck_assert(!G_HandleClientCommand_Aces(cl, "say"));

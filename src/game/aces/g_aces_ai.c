@@ -129,7 +129,7 @@ typedef struct {
   float rotateSpeed;
 
   /**
-   * @brief How far, in radians, above its nose a bot that has just lifted off asks for it: Pm_FlyToward
+   * @brief How far, in radians, above its nose a bot that has just lifted off asks for it: Pm_FlyTowardInWind
    * pulls its stick back by four times the angle, so an eighth of a radian holds it half back, as on the
    * roll. And the height above the ground at which it has eased it off.
    */
@@ -2670,7 +2670,7 @@ static Vec3 G_Ai_Runway(const GameClient *cl, const PMoveAircraft *a) {
  * way that its nose points, wings level, as steeply as its airspeed lets it, and never back down onto the
  * ground, until it is the climb-out height above it, where a turn does not put a wingtip into it, or for
  * as long as the doctrine allows, should the ground rise as fast as it climbs. Until it
- * is clear of the ground, it holds its stick back as it flew off: Pm_FlyToward works the stick by how far
+ * is clear of the ground, it holds its stick back as it flew off: Pm_FlyTowardInWind works the stick by how far
  * the nose is from where it is asked for, and a heavy aircraft holds its nose well above its flight path to
  * climb, so that asked for its climb alone, or pulled up as from ground ahead, it lowered its nose, and
  * skimmed the ground, or settled back onto it, until the ground rose into it, or a wing dropped.

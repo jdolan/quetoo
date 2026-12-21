@@ -97,24 +97,15 @@ ScoreboardView .cell.name {
   width: 200;
 }
 
+/*
+ * A pilot's name is in the color of friend or foe, as the HUD's are, and never in the pilot's own:
+ * AcesScoreboardView draws it in its color escape, in the palette of ui/aces.css. A name of neither, as
+ * to a spectator, is white.
+ */
 ScoreboardView .cell.name > Text {
   alignment: middle-left;
   font-family: Barlow Condensed;
   font-size: 16;
-}
-
-/*
- * A pilot's name is in the color of friend or foe, as the HUD's are, and never in the pilot's own; a
- * name of neither, as to a spectator, is white. The palette is hud.css's, which this stylesheet does not
- * import: keep them alike.
- */
-
-ScoreboardView .line.friendly .cell.name > Text {
-  color: #5b9dff;
-}
-
-ScoreboardView .line.enemy .cell.name > Text {
-  color: #ff5f52;
 }
 
 ScoreboardView .cell.points,
