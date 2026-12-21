@@ -31,9 +31,12 @@
  */
 
 /**
- * @brief The spatters of oil that may be on the goggles at once: three paintings of each layer.
+ * @brief The layers of oil, and the paintings of each, pics/oil/<layer>-<n>, one spatter to each
+ * painting, which may all be on the goggles at once.
  */
-#define GOGGLES_SPATTERS (CG_OIL_LAYERS * 3)
+#define GOGGLES_OIL_LAYERS 3
+#define GOGGLES_OIL_PAINTINGS 3
+#define GOGGLES_SPATTERS (GOGGLES_OIL_LAYERS * GOGGLES_OIL_PAINTINGS)
 
 typedef struct GogglesView GogglesView;
 typedef struct GogglesViewInterface GogglesViewInterface;
@@ -64,7 +67,7 @@ struct GogglesView {
   GogglesViewInterface *interface[0];
 
   /**
-   * @brief The spatters of oil, each a painting of one layer of its own, which land at random; when
+   * @brief The spatters of oil, each a painting of one layer, which land at random; when
    * each landed, or 0 for none on the goggles, and how thickly; how far the view is zoomed in on its
    * painting, and where across and down it the region seen lies, as `Cg_OilRegion` takes them.
    */

@@ -32,26 +32,6 @@
  */
 
 /**
- * @brief The width and the height, in pixels, of a painting of oil as `Cg_OilSpatter` paints it, a
- * zoomed-in region of which is drawn over the whole view.
- */
-#define CG_OIL_WIDTH 960
-#define CG_OIL_HEIGHT 540
-
-/**
- * @brief The layers of oil, each painted on its own, which land on the goggles each on its own, so
- * that what is on them at any moment is a mix of their own: a film of it that the wind smears, with
- * the streaks it draws out; splashes of drops, where the engine threw a gout of it; and a spray of
- * drops and a fine mist of it everywhere.
- */
-typedef enum {
-  CG_OIL_FILM,
-  CG_OIL_SPLASH,
-  CG_OIL_SPRAY,
-  CG_OIL_LAYERS
-} CGameOilLayer;
-
-/**
  * @brief A region of a painting of oil, in its pixels, from its top left.
  */
 typedef struct {
@@ -109,15 +89,6 @@ uint32_t Cg_OilWipe(float speed);
  * away, until none is left.
  */
 float Cg_OilAlpha(uint32_t elapsed, float thickness, uint32_t wipe);
-
-/**
- * @brief Paints a layer of oil, of the seed's own pattern, into the pixels: castor oil and burnt oil,
- * amber, brown and black, smeared by the wind, or in drops drawn out away from the middle of the
- * view, thicker toward its foot, where the engine throws it from.
- * @param pixels The pixels, `width` by `height`, four bytes each, red, green, blue and alpha, in rows
- * of `pitch` bytes.
- */
-void Cg_OilSpatter(uint8_t *pixels, int32_t width, int32_t height, int32_t pitch, CGameOilLayer layer, uint32_t seed);
 
 /**
  * @param width The painting's width, in pixels.

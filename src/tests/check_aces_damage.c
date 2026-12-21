@@ -913,64 +913,14 @@ START_TEST(check_Aces_OilCurves) {
 } END_TEST
 
 /**
- * @brief A layer of oil is the seed's own, the same each time it is painted, and another's for another
- * seed or another layer; it covers some of the goggles and not most of them; and more of it is low in
- * the view, where the engine throws it from, than about the middle, where the pilot aims.
- */
-START_TEST(check_Aces_OilSpatter) {
-
-  const int32_t w = CG_OIL_WIDTH / 4, h = CG_OIL_HEIGHT / 4;
-
-  uint8_t *a = calloc(w * h * 4, 1), *b = calloc(w * h * 4, 1), *c = calloc(w * h * 4, 1);
-
-  for (CGameOilLayer layer = CG_OIL_FILM; layer < CG_OIL_LAYERS; layer++) {
-    for (uint32_t seed = 1; seed <= 3; seed++) {
-
-      Cg_OilSpatter(a, w, h, w * 4, layer, seed);
-      Cg_OilSpatter(b, w, h, w * 4, layer, seed);
-      ck_assert(!memcmp(a, b, w * h * 4));
-
-      Cg_OilSpatter(c, w, h, w * 4, layer, seed + 100);
-      ck_assert(memcmp(a, c, w * h * 4));
-
-      Cg_OilSpatter(c, w, h, w * 4, (layer + 1) % CG_OIL_LAYERS, seed);
-      ck_assert(memcmp(a, c, w * h * 4));
-
-      int32_t covered = 0, low = 0, middle = 0;
-      for (int32_t y = 0; y < h; y++) {
-        for (int32_t x = 0; x < w; x++) {
-          if (a[(y * w + x) * 4 + 3] > 24) {
-            covered++;
-            if (y > 2 * h / 3) {
-              low++;
-            } else if (y > h / 3 && x > w / 3 && x < 2 * w / 3) {
-              middle++;
-            }
-          }
-        }
-      }
-
-      const float share = covered / (float) (w * h);
-      Test_Report("oil layer %d, seed %u: %.1f%% covered, %d low, %d middle\n", layer, seed, 100.f * share, low, middle);
-
-      ck_assert(share > .005f && share < .3f);
-      ck_assert_int_gt(low, middle);
-    }
-  }
-
-  free(a);
-  free(b);
-  free(c);
-} END_TEST
-
-/**
  * @brief The region of a spatter's painting that the view shows takes the view's shape, lies wholly
  * within the painting, is smaller the further the view is zoomed in, and narrows about its middle as
  * the wind runs the oil out.
  */
 START_TEST(check_Aces_OilRegion) {
 
-  const int32_t w = CG_OIL_WIDTH, h = CG_OIL_HEIGHT;
+  // the paintings' size, as aces-data's goggles_oil.py paints them
+  const int32_t w = 1280, h = 720;
 
   // unzoomed, at the painting's own shape, it is the whole of it
   CGameOilRegion r = Cg_OilRegion(w, h, w / (float) h, 1.f, .5f, .5f, 0.f);
@@ -1260,7 +1210,6 @@ void Test_AddDamageTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_ShimmyBots);
   tcase_add_test(tcase, check_Aces_WoundCurves);
   tcase_add_test(tcase, check_Aces_OilCurves);
-  tcase_add_test(tcase, check_Aces_OilSpatter);
   tcase_add_test(tcase, check_Aces_OilRegion);
   tcase_add_test(tcase, check_Aces_Collision);
   tcase_add_test(tcase, check_Aces_CollisionPart);

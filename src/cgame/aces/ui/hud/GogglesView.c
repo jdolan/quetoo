@@ -50,6 +50,13 @@
 #define GOGGLES_OIL_IRREGULAR_MOST 1.75f
 
 /**
+ * @brief The layers of oil, each painted three times over by aces-data's goggles_oil.py: a film of it
+ * that the wind smears, with its streaks; splashes of drops, where the engine threw a gout of it; and
+ * a spray of drops and a mist of it everywhere.
+ */
+static const char *oilLayers[GOGGLES_OIL_LAYERS] = { "film", "splash", "spray" };
+
+/**
  * @brief The red of the wounds, which the haze and the edges are drawn in.
  */
 static const SDL_Color woundColor = { 255, 30, 20, 0 };
@@ -92,21 +99,6 @@ static ImageView *addImage(View *self, SDL_Surface *surface) {
   $(self, addSubview, (View *) view);
 
   return view;
-}
-
-/**
- * @return A surface with a layer of oil painted on it, of the seed's pattern.
- */
-static SDL_Surface *oilSurface(CGameOilLayer layer, uint32_t seed) {
-
-  SDL_Surface *surface = SDL_CreateSurface(CG_OIL_WIDTH, CG_OIL_HEIGHT, SDL_PIXELFORMAT_RGBA32);
-  if (surface) {
-    Cg_OilSpatter(surface->pixels, surface->w, surface->h, surface->pitch, layer, seed);
-  } else {
-    Cg_Warn("Failed to paint a spatter of oil: %s\n", SDL_GetError());
-  }
-
-  return surface;
 }
 
 /**
@@ -219,7 +211,7 @@ static void updateOil(GogglesView *this, const PlayerState *ps, uint32_t now) {
   const bool cockpit = Cg_ViewIsSelf();
 
   const SDL_Rect frame = ((View *) this)->frame;
-  const float aspect = frame.w > 0 && frame.h > 0 ? frame.w / (float) frame.h : CG_OIL_WIDTH / (float) CG_OIL_HEIGHT;
+  const float aspect = frame.w > 0 && frame.h > 0 ? frame.w / (float) frame.h : 16.f / 9.f;
 
   for (size_t i = 0; i < lengthof(this->oil); i++) {
 
@@ -229,10 +221,13 @@ static void updateOil(GogglesView *this, const PlayerState *ps, uint32_t now) {
         const uint32_t elapsed = now - this->oilTime[i];
         alpha = Cg_OilAlpha(elapsed, this->oilThickness[i], wipe);
 
-        const float run = elapsed / (float) Maxi(wipe, 1);
-        const CGameOilRegion r = Cg_OilRegion(CG_OIL_WIDTH, CG_OIL_HEIGHT, aspect, this->oilZoom[i],
-                                              this->oilPlace[i].x, this->oilPlace[i].y, run);
-        this->oil[i]->region = (SDL_Rect) { .x = r.x, .y = r.y, .w = r.w, .h = r.h };
+        if (this->oil[i]->image) {
+          const SDL_Size size = $(this->oil[i]->image, size);
+          const float run = elapsed / (float) Maxi(wipe, 1);
+          const CGameOilRegion r = Cg_OilRegion(size.w, size.h, aspect, this->oilZoom[i],
+                                                this->oilPlace[i].x, this->oilPlace[i].y, run);
+          this->oil[i]->region = (SDL_Rect) { .x = r.x, .y = r.y, .w = r.w, .h = r.h };
+        }
       }
       if (alpha <= 0.f && now != this->oilTime[i]) {
         this->oilTime[i] = 0;
@@ -256,7 +251,7 @@ static View *init(View *self) {
 
     // the oil is on the goggles, and the red is in the pilot's eye, over everything
     for (size_t i = 0; i < lengthof(this->oil); i++) {
-      this->oil[i] = addImage(self, oilSurface(i % CG_OIL_LAYERS, (uint32_t) (i / CG_OIL_LAYERS) + 1));
+      this->oil[i] = addImage(self, NULL);
       this->oil[i]->color = Colors.White;
     }
 
@@ -288,6 +283,17 @@ static void updateBindings(View *self, ident data) {
       SDL_DestroySurface(surface);
     } else {
       Cg_Warn("Failed to load pics/damage\n");
+    }
+
+    for (size_t i = 0; i < lengthof(this->oil); i++) {
+      const char *name = va("pics/oil/%s-%zu", oilLayers[i % GOGGLES_OIL_LAYERS], i / GOGGLES_OIL_LAYERS + 1);
+      surface = cgi.LoadSurface(name);
+      if (surface) {
+        $(this->oil[i], setImageWithSurface, surface);
+        SDL_DestroySurface(surface);
+      } else {
+        Cg_Warn("Failed to load %s\n", name);
+      }
     }
     return;
   }
