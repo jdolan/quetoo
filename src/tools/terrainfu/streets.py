@@ -41,12 +41,15 @@ def redraw(road: np.ndarray, width: float) -> np.ndarray:
   """The roads of the mask `road`, drawn again `width` pixels wide about their middles; but where a road was painted
   SQUARE times wider than the roads mostly are, as a square or a roundabout, it is kept as it was painted."""
   from scipy import ndimage
-  from skimage.morphology import remove_small_objects, skeletonize
+  from skimage.morphology import skeletonize
 
   if not road.any():
     return road.copy()
   skeleton = skeletonize(road)
-  middles = remove_small_objects(skeleton, max_size=2, connectivity=2)
+  # less the specks of two pixels or fewer, labelled here: scikit-image 0.26 renamed remove_small_objects's size, and
+  # the 0.25 that CI's Python 3.10 installs lacks the new name
+  labels, _ = ndimage.label(skeleton, structure=np.ones((3, 3), bool))
+  middles = skeleton & (np.bincount(labels.ravel())[labels] > 2)
   redrawn = ndimage.distance_transform_edt(~middles) <= width / 2
   # the squares: what is left of the roads when they are opened by a disc wider than a road mostly is
   inside = ndimage.distance_transform_edt(road)
