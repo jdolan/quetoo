@@ -46,6 +46,35 @@ static PMoveAircraft roster[MAX_AIRCRAFT];
 static int32_t numAircraft;
 
 /**
+ * @brief The types of bomb, each by its actual mass. The first, the 20 lb Cooper, is the one that every
+ * other's blast and size are reckoned from (`Pm_BombScale`), and a bomb of no load's type is one.
+ *
+ * The British are the Air Ministry's, by their leaflets in "Details of Aerial Bombs" (1918), but for the
+ * 1,650 lb SN, which came after it. The French are Michelin's 115 mm bomb, 32 of which a Breguet 14 B.2
+ * carried, and the 155 mm "bombe de pénétration", type A. The German are the 10 kg Carbonit, of 1915,
+ * and the PuW bombs that replaced it in 1916. Italian bombs, which no source we found names, are flown
+ * as the PuW of their mass. See GitHub issue #1242.
+ */
+static const PMoveBomb bombTypes[] = {
+  { "20lb", "20 lb Cooper", 10.9f },
+  { "112lb", "112 lb", 52.8f },
+  { "250lb", "250 lb", 113.4f },
+  { "1650lb", "1,650 lb SN", 748.4f },
+  { "8kg", "8 kg", 8.f },
+  { "40kg", "40 kg", 40.f },
+  { "10kg", "10 kg Carbonit", 10.f },
+  { "12.5kg", "12.5 kg", 12.5f },
+  { "50kg", "50 kg", 50.f },
+  { "100kg", "100 kg", 100.f },
+  { "300kg", "300 kg", 300.f },
+};
+
+/**
+ * @brief The types of bomb that an event's byte may name.
+ */
+static_assert(lengthof(bombTypes) <= UINT8_MAX, "a type of bomb must fit a byte");
+
+/**
  * @brief The deepest that parts may nest.
  */
 #define MAX_PART_DEPTH 8
@@ -424,6 +453,11 @@ static bool Pm_ValidName(const char *name) {
 static const char *const engineTypeNames[] = { "inline", "rotary", "counter-rotary" };
 
 /**
+ * @brief Where an engine's exhaust leaves its cowling, in `PMoveExhaust`'s order.
+ */
+static const char *const exhaustNames[] = { "bottom", "right", "sides" };
+
+/**
  * @brief Reads a loop of an inline engine's sound.
  */
 static void Pm_ReadEngineLoop(PMoveReader *reader, const Dictionary *sound, const char *key, PMoveEngineLoop *loop) {
@@ -507,18 +541,22 @@ static void Pm_ReadEngine(PMoveReader *reader, const PMoveFiles *files, PMoveEng
 
   if (e->type == PM_ENGINE_INLINE) {
     Pm_ReadKeys(reader, root, NULL, (const char *[]) {
-      "title", "type", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
+      "title", "type", "exhaust", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
       "fullThrottleHeight", "reduction", "heat", "cooling", "airflow", "fuelBurn", "sound", NULL
     });
   } else {
     Pm_ReadKeys(reader, root, NULL, (const char *[]) {
-      "title", "type", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
+      "title", "type", "exhaust", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
       "fullThrottleHeight", "reduction", "heat", "cooling", "airflow", "spinAirflow", "speedAirflow",
       "fuelBurn", "sound", NULL
     });
     Pm_ReadFloat(reader, root, NULL, "spinAirflow", &e->spinAirflow, true);
     Pm_ReadFloat(reader, root, NULL, "speedAirflow", &e->speedAirflow, true);
   }
+
+  int32_t exhaust = e->type == PM_ENGINE_INLINE ? PM_EXHAUST_RIGHT : PM_EXHAUST_BOTTOM;
+  Pm_ReadEnum(reader, root, NULL, "exhaust", exhaustNames, lengthof(exhaustNames), &exhaust, false);
+  e->exhaust = exhaust;
 
   Pm_ReadString(reader, root, NULL, "title", e->title, sizeof(e->title), true);
   Pm_ReadFloat(reader, root, NULL, "rpm", &e->rpm, true);
@@ -893,6 +931,58 @@ bool Pm_ReadSeats(PMoveReader *reader, const Dictionary *object, PMoveAircraft *
 }
 
 /**
+ * @brief Reads the aircraft's `bombLoads`, each `count` of one type of bomb, as
+ * `"bombLoads": [ { "bomb": "112lb", "count": 16 }, ... ]`, and offers each whole and then halved, at
+ * half as many bombs, unless it has but one.
+ */
+static void Pm_ReadBombLoads(PMoveReader *reader, const Dictionary *root, PMoveAircraft *a) {
+
+  const Array *loads = Pm_ReadArray(reader, root, NULL, "bombLoads", MAX_AIRCRAFT_BOMB_LOADS / 2, false);
+  if (loads == NULL) {
+    return;
+  }
+
+  for (size_t i = 0; i < loads->count; i++) {
+
+    const Dictionary *load = Pm_ReadElement(reader, loads, "bombLoads", i);
+    if (load == NULL) {
+      return;
+    }
+
+    char where[MAX_QPATH];
+    Str_Format(where, sizeof(where), "bombLoads[%zu]", i);
+
+    Pm_ReadKeys(reader, load, where, (const char *[]) { "bomb", "count", NULL });
+
+    char name[MAX_QPATH] = "";
+    int32_t count = 0;
+
+    if (!Pm_ReadString(reader, load, where, "bomb", name, sizeof(name), true) ||
+        !Pm_ReadInt(reader, load, where, "count", &count, true)) {
+      return;
+    }
+
+    const PMoveBomb *bomb = Pm_FindBomb(name);
+    if (bomb == NULL) {
+      Pm_ReadError(reader, "%s.bomb: \"%s\" is no type of bomb", where, name);
+      return;
+    }
+
+    // the bombs are carried in the int16_t inventory
+    if (count < 1 || count > INT16_MAX) {
+      Pm_ReadError(reader, "%s.count: %d bombs, which must be 1 at least, and no more than %d", where, count, INT16_MAX);
+      return;
+    }
+
+    a->bombLoads[a->numBombLoads++] = (PMoveBombLoad) { .bomb = bomb, .count = count };
+
+    if (count > 1) {
+      a->bombLoads[a->numBombLoads++] = (PMoveBombLoad) { .bomb = bomb, .count = count / 2 };
+    }
+  }
+}
+
+/**
  * @brief Reads an aircraft's file, `models/aircraft/<name>/aircraft.json`, and the engine and guns
  * it names.
  */
@@ -904,10 +994,10 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   }
 
   Pm_ReadKeys(reader, root, NULL, (const char *[]) {
-    "title", "model", "faction", "mass", "emptyMass", "crew", "bullets", "bombMass", "maxBombs",
+    "title", "model", "faction", "mass", "emptyMass", "crew", "bullets", "bombLoads",
     "wingArea", "bounds", "flaps", "engine", "power", "fuel", "stallSpeed", "maxSpeed", "climbRate",
     "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
-    "skid", "track", "propellers", "guns", "mounts", "seats", "hitBoxes", "parts", NULL
+    "skid", "track", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
   });
 
   int32_t faction = 0;
@@ -921,8 +1011,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadFloat(reader, root, NULL, "emptyMass", &a->emptyMass, true);
   Pm_ReadInt(reader, root, NULL, "crew", &a->crew, true);
   Pm_ReadInt(reader, root, NULL, "bullets", &a->bullets, true);
-  Pm_ReadFloat(reader, root, NULL, "bombMass", &a->bombMass, false);
-  Pm_ReadInt(reader, root, NULL, "maxBombs", &a->maxBombs, false);
+  Pm_ReadBombLoads(reader, root, a);
   Pm_ReadFloat(reader, root, NULL, "wingArea", &a->wingArea, true);
 
   const Dictionary *bounds = Pm_ReadValue(reader, root, NULL, "bounds", _Dictionary(), "an object", true);
@@ -970,6 +1059,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   const Array *mounts = Pm_ReadMounts(reader, files, root, a);
 
   Pm_ReadSeats(reader, root, a);
+  a->hasBombSight = Pm_ReadVec3(reader, root, NULL, "bombSight", &a->bombSight, false);
 
   // its boxes: its own, then its parts', then its gunners'
   Pm_ReadHitBoxes(reader, root, NULL, -1, true, a);
@@ -983,8 +1073,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
 
   Pm_ReadCheck(reader, a->mass > 0.f && a->emptyMass > 0.f && a->emptyMass <= a->mass,
                "mass and emptyMass must be positive, emptyMass no more than mass");
-  Pm_ReadCheck(reader, a->crew > 0 && a->bullets >= 0 && a->maxBombs >= 0 && a->bombMass >= 0.f,
-               "crew must be positive, and bullets, maxBombs and bombMass not negative");
+  Pm_ReadCheck(reader, a->crew > 0 && a->bullets >= 0, "crew must be positive, and bullets not negative");
   Pm_ReadCheck(reader, a->numSeats <= a->crew, "seats must be no more than its crew");
   Pm_ReadCheck(reader, a->wingArea > 0.f && a->power > 0.f && a->fuel > 0.f,
                "wingArea, power and fuel must be positive");
@@ -1192,4 +1281,70 @@ int32_t Pm_AircraftIndex(const char *name) {
  */
 int32_t Pm_NumAircraft(void) {
   return numAircraft;
+}
+
+/**
+ * @see bg_flight.h
+ */
+const PMoveBomb *Pm_Bomb(int32_t index) {
+
+  if (index < 0 || index >= (int32_t) lengthof(bombTypes)) {
+    index = 0;
+  }
+
+  return &bombTypes[index];
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_BombIndex(const PMoveBomb *bomb) {
+
+  if (bomb < bombTypes || bomb >= bombTypes + lengthof(bombTypes)) {
+    return 0;
+  }
+
+  return (int32_t) (bomb - bombTypes);
+}
+
+/**
+ * @see bg_flight.h
+ */
+const PMoveBomb *Pm_FindBomb(const char *name) {
+
+  for (size_t i = 0; name && i < lengthof(bombTypes); i++) {
+    if (!strcmp(bombTypes[i].name, name)) {
+      return &bombTypes[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_NumBombs(void) {
+  return (int32_t) lengthof(bombTypes);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_BombScale(const PMoveBomb *bomb) {
+  return cbrtf(bomb->mass / bombTypes[0].mass);
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_MaxBombs(const PMoveAircraft *a) {
+
+  int32_t max = 0;
+
+  for (int32_t i = 0; i < a->numBombLoads; i++) {
+    max = Maxi(max, a->bombLoads[i].count);
+  }
+
+  return max;
 }

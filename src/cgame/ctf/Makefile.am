@@ -65,6 +65,7 @@ cgame_la_SOURCES = \
 	bg_weather.c \
 	cg_client.c \
 	cg_ctf.c \
+	cg_demo.c \
 	cg_discord.c \
 	cg_editor.c \
 	cg_effect.c \

@@ -129,6 +129,7 @@ cgame_la_SOURCES = \
 	cg_aces_windsock.c \
 	cg_aces_windsock.h \
 	cg_client.c \
+	cg_demo.c \
 	cg_discord.c \
 	cg_editor.c \
 	cg_effect.c \
@@ -241,6 +242,8 @@ cgame_la_SOURCES = \
 	ui/hud/ConsumableView.h \
 	ui/hud/GaugeView.c \
 	ui/hud/GaugeView.h \
+	ui/hud/BombSightView.c \
+	ui/hud/BombSightView.h \
 	ui/hud/GogglesView.c \
 	ui/hud/GogglesView.h \
 	ui/hud/InstrumentView.c \

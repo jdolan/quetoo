@@ -404,9 +404,11 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     case AE_SPLASH:
       Cg_BulletSplash(cgi.ReadPosition());
       break;
-    case AE_BURST:
-      Cg_Burst(cgi.ReadPosition());
+    case AE_BURST: {
+      const Vec3 origin = cgi.ReadPosition();
+      Cg_Burst(origin, Pm_BombScale(Pm_Bomb(cgi.ReadByte())));
       break;
+    }
     case AE_BALLOON_CRASH:
       Cg_BalloonCrash(cgi.ReadPosition());
       break;
@@ -699,6 +701,10 @@ void Cg_Module_Init(void) {
 
   cgameUnitsPerMetre = ACES_UNITS_PER_METRE;
 
+  // the follow camera swings about an aircraft from a wing's length to a furball's breadth
+  cgameFollowNear = 6.f;
+  cgameFollowFar = 400.f;
+
   // an aircraft's engine carries far beyond a footstep's 52 m: full within 15 m, half at about
   // 400 m and silent at 800 m, so an enemy closing is heard and a distant furball is not a roar
   cgameSoundReference = 15.f;
@@ -747,7 +753,7 @@ void Cg_Module_Init(void) {
   cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air. none until you choose.");
   cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cgi.AddCvar("salvo", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs that a press of the release drops at once, as a stick: 1, 2, 4 or 8. bombSalvo steps through them.");
-  cgi.AddCvar("bombs", "-1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs to spawn with, or -1 for as many as the aircraft carries. The server clamps it to what the aircraft carries.");
+  cgi.AddCvar("bombLoad", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bomb load to spawn with, which you choose on the spawn menu: 0 for none, or the number of one of the aircraft's loads, counting from 1, each whole and then halved. The server gives you the first for one the aircraft has not.");
 
   cgi.AddCmd("nextAircraft", Cg_NextAircraft_f, CMD_CGAME, "Choose the next aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("prevAircraft", Cg_PrevAircraft_f, CMD_CGAME, "Choose the previous aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
@@ -775,6 +781,7 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("chartZoomOut", Cg_ChartZoomOut_f, CMD_CGAME, "Zoom the chart in flight out, toward the whole chart.");
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
   cgi.AddCmd("bombSalvo", Cg_BombSalvo_f, CMD_CGAME, "Step the bombs that a press of the release drops at once: 1, 2, 4, 8, and 1 again.");
+  cgi.AddCmd("bombSight", Cg_BombSight_f, CMD_CGAME, "Look through the bomb sight of a level bomber, at where a bomb released now would fall in still air, or look away again. The wind is yours to allow for.");
   cgi.AddCmd("mixtureUp", Cg_MixtureUp_f, CMD_CGAME, "Richen the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("mixtureDown", Cg_MixtureDown_f, CMD_CGAME, "Lean the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("radiatorUp", Cg_RadiatorUp_f, CMD_CGAME, "Open the radiator, taking it from the automatic for this flight.");

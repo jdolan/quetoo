@@ -52,6 +52,7 @@
     <ClInclude Include="..\src\cgame\aces\ui\hud\MarkersView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\InstrumentView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\GaugeView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\BombSightView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\GogglesView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\ConsumableView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\ChartView.h" />
@@ -107,6 +108,7 @@
     <ClCompile Include="..\src\cgame\aces\ui\hud\MarkersView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\InstrumentView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\GaugeView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\BombSightView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\GogglesView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\ConsumableView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\ChartView.c" />

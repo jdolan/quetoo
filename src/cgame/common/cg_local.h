@@ -37,6 +37,7 @@
 #if defined(G_TECH)
 #include "cg_tech.h"
 #endif
+#include "cg_demo.h"
 #include "cg_editor.h"
 #include "cg_discord.h"
 #include "cg_effect.h"

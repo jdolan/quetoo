@@ -311,6 +311,82 @@ START_TEST(check_Aces_WindBomb) {
 } END_TEST
 
 /**
+ * @brief Strikes the ground of `Test_BombFall`'s world, flat at 0 m.
+ */
+static CollisionTrace Test_BombFall_trace(const Vec3 start, const Vec3 end, void *data) {
+
+  int32_t *traces = data;
+  (*traces)++;
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+
+  if (start.z <= 0.f) {
+    tr.startSolid = true;
+    tr.fraction = 0.f;
+    tr.end = start;
+  } else if (end.z <= 0.f) {
+    tr.fraction = start.z / (start.z - end.z);
+    tr.end = Vec3_Mix(start, end, tr.fraction);
+  }
+
+  return tr;
+}
+
+/**
+ * @brief The bomb sight's reckoning, `Pm_BombFall`, finds where a bomb strikes flat ground as the game's
+ * bombs, moved a tick at a time, do, to within a few centimetres: a bomb dropped at rest falls
+ * straight down, and one released at speed falls short of where it would in a vacuum, slowed by its
+ * drag. One released too high to fall to the ground before it is spent strikes nothing.
+ */
+START_TEST(check_Aces_BombFall) {
+
+  const struct {
+    float altitude, speed;
+  } drops[] = {
+    { 1000.f, 0.f },
+    { 300.f, 40.f },
+    { 300.f, 60.f },
+    { 3000.f, 50.f },
+  };
+
+  for (size_t i = 0; i < lengthof(drops); i++) {
+    const Vec3 origin = MakeVec3(0.f, 0.f, drops[i].altitude), velocity = MakeVec3(drops[i].speed, 0.f, 0.f);
+
+    int32_t traces = 0;
+    Vec3 impact;
+    ck_assert(Pm_BombFall(origin, velocity, Test_BombFall_trace, &traces, &impact));
+
+    Vec3 o = origin, v = velocity;
+    float time = 0.f;
+    while (o.z > 0.f) {
+      const Vec3 last = o;
+      Pm_ProjectileMoveInAir(&o, &v, PM_BOMB_DRAG, QUETOO_TICK_SECONDS, Vec3_Zero());
+      if (o.z <= 0.f) {
+        o = Vec3_Mix(last, o, last.z / (last.z - o.z));
+      }
+      time += QUETOO_TICK_SECONDS;
+    }
+
+    const float vacuum = drops[i].speed * sqrtf(2.f * drops[i].altitude / PM_GRAVITY);
+
+    Test_Report("a bomb released at %.0f m/s from %.0f m strikes %.1f m ahead after %.1f s (%.1f m in a vacuum), reckoned "
+                "%.1f m ahead in %d traces\n", drops[i].speed, drops[i].altitude, o.x, time, vacuum, impact.x, traces);
+
+    ck_assert_float_eq_tol(impact.x, o.x, .1f);
+    ck_assert_float_eq_tol(impact.y, 0.f, .001f);
+    ck_assert_float_eq_tol(impact.z, 0.f, .001f);
+    ck_assert_float_le(impact.x, vacuum);
+    ck_assert_float_ge(impact.x, .5f * vacuum);
+  }
+
+  int32_t traces = 0;
+  Vec3 impact;
+  ck_assert(!Pm_BombFall(MakeVec3(0.f, 0.f, 20000.f), Vec3_Zero(), Test_BombFall_trace, &traces, &impact));
+  ck_assert_float_gt(impact.z, 0.f);
+  ck_assert_int_le(traces, (int32_t) (PM_BOMB_LIFE / 200) + 1);
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddWindTests(TCase *tcase) {
@@ -321,4 +397,5 @@ void Test_AddWindTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WindCrosswind);
   tcase_add_test(tcase, check_Aces_WindWreck);
   tcase_add_test(tcase, check_Aces_WindBomb);
+  tcase_add_test(tcase, check_Aces_BombFall);
 }

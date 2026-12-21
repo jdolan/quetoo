@@ -12,6 +12,7 @@ from pathlib import Path
 import mapfile
 import terrainfu
 import terrainfu.heights
+import terrainfu.xcf
 from terrainfu.brushes import MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES, WATER_DEEPEST, WATER_TILT, TerrainError, bevels, \
   brush_budget, sliver, \
   build_terrain, sky_box, terrain_brushes, terrain_map, water_brushes
@@ -31,10 +32,10 @@ except ImportError:
 
 try:
   import skimage  # noqa: F401
-  from terrainfu import chart, roads, terrainmap, water
+  from terrainfu import chart, grade, roads, streets, terrainmap, water
   from terrainfu.water import WaterSpec
 except ImportError:
-  chart = roads = terrainmap = water = None
+  chart = grade = roads = streets = terrainmap = water = None
 
 try:
   from terrainfu import sites
@@ -433,7 +434,11 @@ class WaterTest(unittest.TestCase):
         for x, y, z in triangle:
           w = (top[1] - top[0][0] * x - top[0][1] * y) / top[0][2]
           level = Fraction(plan.level_at(x, y))
-          if (x, y) in terrain.wet:
+          if (x, y) in terrain.pins:
+            # a pin's water lies on the water's edge over the larger leaf, whose corners' heights it is between
+            (a, b, t) = terrain.pins[(x, y)]
+            self.assertEqual(w, terrain.water[a] + (terrain.water[b] - terrain.water[a]) * t)
+          elif (x, y) in terrain.wet:
             self.assertEqual(w, level)
           else:
             # a dry corner's water lies no higher than its ground, and within WATER_TILT of the water's height,
@@ -642,6 +647,216 @@ class WaterTest(unittest.TestCase):
         self.run_main(d, "--water", image, "--water-texture", "aces/water", "--water-step", "4")
       self.assertEqual(self.run_main(d, "--water", str(Path(d) / "missing.png"), "--water-texture", "aces/water")[0], 1)
       self.assertEqual(self.run_main(d, "--water", image, "--water-texture", "aces/water", "--water-refine", "2")[0], 0)
+
+
+def watertight(test, terrain):
+  """Fails unless the terrain's tops meet with no crack: at the middle of every edge of every triangle, each
+  triangle that holds the point lies on one height there, exactly."""
+  triangles = list(terrain.triangles())
+  cell = 64
+  buckets = {}
+  for k, t in enumerate(triangles):
+    x0, x1 = min(p[0] for p in t), max(p[0] for p in t)
+    y0, y1 = min(p[1] for p in t), max(p[1] for p in t)
+    for i in range(math.floor(x0 / cell), math.floor(x1 / cell) + 1):
+      for j in range(math.floor(y0 / cell), math.floor(y1 / cell) + 1):
+        buckets.setdefault((i, j), []).append(k)
+  checked = 0
+  for t in triangles:
+    for a, b in zip(t, t[1:] + t[:1]):
+      x, y = Fraction(a[0] + b[0], 2), Fraction(a[1] + b[1], 2)
+      near = buckets.get((math.floor(x / cell), math.floor(y / cell)), ())
+      heights = {plane_z(triangles[k], x, y) for k in near if contains(triangles[k], x, y)}
+      test.assertEqual(len(heights), 1, (x, y, heights))
+      checked += 1
+  test.assertGreater(checked, 0)
+
+
+def bump(fx, fy):
+  """Flat ground, with a round hill in the middle."""
+  return 0.5 + 0.4 * math.exp(-((fx - 0.5) ** 2 + (fy - 0.5) ** 2) / 0.005)
+
+
+class QuadtreeTest(unittest.TestCase):
+  """A terrain laid as quadtrees to a tolerance: a bump in flat ground, and hills."""
+
+  @classmethod
+  def setUpClass(cls):
+    cls.bumped = build_terrain(bump, (1024, 1024), 256, (0, 200), tolerance=2, finest=16)
+    cls.hilly = build_terrain(hills, (1000, 600), 96, (-40, 200), tolerance=1, finest=12)
+
+  def sizes(self, terrain):
+    sizes = {}
+    for leaves in terrain.quads.values():
+      for leaf in leaves:
+        sizes[leaf.xs[1] - leaf.xs[0]] = sizes.get(leaf.xs[1] - leaf.xs[0], 0) + 1
+    return sizes
+
+  def test_flat_ground_is_one_leaf_a_cell(self):
+    flat = build_terrain(lambda fx, fy: 0.5, (1024, 1024), 256, (0, 200), tolerance=2, finest=16)
+    self.assertEqual(self.sizes(flat), {256: 16})
+    self.assertEqual(len(terrain_brushes(flat, TEXTURE, 0.5)), 2 * 16)
+
+  def test_leaves_halve_only_where_the_ground_changes(self):
+    sizes = self.sizes(self.bumped)
+    self.assertEqual(max(sizes), 256)
+    self.assertEqual(min(sizes), 16)
+    # the bump is in the middle: the finest leaves are near it, and the cells at the corners are whole
+    for leaves in self.bumped.quads.values():
+      for leaf in leaves:
+        middle = ((leaf.xs[0] + leaf.xs[1]) / 2, (leaf.ys[0] + leaf.ys[1]) / 2)
+        if leaf.xs[1] - leaf.xs[0] == 16:
+          self.assertLess(math.hypot(*middle), 300, middle)
+    for corner in ((-384, -384), (384, 384), (-384, 384), (384, -384)):
+      self.assertIn(256, {leaf.xs[1] - leaf.xs[0] for leaf in self.bumped.quads[(0 if corner[0] < 0 else 3,
+                                                                                    0 if corner[1] < 0 else 3)]})
+
+  def test_the_ground_is_within_the_tolerance_of_the_heightmap(self):
+    # within the tolerance, and the half a unit that rounding a vertex's height may add
+    for terrain, height, z_range, tolerance in ((self.bumped, bump, (0, 200), 2), (self.hilly, hills, (-40, 200), 1)):
+      x0, x1, y0, y1 = terrain.xs[0], terrain.xs[-1], terrain.ys[0], terrain.ys[-1]
+      lo, hi = z_range
+      worst = 0
+      for x in range(x0, x1 + 1, 7):
+        for y in range(y0, y1 + 1, 7):
+          land = lo + (hi - lo) * height((x - x0) / (x1 - x0), (y - y0) / (y1 - y0))
+          worst = max(worst, abs(terrain.z(x, y) - land))
+      self.assertLessEqual(worst, tolerance + 0.5)
+
+  def test_leaves_of_different_sizes_meet_without_a_crack(self):
+    for terrain in (self.bumped, self.hilly):
+      watertight(self, terrain)
+      self.assertGreater(len(self.sizes(terrain)), 1)
+
+  def test_the_tops_tile_the_terrain_exactly(self):
+    for terrain, area in ((self.bumped, 1024 * 1024), (self.hilly, 1000 * 600)):
+      self.assertEqual(sum(cross(sub(b, a), sub(c, a))[2] for a, b, c in terrain.triangles()), 2 * area)
+
+  def test_every_leaf_is_two_sound_prisms(self):
+    brushes = terrain_brushes(self.hilly, TEXTURE, 0.5)
+    self.assertEqual(len(brushes), 2 * sum(self.sizes(self.hilly).values()))
+    fractions = 0
+    for brush in brushes:
+      self.assertEqual(len(brush.lines), 5)
+      self.assertGreater(volume(brush), 0)
+      # a vertex on a larger leaf's edge lies on it exactly, though not on a whole unit
+      fractions += any(isinstance(p[2], Fraction) for p in brush.points)
+    self.assertGreater(fractions, 0)
+
+  def test_finer_tolerance_lays_more_leaves(self):
+    coarse = build_terrain(hills, (1000, 600), 96, (-40, 200), tolerance=4, finest=12)
+    self.assertLess(sum(self.sizes(coarse).values()), sum(self.sizes(self.hilly).values()))
+
+  def test_rejects_bad_parameters(self):
+    for tolerance, finest in ((0, 12), (-1, 12), (1, 1), (1, 200)):
+      with self.assertRaises(TerrainError, msg=(tolerance, finest)):
+        build_terrain(hills, (1000, 600), 96, (-40, 200), tolerance=tolerance, finest=finest)
+
+  def test_main_lays_a_quadtree(self):
+    with tempfile.TemporaryDirectory() as d:
+      image = Path(d) / "hills.png"
+      Image.fromarray(np.array([[round(255 * hills(c / 63, 1 - r / 63)) for c in range(64)] for r in range(64)],
+                               dtype=np.uint8), "L").save(image)
+      out = Path(d) / "hills.map"
+      err = io.StringIO()
+      with contextlib.redirect_stderr(err):
+        code = terrainfu.main(["brushes", str(image), "--size", "1024", "1024", "--cell", "256", "--z-range", "0", "200",
+                               "--texture", TEXTURE, "--tolerance", "2", "--finest", "32", "-o", str(out)])
+      self.assertEqual(code, 0, err.getvalue())
+      self.assertIn("leaves within 2 of the heightmap", err.getvalue())
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(["brushes", str(image), "--size", "1024", "1024", "--texture", TEXTURE,
+                                         "--finest", "32"]), 1)
+
+
+@unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class QuadtreeWaterTest(WaterTest):
+  """The rivers and ponds of WaterTest, on terrain laid as quadtrees, whose finest leaves the water refines to."""
+
+  @classmethod
+  def build(cls, height, wet, **kwargs):
+    return build_terrain(height, (1000, 600), 96, (0, 200), None, WaterSpec(cls.blue(wet), **kwargs), tolerance=2,
+                         finest=24)
+
+  def test_the_carve_leaves_the_land_where_there_is_no_water(self):
+    # a vertex of the water's leaves, away from the water, is the land's height there, rounded, but for a seam or
+    # a pin, which lies on a larger leaf's edge
+    uncarved = 0
+    for child in self.river.children.values():
+      for m in (0, 1):
+        for n in (0, 1):
+          x, y = child.xs[m], child.ys[n]
+          if (m, n) not in child.moved and (x, y) not in self.river.seams | set(self.river.pins) and \
+              self.river.plan.bed_at(x, y) == math.inf:
+            self.assertLessEqual(abs(child.zs[n][m] - ripple((x + 500) / 1000, (y + 300) / 600) * 200), 0.5)
+            uncarved += 1
+    self.assertGreater(uncarved, 0)
+
+  def test_refined_cells_stitch_to_the_coarse_ones_without_a_crack(self):
+    for terrain in (self.pond, self.river, self.stream):
+      sizes = {leaf.xs[1] - leaf.xs[0] for leaves in terrain.quads.values() for leaf in leaves}
+      self.assertGreater(len(sizes), 1)
+      # the tops meet with no crack, after the water was laid
+      self.assertGreater(len(terrain.children), 0)
+      watertight(self, terrain)
+
+  def test_rejects_bad_water(self):
+    pass
+
+
+@unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class QuadtreeShoreTest(QuadtreeWaterTest):
+  """The rivers and ponds of WaterTest on quadtrees whose leaves halve to 12 along the water's painted edge, and
+  to no less than 24 elsewhere, so that the water's leaves are of more than one size."""
+
+  @classmethod
+  def build(cls, height, wet, **kwargs):
+    return build_terrain(height, (1000, 600), 96, (0, 200), None, WaterSpec(cls.blue(wet), **kwargs), tolerance=2,
+                         finest=24, shore=12)
+
+  def test_the_shore_is_laid_in_the_shores_leaves(self):
+    plan = self.pond.plan
+    sizes = {}
+    for child in self.pond.children.values():
+      x0, x1, y0, y1 = child.xs[0], child.xs[1], child.ys[0], child.ys[1]
+      corners = np.array([(x0, y0), (x1, y0), (x0, y1), (x1, y1)], dtype=float)
+      crossed = len(set(plan.blue_along(corners) > plan.threshold)) == 2
+      sizes.setdefault(crossed, set()).add(x1 - x0)
+    # every leaf the painted edge crosses is the shore's, and the pond's flat bed, away from it, is larger
+    self.assertLessEqual(sizes[True], {12, 13})
+    self.assertGreater(max(sizes[False]), 24)
+    self.assertGreater(len(self.pond.pins), 0)
+
+  def test_pins_lie_on_their_edges(self):
+    for terrain in (self.pond, self.river):
+      ground = {c[:2]: c[2] for t in terrain.triangles() for c in t}
+      for v, (a, b, t) in terrain.pins.items():
+        self.assertEqual(Fraction(ground[v]), Fraction(ground[a]) + (Fraction(ground[b]) - Fraction(ground[a])) * t)
+
+  def test_adjacent_columns_share_their_top_edges_exactly(self):
+    # the water over every point of an edge, as each column that stands there has it; a triangle that stands
+    # there without a column has its ground above the water
+    for terrain in (self.pond, self.river):
+      columns = []
+      for brush, planes, _ in self.columns(terrain):
+        groups = [Fraction(c) for c in WATER_FACE.match(brush.lines[1]).groups()]
+        columns.append(([tuple(groups[k:k + 3]) for k in (0, 3, 6)], planes[0]))
+      tops = {frozenset(c[:2] for c in triangle): top for triangle, top in columns}
+      triangles = [t for t in terrain.triangles() if any(terrain.water.get(c[:2], -math.inf) > c[2] for c in t)]
+      checked = 0
+      for triangle, _ in columns:
+        for a, b in zip(triangle, triangle[1:] + triangle[:1]):
+          x, y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+          heights = set()
+          for other in triangles:
+            if contains(other, x, y):
+              top = tops.get(frozenset(c[:2] for c in other))
+              if top:
+                (n, d) = top
+                heights.add((d - n[0] * x - n[1] * y) / n[2])
+          self.assertEqual(len(heights), 1, (x, y, heights))
+          checked += 1
+      self.assertGreater(checked, 100)
 
 
 class UsageTest(unittest.TestCase):
@@ -1517,6 +1732,168 @@ class RoadsTest(unittest.TestCase):
 
 
 @unittest.skipUnless(sites and ground, "terrainfu's gun sites need numpy and scipy")
+@unittest.skipUnless(Image and streets, "Pillow, numpy, scipy and scikit-image are needed")
+class StreetsTest(unittest.TestCase):
+  """Roads painted thick on a 401 by 401 terrain map of a 400 unit square, a pixel to a unit."""
+
+  def terrain(self):
+    rgb = np.zeros((401, 401, 3), dtype=np.uint8)
+    return rgb
+
+  def width_at(self, road, column):
+    return int(road[:, column].sum())
+
+  def test_a_road_is_redrawn_at_its_width_about_its_middle(self):
+    rgb = self.terrain()
+    rgb[185:216, :, 0] = 255  # 31 wide, its middle at row 200
+    out, lanes = streets.streets(rgb, None, 400, 8, 4, 100, 1)
+    road = out[..., 0] == 255
+    self.assertEqual(lanes, 0)
+    for column in (50, 200, 350):
+      self.assertIn(self.width_at(road, column), (8, 9))
+      self.assertTrue(road[200, column])
+    self.assertFalse(road[186, 200])
+
+  def test_a_square_is_kept_as_painted(self):
+    rgb = self.terrain()
+    rgb[195:206, :, 0] = 255  # a road 11 wide, and a square of 81 on it
+    rgb[160:241, 160:241, 0] = 255
+    out, _ = streets.streets(rgb, None, 400, 4, 2, 100, 1)
+    road = out[..., 0] == 255
+    self.assertTrue(road[165:236, 165:236].all())
+    self.assertIn(self.width_at(road, 50), (4, 5))
+
+  def test_lanes_cut_a_citys_blocks_square_to_its_streets(self):
+    rgb = self.terrain()
+    for edge in (slice(0, 10), slice(391, 401)):
+      rgb[edge, :, 0] = rgb[:, edge, 0] = 255
+    rgb[300:401, 300:401, 1] = 255  # a wood in a corner, which no lane cuts
+    city = np.ones((401, 401), dtype=bool)
+    out, lanes = streets.streets(rgb, city, 400, 10, 4, 100, 7)
+    self.assertGreater(lanes, 0)
+    road = out[..., 0] == 255
+    self.assertFalse(road[310:388, 310:388].any())
+    self.assertTrue((out[..., 1] == rgb[..., 1]).all())
+    # every block left is no longer than the longest allowed, and the lanes run nearly north-south or east-west
+    from scipy import ndimage
+    labels, count = ndimage.label(~road & (out[..., 1] < 128))
+    self.assertGreater(count, 6)
+    for box in ndimage.find_objects(labels):
+      self.assertLessEqual(max(box[0].stop - box[0].start, box[1].stop - box[1].start), 110, box)
+    lane = road[10:391, 10:391] & ~(rgb[10:391, 10:391, 0] == 255)
+    rows, cols = np.nonzero(lane)
+    straight = sum(1 for r, c in zip(rows, cols) if lane[r, max(c - 3, 0):c + 4].all() or lane[max(r - 3, 0):r + 4, c].all())
+    self.assertGreater(straight / len(rows), 0.8)
+
+  def test_the_seed_chooses_the_lanes(self):
+    rgb = self.terrain()
+    rgb[:10, :, 0] = 255
+    city = np.ones((401, 401), dtype=bool)
+    a, _ = streets.streets(rgb, city, 400, 10, 4, 100, 1)
+    b, _ = streets.streets(rgb, city, 400, 10, 4, 100, 1)
+    c, _ = streets.streets(rgb, city, 400, 10, 4, 100, 2)
+    self.assertTrue((a == b).all())
+    self.assertFalse((a == c).all())
+
+  def test_rejects_bad_options(self):
+    rgb = self.terrain()
+    with self.assertRaises(streets.StreetsError):
+      streets.streets(rgb, np.ones((10, 10), dtype=bool), 400, 10, 4, 100, 1)
+    for width, lane, block in ((0, 4, 100), (10, -1, 100), (10, 4, 0)):
+      with self.assertRaises(streets.StreetsError):
+        streets.streets(rgb, None, 400, width, lane, block, 1)
+
+  def test_main_writes_the_terrain_map(self):
+    with tempfile.TemporaryDirectory() as d:
+      rgb = self.terrain()
+      rgb[185:216, :, 0] = 255
+      rgb[:, :50, 2] = 255
+      Image.fromarray(rgb, "RGB").save(Path(d) / "in.png")
+      Image.fromarray(np.full((401, 401), 255, dtype=np.uint8), "L").save(Path(d) / "city.png")
+      with contextlib.redirect_stderr(io.StringIO()) as err:
+        code = terrainfu.main(["streets", str(Path(d) / "in.png"), str(Path(d) / "out.png"), "--size", "400",
+                               "--city", str(Path(d) / "city.png"), "--width", "8", "--block", "120"])
+      self.assertEqual(code, 0, err.getvalue())
+      out = np.asarray(read_image(Path(d) / "out.png"))
+      self.assertTrue((out[..., 2] == rgb[..., 2]).all())
+      # the road is narrower, though lanes cross it
+      road = out[..., 0] == 255
+      self.assertTrue(road[200, 100:300].all())
+      self.assertLess(road[187, :].mean(), 0.2)
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(["streets", str(Path(d) / "missing.png"), str(Path(d) / "o.png"),
+                                         "--size", "400"]), 1)
+
+
+class XcfTest(unittest.TestCase):
+  """The images made of a map's rendered layer groups. GIMP renders the groups, which no test can run."""
+
+  @staticmethod
+  def groups(size=8):
+    import numpy as np
+    def layer(rgba=(0, 0, 0, 0)):
+      return np.tile(np.array(rgba, np.uint8), (size, size, 1))
+    groups = {name: layer() for name in terrainfu.xcf.GROUPS}
+    groups["roads"][1, :] = (255, 0, 0, 255)
+    groups["forest"][:, 2] = (0, 255, 0, 255)
+    groups["water"][5, 5] = (0, 0, 255, 255)
+    groups["water"][6, 6] = (0, 0, 255, 100)  # painted faintly, which is not water
+    groups["city"][3:5, 3:5] = (255, 255, 0, 255)
+    groups["front"] = layer((200, 200, 200, 255))
+    groups["heightmap"] = layer((128, 128, 128, 255))
+    groups["heightmap"][0, 0] = (255, 255, 255, 255)
+    return groups
+
+  def test_the_terrain_map_is_the_layers_painting(self):
+    import numpy as np
+    made = terrainfu.xcf.images(self.groups(), 0, 0)
+    terrain = np.asarray(made["terrain"])
+    self.assertEqual(tuple(terrain[1, 0]), (255, 0, 0))
+    self.assertEqual(tuple(terrain[0, 2]), (0, 255, 0))
+    self.assertEqual(tuple(terrain[5, 5]), (0, 0, 255))
+    self.assertEqual(tuple(terrain[6, 6]), (0, 0, 0))
+    self.assertEqual(tuple(terrain[7, 7]), (0, 0, 0))
+
+  def test_a_road_across_a_wood_is_both(self):
+    import numpy as np
+    terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0)["terrain"])
+    self.assertEqual(tuple(terrain[1, 2]), (255, 255, 0))
+
+  def test_the_city_mask_is_the_city_layer(self):
+    import numpy as np
+    city = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0)["city"])
+    self.assertEqual(int(city.sum()) // 255, 4)
+    self.assertEqual(int(city[3, 3]), 255)
+    self.assertEqual(int(city[0, 0]), 0)
+
+  def test_the_front_keeps_its_levels(self):
+    import numpy as np
+    front = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0)["front"])
+    self.assertEqual(int(front[2, 2]), 200)
+
+  def test_the_heightmap_is_sixteen_bit_and_its_blocks_a_mean(self):
+    import numpy as np
+    made = terrainfu.xcf.images(self.groups(8), 4, 0)["heightmap"]
+    self.assertEqual(made.mode, "I;16")
+    self.assertEqual(made.size, (4, 4))
+    values = np.asarray(made).astype(np.float64) / 65535.0
+    self.assertAlmostEqual(values[3, 3], 128 / 255, places=3)
+    # one white pixel of the block's four
+    self.assertAlmostEqual(values[0, 0], (3 * 128 + 255) / 4 / 255, places=3)
+
+  def test_smoothing_closes_a_step(self):
+    import numpy as np
+    step = np.zeros((16, 16))
+    step[:, 8:] = 1.0
+    blurred = terrainfu.xcf.smooth(step, 2.0)
+    self.assertEqual(blurred.shape, step.shape)
+    self.assertTrue(0.0 < blurred[8, 7] < blurred[8, 8] < 1.0)
+
+  def test_a_size_that_does_not_divide_is_refused(self):
+    with self.assertRaises(SystemExit):
+      terrainfu.xcf.images(self.groups(8), 3, 0)
+
+
 class SitesTest(unittest.TestCase):
   SIZE = (2000, 2000)
 
@@ -1616,6 +1993,100 @@ class SitesTest(unittest.TestCase):
       with contextlib.redirect_stderr(io.StringIO()):
         self.assertEqual(terrainfu.main(["mask", terrain, grass, "--sites", listed]), 1)
         self.assertEqual(terrainfu.main(args + ["--sites", str(Path(d) / "missing.txt")]), 1)
+
+
+@unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class GradeTest(unittest.TestCase):
+  """A river 20 units wide, painted straight across rolling land that rises to the east, on a 401 by 401 map of a
+  2000 unit square, five units a pixel."""
+
+  EXTENT = (2000.0, 2000.0)
+
+  def land(self):
+    xs = np.linspace(-1000, 1000, 401)
+    x, y = np.meshgrid(xs, xs[::-1])
+    return 100 + 0.01 * x + 20 * np.sin(x / 120) + 10 * np.cos(y / 170), x, y
+
+  def river(self, y, lake=None):
+    blue = (np.abs(y) <= 10).astype(float)
+    if lake is not None:
+      x = np.meshgrid(np.linspace(-1000, 1000, 401), np.linspace(-1000, 1000, 401))[0]
+      blue[np.hypot(x - lake[0], y - lake[1]) <= lake[2]] = 1.0
+    return blue
+
+  def water_above_banks(self, z, blue, out):
+    """The ground `out` units beside the water, less the water's height, at each pixel `out` from it."""
+    def height(x, y):
+      col, row = (x + 1000) / 5, (1000 - y) / 5
+      return float(ndimage_map(z, row, col))
+    from scipy import ndimage
+
+    def ndimage_map(a, row, col):
+      return ndimage.map_coordinates(a, [[row], [col]], order=1, mode="nearest")[0]
+    plan = water.plan_water(WaterSpec(blue), height, (-1000, 1000), (-1000, 1000), 12)
+    dist, (nr, nc) = ndimage.distance_transform_edt(blue <= 0.5, return_indices=True, sampling=5)
+    ring = (blue <= 0.5) & (np.abs(dist - out) < 2.6)
+    return z[ring] - plan.level[nr[ring], nc[ring]]
+
+  def test_the_banks_never_rise_downstream_and_the_water_lies_just_below_them(self):
+    z, x, y = self.land()
+    blue = self.river(y)
+    graded, report = grade.grade(z, blue, self.EXTENT)
+    self.assertEqual(len(report), 1)
+    # the river leaves the map at both ends: its mouth is the west, where its bank is lower
+    self.assertLess(report[0]["mouth"][0], -900)
+    bank = graded[np.abs(y[:, 0]) <= 40]
+    self.assertTrue((np.diff(bank, axis=1) >= -1e-6).all())
+    # the water lies a freeboard below its banks, and a little more where the river runs steep, as here it climbs
+    # up to eight in a hundred, where `terrainfu brushes` lowers it toward the water just downstream
+    before, after = self.water_above_banks(z, blue, 15), self.water_above_banks(graded, blue, 15)
+    self.assertGreater(float(np.median(before)), 5)
+    self.assertGreater(float(before.max()), 30)
+    self.assertLess(float(np.median(after)), 1.6)
+    self.assertLess(float(after.max()), 4)
+    self.assertGreater(float(after.min()), 0)
+
+  def test_the_land_beyond_is_cut_no_steeper_than_the_slope_and_far_land_is_untouched(self):
+    z, x, y = self.land()
+    graded, _ = grade.grade(z, self.river(y), self.EXTENT, slope=20)
+    changed = np.abs(graded - z) > 0.01
+    self.assertTrue(changed.any())
+    gy, gx = np.gradient(graded, 5.0)
+    steepest = np.degrees(np.arctan(np.hypot(gx, gy)))
+    beyond = np.abs(y) > 10 + 60 + 10
+    # the land itself is no steeper than 14 degrees: a valley's cut walls are no steeper than the slope, and where the
+    # land lies below the river, it falls from the bank no steeper than the fall, 35
+    cut, filled = beyond & (graded < z - 0.01), beyond & (graded > z + 0.01)
+    self.assertTrue(cut.any() and filled.any())
+    self.assertLess(float(steepest[cut].max()), 21)
+    self.assertLess(float(steepest[filled].max()), 36)
+    far = np.abs(y) > 600
+    np.testing.assert_array_equal(graded[far], z[far])
+
+  def test_a_lake_on_the_river_is_flat(self):
+    z, x, y = self.land()
+    blue = self.river(y, lake=(200, 0, 150))
+    graded, _ = grade.grade(z, blue, self.EXTENT)
+    middle = np.hypot(x - 200, y) <= 60
+    self.assertLess(float(np.ptp(graded[middle])), 0.01)
+
+  def test_the_cli_writes_a_heightmap_the_size_of_the_one_given(self):
+    z, x, y = self.land()
+    with tempfile.TemporaryDirectory() as d:
+      heights, terrain, out = (str(Path(d) / n) for n in ("h.png", "t.png", "g.png"))
+      Image.frombytes("I;16", (401, 401), np.round((z - 0) / 400 * 65535).astype("<u2").tobytes()).save(heights)
+      # the terrain map twice the size, as Verdun's is
+      big = np.kron(self.river(y), np.ones((2, 2)))[:801, :801]
+      rgb = np.zeros((801, 801, 3), dtype=np.uint8)
+      rgb[..., 2] = np.round(big * 255).astype(np.uint8)
+      Image.fromarray(rgb, "RGB").save(terrain)
+      args = ["grade", heights, terrain, out, "--size", "2000", "2000", "--z-range", "0", "400"]
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(args), 0)
+        self.assertEqual(terrainfu.main(args + ["--fill", "2"]), 1)
+      graded = Image.open(out)
+      self.assertEqual((graded.size, graded.mode), ((401, 401), "I;16"))
+      self.assertFalse(np.array_equal(np.asarray(graded), np.asarray(Image.open(heights))))
 
 
 if __name__ == "__main__":

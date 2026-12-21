@@ -191,7 +191,17 @@ static bool Cg_IsNoClipping(void) {
  */
 bool Cg_IsWatchingFlight(void) {
   const PlayerState *ps = &cgi.client->frame.ps;
-  return cgi.client->demoServer && ps->pmState.type == PM_NORMAL && Cg_CameraSubject(ps);
+
+  if (!Cg_CameraSubject(ps)) {
+    return false;
+  }
+
+  // a chasing spectator's movement is frozen, though whom they chase flies on
+  if (ps->stats[STAT_CHASE]) {
+    return ps->pmState.type == PM_FREEZE;
+  }
+
+  return cgi.client->demoServer && ps->pmState.type == PM_NORMAL;
 }
 
 /**
@@ -655,7 +665,7 @@ void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine,
   Cg_EngineSputterSound(ent, index, engine);
 
   for (int32_t i = 0; i < 3; i++) {
-    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, NULL);
+    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, 1.f, NULL);
   }
 }
 
@@ -690,7 +700,7 @@ void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, c
   Cg_EngineKnockSound(ent, index, engine, ps->stats[STAT_ENGINE_RPM], detonation);
 
   for (int32_t i = 0; i < 2; i++) {
-    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, NULL);
+    Cg_EngineExhaust(a, engine, forward, .5f * a->rpmMax, distance, 1.f, NULL);
   }
 }
 
@@ -923,7 +933,7 @@ static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
 /**
  * @brief Binds the auto-level, the time scale, the mixture and radiator levers, the seat, the
- * ignition, the blip switch, the bombs and the flare pistol, to keys no Quetoo game binds: every
+ * ignition, the blip switch, the bombs and their sight and the flare pistol, to keys no Quetoo game binds: every
  * game shares one table of binds, and a default fills only a key still unbound, so a key both
  * wanted would be whichever's ran first.
  */
@@ -933,6 +943,7 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("b", "+blipEngine");
   cgi.BindDefault("x", "+attack2");
   cgi.BindDefault("shift+x", "bombSalvo");
+  cgi.BindDefault("z", "bombSight");
   cgi.BindDefault("f", "+attack3");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("i", "markers");

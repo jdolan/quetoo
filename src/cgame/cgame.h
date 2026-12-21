@@ -1314,7 +1314,8 @@ typedef struct CGameExport {
   /**
    * @brief Called when a server message known to the client is received.
    * @param cmd The message type (e.g. `SV_CMD_SOUND`).
-   * @param data The parsed type-specific data or `NULL`.
+   * @param data The parsed type-specific data or `NULL`: the index of an `SV_CMD_CONFIG_STRING`,
+   * or the message of an `SV_CMD_PRINT`.
    */
   void (*ParsedMessage)(int32_t cmd, void *data);
 

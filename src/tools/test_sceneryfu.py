@@ -288,6 +288,87 @@ class ManifestTest(unittest.TestCase):
     self.assertFalse(a.contains(5.1, 0))
 
 
+def standing(model, x, y, z=0, yaw=0):
+  return Entity({"classname": "misc_model", "model": model, "origin": f"{x} {y} {z}", "angles": f"0 {yaw} 0"})
+
+
+def inside_hull(planes, x, y, z, epsilon=0.01):
+  return all(p.normal[0] * x + p.normal[1] * y + p.normal[2] * z - p.dist <= epsilon for p in planes)
+
+
+class SharedHullTest(unittest.TestCase):
+  HOUSE = sceneryfu.Building("house", "models/house.obj", "house", 8, 10, 7)
+  TALL = sceneryfu.Building("tall", "models/tall.obj", "house", 8, 10, 12)
+  MILL = sceneryfu.Building("mill", "models/mill.obj", "mill", 15, 20, 20, (-4.7, -2.8, 0.9, 2.8, 11.9), 0.75)
+
+  def setUp(self):
+    self.ground = Ground(world(flat(-500, -500, 500, 500, 10)))
+    self.by_model = {b.model: b for b in (self.HOUSE, self.TALL, self.MILL)}
+
+  def covered(self, placed, brushes):
+    """Every building's hull, at mid height, lies inside one of the brushes."""
+    hulls = [brush_planes(b) for b in brushes]
+    for e in placed:
+      outline, top = sceneryfu.footprint(e, self.by_model[e.keys["model"]])
+      self.assertTrue(any(all(inside_hull(planes, x, y, top - 1) for x, y in outline) for planes in hulls), e.keys)
+
+  def test_a_row_of_houses_shares_hulls_that_cover_each(self):
+    # eight houses 8 deep and 10 wide, 2 apart along y, on a slight turn
+    placed = [standing("models/house.obj", 0, k * 12, 10, 3 * (k % 2)) for k in range(8)]
+    brushes = sceneryfu.hulls(placed, self.by_model, self.ground)
+    self.assertLess(len(brushes), 4)
+    self.covered(placed, brushes)
+    for b in brushes:
+      planes = brush_planes(b)
+      self.assertEqual({p.texture for p in planes}, {HULL})
+      zs = [round(v[2], 6) for v in brush_vertices(planes)]
+      self.assertEqual((min(zs), max(zs)), (10, 17))
+      xs, ys = zip(*{(round(v[0], 2), round(v[1], 2)) for v in brush_vertices(planes)})
+      self.assertLessEqual(max(ys) - min(ys), sceneryfu.HULL_SPAN + 1e-6)
+
+  def test_houses_a_hull_would_overreach_keep_their_own(self):
+    # across 30 of open ground, and one far taller than its neighbour
+    placed = [standing("models/house.obj", 0, 0, 10), standing("models/house.obj", 30, 0, 10),
+              standing("models/house.obj", 0, 200, 10), standing("models/tall.obj", 0, 212, 10)]
+    brushes = sceneryfu.hulls(placed, self.by_model, self.ground)
+    self.assertEqual(len(brushes), 4)
+    self.covered(placed, brushes)
+
+  def test_a_hull_never_reaches_over_a_road(self):
+    # two houses 4 apart either side of a road 3 wide that runs along x = 0
+    pixels, extent = 401, 1000
+    xs = -extent / 2 + np.arange(pixels) / (pixels - 1) * extent
+    road = np.zeros((pixels, pixels, 3))
+    road[:, np.abs(xs) <= 1.5, 0] = 1.0
+    terrain = sceneryfu.TerrainMap(road, self.ground.bounds)
+    placed = [standing("models/house.obj", -6, 0, 10, 0), standing("models/house.obj", 6, 0, 10, 0)]
+    self.assertEqual(len(sceneryfu.hulls(placed, self.by_model, self.ground)), 1)
+    self.assertEqual(len(sceneryfu.hulls(placed, self.by_model, self.ground, terrain=terrain)), 2)
+
+  def test_a_building_with_a_hull_of_its_own_keeps_it_and_span_0_gives_each_its_own(self):
+    placed = [standing("models/mill.obj", 0, 0, 10), standing("models/house.obj", 0, 12, 10),
+              standing("models/house.obj", 0, 24, 10)]
+    brushes = sceneryfu.hulls(placed, self.by_model, self.ground)
+    self.assertEqual(len(brushes), 2)
+    self.assertEqual(brushes[0], sceneryfu.hull(placed[0], self.MILL, self.ground))
+    self.assertEqual(len(sceneryfu.hulls(placed, self.by_model, self.ground, span=0)), 3)
+
+  def test_open_ground_is_the_widest_gap_between_the_outlines_and_the_box(self):
+    box = [(0, 0), (25, 0), (25, 10), (0, 10)]
+    a, b = [(0, 0), (10, 0), (10, 10), (0, 10)], [(15, 0), (25, 0), (25, 10), (15, 10)]
+    self.assertAlmostEqual(sceneryfu.open_ground(box, [a, b]), 5.0, delta=1.0)
+    self.assertEqual(sceneryfu.open_ground(box, [box]), 0.0)
+    # an L of two houses leaves a square 15 wide in the corner of their box
+    c = [(0, 10), (10, 10), (10, 25), (0, 25)]
+    self.assertAlmostEqual(sceneryfu.open_ground([(0, 0), (25, 0), (25, 25), (0, 25)], [b, c]), 15.0, delta=1.0)
+
+  def test_the_oriented_box_lies_along_the_points(self):
+    corners, area, length = sceneryfu.oriented_box([(0, 0), (10, 10), (9, 11), (-1, 1)])
+    self.assertAlmostEqual(area, math.hypot(10, 10) * math.hypot(1, 1))
+    self.assertAlmostEqual(length, math.hypot(10, 10))
+    self.assertEqual(len(corners), 4)
+
+
 class HullTest(unittest.TestCase):
   def test_the_hull_turns_with_the_building_and_reaches_below_the_lowest_ground(self):
     ground = Ground(world(ramp(-100, 100, -100, 100, 0, 20)))
@@ -394,6 +475,58 @@ class BuildingsTest(unittest.TestCase):
     self.assertGreater(every[0], some[0])
     self.assertGreater(every[1], none[1])
 
+  def city_mask(self):
+    """The map's city: 800 units square about the middle, whose blocks lie north and south of the road."""
+    pixels, extent = 401, 2000
+    xs = -extent / 2 + np.arange(pixels) / (pixels - 1) * extent
+    x, y = np.meshgrid(xs, extent / 2 - np.arange(pixels) / (pixels - 1) * extent)
+    return (np.abs(x) <= 400) & (np.abs(y) <= 400)
+
+  def build_city(self, density, with_city=True):
+    entities = world(flat(-1000, -1000, 1000, 1000))
+    ground = Ground(entities)
+    terrain = sceneryfu.TerrainMap(road_map(), ground.bounds, city=self.city_mask() if with_city else None)
+    placed, counts = sceneryfu.build(entities, ground, terrain,
+                                     sceneryfu.Buildings(self.manifest, farm_density=0.0, city_density=density, seed=3))
+    return terrain, placed, counts
+
+  def test_the_city_fills_its_blocks_with_houses_facing_the_nearest_road(self):
+    terrain, placed, counts = self.build_city(0.3)
+    self.assertGreater(counts["city"], 100)
+    # a block's houses stand 40 or more units from the road, beyond the frontage the road's own houses line
+    blocks = [(lot, b) for lot, b in lots(placed, self.manifest) if abs(lot.y) > 40 and abs(lot.x) > 120]
+    self.assertGreater(len(blocks), 100)
+    for lot, b in blocks:
+      self.assertLessEqual(abs(lot.x), 400 + lot.hx + lot.hy)
+      self.assertLessEqual(abs(lot.y), 400 + lot.hx + lot.hy)
+      (ux, uy), _ = lot.axes()
+      ahead = lot.y + uy * lot.hx
+      behind = lot.y - uy * lot.hx
+      # the front is the nearer to the road, which runs along y = 0
+      self.assertLess(abs(ahead), abs(behind), (lot, b.name))
+
+  def test_the_city_fill_keeps_off_the_roads_and_apart(self):
+    terrain, placed, counts = self.build_city(0.4)
+    found = lots(placed, self.manifest)
+    for lot, _ in found:
+      for x, y in lot.points():
+        self.assertLessEqual(terrain.sample(x, y)[0], 0.35)
+    # placed 2 apart as exactly as the building's angle allows, and then written to a tenth of a unit and of a degree
+    for k, (a, _) in enumerate(found):
+      for c, _ in found[k + 1:]:
+        self.assertFalse(a.overlaps(c, 2.0 - 0.5), (a, c))
+
+  def test_the_city_density_is_the_share_of_its_ground_built_on(self):
+    sparse, dense = self.build_city(0.1)[2]["city"], self.build_city(0.4)[2]["city"]
+    self.assertGreater(sparse, 0)
+    self.assertGreater(dense, 2 * sparse)
+    self.assertEqual(self.build_city(0.0)[2]["city"], 0)
+
+  def test_with_no_city_nothing_fills_the_blocks(self):
+    terrain, placed, counts = self.build_city(0.3, with_city=False)
+    self.assertEqual(counts["city"], 0)
+    self.assertFalse([lot for lot, _ in lots(placed, self.manifest) if abs(lot.y) > 40 and abs(lot.x) > 120])
+
   def test_one_landmark_stands_near_the_village_center(self):
     churches = [lot for lot, b in self.lots if b.category == "church"]
     self.assertEqual(len(churches), 1)
@@ -460,7 +593,11 @@ class BuildingsTest(unittest.TestCase):
       placed = [e for e in entities if e.classname == "misc_model"]
       self.assertGreater(len(placed), 20)
       hulls = [b for b in entities[0].brushes if {p.texture for p in brush_planes(b)} == {HULL}]
-      self.assertEqual(len(hulls), len(placed))
+      self.assertLess(len(hulls), len(placed))
+      self.assertEqual(sceneryfu.main(args + ["--weight", "barn", "0", "0", "--hull-span", "0"]), 0)
+      entities = mapfile.read_map(out)
+      hulls = [b for b in entities[0].brushes if {p.texture for p in brush_planes(b)} == {HULL}]
+      self.assertEqual(len(hulls), len([e for e in entities if e.classname == "misc_model"]))
       self.assertNotIn("models/barn.obj", {e.keys["model"] for e in placed})
       with self.assertRaises(SystemExit):
         sceneryfu.parse_args(["--buildings", manifest])

@@ -90,6 +90,9 @@
     <ClInclude Include="..\src\cgame\common\cg_client.h">
       <Filter>src\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\common\cg_demo.h">
+      <Filter>src\common</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\common\cg_discord.h">
       <Filter>src\common</Filter>
     </ClInclude>
@@ -298,6 +301,9 @@
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\hud\GaugeView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\BombSightView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\hud\GogglesView.h">
@@ -707,6 +713,9 @@
     <ClCompile Include="..\src\cgame\aces\ui\hud\GaugeView.c">
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\BombSightView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\GogglesView.c">
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
@@ -732,6 +741,9 @@
       <Filter>src\aces\ui\respawn</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_client.c">
+      <Filter>src\common</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\cg_demo.c">
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_discord.c">

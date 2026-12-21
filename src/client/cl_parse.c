@@ -409,8 +409,9 @@ static void Cl_ParseServerData(void) {
 
 /**
  * @brief Parses an incoming `SVC_PRINT` message.
+ * @return The message, which the client game is given with it, valid until the next is read.
  */
-static void Cl_ParsePrint(void) {
+static const char *Cl_ParsePrint(void) {
 
   const byte level = Net_ReadByte(&netMessage);
   const char *string = Net_ReadString(&netMessage);
@@ -418,6 +419,8 @@ static void Cl_ParsePrint(void) {
   if (level >= messageLevel->integer) {
     Con_Append(level, string);
   }
+
+  return string;
 }
 
 /**
@@ -512,7 +515,7 @@ void Cl_ParseServerMessage(void) {
         break;
 
       case SV_CMD_PRINT:
-        Cl_ParsePrint();
+        data = (void *) Cl_ParsePrint();
         break;
 
       case SV_CMD_RECONNECT:
@@ -569,7 +572,16 @@ void Cl_ParseServerMessage(void) {
     // messages overflow one packet, and that second packet carries no SV_CMD_FRAME at all -
     // resetting here would silently drop whatever events landed in it. Cl_WriteDemoMessage
     // clears this once it actually flushes the accumulated bytes into a recorded frame.
-    if (cls.demo.file && cmd != SV_CMD_FRAME && cmd != SV_CMD_VOICE) {
+    // Config strings are kept apart, to lead the frame, where a seek can find them.
+    if (cls.demo.file && cmd == SV_CMD_CONFIG_STRING) {
+      const size_t len = netMessage.read - cmdStart;
+      if (cls.demo.configSize + len <= sizeof(cls.demo.configBuffer)) {
+        memcpy(cls.demo.configBuffer + cls.demo.configSize, netMessage.data + cmdStart, len);
+        cls.demo.configSize += len;
+      } else {
+        Com_Warn("Demo config string buffer full, dropping config string\n");
+      }
+    } else if (cls.demo.file && cmd != SV_CMD_FRAME && cmd != SV_CMD_VOICE) {
       const size_t len = netMessage.read - cmdStart;
       if (cls.demo.eventSize + len <= sizeof(cls.demo.eventBuffer)) {
         memcpy(cls.demo.eventBuffer + cls.demo.eventSize, netMessage.data + cmdStart, len);

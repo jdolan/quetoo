@@ -1293,13 +1293,14 @@ END_TEST
 
 /**
  * @brief The loadout that the respawn menu sets clamps: a tank is never empty and never more than
- * full, and the bombs never more than the aircraft holds, nor fewer than none.
+ * full, and the bombs are none, for 0, or one of the aircraft's loads, its first for a load it has not.
+ * The aircraft weighs what its load does, by the type of its bombs.
  */
 START_TEST(loadout_clamps)
   {
     int32_t index = -1;
     for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-      if (Pm_Aircraft(i)->maxBombs > 1) {
+      if (Pm_Aircraft(i)->numBombLoads > 3) {
         index = i;
         break;
       }
@@ -1312,34 +1313,58 @@ START_TEST(loadout_clamps)
     GameClient *cl = Test_Client(0, NULL, NULL);
     gameAircraft[0].index = index;
 
-    // no setting: a full tank and all the bombs
+    // no setting: a full tank and the first load
     G_InitInventory_Aces(cl);
     ck_assert_int_eq(full, cl->inventory[AMMO_FUEL]);
-    ck_assert_int_eq(a->maxBombs, cl->inventory[AMMO_BOMBS]);
+    ck_assert_int_eq(a->bombLoads[0].count, cl->inventory[AMMO_BOMBS]);
+    ck_assert_ptr_eq(a->bombLoads[0].bomb, gameAircraft[0].bomb);
+
+    char last[8];
+    Str_Format(last, sizeof(last), "%d", a->numBombLoads);
 
     const struct {
-      const char *fuel, *bombs;
-      int16_t expectFuel, expectBombs;
+      const char *fuel, *bombLoad;
+      int16_t expectFuel;
+      int32_t expectLoad;
     } cases[] = {
-      { "50", "1", (int16_t) lroundf(a->fuel * 5.f), 1 },
-      { "0", "0", (int16_t) lroundf(a->fuel * .1f), 0 },
-      { "-20", "-1", (int16_t) lroundf(a->fuel * .1f), a->maxBombs },
-      { "100", "99999", full, a->maxBombs },
-      { "250", "7", full, (int16_t) Mini(7, a->maxBombs) },
-      { "99999999999999999999", "99999999999999999999", full, a->maxBombs },
-      { "-99999999999999999999", "-99999999999999999999", (int16_t) lroundf(a->fuel * .1f), a->maxBombs },
+      { "50", "2", (int16_t) lroundf(a->fuel * 5.f), 1 },
+      { "75", last, (int16_t) lroundf(a->fuel * 7.5f), a->numBombLoads - 1 },
+      { "0", "0", (int16_t) lroundf(a->fuel * .1f), -1 },
+      { "-20", "-1", (int16_t) lroundf(a->fuel * .1f), 0 },
+      { "100", "99999", full, 0 },
+      { "250", "none", full, 0 },
+      { "99999999999999999999", "99999999999999999999", full, 0 },
+      { "-99999999999999999999", "-99999999999999999999", (int16_t) lroundf(a->fuel * .1f), 0 },
     };
 
     for (size_t i = 0; i < lengthof(cases); i++) {
       memset(cl->persistent.userInfo, 0, sizeof(cl->persistent.userInfo));
       ck_assert(InfoString_Set(cl->persistent.userInfo, "fuel", cases[i].fuel));
-      ck_assert(InfoString_Set(cl->persistent.userInfo, "bombs", cases[i].bombs));
+      ck_assert(InfoString_Set(cl->persistent.userInfo, "bombLoad", cases[i].bombLoad));
 
       G_InitInventory_Aces(cl);
       ck_assert_msg(cl->inventory[AMMO_FUEL] == cases[i].expectFuel, "fuel %s: %d, not %d", cases[i].fuel,
                     cl->inventory[AMMO_FUEL], cases[i].expectFuel);
-      ck_assert_msg(cl->inventory[AMMO_BOMBS] == cases[i].expectBombs, "bombs %s: %d, not %d", cases[i].bombs,
-                    cl->inventory[AMMO_BOMBS], cases[i].expectBombs);
+
+      const PMoveBombLoad *load = cases[i].expectLoad < 0 ? NULL : &a->bombLoads[cases[i].expectLoad];
+      ck_assert_msg(cl->inventory[AMMO_BOMBS] == (load ? load->count : 0), "bombLoad %s: %d bombs, not %d",
+                    cases[i].bombLoad, cl->inventory[AMMO_BOMBS], load ? load->count : 0);
+      ck_assert_ptr_eq(gameAircraft[0].bomb, load ? load->bomb : NULL);
+    }
+
+    // it weighs its bombs by their type: a load of one type weighs as much more as its bombs do
+    for (int32_t i = 0; i < a->numBombLoads; i++) {
+      char value[8];
+      Str_Format(value, sizeof(value), "%d", i + 1);
+      ck_assert(InfoString_Set(cl->persistent.userInfo, "bombLoad", value));
+
+      G_InitInventory_Aces(cl);
+      G_WriteAircraftStats(cl);
+
+      const PMoveBombLoad *load = &a->bombLoads[i];
+      const float fuel = cl->inventory[AMMO_FUEL] / 10.f;
+      const float empty = Pm_AircraftMass(a, fuel, cl->inventory[AMMO_BULLETS], 0.f);
+      ck_assert_int_eq(cl->ps.stats[STAT_MASS], (int16_t) lroundf(empty + load->count * load->bomb->mass));
     }
 
     // a bot sets none, whatever its settings say
@@ -1347,7 +1372,7 @@ START_TEST(loadout_clamps)
     cl->ai = &bot;
     G_InitInventory_Aces(cl);
     ck_assert_int_eq(full, cl->inventory[AMMO_FUEL]);
-    ck_assert_int_eq(a->maxBombs, cl->inventory[AMMO_BOMBS]);
+    ck_assert_int_eq(a->bombLoads[0].count, cl->inventory[AMMO_BOMBS]);
   }
 END_TEST
 
@@ -3009,6 +3034,36 @@ START_TEST(bomb_salvo)
     cl->latchedButtons |= BUTTON_ATTACK2;
     G_DropBomb(cl, s);
     ck_assert_int_eq(s->salvo, 7);
+  }
+END_TEST
+
+/**
+ * @brief A bomb falls as the type of its aircraft's load, which its entity carries to its blast and to
+ * the client's model of it; and the bombs of an aircraft armed with none are the first type's.
+ */
+START_TEST(bomb_carries_its_type)
+  {
+    gi.LinkEntity = Test_LinkEntity;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    GameAircraftState *s = &gameAircraft[0];
+    memset(s, 0, sizeof(*s));
+
+    const PMoveBomb *types[] = { NULL, Pm_FindBomb("112lb"), Pm_FindBomb("1650lb") };
+
+    for (size_t i = 0; i < lengthof(types); i++) {
+      s->bomb = types[i];
+      cl->inventory[AMMO_BOMBS] = 1;
+      gameLevel.time += 1000;
+
+      cl->latchedButtons |= BUTTON_ATTACK2;
+      G_DropBomb(cl, s);
+      ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 0);
+
+      const GameEntity *bomb = &allocatedEntities[(numAllocatedEntities - 1) % lengthof(allocatedEntities)];
+      ck_assert(bomb->s.effects & EF_BOMB);
+      ck_assert_ptr_eq(Pm_Bomb((int32_t) bomb->s.data), types[i] ?: Pm_Bomb(0));
+    }
   }
 END_TEST
 
@@ -4691,6 +4746,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, artillery_cover);
   tcase_add_test(tcase, bomb_salvo);
+  tcase_add_test(tcase, bomb_carries_its_type);
   tcase_add_test(tcase, balloon_bounds_turn_with_its_heading);
   tcase_add_test(tcase, balloon_burns_and_scores_once);
   tcase_add_test(tcase, balloon_burns_where_it_caught);

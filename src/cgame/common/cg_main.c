@@ -26,6 +26,7 @@ CGameState cgameState;
 float cgameUnitsPerMetre = CG_UNITS_PER_METRE;
 
 float cgameSoundReference, cgameSoundMax;
+float cgameFollowNear, cgameFollowFar;
 GameInfo cgameInfo;
 
 Cvar *cg_addAtmospheric;
@@ -167,6 +168,8 @@ static void Cg_Init(void) {
 
   Cg_InitInput();
 
+  Cg_InitDemo();
+
   Cg_InitNav();
 
   cg_addAtmospheric = cgi.AddCvar("cg_addAtmospheric", "1", CVAR_ARCHIVE, "Controls the intensity of atmospheric effects.");
@@ -222,7 +225,7 @@ static void Cg_Init(void) {
   // is being watched, so a persisted value would be one the player never chose
   cg_cameraMode = cgi.AddCvar("cg_cameraMode", "0", 0,
                                "How the spectator and demo playback camera frames its subject: "
-                               "0 first person, 1 third person, 2 follow.");
+                               "0 first person, 1 third person, 2 follow, 3 cinema.");
 
   cg_thirdPerson = cgi.AddCvar("cg_thirdPerson", "0", CVAR_ARCHIVE | CVAR_DEVELOPER, "Activate third person perspective.");
   cg_thirdPersonX = cgi.AddCvar("cg_thirdPersonX", "-200", CVAR_ARCHIVE, "The x offset for third person perspective.");
@@ -315,6 +318,8 @@ static void Cg_Init(void) {
 static void Cg_Shutdown(void) {
 
   cgi.Print("Client game module shutdown...\n");
+
+  Cg_ClearDemo();
 
   Cg_FreeMedia();
 
@@ -514,6 +519,10 @@ static void Cg_ParsedMessage(int32_t cmd, void *data) {
     case SV_CMD_CONFIG_STRING:
       Cg_UpdateConfigString((int32_t) (intptr_t) data);
       break;
+
+    case SV_CMD_PRINT:
+      Cg_DemoSummaryPrint(data);
+      break;
   }
 }
 
@@ -610,6 +619,8 @@ const GamePlay *Cg_ListGamePlays(size_t *count) {
 static void Cg_ClearState(void) {
 
   memset(&cgameState, 0, sizeof(cgameState));
+
+  Cg_ClearDemo();
 
   Cg_ClearInput();
 

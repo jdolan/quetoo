@@ -33,6 +33,9 @@
  * @details Every recorded frame is fully self-contained (delta-encoded against the demo's
  * baselines and a null player state, never against another recorded frame), so this index has
  * one entry per frame and any entry is always a safe, independent seek target.
+ * @details The config strings that change with a frame lead it, ahead of its `SV_CMD_FRAME`, as
+ * those of the setup follow its server data, in a chunk of their own. A seek reads them there, to
+ * give the viewer those of the frames that it jumps past.
  */
 typedef struct {
   /**

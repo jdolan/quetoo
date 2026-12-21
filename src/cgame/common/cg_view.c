@@ -363,6 +363,117 @@ void Cg_CameraModeCycle_f(void) {
 }
 
 /**
+ * @brief How far ahead the cinema camera takes its stand: where the subject will be in this many
+ * seconds.
+ */
+#define CG_CINEMA_LEAD 2.5f
+
+/**
+ * @brief How far to the side of the subject's way the cinema camera stands, as seconds of its
+ * travel, beyond its own size.
+ */
+#define CG_CINEMA_SIDE .3f
+
+/**
+ * @brief The longest the cinema camera holds one stand, in milliseconds, for a subject that never
+ * comes by.
+ */
+#define CG_CINEMA_HOLD 10000
+
+/**
+ * @brief Takes a stand ahead of the subject, where it is going, and off to one side of its way, a
+ * little above or below it. The stand keeps clear of the world, and of the subject.
+ */
+static void Cg_CinemaCamera_stand(const Vec3 subject, const Vec3 velocity, float radius, const ClientEntity *skip) {
+
+  CGameCinemaState *cinema = &cgameState.cinema;
+
+  const float upm = cgameUnitsPerMetre;
+  const float speed = Vec3_Length(velocity);
+
+  // a subject standing still is watched from beside where it faces
+  Vec3 dir;
+  if (speed > upm) {
+    dir = Vec3_Scale(velocity, 1.f / speed);
+  } else {
+    dir = Vec3_Normalize(MakeVec3(cgi.view->forward.x, cgi.view->forward.y, 0.f));
+  }
+
+  Vec3 right = Vec3_Cross(dir, Vec3_Up());
+  if (Vec3_Length(right) < .1f) {
+    right = MakeVec3(1.f, 0.f, 0.f);
+  }
+  right = Vec3_Normalize(right);
+
+  const float lead = Clampf(speed * CG_CINEMA_LEAD, 4.f * upm, 400.f * upm) + 2.f * radius;
+  const float side = (Clampf(speed * CG_CINEMA_SIDE, 2.f * upm, 60.f * upm) + 1.5f * radius) * (Randomb() ? 1.f : -1.f);
+  const float rise = fabsf(side) * RandomRangef(-.3f, .6f);
+
+  Vec3 anchor = Vec3_Fmaf(subject, lead, dir);
+  anchor = Vec3_Fmaf(anchor, side, right);
+  anchor = Vec3_Fmaf(anchor, rise, Vec3_Up());
+
+  const Box3 bounds = Box3f(.25f * upm, .25f * upm, .25f * upm);
+  const CollisionTrace tr = cgi.Trace(subject, anchor, bounds, skip, CONTENTS_MASK_SOLID);
+
+  cinema->anchor = tr.end;
+  cinema->dir = dir;
+  cinema->lead = lead;
+  cinema->time = cgi.client->unclampedTime;
+}
+
+/**
+ * @brief Watches the subject from a stand ahead of it, as a film's camera would, and takes a new
+ * stand once it has gone by, turned away, or been lost to sight.
+ * @param subject Where the subject is.
+ * @param velocity The subject's velocity, in world units per second.
+ * @param radius The subject's size, which the stand keeps clear of.
+ * @param skip The subject's entity, which does not hide it from the camera.
+ */
+void Cg_CinemaCamera(const Vec3 subject, const Vec3 velocity, float radius, const ClientEntity *skip) {
+
+  CGameCinemaState *cinema = &cgameState.cinema;
+
+  const int32_t number = skip ? skip->current.number : -1;
+  const float upm = cgameUnitsPerMetre;
+
+  bool stand = !cinema->time || cinema->subject != number;
+
+  // a subject that has leapt, to a spawn point, is met afresh
+  stand |= Vec3_Distance(subject, cinema->last) > Vec3_Length(velocity) + 100.f * upm;
+
+  if (!stand) {
+    const Vec3 delta = Vec3_Subtract(subject, cinema->anchor);
+
+    // gone by, and on its way
+    stand |= Vec3_Dot(delta, cinema->dir) > .6f * cinema->lead;
+
+    // turned away, and never to come by
+    stand |= Vec3_Length(delta) > 2.5f * cinema->lead;
+
+    // or too long in coming
+    stand |= cgi.client->unclampedTime - cinema->time > CG_CINEMA_HOLD;
+
+    // or lost behind the world, given a moment to come out again
+    if (cgi.client->unclampedTime - cinema->time > 1000) {
+      stand |= cgi.Trace(cinema->anchor, subject, Box3_Zero(), skip, CONTENTS_MASK_SOLID).fraction < 1.f;
+    }
+  }
+
+  if (stand) {
+    Cg_CinemaCamera_stand(subject, velocity, radius, skip);
+  }
+
+  cinema->subject = number;
+  cinema->last = subject;
+
+  cgi.view->origin = cinema->anchor;
+  cgi.view->angles = Vec3_Euler(Vec3_Normalize(Vec3_Subtract(subject, cinema->anchor)));
+  cgameView.velocity = Vec3_Zero();
+  Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
+}
+
+/**
  * @brief Update the third person offset, if any. This is used as a client-side
  * option, as the default chase camera view, and as the follow camera.
  */
@@ -384,9 +495,15 @@ static void Cg_UpdateThirdPerson_Common(const PlayerState *ps) {
     // subject's own orientation without a jump
     cgameState.follow.yaw = cgi.view->angles.y + cg_thirdPersonYaw->value;
     cgameState.follow.pitch = cgi.view->angles.x + cg_thirdPersonPitch->value;
-    cgameState.follow.distance = -cg_thirdPersonX->value;
+    cgameState.follow.distance = Clampf(-cg_thirdPersonX->value, cgameFollowNear, cgameFollowFar ?: FLT_MAX);
   }
   cgameState.follow.following = follow;
+
+  if (cgameState.cameraMode == CAMERA_CINEMA && Cg_CameraSubject(ps)) {
+    cgi.client->thirdPerson = true;
+    Cg_CinemaCamera(cgi.view->origin, ps->pmState.velocity, 0.f, Cg_Self());
+    return;
+  }
 
   const bool thirdPerson = cgameState.cameraMode == CAMERA_THIRD_PERSON && Cg_CameraSubject(ps);
 
@@ -800,9 +917,18 @@ void Cg_PrepareView(const ClientFrame *frame) {
 
   Cg_UpdateCameraMode();
 
+  Cg_UpdateDemoCamera();
+
   Cg_UpdateOrigin(ps0, ps1);
 
   Cg_UpdateAngles(ps0, ps1);
+
+  // the camera moves with its subject, or as the demo's free camera flies, unless it stands still
+  if (cgi.client->demoServer && cgameState.spectate.detached) {
+    cgameView.velocity = cgameState.spectate.state.velocity;
+  } else {
+    cgameView.velocity = ps1->pmState.velocity;
+  }
 
   Cg_UpdateThirdPerson(ps1);
 

@@ -75,6 +75,9 @@
     <ClInclude Include="..\src\cgame\common\cg_client.h">
       <Filter>src\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\common\cg_demo.h">
+      <Filter>src\common</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\common\cg_discord.h">
       <Filter>src\common</Filter>
     </ClInclude>
@@ -483,6 +486,9 @@
       <Filter>src\race</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_client.c">
+      <Filter>src\common</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\cg_demo.c">
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_discord.c">

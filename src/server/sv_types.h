@@ -69,6 +69,26 @@ typedef struct {
 } ServerEntity;
 
 /**
+ * @brief A config string that a demo sets, and the frame that sets it.
+ */
+typedef struct {
+  /**
+   * @brief The frame that sets it, counted from the first recorded frame, or -1 for the setup's.
+   */
+  int32_t frameNum;
+
+  /**
+   * @brief The config string's index.
+   */
+  int32_t index;
+
+  /**
+   * @brief What it is set to.
+   */
+  char *string;
+} ServerDemoConfigString;
+
+/**
  * @brief The `Server` struct is wiped at each level load.
  */
 typedef struct {
@@ -136,6 +156,28 @@ typedef struct {
    * @brief The frame number of the most recently read demo message, for demo playback.
    */
   int32_t demoFrameNum;
+
+  /**
+   * @brief Each config string that the demo sets, in the order that it sets them: its setup's,
+   * and then each frame's. Read as it is first needed, by `Sv_LoadDemoConfigStrings`.
+   */
+  ServerDemoConfigString *demoConfigStrings;
+
+  /**
+   * @brief The number of entries in `demoConfigStrings`, and the number allocated.
+   */
+  int32_t numDemoConfigStrings, maxDemoConfigStrings;
+
+  /**
+   * @brief True once `demoConfigStrings` is read.
+   */
+  bool demoConfigStringsLoaded;
+
+  /**
+   * @brief The viewers hold the config strings that the demo sets before this frame: those of the
+   * frames sent to them, and of the frame that a seek lands on, less its own.
+   */
+  int32_t demoConfigFrameNum;
 
   /**
    * @brief True if demo playback is currently paused.

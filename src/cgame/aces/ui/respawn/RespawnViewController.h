@@ -96,8 +96,8 @@ struct RespawnViewController {
   ButtonSelect *fuel;
 
   /**
-   * @brief The bombs to spawn with, up to what the aircraft carries, which sets their `bombs`. Its
-   * row is hidden for an aircraft that carries none.
+   * @brief The bomb load to spawn with, of those the aircraft carries, which sets their `bombLoad`.
+   * Its row is disabled for an aircraft that carries none.
    */
   Select *bombs;
 
@@ -105,6 +105,11 @@ struct RespawnViewController {
    * @brief The turning preview of the aircraft selected.
    */
   AircraftModelView *preview;
+
+  /**
+   * @brief Leaves the pilot's team to watch, hidden while they already do.
+   */
+  Button *spectate;
 
   /**
    * @brief The `team` and `spawn` settings that the aircraft were last offered for, which offers them

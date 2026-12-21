@@ -83,6 +83,7 @@ void Sv_LoadDemo(void) {
 
   sv.demoPaused = false;
   sv.demoEnded = false;
+  sv.demoConfigFrameNum = 0;
 
   if (!sv.demoFile) {
     return;
@@ -135,6 +136,145 @@ void Sv_LoadDemo(void) {
     Fs_Seek(sv.demoFile, sv.demoKeyframes[0].offset);
   } else {
     Fs_Seek(sv.demoFile, sizeof(sv.demoHeader));
+  }
+}
+
+/**
+ * @brief Reads the config strings that open a demo chunk into `sv.demoConfigStrings`: those of the
+ * setup, which follow its server data, and each frame's, which `Cl_WriteDemoMessage` writes
+ * ahead of it. Any other command ends them.
+ */
+static void Sv_LoadDemoConfigStrings_chunk(byte *data, int32_t size, int32_t frameNum) {
+
+  NetMessage msg;
+  Mem_InitBuffer(&msg, data, size);
+  msg.size = size;
+
+  Net_BeginReading(&msg);
+
+  while (msg.read < msg.size && Net_ReadByte(&msg) == SV_CMD_CONFIG_STRING) {
+
+    const int32_t index = Net_ReadShort(&msg);
+    const char *string = Net_ReadString(&msg);
+
+    if (index < 0 || index >= MAX_CONFIG_STRINGS) {
+      Com_Warn("%s: invalid config string %d in frame %d\n", sv.name, index, frameNum);
+      break;
+    }
+
+    if (sv.numDemoConfigStrings == sv.maxDemoConfigStrings) {
+      sv.maxDemoConfigStrings = sv.maxDemoConfigStrings ? sv.maxDemoConfigStrings * 2 : 1024;
+      sv.demoConfigStrings = Mem_Realloc(sv.demoConfigStrings, sv.maxDemoConfigStrings * sizeof(ServerDemoConfigString));
+    }
+
+    sv.demoConfigStrings[sv.numDemoConfigStrings++] = (ServerDemoConfigString) {
+      .frameNum = frameNum,
+      .index = index,
+      .string = Mem_TagCopyString(string, MEM_TAG_SERVER),
+    };
+  }
+}
+
+/**
+ * @brief Reads each config string that the demo sets, and the frame that sets it, the first time
+ * that a seek or a viewer joining part way through needs them. This reads the whole recording
+ * once, and leaves the shared playback cursor where it was.
+ * @remarks A demo recorded before the config strings led their frames reads none, and seeks as it
+ * always did: the viewer keeps the config strings that it holds.
+ */
+static void Sv_LoadDemoConfigStrings(void) {
+
+  if (sv.demoConfigStringsLoaded || !sv.demoFile || sv.numDemoKeyframes == 0) {
+    return;
+  }
+
+  sv.demoConfigStringsLoaded = true;
+
+  const int64_t pos = Fs_Tell(sv.demoFile);
+
+  if (!Fs_Seek(sv.demoFile, sizeof(sv.demoHeader))) {
+    Com_Warn("Failed to seek demo file\n");
+    Fs_Seek(sv.demoFile, pos);
+    return;
+  }
+
+  static byte buffer[MAX_MSG_SIZE];
+
+  while (true) {
+
+    const int64_t offset = Fs_Tell(sv.demoFile);
+
+    int32_t size, frameNum;
+    if (Fs_Read(sv.demoFile, &size, sizeof(size), 1) != 1) {
+      break;
+    }
+
+    size = LittleLong(size);
+    if (size <= 0 || size > MAX_MSG_PAYLOAD) { // the terminator, or the keyframe index after it
+      break;
+    }
+
+    if (Fs_Read(sv.demoFile, &frameNum, sizeof(frameNum), 1) != 1 ||
+        Fs_Read(sv.demoFile, buffer, size, 1) != 1) {
+      break;
+    }
+
+    // the setup's chunks, ahead of the first frame, are numbered 0 as it is
+    frameNum = offset < sv.demoKeyframes[0].offset ? -1 : LittleLong(frameNum);
+
+    Sv_LoadDemoConfigStrings_chunk(buffer, size, frameNum);
+  }
+
+  if (!Fs_Seek(sv.demoFile, pos)) {
+    Com_Warn("Failed to restore demo file position\n");
+  }
+
+  Com_Debug(DEBUG_SERVER, "%s: %d config strings\n", sv.name, sv.numDemoConfigStrings);
+}
+
+/**
+ * @brief Writes to `msg` each config string that the demo holds otherwise before frame `to` than
+ * before frame `from`, as it holds it before `to`: what a viewer that holds the one needs to hold
+ * the other.
+ */
+static void Sv_WriteDemoConfigStrings(NetMessage *msg, int32_t from, int32_t to) {
+
+  static const char *before[MAX_CONFIG_STRINGS], *after[MAX_CONFIG_STRINGS];
+
+  memset(before, 0, sizeof(before));
+  memset(after, 0, sizeof(after));
+
+  for (int32_t i = 0; i < sv.numDemoConfigStrings; i++) {
+    const ServerDemoConfigString *cs = &sv.demoConfigStrings[i];
+
+    if (cs->frameNum >= from && cs->frameNum >= to) {
+      break;
+    }
+
+    if (cs->frameNum < from) {
+      before[cs->index] = cs->string;
+    }
+
+    if (cs->frameNum < to) {
+      after[cs->index] = cs->string;
+    }
+  }
+
+  for (int32_t i = 0; i < MAX_CONFIG_STRINGS; i++) {
+
+    const char *string = after[i] ?: "";
+    if (!strcmp(before[i] ?: "", string)) {
+      continue;
+    }
+
+    if (msg->size + strlen(string) + 4 > msg->maxSize) {
+      Com_Warn("%s: too many config strings changed to send them all\n", sv.name);
+      break;
+    }
+
+    Net_WriteByte(msg, SV_CMD_CONFIG_STRING);
+    Net_WriteShort(msg, i);
+    Net_WriteString(msg, string);
   }
 }
 
@@ -196,6 +336,13 @@ void Sv_SendDemoSetup(ServerClient *cl) {
   if (!Fs_Seek(sv.demoFile, pos)) {
     Com_Warn("Failed to restore demo file position\n");
   }
+
+  // the setup holds the config strings as the recording began; a viewer who joins part way
+  // through needs those that changed since, as well, such as a pilot's who joined since
+  if (sv.demoConfigFrameNum > 0) {
+    Sv_LoadDemoConfigStrings();
+    Sv_WriteDemoConfigStrings(&cl->netChan.message, 0, sv.demoConfigFrameNum);
+  }
 }
 
 /**
@@ -208,6 +355,12 @@ void Sv_FreeDemo(void) {
   }
 
   Mem_Free(sv.demoKeyframes);
+
+  for (int32_t i = 0; i < sv.numDemoConfigStrings; i++) {
+    Mem_Free(sv.demoConfigStrings[i].string);
+  }
+
+  Mem_Free(sv.demoConfigStrings);
 }
 
 /**
@@ -309,6 +462,7 @@ static size_t Sv_GetDemoMessage(byte *buffer, int32_t *frameNum) {
 
   num = LittleLong(num);
   sv.demoFrameNum = num;
+  sv.demoConfigFrameNum = num + 1;
   if (frameNum) {
     *frameNum = num;
   }
@@ -332,6 +486,8 @@ static size_t Sv_GetDemoMessage(byte *buffer, int32_t *frameNum) {
  * prior-frame dependency to reconstruct. This binary-searches `sv.demoKeyframes` (one entry per
  * recorded frame) and seeks the file there; normal per-tick sending in `Sv_SendDemoPacket`
  * picks up again from that point with no special catch-up pacing required.
+ * @details The config strings are the exception: a frame carries only those that changed with it.
+ * Each viewer is sent those that differ between where playback was and where it lands.
  */
 void Sv_SeekDemo(int32_t millis) {
 
@@ -352,9 +508,28 @@ void Sv_SeekDemo(int32_t millis) {
     }
   }
 
+  // read ahead of the seek, which reading it would otherwise undo
+  Sv_LoadDemoConfigStrings();
+
   if (!Fs_Seek(sv.demoFile, sv.demoKeyframes[best].offset)) {
     Com_Warn("Failed to seek demo file\n");
     return;
+  }
+
+  // the frames between where playback was and where it lands set config strings that the viewers
+  // never receive, such as the info of a pilot who joined, so they are given the difference: else
+  // a client whose info they lack is not drawn. The frame landed on brings its own
+  const int32_t frameNum = sv.demoKeyframes[best].frameNum;
+  if (frameNum != sv.demoConfigFrameNum) {
+    ServerClient *cl = svs.clients;
+    for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++) {
+      if (cl->state == SV_CLIENT_FREE || cl->netChan.message.maxSize == 0) {
+        continue;
+      }
+      Sv_WriteDemoConfigStrings(&cl->netChan.message, sv.demoConfigFrameNum, frameNum);
+    }
+
+    sv.demoConfigFrameNum = frameNum;
   }
 
   // the read position is back inside the stream, so the end no longer bars further reads

@@ -265,6 +265,27 @@ typedef enum {
 } PMoveEngineType;
 
 /**
+ * @brief Where an engine's exhaust leaves its cowling, so that its trail starts there, and turns
+ * about its propeller's axis as the slipstream does.
+ */
+typedef enum {
+  /**
+   * @brief From the bottom of its cowling, which a rotary's is open at, to let its exhaust and its oil out.
+   */
+  PM_EXHAUST_BOTTOM,
+
+  /**
+   * @brief From its right side, as a straight engine's manifold does, such as the Mercedes'.
+   */
+  PM_EXHAUST_RIGHT,
+
+  /**
+   * @brief From both its sides, as a vee engine's banks do, such as the Hispano-Suiza's.
+   */
+  PM_EXHAUST_SIDES,
+} PMoveExhaust;
+
+/**
  * @brief The teams of the war, which fly their own aircraft: the Entente for team 1, and the
  * Central Powers for team 2.
  */
@@ -324,6 +345,31 @@ typedef enum {
 #define MAX_AIRCRAFT_SEATS 4
 
 /**
+ * @brief The bomb loads an aircraft may offer: each of its `bombLoads`, whole and halved.
+ */
+#define MAX_AIRCRAFT_BOMB_LOADS 8
+
+/**
+ * @brief A type of bomb that the aircraft of the war dropped. `name` is the type's name in an
+ * aircraft's `bombLoads`, and `title` is how the respawn menu shows it. `mass` is its actual mass, in
+ * kilograms, which is not always its nominal one: the 20 lb Cooper weighed 24 lb. Its blast and its
+ * size grow from the Cooper's with its mass, by `Pm_BombScale`.
+ */
+typedef struct {
+  const char *name;
+  const char *title;
+  float mass;
+} PMoveBomb;
+
+/**
+ * @brief A load of bombs that an aircraft may carry: `count` of one type.
+ */
+typedef struct {
+  const PMoveBomb *bomb;
+  int32_t count;
+} PMoveBombLoad;
+
+/**
  * @brief A loop of an inline engine running, and how the engine's speed pitches it: `offset` plus
  * `factor` times its rpm, from `min` to `max`. sounds/aircraft/SOURCES.md says where each comes from.
  */
@@ -361,6 +407,12 @@ typedef struct {
    * @brief Its kind, which sets how it is cooled and how it burns its fuel.
    */
   PMoveEngineType type;
+
+  /**
+   * @brief Where its exhaust leaves its cowling: by default, a rotary's from the bottom, and an inline's
+   * from the right.
+   */
+  PMoveExhaust exhaust;
 
   /**
    * @brief Its speeds, its temperatures, its carburettor and its full throttle height, as
@@ -523,10 +575,9 @@ typedef struct {
   int32_t crew;
 
   /**
-   * @brief The bullets in each of its guns, and the mass of each bomb, in kilograms.
+   * @brief The bullets in each of its guns.
    */
   int32_t bullets;
-  float bombMass;
 
   /**
    * @brief The area of its wings, in square metres.
@@ -693,10 +744,20 @@ typedef struct {
   int32_t numSeats;
 
   /**
-   * @brief The bombs it carries: a bomber's load, a few light bombs for the fighters that carried
-   * them, or none for those that didn't.
+   * @brief The loads of bombs it may carry, and their count: a bomber's, a few light bombs for the
+   * fighters that carried them, or none for those that didn't. Each load its `bombLoads` names is
+   * followed by its half, of half as many bombs, unless it has but one. The first load is the one that
+   * a bot flies with.
    */
-  int32_t maxBombs;
+  PMoveBombLoad bombLoads[MAX_AIRCRAFT_BOMB_LOADS];
+  int32_t numBombLoads;
+
+  /**
+   * @brief Where its bomb sight is, in its space, which a level bomber's aimer looks through, beneath its
+   * floor, at where its bombs will fall; and whether it has one.
+   */
+  Vec3 bombSight;
+  bool hasBombSight;
 
   /**
    * @brief Its parts, which an attack may strike, each a box and what it is.
@@ -833,6 +894,38 @@ int32_t Pm_AircraftIndex(const char *name);
  * @return The count of aircraft.
  */
 int32_t Pm_NumAircraft(void);
+
+/**
+ * @return The type of bomb at the index, or the first, the 20 lb Cooper, if there is none.
+ */
+const PMoveBomb *Pm_Bomb(int32_t index);
+
+/**
+ * @return The index of the type of bomb, by which an entity or an event names it.
+ */
+int32_t Pm_BombIndex(const PMoveBomb *bomb);
+
+/**
+ * @return The type of bomb named, or NULL if none is.
+ */
+const PMoveBomb *Pm_FindBomb(const char *name);
+
+/**
+ * @return The count of types of bomb.
+ */
+int32_t Pm_NumBombs(void);
+
+/**
+ * @return The size of the bomb against the 20 lb Cooper's: the cube root of its mass against the
+ * Cooper's, as the reach of a blast grows with the cube root of its charge. Its blast reaches that much
+ * farther, and it is drawn that much larger.
+ */
+float Pm_BombScale(const PMoveBomb *bomb);
+
+/**
+ * @return The most bombs of any of the aircraft's loads, or 0 for one that carries none.
+ */
+int32_t Pm_MaxBombs(const PMoveAircraft *a);
 
 /**
  * @return True if a pilot of the team may fly the aircraft: in team play, only one their own team
@@ -1100,6 +1193,33 @@ void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds);
  * do not drift, too little at these ranges to matter, and are moved by `Pm_ProjectileMove`.
  */
 void Pm_ProjectileMoveInAir(Vec3 *origin, Vec3 *velocity, float drag, float seconds, const Vec3 wind);
+
+/**
+ * @brief A bomb's drag, per metre, which lets one fall at up to 140 m/s; how long, in milliseconds, one
+ * that strikes nothing falls before it is spent, long enough to fall from the highest ceiling of any
+ * aircraft that carries them, the SPAD S.XIII's 6,600 m, in some 56 s; and where one is released from,
+ * in the aircraft's space: beneath its fuselage. The game drops its bombs so, and the client game's bomb sight reckons where they will fall
+ * so.
+ */
+#define PM_BOMB_DRAG .0005f
+#define PM_BOMB_LIFE 60000
+#define PM_BOMB_RELEASE MakeVec3(.5f, 0.f, -.7f)
+
+/**
+ * @brief Traces a falling bomb from `start` to `end` through the world: the game's, or the client
+ * game's.
+ */
+typedef CollisionTrace (*PMoveBombTracer)(const Vec3 start, const Vec3 end, void *data);
+
+/**
+ * @brief Follows a bomb released at `origin` with `velocity` as it falls through still air, as the
+ * game's bombs fall but for the wind, a fifth of a second at a time, until `trace` finds that it
+ * strikes something or it is spent. The bomb sight reckons where a bomb will fall so, and leaves the
+ * wind to its aimer.
+ * @return True, with the point that it strikes, if it strikes anything before it is spent; or false,
+ * with the point that it is spent at.
+ */
+bool Pm_BombFall(Vec3 origin, Vec3 velocity, PMoveBombTracer trace, void *data, Vec3 *impact);
 
 /**
  * @brief An anti-aircraft gun's shell's muzzle velocity, in metres per second, and its drag, by which the

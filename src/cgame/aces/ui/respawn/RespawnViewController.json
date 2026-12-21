@@ -97,13 +97,20 @@
                       "control": {
                         "class": "CvarSelect",
                         "identifier": "bombs",
-                        "var": "bombs",
+                        "var": "bombLoad",
                         "expectsStringValue": true
                       }
                     }
                   ]
                 }
               ]
+            },
+            {
+              "class": "Button",
+              "identifier": "spectate",
+              "title": {
+                "text": "Spectate"
+              }
             }
           ]
         }

@@ -55,7 +55,7 @@ what they cannot find there.
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
-- `terrainfu/`: make a map's terrain, one subcommand a step: `heights`, `map`, `roads`, `brushes`, `ground`, `front`, `mask` and `chart`
+- `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `heights`, `map`, `roads`, `brushes`, `ground`, `front`, `mask` and `chart`
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
@@ -169,10 +169,13 @@ lists a subcommand's options.
 
 | Subcommand | Makes | From |
 |---|---|---|
+| `terrainfu xcf` | the heightmap, terrain map, city mask and front's mask, from one file | a layered GIMP `.xcf`, and GIMP 3 |
 | `terrainfu heights` | the heightmap, a 16 bit grayscale PNG | fractal noise |
 | `terrainfu dem` | the heightmap, cut from a survey's elevation model | a GeoTIFF or ASCII grid of metres |
 | `terrainfu map` | the terrain map, of roads (R), woods (G) and rivers (B) | the heightmap |
 | `terrainfu roads` | the terrain map again, with more villages and roads | the heightmap and terrain map |
+| `terrainfu streets` | the terrain map again, its roads at one width and its city's blocks cut by lanes | the terrain map and city mask |
+| `terrainfu grade` | the heightmap again, graded along its rivers so that their water lies just below their banks | the heightmap and terrain map |
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
@@ -180,6 +183,33 @@ lists a subcommand's options.
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
 installed script, run it as `PYTHONPATH=src/tools python3 -m terrainfu SUBCOMMAND`.
+
+### terrainfu xcf
+
+Makes a map's source images from its layered GIMP file, so that the `.xcf` is the one place a map is painted: its
+heightmap, its terrain map of roads (R), woods (G) and rivers (B), its city mask and the mask of its front. It writes
+`NAME-heightmap.png`, `NAME-terrain.png`, `NAME-city.png` and `NAME-front.png`, the sources that cappy's own are.
+
+```bash
+terrainfu xcf verdun.xcf . --heightmap-pixels 2048
+```
+
+- **GIMP 3 must be installed.** A layer's live filters, such as a blur or noise added to it as a filter, are stored
+  in the file beside its pixels, and only GIMP renders them: a reader of the `.xcf` alone sees the layer without
+  them. `terrainfu xcf` runs GIMP's `gimp-console-3.*`, found on the PATH, in `/Applications/GIMP.app`, or named
+  by the `GIMP` environment variable, and has it stack each group of layers. It takes a minute or two.
+- A layer is in the group that its name starts with: `forest*` the woods, `roads*`, `water*` the rivers and lakes,
+  `city*` the city, `front*` the front and `heightmap*` the ground's height, white the highest. Several layers
+  of a group are stacked as GIMP stacks them, with their blend modes, opacity and filters, so `heightmap` the noise
+  and `heightmap2` the blurred rivers cut into it are one heightmap. Every group must have a layer; a layer that is
+  in none is named and not used. A hidden layer is not used.
+- A road, wood or river is where its group is painted over half opaque; the colour it is painted in is no matter.
+  The city mask is the city layer, as `terrainfu ground --city` and sceneryfu's `--city` read it.
+- The heightmap is the mean of blocks of the painted pixels, `--heightmap-pixels` across (2048 by default), and is
+  blurred by `--smooth` of its pixels (1 by default): the `.xcf` holds 8 bits, a step of a metre or two where the
+  ground is steep, which the ground's normal map would show as terraces.
+- The images are committed beside the `.xcf`, so a map builds without GIMP. Make them again, and commit them, when
+  the `.xcf` changes: the timestamps of a checkout say nothing of that, so no rule of a Makefile does it itself.
 
 ### terrainfu heights
 
@@ -279,6 +309,59 @@ terrainfu roads cappy-heightmap.png cappy-terrain.png cappy-terrain.png --size 1
 
 It needs numpy, scipy, scikit-image and Pillow.
 
+### terrainfu streets
+
+Redraws a painted terrain map's roads at one width, and cuts lanes through its city's large blocks, and writes it
+again. A road painted by hand is as wide as the brush that painted it, and Verdun's were 58 units, three times
+cappy's; so the painter chooses where the roads run, and this how wide they are.
+
+```sh
+terrainfu streets verdun-terrain.png out/verdun-streets.png --size 12000 --city verdun-city.png
+```
+
+- Every road's middle is found, and the road drawn again about it, `--width` wide (12). A road painted twice as wide
+  as the roads mostly are, a square or a roundabout, is kept as it was painted.
+- With `--city`, the city's blocks, its ground that no road, water or wood takes, are cut by lanes `--lane-width` wide
+  (6) until none is longer than `--block` (150). A block is cut across its longer side, square to the way its edges
+  mostly face, a quarter turn alike, as streets meet square, through its middle give or take 15% and turned by up to
+  3 degrees; then each part is cut again. A lane runs to the block's edges: to the streets, the water, the woods or
+  the city's edge. `--seed` chooses the lanes.
+- The woods (G) and water (B) are kept, and only the roads (R) change. sceneryfu stands its houses along the lanes as
+  along any road.
+
+On Verdun, the painted roads' 0.82 million pixels came to 0.31 million, 91,000 of them lanes, in 2.5 seconds. It
+needs numpy, scipy, scikit-image and Pillow.
+
+### terrainfu grade
+
+Grades a heightmap along its terrain map's rivers, and writes it again, the same size, for every later step to read.
+A river's water never rises downstream, so `terrainfu brushes` holds each reach below the lowest bank anywhere
+upstream of it; a river painted across rolling land then sinks into a gorge. On Verdun, painted over noise, the
+ground beside the rivers stood a median 64 units above their water. Grading cuts each river a valley through the
+rises and fills the dips under it, as a river would have worn its land.
+
+```sh
+terrainfu grade verdun-heightmap.png out/verdun-streets.png out/verdun-heightmap.png --size 12000 12000 --z-range 0 400
+```
+
+- Each body of water is worked on a grid `--cell` across (12), ordered from its mouth, where it leaves the map at
+  its lowest bank, or its lowest bank if it does not leave. Its bank is the land beside it, smoothed along its course
+  over `--smoothing` (150).
+- Its level never rises downstream. It lies between the lowest bank anywhere upstream, which only cuts the land, and
+  the highest anywhere downstream, which only fills it, `--fill` of the way from the first to the second (0.5). Water
+  three times wider than its river mostly is, is a lake, and flat.
+- The water and the land within `--bank` of it (60) are at the level: farther than `brushes` takes the ground beside
+  the water for its bank, 53 at its default `--finest` of 23, so that none of that lies lower and holds the water
+  down. Beyond, the land's shape, without its detail finer than 30, stands between two cones from the bank: land
+  above the one rising at `--slope` (20 degrees) is cut down to it, a valley's walls, and land below the one falling
+  at `--fall` (35) is filled up to it, a causeway's sides. The rest is left as it was, and the detail is laid back
+  over the graded land.
+
+On Verdun, the ground 5 to 30 units beside the water stands a median 1.1 above it, the freeboard, where it stood
+64 to 83 above; 13% of the land beyond the banks is graded, cut by up to 86 and filled by up to 63, in 45 seconds,
+most of it the cones. `brushes` lays the water a little lower on a steep reach, toward the water just downstream:
+on a river climbing eight in a hundred, up to 3.5 below the bank. It needs numpy, scipy, scikit-image and Pillow.
+
 ### terrainfu brushes
 
 Builds terrain from a grayscale heightmap, 16 or 8 bit, as Valve 220 brushwork in worldspawn, and
@@ -307,7 +390,11 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--water-pond-depth` | 10 | the same for a pond, a body of water not much longer than it is wide |
 | `--water-freeboard` | 1 | how far the water lies below the lowest bank beside it |
 | `--water-refine` | 4 | how many finer cells across each cell that the water touches is split into |
-| `--water-margin` | 1 | how many cells more, all round, are refined |
+| `--water-margin` | 1 | how many cells more, all round, are refined, or with `--tolerance` how many finest leaves |
+| `--tolerance` | none | lay each cell as a quadtree whose leaves halve until the ground is within this many units of the heightmap's |
+| `--finest` | an eighth of `--cell` | with `--tolerance`, the least a leaf halves to |
+| `--shore` | `--finest` | with `--tolerance` and `--water`, the least a leaf halves to along the water's painted edge |
+| `--shore-width` | twice `--shore` | how far either side of the painted edge the leaves halve to `--shore` |
 | `--wall` | 64 | the sky box's thickness |
 | `--key KEY VALUE` | none | a worldspawn key, such as `message`, `sky`, `ambient` or `fog_far`; repeatable |
 
@@ -320,13 +407,35 @@ center, so that the folds follow ridges and valleys instead of notching across t
 as near, the diagonals alternate, so that flat ground has no grain. An 8192 by 8192 image takes
 under a second.
 
+`--tolerance` spends the brushes where the ground needs them, rather than evenly. Each cell is then the root
+of a quadtree: a leaf, two prisms as a cell is, halves into four while it is larger than `--finest` and the
+ground departs from its triangles by more than the tolerance anywhere over it, measured at four points across
+each finest leaf, each way. The ground is the heightmap's, carved by `--water`, so that a river's sloping banks
+take small leaves and its flat bed large ones. The leaves halve the cell's grid lines in whole units, so a leaf
+is `--cell` / 2^n across, the nearest to `--finest`; a cell of 188 with `--finest 23` halves three times, to 23
+or 24. A vertex inside the edge of a larger leaf takes the height on that edge's line, exactly, as a refined
+cell's seam does, so that no crack opens.
+
+The shoreline is where the water's plane meets the ground's, a straight line across each triangle, so the
+leaves within `--shore-width` of the water's painted edge, either side, halve on down to `--shore`. The water is
+laid over the leaves that hold its carve, and `--water-margin` finest leaves more, whatever their size, and
+`--water-refine` is not used. Of their vertices, those on a leaf the water does not reach stay, as a refined
+cell's seams do; those inside the edge of a larger one of them, its pins, take the ground and the water on
+that edge once the water is laid, so that neither the ground nor the water's surface opens a crack. A pin and
+the ends of its edge never move onto a river's middle.
+
+On Verdun's 12 km, a 188 root, a 23 finest, a tolerance of 4 and a 12 shore 6 wide lay 222,000 brushes, 61,000
+of them water, of which 35,660 leaves of 11 or 12 lay the shore; the 120 unit grid that the quadtree replaced
+was 10,000 cells, off by more than 10 in one in seven, and its rivers' shores were laid in 24 unit cells. The
+buildings' 30,000 hulls take the map to 252,000 brushes, and its pk3 to 91 MB. A shore of 6 would need 431,000.
+
 `--sky-box` stands sky walls `--wall` thick around the terrain, from its base to the ceiling, and lays
 a sky ceiling over them. The map's `block_size` is the smallest that keeps quemap's blocks within
 bounds, unless `--key block_size` gives one. Keep the box inside about `±8176` for a 16 km map, so
 that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
-(0x80000): a 16 km square fits at most 181 by 181 cells, of about 90 units, before `MAX_BSP_BRUSHES` (0x10000)
+(0x400000): a 16 km square fits at most 362 by 362 cells, of about 45 units, before `MAX_BSP_BRUSHES` (0x40000)
 runs out too. Cappy's rivers, which run the length of its ravines, refine 748 cells four ways, which with the water's
 2,655 brushes and its 901 buildings' hulls comes to 41,493 brushes and 341,237 sides in the BSP, 63% and 65% of the
 limits; its planes, at 84% of `MAX_BSP_PLANES`, are nearest theirs.
@@ -383,8 +492,8 @@ Each body of water, a connected region of blue, is made in three steps.
    the water's are. A column under 0.25 cubic units, a sliver at a shoreline, is dropped. The water goes in
    worldspawn after the sky box.
 
-Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x10000) and `MAX_BSP_BRUSH_SIDES`
-(0x80000), which is what limits `--water-refine`: each refined cell costs 2 * refine^2 brushes in place of two, and
+Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x40000) and `MAX_BSP_BRUSH_SIDES`
+(0x400000), which is what limits `--water-refine`: each refined cell costs 2 * refine^2 brushes in place of two, and
 quemap adds an axial bevel to a brush for each axis direction it has no face toward, three for a terrain prism and
 four to six for a column of water, whose top and bottom slope. `terrainfu brushes` stops with a message if its own
 brushes are over either, though the buildings' hulls that sceneryfu adds count too. On cappy, the shore lies a median
@@ -618,6 +727,14 @@ far their walls reach below the ground.
   such as a windmill's sails, an entry's `hull` gives the box about the model's origin instead:
   `{"x": [x0, x1], "y": [y0, y1], "height": top}`. In the BSP a hull takes six brush sides, or ten if
   it is turned off the axes, for quemap's axial bevels.
+- Neighbouring buildings share a hull, the smallest box about theirs, up to the highest of their tops,
+  so that a row of houses takes one brush instead of one each. A building gathers its nearest neighbours
+  first, while the box stays no longer than `--hull-span` (40), takes in no open ground wider than 6, a
+  gap that no aircraft flies through, covers none of the terrain map's roads, and holds tops within 3 of
+  each other, and no more than 12 buildings. A building with a `hull` of its own keeps it alone, as does
+  every building at `--hull-span 0`. On Verdun, 36,741 buildings stand in 26,119 hulls, 10,622 fewer
+  brushes. Hulls spend the brush limit far more than the pk3's size, which the terrain's drawn faces
+  fill.
 
 Buildings need numpy, scipy and scikit-image, as the other image tools do.
 

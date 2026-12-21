@@ -37,6 +37,7 @@ static const struct {
   { "pics/camera-first_person", "1st Person" },
   { "pics/camera-third_person", "3rd Person" },
   { "pics/camera-follow", "Follow" },
+  { "pics/camera-cinema", "Cinema" },
   { "pics/camera-spectate", "Free Flight" }
 };
 

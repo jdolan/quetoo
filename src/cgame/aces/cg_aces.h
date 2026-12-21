@@ -36,11 +36,11 @@
  */
 
 /**
- * @brief The exhaust a running engine leaves, which is seen from afar to find an aircraft by. Its
- * puffs come every CG_EXHAUST_INTERVAL milliseconds within CG_EXHAUST_NEAR metres, at twice that
- * within CG_EXHAUST_FAR, and at three times beyond, and are drawn no farther than CG_EXHAUST_RANGE.
- * They grow up to CG_EXHAUST_MAX_SCALE times larger with distance, to stay seen, and last
- * CG_EXHAUST_LIFETIME milliseconds, fading.
+ * @brief The exhaust a running engine leaves, which is seen from afar to find an aircraft by, drawn
+ * no farther than CG_EXHAUST_RANGE. Its puffs grow larger with distance beyond CG_EXHAUST_NEAR metres,
+ * up to CG_EXHAUST_MAX_SCALE times, to stay seen, and last CG_EXHAUST_LIFETIME milliseconds, fading.
+ * Where its aircraft hardly moves, as it stands, they come every CG_EXHAUST_INTERVAL milliseconds
+ * within CG_EXHAUST_NEAR, at twice that within CG_EXHAUST_FAR, and at three times beyond.
  */
 #define CG_EXHAUST_INTERVAL 60
 #define CG_EXHAUST_NEAR 150.f
@@ -48,17 +48,24 @@
 #define CG_EXHAUST_RANGE 900.f
 #define CG_EXHAUST_MAX_SCALE 5.f
 #define CG_EXHAUST_LIFETIME 2500
-#define CG_EXHAUST_INTERVAL_STEAM 80
+
+/**
+ * @brief An engine's exhaust, its soot and its steam are trails that its aircraft lays along its path:
+ * a puff every CG_TRAIL_SPACING metres, as much farther apart as its puffs are larger with distance,
+ * no more than CG_TRAIL_PUFFS of them a frame. Each is CG_TRAIL_FAINT as dark, or as bright, as a puff
+ * on its own, as a misfire's is, so that they run together into one trail, no stronger for it.
+ */
+#define CG_TRAIL_SPACING .25f
+#define CG_TRAIL_PUFFS 32
+#define CG_TRAIL_FAINT .25f
 
 /**
  * @brief A hot engine's steam, and a rich one's soot, trail as far as a damaged engine's smoke is seen,
  * and are drawn to CG_ENGINE_TRAIL_RANGE. A rich engine smokes from CG_SOOT_FROM of the way to its
- * rich end, thickest there, its puffs every CG_SOOT_INTERVAL milliseconds at its thickest and three
- * times that at its thinnest, widening with distance as the exhaust's do.
+ * rich end, thickest there.
  */
 #define CG_ENGINE_TRAIL_RANGE 3000.f
 #define CG_SOOT_FROM .15f
-#define CG_SOOT_INTERVAL 50
 
 /**
  * @brief An engine misfires from CG_MISFIRE_FROM of the way to either end of its mixture, coughing
@@ -478,9 +485,10 @@ bool Cg_Allows(GameRealism realism);
 bool Cg_IsFlying(void);
 
 /**
- * @return True if a demo plays back the pilot in flight, with the camera on them rather than flying
- * free: it is placed, their aircraft drawn and its slipstream heard as they were live, in the cockpit
- * or behind it, though nothing here flies it or predicts it.
+ * @return True if we watch another pilot fly, from their cockpit or behind them: chasing them,
+ * live or in a demo, or playing back a demo of their flight with the camera on them rather than
+ * flying free. Their aircraft is placed, drawn and heard as our own is, though nothing here flies it
+ * or predicts it.
  */
 bool Cg_IsWatchingFlight(void);
 
@@ -686,9 +694,10 @@ void Cg_AddPieces(void);
 void Cg_AddFires(void);
 
 /**
- * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke.
+ * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke, `scale` times as large as
+ * a 20 lb bomb's, its `Pm_BombScale`.
  */
-void Cg_Burst(const Vec3 origin);
+void Cg_Burst(const Vec3 origin, float scale);
 
 /**
  * @brief An aircraft crashing, as violently as the velocity it struck at: a flash and a fireball of its
@@ -771,8 +780,10 @@ CGameSprite *Cg_AddPropwashSprite(const CGamePropwash *propwash, const CGameSpri
  * @brief A thin exhaust that a running engine leaves behind it, so that others can find the
  * aircraft. It darkens the sky behind it, and darkens it more with the engine's speed. A rotary's is
  * a light bluish grey from its castor oil, and an inline's a darker grey-brown.
+ * @param density 1 for a puff on its own, as an engine's coughs are, or CG_TRAIL_FAINT for one of its
+ * trail.
  */
-void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance, const CGamePropwash *propwash);
+void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance, float density, const CGamePropwash *propwash);
 
 /**
  * @brief Loads the sprites of the droplets of castor oil that a rotary throws onto its pilot's goggles.
@@ -803,14 +814,16 @@ void Cg_EngineTrail(const ClientEntity *ent, const Vec3 engine, const CGamePropw
 /**
  * @brief Trails white steam behind a water-cooled engine above its safe temperature, boiling from its
  * radiator, larger with distance to stay seen.
+ * @param density As `Cg_EngineExhaust`'s.
  */
-void Cg_EngineSteam(const Vec3 engine, float distance, const CGamePropwash *propwash);
+void Cg_EngineSteam(const Vec3 engine, float distance, float density, const CGamePropwash *propwash);
 
 /**
  * @brief Puffs black smoke from a rich engine's exhaust, the fuel it does not burn, darker and thicker
  * as its soot, from 0 to 1, thickens, and larger with distance to stay seen.
+ * @param density As `Cg_EngineExhaust`'s.
  */
-void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance, const CGamePropwash *propwash);
+void Cg_EngineSoot(const Vec3 engine, const Vec3 forward, float soot, float distance, float density, const CGamePropwash *propwash);
 
 /**
  * @brief Coughs our engine, or another's, as it misfires near either end of its mixture: a rich one
@@ -1145,6 +1158,17 @@ void Cg_ChooseSpawnPlace(const CGameSpawnPlace *place);
  * hooks, and the prediction of our aircraft.
  */
 void Cg_InstallView(void);
+
+/**
+ * @return True if the pilot looks through their aircraft's bomb sight: they toggled it, and they fly
+ * an aircraft that has one, themselves.
+ */
+bool Cg_BombSighting(void);
+
+/**
+ * @brief Toggles the bomb sight of the aircraft we fly, or tells the pilot that it has none.
+ */
+void Cg_BombSight_f(void);
 
 /**
  * @return Where our aircraft is, and its attitude, as the camera was placed from it this frame, where

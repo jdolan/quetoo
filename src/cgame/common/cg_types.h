@@ -265,6 +265,12 @@ typedef enum {
    */
   CAMERA_FOLLOW,
 
+  /**
+   * @brief Stands still ahead of the subject and off to its side, and watches them come and go by;
+   * then moves on ahead of them again, as a film's camera would.
+   */
+  CAMERA_CINEMA,
+
   CAMERA_MODE_TOTAL
 } CGameCameraMode;
 
@@ -309,6 +315,38 @@ typedef struct {
    */
   bool following;
 } CGameFollowState;
+
+/**
+ * @brief Cinema camera state: the spot it watches the subject from, and what it watched last.
+ */
+typedef struct {
+  /**
+   * @brief Where the camera stands, until the subject has gone by.
+   */
+  Vec3 anchor;
+
+  /**
+   * @brief The subject's way when the camera took its stand, along which it is watched pass.
+   */
+  Vec3 dir;
+
+  /**
+   * @brief How far ahead of the subject the camera took its stand.
+   */
+  float lead;
+
+  /**
+   * @brief When the camera took its stand, or 0 for none.
+   */
+  uint32_t time;
+
+  /**
+   * @brief The subject's entity, and where it was last frame, so that a new subject, or one that has
+   * leapt to a spawn point, is met with a new stand.
+   */
+  int32_t subject;
+  Vec3 last;
+} CGameCinemaState;
 
 /**
  * @brief Free-flight camera state for demo playback: a locally-owned `PM_SPECTATOR` movement
@@ -557,6 +595,11 @@ typedef struct {
    * @brief Free-flight camera state, used during demo playback only.
    */
   CGameSpectateState spectate;
+
+  /**
+   * @brief Cinema camera state, shared by live spectating and demo playback.
+   */
+  CGameCinemaState cinema;
 
   /**
    * @brief For each entity, the anchor of a new projectile of the viewed player.

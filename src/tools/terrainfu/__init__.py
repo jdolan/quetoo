@@ -1,9 +1,12 @@
 """Make a map's terrain, from the heightmap to the ground the aircraft fly over, one subcommand a step.
 
+  xcf      makes a map's heightmap, terrain map, city mask and front's mask from the layers of one GIMP file
   heights  makes a heightmap from fractal noise
   dem      makes a heightmap from an elevation model, a survey's GeoTIFF or ASCII grid, cut to the map's square
   map     makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
   roads    adds villages and roads to a terrain map, where they are asked for, keeping what it holds
+  streets  redraws a terrain map's painted roads at one width, and cuts lanes through a city's large blocks
+  grade    grades the heightmap along the terrain map's rivers, so that their water lies just below their banks
   brushes  makes the terrain's brushes, worldspawn and sky box from the heightmap
   ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
   front    draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
@@ -21,10 +24,14 @@ import sys
 
 # the subcommands, in the order a map is made: each one's module and what it makes
 COMMANDS = {
+  "xcf": ("xcf", "Make a map's heightmap, terrain map, city mask and front mask from the layers of its GIMP .xcf."),
   "heights": ("heights", "Generate a 16 bit grayscale heightmap from fractal noise, for `terrainfu brushes`."),
   "dem": ("dem", "Make a heightmap from an elevation model, cut to the map's square, from a survey's GeoTIFF or ASCII grid."),
   "map": ("terrainmap","Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B)."),
   "roads": ("roads", "Add villages and roads to a terrain map, where they are asked for, keeping its rivers, woods and roads."),
+  "streets": ("streets", "Redraw a terrain map's painted roads at one width, and cut lanes through its city's large blocks."),
+  "grade": ("grade", "Grade a heightmap along its terrain map's rivers, cutting valleys through rises and filling dips, so "
+                     "that their water lies just below their banks."),
   "brushes": ("brushes", "Build terrain from a grayscale heightmap as integer-exact Valve 220 brushwork, centered "
                          "on the origin, and optionally enclose it in a box of sky."),
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),

@@ -30,6 +30,12 @@
 #define DEMO_ENTITY_MARGIN 128
 
 /**
+ * @brief The room that the config strings leading a frame leave it, for its header and player
+ * state, so that they never crowd out the frame itself.
+ */
+#define DEMO_FRAME_MARGIN 1024
+
+/**
  * @brief Writes a length + frameNum prefixed chunk to the demo file.
  */
 static void Cl_WriteDemoChunk(const void *data, size_t size, int32_t frameNum) {
@@ -91,7 +97,8 @@ static void Cl_WriteDemoHeader(void) {
   // write out messages to hold the startup information
   Mem_InitBuffer(&msg, buffer, sizeof(buffer));
 
-  // write the server data
+  // write the server data, in a chunk of its own, so that every later chunk of the setup opens
+  // with its config strings, as each frame's does (see Sv_LoadDemoConfigStrings)
   Net_WriteByte(&msg, SV_CMD_SERVER_DATA);
   Net_WriteLong(&msg, PROTOCOL_MAJOR);
   Net_WriteLong(&msg, cls.cgame->protocol);
@@ -99,6 +106,9 @@ static void Cl_WriteDemoHeader(void) {
   Net_WriteString(&msg, Com_Game());
   Net_WriteString(&msg, Com_Cgame());
   Net_WriteString(&msg, cl.configStrings[CS_MESSAGE]);
+
+  Cl_WriteDemoChunk(msg.data, msg.size, 0);
+  msg.size = 0;
 
   // and configStrings
   for (int32_t i = 0; i < MAX_CONFIG_STRINGS; i++) {
@@ -183,6 +193,17 @@ void Cl_WriteDemoMessage(void) {
   MemBuf msg;
   byte buffer[MAX_MSG_PAYLOAD];
   Mem_InitBuffer(&msg, buffer, sizeof(buffer));
+
+  // the config strings that changed since the last frame lead this one: a seek reads each frame's
+  // there, and gives the viewer every one that it jumps past (see Sv_SeekDemo)
+  if (cls.demo.configSize) {
+    if (cls.demo.configSize + DEMO_FRAME_MARGIN <= msg.maxSize) {
+      Mem_WriteBuffer(&msg, cls.demo.configBuffer, cls.demo.configSize);
+    } else {
+      Com_Warn("Demo frame %d too large: dropped %zu bytes of config strings\n", frameNum, cls.demo.configSize);
+    }
+    cls.demo.configSize = 0;
+  }
 
   // the level's own frame number, as the server sent it, so that playback's clock is the level's:
   // the module reads the time of day, the clouds and the wind from it, as it did live
@@ -324,6 +345,7 @@ void Cl_DemoStartRecording_f(void) {
   cls.demo.lastFrameNum = -1;
   cls.demo.startFrameNum = -1;
   cls.demo.eventSize = 0;
+  cls.demo.configSize = 0;
   memset(&cls.demo.header, 0, sizeof(cls.demo.header));
 
   Com_Print("Recording to %s. Type ^2stop^7 to stop.\n", cls.demo.filename);

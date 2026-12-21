@@ -121,6 +121,33 @@ void Pm_ProjectileMoveInAir(Vec3 *origin, Vec3 *velocity, float drag, float seco
 }
 
 /**
+ * @brief The time, in seconds, between the points of a bomb's fall that `Pm_BombFall` traces between: a
+ * bomb's path between them, a curve, is never more than a few centimetres from the line traced.
+ */
+#define PM_BOMB_FALL_STEP .2f
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_BombFall(Vec3 origin, Vec3 velocity, PMoveBombTracer trace, void *data, Vec3 *impact) {
+
+  for (float time = 0.f; time < PM_BOMB_LIFE / 1000.f; time += PM_BOMB_FALL_STEP) {
+
+    const Vec3 start = origin;
+    Pm_ProjectileMoveInAir(&origin, &velocity, PM_BOMB_DRAG, PM_BOMB_FALL_STEP, Vec3_Zero());
+
+    const CollisionTrace tr = trace(start, origin, data);
+    if (tr.startSolid || tr.fraction < 1.f) {
+      *impact = tr.end;
+      return true;
+    }
+  }
+
+  *impact = origin;
+  return false;
+}
+
+/**
  * @brief How much more thrust a counter-rotary's slower, larger propeller keeps than another's
  * between standing and the maximum speed: a tenth more at the climbing speed, where the climb is
  * fit. Standing, it is held to another's, which a take-off's bite already multiplies, so that it

@@ -133,6 +133,8 @@ of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 | `+attack` | Mouse 1 | Fires the guns |
 | `+attack2` | X | Releases a bomb, one each press |
 | `+attack3` | F | Fires a flare, one each press |
+| `bombSalvo` | Shift+X | Steps the bombs that a press of the release drops at once: 1, 2, 4, 8, and 1 again |
+| `bombSight` | Z | Looks through a level bomber's bomb sight, at where a bomb released now would fall in still air, or looks away again |
 | `engineToggle` | Shift+E | Switches the magnetos on or off; a stopped engine that does not catch in a few coughs switches them off again |
 | `engineStart`, `engineStop` | | Switch the magnetos on, and off |
 | `+blipEngine` | B | Holds a rotary engine's blip switch |
@@ -150,6 +152,12 @@ of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 
 The auto-level is only ever engaged by you. Pulling a mixture or radiator lever takes it from its
 automatic setting for the rest of the flight.
+
+The bomb sight looks down from beneath a level bomber, its cross on where a bomb released now would
+fall, and turns with the airframe, so that the way you fly is up the sight and what you fly toward comes
+down it to the cross. It reckons the fall in still air: the wind carries every bomb, and allowing for it
+is yours, by aiming upwind of the target. It is the Handley Page O/400's, the Gotha G.V's, the Caproni
+Ca.3's, the Breguet 14's and the Caudron G.4's, and the zoom works through it.
 
 ## Input modes
 
@@ -188,7 +196,7 @@ forward, left and up (default `0 0 0`).
 | `skin` | `pilot/default` | Your pilot, as `<model>/<skin>`, as in Quetoo: the player model seated in the aircraft you fly, which you choose on the Play menu's Player tab. A user info setting |
 | `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
 | `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
-| `bombs` | `-1` | The bombs to spawn with, or `-1` for as many as the aircraft carries. The server clamps it to what the aircraft carries. A user info setting |
+| `bombLoad` | `1` | The bomb load to spawn with, which you choose on the spawn menu: `0` for none, or the number of one of the aircraft's loads, counting from `1`, each whole and then halved: `2` is the half of the first. The server gives you the first for a load the aircraft has not. A user info setting |
 | `cg_vegetationDensity` | `1` | The density of trees and plants, as a multiple of the map's; `0` for none |
 | `cg_grassDensity` | `1` | The density of grass, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `4` |
 | `cg_thirdPerson` | `0` | The chase camera |
@@ -466,7 +474,7 @@ wants them down.
 
 The enemy's bombs that fall on a team's field, or within a bomb's blast of its edge, damage it, and its own
 team's do not. When their damage reaches its `health`, 1,200 unless it says otherwise, some six 20 lb bombs
-on it, the field is closed, bombed out, for its `repair`, 180 seconds unless it says otherwise: no one
+on it, or two of 112 lb, the field is closed, bombed out, for its `repair`, 180 seconds unless it says otherwise: no one
 spawns at it, the spawn menu does not offer it, and its marker says so, "Bertangles (closed)". Everyone is
 told, "Bertangles is bombed out by Udet, and closed for 3 minutes", and the enemy pilot who did it the most
 harm scores its `points` to the player's score, 5 unless it says otherwise, as a destruction does; the objective points it scores are those of the objective it counts toward, by its `objective` key.
@@ -975,7 +983,7 @@ and every key is checked: one that is misspelt, or a value of the wrong kind, is
 place in the file, and the aircraft is left out. An aircraft's `name` is its directory's: its
 identity, and the aircraft of a pilot's `aircraft`. Its `model`, if set, names the directory it shares
 with another aircraft, whose parts it takes: the Fokker D.VIIF flies the D.VII's model and wears its
-liveries, as the Albatros D.III does the D.Va's. Adding an aircraft is adding its directory: no code changes.
+liveries. Adding an aircraft is adding its directory: no code changes.
 
 Its **seats** are where its crew sit, each the origin of the pilot model seated there, in the
 aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and no more than its
@@ -983,6 +991,37 @@ aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and 
 their `skin` dresses them, and is left out of the view from their own cockpit. Every other seat,
 an observer's or a gunner's, is the default pilot's, `pilot/default`, whom the pilot sees from the
 cockpit too.
+
+Its **bomb sight**, a level bomber's, is where its aimer looks down from, in its space:
+`"bombSight": [x, y, z]`, beneath its floor, where nothing of the aircraft hides the ground below and
+ahead. An aircraft with no sight leaves it out, and one with no bombs has none.
+
+Its **bomb loads** are what it may carry, each so many bombs of one type:
+`"bombLoads": [ { "bomb": "112lb", "count": 16 }, ... ]`, none for an aircraft that carried none. The
+spawn menu offers each whole and then halved, at half as many bombs, but a load of one bomb, and a bot
+flies with the first. The types are `bg_aircraft.c`'s, each at its actual mass, which is not always its
+nominal one: the 20 lb Cooper weighed 24 lb.
+
+| Bomb | Mass | Of |
+|---|---|---|
+| `20lb` | 10.9 kg | The British 20 lb Cooper, the fighters' bomb |
+| `112lb` | 52.8 kg | The British 112 lb, Marks VI and VII |
+| `250lb` | 113.4 kg | The British 250 lb heavy case |
+| `1650lb` | 748.4 kg | The British 1,650 lb SN, the largest of the war, carried by the O/400 |
+| `8kg` | 8 kg | The French 115 mm, Michelin's |
+| `40kg` | 40 kg | The French 155 mm "bombe de pénétration" |
+| `10kg` | 10 kg | The German Carbonit, of 1915 |
+| `12.5kg`, `50kg`, `100kg`, `300kg` | | The German PuW bombs, from 1916 |
+
+A bomb's damage grows with its mass from the Cooper's 200, and its blast's radius with the cube root of
+its mass from the Cooper's 30 m, as a blast's reach grows with the cube root of its charge: a 112 lb
+bomb's reaches 51 m, and the SN's 123 m. It is drawn, and bursts, as many times larger, and whistles lower.
+The British types are the Air Ministry's, by its "Details of Aerial Bombs" (1918). A bomb of an air force
+whose bombs no source names, such as Italy's, is flown as the type of its mass. GitHub issue #1242 has the
+sources.
+
+An aircraft's `emptyMass` is its loaded `mass`, which its figures are fitted at, less its crew, its fuel,
+its bullets and its first load, so that with its first load aboard it flies at its loaded mass.
 
 ### The pilot
 
@@ -1031,6 +1070,11 @@ rotary's cylinders spin with its propeller, so they cool themselves at rest (`ai
 as the engine turns faster (`spinAirflow`), and the air of its flight adds a little
 (`speedAirflow`): at full power it runs at the top of its range standing still, in the upper middle
 climbing, and in the middle at its maximum speed. Its `fuelBurn` is in litres per kilowatt hour.
+Its `exhaust` is where its exhaust leaves its cowling, at the edge of its hit box, and where its
+trail starts, for the slipstream to turn about its propeller's axis: `bottom`, a rotary's unless it
+says otherwise, as its cowling is open there; `right`, an inline's unless it says otherwise, as a
+straight engine's manifold is; or `sides`, as a vee's banks are, the Hispano-Suiza's, the Renault's
+and the Rolls-Royce's.
 
 A **gun**'s `spread` is in radians, either way: 0.006 is about a third of a degree. Its `interval`
 is in milliseconds: 133 is 450 rounds a minute. A pilot's guns fire together, as fast as the slowest
