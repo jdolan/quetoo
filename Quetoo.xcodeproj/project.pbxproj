@@ -623,6 +623,7 @@
 		ACE5F1700000000000000019 /* AcesCreateServerViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5F1700000000000000018 /* AcesCreateServerViewController.css */; };
 		ACE5F170000000000000001B /* AcesCreateServerViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5F170000000000000001A /* AcesCreateServerViewController.json */; };
 		ACE5E71100000000000000D0 /* AcesSettingsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E71100000000000000C0 /* AcesSettingsViewController.c */; };
+		ACE5A11E0000000000000002 /* aces.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E0000000000000001 /* aces.css */; };
 		ACE5E71100000000000000D2 /* AcesSettingsViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E71100000000000000C2 /* AcesSettingsViewController.css */; };
 		ACE5E0000000000000000051 /* FlightControlsViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000042 /* FlightControlsViewController.css */; };
 		ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000044 /* FlightTab.json */; };
@@ -2929,6 +2930,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ACE5A11E0000000000000003 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5A11E0000000000000002 /* aces.css in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		ACE5E0000000000000000083 /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -3546,6 +3557,7 @@
 		ACE5F170000000000000001A /* AcesCreateServerViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AcesCreateServerViewController.json; sourceTree = "<group>"; };
 		ACE5E71100000000000000C0 /* AcesSettingsViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesSettingsViewController.c; sourceTree = "<group>"; };
 		ACE5E71100000000000000C1 /* AcesSettingsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesSettingsViewController.h; sourceTree = "<group>"; };
+		ACE5A11E0000000000000001 /* aces.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = aces.css; sourceTree = "<group>"; };
 		ACE5E71100000000000000C2 /* AcesSettingsViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = AcesSettingsViewController.css; sourceTree = "<group>"; };
 		ACE7C5E00000000000004001 /* AcesMainViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesMainViewController.c; sourceTree = "<group>"; };
 		ACE7C5E00000000000004002 /* AcesMainViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesMainViewController.h; sourceTree = "<group>"; };
@@ -5446,6 +5458,7 @@
 		ACE5E000000000000000000A /* ui */ = {
 			isa = PBXGroup;
 			children = (
+				ACE5A11E0000000000000001 /* aces.css */,
 				ACE5E0000000000000000060 /* controls */,
 				ACE5E0000000000000000009 /* hud */,
 				ACE7C5E00000000000004004 /* main */,
@@ -7777,6 +7790,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = ACE500000000000000000064 /* Build configuration list for PBXNativeTarget "cgame-aces" */;
 			buildPhases = (
+				ACE5A11E0000000000000003 /* CopyFiles */,
 				ACE5E0000000000000000005 /* CopyFiles */,
 				ACE5E0000000000000000018 /* CopyFiles */,
 				ACE5E0000000000000000061 /* CopyFiles */,

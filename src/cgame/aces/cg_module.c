@@ -661,6 +661,19 @@ static MainViewController *Cg_MainViewController_Aces(void) {
 }
 
 /**
+ * @brief aces's look, doped linen: the stencil of a fuselage's serial for the menus, the tabs and
+ * the titles, and Libre Franklin for the rest. Both faces ship in aces-data.
+ */
+static Stylesheet *Cg_Stylesheet_Aces(void) {
+
+  Cg_CacheFont("ui/fonts/StardosStencil-Bold.ttf", "Stardos Stencil");
+  Cg_CacheFont("ui/fonts/LibreFranklin-Regular.ttf", "Libre Franklin");
+  Cg_CacheFont("ui/fonts/LibreFranklin-SemiBold.ttf", "Libre Franklin SemiBold");
+
+  return $$(Stylesheet, stylesheetWithResourceName, "ui/aces.css");
+}
+
+/**
  * @brief Closes the respawn menu as the client leaves the server, or the server changes its level,
  * so that the main menu shows no chart of a level that is gone, and the wait begins anew.
  */
@@ -816,6 +829,7 @@ void Cg_Module_Init(void) {
     Cg_SceneDidPopulate = Cg_SceneDidPopulate_Aces;
 
     Cg_MainViewController = Cg_MainViewController_Aces;
+    Cg_Stylesheet = Cg_Stylesheet_Aces;
 
     previous.StateDidClear = Cg_StateDidClear;
     Cg_StateDidClear = Cg_StateDidClear_Aces;

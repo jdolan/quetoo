@@ -65,7 +65,7 @@ AcesBotCollectionItemView > Text {
 }
 
 .botAircraft {
-  color: #8fb1bdff;
+  color: #66573f;
   font-size: 12;
 }
 
@@ -75,11 +75,50 @@ AcesBotCollectionItemView > Text {
 }
 
 .botCard > ProgressBar > .background {
-  background-color: #16303aff;
+  background-color: #ddd0b0;
 }
 
 .botCard > ProgressBar > .foreground {
-  background-color: #5fb3d3ff;
+  background-color: #7a6649;
+}
+
+/* A card is paper until its bot is chosen, and then in its team's color: the roundel's blue for the
+   Entente, the cross's black for the Central Powers */
+
+.botTeam AcesBotCollectionItemView {
+  background-color: #fcf8ec;
+  border-color: #b5a17c;
+  border-width: 1;
+}
+
+.botTeam AcesBotCollectionItemView > .selectionOverlay {
+  background-color: transparent;
+}
+
+#entente AcesBotCollectionItemView:selected {
+  background-color: #22346a;
+  border-color: #22346a;
+}
+
+#centralPowers AcesBotCollectionItemView:selected {
+  background-color: #1d1a15;
+  border-color: #1d1a15;
+}
+
+.botTeam AcesBotCollectionItemView:selected .botName {
+  color: #f3ecd9;
+}
+
+.botTeam AcesBotCollectionItemView:selected .botAircraft {
+  color: #d3d6de;
+}
+
+.botTeam AcesBotCollectionItemView:selected > .botCard > ProgressBar > .background {
+  background-color: #ffffff33;
+}
+
+.botTeam AcesBotCollectionItemView:selected > .botCard > ProgressBar > .foreground {
+  background-color: #efe3c6;
 }
 
 /* The time, the wind and the sky, three across, beneath the map list and the bots */

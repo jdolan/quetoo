@@ -142,14 +142,24 @@ static void render(View *self, Renderer *renderer) {
   Cg_AddAircraftPreview(scene, this->aircraft, this->livery, origin, angles,
                         fmodf(cgi.client->ticks * PREVIEW_PROPELLER, 360.f));
 
-  // a soft key light, high to the right and in front, which alone casts shadows; a cool fill from low
-  // on the left, to open the shadows; and a rim from behind, to lift the wings' edges from the dark
+  // the sun, as cappy's `light_sun` shines, high to the right and in front. It casts no shadow here:
+  // a directional light's shadow maps are the world's, which would be drawn about the preview
+  cgi.AddLight(scene, &(const RenderLight) {
+    .flags = R_LIGHT_DIRECTIONAL | R_LIGHT_NO_SHADOW,
+    .direction = Vec3_Normalize(MakeVec3(-.5f, -.7f, -.8f)),
+    .color = MakeVec3(1.f, .95f, .85f),
+    .intensity = 1.f,
+  });
+
+  // a soft key light where the sun is, which alone casts shadows, so that the wings shade the
+  // fuselage; a cool fill from low on the left, to open the shadows; and a rim from behind, to lift
+  // the wings' edges from the background
   const RenderLight lights[] = {
     {
       .origin = MakeVec3(distance * .5f, distance * .7f, distance * .8f),
-      .color = MakeVec3(1.f, .93f, .85f),
+      .color = MakeVec3(1.f, .95f, .85f),
       .radius = distance * 3.f,
-      .intensity = .66f,
+      .intensity = .33f,
     },
     {
       .origin = MakeVec3(distance * .6f, -distance * .9f, distance * .2f),

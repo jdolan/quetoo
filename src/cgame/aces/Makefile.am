@@ -39,6 +39,12 @@ AM_CFLAGS = \
 	@SDL3_CFLAGS@ \
 	@SNDFILE_CFLAGS@
 
+cguidir = \
+	@PKGLIBDIR@/aces/ui
+
+cgui_DATA = \
+	ui/aces.css
+
 cguihudacesdir = \
 	@PKGLIBDIR@/aces/ui/hud/aces
 

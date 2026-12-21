@@ -30,6 +30,7 @@
 static MainViewController *mainViewController;
 static UpdateViewController *updateViewController;
 static Stylesheet *stylesheet;
+static Stylesheet *moduleStylesheet;
 
 Image *Cg_LoadImageScaled(const char *name, float scale) {
 
@@ -104,11 +105,7 @@ static void Cg_AddIcon(const char *path, void *data) {
 }
 #endif
 
-/**
- * @brief Registers a TTF from the game filesystem with MVC under the given family, so that
- * stylesheets can name it.
- */
-static void Cg_CacheFont(const char *path, const char *family) {
+void Cg_CacheFont(const char *path, const char *family) {
 
   void *ttf;
   const int64_t length = cgi.LoadFile(path, &ttf);
@@ -134,6 +131,15 @@ static MainViewController *Cg_MainViewController_Common(void) {
 
 CGameMainViewControllerHook Cg_MainViewController = Cg_MainViewController_Common;
 
+/**
+ * @brief The default of `Cg_Stylesheet`: none, for Quetoo's look, which is `ui/common.css` alone.
+ */
+static Stylesheet *Cg_Stylesheet_Common(void) {
+  return NULL;
+}
+
+CGameStylesheetHook Cg_Stylesheet = Cg_Stylesheet_Common;
+
 void Cg_InitUi(void) {
 
   // The HUD's faces: M PLUS U for numbers, tabular digits and an unmarked zero; Barlow
@@ -149,6 +155,12 @@ void Cg_InitUi(void) {
   assert(theme);
 
   $(theme, addStylesheet, stylesheet);
+
+  // the game's own look goes on top of Quetoo's, and under each View's own stylesheet
+  moduleStylesheet = Cg_Stylesheet();
+  if (moduleStylesheet) {
+    $(theme, addStylesheet, moduleStylesheet);
+  }
 
   // Registered directly rather than through Theme::addIcon, which would repack the atlas
   // once per emoji; one compile covers them all
@@ -187,10 +199,15 @@ void Cg_ShutdownUi(void) {
   cgi.SetHudViewController(NULL);
   release(cgameHudViewController);
 
+  if (moduleStylesheet) {
+    $(cgi.Theme(), removeStylesheet, moduleStylesheet);
+  }
+
   $(cgi.Theme(), removeStylesheet, stylesheet);
 
   updateViewController = release(updateViewController);
   mainViewController = release(mainViewController);
+  moduleStylesheet = release(moduleStylesheet);
   stylesheet = release(stylesheet);
 }
 
@@ -401,10 +418,20 @@ void Cg_ResizePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view, SDL
   }
 
   if (*framebuffer == NULL) {
+
+    // the preview clears to its view's background, so that a stylesheet can match it to what
+    // stands behind the view; a view with none clears to the dark of Quetoo's panels
+    SDL_FColor clear = { .031f, .082f, .102f, 1.f };
+
+    const SDL_Color background = view ? ((View *) view)->backgroundColor : (SDL_Color) { 0 };
+    if (background.a) {
+      clear = (SDL_FColor) { background.r / 255.f, background.g / 255.f, background.b / 255.f, 1.f };
+    }
+
     *framebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
       .size = size,
       .colorAttachments = {
-        { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = { .031f, .082f, .102f, 1.f } },
+        { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = clear },
         { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
       },
       .numColorTargets = 2,

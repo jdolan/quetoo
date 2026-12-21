@@ -7,7 +7,7 @@
 
 #respawnScreen {
   autoresizing-mask: fill;
-  background-color: #08151a;
+  background-color: #e6d9b9;
 }
 
 #respawnScreen > ChartView {
@@ -17,6 +17,8 @@
 #sidebar {
   alignment: middle-right;
   autoresizing-mask: height;
+  border-color: #2a231b;
+  border-width: 2;
   width: 680;
   padding: 28 28 28 28;
 }
@@ -29,13 +31,14 @@
 /* The level's title, its scenario's or else its map's, heads the menu, quieter than the place */
 
 #level > Text {
-  font-style: bold;
+  color: #a8261d;
+  font-family: Stardos Stencil;
   font-size: 28;
-  color: #8fc7dc;
+  text-transform: uppercase;
 }
 
 #place > Text {
-  font-style: bold;
+  font-family: Libre Franklin SemiBold;
   font-size: 24;
 }
 
@@ -84,18 +87,23 @@
 /* An aircraft that carries no bombs shows their row, disabled and dimmed */
 
 #respawn .form > Input.disabled Text {
-  color: #ffffff59;
+  color: #221d1759;
 }
 
-/* The preview is as wide as the form, and of the screen's proportion. It has no frame: the aircraft
-   turns against the screen's own color, which the preview clears to */
+/* The preview is as wide as the form, and of the screen's proportion. The aircraft turns against a
+   darker linen, framed in brown, which the preview clears to, as its view's background: a mid tone, so
+   that a clear-doped wing and an olive one both stand out from it */
 
 #respawn AircraftModelView {
   autoresizing-mask: none;
+  border-color: #7a6649;
+  border-width: 1;
+  padding: 1 1 1 1;
   width: 600;
   height: 338;
 }
 
 #respawn AircraftModelView > .modelView {
   autoresizing-mask: fill;
+  background-color: #c4b797;
 }

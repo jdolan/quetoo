@@ -82,6 +82,23 @@ static void didClickFly(Button *button) {
   Cg_FlyOrFinishFlight();
 }
 
+#pragma mark - ViewController
+
+/**
+ * @see ViewController::loadView(ViewController *)
+ * @remarks Doped linen, with aces's emblem on it, in place of Quetoo's pictures, and aces's name in
+ * place of Quetoo's logo. aces.css covers the window with the linen.
+ */
+static void loadView(ViewController *self) {
+
+  super(ViewController, self, loadView);
+
+  MainView *mainView = ((MainViewController *) self)->mainView;
+
+  $(mainView->background, setImageWithResourceName, "ui/linen.jpg");
+  $(mainView->logo, setImageWithResourceName, "ui/wordmark.png");
+}
+
 #pragma mark - MainViewController
 
 /**
@@ -169,6 +186,8 @@ static ViewController *teamsViewController(MainViewController *self) {
  * @see Class::initialize(Class *)
  */
 static void initialize(Class *clazz) {
+
+  ((ViewControllerInterface *) clazz->interface)->loadView = loadView;
 
   ((MainViewControllerInterface *) clazz->interface)->loadMenus = loadMenus;
   ((MainViewControllerInterface *) clazz->interface)->teamsViewController = teamsViewController;
