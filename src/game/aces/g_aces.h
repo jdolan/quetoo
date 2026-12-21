@@ -1414,6 +1414,13 @@ void G_Flight_ClientWillDisconnect(const GameClient *cl);
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
 
 /**
+ * @brief Flies the bot by the clouds, once it has decided: it skirts those ahead, holds its fire and
+ * its bombs and loses its bearings in one, and, hit and chased, breaks for one for a few seconds. It
+ * adjusts the pilot's direction, throttle, fire and bomb, and is exposed for the tests.
+ */
+void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p);
+
+/**
  * @brief Flies the bot as a pilot would: it decides, now and then, where to fly and whether to fire,
  * and works the stick toward it each pass, levers set as the client game sets a player's. On the
  * ground, it runs to fly off; stalled or spinning, the auto-level recovers it. Dead, it keeps

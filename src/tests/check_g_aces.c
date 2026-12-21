@@ -182,15 +182,37 @@ bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
   return true;
 }
 
+/**
+ * @brief The test's one cloud, a sphere, none if its radius is zero.
+ */
+static Vec3 testCloudCenter;
+static float testCloudRadius;
+
 float G_CloudDensity(const Vec3 point) {
-  return 0.f;
+  return testCloudRadius > 0.f && Vec3_Distance(point, testCloudCenter) < testCloudRadius ? 1.f : 0.f;
 }
 
 float G_CloudDepth(const Vec3 a, const Vec3 b) {
-  return 0.f;
+
+  float depth = 0.f;
+  const float step = Vec3_Distance(a, b) / 64.f;
+
+  for (int32_t i = 0; i < 64; i++) {
+    if (G_CloudDensity(Vec3_Mix(a, b, (i + .5f) / 64.f)) > 0.f) {
+      depth += step;
+    }
+  }
+
+  return depth;
 }
 
 bool G_CloudNear(const Vec3 point, float range, Vec3 *center) {
+
+  if (testCloudRadius > 0.f && Vec3_Distance(point, testCloudCenter) - testCloudRadius < range) {
+    *center = testCloudCenter;
+    return true;
+  }
+
   return false;
 }
 
@@ -337,6 +359,7 @@ static void setup(void) {
   memset(gameTeamList, 0, sizeof(gameTeamList));
 
   light = 1.f;
+  testCloudRadius = 0.f;
   numAllocatedEntities = 0;
   memset(allocatedEntities, 0, sizeof(allocatedEntities));
   crashKills = false;
@@ -2343,6 +2366,178 @@ END_TEST
 static CollisionTrace Test_OpenTrace(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
   return (CollisionTrace) { .fraction = 1.f, .end = end };
 }
+
+/**
+ * @brief Puts a bot in the air, flying east at the height, on the team, and returns its pilot.
+ */
+static GameAiPilot *Test_CloudBot(int32_t n, const GameTeam *team, int32_t aircraft, const Vec3 origin) {
+
+  GameClient *cl = Test_Client(n, NULL, NULL);
+  gi.Trace = Test_OpenTrace;
+  gameLevel.teams = true;
+
+  cl->persistent.team = team;
+  cl->ps.pmState.type = PM_NORMAL;
+  cl->ps.pmState.flags = 0;
+  cl->entity->s.origin = origin;
+  cl->entity->health = cl->entity->maxHealth = 100;
+
+  GameAircraftState *s = &gameAircraft[n];
+  s->index = aircraft;
+  s->engine = s->airframe = 1.f;
+
+  GameAiPilot *p = &gamePilots[n];
+  p->direction = MakeVec3(1.f, 0.f, 0.f);
+  p->throttle = .7f;
+
+  return p;
+}
+
+/**
+ * @return The index of an aircraft with guns.
+ */
+static int32_t Test_ArmedAircraft(void) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->numGuns > 0) {
+      return i;
+    }
+  }
+
+  ck_abort_msg("no armed aircraft");
+  return -1;
+}
+
+/**
+ * @brief A bot flies clear of a cloud that lies across its course, and not at all out of its way for clear sky.
+ */
+START_TEST(bot_skirts_a_cloud_across_its_course)
+  {
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1000.f));
+
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.x, 1.f);
+
+    testCloudCenter = MakeVec3(600.f, 0.f, 1000.f);
+    testCloudRadius = 200.f;
+
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_lt(p->direction.x, .99f);
+    ck_assert_float_eq(G_CloudDepth(MakeVec3(0.f, 0.f, 1000.f), Vec3_Fmaf(MakeVec3(0.f, 0.f, 1000.f), 900.f, p->direction)), 0.f);
+
+    // it keeps the side that it turned to, rather than dither across the cloud's face
+    const float side = p->direction.y;
+    p->direction = MakeVec3(1.f, 0.f, 0.f);
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert(p->direction.y * side > 0.f);
+
+    // and a wingman holds its leader's company, and does not turn from one
+    GameAiPilot *w = Test_CloudBot(1, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1000.f));
+    w->leader = &clients[0];
+    G_Ai_Clouds(&clients[1], w);
+    ck_assert_float_eq(w->direction.x, 1.f);
+  }
+END_TEST
+
+/**
+ * @brief In a cloud a bot holds its fire and its bombs, and the longer it is there, the further it strays.
+ */
+START_TEST(bot_is_lost_in_a_cloud)
+  {
+    testCloudCenter = MakeVec3(0.f, 0.f, 1000.f);
+    testCloudRadius = 400.f;
+
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), testCloudCenter);
+    p->fire = p->bomb = true;
+
+    gameLevel.time = 1000;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert(!p->fire);
+    ck_assert(!p->bomb);
+    ck_assert_int_ne(p->cloudSince, 0);
+
+    // it has only just gone in, and keeps its course, so far as it can find the way out
+    const Vec3 east = MakeVec3(1.f, 0.f, 0.f);
+    ck_assert_float_gt(Vec3_Dot(Vec3_Normalize(p->direction), east), .9f);
+
+    // and later it is off it, and its nose is down, at some moment
+    float most = 0.f, lowest = 0.f;
+    for (int32_t t = 0; t < 40; t++) {
+      gameLevel.time = 17000 + t * 500;
+      p->direction = east;
+      G_Ai_Clouds(&clients[0], p);
+      most = Maxf(most, acosf(Clampf(Vec3_Dot(Vec3_Normalize(p->direction), east), -1.f, 1.f)));
+      lowest = Minf(lowest, p->direction.z);
+    }
+
+    ck_assert_float_gt(most, Radians(25.f));
+    ck_assert_float_lt(lowest, -.05f);
+
+    // out of the cloud, it is itself again
+    Vec3 clear = MakeVec3(5000.f, 0.f, 1000.f);
+    clients[0].entity->s.origin = clear;
+    p->direction = east;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_int_eq(p->cloudSince, 0);
+    ck_assert_float_eq(p->direction.x, 1.f);
+  }
+END_TEST
+
+/**
+ * @brief A bot hit with an armed enemy on its tail breaks for a cloud, for a few seconds, and does not
+ * again for a good while. A bot hit with no enemy near does not.
+ */
+START_TEST(bot_breaks_for_a_cloud_only_when_chased)
+  {
+    testCloudCenter = MakeVec3(0.f, 3000.f, 1000.f);
+    testCloudRadius = 300.f;
+
+    const int32_t armed = Test_ArmedAircraft();
+    const Vec3 origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, origin);
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(-300.f, 0.f, 1000.f));
+
+    const Vec3 east = MakeVec3(1.f, 0.f, 0.f);
+
+    gameLevel.time = 5000;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.x, 1.f);
+
+    // hit, with the enemy on its tail, it turns for the cloud, to the north
+    clients[0].entity->health = 70;
+    gameLevel.time += 100;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_gt(p->direction.y, .8f);
+    ck_assert_float_eq(p->throttle, 1.f);
+
+    // but only for a few seconds, and then it is let go, and is not drawn back for a good while
+    gameLevel.time += 6000;
+    p->direction = east;
+    clients[0].entity->health = 40;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.y, 0.f);
+
+    gameLevel.time += 20000;
+    clients[0].entity->health = 20;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.y, 0.f);
+
+    // and with the enemy far off, a hit sends it nowhere
+    clients[1].entity->s.origin = MakeVec3(-5000.f, 0.f, 1000.f);
+    gameLevel.time += 60000;
+    p->direction = east;
+    clients[0].entity->health = 10;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.y, 0.f);
+
+    // near again, once its cooldown is done, and hit again, it breaks again
+    clients[1].entity->s.origin = MakeVec3(-300.f, 0.f, 1000.f);
+    clients[0].entity->health = 5;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_gt(p->direction.y, .8f);
+  }
+END_TEST
 
 static int32_t Test_ModelIndex(const char *name) {
   return 1;
@@ -4489,6 +4684,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_cycles_its_targets);
   tcase_add_test(tcase, nest_swings_at_the_rate_its_mount_allows);
   tcase_add_test(tcase, nest_loses_an_aircraft_that_crosses_close);
+  tcase_add_test(tcase, bot_skirts_a_cloud_across_its_course);
+  tcase_add_test(tcase, bot_is_lost_in_a_cloud);
+  tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, artillery_cover);

@@ -3198,7 +3198,10 @@ static Vec3 G_Ai_Yaw(const Vec3 direction, float radians) {
  * within reach. And in a cloud, it loses its bearings, as a pilot without instruments did: the longer it
  * is there, the further it wanders from its course, its nose falling as it does.
  */
-static void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p) {
+/**
+ * @see g_aces.h
+ */
+void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p) {
 
   const Vec3 origin = cl->entity->s.origin;
   const GameAircraftState *s = &gameAircraft[cl->ps.client];
