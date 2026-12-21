@@ -31,7 +31,8 @@ Stills are written at the window's drawable size, and also as 1920x1080 copies; 
 capture size, `cl_videoCapture*`. External shots hide the HUD; cockpit shots keep it in half of
 them, and only from the cockpit of the pilot the recorder chased, whose HUD the demo carries.
 
-Run it with `python3 -I`. Stills need Pillow, which the repo's venv has.
+Run it with the repo's venv, which has Pillow for the stills: `venv/bin/python3 -I`. Clips' stills
+need ffmpeg.
 """
 
 import argparse
@@ -288,6 +289,9 @@ class Summary:
         client = self.clients.get(self.client_of(number))
         return client[1] if client else ''
 
+    def is_bomber(self, number):
+        return self.aircraft_of(number).startswith(BOMBERS)
+
     def aircraft_of(self, number):
         """The aircraft and livery the client flies, the last field of its info: `sopwith-camel/aero148`."""
         client = self.clients.get(self.client_of(number))
@@ -390,6 +394,16 @@ def moments(summary):
                     if cos > .95:
                         found.append((55, 'balloon', t, n, {'balloon': b}))
 
+    # bombers aloft, the more so with fighters about them: escorts and attackers
+    for t, positions in grid.items():
+        if t % 5000:
+            continue
+        for n, (origin, velocity) in positions.items():
+            if not summary.is_bomber(n) or summary.on_ground(origin) or length(velocity) < 20:
+                continue
+            near = [m for m, (o, _) in positions.items() if m != n and distance(o, origin) < 300 * upm]
+            found.append((30 + 15 * len(near), 'bomber', t, n, {'near': len(near)}))
+
     # kills: an obituary names the victim, and the killer when there is one
     for t, text in summary.prints:
         names = [name for name in summary.names if name and name in strip(text)]
@@ -406,7 +420,10 @@ def moments(summary):
 
 # how many moments of each kind a shot list takes, at --count 30
 QUOTAS = {'furball-high': 5, 'furball-low': 5, 'kill': 5, 'wingover': 4, 'close-pass': 3,
-          'balloon': 3, 'takeoff': 3, 'parked': 2}
+          'balloon': 3, 'takeoff': 3, 'parked': 2, 'bomber': 5}
+
+# the aircraft that the director films as bombers, by the name in a client's info
+BOMBERS = ('gotha', 'handley')
 
 
 def pick(found, count, spacing=30000):
@@ -454,6 +471,14 @@ def cameras(summary, kind, t, subject, extra, rng):
             external.append(['follow', killer, 0, 6, 15])
     elif kind == 'balloon':
         external = [['follow', subject, 0, 12, 25]]
+    elif kind == 'bomber':
+        # from close off a rear quarter, a little above: from far behind, a bomber is a dark sliver
+        external = [['follow', subject, 35, 8, 40], ['follow', subject, 100, 0, 55],
+                    ['follow', subject, 200, -12, 50]]
+
+    # a takeoff, a pass, a turn, a fight and a bomber are each filmed going by, too
+    if kind in ('takeoff', 'close-pass', 'wingover', 'furball-high', 'furball-low', 'bomber', 'balloon'):
+        external.append(['cinema', subject])
 
     shots = [(camera, False) for camera in external]
 
@@ -516,15 +541,24 @@ def cmd_shoot(args):
         game.send('cg_drawCrosshair 0', 'cg_notifyLines 0', 'cg_drawFps 0', 'demoPlaybackSpeed 3')
         game.pause(True)
 
+        # the first seek reads the demo's config strings, and lands a beat late; let it land first
+        if shots:
+            game.send(f'demoSeek {shots[0]["moment"]}')
+            time.sleep(2)
+
         for n, shot in enumerate(shots):
             print(f'[{n + 1}/{len(shots)}] {shot["id"]}: {camera_command(shot["camera"])}')
             hud = shot['hud']
             game.send(f'cg_drawHud {1 if hud else 0}', camera_command(shot['camera']))
 
+            # the cinema camera takes its stand as the subject comes, so it is filmed going by, and
+            # its stills are taken from the clip as it passes
+            cinema = shot['camera'][0] == 'cinema'
+
             # stills: the moment and two beats after it. An external camera freezes the frame; the
             # recorded view leaves the demo's transport controls up while it is paused, so it
             # creeps through at a quarter speed instead
-            for k, offset in enumerate((0, 600, 1500)):
+            for k, offset in enumerate(() if cinema else (0, 600, 1500)):
                 game.send(f'demoSeek {shot["moment"] + offset}')
                 if shot['cockpit']:
                     game.send('demoPlaybackSpeed 0')
@@ -540,11 +574,14 @@ def cmd_shoot(args):
                 hd_copy(out / 'stills' / f'{shot["id"]}-{k}-4k.jpg', dst)
 
             # the clip: from the lead-in, through the moment, at half speed where it is quick
-            if shot['clip'] and not args.stills:
-                slow = shot['kind'] in ('kill', 'close-pass', 'wingover')
+            if (shot['clip'] and not args.stills) or cinema:
+                slow = shot['kind'] in ('kill', 'close-pass', 'wingover') and not cinema
                 seconds = 6 if slow else 8
                 game.send(f'demoSeek {shot["time"]}', f'demoPlaybackSpeed {1 if slow else 3}')
                 time.sleep(.5)
+                if cinema:
+                    game.send(camera_command(shot['camera']))  # its stand, from where the seek put the subject
+                    time.sleep(.3)
                 game.send(f'startCapture farm-{shot["id"]}')
                 game.wait_for(r'Video capture started')
                 game.pause(False)
@@ -552,7 +589,12 @@ def cmd_shoot(args):
                 game.pause(True)
                 game.send('stopCapture')
                 match = game.wait_for(r'Video capture written to (\S+)', timeout=120)
-                shutil.move(write / match.group(1), out / 'clips' / f'{shot["id"]}.mp4')
+                clip = out / 'clips' / f'{shot["id"]}.mp4'
+                shutil.move(write / match.group(1), clip)
+                if cinema:
+                    for k, at in enumerate((1.8, 2.4, 3.0)):
+                        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-ss', str(at), '-i', str(clip),
+                                        '-frames:v', '1', '-q:v', '2', str(out / 'stills' / f'{shot["id"]}-{k}.jpg')])
 
         (out / 'shots.json').write_text(json.dumps(shots, indent=1))
     finally:

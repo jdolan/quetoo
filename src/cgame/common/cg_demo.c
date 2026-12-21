@@ -55,6 +55,12 @@ typedef enum {
    * @brief At a point in the world, looking at the subject.
    */
   DEMO_CAMERA_AT,
+
+  /**
+   * @brief The cinema camera: still, ahead of the subject and to its side, watching it go by, and
+   * then on ahead of it again.
+   */
+  DEMO_CAMERA_CINEMA,
 } CGameDemoCameraMode;
 
 /**
@@ -185,9 +191,10 @@ void Cg_UpdateDemoCamera(void) {
 
       const Vec3 point = Vec3_Fmaf(subject, -module.camera.offset.z * scale, forward);
 
-      // the ground and the world's walls hold the camera off, as they do the chase camera
+      // the ground and the world's walls hold the camera off, as they do the chase camera, but
+      // not another aircraft, such as a wingman flying in formation behind its leader
       const Box3 bounds = Box3f(.5f * scale, .5f * scale, .5f * scale);
-      const CollisionTrace tr = cgi.Trace(subject, point, bounds, ent, CONTENTS_MASK_CLIP_PLAYER);
+      const CollisionTrace tr = cgi.Trace(subject, point, bounds, ent, CONTENTS_MASK_SOLID);
 
       origin = tr.end;
       angles = Vec3_Euler(Vec3_Normalize(Vec3_Subtract(subject, origin)));
@@ -225,6 +232,14 @@ void Cg_UpdateDemoCamera(void) {
     case DEMO_CAMERA_AT:
       origin = module.camera.point;
       angles = Vec3_Euler(Vec3_Normalize(Vec3_Subtract(subject, origin)));
+      break;
+
+    case DEMO_CAMERA_CINEMA: {
+      const Vec3 size = Box3_Size(ent->absBounds);
+      Cg_CinemaCamera(subject, Cg_EntityVelocity(ent), .5f * Maxf(size.x, size.y), ent);
+      origin = cgi.view->origin;
+      angles = cgi.view->angles;
+    }
       break;
 
     default:
@@ -283,6 +298,8 @@ static void Cg_DemoCamera_f(void) {
               "    fixed to the entity, turning with it; looking along its forward, turned\n"
               "  at <x> <y> <z> <entity>\n"
               "    at a point, looking at the entity\n"
+              "  cinema <entity>\n"
+              "    ahead of the entity and to its side, watching it go by\n"
               "  free\n"
               "    the free camera, from where the camera is\n"
               "  player\n"
@@ -344,6 +361,13 @@ static void Cg_DemoCamera_f(void) {
 
     module.camera.mode = DEMO_CAMERA_AT;
     module.camera.point = MakeVec3(values[0], values[1], values[2]);
+  } else if (!Str_Compare(mode, "cinema")) {
+    if (!Cg_DemoCamera_entity(cgi.Argv(2), &subject)) {
+      return;
+    }
+
+    module.camera.mode = DEMO_CAMERA_CINEMA;
+    cgameState.cinema.time = 0;
   } else {
     cgi.Print("Unknown demoCamera mode: %s\n", mode);
     return;
