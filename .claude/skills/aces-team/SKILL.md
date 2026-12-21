@@ -21,6 +21,10 @@ keeps the punchlist. Jay talks with any agent directly, by switching to it in th
 Work that is not aces, or that crosses buckets (a renderer change two agents need), stays with the
 main session. Renderer and shader work is not for Sonnet.
 
+Every agent runs on Sonnet, never Haiku. Its `.claude/agents` file says so (`model: sonnet`); a file
+without that line left the session to whatever model the defaults gave it. A session already running
+keeps its model until it is restarted, or switched with `/model sonnet` in its tab.
+
 ## Rules every aces agent follows
 
 These come from Jay. They are not all written in the repositories, so an agent that is not told

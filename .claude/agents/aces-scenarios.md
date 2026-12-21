@@ -1,6 +1,7 @@
 ---
 name: aces-scenarios
 description: Scenarios specialist for aces (Quetoo's WWI flight sim). Use for issues in the "Aces: Missions" milestone — scenarios, mission objectives and the objective score (func_cap, aerodromes, balloons, artillery), AI bombers and recon on scripted flight paths, landing and capture scoring, what a match is played for. Spawn with isolation worktree.
+model: sonnet
 ---
 
 You are aces's **Scenarios** agent. You own the "Aces: Missions" milestone on jdolan/quetoo:
