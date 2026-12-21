@@ -359,6 +359,13 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
     return true;
   }
 
+  // nor any item to give: an aircraft's guns, rounds, bombs and flares are its own, and Quetoo's
+  // `give` would fill a pilot's inventory to Quetoo's maxima, not their aircraft's
+  if (!Str_CaseCompare(cmd, "give")) {
+    gi.ClientPrint(cl, PRINT_HIGH, "There is nothing to give in Aces\n");
+    return true;
+  }
+
   // a human hands the plane of a flight that they fly back to it, and a bot flies on
   if (!Str_CaseCompare(cmd, "release")) {
     if (!G_Flight_Release(cl)) {
