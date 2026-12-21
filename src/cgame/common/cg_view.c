@@ -469,6 +469,7 @@ void Cg_CinemaCamera(const Vec3 subject, const Vec3 velocity, float radius, cons
 
   cgi.view->origin = cinema->anchor;
   cgi.view->angles = Vec3_Euler(Vec3_Normalize(Vec3_Subtract(subject, cinema->anchor)));
+  cgameView.velocity = Vec3_Zero();
   Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
 }
 
@@ -921,6 +922,13 @@ void Cg_PrepareView(const ClientFrame *frame) {
   Cg_UpdateOrigin(ps0, ps1);
 
   Cg_UpdateAngles(ps0, ps1);
+
+  // the camera moves with its subject, or as the demo's free camera flies, unless it stands still
+  if (cgi.client->demoServer && cgameState.spectate.detached) {
+    cgameView.velocity = cgameState.spectate.state.velocity;
+  } else {
+    cgameView.velocity = ps1->pmState.velocity;
+  }
 
   Cg_UpdateThirdPerson(ps1);
 

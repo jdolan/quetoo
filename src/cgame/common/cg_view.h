@@ -33,6 +33,12 @@ typedef struct {
    * @brief View bob.
    */
   float bob;
+
+  /**
+   * @brief How fast the camera moves, in world units per second, which the listener moves at, and
+   * hears the Doppler effect by: with its subject, unless it stands still to watch them pass.
+   */
+  Vec3 velocity;
 } CGameView;
 
 void Cg_ApplyHeadPose(float unitsPerMetre);

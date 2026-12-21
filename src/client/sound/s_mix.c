@@ -214,6 +214,9 @@ void S_MixChannels(SoundStage *stage) {
       continue;
     }
 
+    // a sample may turn relative or not as it plays, as our own engine does when the view leaves the
+    // cockpit for a chase camera, so its position is read as the flag says each frame
+    alSourcei(src, AL_SOURCE_RELATIVE, (ch->play.flags & (S_PLAY_UI | S_PLAY_RELATIVE)) ? 1 : 0);
     alSourcefv(src, AL_POSITION, ch->play.origin.xyz);
 
     if (s_doppler->value) {
@@ -243,12 +246,6 @@ void S_MixChannels(SoundStage *stage) {
       ch->startTime = stage->ticks;
 
       alSourcei(src, AL_BUFFER, ch->play.sample->buffer);
-
-      if (ch->play.flags & (S_PLAY_UI | S_PLAY_RELATIVE)) {
-        alSourcei(src, AL_SOURCE_RELATIVE, 1);
-      } else {
-        alSourcei(src, AL_SOURCE_RELATIVE, 0);
-      }
 
       alSourcef(src, AL_ROLLOFF_FACTOR, 1.f);
       alSourcef(src, AL_REFERENCE_DISTANCE, stage->referenceDistance > 0.f ? stage->referenceDistance : SOUND_REFERENCE_DISTANCE * scale);

@@ -31,7 +31,7 @@ void Cg_PrepareStage(const ClientFrame *frame) {
   cgi.stage->forward = cgi.view->forward;
   cgi.stage->right = cgi.view->right;
   cgi.stage->up = cgi.view->up;
-  cgi.stage->velocity = frame->ps.pmState.velocity;
+  cgi.stage->velocity = cgameView.velocity;
   cgi.stage->contents = cgi.view->contents;
 }
 
@@ -113,7 +113,10 @@ static void Cg_PlaySampleThink(const SoundStage *stage, SoundPlaySample *play) {
   
   if (play->entity) {
     const ClientEntity *ent = play->entity;
-    if (ent == Cg_Self()) {
+
+    // we hear ourselves, and whom we watch, about our head only while the view is theirs: a
+    // chase camera hears them where they are, and as they pass
+    if (ent == Cg_Self() && Cg_ViewIsSelf()) {
       play->flags |= S_PLAY_RELATIVE;
     } else if (ent->current.solid == SOLID_BSP) {
       play->origin = Box3_ClampPoint(ent->absBounds, stage->origin);
