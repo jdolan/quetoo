@@ -800,6 +800,8 @@ void Cg_PrepareView(const ClientFrame *frame) {
 
   Cg_UpdateCameraMode();
 
+  Cg_UpdateDemoCamera();
+
   Cg_UpdateOrigin(ps0, ps1);
 
   Cg_UpdateAngles(ps0, ps1);

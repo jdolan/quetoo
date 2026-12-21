@@ -1557,6 +1557,7 @@ void Cg_ParseTempEntity(void) {
       pos = cgi.ReadPosition();
       dir = cgi.ReadDir();
       Cg_ExplosionEffect(pos, dir, cgameMedia.sounds.explosion);
+      Cg_DemoSummaryExplosion(pos);
       break;
 
     case TE_QUAKE2_ROCKET_EXPLOSION:

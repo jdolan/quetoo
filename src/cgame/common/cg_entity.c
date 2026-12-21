@@ -341,6 +341,9 @@ void Cg_Interpolate(const ClientFrame *frame) {
 
   cgi.client->entity = Cg_Self();
 
+  // a demo's summary reads the frame's events, which the loop below consumes
+  Cg_UpdateDemoSummary();
+
   for (int32_t i = 0; i < frame->numEntities; i++) {
 
     const uint32_t snum = (frame->entityState + i) & ENTITY_STATE_MASK;

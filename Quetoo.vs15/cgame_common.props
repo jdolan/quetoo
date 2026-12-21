@@ -16,6 +16,8 @@
   <ItemGroup>
     <ClCompile Include="..\src\cgame\common\cg_client.c" />
     <ClInclude Include="..\src\cgame\common\cg_client.h" />
+    <ClCompile Include="..\src\cgame\common\cg_demo.c" />
+    <ClInclude Include="..\src\cgame\common\cg_demo.h" />
     <ClCompile Include="..\src\cgame\common\cg_discord.c" />
     <ClInclude Include="..\src\cgame\common\cg_discord.h" />
     <ClCompile Include="..\src\cgame\common\cg_editor.c" />

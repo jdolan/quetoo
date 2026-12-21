@@ -494,6 +494,7 @@
 		ACE5000000000000000000BC /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
 		ACE5000000000000000000C2 /* cg_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D55E1C5C58C300CD0B13 /* cg_client.c */; };
 		ACE5000000000000000000C3 /* cg_discord.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E6B727AC95D1003D56AC /* cg_discord.c */; };
+		79977BB8A7972B2411D9E17A /* cg_demo.c in Sources */ = {isa = PBXBuildFile; fileRef = 9B34E0B0F81B758CB610A0A9 /* cg_demo.c */; };
 		ACE5000000000000000000C4 /* cg_editor.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA000022F9100000000C002 /* cg_editor.c */; };
 		ACE5000000000000000000C5 /* cg_effect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5601C5C58C300CD0B13 /* cg_effect.c */; };
 		ACE5000000000000000000C6 /* cg_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5641C5C58C300CD0B13 /* cg_entity.c */; };
@@ -533,6 +534,7 @@
 		ACE5000000000000000000E9 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8191C5C614B00CD0B13 /* AppKit.framework */; };
 		ACE5000000000000000000EB /* cg_client.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D55F1C5C58C300CD0B13 /* cg_client.h */; };
 		ACE5000000000000000000EC /* cg_discord.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E6B827AC95D1003D56AC /* cg_discord.h */; };
+		E9A394833C41D416D4CB6968 /* cg_demo.h in Headers */ = {isa = PBXBuildFile; fileRef = 838F39BEAC62B34978279973 /* cg_demo.h */; };
 		ACE5000000000000000000ED /* cg_editor.h in Headers */ = {isa = PBXBuildFile; fileRef = CFA000032F9100000000C003 /* cg_editor.h */; };
 		ACE5000000000000000000EE /* cg_effect.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5611C5C58C300CD0B13 /* cg_effect.h */; };
 		ACE5000000000000000000EF /* cg_entity.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5651C5C58C300CD0B13 /* cg_entity.h */; };
@@ -817,6 +819,7 @@
 		CE05B3F030224900C0DE0003 /* BindTextView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE32529B1F760D3F00512523 /* BindTextView.c */; };
 		CE05B3F030224900C0DE0004 /* cg_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D55E1C5C58C300CD0B13 /* cg_client.c */; };
 		CE05B3F030224900C0DE0005 /* cg_discord.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E6B727AC95D1003D56AC /* cg_discord.c */; };
+		5DA2C067BF285C9E6B12C186 /* cg_demo.c in Sources */ = {isa = PBXBuildFile; fileRef = 9B34E0B0F81B758CB610A0A9 /* cg_demo.c */; };
 		CE05B3F030224900C0DE0006 /* cg_editor.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA000022F9100000000C002 /* cg_editor.c */; };
 		CE05B3F030224900C0DE0007 /* cg_effect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5601C5C58C300CD0B13 /* cg_effect.c */; };
 		CE05B3F030224900C0DE0008 /* cg_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5641C5C58C300CD0B13 /* cg_entity.c */; };
@@ -877,6 +880,7 @@
 		CE05B3F030224900C0DE003F /* UpdateViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAD8FB82F93A4990087A850 /* UpdateViewController.c */; };
 		CE05B3F030224900C0DE0040 /* cg_client.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D55F1C5C58C300CD0B13 /* cg_client.h */; };
 		CE05B3F030224900C0DE0041 /* cg_discord.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E6B827AC95D1003D56AC /* cg_discord.h */; };
+		3C77334A92A9ACAD998CD67F /* cg_demo.h in Headers */ = {isa = PBXBuildFile; fileRef = 838F39BEAC62B34978279973 /* cg_demo.h */; };
 		CE05B3F030224900C0DE0042 /* cg_editor.h in Headers */ = {isa = PBXBuildFile; fileRef = CFA000032F9100000000C003 /* cg_editor.h */; };
 		CE05B3F030224900C0DE0043 /* cg_effect.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5611C5C58C300CD0B13 /* cg_effect.h */; };
 		CE05B3F030224900C0DE0044 /* cg_entity.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5651C5C58C300CD0B13 /* cg_entity.h */; };
@@ -1028,7 +1032,9 @@
 		CE27E21A27AC2774003D56AC /* discord_rpc.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E0D427AC1682003D56AC /* discord_rpc.h */; };
 		CE27E42927AC8F24003D56AC /* libdiscord-rpc.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE27E11527AC26E6003D56AC /* libdiscord-rpc.a */; };
 		CE27E6B927AC95D1003D56AC /* cg_discord.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E6B727AC95D1003D56AC /* cg_discord.c */; };
+		C7053EA86DA319C9034C5897 /* cg_demo.c in Sources */ = {isa = PBXBuildFile; fileRef = 9B34E0B0F81B758CB610A0A9 /* cg_demo.c */; };
 		CE27E6BA27AC95D1003D56AC /* cg_discord.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E6B827AC95D1003D56AC /* cg_discord.h */; };
+		061A209D0EE8FC173B10ED79 /* cg_demo.h in Headers */ = {isa = PBXBuildFile; fileRef = 838F39BEAC62B34978279973 /* cg_demo.h */; };
 		CE27E82427AC98F0003D56AC /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8191C5C614B00CD0B13 /* AppKit.framework */; };
 		CE27E9FC27BDA2AE003D56AC /* g_ai_goal.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F127BDA2AE003D56AC /* g_ai_goal.c */; };
 		CE27E9FD27BDA2AE003D56AC /* g_ai_item.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F227BDA2AE003D56AC /* g_ai_item.c */; };
@@ -1515,6 +1521,7 @@
 		CEC0FF0020260103000001DE /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8191C5C614B00CD0B13 /* AppKit.framework */; };
 		CEC0FF0020260103000001E0 /* cg_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D55E1C5C58C300CD0B13 /* cg_client.c */; };
 		CEC0FF0020260103000001E1 /* cg_discord.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E6B727AC95D1003D56AC /* cg_discord.c */; };
+		446353136F5B9293EAB5517C /* cg_demo.c in Sources */ = {isa = PBXBuildFile; fileRef = 9B34E0B0F81B758CB610A0A9 /* cg_demo.c */; };
 		CEC0FF0020260103000001E2 /* cg_editor.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA000022F9100000000C002 /* cg_editor.c */; };
 		CEC0FF0020260103000001E3 /* cg_effect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5601C5C58C300CD0B13 /* cg_effect.c */; };
 		CEC0FF0020260103000001E4 /* cg_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5641C5C58C300CD0B13 /* cg_entity.c */; };
@@ -1538,6 +1545,7 @@
 		CEC0FF0020260103000001F9 /* cg_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = CE4DCF05256DCCA100FECAFC /* cg_weapon.c */; };
 		CEC0FF0020260103000001FA /* cg_client.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D55F1C5C58C300CD0B13 /* cg_client.h */; };
 		CEC0FF0020260103000001FB /* cg_discord.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E6B827AC95D1003D56AC /* cg_discord.h */; };
+		1A134F55CF1DBCAAEF2ADC82 /* cg_demo.h in Headers */ = {isa = PBXBuildFile; fileRef = 838F39BEAC62B34978279973 /* cg_demo.h */; };
 		CEC0FF0020260103000001FC /* cg_editor.h in Headers */ = {isa = PBXBuildFile; fileRef = CFA000032F9100000000C003 /* cg_editor.h */; };
 		CEC0FF0020260103000001FD /* cg_effect.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5611C5C58C300CD0B13 /* cg_effect.h */; };
 		CEC0FF0020260103000001FE /* cg_entity.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5651C5C58C300CD0B13 /* cg_entity.h */; };
@@ -1846,6 +1854,7 @@
 		D2A5C1000000000000000086 /* bg_pmove.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6411C5C58C300CD0B13 /* bg_pmove.c */; };
 		D2A5C1000000000000000087 /* cg_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D55E1C5C58C300CD0B13 /* cg_client.c */; };
 		D2A5C1000000000000000088 /* cg_discord.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E6B727AC95D1003D56AC /* cg_discord.c */; };
+		7153959A3F96CBB0E583B28B /* cg_demo.c in Sources */ = {isa = PBXBuildFile; fileRef = 9B34E0B0F81B758CB610A0A9 /* cg_demo.c */; };
 		D2A5C1000000000000000089 /* cg_editor.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA000022F9100000000C002 /* cg_editor.c */; };
 		D2A5C100000000000000008A /* cg_effect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5601C5C58C300CD0B13 /* cg_effect.c */; };
 		D2A5C100000000000000008B /* cg_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5641C5C58C300CD0B13 /* cg_entity.c */; };
@@ -1881,6 +1890,7 @@
 		D2A5C10000000000000000A9 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8191C5C614B00CD0B13 /* AppKit.framework */; };
 		D2A5C10000000000000000AA /* cg_client.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D55F1C5C58C300CD0B13 /* cg_client.h */; };
 		D2A5C10000000000000000AB /* cg_discord.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E6B827AC95D1003D56AC /* cg_discord.h */; };
+		EB553AC040EF5811655351B6 /* cg_demo.h in Headers */ = {isa = PBXBuildFile; fileRef = 838F39BEAC62B34978279973 /* cg_demo.h */; };
 		D2A5C10000000000000000AC /* cg_editor.h in Headers */ = {isa = PBXBuildFile; fileRef = CFA000032F9100000000C003 /* cg_editor.h */; };
 		D2A5C10000000000000000AD /* cg_effect.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5611C5C58C300CD0B13 /* cg_effect.h */; };
 		D2A5C10000000000000000AE /* cg_entity.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D5651C5C58C300CD0B13 /* cg_entity.h */; };
@@ -4032,7 +4042,9 @@
 		CE27E10B27AC172F003D56AC /* stdint.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = stdint.h; sourceTree = "<group>"; };
 		CE27E11527AC26E6003D56AC /* libdiscord-rpc.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libdiscord-rpc.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CE27E6B727AC95D1003D56AC /* cg_discord.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = cg_discord.c; sourceTree = "<group>"; };
+		9B34E0B0F81B758CB610A0A9 /* cg_demo.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = cg_demo.c; sourceTree = "<group>"; };
 		CE27E6B827AC95D1003D56AC /* cg_discord.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = cg_discord.h; sourceTree = "<group>"; };
+		838F39BEAC62B34978279973 /* cg_demo.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = cg_demo.h; sourceTree = "<group>"; };
 		CE27E86D27AC9A06003D56AC /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
 		CE27E86E27AC9A43003D56AC /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
 		CE27E86F27AC9AE5003D56AC /* Makefile.am */ = {isa = PBXFileReference; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
@@ -6798,7 +6810,9 @@
 				CE12D5721C5C58C300CD0D02 /* cg_ctf.h */,
 				CE12D5721C5C58C300CD0D01 /* cg_ctf.c */,
 				CE27E6B827AC95D1003D56AC /* cg_discord.h */,
+				838F39BEAC62B34978279973 /* cg_demo.h */,
 				CE27E6B727AC95D1003D56AC /* cg_discord.c */,
+				9B34E0B0F81B758CB610A0A9 /* cg_demo.c */,
 				CFA000032F9100000000C003 /* cg_editor.h */,
 				CFA000022F9100000000C002 /* cg_editor.c */,
 				CE12D5611C5C58C300CD0B13 /* cg_effect.h */,
@@ -7148,6 +7162,7 @@
 			files = (
 				ACE5000000000000000000EB /* cg_client.h in Headers */,
 				ACE5000000000000000000EC /* cg_discord.h in Headers */,
+				E9A394833C41D416D4CB6968 /* cg_demo.h in Headers */,
 				ACE5000000000000000000ED /* cg_editor.h in Headers */,
 				ACE5000000000000000000EE /* cg_effect.h in Headers */,
 				ACE5000000000000000000EF /* cg_entity.h in Headers */,
@@ -7238,6 +7253,7 @@
 			files = (
 				CE05B3F030224900C0DE0040 /* cg_client.h in Headers */,
 				CE05B3F030224900C0DE0041 /* cg_discord.h in Headers */,
+				3C77334A92A9ACAD998CD67F /* cg_demo.h in Headers */,
 				CE05B3F030224900C0DE0042 /* cg_editor.h in Headers */,
 				CE05B3F030224900C0DE0043 /* cg_effect.h in Headers */,
 				CE05B3F030224900C0DE0044 /* cg_entity.h in Headers */,
@@ -7318,6 +7334,7 @@
 			files = (
 				CE80FE951C5E445500A21A51 /* cg_client.h in Headers */,
 				CE27E6BA27AC95D1003D56AC /* cg_discord.h in Headers */,
+				061A209D0EE8FC173B10ED79 /* cg_demo.h in Headers */,
 				CFA000152F9100000000C015 /* cg_editor.h in Headers */,
 				CE80FE961C5E445500A21A51 /* cg_effect.h in Headers */,
 				CE80FE981C5E445500A21A51 /* cg_entity.h in Headers */,
@@ -7578,6 +7595,7 @@
 			files = (
 				CEC0FF0020260103000001FA /* cg_client.h in Headers */,
 				CEC0FF0020260103000001FB /* cg_discord.h in Headers */,
+				1A134F55CF1DBCAAEF2ADC82 /* cg_demo.h in Headers */,
 				CEC0FF0020260103000001FC /* cg_editor.h in Headers */,
 				CEC0FF0020260103000001FD /* cg_effect.h in Headers */,
 				CEC0FF0020260103000001FE /* cg_entity.h in Headers */,
@@ -7724,6 +7742,7 @@
 			files = (
 				D2A5C10000000000000000AA /* cg_client.h in Headers */,
 				D2A5C10000000000000000AB /* cg_discord.h in Headers */,
+				EB553AC040EF5811655351B6 /* cg_demo.h in Headers */,
 				D2A5C10000000000000000AC /* cg_editor.h in Headers */,
 				D2A5C10000000000000000AD /* cg_effect.h in Headers */,
 				D2A5C10000000000000000AE /* cg_entity.h in Headers */,
@@ -9243,6 +9262,7 @@
 				ACE5000000000000000000BC /* bg_nav.c in Sources */,
 				ACE5000000000000000000C2 /* cg_client.c in Sources */,
 				ACE5000000000000000000C3 /* cg_discord.c in Sources */,
+				79977BB8A7972B2411D9E17A /* cg_demo.c in Sources */,
 				ACE5000000000000000000C4 /* cg_editor.c in Sources */,
 				ACE5000000000000000000C5 /* cg_effect.c in Sources */,
 				ACE5000000000000000000C6 /* cg_entity.c in Sources */,
@@ -9494,6 +9514,7 @@
 				D7A5C100000000000000002B /* bg_pmove_quake3.c in Sources */,
 				CE05B3F030224900C0DE0004 /* cg_client.c in Sources */,
 				CE05B3F030224900C0DE0005 /* cg_discord.c in Sources */,
+				5DA2C067BF285C9E6B12C186 /* cg_demo.c in Sources */,
 				CE05B3F030224900C0DE0006 /* cg_editor.c in Sources */,
 				CE05B3F030224900C0DE0007 /* cg_effect.c in Sources */,
 				CE05B3F030224900C0DE0008 /* cg_entity.c in Sources */,
@@ -9688,6 +9709,7 @@
 				D7A5C100000000000000006B /* bg_pmove_quake3.c in Sources */,
 				CE12D7EF1C5C5E0200CD0B13 /* cg_client.c in Sources */,
 				CE27E6B927AC95D1003D56AC /* cg_discord.c in Sources */,
+				C7053EA86DA319C9034C5897 /* cg_demo.c in Sources */,
 				CFA000142F9100000000C014 /* cg_editor.c in Sources */,
 				CE12D7F01C5C5E0200CD0B13 /* cg_effect.c in Sources */,
 				CE12D7F21C5C5E0200CD0B13 /* cg_entity.c in Sources */,
@@ -10200,6 +10222,7 @@
 				D7A5C100000000000000007B /* bg_pmove_quake3.c in Sources */,
 				CEC0FF0020260103000001E0 /* cg_client.c in Sources */,
 				CEC0FF0020260103000001E1 /* cg_discord.c in Sources */,
+				446353136F5B9293EAB5517C /* cg_demo.c in Sources */,
 				CEC0FF0020260103000001E2 /* cg_editor.c in Sources */,
 				CEC0FF0020260103000001E3 /* cg_effect.c in Sources */,
 				CEC0FF0020260103000001E4 /* cg_entity.c in Sources */,
@@ -10451,6 +10474,7 @@
 				D7A5C100000000000000003B /* bg_pmove_quake3.c in Sources */,
 				D2A5C1000000000000000087 /* cg_client.c in Sources */,
 				D2A5C1000000000000000088 /* cg_discord.c in Sources */,
+				7153959A3F96CBB0E583B28B /* cg_demo.c in Sources */,
 				D2A5C1000000000000000089 /* cg_editor.c in Sources */,
 				D2A5C100000000000000008A /* cg_effect.c in Sources */,
 				D2A5C100000000000000008B /* cg_entity.c in Sources */,

@@ -557,8 +557,9 @@ static void updateWithFrame(HudViewController *self, const ClientFrame *frame) {
   }
 
   // demo transport controls: only while paused, never during active playback, so they never
-  // intrude on a video capture the way an always-on overlay would
-  const bool demoControls = cgi.client->demoServer && cgi.demo->paused;
+  // intrude on a video capture the way an always-on overlay would; nor while demoCamera aims the
+  // view, when a script, and not a viewer, is driving playback
+  const bool demoControls = cgi.client->demoServer && cgi.demo->paused && !Cg_DemoCameraActive();
 
   $((View *) self->demoControls, setVisibility,
     demoControls ? ViewVisibilityVisible : ViewVisibilityHidden);

@@ -427,7 +427,8 @@ static void Cg_Move_Common(PMoveCmd *cmd) {
     }
   }
 
-  if (cgi.client->demoServer && cgameState.spectate.detached) {
+  // the free camera flies by the viewer's input, unless demoCamera is aiming it
+  if (cgi.client->demoServer && cgameState.spectate.detached && !Cg_DemoCameraActive()) {
     Cg_UpdateSpectate(cmd);
   }
 }

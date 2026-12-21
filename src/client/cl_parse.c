@@ -409,8 +409,9 @@ static void Cl_ParseServerData(void) {
 
 /**
  * @brief Parses an incoming `SVC_PRINT` message.
+ * @return The message, which the client game is given with it, valid until the next is read.
  */
-static void Cl_ParsePrint(void) {
+static const char *Cl_ParsePrint(void) {
 
   const byte level = Net_ReadByte(&netMessage);
   const char *string = Net_ReadString(&netMessage);
@@ -418,6 +419,8 @@ static void Cl_ParsePrint(void) {
   if (level >= messageLevel->integer) {
     Con_Append(level, string);
   }
+
+  return string;
 }
 
 /**
@@ -512,7 +515,7 @@ void Cl_ParseServerMessage(void) {
         break;
 
       case SV_CMD_PRINT:
-        Cl_ParsePrint();
+        data = (void *) Cl_ParsePrint();
         break;
 
       case SV_CMD_RECONNECT:

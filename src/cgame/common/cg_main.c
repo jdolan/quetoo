@@ -167,6 +167,8 @@ static void Cg_Init(void) {
 
   Cg_InitInput();
 
+  Cg_InitDemo();
+
   Cg_InitNav();
 
   cg_addAtmospheric = cgi.AddCvar("cg_addAtmospheric", "1", CVAR_ARCHIVE, "Controls the intensity of atmospheric effects.");
@@ -315,6 +317,8 @@ static void Cg_Init(void) {
 static void Cg_Shutdown(void) {
 
   cgi.Print("Client game module shutdown...\n");
+
+  Cg_ClearDemo();
 
   Cg_FreeMedia();
 
@@ -514,6 +518,10 @@ static void Cg_ParsedMessage(int32_t cmd, void *data) {
     case SV_CMD_CONFIG_STRING:
       Cg_UpdateConfigString((int32_t) (intptr_t) data);
       break;
+
+    case SV_CMD_PRINT:
+      Cg_DemoSummaryPrint(data);
+      break;
   }
 }
 
@@ -610,6 +618,8 @@ const GamePlay *Cg_ListGamePlays(size_t *count) {
 static void Cg_ClearState(void) {
 
   memset(&cgameState, 0, sizeof(cgameState));
+
+  Cg_ClearDemo();
 
   Cg_ClearInput();
 
