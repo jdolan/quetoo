@@ -52,4 +52,5 @@ void Cg_CameraModeCycle_f(void);
 bool Cg_FollowEligible(const PlayerState *ps);
 bool Cg_CameraSubject(const PlayerState *ps);
 bool Cg_ViewIsSelf(void);
+void Cg_CinemaCamera(const Vec3 subject, const Vec3 velocity, float radius, const ClientEntity *skip);
 #endif

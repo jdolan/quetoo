@@ -58,7 +58,29 @@ static struct {
    */
   bool wrecked;
   Vec3 wreckForward;
+
+  /**
+   * @brief The chase cameras: the mode and the aircraft they framed last frame, the trail camera's
+   * way, which lags the aircraft's, and the orbit's angles, which a pilot set by choosing it.
+   */
+  struct {
+    CGameCameraMode mode;
+    int32_t subject;
+    Vec3 trail;
+    Vec3 orbit;
+  } camera;
 } module;
+
+/**
+ * @brief How long, in seconds, the trail camera takes to swing most of the way round to the
+ * aircraft's way: about two thirds of it in this time.
+ */
+#define CG_TRAIL_LAG .35f
+
+/**
+ * @brief How far, in degrees, the orbit camera looks down on the aircraft when it is chosen.
+ */
+#define CG_ORBIT_PITCH 12.f
 
 /**
  * @brief The camera's place while our pilot is dead, in metres: behind and above the way they
@@ -94,10 +116,113 @@ static void Cg_WreckCamera(void) {
 }
 
 /**
- * @brief Places the camera, from our aircraft's middle and its attitude: in the cockpit, at the
- * pilot's eye that its model names; or chasing it, offset by `cg_thirdPersonX`, `Y` and `Z` in
- * metres along its axes, in any camera mode but first person, or with `cg_thirdPerson`. Dead, it
- * follows our wreck.
+ * @return Half the span of the watched aircraft's model, in metres, which the chase cameras stand
+ * clear of: a bomber's wings reach three times as far as a scout's.
+ */
+static float Cg_CameraRadius(const PlayerState *ps) {
+
+  const RenderModel *model = Cg_AircraftModel(Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1));
+  if (!model) {
+    return 5.f;
+  }
+
+  const Vec3 size = Box3_Size(model->bounds);
+  return .5f * Maxf(size.x, size.y);
+}
+
+/**
+ * @brief Swings the camera about the subject by the look angles, which the mouse and the hat turn in
+ * the cockpit, about the world's up and then the camera's right.
+ */
+static Vec3 Cg_LookAround(const Vec3 dir) {
+
+  const Vec3 look = Vec3_Add(Cg_LookAngles(), MakeVec3(cg_thirdPersonPitch->value, cg_thirdPersonYaw->value, 0.f));
+
+  Vec3 d = Vec3_RotateAxis(dir, Vec3_Up(), Radians(look.y));
+
+  const Vec3 right = Vec3_Cross(d, Vec3_Up());
+  if (Vec3_Length(right) > .01f) {
+    d = Vec3_RotateAxis(d, Vec3_Normalize(right), Radians(look.x));
+  }
+
+  return Vec3_Normalize(d);
+}
+
+/**
+ * @brief Places the camera at `origin`, short of the world, looking at `point`, level.
+ */
+static void Cg_ChaseCamera(const Vec3 origin, const Vec3 point) {
+
+  const CollisionTrace tr = cgi.Trace(module.origin, origin, Box3f(1.f, 1.f, 1.f), cgi.client->entity, CONTENTS_MASK_SOLID);
+  cgi.view->origin = tr.end;
+
+  cgi.view->angles = Vec3_Euler(Vec3_Normalize(Vec3_Subtract(point, cgi.view->origin)));
+  Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
+}
+
+/**
+ * @brief Trails the aircraft, well behind and a little above it, as a wingman would see it: the
+ * camera swings round to the aircraft's way over a moment, rather than at its every twitch, and holds
+ * the horizon level as it banks. `cg_thirdPersonX` is how far behind its tail, and `cg_thirdPersonZ`
+ * how far above.
+ */
+static void Cg_TrailCamera(float radius, bool reset) {
+
+  Vec3 forward;
+  Vec3_Vectors(module.attitude, &forward, NULL, NULL);
+
+  if (reset || Vec3_Equal(module.camera.trail, Vec3_Zero())) {
+    module.camera.trail = forward;
+  } else {
+    const float seconds = cgi.client->worldMsec / 1000.f;
+    const float t = 1.f - expf(-seconds / CG_TRAIL_LAG);
+    module.camera.trail = Vec3_Normalize(Vec3_Mix(module.camera.trail, forward, t));
+  }
+
+  const Vec3 dir = Cg_LookAround(module.camera.trail);
+  const float distance = Maxf(-cg_thirdPersonX->value, 0.f) + radius;
+
+  Vec3 right = Vec3_Cross(dir, Vec3_Up());
+  right = Vec3_Length(right) > .01f ? Vec3_Normalize(right) : MakeVec3(1.f, 0.f, 0.f);
+
+  Vec3 origin = Vec3_Fmaf(module.origin, -distance, dir);
+  origin = Vec3_Fmaf(origin, cg_thirdPersonY->value, right);
+  origin = Vec3_Fmaf(origin, cg_thirdPersonZ->value + .25f * radius, Vec3_Up());
+
+  // the aircraft sits below the middle of the view, which looks on ahead of it, where it is going
+  Cg_ChaseCamera(origin, Vec3_Fmaf(module.origin, .5f * distance, dir));
+}
+
+/**
+ * @brief Orbits the aircraft: the camera keeps its bearing in the world as the aircraft turns. A
+ * spectator swings it with the mouse and moves it in and out with `+forward` and `+back`, as the
+ * common follow camera; a pilot swings it with the look angles, from behind where they flew when
+ * they chose it.
+ */
+static void Cg_OrbitCamera(bool follow, float radius, bool reset) {
+
+  Vec3 dir;
+  float distance;
+
+  if (follow) {
+    Vec3_Vectors(Vec3_ClampEuler(MakeVec3(cgameState.follow.pitch, cgameState.follow.yaw, 0.f)), &dir, NULL, NULL);
+    distance = cgameState.follow.distance;
+  } else {
+    if (reset) {
+      module.camera.orbit = MakeVec3(CG_ORBIT_PITCH, module.attitude.y, 0.f);
+    }
+    Vec3_Vectors(module.camera.orbit, &dir, NULL, NULL);
+    dir = Cg_LookAround(dir);
+    distance = Maxf(-cg_thirdPersonX->value, 0.f);
+  }
+
+  Cg_ChaseCamera(Vec3_Fmaf(module.origin, -(distance + radius), dir), module.origin);
+}
+
+/**
+ * @brief Places the camera, from our aircraft's middle and its attitude, or that of the aircraft we
+ * watch: in the cockpit, at the pilot's eye that its model names; trailing it; orbiting it; or
+ * watching it fly by, by the camera mode, which `camera` cycles. Dead, it follows our wreck.
  */
 static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
@@ -123,6 +248,12 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
     cgi.view->angles = module.predicted;
   }
 
+  // whom we chase is placed as they are drawn: their entity's view angles are their controls
+  if (ps->stats[STAT_CHASE]) {
+    cgi.view->origin = cgi.client->entity->origin;
+    cgi.view->angles = cgi.client->entity->angles;
+  }
+
   // our aircraft rides over the turf as every other does, and we with it, in the cockpit and behind it
   Cg_RideAircraft(cgi.client->entity, Pm_Aircraft(ps->stats[STAT_AIRCRAFT]), &cgi.view->origin, &cgi.view->angles);
   Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
@@ -134,8 +265,24 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
   // flies, where held to the world they would slip through their texels, and their edges shimmer
   cgi.view->shadowAnchor = module.origin;
 
+  const CGameCameraMode mode = cg_thirdPerson->value ? CAMERA_THIRD_PERSON : cgameState.cameraMode;
+
+  // a new subject, or a new way to frame one, starts each camera afresh
+  const int32_t subject = cgi.client->entity->current.number;
+  const bool reset = mode != module.camera.mode || subject != module.camera.subject;
+  module.camera.mode = mode;
+  module.camera.subject = subject;
+
+  const bool follow = mode == CAMERA_FOLLOW && Cg_FollowEligible(ps);
+  if (follow && (!cgameState.follow.following || reset)) {
+    cgameState.follow.yaw = module.attitude.y;
+    cgameState.follow.pitch = CG_ORBIT_PITCH;
+    cgameState.follow.distance = Clampf(-cg_thirdPersonX->value, cgameFollowNear, cgameFollowFar);
+  }
+  cgameState.follow.following = follow;
+
   // the common camera's own switch chases too, as it does every other client game's player
-  if (cgameState.cameraMode == CAMERA_FIRST_PERSON && !cg_thirdPerson->value) {
+  if (mode == CAMERA_FIRST_PERSON) {
     cgi.client->thirdPerson = false;
 
     const RenderModel *model = Cg_AircraftModel(Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1));
@@ -151,19 +298,19 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
   cgi.client->thirdPerson = true;
 
-  // the common camera's turn about its subject, in degrees, turns the chase about our aircraft
-  cgi.view->angles = Vec3_ClampEuler(MakeVec3(module.attitude.x + cg_thirdPersonPitch->value + Cg_LookAngles().x,
-                                              module.attitude.y + cg_thirdPersonYaw->value + Cg_LookAngles().y,
-                                              module.attitude.z));
-  Vec3_Vectors(cgi.view->angles, &cgi.view->forward, &cgi.view->right, &cgi.view->up);
+  const float radius = Cg_CameraRadius(ps);
 
-  Vec3 origin = Vec3_Fmaf(module.origin, cg_thirdPersonX->value, cgi.view->forward);
-  origin = Vec3_Fmaf(origin, cg_thirdPersonY->value, cgi.view->right);
-  origin = Vec3_Fmaf(origin, cg_thirdPersonZ->value, cgi.view->up);
-
-  // the camera meets the world, not our own aircraft's reach, nor another's
-  const CollisionTrace tr = cgi.Trace(module.origin, origin, Box3f(1.f, 1.f, 1.f), cgi.client->entity, CONTENTS_MASK_SOLID);
-  cgi.view->origin = tr.end;
+  switch (mode) {
+    case CAMERA_FOLLOW:
+      Cg_OrbitCamera(follow, radius, reset);
+      break;
+    case CAMERA_CINEMA:
+      Cg_CinemaCamera(module.origin, Cg_EntityVelocity(cgi.client->entity), radius, cgi.client->entity);
+      break;
+    default:
+      Cg_TrailCamera(radius, reset);
+      break;
+  }
 }
 
 /**

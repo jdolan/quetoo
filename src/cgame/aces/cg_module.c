@@ -699,6 +699,10 @@ void Cg_Module_Init(void) {
 
   cgameUnitsPerMetre = ACES_UNITS_PER_METRE;
 
+  // the follow camera swings about an aircraft from a wing's length to a furball's breadth
+  cgameFollowNear = 6.f;
+  cgameFollowFar = 400.f;
+
   // an aircraft's engine carries far beyond a footstep's 52 m: full within 15 m, half at about
   // 400 m and silent at 800 m, so an enemy closing is heard and a distant furball is not a roar
   cgameSoundReference = 15.f;

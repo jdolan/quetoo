@@ -24,9 +24,13 @@
 
 CGameButtons cgameButtons;
 
-#define CG_FOLLOW_ZOOM_SPEED 400.f
-#define CG_FOLLOW_DISTANCE_MIN 40.f
-#define CG_FOLLOW_DISTANCE_MAX 800.f
+/**
+ * @brief How fast `+forward` and `+back` move the follow camera in and out: by this share of its
+ * distance in a second, so that it moves as quickly near a small subject as far from a large one.
+ */
+#define CG_FOLLOW_ZOOM_RATE 2.f
+#define CG_FOLLOW_NEAR 40.f
+#define CG_FOLLOW_FAR 800.f
 
 static Cvar *cg_run;
 
@@ -421,8 +425,8 @@ static void Cg_Move_Common(PMoveCmd *cmd) {
       const float millis = cmd->forward / forwardSpeed;
 
       cgameState.follow.distance = Clampf(
-        cgameState.follow.distance - millis * (CG_FOLLOW_ZOOM_SPEED / 1000.f),
-        CG_FOLLOW_DISTANCE_MIN, CG_FOLLOW_DISTANCE_MAX
+        cgameState.follow.distance * expf(-millis * (CG_FOLLOW_ZOOM_RATE / 1000.f)),
+        cgameFollowNear ?: CG_FOLLOW_NEAR, cgameFollowFar ?: CG_FOLLOW_FAR
       );
     }
   }

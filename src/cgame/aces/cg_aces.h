@@ -478,9 +478,10 @@ bool Cg_Allows(GameRealism realism);
 bool Cg_IsFlying(void);
 
 /**
- * @return True if a demo plays back the pilot in flight, with the camera on them rather than flying
- * free: it is placed, their aircraft drawn and its slipstream heard as they were live, in the cockpit
- * or behind it, though nothing here flies it or predicts it.
+ * @return True if we watch another pilot fly, from their cockpit or behind them: chasing them,
+ * live or in a demo, or playing back a demo of their flight with the camera on them rather than
+ * flying free. Their aircraft is placed, drawn and heard as our own is, though nothing here flies it
+ * or predicts it.
  */
 bool Cg_IsWatchingFlight(void);
 

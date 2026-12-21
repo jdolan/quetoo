@@ -191,7 +191,17 @@ static bool Cg_IsNoClipping(void) {
  */
 bool Cg_IsWatchingFlight(void) {
   const PlayerState *ps = &cgi.client->frame.ps;
-  return cgi.client->demoServer && ps->pmState.type == PM_NORMAL && Cg_CameraSubject(ps);
+
+  if (!Cg_CameraSubject(ps)) {
+    return false;
+  }
+
+  // a chasing spectator's movement is frozen, though whom they chase flies on
+  if (ps->stats[STAT_CHASE]) {
+    return ps->pmState.type == PM_FREEZE;
+  }
+
+  return cgi.client->demoServer && ps->pmState.type == PM_NORMAL;
 }
 
 /**

@@ -54,6 +54,13 @@ extern float cgameUnitsPerMetre;
  */
 extern float cgameSoundReference, cgameSoundMax;
 
+/**
+ * @brief The nearest and the furthest, in world units, that the follow camera stands from its
+ * subject, or 0 for the defaults, which suit a person. A module whose players are larger, or
+ * faster, sets them in Cg_Module_Init.
+ */
+extern float cgameFollowNear, cgameFollowFar;
+
 extern Cvar *cg_addAtmospheric;
 extern Cvar *cg_addDecals;
 extern Cvar *cg_addEntities;
