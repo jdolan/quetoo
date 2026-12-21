@@ -175,6 +175,7 @@ lists a subcommand's options.
 | `terrainfu map` | the terrain map, of roads (R), woods (G) and rivers (B) | the heightmap |
 | `terrainfu roads` | the terrain map again, with more villages and roads | the heightmap and terrain map |
 | `terrainfu streets` | the terrain map again, its roads at one width and its city's blocks cut by lanes | the terrain map and city mask |
+| `terrainfu grade` | the heightmap again, graded along its rivers so that their water lies just below their banks | the heightmap and terrain map |
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
@@ -330,6 +331,36 @@ terrainfu streets verdun-terrain.png out/verdun-streets.png --size 12000 --city 
 
 On Verdun, the painted roads' 0.82 million pixels came to 0.31 million, 91,000 of them lanes, in 2.5 seconds. It
 needs numpy, scipy, scikit-image and Pillow.
+
+### terrainfu grade
+
+Grades a heightmap along its terrain map's rivers, and writes it again, the same size, for every later step to read.
+A river's water never rises downstream, so `terrainfu brushes` holds each reach below the lowest bank anywhere
+upstream of it; a river painted across rolling land then sinks into a gorge. On Verdun, painted over noise, the
+ground beside the rivers stood a median 64 units above their water. Grading cuts each river a valley through the
+rises and fills the dips under it, as a river would have worn its land.
+
+```sh
+terrainfu grade verdun-heightmap.png out/verdun-streets.png out/verdun-heightmap.png --size 12000 12000 --z-range 0 400
+```
+
+- Each body of water is worked on a grid `--cell` across (12), ordered from its mouth, where it leaves the map at
+  its lowest bank, or its lowest bank if it does not leave. Its bank is the land beside it, smoothed along its course
+  over `--smoothing` (150).
+- Its level never rises downstream. It lies between the lowest bank anywhere upstream, which only cuts the land, and
+  the highest anywhere downstream, which only fills it, `--fill` of the way from the first to the second (0.5). Water
+  three times wider than its river mostly is, is a lake, and flat.
+- The water and the land within `--bank` of it (60) are at the level: farther than `brushes` takes the ground beside
+  the water for its bank, 53 at its default `--finest` of 23, so that none of that lies lower and holds the water
+  down. Beyond, the land's shape, without its detail finer than 30, stands between two cones from the bank: land
+  above the one rising at `--slope` (20 degrees) is cut down to it, a valley's walls, and land below the one falling
+  at `--fall` (35) is filled up to it, a causeway's sides. The rest is left as it was, and the detail is laid back
+  over the graded land.
+
+On Verdun, the ground 5 to 30 units beside the water stands a median 1.1 above it, the freeboard, where it stood
+64 to 83 above; 13% of the land beyond the banks is graded, cut by up to 86 and filled by up to 63, in 45 seconds,
+most of it the cones. `brushes` lays the water a little lower on a steep reach, toward the water just downstream:
+on a river climbing eight in a hundred, up to 3.5 below the bank. It needs numpy, scipy, scikit-image and Pillow.
 
 ### terrainfu brushes
 
