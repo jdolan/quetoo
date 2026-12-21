@@ -288,19 +288,25 @@ static_assert(CS_FLIGHTS + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed t
  * by design, each for its own reader.
  */
 typedef enum {
+  /**
+   * @brief Quetoo's item stats, the armour, the pickup message and the powerups, of which a pilot
+   * has none, but which the shared HUD names: `G_WriteItemStats_Aces` writes none of them, so they
+   * share one slot, which reads 0, as none, and the slots they would take are aces's own.
+   */
   STAT_ARMOR,
+  STAT_DAMAGE_ARMOR = STAT_ARMOR,
+  STAT_INVISIBILITY_TIME = STAT_ARMOR,
+  STAT_INVULNERABILITY_TIME = STAT_ARMOR,
+  STAT_PICKUP = STAT_ARMOR,
+  STAT_QUAD_TIME = STAT_ARMOR,
+
   STAT_CHASE,
-  STAT_DAMAGE_ARMOR,
   STAT_DAMAGE_HEALTH,
   STAT_DAMAGE_INFLICT,
   STAT_DEATHS,
   STAT_FRAGS,
   STAT_HEALTH,
-  STAT_INVISIBILITY_TIME,
-  STAT_INVULNERABILITY_TIME,
-  STAT_PICKUP,
   STAT_PING,
-  STAT_QUAD_TIME,
   STAT_RESPAWN,
   STAT_SCORES,
   STAT_SPECTATOR,
@@ -367,9 +373,26 @@ typedef enum {
    * the less is left.
    */
   STAT_AIRFRAME,
+
+  /**
+   * @brief 1 while the engine's magnetos are on. With them off the engine delivers no power, and
+   * turns over only as the air windmills its propeller. They are off for an aircraft that stands on
+   * its field with its engine stopped, until its pilot starts it, and on for one that arrives
+   * running. The pilot sets them, and the server holds them, as the `setMagnetos` command sets them;
+   * the flight model reads them, on the server and in the client's prediction alike.
+   */
+  STAT_MAGNETOS,
+
+  /**
+   * @brief 1 while the auto-level is engaged: the aircraft works its own stick and rudder to roll its
+   * wings level and hold its flight path level, as far as its wing allows short of the stall. The
+   * throttle stays the pilot's. The pilot engages it, and the server holds it, as the `setAutoLevel`
+   * command sets it; a bot engages it as it stalls.
+   */
+  STAT_AUTO_LEVEL,
 } GameStat;
 
-_Static_assert(STAT_AIRFRAME < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_AUTO_LEVEL < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief The bits of `CS_REALISM`: the aids that the server allows its pilots, each as its

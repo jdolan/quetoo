@@ -568,6 +568,13 @@ static float Pm_Stat(int32_t stat, float fallback) {
 }
 
 /**
+ * @return True if the switch, a statistic that is 1 or 0, is on, or `fallback` if the move has none.
+ */
+static bool Pm_Switch(int32_t stat, bool fallback) {
+  return pm->stats ? pm->stats[stat] != 0 : fallback;
+}
+
+/**
  * @return The structures the aircraft has broken up into, as `PMoveLostSurfaces`.
  */
 static int32_t Pm_Broken(void) {
@@ -1077,7 +1084,7 @@ static bool Pm_StepGear(float time) {
  */
 static void Pm_AutoLevel(const PMoveAircraft *a, PMoveControls *controls, const Vec3 right, const Vec3 up, float alphaUp) {
 
-  if (!(pm->cmd.buttons & BUTTON_AUTO_LEVEL) || (pm->s.flags & PMF_ON_GROUND)) {
+  if (!Pm_Switch(STAT_AUTO_LEVEL, false) || (pm->s.flags & PMF_ON_GROUND)) {
     return;
   }
 
@@ -1457,7 +1464,7 @@ static void Pm_FlightStep(void) {
 
   // the ignition cut, by the magnetos or the blip switch, cuts the power at once, before the game's
   // word of it arrives
-  const float power = Pm_Ignition(a, pm->cmd.buttons) ? Pm_Stat(STAT_ENGINE_POWER, 1.f) : 0.f;
+  const float power = Pm_Ignition(a, Pm_Switch(STAT_MAGNETOS, true), pm->cmd.buttons) ? Pm_Stat(STAT_ENGINE_POWER, 1.f) : 0.f;
 
   // the engine's speed lags its throttle, and what it delivers follows its speed: it delivers no
   // more than its speed settles to, as it catches after a blip, and the game's word of its speed
@@ -2057,13 +2064,12 @@ void Pm_Move(PMove *move) {
 /**
  * @see bg_flight.h
  */
-void Pm_FlyWreck(PMove *move, const PMoveControls *controls, uint8_t buttons, float dt) {
+void Pm_FlyWreck(PMove *move, const PMoveControls *controls, float dt) {
 
   move->s.type = PM_NORMAL;
 
   move->cmd = (PMoveCmd) {
     .msec = (uint8_t) lroundf(dt * 1000.f),
-    .buttons = buttons & BUTTON_MAGNETOS,
   };
   Pm_EncodeControls(controls, &move->cmd);
 

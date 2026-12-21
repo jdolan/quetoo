@@ -87,18 +87,18 @@ static struct {
 } previous;
 
 /**
- * @brief The controls, which persist from command to command as a stick and throttle do; whether
- * the pilot has engaged the auto-level; the angles last written to the client, from which the
- * mouse moved since; the intentions last written to the command, which the keys add to; how far,
- * in degrees of pitch and yaw, the mouse has turned the pilot's head, while a stick's axes fly the
- * aircraft, and how far a hit's kick has; whether the pilot has taken the mixture or the radiator from its automatic setting this
- * flight; how far, in metres along the aircraft's axes, they have moved their seat this flight;
- * whether they have switched the engine's magnetos off; the blip switch, which a rotary's pilot holds
- * to interrupt its ignition; and the bomb release and the flare pistol's trigger.
+ * @brief The controls, which persist from command to command as a stick and throttle do; the
+ * angles last written to the client, from which the mouse moved since; the intentions last written
+ * to the command, which the keys add to; how far, in degrees of pitch and yaw, the mouse has turned
+ * the pilot's head, while a stick's axes fly the aircraft, and how far a hit's kick has; whether the
+ * pilot has taken the mixture or the radiator from its automatic setting this flight; how far, in
+ * metres along the aircraft's axes, they have moved their seat this flight; the blip switch, which a
+ * rotary's pilot holds to interrupt its ignition; and the second guns' trigger, the bomb release and
+ * the flare pistol's trigger. The magnetos and the auto-level are not here: the server holds them,
+ * as the pilot sets them, and `STAT_MAGNETOS` and `STAT_AUTO_LEVEL` say how they stand.
  */
 static struct {
   PMoveControls controls;
-  bool autoLevel;
   Vec3 angles;
   int16_t forward, right;
   uint32_t time;
@@ -126,17 +126,11 @@ static struct {
   int32_t realism;
 
   Vec3 seat;
-  bool engineOff;
-
-  /**
-   * @brief True while the pilot is in no-clip, which is no flight, and which they leave with the
-   * engine as they left it.
-   */
-  bool noClip;
   InputButton blip;
 
   /**
-   * @brief How many times, and when next, our engine coughs, as it will not catch.
+   * @brief How many times, and when next, our engine coughs, as it will not catch; -1 once a try
+   * has ended, until the magnetos are off.
    */
   int32_t coughs;
   uint32_t cough;
@@ -152,7 +146,7 @@ static struct {
    */
   bool misfiring;
 
-  InputButton attack2, attack3;
+  InputButton attack2, attack3, attack4;
 } module = {
   .controls = { .throttle = .8f },
 };
@@ -236,8 +230,8 @@ bool Cg_Allows(GameRealism realism) {
 
 /**
  * @brief Notices the realism that the server has withdrawn since the last check, and says so once
- * for each. An engaged auto-level is released. A mixture or radiator held at its automatic setting
- * stays where it is, as `Cg_SetLevers` no longer moves it, and the pilot is told that too.
+ * for each. A mixture or radiator held at its automatic setting stays where it is, as `Cg_SetLevers`
+ * no longer moves it, and the pilot is told so. An engaged auto-level the server releases itself.
  */
 static void Cg_CheckRealism(void) {
 
@@ -245,11 +239,6 @@ static void Cg_CheckRealism(void) {
   const int32_t cleared = module.realism & ~realism;
 
   module.realism = realism;
-
-  if ((cleared & REALISM_AUTO_LEVEL) && module.autoLevel) {
-    module.autoLevel = false;
-    cgi.Print("The server no longer allows the auto-level, so it is released\n");
-  }
 
   const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
 
@@ -309,20 +298,12 @@ static void Cg_SetLevers(PMoveControls *controls) {
 }
 
 /**
- * @brief Writes the controls into the command, and the auto-level if the pilot has engaged it, and
+ * @brief Writes the controls into the command, and the blip switch if the pilot holds it, and
  * remembers the intentions written, which the keys add to as the command is sent.
  */
 static void Cg_EncodeControls(PMoveCmd *cmd) {
 
   Pm_EncodeControls(&module.controls, cmd);
-
-  if (module.autoLevel) {
-    cmd->buttons |= BUTTON_AUTO_LEVEL;
-  }
-
-  if (!module.engineOff) {
-    cmd->buttons |= BUTTON_MAGNETOS;
-  }
 
   // a press of the blip switch shorter than a command still interrupts the ignition for one
   if (module.blip.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
@@ -421,21 +402,16 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     module.manualMixture = module.manualRadiator = false;
     Cg_TellThrottle(false);
 
-    // in no-clip the server does not run the engine, and its stats stand as they were; the magnetos
+    // in no-clip the server does not run the engine, and its stats stand as they were; the levers
     // stay as the pilot left them, and the commands carry them, since the server flies the aircraft
     // again from its first command after, before the client has heard that it does
     if (Cg_IsNoClipping()) {
-      module.noClip = true;
       module.seat = Cg_SavedSeat();
       Pm_EncodeControls(&module.controls, cmd);
-      if (!module.engineOff) {
-        cmd->buttons |= BUTTON_MAGNETOS;
-      }
     } else {
       // a demo's flight is seen from the seat that the viewer keeps in its aircraft, as they would
       // fly it, since the demo does not hold the pilot's
       module.seat = Cg_IsWatchingFlight() ? Cg_SavedSeat() : Vec3_Zero();
-      module.noClip = module.engineOff = false;
     }
     return;
   }
@@ -464,17 +440,6 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     // server allows no automatic mixture is not starved of fuel before touching it
     const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
     module.controls.mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
-
-    // one that stands on the field with its engine stopped, and its propeller still, has its
-    // magnetos off: the pilot switches them on, and opens the throttle a little, to start it, as
-    // one that arrives in the air, its engine running and its propeller turning, need not; but one
-    // that returns from no-clip leaves its engine as the pilot left it, which its stats can not tell
-    // a stopped engine from a windmilling one
-    if (!module.noClip) {
-      const int16_t *stats = cgi.client->frame.ps.stats;
-      module.engineOff = stats[STAT_ENGINE_POWER] == 0 && stats[STAT_ENGINE_RPM] == 0;
-    }
-    module.noClip = false;
 
     module.time = time;
   }
@@ -609,14 +574,11 @@ Vec3 Cg_Seat(void) {
 bool Cg_OwnIgnition(const PMoveAircraft *a) {
 
   uint8_t buttons = 0;
-  if (!module.engineOff) {
-    buttons |= BUTTON_MAGNETOS;
-  }
   if (module.blip.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
     buttons |= BUTTON_BLIP;
   }
 
-  return Pm_Ignition(a, buttons);
+  return Pm_Ignition(a, cgi.client->frame.ps.stats[STAT_MAGNETOS], buttons);
 }
 
 /**
@@ -636,6 +598,11 @@ void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine,
     return;
   }
 
+  // a try that has ended waits for the magnetos to be off, as the pilot is told to start it again
+  if (module.coughs < 0) {
+    return;
+  }
+
   // the engine turns over for as long as the try lasts, and falls quiet as it ends, or catches
   if (module.coughs) {
     Cg_EngineFailedStartSound(ent, index, engine, ps->stats[STAT_ENGINE_RPM]);
@@ -647,8 +614,8 @@ void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine,
   }
 
   if (module.coughs == CG_ENGINE_COUGHS) {
-    module.engineOff = true;
-    module.coughs = 0;
+    cgi.Cbuf("setMagnetos 0\n");
+    module.coughs = -1;
     module.cough = 0;
     return;
   }
@@ -730,14 +697,19 @@ void Cg_TellMisfire(float excess) {
  */
 void Cg_AutoLevel_f(void) {
 
+  if (!Cg_IsFlying() && !Cg_IsNoClipping()) {
+    return;
+  }
+
   if (!Cg_Allows(REALISM_AUTO_LEVEL)) {
     cgi.Print("The server does not allow the auto-level\n");
     return;
   }
 
-  module.autoLevel = !module.autoLevel;
+  const bool engage = !cgi.client->frame.ps.stats[STAT_AUTO_LEVEL];
 
-  cgi.Print("Auto-level %s\n", module.autoLevel ? "engaged" : "released");
+  cgi.Cbuf(va("setAutoLevel %d\n", engage));
+  cgi.Print("Auto-level %s\n", engage ? "engaged" : "released");
 }
 
 /**
@@ -889,11 +861,20 @@ void Cg_SeatLeft_f(void) { Cg_MoveSeat(MakeVec3(0.f, CG_SEAT_STEP, 0.f)); }
 void Cg_SeatRight_f(void) { Cg_MoveSeat(MakeVec3(0.f, -CG_SEAT_STEP, 0.f)); }
 
 /**
+ * @brief Asks the server to switch the magnetos on or off, as it holds them.
+ */
+static void Cg_SetMagnetos(bool on) {
+  if (Cg_IsFlying() || Cg_IsNoClipping()) {
+    cgi.Cbuf(va("setMagnetos %d\n", on));
+  }
+}
+
+/**
  * @see cg_aces.h
  */
-void Cg_EngineStart_f(void) { module.engineOff = false; }
-void Cg_EngineStop_f(void) { module.engineOff = true; }
-void Cg_EngineToggle_f(void) { module.engineOff = !module.engineOff; }
+void Cg_EngineStart_f(void) { Cg_SetMagnetos(true); }
+void Cg_EngineStop_f(void) { Cg_SetMagnetos(false); }
+void Cg_EngineToggle_f(void) { Cg_SetMagnetos(!cgi.client->frame.ps.stats[STAT_MAGNETOS]); }
 
 /**
  * @see cg_aces.h
@@ -908,10 +889,13 @@ void Cg_Attack2_down_f(void) { cgi.KeyDown(&module.attack2); }
 void Cg_Attack2_up_f(void) { cgi.KeyUp(&module.attack2); }
 void Cg_Attack3_down_f(void) { cgi.KeyDown(&module.attack3); }
 void Cg_Attack3_up_f(void) { cgi.KeyUp(&module.attack3); }
+void Cg_Attack4_down_f(void) { cgi.KeyDown(&module.attack4); }
+void Cg_Attack4_up_f(void) { cgi.KeyUp(&module.attack4); }
 
 /**
- * @brief Sets the bomb release and the flare pistol's trigger, in place of Quetoo's walk and hook,
- * whose bits they take. A press shorter than a command still fires once.
+ * @brief Sets the second guns' trigger, the bomb release and the flare pistol's trigger, in place of
+ * Quetoo's walk and hook, whose bits two of them take. A press shorter than a command still fires
+ * once.
  */
 static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
@@ -922,29 +906,37 @@ static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
   if (module.attack3.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
     cmd->buttons |= BUTTON_ATTACK3;
+  }
+  module.attack3.state &= ~BUTTON_STATE_DOWN;
+
+  if (module.attack4.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    cmd->buttons |= BUTTON_ATTACK4;
 
     // the flare pistol is aimed where the pilot looks, which only we know: the muzzle carries a point
     // CG_FLARE_AIM metres along the line of sight, a byte an axis, which is a third of a degree
     const Vec3 aim = Vec3_Scale(cgi.view->forward, CG_FLARE_AIM);
     cmd->muzzle = MakeVec3(roundf(aim.x), roundf(aim.y), roundf(aim.z));
   }
-  module.attack3.state &= ~BUTTON_STATE_DOWN;
+  module.attack4.state &= ~BUTTON_STATE_DOWN;
 }
 
 /**
  * @brief Binds the auto-level, the time scale, the mixture and radiator levers, the seat, the
- * ignition, the blip switch, the bombs and their sight and the flare pistol, to keys no Quetoo game binds: every
- * game shares one table of binds, and a default fills only a key still unbound, so a key both
- * wanted would be whichever's ran first.
+ * ignition, the blip switch, the bombs and their sight and the flare pistol, to keys no Quetoo game
+ * binds: every game shares one table of binds, and a default fills only a key still unbound, so a
+ * key both wanted would be whichever's ran first. The second guns take the keys of Quetoo's hook,
+ * which aces does not encode, ahead of the shared table that binds them to it.
  */
 static void Cg_BindKeys_Aces(void) {
 
   cgi.BindDefault("shift+e", "engineToggle");
   cgi.BindDefault("b", "+blipEngine");
-  cgi.BindDefault("x", "+attack2");
+  cgi.BindDefault("mouse 2", "+attack2");
+  cgi.BindDefault("pad lefttrigger", "+attack2");
+  cgi.BindDefault("x", "+attack3");
   cgi.BindDefault("shift+x", "bombSalvo");
   cgi.BindDefault("z", "bombSight");
-  cgi.BindDefault("f", "+attack3");
+  cgi.BindDefault("f", "+attack4");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("i", "markers");
   cgi.BindDefault("m", "chart");

@@ -171,6 +171,9 @@ GameTeam *G_RequestedTeam(const GameClient *cl) {
 void G_SetSpawnPoints(GameSpawnPoints *points, const Vector *spawns) {
 }
 
+void G_ClientShotStats(GameClient *cl) {
+}
+
 void G_WeaponFired(GameClient *cl, uint32_t interval, uint32_t ammoNeeded) {
 }
 
@@ -226,6 +229,10 @@ float G_Light(void) {
 }
 
 bool G_CanDamage(const GameEntity *targ, const GameEntity *inflictor) {
+  return true;
+}
+
+bool G_Allows(int32_t realism) {
   return true;
 }
 
@@ -1571,7 +1578,7 @@ START_TEST(engine_starts_by_its_magnetos)
     s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
     s->swapTime = 0;
     s->controls = (PMoveControls) { .mixture = Pm_IdealMixture(a, 0.f), .radiator = .5f };
-    s->ignition = false;
+    s->ignition = s->magnetos = false;
 
     // the view turned 90 degrees, which would read as the throttle wide open
     const PMoveCmd view = { .msec = 10, .angles = MakeVec3(0.f, 90.f, 0.f) };
@@ -1598,7 +1605,7 @@ START_TEST(engine_starts_by_its_magnetos)
     }
 
     // and switches them on
-    cmd.buttons |= BUTTON_MAGNETOS;
+    G_SetSwitches(cl, true, false);
     G_TakeControls(s, &cmd);
     G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
     ck_assert(s->ignition);
@@ -1716,6 +1723,67 @@ START_TEST(client_commands_reach_their_handlers) {
 
   ck_assert(!G_HandleClientCommand_Aces(cl, "say"));
   ck_assert_str_eq(previousCommand, "say");
+} END_TEST
+
+/**
+ * @brief The argument of the switch command a test sends.
+ */
+static const char *switchArgument;
+
+static int32_t Test_SwitchArgc(void) {
+  return 2;
+}
+
+static const char *Test_SwitchArgv(int32_t n) {
+  return n == 1 ? switchArgument : "";
+}
+
+/**
+ * @brief A pilot's switches, which the server holds, are set by their commands, and reach the flight
+ * model by their stats at once: the magnetos on and off, and the auto-level engaged and released, each
+ * leaving the other as it was. A pilot who is not flying sets neither.
+ */
+START_TEST(switch_commands_set_the_stats) {
+
+  gi.Argc = Test_SwitchArgc;
+  gi.Argv = Test_SwitchArgv;
+  gamePrevious.HandleClientCommand = Test_HandleClientCommand;
+
+  GameClient *cl = Test_Client(0, NULL, NULL);
+  cl->ps.pmState.type = PM_NORMAL;
+  entities[0].dead = false;
+
+  GameAircraftState *s = &gameAircraft[0];
+  memset(s, 0, sizeof(*s));
+
+  switchArgument = "1";
+  ck_assert(G_HandleClientCommand_Aces(cl, "setMagnetos"));
+  ck_assert(s->magnetos);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_MAGNETOS]);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_AUTO_LEVEL]);
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "setAutoLevel"));
+  ck_assert(s->autoLevel);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_AUTO_LEVEL]);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_MAGNETOS]);
+
+  switchArgument = "0";
+  ck_assert(G_HandleClientCommand_Aces(cl, "setMagnetos"));
+  ck_assert(!s->magnetos);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_MAGNETOS]);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_AUTO_LEVEL]);
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "setAutoLevel"));
+  ck_assert(!s->autoLevel);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_AUTO_LEVEL]);
+
+  // a dead pilot's are left as they are, and the command is still aces's own
+  entities[0].dead = true;
+  switchArgument = "1";
+  ck_assert(G_HandleClientCommand_Aces(cl, "setMagnetos"));
+  ck_assert(!s->magnetos);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_MAGNETOS]);
+  entities[0].dead = false;
 } END_TEST
 
 /**
@@ -2976,6 +3044,77 @@ START_TEST(bomb_impact)
 END_TEST
 
 /**
+ * @brief The second trigger fires the Bristol Scout's side Lewis, and not its first, along the angle
+ * that it is mounted at, 29 degrees to the left, from the bullets that the first shares: as fast as
+ * the Lewis fires, and not once they are gone. Let go, it fires no more.
+ */
+START_TEST(second_trigger_fires_the_side_lewis)
+  {
+    gi.LinkEntity = Test_LinkEntity;
+    gi.WriteByte = Test_WriteByte;
+    gi.WriteShort = Test_WriteShort;
+    gi.WritePosition = Test_WritePosition;
+    gi.Multicast = Test_Multicast;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    GameAircraftState *s = &gameAircraft[0];
+    memset(s, 0, sizeof(*s));
+
+    s->index = Pm_AircraftIndex("bristol-scout");
+    ck_assert_int_ge(s->index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    ck_assert_int_eq(a->numGuns, 2);
+    ck_assert_int_eq(a->gunTriggers[1], 2);
+
+    // level, nose along x, at rest, so that a bullet's velocity is its own along the gun
+    cl->entity->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+    cl->angles = Vec3_Zero();
+    cl->ps.pmState.velocity = Vec3_Zero();
+    cl->inventory[AMMO_BULLETS] = 2;
+    cl->buttons = BUTTON_ATTACK2;
+    cl->latchedButtons = 0;
+
+    gameLevel.time = 10000;
+    numAllocatedEntities = 0;
+
+    G_FireGuns(cl);
+    ck_assert_int_eq(1, cl->inventory[AMMO_BULLETS]);
+    ck_assert_int_eq(1, numAllocatedEntities);
+
+    const GameEntity *bullet = &allocatedEntities[0];
+    const Vec3 dir = Vec3_Normalize(bullet->velocity);
+    ck_assert_float_eq_tol(Degrees(atan2f(dir.y, dir.x)), 29.3f, 1.f);
+    ck_assert_float_lt(fabsf(Degrees(asinf(dir.z))), 2.f);
+
+    // from its own muzzle, on the left of the cockpit
+    ck_assert(Vec3_Equal(bullet->s.origin, Vec3_Add(cl->entity->s.origin, a->guns[1])));
+
+    // not again until the Lewis's interval has passed
+    G_FireGuns(cl);
+    ck_assert_int_eq(1, cl->inventory[AMMO_BULLETS]);
+
+    gameLevel.time += a->gunTypes[1]->interval;
+    G_FireGuns(cl);
+    ck_assert_int_eq(0, cl->inventory[AMMO_BULLETS]);
+    ck_assert_int_eq(2, numAllocatedEntities);
+
+    // none, with the bullets gone
+    gameLevel.time += a->gunTypes[1]->interval;
+    G_FireGuns(cl);
+    ck_assert_int_eq(2, numAllocatedEntities);
+
+    // nor, let go
+    cl->inventory[AMMO_BULLETS] = 10;
+    cl->buttons = 0;
+    gameLevel.time += a->gunTypes[1]->interval;
+    G_FireGuns(cl);
+    ck_assert_int_eq(10, cl->inventory[AMMO_BULLETS]);
+    ck_assert_int_eq(2, numAllocatedEntities);
+  }
+END_TEST
+
+/**
  * @brief A press of the release drops a stick of the pilot's salvo, a bomb each 150 ms, and a press while
  * it falls adds none; the next stick may follow 500 ms after the last bomb, and stops when the bombs run
  * out; and a salvo that is no 1, 2, 4 or 8 reads as the one below it.
@@ -2991,14 +3130,14 @@ START_TEST(bomb_salvo)
     cl->inventory[AMMO_BOMBS] = 6;
     gameLevel.time = 10000;
 
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     G_DropBomb(cl, s);
     ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 5);
     ck_assert_int_eq(s->salvo, 3);
 
     for (int32_t i = 0; i < 3; i++) {
       gameLevel.time += 150;
-      cl->latchedButtons |= BUTTON_ATTACK2;
+      cl->latchedButtons |= BUTTON_ATTACK3;
       G_DropBomb(cl, s);
     }
     ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 2);
@@ -3006,13 +3145,13 @@ START_TEST(bomb_salvo)
 
     // too soon after the stick, a press does nothing
     gameLevel.time += 150;
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     G_DropBomb(cl, s);
     ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 2);
 
     // then a stick of four from the two that are left
     gameLevel.time += 500;
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     for (int32_t i = 0; i < 4; i++) {
       G_DropBomb(cl, s);
       gameLevel.time += 150;
@@ -3024,14 +3163,14 @@ START_TEST(bomb_salvo)
     ck_assert(InfoString_Set(cl->persistent.userInfo, "salvo", "6"));
     cl->inventory[AMMO_BOMBS] = 20;
     gameLevel.time += 1000;
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     G_DropBomb(cl, s);
     ck_assert_int_eq(s->salvo, 3);
 
     s->salvo = 0;
     ck_assert(InfoString_Set(cl->persistent.userInfo, "salvo", "100"));
     gameLevel.time += 1000;
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     G_DropBomb(cl, s);
     ck_assert_int_eq(s->salvo, 7);
   }
@@ -3056,7 +3195,7 @@ START_TEST(bomb_carries_its_type)
       cl->inventory[AMMO_BOMBS] = 1;
       gameLevel.time += 1000;
 
-      cl->latchedButtons |= BUTTON_ATTACK2;
+      cl->latchedButtons |= BUTTON_ATTACK3;
       G_DropBomb(cl, s);
       ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 0);
 
@@ -3241,6 +3380,7 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
     .ailerons = 1.f,
     .rudder = 1.f,
     .airframe = 1.f,
+    .magnetos = true,
   };
 
   cl->inventory[AMMO_FUEL] = 1000;
@@ -3265,7 +3405,7 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
 
     // the pilot's command, which the server runs as it arrives, between frames
     if (!ent->dead) {
-      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS, .buttons = BUTTON_MAGNETOS };
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
       Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 0.f), .radiator = 1.f }, &cmd);
 
       PMove pm = { 0 };
@@ -3341,12 +3481,13 @@ START_TEST(engine_mixture_is_sent)
     s->rpm = a->rpm;
     s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
     s->swapTime = 0;
+    s->magnetos = true;
 
     const float ideal = Pm_IdealMixture(a, ent->s.origin.z);
     const float levers[] = { ideal, ideal + .25f, ideal - .25f };
 
     for (size_t i = 0; i < lengthof(levers); i++) {
-      PMoveCmd cmd = { .msec = 10, .buttons = BUTTON_MAGNETOS };
+      PMoveCmd cmd = { .msec = 10 };
       Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = levers[i], .radiator = 1.f }, &cmd);
 
       G_ClientDidMove_Aces(cl, &cmd);
@@ -3360,7 +3501,7 @@ START_TEST(engine_mixture_is_sent)
 
     G_StopEngine(cl, s);
 
-    PMoveCmd cmd = { .msec = 10, .buttons = BUTTON_MAGNETOS };
+    PMoveCmd cmd = { .msec = 10 };
     Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = ideal + .25f, .radiator = 1.f }, &cmd);
     G_ClientDidMove_Aces(cl, &cmd);
     ck_assert_float_eq(ent->s.AIRCRAFT_MIXTURE, 0.f);
@@ -3633,6 +3774,88 @@ START_TEST(balloon_friendly_fire) {
   b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" }", &gameTeamList[TEAM_BLUE]);
   G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 1000, .flags = DMG_BULLET });
   ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+} END_TEST
+
+/**
+ * @brief A gunner with no enemy aircraft to engage fires on an enemy balloon that his gun bears on, in
+ * range: one in the air, and not his own team's; and he leaves it for an enemy aircraft.
+ */
+START_TEST(gunner_engages_balloons_when_free) {
+
+  gameLevel.teams = true;
+
+  int32_t index = -1;
+  for (int32_t i = 0; i < Pm_NumAircraft() && index < 0; i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->numMounts && a->mounts[0].gunType) {
+      index = i;
+    }
+  }
+  ck_assert_int_ge(index, 0);
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
+
+  // a way that his gun bears well within its arcs, the aircraft flying level along x, so that its space
+  // is the world's
+  Vec3 dir = Vec3_Zero();
+  bool found = false;
+  for (int32_t yaw = 180; yaw < 540 && !found; yaw += 15) {
+    for (int32_t pitch = -45; pitch <= 45 && !found; pitch += 15) {
+      found = true;
+      for (int32_t j = 0; j < 5 && found; j++) {
+        const float dy = j == 1 ? 10.f : j == 2 ? -10.f : 0.f, dp = j == 3 ? 10.f : j == 4 ? -10.f : 0.f;
+        Vec3 d;
+        Vec3_Vectors(MakeVec3(pitch + dp, yaw + dy, 0.f), &d, NULL, NULL);
+        found = Pm_MountBears(a, 0, d);
+        if (j == 0) {
+          dir = d;
+        }
+      }
+    }
+  }
+  ck_assert(found);
+
+  GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Fmaf(balloonEntity.s.origin, -200.f, dir), MakeVec3(40.f, 0.f, 0.f));
+  gameAircraft[0].index = index;
+  gameAircraft[0].gunners[0] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = a->mounts[0].gunType->drum };
+  const GameGunner *g = &gameAircraft[0].gunners[0];
+
+  // he sees it, and takes a moment to react to it
+  gameLevel.time = 10000;
+  G_RunGunners(cl);
+  ck_assert_ptr_eq(g->target, &balloonEntity);
+  ck_assert_int_eq(g->burst, 0);
+
+  // then opens fire, and follows it through his burst
+  gameLevel.time += 2000;
+  G_RunGunners(cl);
+  ck_assert_int_gt(g->burst, 0);
+
+  gameAircraft[0].gunners[0].nextShot = gameLevel.time + 1000;
+  G_RunGunners(cl);
+  ck_assert_int_gt(g->burst, 0);
+  ck_assert_ptr_eq(g->target, &balloonEntity);
+
+  // until it is alight
+  b->state = G_BALLOON_BURNING;
+  G_RunGunners(cl);
+  ck_assert_int_eq(g->burst, 0);
+  ck_assert_ptr_null(g->target);
+
+  // his own team's he leaves be
+  b->state = G_BALLOON_HANGING;
+  b->team = &gameTeamList[TEAM_RED];
+  gameAircraft[0].gunners[0].restTime = 0;
+  G_RunGunners(cl);
+  ck_assert_ptr_null(g->target);
+
+  // and an enemy aircraft, though further off, comes first
+  b->team = &gameTeamList[TEAM_BLUE];
+  const GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], Vec3_Fmaf(cl->entity->s.origin, 300.f, dir), Vec3_Zero());
+  gameAircraft[1].index = index;
+  G_RunGunners(cl);
+  ck_assert_ptr_eq(g->target, enemy->entity);
 } END_TEST
 
 /**
@@ -4745,12 +4968,14 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, artillery_cover);
+  tcase_add_test(tcase, second_trigger_fires_the_side_lewis);
   tcase_add_test(tcase, bomb_salvo);
   tcase_add_test(tcase, bomb_carries_its_type);
   tcase_add_test(tcase, balloon_bounds_turn_with_its_heading);
   tcase_add_test(tcase, balloon_burns_and_scores_once);
   tcase_add_test(tcase, balloon_burns_where_it_caught);
   tcase_add_test(tcase, balloon_friendly_fire);
+  tcase_add_test(tcase, gunner_engages_balloons_when_free);
   tcase_add_test(tcase, destruction_scores_by_harm);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
@@ -4774,6 +4999,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, cap_scores_points_without_an_objective);
   tcase_add_test(tcase, brief_keeps_its_new_lines);
   tcase_add_test(tcase, client_commands_reach_their_handlers);
+  tcase_add_test(tcase, switch_commands_set_the_stats);
   tcase_add_test(tcase, flight_parses_its_route);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);

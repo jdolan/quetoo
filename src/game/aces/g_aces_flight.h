@@ -223,13 +223,14 @@ Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const
 
 /**
  * @return The direction in which the aircraft's gun, of its guns, fires, at the attitude whose axes
- * are given: toward the point `PM_GUN_CONVERGENCE` ahead along its nose, where its guns converge.
+ * are given: toward the point `PM_GUN_CONVERGENCE` ahead along its nose, where its guns converge, or
+ * along the angle that a gun mounted at one is, its `direction`.
  */
 Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up);
 
 /**
- * @brief How far, in metres, a gunner engages an aircraft, at the most, and the least: he does not
- * open fire on one he can hardly hit, and he does not fire at one he is nearly on.
+ * @brief How far, in metres, a gunner engages an aircraft or a balloon, at the most, and the least: he
+ * does not open fire on one he can hardly hit, and he does not fire at one he is nearly on.
  */
 #define PM_GUNNER_RANGE 400.f
 #define PM_GUNNER_RANGE_MIN 20.f

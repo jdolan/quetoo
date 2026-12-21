@@ -74,6 +74,8 @@ void G_Module_Init(void) {
     gamePrevious.WriteStats = G_WriteStats;
     G_WriteStats = G_WriteStats_Aces;
 
+    G_WriteItemStats = G_WriteItemStats_Aces;
+
     gamePrevious.WriteScore = G_WriteScore;
     G_WriteScore = G_WriteScore_Aces;
 

@@ -148,6 +148,8 @@ void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_BROKEN] = (int16_t) s->broken;
   cl->ps.stats[STAT_AIRFRAME] = (int16_t) lroundf(s->airframe * 1000.f);
   cl->ps.stats[STAT_SCORE] = cl->persistent.score;
+  cl->ps.stats[STAT_MAGNETOS] = s->magnetos;
+  cl->ps.stats[STAT_AUTO_LEVEL] = s->autoLevel;
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const float fuel = cl->inventory[AMMO_FUEL] / 10.f;
@@ -176,7 +178,7 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
-  s->flareTime = s->bombTime = 0;
+  s->flareTime = s->bombTime = s->secondGunTime = 0;
   s->salvo = 0;
 
   s->controls = (PMoveControls) {
@@ -184,7 +186,8 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
     .mixture = Pm_IdealMixture(a, altitude),
     .radiator = .5f,
   };
-  s->ignition = running;
+  s->ignition = s->magnetos = running;
+  s->autoLevel = false;
 
   s->rpm = running ? a->rpm : 0.f;
   s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
@@ -300,11 +303,25 @@ int32_t G_LostSurfaces(const GameAircraftState *s) {
 void G_TakeControls(GameAircraftState *s, const PMoveCmd *cmd) {
 
   // a command that carries none, sent before the pilot's client knew they flew, holds the view's
-  // angles and no buttons, and leaves the levers and the magnetos as they were
+  // angles and no buttons, and leaves the levers and the ignition as they were
   if (cmd->buttons & BUTTON_CONTROLS) {
     s->controls = Pm_Controls(cmd);
-    s->ignition = Pm_Ignition(Pm_Aircraft(s->index), cmd->buttons);
+    s->ignition = Pm_Ignition(Pm_Aircraft(s->index), s->magnetos, cmd->buttons);
   }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_SetSwitches(GameClient *cl, bool magnetos, bool autoLevel) {
+
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  s->magnetos = magnetos;
+  s->autoLevel = autoLevel;
+
+  cl->ps.stats[STAT_MAGNETOS] = magnetos;
+  cl->ps.stats[STAT_AUTO_LEVEL] = autoLevel;
 }
 
 /**
@@ -615,8 +632,7 @@ static void G_SwapAircraft(GameClient *cl) {
   GameEntity *ent = cl->entity;
 
   // in no-clip, the developer has passed through their aircraft, which goes where they go
-  const bool noClip = cl->inUse && ent && ent->inUse && !ent->dead && !cl->persistent.spectator &&
-                      ent->moveType == MOVE_TYPE_NO_CLIP;
+  const bool noClip = G_IsNoClipping(cl);
 
   if (cl->ai || gameLevel.intermission.time || !(G_IsFlying(cl) || noClip)) {
     return;
@@ -662,11 +678,16 @@ static void G_SwapAircraft(GameClient *cl) {
   const bool running = !ground || s->power > 0.f;
   const float rpm = was->rpm > 0.f ? s->rpm * a->rpm / was->rpm : a->rpm;
 
+  // its switches stay as the pilot left them
+  const bool magnetos = s->magnetos, autoLevel = s->autoLevel;
+
   s->index = index;
   G_RefitAircraft(s, running, cl->entity->s.origin.z);
   if (running && rpm > 0.f) {
     s->rpm = Minf(rpm, a->rpmMax);
   }
+  s->magnetos = magnetos;
+  s->autoLevel = autoLevel;
   s->swapTime = gameLevel.time;
 
   G_InitInventory_Aces(cl);

@@ -750,6 +750,16 @@ typedef void (*GameWriteStatsHook)(GameClient *cl);
 extern GameWriteStatsHook G_WriteStats;
 
 /**
+ * @brief Writes the stats of a client's items, first of the built-in ones: the armour they wear and
+ * the harm it took, the pickup message, and their powerups' seconds. Tail in g_client_stats.c.
+ * @details Replaceable. A game whose players hold no items writes none, and numbers their stats in
+ * its `g_types.h` as one slot of its own, which then reads 0, as none, to the HUD that names them.
+ */
+typedef void (*GameWriteItemStatsHook)(GameClient *cl);
+
+extern GameWriteItemStatsHook G_WriteItemStats;
+
+/**
  * @brief Writes a client's scoreboard entry, after the built-in fields. A
  * feature with its own columns fills the fields its module's `GameScore`
  * carries.

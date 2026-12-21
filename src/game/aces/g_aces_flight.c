@@ -593,6 +593,15 @@ Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const
  */
 Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up) {
 
+  // a gun mounted at an angle fires along it: along the nose, to the left, and up
+  const Vec3 d = a->gunDirections[gun];
+  if (!Vec3_Equal(d, Vec3_Zero())) {
+    Vec3 dir = Vec3_Scale(forward, d.x);
+    dir = Vec3_Fmaf(dir, -d.y, right);
+    dir = Vec3_Fmaf(dir, d.z, up);
+    return Vec3_Normalize(dir);
+  }
+
   // a gun's point is along the nose, to the left, and up, as the aircraft's extremities are
   const Vec3 g = a->guns[gun];
 

@@ -132,9 +132,10 @@ of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 
 | Command | Key | Does |
 |---|---|---|
-| `+attack` | Mouse 1 | Fires the guns |
-| `+attack2` | X | Releases a bomb, one each press |
-| `+attack3` | F | Fires a flare, one each press |
+| `+attack` | Mouse 1, right trigger | Fires the guns |
+| `+attack2` | Mouse 2, left trigger | Fires the second guns, which few aircraft carry: the Bristol Scout's side Lewis |
+| `+attack3` | X | Releases a bomb, one each press |
+| `+attack4` | F | Fires a flare, one each press |
 | `bombSalvo` | Shift+X | Steps the bombs that a press of the release drops at once: 1, 2, 4, 8, and 1 again |
 | `bombSight` | Z | Looks through a level bomber's bomb sight, at where a bomb released now would fall in still air, or looks away again |
 | `engineToggle` | Shift+E | Switches the magnetos on or off; a stopped engine that does not catch in a few coughs switches them off again |
@@ -663,7 +664,9 @@ anything, and one that a pilot burns of their own team's costs them what a team 
 team's fire harms a balloon, as it does a gun or an aircraft, no more than `g_friendlyFire` allows: none at
 `0`, and the whole of it at `1`. A pilot who flies into a balloon burns it, and pays for it, as the next paragraph tells.
 The bots defend their team's balloons, and go after whoever threatens them, as [Overview](#overview)
-tells.
+tells. An aircraft's gunners fire on an enemy balloon, hanging or rising, that their guns bear on within
+400 m and in the clear, when they have no enemy aircraft to engage, and turn to an enemy aircraft that
+comes in reach once the burst is done. Their fire is their pilot's, so a balloon they burn is the pilot's.
 
 A balloon's box is its envelope and basket, 29.2 m long, 11.7 m across and 16 m tall, with most of it above
 its origin, turned as the balloon hangs and swings. An aircraft meets that box as it is, turned, and meets
@@ -1000,6 +1003,13 @@ aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and 
 their `skin` dresses them, and is left out of the view from their own cockpit. Every other seat,
 an observer's or a gunner's, is the default pilot's, `pilot/default`, whom the pilot sees from the
 cockpit too.
+
+Its **guns** are its pilot's, each a gun of `guns/` at its muzzle, in its space:
+`"guns": [ { "gun": "vickers", "muzzle": [x, y, z] }, ... ]`. They fire together on `+attack`, and
+converge on its nose's line, 100 m ahead. A gun that it carries apart from those, fired on `+attack2`,
+has `"trigger": 2`, and one mounted at an angle, to fire past its propeller rather than through it,
+has the `"direction": [x, y, z]` it fires along, in its space. The Bristol Scout's side Lewis has
+both. The guns share their bullets, `bullets` for each.
 
 Its **bomb sight**, a level bomber's, is where its aimer looks down from, in its space:
 `"bombSight": [x, y, z]`, beneath its floor, where nothing of the aircraft hides the ground below and

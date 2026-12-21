@@ -813,10 +813,12 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("engineToggle", Cg_EngineToggle_f, CMD_CGAME, "Switch the engine's magnetos on or off.");
   cgi.AddCmd("+blipEngine", Cg_BlipEngine_down_f, CMD_CGAME, "Hold a rotary engine's blip switch, which interrupts its ignition while it is held.");
   cgi.AddCmd("-blipEngine", Cg_BlipEngine_up_f, CMD_CGAME, NULL);
-  cgi.AddCmd("+attack2", Cg_Attack2_down_f, CMD_CGAME, "Release a bomb, one each press.");
+  cgi.AddCmd("+attack2", Cg_Attack2_down_f, CMD_CGAME, "Fire the second guns, which some aircraft carry apart from their first: the Bristol Scout's side Lewis.");
   cgi.AddCmd("-attack2", Cg_Attack2_up_f, CMD_CGAME, NULL);
-  cgi.AddCmd("+attack3", Cg_Attack3_down_f, CMD_CGAME, "Fire a signal flare, one each press.");
+  cgi.AddCmd("+attack3", Cg_Attack3_down_f, CMD_CGAME, "Release a bomb, one each press.");
   cgi.AddCmd("-attack3", Cg_Attack3_up_f, CMD_CGAME, NULL);
+  cgi.AddCmd("+attack4", Cg_Attack4_down_f, CMD_CGAME, "Fire a signal flare, one each press.");
+  cgi.AddCmd("-attack4", Cg_Attack4_up_f, CMD_CGAME, NULL);
   cgi.AddCmd("seatUp", Cg_SeatUp_f, CMD_CGAME, "Raise the pilot's seat, and keep it there in this aircraft.");
   cgi.AddCmd("seatDown", Cg_SeatDown_f, CMD_CGAME, "Lower the pilot's seat, and keep it there in this aircraft.");
   cgi.AddCmd("seatForward", Cg_SeatForward_f, CMD_CGAME, "Move the pilot's seat forward, and keep it there in this aircraft.");
