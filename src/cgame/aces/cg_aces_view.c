@@ -23,8 +23,9 @@
 
 /**
  * @file
- * @brief The camera: in the cockpit, at the pilot's eye, as their head turns; chasing our aircraft; or,
- * dead, following our wreck down. And the prediction of our aircraft, which places it.
+ * @brief The camera: in the cockpit, at the pilot's eye, as their head turns; chasing our aircraft;
+ * through a level bomber's bomb sight; or, dead, following our wreck down. And the prediction of our
+ * aircraft, which places it.
  */
 
 /**
@@ -51,6 +52,18 @@ static struct {
   Vec3 predicted;
   PMoveControls flown;
   Vec3 origin, attitude;
+
+  /**
+   * @brief Our aircraft's velocity, as last predicted, which the bomb sight reckons the fall of its
+   * bombs from.
+   */
+  Vec3 velocity;
+
+  /**
+   * @brief Whether the pilot looks through the bomb sight, which `bombSight` toggles, while they fly
+   * an aircraft that has one.
+   */
+  bool bombSight;
 
   /**
    * @brief Whether the camera follows our wreck, and the way it looks at it: the way we headed as we
@@ -220,9 +233,85 @@ static void Cg_OrbitCamera(bool follow, float radius, bool reset) {
 }
 
 /**
+ * @brief Traces a bomb's fall through the world, but for our own aircraft, as the game's bombs fall.
+ */
+static CollisionTrace Cg_BombSightTrace(const Vec3 start, const Vec3 end, void *data) {
+  return cgi.Trace(start, end, Box3_Zero(), cgi.client->entity, CONTENTS_MASK_SOLID);
+}
+
+/**
+ * @brief Looks through the bomb sight, from beneath our aircraft's floor, at where a bomb released now
+ * would fall, in still air: the wind, which carries every bomb, is the aimer's to allow for, by aiming
+ * off. The sight is fixed to the airframe, so that the way the aircraft flies is up the view, and what
+ * it flies toward comes down the view to the cross: looking straight down, the nose is at its top, and
+ * looking ahead, the sky.
+ */
+static void Cg_BombSightCamera(const PlayerState *ps, const PMoveAircraft *a) {
+
+  const Vec3 eye = Cg_AircraftPoint(cgi.client->entity, a->bombSight);
+  const Vec3 velocity = Cg_UsePrediction() ? module.velocity : ps->pmState.velocity;
+
+  Vec3 impact;
+  Pm_BombFall(Cg_AircraftPoint(cgi.client->entity, PM_BOMB_RELEASE), velocity, Cg_BombSightTrace, NULL, &impact);
+
+  const Vec3 forward = Vec3_Normalize(Vec3_Subtract(impact, eye));
+
+  // the nose and the aircraft's up together, which only a sight looking back and up would look along
+  const Vec3 top = Vec3_Add(cgi.view->forward, cgi.view->up);
+  const Vec3 up = Vec3_Normalize(Vec3_Fmaf(top, -Vec3_Dot(top, forward), forward));
+  const Vec3 right = Vec3_Cross(forward, up);
+
+  cgi.client->thirdPerson = true;
+
+  cgi.view->origin = eye;
+  cgi.view->forward = forward;
+  cgi.view->right = right;
+  cgi.view->up = up;
+  cgi.view->angles = Vec3_EulerVectors(forward, right, up);
+  cgi.view->nearDistance = CG_COCKPIT_NEAR;
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_BombSighting(void) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+
+  if (!module.bombSight || !Cg_IsFlying() || ps->stats[STAT_CHASE] || ps->stats[STAT_SPECTATOR]) {
+    return false;
+  }
+
+  return Pm_Aircraft(ps->stats[STAT_AIRCRAFT])->hasBombSight;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_BombSight_f(void) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+
+  if (!Cg_IsFlying() || ps->stats[STAT_CHASE] || ps->stats[STAT_SPECTATOR]) {
+    module.bombSight = false;
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
+  if (!a->hasBombSight) {
+    module.bombSight = false;
+    cgi.Print("The %s has no bomb sight\n", a->title);
+    return;
+  }
+
+  module.bombSight = !module.bombSight;
+}
+
+/**
  * @brief Places the camera, from our aircraft's middle and its attitude, or that of the aircraft we
  * watch: in the cockpit, at the pilot's eye that its model names; trailing it; orbiting it; or
- * watching it fly by, by the camera mode, which `camera` cycles. Dead, it follows our wreck.
+ * watching it fly by, by the camera mode, which `camera` cycles; or through its bomb sight. Dead, it
+ * follows our wreck, and the next flight begins without the sight.
  */
 static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
 
@@ -230,6 +319,7 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
   const bool detached = cgi.client->demoServer && !Cg_CameraSubject(ps);
 
   if (ps->pmState.type == PM_DEAD && !ps->stats[STAT_CHASE] && !detached) {
+    module.bombSight = false;
     Cg_WreckCamera();
     return;
   }
@@ -264,6 +354,11 @@ static void Cg_UpdateThirdPerson_Aces(const PlayerState *ps) {
   // the sun's shadows are held to our aircraft, and hold still on its wings and in its cockpit as it
   // flies, where held to the world they would slip through their texels, and their edges shimmer
   cgi.view->shadowAnchor = module.origin;
+
+  if (Cg_BombSighting()) {
+    Cg_BombSightCamera(ps, Pm_Aircraft(ps->stats[STAT_AIRCRAFT]));
+    return;
+  }
 
   const CGameCameraMode mode = cg_thirdPerson->value ? CAMERA_THIRD_PERSON : cgameState.cameraMode;
 
@@ -322,6 +417,7 @@ static void Cg_PredictionDidComplete_Aces(const PMove *pm) {
   previous.PredictionDidComplete(pm);
 
   module.predicted = pm->s.viewAngles;
+  module.velocity = pm->s.velocity;
   module.flown = Pm_FlownControls();
 
   Cg_PredictedCrashDidComplete(pm);

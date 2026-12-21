@@ -753,6 +753,13 @@ typedef struct {
   int32_t numBombLoads;
 
   /**
+   * @brief Where its bomb sight is, in its space, which a level bomber's aimer looks through, beneath its
+   * floor, at where its bombs will fall; and whether it has one.
+   */
+  Vec3 bombSight;
+  bool hasBombSight;
+
+  /**
    * @brief Its parts, which an attack may strike, each a box and what it is.
    */
   Box3 hitBoxes[MAX_AIRCRAFT_HIT_BOXES];
@@ -1186,6 +1193,33 @@ void Pm_ProjectileMove(Vec3 *origin, Vec3 *velocity, float drag, float seconds);
  * do not drift, too little at these ranges to matter, and are moved by `Pm_ProjectileMove`.
  */
 void Pm_ProjectileMoveInAir(Vec3 *origin, Vec3 *velocity, float drag, float seconds, const Vec3 wind);
+
+/**
+ * @brief A bomb's drag, per metre, which lets one fall at up to 140 m/s; how long, in milliseconds, one
+ * that strikes nothing falls before it is spent, long enough to fall from the highest ceiling of any
+ * aircraft that carries them, the SPAD S.XIII's 6,600 m, in some 56 s; and where one is released from,
+ * in the aircraft's space: beneath its fuselage. The game drops its bombs so, and the client game's bomb sight reckons where they will fall
+ * so.
+ */
+#define PM_BOMB_DRAG .0005f
+#define PM_BOMB_LIFE 60000
+#define PM_BOMB_RELEASE MakeVec3(.5f, 0.f, -.7f)
+
+/**
+ * @brief Traces a falling bomb from `start` to `end` through the world: the game's, or the client
+ * game's.
+ */
+typedef CollisionTrace (*PMoveBombTracer)(const Vec3 start, const Vec3 end, void *data);
+
+/**
+ * @brief Follows a bomb released at `origin` with `velocity` as it falls through still air, as the
+ * game's bombs fall but for the wind, a fifth of a second at a time, until `trace` finds that it
+ * strikes something or it is spent. The bomb sight reckons where a bomb will fall so, and leaves the
+ * wind to its aimer.
+ * @return True, with the point that it strikes, if it strikes anything before it is spent; or false,
+ * with the point that it is spent at.
+ */
+bool Pm_BombFall(Vec3 origin, Vec3 velocity, PMoveBombTracer trace, void *data, Vec3 *impact);
 
 /**
  * @brief An anti-aircraft gun's shell's muzzle velocity, in metres per second, and its drag, by which the

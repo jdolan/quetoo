@@ -289,6 +289,7 @@
 		A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */ = {isa = PBXBuildFile; fileRef = A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */; };
 		A5BC2A1D87092B191EBC2968 /* MarkersView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5BD3637C0F8F928E6A5035E /* MarkersView.c */; };
 		A5C4F98830C74C5D70AE3A90 /* GaugeView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */; };
+		A5B0B517E000000000000001 /* BombSightView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5B0B517E000000000000002 /* BombSightView.c */; };
 		A5600661E5000000000000A2 /* GogglesView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5600661E5000000000000A5 /* GogglesView.c */; };
 		A5D0D65B43D1A57824C88147 /* WindArrowView.c in Sources */ = {isa = PBXBuildFile; fileRef = A553FB0AF4E73FF208C91A02 /* WindArrowView.c */; };
 		A5D493FF1B22A831F7FC7BAC /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
@@ -3484,6 +3485,8 @@
 		A5E85E982077195CD72E80D0 /* AcesTeamScoreView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesTeamScoreView.c; sourceTree = "<group>"; };
 		A5EA3617FB5DE297B1A82090 /* g_aces_engine.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_engine.c; sourceTree = "<group>"; };
 		A5F101B4C2029568708433E3 /* GaugeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GaugeView.h; sourceTree = "<group>"; };
+		A5B0B517E000000000000002 /* BombSightView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = BombSightView.c; sourceTree = "<group>"; };
+		A5B0B517E000000000000003 /* BombSightView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BombSightView.h; sourceTree = "<group>"; };
 		A5600661E5000000000000A5 /* GogglesView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = GogglesView.c; sourceTree = "<group>"; };
 		A5600661E5000000000000A6 /* GogglesView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GogglesView.h; sourceTree = "<group>"; };
 		A5F62469E4395EE8911E7D6F /* AcesTargetNameView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesTargetNameView.c; sourceTree = "<group>"; };
@@ -5452,6 +5455,8 @@
 				A5466A2F57CF2FC11B835ADD /* ConsumableView.h */,
 				A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */,
 				A5F101B4C2029568708433E3 /* GaugeView.h */,
+				A5B0B517E000000000000002 /* BombSightView.c */,
+				A5B0B517E000000000000003 /* BombSightView.h */,
 				A5600661E5000000000000A5 /* GogglesView.c */,
 				A5600661E5000000000000A6 /* GogglesView.h */,
 				A50D70D0C7E8C7DB60419245 /* InstrumentView.c */,
@@ -9317,6 +9322,7 @@
 				A5BC2A1D87092B191EBC2968 /* MarkersView.c in Sources */,
 				A529664B844251CDD0E52144 /* InstrumentView.c in Sources */,
 				A5C4F98830C74C5D70AE3A90 /* GaugeView.c in Sources */,
+				A5B0B517E000000000000001 /* BombSightView.c in Sources */,
 				A5600661E5000000000000A2 /* GogglesView.c in Sources */,
 				A50D52F8AF95B63BD60AF911 /* ConsumableView.c in Sources */,
 				A56A3FF1DF90FF1D5C2821FE /* ChartView.c in Sources */,

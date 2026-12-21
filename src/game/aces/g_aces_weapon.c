@@ -39,26 +39,17 @@
 
 /**
  * @brief The bombs: the damage and the blast radius of a 20 lb Cooper, the first type, from which every
- * other's damage grows with its mass and its radius with `Pm_BombScale`; their drag, per metre, which
- * lets one fall at up to 140 m/s; how long, in milliseconds, one that strikes nothing falls before it
- * is taken from the world; and the interval between them. The loads an aircraft carries are its own,
- * `bombLoads`.
+ * other's damage grows with its mass and its radius with `Pm_BombScale`, and the interval between them.
+ * The loads an aircraft carries are its own, `bombLoads`; how they fall is `PM_BOMB_DRAG`'s.
  */
 #define G_BOMB_DAMAGE 200
 #define G_BOMB_RADIUS 30.f
-#define G_BOMB_DRAG .0005f
-#define G_BOMB_LIFE 30000
 #define G_BOMB_INTERVAL 500
 
 /**
  * @brief The time, in milliseconds, between the bombs of a stick, which falls a few metres apart.
  */
 #define G_BOMB_STICK_INTERVAL 150
-
-/**
- * @brief Where a bomb is released from, in the aircraft's space: beneath its fuselage.
- */
-#define G_BOMB_RELEASE MakeVec3(.5f, 0.f, -.7f)
 
 /**
  * @brief The skill of the gunners in a player's aircraft, who have no bot's own. A bot pilot's
@@ -612,12 +603,12 @@ static void G_BombExplode(GameEntity *ent) {
 static void G_BombThink(GameEntity *ent) {
 
   CollisionTrace trace;
-  if (G_ProjectileMove(ent, G_BOMB_DRAG, &trace)) {
+  if (G_ProjectileMove(ent, PM_BOMB_DRAG, &trace)) {
     G_BombExplode(ent);
     return;
   }
 
-  if (gameLevel.time - ent->timestamp > G_BOMB_LIFE) {
+  if (gameLevel.time - ent->timestamp > PM_BOMB_LIFE) {
     G_FreeEntity(ent);
     return;
   }
@@ -676,7 +667,7 @@ void G_DropBomb(GameClient *cl, GameAircraftState *s) {
   GameEntity *bomb = G_AllocEntity(__func__);
 
   bomb->owner = cl->entity;
-  bomb->s.origin = G_AircraftPoint(cl, G_BOMB_RELEASE);
+  bomb->s.origin = G_AircraftPoint(cl, PM_BOMB_RELEASE);
   bomb->s.angles = cl->angles;
   bomb->velocity = cl->ps.pmState.velocity;
   bomb->bounds = Box3f(.25f, .25f, .25f);
@@ -700,15 +691,15 @@ void G_DropBomb(GameClient *cl, GameAircraftState *s) {
  */
 bool G_BombImpact(const GameClient *cl, Vec3 *impact) {
 
-  Vec3 origin = G_AircraftPoint(cl, G_BOMB_RELEASE), velocity = cl->ps.pmState.velocity;
+  Vec3 origin = G_AircraftPoint(cl, PM_BOMB_RELEASE), velocity = cl->ps.pmState.velocity;
 
   // a few ticks at a time, each as the bomb's own, and the wind read once for them
   const int32_t ticks = 4;
 
-  for (uint32_t time = 0; time < G_BOMB_LIFE; time += ticks * QUETOO_TICK_MILLIS) {
+  for (uint32_t time = 0; time < PM_BOMB_LIFE; time += ticks * QUETOO_TICK_MILLIS) {
     const Vec3 start = origin, wind = G_WindAt(origin);
     for (int32_t i = 0; i < ticks; i++) {
-      Pm_ProjectileMoveInAir(&origin, &velocity, G_BOMB_DRAG, QUETOO_TICK_SECONDS, wind);
+      Pm_ProjectileMoveInAir(&origin, &velocity, PM_BOMB_DRAG, QUETOO_TICK_SECONDS, wind);
     }
 
     const CollisionTrace tr = gi.Trace(start, origin, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID);

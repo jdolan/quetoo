@@ -933,7 +933,7 @@ static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
 /**
  * @brief Binds the auto-level, the time scale, the mixture and radiator levers, the seat, the
- * ignition, the blip switch, the bombs and the flare pistol, to keys no Quetoo game binds: every
+ * ignition, the blip switch, the bombs and their sight and the flare pistol, to keys no Quetoo game binds: every
  * game shares one table of binds, and a default fills only a key still unbound, so a key both
  * wanted would be whichever's ran first.
  */
@@ -943,6 +943,7 @@ static void Cg_BindKeys_Aces(void) {
   cgi.BindDefault("b", "+blipEngine");
   cgi.BindDefault("x", "+attack2");
   cgi.BindDefault("shift+x", "bombSalvo");
+  cgi.BindDefault("z", "bombSight");
   cgi.BindDefault("f", "+attack3");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("i", "markers");

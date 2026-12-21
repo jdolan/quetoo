@@ -242,6 +242,8 @@ cgame_la_SOURCES = \
 	ui/hud/ConsumableView.h \
 	ui/hud/GaugeView.c \
 	ui/hud/GaugeView.h \
+	ui/hud/BombSightView.c \
+	ui/hud/BombSightView.h \
 	ui/hud/GogglesView.c \
 	ui/hud/GogglesView.h \
 	ui/hud/InstrumentView.c \

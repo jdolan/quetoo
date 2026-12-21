@@ -7,6 +7,10 @@
       "identifier": "blend"
     },
     {
+      "class": "BombSightView",
+      "identifier": "bombSight"
+    },
+    {
       "class": "GogglesView",
       "identifier": "goggles"
     },

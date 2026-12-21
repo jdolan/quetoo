@@ -133,6 +133,8 @@ of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 | `+attack` | Mouse 1 | Fires the guns |
 | `+attack2` | X | Releases a bomb, one each press |
 | `+attack3` | F | Fires a flare, one each press |
+| `bombSalvo` | Shift+X | Steps the bombs that a press of the release drops at once: 1, 2, 4, 8, and 1 again |
+| `bombSight` | Z | Looks through a level bomber's bomb sight, at where a bomb released now would fall in still air, or looks away again |
 | `engineToggle` | Shift+E | Switches the magnetos on or off; a stopped engine that does not catch in a few coughs switches them off again |
 | `engineStart`, `engineStop` | | Switch the magnetos on, and off |
 | `+blipEngine` | B | Holds a rotary engine's blip switch |
@@ -150,6 +152,12 @@ of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 
 The auto-level is only ever engaged by you. Pulling a mixture or radiator lever takes it from its
 automatic setting for the rest of the flight.
+
+The bomb sight looks down from beneath a level bomber, its cross on where a bomb released now would
+fall, and turns with the airframe, so that the way you fly is up the sight and what you fly toward comes
+down it to the cross. It reckons the fall in still air: the wind carries every bomb, and allowing for it
+is yours, by aiming upwind of the target. It is the Handley Page O/400's, the Gotha G.V's, the Caproni
+Ca.3's, the Breguet 14's and the Caudron G.4's, and the zoom works through it.
 
 ## Input modes
 
@@ -975,6 +983,10 @@ aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and 
 their `skin` dresses them, and is left out of the view from their own cockpit. Every other seat,
 an observer's or a gunner's, is the default pilot's, `pilot/default`, whom the pilot sees from the
 cockpit too.
+
+Its **bomb sight**, a level bomber's, is where its aimer looks down from, in its space:
+`"bombSight": [x, y, z]`, beneath its floor, where nothing of the aircraft hides the ground below and
+ahead. An aircraft with no sight leaves it out, and one with no bombs has none.
 
 Its **bomb loads** are what it may carry, each so many bombs of one type:
 `"bombLoads": [ { "bomb": "112lb", "count": 16 }, ... ]`, none for an aircraft that carried none. The

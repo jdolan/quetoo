@@ -434,6 +434,34 @@ START_TEST(check_Aces_BombLoads) {
 } END_TEST
 
 /**
+ * @brief The level bombers have bomb sights, beneath their fuselages, within their bounds; and only an
+ * aircraft that carries bombs has one.
+ */
+START_TEST(check_Aces_BombSights) {
+
+  const char *bombers[] = { "handley-page-o400", "gotha-g5", "caproni-ca3", "breguet-14", "caudron-g4" };
+
+  for (size_t i = 0; i < lengthof(bombers); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex(bombers[i]));
+    ck_assert_str_eq(a->name, bombers[i]);
+    ck_assert_msg(a->hasBombSight, "%s has no bomb sight", a->name);
+  }
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (!a->hasBombSight) {
+      continue;
+    }
+
+    Test_Report("%s's bomb sight is at (%.2f, %.2f, %.2f)\n", a->name, a->bombSight.x, a->bombSight.y, a->bombSight.z);
+
+    ck_assert_msg(a->numBombLoads > 0, "%s has a bomb sight, and no bombs", a->name);
+    ck_assert_msg(Box3_ContainsPoint(a->bounds, a->bombSight), "%s's bomb sight is out of its bounds", a->name);
+    ck_assert_msg(a->bombSight.z < 0.f, "%s's bomb sight is not beneath it", a->name);
+  }
+} END_TEST
+
+/**
  * @brief What the game assumes of every aircraft that its loader cannot express: the coefficients that
  * are solved from its spec sheet are positive and finite, its damage zones have the pilot and the engine
  * that the damage and the flare pistol look for, and a gunner for each mount, and its loadout and
@@ -671,6 +699,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
   tcase_add_test(tcase, check_Aces_BombLoads);
+  tcase_add_test(tcase, check_Aces_BombSights);
   tcase_add_test(tcase, check_Aces_SeatsConfig);
   tcase_add_test(tcase, check_Aces_Seats);
   tcase_add_test(tcase, check_Aces_OilPaintings);

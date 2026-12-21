@@ -1160,6 +1160,17 @@ void Cg_ChooseSpawnPlace(const CGameSpawnPlace *place);
 void Cg_InstallView(void);
 
 /**
+ * @return True if the pilot looks through their aircraft's bomb sight: they toggled it, and they fly
+ * an aircraft that has one, themselves.
+ */
+bool Cg_BombSighting(void);
+
+/**
+ * @brief Toggles the bomb sight of the aircraft we fly, or tells the pilot that it has none.
+ */
+void Cg_BombSight_f(void);
+
+/**
  * @return Where our aircraft is, and its attitude, as the camera was placed from it this frame, where
  * it is drawn.
  */
