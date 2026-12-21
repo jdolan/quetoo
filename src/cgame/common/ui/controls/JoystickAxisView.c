@@ -71,7 +71,8 @@ static void applyStyle(View *self, const Style *style) {
 
 /**
  * @see View::render(View *, Renderer *)
- * @details The meter's bar runs from the centre of its track to the axis's position.
+ * @details The meter's bar runs from the centre of its track to the axis's position, and a needle
+ * marks the position, so that an axis at rest shows where it rests.
  */
 static void render(View *self, Renderer *renderer) {
 
@@ -90,11 +91,25 @@ static void render(View *self, Renderer *renderer) {
   const SDL_Rect bar = {
     .x = this->position < 0.f ? center - length : center,
     .y = track.y,
-    .w = max(length, 1),
+    .w = length,
     .h = track.h,
   };
 
-  $(renderer, drawRectFilled, &bar, &this->meterColor);
+  if (bar.w > 0) {
+    $(renderer, drawRectFilled, &bar, &this->meterColor);
+  }
+
+  const int32_t width = max(track.h / 2, 3);
+  const int32_t x = this->position < 0.f ? center - length : center + length;
+
+  const SDL_Rect needle = {
+    .x = clamp(x - width / 2, track.x, track.x + track.w - width),
+    .y = track.y - track.h / 2,
+    .w = width,
+    .h = track.h * 2,
+  };
+
+  $(renderer, drawRectFilled, &needle, &this->meterColor);
 }
 
 /**
@@ -152,7 +167,13 @@ static void updateBindings(View *self, ident data) {
 
   this->position = Clampf((value - low) / (high - low) * 2.f - 1.f, -1.f, 1.f);
 
-  $(this->reading->text, setText, va("%0.2f", value));
+  // an inverted axis reads and moves the meter as the game reads it
+  const bool inverted = bound && binding.invert;
+  if (inverted) {
+    this->position = -this->position;
+  }
+
+  $(this->reading->text, setText, va("%0.2f", (inverted ? -value : value) + 0.f));
 
   const ClientAnalog function = bound ? binding.function : FUNCTION_NONE;
 
@@ -165,7 +186,7 @@ static void updateBindings(View *self, ident data) {
   Control *invert = (Control *) this->invert;
   const ControlState state = invert->state;
 
-  invert->state = bound && binding.invert ? ControlStateSelected : ControlStateDefault;
+  invert->state = inverted ? ControlStateSelected : ControlStateDefault;
 
   if ((ControlState) invert->state != state) {
     $(invert, stateDidChange);
