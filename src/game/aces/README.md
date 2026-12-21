@@ -1023,6 +1023,11 @@ rotary's cylinders spin with its propeller, so they cool themselves at rest (`ai
 as the engine turns faster (`spinAirflow`), and the air of its flight adds a little
 (`speedAirflow`): at full power it runs at the top of its range standing still, in the upper middle
 climbing, and in the middle at its maximum speed. Its `fuelBurn` is in litres per kilowatt hour.
+Its `exhaust` is where its exhaust leaves its cowling, at the edge of its hit box, and where its
+trail starts, for the slipstream to turn about its propeller's axis: `bottom`, a rotary's unless it
+says otherwise, as its cowling is open there; `right`, an inline's unless it says otherwise, as a
+straight engine's manifold is; or `sides`, as a vee's banks are, the Hispano-Suiza's, the Renault's
+and the Rolls-Royce's.
 
 A **gun**'s `spread` is in radians, either way: 0.006 is about a third of a degree. Its `interval`
 is in milliseconds: 133 is 450 rounds a minute. A pilot's guns fire together, as fast as the slowest

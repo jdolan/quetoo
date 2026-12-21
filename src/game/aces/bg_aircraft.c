@@ -424,6 +424,11 @@ static bool Pm_ValidName(const char *name) {
 static const char *const engineTypeNames[] = { "inline", "rotary", "counter-rotary" };
 
 /**
+ * @brief Where an engine's exhaust leaves its cowling, in `PMoveExhaust`'s order.
+ */
+static const char *const exhaustNames[] = { "bottom", "right", "sides" };
+
+/**
  * @brief Reads a loop of an inline engine's sound.
  */
 static void Pm_ReadEngineLoop(PMoveReader *reader, const Dictionary *sound, const char *key, PMoveEngineLoop *loop) {
@@ -507,18 +512,22 @@ static void Pm_ReadEngine(PMoveReader *reader, const PMoveFiles *files, PMoveEng
 
   if (e->type == PM_ENGINE_INLINE) {
     Pm_ReadKeys(reader, root, NULL, (const char *[]) {
-      "title", "type", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
+      "title", "type", "exhaust", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
       "fullThrottleHeight", "reduction", "heat", "cooling", "airflow", "fuelBurn", "sound", NULL
     });
   } else {
     Pm_ReadKeys(reader, root, NULL, (const char *[]) {
-      "title", "type", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
+      "title", "type", "exhaust", "rpm", "rpmMax", "temperatureMin", "temperatureMax", "autoMixture",
       "fullThrottleHeight", "reduction", "heat", "cooling", "airflow", "spinAirflow", "speedAirflow",
       "fuelBurn", "sound", NULL
     });
     Pm_ReadFloat(reader, root, NULL, "spinAirflow", &e->spinAirflow, true);
     Pm_ReadFloat(reader, root, NULL, "speedAirflow", &e->speedAirflow, true);
   }
+
+  int32_t exhaust = e->type == PM_ENGINE_INLINE ? PM_EXHAUST_RIGHT : PM_EXHAUST_BOTTOM;
+  Pm_ReadEnum(reader, root, NULL, "exhaust", exhaustNames, lengthof(exhaustNames), &exhaust, false);
+  e->exhaust = exhaust;
 
   Pm_ReadString(reader, root, NULL, "title", e->title, sizeof(e->title), true);
   Pm_ReadFloat(reader, root, NULL, "rpm", &e->rpm, true);

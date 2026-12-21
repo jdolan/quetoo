@@ -305,6 +305,43 @@ static int32_t Cg_LayTrail(CGameTrail *trail, bool laid, const Vec3 origin, floa
 }
 
 /**
+ * @brief The most ports that an engine's exhaust leaves its cowling from.
+ */
+#define CG_EXHAUST_PORTS 2
+
+/**
+ * @brief The ports at which the exhaust of the engine in `box` leaves its cowling, as its engine's
+ * file says, each from the middle of its box, along the aircraft's axes as it is drawn: the bottom of
+ * the box, or its right side, or either side.
+ * @return How many there are.
+ */
+static int32_t Cg_ExhaustPorts(const PMoveAircraft *a, const Box3 box, const Vec3 right, const Vec3 up, Vec3 *ports) {
+
+  const Vec3 c = Box3_Center(box);
+
+  PMoveExhaust exhaust = a->engine == PM_ENGINE_INLINE ? PM_EXHAUST_RIGHT : PM_EXHAUST_BOTTOM;
+  if (a->powerplant) {
+    exhaust = a->powerplant->exhaust;
+  }
+
+  // the aircraft's y is to its left, as its right axis is not
+  switch (exhaust) {
+    case PM_EXHAUST_BOTTOM:
+      ports[0] = Vec3_Scale(up, box.mins.z - c.z);
+      return 1;
+    case PM_EXHAUST_RIGHT:
+      ports[0] = Vec3_Scale(right, c.y - box.mins.y);
+      return 1;
+    case PM_EXHAUST_SIDES:
+      ports[0] = Vec3_Scale(right, c.y - box.mins.y);
+      ports[1] = Vec3_Scale(right, c.y - box.maxs.y);
+      return 2;
+  }
+
+  return 0;
+}
+
+/**
  * @see cg_aces.h
  */
 Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point) {
@@ -1075,12 +1112,21 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       Cg_EngineMisfire(ent, index, Vec3_Fmaf(engine, 2.f, forward), forward, excess, distance, &propwash);
     }
 
-    for (int32_t j = 0; j < exhaust; j++) {
-      Cg_EngineExhaust(a, Vec3_Add(aft, exhausts[j]), forward, rpm, distance, CG_TRAIL_FAINT, &propwash);
-    }
+    // its exhaust and its soot leave its cowling where its exhaust does, off its propeller's axis,
+    // which its slipstream turns them about
+    Vec3 ports[CG_EXHAUST_PORTS];
+    const int32_t numPorts = Cg_ExhaustPorts(a, a->hitBoxes[i], right, up, ports);
 
-    for (int32_t j = 0; j < sooty; j++) {
-      Cg_EngineSoot(Vec3_Add(aft, soots[j]), forward, soot, distance, CG_TRAIL_FAINT, &propwash);
+    for (int32_t p = 0; p < numPorts; p++) {
+      const Vec3 port = Vec3_Add(aft, ports[p]);
+
+      for (int32_t j = 0; j < exhaust; j++) {
+        Cg_EngineExhaust(a, Vec3_Add(port, exhausts[j]), forward, rpm, distance, CG_TRAIL_FAINT, &propwash);
+      }
+
+      for (int32_t j = 0; j < sooty; j++) {
+        Cg_EngineSoot(Vec3_Add(port, soots[j]), forward, soot, distance, CG_TRAIL_FAINT, &propwash);
+      }
     }
 
     if (!sounded) {
