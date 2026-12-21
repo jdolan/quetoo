@@ -699,13 +699,13 @@ maps may each have one of the same name. An entry of the map list, `maps.lst`, p
 ```
 {
 	name cappy
-	scenario summer-1916
+	scenario summer-1915
 }
 ```
 
 The entry is still the place for the level's cvars, as `time_limit` and `min_clients`; the scenario
 holds the rest. The `map` command plays a scenario too, outside the rotation, as
-`map cappy summer-1916`, and completes the scenario's name from the map's own.
+`map cappy summer-1915`, and completes the scenario's name from the map's own.
 
 Every map list entry is a candidate in the end-of-match vote, even one that names a map another does,
 and is labelled by its scenario's title, the `message` of the scenario's worldspawn. Create Server
@@ -724,7 +724,7 @@ game and the renderer all read the same entities: the aerodromes, the balloons a
 the worldspawn's sky and fog as much as its wind. The server announces the file's hash too, in
 `CS_SCENARIO_HASH`, as it does the map's in `CS_BSP_HASH`: a client whose copy differs, a stale one,
 is dropped with an error that names the file, rather than fly another scenario than the server's.
-The server browser shows the scenario beside the map, as `cappy (summer-1916)`: each server reports
+The server browser shows the scenario beside the map, as `cappy (summer-1915)`: each server reports
 it in `sv_scenario`, in the status it answers the browser with, as it reports its map in `sv_map`.
 
 The overlay is applied entity by entity, in the file's order:
@@ -750,7 +750,7 @@ list entry's key, else the worldspawn's, which is the scenario's where it sets o
 
 ### Editing a scenario
 
-The in-game editor edits the scenario that the level plays, if it plays one, as `map cappy summer-1916`
+The in-game editor edits the scenario that the level plays, if it plays one, as `map cappy summer-1915`
 with `editor 1`: it shows the map with the scenario overlaid, and Save writes what you change to the
 scenario, as an overlay of the map's entities, and leaves the map as it is. It writes only what differs
 from the map: the worldspawn's keys; an override of each entity changed, by its targetname, or its name
@@ -779,40 +779,27 @@ The save warns of each edit it cannot write, and of each entity that would not l
 
 ### Cappy's scenarios
 
-A scenario for each quarter of the air war on the Western Front, from the summer of 1915 to the autumn of
-1918, and a night of its last autumn. Winter is January and February. Each sets the season, the hour and the weather that fit its
-quarter, and the aircraft that its aerodromes keep. Those marked in the rotation are played by the aces
-map list, after cappy as it was built; the others are played as `map cappy <scenario>`.
+Four scenarios, one for each hour of the day, each a mission: the quarter of the air war, the season, the
+hour and the weather that fit it, and the aircraft that its aerodromes keep. Winter is January and February.
+All four are in the rotation, which plays cappy as it was built first, and are played as
+`map cappy <scenario>` as well. A mission is shot with an image of its own in `mapshots/cappy/`.
 
 | Scenario | Title | Time | Weather | Wind | Rotation |
 |---|---|---|---|---|---|
-| `summer-1915` | Balloon Bust: Summer 1915 | `09:30` | Fair, a few clouds at 1,800 m | 3 m/s from the west, gusting 1 | yes |
-| `autumn-1915` | Combat Patrol: Autumn 1915 | `11:00` | Light rain, broken cloud at 1,300 m | 5 m/s from the west-southwest, gusting 2 | |
-| `winter-1916` | Aerodrome Raid: Winter 1916 | `10:30` | Light snow, low cloud at 1,100 m | 4 m/s from the west, gusting 2 | |
-| `spring-1916` | Combat Patrol: Spring 1916 | `08:00` | Showers, broken cloud at 1,300 m | 4 m/s from the west, gusting 2 | |
-| `summer-1916` | Aerodrome Raid: Summer 1916 | `07:30`, the hour the battle began on the 1st of July | Fair | 3 m/s from the west, gusting 1 | yes |
-| `autumn-1916` | Combat Patrol: Autumn 1916 | `09:30` | Rain, heavy cloud at 1,100 m | 5 m/s from the west, gusting 2.5 | |
+| `summer-1915` | Balloon Bust: Summer 1915 | `19:45`, golden hour | Fair, a few clouds at 1,800 m | 3 m/s from the west, gusting 1 | yes |
 | `winter-1917` | War on the Western Front: Winter 1917 | `14:30`, a low sun, the clock at twice its rate | Snow under low cloud at 1,100 m, a pale haze | 4 m/s from the northeast, gusting 2 | yes |
-| `spring-1917` | Combat Patrol: Spring 1917 | `07:30` | Showers, broken cloud at 1,400 m | 5 m/s from the west, gusting 2.5 | |
-| `summer-1917` | Aerodrome Raid: Summer 1917 | `18:30` | Fair, a few clouds at 1,600 m | 4 m/s from the west, gusting 2 | |
 | `autumn-1917` | Combat Patrol: Autumn 1917 | `10:30` | Rain, heavy cloud at 1,200 m | 6 m/s from the west-southwest, gusting 3 | |
-| `winter-1918` | Aerodrome Raid: Winter 1918 | `11:00` | Light snow, cloud at 1,200 m | 4 m/s from the west, gusting 2 | |
-| `spring-1918` | Combat Patrol: Spring 1918 | `10:30`, the morning the Red Baron died | Fair, a few clouds at 1,400 m | 5 m/s from the west, gusting 2.5 | |
-| `summer-1918` | Aerodrome Raid: Summer 1918 | `17:30` | Fair, a few clouds at 1,700 m | 4 m/s from the west, gusting 2 | |
-| `autumn-1918` | Combat Patrol: Autumn 1918 | `16:30`, a late afternoon of the Hundred Days | Fair | 6 m/s from the west-southwest, gusting 3 | yes |
 | `night-1918` | Aerodrome Raid by Night: Autumn 1918 | `21:00`, under a full moon, the night raids | Clear, a few clouds at 1,600 m | 3 m/s from the west, gusting 1 | yes |
 
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
 carried the Entente's aircraft over them, and held them back on their way home. In the winter of 1917 the
 cold came out of the northeast, and reversed it.
 
-Five are built out in full, which is to say that every key of the worldspawn was considered, and the
-balloons and the AI pilots chosen to suit: `summer-1915`, `summer-1916`, `winter-1917`, `autumn-1918` and
-`night-1918`. `summer-1915` and `winter-1917` also set the kite balloons, which are two each, at the height
-their season hung them, and name the pilots of the day, in the `ai` key; `night-1918` flies none, as they
-were hauled down at night, and names no pilot, as none of the roster flew by night. The other ten set the
-season, the hour, the weather and the aircraft, and each places its own three balloons a team,
-so that they stand differently from mission to mission. Each names its
+Each is built out in full, which is to say that every key of the worldspawn was considered, and the
+balloons and the AI pilots chosen to suit. `summer-1915` and `winter-1917` set the kite balloons, which are
+two each, at the height their season hung them, and name the pilots of the day, in the `ai` key; `night-1918` flies none, as they
+were hauled down at night, and names no pilot, as none of the roster flew by night. `autumn-1917` places its own three balloons a team, so that they stand differently from mission to
+mission. Each names its
 sky's family, `overcast` where it rains or snows, and `clear` where it is fair. Each scenario file begins
 with its history, a line for each aircraft it keeps, and its mission: the objectives it plays for, which
 its title names, and the brief that the respawn menu shows the pilot. Its title leads with the mission: a
@@ -850,7 +837,7 @@ Handley Page O/400s going over the lines the other way, and the Sopwith Camels o
 Home Defence squadron that crossed to France in June 1918 to hunt the night bombers, up to meet them. Its
 fields keep the bombers alone, which take off with their loads, and its air starts the fighters, the
 Camel and the Fokker D.VII, which stands in for the few German fighters that flew at night; so that the
-bots fly both. It is in the rotation, last, after the late afternoon of `autumn-1918`, so that the
+bots fly both. It is in the rotation, last, after the afternoon of `winter-1917`, so that the
 rotation's day ends in a night.
 
 Each scenario sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that

@@ -999,51 +999,6 @@ static const struct {
     },
   },
   {
-    .scenario = "autumn-1915",
-    .kept = {
-      [BERTANGLES] = "bristol-scout nieuport-11 caudron-g3 caudron-g4",
-      [CAPPY] = "fokker-e3 albatros-b2",
-      [AIR_CHUIGNES] = "bristol-scout nieuport-11",
-      [AIR_DOMPIERRE] = "fokker-e3",
-    },
-  },
-  {
-    .scenario = "winter-1916",
-    .kept = {
-      [BERTANGLES] = "nieuport-11 airco-dh2 bristol-scout caudron-g3 caudron-g4",
-      [CAPPY] = "fokker-e3 albatros-b2",
-      [AIR_CHUIGNES] = "nieuport-11 airco-dh2 bristol-scout",
-      [AIR_DOMPIERRE] = "fokker-e3",
-    },
-  },
-  {
-    .scenario = "spring-1916",
-    .kept = {
-      [BERTANGLES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout-d bristol-scout caudron-g3 caudron-g4",
-      [CAPPY] = "fokker-e3 albatros-b2",
-      [AIR_CHUIGNES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout-d bristol-scout",
-      [AIR_DOMPIERRE] = "fokker-e3",
-    },
-  },
-  {
-    .scenario = "summer-1916",
-    .kept = {
-      [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout-d bristol-scout caudron-g4",
-      [CAPPY] = "fokker-e3 halberstadt-d3 albatros-b2",
-      [AIR_CHUIGNES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout-d bristol-scout",
-      [AIR_DOMPIERRE] = "fokker-e3 halberstadt-d3",
-    },
-  },
-  {
-    .scenario = "autumn-1916",
-    .kept = {
-      [BERTANGLES] = "airco-dh2 nieuport-17 spad-s7 caudron-g4",
-      [CAPPY] = "albatros-d3 halberstadt-d3 albatros-b2",
-      [AIR_CHUIGNES] = "airco-dh2 nieuport-17 spad-s7",
-      [AIR_DOMPIERRE] = "albatros-d3 halberstadt-d3",
-    },
-  },
-  {
     .scenario = "winter-1917",
     .kept = {
       [BERTANGLES] = "nieuport-17 spad-s7 airco-dh2 sopwith-triplane caudron-g4",
@@ -1053,66 +1008,12 @@ static const struct {
     },
   },
   {
-    .scenario = "spring-1917",
-    .kept = {
-      [BERTANGLES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2 caudron-g4",
-      [CAPPY] = "albatros-d5 albatros-d3 halberstadt-d3 albatros-b2",
-      [AIR_CHUIGNES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2",
-      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 halberstadt-d3",
-    },
-  },
-  {
-    .scenario = "summer-1917",
-    .kept = {
-      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14",
-      [CAPPY] = "albatros-d5 albatros-d3 pfalz-d3 albatros-b2",
-      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane",
-      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 pfalz-d3",
-    },
-  },
-  {
     .scenario = "autumn-1917",
     .kept = {
       [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14",
       [CAPPY] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 albatros-b2 gotha-g5",
       [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane",
       [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1",
-    },
-  },
-  {
-    .scenario = "winter-1918",
-    .kept = {
-      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14",
-      [CAPPY] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 gotha-g5",
-      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
-      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1",
-    },
-  },
-  {
-    .scenario = "spring-1918",
-    .kept = {
-      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 nieuport-28 breguet-14 handley-page-o400",
-      [CAPPY] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 gotha-g5",
-      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 nieuport-28",
-      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1",
-    },
-  },
-  {
-    .scenario = "summer-1918",
-    .kept = {
-      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 nieuport-28 breguet-14 handley-page-o400",
-      [CAPPY] = "fokker-d7 fokker-d7f albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
-      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 nieuport-28",
-      [AIR_DOMPIERRE] = "fokker-d7 fokker-d7f albatros-d5 pfalz-d3 fokker-dr1",
-    },
-  },
-  {
-    .scenario = "autumn-1918",
-    .kept = {
-      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400",
-      [CAPPY] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
-      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
-      [AIR_DOMPIERRE] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1",
     },
   },
 };
