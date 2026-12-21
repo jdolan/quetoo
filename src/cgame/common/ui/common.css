@@ -107,6 +107,38 @@ Box > Label {
   background-color: #0c1f27;
 }
 
+/* The loading and the update screens: Quetoo's logo in the middle, the map's title on a band of
+   dark teal, and the bar teal */
+
+#loading #logo,
+#updating #logo {
+  alignment: middle-center;
+  height: 360;
+  width: 480;
+}
+
+#loadingInfo {
+  background-color: #08151aaa;
+}
+
+#mapTitle > Text {
+  font-size: 28;
+}
+
+#serverName > Text {
+  color: #8fc7dc;
+}
+
+#loading #progress > .background,
+#updating #progress > .background {
+  background-color: transparent;
+}
+
+#loading #progress > .foreground,
+#updating #progress > .foreground {
+  background-color: #0c6664;
+}
+
 /* A form row fills its Box, and its text field or list takes the width that the label leaves */
 
 Box > .contentView > Input {

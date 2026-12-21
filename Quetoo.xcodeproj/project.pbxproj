@@ -1380,7 +1380,6 @@
 		CEAD8FCA2F9650560087A850 /* click.wav in CopyFiles */ = {isa = PBXBuildFile; fileRef = CEAD8FC72F9650560087A850 /* click.wav */; };
 		CEAD8FD12F96509A0087A850 /* conback.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = CEAD8FCB2F9650560087A850 /* conback.png */; };
 		CEAD8FD32F9650A90087A850 /* loading.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = CEAD8FCD2F9650560087A850 /* loading.png */; };
-		CEAD8FD52F9650AD0087A850 /* progress_bar.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = CEAD8FCF2F9650560087A850 /* progress_bar.png */; };
 		CEADCE2725DB415C006E34A6 /* DialogViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE7D2C2A2030F269004BC58E /* DialogViewController.css */; };
 		CEADCE4A25DB415E006E34A6 /* DialogViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE7D2C292030F25B004BC58E /* DialogViewController.json */; };
 		CEAF01CE0000000000000002 /* VoiceView.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAF01CE0000000000000001 /* VoiceView.c */; };
@@ -3163,7 +3162,6 @@
 				CEADCE4A25DB415E006E34A6 /* DialogViewController.json in CopyFiles */,
 				CEAD8FD32F9650A90087A850 /* loading.png in CopyFiles */,
 				CEA400082F9800000087B100 /* logo.png in CopyFiles */,
-				CEAD8FD52F9650AD0087A850 /* progress_bar.png in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4303,7 +4301,6 @@
 		CEAD8FC72F9650560087A850 /* click.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = click.wav; sourceTree = "<group>"; };
 		CEAD8FCB2F9650560087A850 /* conback.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = conback.png; sourceTree = "<group>"; };
 		CEAD8FCD2F9650560087A850 /* loading.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = loading.png; sourceTree = "<group>"; };
-		CEAD8FCF2F9650560087A850 /* progress_bar.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = progress_bar.png; sourceTree = "<group>"; };
 		CEAF01CE0000000000000001 /* VoiceView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = VoiceView.c; sourceTree = "<group>"; };
 		CEAF01CE0000000000000006 /* VoiceView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = VoiceView.h; sourceTree = "<group>"; };
 		CEB112AE22544B3800CE65F6 /* voxel.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = voxel.h; sourceTree = "<group>"; };
@@ -6605,7 +6602,6 @@
 				2ED568F0033A530D0DF9F821 /* MapshotThumbnailView.c */,
 				CEAD8FCD2F9650560087A850 /* loading.png */,
 				CEA400012F9800000087B100 /* logo.png */,
-				CEAD8FCF2F9650560087A850 /* progress_bar.png */,
 			);
 			path = ui;
 			sourceTree = "<group>";

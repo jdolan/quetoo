@@ -417,3 +417,48 @@
 #main .demoItemTitle {
   background-color: #fcf8ecdd;
 }
+
+/* The loading and the update screens: the map's title stenciled in red on a band of linen, as the
+   respawn screen's level is; Aces's logo a watermark at the foot of the right, its image clear of
+   the bar beneath it; and the bar red, on the dark of the menu bars */
+
+#loading #logo,
+#updating #logo {
+  alignment: bottom-right;
+  height: 170;
+  width: 440;
+}
+
+#loadingInfo {
+  background-color: #e6d9b9;
+  border-color: #2a231b;
+  border-width: 2;
+}
+
+#mapTitle > Text {
+  color: #a8261d;
+  font-family: Stardos Stencil;
+  font-size: 34;
+  text-transform: uppercase;
+}
+
+#serverName > Text {
+  color: #221d17;
+  font-family: Libre Franklin SemiBold;
+}
+
+#loading #progress > .background,
+#updating #progress > .background {
+  background-color: #2a231b;
+}
+
+#loading #progress > .foreground,
+#updating #progress > .foreground {
+  background-color: #a8261d;
+}
+
+#loading #progress > Text,
+#updating #progress > Text {
+  color: #efe3c6;
+  font-family: Libre Franklin SemiBold;
+}
