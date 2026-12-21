@@ -24,9 +24,13 @@
 
 /**
  * @brief Inspect all damage received this frame and play a pain sound if appropriate.
+ * @remarks aces's pilot has no pain sounds: his hurt is reported in print, and heard in his aircraft.
+ * Its media leave them unset, and an unset sound is index 0, the first the level registered, which
+ * in aces is the chat sound.
  */
 static void G_ClientDamage(GameClient *cl) {
 
+#if !defined(G_ACES)
   if (cl->damageHealth || cl->damageArmor) {
     // play an appropriate pain sound
     if (gameLevel.time > cl->painTime) {
@@ -53,6 +57,7 @@ static void G_ClientDamage(GameClient *cl) {
       }, MULTICAST_PHS);
     }
   }
+#endif
 
   // clear totals
   cl->damageHealth = 0;
