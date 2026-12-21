@@ -174,7 +174,7 @@ void G_info_waypoint(GameEntity *ent) {
 }
 
 /*QUAKED info_flight (.9 .6 .1) (-16 -16 -16) (16 16 16)
- Aces: a scripted flight: a team's aircraft that take off from an aerodrome, and fly a route of info_waypoints, bombing and spotting as they go, and that are home when they reach their aerodrome. Its crews are bots, which fly its aircraft in turn; the leader flies the route and its wingmen fly on it, in formation. A crew that is shot down is struck off, and is not respawned for the flight. The flight takes off `delay` seconds after the level begins, and again `respawn` seconds after each sortie, or never when `respawn` is -1. The entity is not needed once it is read.
+ Aces: a scripted flight: a team's aircraft that take off from an aerodrome, and fly a route of info_waypoints, bombing and spotting as they go, and that are home when they reach their aerodrome. Its crews are bots, which fly its aircraft in turn; the leader flies the route and its wingmen fly on it, in formation. A crew that is shot down respawns at the aerodrome, as a player does, and rejoins the flight. The flight takes off `delay` seconds after the level begins, and again `respawn` seconds after each sortie, or never when `respawn` is -1. The entity is not needed once it is read.
  -------- KEYS --------
  name : Its name, which its take-off is announced by, e.g. "the Gotha raid". Default "the flight".
  aerodrome : The name of the aerodrome that it takes off from: the aerodrome's name, not its targetname.
@@ -423,6 +423,7 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
 
     flight->crews[i] = cl;
     flight->home[i] = false;
+    flight->down[i] = false;
 
     const GameAiRoster *roster = NULL;
     for (int32_t n = 0; !roster; n++) {
@@ -465,7 +466,7 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
 }
 
 /**
- * @brief Each frame, for a flight in the air: leaves the crews that are down, struck off, or home, and
+ * @brief Each frame, for a flight in the air: leaves the crews that disconnect or land, and
  * ends the sortie when none are left, or takes the leader on along its route.
  */
 static void Flight_Run(GameInfoFlight *flight) {
@@ -478,22 +479,32 @@ static void Flight_Run(GameInfoFlight *flight) {
       continue;
     }
 
-    // a crew that is down is struck off, and is not respawned for the flight; and it is a progress of the
-    // enemy's toward the flight's objective, if it names one: the enemy is who it is most likely to be shot
-    // down by, so a crew lost otherwise also counts for them
-    if (!cl->inUse || !cl->entity || cl->entity->dead) {
+    // a crew that disconnects leaves the flight
+    if (!cl->inUse) {
       flight->home[i] = true;
-      if (cl->inUse) {
-        gi.Cbuf(va("kick %d\n", cl->ps.client));
-      }
-
-      if (*flight->objective && flight->aerodrome->team && gameLevel.teams) {
-        const GameTeam *enemy = &gameTeamList[flight->aerodrome->team->id == TEAM_RED ? TEAM_BLUE : TEAM_RED];
-        G_Objective_Event(flight->objective, enemy, NULL);
-      }
       continue;
     }
 
+    // a crew that is shot down waits for its pilot to respawn at the aerodrome, as a player does, and the
+    // flight goes on without it meanwhile. Each time it goes down is a progress of the enemy's toward the
+    // flight's objective, if it names one: the enemy is who it is most likely to be shot down by, so a crew
+    // lost otherwise also counts for them
+    if (!cl->entity || cl->entity->dead) {
+      if (!flight->down[i]) {
+        flight->down[i] = true;
+
+        if (*flight->objective && flight->aerodrome->team && gameLevel.teams) {
+          const GameTeam *enemy = &gameTeamList[flight->aerodrome->team->id == TEAM_RED ? TEAM_BLUE : TEAM_RED];
+          G_Objective_Event(flight->objective, enemy, NULL);
+        }
+      }
+
+      gameAircraft[cl->ps.client].respawn = true;
+      airborne = true;
+      continue;
+    }
+
+    flight->down[i] = false;
     airborne = true;
   }
 
@@ -581,6 +592,7 @@ void G_Flight_ClientWillDisconnect(const GameClient *cl) {
       if (flight->crews[j] == cl) {
         flight->crews[j] = NULL;
         flight->home[j] = false;
+        flight->down[j] = false;
       }
     }
   }

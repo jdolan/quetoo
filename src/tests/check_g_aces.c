@@ -3367,6 +3367,42 @@ START_TEST(flight_flies_once_or_respawns)
   }
 END_TEST
 
+START_TEST(flight_respawns_a_crew_shot_down)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *crew = Test_Client(0, NULL, NULL);
+    crew->entity->dead = false;
+
+    flight->crews[0] = crew;
+    flight->home[0] = false;
+    flight->down[0] = false;
+    flight->state = G_FLIGHT_FLYING;
+    flight->waypoint = 0;
+
+    // shot down, the crew stays in the flight, and its pilot is set to respawn, as a player's is
+    crew->entity->dead = true;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert(flight->crews[0] == crew);
+    ck_assert(!flight->home[0]);
+    ck_assert(flight->down[0]);
+    ck_assert(gameAircraft[crew->ps.client].respawn);
+
+    // and once it has respawned, it is no longer down, and goes on in the flight
+    crew->entity->dead = false;
+    G_RunFlights();
+    ck_assert(!flight->down[0]);
+    ck_assert(flight->crews[0] == crew);
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+  }
+END_TEST
+
 START_TEST(flight_leader_flies_its_route)
   {
     gi.EntityValue = Entity_Value;
@@ -4004,6 +4040,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, brief_keeps_its_new_lines);
   tcase_add_test(tcase, flight_parses_its_route);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
+  tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, flight_leader_flies_its_route);
   tcase_add_test(tcase, flight_advances_and_spots);
 

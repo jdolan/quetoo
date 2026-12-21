@@ -592,10 +592,12 @@ typedef struct {
 
   /**
    * @brief The clients who crew it on this sortie, the first its leader while it flies, each NULL once
-   * they leave; and whether each has been struck off, home, and is leaving.
+   * they leave; whether each has landed, and is leaving; and whether each is down, shot down and waiting
+   * for its pilot to respawn at the aerodrome, as a player does.
    */
   GameClient *crews[G_MAX_FLIGHT_CREWS];
   bool home[G_MAX_FLIGHT_CREWS];
+  bool down[G_MAX_FLIGHT_CREWS];
 
   /**
    * @brief The waypoint it flies to, by its index, or -1 on its way home; until when it circles it, once

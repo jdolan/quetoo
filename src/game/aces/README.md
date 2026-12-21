@@ -434,8 +434,8 @@ the flight is home. A flight circles a waypoint for its `wait`, then goes on.
 
 A flight takes off `delay` seconds after the level begins, which is 120 unless it says otherwise, so that humans
 joining the server have time to take the place; and it takes off again `respawn` seconds after each sortie, which
-is 180, or never with -1. A crew that is shot down is struck off, and is not respawned for its flight. A crew that
-gets home is struck off, too, as though it had landed, and scores what its flight spotted. The bots are added as
+is 180, or never with -1. A crew that is shot down respawns at its aerodrome, in the same aircraft, as a player does, and
+rejoins its flight; the enemy scores each time it goes down. A crew that gets home lands, and scores what its flight spotted. The bots are added as
 the level's roster would add them; the `ai` key names any it should crew first.
 
 A flight that names an `objective` counts its crews toward it, as the members of an objective do: each crew that
