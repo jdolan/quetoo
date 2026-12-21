@@ -336,8 +336,8 @@ static float Test_TimeToHeight(const PMoveAircraft *a, float altitude) {
 
 /**
  * @brief The Albatros D.III is its own aircraft in the D.Va's model directory, which climbs to
- * 1,000 m in its published 4 min, and flies a little behind the D.Va: a little slower, and a little
- * slower to every height.
+ * 1,000 m in its best published 3 min 18 s to 3 min 20 s, and flies a little behind the D.Va: a
+ * little slower, and a little slower to every height.
  */
 START_TEST(check_Aces_AlbatrosD3) {
 
@@ -348,7 +348,7 @@ START_TEST(check_Aces_AlbatrosD3) {
   ck_assert_int_eq(d3->faction, PM_FACTION_CENTRAL);
 
   const float to1000 = Test_TimeToHeight(d3, 1000.f);
-  ck_assert_msg(to1000 > 225.f && to1000 < 255.f, "1,000 m in %.0f s", to1000);
+  ck_assert_msg(to1000 > 190.f && to1000 < 210.f, "1,000 m in %.0f s", to1000);
 
   for (float altitude = 1000.f; altitude <= 5000.f; altitude += 1000.f) {
     const float seconds = Test_TimeToHeight(d3, altitude), d5Seconds = Test_TimeToHeight(d5, altitude);
@@ -362,6 +362,27 @@ START_TEST(check_Aces_AlbatrosD3) {
   ck_assert_float_lt(d3->maxSpeed, d5->maxSpeed);
   ck_assert_float_lt(d3->ceiling, d5->ceiling);
   ck_assert_float_lt(d3->mass, d5->mass);
+} END_TEST
+
+/**
+ * @brief The Albatros D.III and the Pfalz D.III climb with the Nieuport 17 and the SPAD VII that they
+ * were flown against: to 1,000 m and to 3,000 m within a tenth of the slower one's time.
+ */
+START_TEST(check_Aces_AlbatrosAndPfalz) {
+
+  const PMoveAircraft *n17 = Test_Aircraft("nieuport-17"), *spad = Test_Aircraft("spad-s7");
+  const PMoveAircraft *german[] = { Test_Aircraft("albatros-d3"), Test_Aircraft("pfalz-d3") };
+
+  for (size_t i = 0; i < lengthof(german); i++) {
+    for (float altitude = 1000.f; altitude <= 3000.f; altitude += 2000.f) {
+      const float seconds = Test_TimeToHeight(german[i], altitude);
+      const float slower = Maxf(Test_TimeToHeight(n17, altitude), Test_TimeToHeight(spad, altitude));
+      Test_Report("%s: climbs to %.0f m in %.2f min, the slower of the N17 and SPAD VII in %.2f min\n",
+                  german[i]->name, altitude, seconds / 60.f, slower / 60.f);
+      ck_assert_msg(seconds < 1.1f * slower, "%s: %.0f m in %.0f s, the slower of the N17 and SPAD VII in %.0f s",
+                    german[i]->name, altitude, seconds, slower);
+    }
+  }
 } END_TEST
 
 /**
@@ -706,6 +727,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
+  tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
   tcase_add_test(tcase, check_Aces_NieuportD28);
   tcase_add_test(tcase, check_Aces_HalberstadtD3);
   tcase_add_test(tcase, check_Aces_AltitudeThrottlePower);
