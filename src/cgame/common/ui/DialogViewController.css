@@ -11,10 +11,6 @@
   resizable: false;
 }
 
-#dialog > Panel #message > Text {
-  font-style: bold;
-}
-
 #dialog > Panel .accessoryView {
   visibility: visible;
 }
