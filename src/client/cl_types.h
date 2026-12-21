@@ -1035,6 +1035,18 @@ typedef struct {
   size_t eventSize;
 
   /**
+   * @brief Raw bytes of the `SV_CMD_CONFIG_STRING` commands captured since the last recorded
+   * frame, which `Cl_WriteDemoMessage` writes ahead of the next, so that a seek in playback can
+   * find each change without parsing the frame (see `Sv_SeekDemo`).
+   */
+  byte configBuffer[MAX_MSG_SIZE * 4];
+
+  /**
+   * @brief The number of valid bytes in `configBuffer`.
+   */
+  size_t configSize;
+
+  /**
    * @brief The total duration of the demo currently being played back, in milliseconds, or `0`
    * if not viewing a demo. Received once via `SV_CMD_DEMO_INFO` when connecting to a demo relay.
    * Lives here (on `cls`, not `cl`) rather than alongside `cl.demoServer` because it arrives in
