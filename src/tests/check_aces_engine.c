@@ -488,6 +488,33 @@ START_TEST(check_Aces_AlbatrosAndPfalz) {
 } END_TEST
 
 /**
+ * @brief The Bristol Scout, an Entente scout of 1915 and 1916 with a model of its own, climbs to
+ * 10,000 ft in its published 18 min 30 s (Barnes, for the Scout D with the 80 hp Le Rhone), and is
+ * slower to every height than the Nieuport 11 of the same engine, which its larger wing carries
+ * more weight than.
+ */
+START_TEST(check_Aces_BristolScout) {
+
+  const PMoveAircraft *scout = Test_Aircraft("bristol-scout"), *n11 = Test_Aircraft("nieuport-11");
+
+  ck_assert_str_eq(Pm_AircraftModel(scout), "bristol-scout");
+  ck_assert_str_eq(scout->title, "Bristol Scout");
+  ck_assert_int_eq(scout->faction, PM_FACTION_ENTENTE);
+
+  const float to10000ft = Test_TimeToHeight(scout, 3048.f);
+  Test_Report("bristol-scout: climbs to 5,000 ft in %.1f min, to 10,000 ft in %.1f min, to 15,000 ft in %.1f min\n",
+              Test_TimeToHeight(scout, 1524.f) / 60.f, to10000ft / 60.f, Test_TimeToHeight(scout, 4572.f) / 60.f);
+  ck_assert_msg(to10000ft > 1050.f && to10000ft < 1130.f, "10,000 ft in %.0f s", to10000ft);
+
+  for (float altitude = 1000.f; altitude <= 4000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(scout, altitude), n11Seconds = Test_TimeToHeight(n11, altitude);
+    Test_Report("bristol-scout: climbs to %.0f m in %.1f min, the Nieuport 11 in %.1f min\n", altitude,
+                seconds / 60.f, n11Seconds / 60.f);
+    ck_assert_msg(seconds > n11Seconds, "%.0f m in %.0f s, the Nieuport 11 in %.0f s", altitude, seconds, n11Seconds);
+  }
+} END_TEST
+
+/**
  * @brief The S.E.5a climbs as the 200 hp Hispano's published figures: to 6,500 ft in 6 min, and to
  * 10,000 ft in 10 min 20 s to 11 min 20 s (Bruce). The Fokker D.VII climbs to 3,000 m within its
  * published 12 min to 13 min 48 s, with the Albatros D.Va that it replaced.
@@ -856,6 +883,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
+  tcase_add_test(tcase, check_Aces_BristolScout);
   tcase_add_test(tcase, check_Aces_SE5aAndD7);
   tcase_add_test(tcase, check_Aces_NieuportD28);
   tcase_add_test(tcase, check_Aces_HalberstadtD3);

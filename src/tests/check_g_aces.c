@@ -985,45 +985,45 @@ static const struct {
   {
     .scenario = "summer-1915",
     .kept = {
-      [BERTANGLES] = "airco-dh2 caudron-g3",
+      [BERTANGLES] = "bristol-scout airco-dh2 caudron-g3",
       [CAPPY] = "fokker-e3 albatros-b2",
-      [AIR_CHUIGNES] = "airco-dh2",
+      [AIR_CHUIGNES] = "bristol-scout airco-dh2",
       [AIR_DOMPIERRE] = "fokker-e3",
     },
   },
   {
     .scenario = "autumn-1915",
     .kept = {
-      [BERTANGLES] = "nieuport-11 caudron-g3 caudron-g4",
+      [BERTANGLES] = "bristol-scout nieuport-11 caudron-g3 caudron-g4",
       [CAPPY] = "fokker-e3 albatros-b2",
-      [AIR_CHUIGNES] = "nieuport-11",
+      [AIR_CHUIGNES] = "bristol-scout nieuport-11",
       [AIR_DOMPIERRE] = "fokker-e3",
     },
   },
   {
     .scenario = "winter-1916",
     .kept = {
-      [BERTANGLES] = "nieuport-11 airco-dh2 caudron-g3 caudron-g4",
+      [BERTANGLES] = "nieuport-11 airco-dh2 bristol-scout caudron-g3 caudron-g4",
       [CAPPY] = "fokker-e3 albatros-b2",
-      [AIR_CHUIGNES] = "nieuport-11 airco-dh2",
+      [AIR_CHUIGNES] = "nieuport-11 airco-dh2 bristol-scout",
       [AIR_DOMPIERRE] = "fokker-e3",
     },
   },
   {
     .scenario = "spring-1916",
     .kept = {
-      [BERTANGLES] = "nieuport-11 nieuport-17 airco-dh2 caudron-g3 caudron-g4",
+      [BERTANGLES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout caudron-g3 caudron-g4",
       [CAPPY] = "fokker-e3 albatros-b2",
-      [AIR_CHUIGNES] = "nieuport-11 nieuport-17 airco-dh2",
+      [AIR_CHUIGNES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout",
       [AIR_DOMPIERRE] = "fokker-e3",
     },
   },
   {
     .scenario = "summer-1916",
     .kept = {
-      [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 caudron-g4",
+      [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout caudron-g4",
       [CAPPY] = "fokker-e3 halberstadt-d3 albatros-b2",
-      [AIR_CHUIGNES] = "airco-dh2 nieuport-11 nieuport-17",
+      [AIR_CHUIGNES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout",
       [AIR_DOMPIERRE] = "fokker-e3 halberstadt-d3",
     },
   },
