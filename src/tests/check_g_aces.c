@@ -1615,6 +1615,50 @@ START_TEST(engine_holds_its_band_at_height)
 END_TEST
 
 /**
+ * @brief The command that a test last passed on to Quetoo's handler.
+ */
+static const char *previousCommand;
+
+static bool Test_HandleClientCommand(GameClient *cl, const char *cmd) {
+  previousCommand = cmd;
+  return false;
+}
+
+static int32_t Test_Argc(void) {
+  return 1;
+}
+
+/**
+ * @brief Each of aces's commands reaches its own handler: respawn, which the respawn menu's Fly sends,
+ * latches a dead pilot's respawn, and says nothing; release and claim answer a pilot who has no flight's
+ * plane to hand back or to take; and any other command is Quetoo's.
+ */
+START_TEST(client_commands_reach_their_handlers) {
+
+  gi.ClientPrint = Test_ClientPrint;
+  gi.Argc = Test_Argc;
+  gamePrevious.HandleClientCommand = Test_HandleClientCommand;
+
+  GameClient *cl = Test_Client(0, NULL, NULL);
+  entities[0].dead = true;
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "respawn"));
+  ck_assert(gameAircraft[0].respawn);
+  ck_assert_int_eq(clientPrints, 0);
+  ck_assert_ptr_null(previousCommand);
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "release"));
+  ck_assert_str_eq(clientPrinted, "You are not flying a flight's plane\n");
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "claim"));
+  ck_assert_ptr_nonnull(strstr(clientPrinted, "No seat to claim"));
+  ck_assert_ptr_null(previousCommand);
+
+  ck_assert(!G_HandleClientCommand_Aces(cl, "say"));
+  ck_assert_str_eq(previousCommand, "say");
+} END_TEST
+
+/**
  * @brief Puts the client in the aircraft of the index, flying in the air with its engine running, as
  * it is after a fight: shot up and burning, its tanks low and its guns empty, and its pilot with a
  * score.
@@ -4463,6 +4507,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, team_card_shows_points_without_objectives);
   tcase_add_test(tcase, cap_scores_points_without_an_objective);
   tcase_add_test(tcase, brief_keeps_its_new_lines);
+  tcase_add_test(tcase, client_commands_reach_their_handlers);
   tcase_add_test(tcase, flight_parses_its_route);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
