@@ -663,7 +663,9 @@ anything, and one that a pilot burns of their own team's costs them what a team 
 team's fire harms a balloon, as it does a gun or an aircraft, no more than `g_friendlyFire` allows: none at
 `0`, and the whole of it at `1`. A pilot who flies into a balloon burns it, and pays for it, as the next paragraph tells.
 The bots defend their team's balloons, and go after whoever threatens them, as [Overview](#overview)
-tells.
+tells. An aircraft's gunners fire on an enemy balloon, hanging or rising, that their guns bear on within
+400 m and in the clear, when they have no enemy aircraft to engage, and turn to an enemy aircraft that
+comes in reach once the burst is done. Their fire is their pilot's, so a balloon they burn is the pilot's.
 
 A balloon's box is its envelope and basket, 29.2 m long, 11.7 m across and 16 m tall, with most of it above
 its origin, turned as the balloon hangs and swings. An aircraft meets that box as it is, turned, and meets

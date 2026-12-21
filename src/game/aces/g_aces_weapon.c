@@ -322,6 +322,67 @@ static bool G_GunnerThreat(const GameClient *cl, const GameClient *other) {
 }
 
 /**
+ * @return True if the balloon is one the gunners may engage: in the air, and not of their own team, as
+ * the pilots choose theirs.
+ */
+static bool G_GunnerBalloon(const GameClient *cl, const GameBalloon *b) {
+  return b->ent && b->ent->inUse && b->ent->Think == G_Balloon_Think && G_Balloon_IsFlying(b) &&
+         !(b->team && b->team == cl->persistent.team);
+}
+
+/**
+ * @return True if the gunner may go on engaging the target, an aircraft or a balloon, with where it is
+ * and how it moves.
+ */
+static bool G_GunnerTarget(const GameClient *cl, const GameEntity *target, Vec3 *origin, Vec3 *velocity) {
+
+  if (target->client) {
+    if (!G_GunnerThreat(cl, target->client)) {
+      return false;
+    }
+
+    *velocity = target->client->ps.pmState.velocity;
+  } else {
+    const GameBalloon *b = G_Balloon(target);
+    if (!b || !G_GunnerBalloon(cl, b)) {
+      return false;
+    }
+
+    // a balloon sways and rises too slowly to lead
+    *velocity = Vec3_Zero();
+  }
+
+  *origin = target->s.origin;
+  return true;
+}
+
+/**
+ * @return The nearest of the targets, each at its position in the aircraft's space, that the mount's
+ * gun bears on, in range, and that the gunner can see, or NULL. One he can not see, he looks past for
+ * another.
+ */
+static const GameEntity *G_GunnerChoose(const GameClient *cl, const PMoveAircraft *a, int32_t mount, const Vec3 muzzle,
+                                        const GameEntity **targets, Vec3 *positions, int32_t count) {
+
+  while (count) {
+    const int32_t best = Pm_MountChoose(a, mount, positions, count, PM_GUNNER_RANGE);
+    if (best < 0) {
+      break;
+    }
+
+    if (gi.Trace(muzzle, targets[best]->s.origin, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f) {
+      return targets[best];
+    }
+
+    targets[best] = targets[count - 1];
+    positions[best] = positions[count - 1];
+    count--;
+  }
+
+  return NULL;
+}
+
+/**
  * @return The aircraft's point in its own space, forward, to the left and up, of the world's.
  */
 static Vec3 G_GunnerLocal(const Vec3 forward, const Vec3 right, const Vec3 up, const Vec3 v) {
@@ -330,9 +391,10 @@ static Vec3 G_GunnerLocal(const Vec3 forward, const Vec3 right, const Vec3 up, c
 
 /**
  * @brief Works one gunner: he picks the nearest enemy aircraft that his gun bears on, in range, and
- * in the clear, takes a moment to react to it, and fires a burst at where it will be, with an error
- * that his skill sets, then rests; and changes his drum when it is spent. Where he holds fire, a
- * teammate in the line, or the aircraft out of his arcs, his burst ends.
+ * in the clear, or with none, the nearest such enemy balloon in the air, takes a moment to react to
+ * it, and fires a burst at where it will be, with an error that his skill sets, then rests; and changes
+ * his drum when it is spent. Where he holds fire, a teammate in the line, or the target out of his arcs
+ * or out of the fight, his burst ends.
  */
 static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, float skill) {
 
@@ -349,17 +411,17 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
   const Vec3 muzzle = G_AircraftPoint(cl, a->mounts[mount].gun);
   const Vec3 velocity = cl->ps.pmState.velocity;
 
-  // in a burst, he follows the aircraft he began it on
+  // in a burst, he follows the aircraft or balloon he began it on
   if (g->burst > 0) {
-    const GameClient *target = g->target ? g->target->client : NULL;
+    Vec3 origin, motion;
 
-    bool fire = target && G_GunnerThreat(cl, target);
+    bool fire = g->target && G_GunnerTarget(cl, g->target, &origin, &motion);
     Vec3 dir = Vec3_Zero();
     float distance = 0.f;
 
     if (fire) {
-      distance = Vec3_Distance(muzzle, target->entity->s.origin);
-      dir = Pm_GunLead(muzzle, velocity, target->entity->s.origin, target->ps.pmState.velocity);
+      distance = Vec3_Distance(muzzle, origin);
+      dir = Pm_GunLead(muzzle, velocity, origin, motion);
 
       dir = Vec3_Normalize(Vec3_Fmaf(Vec3_Fmaf(dir, g->errorRight, right), g->errorUp, up));
 
@@ -402,51 +464,55 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
   }
 
   // the enemy aircraft, in the aircraft's space, the nearest of which his gun bears on
-  const GameClient *threats[MAX_CLIENTS];
-  Vec3 positions[MAX_CLIENTS];
+  const GameEntity *targets[MAX_CLIENTS + G_MAX_BALLOONS];
+  Vec3 positions[MAX_CLIENTS + G_MAX_BALLOONS];
   int32_t count = 0;
 
   G_ForEachClient(other, {
     if (G_GunnerThreat(cl, other)) {
-      threats[count] = other;
+      targets[count] = other->entity;
       positions[count] = G_GunnerLocal(forward, right, up, Vec3_Subtract(other->entity->s.origin, cl->entity->s.origin));
       count++;
     }
   });
 
-  // one he can not see, he looks for another
-  while (count) {
-    const int32_t best = Pm_MountChoose(a, mount, positions, count, PM_GUNNER_RANGE);
-    if (best < 0) {
-      break;
+  const GameEntity *target = G_GunnerChoose(cl, a, mount, muzzle, targets, positions, count);
+
+  // with none, the enemy balloons, in his range as an aircraft is
+  if (!target) {
+    count = 0;
+
+    for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
+      const GameBalloon *b = &gameBalloons[i];
+      if (G_GunnerBalloon(cl, b)) {
+        targets[count] = b->ent;
+        positions[count] = G_GunnerLocal(forward, right, up, Vec3_Subtract(b->ent->s.origin, cl->entity->s.origin));
+        count++;
+      }
     }
 
-    const GameClient *other = threats[best];
-    if (gi.Trace(muzzle, other->entity->s.origin, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f) {
-
-      // a new target takes him a moment to react to
-      if (g->target != other->entity) {
-        g->target = other->entity;
-        g->aimTime = gameLevel.time + Pm_GunnerReaction(skill);
-      }
-
-      if (gameLevel.time >= g->aimTime) {
-        const float spread = Pm_GunnerSpread(skill);
-
-        g->burst = RandomRangei(PM_GUNNER_BURST_MIN, PM_GUNNER_BURST_MAX + 1);
-        g->errorRight = RandomRangef(-spread, spread);
-        g->errorUp = RandomRangef(-spread, spread);
-        g->nextShot = gameLevel.time;
-      }
-      return;
-    }
-
-    threats[best] = threats[count - 1];
-    positions[best] = positions[count - 1];
-    count--;
+    target = G_GunnerChoose(cl, a, mount, muzzle, targets, positions, count);
   }
 
-  g->target = NULL;
+  if (!target) {
+    g->target = NULL;
+    return;
+  }
+
+  // a new target takes him a moment to react to
+  if (g->target != target) {
+    g->target = target;
+    g->aimTime = gameLevel.time + Pm_GunnerReaction(skill);
+  }
+
+  if (gameLevel.time >= g->aimTime) {
+    const float spread = Pm_GunnerSpread(skill);
+
+    g->burst = RandomRangei(PM_GUNNER_BURST_MIN, PM_GUNNER_BURST_MAX + 1);
+    g->errorRight = RandomRangef(-spread, spread);
+    g->errorUp = RandomRangef(-spread, spread);
+    g->nextShot = gameLevel.time;
+  }
 }
 
 /**

@@ -3636,6 +3636,88 @@ START_TEST(balloon_friendly_fire) {
 } END_TEST
 
 /**
+ * @brief A gunner with no enemy aircraft to engage fires on an enemy balloon that his gun bears on, in
+ * range: one in the air, and not his own team's; and he leaves it for an enemy aircraft.
+ */
+START_TEST(gunner_engages_balloons_when_free) {
+
+  gameLevel.teams = true;
+
+  int32_t index = -1;
+  for (int32_t i = 0; i < Pm_NumAircraft() && index < 0; i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->numMounts && a->mounts[0].gunType) {
+      index = i;
+    }
+  }
+  ck_assert_int_ge(index, 0);
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
+
+  // a way that his gun bears well within its arcs, the aircraft flying level along x, so that its space
+  // is the world's
+  Vec3 dir = Vec3_Zero();
+  bool found = false;
+  for (int32_t yaw = 180; yaw < 540 && !found; yaw += 15) {
+    for (int32_t pitch = -45; pitch <= 45 && !found; pitch += 15) {
+      found = true;
+      for (int32_t j = 0; j < 5 && found; j++) {
+        const float dy = j == 1 ? 10.f : j == 2 ? -10.f : 0.f, dp = j == 3 ? 10.f : j == 4 ? -10.f : 0.f;
+        Vec3 d;
+        Vec3_Vectors(MakeVec3(pitch + dp, yaw + dy, 0.f), &d, NULL, NULL);
+        found = Pm_MountBears(a, 0, d);
+        if (j == 0) {
+          dir = d;
+        }
+      }
+    }
+  }
+  ck_assert(found);
+
+  GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Fmaf(balloonEntity.s.origin, -200.f, dir), MakeVec3(40.f, 0.f, 0.f));
+  gameAircraft[0].index = index;
+  gameAircraft[0].gunners[0] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = a->mounts[0].gunType->drum };
+  const GameGunner *g = &gameAircraft[0].gunners[0];
+
+  // he sees it, and takes a moment to react to it
+  gameLevel.time = 10000;
+  G_RunGunners(cl);
+  ck_assert_ptr_eq(g->target, &balloonEntity);
+  ck_assert_int_eq(g->burst, 0);
+
+  // then opens fire, and follows it through his burst
+  gameLevel.time += 2000;
+  G_RunGunners(cl);
+  ck_assert_int_gt(g->burst, 0);
+
+  gameAircraft[0].gunners[0].nextShot = gameLevel.time + 1000;
+  G_RunGunners(cl);
+  ck_assert_int_gt(g->burst, 0);
+  ck_assert_ptr_eq(g->target, &balloonEntity);
+
+  // until it is alight
+  b->state = G_BALLOON_BURNING;
+  G_RunGunners(cl);
+  ck_assert_int_eq(g->burst, 0);
+  ck_assert_ptr_null(g->target);
+
+  // his own team's he leaves be
+  b->state = G_BALLOON_HANGING;
+  b->team = &gameTeamList[TEAM_RED];
+  gameAircraft[0].gunners[0].restTime = 0;
+  G_RunGunners(cl);
+  ck_assert_ptr_null(g->target);
+
+  // and an enemy aircraft, though further off, comes first
+  b->team = &gameTeamList[TEAM_BLUE];
+  const GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], Vec3_Fmaf(cl->entity->s.origin, 300.f, dir), Vec3_Zero());
+  gameAircraft[1].index = index;
+  G_RunGunners(cl);
+  ck_assert_ptr_eq(g->target, enemy->entity);
+} END_TEST
+
+/**
  * @brief An objective scores the pilot and their team; the team that reaches the objective limit wins,
  * and the team's state carries its objectives and the limit after its points.
  */
@@ -4751,6 +4833,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, balloon_burns_and_scores_once);
   tcase_add_test(tcase, balloon_burns_where_it_caught);
   tcase_add_test(tcase, balloon_friendly_fire);
+  tcase_add_test(tcase, gunner_engages_balloons_when_free);
   tcase_add_test(tcase, destruction_scores_by_harm);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);

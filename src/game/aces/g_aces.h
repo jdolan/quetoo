@@ -66,7 +66,7 @@ typedef struct {
   int32_t rounds;
 
   /**
-   * @brief The aircraft he is engaging, and when he opens fire on it, after his reaction.
+   * @brief The aircraft or balloon he is engaging, and when he opens fire on it, after his reaction.
    */
   const GameEntity *target;
   uint32_t aimTime;
