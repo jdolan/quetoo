@@ -16,15 +16,16 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 27 flyable aircraft, 16 Entente and 11 Central Powers:
+There are currently 28 flyable aircraft, 17 Entente and 11 Central Powers:
 
 ### Entente
 
 | Aircraft | Debut | Overview |
 |---|---|---|
 | Caudron G.3 | 1914 | A French sesquiplane used mainly for reconnaissance and training, valued for its stability and visibility. It served with several Allied air services, and in 1921 Adrienne Bolland flew one across the Andes. |
-| Bristol Scout | 1915 | A small, fast British scout, among the first single-seaters at the front, flown by the RFC and the RNAS in 1915 and 1916 with a Lewis gun over its wing or angled out past its propeller. In one Lanoe Hawker shot down two German aircraft and forced down a third on 25 July 1915, and won the first Victoria Cross for air combat. |
+| Bristol Scout C | 1915 | A small, fast British scout, among the first single-seaters at the front, flown by the RFC and the RNAS in 1915 and 1916 with a Lewis gun over its wing or angled out past its propeller. In one Lanoe Hawker shot down two German aircraft and forced down a third on 25 July 1915, and won the first Victoria Cross for air combat. |
 | Caudron G.4 | 1915 | A French twin-engined biplane used for bombing and reconnaissance, one of the first twin-engined aircraft in wide use. René Fonck scored his first confirmed victories flying it. |
+| Bristol Scout D | 1916 | The Scout C refined, the last of the Bristol Scouts, here with the 100 hp Gnome Monosoupape that fifty of the RNAS's had, which gave it 104 mph. Few had the synchronised Vickers that would have made it a fighter, and the RFC sent no more to France after the summer of 1916. |
 | Nieuport 11 | 1916 | A small French sesquiplane nicknamed the Bébé. Its performance over the Fokker Eindecker helped the French win air superiority during the Battle of Verdun. |
 | Airco DH.2 | 1916 | A British single-seat pusher biplane, the first effectively armed British single-seat fighter. It helped the RFC contest the Fokker Eindecker in 1916, and James McCudden became an ace flying it. |
 | Nieuport 17 | 1916 | An improved French sesquiplane with better climb and manoeuvrability. Georges Guynemer, Albert Ball and Billy Bishop all flew it, and it was used by the Escadrille Lafayette. |
@@ -856,15 +857,15 @@ bomber takes off, and climbs with its load.
 
 | Scenario | Team | Field | Air start |
 |---|---|---|---|
-| Summer 1915 | Entente | Bristol Scout, Airco DH.2, Caudron G.3 | Bristol Scout, Airco DH.2 |
+| Summer 1915 | Entente | Bristol Scout C, Airco DH.2, Caudron G.3 | Bristol Scout C, Airco DH.2 |
 | Summer 1915 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
-| Autumn 1915 | Entente | Bristol Scout, Nieuport 11, Caudron G.3, Caudron G.4 | Bristol Scout, Nieuport 11 |
+| Autumn 1915 | Entente | Bristol Scout C, Nieuport 11, Caudron G.3, Caudron G.4 | Bristol Scout C, Nieuport 11 |
 | Autumn 1915 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
-| Winter 1916 | Entente | Nieuport 11, Airco DH.2, Bristol Scout, Caudron G.3, Caudron G.4 | Nieuport 11, Airco DH.2, Bristol Scout |
+| Winter 1916 | Entente | Nieuport 11, Airco DH.2, Bristol Scout C, Caudron G.3, Caudron G.4 | Nieuport 11, Airco DH.2, Bristol Scout C |
 | Winter 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
-| Spring 1916 | Entente | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout, Caudron G.3, Caudron G.4 | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout |
+| Spring 1916 | Entente | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C, Caudron G.3, Caudron G.4 | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C |
 | Spring 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
-| Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Bristol Scout, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17, Bristol Scout |
+| Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C |
 | Summer 1916 | Central Powers | Fokker E.III, Halberstadt D.III, Albatros B.II | Fokker E.III, Halberstadt D.III |
 | Autumn 1916 | Entente | Airco DH.2, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, Nieuport 17, SPAD S.VII |
 | Autumn 1916 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
@@ -889,9 +890,10 @@ bomber takes off, and climbs with its load.
 
 Where aces lacks the aircraft of a quarter, another stands in, and the scenario's file says so. The
 Airco DH.2 is in the summer of 1915 on request, though it reached France in February 1916, and the
-Nieuport 11 in the autumn of 1915 a few weeks early. The Bristol Scout is kept from the summer of 1915,
-its Scout C having reached the RFC in France early that year, to the summer of 1916, after which no more
-were sent to the squadrons there; it is modelled as the Scout D of 1916, which flew much as the C did.
+Nieuport 11 in the autumn of 1915 a few weeks early. The Bristol Scout C is kept from the summer of
+1915, having reached the RFC in France early that year, to the summer of 1916, after which no more Scouts
+were sent to the squadrons there, and the Scout D from the spring of 1916, the first Ds having been
+delivered in February. Both are drawn as FlightGear's Scout D, which a C resembled.
 The Albatros D.III stands in for the D.I and D.II
 of the autumn of 1916 and the winter of 1917, and the D.Va for the D.V from the spring of 1917; the
 Halberstadt D.III for the D.II as well as itself, from the summer of 1916, when the D.II reached the front,

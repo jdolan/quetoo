@@ -231,6 +231,7 @@ static const struct {
   { "nieuport-17", "albatros-d3" },
   { "nieuport-11", "fokker-e3" },
   { "bristol-scout", "nieuport-11" },
+  { "bristol-scout-d", "airco-dh2" },
   { "sopwith-triplane", "albatros-d3" },
   { "halberstadt-d3", "pfalz-d3" },
   { "albatros-d5", "raf-se5a" },

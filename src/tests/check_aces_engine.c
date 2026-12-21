@@ -488,18 +488,35 @@ START_TEST(check_Aces_AlbatrosAndPfalz) {
 } END_TEST
 
 /**
- * @brief The Bristol Scout, an Entente scout of 1915 and 1916 with a model of its own, climbs to
- * 10,000 ft in its published 18 min 30 s (Barnes, for the Scout D with the 80 hp Le Rhone), and is
- * slower to every height than the Nieuport 11 of the same engine, which its larger wing carries
- * more weight than.
+ * @brief The Bristol Scout C, an Entente scout of 1915 and 1916 with a model of its own, climbs to
+ * 10,000 ft in its published 18 min 30 s (Barnes, for the Scout D with the same 80 hp Le Rhone), and
+ * is slower to every height than the Nieuport 11 of the same engine, which its larger wing carries
+ * more weight than. The Scout D, on its model with the 100 hp Monosoupape, flies its published
+ * 104 mph, and climbs faster than the C to every height, its airframe's induced drag and its engine's
+ * loss of power with height within a twentieth of the C's.
  */
 START_TEST(check_Aces_BristolScout) {
 
   const PMoveAircraft *scout = Test_Aircraft("bristol-scout"), *n11 = Test_Aircraft("nieuport-11");
+  const PMoveAircraft *d = Test_Aircraft("bristol-scout-d");
 
   ck_assert_str_eq(Pm_AircraftModel(scout), "bristol-scout");
-  ck_assert_str_eq(scout->title, "Bristol Scout");
+  ck_assert_str_eq(scout->title, "Bristol Scout C");
   ck_assert_int_eq(scout->faction, PM_FACTION_ENTENTE);
+
+  ck_assert_str_eq(Pm_AircraftModel(d), "bristol-scout");
+  ck_assert_str_eq(d->title, "Bristol Scout D");
+  ck_assert_int_eq(d->faction, PM_FACTION_ENTENTE);
+  ck_assert_float_eq_tol(d->maxSpeed, 104.f * 0.44704f, .1f);
+  ck_assert_float_eq_tol(d->dragInduced, scout->dragInduced, .05f * scout->dragInduced);
+  ck_assert_float_eq_tol(d->powerLapse, scout->powerLapse, .05f * scout->powerLapse);
+
+  for (float altitude = 1000.f; altitude <= 5000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(d, altitude), cSeconds = Test_TimeToHeight(scout, altitude);
+    Test_Report("bristol-scout-d: climbs to %.0f m in %.1f min, the Scout C in %.1f min\n", altitude,
+                seconds / 60.f, cSeconds / 60.f);
+    ck_assert_msg(seconds < cSeconds, "%.0f m in %.0f s, the Scout C in %.0f s", altitude, seconds, cSeconds);
+  }
 
   const float to10000ft = Test_TimeToHeight(scout, 3048.f);
   Test_Report("bristol-scout: climbs to 5,000 ft in %.1f min, to 10,000 ft in %.1f min, to 15,000 ft in %.1f min\n",
