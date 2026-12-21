@@ -285,6 +285,32 @@ START_TEST(check_Aces_SlipstreamSwirl) {
 } END_TEST
 
 /**
+ * @brief Every rotary's exhaust leaves the bottom of its cowling, which is open there; a straight
+ * engine's, as the Mercedes', its right side; and a vee's, as the Hispano-Suiza's, the Renault's and
+ * the Rolls-Royce's, either side.
+ */
+START_TEST(check_Aces_Exhaust) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->engine != PM_ENGINE_INLINE) {
+      ck_assert_msg(a->powerplant->exhaust == PM_EXHAUST_BOTTOM, "%s's rotary exhausts from its side", a->name);
+    }
+  }
+
+  const char *right[] = { "albatros-d3", "fokker-d7", "fokker-d7f", "pfalz-d3", "gotha-g5" };
+  const char *sides[] = { "spad-s7", "spad-s13", "raf-se5a", "breguet-14", "handley-page-o400" };
+
+  for (size_t i = 0; i < lengthof(right); i++) {
+    ck_assert_msg(Test_Aircraft(right[i])->powerplant->exhaust == PM_EXHAUST_RIGHT, "%s does not exhaust from its right", right[i]);
+  }
+
+  for (size_t i = 0; i < lengthof(sides); i++) {
+    ck_assert_msg(Test_Aircraft(sides[i])->powerplant->exhaust == PM_EXHAUST_SIDES, "%s does not exhaust from either side", sides[i]);
+  }
+} END_TEST
+
+/**
  * @brief The Central Powers' inline engines set their own mixture: the Mercedes D.III family and the
  * Gotha's had a self-compensating carburettor, and no lever, and the Halberstadt's Argus As.II is
  * flown as they are. Every rotary, and every Entente aircraft, has one.
@@ -824,6 +850,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_EngineCatches);
   tcase_add_test(tcase, check_Aces_MixtureExcess);
   tcase_add_test(tcase, check_Aces_SlipstreamSwirl);
+  tcase_add_test(tcase, check_Aces_Exhaust);
   tcase_add_test(tcase, check_Aces_AutoMixtureAircraft);
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);

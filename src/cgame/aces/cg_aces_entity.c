@@ -146,10 +146,20 @@ static float propellerAngles[MAX_ENTITIES];
 #define CG_EXHAUST_BEHIND 2.f
 
 /**
- * @brief The time, by entity, at which an aircraft's exhaust, its steam, its soot, its misfire and its
- * dust are next due.
+ * @brief A trail that an aircraft lays along its path: where the aircraft was as it laid its last
+ * puff, and when its next is due where it is, should it hardly move.
  */
-static uint32_t exhaustTimes[MAX_ENTITIES], steamTimes[MAX_ENTITIES], sootTimes[MAX_ENTITIES], misfireTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
+typedef struct {
+  Vec3 origin;
+  uint32_t time;
+} CGameTrail;
+
+/**
+ * @brief The trails, by entity, of an aircraft's exhaust, its steam and its soot; and the time at
+ * which its misfire and its dust are next due.
+ */
+static CGameTrail exhaustTrails[MAX_ENTITIES], steamTrails[MAX_ENTITIES], sootTrails[MAX_ENTITIES];
+static uint32_t misfireTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
 
 /**
  * @brief A flare's light, in metres, by day and by night, when it lights the dark about it farther and
@@ -198,10 +208,11 @@ static struct {
  */
 void Cg_ClearEntities(void) {
 
-  // the trails' times are the last level's clock, which starts again at 0
-  memset(exhaustTimes, 0, sizeof(exhaustTimes));
-  memset(steamTimes, 0, sizeof(steamTimes));
-  memset(sootTimes, 0, sizeof(sootTimes));
+  // the trails' times are the last level's clock, which starts again at 0, and their origins its
+  // aircraft's, from which this level's lay theirs afresh
+  memset(exhaustTrails, 0, sizeof(exhaustTrails));
+  memset(steamTrails, 0, sizeof(steamTrails));
+  memset(sootTrails, 0, sizeof(sootTrails));
   memset(misfireTimes, 0, sizeof(misfireTimes));
   memset(dustTimes, 0, sizeof(dustTimes));
 
@@ -246,6 +257,88 @@ bool Cg_TrailDue(uint32_t *time, uint32_t interval) {
  */
 static uint32_t Cg_TrailInterval(uint32_t interval, float distance) {
   return distance < CG_EXHAUST_NEAR ? interval : distance < CG_EXHAUST_FAR ? 2 * interval : 3 * interval;
+}
+
+/**
+ * @brief Lays a trail along the path its aircraft flew since its last puff: a puff every `spacing`
+ * metres, anywhere within each; or, where it has hardly moved, one where it is every `interval`
+ * milliseconds. A path longer than CG_TRAIL_PUFFS of them was not flown but jumped, as a respawn's,
+ * or as an aircraft's seen anew: the trail is laid afresh from where its aircraft is. A trail that is
+ * not laid this frame is held where its aircraft is, so that it leaves a gap, and is not laid back
+ * along the path flown meanwhile when it is laid again.
+ * @param origin Where its aircraft is.
+ * @param offsets The offsets of the puffs due, from `origin`, room for CG_TRAIL_PUFFS of them.
+ * @return How many puffs are due.
+ */
+static int32_t Cg_LayTrail(CGameTrail *trail, bool laid, const Vec3 origin, float spacing, uint32_t interval, Vec3 *offsets) {
+
+  if (!laid) {
+    trail->origin = origin;
+    return 0;
+  }
+
+  const uint32_t now = cgi.client->unclampedTime;
+  const float distance = Vec3_Distance(trail->origin, origin);
+
+  if (distance >= spacing && distance <= spacing * CG_TRAIL_PUFFS) {
+
+    const Vec3 dir = Vec3_Scale(Vec3_Subtract(origin, trail->origin), 1.f / distance);
+    const int32_t puffs = (int32_t) (distance / spacing);
+
+    for (int32_t i = 0; i < puffs; i++) {
+      offsets[i] = Vec3_Subtract(Vec3_Fmaf(trail->origin, (i + Randomf()) * spacing, dir), origin);
+    }
+
+    trail->origin = Vec3_Fmaf(trail->origin, puffs * spacing, dir);
+    trail->time = now + interval;
+    return puffs;
+  }
+
+  if (distance > spacing * CG_TRAIL_PUFFS || trail->time <= now) {
+    trail->origin = origin;
+    trail->time = now + interval;
+    offsets[0] = Vec3_Zero();
+    return 1;
+  }
+
+  return 0;
+}
+
+/**
+ * @brief The most ports that an engine's exhaust leaves its cowling from.
+ */
+#define CG_EXHAUST_PORTS 2
+
+/**
+ * @brief The ports at which the exhaust of the engine in `box` leaves its cowling, as its engine's
+ * file says, each from the middle of its box, along the aircraft's axes as it is drawn: the bottom of
+ * the box, or its right side, or either side.
+ * @return How many there are.
+ */
+static int32_t Cg_ExhaustPorts(const PMoveAircraft *a, const Box3 box, const Vec3 right, const Vec3 up, Vec3 *ports) {
+
+  const Vec3 c = Box3_Center(box);
+
+  PMoveExhaust exhaust = a->engine == PM_ENGINE_INLINE ? PM_EXHAUST_RIGHT : PM_EXHAUST_BOTTOM;
+  if (a->powerplant) {
+    exhaust = a->powerplant->exhaust;
+  }
+
+  // the aircraft's y is to its left, as its right axis is not
+  switch (exhaust) {
+    case PM_EXHAUST_BOTTOM:
+      ports[0] = Vec3_Scale(up, box.mins.z - c.z);
+      return 1;
+    case PM_EXHAUST_RIGHT:
+      ports[0] = Vec3_Scale(right, c.y - box.mins.y);
+      return 1;
+    case PM_EXHAUST_SIDES:
+      ports[0] = Vec3_Scale(right, c.y - box.mins.y);
+      ports[1] = Vec3_Scale(right, c.y - box.maxs.y);
+      return 2;
+  }
+
+  return 0;
 }
 
 /**
@@ -949,10 +1042,6 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   const bool firing = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT && (!flying || Cg_OwnIgnition(a));
   const bool running = firing && rpm > 0.f;
 
-  const bool exhaust = running && distance < CG_EXHAUST_RANGE &&
-                       Cg_TrailDue(&exhaustTimes[ent->current.number], Cg_TrailInterval(CG_EXHAUST_INTERVAL, distance));
-  const bool steam = (ent->current.effects & EF_ENGINE_STATE) == EF_ENGINE_STEAM && distance < CG_ENGINE_TRAIL_RANGE &&
-                     Cg_TrailDue(&steamTimes[ent->current.number], Cg_TrailInterval(CG_EXHAUST_INTERVAL_STEAM, distance));
   const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) &&
                      Cg_TrailDue(&ent->timestamp, CG_ENGINE_TRAIL_INTERVAL);
 
@@ -962,8 +1051,21 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   const float soot = Clampf01((excess - CG_SOOT_FROM) / (1.f - CG_SOOT_FROM));
   const float rough = Clampf01((fabsf(excess) - CG_MISFIRE_FROM) / (1.f - CG_MISFIRE_FROM));
 
-  const bool sooty = soot > 0.f && distance < CG_ENGINE_TRAIL_RANGE &&
-                     Cg_TrailDue(&sootTimes[ent->current.number], Cg_TrailInterval((uint32_t) (CG_SOOT_INTERVAL * (3.f - 2.f * soot)), distance));
+  // its exhaust, its steam and its soot are laid along its path, as much farther apart as their
+  // puffs are larger with distance
+  const int32_t number = ent->current.number;
+  const float spacing = CG_TRAIL_SPACING * Clampf(distance / CG_EXHAUST_NEAR, 1.f, CG_EXHAUST_MAX_SCALE);
+  const uint32_t interval = Cg_TrailInterval(CG_EXHAUST_INTERVAL, distance);
+
+  Vec3 exhausts[CG_TRAIL_PUFFS], steams[CG_TRAIL_PUFFS], soots[CG_TRAIL_PUFFS];
+
+  const int32_t exhaust = Cg_LayTrail(&exhaustTrails[number], running && distance < CG_EXHAUST_RANGE,
+                                      e.origin, spacing, interval, exhausts);
+  const int32_t steam = Cg_LayTrail(&steamTrails[number], (ent->current.effects & EF_ENGINE_STATE) == EF_ENGINE_STEAM && distance < CG_ENGINE_TRAIL_RANGE,
+                                    e.origin, spacing, interval, steams);
+  const int32_t sooty = Cg_LayTrail(&sootTrails[number], soot > 0.f && distance < CG_ENGINE_TRAIL_RANGE,
+                                    e.origin, spacing, interval, soots);
+
   const bool misfire = rough > 0.f &&
                        Cg_TrailDue(&misfireTimes[ent->current.number], (uint32_t) (Mixf(CG_MISFIRE_INTERVAL, CG_MISFIRE_INTERVAL_END, rough) * RandomRangef(.6f, 1.4f)));
 
@@ -997,8 +1099,8 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       Cg_EngineTrail(ent, engine, &propwash);
     }
 
-    if (steam) {
-      Cg_EngineSteam(aft, distance, &propwash);
+    for (int32_t j = 0; j < steam; j++) {
+      Cg_EngineSteam(Vec3_Add(aft, steams[j]), distance, CG_TRAIL_FAINT, &propwash);
     }
 
     if (flying && !sounded) {
@@ -1010,12 +1112,21 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       Cg_EngineMisfire(ent, index, Vec3_Fmaf(engine, 2.f, forward), forward, excess, distance, &propwash);
     }
 
-    if (exhaust) {
-      Cg_EngineExhaust(a, aft, forward, rpm, distance, &propwash);
-    }
+    // its exhaust and its soot leave its cowling where its exhaust does, off its propeller's axis,
+    // which its slipstream turns them about
+    Vec3 ports[CG_EXHAUST_PORTS];
+    const int32_t numPorts = Cg_ExhaustPorts(a, a->hitBoxes[i], right, up, ports);
 
-    if (sooty) {
-      Cg_EngineSoot(aft, forward, soot, distance, &propwash);
+    for (int32_t p = 0; p < numPorts; p++) {
+      const Vec3 port = Vec3_Add(aft, ports[p]);
+
+      for (int32_t j = 0; j < exhaust; j++) {
+        Cg_EngineExhaust(a, Vec3_Add(port, exhausts[j]), forward, rpm, distance, CG_TRAIL_FAINT, &propwash);
+      }
+
+      for (int32_t j = 0; j < sooty; j++) {
+        Cg_EngineSoot(Vec3_Add(port, soots[j]), forward, soot, distance, CG_TRAIL_FAINT, &propwash);
+      }
     }
 
     if (!sounded) {

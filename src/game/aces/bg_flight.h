@@ -265,6 +265,27 @@ typedef enum {
 } PMoveEngineType;
 
 /**
+ * @brief Where an engine's exhaust leaves its cowling, so that its trail starts there, and turns
+ * about its propeller's axis as the slipstream does.
+ */
+typedef enum {
+  /**
+   * @brief From the bottom of its cowling, which a rotary's is open at, to let its exhaust and its oil out.
+   */
+  PM_EXHAUST_BOTTOM,
+
+  /**
+   * @brief From its right side, as a straight engine's manifold does, such as the Mercedes'.
+   */
+  PM_EXHAUST_RIGHT,
+
+  /**
+   * @brief From both its sides, as a vee engine's banks do, such as the Hispano-Suiza's.
+   */
+  PM_EXHAUST_SIDES,
+} PMoveExhaust;
+
+/**
  * @brief The teams of the war, which fly their own aircraft: the Entente for team 1, and the
  * Central Powers for team 2.
  */
@@ -361,6 +382,12 @@ typedef struct {
    * @brief Its kind, which sets how it is cooled and how it burns its fuel.
    */
   PMoveEngineType type;
+
+  /**
+   * @brief Where its exhaust leaves its cowling: by default, a rotary's from the bottom, and an inline's
+   * from the right.
+   */
+  PMoveExhaust exhaust;
 
   /**
    * @brief Its speeds, its temperatures, its carburettor and its full throttle height, as
