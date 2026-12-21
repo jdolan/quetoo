@@ -303,6 +303,18 @@
                     "class": "Input",
                     "label": {
                       "text": {
+                        "text": "Bomb sight"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "bombSight"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
                         "text": "Flares"
                       }
                     },

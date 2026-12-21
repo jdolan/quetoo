@@ -781,6 +781,7 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("chartZoomOut", Cg_ChartZoomOut_f, CMD_CGAME, "Zoom the chart in flight out, toward the whole chart.");
   cgi.AddCmd("autoLevel", Cg_AutoLevel_f, CMD_CGAME, "Engage or release the auto-level, which rolls the wings level and holds the flight path level.");
   cgi.AddCmd("bombSalvo", Cg_BombSalvo_f, CMD_CGAME, "Step the bombs that a press of the release drops at once: 1, 2, 4, 8, and 1 again.");
+  cgi.AddCmd("bombSight", Cg_BombSight_f, CMD_CGAME, "Look through the bomb sight of a level bomber, at where a bomb released now would fall in still air, or look away again. The wind is yours to allow for.");
   cgi.AddCmd("mixtureUp", Cg_MixtureUp_f, CMD_CGAME, "Richen the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("mixtureDown", Cg_MixtureDown_f, CMD_CGAME, "Lean the mixture, taking it from the automatic for this flight.");
   cgi.AddCmd("radiatorUp", Cg_RadiatorUp_f, CMD_CGAME, "Open the radiator, taking it from the automatic for this flight.");

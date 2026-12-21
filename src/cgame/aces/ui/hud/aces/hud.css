@@ -382,6 +382,13 @@
   autoresizing-mask: fill;
 }
 
+/* the bomb sight's lens, over the whole view while the pilot looks through it */
+
+#bombSight,
+#bombSight > ImageView {
+  autoresizing-mask: fill;
+}
+
 /* the red of the pilot's wounds and the oil on their goggles, over the whole view */
 
 #goggles,

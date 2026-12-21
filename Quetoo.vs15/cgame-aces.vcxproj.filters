@@ -303,6 +303,9 @@
     <ClInclude Include="..\src\cgame\aces\ui\hud\GaugeView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\hud\BombSightView.h">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\hud\GogglesView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
@@ -708,6 +711,9 @@
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\GaugeView.c">
+      <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\hud\BombSightView.c">
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\GogglesView.c">
