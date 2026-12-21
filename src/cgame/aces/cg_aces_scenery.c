@@ -414,8 +414,8 @@ void Cg_LoadWindsocks(void) {
 }
 
 /**
- * @brief Adds a part of a windsock to the scene, as a map's model is: scenery, which dissolves at
- * `r_entityDistance`.
+ * @brief Adds a part of a windsock to the scene, drawn as far as the aerodrome's buildings are, to
+ * `cg_buildingDistance`.
  */
 static void Cg_AddWindsockPart(const RenderModel *model, const Vec3 origin, const Vec3 angles) {
 
@@ -427,7 +427,7 @@ static void Cg_AddWindsockPart(const RenderModel *model, const Vec3 origin, cons
       .scale = 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
-      .effects = EF_SCENERY,
+      .fadeDistance = Maxf(cg_buildingDistance->value, 0.f) * cgameUnitsPerMetre,
     });
   }
 }

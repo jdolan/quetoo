@@ -197,8 +197,11 @@ forward, left and up (default `0 0 0`).
 | `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
 | `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
 | `bombLoad` | `1` | The bomb load to spawn with, which you choose on the spawn menu: `0` for none, or the number of one of the aircraft's loads, counting from `1`, each whole and then halved: `2` is the half of the first. The server gives you the first for a load the aircraft has not. A user info setting |
-| `cg_vegetationDensity` | `1` | The density of trees and plants, as a multiple of the map's; `0` for none |
+| `cg_vegetationDensity` | `3` | The density of trees and plants, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `3` |
 | `cg_grassDensity` | `1` | The density of grass, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `4` |
+| `cg_buildingDistance` | `512` | The distance in metres to which a map's buildings, its models under `models/mapobjects/buildings/`, and its windsocks are drawn, dissolving over the last eighth of it; `0` for any distance. Low, Medium and High in Graphics settings are `256`, `512` and `1024` |
+| `cg_vegetationDistance` | `1024` | The distance in metres to which trees and plants are drawn, as `cg_buildingDistance`; `0` for any distance. Low, Medium and High are `512`, `1024` and `2048` |
+| `cg_grassDistance` | `128` | The distance in metres to which grass is grown and drawn around the camera, and the height above the ground below which it is grown; `0` for none. Low, Medium and High are `64`, `128` and `256` |
 | `cg_thirdPerson` | `0` | The chase camera |
 | `cg_thirdPersonX`, `cg_thirdPersonY`, `cg_thirdPersonZ` | `-14`, `0`, `3.5` | The chase camera's distance behind, to the side and above the aircraft, in metres. These are aces's defaults; other games use `-200`, `0` and `40` |
 | `cg_thirdPersonPitch`, `cg_thirdPersonYaw` | `0` | The chase camera's angles |

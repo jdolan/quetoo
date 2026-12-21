@@ -39,8 +39,10 @@
  */
 
 Cvar *cg_aircraft;
+Cvar *cg_buildingDistance;
 Cvar *cg_forceLiveries;
 Cvar *cg_grassDensity;
+Cvar *cg_grassDistance;
 Cvar *cg_markers;
 Cvar *cg_chart;
 Cvar *cg_chartAlpha;
@@ -49,6 +51,7 @@ Cvar *cg_chartZoom;
 Cvar *cg_stickCentering;
 Cvar *cg_stickRange;
 Cvar *cg_vegetationDensity;
+Cvar *cg_vegetationDistance;
 Cvar *cg_seats[MAX_AIRCRAFT];
 
 static struct {
@@ -61,6 +64,7 @@ static struct {
   CGameSceneDidPopulateHook SceneDidPopulate;
   CGameStateDidClearHook StateDidClear;
   CGameEntityClassesHook EntityClasses;
+  CGameModelDistanceHook ModelDistance;
 } previous;
 
 static bool installed;
@@ -79,13 +83,13 @@ static struct {
 
 /**
  * @brief The cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces', a metre:
- * a tree 256 m away is far enough to light by its vertices, a map's models and trees are drawn to
- * 4 km, where Quetoo draws them at any distance, and the chase camera sits 14 m behind the aircraft
- * and 3.5 m above it. And the zoom reaches further, to 30 degrees, to search the sky for aircraft. And
- * the sun's shadows, which Quetoo casts in four cascades to 1024 units, a few metres here, are
- * cast in six to 2 km: squares of 8 m, 32 m, 128 m, 512 m and 2 km about the eye, in texels of
- * 4 mm to 1 m, and the whole map. Each default is kept, to be restored as the client game shuts
- * down.
+ * a tree 256 m away is far enough to light by its vertices, and the chase camera sits 14 m behind the
+ * aircraft and 3.5 m above it. And the zoom reaches further, to 30 degrees, to search the sky for
+ * aircraft. And the sun's shadows, which Quetoo casts in four cascades to 1024 units, a few metres
+ * here, are cast in six to 2 km: squares of 8 m, 32 m, 128 m, 512 m and 2 km about the eye, in texels
+ * of 4 mm to 1 m, and the whole map. Each default is kept, to be restored as the client game shuts
+ * down. How far a map's buildings, trees and grass are drawn is aces's own, in `cg_buildingDistance`
+ * and its kin.
  */
 static struct {
   const char *name;
@@ -93,7 +97,6 @@ static struct {
   char engine[MAX_STRING_CHARS];
 } defaults[] = {
   { .name = "r_lightingDistance", .value = "256" },
-  { .name = "r_entityDistance", .value = "4096" },
   { .name = "cg_thirdPersonX", .value = "-14" },
   { .name = "cg_thirdPersonY", .value = "0" },
   { .name = "cg_thirdPersonZ", .value = "3.5" },
@@ -657,6 +660,19 @@ static const CGameEntityClass *const *Cg_EntityClasses_Aces(size_t *count) {
 }
 
 /**
+ * @brief A map's buildings, its models under `models/mapobjects/buildings/`, are drawn to
+ * `cg_buildingDistance`, and its other models as far as the previous answers.
+ */
+static float Cg_ModelDistance_Aces(const RenderModel *model) {
+
+  if (model && Str_HasPrefix(model->media.name, "models/mapobjects/buildings/")) {
+    return Maxf(cg_buildingDistance->value, 0.f) * cgameUnitsPerMetre;
+  }
+
+  return previous.ModelDistance(model);
+}
+
+/**
  * @brief The main menu is aces's own, AcesMainViewController. The module keeps it, without a reference
  * of its own, to show the respawn menu between its menus.
  */
@@ -765,6 +781,10 @@ void Cg_Module_Init(void) {
   cg_grassDensity = cgi.AddCvar("cg_grassDensity", "1", CVAR_ARCHIVE, "The density of the grass a map grows around the camera (misc_grass), as a multiple of the map's, or 0 for none.");
   cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "3", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
 
+  cg_buildingDistance = cgi.AddCvar("cg_buildingDistance", "512", CVAR_ARCHIVE, "The distance, in metres, to which a map's buildings are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
+  cg_vegetationDistance = cgi.AddCvar("cg_vegetationDistance", "1024", CVAR_ARCHIVE, "The distance, in metres, to which the trees and plants a map scatters (misc_vegetation) are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
+  cg_grassDistance = cgi.AddCvar("cg_grassDistance", "128", CVAR_ARCHIVE, "The distance, in metres, to which the grass a map grows around the camera (misc_grass) is drawn, dissolving over the last eighth of it, or 0 for none.");
+
   cg_markers = cgi.AddCvar("cg_markers", "0", CVAR_ARCHIVE, "Whether to mark the aerodromes and other places on the screen, with their distances, if the server allows it.");
 
   cgi.AddCmd("markers", Cg_Markers_f, CMD_CGAME, "Show or hide the markers of the aerodromes and other places, with their distances.");
@@ -860,6 +880,9 @@ void Cg_Module_Init(void) {
 
     previous.EntityClasses = Cg_EntityClasses;
     Cg_EntityClasses = Cg_EntityClasses_Aces;
+
+    previous.ModelDistance = Cg_ModelDistance;
+    Cg_ModelDistance = Cg_ModelDistance_Aces;
   }
 }
 

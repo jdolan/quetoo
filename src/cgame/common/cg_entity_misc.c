@@ -536,7 +536,6 @@ static void Cg_misc_model_Init(CGameEntity *self) {
   entity->scale = cgi.EntityValue(self->def, "scale")->value ?: 1.f;
   entity->lerp = 1.f;
   entity->color = Vec4_One();
-  entity->effects = EF_SCENERY;
 
   const Entity *model = cgi.EntityValue(self->def, "model");
   if (model->parsed & ENTITY_STRING) {
@@ -589,7 +588,7 @@ static bool Cg_misc_model_Instancable(const CGameEntity *self) {
     return false;
   }
 
-  if (entity->effects != EF_SCENERY || self->target) {
+  if (entity->effects || self->target) {
     return false;
   }
 
@@ -739,7 +738,6 @@ static void Cg_misc_model_PostInit(void) {
       .scale = 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
-      .effects = EF_SCENERY,
       .hasSkins = leader->entity.hasSkins,
     };
 
@@ -758,17 +756,26 @@ static void Cg_misc_model_PostInit(void) {
 }
 
 /**
+ * @brief The tail of `Cg_ModelDistance`: a map's model is drawn at any distance.
+ */
+static float Cg_ModelDistance_Common(const RenderModel *model) {
+  return 0.f;
+}
+
+CGameModelDistanceHook Cg_ModelDistance = Cg_ModelDistance_Common;
+
+/**
  * @brief Adds the `misc_model` entity's render entity to the view each frame, or the instanced entity it
- * leads.
- * It is scenery, which the renderer draws only within `r_entityDistance`.
+ * leads, each drawn as far as `Cg_ModelDistance` answers for its model.
  */
 static void Cg_misc_model_Think(CGameEntity *self) {
 
-  const CGameMiscModel *misc = self->data;
+  CGameMiscModel *misc = self->data;
 
   if (misc->instanced) {
 
     if (misc->instancedEntity) {
+      misc->instancedEntity->fadeDistance = Cg_ModelDistance(misc->instancedEntity->model);
       cgi.AddEntity(cgi.view, misc->instancedEntity);
     }
 
@@ -776,6 +783,7 @@ static void Cg_misc_model_Think(CGameEntity *self) {
   }
 
   if (misc->entity.model) {
+    misc->entity.fadeDistance = Cg_ModelDistance(misc->entity.model);
     const RenderEntity *out = cgi.AddEntity(cgi.view, &misc->entity);
     if (out) {
       self->bounds = out->absModelBounds;

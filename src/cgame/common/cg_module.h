@@ -496,6 +496,20 @@ typedef const CGameEntityClass *const *(*CGameEntityClassesHook)(size_t *count);
 extern CGameEntityClassesHook Cg_EntityClasses;
 
 /**
+ * @brief The distance from the view, in world units, beyond which a map's model (`misc_model`) is not
+ * drawn, dissolving over the last eighth of it, or 0 to draw it at any distance: its
+ * `RenderEntity::fadeDistance`.
+ * @details Chainable: a feature answers for the models it knows, as aces answers for its buildings,
+ * and asks the previous for the rest. The tail answers 0. It is asked each frame that the model, or
+ * the instanced entity that draws it, is added, so that an answer may follow a cvar.
+ * @param model The model.
+ * @return The distance, or 0.
+ */
+typedef float (*CGameModelDistanceHook)(const RenderModel *model);
+
+extern CGameModelDistanceHook Cg_ModelDistance;
+
+/**
  * @}
  * @defgroup cg-hooks-weather Weather
  * @brief The air that the rain, the snow and the ash fall through. Tails in cg_weather.c.

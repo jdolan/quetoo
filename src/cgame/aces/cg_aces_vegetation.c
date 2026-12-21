@@ -462,7 +462,6 @@ static int32_t Cg_misc_vegetation_instanced(CGameEntity *self, int64_t key) {
       .scale = 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
-      .effects = EF_SCENERY,
     },
   };
 
@@ -739,8 +738,8 @@ static void Cg_misc_vegetation_PostInit(void) {
 
 /**
  * @brief Finds the `misc_vegetation`'s models again when `cg_vegetationDensity` changes, and adds
- * them to the view, an instanced entity for each block they stand in. They are scenery, which the
- * renderer draws only within `r_entityDistance`.
+ * them to the view, an instanced entity for each block they stand in, each model drawn to
+ * `cg_vegetationDistance`.
  */
 static void Cg_misc_vegetation_Think(CGameEntity *self) {
 
@@ -754,8 +753,11 @@ static void Cg_misc_vegetation_Think(CGameEntity *self) {
     Cg_misc_vegetation_instanced_fill(self);
   }
 
+  const float distance = Maxf(cg_vegetationDistance->value, 0.f) * cgameUnitsPerMetre;
+
   for (int32_t i = 0; i < vegetation->numInstanced; i++) {
     if (vegetation->instanced[i].buffer) {
+      vegetation->instanced[i].entity.fadeDistance = distance;
       cgi.AddEntity(cgi.view, &vegetation->instanced[i].entity);
     }
   }
@@ -1011,8 +1013,7 @@ static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int
       .scale = 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
-      .effects = EF_SCENERY | EF_NO_SHADOW | EF_NO_SUBVIEW,
-      .fadeDistance = grass->radius,
+      .effects = EF_NO_SHADOW | EF_NO_SUBVIEW,
     };
   }
 
@@ -1169,6 +1170,47 @@ static float Cg_misc_grass_season(void) {
 }
 
 /**
+ * @brief Follows `cg_grassDistance`, to which the grass is drawn, and makes the tiles' slots enough for
+ * the tiles in range of the camera and of where it is going, and a few over. The slots only grow, and
+ * keep the tiles they hold, so that a change of distance builds again only the tiles it brings in range.
+ */
+static void Cg_misc_grass_distance(CGameEntity *self) {
+
+  CGameMiscGrass *grass = self->data;
+
+  grass->radius = Maxf(cg_grassDistance->value, 0.f) * grass->unitsPerMetre;
+
+  const int32_t across = 2 * (int32_t) ceilf((grass->radius + grass->tileSize) / grass->tileSize) + 1;
+  const int32_t numTiles = across * across + 2 * across;
+
+  if (numTiles <= grass->numTiles) {
+    return;
+  }
+
+  CGameGrassTile *tiles = cgi.LinkMalloc(numTiles * sizeof(CGameGrassTile), self->data);
+
+  if (grass->tiles) {
+    memcpy(tiles, grass->tiles, grass->numTiles * sizeof(CGameGrassTile));
+
+    // each tile's entity is known to the renderer by its address, and the one being built by ours
+    for (int32_t i = 0; i < grass->numTiles; i++) {
+      if (tiles[i].buffer) {
+        tiles[i].entity.id = &tiles[i].entity;
+      }
+    }
+
+    if (grass->building) {
+      grass->building = tiles + (grass->building - grass->tiles);
+    }
+
+    cgi.Free(grass->tiles);
+  }
+
+  grass->tiles = tiles;
+  grass->numTiles = numTiles;
+}
+
+/**
  * @brief Draws the tiles in range, and builds those that are missing, nearest first. The cache holds a tile as long as it is in range of where the camera is, or will be
  * in a second, and then lets it go as a new tile needs its slot.
  */
@@ -1178,6 +1220,11 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
 
   const float density = grass->density * cg_grassDensity->value * Cg_misc_grass_season();
   if (!grass->model || density <= 0.f) {
+    return;
+  }
+
+  Cg_misc_grass_distance(self);
+  if (grass->radius <= 0.f) {
     return;
   }
 
@@ -1249,6 +1296,7 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
 
         if (tile->ready && distance <= grass->radius) {
           if (tile->buffer->count) {
+            tile->entity.fadeDistance = grass->radius;
             cgi.AddEntity(cgi.view, &tile->entity);
           }
         }
@@ -1308,7 +1356,6 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
 
   grass->unitsPerMetre = cgi.EntityValue(self->def, "scale")->value ?: cgameUnitsPerMetre;
   grass->tileSize = GRASS_TILE_METRES * grass->unitsPerMetre;
-  grass->radius = (cgi.EntityValue(self->def, "radius")->value ?: 150.f) * grass->unitsPerMetre;
 
   grass->spacing = cgi.EntityValue(self->def, "spacing")->value ?: 2.f;
 
@@ -1382,10 +1429,7 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
     }
   }
 
-  // enough slots for the tiles in range of the camera and of where it is going, and a few over
-  const int32_t across = 2 * (int32_t) ceilf((grass->radius + grass->tileSize) / grass->tileSize) + 1;
-  grass->numTiles = across * across + 2 * across;
-  grass->tiles = cgi.LinkMalloc(grass->numTiles * sizeof(CGameGrassTile), self->data);
+  Cg_misc_grass_distance(self);
 
   grass->builtDensity = -1.f;
 }

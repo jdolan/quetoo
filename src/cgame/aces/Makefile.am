@@ -85,6 +85,7 @@ cguisettingsdir = \
 
 cguisettings_DATA = \
 	ui/settings/AcesSettingsViewController.css \
+	ui/settings/DistanceSettings.json \
 	ui/settings/LiverySettings.json \
 	ui/settings/VegetationSettings.json
 

@@ -640,6 +640,7 @@
 		ACE5E0000000000000000075 /* chart.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000074 /* chart.css */; };
 		ACE5E0000000000000000081 /* LiverySettings.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000080 /* LiverySettings.json */; };
 		ACE7E5F00000000000003001 /* VegetationSettings.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE7E5F00000000000002001 /* VegetationSettings.json */; };
+		ACE7E5F00000000000003002 /* DistanceSettings.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE7E5F00000000000002002 /* DistanceSettings.json */; };
 		ACE5F0000000000000000003 /* cl_headtrack.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F0000000000000000001 /* cl_headtrack.c */; };
 		ACE5F0000000000000000004 /* cl_headtrack.h in Headers */ = {isa = PBXBuildFile; fileRef = ACE5F0000000000000000002 /* cl_headtrack.h */; };
 		ACE5F1000000000000000002 /* bg_weather.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1000000000000000001 /* bg_weather.c */; };
@@ -2964,6 +2965,7 @@
 				ACE5E71100000000000000D2 /* AcesSettingsViewController.css in CopyFiles */,
 				ACE5E0000000000000000081 /* LiverySettings.json in CopyFiles */,
 				ACE7E5F00000000000003001 /* VegetationSettings.json in CopyFiles */,
+				ACE7E5F00000000000003002 /* DistanceSettings.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3591,6 +3593,7 @@
 		ACE5E0000000000000000074 /* chart.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = chart.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000080 /* LiverySettings.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = LiverySettings.json; sourceTree = "<group>"; };
 		ACE7E5F00000000000002001 /* VegetationSettings.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = VegetationSettings.json; sourceTree = "<group>"; };
+		ACE7E5F00000000000002002 /* DistanceSettings.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = DistanceSettings.json; sourceTree = "<group>"; };
 		ACE5F0000000000000000001 /* cl_headtrack.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_headtrack.c; sourceTree = "<group>"; };
 		ACE5F0000000000000000002 /* cl_headtrack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_headtrack.h; sourceTree = "<group>"; };
 		ACE5F1000000000000000001 /* bg_weather.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_weather.c; sourceTree = "<group>"; };
@@ -5504,6 +5507,7 @@
 				ACE5E71100000000000000C2 /* AcesSettingsViewController.css */,
 				ACE5E0000000000000000080 /* LiverySettings.json */,
 				ACE7E5F00000000000002001 /* VegetationSettings.json */,
+				ACE7E5F00000000000002002 /* DistanceSettings.json */,
 			);
 			path = settings;
 			sourceTree = "<group>";

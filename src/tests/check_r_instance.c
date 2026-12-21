@@ -27,7 +27,7 @@ Quetoo quetoo;
 Cvar *developer;
 Cvar *editor;
 
-static TestCvarStub entityDistance, alphaTest, lightingDistance, shadows;
+static TestCvarStub alphaTest, lightingDistance, shadows;
 
 /**
  * @brief Setup fixture.
@@ -40,7 +40,6 @@ void setup(void) {
 
   Mem_Init();
 
-  Test_StubCvar(&entityDistance, &r_entityDistance, 0.f);
   Test_StubCvar(&alphaTest, &r_alphaTest, 1.f);
   Test_StubCvar(&lightingDistance, &r_lightingDistance, 2048.f);
   Test_StubCvar(&shadows, &r_shadows, 1.f);
@@ -55,7 +54,6 @@ void teardown(void) {
 
   R_ShutdownMedia();
 
-  Test_RestoreCvar(&entityDistance);
   Test_RestoreCvar(&alphaTest);
   Test_RestoreCvar(&lightingDistance);
   Test_RestoreCvar(&shadows);
@@ -177,7 +175,6 @@ START_TEST(check_R_AddInstancedEntity) {
     .origin = MakeVec3(7777.f, 7777.f, 7777.f),
     .scale = 9.f,
     .color = Vec4_One(),
-    .effects = EF_SCENERY,
   };
 
   // the entity is the placements' alone: its own origin and scale are ignored, and every placed
@@ -204,13 +201,8 @@ START_TEST(check_R_AddInstancedEntity) {
     }
   }
 
-  // scenery fades by `r_entityDistance` unless the entity says otherwise, and the view is inside
-  // the bounds, whose nearest point is no distance at all
-  entityDistance.stub.value = 4096.f;
-  e = R_AddEntity(&view, &ent);
-  ck_assert_ptr_nonnull(e);
-  ck_assert_float_eq(4096.f, e->fadeDistance);
-
+  // an entity fades by its own distance, which the client game sets, and the view is inside the
+  // bounds, whose nearest point is no distance at all
   ent.fadeDistance = 100.f;
   e = R_AddEntity(&view, &ent);
   ck_assert_ptr_nonnull(e);
@@ -223,7 +215,6 @@ START_TEST(check_R_AddInstancedEntity) {
   ck_assert_int_eq(numEntities, view.numEntities);
 
   // an entity that does not fade, as the map's does not, is not culled by distance at all
-  ent.effects = 0;
   ent.fadeDistance = 0.f;
   e = R_AddEntity(&view, &ent);
   ck_assert_ptr_nonnull(e);
@@ -260,6 +251,56 @@ START_TEST(check_R_AddInstancedEntity) {
       }
     }
   }
+} END_TEST
+
+/**
+ * @brief An entity of its own fades by its own distance, which the client game sets: solid but for a
+ * share of its pixels over the last eighth of it, and not drawn beyond it. One that sets none, as an
+ * aircraft or a player does, is drawn at any distance.
+ */
+START_TEST(check_R_AddEntityFade) {
+  RenderMeshModel mesh = { 0 };
+  RenderModel *model = Test_Model(&mesh);
+
+  static RenderView view;
+  memset(&view, 0, sizeof(view));
+
+  RenderEntity ent = {
+    .model = model,
+    .scale = 1.f,
+    .color = Vec4_One(),
+  };
+
+  // no fade: drawn however far away, and solid
+  view.origin = MakeVec3(1000000.f, 0.f, 0.f);
+  RenderEntity *e = R_AddEntity(&view, &ent);
+  ck_assert_ptr_nonnull(e);
+  ck_assert_float_eq(0.f, e->dissolve);
+
+  ent.fadeDistance = 1000.f;
+
+  // nearer than the last eighth, solid
+  view.origin = MakeVec3(500.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_ptr_nonnull(e);
+  ck_assert_float_eq(0.f, e->dissolve);
+
+  // within it, dissolving: 950 is 75 of the 125 into it
+  view.origin = MakeVec3(950.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_ptr_nonnull(e);
+  ck_assert_float_eq_tol(.6f, e->dissolve, 1e-4f);
+
+  // at the distance and beyond, not added at all, so that no pass draws it or its shadow
+  const int32_t numEntities = view.numEntities;
+
+  view.origin = MakeVec3(1000.f, 0.f, 0.f);
+  ck_assert_ptr_null(R_AddEntity(&view, &ent));
+
+  view.origin = MakeVec3(5000.f, 0.f, 0.f);
+  ck_assert_ptr_null(R_AddEntity(&view, &ent));
+
+  ck_assert_int_eq(numEntities, view.numEntities);
 } END_TEST
 
 /**
@@ -428,6 +469,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_R_InstanceBounds);
   tcase_add_test(tcase, check_R_InstanceMatrix);
   tcase_add_test(tcase, check_R_AddInstancedEntity);
+  tcase_add_test(tcase, check_R_AddEntityFade);
   tcase_add_test(tcase, check_R_InstanceShadowHash);
   tcase_add_test(tcase, check_R_ViewMatrix);
   tcase_add_test(tcase, check_R_ModelViewMatrix);

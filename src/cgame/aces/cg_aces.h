@@ -122,6 +122,15 @@ extern Cvar *cg_forceLiveries;
 extern Cvar *cg_grassDensity;
 extern Cvar *cg_vegetationDensity;
 
+/**
+ * @brief The distances, in metres, to which a map's buildings, its trees and its grass are drawn, each
+ * dissolving over the last eighth of it: the Graphics tab's Draw Distance. A building or a tree is drawn
+ * at any distance at 0, and the grass not at all.
+ */
+extern Cvar *cg_buildingDistance;
+extern Cvar *cg_vegetationDistance;
+extern Cvar *cg_grassDistance;
+
 extern Cvar *cg_markers;
 extern Cvar *cg_chart;
 extern Cvar *cg_chartAlpha;
