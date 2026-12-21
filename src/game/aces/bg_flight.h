@@ -163,12 +163,14 @@
 #define PMF_CRASHED (PMF_GAME << 15)
 
 /**
- * @brief The buttons that release a bomb and fire a flare, one each press, apart from the guns'
- * trigger and from each other. They take the bits of Quetoo's walk and grapple's hook, which the
+ * @brief The second guns' trigger, held as the first guns' is, which fires the guns an aircraft
+ * carries apart from its first (`"trigger": 2`); and the buttons that release a bomb and fire a
+ * flare, one each press. The first two take the bits of Quetoo's walk and grapple's hook, which the
  * flight model does not read.
  */
 #define BUTTON_ATTACK2 (1 << 1)
 #define BUTTON_ATTACK3 (1 << 2)
+#define BUTTON_ATTACK4 (1 << 4)
 
 /**
  * @brief Set while the pilot holds a rotary engine's blip switch, which interrupts its ignition
@@ -708,6 +710,20 @@ typedef struct {
    */
   Vec3 guns[MAX_AIRCRAFT_GUNS];
   const PMoveGun *gunTypes[MAX_AIRCRAFT_GUNS];
+
+  /**
+   * @brief The trigger each of its guns fires on: 1, the first, `BUTTON_ATTACK`, which its bots
+   * fire too, or 2, `BUTTON_ATTACK2`, for a gun it carries apart from those, as the Bristol Scout's
+   * side Lewis.
+   */
+  int32_t gunTriggers[MAX_AIRCRAFT_GUNS];
+
+  /**
+   * @brief The way each of its guns points, along the nose, to the left and up, a unit vector; or
+   * zero, for a gun that is converged on its nose's line, `PM_GUN_CONVERGENCE` ahead. One mounted at
+   * an angle, to fire past its propeller rather than through it, fires along the angle.
+   */
+  Vec3 gunDirections[MAX_AIRCRAFT_GUNS];
 
   /**
    * @brief The count of its guns.

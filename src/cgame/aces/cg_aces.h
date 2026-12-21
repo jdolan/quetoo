@@ -612,12 +612,15 @@ void Cg_BlipEngine_down_f(void);
 void Cg_BlipEngine_up_f(void);
 
 /**
- * @brief Presses and releases the bomb release, and the flare pistol's trigger.
+ * @brief Presses and releases the second guns' trigger, the bomb release, and the flare pistol's
+ * trigger.
  */
 void Cg_Attack2_down_f(void);
 void Cg_Attack2_up_f(void);
 void Cg_Attack3_down_f(void);
 void Cg_Attack3_up_f(void);
+void Cg_Attack4_down_f(void);
+void Cg_Attack4_up_f(void);
 
 /**
  * @return How far, in degrees of pitch and yaw, the mouse has turned the pilot's head, while a stick's

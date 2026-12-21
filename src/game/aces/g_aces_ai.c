@@ -3452,8 +3452,8 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   }
 
   // a bomb is released by a press of its button, which the command after lets go of
-  if (p->bomb && !(cl->buttons & BUTTON_ATTACK2)) {
-    cmd->buttons |= BUTTON_ATTACK2;
+  if (p->bomb && !(cl->buttons & BUTTON_ATTACK3)) {
+    cmd->buttons |= BUTTON_ATTACK3;
     p->bomb = false;
   }
 }

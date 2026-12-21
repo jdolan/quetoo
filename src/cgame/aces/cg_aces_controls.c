@@ -93,9 +93,9 @@ static struct {
  * the pilot's head, while a stick's axes fly the aircraft, and how far a hit's kick has; whether the
  * pilot has taken the mixture or the radiator from its automatic setting this flight; how far, in
  * metres along the aircraft's axes, they have moved their seat this flight; the blip switch, which a
- * rotary's pilot holds to interrupt its ignition; and the bomb release and the flare pistol's
- * trigger. The magnetos and the auto-level are not here: the server holds them, as the pilot sets
- * them, and `STAT_MAGNETOS` and `STAT_AUTO_LEVEL` say how they stand.
+ * rotary's pilot holds to interrupt its ignition; and the second guns' trigger, the bomb release and
+ * the flare pistol's trigger. The magnetos and the auto-level are not here: the server holds them,
+ * as the pilot sets them, and `STAT_MAGNETOS` and `STAT_AUTO_LEVEL` say how they stand.
  */
 static struct {
   PMoveControls controls;
@@ -146,7 +146,7 @@ static struct {
    */
   bool misfiring;
 
-  InputButton attack2, attack3;
+  InputButton attack2, attack3, attack4;
 } module = {
   .controls = { .throttle = .8f },
 };
@@ -889,10 +889,13 @@ void Cg_Attack2_down_f(void) { cgi.KeyDown(&module.attack2); }
 void Cg_Attack2_up_f(void) { cgi.KeyUp(&module.attack2); }
 void Cg_Attack3_down_f(void) { cgi.KeyDown(&module.attack3); }
 void Cg_Attack3_up_f(void) { cgi.KeyUp(&module.attack3); }
+void Cg_Attack4_down_f(void) { cgi.KeyDown(&module.attack4); }
+void Cg_Attack4_up_f(void) { cgi.KeyUp(&module.attack4); }
 
 /**
- * @brief Sets the bomb release and the flare pistol's trigger, in place of Quetoo's walk and hook,
- * whose bits they take. A press shorter than a command still fires once.
+ * @brief Sets the second guns' trigger, the bomb release and the flare pistol's trigger, in place of
+ * Quetoo's walk and hook, whose bits two of them take. A press shorter than a command still fires
+ * once.
  */
 static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
@@ -903,29 +906,37 @@ static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
   if (module.attack3.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
     cmd->buttons |= BUTTON_ATTACK3;
+  }
+  module.attack3.state &= ~BUTTON_STATE_DOWN;
+
+  if (module.attack4.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
+    cmd->buttons |= BUTTON_ATTACK4;
 
     // the flare pistol is aimed where the pilot looks, which only we know: the muzzle carries a point
     // CG_FLARE_AIM metres along the line of sight, a byte an axis, which is a third of a degree
     const Vec3 aim = Vec3_Scale(cgi.view->forward, CG_FLARE_AIM);
     cmd->muzzle = MakeVec3(roundf(aim.x), roundf(aim.y), roundf(aim.z));
   }
-  module.attack3.state &= ~BUTTON_STATE_DOWN;
+  module.attack4.state &= ~BUTTON_STATE_DOWN;
 }
 
 /**
  * @brief Binds the auto-level, the time scale, the mixture and radiator levers, the seat, the
- * ignition, the blip switch, the bombs and their sight and the flare pistol, to keys no Quetoo game binds: every
- * game shares one table of binds, and a default fills only a key still unbound, so a key both
- * wanted would be whichever's ran first.
+ * ignition, the blip switch, the bombs and their sight and the flare pistol, to keys no Quetoo game
+ * binds: every game shares one table of binds, and a default fills only a key still unbound, so a
+ * key both wanted would be whichever's ran first. The second guns take the keys of Quetoo's hook,
+ * which aces does not encode, ahead of the shared table that binds them to it.
  */
 static void Cg_BindKeys_Aces(void) {
 
   cgi.BindDefault("shift+e", "engineToggle");
   cgi.BindDefault("b", "+blipEngine");
-  cgi.BindDefault("x", "+attack2");
+  cgi.BindDefault("mouse 2", "+attack2");
+  cgi.BindDefault("pad lefttrigger", "+attack2");
+  cgi.BindDefault("x", "+attack3");
   cgi.BindDefault("shift+x", "bombSalvo");
   cgi.BindDefault("z", "bombSight");
-  cgi.BindDefault("f", "+attack3");
+  cgi.BindDefault("f", "+attack4");
   cgi.BindDefault("l", "autoLevel");
   cgi.BindDefault("i", "markers");
   cgi.BindDefault("m", "chart");

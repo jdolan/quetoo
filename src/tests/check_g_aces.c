@@ -171,6 +171,9 @@ GameTeam *G_RequestedTeam(const GameClient *cl) {
 void G_SetSpawnPoints(GameSpawnPoints *points, const Vector *spawns) {
 }
 
+void G_ClientShotStats(GameClient *cl) {
+}
+
 void G_WeaponFired(GameClient *cl, uint32_t interval, uint32_t ammoNeeded) {
 }
 
@@ -3041,6 +3044,77 @@ START_TEST(bomb_impact)
 END_TEST
 
 /**
+ * @brief The second trigger fires the Bristol Scout's side Lewis, and not its first, along the angle
+ * that it is mounted at, 29 degrees to the left, from the bullets that the first shares: as fast as
+ * the Lewis fires, and not once they are gone. Let go, it fires no more.
+ */
+START_TEST(second_trigger_fires_the_side_lewis)
+  {
+    gi.LinkEntity = Test_LinkEntity;
+    gi.WriteByte = Test_WriteByte;
+    gi.WriteShort = Test_WriteShort;
+    gi.WritePosition = Test_WritePosition;
+    gi.Multicast = Test_Multicast;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    GameAircraftState *s = &gameAircraft[0];
+    memset(s, 0, sizeof(*s));
+
+    s->index = Pm_AircraftIndex("bristol-scout");
+    ck_assert_int_ge(s->index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    ck_assert_int_eq(a->numGuns, 2);
+    ck_assert_int_eq(a->gunTriggers[1], 2);
+
+    // level, nose along x, at rest, so that a bullet's velocity is its own along the gun
+    cl->entity->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+    cl->angles = Vec3_Zero();
+    cl->ps.pmState.velocity = Vec3_Zero();
+    cl->inventory[AMMO_BULLETS] = 2;
+    cl->buttons = BUTTON_ATTACK2;
+    cl->latchedButtons = 0;
+
+    gameLevel.time = 10000;
+    numAllocatedEntities = 0;
+
+    G_FireGuns(cl);
+    ck_assert_int_eq(1, cl->inventory[AMMO_BULLETS]);
+    ck_assert_int_eq(1, numAllocatedEntities);
+
+    const GameEntity *bullet = &allocatedEntities[0];
+    const Vec3 dir = Vec3_Normalize(bullet->velocity);
+    ck_assert_float_eq_tol(Degrees(atan2f(dir.y, dir.x)), 29.3f, 1.f);
+    ck_assert_float_lt(fabsf(Degrees(asinf(dir.z))), 2.f);
+
+    // from its own muzzle, on the left of the cockpit
+    ck_assert(Vec3_Equal(bullet->s.origin, Vec3_Add(cl->entity->s.origin, a->guns[1])));
+
+    // not again until the Lewis's interval has passed
+    G_FireGuns(cl);
+    ck_assert_int_eq(1, cl->inventory[AMMO_BULLETS]);
+
+    gameLevel.time += a->gunTypes[1]->interval;
+    G_FireGuns(cl);
+    ck_assert_int_eq(0, cl->inventory[AMMO_BULLETS]);
+    ck_assert_int_eq(2, numAllocatedEntities);
+
+    // none, with the bullets gone
+    gameLevel.time += a->gunTypes[1]->interval;
+    G_FireGuns(cl);
+    ck_assert_int_eq(2, numAllocatedEntities);
+
+    // nor, let go
+    cl->inventory[AMMO_BULLETS] = 10;
+    cl->buttons = 0;
+    gameLevel.time += a->gunTypes[1]->interval;
+    G_FireGuns(cl);
+    ck_assert_int_eq(10, cl->inventory[AMMO_BULLETS]);
+    ck_assert_int_eq(2, numAllocatedEntities);
+  }
+END_TEST
+
+/**
  * @brief A press of the release drops a stick of the pilot's salvo, a bomb each 150 ms, and a press while
  * it falls adds none; the next stick may follow 500 ms after the last bomb, and stops when the bombs run
  * out; and a salvo that is no 1, 2, 4 or 8 reads as the one below it.
@@ -3056,14 +3130,14 @@ START_TEST(bomb_salvo)
     cl->inventory[AMMO_BOMBS] = 6;
     gameLevel.time = 10000;
 
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     G_DropBomb(cl, s);
     ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 5);
     ck_assert_int_eq(s->salvo, 3);
 
     for (int32_t i = 0; i < 3; i++) {
       gameLevel.time += 150;
-      cl->latchedButtons |= BUTTON_ATTACK2;
+      cl->latchedButtons |= BUTTON_ATTACK3;
       G_DropBomb(cl, s);
     }
     ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 2);
@@ -3071,13 +3145,13 @@ START_TEST(bomb_salvo)
 
     // too soon after the stick, a press does nothing
     gameLevel.time += 150;
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     G_DropBomb(cl, s);
     ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 2);
 
     // then a stick of four from the two that are left
     gameLevel.time += 500;
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     for (int32_t i = 0; i < 4; i++) {
       G_DropBomb(cl, s);
       gameLevel.time += 150;
@@ -3089,14 +3163,14 @@ START_TEST(bomb_salvo)
     ck_assert(InfoString_Set(cl->persistent.userInfo, "salvo", "6"));
     cl->inventory[AMMO_BOMBS] = 20;
     gameLevel.time += 1000;
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     G_DropBomb(cl, s);
     ck_assert_int_eq(s->salvo, 3);
 
     s->salvo = 0;
     ck_assert(InfoString_Set(cl->persistent.userInfo, "salvo", "100"));
     gameLevel.time += 1000;
-    cl->latchedButtons |= BUTTON_ATTACK2;
+    cl->latchedButtons |= BUTTON_ATTACK3;
     G_DropBomb(cl, s);
     ck_assert_int_eq(s->salvo, 7);
   }
@@ -3121,7 +3195,7 @@ START_TEST(bomb_carries_its_type)
       cl->inventory[AMMO_BOMBS] = 1;
       gameLevel.time += 1000;
 
-      cl->latchedButtons |= BUTTON_ATTACK2;
+      cl->latchedButtons |= BUTTON_ATTACK3;
       G_DropBomb(cl, s);
       ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 0);
 
@@ -4812,6 +4886,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
   tcase_add_test(tcase, artillery_cover);
+  tcase_add_test(tcase, second_trigger_fires_the_side_lewis);
   tcase_add_test(tcase, bomb_salvo);
   tcase_add_test(tcase, bomb_carries_its_type);
   tcase_add_test(tcase, balloon_bounds_turn_with_its_heading);

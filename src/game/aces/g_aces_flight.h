@@ -223,7 +223,8 @@ Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const
 
 /**
  * @return The direction in which the aircraft's gun, of its guns, fires, at the attitude whose axes
- * are given: toward the point `PM_GUN_CONVERGENCE` ahead along its nose, where its guns converge.
+ * are given: toward the point `PM_GUN_CONVERGENCE` ahead along its nose, where its guns converge, or
+ * along the angle that a gun mounted at one is, its `direction`.
  */
 Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up);
 

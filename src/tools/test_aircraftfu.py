@@ -110,6 +110,9 @@ class RosterTest(unittest.TestCase):
                         (lambda d: d["propellers"][0].update(hub=[1, 2]), r"^propellers\[0\]\.hub must hold 3 numbers"),
                         (lambda d: d["propellers"][0].update(spin="x"), r"^propellers\[0\]\.spin must be a number"),
                         (lambda d: d["guns"][1].pop("muzzle"), r"^guns\[1\]\.muzzle is missing"),
+                        (lambda d: d["guns"][1].update(trigger=3), r"^guns\[1\]\.trigger must be 1 or 2"),
+                        (lambda d: d["guns"][1].update(direction=[0, 0, 0]), r"^guns\[1\]\.direction must not be zero"),
+                        (lambda d: d["guns"][1].update(direction=[1, 0]), r"^guns\[1\]\.direction must hold 3 numbers"),
                         (lambda d: d["hitBoxes"][0].update(maxs=[1, 1]), r"^hitBoxes\[0\]\.maxs must hold 3 numbers"),
                         (lambda d: d["parts"][0]["parts"][0]["hitBoxes"][0].pop("mins"),
                          r"^parts\[0\]\.parts\[0\]\.hitBoxes\[0\]\.mins is missing"),
@@ -177,12 +180,24 @@ class RosterTest(unittest.TestCase):
     convergence = gun_convergence()
     self.assertEqual(convergence, 100.0)
     for a in real_roster(self):
-      for gun in a.guns:
+      for gun, direction in zip(a.guns, a.gun_directions):
+        if direction:
+          continue
         target = gun_target(gun, convergence)
         self.assertAlmostEqual(target[0], convergence, places=6)
         self.assertAlmostEqual(target[1], 0.0, places=6)
         self.assertAlmostEqual(target[2], 0.0, places=6)
         self.assertAlmostEqual(sum(c * c for c in gun_direction(gun, convergence)), 1.0)
+
+  def test_angled_gun_fires_along_its_direction(self):
+    data = json.loads(plain_json(AIRCRAFT))
+    data["guns"][1].update(trigger=2, direction=[2, 1, 0])
+    a = parse_aircraft(data, "one")
+    self.assertIsNone(a.gun_directions[0])
+    self.assertAlmostEqual(math.degrees(math.atan2(a.gun_directions[1][1], a.gun_directions[1][0])), 26.565, places=3)
+    target = gun_target(a.guns[1], 100.0, a.gun_directions[1])
+    self.assertAlmostEqual(math.dist(a.guns[1], target), 100.0, places=6)
+    self.assertGreater(target[1], 40.0)
 
   def test_gun_above_and_left_aims_down_and_right(self):
     d = gun_direction((2.0, 0.5, 0.5), 100.0)

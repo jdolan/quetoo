@@ -179,9 +179,9 @@ typedef struct {
   bool magnetos, autoLevel;
 
   /**
-   * @brief When the pilot may next fire a flare, and release a bomb.
+   * @brief When the pilot may next fire a flare, release a bomb, and fire the second guns.
    */
-  uint32_t flareTime, bombTime;
+  uint32_t flareTime, bombTime, secondGunTime;
 
   /**
    * @brief The bombs left to fall in the stick that the pilot released: their salvo, less those already
@@ -1039,6 +1039,14 @@ void G_RunGunners(GameClient *cl);
  * strikes what it meets. Its owner tells the clients of it.
  */
 GameEntity *G_SpawnBullet(GameEntity *owner, const Vec3 muzzle, const Vec3 velocity, int32_t damage);
+
+/**
+ * @brief The guns' think, as the weapon's, on each of the pilot's commands and each frame: the first
+ * guns fire while the pilot holds their trigger, `BUTTON_ATTACK`, as Quetoo's weapons do; and the
+ * second, an aircraft's `"trigger": 2`, while they hold theirs, `BUTTON_ATTACK2`, at their own rate,
+ * from the bullets that the first guns share.
+ */
+void G_FireGuns(GameClient *cl);
 
 /**
  * @brief Fires a signal flare from the cockpit where the pilot aims it, one each press of its trigger,

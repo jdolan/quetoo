@@ -178,7 +178,7 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
-  s->flareTime = s->bombTime = 0;
+  s->flareTime = s->bombTime = s->secondGunTime = 0;
   s->salvo = 0;
 
   s->controls = (PMoveControls) {
