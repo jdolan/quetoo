@@ -811,7 +811,8 @@ balloons and the AI pilots chosen to suit: `summer-1915`, `summer-1916`, `winter
 `night-1918`. `summer-1915` and `winter-1917` also set the kite balloons, which are two each, at the height
 their season hung them, and name the pilots of the day, in the `ai` key; `night-1918` flies none, as they
 were hauled down at night, and names no pilot, as none of the roster flew by night. The other ten set the
-season, the hour, the weather and the aircraft, and leave the map's balloons as they are. Each names its
+season, the hour, the weather and the aircraft, and each places its own three balloons a team,
+so that they stand differently from mission to mission. Each names its
 sky's family, `overcast` where it rains or snows, and `clear` where it is fair. Each scenario file begins
 with its history, a line for each aircraft it keeps, and its mission: the objectives it plays for, which
 its title names, and the brief that the respawn menu shows the pilot. Its title leads with the mission: a
@@ -942,7 +943,7 @@ The entities map holds the aerodromes (`func_aerodrome`, `func_aerodrome_team1` 
 `func_aerodrome_team2` for the Central Powers), each a trigger brush with a unique `name`, a
 `targetname`, and optionally the `aircraft` it keeps, by name; one whose brush bounds nothing solid is
 aloft, and its pilots start in the air. Its spawn points, `info_aircraft_spawn`, each target it; a
-spawn point that targets no aerodrome is dropped. The map also holds the sun, the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither team) and the plants:
+spawn point that targets no aerodrome is dropped. The map also holds the sun and the plants (the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither team) belong to a scenario, which places them, so that cappy's map holds none):
 a `misc_vegetation` for each species of tree, scattered by the client game as the level loads from
 the terrain map beside it, and a `misc_grass`, which grows grass around the camera where the mask
 says. Its artillery, its anti-aircraft guns and its machine gun nests, if any, stand in its scenarios: see
