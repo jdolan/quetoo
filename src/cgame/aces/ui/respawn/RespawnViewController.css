@@ -37,11 +37,12 @@
   text-transform: uppercase;
 }
 
-/* The brief, beneath the title, says what the level is for and how to win it: a few lines, quieter than either */
+/* The brief, beneath the title, says what the level is for and how to win it: a few lines, quieter than either, in
+   the theme's brown ink, which the parchment panel shows */
 
 #brief > Text {
   font-size: 16;
-  color: #d8d8d8;
+  color: #3a3026;
 }
 
 #place > Text {
