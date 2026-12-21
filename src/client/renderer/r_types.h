@@ -2061,12 +2061,6 @@ typedef struct {
 #define EF_NO_DRAW   (1 << 28)
 
 /**
- * @brief A map's model, a misc_model or a misc_vegetation's, which is drawn only within
- * `r_entityDistance`, and dissolves over the last of it rather than vanishing.
- */
-#define EF_SCENERY   (1 << 29)
-
-/**
  * @brief An entity that no subview draws: not a mirror's or water's reflection, nor a portal's view.
  * Grass, a great many small clumps, would cost a reflection a second drawing of them all, for little
  * that shows in one.
@@ -2245,8 +2239,8 @@ typedef struct RenderEntity {
   int32_t effects;
 
   /**
-   * @brief The share of the entity's pixels, from 0 to 1, discarded as an `EF_SCENERY` model
-   * dissolves toward `r_entityDistance`. Set as the entity is added.
+   * @brief The share of the entity's pixels, from 0 to 1, discarded as it dissolves toward its
+   * `fadeDistance`. Set as the entity is added.
    */
   float dissolve;
 
@@ -2273,8 +2267,9 @@ typedef struct RenderEntity {
   const RenderInstanceBuffer *instances;
 
   /**
-   * @brief The distance beyond which an instanced entity's placements are not drawn, dissolving
-   * over the last eighth of it, or 0 for `r_entityDistance`.
+   * @brief The distance from the view beyond which the entity is not drawn, nor its shadow, dissolving
+   * over the last eighth of it, or 0 to draw it at any distance. An instanced entity's placements each
+   * fade by their own distance. The client game sets it, as a map's models follow its own cvars.
    */
   float fadeDistance;
 

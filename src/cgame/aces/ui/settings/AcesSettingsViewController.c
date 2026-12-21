@@ -62,6 +62,13 @@ static void loadView(ViewController *self) {
 
   $(lightingColumn, addSubview, vegetation);
   release(vegetation);
+
+  // how far the buildings, the trees and the grass are drawn, which costs the most frames on a big map
+  View *distance = $$(View, viewWithResourceName, "ui/settings/DistanceSettings.json", NULL);
+  assert(distance);
+
+  $(lightingColumn, addSubview, distance);
+  release(distance);
 }
 
 #pragma mark - Class lifecycle

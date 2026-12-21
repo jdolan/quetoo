@@ -56,7 +56,7 @@ RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e) {
   // a client, and a corpse, which is one too, are never occluded: the block queries are the world's
   // alone, so they hide a box that lies in no visible block, as one beyond the world or in the sky
   // above it does, and they lag a fast mover by a frame or two. They are culled by the frustum only,
-  // and not by distance, which is `EF_SCENERY`'s alone.
+  // and not by distance, which is the `fadeDistance` they do not set.
   if (e->effects & EF_CLIENT) {
     return R_CullBox(view, e->absModelBounds) ? VISIBILITY_CULLED : VISIBILITY_VISIBLE;
   }
@@ -102,16 +102,11 @@ static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *
 
   // an instance fades by its own distance on the GPU, so that the entity as a whole is culled only
   // beyond the fade of its nearest
-  float fade = ent->fadeDistance;
-  if (fade <= 0.f && (ent->effects & EF_SCENERY)) {
-    fade = r_entityDistance->value;
-  }
-
+  const float fade = ent->fadeDistance;
   if (fade > 0.f && Vec3_Distance(view->origin, Box3_ClampPoint(e->absModelBounds, view->origin)) >= fade) {
     return NULL;
   }
 
-  e->fadeDistance = fade;
   e->dissolve = 0.f;
 
   view->numEntities++;
@@ -131,17 +126,18 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
     return R_AddInstancedEntity(view, ent);
   }
 
-  // a map's model beyond the entity distance is not drawn, and dissolves over the last of it, so
-  // that a large outdoor map's thousands do not snap in and out of sight
+  // an entity beyond its fade distance is not drawn, nor its shadow, and dissolves over the last of
+  // it, solid but for a share of its pixels, so that a large outdoor map's thousands of models do not
+  // snap in and out of sight. One that sets none is drawn at any distance.
   float dissolve = 0.f;
-  if ((ent->effects & EF_SCENERY) && r_entityDistance->value > 0.f) {
+  if (ent->fadeDistance > 0.f) {
     const float distance = Vec3_Distance(view->origin, ent->origin);
-    if (distance >= r_entityDistance->value) {
+    if (distance >= ent->fadeDistance) {
       return NULL;
     }
 
-    const float band = r_entityDistance->value * R_ENTITY_DISSOLVE;
-    dissolve = Clampf((distance - (r_entityDistance->value - band)) / band, 0.f, 1.f);
+    const float band = ent->fadeDistance * R_ENTITY_DISSOLVE;
+    dissolve = Clampf((distance - (ent->fadeDistance - band)) / band, 0.f, 1.f);
   }
 
   if (view->numEntities == MAX_VIEW_ENTITIES) {
