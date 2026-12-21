@@ -32,6 +32,10 @@
   background-color: #08151a;
 }
 
+#dialog > Panel #message > Text {
+  font-style: bold;
+}
+
 .tile {
   background-color: #0c1f27cc;
   border-color: #1e4e62;
