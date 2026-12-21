@@ -694,9 +694,10 @@ void Cg_AddPieces(void);
 void Cg_AddFires(void);
 
 /**
- * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke.
+ * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke, `scale` times as large as
+ * a 20 lb bomb's, its `Pm_BombScale`.
  */
-void Cg_Burst(const Vec3 origin);
+void Cg_Burst(const Vec3 origin, float scale);
 
 /**
  * @brief An aircraft crashing, as violently as the velocity it struck at: a flash and a fireball of its

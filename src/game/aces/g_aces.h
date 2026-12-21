@@ -181,6 +181,12 @@ typedef struct {
   int32_t salvo;
 
   /**
+   * @brief The type of the bombs it carries, of the load that it was armed with, which `AMMO_BOMBS`
+   * counts; or NULL, for none, whose bombs, if it is given any, are the first type's.
+   */
+  const PMoveBomb *bomb;
+
+  /**
    * @brief When its guns, or its gunners', last fired, whose flashes give it away at night.
    */
   uint32_t fireTime;
@@ -1017,6 +1023,11 @@ GameEntity *G_SpawnBullet(GameEntity *owner, const Vec3 muzzle, const Vec3 veloc
  * relative to the aircraft. Without one, the flare goes up and ahead of the cockpit.
  */
 void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd);
+
+/**
+ * @return The type of the bombs that the aircraft carries: those of its load, or the first type's.
+ */
+const PMoveBomb *G_Bomb(const GameAircraftState *s);
 
 /**
  * @brief Drops a bomb from beneath the fuselage, one each press of its release, whatever the guns

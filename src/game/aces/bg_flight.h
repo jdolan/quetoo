@@ -345,6 +345,31 @@ typedef enum {
 #define MAX_AIRCRAFT_SEATS 4
 
 /**
+ * @brief The bomb loads an aircraft may offer: each of its `bombLoads`, whole and halved.
+ */
+#define MAX_AIRCRAFT_BOMB_LOADS 8
+
+/**
+ * @brief A type of bomb that the aircraft of the war dropped. `name` is the type's name in an
+ * aircraft's `bombLoads`, and `title` is how the respawn menu shows it. `mass` is its actual mass, in
+ * kilograms, which is not always its nominal one: the 20 lb Cooper weighed 24 lb. Its blast and its
+ * size grow from the Cooper's with its mass, by `Pm_BombScale`.
+ */
+typedef struct {
+  const char *name;
+  const char *title;
+  float mass;
+} PMoveBomb;
+
+/**
+ * @brief A load of bombs that an aircraft may carry: `count` of one type.
+ */
+typedef struct {
+  const PMoveBomb *bomb;
+  int32_t count;
+} PMoveBombLoad;
+
+/**
  * @brief A loop of an inline engine running, and how the engine's speed pitches it: `offset` plus
  * `factor` times its rpm, from `min` to `max`. sounds/aircraft/SOURCES.md says where each comes from.
  */
@@ -550,10 +575,9 @@ typedef struct {
   int32_t crew;
 
   /**
-   * @brief The bullets in each of its guns, and the mass of each bomb, in kilograms.
+   * @brief The bullets in each of its guns.
    */
   int32_t bullets;
-  float bombMass;
 
   /**
    * @brief The area of its wings, in square metres.
@@ -720,10 +744,13 @@ typedef struct {
   int32_t numSeats;
 
   /**
-   * @brief The bombs it carries: a bomber's load, a few light bombs for the fighters that carried
-   * them, or none for those that didn't.
+   * @brief The loads of bombs it may carry, and their count: a bomber's, a few light bombs for the
+   * fighters that carried them, or none for those that didn't. Each load its `bombLoads` names is
+   * followed by its half, of half as many bombs, unless it has but one. The first load is the one that
+   * a bot flies with.
    */
-  int32_t maxBombs;
+  PMoveBombLoad bombLoads[MAX_AIRCRAFT_BOMB_LOADS];
+  int32_t numBombLoads;
 
   /**
    * @brief Its parts, which an attack may strike, each a box and what it is.
@@ -860,6 +887,38 @@ int32_t Pm_AircraftIndex(const char *name);
  * @return The count of aircraft.
  */
 int32_t Pm_NumAircraft(void);
+
+/**
+ * @return The type of bomb at the index, or the first, the 20 lb Cooper, if there is none.
+ */
+const PMoveBomb *Pm_Bomb(int32_t index);
+
+/**
+ * @return The index of the type of bomb, by which an entity or an event names it.
+ */
+int32_t Pm_BombIndex(const PMoveBomb *bomb);
+
+/**
+ * @return The type of bomb named, or NULL if none is.
+ */
+const PMoveBomb *Pm_FindBomb(const char *name);
+
+/**
+ * @return The count of types of bomb.
+ */
+int32_t Pm_NumBombs(void);
+
+/**
+ * @return The size of the bomb against the 20 lb Cooper's: the cube root of its mass against the
+ * Cooper's, as the reach of a blast grows with the cube root of its charge. Its blast reaches that much
+ * farther, and it is drawn that much larger.
+ */
+float Pm_BombScale(const PMoveBomb *bomb);
+
+/**
+ * @return The most bombs of any of the aircraft's loads, or 0 for one that carries none.
+ */
+int32_t Pm_MaxBombs(const PMoveAircraft *a);
 
 /**
  * @return True if a pilot of the team may fly the aircraft: in team play, only one their own team

@@ -84,7 +84,8 @@ static void updateBindings(View *self, ident data) {
       break;
     case INSTRUMENT_BOMBS:
       count = ps->inventory[AMMO_BOMBS];
-      capacity = a ? a->maxBombs : 0;
+      // the largest of its loads: a smaller load, or a half, reads as a share of it
+      capacity = a ? Pm_MaxBombs(a) : 0;
       break;
     case INSTRUMENT_FUEL:
       // in decilitres, as the inventory counts it

@@ -152,7 +152,9 @@ void G_WriteAircraftStats(GameClient *cl) {
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const float fuel = cl->inventory[AMMO_FUEL] / 10.f;
 
-  cl->ps.stats[STAT_MASS] = (int16_t) lroundf(Pm_AircraftMass(a, fuel, cl->inventory[AMMO_BULLETS], cl->inventory[AMMO_BOMBS]));
+  const float bombs = cl->inventory[AMMO_BOMBS] * G_Bomb(s)->mass;
+
+  cl->ps.stats[STAT_MASS] = (int16_t) lroundf(Pm_AircraftMass(a, fuel, cl->inventory[AMMO_BULLETS], bombs));
 }
 
 /**

@@ -29,10 +29,9 @@
 /**
  * @see g_aces_flight.h
  */
-float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, int32_t bombs) {
+float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float bombs) {
 
-  return a->emptyMass + a->crew * PM_CREW_MASS + fuel * PM_FUEL_DENSITY +
-         bullets * PM_BULLET_MASS + bombs * a->bombMass;
+  return a->emptyMass + a->crew * PM_CREW_MASS + fuel * PM_FUEL_DENSITY + bullets * PM_BULLET_MASS + bombs;
 }
 
 /**

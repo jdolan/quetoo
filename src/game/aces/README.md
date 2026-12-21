@@ -188,7 +188,7 @@ forward, left and up (default `0 0 0`).
 | `skin` | `pilot/default` | Your pilot, as `<model>/<skin>`, as in Quetoo: the player model seated in the aircraft you fly, which you choose on the Play menu's Player tab. A user info setting |
 | `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
 | `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
-| `bombs` | `-1` | The bombs to spawn with, or `-1` for as many as the aircraft carries. The server clamps it to what the aircraft carries. A user info setting |
+| `bombLoad` | `1` | The bomb load to spawn with, which you choose on the spawn menu: `0` for none, or the number of one of the aircraft's loads, counting from `1`, each whole and then halved: `2` is the half of the first. The server gives you the first for a load the aircraft has not. A user info setting |
 | `cg_vegetationDensity` | `1` | The density of trees and plants, as a multiple of the map's; `0` for none |
 | `cg_grassDensity` | `1` | The density of grass, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `4` |
 | `cg_thirdPerson` | `0` | The chase camera |
@@ -458,7 +458,7 @@ wants them down.
 
 The enemy's bombs that fall on a team's field, or within a bomb's blast of its edge, damage it, and its own
 team's do not. When their damage reaches its `health`, 1,200 unless it says otherwise, some six 20 lb bombs
-on it, the field is closed, bombed out, for its `repair`, 180 seconds unless it says otherwise: no one
+on it, or two of 112 lb, the field is closed, bombed out, for its `repair`, 180 seconds unless it says otherwise: no one
 spawns at it, the spawn menu does not offer it, and its marker says so, "Bertangles (closed)". Everyone is
 told, "Bertangles is bombed out by Udet, and closed for 3 minutes", and the enemy pilot who did it the most
 harm scores its `points` to the player's score, 5 unless it says otherwise, as a destruction does; the objective points it scores are those of the objective it counts toward, by its `objective` key.
@@ -975,6 +975,33 @@ aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and 
 their `skin` dresses them, and is left out of the view from their own cockpit. Every other seat,
 an observer's or a gunner's, is the default pilot's, `pilot/default`, whom the pilot sees from the
 cockpit too.
+
+Its **bomb loads** are what it may carry, each so many bombs of one type:
+`"bombLoads": [ { "bomb": "112lb", "count": 16 }, ... ]`, none for an aircraft that carried none. The
+spawn menu offers each whole and then halved, at half as many bombs, but a load of one bomb, and a bot
+flies with the first. The types are `bg_aircraft.c`'s, each at its actual mass, which is not always its
+nominal one: the 20 lb Cooper weighed 24 lb.
+
+| Bomb | Mass | Of |
+|---|---|---|
+| `20lb` | 10.9 kg | The British 20 lb Cooper, the fighters' bomb |
+| `112lb` | 52.8 kg | The British 112 lb, Marks VI and VII |
+| `250lb` | 113.4 kg | The British 250 lb heavy case |
+| `1650lb` | 748.4 kg | The British 1,650 lb SN, the largest of the war, carried by the O/400 |
+| `8kg` | 8 kg | The French 115 mm, Michelin's |
+| `40kg` | 40 kg | The French 155 mm "bombe de pénétration" |
+| `10kg` | 10 kg | The German Carbonit, of 1915 |
+| `12.5kg`, `50kg`, `100kg`, `300kg` | | The German PuW bombs, from 1916 |
+
+A bomb's damage grows with its mass from the Cooper's 200, and its blast's radius with the cube root of
+its mass from the Cooper's 30 m, as a blast's reach grows with the cube root of its charge: a 112 lb
+bomb's reaches 51 m, and the SN's 123 m. It is drawn, and bursts, as many times larger, and whistles lower.
+The British types are the Air Ministry's, by its "Details of Aerial Bombs" (1918). A bomb of an air force
+whose bombs no source names, such as Italy's, is flown as the type of its mass. GitHub issue #1242 has the
+sources.
+
+An aircraft's `emptyMass` is its loaded `mass`, which its figures are fitted at, less its crew, its fuel,
+its bullets and its first load, so that with its first load aboard it flies at its loaded mass.
 
 ### The pilot
 

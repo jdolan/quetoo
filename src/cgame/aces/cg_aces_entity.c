@@ -184,7 +184,7 @@ static uint32_t misfireTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
 #define CG_FLARE_SPUTTER_INTERVAL 40
 
 /**
- * @brief A bomb's length, in metres.
+ * @brief A 20 lb bomb's length, in metres. Every other is `Pm_BombScale` times as long.
  */
 #define CG_BOMB_LENGTH .6f
 
@@ -713,18 +713,22 @@ static void Cg_AddBomb(ClientEntity *ent) {
 
   const Vec3 velocity = Vec3_Subtract(ent->current.origin, ent->prev.origin);
 
+  // its entity's data is its type
+  const float scale = Pm_BombScale(Pm_Bomb((int32_t) ent->current.data));
+
   cgi.AddEntity(cgi.view, &(const RenderEntity) {
     .id = ent,
     .model = bombModel,
     .origin = ent->origin,
     .angles = Vec3_Equal(velocity, Vec3_Zero()) ? ent->angles : Vec3_Euler(Vec3_Normalize(velocity)),
-    .scale = bombScale,
+    .scale = bombScale * scale,
     .lerp = 1.f,
     .color = Vec4_One(),
   });
 
-  // it whistles as it falls, higher than a shell, as it is smaller
-  Cg_AddWhistle(ent, .3f);
+  // it whistles as it falls: a 20 lb bomb higher than a shell, as it is smaller, and a larger one
+  // lower, half an octave for each doubling of its length, as a shell's calibre lowers its own
+  Cg_AddWhistle(ent, .3f - .5f * log2f(scale));
 }
 
 /**

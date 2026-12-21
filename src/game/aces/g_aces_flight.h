@@ -68,10 +68,10 @@
 #define PM_GUN_CONVERGENCE 100.f
 
 /**
- * @return The aircraft's mass, in kilograms, with its crew, the fuel in litres, the bullets and the
- * bombs that it carries.
+ * @return The aircraft's mass, in kilograms, with its crew, the fuel in litres and the bullets that it
+ * carries, and its bombs, which weigh `bombs` kilograms.
  */
-float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, int32_t bombs);
+float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float bombs);
 
 /**
  * @brief Works the stick, as a pilot flying the aircraft in the state toward `direction` would: it
