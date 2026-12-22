@@ -545,7 +545,7 @@ int64_t Fs_LastModTime(const char *filename) {
 bool Fs_Unlink(const char *filename) {
 
   if (!Str_Compare(Fs_WriteDir(), Fs_RealDir(filename))) {
-    return unlink(filename) == 0;
+    return unlink(va("%s/%s", Fs_WriteDir(), filename)) == 0;
   }
 
   return false;
