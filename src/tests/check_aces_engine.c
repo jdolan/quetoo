@@ -467,6 +467,45 @@ START_TEST(check_Aces_AlbatrosD3) {
 } END_TEST
 
 /**
+ * @brief The Albatros D.I is its own aircraft with a model of its own, the first of the Albatros fighters, and
+ * climbs as Herris publishes it: to 1,000 m in 4 min, to 2,000 m in 9 min 30 s and to 3,000 m in 15 min, to within
+ * a tenth at each height. It flies its published 175 km/h, with its published mass, wing area and ceiling, a little
+ * behind the D.III that followed it: slower to every height, and no higher.
+ */
+START_TEST(check_Aces_AlbatrosD1) {
+
+  const PMoveAircraft *d1 = Test_Aircraft("albatros-d1"), *d3 = Test_Aircraft("albatros-d3");
+
+  ck_assert_str_eq(Pm_AircraftModel(d1), "albatros-d1");
+  ck_assert_str_eq(d1->title, "Albatros D.I");
+  ck_assert_int_eq(d1->faction, PM_FACTION_CENTRAL);
+  ck_assert_float_eq_tol(d1->maxSpeed, 175.f / 3.6f, .1f);
+  ck_assert_float_eq_tol(d1->wingArea, 24.9f, .01f);
+  ck_assert_float_eq_tol(d1->mass, 921.5f, .01f);
+  ck_assert_float_eq_tol(d1->ceiling, 5180.f, 1.f);
+
+  const struct { float altitude, seconds; } published[] = { { 1000.f, 240.f }, { 2000.f, 570.f }, { 3000.f, 900.f } };
+  for (size_t i = 0; i < lengthof(published); i++) {
+    const float seconds = Test_TimeToHeight(d1, published[i].altitude);
+    Test_Report("albatros-d1: climbs to %.0f m in %.1f min, published %.1f min\n", published[i].altitude,
+                seconds / 60.f, published[i].seconds / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i].seconds) < .1f * published[i].seconds, "%.0f m in %.0f s, published %.0f s",
+                  published[i].altitude, seconds, published[i].seconds);
+  }
+
+  for (float altitude = 1000.f; altitude <= 5000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(d1, altitude), d3Seconds = Test_TimeToHeight(d3, altitude);
+    Test_Report("albatros-d1: climbs to %.0f m in %.1f min, the D.III in %.1f min\n", altitude, seconds / 60.f,
+                d3Seconds / 60.f);
+    ck_assert_msg(seconds > d3Seconds, "%.0f m in %.0f s, the D.III in %.0f s", altitude, seconds, d3Seconds);
+  }
+
+  ck_assert_float_le(d1->maxSpeed, d3->maxSpeed);
+  ck_assert_float_le(d1->ceiling, d3->ceiling);
+  ck_assert_int_eq(d1->numGuns, 2);
+} END_TEST
+
+/**
  * @brief The Albatros D.III and the Pfalz D.III climb with the Nieuport 17 and the SPAD VII that they
  * were flown against: to 1,000 m and to 3,000 m within a tenth of the slower one's time.
  */
@@ -1053,6 +1092,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
+  tcase_add_test(tcase, check_Aces_AlbatrosD1);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
   tcase_add_test(tcase, check_Aces_BristolScout);
   tcase_add_test(tcase, check_Aces_RafBE12);
