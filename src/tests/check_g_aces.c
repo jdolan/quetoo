@@ -968,15 +968,13 @@ START_TEST(bot_prefers_its_machines)
 END_TEST
 
 /**
- * @brief cappy's worldspawn and aerodromes, as its map has them: each team's field alone. Each scenario
- * adds its team's air starts, which are points, with an origin and no brush.
+ * @brief cappy's worldspawn, as its map has it: no aerodrome. Each scenario defines its own, fields and air starts
+ * alike, as points, with an origin and no brush.
  */
 static const char *const cappyAerodromes =
-  "{ \"classname\" \"worldspawn\" \"message\" \"Cappy\" }\n"
-  "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Bertangles\" \"targetname\" \"bertangles\" \"model\" \"*1\" }\n"
-  "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Cappy\" \"targetname\" \"cappy\" \"model\" \"*2\" }\n";
+  "{ \"classname\" \"worldspawn\" \"message\" \"Cappy\" }\n";
 
-enum { BERTANGLES, CAPPY, AIR_CHUIGNES, AIR_DOMPIERRE, NUM_CAPPY_AERODROMES };
+enum { BERTANGLES, AIR_CHUIGNES, CAPPY, AIR_DOMPIERRE, NUM_CAPPY_AERODROMES };
 
 /**
  * @brief cappy's scenarios, and the aircraft that each of its aerodromes keeps in each, by the order of
@@ -1090,6 +1088,7 @@ static bool Test_SpawnScenario(const char *scenario) {
     ent->def = def;
     ent->classname = Entity_Value(def, "classname")->string;
     ent->model = Entity_Value(def, "model")->nullableString;
+    ent->s.origin = Entity_Value(def, "origin")->vec3;
     ent->s.number = i;
 
     scenarioField = Str_CompareN(Entity_Value(def, "targetname")->string, "air_", 4) != 0;
@@ -1113,7 +1112,10 @@ START_TEST(scenario_idles_aerodrome)
 {
   List *defs = Entity_LoadAll(cappyAerodromes);
   Entity_Overlay(defs,
-    "{ \"classname\" \"func_aerodrome_team1\" \"targetname\" \"bertangles\" \"aircraft\" \"sopwith-camel\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Bertangles\" \"targetname\" \"bertangles\" \"origin\" \"-6800 3300 520\" "
+    "\"mins\" \"-300 -150 -5\" \"maxs\" \"300 150 25\" \"aircraft\" \"sopwith-camel\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Cappy\" \"targetname\" \"cappy\" \"origin\" \"6600 1300 420\" "
+    "\"mins\" \"-300 -150 -5\" \"maxs\" \"300 150 25\" }\n"
     "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Air start\" \"targetname\" \"air\" \"origin\" \"-4000 0 1400\" \"aircraft\" \"sopwith-camel\" }\n"
     "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Ground\" \"targetname\" \"ground\" \"origin\" \"-7000 3000 500\" "
     "\"mins\" \"-400 -150 -10\" \"maxs\" \"400 150 30\" \"aircraft\" \"sopwith-camel\" }\n",
@@ -1207,9 +1209,9 @@ START_TEST(scenario_aircraft_sets)
         }
       }
 
-      for (int32_t field = BERTANGLES; field <= CAPPY; field++) {
+      for (int32_t field = BERTANGLES; field <= CAPPY; field += CAPPY - BERTANGLES) {
         const char *fieldKept = cappyScenarios[m].kept[field];
-        const char *airKept = cappyScenarios[m].kept[field + AIR_CHUIGNES];
+        const char *airKept = cappyScenarios[m].kept[field == BERTANGLES ? AIR_CHUIGNES : AIR_DOMPIERRE];
 
         int32_t more = 0;
         for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
