@@ -439,7 +439,7 @@ static void loadView(ViewController *self) {
   this->tabViewController->delegate.self = this;
   this->tabViewController->delegate.didSelectTab = didSelectTab;
 
-  Select *maxFps, *anisotropy, *antialias;
+  Select *maxFps, *anisotropy, *antialias, *tonemap;
   ButtonSelect *windowMode, *verticalSync, *voiceMode;
   CvarSelect *playbackDevice, *captureDevice;
   Button *apply;
@@ -450,6 +450,7 @@ static void loadView(ViewController *self) {
     MakeOutlet("verticalSync", &verticalSync),
     MakeOutlet("anisotropy", &anisotropy),
     MakeOutlet("antialias", &antialias),
+    MakeOutlet("tonemap", &tonemap),
     MakeOutlet("quality", &this->quality),
     MakeOutlet("shadowResolution", &this->shadowResolution),
     MakeOutlet("lightingDistance", &this->lightingDistance),
@@ -522,6 +523,11 @@ static void loadView(ViewController *self) {
   $(antialias, addOption, "2x", (ident) 2);
   $(antialias, addOption, "4x", (ident) 4);
   $(antialias, addOption, "8x", (ident) 8);
+
+  $(tonemap, addOption, "None", (ident) 0);
+  $(tonemap, addOption, "ACES", (ident) 1);
+  $(tonemap, addOption, "AgX", (ident) 2);
+  $(tonemap, addOption, "Neutral", (ident) 3);
 
   $(this->quality, addOption, "Custom", (ident) -1);
   $(this->quality, addOption, "Low", (ident) 0);
