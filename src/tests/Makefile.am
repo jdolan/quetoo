@@ -111,10 +111,12 @@ check_aces_scatter_SOURCES = \
 	check_aces_scatter.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_scatter.c
 check_aces_scatter_CFLAGS = \
+	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/src/cgame/aces \
 	$(TESTS_CFLAGS)
 check_aces_scatter_LDADD = \
-	$(TESTS_LIBS)
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
 
 check_archive_SOURCES = \
 	check_archive.c
