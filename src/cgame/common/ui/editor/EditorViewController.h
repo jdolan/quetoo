@@ -76,6 +76,17 @@ struct EditorViewController {
    * @brief The Save button.
    */
   Button *save;
+
+  /**
+   * @brief The parts of a scenario that the level's map has, files of `scenarios/<map>/` that begin with an
+   * underscore, to import into the scenario being edited.
+   */
+  Select *part;
+
+  /**
+   * @brief The Import button, which imports the part selected.
+   */
+  Button *import;
 };
 
 /**

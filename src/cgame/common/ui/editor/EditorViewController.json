@@ -9,6 +9,17 @@
     },
     "subviews": [
       {
+        "class": "Select",
+        "identifier": "part"
+      },
+      {
+        "class": "Button",
+        "identifier": "import",
+        "title": {
+          "text": "Import"
+        }
+      },
+      {
         "class": "Button",
         "identifier": "save",
         "title": {
