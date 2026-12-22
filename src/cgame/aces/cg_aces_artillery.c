@@ -636,20 +636,47 @@ void Cg_AddFlakTrails(void) {
 /**
  * @see cg_aces.h
  */
-void Cg_WaterSpray(const Vec3 point, float scale) {
+Vec3 Cg_SprayColor(void) {
 
-  for (int32_t i = 0; i < 14; i++) {
+  // the puff's gray, about half, brought up to white in a sky and a sun of 1 each
+  const Vec3 white = MakeVec3(1.14f, 1.17f, 1.2f);
+
+  const CGameSun *sun = Cg_Sun();
+  if (!sun->shines) {
+    return Vec3_Scale(white, 1.6f);
+  }
+
+  const CGameMoon *moon = Cg_Moon();
+
+  Vec3 light = Cg_SkyLight();
+  light = Vec3_Fmaf(light, sun->light, sun->transmission);
+  light = Vec3_Fmaf(light, moon->light, moon->color);
+
+  return Vec3_Multiply(light, white);
+}
+
+/**
+ * @brief A column of spray, thrown up from the surface of water at the point by a shell bursting there, white,
+ * as the spray of a crash in water is. At a scale of 1, a 4.5 inch shell's, it rises 20 m at most.
+ */
+static void Cg_WaterSpray(const Vec3 point, float scale) {
+
+  const Vec3 color = Cg_SprayColor();
+
+  for (int32_t i = 0; i < 24; i++) {
     Cg_AddSprite(&(CGameSprite) {
-      .atlasImage = cgameMedia.sprites.smoke,
+      .atlasImage = cgameMedia.sprites.puffCloud,
       .origin = Vec3_Add(point, MakeVec3(RandomRangef(-1.f, 1.f) * scale, RandomRangef(-1.f, 1.f) * scale, 0.f)),
-      .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(8.f, 20.f) * scale),
+      .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(4.f, 20.f) * scale),
       .acceleration = MakeVec3(0.f, 0.f, -PM_GRAVITY),
-      .size = RandomRangef(1.f, 2.2f) * scale,
-      .sizeVelocity = 1.f,
+      .size = RandomRangef(2.f, 3.5f) * scale,
+      .sizeVelocity = 1.5f,
       .rotation = RandomRadian(),
       .lifetime = RandomRangef(1500.f, 2600.f),
-      .color = MakeVec3(.86f, .9f, .92f),
-      .lighting = 1.f,
+      .color = color,
+      .endColor = color,
+      .opacity = CG_SPRAY_OPACITY,
+      .flags = SPRITE_BLEND,
     });
   }
 }

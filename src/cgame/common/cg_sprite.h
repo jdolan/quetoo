@@ -162,6 +162,19 @@ struct CGameSprite {
   Vec3 endColor;
 
   /**
+   * @brief The opacity of a `SPRITE_BLEND` sprite, which covers the scene by it rather than adding its
+   * color to it, from 0 to 1. Fade such a sprite out by its opacity, toward an `endOpacity` of 0,
+   * not by its color, which it would darken the scene with.
+   */
+  float opacity;
+
+  /**
+   * @brief The sprite's end opacity.
+   * @see opacity
+   */
+  float endOpacity;
+
+  /**
    * @brief The sprite size, in world units. If this is specified, width/height are not used.
    */
   float size;
