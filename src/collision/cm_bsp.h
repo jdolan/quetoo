@@ -38,7 +38,7 @@
 #define MAX_BSP_MATERIALS     0x400
 #define MAX_BSP_PLANES        0x200000
 #define MAX_BSP_BRUSH_SIDES   0x400000
-#define MAX_BSP_BRUSHES       0x40000
+#define MAX_BSP_BRUSHES       0x80000
 #define MAX_BSP_VERTEXES      0x400000
 #define MAX_BSP_ELEMENTS      0x1000000
 #define MAX_BSP_FACES         0x100000

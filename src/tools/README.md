@@ -435,7 +435,7 @@ bounds, unless `--key block_size` gives one. Keep the box inside about `±8176` 
 that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
-(0x400000): a 16 km square fits at most 362 by 362 cells, of about 45 units, before `MAX_BSP_BRUSHES` (0x40000)
+(0x400000): a 16 km square fits at most 512 by 512 cells, of about 32 units, when `MAX_BSP_BRUSHES` (0x80000)
 runs out too. Cappy's rivers, which run the length of its ravines, refine 748 cells four ways, which with the water's
 2,655 brushes and its 901 buildings' hulls comes to 41,493 brushes and 341,237 sides in the BSP, 63% and 65% of the
 limits, and its planes 42% of `MAX_BSP_PLANES` (0x200000). That limit was doubled for Verdun's buildings' stand-in
@@ -493,7 +493,7 @@ Each body of water, a connected region of blue, is made in three steps.
    the water's are. A column under 0.25 cubic units, a sliver at a shoreline, is dropped. The water goes in
    worldspawn after the sky box.
 
-Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x40000) and `MAX_BSP_BRUSH_SIDES`
+Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x80000) and `MAX_BSP_BRUSH_SIDES`
 (0x400000), which is what limits `--water-refine`: each refined cell costs 2 * refine^2 brushes in place of two, and
 quemap adds an axial bevel to a brush for each axis direction it has no face toward, three for a terrain prism and
 four to six for a column of water, whose top and bottom slope. `terrainfu brushes` stops with a message if its own
