@@ -25,5 +25,41 @@
 
 extern BspFile bspFile;
 
+/**
+ * @brief A vertex as the compiler works on it, in floats: Phong shading and the tangent frames
+ * refine it in place. `EmitVertexes` packs each into the vertexes lump, at the same index.
+ */
+typedef struct {
+  /**
+   * @brief The position.
+   */
+  Vec3 position;
+
+  /**
+   * @brief The normal.
+   */
+  Vec3 normal;
+
+  /**
+   * @brief The tangent.
+   */
+  Vec3 tangent;
+
+  /**
+   * @brief The bitangent.
+   */
+  Vec3 bitangent;
+
+  /**
+   * @brief The diffusemap texture coordinates.
+   */
+  Vec2 diffusemap;
+} MapVertex;
+
+/**
+ * @brief The vertexes, `bspFile.numVertexes` of them, until `EmitVertexes` packs them.
+ */
+extern MapVertex *vertexes;
+
 void LoadBSPFile(const char *filename, const BspLumpId lumps);
 void WriteBSPFile(const char *filename);

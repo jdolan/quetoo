@@ -21,7 +21,7 @@
 
 #pragma once
 
-#include "quemap.h"
+#include "bsp.h"
 
 struct Node;
 
@@ -52,7 +52,7 @@ typedef struct PatchFace {
   /**
    * @brief The tessellated vertexes.
    */
-  BspVertex vertexes[(PATCH_SUBDIVISIONS + 1) * (PATCH_SUBDIVISIONS + 1)];
+  MapVertex vertexes[(PATCH_SUBDIVISIONS + 1) * (PATCH_SUBDIVISIONS + 1)];
 
   /**
    * @brief The count of vertexes.

@@ -105,22 +105,74 @@ static void R_LoadBspPatches(RenderBspModel *bsp) {
 }
 
 /**
+ * @return The normal of the BSP vertex @p v.
+ */
+Vec3 R_BspVertexNormal(const RenderBspVertex *v) {
+  return Vec4s_Snorm(v->normal).xyz;
+}
+
+/**
+ * @return The tangent of the BSP vertex @p v.
+ */
+Vec3 R_BspVertexTangent(const RenderBspVertex *v) {
+  return Vec4s_Snorm(v->tangent).xyz;
+}
+
+/**
+ * @return The bitangent of the BSP vertex @p v, which is `cross(normal, tangent)` times the sign
+ * in the tangent's `w`.
+ */
+Vec3 R_BspVertexBitangent(const RenderBspVertex *v) {
+  const Vec4 tangent = Vec4s_Snorm(v->tangent);
+  return Vec3_Scale(Vec3_Cross(R_BspVertexNormal(v), tangent.xyz), tangent.w);
+}
+
+/**
  * @brief Loads BSP vertex data.
+ * @details The file has no vertex colors: the alpha of a face's blend, which its brush side's
+ * surface flags give, goes in the `w` of the normal of each of its vertexes. A face owns its
+ * vertexes, so no vertex takes two alphas.
  */
 static void R_LoadBspVertexes(RenderBspModel *bsp) {
 
-  bsp->numVertexes = bsp->collision->file->numVertexes;
+  const BspFile *file = bsp->collision->file;
+
+  bsp->numVertexes = file->numVertexes;
   RenderBspVertex *out = bsp->vertexes = Mem_LinkMalloc(bsp->numVertexes * sizeof(*out), bsp);
 
-  const BspVertex *in = bsp->collision->file->vertexes;
+  const BspVertex *in = file->vertexes;
   for (int32_t i = 0; i < bsp->numVertexes; i++, in++, out++) {
 
     out->position = in->position;
     out->normal = in->normal;
+    out->normal.w = INT16_MAX;
     out->tangent = in->tangent;
-    out->bitangent = in->bitangent;
     out->diffusemap = in->diffusemap;
-    out->color = in->color;
+  }
+
+  const BspFace *face = file->faces;
+  for (int32_t i = 0; i < file->numFaces; i++, face++) {
+
+    if (face->brushSide == -1) {
+      continue;
+    }
+
+    int16_t alpha;
+    switch (file->brushSides[face->brushSide].surface & SURF_MASK_BLEND) {
+      case SURF_BLEND_33:
+        alpha = (int16_t) roundf(.33f * INT16_MAX);
+        break;
+      case SURF_BLEND_66:
+        alpha = (int16_t) roundf(.66f * INT16_MAX);
+        break;
+      default:
+        continue;
+    }
+
+    RenderBspVertex *v = bsp->vertexes + face->firstVertex;
+    for (int32_t j = 0; j < face->numVertexes; j++, v++) {
+      v->normal.w = alpha;
+    }
   }
 }
 

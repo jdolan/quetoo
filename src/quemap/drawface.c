@@ -110,7 +110,7 @@ static Vec3 FaceWindingNormal(const BspFace *face) {
 
   Vec3 normal = Vec3_Zero();
 
-  const BspVertex *v = bspFile.vertexes + face->firstVertex;
+  const MapVertex *v = vertexes + face->firstVertex;
   for (int32_t i = 0; i < face->numVertexes; i++) {
 
     const Vec3 a = v[i].position;
@@ -206,8 +206,8 @@ static int32_t HullPointPositionCmp(const void *a, const void *b) {
     }
   }
 
-  const bool aToward = Vec3_Dot(bspFile.vertexes[pa->vertex].normal, hullNormal) > 0.f;
-  const bool bToward = Vec3_Dot(bspFile.vertexes[pb->vertex].normal, hullNormal) > 0.f;
+  const bool aToward = Vec3_Dot(vertexes[pa->vertex].normal, hullNormal) > 0.f;
+  const bool bToward = Vec3_Dot(vertexes[pb->vertex].normal, hullNormal) > 0.f;
 
   if (aToward != bToward) {
     return aToward ? -1 : 1;
@@ -290,7 +290,7 @@ static bool EmitHull(const BspModel *mod, const int32_t *group, int32_t count, D
     const BspFace *face = bspFile.faces + mod->firstFace + group[i];
     for (int32_t j = 0; j < face->numVertexes; j++) {
       points[numPoints++] = (HullPoint) {
-        .position = bspFile.vertexes[face->firstVertex + j].position,
+        .position = vertexes[face->firstVertex + j].position,
         .vertex = face->firstVertex + j
       };
     }
