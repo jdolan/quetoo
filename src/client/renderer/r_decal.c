@@ -646,10 +646,7 @@ static void R_InitDecalPipeline(void) {
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = R_VIEW_COLOR_FORMAT,
-        .blend_state = GPU_BlendStateAlpha,
-      },
+      R_ViewColorTarget(GPU_BlendStateAlpha),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
         .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
