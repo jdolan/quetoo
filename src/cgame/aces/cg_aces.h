@@ -547,12 +547,14 @@ void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine,
 void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float distance);
 
 /**
- * @return Our engine's Pm_MixtureExcess, as our levers set it, at our height.
+ * @return Our engine's Pm_MixtureExcess, as our levers set it, at our height, and as the game tells
+ * us that negative g starves it.
  */
 float Cg_OwnMixtureExcess(const PMoveAircraft *a);
 
 /**
- * @brief Tells the pilot, once, that our engine misfires, and which way to move the mixture lever.
+ * @brief Tells the pilot, once, that our engine misfires, and which way to move the mixture lever, or
+ * that it is starved of fuel, which no lever helps.
  */
 void Cg_TellMisfire(float excess);
 

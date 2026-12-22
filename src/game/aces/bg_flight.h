@@ -964,6 +964,14 @@ float Pm_Wingspan(const PMoveAircraft *a);
 PMoveControls Pm_FlownControls(void);
 
 /**
+ * @return The load factor, in g along the aircraft's up axis, that the last `Pm_Move` pulled: what its
+ * air, its engine and the ground under it, but not its weight, accelerated it by, through the move. It
+ * is 1 standing still or flying level, -1 flying level inverted, below zero whenever it is pushed over,
+ * whichever way up it is, and 1 for a move that flew none.
+ */
+float Pm_LoadFactor(void);
+
+/**
  * @return True if the last `Pm_Move` crashed the aircraft, which had not crashed as it began: the
  * move in which it struck the ground or the world. The game and the client game set off its crash by
  * it, where the move left it.
@@ -1142,6 +1150,33 @@ bool Pm_Ignition(const PMoveAircraft *aircraft, bool magnetos, uint8_t buttons);
  * has any efficiency at all, however little throttle it has.
  */
 bool Pm_EngineCatches(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
+
+/**
+ * @return How far the engine is starved of fuel, from 0, fed, to 1, out, after `dt` seconds at the
+ * load factor, in g along the aircraft's up axis. Below zero g the fuel in an inline's float chamber,
+ * or in the pipe from a rotary's tank, which feeds from its floor, runs to their tops, away from the
+ * jet, and the engine runs on what is left at it for a few seconds; at zero g and above it runs back.
+ */
+float Pm_FuelStarvation(const PMoveAircraft *aircraft, float starved, float loadFactor, float dt);
+
+/**
+ * @return The fraction of its power that the engine delivers, starved so far: all of it while the jet
+ * is wet, less as the fuel leaves it, and none once it has gone.
+ */
+float Pm_StarvedPower(float starved);
+
+/**
+ * @return True if the engine, starved so far, has the fuel to fire: one that is firing, until the
+ * fuel has gone from its jet, and one that is not, once its jet is wet again.
+ */
+bool Pm_StarvedFed(float starved, bool firing);
+
+/**
+ * @return The mixture's excess, as `Pm_MixtureExcess`, of an engine starved so far: leaned, as the
+ * fuel leaves its jet, toward the lean end, where it no longer fires, which it reaches as it runs out,
+ * so that a starving engine misfires as a lean one does.
+ */
+float Pm_StarvedExcess(float excess, float starved);
 
 /**
  * @return The fraction of its rated power that the engine delivers to the propeller, by its

@@ -86,7 +86,7 @@ static float G_TemperatureEfficiency(const PMoveAircraft *a, float temperature) 
 /**
  * @see g_aces.h
  */
-void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float dt) {
+void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor, float dt) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const GameEntity *ent = cl->entity;
@@ -101,11 +101,16 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
 
   // the levers are the last aircraft's for a moment after a swap in flight
   const bool swapping = s->swapTime && gameLevel.time - s->swapTime < G_SWAP_SETTLE_MILLIS;
-  const bool fed = swapping || Pm_MixtureEfficiency(a, controls, altitude) > 0.f;
+
+  // negative g carries the fuel away from the jet, and the engine falters, and stops, until it runs
+  // back, when it catches again
+  s->starved = Pm_FuelStarvation(a, s->starved, loadFactor, dt);
+
+  const bool fed = (swapping || Pm_MixtureEfficiency(a, controls, altitude) > 0.f) && Pm_StarvedFed(s->starved, s->power > 0.f);
 
   const bool running = ignition && catches && s->engine > 0.f && cl->inventory[AMMO_FUEL] > 0 && fed;
 
-  s->power = running ? s->engine * G_TemperatureEfficiency(a, s->temperature) : 0.f;
+  s->power = running ? s->engine * G_TemperatureEfficiency(a, s->temperature) * Pm_StarvedPower(s->starved) : 0.f;
 
   const float output = Pm_EngineOutput(a, controls, altitude, s->power);
 

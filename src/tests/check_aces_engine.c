@@ -886,9 +886,126 @@ START_TEST(check_Aces_RotaryInertia) {
 } END_TEST
 
 /**
+ * @brief Held inverted at full power, each engine is starved of its fuel by the negative g: it falters
+ * after a second or more and stops within a few, an inline's float chamber sooner than a rotary's pipe,
+ * and windmills; rolled upright, at positive g again, it catches within a couple of seconds and gives
+ * its full power again. A push of half a second does nothing to it.
+ */
+START_TEST(check_Aces_InvertedStarves) {
+
+  float stopped[2] = { 0.f, 0.f };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .8f * a->maxSpeed, 0.f, 3000.f);
+    t.pm.s.viewAngles.z = 180.f;
+    t.controls.throttle = 1.f;
+    t.trim = -.3f;
+
+    float briefly = 1.f, falters = 0.f, stops = 0.f;
+    for (int32_t j = 1; j <= 6 * 1000 / TEST_MSEC; j++) {
+      Test_HoldInverted(&t, 3000.f);
+      Test_Step(&t);
+
+      const float seconds = j * TEST_MSEC / 1000.f, power = t.stats[STAT_ENGINE_POWER] / 1000.f;
+      if (seconds <= .5f) {
+        briefly = Minf(briefly, power);
+      }
+      if (!falters && power < 1.f) {
+        falters = seconds;
+      }
+      if (!stops && power <= 0.f) {
+        stops = seconds;
+      }
+    }
+
+    const float windmilling = t.rpm;
+
+    if (!strcmp(a->name, "raf-se5a")) {
+      stopped[0] = stops;
+    } else if (!strcmp(a->name, "sopwith-camel")) {
+      stopped[1] = stops;
+    }
+
+    t.pm.s.viewAngles.z = 0.f;
+    t.pm.s.angularVelocity = Vec3_Zero();
+    t.trim = 0.f;
+
+    const float altitude = t.pm.s.origin.z;
+    float catches = 0.f, recovers = 0.f;
+    for (int32_t j = 1; j <= 6 * 1000 / TEST_MSEC && !recovers; j++) {
+      Test_HoldAltitude(&t, altitude);
+      Test_Step(&t);
+
+      const float seconds = j * TEST_MSEC / 1000.f, power = t.stats[STAT_ENGINE_POWER] / 1000.f;
+      if (!catches && power > 0.f) {
+        catches = seconds;
+      }
+      if (!recovers && power >= 1.f) {
+        recovers = seconds;
+      }
+    }
+
+    Test_Report("%s: held inverted, its engine falters in %.1f s and stops in %.1f s, windmilling at %.0f rpm of %.0f; upright again, it catches in %.1f s, its full power in %.1f s\n",
+                a->name, falters, stops, windmilling, a->rpm, catches, recovers);
+
+    ck_assert_float_eq(briefly, 1.f);
+    ck_assert_msg(falters > .5f && falters < stops, "%s falters in %.1f s, inverted", a->name, falters);
+    ck_assert_msg(stops > 1.f && stops < 4.f, "%s stops in %.1f s, inverted", a->name, stops);
+    ck_assert_msg(windmilling < .6f * a->rpm, "%s turns at %.0f rpm, starved", a->name, windmilling);
+    ck_assert_msg(catches > 0.f && catches < 2.f, "%s catches in %.1f s, upright", a->name, catches);
+    ck_assert_msg(recovers > 0.f && recovers < 3.f, "%s recovers in %.1f s, upright", a->name, recovers);
+  }
+
+  // the SE5a's float chamber empties sooner than the pipe to the Camel's rotary
+  ck_assert_float_lt(stopped[0], stopped[1]);
+} END_TEST
+
+/**
+ * @brief A barrel roll, the stick held back as the ailerons roll the aircraft round, through inverted
+ * and on, keeps a positive load factor the whole way, whichever way up it is, and so its engine fed:
+ * what starves an engine is negative g, not the attitude.
+ */
+START_TEST(check_Aces_BarrelRollFeeds) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .9f * a->maxSpeed, 15.f, 3000.f);
+    t.controls.throttle = 1.f;
+    t.controls.aileron = 1.f;
+    t.controls.elevator = .3f;
+
+    // its load factor from the moment that the stick, pulled, has loaded the wing, and its least power
+    float least = FLT_MAX, power = 1.f, rolled = 0.f;
+    for (int32_t j = 0; j < 15 * 1000 / TEST_MSEC && fabsf(rolled) < 720.f; j++) {
+      const Vec3 previous = t.pm.s.velocity;
+      Test_Step(&t);
+      if (j * TEST_MSEC > 500) {
+        least = Minf(least, Test_LoadFactor(&t, previous));
+      }
+      power = Minf(power, t.stats[STAT_ENGINE_POWER] / 1000.f);
+      rolled += Degrees(t.pm.s.angularVelocity.z) * TEST_MSEC / 1000.f;
+    }
+
+    Test_Report("%s: barrel rolls %.0f degrees, pulling %.1f g at least, its engine at %.2f of its power at least\n", a->name, rolled, least, power);
+
+    ck_assert_msg(fabsf(rolled) > 180.f, "%s rolls %.0f degrees, never inverted", a->name, rolled);
+    ck_assert_float_gt(least, 0.f);
+    ck_assert_float_eq(power, 1.f);
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddEngineTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_InvertedStarves);
+  tcase_add_test(tcase, check_Aces_BarrelRollFeeds);
 
   tcase_add_test(tcase, check_Aces_Controls);
   tcase_add_test(tcase, check_Aces_EngineCatches);

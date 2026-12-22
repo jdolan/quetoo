@@ -122,6 +122,12 @@ static bool struck;
 static Vec3 struckVelocity;
 
 /**
+ * @brief The load factor that the last move pulled, in g along the aircraft's up axis, which the fuel
+ * in its engine's carburettor feels: 1 standing still or flying level, and 1 for a move that flew none.
+ */
+static float loadFactor = 1.f;
+
+/**
  * @brief True if the aircraft stood on its wheels as the move began, as the last move left it: the
  * ground that it meets is then ground that it rolls on, rather than ground that it lands on.
  */
@@ -2088,6 +2094,13 @@ PMoveControls Pm_FlownControls(void) {
 /**
  * @see bg_flight.h
  */
+float Pm_LoadFactor(void) {
+  return loadFactor;
+}
+
+/**
+ * @see bg_flight.h
+ */
 bool Pm_Struck(Vec3 *velocity) {
 
   if (velocity) {
@@ -2105,12 +2118,14 @@ void Pm_Move(PMove *move) {
   pm = move;
 
   flownControls = (PMoveControls) { 0 };
+  loadFactor = 1.f;
   rolledOn = pm->s.flags & PMF_ON_GROUND;
 
   struck = false;
   struckVelocity = Vec3_Zero();
 
   const bool crashed = (pm->s.flags & PMF_CRASHED) && !(pm->s.flags & PMF_TIME_TELEPORT);
+  const bool teleported = pm->s.flags & PMF_TIME_TELEPORT;
 
   Pm_Init();
 
@@ -2124,6 +2139,18 @@ void Pm_Move(PMove *move) {
     if (!crashed && (pm->s.flags & PMF_CRASHED)) {
       struck = true;
       struckVelocity = pmoveLocals.previousVelocity;
+    }
+
+    // what the aircraft feels is what moves it but its weight: the air, its engine, and the ground
+    // beneath its wheels, which holds it at 1 g standing; an arrival's velocity is not a move's
+    const float time = pm->cmd.msec * .001f;
+    if (time > 0.f && !teleported) {
+      const float gravity = Maxf(1.f, pm->s.params.gravity);
+      const Vec3 acceleration = Vec3_Scale(Vec3_Subtract(pm->s.velocity, pmoveLocals.previousVelocity), 1.f / time);
+
+      Vec3 up;
+      Vec3_Vectors(pm->s.viewAngles, NULL, NULL, &up);
+      loadFactor = Vec3_Dot(Vec3_Add(acceleration, MakeVec3(0.f, 0.f, gravity)), up) / gravity;
     }
   } else {
     Pm_FlyMove();
