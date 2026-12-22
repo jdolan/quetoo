@@ -1428,6 +1428,13 @@ void G_InitFlights(void);
 void G_RunFlights(void);
 
 /**
+ * @return The client slots that the flights about to take off need, for the bots that crew them: the population's
+ * top-up leaves them free, and a bot that would fill them leaves instead, so that a flight is not held on the ground
+ * by a full server.
+ */
+int32_t G_Flight_ReservedClients(void);
+
+/**
  * @return The flight that the client crews, or NULL.
  */
 GameInfoFlight *G_Flight(const GameClient *cl);
