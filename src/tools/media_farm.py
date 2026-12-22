@@ -498,7 +498,7 @@ def cmd_direct(args):
         lead = {'kill': 3000, 'takeoff': 1000, 'parked': 0}.get(kind, 1500)
         for i, (camera, cockpit) in enumerate(cameras(summary, kind, t, subject, extra, rng)):
             shots.append({
-                'id': f'{t // 1000:04d}-{kind}-{re.sub(r"[^A-Za-z0-9]", "", summary.name_of(subject).replace("[BOT]", ""))}-{i}',
+                'id': f'{t // 1000:04d}-{kind}-{re.sub(r"[^A-Za-z0-9]", "", summary.name_of(subject).replace("[BOT]", "").replace("[AI]", ""))}-{i}',
                 'kind': kind, 'time': max(0, t - lead), 'moment': t, 'subject': subject,
                 'pilot': summary.name_of(subject), 'aircraft': summary.aircraft_of(subject),
                 'camera': camera, 'cockpit': cockpit,
