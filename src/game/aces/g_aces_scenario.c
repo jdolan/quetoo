@@ -824,7 +824,9 @@ void G_RunFlights(void) {
     GameInfoFlight *flight = &gameScenario.flights[i];
 
     if (flight->state == G_FLIGHT_WAITING && gameLevel.time >= flight->launchTime) {
-      if (flight->aerodrome->air) {
+      // a flight in the air takes off at once, and so does every flight of a practice game, which has no other
+      // human to hold its field for
+      if (flight->aerodrome->air || gameLevel.practice) {
         if (!Flight_TakeOff(flight)) {
           flight->launchTime = gameLevel.time + G_FLIGHT_RETRY_MILLIS;
         }

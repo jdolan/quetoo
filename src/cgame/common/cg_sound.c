@@ -150,6 +150,12 @@ static void Cg_PlaySampleThink(const SoundStage *stage, SoundPlaySample *play) {
  */
 void Cg_AddSample(SoundStage *stage, const SoundPlaySample *play) {
 
+  // a held practice game is a stopped world, and a sound that plays by the frame (an engine, the wind) is of
+  // that world: left out, its channel ends and the sound is silent until the game resumes
+  if ((play->flags & S_PLAY_FRAME) && cgi.client->paused) {
+    return;
+  }
+
   SoundPlaySample s = *play;
 
   if (s.Think == NULL) {
