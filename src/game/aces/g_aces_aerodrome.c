@@ -904,3 +904,43 @@ void G_RunAerodromes(void) {
 void G_info_landmark(GameEntity *ent) {
   G_FreeEntity(ent);
 }
+
+/*QUAKED misc_hangar (.5 .55 .4) (-15 -11.4 0) (15 11.4 11.7)
+ Aces: a canvas hangar at an aerodrome, which the scenario stands, and not the map: the map compiles in only the buildings whose box hulls it needs. The game makes it solid, as a box that does not turn, the box about the hangar's footprint turned to its angle, so that an aircraft that strikes it crashes, and shots and bombs stop on it; it can not be harmed. The client game draws its model. Stand it at the back of a field, its doors toward the field, at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the hangar: at another angle the box, which does not turn, holds the hangar's corners, and is larger.
+
+ -------- Keys --------
+ origin : The middle of its floor, on the ground.
+ angle : The way its doors face, in degrees (default 0, east).
+ model : The hangar (default models/mapobjects/buildings/hangar/hangar.obj).
+ mins : Its box, about its origin as it faces east (default -14.97 -11.36 0).
+ maxs : Its box, about its origin as it faces east (default 14.97 11.36 11.7).
+*/
+void G_misc_hangar(GameEntity *ent) {
+
+  const char *model = gi.EntityValue(ent->def, "model")->nullableString;
+
+  const Entity *mins = gi.EntityValue(ent->def, "mins"), *maxs = gi.EntityValue(ent->def, "maxs");
+  const Box3 footprint = MakeBox3((mins->parsed & ENTITY_VEC3) ? mins->vec3 : MakeVec3(-14.97f, -11.36f, 0.f),
+                                  (maxs->parsed & ENTITY_VEC3) ? maxs->vec3 : MakeVec3(14.97f, 11.36f, 11.7f));
+
+  // its box does not turn, so it holds the footprint turned to the angle
+  Vec3 forward, right;
+  Vec3_Vectors(MakeVec3(0.f, ent->s.angles.y, 0.f), &forward, &right, NULL);
+
+  Box3 box = Box3_Null();
+  for (int32_t i = 0; i < 4; i++) {
+    const float x = (i & 1) ? footprint.maxs.x : footprint.mins.x;
+    const float y = (i & 2) ? footprint.maxs.y : footprint.mins.y;
+    const Vec3 corner = Vec3_Fmaf(Vec3_Scale(forward, x), -y, right);
+    box = Box3_Append(box, MakeVec3(corner.x, corner.y, footprint.mins.z));
+    box = Box3_Append(box, MakeVec3(corner.x, corner.y, footprint.maxs.z));
+  }
+
+  ent->bounds = box;
+  ent->s.angles = MakeVec3(0.f, ent->s.angles.y, 0.f);
+  ent->s.model1 = gi.ModelIndex(model ?: "models/mapobjects/buildings/hangar/hangar.obj");
+  ent->solid = SOLID_BOX;
+  ent->moveType = MOVE_TYPE_NONE;
+
+  gi.LinkEntity(ent);
+}

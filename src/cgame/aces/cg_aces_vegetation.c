@@ -290,7 +290,7 @@ static int32_t Cg_misc_vegetation_scenario_boxes(Box3 *boxes, int32_t max) {
     float radius;
   } things[] = {
     { "func_artillery", 12.f }, { "func_flak", 8.f }, { "func_machine_gun_nest", 8.f },
-    { "misc_windsock", 6.f }, { "misc_balloon", 12.f }, { "info_player_start", 80.f },
+    { "misc_windsock", 6.f }, { "misc_balloon", 12.f }, { "misc_hangar", 20.f }, { "info_player_start", 80.f },
   };
 
   // a field is kept clear of trees well beyond its edge, where they would be struck on the roll

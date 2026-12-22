@@ -2746,6 +2746,42 @@ static void Test_Print(const char *fmt, ...) {
 }
 
 /**
+ * @brief A hangar is a solid box that does not turn, about its footprint turned to its angle: the footprint's
+ * own at 0 and 180 degrees, and across it at 90 and 270.
+ */
+START_TEST(hangar_box)
+{
+  gi.EntityValue = Entity_Value;
+  gi.ModelIndex = Test_ModelIndex;
+  gi.LinkEntity = Test_LinkEntity;
+
+  const float angles[] = { 0.f, 90.f, 180.f, 270.f };
+  for (size_t i = 0; i < lengthof(angles); i++) {
+
+    List *defs = Entity_LoadAll("{ \"classname\" \"misc_hangar\" \"origin\" \"100 200 300\" }\n");
+
+    GameEntity ent = { .inUse = true };
+    ent.def = defs->head->element;
+    ent.classname = "misc_hangar";
+    ent.s.angles = MakeVec3(0.f, angles[i], 0.f);
+
+    G_misc_hangar(&ent);
+    ck_assert_int_eq(SOLID_BOX, ent.solid);
+    ck_assert_int_ne(0, ent.s.model1);
+
+    const bool across = i & 1;
+    ck_assert_float_eq_tol(across ? 11.36f : 14.97f, ent.bounds.maxs.x, .01f);
+    ck_assert_float_eq_tol(across ? 14.97f : 11.36f, ent.bounds.maxs.y, .01f);
+    ck_assert_float_eq_tol(0.f, ent.bounds.mins.z, .01f);
+    ck_assert_float_eq_tol(11.7f, ent.bounds.maxs.z, .01f);
+
+    Entity_Free(defs->head->element);
+    release(defs);
+  }
+}
+END_TEST
+
+/**
  * @return The level's only gun, which `Spawn` stands as the entity string describes it, of the team, at
  * the origin.
  */
@@ -5112,6 +5148,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_prefers_its_machines);
   tcase_add_test(tcase, scenario_aircraft_sets);
   tcase_add_test(tcase, scenario_idles_aerodrome);
+  tcase_add_test(tcase, hangar_box);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);
   tcase_add_test(tcase, kill_and_assist_credit);

@@ -879,6 +879,11 @@ void G_InitAerodromes(void);
  * @brief The aerodromes and the landmarks, as their entities spawn. Their QUAKED comments describe them.
  */
 void G_func_aerodrome(GameEntity *ent);
+
+/**
+ * @brief Spawns a `misc_hangar`: a hangar that the scenario stands, as a solid box that does not turn.
+ */
+void G_misc_hangar(GameEntity *ent);
 void G_info_landmark(GameEntity *ent);
 
 // g_aces_aircraft.c
