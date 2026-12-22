@@ -806,6 +806,12 @@ static void Fs_AddUserSearchPath(const char *dir) {
       return;
     }
 
+    // Fs_Init mounted it, and the game's directories mounted since stand above it, as PhysFS leaves
+    // a path that is mounted again where it is: so it is unmounted first, to go above them
+    if (Fs_IsMounted(module.writeDirOverride)) {
+      Fs_Unmount(module.writeDirOverride);
+    }
+
     Fs_AddToSearchPath(module.writeDirOverride);
     Fs_SetWriteDir(module.writeDirOverride);
     return;
