@@ -386,11 +386,10 @@ void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth);
 #define CG_SPRAY_OPACITY .85f
 
 /**
- * @return The color of water thrown up, the cloud puff's gray brought up to white, in the light of the
- * sky and the sun this frame. The renderer lights a sprite by the level's lights and the dynamic ones
- * alone, which leave one in the open unlit, black, so spray is lit here, and drawn with no `lighting`.
+ * @brief The color of water thrown up, by a shell or a crash: the cloud puff's gray, about half, brought
+ * up to white, which the renderer lights by the sky and the sun, shaded by the clouds and the world.
  */
-Vec3 Cg_SprayColor(void);
+#define CG_SPRAY_COLOR MakeVec3(1.8f, 1.85f, 1.9f)
 
 /**
  * @brief An anti-aircraft gun's shell bursting in the air: a red flash, its fragments flung out, and a

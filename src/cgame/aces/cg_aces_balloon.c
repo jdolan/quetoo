@@ -252,7 +252,8 @@ void Cg_BalloonCrash(const Vec3 origin) {
       .rotationVelocity = RandomRangef(-.3f, .3f),
       .lifetime = RandomRangef(6000.f, 9000.f),
       .color = MakeVec3(.07f, .06f, .05f),
-      .lighting = 1.f,
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 

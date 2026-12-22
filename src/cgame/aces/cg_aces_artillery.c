@@ -296,7 +296,9 @@ static void Cg_ArtilleryWreck(ClientEntity *ent, const RenderEntity *e, bool bur
     .rotationVelocity = RandomRangef(-.3f, .3f),
     .lifetime = (burning ? 5000 : 3500) + Randomf() * 2000,
     .color = burning ? MakeVec3(.07f, .06f, .05f) : MakeVec3(.3f, .29f, .27f),
-    .lighting = 1.f,
+    .endColor = burning ? Vec3_One() : Vec3_Zero(),
+    .lighting = burning ? 0.f : 1.f,
+    .flags = burning ? SPRITE_DARKEN : 0,
   });
 }
 
@@ -634,34 +636,10 @@ void Cg_AddFlakTrails(void) {
 }
 
 /**
- * @see cg_aces.h
- */
-Vec3 Cg_SprayColor(void) {
-
-  // the puff's gray, about half, brought up to white in a sky and a sun of 1 each
-  const Vec3 white = MakeVec3(1.14f, 1.17f, 1.2f);
-
-  const CGameSun *sun = Cg_Sun();
-  if (!sun->shines) {
-    return Vec3_Scale(white, 1.6f);
-  }
-
-  const CGameMoon *moon = Cg_Moon();
-
-  Vec3 light = Cg_SkyLight();
-  light = Vec3_Fmaf(light, sun->light, sun->transmission);
-  light = Vec3_Fmaf(light, moon->light, moon->color);
-
-  return Vec3_Multiply(light, white);
-}
-
-/**
  * @brief A column of spray, thrown up from the surface of water at the point by a shell bursting there, white,
  * as the spray of a crash in water is. At a scale of 1, a 4.5 inch shell's, it rises 20 m at most.
  */
 static void Cg_WaterSpray(const Vec3 point, float scale) {
-
-  const Vec3 color = Cg_SprayColor();
 
   for (int32_t i = 0; i < 24; i++) {
     Cg_AddSprite(&(CGameSprite) {
@@ -673,9 +651,10 @@ static void Cg_WaterSpray(const Vec3 point, float scale) {
       .sizeVelocity = 1.5f,
       .rotation = RandomRadian(),
       .lifetime = RandomRangef(1500.f, 2600.f),
-      .color = color,
-      .endColor = color,
+      .color = CG_SPRAY_COLOR,
+      .endColor = CG_SPRAY_COLOR,
       .opacity = CG_SPRAY_OPACITY,
+      .lighting = 1.f,
       .flags = SPRITE_BLEND,
     });
   }
