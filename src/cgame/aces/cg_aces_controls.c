@@ -675,7 +675,9 @@ void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, c
  * @see cg_aces.h
  */
 float Cg_OwnMixtureExcess(const PMoveAircraft *a) {
-  return Pm_MixtureExcess(a, &module.controls, cgi.client->predictedState.view.origin.z);
+
+  const float excess = Pm_MixtureExcess(a, &module.controls, cgi.client->predictedState.view.origin.z);
+  return Pm_StarvedExcess(excess, cgi.client->frame.ps.stats[STAT_ENGINE_STARVED] / 1000.f);
 }
 
 /**
@@ -686,7 +688,12 @@ void Cg_TellMisfire(float excess) {
   const bool misfiring = fabsf(excess) > CG_MISFIRE_FROM;
 
   if (misfiring && !module.misfiring) {
-    cgi.Print("The engine is misfiring, too %s: %s the mixture\n", excess > 0.f ? "rich" : "lean", excess > 0.f ? "lean" : "enrich");
+    // an engine that misfires as it is starved misfires for it, as no lever had it misfire before
+    if (cgi.client->frame.ps.stats[STAT_ENGINE_STARVED] > 0) {
+      cgi.Print("The engine is misfiring, starved of fuel by negative g\n");
+    } else {
+      cgi.Print("The engine is misfiring, too %s: %s the mixture\n", excess > 0.f ? "rich" : "lean", excess > 0.f ? "lean" : "enrich");
+    }
   }
 
   module.misfiring = misfiring;

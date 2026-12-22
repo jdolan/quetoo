@@ -122,6 +122,12 @@ static bool struck;
 static Vec3 struckVelocity;
 
 /**
+ * @brief The load factor that the last move pulled, in g along the aircraft's up axis, which the fuel
+ * in its engine's carburettor feels: 1 standing still or flying level, and 1 for a move that flew none.
+ */
+static float loadFactor = 1.f;
+
+/**
  * @brief True if the aircraft stood on its wheels as the move began, as the last move left it: the
  * ground that it meets is then ground that it rolls on, rather than ground that it lands on.
  */
@@ -237,6 +243,20 @@ static bool rolledOn;
 #define PM_STALL_FULL 1.5f
 
 /**
+ * @brief The share of its stalling angle, from the angle at which it lifts nothing, at which the wing
+ * stalls at a negative angle of attack, inverted or pushed; and so, as the lift's slope is the same
+ * either way, the share of its greatest lift that it makes so.
+ * @details A cambered section lifts upside down as it does upright only if it is symmetrical. The
+ * air leaves the underside of a cambered one, under its leading edge, at a smaller angle: in the
+ * NACA's variable density tunnel the negative maximum lift was about half the positive for the N-22,
+ * C-72, Boeing 106 and Göttingen 398 sections, and 0.6 to 0.8 of it for the less cambered CYH and M-6
+ * (Anderson, NACA TN 397, 1931). The thin, deeply cambered sections of the war, the RAF 15 and the
+ * Göttingen sections of its biplanes, are cambered as much or more, so this is half, an estimate from
+ * those later sections.
+ */
+#define PM_INVERTED_LIFT .5f
+
+/**
  * @brief The depth of the stall, from none to full, at which the flight model calls the wing
  * stalled, and at which it calls it flying again; the gap is so that the flag does not chatter.
  */
@@ -334,10 +354,17 @@ static bool rolledOn;
 #define PM_SLIP_DRAG .5f
 
 /**
- * @brief The side force coefficient, per radian of sideslip, at the small sideslips that an aircraft
- * flies at; at greater, it is a flat plate's, and none abeam or astern.
+ * @brief The side force coefficient, per radian of sideslip, on the wing's area, at the small
+ * sideslips that an aircraft flies at; at greater, it is a flat plate's, and none abeam or astern.
+ * @details What pushes on a slipping aircraft is its fuselage's side, a plate of so low an aspect ratio
+ * that it lifts little, and its fin and rudder: a Cessna 172's makes 0.31 a radian (FlightGear's UIUC
+ * linear model of it) and a light aircraft's in the wind tunnel 0.32 (the University of Minnesota's
+ * Yardstik), each on a wing smaller than its deep cabin. A WWI aircraft's slab sided fuselage is
+ * shallower, its fin smaller, and its two wings twice the area: scaled by those areas, a Camel's comes
+ * to about 0.15 to 0.2, so this is an estimate. At the full rudder's slip it is a fraction of the
+ * lift that carries the aircraft at its top speed, so that rolled onto its edge, it sinks.
  */
-#define PM_SIDE_SLOPE 1.f
+#define PM_SIDE_SLOPE .2f
 
 /**
  * @brief The drag coefficient per sin^2 of the angle of attack of a stalled wing.
@@ -641,12 +668,20 @@ static float Pm_Pilot(void) {
 }
 
 /**
+ * @return The angle, in radians from the angle at which it lifts nothing, at which the wing stalls
+ * on the side of the angle of attack: its stalling angle, or PM_INVERTED_LIFT of it below.
+ */
+static float Pm_StallAngle(const PMoveAircraft *a, float alpha) {
+  return alpha < 0.f ? PM_INVERTED_LIFT * a->stallAngle : a->stallAngle;
+}
+
+/**
  * @return How deeply the wing is stalled at the angle of attack: none at all short of PM_STALL_ONSET
  * of its stalling angle, and fully at PM_STALL_FULL, rising smoothly between, so that it neither
  * lurches as it stalls nor as it flies again.
  */
-static float Pm_StallDepth(const PMoveAircraft *a, float angle) {
-  return Pm_Smoothstep((angle / a->stallAngle - PM_STALL_ONSET) / (PM_STALL_FULL - PM_STALL_ONSET));
+static float Pm_StallDepth(const PMoveAircraft *a, float alpha) {
+  return Pm_Smoothstep((fabsf(alpha) / Pm_StallAngle(a, alpha) - PM_STALL_ONSET) / (PM_STALL_FULL - PM_STALL_ONSET));
 }
 
 /**
@@ -654,8 +689,8 @@ static float Pm_StallDepth(const PMoveAircraft *a, float angle) {
  * none while it is well short of the stall, most through the band before and as it stalls, and less
  * as it is stalled through.
  */
-static float Pm_BuffetDepth(const PMoveAircraft *a, float angle) {
-  const float x = angle / a->stallAngle;
+static float Pm_BuffetDepth(const PMoveAircraft *a, float alpha) {
+  const float x = fabsf(alpha) / Pm_StallAngle(a, alpha);
   return Pm_Smoothstep((x - PM_BUFFET_ONSET) / (PM_LIFT_PEAK - PM_BUFFET_ONSET))
        * (1.f - Pm_Smoothstep((x - PM_LIFT_PEAK) / (PM_STALL_FULL + .4f - PM_LIFT_PEAK)));
 }
@@ -711,12 +746,15 @@ static Vec3 Pm_Shimmy(const PMoveAircraft *a, float pressure) {
  * the wing lifts in proportion to its angle until the angle at which it begins to buffet, and its lift
  * rounds off to its peak at about its stalling angle, and then falls away as the flow leaves the wing,
  * to a little over half. The lift of an aircraft pulled to and through the peak does not stop, but
- * eases, and is not found again by easing the stick in one step, but as the nose comes down.
+ * eases, and is not found again by easing the stick in one step, but as the nose comes down. Below
+ * the angle at which it lifts nothing, the curve is the same, at the same slope, shrunk to the
+ * cambered wing's earlier stall and smaller lift.
  */
 static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps) {
 
   const float angle = fabsf(alpha);
-  const float x = angle / a->stallAngle;
+  const float stallAngle = Pm_StallAngle(a, alpha);
+  const float x = angle / stallAngle;
 
   float lift;
   if (x <= PM_BUFFET_ONSET) {
@@ -730,11 +768,11 @@ static float Pm_LiftCoefficient(const PMoveAircraft *a, float alpha, float flaps
     lift = (2.f * t3 - 3.f * t2 + 1.f) * PM_BUFFET_ONSET + (t3 - 2.f * t2 + t) * width + (3.f * t2 - 2.f * t3) * PM_LIFT_OVERSHOOT;
   } else {
     lift = Mixf(PM_LIFT_OVERSHOOT, PM_STALLED_LIFT, Pm_Smoothstep((x - PM_LIFT_PEAK) / PM_STALL_BREAK))
-         * cosf(Minf(Maxf(0.f, angle - (PM_LIFT_PEAK + PM_STALL_BREAK) * a->stallAngle), (float) M_PI_2));
+         * cosf(Minf(Maxf(0.f, angle - (PM_LIFT_PEAK + PM_STALL_BREAK) * stallAngle), (float) M_PI_2));
   }
 
-  const float depth = Pm_StallDepth(a, angle);
-  return copysignf(a->liftMax * lift, alpha) + Mixf(1.f, .5f, depth) * flaps * PM_FLAPS_LIFT;
+  const float depth = Pm_StallDepth(a, alpha);
+  return copysignf(a->liftMax * stallAngle / a->stallAngle * lift, alpha) + Mixf(1.f, .5f, depth) * flaps * PM_FLAPS_LIFT;
 }
 
 /**
@@ -1515,8 +1553,8 @@ static void Pm_FlightStep(void) {
   }
 
   // on the ground its wing can not stall, and in the air how deeply it has is the angle's alone
-  const float stall = grounded ? 0.f : Pm_StallDepth(a, fabsf(alpha));
-  const float buffet = grounded ? 0.f : Pm_BuffetDepth(a, fabsf(alpha));
+  const float stall = grounded ? 0.f : Pm_StallDepth(a, alpha);
+  const float buffet = grounded ? 0.f : Pm_BuffetDepth(a, alpha);
   const float flaps = a->flaps ? controls.flaps : 0.f;
   const float radiator = a->engine == PM_ENGINE_INLINE ? controls.radiator : 0.f;
 
@@ -1554,7 +1592,7 @@ static void Pm_FlightStep(void) {
     float liftFade;
     liftDir = Pm_LiftDirection(up, dir, &liftFade);
 
-    const float lift = liftFade * Pm_LiftCoefficient(a, grounded ? Clampf(alpha, -PM_LIFT_PEAK * a->stallAngle, PM_LIFT_PEAK * a->stallAngle) : alpha, flaps);
+    const float lift = liftFade * Pm_LiftCoefficient(a, grounded ? Clampf(alpha, -PM_LIFT_PEAK * PM_INVERTED_LIFT * a->stallAngle, PM_LIFT_PEAK * a->stallAngle) : alpha, flaps);
     liftCoefficient = lift;
 
     force = Vec3_Fmaf(force, pressure * liftArea * lift, liftDir);
@@ -1577,7 +1615,8 @@ static void Pm_FlightStep(void) {
   const float pathRate = speed > 1.f ? Vec3_Dot(force, liftDir) / (mass * speed) : 0.f;
   const float slipRate = speed > 1.f ? Vec3_Dot(force, Vec3_Normalize(Vec3_Subtract(right, Vec3_Scale(dir, Vec3_Dot(right, dir))))) / (mass * speed) : 0.f;
 
-  // the angles of attack at which the wing stalls, or pulls the g limit, nose up and nose down
+  // the angles of attack at which the wing stalls, or pulls the g limit, nose up and nose down. The
+  // stick fully forward, slow, pushes the cambered wing through its negative stall, which comes sooner
   const float liftLimit = a->gLimit * weight / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
   const float alphaUp = Minf(PM_ELEVATOR_STALL * a->stallAngle, liftLimit);
   const float alphaOver = Minf(PM_ELEVATOR_OVER * a->stallAngle, liftLimit);
@@ -1743,7 +1782,7 @@ static void Pm_FlightStep(void) {
     rollAccel += shimmy.z;
   }
 
-  const float drop = Clampf01((fabsf(alpha) / a->stallAngle - PM_BUFFET_ONSET) / (PM_STALL_FULL - PM_BUFFET_ONSET));
+  const float drop = Clampf01((fabsf(alpha) / Pm_StallAngle(a, alpha) - PM_BUFFET_ONSET) / (PM_STALL_FULL - PM_BUFFET_ONSET));
   if (!grounded) {
     rollAccel += PM_WING_DROP * drop * Clampf(asymmetry / (2.f * PM_SPIN_ASYMMETRY), -1.f, 1.f);
   }
@@ -2081,6 +2120,13 @@ PMoveControls Pm_FlownControls(void) {
 /**
  * @see bg_flight.h
  */
+float Pm_LoadFactor(void) {
+  return loadFactor;
+}
+
+/**
+ * @see bg_flight.h
+ */
 bool Pm_Struck(Vec3 *velocity) {
 
   if (velocity) {
@@ -2098,12 +2144,14 @@ void Pm_Move(PMove *move) {
   pm = move;
 
   flownControls = (PMoveControls) { 0 };
+  loadFactor = 1.f;
   rolledOn = pm->s.flags & PMF_ON_GROUND;
 
   struck = false;
   struckVelocity = Vec3_Zero();
 
   const bool crashed = (pm->s.flags & PMF_CRASHED) && !(pm->s.flags & PMF_TIME_TELEPORT);
+  const bool teleported = pm->s.flags & PMF_TIME_TELEPORT;
 
   Pm_Init();
 
@@ -2117,6 +2165,18 @@ void Pm_Move(PMove *move) {
     if (!crashed && (pm->s.flags & PMF_CRASHED)) {
       struck = true;
       struckVelocity = pmoveLocals.previousVelocity;
+    }
+
+    // what the aircraft feels is what moves it but its weight: the air, its engine, and the ground
+    // beneath its wheels, which holds it at 1 g standing; an arrival's velocity is not a move's
+    const float time = pm->cmd.msec * .001f;
+    if (time > 0.f && !teleported) {
+      const float gravity = Maxf(1.f, pm->s.params.gravity);
+      const Vec3 acceleration = Vec3_Scale(Vec3_Subtract(pm->s.velocity, pmoveLocals.previousVelocity), 1.f / time);
+
+      Vec3 up;
+      Vec3_Vectors(pm->s.viewAngles, NULL, NULL, &up);
+      loadFactor = Vec3_Dot(Vec3_Add(acceleration, MakeVec3(0.f, 0.f, gravity)), up) / gravity;
     }
   } else {
     Pm_FlyMove();

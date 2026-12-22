@@ -1528,7 +1528,7 @@ START_TEST(engine_stopped_for_good)
     PMoveControls controls = { .throttle = 1.f };
     controls.mixture = Pm_IdealMixture(a, 0.f);
 
-    G_RunEngine(cl, s, &controls, true, .01f);
+    G_RunEngine(cl, s, &controls, true, 1.f, .01f);
     ck_assert(s->power > 0.f);
 
     G_StopEngine(cl, s);
@@ -1542,7 +1542,7 @@ START_TEST(engine_stopped_for_good)
     s->swapTime = gameLevel.time;
 
     for (int32_t i = 0; i < 1000; i++) {
-      G_RunEngine(cl, s, &controls, true, .01f);
+      G_RunEngine(cl, s, &controls, true, 1.f, .01f);
       ck_assert_float_eq(0.f, s->power);
       ck_assert_float_eq(0.f, s->engine);
     }
@@ -1550,6 +1550,80 @@ START_TEST(engine_stopped_for_good)
     G_WriteAircraftStats(cl);
     ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_POWER]);
     ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_HEALTH]);
+  }
+END_TEST
+
+/**
+ * @brief Negative g starves an engine of its fuel: it falters, and stops, and is told to every client
+ * as a lean engine is, so that it coughs; at positive g again it catches by itself, the pilot's levers
+ * as they were, and gives its full power. A brief push does neither.
+ */
+START_TEST(engine_starves_under_negative_g)
+  {
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ps.pmState.type = PM_NORMAL;
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    GameAircraftState *s = &gameAircraft[0];
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+    s->engine = s->power = 1.f;
+    s->rpm = a->rpm;
+    s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+    s->starved = 0.f;
+
+    PMoveControls controls = { .throttle = 1.f };
+    controls.mixture = Pm_IdealMixture(a, 0.f);
+
+    // half a second of it does nothing
+    for (int32_t i = 0; i < 50; i++) {
+      G_RunEngine(cl, s, &controls, true, -1.f, .01f);
+    }
+    ck_assert_float_eq(1.f, s->power);
+
+    for (int32_t i = 0; i < 50; i++) {
+      G_RunEngine(cl, s, &controls, true, 1.f, .01f);
+    }
+    ck_assert_float_eq(0.f, s->starved);
+
+    // held, it falters, coughing, and stops within a few seconds
+    float falters = 0.f, stops = 0.f;
+    for (int32_t i = 1; i <= 500 && !stops; i++) {
+      G_RunEngine(cl, s, &controls, true, -1.f, .01f);
+      if (!falters && s->power < 1.f) {
+        falters = i * .01f;
+        G_WriteAircraftStats(cl);
+        ck_assert_int_gt(cl->ps.stats[STAT_ENGINE_STARVED], 0);
+      }
+      if (!stops && s->power <= 0.f) {
+        stops = i * .01f;
+      }
+    }
+
+    ck_assert(falters > .5f && falters < stops);
+    ck_assert(stops > 1.f && stops < 4.f);
+    ck_assert_float_eq(1.f, s->engine);
+
+    // it is not heard firing, and runs on nothing, until the g is positive again
+    for (int32_t i = 0; i < 100; i++) {
+      G_RunEngine(cl, s, &controls, true, -1.f, .01f);
+      ck_assert_float_eq(0.f, s->power);
+    }
+
+    float catches = 0.f, recovers = 0.f;
+    for (int32_t i = 1; i <= 500 && !recovers; i++) {
+      G_RunEngine(cl, s, &controls, true, 1.f, .01f);
+      if (!catches && s->power > 0.f) {
+        catches = i * .01f;
+      }
+      if (!recovers && s->power >= 1.f) {
+        recovers = i * .01f;
+      }
+    }
+
+    ck_assert(catches > .5f && catches < 2.f);
+    ck_assert(recovers >= catches && recovers < 3.f);
+    ck_assert_float_eq(1.f, s->engine);
   }
 END_TEST
 
@@ -1586,7 +1660,7 @@ START_TEST(engine_starts_by_its_magnetos)
 
     for (int32_t i = 0; i < 100; i++) {
       G_TakeControls(s, &view);
-      G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+      G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, .01f);
       ck_assert_float_eq(0.f, s->controls.throttle);
       ck_assert(!s->ignition);
       ck_assert_float_eq(0.f, s->power);
@@ -1599,7 +1673,7 @@ START_TEST(engine_starts_by_its_magnetos)
 
     for (int32_t i = 0; i < 100; i++) {
       G_TakeControls(s, &cmd);
-      G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+      G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, .01f);
       ck_assert_float_eq(1.f, s->controls.throttle);
       ck_assert_float_eq(0.f, s->power);
     }
@@ -1607,7 +1681,7 @@ START_TEST(engine_starts_by_its_magnetos)
     // and switches them on
     G_SetSwitches(cl, true, false);
     G_TakeControls(s, &cmd);
-    G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+    G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, .01f);
     ck_assert(s->ignition);
     ck_assert(s->power > 0.f);
   }
@@ -1643,7 +1717,7 @@ static float Test_EngineTemperature(int32_t index, float altitude) {
       .mixture = Pm_IdealMixture(a, altitude),
       .radiator = Clampf(.5f + 2.f * (s->temperature - middle) / range, 0.f, 1.f),
     };
-    G_RunEngine(cl, s, &controls, true, .1f);
+    G_RunEngine(cl, s, &controls, true, 1.f, .1f);
     s->engine = 1.f;
   }
 
@@ -1911,11 +1985,11 @@ START_TEST(aircraft_swap_in_flight)
     const PMoveControls controls = { .throttle = 1.f, .mixture = 0.f };
     ck_assert_float_eq(0.f, Pm_MixtureEfficiency(a, &controls, origin.z));
 
-    G_RunEngine(cl, &gameAircraft[0], &controls, true, .01f);
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, 1.f, .01f);
     ck_assert_float_gt(gameAircraft[0].power, 0.f);
 
     gameLevel.time += 2000;
-    G_RunEngine(cl, &gameAircraft[0], &controls, true, .01f);
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, 1.f, .01f);
     ck_assert_float_eq(0.f, gameAircraft[0].power);
   }
 END_TEST
@@ -5049,6 +5123,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
+  tcase_add_test(tcase, engine_starves_under_negative_g);
   tcase_add_test(tcase, engine_starts_by_its_magnetos);
   tcase_add_test(tcase, engine_mixture_is_sent);
   tcase_add_test(tcase, engine_holds_its_band_at_height);

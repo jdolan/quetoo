@@ -390,9 +390,15 @@ typedef enum {
    * command sets it; a bot engages it as it stalls.
    */
   STAT_AUTO_LEVEL,
+
+  /**
+   * @brief How far the engine is starved of fuel by negative g, in thousandths, from none to out:
+   * the pilot hears their own engine cough by it, as a lean one does.
+   */
+  STAT_ENGINE_STARVED,
 } GameStat;
 
-_Static_assert(STAT_AUTO_LEVEL < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_ENGINE_STARVED < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief The bits of `CS_REALISM`: the aids that the server allows its pilots, each as its

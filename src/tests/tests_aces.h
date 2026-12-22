@@ -53,6 +53,12 @@ typedef struct {
    */
   float rpm;
 
+  /**
+   * @brief How far the engine is starved of fuel, which each step's load factor sets as the game's
+   * does, and by which it writes the engine's power to its statistics.
+   */
+  float starved;
+
   float integral;
   float trim;
 } Test_Flight;
@@ -97,6 +103,18 @@ void Test_HoldWings(Test_Flight *t);
  * @brief Holds the altitude with the elevator.
  */
 void Test_HoldAltitude(Test_Flight *t, float altitude);
+
+/**
+ * @brief Holds the altitude upside down, pushing the stick, and the wings level, the trim starting
+ * pushed.
+ */
+void Test_HoldInverted(Test_Flight *t, float altitude);
+
+/**
+ * @brief Holds the wings square to the vertical plane of the flight with the ailerons, upright,
+ * inverted or anywhere round a loop.
+ */
+void Test_HoldSquare(Test_Flight *t);
 
 /**
  * @brief Holds the airspeed as a pilot does: climbing more steeply to slow and less to speed up,
