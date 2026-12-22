@@ -1012,7 +1012,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
     "title", "model", "faction", "mass", "emptyMass", "crew", "bullets", "bombLoads",
     "wingArea", "bounds", "flaps", "engine", "power", "fuel", "stallSpeed", "maxSpeed", "climbRate",
     "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
-    "skid", "track", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
+    "skid", "track", "incidence", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
   });
 
   int32_t faction = 0;
@@ -1067,6 +1067,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadVec3(reader, root, NULL, "wheels", &a->wheels, true);
   Pm_ReadVec3(reader, root, NULL, "skid", &a->skid, true);
   Pm_ReadFloat(reader, root, NULL, "track", &a->track, true);
+  Pm_ReadFloat(reader, root, NULL, "incidence", &a->incidence, false);
 
   Pm_ReadPropellers(reader, root, a);
   Pm_ReadGuns(reader, files, root, a);
