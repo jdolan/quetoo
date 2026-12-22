@@ -290,7 +290,9 @@ void Sv_ConfigureEditorScenario(void) {
   }
 
   const ListNode *node = module.entities->head;
-  for (int32_t i = 0; i < Cm_Bsp()->numEntities && node; i++, node = node->next) {
+  // a map may hold more entities than the server: those past its last are never spawned, nor removed
+  const int32_t count = Mini(Cm_Bsp()->numEntities, MAX_ENTITIES);
+  for (int32_t i = 0; i < count && node; i++, node = node->next) {
 
     const Entity *entity = node->element;
     const Entity *overlaid = Cm_Bsp()->entities[i];
@@ -372,7 +374,7 @@ static const Entity *Sv_EditorEntity(int32_t number) {
     return ent->def;
   }
 
-  if (number < Cm_Bsp()->numEntities && !module.removed[number]) {
+  if (number < Mini(Cm_Bsp()->numEntities, MAX_ENTITIES) && !module.removed[number]) {
     return Cm_Bsp()->entities[number];
   }
 
