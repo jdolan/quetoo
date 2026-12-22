@@ -552,10 +552,11 @@ void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, c
 float Cg_OwnMixtureExcess(const PMoveAircraft *a);
 
 /**
- * @brief Tells the pilot, once, that our engine misfires, and which way to move the mixture lever, or
- * that it is starved of fuel, which no lever helps.
+ * @brief Tells the pilot, once, that our engine misfires at the excess, and which way to move the
+ * mixture lever, if the mixture it sets misfires it so on its own; or else that negative g starves it
+ * of fuel, which no lever helps.
  */
-void Cg_TellMisfire(float excess);
+void Cg_TellMisfire(const PMoveAircraft *a, float excess);
 
 /**
  * @brief Engages or releases the auto-level.

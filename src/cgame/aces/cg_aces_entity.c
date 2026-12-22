@@ -1066,7 +1066,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
                        Cg_TrailDue(&misfireTimes[ent->current.number], (uint32_t) (Mixf(CG_MISFIRE_INTERVAL, CG_MISFIRE_INTERVAL_END, rough) * RandomRangef(.6f, 1.4f)));
 
   if (flying) {
-    Cg_TellMisfire(running ? excess : 0.f);
+    Cg_TellMisfire(a, running ? excess : 0.f);
   }
 
   // its trails and its dust twist in its propellers' slipstream, which spins as they turn

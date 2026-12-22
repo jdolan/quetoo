@@ -683,16 +683,19 @@ float Cg_OwnMixtureExcess(const PMoveAircraft *a) {
 /**
  * @see cg_aces.h
  */
-void Cg_TellMisfire(float excess) {
+void Cg_TellMisfire(const PMoveAircraft *a, float excess) {
 
   const bool misfiring = fabsf(excess) > CG_MISFIRE_FROM;
 
   if (misfiring && !module.misfiring) {
-    // an engine that misfires as it is starved misfires for it, as no lever had it misfire before
-    if (cgi.client->frame.ps.stats[STAT_ENGINE_STARVED] > 0) {
-      cgi.Print("The engine is misfiring, starved of fuel by negative g\n");
-    } else {
+    // the levers are to blame if the mixture they set would misfire the engine this way on its own;
+    // else negative g is, which leans it into misfiring as it starves it, however rich it was set
+    const float mixture = Pm_MixtureExcess(a, &module.controls, cgi.client->predictedState.view.origin.z);
+
+    if (fabsf(mixture) > CG_MISFIRE_FROM && (mixture > 0.f) == (excess > 0.f)) {
       cgi.Print("The engine is misfiring, too %s: %s the mixture\n", excess > 0.f ? "rich" : "lean", excess > 0.f ? "lean" : "enrich");
+    } else {
+      cgi.Print("The engine is misfiring, starved of fuel by negative g\n");
     }
   }
 
