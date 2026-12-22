@@ -111,17 +111,18 @@ ivec3 spriteVoxelXyz(in vec3 position) {
 }
 
 /**
- * @brief Computes distance-attenuated sprite lighting from one light.
+ * @brief Computes distance-attenuated sprite lighting from one light, linear.
  */
 vec3 spriteLight(in Light light, in vec3 position) {
   const float dist = distance(light.origin.xyz, position);
   const float atten = clamp(1.0 - dist / light.origin.w, 0.0, 1.0);
-  return lightColor(light) * atten;
+  return linearLightColor(light, atten);
 }
 
 /**
- * @return The ambient light at a sprite vertex, from the sky and the voxels, as `ambientLight` in
- * light.glsl gives a mesh's: a sprite has no normal, so it takes the sky's light from above.
+ * @return The ambient light at a sprite vertex, linear, from the sky, the ground and the voxels, as
+ * `ambientLight` in light.glsl gives a mesh's: a sprite has no normal, so it takes half of the
+ * sky's light and half of the ground's.
  */
 vec3 spriteAmbient(in vec3 position) {
 
@@ -132,7 +133,7 @@ vec3 spriteAmbient(in vec3 position) {
   const float exposure = max(0.25, voxel.g);
 
   const vec3 sky = textureLod(textureSky, vec3(0.0, 0.0, 1.0), 6.0).rgb;
-  return pow(vec3(2.0) + sky, vec3(2.0)) * exposure * (1.0 - occlusion * ambientOcclusion) * ambient;
+  return hemisphereAmbient(pow(vec3(2.0) + sky, vec3(2.0)) * ambient, 0.0, exposure * (1.0 - occlusion * ambientOcclusion));
 }
 
 /**
@@ -198,11 +199,7 @@ vec3 spriteDirectionalLighting(in vec3 position) {
       continue;
     }
 
-    // modulated and saturated as every other light is, by lightColor
-    vec3 color = directionalLights[i].color.rgb * directionalLights[i].color.a * modulate;
-    color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, saturation);
-
-    diffuse += color * shadow;
+    diffuse += directionalLightColor(i) * shadow;
   }
 
   return diffuse;
@@ -210,6 +207,7 @@ vec3 spriteDirectionalLighting(in vec3 position) {
 
 /**
  * @brief Accumulates the ambient, directional, voxel and dynamic sprite lighting at a position.
+ * @return The light, gamma-encoded, by which the sprite's color is multiplied.
  */
 vec3 spriteLighting(in vec3 position) {
 
@@ -229,7 +227,9 @@ vec3 spriteLighting(in vec3 position) {
     }
   }
 
-  return diffuse;
+  // summed linear, and encoded again: the sprite's color is gamma-encoded, and a light that only
+  // scales it scales it as much encoded as decoded, by the light encoded
+  return lightToGamma(diffuse);
 }
 
 /**
