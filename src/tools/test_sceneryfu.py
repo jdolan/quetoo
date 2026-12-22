@@ -435,6 +435,32 @@ class BuildingsTest(unittest.TestCase):
     (vx, vy), = self.terrain.villages(220)
     self.assertLess(math.hypot(vx, vy), 10)
 
+  def test_a_short_dead_end_makes_no_village_with_a_spur_given(self):
+    # a lane 150 long north from the road at x 600, widening at its end as a gun's position does, and a road on
+    # through from it at x -600, both 6 wide
+    rgb = road_map()
+    half, pixels = 1000, rgb.shape[0]
+    ys = half - np.arange(pixels) / (pixels - 1) * 2 * half
+    xs = -half + np.arange(pixels) / (pixels - 1) * 2 * half
+    x, y = np.meshgrid(xs, ys)
+    rgb[..., 0] = np.maximum(rgb[..., 0], ((np.abs(x - 600) <= 3) & (y >= 0) & (y <= 150)) |
+                             (np.hypot(x - 600, y - 170) <= 30) | ((np.abs(x + 600) <= 3) & (y >= 0)))
+    bounds = (-half, -half, half, half)
+
+    def near(villages, px):
+      return [v for v in villages if math.hypot(v[0] - px, v[1]) < 30]
+
+    every = sceneryfu.TerrainMap(rgb, bounds)
+    self.assertTrue([q for q in every.squares if math.hypot(q[0] - 600, q[1] - 170) < 10])
+    every = every.villages(220)
+    self.assertTrue([v for v in every if math.hypot(v[0] - 600, v[1] - 170) < 10])
+    self.assertTrue(near(every, -600))
+    pruned = sceneryfu.TerrainMap(rgb, bounds, spur=200.0).villages(220)
+    self.assertFalse(near(pruned, 600))
+    self.assertFalse([v for v in pruned if math.hypot(v[0] - 600, v[1] - 170) < 60])
+    self.assertTrue(near(pruned, -600))
+    self.assertTrue(near(pruned, 0))
+
   def test_buildings_face_the_road(self):
     self.assertGreater(len(self.lots), 30)
     for lot, b in self.lots:

@@ -768,6 +768,8 @@ far their walls reach below the ground.
 - Each building fronts a road at `--setback` (default 4) from its edge, turned to face it, clear of the
   roads, the rivers, the woods and every other building by `--gap` (default 2).
 - Villages stand where a road widens into a square, as `terrainfu map`'s villages do, and where roads meet.
+  With `--village-spur LENGTH`, a dead end no longer than that, as a lane to a farm or a track to a gun's
+  position is, makes no village, where it meets a road or where it widens at its end.
   Within `--village-radius` (default 220) houses line every road and square but a few: `--village-density`
   (default 0.85) is the share of the frontage built on, and a barn or a shed stands behind
   `--yard-density` (default 0.5) of them.

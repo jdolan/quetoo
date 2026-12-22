@@ -394,7 +394,7 @@ class TerrainMap:
   """A terrain map over the ground's extent: its roads (R), woods (G) and rivers (B), the edges of its roads,
   where buildings front them, and its villages, where its roads widen into squares or meet."""
 
-  def __init__(self, rgb, bounds, city=None):
+  def __init__(self, rgb, bounds, city=None, spur: float = 0.0):
     import numpy as np
     from scipy.ndimage import binary_dilation, convolve, distance_transform_edt, gaussian_filter, maximum_filter
     from skimage.morphology import skeletonize
@@ -439,6 +439,10 @@ class TerrainMap:
     typical = float(np.median(inside[road]))
     squares = (inside == maximum_filter(inside, size=5)) & (inside >= max(3.0, 2.5 * typical))
     skeleton = skeletonize(road)
+    if spur > 0:
+      # a short dead end makes no village, where it meets a road or where it widens at its end
+      skeleton = prune_spurs(skeleton, spur / self.unit)
+      squares &= binary_dilation(skeleton, iterations=2)
     degree = convolve(skeleton.astype(np.int32), np.ones((3, 3), dtype=np.int32), mode="constant") - 1
     junctions = skeleton & (degree >= 3)
     self.squares = [self.world(c, r) + (float(inside[r, c]),) for r, c in zip(*np.nonzero(squares))]
@@ -911,7 +915,58 @@ def hulls(placed, by_model: dict, ground: Ground, span: float = HULL_SPAN, terra
   return brushes
 
 
-def load_terrain(path: str, bounds, city: str = None):
+def prune_spurs(skeleton, length: float):
+  """The skeleton of the roads without its spurs: each branch from an end to where it meets another, no longer than
+  `length` cells, as a lane to a farm or to a gun's position is, again and again, until none is left. A piece that
+  meets nothing is kept, and so is a road that leaves the map."""
+  import numpy as np
+  from scipy.ndimage import convolve, label
+
+  out = np.array(skeleton, dtype=bool)
+  h, w = out.shape
+  near = [(dr, dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc]
+
+  def neighbours(cell):
+    return [(cell[0] + dr, cell[1] + dc) for dr, dc in near
+            if 0 <= cell[0] + dr < h and 0 <= cell[1] + dc < w and out[cell[0] + dr, cell[1] + dc]]
+
+  def joins(cell):
+    """True if the cell's neighbours on the skeleton fall apart without it."""
+    patch = out[max(cell[0] - 1, 0):cell[0] + 2, max(cell[1] - 1, 0):cell[1] + 2].copy()
+    patch[cell[0] - max(cell[0] - 1, 0), cell[1] - max(cell[1] - 1, 0)] = False
+    return label(patch, structure=np.ones((3, 3)))[1] > 1
+
+  for _ in range(16):
+    degree = convolve(out.astype(np.int32), np.ones((3, 3), dtype=np.int32), mode="constant") - 1
+    pruned = False
+    for r, c in zip(*np.nonzero(out & (degree == 1))):
+      if not out[r, c] or min(r, c, h - 1 - r, w - 1 - c) < 2:
+        continue
+      path, cur = [(r, c)], (r, c)
+      while len(path) <= length:
+        ahead = [p for p in neighbours(cur) if p not in path]
+        if not ahead:
+          break
+        if len(ahead) > 1 or len(neighbours(ahead[0])) > 2:
+          for p in path:
+            out[p] = False
+          # the cells it met by, where the road runs on past them without them
+          work = list(ahead)
+          while work:
+            p = work.pop()
+            if out[p] and len(neighbours(p)) > 1 and not joins(p):
+              out[p] = False
+              work.extend(neighbours(p))
+          pruned = True
+          break
+        cur = ahead[0]
+        path.append(cur)
+    if not pruned:
+      break
+  return out
+
+
+def load_terrain(path: str, bounds, city: str = None, spur: float = 0.0):
   try:
     import numpy as np
     from PIL import Image
@@ -924,11 +979,11 @@ def load_terrain(path: str, bounds, city: str = None):
     if mask.size != image.size:
       mask = mask.resize(image.size, Image.NEAREST)
     mask = np.asarray(mask) > 127
-  return TerrainMap(np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0, bounds, city=mask)
+  return TerrainMap(np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0, bounds, city=mask, spur=spur)
 
 
 SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "mask")
-BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density",
+BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_spur", "village_density", "yard_density", "farm_density", "city_density",
                     "weight", "flats", "flat_keep_out")
 
 
@@ -977,6 +1032,10 @@ def parse_args(argv=None):
   p.add_argument("--gap", type=float, help="buildings: the least distance between two buildings (default 2)")
   p.add_argument("--village-radius", type=float,
                  help="buildings: how far a village reaches from its square or crossroads (default 220)")
+  p.add_argument("--village-spur", type=float,
+                 help="buildings: a dead-end road no longer than this, in units, makes no village where it meets "
+                      "another road, as a lane to a farm or to a gun's position does not (default 0: every meeting "
+                      "of roads may)")
   p.add_argument("--village-density", type=float,
                  help="buildings: the share of a village's road frontage that is built on, from 0 to 1 (default 0.85)")
   p.add_argument("--city-density", type=float,
@@ -1067,7 +1126,7 @@ def main(argv=None) -> int:
           setattr(b, name, getattr(args, name))
       if entities[0].classname != "worldspawn":
         raise SceneryError("the map does not begin with its worldspawn, to hold the buildings' hulls")
-      terrain = load_terrain(args.terrain, ground.bounds, args.city)
+      terrain = load_terrain(args.terrain, ground.bounds, args.city, args.village_spur or 0.0)
       placed, counts = build(entities, ground, terrain, b)
       entities.extend(placed)
       by_model = {building.model: building for building in manifest}
