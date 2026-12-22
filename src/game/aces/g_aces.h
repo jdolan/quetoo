@@ -416,7 +416,7 @@ typedef struct {
   GameEntity *entity;
 
   /**
-   * @brief True if it is a point, an entity with an origin and no brush, which is always aloft.
+   * @brief True if it is a point, an entity with an origin and no brush: aloft, unless it has mins and maxs.
    */
   bool point;
 

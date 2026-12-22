@@ -1114,7 +1114,9 @@ START_TEST(scenario_idles_aerodrome)
   List *defs = Entity_LoadAll(cappyAerodromes);
   Entity_Overlay(defs,
     "{ \"classname\" \"func_aerodrome_team1\" \"targetname\" \"bertangles\" \"aircraft\" \"sopwith-camel\" }\n"
-    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Air start\" \"targetname\" \"air\" \"origin\" \"-4000 0 1400\" \"aircraft\" \"sopwith-camel\" }\n",
+    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Air start\" \"targetname\" \"air\" \"origin\" \"-4000 0 1400\" \"aircraft\" \"sopwith-camel\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Ground\" \"targetname\" \"ground\" \"origin\" \"-7000 3000 500\" "
+    "\"mins\" \"-400 -150 -10\" \"maxs\" \"400 150 30\" \"aircraft\" \"sopwith-camel\" }\n",
     "test");
 
   gi.EntityValue = Entity_Value;
@@ -1128,29 +1130,35 @@ START_TEST(scenario_idles_aerodrome)
   scenarioWarnings = 0;
   scenarioField = true;
 
-  static GameEntity ents[4];
+  static GameEntity ents[5];
   memset(ents, 0, sizeof(ents));
 
   int32_t i = 0;
   for (const ListNode *node = defs->head->next; node; node = node->next) {
     const Entity *def = node->element;
-    ck_assert_int_lt(i, 4);
+    ck_assert_int_lt(i, 5);
     GameEntity *ent = &ents[i++];
     ent->def = def;
     ent->classname = Entity_Value(def, "classname")->string;
     ent->model = Entity_Value(def, "model")->nullableString;
     ent->targetName = Entity_Value(def, "targetname")->nullableString;
+    ent->s.origin = Entity_Value(def, "origin")->vec3;
     ent->s.number = i;
     G_func_aerodrome(ent);
   }
 
-  // Bertangles, and the point aloft, which keep aircraft; Cappy keeps none, and is idle
-  ck_assert_int_eq(2, gameNumAerodromes);
+  // Bertangles, the point aloft and the field that a point bounds, which keep aircraft; Cappy keeps none, and is idle
+  ck_assert_int_eq(3, gameNumAerodromes);
   ck_assert_str_eq("Bertangles", gameAerodromes[0].name);
   ck_assert(!gameAerodromes[0].air);
   ck_assert_str_eq("Air start", gameAerodromes[1].name);
   ck_assert(gameAerodromes[1].air);
   ck_assert(gameAerodromes[1].point);
+  ck_assert_str_eq("Ground", gameAerodromes[2].name);
+  ck_assert(!gameAerodromes[2].air);
+  ck_assert(gameAerodromes[2].point);
+  ck_assert(Vec3_Equal(MakeVec3(-7400.f, 2850.f, 490.f), gameAerodromes[2].entity->absBounds.mins));
+  ck_assert(Vec3_Equal(MakeVec3(-6600.f, 3150.f, 530.f), gameAerodromes[2].entity->absBounds.maxs));
   ck_assert_int_eq(0, scenarioWarnings);
 
   for (const ListNode *node = defs->head; node; node = node->next) {

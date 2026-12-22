@@ -503,10 +503,12 @@ static char idle[MAX_AERODROMES][MAX_QPATH];
 static int32_t numIdle;
 
 /*QUAKED func_aerodrome (0 .5 0) ?
- An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running; a scenario adds one with no brush, by its `origin`. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most harm scores its points. One aloft can not be bombed.
+ An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running; a scenario adds one with no brush, by its `origin`, and a field by its `origin` with `mins` and `maxs`. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most harm scores its points. One aloft can not be bombed.
 
  -------- Keys --------
- origin : With no brush, the place aloft that it is: the middle of the sky above its spawn points, and where the chart marks it.
+ origin : With no brush, where it is: the place aloft that it is, the middle of the sky above its spawn points, which the chart marks; or, with `mins` and `maxs`, the field that they bound about it.
+ mins : With no brush, and with `maxs`, the low corner of the field's box, relative to its origin, in metres, e.g. -400 -150 -10.
+ maxs : With `mins`, the high corner of the field's box, relative to its origin, e.g. 400 150 30.
  name : Its name, unique in the level, which the chart labels it and the spawn setting chooses it by, e.g. "Bertangles".
  targetname : The name its spawn points target it by.
  aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. With none it keeps none, and is idle: no aerodrome of the level, nor are the spawn points that target it. A map carries every field that a scenario might use, with no aircraft, and each scenario sets the aircraft of those it flies from.
@@ -526,6 +528,15 @@ void G_func_aerodrome(GameEntity *ent) {
     G_Warn("%s has no brush and no origin: no one spawns at it\n", etos(ent));
     G_FreeEntity(ent);
     return;
+  }
+
+  // a point with `mins` and `maxs`, about its origin, is a field that they bound, as a brush does; with neither,
+  // it is a place aloft
+  const Entity *mins = gi.EntityValue(ent->def, "mins"), *maxs = gi.EntityValue(ent->def, "maxs");
+  const bool field = point && (mins->parsed & ENTITY_VEC3) && (maxs->parsed & ENTITY_VEC3);
+  if (field) {
+    ent->bounds = MakeBox3(mins->vec3, maxs->vec3);
+    ent->absBounds = Box3_Translate(ent->bounds, ent->s.origin);
   }
 
   ent->solid = SOLID_NOT;
@@ -558,7 +569,7 @@ void G_func_aerodrome(GameEntity *ent) {
 
   aerodrome->entity = ent;
   aerodrome->team = G_ClassTeam(ent->classname);
-  aerodrome->air = point || !(gi.BoxContents(ent->absBounds) & CONTENTS_MASK_SOLID);
+  aerodrome->air = point ? !field : !(gi.BoxContents(ent->absBounds) & CONTENTS_MASK_SOLID);
   aerodrome->point = point;
   Str_Copy(aerodrome->name, name, sizeof(aerodrome->name));
 
@@ -628,7 +639,7 @@ static void G_Aerodrome_Publish(const GameAerodrome *aerodrome) {
   InfoString_Set(info, "team", va("%d", aerodrome->team ? aerodrome->team->id : TEAM_NONE));
   InfoString_Set(info, "air", aerodrome->air ? "1" : "0");
   if (aerodrome->point) {
-    const Vec3 o = aerodrome->entity->s.origin;
+    const Vec3 o = aerodrome->air ? aerodrome->entity->s.origin : Box3_Center(aerodrome->entity->absBounds);
     InfoString_Set(info, "origin", va("%d %d %d", (int32_t) o.x, (int32_t) o.y, (int32_t) o.z));
   } else {
     InfoString_Set(info, "entity", va("%d", aerodrome->entity->s.number));
