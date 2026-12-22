@@ -1,3 +1,5 @@
+import contextlib
+import io
 import math
 import tempfile
 import unittest
@@ -460,6 +462,24 @@ class BuildingsTest(unittest.TestCase):
     self.assertFalse([v for v in pruned if math.hypot(v[0] - 600, v[1] - 170) < 60])
     self.assertTrue(near(pruned, -600))
     self.assertTrue(near(pruned, 0))
+
+  def test_villages_given_are_the_villages_alone(self):
+    # a real map knows its villages: one given at x 600, along the road, and the square in the middle is none
+    placed, counts = sceneryfu.build(self.entities, self.ground, self.terrain,
+                                     sceneryfu.Buildings(self.manifest, farm_density=0.0, villages=[(600.0, 0.0)], seed=3))
+    self.assertEqual(counts["villages"], 1)
+    found = lots(placed, self.manifest)
+    churches = [lot for lot, b in found if b.category == "church"]
+    self.assertEqual(len(churches), 1)
+    self.assertLess(math.hypot(churches[0].x - 600, churches[0].y), 110)
+    self.assertGreater(sum(1 for lot, _ in found if math.hypot(lot.x - 600, lot.y) <= 220), 10)
+    self.assertFalse([lot for lot, _ in found if math.hypot(lot.x, lot.y) <= 220])
+
+  def test_a_village_needs_buildings(self):
+    with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+      sceneryfu.parse_args(["--village", "600", "0"])
+    args = sceneryfu.parse_args(["--buildings", "b.json", "--terrain", "t.png", "--village", "600", "0", "--village", "-5", "7"])
+    self.assertEqual(args.village, [[600.0, 0.0], [-5.0, 7.0]])
 
   def test_buildings_face_the_road(self):
     self.assertGreater(len(self.lots), 30)

@@ -740,6 +740,8 @@ far their walls reach below the ground.
 - Villages stand where a road widens into a square, as `terrainfu map`'s villages do, and where roads meet.
   With `--village-spur LENGTH`, a dead end no longer than that, as a lane to a farm or a track to a gun's
   position is, makes no village, where it meets a road or where it widens at its end.
+  A real map's roads meet at every crossroads, so `--village X Y`, repeatable, gives the villages' centers instead,
+  as its churches stand: given, they are the villages alone, and its squares and crossroads make none.
   Within `--village-radius` (default 220) houses line every road and square but a few: `--village-density`
   (default 0.85) is the share of the frontage built on, and a barn or a shed stands behind
   `--yard-density` (default 0.5) of them.
