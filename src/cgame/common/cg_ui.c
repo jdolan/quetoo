@@ -413,30 +413,31 @@ void Cg_ReleasePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view) {
  */
 void Cg_ResizePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view, SDL_Size size) {
 
-  if (*framebuffer && ((*framebuffer)->size.w != size.w || (*framebuffer)->size.h != size.h)) {
-    Cg_ReleasePreviewFramebuffer(framebuffer, view);
+  // the preview clears to its view's background, so that a stylesheet can match it to what
+  // stands behind the view; a view with none clears to the dark of Quetoo's panels
+  SDL_FColor clear = { .031f, .082f, .102f, 1.f };
+
+  const SDL_Color background = view ? ((View *) view)->backgroundColor : (SDL_Color) { 0 };
+  if (background.a) {
+    clear = (SDL_FColor) { background.r / 255.f, background.g / 255.f, background.b / 255.f, 1.f };
   }
 
-  if (*framebuffer == NULL) {
+  Framebuffer *made = cgi.ResizeFramebuffer(*framebuffer, &(GPU_FramebufferCreateInfo) {
+    .size = size,
+    .colorAttachments = {
+      { .format = R_VIEW_COLOR_FORMAT, .clearColor = clear },
+      { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
+    },
+    .numColorTargets = 2,
+    .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
+  });
 
-    // the preview clears to its view's background, so that a stylesheet can match it to what
-    // stands behind the view; a view with none clears to the dark of Quetoo's panels
-    SDL_FColor clear = { .031f, .082f, .102f, 1.f };
-
-    const SDL_Color background = view ? ((View *) view)->backgroundColor : (SDL_Color) { 0 };
-    if (background.a) {
-      clear = (SDL_FColor) { background.r / 255.f, background.g / 255.f, background.b / 255.f, 1.f };
+  // the picture of the framebuffer that it replaces goes with it
+  if (made != *framebuffer) {
+    if (view) {
+      view->texture = release(view->texture);
     }
-
-    *framebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
-      .size = size,
-      .colorAttachments = {
-        { .format = R_VIEW_COLOR_FORMAT, .clearColor = clear },
-        { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
-      },
-      .numColorTargets = 2,
-      .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
-    });
+    *framebuffer = made;
   }
 }
 

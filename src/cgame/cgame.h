@@ -38,7 +38,7 @@
 #include <Objectively/RESTClient.h>
 #include <Objectively/Vector.h>
 
-#define CGAME_API_VERSION 76
+#define CGAME_API_VERSION 77
 
 /**
  * @brief The client game import struct imports engine functionailty to the client game.
@@ -963,16 +963,30 @@ typedef struct {
 
   /**
    * @brief Creates a Framebuffer from @p info, scaled to the current render
-   * scale and forced to the shared scene sample count.
+   * scale and, with a depth attachment, forced to the shared scene sample count.
    * @param info Framebuffer creation parameters. @p info->size is a logical
    *   (point) size; it's scaled internally by the display's pixel density and
-   *   by r_framebufferScale. @p info->sampleCount is overridden to match the
-   *   main scene's, since the shared mesh/bsp pipelines are built with that
-   *   exact sample count baked in. All other fields (attachments, formats,
+   *   by r_framebufferScale. @p info->sampleCount is overridden: to match the
+   *   main scene's for a framebuffer with a depth attachment, since the shared
+   *   mesh/bsp pipelines are built with that exact sample count baked in; and to
+   *   one sample for one without, which only a full-screen pass, such as a
+   *   view's `postFramebuffer`, draws. All other fields (attachments, formats,
    *   clear values) are used as given.
    * @return The framebuffer.
    */
   Framebuffer *(*CreateFramebuffer)(const GPU_FramebufferCreateInfo *info);
+
+  /**
+   * @brief Returns @p framebuffer if it is what CreateFramebuffer would make from
+   * @p info now, or else releases it and creates one.
+   * @details A framebuffer's size is scaled, so it is not the size asked for, and its
+   * sample count follows `r_antialias`. Compare a framebuffer with neither: keep the
+   * one this returns, each frame.
+   * @param framebuffer The framebuffer, or `NULL` for none yet.
+   * @param info Framebuffer creation parameters, as for CreateFramebuffer.
+   * @return @p framebuffer, or the framebuffer made in its place.
+   */
+  Framebuffer *(*ResizeFramebuffer)(Framebuffer *framebuffer, const GPU_FramebufferCreateInfo *info);
 
   /**
    * @brief Destroys the specified framebuffer, releasing its resources.

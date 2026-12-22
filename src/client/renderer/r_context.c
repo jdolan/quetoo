@@ -218,16 +218,48 @@ SDL_Size R_FramebufferSize(const SDL_Size size) {
 }
 
 /**
- * @brief Creates a framebuffer using scaled dimensions and the scene sample count.
+ * @return The sample count of a framebuffer made from @p info: the scene's, for one with a depth
+ * attachment, which the scene's pipelines draw, as they are built for it; or one, for one without,
+ * which only a full-screen pass can draw, as every pipeline of the scene tests depth.
+ */
+static SDL_GPUSampleCount R_FramebufferSamples(const GPU_FramebufferCreateInfo *info) {
+  return info->depthAttachment.format == SDL_GPU_TEXTUREFORMAT_INVALID ? SDL_GPU_SAMPLECOUNT_1 : renderSceneSamples;
+}
+
+/**
+ * @brief Creates a framebuffer using scaled dimensions and, with a depth attachment, the scene sample count.
  */
 Framebuffer *R_CreateFramebuffer(const GPU_FramebufferCreateInfo *info) {
 
   GPU_FramebufferCreateInfo create = *info;
 
   create.size = R_FramebufferSize(info->size);
-  create.sampleCount = renderSceneSamples;
+  create.sampleCount = R_FramebufferSamples(info);
 
   return $(renderContext.device, createFramebuffer, &create);
+}
+
+/**
+ * @brief Returns @p framebuffer if it is what @p info would make now, at its scaled size and sample count,
+ * or else releases it, and makes one.
+ * @details The size of a framebuffer is scaled, so it is not the size asked for, and its sample count
+ * follows `r_antialias`, so a caller that compares a framebuffer with what it asked for remakes it
+ * each frame, or keeps it after the scene's sample count changes.
+ */
+Framebuffer *R_ResizeFramebuffer(Framebuffer *framebuffer, const GPU_FramebufferCreateInfo *info) {
+
+  if (framebuffer) {
+    const SDL_Size size = R_FramebufferSize(info->size);
+
+    if (framebuffer->size.w == size.w && framebuffer->size.h == size.h &&
+        framebuffer->sampleCount == R_FramebufferSamples(info)) {
+      return framebuffer;
+    }
+
+    R_DestroyFramebuffer(framebuffer);
+  }
+
+  return R_CreateFramebuffer(info);
 }
 
 /**
