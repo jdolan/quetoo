@@ -285,7 +285,8 @@ static int32_t optionAircraft(const Option *option) {
 }
 
 /**
- * @return The Option of the aircraft that the setting, as `<aircraft>/<livery>`, is of, or `NULL`.
+ * @return The Option of the aircraft that the setting, as `<aircraft>/<livery>`, is of, or `NULL`. A
+ * bare `<aircraft>`, which the game flies in its default livery, is of that aircraft too.
  */
 static Option *aircraftOfSetting(const Select *select, const char *setting) {
 
@@ -296,7 +297,7 @@ static Option *aircraftOfSetting(const Select *select, const char *setting) {
     const char *name = Pm_Aircraft(optionAircraft(option))->name;
     const size_t length = strlen(name);
 
-    if (!Str_CaseCompareN(setting, name, length) && setting[length] == '/') {
+    if (!Str_CaseCompareN(setting, name, length) && (setting[length] == '/' || setting[length] == '\0')) {
       return option;
     }
   }
