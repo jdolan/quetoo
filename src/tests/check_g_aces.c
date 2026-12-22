@@ -974,42 +974,51 @@ END_TEST
 static const char *const cappyAerodromes =
   "{ \"classname\" \"worldspawn\" \"message\" \"Cappy\" }\n";
 
-enum { BERTANGLES, AIR_CHUIGNES, CAPPY, AIR_DOMPIERRE, NUM_CAPPY_AERODROMES };
+#define MAX_CAPPY_AERODROMES 10
 
 /**
- * @brief cappy's scenarios, and the aircraft that each of its aerodromes keeps in each, by the order of
- * `cappyAerodromes`: the aircraft of each team that flew over the Somme in that quarter, in chronological
- * order from the summer of 1915 to the autumn of 1918.
+ * @brief cappy's scenarios, and the aircraft that each of its aerodromes keeps in each, in the order that the
+ * scenario's file defines them: the aircraft of each team that flew over the Somme in that quarter, in
+ * chronological order from the summer of 1915 to the autumn of 1918. A scenario's aerodromes are its own: it
+ * flies from some of the map's fields, and an air start of each team's.
  */
 static const struct {
   const char *scenario;
-  const char *kept[NUM_CAPPY_AERODROMES];
+  const char *kept[MAX_CAPPY_AERODROMES];
 } cappyScenarios[] = {
   {
     .scenario = "summer-1915",
     .kept = {
-      [BERTANGLES] = "bristol-scout airco-dh2 caudron-g3",
-      [CAPPY] = "fokker-e3 albatros-b2",
-      [AIR_CHUIGNES] = "bristol-scout airco-dh2",
-      [AIR_DOMPIERRE] = "fokker-e3",
+      "bristol-scout airco-dh2", // Air start near Chuignes
+      "fokker-e3", // Air start near Dompierre
+      "bristol-scout airco-dh2 caudron-g3", // Allonville
+      "fokker-e3 albatros-b2", // Bernes
     },
   },
   {
     .scenario = "winter-1917",
     .kept = {
-      [BERTANGLES] = "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4",
-      [CAPPY] = "albatros-d3 albatros-d1 halberstadt-d3 albatros-c3 albatros-b2",
-      [AIR_CHUIGNES] = "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane",
-      [AIR_DOMPIERRE] = "albatros-d3 albatros-d1 halberstadt-d3",
+      "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4", // Bertangles
+      "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane", // Air start near Chuignes
+      "albatros-d3 albatros-d1 halberstadt-d3 albatros-c3 albatros-b2", // Cappy
+      "albatros-d3 albatros-d1 halberstadt-d3", // Air start near Dompierre
+      "nieuport-17 spad-s7 airco-dh2 sopwith-triplane", // Allonville
+      "raf-be12 caudron-g4 airco-dh2", // Vert Galant
+      "nieuport-17 spad-s7 sopwith-triplane", // Villers-Bretonneux
+      "albatros-d3 albatros-d1 halberstadt-d3", // Bernes
+      "albatros-c3 albatros-b2 albatros-d1", // Peronne
+      "albatros-d3 halberstadt-d3 albatros-b2", // Cartigny
     },
   },
   {
     .scenario = "autumn-1917",
     .kept = {
-      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14",
-      [CAPPY] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 albatros-b2 gotha-g5",
-      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane",
-      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1",
+      "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14", // Bertangles
+      "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane", // Air start near Chuignes
+      "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 albatros-b2 gotha-g5", // Cappy
+      "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1", // Air start near Dompierre
+      "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane", // Vert Galant
+      "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1", // Peronne
     },
   },
 };
@@ -1071,7 +1080,7 @@ static bool Test_SpawnScenario(const char *scenario) {
   gameNumAerodromes = 0;
   scenarioWarnings = 0;
 
-  static GameEntity ents[NUM_CAPPY_AERODROMES];
+  static GameEntity ents[MAX_CAPPY_AERODROMES];
   memset(ents, 0, sizeof(ents));
 
   // the aerodromes, after the worldspawn, among the balloons that a scenario may set
@@ -1083,7 +1092,7 @@ static bool Test_SpawnScenario(const char *scenario) {
       continue;
     }
 
-    ck_assert_int_lt(i, NUM_CAPPY_AERODROMES);
+    ck_assert_int_lt(i, MAX_CAPPY_AERODROMES);
     GameEntity *ent = &ents[i++];
     ent->def = def;
     ent->classname = Entity_Value(def, "classname")->string;
@@ -1189,14 +1198,18 @@ START_TEST(scenario_aircraft_sets)
       }
 
       ck_assert_int_eq(0, scenarioWarnings);
-      ck_assert_int_eq(NUM_CAPPY_AERODROMES, gameNumAerodromes);
+      int32_t numAerodromes = 0;
+      while (numAerodromes < MAX_CAPPY_AERODROMES && cappyScenarios[m].kept[numAerodromes]) {
+        numAerodromes++;
+      }
+      ck_assert_int_eq(numAerodromes, gameNumAerodromes);
 
-      for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
+      for (int32_t a = 0; a < numAerodromes; a++) {
         const GameAerodrome *aerodrome = &gameAerodromes[a];
         const char *kept = cappyScenarios[m].kept[a];
 
         ck_assert_str_eq(kept, aerodrome->aircraft);
-        ck_assert(aerodrome->air == (a == AIR_CHUIGNES || a == AIR_DOMPIERRE));
+        ck_assert(aerodrome->air == !Str_CompareN(aerodrome->name, "Air start", 9));
         ck_assert_ptr_nonnull(aerodrome->team);
 
         for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
@@ -1209,25 +1222,39 @@ START_TEST(scenario_aircraft_sets)
         }
       }
 
-      for (int32_t field = BERTANGLES; field <= CAPPY; field += CAPPY - BERTANGLES) {
-        const char *fieldKept = cappyScenarios[m].kept[field];
-        const char *airKept = cappyScenarios[m].kept[field == BERTANGLES ? AIR_CHUIGNES : AIR_DOMPIERRE];
+      // each team's air start keeps what its fields keep, and its fields keep two-seaters or bombers besides
+      for (int32_t air = 0; air < numAerodromes; air++) {
+        if (!gameAerodromes[air].air) {
+          continue;
+        }
 
         int32_t more = 0;
         for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-          if (Pm_AircraftKept(airKept, i)) {
-            ck_assert(Pm_AircraftKept(fieldKept, i));
-          } else if (Pm_AircraftKept(fieldKept, i)) {
-            // what a field keeps beyond its air start's fighters is its two-seaters, armed or not
-            ck_assert_msg(Pm_Aircraft(i)->crew > 1 || Pm_Aircraft(i)->numGuns == 0, "%s is kept by a field alone, and is a single-seat fighter",
-                          Pm_Aircraft(i)->name);
-            more++;
+          const bool airKeeps = Pm_AircraftKept(cappyScenarios[m].kept[air], i);
+          bool fieldsKeep = false;
+
+          for (int32_t f = 0; f < numAerodromes; f++) {
+            if (gameAerodromes[f].air || gameAerodromes[f].team != gameAerodromes[air].team) {
+              continue;
+            }
+            if (Pm_AircraftKept(cappyScenarios[m].kept[f], i)) {
+              fieldsKeep = true;
+              if (!airKeeps) {
+                // what a field keeps beyond its air start's fighters is its two-seaters, armed or not
+                ck_assert_msg(Pm_Aircraft(i)->crew > 1 || Pm_Aircraft(i)->numGuns == 0,
+                              "%s is kept by a field alone, and is a single-seat fighter", Pm_Aircraft(i)->name);
+                more++;
+              }
+            }
           }
+
+          ck_assert_msg(!airKeeps || fieldsKeep, "%s keeps %s, which no field of its team does",
+                        gameAerodromes[air].name, Pm_Aircraft(i)->name);
         }
         ck_assert_int_gt(more, 0);
       }
 
-      for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
+      for (int32_t a = 0; a < numAerodromes; a++) {
         GameAerodrome *aerodrome = &gameAerodromes[a];
 
         // an aircraft of the aerodrome's team, which it does not keep
