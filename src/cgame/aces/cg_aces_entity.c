@@ -1131,6 +1131,11 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     }
   }
 
+  // and the air that passes it, but ours, or whose we watch, which is heard about the eye
+  if (ent != cgi.client->entity) {
+    Cg_AircraftWindSound(ent, a, e.origin);
+  }
+
   // on the ground, it raises dust as it rolls, and as its slipstream blows the turf; ours, seen from
   // the cockpit, rises behind us, as our exhaust does, rather than over the cockpit as we roll on
   if (distance < CG_EXHAUST_RANGE) {

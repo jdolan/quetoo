@@ -997,6 +997,15 @@ void Cg_LoadWindSound(void);
 void Cg_AddWindSound(void);
 
 /**
+ * @brief Sounds another aircraft's slipstream, at it, as its rush and its wires are heard from outside
+ * it, from the ground or from another aircraft: as loud as its airspeed, against its never-exceed
+ * speed, and its wires singing from a glide, so that one gliding in with its engine stopped is heard as
+ * it comes. Every client hears every aircraft's, from what the game tells it of each, as it hears
+ * their engines; our own is Cg_AddWindSound's, about the eye.
+ */
+void Cg_AircraftWindSound(const ClientEntity *ent, const PMoveAircraft *aircraft, const Vec3 origin);
+
+/**
  * @brief Loads the windsock's models, and finds the level's windsocks among its entities, each hung
  * as the wind at it hangs it now, its tail fluttering in a phase of its own.
  */
