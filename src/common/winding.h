@@ -45,6 +45,15 @@
 #define ON_EPSILON       .1f
 
 /**
+ * @brief The most points a winding of `n` points can be clipped or split into: each point gives at
+ * most two, itself and the point where its edge crosses the plane. A convex winding crosses a plane
+ * twice at most, but points that lie on the plane, as a long edge's do when it lies along it, fall
+ * to either side of it by their rounding, a thousandth of a unit some thousands of units out, and
+ * each that falls to the other side from its neighbor adds a crossing.
+ */
+#define WINDING_CLIP_POINTS(n) (2 * (n))
+
+/**
  * @brief Plane side constants for winding and BSP recursion.
  */
 #define SIDE_FRONT       1
