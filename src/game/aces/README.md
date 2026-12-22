@@ -816,9 +816,9 @@ its title names, and the brief that the respawn menu shows the pilot. Its title 
 balloon bust, a combat patrol or an aerodrome raid, and a kitchen sink, War on the Western Front, where
 they all count. Each is set by a `func_objective` (see Objectives), with `objective_limit` in its worldspawn.
 
-Every scenario stands guns, each team as many as its year had at the front, which aces-data's
-`scripts/aces/cappy_guns.py` writes at the end of it, at the map's gun sites beside its roads, where the
-ground shows them from the air:
+Every scenario stands guns, each team as many as its year had at the front, which the
+scenario holds as its own entities, at the gun sites that the map's ground is painted with beside its
+roads, where the ground shows them from the air:
 
 | Year | Guns, each team's | Anti-aircraft guns | Machine gun nests |
 |---|---|---|---|
