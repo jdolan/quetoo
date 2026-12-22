@@ -11,10 +11,8 @@ all tool textures (common/, such as sky, caulk and clip) is not ground. So scene
 brushes, not only on terrainfu's, and its extent is that of the ground brushes.
 
 Buildings stand along a terrain map's roads. A map holds no aerodrome of its own: each scenario lays its fields out
-where it likes, and stands their hangars (misc_hangar) and windsocks. --flats gives the map's flats, the level ground
-`terrainfu level` makes for the fields, as a flats file: one to a line, `X Y LENGTH WIDTH HEADING`
-(toolcommon.load_flats). The buildings keep --flat-keep-out from each flat's middle. The manifest's "aerodrome" kind,
-the hangars, is drawn nowhere.
+where it likes, and stands their hangars (misc_hangar) and windsocks, most often on the flat ground its heightmap is
+painted with. The manifest's "aerodrome" kind, the hangars, is drawn nowhere.
 
 A density mask is an image over the ground's extent, with its top row to the north, as a heightmap is.
 A channel's value is the chance that a model is kept there. By convention the channels are R for roads,
@@ -31,7 +29,7 @@ from itertools import combinations
 
 from mapfile import HULL, Entity, MapError, brush_planes, brush_vertices, fmt, load_image, prism_brush, read_map, \
   write_map
-from toolcommon import MAX_QPATH, load_flats, open_image
+from toolcommon import MAX_QPATH, open_image
 
 # the size of the grid cells by which brushes and models are found near a point
 GRID = 256.0
@@ -737,10 +735,6 @@ def infill(terrain: TerrainMap, b: Buildings, pool: list, rng, place, draw) -> i
   return placed
 
 
-# how far from each flat's middle the buildings along the roads keep, by default
-FLAT_KEEP_OUT = 600.0
-
-
 def hull(entity, building: Building, ground: Ground) -> list:
   """The lines of a building's hull, a brush of clip that aircraft strike and nothing draws: its box, turned
   as the building stands, from its foundation below the lowest ground under it to its top."""
@@ -984,7 +978,7 @@ def load_terrain(path: str, bounds, city: str = None, spur: float = 0.0):
 
 SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "mask")
 BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_spur", "village_density", "yard_density", "farm_density", "city_density",
-                    "weight", "flats", "flat_keep_out")
+                    "weight")
 
 
 def parse_args(argv=None):
@@ -1050,11 +1044,6 @@ def parse_args(argv=None):
   p.add_argument("--weight", nargs=3, action="append", default=[], metavar=("KIND", "VILLAGE", "COUNTRYSIDE"),
                  help="buildings: how often a kind of building is drawn in a village and in the countryside, over "
                       "the defaults; repeatable")
-  p.add_argument("--flats", metavar="FILE",
-                 help="buildings: the map's flats, where scenarios lay out their aerodromes, one to a line as X Y "
-                      "LENGTH WIDTH HEADING: the buildings keep --flat-keep-out from each")
-  p.add_argument("--flat-keep-out", type=float,
-                 help=f"flats: how far from each flat's middle the buildings along the roads keep (default {FLAT_KEEP_OUT:g})")
   p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="place nothing within R of this point; repeatable")
   p.add_argument("--margin", type=float, default=0.0,
@@ -1078,8 +1067,6 @@ def parse_args(argv=None):
       p.error(f"--{given[0].replace('_', '-')} needs --buildings")
   elif not args.terrain:
     p.error("--buildings needs --terrain, for its roads")
-  if args.flat_keep_out is not None and not args.flats:
-    p.error("--flat-keep-out needs --flats")
   return args
 
 
@@ -1116,10 +1103,8 @@ def main(argv=None) -> int:
       if unweighted:
         print(f"sceneryfu: never drawing {', '.join(unweighted)}, which --weight does not name", file=sys.stderr)
       ground = Ground(entities)
-      flats = load_flats(args.flats, SceneryError) if args.flats else []
-      reach = FLAT_KEEP_OUT if args.flat_keep_out is None else args.flat_keep_out
-      keep_out = [tuple(k) for k in args.keep_out] + [(flat.x, flat.y, reach) for flat in flats]
-      b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=keep_out, margin=args.margin,
+      b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
+                    margin=args.margin,
                     seed=args.seed)
       for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density"):
         if getattr(args, name) is not None:
