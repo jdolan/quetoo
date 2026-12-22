@@ -1162,9 +1162,10 @@ bool Pm_EngineCatches(const PMoveAircraft *aircraft, const PMoveControls *contro
 
 /**
  * @return How far the engine is starved of fuel, from 0, fed, to 1, out, after `dt` seconds at the
- * load factor, in g along the aircraft's up axis. Below zero g the fuel in an inline's float chamber,
- * or in the pipe from a rotary's tank, which feeds from its floor, runs to their tops, away from the
- * jet, and the engine runs on what is left at it for a few seconds; at zero g and above it runs back.
+ * load factor, in g along the aircraft's up axis. Below a little negative g the fuel in an inline's
+ * float chamber, or in the pipe from a rotary's tank, which feeds from its floor, runs to their tops,
+ * away from the jet, the faster the more negative the load, and the engine runs on what is left at it
+ * for a few seconds, inverted; above it, the fuel runs back.
  */
 float Pm_FuelStarvation(const PMoveAircraft *aircraft, float starved, float loadFactor, float dt);
 

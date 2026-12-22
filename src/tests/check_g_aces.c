@@ -1624,7 +1624,8 @@ END_TEST
 /**
  * @brief Negative g starves an engine of its fuel: it falters, and stops, and is told to every client
  * as a lean engine is, so that it coughs; at positive g again it catches by itself, the pilot's levers
- * as they were, and gives its full power. A brief push does neither.
+ * as they were, and gives its full power. A light push, held, does neither, nor does a roll through
+ * inverted.
  */
 START_TEST(engine_starves_under_negative_g)
   {
@@ -1643,20 +1644,27 @@ START_TEST(engine_starves_under_negative_g)
     PMoveControls controls = { .throttle = 1.f };
     controls.mixture = Pm_IdealMixture(a, 0.f);
 
-    // half a second of it does nothing
-    for (int32_t i = 0; i < 50; i++) {
+    // a light push, held, does nothing
+    for (int32_t i = 0; i < 1000; i++) {
+      G_RunEngine(cl, s, &controls, true, -.25f, .01f);
+    }
+    ck_assert_float_eq(0.f, s->starved);
+    ck_assert_float_eq(1.f, s->power);
+
+    // nor does a second and a half inverted, a roll through it
+    for (int32_t i = 0; i < 150; i++) {
       G_RunEngine(cl, s, &controls, true, -1.f, .01f);
     }
     ck_assert_float_eq(1.f, s->power);
 
-    for (int32_t i = 0; i < 50; i++) {
+    for (int32_t i = 0; i < 200; i++) {
       G_RunEngine(cl, s, &controls, true, 1.f, .01f);
     }
     ck_assert_float_eq(0.f, s->starved);
 
-    // held, it falters, coughing, and stops within a few seconds
+    // held inverted, it falters, coughing, and stops within a few seconds
     float falters = 0.f, stops = 0.f;
-    for (int32_t i = 1; i <= 500 && !stops; i++) {
+    for (int32_t i = 1; i <= 800 && !stops; i++) {
       G_RunEngine(cl, s, &controls, true, -1.f, .01f);
       if (!falters && s->power < 1.f) {
         falters = i * .01f;
@@ -1668,8 +1676,8 @@ START_TEST(engine_starves_under_negative_g)
       }
     }
 
-    ck_assert(falters > .5f && falters < stops);
-    ck_assert(stops > 1.f && stops < 4.f);
+    ck_assert(falters > 1.5f && falters < stops);
+    ck_assert(stops > 3.5f && stops < 6.5f);
     ck_assert_float_eq(1.f, s->engine);
 
     // it is not heard firing, and runs on nothing, until the g is positive again

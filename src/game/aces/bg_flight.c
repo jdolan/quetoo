@@ -972,18 +972,26 @@ bool Pm_EngineCatches(const PMoveAircraft *a, const PMoveControls *controls, flo
 }
 
 /**
- * @brief How long, in seconds, below zero g starves each kind of engine, and how long its fuel takes to
- * run back to its jet at zero g and above. An inline's float carburettor draws its jet from the floor of
- * its float chamber, to which its fuel no longer falls: a float carburettor keeps working under negative
- * g for only a few seconds, which is why the pressure carburettor was made, a generation later. A
- * rotary's carburettor has no float chamber, but its tank, pressurised or gravity fed, feeds from its
- * floor, so that inverted the fuel is at its top and air at its outlet, and none reaches the engine (the
- * Great War Forum's "Inverted fuel supply", of Oliver Stewart's Camel, whose later tanks were modified
- * for minutes of it); it runs a little longer, on what is in its pipe. Their times are estimates.
+ * @brief How long, in seconds, a full negative g, inverted, starves each kind of engine, and how long its
+ * fuel takes to run back to its jet once the load is above PM_STARVE_LOAD. An inline's float carburettor
+ * draws its jet from the floor of its float chamber, to which its fuel no longer falls: a float carburettor
+ * keeps working under negative g for only a few seconds, which is why the pressure carburettor was made, a
+ * generation later. A rotary's carburettor has no float chamber, but its tank, pressurised or gravity fed,
+ * feeds from its floor, so that inverted the fuel is at its top and air at its outlet, and none reaches the
+ * engine (the Great War Forum's "Inverted fuel supply", of Oliver Stewart's Camel, whose later tanks were
+ * modified for minutes of it); it runs a little longer, on what is in its pipe. Their times are estimates,
+ * set long enough that a roll through inverted, or a short push, does not cost the engine.
  */
-#define PM_STARVE_INLINE 2.f
-#define PM_STARVE_ROTARY 3.f
+#define PM_STARVE_INLINE 4.f
+#define PM_STARVE_ROTARY 6.f
 #define PM_STARVE_REFILL 2.f
+
+/**
+ * @brief The load factor, in g, below which an engine starves: the fuel still settles to the jet at a little
+ * negative g, as in a push over the top of a climb or a bunt into a dive. Below it, an engine starves the
+ * faster the more negative the load, at the full rate at -1 g.
+ */
+#define PM_STARVE_LOAD -.3f
 
 /**
  * @brief How far starved an engine falters, losing its power, and how far it must be fed again to
@@ -997,8 +1005,9 @@ bool Pm_EngineCatches(const PMoveAircraft *a, const PMoveControls *controls, flo
  */
 float Pm_FuelStarvation(const PMoveAircraft *a, float starved, float loadFactor, float dt) {
 
-  if (loadFactor < 0.f) {
-    return Minf(1.f, starved + dt / (a->engine == PM_ENGINE_INLINE ? PM_STARVE_INLINE : PM_STARVE_ROTARY));
+  if (loadFactor < PM_STARVE_LOAD) {
+    const float rate = Clampf01((PM_STARVE_LOAD - loadFactor) / (1.f + PM_STARVE_LOAD));
+    return Minf(1.f, starved + rate * dt / (a->engine == PM_ENGINE_INLINE ? PM_STARVE_INLINE : PM_STARVE_ROTARY));
   }
 
   return Maxf(0.f, starved - dt / PM_STARVE_REFILL);
