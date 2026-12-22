@@ -27,6 +27,17 @@ Quetoo quetoo;
 #define TEST_FILE_CONTENTS "This is a file written by check_filesystem.\n"
 
 /**
+ * @brief A file that both the -w directory and the test game's directory of a -p root hold.
+ */
+#define TEST_ORDER_FILE "check_filesystem_order.txt"
+
+/**
+ * @brief The -p root, whose directory of the test game Fs_SetGame mounts after Fs_Init has mounted
+ * the -w directory.
+ */
+static char root[MAX_OS_PATH];
+
+/**
  * @brief Setup fixture.
  */
 void setup(void) {
@@ -203,6 +214,24 @@ START_TEST(check_Fs_Unmount) {
 
 } END_TEST
 
+START_TEST(check_Fs_WriteDirFirst) {
+
+  File *f = Fs_OpenWrite(TEST_ORDER_FILE);
+  ck_assert(f != NULL);
+  ck_assert(Fs_Write(f, "write", 1, 5) == 5);
+  ck_assert(Fs_Close(f));
+
+  // the -w directory is read before the game's directories, whenever they were mounted
+  Test_AssertContents(TEST_ORDER_FILE, "write");
+
+  char path[MAX_OS_PATH];
+  Str_Format(path, sizeof(path), "%s/%s", Fs_WriteDir(), TEST_ORDER_FILE);
+  ck_assert(SDL_RemovePath(path));
+
+  Test_AssertContents(TEST_ORDER_FILE, "root");
+
+} END_TEST
+
 START_TEST(check_Fs_SetSearchPath) {
   const char *name = "check_filesystem/shared.txt";
 
@@ -246,7 +275,31 @@ START_TEST(check_Fs_SetSearchPath) {
  */
 int32_t main(int32_t argc, char **argv) {
 
-  Test_Init(argc, argv);
+  // a -p root, with the test game's directory, which holds the file that the -w directory will too
+  char *cwd = SDL_GetCurrentDirectory();
+  Str_Format(root, sizeof(root), "%scheck_filesystem-root", cwd ? cwd : "./");
+  SDL_free(cwd);
+
+  char path[MAX_OS_PATH];
+  Str_Format(path, sizeof(path), "%s/%s", root, TEST_GAME);
+  SDL_CreateDirectory(path);
+
+  Str_Format(path, sizeof(path), "%s/%s/%s", root, TEST_GAME, TEST_ORDER_FILE);
+  FILE *f = fopen(path, "wb");
+  if (f) {
+    fputs("root", f);
+    fclose(f);
+  }
+
+  static char *args[64];
+  int32_t count = 0;
+  for (int32_t i = 0; i < argc && count < (int32_t) lengthof(args) - 2; i++) {
+    args[count++] = argv[i];
+  }
+  args[count++] = "-p";
+  args[count++] = root;
+
+  Test_Init(count, args);
 
   TCase *tcase = tcase_create("check_filesystem");
   tcase_add_checked_fixture(tcase, setup, teardown);
@@ -256,6 +309,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Fs_LoadFile);
   tcase_add_test(tcase, check_Fs_Unmount);
   tcase_add_test(tcase, check_Fs_SetSearchPath);
+  tcase_add_test(tcase, check_Fs_WriteDirFirst);
 
   Suite *suite = suite_create("check_filesystem");
   suite_add_tcase(suite, tcase);
