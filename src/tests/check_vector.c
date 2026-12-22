@@ -175,6 +175,26 @@ START_TEST(_Vec4_Bytes) {
   Test_AssertVec4Eq(g, h);
 } END_TEST
 
+START_TEST(_Vec4_Snorm) {
+
+  const Vec4s a = Vec4_Snorm(MakeVec4(1, -1, 0, 2));
+
+  ck_assert_int_eq(INT16_MAX, a.x);
+  ck_assert_int_eq(-INT16_MAX, a.y);
+  ck_assert_int_eq(0, a.z);
+  ck_assert_int_eq(INT16_MAX, a.w);
+
+  Test_AssertVec4Eq(MakeVec4(1, -1, 0, 1), Vec4s_Snorm(a));
+
+  const Vec4s b = { .x = INT16_MIN };
+  ck_assert(Vec4s_Snorm(b).x == -1.f);
+
+  const Vec3 n = Vec3_Normalize(MakeVec3(.3f, -.5f, .8f));
+  const Vec3 m = Vec4s_Snorm(Vec4_Snorm(Vec3_ToVec4(n, 0))).xyz;
+
+  ck_assert(Vec3_Distance(n, m) < 1.f / INT16_MAX);
+} END_TEST
+
 START_TEST(_Vec3_Vec2s) {
 
   {
@@ -230,6 +250,7 @@ int32_t main(int32_t argc, char **argv) {
 
   tcase = tcase_create("vec4");
   tcase_add_test(tcase, _Vec4_Bytes);
+  tcase_add_test(tcase, _Vec4_Snorm);
 
   suite_add_tcase(suite, tcase);
 

@@ -253,13 +253,11 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
     .num_vertex_buffers = 1,
     .vertex_attributes = (SDL_GPUVertexAttribute[]) {
       { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, position) },
-      { .location = 1, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, normal) },
-      { .location = 2, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, tangent) },
-      { .location = 3, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, bitangent) },
-      { .location = 4, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = offsetof(RenderBspVertex, diffusemap) },
-      { .location = 5, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, .offset = offsetof(RenderBspVertex, color) },
+      { .location = 1, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_SHORT4_NORM, .offset = offsetof(RenderBspVertex, normal) },
+      { .location = 2, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_SHORT4_NORM, .offset = offsetof(RenderBspVertex, tangent) },
+      { .location = 3, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = offsetof(RenderBspVertex, diffusemap) },
     },
-    .num_vertex_attributes = 6,
+    .num_vertex_attributes = 4,
   };
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
@@ -923,35 +921,23 @@ void R_InitBspPipeline(void) {
       {
         .location = 1,
         .buffer_slot = 0,
-        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_SHORT4_NORM,
         .offset = offsetof(RenderBspVertex, normal),
       },
       {
         .location = 2,
         .buffer_slot = 0,
-        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_SHORT4_NORM,
         .offset = offsetof(RenderBspVertex, tangent),
       },
       {
         .location = 3,
         .buffer_slot = 0,
-        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-        .offset = offsetof(RenderBspVertex, bitangent),
-      },
-      {
-        .location = 4,
-        .buffer_slot = 0,
         .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
         .offset = offsetof(RenderBspVertex, diffusemap),
       },
-      {
-        .location = 5,
-        .buffer_slot = 0,
-        .format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM,
-        .offset = offsetof(RenderBspVertex, color),
-      },
     },
-    .num_vertex_attributes = 6,
+    .num_vertex_attributes = 4,
   };
 
   SDL_GPUColorTargetDescription colorTargets[2] = {

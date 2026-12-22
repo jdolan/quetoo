@@ -228,9 +228,9 @@ static void R_UpdateBspNormals(const RenderView *view) {
       continue;
     }
 
-    const Vec3 normal[] = { pos, Vec3_Fmaf(pos, 8.f, v->normal) };
-    const Vec3 tangent[] = { pos, Vec3_Fmaf(pos, 8.f, v->tangent) };
-    const Vec3 bitangent[] = { pos, Vec3_Fmaf(pos, 8.f, v->bitangent) };
+    const Vec3 normal[] = { pos, Vec3_Fmaf(pos, 8.f, R_BspVertexNormal(v)) };
+    const Vec3 tangent[] = { pos, Vec3_Fmaf(pos, 8.f, R_BspVertexTangent(v)) };
+    const Vec3 bitangent[] = { pos, Vec3_Fmaf(pos, 8.f, R_BspVertexBitangent(v)) };
 
     R_Draw3DLines(SDL_GPU_PRIMITIVETYPE_LINELIST, normal, 2, COLOR_RGB_RED, true);
 

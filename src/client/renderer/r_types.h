@@ -587,29 +587,21 @@ typedef struct {
   Vec3 position;
 
   /**
-   * @brief The normal, for Phong shading.
+   * @brief The normal, for Phong shading, in signed normalized shorts, and in `w` the alpha of its
+   * face's blend: `SURF_BLEND_33`, `SURF_BLEND_66` or opaque.
    */
-  Vec3 normal;
+  Vec4s normal;
 
   /**
-   * @brief The tangent, for per-pixel lighting.
+   * @brief The tangent, for per-pixel lighting, in signed normalized shorts, and in `w` the sign of
+   * the bitangent, which is `cross(normal, tangent) * w`.
    */
-  Vec3 tangent;
-
-  /**
-   * @brief The bitangent, for per-pixel lighting.
-   */
-  Vec3 bitangent;
+  Vec4s tangent;
 
   /**
    * @brief The diffusemap texture coordinate.
    */
   Vec2 diffusemap;
-
-  /**
-   * @brief The color, for alpha blending and vertex lighting effects.
-   */
-  Color32 color;
 } RenderBspVertex;
 
 /**

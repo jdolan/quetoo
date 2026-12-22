@@ -28,7 +28,7 @@
  * @brief BSP file identification.
  */
 #define BSP_IDENT             (('P' << 24) + ('S' << 16) + ('B' << 8) + 'I') // "IBSP"
-#define BSP_VERSION           84
+#define BSP_VERSION           85
 
 /**
  * @brief BSP file format limits.
@@ -305,6 +305,9 @@ typedef struct {
 
 /**
  * @brief The BSP vertex type.
+ * @details The normal and the tangent are signed normalized shorts (`Vec4_Snorm`), which a GPU
+ * reads as `SHORT4_NORM`. The bitangent is not stored: it is `cross(normal, tangent) * tangent.w`.
+ * Nor is a color: a face's blend alpha is its brush side's `SURF_BLEND_33` or `SURF_BLEND_66`.
  */
 typedef struct {
   /**
@@ -313,29 +316,19 @@ typedef struct {
   Vec3 position;
 
   /**
-   * @brief Vertex normal vector.
+   * @brief Vertex normal vector, and `0` in `w`.
    */
-  Vec3 normal;
+  Vec4s normal;
 
   /**
-   * @brief Tangent vector for normal mapping.
+   * @brief Tangent vector for normal mapping, and in `w` the sign of the bitangent, `1` or `-1`.
    */
-  Vec3 tangent;
-
-  /**
-   * @brief Bitangent vector for normal mapping.
-   */
-  Vec3 bitangent;
+  Vec4s tangent;
 
   /**
    * @brief Diffusemap texture coordinates.
    */
   Vec2 diffusemap;
-
-  /**
-   * @brief Vertex color (lightmap contribution).
-   */
-  Color32 color;
 } BspVertex;
 
 /**

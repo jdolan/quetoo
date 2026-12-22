@@ -49,11 +49,18 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform bspLocalsBl
 #include "light.glsl"
 
 layout (location = 0) in vec3 inPosition;
-layout (location = 1) in vec3 inNormal;
-layout (location = 2) in vec3 inTangent;
-layout (location = 3) in vec3 inBitangent;
-layout (location = 4) in vec2 inDiffusemap;
-layout (location = 5) in vec4 inColor;
+
+/**
+ * @brief The normal, and in `w` the alpha of the face's blend.
+ */
+layout (location = 1) in vec4 inNormal;
+
+/**
+ * @brief The tangent, and in `w` the sign of the bitangent.
+ */
+layout (location = 2) in vec4 inTangent;
+
+layout (location = 3) in vec2 inDiffusemap;
 
 layout (location = 0) out CommonVertex vertex;
 
@@ -67,9 +74,9 @@ void main(void) {
   mat4 viewModel = view * model;
 
   vec4 position = vec4(inPosition, 1.0);
-  vec4 normal = vec4(inNormal, 0.0);
-  vec4 tangent = vec4(inTangent, 0.0);
-  vec4 bitangent = vec4(inBitangent, 0.0);
+  vec4 normal = vec4(inNormal.xyz, 0.0);
+  vec4 tangent = vec4(inTangent.xyz, 0.0);
+  vec4 bitangent = vec4(cross(inNormal.xyz, inTangent.xyz) * inTangent.w, 0.0);
 
   stageTransform(position.xyz, normal.xyz, tangent.xyz, bitangent.xyz);
 
@@ -81,7 +88,7 @@ void main(void) {
   vertex.bitangent = normalize(vec3(viewModel * bitangent));
   vertex.diffusemap = inDiffusemap;
   vertex.voxel = voxelUvw(vec3(model * position));
-  vertex.color = inColor;
+  vertex.color = vec4(1.0, 1.0, 1.0, inNormal.w);
 
   stageVertex(inPosition, position.xyz, normal.xyz, viewModel, vertex);
 

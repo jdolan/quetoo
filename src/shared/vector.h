@@ -60,6 +60,24 @@ typedef union {
 } Vec3s;
 
 /**
+ * @brief Four component signed short vector type.
+ */
+typedef union {
+
+  /**
+   * @brief Array accessor.
+   */
+  int16_t xyzw[4];
+
+  /**
+   * @brief Component accessors.
+   */
+  struct {
+    int16_t x, y, z, w;
+  };
+} Vec4s;
+
+/**
  * @brief Three component signed integer vector type.
  */
 typedef union {
@@ -1484,6 +1502,32 @@ static inline uint32_t __attribute__ ((warn_unused_result)) Vec4_Bytes(const Vec
   out.w = (byte) Clampf((v.w + 1.f) * 0.5f * 255.f, 0.f, 255.f);
 
   return out.integer;
+}
+
+/**
+ * @return The vector `v` in signed normalized shorts, as a GPU reads them in a `SHORT4_NORM`
+ * vertex attribute.
+ * @details Each component is clamped to `[-1, 1]`, then scaled to `[-32767, 32767]` and rounded to
+ * the nearest, so that `-1`, `0` and `1` come back exactly.
+ */
+static inline Vec4s __attribute__ ((warn_unused_result)) Vec4_Snorm(const Vec4 v) {
+  return (Vec4s) {
+    .x = (int16_t) roundf(Clampf(v.x, -1.f, 1.f) * 32767.f),
+    .y = (int16_t) roundf(Clampf(v.y, -1.f, 1.f) * 32767.f),
+    .z = (int16_t) roundf(Clampf(v.z, -1.f, 1.f) * 32767.f),
+    .w = (int16_t) roundf(Clampf(v.w, -1.f, 1.f) * 32767.f)
+  };
+}
+
+/**
+ * @return The signed normalized shorts `v` as floats, as a GPU reads them in a `SHORT4_NORM`
+ * vertex attribute: `-32767` to `32767` is `-1` to `1`, and `-32768` is `-1`.
+ */
+static inline Vec4 __attribute__ ((warn_unused_result)) Vec4s_Snorm(const Vec4s v) {
+  return MakeVec4(Maxf(v.x / 32767.f, -1.f),
+                  Maxf(v.y / 32767.f, -1.f),
+                  Maxf(v.z / 32767.f, -1.f),
+                  Maxf(v.w / 32767.f, -1.f));
 }
 
 /**

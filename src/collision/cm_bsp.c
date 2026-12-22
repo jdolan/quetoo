@@ -174,11 +174,11 @@ static void Bsp_SwapVertexes(void *lump, const int32_t num) {
   for (int32_t i = 0; i < num; i++) {
 
     vertex->position = LittleVec3(vertex->position);
-    vertex->normal = LittleVec3(vertex->normal);
-    vertex->tangent = LittleVec3(vertex->tangent);
-    vertex->bitangent = LittleVec3(vertex->bitangent);
+    for (int32_t j = 0; j < 4; j++) {
+      vertex->normal.xyzw[j] = LittleShort(vertex->normal.xyzw[j]);
+      vertex->tangent.xyzw[j] = LittleShort(vertex->tangent.xyzw[j]);
+    }
     vertex->diffusemap = LittleVec2(vertex->diffusemap);
-    vertex->color.rgba = LittleLong(vertex->color.rgba);
 
     vertex++;
   }

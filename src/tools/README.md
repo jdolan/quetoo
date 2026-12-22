@@ -468,10 +468,11 @@ that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
 (0x400000): a 16 km square fits at most 512 by 512 cells, of about 32 units, when `MAX_BSP_BRUSHES` (0x80000)
-runs out too. Cappy's rivers, which run the length of its ravines, refine 748 cells four ways, which with the water's
-2,655 brushes and its 901 buildings' hulls comes to 41,493 brushes and 341,237 sides in the BSP, 63% and 65% of the
-limits, and its planes 42% of `MAX_BSP_PLANES` (0x200000). That limit was doubled for Verdun's buildings' stand-in
-brushes, which are each turned their own way and so share few planes: its BSP holds 1,060,182.
+runs out too. A quadtree's leaves cost as much as cells of their size. Cappy, as quadtrees with 12 unit shores and its
+874 buildings' stand-ins, comes to 77,044 brushes and 652,049 sides in the BSP, 15% and 16% of the limits, and
+231,806 planes, 11% of `MAX_BSP_PLANES` (0x200000). That limit was doubled for Verdun's buildings' stand-in brushes,
+which are each turned their own way and so share few planes, and `MAX_BSP_BRUSHES` for its terrain and stand-ins
+together: its BSP holds 263,520 brushes, 2,188,280 sides and 907,432 planes.
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
 heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
