@@ -64,9 +64,17 @@ static struct {
   GraphicsPipeline *alphaTestPipeline;
 
   /**
-   * @brief The alpha-blended mesh pipeline.
+   * @brief The alpha-blended mesh pipeline, for faces whose material blends, or is alpha-tested,
+   * which are seen from both sides.
    */
   GraphicsPipeline *blendPipeline;
+
+  /**
+   * @brief The alpha-blended mesh pipeline for an opaque face that blends because its entity does,
+   * faded as a whole. It culls back faces, as the opaque pipeline does, so that the entity's far side
+   * and its inside do not show through.
+   */
+  GraphicsPipeline *entityBlendPipeline;
 
   /**
    * @brief The opaque and alpha-test mesh pipelines for entities of instances, which read a third
@@ -667,7 +675,12 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
       continue;
     }
 
-    $(pass, bindPipeline, module.blendPipeline);
+    // a face that the opaque pipeline would cull from behind is culled from behind as it blends
+    if (material->def->surface & (SURF_MASK_BLEND | SURF_ALPHA_TEST)) {
+      $(pass, bindPipeline, module.blendPipeline);
+    } else {
+      $(pass, bindPipeline, module.entityBlendPipeline);
+    }
 
     module.material = material;
     module.drawStages = true;
@@ -975,6 +988,9 @@ void R_InitMeshPipeline(void) {
 
   module.blendPipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
+  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+  module.entityBlendPipeline = $(renderContext.device, createGraphicsPipeline, &info);
+
   release(vertexShader);
   release(fragmentShader);
 
@@ -1011,6 +1027,7 @@ void R_ShutdownMeshPipeline(void) {
   module.opaquePipeline = release(module.opaquePipeline);
   module.alphaTestPipeline = release(module.alphaTestPipeline);
   module.blendPipeline = release(module.blendPipeline);
+  module.entityBlendPipeline = release(module.entityBlendPipeline);
   module.opaqueInstancedPipeline = release(module.opaqueInstancedPipeline);
   module.alphaTestInstancedPipeline = release(module.alphaTestInstancedPipeline);
   module.repeatSampler = release(module.repeatSampler);
