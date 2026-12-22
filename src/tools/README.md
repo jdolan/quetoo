@@ -437,7 +437,7 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--base` | 64 below `MIN` | the z of every brush's flat bottom |
 | `--texture`, `--texture-scale` | required, 0.25 | texture the top, projected straight down |
 | `--texture-span WIDTH HEIGHT` | none | stretch one copy of the texture, of this size in pixels, over the whole terrain, instead of tiling it |
-| `--sky-box CEILING` | none | enclose the terrain in sky, under a ceiling at this z |
+| `--sky-box CEILING` | none | enclose the terrain in sky, under a ceiling at this z, with an `info_null` in its air for quemap's flood (below) |
 | `--water IMAGE` | none | carve rivers and ponds into the terrain where the image's blue channel exceeds `--water-threshold`, as a terrain map's does for rivers, and fill them with water |
 | `--water-texture` | required with `--water` | the texture of every water face, a material whose `contents "water"` makes it water |
 | `--water-texture-scale` | 1 / 39.37 | the water texture's scale, so that 256 pixels span 6.5 m in a world of metres, as they do in Quetoo |
@@ -453,6 +453,11 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--shore-width` | twice `--shore` | how far either side of the painted edge the leaves halve to `--shore` |
 | `--wall` | 64 | the sky box's thickness |
 | `--key KEY VALUE` | none | a worldspawn key, such as `message`, `sky`, `ambient` or `fog_far`; repeatable |
+
+With `--sky-box`, the map also holds an `info_null` in the air over the middle of the terrain, halfway from its
+highest ground to the ceiling. quemap fills away every leaf that no point entity reaches, and a map whose point
+entities all stand inside brushes, as an aces map's buildings stand in their stand-ins, is filled away whole and
+compiles to nothing ("Empty map"). The game frees an `info_null` as it spawns.
 
 The image covers `--size` with its top row to `+Y`, and the centers of its corner pixels on the
 terrain's corners. Each grid point takes the image's height there, sampled bilinearly and rounded

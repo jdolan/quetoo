@@ -137,8 +137,12 @@ class BrushesTest(unittest.TestCase):
 
   def test_sky_box_encloses_the_terrain(self):
     entities = terrain_map(self.terrain, TEXTURE, 0.5, 1000, 32, [("message", "Hills"), ("fog_far", "4096")])
-    self.assertEqual(len(entities), 1)
+    self.assertEqual(len(entities), 2)
     world = entities[0]
+    # the info_null that quemap's flood starts from, in the air over the middle, under the ceiling
+    self.assertEqual(entities[1].keys, {"classname": "info_null",
+                                        "origin": f"0 0 {(self.terrain.bounds()[1] + 1000) // 2}"})
+    self.assertEqual(len(terrain_map(self.terrain, TEXTURE, 0.5)), 1)
     self.assertEqual(list(world.keys), ["classname", "message", "fog_far", "block_size"])
     self.assertEqual(world.keys["block_size"], "512")
     walls = world.brushes[len(self.brushes):]
@@ -199,7 +203,7 @@ class BrushesTest(unittest.TestCase):
       args = ["brushes", heightmap, "--size", "256", "256", "--cell", "64", "--z-range", "0", "64", "--texture", TEXTURE]
       self.assertEqual(terrainfu.main(args + ["--sky-box", "512", "--key", "sky", "miramar", "-o", path]), 0)
       entities = mapfile.read_map(path)
-      self.assertEqual(len(entities), 1)
+      self.assertEqual([e.classname for e in entities], ["worldspawn", "info_null"])
       self.assertEqual(entities[0].keys["sky"], "miramar")
       self.assertEqual(len(entities[0].brushes), 32 + 5)
       self.assertEqual(Path(path).read_text().count(TEXTURE), 32)
