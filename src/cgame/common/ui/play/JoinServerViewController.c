@@ -22,7 +22,7 @@
 #include "cg_local.h"
 
 #include "JoinServerViewController.h"
-#include "CvarCheckbox.h"
+#include "CvarToggleSwitch.h"
 #include "CvarSlider.h"
 
 static const char *columnServer = "Server";
@@ -146,6 +146,23 @@ static const char *sourceLabel(const ClientServerInfo *server) {
   return unsetValue;
 }
 
+/**
+ * @return The server's map, and the scenario whose entities overlay it, if it plays one: the
+ * scenario's title, where its file is installed, else its name beside the map's.
+ */
+static const char *mapAndScenario(const ClientServerInfo *server) {
+
+  if (*server->scenario) {
+    static char title[MAX_STRING_CHARS];
+    if (cgi.ScenarioTitle(va("maps/%s.bsp", server->name), server->scenario, title, sizeof(title))) {
+      return title;
+    }
+    return va("%s (%s)", server->name, server->scenario);
+  }
+
+  return server->name;
+}
+
 #pragma mark - Details pane
 
 /**
@@ -160,19 +177,20 @@ static void setDetailsPopulated(JoinServerViewController *self, const bool popul
 }
 
 /**
- * @brief Shows the selected server's mapshot, when its map is installed locally.
+ * @brief Shows the selected server's mapshot, its scenario's if it has any, when its map is installed
+ * locally.
  */
 static void refreshMapshot(JoinServerViewController *self, const ClientServerInfo *server) {
 
   bool found = false;
 
   if (server && *server->name) {
-    List *mapshots = cgi.Mapshots(server->name);
+    List *mapshots = cgi.Mapshots(server->name, server->scenario);
     found = mapshots->count > 0;
     release(mapshots);
   }
 
-  $(self->mapshotView, setMap, found ? server->name : NULL);
+  $(self->mapshotView, setMap, found ? server->name : NULL, found ? server->scenario : NULL);
   $((View *) self->mapshotView, setVisibility, found ? ViewVisibilityVisible : ViewVisibilityHidden);
 }
 
@@ -197,7 +215,7 @@ static void refreshDetails(JoinServerViewController *self) {
   setLabelText(self->addressLabel, addressLabel(&server->addr));
 
   setLabelText(self->sourceLabel, sourceLabel(server));
-  setLabelText(self->mapLabel, *server->name ? server->name : unsetValue);
+  setLabelText(self->mapLabel, *server->name ? mapAndScenario(server) : unsetValue);
   setLabelText(self->gameplayLabel, *server->gameplay ? server->gameplay : unsetValue);
   setLabelText(self->movementLabel, *server->movement ? server->movement : unsetValue);
   setLabelText(self->playersLabel, va("%d / %d", server->clients, server->maxClients));
@@ -323,14 +341,14 @@ static void updateServers(JoinServerViewController *self) {
 
 static void didToggleHideBots(Checkbox *checkbox) {
 
-  cvarCheckboxDidToggle(checkbox);
+  cvarToggleSwitchDidToggle(checkbox);
 
   $((JoinServerViewController *) checkbox->delegate.self, reloadServers);
 }
 
 static void didToggleHideEmpty(Checkbox *checkbox) {
 
-  cvarCheckboxDidToggle(checkbox);
+  cvarToggleSwitchDidToggle(checkbox);
 
   $((JoinServerViewController *) checkbox->delegate.self, reloadServers);
 }
@@ -477,7 +495,7 @@ static TableCellView *cellForColumnAndRow(const TableView *tableView, const Tabl
   } else if (Str_Compare(column->identifier, columnGame) == 0) {
     $(cell->text, setText, server->game[0] ? server->game : unsetValue);
   } else if (Str_Compare(column->identifier, columnMap) == 0) {
-    $(cell->text, setText, server->name);
+    $(cell->text, setText, mapAndScenario(server));
   } else if (Str_Compare(column->identifier, columnPlayers) == 0) {
     $(cell->text, setText, va("%d / %d", server->clients, server->maxClients));
   } else if (Str_Compare(column->identifier, columnPing) == 0) {
@@ -697,7 +715,7 @@ static Order comparator(const ident a, const ident b) {
     } else if (Str_Compare(sortColumn->identifier, columnGame) == 0) {
       cmp = Str_Compare(s0->game, s1->game);
     } else if (Str_Compare(sortColumn->identifier, columnMap) == 0) {
-      cmp = Str_Compare(s0->name, s1->name);
+      cmp = Str_Compare(s0->name, s1->name) ?: Str_Compare(s0->scenario, s1->scenario);
     } else if (Str_Compare(sortColumn->identifier, columnPlayers) == 0) {
       cmp = s0->clients - s1->clients;
     } else if (Str_Compare(sortColumn->identifier, columnPing) == 0) {

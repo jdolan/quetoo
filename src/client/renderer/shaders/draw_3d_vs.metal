@@ -11,6 +11,17 @@ struct Voxels
     float4 size;
 };
 
+struct DirectionalLight
+{
+    float4 direction;
+    float4 color;
+    float4 texels[2];
+    int cascades;
+    int layer;
+    float clouds;
+    float4x4 shadows[8];
+};
+
 struct uniformsBlock
 {
     int4 viewport;
@@ -19,6 +30,9 @@ struct uniformsBlock
     float4x4 skyProjection;
     float4x4 lightProjection;
     Voxels voxels;
+    float4 fogColor;
+    float4 fogParams;
+    float4 fogBounds;
     float2 depthRange;
     int viewType;
     int ticks;
@@ -37,6 +51,21 @@ struct uniformsBlock
     int developer;
     int wireframe;
     int drawVoxels;
+    int numDirectionalLights;
+    float2 fogHorizon;
+    DirectionalLight directionalLights[2];
+    float4 skyTint;
+    float4 sunDirection;
+    float4 sunColor;
+    float4 sunGlow;
+    float fogOpacity;
+    float fogCeiling;
+    float fogAbove;
+    float fogFalloff;
+    float4 moonDirection;
+    float4 moonColor;
+    float4 cloudShadowMap;
+    float4 cloudShadowProjection;
 };
 
 struct vertexData
@@ -56,11 +85,11 @@ struct main0_in
     float4 inColor [[attribute(1)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _23 [[buffer(0)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _29 [[buffer(0)]])
 {
     main0_out out = {};
     vertexData vertex0 = {};
-    out.gl_Position = (_23.projection3D * _23.view) * float4(in.inPosition, 1.0);
+    out.gl_Position = (_29.projection3D * _29.view) * float4(in.inPosition, 1.0);
     vertex0.color = in.inColor;
     out.vertex0_color = vertex0.color;
     return out;

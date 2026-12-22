@@ -1,0 +1,5050 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "g_aces.h"
+
+#include "tests_aces.h"
+#include "collision/collision.h"
+
+/**
+ * @file
+ * @brief The aces server module's pilots: where they spawn, in what, with what loadout, and who is
+ * credited with downing whom. The module's own files are linked in as they are, with no server and no
+ * level; `gi` is a bag of nothing, and the few functions of the rest of the game module that they
+ * reach, `G_OnSameTeam` and `G_UseWeapon` among them, are stubbed here, as check_g_race.c stubs its
+ * own.
+ */
+
+Quetoo quetoo;
+GameImport gi;
+GameExport ge;
+GameLevel gameLevel;
+GameTeam gameTeamList[MAX_TEAMS];
+GameItem *gameItems;
+Cvar *sv_maxClients;
+Cvar *sv_maxEntities;
+GameAcesHooks gamePrevious;
+
+static Cvar maxClients = { .name = "sv_maxClients" };
+static GameItem items[16];
+
+#define TEST_CLIENTS 4
+
+static GameClient clients[TEST_CLIENTS];
+static GameEntity entities[TEST_CLIENTS];
+
+/**
+ * @brief The stubs of the rest of the game module.
+ */
+bool G_OnSameTeam(const GameClient *a, const GameClient *b) {
+  return gameLevel.teams && a->persistent.team && a->persistent.team == b->persistent.team;
+}
+
+void G_UseWeapon(GameClient *cl, const GameItem *item) {
+}
+
+/**
+ * @brief The rest of the module's files and the common game's, which the files under test call and
+ * these tests do not reach: spawning, damage, the balloons, the engine and fire.
+ */
+bool G_AddClientToTeam(GameClient *cl, const char *teamName) {
+  return false;
+}
+
+void G_AddSpawn(Vector **spawns, GameEntity *spot) {
+}
+
+uint32_t G_Ai_RosterCount(void) {
+  return 0;
+}
+
+const GameAiRoster *G_Ai_RosterAt(uint32_t index) {
+  return NULL;
+}
+
+void G_ReportHurt(GameClient *cl, GameAircraftState *s) {
+}
+
+int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
+  return 0;
+}
+
+void G_Ai_Profile_Event(const int32_t client, const char *event, const char *fmt, ...) {
+}
+
+bool G_Ai_Profile_Recording(void) {
+  return false;
+}
+
+/**
+ * @brief The entities that the tests' guns fire, which G_AllocEntity hands out in turn, and how many it
+ * has handed out.
+ */
+static GameEntity allocatedEntities[8];
+static int32_t numAllocatedEntities;
+
+GameEntity *G_AllocEntity(const char *classname) {
+
+  GameEntity *ent = &allocatedEntities[numAllocatedEntities++ % lengthof(allocatedEntities)];
+  memset(ent, 0, sizeof(*ent));
+
+  ent->inUse = true;
+  ent->classname = classname;
+
+  return ent;
+}
+
+void G_ClientRespawn(GameClient *cl, bool voluntary) {
+}
+
+void G_ClientSpectate(GameClient *cl, bool voluntary) {
+}
+
+void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
+}
+
+void G_CollideAircraft(GameClient *cl) {
+}
+
+void G_ForgetTouches(const GameClient *cl) {
+}
+
+static int32_t aircraftHits;
+
+void G_AircraftHit(const GameEntity *inflictor, const Vec3 point, const Vec3 normal) {
+  aircraftHits++;
+}
+
+/**
+ * @brief True if a crash kills its pilot, and leaves their wreck, as the game's damage does: only the
+ * crash tests ask it.
+ */
+static bool crashKills;
+
+void G_Damage(const GameDamage *damage) {
+
+  GameEntity *target = damage->target;
+
+  if (crashKills && target->client && damage->mod == MOD_FALLING && !target->dead) {
+    target->dead = true;
+    G_ClientLeaveBody_Aces(target->client, damage->mod, target->velocity);
+  }
+}
+
+GameEntity *G_Find(GameEntity *from, ptrdiff_t field, const char *match) {
+  return NULL;
+}
+
+bool G_FireWeapon(GameClient *cl) {
+  return false;
+}
+
+void G_FreeEntity(GameEntity *ent) {
+}
+
+void G_RadiusDamage(GameEntity *inflictor, GameEntity *attacker, GameEntity *ignore, int32_t damage,
+                    int32_t knockback, float radius, GameMeansOfDeath mod) {
+}
+
+GameTeam *G_RequestedTeam(const GameClient *cl) {
+  return NULL;
+}
+
+void G_SetSpawnPoints(GameSpawnPoints *points, const Vector *spawns) {
+}
+
+void G_ClientShotStats(GameClient *cl) {
+}
+
+void G_WeaponFired(GameClient *cl, uint32_t interval, uint32_t ammoNeeded) {
+}
+
+Vec3 G_WindAt(const Vec3 point) {
+  return Vec3_Zero();
+}
+
+bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
+  return true;
+}
+
+/**
+ * @brief The test's one cloud, a sphere, none if its radius is zero.
+ */
+static Vec3 testCloudCenter;
+static float testCloudRadius;
+
+float G_CloudDensity(const Vec3 point) {
+  return testCloudRadius > 0.f && Vec3_Distance(point, testCloudCenter) < testCloudRadius ? 1.f : 0.f;
+}
+
+float G_CloudDepth(const Vec3 a, const Vec3 b) {
+
+  float depth = 0.f;
+  const float step = Vec3_Distance(a, b) / 64.f;
+
+  for (int32_t i = 0; i < 64; i++) {
+    if (G_CloudDensity(Vec3_Mix(a, b, (i + .5f) / 64.f)) > 0.f) {
+      depth += step;
+    }
+  }
+
+  return depth;
+}
+
+bool G_CloudNear(const Vec3 point, float range, Vec3 *center) {
+
+  if (testCloudRadius > 0.f && Vec3_Distance(point, testCloudCenter) - testCloudRadius < range) {
+    *center = testCloudCenter;
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * @brief How light it is, which the tests set: the day's, unless a test says otherwise.
+ */
+static float light = 1.f;
+
+float G_Light(void) {
+  return light;
+}
+
+bool G_CanDamage(const GameEntity *targ, const GameEntity *inflictor) {
+  return true;
+}
+
+bool G_Allows(int32_t realism) {
+  return true;
+}
+
+static Cvar friendlyFire = { .name = "g_friendlyFire" };
+Cvar *g_friendlyFire = &friendlyFire;
+
+static Cvar cheats = { .name = "g_cheats" };
+Cvar *g_cheats = &cheats;
+
+/**
+ * @brief The common game's user info hooks, which aces installs its own over, and which do nothing.
+ */
+static void Test_ClientWillChangeUserInfo(GameClient *cl, const char *userInfo) {
+}
+
+static void Test_ClientDidChangeUserInfo(GameClient *cl) {
+}
+
+/**
+ * @brief What the server last told a client, and how many times it told them anything.
+ */
+static char clientPrinted[MAX_STRING_CHARS];
+static int32_t clientPrints;
+
+static void Test_ClientPrint(const GameClient *cl, const int32_t level, const char *fmt, ...) {
+
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(clientPrinted, sizeof(clientPrinted), fmt, args);
+  va_end(args);
+
+  clientPrints++;
+}
+
+/**
+ * @brief What an artillery piece's destruction calls of `gi`: it links its entity, tells the clients of
+ * it, publishes itself, and the credit is announced. The configstrings published are counted.
+ */
+static int32_t configStrings;
+
+static void Test_LinkEntity(GameEntity *ent) {
+}
+
+static void Test_WriteByte(const int32_t c) {
+}
+
+static void Test_WritePosition(const Vec3 pos) {
+}
+
+static void Test_Multicast(const Vec3 org, Multicast to) {
+}
+
+static char flightsString[MAX_STRING_CHARS];
+
+static void Test_SetConfigString(const int32_t index, const char *string) {
+  configStrings++;
+
+  if (index == CS_FLIGHTS) {
+    Str_Copy(flightsString, string, sizeof(flightsString));
+  }
+}
+
+/**
+ * @brief The bots that the flights added, and the roster entries that they were asked for, which the
+ * tests do not connect: a flight's crew is only counted.
+ */
+static int32_t flightCrewsAdded;
+
+GameClient *G_Ai_Add(GameClient *cl, const GameAiRoster *roster, const char *userInfo) {
+  flightCrewsAdded++;
+  return cl;
+}
+
+const GameAiRoster *G_Ai_FindRoster(const char *name) {
+  return NULL;
+}
+
+const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
+  return NULL;
+}
+
+bool G_Ai_IsAllowed(const GameAiRoster *entry) {
+  return true;
+}
+
+/**
+ * @brief What the server last told everyone.
+ */
+static char broadcast[MAX_STRING_CHARS];
+
+static void Test_BroadcastPrint(const int32_t level, const char *fmt, ...) {
+
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(broadcast, sizeof(broadcast), fmt, args);
+  va_end(args);
+}
+
+static void Test_ScoreKill(GameClient *cl, GameEntity *killer, uint32_t mod) {
+  if (killer && killer->client) {
+    killer->client->persistent.frags += killer->client == cl ? -1 : 1;
+  }
+}
+
+/**
+ * @brief The names that the tests give the aerodromes.
+ */
+static const char *const names[] = { "Bertangles", "Vert-Galant", "Lille" };
+
+static void Test_Debug(const DebugFlags debug, const char *func, const char *fmt, ...) {
+}
+
+static GameEntity spawnSpots[3];
+static GameEntity *spawnPointers[3][1];
+
+/**
+ * @brief Setup fixture: four clients, none in use, and the roster's aerodromes, all open and of no
+ * team.
+ */
+static void setup(void) {
+
+  memset(&gi, 0, sizeof(gi));
+  gi.Debug = Test_Debug;
+  memset(&gameLevel, 0, sizeof(gameLevel));
+  memset(clients, 0, sizeof(clients));
+  memset(entities, 0, sizeof(entities));
+  memset(gameAircraft, 0, sizeof(gameAircraft));
+  memset(gamePilots, 0, sizeof(gamePilots));
+  memset(gameAerodromes, 0, sizeof(gameAerodromes));
+  memset(gameBalloons, 0, sizeof(gameBalloons));
+  memset(gameTeamList, 0, sizeof(gameTeamList));
+
+  light = 1.f;
+  testCloudRadius = 0.f;
+  numAllocatedEntities = 0;
+  memset(allocatedEntities, 0, sizeof(allocatedEntities));
+  crashKills = false;
+
+  gameTeamList[TEAM_RED].id = TEAM_RED;
+  gameTeamList[TEAM_BLUE].id = TEAM_BLUE;
+
+  maxClients.integer = TEST_CLIENTS;
+  sv_maxClients = &maxClients;
+
+  gameItems = items;
+  gamePrevious.ClientScoreKill = Test_ScoreKill;
+  gamePrevious.ClientWillChangeUserInfo = Test_ClientWillChangeUserInfo;
+  gamePrevious.ClientDidChangeUserInfo = Test_ClientDidChangeUserInfo;
+
+  cheats.integer = 0;
+  *clientPrinted = '\0';
+  clientPrints = 0;
+  *broadcast = '\0';
+
+  memset(gameCaps, 0, sizeof(gameCaps));
+  gameNumCaps = 0;
+
+  for (int32_t i = 0; i < TEST_CLIENTS; i++) {
+    clients[i].ps.client = i;
+    clients[i].entity = &entities[i];
+    entities[i].client = &clients[i];
+    ge.clients[i] = &clients[i];
+  }
+
+  gameNumAerodromes = lengthof(names);
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    GameAerodrome *a = &gameAerodromes[i];
+    Str_Copy(a->name, names[i], sizeof(a->name));
+
+    spawnPointers[i][0] = &spawnSpots[i];
+    a->spawnPoints.count = 1;
+    a->spawnPoints.spots = spawnPointers[i];
+  }
+}
+
+/**
+ * @brief Puts the client in the game, and sets its userinfo.
+ */
+static GameClient *Test_Client(int32_t n, const char *key, const char *value) {
+
+  GameClient *cl = &clients[n];
+  cl->inUse = true;
+  entities[n].inUse = true;
+
+  if (key) {
+    ck_assert(InfoString_Set(cl->persistent.userInfo, key, value));
+  }
+
+  return cl;
+}
+
+/**
+ * @return The index of an aircraft that the team may fly, and the other may not, or -1.
+ */
+static int32_t Test_TeamAircraft(const GameTeam *team, const GameTeam *other) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_AircraftAllowed(i, team->id) && !Pm_AircraftAllowed(i, other->id)) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @brief A pilot who spawned earlier in the same frame holds their spawn point, though their movement is
+ * not yet PM_NORMAL, which only their first move makes it: the next pilot is given another point, rather
+ * than spawned into them.
+ */
+START_TEST(spawn_point_taken_this_frame) {
+
+  GameEntity spots[2];
+  memset(spots, 0, sizeof(spots));
+  GameEntity *pointers[] = { &spots[0], &spots[1] };
+  spots[0].s.origin = MakeVec3(0.f, 0.f, 1000.f);
+  spots[1].s.origin = MakeVec3(500.f, 0.f, 1000.f);
+
+  gameAerodromes[0].spawnPoints.count = lengthof(pointers);
+  gameAerodromes[0].spawnPoints.spots = pointers;
+
+  GameClient *first = Test_Client(0, NULL, NULL);
+  first->ps.pmState.type = PM_DEAD;
+  entities[0].solid = SOLID_BOX;
+  entities[0].s.origin = spots[0].s.origin;
+
+  GameClient *next = Test_Client(1, NULL, NULL);
+
+  for (int32_t i = 0; i < 32; i++) {
+    GameClientSpawn spawn;
+    memset(&spawn, 0, sizeof(spawn));
+
+    ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], 0, &spawn), &gameAerodromes[0]);
+    ck_assert(Vec3_Equal(spawn.origin, spots[1].s.origin));
+  }
+} END_TEST
+
+/**
+ * @brief A pilot who spawned earlier in the same frame stands where G_ClientSpawn put them, the step
+ * height above their spawn point, facing as the point faces, which their entity's angles do not yet: the
+ * next pilot, in an aircraft whose wingspan is less than that height, is still given another point. At a
+ * level's start every bot spawns in one frame, and two fighters given one point collided as they arrived.
+ */
+START_TEST(spawn_point_taken_this_frame_lifted) {
+
+  GameEntity spots[2];
+  memset(spots, 0, sizeof(spots));
+  GameEntity *pointers[] = { &spots[0], &spots[1] };
+  spots[0].s.origin = MakeVec3(0.f, 0.f, 1000.f);
+  spots[0].s.angles = MakeVec3(0.f, 180.f, 0.f);
+  spots[1].s.origin = MakeVec3(500.f, 0.f, 1000.f);
+  spots[1].s.angles = MakeVec3(0.f, 180.f, 0.f);
+
+  gameAerodromes[0].spawnPoints.count = lengthof(pointers);
+  gameAerodromes[0].spawnPoints.spots = pointers;
+
+  // the smallest aircraft there is, whose wingspan the step height exceeds by more than the room
+  int32_t index = 0;
+  for (int32_t i = 1; i < Pm_NumAircraft(); i++) {
+    if (Pm_Wingspan(Pm_Aircraft(i)) < Pm_Wingspan(Pm_Aircraft(index))) {
+      index = i;
+    }
+  }
+  ck_assert_float_lt(Pm_Wingspan(Pm_Aircraft(index)), PM_STEP_HEIGHT - 5.f);
+
+  GameClient *first = Test_Client(0, NULL, NULL);
+  first->ps.pmState.type = PM_DEAD;
+  first->ps.pmState.flags = PMF_TIME_TELEPORT;
+  first->ps.pmState.viewAngles = spots[0].s.angles;
+  gameAircraft[0].index = index;
+  entities[0].solid = SOLID_BOX;
+  entities[0].s.origin = Vec3_Fmaf(spots[0].s.origin, PM_STEP_HEIGHT, Vec3_Up());
+
+  GameClient *next = Test_Client(1, NULL, NULL);
+
+  for (int32_t i = 0; i < 32; i++) {
+    GameClientSpawn spawn;
+    memset(&spawn, 0, sizeof(spawn));
+
+    ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], index, &spawn), &gameAerodromes[0]);
+    ck_assert(Vec3_Equal(spawn.origin, spots[1].s.origin));
+  }
+} END_TEST
+
+/**
+ * @brief A spawn point that an aircraft flying through is about to pass is not clear, though it is far
+ * from it now: the pilot is given the one that it will not pass, every time; and with none clear, the
+ * spawn is still given, along the one that is clearest.
+ */
+START_TEST(spawn_point_in_the_way) {
+
+  GameEntity spots[2];
+  memset(spots, 0, sizeof(spots));
+  GameEntity *pointers[] = { &spots[0], &spots[1] };
+  spots[0].s.origin = MakeVec3(0.f, 0.f, 1000.f);
+  spots[1].s.origin = MakeVec3(0.f, 500.f, 1000.f);
+
+  gameAerodromes[0].spawnPoints.count = lengthof(pointers);
+  gameAerodromes[0].spawnPoints.spots = pointers;
+
+  // an aircraft 60 m behind the first point, flying at it at 100 m/s
+  Test_Client(0, NULL, NULL);
+  entities[0].solid = SOLID_BOX;
+  entities[0].s.origin = MakeVec3(-60.f, 0.f, 1000.f);
+  entities[0].velocity = MakeVec3(100.f, 0.f, 0.f);
+
+  GameClient *next = Test_Client(1, NULL, NULL);
+
+  for (int32_t i = 0; i < 32; i++) {
+    GameClientSpawn spawn;
+    memset(&spawn, 0, sizeof(spawn));
+
+    ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], 0, &spawn), &gameAerodromes[0]);
+    ck_assert(Vec3_Equal(spawn.origin, spots[1].s.origin));
+  }
+
+  // with it in the way of the only point there is, that is given anyway
+  gameNumAerodromes = 1;
+  gameAerodromes[0].spawnPoints.count = 1;
+  spots[1].s.origin = spots[0].s.origin;
+
+  GameClientSpawn spawn;
+  memset(&spawn, 0, sizeof(spawn));
+  ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], 0, &spawn), &gameAerodromes[0]);
+  ck_assert(Vec3_Equal(spawn.origin, spots[0].s.origin));
+} END_TEST
+
+/**
+ * @brief A pilot's `spawn` setting names an aerodrome, whatever its case, and gets it.
+ */
+START_TEST(spawn_names_aerodrome)
+  {
+    for (int32_t i = 0; i < gameNumAerodromes; i++) {
+      const GameClient *cl = Test_Client(0, "spawn", names[i]);
+      ck_assert_ptr_eq(&gameAerodromes[i], G_SpawnAerodrome(cl));
+    }
+
+    const GameClient *cl = Test_Client(0, "spawn", "LILLE");
+    ck_assert_ptr_eq(&gameAerodromes[2], G_SpawnAerodrome(cl));
+  }
+END_TEST
+
+/**
+ * @brief `any`, a name that is none's, or no setting at all, is any of the aerodromes that are open,
+ * and an aerodrome with no spawn point is never one.
+ */
+START_TEST(spawn_any_is_an_open_aerodrome)
+  {
+    gameAerodromes[1].spawnPoints.count = 0;
+
+    const char *settings[] = { "any", "Nowhere", NULL };
+
+    for (size_t s = 0; s < lengthof(settings); s++) {
+      memset(clients[0].persistent.userInfo, 0, sizeof(clients[0].persistent.userInfo));
+      const GameClient *cl = settings[s] ? Test_Client(0, "spawn", settings[s]) : Test_Client(0, NULL, NULL);
+
+      bool seen[3] = { 0 };
+      for (int32_t i = 0; i < 100; i++) {
+        const GameAerodrome *a = G_SpawnAerodrome(cl);
+        ck_assert_ptr_nonnull(a);
+        ck_assert_ptr_ne(&gameAerodromes[1], a);
+        seen[a - gameAerodromes] = true;
+      }
+
+      ck_assert(seen[0] && seen[2]);
+    }
+
+    // the one that is named is not open
+    const GameClient *cl = Test_Client(0, "spawn", names[1]);
+    ck_assert_ptr_ne(&gameAerodromes[1], G_SpawnAerodrome(cl));
+  }
+END_TEST
+
+/**
+ * @brief A level with no aerodrome open has none to spawn at.
+ */
+START_TEST(spawn_none_open)
+  {
+    for (int32_t i = 0; i < gameNumAerodromes; i++) {
+      gameAerodromes[i].spawnPoints.count = 0;
+    }
+
+    ck_assert_ptr_null(G_SpawnAerodrome(Test_Client(0, "spawn", names[0])));
+    ck_assert_ptr_null(G_SpawnAerodrome(Test_Client(1, NULL, NULL)));
+  }
+END_TEST
+
+/**
+ * @brief In team play, a pilot spawns at their own team's aerodromes and those of no team's, whatever
+ * their `spawn` setting names.
+ */
+START_TEST(spawn_team_play)
+  {
+    gameLevel.teams = true;
+
+    gameAerodromes[0].team = &gameTeamList[TEAM_RED];
+    gameAerodromes[1].team = &gameTeamList[TEAM_BLUE];
+
+    GameClient *cl = Test_Client(0, "spawn", names[1]);
+    cl->persistent.team = &gameTeamList[TEAM_RED];
+
+    // the other team's is not open to them
+    for (int32_t i = 0; i < 50; i++) {
+      ck_assert_ptr_ne(&gameAerodromes[1], G_SpawnAerodrome(cl));
+    }
+
+    // their own is
+    Test_Client(0, "spawn", names[0]);
+    ck_assert_ptr_eq(&gameAerodromes[0], G_SpawnAerodrome(cl));
+
+    // and so is the one of no team's
+    Test_Client(0, "spawn", names[2]);
+    ck_assert_ptr_eq(&gameAerodromes[2], G_SpawnAerodrome(cl));
+
+    // outside team play, all are
+    gameLevel.teams = false;
+    Test_Client(0, "spawn", names[1]);
+    ck_assert_ptr_eq(&gameAerodromes[1], G_SpawnAerodrome(cl));
+  }
+END_TEST
+
+/**
+ * @brief A pilot flies the aircraft that their `aircraft` names, if the aerodrome keeps it.
+ */
+START_TEST(spawn_aircraft_is_asked)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      char aircraft[MAX_QPATH];
+      Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(i)->name);
+
+      const GameClient *cl = Test_Client(0, "aircraft", aircraft);
+      ck_assert_int_eq(i, G_AircraftIndex(cl));
+      ck_assert_int_eq(i, G_SpawnAircraft(cl, &gameAerodromes[0]));
+      ck_assert_int_eq(i, G_SpawnAircraft(cl, NULL));
+    }
+  }
+END_TEST
+
+/**
+ * @brief A pilot's client info ends with the aircraft they fly, in the livery their `aircraft` asks
+ * for if it is of that aircraft, and else in its default; a spectator's names none.
+ */
+START_TEST(client_info_is_the_aircraft)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 1);
+
+    char info[MAX_INFO_STRING_STRING];
+
+    GameClient *cl = Test_Client(0, "aircraft", va("%s/red", Pm_Aircraft(1)->name));
+    gameAircraft[0].index = 1;
+
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq(va("\\%s/red", Pm_Aircraft(1)->name), info);
+
+    // the aircraft they fly, not the one they ask for, which waits for their next spawn
+    gameAircraft[0].index = 0;
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq(va("\\%s/default", Pm_Aircraft(0)->name), info);
+
+    // a livery is a name, and not a way out of the aircraft's directory
+    Test_Client(0, "aircraft", va("%s/../red", Pm_Aircraft(0)->name));
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq(va("\\%s/default", Pm_Aircraft(0)->name), info);
+
+    // a bot flies the livery its roster entry names, as a player the one they chose
+    struct GameAi bot;
+    cl->ai = &bot;
+    gameAircraft[0].index = 1;
+    Test_Client(0, "aircraft", va("%s/red", Pm_Aircraft(1)->name));
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq(va("\\%s/red", Pm_Aircraft(1)->name), info);
+    cl->ai = NULL;
+
+    cl->persistent.spectator = true;
+    G_ClientInfo_Aces(cl, cl->persistent.userInfo, info, sizeof(info));
+    ck_assert_str_eq("\\", info);
+  }
+END_TEST
+
+/**
+ * @brief An aircraft that the aerodrome does not keep is not flown from it: the pilot is given an armed
+ * one that it does, the first for a player, and one of them for a bot.
+ */
+START_TEST(spawn_aircraft_is_kept)
+  {
+    // an aerodrome that keeps only the second aircraft
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+    const int32_t kept = 1;
+    Str_Copy(gameAerodromes[0].aircraft, Pm_Aircraft(kept)->name, sizeof(gameAerodromes[0].aircraft));
+
+    char aircraft[MAX_QPATH];
+    Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(0)->name);
+
+    GameClient *cl = Test_Client(0, "aircraft", aircraft);
+
+    const int32_t spawned = G_SpawnAircraft(cl, &gameAerodromes[0]);
+    ck_assert_int_eq(kept, spawned);
+
+    struct GameAi bot;
+    cl->ai = &bot;
+    for (int32_t i = 0; i < 20; i++) {
+      ck_assert_int_eq(kept, G_SpawnAircraft(cl, &gameAerodromes[0]));
+    }
+  }
+END_TEST
+
+/**
+ * @brief A bot whose own machines the field does not keep crews its two-seater while fewer than one in
+ * four of the bots fly one, and otherwise flies its armed aircraft, as a player does.
+ */
+START_TEST(bot_crews_two_seater)
+  {
+    int32_t twoSeater = -1, armed = -1, asked = -1;
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+      if (twoSeater < 0 && a->numGuns == 0 && a->crew == 2) {
+        twoSeater = i;
+      } else if (armed < 0 && a->numGuns > 0) {
+        armed = i;
+      } else if (asked < 0) {
+        asked = i;
+      }
+    }
+    ck_assert_int_ge(twoSeater, 0);
+    ck_assert_int_ge(armed, 0);
+    ck_assert_int_ge(asked, 0);
+
+    Str_Format(gameAerodromes[0].aircraft, sizeof(gameAerodromes[0].aircraft), "%s %s", Pm_Aircraft(armed)->name,
+               Pm_Aircraft(twoSeater)->name);
+
+    struct GameAi bots[4];
+    GameClient *cl = Test_Client(0, "aircraft", va("%s/default", Pm_Aircraft(asked)->name));
+    cl->ai = &bots[0];
+
+    // alone, it crews the two-seater
+    ck_assert_int_eq(twoSeater, G_SpawnAircraft(cl, &gameAerodromes[0]));
+
+    // with three other bots, one of them in a two-seater, it flies the armed aircraft
+    for (int32_t i = 1; i < 4; i++) {
+      Test_Client(i, NULL, NULL)->ai = &bots[i];
+      gameAircraft[i].index = i == 1 ? twoSeater : armed;
+    }
+    for (int32_t i = 0; i < 20; i++) {
+      ck_assert_int_eq(armed, G_SpawnAircraft(cl, &gameAerodromes[0]));
+    }
+
+    // and with none of them in one, it crews it
+    gameAircraft[1].index = armed;
+    ck_assert_int_eq(twoSeater, G_SpawnAircraft(cl, &gameAerodromes[0]));
+
+    // a player is given the armed one
+    cl->ai = NULL;
+    ck_assert_int_eq(armed, G_SpawnAircraft(cl, &gameAerodromes[0]));
+  }
+END_TEST
+
+/**
+ * @brief In team play, a pilot is not given an aircraft that the other team flew.
+ */
+START_TEST(spawn_aircraft_is_the_teams)
+  {
+    gameLevel.teams = true;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED];
+    const GameTeam *central = &gameTeamList[TEAM_BLUE];
+
+    const int32_t theirs = Test_TeamAircraft(central, entente);
+    const int32_t ours = Test_TeamAircraft(entente, central);
+    ck_assert_int_ge(theirs, 0);
+    ck_assert_int_ge(ours, 0);
+
+    char aircraft[MAX_QPATH];
+    Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(theirs)->name);
+
+    GameClient *cl = Test_Client(0, "aircraft", aircraft);
+    cl->persistent.team = entente;
+
+    const int32_t spawned = G_SpawnAircraft(cl, NULL);
+    ck_assert_int_ne(theirs, spawned);
+    ck_assert(Pm_AircraftAllowed(spawned, entente->id));
+
+    // and the one they asked for, if it is theirs
+    Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(ours)->name);
+    Test_Client(0, "aircraft", aircraft);
+    ck_assert_int_eq(ours, G_SpawnAircraft(cl, NULL));
+  }
+END_TEST
+
+/**
+ * @brief The level offers a team the aircraft that one of its open aerodromes keeps, and no other team's,
+ * and a roster entry flies where its own aircraft is offered: the order that the level's bots are drawn
+ * in, the entries that fly their own first, hangs on it.
+ */
+START_TEST(roster_flies_where_offered)
+  {
+    gameLevel.teams = true;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED];
+    GameTeam *central = &gameTeamList[TEAM_BLUE];
+
+    const int32_t ours = Test_TeamAircraft(entente, central);
+    const int32_t theirs = Test_TeamAircraft(central, entente);
+    ck_assert_int_ge(ours, 0);
+    ck_assert_int_ge(theirs, 0);
+
+    // the Entente's field keeps one aircraft, the Central Powers' another
+    gameAerodromes[0].team = entente;
+    Str_Copy(gameAerodromes[0].aircraft, Pm_Aircraft(ours)->name, sizeof(gameAerodromes[0].aircraft));
+    gameAerodromes[1].team = central;
+    Str_Copy(gameAerodromes[1].aircraft, Pm_Aircraft(theirs)->name, sizeof(gameAerodromes[1].aircraft));
+    gameAerodromes[2].spawnPoints.count = 0;
+
+    ck_assert(G_AircraftOffered(entente, ours));
+    ck_assert(G_AircraftOffered(central, theirs));
+    ck_assert(!G_AircraftOffered(entente, theirs));
+    ck_assert(!G_AircraftOffered(central, ours));
+
+    GameAiRoster entry;
+    memset(&entry, 0, sizeof(entry));
+
+    // with or without its livery, an entry flies where its aircraft is offered, and not elsewhere
+    Str_Format(entry.aircraft, sizeof(entry.aircraft), "%s/livery", Pm_Aircraft(ours)->name);
+    ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
+    ck_assert(!G_Ai_RosterFlies_Aces(&entry, central));
+
+    Str_Copy(entry.aircraft, Pm_Aircraft(ours)->name, sizeof(entry.aircraft));
+    ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
+
+    // one that names none, or none that there is, is as good as any
+    Str_Copy(entry.aircraft, "", sizeof(entry.aircraft));
+    ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
+    Str_Copy(entry.aircraft, "nonesuch/default", sizeof(entry.aircraft));
+    ck_assert(G_Ai_RosterFlies_Aces(&entry, central));
+
+    // an aerodrome with no spawn point offers nothing, and one that keeps none by name, all its team's
+    gameAerodromes[0].spawnPoints.count = 0;
+    ck_assert(!G_AircraftOffered(entente, ours));
+    gameAerodromes[0].spawnPoints.count = 1;
+    gameAerodromes[0].aircraft[0] = '\0';
+    ck_assert(G_AircraftOffered(entente, ours));
+    ck_assert(!G_AircraftOffered(entente, theirs));
+  }
+END_TEST
+
+/**
+ * @brief An `aircraft` names one aircraft, or several in the order preferred, each with its livery or
+ * without; a name that is none's, or a livery that is not a name, is read as such.
+ */
+START_TEST(aircraft_choices)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+
+    const char *first = Pm_Aircraft(0)->name;
+    const char *second = Pm_Aircraft(1)->name;
+
+    char choices[MAX_INFO_STRING_VALUE];
+    Str_Format(choices, sizeof(choices), "  %s/red  nonesuch %s %s/../x ", first, second, first);
+
+    int32_t index;
+    char livery[MAX_QPATH];
+
+    ck_assert(G_AircraftChoice(choices, 0, &index, livery, sizeof(livery)));
+    ck_assert_int_eq(0, index);
+    ck_assert_str_eq("red", livery);
+
+    ck_assert(G_AircraftChoice(choices, 1, &index, livery, sizeof(livery)));
+    ck_assert_int_eq(-1, index);
+
+    ck_assert(G_AircraftChoice(choices, 2, &index, livery, sizeof(livery)));
+    ck_assert_int_eq(1, index);
+    ck_assert_str_eq("", livery);
+
+    ck_assert(G_AircraftChoice(choices, 3, &index, livery, sizeof(livery)));
+    ck_assert_int_eq(0, index);
+    ck_assert_str_eq("", livery);
+
+    ck_assert(!G_AircraftChoice(choices, 4, &index, livery, sizeof(livery)));
+    ck_assert(!G_AircraftChoice("", 0, &index, livery, sizeof(livery)));
+  }
+END_TEST
+
+/**
+ * @brief A pilot of several machines flies the first that the aerodrome keeps, in the order they are
+ * written, and a bot spawns at an aerodrome that keeps one of them if there is one, any of those at
+ * random, and else anywhere that is open.
+ */
+START_TEST(bot_prefers_its_machines)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+
+    struct GameAi bot;
+    GameClient *cl = Test_Client(0, "aircraft", va("%s/x %s/y", Pm_Aircraft(0)->name, Pm_Aircraft(1)->name));
+    cl->ai = &bot;
+
+    // both are kept: the first written
+    ck_assert_int_eq(0, G_SpawnAircraft(cl, NULL));
+    ck_assert_int_eq(0, G_SpawnAircraft(cl, &gameAerodromes[0]));
+
+    // only the second is
+    Str_Copy(gameAerodromes[0].aircraft, Pm_Aircraft(1)->name, sizeof(gameAerodromes[0].aircraft));
+    ck_assert_int_eq(1, G_SpawnAircraft(cl, &gameAerodromes[0]));
+
+    // one field keeps the second, another the first, and the third keeps neither, or has no room to
+    Str_Copy(gameAerodromes[1].aircraft, Pm_Aircraft(0)->name, sizeof(gameAerodromes[1].aircraft));
+    Str_Copy(gameAerodromes[2].aircraft, Pm_Aircraft(2)->name, sizeof(gameAerodromes[2].aircraft));
+
+    bool seen[3] = { 0 };
+    for (int32_t i = 0; i < 200; i++) {
+      seen[G_SpawnAerodrome(cl) - gameAerodromes] = true;
+    }
+    ck_assert(seen[0] && seen[1] && !seen[2]);
+
+    // only one keeps either: that one, every time
+    Str_Copy(gameAerodromes[0].aircraft, Pm_Aircraft(2)->name, sizeof(gameAerodromes[0].aircraft));
+    for (int32_t i = 0; i < 100; i++) {
+      ck_assert_ptr_eq(&gameAerodromes[1], G_SpawnAerodrome(cl));
+    }
+
+    // none does: it spawns, anywhere, and flies what the field keeps
+    Str_Copy(gameAerodromes[1].aircraft, Pm_Aircraft(2)->name, sizeof(gameAerodromes[1].aircraft));
+    memset(seen, 0, sizeof(seen));
+    for (int32_t i = 0; i < 300; i++) {
+      const GameAerodrome *a = G_SpawnAerodrome(cl);
+      ck_assert_ptr_nonnull(a);
+      seen[a - gameAerodromes] = true;
+      ck_assert_int_eq(2, G_SpawnAircraft(cl, a));
+    }
+    ck_assert(seen[0] && seen[1] && seen[2]);
+  }
+END_TEST
+
+/**
+ * @brief cappy's worldspawn and aerodromes, as its map has them: each team's field, and then each
+ * team's air start.
+ */
+static const char *const cappyAerodromes =
+  "{ \"classname\" \"worldspawn\" \"message\" \"Cappy\" }\n"
+  "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Bertangles\" \"targetname\" \"bertangles\" \"model\" \"*1\" }\n"
+  "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Cappy\" \"targetname\" \"cappy\" \"model\" \"*2\" }\n"
+  "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Air start near Chuignes\" \"targetname\" \"air_chuignes\" \"model\" \"*3\" }\n"
+  "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Air start near Dompierre\" \"targetname\" \"air_dompierre\" \"model\" \"*4\" }\n";
+
+enum { BERTANGLES, CAPPY, AIR_CHUIGNES, AIR_DOMPIERRE, NUM_CAPPY_AERODROMES };
+
+/**
+ * @brief cappy's scenarios, and the aircraft that each of its aerodromes keeps in each, by the order of
+ * `cappyAerodromes`: the aircraft of each team that flew over the Somme in that quarter, in chronological
+ * order from the summer of 1915 to the autumn of 1918.
+ */
+static const struct {
+  const char *scenario;
+  const char *kept[NUM_CAPPY_AERODROMES];
+} cappyScenarios[] = {
+  {
+    .scenario = "summer-1915",
+    .kept = {
+      [BERTANGLES] = "bristol-scout airco-dh2 caudron-g3",
+      [CAPPY] = "fokker-e3 albatros-b2",
+      [AIR_CHUIGNES] = "bristol-scout airco-dh2",
+      [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
+  {
+    .scenario = "autumn-1915",
+    .kept = {
+      [BERTANGLES] = "bristol-scout nieuport-11 caudron-g3 caudron-g4",
+      [CAPPY] = "fokker-e3 albatros-b2",
+      [AIR_CHUIGNES] = "bristol-scout nieuport-11",
+      [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
+  {
+    .scenario = "winter-1916",
+    .kept = {
+      [BERTANGLES] = "nieuport-11 airco-dh2 bristol-scout caudron-g3 caudron-g4",
+      [CAPPY] = "fokker-e3 albatros-b2",
+      [AIR_CHUIGNES] = "nieuport-11 airco-dh2 bristol-scout",
+      [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
+  {
+    .scenario = "spring-1916",
+    .kept = {
+      [BERTANGLES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout-d bristol-scout caudron-g3 caudron-g4",
+      [CAPPY] = "fokker-e3 albatros-b2",
+      [AIR_CHUIGNES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout-d bristol-scout",
+      [AIR_DOMPIERRE] = "fokker-e3",
+    },
+  },
+  {
+    .scenario = "summer-1916",
+    .kept = {
+      [BERTANGLES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout-d bristol-scout caudron-g4",
+      [CAPPY] = "fokker-e3 halberstadt-d3 albatros-b2",
+      [AIR_CHUIGNES] = "airco-dh2 nieuport-11 nieuport-17 bristol-scout-d bristol-scout",
+      [AIR_DOMPIERRE] = "fokker-e3 halberstadt-d3",
+    },
+  },
+  {
+    .scenario = "autumn-1916",
+    .kept = {
+      [BERTANGLES] = "airco-dh2 nieuport-17 spad-s7 caudron-g4",
+      [CAPPY] = "albatros-d3 halberstadt-d3 albatros-b2",
+      [AIR_CHUIGNES] = "airco-dh2 nieuport-17 spad-s7",
+      [AIR_DOMPIERRE] = "albatros-d3 halberstadt-d3",
+    },
+  },
+  {
+    .scenario = "winter-1917",
+    .kept = {
+      [BERTANGLES] = "nieuport-17 spad-s7 airco-dh2 sopwith-triplane caudron-g4",
+      [CAPPY] = "albatros-d3 halberstadt-d3 albatros-b2",
+      [AIR_CHUIGNES] = "nieuport-17 spad-s7 airco-dh2 sopwith-triplane",
+      [AIR_DOMPIERRE] = "albatros-d3 halberstadt-d3",
+    },
+  },
+  {
+    .scenario = "spring-1917",
+    .kept = {
+      [BERTANGLES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2 caudron-g4",
+      [CAPPY] = "albatros-d5 albatros-d3 halberstadt-d3 albatros-b2",
+      [AIR_CHUIGNES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2",
+      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 halberstadt-d3",
+    },
+  },
+  {
+    .scenario = "summer-1917",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14",
+      [CAPPY] = "albatros-d5 albatros-d3 pfalz-d3 albatros-b2",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane",
+      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 pfalz-d3",
+    },
+  },
+  {
+    .scenario = "autumn-1917",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14",
+      [CAPPY] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 albatros-b2 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane",
+      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1",
+    },
+  },
+  {
+    .scenario = "winter-1918",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14",
+      [CAPPY] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
+      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1",
+    },
+  },
+  {
+    .scenario = "spring-1918",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 nieuport-28 breguet-14 handley-page-o400",
+      [CAPPY] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 nieuport-28",
+      [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1",
+    },
+  },
+  {
+    .scenario = "summer-1918",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 nieuport-28 breguet-14 handley-page-o400",
+      [CAPPY] = "fokker-d7 fokker-d7f albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13 nieuport-28",
+      [AIR_DOMPIERRE] = "fokker-d7 fokker-d7f albatros-d5 pfalz-d3 fokker-dr1",
+    },
+  },
+  {
+    .scenario = "autumn-1918",
+    .kept = {
+      [BERTANGLES] = "raf-se5a sopwith-camel spad-s13 breguet-14 handley-page-o400",
+      [CAPPY] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1 gotha-g5",
+      [AIR_CHUIGNES] = "raf-se5a sopwith-camel spad-s13",
+      [AIR_DOMPIERRE] = "fokker-d7 fokker-d7f siemens-schuckert-d4 albatros-d5 pfalz-d3 fokker-dr1",
+    },
+  },
+};
+
+/**
+ * @brief The warnings that the aerodromes gave as they spawned, and whether the one spawning bounds
+ * solid ground, a field, or is aloft.
+ */
+static int32_t scenarioWarnings;
+static bool scenarioField;
+
+static void Test_ScenarioWarn(const char *func, const char *fmt, ...) {
+
+  va_list args;
+  va_start(args, fmt);
+  fprintf(stderr, "%s: ", func);
+  vfprintf(stderr, fmt, args);
+  va_end(args);
+
+  scenarioWarnings++;
+}
+
+static void Test_ScenarioSetModel(GameEntity *ent, const char *name) {
+}
+
+static void Test_ScenarioLinkEntity(GameEntity *ent) {
+}
+
+static int32_t Test_ScenarioBoxContents(const Box3 bounds) {
+  return scenarioField ? CONTENTS_SOLID : 0;
+}
+
+/**
+ * @brief Spawns cappy's aerodromes with the scenario's entities overlaid on the map's, as the server
+ * and its clients load them.
+ * @return False if the scenario is not in ACES_DATA.
+ */
+static bool Test_SpawnScenario(const char *scenario) {
+
+  char path[MAX_QPATH];
+  ck_assert(Cm_ScenarioPath("maps/cappy.bsp", scenario, path, sizeof(path)));
+
+  char *string;
+  if (Fs_Load(path, (void **) &string) <= 0) {
+    return false;
+  }
+
+  List *defs = Entity_LoadAll(cappyAerodromes);
+  Entity_Overlay(defs, string, path);
+  Fs_Free(string);
+
+  gi.EntityValue = Entity_Value;
+  gi.Warn = Test_ScenarioWarn;
+  gi.SetModel = Test_ScenarioSetModel;
+  gi.LinkEntity = Test_ScenarioLinkEntity;
+  gi.BoxContents = Test_ScenarioBoxContents;
+
+  memset(gameAerodromes, 0, sizeof(gameAerodromes));
+  gameNumAerodromes = 0;
+  scenarioWarnings = 0;
+
+  static GameEntity ents[NUM_CAPPY_AERODROMES];
+  memset(ents, 0, sizeof(ents));
+
+  // the aerodromes, after the worldspawn, among the balloons that a scenario may set
+  int32_t i = 0;
+  for (const ListNode *node = defs->head->next; node; node = node->next) {
+    const Entity *def = node->element;
+
+    if (Str_CompareN(Entity_Value(def, "classname")->string, "func_aerodrome", 14)) {
+      continue;
+    }
+
+    ck_assert_int_lt(i, NUM_CAPPY_AERODROMES);
+    GameEntity *ent = &ents[i++];
+    ent->def = def;
+    ent->classname = Entity_Value(def, "classname")->string;
+    ent->model = Entity_Value(def, "model")->nullableString;
+    ent->s.number = i;
+
+    scenarioField = Str_CompareN(Entity_Value(def, "targetname")->string, "air_", 4) != 0;
+    G_func_aerodrome(ent);
+  }
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+
+  return true;
+}
+
+/**
+ * @brief Each of cappy's scenarios sets what each of its aerodromes keeps, for its quarter, with no
+ * warning: each aircraft one of the aerodrome's team's. Each team's field keeps all that its air
+ * start does, and its two-seaters or bombers besides, which take off and climb; its air start keeps
+ * armed aircraft only. Players and bots
+ * alike spawn in an aircraft that their aerodrome keeps, whatever their `aircraft` asks for.
+ */
+START_TEST(scenario_aircraft_sets)
+  {
+    gameLevel.teams = true;
+
+    for (size_t m = 0; m < lengthof(cappyScenarios); m++) {
+
+      if (!Test_SpawnScenario(cappyScenarios[m].scenario)) {
+        fprintf(stderr, "scenario_aircraft_sets: SKIPPED %s: it is not in ACES_DATA\n", cappyScenarios[m].scenario);
+        continue;
+      }
+
+      ck_assert_int_eq(0, scenarioWarnings);
+      ck_assert_int_eq(NUM_CAPPY_AERODROMES, gameNumAerodromes);
+
+      for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
+        const GameAerodrome *aerodrome = &gameAerodromes[a];
+        const char *kept = cappyScenarios[m].kept[a];
+
+        ck_assert_str_eq(kept, aerodrome->aircraft);
+        ck_assert(aerodrome->air == (a == AIR_CHUIGNES || a == AIR_DOMPIERRE));
+        ck_assert_ptr_nonnull(aerodrome->team);
+
+        for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+          if (Pm_AircraftKept(kept, i)) {
+            ck_assert_msg(Pm_AircraftAllowed(i, aerodrome->team->id), "%s keeps %s, of the other team",
+                          aerodrome->name, Pm_Aircraft(i)->name);
+            ck_assert_msg(!aerodrome->air || Pm_Aircraft(i)->numGuns > 0, "%s keeps %s, which is unarmed",
+                          aerodrome->name, Pm_Aircraft(i)->name);
+          }
+        }
+      }
+
+      for (int32_t field = BERTANGLES; field <= CAPPY; field++) {
+        const char *fieldKept = cappyScenarios[m].kept[field];
+        const char *airKept = cappyScenarios[m].kept[field + AIR_CHUIGNES];
+
+        int32_t more = 0;
+        for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+          if (Pm_AircraftKept(airKept, i)) {
+            ck_assert(Pm_AircraftKept(fieldKept, i));
+          } else if (Pm_AircraftKept(fieldKept, i)) {
+            ck_assert_int_eq(0, Pm_Aircraft(i)->numGuns);
+            more++;
+          }
+        }
+        ck_assert_int_gt(more, 0);
+      }
+
+      for (int32_t a = 0; a < NUM_CAPPY_AERODROMES; a++) {
+        GameAerodrome *aerodrome = &gameAerodromes[a];
+
+        // an aircraft of the aerodrome's team, which it does not keep
+        int32_t unkept = -1;
+        for (int32_t i = 0; i < Pm_NumAircraft() && unkept < 0; i++) {
+          if (Pm_AircraftAllowed(i, aerodrome->team->id) && !Pm_AircraftKept(aerodrome->aircraft, i)) {
+            unkept = i;
+          }
+        }
+        ck_assert_int_ge(unkept, 0);
+
+        char aircraft[MAX_QPATH];
+        Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(unkept)->name);
+
+        GameClient *cl = Test_Client(0, "aircraft", aircraft);
+        cl->persistent.team = (GameTeam *) aerodrome->team;
+        cl->ai = NULL;
+
+        const int32_t flown = G_SpawnAircraft(cl, aerodrome);
+        ck_assert(Pm_AircraftKept(aerodrome->aircraft, flown));
+
+        // a bot, alone, crews the field's two-seater, and never a bomber
+        struct GameAi bot;
+        cl->ai = &bot;
+        for (int32_t i = 0; i < 50; i++) {
+          const int32_t spawned = G_SpawnAircraft(cl, aerodrome);
+          ck_assert_msg(Pm_AircraftKept(aerodrome->aircraft, spawned), "a bot at %s flies %s",
+                        aerodrome->name, Pm_Aircraft(spawned)->name);
+          ck_assert_msg(Pm_Aircraft(spawned)->numGuns > 0 || Pm_Aircraft(spawned)->crew == 2, "a bot at %s flies %s",
+                        aerodrome->name, Pm_Aircraft(spawned)->name);
+        }
+        cl->ai = NULL;
+      }
+    }
+  }
+END_TEST
+
+/**
+ * @brief The loadout that the respawn menu sets clamps: a tank is never empty and never more than
+ * full, and the bombs are none, for 0, or one of the aircraft's loads, its first for a load it has not.
+ * The aircraft weighs what its load does, by the type of its bombs.
+ */
+START_TEST(loadout_clamps)
+  {
+    int32_t index = -1;
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      if (Pm_Aircraft(i)->numBombLoads > 3) {
+        index = i;
+        break;
+      }
+    }
+    ck_assert_int_ge(index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(index);
+    const int16_t full = (int16_t) lroundf(a->fuel * 10.f);
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    gameAircraft[0].index = index;
+
+    // no setting: a full tank and the first load
+    G_InitInventory_Aces(cl);
+    ck_assert_int_eq(full, cl->inventory[AMMO_FUEL]);
+    ck_assert_int_eq(a->bombLoads[0].count, cl->inventory[AMMO_BOMBS]);
+    ck_assert_ptr_eq(a->bombLoads[0].bomb, gameAircraft[0].bomb);
+
+    char last[8];
+    Str_Format(last, sizeof(last), "%d", a->numBombLoads);
+
+    const struct {
+      const char *fuel, *bombLoad;
+      int16_t expectFuel;
+      int32_t expectLoad;
+    } cases[] = {
+      { "50", "2", (int16_t) lroundf(a->fuel * 5.f), 1 },
+      { "75", last, (int16_t) lroundf(a->fuel * 7.5f), a->numBombLoads - 1 },
+      { "0", "0", (int16_t) lroundf(a->fuel * .1f), -1 },
+      { "-20", "-1", (int16_t) lroundf(a->fuel * .1f), 0 },
+      { "100", "99999", full, 0 },
+      { "250", "none", full, 0 },
+      { "99999999999999999999", "99999999999999999999", full, 0 },
+      { "-99999999999999999999", "-99999999999999999999", (int16_t) lroundf(a->fuel * .1f), 0 },
+    };
+
+    for (size_t i = 0; i < lengthof(cases); i++) {
+      memset(cl->persistent.userInfo, 0, sizeof(cl->persistent.userInfo));
+      ck_assert(InfoString_Set(cl->persistent.userInfo, "fuel", cases[i].fuel));
+      ck_assert(InfoString_Set(cl->persistent.userInfo, "bombLoad", cases[i].bombLoad));
+
+      G_InitInventory_Aces(cl);
+      ck_assert_msg(cl->inventory[AMMO_FUEL] == cases[i].expectFuel, "fuel %s: %d, not %d", cases[i].fuel,
+                    cl->inventory[AMMO_FUEL], cases[i].expectFuel);
+
+      const PMoveBombLoad *load = cases[i].expectLoad < 0 ? NULL : &a->bombLoads[cases[i].expectLoad];
+      ck_assert_msg(cl->inventory[AMMO_BOMBS] == (load ? load->count : 0), "bombLoad %s: %d bombs, not %d",
+                    cases[i].bombLoad, cl->inventory[AMMO_BOMBS], load ? load->count : 0);
+      ck_assert_ptr_eq(gameAircraft[0].bomb, load ? load->bomb : NULL);
+    }
+
+    // it weighs its bombs by their type: a load of one type weighs as much more as its bombs do
+    for (int32_t i = 0; i < a->numBombLoads; i++) {
+      char value[8];
+      Str_Format(value, sizeof(value), "%d", i + 1);
+      ck_assert(InfoString_Set(cl->persistent.userInfo, "bombLoad", value));
+
+      G_InitInventory_Aces(cl);
+      G_WriteAircraftStats(cl);
+
+      const PMoveBombLoad *load = &a->bombLoads[i];
+      const float fuel = cl->inventory[AMMO_FUEL] / 10.f;
+      const float empty = Pm_AircraftMass(a, fuel, cl->inventory[AMMO_BULLETS], 0.f);
+      ck_assert_int_eq(cl->ps.stats[STAT_MASS], (int16_t) lroundf(empty + load->count * load->bomb->mass));
+    }
+
+    // a bot sets none, whatever its settings say
+    struct GameAi bot;
+    cl->ai = &bot;
+    G_InitInventory_Aces(cl);
+    ck_assert_int_eq(full, cl->inventory[AMMO_FUEL]);
+    ck_assert_int_eq(a->bombLoads[0].count, cl->inventory[AMMO_BOMBS]);
+  }
+END_TEST
+
+/**
+ * @brief The pilot who did the most harm to the aircraft is credited with downing it, though another
+ * struck the blow; and with no harm done, the one who struck it is.
+ */
+START_TEST(kill_credit_goes_to_the_most_harm)
+  {
+    GameClient *victim = Test_Client(0, NULL, NULL);
+    Test_Client(1, NULL, NULL);
+    Test_Client(2, NULL, NULL);
+
+    ck_assert_ptr_eq(&entities[2], G_ClientKiller_Aces(victim, &entities[2], 0));
+
+    gameAircraft[0].harm[1] = 30.f;
+    gameAircraft[0].harm[2] = 10.f;
+    ck_assert_ptr_eq(&entities[1], G_ClientKiller_Aces(victim, &entities[2], 0));
+
+    // the victim's own harm to itself is no credit
+    gameAircraft[0].harm[0] = 500.f;
+    ck_assert_ptr_eq(&entities[1], G_ClientKiller_Aces(victim, &entities[2], 0));
+
+    // and a pilot who has left is none's
+    entities[1].inUse = false;
+    ck_assert_ptr_eq(&entities[2], G_ClientKiller_Aces(victim, NULL, 0));
+  }
+END_TEST
+
+/**
+ * @brief The killer scores a kill's points and a frag, and every other pilot who harmed the aircraft
+ * an assist's.
+ */
+START_TEST(kill_and_assist_credit)
+  {
+    GameClient *victim = Test_Client(0, NULL, NULL);
+    GameClient *killer = Test_Client(1, NULL, NULL);
+    GameClient *helper = Test_Client(2, NULL, NULL);
+    GameClient *bystander = Test_Client(3, NULL, NULL);
+
+    gameAircraft[0].harm[1] = 30.f;
+    gameAircraft[0].harm[2] = 10.f;
+
+    G_ClientScoreKill_Aces(victim, &entities[1], 0);
+
+    ck_assert_int_eq(1, killer->persistent.frags);
+    ck_assert_int_eq(G_KILL_POINTS, killer->persistent.score);
+    ck_assert_int_eq(0, killer->persistent.assists);
+
+    ck_assert_int_eq(0, helper->persistent.frags);
+    ck_assert_int_eq(G_ASSIST_POINTS, helper->persistent.score);
+    ck_assert_int_eq(1, helper->persistent.assists);
+
+    ck_assert_int_eq(0, bystander->persistent.score);
+    ck_assert_int_eq(0, bystander->persistent.assists);
+    ck_assert_int_eq(0, victim->persistent.score);
+  }
+END_TEST
+
+/**
+ * @brief Downing a teammate costs the pilot what a kill earns, and earns the others nothing; and a
+ * pilot who is the cause of their own death scores as the game's default does.
+ */
+START_TEST(kill_credit_team_and_self)
+  {
+    gameLevel.teams = true;
+
+    GameClient *victim = Test_Client(0, NULL, NULL);
+    GameClient *friendly = Test_Client(1, NULL, NULL);
+    GameClient *helper = Test_Client(2, NULL, NULL);
+
+    victim->persistent.team = friendly->persistent.team = &gameTeamList[TEAM_RED];
+    helper->persistent.team = &gameTeamList[TEAM_BLUE];
+
+    gameAircraft[0].harm[2] = 10.f;
+
+    G_ClientScoreKill_Aces(victim, &entities[1], 0);
+
+    ck_assert_int_eq(-1, friendly->persistent.frags);
+    ck_assert_int_eq(-G_KILL_POINTS, friendly->persistent.score);
+    ck_assert_int_eq(0, helper->persistent.score);
+    ck_assert_int_eq(0, helper->persistent.assists);
+
+    // a suicide, and a death with no killer at all, are the previous hook's to score
+    G_ClientScoreKill_Aces(victim, &entities[0], 0);
+    ck_assert_int_eq(-1, victim->persistent.frags);
+
+    G_ClientScoreKill_Aces(victim, NULL, 0);
+    ck_assert_int_eq(-1, victim->persistent.frags);
+  }
+END_TEST
+
+/**
+ * @brief A client is flying if it is connected, with an aircraft in the world that is alive and moves
+ * as one: not one mid-disconnect, nor one that is dead, nor one that is spectating.
+ */
+START_TEST(is_flying)
+  {
+    GameClient *cl = &clients[0];
+
+    ck_assert(!G_IsFlying(cl));
+
+    Test_Client(0, NULL, NULL);
+    cl->ps.pmState.type = PM_NORMAL;
+    ck_assert(G_IsFlying(cl));
+
+    // a client that is leaving: in use, but with no entity left
+    cl->entity = NULL;
+    ck_assert(!G_IsFlying(cl));
+    cl->entity = &entities[0];
+
+    entities[0].inUse = false;
+    ck_assert(!G_IsFlying(cl));
+    entities[0].inUse = true;
+
+    entities[0].dead = true;
+    ck_assert(!G_IsFlying(cl));
+    entities[0].dead = false;
+
+    cl->ps.pmState.type = PM_SPECTATOR;
+    ck_assert(!G_IsFlying(cl));
+    cl->ps.pmState.type = PM_NORMAL;
+
+    cl->inUse = false;
+    ck_assert(!G_IsFlying(cl));
+  }
+END_TEST
+
+/**
+ * @brief A stopped engine is stopped for good: it delivers no power however the pilot works the
+ * throttle and the mixture, or sets the magnetos, its propeller winds down, and it is not heard.
+ */
+START_TEST(engine_stopped_for_good)
+  {
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ps.pmState.type = PM_NORMAL;
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    GameAircraftState *s = &gameAircraft[0];
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+    s->engine = s->power = 1.f;
+    s->rpm = a->rpm;
+    s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+
+    PMoveControls controls = { .throttle = 1.f };
+    controls.mixture = Pm_IdealMixture(a, 0.f);
+
+    G_RunEngine(cl, s, &controls, true, .01f);
+    ck_assert(s->power > 0.f);
+
+    G_StopEngine(cl, s);
+    ck_assert_float_eq(0.f, s->power);
+    ck_assert_float_eq(0.f, s->engine);
+    ck_assert_int_eq(EF_ENGINE_OUT, entities[0].s.effects & EF_ENGINE_STATE);
+
+    // a swap within the settling time that a swapped engine runs on, and a pilot hard at work to
+    // restart it, changes nothing
+    gameLevel.time = 1000;
+    s->swapTime = gameLevel.time;
+
+    for (int32_t i = 0; i < 1000; i++) {
+      G_RunEngine(cl, s, &controls, true, .01f);
+      ck_assert_float_eq(0.f, s->power);
+      ck_assert_float_eq(0.f, s->engine);
+    }
+
+    G_WriteAircraftStats(cl);
+    ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_POWER]);
+    ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_HEALTH]);
+  }
+END_TEST
+
+/**
+ * @brief An engine that arrives stopped, on a field, starts only when its pilot switches its magnetos
+ * on: not from their client's first commands, which carry the view's angles, whose yaw reads as an
+ * open throttle, and no buttons; nor from the throttle opened with the magnetos off.
+ */
+START_TEST(engine_starts_by_its_magnetos)
+  {
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ps.pmState.type = PM_NORMAL;
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    // the Albatros's Mercedes sets its own mixture, so no lever but the throttle stops it catching
+    GameAircraftState *s = &gameAircraft[0];
+    s->index = Pm_AircraftIndex("albatros-d5");
+    ck_assert_int_ge(s->index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    ck_assert(a->autoMixture);
+
+    // as a spawn on a field leaves it
+    s->engine = 1.f;
+    s->power = s->rpm = 0.f;
+    s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+    s->swapTime = 0;
+    s->controls = (PMoveControls) { .mixture = Pm_IdealMixture(a, 0.f), .radiator = .5f };
+    s->ignition = s->magnetos = false;
+
+    // the view turned 90 degrees, which would read as the throttle wide open
+    const PMoveCmd view = { .msec = 10, .angles = MakeVec3(0.f, 90.f, 0.f) };
+    ck_assert_float_eq(0.f, Pm_Controls(&view).throttle);
+
+    for (int32_t i = 0; i < 100; i++) {
+      G_TakeControls(s, &view);
+      G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+      ck_assert_float_eq(0.f, s->controls.throttle);
+      ck_assert(!s->ignition);
+      ck_assert_float_eq(0.f, s->power);
+    }
+
+    // the pilot opens the throttle, the magnetos off
+    PMoveCmd cmd = { .msec = 10 };
+    Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 0.f) }, &cmd);
+    ck_assert(cmd.buttons & BUTTON_CONTROLS);
+
+    for (int32_t i = 0; i < 100; i++) {
+      G_TakeControls(s, &cmd);
+      G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+      ck_assert_float_eq(1.f, s->controls.throttle);
+      ck_assert_float_eq(0.f, s->power);
+    }
+
+    // and switches them on
+    G_SetSwitches(cl, true, false);
+    G_TakeControls(s, &cmd);
+    G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+    ck_assert(s->ignition);
+    ck_assert(s->power > 0.f);
+  }
+END_TEST
+
+/**
+ * @return The temperature, in degrees, that the aircraft's engine settles to at the altitude at full
+ * throttle, flying at its climbing speed, the mixture ideal, and the radiator worked as a bot works it.
+ */
+static float Test_EngineTemperature(int32_t index, float altitude) {
+
+  GameClient *cl = Test_Client(0, NULL, NULL);
+  cl->ps.pmState.type = PM_NORMAL;
+  cl->inventory[AMMO_FUEL] = 30000;
+
+  GameAircraftState *s = &gameAircraft[0];
+  s->index = index;
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  s->engine = s->power = 1.f;
+  s->rpm = a->rpm;
+  s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+
+  entities[0].s.origin = MakeVec3(0.f, 0.f, altitude);
+  entities[0].velocity = MakeVec3(Pm_ClimbSpeed(a, altitude), 0.f, 0.f);
+
+  const float middle = .5f * (a->temperatureMin + a->temperatureMax);
+  const float range = a->temperatureMax - a->temperatureMin;
+
+  for (int32_t i = 0; i < 6000; i++) {
+    const PMoveControls controls = {
+      .throttle = 1.f,
+      .mixture = Pm_IdealMixture(a, altitude),
+      .radiator = Clampf(.5f + 2.f * (s->temperature - middle) / range, 0.f, 1.f),
+    };
+    G_RunEngine(cl, s, &controls, true, .1f);
+    s->engine = 1.f;
+  }
+
+  return s->temperature;
+}
+
+/**
+ * @brief An engine is cooled by the air that flows past it, which thins with the height as its power
+ * does: climbing at full throttle, every engine stays warm enough for its working band from the
+ * ground to three kilometres, where the bots cruise and most fights are, a rotary's spinning
+ * cylinders, which have no radiator to close, as well as an inline's, and runs no hotter for the
+ * height. Higher, a rotary whose power falls away faster than the density law's, as its ceiling has
+ * it, makes less heat, and its pilot leans it to keep it warm.
+ */
+START_TEST(engine_holds_its_band_at_height)
+  {
+    const float altitudes[] = { 0.f, 1500.f, 3000.f };
+
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      float temperatures[lengthof(altitudes)];
+      for (size_t h = 0; h < lengthof(altitudes); h++) {
+        temperatures[h] = Test_EngineTemperature(i, altitudes[h]);
+      }
+
+      Test_Report("%s: climbing at full throttle, its engine runs at %.0f degrees at sea level, %.0f at 1.5 km and %.0f at 3 km, "
+                  "in a band of %.0f to %.0f\n", a->name, temperatures[0], temperatures[1], temperatures[2], a->temperatureMin, a->temperatureMax);
+
+      for (size_t h = 0; h < lengthof(altitudes); h++) {
+        ck_assert_float_ge(temperatures[h], a->temperatureMin);
+        ck_assert_float_le(temperatures[h], temperatures[0]);
+      }
+    }
+  }
+END_TEST
+
+/**
+ * @brief The command that a test last passed on to Quetoo's handler.
+ */
+static const char *previousCommand;
+
+static bool Test_HandleClientCommand(GameClient *cl, const char *cmd) {
+  previousCommand = cmd;
+  return false;
+}
+
+static int32_t Test_Argc(void) {
+  return 1;
+}
+
+/**
+ * @brief Each of aces's commands reaches its own handler: respawn, which the respawn menu's Fly sends,
+ * latches a dead pilot's respawn, and says nothing; release and claim answer a pilot who has no flight's
+ * plane to hand back or to take; give is refused; and any other command is Quetoo's.
+ */
+START_TEST(client_commands_reach_their_handlers) {
+
+  gi.ClientPrint = Test_ClientPrint;
+  gi.Argc = Test_Argc;
+  gamePrevious.HandleClientCommand = Test_HandleClientCommand;
+
+  GameClient *cl = Test_Client(0, NULL, NULL);
+  entities[0].dead = true;
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "respawn"));
+  ck_assert(gameAircraft[0].respawn);
+  ck_assert_int_eq(clientPrints, 0);
+  ck_assert_ptr_null(previousCommand);
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "release"));
+  ck_assert_str_eq(clientPrinted, "You are not flying a flight's plane\n");
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "claim"));
+  ck_assert_ptr_nonnull(strstr(clientPrinted, "No seat to claim"));
+  ck_assert_ptr_null(previousCommand);
+
+  // give is refused, and never reaches Quetoo's, which would fill the pilot's inventory
+  ck_assert(G_HandleClientCommand_Aces(cl, "give"));
+  ck_assert_str_eq(clientPrinted, "There is nothing to give in Aces\n");
+  ck_assert_ptr_null(previousCommand);
+
+  ck_assert(!G_HandleClientCommand_Aces(cl, "say"));
+  ck_assert_str_eq(previousCommand, "say");
+} END_TEST
+
+/**
+ * @brief The argument of the switch command a test sends.
+ */
+static const char *switchArgument;
+
+static int32_t Test_SwitchArgc(void) {
+  return 2;
+}
+
+static const char *Test_SwitchArgv(int32_t n) {
+  return n == 1 ? switchArgument : "";
+}
+
+/**
+ * @brief A pilot's switches, which the server holds, are set by their commands, and reach the flight
+ * model by their stats at once: the magnetos on and off, and the auto-level engaged and released, each
+ * leaving the other as it was. A pilot who is not flying sets neither.
+ */
+START_TEST(switch_commands_set_the_stats) {
+
+  gi.Argc = Test_SwitchArgc;
+  gi.Argv = Test_SwitchArgv;
+  gamePrevious.HandleClientCommand = Test_HandleClientCommand;
+
+  GameClient *cl = Test_Client(0, NULL, NULL);
+  cl->ps.pmState.type = PM_NORMAL;
+  entities[0].dead = false;
+
+  GameAircraftState *s = &gameAircraft[0];
+  memset(s, 0, sizeof(*s));
+
+  switchArgument = "1";
+  ck_assert(G_HandleClientCommand_Aces(cl, "setMagnetos"));
+  ck_assert(s->magnetos);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_MAGNETOS]);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_AUTO_LEVEL]);
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "setAutoLevel"));
+  ck_assert(s->autoLevel);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_AUTO_LEVEL]);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_MAGNETOS]);
+
+  switchArgument = "0";
+  ck_assert(G_HandleClientCommand_Aces(cl, "setMagnetos"));
+  ck_assert(!s->magnetos);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_MAGNETOS]);
+  ck_assert_int_eq(1, cl->ps.stats[STAT_AUTO_LEVEL]);
+
+  ck_assert(G_HandleClientCommand_Aces(cl, "setAutoLevel"));
+  ck_assert(!s->autoLevel);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_AUTO_LEVEL]);
+
+  // a dead pilot's are left as they are, and the command is still aces's own
+  entities[0].dead = true;
+  switchArgument = "1";
+  ck_assert(G_HandleClientCommand_Aces(cl, "setMagnetos"));
+  ck_assert(!s->magnetos);
+  ck_assert_int_eq(0, cl->ps.stats[STAT_MAGNETOS]);
+  entities[0].dead = false;
+} END_TEST
+
+/**
+ * @brief Puts the client in the aircraft of the index, flying in the air with its engine running, as
+ * it is after a fight: shot up and burning, its tanks low and its guns empty, and its pilot with a
+ * score.
+ */
+static GameClient *Test_Flying(int32_t index) {
+
+  gi.LinkEntity = Test_LinkEntity;
+  gi.ClientPrint = Test_ClientPrint;
+
+  GameClient *cl = Test_Client(0, "aircraft", va("%s/default", Pm_Aircraft(index)->name));
+  cl->ps.pmState.type = PM_NORMAL;
+  cl->ps.pmState.flags = 0;
+
+  entities[0].s.origin = cl->ps.pmState.origin = MakeVec3(100.f, 200.f, 1000.f);
+  entities[0].velocity = cl->ps.pmState.velocity = MakeVec3(40.f, 5.f, -2.f);
+  cl->ps.pmState.viewAngles = MakeVec3(-5.f, 30.f, 10.f);
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  GameAircraftState *s = &gameAircraft[0];
+  s->index = index;
+  s->engine = s->power = .3f;
+  s->rpm = .9f * a->rpm;
+  s->temperature = a->temperatureMax + 20.f;
+  s->airframe = .4f;
+  s->elevator = 0.f;
+  s->strain[0] = 5.f;
+  s->fire = true;
+  s->harm[1] = 30.f;
+
+  cl->inventory[AMMO_FUEL] = 10;
+  cl->inventory[AMMO_BULLETS] = 0;
+
+  cl->persistent.score = 12;
+  cl->persistent.frags = 3;
+
+  return cl;
+}
+
+/**
+ * @brief Applies the client's user info with the aircraft that it asks for changed, between the hooks
+ * that aces installs, as the common game's G_ClientUserInfoChanged does.
+ */
+static void Test_AskAircraft(GameClient *cl, const char *aircraft) {
+
+  char userInfo[sizeof(cl->persistent.userInfo)];
+  Str_Copy(userInfo, cl->persistent.userInfo, sizeof(userInfo));
+  ck_assert(InfoString_Set(userInfo, "aircraft", aircraft));
+
+  G_ClientWillChangeUserInfo_Aces(cl, userInfo);
+  Str_Copy(cl->persistent.userInfo, userInfo, sizeof(cl->persistent.userInfo));
+  G_ClientDidChangeUserInfo_Aces(cl);
+}
+
+/**
+ * @brief With cheats enabled, a pilot who asks for another aircraft in the air is swapped into it, in
+ * place: where they were, at their attitude and speed, whole, with their tanks and guns full and their
+ * engine running at the share of its rated speed that the last one's ran. No one dies, and no one
+ * scores. Its engine runs on for a moment whatever the pilot's levers, which were set for the last one
+ * until the client hears of the new one; and then as any does.
+ */
+START_TEST(aircraft_swap_in_flight)
+  {
+    // one whose mixture is the pilot's to set, and another to swap it in for
+    int32_t to = -1;
+    for (int32_t i = 0; i < Pm_NumAircraft() && to < 0; i++) {
+      if (!Pm_Aircraft(i)->autoMixture) {
+        to = i;
+      }
+    }
+    ck_assert_int_ge(to, 0);
+    const int32_t from = to ? 0 : 1;
+
+    cheats.integer = 1;
+    gameLevel.time = 60000;
+
+    GameClient *cl = Test_Flying(from);
+
+    const Vec3 origin = entities[0].s.origin;
+    const Vec3 velocity = cl->ps.pmState.velocity;
+    const Vec3 attitude = cl->ps.pmState.viewAngles;
+
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(to)->name));
+
+    const GameAircraftState *s = &gameAircraft[0];
+    const PMoveAircraft *a = Pm_Aircraft(to);
+
+    // the aircraft they fly, which the movement and the client read from the statistics
+    ck_assert_int_eq(to, s->index);
+    ck_assert_int_eq(to, cl->ps.stats[STAT_AIRCRAFT]);
+
+    ck_assert(Vec3_Equal(origin, entities[0].s.origin));
+    ck_assert(Vec3_Equal(velocity, cl->ps.pmState.velocity));
+    ck_assert(Vec3_Equal(attitude, cl->ps.pmState.viewAngles));
+    ck_assert(!(cl->ps.pmState.flags & PMF_TIME_TELEPORT));
+
+    ck_assert_float_eq(1.f, s->engine);
+    ck_assert_float_eq(1.f, s->airframe);
+    ck_assert_float_eq(1.f, s->elevator);
+    ck_assert_float_eq(0.f, s->strain[0]);
+    ck_assert_float_eq(0.f, s->harm[1]);
+    ck_assert(!s->fire);
+    ck_assert_float_eq(1.f, s->power);
+    ck_assert_float_eq_tol(Minf(.9f * a->rpm, a->rpmMax), s->rpm, .01f);
+    ck_assert_float_le(s->temperature, a->temperatureMax);
+
+    ck_assert_int_eq(lroundf(a->fuel * 10.f), cl->inventory[AMMO_FUEL]);
+    ck_assert_int_eq(a->bullets * a->numGuns, cl->inventory[AMMO_BULLETS]);
+
+    ck_assert(!entities[0].dead);
+    ck_assert_int_eq(12, cl->persistent.score);
+    ck_assert_int_eq(3, cl->persistent.frags);
+
+    ck_assert_str_eq(va("You are flying the %s\n", a->title), clientPrinted);
+
+    // starved of fuel by a mixture set for the last one, it runs on as it settles
+    const PMoveControls controls = { .throttle = 1.f, .mixture = 0.f };
+    ck_assert_float_eq(0.f, Pm_MixtureEfficiency(a, &controls, origin.z));
+
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, .01f);
+    ck_assert_float_gt(gameAircraft[0].power, 0.f);
+
+    gameLevel.time += 2000;
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, .01f);
+    ck_assert_float_eq(0.f, gameAircraft[0].power);
+  }
+END_TEST
+
+/**
+ * @brief No pilot is swapped into another aircraft but where cheats are allowed, alone on the server or
+ * with `g_cheats`, and they are told that it waits for their next flight; nor into one of the other
+ * team's, nor one that is none's; nor is a bot, nor a pilot who is not flying. A livery alone is no
+ * other aircraft.
+ */
+START_TEST(aircraft_swap_needs_cheats)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 1);
+
+    const char *other = va("%s/default", Pm_Aircraft(1)->name);
+
+    GameClient *cl = Test_Flying(0);
+    Test_AskAircraft(cl, other);
+    ck_assert_int_eq(0, gameAircraft[0].index);
+    ck_assert_float_eq(.3f, gameAircraft[0].engine);
+    ck_assert_str_eq(va("Cheats are disabled: you will fly the %s on your next flight\n", Pm_Aircraft(1)->title), clientPrinted);
+
+    // alone on the server, they may
+    maxClients.integer = 1;
+    cl = Test_Flying(0);
+    Test_AskAircraft(cl, other);
+    ck_assert_int_eq(1, gameAircraft[0].index);
+    maxClients.integer = TEST_CLIENTS;
+
+    cheats.integer = 1;
+
+    cl = Test_Flying(0);
+    clientPrints = 0;
+    Test_AskAircraft(cl, va("%s/red", Pm_Aircraft(0)->name));
+    ck_assert_float_eq(.3f, gameAircraft[0].engine);
+    ck_assert_int_eq(0, clientPrints);
+
+    cl = Test_Flying(0);
+    Test_AskAircraft(cl, "nothing/default");
+    ck_assert_int_eq(0, gameAircraft[0].index);
+    ck_assert_str_eq("There is no aircraft nothing\n", clientPrinted);
+
+    struct GameAi bot;
+    cl = Test_Flying(0);
+    cl->ai = &bot;
+    Test_AskAircraft(cl, other);
+    ck_assert_int_eq(0, gameAircraft[0].index);
+    cl->ai = NULL;
+
+    cl = Test_Flying(0);
+    entities[0].dead = true;
+    Test_AskAircraft(cl, other);
+    ck_assert_int_eq(0, gameAircraft[0].index);
+    entities[0].dead = false;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+    const int32_t ours = Test_TeamAircraft(entente, central), theirs = Test_TeamAircraft(central, entente);
+    ck_assert_int_ge(ours, 0);
+    ck_assert_int_ge(theirs, 0);
+
+    gameLevel.teams = true;
+    cl = Test_Flying(ours);
+    cl->persistent.team = entente;
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(theirs)->name));
+    ck_assert_int_eq(ours, gameAircraft[0].index);
+  }
+END_TEST
+
+/**
+ * @return The height of the lowest of the aircraft's wheels and its tail skid, at its origin and
+ * attitude.
+ */
+static float Test_GearHeight(const PMoveAircraft *a, const Vec3 origin, const Vec3 angles) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  const Vec3 contacts[] = {
+    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
+    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
+    a->skid,
+  };
+
+  float height = FLT_MAX;
+  for (size_t i = 0; i < lengthof(contacts); i++) {
+    height = Minf(height, origin.z + contacts[i].x * forward.z - contacts[i].y * right.z + contacts[i].z * up.z);
+  }
+
+  return height;
+}
+
+/**
+ * @brief On the ground, a swap keeps a stopped engine stopped, and a running one running. At rest, the
+ * new aircraft is set on its own gear by the movement, as one spawned on a field is; rolling, it rolls
+ * on at its speed, its gear as low as the last one's.
+ */
+START_TEST(aircraft_swap_on_the_ground)
+  {
+    // the aircraft that stands lowest on its gear, and the one that stands highest
+    int32_t low = 0, high = 0;
+    for (int32_t i = 1; i < Pm_NumAircraft(); i++) {
+      if (Pm_Aircraft(i)->wheels.z > Pm_Aircraft(low)->wheels.z) {
+        low = i;
+      }
+      if (Pm_Aircraft(i)->wheels.z < Pm_Aircraft(high)->wheels.z) {
+        high = i;
+      }
+    }
+    ck_assert_int_ne(low, high);
+
+    cheats.integer = 1;
+
+    // at rest, its engine stopped
+    GameClient *cl = Test_Flying(low);
+    cl->ps.pmState.flags = PMF_ON_GROUND;
+    entities[0].velocity = cl->ps.pmState.velocity = Vec3_Zero();
+    gameAircraft[0].power = gameAircraft[0].rpm = 0.f;
+
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(high)->name));
+    ck_assert_int_eq(high, gameAircraft[0].index);
+    ck_assert_float_eq(0.f, gameAircraft[0].power);
+    ck_assert_float_eq(0.f, gameAircraft[0].rpm);
+    ck_assert_float_eq(1.f, gameAircraft[0].engine);
+    ck_assert_int_eq(EF_ENGINE_OUT, entities[0].s.effects & EF_ENGINE_STATE);
+    ck_assert(cl->ps.pmState.flags & PMF_TIME_TELEPORT);
+
+    // at rest, its engine idling
+    cl = Test_Flying(low);
+    cl->ps.pmState.flags = PMF_ON_GROUND;
+    entities[0].velocity = cl->ps.pmState.velocity = Vec3_Zero();
+    gameAircraft[0].rpm = .3f * Pm_Aircraft(low)->rpm;
+
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(high)->name));
+    ck_assert_float_eq(1.f, gameAircraft[0].power);
+    ck_assert_float_eq_tol(.3f * Pm_Aircraft(high)->rpm, gameAircraft[0].rpm, .01f);
+
+    // rolling, on its wheels with its tail up
+    cl = Test_Flying(low);
+    cl->ps.pmState.flags = PMF_ON_GROUND;
+    entities[0].velocity = cl->ps.pmState.velocity = MakeVec3(20.f, 0.f, 0.f);
+    cl->ps.pmState.viewAngles = MakeVec3(0.f, 90.f, 0.f);
+
+    const float ground = Test_GearHeight(Pm_Aircraft(low), entities[0].s.origin, cl->ps.pmState.viewAngles);
+
+    Test_AskAircraft(cl, va("%s/default", Pm_Aircraft(high)->name));
+    ck_assert_int_eq(high, gameAircraft[0].index);
+    ck_assert(!(cl->ps.pmState.flags & PMF_TIME_TELEPORT));
+    ck_assert(Vec3_Equal(MakeVec3(20.f, 0.f, 0.f), cl->ps.pmState.velocity));
+    ck_assert_float_eq_tol(ground, Test_GearHeight(Pm_Aircraft(high), entities[0].s.origin, cl->ps.pmState.viewAngles), .001f);
+    ck_assert_float_gt(entities[0].s.origin.z, 1000.f);
+    ck_assert(Vec3_Equal(entities[0].s.origin, cl->ps.pmState.origin));
+  }
+END_TEST
+
+/**
+ * @brief A piece of artillery's entity, and the entities that mark its targets.
+ */
+static GameEntity pieceEntity;
+static GameEntity targetEntities[3];
+
+/**
+ * @return The level's only artillery piece, a field gun of the team, scoring the points, whole.
+ */
+static GameGroundGun *Test_Artillery(const GameTeam *team, int32_t points) {
+
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WritePosition = Test_WritePosition;
+  gi.Multicast = Test_Multicast;
+  gi.SetConfigString = Test_SetConfigString;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+
+  configStrings = 0;
+  friendlyFire.value = 0.f;
+  gameLevel.teams = true;
+
+  memset(&pieceEntity, 0, sizeof(pieceEntity));
+  pieceEntity.inUse = true;
+  pieceEntity.takeDamage = true;
+
+  memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
+  gameNumGroundGuns = 1;
+
+  GameGroundGun *a = &gameGroundGuns[0];
+  a->ent = &pieceEntity;
+  a->piece = Pm_Artillery(PM_ARTILLERY_LIGHT_GUN);
+  a->team = team;
+  a->points = points;
+  a->rate = a->piece->rate;
+  a->firing = true;
+
+  pieceEntity.health = pieceEntity.maxHealth = a->piece->health;
+
+  return a;
+}
+
+/**
+ * @brief A machine gun's crew swing it as a mount swung by hand goes: no faster than its limit, slow to start
+ * and to stop, and without passing the lead.
+ */
+START_TEST(nest_swings_at_the_rate_its_mount_allows)
+  {
+    GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_RED], 3);
+    GameEntity *ent = a->ent;
+
+    ent->s.angles.y = 0.f;
+    a->yawRate = a->elevation = a->elevationRate = 0.f;
+    gameLevel.time = 10000;
+    ent->timestamp = gameLevel.time;
+
+    // a lead at right angles to the barrel: the first tick turns it hardly at all, for it must take up its swing
+    const Vec3 lead = MakeVec3(0.f, 1.f, 0.f);
+    float previous = 0.f, most = 0.f;
+
+    gameLevel.time += 50;
+    G_Nest_Aim(a, lead);
+    ck_assert_float_lt(ent->s.angles.y, 1.f);
+    previous = ent->s.angles.y;
+
+    for (int32_t i = 1; i < 20; i++) {
+      gameLevel.time += 50;
+      G_Nest_Aim(a, lead);
+      most = Maxf(most, ent->s.angles.y - previous);
+      previous = ent->s.angles.y;
+    }
+
+    // after a second, it has swung 40 degrees a second at most, and is the less for the start it took
+    ck_assert_float_le(ent->s.angles.y, 40.f);
+    ck_assert_float_gt(ent->s.angles.y, 15.f);
+    ck_assert_float_le(most, 40.f * .05f + .01f);
+
+    // and it comes to rest on the lead, and does not pass it
+    float highest = 0.f;
+    for (int32_t i = 0; i < 100; i++) {
+      gameLevel.time += 50;
+      G_Nest_Aim(a, lead);
+      highest = Maxf(highest, ent->s.angles.y);
+    }
+
+    ck_assert_float_le(highest, 90.01f);
+    ck_assert_float_ge(ent->s.angles.y, 89.f);
+    ck_assert_float_le(fabsf(a->yawRate), 1.f);
+
+    // the barrel rises to a lead above it, at the least of the elevation's limit
+    a->elevation = 0.f;
+    for (int32_t i = 0; i < 100; i++) {
+      gameLevel.time += 50;
+      G_Nest_Aim(a, Vec3_Normalize(MakeVec3(0.f, 1.f, 1.f)));
+    }
+    ck_assert_float_ge(a->elevation, 44.f);
+    ck_assert_float_le(a->elevation, 45.01f);
+  }
+END_TEST
+
+/**
+ * @brief An aircraft that crosses close by outruns the gun, and one that crosses far off does not.
+ */
+START_TEST(nest_loses_an_aircraft_that_crosses_close)
+  {
+    static const float offsets[] = { 25.f, 300.f };
+    float worst[2] = { 0.f, 0.f };
+
+    for (int32_t n = 0; n < 2; n++) {
+      GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_RED], 3);
+      GameEntity *ent = a->ent;
+      ent->s.origin = Vec3_Zero();
+      a->yawRate = a->elevation = a->elevationRate = 0.f;
+
+      // it flies past the nest, at 40 m/s, from 80 m of it on one side to 80 m on the other
+      gameLevel.time = 10000;
+      for (float t = -2.f; t <= 2.f; t += .05f) {
+        const Vec3 aircraft = MakeVec3(40.f * t, offsets[n], 0.f);
+        const Vec3 dir = Vec3_Normalize(aircraft);
+
+        if (t == -2.f) {
+          ent->s.angles.y = Degrees(atan2f(dir.y, dir.x));
+          ent->timestamp = gameLevel.time;
+        }
+
+        gameLevel.time += 50;
+        G_Nest_Aim(a, dir);
+
+        const float off = Degrees(acosf(Clampf(Vec3_Dot(G_Nest_Barrel(a), dir), -1.f, 1.f)));
+        worst[n] = Maxf(worst[n], off);
+      }
+    }
+
+    // close by, it is swept away from the barrel by more than the crew lose an aircraft at, and far off it is not
+    ck_assert_float_gt(worst[0], 30.f);
+    ck_assert_float_lt(worst[1], 5.f);
+  }
+END_TEST
+
+/**
+ * @brief A piece fires at its target alone, again and again; or, if its target is of an entity team, at
+ * each of the team's members in turn, from its target on, and around again.
+ */
+START_TEST(artillery_cycles_its_targets)
+  {
+    memset(targetEntities, 0, sizeof(targetEntities));
+
+    GameEntity *a = &targetEntities[0], *b = &targetEntities[1], *c = &targetEntities[2];
+
+    // alone, it is its only target
+    const GameEntity *targets[G_MAX_ARTILLERY_TARGETS];
+    ck_assert_int_eq(G_Artillery_Targets(b, targets, lengthof(targets)), 1);
+    ck_assert_ptr_eq(targets[0], b);
+
+    // chained, as G_InitEntityTeams chains a team: a, the master, then b, then c
+    a->team = b->team = c->team = "line";
+    a->teamMaster = b->teamMaster = c->teamMaster = a;
+    a->teamNext = b;
+    b->teamNext = c;
+    b->flags = c->flags = FL_TEAM_SLAVE;
+
+    ck_assert_int_eq(G_Artillery_Targets(b, targets, lengthof(targets)), 3);
+    ck_assert_ptr_eq(targets[0], b);
+    ck_assert_ptr_eq(targets[1], c);
+    ck_assert_ptr_eq(targets[2], a);
+
+    ck_assert_int_eq(G_Artillery_Targets(a, targets, lengthof(targets)), 3);
+    ck_assert_ptr_eq(targets[0], a);
+    ck_assert_ptr_eq(targets[1], b);
+    ck_assert_ptr_eq(targets[2], c);
+
+    // no more than it has room for
+    ck_assert_int_eq(G_Artillery_Targets(c, targets, 2), 2);
+    ck_assert_ptr_eq(targets[0], c);
+    ck_assert_ptr_eq(targets[1], a);
+
+    // and it fires at them in turn, round and round
+    GameGroundGun *piece = Test_Artillery(NULL, 3);
+    const int32_t count = G_Artillery_Targets(b, targets, lengthof(targets));
+    for (int32_t i = 0; i < count; i++) {
+      piece->targets[piece->numTargets++].ent = targets[i];
+    }
+
+    const GameEntity *order[] = { b, c, a, b, c, a, b };
+    for (size_t i = 0; i < lengthof(order); i++) {
+      ck_assert_ptr_eq(G_Artillery_NextTarget(piece)->ent, order[i]);
+    }
+
+    piece->numTargets = 0;
+    ck_assert_ptr_null(G_Artillery_NextTarget(piece));
+  }
+END_TEST
+
+/**
+ * @brief An enemy piece is destroyed when its health is gone, by bullets or a blast, and scores once: its
+ * points to the pilot who did it the most harm, and an assist's to another who harmed it. It is published
+ * destroyed, takes no more damage, and scores no more.
+ */
+START_TEST(artillery_destroyed_scores_once)
+  {
+    GameClient *first = Test_Client(0, NULL, NULL), *second = Test_Client(1, NULL, NULL);
+    first->persistent.team = second->persistent.team = &gameTeamList[TEAM_RED];
+
+    GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 3);
+
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 150, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 20, .flags = DMG_BULLET });
+    ck_assert(!a->destroyed);
+    ck_assert_int_eq(pieceEntity.health, a->piece->health - 170);
+
+    // the generic radius damage does not reach it: G_GroundGun_Blast does
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 200, .flags = DMG_RADIUS });
+    ck_assert(!a->destroyed);
+    ck_assert_int_eq(pieceEntity.health, a->piece->health - 170);
+
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 100, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert(!G_GroundGun_IsStanding(a));
+    ck_assert(!pieceEntity.takeDamage);
+    ck_assert(pieceEntity.s.effects & EF_CORPSE);
+    ck_assert_int_eq(configStrings, 1);
+
+    ck_assert_int_eq(first->persistent.score, 3);
+    ck_assert_int_eq(second->persistent.score, G_ASSIST_POINTS);
+    ck_assert_int_eq(second->persistent.assists, 1);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].frags, 3 + G_ASSIST_POINTS);
+
+    // destroyed, it scores no more
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 500, .flags = DMG_BULLET });
+    ck_assert_int_eq(first->persistent.score, 3);
+    ck_assert_int_eq(second->persistent.score, G_ASSIST_POINTS);
+    ck_assert_int_eq(configStrings, 1);
+  }
+END_TEST
+
+/**
+ * @brief A piece scores its own `points`, as a mission author sets them, and its own team's fire does it
+ * no harm, but as g_friendlyFire allows, which then costs a team kill's points.
+ */
+START_TEST(artillery_points_and_friendly_fire)
+  {
+    GameClient *red = Test_Client(0, NULL, NULL), *blue = Test_Client(1, NULL, NULL);
+    red->persistent.team = &gameTeamList[TEAM_RED];
+    blue->persistent.team = &gameTeamList[TEAM_BLUE];
+
+    GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
+
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(!a->destroyed);
+    ck_assert_int_eq(pieceEntity.health, a->piece->health);
+
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert_int_eq(red->persistent.score, 12);
+    ck_assert_int_eq(blue->persistent.score, 0);
+
+    // with friendly fire, a piece of the pilot's own team can be destroyed, at a team kill's cost
+    a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
+    friendlyFire.value = 1.f;
+
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
+    ck_assert_int_eq(blue->persistent.frags, -1);
+
+    // but an enemy who harmed it is credited, though its own team struck the blow
+    a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
+    friendlyFire.value = 1.f;
+
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 50, .flags = DMG_BULLET });
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert_int_eq(red->persistent.score, 24);
+    ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
+  }
+END_TEST
+
+/**
+ * @brief Bullets from an enemy send the crew of the piece they strike under cover for a minute, and the
+ * crews of their team's pieces within 40 m; a piece further off, their own team's bullets and a bomb's
+ * blast scatter no one; and each strafing run keeps them down a minute longer.
+ */
+static GameEntity coverEntities[2];
+
+START_TEST(artillery_cover)
+  {
+    GameClient *red = Test_Client(0, NULL, NULL), *blue = Test_Client(1, NULL, NULL);
+    red->persistent.team = &gameTeamList[TEAM_RED];
+    blue->persistent.team = &gameTeamList[TEAM_BLUE];
+
+    GameGroundGun *a = Test_Artillery(&gameTeamList[TEAM_BLUE], 3);
+    pieceEntity.s.origin = Vec3_Zero();
+
+    const Vec3 origins[] = { MakeVec3(25.f, 0.f, 0.f), MakeVec3(200.f, 0.f, 0.f) };
+    for (int32_t i = 0; i < 2; i++) {
+      memset(&coverEntities[i], 0, sizeof(coverEntities[i]));
+      coverEntities[i].inUse = true;
+      coverEntities[i].s.origin = origins[i];
+      gameGroundGuns[1 + i] = *a;
+      gameGroundGuns[1 + i].ent = &coverEntities[i];
+    }
+    gameNumGroundGuns = 3;
+
+    GameGroundGun *near = &gameGroundGuns[1], *far = &gameGroundGuns[2];
+
+    gameLevel.time = 10000;
+
+    // a bomb's blast reaches it by G_GroundGun_Blast, and scatters no one here
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_RADIUS });
+    ck_assert(!G_GroundGun_IsUnderCover(a));
+
+    // nor do their own team's bullets
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[1], .damage = 10, .flags = DMG_BULLET });
+    ck_assert(!G_GroundGun_IsUnderCover(a));
+
+    // an enemy's do, and the crew beside them
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_BULLET });
+    ck_assert(G_GroundGun_IsUnderCover(a));
+    ck_assert(G_GroundGun_IsUnderCover(near));
+    ck_assert(!G_GroundGun_IsUnderCover(far));
+    ck_assert(!a->destroyed);
+
+    // for a minute after the last
+    gameLevel.time = 50000;
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = &entities[0], .damage = 10, .flags = DMG_BULLET });
+
+    gameLevel.time = 100000;
+    ck_assert(G_GroundGun_IsUnderCover(a));
+
+    gameLevel.time = 110000;
+    ck_assert(!G_GroundGun_IsUnderCover(a));
+    ck_assert(!G_GroundGun_IsUnderCover(near));
+
+    gameNumGroundGuns = 0;
+  }
+END_TEST
+
+/**
+ * @brief A balloon, or anything else destroyed, scores by the harm done it as a piece does: its points to
+ * the enemy pilot who did it the most harm, an assist's to the other enemies who harmed it, nothing to its
+ * own team's, and nothing to anyone if no pilot harmed it; and destroyed by its own team alone, a team
+ * kill's cost to the one who did it.
+ */
+START_TEST(destruction_scores_by_harm)
+  {
+    GameClient *a = Test_Client(0, NULL, NULL), *b = Test_Client(1, NULL, NULL), *c = Test_Client(2, NULL, NULL);
+    a->persistent.team = b->persistent.team = &gameTeamList[TEAM_RED];
+    c->persistent.team = &gameTeamList[TEAM_BLUE];
+    gameLevel.teams = true;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    float harm[MAX_CLIENTS] = { 0.f };
+    bool own;
+
+    ck_assert_ptr_null(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 3, NULL, &own));
+
+    harm[0] = 40.f;
+    harm[1] = 90.f;
+    harm[2] = 10.f;
+
+    ck_assert_ptr_eq(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 5, c, &own), b);
+    ck_assert(!own);
+    ck_assert_int_eq(b->persistent.score, 5);
+    ck_assert_int_eq(a->persistent.score, G_ASSIST_POINTS);
+    ck_assert_int_eq(c->persistent.score, 0); // its own team's harm, and blow, earn nothing, and cost nothing
+
+    // the most harm, if it is its own team's, is not credited, and does not take the enemy's credit
+    harm[2] = 500.f;
+    ck_assert_ptr_eq(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 5, c, &own), b);
+    ck_assert_int_eq(b->persistent.score, 10);
+    ck_assert_int_eq(c->persistent.score, 0);
+
+    // destroyed by its own team alone, it costs the one who dealt the blow a team kill's points
+    memset(harm, 0, sizeof(harm));
+    harm[2] = 500.f;
+    ck_assert_ptr_eq(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 5, c, &own), c);
+    ck_assert(own);
+    ck_assert_int_eq(c->persistent.score, -G_KILL_POINTS);
+
+    // and a thing of no team's is any pilot's to destroy
+    memset(harm, 0, sizeof(harm));
+    harm[2] = 1.f;
+    ck_assert_ptr_eq(G_ScoreDestruction(harm, NULL, 3, c, &own), c);
+    ck_assert(!own);
+    ck_assert_int_eq(c->persistent.score, -G_KILL_POINTS + 3);
+  }
+END_TEST
+
+/**
+ * @brief The trace of an open world, which nothing solid stands in.
+ */
+static CollisionTrace Test_OpenTrace(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+  return (CollisionTrace) { .fraction = 1.f, .end = end };
+}
+
+/**
+ * @brief Puts a bot in the air, flying east at the height, on the team, and returns its pilot.
+ */
+static GameAiPilot *Test_CloudBot(int32_t n, GameTeam *team, int32_t aircraft, const Vec3 origin) {
+
+  GameClient *cl = Test_Client(n, NULL, NULL);
+  gi.Trace = Test_OpenTrace;
+  gameLevel.teams = true;
+
+  cl->persistent.team = team;
+  cl->ps.pmState.type = PM_NORMAL;
+  cl->ps.pmState.flags = 0;
+  cl->entity->s.origin = origin;
+  cl->entity->health = cl->entity->maxHealth = 100;
+
+  GameAircraftState *s = &gameAircraft[n];
+  s->index = aircraft;
+  s->engine = s->airframe = 1.f;
+
+  GameAiPilot *p = &gamePilots[n];
+  p->direction = MakeVec3(1.f, 0.f, 0.f);
+  p->throttle = .7f;
+
+  return p;
+}
+
+/**
+ * @return The index of an aircraft with guns.
+ */
+static int32_t Test_ArmedAircraft(void) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->numGuns > 0) {
+      return i;
+    }
+  }
+
+  ck_abort_msg("no armed aircraft");
+  return -1;
+}
+
+/**
+ * @brief A bot flies clear of a cloud that lies across its course, and not at all out of its way for clear sky.
+ */
+START_TEST(bot_skirts_a_cloud_across_its_course)
+  {
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1000.f));
+
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.x, 1.f);
+
+    testCloudCenter = MakeVec3(600.f, 0.f, 1000.f);
+    testCloudRadius = 200.f;
+
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_lt(p->direction.x, .99f);
+    ck_assert_float_eq(G_CloudDepth(MakeVec3(0.f, 0.f, 1000.f), Vec3_Fmaf(MakeVec3(0.f, 0.f, 1000.f), 900.f, p->direction)), 0.f);
+
+    // it keeps the side that it turned to, rather than dither across the cloud's face
+    const float side = p->direction.y;
+    p->direction = MakeVec3(1.f, 0.f, 0.f);
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert(p->direction.y * side > 0.f);
+
+    // and a wingman holds its leader's company, and does not turn from one
+    GameAiPilot *w = Test_CloudBot(1, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1000.f));
+    w->leader = &clients[0];
+    G_Ai_Clouds(&clients[1], w);
+    ck_assert_float_eq(w->direction.x, 1.f);
+  }
+END_TEST
+
+/**
+ * @brief In a cloud a bot holds its fire and its bombs, and the longer it is there, the further it strays.
+ */
+START_TEST(bot_is_lost_in_a_cloud)
+  {
+    testCloudCenter = MakeVec3(0.f, 0.f, 1000.f);
+    testCloudRadius = 400.f;
+
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), testCloudCenter);
+    p->fire = p->bomb = true;
+
+    gameLevel.time = 1000;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert(!p->fire);
+    ck_assert(!p->bomb);
+    ck_assert_int_ne(p->cloudSince, 0);
+
+    // it has only just gone in, and keeps its course, so far as it can find the way out
+    const Vec3 east = MakeVec3(1.f, 0.f, 0.f);
+    ck_assert_float_gt(Vec3_Dot(Vec3_Normalize(p->direction), east), .9f);
+
+    // and later it is off it, and its nose is down, at some moment
+    float most = 0.f, lowest = 0.f;
+    for (int32_t t = 0; t < 40; t++) {
+      gameLevel.time = 17000 + t * 500;
+      p->direction = east;
+      G_Ai_Clouds(&clients[0], p);
+      most = Maxf(most, acosf(Clampf(Vec3_Dot(Vec3_Normalize(p->direction), east), -1.f, 1.f)));
+      lowest = Minf(lowest, p->direction.z);
+    }
+
+    ck_assert_float_gt(most, Radians(25.f));
+    ck_assert_float_lt(lowest, -.05f);
+
+    // out of the cloud, it is itself again
+    Vec3 clear = MakeVec3(5000.f, 0.f, 1000.f);
+    clients[0].entity->s.origin = clear;
+    p->direction = east;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_int_eq(p->cloudSince, 0);
+    ck_assert_float_eq(p->direction.x, 1.f);
+  }
+END_TEST
+
+/**
+ * @brief A bot hit with an armed enemy on its tail breaks for a cloud, for a few seconds, and does not
+ * again for a good while. A bot hit with no enemy near does not.
+ */
+START_TEST(bot_breaks_for_a_cloud_only_when_chased)
+  {
+    testCloudCenter = MakeVec3(0.f, 3000.f, 1000.f);
+    testCloudRadius = 300.f;
+
+    const int32_t armed = Test_ArmedAircraft();
+    const Vec3 origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, origin);
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(-300.f, 0.f, 1000.f));
+
+    const Vec3 east = MakeVec3(1.f, 0.f, 0.f);
+
+    gameLevel.time = 5000;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.x, 1.f);
+
+    // hit, with the enemy on its tail, it turns for the cloud, to the north
+    clients[0].entity->health = 70;
+    gameLevel.time += 100;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_gt(p->direction.y, .8f);
+    ck_assert_float_eq(p->throttle, 1.f);
+
+    // but only for a few seconds, and then it is let go, and is not drawn back for a good while
+    gameLevel.time += 6000;
+    p->direction = east;
+    clients[0].entity->health = 40;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.y, 0.f);
+
+    gameLevel.time += 20000;
+    clients[0].entity->health = 20;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.y, 0.f);
+
+    // and with the enemy far off, a hit sends it nowhere
+    clients[1].entity->s.origin = MakeVec3(-5000.f, 0.f, 1000.f);
+    gameLevel.time += 60000;
+    p->direction = east;
+    clients[0].entity->health = 10;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_eq(p->direction.y, 0.f);
+
+    // near again, once its cooldown is done, and hit again, it breaks again
+    clients[1].entity->s.origin = MakeVec3(-300.f, 0.f, 1000.f);
+    clients[0].entity->health = 5;
+    G_Ai_Clouds(&clients[0], p);
+    ck_assert_float_gt(p->direction.y, .8f);
+  }
+END_TEST
+
+/**
+ * @brief A bot hunts an enemy aircraft that it sees, but leaves one that burns to burn, and hunts it again
+ * if a dive blows its fire out.
+ */
+START_TEST(bot_leaves_a_burning_aircraft)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
+    p->aggression = .5f;
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(300.f, 0.f, 1000.f));
+
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &entities[1]);
+
+    gameAircraft[1].fire = true;
+    ck_assert_ptr_null(G_Ai_SelectTarget(&clients[0], p));
+
+    gameAircraft[1].fire = false;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &entities[1]);
+  }
+END_TEST
+
+static int32_t Test_ModelIndex(const char *name) {
+  return 1;
+}
+
+static void Test_WriteDir(const Vec3 dir) {
+}
+
+static void Test_WriteShort(const int32_t c) {
+}
+
+static void Test_Cbuf(const char *text) {
+}
+
+static void Test_Warn(const char *func, const char *fmt, ...) {
+}
+
+static void Test_Print(const char *fmt, ...) {
+}
+
+/**
+ * @return The level's only gun, which `Spawn` stands as the entity string describes it, of the team, at
+ * the origin.
+ */
+static GameGroundGun *Test_SpawnGun(const char *string, void (*Spawn)(GameEntity *ent, const GameTeam *team), const GameTeam *team) {
+
+  gi.EntityValue = Entity_Value;
+  gi.Trace = Test_OpenTrace;
+  gi.ModelIndex = Test_ModelIndex;
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WriteShort = Test_WriteShort;
+  gi.WritePosition = Test_WritePosition;
+  gi.WriteDir = Test_WriteDir;
+  gi.Multicast = Test_Multicast;
+  gi.SetConfigString = Test_SetConfigString;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+  gi.Warn = Test_Warn;
+  gi.Print = Test_Print;
+
+  memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
+  gameNumGroundGuns = 0;
+
+  memset(&pieceEntity, 0, sizeof(pieceEntity));
+  pieceEntity.inUse = true;
+
+  List *defs = Entity_LoadAll(string);
+  const Entity *def = defs->head->element;
+
+  pieceEntity.def = def;
+  pieceEntity.classname = Entity_Value(def, "classname")->string;
+  pieceEntity.model = Entity_Value(def, "model")->nullableString;
+  pieceEntity.spawnFlags = Entity_Value(def, "spawnflags")->integer;
+
+  Spawn(&pieceEntity, team);
+
+  pieceEntity.def = NULL;
+  pieceEntity.classname = NULL;
+  pieceEntity.model = NULL;
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+
+  ck_assert_int_eq(gameNumGroundGuns, 1);
+  return &gameGroundGuns[0];
+}
+
+/**
+ * @brief Puts the client in the air, of the team, at the origin, flying at the velocity.
+ */
+static GameClient *Test_Flier(int32_t n, GameTeam *team, const Vec3 origin, const Vec3 velocity) {
+
+  GameClient *cl = Test_Client(n, NULL, NULL);
+  cl->persistent.team = team;
+  cl->ps.pmState.type = PM_NORMAL;
+  cl->ps.pmState.velocity = velocity;
+  cl->entity->s.origin = origin;
+
+  return cl;
+}
+
+/**
+ * @brief An anti-aircraft gun stands as an artillery piece does, and is one: of its team, with its keys or
+ * its piece's, published by its role, and scored and destroyed alike.
+ */
+START_TEST(aaa_stands_as_artillery)
+  {
+    gameLevel.teams = true;
+    configStrings = 0;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team2\" \"name\" \"Flak\" \"points\" \"4\" }", G_func_flak,
+                                     &gameTeamList[TEAM_BLUE]);
+
+    ck_assert_ptr_eq(G_GroundGun(&pieceEntity), a);
+    ck_assert_int_eq(a->piece->role, ARTILLERY_FLAK);
+    ck_assert_ptr_eq(a->team, &gameTeamList[TEAM_BLUE]);
+    ck_assert_str_eq(a->name, "Flak");
+    ck_assert_int_eq(a->points, 4);
+    ck_assert_float_eq(a->rate, 15.f);
+    ck_assert_float_eq(a->range, 4000.f);
+    ck_assert_int_eq(pieceEntity.health, 250);
+    ck_assert_int_eq(pieceEntity.solid, SOLID_BOX);
+    ck_assert(a->firing);
+
+    // its keys, and START_OFF
+    a = Test_SpawnGun("{ \"classname\" \"func_flak\" \"rate\" \"20\" \"range\" \"2500\" \"health\" \"400\" \"spawnflags\" \"1\" }",
+                      G_func_flak, NULL);
+    ck_assert_ptr_null(a->team);
+    ck_assert_float_eq(a->rate, 20.f);
+    ck_assert_float_eq(a->range, 2500.f);
+    ck_assert(!a->firing);
+
+    // destroyed, it scores as a piece does: its points to the enemy who did it the most harm
+    GameClient *red = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
+    a = Test_SpawnGun("{ \"classname\" \"func_flak_team2\" }", G_func_flak, &gameTeamList[TEAM_BLUE]);
+
+    G_GroundGun_Damage(a, &(GameDamage) { .attacker = red->entity, .damage = 1000, .flags = DMG_BULLET });
+    ck_assert(a->destroyed);
+    ck_assert(!G_GroundGun_IsStanding(a));
+    ck_assert_int_eq(red->persistent.score, 3);
+  }
+END_TEST
+
+/**
+ * @brief An anti-aircraft gun engages the enemy in the air within its range, beyond its nearest, and none
+ * of its own team's, nor one on the ground; its crew lays on it for a few seconds before they fire, and
+ * fires a shell on its fuse, leading it; and it engages nothing beyond its range.
+ */
+START_TEST(aaa_engages_the_enemy_in_the_air)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team1\" \"range\" \"3000\" }", G_func_flak,
+                                     &gameTeamList[TEAM_RED]);
+
+    Test_Flier(0, &gameTeamList[TEAM_RED], MakeVec3(1500.f, 0.f, 1500.f), MakeVec3(50.f, 0.f, 0.f));
+    GameClient *grounded = Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(1000.f, 0.f, 0.f), Vec3_Zero());
+    grounded->ps.pmState.flags |= PMF_ON_GROUND;
+    Test_Flier(2, &gameTeamList[TEAM_BLUE], MakeVec3(200.f, 0.f, 150.f), MakeVec3(50.f, 0.f, 0.f));
+    GameClient *enemy = Test_Flier(3, &gameTeamList[TEAM_BLUE], MakeVec3(2000.f, 500.f, 1500.f), MakeVec3(0.f, 50.f, 0.f));
+
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+    ck_assert_int_eq(numAllocatedEntities, 0);
+
+    // it lays on it, and then fires
+    ck_assert_uint_ge(a->nextFire, gameLevel.time + 2000);
+    gameLevel.time = a->nextFire;
+    G_Antiaircraft_Think(a);
+
+    ck_assert_int_eq(numAllocatedEntities, 1);
+    const GameEntity *shell = &allocatedEntities[0];
+    ck_assert_ptr_eq(shell->owner, &pieceEntity);
+    ck_assert_ptr_nonnull(shell->Think);
+    ck_assert_float_gt(shell->wait, 1.f);
+    ck_assert_float_lt(shell->wait, a->piece->fuse);
+    ck_assert_float_eq_tol(Vec3_Length(shell->velocity), a->piece->velocity, .1f);
+    ck_assert_float_gt(shell->velocity.z, 0.f);
+    ck_assert_uint_gt(a->nextFire, gameLevel.time + 3000);
+
+    // the gun turned toward it
+    ck_assert_float_gt(pieceEntity.s.angles.y, 0.f);
+
+    // beyond its range, it engages nothing
+    enemy->entity->s.origin = MakeVec3(5000.f, 0.f, 1500.f);
+    gameLevel.time = a->nextFire;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_null(a->aircraft);
+    ck_assert_int_eq(numAllocatedEntities, 1);
+
+    // and a gun of no team's engages any aircraft
+    a = Test_SpawnGun("{ \"classname\" \"func_flak\" }", G_func_flak, NULL);
+    enemy->entity->s.origin = MakeVec3(3500.f, 0.f, 1500.f);
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, clients[0].entity);
+  }
+END_TEST
+
+/**
+ * @brief An anti-aircraft gun's crew holds their fire while an aircraft of their own team's is within 400 m
+ * of the enemy they engage, as their bursts would fall among them, and fires once it is clear.
+ */
+START_TEST(aaa_holds_fire_near_its_own)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team1\" \"range\" \"3000\" }", G_func_flak,
+                                     &gameTeamList[TEAM_RED]);
+
+    const Vec3 origin = MakeVec3(2000.f, 500.f, 1500.f);
+    GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], origin, MakeVec3(0.f, 50.f, 0.f));
+    GameClient *friendly = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Add(origin, MakeVec3(0.f, -300.f, 0.f)),
+                                      MakeVec3(0.f, 50.f, 0.f));
+
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+
+    // laid, it would fire, but its own are on the enemy's tail
+    gameLevel.time = a->nextFire;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+    ck_assert_int_eq(numAllocatedEntities, 0);
+
+    // clear of it, it fires at once
+    friendly->entity->s.origin = Vec3_Add(origin, MakeVec3(0.f, -1200.f, 0.f));
+    G_Antiaircraft_Think(a);
+    ck_assert_int_eq(numAllocatedEntities, 1);
+  }
+END_TEST
+
+/**
+ * @brief An anti-aircraft gun sees an aircraft by day as far as it reaches, and at night as far as the
+ * moon lights it, or farther if it burns.
+ */
+START_TEST(aaa_sees_by_the_light)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team1\" }", G_func_flak, &gameTeamList[TEAM_RED]);
+    GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(1500.f, 0.f, 1500.f), MakeVec3(0.f, 50.f, 0.f));
+
+    light = 0.f;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_null(a->aircraft);
+
+    gameAircraft[enemy->ps.client].fire = true;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+
+    gameAircraft[enemy->ps.client].fire = false;
+    light = 1.f;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+  }
+END_TEST
+
+/**
+ * @brief A gun's fire harms an aircraft of its own team's as g_friendlyFire allows, and every other
+ * aircraft, and every aircraft in a game without teams, wholly.
+ */
+START_TEST(aaa_spares_its_own)
+  {
+    gameLevel.teams = true;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team1\" }", G_func_flak, &gameTeamList[TEAM_RED]);
+    GameClient *red = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
+    GameClient *blue = Test_Flier(1, &gameTeamList[TEAM_BLUE], Vec3_Zero(), Vec3_Zero());
+
+    friendlyFire.value = 0.f;
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(a->ent, red->entity), 0.f);
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(a->ent, blue->entity), 1.f);
+
+    friendlyFire.value = .5f;
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(a->ent, red->entity), .5f);
+
+    gameLevel.teams = false;
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(a->ent, red->entity), 1.f);
+
+    // what is no gun's fire is not its to spare
+    gameLevel.teams = true;
+    ck_assert_float_eq(G_Antiaircraft_FriendlyFire(blue->entity, red->entity), 1.f);
+  }
+END_TEST
+
+/**
+ * @brief Thinks the gun until it rests, at the times it asks to, and no more than `most` times.
+ * @return The rounds it fired.
+ */
+static int32_t Test_ThinkUntilRest(GameGroundGun *a, int32_t most) {
+
+  const int32_t fired = numAllocatedEntities;
+
+  for (int32_t i = 0; i < most; i++) {
+    gameLevel.time = Maxi(gameLevel.time, pieceEntity.nextThink);
+    G_Antiaircraft_Think(a);
+
+    if (!a->burst) {
+      break;
+    }
+  }
+
+  return numAllocatedEntities - fired;
+}
+
+/**
+ * @brief A machine gun nest is a gun on the ground of its own role: its crew takes a moment to open fire on
+ * an enemy that they have just seen, then fires a burst of bullets at it, each an aircraft gun's, at their
+ * rate, and rests; they load a fresh belt when theirs is spent; and they hold their fire when one of their
+ * own team's flies into the line of fire.
+ */
+START_TEST(machine_gun_nest_fires_bursts)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest,
+                                     &gameTeamList[TEAM_RED]);
+
+    ck_assert_int_eq(a->piece->role, ARTILLERY_MACHINE_GUN);
+    ck_assert_float_eq(a->range, 700.f);
+    ck_assert_float_eq(a->rate, 500.f);
+    ck_assert_int_eq(a->rounds, 250);
+    ck_assert_int_eq(pieceEntity.health, 150);
+
+    GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(300.f, 0.f, 150.f), MakeVec3(0.f, 50.f, 0.f));
+
+    // it sees the enemy, and takes a moment to open fire
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
+    ck_assert_int_eq(a->burst, 0);
+    ck_assert_uint_gt(pieceEntity.nextThink, gameLevel.time);
+
+    // its crew swing their gun onto it as they take that moment, and open fire
+    for (int32_t i = 0; i < 100 && !a->burst; i++) {
+      gameLevel.time = pieceEntity.nextThink;
+      G_Antiaircraft_Think(a);
+    }
+
+    const int32_t burst = a->burst;
+    ck_assert_int_ge(burst, 10);
+    ck_assert_int_le(burst, 25);
+
+    // it fires the burst at its rate, an aircraft gun's bullets, and rests
+    const uint32_t opened = gameLevel.time;
+    ck_assert_int_eq(Test_ThinkUntilRest(a, 100), burst);
+    ck_assert_int_eq(a->rounds, 250 - burst);
+    ck_assert_uint_ge(gameLevel.time - opened, (uint32_t) ((burst - 1) * 60000.f / a->rate) - 1);
+    ck_assert_uint_ge(a->restTime, gameLevel.time + 1000);
+
+    const GameEntity *bullet = &allocatedEntities[(numAllocatedEntities - 1) % lengthof(allocatedEntities)];
+    ck_assert_ptr_eq(bullet->owner, &pieceEntity);
+    ck_assert_float_eq_tol(Vec3_Length(bullet->velocity), PM_BULLET_SPEED, .1f);
+    ck_assert_int_eq(bullet->damage, 10);
+
+    // its belt spent, its crew loads another
+    a->rounds = 3;
+    gameLevel.time = a->restTime;
+    G_Antiaircraft_Think(a);
+    ck_assert_int_gt(a->burst, 0);
+    ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 3);
+    ck_assert_int_eq(a->rounds, 250);
+    ck_assert_uint_ge(a->restTime, gameLevel.time + a->piece->reload);
+
+    // one of their own in the line of fire, they hold it
+    Test_Flier(0, &gameTeamList[TEAM_RED], MakeVec3(150.f, 0.f, 75.f), MakeVec3(0.f, 50.f, 0.f));
+
+    gameLevel.time = a->restTime;
+    G_Antiaircraft_Think(a);
+    ck_assert_int_gt(a->burst, 0);
+    ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 0);
+  }
+END_TEST
+
+/**
+ * @brief The ground, flat at z = 0: a trace stops where it crosses it, and starts solid beneath it.
+ */
+static CollisionTrace Test_TraceGround(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+
+  if (start.z < 0.f) {
+    tr.startSolid = true;
+    tr.fraction = 0.f;
+    tr.end = start;
+  } else if (end.z < 0.f) {
+    tr.fraction = start.z / (start.z - end.z);
+    tr.end = Vec3_Mix(start, end, tr.fraction);
+  }
+
+  return tr;
+}
+
+/**
+ * @brief A bomb is reckoned to fall as a dropped one falls, from beneath the fuselage: ahead along the
+ * aircraft's track, by about its speed for the time it falls, a little less for its drag, onto the ground
+ * beneath that. Over nothing, it strikes nothing.
+ */
+START_TEST(bomb_impact)
+  {
+    gi.Trace = Test_TraceGround;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    entities[0].s.origin = MakeVec3(100.f, 200.f, 400.f);
+    cl->angles = Vec3_Zero();
+    cl->ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+
+    Vec3 impact;
+    ck_assert(G_BombImpact(cl, &impact));
+
+    const float fall = sqrtf(2.f * 399.3f / PM_GRAVITY);
+    ck_assert_float_eq_tol(impact.z, 0.f, .01f);
+    ck_assert_float_eq_tol(impact.y, 200.f, .01f);
+    ck_assert(impact.x > 100.5f + .85f * 40.f * fall);
+    ck_assert(impact.x < 100.5f + 1.05f * 40.f * fall);
+
+    // and a faster one throws it further
+    cl->ps.pmState.velocity = MakeVec3(60.f, 0.f, 0.f);
+
+    Vec3 further;
+    ck_assert(G_BombImpact(cl, &further));
+    ck_assert(further.x > impact.x + 15.f * fall);
+
+    gi.Trace = Test_OpenTrace;
+    ck_assert(!G_BombImpact(cl, &impact));
+  }
+END_TEST
+
+/**
+ * @brief The second trigger fires the Bristol Scout's side Lewis, and not its first, along the angle
+ * that it is mounted at, 29 degrees to the left, from the bullets that the first shares: as fast as
+ * the Lewis fires, and not once they are gone. Let go, it fires no more.
+ */
+START_TEST(second_trigger_fires_the_side_lewis)
+  {
+    gi.LinkEntity = Test_LinkEntity;
+    gi.WriteByte = Test_WriteByte;
+    gi.WriteShort = Test_WriteShort;
+    gi.WritePosition = Test_WritePosition;
+    gi.Multicast = Test_Multicast;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    GameAircraftState *s = &gameAircraft[0];
+    memset(s, 0, sizeof(*s));
+
+    s->index = Pm_AircraftIndex("bristol-scout");
+    ck_assert_int_ge(s->index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    ck_assert_int_eq(a->numGuns, 2);
+    ck_assert_int_eq(a->gunTriggers[1], 2);
+
+    // level, nose along x, at rest, so that a bullet's velocity is its own along the gun
+    cl->entity->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+    cl->angles = Vec3_Zero();
+    cl->ps.pmState.velocity = Vec3_Zero();
+    cl->inventory[AMMO_BULLETS] = 2;
+    cl->buttons = BUTTON_ATTACK2;
+    cl->latchedButtons = 0;
+
+    gameLevel.time = 10000;
+    numAllocatedEntities = 0;
+
+    G_FireGuns(cl);
+    ck_assert_int_eq(1, cl->inventory[AMMO_BULLETS]);
+    ck_assert_int_eq(1, numAllocatedEntities);
+
+    const GameEntity *bullet = &allocatedEntities[0];
+    const Vec3 dir = Vec3_Normalize(bullet->velocity);
+    ck_assert_float_eq_tol(Degrees(atan2f(dir.y, dir.x)), 29.3f, 1.f);
+    ck_assert_float_lt(fabsf(Degrees(asinf(dir.z))), 2.f);
+
+    // from its own muzzle, on the left of the cockpit
+    ck_assert(Vec3_Equal(bullet->s.origin, Vec3_Add(cl->entity->s.origin, a->guns[1])));
+
+    // not again until the Lewis's interval has passed
+    G_FireGuns(cl);
+    ck_assert_int_eq(1, cl->inventory[AMMO_BULLETS]);
+
+    gameLevel.time += a->gunTypes[1]->interval;
+    G_FireGuns(cl);
+    ck_assert_int_eq(0, cl->inventory[AMMO_BULLETS]);
+    ck_assert_int_eq(2, numAllocatedEntities);
+
+    // none, with the bullets gone
+    gameLevel.time += a->gunTypes[1]->interval;
+    G_FireGuns(cl);
+    ck_assert_int_eq(2, numAllocatedEntities);
+
+    // nor, let go
+    cl->inventory[AMMO_BULLETS] = 10;
+    cl->buttons = 0;
+    gameLevel.time += a->gunTypes[1]->interval;
+    G_FireGuns(cl);
+    ck_assert_int_eq(10, cl->inventory[AMMO_BULLETS]);
+    ck_assert_int_eq(2, numAllocatedEntities);
+  }
+END_TEST
+
+/**
+ * @brief A press of the release drops a stick of the pilot's salvo, a bomb each 150 ms, and a press while
+ * it falls adds none; the next stick may follow 500 ms after the last bomb, and stops when the bombs run
+ * out; and a salvo that is no 1, 2, 4 or 8 reads as the one below it.
+ */
+START_TEST(bomb_salvo)
+  {
+    gi.LinkEntity = Test_LinkEntity;
+
+    GameClient *cl = Test_Client(0, "salvo", "4");
+    GameAircraftState *s = &gameAircraft[0];
+    memset(s, 0, sizeof(*s));
+
+    cl->inventory[AMMO_BOMBS] = 6;
+    gameLevel.time = 10000;
+
+    cl->latchedButtons |= BUTTON_ATTACK3;
+    G_DropBomb(cl, s);
+    ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 5);
+    ck_assert_int_eq(s->salvo, 3);
+
+    for (int32_t i = 0; i < 3; i++) {
+      gameLevel.time += 150;
+      cl->latchedButtons |= BUTTON_ATTACK3;
+      G_DropBomb(cl, s);
+    }
+    ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 2);
+    ck_assert_int_eq(s->salvo, 0);
+
+    // too soon after the stick, a press does nothing
+    gameLevel.time += 150;
+    cl->latchedButtons |= BUTTON_ATTACK3;
+    G_DropBomb(cl, s);
+    ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 2);
+
+    // then a stick of four from the two that are left
+    gameLevel.time += 500;
+    cl->latchedButtons |= BUTTON_ATTACK3;
+    for (int32_t i = 0; i < 4; i++) {
+      G_DropBomb(cl, s);
+      gameLevel.time += 150;
+    }
+    ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 0);
+    ck_assert_int_eq(s->salvo, 0);
+
+    // a salvo of 6 is a salvo of 4, and of 100, 8
+    ck_assert(InfoString_Set(cl->persistent.userInfo, "salvo", "6"));
+    cl->inventory[AMMO_BOMBS] = 20;
+    gameLevel.time += 1000;
+    cl->latchedButtons |= BUTTON_ATTACK3;
+    G_DropBomb(cl, s);
+    ck_assert_int_eq(s->salvo, 3);
+
+    s->salvo = 0;
+    ck_assert(InfoString_Set(cl->persistent.userInfo, "salvo", "100"));
+    gameLevel.time += 1000;
+    cl->latchedButtons |= BUTTON_ATTACK3;
+    G_DropBomb(cl, s);
+    ck_assert_int_eq(s->salvo, 7);
+  }
+END_TEST
+
+/**
+ * @brief A bomb falls as the type of its aircraft's load, which its entity carries to its blast and to
+ * the client's model of it; and the bombs of an aircraft armed with none are the first type's.
+ */
+START_TEST(bomb_carries_its_type)
+  {
+    gi.LinkEntity = Test_LinkEntity;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    GameAircraftState *s = &gameAircraft[0];
+    memset(s, 0, sizeof(*s));
+
+    const PMoveBomb *types[] = { NULL, Pm_FindBomb("112lb"), Pm_FindBomb("1650lb") };
+
+    for (size_t i = 0; i < lengthof(types); i++) {
+      s->bomb = types[i];
+      cl->inventory[AMMO_BOMBS] = 1;
+      gameLevel.time += 1000;
+
+      cl->latchedButtons |= BUTTON_ATTACK3;
+      G_DropBomb(cl, s);
+      ck_assert_int_eq(cl->inventory[AMMO_BOMBS], 0);
+
+      const GameEntity *bomb = &allocatedEntities[(numAllocatedEntities - 1) % lengthof(allocatedEntities)];
+      ck_assert(bomb->s.effects & EF_BOMB);
+      ck_assert_ptr_eq(Pm_Bomb((int32_t) bomb->s.data), types[i] ?: Pm_Bomb(0));
+    }
+  }
+END_TEST
+
+/**
+ * @brief The common game's obituary, which aces defers to for every death that no gun on the ground dealt.
+ */
+static void Test_FormatObituary(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
+  Str_Copy(obituary, "common", size);
+}
+
+/**
+ * @brief A pilot whom a gun on the ground killed is told of by the gun, by what it is for, and whose, or by
+ * its name: one that flew into a field piece's barrage, or that it shelled on the ground; one that flak,
+ * "Archie", brought down; one that a machine gun cut down; one whom their own team's guns killed; and one
+ * that an enemy pilot had shot up, who is credited with the death, as finished by the gun. A death whose
+ * blow was no gun's is the common game's.
+ */
+START_TEST(artillery_obituary)
+  {
+    gamePrevious.FormatObituary = Test_FormatObituary;
+    gameLevel.teams = true;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+    Str_Copy(entente->name, "Entente", sizeof(entente->name));
+    Str_Copy(central->name, "Central Powers", sizeof(central->name));
+
+    GameClient *udet = Test_Client(0, NULL, NULL), *bishop = Test_Client(1, NULL, NULL);
+    Str_Copy(udet->persistent.netName, "Udet", sizeof(udet->persistent.netName));
+    Str_Copy(bishop->persistent.netName, "Bishop", sizeof(bishop->persistent.netName));
+    udet->persistent.team = central;
+    bishop->persistent.team = entente;
+
+    char obituary[MAX_PRINT_MSG];
+
+    gameAircraft[0].blow = &entities[1];
+    G_FormatObituary_Aces(udet, &entities[1], MOD_MACHINEGUN, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "common");
+
+    // the Entente's field gun
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_artillery_team1\" }", G_func_artillery, entente);
+    gameAircraft[0].blow = gameAircraft[1].blow = &pieceEntity;
+
+    G_FormatObituary_Aces(udet, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Udet flew into a barrage from an Entente field gun :explosive:");
+
+    udet->ps.pmState.flags |= PMF_ON_GROUND;
+    G_FormatObituary_Aces(udet, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Udet was shelled on the ground by an Entente field gun :explosive:");
+    udet->ps.pmState.flags &= ~PMF_ON_GROUND;
+
+    G_FormatObituary_Aces(udet, &entities[1], MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Udet, shot up by Bishop, was finished by an Entente field gun :explosive:");
+
+    Str_Copy(a->name, "Chuignes battery", sizeof(a->name));
+    G_FormatObituary_Aces(udet, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Udet flew into a barrage from the Chuignes battery :explosive:");
+
+    G_FormatObituary_Aces(bishop, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop flew into a barrage from their own team's Chuignes battery :explosive:");
+
+    // the Central Powers' anti-aircraft gun
+    Test_SpawnGun("{ \"classname\" \"func_flak_team2\" }", G_func_flak, central);
+
+    G_FormatObituary_Aces(bishop, &pieceEntity, MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop was brought down by Archie, a Central Powers anti-aircraft gun :explosive:");
+
+    G_FormatObituary_Aces(bishop, &entities[0], MOD_EXPLOSIVE, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop, shot up by Udet, was finished by Archie, a Central Powers anti-aircraft gun :explosive:");
+
+    // a machine gun of no team's
+    Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest\" }", G_func_machine_gun_nest, NULL);
+
+    G_FormatObituary_Aces(bishop, &pieceEntity, MOD_MACHINEGUN, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop was cut down by a machine gun :machinegun:");
+
+    bishop->ps.pmState.flags |= PMF_ON_GROUND;
+    G_FormatObituary_Aces(bishop, &pieceEntity, MOD_MACHINEGUN, obituary, sizeof(obituary));
+    ck_assert_str_eq(obituary, "Bishop was cut down on the ground by a machine gun :machinegun:");
+  }
+END_TEST
+
+/**
+ * @brief The crashes that the game sent: where the last was, at what velocity, whose wreck, and how
+ * many it has sent.
+ */
+static struct {
+  Vec3 origin, velocity;
+  int32_t entity;
+  int32_t count;
+} testCrash;
+
+void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
+  testCrash.origin = origin;
+  testCrash.velocity = velocity;
+  testCrash.entity = entity;
+  testCrash.count++;
+}
+
+/**
+ * @brief The ground, flat at z = 0, met by the box's bottom.
+ */
+static CollisionTrace Test_TraceFloorBox(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+  return Test_TraceFloor(start, end, bounds);
+}
+
+static int32_t Test_NoContents(const Vec3 point) {
+  return 0;
+}
+
+static int32_t Test_NoBoxContents(const Box3 bounds) {
+  return 0;
+}
+
+static void Test_NoClientDidMove(GameClient *cl, const PMoveCmd *cmd) {
+}
+
+/**
+ * @brief Runs a frame's thinking: each entity that is due thinks.
+ */
+static void Test_RunThinks(void) {
+
+  for (size_t j = 0; j < lengthof(allocatedEntities); j++) {
+    GameEntity *e = &allocatedEntities[j];
+    if (e->inUse && e->Think && e->nextThink && e->nextThink <= gameLevel.time) {
+      e->nextThink = 0;
+      e->Think(e);
+    }
+  }
+}
+
+/**
+ * @brief Where and how an aircraft struck the ground: the time of the frame that first carries its
+ * wreck, its velocity as the move that crashed it began, where that move left it, and the time of the
+ * frame that carries its crash, or 0.
+ */
+typedef struct {
+  uint32_t impact;
+  Vec3 velocity, origin;
+  uint32_t sent;
+} Test_Crash;
+
+/**
+ * @brief Flies the client's aircraft into flat ground at z = 0, as the server moves it, a command a
+ * frame, and runs the frames until the game sends its crash, or for `most` frames.
+ * @return True if it crashed.
+ */
+static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float pitch, float altitude, int32_t most,
+                               Test_Crash *crash) {
+
+  GameEntity *ent = cl->entity;
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  gi.Trace = Test_TraceFloorBox;
+  gi.PointContents = Test_NoContents;
+  gi.BoxContents = Test_NoBoxContents;
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WriteShort = Test_WriteShort;
+  gi.WritePosition = Test_WritePosition;
+  gi.WriteDir = Test_WriteDir;
+  gi.Multicast = Test_Multicast;
+  gamePrevious.ClientDidMove = Test_NoClientDidMove;
+  crashKills = true;
+  memset(&testCrash, 0, sizeof(testCrash));
+  memset(crash, 0, sizeof(*crash));
+
+  *s = (GameAircraftState) {
+    .index = index,
+    .rpm = a->rpm,
+    .temperature = .5f * (a->temperatureMin + a->temperatureMax),
+    .engine = 1.f,
+    .power = 1.f,
+    .elevator = 1.f,
+    .ailerons = 1.f,
+    .rudder = 1.f,
+    .airframe = 1.f,
+    .magnetos = true,
+  };
+
+  cl->inventory[AMMO_FUEL] = 1000;
+  cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
+  cl->ps.pmState.params.gravity = PM_GRAVITY;
+  cl->ps.pmState.params.bounds = a->bounds;
+  cl->ps.pmState.viewAngles = MakeVec3(pitch, 0.f, 0.f);
+
+  Vec3 forward;
+  Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
+  cl->ps.pmState.velocity = Vec3_Scale(forward, speed);
+
+  ent->s.origin = MakeVec3(0.f, 0.f, altitude);
+  ent->s.angles = cl->ps.pmState.viewAngles;
+  ent->bounds = Box3fv(Vec3_Scale(Vec3_One(), 2.f * a->radius));
+  ent->dead = false;
+  G_WriteAircraftStats(cl);
+
+  gameLevel.time = 1000;
+
+  for (int32_t i = 0; i < most && !crash->sent; i++) {
+
+    // the pilot's command, which the server runs as it arrives, between frames
+    if (!ent->dead) {
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 0.f), .radiator = 1.f }, &cmd);
+
+      PMove pm = { 0 };
+      pm.s = cl->ps.pmState;
+      pm.s.origin = ent->s.origin;
+      pm.cmd = cmd;
+      pm.stats = cl->ps.stats;
+      pm.bounds = a->bounds;
+      pm.Trace = Test_TraceFloor;
+      pm.PointContents = Test_NoContents;
+      pm.BoxContents = Test_NoBoxContents;
+
+      const Vec3 before = pm.s.velocity;
+
+      Pm_SetWindTime(gameLevel.time);
+      Pm_Move(&pm);
+
+      cl->ps.pmState = pm.s;
+      ent->s.origin = pm.s.origin;
+      ent->s.angles = pm.s.viewAngles;
+      ent->velocity = pm.s.velocity;
+
+      G_ClientDidMove_Aces(cl, &cmd);
+
+      if (ent->dead) {
+        crash->impact = gameLevel.time + QUETOO_TICK_MILLIS;
+        crash->velocity = before;
+        crash->origin = pm.s.origin;
+      }
+    }
+
+    // the frame, which runs what thinks, and carries what was sent since the last
+    gameLevel.time += QUETOO_TICK_MILLIS;
+
+    Test_RunThinks();
+
+    if (testCrash.count) {
+      crash->sent = gameLevel.time;
+    }
+  }
+
+  return crash->impact != 0;
+}
+
+/**
+ * @brief Every client sees how an aircraft's engine runs on its mixture: the game carries its
+ * Pm_MixtureExcess, in twentieths, while the engine runs, positive rich and negative lean, and none
+ * once it stops.
+ */
+START_TEST(engine_mixture_is_sent)
+  {
+    gi.Trace = Test_TraceFloorBox;
+    gi.PointContents = Test_NoContents;
+    gi.BoxContents = Test_NoBoxContents;
+    gi.LinkEntity = Test_LinkEntity;
+    gamePrevious.ClientDidMove = Test_NoClientDidMove;
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    GameEntity *ent = cl->entity;
+    ent->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    GameAircraftState *s = &gameAircraft[0];
+    s->index = Pm_AircraftIndex("spad-s7");
+    ck_assert_int_ge(s->index, 0);
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    ck_assert(!a->autoMixture);
+
+    s->engine = s->power = 1.f;
+    s->rpm = a->rpm;
+    s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+    s->swapTime = 0;
+    s->magnetos = true;
+
+    const float ideal = Pm_IdealMixture(a, ent->s.origin.z);
+    const float levers[] = { ideal, ideal + .25f, ideal - .25f };
+
+    for (size_t i = 0; i < lengthof(levers); i++) {
+      PMoveCmd cmd = { .msec = 10 };
+      Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = levers[i], .radiator = 1.f }, &cmd);
+
+      G_ClientDidMove_Aces(cl, &cmd);
+      ck_assert(s->power > 0.f);
+
+      const float excess = Pm_MixtureExcess(a, &s->controls, ent->s.origin.z);
+      ck_assert_float_eq_tol(ent->s.AIRCRAFT_MIXTURE, roundf(excess * 20.f) / 20.f, .0001f);
+    }
+
+    ck_assert_float_lt(ent->s.AIRCRAFT_MIXTURE, -.5f);
+
+    G_StopEngine(cl, s);
+
+    PMoveCmd cmd = { .msec = 10 };
+    Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = ideal + .25f, .radiator = 1.f }, &cmd);
+    G_ClientDidMove_Aces(cl, &cmd);
+    ck_assert_float_eq(ent->s.AIRCRAFT_MIXTURE, 0.f);
+  }
+END_TEST
+
+/**
+ * @brief An aircraft that flies into the ground crashes where it strikes, at the velocity it struck
+ * at, and the game sends its crash with the first frame that carries its wreck there. It once sent it
+ * only once the wreck, stopped dead where the aircraft's propeller or nose met the ground, its middle
+ * 1.6 to 7.8 m above it, had fallen from rest until its middle was half a metre from the ground: 425 to
+ * 1175 ms late, and half a metre up.
+ */
+START_TEST(crash_sent_at_impact)
+  {
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      const float pitches[] = { 15.f, 30.f, 60.f };
+      for (size_t p = 0; p < lengthof(pitches); p++) {
+        GameClient *cl = Test_Client(0, NULL, NULL);
+
+        Test_Crash crash;
+        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, 1000, &crash), "%s did not crash", a->name);
+        ck_assert_msg(crash.sent, "%s crashed, but no crash was sent", a->name);
+
+        Test_Report("%s, %.0f degrees nose down at 42 m/s: struck with its middle %.2f m up, at %.1f m/s; its crash is sent "
+                    "%u ms after the frame that carries its wreck, from %.2f m up, at %.1f m/s\n", a->name, pitches[p],
+                    crash.origin.z, Vec3_Length(crash.velocity), crash.sent - crash.impact, testCrash.origin.z,
+                    Vec3_Length(testCrash.velocity));
+
+        ck_assert_int_eq(crash.sent, crash.impact);
+        ck_assert_int_eq(testCrash.count, 1);
+        ck_assert_int_eq(testCrash.entity, cl->corpse->s.number);
+        ck_assert_float_lt(Vec3_Distance(testCrash.origin, crash.origin), .01f);
+        ck_assert_float_lt(Vec3_Distance(testCrash.velocity, crash.velocity), .01f);
+      }
+    }
+  }
+END_TEST
+
+/**
+ * @brief A wreck that crashed skids on a little, its wings and tail torn away, and settles onto the
+ * ground, where it lies on the lowest of what is left of it, not on its middle, nor in the air where its
+ * propeller or nose struck; and burns, without crashing again.
+ */
+START_TEST(crash_wreck_settles)
+  {
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      GameClient *cl = Test_Client(0, NULL, NULL);
+
+      Test_Crash crash;
+      ck_assert(Test_FlyIntoGround(cl, i, 42.f, 30.f, 8.f, 1000, &crash));
+
+      GameEntity *wreck = cl->corpse;
+      ck_assert_ptr_nonnull(wreck);
+
+      for (int32_t j = 0; j < 200; j++) {
+        gameLevel.time += QUETOO_TICK_MILLIS;
+        Test_RunThinks();
+      }
+
+      // it lies on the lowest of it, whose middle is above the ground: no higher than it struck, but for
+      // a nose that dug a few centimetres deeper into the ground than the move met it, which rises out
+      const float lowest = wreck->s.origin.z + wreck->bounds.mins.z;
+
+      const float skid = wreck->s.origin.x - crash.origin.x;
+
+      Test_Report("%s: struck with its middle %.2f m up, and skids %.1f m, to lie with it %.2f m up, its lowest point "
+                  "%.3f m up\n", a->name, crash.origin.z, skid, wreck->s.origin.z, lowest);
+
+      ck_assert_msg(fabsf(lowest) < .01f, "%s lies with its lowest point %.3f m up", a->name, lowest);
+      ck_assert_float_gt(skid, 2.f);
+      ck_assert_float_lt(skid, 25.f);
+      ck_assert_float_gt(wreck->s.origin.z, .1f);
+      ck_assert_float_lt(wreck->s.origin.z, crash.origin.z + .25f);
+      ck_assert(Vec3_Equal(wreck->velocity, Vec3_Zero()));
+      ck_assert(wreck->s.effects & EF_ENGINE_FIRE);
+      ck_assert_int_eq(testCrash.count, 1);
+    }
+  }
+END_TEST
+
+/**
+ * @brief The entity of the level's only balloon.
+ */
+static GameEntity balloonEntity;
+
+/**
+ * @return The level's only balloon, which `G_misc_balloon` stands as the entity string describes it, of the
+ * team, in the open air.
+ */
+static GameBalloon *Test_SpawnBalloon(const char *string, const GameTeam *team) {
+
+  gi.EntityValue = Entity_Value;
+  gi.Trace = Test_OpenTrace;
+  gi.ModelIndex = Test_ModelIndex;
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WritePosition = Test_WritePosition;
+  gi.Multicast = Test_Multicast;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+  gi.Warn = Test_Warn;
+
+  memset(gameBalloons, 0, sizeof(gameBalloons));
+
+  memset(&balloonEntity, 0, sizeof(balloonEntity));
+  balloonEntity.inUse = true;
+
+  List *defs = Entity_LoadAll(string);
+  balloonEntity.def = defs->head->element;
+  balloonEntity.classname = Entity_Value(balloonEntity.def, "classname")->string;
+
+  G_misc_balloon(&balloonEntity, team);
+
+  balloonEntity.def = NULL;
+  balloonEntity.classname = NULL;
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+
+  GameBalloon *b = G_Balloon(&balloonEntity);
+  ck_assert_ptr_nonnull(b);
+  return b;
+}
+
+/**
+ * @brief A balloon's box, which bullets meet it by, is its envelope and basket turned as it hangs, and
+ * kept to the world's axes: long along x when it points along x, and along y when it points along y.
+ */
+START_TEST(balloon_bounds_turn_with_its_heading) {
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"angle\" \"0\" }", NULL);
+  ck_assert_float_eq(b->heading, 0.f);
+
+  Vec3 size = Box3_Size(balloonEntity.bounds);
+  ck_assert_float_gt(size.x, 1.5f * size.y);
+
+  b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"angle\" \"90\" }", NULL);
+  ck_assert_float_eq(b->heading, 90.f);
+
+  size = Box3_Size(balloonEntity.bounds);
+  ck_assert_float_gt(size.y, 1.5f * size.x);
+
+  // it hangs, and bounds, about its origin as it sways
+  gameLevel.time = 5000;
+  G_Balloon_Think(&balloonEntity);
+  size = Box3_Size(balloonEntity.bounds);
+  ck_assert_float_gt(size.y, 1.5f * size.x);
+  ck_assert_int_eq(b->state, G_BALLOON_HANGING);
+} END_TEST
+
+/**
+ * @brief A balloon burns when its health is gone, and scores for the enemy pilot who did it the most harm,
+ * once: its tether burns through, it is no more to be shot, and it falls, burning, after its burn.
+ */
+START_TEST(balloon_burns_and_scores_once) {
+
+  GameClient *red = Test_Client(0, NULL, NULL), *blue = Test_Client(1, NULL, NULL);
+  red->persistent.team = &gameTeamList[TEAM_RED];
+  blue->persistent.team = &gameTeamList[TEAM_BLUE];
+  gameLevel.teams = true;
+  friendlyFire.value = 0.f;
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" \"points\" \"7\" }",
+                                     &gameTeamList[TEAM_BLUE]);
+  ck_assert_int_eq(b->points, 7);
+  ck_assert_int_eq(balloonEntity.health, 100);
+
+  // a bullet harms it and does not burn it, and is remembered
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 40, .flags = DMG_BULLET });
+  ck_assert_int_eq(balloonEntity.health, 60);
+  ck_assert_int_eq(b->state, G_BALLOON_HANGING);
+  ck_assert_float_eq(b->harm[0], 40.f);
+  ck_assert_int_eq(red->persistent.score, 0);
+
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 60, .flags = DMG_BULLET });
+  ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+  ck_assert_int_eq(balloonEntity.solid, SOLID_NOT);
+  ck_assert(!balloonEntity.takeDamage);
+  ck_assert_int_eq(red->persistent.score, 7);
+
+  // a burning balloon is not scored again
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert_int_eq(red->persistent.score, 7);
+
+  // and falls, still burning, once it has burned
+  gameLevel.time = 4000;
+  b->time = 0;
+  G_Balloon_Think(&balloonEntity);
+  ck_assert_int_eq(b->state, G_BALLOON_FALLING);
+} END_TEST
+
+/**
+ * @brief A balloon shot down on its way up burns where it caught, short of its height, and does not leap
+ * up to its height to fall from there.
+ */
+START_TEST(balloon_burns_where_it_caught) {
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"health\" \"100\" }", NULL);
+
+  // half a minute into its haul, it is some hundreds of metres short of its height
+  b->state = G_BALLOON_RISING;
+  b->time = 0;
+  gameLevel.time = 30000;
+  G_Balloon_Think(&balloonEntity);
+  ck_assert_int_eq(b->state, G_BALLOON_RISING);
+
+  const float caught = balloonEntity.s.origin.z;
+  ck_assert_float_lt(caught, b->rest.z - 500.f);
+
+  Test_Client(0, NULL, NULL);
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 100, .flags = DMG_BULLET });
+  ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+
+  // it sways a metre or two as it burns, and no more
+  for (uint32_t t = 0; t < 3000; t += QUETOO_TICK_MILLIS) {
+    gameLevel.time = 30000 + t;
+    G_Balloon_Think(&balloonEntity);
+    ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+    ck_assert_float_lt(fabsf(balloonEntity.s.origin.z - caught), 4.f);
+  }
+
+  // and falls from there
+  gameLevel.time = 34000;
+  G_Balloon_Think(&balloonEntity);
+  ck_assert_int_eq(b->state, G_BALLOON_FALLING);
+  ck_assert_float_lt(balloonEntity.s.origin.z, caught + 4.f);
+} END_TEST
+
+/**
+ * @brief A balloon takes its own team's fire as `g_friendlyFire` allows, as a gun and an aircraft do: none
+ * at 0, which costs the pilot nothing, and a share at one half; and at 1, the whole of it, which burns it,
+ * at a team kill's cost.
+ */
+START_TEST(balloon_friendly_fire) {
+
+  GameClient *blue = Test_Client(1, NULL, NULL);
+  blue->persistent.team = &gameTeamList[TEAM_BLUE];
+  gameLevel.teams = true;
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" }", &gameTeamList[TEAM_BLUE]);
+
+  friendlyFire.value = 0.f;
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert_int_eq(balloonEntity.health, 100);
+  ck_assert_int_eq(b->state, G_BALLOON_HANGING);
+  ck_assert_float_eq(b->harm[1], 0.f);
+  ck_assert_int_eq(blue->persistent.score, 0);
+
+  friendlyFire.value = .5f;
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[1], .damage = 40, .flags = DMG_BULLET });
+  ck_assert_int_eq(balloonEntity.health, 80);
+  ck_assert_int_eq(b->state, G_BALLOON_HANGING);
+
+  friendlyFire.value = 1.f;
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+  ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
+
+  // the enemy's fire is not shielded by it
+  GameClient *red = Test_Client(0, NULL, NULL);
+  red->persistent.team = &gameTeamList[TEAM_RED];
+
+  friendlyFire.value = 0.f;
+  b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" }", &gameTeamList[TEAM_BLUE]);
+  G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert_int_eq(b->state, G_BALLOON_BURNING);
+} END_TEST
+
+/**
+ * @brief A gunner with no enemy aircraft to engage fires on an enemy balloon that his gun bears on, in
+ * range: one in the air, and not his own team's; and he leaves it for an enemy aircraft.
+ */
+START_TEST(gunner_engages_balloons_when_free) {
+
+  gameLevel.teams = true;
+
+  int32_t index = -1;
+  for (int32_t i = 0; i < Pm_NumAircraft() && index < 0; i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->numMounts && a->mounts[0].gunType) {
+      index = i;
+    }
+  }
+  ck_assert_int_ge(index, 0);
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
+
+  // a way that his gun bears well within its arcs, the aircraft flying level along x, so that its space
+  // is the world's
+  Vec3 dir = Vec3_Zero();
+  bool found = false;
+  for (int32_t yaw = 180; yaw < 540 && !found; yaw += 15) {
+    for (int32_t pitch = -45; pitch <= 45 && !found; pitch += 15) {
+      found = true;
+      for (int32_t j = 0; j < 5 && found; j++) {
+        const float dy = j == 1 ? 10.f : j == 2 ? -10.f : 0.f, dp = j == 3 ? 10.f : j == 4 ? -10.f : 0.f;
+        Vec3 d;
+        Vec3_Vectors(MakeVec3(pitch + dp, yaw + dy, 0.f), &d, NULL, NULL);
+        found = Pm_MountBears(a, 0, d);
+        if (j == 0) {
+          dir = d;
+        }
+      }
+    }
+  }
+  ck_assert(found);
+
+  GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Fmaf(balloonEntity.s.origin, -200.f, dir), MakeVec3(40.f, 0.f, 0.f));
+  gameAircraft[0].index = index;
+  gameAircraft[0].gunners[0] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = a->mounts[0].gunType->drum };
+  const GameGunner *g = &gameAircraft[0].gunners[0];
+
+  // he sees it, and takes a moment to react to it
+  gameLevel.time = 10000;
+  G_RunGunners(cl);
+  ck_assert_ptr_eq(g->target, &balloonEntity);
+  ck_assert_int_eq(g->burst, 0);
+
+  // then opens fire, and follows it through his burst
+  gameLevel.time += 2000;
+  G_RunGunners(cl);
+  ck_assert_int_gt(g->burst, 0);
+
+  gameAircraft[0].gunners[0].nextShot = gameLevel.time + 1000;
+  G_RunGunners(cl);
+  ck_assert_int_gt(g->burst, 0);
+  ck_assert_ptr_eq(g->target, &balloonEntity);
+
+  // until it is alight
+  b->state = G_BALLOON_BURNING;
+  G_RunGunners(cl);
+  ck_assert_int_eq(g->burst, 0);
+  ck_assert_ptr_null(g->target);
+
+  // his own team's he leaves be
+  b->state = G_BALLOON_HANGING;
+  b->team = &gameTeamList[TEAM_RED];
+  gameAircraft[0].gunners[0].restTime = 0;
+  G_RunGunners(cl);
+  ck_assert_ptr_null(g->target);
+
+  // and an enemy aircraft, though further off, comes first
+  b->team = &gameTeamList[TEAM_BLUE];
+  const GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], Vec3_Fmaf(cl->entity->s.origin, 300.f, dir), Vec3_Zero());
+  gameAircraft[1].index = index;
+  G_RunGunners(cl);
+  ck_assert_ptr_eq(g->target, enemy->entity);
+} END_TEST
+
+/**
+ * @brief An objective scores the pilot and their team; the team that reaches the objective limit wins,
+ * and the team's state carries its objectives and the limit after its points.
+ */
+START_TEST(objective_score_and_limit)
+  {
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+    Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+
+    GameClient *pilot = Test_Client(0, NULL, NULL);
+    pilot->persistent.team = &gameTeamList[TEAM_RED];
+
+    G_ScoreObjective(pilot, 3);
+    ck_assert_int_eq(pilot->persistent.objectives, 3);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].objectives, 3);
+    ck_assert_int_eq(gameTeamList[TEAM_BLUE].objectives, 0);
+
+    // the team's alone, as a combat air patrol scores it
+    G_ScoreTeamObjective(&gameTeamList[TEAM_RED], 5);
+    ck_assert_int_eq(pilot->persistent.objectives, 3);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].objectives, 8);
+
+    // no limit, no winner
+    ck_assert(!G_CheckWinner_Aces());
+
+    gameLevel.objectiveLimit = 10;
+    ck_assert(!G_CheckWinner_Aces());
+
+    char state[64];
+    gameTeamList[TEAM_RED].frags = 34;
+    G_FormatTeamState_Aces(&gameTeamList[TEAM_RED], state, sizeof(state));
+    ck_assert_str_eq(state, "8:34 points, 10 to win");
+
+    G_ScoreObjective(pilot, 2);
+    ck_assert(G_CheckWinner_Aces());
+    ck_assert_str_eq(broadcast, "Objective limit hit: the Entente win\n");
+
+    // the points still end a match at their own limit
+    gameLevel.objectiveLimit = 0;
+    gameLevel.scoreLimit = 30;
+    ck_assert(G_CheckWinner_Aces());
+    ck_assert_str_eq(broadcast, "Score limit hit: the Entente win\n");
+  }
+END_TEST
+
+/**
+ * @brief At the time limit, the team ahead on objectives wins, where the level plays for them, the
+ * points breaking a tie; and without objectives, the team ahead on points.
+ */
+START_TEST(time_limit_winner)
+  {
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+    Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+    Str_Copy(gameTeamList[TEAM_BLUE].name, "Central Powers", sizeof(gameTeamList[TEAM_BLUE].name));
+
+    gameTeamList[TEAM_RED].frags = 40;
+    gameTeamList[TEAM_BLUE].frags = 25;
+
+    G_AnnounceTimeLimit();
+    ck_assert_str_eq(broadcast, "The Entente win on points, 40 to 25\n");
+
+    gameTeamList[TEAM_BLUE].objectives = 10;
+    gameTeamList[TEAM_RED].objectives = 5;
+
+    G_AnnounceTimeLimit();
+    ck_assert_str_eq(broadcast, "The Central Powers win on objectives, 10 to 5\n");
+
+    gameTeamList[TEAM_RED].objectives = 10;
+    G_AnnounceTimeLimit();
+    ck_assert_str_eq(broadcast, "The Entente win on points, 40 to 25\n");
+
+    gameTeamList[TEAM_BLUE].frags = 40;
+    G_AnnounceTimeLimit();
+    ck_assert_str_eq(broadcast, "The match is drawn\n");
+  }
+END_TEST
+
+/**
+ * @brief The level's only combat air patrol, Proyart, 1 km about its origin and 1 km tall, 1.5 km up,
+ * scoring 5 a minute, of two teams in play.
+ */
+static GameCap *Test_Cap(void) {
+
+  gi.SetConfigString = Test_SetConfigString;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+
+  gameLevel.teams = true;
+  gameLevel.numTeams = 2;
+  Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+  Str_Copy(gameTeamList[TEAM_BLUE].name, "Central Powers", sizeof(gameTeamList[TEAM_BLUE].name));
+
+  static GameEntity capEntity;
+  memset(&capEntity, 0, sizeof(capEntity));
+  capEntity.inUse = true;
+
+  gameNumCaps = 1;
+
+  GameCap *cap = &gameCaps[0];
+  cap->ent = &capEntity;
+  Str_Copy(cap->name, "Proyart", sizeof(cap->name));
+  cap->origin = MakeVec3(0.f, 0.f, 1500.f);
+  cap->radius = 1000.f;
+  cap->height = 1000.f;
+  cap->points = 5;
+
+  return cap;
+}
+
+/**
+ * @brief Runs the combat air patrol's ticks for the milliseconds.
+ */
+static void Test_RunCap(GameCap *cap, uint32_t millis) {
+
+  for (uint32_t t = 0; t < millis; t += QUETOO_TICK_MILLIS) {
+    gameLevel.time += QUETOO_TICK_MILLIS;
+    G_Cap_Think(cap->ent);
+  }
+}
+
+/**
+ * @brief A func_cap is a cylinder about its origin, its radius across the ground and half its height
+ * above and below; with no keys, 1 km across and 1 km tall, scoring 5 a minute.
+ */
+/**
+ * @brief A scripted flight's route, as its entities spawn: a flight takes off from bertangles, flies a spotting
+ * waypoint, then bombs one, and goes home. The entities are read, and the route resolved as the level configures.
+ */
+static void Test_FlightLevel(void) {
+
+  gameLevel.time = 1000;
+
+  memset(gameAerodromes, 0, sizeof(gameAerodromes));
+  gameNumAerodromes = 1;
+  Str_Copy(gameAerodromes[0].name, "Bertangles", sizeof(gameAerodromes[0].name));
+  static GameEntity field;
+  memset(&field, 0, sizeof(field));
+  field.s.origin = MakeVec3(1000.f, 2000.f, 0.f);
+  gameAerodromes[0].entity = &field;
+
+  memset(&gameScenario, 0, sizeof(gameScenario));
+  gi.SetConfigString = Test_SetConfigString;
+
+  List *defs = Entity_LoadAll(
+    "{\n\"classname\" \"info_waypoint\"\n\"targetname\" \"spot\"\n\"target\" \"bomb\"\n\"origin\" \"0 0 1500\"\n"
+    "\"spawnflags\" \"2\"\n\"wait\" \"4\"\n\"points\" \"7\"\n}\n"
+    "{\n\"classname\" \"info_waypoint\"\n\"targetname\" \"bomb\"\n\"origin\" \"500 0 1500\"\n\"spawnflags\" \"1\"\n\"radius\" \"100\"\n}\n"
+    "{\n\"classname\" \"info_flight\"\n\"name\" \"the Gotha raid\"\n\"aerodrome\" \"bertangles\"\n\"target\" \"spot\"\n"
+    "\"aircraft\" \"gotha-g5 handley-page-o400\"\n\"count\" \"2\"\n\"delay\" \"30\"\n\"respawn\" \"-1\"\n}\n");
+
+  static GameEntity ents[8];
+  int32_t n = 0;
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    const Entity *def = node->element;
+
+    GameEntity *ent = &ents[n++];
+    memset(ent, 0, sizeof(*ent));
+    ent->def = def;
+    ent->classname = Entity_Value(def, "classname")->string;
+    ent->s.origin = Entity_Value(def, "origin")->vec3;
+
+    if (!Str_Compare(ent->classname, "info_waypoint")) {
+      G_info_waypoint(ent);
+    } else {
+      G_info_flight(ent);
+    }
+  }
+
+  G_InitFlights();
+}
+
+START_TEST(flight_parses_its_route)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+
+    ck_assert_int_eq(gameScenario.numWaypoints, 2);
+    ck_assert_int_eq(gameScenario.numFlights, 1);
+
+    // the spotting waypoint chains to the bombing one, which goes home
+    const GameWaypoint *spot = &gameScenario.waypoints[0];
+    const GameWaypoint *bomb = &gameScenario.waypoints[1];
+    ck_assert_int_eq(spot->next, 1);
+    ck_assert_int_eq(bomb->next, -1);
+    ck_assert_int_eq(spot->flags, G_WAYPOINT_SPOT);
+    ck_assert_int_eq(spot->points, 7);
+    ck_assert_int_eq(spot->wait, 4000);
+    ck_assert_int_eq(bomb->flags, G_WAYPOINT_BOMB);
+    ck_assert_float_eq(bomb->radius, 100.f);
+    ck_assert_int_eq(bomb->points, 5);
+
+    // the flight takes off from its aerodrome, by its name, at its route's first waypoint, after its delay
+    const GameInfoFlight *flight = &gameScenario.flights[0];
+    ck_assert(flight->aerodrome == &gameAerodromes[0]);
+    ck_assert_int_eq(flight->route, 0);
+    ck_assert_int_eq(flight->count, 2);
+    ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
+    ck_assert_int_eq(flight->launchTime, 1000 + 30000);
+    ck_assert_int_eq(flight->respawn, -1);
+  }
+END_TEST
+
+START_TEST(flight_flies_once_or_respawns)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    // a flight in the air whose crews are gone ends its sortie: with a respawn of -1, it flies once
+    flight->state = G_FLIGHT_FLYING;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_DONE);
+
+    // and one with a respawn relaunches that many seconds after the sortie
+    Test_FlightLevel();
+    flight = &gameScenario.flights[0];
+    flight->respawn = 180;
+    flight->state = G_FLIGHT_FLYING;
+    gameLevel.time = 50000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
+    ck_assert_int_eq(flight->launchTime, 50000 + 180000);
+  }
+END_TEST
+
+START_TEST(flight_respawns_a_crew_shot_down)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *crew = Test_Client(0, NULL, NULL);
+    crew->entity->dead = false;
+
+    flight->crews[0] = crew;
+    flight->home[0] = false;
+    flight->down[0] = false;
+    flight->state = G_FLIGHT_FLYING;
+    flight->waypoint = 0;
+
+    // shot down, the crew stays in the flight, and its pilot is set to respawn, as a player's is
+    crew->entity->dead = true;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert(flight->crews[0] == crew);
+    ck_assert(!flight->home[0]);
+    ck_assert(flight->down[0]);
+    ck_assert(gameAircraft[crew->ps.client].respawn);
+
+    // and once it has respawned, it is no longer down, and goes on in the flight
+    crew->entity->dead = false;
+    G_RunFlights();
+    ck_assert(!flight->down[0]);
+    ck_assert(flight->crews[0] == crew);
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+  }
+END_TEST
+
+START_TEST(flight_holds_on_its_field_before_its_roll)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    sv_maxClients->integer = TEST_CLIENTS;
+    flightCrewsAdded = 0;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->state = G_FLIGHT_WAITING;
+    flight->launchTime = 0;
+
+    // a flight on the ground holds on its field for a minute, so that humans may claim its seats
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_HOLDING);
+    ck_assert_int_eq(flight->holdUntil, 61000);
+    ck_assert_int_eq(flightCrewsAdded, 0);
+
+    gameLevel.time = 60999;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_HOLDING);
+
+    // and when the hold is over, its bots take the open seats, and it takes off
+    gameLevel.time = 61000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert_int_eq(flightCrewsAdded, 2);
+  }
+END_TEST
+
+START_TEST(flight_human_claims_a_seat_while_it_holds)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    gameLevel.teams = true;
+    gameAerodromes[0].team = &gameTeamList[TEAM_RED];
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->state = G_FLIGHT_HOLDING;
+
+    GameClient *first = Test_Client(0, NULL, NULL);
+    first->persistent.team = &gameTeamList[TEAM_RED];
+    first->entity->dead = true;
+
+    // a dead pilot of the flight's team claims an open seat, and is set to respawn into it
+    ck_assert(G_Flight_Claim(first, -1));
+    ck_assert(flight->crews[0] == first);
+    ck_assert(gameAircraft[first->ps.client].respawn);
+
+    // a second claims the next seat; a third, with no seat left, does not
+    GameClient *second = Test_Client(1, NULL, NULL);
+    second->persistent.team = &gameTeamList[TEAM_RED];
+    second->entity->dead = true;
+    ck_assert(G_Flight_Claim(second, -1));
+    ck_assert(flight->crews[1] == second);
+
+    GameClient *third = Test_Client(2, NULL, NULL);
+    third->persistent.team = &gameTeamList[TEAM_RED];
+    third->entity->dead = true;
+    ck_assert(!G_Flight_Claim(third, -1));
+
+    // a living pilot, who is flying elsewhere, may not claim one
+    GameClient *flying = Test_Client(3, NULL, NULL);
+    flying->persistent.team = &gameTeamList[TEAM_RED];
+    flying->entity->dead = false;
+    ck_assert(!G_Flight_Claim(flying, -1));
+  }
+END_TEST
+
+START_TEST(flight_keeps_a_human_in_a_held_seat)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    sv_maxClients->integer = TEST_CLIENTS;
+    flightCrewsAdded = 0;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *human = Test_Client(0, NULL, NULL);
+    flight->state = G_FLIGHT_HOLDING;
+    flight->crews[0] = human;
+    flight->holdUntil = 0;
+
+    // the human's seat stays theirs at take-off, and only the open seat is given a bot
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert(flight->crews[0] == human);
+    ck_assert_int_eq(flightCrewsAdded, 1);
+  }
+END_TEST
+
+START_TEST(flight_refills_a_seat_a_human_leaves)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    sv_maxClients->integer = TEST_CLIENTS;
+    flightCrewsAdded = 0;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *human = Test_Client(0, NULL, NULL);
+    flight->state = G_FLIGHT_FLYING;
+    flight->crews[0] = human;
+
+    // a human who leaves in the air leaves their seat to a bot at once
+    G_Flight_ClientWillDisconnect(human);
+    ck_assert(flight->refill[0]);
+
+    G_RunFlights();
+    ck_assert(flight->crews[0] != NULL);
+    ck_assert(flight->crews[0] != human);
+    ck_assert(!flight->refill[0]);
+    ck_assert_int_eq(flightCrewsAdded, 1);
+  }
+END_TEST
+
+START_TEST(flight_human_takes_over_a_bot_in_the_air)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    gameLevel.teams = true;
+    gameAerodromes[0].team = &gameTeamList[TEAM_RED];
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    static GameAi botAi;
+    GameClient *bot = Test_Client(0, NULL, NULL);
+    bot->ai = &botAi;
+    bot->entity->dead = false;
+    bot->entity->s.origin = MakeVec3(100.f, 200.f, 1500.f);
+    flight->state = G_FLIGHT_FLYING;
+    flight->crews[0] = bot;
+
+    GameClient *human = Test_Client(1, NULL, NULL);
+    human->persistent.team = &gameTeamList[TEAM_RED];
+    human->entity->dead = true;
+
+    // the human takes the bot's seat, and spawns where it flew, in the air
+    ck_assert(G_Flight_Claim(human, bot->ps.client));
+    ck_assert(flight->crews[0] == human);
+    ck_assert(flight->takeOver[0]);
+    ck_assert_float_eq(flight->poseOrigin[0].z, 1500.f - PM_STEP_HEIGHT);
+
+    GameClientSpawn spawn = { 0 };
+    ck_assert(G_Flight_TakeOver(human, &spawn));
+    ck_assert(Vec3_Equal(spawn.origin, flight->poseOrigin[0]));
+    ck_assert(!flight->takeOver[0]);
+    ck_assert(!G_Flight_TakeOver(human, &spawn));
+
+    // and hands it back where it flies: a bot takes the seat up, and drops in there
+    human->entity->dead = false;
+    human->entity->s.origin = MakeVec3(300.f, 400.f, 1200.f);
+    ck_assert(G_Flight_Release(human));
+    ck_assert(flight->crews[0] == NULL);
+    ck_assert(flight->refill[0]);
+    ck_assert(flight->takeOver[0]);
+    ck_assert_float_eq(flight->poseOrigin[0].x, 300.f);
+
+    // a bot's plane that is down, or a human's, is not one to take over
+    bot->entity->dead = true;
+    flight->crews[0] = bot;
+    flight->refill[0] = false;
+    flight->takeOver[0] = false;
+    GameClient *another = Test_Client(2, NULL, NULL);
+    another->persistent.team = &gameTeamList[TEAM_RED];
+    another->entity->dead = true;
+    ck_assert(!G_Flight_Claim(another, -1));
+  }
+END_TEST
+
+START_TEST(flight_publishes_the_planes_a_human_may_take)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    static GameAi botAi;
+    GameClient *first = Test_Client(0, NULL, NULL);
+    GameClient *second = Test_Client(1, NULL, NULL);
+    first->ai = second->ai = &botAi;
+    first->entity->dead = second->entity->dead = false;
+    first->entity->s.origin = second->entity->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    flight->state = G_FLIGHT_FLYING;
+    flight->crews[0] = first;
+    flight->crews[1] = second;
+    flight->waypoint = 0;
+
+    // each plane that a bot flies in the air is published, by its client's number
+    G_RunFlights();
+    ck_assert_str_eq(flightsString, "0 1");
+
+    // one that is down is not
+    second->entity->dead = true;
+    G_RunFlights();
+    ck_assert_str_eq(flightsString, "0");
+
+    // nor one that a human has taken over
+    first->ai = NULL;
+    G_RunFlights();
+    ck_assert_str_eq(flightsString, "");
+  }
+END_TEST
+
+START_TEST(flight_leader_flies_its_route)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *leader = Test_Client(0, NULL, NULL);
+    static GameAi crewAi;
+    leader->ai = &crewAi;
+    leader->entity->dead = false;
+    leader->inventory[AMMO_BOMBS] = 2;
+    gameAircraft[leader->ps.client].bombTime = 0;
+
+    flight->crews[0] = leader;
+    flight->state = G_FLIGHT_FLYING;
+    flight->waypoint = 0;
+
+    // the leader is the flight's, and flies to its spotting waypoint, at its height
+    Vec3 point;
+    float altitude;
+    bool bomb;
+    leader->entity->s.origin = MakeVec3(-2000.f, 0.f, 1500.f);
+    ck_assert(G_Flight_Leg(leader, &point, &altitude, &bomb));
+    ck_assert(Vec3_Equal(point, gameScenario.waypoints[0].origin));
+    ck_assert_float_eq(altitude, 1500.f);
+    ck_assert(!bomb);
+
+    // over the bombing waypoint, it bombs, within its radius
+    flight->waypoint = 1;
+    leader->entity->s.origin = MakeVec3(480.f, 0.f, 1500.f);
+    ck_assert(G_Flight_Leg(leader, &point, &altitude, &bomb));
+    ck_assert(bomb);
+
+    // away from it, it does not
+    leader->entity->s.origin = MakeVec3(0.f, 0.f, 1500.f);
+    ck_assert(G_Flight_Leg(leader, &point, &altitude, &bomb));
+    ck_assert(!bomb);
+
+    // and a client that leads no flight does not fly one
+    GameClient *stranger = Test_Client(1, NULL, NULL);
+    ck_assert(!G_Flight_Leg(stranger, &point, &altitude, &bomb));
+  }
+END_TEST
+
+START_TEST(flight_advances_and_spots)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    GameClient *leader = Test_Client(0, NULL, NULL);
+    static GameAi crewAi;
+    leader->ai = &crewAi;
+    leader->entity->dead = false;
+    leader->inventory[AMMO_BOMBS] = 2;
+
+    flight->crews[0] = leader;
+    flight->state = G_FLIGHT_FLYING;
+    flight->waypoint = 0;
+
+    // at the spotting waypoint, the flight circles it for its wait, then goes on, having spotted its points
+    leader->entity->s.origin = MakeVec3(0.f, 0.f, 1500.f);
+    gameLevel.time = 10000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->waypoint, 0);
+    ck_assert_int_eq(flight->waitUntil, 10000 + 4000);
+
+    gameLevel.time = 14000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->waypoint, 1);
+    ck_assert_int_eq(flight->spotted, 7);
+
+    // the bombing waypoint is over when its bombs are gone, and the route ends there, for home
+    leader->inventory[AMMO_BOMBS] = 0;
+    leader->entity->s.origin = MakeVec3(500.f, 0.f, 1500.f);
+    gameLevel.time = 15000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->waypoint, -1);
+
+    // home over its aerodrome, the leader's crew scores what it spotted, and is struck off
+    leader->entity->s.origin = MakeVec3(1000.f, 2000.f, 0.f);
+    G_RunFlights();
+    ck_assert_int_eq(leader->persistent.objectives, 7);
+    ck_assert_int_eq(flight->home[0], true);
+  }
+END_TEST
+
+START_TEST(brief_keeps_its_new_lines)
+  {
+    // a scenario's brief runs over several lines, which its \n escapes make; the respawn menu shows them
+    List *defs = Entity_LoadAll("{\n\"classname\" \"worldspawn\"\n\"brief\" \"Hold the air.\nTen minutes wins.\"\n}\n");
+    const Entity *def = defs->head->element;
+
+    ck_assert_str_eq(Entity_Value(def, "brief")->nullableString, "Hold the air.\nTen minutes wins.");
+
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(defs);
+  }
+END_TEST
+
+START_TEST(cap_spawns_as_a_cylinder)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.SetConfigString = Test_SetConfigString;
+    gi.Warn = Test_Warn;
+
+    configStrings = 0;
+
+    List *defs = Entity_LoadAll("{\n\"classname\" \"func_cap\"\n\"origin\" \"100 200 1500\"\n}\n"
+                                "{\n\"classname\" \"func_cap\"\n\"name\" \"Proyart\"\n\"origin\" \"0 0 2000\"\n"
+                                "\"radius\" \"1500\"\n\"height\" \"600\"\n\"points\" \"2\"\n}\n");
+
+    static GameEntity ents[2];
+    memset(ents, 0, sizeof(ents));
+
+    int32_t i = 0;
+    for (const ListNode *node = defs->head; node; node = node->next, i++) {
+      ents[i].def = node->element;
+      ents[i].inUse = true;
+      ents[i].classname = Entity_Value(node->element, "classname")->string;
+      ents[i].s.origin = Entity_Value(node->element, "origin")->vec3;
+      G_func_cap(&ents[i]);
+    }
+
+    ck_assert_int_eq(gameNumCaps, 2);
+    ck_assert_int_eq(configStrings, 2);
+
+    const GameCap *a = &gameCaps[0], *b = &gameCaps[1];
+    ck_assert_ptr_eq(G_Cap(&ents[0]), a);
+    ck_assert(ents[0].Think == G_Cap_Think);
+
+    ck_assert_float_eq(a->radius, 1000.f);
+    ck_assert_float_eq(a->height, 1000.f);
+    ck_assert_str_eq(a->name, "");
+
+    ck_assert_str_eq(b->name, "Proyart");
+    ck_assert_float_eq(b->radius, 1500.f);
+    ck_assert_float_eq(b->height, 600.f);
+
+    // the floor is half the height below the origin, and the ceiling half above
+    ck_assert(G_Cap_Contains(a, MakeVec3(100.f, 200.f, 1001.f)));
+    ck_assert(!G_Cap_Contains(a, MakeVec3(100.f, 200.f, 999.f)));
+    ck_assert(G_Cap_Contains(a, MakeVec3(100.f, 200.f, 1999.f)));
+    ck_assert(!G_Cap_Contains(a, MakeVec3(100.f, 200.f, 2001.f)));
+    ck_assert(G_Cap_Contains(a, MakeVec3(1090.f, 200.f, 1500.f)));
+    ck_assert(!G_Cap_Contains(a, MakeVec3(800.f, 950.f, 1500.f)));
+
+    ck_assert(!G_Cap_Contains(b, MakeVec3(0.f, 0.f, 1690.f)));
+    ck_assert(G_Cap_Contains(b, MakeVec3(1400.f, 0.f, 2290.f)));
+
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(defs);
+  }
+END_TEST
+
+/**
+ * @brief The team with more aircraft in a combat air patrol holds it; a tie, or an empty one, is no
+ * one's; and an aircraft on the ground, or outside its cylinder, or dead, does not count.
+ */
+START_TEST(cap_held_by_the_greater_number)
+  {
+    GameCap *cap = Test_Cap();
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    GameClient *a = Test_Flier(0, entente, MakeVec3(100.f, 0.f, 1500.f), Vec3_Zero());
+    ck_assert_ptr_eq(G_Cap_Holder(cap), entente);
+
+    GameClient *b = Test_Flier(1, central, MakeVec3(-300.f, 200.f, 1200.f), Vec3_Zero());
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    GameClient *c = Test_Flier(2, central, MakeVec3(0.f, -900.f, 1900.f), Vec3_Zero());
+    ck_assert_ptr_eq(G_Cap_Holder(cap), central);
+
+    // above its ceiling, or beyond its radius, an aircraft is not in it
+    c->entity->s.origin = MakeVec3(0.f, 0.f, 2100.f);
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    c->entity->s.origin = MakeVec3(1100.f, 0.f, 1500.f);
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    // nor on the ground within it, nor dead
+    c->entity->s.origin = MakeVec3(0.f, 0.f, 1500.f);
+    c->ps.pmState.flags |= PMF_ON_GROUND;
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    c->ps.pmState.flags &= ~PMF_ON_GROUND;
+    ck_assert_ptr_eq(G_Cap_Holder(cap), central);
+
+    b->entity->dead = true;
+    ck_assert_ptr_null(G_Cap_Holder(cap));
+
+    a->entity->dead = true;
+    ck_assert_ptr_eq(G_Cap_Holder(cap), central);
+  }
+END_TEST
+
+/**
+ * @brief A team that holds a combat air patrol every moment of a minute scores its points, and so does
+ * each of its pilots in it; the moment it changes hands, or is tied, the minute begins again. Everyone
+ * is told when a team takes it, and when a minute scores. Its hold is published as it passes.
+ */
+START_TEST(cap_scores_a_minute_unbroken)
+  {
+    GameCap *cap = Test_Cap();
+
+    // a minute counts toward the objective the patrol names, which scores its points
+    G_ResetObjectives();
+    Str_Copy(gameObjectives[0].name, "Patrol", sizeof(gameObjectives[0].name));
+    gameObjectives[0].points = 5;
+    gameObjectives[0].count = 100;
+    gameNumObjectives = 1;
+    Str_Copy(cap->objective, "Patrol", sizeof(cap->objective));
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+
+    GameClient *a = Test_Flier(0, entente, MakeVec3(100.f, 0.f, 1500.f), Vec3_Zero());
+    GameClient *b = Test_Flier(1, entente, MakeVec3(5000.f, 0.f, 1500.f), Vec3_Zero());
+
+    gameLevel.time = 1000;
+
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    ck_assert_ptr_eq(cap->holder, entente);
+    ck_assert_str_eq(broadcast, "The Entente hold the Proyart CAP\n");
+
+    // most of a minute, then a tie: the hold begins again
+    Test_RunCap(cap, 50000);
+    ck_assert_int_eq(entente->objectives, 0);
+
+    GameClient *c = Test_Flier(2, central, MakeVec3(-200.f, 0.f, 1500.f), Vec3_Zero());
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    ck_assert_ptr_null(cap->holder);
+
+    // and a moment later the Entente have it back, which they are not told again
+    *broadcast = '\0';
+    c->entity->s.origin = MakeVec3(-5000.f, 0.f, 1500.f);
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    ck_assert_ptr_eq(cap->holder, entente);
+    ck_assert_str_eq(broadcast, "");
+
+    Test_RunCap(cap, 59000);
+    ck_assert_int_eq(entente->objectives, 0);
+
+    configStrings = 0;
+    Test_RunCap(cap, 1000);
+    ck_assert_int_eq(entente->objectives, 5);
+    ck_assert_int_eq(a->persistent.objectives, 5);
+    ck_assert_int_eq(b->persistent.objectives, 0);
+    ck_assert_int_eq(central->objectives, 0);
+    ck_assert_str_eq(broadcast, "The Entente held the Proyart CAP for a minute: 5 points, 5 objective points\n");
+    ck_assert_int_ge(configStrings, 1);
+
+    // and the next minute scores again
+    Test_RunCap(cap, 60000);
+    ck_assert_int_eq(entente->objectives, 10);
+    ck_assert_int_eq(a->persistent.objectives, 10);
+
+    // the other team takes it: its hold is its own, from the moment it took it
+    c->entity->s.origin = MakeVec3(-200.f, 0.f, 1500.f);
+    Test_Flier(3, central, MakeVec3(200.f, 0.f, 1500.f), Vec3_Zero());
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    ck_assert_ptr_eq(cap->holder, central);
+    ck_assert_str_eq(broadcast, "The Central Powers hold the Proyart CAP\n");
+
+    Test_RunCap(cap, 59000);
+    ck_assert_int_eq(central->objectives, 0);
+    Test_RunCap(cap, 1000);
+    ck_assert_int_eq(central->objectives, 5);
+    ck_assert_int_eq(c->persistent.objectives, 5);
+    ck_assert_int_eq(entente->objectives, 10);
+  }
+END_TEST
+
+/**
+ * @brief The enemy's bombs on a field of a team's close it, once their damage reaches its health: none
+ * spawns at it, and the pilot who did it the most harm scores its objective points. Its own team's bombs,
+ * and those that burst beyond a blast of it, do it no harm. Once it is repaired, it is open again, whole.
+ */
+START_TEST(aerodrome_bombed_closes_and_reopens)
+  {
+    gi.SetConfigString = Test_SetConfigString;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+
+    // Bertangles, the Entente's field, 400 m by 200 m, and a bomb's worth less than six of its health
+    static GameEntity fields[3];
+    memset(fields, 0, sizeof(fields));
+
+    for (int32_t i = 0; i < gameNumAerodromes; i++) {
+      fields[i].inUse = true;
+      fields[i].s.number = 100 + i;
+      gameAerodromes[i].entity = &fields[i];
+    }
+
+    GameAerodrome *bertangles = &gameAerodromes[0];
+    bertangles->team = entente;
+    bertangles->maxHealth = bertangles->health = 1100;
+    bertangles->points = 5;
+
+    // it counts toward the objective it names, which scores that objective's points
+    G_ResetObjectives();
+    Str_Copy(gameObjectives[0].name, "Mission", sizeof(gameObjectives[0].name));
+    gameObjectives[0].points = 2;
+    gameObjectives[0].count = 10;
+    gameNumObjectives = 1;
+    Str_Copy(bertangles->objective, "Mission", sizeof(bertangles->objective));
+    bertangles->repair = 180000;
+    fields[0].absBounds = MakeBox3(MakeVec3(-200.f, -100.f, 0.f), MakeVec3(200.f, 100.f, 50.f));
+
+    GameClient *udet = Test_Client(0, NULL, NULL);
+    GameClient *goering = Test_Client(1, NULL, NULL);
+    GameClient *ball = Test_Client(2, "spawn", "Bertangles");
+    udet->persistent.team = goering->persistent.team = central;
+    ball->persistent.team = entente;
+    Str_Copy(udet->persistent.netName, "Udet", sizeof(udet->persistent.netName));
+
+    static GameEntity bomb;
+    memset(&bomb, 0, sizeof(bomb));
+
+    // its own team's bomb does it no harm, nor one that bursts beyond a blast of its edge
+    bomb.s.origin = MakeVec3(0.f, 0.f, 10.f);
+    G_Aerodrome_Blast(&bomb, &entities[2], 200, 30.f);
+    ck_assert_int_eq(bertangles->health, 1100);
+
+    bomb.s.origin = MakeVec3(240.f, 0.f, 10.f);
+    G_Aerodrome_Blast(&bomb, &entities[0], 200, 30.f);
+    ck_assert_int_eq(bertangles->health, 1100);
+
+    // one that bursts just beyond its edge, some of it; on it, the whole of it
+    bomb.s.origin = MakeVec3(215.f, 0.f, 10.f);
+    G_Aerodrome_Blast(&bomb, &entities[1], 200, 30.f);
+    ck_assert_int_eq(bertangles->health, 1000);
+
+    bomb.s.origin = MakeVec3(-50.f, 20.f, 10.f);
+    for (int32_t i = 0; i < 4; i++) {
+      G_Aerodrome_Blast(&bomb, &entities[0], 200, 30.f);
+    }
+    ck_assert_int_eq(bertangles->health, 200);
+    ck_assert(!G_Aerodrome_IsClosed(bertangles));
+    ck_assert_ptr_eq(G_SpawnAerodrome(ball), bertangles);
+
+    configStrings = 0;
+    G_Aerodrome_Blast(&bomb, &entities[1], 200, 30.f);
+    ck_assert(G_Aerodrome_IsClosed(bertangles));
+    ck_assert_int_eq(configStrings, 1);
+    ck_assert_str_eq(broadcast, "Bertangles is bombed out by Udet, and closed for 3 minutes\n");
+
+    // Udet did the most harm, and is credited with it, and his team
+    // its points are the destruction's, to the frag score, and its objective points the objective's
+    ck_assert_int_eq(udet->persistent.score, 5);
+    ck_assert_int_eq(udet->persistent.objectives, 2);
+    ck_assert_int_eq(goering->persistent.objectives, 0);
+    ck_assert_int_eq(central->objectives, 2);
+    ck_assert_int_eq(entente->objectives, 0);
+
+    // closed, no one spawns at it, and it takes no more harm
+    ck_assert_ptr_ne(G_SpawnAerodrome(ball), bertangles);
+    G_Aerodrome_Blast(&bomb, &entities[0], 200, 30.f);
+    ck_assert_int_eq(udet->persistent.objectives, 2);
+
+    // repaired, it is open again, whole, and its harm forgotten
+    gameLevel.time += 179000;
+    G_RunAerodromes();
+    ck_assert(G_Aerodrome_IsClosed(bertangles));
+
+    gameLevel.time += 1000;
+    G_RunAerodromes();
+    ck_assert(!G_Aerodrome_IsClosed(bertangles));
+    ck_assert_int_eq(bertangles->health, 1100);
+    ck_assert_float_eq(bertangles->harm[0], 0.f);
+    ck_assert_str_eq(broadcast, "Bertangles is repaired, and open again\n");
+    ck_assert_ptr_eq(G_SpawnAerodrome(ball), bertangles);
+  }
+END_TEST
+
+/**
+ * @brief A `func_objective` spawns as its name, its points and its count; a member names it by its
+ * `objective` key, and the level counts each objective's members when it is configured, by default.
+ */
+START_TEST(objective_spawns_and_counts_its_members)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.SetConfigString = Test_SetConfigString;
+    gi.Warn = Test_Warn;
+
+    configStrings = 0;
+    memset(gameCaps, 0, sizeof(gameCaps));
+    gameNumCaps = 0;
+    G_ResetObjectives();
+
+    List *defs = Entity_LoadAll("{\n\"classname\" \"func_objective\"\n\"name\" \"Mission\"\n\"points\" \"2\"\n}\n"
+                                "{\n\"classname\" \"func_cap\"\n\"name\" \"Proyart\"\n\"origin\" \"0 0 2000\"\n"
+                                "\"objective\" \"Mission\"\n}\n"
+                                "{\n\"classname\" \"func_cap\"\n\"origin\" \"500 0 2000\"\n\"objective\" \"Nowhere\"\n}\n");
+
+    static GameEntity ents[3];
+    memset(ents, 0, sizeof(ents));
+
+    int32_t i = 0;
+    for (const ListNode *node = defs->head; node; node = node->next, i++) {
+      ents[i].def = node->element;
+      ents[i].inUse = true;
+      ents[i].classname = Entity_Value(node->element, "classname")->string;
+      ents[i].s.origin = Entity_Value(node->element, "origin")->vec3;
+
+      if (!Str_Compare(ents[i].classname, "func_objective")) {
+        G_func_objective(&ents[i]);
+      } else {
+        G_func_cap(&ents[i]);
+      }
+    }
+
+    ck_assert_int_eq(gameNumObjectives, 1);
+    ck_assert_str_eq(gameObjectives[0].name, "Mission");
+    ck_assert_int_eq(gameObjectives[0].points, 2);
+    ck_assert_int_eq(gameObjectives[0].count, 0);
+
+    ck_assert_str_eq(gameCaps[0].objective, "Mission");
+    ck_assert_str_eq(gameCaps[1].objective, "Nowhere");
+
+    // one member names Mission, so it is completed by one event, and the other names nothing the level has
+    G_InitObjectives();
+    ck_assert_int_eq(gameObjectives[0].count, 1);
+
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(defs);
+
+    G_ResetObjectives();
+    ck_assert_int_eq(gameNumObjectives, 0);
+  }
+END_TEST
+
+/**
+ * @brief A team completes an objective with the count of its members' events, announced once; each event
+ * scores the objective's points to the pilot who made it, if any, and to the team; and an event of an
+ * objective that no one has is nothing.
+ */
+START_TEST(objective_completed_by_a_team)
+  {
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+    Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+    gameTeamList[TEAM_RED].objectives = 0;
+    gameTeamList[TEAM_BLUE].objectives = 0;
+
+    G_ResetObjectives();
+    Str_Copy(gameObjectives[0].name, "Mission", sizeof(gameObjectives[0].name));
+    gameObjectives[0].points = 2;
+    gameObjectives[0].count = 2;
+    gameNumObjectives = 1;
+
+    GameClient *pilot = Test_Client(0, NULL, NULL);
+    pilot->persistent.team = &gameTeamList[TEAM_RED];
+
+    // a pilot's event scores the pilot, and the team
+    G_Objective_Event("Mission", pilot->persistent.team, pilot);
+    ck_assert_int_eq(gameObjectives[0].progress[TEAM_RED], 1);
+    ck_assert_int_eq(pilot->persistent.objectives, 2);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].objectives, 2);
+    ck_assert_ptr_eq(gameObjectives[0].winner, NULL);
+
+    // a team's event alone scores the team, and completes it, once
+    broadcast[0] = '\0';
+    G_Objective_Event("Mission", &gameTeamList[TEAM_RED], NULL);
+    ck_assert_int_eq(gameTeamList[TEAM_RED].objectives, 4);
+    ck_assert_ptr_eq(gameObjectives[0].winner, &gameTeamList[TEAM_RED]);
+    ck_assert_str_eq(broadcast, "The Entente complete the Mission objective\n");
+
+    broadcast[0] = '\0';
+    G_Objective_Event("Mission", &gameTeamList[TEAM_BLUE], NULL);
+    ck_assert_int_eq(gameObjectives[0].progress[TEAM_BLUE], 1);
+    ck_assert_ptr_eq(gameObjectives[0].winner, &gameTeamList[TEAM_RED]);
+    ck_assert_str_eq(broadcast, "");
+
+    // one that no objective has is nothing
+    G_Objective_Event("Nowhere", &gameTeamList[TEAM_RED], NULL);
+    G_Objective_Event("", &gameTeamList[TEAM_RED], NULL);
+    ck_assert_int_eq(gameObjectives[0].progress[TEAM_RED], 2);
+
+    G_ResetObjectives();
+  }
+END_TEST
+
+/**
+ * @brief A combat air patrol that names no objective still scores its points: each pilot of the holding team
+ * in it scores them, as a kill does, and the team with them, and no objective points at all.
+ */
+START_TEST(cap_scores_points_without_an_objective)
+  {
+    GameCap *cap = Test_Cap();
+
+    G_ResetObjectives();
+    cap->objective[0] = '\0';
+
+    GameTeam *entente = &gameTeamList[TEAM_RED];
+    GameClient *a = Test_Flier(0, entente, MakeVec3(100.f, 0.f, 1500.f), Vec3_Zero());
+    GameClient *b = Test_Flier(1, entente, MakeVec3(5000.f, 0.f, 1500.f), Vec3_Zero());
+
+    gameLevel.time = 1000;
+    Test_RunCap(cap, QUETOO_TICK_MILLIS);
+    *broadcast = '\0';
+
+    Test_RunCap(cap, 60000);
+    ck_assert_int_eq(a->persistent.score, 5);
+    // b is outside the patrol, and scores nothing
+    ck_assert_int_eq(b->persistent.score, 0);
+    ck_assert_int_eq(entente->frags, 5);
+    ck_assert_int_eq(a->persistent.objectives, 0);
+    ck_assert_int_eq(entente->objectives, 0);
+    ck_assert_str_eq(broadcast, "The Entente held the Proyart CAP for a minute: 5 points\n");
+  }
+END_TEST
+
+/**
+ * @brief Where the level plays for no objectives, a team's card shows its points, and no text beneath.
+ */
+START_TEST(team_card_shows_points_without_objectives)
+  {
+    gameLevel.teams = true;
+    gameLevel.numTeams = 2;
+    gameLevel.objectiveLimit = 0;
+    gameNumCaps = 0;
+    gameNumObjectives = 0;
+
+    gameTeamList[TEAM_RED].frags = 34;
+    gameTeamList[TEAM_RED].objectives = 0;
+    gameTeamList[TEAM_BLUE].objectives = 0;
+
+    G_ForEachClient(cl, {
+      cl->persistent.objectives = 0;
+    });
+
+    char state[64];
+    G_FormatTeamState_Aces(&gameTeamList[TEAM_RED], state, sizeof(state));
+    ck_assert_str_eq(state, "34:");
+  }
+END_TEST
+
+/**
+ * @brief Test entry point.
+ */
+int32_t main(int32_t argc, char **argv) {
+
+  Test_Init(argc, argv);
+
+  const char *data = getenv("ACES_DATA") ?: ACES_DATA_DEFAULT;
+  if (!Test_LoadAircraft(data)) {
+    fprintf(stderr, "check_g_aces: the aircraft in %s did not all load: set ACES_DATA to aces-data's target/aces\n", data);
+
+    // a checkout of Quetoo alone has no aces-data to fly, which skips the suite, as automake's 77 says;
+    // CI fetches it, and fails without it
+    return getenv("CI") ? 1 : 77;
+  }
+
+  TCase *tcase = tcase_create("check_g_aces");
+  tcase_add_checked_fixture(tcase, setup, NULL);
+  tcase_set_timeout(tcase, 60);
+
+  tcase_add_test(tcase, spawn_point_in_the_way);
+  tcase_add_test(tcase, spawn_names_aerodrome);
+  tcase_add_test(tcase, spawn_point_taken_this_frame);
+  tcase_add_test(tcase, spawn_point_taken_this_frame_lifted);
+  tcase_add_test(tcase, spawn_any_is_an_open_aerodrome);
+  tcase_add_test(tcase, spawn_none_open);
+  tcase_add_test(tcase, spawn_team_play);
+  tcase_add_test(tcase, spawn_aircraft_is_asked);
+  tcase_add_test(tcase, client_info_is_the_aircraft);
+  tcase_add_test(tcase, spawn_aircraft_is_kept);
+  tcase_add_test(tcase, bot_crews_two_seater);
+  tcase_add_test(tcase, spawn_aircraft_is_the_teams);
+  tcase_add_test(tcase, roster_flies_where_offered);
+  tcase_add_test(tcase, aircraft_choices);
+  tcase_add_test(tcase, bot_prefers_its_machines);
+  tcase_add_test(tcase, scenario_aircraft_sets);
+  tcase_add_test(tcase, loadout_clamps);
+  tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);
+  tcase_add_test(tcase, kill_and_assist_credit);
+  tcase_add_test(tcase, kill_credit_team_and_self);
+  tcase_add_test(tcase, is_flying);
+  tcase_add_test(tcase, engine_stopped_for_good);
+  tcase_add_test(tcase, engine_starts_by_its_magnetos);
+  tcase_add_test(tcase, engine_mixture_is_sent);
+  tcase_add_test(tcase, engine_holds_its_band_at_height);
+  tcase_add_test(tcase, aircraft_swap_in_flight);
+  tcase_add_test(tcase, aircraft_swap_needs_cheats);
+  tcase_add_test(tcase, aircraft_swap_on_the_ground);
+  tcase_add_test(tcase, artillery_cycles_its_targets);
+  tcase_add_test(tcase, nest_swings_at_the_rate_its_mount_allows);
+  tcase_add_test(tcase, nest_loses_an_aircraft_that_crosses_close);
+  tcase_add_test(tcase, bot_skirts_a_cloud_across_its_course);
+  tcase_add_test(tcase, bot_is_lost_in_a_cloud);
+  tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);
+  tcase_add_test(tcase, bot_leaves_a_burning_aircraft);
+  tcase_add_test(tcase, artillery_destroyed_scores_once);
+  tcase_add_test(tcase, artillery_points_and_friendly_fire);
+  tcase_add_test(tcase, artillery_cover);
+  tcase_add_test(tcase, second_trigger_fires_the_side_lewis);
+  tcase_add_test(tcase, bomb_salvo);
+  tcase_add_test(tcase, bomb_carries_its_type);
+  tcase_add_test(tcase, balloon_bounds_turn_with_its_heading);
+  tcase_add_test(tcase, balloon_burns_and_scores_once);
+  tcase_add_test(tcase, balloon_burns_where_it_caught);
+  tcase_add_test(tcase, balloon_friendly_fire);
+  tcase_add_test(tcase, gunner_engages_balloons_when_free);
+  tcase_add_test(tcase, destruction_scores_by_harm);
+  tcase_add_test(tcase, aaa_stands_as_artillery);
+  tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
+  tcase_add_test(tcase, aaa_holds_fire_near_its_own);
+  tcase_add_test(tcase, aaa_sees_by_the_light);
+  tcase_add_test(tcase, aaa_spares_its_own);
+  tcase_add_test(tcase, machine_gun_nest_fires_bursts);
+  tcase_add_test(tcase, bomb_impact);
+  tcase_add_test(tcase, artillery_obituary);
+  tcase_add_test(tcase, crash_sent_at_impact);
+  tcase_add_test(tcase, crash_wreck_settles);
+  tcase_add_test(tcase, objective_score_and_limit);
+  tcase_add_test(tcase, time_limit_winner);
+  tcase_add_test(tcase, cap_spawns_as_a_cylinder);
+  tcase_add_test(tcase, cap_held_by_the_greater_number);
+  tcase_add_test(tcase, cap_scores_a_minute_unbroken);
+  tcase_add_test(tcase, aerodrome_bombed_closes_and_reopens);
+  tcase_add_test(tcase, objective_spawns_and_counts_its_members);
+  tcase_add_test(tcase, objective_completed_by_a_team);
+  tcase_add_test(tcase, team_card_shows_points_without_objectives);
+  tcase_add_test(tcase, cap_scores_points_without_an_objective);
+  tcase_add_test(tcase, brief_keeps_its_new_lines);
+  tcase_add_test(tcase, client_commands_reach_their_handlers);
+  tcase_add_test(tcase, switch_commands_set_the_stats);
+  tcase_add_test(tcase, flight_parses_its_route);
+  tcase_add_test(tcase, flight_flies_once_or_respawns);
+  tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
+  tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
+  tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
+  tcase_add_test(tcase, flight_keeps_a_human_in_a_held_seat);
+  tcase_add_test(tcase, flight_refills_a_seat_a_human_leaves);
+  tcase_add_test(tcase, flight_human_takes_over_a_bot_in_the_air);
+  tcase_add_test(tcase, flight_publishes_the_planes_a_human_may_take);
+  tcase_add_test(tcase, flight_leader_flies_its_route);
+  tcase_add_test(tcase, flight_advances_and_spots);
+
+  Suite *suite = suite_create("check_g_aces");
+  suite_add_tcase(suite, tcase);
+
+  int32_t failed = Test_Run(suite);
+
+  Test_Shutdown();
+
+  return failed;
+}

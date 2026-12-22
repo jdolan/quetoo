@@ -30,6 +30,7 @@
     <ClCompile Include="..\..\src\client\renderer\r_draw_3d.c" />
     <ClCompile Include="..\..\src\client\renderer\r_entity.c" />
     <ClCompile Include="..\..\src\client\renderer\r_image.c" />
+    <ClCompile Include="..\..\src\client\renderer\r_instance.c" />
     <ClCompile Include="..\..\src\client\renderer\r_light.c" />
     <ClCompile Include="..\..\src\client\renderer\r_main.c" />
     <ClCompile Include="..\..\src\client\renderer\r_material.c" />
@@ -60,6 +61,7 @@
     <ClInclude Include="..\..\src\client\renderer\r_draw_3d.h" />
     <ClInclude Include="..\..\src\client\renderer\r_entity.h" />
     <ClInclude Include="..\..\src\client\renderer\r_image.h" />
+    <ClInclude Include="..\..\src\client\renderer\r_instance.h" />
     <ClInclude Include="..\..\src\client\renderer\r_light.h" />
     <ClInclude Include="..\..\src\client\renderer\r_local.h" />
     <ClInclude Include="..\..\src\client\renderer\r_main.h" />
@@ -84,15 +86,20 @@
     <None Include="..\..\src\client\renderer\shaders\bsp_vs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\common.glsl" />
     <None Include="..\..\src\client\renderer\shaders\depth_pass_fs.glsl" />
+    <None Include="..\..\src\client\renderer\shaders\dither.glsl" />
     <None Include="..\..\src\client\renderer\shaders\depth_pass_vs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\draw_3d_fs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\draw_3d_vs.glsl" />
+    <None Include="..\..\src\client\renderer\shaders\instance.glsl" />
     <None Include="..\..\src\client\renderer\shaders\material.glsl" />
     <None Include="..\..\src\client\renderer\shaders\mesh_fs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\mesh_vs.glsl" />
+    <None Include="..\..\src\client\renderer\shaders\shadow_directional_fs.glsl" />
+    <None Include="..\..\src\client\renderer\shaders\shadow_directional_vs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\shadow_fs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\shadow_gs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\shadow_vs.glsl" />
+    <None Include="..\..\src\client\renderer\shaders\sky_blend_fs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\sky_fs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\sky_vs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\soften_fs.glsl" />

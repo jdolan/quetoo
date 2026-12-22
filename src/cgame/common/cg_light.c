@@ -255,7 +255,83 @@ void Cg_AddDynamicLights(void) {
 }
 
 /**
- * @brief Adds all BSP and allocated dynamic lights to the current view.
+ * @brief A sun's color and intensity. It shines from the `light_sun` toward its target.
+ */
+typedef struct {
+  Vec3 color;
+  float intensity;
+} CGameLightSun;
+
+/**
+ * @brief Initializes a `light_sun`, warning when it has no target to aim at, or when the map has
+ * more suns than the renderer draws.
+ */
+static void Cg_light_sun_Init(CGameEntity *self) {
+
+  CGameLightSun *sun = self->data;
+
+  const Entity *color = cgi.EntityValue(self->def, "color");
+  const Entity *intensity = cgi.EntityValue(self->def, "intensity");
+
+  sun->color = (color->parsed & ENTITY_VEC3) ? color->vec3 : Vec3_One();
+  sun->intensity = (intensity->parsed & ENTITY_FLOAT) ? intensity->value : 1.f;
+
+  if (!self->target) {
+    Cg_Warn("light_sun @ %s has no target, so it shines straight down\n", vtos(self->origin));
+  }
+
+  // the suns already loaded; this one is added after its initialization
+  int32_t suns = 0;
+  if (cgameEntities) {
+    const CGameEntity *e = cgameEntities->elements;
+    for (uint32_t i = 0; i < cgameEntities->count; i++, e++) {
+      suns += e->clazz == &cgameLightSun;
+    }
+  }
+
+  if (suns == MAX_DIRECTIONAL_LIGHTS) {
+    Cg_Warn("light_sun @ %s is one too many: only the first %d suns shine\n", vtos(self->origin), MAX_DIRECTIONAL_LIGHTS);
+  }
+}
+
+/**
+ * @brief Adds a `light_sun`, a directional light shining from it toward its target, as a spotlight
+ * is aimed. Its direction is read each frame, so moving its target in the editor turns it.
+ */
+static void Cg_light_sun_Think(CGameEntity *self) {
+
+  const CGameLightSun *sun = self->data;
+
+  Vec3 direction = Vec3_Down();
+  if (self->target) {
+    const Vec3 target = cgi.EntityValue(self->target, "origin")->vec3;
+    if (!Vec3_Equal(target, self->origin)) {
+      direction = Vec3_Normalize(Vec3_Subtract(target, self->origin));
+    }
+  }
+
+  cgi.AddLight(cgi.view, &(const RenderLight) {
+    .flags = R_LIGHT_DIRECTIONAL,
+    .direction = direction,
+    .color = sun->color,
+    .intensity = sun->intensity,
+  });
+}
+
+/**
+ * @brief A sun: a directional light, which a map may have more than one of. It shines from itself
+ * toward its target, typically an `info_null`, so that it is aimed in the editor.
+ */
+const CGameEntityClass cgameLightSun = {
+  .classname = "light_sun",
+  .Init = Cg_light_sun_Init,
+  .Think = Cg_light_sun_Think,
+  .dataSize = sizeof(CGameLightSun)
+};
+
+/**
+ * @brief Adds all BSP and allocated dynamic lights to the current view. Suns are client-side
+ * entities, and add themselves as they think.
  */
 void Cg_AddLights(void) {
 

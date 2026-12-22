@@ -36,6 +36,8 @@ static void dealloc(Object *self) {
 
   free(this->bind);
 
+  release(this->keys);
+
   super(Object, self, dealloc);
 }
 
@@ -67,80 +69,210 @@ static View *init(View *self) {
 /**
  * @see View::updateBindings(View *, ident)
  */
+/**
+ * @brief The keycap names of a gamepad's buttons and triggers, by SDL's names for them.
+ */
+static const struct {
+  const char *name;
+  const char *keycap;
+} padKeycaps[] = {
+  { "a", "Pad A" },
+  { "b", "Pad B" },
+  { "x", "Pad X" },
+  { "y", "Pad Y" },
+  { "back", "Pad Back" },
+  { "guide", "Pad Guide" },
+  { "start", "Pad Start" },
+  { "leftstick", "Pad LS" },
+  { "rightstick", "Pad RS" },
+  { "leftshoulder", "Pad LB" },
+  { "rightshoulder", "Pad RB" },
+  { "lefttrigger", "Pad LT" },
+  { "righttrigger", "Pad RT" },
+  { "dpup", "D-pad Up" },
+  { "dpdown", "D-pad Down" },
+  { "dpleft", "D-pad Left" },
+  { "dpright", "D-pad Right" },
+};
+
+/**
+ * @brief Writes the name a keycap shows for the key or chord. It is the key's own name, shortened
+ * where a joystick's or a gamepad's would crowd the field: `Joy 1 Button 3` reads `Joy 1 · 3`, and
+ * `Pad righttrigger` reads `Pad RT`.
+ */
+static void keycapName(SDL_Scancode chord, char *out, size_t size) {
+
+  char name[MAX_STRING_CHARS];
+  Str_Copy(name, cgi.KeyName(KEY_CHORD_KEY(chord)), sizeof(name));
+
+  // the modifiers, such as `ctrl+`, are what the chord's name has before the key's
+  const char *chordName = cgi.KeyName(chord);
+  const size_t prefix = Str_Length(chordName) - Str_Length(name);
+
+  Str_Copy(out, chordName, min(prefix + 1, size));
+
+  char keycap[MAX_STRING_CHARS];
+  Str_Copy(keycap, name, sizeof(keycap));
+
+  int32_t joystick, button;
+  char hat[16];
+  if (sscanf(name, "Joy %d Button %d", &joystick, &button) == 2) {
+    Str_Format(keycap, sizeof(keycap), "Joy %d \xc2\xb7 %d", joystick, button);
+  } else if (sscanf(name, "Joy %d Hat %15s", &joystick, hat) == 2) {
+    Str_Format(keycap, sizeof(keycap), "Joy %d \xc2\xb7 Hat %s", joystick, hat);
+  } else if (!strncmp(name, "Pad ", 4)) {
+    for (size_t i = 0; i < lengthof(padKeycaps); i++) {
+      if (!Str_Compare(name + 4, padKeycaps[i].name)) {
+        Str_Copy(keycap, padKeycaps[i].keycap, sizeof(keycap));
+        break;
+      }
+    }
+  }
+
+  Str_Append(out, keycap, size);
+}
+
+/**
+ * @brief Adds a Label of the given class, with the given text, to the keycaps.
+ */
+static void addKeycap(BindTextView *self, const char *className, const char *text) {
+
+  Label *label = $(alloc(Label), initWithText, text, NULL);
+  assert(label);
+
+  $((View *) label, addClassName, className);
+  $((View *) self->keys, addSubview, (View *) label);
+
+  release(label);
+}
+
 static void updateBindings(View *self, ident data) {
 
   super(View, self, updateBindings, data);
 
   BindTextView *this = (BindTextView *) self;
-  if (this->bind) {
 
-    Array *keys = $$(Array, array);
+  $((View *) this->keys, removeAllSubviews);
+
+  if (this->bind && *this->bind) {
+
     SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
     while (true) {
-      key = cgi.KeyForBind(key, ((BindTextView *) this)->bind);
+      key = cgi.KeyForBind(key, this->bind);
       if (key == SDL_SCANCODE_UNKNOWN) {
         break;
       }
 
-      $(keys, addObject, str(cgi.KeyName(key)));
+      char name[MAX_STRING_CHARS];
+      keycapName(key, name, sizeof(name));
+
+      addKeycap(this, "keycap", name);
     }
 
-    String *keyNames = $((Array *) keys, componentsJoinedByCharacters, ", ");
-
-    $((TextView *) self, setDefaultText, keyNames->chars);
-
-    release(keyNames);
-    release(keys);
-
-  } else {
-    $((TextView *) self, setDefaultText, NULL);
+    if (this->keys->view.subviews->count == 0) {
+      addKeycap(this, "unbound", "Unbound");
+    }
   }
+
+  $(self, setNeedsLayout);
 }
 
 #pragma mark - Control
+
+/**
+ * @return True if the scancode is Shift, Ctrl or Alt.
+ */
+static bool isModifier(SDL_Scancode key) {
+
+  switch (key) {
+    case SDL_SCANCODE_LSHIFT:
+    case SDL_SCANCODE_RSHIFT:
+    case SDL_SCANCODE_LCTRL:
+    case SDL_SCANCODE_RCTRL:
+    case SDL_SCANCODE_LALT:
+    case SDL_SCANCODE_RALT:
+      return true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * @brief Binds, or with Backspace unbinds, the captured key, then ends the capture.
+ */
+static void bindCapturedKey(BindTextView *this, SDL_Scancode key, int32_t mods) {
+
+  if (key == SDL_SCANCODE_BACKSPACE) {
+    key = SDL_SCANCODE_UNKNOWN;
+    while (true) {
+      key = cgi.KeyForBind(key, this->bind);
+      if (key == SDL_SCANCODE_UNKNOWN) {
+        break;
+      }
+
+      cgi.BindKey(key, NULL);
+    }
+  } else {
+    cgi.BindKey(KEY_CHORD(key, mods), this->bind);
+  }
+
+  if (this->textView.delegate.didEndEditing) {
+    this->textView.delegate.didEndEditing(&this->textView);
+  }
+}
 
 /**
  * @see Control::captureEvent(Control *, const SDL_Event *)
  */
 static bool captureEvent(Control *self, const SDL_Event *event) {
 
-  if (self->state & ControlStateFocused) {
+  BindTextView *this = (BindTextView *) self;
 
-    if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+  if (!(self->state & ControlStateFocused)) {
+    this->pendingModifier = SDL_SCANCODE_UNKNOWN;
+    return super(Control, self, captureEvent, event);
+  }
 
-      SDL_Scancode key;
-      if (event->type == SDL_EVENT_KEY_DOWN) {
-        key = event->key.scancode;
-      } else {
-        key = SDL_SCANCODE_MOUSE1 + (event->button.button - 1);
-      }
+  // a modifier is held back until it is released, so that a later key can chord with it
+  if (event->type == SDL_EVENT_KEY_UP && this->pendingModifier != SDL_SCANCODE_UNKNOWN &&
+      event->key.scancode == this->pendingModifier) {
+    bindCapturedKey(this, this->pendingModifier, 0);
+    this->pendingModifier = SDL_SCANCODE_UNKNOWN;
+    self->state &= ~ControlStateFocused;
+    return true;
+  }
 
-      BindTextView *this = (BindTextView *) self;
+  if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
 
-      if (key != SDL_SCANCODE_ESCAPE) {
-        
-        if (key == SDL_SCANCODE_BACKSPACE) {
-          key = SDL_SCANCODE_UNKNOWN;
-          while (true) {
-            key = cgi.KeyForBind(key, this->bind);
-            if (key == SDL_SCANCODE_UNKNOWN) {
-              break;
-            }
+    SDL_Scancode key;
+    SDL_Keymod held;
+    if (event->type == SDL_EVENT_KEY_DOWN) {
+      key = event->key.scancode;
+      held = event->key.mod;
+    } else {
+      key = SDL_SCANCODE_MOUSE1 + (event->button.button - 1);
+      held = SDL_GetModState();
+    }
 
-            cgi.BindKey(key, NULL);
-          }
-        } else {
-          cgi.BindKey(key, this->bind);
-        }
-
-        if (this->textView.delegate.didEndEditing) {
-          this->textView.delegate.didEndEditing(&this->textView);
-        }
-      }
-
-      self->state &= ~ControlStateFocused;
+    if (isModifier(key)) {
+      this->pendingModifier = key;
       return true;
     }
+
+    this->pendingModifier = SDL_SCANCODE_UNKNOWN;
+
+    if (key != SDL_SCANCODE_ESCAPE) {
+
+      int32_t mods = 0;
+      mods |= (held & SDL_KMOD_SHIFT) ? KEY_MOD_SHIFT : 0;
+      mods |= (held & SDL_KMOD_CTRL) ? KEY_MOD_CTRL : 0;
+      mods |= (held & SDL_KMOD_ALT) ? KEY_MOD_ALT : 0;
+
+      bindCapturedKey(this, key, mods);
+    }
+
+    self->state &= ~ControlStateFocused;
+    return true;
   }
 
   return super(Control, self, captureEvent, event);
@@ -160,6 +292,12 @@ static BindTextView *initWithBind(BindTextView *self, const char *bind) {
 
     self->bind = Str_Duplicate(bind ?: "");
     assert(self->bind);
+
+    self->keys = $(alloc(StackView), initWithFrame, NULL);
+    assert(self->keys);
+
+    $((View *) self->keys, addClassName, "keys");
+    $((View *) self, addSubview, (View *) self->keys);
   }
 
   return self;

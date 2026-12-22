@@ -1,0 +1,126 @@
+{
+  "identifier": "Devices",
+  "class": "StackView",
+  "classNames": [
+    "joysticks",
+    "viewControls",
+    "container"
+  ],
+  "subviews": [
+    {
+      "identifier": "joystickRow",
+      "class": "StackView",
+      "classNames": [
+        "container"
+      ],
+      "subviews": []
+    },
+    {
+      "class": "StackView",
+      "classNames": [
+        "columns",
+        "container"
+      ],
+      "subviews": [
+        {
+          "identifier": "mouseColumn",
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Mouse"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Sensitivity"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 0.125,
+                      "max": 6,
+                      "var": "m_sensitivity"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Invert"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarToggleSwitch",
+                      "var": "m_invert"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Stick range"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 5,
+                      "max": 45,
+                      "var": "cg_stickRange",
+                      "labelFormat": "%0.0f°",
+                      "step": 1
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Centering time"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSlider",
+                      "min": 0,
+                      "max": 2,
+                      "var": "cg_stickCentering",
+                      "labelFormat": "%0.2f s",
+                      "step": 0.05
+                    }
+                  },
+                  {
+                    "class": "Label",
+                    "classNames": [
+                      "hint"
+                    ],
+                    "text": {
+                      "text": "How the mouse flies the aircraft, as a stick."
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "identifier": "headTrackingColumn",
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": []
+        }
+      ]
+    }
+  ]
+}

@@ -302,7 +302,7 @@ static Md3 R_SwapMd3(const Md3 *in) {
 /**
  * @brief Loads an MD3 model into the mesh renderer format.
  */
-static void R_LoadMd3Model(RenderModel *mod, void *buffer) {
+static bool R_LoadMd3Model(RenderModel *mod, void *buffer) {
 
   const byte *base = buffer;
 
@@ -334,7 +334,7 @@ static void R_LoadMd3Model(RenderModel *mod, void *buffer) {
 
   if (Str_CompareN(mod->media.name, "players/", 8)) {
     Com_Warn("%s: MD3 is only supported for player models; use OBJ instead\n", mod->media.name);
-    return;
+    return false;
   }
 
   mod->mesh = Mem_LinkMalloc(sizeof(RenderMeshModel), mod);
@@ -482,6 +482,8 @@ static void R_LoadMd3Model(RenderModel *mod, void *buffer) {
   Com_Debug(DEBUG_RENDERER, "!  Faces:          %d\n", mod->mesh->numFaces);
   Com_Debug(DEBUG_RENDERER, "!  Animations:     %d\n", mod->mesh->numAnimations);
   Com_Debug(DEBUG_RENDERER, "!================================\n");
+
+  return true;
 }
 
 /**

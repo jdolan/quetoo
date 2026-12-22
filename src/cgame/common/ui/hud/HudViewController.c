@@ -34,7 +34,26 @@
 
 #define HUD_DEFAULT "default"
 
+#if defined(G_ACES)
+/**
+ * @brief Aces draws its own HUD, an aviator's: its instruments, its consumables and the score of the
+ * war, whatever `cg_hud` names for Quetoo's game modules.
+ */
+#define HUD_ACES "aces"
+#endif
+
 HudViewController *cgameHudViewController;
+
+/**
+ * @return The name of the HUD variant to load: aces' own, else the one `cg_hud` names.
+ */
+static const char *hudName(void) {
+#if defined(G_ACES)
+  return HUD_ACES;
+#else
+  return cg_hud->string;
+#endif
+}
 
 AtlasImage *Cg_HudImage(const char *name) {
 
@@ -319,7 +338,9 @@ static IntermissionView *loadIntermission(const char *hud) {
  */
 static void reload(HudViewController *self) {
 
-  checkHud(cg_hud->string);
+  const char *name = hudName();
+
+  checkHud(name);
 
   if (self->hud) {
     $((View *) self->hud, removeFromSuperview);
@@ -338,14 +359,14 @@ static void reload(HudViewController *self) {
     self->intermission = release(self->intermission);
   }
 
-  self->scoreboard = loadScoreboard(cg_hud->string);
+  self->scoreboard = loadScoreboard(name);
   $(self->viewController.view, addSubview, (View *) self->scoreboard);
 
-  self->intermission = loadIntermission(cg_hud->string);
+  self->intermission = loadIntermission(name);
   $(self->viewController.view, addSubview, (View *) self->intermission);
 
-  View *hud = loadHud(cg_hud->string);
-  if (hud == NULL && Str_Compare(cg_hud->string, HUD_DEFAULT)) {
+  View *hud = loadHud(name);
+  if (hud == NULL && Str_Compare(name, HUD_DEFAULT)) {
     Cg_Warn("Falling back to the %s HUD\n", HUD_DEFAULT);
     hud = loadHud(HUD_DEFAULT);
   }
@@ -364,6 +385,9 @@ static void reload(HudViewController *self) {
   $(self->viewController.view, bringSubviewToFront, (View *) self->intermission);
   $(self->viewController.view, bringSubviewToFront, (View *) self->demoControls);
   self->hud = hud;
+
+  // a new hud has hidden nothing for the editor, which hides its elements as it next updates
+  self->editing = false;
 
   // The diagnostics join the hud's layout so that its stylesheet and inset apply to them
   View *layout = $(hud, descendantWithIdentifier, "layout") ?: hud;
@@ -394,19 +418,51 @@ static bool isWrapperView(const View *view) {
 }
 
 /**
- * @brief ViewEnumerator for updateWithFrame: in the editor, only the editor views show. Runs
- * before the hierarchy updates, so an element that hides itself still can. A wrapper is looked
- * through, not hidden, since an editor view may live in it.
+ * @brief ViewEnumerator for holdsEditorView.
+ */
+static void holdsEditorView_enumerate(View *view, ident data) {
+  *(bool *) data |= isEditorView(view);
+}
+
+/**
+ * @return True if an editor view lives in the view.
+ */
+static bool holdsEditorView(const View *view) {
+
+  bool holds = false;
+  $(view, enumerateDescendants, holdsEditorView_enumerate, &holds);
+
+  return holds;
+}
+
+/**
+ * @brief ViewEnumerator for updateWithFrame, as the editor opens, or closes, as `data` says: in
+ * the editor, only the editor views show. A wrapper that an editor view lives in is looked
+ * through, and every other element hides, a wrapper with a background of its own among them.
+ * As the editor closes, each is shown, and its visibility is given back to the stylesheet:
+ * View::setVisibility writes the view's own style, which outranks every rule, so an element
+ * left visible that way could never again be hidden by one. An element that hides itself does
+ * so again as the hierarchy next updates, which this precedes. The editor views keep whatever
+ * visibility they give themselves.
  */
 static void hideForEditor(View *view, ident data) {
 
-  if (isWrapperView(view)) {
+  if (isWrapperView(view) && holdsEditorView(view)) {
     $(view, enumerateSubviews, hideForEditor, data);
     return;
   }
 
-  $(view, setVisibility,
-    editor->value && !isEditorView(view) ? ViewVisibilityHidden : ViewVisibilityVisible);
+  if (isEditorView(view)) {
+    return;
+  }
+
+  if (*(const bool *) data) {
+    $(view, setVisibility, ViewVisibilityHidden);
+  } else {
+    $(view, setVisibility, ViewVisibilityVisible);
+    $(view->style, removeAttribute, "visibility");
+    $(view, invalidateStyle);
+  }
 }
 
 /**
@@ -431,6 +487,7 @@ static void updateEditorViews(View *view, ident data) {
  */
 static void warm(HudViewController *self) {
 
+#if !defined(G_ACES) // aces shows no item or health icon, and warms none
   for (GameItemTag t = ITEM_NONE + 1; t < ITEM_TOTAL; t++) {
     if (gameItemDefs[t].icon) {
       $(self, image, gameItemDefs[t].icon);
@@ -444,6 +501,7 @@ static void warm(HudViewController *self) {
   for (size_t i = 0; i < lengthof(pics); i++) {
     $(self, image, pics[i]);
   }
+#endif
 
   Theme *theme = cgi.Theme();
   if (theme && self->atlasDirty) {
@@ -463,10 +521,12 @@ static void updateWithFrame(HudViewController *self, const ClientFrame *frame) {
 
   assert(frame);
 
+#if !defined(G_ACES)
   if (cg_hud->modified) {
     cg_hud->modified = false;
     $(self, reload);
   }
+#endif
 
   const PlayerState *ps = &frame->ps;
 
@@ -497,14 +557,16 @@ static void updateWithFrame(HudViewController *self, const ClientFrame *frame) {
   }
 
   // demo transport controls: only while paused, never during active playback, so they never
-  // intrude on a video capture the way an always-on overlay would
-  const bool demoControls = cgi.client->demoServer && cgi.demo->paused;
+  // intrude on a video capture the way an always-on overlay would; nor while demoCamera aims the
+  // view, when a script, and not a viewer, is driving playback
+  const bool demoControls = cgi.client->demoServer && cgi.demo->paused && !Cg_DemoCameraActive();
 
   $((View *) self->demoControls, setVisibility,
     demoControls ? ViewVisibilityVisible : ViewVisibilityHidden);
 
+  // a recorded frame carries the level's time, and the scrubber counts from the demo's start
   if (demoControls) {
-    $(self->demoControls, update, frame->time, cgi.demo->duration);
+    $(self->demoControls, update, (int32_t) frame->time - cgi.demo->startTime, cgi.demo->duration);
   }
 
   // the camera announcement shows itself only while spectating or watching a demo, and only
@@ -539,10 +601,18 @@ static void updateWithFrame(HudViewController *self, const ClientFrame *frame) {
       }
     }
 
-    if (!hidden) {
-      $(self->hud, enumerateSubviews, hideForEditor, NULL);
+    // the editor shows only its own views: the others hide as it opens, and as it closes are
+    // given back to the stylesheet, which alone decides them otherwise, so that its rules hold.
+    // This precedes the hierarchy's update, so that an element that hides itself still can
+    const bool editing = editor->integer;
 
-      if (editor->integer) {
+    if (editing != self->editing) {
+      self->editing = editing;
+      $(self->hud, enumerateSubviews, hideForEditor, &self->editing);
+    }
+
+    if (!hidden) {
+      if (editing) {
         $(self->hud, enumerateSubviews, updateEditorViews, (ident) frame);
       } else {
         $(self->hud, updateBindings, (ident) frame);

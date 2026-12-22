@@ -41,10 +41,26 @@ static Order sortMaps(const ident a, const ident b) {
   const MapListItemInfo *c = a;
   const MapListItemInfo *d = b;
 
-  const char *e = !Str_CompareN(c->message, "The ", 4) ? c->message + 4 : c->message;
-  const char *f = !Str_CompareN(d->message, "The ", 4) ? d->message + 4 : d->message;
+  // a map's scenarios follow it, so each is sorted by its map's title first
+  const char *e = !Str_CompareN(c->mapMessage, "The ", 4) ? c->mapMessage + 4 : c->mapMessage;
+  const char *f = !Str_CompareN(d->mapMessage, "The ", 4) ? d->mapMessage + 4 : d->mapMessage;
 
-  return Str_CaseCompare(e, f) < 0 ? OrderAscending : OrderDescending;
+  int32_t order = Str_CaseCompare(e, f);
+
+  if (order == 0) {
+    order = Str_CaseCompare(c->mapname, d->mapname);
+  }
+
+  if (order == 0) {
+    // the map as it was built, then its scenarios by title
+    order = (*c->scenario != '\0') - (*d->scenario != '\0');
+  }
+
+  if (order == 0) {
+    order = Str_CaseCompare(c->message, d->message);
+  }
+
+  return order < 0 ? OrderAscending : OrderDescending;
 }
 
 #pragma mark - Object
@@ -123,7 +139,8 @@ static void add(MapList *self, MapListItemInfo *info) {
     bool duplicate = false;
     for (size_t i = 0; i < self->maps->count; i++) {
       const MapListItemInfo *existing = $(self->maps, get, i);
-      if (Str_Compare(existing->mapname, info->mapname) == 0) {
+      if (Str_Compare(existing->mapname, info->mapname) == 0 &&
+          Str_Compare(existing->scenario, info->scenario) == 0) {
         duplicate = true;
         break;
       }

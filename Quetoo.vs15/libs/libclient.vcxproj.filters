@@ -30,6 +30,12 @@
     <ClInclude Include="..\..\src\client\cl_input.h">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\src\client\cl_headtrack.h">
+      <Filter>src</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\client\cl_joystick.h">
+      <Filter>src</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\src\client\cl_keys.h">
       <Filter>src</Filter>
     </ClInclude>
@@ -93,6 +99,12 @@
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\client\cl_input.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\cl_headtrack.c">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\src\client\cl_joystick.c">
       <Filter>src</Filter>
     </ClCompile>
     <ClCompile Include="..\..\src\client\cl_keys.c">

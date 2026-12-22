@@ -30,6 +30,8 @@
 
 static SDL_AtomicInt cActiveNodes;
 
+static float blockSize;
+
 /**
  * @brief Allocates a new BSP tree node with default values.
  */
@@ -390,8 +392,26 @@ static void SplitBrushes(CsgBrush *brushes, const Node *node, CsgBrush **front, 
 }
 
 /**
+ * @brief Resolves the block size from worldspawn's `block_size`, or `BSP_BLOCK_SIZE`.
+ */
+static float ResolveBlockSize(void) {
+
+  const char *value = ValueForKey(&entities[0], "block_size", NULL);
+  if (!value) {
+    return BSP_BLOCK_SIZE;
+  }
+
+  const float size = atof(value);
+  if (size <= 0.f) {
+    Com_Error(ERROR_FATAL, "Invalid block_size \"%s\": must be a positive number of units\n", value);
+  }
+
+  return size;
+}
+
+/**
  * @brief Recursively split the node and filter brushes into its children. Nodes larger
- * than `BSP_BLOCK_SIZE` are split in half on their longest axis to produce a balanced tree.
+ * than the block size are split in half on their longest axis to produce a balanced tree.
  * Smaller nodes are split using a brush side heuristic to produce more optimal geometry.
  */
 static Node *BuildTree_r(Node *node, CsgBrush *brushes) {
@@ -407,7 +427,7 @@ static Node *BuildTree_r(Node *node, CsgBrush *brushes) {
     }
   }
 
-  if (longestSide > BSP_BLOCK_SIZE) {
+  if (longestSide > blockSize) {
     node->contents = CONTENTS_BLOCK;
 
     if (node->parent) {
@@ -506,6 +526,8 @@ Tree *BuildTree(CsgBrush *brushes) {
 
   Com_Debug(DEBUG_ALL, "%5i brushes\n", numBrushes);
   Com_Debug(DEBUG_ALL, "%5i brush sides\n", numBrushSides);
+
+  blockSize = ResolveBlockSize();
 
   tree->headNode = AllocNode();
   tree->headNode->volume = BrushFromBounds(Box3_Expand(tree->bounds, 1.f));
@@ -892,6 +914,10 @@ void MakeTreeFaces(Tree *tree, const CsgBrush *brushes) {
       }
 
       if (VisibleContents(t->brush->original->contents) != contents) {
+        continue;
+      }
+
+      if (WindingIsSmall(t->side->winding)) { // it covers nothing, and has no inside to subtract
         continue;
       }
 

@@ -76,10 +76,10 @@ static void Sv_WriteEntities(ServerClientFrame *from, ServerClientFrame *to, Net
     }
 
     if (newNum > oldNum) { // the old entity isn't present in the new message
-      const int16_t bits = U_REMOVE;
+      const uint32_t bits = U_REMOVE;
 
       Net_WriteShort(msg, oldNum);
-      Net_WriteShort(msg, bits);
+      Net_WriteEntityBits(msg, bits);
 
       oldIndex++;
       continue;
@@ -118,6 +118,11 @@ void Sv_WriteClientFrame(ServerClient *client, NetMessage *msg) {
     deltaFrameNum = -1;
   } else if (sv.frameNum - client->lastFrame >= (PACKET_BACKUP - 3)) {
     // client hasn't gotten a good message through in a long time
+    deltaFrame = NULL;
+    deltaFrameNum = -1;
+  } else if (svs.nextEntityState - client->frames[client->lastFrame & PACKET_MASK].entityState > ENTITY_STATE_BACKUP - MAX_ENTITIES) {
+    // the ring is shared by every client, and has since overwritten, or may yet overwrite while
+    // the client decodes this frame, the entity states we would delta from
     deltaFrame = NULL;
     deltaFrameNum = -1;
   } else {

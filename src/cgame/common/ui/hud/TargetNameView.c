@@ -43,6 +43,7 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
 
   static uint32_t time;
   static char name[MAX_INFO_STRING_VALUE];
+  static const CGameClientInfo *target;
 
   if (!cg_drawTargetName->integer) {
     return NULL;
@@ -62,19 +63,66 @@ static const char *textForFrame(OverlayText *self, const ClientFrame *frame) {
     // a corpse is not someone to name: it cannot be spoken to, teamed with, or shot at to any
     // purpose, and naming it reads as though they were still standing where they fell
     if (ent->current.model1 == MODEL_CLIENT && !(ent->current.effects & EF_CORPSE)) {
-
-      const CGameClientInfo *client = Cg_ClientInfo(ent);
-
-      Str_Copy(name, client->name, sizeof(name));
+      target = Cg_ClientInfo(ent);
       time = cgi.client->unclampedTime;
     }
   }
 
-  if (cgi.client->unclampedTime - time > 500) {
+  if (!target || cgi.client->unclampedTime - time > 500) {
     return NULL;
   }
 
+  TargetNameView *this = (TargetNameView *) self;
+  View *view = (View *) self;
+
+  // the color is a style attribute: it is the one thing here that changes with the target
+  SDL_Color tint;
+  const bool tinted = $(this, colorForClient, target, &tint);
+
+  if (tinted) {
+
+    if (!this->tinted || memcmp(&tint, &this->tint, sizeof(tint))) {
+      this->tinted = true;
+      this->tint = tint;
+
+      $(view->style, addColorAttribute, "color", &tint);
+      $(view, invalidateStyle);
+    }
+  } else if (this->tinted) {
+    this->tinted = false;
+
+    $(view->style, removeAttribute, "color");
+    $(view, invalidateStyle);
+  }
+
+  // a name in a color of its team, or of whatever colorForClient gave it, is not in its own
+  if (tinted) {
+    char *plain = MVC_StripColorEscapes(target->name);
+    Str_Copy(name, plain, sizeof(name));
+    free(plain);
+  } else {
+    Str_Copy(name, target->name, sizeof(name));
+  }
+
   return *name ? name : NULL;
+}
+
+#pragma mark - TargetNameView
+
+/**
+ * @fn bool TargetNameView::colorForClient(const TargetNameView *self, const CGameClientInfo *client, SDL_Color *color)
+ * @memberof TargetNameView
+ */
+static bool colorForClient(const TargetNameView *self, const CGameClientInfo *client, SDL_Color *color) {
+
+  if (!client->team) {
+    return false;
+  }
+
+  const Color32 rgba = Color_Color32(client->team->color);
+  *color = (SDL_Color) { rgba.r, rgba.g, rgba.b, 255 };
+
+  return true;
 }
 
 #pragma mark - Class lifecycle
@@ -87,6 +135,8 @@ static void initialize(Class *clazz) {
   ((ViewInterface *) clazz->interface)->init = init;
 
   ((OverlayTextInterface *) clazz->interface)->textForFrame = textForFrame;
+
+  ((TargetNameViewInterface *) clazz->interface)->colorForClient = colorForClient;
 }
 
 /**

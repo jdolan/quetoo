@@ -152,7 +152,12 @@ static void G_Ai_LoadRoster(void) {
 
     Str_Copy(entry->name, name, sizeof(entry->name));
     Str_Copy(entry->skin, skin, sizeof(entry->skin));
+#if defined(G_ACES)
+    // a pilot's skin is the pilot, and the aircraft they fly is their own key
+    Str_Copy(entry->aircraft, gi.EntityValue(e, "aircraft")->string, sizeof(entry->aircraft));
+#endif
     Str_Copy(entry->guid, gi.EntityValue(e, "guid")->string, sizeof(entry->guid));
+    Str_Copy(entry->team, gi.EntityValue(e, "team")->string, sizeof(entry->team));
 
     const char *traits[] = { "skill", "aggression", "awareness" };
     float *values[] = { &entry->skill, &entry->aggression, &entry->awareness };
@@ -239,7 +244,15 @@ void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *i
   Str_Copy(info, DEFAULT_AI_INFO, MAX_INFO_STRING_STRING);
 
   InfoString_Set(info, "skin", entry->skin);
+#if defined(G_ACES)
+  if (*entry->aircraft) {
+    InfoString_Set(info, "aircraft", entry->aircraft);
+  }
+#endif
   InfoString_Set(info, "guid", entry->guid);
+  if (*entry->team) {
+    InfoString_Set(info, "team", entry->team);
+  }
   InfoString_Set(info, "color", *entry->color ? entry->color : va("%u", RandomRangeu(0, 360)));
   InfoString_Set(info, "hand", va("%u", RandomRangeu(0, 3)));
   InfoString_Set(info, "helmet", *entry->helmet ? entry->helmet : G_Ai_RandomTint());
@@ -253,6 +266,69 @@ void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *i
   }
 
   InfoString_Set(info, "name", name);
+}
+
+/**
+ * @return The color escape whose color is nearest the hue.
+ */
+static int32_t G_Ai_HueEscape(int32_t hue) {
+
+  static const struct {
+    int32_t hue;
+    int32_t escape;
+  } palette[] = {
+    { 0, ESC_COLOR_RED },
+    { 30, ESC_COLOR_ORANGE },
+    { 60, ESC_COLOR_YELLOW },
+    { 120, ESC_COLOR_GREEN },
+    { 180, ESC_COLOR_CYAN },
+    { 240, ESC_COLOR_BLUE },
+    { 300, ESC_COLOR_MAGENTA },
+  };
+
+  hue = ((hue % 360) + 360) % 360;
+
+  int32_t escape = ESC_COLOR_RED, nearest = INT32_MAX;
+  for (size_t i = 0; i < lengthof(palette); i++) {
+    const int32_t delta = abs(hue - palette[i].hue);
+    const int32_t distance = delta < 360 - delta ? delta : 360 - delta;
+    if (distance < nearest) {
+      nearest = distance;
+      escape = palette[i].escape;
+    }
+  }
+
+  return escape;
+}
+
+/**
+ * @see g_ai_info.h
+ */
+void G_Ai_ColorNamePrefix(const GameClient *cl, char *name) {
+
+  if (!cl->ai || !gameLevel.teams || !cl->persistent.team) {
+    return;
+  }
+
+  const char *prefix = g_aiNamePrefix->string;
+  const size_t length = Str_Length(prefix);
+
+  if (length == 0 || Str_CompareN(name, prefix, length)) {
+    return;
+  }
+
+  // the prefix's red is the one that follows the team, and any other color stays as it is
+  const int32_t escape = G_Ai_HueEscape(cl->persistent.team->color);
+
+  for (char *c = name; c < name + length; c++) {
+    if (Str_IsColor(c)) {
+      if (c[1] == '0' + ESC_COLOR_RED) {
+        c[1] = (char) ('0' + escape);
+        return;
+      }
+      c++;
+    }
+  }
 }
 
 /**
@@ -282,6 +358,15 @@ bool G_Ai_IsAnyAllowed(void) {
 
   return false;
 }
+
+/**
+ * @brief The tail of the `G_Ai_RosterFlies` chain: every entry flies.
+ */
+static bool G_Ai_RosterFlies_Common(const GameAiRoster *entry, const GameTeam *team) {
+  return true;
+}
+
+GameAiRosterFliesHook G_Ai_RosterFlies = G_Ai_RosterFlies_Common;
 
 /**
  * @return True if a connected AI player has the roster entry.
@@ -325,6 +410,10 @@ static const GameAiRoster *G_Ai_GetRoster_level(void) {
  * assigns the next allowed roster entry from a shuffled order that is not in the game, so that
  * entries are handed out in a random sequence without repeating until every entry has been used,
  * at which point the order is reshuffled. If every allowed entry is in the game, one repeats.
+ *
+ * In team play, an entry that names a team joins it, so the next is one for the team with the
+ * fewest players, or one that names none: one of another team's only if none is left, and a repeat
+ * of the team's own before that.
  * @return The roster entry, or NULL if the roster has no entry that `g_aiMaxSkill` allows.
  */
 const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
@@ -333,10 +422,28 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
     return NULL;
   }
 
+  const GameTeam *smallest = gameLevel.teams ? G_SmallestTeam() : NULL;
+
   const GameAiRoster *entry = G_Ai_GetRoster_level();
-  const GameAiRoster *repeat = NULL;
+  const GameAiRoster *repeat = NULL, *other = NULL, *otherRepeat = NULL;
 
   bool reshuffled = false;
+
+  // an entry whose own machine the level offers is the one the level needs, and comes before one
+  // that would fly another's: the first of the shuffled order that the team may have and that is not
+  // in the game, without spending the order for those that it passes over
+  for (uint32_t i = 0; G_Ai_RosterFlies != G_Ai_RosterFlies_Common && !entry && i < aiRosterCount; i++) {
+    const GameAiRoster *next = &aiRoster[aiRosterOrder[(aiRosterIndex + i) % aiRosterCount]];
+
+    if (!G_Ai_IsAllowed(next) || G_Ai_RosterInGame(next)) {
+      continue;
+    }
+
+    const GameTeam *team = *next->team ? G_TeamByName(next->team) : smallest;
+    if ((!smallest || !*next->team || team == smallest) && G_Ai_RosterFlies(next, team)) {
+      entry = next;
+    }
+  }
 
   for (uint32_t i = 0; !entry && i < aiRosterCount; i++) {
     if (aiRosterIndex == aiRosterCount) {
@@ -353,14 +460,22 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
       continue;
     }
 
+    const bool suits = !smallest || !*next->team || G_TeamByName(next->team) == smallest;
+
     if (G_Ai_RosterInGame(next)) {
-      repeat = repeat ?: next;
-    } else {
+      if (suits) {
+        repeat = repeat ?: next;
+      } else {
+        otherRepeat = otherRepeat ?: next;
+      }
+    } else if (suits) {
       entry = next;
+    } else {
+      other = other ?: next;
     }
   }
 
-  entry = entry ?: repeat;
+  entry = entry ?: repeat ?: other ?: otherRepeat;
 
   if (!entry) {
     return NULL;
@@ -369,6 +484,13 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
   G_Ai_GetRosterInfo(cl, entry, info);
 
   return entry;
+}
+
+/**
+ * @see g_ai_info.h
+ */
+const GameAiRoster *G_Ai_RosterAt(uint32_t index) {
+  return index < aiRosterCount ? &aiRoster[index] : NULL;
 }
 
 /**
@@ -475,7 +597,8 @@ void G_Ai_PrintRoster(void) {
  * @brief Initializes the AI name prefix and skill cap console variables, and loads the roster.
  */
 void G_Ai_InitSkins(void) {
-  g_aiNamePrefix = gi.AddCvar("g_aiNamePrefix", "^0[^1BOT^0] ^7", 0, NULL);
+  g_aiNamePrefix = gi.AddCvar("g_aiNamePrefix", "^0[^1BOT^0] ^7", 0, "The prefix of the AI players' names. "
+                              "In team play its red takes the color of the AI player's team.");
   g_aiMaxSkill = gi.AddCvar("g_aiMaxSkill", "1", 0, "The highest skill, from 0 to 1, of the AI "
                             "players that join, for a server that is friendly to new players. "
                             "Practice matches ignore it.");

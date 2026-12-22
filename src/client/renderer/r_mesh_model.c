@@ -82,6 +82,42 @@ static bool R_LoadMeshConfig(RenderMeshConfig *config, Parser *parser) {
 }
 
 /**
+ * @brief Marks the model's faces that its `model.cfg`'s `internal` block names, each a `face`
+ * pattern matched against the base names of its faces' materials, as seen only from inside the
+ * model: a cockpit's instruments, say, which are drawn only for an `EF_SELF` entity.
+ * @return True if the block was parsed to its end.
+ */
+static bool R_LoadMeshConfigInternal(RenderModel *mod, const char *file, Parser *parser) {
+  char token[MAX_STRING_CHARS];
+
+  while (Parse_Token(parser, PARSE_DEFAULT, token, sizeof(token))) {
+
+    if (!Str_Compare(token, "}")) {
+      return true;
+    }
+
+    if (Str_Compare(token, "face") || !Parse_Token(parser, PARSE_DEFAULT, token, sizeof(token))) {
+      return false;
+    }
+
+    int32_t matched = 0;
+    RenderMeshFace *face = mod->mesh->faces;
+    for (int32_t i = 0; i < mod->mesh->numFaces; i++, face++) {
+      if (GlobMatch(token, Basename(face->name), GLOB_CASE_INSENSITIVE)) {
+        face->internal = true;
+        matched++;
+      }
+    }
+
+    if (!matched) {
+      Com_Debug(DEBUG_RENDERER, "%s: internal face %s matches no face of %s\n", file, token, mod->media.name);
+    }
+  }
+
+  return false;
+}
+
+/**
  * @brief Loads the mesh configs for a model.
  */
 void R_LoadMeshConfigs(RenderModel *mod) {
@@ -92,7 +128,7 @@ void R_LoadMeshConfigs(RenderModel *mod) {
   RenderMeshConfig *configs[] = {
     &mod->mesh->config.world, &mod->mesh->config.link, &mod->mesh->config.view
   };
-  const char *names[] = { "world", "link", "view", "muzzle" };
+  const char *names[] = { "world", "link", "view", "muzzle", "eye", "internal" };
   for (size_t i = 0; i < lengthof(configs); i++) {
     memset(configs[i], 0, sizeof(*configs[i]));
     configs[i]->transform = Mat4_Identity();
@@ -105,9 +141,9 @@ void R_LoadMeshConfigs(RenderModel *mod) {
   }
   Parser parser = Parse_Init(buf, PARSER_ALL_COMMENTS);
   char token[MAX_STRING_CHARS];
-  bool seen[4] = { false };
+  bool seen[lengthof(names)] = { false };
   bool valid = true;
-  Vec3 muzzle = Vec3_Zero();
+  Vec3 muzzle = Vec3_Zero(), eye = Vec3_Zero();
   while (Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token))) {
     if (Str_Compare(token, "{") ||
         !Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token)) || Str_Compare(token, "type") ||
@@ -128,10 +164,13 @@ void R_LoadMeshConfigs(RenderModel *mod) {
     seen[i] = true;
     if (i < lengthof(configs)) {
       valid = R_LoadMeshConfig(configs[i], &parser);
+    } else if (!Str_Compare(names[i], "internal")) {
+      valid = R_LoadMeshConfigInternal(mod, file, &parser);
     } else {
+      Vec3 *origin = !Str_Compare(names[i], "eye") ? &eye : &muzzle;
       valid = Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token)) && !Str_Compare(token, "origin") &&
               Parse_Primitive(&parser, PARSE_DEFAULT | PARSE_WITHIN_QUOTES | PARSE_NO_WRAP,
-                              PARSE_FLOAT, muzzle.xyz, 3) == 3 &&
+                              PARSE_FLOAT, origin->xyz, 3) == 3 &&
               Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token)) && !Str_Compare(token, "}");
     }
     if (!valid) {
@@ -144,6 +183,7 @@ void R_LoadMeshConfigs(RenderModel *mod) {
   for (size_t i = 0; i < lengthof(configs); i++) {
     configs[i]->muzzle = muzzle;
   }
+  mod->mesh->eye = eye;
   Fs_Free(buf);
 }
 
@@ -297,6 +337,24 @@ static void R_LoadMeshTangents(RenderModel *mod) {
       }
 
       Winding_Tangents(vertexes, 0, face->numVertexes, (int32_t *) face->elements, face->numElements);
+
+      // a triangle whose texture coordinates meet in a point or a line, as a plain-coloured glass or
+      // strut mapped to one texel of a palette is, gives its vertexes no tangent, and a zero one is
+      // lit as nothing at all: they take one about their normal instead, as quemap gives a face's
+      v = face->vertexes + face->numVertexes * j;
+      for (int32_t k = 0; k < face->numVertexes; k++, v++) {
+
+        const float length = Vec3_Length(v->tangent);
+        if (isfinite(length) && length > .5f && isfinite(Vec3_Length(v->bitangent))) {
+          continue;
+        }
+
+        const Vec3 n = v->normal;
+        const Vec3 axis = fabsf(n.z) < .9f ? Vec3_Up() : MakeVec3(1.f, 0.f, 0.f);
+        const Vec3 t = Vec3_Cross(axis, n);
+
+        Vec3_Tangents(n, t, Vec3_Cross(n, t), &v->tangent, &v->bitangent);
+      }
     }
 
     Mem_Free(vertexes);

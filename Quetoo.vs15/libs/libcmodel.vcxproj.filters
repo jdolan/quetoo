@@ -27,6 +27,9 @@
     <ClInclude Include="..\..\src\collision\cm_bsp.h">
       <Filter>src\collision</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\src\collision\collision.h">
+      <Filter>src\collision</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\src\collision\entity.h">
       <Filter>src\collision</Filter>
     </ClInclude>

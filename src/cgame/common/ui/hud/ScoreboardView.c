@@ -85,17 +85,6 @@ static void configureBadge(const ScoreboardView *self, ScoreView *row, const Gam
 }
 
 /**
- * @brief The stock team total.
- */
-static const char *teamTotal(const CGameTeamInfo *team, const GameScore *score) {
-#if defined(G_CTF)
-  return va("%s^7 %d captures", team->name, score->captures);
-#else
-  return va("%s^7 %d frags", team->name, score->frags);
-#endif
-}
-
-/**
  * @brief The width a table row needs: the icon, a name, every field and the ping.
  */
 static int32_t tableRowWidth(ScoreboardView *self) {
@@ -431,6 +420,18 @@ static size_t fields(const ScoreboardView *self, const ScoreField **fields) {
 }
 
 /**
+ * @fn const char *ScoreboardView::teamTotal(const ScoreboardView *self, const CGameTeamInfo *team, const GameScore *score)
+ * @memberof ScoreboardView
+ */
+static const char *teamTotal(const ScoreboardView *self, const CGameTeamInfo *team, const GameScore *score) {
+#if defined(G_CTF)
+  return va("%s^7 %d captures", team->name, score->captures);
+#else
+  return va("%s^7 %d frags", team->name, score->frags);
+#endif
+}
+
+/**
  * @fn const char *ScoreboardView::valueForField(const ScoreboardView *self, const GameScore *score, size_t field)
  * @memberof ScoreboardView
  */
@@ -538,7 +539,9 @@ static void rebuild(ScoreboardView *self) {
     const GameScore *totals = scores + count;
 
     for (int32_t t = 0; t < cgameState.numTeams; t++) {
-      Text *total = $(alloc(Text), initWithText, teamTotal(&cgameState.teams[t], &totals[t]), NULL);
+      const char *text = $(self, teamTotal, &cgameState.teams[t], &totals[t]);
+
+      Text *total = $(alloc(Text), initWithText, text, NULL);
       assert(total);
 
       $((View *) total, addClassName, "total");
@@ -602,6 +605,7 @@ static void initialize(Class *clazz) {
   ((ScoreboardViewInterface *) clazz->interface)->addColumn = addColumn;
   ((ScoreboardViewInterface *) clazz->interface)->describe = describe;
   ((ScoreboardViewInterface *) clazz->interface)->fields = fields;
+  ((ScoreboardViewInterface *) clazz->interface)->teamTotal = teamTotal;
   ((ScoreboardViewInterface *) clazz->interface)->rebuild = rebuild;
   ((ScoreboardViewInterface *) clazz->interface)->scoreView = scoreView;
   ((ScoreboardViewInterface *) clazz->interface)->valueForField = valueForField;

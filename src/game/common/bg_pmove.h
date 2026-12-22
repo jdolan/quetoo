@@ -133,7 +133,9 @@ extern const Box3 PM_BOUNDS, PM_CROUCHED_BOUNDS, PM_DEAD_BOUNDS;
 Box3 Pm_Bounds(const PMoveParams *params, bool ducked);
 
 /**
- * @brief Game-specific button hits.
+ * @brief Button hits. Attack and the scores are every game's, and the others each game's own: walk
+ * and the grapple's hook are Quetoo's movement's, and a game that moves otherwise gives their bits
+ * a meaning of its own, as aces does its bombs and flares.
  */
 #define BUTTON_ATTACK (1 << 0)
 #define BUTTON_WALK   (1 << 1)
@@ -200,6 +202,10 @@ typedef struct {
   Box3 bounds; // bounding box size (out)
 
   CollisionTrace ground; // (in / out)
+
+  // the player's statistics, which a module's movement may read, such as an aircraft's engine,
+  // or NULL (in)
+  const int16_t *stats;
 
   int32_t waterType; // water type and level (out)
   PMoveWaterLevel waterLevel;

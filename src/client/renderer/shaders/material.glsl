@@ -66,6 +66,7 @@
 
 #define STAGE_MASK_SUBVIEW  (STAGE_PORTAL | STAGE_REFLECT)
 
+#define STAGE_FADE          (1 << 24)
 #define STAGE_DRAW          (1 << 30)
 
 const float PI = 3.141592653589793115997963468544185161590576171875;
@@ -141,6 +142,20 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_VOXEL_OCCLUSION) uniform sa
  */
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_SKY) uniform samplerCube textureSky;
 
+#if defined(FRAGMENT_SHADER)
+/**
+ * @return The sky's color behind a point, along the line of sight from the eye, as the sky is
+ * drawn there, tinted, veiled and hazed toward the horizon, without the sun's disc: its cubemap is
+ * addressed with x mirrored (see skyProjection). The world fades into it at the horizon, so it
+ * must be hazed as sky_fs hazes it, or the far land stands out against the sky behind it.
+ */
+vec3 skyColor(in vec3 position) {
+  const vec3 dir = normalize(position - viewOrigin());
+  const vec3 sky = skyLight(texture(textureSky, vec3(-dir.x, dir.y, dir.z)).rgb, dir);
+  return mix(sky, fogColor.rgb, skyFogFactor(dir));
+}
+#endif
+
 /**
  * @brief Declares the shared material and stage uniform block.
  * @remarks Field order must stay std140-compatible with RenderMaterialUniforms.
@@ -203,7 +218,8 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
   float hardness;
 
   /**
-   * @brief The material specularity.
+   * @brief The material specularity: the sharpness of its highlight, which the specularmap's
+   * alpha scales per texel (see sampleMaterialSpecular).
    */
   float specularity;
 
@@ -263,10 +279,15 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
   float envmap;
 
   /**
-   * @brief Pads the block to a multiple of 16 bytes, so that the tint colors that follow it in
-   * the mesh program align as they do in RenderMaterialUniforms.
+   * @brief The stage fade distances: full strength within fadeNear, gone beyond fadeFar.
    */
-  float padding0, padding1, padding2, padding3;
+  float fadeNear, fadeFar;
+
+  /**
+   * @brief The stage color and alpha that leave the destination unchanged under the stage's blend
+   * function, which the fog and a fading stage approach. A negative neutralColor means none exists.
+   */
+  float neutralColor, neutralAlpha;
 
 #if defined(MATERIAL_TINTS)
   /**
@@ -399,16 +420,27 @@ vec3 sampleMaterialNormal(in vec2 texcoord, in mat3 tbn) {
 
 /**
  * @brief Samples the specular map with Toksvig filtering.
+ * @return The specular color in rgb, and the Blinn exponent in w.
+ * @details The map's rgb is the specular color, scaled by the material's hardness. Its alpha is the
+ * gloss: it scales the material's specularity, so that the exponent is
+ * `(1 + specularity * alpha)^4`, and one texture can hold metal, lacquer, linen and rubber, each
+ * with a highlight of its own sharpness. The material's specularity is the sharpest, at alpha 1.
+ * An opaque map, a JPEG's or one that the renderer derives from the diffusemap, shines at the
+ * material's specularity throughout, as every map did before the alpha was read. The alpha is in
+ * the sample that the color is, so the gloss costs no fetch: it is filtered and mipmapped with
+ * the color, and Toksvig then lowers the exponent it gives where the normalmap varies.
  */
 vec4 sampleMaterialSpecular(in vec2 texcoord) {
+  const vec4 texel = texture(textureMaterial, vec3(texcoord, 2));
+
   vec4 specularmap;
-  specularmap.rgb = texture(textureMaterial, vec3(texcoord, 2)).rgb * material.hardness;
+  specularmap.rgb = texel.rgb * material.hardness;
 
   vec3 roughness = vec3(vec2(material.roughness), 1.0);
   vec3 normalmap0 = (textureLod(textureMaterial, vec3(texcoord, 1), 0.0).xyz * 2.0 - 1.0) * roughness;
   vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), 1.0).xyz * 2.0 - 1.0) * roughness;
 
-  float power = pow(1.0 + material.specularity, 4.0);
+  float power = pow(1.0 + material.specularity * texel.a, 4.0);
   specularmap.w = power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power));
 
   return specularmap;
@@ -443,5 +475,37 @@ vec4 sampleMaterialStage(in vec2 texcoord) {
  */
 vec4 sampleMaterialTint(in vec2 texcoord) {
   return texture(textureMaterial, vec3(texcoord, 3));
+}
+
+/**
+ * @brief Fogs and fades a material stage's color, which is drawn over the fogged base.
+ * @param color The stage's color, in and out.
+ * @param viewDist The fragment's distance from the eye.
+ * @param modelPosition The fragment's position in model space, by which the horizon is found.
+ */
+void fogMaterialStage(inout vec4 color, in float viewDist, in vec3 modelPosition) {
+
+  // a stage is drawn over the fogged base, so the fog takes its part of it, as a fading stage's
+  // distance does, by approaching the value that leaves the destination as it is, which the
+  // blend function decides: scaling its color alone would darken the base under an alpha blend,
+  // and blacken it under a multiplicative one
+  const float fog = fogFactor(viewDist, modelPosition), horizon = horizonFactor(modelPosition);
+
+  float fade = 1.0;
+  if ((material.flags & STAGE_FADE) == STAGE_FADE) {
+    fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, viewDist);
+  }
+
+  if (material.neutralColor < 0.0) {
+    // an opaque stage replaces the base, so it is fogged as the base is, and fading, which it
+    // can not, it drops out
+    if (fade < 0.5) {
+      discard;
+    }
+    color.rgb = mix(color.rgb, fogColor.rgb, fog);
+    color.rgb = mix(color.rgb, skyColor(modelPosition), horizon);
+  } else {
+    color = mix(vec4(vec3(material.neutralColor), material.neutralAlpha), color, (1.0 - fog) * (1.0 - horizon) * fade);
+  }
 }
 #endif

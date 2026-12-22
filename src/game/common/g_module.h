@@ -23,6 +23,7 @@
 
 #include "g_types.h"
 #include "bg_pmove.h"
+#include "bg_weather.h"
 
 #if defined(__G_LOCAL_H__)
 
@@ -100,6 +101,22 @@ void G_Module_Shutdown(void);
 typedef void (*GameConfigureLevelHook)(void);
 
 extern GameConfigureLevelHook G_ConfigureLevel;
+
+/**
+ * @brief The day that a level has though it names no time of day, and the bearing of the world's
+ * north, by which the time of day places the sun. Tail in g_weather.c.
+ * @details Replace it; it does not chain, because the world has one compass. The tail answers false:
+ * the world is built to no compass, and a level that names no time keeps its map's sun where the map
+ * aims it, and its sky as it is painted, while one that names a time turns the sun along the day's
+ * path through where the map aims it. A module whose world is the real one, built to a compass, as
+ * aces's is, fills the sun with its day, its time, its season, its rate, its latitude and its north,
+ * which the level's keys and the server's cvars then override, and answers true: its levels have a
+ * time of day though they name none, and the sun keeps to its compass, wherever a map aims it.
+ * @return True if the world is built to a compass, and has a day of its own.
+ */
+typedef bool (*GameDefaultSunHook)(WeatherSun *sun);
+
+extern GameDefaultSunHook G_DefaultSun;
 
 /**
  * @brief Indexes the models and sounds the module needs for the level ahead.
@@ -259,6 +276,22 @@ typedef bool (*GameModifyDamageHook)(GameEntity *target, GameEntity *attacker, i
 extern GameModifyDamageHook G_ModifyDamage;
 
 /**
+ * @brief Resolves the part of the target an attack strikes, by where it lands and
+ * from which way, and what it does there: a head that takes more of the damage,
+ * say, or an aircraft's engine, which takes it in place of its pilot. `dmg` holds
+ * the damage and the knockback the target is about to take, after every modifier,
+ * friendly fire and self damage; the link sets what the target's health and
+ * velocity take instead. The default strikes the target as a whole.
+ * @details The link may change `damage`, `knockback`, `flags` and `mod`, all of which `G_Damage`
+ * reads back: a feature whose part is struck by a means of its own may name it. The attacker and
+ * target are not the link's to change. Chainable. A feature whose targets have parts finds the part with
+ * `G_HitBox`, and acts on it. One that leaves the target whole defers to previous.
+ */
+typedef void (*GameLocateDamageHook)(GameDamage *dmg);
+
+extern GameLocateDamageHook G_LocateDamage;
+
+/**
  * @}
  * @defgroup hooks-movement Movement
  * @brief How a client moves. Tails in g_client.c.
@@ -275,6 +308,18 @@ extern GameModifyDamageHook G_ModifyDamage;
 typedef void (*GamePrepareMoveHook)(GameClient *cl, PMove *pm);
 
 extern GamePrepareMoveHook G_PrepareMove;
+
+/**
+ * @brief Sets the angles of the client's entity, which others see them by, once
+ * the client has moved. The default turns a person to the yaw they face, tilts
+ * them by a fraction of their pitch, and leans them into their movement. Tail in
+ * g_client_view.c.
+ * @details Chainable. A feature whose clients are not people, such as aircraft,
+ * sets the angles otherwise and does not defer to previous.
+ */
+typedef void (*GameClientWorldAnglesHook)(GameClient *cl);
+
+extern GameClientWorldAnglesHook G_ClientWorldAngles;
 
 /**
  * @brief Decides whether `ent` clips a trace made on behalf of `mover`, after the
@@ -324,6 +369,17 @@ extern GameAllowHookHook G_AllowHook;
 typedef bool (*GameAiTaskHook)(const GameClient *cl, GameAiTask *task);
 
 extern GameAiTaskHook G_Ai_Task;
+
+/**
+ * @brief Writes the bot's command for one pass of its think, as a player's would be written, before
+ * it moves. The tail, in g_ai_main.c, runs the common goals: targeting, state, weaponry, acrobatics,
+ * turning and moving, for a bot that walks.
+ * @details Chainable. A module whose players do not walk, as aces' fly, writes its bots' commands
+ * itself, and need not defer to previous.
+ */
+typedef void (*GameAiPrepareCommandHook)(GameClient *cl, PMoveCmd *cmd);
+
+extern GameAiPrepareCommandHook G_Ai_PrepareCommand;
 
 /**
  * @}
@@ -459,6 +515,16 @@ typedef void (*GamePrepareSpawnHook)(GameClient *cl, GameClientSpawn *spawn);
 extern GamePrepareSpawnHook G_PrepareSpawn;
 
 /**
+ * @brief Shows a client arriving, as they spawn into play: by default, the teleport's flash and its
+ * sound where they appear.
+ * @details Replaceable. A feature whose players arrive otherwise, as aircraft that are simply
+ * there, on their field or in the air, shows it its own way, or not at all.
+ */
+typedef void (*GameClientSpawnEffectHook)(GameClient *cl);
+
+extern GameClientSpawnEffectHook G_ClientSpawnEffect;
+
+/**
  * @brief The client is about to enter the game: nothing of their entity exists yet.
  * @details Notification; the tail does nothing.
  */
@@ -541,6 +607,96 @@ typedef void (*GameClientDidMoveHook)(GameClient *cl, const PMoveCmd *cmd);
 extern GameClientDidMoveHook G_ClientDidMove;
 
 /**
+ * @brief The client has died and leaves their body: by default a corpse, or giblets if
+ * they were overkilled, which their view follows while their own entity is hidden, and
+ * a death camera that watches it after certain deaths. `velocity` is what they died
+ * with.
+ * @details Replaceable. A module whose dead are not left as a body replaces it and
+ * does not call previous: the client is dead, takes no damage, and respawns as ever,
+ * but their entity stays as it is, and their view with it.
+ */
+typedef void (*GameClientLeaveBodyHook)(GameClient *cl, uint32_t mod, const Vec3 velocity);
+
+extern GameClientLeaveBodyHook G_ClientLeaveBody;
+
+/**
+ * @return The entity credited with the client's death, which the obituary names and
+ * `G_ClientScoreKill` scores: by default the attacker that dealt the killing blow.
+ * @details Replaceable. A module that credits a death otherwise, as to whoever did the
+ * victim the most harm, replaces it.
+ */
+typedef GameEntity *(*GameClientKillerHook)(GameClient *cl, GameEntity *attacker, uint32_t mod);
+
+extern GameClientKillerHook G_ClientKiller;
+
+/**
+ * @brief Writes the obituary of the client's death, which `attacker`, as `G_ClientKiller` credits it,
+ * is credited with, by `mod`, and which everyone is told: by default a frag's by its weapon, with a
+ * teamkill marked, and a death by the client's own hand or the world's by its means.
+ * @param obituary The buffer to format into, empty.
+ * @param size The size of that buffer.
+ * @details Chainable. A feature that has its own words for a death writes them, and defers to
+ * previous for the rest.
+ */
+typedef void (*GameFormatObituaryHook)(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size);
+
+extern GameFormatObituaryHook G_FormatObituary;
+
+/**
+ * @brief Scores the client's death, which `attacker`, as `G_ClientKiller` credits it, is
+ * credited with: by default a frag and a point to them, and their team, or from them for a
+ * teammate; or from the client and their team for a suicide.
+ * @details Replaceable. A module that scores otherwise, as with assists, replaces it.
+ */
+typedef void (*GameClientScoreKillHook)(GameClient *cl, GameEntity *attacker, uint32_t mod);
+
+extern GameClientScoreKillHook G_ClientScoreKill;
+
+/**
+ * @return True if the client joins a team without choosing one, as they begin, as the
+ * level changes and when they `join`: by default a bot always does, and a player when
+ * `g_autoJoin` is set.
+ * @details Replaceable. A module whose players must choose their team answers false
+ * for them.
+ */
+typedef bool (*GameAutoJoinHook)(const GameClient *cl);
+
+extern GameAutoJoinHook G_AutoJoin;
+
+/**
+ * @brief A client in the game asked for another team, by their `team` user info,
+ * which `G_RequestedTeam` resolves: by default they join it and respawn on it, at
+ * once. A connecting client is answered as they begin, by `G_AutoJoin`.
+ * @details Replaceable. A module that joins a client to their team at another moment,
+ * as when they next spawn, replaces it and does not call previous.
+ */
+typedef void (*GameClientRequestTeamHook)(GameClient *cl);
+
+extern GameClientRequestTeamHook G_ClientRequestTeam;
+
+/**
+ * @brief Writes the skin the client is published as, in their client info and their
+ * corpses', which everyone draws them by: by default the one their user info asks for,
+ * and on a team its model's default skin. Called as their user info changes.
+ * @details Replaceable. A module whose players' models are what the server gives them,
+ * rather than what they ask for, replaces it, and publishes it again as that changes.
+ */
+typedef void (*GameClientSkinHook)(const GameClient *cl, const char *userInfo, char *skin, size_t size);
+
+extern GameClientSkinHook G_ClientSkin;
+
+/**
+ * @brief Writes the module's own fields of the client's info, which follow the common ones in their
+ * client info and in their corpses', each led by a backslash: `\field`. Called as their user info
+ * changes, once it is validated. A field that changes claims their corpses a new slot, as a new skin
+ * does, so that a corpse keeps what it was.
+ * @details Replaceable. The tail writes none.
+ */
+typedef void (*GameClientInfoHook)(const GameClient *cl, const char *userInfo, char *info, size_t size);
+
+extern GameClientInfoHook G_ClientInfo;
+
+/**
  * @brief Handles a command the client sent, ahead of the built-in commands.
  * @details Chainable. A feature that adds commands answers true for the ones it
  * owns and defers to previous for the rest; one that overrides a built-in
@@ -592,6 +748,16 @@ extern GameClientDidChatHook G_ClientDidChat;
 typedef void (*GameWriteStatsHook)(GameClient *cl);
 
 extern GameWriteStatsHook G_WriteStats;
+
+/**
+ * @brief Writes the stats of a client's items, first of the built-in ones: the armour they wear and
+ * the harm it took, the pickup message, and their powerups' seconds. Tail in g_client_stats.c.
+ * @details Replaceable. A game whose players hold no items writes none, and numbers their stats in
+ * its `g_types.h` as one slot of its own, which then reads 0, as none, to the HUD that names them.
+ */
+typedef void (*GameWriteItemStatsHook)(GameClient *cl);
+
+extern GameWriteItemStatsHook G_WriteItemStats;
 
 /**
  * @brief Writes a client's scoreboard entry, after the built-in fields. A

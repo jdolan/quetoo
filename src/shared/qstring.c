@@ -95,6 +95,65 @@ int32_t Str_CaseCompare(const char *a, const char *b) {
 /**
  * @see qstring.h
  */
+const char *Str_ParseKeyModifiers(const char *name, int32_t *mods) {
+
+	static const struct {
+		const char *name;
+		int32_t mod;
+	} names[] = {
+		{ "shift", KEY_MOD_SHIFT },
+		{ "ctrl", KEY_MOD_CTRL },
+		{ "alt", KEY_MOD_ALT }
+	};
+
+	*mods = 0;
+
+	while (true) {
+		const char *plus = strchr(name, '+');
+		if (!plus || plus == name) {
+			break;
+		}
+
+		int32_t mod = 0;
+		for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+			const size_t len = strlen(names[i].name);
+			if (plus - name == (ptrdiff_t) len && !Str_CaseCompareN(name, names[i].name, len)) {
+				mod = names[i].mod;
+			}
+		}
+
+		if (!mod) {
+			break;
+		}
+
+		*mods |= mod;
+		name = plus + 1;
+	}
+
+	return name;
+}
+
+/**
+ * @see qstring.h
+ */
+void Str_FormatKeyModifiers(int32_t mods, char *out, size_t size) {
+
+	out[0] = '\0';
+
+	if (mods & KEY_MOD_CTRL) {
+		Str_Append(out, "ctrl+", size);
+	}
+	if (mods & KEY_MOD_ALT) {
+		Str_Append(out, "alt+", size);
+	}
+	if (mods & KEY_MOD_SHIFT) {
+		Str_Append(out, "shift+", size);
+	}
+}
+
+/**
+ * @see qstring.h
+ */
 int32_t Str_CaseCompareN(const char *a, const char *b, size_t n) {
 
 	if (a == b || n == 0) {

@@ -25,6 +25,7 @@
 
 #include "CommunicationCaptureViewController.h"
 #include "CrosshairHudViewController.h"
+#include "JoystickViewController.h"
 #include "MovementCombatViewController.h"
 
 #define _Class _ControlsViewController
@@ -71,6 +72,10 @@ static void loadView(ViewController *self) {
   release(viewController);
 
   viewController = $((ViewController *) alloc(CommunicationCaptureViewController), init);
+  $(tabViewController, addChildViewController, viewController);
+  release(viewController);
+
+  viewController = $((ViewController *) alloc(JoystickViewController), init);
   $(tabViewController, addChildViewController, viewController);
   release(viewController);
 

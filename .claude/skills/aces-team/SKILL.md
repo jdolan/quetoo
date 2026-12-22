@@ -1,0 +1,135 @@
+---
+name: aces-team
+description: How aces work is split across specialist subagents — which agent owns which GitHub milestone, the rules every aces agent follows, and how the coordinating session briefs, merges, pushes and reaps them. Use when filing aces work, starting or briefing an aces subagent, or winding one down.
+---
+
+# The aces team
+
+aces's work is filed as GitHub issues on jdolan/quetoo, labelled `aces`, each in one of the Aces
+milestones. Each milestone has a specialist subagent, defined in `.claude/agents/`. The main session
+coordinates: it files and sorts the work, briefs the agents, merges and pushes what they finish, and
+keeps the punchlist. Jay talks with any agent directly, by switching to it in the session.
+
+| Milestone | Agent | Owns |
+|---|---|---|
+| Aces: Aircraft | `aces-aircraft` (Aircraft & Flight Models) | Aircraft imports, models, liveries, the pilot, flight models, damage |
+| Aces: World | `aces-maps` (Maps & Charts) | Maps, terrain, scenery, the chart and the front, seasons, sky and the ground's look |
+| Aces: Missions | `aces-scenarios` (Scenarios) | Scenarios, objectives and scoring, AI bombers and recon on routes, what a match is played for |
+| Aces: Interface | none yet: the main session | Menus, HUD, markers |
+| Aces: Release | none yet: the main session | Packaging, CI, the website, stats, licences before release |
+
+Work that is not aces, or that crosses buckets (a renderer change two agents need), stays with the
+main session. Renderer and shader work is not for Sonnet.
+
+Every agent runs on Sonnet, never Haiku. Its `.claude/agents` file says so (`model: sonnet`); a file
+without that line left the session to whatever model the defaults gave it. A session already running
+keeps its model until it is restarted, or switched with `/model sonnet` in its tab.
+
+## Rules every aces agent follows
+
+These come from Jay. They are not all written in the repositories, so an agent that is not told
+them breaks them.
+
+- **Read first:** `~/Coding/quetoo/AGENTS.md`, `~/Coding/aces-data/AGENTS.md`, and
+  `src/game/aces/README.md`.
+- **Worktrees.**
+  - Each agent works in an isolated quetoo worktree, which the `isolation: worktree` spawn gives
+    it. That worktree may start from `main`, which has no aces. Before any work, put the
+    worktree on a branch of its own from `aces`: `git checkout -b <topic> aces`.
+  - Each agent also works in an aces-data worktree of its own, on its own branch:
+    `git -C ~/Coding/aces-data worktree add ~/Coding/aces-data-<topic> -b <topic>`.
+  - Never edit `~/Coding/quetoo` or `~/Coding/aces-data` themselves.
+  - Never touch `/usr/local` or the `/usr/local/share/quetoo/aces` symlink, and don't
+    `make install` unless Jay asks.
+- **Commits.**
+  - Commit locally, with the rationale in the body and the issue as `Refs #<n>` (or `Closes #<n>`
+    when done).
+  - A commit MUST NOT carry a `Co-Authored-By` or any Claude or agent trailer.
+  - **Never push.** A push to aces-data `main` publishes to the S3 bucket, and Jay batches pushes.
+- **Game launches.**
+  - Before launching or installing anything, run `pgrep -x quetoo`. If it prints anything, Jay is
+    playing: don't.
+  - Pick the module with `+game aces`, never `+set game`, and never `+set` an archived cvar.
+  - Prefer a scratch write directory (`-w`). Without one, back up
+    `~/Library/Application Support/WickedOldGames/Quetoo/default/aces.cfg` and restore it after.
+- **Licences.**
+  - CC0 and public domain are preferred. CC-BY is fine, with attribution in `SOURCES.md`.
+  - Ask Jay before using anything share-alike, NC or ND, OpenStreetMap's ODbL included.
+  - Store licences such as CGTrader's cannot ship: aces is open source, its files loose in a public
+    repo.
+  - **Never write licensing detail on GitHub.** Tag the issue `confirm-license`, and keep the
+    detail local.
+- **Code.**
+  - Aces-only behaviour goes through an existing hook (the aces `previous` chains) or a
+    `#if defined(G_ACES)` fence. Never add a struct field or a runtime branch to common code for
+    aces alone.
+  - No `PROTOCOL_MINOR` bumps: aces is unreleased.
+  - The two camps are **teams**, not sides.
+  - A new source file goes into all three build systems (see `AGENTS.md`, "Building").
+  - The player owns the controls. Never engage a flight aid for them.
+- **Assets.**
+  - Full detail: no decimation and no dropped visible parts.
+  - Textures at most 2048.
+  - Every file under 100 MB, GitHub's limit.
+  - Rebuild from a script in aces-data `scripts/aces/`, never by hand-editing generated files.
+- **Scenarios.**
+  - An aircraft is kept from the quarter it reached the front, even in that quarter's last month:
+    spring is Mar–May, summer Jun–Aug, autumn Sep–Nov, winter Dec–Feb.
+  - Before its debut, the closest aircraft aces has stands in, and the scenario says so.
+  - `check_g_aces`'s `.kept` table and the README's roster rows follow every change.
+- **Python.** Run it with `-I`.
+- **Decisions.** Ask Jay a short question at a real decision point rather than guessing.
+  - Your hand-back reaches only the coordinating session, never Jay's view of you. So write every
+    report and question as plain text in your own final message too, where Jay reads it, before
+    handing back.
+
+**Hand-back** (an agent's final message), kept short:
+- what's built and how it was verified, with screenshot paths for anything visual;
+- the branches and commit SHAs in each repo;
+- the open questions.
+
+## The coordinating session
+
+- **Filing.** File new aces work as an issue in its milestone, labelled `aces`.
+- **Spawning.**
+  - Spawn the milestone's agent with `isolation: "worktree"`.
+  - Brief it with only what its definition lacks: the issue numbers, decisions made since, and what
+    other agents are touching, so it stays out of their files.
+  - Name it after its bucket in the description ("Scenarios"), so Jay can find it.
+  - One agent per bucket at a time, unless the work splits cleanly (two aircraft, two agents).
+- **The agents' sessions.** Each bucket runs as a Claude Code session of its own, in its own
+  Terminal tab, named for its bucket: **Aircraft**, **Maps** and **Scenarios**. Jay switches
+  between the tabs, and the coordinating session reaches each one by name (`ListAgents`,
+  `SendMessage`).
+  - Open them with
+    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [maps] [scenarios]` (all three
+    by default). It skips a bucket whose session is running, unless `--restart`, which ends that
+    session and closes its tab first.
+  - Each tab runs just `cd ~/Coding/quetoo && claude --agent aces-<bucket> -n <Name>`, with no
+    prompt. Terminal labels a tab with the running command and its arguments, and a prompt there
+    would push the agent's name out of the tab.
+  - Then start each agent by name with SendMessage, for example "Start: read your handoff note,
+    tell Jay where things stand, and wait for his go". Its definition tells it to read its note
+    when it's first spoken to, so Jay can start one just as well by typing in its tab.
+  - On another terminal or OS, run that command by hand in a tab of your own.
+  - Use these sessions rather than in-process subagents. A subagent drops out of the agent panel
+    when it finishes, and its final report never shows in its own view.
+- **Handoff notes.** Each bucket keeps a handoff note at `~/Coding/aces-sources/plans/agents/<bucket>.md`
+  (`aircraft`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
+  what's built and tested, what's half-done, the next steps and the open questions. An agent
+  updates its note before a session ends, and a new agent for the bucket starts by reading it.
+- **Merging.** Review an agent's branches, then merge them onto `aces` (quetoo) and `main`
+  (aces-data).
+  - Keep its worktrees until Jay has tried the work. Removing one makes the agent unresumable.
+  - Then remove the worktrees whose commits have all landed and that hold no changes.
+- **Pushing.**
+  - At most once or twice a day, and only when Jay says so, or under his standing OK for the
+    `aces` branches.
+  - aces-data first, after `git pull --rebase`: the publish job commits `Update manifest.mf` to
+    `main` after every push.
+  - Then quetoo, whose CI reads aces-data's `main`.
+- **Reaping.** Don't. Jay keeps every agent of the session open, so he can switch back to one even
+  after it has finished. Stop an agent (`TaskStop`) only when Jay asks. A finished agent can be
+  resumed with SendMessage.
+- **Punchlist.** Record outcomes and open decisions in the punchlist doc, not as questions buried in
+  long messages.

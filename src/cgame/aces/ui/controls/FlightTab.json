@@ -1,0 +1,403 @@
+{
+  "identifier": "Flight",
+  "class": "StackView",
+  "classNames": [
+    "flightControls",
+    "container"
+  ],
+  "subviews": [
+    {
+      "class": "StackView",
+      "classNames": [
+        "columns",
+        "container"
+      ],
+      "subviews": [
+        {
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Stick, rudder and throttle"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Roll left"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+left"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Roll right"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+right"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Nose up"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+lookUp"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Nose down"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+lookDown"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Rudder left"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+moveLeft"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Rudder right"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+moveRight"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Throttle up"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+forward"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Throttle down"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+back"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Engine"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Ignition"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "engineToggle"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Ignition on"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "engineStart"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Ignition off"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "engineStop"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Blip switch"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+blipEngine"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Mixture richer"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "mixtureUp"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Mixture leaner"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "mixtureDown"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Radiator open"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "radiatorUp"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Radiator closed"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "radiatorDown"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "classNames": [
+            "column",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Weapons"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Guns"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+attack"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Second guns"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+attack2"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Bombs"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+attack3"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Bomb salvo"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "bombSalvo"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Bomb sight"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "bombSight"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Flares"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "+attack4"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Aids"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Auto-level"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "autoLevel"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Automatic mixture"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "autoMixture"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Automatic radiator"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "autoRadiator"
+                    }
+                  },
+                  {
+                    "class": "Label",
+                    "classNames": [
+                      "hint"
+                    ],
+                    "text": {
+                      "text": "A server may turn the aids off for its pilots."
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

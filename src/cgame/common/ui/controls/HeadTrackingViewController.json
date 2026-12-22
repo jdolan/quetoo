@@ -1,0 +1,117 @@
+{
+  "identifier": "Head tracking",
+  "classNames": [
+    "headTrackingBox"
+  ],
+  "subviews": [
+    {
+      "identifier": "headTracking",
+      "class": "Box",
+      "label": {
+        "text": {
+          "text": "Head tracking"
+        }
+      },
+      "contentView": {
+        "subviews": [
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Enable OpenTrack"
+              }
+            },
+            "control": {
+              "class": "CvarToggleSwitch",
+              "var": "cl_headTracking"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Port"
+              }
+            },
+            "control": {
+              "class": "CvarTextView",
+              "var": "cl_headTrackingPort"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Left / right (X)"
+              }
+            },
+            "control": {
+              "class": "HeadTrackingAxisView",
+              "var": "cl_headTrackingX"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Up / down (Y)"
+              }
+            },
+            "control": {
+              "class": "HeadTrackingAxisView",
+              "var": "cl_headTrackingY"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Fore / aft (Z)"
+              }
+            },
+            "control": {
+              "class": "HeadTrackingAxisView",
+              "var": "cl_headTrackingZ"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Pitch"
+              }
+            },
+            "control": {
+              "class": "HeadTrackingAxisView",
+              "var": "cl_headTrackingPitch"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Yaw"
+              }
+            },
+            "control": {
+              "class": "HeadTrackingAxisView",
+              "var": "cl_headTrackingYaw"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Roll"
+              }
+            },
+            "control": {
+              "class": "HeadTrackingAxisView",
+              "var": "cl_headTrackingRoll"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

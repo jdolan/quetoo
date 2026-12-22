@@ -1,0 +1,121 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="game.def" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\src\game\game.h" />
+    <ClInclude Include="..\src\game\aces\bg_aircraft.h" />
+    <ClInclude Include="..\src\game\aces\g_aces_flight.h" />
+    <ClInclude Include="..\src\game\aces\g_aces.h" />
+    <ClInclude Include="..\src\game\aces\bg_flight.h" />
+    <ClInclude Include="..\src\game\aces\bg_clouds.h" />
+    <ClInclude Include="..\src\game\aces\bg_item.h" />
+    <ClInclude Include="..\src\game\aces\g_types.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\src\game\aces\bg_item.c" />
+    <ClCompile Include="..\src\game\aces\bg_aircraft.c" />
+    <ClCompile Include="..\src\game\aces\bg_flight.c" />
+    <ClCompile Include="..\src\game\aces\bg_clouds.c" />
+    <ClCompile Include="..\src\game\aces\bg_pmove.c" />
+    <ClCompile Include="..\src\game\aces\g_module.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_flight.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_wreck.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_weapon.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_level.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_objective.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_scenario.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_engine.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_damage.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_client.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_balloon.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_artillery.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_antiaircraft.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_aircraft.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_ai.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_aerodrome.c" />
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{9151f0ed-ae2b-43c6-89ce-1910705cbef6}</ProjectGuid>
+    <RootNamespace>game-aces</RootNamespace>
+  </PropertyGroup>
+  <!-- Leaves common's movement out of game_common.props, for the module's own. -->
+  <PropertyGroup>
+    <QuetooGameOwnPmove>true</QuetooGameOwnPmove>
+  </PropertyGroup>
+  <ImportGroup Label="PropertySheets">
+    <Import Project="build_settings.props" />
+    <Import Project="game_common.props" />
+  </ImportGroup>
+  <PropertyGroup>
+    <!-- The engine loads this module as "game", so the module keeps that name
+         and takes a directory of its own; Xcode does the same with
+         PRODUCT_NAME and CONFIGURATION_BUILD_DIR. -->
+    <TargetName>game</TargetName>
+    <OutDir>$(QuetooOutDir)aces\</OutDir>
+    <IntDir>$(QuetooIntDir)</IntDir>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup>
+    <IncludePath>$(QuetooFullIncludePath);$(IncludePath)</IncludePath>
+    <LibraryPath>$(QuetooFullLibraryPath);$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- This module's own directory comes first, then the common one. These
+           are per project rather than in QuetooFullIncludePath because every
+           module has a g_types.h: one global list would make it ambiguous. -->
+      <AdditionalIncludeDirectories>..\src\game\aces;..\src\game\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- g_client_s and g_entity_s embed the server's view of themselves as an
+           anonymous member, which needs this. clang-cl enables it by default; it
+           is spelled out so that a toolset change cannot take it away quietly. -->
+      <AdditionalOptions>%(AdditionalOptions) -fms-extensions -Wno-microsoft-anon-tag /clang:-ffp-contract=off -Wno-overriding-option</AdditionalOptions>
+      <!-- G_ACES marks the common sources' aces-only paths, and G_NO_NAV switches the navigation
+           graph off in them. Set here rather than through $(ExtraPreprocessorDefinitions), which
+           expands empty by the time build_settings.props' item definition is evaluated. -->
+      <PreprocessorDefinitions>G_ACES;G_NO_NAV;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>Objectively.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <ModuleDefinitionFile>game.def</ModuleDefinitionFile>
+    </Link>
+    <PostBuildEvent>
+      <Command>COPY_GAME_MODULE "$(QUETOO_HOME)" "$(Platform)$(Configuration)" "aces"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ProjectReference Include="libs\libshared.vcxproj">
+      <Project>{2F1C792E-6243-462B-AF0D-E2554E77D5C5}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Objectively\Objectively.vs15\Objectively.vcxproj">
+      <Project>{3e6b97c6-1f51-4d72-bdfe-1d492f5eda6c}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

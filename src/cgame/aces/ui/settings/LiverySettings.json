@@ -1,0 +1,25 @@
+{
+  "subviews": [
+    {
+      "class": "Input",
+      "label": {
+        "text": {
+          "text": "Default liveries for others"
+        }
+      },
+      "control": {
+        "class": "CvarToggleSwitch",
+        "var": "cg_forceLiveries"
+      }
+    },
+    {
+      "class": "Label",
+      "classNames": [
+        "hint"
+      ],
+      "text": {
+        "text": "Plain liveries for other pilots' aircraft save video memory."
+      }
+    }
+  ]
+}

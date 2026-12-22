@@ -368,7 +368,12 @@ void Sv_ParseClientMessage(ServerClient *cl) {
             Com_Warn("CL_CMD_ENTITY_INFO from %s: bad entity number %d\n", Sv_NetaddrToString(cl), number);
             break;
           }
-          Sv_EditEditorEntity(number, info);
+          if (!Sv_EditEditorEntity(number, info) && number != -1) {
+            // the client edited its own copy, so give it ours again, which is unchanged
+            Net_WriteByte(&cl->netChan.message, SV_CMD_CONFIG_STRING);
+            Net_WriteShort(&cl->netChan.message, CS_ENTITIES + number);
+            Net_WriteString(&cl->netChan.message, sv.configStrings[CS_ENTITIES + number]);
+          }
         } else {
           if (number < 0 || number >= sv_maxEntities->integer) {
             Com_Warn("CL_CMD_ENTITY_INFO from %s: bad entity number %d\n", Sv_NetaddrToString(cl), number);

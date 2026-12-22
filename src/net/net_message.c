@@ -114,12 +114,18 @@ void Net_WritePosition(NetMessage *msg, const Vec3 pos) {
  */
 void Net_WriteAngle(NetMessage *msg, float angle) {
 
-  while (angle < 0.f) {
-    angle += 360.f;
-  }
-
-  while (angle >= 360.f) {
-    angle -= 360.f;
+  // an angle that is no number, or infinite, is written as none, for no loop would ever bring it
+  // into range; and one that is merely large is brought into range at once, not a turn at a time
+  if (!isfinite(angle)) {
+    angle = 0.f;
+  } else {
+    angle = fmodf(angle, 360.f);
+    if (angle < 0.f) {
+      angle += 360.f;
+    }
+    if (angle >= 360.f) {
+      angle = 0.f;
+    }
   }
 
   Net_WriteShort(msg, (uint16_t) ((angle / 360.0f) * UINT16_MAX));
@@ -267,6 +273,10 @@ void Net_WriteDeltaPlayerState(NetMessage *msg, const PlayerState *from, const P
     bits |= PS_PM_VELOCITY;
   }
 
+  if (!Vec3_Equal(to->pmState.angularVelocity, from->pmState.angularVelocity)) {
+    bits |= PS_PM_ANGULAR_VELOCITY;
+  }
+
   if (to->pmState.flags != from->pmState.flags) {
     bits |= PS_PM_FLAGS;
   }
@@ -332,6 +342,10 @@ void Net_WriteDeltaPlayerState(NetMessage *msg, const PlayerState *from, const P
 
   if (bits & PS_PM_VELOCITY) {
     Net_WritePosition(msg, to->pmState.velocity);
+  }
+
+  if (bits & PS_PM_ANGULAR_VELOCITY) {
+    Net_WritePosition(msg, to->pmState.angularVelocity);
   }
 
   if (bits & PS_PM_FLAGS) {
@@ -420,11 +434,25 @@ void Net_WriteDeltaPlayerState(NetMessage *msg, const PlayerState *from, const P
 }
 
 /**
+ * @brief Writes an entity's delta flags: the low 15 as a short, and, if any of the high 16 is set,
+ * `U_MORE` with them, and them as a second.
+ */
+void Net_WriteEntityBits(NetMessage *msg, uint32_t bits) {
+
+  if (bits & ~0xffffu) {
+    Net_WriteShort(msg, (int32_t) ((bits & 0xffff) | U_MORE));
+    Net_WriteShort(msg, (int32_t) (bits >> 16));
+  } else {
+    Net_WriteShort(msg, (int32_t) bits);
+  }
+}
+
+/**
  * @brief Writes an entity's state changes to a net message. Can delta from a baseline or a previous state.
  */
 void Net_WriteDeltaEntity(NetMessage *msg, const EntityState *from, const EntityState *to, bool force) {
 
-  uint16_t bits = 0;
+  uint32_t bits = 0;
 
   if (to->number >= MAX_ENTITIES) {
     Com_Error(ERROR_FATAL, "Entity number >= MAX_ENTITIES\n");
@@ -491,6 +519,10 @@ void Net_WriteDeltaEntity(NetMessage *msg, const EntityState *from, const Entity
     bits |= U_BOUNDS;
   }
 
+  if (to->data != from->data) {
+    bits |= U_DATA;
+  }
+
   if (!bits && !force) {
     return; // nothing to send
   }
@@ -498,10 +530,14 @@ void Net_WriteDeltaEntity(NetMessage *msg, const EntityState *from, const Entity
   // write the message
 
   Net_WriteShort(msg, to->number);
-  Net_WriteShort(msg, bits);
+  Net_WriteEntityBits(msg, bits);
 
   if (bits & U_STEP_OFFSET) {
     Net_WriteByte(msg, to->stepOffset);
+  }
+
+  if (bits & U_DATA) {
+    Net_WriteLong(msg, to->data);
   }
 
   if (bits & U_SPAWN_ID) {
@@ -841,6 +877,10 @@ void Net_ReadDeltaPlayerState(NetMessage *msg, const PlayerState *from, PlayerSt
     to->pmState.velocity = Net_ReadPosition(msg);
   }
 
+  if (bits & PS_PM_ANGULAR_VELOCITY) {
+    to->pmState.angularVelocity = Net_ReadPosition(msg);
+  }
+
   if (bits & PS_PM_FLAGS) {
     to->pmState.flags = Net_ReadShort(msg);
   }
@@ -914,10 +954,24 @@ void Net_ReadDeltaPlayerState(NetMessage *msg, const PlayerState *from, PlayerSt
 }
 
 /**
+ * @brief Reads an entity's delta flags, as `Net_WriteEntityBits` wrote them, without `U_MORE`.
+ */
+uint32_t Net_ReadEntityBits(NetMessage *msg) {
+
+  uint32_t bits = (uint16_t) Net_ReadShort(msg);
+
+  if (bits & U_MORE) {
+    bits |= (uint32_t) (uint16_t) Net_ReadShort(msg) << 16;
+  }
+
+  return bits & ~U_MORE;
+}
+
+/**
  * @brief Reads delta-compressed entity state fields into `to`, starting from the baseline in `from`.
  */
 void Net_ReadDeltaEntity(NetMessage *msg, const EntityState *from, EntityState *to,
-                         int16_t number, uint16_t bits) {
+                         int16_t number, uint32_t bits) {
 
   *to = *from;
 
@@ -925,6 +979,10 @@ void Net_ReadDeltaEntity(NetMessage *msg, const EntityState *from, EntityState *
 
   if (bits & U_STEP_OFFSET) {
     to->stepOffset = Net_ReadByte(msg);
+  }
+
+  if (bits & U_DATA) {
+    to->data = Net_ReadLong(msg);
   }
 
   if (bits & U_SPAWN_ID) {

@@ -601,6 +601,26 @@ static void R_LoadBspOcclusionQueries(RenderBspModel *bsp) {
 static void R_LoadBspVoxels(RenderModel *mod) {
 
   const BspVoxels *in = mod->bsp->collision->file->voxels;
+
+  // the lump packs, per voxel, caustics (3 bytes), light data (2 ints), occlusion and exposure
+  union {
+    BspVoxels header;
+    byte data[sizeof(BspVoxels) + 3 + sizeof(int32_t) * 2 + 2];
+  } neutral = { 0 };
+
+  // a map compiled without voxels gets one spanning the world, open to the sky and touched by
+  // no light, so that every lookup, which clamps to the grid, is neutral
+  if (!in) {
+    neutral.header.size = MakeVec3i(1, 1, 1);
+    neutral.header.bounds = mod->bsp->collision->file->models[0].bounds;
+
+    // caustics are a signed direction, so no caustics is the middle of each byte, as quemap writes
+    // it; zeros decode to full caustics pointing down and back
+    memset(neutral.data + sizeof(BspVoxels), 127, 3);
+    neutral.data[sizeof(neutral.data) - 1] = 255;
+    in = &neutral.header;
+  }
+
   const byte *data = (byte *) in + sizeof(BspVoxels);
 
   RenderBspVoxels *out = &mod->bsp->voxels;
@@ -735,15 +755,37 @@ static void R_SetupBspInlineModels(RenderModel *mod) {
 }
 
 /**
- * @brief Loads the sky cubemap specified in worldspawn.
+ * @brief Loads the sky cubemap specified in worldspawn: `sky/<name>`, or, where there is none, the
+ * family of that name, whose layers the view blends into a cubemap of its own.
  */
 static void R_LoadBspSky(RenderModel *mod) {
 
+  // a sky that another takes the place of, as a scenario's may, is the model's to keep no longer: it
+  // is reaped at the end of the pass, unless the new sky shares it
+  if (mod->media.dependencies) {
+    if (mod->bsp->sky) {
+      $(mod->media.dependencies, remove, mod->bsp->sky);
+    }
+    for (int32_t i = 0; i < SKY_LAYERS; i++) {
+      if (mod->bsp->skyLayers[i]) {
+        $(mod->media.dependencies, remove, mod->bsp->skyLayers[i]);
+      }
+    }
+  }
+
+  memset(mod->bsp->skyLayers, 0, sizeof(mod->bsp->skyLayers));
+  mod->bsp->skyBlended = false;
+  mod->bsp->sky = NULL;
+
   const char *name = Entity_Value(Cm_Worldspawn(), "sky")->nullableString;
+  Str_Copy(mod->bsp->skyName, name ?: "", sizeof(mod->bsp->skyName));
   if (name) {
-    mod->bsp->sky = R_LoadImage(va("sky/%s", name), IMG_CUBEMAP);
-  } else {
-    mod->bsp->sky = NULL;
+    if (!R_SkyExists(va("sky/%s", name))) {
+      mod->bsp->sky = R_LoadSkyFamily(name, mod->bsp->skyLayers);
+    }
+    if (mod->bsp->sky == NULL) {
+      mod->bsp->sky = R_LoadImage(va("sky/%s", name), IMG_CUBEMAP);
+    }
   }
 
   if (mod->bsp->sky == NULL) {
@@ -781,7 +823,7 @@ static void R_LoadBspSky(RenderModel *mod) {
 /**
  * @brief Loads a BSP model into renderer structures.
  */
-static void R_LoadBspModel(RenderModel *mod, void *buffer) {
+static bool R_LoadBspModel(RenderModel *mod, void *buffer) {
 
   BspHeader *header = (BspHeader *) buffer;
 
@@ -833,6 +875,8 @@ static void R_LoadBspModel(RenderModel *mod, void *buffer) {
   Com_Debug(DEBUG_RENDERER, "!  Reflections:   %d\n", mod->bsp->numReflections);
   Com_Debug(DEBUG_RENDERER, "!  Voxels:        %d\n", mod->bsp->voxels.numVoxels);
   Com_Debug(DEBUG_RENDERER, "!================================\n");
+
+  return true;
 }
 
 /**
@@ -842,11 +886,24 @@ static void R_RegisterBspModel(RenderMedia *self) {
 
   RenderModel *mod = (RenderModel *) self;
 
+  // the model is kept from level to level of the same map, but each level's scenario may name
+  // another sky: winter's overcast, say, after which summer's clear sky must load again
+  const char *name = Entity_Value(Cm_Worldspawn(), "sky")->nullableString;
+  if (Str_Compare(mod->bsp->skyName, name ?: "")) {
+    R_LoadBspSky(mod);
+  }
+
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.caustics);
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.occlusion);
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.lightData);
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.lightIndices);
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->sky);
+
+  for (int32_t i = 0; i < SKY_LAYERS; i++) {
+    if (mod->bsp->skyLayers[i]) {
+      R_RegisterDependency(self, (RenderMedia *) mod->bsp->skyLayers[i]);
+    }
+  }
 
   renderModels.world = mod;
 }

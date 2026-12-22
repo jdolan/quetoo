@@ -30,10 +30,11 @@
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DEPTH_ATTACHMENT) uniform sampler2D textureDepthAttachment;
 
 /**
- * @brief Converts clip-space depth to normalized linear depth.
+ * @brief Converts reversed depth, 1 at the near plane and 0 at the far, to normalized linear depth.
  */
 float calcDepth(in float z) {
-  return (2. * depthRange.x) / (depthRange.y + depthRange.x - z * (depthRange.y - depthRange.x));
+  const float d = depthRange.x * depthRange.y / (z * (depthRange.y - depthRange.x) + depthRange.x);
+  return 2. * d / (d + depthRange.y);
 }
 
 /**

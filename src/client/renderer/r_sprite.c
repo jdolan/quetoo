@@ -38,6 +38,14 @@ typedef struct {
 } RenderSpriteLocals;
 
 /**
+ * @brief A sprite that blends, by its distance from the view, which they are drawn in the order of.
+ */
+typedef struct {
+  float distance;
+  int32_t index;
+} RenderSpriteOrder;
+
+/**
  * @brief Sprite rendering resources.
  */
 static struct {
@@ -60,9 +68,18 @@ static struct {
   Buffer *elementsBuffer;
   
   /**
-   * @brief The pipeline.
+   * @brief The pipelines, which add the sprites' color to the scene, or multiply the scene by it, or
+   * cover the scene with it, and write the depth where they all but hide it.
    */
-  GraphicsPipeline *pipeline;
+  GraphicsPipeline *additivePipeline;
+  GraphicsPipeline *darkenPipeline;
+  GraphicsPipeline *blendPipeline;
+  GraphicsPipeline *blendDepthPipeline;
+
+  /**
+   * @brief The sprites that blend, by their distance from the view, sorted from the farthest.
+   */
+  RenderSpriteOrder blendOrder[MAX_SPRITES];
   
   /**
    * @brief The sampler.
@@ -193,7 +210,7 @@ static void R_UpdateSpriteQuad(RenderView *view, const RenderSprite *s,
 
   instance->center = Vec3_ToVec4(s->origin, 0.f);
   instance->a = Vec3_ToVec4(a, Clampf01(s->lighting));
-  instance->b = Vec3_ToVec4(b, 0.f);
+  instance->b = Vec3_ToVec4(b, (s->flags & SPRITE_SURFACE) ? 1.f : 0.f);
 
   instance->texcoords = R_SpriteTextureCoordinates(batch->diffusemap);
 
@@ -210,7 +227,8 @@ static void R_UpdateSpriteQuad(RenderView *view, const RenderSprite *s,
     instance->nextTexcoords = instance->texcoords;
   }
 
-  instance->color = Vec3_ToVec4(Vec3_Maxf(s->color, Vec3_Zero()), 1.f);
+  const float opacity = (s->flags & SPRITE_BLEND) ? Clampf01(s->opacity) : 1.f;
+  instance->color = Vec3_ToVec4(Vec3_Maxf(s->color, Vec3_Zero()), opacity);
 
   batch->bounds = R_SpriteBounds(s->origin, a, b);
 }
@@ -339,19 +357,87 @@ void R_UpdateBeam(RenderView *view, const RenderBeam *b) {
 }
 
 /**
- * @brief Builds sprite instances and uploads their vertices.
+ * @brief Builds the instances of the sprites and beams whose `SPRITE_DARKEN` flag is `darken`, and
+ * which do not blend.
  */
-void R_UpdateSprites(RenderView *view, CopyPass *copyPass) {
+static void R_UpdateSprites_partition(RenderView *view, RenderSpriteFlags darken) {
 
   const RenderSprite *s = view->sprites;
   for (int32_t i = 0; i < view->numSprites; i++, s++) {
-    R_UpdateSprite(view, s);
+    if ((s->flags & (SPRITE_DARKEN | SPRITE_BLEND)) == darken) {
+      R_UpdateSprite(view, s);
+    }
   }
 
   const RenderBeam *b = view->beams;
   for (int32_t i = 0; i < view->numBeams; i++, b++) {
-    R_UpdateBeam(view, b);
+    if ((b->flags & SPRITE_DARKEN) == darken) {
+      R_UpdateBeam(view, b);
+    }
   }
+}
+
+/**
+ * @brief The `qsort` comparator of the sprites that blend: the farthest first.
+ */
+static int32_t R_UpdateSprites_blendOrder(const void *a, const void *b) {
+
+  const float da = ((const RenderSpriteOrder *) a)->distance;
+  const float db = ((const RenderSpriteOrder *) b)->distance;
+
+  return (da < db) - (da > db);
+}
+
+/**
+ * @brief Builds the instances of the sprites that blend, from the farthest to the nearest, so that
+ * each covers what is behind it.
+ */
+static void R_UpdateSprites_blend(RenderView *view) {
+
+  int32_t count = 0;
+
+  const RenderSprite *s = view->sprites;
+  for (int32_t i = 0; i < view->numSprites; i++, s++) {
+    if (s->flags & SPRITE_BLEND) {
+      module.blendOrder[count].distance = Vec3_DistanceSquared(s->origin, view->origin);
+      module.blendOrder[count].index = i;
+      count++;
+    }
+  }
+
+  if (count == 0) {
+    return;
+  }
+
+  qsort(module.blendOrder, count, sizeof(module.blendOrder[0]), R_UpdateSprites_blendOrder);
+
+  const float depth = R_SPRITE_BLEND_DEPTH_DISTANCE * R_SPRITE_BLEND_DEPTH_DISTANCE;
+
+  for (int32_t i = 0; i < count; i++) {
+    R_UpdateSprite(view, &view->sprites[module.blendOrder[i].index]);
+    if (module.blendOrder[i].distance > depth) {
+      view->numFarBlendSpriteInstances = view->numSpriteInstances;
+    }
+  }
+}
+
+/**
+ * @brief Builds sprite instances, those that blend first, then those that darken, and uploads their
+ * vertices.
+ */
+void R_UpdateSprites(RenderView *view, CopyPass *copyPass) {
+
+  view->numFarBlendSpriteInstances = 0;
+
+  R_UpdateSprites_blend(view);
+
+  view->numBlendSpriteInstances = view->numSpriteInstances;
+
+  R_UpdateSprites_partition(view, SPRITE_DARKEN);
+
+  view->numDarkenSpriteInstances = view->numSpriteInstances;
+
+  R_UpdateSprites_partition(view, 0);
 
   if (view->numSpriteInstances == 0) {
     return;
@@ -368,49 +454,22 @@ void R_UpdateSprites(RenderView *view, CopyPass *copyPass) {
 }
 
 /**
- * @brief Draws batched sprite instances.
+ * @brief Draws the sprite instances from `first` up to `last` with the pipeline, one draw for each
+ * run of them that shares its textures.
  */
-void R_DrawSprites(const RenderView *view, RenderPass *pass) {
+static void R_DrawSprites_range(const RenderView *view, RenderPass *pass, GraphicsPipeline *pipeline,
+                                int32_t first, int32_t last) {
 
-  assert(renderModels.world);
-
-  if (view->numSpriteInstances == 0) {
+  if (first == last) {
     return;
   }
 
   CommandBuffer *commands = renderContext.device->commands;
 
-  const RenderBspModel *bsp = renderModels.world->bsp;
-  Framebuffer *framebuffer = view->framebuffer;
+  $(pass, bindPipeline, pipeline);
 
-  $(pass, setViewport, &(SDL_GPUViewport) {
-    .x = 0.f, .y = 0.f,
-    .w = (float) framebuffer->size.w, .h = (float) framebuffer->size.h,
-    .min_depth = 0.f, .max_depth = 1.f,
-  });
-
-  $(commands, pushUniformData, SLOT_UNIFORMS_GLOBALS, &renderUniforms.block, sizeof(renderUniforms.block));
-
-  $(pass, bindPipeline, module.pipeline);
-  $(pass, bindIndexBuffer, &(SDL_GPUBufferBinding) { .buffer = module.elementsBuffer->buffer }, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-
-  Texture *depthTexture = $(framebuffer, previousColorTexture, 1);
-  $(pass, bindFragmentSamplers, SPRITE_SAMPLER_DEPTH_ATTACHMENT, &(SDL_GPUTextureSamplerBinding) {
-    .texture = depthTexture->texture,
-    .sampler = module.depthSampler->sampler,
-  }, 1);
-
-  SDL_GPUBuffer *storage[] = {
-    renderLights.bspBuffer->buffer,
-    renderLights.dynamicBuffer->buffer,
-    bsp->voxels.lightDataBuffer->buffer,
-    bsp->voxels.lightIndicesBuffer ? bsp->voxels.lightIndicesBuffer->buffer : renderLights.voxelFallbackBuffer->buffer,
-    module.instanceBuffer->buffer,
-  };
-  $(pass, bindVertexStorageBuffers, 0, storage, 5);
-
-  int32_t i = 0;
-  while (i < view->numSpriteInstances) {
+  int32_t i = first;
+  while (i < last) {
 
     const RenderSpriteBatch *in = view->spriteBatches + i;
 
@@ -419,11 +478,15 @@ void R_DrawSprites(const RenderView *view, RenderPass *pass) {
       continue;
     }
 
+    // a run shares its textures, not its images: an atlas's images are one texture, each instance
+    // carrying its own coordinates in it, so sprites of many images, sorted, draw in one
     int32_t batchSize = 1;
     Box3 batchBounds = in->bounds;
-    for (int32_t j = i + 1; j < view->numSpriteInstances; j++) {
+    for (int32_t j = i + 1; j < last; j++) {
       const RenderSpriteBatch *batch = view->spriteBatches + j;
-      if (batch->diffusemap != in->diffusemap || batch->nextDiffusemap != in->nextDiffusemap) {
+      if (!batch->diffusemap || !batch->nextDiffusemap ||
+          batch->diffusemap->texture != in->diffusemap->texture ||
+          batch->nextDiffusemap->texture != in->nextDiffusemap->texture) {
         break;
       }
       batchBounds = Box3_Union(batchBounds, batch->bounds);
@@ -453,9 +516,77 @@ void R_DrawSprites(const RenderView *view, RenderPass *pass) {
 }
 
 /**
- * @brief Builds the sprite pipeline and diffuse sampler.
+ * @brief Draws batched sprite instances.
+ */
+void R_DrawSprites(const RenderView *view, RenderPass *pass) {
+
+  assert(renderModels.world);
+
+  if (view->numSpriteInstances == 0) {
+    return;
+  }
+
+  CommandBuffer *commands = renderContext.device->commands;
+
+  const RenderBspModel *bsp = renderModels.world->bsp;
+  Framebuffer *framebuffer = view->framebuffer;
+
+  $(pass, setViewport, &(SDL_GPUViewport) {
+    .x = 0.f, .y = 0.f,
+    .w = (float) framebuffer->size.w, .h = (float) framebuffer->size.h,
+    .min_depth = 0.f, .max_depth = 1.f,
+  });
+
+  $(commands, pushUniformData, SLOT_UNIFORMS_GLOBALS, &renderUniforms.block, sizeof(renderUniforms.block));
+
+  $(pass, bindIndexBuffer, &(SDL_GPUBufferBinding) { .buffer = module.elementsBuffer->buffer }, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+
+  Texture *depthTexture = $(framebuffer, previousColorTexture, 1);
+  $(pass, bindFragmentSamplers, SPRITE_SAMPLER_DEPTH_ATTACHMENT, &(SDL_GPUTextureSamplerBinding) {
+    .texture = depthTexture->texture,
+    .sampler = module.depthSampler->sampler,
+  }, 1);
+
+  SDL_GPUBuffer *storage[] = {
+    renderLights.bspBuffer->buffer,
+    renderLights.dynamicBuffer->buffer,
+    bsp->voxels.lightDataBuffer->buffer,
+    bsp->voxels.lightIndicesBuffer ? bsp->voxels.lightIndicesBuffer->buffer : renderLights.voxelFallbackBuffer->buffer,
+    module.instanceBuffer->buffer,
+  };
+  $(pass, bindVertexStorageBuffers, 0, storage, 5);
+
+  // clouds cover what is behind them, and the nearer hide in their depth what is drawn after them,
+  // behind them: what the far ones would hide is too small to matter, and their depth costs as much
+  R_DrawSprites_range(view, pass, module.blendPipeline, 0, view->numBlendSpriteInstances);
+  R_DrawSprites_range(view, pass, module.blendDepthPipeline, view->numFarBlendSpriteInstances, view->numBlendSpriteInstances);
+
+  // smoke darkens next, so that it does not smother the fire or the glow it rises from
+  R_DrawSprites_range(view, pass, module.darkenPipeline, view->numBlendSpriteInstances, view->numDarkenSpriteInstances);
+  R_DrawSprites_range(view, pass, module.additivePipeline, view->numDarkenSpriteInstances, view->numSpriteInstances);
+}
+
+/**
+ * @brief Builds the sprite pipelines and samplers.
  */
 static void R_InitSpritePipeline(void) {
+
+  Shader *vertexShader = $(renderContext.device, loadShader, "shaders/sprite_vs", &(SDL_GPUShaderCreateInfo) {
+    .stage = SDL_GPU_SHADERSTAGE_VERTEX,
+    .num_storage_buffers = 5,
+    .num_uniform_buffers = 2,
+  });
+
+  const SDL_GPUShaderCreateInfo fragmentShaderInfo = {
+    .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
+    .num_samplers = 3,
+    .num_uniform_buffers = 1,
+  };
+
+  Shader *additiveFragmentShader = $(renderContext.device, loadShader, "shaders/sprite_fs", &fragmentShaderInfo);
+  Shader *darkenFragmentShader = $(renderContext.device, loadShader, "shaders/sprite_fs_darken", &fragmentShaderInfo);
+  Shader *blendFragmentShader = $(renderContext.device, loadShader, "shaders/sprite_fs_blend", &fragmentShaderInfo);
+  Shader *blendDepthFragmentShader = $(renderContext.device, loadShader, "shaders/sprite_fs_blend_depth", &fragmentShaderInfo);
 
   SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
   info.multisample_state.sample_count = renderSceneSamples;
@@ -463,7 +594,7 @@ static void R_InitSpritePipeline(void) {
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
 
   info.depth_stencil_state = (SDL_GPUDepthStencilState) {
-    .compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL,
+    .compare_op = DEPTH_TEST,
     .enable_depth_test = true,
     .enable_depth_write = false,
   };
@@ -475,34 +606,51 @@ static void R_InitSpritePipeline(void) {
    */
   info.vertex_input_state = (SDL_GPUVertexInputState) { 0 };
 
-  info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
-    .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-        .blend_state = GPU_BlendStateAdditive,
-      },
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
-        .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
-      },
+  SDL_GPUColorTargetDescription colorTargets[] = {
+    {
+      .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
+      .blend_state = GPU_BlendStateAdditive,
     },
+    {
+      .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
+      .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
+    },
+  };
+
+  info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
+    .color_target_descriptions = colorTargets,
     .num_color_targets = 2,
     .depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
     .has_depth_stencil_target = true,
   };
 
-  module.pipeline = $(renderContext.device, loadGraphicsPipeline,
-    "shaders/sprite_vs", &(SDL_GPUShaderCreateInfo) {
-      .stage = SDL_GPU_SHADERSTAGE_VERTEX,
-      .num_storage_buffers = 5,
-      .num_uniform_buffers = 2,
-    },
-    "shaders/sprite_fs", &(SDL_GPUShaderCreateInfo) {
-      .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
-      .num_samplers = 3,
-      .num_uniform_buffers = 1,
-    },
-    &info);
+  info.vertex_shader = vertexShader->shader;
+
+  info.fragment_shader = additiveFragmentShader->shader;
+  module.additivePipeline = $(renderContext.device, createGraphicsPipeline, &info);
+
+  colorTargets[0].blend_state = GPU_BlendStateMultiply;
+
+  info.fragment_shader = darkenFragmentShader->shader;
+  module.darkenPipeline = $(renderContext.device, createGraphicsPipeline, &info);
+
+  colorTargets[0].blend_state = GPU_BlendStatePremultipliedAlpha;
+
+  info.fragment_shader = blendFragmentShader->shader;
+  module.blendPipeline = $(renderContext.device, createGraphicsPipeline, &info);
+
+  // the depth of what all but hides the scene, and nothing of its color
+  colorTargets[0].blend_state = (SDL_GPUColorTargetBlendState) { .enable_color_write_mask = true, .color_write_mask = 0 };
+  info.depth_stencil_state.enable_depth_write = true;
+
+  info.fragment_shader = blendDepthFragmentShader->shader;
+  module.blendDepthPipeline = $(renderContext.device, createGraphicsPipeline, &info);
+
+  release(vertexShader);
+  release(additiveFragmentShader);
+  release(darkenFragmentShader);
+  release(blendFragmentShader);
+  release(blendDepthFragmentShader);
 
   module.sampler = $(renderContext.device, createSamplerLinearClamp);
   module.depthSampler = $(renderContext.device, createSamplerNearestClamp);
@@ -550,7 +698,10 @@ void R_InitSprites(void) {
  */
 void R_ShutdownSprites(void) {
 
-  module.pipeline = release(module.pipeline);
+  module.additivePipeline = release(module.additivePipeline);
+  module.darkenPipeline = release(module.darkenPipeline);
+  module.blendPipeline = release(module.blendPipeline);
+  module.blendDepthPipeline = release(module.blendDepthPipeline);
   module.sampler = release(module.sampler);
   module.depthSampler = release(module.depthSampler);
   module.instanceBuffer = release(module.instanceBuffer);

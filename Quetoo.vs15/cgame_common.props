@@ -16,6 +16,8 @@
   <ItemGroup>
     <ClCompile Include="..\src\cgame\common\cg_client.c" />
     <ClInclude Include="..\src\cgame\common\cg_client.h" />
+    <ClCompile Include="..\src\cgame\common\cg_demo.c" />
+    <ClInclude Include="..\src\cgame\common\cg_demo.h" />
     <ClCompile Include="..\src\cgame\common\cg_discord.c" />
     <ClInclude Include="..\src\cgame\common\cg_discord.h" />
     <ClCompile Include="..\src\cgame\common\cg_editor.c" />
@@ -76,16 +78,20 @@
     <ClCompile Include="..\src\cgame\common\cg_intermission.c" />
     <ClInclude Include="..\src\cgame\common\cg_intermission.h" />
     <ClCompile Include="..\src\cgame\common\cg_vote.c" />
+    <ClCompile Include="..\src\cgame\common\cg_weather.c" />
     <ClInclude Include="..\src\cgame\common\cg_vote.h" />
+    <ClInclude Include="..\src\cgame\common\cg_weather.h" />
     <ClCompile Include="..\src\cgame\common\cg_weapon.c" />
     <ClInclude Include="..\src\cgame\common\cg_weapon.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\src\cgame\common\ui\BindTextView.c" />
     <ClInclude Include="..\src\cgame\common\ui\BindTextView.h" />
-    <ClCompile Include="..\src\cgame\common\ui\CvarCheckbox.c" />
-    <ClInclude Include="..\src\cgame\common\ui\CvarCheckbox.h" />
+    <ClCompile Include="..\src\cgame\common\ui\CvarToggleSwitch.c" />
+    <ClInclude Include="..\src\cgame\common\ui\CvarToggleSwitch.h" />
+    <ClCompile Include="..\src\cgame\common\ui\CvarButtonSelect.c" />
     <ClCompile Include="..\src\cgame\common\ui\CvarSelect.c" />
+    <ClInclude Include="..\src\cgame\common\ui\CvarButtonSelect.h" />
     <ClInclude Include="..\src\cgame\common\ui\CvarSelect.h" />
     <ClCompile Include="..\src\cgame\common\ui\CvarSlider.c" />
     <ClInclude Include="..\src\cgame\common\ui\CvarSlider.h" />
@@ -105,6 +111,14 @@
     <ClInclude Include="..\src\cgame\common\ui\controls\CrosshairHudViewController.h" />
     <ClCompile Include="..\src\cgame\common\ui\controls\CrosshairPreviewView.c" />
     <ClInclude Include="..\src\cgame\common\ui\controls\CrosshairPreviewView.h" />
+    <ClCompile Include="..\src\cgame\common\ui\controls\JoystickAxisView.c" />
+    <ClCompile Include="..\src\cgame\common\ui\controls\HeadTrackingViewController.c" />
+    <ClCompile Include="..\src\cgame\common\ui\controls\HeadTrackingAxisView.c" />
+    <ClInclude Include="..\src\cgame\common\ui\controls\JoystickAxisView.h" />
+    <ClInclude Include="..\src\cgame\common\ui\controls\HeadTrackingViewController.h" />
+    <ClInclude Include="..\src\cgame\common\ui\controls\HeadTrackingAxisView.h" />
+    <ClCompile Include="..\src\cgame\common\ui\controls\JoystickViewController.c" />
+    <ClInclude Include="..\src\cgame\common\ui\controls\JoystickViewController.h" />
     <ClCompile Include="..\src\cgame\common\ui\controls\MovementCombatViewController.c" />
     <ClInclude Include="..\src\cgame\common\ui\controls\MovementCombatViewController.h" />
     <ClCompile Include="..\src\cgame\common\ui\editor\EditorViewController.c" />

@@ -130,10 +130,38 @@ static void Sv_ShutdownMessage(const char *msg, bool reconnect) {
   }
 
   ServerClient *cl = svs.clients;
-  for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++)
+  for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++) {
+
+    // an AI client's slot has no network channel, and a zeroed one addresses the loopback
+    if (cl->netChan.message.maxSize == 0) {
+      continue;
+    }
+
     if (cl->state >= SV_CLIENT_CONNECTED) {
       NetChan_Transmit(&cl->netChan, netMessage.data, netMessage.size);
     }
+  }
+}
+
+/**
+ * @brief Drops the AI clients ahead of demo playback.
+ * @details They are the game's, and no game runs during a demo: a level change only resets their
+ * slots to connected, and `Sv_SyncGameClients` never runs to free them, so the demo would take
+ * them for viewers. The game is told, as for a kick, while the level they played on is still
+ * loaded, and spawns its bots again with the next level.
+ */
+static void Sv_DropAiClients(void) {
+
+  if (svs.state != SV_ACTIVE_GAME) {
+    return;
+  }
+
+  ServerClient *cl = svs.clients;
+  for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++) {
+    if (cl->state != SV_CLIENT_FREE && cl->gclient && cl->gclient->ai) {
+      Sv_DropClient(cl);
+    }
+  }
 }
 
 /**
@@ -184,7 +212,7 @@ static void Sv_InitClients(void) {
  * @brief Allocates the entity state ring buffer used for delta compression.
  */
 static void Sv_InitEntityState(void) {
-  svs.numEntityStates = PACKET_BACKUP * MAX_ENTITIES;
+  svs.numEntityStates = ENTITY_STATE_BACKUP;
   svs.entityStates = Mem_TagMalloc(sizeof(EntityState) * svs.numEntityStates, MEM_TAG_SERVER);
 }
 
@@ -280,18 +308,39 @@ static void Sv_LoadMedia(const char *name, const Entity *mapListEntry, ServerSta
 
   if (state == SV_ACTIVE_DEMO) { // loading a demo
     Cvar_ForceSetString(sv_map->name, "");
+    Cvar_ForceSetString(sv_scenario->name, "");
 
     svs.spawnCount = 0;
 
     Sv_LoadDemo();
 
-    Com_Print("  Loaded demo %s.\n", sv.name);
+    // Sv_LoadDemo has said why one it refused is refused, and playback ends it at once
+    if (sv.demoFile) {
+      Com_Print("  Loaded demo %s.\n", sv.name);
+    }
   } else { // loading a map
     Cvar_ForceSetString(sv_map->name, sv.name);
 
     Str_Format(sv.configStrings[CS_BSP], MAX_STRING_CHARS, "maps/%s.bsp", sv.name);
 
-    sv.collisionModels[0] = Cm_LoadModel(sv.configStrings[CS_BSP]);
+    // the scenario that the map list entry names, whose entities overlay the map's. The editor
+    // edits the scenario, if there is one, and saves it as an overlay; else the map, and saves it
+    // to the map's source
+    const char *scenario = "";
+    if (mapListEntry) {
+      scenario = Entity_Value(mapListEntry, "scenario")->string;
+    }
+
+    sv.collisionModels[0] = Cm_LoadModel(sv.configStrings[CS_BSP], scenario);
+
+    // announced to the clients, which overlay the same, as they load the map; or none, if it failed.
+    // Its hash is the file's as we read it, so that a client can prove that its copy is ours: it
+    // downloads a scenario it does not have, but would otherwise overlay a stale one unawares
+    Str_Copy(sv.configStrings[CS_SCENARIO], Cm_Bsp()->scenario, MAX_STRING_CHARS);
+    Str_Copy(sv.configStrings[CS_SCENARIO_HASH], Cm_Bsp()->scenarioHash, MAX_STRING_CHARS);
+
+    // and to the server browser, beside the map, in the status that each server answers itself
+    Cvar_ForceSetString(sv_scenario->name, Cm_Bsp()->scenario);
 
     // advertise the bsp we actually loaded, so that a client can prove it loaded
     // the same one. Hashing the file rather than trusting our own manifest: a
@@ -356,6 +405,10 @@ void Sv_InitServer(const char *name, const Entity *mapListEntry, ServerState sta
   }
 
   Cbuf_CopyToDefer();
+
+  if (state == SV_ACTIVE_DEMO) {
+    Sv_DropAiClients();
+  }
 
   // inform any connected clients to reconnect to us
   Sv_ShutdownMessage("Server restarting...\n", true);

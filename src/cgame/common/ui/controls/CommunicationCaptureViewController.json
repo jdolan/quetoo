@@ -25,6 +25,7 @@
               ],
               "subviews": [
                 {
+                  "identifier": "communication",
                   "class": "Box",
                   "label": {
                     "text": {
@@ -82,6 +83,7 @@
               ],
               "subviews": [
                 {
+                  "identifier": "vote",
                   "class": "Box",
                   "label": {
                     "text": {
@@ -94,7 +96,7 @@
                         "class": "Input",
                         "label": {
                           "text": {
-                            "text": "Vote yes"
+                            "text": "Yes"
                           }
                         },
                         "control": {
@@ -106,7 +108,7 @@
                         "class": "Input",
                         "label": {
                           "text": {
-                            "text": "Vote no"
+                            "text": "No"
                           }
                         },
                         "control": {
@@ -127,6 +129,7 @@
               ],
               "subviews": [
                 {
+                  "identifier": "capture",
                   "class": "Box",
                   "label": {
                     "text": {
@@ -163,7 +166,7 @@
                         "class": "Input",
                         "label": {
                           "text": {
-                            "text": "Take screenshot"
+                            "text": "Screenshot"
                           }
                         },
                         "control": {
@@ -175,7 +178,7 @@
                         "class": "Input",
                         "label": {
                           "text": {
-                            "text": "Take screenshot (3D only)"
+                            "text": "Screenshot (3D)"
                           }
                         },
                         "control": {

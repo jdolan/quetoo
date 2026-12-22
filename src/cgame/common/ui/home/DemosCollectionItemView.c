@@ -42,7 +42,7 @@ const char *DemoListItemName(const DemoListItemInfo *info) {
   }
 
   char map[MAX_QPATH];
-  StripExtension(Basename(info->map), map);
+  StripExtension(Basename(info->map), map, sizeof(map));
 
   return va("%s", map);
 }
@@ -112,7 +112,7 @@ static void didEndEditingTitle(TextView *textView) {
   // zeroed, not merely NUL-terminated: the whole fixed-size field is written back to the file,
   // so an uninitialized tail would put stack bytes on disk
   char title[MAX_QPATH] = { 0 };
-  Str_Copy(title, textView->attributedText->chars ?: "", sizeof(title));
+  Str_Copy(title, textView->attributedText->chars, sizeof(title));
 
   if (!Str_Compare(title, info->title)) {
     return;
@@ -215,7 +215,7 @@ static void setDemoListItemInfo(DemosCollectionItemView *self, DemoListItemInfo 
 
   $(item->text, setText, NULL);
 
-  $(self->mapshot, setMap, info ? info->map : NULL);
+  $(self->mapshot, setMap, info ? info->map : NULL, NULL);
 
   if (info) {
 

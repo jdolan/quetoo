@@ -43,6 +43,7 @@
 extern Cvar *g_aiNoTarget;
 
 void G_Ai_Disconnect(GameClient *cl);
+GameClient *G_Ai_Add(GameClient *cl, const GameAiRoster *roster, const char *userInfo);
 void G_Ai_InvalidateReferences(GameAi *ai, const GameEntity *ent);
 void G_Ai_Respawn(GameClient *cl);
 void G_Ai_Init(void);

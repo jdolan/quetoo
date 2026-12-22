@@ -16,6 +16,7 @@
           "subviews": [
             {
               "class": "StackView",
+              "identifier": "settingsColumn",
               "classNames": [
                 "column",
                 "container"
@@ -75,7 +76,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "sv_public"
                         }
                       },
@@ -177,7 +178,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "g_weaponStay"
                         }
                       },
@@ -189,7 +190,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "g_spawnFarthest"
                         }
                       },
@@ -202,7 +203,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "g_hook"
                         }
                       },
@@ -215,7 +216,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "g_techs"
                         }
                       }
@@ -226,6 +227,7 @@
             },
             {
               "class": "StackView",
+              "identifier": "listsColumn",
               "classNames": [
                 "column-2",
                 "container"

@@ -3975,11 +3975,27 @@ static void G_Ai_ValidateEntityGoal(const GameClient *cl, const char *field, Gam
 #endif
 
 /**
+ * @brief The tail of the `G_Ai_PrepareCommand` chain: the functional goals that are due run in turn,
+ * each returning when it runs next.
+ */
+static void G_Ai_PrepareCommand_Common(GameClient *cl, PMoveCmd *cmd) {
+
+  for (int32_t i = 0; i < AI_FUNC_GOAL_TOTAL; i++) {
+
+    if (cl->ai->funcGoalNextThinks[i] <= gameLevel.time) {
+      cl->ai->funcGoalNextThinks[i] = gameLevel.time + aiGoalFuncs[i](cl, cmd);
+    }
+  }
+}
+
+GameAiPrepareCommandHook G_Ai_PrepareCommand = G_Ai_PrepareCommand_Common;
+
+/**
  * @brief Called in each pass of `G_Ai_ClientThink` for every AI. A dead bot drops its goals. With
  * `AI_GOAL_HARDENING`, an entity goal whose entity was freed or reused, or whose cached pointer no
- * longer matches the entity of its slot, is dropped too (#960). The functional goals that are due
- * run in turn, each returning when it runs next, and then the player moves. A trick jump ends when
- * the bot lands: near its landing, the bot turns to the next node first.
+ * longer matches the entity of its slot, is dropped too (#960). The bot's command is prepared, by
+ * the common goals or a module's own, and then the player moves. A trick jump ends when the bot
+ * lands: near its landing, the bot turns to the next node first.
  */
 static void G_Ai_Think(GameClient *cl, PMoveCmd *cmd) {
 
@@ -3993,12 +4009,7 @@ static void G_Ai_Think(GameClient *cl, PMoveCmd *cmd) {
   G_Ai_ValidateEntityGoal(cl, "move_target", &cl->ai->moveTarget);
 #endif
 
-  for (int32_t i = 0; i < AI_FUNC_GOAL_TOTAL; i++) {
-
-    if (cl->ai->funcGoalNextThinks[i] <= gameLevel.time) {
-      cl->ai->funcGoalNextThinks[i] = gameLevel.time + aiGoalFuncs[i](cl, cmd);
-    }
-  }
+  G_Ai_PrepareCommand(cl, cmd);
 
   G_ClientThink(cl, cmd);
 
@@ -4149,6 +4160,38 @@ static void G_Ai_Connect(GameClient *cl, const GameAiRoster *roster) {
   G_ClientConnect(cl, userInfo);
 
   G_Ai_ClientBegin(cl);
+}
+
+/**
+ * @brief Connects a bot of the roster entry to the free client slot, as `addAi` does: one that the
+ * population control neither counts nor kicks, which stays until it is kicked. Its user info is its
+ * roster entry's, with the keys of `userInfo` set over it, if any, such as its `team`.
+ * @param cl A free client slot.
+ * @param roster The roster entry.
+ * @param userInfo An info string of the keys to set over the roster entry's, or NULL.
+ * @return The client, which has begun, and spawned if it may.
+ */
+GameClient *G_Ai_Add(GameClient *cl, const GameAiRoster *roster, const char *userInfo) {
+
+  char info[MAX_INFO_STRING_STRING];
+  G_Ai_GetRosterInfo(cl, roster, info);
+
+  if (userInfo) {
+    char key[MAX_INFO_STRING_KEY], value[MAX_INFO_STRING_VALUE];
+    for (const char *s = userInfo; (s = InfoString_Next(s, key, value)) != NULL;) {
+      InfoString_Set(info, key, value);
+    }
+  }
+
+  cl->ai = gi.Malloc(sizeof(GameAi), MEM_TAG_AI);
+  cl->ai->roster = roster;
+  cl->ai->added = true;
+
+  G_ClientConnect(cl, info);
+
+  G_Ai_ClientBegin(cl);
+
+  return cl;
 }
 
 /**
@@ -4370,20 +4413,37 @@ void G_Ai_Frame(void) {
  */
 static void G_Ai_Add_f(void) {
 
-  if (gi.Argc() < 2 || gi.Argc() > 5) {
+  if (gi.Argc() < 2) {
     gi.Print("Usage: %s <name> [skill] [aggression] [awareness]\n", gi.Argv(0));
     G_Ai_PrintRoster();
     return;
   }
 
-  const GameAiRoster *roster = G_Ai_FindRoster(gi.Argv(1));
+  // the name is every argument but the traits that end the line, so that one with spaces need not be
+  // quoted, as a remote console does not keep its quotes: the longest name that the roster has
+  const GameAiRoster *roster = NULL;
+  char name[MAX_QPATH];
+  int32_t traitStart = gi.Argc();
+
+  for (int32_t traits = 0; traits <= 3 && traits < gi.Argc() - 1 && !roster; traits++) {
+    traitStart = gi.Argc() - traits;
+
+    *name = '\0';
+    for (int32_t i = 1; i < traitStart; i++) {
+      Str_Append(name, i > 1 ? " " : "", sizeof(name));
+      Str_Append(name, gi.Argv(i), sizeof(name));
+    }
+
+    roster = G_Ai_FindRoster(name);
+  }
+
   if (!roster) {
     gi.Print("Unknown AI player: %s\n", gi.Argv(1));
     G_Ai_PrintRoster();
     return;
   }
 
-  if (gi.Argc() < 3 && !G_Ai_IsAllowed(roster)) {
+  if (traitStart == gi.Argc() && !G_Ai_IsAllowed(roster)) {
     gi.Print("%s has skill %.2f, above g_aiMaxSkill %.2f\n", roster->name, roster->skill,
              G_Ai_MaxSkill());
     return;
@@ -4391,7 +4451,7 @@ static void G_Ai_Add_f(void) {
 
   float traits[] = { roster->skill, roster->aggression, roster->awareness };
 
-  for (int32_t i = 2; i < gi.Argc(); i++) {
+  for (int32_t i = traitStart; i < gi.Argc(); i++) {
     char *end;
     const float value = strtof(gi.Argv(i), &end);
 
@@ -4400,7 +4460,7 @@ static void G_Ai_Add_f(void) {
       return;
     }
 
-    traits[i - 2] = value;
+    traits[i - traitStart] = value;
   }
 
   if (traits[0] > G_Ai_MaxSkill()) {
@@ -4409,9 +4469,8 @@ static void G_Ai_Add_f(void) {
   }
 
   G_ForEachFreeClient(cl, {
-    G_Ai_Connect(cl, roster);
+    G_Ai_Add(cl, roster, NULL);
 
-    cl->ai->added = true;
     cl->ai->personality.skill = traits[0];
     cl->ai->personality.aggression = traits[1];
     cl->ai->personality.awareness = traits[2];

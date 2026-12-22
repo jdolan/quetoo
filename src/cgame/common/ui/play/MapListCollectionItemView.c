@@ -80,7 +80,7 @@ static void setMapListItemInfo(MapListCollectionItemView *self, const MapListIte
   $((View *) self->games, removeAllSubviews);
   $((View *) self->games, removeFromSuperview);
 
-  $(self->mapshot, setMap, info ? info->mapname : NULL);
+  $(self->mapshot, setMap, info ? info->mapname : NULL, info ? info->scenario : NULL);
 
   if (info) {
     $(item->text, setText, info->message);

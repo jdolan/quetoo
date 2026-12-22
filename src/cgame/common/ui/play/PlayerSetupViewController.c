@@ -165,7 +165,7 @@ static void enumerateModels(const char *path, void *data) {
     int32_t count = 0;
     cgi.EnumerateFiles(va("%s/*.skin", path), countFiles, &count);
 
-    if (count > 0) {
+    if (count > 0 && Cg_OffersPlayerModel(title)) {
       const Array *options = (Array *) this->modelSelect->options;
       bool exists = false;
       for (size_t i = 0; i < options->count; i++) {
@@ -319,7 +319,8 @@ static void loadView(ViewController *self) {
     model[0] = '\0';
   }
 
-  if (!*model || !selectOptionWithTitle(this->modelSelect, model)) {
+  // a skin of a model that is not offered, as another game's may be, shows the default model
+  if ((!*model || !selectOptionWithTitle(this->modelSelect, model)) && !selectOptionWithTitle(this->modelSelect, CG_DEFAULT_MODEL)) {
     const Array *options = (Array *) this->modelSelect->options;
     if (options->count) {
       Option *first = (Option *) $(options, objectAtIndex, 0);
@@ -344,9 +345,9 @@ static void loadView(ViewController *self) {
   this->pantsColorPicker->delegate.self = self;
   this->pantsColorPicker->delegate.didPickColor = didPickPlayerColor;
 
+  $(this->hand, addOption, "Left", (ident) 2);
   $(this->hand, addOption, "Center", (ident) 0);
   $(this->hand, addOption, "Right", (ident) 1);
-  $(this->hand, addOption, "Left", (ident) 2);
 }
 
 /**

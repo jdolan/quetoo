@@ -1,0 +1,181 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\src\cgame\cgame.h" />
+    <ClInclude Include="..\src\game\aces\bg_aircraft.h" />
+    <ClInclude Include="..\src\game\aces\bg_flight.h" />
+    <ClInclude Include="..\src\game\aces\bg_clouds.h" />
+    <ClInclude Include="..\src\game\common\bg_weather.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_parts.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_ambience.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_windsock.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_flare.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_goggles.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_names.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_scatter.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_turf.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces.h" />
+    <ClInclude Include="..\src\game\aces\bg_item.h" />
+    <ClInclude Include="..\src\game\common\bg_pmove.h" />
+    <ClInclude Include="..\src\game\common\bg_nav.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\controls\FlightControlsViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\WindView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\main\AcesMainViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesCampaignViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesFlyViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesJoinViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesMapListCollectionView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesPilotViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\settings\AcesSettingsViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\WindArrowView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\TeamStripeView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\MarkersView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\InstrumentView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\GaugeView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\BombSightView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\GogglesView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\ConsumableView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\ChartView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\CapsView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\RespawnViewController.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\src\game\aces\bg_item.c" />
+    <ClCompile Include="..\src\game\aces\bg_aircraft.c" />
+    <ClCompile Include="..\src\game\aces\bg_flight.c" />
+    <ClCompile Include="..\src\game\aces\bg_clouds.c" />
+    <ClCompile Include="..\src\game\common\bg_weather.c" />
+    <ClCompile Include="..\src\game\aces\bg_pmove.c" />
+    <ClCompile Include="..\src\game\common\bg_nav.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_module.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_ambience.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_windsock.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_view.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_weather.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_team.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_scenery.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_entity.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_flare.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_goggles.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_names.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_scatter.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_turf.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_vegetation.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_engine.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_debris.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_controls.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_bullet.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_balloon.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_artillery.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_aircraft.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_parts.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\controls\FlightControlsViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\WindView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\main\AcesMainViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesCampaignViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesFlyViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesJoinViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesMapListCollectionView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesPilotViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\settings\AcesSettingsViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\WindArrowView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\TeamStripeView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\MarkersView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\InstrumentView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\GaugeView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\BombSightView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\GogglesView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\ConsumableView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\ChartView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\CapsView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\RespawnViewController.c" />
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{51be5014-9aca-4f25-b092-f1affb9912c2}</ProjectGuid>
+    <RootNamespace>cgame-aces</RootNamespace>
+  </PropertyGroup>
+  <ImportGroup Label="PropertySheets">
+    <Import Project="build_settings.props" />
+    <Import Project="cgame_common.props" />
+  </ImportGroup>
+  <PropertyGroup>
+    <!-- The client loads this module as "cgame", so the module keeps that name
+         and takes a directory of its own; Xcode does the same with
+         PRODUCT_NAME and CONFIGURATION_BUILD_DIR. -->
+    <TargetName>cgame</TargetName>
+    <OutDir>$(QuetooOutDir)aces\</OutDir>
+    <IntDir>$(QuetooIntDir)</IntDir>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup>
+    <IncludePath>$(QuetooFullIncludePath);$(IncludePath)</IncludePath>
+    <LibraryPath>$(QuetooFullLibraryPath);$(LibraryPath)</LibraryPath>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <!-- This module's own directories come first, then the common ones.
+           These are per project rather than in QuetooFullIncludePath because
+           every module has a cg_local.h and a g_types.h: one global list
+           would make them ambiguous. -->
+      <AdditionalIncludeDirectories>..\src\cgame\aces;..\src\cgame\aces\ui\controls;..\src\cgame\aces\ui\hud;..\src\cgame\aces\ui\main;..\src\cgame\aces\ui\play;..\src\cgame\aces\ui\respawn;..\src\cgame\aces\ui\settings;..\src\cgame\common;..\src\cgame\common\ui;..\src\cgame\common\ui\controls;..\src\cgame\common\ui\editor;..\src\cgame\common\ui\home;..\src\cgame\common\ui\hud;..\src\cgame\common\ui\main;..\src\cgame\common\ui\play;..\src\cgame\common\ui\settings;..\src\cgame\common\ui\teams;..\src\cgame\common\ui\vote;..\src\cgame;..\src\game\aces;..\src\game\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /clang:-ffp-contract=off -Wno-overriding-option</AdditionalOptions>
+      <!-- G_ACES marks the common sources' aces-only paths, as it does in game-aces. -->
+      <PreprocessorDefinitions>G_ACES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>Objectively.lib;ObjectivelyMVC.lib;SDL3.lib;SDL3_image.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <PostBuildEvent>
+      <Command>COPY_DEPENDENCIES "$(QUETOO_HOME)" "$(Platform)" "$(Configuration)" &amp;&amp; COPY_CGAME_MODULE "$(QUETOO_HOME)" "$(Platform)$(Configuration)" "aces"</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\ObjectivelyMVC\ObjectivelyMVC.vs15\ObjectivelyMVC.vcxproj">
+      <Project>{ad4ceb0f-306e-4d57-b579-503239939766}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Objectively\Objectively.vs15\Objectively.vcxproj">
+      <Project>{3e6b97c6-1f51-4d72-bdfe-1d492f5eda6c}</Project>
+    </ProjectReference>
+    <ProjectReference Include="libs\libshared.vcxproj">
+      <Project>{2F1C792E-6243-462B-AF0D-E2554E77D5C5}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

@@ -19,24 +19,34 @@
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  */
 
+#include "brush.h"
 #include "bsp.h"
 #include "polylib.h"
 
 /**
- * @brief True if the winding would be crunched out of existence by vertex snapping.
+ * @brief True if the winding would be crunched out of existence by vertex snapping: if it has
+ * fewer than three edges of `ON_EPSILON`, or if it is thinner than `SPLIT_EPSILON`, measured as
+ * its area over its longest edge. Points that lie on a line have no area, however far apart they
+ * are, and a portal of them joins two leafs that meet only at an edge.
  */
 bool WindingIsSmall(const Winding *w) {
 
   int32_t validEdges = 0;
+  float longestEdge = 0.f;
+
   for (int32_t i = 0; i < w->numPoints; i++) {
     const float dist = Vec3_Distance(w->points[i], w->points[(i + 1) % w->numPoints]);
     if (dist >= ON_EPSILON) {
-      if (++validEdges == 3) {
-        return false;
-      }
+      validEdges++;
     }
+    longestEdge = Maxf(longestEdge, dist);
   }
-  return true;
+
+  if (validEdges < 3) {
+    return true;
+  }
+
+  return Winding_Area(w) < longestEdge * SPLIT_EPSILON;
 }
 
 /**

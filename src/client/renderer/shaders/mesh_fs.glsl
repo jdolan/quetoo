@@ -36,7 +36,9 @@
 
 #include "uniforms.glsl"
 
-#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS 12
+#define BINDING_SAMPLER_DIRECTIONAL_SHADOWS 12
+#define BINDING_SAMPLER_CLOUD_SHADOWS       13
+#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS 14
 #define BINDING_UNIFORMS_MATERIAL           2
 
 #include "common.glsl"
@@ -45,7 +47,26 @@
 
 layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform meshLocalsBlock {
   uvec4 activeDynamicLights[MAX_DYNAMIC_LIGHTS / 128];
+  float dissolve;
 };
+
+// an instanced draw's placements dissolve each by its own distance, which its vertex stage finds
+#ifdef INSTANCED
+layout (location = 12) flat in float inDissolve;
+#define DISSOLVE inDissolve
+#else
+#define DISSOLVE dissolve
+#endif
+
+/**
+ * @brief The directional lights' shadow maps, one layer per light.
+ */
+layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DIRECTIONAL_SHADOWS) uniform sampler2DArrayShadow textureDirectionalShadows;
+
+/**
+ * @brief The map of the clouds' shadows, the fraction of the sun's light that passes them.
+ */
+layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_CLOUD_SHADOWS) uniform sampler2D textureCloudShadows;
 
 #include "light.glsl"
 
@@ -71,6 +92,11 @@ void meshFragmentLighting(in CommonVertex vertex, inout CommonFragment fragment)
 void main(void) {
 
   outDepth = gl_FragCoord.z;
+
+  // a map's model dissolves toward the entity distance, solid but for a share of its pixels
+  if (DISSOLVE > 0.0 && dither(gl_FragCoord.xy) < DISSOLVE) {
+    discard;
+  }
 
   if (wireframe != 0) {
     outColor = vec4(1.0);
@@ -111,6 +137,14 @@ void main(void) {
     outColor.rgb *= (fragment.ambient + fragment.diffuse);
     outColor.rgb += fragment.specular;
 
+    outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist, vertex.modelPosition));
+
+    // the sky is sought only where the world fades into it, which most of what is seen does not
+    const float horizon = horizonFactor(vertex.modelPosition);
+    if (horizon > 0.0) {
+      outColor.rgb = mix(outColor.rgb, skyColor(vertex.modelPosition), horizon);
+    }
+
   } else {
 
     fragment.diffuseSample = sampleMaterialStage(fragment.parallax) * vertex.color;
@@ -130,6 +164,8 @@ void main(void) {
     if ((material.flags & STAGE_EMISSIVE) == STAGE_EMISSIVE) {
       outColor.rgb += fragment.diffuseSample.rgb * material.emissive;
     }
+
+    fogMaterialStage(outColor, fragment.viewDist, vertex.modelPosition);
   }
 
   if (drawVoxels == 1) {

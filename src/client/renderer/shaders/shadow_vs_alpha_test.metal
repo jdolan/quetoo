@@ -19,6 +19,17 @@ struct Voxels
     float4 size;
 };
 
+struct DirectionalLight
+{
+    float4 direction;
+    float4 color;
+    float4 texels[2];
+    int cascades;
+    int layer;
+    float clouds;
+    float4x4 shadows[8];
+};
+
 struct uniformsBlock
 {
     int4 viewport;
@@ -27,6 +38,9 @@ struct uniformsBlock
     float4x4 skyProjection;
     float4x4 lightProjection;
     Voxels voxels;
+    float4 fogColor;
+    float4 fogParams;
+    float4 fogBounds;
     float2 depthRange;
     int viewType;
     int ticks;
@@ -45,6 +59,21 @@ struct uniformsBlock
     int developer;
     int wireframe;
     int drawVoxels;
+    int numDirectionalLights;
+    float2 fogHorizon;
+    DirectionalLight directionalLights[2];
+    float4 skyTint;
+    float4 sunDirection;
+    float4 sunColor;
+    float4 sunGlow;
+    float fogOpacity;
+    float fogCeiling;
+    float fogAbove;
+    float fogFalloff;
+    float4 moonDirection;
+    float4 moonColor;
+    float4 cloudShadowMap;
+    float4 cloudShadowProjection;
 };
 
 struct main0_out
@@ -62,17 +91,17 @@ struct main0_in
     float2 inDiffusemap [[attribute(2)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _71 [[buffer(0)]], constant localsBlock& _14 [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _77 [[buffer(0)]], constant localsBlock& _14 [[buffer(1)]])
 {
     main0_out out = {};
     float3 position = float3((_14.model * float4(mix(in.inPosition, in.inNextPosition, float3(_14.lerp)), 1.0)).xyz) - _14.lightOrigin.xyz;
     out.outPosition = position;
     out.outLightRadius = _14.lightOrigin.w;
     out.outDiffusemap = in.inDiffusemap;
-    float4x4 _78 = _71.lightProjection * _14.lightView;
-    float4 _83 = float4(position, 1.0);
-    float4 _84 = _78 * _83;
-    out.gl_Position = _84;
+    float4x4 _84 = _77.lightProjection * _14.lightView;
+    float4 _89 = float4(position, 1.0);
+    float4 _90 = _84 * _89;
+    out.gl_Position = _90;
     return out;
 }
 

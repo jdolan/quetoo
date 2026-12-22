@@ -62,7 +62,7 @@ SDL_Surface *Img_LoadSurface(const char *name) {
   const char *extensions[] = { "svg", "png", "jpg", "tga" };
 
   char basename[MAX_QPATH];
-  StripExtension(name, basename);
+  StripExtension(name, basename, sizeof(basename));
 
   for (size_t i = 0; i < lengthof(extensions); i++) {
     SDL_Surface *surf = Img_LoadSurface_(basename, extensions[i]);

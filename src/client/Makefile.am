@@ -11,7 +11,9 @@ noinst_HEADERS = \
 	cl_console.h \
 	cl_demo.h \
 	cl_entity.h \
+	cl_headtrack.h \
 	cl_input.h \
+	cl_joystick.h \
 	cl_keys.h \
 	cl_local.h \
 	cl_main.h \
@@ -38,7 +40,9 @@ libclient_la_SOURCES = \
 	cl_console.c \
 	cl_demo.c \
 	cl_entity.c \
+	cl_headtrack.c \
 	cl_input.c \
+	cl_joystick.c \
 	cl_keys.c \
 	cl_main.c \
 	cl_media.c \

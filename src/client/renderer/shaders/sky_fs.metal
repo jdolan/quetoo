@@ -44,6 +44,71 @@ struct spvUnsafeArray
     }
 };
 
+struct Voxels
+{
+    float4 mins;
+    float4 maxs;
+    float4 viewCoordinate;
+    float4 size;
+};
+
+struct DirectionalLight
+{
+    float4 direction;
+    float4 color;
+    float4 texels[2];
+    int cascades;
+    int layer;
+    float clouds;
+    float4x4 shadows[8];
+};
+
+struct uniformsBlock
+{
+    int4 viewport;
+    float4x4 projection3D;
+    float4x4 view;
+    float4x4 skyProjection;
+    float4x4 lightProjection;
+    Voxels voxels;
+    float4 fogColor;
+    float4 fogParams;
+    float4 fogBounds;
+    float2 depthRange;
+    int viewType;
+    int ticks;
+    packed_float3 ambient;
+    float modulate;
+    float saturation;
+    float caustics;
+    float ambientOcclusion;
+    float lightingDistance;
+    int shadowSamples;
+    int parallaxShadow;
+    float parallaxSamples;
+    float parallaxShadowSamples;
+    int parallaxRefineSteps;
+    int editor;
+    int developer;
+    int wireframe;
+    int drawVoxels;
+    int numDirectionalLights;
+    float2 fogHorizon;
+    DirectionalLight directionalLights[2];
+    float4 skyTint;
+    float4 sunDirection;
+    float4 sunColor;
+    float4 sunGlow;
+    float fogOpacity;
+    float fogCeiling;
+    float fogAbove;
+    float fogFalloff;
+    float4 moonDirection;
+    float4 moonColor;
+    float4 cloudShadowMap;
+    float4 cloudShadowProjection;
+};
+
 struct materialBlock
 {
     float4 color;
@@ -69,49 +134,13 @@ struct materialBlock
     float lerp;
     float shell;
     float envmap;
-    float padding0;
-    float padding1;
-    float padding2;
-    float padding3;
+    float fadeNear;
+    float fadeFar;
+    float neutralColor;
+    float neutralAlpha;
 };
 
-struct Voxels
-{
-    float4 mins;
-    float4 maxs;
-    float4 viewCoordinate;
-    float4 size;
-};
-
-struct uniformsBlock
-{
-    int4 viewport;
-    float4x4 projection3D;
-    float4x4 view;
-    float4x4 skyProjection;
-    float4x4 lightProjection;
-    Voxels voxels;
-    float2 depthRange;
-    int viewType;
-    int ticks;
-    packed_float3 ambient;
-    float modulate;
-    float saturation;
-    float caustics;
-    float ambientOcclusion;
-    float lightingDistance;
-    int shadowSamples;
-    int parallaxShadow;
-    float parallaxSamples;
-    float parallaxShadowSamples;
-    int parallaxRefineSteps;
-    int editor;
-    int developer;
-    int wireframe;
-    int drawVoxels;
-};
-
-constant spvUnsafeArray<float, 8> _275 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float, 8> _845 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -125,6 +154,106 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
+float3 skyLight(thread const float3& color, thread const float3& dir, constant uniformsBlock& _65)
+{
+    float c = fast::max(dot(dir, _65.sunDirection.xyz), 0.0);
+    float horizon = 1.0 - abs(dir.z);
+    float c4 = ((c * c) * c) * c;
+    float c64 = powr(c, 64.0);
+    return (color * _65.skyTint.xyz) + (_65.sunGlow.xyz * (((c4 * horizon) * horizon) + (0.5 * c64)));
+}
+
+static inline __attribute__((always_inline))
+float3 moonLight(thread const float3& dir, constant uniformsBlock& _65)
+{
+    float c = dot(dir, _65.moonDirection.xyz);
+    float sinRadius = sqrt(fast::max(1.0 - (_65.moonDirection.w * _65.moonDirection.w), 9.9999999392252902907785028219223e-09));
+    float edge = _65.moonDirection.w - ((sinRadius * sinRadius) * 0.20000000298023223876953125);
+    if (c < edge)
+    {
+        return float3(0.0);
+    }
+    float3 point = (dir - (_65.moonDirection.xyz * c)) / float3(sinRadius);
+    float r = length(point);
+    float3 normal = point - (_65.moonDirection.xyz * sqrt(fast::max(1.0 - (r * r), 0.0)));
+    float limb = 1.0 - smoothstep(0.89999997615814208984375, 1.0499999523162841796875, r);
+    float lit = smoothstep(-0.039999999105930328369140625, 0.039999999105930328369140625, dot(normal, _65.sunDirection.xyz));
+    float3 up = float3(0.0, 0.0, 1.0) - (_65.moonDirection.xyz * _65.moonDirection.z);
+    float3 _384;
+    if (length(up) > 9.9999997473787516355514526367188e-05)
+    {
+        _384 = fast::normalize(up);
+    }
+    else
+    {
+        _384 = float3(1.0, 0.0, 0.0);
+    }
+    up = _384;
+    float3 right = cross(_65.moonDirection.xyz, up);
+    float2 p = float2(dot(point, right), dot(point, up));
+    float seas = 0.0;
+    seas += (1.0 - smoothstep(0.100000001490116119384765625, 0.300000011920928955078125, distance(p, float2(-0.25, 0.300000011920928955078125))));
+    seas += (1.0 - smoothstep(0.119999997317790985107421875, 0.319999992847442626953125, distance(p, float2(0.0500000007450580596923828125, 0.1500000059604644775390625))));
+    seas += (1.0 - smoothstep(0.07999999821186065673828125, 0.25, distance(p, float2(-0.3499999940395355224609375, -0.1500000059604644775390625))));
+    seas += (0.699999988079071044921875 * (1.0 - smoothstep(0.0599999986588954925537109375, 0.20000000298023223876953125, distance(p, float2(0.300000011920928955078125, 0.3499999940395355224609375)))));
+    seas += (0.5 * (1.0 - smoothstep(0.100000001490116119384765625, 0.300000011920928955078125, distance(p, float2(0.100000001490116119384765625, -0.3499999940395355224609375)))));
+    float albedo = 1.0 - (0.300000011920928955078125 * fast::min(seas, 1.0));
+    return ((_65.moonColor.xyz * albedo) * limb) * (lit + 0.02500000037252902984619140625);
+}
+
+static inline __attribute__((always_inline))
+float3 moonHalo(thread const float& c, constant uniformsBlock& _65)
+{
+    float beyond = acos(fast::clamp(c, -1.0, 1.0)) - acos(_65.moonDirection.w);
+    if (beyond <= 0.0)
+    {
+        return float3(0.0);
+    }
+    float near = exp((-beyond) / 0.01600000075995922088623046875);
+    float far = exp((-beyond) / 0.100000001490116119384765625);
+    return (_65.moonColor.xyz * _65.moonColor.w) * ((0.5 * near) + (0.1500000059604644775390625 * far));
+}
+
+static inline __attribute__((always_inline))
+float3 viewOrigin(constant uniformsBlock& _65)
+{
+    return -(transpose(float3x3(_65.view[0].xyz, _65.view[1].xyz, _65.view[2].xyz)) * _65.view[3].xyz);
+}
+
+static inline __attribute__((always_inline))
+float fogDensity(thread const float& z, constant uniformsBlock& _65)
+{
+    return exp((-fast::max(z - _65.fogCeiling, 0.0)) / _65.fogFalloff);
+}
+
+static inline __attribute__((always_inline))
+float hazeFactor(thread const float3& dir, constant uniformsBlock& _65)
+{
+    if (_65.fogParams.z <= 0.0)
+    {
+        return 0.0;
+    }
+    float3 d = fast::normalize(dir);
+    float layer = 1.0;
+    if (d.z > 0.0)
+    {
+        float eye = viewOrigin(_65).z;
+        float param = fast::max(eye, _65.fogCeiling);
+        float column = fast::max(_65.fogCeiling - eye, 0.0) + (_65.fogFalloff * fogDensity(param, _65));
+        layer = fast::clamp(column / (d.z * _65.fogParams.y), 0.0, 1.0);
+    }
+    layer = mix(layer, 1.0, _65.fogAbove);
+    return ((_65.fogColor.w * _65.fogOpacity) * (1.0 - smoothstep(0.0, _65.fogParams.z, d.z))) * layer;
+}
+
+static inline __attribute__((always_inline))
+float skyFogFactor(thread const float3& dir, constant uniformsBlock& _65)
+{
+    float3 param = dir;
+    return fast::max(hazeFactor(param, _65), _65.fogColor.w * _65.skyTint.w);
+}
+
+static inline __attribute__((always_inline))
 float2 directionToAzimuthalEquidistant(thread const float3& direction)
 {
     float theta = acos(fast::clamp(direction.z, -1.0, 1.0));
@@ -134,45 +263,45 @@ float2 directionToAzimuthalEquidistant(thread const float3& direction)
 }
 
 static inline __attribute__((always_inline))
-float2 transformStageUv(thread float2& uv, constant materialBlock& material, constant uniformsBlock& _113)
+float2 transformStageUv(thread float2& uv, constant uniformsBlock& _65, constant materialBlock& material)
 {
     if ((material.flags & 128) == 128)
     {
         float2 center = uv - float2(0.5);
-        float theta = ((float(_113.ticks) * 0.001000000047497451305389404296875) * material.rotate) * 6.283185482025146484375;
+        float theta = ((float(_65.ticks) * 0.001000000047497451305389404296875) * material.rotate) * 6.283185482025146484375;
         center = float2x2(float2(cos(theta), -sin(theta)), float2(sin(theta), cos(theta))) * center;
         uv = center + float2(0.5);
     }
     if ((material.flags & 8) == 8)
     {
-        uv.x += ((material.scroll.x * float(_113.ticks)) * 0.001000000047497451305389404296875);
+        uv.x += ((material.scroll.x * float(_65.ticks)) * 0.001000000047497451305389404296875);
     }
     if ((material.flags & 16) == 16)
     {
-        uv.y += ((material.scroll.y * float(_113.ticks)) * 0.001000000047497451305389404296875);
+        uv.y += ((material.scroll.y * float(_65.ticks)) * 0.001000000047497451305389404296875);
     }
     if ((material.flags & 96) != 0)
     {
         float2 center_1 = uv - float2(0.5);
-        float _197;
+        float _609;
         if ((material.flags & 32) == 32)
         {
-            _197 = material.scale.x;
+            _609 = material.scale.x;
         }
         else
         {
-            _197 = 1.0;
+            _609 = 1.0;
         }
-        float _210;
+        float _622;
         if ((material.flags & 64) == 64)
         {
-            _210 = material.scale.y;
+            _622 = material.scale.y;
         }
         else
         {
-            _210 = 1.0;
+            _622 = 1.0;
         }
-        center_1 /= float2(_197, _210);
+        center_1 /= float2(_609, _622);
         uv = center_1 + float2(0.5);
     }
     return uv;
@@ -188,10 +317,10 @@ float4 sampleMaterialStage(thread const float2& texcoord, constant materialBlock
     return textureStage.sample(textureStageSmplr, texcoord);
 }
 
-fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _113 [[buffer(0)]], constant materialBlock& material [[buffer(1)]], texturecube<float> textureSky [[texture(9)]], texture2d<float> textureStage [[texture(10)]], texture2d<float> textureStageNext [[texture(11)]], sampler textureSkySmplr [[sampler(9)]], sampler textureStageSmplr [[sampler(10)]], sampler textureStageNextSmplr [[sampler(11)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _65 [[buffer(0)]], constant materialBlock& material [[buffer(1)]], texturecube<float> textureSky [[texture(9)]], texture2d<float> textureStage [[texture(10)]], texture2d<float> textureStageNext [[texture(11)]], sampler textureSkySmplr [[sampler(9)]], sampler textureStageSmplr [[sampler(10)]], sampler textureStageNextSmplr [[sampler(11)]])
 {
     main0_out out = {};
-    if (_113.wireframe != 0)
+    if (_65.wireframe != 0)
     {
         out.outColor = float4(1.0);
         return out;
@@ -199,16 +328,69 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _113 
     if (material.flags == 0)
     {
         out.outColor = textureSky.sample(textureSkySmplr, fast::normalize(in.cubemapCoord));
+        float3 dir = fast::normalize(in.cubemapCoord) * float3(-1.0, 1.0, 1.0);
+        float3 param = out.outColor.xyz;
+        float3 param_1 = dir;
+        float3 _673 = skyLight(param, param_1, _65);
+        out.outColor.x = _673.x;
+        out.outColor.y = _673.y;
+        out.outColor.z = _673.z;
+        float c = dot(dir, _65.sunDirection.xyz);
+        float limb = (1.0 - _65.sunDirection.w) * 0.1500000059604644775390625;
+        float disc = smoothstep(_65.sunDirection.w - limb, _65.sunDirection.w + limb, c);
+        float4 _715 = out.outColor;
+        float3 _717 = _715.xyz + (_65.sunColor.xyz * (disc + (0.0199999995529651641845703125 * powr(fast::max(c, 0.0), 4096.0))));
+        out.outColor.x = _717.x;
+        out.outColor.y = _717.y;
+        out.outColor.z = _717.z;
+        if (((_65.moonColor.x + _65.moonColor.y) + _65.moonColor.z) > 0.0)
+        {
+            float3 param_2 = dir;
+            float4 _738 = out.outColor;
+            float3 _740 = _738.xyz + moonLight(param_2, _65);
+            out.outColor.x = _740.x;
+            out.outColor.y = _740.y;
+            out.outColor.z = _740.z;
+            if (_65.moonColor.w > 0.0)
+            {
+                float param_3 = dot(dir, _65.moonDirection.xyz);
+                float4 _759 = out.outColor;
+                float3 _761 = _759.xyz + moonHalo(param_3, _65);
+                out.outColor.x = _761.x;
+                out.outColor.y = _761.y;
+                out.outColor.z = _761.z;
+            }
+        }
+        float4 _768 = out.outColor;
+        float3 param_4 = in.cubemapCoord;
+        float3 _777 = mix(_768.xyz, _65.fogColor.xyz, float3(skyFogFactor(param_4, _65)));
+        out.outColor.x = _777.x;
+        out.outColor.y = _777.y;
+        out.outColor.z = _777.z;
     }
     else
     {
-        float3 param = fast::normalize(in.cubemapCoord);
-        float2 st = directionToAzimuthalEquidistant(param);
-        float2 param_1 = st;
-        float2 _259 = transformStageUv(param_1, material, _113);
-        st = _259;
-        float2 param_2 = st;
-        out.outColor = sampleMaterialStage(param_2, material, textureStage, textureStageSmplr, textureStageNext, textureStageNextSmplr) * in.stageColor;
+        float3 param_5 = fast::normalize(in.cubemapCoord);
+        float2 st = directionToAzimuthalEquidistant(param_5);
+        float2 param_6 = st;
+        float2 _792 = transformStageUv(param_6, _65, material);
+        st = _792;
+        float2 param_7 = st;
+        out.outColor = sampleMaterialStage(param_7, material, textureStage, textureStageSmplr, textureStageNext, textureStageNextSmplr) * in.stageColor;
+        float3 param_8 = in.cubemapCoord;
+        float haze = hazeFactor(param_8, _65);
+        if (material.neutralColor < 0.0)
+        {
+            float4 _809 = out.outColor;
+            float3 _816 = mix(_809.xyz, _65.fogColor.xyz, float3(haze));
+            out.outColor.x = _816.x;
+            out.outColor.y = _816.y;
+            out.outColor.z = _816.z;
+        }
+        else
+        {
+            out.outColor = mix(float4(float3(material.neutralColor), material.neutralAlpha), out.outColor, float4(1.0 - haze));
+        }
     }
     return out;
 }

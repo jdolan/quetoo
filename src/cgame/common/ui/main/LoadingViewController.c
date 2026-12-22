@@ -51,7 +51,6 @@ static void loadView(ViewController *self) {
   assert(self->view->stylesheet);
 
   $(this->logo, setImageWithResourceName, "ui/loading.png");
-  $(this->progressBar->foreground, setImageWithResourceName, "ui/progress_bar.png");
 }
 
 #pragma mark - LoadingViewController
@@ -90,7 +89,7 @@ static const char *resolveMapTitle(void) {
   }
 
   char name[MAX_STRING_CHARS];
-  StripExtension(Basename(cgi.ConfigString(CS_BSP)), name);
+  StripExtension(Basename(cgi.ConfigString(CS_BSP)), name, sizeof(name));
 
   return va("%s", name);
 }

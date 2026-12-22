@@ -42,12 +42,12 @@
 /**
  * @brief The most tiers of a ladder.
  */
-#define PRACTICE_MAX_TIERS 3
+#define PRACTICE_MAX_TIERS 4
 
 /**
  * @brief The most entries of a tier.
  */
-#define PRACTICE_MAX_TIER_ENTRIES 3
+#define PRACTICE_MAX_TIER_ENTRIES 6
 
 /**
  * @brief The most AI players of an entry.
@@ -87,7 +87,8 @@ typedef struct {
  */
 typedef struct {
   /**
-   * @brief The tier, 1 to `PRACTICE_MAX_TIERS`, which groups entries into rows.
+   * @brief The tier, a positive number, which groups entries into rows: 1, 2 and 3, or the year
+   * of the war that a scenario is set in. A ladder has at most `PRACTICE_MAX_TIERS`.
    */
   int32_t tier;
 
@@ -95,6 +96,12 @@ typedef struct {
    * @brief The map.
    */
   char name[MAX_QPATH];
+
+  /**
+   * @brief The scenario played on the map, by name, or empty for the map as it was built. A ladder
+   * may hold the same map more than once, with a different scenario each.
+   */
+  char scenario[MAX_QPATH];
 
   /**
    * @brief The AI players, by name and separated by spaces.
@@ -142,6 +149,13 @@ bool Cg_Practice_PlayNext(void);
  * the menu, so it pauses the match too.
  */
 void Cg_Practice_CheckPause(void);
+
+/**
+ * @brief Resumes a practice match that the open menu paused, for a menu that sends the game a
+ * command and stays open or closes with it: a paused server drops a command it does not own.
+ * @remarks A pause that the player made stays.
+ */
+void Cg_Practice_Resume(void);
 
 void Cg_Practice_Retry(void);
 void Cg_Practice_Exit(void);

@@ -365,16 +365,19 @@ static void Cg_NailEffect(const Vec3 org, const Vec3 dir) {
  */
 static void Cg_BloodEffect(const Vec3 org, const Vec3 dir, int32_t count) {
 
+  // its sizes and speeds are Quetoo's, in its units, which a module of other units scales
+  const float scale = cgameUnitsPerMetre / CG_UNITS_PER_METRE;
+
   for (int32_t i = 0; i < count; i++) {
 
     if (!Cg_AddSprite(&(CGameSprite) {
         .animation = cgameMedia.sprites.blood01,
         .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.blood01, 30) + Randomf() * 500,
-        .size = RandomRangef(48.f, 64.f),
+        .size = RandomRangef(48.f, 64.f) * scale,
         .rotation = RandomRadian(),
-        .origin = Vec3_Fmaf(Vec3_Add(org, Vec3_RandomRange(-10.f, 10.f)), RandomRangef(0.f, 32.f), dir),
-        .velocity = Vec3_RandomRange(-30.f, 30.f),
-        .acceleration.z = -SPRITE_GRAVITY / 2.0,
+        .origin = Vec3_Fmaf(Vec3_Fmaf(org, scale, Vec3_RandomRange(-10.f, 10.f)), RandomRangef(0.f, 32.f) * scale, dir),
+        .velocity = Vec3_Scale(Vec3_RandomRange(-30.f, 30.f), scale),
+        .acceleration.z = -SPRITE_GRAVITY / 2.0 * scale,
         .color = MakeVec3(.9f, .9f, .9f),
         .lighting = .55f,
       })) {
@@ -385,7 +388,7 @@ static void Cg_BloodEffect(const Vec3 org, const Vec3 dir, int32_t count) {
   Cg_AddDecal(&(RenderDecal) {
     .image = cgameMedia.decals.blood[Randomi() % lengthof(cgameMedia.decals.blood)],
     .origin = org,
-    .radius = (16.f + count * 6.f) * RandomRangef(.85f, 1.15f),
+    .radius = (16.f + count * 6.f) * RandomRangef(.85f, 1.15f) * scale,
     .color = Color3f(.6f, 0.f, 0.f),
     .lifetime = 6000 + Randomf() * 6000,
     .rotation = RandomRadian()
@@ -400,22 +403,25 @@ static void Cg_BloodEffect(const Vec3 org, const Vec3 dir, int32_t count) {
  */
 void Cg_GibEffect(const Vec3 org, int32_t count) {
 
+  // its sizes and speeds are Quetoo's, in its units, which a module of other units scales
+  const float scale = cgameUnitsPerMetre / CG_UNITS_PER_METRE;
+
   // if a player has died underwater, emit some bubbles
   if (cgi.PointContents(org) & CONTENTS_MASK_LIQUID) {
-    Cg_BubbleTrail(NULL, org, Vec3_Add(org, MakeVec3(0.f, 0.f, 64.f)), 1.f);
+    Cg_BubbleTrail(NULL, org, Vec3_Add(org, MakeVec3(0.f, 0.f, 64.f * scale)), 1.f);
   }
 
   for (int32_t i = 0; i < count; i++) {
 
     // set the origin and velocity for each gib stream
-    const Vec3 o = Vec3_Add(MakeVec3(RandomRangef(-8.f, 8.f), RandomRangef(-8.f, 8.f), RandomRangef(-4.f, 20.f)), org);
+    const Vec3 o = Vec3_Fmaf(org, scale, MakeVec3(RandomRangef(-8.f, 8.f), RandomRangef(-8.f, 8.f), RandomRangef(-4.f, 20.f)));
     const Vec3 v = MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), RandomRangef(.2f, 1.2f));
 
-    float dist = GIB_STREAM_DIST;
+    float dist = GIB_STREAM_DIST * scale;
     Vec3 tmp = Vec3_Fmaf(o, dist, v);
 
     const CollisionTrace tr = cgi.Trace(o, tmp, Box3_Zero(), NULL, CONTENTS_MASK_CLIP_PROJECTILE);
-    dist = GIB_STREAM_DIST * tr.fraction;
+    dist *= tr.fraction;
 
     for (int32_t j = 1; j < GIB_STREAM_COUNT; j++) {
 
@@ -423,9 +429,9 @@ void Cg_GibEffect(const Vec3 org, int32_t count) {
           .animation = cgameMedia.sprites.blood01,
           .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.blood01, 30) + Randomf() * 500,
           .origin = o,
-          .velocity = Vec3_Add(Vec3_Add(Vec3_Scale(v, dist * ((float)j / GIB_STREAM_COUNT)), Vec3_RandomRange(-2.f, 2.f)), MakeVec3(0.f, 0.f, 100.f)),
-          .acceleration.z = -SPRITE_GRAVITY * 2.0,
-          .size = RandomRangef(24.f, 56.f),
+          .velocity = Vec3_Add(Vec3_Scale(v, dist * ((float)j / GIB_STREAM_COUNT)), Vec3_Scale(Vec3_Add(Vec3_RandomRange(-2.f, 2.f), MakeVec3(0.f, 0.f, 100.f)), scale)),
+          .acceleration.z = -SPRITE_GRAVITY * 2.0 * scale,
+          .size = RandomRangef(24.f, 56.f) * scale,
           .color = MakeVec3(.85f, .85f, .85f),
           .lighting = .65f
         })) {
@@ -437,7 +443,7 @@ void Cg_GibEffect(const Vec3 org, int32_t count) {
   Cg_AddDecal(&(RenderDecal) {
     .image = cgameMedia.decals.blood[Randomi() % lengthof(cgameMedia.decals.blood)],
     .origin = org,
-    .radius = RandomRangef(64.f, 128.f),
+    .radius = RandomRangef(64.f, 128.f) * scale,
     .color = COLOR_RGB_RED,
     .lifetime = 6000 + Randomf() * 6000,
     .rotation = RandomRadian()
@@ -1551,6 +1557,7 @@ void Cg_ParseTempEntity(void) {
       pos = cgi.ReadPosition();
       dir = cgi.ReadDir();
       Cg_ExplosionEffect(pos, dir, cgameMedia.sounds.explosion);
+      Cg_DemoSummaryExplosion(pos);
       break;
 
     case TE_QUAKE2_ROCKET_EXPLOSION:

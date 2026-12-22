@@ -1,9 +1,33 @@
 EXTRA_DIST = \
 	README.md \
+	check_platform_syntax.sh \
+	check_tools.sh \
+	requirements.txt \
 	__init__.py \
 	ai_profile.py \
+	aircraftfu.py \
+	test_aircraftfu.py \
 	brushfu.py \
 	test_brushfu.py \
+	grassfu.py \
+	test_grassfu.py \
+	mapfile.py \
+	test_mapfile.py \
+	sceneryfu.py \
+	test_sceneryfu.py \
+	terrainfu/__init__.py \
+	terrainfu/__main__.py \
+	terrainfu/brushes.py \
+	terrainfu/chart.py \
+	terrainfu/front.py \
+	terrainfu/ground.py \
+	terrainfu/heights.py \
+	terrainfu/mask.py \
+	terrainfu/roads.py \
+	terrainfu/sites.py \
+	terrainfu/terrainmap.py \
+	terrainfu/water.py \
+	test_terrainfu.py \
 	tools-env.sh \
 	matfu.py \
 	test_matfu.py \
@@ -14,12 +38,14 @@ EXTRA_DIST = \
 	test_md32obj.py \
 	md3.py \
 	md3fu.py \
+	normalize_player_scale.py \
 	objfu.py \
 	test_objfu.py \
 	playerfu.py \
  	pyproject.toml \
 	skyfu.py \
 	tintfu.py \
+	toolcommon.py \
 	symbolicate_dmp.py \
 	verify_projects.py
 
@@ -28,3 +54,8 @@ install-tools:
 	python3 -m venv .venv
 	PYTHONDONTWRITEBYTECODE=1 .venv/bin/python3 -m pip install -e .
 	@echo "Tools installed. Activate with: source src/tools/tools-env.sh"
+
+# `make check` runs the tools' tests when a Python with their dependencies is found, and says
+# so when it skips them. requirements.txt lists the dependencies.
+check-local:
+	@$(SHELL) $(srcdir)/check_tools.sh $(abs_srcdir)

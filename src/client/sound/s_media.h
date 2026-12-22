@@ -26,6 +26,7 @@
 void S_BeginLoading(void);
 void S_LoadClientModelSamples(const char *model, const char *soundSet);
 void S_EndLoading(void);
+void S_FreeMediaOfType(SoundMediaType type);
 
 #if defined(__S_LOCAL_H__)
 

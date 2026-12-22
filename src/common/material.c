@@ -470,6 +470,25 @@ static bool Material_ParseStage(Material *m, MaterialStage *s, Parser *parser) {
       continue;
     }
 
+    if (!Str_Compare(token, "fade")) {
+
+      if (Parse_Primitive(parser, PARSE_NO_WRAP, PARSE_FLOAT, &s->fade.start, 1) != 1 ||
+          Parse_Primitive(parser, PARSE_NO_WRAP, PARSE_FLOAT, &s->fade.end, 1) != 1) {
+        Material_Warn(m, parser, "Missing fade near or far distance");
+        s->fade.start = s->fade.end = 0.f;
+        continue;
+      }
+
+      if (s->fade.start < 0.f || s->fade.end <= s->fade.start) {
+        Material_Warn(m, parser, "fade requires 0 <= near < far");
+        s->fade.start = s->fade.end = 0.f;
+        continue;
+      }
+
+      s->flags |= STAGE_FADE;
+      continue;
+    }
+
     if (!Str_Compare(token, "terrain")) {
 
       if (Parse_Primitive(parser, PARSE_NO_WRAP, PARSE_FLOAT, &s->terrain.floor, 1) != 1 ||
@@ -763,7 +782,7 @@ static Material *Material_Alloc(const char *name, AssetContext context) {
   Material *mat = Mem_TagMalloc(sizeof(Material), MEM_TAG_MATERIAL);
 
   char stripped[MAX_QPATH];
-  StripExtension(name, stripped);
+  StripExtension(name, stripped, sizeof(stripped));
 
   Str_Copy(mat->name, stripped, sizeof(mat->name));
 
@@ -925,6 +944,12 @@ Material *Material_Load(const char *name, AssetContext context) {
 
       if (!Parse_Token(&parser, PARSE_NO_WRAP, m->footsteps.name, sizeof(m->footsteps.name))) {
         Material_Warn(m, &parser, "Invalid footsteps value");
+      }
+
+    } else if (!Str_Compare(token, "variant")) {
+
+      if (!Parse_Token(&parser, PARSE_NO_WRAP, m->variant, sizeof(m->variant))) {
+        Material_Warn(m, &parser, "No variant specified");
       }
 
     } else if (!Str_Compare(token, "parallax")) {
@@ -1152,11 +1177,18 @@ static int32_t Material_ResolveFootsteps_Compare(const void *a, const void *b) {
 
 /**
  * @brief Resolves footstep audio sample assets for the given footsteps definition.
+ * @remarks The samples are quetoo-data's, in `players/common/`. A product that does not install
+ * quetoo-data has none, so its materials keep their footsteps' names, resolve no samples, and say
+ * nothing about it. Aces run as a mod of Quetoo still finds them.
  */
 static void Material_ResolveFootsteps(MaterialFootsteps *footsteps) {
 
   if (!Str_Length(footsteps->name)) {
     Str_Copy(footsteps->name, "default", sizeof(footsteps->name));
+  }
+
+  if (!PRODUCT_QUETOO_DATA) {
+    return;
   }
 
   const char *pattern = va("players/common/step_%s_*", footsteps->name);
@@ -1220,11 +1252,61 @@ void Material_RemoveStage(Material *m, MaterialStage *s) {
 }
 
 /**
+ * @brief Resolves a material whose textures are each named for a variant, and none for itself, as
+ * its own variant's: each map named as one named for itself would be, and resolved as that variant's.
+ * As one named for itself, it has no normalmap, specularmap or tintmap where its variant has none.
+ */
+static bool Material_Resolve_variant(Material *m) {
+
+  if (*m->diffusemap.name == '\0') {
+    Str_Copy(m->diffusemap.name, m->basename, sizeof(m->diffusemap.name));
+  }
+
+  const bool tinted = m->context == ASSET_CONTEXT_PLAYERS || m->context == ASSET_CONTEXT_MODELS;
+
+  Asset *maps[] = { &m->normalmap, &m->specularmap, tinted ? &m->tintmap : NULL };
+  const char *suffixes[] = { "_norm", "_spec", "_tint" };
+
+  for (size_t i = 0; i < lengthof(maps); i++) {
+    if (maps[i] && *maps[i]->name == '\0') {
+      Str_Format(maps[i]->name, sizeof(maps[i]->name), "%s%s", m->basename, suffixes[i]);
+    }
+  }
+
+  for (MaterialStage *stage = m->stages; stage; stage = stage->next) {
+    if (!Material_ResolveStageAssets(m, stage, m->context)) {
+      return false;
+    }
+  }
+
+  Material_ResolveVariant(m, m->variant);
+
+  if (*m->diffusemap.path == '\0') {
+    return false;
+  }
+
+  for (size_t i = 0; i < lengthof(maps); i++) {
+    if (maps[i] && *maps[i]->path == '\0') {
+      *maps[i]->name = '\0';
+    }
+  }
+
+  Material_ResolveFootsteps(&m->footsteps);
+
+  return true;
+}
+
+/**
  * @brief Resolves all asset references within the specified material.
  */
 bool Material_Resolve(Material *m) {
 
   assert(m);
+
+  // a material whose textures are each named for a variant has none of its own name
+  if (*m->variant) {
+    return Material_Resolve_variant(m);
+  }
 
   if (!Material_ResolveSuffixedAsset(m, &m->diffusemap, (const char *[]) { "", "_d", NULL })) {
     return false;
@@ -1249,6 +1331,104 @@ bool Material_Resolve(Material *m) {
   Material_ResolveFootsteps(&m->footsteps);
 
   return true;
+}
+
+/**
+ * @see material.h
+ */
+void Material_VariantName(const char *name, const char *suffix, const char *variant, char *out, size_t len) {
+
+  const size_t nameLength = Str_Length(name);
+  const size_t suffixLength = suffix ? Str_Length(suffix) : 0;
+
+  if (suffixLength && nameLength > suffixLength && !Str_Compare(name + nameLength - suffixLength, suffix)) {
+    Str_Format(out, len, "%.*s-%s%s", (int32_t) (nameLength - suffixLength), name, variant, suffix);
+  } else {
+    Str_Format(out, len, "%s-%s", name, variant);
+  }
+}
+
+/**
+ * @brief Resolves the asset in the context, or else in the fallback context.
+ */
+static bool Material_ResolveAssetIn(Asset *asset, AssetContext context, AssetContext fallback) {
+  return Material_ResolveAsset(asset, context) || (fallback != context && Material_ResolveAsset(asset, fallback));
+}
+
+/**
+ * @brief Resolves the path of the asset as the variant's, where the variant has one. Its name is kept.
+ * @return True if it resolved as the variant's.
+ */
+static bool Material_ResolveVariantAsset_as(Asset *asset, const char *suffix, const char *variant,
+                                            AssetContext context, AssetContext fallback) {
+
+  if (variant == NULL || *variant == '\0') {
+    return false;
+  }
+
+  Asset varied = { .path = "" };
+  Material_VariantName(asset->name, suffix, variant, varied.name, sizeof(varied.name));
+
+  if (Material_ResolveAssetIn(&varied, context, fallback)) {
+    Str_Copy(asset->path, varied.path, sizeof(asset->path));
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * @brief Resolves the path of the asset in the variant, where it has one; else as the material's own
+ * variant's, where its textures are each named for one and this has one; and else as itself, in the
+ * context or else in the fallback context. Its name is kept.
+ * @return True if it resolved in the variant.
+ */
+static bool Material_ResolveVariantAsset(Asset *asset, const char *suffix, const char *variant, const char *own,
+                                         AssetContext context, AssetContext fallback) {
+
+  if (*asset->name == '\0') {
+    return false;
+  }
+
+  if (Material_ResolveVariantAsset_as(asset, suffix, variant, context, fallback)) {
+    return true;
+  }
+
+  if (Material_ResolveVariantAsset_as(asset, suffix, own, context, fallback)) {
+    return false;
+  }
+
+  Material_ResolveAssetIn(asset, context, fallback);
+  return false;
+}
+
+/**
+ * @see material.h
+ */
+int32_t Material_ResolveVariant(Material *m, const char *variant) {
+
+  assert(m);
+
+  int32_t count = 0;
+
+  // a diffusemap may be named for its suffix, as `_d`, before which the variant goes as it does a map's
+  count += Material_ResolveVariantAsset(&m->diffusemap, "_d", variant, m->variant, m->context, m->context);
+  count += Material_ResolveVariantAsset(&m->normalmap, "_norm", variant, m->variant, m->context, m->context);
+  count += Material_ResolveVariantAsset(&m->specularmap, "_spec", variant, m->variant, m->context, m->context);
+  count += Material_ResolveVariantAsset(&m->tintmap, "_tint", variant, m->variant, m->context, m->context);
+
+  // a stage's texture, as Material_ResolveStageAssets resolves it; but not an animation's frames,
+  // which are named for their numbers, nor a flare's sprite, nor a subview, which names none
+  for (MaterialStage *stage = m->stages; stage; stage = stage->next) {
+
+    if (stage->flags & (STAGE_ANIMATION | STAGE_FLARE | STAGE_MASK_SUBVIEW)) {
+      continue;
+    }
+
+    count += Material_ResolveVariantAsset(&stage->asset, NULL, variant, m->variant, m->context, ASSET_CONTEXT_TEXTURES);
+  }
+
+  return count;
 }
 
 /**
@@ -1303,6 +1483,10 @@ static void Material_WriteStage(const Material *material, const MaterialStage *s
 
   if (stage->flags & STAGE_SCALE_T) {
     Fs_Print(file, "\t\tscale.t %0.3f\n", stage->scale.t);
+  }
+
+  if (stage->flags & STAGE_FADE) {
+    Fs_Print(file, "\t\tfade %0.3f %0.3f\n", stage->fade.start, stage->fade.end);
   }
 
   if (stage->flags & STAGE_ANIMATION) {
@@ -1419,6 +1603,10 @@ static void Material_Write(const Material *material, File *file) {
   // if not empty/default, write footsteps
   if (*material->footsteps.name && Str_Compare(material->footsteps.name, "default")) {
     Fs_Print(file, "\tfootsteps %s\n", material->footsteps.name);
+  }
+
+  if (*material->variant) {
+    Fs_Print(file, "\tvariant %s\n", material->variant);
   }
 
   // write stages

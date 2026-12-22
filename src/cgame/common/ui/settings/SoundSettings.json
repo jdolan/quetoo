@@ -55,7 +55,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "s_effects"
                         }
                       },
@@ -67,7 +67,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "s_hrtf"
                         }
                       }
@@ -93,6 +93,8 @@
                         "control": {
                           "class": "CvarSlider",
                           "var": "s_volume",
+                          "labelFormat": "%0.0f%%",
+                          "labelScale": 100,
                           "min": 0,
                           "max": 1
                         }
@@ -107,6 +109,8 @@
                         "control": {
                           "class": "CvarSlider",
                           "var": "s_effectsVolume",
+                          "labelFormat": "%0.0f%%",
+                          "labelScale": 100,
                           "min": 0,
                           "max": 1
                         }
@@ -121,6 +125,8 @@
                         "control": {
                           "class": "CvarSlider",
                           "var": "s_ambientVolume",
+                          "labelFormat": "%0.0f%%",
+                          "labelScale": 100,
                           "min": 0,
                           "max": 1
                         }
@@ -135,6 +141,8 @@
                         "control": {
                           "class": "CvarSlider",
                           "var": "s_musicVolume",
+                          "labelFormat": "%0.0f%%",
+                          "labelScale": 100,
                           "min": 0,
                           "max": 1
                         }
@@ -149,6 +157,8 @@
                         "control": {
                           "class": "CvarSlider",
                           "var": "s_voiceVolume",
+                          "labelFormat": "%0.0f%%",
+                          "labelScale": 100,
                           "min": 0,
                           "max": 1
                         }
@@ -208,7 +218,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "s_voice"
                         }
                       },
@@ -220,7 +230,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarSelect",
+                          "class": "CvarButtonSelect",
                           "identifier": "voiceMode",
                           "var": "s_voiceMode"
                         }
@@ -263,6 +273,8 @@
                         "control": {
                           "class": "CvarSlider",
                           "var": "s_captureGain",
+                          "labelFormat": "%0.0f%%",
+                          "labelScale": 100,
                           "min": 0,
                           "max": 2,
                           "step": 0.1
@@ -276,7 +288,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "s_captureNormalize"
                         }
                       }

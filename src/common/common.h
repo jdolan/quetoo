@@ -38,16 +38,37 @@
 #include "thread.h"
 
 /**
- * @brief The default game / cgame module name.
+ * @brief The default game / cgame module name: the base directory that every game falls back to,
+ * whose modules stand in for a game's missing ones, and whose write directory holds the configs.
+ * @remarks This is not the game that the product starts in, which is `PRODUCT_GAME`.
  */
 #define DEFAULT_GAME "default"
+
+/**
+ * @brief The product that this build is, `PRODUCT` (configure's `--with-product`), which is also the
+ * product of a client game that names none. Each product keeps a config of its own, named for it, and
+ * one that has none yet starts from this product's. So Aces, built as itself, never takes Quetoo's.
+ */
+#define DEFAULT_PRODUCT PRODUCT
+
+/**
+ * @brief The URL scheme that opens the product to join the server that follows it, e.g.
+ * `quetoo://host:port`. Each product has its own, so that a link opens the product it is for.
+ */
+#define PRODUCT_URL_SCHEME PRODUCT "://"
+
+/**
+ * @brief The menu music of the default product, and of a client game that names none: a track below
+ * `music/`, without its extension.
+ */
+#define DEFAULT_MENU_MUSIC "gtdstudio-explore"
 
 /**
  * @brief Quake net protocol version; this must be changed when the structure
  * of core net messages or serialized data types change. The game and client
  * game maintain `PROTOCOL_MINOR` as well.
  */
-#define PROTOCOL_MAJOR 2039
+#define PROTOCOL_MAJOR 2040
 
 /**
  * @brief The IP address of the master server, where the authoritative list of
@@ -80,6 +101,14 @@
 #define PACKET_MASK   (PACKET_BACKUP - 1)
 
 /**
+ * @brief The entity states retained for delta compression: `PACKET_BACKUP` frames of every entity.
+ * The server's ring is shared by every client, so it sends a frame uncompressed rather than delta
+ * it from states that may have been overwritten.
+ */
+#define ENTITY_STATE_BACKUP (PACKET_BACKUP * MAX_ENTITIES)
+#define ENTITY_STATE_MASK   (ENTITY_STATE_BACKUP - 1)
+
+/**
  * @brief Error categories.
  */
 typedef enum {
@@ -101,7 +130,8 @@ const char *Com_Game(void);
 
 /**
  * @return The game named on the command line: by `+game <name>`, or by `+set game <name>`, as it
- * was named while the game was a variable, which servers' scripts still do. Else `DEFAULT_GAME`.
+ * was named while the game was a variable, which servers' scripts still do. Else the game that the
+ * product starts in, `PRODUCT_GAME`.
  */
 const char *Com_CommandLineGame(void);
 const char *Com_Cgame(void);

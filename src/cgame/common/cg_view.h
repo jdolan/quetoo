@@ -33,7 +33,23 @@ typedef struct {
    * @brief View bob.
    */
   float bob;
+
+  /**
+   * @brief How fast the camera moves, in world units per second, which the listener moves at, and
+   * hears the Doppler effect by: with its subject, unless it stands still to watch them pass.
+   */
+  Vec3 velocity;
 } CGameView;
+
+void Cg_ApplyHeadPose(float unitsPerMetre);
+void Cg_ClearZoom(void);
+void Cg_Zoom_down_f(void);
+void Cg_Zoom_up_f(void);
+void Cg_ZoomIn_down_f(void);
+void Cg_ZoomIn_up_f(void);
+void Cg_ZoomOut_down_f(void);
+void Cg_ZoomOut_up_f(void);
+void Cg_ZoomReset_f(void);
 
 extern CGameView cgameView;
 
@@ -42,4 +58,5 @@ void Cg_CameraModeCycle_f(void);
 bool Cg_FollowEligible(const PlayerState *ps);
 bool Cg_CameraSubject(const PlayerState *ps);
 bool Cg_ViewIsSelf(void);
+void Cg_CinemaCamera(const Vec3 subject, const Vec3 velocity, float radius, const ClientEntity *skip);
 #endif

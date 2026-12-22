@@ -14,8 +14,6 @@
 
 .tile {
   autoresizing-mask: contain;
-  background-color: #0c1f27cc;
-  border-color: #1e4e62;
   border-width: 1;
   padding: 10 16 10 16;
   min-width: 150;
@@ -24,13 +22,10 @@
 
 .statValue > Text {
   font-size: 28;
-  font-style: bold;
-  color: #ffffff;
 }
 
 .statCaption > Text {
   font-size: 12;
-  color: #6a9fb5;
 }
 
 #weapons {

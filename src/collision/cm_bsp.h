@@ -33,19 +33,19 @@
 /**
  * @brief BSP file format limits.
  */
-#define MAX_BSP_ENTITIES_SIZE 0x40000
-#define MAX_BSP_ENTITIES      0x800
+#define MAX_BSP_ENTITIES_SIZE 0x2000000
+#define MAX_BSP_ENTITIES      0x10000
 #define MAX_BSP_MATERIALS     0x400
-#define MAX_BSP_PLANES        0x20000
-#define MAX_BSP_BRUSH_SIDES   0x20000
-#define MAX_BSP_BRUSHES       0x8000
-#define MAX_BSP_VERTEXES      0x80000
-#define MAX_BSP_ELEMENTS      0x800000
-#define MAX_BSP_FACES         0x20000
-#define MAX_BSP_NODES         0x20000
-#define MAX_BSP_LEAF_BRUSHES  0x20000
-#define MAX_BSP_LEAFS         0x20000
-#define MAX_BSP_DRAW_ELEMENTS 0x20000
+#define MAX_BSP_PLANES        0x200000
+#define MAX_BSP_BRUSH_SIDES   0x400000
+#define MAX_BSP_BRUSHES       0x40000
+#define MAX_BSP_VERTEXES      0x400000
+#define MAX_BSP_ELEMENTS      0x1000000
+#define MAX_BSP_FACES         0x100000
+#define MAX_BSP_NODES         0x100000
+#define MAX_BSP_LEAF_BRUSHES  0x100000
+#define MAX_BSP_LEAFS         0x100000
+#define MAX_BSP_DRAW_ELEMENTS 0x100000
 #define MAX_BSP_BLOCKS        0x400
 #define MAX_BSP_MODELS        0x100
 #define MAX_BSP_LIGHTS        0x200
@@ -57,7 +57,8 @@
 #define MAX_BSP_BLOCK_VOXELS  0x800000
 
 /**
- * @brief The BSP block node size.
+ * @brief The default BSP block node size. A map may set a larger one with the worldspawn key
+ * `block_size`, so that a large map still fits in `MAX_BSP_BLOCKS`.
  */
 #define BSP_BLOCK_SIZE 512.f
 
@@ -67,9 +68,10 @@
 #define BSP_VOXEL_SIZE 32.f
 
 /**
- * @brief Largest voxel texture width in voxels (8192 / 32 = 256).
+ * @brief Largest voxel texture width in voxels. This is not derived from the world bounds,
+ * which outgrew it: a dense grid that spanned them would not fit `MAX_BSP_VOXELS_SIZE`.
  */
-#define MAX_BSP_VOXELS_AXIAL (MAX_WORLD_AXIAL / BSP_VOXEL_SIZE)
+#define MAX_BSP_VOXELS_AXIAL 256
 
 /**
  * @brief Largest voxel texture size in voxels.

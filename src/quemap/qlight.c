@@ -389,6 +389,18 @@ CollisionTrace Light_Trace(const Vec3 start, const Vec3 end, int32_t headNode, i
  */
 static void LightWorld(void) {
 
+  // a map lit by the sun alone, such as a large outdoor map, has no use for the voxel grid, and a
+  // dense grid across such a map would not fit the voxels lump; the renderer substitutes one voxel
+  const Entity *voxels = Entity_Value(Cm_Worldspawn(), "voxels");
+  if ((voxels->parsed & ENTITY_INTEGER) && voxels->integer == 0) {
+    Com_Print("Skipping voxels: worldspawn \"voxels\" is 0\n");
+
+    BuildLights();
+    EmitLights();
+    FreeLights();
+    return;
+  }
+
   // build voxel
   const size_t numVoxel = BuildVoxels();
 

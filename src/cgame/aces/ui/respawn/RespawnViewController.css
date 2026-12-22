@@ -1,0 +1,123 @@
+/*
+ * The chart fills the main menu between its menus, but for a column at its right, in which the menu
+ * stands, so that the menu hides none of the chart: the chart's padding is the column's width. The
+ * pilot chooses where to spawn on the chart, and the menu then offers their aircraft. The secondary
+ * menu's Fly flies it.
+ */
+
+#respawnScreen {
+  autoresizing-mask: fill;
+  background-color: #e6d9b9;
+}
+
+#respawnScreen > ChartView {
+  padding-right: 680;
+}
+
+#sidebar {
+  alignment: middle-right;
+  autoresizing-mask: height;
+  border-color: #2a231b;
+  border-width: 2;
+  width: 680;
+  padding: 28 28 28 28;
+}
+
+#respawn {
+  alignment: top-left;
+  spacing: 12;
+}
+
+/* The level's title, its scenario's or else its map's, heads the menu, quieter than the place */
+
+#level > Text {
+  color: #a8261d;
+  font-family: Stardos Stencil;
+  font-size: 28;
+  text-transform: uppercase;
+}
+
+/* The brief, beneath the title, says what the level is for and how to win it: a few lines, quieter than either, in
+   the theme's brown ink, which the parchment panel shows */
+
+#brief > Text {
+  font-size: 16;
+  color: #3a3026;
+}
+
+#place > Text {
+  font-family: Libre Franklin SemiBold;
+  font-size: 24;
+}
+
+/* Until the pilot chooses where to spawn, the menu asks them to, and offers no aircraft */
+
+#respawn #place,
+#respawn .body {
+  visibility: hidden;
+}
+
+#respawnScreen.picked #respawn #place,
+#respawnScreen.picked #respawn .body {
+  visibility: visible;
+}
+
+/* Spectate leaves the pilot's team to watch; a spectator already does */
+
+#respawnScreen.spectating #spectate {
+  visibility: hidden;
+}
+
+/* The preview stands over the form, the two as wide as one another */
+
+#respawn .body {
+  axis: vertical;
+  spacing: 16;
+}
+
+#respawn .form {
+  spacing: 12;
+}
+
+/* The labels share one width, and the selects another, so that the fields share a left and a right
+   edge; a Select sizes itself to its widest option, so its width is pinned with min and max */
+
+#respawn .form > Input {
+  autoresizing-mask: contain;
+  spacing: 12;
+}
+
+#respawn .form > Input > Label {
+  min-width: 96;
+  min-height: 48;
+}
+
+#respawn .form > Input > Select {
+  min-width: 492;
+  max-width: 492;
+  min-height: 48;
+}
+
+/* An aircraft that carries no bombs shows their row, disabled and dimmed */
+
+#respawn .form > Input.disabled Text {
+  color: #221d1759;
+}
+
+/* The preview is as wide as the form, and of the screen's proportion. The aircraft turns against a
+   darker linen, framed in brown, which the preview clears to, as its view's background: a mid tone, so
+   that a clear-doped wing and an olive one both stand out from it */
+
+#respawn AircraftModelView {
+  autoresizing-mask: none;
+  border-color: #7a6649;
+  border-width: 1;
+  padding: 1 1 1 1;
+  width: 600;
+  height: 338;
+}
+
+#respawn AircraftModelView > .modelView {
+  autoresizing-mask: fill;
+  background-color: #c4b797;
+}

@@ -28,8 +28,8 @@
 #include "HomeViewController.h"
 #include "PlayViewController.h"
 #include "SettingsViewController.h"
-
 #include "TeamsViewController.h"
+
 #include "VoteViewController.h"
 
 #include "DialogViewController.h"
@@ -48,20 +48,20 @@ static void didClickNavigateViewController(Button *button) {
   Class *clazz = button->delegate.data;
 
   if (clazz) {
-    ViewController *topViewController = $(this->navigationViewController, topViewController);
-    if (topViewController && $((Object *) topViewController, isKindOfClass, clazz)) {
-      return;
-    }
-
-    $(this->navigationViewController, popToRootViewController);
-    $(this->navigationViewController, popViewController);
-
-    ViewController *viewController = $((ViewController *) _alloc(clazz), init);
-    $(this->navigationViewController, pushViewController, viewController);
-    release(viewController);
+    $(this, navigateToViewController, clazz);
   } else {
     Cg_Warn("Menu item does not provide a ViewController class\n");
   }
+}
+
+/**
+ * @brief ButtonDelegate for Teams.
+ */
+static void didClickTeams(Button *button) {
+
+  MainViewController *this = button->delegate.self;
+
+  $(this, showTeams);
 }
 
 /**
@@ -78,12 +78,7 @@ static void didClickQuit(Button *button) {
 
   MainViewController *this = button->delegate.self;
 
-  $(this, presentDialog, &(const Dialog) {
-    .message = "Are you sure you want to quit?",
-    .ok = "Yes",
-    .cancel = "No",
-    .okFunction = quit
-  });
+  $(this, confirmQuit);
 }
 
 /**
@@ -100,12 +95,7 @@ static void didClickDisconnect(Button *button) {
 
   MainViewController *this = button->delegate.self;
 
-  $(this, presentDialog, &(const Dialog) {
-    .message = "Are you sure you want to disconnect?",
-    .ok = "Yes",
-    .cancel = "No",
-    .okFunction = disconnect
-  });
+  $(this, confirmDisconnect);
 }
 
 #pragma mark - Object
@@ -116,6 +106,10 @@ static void didClickDisconnect(Button *button) {
 static void dealloc(Object *self) {
 
   MainViewController *this = (MainViewController *) self;
+
+  // what the menu shows may be kept by its owner, who must find it with no parent, not a freed one
+  $(this->navigationViewController, popToRootViewController);
+  $(this->navigationViewController, popViewController);
 
   release(this->mainView);
   release(this->navigationViewController);
@@ -139,57 +133,7 @@ static void loadView(ViewController *self) {
 
   $(self, setView, (View *) this->mainView);
 
-  $(this, primaryButton, "Home", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _HomeViewController()
-  });
-
-  $(this, primaryButton, "Games", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _GamesViewController()
-  });
-
-  $(this, primaryButton, "Play", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _PlayViewController()
-  });
-
-  $(this, primaryButton, "Controls", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _ControlsViewController()
-  });
-
-  $(this, primaryButton, "Settings", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _SettingsViewController()
-  });
-
-  $(this, primaryButton, "Quit", &(const ButtonDelegate) {
-    .didClick = didClickQuit,
-    .self = self
-  });
-
-  $(this, secondaryButton, "Teams", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _TeamsViewController()
-  });
-
-  $(this, secondaryButton, "Vote", &(const ButtonDelegate) {
-    .didClick = didClickNavigateViewController,
-    .self = self,
-    .data = _VoteViewController()
-  });
-
-  $(this, secondaryButton, "Disconnect", &(const ButtonDelegate) {
-    .didClick = didClickDisconnect,
-    .self = self
-  });
+  $(this, loadMenus);
 
   $(self, addChildViewController, (ViewController *) this->navigationViewController);
   $(this->mainView->contentView, addSubview, this->navigationViewController->viewController.view);
@@ -209,12 +153,40 @@ static void viewWillAppear(ViewController *self) {
   if (cgameState.numTeams > 0) {
     const int16_t team = cgi.client->frame.ps.stats[STAT_TEAM];
     if (team == TEAM_NONE) {
-      $(this, navigateToViewController, _TeamsViewController());
+      $(this, showTeams);
     }
   }
 }
 
 #pragma mark - MainViewController
+
+/**
+ * @fn void MainViewController::confirmDisconnect(MainViewController *self)
+ * @memberof MainViewController
+ */
+static void confirmDisconnect(MainViewController *self) {
+
+  $(self, presentDialog, &(const Dialog) {
+    .message = "Are you sure you want to disconnect?",
+    .ok = "Yes",
+    .cancel = "No",
+    .okFunction = disconnect
+  });
+}
+
+/**
+ * @fn void MainViewController::confirmQuit(MainViewController *self)
+ * @memberof MainViewController
+ */
+static void confirmQuit(MainViewController *self) {
+
+  $(self, presentDialog, &(const Dialog) {
+    .message = "Are you sure you want to quit?",
+    .ok = "Yes",
+    .cancel = "No",
+    .okFunction = quit
+  });
+}
 
 /**
  * @fn MainViewController *MainViewController::init(MainViewController *self)
@@ -232,6 +204,64 @@ static MainViewController *init(MainViewController *self) {
 }
 
 /**
+ * @fn void MainViewController::loadMenus(MainViewController *self)
+ * @memberof MainViewController
+ */
+static void loadMenus(MainViewController *self) {
+
+  $(self, primaryButton, "Home", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _HomeViewController()
+  });
+
+  $(self, primaryButton, "Games", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _GamesViewController()
+  });
+
+  $(self, primaryButton, "Play", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _PlayViewController()
+  });
+
+  $(self, primaryButton, "Controls", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _ControlsViewController()
+  });
+
+  $(self, primaryButton, "Settings", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _SettingsViewController()
+  });
+
+  $(self, primaryButton, "Quit", &(const ButtonDelegate) {
+    .didClick = didClickQuit,
+    .self = self
+  });
+
+  $(self, secondaryButton, "Teams", &(const ButtonDelegate) {
+    .didClick = didClickTeams,
+    .self = self
+  });
+
+  $(self, secondaryButton, "Vote", &(const ButtonDelegate) {
+    .didClick = didClickNavigateViewController,
+    .self = self,
+    .data = _VoteViewController()
+  });
+
+  $(self, secondaryButton, "Disconnect", &(const ButtonDelegate) {
+    .didClick = didClickDisconnect,
+    .self = self
+  });
+}
+
+/**
  * @fn void MainViewController::navigateToViewController(MainViewController *self, Class *clazz)
  * @memberof MainViewController
  */
@@ -244,11 +274,8 @@ static void navigateToViewController(MainViewController *self, Class *clazz) {
     return;
   }
 
-  $(self->navigationViewController, popToRootViewController);
-  $(self->navigationViewController, popViewController);
-
   ViewController *viewController = $((ViewController *) _alloc(clazz), init);
-  $(self->navigationViewController, pushViewController, viewController);
+  $(self, showViewController, viewController);
   release(viewController);
 }
 
@@ -274,7 +301,7 @@ static void presentDialog(MainViewController *self, const Dialog *dialog) {
  * @fn void MainViewController::primaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate)
  * @memberof MainViewController
  */
-static void primaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate) {
+static Button *primaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate) {
 
   Button *button = $(alloc(Button), initWithTitle, title);
   assert(button);
@@ -286,13 +313,15 @@ static void primaryButton(MainViewController *self, const char *title, const But
 
   $((View *) self->mainView->primaryMenu, addSubview, (View *) button);
   release(button);
+
+  return button;
 }
 
 /**
- * @fn void MainViewController::secondaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate)
+ * @fn Button *MainViewController::secondaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate)
  * @memberof MainViewController
  */
-static void secondaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate) {
+static Button *secondaryButton(MainViewController *self, const char *title, const ButtonDelegate *delegate) {
 
   Button *button = $(alloc(Button), initWithTitle, title);
   assert(button);
@@ -301,6 +330,55 @@ static void secondaryButton(MainViewController *self, const char *title, const B
 
   $((View *) self->mainView->secondaryMenu, addSubview, (View *) button);
   release(button);
+
+  return button;
+}
+
+/**
+ * @fn void MainViewController::showTeams(MainViewController *self)
+ * @memberof MainViewController
+ */
+static void showTeams(MainViewController *self) {
+
+  ViewController *viewController = $(self, teamsViewController);
+  assert(viewController);
+
+  ViewController *topViewController = $(self->navigationViewController, topViewController);
+  if (!topViewController || !$((Object *) topViewController, isKindOfClass, ((Object *) viewController)->clazz)) {
+    $(self, showViewController, viewController);
+  }
+
+  release(viewController);
+}
+
+/**
+ * @fn void MainViewController::showViewController(MainViewController *self, ViewController *viewController)
+ * @memberof MainViewController
+ */
+static void showViewController(MainViewController *self, ViewController *viewController) {
+
+  assert(viewController);
+
+  if ($(self->navigationViewController, topViewController) == viewController) {
+    return;
+  }
+
+  ViewController *that = retain(viewController);
+
+  $(self->navigationViewController, popToRootViewController);
+  $(self->navigationViewController, popViewController);
+
+  $(self->navigationViewController, pushViewController, viewController);
+
+  release(that);
+}
+
+/**
+ * @fn ViewController *MainViewController::teamsViewController(MainViewController *self)
+ * @memberof MainViewController
+ */
+static ViewController *teamsViewController(MainViewController *self) {
+  return $((ViewController *) alloc(TeamsViewController), init);
 }
 
 #pragma mark - Class lifecycle
@@ -316,10 +394,16 @@ static void initialize(Class *clazz) {
   ((ViewControllerInterface *) clazz->interface)->viewWillAppear = viewWillAppear;
 
   ((MainViewControllerInterface *) clazz->interface)->init = init;
+  ((MainViewControllerInterface *) clazz->interface)->confirmDisconnect = confirmDisconnect;
+  ((MainViewControllerInterface *) clazz->interface)->confirmQuit = confirmQuit;
+  ((MainViewControllerInterface *) clazz->interface)->loadMenus = loadMenus;
   ((MainViewControllerInterface *) clazz->interface)->navigateToViewController = navigateToViewController;
   ((MainViewControllerInterface *) clazz->interface)->presentDialog = presentDialog;
   ((MainViewControllerInterface *) clazz->interface)->primaryButton = primaryButton;
   ((MainViewControllerInterface *) clazz->interface)->secondaryButton = secondaryButton;
+  ((MainViewControllerInterface *) clazz->interface)->showTeams = showTeams;
+  ((MainViewControllerInterface *) clazz->interface)->showViewController = showViewController;
+  ((MainViewControllerInterface *) clazz->interface)->teamsViewController = teamsViewController;
 }
 
 /**

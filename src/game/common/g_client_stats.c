@@ -138,6 +138,13 @@ void G_ClientResetStats(GameClient *cl) {
 
   cl->persistent.damageDealt = 0;
   cl->persistent.damageTaken = 0;
+
+#if defined(G_ACES)
+  // aces' own counts of the match, which its scoreboard shows
+  cl->persistent.assists = 0;
+  cl->persistent.flightTime = 0;
+  cl->persistent.objectives = 0;
+#endif
 }
 
 /**
@@ -349,6 +356,48 @@ static void G_WriteStats_Common(GameClient *cl) {
 GameWriteStatsHook G_WriteStats = G_WriteStats_Common;
 
 /**
+ * @brief The tail of the `G_WriteItemStats` hook: the armour, the harm it took, the pickup message,
+ * and the powerups' seconds.
+ */
+static void G_WriteItemStats_Common(GameClient *cl) {
+
+  // armor
+  const GameItem *armor = G_ClientArmor(cl);
+  if (armor) {
+    cl->ps.stats[STAT_ARMOR] = cl->inventory[armor->def.tag];
+  } else {
+    cl->ps.stats[STAT_ARMOR] = 0;
+  }
+
+  cl->ps.stats[STAT_DAMAGE_ARMOR] = cl->damageArmor;
+
+  // pickup message
+  if (gameLevel.time > cl->pickupMsgTime) {
+    cl->ps.stats[STAT_PICKUP] = 0;
+  }
+
+  if (gameLevel.time <= cl->quadDamageTime) {
+    cl->ps.stats[STAT_QUAD_TIME] = ceil((cl->quadDamageTime - gameLevel.time) / 1000.0);
+  } else {
+    cl->ps.stats[STAT_QUAD_TIME] = 0;
+  }
+
+  if (gameLevel.time <= cl->invisibilityTime) {
+    cl->ps.stats[STAT_INVISIBILITY_TIME] = ceil((cl->invisibilityTime - gameLevel.time) / 1000.0);
+  } else {
+    cl->ps.stats[STAT_INVISIBILITY_TIME] = 0;
+  }
+
+  if (gameLevel.time <= cl->invulnerabilityTime) {
+    cl->ps.stats[STAT_INVULNERABILITY_TIME] = ceil((cl->invulnerabilityTime - gameLevel.time) / 1000.0);
+  } else {
+    cl->ps.stats[STAT_INVULNERABILITY_TIME] = 0;
+  }
+}
+
+GameWriteItemStatsHook G_WriteItemStats = G_WriteItemStats_Common;
+
+/**
  * @brief Returns the number of scores written to the buffer.
  */
 static size_t G_UpdateScores(GameScore *scores) {
@@ -372,6 +421,9 @@ static size_t G_UpdateScores(GameScore *scores) {
       s->score = team->frags;
 #if defined(G_CTF)
       s->captures = team->captures;
+#endif
+#if defined(G_ACES)
+      s->objectives = (uint16_t) Maxi(team->objectives, 0);
 #endif
       s->flags = team->id | SCORE_AGGREGATE;
       s++;
@@ -438,13 +490,7 @@ void G_ClientScores(GameClient *cl) {
  */
 void G_ClientStats(GameClient *cl) {
 
-  // armor
-  const GameItem *armor = G_ClientArmor(cl);
-  if (armor) {
-    cl->ps.stats[STAT_ARMOR] = cl->inventory[armor->def.tag];
-  } else {
-    cl->ps.stats[STAT_ARMOR] = 0;
-  }
+  G_WriteItemStats(cl);
 
 #if defined(G_TECH)
   // tech
@@ -460,7 +506,6 @@ void G_ClientStats(GameClient *cl) {
 #endif
 
   // damage received and inflicted
-  cl->ps.stats[STAT_DAMAGE_ARMOR] = cl->damageArmor;
   cl->ps.stats[STAT_DAMAGE_HEALTH] = cl->damageHealth;
   cl->ps.stats[STAT_DAMAGE_INFLICT] = cl->damageInflicted;
 
@@ -474,11 +519,6 @@ void G_ClientStats(GameClient *cl) {
     cl->ps.stats[STAT_HEALTH] = 0;
   } else {
     cl->ps.stats[STAT_HEALTH] = cl->entity->health;
-  }
-
-  // pickup message
-  if (gameLevel.time > cl->pickupMsgTime) {
-    cl->ps.stats[STAT_PICKUP] = 0;
   }
 
   // seconds until a dead player may respawn, for the HUD's countdown of a long delay
@@ -522,24 +562,6 @@ void G_ClientStats(GameClient *cl) {
 
   if (cl->nextWeapon) {
     cl->ps.stats[STAT_WEAPON] |= (cl->nextWeapon->def.tag << 8);
-  }
-
-  if (gameLevel.time <= cl->quadDamageTime) {
-    cl->ps.stats[STAT_QUAD_TIME] = ceil((cl->quadDamageTime - gameLevel.time) / 1000.0);
-  } else {
-    cl->ps.stats[STAT_QUAD_TIME] = 0;
-  }
-
-  if (gameLevel.time <= cl->invisibilityTime) {
-    cl->ps.stats[STAT_INVISIBILITY_TIME] = ceil((cl->invisibilityTime - gameLevel.time) / 1000.0);
-  } else {
-    cl->ps.stats[STAT_INVISIBILITY_TIME] = 0;
-  }
-
-  if (gameLevel.time <= cl->invulnerabilityTime) {
-    cl->ps.stats[STAT_INVULNERABILITY_TIME] = ceil((cl->invulnerabilityTime - gameLevel.time) / 1000.0);
-  } else {
-    cl->ps.stats[STAT_INVULNERABILITY_TIME] = 0;
   }
 
   // copy full inventory to player state for delta-compression over the wire

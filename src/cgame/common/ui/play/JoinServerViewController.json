@@ -61,7 +61,7 @@
                         }
                       },
                       "control": {
-                        "class": "CvarCheckbox",
+                        "class": "CvarToggleSwitch",
                         "identifier": "hideEmpty",
                         "var": "cg_joinServerHideEmpty"
                       }
@@ -74,7 +74,7 @@
                         }
                       },
                       "control": {
-                        "class": "CvarCheckbox",
+                        "class": "CvarToggleSwitch",
                         "identifier": "hideBots",
                         "var": "cg_joinServerHideBots"
                       }

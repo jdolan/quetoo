@@ -220,11 +220,18 @@ void Dirname(const char *in, char *out) {
 /**
  * @brief Removes any file extension(s) from the specified input string.
  */
-void StripExtension(const char *in, char *out) {
+void StripExtension(const char *in, char *out, size_t size) {
+
+  if (size == 0) {
+    return;
+  }
 
   if (in) {
-    const size_t len = Str_Length(in);
-    memmove(out, in, len + 1);
+    // the path may come from a map or a server, and need not fit: it is cut short rather than
+    // written past the end of out, which is often the caller's stack
+    const size_t len = Mini((int32_t) Str_Length(in), (int32_t) size - 1);
+    memmove(out, in, len);
+    out[len] = '\0';
 
     char *ext = Str_FindLastChar(out, '.');
     if (ext) {
@@ -243,8 +250,9 @@ bool StrIsEmoji(const char *c) {
   if (c) {
     if (*c == ESC_EMOJI) {
       c++;
-      if (isalpha(*c)) {
-        while (isalnum(*c) || Str_FindChar("_-", *c)) {
+      if (isalpha((unsigned char) *c)) {
+        // strchr finds the terminator too, so it must be ruled out, or this walks past the end
+        while (isalnum((unsigned char) *c) || (*c && Str_FindChar("_-", *c))) {
           c++;
         }
         if (*c == ESC_EMOJI) {

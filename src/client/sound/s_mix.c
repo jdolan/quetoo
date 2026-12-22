@@ -102,7 +102,7 @@ static bool S_SpatializeChannel(const SoundStage *stage, SoundChannel *ch) {
   }
 
   if (ch->play.pitch) {
-    const float octaves = (float) pow(2.0, 0.69314718 * ((float) ch->play.pitch / TONES_PER_OCTAVE));
+    const float octaves = powf(2.f, (float) ch->play.pitch / TONES_PER_OCTAVE);
     ch->pitch *= octaves;
   }
 
@@ -146,6 +146,14 @@ void S_MixChannels(SoundStage *stage) {
   if (s_doppler->modified) {
     alDopplerFactor(s_doppler->value);
     s_doppler->modified = false;
+  }
+
+  // the distances are in the client game's units, which a module may scale to its own world
+  const float scale = Sound_DistanceScale(stage->unitsPerMetre);
+
+  if (scale != soundContext.distanceScale) {
+    soundContext.distanceScale = scale;
+    alSpeedOfSound(343.3f * 40.f * scale);
   }
 
   alListenerfv(AL_POSITION, stage->origin.xyz);
@@ -206,6 +214,9 @@ void S_MixChannels(SoundStage *stage) {
       continue;
     }
 
+    // a sample may turn relative or not as it plays, as our own engine does when the view leaves the
+    // cockpit for a chase camera, so its position is read as the flag says each frame
+    alSourcei(src, AL_SOURCE_RELATIVE, (ch->play.flags & (S_PLAY_UI | S_PLAY_RELATIVE)) ? 1 : 0);
     alSourcefv(src, AL_POSITION, ch->play.origin.xyz);
 
     if (s_doppler->value) {
@@ -226,7 +237,7 @@ void S_MixChannels(SoundStage *stage) {
 
     if (soundContext.effects.loaded) {
       alSourcei(src, AL_DIRECT_FILTER, (ALint) ch->filter);
-      alSourcef(src, AL_AIR_ABSORPTION_FACTOR, 0.025f); // 0.05 dB/m × (1 m / 40 units)
+      alSourcef(src, AL_AIR_ABSORPTION_FACTOR, 0.025f / scale); // 0.05 dB/m × (1 m / 40 units)
       const ALuint send = (ch->play.flags & S_PLAY_UI) ? AL_EFFECTSLOT_NULL : (ALuint) soundContext.effects.reverbSlot;
       alSource3i(src, AL_AUXILIARY_SEND_FILTER, (ALint) send, 0, (ALint) ch->filter);
     }
@@ -236,15 +247,9 @@ void S_MixChannels(SoundStage *stage) {
 
       alSourcei(src, AL_BUFFER, ch->play.sample->buffer);
 
-      if (ch->play.flags & (S_PLAY_UI | S_PLAY_RELATIVE)) {
-        alSourcei(src, AL_SOURCE_RELATIVE, 1);
-      } else {
-        alSourcei(src, AL_SOURCE_RELATIVE, 0);
-      }
-
       alSourcef(src, AL_ROLLOFF_FACTOR, 1.f);
-      alSourcef(src, AL_REFERENCE_DISTANCE, 256.f);
-      alSourcef(src, AL_MAX_DISTANCE, 2048.f);
+      alSourcef(src, AL_REFERENCE_DISTANCE, stage->referenceDistance > 0.f ? stage->referenceDistance : SOUND_REFERENCE_DISTANCE * scale);
+      alSourcef(src, AL_MAX_DISTANCE, stage->maxDistance > 0.f ? stage->maxDistance : SOUND_MAX_DISTANCE * scale);
 
       if (ch->play.flags & S_PLAY_LOOP) {
         alSourcei(src, AL_LOOPING, 1);

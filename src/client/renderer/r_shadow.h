@@ -48,11 +48,37 @@ typedef struct {
    * @brief The tile size in pixels.
    */
   Uint32 tileSize;
+
+  /**
+   * @brief The directional lights' shadow maps, a layer for each, or a single texel until a
+   * directional light first casts shadows.
+   */
+  Texture *directional;
+
+  /**
+   * @brief The directional shadow map size in pixels.
+   */
+  Uint32 directionalSize;
+
+  /**
+   * @brief The map of the clouds' shadows, as the client game last drew it, or `NULL` until it
+   * first draws one.
+   */
+  Texture *clouds;
+
+  /**
+   * @brief The sampler that the map of the clouds' shadows is read with, clamped to its clear edge.
+   */
+  Sampler *cloudSampler;
 } RenderShadowAtlas;
 
 extern RenderShadowAtlas renderShadowAtlas;
 
+float R_CloudShadowStrength(const RenderView *view);
+SDL_GPUTexture *R_CloudShadowTexture(void);
+void R_UpdateCloudShadows(const RenderView *view, CommandBuffer *commands);
 void R_UpdateLightEntities(const RenderView *view, RenderLight *l, int32_t index);
+void R_UpdateDirectionalLights(const RenderView *view);
 void R_DrawShadows(const RenderView *view);
 void R_ClearShadows(void);
 void R_InitShadows(void);

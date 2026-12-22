@@ -167,7 +167,6 @@ static void loadView(ViewController *self) {
 	assert(this->heroImages);
 
 	$(this->logo, setImageWithResourceName, "ui/loading.png");
-	$(this->progressBar->foreground, setImageWithResourceName, "ui/progress_bar.png");
 
 	$(cgi.threadPool, detach, fetchHeroImages, retain(this->heroImages));
 }

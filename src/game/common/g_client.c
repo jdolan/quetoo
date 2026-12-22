@@ -82,10 +82,56 @@ static bool G_IsDeathCamMod(uint32_t mod) {
 }
 
 /**
- * @brief Make a tasteless death announcement and record scores.
+ * @brief The tail of the `G_ClientKiller` chain: the attacker that dealt the killing blow.
  */
-static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod) {
-  char buffer[MAX_PRINT_MSG];
+static GameEntity *G_ClientKiller_Common(GameClient *cl, GameEntity *attacker, uint32_t mod) {
+  return attacker;
+}
+
+GameClientKillerHook G_ClientKiller = G_ClientKiller_Common;
+
+/**
+ * @brief The tail of the `G_ClientScoreKill` chain: a frag and a point to the killer, or from
+ * them for a teammate, and their team's; or from the client, and their team, for a suicide.
+ */
+static void G_ClientScoreKill_Common(GameClient *cl, GameEntity *attacker, uint32_t mod) {
+
+  const bool frag = attacker && attacker->client && attacker->client != cl;
+  const bool friendlyFire = (mod & MOD_FRIENDLY_FIRE) == MOD_FRIENDLY_FIRE;
+
+  if (frag) {
+    if (friendlyFire) {
+      attacker->client->persistent.frags--;
+      attacker->client->persistent.score--;
+    } else {
+      attacker->client->persistent.frags++;
+      attacker->client->persistent.score++;
+    }
+
+    if (gameLevel.teams && cl->persistent.team && attacker->client->persistent.team) {
+      if (friendlyFire) {
+        attacker->client->persistent.team->frags--;
+      } else {
+        attacker->client->persistent.team->frags++;
+      }
+    }
+  } else {
+    cl->persistent.frags--;
+    cl->persistent.score--;
+
+    if (gameLevel.teams && cl->persistent.team) {
+      cl->persistent.team->frags--;
+    }
+  }
+}
+
+GameClientScoreKillHook G_ClientScoreKill = G_ClientScoreKill_Common;
+
+/**
+ * @brief The tail of the `G_FormatObituary` chain: a tasteless death announcement, by the weapon of a
+ * frag, or by the means of a death by the client's own hand or the world's.
+ */
+static void G_FormatObituary_Common(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
 
   const bool frag = attacker && attacker->client && attacker->client != cl;
 
@@ -268,11 +314,11 @@ static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod)
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wformat-nonliteral"
-    Str_Format(buffer, sizeof(buffer), msg, cl->persistent.netName, attacker->client->persistent.netName);
+    Str_Format(obituary, size, msg, cl->persistent.netName, attacker->client->persistent.netName);
 #pragma clang diagnostic pop
 
     if (friendlyFire) {
-      Str_Append(buffer, " (^1TEAMKILL^7)", sizeof(buffer));
+      Str_Append(obituary, " (^1TEAMKILL^7)", size);
     }
 
   } else { // killed by self or world
@@ -417,11 +463,24 @@ static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod)
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wformat-nonliteral"
-    Str_Format(buffer, sizeof(buffer), msg, cl->persistent.netName);
+    Str_Format(obituary, size, msg, cl->persistent.netName);
 #pragma clang diagnostic pop
   }
+}
+
+GameFormatObituaryHook G_FormatObituary = G_FormatObituary_Common;
+
+/**
+ * @brief Make a tasteless death announcement and record scores.
+ */
+static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod) {
+  char buffer[MAX_PRINT_MSG] = "";
+
+  G_FormatObituary(cl, attacker, mod, buffer, sizeof(buffer));
 
   gi.BroadcastPrint(PRINT_HIGH, "%s\n", buffer);
+
+  const bool frag = attacker && attacker->client && attacker->client != cl;
 
   if (frag) {
 
@@ -436,30 +495,7 @@ static void G_ClientObituary(GameClient *cl, GameEntity *attacker, uint32_t mod)
     }
   }
 
-  if (frag) {
-    if (friendlyFire) {
-      attacker->client->persistent.frags--;
-      attacker->client->persistent.score--;
-    } else {
-      attacker->client->persistent.frags++;
-      attacker->client->persistent.score++;
-    }
-
-    if (gameLevel.teams && cl->persistent.team && attacker->client->persistent.team) {
-      if (friendlyFire) {
-        attacker->client->persistent.team->frags--;
-      } else {
-        attacker->client->persistent.team->frags++;
-      }
-    }
-  } else {
-    cl->persistent.frags--;
-    cl->persistent.score--;
-
-    if (gameLevel.teams && cl->persistent.team) {
-      cl->persistent.team->frags--;
-    }
-  }
+  G_ClientScoreKill(cl, attacker, mod);
 }
 
 /**
@@ -953,63 +989,15 @@ static GameEntity *G_ClientCorpse(GameClient *cl) {
 #define CLIENT_CORPSE_HEALTH 80
 
 /**
- * @brief A client's health is less than or equal to zero. Render death effects, drop
- * certain items we're holding and force the client into a temporary spectator
- * state with the scoreboard shown.
+ * @brief The tail of the `G_ClientLeaveBody` chain: the client leaves a corpse, or giblets if they
+ * were overkilled, which their view follows while their own entity is hidden; and a death camera
+ * watches it after certain deaths.
  */
-static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
+static void G_ClientLeaveBody_Common(GameClient *cl, uint32_t mod, const Vec3 velocity) {
 
-  GameClient *cl = ent->client;
-
-  // gibbing randomizes the corpse velocity, so seed the death camera from the
-  // velocity we actually died with
-  const Vec3 velocity = ent->velocity;
-
-  G_ClientWillDie(cl, attacker, mod);
-
-  G_ClientObituary(cl, attacker, mod);
-
-  G_Ai_Profile_Killed(cl, attacker, mod);
-
-  G_TossInventory(cl);
-  G_TossInvisibility(cl);
-  G_TossInvulnerability(cl);
-
-  if ((gameLevel.gameplay & ~GAMEPLAY_TEAMS) == GAMEPLAY_DEATHMATCH && mod != MOD_TRIGGER_HURT) {
-    const int32_t backpackMode = G_DropBackpackMode();
-    if (backpackMode) {
-      G_DropBackpack(cl, backpackMode == 2);
-    } else {
-      G_TossWeapon(cl);
-    }
-  }
+  GameEntity *ent = cl->entity;
 
   const bool gibbed = ent->health <= -CLIENT_CORPSE_HEALTH;
-
-  uint32_t nadeHoldTime = cl->grenadeHoldTime;
-
-  if (nadeHoldTime != 0) {
-
-    G_ClientProjectile(cl, NULL, NULL, NULL, &ent->s.origin, 1.0);
-
-    G_HandGrenadeProjectile(
-        ent,          // player
-        cl->heldGrenade, // the grenade
-        ent->s.origin,      // starting point
-        Vec3_Up(),        // direction
-        0,            // how fast it flies
-        120,          // damage dealt
-        120,          // knockback
-        cl->heldGrenade->mod == MOD_QUAKE2_HANDGRENADE ? 160.f : 240.f, // blast radius
-        Clampf(3000 - (int32_t) (gameLevel.time - nadeHoldTime), 1, 3000) // time before explode (next think)
-    );
-  }
-
-  cl->grenadeHoldTime = 0;
-  cl->grenadeHoldFrame = 0;
-  cl->heldGrenade = NULL;
-
-  ent->dead = true;
 
   if (gibbed) {
     G_ClientCorpse_Watch(cl, G_Giblets(&(const GameGiblets) {
@@ -1056,19 +1044,7 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
   ent->s.model4 = 0;
   ent->s.sound = 0;
 
-  ent->takeDamage = false;
-  ent->Die = NULL;
-  ent->Pain = NULL;
-
   ent->clipMask = CONTENTS_MASK_CLIP_CORPSE;
-  const float delay = Maxf(0.f, g_respawnDelay->value);
-  cl->respawnTime = gameLevel.time + SECONDS_TO_MILLIS(delay);
-  cl->forceRespawnTime = g_forceRespawn->value > 0.f ?
-    gameLevel.time + SECONDS_TO_MILLIS(Maxf(g_forceRespawn->value, delay)) : 0;
-  cl->pickupMsgTime = 0;
-  cl->ps.stats[STAT_PICKUP] = 0;
-  cl->showScores = true;
-  cl->persistent.deaths++;
 
   if (g_deathCam->integer && G_IsDeathCamMod(mod)) {
 
@@ -1094,6 +1070,84 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
   } else {
     G_ClientDamageKick(cl, cl->right, 60.0);
   }
+}
+
+GameClientLeaveBodyHook G_ClientLeaveBody = G_ClientLeaveBody_Common;
+
+/**
+ * @brief A client's health is less than or equal to zero. Render death effects, drop
+ * certain items we're holding, leave a body by `G_ClientLeaveBody`, and force the
+ * client into a temporary spectator state with the scoreboard shown.
+ */
+static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
+
+  GameClient *cl = ent->client;
+
+  // gibbing randomizes the corpse velocity, so seed the death camera from the
+  // velocity we actually died with
+  const Vec3 velocity = ent->velocity;
+
+  // the one credited with the death, whom the obituary names and scores
+  attacker = G_ClientKiller(cl, attacker, mod);
+
+  G_ClientWillDie(cl, attacker, mod);
+
+  G_ClientObituary(cl, attacker, mod);
+
+  G_Ai_Profile_Killed(cl, attacker, mod);
+
+  G_TossInventory(cl);
+  G_TossInvisibility(cl);
+  G_TossInvulnerability(cl);
+
+  if ((gameLevel.gameplay & ~GAMEPLAY_TEAMS) == GAMEPLAY_DEATHMATCH && mod != MOD_TRIGGER_HURT) {
+    const int32_t backpackMode = G_DropBackpackMode();
+    if (backpackMode) {
+      G_DropBackpack(cl, backpackMode == 2);
+    } else {
+      G_TossWeapon(cl);
+    }
+  }
+
+  uint32_t nadeHoldTime = cl->grenadeHoldTime;
+
+  if (nadeHoldTime != 0) {
+
+    G_ClientProjectile(cl, NULL, NULL, NULL, &ent->s.origin, 1.0);
+
+    G_HandGrenadeProjectile(
+        ent,          // player
+        cl->heldGrenade, // the grenade
+        ent->s.origin,      // starting point
+        Vec3_Up(),        // direction
+        0,            // how fast it flies
+        120,          // damage dealt
+        120,          // knockback
+        cl->heldGrenade->mod == MOD_QUAKE2_HANDGRENADE ? 160.f : 240.f, // blast radius
+        Clampf(3000 - (int32_t) (gameLevel.time - nadeHoldTime), 1, 3000) // time before explode (next think)
+    );
+  }
+
+  cl->grenadeHoldTime = 0;
+  cl->grenadeHoldFrame = 0;
+  cl->heldGrenade = NULL;
+
+  ent->dead = true;
+
+  G_ClientLeaveBody(cl, mod, velocity);
+
+  ent->takeDamage = false;
+  ent->Die = NULL;
+  ent->Pain = NULL;
+
+  const float delay = Maxf(0.f, g_respawnDelay->value);
+  cl->respawnTime = gameLevel.time + SECONDS_TO_MILLIS(delay);
+  cl->forceRespawnTime = g_forceRespawn->value > 0.f ?
+    gameLevel.time + SECONDS_TO_MILLIS(Maxf(g_forceRespawn->value, delay)) : 0;
+  cl->pickupMsgTime = 0;
+  cl->ps.stats[STAT_PICKUP] = 0;
+  cl->showScores = true;
+  cl->persistent.deaths++;
 
   gi.LinkEntity(ent);
 }
@@ -1444,6 +1498,28 @@ static void G_PrepareSpawn_Common(GameClient *cl, GameClientSpawn *spawn) {
 GamePrepareSpawnHook G_PrepareSpawn = G_PrepareSpawn_Common;
 
 /**
+ * @brief The `G_ClientSpawnEffect` default: the teleport's flash and its sound where the client
+ * appears.
+ */
+static void G_ClientSpawnEffect_Common(GameClient *cl) {
+
+  GameEntity *ent = cl->entity;
+
+  ent->s.event = EV_CLIENT_TELEPORT;
+
+  const int32_t teleportSound = gameLevel.items == ITEMS_QUAKE
+    ? gameMedia.sounds.quakeTeleport[RandomRangei(0, 5)]
+    : gameMedia.sounds.teleport;
+
+  G_MulticastSound(&(const GamePlaySound) {
+    .index = teleportSound,
+    .origin = &ent->s.origin,
+  }, MULTICAST_PHS);
+}
+
+GameClientSpawnEffectHook G_ClientSpawnEffect = G_ClientSpawnEffect_Common;
+
+/**
  * @brief The tail of the `G_ClientWillBegin` chain: a notification, so it does nothing.
  */
 static void G_ClientWillBegin_Common(GameClient *cl) {
@@ -1618,16 +1694,8 @@ static void G_ClientRespawn_(GameClient *cl) {
     ent->bounds = G_PlayerBounds();
 
     ent->s.model1 = MODEL_CLIENT;
-    ent->s.event = EV_CLIENT_TELEPORT;
 
-    const int32_t teleportSound = gameLevel.items == ITEMS_QUAKE
-      ? gameMedia.sounds.quakeTeleport[RandomRangei(0, 5)]
-      : gameMedia.sounds.teleport;
-
-    G_MulticastSound(&(const GamePlaySound) {
-      .index = teleportSound,
-      .origin = &ent->s.origin,
-    }, MULTICAST_PHS);
+    G_ClientSpawnEffect(cl);
 
     G_SetAnimation(cl, ANIM_TORSO_STAND1, true);
     G_SetAnimation(cl, ANIM_LEGS_JUMP1, true);
@@ -1753,8 +1821,8 @@ void G_ClientBegin(GameClient *cl) {
   }
   else {
     if (gameLevel.teams) {
-      if (g_autoJoin->value || cl->ai) {
-        G_AddClientToTeam(cl, G_SmallestTeam()->name);
+      if (G_AutoJoin(cl)) {
+        G_AddClientToTeam(cl, (G_RequestedTeam(cl) ?: G_SmallestTeam())->name);
       } else {
         cl->persistent.spectator = true;
       }
@@ -1795,6 +1863,40 @@ void G_ClientBegin(GameClient *cl) {
 }
 
 /**
+ * @brief The tail of the `G_AutoJoin` chain: a bot joins a team, and a player who
+ * asked for one by their `team`, or when `g_autoJoin` is set.
+ */
+static bool G_AutoJoin_Common(const GameClient *cl) {
+  return cl->ai || G_RequestedTeam(cl) || g_autoJoin->integer;
+}
+
+/**
+ * @brief The tail of the `G_ClientRequestTeam` chain: the client joins the team they
+ * asked for, and respawns on it, as soon as they ask.
+ */
+static void G_ClientRequestTeam_Common(GameClient *cl) {
+
+  if (!gameLevel.teams) {
+    return;
+  }
+
+  char name[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "team", name, sizeof(name));
+
+  if (!*name) {
+    return;
+  }
+
+  if (G_AddClientToTeam(cl, name)) {
+    G_ClientRespawn(cl, true);
+  }
+}
+
+GameClientRequestTeamHook G_ClientRequestTeam = G_ClientRequestTeam_Common;
+
+GameAutoJoinHook G_AutoJoin = G_AutoJoin_Common;
+
+/**
  * @brief The client's standing box, which the client game sizes their model by:
  * their own movement parameters once they have moved, and the level's until then.
  */
@@ -1814,12 +1916,43 @@ static const char *G_ClientTintString(const Color color) {
 }
 
 /**
- * @brief Writes the client info that the corpses of @p cl wear to @p info.
+ * @brief The tail of the `G_ClientSkin` chain: the skin the client's user info asks for; on a
+ * team, its model's default skin, which the team's colors tint.
+ */
+static void G_ClientSkin_Common(const GameClient *cl, const char *userInfo, char *skin, size_t size) {
+
+  InfoString_Get(userInfo, "skin", skin, size);
+
+  if (cl->persistent.team) {
+    char *p;
+    if (skin[0] && (p = Str_FindChar(skin, '/'))) {
+      *p = '\0';
+      Str_Copy(skin, va("%s/%s", skin, DEFAULT_USER_SKIN), size);
+    } else {
+      Str_Copy(skin, va("%s/%s", DEFAULT_USER_MODEL, DEFAULT_USER_SKIN), size);
+    }
+  }
+}
+
+GameClientSkinHook G_ClientSkin = G_ClientSkin_Common;
+
+/**
+ * @brief The tail of the `G_ClientInfo` chain: no fields of the module's own.
+ */
+static void G_ClientInfo_Common(const GameClient *cl, const char *userInfo, char *info, size_t size) {
+  *info = '\0';
+}
+
+GameClientInfoHook G_ClientInfo = G_ClientInfo_Common;
+
+/**
+ * @brief Writes the client info that the corpses of @p cl wear to @p info: the module's own @p fields
+ * follow the common ones.
  * @details This is the CS_CLIENTS string without the team and the effect hue. The client game
  * resolves both by client number, and never through a corpse, so a change to either MUST NOT
  * claim a corpse slot.
  */
-static void G_ClientCorpseInfo(const GameClient *cl, char *info, size_t len) {
+static void G_ClientCorpseInfo(const GameClient *cl, const char *fields, char *info, size_t len) {
 
   Str_Format(info, len, "%d\\%s\\%s", TEAM_NONE, cl->persistent.netName, cl->persistent.skin);
 
@@ -1835,6 +1968,8 @@ static void G_ClientCorpseInfo(const GameClient *cl, char *info, size_t len) {
   Str_Append(info, "\\-1\\", len);
   Str_Append(info, va("%g/%g", cl->persistent.standingBounds.mins.z,
                       cl->persistent.standingBounds.maxs.z), len);
+
+  Str_Append(info, fields, len);
 }
 
 /**
@@ -1844,6 +1979,9 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   char name[MAX_NET_NAME];
 
   G_ClientWillChangeUserInfo(cl, userInfo);
+
+  char asked[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "team", asked, sizeof(asked));
 
   // check for malformed or illegal info strings
   if (!InfoString_Validate(userInfo)) {
@@ -1894,9 +2032,12 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
     Str_Append(name, "^7", sizeof(name));
   }
 
+  G_Ai_ColorNamePrefix(cl, name);
+
   if (Str_CompareN(cl->persistent.netName, name, sizeof(cl->persistent.netName))) {
 
-    if (*cl->persistent.netName != '\0') {
+    // an AI player's name changes color with its team, which no one needs to be told
+    if (*cl->persistent.netName != '\0' && !cl->ai) {
       gi.BroadcastPrint(PRINT_MEDIUM, "%s changed name to %s\n", cl->persistent.netName, name);
     }
 
@@ -1905,20 +2046,8 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
 
   const GameTeam *team = cl->persistent.team;
 
-  // set skin; a team wears the model's default skin, and the team colors tint it
-  if (team) {
-    InfoString_Get(userInfo, "skin", s, sizeof(s));
-
-    char *p;
-    if (s[0] && (p = Str_FindChar(s, '/'))) {
-      *p = '\0';
-      Str_Copy(s, va("%s/%s", s, DEFAULT_USER_SKIN), sizeof(s));
-    } else {
-      Str_Copy(s, va("%s/%s", DEFAULT_USER_MODEL, DEFAULT_USER_SKIN), sizeof(s));
-    }
-  } else {
-    InfoString_Get(userInfo, "skin", s, sizeof(s));
-  }
+  // set skin, which everyone draws the client by
+  G_ClientSkin(cl, userInfo, s, sizeof(s));
 
   if (Str_Length(s) && !Str_Find(s, "..")) { // something valid-ish was provided
     Str_Copy(cl->persistent.skin, s, sizeof(cl->persistent.skin));
@@ -1926,9 +2055,16 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
     Str_Copy(cl->persistent.skin, DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN, sizeof(cl->persistent.skin));
   }
 
-  // set effect color
-  if (team) { // players must use teamSkin to change
-    cl->persistent.color = team->color;
+  // set effect color: a team's, which players must use teamSkin to change; but an aces team has no
+  // effect color, only a roundel or a cross, and each pilot's signal flares burn in their own
+#if defined(G_ACES)
+  const GameTeam *effects = NULL;
+#else
+  const GameTeam *effects = team;
+#endif
+
+  if (effects) {
+    cl->persistent.color = effects->color;
   } else {
     InfoString_Get(userInfo, "color", s, sizeof(s));
 
@@ -2002,11 +2138,17 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   Str_Append(clientInfo, va("%g/%g", cl->persistent.standingBounds.mins.z,
                             cl->persistent.standingBounds.maxs.z), sizeof(clientInfo));
 
+  // the module's own fields, which their corpses wear too
+  char fields[MAX_INFO_STRING_STRING];
+  G_ClientInfo(cl, userInfo, fields, sizeof(fields));
+
+  Str_Append(clientInfo, fields, sizeof(clientInfo));
+
   // send it to clients
   gi.SetConfigString(CS_CLIENTS + cl->ps.client, clientInfo);
 
   char corpseInfo[MAX_INFO_STRING_STRING];
-  G_ClientCorpseInfo(cl, corpseInfo, sizeof(corpseInfo));
+  G_ClientCorpseInfo(cl, fields, corpseInfo, sizeof(corpseInfo));
 
   G_ClientCorpseSlot(cl, corpseInfo);
 
@@ -2037,6 +2179,13 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   InfoString_Get(userInfo, "guid", cl->persistent.guid, sizeof(cl->persistent.guid));
 
   G_ClientDidChangeUserInfo(cl);
+
+  // a client in the game who asks for another team, by their team, is answered as the module
+  // decides; one who is connecting is answered as they begin
+  InfoString_Get(userInfo, "team", s, sizeof(s));
+  if (Str_Compare(asked, s) && cl->entity && !gameLevel.intermission.time) {
+    G_ClientRequestTeam(cl);
+  }
 }
 
 /**
@@ -2100,12 +2249,14 @@ void G_ClientDisconnect(GameClient *cl) {
 
   gi.BroadcastPrint(PRINT_HIGH, "%s disconnected\n", cl->persistent.netName);
 
+#if !defined(G_ACES) // an aircraft that leaves doesn't teleport away in a burst of gibs
   if (G_IsMeat(cl->entity)) {
     gi.WriteByte(SV_CMD_MUZZLE_FLASH);
     gi.WriteShort(cl->entity->s.number);
     gi.WriteByte(MZ_LOGOUT);
     gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
   }
+#endif
 
   const uint8_t client = cl->ps.client;
   gi.SetConfigString(CS_CLIENTS + client, "");
@@ -2202,6 +2353,7 @@ static void G_ClientMove(GameClient *cl, PMoveCmd *cmd) {
 
   pm.cmd = *cmd;
   pm.ground = ent->ground;
+  pm.stats = cl->ps.stats;
 
   pm.PointContents = gi.PointContents;
   pm.BoxContents = gi.BoxContents;

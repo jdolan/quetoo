@@ -30,7 +30,7 @@
  * the `demo` server command, which resolves both itself.
  */
 static void demoCommandName(const char *filename, char *out, size_t len) {
-  StripExtension(Basename(filename), out);
+  StripExtension(Basename(filename), out, len);
 
   // the filename ultimately comes from disk (this client's own recording, or one shared by
   // someone else) and is about to be interpolated into a Cbuf command string; sanitize it the

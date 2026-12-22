@@ -25,8 +25,9 @@
 
 #if defined(__SV_LOCAL_H__)
 void Sv_ConfigureEditorEntity(int32_t number);
-void Sv_EditEditorEntity(int32_t number, const char *info);
+bool Sv_EditEditorEntity(int32_t number, const char *info);
 void Sv_FreeEditorEntity(int32_t number);
-void Sv_LoadEditorMap(void);
+void Sv_LoadEditorMap(const Entity *mapListEntry);
+void Sv_ConfigureEditorScenario(void);
 void Sv_SaveEditorMap_f(void);
 #endif

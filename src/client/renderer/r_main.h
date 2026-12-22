@@ -31,6 +31,11 @@ extern Cvar *r_bloom;
 extern Cvar *r_bloomIterations;
 extern Cvar *r_bloomThreshold;
 extern Cvar *r_caustics;
+extern Cvar *r_cloudShadows;
+extern Cvar *r_fog;
+extern Cvar *r_fogNear;
+extern Cvar *r_fogFar;
+extern Cvar *r_horizonDistance;
 extern Cvar *r_framebufferScale;
 extern Cvar *r_fullscreen;
 extern Cvar *r_gpuDriver;
@@ -49,6 +54,9 @@ extern Cvar *r_screenshotFormat;
 extern Cvar *r_shadows;
 extern Cvar *r_shadowQuality;
 extern Cvar *r_shadowTileSize;
+extern Cvar *r_shadowDirectionalCascades;
+extern Cvar *r_shadowDirectionalDistance;
+extern Cvar *r_shadowDirectionalSize;
 extern Cvar *r_specularity;
 extern Cvar *r_swapInterval;
 extern Cvar *r_windowHeight;
@@ -69,6 +77,8 @@ void R_DrawMainView(RenderView *view);
 void R_DrawPlayerModelView(RenderView *view);
 void R_EndFrame(void);
 void R_UpdateUniforms(const RenderView *view);
+Mat4 R_ViewMatrix(const RenderView *view);
+Mat4 R_ModelViewMatrix(const RenderView *view, const Mat4 model);
 
 /**
  * @brief Renderer driver information.
@@ -147,6 +157,50 @@ typedef struct {
 } RenderVoxels;
 
 /**
+ * @brief Mirrors the GLSL DirectionalLight in uniforms.glsl.
+ */
+typedef struct {
+  /**
+   * @brief The direction toward the light.
+   */
+  Vec4 direction;
+
+  /**
+   * @brief The light color (xyz) and intensity (w).
+   */
+  Vec4 color;
+
+  /**
+   * @brief The world size of a shadow map texel in each of its cascades, nearest first, four to a
+   * vector.
+   */
+  Vec4 texels[MAX_DIRECTIONAL_SHADOW_CASCADES / 4];
+
+  /**
+   * @brief The count of its shadow cascades, or 0 if it casts no shadows, and the layer of the
+   * directional shadow maps that its first is drawn to.
+   */
+  int32_t cascades;
+  int32_t layer;
+
+  /**
+   * @brief How much of their shadows the clouds cast in its light, from 0, none, to 1, all, in the
+   * padding that aligns its shadows' transforms.
+   */
+  float clouds;
+  int32_t padding;
+
+  /**
+   * @brief The transforms from world space to each cascade's shadow map.
+   */
+  Mat4 shadows[MAX_DIRECTIONAL_SHADOW_CASCADES];
+} RenderDirectionalLightUniform;
+
+_Static_assert(MAX_DIRECTIONAL_SHADOW_CASCADES % 4 == 0, "texels holds four cascades a vector");
+_Static_assert(offsetof(RenderDirectionalLightUniform, clouds) == 72 && offsetof(RenderDirectionalLightUniform, shadows) == 80,
+               "RenderDirectionalLightUniform must match DirectionalLight in uniforms.glsl");
+
+/**
  * @brief The uniforms block type.
  */
 typedef struct {
@@ -184,6 +238,22 @@ typedef struct {
      * @brief The voxel uniforms.
      */
     RenderVoxels voxels;
+
+    /**
+     * @brief The fog's color, its alpha 1 when there is fog and 0 when there is none.
+     */
+    Vec4 fogColor;
+
+    /**
+     * @brief The distances at which the fog begins and hides everything, the sine of the
+     * elevation to which it hazes the sky, and the distance over which the world's edges fade.
+     */
+    Vec4 fogParams;
+
+    /**
+     * @brief The world's horizontal bounds (mins.xy, maxs.xy), which the edge fog fades toward.
+     */
+    Vec4 fogBounds;
 
     /**
      * @brief The depth range (near, far) in world units.
@@ -270,6 +340,80 @@ typedef struct {
      * @brief The voxel light heatmap mode: 0 is off, 1 flat shades, and 2 tints the diffuse color.
      */
     int32_t drawVoxels;
+
+    /**
+     * @brief The count of directional lights.
+     */
+    int32_t numDirectionalLights;
+
+    /**
+     * @brief The distances from the eye at which the world begins to fade into the sky toward the
+     * horizon, and at which it is lost in it, or 0 for no horizon. It sits with the fog in spirit,
+     * but here in the padding that std140 leaves to align the directional lights to 16 bytes, so
+     * that no other uniform moves.
+     */
+    Vec2 fogHorizon;
+
+    /**
+     * @brief The directional lights.
+     */
+    RenderDirectionalLightUniform directionalLights[MAX_DIRECTIONAL_LIGHTS];
+
+    /**
+     * @brief The tint by which the sky's color is multiplied (xyz), and the share of the sky that
+     * the fog veils (w).
+     */
+    Vec4 skyTint;
+
+    /**
+     * @brief The direction toward the sun (xyz), and the cosine of the angular radius of its disc
+     * (w).
+     */
+    Vec4 sunDirection;
+
+    /**
+     * @brief The color of the sun's disc (xyz), zero for none.
+     */
+    Vec4 sunColor;
+
+    /**
+     * @brief The color of the glow about the sun (xyz), zero for none.
+     */
+    Vec4 sunGlow;
+
+    /**
+     * @brief The share of what lies at and beyond the fog's far distance that the distance fog
+     * hides, from 0 to 1; the height beneath which the fog lies whole, the share of it that lies at
+     * every height, and the height over which it thins by e above its ceiling.
+     */
+    float fogOpacity;
+    float fogCeiling;
+    float fogAbove;
+    float fogFalloff;
+
+    /**
+     * @brief The direction toward the moon (xyz), and the cosine of the angular radius of its disc
+     * (w).
+     */
+    Vec4 moonDirection;
+
+    /**
+     * @brief The color of the moon's lit disc (xyz), zero for none, and the brightness of its halo (w).
+     */
+    Vec4 moonColor;
+
+    /**
+     * @brief The map of the clouds' shadows: where its texels begin on the plane of the clouds'
+     * bases, as they have drifted since it was drawn (xy), and the reciprocal of its extents (zw).
+     */
+    Vec4 cloudShadowMap;
+
+    /**
+     * @brief How far across the plane of the clouds' bases a point is carried toward the light for
+     * each unit that it rises to it (xy), the height of the plane (z), and the reciprocal of the
+     * clouds' depth, from their bases to their tops (w).
+     */
+    Vec4 cloudShadowProjection;
   } block;
 
 } RenderUniforms;

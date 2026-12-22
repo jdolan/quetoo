@@ -1,0 +1,465 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "cg_aces.h"
+#include "cg_aces_windsock.h"
+
+/**
+ * @file
+ * @brief The level's wind, which carries the smoke and the debris as it carries the aircraft, and the
+ * windsocks, which show it, and the gusts, which are heard.
+ */
+
+/**
+ * @brief The gusts as they are heard: a rush of the wind, low and even, which loops without a seam;
+ * and, as they blow harder, a whistle over it.
+ */
+#define CG_WIND_RUSH "ambient/wind_7"
+#define CG_WIND_WHISTLE "ambient/wind_3"
+
+/**
+ * @brief The slipstream, which takes over from the gusts as the aircraft flies: the rush of the air
+ * past the pilot, a strong wind of its own, and the gusts' whistle over it, pitched higher the faster
+ * they fly; and the wires, which sing with the air that passes them, in a note that rises with the
+ * airspeed.
+ */
+#define CG_WIND_SLIPSTREAM "ambient/slipstream"
+#define CG_WIND_WIRES "ambient/wires"
+
+/**
+ * @brief The airspeed, in metres per second, from which the slipstream is heard. It is measured up to
+ * the aircraft's never-exceed speed, so that a dive is a dive in every aircraft, as loud as it can be
+ * flown.
+ */
+#define CG_SLIPSTREAM_AIRSPEED 6.f
+
+/**
+ * @brief How loud each layer of the slipstream is at never-exceed speed, from the cockpit, which is
+ * open; and the fraction of that heard from the chase camera, where it is only the air that rushes
+ * past the aircraft.
+ */
+#define CG_SLIPSTREAM_RUSH_GAIN .75f
+#define CG_SLIPSTREAM_HISS_GAIN .55f
+#define CG_SLIPSTREAM_WIRES_GAIN .22f
+#define CG_SLIPSTREAM_EXTERNAL .35f
+#define CG_SLIPSTREAM_EXTERNAL_WIRES .17f
+
+/**
+ * @brief The seconds in which each layer of the slipstream follows the airspeed.
+ */
+#define CG_SLIPSTREAM_SMOOTH .25f
+
+/**
+ * @brief The peak of the gusts, in metres per second, at which they are heard in full: a gusty day's,
+ * near the ground. Gentler gusts are heard as they rise, but quieter. And the mean wind, a strong
+ * breeze, that is heard in full, as loud as a fifth of a gust.
+ */
+#define CG_WIND_GUST 5.f
+#define CG_WIND_MEAN 12.f
+
+/**
+ * @brief The airspeeds, in metres per second, between which the rush of the air past an aircraft
+ * drowns out the gusts, which are heard in full below the first, at rest or taxiing, and not above
+ * the second, in flight, where an aircraft rides them, and its engine and its wires are heard.
+ */
+#define CG_WIND_AIRSPEED_HEARD 8.f
+#define CG_WIND_AIRSPEED_DROWNED 25.f
+
+/**
+ * @brief The seconds in which the sound swells as a gust comes, and in which it dies away after it.
+ */
+#define CG_WIND_ATTACK .6f
+#define CG_WIND_RELEASE 2.f
+
+static struct {
+
+  /**
+   * @brief The height of the ground beneath the view, which gives the sprites and the debris a height
+   * above the ground to read the wind at.
+   */
+  float windGround;
+
+  /**
+   * @brief The gusts' sounds, and how loud they are this frame, from 0 to 1, which follows how hard
+   * the wind gusts over its mean.
+   */
+  SoundSample *rush, *whistle;
+  float gusting;
+
+  /**
+   * @brief The slipstream's rush and wires, and how loud each of its layers is this frame, which
+   * follows the airspeed.
+   */
+  SoundSample *slipstreamRush, *wires;
+  float slipstream[3];
+} module;
+
+/**
+ * @brief The layers of the slipstream.
+ */
+typedef enum {
+  SLIPSTREAM_RUSH,
+  SLIPSTREAM_HISS,
+  SLIPSTREAM_WIRES,
+} CGameSlipstreamLayer;
+
+/**
+ * @brief The slipstream's layers as they are heard at an airspeed: each one's gain, and its pitch
+ * in tones.
+ */
+typedef struct {
+  float gain[3];
+  int32_t pitch[3];
+} CGameSlipstream;
+
+/**
+ * @brief The most windsocks a level may stand.
+ */
+#define CG_MAX_WINDSOCKS 32
+
+/**
+ * @brief The windsock's models: its pole, which stands still, its frame, which turns, and its sock's
+ * segments, from the mouth to the tail, each bent at its joints.
+ */
+static struct {
+  const RenderModel *pole, *frame, *segments[CG_WINDSOCK_SEGMENTS];
+} windsockModels;
+
+/**
+ * @brief The level's windsocks, `misc_windsock`, which the client game reads from its entities and
+ * draws, each where it stands, at the foot of its pole, as the wind at it hangs it; and the time they
+ * were last moved through it. The game has no use for them, and frees them.
+ */
+static struct {
+  Vec3 origin;
+  float angle;
+  CGameWindsock sock;
+} windsocks[CG_MAX_WINDSOCKS];
+
+static int32_t numWindsocks;
+static uint32_t windsockTime;
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_ParseWind(void) {
+
+  PMoveWind wind = { 0 };
+  sscanf(cgi.ConfigString(CS_WIND), "%f %f %f %f", &wind.speed, &wind.angle, &wind.gust, &wind.turbulence);
+
+  Pm_SetWind(&wind);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_UpdateWind(void) {
+
+  Pm_SetWindTime(cgi.client->time);
+
+  const Vec3 eye = cgi.view->origin;
+  const CollisionTrace ground = cgi.Trace(eye, Vec3_Fmaf(eye, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+  module.windGround = ground.startSolid ? eye.z : ground.end.z;
+}
+
+/**
+ * @see cg_aces.h
+ */
+Vec3 Cg_WindAt_Aces(const Vec3 point) {
+
+  const PMoveWind *wind = Pm_GetWind();
+  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
+    return Vec3_Zero();
+  }
+
+  return Pm_WindAt(point, Maxf(0.f, point.z - module.windGround));
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_LoadWindSound(void) {
+
+  module.rush = cgi.LoadSample(CG_WIND_RUSH, ASSET_CONTEXT_SOUNDS);
+  module.whistle = cgi.LoadSample(CG_WIND_WHISTLE, ASSET_CONTEXT_SOUNDS);
+  module.slipstreamRush = cgi.LoadSample(CG_WIND_SLIPSTREAM, ASSET_CONTEXT_SOUNDS);
+  module.wires = cgi.LoadSample(CG_WIND_WIRES, ASSET_CONTEXT_SOUNDS);
+
+  module.gusting = 0.f;
+  memset(module.slipstream, 0, sizeof(module.slipstream));
+}
+
+/**
+ * @return The tones of a pitch that rises from `from` to `to` octaves as `x` goes from 0 to 1.
+ */
+static int32_t Cg_SlipstreamPitch(float x, float from, float to) {
+  return (int32_t) lroundf((from + (to - from) * x) * TONES_PER_OCTAVE);
+}
+
+/**
+ * @return The slipstream at an airspeed, in metres per second, for an aircraft that must never
+ * exceed `vne`: a rush, a strong wind of its own, from silence at rest to a roar at `vne`, and
+ * brighter as it goes; a hiss over it, the gusts' whistle, which comes in at cruising speed; and,
+ * above it, the wires, whose note rises with the airspeed, and which sing only at speed. From the
+ * chase camera all of it is the air that passes the aircraft, and quieter.
+ */
+static CGameSlipstream Cg_Slipstream(float airspeed, float vne, bool external) {
+
+  const float x = Clampf01((airspeed - CG_SLIPSTREAM_AIRSPEED) / Maxf(vne - CG_SLIPSTREAM_AIRSPEED, 1.f));
+  const float hiss = Clampf01((x - .2f) / .8f);
+  const float wires = Clampf01((x - .4f) / .5f);
+
+  return (CGameSlipstream) {
+    .gain = {
+      [SLIPSTREAM_RUSH] = (external ? CG_SLIPSTREAM_EXTERNAL : 1.f) * CG_SLIPSTREAM_RUSH_GAIN * powf(x, .9f),
+      [SLIPSTREAM_HISS] = (external ? CG_SLIPSTREAM_EXTERNAL : 1.f) * CG_SLIPSTREAM_HISS_GAIN * hiss * hiss * (3.f - 2.f * hiss),
+      [SLIPSTREAM_WIRES] = (external ? CG_SLIPSTREAM_EXTERNAL_WIRES : CG_SLIPSTREAM_WIRES_GAIN) * wires * wires * (3.f - 2.f * wires),
+    },
+    .pitch = {
+      [SLIPSTREAM_RUSH] = Cg_SlipstreamPitch(x, -.1f, .3f),
+      [SLIPSTREAM_HISS] = Cg_SlipstreamPitch(x, 0.f, .4f),
+      // a wire's note is in proportion to the airspeed, and is recorded at about half of `vne`
+      [SLIPSTREAM_WIRES] = (int32_t) lroundf(log2f(.5f + 1.2f * x) * TONES_PER_OCTAVE),
+    },
+  };
+}
+
+/**
+ * @return The slipstream heard this frame, for as long as our aircraft flies, or a demo of its flight
+ * is watched. Its layers swell and die away as the airspeed changes; they take over from the gusts,
+ * and are heard over a throttled engine without drowning one at full power.
+ */
+static CGameSlipstream Cg_UpdateSlipstream(float airspeed) {
+
+  CGameSlipstream slipstream = { 0 };
+
+  if (Cg_IsFlying() || Cg_IsWatchingFlight()) {
+    const PlayerState *ps = &cgi.client->frame.ps;
+    const PMoveAircraft *a = Pm_Aircraft(Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1));
+
+    slipstream = Cg_Slipstream(airspeed, a->vne, cgi.client->thirdPerson);
+  }
+
+  const float step = Minf(1.f, cgi.client->worldMsec / 1000.f / CG_SLIPSTREAM_SMOOTH);
+
+  for (int32_t i = 0; i < 3; i++) {
+    module.slipstream[i] += (slipstream.gain[i] - module.slipstream[i]) * step;
+    slipstream.gain[i] = module.slipstream[i];
+  }
+
+  return slipstream;
+}
+
+/**
+ * @brief Plays one of the wind's samples about the eye, as the gusts and the slipstream are heard in
+ * it together. They share the whistle, and a frame's sound is one channel for each sample and
+ * entity, so the last of two to be added would silence the first. Here they are heard as two sources
+ * of one sound are: by their power, at their pitches weighted by it.
+ */
+static void Cg_AddWind(SoundSample *sample, float gust, int32_t gustPitch, float slip, int32_t slipPitch) {
+
+  const float power = gust * gust + slip * slip;
+
+  if (!sample || power < .01f * .01f) {
+    return;
+  }
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .sample = sample,
+    .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
+    .gain = Minf(1.f, sqrtf(power)),
+    .pitch = (int32_t) lroundf((gust * gust * gustPitch + slip * slip * slipPitch) / power),
+    .entity = Cg_Self()
+  });
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddWindSound(void) {
+
+  const PMoveWind *wind = Pm_GetWind();
+
+  // the air that passes the aircraft, as its own wind is
+  const Vec3 eye = cgi.view->origin;
+  const Vec3 velocity = cgi.client->frame.ps.pmState.velocity;
+  const float airspeed = Vec3_Distance(velocity, Cg_WindAt_Aces(eye));
+
+  const CGameSlipstream slipstream = Cg_UpdateSlipstream(airspeed);
+
+  float level = 0.f;
+  if (wind->speed > 0.f || wind->gust > 0.f) {
+
+    const float height = Maxf(0.f, eye.z - module.windGround);
+
+    float mean;
+    const float gust = Pm_WindGust(eye, height, &mean);
+
+    // a gust is heard as it rises over the mean, in full at half the gusts' peak, which they seldom
+    // pass, and as loud as the gusts are strong
+    const float peak = wind->gust * Pm_WindProfile(height);
+    const float rise = peak > 0.f ? Clampf01(gust / (.5f * peak)) : 0.f;
+    const float strength = Clampf01(peak / CG_WIND_GUST);
+
+    level = Maxf(.2f * Clampf01(mean / CG_WIND_MEAN), rise * (.4f + .6f * strength));
+
+    // the rush of the air past an aircraft that flies drowns them out
+    const float flying = Clampf01((airspeed - CG_WIND_AIRSPEED_HEARD) / (CG_WIND_AIRSPEED_DROWNED - CG_WIND_AIRSPEED_HEARD));
+
+    level *= 1.f - flying * flying * (3.f - 2.f * flying);
+  }
+
+  // it swells as a gust comes, and dies away slower after it, as a gust is heard to
+  const float seconds = cgi.client->worldMsec / 1000.f;
+  const float time = level > module.gusting ? CG_WIND_ATTACK : CG_WIND_RELEASE;
+  module.gusting += (level - module.gusting) * Minf(1.f, seconds / time);
+
+  // and rises a little in pitch as it blows harder, and whistles over its rush
+  float rush = 0.f, whistle = 0.f;
+  int32_t pitch = 0;
+
+  if (module.gusting >= .01f) {
+    const float w = Clampf01((module.gusting - .35f) / .65f);
+
+    rush = .8f * powf(module.gusting, .7f);
+    whistle = .5f * w * w * (3.f - 2.f * w);
+    pitch = (int32_t) lroundf(log2f(1.f + .08f * module.gusting) * TONES_PER_OCTAVE);
+  }
+
+  Cg_AddWind(module.rush, rush, pitch, 0.f, 0);
+  Cg_AddWind(module.slipstreamRush, 0.f, 0, slipstream.gain[SLIPSTREAM_RUSH], slipstream.pitch[SLIPSTREAM_RUSH]);
+  Cg_AddWind(module.whistle, whistle, pitch, slipstream.gain[SLIPSTREAM_HISS], slipstream.pitch[SLIPSTREAM_HISS]);
+  Cg_AddWind(module.wires, 0.f, 0, slipstream.gain[SLIPSTREAM_WIRES], slipstream.pitch[SLIPSTREAM_WIRES]);
+}
+
+/**
+ * @see cg_aces.h
+ */
+CGameSprite *Cg_AddWindSprite(const CGameSprite *sprite) {
+
+  CGameSprite s = *sprite;
+
+  const Vec3 wind = Cg_WindAt(s.origin);
+  if (!Vec3_Equal(wind, Vec3_Zero())) {
+    s.velocity = Vec3_Add(s.velocity, wind);
+    s.acceleration = Vec3_Fmaf(s.acceleration, s.friction * Clampf01(Vec3_Length(wind) / 2.f), Vec3_Normalize(wind));
+  }
+
+  return Cg_AddSprite(&s);
+}
+
+/**
+ * @return The wind at the windsock that stands at the origin: at its sock, its height above the ground.
+ */
+static Vec3 Cg_WindsockWind(const Vec3 origin) {
+  return Pm_WindAt(Vec3_Fmaf(origin, CG_WINDSOCK_HEIGHT, Vec3_Up()), CG_WINDSOCK_HEIGHT);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_LoadWindsocks(void) {
+
+  windsockModels.pole = cgi.LoadModel("models/mapobjects/windsock/pole.obj");
+  windsockModels.frame = cgi.LoadModel("models/mapobjects/windsock/frame.obj");
+
+  for (int32_t i = 0; i < CG_WINDSOCK_SEGMENTS; i++) {
+    windsockModels.segments[i] = cgi.LoadModel(va("models/mapobjects/windsock/sock%d.obj", i));
+  }
+
+  numWindsocks = 0;
+  windsockTime = cgi.client->time;
+
+  const CollisionBsp *bsp = cgi.WorldModel()->bsp->collision;
+  for (int32_t i = 0; i < bsp->numEntities; i++) {
+    const Entity *def = bsp->entities[i];
+
+    if (Str_Compare(cgi.EntityValue(def, "classname")->string, "misc_windsock")) {
+      continue;
+    }
+
+    if (numWindsocks == CG_MAX_WINDSOCKS) {
+      Cg_Warn("More than %d misc_windsock\n", CG_MAX_WINDSOCKS);
+      break;
+    }
+
+    const Vec3 origin = cgi.EntityValue(def, "origin")->vec3;
+    const float angle = cgi.EntityValue(def, "angle")->value;
+    const float phase = fmodf(fabsf(origin.x * .013f + origin.y * .029f), 2.f * (float) M_PI);
+
+    windsocks[numWindsocks].origin = origin;
+    windsocks[numWindsocks].angle = angle;
+    Cg_WindsockInit(&windsocks[numWindsocks].sock, Cg_WindsockWind(origin), angle, phase);
+
+    numWindsocks++;
+  }
+}
+
+/**
+ * @brief Adds a part of a windsock to the scene, drawn as far as the aerodrome's buildings are, to
+ * `cg_buildingDistance`.
+ */
+static void Cg_AddWindsockPart(const RenderModel *model, const Vec3 origin, const Vec3 angles) {
+
+  if (model) {
+    cgi.AddEntity(cgi.view, &(const RenderEntity) {
+      .model = model,
+      .origin = origin,
+      .angles = angles,
+      .scale = 1.f,
+      .lerp = 1.f,
+      .color = Vec4_One(),
+      .fadeDistance = Maxf(cg_buildingDistance->value, 0.f) * cgameUnitsPerMetre,
+    });
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddWindsocks(void) {
+
+  const uint32_t time = cgi.client->time;
+  const float seconds = time > windsockTime ? (time - windsockTime) / 1000.f : 0.f;
+  windsockTime = time;
+
+  for (int32_t i = 0; i < numWindsocks; i++) {
+    CGameWindsock *sock = &windsocks[i].sock;
+    const Vec3 origin = windsocks[i].origin;
+
+    Cg_WindsockUpdate(sock, Cg_WindsockWind(origin), seconds);
+
+    Cg_AddWindsockPart(windsockModels.pole, origin, MakeVec3(0.f, windsocks[i].angle, 0.f));
+
+    const Vec3 angles = MakeVec3(0.f, sock->yaw, 0.f);
+    Cg_AddWindsockPart(windsockModels.frame, origin, angles);
+
+    Vec3 forward, right, up;
+    Vec3_Vectors(angles, &forward, &right, &up);
+
+    for (int32_t j = 0; j < CG_WINDSOCK_SEGMENTS; j++) {
+      Vec3 axes[3], translation, segmentOrigin, segmentAngles;
+      Cg_WindsockFrame(sock, j, axes, &translation);
+      Cg_PartPlace(axes, translation, forward, Vec3_Negate(right), up, origin, &segmentOrigin, &segmentAngles);
+      Cg_AddWindsockPart(windsockModels.segments[j], segmentOrigin, segmentAngles);
+    }
+  }
+}

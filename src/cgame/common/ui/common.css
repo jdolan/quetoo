@@ -3,6 +3,105 @@
   spacing: 12;
 }
 
+/*
+ * The colors of the menu bars, the dialogs and the pages. They are here rather than in each View's
+ * own stylesheet so that a game's stylesheet (Cg_Stylesheet), which the Theme applies after this
+ * one and before any View's, can restyle them.
+ */
+
+#primaryMenu,
+#secondaryMenu {
+  background-color: #222222aa;
+}
+
+#primaryMenu Button,
+#secondaryMenu Button {
+  background-color: #08151a;
+  border-color: #8fc7dcaa;
+}
+
+#primaryMenu Button > Text {
+  font-style: bold;
+}
+
+#dialog {
+  background-color: #08151aaa;
+}
+
+#dialog > Panel {
+  background-color: #08151a;
+}
+
+#dialog > Panel #message > Text {
+  font-style: bold;
+}
+
+.tile {
+  background-color: #0c1f27cc;
+  border-color: #1e4e62;
+}
+
+.statValue > Text {
+  color: #ffffff;
+  font-style: bold;
+}
+
+.statCaption > Text {
+  color: #6a9fb5;
+}
+
+#leaderboard .gold > Text {
+  color: #ffd700;
+}
+
+#leaderboard .silver > Text {
+  color: #c0c0c0;
+}
+
+#leaderboard .bronze > Text {
+  color: #cd7f32;
+}
+
+#leaderboard .me > Text {
+  color: #00c8ff;
+}
+
+.demoItemTitle {
+  background-color: #0a0f12aa;
+}
+
+#servers .error > Text {
+  color: darkred;
+}
+
+#servers .pingUnanswered > Text,
+.joinEmptyState > Text,
+.joinDetailAddress > Text,
+.joinDetailHint > Text,
+.joinDetailCaption > Text {
+  color: #888888;
+}
+
+#servers .pingOver > Text {
+  color: #e06060;
+}
+
+#servers .pingFast > Text {
+  color: #8fc7dc;
+}
+
+JoystickAxisView {
+  -meter-color: #8fc7dc;
+}
+
+JoystickAxisView > .meter {
+  background-color: #dedede18;
+}
+
+JoystickAxisView > .reading > Text {
+  color: #dededeaa;
+}
+
 Box {
   background-color: #08151a88;
   border-color: #1e4e62;
@@ -10,6 +109,38 @@ Box {
 
 Box > Label {
   background-color: #0c1f27;
+}
+
+/* The loading and the update screens: Quetoo's logo in the middle, the map's title on a band of
+   dark teal, and the bar teal */
+
+#loading #logo,
+#updating #logo {
+  alignment: middle-center;
+  height: 360;
+  width: 480;
+}
+
+#loadingInfo {
+  background-color: #08151aaa;
+}
+
+#mapTitle > Text {
+  font-size: 28;
+}
+
+#serverName > Text {
+  color: #8fc7dc;
+}
+
+#loading #progress > .background,
+#updating #progress > .background {
+  background-color: transparent;
+}
+
+#loading #progress > .foreground,
+#updating #progress > .foreground {
+  background-color: #0c6664;
 }
 
 /* A form row fills its Box, and its text field or list takes the width that the label leaves */
@@ -25,6 +156,49 @@ Box > .contentView > Input > Label {
 Box > .contentView > Input > Select,
 Box > .contentView > Input > TextView {
   stretch: true;
+}
+
+/* A command may be bound to more keys than its field has room to name, so the field takes the width
+   its row leaves it, rather than the width of its text, which it clips */
+
+BindTextView {
+  autoresizing-mask: none;
+}
+
+/* Each key bound to a command is a keycap, and a command bound to none says so, dimly */
+
+BindTextView > .keys {
+  alignment: middle-left;
+  axis: horizontal;
+  spacing: 4;
+}
+
+BindTextView > .keys > .keycap {
+  background-color: #dedede18;
+  border-color: #8fc7dc50;
+  border-radius: 3;
+  border-width: 1;
+  padding: 0 6 0 6;
+}
+
+BindTextView > .keys > .unbound > Text {
+  color: #dedede55;
+}
+
+/* The theme's accent marks the option a ButtonSelect has selected, and a switch that is on */
+
+ButtonSelect > StackView > Option {
+  background-color: #dedede10;
+  border-color: #8fc7dc50;
+}
+
+ButtonSelect > StackView > Option:hover {
+  background-color: #1e4e6266;
+}
+
+ButtonSelect > StackView > Option:selected {
+  background-color: #1e4e62;
+  border-color: #8fc7dc;
 }
 
 Checkbox > Control {
@@ -97,6 +271,20 @@ TabView > .tabSelectionView > Label.selected {
 TextView {
   background-color: #dedede10;
   min-width: 200;
+}
+
+ToggleSwitch > Control {
+  background-color: #dedede10;
+  border-color: #8fc7dc50;
+}
+
+ToggleSwitch:selected > Control {
+  background-color: #1e4e62;
+  border-color: #8fc7dc;
+}
+
+ToggleSwitch:selected .knob {
+  background-color: #8fc7dc;
 }
 
 .options {
@@ -458,4 +646,11 @@ AiCollectionItemView > Text {
 
 .aiItemTraits > ProgressBar > Text {
   font-size: 12;
+}
+
+/* A head tracking scalar's slider and its Invert checkbox share a row */
+
+HeadTrackingAxisView {
+  axis: horizontal;
+  spacing: 12;
 }

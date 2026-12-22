@@ -25,12 +25,6 @@
 
 #include <SDL3/SDL_mutex.h>
 
-#define QUETOO_RELEASES_API_URL "https://api.github.com/repos/jdolan/quetoo/releases/latest"
-#define QUETOO_RELEASES_PAGE    "https://github.com/jdolan/quetoo/releases/latest"
-#define QUETOO_DATA_BASE_URL    "https://quetoo-data.s3.amazonaws.com"
-#define QUETOO_DATA_API_URL     "https://api.github.com/repos/jdolan/quetoo-data/releases/latest"
-#define QUETOO_DATA_ARCHIVE     "quetoo-data.zip"
-
 /**
  * @brief Marker a distribution ships beside the installation to claim
  * responsibility for updating the engine itself.
@@ -109,6 +103,7 @@ void Installer_Consent(bool accept);
  * that a restart never lands the player back in the version they just left.
  */
 bool Installer_ShouldRelaunch(void);
+bool Installer_ChangedData(void);
 
 void Installer_ApplyPending(void);
 

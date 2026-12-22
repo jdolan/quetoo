@@ -89,7 +89,11 @@ CGameEntity *Cg_EntityForDefinition(const Entity *e) {
   return NULL;
 }
 
-const CGameEntityClass *cgameEntityClasses[] = {
+/**
+ * @brief Quetoo's classes of the entities that the client game makes from the level's.
+ */
+static const CGameEntityClass *const entityClasses[] = {
+  &cgameLightSun,
   &cgameMiscDust,
   &cgameMiscFlame,
   &cgameMiscModel,
@@ -97,10 +101,19 @@ const CGameEntityClass *cgameEntityClasses[] = {
   &cgameMiscSparks,
   &cgameMiscSprite,
   &cgameMiscSteam,
-  &cgameMiscWeather
 };
 
-const size_t cgameNumEntityClasses = lengthof(cgameEntityClasses);
+/**
+ * @brief The tail of `Cg_EntityClasses`: Quetoo's.
+ */
+static const CGameEntityClass *const *Cg_EntityClasses_Common(size_t *count) {
+
+  *count = lengthof(entityClasses);
+
+  return entityClasses;
+}
+
+CGameEntityClassesHook Cg_EntityClasses = Cg_EntityClasses_Common;
 
 /**
  * @brief Loads entities from the current level.
@@ -112,14 +125,17 @@ void Cg_LoadEntities(void) {
 
   cgameEntities = $(alloc(Vector), initWithSize, sizeof(CGameEntity));
 
+  size_t numClasses;
+  const CGameEntityClass *const *classes = Cg_EntityClasses(&numClasses);
+
   const CollisionBsp *bsp = cgi.WorldModel()->bsp->collision;
   for (int32_t i = 0; i < bsp->numEntities; i++) {
 
     const Entity *def = bsp->entities[i];
     const char *classname = cgi.EntityValue(def, "classname")->string;
 
-    const CGameEntityClass **clazz = cgameEntityClasses;
-    for (size_t j = 0; j < cgameNumEntityClasses; j++, clazz++) {
+    const CGameEntityClass *const *clazz = classes;
+    for (size_t j = 0; j < numClasses; j++, clazz++) {
 
       if (!Str_Compare(classname, (*clazz)->classname)) {
 
@@ -161,6 +177,12 @@ void Cg_LoadEntities(void) {
       }
     }
   }
+
+  for (size_t i = 0; i < numClasses; i++) {
+    if (classes[i]->PostInit) {
+      classes[i]->PostInit();
+    }
+  }
 }
 
 /**
@@ -186,6 +208,14 @@ ClientEntity *Cg_Self(void) {
   }
 
   return cgi.client->entities + index;
+}
+
+/**
+ * @return The entity's velocity, in units per second, by how far it moved between its last two
+ * server frames. An entity that has just appeared, or reappeared, has not moved.
+ */
+Vec3 Cg_EntityVelocity(const ClientEntity *ent) {
+  return Vec3_Scale(Vec3_Subtract(ent->current.origin, ent->prev.origin), 1.f / QUETOO_TICK_SECONDS);
 }
 
 /**
@@ -310,6 +340,9 @@ static void Cg_AnchorProjectile(ClientEntity *ent) {
 void Cg_Interpolate(const ClientFrame *frame) {
 
   cgi.client->entity = Cg_Self();
+
+  // a demo's summary reads the frame's events, which the loop below consumes
+  Cg_UpdateDemoSummary();
 
   for (int32_t i = 0; i < frame->numEntities; i++) {
 

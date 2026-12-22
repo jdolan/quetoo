@@ -30,6 +30,7 @@
 static MainViewController *mainViewController;
 static UpdateViewController *updateViewController;
 static Stylesheet *stylesheet;
+static Stylesheet *moduleStylesheet;
 
 Image *Cg_LoadImageScaled(const char *name, float scale) {
 
@@ -70,10 +71,10 @@ Image *Cg_LoadImage(const char *name) {
 static void Cg_AddEmoji(const char *path, void *data) {
 
   char name[MAX_OS_PATH];
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
 
   char resource[MAX_OS_PATH];
-  StripExtension(path, resource);
+  StripExtension(path, resource, sizeof(resource));
 
   Image *image = Cg_LoadImage(resource);
   if (image) {
@@ -84,6 +85,7 @@ static void Cg_AddEmoji(const char *path, void *data) {
   }
 }
 
+#if !defined(G_ACES)
 /**
  * @brief `FsEnumerator` registering one image with the Theme's icon atlas under its resource
  * name, e.g. `pics/game_ctf`, for Views that fetch app art by `Theme::icon`.
@@ -91,7 +93,7 @@ static void Cg_AddEmoji(const char *path, void *data) {
 static void Cg_AddIcon(const char *path, void *data) {
 
   char resource[MAX_OS_PATH];
-  StripExtension(path, resource);
+  StripExtension(path, resource, sizeof(resource));
 
   Image *image = Cg_LoadImage(resource);
   if (image) {
@@ -101,12 +103,9 @@ static void Cg_AddIcon(const char *path, void *data) {
     Cg_Warn("Failed to load %s\n", path);
   }
 }
+#endif
 
-/**
- * @brief Registers a TTF from the game filesystem with MVC under the given family, so that
- * stylesheets can name it.
- */
-static void Cg_CacheFont(const char *path, const char *family) {
+void Cg_CacheFont(const char *path, const char *family) {
 
   void *ttf;
   const int64_t length = cgi.LoadFile(path, &ttf);
@@ -122,6 +121,24 @@ static void Cg_CacheFont(const char *path, const char *family) {
     Cg_Warn("Failed to load %s\n", path);
   }
 }
+
+/**
+ * @brief The default of `Cg_MainViewController`: Quetoo's main menu.
+ */
+static MainViewController *Cg_MainViewController_Common(void) {
+  return $(alloc(MainViewController), init);
+}
+
+CGameMainViewControllerHook Cg_MainViewController = Cg_MainViewController_Common;
+
+/**
+ * @brief The default of `Cg_Stylesheet`: none, for Quetoo's look, which is `ui/common.css` alone.
+ */
+static Stylesheet *Cg_Stylesheet_Common(void) {
+  return NULL;
+}
+
+CGameStylesheetHook Cg_Stylesheet = Cg_Stylesheet_Common;
 
 void Cg_InitUi(void) {
 
@@ -139,17 +156,25 @@ void Cg_InitUi(void) {
 
   $(theme, addStylesheet, stylesheet);
 
+  // the game's own look goes on top of Quetoo's, and under each View's own stylesheet
+  moduleStylesheet = Cg_Stylesheet();
+  if (moduleStylesheet) {
+    $(theme, addStylesheet, moduleStylesheet);
+  }
+
   // Registered directly rather than through Theme::addIcon, which would repack the atlas
   // once per emoji; one compile covers them all
   ImageAtlas *icons = $(theme, icons);
   cgi.EnumerateFiles("pics/emoji/*", Cg_AddEmoji, icons);
+#if !defined(G_ACES) // the badges are Quetoo's games', and aces is none of them
   cgi.EnumerateFiles("pics/game_*", Cg_AddIcon, icons);
+#endif
 
   if (!$(icons, compile)) {
     Cg_Warn("Failed to compile the icon atlas\n");
   }
 
-  mainViewController = $(alloc(MainViewController), init);
+  mainViewController = Cg_MainViewController();
   assert(mainViewController);
 
   cgi.PushViewController((ViewController *) mainViewController);
@@ -174,10 +199,15 @@ void Cg_ShutdownUi(void) {
   cgi.SetHudViewController(NULL);
   release(cgameHudViewController);
 
+  if (moduleStylesheet) {
+    $(cgi.Theme(), removeStylesheet, moduleStylesheet);
+  }
+
   $(cgi.Theme(), removeStylesheet, stylesheet);
 
   updateViewController = release(updateViewController);
   mainViewController = release(mainViewController);
+  moduleStylesheet = release(moduleStylesheet);
   stylesheet = release(stylesheet);
 }
 
@@ -314,7 +344,7 @@ int32_t Cg_UpdateInstaller(const InstallerStatus *in) {
       askedToInstall = true;
 
       static char message[MAX_STRING_CHARS];
-      Str_Format(message, sizeof(message), "Quetoo %s is available. Install it?", in->currentFile);
+      Str_Format(message, sizeof(message), PRODUCT_SHORT_NAME " %s is available. Install it?", in->currentFile);
 
       Cg_InstallerDialog(message, "Install", Cg_AcceptUpdate);
     }
@@ -363,4 +393,61 @@ void Cg_BindCvar(const Inlet *inlet, ident obj) {
   }
 
   *(Cvar **) inlet->dest = var;
+}
+
+/**
+ * @see cg_ui.h
+ */
+void Cg_ReleasePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view) {
+
+  if (view) {
+    view->texture = release(view->texture);
+  }
+
+  cgi.DestroyFramebuffer(*framebuffer);
+  *framebuffer = NULL;
+}
+
+/**
+ * @see cg_ui.h
+ */
+void Cg_ResizePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view, SDL_Size size) {
+
+  if (*framebuffer && ((*framebuffer)->size.w != size.w || (*framebuffer)->size.h != size.h)) {
+    Cg_ReleasePreviewFramebuffer(framebuffer, view);
+  }
+
+  if (*framebuffer == NULL) {
+
+    // the preview clears to its view's background, so that a stylesheet can match it to what
+    // stands behind the view; a view with none clears to the dark of Quetoo's panels
+    SDL_FColor clear = { .031f, .082f, .102f, 1.f };
+
+    const SDL_Color background = view ? ((View *) view)->backgroundColor : (SDL_Color) { 0 };
+    if (background.a) {
+      clear = (SDL_FColor) { background.r / 255.f, background.g / 255.f, background.b / 255.f, 1.f };
+    }
+
+    *framebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
+      .size = size,
+      .colorAttachments = {
+        { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = clear },
+        { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
+      },
+      .numColorTargets = 2,
+      .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
+    });
+  }
+}
+
+/**
+ * @see cg_ui.h
+ */
+void Cg_PresentPreview(Framebuffer *framebuffer, ImageView *view) {
+
+  Texture *texture = $(framebuffer, resolveColorTexture, 0);
+  if (view->texture != texture) {
+    view->texture = release(view->texture);
+    view->texture = retain(texture);
+  }
 }

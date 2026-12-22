@@ -84,6 +84,7 @@ fix belongs in one of them, make it there rather than working around it here, an
 | `../SDL` | jdolan/SDL at the `ObjectivelyGPU` tag: SDL 3.4.20 plus the SDL_gpu query API. `Quetoo.xcworkspace` builds `SDL3.framework` from it, and the Xcode build fails without it | An SDL_gpu call misbehaves, or the tag moves. See [SDL3 is a fork](#sdl3-is-a-fork) and #1093 |
 | `../ObjectivelyMVC` | The UI toolkit: Views, ViewControllers, the Selector / Style / Stylesheet system, `.json` layouts | Anything under `src/cgame/common/ui/` or `src/client/ui/` misbehaves. Read its `README.md` before touching a View |
 | `../quetoo-data` | Game content: maps, textures, models, sounds, materials, HUD and UI icons | A `.mat` keyword, a model, a skin or an icon is involved |
+| `../aces-data` | The aces game module's content: its maps and terrain, aircraft, liveries, scenery, scenarios, and the scripts that make them | Anything under `target/aces/`, or an aces asset, map or aircraft. Read its `AGENTS.md` |
 | `../quetoo-www` | The website and server browser | Server listing or web-facing behaviour |
 | `../quetoo-stats` | Stats collection | Player or match statistics |
 
@@ -94,8 +95,10 @@ from the sibling checkout. Editing `../ObjectivelyMVC` changes nothing until it 
 installed. **A stale installed header is invisible and produces confusing errors**, so when a
 sibling's API does not match what you read in its source, suspect the installed copy first.
 
-`/usr/local/share/quetoo` is normally a symlink to `../quetoo-data/target`, so content edits take
-effect without installing.
+`/usr/local/share/quetoo` normally holds one symlink per game directory: `default`, `ctf` and the
+others to `../quetoo-data/target/<game>`, and `aces` to `../aces-data/target/aces`, so content edits
+take effect without installing. aces still falls back on `quetoo-data`'s `target/default/` for
+anything `aces-data` lacks, silently.
 
 ### SDL3 is a fork
 
@@ -126,7 +129,7 @@ Exactly one `libSDL3` MUST appear, from `/usr/local/lib`.
 game module, with `target/default/` as the shared base every module falls back to. Engine chrome
 that renders before a game module loads — backgrounds, fonts, conback, loading, the progress bar,
 menu sounds — lives in **this** repo instead. In-game content, including HUD and UI icons under
-`pics/`, lives in `quetoo-data`.
+`pics/`, lives in `quetoo-data`. `aces-data` is laid out the same way, for the `aces` directory alone.
 
 An entity is defined in four places across three repos, and drift runs both ways, including back
 from TrenchBroom. Check all of them before concluding a definition is wrong.
@@ -187,14 +190,34 @@ Changing these breaks something this repository cannot see.
 - **Protocol versions.** `PROTOCOL_MAJOR` is the engine wire format, `PROTOCOL_MINOR` is game-module
   behaviour. `GAME_API_VERSION` and `CGAME_API_VERSION` gate module loading and are a source-level
   contract for out-of-tree mods.
+- **Each product's installer reads what its releases and its data publish.** The product table
+  names them (`PRODUCT_RELEASES`, `PRODUCT_RELEASE_PREFIX` and `PRODUCT_DATA_*`). Quetoo updates
+  from `jdolan/quetoo`'s latest release, and syncs `default` and `ctf` from the `quetoo-data` bucket,
+  starting from `quetoo-data.zip`. Aces updates from the newest `aces-v*` release of the same
+  repository, which `release.yml` cuts beside each `v*` and never marks latest, and syncs `aces` from
+  the bucket `wickedoldgames-aces-data`, starting from `aces-data.zip`; `aces-data` publishes both.
+  The installer looks up a release asset by its name, `<product>-<platform>` (`INSTALLER_ASSET`), and
+  a game's files at `<url>/<game>/manifest.mf`. Rename an asset, a tag prefix or a bucket in a
+  workflow, and installed copies stop updating without a word.
 
 ## Ordering that no call site shows
 
-- `Cl_InitKeys` runs early in `Cl_Init` and calls `Cbuf_Execute()` immediately, so the engine's
-  default binds and the `quetoo.cfg` they exec run **before** any module loads or registers its
-  commands. The client game's default binds come later, from `cge.BindKeys`, and fill only the
-  keys that are still unbound, so a config bind wins. The client calls it when a different client
-  game loads, and not on `r_restart`.
+- Each product keeps a config of its own, named for the product that its client game exports with
+  `Cg_Product` (`GAME_PRODUCT` in the module's `g_types.h`): `quetoo.cfg` for `default`, `ctf`,
+  `lithium` and `race`, and `aces.cfg` for `aces`. `Cl_Init` opens the startup client game only to
+  ask its product, and `Cl_SetProduct` executes the engine's default binds and that config at once,
+  **before** the renderer, the sound or any module initializes or registers its commands. The client
+  game's default binds come later, from `cge.BindKeys`, and fill only the keys that are still
+  unbound, so a config bind wins. The client calls it when a different client game loads, and not on
+  `r_restart`.
+- A `game` change to another product swaps the configs in `Cl_InitCgame`, after the outgoing client
+  game shuts down and before the incoming one initializes, so the same guarantees hold. The outgoing
+  config is written, every bind and archived cvar but `guid` goes back to its default, and the
+  incoming config runs through `Cbuf_ExecuteText`, ahead of the commands queued after `game` and of
+  the new game's `autoexec.cfg`. A changed renderer or sound cvar queues `r_restart` or `s_restart`.
+  A product's first config is a copy of the built product's (`DEFAULT_PRODUCT`): `quetoo.cfg` in a
+  Quetoo build, so Aces as a mod starts from it, and none in an Aces build. Every config lives in
+  the default game's write directory, `<user dir>/default/` or the `-w` directory.
 - A config can set a cvar before the owning subsystem registers it. `Cvar_Set_` creates it through
   `Cvar_Add`, and the owner's `Cvar_Add` adopts it. A name that differs from the registered name by
   more than case makes a separate cvar, which nothing reads.
@@ -221,6 +244,25 @@ autoreconf -i
 make -j8
 make check                       # 22 Check suites under src/tests
 ```
+
+`--with-product` picks what is built: Quetoo (the default), or `aces`, which builds Aces: Wind in
+the Wires as itself (#1226). Each product has its default `--with-games`: `ctf default lithium race`,
+or `aces`. Add `aces` to Quetoo's to run it as a mod. The product sets the executables (`aces`,
+`aces-dedicated`), the window title and icon, the save folder (`WickedOldGames/Aces`), the app
+bundle and the game it starts in, `PRODUCT_GAME`.
+
+- `DEFAULT_GAME` stays `default` in every product: it is the base directory that every game falls
+  back to, which holds the engine's shaders and menus. Aces needs it as much as Quetoo does.
+- configure.ac's product table is the one place a product is spelled, but for the MSVC build, which
+  has no configure and spells it again in `Quetoo.vs15/src/config.h`. `Quetoo.vs15/aces.sln` builds
+  Aces, to `bin\x64ReleaseAces`, as does any solution given `/p:QuetooProduct=aces`.
+- Engine code that depends on what a product installs, rather than on which game runs, MUST test a
+  capability from the product table, never the product's name. `PRODUCT_QUETOO_DATA`, for example,
+  is 1 when the product installs quetoo-data. The table spells each capability as 0 or 1, so a plain
+  `if (!PRODUCT_QUETOO_DATA)` compiles in every product, where an `#if` would hide one product's
+  code from the other's build. A game's rules still go through hooks or `G_ACES`.
+- The tree builds only in its source directory, not in a separate build directory. Build a second
+  product in a second worktree, as CI does.
 
 Quetoo also ships Xcode (`Quetoo.xcodeproj`) and MSVC (`Quetoo.vs15/`) projects.
 

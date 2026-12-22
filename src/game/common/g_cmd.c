@@ -609,28 +609,6 @@ bool G_AddClientToTeam(GameClient *cl, const char *teamName) {
 }
 
 /**
- * @brief Handles the team command, assigning the client to the named team.
- */
-static void G_Team_f(GameClient *cl) {
-
-  if (gameLevel.teams && gi.Argc() != 2) {
-    gi.ClientPrint(cl, PRINT_HIGH, "Usage: %s <team name>\n", gi.Argv(0));
-    return;
-  }
-
-  if (!gameLevel.teams) {
-    gi.ClientPrint(cl, PRINT_HIGH, "Teams are disabled\n");
-    return;
-  }
-
-  if (!G_AddClientToTeam(cl, gi.Argv(1))) {
-    return;
-  }
-
-  G_ClientRespawn(cl, true);
-}
-
-/**
  * @brief Handles the spectate and join commands to toggle a client's spectator state.
  */
 static void G_Spectate_f(GameClient *cl) {
@@ -649,10 +627,12 @@ static void G_Spectate_f(GameClient *cl) {
 
     G_TossInventory(cl);
 
+#if !defined(G_ACES) // nor one whose pilot turns spectator
     gi.WriteByte(SV_CMD_MUZZLE_FLASH);
     gi.WriteShort(cl->entity->s.number);
     gi.WriteByte(MZ_LOGOUT);
     gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
+#endif
 
     G_ClientSpectate(cl, true);
     return;
@@ -665,10 +645,10 @@ static void G_Spectate_f(GameClient *cl) {
     }
 
     if (gameLevel.teams) {
-      if (g_autoJoin->value) { // assign them to a team
-        G_AddClientToTeam(cl, G_SmallestTeam()->name);
+      if (G_AutoJoin(cl)) { // assign them to the team they asked for, or the smallest
+        G_AddClientToTeam(cl, (G_RequestedTeam(cl) ?: G_SmallestTeam())->name);
       } else { // or ask them to pick
-        gi.ClientPrint(cl, PRINT_HIGH, "Use team <team name> to join the game\n");
+        gi.ClientPrint(cl, PRINT_HIGH, "Set team to a team's name to join the game\n");
         return;
       }
     }
@@ -860,8 +840,6 @@ void G_ClientCommand(GameClient *cl) {
 
   if (Str_Compare(cmd, "spectate") == 0 || Str_Compare(cmd, "join") == 0) {
     G_Spectate_f(cl);
-  } else if (Str_Compare(cmd, "team") == 0) {
-    G_Team_f(cl);
   } else if (Str_Compare(cmd, "use") == 0) {
     G_Use_f(cl);
   } else if (Str_Compare(cmd, "drop") == 0) {

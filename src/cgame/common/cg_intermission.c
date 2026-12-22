@@ -80,7 +80,7 @@ static bool Cg_ParseConfigString_Intermission(int32_t index) {
   const GameNextMapMode mode = (GameNextMapMode) strtol(fields[NEXT_MAP_CS_MODE], NULL, 10);
   const size_t minimum = NEXT_MAP_CS_FIELDS_FOR(mode == NEXT_MAP_PRACTICE ? 0 : 1);
 
-  if (count < minimum || (count - NEXT_MAP_CS_MAPS) % 2) {
+  if (count < minimum || (count - NEXT_MAP_CS_MAPS) % NEXT_MAP_CS_FIELDS_PER_MAP) {
     Cg_Warn("Invalid next map: %s\n", s);
     return true;
   }
@@ -88,16 +88,22 @@ static bool Cg_ParseConfigString_Intermission(int32_t index) {
   nextMap->active = true;
   nextMap->voting = mode == NEXT_MAP_VOTE;
   nextMap->practice = mode == NEXT_MAP_PRACTICE;
-  nextMap->numMaps = (int32_t) (count - NEXT_MAP_CS_MAPS) / 2;
+  nextMap->numMaps = (int32_t) (count - NEXT_MAP_CS_MAPS) / NEXT_MAP_CS_FIELDS_PER_MAP;
 
   for (int32_t i = 0; i < nextMap->numMaps; i++) {
-    Str_Copy(nextMap->maps[i], fields[NEXT_MAP_CS_MAPS + i * 2], MAX_QPATH);
-    nextMap->votes[i] = (int32_t) strtol(fields[NEXT_MAP_CS_MAPS + i * 2 + 1], NULL, 10);
+    char **candidate = &fields[NEXT_MAP_CS_MAPS + i * NEXT_MAP_CS_FIELDS_PER_MAP];
+
+    Str_Copy(nextMap->maps[i], candidate[0], MAX_QPATH);
+    Str_Copy(nextMap->scenarios[i], candidate[1], MAX_QPATH);
+    Str_Copy(nextMap->titles[i], candidate[2], MAX_QPATH);
+    nextMap->votes[i] = (int32_t) strtol(candidate[3], NULL, 10);
   }
 
   // only the names and the mode cost anything to show, so the tally moving is not a redraw
   if (nextMap->numMaps != was.numMaps
       || memcmp(was.maps, nextMap->maps, sizeof(was.maps))
+      || memcmp(was.scenarios, nextMap->scenarios, sizeof(was.scenarios))
+      || memcmp(was.titles, nextMap->titles, sizeof(was.titles))
       || nextMap->voting != was.voting
       || nextMap->practice != was.practice) {
     nextMapGeneration++;

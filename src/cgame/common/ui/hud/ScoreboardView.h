@@ -165,6 +165,17 @@ struct ScoreboardViewInterface {
   ScoreView *(*scoreView)(ScoreboardView *self, const GameScore *score);
 
   /**
+   * @fn const char *ScoreboardView::teamTotal(const ScoreboardView *self, const CGameTeamInfo *team, const GameScore *score)
+   * @brief The total a team's column leads with: its frags, or in CTF its captures.
+   * @param self The ScoreboardView.
+   * @param team The team.
+   * @param score The team's aggregate score.
+   * @return The total, which MUST remain valid until the column is built.
+   * @memberof ScoreboardView
+   */
+  const char *(*teamTotal)(const ScoreboardView *self, const CGameTeamInfo *team, const GameScore *score);
+
+  /**
    * @fn const char *ScoreboardView::valueForField(const ScoreboardView *self, const GameScore *score, size_t field)
    * @brief The value of the field at `field` for `score`.
    * @param self The ScoreboardView.

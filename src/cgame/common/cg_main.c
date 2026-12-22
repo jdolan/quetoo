@@ -22,6 +22,11 @@
 #include "cg_local.h"
 
 CGameState cgameState;
+
+float cgameUnitsPerMetre = CG_UNITS_PER_METRE;
+
+float cgameSoundReference, cgameSoundMax;
+float cgameFollowNear, cgameFollowFar;
 GameInfo cgameInfo;
 
 Cvar *cg_addAtmospheric;
@@ -63,8 +68,10 @@ Cvar *cg_entityBob;
 Cvar *cg_entityRotate;
 Cvar *cg_forceSkin;
 Cvar *cg_fov;
-Cvar *cg_fovZoom;
+Cvar *cg_fovZoomMin;
+Cvar *cg_fovZoomMax;
 Cvar *cg_fovInterpolate;
+Cvar *cg_zoomSpeed;
 Cvar *cg_hitSound;
 Cvar *cg_hud;
 Cvar *cg_predict;
@@ -161,6 +168,8 @@ static void Cg_Init(void) {
 
   Cg_InitInput();
 
+  Cg_InitDemo();
+
   Cg_InitNav();
 
   cg_addAtmospheric = cgi.AddCvar("cg_addAtmospheric", "1", CVAR_ARCHIVE, "Controls the intensity of atmospheric effects.");
@@ -169,7 +178,7 @@ static void Cg_Init(void) {
   cg_addFlares = cgi.AddCvar("cg_addFlares", "1", CVAR_ARCHIVE, "Toggles adding flare effects to light sources.");
   cg_addLights = cgi.AddCvar("cg_addLights", "1", 0, "Toggles adding dynamic lights to the scene.");
   cg_addSprites = cgi.AddCvar("cg_addSprites", "1", 0, "Toggles adding sprites to the scene.");
-  cg_addWeather = cgi.AddCvar("cg_addWeather", "1", CVAR_ARCHIVE, "Controls the intensity of weather effects.");
+  cg_addWeather = cgi.AddCvar("cg_addWeather", "1", CVAR_ARCHIVE, "Whether to draw the rain, the snow and the ash, which the server decides, and to play their sounds. Their fog, which hides what everyone sees, is drawn regardless.");
   cg_bob = cgi.AddCvar("cg_bob", "1", CVAR_ARCHIVE, "Scales the view and weapon bob while moving, and the weapon's drop, raise and kick (0 to 2).");
   cg_drawBlend = cgi.AddCvar("cg_drawBlend", "1", CVAR_ARCHIVE, "Controls the intensity of screen alpha-blending.");
   cg_drawBlendDamage = cgi.AddCvar("cg_drawBlendDamage", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when taking damage.");
@@ -202,8 +211,10 @@ static void Cg_Init(void) {
   cg_entityRotate = cgi.AddCvar("cg_entityRotate", "1", CVAR_ARCHIVE, "Controls the rotation of items");
   cg_forceSkin = cgi.AddCvar("cg_forceSkin", "", CVAR_ARCHIVE | CVAR_R_MEDIA, "Force all other players to use this model/skin (e.g. \"enforcer/default\").");
   cg_fov = cgi.AddCvar("cg_fov", "110", CVAR_ARCHIVE, "Horizontal field of view, in degrees, at a 16:9 reference aspect ratio. Automatically scaled for your display's actual aspect ratio.");
-  cg_fovZoom = cgi.AddCvar("cg_fovZoom", "55", CVAR_ARCHIVE, "Zoomed in field of view");
-  cg_fovInterpolate = cgi.AddCvar("cg_fovInterpolate", "1", CVAR_ARCHIVE, "Interpolate between field of view changes (default 1.0).");
+  cg_fovZoomMin = cgi.AddCvar("cg_fovZoomMin", "55", CVAR_ARCHIVE, "The narrowest field of view, in degrees, that the zoom reaches, and the one that +zoom holds.");
+  cg_fovZoomMax = cgi.AddCvar("cg_fovZoomMax", "140", CVAR_ARCHIVE, "The widest field of view, in degrees, that the zoom reaches: wider than cg_fov, to see more for a moment.");
+  cg_fovInterpolate = cgi.AddCvar("cg_fovInterpolate", "1", CVAR_ARCHIVE, "The time, in tenths of a second, in which the view eases most of the way to a new field of view, or 0 to change at once.");
+  cg_zoomSpeed = cgi.AddCvar("cg_zoomSpeed", "1.5", CVAR_ARCHIVE, "How fast holding +zoomIn or +zoomOut zooms, in doublings of the magnification a second.");
   cg_hitSound = cgi.AddCvar("cg_hitSound", "1", CVAR_ARCHIVE, "Play a hit sound when damaging an enemy.");
   cg_hud = cgi.AddCvar("cg_hud", "default", CVAR_ARCHIVE, "The HUD variant: the ui/hud/<name> directory its layout and style are read from (Default is default)");
   cg_predict = cgi.AddCvar("cg_predict", "1", 0, "Use client side movement prediction");
@@ -214,7 +225,7 @@ static void Cg_Init(void) {
   // is being watched, so a persisted value would be one the player never chose
   cg_cameraMode = cgi.AddCvar("cg_cameraMode", "0", 0,
                                "How the spectator and demo playback camera frames its subject: "
-                               "0 first person, 1 third person, 2 follow.");
+                               "0 first person, 1 third person, 2 follow, 3 cinema.");
 
   cg_thirdPerson = cgi.AddCvar("cg_thirdPerson", "0", CVAR_ARCHIVE | CVAR_DEVELOPER, "Activate third person perspective.");
   cg_thirdPersonX = cgi.AddCvar("cg_thirdPersonX", "-200", CVAR_ARCHIVE, "The x offset for third person perspective.");
@@ -232,8 +243,10 @@ static void Cg_Init(void) {
 #endif
   cg_pants = cgi.AddCvar("pants", "default", CVAR_USER_INFO | CVAR_ARCHIVE, "Specifies your pants color, in the hex format \"rrggbb\". \"default\" uses the skin or team's defaults.");
   cg_shirt = cgi.AddCvar("shirt", "default", CVAR_USER_INFO | CVAR_ARCHIVE, "Specifies your shirt color, in the hex format \"rrggbb\". \"default\" uses the skin or team's defaults.");
-  cg_skin = cgi.AddCvar("skin", "enforcer/default", CVAR_USER_INFO | CVAR_ARCHIVE, "Your player model and skin.");
+  cg_skin = cgi.AddCvar("skin", CG_DEFAULT_MODEL "/" CG_DEFAULT_SKIN, CVAR_USER_INFO | CVAR_ARCHIVE, "Your player model and skin.");
   cg_skin->Autocomplete = Cg_SkinAutocomplete_f;
+
+  cgi.AddCvar("team", "", CVAR_USER_INFO, "The team you play for, by its name, in team play, this session. Empty, the server assigns you one, or you spectate until you choose.");
 
   editor = cgi.GetCvar("editor");
 
@@ -249,7 +262,6 @@ static void Cg_Init(void) {
   cgi.AddCmd("give", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("god", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("noClip", NULL, CMD_CGAME, NULL);
-  cgi.AddCmd("team", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("teamName", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("teamSkin", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("spectate", NULL, CMD_CGAME, NULL);
@@ -257,6 +269,8 @@ static void Cg_Init(void) {
   cgi.AddCmd("ready", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("unready", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("playerList", NULL, CMD_CGAME, NULL);
+  cgi.AddCmd("chaseNext", NULL, CMD_CGAME, "Chase the next player, as a spectator or while dead.");
+  cgi.AddCmd("chasePrevious", NULL, CMD_CGAME, "Chase the previous player, as a spectator or while dead.");
   cgi.AddCmd("chaseStop", NULL, CMD_CGAME, "Stop chasing and return to free spectator flight.");
 
   cgi.AddCmd("camera", Cg_CameraModeCycle_f, CMD_CGAME,
@@ -264,8 +278,6 @@ static void Cg_Init(void) {
              "(demo playback and spectating).");
 
   Cg_InitGameInfo();
-
-  Cg_InitUi();
 
   Cg_InitHud();
 
@@ -283,6 +295,14 @@ static void Cg_Init(void) {
 
   Cg_Module_Init();
 
+  // the main menu is the module's, from Cg_MainViewController, which the module has just installed
+  Cg_InitUi();
+
+  // the sound distances follow the module's scale, which it has just set
+  cgi.stage->unitsPerMetre = cgameUnitsPerMetre;
+  cgi.stage->referenceDistance = cgameSoundReference;
+  cgi.stage->maxDistance = cgameSoundMax;
+
   Cg_Practice_Init();
 
   cge.ClipEntity = Cg_ClipEntity;
@@ -299,6 +319,8 @@ static void Cg_Shutdown(void) {
 
   cgi.Print("Client game module shutdown...\n");
 
+  Cg_ClearDemo();
+
   Cg_FreeMedia();
 
   Cg_ShutdownUi();
@@ -308,6 +330,9 @@ static void Cg_Shutdown(void) {
   Cg_ShutdownDiscord();
 
   Cg_Module_Shutdown();
+
+  cgi.stage->unitsPerMetre = 0.f;
+  cgi.stage->referenceDistance = cgi.stage->maxDistance = 0.f;
 
   cgi.FreeTag(MEM_TAG_CGAME_LEVEL);
   cgi.FreeTag(MEM_TAG_CGAME);
@@ -384,6 +409,12 @@ static void Cg_UpdateConfigString(int32_t i) {
       return;
     case CS_ITEM_SET:
       cgameState.items = (GameItems) strtol(s, NULL, 10);
+      return;
+    case CS_PRECIPITATION:
+      Cg_ParsePrecipitation();
+      return;
+    case CS_SUN:
+      Cg_ParseSun();
       return;
 #if defined(G_HOOK)
     case CS_HOOK_PULL_SPEED: {
@@ -488,6 +519,10 @@ static void Cg_ParsedMessage(int32_t cmd, void *data) {
     case SV_CMD_CONFIG_STRING:
       Cg_UpdateConfigString((int32_t) (intptr_t) data);
       break;
+
+    case SV_CMD_PRINT:
+      Cg_DemoSummaryPrint(data);
+      break;
   }
 }
 
@@ -585,7 +620,11 @@ static void Cg_ClearState(void) {
 
   memset(&cgameState, 0, sizeof(cgameState));
 
+  Cg_ClearDemo();
+
   Cg_ClearInput();
+
+  Cg_ClearZoom();
 
   Cg_ClearDelayedSamples();
 
@@ -624,7 +663,19 @@ static void Cg_PrepareScene(const ClientFrame *frame) {
   Cg_PrepareNav(frame);
 
   Cg_Practice_CheckPause();
+
+  Cg_UpdateWeather();
+
+  Cg_SceneWillPopulate(frame);
 }
+
+/**
+ * @brief The tail of the `Cg_SceneWillPopulate` chain: a notification, so it does nothing.
+ */
+static void Cg_SceneWillPopulate_Common(const ClientFrame *frame) {
+}
+
+CGameSceneWillPopulateHook Cg_SceneWillPopulate = Cg_SceneWillPopulate_Common;
 
 /**
  * @brief Populates the scene with entities, sprites, samples, etc.. for the interpolated frame.
@@ -646,6 +697,8 @@ static void Cg_PopulateScene(const ClientFrame *frame) {
   Cg_AddLights();
 
   Cg_AddDelayedSamples();
+
+  Cg_AddWeather();
 
   Cg_SceneDidPopulate(frame);
 }
@@ -698,6 +751,7 @@ CGameExport *Cg_LoadCgame(CGameImport *import) {
 
   cge.LoadMedia = Cg_LoadMedia;
   cge.FreeMedia = Cg_FreeMedia;
+  cge.MaterialVariant = Cg_ExportMaterialVariant;
 
   cge.ParsedMessage = Cg_ParsedMessage;
   cge.ParseMessage = Cg_ParseMessage;
@@ -706,9 +760,11 @@ CGameExport *Cg_LoadCgame(CGameImport *import) {
   cge.Voice = Cg_Voice;
 
   cge.HandleEvent = Cg_HandleEvent;
-  cge.Look = Cg_Look;
+  cge.Look = Cg_ExportLook;
   cge.Move = Cg_ExportMove;
   cge.BindKeys = Cg_ExportBindKeys;
+  cge.AnalogAxisName = Cg_ExportAnalogAxisName;
+  cge.AnalogAxisIsLever = Cg_ExportAnalogAxisIsLever;
 
   cge.Interpolate = Cg_Interpolate;
   cge.UsePrediction = Cg_ExportUsePrediction;
@@ -724,4 +780,22 @@ CGameExport *Cg_LoadCgame(CGameImport *import) {
   cge.UpdateDiscord = Cg_UpdateDiscord;
 
   return &cge;
+}
+
+/**
+ * @brief Entry point that names the product this client game belongs to, `GAME_PRODUCT`.
+ * @details The client asks before `Cg_LoadCgame`, and before it initializes its renderer at
+ * startup, so this can depend on nothing that the import provides.
+ */
+const char *Cg_Product(void) {
+  return GAME_PRODUCT;
+}
+
+/**
+ * @brief Entry point that names the music that plays in this client game's menus, `GAME_MENU_MUSIC`.
+ * @details Like `Cg_Product`, the client asks before `Cg_LoadCgame`, and before it initializes its
+ * sound at startup, so this can depend on nothing that the import provides.
+ */
+const char *Cg_MenuMusic(void) {
+  return GAME_MENU_MUSIC;
 }

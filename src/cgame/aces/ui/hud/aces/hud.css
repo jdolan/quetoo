@@ -1,0 +1,542 @@
+/*
+ * Aces' HUD: an aviator's. The score of the war and the time left sit on cards along the top edge,
+ * each team's with a stripe of friend or foe, and the pilot's own score on a card in the top right
+ * corner. The instruments sit in a panel along the foot of the screen, from edge to edge, and what
+ * the aircraft has left to fire, to drop and to burn runs down the right edge on a card apiece.
+ * Every card is the HUD's dark, translucent one, and its numbers white, so that they read against
+ * any sky.
+ *
+ * Aces always draws this HUD, whatever cg_hud says, and this stylesheet takes the place of the
+ * common one rather than adding to it, so it styles everything that the HUD shows. It is the
+ * default variant's, less what aces does not show, and anchors to the screen's edges as the chrome
+ * variant does: #layout has no padding, and an element that keeps the default's inset carries it.
+ *
+ * MVC specificity counts a type selector once per superclass, so #hud Text outranks a bare #id;
+ * every rule that sets a Text property carries the #hud prefix to outrank the base rule.
+ */
+
+#hud {
+  autoresizing-mask: fill;
+}
+
+/*
+ * Friend or foe: the palette is ui/aces.css's, the module's stylesheet, which spells it once for every
+ * view that draws in it, and for the color escapes that the HUD's text names a pilot in.
+ */
+
+#layout {
+  autoresizing-mask: fill;
+}
+
+/*
+ * A free spectator has no aircraft to read, and no score of their own, so that the instruments, the
+ * consumables and the pilot's score hide, rather than show empty cards. A spectator who follows a
+ * pilot reads that pilot's. The HUD carries the class `spectating` for a free spectator.
+ */
+#hud.spectating #instrumentPanel,
+#hud.spectating #stats,
+#hud.spectating #consumables {
+  visibility: hidden;
+}
+
+/*
+ * Typography. The faces are registered by Cg_InitUi. `.caption` is a label over a value, `.number`
+ * a value that changes on events, `.live` a value that changes every frame.
+ */
+
+#hud Text {
+  font-family: Barlow Condensed;
+  font-style: regular;
+  font-size: 16;
+  color: #f2f5f6;
+}
+
+#hud .caption {
+  text-transform: uppercase;
+  color: #dededeaa;
+}
+
+#hud .number {
+  font-family: M PLUS U;
+  font-style: regular;
+}
+
+#hud .live {
+  font-family: Share Tech Mono;
+  font-style: regular;
+}
+
+/* the readings, the scores and the clock are monospaced, so that a digit that changes moves nothing */
+
+#hud #instruments .caption,
+#hud #consumables .caption,
+#hud #clockRow .caption,
+#hud #stats .caption {
+  font-size: 12;
+}
+
+#hud #instruments .number,
+#hud #consumables .number {
+  font-family: Share Tech Mono;
+  font-style: regular;
+  font-size: 24;
+}
+
+#hud #clockRow .number,
+#hud #stats .number {
+  font-family: Share Tech Mono;
+  font-style: regular;
+  font-size: 28;
+}
+
+#hud CounterView {
+  alignment: right;
+  autoresizing-mask: contain;
+  axis: vertical;
+}
+
+#hud CounterView > .caption {
+  alignment: right;
+}
+
+#hud CounterView > .value {
+  alignment: right;
+}
+
+/* The cards: the scores, the clock and the consumables */
+
+#hud #clockRow CounterView,
+#hud #stats CounterView,
+#hud #consumables CounterView {
+  background-color: #08151ab8;
+  border-color: #9fb8c440;
+  border-width: 1;
+}
+
+/*
+ * The score of the war and the time left, flush with the top edge: the Entente's to the left of the
+ * clock and the Central Powers' to its right, each with a stripe of its color along its foot. Teams 3
+ * and 4 play only on a level that has them. Each card is as wide as the widest caption it is likely
+ * to show, so that a score that changes never moves the clock.
+ */
+
+#clockRow {
+  alignment: top-center;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 3;
+}
+
+#clockRow > .teams {
+  alignment: top;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 3;
+}
+
+#clock {
+  alignment: top;
+  autoresizing-mask: contain;
+}
+
+#hud #clockRow CounterView {
+  alignment: top;
+  min-width: 118;
+  padding: 3 0 0 0;
+}
+
+#hud #clockRow CounterView > .caption,
+#hud #clockRow CounterView > .value {
+  alignment: center;
+}
+
+/* a team's points, beneath its objective points, where the level plays for objectives: smaller */
+#hud #clockRow AcesTeamScoreView > .objectives {
+  alignment: center;
+  font-family: Share Tech Mono;
+  font-style: regular;
+  font-size: 11;
+  color: #f2d27a;
+  padding: 0 0 3 0;
+}
+
+/* the stripe runs the card's width, and its padding none, so that the stripe meets the card's edges */
+#hud #clockRow TeamStripeView {
+  autoresizing-mask: width;
+  height: 3;
+}
+
+/* the clock has no stripe, and takes its height in padding instead, to stand as tall as the scores */
+#hud #clockRow #time {
+  min-width: 104;
+  padding: 3 0 3 0;
+}
+
+/* The pilot's own score, flush in the top right corner; a free spectator has none, and it hides */
+
+#stats {
+  alignment: top-right;
+  autoresizing-mask: contain;
+}
+
+#hud #stats CounterView {
+  alignment: right;
+  min-width: 76;
+  padding: 3 0 3 0;
+}
+
+#hud #stats CounterView > .caption,
+#hud #stats CounterView > .value {
+  alignment: center;
+}
+
+/*
+ * What the aircraft has left, down the right edge a little above the middle, a card apiece, as the
+ * chrome variant's weapon bar runs up it. The bullets and the fuel each have a bar of how much of the
+ * aircraft's full load is left; the bombs are only counted. A card of which none is left, as the bombs
+ * of an aircraft that carries none, dims rather than hides, so that the cards never move.
+ */
+
+#consumables {
+  alignment: middle-right;
+  autoresizing-mask: contain;
+  padding-bottom: 80;
+  spacing: 4;
+}
+
+#hud #consumables CounterView {
+  alignment: right;
+  min-width: 112;
+  min-height: 60;
+  padding: 6 10 6 10;
+  spacing: 1;
+}
+
+#hud #consumables CounterView > .caption,
+#hud #consumables CounterView > .value {
+  alignment: left;
+}
+
+#hud #consumables GaugeView {
+  autoresizing-mask: width;
+  height: 3;
+  background-color: #9fb8c43c;
+  color: #f2f5f6;
+}
+
+/* the card keeps its background, which would only lighten against the sky if it thinned */
+#hud #consumables .empty {
+  border-color: #9fb8c420;
+}
+
+#hud #consumables .empty > .caption {
+  color: #dedede59;
+}
+
+#hud #consumables .empty > .value {
+  color: #dedede6e;
+}
+
+#hud #consumables .empty GaugeView {
+  background-color: #9fb8c41e;
+}
+
+/*
+ * The instruments, in a panel along the foot of the screen, from edge to edge: dark, so that they read
+ * against any sky, and of no team's color. The panel hides when there is no aircraft to read. The
+ * flight's instruments are grouped apart from the engine's.
+ */
+
+#instrumentPanel {
+  alignment: bottom;
+  autoresizing-mask: width;
+  background-color: #08151acc;
+  height: 62;
+}
+
+#instruments {
+  alignment: middle-center;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 80;
+}
+
+#instruments > .instrumentGroup {
+  alignment: middle;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 40;
+}
+
+#hud #instruments CounterView {
+  alignment: middle;
+}
+
+#hud #instruments CounterView > .caption,
+#hud #instruments CounterView > .value {
+  alignment: center;
+}
+
+/* each as wide as its widest likely reading, so that a reading that gains a digit moves nothing */
+
+#hud #instruments #airspeed {
+  min-width: 104;
+}
+
+#hud #instruments #altitude {
+  min-width: 78;
+}
+
+#hud #instruments #wind {
+  min-width: 117;
+}
+
+#hud #instruments #rpm {
+  min-width: 52;
+}
+
+#hud #instruments #temperature {
+  min-width: 65;
+}
+
+/* the wind's arrow, inline before its speed: it points the way the wind blows, relative to the nose */
+
+#hud #instruments WindView > .reading {
+  alignment: center;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 4;
+}
+
+#hud #instruments WindView > .reading > WindArrowView {
+  alignment: middle;
+  width: 22;
+  height: 22;
+  color: #f2f5f6;
+}
+
+#hud #instruments WindView > .reading > .value {
+  alignment: middle;
+}
+
+/* The frame rate and the ping, bottom right, above the instruments */
+
+#hud #fps {
+  alignment: bottom-right;
+  padding-bottom: 152;
+  padding-right: 32;
+}
+
+#hud #ping {
+  alignment: bottom-right;
+  padding-bottom: 96;
+  padding-right: 32;
+}
+
+#hud #ping .lagging {
+  color: #ff5c5c;
+}
+
+#hud DiagnosticsView {
+  alignment: bottom-left;
+  padding-bottom: 152;
+  padding-left: 32;
+}
+
+/* the respawn countdown takes the center, below the clock, to draw the eye */
+
+#respawnTimer {
+  alignment: top-center;
+  autoresizing-mask: contain;
+  padding-top: 152;
+}
+
+#respawnTimer > RespawnTimerView {
+  autoresizing-mask: contain;
+  background-color: #08151aa8;
+  border-color: #9fb8c433;
+  border-width: 1;
+  border-radius: 10;
+  padding: 6 20 6 20;
+}
+
+#hud RespawnTimerView > Text {
+  alignment: middle;
+  text-transform: uppercase;
+  font-size: 28;
+  color: #ffd75c;
+}
+
+#blend {
+  autoresizing-mask: fill;
+}
+
+/* the bomb sight's lens, over the whole view while the pilot looks through it */
+
+#bombSight,
+#bombSight > ImageView {
+  autoresizing-mask: fill;
+}
+
+/* the red of the pilot's wounds and the oil on their goggles, over the whole view */
+
+#goggles,
+#goggles > ImageView {
+  autoresizing-mask: fill;
+}
+
+/* the chart, in flight, stands at the foot of the left of the screen, on the instruments */
+
+#hud #chart {
+  padding-bottom: 62;
+}
+
+/* the places that the level names, each at its bearing on the screen */
+
+/*
+ * A marker stands `x-aces-marker-gap` points up the screen from what it marks, clear of its size as
+ * it is seen; the prefix marks the attribute as aces' own, which MarkersView binds, not ObjectivelyMVC's.
+ * Off the screen, it stands at its edge, within this padding: below the score cards and above the
+ * instrument panel. Each is a card, like the HUD's, so that the color of friend or foe reads against
+ * the sky; a thing of no team's, such as a landmark, is white. MarkersView draws the label of a friend
+ * or a foe in its color escape, in the palette of ui/aces.css.
+ */
+#hud #markers {
+  autoresizing-mask: fill;
+  padding: 84 40 96 40;
+  x-aces-marker-gap: 8;
+}
+
+#hud #markers .marker {
+  background-color: #08151a88;
+  border-radius: 4;
+  padding: 2 4 2 4;
+}
+
+#hud #markers .marker > Text {
+  font-size: 14;
+  color: #f2f5f6;
+}
+
+/*
+ * Nothing covers the gunsight. The anchors that sit near it pad the side away from it, so that their
+ * text lands above or below it: the center print and the vote above, the target name below. An anchor
+ * is centered with its padding, so the text clears the middle by (padding - text height) / 2.
+ */
+
+#hud #centerPrintAnchor {
+  alignment: middle-center;
+  autoresizing-mask: contain;
+  padding-bottom: 360;
+}
+
+#hud.paused #centerPrint {
+  font-size: 40;
+}
+
+#hud #targetNameAnchor {
+  alignment: middle-center;
+  autoresizing-mask: contain;
+  padding-top: 160;
+}
+
+/* the pilot's name is of friend or foe, which AcesTargetNameView gives it; of neither, to a spectator, white */
+#hud #targetName {
+  font-size: 18;
+  color: #f2f5f6;
+}
+
+#hud #voteAnchor {
+  alignment: middle-center;
+  autoresizing-mask: contain;
+  padding-bottom: 220;
+}
+
+/* below the pilot's score card */
+
+#hud #spectatorAnchor {
+  alignment: top-right;
+  autoresizing-mask: contain;
+  padding-top: 64;
+  padding-right: 32;
+}
+
+#hud #spectator {
+  color: #00ff00;
+}
+
+/* Text discards padding - Text::sizeThatFits returns the glyph size, overriding View's - so the
+   offset has to live on a container that does honor it */
+
+#hud #chaseAnchor {
+  alignment: bottom-center;
+  autoresizing-mask: contain;
+  padding-bottom: 208;
+}
+
+#hud #chase {
+  color: #00ff00;
+}
+
+/*
+ * The notify lines, the chat and the voice indicator are siblings of #hud, so that they show through
+ * the intermission and with the HUD off; they take their own inset.
+ */
+
+NotifyView {
+  alignment: none;
+  left: 32;
+  top: 32;
+  font-family: Share Tech Mono;
+  font-style: regular;
+  font-size: 16;
+}
+
+ChatView {
+  alignment: bottom-left;
+  padding-left: 32;
+  padding-bottom: 272;
+  spacing: 4;
+}
+
+ChatView ConsoleText {
+  font-family: Share Tech Mono;
+  font-style: regular;
+  font-size: 16;
+}
+
+ChatView TextView {
+  background-color: #08151aaa;
+  border-color: #8fc7dc;
+  border-width: 1;
+  min-width: 480;
+}
+
+ChatView TextView.team {
+  border-color: #ffd75c;
+}
+
+ChatView TextView > Text {
+  font-family: Share Tech Mono;
+  font-style: regular;
+  font-size: 16;
+}
+
+VoiceView {
+  alignment: bottom-left;
+  axis: horizontal;
+  padding-left: 32;
+  padding-bottom: 240;
+  spacing: 6;
+}
+
+VoiceView ImageView {
+  width: 20;
+  height: 20;
+}
+
+VoiceView Text {
+  font-family: Share Tech Mono;
+  font-style: regular;
+  font-size: 16;
+}

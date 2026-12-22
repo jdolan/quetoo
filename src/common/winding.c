@@ -166,9 +166,9 @@ void Winding_Plane(const Winding *w, Vec3 *normal, double *dist) {
 }
 
 /**
- * @brief Create a massive polygon for the specified plane.
+ * @brief Writes the corners of a quad on the plane that spans the world to `corners`.
  */
-Winding *Winding_ForPlane(const Vec3 normal, double dist) {
+static void Winding_ForPlane_corners(const Vec3 normal, double dist, Vec3d *corners) {
 
   const Vec3d norm = Vec3d_Normalize(MakeVec3d(normal.x, normal.y, normal.z));
 
@@ -209,26 +209,32 @@ Winding *Winding_ForPlane(const Vec3 normal, double dist) {
   const Vec3d org = Vec3d_Fma(Vec3d_Zero(), dist, norm);
 
   // project a really big quad onto the plane
-  Vec3d points[4];
+  corners[0] = Vec3d_Subtract(org, r);
+  corners[0] = Vec3d_Add(corners[0], u);
 
-  points[0] = Vec3d_Subtract(org, r);
-  points[0] = Vec3d_Add(points[0], u);
+  corners[1] = Vec3d_Add(org, r);
+  corners[1] = Vec3d_Add(corners[1], u);
 
-  points[1] = Vec3d_Add(org, r);
-  points[1] = Vec3d_Add(points[1], u);
+  corners[2] = Vec3d_Add(org, r);
+  corners[2] = Vec3d_Subtract(corners[2], u);
 
-  points[2] = Vec3d_Add(org, r);
-  points[2] = Vec3d_Subtract(points[2], u);
+  corners[3] = Vec3d_Subtract(org, r);
+  corners[3] = Vec3d_Subtract(corners[3], u);
+}
 
-  points[3] = Vec3d_Subtract(org, r);
-  points[3] = Vec3d_Subtract(points[3], u);
+/**
+ * @brief Create a massive polygon for the specified plane.
+ */
+Winding *Winding_ForPlane(const Vec3 normal, double dist) {
+
+  Vec3d corners[4];
+  Winding_ForPlane_corners(normal, dist, corners);
 
   Winding *w = Winding_Alloc(4);
 
-  w->points[0] = Vec3d_CastVec3(points[0]);
-  w->points[1] = Vec3d_CastVec3(points[1]);
-  w->points[2] = Vec3d_CastVec3(points[2]);
-  w->points[3] = Vec3d_CastVec3(points[3]);
+  for (int32_t i = 0; i < 4; i++) {
+    w->points[i] = Vec3d_CastVec3(corners[i]);
+  }
 
   w->numPoints = 4;
 
@@ -495,6 +501,123 @@ void Winding_Clip(Winding **inOut, const Vec3 normal, double dist, double epsilo
 }
 
 /**
+ * @brief Creates the winding for the plane, clipped to the front of each of `clips`, in double.
+ * @details The winding for a plane begins as a quad that spans the world, whose corners lie tens
+ * of thousands of units out. In float, they round by thousandths of a unit, as do their distances
+ * from each plane that clips them, and a plane that crosses the winding at a shallow angle moves
+ * the edge it cuts by many times that. Where a brush protrudes through a plane by a thousandth of
+ * a unit, whether the plane's winding survives the brush's sides at all turns on that thousandth.
+ * So the points are held in double until the last plane has clipped them, and rounded to float
+ * where they lie.
+ */
+Winding *Winding_ForPlaneClipped(const Vec3 normal, double dist, const WindingClipPlane *clips,
+                                 int32_t numClips, double epsilon) {
+
+  // the quad's four points, one more from each clip at most as the winding is convex, and a few
+  // to spare
+  const int32_t capacity = 4 + numClips + 4;
+
+  Vec3d *points = Mem_Malloc(capacity * (2 * sizeof(Vec3d) + sizeof(double) + sizeof(int32_t)));
+  double *dists = (double *) (points + 2 * capacity);
+  int32_t *sides = (int32_t *) (dists + capacity);
+
+  Vec3d *in = points, *out = points + capacity;
+
+  Winding_ForPlane_corners(normal, dist, in);
+  int32_t numPoints = 4;
+
+  for (int32_t i = 0; i < numClips && numPoints; i++) {
+
+    const Vec3d n = Vec3_CastVec3d(clips[i].normal);
+    const double d = clips[i].dist;
+
+    int32_t sideFront = 0, sideBack = 0;
+
+    for (int32_t j = 0; j < numPoints; j++) {
+      dists[j] = Vec3d_Dot(in[j], n) - d;
+      if (dists[j] > epsilon) {
+        sides[j] = SIDE_FRONT;
+        sideFront++;
+      } else if (dists[j] < -epsilon) {
+        sides[j] = SIDE_BACK;
+        sideBack++;
+      } else {
+        sides[j] = SIDE_ON;
+      }
+    }
+
+    if (sideFront == 0) {
+      numPoints = 0;
+      break;
+    }
+
+    if (sideBack == 0) {
+      continue;
+    }
+
+    int32_t numOut = 0;
+
+    for (int32_t j = 0; j < numPoints; j++) {
+
+      if (numOut + 2 > capacity) { // each point adds two at most
+        Com_Error(ERROR_FATAL, "Points exceeded estimate\n");
+      }
+
+      if (sides[j] == SIDE_ON) {
+        out[numOut++] = in[j];
+        continue;
+      }
+
+      if (sides[j] == SIDE_FRONT) {
+        out[numOut++] = in[j];
+      }
+
+      const int32_t k = (j + 1) % numPoints;
+      if (sides[k] == SIDE_ON || sides[k] == sides[j]) {
+        continue;
+      }
+
+      const double f = dists[j] / (dists[j] - dists[k]);
+
+      Vec3d mid;
+      for (int32_t l = 0; l < 3; l++) { // avoid round off error when possible
+        if (n.xyz[l] > 1.0 - FLT_EPSILON) {
+          mid.xyz[l] = d;
+        } else if (n.xyz[l] < -1.0 + FLT_EPSILON) {
+          mid.xyz[l] = -d;
+        } else {
+          mid.xyz[l] = in[j].xyz[l] + f * (in[k].xyz[l] - in[j].xyz[l]);
+        }
+      }
+
+      out[numOut++] = mid;
+    }
+
+    Vec3d *swap = in;
+    in = out;
+    out = swap;
+
+    numPoints = numOut;
+  }
+
+  Winding *w = NULL;
+
+  if (numPoints >= 3) {
+    w = Winding_Alloc(numPoints);
+
+    for (int32_t i = 0; i < numPoints; i++) {
+      w->points[i] = Vec3d_CastVec3(in[i]);
+    }
+
+    w->numPoints = numPoints;
+    w = Winding_Fix(w);
+  }
+
+  Mem_Free(points);
+  return w;
+}
+
+/**
  * @brief Clips a winding against all edges of another winding using Sutherland-Hodgman algorithm.
  * @param in The winding to be clipped.
  * @param clip The winding whose edges define the clipping region.
@@ -601,6 +724,72 @@ const Winding *Winding_ClipToWindingInto(const Winding *in, const Winding *clip,
 }
 
 /**
+ * @return The sum of the cross products of the winding's points, taken about its first point: a
+ * vector along its normal, twice its area in length. Taken about the origin instead, each product
+ * holds the square of the winding's distance from it, and some thousands of units out, a float
+ * cancels a winding of a few units' area to noise.
+ */
+static Vec3 Winding_CrossSum(const Winding *w) {
+
+  Vec3 sum = Vec3_Zero();
+
+  for (int32_t i = 1; i < w->numPoints - 1; i++) {
+    const Vec3 p0 = Vec3_Subtract(w->points[i], w->points[0]);
+    const Vec3 p1 = Vec3_Subtract(w->points[i + 1], w->points[0]);
+
+    sum = Vec3_Add(sum, Vec3_Cross(p0, p1));
+  }
+
+  return sum;
+}
+
+/**
+ * @return The distance of `b` from the line through `a` and `c`, positive if `b` is convex with
+ * respect to the winding that has the given `normal`.
+ */
+static float Winding_PointHeight(Vec3 a, Vec3 b, Vec3 c, Vec3 normal) {
+
+  const Vec3 ac = Vec3_Subtract(c, a);
+
+  const float length = Vec3_Length(ac);
+  if (length <= FLT_EPSILON) {
+    return 0.f;
+  }
+
+  const Vec3 cross = Vec3_Cross(Vec3_Subtract(b, a), ac);
+  const float height = Vec3_Length(cross) / length;
+
+  return Vec3_Dot(cross, normal) >= 0.f ? height : -height;
+}
+
+/**
+ * @return True if every point of the winding is convex with respect to the given `normal`, or lies
+ * on the line through its neighbors without folding back along it.
+ */
+static bool Winding_IsConvex(const Winding *w, const Vec3 normal) {
+
+  for (int32_t i = 0; i < w->numPoints; i++) {
+    const Vec3 a = w->points[(i + w->numPoints - 1) % w->numPoints];
+    const Vec3 b = w->points[i];
+    const Vec3 c = w->points[(i + 1) % w->numPoints];
+
+    const float height = Winding_PointHeight(a, b, c, normal);
+    if (height < -COLINEAR_DISTANCE) {
+      return false;
+    }
+
+    // a point within ON_EPSILON of its neighbor is all but the same point, and has no direction
+    if (height < COLINEAR_DISTANCE &&
+        Vec3_Distance(a, b) > ON_EPSILON && Vec3_Distance(b, c) > ON_EPSILON &&
+        Vec3_Dot(Vec3_Subtract(b, a), Vec3_Subtract(c, b)) < 0.f) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
  * @brief If two polygons share a common edge and the edges that meet at the
  * common points are both inside the other polygons, merge them
  *
@@ -701,35 +890,21 @@ Winding *Winding_Merge(const Winding *a, const Winding *b, const Vec3 normal) {
 
   // the merged polygon must cover exactly what the two did, or it folded over itself
   const float area = Winding_Area(a) + Winding_Area(b);
-  Vec3 sum = Vec3_Zero();
-  for (k = 0; k < merged->numPoints; k++) {
-    sum = Vec3_Add(sum, Vec3_Cross(merged->points[k], merged->points[(k + 1) % merged->numPoints]));
-  }
+  const Vec3 sum = Winding_CrossSum(merged);
   if (fabsf(fabsf(Vec3_Dot(sum, normal)) * .5f - area) > Maxf(area * .001f, .05f)) {
     Winding_Free(merged);
     return NULL;
   }
 
-  return Winding_Fix(merged);
-}
-
-/**
- * @return The distance of `b` from the line through `a` and `c`, positive if `b` is convex with
- * respect to the winding that has the given `normal`.
- */
-static float Winding_PointHeight(Vec3 a, Vec3 b, Vec3 c, Vec3 normal) {
-
-  const Vec3 ac = Vec3_Subtract(c, a);
-
-  const float length = Vec3_Length(ac);
-  if (length <= FLT_EPSILON) {
-    return 0.f;
+  // and it must be convex: the checks above see only the angles at the common edge, and where the
+  // two share more of their sides than that edge, the angle there is straight, or folds back, while
+  // the union turns in where the shorter side ends
+  if (!Winding_IsConvex(merged, sum)) {
+    Winding_Free(merged);
+    return NULL;
   }
 
-  const Vec3 cross = Vec3_Cross(Vec3_Subtract(b, a), ac);
-  const float height = Vec3_Length(cross) / length;
-
-  return Vec3_Dot(cross, normal) >= 0.f ? height : -height;
+  return Winding_Fix(merged);
 }
 
 /**
@@ -758,16 +933,11 @@ static int32_t Winding_ElementsClip(const Winding *w, int32_t *elements) {
   int32_t numPoints = w->numPoints;
   Point points[numPoints];
 
-  Vec3 normal = Vec3_Zero();
+  const Vec3 normal = Winding_CrossSum(w);
 
   for (int32_t i = 0; i < numPoints; i++) {
     points[i].position = w->points[i];
     points[i].index = i;
-
-    const Vec3 p0 = Vec3_Subtract(w->points[i], w->points[0]);
-    const Vec3 p1 = Vec3_Subtract(w->points[(i + 1) % numPoints], w->points[0]);
-
-    normal = Vec3_Add(normal, Vec3_Cross(p0, p1));
   }
 
   while (numPoints > 2) {
@@ -895,11 +1065,10 @@ static int32_t Winding_ElementsStrict(const Winding *w, int32_t *elements) {
   int32_t numPoints = w->numPoints;
   int32_t indexes[numPoints];
 
-  Vec3 normal = Vec3_Zero();
+  const Vec3 normal = Winding_CrossSum(w);
 
   for (int32_t i = 0; i < numPoints; i++) {
     indexes[i] = i;
-    normal = Vec3_Add(normal, Vec3_Cross(w->points[i], w->points[(i + 1) % numPoints]));
   }
 
   while (numPoints > 2) {
@@ -1001,11 +1170,7 @@ int32_t Winding_Elements(const Winding *w, int32_t *elements) {
 
   if (w->numPoints > 3) {
 
-    Vec3 sum = Vec3_Zero();
-    for (int32_t i = 0; i < w->numPoints; i++) {
-      sum = Vec3_Add(sum, Vec3_Cross(w->points[i], w->points[(i + 1) % w->numPoints]));
-    }
-    const float area = Vec3_Length(sum) * .5f;
+    const float area = Vec3_Length(Winding_CrossSum(w)) * .5f;
 
     const float error = fabsf(Winding_ElementsArea(w, elements, numElements) - area);
     if (error > Maxf(area * .001f, .001f)) {

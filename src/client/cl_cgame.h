@@ -26,5 +26,7 @@
 void Cl_InitCgame(void);
 
 #if defined(__CL_LOCAL_H__)
+const char *Cl_CgameProduct(void);
+const char *Cl_CgameMenuMusic(void);
 void Cl_ShutdownCgame(void);
 #endif

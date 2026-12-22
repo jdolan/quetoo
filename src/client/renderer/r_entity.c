@@ -53,7 +53,65 @@ RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e) {
     return VISIBILITY_CULLED;
   }
 
+  // a client, and a corpse, which is one too, are never occluded: the block queries are the world's
+  // alone, so they hide a box that lies in no visible block, as one beyond the world or in the sky
+  // above it does, and they lag a fast mover by a frame or two. They are culled by the frustum only,
+  // and not by distance, which is the `fadeDistance` they do not set.
+  if (e->effects & EF_CLIENT) {
+    return R_CullBox(view, e->absModelBounds) ? VISIBILITY_CULLED : VISIBILITY_VISIBLE;
+  }
+
   return R_CulludeBox(view, e->absModelBounds);
+}
+
+/**
+ * @brief Adds an entity with a buffer of instances to the view, to draw every instance in one
+ * call, and returns the copied entry. The entity's own origin, angles and scale are ignored, and
+ * its model is placed by the instances alone; it is culled as a whole, by the bounds of them all.
+ * @return The entry, or `NULL` if the entity is not added.
+ */
+static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *ent) {
+
+  const RenderInstanceBuffer *instances = ent->instances;
+
+  if (!IS_MESH_MODEL(ent->model) || ent->parent || (ent->effects & EF_WEAPON)) {
+    Com_Warn("Instanced entity has no mesh model, or is linked: %s\n", ent->model ? ent->model->media.name : "NULL");
+    return NULL;
+  }
+
+  if (instances->count == 0) {
+    return NULL;
+  }
+
+  if (view->numEntities == MAX_VIEW_ENTITIES) {
+    Com_Warn("MAX_VIEW_ENTITIES\n");
+    return NULL;
+  }
+
+  RenderEntity *e = &view->entities[view->numEntities];
+  *e = *ent;
+
+  e->matrix = Mat4_Identity();
+  R_ApplyMeshConfig(e);
+  e->inverseMatrix = Mat4_Inverse(e->matrix);
+
+  // the instances' bounds are of their origins alone
+  e->absModelBounds = Box3_Expand(instances->bounds, instances->maxScale * R_InstanceModelRadius(e));
+  e->absBounds = e->absModelBounds;
+  e->origin = Box3_Center(instances->bounds);
+
+  // an instance fades by its own distance on the GPU, so that the entity as a whole is culled only
+  // beyond the fade of its nearest
+  const float fade = ent->fadeDistance;
+  if (fade > 0.f && Vec3_Distance(view->origin, Box3_ClampPoint(e->absModelBounds, view->origin)) >= fade) {
+    return NULL;
+  }
+
+  e->dissolve = 0.f;
+
+  view->numEntities++;
+
+  return e;
 }
 
 /**
@@ -64,13 +122,33 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
   assert(view);
   assert(ent);
 
-  if (view->numEntities == MAX_ENTITIES) {
-    Com_Warn("MAX_ENTITIES\n");
+  if (ent->instances) {
+    return R_AddInstancedEntity(view, ent);
+  }
+
+  // an entity beyond its fade distance is not drawn, nor its shadow, and dissolves over the last of
+  // it, solid but for a share of its pixels, so that a large outdoor map's thousands of models do not
+  // snap in and out of sight. One that sets none is drawn at any distance.
+  float dissolve = 0.f;
+  if (ent->fadeDistance > 0.f) {
+    const float distance = Vec3_Distance(view->origin, ent->origin);
+    if (distance >= ent->fadeDistance) {
+      return NULL;
+    }
+
+    const float band = ent->fadeDistance * R_ENTITY_DISSOLVE;
+    dissolve = Clampf((distance - (ent->fadeDistance - band)) / band, 0.f, 1.f);
+  }
+
+  if (view->numEntities == MAX_VIEW_ENTITIES) {
+    Com_Warn("MAX_VIEW_ENTITIES\n");
     return NULL;
   }
 
   RenderEntity *e = &view->entities[view->numEntities];
   *e = *ent;
+
+  e->dissolve = dissolve;
 
   e->matrix = Mat4_FromRotationTranslationScale(e->angles, e->origin, e->scale);
 
@@ -102,6 +180,10 @@ void R_UpdateEntities(RenderView *view, CopyPass *pass) {
 
     if (e->model == NULL) {
       continue;
+    }
+
+    if (e->instances) {
+      R_UploadInstanceBuffer((RenderInstanceBuffer *) e->instances, pass);
     }
 
     R_ActiveDynamicLights(view, e->absModelBounds, &e->activeDynamicLights);

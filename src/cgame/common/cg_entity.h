@@ -30,6 +30,7 @@ typedef struct CGameEntity CGameEntity;
 typedef void (*CGameEntityInit)(CGameEntity *self);
 typedef void (*CGameEntityFree)(CGameEntity *self);
 typedef void (*CGameEntityThink)(CGameEntity *self);
+typedef void (*CGameEntityPostInit)(void);
 
 /**
  * @brief The client game entity class type.
@@ -56,6 +57,13 @@ typedef struct {
    * @brief The think function, called once per client frame.
    */
   CGameEntityThink Think;
+
+  /**
+   * @brief The post-initialization function, called once per level, after every entity of every
+   * class has been initialized, and in the loading pass, so that the media it creates are kept
+   * with the level. A class that places or instances its entities among the others does so here.
+   */
+  CGameEntityPostInit PostInit;
 
   /**
    * @brief The size of the opaque data.
@@ -123,9 +131,6 @@ struct CGameEntity {
   void *data;
 };
 
-extern const CGameEntityClass *cgameEntityClasses[];
-extern const size_t cgameNumEntityClasses;
-
 extern Vector *cgameEntities;
 
 CGameEntity *Cg_EntityForDefinition(const Entity *e);
@@ -133,6 +138,7 @@ void Cg_LoadEntities(void);
 void Cg_FreeEntities(void);
 
 ClientEntity *Cg_Self(void);
+Vec3 Cg_EntityVelocity(const ClientEntity *ent);
 bool Cg_IsDucking(const ClientEntity *ent);
 void Cg_Interpolate(const ClientFrame *frame);
 void Cg_AddEntities(const ClientFrame *frame);

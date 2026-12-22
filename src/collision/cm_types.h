@@ -464,6 +464,25 @@ typedef struct {
    */
   Voxel *voxels;
 
+  /**
+   * @brief The distance, in units, that a trace stops short of a brush it meets: the worldspawn's
+   * `trace_epsilon`, or TRACE_EPSILON.
+   */
+  float traceEpsilon;
+
+  /**
+   * @brief The scenario whose entities are overlaid on the BSP's, by its name, or empty for none.
+   * @see Cm_LoadModel
+   */
+  char scenario[MAX_QPATH];
+
+  /**
+   * @brief The `MD5` hex digest of the scenario's file, as it was loaded, or empty for none. The
+   * server announces it, so that a client can prove that its copy of the scenario is the server's.
+   * @see Manifest_HashData
+   */
+  char scenarioHash[MAX_QPATH];
+
 } CollisionBsp;
 
 /**

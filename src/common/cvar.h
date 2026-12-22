@@ -41,6 +41,8 @@ Cvar *Cvar_SetFlags(const char *name, uint32_t flags);
 Cvar *Cvar_ForceSetInteger(const char *name, int32_t value);
 Cvar *Cvar_ForceSetString(const char *name, const char *value);
 Cvar *Cvar_ForceSetValue(const char *name, float value);
+Cvar *Cvar_SetDefault(const char *name, const char *value);
+Cvar *Cvar_RestoreDefault(const char *name, const char *value);
 Cvar *Cvar_Toggle(const char *name);
 void Cvar_Enumerate(CvarEnumerator func, void *data);
 void Cvar_CompleteVar(const char *pattern, List *matches);

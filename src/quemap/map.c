@@ -379,8 +379,8 @@ void MakeBrushWindings(MapBrush *brush) {
       Winding_Free(side->winding);
     }
 
-    const MapPlane *plane = &planes[side->plane];
-    side->winding = Winding_ForPlane(plane->normal, plane->dist);
+    WindingClipPlane clips[brush->numBrushSides];
+    int32_t numClips = 0;
 
     const MapBrushSide *s = brush->brushSides;
     for (int32_t j = 0; j < brush->numBrushSides; j++, s++) {
@@ -391,12 +391,11 @@ void MakeBrushWindings(MapBrush *brush) {
         continue;
       }
       const MapPlane *p = &planes[s->plane ^ 1];
-      Winding_Clip(&side->winding, p->normal, p->dist, SIDE_EPSILON);
-
-      if (side->winding == NULL) {
-        break;
-      }
+      clips[numClips++] = (WindingClipPlane) { .normal = p->normal, .dist = p->dist };
     }
+
+    const MapPlane *plane = &planes[side->plane];
+    side->winding = Winding_ForPlaneClipped(plane->normal, plane->dist, clips, numClips, SIDE_EPSILON);
 
     if (side->winding) {
       brush->bounds = Box3_Union(brush->bounds, Winding_Bounds(side->winding));
@@ -1083,8 +1082,7 @@ static MapEntity *ParseEntity(Parser *parser) {
     const char *classname = ValueForKey(entity, "classname", NULL);
     if (!Str_Compare(classname, "func_group") ||
       !Str_Compare(classname, "misc_dust") ||
-      !Str_Compare(classname, "misc_sprite") ||
-      !Str_Compare(classname, "misc_weather")) {
+      !Str_Compare(classname, "misc_sprite")) {
       MoveBrushesToWorld(entity);
       MovePatchesToWorld(entity);
     }

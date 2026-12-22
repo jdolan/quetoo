@@ -183,7 +183,7 @@ static void Sv_DrawConsole_Background(void) {
   border(0, 0, 0, ' ', 0, 0, 0, 0);
 
   Sv_DrawConsole_Color(ESC_COLOR_ALT);
-  mvaddstr(0, 2, va("Quetoo Dedicated %s", VERSION));
+  mvaddstr(0, 2, va(PRODUCT_SHORT_NAME " Dedicated %s", VERSION));
 }
 
 /**

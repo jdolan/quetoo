@@ -1,0 +1,58 @@
+{
+  "identifier": "distanceSettings",
+  "class": "Box",
+  "label": {
+    "text": {
+      "text": "Draw Distance"
+    }
+  },
+  "contentView": {
+    "subviews": [
+      {
+        "class": "Input",
+        "label": {
+          "text": {
+            "text": "Buildings"
+          }
+        },
+        "control": {
+          "class": "CvarSlider",
+          "var": "cg_buildingDistance",
+          "classNames": ["effectQuality"],
+          "values": [256, 512, 1024],
+          "labels": ["Low", "Medium", "High"]
+        }
+      },
+      {
+        "class": "Input",
+        "label": {
+          "text": {
+            "text": "Trees"
+          }
+        },
+        "control": {
+          "class": "CvarSlider",
+          "var": "cg_vegetationDistance",
+          "classNames": ["effectQuality"],
+          "values": [512, 1024, 2048],
+          "labels": ["Low", "Medium", "High"]
+        }
+      },
+      {
+        "class": "Input",
+        "label": {
+          "text": {
+            "text": "Grass"
+          }
+        },
+        "control": {
+          "class": "CvarSlider",
+          "var": "cg_grassDistance",
+          "classNames": ["effectQuality"],
+          "values": [64, 128, 256],
+          "labels": ["Low", "Medium", "High"]
+        }
+      }
+    ]
+  }
+}

@@ -167,4 +167,17 @@ void G_Ai_Profile_Flag(const GameClient *cl, const char *event, const int32_t te
  * `carrier_kill`, `carrier_danger`, `flag_defense` or `carrier_defense`.
  */
 void G_Ai_Profile_Points(const GameClient *cl, const char *event, const int32_t points);
+
+/**
+ * @return True if the profile records the bots, for a module to skip the work of events it would write.
+ */
+bool G_Ai_Profile_Recording(void);
+
+/**
+ * @brief Records an event of a game module's own, with `AI_PROFILE_BOTS`: `PROFILE <time> <client>
+ * <event> <fields>`. A field's value MUST NOT contain a space.
+ * @param client The client it concerns, or -1 for the level.
+ */
+void G_Ai_Profile_Event(const int32_t client, const char *event, const char *fmt, ...)
+  __attribute__((format(printf, 3, 4)));
 #endif

@@ -1,0 +1,148 @@
+#Create {
+  autoresizing-mask: contain;
+}
+
+/* The map list: its maps' scenarios four to a row, beneath the map that it shows */
+
+#Create .mapFilter > Label {
+  min-width: 60;
+}
+
+#Create .mapFilter > Select {
+  stretch: false;
+  min-width: 280;
+  max-width: 280;
+}
+
+#Create AcesMapListCollectionView {
+  item-size: 222 125;
+  item-spacing: 8 8;
+  selection: multiple;
+  width: 916;
+  height: 258;
+}
+
+#Create MapListCollectionItemView Text {
+  font-size: 13;
+}
+
+/* The bots: a row for each team, each a card, which scrolls */
+
+.botTeam {
+  autoresizing-mask: contain | width;
+  axis: horizontal;
+  spacing: 12;
+}
+
+.botTeamName {
+  alignment: middle-left;
+  min-width: 120;
+  max-width: 120;
+}
+
+.botTeam AiCollectionView {
+  axis: horizontal;
+  item-size: 150 52;
+  item-spacing: 8 8;
+  selection: multiple;
+  width: 784;
+  height: 72;
+}
+
+AcesBotCollectionItemView > ImageView,
+AcesBotCollectionItemView > Text {
+  visibility: hidden;
+}
+
+.botCard {
+  autoresizing-mask: fill;
+  padding: 4 8 6 8;
+  spacing: 2;
+}
+
+.botName {
+  font-size: 15;
+}
+
+.botAircraft {
+  color: #66573f;
+  font-size: 12;
+}
+
+.botCard > ProgressBar {
+  autoresizing-mask: width;
+  height: 4;
+}
+
+.botCard > ProgressBar > .background {
+  background-color: #ddd0b0;
+}
+
+.botCard > ProgressBar > .foreground {
+  background-color: #7a6649;
+}
+
+/* A card is paper until its bot is chosen, and then in its team's color: the roundel's blue for the
+   Entente, the cross's black for the Central Powers */
+
+.botTeam AcesBotCollectionItemView {
+  background-color: #fcf8ec;
+  border-color: #b5a17c;
+  border-width: 1;
+}
+
+.botTeam AcesBotCollectionItemView > .selectionOverlay {
+  background-color: transparent;
+}
+
+#entente AcesBotCollectionItemView:selected {
+  background-color: #22346a;
+  border-color: #22346a;
+}
+
+#centralPowers AcesBotCollectionItemView:selected {
+  background-color: #1d1a15;
+  border-color: #1d1a15;
+}
+
+.botTeam AcesBotCollectionItemView:selected .botName {
+  color: #f3ecd9;
+}
+
+.botTeam AcesBotCollectionItemView:selected .botAircraft {
+  color: #d3d6de;
+}
+
+.botTeam AcesBotCollectionItemView:selected > .botCard > ProgressBar > .background {
+  background-color: #ffffff33;
+}
+
+.botTeam AcesBotCollectionItemView:selected > .botCard > ProgressBar > .foreground {
+  background-color: #efe3c6;
+}
+
+/* The time, the wind and the sky, three across, beneath the map list and the bots */
+
+.worldSettings > .worldColumn {
+  autoresizing-mask: contain;
+  min-width: 305;
+  max-width: 305;
+}
+
+.worldSettings > .worldColumn > Box {
+  autoresizing-mask: contain | width;
+}
+
+/* Their selects keep to their columns: the widest option, "Ten times as fast", would widen its
+   row past its column's 305 */
+
+#Create .worldSettings Input > Label {
+  min-width: 100;
+  max-width: 100;
+}
+
+#Create .worldSettings Input > Select {
+  stretch: false;
+  min-width: 170;
+  max-width: 170;
+}

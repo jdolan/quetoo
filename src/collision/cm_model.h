@@ -36,11 +36,38 @@ CollisionModel *Cm_LoadBspFile(struct BspFile *file);
 void Cm_FreeBspFile(struct BspFile *file);
 
 /**
- * @brief Loads the BSP and all sub-models for collision detection.
+ * @brief Resolves a scenario's entities file, `scenarios/<map>/<scenario>.ent`, from the map's BSP
+ * and the scenario's name. A scenario overlays one map's entities, so it is that map's alone, and
+ * two maps may each have one of the same name.
+ * @param bsp The Quake path of the map's BSP, `maps/<map>.bsp`.
+ * @return True if the name is a scenario's: a plain name, with no path.
+ */
+bool Cm_ScenarioPath(const char *bsp, const char *scenario, char *path, size_t size);
+
+/**
+ * @brief Reads a scenario's title, the `message` of its worldspawn, from its file. The server labels
+ * the scenario's map vote with it, and the client game its tile.
+ * @param bsp The Quake path of the map's BSP, `maps/<map>.bsp`.
+ * @param scenario The scenario's name.
+ * @param title The title.
+ * @param size The size of `title`.
+ * @return True if the scenario has a file with a title.
+ */
+bool Cm_ScenarioTitle(const char *bsp, const char *scenario, char *title, size_t size);
+
+/**
+ * @brief Loads the BSP and all sub-models for collision detection, and overlays the scenario's
+ * entities, if any, on the BSP's.
+ * @details The server and the client both load the map this way, the server with the scenario its
+ * map list entry names, and the client with the one the server announces in `CS_SCENARIO`, so that
+ * all that reads the entities, the game, the client game and the renderer alike, reads the same.
+ * A scenario that can not be loaded is warned of, and the BSP's own entities stand.
  * @param name The Quake path to the .bsp file, or `NULL` to unload.
+ * @param scenario The scenario's name, or `NULL` or empty for none. See `Cm_ScenarioPath` and
+ * `Entity_Overlay`.
  * @return The world inline model (model 0), or `NULL` on failure.
  */
-CollisionModel *Cm_LoadModel(const char *name);
+CollisionModel *Cm_LoadModel(const char *name, const char *scenario);
 
 /**
  * @brief Returns the inline BSP model with the given name (e.g. "*1").
@@ -54,11 +81,12 @@ int32_t Cm_NumModels(void);
 
 /**
  * @brief Returns the raw entity string from the loaded BSP.
+ * @remarks This is the BSP's own, without its scenario's: the entities are `Cm_Bsp()->entities`.
  */
 const char *Cm_EntityString(void);
 
 /**
- * @brief Returns the worldspawn entity (first entity in the loaded BSP).
+ * @brief Returns the worldspawn entity (first entity in the loaded BSP), with its scenario's keys.
  */
 const Entity *Cm_Worldspawn(void);
 

@@ -1,0 +1,791 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "g_aces.h"
+
+/**
+ * @file
+ * @brief Where pilots spawn: the aerodromes, which spawn points belong to each and which aircraft
+ * each keeps, the choice of an aerodrome, an aircraft and a spawn point with room about it, the bombing
+ * that closes a field until it is repaired, and the landmarks that the chart names.
+ */
+
+/**
+ * @brief A field's defaults: the bombs' damage that closes it, some six 20 lb bombs on it; the objective
+ * points that closing it scores; and how long, in seconds, it is closed for.
+ */
+#define G_AERODROME_HEALTH 1200
+#define G_AERODROME_POINTS 5
+#define G_AERODROME_REPAIR 180
+
+/**
+ * @see g_aces.h
+ */
+const GameTeam *G_ClassTeam(const char *classname) {
+
+  const size_t length = Str_Length(classname);
+  if (length < 6) {
+    return NULL;
+  }
+
+  if (!Str_Compare(classname + length - 6, "_team1")) {
+    return &gameTeamList[TEAM_RED];
+  }
+
+  if (!Str_Compare(classname + length - 6, "_team2")) {
+    return &gameTeamList[TEAM_BLUE];
+  }
+
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_IsAerodrome(const GameEntity *ent) {
+
+  const char *classname = ent->classname;
+  if (!classname || Str_CompareN(classname, "func_aerodrome", 14)) {
+    return false;
+  }
+
+  return !classname[14] || G_ClassTeam(classname) != NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameAerodrome gameAerodromes[MAX_AERODROMES];
+int32_t gameNumAerodromes;
+
+/**
+ * @return True if the client may fly the aircraft from the aerodrome: in team play, only one their own
+ * team flew, and only one the aerodrome keeps.
+ */
+static bool G_AircraftAllowed(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index) {
+
+  const GameTeam *team = cl->persistent.team;
+
+  if (!Pm_AircraftAllowed(index, gameLevel.teams && team ? team->id : TEAM_NONE)) {
+    return false;
+  }
+
+  return !aerodrome || Pm_AircraftKept(aerodrome->aircraft, index);
+}
+
+/**
+ * @return True if the aircraft is a two-seater: a pilot and an observer, and no guns of the pilot's own.
+ * Its work is to see over the lines, and its observer's gun, if it has one, defends it.
+ */
+static bool G_TwoSeater(const PMoveAircraft *a) {
+  return a->numGuns == 0 && a->crew == 2;
+}
+
+/**
+ * @brief One in how many of a team's bots crews a two-seater, where its fields keep one.
+ */
+#define G_TWO_SEATER_SHARE 4
+
+/**
+ * @return True if a bot should crew a two-seater, if its field keeps one: fewer than a share of its
+ * team's bots, or of all the bots without teams, fly one now.
+ */
+static bool G_SpawnAircraft_observer(const GameClient *cl) {
+
+  int32_t bots = 1, crews = 0;
+
+  G_ForEachClient(other, {
+    if (other == cl || !other->ai || other->persistent.spectator || (gameLevel.teams && !G_OnSameTeam(cl, other))) {
+      continue;
+    }
+
+    bots++;
+    if (G_TwoSeater(Pm_Aircraft(gameAircraft[other->ps.client].index))) {
+      crews++;
+    }
+  });
+
+  return crews * G_TWO_SEATER_SHARE < bots;
+}
+
+/**
+ * @brief The aircraft that G_SpawnAircraft draws a client's from, when its own are not kept where it
+ * spawns: a two-seater, an armed aircraft, or any.
+ */
+typedef enum {
+  G_SPAWN_TWO_SEATER,
+  G_SPAWN_ARMED,
+  G_SPAWN_ANY,
+} GameSpawnKind;
+
+/**
+ * @return True if the client may spawn in the aircraft at the aerodrome, and it is of the kind: a
+ * candidate for G_SpawnAircraft to choose.
+ */
+static bool G_SpawnAircraft_candidate(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index, GameSpawnKind kind) {
+
+  if (!G_AircraftAllowed(cl, aerodrome, index)) {
+    return false;
+  }
+
+  switch (kind) {
+    case G_SPAWN_TWO_SEATER:
+      return G_TwoSeater(Pm_Aircraft(index));
+    case G_SPAWN_ARMED:
+      return Pm_Aircraft(index)->numGuns > 0;
+    default:
+      return true;
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_AircraftOffered(const GameTeam *team, int32_t index) {
+
+  if (index < 0 || !Pm_AircraftAllowed(index, gameLevel.teams && team ? team->id : TEAM_NONE)) {
+    return false;
+  }
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    const GameAerodrome *aerodrome = &gameAerodromes[i];
+
+    if (aerodrome->spawnPoints.count && (!team || !aerodrome->team || aerodrome->team == team) &&
+        Pm_AircraftKept(aerodrome->aircraft, index)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @see g_aces.h
+ */
+int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome) {
+
+  // a crew spawns in its flight's aircraft, which its aerodrome need not keep
+  const GameInfoFlight *flight = G_Flight(cl);
+  if (flight) {
+    char livery[MAX_QPATH];
+    const int32_t index = G_Flight_Aircraft(flight, cl, livery, sizeof(livery));
+    if (index >= 0) {
+      return index;
+    }
+  }
+
+  // the first that they ask for, in the order they ask, that they may fly from here
+  char aircraft[MAX_INFO_STRING_VALUE];
+  InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
+
+  int32_t asked;
+  for (int32_t n = 0; G_AircraftChoice(aircraft, n, &asked, NULL, 0); n++) {
+    if (asked >= 0 && G_AircraftAllowed(cl, aerodrome, asked)) {
+      return asked;
+    }
+  }
+
+  const int32_t chosen = G_AircraftIndex(cl);
+  if (G_AircraftAllowed(cl, aerodrome, chosen)) {
+    return chosen;
+  }
+
+  // else one that the field keeps: a bot crews its two-seater while too few of its team's bots do, as
+  // their work is to see over the lines, and the enemy's fighters' to stop them; and else flies an armed
+  // aircraft, if there is one, rather than one with no guns of its own
+  const GameSpawnKind first = cl->ai && G_SpawnAircraft_observer(cl) ? G_SPAWN_TWO_SEATER : G_SPAWN_ARMED;
+
+  for (GameSpawnKind kind = first; kind <= G_SPAWN_ANY; kind++) {
+
+    uint32_t count = 0;
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      if (G_SpawnAircraft_candidate(cl, aerodrome, i, kind)) {
+        count++;
+      }
+    }
+
+    if (!count) {
+      continue;
+    }
+
+    const uint32_t pick = cl->ai ? RandomRangeu(0, count) : 0;
+
+    uint32_t seen = 0;
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      if (G_SpawnAircraft_candidate(cl, aerodrome, i, kind)) {
+        if (seen == pick) {
+          return i;
+        }
+        seen++;
+      }
+    }
+  }
+
+  return chosen;
+}
+
+/**
+ * @return True if the client may spawn at the aerodrome: it has spawn points, and in team play, it is
+ * their team's, or of no team's.
+ */
+static bool G_AerodromeOpen(const GameClient *cl, const GameAerodrome *aerodrome) {
+
+  if (!aerodrome->spawnPoints.count || G_Aerodrome_IsClosed(aerodrome)) {
+    return false;
+  }
+
+  if (!gameLevel.teams || !cl->persistent.team || !aerodrome->team) {
+    return true;
+  }
+
+  return aerodrome->team == cl->persistent.team;
+}
+
+/**
+ * @see g_aces.h
+ */
+const GameAerodrome *G_SpawnAerodrome(const GameClient *cl) {
+
+  // a crew spawns at its flight's aerodrome
+  const GameInfoFlight *flight = G_Flight(cl);
+  if (flight) {
+    return flight->aerodrome;
+  }
+
+  char choice[MAX_QPATH] = "";
+  InfoString_Get(cl->persistent.userInfo, "spawn", choice, sizeof(choice));
+
+  const GameAerodrome *open[MAX_AERODROMES];
+  uint32_t count = 0;
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    const GameAerodrome *aerodrome = &gameAerodromes[i];
+
+    if (G_AerodromeOpen(cl, aerodrome)) {
+      if (!Str_CaseCompare(aerodrome->name, choice)) {
+        return aerodrome;
+      }
+      open[count++] = aerodrome;
+    }
+  }
+
+  // a bot spawns, if it can, at a field that keeps one of the aircraft that its roster entry names, at
+  // random among those, as it does among all; with none that does, anywhere open, and it flies what
+  // that field keeps
+  if (cl->ai && count) {
+    char aircraft[MAX_INFO_STRING_VALUE];
+    InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
+
+    const GameAerodrome *keeps[MAX_AERODROMES];
+    uint32_t kept = 0;
+
+    for (uint32_t i = 0; i < count; i++) {
+      int32_t asked;
+      for (int32_t n = 0; G_AircraftChoice(aircraft, n, &asked, NULL, 0); n++) {
+        if (asked >= 0 && G_AircraftAllowed(cl, open[i], asked)) {
+          keeps[kept++] = open[i];
+          break;
+        }
+      }
+    }
+
+    if (kept) {
+      return keeps[RandomRangeu(0, kept)];
+    }
+  }
+
+  return count ? open[RandomRangeu(0, count)] : NULL;
+}
+
+/**
+ * @brief The room, in metres, that a spawning aircraft is given between its wingtips and another's: a
+ * spawn point with less is taken.
+ */
+#define G_SPAWN_ROOM 5.f
+
+/**
+ * @brief How far ahead, in seconds, a spawning aircraft and the ones flying are looked at, for them to
+ * pass each other with room: the length of a formation's spacing at a cruise's pace.
+ */
+#define G_SPAWN_HORIZON 3.f
+
+/**
+ * @return The speed that an aircraft of the index is taken to fly at as it spawns in the air, which its
+ * engine's running and its first moves make of it: a little above its stall.
+ */
+static float G_SpawnSpeed(int32_t index) {
+  return 1.2f * Pm_Aircraft(index)->stallSpeed;
+}
+
+/**
+ * @return The room at the point for an aircraft of the aircraft's index, which spawns there flying along
+ * the angles: the least distance between its wingtips and another flying aircraft's, each taken as a
+ * disc of its wingspan, which is less than nothing where they would overlap; or FLT_MAX, with none
+ * flying. It is the least over the next G_SPAWN_HORIZON seconds, with each aircraft flown straight along
+ * its heading at its speed, so that a point that another aircraft is about to pass through is not clear,
+ * and nor is one that this aircraft would fly into another; two flying one way at one speed keep the
+ * room that they have.
+ * @details An aircraft flies from the moment it spawns, by its entity: its movement's type becomes
+ * PM_NORMAL only with its first move, so that one spawned earlier in the same frame, already on its
+ * spawn point, would otherwise leave that point free, and the two would spawn into one another. Nor has
+ * it yet a velocity, so that its heading and its spawn speed stand for one. Until that move, it stands
+ * the step height above its spawn point, as G_ClientSpawn lifts every spawn, and its entity's angles are
+ * not yet its heading, which its movement's view angles are.
+ */
+static float G_SpawnRoom(const GameClient *cl, const Vec3 point, const Vec3 angles, int32_t index) {
+
+  const float span = Pm_Wingspan(Pm_Aircraft(index));
+
+  Vec3 forward;
+  Vec3_Vectors(angles, &forward, NULL, NULL);
+
+  const Vec3 velocity = Vec3_Scale(forward, G_SpawnSpeed(index));
+
+  float room = FLT_MAX;
+
+  G_ForEachClient(other, {
+    const GameEntity *ent = other->entity;
+    if (other != cl && ent && ent->inUse && !ent->dead && ent->solid != SOLID_NOT && ent->moveType != MOVE_TYPE_NO_CLIP) {
+      const int32_t theirs = gameAircraft[other->ps.client].index;
+      const float reach = .5f * (span + Pm_Wingspan(Pm_Aircraft(theirs)));
+
+      // one spawned this frame stands a step above its spawn point: the two are compared as spawned, or
+      // a step's height between them would pass for room, and the second be lifted onto the first
+      Vec3 origin = ent->s.origin;
+      Vec3 heading = ent->s.angles;
+      if (other->ps.pmState.flags & PMF_TIME_TELEPORT) {
+        origin.z -= PM_STEP_HEIGHT;
+        heading = other->ps.pmState.viewAngles;
+      }
+
+      // one standing on its field goes nowhere yet; one flying goes as it is going, or as it will
+      Vec3 v = ent->velocity;
+      if (Vec3_Length(v) < 5.f) {
+        Vec3 f;
+        Vec3_Vectors(heading, &f, NULL, NULL);
+        v = (other->ps.pmState.flags & PMF_ON_GROUND) ? Vec3_Zero() : Vec3_Scale(f, G_SpawnSpeed(theirs));
+      }
+
+      // their closest approach: the two fly straight, so that their distance is least where it stops
+      // falling, or at the horizon or now
+      const Vec3 apart = Vec3_Subtract(origin, point);
+      const Vec3 closing = Vec3_Subtract(v, velocity);
+      const float rate = Vec3_Dot(closing, closing);
+      const float t = rate > 0.f ? Clampf(-Vec3_Dot(apart, closing) / rate, 0.f, G_SPAWN_HORIZON) : 0.f;
+
+      room = Minf(room, Vec3_Length(Vec3_Fmaf(apart, t, closing)) - reach);
+    }
+  });
+
+  return room;
+}
+
+/**
+ * @return A spawn point of the aerodrome that has G_SPAWN_ROOM about an aircraft of the index, at
+ * random, or NULL with none; and, if `roomiest` is given, the one with the most room, and its room.
+ */
+static const GameEntity *G_SpawnChoice_free(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index,
+                                            const GameEntity **roomiest, float *most) {
+
+  const GameEntity *chosen = NULL;
+  uint32_t free = 0;
+
+  for (uint32_t i = 0; i < aerodrome->spawnPoints.count; i++) {
+    const GameEntity *spot = aerodrome->spawnPoints.spots[i];
+    const float room = G_SpawnRoom(cl, spot->s.origin, spot->s.angles, index);
+
+    // each free one in turn replaces the one chosen so far, by a chance of one in the free so far
+    if (room >= G_SPAWN_ROOM && RandomRangeu(0, ++free) == 0) {
+      chosen = spot;
+    }
+
+    if (roomiest && room > *most) {
+      *most = room;
+      *roomiest = spot;
+    }
+  }
+
+  return chosen;
+}
+
+/**
+ * @see g_aces.h
+ */
+const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index,
+                                   GameClientSpawn *spawn) {
+
+  if (!aerodrome) {
+    return NULL;
+  }
+
+  const GameEntity *roomiest = NULL;
+  float most = -FLT_MAX;
+
+  const GameAerodrome *taken = aerodrome;
+  const GameEntity *spot = G_SpawnChoice_free(cl, aerodrome, index, &roomiest, &most);
+
+  if (!spot) {
+    uint32_t others = 0;
+
+    for (int32_t i = 0; i < gameNumAerodromes; i++) {
+      const GameAerodrome *other = &gameAerodromes[i];
+      if (other == aerodrome || !G_AerodromeOpen(cl, other) || !G_AircraftAllowed(cl, other, index)) {
+        continue;
+      }
+
+      const GameEntity *free = G_SpawnChoice_free(cl, other, index, NULL, NULL);
+      if (free && RandomRangeu(0, ++others) == 0) {
+        spot = free;
+        taken = other;
+      }
+    }
+  }
+
+  if (!spot) {
+    spot = roomiest;
+    taken = aerodrome;
+  }
+
+  spawn->origin = spot->s.origin;
+  spawn->angles = spot->s.angles;
+
+  // with none clear, in the air, it spawns back along its heading, in the formation's line astern, at the
+  // first place that is: or, with none, at the roomiest, as ever; a spawn is never refused for want of room
+  if (taken->air && G_SpawnRoom(cl, spawn->origin, spawn->angles, index) < G_SPAWN_ROOM) {
+    Vec3 forward;
+    Vec3_Vectors(spawn->angles, &forward, NULL, NULL);
+
+    const float step = Pm_Wingspan(Pm_Aircraft(index)) + G_SPAWN_ROOM;
+
+    float best = G_SpawnRoom(cl, spawn->origin, spawn->angles, index);
+    Vec3 origin = spawn->origin;
+
+    for (int32_t i = 1; i <= 8 && best < G_SPAWN_ROOM; i++) {
+      const Vec3 astern = Vec3_Fmaf(spot->s.origin, -step * i, forward);
+      const float room = G_SpawnRoom(cl, astern, spawn->angles, index);
+      if (room > best) {
+        best = room;
+        origin = astern;
+      }
+    }
+
+    spawn->origin = origin;
+  }
+
+  G_Debug("%s spawns with %.1f m of room\n", cl->persistent.netName, G_SpawnRoom(cl, spawn->origin, spawn->angles, index));
+
+  return taken;
+}
+
+/*QUAKED func_aerodrome (0 .5 0) ?
+ An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most harm scores its points. One aloft can not be bombed.
+
+ -------- Keys --------
+ name : Its name, unique in the level, which the chart labels it and the spawn setting chooses it by, e.g. "Bertangles".
+ targetname : The name its spawn points target it by.
+ aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. With none, it keeps every aircraft of its team's.
+ health : The bombs' damage that closes its field, some six 20 lb bombs on it (default 1200).
+ points : The points that closing its field scores the enemy pilot who did it the most harm, as a destruction's do: a whole number, 0 or more (default 5). Its objective points come from the objective it counts toward, by its `objective` key.
+ objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
+ repair : How long, in seconds, its field is closed for, until it is repaired (default 180).
+*/
+void G_func_aerodrome(GameEntity *ent) {
+
+  // its brush is the map's, which a scenario may override, but not add without one
+  if (!ent->model || *ent->model != '*') {
+    G_Warn("%s has no brush: no one spawns at it\n", etos(ent));
+    G_FreeEntity(ent);
+    return;
+  }
+
+  ent->solid = SOLID_NOT;
+  ent->moveType = MOVE_TYPE_NONE;
+
+  gi.SetModel(ent, ent->model);
+  gi.LinkEntity(ent);
+
+  const char *name = gi.EntityValue(ent->def, "name")->string;
+  if (!*name) {
+    G_Warn("%s has no name: no one spawns at it\n", etos(ent));
+    return;
+  }
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    if (!Str_CaseCompare(gameAerodromes[i].name, name)) {
+      G_Warn("%s is named %s, as %s is: no one spawns at it\n", etos(ent), name, etos(gameAerodromes[i].entity));
+      return;
+    }
+  }
+
+  if (gameNumAerodromes == MAX_AERODROMES) {
+    G_Warn("%s is more than %d aerodromes: no one spawns at it\n", etos(ent), MAX_AERODROMES);
+    return;
+  }
+
+  GameAerodrome *aerodrome = &gameAerodromes[gameNumAerodromes++];
+
+  aerodrome->entity = ent;
+  aerodrome->team = G_ClassTeam(ent->classname);
+  aerodrome->air = !(gi.BoxContents(ent->absBounds) & CONTENTS_MASK_SOLID);
+  Str_Copy(aerodrome->name, name, sizeof(aerodrome->name));
+
+  // what bombing it takes to close it, what that scores, and how long it takes to repair
+  const Entity *health = gi.EntityValue(ent->def, "health");
+  aerodrome->maxHealth = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : G_AERODROME_HEALTH;
+  aerodrome->health = aerodrome->maxHealth;
+  aerodrome->points = G_EntityPoints(ent, G_AERODROME_POINTS);
+
+  Str_Copy(aerodrome->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(aerodrome->objective));
+  G_Objective_Ref(aerodrome->objective);
+
+  const Entity *repair = gi.EntityValue(ent->def, "repair");
+  aerodrome->repair = 1000 * (uint32_t) ((repair->parsed & ENTITY_FLOAT) && repair->value > 0.f ? repair->value : G_AERODROME_REPAIR);
+
+  // the aircraft it keeps: each one named that its team flew, and none of the other team's
+  char names[MAX_STRING_CHARS];
+  Str_Copy(names, gi.EntityValue(ent->def, "aircraft")->string, sizeof(names));
+
+  char *save;
+  for (char *token = Str_Tokenize(names, " ", &save); token; token = Str_Tokenize(NULL, " ", &save)) {
+
+    int32_t index = -1;
+    for (int32_t i = 0; i < Pm_NumAircraft() && index < 0; i++) {
+      if (!Str_CaseCompare(Pm_Aircraft(i)->name, token)) {
+        index = i;
+      }
+    }
+
+    if (index < 0) {
+      G_Warn("%s keeps %s, which is no aircraft\n", etos(ent), token);
+    } else if (!Pm_AircraftAllowed(index, aerodrome->team ? aerodrome->team->id : TEAM_NONE)) {
+      G_Warn("%s keeps %s, which the other team flew\n", etos(ent), token);
+    } else if (Str_Length(aerodrome->aircraft) + Str_Length(token) + 1 >= sizeof(aerodrome->aircraft)) {
+      G_Warn("%s keeps too many aircraft to name: %s is not kept\n", etos(ent), token);
+    } else {
+      if (*aerodrome->aircraft) {
+        Str_Append(aerodrome->aircraft, " ", sizeof(aerodrome->aircraft));
+      }
+      Str_Append(aerodrome->aircraft, Pm_Aircraft(index)->name, sizeof(aerodrome->aircraft));
+    }
+  }
+}
+
+/**
+ * @brief Publishes the aerodrome in `CS_AERODROMES`: its name, its team, whether it is aloft, its entity,
+ * its spawn points, the aircraft it keeps, and, while it is closed, `closed`, the level time until which
+ * it is.
+ */
+static void G_Aerodrome_Publish(const GameAerodrome *aerodrome) {
+
+  char info[MAX_INFO_STRING_STRING] = "";
+  InfoString_Set(info, "name", aerodrome->name);
+  InfoString_Set(info, "team", va("%d", aerodrome->team ? aerodrome->team->id : TEAM_NONE));
+  InfoString_Set(info, "air", aerodrome->air ? "1" : "0");
+  InfoString_Set(info, "entity", va("%d", aerodrome->entity->s.number));
+  InfoString_Set(info, "spawns", va("%u", aerodrome->spawnPoints.count));
+  if (*aerodrome->aircraft) {
+    InfoString_Set(info, "aircraft", aerodrome->aircraft);
+  }
+  if (G_Aerodrome_IsClosed(aerodrome)) {
+    InfoString_Set(info, "closed", va("%u", aerodrome->closedUntil));
+  }
+
+  gi.SetConfigString(CS_AERODROMES + (int32_t) (aerodrome - gameAerodromes), info);
+}
+
+/*QUAKED info_aircraft_spawn (0 .5 1) (-16 -16 -24) (16 16 32)
+ Aces: a spawn point, where an aircraft starts: on a field, at rest, facing down it, or aloft, flying the way it faces. It targets the func_aerodrome it belongs to, whose team, aircraft and name it takes; one that targets none is dropped.
+
+ -------- Keys --------
+ target : The targetname of its func_aerodrome.
+ angle : The way the aircraft faces.
+*/
+
+/**
+ * @see g_aces.h
+ */
+void G_InitAerodromes(void) {
+
+  Vector *spots[MAX_AERODROMES] = { NULL };
+
+  GameEntity *spot = NULL;
+  while ((spot = G_Find(spot, EOFS(classname), "info_aircraft_spawn")) != NULL) {
+
+    int32_t i = 0;
+    while (i < gameNumAerodromes && (!spot->target || Str_Compare(gameAerodromes[i].entity->targetName ?: "", spot->target))) {
+      i++;
+    }
+
+    if (i == gameNumAerodromes) {
+      G_Warn("%s targets no aerodrome%s%s, and is dropped\n", etos(spot), spot->target ? ": " : "", spot->target ?: "");
+      G_FreeEntity(spot);
+      continue;
+    }
+
+    const GameTeam *team = gameAerodromes[i].team;
+    spot->classname = team ? team->spawn : "info_player_team_any";
+
+    G_AddSpawn(&spots[i], spot);
+  }
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    GameAerodrome *aerodrome = &gameAerodromes[i];
+
+    G_SetSpawnPoints(&aerodrome->spawnPoints, spots[i]);
+    if (spots[i]) {
+      release(spots[i]);
+    } else {
+      G_Warn("%s (%s) has no spawn points: no one spawns at it\n", etos(aerodrome->entity), aerodrome->name);
+    }
+
+    // what it keeps, which a scenario sets, for the admin to see
+    gi.Print("  %s keeps ^2%s^7\n", aerodrome->name, *aerodrome->aircraft ? aerodrome->aircraft : "every aircraft of its team's");
+
+    G_Aerodrome_Publish(aerodrome);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Aerodrome_IsClosed(const GameAerodrome *aerodrome) {
+  return aerodrome->closedUntil != 0;
+}
+
+/**
+ * @return The time, as a message gives it: "3 minutes", "1 minute" or "45 seconds".
+ */
+static const char *G_Aerodrome_Duration(uint32_t millis) {
+
+  const uint32_t seconds = (millis + 500) / 1000;
+
+  if (seconds < 60) {
+    return va("%u second%s", seconds, seconds == 1 ? "" : "s");
+  }
+
+  const uint32_t minutes = (seconds + 30) / 60;
+  return va("%u minute%s", minutes, minutes == 1 ? "" : "s");
+}
+
+/**
+ * @brief Closes the aerodrome's field, bombed out, until it is repaired, and scores its objective points
+ * for the enemy pilot who did it the most harm, and their team; with no such pilot to credit, for the
+ * team of the one whose bomb closed it.
+ */
+static void G_Aerodrome_Close(GameAerodrome *aerodrome, const GameEntity *attacker) {
+
+  aerodrome->health = 0;
+  aerodrome->closedUntil = Maxui64(gameLevel.time + aerodrome->repair, 1);
+
+  // closing it scores its points as a destruction does, to the enemy pilot who did it the most harm
+  bool own;
+  GameClient *cl = G_ScoreDestruction(aerodrome->harm, aerodrome->team, aerodrome->points, NULL, &own);
+  if (cl) {
+    G_Objective_Event(aerodrome->objective, cl->persistent.team, cl);
+    gi.BroadcastPrint(PRINT_HIGH, "%s is bombed out by %s, and closed for %s\n", aerodrome->name,
+                      cl->persistent.netName, G_Aerodrome_Duration(aerodrome->repair));
+  } else {
+    if (attacker && attacker->client && attacker->client->persistent.team) {
+      G_Objective_Event(aerodrome->objective, attacker->client->persistent.team, NULL);
+    }
+    gi.BroadcastPrint(PRINT_HIGH, "%s is bombed out, and closed for %s\n", aerodrome->name,
+                      G_Aerodrome_Duration(aerodrome->repair));
+  }
+
+  G_Aerodrome_Publish(aerodrome);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Aerodrome_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t damage, float radius) {
+
+  const GameClient *bomber = attacker ? attacker->client : NULL;
+  const Vec3 point = inflictor->s.origin;
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    GameAerodrome *aerodrome = &gameAerodromes[i];
+
+    // a field of a team's, open, which its own team's bombs do no harm
+    if (aerodrome->air || !aerodrome->team || G_Aerodrome_IsClosed(aerodrome) || !aerodrome->entity || !aerodrome->entity->inUse) {
+      continue;
+    }
+
+    if (bomber && bomber->persistent.team == aerodrome->team) {
+      continue;
+    }
+
+    // on the field, the whole of it; beyond its edge, falling away to nothing at the blast's radius
+    const Box3 bounds = aerodrome->entity->absBounds;
+    if (point.z > bounds.maxs.z + radius || point.z < bounds.mins.z - radius) {
+      continue;
+    }
+
+    const Vec3 nearest = Box3_ClampPoint(bounds, point);
+    const float distance = Vec2_Distance(Vec3_XY(point), Vec3_XY(nearest));
+    if (distance >= radius) {
+      continue;
+    }
+
+    const int32_t dealt = (int32_t) ceilf(damage * (1.f - distance / radius));
+    if (dealt <= 0) {
+      continue;
+    }
+
+    if (bomber) {
+      aerodrome->harm[bomber->ps.client] += dealt;
+    }
+
+    aerodrome->health -= dealt;
+    if (aerodrome->health <= 0) {
+      G_Aerodrome_Close(aerodrome, attacker);
+    }
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_RunAerodromes(void) {
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    GameAerodrome *aerodrome = &gameAerodromes[i];
+
+    if (G_Aerodrome_IsClosed(aerodrome) && gameLevel.time >= aerodrome->closedUntil) {
+      aerodrome->closedUntil = 0;
+      aerodrome->health = aerodrome->maxHealth;
+      memset(aerodrome->harm, 0, sizeof(aerodrome->harm));
+
+      gi.BroadcastPrint(PRINT_HIGH, "%s is repaired, and open again\n", aerodrome->name);
+      G_Aerodrome_Publish(aerodrome);
+    }
+  }
+}
+
+/*QUAKED info_landmark (.9 .9 .9) (-8 -8 -8) (8 8 8)
+ Aces: a landmark, a place on the map that has a name, such as a village, a bridge or a crossroads. The client game marks it in a neutral color among the markers, and names it on the map. The game has no use for it.
+
+ -------- Keys --------
+ name : The landmark's name, e.g. "Dompierre".
+*/
+void G_info_landmark(GameEntity *ent) {
+  G_FreeEntity(ent);
+}

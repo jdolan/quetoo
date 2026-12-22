@@ -22,6 +22,8 @@
 #ifndef _COMMON_GLSL_
 #define _COMMON_GLSL_
 
+#include "dither.glsl"
+
 /**
  * @brief Returns the maximum component of a vec2.
  */

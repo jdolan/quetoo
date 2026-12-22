@@ -127,7 +127,7 @@ void Cl_CheckOrDownloadFile(const char *filename) {
 
   // write to a temp file, then rename
   char tempname[MAX_OS_PATH];
-  StripExtension(filename, tempname);
+  StripExtension(filename, tempname, sizeof(tempname));
   Str_Append(tempname, ".tmp", sizeof(tempname));
 
   File *file = Fs_OpenWrite(tempname);
@@ -193,7 +193,7 @@ static void Cl_ParseBaseline(void) {
   static EntityState nullState;
 
   const int16_t number = Net_ReadShort(&netMessage);
-  const uint16_t bits = Net_ReadShort(&netMessage);
+  const uint32_t bits = Net_ReadEntityBits(&netMessage);
 
   if (number < 0 || number >= MAX_ENTITIES) {
     Com_Error(ERROR_DROP, "Invalid entity number: %d\n", number);
@@ -251,16 +251,19 @@ int32_t Cl_ParseConfigString(void) {
 }
 
 /**
- * @brief Parses the demo duration sent once when connecting to a demo relay. Arrives just ahead
- * of, in the same packet as, the relayed SV_CMD_SERVER_DATA - stored on cls.demo rather than cl
- * so Cl_ClearState's memset of cl (triggered by that very next command) doesn't wipe it back out.
+ * @brief Parses the demo's start time and duration sent once when connecting to a demo relay.
+ * Arrives just ahead of, in the same packet as, the relayed SV_CMD_SERVER_DATA - stored on
+ * cls.demo rather than cl so Cl_ClearState's memset of cl (triggered by that very next command)
+ * doesn't wipe it back out.
  */
 static void Cl_ParseDemoInfo(void) {
 
+  cls.demo.startTime = Net_ReadLong(&netMessage);
   cls.demo.duration = Net_ReadLong(&netMessage);
   cls.demo.paused = Net_ReadByte(&netMessage);
 
-  Com_Debug(DEBUG_CLIENT, "Demo duration %d ms, paused %d\n", cls.demo.duration, cls.demo.paused);
+  Com_Debug(DEBUG_CLIENT, "Demo start %d ms, duration %d ms, paused %d\n",
+            cls.demo.startTime, cls.demo.duration, cls.demo.paused);
 }
 
 /**
@@ -333,8 +336,9 @@ static void Cl_ParseServerData(void) {
     Com_Error(ERROR_DROP, "Server is using protocol major %d, you have %d\n", major, PROTOCOL_MAJOR);
   }
 
-  // determine if we're viewing a demo
+  // determine if we're viewing a demo, and timing it
   cl.demoServer = Net_ReadByte(&netMessage);
+  cl.timeDemo = cl.demoServer && timeDemo->value;
 
   if (cl.demoServer && !timeDemo->value) {
     Com_Print("^3Demo playback controls:^7\n"
@@ -405,8 +409,9 @@ static void Cl_ParseServerData(void) {
 
 /**
  * @brief Parses an incoming `SVC_PRINT` message.
+ * @return The message, which the client game is given with it, valid until the next is read.
  */
-static void Cl_ParsePrint(void) {
+static const char *Cl_ParsePrint(void) {
 
   const byte level = Net_ReadByte(&netMessage);
   const char *string = Net_ReadString(&netMessage);
@@ -414,6 +419,8 @@ static void Cl_ParsePrint(void) {
   if (level >= messageLevel->integer) {
     Con_Append(level, string);
   }
+
+  return string;
 }
 
 /**
@@ -508,7 +515,7 @@ void Cl_ParseServerMessage(void) {
         break;
 
       case SV_CMD_PRINT:
-        Cl_ParsePrint();
+        data = (void *) Cl_ParsePrint();
         break;
 
       case SV_CMD_RECONNECT:
@@ -565,7 +572,16 @@ void Cl_ParseServerMessage(void) {
     // messages overflow one packet, and that second packet carries no SV_CMD_FRAME at all -
     // resetting here would silently drop whatever events landed in it. Cl_WriteDemoMessage
     // clears this once it actually flushes the accumulated bytes into a recorded frame.
-    if (cls.demo.file && cmd != SV_CMD_FRAME && cmd != SV_CMD_VOICE) {
+    // Config strings are kept apart, to lead the frame, where a seek can find them.
+    if (cls.demo.file && cmd == SV_CMD_CONFIG_STRING) {
+      const size_t len = netMessage.read - cmdStart;
+      if (cls.demo.configSize + len <= sizeof(cls.demo.configBuffer)) {
+        memcpy(cls.demo.configBuffer + cls.demo.configSize, netMessage.data + cmdStart, len);
+        cls.demo.configSize += len;
+      } else {
+        Com_Warn("Demo config string buffer full, dropping config string\n");
+      }
+    } else if (cls.demo.file && cmd != SV_CMD_FRAME && cmd != SV_CMD_VOICE) {
       const size_t len = netMessage.read - cmdStart;
       if (cls.demo.eventSize + len <= sizeof(cls.demo.eventBuffer)) {
         memcpy(cls.demo.eventBuffer + cls.demo.eventSize, netMessage.data + cmdStart, len);

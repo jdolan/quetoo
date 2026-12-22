@@ -32,6 +32,8 @@ static struct {
   bool active;
   bool voting;
   char maps[MAX_NEXT_MAPS][MAX_QPATH];
+  char scenarios[MAX_NEXT_MAPS][MAX_QPATH];
+  char titles[MAX_NEXT_MAPS][MAX_QPATH];
   int32_t indices[MAX_NEXT_MAPS];
   int32_t numMaps;
   int32_t ballots[MAX_CLIENTS];
@@ -49,68 +51,99 @@ static struct {
 static bool installed;
 
 /**
- * @brief Whether `name` is already offered, so that a rotation listing a map twice does
- * not offer it twice and split its own vote.
+ * @return The rotation's entry at `index`, or `NULL` where there is none, as for -1.
  */
-static bool G_Intermission_Offers(const char *name) {
+static const Entity *G_Intermission_Entry(const List *list, int32_t index) {
 
-  for (int32_t i = 0; i < module.numMaps; i++) {
-    if (!Str_Compare(module.maps[i], name)) {
-      return true;
-    }
+  if (index < 0) {
+    return NULL;
   }
-
-  return false;
-}
-
-/**
- * @brief Offers `name`, if it is a map this server can actually serve and is not already
- * offered. A rotation may name maps that were never installed; `nextMap` does not check,
- * but a vote would let clients elect one.
- */
-static void G_Intermission_Offer(const char *name, int32_t index) {
-
-  if (module.numMaps == MAX_NEXT_MAPS) {
-    return;
-  }
-
-  // by name rather than by position, since a rotation may list either the map we are
-  // on or a candidate more than once, and neither is a second thing to vote for
-  if (!name || !*name || !Str_Compare(name, gameLevel.name) || G_Intermission_Offers(name)) {
-    return;
-  }
-
-  if (!gi.FileExists(va("maps/%s.bsp", name))) {
-    G_Debug("Skipping %s, which is not installed\n", name);
-    return;
-  }
-
-  module.indices[module.numMaps] = index;
-  Str_Copy(module.maps[module.numMaps++], name, MAX_QPATH);
-}
-
-/**
- * @brief The `name` of the rotation entry at `index`, or `NULL`.
- */
-static const char *G_Intermission_MapAt(const List *list, int32_t index) {
 
   const ListNode *node = list->head;
   for (int32_t i = 0; i < index && node; i++) {
     node = node->next;
   }
 
-  if (node == NULL) {
-    return NULL;
+  return node ? node->element : NULL;
+}
+
+/**
+ * @brief Offers the rotation's entry at `index`, if it is a map this server can actually serve. A
+ * rotation may name maps that were never installed; `nextMap` does not check, but a vote would let
+ * clients elect one.
+ * @details Every entry is a candidate, even one that names a map another does, since a map list
+ * names a map more than once to play it with each of its scenarios. What tells entries apart is the
+ * label: the scenario's title, which the server reads from its file, or the map's name.
+ */
+static void G_Intermission_Offer(const List *list, int32_t index, int32_t current) {
+
+  if (module.numMaps == MAX_NEXT_MAPS) {
+    return;
   }
 
-  return gi.EntityValue((const Entity *) node->element, "name")->string;
+  const Entity *entry = G_Intermission_Entry(list, index);
+  if (entry == NULL) {
+    return;
+  }
+
+  const char *name = gi.EntityValue(entry, "name")->string;
+  if (!name || !*name) {
+    return;
+  }
+
+  const char *scenario = gi.EntityValue(entry, "scenario")->string;
+
+  // what we are playing is not a thing to vote for, however often the rotation lists it: the map and
+  // scenario of the entry we came from, or, from outside the rotation, this map without a scenario
+  const Entity *playing = G_Intermission_Entry(list, current);
+  if (playing) {
+    if (!Str_Compare(name, gi.EntityValue(playing, "name")->string) &&
+        !Str_Compare(scenario, gi.EntityValue(playing, "scenario")->string)) {
+      return;
+    }
+  } else if (!*scenario && !Str_Compare(name, gameLevel.name)) {
+    return;
+  }
+
+  // nor is what is already offered, however often the rotation lists it: the same map and scenario
+  for (int32_t i = 0; i < module.numMaps; i++) {
+    if (!Str_Compare(module.maps[i], name) && !Str_Compare(module.scenarios[i], scenario)) {
+      return;
+    }
+  }
+
+  const char *bsp = va("maps/%s.bsp", name);
+  if (!gi.FileExists(bsp)) {
+    G_Debug("Skipping %s, which is not installed\n", name);
+    return;
+  }
+
+  char title[MAX_QPATH] = "";
+  if (*scenario && !gi.ScenarioTitle(bsp, scenario, title, sizeof(title))) {
+    G_Debug("Skipping %s %s, which is not installed\n", name, scenario);
+    return;
+  }
+
+  // the title is a field of the config string, which a backslash separates
+  for (char *c = title; *c; c++) {
+    if (*c == '\\') {
+      *c = '/';
+    }
+  }
+
+  module.indices[module.numMaps] = index;
+  Str_Copy(module.maps[module.numMaps], name, MAX_QPATH);
+  Str_Copy(module.scenarios[module.numMaps], scenario, MAX_QPATH);
+  Str_Copy(module.titles[module.numMaps], *title ? title : name, MAX_QPATH);
+  module.numMaps++;
 }
 
 /**
  * @brief Fills the candidates from the server's rotation.
  * @details Where we are is the server's index rather than our name, since a rotation
  * may name this map more than once, and the occurrences are different places to
- * resume from.
+ * resume from. The entry we are on is offered last, after the others, so that a rotation
+ * of one map's scenarios still offers each of them.
  */
 static void G_Intermission_SelectMaps(void) {
 
@@ -130,14 +163,13 @@ static void G_Intermission_SelectMaps(void) {
       // pass below tops up whatever the draws duplicated
       for (int32_t i = 0; i < length && module.numMaps < wanted; i++) {
         const int32_t index = (int32_t) RandomRangeu(0, (uint32_t) length);
-        G_Intermission_Offer(G_Intermission_MapAt(list, index), index);
+        G_Intermission_Offer(list, index, current);
       }
     }
 
     // in order from wherever we are, which is what the rotation would have played
     for (int32_t i = 1; i <= length && module.numMaps < wanted; i++) {
-      const int32_t index = (current + i) % length;
-      G_Intermission_Offer(G_Intermission_MapAt(list, index), index);
+      G_Intermission_Offer(list, (current + i) % length, current);
     }
 
     for (const ListNode *node = list->head; node; node = node->next) {
@@ -152,6 +184,8 @@ static void G_Intermission_SelectMaps(void) {
     // is what `nextMap` falls back to on its own, so we leave it to do that
     module.indices[0] = -1;
     Str_Copy(module.maps[0], gameLevel.name, MAX_QPATH);
+    module.scenarios[0][0] = '\0';
+    Str_Copy(module.titles[0], gameLevel.name, MAX_QPATH);
     module.numMaps = 1;
   }
 
@@ -197,7 +231,8 @@ static void G_Intermission_Publish(void) {
   Str_Format(string, sizeof(string), "%d", mode);
 
   for (int32_t i = 0; i < module.numMaps; i++) {
-    Str_Append(string, va("\\%s\\%d", module.maps[i], votes[i]), sizeof(string));
+    Str_Append(string, va("\\%s\\%s\\%s\\%d", module.maps[i], module.scenarios[i],
+                          module.scenarios[i][0] ? module.titles[i] : "", votes[i]), sizeof(string));
   }
 
   G_Debug("%s\n", string);
@@ -262,7 +297,7 @@ static void G_Intermission_End(void) {
 
   if (module.voting) {
     gi.BroadcastPrint(PRINT_HIGH, "%s wins the vote with %d of %d\n",
-                      module.maps[winner], votes[winner], cast);
+                      module.titles[winner], votes[winner], cast);
   }
 
   if (module.numMaps && module.indices[winner] >= 0) {

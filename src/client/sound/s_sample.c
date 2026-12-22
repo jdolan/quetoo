@@ -199,7 +199,7 @@ SoundSample *S_LoadSample(const char *name, AssetContext context) {
   }
 
   char stripped[MAX_QPATH];
-  StripExtension(name, stripped);
+  StripExtension(name, stripped, sizeof(stripped));
 
   char key[MAX_QPATH];
   if (stripped[0] == '*') { // placeholder, resolved per-client at play time; never context-qualified

@@ -1,0 +1,120 @@
+{
+  "class": "View",
+  "identifier": "respawnScreen",
+  "subviews": [
+    {
+      "class": "ChartView",
+      "identifier": "chart",
+      "fullscreen": true
+    },
+    {
+      "class": "View",
+      "identifier": "sidebar",
+      "subviews": [
+        {
+          "class": "StackView",
+          "identifier": "respawn",
+          "subviews": [
+            {
+              "class": "Label",
+              "identifier": "level"
+            },
+            {
+              "class": "Label",
+              "identifier": "brief"
+            },
+            {
+              "class": "Label",
+              "identifier": "place"
+            },
+            {
+              "class": "Label",
+              "identifier": "status"
+            },
+            {
+              "class": "StackView",
+              "classNames": [
+                "body"
+              ],
+              "subviews": [
+                {
+                  "class": "AircraftModelView",
+                  "identifier": "preview"
+                },
+                {
+                  "class": "StackView",
+                  "classNames": [
+                    "form"
+                  ],
+                  "subviews": [
+                    {
+                      "class": "Input",
+                      "label": {
+                        "text": {
+                          "text": "Aircraft"
+                        }
+                      },
+                      "control": {
+                        "class": "Select",
+                        "identifier": "aircraft"
+                      }
+                    },
+                    {
+                      "class": "Input",
+                      "label": {
+                        "text": {
+                          "text": "Livery"
+                        }
+                      },
+                      "control": {
+                        "class": "CvarSelect",
+                        "identifier": "livery",
+                        "var": "aircraft",
+                        "expectsStringValue": true
+                      }
+                    },
+                    {
+                      "class": "Input",
+                      "label": {
+                        "text": {
+                          "text": "Fuel"
+                        }
+                      },
+                      "control": {
+                        "class": "CvarButtonSelect",
+                        "identifier": "fuel",
+                        "var": "fuel",
+                        "expectsStringValue": true
+                      }
+                    },
+                    {
+                      "class": "Input",
+                      "label": {
+                        "text": {
+                          "text": "Bombs"
+                        }
+                      },
+                      "control": {
+                        "class": "CvarSelect",
+                        "identifier": "bombs",
+                        "var": "bombLoad",
+                        "expectsStringValue": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "class": "Button",
+              "identifier": "spectate",
+              "title": {
+                "text": "Spectate"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

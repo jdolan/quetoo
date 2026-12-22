@@ -337,6 +337,18 @@ void Cg_PopulateEditorScene(const ClientFrame *frame) {
     didPrintHelp = true;
   }
 
+  // the level's scenario, if it has one, is what the editor edits, and saves, rather than the map
+  static char scenarioHelp[MAX_STRING_CHARS];
+  const char *scenario = cgi.client->configStrings[CS_SCENARIO];
+  if (Str_Compare(scenarioHelp, scenario)) {
+    if (*scenario) {
+      cgi.Print("^5Editing scenario %s: Save writes your changes to it, as an overlay of the map's\n", scenario);
+      cgi.Print("^5entities, and leaves the map as it is. An entity with a brush can only be changed\n");
+      cgi.Print("^5in place, and changing one with neither name nor targetname takes its class over\n");
+    }
+    Str_Copy(scenarioHelp, scenario, sizeof(scenarioHelp));
+  }
+
   Cg_AddEditorPortals();
 
   CGameEditorEntity *edit = cgameEditor.entities;
@@ -489,10 +501,13 @@ static void Cg_InitEditorEntity(int16_t number) {
 
   const char *classname = cgi.EntityValue(edit->def, "classname")->string;
 
+  size_t numClasses;
+  const CGameEntityClass *const *classes = Cg_EntityClasses(&numClasses);
+
   const CGameEntityClass *clazz = NULL;
-  for (size_t j = 0; j < cgameNumEntityClasses; j++) {
-    if (!Str_Compare(classname, cgameEntityClasses[j]->classname)) {
-      clazz = cgameEntityClasses[j];
+  for (size_t j = 0; j < numClasses; j++) {
+    if (!Str_Compare(classname, classes[j]->classname)) {
+      clazz = classes[j];
       break;
     }
   }

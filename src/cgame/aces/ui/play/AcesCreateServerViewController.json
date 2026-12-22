@@ -1,0 +1,559 @@
+{
+  "identifier": "Create",
+  "subviews": [
+    {
+      "class": "StackView",
+      "classNames": [
+        "container"
+      ],
+      "subviews": [
+        {
+          "class": "StackView",
+          "classNames": [
+            "columns",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "StackView",
+              "classNames": [
+                "column",
+                "container"
+              ],
+              "subviews": [
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Server"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Hostname"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarTextView",
+                          "identifier": "hostname",
+                          "var": "sv_hostname"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Pilots"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarTextView",
+                          "var": "sv_maxClients"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Bots"
+                          }
+                        },
+                        "control": {
+                          "class": "TextView",
+                          "identifier": "aiCount"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Public"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarToggleSwitch",
+                          "var": "sv_public"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Password"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarTextView",
+                          "var": "password"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Message of the day"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarTextView",
+                          "var": "g_motd"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Game"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Time limit"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarTextView",
+                          "var": "g_timeLimit"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Score limit"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarTextView",
+                          "var": "g_scoreLimit"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Objective limit"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarTextView",
+                          "var": "g_objectiveLimit"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Realism"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Chart"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "allowChart"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Markers"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "allowIcons"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Auto-level"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "allowAutoLevel"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Automatic mixture"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "allowAutoMixture"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Automatic radiator"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "allowAutoRadiator"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "classNames": [
+                "column-2",
+                "container"
+              ],
+              "subviews": [
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Map list"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Map"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "map"
+                        },
+                        "classNames": [
+                          "mapFilter"
+                        ]
+                      },
+                      {
+                        "class": "AcesMapListCollectionView",
+                        "identifier": "mapList",
+                        "selection": "multiple"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Bots"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "botTeam"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "botTeamName"
+                            ],
+                            "text": {
+                              "text": "Entente"
+                            }
+                          },
+                          {
+                            "class": "AiCollectionView",
+                            "identifier": "entente"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "botTeam"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "botTeamName"
+                            ],
+                            "text": {
+                              "text": "Central Powers"
+                            }
+                          },
+                          {
+                            "class": "AiCollectionView",
+                            "identifier": "centralPowers"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "StackView",
+                  "classNames": [
+                    "columns",
+                    "worldSettings"
+                  ],
+                  "subviews": [
+                    {
+                      "class": "StackView",
+                      "classNames": [
+                        "worldColumn"
+                      ],
+                      "subviews": [
+                        {
+                          "class": "Box",
+                          "label": {
+                            "text": {
+                              "text": "Time"
+                            }
+                          },
+                          "contentView": {
+                            "subviews": [
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Time of day"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "time"
+                                }
+                              },
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Clock"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "timeRate"
+                                }
+                              },
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Season"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "season"
+                                }
+                              },
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Moon"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "moon"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "class": "StackView",
+                      "classNames": [
+                        "worldColumn"
+                      ],
+                      "subviews": [
+                        {
+                          "class": "Box",
+                          "label": {
+                            "text": {
+                              "text": "Wind"
+                            }
+                          },
+                          "contentView": {
+                            "subviews": [
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Speed"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "windSpeed"
+                                }
+                              },
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "From"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "windFrom"
+                                }
+                              },
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Gusts"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "windGust"
+                                }
+                              },
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Turbulence"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "windTurbulence"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "class": "StackView",
+                      "classNames": [
+                        "worldColumn"
+                      ],
+                      "subviews": [
+                        {
+                          "class": "Box",
+                          "label": {
+                            "text": {
+                              "text": "Sky"
+                            }
+                          },
+                          "contentView": {
+                            "subviews": [
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Clouds"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "clouds"
+                                }
+                              },
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Cloud height"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "cloudHeight"
+                                }
+                              },
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Overcast"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "overcast"
+                                }
+                              },
+                              {
+                                "class": "Input",
+                                "label": {
+                                  "text": {
+                                    "text": "Precipitation"
+                                  }
+                                },
+                                "control": {
+                                  "class": "Select",
+                                  "identifier": "precipitation"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "classNames": [
+            "accessoryView"
+          ],
+          "subviews": [
+            {
+              "class": "Button",
+              "identifier": "create",
+              "title": {
+                "text": "Create"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

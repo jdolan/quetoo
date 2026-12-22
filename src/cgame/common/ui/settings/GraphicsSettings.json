@@ -18,6 +18,7 @@
           ],
           "subviews": [
             {
+              "identifier": "displayColumn",
               "class": "StackView",
               "classNames": [
                 "column",
@@ -41,7 +42,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarSelect",
+                          "class": "CvarButtonSelect",
                           "identifier": "windowMode",
                           "var": "r_fullscreen"
                         }
@@ -56,6 +57,8 @@
                         "control": {
                           "class": "CvarSlider",
                           "var": "r_framebufferScale",
+                          "labelFormat": "%0.0f%%",
+                          "labelScale": 100,
                           "min": 0.25,
                           "max": 1.0,
                           "step": 0.05
@@ -69,7 +72,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarSelect",
+                          "class": "CvarButtonSelect",
                           "identifier": "verticalSync",
                           "var": "r_swapInterval"
                         }
@@ -91,6 +94,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "viewSettings",
                   "label": {
                     "text": {
                       "text": "View"
@@ -128,6 +132,7 @@
                       },
                       {
                         "class": "Input",
+                        "identifier": "fieldOfView",
                         "label": {
                           "text": {
                             "text": "Field of View"
@@ -136,6 +141,7 @@
                         "control": {
                           "class": "CvarSlider",
                           "var": "cg_fov",
+                          "labelFormat": "%0.0f°",
                           "min": 90,
                           "max": 130,
                           "step": 5
@@ -146,6 +152,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "qualitySettings",
                   "label": {
                     "text": {
                       "text": "Quality"
@@ -193,10 +200,11 @@
                       }
                     ]
                   }
-                },
+                }
               ]
             },
             {
+              "identifier": "lightingColumn",
               "class": "StackView",
               "classNames": [
                 "column",
@@ -351,7 +359,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "r_caustics"
                         }
                       },
@@ -363,7 +371,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "identifier": "decals",
                           "var": "cg_addDecals"
                         }
@@ -376,7 +384,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "cg_addAtmospheric"
                         }
                       },
@@ -388,7 +396,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarCheckbox",
+                          "class": "CvarToggleSwitch",
                           "var": "cg_addWeather"
                         }
                       }

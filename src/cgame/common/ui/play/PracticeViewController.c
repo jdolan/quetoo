@@ -259,9 +259,10 @@ static void loadMaps(PracticeViewController *self) {
   for (size_t i = 0; i < count; i++) {
     MapListItemInfo *info = &self->maps[i];
 
-    if (!Cg_LoadMapListItemInfo(va("maps/%s.bsp", ladder[i].name), info)) {
+    if (!Cg_LoadMapListItemInfo(va("maps/%s.bsp", ladder[i].name), ladder[i].scenario, info)) {
       Str_Copy(info->mapname, ladder[i].name, sizeof(info->mapname));
       Str_Copy(info->message, ladder[i].name, sizeof(info->message));
+      Str_Copy(info->scenario, ladder[i].scenario, sizeof(info->scenario));
     }
 
     info->games[0] = '\0';
@@ -316,7 +317,9 @@ static void reloadTiers(PracticeViewController *self) {
     assert(box);
 
     $((View *) box, addClassName, "practiceTier");
-    $(box->label->text, setTextWithFormat, "Tier %d", tier->tier);
+    String *title = $(self, titleForTier, tier->tier);
+    $(box->label->text, setText, title->chars);
+    release(title);
 
     tier->collectionView = $(alloc(CollectionView), initWithFrame, NULL);
     assert(tier->collectionView);
@@ -394,6 +397,16 @@ static void dealloc(Object *self) {
   super(Object, self, dealloc);
 }
 
+#pragma mark - PracticeViewController
+
+/**
+ * @fn String *PracticeViewController::titleForTier(const PracticeViewController *self, int32_t tier)
+ * @memberof PracticeViewController
+ */
+static String *titleForTier(const PracticeViewController *self, int32_t tier) {
+  return str("Tier %d", tier);
+}
+
 #pragma mark - ViewController
 
 /**
@@ -468,6 +481,8 @@ static void initialize(Class *clazz) {
 
   ((ViewControllerInterface *) clazz->interface)->loadView = loadView;
   ((ViewControllerInterface *) clazz->interface)->viewWillAppear = viewWillAppear;
+
+  ((PracticeViewControllerInterface *) clazz->interface)->titleForTier = titleForTier;
 }
 
 /**

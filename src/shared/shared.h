@@ -39,7 +39,9 @@
 #define CS_MANIFEST 2 // map manifest
 #define CS_BSP      3 // bsp name
 #define CS_BSP_HASH 4 // md5 of the bsp the server loaded, for catching incompatible bsps
-#define CS_MODELS   5 // bsp inline models and mesh models
+#define CS_SCENARIO 5 // the scenario whose entities overlay the bsp's, by name, or empty
+#define CS_SCENARIO_HASH 6 // md5 of the scenario the server loaded, for catching stale scenarios
+#define CS_MODELS   7 // bsp inline models and mesh models
 #define CS_SOUNDS   (CS_MODELS + MAX_MODELS)
 #define CS_MUSICS   (CS_SOUNDS + MAX_SOUNDS)
 #define CS_IMAGES   (CS_MUSICS + MAX_MUSICS)
@@ -243,6 +245,12 @@ typedef struct {
    * @brief Vertical position offset from stair-step interpolation.
    */
   int8_t stepOffset;
+
+  /**
+   * @brief State that the game module defines, and that the engine carries without reading it,
+   * such as an aircraft's control surfaces.
+   */
+  uint32_t data;
 } EntityState;
 
 /**
@@ -332,6 +340,8 @@ typedef struct {
   PMoveType type;
   Vec3 origin;
   Vec3 velocity;
+  Vec3 angularVelocity; // turn rates about the view's right, up and forward axes, for a game whose
+                        // movement carries its rotation from one move to the next; zero otherwise
   uint16_t flags; // game-specific state flags
   uint16_t time; // duration for temporal state flags
   PMoveParams params; // server-tunable movement parameters (incl. gravity)
@@ -342,6 +352,125 @@ typedef struct {
   Vec3 hookPosition; // position we're hooking to
   uint16_t hookLength; // length of the hook, for swing hook
 } PMoveState;
+
+/**
+ * @brief The world units in a metre by default, a unit being about an inch.
+ */
+#define UNITS_PER_METRE 39.37f
+
+/**
+ * @brief The distance, in default units (about 6.5 m), within which a sound is at full volume, and
+ * the distance (about 52 m) beyond which it is silent.
+ */
+#define SOUND_REFERENCE_DISTANCE 256.f
+#define SOUND_MAX_DISTANCE 2048.f
+
+/**
+ * @param unitsPerMetre The world units in a metre, or 0 for `UNITS_PER_METRE`.
+ * @return The factor by which the sound distances, which are in default units, scale to a world
+ * built to `unitsPerMetre`. It is exactly 1 for the default, so that the default sounds as it always did.
+ */
+static inline float Sound_DistanceScale(float unitsPerMetre) {
+  return unitsPerMetre > 0.f ? unitsPerMetre / UNITS_PER_METRE : 1.f;
+}
+
+/**
+ * @return The gain, in [0, 1], that OpenAL's clamped linear distance model gives a source at
+ * `distance`, with a rolloff factor of 1: full within `reference`, none beyond `max`, and a straight
+ * line between.
+ */
+static inline float Sound_Attenuation(float distance, float reference, float max) {
+  const float d = distance < reference ? reference : (distance > max ? max : distance);
+  return 1.f - (d - reference) / (max - reference);
+}
+
+/**
+ * @brief What an ambient sound, a `misc_sound` that plays continuously, asks of the world to be heard: the
+ * keys of the entity that say so. Heights and distances are in world units.
+ */
+typedef struct {
+
+  /**
+   * @brief Its `volume`, from 0 to 1.
+   */
+  float volume;
+
+  /**
+   * @brief Its `ceiling`: the height above the ground at which it has faded out to nothing, heard in full
+   * on the ground. 0 for no limit.
+   */
+  float ceiling;
+
+  /**
+   * @brief Its `radius`: the distance at which it is silent, heard in full within a quarter of it. 0 for
+   * no limit.
+   */
+  float radius;
+
+  /**
+   * @brief Its `sun` window: the lowest and the highest elevation of the sun, in degrees, in which it plays,
+   * and across how many degrees, its `fade`, it fades in and out at their edges; if it has one.
+   */
+  bool timed;
+  float sunMin, sunMax, fade;
+
+  /**
+   * @brief The share of its volume it keeps in full rain, its `rain`, and in full snow, its `snow`.
+   */
+  float rain, snow;
+} SoundAmbient;
+
+/**
+ * @brief Where the listener is, and the weather, as an ambient sound meets them.
+ */
+typedef struct {
+
+  /**
+   * @brief The sun's elevation, in degrees.
+   */
+  float elevation;
+
+  /**
+   * @brief How hard it rains and snows, from 0 to 1.
+   */
+  float rain, snow;
+
+  /**
+   * @brief The listener's height above the ground, and their distance from the sound.
+   */
+  float height, distance;
+} SoundAmbientListener;
+
+/**
+ * @return The share, from 0 to 1, of its own loudness that the ambient sound has for the listener: its
+ * volume, in the window of the sun's elevations it plays in, less the rain and the snow, and fading out
+ * with the listener's height above the ground and their distance from it.
+ */
+static inline float Sound_AmbientGain(const SoundAmbient *sound, const SoundAmbientListener *listener) {
+
+  float gain = sound->volume;
+
+  if (sound->timed) {
+    const float half = sound->fade * .5f;
+    gain *= Smoothstepf(sound->sunMin - half, sound->sunMin + half, listener->elevation);
+    gain *= 1.f - Smoothstepf(sound->sunMax - half, sound->sunMax + half, listener->elevation);
+  }
+
+  const float rain = listener->rain < 0.f ? 0.f : (listener->rain > 1.f ? 1.f : listener->rain);
+  const float snow = listener->snow < 0.f ? 0.f : (listener->snow > 1.f ? 1.f : listener->snow);
+  gain *= 1.f + (sound->rain - 1.f) * rain;
+  gain *= 1.f + (sound->snow - 1.f) * snow;
+
+  if (sound->ceiling > 0.f) {
+    gain *= 1.f - Smoothstepf(0.f, sound->ceiling, listener->height);
+  }
+
+  if (sound->radius > 0.f) {
+    gain *= 1.f - Smoothstepf(sound->radius * .25f, sound->radius, listener->distance);
+  }
+
+  return gain;
+}
 
 /**
  * @brief The max number of generic stats the server can communicate to a client.
@@ -501,7 +630,7 @@ typedef enum {
   SV_CMD_PRINT, // [byte] id [string] null terminated string
   SV_CMD_RECONNECT,
   SV_CMD_SERVER_DATA, // [long] protocol ...
-  SV_CMD_DEMO_INFO, // [long] duration in ms, [byte] paused; from a demo relay, on every change
+  SV_CMD_DEMO_INFO, // [long] start [long] duration, in ms [byte] paused; from a demo relay
   SV_CMD_CHAT, // [byte] speaker [byte] flags [string] message; flags are the game's
   SV_CMD_VOICE, // [byte] speaker [byte] seq [byte] flags [pos] origin [byte] len [data]
   SV_CMD_PAUSE, // [byte] paused; from a practice server, on every change
@@ -551,7 +680,12 @@ typedef enum {
 bool GlobMatch(const char *pattern, const char *text, const GlobFlags flags);
 const char *Basename(const char *path);
 void Dirname(const char *in, char *out);
-void StripExtension(const char *in, char *out);
+
+/**
+ * @brief Copies the path `in` to `out`, of `size` bytes, without its extension: all after its last
+ * '.'. A path too long for `out` is cut short to fit, rather than written past its end.
+ */
+void StripExtension(const char *in, char *out, size_t size);
 
 /**
  * @brief Emoji escape sequence character.
@@ -570,9 +704,10 @@ char *vtos(const Vec3 v);
  */
 #define etos(e) ((e) ? va("%u: %s @ %s", (e)->s.number, (e)->classname, vtos((e)->s.origin)) : "null")
 
-// key / value info strings
+// key / value info strings: a value holds a short list, such as the names of the aircraft that an
+// aces aerodrome keeps, which its configstring carries
 #define MAX_INFO_STRING_KEY    32
-#define MAX_INFO_STRING_VALUE  128
+#define MAX_INFO_STRING_VALUE  256
 #define MAX_INFO_STRING_STRING MAX_STRING_CHARS
 
 // max name of a team

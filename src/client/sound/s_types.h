@@ -405,6 +405,11 @@ typedef struct {
    * @brief Stage ticks at last mix, used to compute per-frame dt for filter interpolation.
    */
   uint32_t prevTicks;
+
+  /**
+   * @brief The factor the OpenAL distances and the speed of sound were last scaled by.
+   */
+  float distanceScale;
 } SoundContext;
 
 /**
@@ -476,6 +481,19 @@ typedef struct SoundStage {
    * @brief The count of samples.
    */
   int32_t numSamples;
+
+  /**
+   * @brief The world units in a metre, as the client game's module scales its world, or 0 for
+   * `UNITS_PER_METRE`. The distances over which sounds fall silent follow it.
+   */
+  float unitsPerMetre;
+
+  /**
+   * @brief The distances, in the module's units, within which a sound is at full volume and beyond
+   * which it is silent, or 0 for the default's, scaled by `unitsPerMetre`. The default's suit a
+   * player's footsteps and guns; a module whose loudest sounds are aircraft engines hears farther.
+   */
+  float referenceDistance, maxDistance;
 
   /**
    * @brief Statistics for the most recent render of this stage.

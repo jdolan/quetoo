@@ -24,6 +24,9 @@
 /**
  * @brief Parse the `PlayerState` for the current frame from the server, using delta
  * compression for all fields where possible.
+ * @remarks A demo's player state is kept as it was recorded, its movement type too: the client
+ * game places the camera and draws the player by it, flying, dead or spectating, as they were
+ * live. Nothing moves the player in playback, because nothing predicts a demo's frames.
  */
 static void Cl_ParsePlayerState(const ClientFrame *deltaFrame, ClientFrame *frame) {
   static PlayerState nullState;
@@ -32,10 +35,6 @@ static void Cl_ParsePlayerState(const ClientFrame *deltaFrame, ClientFrame *fram
     Net_ReadDeltaPlayerState(&netMessage, &deltaFrame->ps, &frame->ps);
   } else {
     Net_ReadDeltaPlayerState(&netMessage, &nullState, &frame->ps);
-  }
-
-  if (cl.demoServer) { // if playing a demo, force freeze
-    frame->ps.pmState.type = PM_FREEZE;
   }
 }
 
@@ -86,7 +85,7 @@ static void Cl_ResetTrails(ClientEntity *ent) {
  * @brief Reads deltas from the given base and adds the resulting entity to the
  * current frame.
  */
-static void Cl_ReadDeltaEntity(ClientFrame *frame, const EntityState *from, int16_t number, uint16_t bits) {
+static void Cl_ReadDeltaEntity(ClientFrame *frame, const EntityState *from, int16_t number, uint32_t bits) {
 
   ClientEntity *ent = &cl.entities[number];
 
@@ -200,7 +199,7 @@ static void Cl_ParseEntities(const ClientFrame *deltaFrame, ClientFrame *frame) 
     }
 
     // now deal with the new entity
-    const uint16_t bits = Net_ReadShort(&netMessage);
+    const uint32_t bits = Net_ReadEntityBits(&netMessage);
 
     if (bits & U_REMOVE) { // remove it, no delta
 

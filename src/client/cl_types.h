@@ -300,16 +300,175 @@ typedef struct {
 } ClientPredictedState;
 
 /**
- * @brief We accumulate a large buffer of entity states for each entity in order to calculate delta compression.
+ * @brief The functions that a joystick or gamepad axis may be bound to, with `bindAxis`.
+ * @details The client moves and looks by these, as it does by the keys, and the client game zooms
+ * the view by `ANALOG_ZOOM`, a lever. From `ANALOG_GAME`, the
+ * client game defines its own, such as a vehicle's controls, as it does its own commands and
+ * configstrings, and names each with `AnalogAxisName`. It reads them, as the client does its own,
+ * in `Client::analog`.
  */
-#define ENTITY_STATE_BACKUP (PACKET_BACKUP * MAX_ENTITIES)
-#define ENTITY_STATE_MASK (ENTITY_STATE_BACKUP - 1)
+typedef enum {
+  ANALOG_NONE = -1,
+  ANALOG_MOVE_FORWARD,
+  ANALOG_MOVE_RIGHT,
+  ANALOG_MOVE_UP,
+  ANALOG_LOOK_PITCH,
+  ANALOG_LOOK_YAW,
+  ANALOG_ZOOM,
+  ANALOG_GAME,
+} ClientAnalog;
+
+/**
+ * @brief The analog functions that may be bound, the client's and the client game's together.
+ */
+#define MAX_ANALOGS 32
+
+/**
+ * @brief The axes of a joystick or gamepad that may be bound.
+ */
+#define MAX_JOYSTICK_AXES 16
+
+/**
+ * @brief An axis bound to an analog function.
+ */
+typedef struct {
+  /**
+   * @brief "gamepad", or a joystick's name.
+   */
+  char device[MAX_QPATH];
+
+  /**
+   * @brief A gamepad axis's name, such as `leftx`, or a joystick axis's number, from 0.
+   */
+  char axis[MAX_QPATH];
+
+  /**
+   * @brief The name of the function the axis is bound to, by which it is bound and saved, and the
+   * function, as the client game names it, or `ANALOG_NONE` if it names none so: a binding to
+   * another client game's function is kept, but reads nothing while this one is loaded.
+   */
+  char name[MAX_QPATH];
+  ClientAnalog function;
+
+  /**
+   * @brief True if the function is a lever, such as a throttle, which rests at one end of its travel
+   * and reads from 0 to 1 across all of it, rather than from -1 to 1 about its middle.
+   */
+  bool lever;
+
+  /**
+   * @brief The fraction of the axis's travel, about its rest, that is read as none.
+   */
+  float deadzone;
+
+  /**
+   * @brief The exponent of the response: 1 is linear, and more is finer about the middle.
+   */
+  float curve;
+
+  /**
+   * @brief The multiple of the response.
+   */
+  float scale;
+
+  /**
+   * @brief True if the axis reads the other way.
+   */
+  bool invert;
+
+  /**
+   * @brief The axis's raw readings at either end of its travel, as calibrated, which are read as
+   * the ends of the function's; or both 0, uncalibrated, so that the ends of its range are.
+   */
+  float min, max;
+} ClientAxisBinding;
+
+/**
+ * @brief A connected joystick or gamepad, as a menu shows it.
+ */
+typedef struct {
+  /**
+   * @brief Its SDL instance, which its events name, until it is disconnected.
+   */
+  SDL_JoystickID id;
+
+  /**
+   * @brief True if it is a gamepad, whose events are SDL's gamepad events.
+   */
+  bool gamepad;
+
+  /**
+   * @brief The name its axes are bound by: "gamepad", or its own.
+   */
+  char name[MAX_QPATH];
+
+  /**
+   * @brief Its own name, such as the manufacturer's.
+   */
+  char label[MAX_QPATH];
+
+  /**
+   * @brief The names its axes are bound by.
+   */
+  char axes[MAX_JOYSTICK_AXES][MAX_QPATH];
+
+  /**
+   * @brief The count of its axes.
+   */
+  int32_t numAxes;
+} ClientJoystickInfo;
+
+/**
+ * @brief The positions of the analog functions, this frame.
+ */
+typedef struct {
+  /**
+   * @brief Each function's position: from -1 to 1, or 0 to 1 for the throttle, scaled.
+   */
+  float value[MAX_ANALOGS];
+
+  /**
+   * @brief True for each function that an axis of a connected device is bound to.
+   */
+  bool bound[MAX_ANALOGS];
+} ClientAnalogState;
+
+/**
+ * @brief The pose of the player's head, from where it rests, as a head tracker reads it.
+ */
+typedef struct {
+  /**
+   * @brief True while a head tracker sends a pose.
+   */
+  bool active;
+
+  /**
+   * @brief The head's offset, in metres: x forward, y to the left and z up, as the view's forward,
+   * negated right and up vectors are. A tracker's own x (right) and z (back) are turned around to
+   * these by `Cl_UpdateHeadTracking`.
+   */
+  Vec3 position;
+
+  /**
+   * @brief The head's turn, in degrees, as a view's angles are: x is pitch, positive down; y is yaw,
+   * positive to the left; and z is roll, positive to the right. A tracker's pitch (up) and yaw
+   * (right) are positive the other way, and are negated into these by `Cl_UpdateHeadTracking`.
+   */
+  Vec3 angles;
+} ClientHeadPose;
 
 /**
  * @brief The client structure is cleared at each level load, and is exposed to
  * the client game module to provide access to media and other client state.
  */
 typedef struct {
+  /**
+   * @brief True if this connection is a timedemo run: a demo begun with `timeDemo` set. Only its
+   * frames are counted, and reported as it ends. Setting `timeDemo` during ordinary playback, or
+   * a game, uncaps the frame rate, but times nothing.
+   */
+  bool timeDemo;
+
   /**
    * @brief Total frames rendered during a timedemo run.
    */
@@ -481,6 +640,24 @@ typedef struct {
    * as they do for paused demo playback.
    */
   bool paused;
+
+  /**
+   * @brief The joysticks' and gamepads' axes, by the functions they are bound to. They rest at 0
+   * while the console or a menu has the keys.
+   */
+  ClientAnalogState analog;
+
+  /**
+   * @brief The pose of the player's head, which the client game turns and moves the first
+   * person view by.
+   */
+  ClientHeadPose headPose;
+
+  /**
+   * @brief The multiple of the turn that the mouse, the look keys and the look axes give the view,
+   * which the client game sets by its zoom, so that the world crosses the screen as fast at any zoom.
+   */
+  float lookScale;
 } Client;
 
 typedef enum {
@@ -517,8 +694,51 @@ typedef enum {
   SDL_SCANCODE_MOUSE15,
 
   SDL_SCANCODE_MWHEELUP,
-  SDL_SCANCODE_MWHEELDOWN
+  SDL_SCANCODE_MWHEELDOWN,
+
+  /**
+   * @brief The buttons of a gamepad, in `SDL_GamepadButton` order, and then its triggers.
+   */
+  SDL_SCANCODE_PAD1,
+
+  /**
+   * @brief The buttons of the joysticks, and the four directions of each one's first hat.
+   */
+  SDL_SCANCODE_JOY1 = SDL_SCANCODE_PAD1 + SDL_GAMEPAD_BUTTON_COUNT + 2,
 } SDL_Buttoncode;
+
+/**
+ * @brief The joysticks whose buttons may be bound, by their names in order.
+ */
+#define MAX_JOYSTICKS 4
+
+/**
+ * @brief The buttons of a joystick that may be bound. SDL sets no limit of its own: a joystick has
+ * as many as it declares, up to 128 through DirectInput and 255 through Windows.Gaming.Input, and a
+ * VKB stick declares 128. Each joystick's keys are a block of their own, so that a bind names the
+ * same button from session to session.
+ */
+#define MAX_JOYSTICK_BUTTONS 256
+
+/**
+ * @brief The keys of a joystick: its buttons, and its first hat's four directions.
+ */
+#define JOYSTICK_KEYS (MAX_JOYSTICK_BUTTONS + 4)
+
+/**
+ * @brief The keys that may be bound: the keyboard's, the mouse's, a gamepad's and the joysticks'.
+ */
+#define MAX_KEYS (SDL_SCANCODE_JOY1 + MAX_JOYSTICKS * JOYSTICK_KEYS)
+
+/**
+ * @brief A key chord is a key and the `KEY_MOD_*` modifiers held with it, packed into one value
+ * that is passed where a key is. With no modifiers, a chord is its key.
+ */
+#define KEY_CHORD(key, mods) ((SDL_Scancode) ((key) | ((mods) << 16)))
+#define KEY_CHORD_KEY(chord) ((SDL_Scancode) ((chord) & 0xffff))
+#define KEY_CHORD_MODS(chord) (((chord) >> 16) & KEY_MOD_MASK)
+
+static_assert(MAX_KEYS <= 0x10000, "A key must fit the 16 bits that a chord gives it");
 
 enum {
   SDLK_MOUSE1 = SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_MOUSE1),
@@ -544,19 +764,26 @@ typedef struct {
   ClientKeyDest dest;
 
   /**
-   * @brief Key binding strings, indexed by `SDL_Scancode`.
+   * @brief Key binding strings, indexed by the `KEY_MOD_*` bits held and then by `SDL_Scancode`.
+   * @remarks `binds[0]` holds the plain binds, which are the fallback for a chord that has none.
    */
-  char *binds[SDL_SCANCODE_COUNT];
+  char *binds[KEY_MOD_MASK + 1][MAX_KEYS];
 
   /**
    * @brief True if the key is currently held down.
    */
-  bool down[SDL_SCANCODE_COUNT];
+  bool down[MAX_KEYS];
 
   /**
    * @brief True if the key was pressed this frame.
    */
-  bool latched[SDL_SCANCODE_COUNT];
+  bool latched[MAX_KEYS];
+
+  /**
+   * @brief The modifiers of the bind that a latched key's press ran, so that its release runs the
+   * same one, whatever has been released since.
+   */
+  uint8_t latchedMods[MAX_KEYS];
 } ClientKeyState;
 
 typedef struct {
@@ -643,6 +870,11 @@ typedef struct {
    * @brief The server name (map/game title).
    */
   char name[32];
+
+  /**
+   * @brief The scenario whose entities overlay the map's, by its name, or empty for none.
+   */
+  char scenario[32];
 
   /**
    * @brief The gameplay mode name.
@@ -778,12 +1010,11 @@ typedef struct {
 
   /**
    * @brief The (absolute, server-since-map-load) frame number of the first frame written this
-   * recording, or `-1` before it's known. Every frameNum persisted to the file - the per-message
-   * prefix, the synthesized SV_CMD_FRAME's own field, and the keyframe index - is written
-   * relative to this, so the file's numbering always starts at 0 regardless of when in the map's
-   * lifetime `record` was issued. Without this, duration and Sv_SeekDemo's millis-to-frameNum
-   * conversion would be measured against the wrong origin whenever recording didn't start at
-   * frame 0 (i.e. always, in practice).
+   * recording, or `-1` before it's known. The per-message prefix and the keyframe index are
+   * written relative to this, so the recording's own numbering always starts at 0 regardless of
+   * when in the map's lifetime `record` was issued: duration and Sv_SeekDemo's millis-to-frameNum
+   * conversion are measured from it. The synthesized SV_CMD_FRAME's own field keeps the absolute
+   * number, so that playback runs on the level's clock, and the header's `startTime` is this.
    */
   int32_t startFrameNum;
 
@@ -802,6 +1033,18 @@ typedef struct {
    * @brief The number of valid bytes in `eventBuffer`.
    */
   size_t eventSize;
+
+  /**
+   * @brief Raw bytes of the `SV_CMD_CONFIG_STRING` commands captured since the last recorded
+   * frame, which `Cl_WriteDemoMessage` writes ahead of the next, so that a seek in playback can
+   * find each change without parsing the frame (see `Sv_SeekDemo`).
+   */
+  byte configBuffer[MAX_MSG_SIZE * 4];
+
+  /**
+   * @brief The number of valid bytes in `configBuffer`.
+   */
+  size_t configSize;
 
   /**
    * @brief The total duration of the demo currently being played back, in milliseconds, or `0`
@@ -835,6 +1078,15 @@ typedef struct {
    * @brief The allocated capacity of `keyframes`.
    */
   size_t maxKeyframes;
+
+  /**
+   * @brief The level's time at the first frame of the demo currently being played back, in
+   * milliseconds. Received with `duration`, and on `cls` for the same reason. A recorded frame
+   * carries the level's time, so subtracting this gives the position within the demo, which is
+   * what `duration` and `demoSeek` measure.
+   * @remarks Last, so that the client game, which reads this struct, finds the rest where it was.
+   */
+  int32_t startTime;
 } ClientDemo;
 
 /**

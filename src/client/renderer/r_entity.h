@@ -26,6 +26,12 @@
 RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *e);
 
 #if defined(__R_LOCAL_H__)
+
+/**
+ * @brief The share of a map model's distance limit, at its end, over which it dissolves.
+ */
+#define R_ENTITY_DISSOLVE .125f
+
 RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e);
 void R_UpdateEntities(RenderView *view, CopyPass *pass);
 void R_DrawEntities(const RenderView *view, RenderPass *pass);

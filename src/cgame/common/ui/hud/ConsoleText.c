@@ -76,24 +76,19 @@ static void tail(ConsoleText *self, int32_t width, size_t lines) {
   char *strings[CONSOLE_TEXT_MAX_LINES];
   const size_t count = cgi.Tail(&self->console, strings, lines);
 
-  size_t size = 1;
-  for (size_t i = 0; i < count; i++) {
-    size += strlen(strings[i]) + 1;
-  }
-
-  char *joined = cgi.Malloc(size, MEM_TAG_UI);
+  // each line as the module would have the names in it read, which may lengthen it
+  char *joined = cgi.Malloc(count * MAX_STRING_CHARS + 1, MEM_TAG_UI);
   char *c = joined;
+  *c = '\0';
 
   for (size_t i = 0; i < count; i++) {
     if (i) {
       *c++ = '\n';
     }
-    const size_t len = strlen(strings[i]);
-    memcpy(c, strings[i], len);
-    c += len;
+    Cg_FormatNames(strings[i], c, MAX_STRING_CHARS);
+    c += strlen(c);
     cgi.Free(strings[i]);
   }
-  *c = '\0';
 
   $(text, setText, joined);
   cgi.Free(joined);

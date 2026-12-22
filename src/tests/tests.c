@@ -36,13 +36,86 @@ int32_t Test_Run(Suite *suite) {
 }
 
 /**
+ * @brief A floor at z = 0, and nothing else.
+ */
+CollisionTrace Test_TraceFloor(const Vec3 start, const Vec3 end, const Box3 bounds) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+
+  const float from = start.z + bounds.mins.z;
+  const float to = end.z + bounds.mins.z;
+
+  if (from < -.001f) {
+    trace.startSolid = true;
+    trace.allSolid = to < -.001f;
+    trace.fraction = 0.f;
+    trace.end = start;
+    trace.plane.normal = Vec3_Up();
+    trace.ent = TEST_GROUND_ENT;
+  } else if (to < 0.f && to < from) {
+    trace.fraction = from / (from - to);
+    trace.end = Vec3_Mix(start, end, trace.fraction);
+    trace.plane.normal = Vec3_Up();
+    trace.ent = TEST_GROUND_ENT;
+  }
+
+  return trace;
+}
+
+/**
+ * @brief Stands a cvar in for the one that a test's subsystem has not registered.
+ */
+void Test_StubCvar(TestCvarStub *stub, Cvar **variable, float value) {
+
+  stub->variable = variable;
+  stub->previous = *variable;
+  stub->stub = (Cvar) { .integer = (int32_t) value, .value = value };
+
+  *variable = &stub->stub;
+}
+
+/**
+ * @brief Restores the cvar that a stub stood in for.
+ */
+void Test_RestoreCvar(TestCvarStub *stub) {
+
+  *stub->variable = stub->previous;
+}
+
+/**
  * @brief Initializes testing facilities.
  */
 void Test_Init(int32_t argc, char **argv) {
 
   memset(&quetoo, 0, sizeof(quetoo));
 
-  Com_Init(argc, argv);
+  // a test keeps to a home of its own, beside it, and never reads or writes the user's own: their
+  // log, their config and their downloads are left alone, unless the test gives its own -w
+  static char home[MAX_OS_PATH];
+  static char *args[64];
+
+  bool given = false;
+  int32_t count = 0;
+
+  for (int32_t i = 0; i < argc && count < (int32_t) lengthof(args) - 2; i++) {
+    if (!Str_Compare(argv[i], "-w") || !Str_Compare(argv[i], "--wpath")) {
+      given = true;
+    }
+    args[count++] = argv[i];
+  }
+
+  if (!given) {
+    char *cwd = SDL_GetCurrentDirectory();
+    Str_Format(home, sizeof(home), "%stest-home", cwd ? cwd : "./");
+    SDL_free(cwd);
+
+    SDL_CreateDirectory(home);
+
+    args[count++] = "-w";
+    args[count++] = home;
+  }
+
+  Com_Init(count, args);
 }
 
 /**

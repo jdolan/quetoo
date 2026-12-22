@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include <ObjectivelyMVC/StackView.h>
 #include <ObjectivelyMVC/TextView.h>
 
 /**
@@ -33,6 +34,8 @@ typedef struct BindTextViewInterface BindTextViewInterface;
 
 /**
  * @brief A TextView bound to a key binding.
+ * @details It shows each key bound to its command as a keycap, a Label of class `keycap`, in a
+ * horizontal StackView of class `keys`; or, while none is, a Label of class `unbound`.
  * @extends TextView
  */
 struct BindTextView {
@@ -53,6 +56,17 @@ struct BindTextView {
    * @brief The bind (e.g. `+forward`).
    */
   char *bind;
+
+  /**
+   * @brief The keycaps.
+   */
+  StackView *keys;
+
+  /**
+   * @brief The modifier pressed and not yet released, or `SDL_SCANCODE_UNKNOWN`.
+   * @private
+   */
+  SDL_Scancode pendingModifier;
 };
 
 /**

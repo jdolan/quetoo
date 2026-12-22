@@ -961,6 +961,13 @@ void G_Ai_Node_Init(void) {
 
   module.movement = params.movement;
 
+#if defined(G_NO_NAV)
+  // a module whose AI does not walk the level, as an aircraft does not, has no use for the graph,
+  // and sampling one across a large level holds its load up for minutes; the movement is still
+  // noted, or G_Ai_Node_IsStale would ask for the graph again every frame
+  return;
+#endif
+
   if (!Nav_Build(&params, &module.graph)) {
     G_Warn("This map has no floor to navigate; bots will be dumb!\n");
     return;

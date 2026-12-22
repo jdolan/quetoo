@@ -1,5 +1,16 @@
 name: Release
 
+# A tag v<version> releases both products, built from it in one run (#1226). Quetoo is released as
+# v<version>, the repository's latest release, which Quetoo's installer updates from. Aces is
+# released as aces-v<version>, which this workflow tags on the same commit and never marks latest:
+# Aces's installer takes the newest aces-v* release. The trigger does not match aces-v*, so the Aces
+# tag starts no run of its own. Until the repository variable RELEASE_ACES is true, Aces is built but
+# not released: a tag cuts Quetoo's release alone.
+#
+# A dry run builds, signs, notarizes and packages both products, as artifacts of the run, and
+# releases nothing: no release, no tag, nothing to S3 and nothing to itch.io. It may run from any
+# branch, with any version.
+
 on:
   push:
     tags: [ "v*" ]
@@ -8,6 +19,10 @@ on:
       version:
         description: 'Version tag to release (e.g. v1.0.2)'
         required: true
+      dry_run:
+        description: 'Build, sign and package both products, but release nothing'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -31,6 +46,17 @@ jobs:
 
   build-macos:
     needs: resolve-deps
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - product: quetoo
+            name: Quetoo
+            configure: ''
+          - product: aces
+            name: Aces
+            configure: --with-product=aces
+
     runs-on: macos-15
 
     env:
@@ -142,16 +168,18 @@ jobs:
         path: quetoo
         fetch-depth: 0
 
-    - name: Build Quetoo
+    # configure writes the product to product.mk, from which apple/Makefile names its bundle,
+    # Quetoo.app or Aces.app, and its executables
+    - name: Build ${{ matrix.name }}
       working-directory: quetoo
       env:
         VERSION: ${{ github.event.inputs.version || github.ref_name }}
       run: |
         autoreconf -i
-        ./configure --with-build-number=$(git rev-list --count HEAD) --with-version=${VERSION#v} CFLAGS='-g -O2' --prefix=/
+        ./configure --with-build-number=$(git rev-list --count HEAD) --with-version=${VERSION#v} CFLAGS='-g -O2' --prefix=/ ${{ matrix.configure }}
         make -j$(sysctl -n hw.logicalcpu)
 
-    - name: Install Quetoo
+    - name: Install ${{ matrix.name }}
       working-directory: quetoo
       run: make -C apple pre-install install
 
@@ -182,12 +210,12 @@ jobs:
       run: |
         # codesign refuses a bundle carrying extended attributes, and the build
         # tree keeps the ones the old unzip round trip discarded
-        xattr -cr quetoo/apple/target/Quetoo.app
+        xattr -cr quetoo/apple/target/${{ matrix.name }}.app
         make -C quetoo/apple sign
 
     - name: Create binary DMG
       run: make -C quetoo/apple dmg \
-             SNAPSHOT=$(pwd)/quetoo-arm64-apple-darwin.dmg
+             SNAPSHOT=$(pwd)/${{ matrix.product }}-arm64-apple-darwin.dmg
 
     - name: Notarize binary DMG
       env:
@@ -195,13 +223,13 @@ jobs:
         APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       run: make -C quetoo/apple notarize \
-             SNAPSHOT=$(pwd)/quetoo-arm64-apple-darwin.dmg
+             SNAPSHOT=$(pwd)/${{ matrix.product }}-arm64-apple-darwin.dmg
 
     - name: Build itch.io archive
       run: |
-        mkdir itch && cp -R quetoo/apple/target/Quetoo.app itch/
+        mkdir itch && cp -R quetoo/apple/target/${{ matrix.name }}.app itch/
         touch itch/.managed
-        cd itch && zip -qry ../quetoo-itch-arm64-apple-darwin.zip . && cd ..
+        cd itch && zip -qry ../${{ matrix.product }}-itch-arm64-apple-darwin.zip . && cd ..
 
     - name: Tear down keychain
       if: always()
@@ -210,25 +238,36 @@ jobs:
     - name: Upload binary DMG artifact
       uses: actions/upload-artifact@v7
       with:
-        name: quetoo-arm64-apple-darwin
-        path: quetoo-arm64-apple-darwin.dmg
+        name: ${{ matrix.product }}-arm64-apple-darwin
+        path: ${{ matrix.product }}-arm64-apple-darwin.dmg
 
     - name: Upload itch.io archive artifact
       uses: actions/upload-artifact@v7
       with:
-        name: quetoo-itch-arm64-apple-darwin
-        path: quetoo-itch-arm64-apple-darwin.zip
+        name: ${{ matrix.product }}-itch-arm64-apple-darwin
+        path: ${{ matrix.product }}-itch-arm64-apple-darwin.zip
 
   build-linux:
     needs: resolve-deps
     strategy:
       fail-fast: false
       matrix:
+        runner: [ ubuntu-22.04, ubuntu-22.04-arm ]
+        product: [ quetoo, aces ]
         include:
           - runner: ubuntu-22.04
             build: x86_64-pc-linux
           - runner: ubuntu-22.04-arm
             build: aarch64-pc-linux
+          # Aces ships the archive alone; the .deb and .rpm packages are Quetoo's
+          - product: quetoo
+            name: Quetoo
+            configure: ''
+            packages: archive deb rpm
+          - product: aces
+            name: Aces
+            configure: --with-product=aces
+            packages: archive
 
     runs-on: ${{ matrix.runner }}
 
@@ -343,37 +382,39 @@ jobs:
         path: quetoo
         fetch-depth: 0
 
-    - name: Build Quetoo
+    - name: Build ${{ matrix.name }}
       working-directory: quetoo
       env:
         VERSION: ${{ github.event.inputs.version || github.ref_name }}
       run: |
         export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH}"
         autoreconf -i
-        ./configure --with-build-number=$(git rev-list --count HEAD) --with-version=${VERSION#v} CFLAGS='-g -O2' LDFLAGS='-Wl,-rpath=XORIGIN/../lib' --prefix=/
+        ./configure --with-build-number=$(git rev-list --count HEAD) --with-version=${VERSION#v} CFLAGS='-g -O2' LDFLAGS='-Wl,-rpath=XORIGIN/../lib' --prefix=/ ${{ matrix.configure }}
         make -j$(nproc)
 
-    - name: Package Quetoo
+    - name: Package ${{ matrix.name }}
       working-directory: quetoo/linux
       env:
         VERSION: ${{ github.event.inputs.version || github.ref_name }}
       run: |
         export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH}"
-        make archive deb rpm VERSION=${VERSION#v}
+        make ${{ matrix.packages }} VERSION=${VERSION#v}
 
     - name: Upload archive artifact
       uses: actions/upload-artifact@v7
       with:
-        name: quetoo-${{ matrix.build }}-archive
-        path: quetoo/linux/target/quetoo-${{ matrix.build }}.tar.gz
+        name: ${{ matrix.product }}-${{ matrix.build }}-archive
+        path: quetoo/linux/target/${{ matrix.product }}-${{ matrix.build }}.tar.gz
 
     - name: Upload .deb artifact
+      if: matrix.product == 'quetoo'
       uses: actions/upload-artifact@v7
       with:
         name: quetoo-${{ matrix.build }}-deb
         path: quetoo/linux/target/quetoo-*.deb
 
     - name: Upload .rpm artifact
+      if: matrix.product == 'quetoo'
       uses: actions/upload-artifact@v7
       with:
         name: quetoo-${{ matrix.build }}-rpm
@@ -381,10 +422,22 @@ jobs:
 
   build-windows:
     needs: resolve-deps
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - product: quetoo
+            name: Quetoo
+            solution: Quetoo.vs15/quetoo_all.sln
+          # aces.sln builds the engine with PRODUCT_ACES and the aces modules alone, to bin\x64ReleaseAces
+          - product: aces
+            name: Aces
+            solution: Quetoo.vs15/aces.sln
+
     runs-on: windows-latest
 
     env:
-      SOLUTION_FILE_PATH: Quetoo.vs15/quetoo_all.sln
+      SOLUTION_FILE_PATH: ${{ matrix.solution }}
       BUILD_CONFIGURATION: Release
 
     steps:
@@ -432,108 +485,29 @@ jobs:
         msbuild /m /p:Configuration=$env:BUILD_CONFIGURATION /p:DebugSymbols=true /p:DebugType=full "/p:ExtraPreprocessorDefinitions=BUILD_NUMBER=`"$buildNumber`"%3BVERSION=`"$release`"" $env:SOLUTION_FILE_PATH
 
     - name: Install Quetoo
+      if: matrix.product == 'quetoo'
       working-directory: ${{ github.workspace }}/quetoo
-      run: |
-        $staging = "windows\target\quetoo"
+      run: ./windows/stage.ps1 -Product quetoo -Build x64Release -Modules default,ctf,lithium,race
 
-        New-Item -ItemType Directory -Force -Path "$staging\bin" | Out-Null
-        New-Item -ItemType Directory -Force -Path "$staging\lib\default\shaders" | Out-Null
-        New-Item -ItemType Directory -Force -Path "$staging\lib\default\ui" | Out-Null
-        New-Item -ItemType Directory -Force -Path "$staging\lib\ctf" | Out-Null
-        New-Item -ItemType Directory -Force -Path "$staging\lib\lithium" | Out-Null
-        New-Item -ItemType Directory -Force -Path "$staging\lib\race" | Out-Null
-
-        # Executables and their PDBs
-        Copy-Item "Quetoo.vs15\bin\x64Release\quetoo.exe" "$staging\bin\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\quetoo.pdb" "$staging\bin\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\quemap.exe" "$staging\bin\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\quemap.pdb" "$staging\bin\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\quetoo-dedicated.exe" "$staging\bin\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\quetoo-dedicated.pdb" "$staging\bin\"
-
-        # Game modules and their PDBs
-        Copy-Item "Quetoo.vs15\bin\x64Release\cgame.dll" "$staging\lib\default\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\cgame.pdb" "$staging\lib\default\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\game.dll" "$staging\lib\default\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\game.pdb" "$staging\lib\default\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\ctf\cgame.dll" "$staging\lib\ctf\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\ctf\cgame.pdb" "$staging\lib\ctf\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\ctf\game.dll" "$staging\lib\ctf\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\ctf\game.pdb" "$staging\lib\ctf\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\lithium\cgame.dll" "$staging\lib\lithium\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\lithium\cgame.pdb" "$staging\lib\lithium\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\lithium\game.dll" "$staging\lib\lithium\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\lithium\game.pdb" "$staging\lib\lithium\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\race\cgame.dll" "$staging\lib\race\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\race\cgame.pdb" "$staging\lib\race\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\race\game.dll" "$staging\lib\race\"
-        Copy-Item "Quetoo.vs15\bin\x64Release\race\game.pdb" "$staging\lib\race\"
-
-        # Game descriptions, beside each game module
-        foreach ($module in @("default", "ctf", "lithium", "race")) {
-          Copy-Item "src\game\$module\game.lst" "$staging\lib\$module\"
-        }
-
-        # Module HUD layouts, one directory per variant
-        foreach ($module in @("ctf", "lithium", "race")) {
-          $hudSource = "src\cgame\$module\ui\hud"
-          Get-ChildItem -Path $hudSource -Include "*.css","*.json" -Recurse -File | ForEach-Object {
-            $relativePath = $_.FullName.Substring((Resolve-Path $hudSource).Path.Length).TrimStart('\')
-            $destPath = Join-Path "$staging\lib\$module\ui\hud" $relativePath
-            $destDir = Split-Path $destPath -Parent
-            if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
-            Copy-Item $_.FullName -Destination $destPath
-          }
-        }
-
-        # Objectively, ObjectivelyGPU, and ObjectivelyMVC and their PDBs
-        Copy-Item "..\Objectively\Objectively.vs15\bin\x64Release\Objectively.dll" "$staging\bin\"
-        Copy-Item "..\Objectively\Objectively.vs15\bin\x64Release\Objectively.pdb" "$staging\bin\"
-        Copy-Item "..\ObjectivelyGPU\ObjectivelyGPU.vs15\bin\x64Release\ObjectivelyGPU.dll" "$staging\bin\"
-        Copy-Item "..\ObjectivelyGPU\ObjectivelyGPU.vs15\bin\x64Release\ObjectivelyGPU.pdb" "$staging\bin\"
-        Copy-Item "..\ObjectivelyMVC\ObjectivelyMVC.vs15\bin\x64Release\ObjectivelyMVC.dll" "$staging\bin\"
-        Copy-Item "..\ObjectivelyMVC\ObjectivelyMVC.vs15\bin\x64Release\ObjectivelyMVC.pdb" "$staging\bin\"
-
-        # Dependency DLLs
-        Copy-Item "..\Objectively\Objectively.vs15\libs\dlfcn\x64\dlfcn.dll" "$staging\bin\"
-        Copy-Item "Quetoo.vs15\libs\openal\bin\x64\OpenAL32.dll" "$staging\bin\"
-        Copy-Item "Quetoo.vs15\libs\opus\bin\x64\opus.dll" "$staging\bin\"
-
-        # SDL3 DLLs: core from ObjectivelyGPU, image/ttf from ObjectivelyMVC,
-        # fetched on demand into their libs/ during the build.
-        Get-ChildItem `
-          "..\ObjectivelyGPU\ObjectivelyGPU.vs15\libs\SDL3-*\lib\x64\*.dll", `
-          "..\ObjectivelyMVC\ObjectivelyMVC.vs15\libs\SDL3_image-*\lib\x64\*.dll", `
-          "..\ObjectivelyMVC\ObjectivelyMVC.vs15\libs\SDL3_ttf-*\lib\x64\*.dll" |
-          Copy-Item -Destination "$staging\bin\"
-
-        # Shaders
-        Copy-Item -Path "src\client\renderer\shaders\*" -Destination "$staging\lib\default\shaders\" -Recurse
-
-        # UI files (CSS, JSON, PNG, WAV and font assets, preserving directory structure)
-        foreach ($uiSource in @("src\cgame\common\ui")) {
-          Get-ChildItem -Path $uiSource -Include "*.css","*.json","*.png","*.wav","*.ttf","*.txt" -Recurse | ForEach-Object {
-            $relativePath = $_.FullName.Substring((Resolve-Path $uiSource).Path.Length).TrimStart('\')
-            $destPath = Join-Path "$staging\lib\default\ui" $relativePath
-            $destDir = Split-Path $destPath -Parent
-            if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
-            Copy-Item $_.FullName -Destination $destPath
-          }
-        }
+    - name: Install Aces
+      if: matrix.product == 'aces'
+      working-directory: ${{ github.workspace }}/quetoo
+      run: ./windows/stage.ps1 -Product aces -Build x64ReleaseAces -Modules aces
 
     - name: Create archive
       working-directory: ${{ github.workspace }}/quetoo
       run: |
-        Compress-Archive -Path windows\target\quetoo\* -DestinationPath quetoo-x86_64-pc-windows.zip
+        Compress-Archive -Path windows\target\${{ matrix.product }}\* -DestinationPath ${{ matrix.product }}-x86_64-pc-windows.zip
 
     - name: Upload artifact
       uses: actions/upload-artifact@v7
       with:
-        name: quetoo-x86_64-pc-windows
-        path: quetoo/quetoo-x86_64-pc-windows.zip
+        name: ${{ matrix.product }}-x86_64-pc-windows
+        path: quetoo/${{ matrix.product }}-x86_64-pc-windows.zip
 
   release:
     needs: [build-macos, build-linux, build-windows]
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
 
     steps:
@@ -542,8 +516,10 @@ jobs:
       with:
         fetch-depth: 0
 
-    - name: Download all artifacts
+    - name: Download Quetoo's artifacts
       uses: actions/download-artifact@v8
+      with:
+        pattern: quetoo-*
 
     - name: Publish build number to S3
       env:
@@ -640,6 +616,81 @@ jobs:
           gh release create "$VERSION" --title "Quetoo $VERSION" --notes "$notes" "${assets[@]}"
         fi
 
+  # Aces's release follows Quetoo's, so that Quetoo's stays the latest, and so that a failed Quetoo
+  # release leaves no Aces release without it. Nothing is released until the repository variable
+  # RELEASE_ACES is true, so that Quetoo can be released before Aces is ready: Aces's itch.io job
+  # needs this one, and is skipped with it.
+  release-aces:
+    needs: release
+    if: ${{ vars.RELEASE_ACES == 'true' }}
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+
+    - name: Download Aces's artifacts
+      uses: actions/download-artifact@v8
+      with:
+        pattern: aces-*
+
+    # The tag is created by the release, on the commit that was built. --latest=false keeps it from
+    # becoming the repository's latest release, which is Quetoo's installer's.
+    - name: Create versioned release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        VERSION: ${{ github.event.inputs.version || github.ref_name }}
+        SHA: ${{ github.sha }}
+      run: |
+        tag="aces-$VERSION"
+
+        prev_tag=$(git describe --tags --abbrev=0 --match 'aces-v*' "$SHA^" 2>/dev/null || \
+                   git describe --tags --abbrev=0 --match 'v*' "$SHA^" 2>/dev/null || true)
+        if [ -n "$prev_tag" ]; then
+          changelog=$(git log "$prev_tag..$SHA" --pretty=format:"- [\`%h\`](https://github.com/${{ github.repository }}/commit/%H) %s" --no-merges)
+        else
+          changelog="The first release of Aces."
+        fi
+
+        notes=$(cat <<EOF
+        ## Aces: Wind in the Wires $VERSION
+
+        Free, open-source First World War air combat, built on the Quetoo engine.
+
+        | Platform | Download |
+        |---|---|
+        | Windows (x86-64) | [aces-x86_64-pc-windows.zip](https://github.com/${{ github.repository }}/releases/download/$tag/aces-x86_64-pc-windows.zip) |
+        | macOS (Apple Silicon) | [aces-arm64-apple-darwin.dmg](https://github.com/${{ github.repository }}/releases/download/$tag/aces-arm64-apple-darwin.dmg) |
+        | Linux (x86-64) | [aces-x86_64-pc-linux.tar.gz](https://github.com/${{ github.repository }}/releases/download/$tag/aces-x86_64-pc-linux.tar.gz) |
+        | Linux (arm64) | [aces-aarch64-pc-linux.tar.gz](https://github.com/${{ github.repository }}/releases/download/$tag/aces-aarch64-pc-linux.tar.gz) |
+
+        Game content is downloaded on first launch and kept up to date
+        automatically. Updates download in the background and are applied
+        when you quit.
+
+        ## Changelog
+
+        $changelog
+        EOF
+        )
+
+        assets=(
+          aces-arm64-apple-darwin/aces-arm64-apple-darwin.dmg
+          aces-x86_64-pc-linux-archive/aces-x86_64-pc-linux.tar.gz
+          aces-aarch64-pc-linux-archive/aces-aarch64-pc-linux.tar.gz
+          aces-x86_64-pc-windows/aces-x86_64-pc-windows.zip
+        )
+
+        if gh release view "$tag" >/dev/null 2>&1; then
+          gh release edit "$tag" --title "Aces $VERSION" --notes "$notes" --latest=false
+          gh release upload "$tag" --clobber "${assets[@]}"
+        else
+          gh release create "$tag" --target "$SHA" --title "Aces $VERSION" --notes "$notes" --latest=false "${assets[@]}"
+        fi
+
   publish-itch:
     needs: release
     runs-on: ubuntu-latest
@@ -697,3 +748,60 @@ jobs:
         ./butler push itch/mac/quetoo-itch-arm64-apple-darwin.zip   wickedoldgames/quetoo:mac     --userversion $VERSION
         ./butler push itch/linux/quetoo-x86_64-pc-linux.tar.gz      wickedoldgames/quetoo:linux   --userversion $VERSION
         ./butler push itch/windows/quetoo-x86_64-pc-windows.zip     wickedoldgames/quetoo:windows --userversion $VERSION
+
+  # Aces's itch.io page is wickedoldgames/aces-wind-in-the-wires. Nothing is pushed until the
+  # repository variable ITCH_ACES is true, so that the page can be made, and its channels set up, first.
+  publish-itch-aces:
+    needs: release-aces
+    if: ${{ vars.ITCH_ACES == 'true' }}
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Download macOS build
+      uses: actions/download-artifact@v8
+      with:
+        name: aces-itch-arm64-apple-darwin
+        path: itch/mac
+
+    - name: Download Linux x86_64 build
+      uses: actions/download-artifact@v8
+      with:
+        name: aces-x86_64-pc-linux-archive
+        path: itch/linux
+
+    - name: Download Windows build
+      uses: actions/download-artifact@v8
+      with:
+        name: aces-x86_64-pc-windows
+        path: itch/windows
+
+    # As Quetoo's: itch patches the installation it created, so the engine must not also update
+    # itself there.
+    - name: Mark builds as externally managed
+      run: |
+        touch .managed
+
+        cd itch/windows
+        zip -q aces-x86_64-pc-windows.zip ../../.managed --junk-paths
+        cd ../..
+
+        mkdir linux-stage
+        tar xzf itch/linux/aces-x86_64-pc-linux.tar.gz -C linux-stage
+        touch linux-stage/aces/.managed
+        tar czf itch/linux/aces-x86_64-pc-linux.tar.gz -C linux-stage aces/
+
+    - name: Install Butler
+      run: |
+        curl --fail --location --retry 5 --retry-all-errors \
+          -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+        unzip butler.zip
+        chmod +x butler
+
+    - name: Push to itch.io
+      env:
+        BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        VERSION: ${{ github.event.inputs.version || github.ref_name }}
+      run: |
+        ./butler push itch/mac/aces-itch-arm64-apple-darwin.zip   wickedoldgames/aces-wind-in-the-wires:mac     --userversion $VERSION
+        ./butler push itch/linux/aces-x86_64-pc-linux.tar.gz      wickedoldgames/aces-wind-in-the-wires:linux   --userversion $VERSION
+        ./butler push itch/windows/aces-x86_64-pc-windows.zip     wickedoldgames/aces-wind-in-the-wires:windows --userversion $VERSION

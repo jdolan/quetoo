@@ -109,9 +109,13 @@ typedef struct {
   bool practice;
 
   /**
-   * @brief The candidates, and the tally each has drawn.
+   * @brief The candidates, and the tally each has drawn. A candidate is a map list entry: a map,
+   * and the scenario played on it, whose title, as the server read it, is the label. A candidate
+   * without a scenario has no title, and is labelled by its map.
    */
   char maps[MAX_NEXT_MAPS][MAX_QPATH];
+  char scenarios[MAX_NEXT_MAPS][MAX_QPATH];
+  char titles[MAX_NEXT_MAPS][MAX_QPATH];
   int32_t votes[MAX_NEXT_MAPS];
   int32_t numMaps;
 
@@ -238,11 +242,6 @@ typedef struct {
   Vec3 weaponMuzzle;
 } CGameClientInfo;
 
-#define WEATHER_NONE 0x0
-#define WEATHER_RAIN 0x1
-#define WEATHER_SNOW 0x2
-#define WEATHER_ASH  0x4
-
 /**
  * @brief How the camera frames whatever it is watching, in demo playback and while spectating a
  * live game alike. Whether it is watching anything at all is a separate question - free flight
@@ -265,6 +264,12 @@ typedef enum {
    * them and `+forward`/`+back` changes its distance.
    */
   CAMERA_FOLLOW,
+
+  /**
+   * @brief Stands still ahead of the subject and off to its side, and watches them come and go by;
+   * then moves on ahead of them again, as a film's camera would.
+   */
+  CAMERA_CINEMA,
 
   CAMERA_MODE_TOTAL
 } CGameCameraMode;
@@ -310,6 +315,38 @@ typedef struct {
    */
   bool following;
 } CGameFollowState;
+
+/**
+ * @brief Cinema camera state: the spot it watches the subject from, and what it watched last.
+ */
+typedef struct {
+  /**
+   * @brief Where the camera stands, until the subject has gone by.
+   */
+  Vec3 anchor;
+
+  /**
+   * @brief The subject's way when the camera took its stand, along which it is watched pass.
+   */
+  Vec3 dir;
+
+  /**
+   * @brief How far ahead of the subject the camera took its stand.
+   */
+  float lead;
+
+  /**
+   * @brief When the camera took its stand, or 0 for none.
+   */
+  uint32_t time;
+
+  /**
+   * @brief The subject's entity, and where it was last frame, so that a new subject, or one that has
+   * leapt to a spawn point, is met with a new stand.
+   */
+  int32_t subject;
+  Vec3 last;
+} CGameCinemaState;
 
 /**
  * @brief Free-flight camera state for demo playback: a locally-owned `PM_SPECTATOR` movement
@@ -390,7 +427,6 @@ typedef struct {
     RenderAtlasImage *ring;
     RenderAtlasImage *blasterFlash;
     RenderAtlasImage *anisoFlare01;
-    RenderAtlasImage *rain;
     RenderAtlasImage *snow;
     RenderAtlasImage *ash;
     RenderAtlasImage *smoke;
@@ -450,6 +486,7 @@ typedef struct {
     RenderAtlasImage *blood[4];
     RenderAtlasImage *burn[4];
     RenderAtlasImage *slug[4];
+    RenderAtlasImage *crater[3]; // Aces's, which its own hook loads
   } decals;
 } CGameMedia;
 
@@ -558,6 +595,11 @@ typedef struct {
    * @brief Free-flight camera state, used during demo playback only.
    */
   CGameSpectateState spectate;
+
+  /**
+   * @brief Cinema camera state, shared by live spectating and demo playback.
+   */
+  CGameCinemaState cinema;
 
   /**
    * @brief For each entity, the anchor of a new projectile of the viewed player.

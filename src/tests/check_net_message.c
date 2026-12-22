@@ -163,6 +163,39 @@ START_TEST(check_PlayerState_Movement_DeltaCompressed) {
 } END_TEST
 
 /**
+ * @brief The angular velocity of a movement that carries its rotation from one move to the next
+ * crosses the wire exactly, for client prediction to replay, and costs nothing while it is zero, as
+ * it is for every movement that has none.
+ */
+START_TEST(check_PlayerState_AngularVelocity_DeltaCompressed) {
+  byte bufA[MAX_MSG_SIZE], bufB[MAX_MSG_SIZE];
+  MemBuf spinning, unchanged;
+  Mem_InitBuffer(&spinning, bufA, sizeof(bufA));
+  Mem_InitBuffer(&unchanged, bufB, sizeof(bufB));
+
+  PlayerState from;
+  memset(&from, 0, sizeof(from));
+
+  PlayerState to = from;
+  to.pmState.angularVelocity = MakeVec3(.125f, -2.75f, 3.0625f);
+
+  Net_WriteDeltaPlayerState(&spinning, &from, &to);
+  Net_WriteDeltaPlayerState(&unchanged, &from, &from);
+
+  ck_assert_msg(spinning.size == unchanged.size + 3 * sizeof(float),
+                "a change in the angular velocity should cost three floats over no change (%zu vs %zu)",
+                spinning.size, unchanged.size);
+
+  spinning.read = 0;
+
+  PlayerState result = from;
+  Net_ReadDeltaPlayerState(&spinning, &from, &result);
+
+  ck_assert(Vec3_Equal(result.pmState.angularVelocity, to.pmState.angularVelocity));
+  ck_assert(Vec3_Equal(result.pmState.velocity, from.pmState.velocity));
+} END_TEST
+
+/**
  * @brief Inventory deltas span all four mask blocks, including clearing high slots.
  */
 START_TEST(check_PlayerState_Inventory_RoundTrip) {
@@ -209,7 +242,7 @@ START_TEST(check_EntityState_Media_RoundTrip) {
     to.model1 = to.model2 = to.model3 = to.model4 = to.sound = indices[i];
     Net_WriteDeltaEntity(&buf, &from, &to, true);
     const uint16_t number = Net_ReadShort(&buf);
-    const uint16_t bits = Net_ReadShort(&buf);
+    const uint32_t bits = Net_ReadEntityBits(&buf);
     Net_ReadDeltaEntity(&buf, &from, &result, number, bits);
     ck_assert_uint_eq(result.model1, indices[i]);
     ck_assert_uint_eq(result.model2, indices[i]);
@@ -218,6 +251,79 @@ START_TEST(check_EntityState_Media_RoundTrip) {
     ck_assert_uint_eq(result.sound, indices[i]);
     ck_assert_uint_eq(buf.read, buf.size);
     from = to;
+  }
+} END_TEST
+
+/**
+ * @brief A game module's entity data crosses the network whole, and only when it changes.
+ */
+START_TEST(check_EntityState_Data_RoundTrip) {
+  const uint32_t values[] = { 0x01020304, 0xffffffff, 0xffffffff, 0 };
+  EntityState from = { .number = 1 };
+  for (size_t i = 0; i < lengthof(values); i++) {
+    byte buffer[MAX_MSG_SIZE];
+    MemBuf buf;
+    Mem_InitBuffer(&buf, buffer, sizeof(buffer));
+    EntityState to = from, result;
+    to.data = values[i];
+    Net_WriteDeltaEntity(&buf, &from, &to, true);
+    const uint16_t number = Net_ReadShort(&buf);
+    const uint32_t bits = Net_ReadEntityBits(&buf);
+    ck_assert_uint_eq(!!(bits & U_DATA), from.data != to.data);
+    Net_ReadDeltaEntity(&buf, &from, &result, number, bits);
+    ck_assert_uint_eq(result.data, values[i]);
+    ck_assert_uint_eq(buf.read, buf.size);
+    from = to;
+  }
+} END_TEST
+
+/**
+ * @brief An entity whose delta sets none of the high flags writes them in a short, and one that sets
+ * any of them, as a game module's data, in two, `U_MORE` saying so; either reads back whole.
+ */
+START_TEST(check_EntityState_Bits) {
+  const struct {
+    uint32_t bits;
+    size_t size;
+  } cases[] = {
+    { 0, 2 },
+    { U_ORIGIN | U_STEP_OFFSET, 2 },
+    { U_DATA, 4 },
+    { U_ORIGIN | U_SPAWN_ID | U_DATA, 4 },
+    { U_REMOVE, 2 },
+  };
+  for (size_t i = 0; i < lengthof(cases); i++) {
+    byte buffer[MAX_MSG_SIZE];
+    MemBuf buf;
+    Mem_InitBuffer(&buf, buffer, sizeof(buffer));
+    Net_WriteEntityBits(&buf, cases[i].bits);
+    ck_assert_uint_eq(buf.size, cases[i].size);
+    ck_assert_uint_eq(Net_ReadEntityBits(&buf), cases[i].bits);
+    ck_assert_uint_eq(buf.read, buf.size);
+  }
+} END_TEST
+
+/**
+ * @brief An angle that is no number, infinite, or huge is written in range at once, not looped
+ * into range, and a non-finite one is written as none.
+ */
+START_TEST(check_Angle_NonFinite) {
+  const float angles[] = { NAN, INFINITY, -INFINITY, 1e9f, -1e9f, -1e-9f, 360.f, -360.f };
+  for (size_t i = 0; i < lengthof(angles); i++) {
+    byte buffer[MAX_MSG_SIZE];
+    MemBuf buf;
+    Mem_InitBuffer(&buf, buffer, sizeof(buffer));
+    Net_WriteAngle(&buf, angles[i]);
+    ck_assert_uint_eq(buf.size, 2);
+    // the reader returns what a signed short holds, so an angle past 180 reads back negative
+    float angle = Net_ReadAngle(&buf);
+    if (angle < 0.f) {
+      angle += 360.f;
+    }
+    ck_assert(angle >= 0.f && angle < 360.f);
+    if (i < 3 || i >= 6) {
+      ck_assert_float_eq(angle, 0.f);
+    }
   }
 } END_TEST
 
@@ -234,9 +340,13 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_PlayerState_Params_RoundTrip);
   tcase_add_test(tcase, check_PlayerState_Params_DeltaCompressed);
   tcase_add_test(tcase, check_PlayerState_Movement_DeltaCompressed);
+  tcase_add_test(tcase, check_PlayerState_AngularVelocity_DeltaCompressed);
   tcase_add_test(tcase, check_PlayerState_Inventory_RoundTrip);
   tcase_add_test(tcase, check_PlayerState_Inventory_DeltaCompressed);
   tcase_add_test(tcase, check_EntityState_Media_RoundTrip);
+  tcase_add_test(tcase, check_EntityState_Data_RoundTrip);
+  tcase_add_test(tcase, check_EntityState_Bits);
+  tcase_add_test(tcase, check_Angle_NonFinite);
 
   Suite *suite = suite_create("check_net_message");
   suite_add_tcase(suite, tcase);

@@ -104,7 +104,7 @@ struct MapListInterface {
 
   /**
    * @fn void MapList::add(MapList *self, MapListItemInfo *info)
-   * @brief Adds `info` to this list, keeping it sorted, unless a map with the same mapname is
+   * @brief Adds `info` to this list, keeping it sorted, unless a map with the same mapname and scenario is
    * already present, in which case `info` is freed.
    * @param self The MapList.
    * @param info The MapListItemInfo to add. Ownership transfers to this list.

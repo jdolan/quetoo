@@ -643,6 +643,13 @@ void CausticsVoxel(int32_t voxelNum) {
 }
 
 /**
+ * @brief The length of the exposure rays. A ray that hits short of the sky earns a share of
+ * exposure in proportion to the fraction of this length it travels, so it is fixed, rather
+ * than taken from the world bounds, to keep exposure the same when those grow.
+ */
+#define EXPOSURE_DISTANCE 8192.f
+
+/**
  * @brief Calculates exposure based on sky visibility.
  */
 void ExposureVoxel(int32_t voxelNum) {
@@ -656,7 +663,7 @@ void ExposureVoxel(int32_t voxelNum) {
   
   for (size_t i = 0; i < lengthof(domeVectors); i++) {
     const Vec3 start = voxel->origin;
-    const Vec3 dir = Vec3_Scale(domeVectors[i], MAX_WORLD_AXIAL);
+    const Vec3 dir = Vec3_Scale(domeVectors[i], EXPOSURE_DISTANCE);
     const Vec3 end = Vec3_Add(start, dir);
     
     const CollisionTrace trace = Light_Trace(start, end, 0, CONTENTS_MASK_SHADOW);

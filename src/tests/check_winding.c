@@ -309,6 +309,47 @@ START_TEST(check_Winding_Elements_cornerCase) {
 
 } END_TEST
 
+START_TEST(check_Winding_Elements_groundSliver) {
+
+  // A face of ground that two buildings' hulls cut from a terrain triangle in cappy: a convex quad of
+  // a square unit and a half, two units long and the better part of one wide, far from the origin.
+
+  Winding *w = Winding_Alloc(4);
+  w->numPoints = 4;
+
+  w->points[0] = MakeVec3(-4609.f, -6981.f, 381.405334f);
+  w->points[1] = MakeVec3(-4609.f, -6983.25f, 381.368835f);
+  w->points[2] = MakeVec3(-4610.f, -6983.00049f, 381.443542f);
+  w->points[3] = MakeVec3(-4609.42871f, -6981.f, 381.435608f);
+
+  int32_t elements[(w->numPoints - 2) * 3];
+  const int32_t numElements = Winding_Elements(w, elements);
+
+  ck_assert_int_eq(6, numElements);
+
+  float area = 0.f;
+  for (int32_t i = 0; i < numElements; i += 3) {
+    area += Vec3_TriangleArea(w->points[elements[i]], w->points[elements[i + 1]], w->points[elements[i + 2]]);
+  }
+
+  ck_assert_float_eq_tol(Winding_Area(w), area, .01f);
+
+  Winding_Free(w);
+
+  w = Winding_Alloc(4);
+  w->numPoints = 4;
+
+  w->points[0] = MakeVec3(-4771.27002f, -7181.27979f, 397.332031f);
+  w->points[1] = MakeVec3(-4771.27002f, -7181.02979f, 397.340179f);
+  w->points[2] = MakeVec3(-4765.72998f, -7181.02979f, 396.587463f);
+  w->points[3] = MakeVec3(-4765.72998f, -7181.27979f, 396.579315f);
+
+  ck_assert_int_eq(6, Winding_Elements(w, elements));
+
+  Winding_Free(w);
+
+} END_TEST
+
 START_TEST(check_Winding_Elements_invalid) {
 
   Winding *w = Winding_Alloc(3);
@@ -757,6 +798,92 @@ START_TEST(check_Winding_ClipToWinding_edge_aligned) {
 
 } END_TEST
 
+START_TEST(check_Winding_ForPlaneClipped_box) {
+
+  const WindingClipPlane clips[] = {
+    { .normal = MakeVec3( 1,  0, 0), .dist =   0 },
+    { .normal = MakeVec3(-1,  0, 0), .dist = -64 },
+    { .normal = MakeVec3( 0,  1, 0), .dist =   0 },
+    { .normal = MakeVec3( 0, -1, 0), .dist = -32 },
+  };
+
+  Winding *w = Winding_ForPlaneClipped(MakeVec3(0, 0, 1), 16, clips, lengthof(clips), SIDE_EPSILON);
+
+  ck_assert_ptr_nonnull(w);
+  ck_assert_int_eq(4, w->numPoints);
+
+  const Box3 bounds = Winding_Bounds(w);
+
+  ck_assert(Vec3_Equal(MakeVec3(0, 0, 16), bounds.mins));
+  ck_assert(Vec3_Equal(MakeVec3(64, 32, 16), bounds.maxs));
+
+  Winding_Free(w);
+
+} END_TEST
+
+START_TEST(check_Winding_ForPlaneClipped_away) {
+
+  const WindingClipPlane clips[] = {
+    { .normal = MakeVec3( 1, 0, 0), .dist = 64 },
+    { .normal = MakeVec3(-1, 0, 0), .dist =  0 },
+  };
+
+  ck_assert_ptr_null(Winding_ForPlaneClipped(MakeVec3(0, 0, 1), 16, clips, lengthof(clips), SIDE_EPSILON));
+
+} END_TEST
+
+/**
+ * @brief A brush turned off the axes, some way from the origin, which a plane nearly coplanar with
+ * its top crosses, as `SplitBrush` cuts it: the plane leaves the brush through its top halfway
+ * along it, by a thousandth of a unit at its far end. Clipped in float from a quad that spans the
+ * world, the points of its winding were thousandths of a unit off each plane, and the plane that
+ * grazes it moved the edge it cuts by tens of units.
+ */
+START_TEST(check_Winding_ForPlaneClipped_sliver) {
+
+  const Vec3 u = MakeVec3(.8f, 0.f, -.6f);
+  const Vec3 v = MakeVec3(0.f, 1.f, 0.f);
+  const Vec3 w = MakeVec3(.6f, 0.f, .8f);
+
+  const double u0 = 1000.0, v0 = 2000.0, w0 = 1000.0;
+
+  const WindingClipPlane clips[] = {
+    { .normal = u, .dist = u0 },
+    { .normal = Vec3_Negate(u), .dist = -(u0 + 64.0) },
+    { .normal = v, .dist = v0 },
+    { .normal = Vec3_Negate(v), .dist = -(v0 + 64.0) },
+    { .normal = w, .dist = w0 - 64.0 },
+    { .normal = Vec3_Negate(w), .dist = -w0 },
+  };
+
+  const Vec3 normal = Vec3_Normalize(Vec3_Fmaf(w, .001f / 32.f, u));
+
+  const Vec3d middle = Vec3d_Add(Vec3d_Add(Vec3d_Scale(Vec3_CastVec3d(u), u0 + 32.0),
+                                           Vec3d_Scale(Vec3_CastVec3d(v), v0 + 32.0)),
+                                 Vec3d_Scale(Vec3_CastVec3d(w), w0));
+
+  const double dist = Vec3d_Dot(Vec3_CastVec3d(normal), middle);
+
+  Winding *winding = Winding_ForPlaneClipped(normal, dist, clips, lengthof(clips), SIDE_EPSILON);
+
+  ck_assert_ptr_nonnull(winding);
+
+  for (int32_t i = 0; i < winding->numPoints; i++) {
+    const Vec3d p = Vec3_CastVec3d(winding->points[i]);
+
+    ck_assert_double_eq_tol(dist, Vec3d_Dot(p, Vec3_CastVec3d(normal)), .001);
+
+    for (size_t j = 0; j < lengthof(clips); j++) {
+      ck_assert_double_ge(Vec3d_Dot(p, Vec3_CastVec3d(clips[j].normal)) - clips[j].dist, -.001);
+    }
+  }
+
+  ck_assert_double_eq_tol(32.0 * 64.0, Winding_Area(winding), 32.0 * 64.0 * .1);
+
+  Winding_Free(winding);
+
+} END_TEST
+
 START_TEST(check_Winding_Distance) {
 
   Winding *w = Winding_Alloc(3);
@@ -775,6 +902,67 @@ START_TEST(check_Winding_Distance) {
   ck_assert_float_eq(1.f, Winding_Distance(w, MakeVec3(0.f, 2.f, 0.f), &dir));
 
   Winding_Free(w);
+
+} END_TEST
+
+START_TEST(check_Winding_Merge) {
+
+  Winding *a = Winding_Alloc(4);
+  a->numPoints = 4;
+
+  a->points[0] = MakeVec3(0, 0, 0);
+  a->points[1] = MakeVec3(0, 1, 0);
+  a->points[2] = MakeVec3(1, 1, 0);
+  a->points[3] = MakeVec3(1, 0, 0);
+
+  Winding *b = Winding_Alloc(4);
+  b->numPoints = 4;
+
+  b->points[0] = MakeVec3(1, 0, 0);
+  b->points[1] = MakeVec3(1, 1, 0);
+  b->points[2] = MakeVec3(2, 1, 0);
+  b->points[3] = MakeVec3(2, 0, 0);
+
+  Winding *merged = Winding_Merge(a, b, Vec3_Up());
+
+  ck_assert_ptr_nonnull(merged);
+  ck_assert_int_eq(4, merged->numPoints);
+  ck_assert_float_eq_tol(2.f, Winding_Area(merged), .001f);
+
+  Winding_Free(merged);
+  Winding_Free(a);
+  Winding_Free(b);
+
+} END_TEST
+
+START_TEST(check_Winding_Merge_overlappingSides) {
+
+  // Two faces of ground in cappy, with a building's hull cut from the one: they meet across the
+  // short edge from 1567 to 1579, but along the line at 6950.93 the lower one's side runs on west
+  // to 1529, past the upper one's corner at 1550. Their union turns in at that corner.
+
+  Winding *a = Winding_Alloc(5);
+  a->numPoints = 5;
+
+  a->points[0] = MakeVec3(1579.22498f, 7006.f, 631.636292f);
+  a->points[1] = MakeVec3(1579.22498f, 6950.91992f, 626.57489f);
+  a->points[2] = MakeVec3(1567.375f, 6950.93018f, 627.413086f);
+  a->points[3] = MakeVec3(1550.42505f, 6950.93018f, 628.610596f);
+  a->points[4] = MakeVec3(1550.42505f, 7006.f, 633.671082f);
+
+  Winding *b = Winding_Alloc(5);
+  b->numPoints = 5;
+
+  b->points[0] = MakeVec3(1545.63599f, 6934.97998f, 627.483276f);
+  b->points[1] = MakeVec3(1529.77222f, 6950.93018f, 630.069763f);
+  b->points[2] = MakeVec3(1567.375f, 6950.91992f, 627.412109f);
+  b->points[3] = MakeVec3(1579.22498f, 6950.91992f, 626.57489f);
+  b->points[4] = MakeVec3(1579.22498f, 6934.97998f, 625.110168f);
+
+  ck_assert_ptr_null(Winding_Merge(a, b, MakeVec3(0.0701823f, -0.0912807f, 0.993349f)));
+
+  Winding_Free(a);
+  Winding_Free(b);
 
 } END_TEST
 
@@ -806,6 +994,7 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_Winding_Elements_sliver);
     tcase_add_test(tcase, check_Winding_Elements_colinearQuad);
     tcase_add_test(tcase, check_Winding_Elements_cornerCase);
+    tcase_add_test(tcase, check_Winding_Elements_groundSliver);
     tcase_add_test(tcase, check_Winding_Elements_invalid);
     suite_add_tcase(suite, tcase);
   }
@@ -849,9 +1038,26 @@ int32_t main(int32_t argc, char **argv) {
   }
 
   {
+    TCase *tcase = tcase_create("Winding_ForPlaneClipped");
+    tcase_add_checked_fixture(tcase, setup, teardown);
+    tcase_add_test(tcase, check_Winding_ForPlaneClipped_box);
+    tcase_add_test(tcase, check_Winding_ForPlaneClipped_away);
+    tcase_add_test(tcase, check_Winding_ForPlaneClipped_sliver);
+    suite_add_tcase(suite, tcase);
+  }
+
+  {
     TCase *tcase = tcase_create("Winding_Distance");
     tcase_add_checked_fixture(tcase, setup, teardown);
     tcase_add_test(tcase, check_Winding_Distance);
+    suite_add_tcase(suite, tcase);
+  }
+
+  {
+    TCase *tcase = tcase_create("Winding_Merge");
+    tcase_add_checked_fixture(tcase, setup, teardown);
+    tcase_add_test(tcase, check_Winding_Merge);
+    tcase_add_test(tcase, check_Winding_Merge_overlappingSides);
     suite_add_tcase(suite, tcase);
   }
 

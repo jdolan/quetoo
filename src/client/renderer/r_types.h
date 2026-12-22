@@ -32,6 +32,105 @@
 #include "collision/cm_bsp.h"
 
 /**
+ * @brief A view's depth is reversed: 1 at its near plane and 0 at its far plane, to which its
+ * depth attachment, and the copy of it that soft particles sample, are cleared; of two fragments,
+ * the nearer is the greater. A float's precision is finest near 0, so this spends it across the
+ * distance, where standard depth pressed everything beyond the near plane against 1: from a
+ * cockpit, its near plane a few centimetres from the eye, a kilometre away resolved to a metre.
+ */
+#define DEPTH_FAR 0.f
+#define DEPTH_TEST SDL_GPU_COMPAREOP_GREATER_OR_EQUAL
+
+/**
+ * @brief The angular radius, in degrees, of the sun's disc in the sky: twice the real sun's, which
+ * a screen's pixels would draw too small to find.
+ */
+#define R_SUN_RADIUS .55f
+
+/**
+ * @brief The angular radius, in degrees, of the moon's disc in the sky: some five times the real moon's,
+ * as a game draws it, so that its phase and its seas are seen at a wide field of view, where the
+ * real moon's would be a dot of a dozen pixels.
+ */
+#define R_MOON_RADIUS 1.2f
+
+/**
+ * @brief The layers of a sky family: its sky at three times of day, `sky/<family>_day`,
+ * `sky/<family>_golden` and `sky/<family>_night`, between which the view blends its sky as the sun
+ * rises and sets. The golden hour's serves both dawn and dusk.
+ */
+typedef enum {
+  SKY_LAYER_DAY,
+  SKY_LAYER_GOLDEN,
+  SKY_LAYER_NIGHT,
+  SKY_LAYERS
+} RenderSkyLayer;
+
+/**
+ * @brief How a view blends a sky family's layers: the weight of each, which are made to sum to 1, and
+ * the yaw, in degrees, by which each is turned about the zenith, so that the side of a sky that its
+ * sun lit, which faces +x as it is painted, faces the sun. Where every weight is zero, the day's is
+ * seen alone, unturned.
+ */
+typedef struct {
+  float weights[SKY_LAYERS];
+  float yaws[SKY_LAYERS];
+} RenderSkyBlend;
+
+/**
+ * @brief The shadows of a layer of cloud, which a client game draws into a map over the plane of the
+ * clouds' bases, along the light of the view's directional light that casts shadows from that
+ * direction, the sun's or the moon's: each texel the share of that light that passes the clouds along the line through it toward
+ * the light. The world finds its texel by carrying itself along the same line to the plane, and is
+ * lit by as much of the light as passes, all of it above the clouds' tops. The clouds drift, and the
+ * map with them: the client game draws it anew from time to time, and between, says how far they
+ * have drifted since. Where there are no texels, as unless a client game draws them, there are no
+ * clouds, and their shadows cost the world nothing.
+ */
+typedef struct {
+  /**
+   * @brief The map: `size` × `size` texels, from 0, no light, to 255, all of it, row by row from the
+   * south, `mins.y`, each from the west, `mins.x`; or `NULL` for none. The client game holds them,
+   * and leaves them be through the frame that it gives them to the view in.
+   */
+  const uint8_t *texels;
+  int32_t size;
+
+  /**
+   * @brief A number that the client game changes each time that it draws the texels anew, so that
+   * the renderer takes them only then.
+   */
+  uint32_t revision;
+
+  /**
+   * @brief The extents of the map on the plane, in world units, as it was drawn.
+   */
+  Vec2 mins, maxs;
+
+  /**
+   * @brief The heights of the plane of the clouds' bases, which the map lies in, and of their tops,
+   * between which a point within them is shadowed as much less as it is the higher.
+   */
+  float base, top;
+
+  /**
+   * @brief The direction toward the light that the map was drawn along, a unit vector above the
+   * horizon.
+   */
+  Vec3 direction;
+
+  /**
+   * @brief How far the clouds have drifted since the map was drawn, across the plane.
+   */
+  Vec2 offset;
+
+  /**
+   * @brief How much of their shadows the clouds cast, from 0, none, to 1, all.
+   */
+  float strength;
+} RenderCloudShadows;
+
+/**
  * @brief Media types.
  */
 typedef enum {
@@ -42,6 +141,7 @@ typedef enum {
   R_MEDIA_ANIMATION,
   R_MEDIA_MODEL,
   R_MEDIA_MATERIAL,
+  R_MEDIA_INSTANCES,
   R_MEDIA_TOTAL
 } RenderMediaType;
 
@@ -107,6 +207,12 @@ typedef enum {
   IMG_MATERIAL,
   IMG_CUBEMAP,
   IMG_VOXELS,
+
+  /**
+   * @brief A layer of a sky family: a cubemap, as `IMG_CUBEMAP`, which only the blend of its family
+   * samples, texel for texel, and so has no mipmaps.
+   */
+  IMG_SKY_LAYER,
 } RenderImageType;
 
 /**
@@ -260,6 +366,12 @@ typedef struct {
    * @brief The diffusemap color.
    */
   Color color;
+
+  /**
+   * @brief The variant its textures were resolved in, or empty for none. A material kept for a
+   * load pass in another resolves them again in that one.
+   */
+  char variant[MAX_QPATH];
 } RenderMaterial;
 
 /**
@@ -1236,9 +1348,28 @@ typedef struct {
   struct RenderModel *worldspawn;
 
   /**
-   * @brief The sky cubemap texture (RGB8).
+   * @brief The sky cubemap texture (RGB8), which every shader that looks up the sky samples: the
+   * map's `sky`, or, where that names a family, the blend of its layers that the view last asked for.
    */
   RenderImage *sky;
+
+  /**
+   * @brief The layers of the sky family that the map's `sky` names, each `NULL` that the family lacks;
+   * or none, where it names one cubemap, which is the sky as it is.
+   */
+  RenderImage *skyLayers[SKY_LAYERS];
+
+  /**
+   * @brief The worldspawn's `sky`, from which `sky` and `skyLayers` were resolved, or empty for none.
+   * A scenario may name another for the same map, whose model is kept from level to level.
+   */
+  char skyName[MAX_QPATH];
+
+  /**
+   * @brief The blend of the layers that `sky` holds, and whether it holds any yet.
+   */
+  RenderSkyBlend skyBlend;
+  bool skyBlended;
 
 } RenderBspModel;
 
@@ -1345,6 +1476,12 @@ typedef struct {
    * @brief The elements pointer in the shared mesh VAO.
    */
   void *indices;
+
+  /**
+   * @brief True if the face is seen only from inside the model, as a cockpit's instruments are,
+   * by the `internal` block of its `model.cfg`: it is drawn only for an `EF_SELF` entity.
+   */
+  bool internal;
 } RenderMeshFace;
 
 /**
@@ -1540,6 +1677,12 @@ typedef struct {
   } config;
 
   /**
+   * @brief The point of view of whoever drives the model, such as an aircraft's pilot, in the
+   * model's own space, from the `eye` block of its `model.cfg`; or zero if it has none.
+   */
+  Vec3 eye;
+
+  /**
    * @brief The GPU vertex buffer holding all frames of all faces.
    */
   Buffer *vertexBuffer;
@@ -1614,8 +1757,9 @@ typedef struct {
 
   /**
    * @brief The load function.
+   * @return True if the model loaded, false if it is unusable, in which case it is discarded.
    */
-  void (*Load)(RenderModel *mod, void *buffer);
+  bool (*Load)(RenderModel *mod, void *buffer);
 
   /**
    * @brief The media registration callback.
@@ -1645,11 +1789,46 @@ typedef struct {
 extern RenderModels renderModels;
 
 /**
+ * @brief The distance, in units, within which a `SPRITE_BLEND` sprite writes the depth where it is
+ * all but opaque. What one beyond it would hide is too small to see, and its depth costs as much.
+ */
+#define R_SPRITE_BLEND_DEPTH_DISTANCE 4096.f
+
+/**
  * @brief Sprite rendering flags.
  */
 enum {
   SPRITE_BEAM_REPEAT = 1 << 0,
   SPRITE_AXIAL       = 1 << 1,
+
+  /**
+   * @brief The sprite multiplies the scene by its color where its texture covers it, rather than
+   * adding its color to it, so that it can be dark, as smoke is.
+   * @details White leaves the scene as it is, and black blackens it. A color above 1 is clamped,
+   * so the sprite can only darken. Fade one out toward white, not toward black. Multiplication,
+   * like addition, needs no sorting. Darkening sprites are drawn before the others, so that smoke
+   * does not smother the fire or the glow it rises from.
+   */
+  SPRITE_DARKEN      = 1 << 2,
+
+  /**
+   * @brief The sprite covers the scene by its texture's alpha and its `opacity`, as a cloud does,
+   * rather than adding its color to it.
+   * @details Covering sprites are drawn first of all, sorted from the farthest to the nearest, and
+   * where one is all but opaque it writes the depth, so that the sprites drawn after it, and behind
+   * it, are hidden, as smoke and fire within a cloud are. Each is a billboard of its texture, and
+   * its color is the texture's times its own, unlit unless its `lighting` says otherwise. Its
+   * texture's color is taken as premultiplied by its alpha, as an atlas holds its images: load one
+   * into an atlas, whose one texture also draws sprites of many images together, sorted as they are.
+   */
+  SPRITE_BLEND       = 1 << 3,
+
+  /**
+   * @brief The sprite lies on a surface, as a ring that rain splashes on the ground does, and is not
+   * softened against the depth behind it, which would fade it into the surface that it lies on.
+   */
+  SPRITE_SURFACE     = 1 << 4,
+
   SPRITE_CGAME       = 1 << 16
 };
 
@@ -1729,6 +1908,12 @@ typedef struct {
    * @brief Sprite lighting mix factor. 0 is fullbright, 1 is fully affected by light.
    */
   float lighting;
+
+  /**
+   * @brief The opacity of a `SPRITE_BLEND` sprite, from 0 to 1, by which its texture's alpha is
+   * multiplied.
+   */
+  float opacity;
 } RenderSprite;
 
 #define MAX_SPRITES    0x8000
@@ -1876,6 +2061,75 @@ typedef struct {
 #define EF_NO_DRAW   (1 << 28)
 
 /**
+ * @brief An entity that no subview draws: not a mirror's or water's reflection, nor a portal's view.
+ * Grass, a great many small clumps, would cost a reflection a second drawing of them all, for little
+ * that shows in one.
+ */
+#define EF_NO_SUBVIEW (1 << 30)
+
+/**
+ * @brief One placement of a mesh model that a `RenderInstanceBuffer` draws, in a single draw call
+ * with the others: a tree in a wood, a clump of grass.
+ */
+typedef struct {
+  /**
+   * @brief The origin and angles of the placement, in world space.
+   */
+  Vec3 origin, angles;
+
+  /**
+   * @brief The scale of the placement.
+   */
+  float scale;
+
+  /**
+   * @brief The color the placement multiplies into its entity's.
+   */
+  Vec4 color;
+} RenderInstance;
+
+/**
+ * @brief Placements of one mesh model, kept in a vertex buffer, for an entity to draw all at once.
+ * @details The entity keeps the model, and the buffer the placements. The placements are also kept
+ * here, in memory, so that an update need not read them back. A buffer is media, which a level's load
+ * pass reaps once nothing registers it, so that the client game creates its own as the level loads.
+ */
+typedef struct RenderInstanceBuffer {
+
+  /**
+   * @brief The media.
+   */
+  RenderMedia media;
+
+  /**
+   * @brief The count of placements, and the count the buffer has room for.
+   */
+  int32_t count, capacity;
+
+  /**
+   * @brief The bounds of the placements' origins, and the greatest scale among them.
+   */
+  Box3 bounds;
+  float maxScale;
+
+  /**
+   * @brief Incremented as the placements change, for caches that hold what was drawn from them.
+   */
+  uint32_t generation;
+
+  /**
+   * @brief The placements, `capacity` of them.
+   */
+  RenderInstance *instances;
+
+  /**
+   * @brief The GPU buffer of the placements, and whether it lags behind them.
+   */
+  Buffer *buffer;
+  bool dirty;
+} RenderInstanceBuffer;
+
+/**
  * @brief A renderable entity instance.
  */
 typedef struct RenderEntity {
@@ -1985,6 +2239,12 @@ typedef struct RenderEntity {
   int32_t effects;
 
   /**
+   * @brief The share of the entity's pixels, from 0 to 1, discarded as it dissolves toward its
+   * `fadeDistance`. Set as the entity is added.
+   */
+  float dissolve;
+
+  /**
    * @brief The entity shade color.
    */
   Vec4 color;
@@ -1999,12 +2259,39 @@ typedef struct RenderEntity {
    */
   Vec4 tints[TINT_TOTAL];
 
+  /**
+   * @brief The placements of the entity's mesh model, or `NULL` for the one at its own origin. The
+   * entity then draws every placement in one call, and its origin, angles and scale are ignored.
+   * Its model must be a mesh with one frame, and its faces opaque or alpha-tested.
+   */
+  const RenderInstanceBuffer *instances;
+
+  /**
+   * @brief The distance from the view beyond which the entity is not drawn, nor its shadow, dissolving
+   * over the last eighth of it, or 0 to draw it at any distance. An instanced entity's placements each
+   * fade by their own distance. The client game sets it, as a map's models follow its own cvars.
+   */
+  float fadeDistance;
+
 } RenderEntity;
 
 /**
  * @brief Light sources per scene.
  */
 #define MAX_LIGHTS (MAX_BSP_LIGHTS + MAX_DYNAMIC_LIGHTS)
+
+/**
+ * @brief Entities per view: the game's, and the client game's own. An aircraft in aces draws as
+ * fifteen to twenty, its body, crew, control surfaces and propeller blades, so 64 of them in a
+ * furball over a map's grass, trees and buildings far outnumber the game's 1024.
+ */
+#define MAX_VIEW_ENTITIES 4096
+
+/**
+ * @brief Shadow-casting entities per light. Each of a view's lights holds its own list, so this
+ * stays small.
+ */
+#define MAX_LIGHT_ENTITIES 1024
 
 /**
  * @brief The maximum number of shadow-caster entity references per frame.
@@ -2015,6 +2302,25 @@ typedef struct RenderEntity {
  * @brief Hardware light source flags.
  */
 #define R_LIGHT_NO_SHADOW (1 << 0)
+
+/**
+ * @brief A directional light, such as the sun: it lights everything from `direction`, with no
+ * origin, radius or falloff, and casts its shadows into a map of its own.
+ */
+#define R_LIGHT_DIRECTIONAL (1 << 1)
+
+/**
+ * @brief Directional light sources per scene: the sun, and perhaps the moon.
+ */
+#define MAX_DIRECTIONAL_LIGHTS 2
+
+/**
+ * @brief The most shadow maps of a directional light, its cascades, which `r_shadowDirectionalCascades`
+ * sets from 2: each but the last a square across the light about the view, a quarter the size of the
+ * next, held to whole texels from the view's `shadowAnchor`; and the last the whole world. See
+ * `R_FitDirectionalCascades`.
+ */
+#define MAX_DIRECTIONAL_SHADOW_CASCADES 8
 
 /**
  * @brief Hardware light sources.
@@ -2029,6 +2335,11 @@ typedef struct {
    * @brief The light origin.
    */
   Vec3 origin;
+
+  /**
+   * @brief The direction a directional light travels, for `R_LIGHT_DIRECTIONAL`.
+   */
+  Vec3 direction;
 
   /**
    * @brief The light color.
@@ -2068,7 +2379,7 @@ typedef struct {
   /**
    * @brief The shadow-casting entities intersecting this light.
    */
-  const RenderEntity *entities[MAX_ENTITIES];
+  const RenderEntity *entities[MAX_LIGHT_ENTITIES];
 
   /**
    * @brief The count of intersecting entities.
@@ -2194,6 +2505,16 @@ typedef struct {
   int32_t meshTriangles;
 
   /**
+   * @brief The count of mesh instances drawn, and of the instanced draws that drew them.
+   */
+  int32_t meshInstances, meshInstancedDraws;
+
+  /**
+   * @brief The count of draws into shadow maps, the point lights' and the directional lights'.
+   */
+  int32_t shadowDraws;
+
+  /**
    * @brief The count of rendered sprite draw element batches.
    */
   int32_t spriteDrawElements;
@@ -2265,6 +2586,14 @@ typedef struct RenderView {
   Vec3 up;
 
   /**
+   * @brief The point that the directional lights' shadow cascades are held to, in whole texels, so
+   * that their shadows' edges hold still on what holds still with it. The world's origin, as it
+   * starts, holds them still on the world; a view that rides with a moving subject, as a cockpit
+   * does, may hold them still on the subject instead, which would otherwise slip through them.
+   */
+  Vec3 shadowAnchor;
+
+  /**
    * @brief The contents mask at the view origin.
    */
   int32_t contents;
@@ -2280,9 +2609,100 @@ typedef struct RenderView {
   Vec3 ambient;
 
   /**
+   * @brief The fog the view sees through: its color, and the distances, in units, at which it
+   * begins and at which it hides everything. No fog is drawn unless the far distance is beyond the
+   * near one.
+   */
+  Vec3 fogColor;
+  float fogNear, fogFar;
+
+  /**
+   * @brief The share of what lies at and beyond the far distance that the fog hides, from 0 to 1,
+   * or 0, as a view that does not set it has, for all of it. At the edge of a cloud, the vapor about
+   * the eye veils all that is seen beyond it alike, the land as the sky, and only as much as it is
+   * thick.
+   */
+  float fogOpacity;
+
+  /**
+   * @brief The height, in units, beneath which the fog lies whole, as rain does beneath its clouds,
+   * or 0 for a fog at every height. Above it, the fog thins by a factor of e in each `fogFalloff`
+   * units, so that it has no top to be seen. A line of sight is fogged by the mean of the fog's
+   * density along it.
+   */
+  float fogCeiling;
+  float fogFalloff;
+
+  /**
+   * @brief The share of the fog, from 0 to 1, that lies at every height: the vapor of a cloud about
+   * the eye, which veils every line of sight alike.
+   */
+  float fogAbove;
+
+  /**
+   * @brief The elevation, in degrees, to which the fog hazes the sky above the horizon, so that the
+   * fogged distance meets the sky in the fog's color.
+   */
+  float fogHaze;
+
+  /**
+   * @brief The distance, in units, over which the world fades into the sky behind it as it nears
+   * its horizontal bounds, or 0 for none.
+   */
+  float fogEdge;
+
+  /**
+   * @brief The distances, in units, from the eye at which the world begins to fade into the sky
+   * behind it toward the horizon, and at which it is lost in it, or 0 for none.
+   */
+  Vec2 fogHorizon;
+
+  /**
+   * @brief The tint by which the sky's color is multiplied, wherever it is seen, or zero for none,
+   * and the share of the sky that the fog veils: from 0, only the haze toward the horizon, to 1, the
+   * whole of it, as an overcast does, or the inside of a cloud.
+   */
+  Vec3 skyTint;
+  float skyFog;
+
+  /**
+   * @brief The sun in the sky: the direction toward it, the color of its disc, which may exceed 1 to
+   * bloom, and the color of the glow that it casts about itself, broadest along the horizon. Where
+   * both colors are zero, as they are unless the client game sets them, there is no sun in the sky.
+   */
+  Vec3 sunDirection;
+  Vec3 sunColor;
+  Vec3 sunGlow;
+
+  /**
+   * @brief The moon in the sky: the direction toward it, and the color of its disc, the part of it
+   * that the sun lights, which faces `sunDirection`. Where the color is zero, as it is unless the
+   * client game sets it, there is no moon in the sky.
+   */
+  Vec3 moonDirection;
+  Vec3 moonColor;
+
+  /**
+   * @brief The brightness of the halo about the moon, its light that the air scatters about its disc,
+   * as a multiple of its disc's color: zero for none.
+   */
+  float moonHalo;
+
+  /**
+   * @brief How the view blends the layers of a sky family, where the map's sky is one; a sky of one
+   * cubemap is seen as it is.
+   */
+  RenderSkyBlend skyBlend;
+
+  /**
+   * @brief The shadows of the clouds, which the client game gives the view each frame, or none.
+   */
+  RenderCloudShadows cloudShadows;
+
+  /**
    * @brief The entities to render for the current frame.
    */
-  RenderEntity entities[MAX_ENTITIES];
+  RenderEntity entities[MAX_VIEW_ENTITIES];
 
   /**
    * @brief The count of entities.
@@ -2352,6 +2772,20 @@ typedef struct RenderView {
   int32_t numSpriteInstances;
 
   /**
+   * @brief The count of sprite instances with `SPRITE_BLEND`, which lead the others, sorted from
+   * the farthest to the nearest, and the count of those that lead them, beyond
+   * `R_SPRITE_BLEND_DEPTH_DISTANCE`, which write no depth.
+   */
+  int32_t numBlendSpriteInstances;
+  int32_t numFarBlendSpriteInstances;
+
+  /**
+   * @brief The count of sprite instances with `SPRITE_DARKEN`, which follow those that blend, and
+   * lead the rest.
+   */
+  int32_t numDarkenSpriteInstances;
+
+  /**
    * @brief The lights to render for the current frame.
    */
   RenderLight lights[MAX_LIGHTS];
@@ -2360,6 +2794,16 @@ typedef struct RenderView {
    * @brief The count of lights.
    */
   int32_t numLights;
+
+  /**
+   * @brief The directional lights to render for the current frame.
+   */
+  RenderLight directionalLights[MAX_DIRECTIONAL_LIGHTS];
+
+  /**
+   * @brief The count of directional lights.
+   */
+  int32_t numDirectionalLights;
 
   /**
    * @brief New decals added this frame, to be processed during `R_UpdateDecals`.
@@ -2375,6 +2819,13 @@ typedef struct RenderView {
    * @brief The view frustum, for box and sphere culling.
    */
   CollisionPlane frustum[4];
+
+  /**
+   * @brief The distance of the near clipping plane, or 0 for `NEAR_DIST`. A view from within
+   * a model, such as a cockpit, draws nearer than a player's, at the cost of depth precision far
+   * off. Reset each frame.
+   */
+  float nearDistance;
 
   /**
    * @brief Draw statistics for the most recent render of this view.

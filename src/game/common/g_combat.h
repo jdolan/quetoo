@@ -29,6 +29,8 @@ bool G_CanDamage(const GameEntity *targ, const GameEntity *inflictor);
 Vec3 G_GetOrigin(const GameEntity *ent);
 
 void G_Damage(const GameDamage *damage);
+void G_SpawnDamage(GameTempEntity type, const Vec3 pos, const Vec3 normal, int32_t damage);
+int32_t G_HitBox(const GameEntity *ent, const Vec3 point, const Vec3 dir, const Box3 *boxes, int32_t count);
 
 void G_RadiusDamage(GameEntity *inflictor, GameEntity *attacker, GameEntity *ignore, int32_t damage,
                     int32_t knockback, float radius, GameMeansOfDeath mod);

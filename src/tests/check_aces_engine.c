@@ -1,0 +1,917 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "tests_aces.h"
+
+/**
+ * @file
+ * @brief Controls and engine tests of the aces aircraft: the controls that a command carries,
+ * and the stick as a wounded pilot works it; the engine's ignition, its blip switch and its
+ * spool, its mixture and the altitude throttle, and the climb that they give.
+ */
+
+/**
+ * @return The aircraft of the name, which must exist.
+ */
+static const PMoveAircraft *Test_Aircraft(const char *name) {
+
+  const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex(name));
+  ck_assert_str_eq(a->name, name);
+
+  return a;
+}
+
+/**
+ * @brief At full throttle, each engine turns at its rated speed at the aircraft's maximum speed,
+ * and overspeeds in a dive.
+ */
+START_TEST(check_Aces_EngineOverspeeds) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    ck_assert_float_eq_tol(Pm_EngineRpm(a, true, 1.f, a->maxSpeed), a->rpm, 1.f);
+    ck_assert_float_gt(Pm_EngineRpm(a, true, 1.f, a->vne), a->rpmMax);
+    ck_assert_float_lt(Pm_EngineRpm(a, true, .5f, a->vne), a->rpmMax);
+  }
+} END_TEST
+
+/**
+ * @brief The controls survive the command they travel in, which is marked as carrying them; and a
+ * command that carries none, the view's angles, reads as no hand on the stick or the levers.
+ */
+START_TEST(check_Aces_Controls) {
+
+  const PMoveControls controls = {
+    .elevator = -.5f,
+    .aileron = .25f,
+    .rudder = -1.f,
+    .throttle = .75f,
+    .radiator = .4f,
+    .mixture = .9f,
+    .flaps = 1.f,
+  };
+
+  PMoveCmd cmd = { 0 };
+  Pm_EncodeControls(&controls, &cmd);
+
+  const PMoveControls decoded = Pm_Controls(&cmd);
+
+  ck_assert_float_eq_tol(decoded.elevator, controls.elevator, .001f);
+  ck_assert_float_eq_tol(decoded.aileron, controls.aileron, .001f);
+  ck_assert_float_eq_tol(decoded.rudder, controls.rudder, .001f);
+  ck_assert_float_eq_tol(decoded.throttle, controls.throttle, .001f);
+  ck_assert_float_eq_tol(decoded.radiator, controls.radiator, .005f);
+  ck_assert_float_eq_tol(decoded.mixture, controls.mixture, .001f);
+  ck_assert_float_eq_tol(decoded.flaps, controls.flaps, .005f);
+  ck_assert(cmd.buttons & BUTTON_CONTROLS);
+
+  const PMoveCmd view = { .angles = MakeVec3(-30.f, 90.f, 20.f), .forward = 200, .right = 100 };
+  const PMoveControls none = Pm_Controls(&view);
+
+  ck_assert_float_eq(none.elevator, 0.f);
+  ck_assert_float_eq(none.aileron, 0.f);
+  ck_assert_float_eq(none.rudder, 0.f);
+  ck_assert_float_eq(none.throttle, 0.f);
+} END_TEST
+
+/**
+ * @brief A wounded pilot works the stick only as far as their health allows, which a light wound
+ * costs little of: at half health, each aircraft rolls about three quarters as far in a second.
+ */
+START_TEST(check_Aces_WoundedPilot) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    float rolled[2];
+    for (int32_t j = 0; j < 2; j++) {
+      Test_Flight t;
+      Test_Launch(&t, i, Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
+      t.stats[STAT_HEALTH] = (int16_t) (PM_PILOT_HEALTH / (j + 1));
+      t.controls.aileron = 1.f;
+
+      for (int32_t k = 0; k < 500 / TEST_MSEC; k++) {
+        Test_Step(&t);
+      }
+
+      rolled[j] = fabsf(t.pm.s.viewAngles.z);
+    }
+
+    ck_assert_float_eq_tol(rolled[1] / rolled[0], .75f, .1f);
+  }
+} END_TEST
+
+/**
+ * @brief With the ignition switched off, each aircraft at rest on the field stays there at full
+ * throttle, and switched on again, it moves off: the switch cuts the power at once, in the first move
+ * that reads it, before the game's word of the engine arrives.
+ */
+START_TEST(check_Aces_EngineOff) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Ground(&t, i, 0.f);
+    t.controls.throttle = 1.f;
+    t.stats[STAT_MAGNETOS] = 0;
+
+    for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    ck_assert_msg(Test_Speed(&t) < .5f, "%s rolls at %.1f m/s with its engine off", t.aircraft->name, Test_Speed(&t));
+
+    t.stats[STAT_MAGNETOS] = 1;
+    for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    ck_assert_msg(Test_Speed(&t) > 5.f, "%s does not move off with its engine on", t.aircraft->name);
+  }
+} END_TEST
+
+/**
+ * @brief Held on the field at full throttle, a rotary's blip switch keeps it where it stands, and let
+ * go, it moves off; an engine with a throttle has no blip switch, and moves off with it held.
+ */
+START_TEST(check_Aces_Blip) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_Flight t;
+    Test_Ground(&t, i, 0.f);
+    t.controls.throttle = 1.f;
+    t.buttons = BUTTON_BLIP;
+
+    for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
+      Test_Step(&t);
+    }
+
+    if (t.aircraft->engine == PM_ENGINE_ROTARY) {
+      ck_assert_msg(Test_Speed(&t) < .5f, "%s rolls at %.1f m/s, blipped", t.aircraft->name, Test_Speed(&t));
+
+      t.buttons = 0;
+      for (int32_t j = 0; j < 5 * 1000 / TEST_MSEC; j++) {
+        Test_Step(&t);
+      }
+    }
+
+    ck_assert_msg(Test_Speed(&t) > 5.f, "%s does not move off", t.aircraft->name);
+  }
+} END_TEST
+
+/**
+ * @brief A stopped engine catches with some throttle and a mixture near the ideal, at every altitude,
+ * and not with its throttle closed, or its mixture so lean or rich that it will not light, though the
+ * engine fires on a mixture further from the ideal than it starts on. The automatic mixture always
+ * catches.
+ */
+START_TEST(check_Aces_EngineCatches) {
+
+  const PMoveAircraft *a = Test_Aircraft("spad-s7");
+  ck_assert(!a->autoMixture);
+
+  for (float altitude = 0.f; altitude <= 4000.f; altitude += 500.f) {
+    const float ideal = Pm_IdealMixture(a, altitude);
+
+    PMoveControls controls = { .throttle = .5f, .mixture = ideal };
+    ck_assert_msg(Pm_EngineCatches(a, &controls, altitude), "does not catch at %.0f m on the ideal mixture", altitude);
+
+    controls.throttle = 0.f;
+    ck_assert_msg(!Pm_EngineCatches(a, &controls, altitude), "catches at %.0f m with its throttle closed", altitude);
+
+    controls.throttle = .5f;
+    controls.mixture = ideal - .34f;
+    ck_assert_msg(!Pm_EngineCatches(a, &controls, altitude), "catches at %.0f m too lean", altitude);
+    ck_assert_msg(Pm_MixtureEfficiency(a, &controls, altitude) > 0.f, "a mixture too lean to start on is not one it runs on at %.0f m", altitude);
+
+    controls.mixture = ideal - .3f;
+    ck_assert_msg(Pm_EngineCatches(a, &controls, altitude), "does not catch at %.0f m on a mixture a little lean", altitude);
+
+    controls.mixture = ideal + .39f;
+    ck_assert_msg(!Pm_EngineCatches(a, &controls, altitude), "catches at %.0f m too rich", altitude);
+    ck_assert_msg(Pm_MixtureEfficiency(a, &controls, altitude) > 0.f, "a mixture too rich to start on is not one it runs on at %.0f m", altitude);
+  }
+} END_TEST
+
+/**
+ * @brief An engine's mixture excess is 0 at the altitude's ideal, negative leaner and positive richer,
+ * and reaches -1 at the lean end and 1 at the rich, where the engine stops: within them it runs, and
+ * beyond them it does not. A carburettor that sets its own mixture runs at none, whatever its lever.
+ */
+START_TEST(check_Aces_MixtureExcess) {
+
+  const PMoveAircraft *a = Test_Aircraft("spad-s7"), *d7 = Test_Aircraft("fokker-d7");
+  ck_assert(!a->autoMixture);
+  ck_assert(d7->autoMixture);
+
+  for (float altitude = 0.f; altitude <= 4000.f; altitude += 1000.f) {
+    const float ideal = Pm_IdealMixture(a, altitude);
+    PMoveControls controls = { .throttle = 1.f, .mixture = ideal };
+
+    ck_assert_float_eq_tol(Pm_MixtureExcess(a, &controls, altitude), 0.f, .0001f);
+
+    controls.mixture = ideal - .1f;
+    ck_assert_float_lt(Pm_MixtureExcess(a, &controls, altitude), 0.f);
+    controls.mixture = ideal + .1f;
+    ck_assert_float_gt(Pm_MixtureExcess(a, &controls, altitude), 0.f);
+
+    for (int32_t side = -1; side <= 1; side += 2) {
+      for (float error = .01f; error < .6f; error += .01f) {
+        controls.mixture = ideal + side * error;
+
+        const float excess = Pm_MixtureExcess(a, &controls, altitude);
+        const bool runs = Pm_MixtureEfficiency(a, &controls, altitude) > 0.f;
+
+        ck_assert_msg(runs == (fabsf(excess) <= 1.f), "%+.2f from the ideal at %.0f m: excess %.2f, %s", side * error, altitude,
+                      excess, runs ? "runs" : "stops");
+      }
+    }
+
+    const PMoveControls lever = { .throttle = 1.f, .mixture = 0.f };
+    ck_assert_float_eq_tol(Pm_MixtureExcess(d7, &lever, altitude), 0.f, .0001f);
+  }
+} END_TEST
+
+/**
+ * @brief A propeller's slipstream spins the way it turns, fastest standing still at full power, where a
+ * Camel's turns about once a second, and slower as the aircraft flies faster, and as the engine slows:
+ * at its top speed, under a third as fast. The SE5a's propeller turns the other way, the Gotha's pair
+ * turn opposite ways, and a stopped engine's slipstream does not spin.
+ */
+START_TEST(check_Aces_SlipstreamSwirl) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    Test_Report("%s: its slipstream spins at %.1f rad/s standing, %.1f at %.0f m/s\n", a->name,
+                Pm_SlipstreamSwirl(a, 0, a->rpm, 0.f, 0.f), Pm_SlipstreamSwirl(a, 0, a->rpm, a->maxSpeed, 0.f), a->maxSpeed);
+  }
+
+  const PMoveAircraft *camel = Test_Aircraft("sopwith-camel");
+
+  const float standing = Pm_SlipstreamSwirl(camel, 0, camel->rpm, 0.f, 0.f);
+  ck_assert_float_gt(standing, 2.f * (float) M_PI * .75f);
+  ck_assert_float_lt(standing, 2.f * (float) M_PI * 1.25f);
+
+  const float flying = Pm_SlipstreamSwirl(camel, 0, camel->rpm, camel->maxSpeed, 0.f);
+  ck_assert_float_gt(flying, 0.f);
+  ck_assert_float_lt(flying, standing / 3.f);
+
+  ck_assert_float_lt(Pm_SlipstreamSwirl(camel, 0, .5f * camel->rpm, 0.f, 0.f), standing / 3.f);
+  ck_assert_float_eq(Pm_SlipstreamSwirl(camel, 0, 0.f, 0.f, 0.f), 0.f);
+  ck_assert_float_eq(Pm_SlipstreamSwirl(camel, 1, camel->rpm, 0.f, 0.f), 0.f);
+
+  const PMoveAircraft *se5a = Test_Aircraft("raf-se5a");
+  ck_assert_float_lt(Pm_SlipstreamSwirl(se5a, 0, se5a->rpm, 0.f, 0.f), 0.f);
+
+  const PMoveAircraft *gotha = Test_Aircraft("gotha-g5");
+  ck_assert_int_eq(gotha->numPropellers, 2);
+  ck_assert_float_lt(Pm_SlipstreamSwirl(gotha, 0, gotha->rpm, 0.f, 0.f) * Pm_SlipstreamSwirl(gotha, 1, gotha->rpm, 0.f, 0.f), 0.f);
+} END_TEST
+
+/**
+ * @brief Every rotary's exhaust leaves the bottom of its cowling, which is open there; a straight
+ * engine's, as the Mercedes', its right side; and a vee's, as the Hispano-Suiza's, the Renault's and
+ * the Rolls-Royce's, either side.
+ */
+START_TEST(check_Aces_Exhaust) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->engine != PM_ENGINE_INLINE) {
+      ck_assert_msg(a->powerplant->exhaust == PM_EXHAUST_BOTTOM, "%s's rotary exhausts from its side", a->name);
+    }
+  }
+
+  const char *right[] = { "albatros-d3", "fokker-d7", "fokker-d7f", "pfalz-d3", "gotha-g5" };
+  const char *sides[] = { "spad-s7", "spad-s13", "raf-se5a", "breguet-14", "handley-page-o400" };
+
+  for (size_t i = 0; i < lengthof(right); i++) {
+    ck_assert_msg(Test_Aircraft(right[i])->powerplant->exhaust == PM_EXHAUST_RIGHT, "%s does not exhaust from its right", right[i]);
+  }
+
+  for (size_t i = 0; i < lengthof(sides); i++) {
+    ck_assert_msg(Test_Aircraft(sides[i])->powerplant->exhaust == PM_EXHAUST_SIDES, "%s does not exhaust from either side", sides[i]);
+  }
+} END_TEST
+
+/**
+ * @brief The Central Powers' inline engines set their own mixture: the Mercedes D.III family and the
+ * Gotha's had a self-compensating carburettor, and no lever, and the Halberstadt's Argus As.II is
+ * flown as they are. Every rotary, and every Entente aircraft, has one.
+ */
+START_TEST(check_Aces_AutoMixtureAircraft) {
+
+  const char *automatic[] = { "fokker-d7", "pfalz-d3", "albatros-d5", "albatros-b2", "gotha-g5", "halberstadt-d3" };
+  const char *manual[] = { "fokker-dr1", "fokker-e3", "siemens-schuckert-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
+
+  for (size_t i = 0; i < lengthof(automatic); i++) {
+    ck_assert_msg(Test_Aircraft(automatic[i])->autoMixture, "%s has a mixture lever", automatic[i]);
+  }
+
+  for (size_t i = 0; i < lengthof(manual); i++) {
+    ck_assert_msg(!Test_Aircraft(manual[i])->autoMixture, "%s has an automatic mixture", manual[i]);
+  }
+} END_TEST
+
+/**
+ * @brief An aircraft with an automatic mixture runs at the ideal, at full efficiency, whatever its
+ * lever says, at sea level and at altitude, and starts on it: the lever does nothing. A rotary's lever
+ * does, as it will not run, or start, with its mixture far from the ideal.
+ */
+START_TEST(check_Aces_AutoMixtureRuns) {
+
+  const float levers[] = { 0.f, .1f, .5f, 1.f };
+
+  for (float altitude = 0.f; altitude <= 4000.f; altitude += 2000.f) {
+    for (size_t i = 0; i < lengthof(levers); i++) {
+
+      const PMoveControls controls = { .throttle = .5f, .mixture = levers[i] };
+
+      const PMoveAircraft *d7 = Test_Aircraft("fokker-d7");
+      ck_assert_float_eq_tol(Pm_MixtureEfficiency(d7, &controls, altitude), 1.f, .0001f);
+      ck_assert_msg(Pm_EngineCatches(d7, &controls, altitude), "the D.VII does not catch at %.0f m with its lever at %.1f", altitude, levers[i]);
+
+      const PMoveControls ideal = { .throttle = .5f, .mixture = Pm_IdealMixture(d7, altitude) };
+      ck_assert_float_eq_tol(Pm_EngineOutput(d7, &controls, altitude, 1.f), Pm_EngineOutput(d7, &ideal, altitude, 1.f), .0001f);
+    }
+
+    // a rotary's lever at one end or the other leaves it dead
+    const PMoveAircraft *dr1 = Test_Aircraft("fokker-dr1");
+    const PMoveControls cut = { .throttle = .5f, .mixture = 0.f };
+    ck_assert_float_eq(Pm_MixtureEfficiency(dr1, &cut, altitude), 0.f);
+    ck_assert(!Pm_EngineCatches(dr1, &cut, altitude));
+    ck_assert_float_eq(Pm_EngineOutput(dr1, &cut, altitude, 1.f), 0.f);
+
+    const PMoveControls set = { .throttle = .5f, .mixture = Pm_IdealMixture(dr1, altitude) };
+    ck_assert(Pm_EngineCatches(dr1, &set, altitude));
+    ck_assert_float_eq_tol(Pm_MixtureEfficiency(dr1, &set, altitude), 1.f, .0001f);
+  }
+} END_TEST
+
+/**
+ * @return The rate of climb, in metres per second, of the aircraft held at its best climbing speed
+ * at full throttle at the altitude, its mixture where the controls say it is, or the ideal for the
+ * altitude if `mixture` is negative.
+ */
+static float Test_ClimbAt(const PMoveAircraft *a, float altitude, float mixture) {
+
+  Test_Flight t;
+  Test_Launch(&t, Pm_AircraftIndex(a->name), a->climbSpeed, 0.f, altitude);
+  if (mixture >= 0.f) {
+    t.controls.mixture = mixture;
+  }
+
+  for (int32_t j = 0; j < 20 * 1000 / TEST_MSEC; j++) {
+    Test_HoldSpeed(&t, a->climbSpeed);
+    Test_Step(&t);
+  }
+
+  const float start = t.pm.s.origin.z;
+
+  for (int32_t j = 0; j < 10 * 1000 / TEST_MSEC; j++) {
+    Test_HoldSpeed(&t, a->climbSpeed);
+    Test_Step(&t);
+  }
+
+  return (t.pm.s.origin.z - start) / 10.f;
+}
+
+/**
+ * @brief The Fokker D.VIIF is its own aircraft in the D.VII's model directory, with a BMW IIIa that
+ * holds its power, and climbs much better, than the D.VII's Mercedes.
+ */
+START_TEST(check_Aces_FokkerD7F) {
+
+  const PMoveAircraft *d7 = Test_Aircraft("fokker-d7"), *d7f = Test_Aircraft("fokker-d7f");
+
+  ck_assert_str_eq(Pm_AircraftModel(d7f), "fokker-d7");
+  ck_assert_str_eq(Pm_AircraftModel(d7), "fokker-d7");
+  ck_assert_str_eq(d7f->title, "Fokker D.VIIF");
+  ck_assert_int_eq(d7f->faction, PM_FACTION_CENTRAL);
+  ck_assert(d7f->fullThrottleHeight > 2000.f && d7f->fullThrottleHeight < 2500.f);
+  ck_assert_msg(!d7f->autoMixture, "the D.VIIF's altitude throttle is the pilot's");
+
+  // the BMW IIIa climbs far better, at sea level and more so at altitude, where it holds its power,
+  // as its published 1.7 times the D.VII's best at 3,000 m; and it is a little faster
+  for (float altitude = 0.f; altitude <= 4000.f; altitude += 2000.f) {
+    const float climb = Test_ClimbAt(d7, altitude, -1.f), climbF = Test_ClimbAt(d7f, altitude, -1.f);
+    Test_Report("fokker-d7f: climbs %.2f m/s at %.0f m, the D.VII %.2f m/s\n", climbF, altitude, climb);
+
+    ck_assert_float_gt(climbF, (altitude > 0.f ? 1.7f : 1.4f) * climb);
+  }
+
+  ck_assert_float_gt(d7f->maxSpeed, d7->maxSpeed);
+  ck_assert_float_gt(d7f->climbRate, 1.3f * d7->climbRate);
+  ck_assert_float_eq(d7f->wingArea, d7->wingArea);
+  ck_assert_float_eq(d7f->mass, d7->mass);
+} END_TEST
+
+/**
+ * @return The seconds that the aircraft takes to climb from sea level to the altitude, at full
+ * throttle and its best climbing speed, as Pm_ClimbRate reckons each 10 m of it.
+ */
+static float Test_TimeToHeight(const PMoveAircraft *a, float altitude) {
+
+  float seconds = 0.f;
+  for (float h = 5.f; h < altitude; h += 10.f) {
+    seconds += 10.f / Pm_ClimbRate(a, h, Pm_ClimbSpeed(a, h), 1.f, 1.f);
+  }
+
+  return seconds;
+}
+
+/**
+ * @brief The Albatros D.III is its own aircraft with a model of its own, which climbs to
+ * 1,000 m in its best published 3 min 18 s to 3 min 20 s, and flies a little behind the D.Va: a
+ * little slower, and a little slower to every height.
+ */
+START_TEST(check_Aces_AlbatrosD3) {
+
+  const PMoveAircraft *d3 = Test_Aircraft("albatros-d3"), *d5 = Test_Aircraft("albatros-d5");
+
+  ck_assert_str_eq(Pm_AircraftModel(d3), "albatros-d3");
+  ck_assert_str_eq(d3->title, "Albatros D.III");
+  ck_assert_int_eq(d3->faction, PM_FACTION_CENTRAL);
+
+  const float to1000 = Test_TimeToHeight(d3, 1000.f);
+  ck_assert_msg(to1000 > 190.f && to1000 < 210.f, "1,000 m in %.0f s", to1000);
+
+  for (float altitude = 1000.f; altitude <= 5000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(d3, altitude), d5Seconds = Test_TimeToHeight(d5, altitude);
+    Test_Report("albatros-d3: climbs to %.0f m in %.1f min, the D.Va in %.1f min\n", altitude,
+                seconds / 60.f, d5Seconds / 60.f);
+
+    ck_assert_msg(seconds > d5Seconds && seconds < 1.15f * d5Seconds, "%.0f m in %.0f s, the D.Va in %.0f s",
+                  altitude, seconds, d5Seconds);
+  }
+
+  ck_assert_float_lt(d3->maxSpeed, d5->maxSpeed);
+  ck_assert_float_lt(d3->ceiling, d5->ceiling);
+  ck_assert_float_lt(d3->mass, d5->mass);
+} END_TEST
+
+/**
+ * @brief The Albatros D.III and the Pfalz D.III climb with the Nieuport 17 and the SPAD VII that they
+ * were flown against: to 1,000 m and to 3,000 m within a tenth of the slower one's time.
+ */
+START_TEST(check_Aces_AlbatrosAndPfalz) {
+
+  const PMoveAircraft *n17 = Test_Aircraft("nieuport-17"), *spad = Test_Aircraft("spad-s7");
+  const PMoveAircraft *german[] = { Test_Aircraft("albatros-d3"), Test_Aircraft("pfalz-d3") };
+
+  for (size_t i = 0; i < lengthof(german); i++) {
+    for (float altitude = 1000.f; altitude <= 3000.f; altitude += 2000.f) {
+      const float seconds = Test_TimeToHeight(german[i], altitude);
+      const float slower = Maxf(Test_TimeToHeight(n17, altitude), Test_TimeToHeight(spad, altitude));
+      Test_Report("%s: climbs to %.0f m in %.2f min, the slower of the N17 and SPAD VII in %.2f min\n",
+                  german[i]->name, altitude, seconds / 60.f, slower / 60.f);
+      ck_assert_msg(seconds < 1.1f * slower, "%s: %.0f m in %.0f s, the slower of the N17 and SPAD VII in %.0f s",
+                    german[i]->name, altitude, seconds, slower);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief The Bristol Scout C, an Entente scout of 1915 and 1916 with a model of its own, climbs to
+ * 10,000 ft in its published 18 min 30 s (Barnes, for the Scout D with the same 80 hp Le Rhone), and
+ * is slower to every height than the Nieuport 11 of the same engine, which its larger wing carries
+ * more weight than. The Scout D, on its model with the 100 hp Monosoupape, flies its published
+ * 104 mph, and climbs faster than the C to every height, its airframe's induced drag and its engine's
+ * loss of power with height within a twentieth of the C's.
+ */
+START_TEST(check_Aces_BristolScout) {
+
+  const PMoveAircraft *scout = Test_Aircraft("bristol-scout"), *n11 = Test_Aircraft("nieuport-11");
+  const PMoveAircraft *d = Test_Aircraft("bristol-scout-d");
+
+  ck_assert_str_eq(Pm_AircraftModel(scout), "bristol-scout");
+  ck_assert_str_eq(scout->title, "Bristol Scout C");
+  ck_assert_int_eq(scout->faction, PM_FACTION_ENTENTE);
+
+  ck_assert_str_eq(Pm_AircraftModel(d), "bristol-scout");
+  ck_assert_str_eq(d->title, "Bristol Scout D");
+  ck_assert_int_eq(d->faction, PM_FACTION_ENTENTE);
+  ck_assert_float_eq_tol(d->maxSpeed, 104.f * 0.44704f, .1f);
+  ck_assert_float_eq_tol(d->dragInduced, scout->dragInduced, .05f * scout->dragInduced);
+  ck_assert_float_eq_tol(d->powerLapse, scout->powerLapse, .05f * scout->powerLapse);
+
+  for (float altitude = 1000.f; altitude <= 5000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(d, altitude), cSeconds = Test_TimeToHeight(scout, altitude);
+    Test_Report("bristol-scout-d: climbs to %.0f m in %.1f min, the Scout C in %.1f min\n", altitude,
+                seconds / 60.f, cSeconds / 60.f);
+    ck_assert_msg(seconds < cSeconds, "%.0f m in %.0f s, the Scout C in %.0f s", altitude, seconds, cSeconds);
+  }
+
+  const float to10000ft = Test_TimeToHeight(scout, 3048.f);
+  Test_Report("bristol-scout: climbs to 5,000 ft in %.1f min, to 10,000 ft in %.1f min, to 15,000 ft in %.1f min\n",
+              Test_TimeToHeight(scout, 1524.f) / 60.f, to10000ft / 60.f, Test_TimeToHeight(scout, 4572.f) / 60.f);
+  ck_assert_msg(to10000ft > 1050.f && to10000ft < 1130.f, "10,000 ft in %.0f s", to10000ft);
+
+  for (float altitude = 1000.f; altitude <= 4000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(scout, altitude), n11Seconds = Test_TimeToHeight(n11, altitude);
+    Test_Report("bristol-scout: climbs to %.0f m in %.1f min, the Nieuport 11 in %.1f min\n", altitude,
+                seconds / 60.f, n11Seconds / 60.f);
+    ck_assert_msg(seconds > n11Seconds, "%.0f m in %.0f s, the Nieuport 11 in %.0f s", altitude, seconds, n11Seconds);
+  }
+} END_TEST
+
+/**
+ * @brief The S.E.5a climbs as the 200 hp Hispano's published figures: to 6,500 ft in 6 min, and to
+ * 10,000 ft in 10 min 20 s to 11 min 20 s (Bruce). The Fokker D.VII climbs to 3,000 m within its
+ * published 12 min to 13 min 48 s, with the Albatros D.Va that it replaced.
+ */
+START_TEST(check_Aces_SE5aAndD7) {
+
+  const PMoveAircraft *se5a = Test_Aircraft("raf-se5a"), *d7 = Test_Aircraft("fokker-d7"), *d5 = Test_Aircraft("albatros-d5");
+
+  const float to6500 = Test_TimeToHeight(se5a, 1981.f), to10000 = Test_TimeToHeight(se5a, 3048.f);
+  Test_Report("raf-se5a: climbs to 6,500 ft in %.2f min and to 10,000 ft in %.2f min\n", to6500 / 60.f, to10000 / 60.f);
+
+  ck_assert_msg(to6500 > 345.f && to6500 < 390.f, "6,500 ft in %.0f s", to6500);
+  ck_assert_msg(to10000 > 620.f && to10000 < 680.f, "10,000 ft in %.0f s", to10000);
+
+  const float to3000 = Test_TimeToHeight(d7, 3000.f), d5To3000 = Test_TimeToHeight(d5, 3000.f);
+  Test_Report("fokker-d7: climbs to 3,000 m in %.2f min, the D.Va in %.2f min\n", to3000 / 60.f, d5To3000 / 60.f);
+
+  ck_assert_msg(to3000 > 700.f && to3000 < 828.f, "3,000 m in %.0f s", to3000);
+  ck_assert_msg(to3000 < 1.05f * d5To3000, "3,000 m in %.0f s, the D.Va in %.0f s", to3000, d5To3000);
+  ck_assert_float_gt(d7->ceiling, d5->ceiling);
+} END_TEST
+
+/**
+ * @brief The Nieuport 28 climbs to 3,000 m within the published range, from 7 min 53 s (aircraftinvestigation.info)
+ * to 11 min 30 s (Bowers), and it climbs faster than the Camel, which it was flown against, at every height.
+ */
+START_TEST(check_Aces_NieuportD28) {
+
+  const PMoveAircraft *n28 = Test_Aircraft("nieuport-28"), *camel = Test_Aircraft("sopwith-camel");
+
+  for (float altitude = 1000.f; altitude <= 3000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(n28, altitude), camelSeconds = Test_TimeToHeight(camel, altitude);
+    Test_Report("nieuport-28: climbs to %.0f m in %.2f min, the Camel in %.2f min\n", altitude,
+                seconds / 60.f, camelSeconds / 60.f);
+    ck_assert_msg(seconds < camelSeconds, "%.0f m in %.0f s, the Camel in %.0f s", altitude, seconds, camelSeconds);
+  }
+
+  const float to3000 = Test_TimeToHeight(n28, 3000.f) / 60.f;
+  ck_assert_msg(to3000 > 7.9f && to3000 < 11.5f, "3,000 m in %.2f min", to3000);
+} END_TEST
+
+/**
+ * @brief The Halberstadt D.III climbs to its published heights in their published times, 1,000 m in
+ * 4 min, 2,000 m in 9 and 3,000 m in 15, each within a tenth; and it is the slower of the autumn of
+ * 1916's two German fighters, with one gun to the Albatros D.III's two, but the lighter loaded.
+ */
+START_TEST(check_Aces_HalberstadtD3) {
+
+  const PMoveAircraft *h = Test_Aircraft("halberstadt-d3"), *d3 = Test_Aircraft("albatros-d3");
+
+  ck_assert_str_eq(Pm_AircraftModel(h), "halberstadt-d3");
+  ck_assert_str_eq(h->title, "Halberstadt D.III");
+  ck_assert_int_eq(h->faction, PM_FACTION_CENTRAL);
+  ck_assert_int_eq(h->numGuns, 1);
+  ck_assert(h->autoMixture);
+
+  const float published[][2] = { { 1000.f, 240.f }, { 2000.f, 540.f }, { 3000.f, 900.f } };
+  for (size_t i = 0; i < lengthof(published); i++) {
+    const float seconds = Test_TimeToHeight(h, published[i][0]);
+    Test_Report("halberstadt-d3: climbs to %.0f m in %.1f min, published %.1f min\n", published[i][0],
+                seconds / 60.f, published[i][1] / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i][1]) < 0.1f * published[i][1], "%.0f m in %.0f s, published %.0f s",
+                  published[i][0], seconds, published[i][1]);
+  }
+
+  ck_assert_float_lt(h->maxSpeed, d3->maxSpeed);
+  ck_assert_float_lt(h->mass, d3->mass);
+} END_TEST
+
+/**
+ * @brief The BMW IIIa holds its power, set on its altitude throttle's ideal, from sea level to its
+ * full-throttle height, and falls off with the air's density above it, as any engine does; the
+ * Mercedes falls off from sea level.
+ */
+START_TEST(check_Aces_AltitudeThrottlePower) {
+
+  const PMoveAircraft *d7 = Test_Aircraft("fokker-d7"), *d7f = Test_Aircraft("fokker-d7f");
+
+  const PMoveControls sea = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7f, 0.f) };
+  const float standard = Pm_EngineOutput(d7f, &sea, 0.f, 1.f);
+  ck_assert_float_eq_tol(standard, 1.f, .0001f);
+
+  float previous = standard;
+  for (float altitude = 0.f; altitude <= 8000.f; altitude += 250.f) {
+    const PMoveControls controls = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7f, altitude) };
+    const float output = Pm_EngineOutput(d7f, &controls, altitude, 1.f);
+    const PMoveControls mercedes = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7, altitude) };
+
+    if (altitude <= 2000.f) {
+      ck_assert_msg(fabsf(output - standard) < .01f, "the D.VIIF's power is %.3f of its sea level's at %.0f m", output / standard, altitude);
+    } else {
+      ck_assert_msg(output <= previous + .0001f, "the D.VIIF's power rises at %.0f m", altitude);
+    }
+
+    // it delivers more power than the Mercedes at every height that the D.VII climbs to, though each
+    // loses its own share of its power to the thinning air, as their ceilings have it
+    if (altitude <= d7->ceiling) {
+      ck_assert_float_gt(output * d7f->power, Pm_EngineOutput(d7, &mercedes, altitude, 1.f) * d7->power);
+    }
+    previous = output;
+  }
+
+  const PMoveControls high = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7f, 6000.f) };
+  ck_assert_float_lt(Pm_EngineOutput(d7f, &high, 6000.f, 1.f), .7f);
+
+  const PMoveControls mercedes = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7, 2000.f) };
+  ck_assert_float_lt(Pm_EngineOutput(d7, &mercedes, 2000.f, 1.f), .85f);
+} END_TEST
+
+/**
+ * @brief The altitude throttle, on the mixture lever, opens a quarter of its travel in each quarter
+ * of the full-throttle height, and opened early it detonates, which costs the engine power, and
+ * wears it, whatever its ideal mixture says: the lever's ideal is correct for the height, and an
+ * ordinary engine never detonates.
+ */
+START_TEST(check_Aces_AltitudeThrottleDetonates) {
+
+  const PMoveAircraft *d7f = Test_Aircraft("fokker-d7f"), *camel = Test_Aircraft("sopwith-camel");
+  const float height = d7f->fullThrottleHeight;
+
+  // it opens a quarter more in each quarter of its height, to fully open there
+  const float closed = Pm_IdealMixture(d7f, 0.f), open = Pm_IdealMixture(d7f, height);
+  ck_assert_float_gt(closed, open);
+  for (int32_t i = 1; i <= 4; i++) {
+    ck_assert_float_eq_tol(Pm_IdealMixture(d7f, height * i / 4.f), closed - (closed - open) * i / 4.f, .001f);
+  }
+  ck_assert_float_eq_tol(Pm_IdealMixture(d7f, 2.f * height), open, .001f);
+
+  for (float altitude = 0.f; altitude <= 3000.f; altitude += 250.f) {
+
+    // set where it belongs, it never detonates
+    PMoveControls controls = { .throttle = 1.f, .mixture = Pm_IdealMixture(d7f, altitude) };
+    ck_assert_float_eq(Pm_Detonation(d7f, &controls, altitude), 0.f);
+
+    // richer than it belongs, which is the valve closed too long, it is merely down on power
+    controls.mixture += .1f;
+    ck_assert_float_eq(Pm_Detonation(d7f, &controls, altitude), 0.f);
+  }
+
+  // fully open at sea level, it detonates at its worst, and loses half its power at once, besides
+  // what the lean mixture costs
+  const PMoveControls early = { .throttle = 1.f, .mixture = open };
+  const PMoveControls proper = { .throttle = 1.f, .mixture = closed };
+  ck_assert_float_eq_tol(Pm_Detonation(d7f, &early, 0.f), 1.f, .001f);
+  ck_assert_float_lt(Pm_EngineOutput(d7f, &early, 0.f, 1.f), .4f * Pm_EngineOutput(d7f, &proper, 0.f, 1.f));
+
+  // opened a little early it knocks a little, and not at all within the margin
+  PMoveControls little = { .throttle = 1.f, .mixture = closed - PM_ALTITUDE_THROTTLE_TRAVEL * .2f };
+  ck_assert_float_eq(Pm_Detonation(d7f, &little, 0.f), 0.f);
+  little.mixture = closed - PM_ALTITUDE_THROTTLE_TRAVEL * .5f;
+  ck_assert_float_gt(Pm_Detonation(d7f, &little, 0.f), 0.f);
+  ck_assert_float_lt(Pm_Detonation(d7f, &little, 0.f), 1.f);
+
+  // the engine does not knock at idle, nor at altitude, where the same lever is right
+  const PMoveControls idle = { .throttle = .1f, .mixture = open };
+  ck_assert_float_eq(Pm_Detonation(d7f, &idle, 0.f), 0.f);
+  ck_assert_float_eq(Pm_Detonation(d7f, &early, height), 0.f);
+
+  // an ordinary engine, too lean, runs poorly but does not detonate
+  const PMoveControls lean = { .throttle = 1.f, .mixture = Pm_IdealMixture(camel, 0.f) - .3f };
+  ck_assert_float_eq(Pm_Detonation(camel, &lean, 0.f), 0.f);
+} END_TEST
+
+/**
+ * @brief Flown, the D.VIIF's best altitude throttle climbs better than the lever opened too early or
+ * left closed, at 3000 m, and opened early it climbs worse than on its main throttle alone at sea
+ * level.
+ */
+START_TEST(check_Aces_AltitudeThrottleClimb) {
+
+  const PMoveAircraft *d7f = Test_Aircraft("fokker-d7f");
+
+  const float closed = Pm_IdealMixture(d7f, 0.f), open = Pm_IdealMixture(d7f, d7f->fullThrottleHeight);
+
+  const float proper = Test_ClimbAt(d7f, 0.f, closed), early = Test_ClimbAt(d7f, 0.f, open);
+  Test_Report("fokker-d7f: climbs %.2f m/s at sea level, %.2f m/s with its altitude throttle open\n", proper, early);
+  ck_assert_float_gt(proper, early + 1.f);
+
+  const float right = Test_ClimbAt(d7f, 3000.f, open), shut = Test_ClimbAt(d7f, 3000.f, closed);
+  Test_Report("fokker-d7f: climbs %.2f m/s at 3000 m open, %.2f m/s closed\n", right, shut);
+  ck_assert_float_gt(right, shut);
+} END_TEST
+
+/**
+ * @return The engine's speed after it turns for the seconds at the airspeed, at full throttle, as
+ * the game runs it, its magnetos as given and the pilot holding the buttons.
+ */
+static float Test_Spool(const PMoveAircraft *a, float rpm, bool magnetos, uint8_t buttons, float speed, float seconds) {
+
+  const PMoveControls controls = { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 0.f) };
+  const bool running = Pm_Ignition(a, magnetos, buttons);
+  const float output = running ? Pm_EngineOutput(a, &controls, 0.f, 1.f) : 0.f;
+
+  for (int32_t i = 0; i < lroundf(seconds * 1000.f / TEST_MSEC); i++) {
+    rpm = Pm_EngineSpool(a, rpm, running, output, speed, TEST_MSEC / 1000.f);
+  }
+
+  return rpm;
+}
+
+/**
+ * @return The seconds the engine, its ignition on at full throttle, takes from the speed to come
+ * within 5% of its rated speed, at the aircraft's maximum speed.
+ */
+static float Test_Recovery(const PMoveAircraft *a, float rpm) {
+
+  float seconds = 0.f;
+  while (rpm < .95f * a->rpm && seconds < 30.f) {
+    rpm = Test_Spool(a, rpm, true, 0, a->maxSpeed, TEST_MSEC / 1000.f);
+    seconds += TEST_MSEC / 1000.f;
+  }
+
+  return seconds;
+}
+
+/**
+ * @brief Blipped at its maximum speed, each rotary slows over seconds, its cylinders and propeller
+ * spinning on, toward the speed at which the air windmills it, and let go, it catches again and
+ * spools back up; on the ground, it runs down to a stop. Standing at full throttle, it runs up to
+ * 0.82 to 0.95 of its rated speed, as the Shuttleworth Collection's rotaries do, and blipped for
+ * 0.4 s it falls at the 310 to 470 rpm/s at which a Gnome-engined Camel's did, blipped on the ground;
+ * let go for 0.6 s, it catches. That Camel caught at 190 to 340 rpm/s, faster than an engine whose
+ * torque is the same at every speed does.
+ */
+START_TEST(check_Aces_BlipSpool) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->engine != PM_ENGINE_ROTARY) {
+      continue;
+    }
+
+    const float floor = Pm_EngineRpm(a, false, 0.f, a->maxSpeed);
+
+    const float half = Test_Spool(a, a->rpm, true, BUTTON_BLIP, a->maxSpeed, .5f);
+    const float two = Test_Spool(a, a->rpm, true, BUTTON_BLIP, a->maxSpeed, 2.f);
+    const float held = Test_Spool(a, a->rpm, true, BUTTON_BLIP, a->maxSpeed, 30.f);
+    const float stopped = Test_Spool(a, Pm_EngineRpm(a, true, 0.f, 0.f), true, BUTTON_BLIP, 0.f, 10.f);
+
+    const float standing = Pm_EngineRpm(a, true, 1.f, 0.f);
+    const float cut = Test_Spool(a, standing, true, BUTTON_BLIP, 0.f, .4f);
+    const float caught = Test_Spool(a, cut, true, 0, 0.f, .6f);
+    const float fall = (standing - cut) / .4f, rise = (caught - cut) / .6f;
+
+    Test_Report("blip, %s: %.0f rpm, %.0f after 0.5 s, back in %.2f s; %.0f after 2 s, back in %.2f s; windmills at %.0f; held, %.0f, back in %.2f s\n",
+           a->name, a->rpm, half, Test_Recovery(a, half), two, Test_Recovery(a, two), floor, held, Test_Recovery(a, held));
+    Test_Report("blip, %s, standing: %.0f rpm, falls %.0f rpm/s over 0.4 s, catches %.0f rpm/s over 0.6 s\n", a->name, standing, fall, rise);
+
+    ck_assert_msg(half > .75f * a->rpm && half < .95f * a->rpm, "%s turns at %.0f rpm, blipped 0.5 s", a->name, half);
+    ck_assert_msg(two > floor + .15f * a->rpm && two < .75f * a->rpm, "%s turns at %.0f rpm, blipped 2 s", a->name, two);
+    ck_assert_msg(held > 0.f && fabsf(held - floor) < .05f * a->rpm, "%s turns at %.0f rpm, held, windmilling at %.0f", a->name, held, floor);
+    ck_assert_msg(Test_Recovery(a, held) < 4.f, "%s does not spool up again", a->name);
+    ck_assert_msg(stopped == 0.f, "%s turns at %.0f rpm, blipped on the ground", a->name, stopped);
+    ck_assert_msg(standing > .82f * a->rpm && standing < .95f * a->rpm, "%s runs up to %.0f rpm standing", a->name, standing);
+    ck_assert_msg(fall > 310.f && fall < 470.f, "%s falls %.0f rpm/s, blipped standing", a->name, fall);
+    ck_assert_msg(rise > 190.f && rise < 340.f, "%s catches %.0f rpm/s, standing", a->name, rise);
+  }
+} END_TEST
+
+/**
+ * @brief The thrust and the gyroscopic pull follow the engine's speed, not the throttle: an engine
+ * that has fallen behind its throttle, as after a blip, delivers less, and delivers its full output
+ * again as it catches.
+ */
+START_TEST(check_Aces_ThrustFollowsRpm) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    const float speed = .6f * a->maxSpeed;
+
+    for (float output = 0.f; output <= 1.f; output += .25f) {
+      const float rpm = Pm_EngineRpm(a, true, output, speed);
+      ck_assert_msg(fabsf(Pm_OutputAtRpm(a, rpm, speed) - output) < .001f, "%s: the speed %.0f does not settle at %.2f", a->name, rpm, output);
+    }
+
+    Test_Flight whole, lagging;
+    Test_Launch(&whole, i, speed, 0.f, 500.f);
+    Test_Launch(&lagging, i, speed, 0.f, 500.f);
+
+    // a blipped engine, at idle, its throttle open
+    lagging.stats[STAT_ENGINE_RPM] = (int16_t) lroundf(Pm_EngineRpm(a, true, 0.f, speed));
+    lagging.rpm = lagging.stats[STAT_ENGINE_RPM];
+
+    for (int32_t j = 0; j < 10; j++) {
+      Test_Step(&whole);
+      Test_Step(&lagging);
+    }
+
+    ck_assert_msg(Test_Speed(&whole) > Test_Speed(&lagging) + .001f, "%s: thrust does not follow its engine's speed", a->name);
+
+    // and it recovers, as the engine's speed does
+    for (int32_t j = 0; j < 4000 / TEST_MSEC; j++) {
+      Test_Step(&whole);
+      Test_Step(&lagging);
+    }
+
+    ck_assert_float_eq_tol(lagging.rpm, whole.rpm, .02f * a->rpm);
+
+    if (a->engine == PM_ENGINE_ROTARY) {
+      ck_assert_float_lt(fabsf(Pm_EngineGyro(a, Pm_EngineRpm(a, true, 0.f, speed))), fabsf(Pm_EngineGyro(a, Pm_EngineRpm(a, true, 1.f, speed))));
+    }
+  }
+} END_TEST
+
+/**
+ * @brief An engine's ignition cut at its aircraft's maximum speed, a rotary, its cylinders spinning
+ * with its propeller, keeps more of its speed than the inline nearest it in power, as it does cut
+ * standing at full throttle, and on the ground takes longer to stop.
+ */
+START_TEST(check_Aces_RotaryInertia) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *rotary = Pm_Aircraft(i);
+    if (rotary->engine != PM_ENGINE_ROTARY) {
+      continue;
+    }
+
+    const PMoveAircraft *nearest = NULL;
+    for (int32_t j = 0; j < Pm_NumAircraft(); j++) {
+      const PMoveAircraft *a = Pm_Aircraft(j);
+      if (a->engine == PM_ENGINE_INLINE && (!nearest || fabsf(a->power - rotary->power) < fabsf(nearest->power - rotary->power))) {
+        nearest = a;
+      }
+    }
+
+    const float kept = Test_Spool(rotary, rotary->rpm, false, 0, rotary->maxSpeed, .5f) / rotary->rpm;
+    const float nearestKept = Test_Spool(nearest, nearest->rpm, false, 0, nearest->maxSpeed, .5f) / nearest->rpm;
+
+    float running = Pm_EngineRpm(rotary, true, 0.f, 0.f), nearestRunning = Pm_EngineRpm(nearest, true, 0.f, 0.f);
+    float seconds = 0.f, nearestSeconds = 0.f;
+    while (running > 0.f && seconds < 30.f) {
+      running = Test_Spool(rotary, running, false, 0, 0.f, TEST_MSEC / 1000.f);
+      seconds += TEST_MSEC / 1000.f;
+    }
+    while (nearestRunning > 0.f && nearestSeconds < 30.f) {
+      nearestRunning = Test_Spool(nearest, nearestRunning, false, 0, 0.f, TEST_MSEC / 1000.f);
+      nearestSeconds += TEST_MSEC / 1000.f;
+    }
+
+    const float standing = Pm_EngineRpm(rotary, true, 1.f, 0.f), nearestStanding = Pm_EngineRpm(nearest, true, 1.f, 0.f);
+    const float keptStanding = Test_Spool(rotary, standing, false, 0, 0.f, .4f) / standing;
+    const float nearestKeptStanding = Test_Spool(nearest, nearestStanding, false, 0, 0.f, .4f) / nearestStanding;
+
+    Test_Report("cut, %s: keeps %.0f%% in 0.5 s, %.0f%% in 0.4 s standing, stops from idle in %.1f s; %s: %.0f%%, %.0f%%, %.1f s\n",
+           rotary->name, 100.f * kept, 100.f * keptStanding, seconds,
+           nearest->name, 100.f * nearestKept, 100.f * nearestKeptStanding, nearestSeconds);
+
+    ck_assert_msg(kept > nearestKept, "%s keeps %.2f of its speed, %s %.2f", rotary->name, kept, nearest->name, nearestKept);
+    ck_assert_msg(keptStanding > nearestKeptStanding, "%s keeps %.2f of its speed standing, %s %.2f", rotary->name, keptStanding, nearest->name, nearestKeptStanding);
+    ck_assert_msg(seconds > nearestSeconds, "%s stops in %.1f s, %s in %.1f s", rotary->name, seconds, nearest->name, nearestSeconds);
+  }
+} END_TEST
+
+/**
+ * @see tests_aces.h
+ */
+void Test_AddEngineTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_Controls);
+  tcase_add_test(tcase, check_Aces_EngineCatches);
+  tcase_add_test(tcase, check_Aces_MixtureExcess);
+  tcase_add_test(tcase, check_Aces_SlipstreamSwirl);
+  tcase_add_test(tcase, check_Aces_Exhaust);
+  tcase_add_test(tcase, check_Aces_AutoMixtureAircraft);
+  tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
+  tcase_add_test(tcase, check_Aces_FokkerD7F);
+  tcase_add_test(tcase, check_Aces_AlbatrosD3);
+  tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
+  tcase_add_test(tcase, check_Aces_BristolScout);
+  tcase_add_test(tcase, check_Aces_SE5aAndD7);
+  tcase_add_test(tcase, check_Aces_NieuportD28);
+  tcase_add_test(tcase, check_Aces_HalberstadtD3);
+  tcase_add_test(tcase, check_Aces_AltitudeThrottlePower);
+  tcase_add_test(tcase, check_Aces_AltitudeThrottleDetonates);
+  tcase_add_test(tcase, check_Aces_AltitudeThrottleClimb);
+  tcase_add_test(tcase, check_Aces_EngineOverspeeds);
+  tcase_add_test(tcase, check_Aces_WoundedPilot);
+  tcase_add_test(tcase, check_Aces_EngineOff);
+  tcase_add_test(tcase, check_Aces_Blip);
+  tcase_add_test(tcase, check_Aces_BlipSpool);
+  tcase_add_test(tcase, check_Aces_ThrustFollowsRpm);
+  tcase_add_test(tcase, check_Aces_RotaryInertia);
+}

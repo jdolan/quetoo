@@ -48,6 +48,33 @@ class MatfuBatchTest(unittest.TestCase):
           actual = parent / ("skin" + matfu.SPEC_SUFFIX + matfu.SPEC_EXT)
           self.assertEqual(actual.read_bytes(), expected.read_bytes())
 
+  def test_reprocessed_normals_keep_the_engine_convention(self):
+    """A map reprocessed from either convention is saved in the engine's: green down the image, so
+    that a dome's lower slope is green above the middle, and its upper slope below it."""
+    y, x = np.indices((32, 32))
+    dome = (np.exp(-((x - 16) ** 2 + (y - 16) ** 2) / 40.0) * 255).astype(np.uint8)
+    engine = matfu.normals_from_height(dome, 4.0)
+    opengl = engine.copy()
+    opengl[:, :, 1] = 255 - opengl[:, :, 1]
+    for convention, source in (("DirectX", engine), ("OpenGL", opengl)):
+      with self.subTest(source=convention), tempfile.TemporaryDirectory() as directory:
+        parent = Path(directory)
+        Image.fromarray(np.zeros((32, 32, 3), np.uint8)).save(parent / "skin.png")
+        normal = parent / ("skin" + matfu.NORMAL_SUFFIX + matfu.NORMAL_EXT)
+        Image.fromarray(source).save(normal)
+        preset = parent / "preset.json"
+        preset.write_text(json.dumps({"normal_convention": convention, "generate_height": False,
+                                      "params": {}}))
+        args = SimpleNamespace(preset=str(preset), save="normal", directory=None,
+                               files=[str(normal)], filter=None, from_diffuse=False, dry_run=False)
+        with contextlib.redirect_stdout(io.StringIO()):
+          self.assertEqual(matfu.cmd_batch(args), 0)
+        with Image.open(normal) as image:
+          pixels = np.asarray(image).astype(int)
+        self.assertLessEqual(np.abs(pixels[:, :, :2] - engine[:, :, :2].astype(int)).max(), 1)
+        self.assertGreater(pixels[20, 16, 1], 128)
+        self.assertLess(pixels[12, 16, 1], 128)
+
 
 if __name__ == "__main__":
   unittest.main()

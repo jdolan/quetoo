@@ -298,8 +298,28 @@ typedef enum {
    */
   STAGE_LIGHT         = (1 << 23),
 
+  /**
+   * @brief A stage that fades out with distance from the eye.
+   */
+  STAGE_FADE          = (1 << 24),
+
   STAGE_DRAW          = (1 << 30),
 } MaterialStageFlags;
+
+/**
+ * @brief Distance fade parameters.
+ */
+typedef struct {
+  /**
+   * @brief The distance, in world units, within which the stage is at full strength.
+   */
+  float start;
+
+  /**
+   * @brief The distance, in world units, beyond which the stage is gone.
+   */
+  float end;
+} MaterialStageFade;
 
 /**
  * @brief The stage keywords that draw a subview, rather than an asset of their own.
@@ -401,6 +421,11 @@ typedef struct MaterialStage {
   MaterialStageLight light;
 
   /**
+   * @brief The stage distance fade parameters.
+   */
+  MaterialStageFade fade;
+
+  /**
    * @brief The next stage, or `NULL`.
    */
   struct MaterialStage *next;
@@ -454,6 +479,14 @@ typedef struct Material {
   char basename[MAX_QPATH];
 
   /**
+   * @brief The variant, such as a season, `summer`, that the material's textures resolve as where
+   * none is asked for, and where the variant asked for has none of its own: a material whose
+   * textures are each named for a variant, and none for itself, as a map's ground in each season is,
+   * `cappy-ground-summer`. Empty for a material whose textures are named for themselves.
+   */
+  char variant[MAX_QPATH];
+
+  /**
    * @brief The asset context for this material (e.g. textures, models, players).
    */
   AssetContext context;
@@ -469,7 +502,9 @@ typedef struct Material {
   Asset normalmap;
 
   /**
-   * @brief The specularmap asset.
+   * @brief The specularmap asset: the specular color in its rgb, which hardness scales, and the
+   * gloss in its alpha, which scales specularity per texel. An opaque map (a JPEG) shines at the
+   * material's specularity throughout.
    */
   Asset specularmap;
 
@@ -514,7 +549,8 @@ typedef struct Material {
   float hardness;
 
   /**
-   * @brief The specular factor to use for the specularmap.
+   * @brief The specular factor to use for the specularmap: the sharpness of the highlight, the
+   * Blinn exponent being `(1 + specularity * gloss)^4`, where gloss is the specularmap's alpha.
    */
   float specularity;
 
@@ -555,6 +591,33 @@ void Material_Free(Material *material);
  * @return true if the diffusemap was resolved successfully.
  */
 bool Material_Resolve(Material *material);
+
+/**
+ * @brief Writes the name of a texture's variant: the variant, after a hyphen, inserted before the
+ * suffix that the name ends with, or else appended. `cappy-ground` in `winter` is
+ * `cappy-ground-winter`, and its normalmap, `cappy-ground_norm` with the suffix `_norm`, is
+ * `cappy-ground-winter_norm`.
+ * @param name The texture's name.
+ * @param suffix The suffix of the map that the texture is, such as `_norm`, or `NULL` for none.
+ * @param variant The variant, such as `winter`.
+ */
+void Material_VariantName(const char *name, const char *suffix, const char *variant, char *out, size_t len);
+
+/**
+ * @brief Resolves the paths of the material's textures in the variant, such as a season, `winter`:
+ * each as its variant, `<name>-<variant>`, where that exists, and else as the material's own variant
+ * (`variant`), where its textures are each named for one, and else as itself. The diffusemap
+ * `<name>` is looked up as `<name>-<variant>`, its normalmap and specularmap as
+ * `<name>-<variant>_norm` and `<name>-<variant>_spec`, and a stage's texture as the diffusemap is.
+ * A texture has a variant only where it has itself, or its own variant has: a material with no
+ * normalmap takes no variant's.
+ * @details The names are kept, and only the paths change, so that the material saves as it was
+ * written, and may be resolved again in another variant, or in none, which resolves each texture
+ * as `Material_Resolve` does. An animation's frames and a flare's sprite are not varied.
+ * @param variant The variant, or `NULL` or empty for none.
+ * @return The number of the material's textures that resolved in the variant.
+ */
+int32_t Material_ResolveVariant(Material *material, const char *variant);
 
 /**
  * @brief Applies the implied flags and defaults of a stage after its keywords are set.

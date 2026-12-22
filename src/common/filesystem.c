@@ -601,7 +601,7 @@ static void Fs_CompleteFile_enumerate(const char *path, void *data) {
   List *matches = data;
 
   char name[MAX_OS_PATH];
-  StripExtension(Basename(path), name);
+  StripExtension(Basename(path), name, sizeof(name));
 
   Con_AutocompleteMatch(matches, name, NULL);
 }
@@ -616,11 +616,14 @@ void Fs_CompleteFile(const char *pattern, List *matches) {
 /**
  * @brief Calls `func` with each root that holds game directories, in the order that a game's
  * files resolve: the user directory, the command-line paths (last given first), the data
- * directory, the library directory, and on macOS the bundle's resources.
+ * directory, the library directory, and on macOS the bundle's resources. A `-w` directory stands
+ * in for the user directory, which it hides: a test or a scratch home reads nothing of the user's.
  */
 void Fs_EnumerateRoots(FsEnumerator func, void *data) {
 
-  func(Sys_UserDir(), data);
+  if (!*module.writeDirOverride) {
+    func(Sys_UserDir(), data);
+  }
 
   for (size_t p = module.numCommandLinePaths; p > 0; p--) {
     func(module.commandLinePaths[p - 1], data);
@@ -791,12 +794,22 @@ static void Fs_AddToSearchPath_enumerate(const char *path, void *data) {
 /**
  * @brief Adds the user-specific search path, setting the write dir in the
  * process. This is where all files produced by the game are written to.
- * @details If `-w` or `--wpath` was given on the command line, that path is
- * used as the write dir instead of the per-game user directory; the user
- * directory is still mounted as a read-only fallback for configs and such
- * that may already live there.
+ * @details If `-w` or `--wpath` was given on the command line, that path stands in for the
+ * per-game user directory, for reading as for writing, and the user's own is not mounted: a test
+ * or a scratch home reads nothing of the user's, and writes nothing over it.
  */
 static void Fs_AddUserSearchPath(const char *dir) {
+
+  if (*module.writeDirOverride) {
+    if (!SDL_CreateDirectory(module.writeDirOverride)) {
+      Com_Warn("Failed to create %s\n", module.writeDirOverride);
+      return;
+    }
+
+    Fs_AddToSearchPath(module.writeDirOverride);
+    Fs_SetWriteDir(module.writeDirOverride);
+    return;
+  }
 
   char path[MAX_OS_PATH];
   Str_Format(path, sizeof(path), "%s/%s", Sys_UserDir(), dir);
@@ -807,12 +820,7 @@ static void Fs_AddUserSearchPath(const char *dir) {
   }
 
   Fs_AddToSearchPath(path);
-
-  if (*module.writeDirOverride) {
-    Fs_SetWriteDir(module.writeDirOverride);
-  } else {
-    Fs_SetWriteDir(path);
-  }
+  Fs_SetWriteDir(path);
 }
 
 /**
@@ -956,7 +964,9 @@ bool Fs_SetGame(const char *game, const char *cgame) {
 
   if (provider) {
     Fs_AddGameSearchPath(cgame);
-    Fs_AddToSearchPathv(Sys_UserDir(), cgame, NULL);
+    if (!*module.writeDirOverride) {
+      Fs_AddToSearchPathv(Sys_UserDir(), cgame, NULL);
+    }
   }
 
   // the install and command-line roots for DEFAULT_GAME were already mounted
@@ -1162,19 +1172,19 @@ void Fs_Init(const uint32_t flags) {
     Com_Debug(DEBUG_FILESYSTEM, "Resolved executable path: %s\n", path);
 
 #if defined(__APPLE__)
-    if ((c = Str_Find(path, "Quetoo.app"))) {
-      *(c + Str_Length("Quetoo.app")) = '\0';
+    if ((c = Str_Find(path, PRODUCT_SHORT_NAME ".app"))) {
+      *(c + Str_Length(PRODUCT_SHORT_NAME ".app")) = '\0';
       Str_Copy(module.baseDir, path, sizeof(module.baseDir));
 
       if (Str_Find(module.baseDir, "AppTranslocation")) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
-          "Move Quetoo to Applications",
-          "Quetoo cannot run from this location.\n\n"
-          "Please move Quetoo.app to your Applications folder and try again.",
+          "Move " PRODUCT_SHORT_NAME " to Applications",
+          PRODUCT_SHORT_NAME " cannot run from this location.\n\n"
+          "Please move " PRODUCT_SHORT_NAME ".app to your Applications folder and try again.",
           NULL);
         Com_Error(ERROR_FATAL,
-          "Quetoo cannot run from this location.\n\n"
-          "Please move Quetoo.app to your Applications folder and try again.\n");
+          PRODUCT_SHORT_NAME " cannot run from this location.\n\n"
+          "Please move " PRODUCT_SHORT_NAME ".app to your Applications folder and try again.\n");
       }
 
       /*

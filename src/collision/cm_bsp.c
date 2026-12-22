@@ -828,9 +828,6 @@ Winding *Cm_WindingForFace(const BspFile *file, const BspFace *face) {
  */
 Winding *Cm_WindingForBrushSide(const BspFile *file, const BspBrushSide *brushSide) {
 
-  const BspPlane *plane = file->planes + brushSide->plane;
-  Winding *winding = Winding_ForPlane(plane->normal, plane->dist);
-
   const int32_t side = (int32_t) (brushSide - file->brushSides);
 
   const BspBrush *brush = file->brushes;
@@ -842,6 +839,9 @@ Winding *Cm_WindingForBrushSide(const BspFile *file, const BspBrushSide *brushSi
     }
   }
 
+  WindingClipPlane clips[brush->numBrushSides];
+  int32_t numClips = 0;
+
   const BspBrushSide *s = file->brushSides + brush->firstBrushSide;
   for (int32_t i = 0; i < brush->numBrushSides; i++, s++) {
     if (s == brushSide) {
@@ -851,12 +851,9 @@ Winding *Cm_WindingForBrushSide(const BspFile *file, const BspBrushSide *brushSi
       continue;
     }
     const BspPlane *p = &file->planes[s->plane ^ 1];
-    Winding_Clip(&winding, p->normal, p->dist, SIDE_EPSILON);
-
-    if (winding == NULL) {
-      break;
-    }
+    clips[numClips++] = (WindingClipPlane) { .normal = p->normal, .dist = p->dist };
   }
 
-  return winding;
+  const BspPlane *plane = file->planes + brushSide->plane;
+  return Winding_ForPlaneClipped(plane->normal, plane->dist, clips, numClips, SIDE_EPSILON);
 }

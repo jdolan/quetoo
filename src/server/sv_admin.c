@@ -112,30 +112,54 @@ static void Sv_Demo_f(void) {
 }
 
 /**
- * @brief Map command autocompletion.
+ * @brief Map command autocompletion: the map, and then that map's scenarios.
  */
 static void Sv_Map_Autocomplete_f(const uint32_t argi, List *matches) {
-  const char *pattern = va("maps/%s*.bsp", Cmd_Argv(argi));
-  Fs_CompleteFile(pattern, matches);
+
+  if (argi == 2) {
+    Fs_CompleteFile(va("scenarios/%s/%s*.ent", Cmd_Argv(1), Cmd_Argv(2)), matches);
+  } else {
+    Fs_CompleteFile(va("maps/%s*.bsp", Cmd_Argv(argi)), matches);
+  }
 }
 
 /**
- * @brief Creates a server for the specified map.
+ * @brief Creates a server for the specified map, and the scenario, if one is given, whose entities
+ * overlay the map's.
  */
 static void Sv_Map_f(void) {
 
-  if (Cmd_Argc() != 2) {
-    Com_Print("Usage: %s <map>\n", Cmd_Argv(0));
+  if (Cmd_Argc() != 2 && Cmd_Argc() != 3) {
+    Com_Print("Usage: %s <map> [scenario]\n", Cmd_Argv(0));
     return;
   }
 
   const char *path = va("maps/%s.bsp", Cmd_Argv(1));
 
-  if (Fs_Exists(path)) {
-    Sv_InitServer(Cmd_Argv(1), NULL, SV_ACTIVE_GAME);
-  } else {
+  if (!Fs_Exists(path)) {
     Com_Warn("%s does not exist\n", path);
+    return;
   }
+
+  if (Cmd_Argc() == 2) {
+    Sv_InitServer(Cmd_Argv(1), NULL, SV_ACTIVE_GAME);
+    return;
+  }
+
+  // a map list entry of its own, which names the scenario and sets nothing else; its level has no
+  // place in the rotation, as a map played by name has none
+  Entity *entry = Entity_SetPair(Entity_Alloc(), "name", Cmd_Argv(1));
+  entry->next = Entity_SetPair(Entity_Alloc(), "scenario", Cmd_Argv(2));
+  entry->next->prev = entry;
+
+  char name[MAX_QPATH];
+  Str_Copy(name, Cmd_Argv(1), sizeof(name));
+
+  svs.maps.current = -1;
+
+  Sv_InitServer(name, entry, SV_ACTIVE_GAME);
+
+  Entity_Free(entry);
 }
 
 /**
@@ -389,7 +413,7 @@ void Sv_InitAdmin(void) {
   Cmd *demoCmd = Cmd_Add("demo", Sv_Demo_f, CMD_SERVER, "Start playback of the specified demo file.");
   Cmd_SetAutocomplete(demoCmd, Sv_Demo_Autocomplete_f);
 
-  Cmd *mapCmd = Cmd_Add("map", Sv_Map_f, CMD_SERVER, "Start a server for the specified map.");
+  Cmd *mapCmd = Cmd_Add("map", Sv_Map_f, CMD_SERVER, "Start a server for the specified map, and the scenario, if one is given.");
   Cmd_SetAutocomplete(mapCmd, Sv_Map_Autocomplete_f);
 
   Cmd_Add("nextMap", Sv_NextMap_f, CMD_SERVER, "Advance to the next map in sv_mapList.");

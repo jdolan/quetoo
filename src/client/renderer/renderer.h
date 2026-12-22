@@ -35,6 +35,7 @@
 #include "r_draw_3d.h"
 #include "r_entity.h"
 #include "r_image.h"
+#include "r_instance.h"
 #include "r_light.h"
 #include "r_main.h"
 #include "r_material.h"

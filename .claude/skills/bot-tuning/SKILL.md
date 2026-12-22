@@ -105,11 +105,11 @@ milliseconds. The client is -1 for an event of the level. A value MUST NOT conta
 | `NODE`, `TRIGGER` | Once, with `g_aiProfile 2`: each node, `edge=1` if it stands at the edge of the void, with its links, as `node:type:cost`, or `node:type:cost:door` for a walk through the doorway of the door with inline model `door`, and each push and hurt trigger's bounds |
 | `PADLINK` | Once, with `g_aiProfile 2`, for each `trigger_push`: `linked` with the link's nodes, or why it has no link: `nonode` (no node at the pad), `nofloor` (no floor under the trigger, as for a pad in the air that another pad throws a player into), `noland` (the flight does not land) or `nolanding` (no node in sight where it lands), with the landing. A flight passes on to each other pad that it touches |
 | `CLIMB` | Once, with `g_aiProfile 2`, after the `NODE` of its bottom: each ladder climb, with its bottom and top nodes, the `column` where the climb meets the ladder (the foot, or where a jump grabs it), the `landing` over the top, and the time in milliseconds |
-| `POS` | Each second for each bot: position, speed, state, goal item, health, link, the weapon in hand, the weapons it can fire, whether it counts itself armed, the enemy's distance, the combat movement, the water level (0 to 3) and whether it is on the ground |
+| `POS` | Each second for each bot: position, speed, state, goal item, health, link, the weapon in hand, the weapons it can fire, whether it counts itself armed, the enemy's distance, the combat movement, the water level (0 to 3), whether it is on the ground, its `height` above the solid beneath it, and its `team` (-1 for none) |
 | `SPEED` | Each 5 seconds: roster name, skill, average and highest speed, the share of time that the bot strafe jumps and is in the air, and the share of time by the reason that it does or does not strafe jump on a path (`GameAiStrafeBlock`): `offPath` (not on a path), `strafing`, `lowskill`, `state`, `turn`, `short`, `unsafe`, `fall`. These eight sum to 1 |
 | `DEATH` + `HIST reason=death` | When a bot dies, from any cause |
 | `HAZARD` + `HIST reason=hazard` | When a bot enters lava or slime: its link, state, whether it has an enemy, and `lava=1` for lava |
-| `KILL` | With flag 1 or 4, when any bot or player dies: the attacker (the victim's own number for a suicide, -1 for the world), the means of death (`mod`, as `GameMeansOfDeath`), the weapon in the attacker's hand, the range, and whether each is a bot |
+| `KILL` | With flag 1 or 4, when any bot or player dies: the attacker (the victim's own number for a suicide, -1 for the world), the means of death (`mod`, as `GameMeansOfDeath`), the weapon in the attacker's hand, the range, whether each is a bot, and the victim's `height` above the solid beneath it |
 | `VISIT` | Each time a client moves to another node: the client's route, node by node. The client leaves a node only for one at least 16 units nearer. A death starts a new route. Bots with flag 1, players with flag 4 |
 | `CMD` | With flag 4, each movement command of a human player: the nearest node (-1 if none is within 128 units), position, velocity, view angles (yaw, pitch), the move (forward, right, up), its duration, the ground, the water level and the buttons. Up to 250 lines a second for each player, about 150 MB an hour |
 | `PATH` | When a bot gets a new path: its position, its velocity (`vel`), whether it is on the ground, the first, second and last nodes (`start`, `next`, `end`), the count of nodes in the path (`nodes`), and its objective (`goal`) |
@@ -129,6 +129,28 @@ Link types are the `NavTravelType` values, which `ai_profile.py` and `navInfo` n
 `Nav_TravelName` does: 0 `none`, for the links that `G_Ai_Node_Link` adds to splice item and spawn
 nodes into the graph, 1 `walk`, 2 `crouch`, 3 `walk_off_ledge`, 4 `barrier_jump`, 5 `teleport`,
 6 `push`, 7 `plat`, 8 `swim`, 9 `jump`, 10 `ladder`. The tool prints `-` for no link.
+
+### Aces
+
+Aces has no navigation graph: its bots fly. Run a scenario with `--scenario`, and turn the score
+limit off, or the level ends at a team's 100 points, the rotation loads the next scenario on the same
+map, and its log overwrites the first:
+
+```sh
+python3 src/tools/ai_profile.py run cappy --module aces --scenario autumn-1918 --clients 16 --seconds 150 \
+    --out "$TMPDIR/a1" +set g_scoreLimit 0
+python3 src/tools/ai_profile.py aircraft "$TMPDIR/a1/write/ai_profile_cappy.log" --list
+python3 src/tools/ai_profile.py heights "$TMPDIR/a1/write/ai_profile_cappy.log"
+```
+
+Sixteen bots play about 25 game minutes in each wall minute. The aces game adds its own events:
+`SPAWN` (the aircraft, the aerodrome, and whether it is in the air), `ROLL` (each quarter second of a
+take-off, on the ground and for 4 seconds after it lifts off: speeds, heading, the course steered,
+attitude, wind and controls), `LIFTOFF`, `BREAK`, `PASS`, `COLLIDE`, `ALARM`, `DEFEND`, `STRIKE`,
+`BOMB`, `ARTILLERY` and `BALLOON`. `aircraft` counts the flights and deaths by aircraft, on take-off
+and on arrival in the air; `heights` counts where they fly and fight. A roster or a scenario of your
+own for a test, such as one that puts bots in bombers, goes into `<out>/stage/aces/` before the run:
+the stage is searched before the installed data.
 
 ## 4. Query the graph
 

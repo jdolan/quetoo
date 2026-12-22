@@ -36,6 +36,13 @@ int32_t Cl_InstallerFrame(const InstallerStatus *in) {
 }
 
 /**
+ * @brief Null client stub: there is no music to close.
+ */
+void Cl_CloseMusic(void) {
+
+}
+
+/**
  * @brief Null client stub: no-op disconnect.
  */
 void Cl_Disconnect(void) {

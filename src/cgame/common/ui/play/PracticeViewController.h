@@ -158,6 +158,15 @@ struct PracticeViewControllerInterface {
    * @brief The superclass interface.
    */
   ViewControllerInterface viewControllerInterface;
+
+  /**
+   * @fn String *PracticeViewController::titleForTier(const PracticeViewController *self, int32_t tier)
+   * @param self The PracticeViewController.
+   * @param tier The tier, as the ladder numbers it.
+   * @return A new String: the title of the tier's box, `Tier <tier>` unless a subclass names it.
+   * @memberof PracticeViewController
+   */
+  String *(*titleForTier)(const PracticeViewController *self, int32_t tier);
 };
 
 /**

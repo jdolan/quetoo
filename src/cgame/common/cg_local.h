@@ -37,6 +37,7 @@
 #if defined(G_TECH)
 #include "cg_tech.h"
 #endif
+#include "cg_demo.h"
 #include "cg_editor.h"
 #include "cg_discord.h"
 #include "cg_effect.h"
@@ -69,3 +70,4 @@
 #include "cg_intermission.h"
 #include "cg_vote.h"
 #include "cg_weapon.h"
+#include "cg_weather.h"

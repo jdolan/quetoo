@@ -75,6 +75,9 @@
     <ClInclude Include="..\src\cgame\common\cg_client.h">
       <Filter>src\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\common\cg_demo.h">
+      <Filter>src\common</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\common\cg_discord.h">
       <Filter>src\common</Filter>
     </ClInclude>
@@ -165,13 +168,19 @@
     <ClInclude Include="..\src\cgame\common\cg_vote.h">
       <Filter>src\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\common\cg_weather.h">
+      <Filter>src\common</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\common\cg_weapon.h">
       <Filter>src\common</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\common\ui\BindTextView.h">
       <Filter>src\common\ui</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\cgame\common\ui\CvarCheckbox.h">
+    <ClInclude Include="..\src\cgame\common\ui\CvarToggleSwitch.h">
+      <Filter>src\common\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\CvarButtonSelect.h">
       <Filter>src\common\ui</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\common\ui\CvarSelect.h">
@@ -202,6 +211,18 @@
       <Filter>src\common\ui\controls</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\common\ui\controls\CrosshairPreviewView.h">
+      <Filter>src\common\ui\controls</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\controls\JoystickAxisView.h">
+      <Filter>src\common\ui\controls</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\controls\HeadTrackingViewController.h">
+      <Filter>src\common\ui\controls</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\controls\HeadTrackingAxisView.h">
+      <Filter>src\common\ui\controls</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\controls\JoystickViewController.h">
       <Filter>src\common\ui\controls</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\common\ui\controls\MovementCombatViewController.h">
@@ -435,6 +456,9 @@
     <ClInclude Include="..\src\game\common\bg_nav.h">
       <Filter>src\game\common</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\common\bg_weather.h">
+      <Filter>src\game\common</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\common\bg_pmove_local.h">
       <Filter>src\game\common</Filter>
     </ClInclude>
@@ -462,6 +486,9 @@
       <Filter>src\race</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_client.c">
+      <Filter>src\common</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\cg_demo.c">
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_discord.c">
@@ -545,13 +572,19 @@
     <ClCompile Include="..\src\cgame\common\cg_vote.c">
       <Filter>src\common</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\cgame\common\cg_weather.c">
+      <Filter>src\common</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_weapon.c">
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\BindTextView.c">
       <Filter>src\common\ui</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\CvarCheckbox.c">
+    <ClCompile Include="..\src\cgame\common\ui\CvarToggleSwitch.c">
+      <Filter>src\common\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\CvarButtonSelect.c">
       <Filter>src\common\ui</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\CvarSelect.c">
@@ -582,6 +615,18 @@
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\controls\CrosshairPreviewView.c">
+      <Filter>src\common\ui\controls</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\controls\JoystickAxisView.c">
+      <Filter>src\common\ui\controls</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\controls\HeadTrackingViewController.c">
+      <Filter>src\common\ui\controls</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\controls\HeadTrackingAxisView.c">
+      <Filter>src\common\ui\controls</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\controls\JoystickViewController.c">
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\controls\MovementCombatViewController.c">
@@ -813,6 +858,9 @@
       <Filter>src\game\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\common\bg_nav.c">
+      <Filter>src\game\common</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\game\common\bg_weather.c">
       <Filter>src\game\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\common\bg_pmove_quetoo.c">

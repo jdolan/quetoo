@@ -89,7 +89,10 @@ static void updateBindings(View *self, ident data) {
   }
 
   if (names[0]) {
-    $(this->names, setText, names);
+    char text[MAX_STRING_CHARS];
+    Cg_FormatNames(names, text, sizeof(text));
+
+    $(this->names, setText, text);
     $(self, setVisibility, ViewVisibilityVisible);
   } else {
     $(self, setVisibility, ViewVisibilityHidden);

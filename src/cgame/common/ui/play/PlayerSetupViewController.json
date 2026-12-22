@@ -71,6 +71,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "appearance",
                   "label": {
                     "text": {
                       "text": "Appearance"
@@ -137,6 +138,7 @@
                 },
                 {
                   "class": "Box",
+                  "identifier": "combat",
                   "label": {
                     "text": {
                       "text": "Combat"
@@ -167,7 +169,7 @@
                           }
                         },
                         "control": {
-                          "class": "CvarSelect",
+                          "class": "CvarButtonSelect",
                           "identifier": "hand",
                           "var": "hand"
                         }

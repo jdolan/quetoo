@@ -28,6 +28,19 @@ RenderLights renderLights;
  */
 void R_AddLight(RenderView *view, const RenderLight *l) {
 
+  // a directional light reaches everything, so it takes no part in the point lights' culling,
+  // masks or atlas tiles, and has a list of its own
+  if (l->flags & R_LIGHT_DIRECTIONAL) {
+
+    if (view->numDirectionalLights == MAX_DIRECTIONAL_LIGHTS) {
+      Com_Debug(DEBUG_RENDERER, "MAX_DIRECTIONAL_LIGHTS\n");
+      return;
+    }
+
+    view->directionalLights[view->numDirectionalLights++] = *l;
+    return;
+  }
+
   if (view->numLights == MAX_LIGHTS) {
     Com_Debug(DEBUG_RENDERER, "MAX_LIGHTS\n");
     return;
@@ -84,6 +97,8 @@ static void R_UploadLightBlock(CopyPass *copyPass, Buffer *buffer, const void *b
  * light masks for the frame.
  */
 void R_UpdateLights(RenderView *view, CopyPass *copyPass) {
+
+  R_UpdateDirectionalLights(view);
 
   RenderBspLightsUniformBlock *bspLights = &renderLights.bspBlock;
   RenderDynamicLightsUniformBlock *dynamicLights = &renderLights.dynamicBlock;

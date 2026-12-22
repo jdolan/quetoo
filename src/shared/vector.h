@@ -385,6 +385,21 @@ static inline float __attribute__ ((warn_unused_result)) Clampf01(float f) {
   return Minf(Maxf(f, 0.f), 1.f);
 }
 
+/**
+ * @return The Hermite smoothstep of `x`, from 0 at the edge `a` to 1 at the edge `b`, which may be the lower,
+ * for a step that falls as `x` rises. Equal edges step at them: 0 at or below, 1 above.
+ */
+static inline float __attribute__ ((warn_unused_result)) Smoothstepf(float a, float b, float x) {
+
+  if (a == b) {
+    return x <= a ? 0.f : 1.f;
+  }
+
+  const float t = Clampf01((x - a) / (b - a));
+
+  return t * t * (3.f - 2.f * t);
+}
+
 #define DegreesScalar ((float) (180.0 / M_PI))
 #define RadiansScalar ((float) (M_PI / 180.0))
 
@@ -1271,6 +1286,35 @@ static inline void Vec3_Vectors(const Vec3 euler, Vec3 *forward, Vec3 *right, Ve
     up->y = (cr * sp * sy + -sr * cy);
     up->z = cr * cp;
   }
+}
+
+/**
+ * @return The euler angles, in degrees, of the orthonormal `forward`, `right` and `up` vectors,
+ * which may pitch and roll through any angle: the inverse of `Vec3_Vectors`.
+ */
+static inline Vec3 __attribute__ ((warn_unused_result)) Vec3_EulerVectors(const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  const float horizontal = sqrtf(forward.x * forward.x + forward.y * forward.y);
+  const float pitch = -Degrees(atan2f(forward.z, horizontal));
+
+  // looking straight up or down, the yaw is the right vector's, and there is no roll
+  if (horizontal < .0001f) {
+    return MakeVec3(pitch, Degrees(atan2f(right.x, -right.y)), 0.f);
+  }
+
+  return MakeVec3(pitch, Degrees(atan2f(forward.y, forward.x)), Degrees(atan2f(-right.z, up.z)));
+}
+
+/**
+ * @return The vector `v` rotated by `radians` about the unit `axis`, by the right hand.
+ */
+static inline Vec3 __attribute__ ((warn_unused_result)) Vec3_RotateAxis(const Vec3 v, const Vec3 axis, float radians) {
+
+  float s, c;
+  SinCosf(radians, &s, &c);
+
+  return Vec3_Add(Vec3_Add(Vec3_Scale(v, c), Vec3_Scale(Vec3_Cross(axis, v), s)),
+                  Vec3_Scale(axis, Vec3_Dot(axis, v) * (1.f - c)));
 }
 
 /**

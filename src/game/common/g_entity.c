@@ -96,6 +96,7 @@ static const GameEntityClass entityClasses[] = {
   { "info_null", G_FreeEntity },
 
   { "light", G_FreeEntity },
+  { "light_sun", G_FreeEntity },
 
   { "misc_dust", G_FreeEntity },
   { "misc_flame", G_FreeEntity },
@@ -105,7 +106,6 @@ static const GameEntityClass entityClasses[] = {
   { "misc_sparks", G_FreeEntity },
   { "misc_sprite", G_FreeEntity },
   { "misc_steam", G_FreeEntity },
-  { "misc_weather", G_FreeEntity },
 };
 
 static const Entity *currentMapListEntry;
@@ -113,8 +113,29 @@ static const Entity *currentMapListEntry;
 /**
  * @brief The value `key` holds in the map's own metadata, or `NULL` before it is loaded.
  */
-static const Entity *G_MapListEntryValue(const char *key) {
+const Entity *G_MapListEntryValue(const char *key) {
   return currentMapListEntry ? gi.EntityValue(currentMapListEntry, key) : NULL;
+}
+
+/**
+ * @return The level's value of the key, as a string: its map list entry's, else its worldspawn's,
+ * which is its scenario's where that sets one, or `NULL` for neither, and where it came from.
+ */
+const char *G_LevelString(const char *key, const char **source) {
+
+  const Entity *entry = G_MapListEntryValue(key);
+  if (entry && entry->nullableString && *entry->nullableString) {
+    *source = "map list";
+    return entry->nullableString;
+  }
+
+  const char *value = gi.EntityValue(gi.Worldspawn(), key)->nullableString;
+  if (value && *value) {
+    *source = "worldspawn";
+    return value;
+  }
+
+  return NULL;
 }
 
 /**
@@ -122,7 +143,7 @@ static const Entity *G_MapListEntryValue(const char *key) {
  * entry, then its worldspawn, then Quetoo's built-in value. A value outside 0 to
  * `INT16_MAX` is unset. Prints the value in effect, and where it came from, which may be the cvar.
  */
-static float G_LevelOption(const GameEntity *worldspawn, const Cvar *cvar, const char *key, float builtin, float *requested) {
+float G_LevelOption(const GameEntity *worldspawn, const Cvar *cvar, const char *key, float builtin, float *requested) {
 
   const char *source = "built-in";
   *requested = builtin;
@@ -727,8 +748,10 @@ int32_t G_worldspawn_MusicShuffle(const ident a, const ident b) {
 static void G_worldspawn_EnumerateMusic(const char *path, void *data) {
   Vector *tracks = (Vector *) data;
   char name[MAX_QPATH];
-  StripExtension(Basename(path), name);
-  if (Str_Compare(name, "gtdstudio-explore") == 0) {
+
+  // a track is named by its path below music/, so that aces/radetzky-march is music/aces/*.ogg
+  StripExtension(path + Str_Length("music/"), name, sizeof(name));
+  if (Str_Compare(name, GAME_MENU_MUSIC) == 0) {
     return;
   }
   $(tracks, add, name);
@@ -742,7 +765,13 @@ static void G_worldspawn_Music(void) {
   if (*gameLevel.music == '\0') {
 
     Vector *tracks = $(alloc(Vector), initWithSize, MAX_QPATH);
+
+#if defined(G_ACES)
+    // aces plays its own, in a directory that no other game's music is listed from
+    gi.EnumerateFiles("music/aces/*.ogg", G_worldspawn_EnumerateMusic, tracks);
+#else
     gi.EnumerateFiles("music/*.ogg", G_worldspawn_EnumerateMusic, tracks);
+#endif
     $(tracks, sort, G_worldspawn_MusicShuffle);
 
     for (size_t i = 0; i < Minz(MAX_MUSICS, tracks->count); i++) {
@@ -784,26 +813,43 @@ static void G_worldspawn_Music(void) {
 /*QUAKED worldspawn (0 0 0) ?
  The worldspawn entity defines global conditions and behavior for the entire level. All brushes not belonging to an explicit entity implicitly belong to worldspawn.
 
-The map list's entry for the level takes precedence over the gameplay, movement, items, gravity, min_clients, ai, num_teams, frag_limit, capture_limit, time_limit and music given here. A server setting other than "default" takes precedence over both, except for ai and music, which have no server setting.
+ The map list's entry for the level takes precedence over the gameplay, movement, items, gravity, min_clients, ai, num_teams, frag_limit, capture_limit, time_limit and music given here. A server setting other than "default" takes precedence over both, except for ai and music, which have no server setting.
  -------- KEYS --------
  message : The map title.
  games : Space-delimited games this map is made for, one or more of dm, tdm, duel, ctf, instagib, race (default dm). Shown and filtered in the Create Server map browser.
- sky : The sky environment map (default template).
+ sky : The sky environment map, sky/<sky> (default template); or, where there is none, the family of skies of that name, sky/<sky>_day, sky/<sky>_golden and sky/<sky>_night, which the time of day blends by the sun's elevation, turning the day's and the golden hour's to the sun.
  ambient : The ambient light level, as one scalar or as three to tint it (e.g. 0.14 0.11 0.12).
+ fog_color : The fog's color, as three components from 0 to 1 (e.g. 0.72 0.76 0.82); unset, white. The rain, the snow and the ash gray it, and the overcast they fall from veils the sky with it.
+ fog_near : The distance at which the fog begins; unset, 0.
+ fog_far : The distance at which the fog hides everything; unset, no fog.
+ fog_haze : The elevation, in degrees, to which the fog hazes the sky above the horizon, so that the fogged distance meets the sky in its color; unset, 8.
+ fog_edge : The distance over which the land fades into the sky behind it as it nears the horizontal bounds of the world, so that the world's edge melts into the sky. Works with or without fog_far; unset or 0, there is no fading.
+ fog_horizon : Two distances from the viewer: where the land begins to fade into the sky behind it, and where it is lost in it (e.g. 4096 8192), so that the world melts into the sky toward the horizon from anywhere in it, however large. Where it meets fog_edge, the stronger shows; unset, there is no horizon.
+ trace_epsilon : The distance, in units, that a moving box stops short of the world it meets (default 0.125, about 3 mm at a unit to the inch). It must be greater than 0.
+ voxels : Set to 0 to skip the voxel grid when lighting: a map lit by the sun alone, such as a large outdoor map, has no use for it. The renderer substitutes one voxel. Unset, voxels are built.
+ block_size : The size, in units, above which the BSP tree is split in half on its longest axis; unset, 512.
  gravity : Gravity for the level; unset, the movement's applies, 800 for most.
  gameplay : The gameplay mode, one of deathmatch, team_deathmatch, instagib, team_instagib, arena, team_arena (default deathmatch).
  movement : The player movement, one of quetoo, race, quake, quake2, quake3 (default quetoo, or race in the race module).
- items : Item conversion: "default" preserves authored items; "quetoo", "quake", or "quake2" converts to that roster and suppresses items without equivalents. Independent of movement. Map-list items takes precedence; a named g_items overrides both on full map reload.
+ items : Item conversion: "default" leaves authored items unchanged; "quetoo", "quake", or "quake2" converts to that roster, suppressing items without equivalents. Independent of movement. Map-list items takes precedence; a named g_items overrides both, applied on full map reload.
  min_clients : The number of clients, humans and AI, the game fills to; unset, 0.
  ai : The AI players, by name and separated by spaces, that join the level first. They always join, even beyond min_clients; any others that min_clients asks for are picked at random.
  num_teams : The number of teams, 2 to 4, in team gameplays; unset, the teams that the map has spawn points or flags for. In CTF, at most the teams that the map has flags for.
  frag_limit : The frag limit; unset, 30.
  capture_limit : The capture limit, in CTF; unset, 8.
  time_limit : The time limit in minutes; unset, 20.
+ rain : How hard it rains, from 0, not at all, to 1, a downpour, as g_rain; unset, 0. It falls wherever the sky is open above, and hides the distance, some 1.2 km in a downpour, and overcasts the sky.
+ snow : How hard it snows, from 0, not at all, to 1, a blizzard, as g_snow; unset, 0. It falls wherever the sky is open above, and hides the distance, some 400 m in a blizzard, and overcasts the sky.
+ ash : How thickly ash falls, from 0, not at all, to 1, as from a burning city, as g_ash; unset, 0. It falls wherever the sky is open above, and hides the distance, some 600 m at its thickest, and overcasts the sky.
+ time : The time of day, the local solar time as HH:MM in 24 hours, as g_time. Unset, the light_sun stands where the map aims it, and the sky is as it is painted. Set, the sun is where the map aims it at that time, and drawn in the sky, and the day turns it along its path from there, reddening and dimming toward dusk, and setting at night, when the moon lights the level through the light_sun.
+ season : The season, which sets the sun's path, one of spring, summer, autumn or winter, as g_season; unset, summer.
+ time_rate : The rate at which the day passes, as a multiple of the real day's, through the night and into the next day, and 0 to hold it, as g_timeRate; unset, 1.
+ latitude : The latitude, in degrees north, at which the sun is placed; unset, that at which the day's path passes through where the map aims its sun.
+ moon : The moon's phase: new, first (its first quarter), full or last (its last quarter), or its age in days since the new moon, as g_moon; unset, the phase of the season's day, by the lunar calendar of 1918. It is drawn in the sky in its phase, and lights the night through the light_sun, by its phase and its height.
  music : A comma-delimited list of music tracks; unset, all tracks are shuffled.
  author : The creator of the map, and any other credits. Metadata only: the game does not read it.
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
- */
+*/
 static void G_worldspawn(GameEntity *ent) {
 
   ent->solid = SOLID_BSP;
@@ -893,7 +939,7 @@ static void G_worldspawn(GameEntity *ent) {
 #if defined(G_CTF)
   gameLevel.captureLimit = G_LevelOption(ent, g_captureLimit, "capture_limit", 8.f, &gameLevel.requested.captureLimit);
 #endif
-  gameLevel.timeLimit = G_LevelOption(ent, g_timeLimit, "time_limit", 20.f, &gameLevel.requested.timeLimit) * 60 * 1000;
+  gameLevel.timeLimit = G_LevelOption(ent, g_timeLimit, "time_limit", GAME_TIME_LIMIT, &gameLevel.requested.timeLimit) * 60 * 1000;
 
   const Entity *aiMap = G_MapListEntryValue("ai");
   if (aiMap && *aiMap->string) {
