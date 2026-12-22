@@ -924,21 +924,22 @@ and every scenario plays on it. Painting it for each is a future item.
 
 ## Map authoring
 
-A map is built from a heightmap and a terrain map, which are painted sources, and a list of its flats, the level
-ground where its scenarios lay out their aerodromes. [aces-data](https://github.com/jdolan/aces-data)'s
-`src/aces/maps/Makefile` runs the pipeline; read its comments for the numbers. Run `make` there to write the map
-and its ground texture, and `make bsp` to compile it with `quemap`. `make heightmap` and `make terrain` make the
-two painted sources again, and `make flats` levels the flats.
+A map is built from its `.xcf`, painted in GIMP: its heightmap, its terrain map, its city and its front, as layers.
+What is painted is what the map is: the build reads them as they are, and changes neither the land nor the masks.
+[aces-data](https://github.com/jdolan/aces-data)'s `src/aces/maps/Makefile` runs the pipeline; read its comments
+for the numbers. Run `make` there to write the map and its ground texture, and `make bsp` to compile it with
+`quemap`. `make heightmap` and `make terrain` make the painted sources again from nothing, for a new map.
 
 The tools are in [`src/tools`](../../tools/README.md); `make install-tools` there sets up their Python
 environment. In the order the Makefile runs them:
 
-1. `terrainfu heights` makes a heightmap from fractal noise, and `terrainfu level` levels its flats.
+1. `terrainfu xcf` makes the images from the `.xcf`. For a new map, `terrainfu heights` makes a heightmap from
+   fractal noise, and `terrainfu pack` packs the images into an `.xcf`.
 2. `terrainfu map` draws a terrain map for it: roads (red), woods (green) and rivers (blue).
 3. `terrainfu brushes` builds the terrain as brushwork, in a box of sky. `--water` carves the rivers
    where the terrain map's blue is, and fills them.
-4. `sceneryfu` stands buildings along the roads, keeping them off the flats. `standinfu` stands each in a
-   brush of its shape, which the BSP draws at any distance.
+4. `sceneryfu` stands buildings along the roads. `standinfu` stands each in a brush of its shape, which the
+   BSP draws at any distance.
 5. `terrainfu ground` paints the ground texture, with its normal and specular maps, and
    `terrainfu mask` makes the mask of the fields that grass grows in.
 6. `grassfu` makes the grass models from a pack of grass cards.
@@ -957,8 +958,8 @@ hangars (`misc_hangar`), the windsocks, the sun, the landmarks, the kite balloon
 beside the map, and a `misc_grass`, which grows grass around the camera where the mask says. See [Scenarios](#scenarios),
 [Artillery](#artillery), [Anti-aircraft guns](#anti-aircraft-guns) and [Machine gun nests](#machine-gun-nests).
 
-A scenario lays its fields out where it likes, but the map offers it flats: level ground behind each side's lines,
-four terrain cells by two, clear of woods, roads, rivers and villages, and of the map's other buildings.
+A scenario lays its fields out where it likes, but the heightmap offers it flats: patches painted level, a field's
+size or more, behind each side's lines and clear of woods, roads, rivers and villages, easing back into the land.
 
 ## Aircraft authoring
 

@@ -180,7 +180,6 @@ lists a subcommand's options.
 | `terrainfu roads` | the terrain map again, with more villages and roads | the heightmap and terrain map |
 | `terrainfu streets` | the terrain map again, its roads at one width and its city's blocks cut by lanes | the terrain map and city mask |
 | `terrainfu grade` | the heightmap again, graded along its rivers so that their water lies just below their banks | the heightmap and terrain map |
-| `terrainfu level` | the heightmap again, its flats levelled, where scenarios lay out their aerodromes | the heightmap and a flats file |
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
@@ -394,28 +393,6 @@ On Verdun, the ground 5 to 30 units beside the water stands a median 1.1 above i
 64 to 83 above; 13% of the land beyond the banks is graded, cut by up to 86 and filled by up to 63, in 45 seconds,
 most of it the cones. `brushes` lays the water a little lower on a steep reach, toward the water just downstream:
 on a river climbing eight in a hundred, up to 3.5 below the bank. It needs numpy, scipy, scikit-image and Pillow.
-
-### terrainfu level
-
-Levels a heightmap's flats. A map holds no aerodrome of its own: each scenario lays its fields out where it likes,
-as points with a box about them. The flats are where the map offers them level ground, behind each side's lines and
-clear of its woods, roads, rivers and villages; `sceneryfu --flats` keeps the buildings off them.
-
-```sh
-terrainfu level cappy-heightmap.png cappy-heightmap.png --flats cappy-flats.txt --size 16224 16224 --z-range 0 800 \
-  --falloff 300
-```
-
-- A flats file lists a map's flats, one to a line, as `X Y LENGTH WIDTH HEADING`: the flat's middle, its size, and
-  the way the aircraft take off along its length, in degrees with 0 to the east, as the game's `angle` is. A `#`
-  begins a comment.
-- Each flat is levelled to the mean height of the land under it, out to `--margin` (default 20) beyond it, so that
-  the terrain's cells about it are level to their corners: `terrainfu brushes` samples the heightmap only at its
-  cells' corners. A flat whose sides lie on the cells' lines, as one of 4 by 2 cells about a corner does, is level
-  to its edges. Beyond the margin the land eases back to its own height over `--falloff` (default 150).
-- A flat that is level already, to its margin, is left as it is, and the land about it too, so it may run over its
-  own output, or a heightmap whose flats were levelled before, to level a new one.
-- With `--z-range`, it reports each flat's height in units, which is the ground a scenario's field on it stands on.
 
 ### terrainfu brushes
 
@@ -797,13 +774,11 @@ far their walls reach below the ground.
 
 Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
-### Flats
+### Aerodromes
 
 A map holds no aerodrome of its own: each scenario lays its fields out where it likes, and stands their hangars
-(`misc_hangar`) and windsocks. `--flats FILE` gives the map's flats, the level ground that `terrainfu level` makes
-for the fields, in the same flats file, one to a line as `X Y LENGTH WIDTH HEADING`. It needs `--buildings`. The
-buildings keep `--flat-keep-out` (default 600) from each flat's middle. The manifest's `aerodrome` kind, the
-hangars, is drawn nowhere.
+(`misc_hangar`) and windsocks, most often on the flat ground the map's heightmap is painted with. The manifest's
+`aerodrome` kind, the hangars, is drawn nowhere.
 
 ## standinfu
 

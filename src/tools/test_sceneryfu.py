@@ -633,36 +633,5 @@ class BuildingsTest(unittest.TestCase):
         sceneryfu.parse_args(["--buildings", manifest, "--terrain", terrain, "--scatter", "m.obj", "--count", "1"])
 
 
-class FlatsTest(unittest.TestCase):
-  @unittest.skipUnless(Image, "Pillow is not installed")
-  def test_main_keeps_the_buildings_off_the_flats(self):
-    import json
-    with tempfile.TemporaryDirectory() as d:
-      ground, out, manifest, terrain, flats = (str(Path(d) / n) for n in ("g.map", "o.map", "b.json", "t.png", "f.txt"))
-      mapfile.write_map(world(flat(-1000, -1000, 1000, 1000)), ground)
-      hangar = {"name": "hangar", "model": "models/hangar.obj", "category": "aerodrome", "footprint": [30, 23],
-                "height": 12}
-      Path(manifest).write_text(json.dumps(MANIFEST + [hangar]))
-      Image.fromarray(np.round(road_map() * 255).astype(np.uint8), "RGB").save(terrain)
-      Path(flats).write_text("# a flat over the road's west end\n-600 0 400 200 0  # west\n")
-      args = ["-i", ground, "-o", out, "--buildings", manifest, "--terrain", terrain, "--setback", "6",
-              "--weight", "barn", "0", "0"]
-      self.assertEqual(sceneryfu.main(args), 0)
-      near = [(x, y) for x, y, _ in models(mapfile.read_map(out)) if math.hypot(x + 600, y) < 300]
-      self.assertTrue(near)
-      self.assertEqual(sceneryfu.main(args + ["--flats", flats, "--flat-keep-out", "300"]), 0)
-      entities = mapfile.read_map(out)
-      placed = [(x, y) for x, y, _ in models(entities)]
-      self.assertTrue(placed)
-      self.assertFalse([p for p in placed if math.hypot(p[0] + 600, p[1]) < 300])
-      # the aerodrome kind, the hangars, is the scenarios', and stands nowhere
-      self.assertNotIn("models/hangar.obj", {e.keys.get("model") for e in entities})
-      self.assertEqual([e.classname for e in entities if e.classname.startswith(("func_", "info_"))], [])
-      with self.assertRaises(SystemExit):
-        sceneryfu.parse_args(["--buildings", manifest, "--terrain", terrain, "--flat-keep-out", "300"])
-      Path(flats).write_text("-600 0 400 200\n")
-      self.assertEqual(sceneryfu.main(args + ["--flats", flats]), 1)
-
-
 if __name__ == "__main__":
   unittest.main()
