@@ -39,11 +39,11 @@ typedef struct AcesSortieViewControllerInterface AcesSortieViewControllerInterfa
 #define SORTIE_MAX_AERODROMES 32
 
 /**
- * @brief The flights that the Sortie tab asks for: the player's flight and another of their team's, and two of the
- * enemy's. A flight is a count, an aircraft and an aerodrome, and all are optional but the player's own, which
+ * @brief The flights that the Sortie tab asks for: A to D of the player's team, then A to D of the enemy's, one for each
+ * of an aerodrome of a team's four. A flight is a count, an aircraft and an aerodrome, and all are optional but the player's own, which
  * includes the player.
  */
-#define SORTIE_NUM_FLIGHTS 4
+#define SORTIE_NUM_FLIGHTS 8
 
 /**
  * @brief The AcesSortieViewController type.
@@ -77,7 +77,7 @@ struct AcesSortieViewController {
   ToggleSwitch *balloons, *artillery, *flak, *nests;
 
   /**
-   * @brief The flights: Flight A and Flight B of the player's team, and of the enemy's.
+   * @brief The flights: Flights A to D of the player's team, then of the enemy's.
    */
   struct {
     TextView *count;

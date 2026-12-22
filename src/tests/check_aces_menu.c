@@ -55,7 +55,7 @@ static const char *const sortie =
   "{\n\"classname\" \"info_notnull\"\n\"targetname\" \"somewhere\"\n\"origin\" \"0 0 0\"\n}\n"
   "{\n\"classname\" \"func_flak_team1\"\n\"origin\" \"-4724 -1918 1000\"\n}\n"
   "{\n\"classname\" \"func_machine_gun_nest_team2\"\n\"origin\" \"4540 -2750 1000\"\n}\n"
-  "{\n\"classname\" \"info_flight\"\n\"name\" \"the raid from Cappy\"\n\"aerodrome\" \"Cappy\"\n\"target\" \"front\"\n}\n";
+  "{\n\"classname\" \"info_flight\"\n\"name\" \"the raid from Cappy\"\n\"aerodrome\" \"Cappy\"\n\"target\" \"front\"\n\"aircraft\" \"gotha-g5\"\n\"count\" \"2\"\n}\n";
 
 static bool Test_Has(const char *text, const char *needle) {
   return strstr(text, needle) != NULL;
@@ -111,7 +111,7 @@ START_TEST(check_Cg_SortieRewrite_world)
     ck_assert(Test_Has(out, "bray_1"));
     ck_assert(Test_Has(out, "func_flak_team1"));
     ck_assert(Test_Has(out, "func_machine_gun_nest_team2"));
-    ck_assert(Test_Has(out, "the raid from Cappy"));
+    ck_assert(!Test_Has(out, "the raid from Cappy"));
 
     // the output reads back as the same aerodromes
     CGameSortieAerodrome aerodromes[8];
@@ -123,7 +123,7 @@ END_TEST
 
 /**
  * @brief Each class that the player leaves out goes, and only it: the artillery's targets go with it, but another
- * `info_notnull` stays, and the bombers always fly.
+ * `info_notnull` stays.
  */
 START_TEST(check_Cg_SortieRewrite_classes)
   {
@@ -148,12 +148,35 @@ START_TEST(check_Cg_SortieRewrite_classes)
     ck_assert(Test_Has(out, "func_artillery"));
     free(out);
 
-    // nothing wanted: the aerodromes and the bombers stay
+    // nothing wanted: the aerodromes stay, and the template's raids, which nobody asked for, do not
     ask = (CGameSortie) { 0 };
     out = Cg_SortieRewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "misc_balloon") && !Test_Has(out, "artillery") && !Test_Has(out, "flak"));
     ck_assert(Test_Has(out, "func_aerodrome_team1") && Test_Has(out, "func_aerodrome_team2"));
-    ck_assert(Test_Has(out, "the raid from Cappy"));
+    ck_assert(!Test_Has(out, "the raid from Cappy"));
+    free(out);
+  }
+END_TEST
+
+/**
+ * @brief A flight that asks for the template's bomber from its field flies that raid's route, with the count asked
+ * for; a flight of any other aircraft from the same field flies free.
+ */
+START_TEST(check_Cg_SortieRewrite_raid)
+  {
+    const CGameSortie ask = {
+      .numFlights = 2,
+      .flights = {
+        { .name = "Friendly Flight A", .count = 3, .aircraft = "gotha-g5", .aerodrome = "Cappy" },
+        { .name = "Friendly Flight B", .count = 1, .aircraft = "spad-s13", .aerodrome = "Cappy" },
+      },
+    };
+
+    char *out = Cg_SortieRewrite(sortie, &ask);
+    ck_assert(Test_Has(out, "\"name\" \"the raid from Cappy\"\n\t\"aerodrome\" \"Cappy\"\n\t\"target\" \"front\"\n"
+                            "\t\"aircraft\" \"gotha-g5\"\n\t\"count\" \"3\""));
+    ck_assert(!Test_Has(out, "Friendly Flight A"));
+    ck_assert(Test_Has(out, "Friendly Flight B"));
     free(out);
   }
 END_TEST
@@ -218,6 +241,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_SortieRewrite_world);
   tcase_add_test(tcase, check_Cg_SortieRewrite_classes);
   tcase_add_test(tcase, check_Cg_SortieRewrite_flights);
+  tcase_add_test(tcase, check_Cg_SortieRewrite_raid);
   tcase_add_test(tcase, check_Cg_WorldSetting);
 
   Suite *suite = suite_create("check_aces_menu");

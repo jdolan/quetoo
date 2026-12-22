@@ -69,13 +69,14 @@ static const struct {
  * @brief The names that the flights go by, which the game's messages say as a flight takes off.
  */
 static const char *sortieFlightNames[SORTIE_NUM_FLIGHTS] = {
-  "Friendly Flight A", "Friendly Flight B", "Enemy Flight A", "Enemy Flight B"
+  "Friendly Flight A", "Friendly Flight B", "Friendly Flight C", "Friendly Flight D",
+  "Enemy Flight A", "Enemy Flight B", "Enemy Flight C", "Enemy Flight D"
 };
 
 /**
  * @brief How many each flight starts with.
  */
-static const char *sortieFlightCounts[SORTIE_NUM_FLIGHTS] = { "1", "0", "2", "0" };
+static const char *sortieFlightCounts[SORTIE_NUM_FLIGHTS] = { "1", "0", "0", "0", "2", "0", "0", "0" };
 
 #pragma mark - Private
 
@@ -150,7 +151,7 @@ static void fillAircraft(AcesSortieViewController *self, size_t flight) {
 static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t nth) {
 
   Select *select = self->flights[flight].aerodrome;
-  const int32_t team = flight < 2 ? flyingFor(self) : 3 - flyingFor(self);
+  const int32_t team = flight < 4 ? flyingFor(self) : 3 - flyingFor(self);
 
   self->filling = true;
   $(select, removeAllOptions);
@@ -195,7 +196,7 @@ static void loadSortie(AcesSortieViewController *self, const char *map) {
   }
 
   for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
-    fillAerodromes(self, i, i & 1);
+    fillAerodromes(self, i, i & 3);
   }
 }
 
@@ -265,7 +266,7 @@ static void didSelectOption(Select *select, Option *option) {
     loadSortie(this, option ? option->value : NULL);
   } else if (select == this->team) {
     for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
-      fillAerodromes(this, i, i & 1);
+      fillAerodromes(this, i, i & 3);
     }
   } else {
     for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
@@ -323,12 +324,13 @@ static void fly(Button *button) {
     return;
   }
 
-  const int32_t count[SORTIE_NUM_FLIGHTS] = {
-    Maxi(1, countOf(this->flights[0].count, 1)) - 1,
-    countOf(this->flights[1].count, 0),
-    countOf(this->flights[2].count, 0),
-    countOf(this->flights[3].count, 0),
-  };
+  int32_t count[SORTIE_NUM_FLIGHTS];
+  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+    count[i] = countOf(this->flights[i].count, 0);
+  }
+
+  // the first flight includes the player
+  count[0] = Maxi(1, countOf(this->flights[0].count, 1)) - 1;
 
   for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
     if (count[i] > 0 && aerodromes[i] && *aircraft[i]) {
@@ -434,12 +436,24 @@ static void loadView(ViewController *self) {
     MakeOutlet("friendlyBCount", &this->flights[1].count),
     MakeOutlet("friendlyBAircraft", &this->flights[1].aircraft),
     MakeOutlet("friendlyBAerodrome", &this->flights[1].aerodrome),
-    MakeOutlet("enemyACount", &this->flights[2].count),
-    MakeOutlet("enemyAAircraft", &this->flights[2].aircraft),
-    MakeOutlet("enemyAAerodrome", &this->flights[2].aerodrome),
-    MakeOutlet("enemyBCount", &this->flights[3].count),
-    MakeOutlet("enemyBAircraft", &this->flights[3].aircraft),
-    MakeOutlet("enemyBAerodrome", &this->flights[3].aerodrome),
+    MakeOutlet("friendlyCCount", &this->flights[2].count),
+    MakeOutlet("friendlyCAircraft", &this->flights[2].aircraft),
+    MakeOutlet("friendlyCAerodrome", &this->flights[2].aerodrome),
+    MakeOutlet("friendlyDCount", &this->flights[3].count),
+    MakeOutlet("friendlyDAircraft", &this->flights[3].aircraft),
+    MakeOutlet("friendlyDAerodrome", &this->flights[3].aerodrome),
+    MakeOutlet("enemyACount", &this->flights[4].count),
+    MakeOutlet("enemyAAircraft", &this->flights[4].aircraft),
+    MakeOutlet("enemyAAerodrome", &this->flights[4].aerodrome),
+    MakeOutlet("enemyBCount", &this->flights[5].count),
+    MakeOutlet("enemyBAircraft", &this->flights[5].aircraft),
+    MakeOutlet("enemyBAerodrome", &this->flights[5].aerodrome),
+    MakeOutlet("enemyCCount", &this->flights[6].count),
+    MakeOutlet("enemyCAircraft", &this->flights[6].aircraft),
+    MakeOutlet("enemyCAerodrome", &this->flights[6].aerodrome),
+    MakeOutlet("enemyDCount", &this->flights[7].count),
+    MakeOutlet("enemyDAircraft", &this->flights[7].aircraft),
+    MakeOutlet("enemyDAerodrome", &this->flights[7].aerodrome),
     MakeOutlet("fly", &this->fly)
   );
 

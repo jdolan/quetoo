@@ -120,7 +120,7 @@ typedef struct {
   const char *aerodrome;
 } CGameSortieFlight;
 
-#define CGAME_SORTIE_MAX_FLIGHTS 4
+#define CGAME_SORTIE_MAX_FLIGHTS 8
 
 /**
  * @brief What the player asks of a sortie.
@@ -148,7 +148,8 @@ typedef struct {
 /**
  * @brief Rewrites a sortie's entities to honour what the player asks: the entities of a class the player does not
  * want are left out (the artillery with the targets it fires at), the world is set, and the flights are added. The
- * bomber flights stay, flying their routes as the sortie defines them. Comments are not kept.
+ * template's own flights are left out, but a flight that asks for a bomber of the template from its field flies that
+ * raid's route, and any other flies free. Comments are not kept.
  * @param source The sortie's text.
  * @param sortie What the player asks.
  * @return The rewritten text, which the caller frees with `free`.

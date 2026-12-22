@@ -178,7 +178,7 @@
                   "class": "Box",
                   "label": {
                     "text": {
-                      "text": "Your flight"
+                      "text": "Your flights"
                     }
                   },
                   "contentView": {
@@ -274,6 +274,100 @@
                           {
                             "class": "Select",
                             "identifier": "friendlyBAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight C"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "friendlyCCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyCAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyCAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight D"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "friendlyDCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyDAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyDAerodrome"
                           }
                         ]
                       }
@@ -380,6 +474,100 @@
                           {
                             "class": "Select",
                             "identifier": "enemyBAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight C"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "enemyCCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyCAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyCAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight D"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "enemyDCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyDAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyDAerodrome"
                           }
                         ]
                       }

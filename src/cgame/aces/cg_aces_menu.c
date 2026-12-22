@@ -376,6 +376,9 @@ char *Cg_SortieRewrite(const char *source, const CGameSortie *sortie) {
   CGameWorldKey keys[CGAME_SORTIE_MAX_WORLD];
   const size_t numKeys = Cg_SortieWorldKeys(sortie->world, keys);
 
+  // the flights that fly a raid of the template, and are not added as free flights
+  bool routed[CGAME_SORTIE_MAX_FLIGHTS] = { 0 };
+
   const char *s = source, *start, *end;
   while ((s = Cg_SortieNextEntity(s, &start, &end))) {
 
@@ -388,6 +391,30 @@ char *Cg_SortieRewrite(const char *source, const CGameSortie *sortie) {
     }
 
     bool keep = true;
+
+    if (!strcmp(classname, "info_flight")) {
+      // a raid of the template flies only if a flight asks for its aircraft from its field, and then with the
+      // count asked for
+      char aerodrome[MAX_QPATH], aircraft[MAX_QPATH], target[MAX_QPATH], name[MAX_QPATH];
+      Cg_SortieValue(start, end, "aerodrome", aerodrome, sizeof(aerodrome));
+      Cg_SortieValue(start, end, "aircraft", aircraft, sizeof(aircraft));
+      Cg_SortieValue(start, end, "target", target, sizeof(target));
+      Cg_SortieValue(start, end, "name", name, sizeof(name));
+
+      for (size_t i = 0; i < sortie->numFlights; i++) {
+        const CGameSortieFlight *flight = &sortie->flights[i];
+        if (flight->count > 0 && !routed[i] && flight->aircraft && flight->aerodrome &&
+            !strcmp(flight->aerodrome, aerodrome) && !strcmp(flight->aircraft, aircraft) && *target) {
+          Cg_BufferFormat(&out, "{\n\t\"classname\" \"info_flight\"\n\t\"name\" \"%s\"\n\t\"aerodrome\" \"%s\"\n"
+                                "\t\"target\" \"%s\"\n\t\"aircraft\" \"%s\"\n\t\"count\" \"%d\"\n"
+                                "\t\"delay\" \"0\"\n}\n",
+                          name, aerodrome, target, aircraft, flight->count);
+          routed[i] = true;
+          break;
+        }
+      }
+      continue;
+    }
 
     if (!strncmp(classname, "misc_balloon_team", 17)) {
       keep = sortie->balloons;
@@ -411,7 +438,7 @@ char *Cg_SortieRewrite(const char *source, const CGameSortie *sortie) {
   for (size_t i = 0; i < sortie->numFlights; i++) {
     const CGameSortieFlight *flight = &sortie->flights[i];
 
-    if (flight->count > 0 && flight->aircraft && *flight->aircraft && flight->aerodrome && *flight->aerodrome) {
+    if (flight->count > 0 && !routed[i] && flight->aircraft && *flight->aircraft && flight->aerodrome && *flight->aerodrome) {
       Cg_BufferFormat(&out, "{\n\t\"classname\" \"info_flight\"\n\t\"name\" \"%s\"\n\t\"aerodrome\" \"%s\"\n"
                             "\t\"aircraft\" \"%s\"\n\t\"count\" \"%d\"\n\t\"delay\" \"0\"\n}\n",
                       flight->name, flight->aerodrome, flight->aircraft, flight->count);
