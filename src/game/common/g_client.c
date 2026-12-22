@@ -2006,7 +2006,7 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   char *c = name;
   int32_t i = 0;
 
-  // trim to 15 printable chars
+  // trim to the printable chars that a name may have
   while (i < MAX_NET_NAME_PRINTABLE) {
 
     if (!*c) {

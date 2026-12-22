@@ -1303,12 +1303,12 @@ typedef struct {
 /**
  * @brief The full length of a net name, in bytes (including non-printables).
  */
-#define MAX_NET_NAME 64
+#define MAX_NET_NAME 128
 
 /**
  * @brief The maximum printable length of a net name.
  */
-#define MAX_NET_NAME_PRINTABLE 15
+#define MAX_NET_NAME_PRINTABLE 30
 
 /**
  * @brief A client's use of one weapon over the match.
