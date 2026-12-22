@@ -1,0 +1,564 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "cg_local.h"
+#include "bg_flight.h"
+#include "cg_aces_menu.h"
+
+#include "AcesSortieViewController.h"
+#include "MapListCollectionView.h"
+
+#define _Class _AcesSortieViewController
+
+/**
+ * @brief The name of the sortie that the tab writes, which "map <map> <scenario>" plays: not "sortie", which would
+ * shadow the original from the write directory, and be rewritten from its own last rewrite.
+ */
+#define SORTIE_PLAYED "sortie-tmp"
+
+/**
+ * @brief The weather that the Weather Select offers: the clouds, their height, the overcast, the precipitation and
+ * the wind, as the Time, Wind and Sky boxes of the Create tab write them one at a time.
+ */
+static const struct {
+  const char *title, *keys;
+} sortieWeather[] = {
+  { "Clear", "\tclouds 0\n\tovercast 0\n\train 0\n\tsnow 0\n\tash 0\n\twind_speed 2\n\twind_gust 0\n\twind_turbulence 0.3\n" },
+  { "Fair", "\tclouds 0.35\n\tcloud_base 1300\n\tcloud_top 2100\n\tovercast 0\n\train 0\n\tsnow 0\n\tash 0\n"
+            "\twind_speed 4\n\twind_gust 1\n\twind_turbulence 0.7\n" },
+  { "Overcast", "\tclouds 0.65\n\tcloud_base 800\n\tcloud_top 1500\n\tovercast 1\n\train 0\n\tsnow 0\n\tash 0\n"
+                "\twind_speed 5\n\twind_gust 1\n\twind_turbulence 1\n" },
+  { "Rain", "\tclouds 0.65\n\tcloud_base 800\n\tcloud_top 1500\n\tovercast 1\n\train 0.35\n\tsnow 0\n\tash 0\n"
+            "\twind_speed 6\n\twind_gust 2.5\n\twind_turbulence 1\n" },
+  { "Snow", "\tclouds 0.4\n\tcloud_base 800\n\tcloud_top 1500\n\tovercast 1\n\train 0\n\tsnow 0.3\n\tash 0\n"
+            "\twind_speed 3\n\twind_gust 1\n\twind_turbulence 0.5\n" },
+  { "Storm", "\tclouds 0.65\n\tcloud_base 1200\n\tcloud_top 3500\n\tovercast 1\n\train 0.7\n\tsnow 0\n\tash 0\n"
+             "\twind_speed 12\n\twind_gust 4\n\twind_turbulence 2\n" },
+};
+
+/**
+ * @brief The realism that the Realism Select offers, which sets the five `allow_` keys together.
+ */
+static const struct {
+  const char *title, *keys;
+} sortieRealism[] = {
+  { "Arcade", "\tallow_chart 1\n\tallow_icons 1\n\tallow_auto_level 1\n\tallow_auto_mixture 1\n\tallow_auto_radiator 1\n" },
+  { "Standard", "\tallow_chart 1\n\tallow_icons 1\n\tallow_auto_level 0\n\tallow_auto_mixture 1\n\tallow_auto_radiator 1\n" },
+  { "Realistic", "\tallow_chart 0\n\tallow_icons 0\n\tallow_auto_level 0\n\tallow_auto_mixture 0\n\tallow_auto_radiator 0\n" },
+};
+
+/**
+ * @brief The names that the flights go by, which the game's messages say as a flight takes off.
+ */
+static const char *sortieFlightNames[SORTIE_NUM_FLIGHTS] = {
+  "Friendly Flight A", "Friendly Flight B", "Enemy Flight A", "Enemy Flight B"
+};
+
+/**
+ * @brief How many each flight starts with.
+ */
+static const char *sortieFlightCounts[SORTIE_NUM_FLIGHTS] = { "1", "0", "2", "0" };
+
+#pragma mark - Private
+
+/**
+ * @return The team that the player flies for, 1 or 2.
+ */
+static int32_t flyingFor(const AcesSortieViewController *self) {
+
+  const Option *option = $(self->team, selectedOption);
+  return option ? (int32_t) (intptr_t) option->value : 1;
+}
+
+/**
+ * @brief Fills the aircraft Select of a flight with the aircraft that its aerodrome keeps, and selects the player's
+ * own aircraft for their flight, else the first.
+ */
+static void fillAircraft(AcesSortieViewController *self, size_t flight) {
+
+  Select *select = self->flights[flight].aircraft;
+  const Option *aerodromeOption = $(self->flights[flight].aerodrome, selectedOption);
+
+  self->filling = true;
+  $(select, removeAllOptions);
+
+  if (aerodromeOption && aerodromeOption->value) {
+    const CGameSortieAerodrome *aerodrome = aerodromeOption->value;
+
+    char own[MAX_QPATH];
+    Str_Copy(own, cgi.GetCvar("aircraft")->string, sizeof(own));
+    own[strcspn(own, "/")] = '\0';
+
+    ident first = NULL, owned = NULL;
+
+    const char *s = aerodrome->aircraft;
+    while (*s) {
+      s += strspn(s, " \t");
+
+      char name[MAX_QPATH];
+      const size_t length = strcspn(s, " \t");
+      Str_Copy(name, s, Mini((int32_t) sizeof(name), (int32_t) length + 1));
+      s += length;
+
+      if (!*name) {
+        continue;
+      }
+
+      const int32_t index = Pm_AircraftIndex(name);
+      const PMoveAircraft *a = Pm_Aircraft(index);
+      if (Str_CaseCompare(a->name, name)) {
+        continue;
+      }
+
+      const ident value = (ident) (intptr_t) (index + 1);
+      $(select, addOption, a->title, value);
+
+      first = first ?: value;
+      if (!Str_CaseCompare(a->name, own)) {
+        owned = value;
+      }
+    }
+
+    $(select, selectOptionWithValue, (flight == 0 && owned) ? owned : first);
+  }
+
+  self->filling = false;
+}
+
+/**
+ * @brief Fills the aerodrome Select of a flight with the aerodromes of its team, which is the player's for their
+ * flights and the other's for the enemy's, and selects its `nth` field.
+ */
+static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t nth) {
+
+  Select *select = self->flights[flight].aerodrome;
+  const int32_t team = flight < 2 ? flyingFor(self) : 3 - flyingFor(self);
+
+  self->filling = true;
+  $(select, removeAllOptions);
+
+  ident chosen = NULL;
+  size_t fields = 0;
+
+  for (size_t i = 0; i < self->numAerodromes; i++) {
+    const CGameSortieAerodrome *aerodrome = &self->aerodromes[i];
+
+    if (aerodrome->team == team) {
+      $(select, addOption, aerodrome->name, (ident) aerodrome);
+
+      if (!aerodrome->air && fields++ == nth) {
+        chosen = (ident) aerodrome;
+      }
+    }
+  }
+
+  $(select, selectOptionWithValue, chosen);
+  self->filling = false;
+
+  fillAircraft(self, flight);
+}
+
+/**
+ * @brief Loads the sortie of the map, and fills the flights' aerodromes and aircraft from it.
+ */
+static void loadSortie(AcesSortieViewController *self, const char *map) {
+
+  if (self->source) {
+    cgi.FreeFile(self->source);
+    self->source = NULL;
+  }
+
+  self->numAerodromes = 0;
+
+  void *buffer = NULL;
+  if (map && cgi.LoadFile(va("scenarios/%s/sortie.ent", map), &buffer) > 0) {
+    self->source = buffer;
+    self->numAerodromes = Cg_SortieAerodromes(self->source, self->aerodromes, lengthof(self->aerodromes));
+  }
+
+  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+    fillAerodromes(self, i, i & 1);
+  }
+}
+
+/**
+ * @brief FsEnumerator for the maps that the map Select offers: those made for aces that have a sortie.
+ */
+static void enumerateMaps(const char *path, void *data) {
+
+  AcesSortieViewController *self = data;
+
+  MapListItemInfo info;
+  memset(&info, 0, sizeof(info));
+
+  char name[MAX_QPATH];
+  StripExtension(Basename(path), name, sizeof(name));
+
+  if (Cg_LoadMapListItemInfo(path, NULL, &info) && GameInfo_HasMap(&cgameInfo, info.games)) {
+
+    void *buffer;
+    if (cgi.LoadFile(va("scenarios/%s/sortie.ent", name), &buffer) > 0) {
+      cgi.FreeFile(buffer);
+
+      char *map = strdup(name);
+      assert(map);
+
+      $(self->maps, add, map);
+      $(self->map, addOption, info.message, (ident) map);
+    }
+  }
+}
+
+/**
+ * @return The number in the text of `textView`, or `fallback` if it has none.
+ */
+static int32_t countOf(const TextView *textView, int32_t fallback) {
+
+  const String *string = (String *) textView->attributedText;
+  return string && string->length ? Maxi(0, atoi(string->chars)) : fallback;
+}
+
+/**
+ * @brief Appends the keys that the option of `select` writes to `world`.
+ */
+static void appendKeys(const Select *select, String *world) {
+
+  const Option *option = $(select, selectedOption);
+  if (option && option->value) {
+    $(world, appendCharacters, (const char *) option->value);
+  }
+}
+
+#pragma mark - Delegates
+
+/**
+ * @brief SelectDelegate for the map, the team and each flight's aerodrome: the map loads its sortie, the team gives
+ * each flight the aerodromes of its own, and an aerodrome gives its flight the aircraft that it keeps.
+ */
+static void didSelectOption(Select *select, Option *option) {
+
+  AcesSortieViewController *this = select->delegate.self;
+
+  if (this->filling) {
+    return;
+  }
+
+  if (select == this->map) {
+    loadSortie(this, option ? option->value : NULL);
+  } else if (select == this->team) {
+    for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+      fillAerodromes(this, i, i & 1);
+    }
+  } else {
+    for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+      if (select == this->flights[i].aerodrome) {
+        fillAircraft(this, i);
+      }
+    }
+  }
+}
+
+/**
+ * @brief ButtonDelegate for Fly Now, which copies the map's sortie to the write directory, rewritten to honour what
+ * the player chose, and starts the map with it, as a practice game that can be paused.
+ */
+static void fly(Button *button) {
+
+  AcesSortieViewController *this = button->delegate.self;
+
+  const Option *mapOption = $(this->map, selectedOption);
+  if (!this->source || !mapOption || !mapOption->value) {
+    cgi.Print("No sortie for this map\n");
+    return;
+  }
+
+  const char *map = mapOption->value;
+
+  CGameSortie sortie = {
+    .balloons = ((Control *) this->balloons)->state & ControlStateSelected,
+    .artillery = ((Control *) this->artillery)->state & ControlStateSelected,
+    .flak = ((Control *) this->flak)->state & ControlStateSelected,
+    .nests = ((Control *) this->nests)->state & ControlStateSelected,
+  };
+
+  // the flights, whose aircraft are named by their options' values, one more than their index
+  char aircraft[SORTIE_NUM_FLIGHTS][MAX_QPATH];
+  const CGameSortieAerodrome *aerodromes[SORTIE_NUM_FLIGHTS];
+
+  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+    *aircraft[i] = '\0';
+
+    const Option *aircraftOption = $(this->flights[i].aircraft, selectedOption);
+    const Option *aerodromeOption = $(this->flights[i].aerodrome, selectedOption);
+
+    aerodromes[i] = aerodromeOption ? aerodromeOption->value : NULL;
+
+    if (aircraftOption && aircraftOption->value) {
+      Str_Copy(aircraft[i], Pm_Aircraft((int32_t) (intptr_t) aircraftOption->value - 1)->name, sizeof(aircraft[i]));
+    }
+  }
+
+  // the player's flight includes the player, who flies its first aircraft from its aerodrome, and its other
+  // aircraft are their wingmen
+  if (!aerodromes[0] || !*aircraft[0]) {
+    cgi.Print("Choose an aircraft and an aerodrome for your flight\n");
+    return;
+  }
+
+  const int32_t count[SORTIE_NUM_FLIGHTS] = {
+    Maxi(1, countOf(this->flights[0].count, 1)) - 1,
+    countOf(this->flights[1].count, 0),
+    countOf(this->flights[2].count, 0),
+    countOf(this->flights[3].count, 0),
+  };
+
+  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+    if (count[i] > 0 && aerodromes[i] && *aircraft[i]) {
+      sortie.flights[sortie.numFlights++] = (CGameSortieFlight) {
+        .name = sortieFlightNames[i],
+        .count = count[i],
+        .aircraft = aircraft[i],
+        .aerodrome = aerodromes[i]->name,
+      };
+    }
+  }
+
+  String *world = str("");
+  assert(world);
+
+  appendKeys(this->season, world);
+  appendKeys(this->time, world);
+  appendKeys(this->weather, world);
+  appendKeys(this->realism, world);
+
+  sortie.world = world->chars;
+
+  char *rewritten = Cg_SortieRewrite(this->source, &sortie);
+
+  File *file = cgi.OpenFileWrite(va("scenarios/%s/%s.ent", map, SORTIE_PLAYED));
+  if (file) {
+    if (cgi.WriteFile(file, rewritten, strlen(rewritten), 1) == -1) {
+      Cg_Warn("Failed to write the sortie of %s\n", map);
+    }
+
+    cgi.CloseFile(file);
+
+    // the player starts where their flight does, in its aircraft, and keeps the livery that they wore of it
+    char livery[MAX_QPATH];
+    Str_Copy(livery, cgi.GetCvar("aircraft")->string, sizeof(livery));
+
+    const char *slash = strchr(livery, '/');
+    const bool same = slash && (size_t) (slash - livery) == strlen(aircraft[0]) &&
+                      !strncmp(livery, aircraft[0], (size_t) (slash - livery));
+
+    if (!same) {
+      Str_Format(livery, sizeof(livery), "%s/default", aircraft[0]);
+    }
+
+    cgi.SetCvarString("aircraft", livery);
+    cgi.SetCvarString("spawn", aerodromes[0]->name);
+
+    // the flights are the only AI, and the game is the player's: practice, which can be paused
+    cgi.SetCvarString("sv_minClients", "0");
+    cgi.SetCvarInteger("sv_practice", 1);
+    cgi.Cbuf(va("map %s %s\n", map, SORTIE_PLAYED));
+  } else {
+    Cg_Warn("Failed to write the sortie of %s\n", map);
+  }
+
+  free(rewritten);
+  release(world);
+}
+
+#pragma mark - Object
+
+/**
+ * @see Object::dealloc(Object *)
+ */
+static void dealloc(Object *self) {
+
+  AcesSortieViewController *this = (AcesSortieViewController *) self;
+
+  if (this->source) {
+    cgi.FreeFile(this->source);
+  }
+
+  release(this->maps);
+
+  super(Object, self, dealloc);
+}
+
+#pragma mark - ViewController
+
+/**
+ * @see ViewController::loadView(ViewController *)
+ */
+static void loadView(ViewController *self) {
+
+  super(ViewController, self, loadView);
+
+  AcesSortieViewController *this = (AcesSortieViewController *) self;
+
+  Outlet outlets[] = MakeOutlets(
+    MakeOutlet("map", &this->map),
+    MakeOutlet("team", &this->team),
+    MakeOutlet("season", &this->season),
+    MakeOutlet("time", &this->time),
+    MakeOutlet("weather", &this->weather),
+    MakeOutlet("realism", &this->realism),
+    MakeOutlet("balloons", &this->balloons),
+    MakeOutlet("artillery", &this->artillery),
+    MakeOutlet("flak", &this->flak),
+    MakeOutlet("nests", &this->nests),
+    MakeOutlet("friendlyACount", &this->flights[0].count),
+    MakeOutlet("friendlyAAircraft", &this->flights[0].aircraft),
+    MakeOutlet("friendlyAAerodrome", &this->flights[0].aerodrome),
+    MakeOutlet("friendlyBCount", &this->flights[1].count),
+    MakeOutlet("friendlyBAircraft", &this->flights[1].aircraft),
+    MakeOutlet("friendlyBAerodrome", &this->flights[1].aerodrome),
+    MakeOutlet("enemyACount", &this->flights[2].count),
+    MakeOutlet("enemyAAircraft", &this->flights[2].aircraft),
+    MakeOutlet("enemyAAerodrome", &this->flights[2].aerodrome),
+    MakeOutlet("enemyBCount", &this->flights[3].count),
+    MakeOutlet("enemyBAircraft", &this->flights[3].aircraft),
+    MakeOutlet("enemyBAerodrome", &this->flights[3].aerodrome),
+    MakeOutlet("fly", &this->fly)
+  );
+
+  $(self->view, awakeWithResourceName, "ui/play/AcesSortieViewController.json");
+  $(self->view, resolve, outlets);
+
+  self->view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/play/AcesSortieViewController.css");
+  assert(self->view->stylesheet);
+
+  this->maps = $(alloc(PointerArray), initWithDestroy, free);
+  assert(this->maps);
+
+  // the season and the time, from the options that the Create tab shares
+  const struct {
+    Select *select;
+    const char *setting;
+    const char *title;
+  } world[] = {
+    { this->season, "season", "Summer" },
+    { this->time, "time", "Late morning" },
+  };
+
+  for (size_t i = 0; i < lengthof(world); i++) {
+    const CGameWorldSetting *setting = Cg_WorldSetting(world[i].setting);
+    assert(setting);
+
+    ident chosen = NULL;
+    for (size_t j = 0; j < lengthof(setting->options) && setting->options[j].title; j++) {
+      $(world[i].select, addOption, setting->options[j].title, (ident) setting->options[j].keys);
+
+      if (!strcmp(setting->options[j].title, world[i].title)) {
+        chosen = (ident) setting->options[j].keys;
+      }
+    }
+
+    $(world[i].select, selectOptionWithValue, chosen);
+  }
+
+  for (size_t i = 0; i < lengthof(sortieWeather); i++) {
+    $(this->weather, addOption, sortieWeather[i].title, (ident) sortieWeather[i].keys);
+  }
+  $(this->weather, selectOptionWithValue, (ident) sortieWeather[1].keys);
+
+  for (size_t i = 0; i < lengthof(sortieRealism); i++) {
+    $(this->realism, addOption, sortieRealism[i].title, (ident) sortieRealism[i].keys);
+  }
+  $(this->realism, selectOptionWithValue, (ident) sortieRealism[1].keys);
+
+  $(this->team, addOption, "Entente", (ident) 1);
+  $(this->team, addOption, "Central Powers", (ident) 2);
+  $(this->team, selectOptionWithValue, (ident) 1);
+
+  ToggleSwitch *toggles[] = { this->balloons, this->artillery, this->flak, this->nests };
+  for (size_t i = 0; i < lengthof(toggles); i++) {
+    ((Control *) toggles[i])->state = ControlStateSelected;
+  }
+
+  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+    $(this->flights[i].count, setAttributedText, sortieFlightCounts[i]);
+
+    this->flights[i].aerodrome->delegate.self = this;
+    this->flights[i].aerodrome->delegate.didSelectOption = didSelectOption;
+  }
+
+  this->filling = true;
+  cgi.EnumerateFiles("maps/*.bsp", enumerateMaps, this);
+  this->filling = false;
+
+  this->map->delegate.self = this;
+  this->map->delegate.didSelectOption = didSelectOption;
+
+  this->team->delegate.self = this;
+  this->team->delegate.didSelectOption = didSelectOption;
+
+  if (this->map->options->count) {
+    const Option *first = $(this->map->options, objectAtIndex, 0);
+
+    this->filling = true;
+    $(this->map, selectOptionWithValue, first->value);
+    this->filling = false;
+
+    loadSortie(this, first->value);
+  }
+
+  this->fly->delegate.self = this;
+  this->fly->delegate.didClick = fly;
+}
+
+#pragma mark - Class lifecycle
+
+/**
+ * @see Class::initialize(Class *)
+ */
+static void initialize(Class *clazz) {
+
+  ((ObjectInterface *) clazz->interface)->dealloc = dealloc;
+
+  ((ViewControllerInterface *) clazz->interface)->loadView = loadView;
+}
+
+/**
+ * @fn Class *AcesSortieViewController::_AcesSortieViewController(void)
+ * @memberof AcesSortieViewController
+ */
+Class *_AcesSortieViewController(void) {
+  static Class *clazz;
+  static Once once;
+
+  do_once(&once, {
+    clazz = _initialize(&(const ClassDef) {
+      .name = "AcesSortieViewController",
+      .superclass = _ViewController(),
+      .instanceSize = sizeof(AcesSortieViewController),
+      .interfaceSize = sizeof(AcesSortieViewControllerInterface),
+      .initialize = initialize,
+    });
+  });
+
+  return clazz;
+}
+
+#undef _Class

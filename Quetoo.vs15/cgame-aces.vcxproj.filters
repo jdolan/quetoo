@@ -273,6 +273,9 @@
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.h">
       <Filter>src\aces\ui\play</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesSortieViewController.h">
+      <Filter>src\aces\ui\play</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesFlyViewController.h">
       <Filter>src\aces\ui\play</Filter>
     </ClInclude>
@@ -588,6 +591,9 @@
     <ClInclude Include="..\src\cgame\aces\cg_aces_scatter.h">
       <Filter>src\aces</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\cg_aces_menu.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\cg_aces_turf.h">
       <Filter>src\aces</Filter>
     </ClInclude>
@@ -641,6 +647,9 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_scatter.c">
       <Filter>src\aces</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_menu.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_turf.c">
       <Filter>src\aces</Filter>
     </ClCompile>
@@ -690,6 +699,9 @@
       <Filter>src\aces\ui\play</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.c">
+      <Filter>src\aces\ui\play</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesSortieViewController.c">
       <Filter>src\aces\ui\play</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesFlyViewController.c">

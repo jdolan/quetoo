@@ -221,7 +221,8 @@ void G_info_flight(GameEntity *ent) {
 
   flight->count = (int32_t) Clampf(Flight_Value(ent, "count", 1.f), 1.f, (float) G_MAX_FLIGHT_CREWS);
   flight->delay = (uint32_t) (Maxf(Flight_Value(ent, "delay", 120.f), 0.f) * 1000.f);
-  flight->respawn = (int32_t) Flight_Value(ent, "respawn", 180.f);
+  flight->free = !*flight->target;
+  flight->respawn = (int32_t) Flight_Value(ent, "respawn", flight->free ? -1.f : 180.f);
 
   if (!*flight->name) {
     Str_Copy(flight->name, "the flight", sizeof(flight->name));
@@ -263,7 +264,7 @@ void G_InitFlights(void) {
 
     if (!flight->aerodrome) {
       G_Warn("The flight %s takes off from %s, which is not an aerodrome of the level\n", flight->name, flight->aerodromeName);
-    } else if (flight->route == -1) {
+    } else if (flight->route == -1 && !flight->free) {
       G_Warn("The flight %s has no route: its target is not a waypoint of the level\n", flight->name);
     }
 
@@ -271,7 +272,7 @@ void G_InitFlights(void) {
     flight->launchTime = gameLevel.time + flight->delay;
     flight->waypoint = -1;
 
-    if (!flight->aerodrome || flight->route == -1) {
+    if (!flight->aerodrome || (flight->route == -1 && !flight->free)) {
       flight->state = G_FLIGHT_DONE;
     }
   }
@@ -647,6 +648,11 @@ static void Flight_Run(GameInfoFlight *flight) {
     return;
   }
 
+  // a free flight has no route to take on, or home to go to: its crews hunt, and fly until they leave
+  if (flight->free) {
+    return;
+  }
+
   const GameClient *leader = G_Flight_Leader(flight);
   if (!leader) {
     return;
@@ -870,7 +876,7 @@ void G_Flight_ClientWillDisconnect(const GameClient *cl) {
 bool G_Flight_Leg(const GameClient *cl, Vec3 *point, float *altitude, bool *bomb) {
 
   const GameInfoFlight *flight = G_Flight(cl);
-  if (!flight || flight->state != G_FLIGHT_FLYING || G_Flight_Leader(flight) != cl) {
+  if (!flight || flight->free || flight->state != G_FLIGHT_FLYING || G_Flight_Leader(flight) != cl) {
     return false;
   }
 

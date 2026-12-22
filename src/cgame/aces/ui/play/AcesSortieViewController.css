@@ -1,0 +1,44 @@
+#Sortie {
+  autoresizing-mask: contain;
+}
+
+/* A flight is a row: its name, how many, of what, and from where. The first flight of yours includes you */
+
+#Sortie .flightRow {
+  autoresizing-mask: contain | width;
+  axis: horizontal;
+  spacing: 8;
+}
+
+#Sortie .flightName {
+  alignment: middle-left;
+  min-width: 70;
+  max-width: 70;
+}
+
+#Sortie .flightTimes,
+#Sortie .flightFrom {
+  alignment: middle-center;
+}
+
+#Sortie .flightRow > TextView {
+  min-width: 48;
+  max-width: 48;
+}
+
+#Sortie .flightRow > Select {
+  stretch: false;
+  min-width: 220;
+  max-width: 220;
+}
+
+#Sortie Input > Label {
+  min-width: 140;
+  max-width: 140;
+}
+
+#Sortie Input > Select {
+  stretch: false;
+  min-width: 220;
+  max-width: 220;
+}

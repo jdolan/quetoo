@@ -27,6 +27,7 @@
 #include "AcesCreateServerViewController.h"
 #include "AcesJoinViewController.h"
 #include "AcesPilotViewController.h"
+#include "AcesSortieViewController.h"
 
 #define _Class _AcesFlyViewController
 
@@ -87,8 +88,7 @@ static void loadView(ViewController *self) {
   this->tabViewController = $(alloc(TabViewController), init);
   assert(this->tabViewController);
 
-  addTab(this, _AcesJoinViewController(), "Join");
-  addTab(this, _AcesCreateServerViewController(), "Create");
+  addTab(this, _AcesSortieViewController(), "Sortie");
 
   size_t numLadders;
   Cg_Practice_Ladders(&numLadders);
@@ -97,6 +97,8 @@ static void loadView(ViewController *self) {
     addTab(this, _AcesCampaignViewController(), "Campaign");
   }
 
+  addTab(this, _AcesJoinViewController(), "Join");
+  addTab(this, _AcesCreateServerViewController(), "Host");
   addTab(this, _AcesPilotViewController(), "Pilot");
 
   ViewController *tabViewController = (ViewController *) this->tabViewController;

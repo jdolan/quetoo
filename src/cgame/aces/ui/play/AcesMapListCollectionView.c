@@ -119,6 +119,12 @@ static void reloadMaps(AcesMapListCollectionView *self) {
 
   for (size_t i = 0; i < self->loaded; i++) {
     MapListItemInfo *info = $(this->maps, get, i);
+
+    // the Sortie tab's: its template, which holds all that a map has, and the copy that it rewrites to play
+    if (!Str_Compare(info->scenario, "sortie") || !Str_Compare(info->scenario, "sortie-tmp")) {
+      continue;
+    }
+
     if (*self->map == '\0' || !Str_Compare(info->mapname, self->map)) {
       $(self->shown, add, info);
     }

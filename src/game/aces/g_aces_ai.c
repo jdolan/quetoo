@@ -1138,8 +1138,9 @@ static bool G_Ai_HasCompany(const GameClient *cl) {
 static void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
 
   // a crew of a scripted flight flies on its leader, and leads no one: the flight is the only flight it joins
+  // (a free flight has no route to keep, and its crews form up as any bots do)
   const GameInfoFlight *flight = G_Flight(cl);
-  if (flight) {
+  if (flight && !flight->free) {
     const GameClient *leader = G_Flight_Leader(flight);
     p->leader = leader != cl ? leader : NULL;
     return;

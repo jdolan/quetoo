@@ -603,6 +603,12 @@ typedef struct {
   const GameAerodrome *aerodrome;
 
   /**
+   * @brief Whether the flight flies free: an `info_flight` with no `target` has no route, and its crews take off
+   * and hunt as any bot does, with none to lead them. A sortie's flights are these.
+   */
+  bool free;
+
+  /**
    * @brief Its first waypoint, by its targetname, and by its index, or -1.
    */
   char target[MAX_QPATH];

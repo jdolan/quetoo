@@ -632,6 +632,10 @@
 		ACE5F1700000000000000017 /* AcesCampaignViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5F1700000000000000016 /* AcesCampaignViewController.css */; };
 		ACE5F1700000000000000019 /* AcesCreateServerViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5F1700000000000000018 /* AcesCreateServerViewController.css */; };
 		ACE5F170000000000000001B /* AcesCreateServerViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5F170000000000000001A /* AcesCreateServerViewController.json */; };
+		ACE5F1700000000000000206 /* AcesSortieViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1700000000000000201 /* AcesSortieViewController.c */; };
+		ACE5F1700000000000000204 /* AcesSortieViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5F1700000000000000202 /* AcesSortieViewController.css */; };
+		ACE5F1700000000000000205 /* AcesSortieViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5F1700000000000000203 /* AcesSortieViewController.json */; };
+		ACE5F1700000000000000209 /* cg_aces_menu.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5F1700000000000000208 /* cg_aces_menu.c */; };
 		ACE5E71100000000000000D0 /* AcesSettingsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E71100000000000000C0 /* AcesSettingsViewController.c */; };
 		ACE5A11E0000000000000002 /* aces.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E0000000000000001 /* aces.css */; };
 		ACE5E71100000000000000D2 /* AcesSettingsViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E71100000000000000C2 /* AcesSettingsViewController.css */; };
@@ -2985,6 +2989,8 @@
 				ACE5F1700000000000000017 /* AcesCampaignViewController.css in CopyFiles */,
 				ACE5F1700000000000000019 /* AcesCreateServerViewController.css in CopyFiles */,
 				ACE5F170000000000000001B /* AcesCreateServerViewController.json in CopyFiles */,
+				ACE5F1700000000000000204 /* AcesSortieViewController.css in CopyFiles */,
+				ACE5F1700000000000000205 /* AcesSortieViewController.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3590,6 +3596,12 @@
 		ACE5F1700000000000000016 /* AcesCampaignViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = AcesCampaignViewController.css; sourceTree = "<group>"; };
 		ACE5F1700000000000000018 /* AcesCreateServerViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = AcesCreateServerViewController.css; sourceTree = "<group>"; };
 		ACE5F170000000000000001A /* AcesCreateServerViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AcesCreateServerViewController.json; sourceTree = "<group>"; };
+		ACE5F1700000000000000200 /* AcesSortieViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesSortieViewController.h; sourceTree = "<group>"; };
+		ACE5F1700000000000000201 /* AcesSortieViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesSortieViewController.c; sourceTree = "<group>"; };
+		ACE5F1700000000000000202 /* AcesSortieViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = AcesSortieViewController.css; sourceTree = "<group>"; };
+		ACE5F1700000000000000203 /* AcesSortieViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AcesSortieViewController.json; sourceTree = "<group>"; };
+		ACE5F1700000000000000207 /* cg_aces_menu.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_menu.h; sourceTree = "<group>"; };
+		ACE5F1700000000000000208 /* cg_aces_menu.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_menu.c; sourceTree = "<group>"; };
 		ACE5E71100000000000000C0 /* AcesSettingsViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesSettingsViewController.c; sourceTree = "<group>"; };
 		ACE5E71100000000000000C1 /* AcesSettingsViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesSettingsViewController.h; sourceTree = "<group>"; };
 		ACE5A11E0000000000000001 /* aces.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = aces.css; sourceTree = "<group>"; };
@@ -5429,6 +5441,8 @@
 				A5600661E5000000000000D3 /* cg_aces_turf.c */,
 				A5A9032358A47BA8811764D7 /* cg_aces_scatter.c */,
 				CE6A55F020260101000000A1 /* cg_aces_scatter.h */,
+				ACE5F1700000000000000207 /* cg_aces_menu.h */,
+				ACE5F1700000000000000208 /* cg_aces_menu.c */,
 				A52F03AF7058F62F4C1DB4A7 /* cg_aces_vegetation.c */,
 				A5600661E5000000000000D4 /* cg_aces_turf.h */,
 				A583F781CABAFB5A82C09B74 /* cg_aces_view.c */,
@@ -5547,6 +5561,10 @@
 				ACE5F1700000000000000016 /* AcesCampaignViewController.css */,
 				ACE5F1700000000000000018 /* AcesCreateServerViewController.css */,
 				ACE5F170000000000000001A /* AcesCreateServerViewController.json */,
+				ACE5F1700000000000000200 /* AcesSortieViewController.h */,
+				ACE5F1700000000000000201 /* AcesSortieViewController.c */,
+				ACE5F1700000000000000202 /* AcesSortieViewController.css */,
+				ACE5F1700000000000000203 /* AcesSortieViewController.json */,
 			);
 			path = play;
 			sourceTree = "<group>";
@@ -9361,6 +9379,8 @@
 				ACE5F1700000000000000003 /* AcesBotCollectionItemView.c in Sources */,
 				ACE5F1700000000000000006 /* AcesCampaignViewController.c in Sources */,
 				ACE5F1700000000000000009 /* AcesCreateServerViewController.c in Sources */,
+				ACE5F1700000000000000206 /* AcesSortieViewController.c in Sources */,
+				ACE5F1700000000000000209 /* cg_aces_menu.c in Sources */,
 				ACE5F170000000000000000C /* AcesFlyViewController.c in Sources */,
 				ACE5F170000000000000000F /* AcesJoinViewController.c in Sources */,
 				ACE5F1700000000000000012 /* AcesMapListCollectionView.c in Sources */,
