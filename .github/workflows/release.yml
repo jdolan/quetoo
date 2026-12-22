@@ -4,7 +4,8 @@ name: Release
 # v<version>, the repository's latest release, which Quetoo's installer updates from. Aces is
 # released as aces-v<version>, which this workflow tags on the same commit and never marks latest:
 # Aces's installer takes the newest aces-v* release. The trigger does not match aces-v*, so the Aces
-# tag starts no run of its own.
+# tag starts no run of its own. Until the repository variable RELEASE_ACES is true, Aces is built but
+# not released: a tag cuts Quetoo's release alone.
 #
 # A dry run builds, signs, notarizes and packages both products, as artifacts of the run, and
 # releases nothing: no release, no tag, nothing to S3 and nothing to itch.io. It may run from any
@@ -616,9 +617,12 @@ jobs:
         fi
 
   # Aces's release follows Quetoo's, so that Quetoo's stays the latest, and so that a failed Quetoo
-  # release leaves no Aces release without it.
+  # release leaves no Aces release without it. Nothing is released until the repository variable
+  # RELEASE_ACES is true, so that Quetoo can be released before Aces is ready: Aces's itch.io job
+  # needs this one, and is skipped with it.
   release-aces:
     needs: release
+    if: ${{ vars.RELEASE_ACES == 'true' }}
     runs-on: ubuntu-latest
 
     steps:
