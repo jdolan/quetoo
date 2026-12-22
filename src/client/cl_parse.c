@@ -145,6 +145,18 @@ void Cl_DownloadFile(const char *filename, bool replace) {
 
   module.data = release(module.data);
 
+  // a copy of ours in the write directory that the server's replaces is kept, as .bak, where we can restore it
+  if (replace && Fs_Exists(filename) && !Str_Compare(Fs_WriteDir(), Fs_RealDir(filename))) {
+
+    char backup[MAX_OS_PATH];
+    Str_Format(backup, sizeof(backup), "%s.bak", filename);
+
+    Fs_Unlink(backup);
+    if (Fs_Rename(filename, backup)) {
+      Com_Print("%s is not the server's: yours is kept as %s\n", filename, backup);
+    }
+  }
+
   if (Fs_Rename(tempname, filename)) {
     Com_Print("Downloaded %s (%zu bytes)\n", filename, downloadedLength);
 

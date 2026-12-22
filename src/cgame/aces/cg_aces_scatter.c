@@ -214,3 +214,195 @@ Vec2 Cg_GrassAhead(const Vec2 origin, const Vec2 previous, float seconds, float 
 
   return Vec2_Add(origin, ahead);
 }
+
+/**
+ * @return The cell's column or row of the coordinate, clamped to the grid.
+ */
+static int32_t Cg_VegetationOccupantCell(float coordinate, float mins, float cell, int32_t count) {
+  return Mini(Maxi((int32_t) floorf((coordinate - mins) / cell), 0), count - 1);
+}
+
+/**
+ * @see cg_aces_scatter.h
+ */
+int32_t Cg_VegetationScenarioBoxes(Entity *const *entities, int32_t numEntities, const Box3 *models,
+                                   int32_t numModels, const Entity *(*value)(const Entity *, const char *),
+                                   Box3 *boxes, int32_t max) {
+
+  static const struct {
+    const char *prefix;
+    float radius;
+  } things[] = {
+    { "func_artillery", 12.f }, { "func_flak", 8.f }, { "func_machine_gun_nest", 8.f },
+    { "misc_windsock", 6.f }, { "misc_balloon", 12.f }, { "misc_hangar", 20.f }, { "info_player_start", 80.f },
+  };
+
+  // a field is kept clear of trees well beyond its edge, where they would be struck on the roll
+  const float fieldRoom = 30.f;
+
+  int32_t count = 0;
+  for (int32_t i = 0; i < numEntities && count < max; i++) {
+
+    const Entity *def = entities[i];
+    const char *classname = value(def, "classname")->string;
+
+    if (!strncmp(classname, "func_aerodrome", 14)) {
+
+      Box3 field = Box3_Null();
+
+      const char *model = value(def, "model")->string;
+      const Entity *mins = value(def, "mins"), *maxs = value(def, "maxs");
+      if (*model == '*') {
+        const int32_t index = (int32_t) strtol(model + 1, NULL, 10);
+        if (index > 0 && index < numModels) {
+          field = models[index];
+        }
+      } else if ((mins->parsed & ENTITY_VEC3) && (maxs->parsed & ENTITY_VEC3)) {
+        const Vec3 origin = value(def, "origin")->vec3;
+        field = Box3_Translate(MakeBox3(mins->vec3, maxs->vec3), origin);
+      }
+
+      if (!Box3_IsNull(field)) {
+        boxes[count++] = Box3_Expand(field, fieldRoom);
+      }
+      continue;
+    }
+
+    for (size_t t = 0; t < sizeof(things) / sizeof(things[0]); t++) {
+      if (!strncmp(classname, things[t].prefix, strlen(things[t].prefix))) {
+        const Vec3 origin = value(def, "origin")->vec3;
+        boxes[count++] = Box3_Expand(MakeBox3(origin, origin), things[t].radius);
+        break;
+      }
+    }
+  }
+
+  return count;
+}
+
+/**
+ * @see cg_aces_scatter.h
+ */
+void Cg_VegetationOccupantsFree(CGameVegetationOccupants *occupants, void (*deallocate)(void *)) {
+
+  if (occupants->boxes) {
+    deallocate(occupants->boxes);
+  }
+  if (occupants->start) {
+    deallocate(occupants->start);
+  }
+  if (occupants->indices) {
+    deallocate(occupants->indices);
+  }
+
+  memset(occupants, 0, sizeof(*occupants));
+}
+
+/**
+ * @see cg_aces_scatter.h
+ */
+bool Cg_VegetationOccupied(const CGameVegetationOccupants *occupants, const Vec3 point, float clearance) {
+
+  if (!occupants->numBoxes) {
+    return false;
+  }
+
+  const Vec2 mins = occupants->mins;
+  const float cell = occupants->cell;
+
+  // the cells that the point's clearance reaches, of which none may be in the grid
+  const float x0 = point.x - clearance, x1 = point.x + clearance;
+  const float y0 = point.y - clearance, y1 = point.y + clearance;
+  if (x1 < mins.x || y1 < mins.y ||
+      x0 > mins.x + occupants->width * cell || y0 > mins.y + occupants->height * cell) {
+    return false;
+  }
+
+  const int32_t cx0 = Cg_VegetationOccupantCell(x0, mins.x, cell, occupants->width);
+  const int32_t cx1 = Cg_VegetationOccupantCell(x1, mins.x, cell, occupants->width);
+  const int32_t cy0 = Cg_VegetationOccupantCell(y0, mins.y, cell, occupants->height);
+  const int32_t cy1 = Cg_VegetationOccupantCell(y1, mins.y, cell, occupants->height);
+
+  for (int32_t y = cy0; y <= cy1; y++) {
+    for (int32_t x = cx0; x <= cx1; x++) {
+      const int32_t c = y * occupants->width + x;
+      for (int32_t i = occupants->start[c]; i < occupants->start[c + 1]; i++) {
+        const Box3 *box = &occupants->boxes[occupants->indices[i]];
+        if (point.x > box->mins.x - clearance && point.x < box->maxs.x + clearance &&
+            point.y > box->mins.y - clearance && point.y < box->maxs.y + clearance) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @see cg_aces_scatter.h
+ */
+void Cg_VegetationOccupantsBuild(CGameVegetationOccupants *occupants, const Box3 *boxes, int32_t count,
+                                 void *(*allocate)(size_t size), void (*deallocate)(void *)) {
+
+  memset(occupants, 0, sizeof(*occupants));
+
+  if (count <= 0) {
+    return;
+  }
+
+  occupants->numBoxes = count;
+  occupants->boxes = allocate(count * sizeof(Box3));
+  memcpy(occupants->boxes, boxes, count * sizeof(Box3));
+
+  Box3 extent = Box3_Null();
+  for (int32_t i = 0; i < count; i++) {
+    extent = Box3_Union(extent, boxes[i]);
+  }
+
+  const Vec3 size = Box3_Size(extent);
+  occupants->mins = Vec3_XY(extent.mins);
+  occupants->cell = Maxf(VEGETATION_OCCUPANT_CELL, Maxf(size.x, size.y) / VEGETATION_OCCUPANT_CELLS);
+  occupants->width = (int32_t) (size.x / occupants->cell) + 1;
+  occupants->height = (int32_t) (size.y / occupants->cell) + 1;
+
+  const int32_t cells = occupants->width * occupants->height;
+  occupants->start = allocate((cells + 1) * sizeof(int32_t));
+  memset(occupants->start, 0, (cells + 1) * sizeof(int32_t));
+
+  // each box's count in the cells it reaches, then their offsets, then the boxes in them
+  int32_t *next = NULL;
+  for (int32_t pass = 0; pass < 2; pass++) {
+
+    if (pass == 1) {
+      for (int32_t c = 0; c < cells; c++) {
+        occupants->start[c + 1] += occupants->start[c];
+      }
+      occupants->indices = allocate((occupants->start[cells] > 0 ? occupants->start[cells] : 1) * sizeof(int32_t));
+      next = allocate(cells * sizeof(int32_t));
+      memcpy(next, occupants->start, cells * sizeof(int32_t));
+    }
+
+    for (int32_t b = 0; b < count; b++) {
+      const Box3 box = boxes[b];
+      const int32_t x0 = Cg_VegetationOccupantCell(box.mins.x, occupants->mins.x, occupants->cell, occupants->width);
+      const int32_t x1 = Cg_VegetationOccupantCell(box.maxs.x, occupants->mins.x, occupants->cell, occupants->width);
+      const int32_t y0 = Cg_VegetationOccupantCell(box.mins.y, occupants->mins.y, occupants->cell, occupants->height);
+      const int32_t y1 = Cg_VegetationOccupantCell(box.maxs.y, occupants->mins.y, occupants->cell, occupants->height);
+      for (int32_t y = y0; y <= y1; y++) {
+        for (int32_t x = x0; x <= x1; x++) {
+          const int32_t c = y * occupants->width + x;
+          if (pass == 0) {
+            occupants->start[c + 1]++;
+          } else {
+            occupants->indices[next[c]++] = b;
+          }
+        }
+      }
+    }
+  }
+
+  if (next) {
+    deallocate(next);
+  }
+}

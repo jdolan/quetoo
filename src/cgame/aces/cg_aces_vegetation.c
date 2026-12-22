@@ -230,110 +230,10 @@ static float Cg_misc_vegetation_mask(const CGameMiscVegetation *vegetation, floa
 }
 
 /**
- * @brief The least edge of the cells that `CGameVegetationOccupants` sorts the map's models into, and the
- * most cells it makes each way, beyond which the cells grow.
+ * @brief The allocator that the grid of the map's models uses: the level's.
  */
-#define VEGETATION_OCCUPANT_CELL 32.f
-#define VEGETATION_OCCUPANT_CELLS 1024
-
-/**
- * @brief The map's models, which the vegetation keeps clear of, as their bounds in a grid of cells over
- * them, so that a try tests only the few that stand near it rather than every one: Verdun has 30,000.
- * A model is in every cell its bounds reach.
- */
-typedef struct {
-  Box3 *boxes;
-  int32_t numBoxes;
-
-  /**
-   * @brief The south-west corner of the grid, the edge of its cells, and their count each way.
-   */
-  Vec2 mins;
-  float cell;
-  int32_t width, height;
-
-  /**
-   * @brief The boxes in each cell, `indices[start[c]]` to `indices[start[c + 1]]`.
-   */
-  int32_t *start;
-  int32_t *indices;
-} CGameVegetationOccupants;
-
-/**
- * @return The cell's column or row of the coordinate, clamped to the grid.
- */
-static int32_t Cg_misc_vegetation_occupant_cell(float coordinate, float mins, float cell, int32_t count) {
-  return Mini(Maxi((int32_t) floorf((coordinate - mins) / cell), 0), count - 1);
-}
-
-/**
- * @brief The most boxes that the scenario's own entities, fields, guns and windsocks, hold clear.
- */
-#define VEGETATION_SCENARIO_BOXES 256
-
-/**
- * @brief Collects the boxes that the level's entities stand in, which the vegetation keeps clear of: a field, by
- * the box it bounds, a gun, a nest, a windsock and a balloon's winch, by a box about each, each with the room it
- * wants. The entities are the map's with the scenario overlaid, which the server announces and every client loads,
- * so a scenario that moves a field moves its clearing with it. A place aloft stands in no box.
- * @return The number of boxes written to `boxes`.
- */
-static int32_t Cg_misc_vegetation_scenario_boxes(Box3 *boxes, int32_t max) {
-
-  const CollisionBsp *bsp = cgi.Bsp();
-  if (!bsp) {
-    return 0;
-  }
-
-  static const struct {
-    const char *prefix;
-    float radius;
-  } things[] = {
-    { "func_artillery", 12.f }, { "func_flak", 8.f }, { "func_machine_gun_nest", 8.f },
-    { "misc_windsock", 6.f }, { "misc_balloon", 12.f }, { "misc_hangar", 20.f }, { "info_player_start", 80.f },
-  };
-
-  // a field is kept clear of trees well beyond its edge, where they would be struck on the roll
-  const float fieldRoom = 30.f;
-
-  int32_t count = 0;
-  for (int32_t i = 0; i < bsp->numEntities && count < max; i++) {
-
-    const Entity *def = bsp->entities[i];
-    const char *classname = cgi.EntityValue(def, "classname")->string;
-
-    if (!strncmp(classname, "func_aerodrome", 14)) {
-
-      Box3 field = Box3_Null();
-
-      const char *model = cgi.EntityValue(def, "model")->string;
-      const Entity *mins = cgi.EntityValue(def, "mins"), *maxs = cgi.EntityValue(def, "maxs");
-      if (*model == '*') {
-        const int32_t index = (int32_t) strtol(model + 1, NULL, 10);
-        if (index > 0 && index < bsp->numModels) {
-          field = bsp->models[index].bounds;
-        }
-      } else if ((mins->parsed & ENTITY_VEC3) && (maxs->parsed & ENTITY_VEC3)) {
-        const Vec3 origin = cgi.EntityValue(def, "origin")->vec3;
-        field = Box3_Translate(MakeBox3(mins->vec3, maxs->vec3), origin);
-      }
-
-      if (!Box3_IsNull(field)) {
-        boxes[count++] = Box3_Expand(field, fieldRoom);
-      }
-      continue;
-    }
-
-    for (size_t t = 0; t < lengthof(things); t++) {
-      if (!strncmp(classname, things[t].prefix, strlen(things[t].prefix))) {
-        const Vec3 origin = cgi.EntityValue(def, "origin")->vec3;
-        boxes[count++] = Box3_Expand(MakeBox3(origin, origin), things[t].radius);
-        break;
-      }
-    }
-  }
-
-  return count;
+static void *Cg_misc_vegetation_alloc(size_t size) {
+  return cgi.Malloc(size, MEM_TAG_CGAME_LEVEL);
 }
 
 /**
@@ -341,151 +241,52 @@ static int32_t Cg_misc_vegetation_scenario_boxes(Box3 *boxes, int32_t max) {
  */
 static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
 
-  memset(occupants, 0, sizeof(*occupants));
+  Box3 boxes[VEGETATION_SCENARIO_BOXES];
+  int32_t count = 0;
 
-  Box3 scenario[VEGETATION_SCENARIO_BOXES];
-  const int32_t numScenario = Cg_misc_vegetation_scenario_boxes(scenario, VEGETATION_SCENARIO_BOXES);
-
-  Box3 extent = Box3_Null();
-  occupants->numBoxes = numScenario;
-  for (int32_t i = 0; i < numScenario; i++) {
-    extent = Box3_Union(extent, scenario[i]);
+  const CollisionBsp *bsp = cgi.Bsp();
+  if (bsp) {
+    Box3 *models = cgi.Malloc((bsp->numModels + 1) * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
+    for (int32_t i = 0; i < bsp->numModels; i++) {
+      models[i] = bsp->models[i].bounds;
+    }
+    count = Cg_VegetationScenarioBoxes(bsp->entities, bsp->numEntities, models, bsp->numModels, cgi.EntityValue,
+                                       boxes, VEGETATION_SCENARIO_BOXES);
+    cgi.Free(models);
   }
 
+  // the map's models, after the scenario's boxes
+  int32_t numModelBoxes = 0;
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+    const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
+    if (ent->clazz == &cgameMiscModel && ((const CGameMiscModel *) ent->data)->entity.model) {
+      numModelBoxes++;
+    }
+  }
+
+  Box3 *all = cgi.Malloc((count + numModelBoxes + 1) * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
+  memcpy(all, boxes, count * sizeof(Box3));
+
+  int32_t n = count;
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
     const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
     if (ent->clazz == &cgameMiscModel) {
       const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
       if (e->model) {
-        extent = Box3_Union(extent, e->absBounds);
-        occupants->numBoxes++;
+        all[n++] = e->absBounds;
       }
     }
   }
 
-  if (!occupants->numBoxes) {
-    return;
-  }
-
-  occupants->boxes = cgi.Malloc(occupants->numBoxes * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
-
-  int32_t b = 0;
-  for (int32_t i = 0; i < numScenario; i++) {
-    occupants->boxes[b++] = scenario[i];
-  }
-
-  for (uint32_t i = 0; i < cgameEntities->count; i++) {
-    const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
-    if (ent->clazz == &cgameMiscModel) {
-      const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
-      if (e->model) {
-        occupants->boxes[b++] = e->absBounds;
-      }
-    }
-  }
-
-  const Vec3 size = Box3_Size(extent);
-  occupants->mins = Vec3_XY(extent.mins);
-  occupants->cell = Maxf(VEGETATION_OCCUPANT_CELL, Maxf(size.x, size.y) / VEGETATION_OCCUPANT_CELLS);
-  occupants->width = (int32_t) (size.x / occupants->cell) + 1;
-  occupants->height = (int32_t) (size.y / occupants->cell) + 1;
-
-  const int32_t cells = occupants->width * occupants->height;
-  occupants->start = cgi.Malloc((cells + 1) * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
-
-  // each box's count in the cells it reaches, then their offsets, then the boxes in them
-  for (int32_t pass = 0; pass < 2; pass++) {
-    int32_t *next = NULL;
-    if (pass == 1) {
-      for (int32_t c = 0; c < cells; c++) {
-        occupants->start[c + 1] += occupants->start[c];
-      }
-      occupants->indices = cgi.Malloc(Maxi(occupants->start[cells], 1) * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
-      next = cgi.Malloc(cells * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
-      memcpy(next, occupants->start, cells * sizeof(int32_t));
-    }
-
-    for (int32_t b = 0; b < occupants->numBoxes; b++) {
-      const Box3 box = occupants->boxes[b];
-      const int32_t x0 = Cg_misc_vegetation_occupant_cell(box.mins.x, occupants->mins.x, occupants->cell, occupants->width);
-      const int32_t x1 = Cg_misc_vegetation_occupant_cell(box.maxs.x, occupants->mins.x, occupants->cell, occupants->width);
-      const int32_t y0 = Cg_misc_vegetation_occupant_cell(box.mins.y, occupants->mins.y, occupants->cell, occupants->height);
-      const int32_t y1 = Cg_misc_vegetation_occupant_cell(box.maxs.y, occupants->mins.y, occupants->cell, occupants->height);
-      for (int32_t y = y0; y <= y1; y++) {
-        for (int32_t x = x0; x <= x1; x++) {
-          const int32_t c = y * occupants->width + x;
-          if (pass == 0) {
-            occupants->start[c + 1]++;
-          } else {
-            occupants->indices[next[c]++] = b;
-          }
-        }
-      }
-    }
-
-    if (next) {
-      cgi.Free(next);
-    }
-  }
+  Cg_VegetationOccupantsBuild(occupants, all, n, Cg_misc_vegetation_alloc, cgi.Free);
+  cgi.Free(all);
 }
 
 /**
  * @brief Frees the grid of the map's models.
  */
 static void Cg_misc_vegetation_occupants_free(CGameVegetationOccupants *occupants) {
-
-  if (occupants->boxes) {
-    cgi.Free(occupants->boxes);
-  }
-  if (occupants->start) {
-    cgi.Free(occupants->start);
-  }
-  if (occupants->indices) {
-    cgi.Free(occupants->indices);
-  }
-
-  memset(occupants, 0, sizeof(*occupants));
-}
-
-/**
- * @return True if a `misc_model` stands within `clearance` of the point, as a building does.
- */
-static bool Cg_misc_vegetation_occupied(const CGameVegetationOccupants *occupants, const Vec3 point, float clearance) {
-
-  if (!occupants->numBoxes) {
-    return false;
-  }
-
-  const Vec2 mins = occupants->mins;
-  const float cell = occupants->cell;
-
-  // the cells that the point's clearance reaches, of which none may be in the grid
-  const float x0 = point.x - clearance, x1 = point.x + clearance;
-  const float y0 = point.y - clearance, y1 = point.y + clearance;
-  if (x1 < mins.x || y1 < mins.y ||
-      x0 > mins.x + occupants->width * cell || y0 > mins.y + occupants->height * cell) {
-    return false;
-  }
-
-  const int32_t cx0 = Cg_misc_vegetation_occupant_cell(x0, mins.x, cell, occupants->width);
-  const int32_t cx1 = Cg_misc_vegetation_occupant_cell(x1, mins.x, cell, occupants->width);
-  const int32_t cy0 = Cg_misc_vegetation_occupant_cell(y0, mins.y, cell, occupants->height);
-  const int32_t cy1 = Cg_misc_vegetation_occupant_cell(y1, mins.y, cell, occupants->height);
-
-  for (int32_t y = cy0; y <= cy1; y++) {
-    for (int32_t x = cx0; x <= cx1; x++) {
-      const int32_t c = y * occupants->width + x;
-      for (int32_t i = occupants->start[c]; i < occupants->start[c + 1]; i++) {
-        const Box3 *box = &occupants->boxes[occupants->indices[i]];
-        if (point.x > box->mins.x - clearance && point.x < box->maxs.x + clearance &&
-            point.y > box->mins.y - clearance && point.y < box->maxs.y + clearance) {
-          return true;
-        }
-      }
-    }
-  }
-
-  return false;
+  Cg_VegetationOccupantsFree(occupants, cgi.Free);
 }
 
 /**
@@ -595,7 +396,7 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
       continue;
     }
 
-    if (Cg_misc_vegetation_occupied(&occupants, tr.end, 2.f)) {
+    if (Cg_VegetationOccupied(&occupants, tr.end, 2.f)) {
       continue;
     }
 

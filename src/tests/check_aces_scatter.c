@@ -327,6 +327,101 @@ START_TEST(check_Cg_ColorMapShrink) {
 } END_TEST
 
 /**
+ * @brief The boxes that the vegetation keeps clear of are the level's entities', as the scenario overlays them: a
+ * field's, by its `mins` and `maxs` about its origin, or by its brush's inline model, with 30 m to spare; a hangar,
+ * a gun, a windsock and the player's start, by a box about each. An air start, which is aloft and has no box, and
+ * anything else, stand in none.
+ */
+START_TEST(check_Cg_VegetationScenarioBoxes) {
+
+  List *defs = Entity_LoadAll(
+    "{ \"classname\" \"worldspawn\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"origin\" \"1000 2000 100\" \"mins\" \"-300 -150 -5\" \"maxs\" \"300 150 25\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"origin\" \"-4000 0 1400\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"model\" \"*1\" }\n"
+    "{ \"classname\" \"misc_hangar\" \"origin\" \"1000 2200 100\" }\n"
+    "{ \"classname\" \"func_artillery_team1\" \"origin\" \"0 0 0\" }\n"
+    "{ \"classname\" \"misc_windsock\" \"origin\" \"50 50 0\" }\n"
+    "{ \"classname\" \"info_player_start\" \"origin\" \"-500 -500 0\" }\n"
+    "{ \"classname\" \"info_landmark\" \"origin\" \"9000 9000 0\" }\n");
+
+  Entity *entities[16];
+  int32_t n = 0;
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    entities[n++] = node->element;
+  }
+
+  const Box3 models[2] = { Box3_Null(), MakeBox3(MakeVec3(100.f, 100.f, 0.f), MakeVec3(200.f, 300.f, 20.f)) };
+
+  Box3 boxes[16];
+  const int32_t count = Cg_VegetationScenarioBoxes(entities, n, models, 2, Entity_Value, boxes, 16);
+
+  // the field and the air start that has no box, the brush field, the hangar, the gun, the windsock and the start
+  ck_assert_int_eq(6, count);
+
+  // the point field, with 30 m about it
+  ck_assert(Vec3_Equal(MakeVec3(670.f, 1820.f, 65.f), boxes[0].mins));
+  ck_assert(Vec3_Equal(MakeVec3(1330.f, 2180.f, 155.f), boxes[0].maxs));
+
+  // the brush field, by its model's bounds
+  ck_assert(Vec3_Equal(MakeVec3(70.f, 70.f, -30.f), boxes[1].mins));
+  ck_assert(Vec3_Equal(MakeVec3(230.f, 330.f, 50.f), boxes[1].maxs));
+
+  // the hangar, 20 m about its origin
+  ck_assert(Vec3_Equal(MakeVec3(980.f, 2180.f, 80.f), boxes[2].mins));
+
+  // the start, 80 m about it
+  ck_assert(Vec3_Equal(MakeVec3(-580.f, -580.f, -80.f), boxes[5].mins));
+
+  // a short list holds back
+  ck_assert_int_eq(2, Cg_VegetationScenarioBoxes(entities, n, models, 2, Entity_Value, boxes, 2));
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+} END_TEST
+
+/**
+ * @brief The grid answers whether a point stands within a box's plan, and its clearance of one; no boxes, or a point
+ * beyond the grid, answer no.
+ */
+START_TEST(check_Cg_VegetationOccupied) {
+
+  CGameVegetationOccupants occupants;
+
+  // nothing stands anywhere
+  Cg_VegetationOccupantsBuild(&occupants, NULL, 0, malloc, free);
+  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(0.f, 0.f, 0.f), 100.f));
+  Cg_VegetationOccupantsFree(&occupants, free);
+
+  const Box3 boxes[3] = {
+    MakeBox3(MakeVec3(0.f, 0.f, 0.f), MakeVec3(100.f, 50.f, 20.f)),
+    MakeBox3(MakeVec3(5000.f, 5000.f, 0.f), MakeVec3(5100.f, 5100.f, 20.f)),
+    MakeBox3(MakeVec3(-3000.f, 200.f, 0.f), MakeVec3(-2900.f, 300.f, 20.f)),
+  };
+
+  Cg_VegetationOccupantsBuild(&occupants, boxes, 3, malloc, free);
+
+  // inside each, whatever its height
+  ck_assert(Cg_VegetationOccupied(&occupants, MakeVec3(50.f, 25.f, 5000.f), 0.f));
+  ck_assert(Cg_VegetationOccupied(&occupants, MakeVec3(5050.f, 5050.f, 0.f), 0.f));
+  ck_assert(Cg_VegetationOccupied(&occupants, MakeVec3(-2950.f, 250.f, 0.f), 0.f));
+
+  // beside one: clear without clearance, and not with it
+  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(110.f, 25.f, 0.f), 0.f));
+  ck_assert(Cg_VegetationOccupied(&occupants, MakeVec3(110.f, 25.f, 0.f), 15.f));
+
+  // in the gaps between them, and far beyond the grid
+  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(2000.f, 2000.f, 0.f), 10.f));
+  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(90000.f, 0.f, 0.f), 10.f));
+  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(-90000.f, 0.f, 0.f), 10.f));
+
+  Cg_VegetationOccupantsFree(&occupants, free);
+  ck_assert_ptr_null(occupants.boxes);
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -347,6 +442,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_ColorMapSample);
   tcase_add_test(tcase, check_Cg_ColorMapSize);
   tcase_add_test(tcase, check_Cg_ColorMapShrink);
+  tcase_add_test(tcase, check_Cg_VegetationScenarioBoxes);
+  tcase_add_test(tcase, check_Cg_VegetationOccupied);
 
   Suite *suite = suite_create("check_aces_scatter");
   suite_add_tcase(suite, tcase);
