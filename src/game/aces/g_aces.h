@@ -277,6 +277,18 @@ typedef struct {
   int32_t patrol;
 
   /**
+   * @brief The enemy balloon that the bot hunts, with nothing else to do, by its index, plus one: 0 if it
+   * hunts none.
+   */
+  int32_t hunt;
+
+  /**
+   * @brief The heavy aircraft that the bot flies to join, to escort it, with nothing else to do, by its
+   * client's number, plus one: 0 if it escorts none.
+   */
+  int32_t escort;
+
+  /**
    * @brief The enemy's artillery piece that the bot strikes, by its index, plus one: 0 if it strikes
    * none, or strikes its leader's; whether it dives on it, and whether it has made its pass, and flies
    * on to come round for another; how far off its reckoning of where its bombs will fall is on this
@@ -398,6 +410,12 @@ typedef struct {
   GameEntity *entity;
 
   /**
+   * @brief True if it is a point, an entity with an origin and no brush, which is always aloft.
+   */
+  bool point;
+
+
+  /**
    * @brief The team whose it is, by its class, or NULL for one of no team's, which every team's
    * pilots may spawn at.
    */
@@ -409,12 +427,6 @@ typedef struct {
   bool air;
 
   char name[MAX_QPATH];
-  /**
-   * @brief True if it is a point, an entity with an origin and no brush, which is always aloft.
-   */
-  bool point;
-
-
 
   /**
    * @brief The name of the objective it counts toward, by its `objective` key, or empty for none.
