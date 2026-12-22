@@ -118,8 +118,16 @@ them breaks them.
   (`aircraft`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
   what's built and tested, what's half-done, the next steps and the open questions. An agent
   updates its note before a session ends, and a new agent for the bucket starts by reading it.
-- **Merging.** Review an agent's branches, then merge them onto `aces` (quetoo) and `main`
-  (aces-data).
+- **Merging.** The coordinating session is the traffic cop: when an agent says a branch is ready,
+  merge it without asking Jay. Jay decided this on 2026-12-22.
+  - Give it a light review first: the commits it names, the shared code it touches, new files in
+    all three build systems, and the rules above. Send back anything that blocks, and merge when
+    nothing does.
+  - Merge only the commits the agent named as ready, onto `aces` (quetoo) and `main` (aces-data),
+    so later work on the same branch waits for its own word.
+  - Don't merge into aces-data while a game runs if the merge renames or removes files, since the
+    game reads `main` live.
+  - Then rebuild and install, if no game runs, and tell the agent what landed.
   - Keep its worktrees until Jay has tried the work. Removing one makes the agent unresumable.
   - Then remove the worktrees whose commits have all landed and that hold no changes.
 - **Pushing.**
