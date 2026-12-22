@@ -840,6 +840,24 @@ static Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right
 }
 
 /**
+ * @return True if the propeller's blades reach a lowest point, which is then `tip`: they sweep a
+ * disc about its hub, square to the nose, whose lowest point is that of the disc nearest straight
+ * down. The nose held straight up or down, the disc is level, and none of it is lowest.
+ */
+static bool Pm_PropellerLowest(const PMovePropeller *propeller, const Vec3 forward, const Vec3 right, const Vec3 up, Vec3 *tip) {
+
+  const Vec3 down = Vec3_Fmaf(Vec3_Scale(right, -right.z), -up.z, up);
+  const float length = Vec3_Length(down);
+  if (length < .01f) {
+    return false;
+  }
+
+  const Vec3 hub = Vec3_Add(pm->s.origin, Pm_BodyOffset(propeller->hub, forward, right, up));
+  *tip = Vec3_Fmaf(hub, propeller->radius / length, down);
+  return true;
+}
+
+/**
  * @return True if an extremity of the aircraft, its nose, a wingtip or its tail, or the lowest tip
  * of a propeller's blades, is in the world, as a wingtip is that banks into the ground, or a
  * propeller as its nose goes over: traced from its middle to each, which it reaches through. None
@@ -877,20 +895,14 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
     }
   }
 
-  // a propeller's blades sweep a disc about its hub, square to the nose, whose lowest point is
-  // that of the disc nearest straight down: with the nose held over, that is what meets the ground
-  // first, a few tens of centimetres from it with the tail up and level
+  // with the nose held over, a propeller's blades meet the ground first, a few tens of centimetres
+  // from it with the tail up and level
   for (int32_t i = 0; i < a->numPropellers; i++) {
-    const PMovePropeller *propeller = &a->propellers[i];
 
-    const Vec3 down = Vec3_Fmaf(Vec3_Scale(right, -right.z), -up.z, up);
-    const float length = Vec3_Length(down);
-    if (length < .01f) {
+    Vec3 tip;
+    if (!Pm_PropellerLowest(&a->propellers[i], forward, right, up, &tip)) {
       continue;
     }
-
-    const Vec3 hub = Vec3_Add(origin, Pm_BodyOffset(propeller->hub, forward, right, up));
-    const Vec3 tip = Vec3_Fmaf(hub, propeller->radius / length, down);
 
     const CollisionTrace trace = pm->Trace(origin, tip, Box3_Zero());
     if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > PM_STEP_NORMAL)) {
@@ -910,6 +922,55 @@ static void Pm_GearContacts(const PMoveAircraft *a, Vec3 contacts[3]) {
   contacts[0] = MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z);
   contacts[1] = MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z);
   contacts[2] = a->skid;
+}
+
+/**
+ * @return True if the aircraft meets water, which a landplane can not land on, or touch at any speed
+ * and fly on: its wheels dig in and throw it over, a wingtip cartwheels it, and a propeller's blades
+ * shatter. That is its middle, its landing gear, an extremity, or the lowest tip of a propeller's
+ * blades in water. The movement's traces pass through water, as a diver's do, so only this finds it.
+ */
+static bool Pm_StrikesWater(const PMoveAircraft *a) {
+
+  const Vec3 origin = pm->s.origin;
+
+  const Box3 reach = Box3_Translate(Box3fv(Vec3_Scale(Vec3_One(), 2.f * a->radius)), origin);
+  if (!(pm->BoxContents(reach) & CONTENTS_MASK_LIQUID)) {
+    return false;
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(pm->s.viewAngles, &forward, &right, &up);
+
+  Vec3 points[3 + MAX_AIRCRAFT_EXTREMITIES + MAX_AIRCRAFT_PROPELLERS + 1];
+  int32_t numPoints = 0;
+
+  Vec3 contacts[3];
+  Pm_GearContacts(a, contacts);
+
+  for (size_t i = 0; i < lengthof(contacts); i++) {
+    points[numPoints++] = Vec3_Add(origin, Pm_BodyOffset(contacts[i], forward, right, up));
+  }
+
+  for (int32_t i = 0; i < a->numExtremities; i++) {
+    points[numPoints++] = Vec3_Add(origin, Pm_BodyOffset(a->extremities[i], forward, right, up));
+  }
+
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    if (Pm_PropellerLowest(&a->propellers[i], forward, right, up, &points[numPoints])) {
+      numPoints++;
+    }
+  }
+
+  points[numPoints++] = origin;
+
+  for (int32_t i = 0; i < numPoints; i++) {
+    if (pm->PointContents(points[i]) & CONTENTS_MASK_LIQUID) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -1137,7 +1198,8 @@ static float Pm_ThrustLever(const PMoveAircraft *a) {
 
 /**
  * @brief Moves the aircraft along its velocity, sliding along what it strikes, slowing as it rolls
- * on the ground, and wrecked if it strikes it badly, or with its nose, a wingtip or its tail.
+ * on the ground, and wrecked if it strikes it badly, or with its nose, a wingtip or its tail, or
+ * if it meets water.
  */
 static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float drive) {
 
@@ -1238,7 +1300,7 @@ static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float driv
     }
   }
 
-  if (!(pm->s.flags & PMF_CRASHED) && Pm_StrikesWorld(a)) {
+  if (!(pm->s.flags & PMF_CRASHED) && (Pm_StrikesWorld(a) || Pm_StrikesWater(a))) {
     pm->s.flags |= PMF_CRASHED;
     pm->s.velocity = Vec3_Zero();
   }

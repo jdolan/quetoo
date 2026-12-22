@@ -44,6 +44,12 @@ GameAiPilot gamePilots[MAX_CLIENTS];
 #define G_AI_FLIGHT_SIZE 4
 
 /**
+ * @brief What a bot keeps clear of, beneath it and ahead of it: the ground, and water, which wrecks its
+ * aircraft as surely, and lies above the bed of the river or the lake that it fills.
+ */
+#define G_AI_GROUND (CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID)
+
+/**
  * @brief A number of the doctrine that a bot's skill sets: a novice's, at a skill of 0, and an ace's, at
  * 1, and in proportion between them.
  */
@@ -1121,7 +1127,7 @@ static bool G_Ai_BelowDeck(const GameClient *cl) {
   const Vec3 origin = cl->entity->s.origin;
   const Vec3 below = Vec3_Fmaf(origin, -doctrine.deck, Vec3_Up());
 
-  return gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction < 1.f;
+  return gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction < 1.f;
 }
 
 /**
@@ -2622,7 +2628,7 @@ static bool G_Ai_RunClear(const GameClient *cl, const PMoveAircraft *a, const Ve
   for (int32_t i = -1; i <= 1; i++) {
     const Vec3 start = Vec3_Fmaf(origin, i * half, across);
     const Vec3 end = Vec3_Fmaf(start, doctrine.takeOffRun, heading);
-    if (gi.Trace(start, end, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction < 1.f) {
+    if (gi.Trace(start, end, Box3_Zero(), cl->entity, G_AI_GROUND).fraction < 1.f) {
       return false;
     }
   }
@@ -2794,7 +2800,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   // the ground beneath it, and ahead of it along its flight path; diving on a piece that it strafes, it
   // means to come near the ground, and looks less far ahead for it
   const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * doctrine.sounding;
+  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
 
   // taking off from a field, it holds its runway, and climbs out along it, before all else
   if (G_Ai_TakeOff(cl, p, a, height)) {
@@ -2805,7 +2811,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const float clearance = strafing ? doctrine.strafeFloor : doctrine.clearance;
 
   const Vec3 ahead = Vec3_Fmaf(origin, strafing ? doctrine.strafeLookAhead : doctrine.lookAhead, velocity);
-  const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, CONTENTS_MASK_SOLID).fraction < 1.f;
+  const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, G_AI_GROUND).fraction < 1.f;
 
   // a collision that is about to happen is avoided before anything else, but the ground: it is the
   // bot's own aircraft, and its pilot's own life, that it has to save
@@ -3179,7 +3185,7 @@ static void G_Ai_ProfileRoll(const GameClient *cl, GameAiPilot *p, const PMoveCo
   Vec3_Vectors(s->viewAngles, &forward, &right, &up);
 
   const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * doctrine.sounding;
+  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
 
   G_Ai_Profile_Event(cl->ps.client, "ROLL", "pos=%d,%d,%d ground=%d height=%.1f speed=%.1f air=%.1f climb=%.1f yaw=%d track=%d "
                      "steer=%d pitch=%.1f roll=%.1f swing=%.1f headwind=%.1f crosswind=%.1f throttle=%.2f rudder=%.2f "
@@ -3310,7 +3316,7 @@ void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p) {
     const float wander = sinf(t * .9f + phase) * .6f + sinf(t * 2.3f + 2.f * phase) * .4f;
 
     const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-    const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction * doctrine.sounding;
+    const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
 
     if (height > doctrine.cloudHeight) {
       Vec3 lose = G_Ai_Yaw(p->direction, lost * Radians(doctrine.cloudYaw) * wander);

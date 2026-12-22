@@ -636,6 +636,27 @@ void Cg_AddFlakTrails(void) {
 /**
  * @see cg_aces.h
  */
+void Cg_WaterSpray(const Vec3 point, float scale) {
+
+  for (int32_t i = 0; i < 14; i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(point, MakeVec3(RandomRangef(-1.f, 1.f) * scale, RandomRangef(-1.f, 1.f) * scale, 0.f)),
+      .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(8.f, 20.f) * scale),
+      .acceleration = MakeVec3(0.f, 0.f, -PM_GRAVITY),
+      .size = RandomRangef(1.f, 2.2f) * scale,
+      .sizeVelocity = 1.f,
+      .rotation = RandomRadian(),
+      .lifetime = RandomRangef(1500.f, 2600.f),
+      .color = MakeVec3(.86f, .9f, .92f),
+      .lighting = 1.f,
+    });
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
 void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
 
   Cg_FlakShellBurst(point);
@@ -647,21 +668,7 @@ void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
   Cg_AddReport(point, CG_REPORT_BURST * k, 0);
 
   if (!earth) {
-    // a column of spray, and the ring of its splash
-    for (int32_t i = 0; i < 14; i++) {
-      Cg_AddSprite(&(CGameSprite) {
-        .atlasImage = cgameMedia.sprites.smoke,
-        .origin = Vec3_Add(point, MakeVec3(RandomRangef(-1.f, 1.f) * k, RandomRangef(-1.f, 1.f) * k, 0.f)),
-        .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(8.f, 20.f) * k),
-        .acceleration = MakeVec3(0.f, 0.f, -PM_GRAVITY),
-        .size = RandomRangef(1.f, 2.2f) * k,
-        .sizeVelocity = 1.f,
-        .rotation = RandomRadian(),
-        .lifetime = RandomRangef(1500.f, 2600.f),
-        .color = MakeVec3(.86f, .9f, .92f),
-        .lighting = 1.f,
-      });
-    }
+    Cg_WaterSpray(point, k);
     return;
   }
 

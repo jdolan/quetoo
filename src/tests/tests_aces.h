@@ -69,6 +69,11 @@ void Test_Report(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float altitude);
 
 /**
+ * @brief Floods the world with water to the height, which a launch drains again.
+ */
+void Test_Flood(float height);
+
+/**
  * @brief Flies one command.
  */
 void Test_Step(Test_Flight *t);
