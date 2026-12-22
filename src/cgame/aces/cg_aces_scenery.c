@@ -68,6 +68,42 @@
 #define CG_SLIPSTREAM_SMOOTH .25f
 
 /**
+ * @brief The shares of `vne`, measured from CG_SLIPSTREAM_AIRSPEED, between which the wires come in:
+ * from the cockpit, over the engine and the rush about the pilot, only at speed; from outside the
+ * aircraft, where a wire's note carries over the rush, from a glide, so that one gliding in to land
+ * with its engine stopped is heard singing as it comes.
+ */
+#define CG_SLIPSTREAM_WIRES_FROM .4f
+#define CG_SLIPSTREAM_EXTERNAL_WIRES_FROM .1f
+#define CG_SLIPSTREAM_WIRES_OVER .5f
+
+/**
+ * @brief How far off, in metres, another aircraft's slipstream is heard, as its gain falls by the
+ * square of the share of it: a rush of air is lost in the wind sooner than an engine is, which is
+ * heard to the sound stage's farthest distance, and a furball far off, a dozen aircraft at three
+ * loops each, would take the channels that the guns near by need.
+ */
+#define CG_SLIPSTREAM_RANGE 300.f
+
+/**
+ * @brief Each entity's airspeed as its slipstream is heard, which follows its airspeed over
+ * CG_SLIPSTREAM_SMOOTH, as our own does, so that a frame whose entity moved twice or not at all does
+ * not jolt it; and when it was last heard, so that one heard anew is heard at its airspeed, and not
+ * as speeding up from rest.
+ */
+typedef struct {
+  float airspeed;
+  uint32_t heard;
+} CGameEntitySlipstream;
+
+static CGameEntitySlipstream entitySlipstreams[MAX_ENTITIES];
+
+/**
+ * @brief The milliseconds unheard after which an entity's slipstream is heard anew.
+ */
+#define CG_SLIPSTREAM_HEARD 500
+
+/**
  * @brief The peak of the gusts, in metres per second, at which they are heard in full: a gusty day's,
  * near the ground. Gentler gusts are heard as they rise, but quieter. And the mean wind, a strong
  * breeze, that is heard in full, as loud as a fifth of a gust.
@@ -205,6 +241,9 @@ void Cg_LoadWindSound(void) {
 
   module.gusting = 0.f;
   memset(module.slipstream, 0, sizeof(module.slipstream));
+
+  // and each entity's, by the last level's clock
+  memset(entitySlipstreams, 0, sizeof(entitySlipstreams));
 }
 
 /**
@@ -218,14 +257,15 @@ static int32_t Cg_SlipstreamPitch(float x, float from, float to) {
  * @return The slipstream at an airspeed, in metres per second, for an aircraft that must never
  * exceed `vne`: a rush, a strong wind of its own, from silence at rest to a roar at `vne`, and
  * brighter as it goes; a hiss over it, the gusts' whistle, which comes in at cruising speed; and,
- * above it, the wires, whose note rises with the airspeed, and which sing only at speed. From the
- * chase camera all of it is the air that passes the aircraft, and quieter.
+ * above it, the wires, whose note rises with the airspeed, and which sing from the cockpit only at
+ * speed. From outside the aircraft, from the chase camera or the ground, all of it is the air that
+ * passes the aircraft, and quieter, but for the wires, which are heard from a glide.
  */
 static CGameSlipstream Cg_Slipstream(float airspeed, float vne, bool external) {
 
   const float x = Clampf01((airspeed - CG_SLIPSTREAM_AIRSPEED) / Maxf(vne - CG_SLIPSTREAM_AIRSPEED, 1.f));
   const float hiss = Clampf01((x - .2f) / .8f);
-  const float wires = Clampf01((x - .4f) / .5f);
+  const float wires = Clampf01((x - (external ? CG_SLIPSTREAM_EXTERNAL_WIRES_FROM : CG_SLIPSTREAM_WIRES_FROM)) / CG_SLIPSTREAM_WIRES_OVER);
 
   return (CGameSlipstream) {
     .gain = {
@@ -348,6 +388,58 @@ void Cg_AddWindSound(void) {
   Cg_AddWind(module.slipstreamRush, 0.f, 0, slipstream.gain[SLIPSTREAM_RUSH], slipstream.pitch[SLIPSTREAM_RUSH]);
   Cg_AddWind(module.whistle, whistle, pitch, slipstream.gain[SLIPSTREAM_HISS], slipstream.pitch[SLIPSTREAM_HISS]);
   Cg_AddWind(module.wires, 0.f, 0, slipstream.gain[SLIPSTREAM_WIRES], slipstream.pitch[SLIPSTREAM_WIRES]);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AircraftWindSound(const ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin) {
+
+  const float distance = Vec3_Distance(origin, cgi.view->origin);
+
+  CGameEntitySlipstream *s = &entitySlipstreams[ent->current.number];
+  const uint32_t now = cgi.client->unclampedTime;
+
+  // the air that passes it, as its own wind is, which follows its airspeed as our own does
+  const float airspeed = Vec3_Distance(Cg_EntityVelocity(ent), Cg_WindAt_Aces(origin));
+
+  if (now - s->heard > CG_SLIPSTREAM_HEARD) {
+    s->airspeed = airspeed;
+  } else {
+    s->airspeed += (airspeed - s->airspeed) * Minf(1.f, cgi.client->worldMsec / 1000.f / CG_SLIPSTREAM_SMOOTH);
+  }
+  s->heard = now;
+
+  if (distance > CG_SLIPSTREAM_RANGE) {
+    return;
+  }
+
+  const float fade = 1.f - distance / CG_SLIPSTREAM_RANGE;
+  const CGameSlipstream slipstream = Cg_Slipstream(s->airspeed, a->vne, true);
+
+  SoundSample *samples[] = {
+    [SLIPSTREAM_RUSH] = module.slipstreamRush,
+    [SLIPSTREAM_HISS] = module.whistle,
+    [SLIPSTREAM_WIRES] = module.wires,
+  };
+
+  // its layers are its own, by its entity, apart from ours and from every other's
+  for (int32_t i = 0; i < 3; i++) {
+    const float gain = slipstream.gain[i] * fade * fade;
+
+    if (!samples[i] || gain < .01f) {
+      continue;
+    }
+
+    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+      .sample = samples[i],
+      .origin = origin,
+      .entity = ent,
+      .flags = S_PLAY_LOOP | S_PLAY_FRAME,
+      .pitch = slipstream.pitch[i],
+      .gain = gain,
+    });
+  }
 }
 
 /**
