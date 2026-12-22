@@ -44,6 +44,58 @@
 #define PREVIEW_TURN .025f
 #define PREVIEW_PROPELLER .9f
 
+/**
+ * @brief How far a drag of a pixel turns the aircraft and pitches the camera, in degrees, and the most
+ * that the camera pitches, above the aircraft and below it.
+ */
+#define PREVIEW_DRAG_YAW .4f
+#define PREVIEW_DRAG_PITCH .3f
+#define PREVIEW_MAX_PITCH 85.f
+
+/**
+ * @brief How far a press may drag, in pixels, and still be a click.
+ */
+#define PREVIEW_CLICK_DRAG 4.f
+
+/**
+ * @brief The share of its distance that a step of the mouse wheel brings the camera in, and the
+ * nearest and farthest that it comes, as shares of the distance at which the aircraft fills the view.
+ */
+#define PREVIEW_ZOOM_STEP .9f
+#define PREVIEW_MIN_ZOOM .25f
+#define PREVIEW_MAX_ZOOM 4.f
+
+/**
+ * @brief Drops the framebuffer that the scene is tone mapped into.
+ */
+static void releasePostFramebuffer(AircraftModelView *self) {
+
+  if (self->postFramebuffer) {
+    Cg_ReleasePreviewFramebuffer(&self->postFramebuffer, self->modelView);
+  }
+}
+
+/**
+ * @brief Makes the framebuffer that the scene is tone mapped into, at the size of the scene's. It has
+ * no depth attachment, so it has one sample, as the full-screen pass that draws it does.
+ */
+static void resizePostFramebuffer(AircraftModelView *self, SDL_Size size) {
+
+  Framebuffer *made = cgi.ResizeFramebuffer(self->postFramebuffer, &(GPU_FramebufferCreateInfo) {
+    .size = size,
+    .colorAttachments = {
+      { .format = R_VIEW_COLOR_FORMAT },
+    },
+    .numColorTargets = 1,
+  });
+
+  // the picture of the framebuffer that it replaces goes with it
+  if (made != self->postFramebuffer) {
+    self->modelView->texture = release(self->modelView->texture);
+    self->postFramebuffer = made;
+  }
+}
+
 #pragma mark - Object
 
 /**
@@ -53,6 +105,7 @@ static void dealloc(Object *self) {
 
   AircraftModelView *this = (AircraftModelView *) self;
 
+  releasePostFramebuffer(this);
   Cg_ReleasePreviewFramebuffer(&this->framebuffer, this->modelView);
 
   release(this->modelView);
@@ -87,7 +140,19 @@ static void render(View *self, Renderer *renderer) {
     return;
   }
 
-  Cg_ResizePreviewFramebuffer(&this->framebuffer, this->modelView, MakeSize(viewport.w, viewport.h));
+  const SDL_Size size = MakeSize(viewport.w, viewport.h);
+
+  // the world's lighting, where there is a world: the lights of its view, which the client game has
+  // made for this frame before the menus are drawn
+  const bool world = this->worldLighting && *cgi.state == CL_ACTIVE;
+
+  Cg_ResizePreviewFramebuffer(&this->framebuffer, this->modelView, size);
+
+  if (world) {
+    resizePostFramebuffer(this, size);
+  } else {
+    releasePostFramebuffer(this);
+  }
 
   RenderView *scene = &this->scene;
 
@@ -95,12 +160,21 @@ static void render(View *self, Renderer *renderer) {
 
   scene->type = VIEW_PLAYER_MODEL;
   scene->ticks = cgi.client->ticks;
-  // the shaders amplify ambient by the sky, (2 + sky)^2, so a map's is small: cappy's is 0.05. A full
-  // ambient washed the aircraft out; this is a map's, a little brighter for the absent world's bounce,
-  // and the preview's lights shape it
-  scene->ambient = Vec3_Scale(Vec3_One(), PREVIEW_AMBIENT);
   scene->viewport = MakeVec4i(viewport.x, viewport.y, viewport.w, viewport.h);
   scene->framebuffer = this->framebuffer;
+
+  if (world) {
+    scene->flags = VIEW_FLAG_WORLD_SKY;
+    scene->postFramebuffer = this->postFramebuffer;
+    scene->ambient = cgi.view->ambient;
+  } else {
+    scene->flags = VIEW_FLAG_NONE;
+    scene->postFramebuffer = NULL;
+    // the shaders amplify ambient by the sky, (2 + sky)^2, so a map's is small: cappy's is 0.05. A
+    // full ambient washed the aircraft out; this is a map's, a little brighter for the absent world's
+    // bounce, and the preview's lights shape it
+    scene->ambient = Vec3_Scale(Vec3_One(), PREVIEW_AMBIENT);
+  }
 
   // fov.y is the half angle, and fov.x the same at the viewport's aspect
   const float tanY = tanf(Radians(PREVIEW_FOV));
@@ -116,20 +190,24 @@ static void render(View *self, Renderer *renderer) {
   const Vec3 center = Box3_Center(bounds);
   const Vec3 half = Vec3_Scale(Box3_Size(bounds), .5f);
 
-  const float pitchCos = cosf(Radians(PREVIEW_PITCH));
-  const float pitchSin = sinf(Radians(PREVIEW_PITCH));
+  const float pitchCos = cosf(Radians(this->pitch));
+  const float pitchSin = sinf(Radians(this->pitch));
 
   const float reach = sqrtf(half.x * half.x + half.y * half.y);
-  const float height = half.z * pitchCos + reach * pitchSin;
+  const float height = half.z * pitchCos + reach * fabsf(pitchSin);
 
-  const float distance = Maxf(reach / tanX, height / tanY) + reach * .5f;
+  const float distance = (Maxf(reach / tanX, height / tanY) + reach * .5f) * this->zoom;
 
   scene->origin = MakeVec3(distance * pitchCos, 0.f, distance * pitchSin);
   scene->angles = Vec3_Euler(Vec3_Negate(scene->origin));
 
   Vec3_Vectors(scene->angles, &scene->forward, &scene->right, &scene->up);
 
-  const Vec3 angles = MakeVec3(0.f, fmodf(cgi.client->ticks * PREVIEW_TURN, 360.f), 0.f);
+  if (this->turning) {
+    this->yaw = fmodf(cgi.client->ticks * PREVIEW_TURN, 360.f);
+  }
+
+  const Vec3 angles = MakeVec3(0.f, this->yaw, 0.f);
 
   // a point of the model is its origin, along x toward the nose, y toward the left wing, and z up
   Vec3 forward, right, up;
@@ -142,50 +220,115 @@ static void render(View *self, Renderer *renderer) {
   Cg_AddAircraftPreview(scene, this->aircraft, this->livery, origin, angles,
                         fmodf(cgi.client->ticks * PREVIEW_PROPELLER, 360.f));
 
-  // the sun, as cappy's `light_sun` shines, high to the right and in front. It casts no shadow here:
-  // a directional light's shadow maps are the world's, which would be drawn about the preview
-  cgi.AddLight(scene, &(const RenderLight) {
-    .flags = R_LIGHT_DIRECTIONAL | R_LIGHT_NO_SHADOW,
-    .direction = Vec3_Normalize(MakeVec3(-.5f, -.7f, -.8f)),
-    .color = MakeVec3(1.f, .95f, .85f),
-    .intensity = 1.f,
-  });
+  if (world) {
 
-  // a soft key light where the sun is, which alone casts shadows, so that the wings shade the
-  // fuselage; a cool fill from low on the left, to open the shadows; and a rim from behind, to lift
-  // the wings' edges from the background
-  const RenderLight lights[] = {
-    {
-      .origin = MakeVec3(distance * .5f, distance * .7f, distance * .8f),
+    // the world's suns, as they shine on it now, its shadows and all, which the preview casts about
+    // the aircraft alone
+    for (int32_t i = 0; i < cgi.view->numDirectionalLights; i++) {
+      cgi.AddLight(scene, &cgi.view->directionalLights[i]);
+    }
+
+  } else {
+
+    // the sun, as cappy's `light_sun` shines, high to the right and in front. It casts no shadow
+    // here: the key light below casts the studio's
+    cgi.AddLight(scene, &(const RenderLight) {
+      .flags = R_LIGHT_DIRECTIONAL | R_LIGHT_NO_SHADOW,
+      .direction = Vec3_Normalize(MakeVec3(-.5f, -.7f, -.8f)),
       .color = MakeVec3(1.f, .95f, .85f),
-      .radius = distance * 3.f,
-      .intensity = .33f,
-    },
-    {
-      .origin = MakeVec3(distance * .6f, -distance * .9f, distance * .2f),
-      .color = MakeVec3(.75f, .85f, 1.f),
-      .radius = distance * 3.f,
-      .intensity = .5f,
-      .flags = R_LIGHT_NO_SHADOW,
-    },
-    {
-      .origin = MakeVec3(-distance * .9f, distance * .2f, distance * .6f),
-      .color = MakeVec3(1.f, 1.f, 1.f),
-      .radius = distance * 3.f,
-      .intensity = .33f,
-      .flags = R_LIGHT_NO_SHADOW,
-    },
-  };
+      .intensity = 1.f,
+    });
 
-  for (size_t i = 0; i < lengthof(lights); i++) {
-    RenderLight light = lights[i];
-    light.bounds = Box3_FromCenterRadius(light.origin, light.radius);
-    cgi.AddLight(scene, &light);
+    // a soft key light where the sun is, which alone casts shadows, so that the wings shade the
+    // fuselage; a cool fill from low on the left, to open the shadows; and a rim from behind, to lift
+    // the wings' edges from the background
+    const RenderLight lights[] = {
+      {
+        .origin = MakeVec3(distance * .5f, distance * .7f, distance * .8f),
+        .color = MakeVec3(1.f, .95f, .85f),
+        .radius = distance * 3.f,
+        .intensity = .33f,
+      },
+      {
+        .origin = MakeVec3(distance * .6f, -distance * .9f, distance * .2f),
+        .color = MakeVec3(.75f, .85f, 1.f),
+        .radius = distance * 3.f,
+        .intensity = .5f,
+        .flags = R_LIGHT_NO_SHADOW,
+      },
+      {
+        .origin = MakeVec3(-distance * .9f, distance * .2f, distance * .6f),
+        .color = MakeVec3(1.f, 1.f, 1.f),
+        .radius = distance * 3.f,
+        .intensity = .33f,
+        .flags = R_LIGHT_NO_SHADOW,
+      },
+    };
+
+    for (size_t i = 0; i < lengthof(lights); i++) {
+      RenderLight light = lights[i];
+      light.bounds = Box3_FromCenterRadius(light.origin, light.radius);
+      cgi.AddLight(scene, &light);
+    }
   }
 
   cgi.DrawPlayerModelView(scene);
 
-  Cg_PresentPreview(this->framebuffer, this->modelView);
+  Cg_PresentPreview(world ? this->postFramebuffer : this->framebuffer, this->modelView);
+}
+
+/**
+ * @see View::respondToEvent(View *, const SDL_Event *)
+ * @details A drag turns the aircraft and pitches the camera about it, and stops it turning of itself;
+ * the mouse wheel brings the camera in and out; and a press that does not drag is a click.
+ */
+static bool respondToEvent(View *self, const SDL_Event *event) {
+
+  AircraftModelView *this = (AircraftModelView *) self;
+
+  switch (event->type) {
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+      if (event->button.button == SDL_BUTTON_LEFT && $(self, didReceiveEvent, event)) {
+        this->dragging = true;
+        this->dragged = 0.f;
+        return true;
+      }
+      break;
+
+    case SDL_EVENT_MOUSE_MOTION:
+      if (this->dragging) {
+        this->dragged += fabsf(event->motion.xrel) + fabsf(event->motion.yrel);
+        if (this->dragged > PREVIEW_CLICK_DRAG) {
+          this->turning = false;
+          this->yaw = fmodf(this->yaw + event->motion.xrel * PREVIEW_DRAG_YAW, 360.f);
+          this->pitch = Clampf(this->pitch + event->motion.yrel * PREVIEW_DRAG_PITCH, -PREVIEW_MAX_PITCH, PREVIEW_MAX_PITCH);
+        }
+        return true;
+      }
+      break;
+
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+      if (this->dragging && event->button.button == SDL_BUTTON_LEFT) {
+        this->dragging = false;
+        if (this->dragged <= PREVIEW_CLICK_DRAG && this->delegate.didClick) {
+          this->delegate.didClick(this);
+        }
+        return true;
+      }
+      break;
+
+    case SDL_EVENT_MOUSE_WHEEL:
+      if ($(self, didReceiveEvent, event)) {
+        this->zoom = Clampf(this->zoom * powf(PREVIEW_ZOOM_STEP, event->wheel.y), PREVIEW_MIN_ZOOM, PREVIEW_MAX_ZOOM);
+        return true;
+      }
+      break;
+
+    default:
+      break;
+  }
+
+  return super(View, self, respondToEvent, event);
 }
 
 /**
@@ -197,6 +340,7 @@ static void renderDeviceWillReset(View *self) {
 
   AircraftModelView *this = (AircraftModelView *) self;
 
+  releasePostFramebuffer(this);
   Cg_ReleasePreviewFramebuffer(&this->framebuffer, this->modelView);
 }
 
@@ -211,6 +355,10 @@ static AircraftModelView *initWithFrame(AircraftModelView *self, const SDL_Rect 
   self = (AircraftModelView *) super(View, self, initWithFrame, frame);
   if (self) {
     self->aircraft = -1;
+
+    self->turning = true;
+    self->pitch = PREVIEW_PITCH;
+    self->zoom = 1.f;
 
     self->modelView = $(alloc(ImageView), initWithFrame, NULL);
     assert(self->modelView);
@@ -262,6 +410,7 @@ static void initialize(Class *clazz) {
 
   ((ViewInterface *) clazz->interface)->init = init;
   ((ViewInterface *) clazz->interface)->render = render;
+  ((ViewInterface *) clazz->interface)->respondToEvent = respondToEvent;
   ((ViewInterface *) clazz->interface)->renderDeviceWillReset = renderDeviceWillReset;
 
   ((AircraftModelViewInterface *) clazz->interface)->initWithFrame = initWithFrame;

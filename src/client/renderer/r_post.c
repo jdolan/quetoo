@@ -87,6 +87,12 @@ static struct {
   GraphicsPipeline *compositePipeline;
 
   /**
+   * @brief The composite pipeline for a player model view, which draws to a texture of its own, in
+   * `R_VIEW_COLOR_FORMAT`, and not to the display.
+   */
+  GraphicsPipeline *previewPipeline;
+
+  /**
    * @brief Sampler for scene and bloom textures.
    */
   Sampler *sampler;
@@ -224,6 +230,40 @@ void R_DrawPost(const RenderView *view) {
 }
 
 /**
+ * @brief Exposes and tone maps a player model view's scene into its `postFramebuffer`, as the world's
+ * is to the display, so that a model looks in it as it does in the world: without bloom, whose glow
+ * would spread across the view's edges.
+ */
+void R_DrawPlayerModelPost(const RenderView *view) {
+
+  CommandBuffer *commands = renderContext.device->commands;
+  if (!commands || !view->postFramebuffer) {
+    return;
+  }
+
+  Texture *sceneColor = $(view->framebuffer, resolveColorTexture, 0);
+  Framebuffer *target = view->postFramebuffer;
+
+  // a multisampled target would keep the pass's color in some of its samples, and resolve to a
+  // fraction of it, at a fraction of full alpha
+  assert(target->sampleCount == SDL_GPU_SAMPLECOUNT_1);
+
+  R_PushDebugGroup(commands, "Player model tonemap");
+
+  R_PostPass(target, module.previewPipeline,
+             sceneColor, sceneColor,
+             (int32_t) target->size.w, (int32_t) target->size.h,
+             &(RenderPostLocals) {
+               .postStage = R_POST_TONEMAP,
+               .bloom = 0.f,
+               .tonemap = Clampf(r_tonemap->integer, R_TONEMAP_NONE, R_TONEMAP_NEUTRAL),
+               .exposure = r_exposure->value,
+             });
+
+  R_PopDebugGroup(commands);
+}
+
+/**
  * @brief Creates a post-processing pipeline for the specified color format.
  */
 static GraphicsPipeline *R_CreatePostPipeline(SDL_GPUTextureFormat format) {
@@ -299,6 +339,7 @@ void R_InitPost(void) {
 
   module.bloomPipeline = R_CreatePostPipeline(SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT);
   module.compositePipeline = R_CreatePostPipeline(renderContext.device->framebuffer->colorAttachments[0].format);
+  module.previewPipeline = R_CreatePostPipeline(R_VIEW_COLOR_FORMAT);
 
   module.sampler = $(renderContext.device, createSamplerLinearClamp);
 }
@@ -316,6 +357,7 @@ void R_ShutdownPost(void) {
 
   module.bloomPipeline = release(module.bloomPipeline);
   module.compositePipeline = release(module.compositePipeline);
+  module.previewPipeline = release(module.previewPipeline);
   module.sampler = release(module.sampler);
 }
 

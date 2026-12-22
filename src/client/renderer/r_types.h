@@ -2436,7 +2436,14 @@ typedef enum {
  */
 typedef enum {
   VIEW_FLAG_NONE = 0x0,
-  VIEW_FLAG_NO_DELTA = 0x1
+  VIEW_FLAG_NO_DELTA = 0x1,
+
+  /**
+   * @brief A player model view is lit as a model in the open air of the world is, where a world is
+   * loaded: its ambient light samples the world's sky, as the world's view does, and the whole of it,
+   * as nothing near a model in the air hides any of it from it.
+   */
+  VIEW_FLAG_WORLD_SKY = 0x2,
 } RenderViewFlags;
 
 /**
@@ -2568,6 +2575,14 @@ typedef struct RenderView {
    * @brief The target scene framebuffer.
    */
   Framebuffer *framebuffer;
+
+  /**
+   * @brief For a player model view, the framebuffer of a color attachment in `R_VIEW_COLOR_FORMAT`
+   * that its scene is exposed and tone mapped into, as the world's view's is to the display; or
+   * `NULL` to leave the scene as it is drawn. It has no depth attachment, so that it is made with
+   * one sample, as the full-screen pass that draws it is, and the size of `framebuffer`.
+   */
+  Framebuffer *postFramebuffer;
 
   /**
    * @brief The viewport, in device pixels.

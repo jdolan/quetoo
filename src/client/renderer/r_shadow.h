@@ -79,6 +79,12 @@ SDL_GPUTexture *R_CloudShadowTexture(void);
 void R_UpdateCloudShadows(const RenderView *view, CommandBuffer *commands);
 void R_UpdateLightEntities(const RenderView *view, RenderLight *l, int32_t index);
 void R_UpdateDirectionalLights(const RenderView *view);
+
+/**
+ * @return The directional shadow maps that the view samples: a player model view's own, else the
+ * world's.
+ */
+Texture *R_DirectionalShadowTexture(const RenderView *view);
 void R_DrawShadows(const RenderView *view);
 void R_ClearShadows(void);
 void R_InitShadows(void);

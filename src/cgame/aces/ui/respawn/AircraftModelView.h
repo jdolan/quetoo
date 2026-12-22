@@ -34,6 +34,23 @@ typedef struct AircraftModelView AircraftModelView;
 typedef struct AircraftModelViewInterface AircraftModelViewInterface;
 
 /**
+ * @brief The AircraftModelView delegate.
+ */
+typedef struct {
+
+  /**
+   * @brief The delegate self-reference.
+   */
+  ident self;
+
+  /**
+   * @brief Called when the view is clicked, and not dragged.
+   * @param view The AircraftModelView.
+   */
+  void (*didClick)(AircraftModelView *view);
+} AircraftModelViewDelegate;
+
+/**
  * @brief The AircraftModelView type.
  * @extends View
  */
@@ -76,6 +93,47 @@ struct AircraftModelView {
    * @brief The ImageView presenting the rendered preview.
    */
   ImageView *modelView;
+
+  /**
+   * @brief The delegate.
+   */
+  AircraftModelViewDelegate delegate;
+
+  /**
+   * @brief Whether the aircraft is lit as one in the open air of the world is, where a world is
+   * loaded: by its sun, its sky and its ambient light, and exposed and tone mapped as the world is.
+   * Else, and without a world, it is lit as in a studio, by lights of the preview's own.
+   */
+  bool worldLighting;
+
+  /**
+   * @brief Whether the aircraft turns of itself. Dragging it stops it, at the yaw it had reached.
+   */
+  bool turning;
+
+  /**
+   * @brief The aircraft's yaw, and the camera's pitch above it, in degrees: those that dragging the
+   * view turns it to.
+   */
+  float yaw, pitch;
+
+  /**
+   * @brief The camera's distance, as a share of that at which the aircraft fills the view, which the
+   * mouse wheel steps.
+   */
+  float zoom;
+
+  /**
+   * @brief The framebuffer that the scene is exposed and tone mapped into, under the world's lighting.
+   */
+  Framebuffer *postFramebuffer;
+
+  /**
+   * @brief Whether the mouse, pressed on the view, drags it, and how far it has dragged it, in pixels.
+   * @private
+   */
+  bool dragging;
+  float dragged;
 };
 
 /**

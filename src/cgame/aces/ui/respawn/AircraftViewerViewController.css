@@ -1,0 +1,51 @@
+/*
+ * The aircraft viewer: the aircraft fills the screen, lit as the world lights one in its open air, and
+ * a panel at the top right chooses it, its livery and the time of day. A drag turns the aircraft, and
+ * the mouse wheel brings the camera in and out.
+ */
+
+#aircraftViewer {
+  autoresizing-mask: fill;
+}
+
+/* The aircraft stands against a gray card, which is exposed and tone mapped with it, and so reads as a
+   middle gray at the default exposure under ACES: a reference for the picture, against which neither a
+   clear-doped wing nor an olive one is lost. Without a world, it is shown as it is, darker */
+
+#aircraftViewer > AircraftModelView {
+  autoresizing-mask: fill;
+}
+
+#aircraftViewer > AircraftModelView > .modelView {
+  autoresizing-mask: fill;
+  background-color: #4f5458;
+}
+
+#viewerPanel {
+  alignment: top-right;
+  draggable: false;
+  resizable: false;
+}
+
+#viewerPanel Input {
+  autoresizing-mask: contain;
+  spacing: 12;
+}
+
+#viewerPanel Input > Label {
+  min-width: 120;
+  min-height: 40;
+}
+
+#viewerPanel Input > Select,
+#viewerPanel Input > Slider {
+  min-width: 320;
+  max-width: 320;
+  min-height: 40;
+}
+
+/* Turn and Close stand beneath the fields; a Panel hides its accessory view until its stylesheet shows it */
+
+#viewerPanel .accessoryView {
+  visibility: visible;
+}

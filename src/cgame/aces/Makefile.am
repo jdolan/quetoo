@@ -77,6 +77,8 @@ cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn
 
 cguirespawn_DATA = \
+	ui/respawn/AircraftViewerViewController.css \
+	ui/respawn/AircraftViewerViewController.json \
 	ui/respawn/RespawnViewController.css \
 	ui/respawn/RespawnViewController.json
 
@@ -301,6 +303,8 @@ cgame_la_SOURCES = \
 	ui/teams/TeamView.c \
 	ui/respawn/AircraftModelView.c \
 	ui/respawn/AircraftModelView.h \
+	ui/respawn/AircraftViewerViewController.c \
+	ui/respawn/AircraftViewerViewController.h \
 	ui/respawn/RespawnViewController.c \
 	ui/respawn/RespawnViewController.h \
 	ui/teams/TeamsViewController.c \

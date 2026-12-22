@@ -258,6 +258,9 @@
     <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h">
       <Filter>src\aces\ui\respawn</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftViewerViewController.h">
+      <Filter>src\aces\ui\respawn</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\main\AcesMainViewController.h">
       <Filter>src\aces\ui\main</Filter>
     </ClInclude>
@@ -672,6 +675,9 @@
       <Filter>src\aces\ui\controls</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c">
+      <Filter>src\aces\ui\respawn</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftViewerViewController.c">
       <Filter>src\aces\ui\respawn</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\main\AcesMainViewController.c">
