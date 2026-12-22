@@ -133,18 +133,15 @@ static GraphicsPipeline *R_SkyStagePipeline(MaterialBlend src, MaterialBlend des
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-        .blend_state = {
-          .enable_blend = true,
-          .src_color_blendfactor = s,
-          .dst_color_blendfactor = d,
-          .color_blend_op = SDL_GPU_BLENDOP_ADD,
-          .src_alpha_blendfactor = s,
-          .dst_alpha_blendfactor = d,
-          .alpha_blend_op = SDL_GPU_BLENDOP_ADD,
-        },
-      },
+      R_ViewColorTarget((SDL_GPUColorTargetBlendState) {
+        .enable_blend = true,
+        .src_color_blendfactor = s,
+        .dst_color_blendfactor = d,
+        .color_blend_op = SDL_GPU_BLENDOP_ADD,
+        .src_alpha_blendfactor = s,
+        .dst_alpha_blendfactor = d,
+        .alpha_blend_op = SDL_GPU_BLENDOP_ADD,
+      }),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
         .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
@@ -614,10 +611,7 @@ static void R_InitSkyPipeline(void) {
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-        .blend_state = GPU_BlendStateOpaque,
-      },
+      R_ViewColorTarget(GPU_BlendStateOpaque),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
         .blend_state = GPU_BlendStateOpaque,

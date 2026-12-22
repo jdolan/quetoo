@@ -462,10 +462,7 @@ static GraphicsPipeline *R_InitDraw3DPipeline(SDL_GPUPrimitiveType mode, bool de
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-        .blend_state = GPU_BlendStateAlpha,
-      },
+      R_ViewColorTarget(GPU_BlendStateAlpha),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
         .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },

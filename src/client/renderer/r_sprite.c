@@ -607,10 +607,7 @@ static void R_InitSpritePipeline(void) {
   info.vertex_input_state = (SDL_GPUVertexInputState) { 0 };
 
   SDL_GPUColorTargetDescription colorTargets[] = {
-    {
-      .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-      .blend_state = GPU_BlendStateAdditive,
-    },
+    R_ViewColorTarget(GPU_BlendStateAdditive),
     {
       .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
       .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
@@ -629,18 +626,18 @@ static void R_InitSpritePipeline(void) {
   info.fragment_shader = additiveFragmentShader->shader;
   module.additivePipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
-  colorTargets[0].blend_state = GPU_BlendStateMultiply;
+  colorTargets[0] = R_ViewColorTarget(GPU_BlendStateMultiply);
 
   info.fragment_shader = darkenFragmentShader->shader;
   module.darkenPipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
-  colorTargets[0].blend_state = GPU_BlendStatePremultipliedAlpha;
+  colorTargets[0] = R_ViewColorTarget(GPU_BlendStatePremultipliedAlpha);
 
   info.fragment_shader = blendFragmentShader->shader;
   module.blendPipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
   // the depth of what all but hides the scene, and nothing of its color
-  colorTargets[0].blend_state = (SDL_GPUColorTargetBlendState) { .enable_color_write_mask = true, .color_write_mask = 0 };
+  colorTargets[0] = R_ViewColorTarget((SDL_GPUColorTargetBlendState) { .enable_color_write_mask = true, .color_write_mask = 0 });
   info.depth_stencil_state.enable_depth_write = true;
 
   info.fragment_shader = blendDepthFragmentShader->shader;

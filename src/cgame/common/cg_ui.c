@@ -431,7 +431,7 @@ void Cg_ResizePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view, SDL
     *framebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
       .size = size,
       .colorAttachments = {
-        { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = clear },
+        { .format = R_VIEW_COLOR_FORMAT, .clearColor = clear },
         { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
       },
       .numColorTargets = 2,
