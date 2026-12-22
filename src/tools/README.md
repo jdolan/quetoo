@@ -55,7 +55,8 @@ what they cannot find there.
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
-- `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `heights`, `map`, `roads`, `brushes`, `ground`, `front`, `mask` and `chart`
+- `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `heights`, `dem`, `map`, `roads`, `streets`,
+  `grade`, `brushes`, `ground`, `front`, `mask` and `chart`
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
@@ -170,6 +171,7 @@ lists a subcommand's options.
 | Subcommand | Makes | From |
 |---|---|---|
 | `terrainfu xcf` | the heightmap, terrain map, city mask and front's mask, from one file | a layered GIMP `.xcf`, and GIMP 3 |
+| `terrainfu pack` | a layered GIMP `.xcf`, as `terrainfu xcf` reads one | the heightmap, terrain map, city mask and front's mask, and GIMP 3 |
 | `terrainfu heights` | the heightmap, a 16 bit grayscale PNG | fractal noise |
 | `terrainfu dem` | the heightmap, cut from a survey's elevation model | a GeoTIFF or ASCII grid of metres |
 | `terrainfu map` | the terrain map, of roads (R), woods (G) and rivers (B) | the heightmap |
@@ -188,10 +190,11 @@ installed script, run it as `PYTHONPATH=src/tools python3 -m terrainfu SUBCOMMAN
 
 Makes a map's source images from its layered GIMP file, so that the `.xcf` is the one place a map is painted: its
 heightmap, its terrain map of roads (R), woods (G) and rivers (B), its city mask and the mask of its front. It writes
-`NAME-heightmap.png`, `NAME-terrain.png`, `NAME-city.png` and `NAME-front.png`, the sources that cappy's own are.
+`NAME-heightmap.png`, `NAME-terrain.png`, `NAME-city.png` and `NAME-front.png`.
 
 ```bash
-terrainfu xcf verdun.xcf . --heightmap-pixels 2048
+terrainfu xcf verdun.xcf . --size 12000
+terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
 ```
 
 - **GIMP 3 must be installed.** A layer's live filters, such as a blur or noise added to it as a filter, are stored
@@ -203,13 +206,40 @@ terrainfu xcf verdun.xcf . --heightmap-pixels 2048
   of a group are stacked as GIMP stacks them, with their blend modes, opacity and filters, so `heightmap` the noise
   and `heightmap2` the blurred rivers cut into it are one heightmap. Every group must have a layer; a layer that is
   in none is named and not used. A hidden layer is not used.
-- A road, wood or river is where its group is painted over half opaque; the colour it is painted in is no matter.
-  The city mask is the city layer, as `terrainfu ground --city` and sceneryfu's `--city` read it.
-- The heightmap is the mean of blocks of the painted pixels, `--heightmap-pixels` across (2048 by default), and is
-  blurred by `--smooth` of its pixels (1 by default): the `.xcf` holds 8 bits, a step of a metre or two where the
-  ground is steep, which the ground's normal map would show as terraces.
+- Each is painted over transparency, and the colour it is painted in is no matter. A road, wood or river is as
+  opaque as it is painted, so that a wood painted faintly is a thin one, a few trees in a field, as sceneryfu and
+  `misc_vegetation` read the terrain map's green.
+- The city is wherever its layer is painted over half opaque, as `terrainfu ground --city` and sceneryfu's `--city`
+  read its mask.
+- The front is wherever its layer is painted over half opaque: the shelled ground as it shows from the air. Its mask
+  is 1 inside the band, a half at its edges, and fades to nothing `--fade` / 2 (225 units) beyond them, as a front that
+  `terrainfu front` draws from points fades, so the front-line trenches, where the mask is 0.8, lie about a fifth of
+  `--fade` inside its edges, with the support and communication trenches behind them in the fade. `--size`, the
+  terrain's extent in units, sets the fade's pixels.
+- The heightmap is the mean of blocks of the painted pixels, `--heightmap-pixels` across (2048 by default). An `.xcf`
+  of 8 bits is blurred by `--smooth` of its pixels (1 by default), whose steps of a metre or two where the ground is
+  steep the ground's normal map would show as terraces; one of 16 bits is not.
 - The images are committed beside the `.xcf`, so a map builds without GIMP. Make them again, and commit them, when
   the `.xcf` changes: the timestamps of a checkout say nothing of that, so no rule of a Makefile does it itself.
+
+### terrainfu pack
+
+Packs a map's source images into one layered GIMP file, as `terrainfu xcf` reads one, so that a map made from images
+is painted in GIMP from then on. It is how `cappy.xcf` was made.
+
+```bash
+terrainfu pack cappy.xcf --heightmap cappy-heightmap.png --terrain cappy-terrain.png --front cappy-front.png
+```
+
+- The layers are laid out as Verdun's, each over transparency, top to bottom: `forest` in green, `roads` in red,
+  `city` in yellow, `water` in blue, `front` in brown, and the opaque gray `heightmap`. The terrain map's channels
+  are the layers' opacity, the city where its mask is, and the front where its mask is a half or more.
+- The file is the terrain map's size, and of 16 bits a channel when the heightmap is (`--bits`). A smaller heightmap
+  is repeated, each pixel a block, when it divides the size, so that `terrainfu xcf --heightmap-pixels` of its size
+  gives it back to its last bit.
+- `terrainfu xcf` gives back the terrain map, city mask and heightmap exactly, and the front's mask to within a few
+  levels of 255 where its edges curve.
+- `--city` and `--front` are optional: without one, its layer is there, and empty.
 
 ### terrainfu heights
 
@@ -595,6 +625,8 @@ terrainfu front cappy-front.png --size 16224 --point 150 8300 200 --point -420 6
   draw the ground, the grass mask and the chart again whenever it changes. aces-data's
   `scripts/aces/cappy_front.sh` does all of it for cappy.
 - `--pixels` (default 2048) is the mask's size, that of the terrain map.
+- `--mask` takes a front painted by hand in place of the points, as `terrainfu xcf` makes its mask from a map's
+  `.xcf`, and clears its woods as it clears a drawn one's.
 
 It needs numpy, scipy and Pillow.
 
