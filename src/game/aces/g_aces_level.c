@@ -156,7 +156,7 @@ void G_InitLevelSettings(void) {
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
 
-    setting->cvar = gi.AddCvar(setting->name, "default", CVAR_SERVER_INFO, setting->help);
+    setting->cvar = gi.AddCvar(setting->name, "default", 0, setting->help);
     setting->cvar->modified = false;
   }
 
