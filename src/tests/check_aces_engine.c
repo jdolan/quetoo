@@ -532,6 +532,43 @@ START_TEST(check_Aces_BristolScout) {
 } END_TEST
 
 /**
+ * @brief The R.A.F. B.E.12, an Entente single-seater of 1916 with a model of its own, flies its
+ * published 102 mph at sea level (Wikipedia, Bruce) at its published 2,352 lb, and climbs as its
+ * published times: to 3,000 ft in 6 min and to 6,000 ft in 14 min (historyofwar.org), and to 5,000 ft
+ * in 11 min (Wikipedia). Its service ceiling is 12,500 ft. It is slower to every height than the
+ * S.E.5a, which replaced it in the single-seat role, and its RAF 4a is geared down, 0.5 to 1.
+ */
+START_TEST(check_Aces_RafBE12) {
+
+  const PMoveAircraft *be12 = Test_Aircraft("raf-be12"), *se5a = Test_Aircraft("raf-se5a");
+
+  ck_assert_str_eq(Pm_AircraftModel(be12), "raf-be12");
+  ck_assert_str_eq(be12->title, "R.A.F. B.E.12");
+  ck_assert_int_eq(be12->faction, PM_FACTION_ENTENTE);
+  ck_assert_str_eq(be12->powerplant->title, "R.A.F. 4a");
+  ck_assert_float_eq(be12->powerplant->reduction, .5f);
+
+  ck_assert_float_eq_tol(be12->maxSpeed, 102.f * 0.44704f, .1f);
+  ck_assert_float_eq_tol(be12->mass, 2352.f * 0.45359f, 1.f);
+  ck_assert_float_eq_tol(be12->wingArea, 371.f * 0.092903f, .1f);
+  ck_assert_float_eq_tol(be12->ceiling, 12500.f * 0.3048f, 20.f);
+
+  const float to3000ft = Test_TimeToHeight(be12, 914.f), to5000ft = Test_TimeToHeight(be12, 1524.f);
+  const float to6000ft = Test_TimeToHeight(be12, 1829.f);
+  Test_Report("raf-be12: climbs to 3,000 ft in %.2f min, to 5,000 ft in %.2f min, to 6,000 ft in %.2f min\n",
+              to3000ft / 60.f, to5000ft / 60.f, to6000ft / 60.f);
+
+  ck_assert_msg(to3000ft > 330.f && to3000ft < 400.f, "3,000 ft in %.0f s", to3000ft);
+  ck_assert_msg(to5000ft > 600.f && to5000ft < 720.f, "5,000 ft in %.0f s", to5000ft);
+  ck_assert_msg(to6000ft > 780.f && to6000ft < 900.f, "6,000 ft in %.0f s", to6000ft);
+
+  for (float altitude = 1000.f; altitude <= 3000.f; altitude += 1000.f) {
+    ck_assert_float_gt(Test_TimeToHeight(be12, altitude), Test_TimeToHeight(se5a, altitude));
+  }
+  ck_assert_float_lt(be12->maxSpeed, se5a->maxSpeed);
+} END_TEST
+
+/**
  * @brief The S.E.5a climbs as the 200 hp Hispano's published figures: to 6,500 ft in 6 min, and to
  * 10,000 ft in 10 min 20 s to 11 min 20 s (Bruce). The Fokker D.VII climbs to 3,000 m within its
  * published 12 min to 13 min 48 s, with the Albatros D.Va that it replaced.
@@ -1018,6 +1055,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
   tcase_add_test(tcase, check_Aces_BristolScout);
+  tcase_add_test(tcase, check_Aces_RafBE12);
   tcase_add_test(tcase, check_Aces_SE5aAndD7);
   tcase_add_test(tcase, check_Aces_NieuportD28);
   tcase_add_test(tcase, check_Aces_HalberstadtD3);

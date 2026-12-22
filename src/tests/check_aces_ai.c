@@ -235,6 +235,7 @@ static const struct {
   { "sopwith-triplane", "albatros-d3" },
   { "halberstadt-d3", "pfalz-d3" },
   { "albatros-d5", "raf-se5a" },
+  { "raf-be12", "nieuport-17" },
   { "caudron-g3", "caudron-g4" },
   { "handley-page-o400", "gotha-g5" },
 };
