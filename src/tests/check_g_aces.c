@@ -1011,7 +1011,7 @@ static const struct {
     .scenario = "winter-1916",
     .kept = {
       [BERTANGLES] = "nieuport-11 airco-dh2 bristol-scout caudron-g3 caudron-g4",
-      [CAPPY] = "fokker-e3 albatros-b2",
+      [CAPPY] = "fokker-e3 albatros-c3 albatros-b2",
       [AIR_CHUIGNES] = "nieuport-11 airco-dh2 bristol-scout",
       [AIR_DOMPIERRE] = "fokker-e3",
     },
@@ -1020,7 +1020,7 @@ static const struct {
     .scenario = "spring-1916",
     .kept = {
       [BERTANGLES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout-d bristol-scout caudron-g3 caudron-g4",
-      [CAPPY] = "fokker-e3 albatros-b2",
+      [CAPPY] = "fokker-e3 albatros-c3 albatros-b2",
       [AIR_CHUIGNES] = "nieuport-11 nieuport-17 airco-dh2 bristol-scout-d bristol-scout",
       [AIR_DOMPIERRE] = "fokker-e3",
     },
@@ -1029,7 +1029,7 @@ static const struct {
     .scenario = "summer-1916",
     .kept = {
       [BERTANGLES] = "airco-dh2 raf-be12 nieuport-11 nieuport-17 bristol-scout-d bristol-scout caudron-g4",
-      [CAPPY] = "fokker-e3 halberstadt-d3 albatros-b2",
+      [CAPPY] = "fokker-e3 halberstadt-d3 albatros-c3 albatros-b2",
       [AIR_CHUIGNES] = "airco-dh2 raf-be12 nieuport-11 nieuport-17 bristol-scout-d bristol-scout",
       [AIR_DOMPIERRE] = "fokker-e3 halberstadt-d3",
     },
@@ -1038,7 +1038,7 @@ static const struct {
     .scenario = "autumn-1916",
     .kept = {
       [BERTANGLES] = "airco-dh2 raf-be12 nieuport-17 spad-s7 caudron-g4",
-      [CAPPY] = "albatros-d1 halberstadt-d3 albatros-b2",
+      [CAPPY] = "albatros-d1 halberstadt-d3 albatros-c3 albatros-b2",
       [AIR_CHUIGNES] = "airco-dh2 raf-be12 nieuport-17 spad-s7",
       [AIR_DOMPIERRE] = "albatros-d1 halberstadt-d3",
     },
@@ -1047,7 +1047,7 @@ static const struct {
     .scenario = "winter-1917",
     .kept = {
       [BERTANGLES] = "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4",
-      [CAPPY] = "albatros-d3 albatros-d1 halberstadt-d3 albatros-b2",
+      [CAPPY] = "albatros-d3 albatros-d1 halberstadt-d3 albatros-c3 albatros-b2",
       [AIR_CHUIGNES] = "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane",
       [AIR_DOMPIERRE] = "albatros-d3 albatros-d1 halberstadt-d3",
     },
@@ -1056,7 +1056,7 @@ static const struct {
     .scenario = "spring-1917",
     .kept = {
       [BERTANGLES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2 raf-be12 caudron-g4",
-      [CAPPY] = "albatros-d5 albatros-d3 halberstadt-d3 albatros-b2",
+      [CAPPY] = "albatros-d5 albatros-d3 halberstadt-d3 albatros-c3 albatros-b2",
       [AIR_CHUIGNES] = "nieuport-17 spad-s7 sopwith-triplane raf-se5a airco-dh2 raf-be12",
       [AIR_DOMPIERRE] = "albatros-d5 albatros-d3 halberstadt-d3",
     },
@@ -1253,7 +1253,9 @@ START_TEST(scenario_aircraft_sets)
           if (Pm_AircraftKept(airKept, i)) {
             ck_assert(Pm_AircraftKept(fieldKept, i));
           } else if (Pm_AircraftKept(fieldKept, i)) {
-            ck_assert_int_eq(0, Pm_Aircraft(i)->numGuns);
+            // what a field keeps beyond its air start's fighters is its two-seaters, armed or not
+            ck_assert_msg(Pm_Aircraft(i)->crew > 1 || Pm_Aircraft(i)->numGuns == 0, "%s is kept by a field alone, and is a single-seat fighter",
+                          Pm_Aircraft(i)->name);
             more++;
           }
         }
