@@ -93,7 +93,9 @@ START_TEST(check_Aces_Precession) {
 
 /**
  * @brief The Camel, whose rotary turns clockwise, turns right quicker than left: pulled as hard to
- * either side at the same bank, it comes round further to the right.
+ * either side at the same bank, it comes round further to the right. Its precession lifts its nose in
+ * a left turn, and drops it in a right, as its pilots told, so that pulled alike it climbs the more
+ * turning left, and slows, and comes round the slower: over a turn and more, not in its first moments.
  */
 START_TEST(check_Aces_CamelTurns) {
 
@@ -108,7 +110,7 @@ START_TEST(check_Aces_CamelTurns) {
     // right, then left, banked to 60 degrees and held there, pulling
     const float bank = side ? -60.f : 60.f;
     float heading = 0.f, last = 0.f;
-    for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+    for (int32_t j = 0; j < 10 * 1000 / TEST_MSEC; j++) {
       t.controls.aileron = Clampf(.05f * (bank - t.pm.s.viewAngles.z), -1.f, 1.f);
       t.controls.elevator = j * TEST_MSEC > 1000 ? .5f : 0.f;
       Test_Step(&t);
@@ -121,7 +123,7 @@ START_TEST(check_Aces_CamelTurns) {
     turned[side] = fabsf(heading);
   }
 
-  Test_Report("sopwith-camel: turns %.0f degrees to the right and %.0f degrees to the left in 6 s at 60 degrees of bank\n", turned[0], turned[1]);
+  Test_Report("sopwith-camel: turns %.0f degrees to the right and %.0f degrees to the left in 10 s at 60 degrees of bank\n", turned[0], turned[1]);
 
   ck_assert_float_gt(turned[0], turned[1] + 5.f);
 } END_TEST
@@ -520,9 +522,102 @@ START_TEST(check_Aces_StallIsMush) {
 } END_TEST
 
 /**
+ * @brief How an aircraft flew a knife edge: its mean climb, in metres per second, from the second second
+ * to the tenth, the most that it slipped and how far its bank strayed from 90 on average, in degrees,
+ * and its speed as the window opened and closed.
+ */
+typedef struct {
+  float climb, slip, stray, from, to;
+} Test_KnifeEdgeFlight;
+
+/**
+ * @brief A knife edge: the aircraft rolled onto its right wing at the speed, at full power, its bank held
+ * at 90 degrees by the ailerons, its wing held at no lift by the elevator, so that it flies straight, and
+ * the rudder held over as given.
+ */
+static Test_KnifeEdgeFlight Test_KnifeEdge(int32_t index, float speed, float rudder) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, speed, 0.f, 3000.f);
+  t.pm.s.viewAngles.z = 90.f;
+  t.controls.throttle = 1.f;
+  t.controls.rudder = rudder;
+
+  const float dt = TEST_MSEC / 1000.f;
+  const int32_t open = 2 * 1000 / TEST_MSEC, steps = 10 * 1000 / TEST_MSEC;
+
+  Test_KnifeEdgeFlight flight = { 0 };
+  float elevator = 0.f, previous = 90.f;
+
+  for (int32_t j = 0; j < steps; j++) {
+    Vec3 forward, right, up;
+    Vec3_Vectors(t.pm.s.viewAngles, &forward, &right, &up);
+
+    // the bank, the right wing's roll below the horizon, 90 on its edge, and the wing's angle of attack
+    const float bank = Degrees(atan2f(-right.z, up.z));
+    const float alpha = atan2f(-Vec3_Dot(t.pm.s.velocity, up), Vec3_Dot(t.pm.s.velocity, forward));
+
+    t.controls.aileron = Clampf(.05f * (90.f - bank) - .01f * (bank - previous) / dt, -1.f, 1.f);
+    elevator = Clampf(elevator - 6.f * alpha * dt, -1.f, 1.f);
+    t.controls.elevator = elevator;
+    previous = bank;
+
+    Test_Step(&t);
+
+    if (j == open) {
+      flight.from = Test_Speed(&t);
+    }
+    if (j >= open) {
+      flight.climb += t.pm.s.velocity.z / (steps - open);
+      flight.stray += fabsf(bank - 90.f) / (steps - open);
+    }
+    flight.slip = Maxf(flight.slip, fabsf(Test_Slip(&t)));
+  }
+
+  flight.to = Test_Speed(&t);
+  return flight;
+}
+
+/**
+ * @brief A knife edge can not be held: rolled onto its wing, with the rudder held over to keep its nose
+ * up, an aircraft's slab sided fuselage and small fin make too little of a wing's lift to carry it, and
+ * it sinks, at any speed it can fly at, however much rudder holds it, either way.
+ */
+START_TEST(check_Aces_KnifeEdge) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    // at cruise, at its top speed, and diving into it at its never exceed speed
+    const float speeds[] = { .8f * a->maxSpeed, a->maxSpeed, a->vne };
+    for (int32_t j = 0; j < (int32_t) lengthof(speeds); j++) {
+
+      // the best climb of those flown with the bank held, as a pilot who holds it would fly it
+      Test_KnifeEdgeFlight best = { .climb = -FLT_MAX };
+      float rudder = 0.f;
+      for (int32_t k = -10; k <= 10; k++) {
+        const Test_KnifeEdgeFlight flight = Test_KnifeEdge(i, speeds[j], k / 10.f);
+        if (flight.stray < 10.f && flight.climb > best.climb) {
+          best = flight;
+          rudder = k / 10.f;
+        }
+      }
+
+      Test_Report("%s: in a knife edge from %.0f m/s, climbs at %.1f m/s with %+.1f rudder, slipping %.0f degrees, its bank %.0f off, and %.0f m/s to %.0f\n",
+             a->name, speeds[j], best.climb, rudder, best.slip, best.stray, best.from, best.to);
+
+      ck_assert_msg(best.climb > -FLT_MAX, "%s can not be held on its edge at %.0f m/s", a->name, speeds[j]);
+      ck_assert_float_lt(best.climb, -5.f);
+    }
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddHandlingTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_KnifeEdge);
 
   tcase_add_test(tcase, check_Aces_RollStep);
   tcase_add_test(tcase, check_Aces_AdverseYaw);

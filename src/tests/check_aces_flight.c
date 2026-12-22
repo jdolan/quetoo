@@ -417,7 +417,8 @@ START_TEST(check_Aces_RollRate) {
 
 /**
  * @brief With the rudder fully over and the wings held level, each aircraft skids its nose well
- * off its path and turns flat, slowly.
+ * off its path and turns flat, slowly: its slab sided fuselage and fin, pushed sideways, turn its path
+ * at a few degrees a second.
  */
 START_TEST(check_Aces_Rudder) {
 
@@ -440,7 +441,7 @@ START_TEST(check_Aces_Rudder) {
     Test_Report("%s: full rudder for 5 s slips %.1f degrees and turns %.0f degrees\n", t.aircraft->name, slip, -heading);
 
     ck_assert(slip > 10.f);
-    ck_assert(-heading > 25.f);
+    ck_assert(-heading > 10.f);
   }
 } END_TEST
 

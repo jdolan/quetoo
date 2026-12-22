@@ -334,10 +334,17 @@ static bool rolledOn;
 #define PM_SLIP_DRAG .5f
 
 /**
- * @brief The side force coefficient, per radian of sideslip, at the small sideslips that an aircraft
- * flies at; at greater, it is a flat plate's, and none abeam or astern.
+ * @brief The side force coefficient, per radian of sideslip, on the wing's area, at the small
+ * sideslips that an aircraft flies at; at greater, it is a flat plate's, and none abeam or astern.
+ * @details What pushes on a slipping aircraft is its fuselage's side, a plate of so low an aspect ratio
+ * that it lifts little, and its fin and rudder: a Cessna 172's makes 0.31 a radian (FlightGear's UIUC
+ * linear model of it) and a light aircraft's in the wind tunnel 0.32 (the University of Minnesota's
+ * Yardstik), each on a wing smaller than its deep cabin. A WWI aircraft's slab sided fuselage is
+ * shallower, its fin smaller, and its two wings twice the area: scaled by those areas, a Camel's comes
+ * to about 0.15 to 0.2, so this is an estimate. At the full rudder's slip it is a fraction of the
+ * lift that carries the aircraft at its top speed, so that rolled onto its edge, it sinks.
  */
-#define PM_SIDE_SLOPE 1.f
+#define PM_SIDE_SLOPE .2f
 
 /**
  * @brief The drag coefficient per sin^2 of the angle of attack of a stalled wing.
