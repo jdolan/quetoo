@@ -24,6 +24,7 @@
 #include "cl_types.h"
 
 #if defined(__CL_LOCAL_H__)
+void Cl_DownloadFile(const char *filename, bool replace);
 void Cl_CheckOrDownloadFile(const char *filename);
 int32_t Cl_ParseConfigString(void);
 void Cl_ParseServerMessage(void);

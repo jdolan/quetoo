@@ -202,6 +202,11 @@ static void enumerateScenarios(const char *path, void *data) {
 
   const ScenarioEnumeration *scenarios = data;
 
+  // a file whose name begins with an underscore is a part for the editor to import, and no scenario to play
+  if (*Basename(path) == '_') {
+    return;
+  }
+
   char scenario[MAX_QPATH];
   StripExtension(Basename(path), scenario, sizeof(scenario));
 

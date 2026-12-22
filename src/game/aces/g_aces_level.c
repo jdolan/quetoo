@@ -811,5 +811,10 @@ bool G_InitEntity_Aces(GameEntity *ent) {
     return true;
   }
 
+  if (!Str_Compare(ent->classname, "misc_hangar")) {
+    G_misc_hangar(ent);
+    return true;
+  }
+
   return gamePrevious.InitEntity(ent);
 }

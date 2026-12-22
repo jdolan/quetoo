@@ -347,6 +347,11 @@ bool Cm_ScenarioPath(const char *bsp, const char *scenario, char *path, size_t s
     return false;
   }
 
+  // a name that begins with an underscore is a part of a scenario, which the editor imports, and none to play
+  if (*scenario == '_') {
+    return false;
+  }
+
   if (!bsp || !*bsp) {
     return false;
   }

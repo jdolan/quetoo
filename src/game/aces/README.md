@@ -250,6 +250,12 @@ Each aerodrome's windsock, a `misc_windsock`, shows the wind at its own place an
 all: it turns downwind, hangs limp in calm air, fills a segment at a time as the wind rises, and
 stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map's entities.
 
+A field's hangars, its `misc_hangar`s, are the scenario's, as its windsock is, and not the map's: a map compiles
+in only the buildings whose box hulls it needs. A hangar is a server-side entity, solid as a box that does not
+turn, about its footprint turned to its angle, so that an aircraft that strikes it crashes and shots stop on it. It
+can not be harmed. Stand it at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the
+hangar's footprint. The client game draws its model.
+
 The gusts are heard: a rush of wind that swells as each comes, as hard as it blows above the mean,
 and dies away after it, with a whistle over it in the strongest, and under it a breath of a strong
 mean wind. They are heard at rest and taxiing, and fade as an aircraft takes off, from 8 m/s of
@@ -810,9 +816,9 @@ its title names, and the brief that the respawn menu shows the pilot. Its title 
 balloon bust, a combat patrol or an aerodrome raid, and a kitchen sink, War on the Western Front, where
 they all count. Each is set by a `func_objective` (see Objectives), with `objective_limit` in its worldspawn.
 
-Every scenario stands guns, each team as many as its year had at the front, which aces-data's
-`scripts/aces/cappy_guns.py` writes at the end of it, at the map's gun sites beside its roads, where the
-ground shows them from the air:
+Every scenario stands guns, each team as many as its year had at the front, which the
+scenario holds as its own entities, at the gun sites that the map's ground is painted with beside its
+roads, where the ground shows them from the air:
 
 | Year | Guns, each team's | Anti-aircraft guns | Machine gun nests |
 |---|---|---|---|

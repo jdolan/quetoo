@@ -112,6 +112,18 @@ static void Sv_Demo_f(void) {
 }
 
 /**
+ * @brief editorImport autocompletion: the parts of the level's map, each a scenario file with an underscore first.
+ */
+static void Sv_EditorImport_Autocomplete_f(const uint32_t argi, List *matches) {
+
+  char map[MAX_QPATH];
+  StripExtension(Basename(sv.configStrings[CS_BSP]), map, sizeof(map));
+
+  const char *partial = Cmd_Argv(argi);
+  Fs_CompleteFile(va("scenarios/%s/_%s*.ent", map, *partial == '_' ? partial + 1 : partial), matches);
+}
+
+/**
  * @brief Map command autocompletion: the map, and then that map's scenarios.
  */
 static void Sv_Map_Autocomplete_f(const uint32_t argi, List *matches) {
@@ -421,6 +433,9 @@ void Sv_InitAdmin(void) {
   Cmd_Add("heartbeat", Sv_Heartbeat_f, CMD_SERVER, "Send a heartbeat to the master server.");
 
   Cmd_Add("saveEditorMap", Sv_SaveEditorMap_f, CMD_SERVER, "Saves editor changes to the .map file.");
+
+  Cmd *importCmd = Cmd_Add("editorImport", Sv_EditorImport_f, CMD_SERVER, "Imports a part of a scenario, a file beginning with an underscore, into the scenario that the editor edits.");
+  Cmd_SetAutocomplete(importCmd, Sv_EditorImport_Autocomplete_f);
 
   if (dedicated->value) {
     Cmd_Add("say", Sv_Say_f, CMD_SERVER, "Send a global chat message.");

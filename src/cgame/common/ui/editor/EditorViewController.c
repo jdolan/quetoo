@@ -38,6 +38,36 @@ static void didClickSave(Button *button) {
   cgi.Cbuf("r_saveMeshConfigs\n");
 }
 
+/**
+ * @brief ButtonDelegate for Import, which imports the part selected into the scenario that is edited.
+ */
+static void didClickImport(Button *button) {
+
+  const EditorViewController *this = button->delegate.self;
+
+  const Option *option = $(this->part, selectedOption);
+  if (option && option->value) {
+    cgi.Cbuf(va("editorImport %s\n", (const char *) option->value));
+  }
+}
+
+/**
+ * @brief FsEnumerator for the parts of a scenario, `scenarios/<map>/_<part>.ent`.
+ */
+static void enumerateParts(const char *path, void *data) {
+
+  Select *select = data;
+
+  char part[MAX_QPATH];
+  StripExtension(Basename(path), part, sizeof(part));
+
+  // the option does not own its value, so the name is kept as long as the level is
+  char *name = cgi.Malloc(Str_Length(part) + 1, MEM_TAG_CGAME_LEVEL);
+  strcpy(name, part);
+
+  $(select, addOption, name + 1, name);
+}
+
 #define _Class _EditorViewController
 
 #pragma mark - Object
@@ -96,13 +126,18 @@ static void loadView(ViewController *self) {
   $((View *) ((Panel *) self->view)->contentView, addSubview, tabViewController->view);
 
   Outlet outlets[] = MakeOutlets(
-    MakeOutlet("save", &this->save)
+    MakeOutlet("save", &this->save),
+    MakeOutlet("part", &this->part),
+    MakeOutlet("import", &this->import)
   );
 
   $(self->view, resolve, outlets);
 
   this->save->delegate.self = this;
   this->save->delegate.didClick = didClickSave;
+
+  this->import->delegate.self = this;
+  this->import->delegate.didClick = didClickImport;
 }
 
 /**
@@ -135,6 +170,15 @@ static void viewWillAppear(ViewController *self) {
   EditorViewController *this = (EditorViewController *) self;
 
   $(this->entityViewController, selectFromView);
+
+  // the parts of the map's scenarios that can be imported
+  $(this->part, removeAllOptions);
+
+  char map[MAX_QPATH];
+  StripExtension(Basename(cgi.ConfigString(CS_BSP)), map, sizeof(map));
+  if (*map) {
+    cgi.EnumerateFiles(va("scenarios/%s/_*.ent", map), enumerateParts, this->part);
+  }
 
   const Vec3 start = cgi.view->origin;
   const Vec3 end = Vec3_Fmaf(start, MAX_WORLD_DIST, cgi.view->forward);

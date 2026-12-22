@@ -453,6 +453,90 @@ static void Sv_SaveEditorScenario(void) {
 }
 
 /**
+ * @return The number of the level's entity of the class that is found by the same name, or else
+ * targetname, as `def` is, or -1 if there is none, or `def` has neither.
+ */
+static int32_t Sv_EditorEntityLike(const Entity *def) {
+
+  const char *key = *Entity_Value(def, "name")->string ? "name" : (*Entity_Value(def, "targetname")->string ? "targetname" : NULL);
+  if (!key) {
+    return -1;
+  }
+
+  for (int32_t i = 0; i < sv_maxEntities->integer; i++) {
+
+    const Entity *entity = Sv_EditorEntity(i);
+    if (entity && !Str_Compare(Entity_Value(entity, "classname")->string, Entity_Value(def, "classname")->string) &&
+        !Str_Compare(Entity_Value(entity, key)->string, Entity_Value(def, key)->string)) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @brief Imports a part of a scenario, `scenarios/<map>/_<part>.ent`, into the scenario that the editor edits:
+ * each of its entities joins the level as the scenario's own, in place of the one of its class and name, or else
+ * targetname, that the level has, as the scenario's would; and its worldspawn is not imported, because each
+ * scenario sets its own sky, weather and season. The scenario is then saved as one file, which needs no part
+ * to be played.
+ */
+void Sv_EditorImport_f(void) {
+
+  if (svs.state != SV_ACTIVE_GAME || !editor->value || !module.entities) {
+    Com_Warn("Importing needs the editor, editing a scenario\n");
+    return;
+  }
+
+  if (Cmd_Argc() != 2 || strpbrk(Cmd_Argv(1), "/\\: ") || Str_Find(Cmd_Argv(1), "..")) {
+    Com_Print("Usage: %s <part>, a file of scenarios/<map>/ whose name begins with an underscore\n", Cmd_Argv(0));
+    return;
+  }
+
+  // the name is the part's, with or without its underscore
+  char map[MAX_QPATH];
+  StripExtension(Basename(sv.configStrings[CS_BSP]), map, sizeof(map));
+
+  const char *part = Cmd_Argv(1);
+  char path[MAX_QPATH];
+  Str_Format(path, sizeof(path), "scenarios/%s/%s%s.ent", map, *part == '_' ? "" : "_", part);
+
+  char *string;
+  if (Fs_Load(path, (void **) &string) <= 0) {
+    Com_Warn("Failed to load %s\n", path);
+    return;
+  }
+
+  List *entities = Entity_LoadAll(string);
+  Fs_Free(string);
+
+  int32_t imported = 0, refused = 0;
+  for (const ListNode *node = entities->head; node; node = node->next) {
+
+    const Entity *entity = node->element;
+    if (!Str_Compare(Entity_Value(entity, "classname")->string, "worldspawn")) {
+      continue;
+    }
+
+    char *info = Entity_ToInfoString(entity);
+    if (info && Sv_EditEditorEntity(Sv_EditorEntityLike(entity), info)) {
+      imported++;
+    } else {
+      refused++;
+    }
+    Mem_Free(info);
+  }
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(entities);
+
+  Com_Print("Imported %d entities from %s%s\n", imported, path, refused ? va(", and refused %d", refused) : "");
+}
+
+/**
  * @brief Saves all current editor entity changes back to the .map file, or with a scenario, to the
  * scenario.
  */

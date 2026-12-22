@@ -30,4 +30,5 @@ void Sv_FreeEditorEntity(int32_t number);
 void Sv_LoadEditorMap(const Entity *mapListEntry);
 void Sv_ConfigureEditorScenario(void);
 void Sv_SaveEditorMap_f(void);
+void Sv_EditorImport_f(void);
 #endif
