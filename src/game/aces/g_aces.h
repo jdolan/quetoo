@@ -409,6 +409,12 @@ typedef struct {
   bool air;
 
   char name[MAX_QPATH];
+  /**
+   * @brief True if it is a point, an entity with an origin and no brush, which is always aloft.
+   */
+  bool point;
+
+
 
   /**
    * @brief The name of the objective it counts toward, by its `objective` key, or empty for none.

@@ -841,6 +841,13 @@ Camel and the Fokker D.VII, which stands in for the few German fighters that fle
 bots fly both. It is in the rotation, last, after the afternoon of `winter-1917`, so that the
 rotation's day ends in a night.
 
+A map carries its fields and no air start: a scenario defines the places aloft that it wants, each a
+`func_aerodrome_team1` or `func_aerodrome_team2` with a `name`, an `origin` and no brush, and the eight
+`info_aircraft_spawn`s that target it, in two ranks, flying the way they face. Cappy's scenarios each put
+them nearer the front than the fields are, a few kilometres behind it, so that a pilot spares the climb,
+and vary them from one scenario to the next. A level with no aerodrome at all, a map played without a
+scenario, is flown from the middle of its sky, from one air start of no team's.
+
 Each scenario sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that
 flew on the Western Front in that quarter, as far as aces has them. The spawn menu offers what the place
 chosen keeps, and bots fly one of those, an armed one, as players do. Each team's field keeps its

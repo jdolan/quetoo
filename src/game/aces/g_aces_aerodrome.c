@@ -496,9 +496,10 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
 }
 
 /*QUAKED func_aerodrome (0 .5 0) ?
- An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most harm scores its points. One aloft can not be bombed.
+ An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running; a scenario adds one with no brush, by its `origin`. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most harm scores its points. One aloft can not be bombed.
 
  -------- Keys --------
+ origin : With no brush, the place aloft that it is: the middle of the sky above its spawn points, and where the chart marks it.
  name : Its name, unique in the level, which the chart labels it and the spawn setting chooses it by, e.g. "Bertangles".
  targetname : The name its spawn points target it by.
  aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. With none, it keeps every aircraft of its team's.
@@ -509,9 +510,13 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
 */
 void G_func_aerodrome(GameEntity *ent) {
 
-  // its brush is the map's, which a scenario may override, but not add without one
-  if (!ent->model || *ent->model != '*') {
-    G_Warn("%s has no brush: no one spawns at it\n", etos(ent));
+  // a field is a brush, the map's; a place aloft is a point, an `origin`, which a scenario may add, or a brush that
+  // bounds nothing solid
+  const bool brush = ent->model && *ent->model == '*';
+  const bool point = !brush && (gi.EntityValue(ent->def, "origin")->parsed & ENTITY_VEC3);
+
+  if (!brush && !point) {
+    G_Warn("%s has no brush and no origin: no one spawns at it\n", etos(ent));
     G_FreeEntity(ent);
     return;
   }
@@ -519,8 +524,10 @@ void G_func_aerodrome(GameEntity *ent) {
   ent->solid = SOLID_NOT;
   ent->moveType = MOVE_TYPE_NONE;
 
-  gi.SetModel(ent, ent->model);
-  gi.LinkEntity(ent);
+  if (brush) {
+    gi.SetModel(ent, ent->model);
+    gi.LinkEntity(ent);
+  }
 
   const char *name = gi.EntityValue(ent->def, "name")->string;
   if (!*name) {
@@ -544,7 +551,8 @@ void G_func_aerodrome(GameEntity *ent) {
 
   aerodrome->entity = ent;
   aerodrome->team = G_ClassTeam(ent->classname);
-  aerodrome->air = !(gi.BoxContents(ent->absBounds) & CONTENTS_MASK_SOLID);
+  aerodrome->air = point || !(gi.BoxContents(ent->absBounds) & CONTENTS_MASK_SOLID);
+  aerodrome->point = point;
   Str_Copy(aerodrome->name, name, sizeof(aerodrome->name));
 
   // what bombing it takes to close it, what that scores, and how long it takes to repair
@@ -599,7 +607,12 @@ static void G_Aerodrome_Publish(const GameAerodrome *aerodrome) {
   InfoString_Set(info, "name", aerodrome->name);
   InfoString_Set(info, "team", va("%d", aerodrome->team ? aerodrome->team->id : TEAM_NONE));
   InfoString_Set(info, "air", aerodrome->air ? "1" : "0");
-  InfoString_Set(info, "entity", va("%d", aerodrome->entity->s.number));
+  if (aerodrome->point) {
+    const Vec3 o = aerodrome->entity->s.origin;
+    InfoString_Set(info, "origin", va("%d %d %d", (int32_t) o.x, (int32_t) o.y, (int32_t) o.z));
+  } else {
+    InfoString_Set(info, "entity", va("%d", aerodrome->entity->s.number));
+  }
   InfoString_Set(info, "spawns", va("%u", aerodrome->spawnPoints.count));
   if (*aerodrome->aircraft) {
     InfoString_Set(info, "aircraft", aerodrome->aircraft);
@@ -618,6 +631,45 @@ static void G_Aerodrome_Publish(const GameAerodrome *aerodrome) {
  target : The targetname of its func_aerodrome.
  angle : The way the aircraft faces.
 */
+
+/**
+ * @brief Adds the aerodrome of last resort, an air start in the middle of the level's sky, to a level that
+ * has none: a map is a place, and the scenario that is overlaid on it defines where its pilots start. It
+ * belongs to no team, so every team's pilots may start at it, and keeps every aircraft. Its eight
+ * spawn points fly east in two ranks.
+ */
+static void G_Aerodrome_InitFallback(Vector *spots[MAX_AERODROMES]) {
+
+  const Box3 bounds = gi.Bsp()->models[0].bounds;
+  Vec3 center = Box3_Center(bounds);
+  center.z = Maxf(center.z, bounds.mins.z + 800.f);
+
+  GameEntity *ent = G_AllocEntity("func_aerodrome");
+  ent->s.origin = center;
+  ent->solid = SOLID_NOT;
+  ent->moveType = MOVE_TYPE_NONE;
+
+  GameAerodrome *aerodrome = &gameAerodromes[gameNumAerodromes++];
+  *aerodrome = (GameAerodrome) {
+    .entity = ent,
+    .air = true,
+    .point = true,
+    .maxHealth = G_AERODROME_HEALTH,
+    .health = G_AERODROME_HEALTH,
+    .points = G_AERODROME_POINTS,
+    .repair = 1000 * (uint32_t) G_AERODROME_REPAIR,
+  };
+  Str_Copy(aerodrome->name, "Air start", sizeof(aerodrome->name));
+
+  for (int32_t i = 0; i < 8; i++) {
+    GameEntity *spot = G_AllocEntity("info_player_team_any");
+    spot->s.origin = Vec3_Add(center, MakeVec3((i % 4 - 1.5f) * 80.f, (i / 4 - 0.5f) * 80.f, (i / 4) * 30.f));
+    spot->s.angles = Vec3_Zero();
+    G_AddSpawn(&spots[0], spot);
+  }
+
+  gi.Print("  No aerodrome in the level: an air start in the middle of its sky\n");
+}
 
 /**
  * @see g_aces.h
@@ -644,6 +696,12 @@ void G_InitAerodromes(void) {
     spot->classname = team ? team->spawn : "info_player_team_any";
 
     G_AddSpawn(&spots[i], spot);
+  }
+
+  // a level that defines no aerodrome, no field and no air start, as a map played without a scenario, is flown
+  // from the middle of its sky, so that it is playable as it is
+  if (gameNumAerodromes == 0) {
+    G_Aerodrome_InitFallback(spots);
   }
 
   for (int32_t i = 0; i < gameNumAerodromes; i++) {

@@ -725,8 +725,10 @@ void Entity_Overlay(List *entities, const char *string, const char *name) {
       continue;
     }
 
-    // a new entity, which has no brush: every brush of the map's is its own entity's
-    if (*Entity_Value(entity, "model")->string == '*' || Entity_Overlay_brush(entities, classname)) {
+    // a new entity, which has no brush: every brush of the map's is its own entity's, but for a point that the
+    // overlay places by an origin of its own, as a scenario adds a place aloft to the map's aerodromes
+    const bool point = (Entity_Value(entity, "origin")->parsed & ENTITY_VEC3) && !*Entity_Value(entity, "model")->string;
+    if (*Entity_Value(entity, "model")->string == '*' || (!point && Entity_Overlay_brush(entities, classname))) {
       Com_Warn("%s: entity %d adds %s%s%s, which needs a brush: only the map's own can be overridden\n",
                name, number, classname, *value ? " " : "", value);
       Entity_Free(entity);

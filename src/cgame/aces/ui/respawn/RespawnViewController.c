@@ -147,10 +147,18 @@ static bool readSpawnPlaces(void) {
     InfoString_Get(info, "closed", value, sizeof(value));
     place->closed = *value != '\0';
 
-    InfoString_Get(info, "entity", value, sizeof(value));
-    if (!aerodromeCenter((int32_t) strtol(value, NULL, 10), &place->center)) {
-      read = false;
-      continue;
+    // a place aloft that a scenario adds publishes its point, and the rest are brushes of the level's
+    InfoString_Get(info, "origin", value, sizeof(value));
+    if (*value) {
+      Vec3 point = Vec3_Zero();
+      sscanf(value, "%f %f %f", &point.x, &point.y, &point.z);
+      place->center = point;
+    } else {
+      InfoString_Get(info, "entity", value, sizeof(value));
+      if (!aerodromeCenter((int32_t) strtol(value, NULL, 10), &place->center)) {
+        read = false;
+        continue;
+      }
     }
 
     if (place->air) {

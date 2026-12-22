@@ -968,15 +968,13 @@ START_TEST(bot_prefers_its_machines)
 END_TEST
 
 /**
- * @brief cappy's worldspawn and aerodromes, as its map has them: each team's field, and then each
- * team's air start.
+ * @brief cappy's worldspawn and aerodromes, as its map has them: each team's field alone. Each scenario
+ * adds its team's air starts, which are points, with an origin and no brush.
  */
 static const char *const cappyAerodromes =
   "{ \"classname\" \"worldspawn\" \"message\" \"Cappy\" }\n"
   "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Bertangles\" \"targetname\" \"bertangles\" \"model\" \"*1\" }\n"
-  "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Cappy\" \"targetname\" \"cappy\" \"model\" \"*2\" }\n"
-  "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Air start near Chuignes\" \"targetname\" \"air_chuignes\" \"model\" \"*3\" }\n"
-  "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Air start near Dompierre\" \"targetname\" \"air_dompierre\" \"model\" \"*4\" }\n";
+  "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Cappy\" \"targetname\" \"cappy\" \"model\" \"*2\" }\n";
 
 enum { BERTANGLES, CAPPY, AIR_CHUIGNES, AIR_DOMPIERRE, NUM_CAPPY_AERODROMES };
 
