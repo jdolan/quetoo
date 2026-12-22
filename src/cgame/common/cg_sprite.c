@@ -279,6 +279,7 @@ void Cg_AddSprites(void) {
           .dir = s->dir,
           .axis = s->axis,
           .lighting = s->lighting,
+          .opacity = s->opacity + (s->endOpacity - s->opacity) * life,
         });
         break;
       case SPRITE_BEAM: {

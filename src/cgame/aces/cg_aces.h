@@ -380,10 +380,17 @@ void Cg_AddFlakTrails(void);
 void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth);
 
 /**
- * @brief A column of spray, thrown up from the surface of water at the point by what struck it: a
- * shell, or an aircraft. At a scale of 1, as a 4.5 inch shell's, it rises 20 m at most.
+ * @brief The opacity of water thrown up, by a shell or a crash, which covers what is behind it, as spray
+ * does, rather than adding light to it.
  */
-void Cg_WaterSpray(const Vec3 point, float scale);
+#define CG_SPRAY_OPACITY .85f
+
+/**
+ * @return The color of water thrown up, the cloud puff's gray brought up to white, in the light of the
+ * sky and the sun this frame. The renderer lights a sprite by the level's lights and the dynamic ones
+ * alone, which leave one in the open unlit, black, so spray is lit here, and drawn with no `lighting`.
+ */
+Vec3 Cg_SprayColor(void);
 
 /**
  * @brief An anti-aircraft gun's shell bursting in the air: a red flash, its fragments flung out, and a
@@ -721,14 +728,15 @@ void Cg_Burst(const Vec3 origin, float scale);
 
 /**
  * @brief An aircraft crashing, as violently as the velocity it struck at: a flash and a fireball of its
- * fuel, flung on along its way; splinters of its wood and scraps of its fabric; on the ground, a fountain
- * and clods of earth, its shock racing out along the ground, a cloud of dust, a crater, and its spilled
- * fuel burning; on water, a column of spray; and black smoke. Its wreck burns on, by its engine's fire,
- * unless it came down in water.
+ * fuel, flung on along its way, and black smoke; splinters of its wood and scraps of its fabric; and on
+ * the ground, a fountain and clods of earth, its shock racing out along the ground, a cloud of dust, a
+ * crater, and its spilled fuel burning. Its wreck burns on, by its engine's fire. In water, nothing
+ * burns: it throws up a plume and a sheet of spray, droplets, foam and a mist, and its wreck sinks.
  * @param origin Where it struck: the ground beneath it, if near, is where its fire and earth go up, and
  * the surface of water that it is in, or that lies beneath it, is where its spray does.
+ * @return True if it came down in water.
  */
-void Cg_Crash(const Vec3 origin, const Vec3 velocity);
+bool Cg_Crash(const Vec3 origin, const Vec3 velocity);
 
 /**
  * @brief The server's word of an aircraft's crash: its fire and earth where it struck, and its wreck's
@@ -930,9 +938,10 @@ void Cg_RideAircraft(const ClientEntity *ent, const PMoveAircraft *a, Vec3 *orig
  * @param ent The aircraft that crashed, or its wreck.
  * @param origin Where it struck, and the attitude it struck at.
  * @param velocity The velocity it struck at.
+ * @param wet True if it came down in water, where none of it burns.
  * @return What it scattered, as `Cg_ScatteredFrom` takes it.
  */
-int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity);
+int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity, bool wet);
 
 /**
  * @brief Draws the aircraft without what was scattered from it, as `Cg_ScatterAircraft` gave it, without

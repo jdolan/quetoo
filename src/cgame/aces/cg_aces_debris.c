@@ -119,7 +119,12 @@ static int32_t nextFire;
 #define CG_CRASH_SAMPLE "aircraft/crash/crunch"
 #define CG_FIRE_SAMPLE "aircraft/crash/fire"
 
-static SoundSample *crashSample, *fireSample;
+/**
+ * @brief An aircraft striking water: a body entering it, played half an octave down, for its weight.
+ */
+#define CG_SPLASH_SAMPLE "misc/water_in"
+
+static SoundSample *crashSample, *fireSample, *splashSample;
 
 /**
  * @brief The gain of a fire of spilled fuel, as it roars at its height, which dies down with it.
@@ -159,6 +164,7 @@ void Cg_LoadDebris(void) {
 
   crashSample = cgi.LoadSample(CG_CRASH_SAMPLE, ASSET_CONTEXT_SOUNDS);
   fireSample = cgi.LoadSample(CG_FIRE_SAMPLE, ASSET_CONTEXT_SOUNDS);
+  splashSample = cgi.LoadSample(CG_SPLASH_SAMPLE, ASSET_CONTEXT_SOUNDS);
 }
 
 /**
@@ -817,6 +823,134 @@ static void Cg_CrashFireball(const Vec3 point, const Vec3 up, const Vec3 heading
 }
 
 /**
+ * @brief The water that an aircraft throws up, as violently as it struck: a plume of spray, rising some
+ * 10 to 20 m and falling back; a sheet of it flung on along its way, and out to either side; droplets
+ * that fall back to the surface; foam spreading out on the surface in rings; and a mist that hangs over
+ * it, and drifts.
+ */
+static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
+
+  // a gentle ditching still throws up a plume, a violent one twice as much
+  const float w = .5f + .5f * k;
+
+  const Vec3 spray = Cg_SprayColor();
+
+  // the plume, which falls back
+  for (int32_t i = 0; i < (int32_t) (36.f * w); i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.puffCloud,
+      .origin = Vec3_Add(point, MakeVec3(RandomRangef(-2.f, 2.f) * w, RandomRangef(-2.f, 2.f) * w, RandomRangef(0.f, 1.f))),
+      .velocity = Vec3_Fmaf(MakeVec3(RandomRangef(-2.5f, 2.5f), RandomRangef(-2.5f, 2.5f), RandomRangef(8.f, 20.f) * w),
+                            RandomRangef(0.f, 6.f) * k, heading),
+      .acceleration.z = -PM_GRAVITY,
+      .size = RandomRangef(2.5f, 4.5f) * w,
+      .sizeVelocity = 2.f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.5f, .5f),
+      .lifetime = RandomRangeu(1800, 3000),
+      .color = spray,
+      .endColor = spray,
+      .opacity = CG_SPRAY_OPACITY,
+      .flags = SPRITE_BLEND,
+    });
+  }
+
+  // the sheet, flung on along its way, and out to either side; all about it, if it struck straight down
+  const bool along = Vec3_Length(heading) > 0.f;
+  const float bearing = along ? atan2f(heading.y, heading.x) : RandomRadian();
+  const float fan = along ? Radians(75.f) : (float) M_PI;
+
+  for (int32_t i = 0; i < (int32_t) (30.f * w); i++) {
+    const float yaw = bearing + RandomRangef(-fan, fan);
+    const Vec3 out = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.puffCloud,
+      .origin = Vec3_Fmaf(Vec3_Add(point, MakeVec3(0.f, 0.f, .5f)), RandomRangef(0.f, 2.f), out),
+      .velocity = Vec3_Fmaf(MakeVec3(0.f, 0.f, RandomRangef(4.f, 10.f) * w), RandomRangef(6.f, 16.f) * w, out),
+      .acceleration.z = -PM_GRAVITY,
+      .friction = 1.f,
+      .size = RandomRangef(1.5f, 3.f) * w,
+      .sizeVelocity = 2.5f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-1.f, 1.f),
+      .lifetime = RandomRangeu(1400, 2200),
+      .color = spray,
+      .endColor = spray,
+      .opacity = CG_SPRAY_OPACITY,
+      .flags = SPRITE_BLEND,
+    });
+  }
+
+  // the droplets, each until it falls back to the surface
+  for (int32_t i = 0; i < (int32_t) (80.f * w); i++) {
+    const float yaw = bearing + RandomRangef(-fan, fan) * RandomRangef(.3f, 1.f);
+    const float rise = RandomRangef(6.f, 20.f) * w;
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = Vec3_Add(point, MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), .3f)),
+      .velocity = Vec3_Fmaf(MakeVec3(0.f, 0.f, rise), RandomRangef(2.f, 14.f) * w, MakeVec3(cosf(yaw), sinf(yaw), 0.f)),
+      .acceleration.z = -PM_GRAVITY,
+      .size = RandomRangef(.15f, .35f),
+      .lifetime = (uint32_t) (2000.f * rise / PM_GRAVITY),
+      .color = spray,
+      .endColor = spray,
+      .opacity = 1.f,
+      .endOpacity = .6f,
+      .flags = SPRITE_BLEND,
+    });
+  }
+
+  // the foam, spreading out on the surface in rings, and lying where it struck
+  const Vec3 surface = Vec3_Add(point, MakeVec3(0.f, 0.f, .1f));
+
+  for (int32_t i = 0; i < 2; i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = i ? cgameMedia.sprites.waterRing2 : cgameMedia.sprites.waterRing,
+      .origin = surface,
+      .dir = Vec3_Up(),
+      .size = 4.f * w,
+      .sizeVelocity = (i ? 7.f : 12.f) * w,
+      .sizeAcceleration = (i ? -2.f : -4.f) * w,
+      .rotation = RandomRadian(),
+      .lifetime = i ? 3200 : 2400,
+      .color = Vec3_Scale(spray, .5f),
+    });
+  }
+
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.waterCircle,
+    .origin = surface,
+    .dir = Vec3_Up(),
+    .size = 9.f * w,
+    .sizeVelocity = 2.f * w,
+    .rotation = RandomRadian(),
+    .lifetime = 5000,
+    .color = Vec3_Scale(spray, .35f),
+  });
+
+  // the mist that hangs over it, and drifts
+  for (int32_t i = 0; i < 8; i++) {
+    Cg_AddWindSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.puffCloud,
+      .origin = Vec3_Add(point, MakeVec3(RandomRangef(-4.f, 4.f) * w, RandomRangef(-4.f, 4.f) * w, RandomRangef(2.f, 6.f) * w)),
+      .velocity = MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), RandomRangef(.5f, 2.f)),
+      .friction = .5f,
+      .size = RandomRangef(7.f, 11.f) * w,
+      .sizeVelocity = 1.5f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.2f, .2f),
+      .lifetime = RandomRangeu(4000, 7000),
+      .color = spray,
+      .endColor = spray,
+      .opacity = .3f,
+      .flags = SPRITE_BLEND,
+    });
+  }
+}
+
+/**
  * @brief The splinters of its wood and the scraps of its fabric, and sparks from its engine, flung out
  * along its way as it breaks up.
  */
@@ -944,7 +1078,7 @@ static void Cg_CrashEarth(const Vec3 point, const Vec3 up, const Vec3 heading, f
 /**
  * @see cg_aces.h
  */
-void Cg_Crash(const Vec3 origin, const Vec3 velocity) {
+bool Cg_Crash(const Vec3 origin, const Vec3 velocity) {
 
   const float speed = Vec3_Length(velocity);
   const float k = Cg_CrashScale(speed);
@@ -956,8 +1090,8 @@ void Cg_Crash(const Vec3 origin, const Vec3 velocity) {
   Vec3 ground, normal;
   const bool landed = Cg_CrashGround(origin, &ground, &normal);
 
-  // in water, it goes up where it struck the water, throwing up a column of spray, and nothing
-  // burns, and no earth is thrown
+  // in water, it throws up the water where it struck its surface, and nothing burns, and no earth is
+  // thrown
   Vec3 surface;
   const bool wet = Cg_CrashWater(origin, &surface);
 
@@ -965,10 +1099,11 @@ void Cg_Crash(const Vec3 origin, const Vec3 velocity) {
   const Vec3 up = landed && !wet ? normal : Vec3_Up();
 
   if (wet) {
-    Cg_WaterSpray(point, Maxf(k, .5f));
+    Cg_CrashSplash(point, heading, k);
+  } else {
+    Cg_CrashFireball(point, up, heading, k);
   }
 
-  Cg_CrashFireball(point, up, heading, k);
   Cg_CrashSplinters(point, up, heading, velocity, k);
 
   if (landed && !wet) {
@@ -976,14 +1111,24 @@ void Cg_Crash(const Vec3 origin, const Vec3 velocity) {
     Cg_AddFire(Vec3_Fmaf(point, .2f, up), k);
   }
 
-  // its fuel goes up, and its airframe breaks up, the heavier the deeper
+  // its fuel goes up, or the water, and its airframe breaks up, the heavier the deeper
   const int32_t pitch = (int32_t) lroundf(-TONES_PER_OCTAVE * .25f * (k - 1.f));
 
-  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
-    .origin = point,
-    .sample = cgameMedia.sounds.explosion,
-    .pitch = pitch,
-  });
+  if (wet) {
+    if (splashSample) {
+      Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+        .origin = point,
+        .sample = splashSample,
+        .pitch = pitch - TONES_PER_OCTAVE / 2,
+      });
+    }
+  } else {
+    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+      .origin = point,
+      .sample = cgameMedia.sounds.explosion,
+      .pitch = pitch,
+    });
+  }
 
   if (crashSample) {
     Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
@@ -993,6 +1138,8 @@ void Cg_Crash(const Vec3 origin, const Vec3 velocity) {
       .gain = Clampf(.4f + .6f * k, .5f, 1.f),
     });
   }
+
+  return wet;
 }
 
 /**
@@ -1014,11 +1161,11 @@ void Cg_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
     return;
   }
 
-  Cg_Crash(origin, velocity);
+  const bool wet = Cg_Crash(origin, velocity);
 
   // its wreck is new in this frame, which has not yet been drawn: its state is where it struck
   if (ent) {
-    Cg_ScatterAircraft(ent, ent->current.origin, ent->current.angles, velocity);
+    Cg_ScatterAircraft(ent, ent->current.origin, ent->current.angles, velocity, wet);
   }
 }
 
@@ -1036,9 +1183,9 @@ void Cg_PredictCrash(const PMove *pm) {
   ownCrash.time = cgi.client->unclampedTime;
   ownCrash.origin = pm->s.origin;
 
-  Cg_Crash(pm->s.origin, velocity);
+  const bool wet = Cg_Crash(pm->s.origin, velocity);
 
-  ownCrash.scattered = Cg_ScatterAircraft(cgi.client->entity, pm->s.origin, pm->s.viewAngles, velocity);
+  ownCrash.scattered = Cg_ScatterAircraft(cgi.client->entity, pm->s.origin, pm->s.viewAngles, velocity, wet);
 }
 
 /**
