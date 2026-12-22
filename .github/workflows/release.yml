@@ -549,11 +549,15 @@ jobs:
         cp quetoo-aarch64-pc-linux-rpm/quetoo-client-*.aarch64.rpm quetoo-aarch64-pc-linux-rpm/quetoo-client-aarch64-pc-linux.rpm
         cp quetoo-aarch64-pc-linux-rpm/quetoo-server-*.aarch64.rpm quetoo-aarch64-pc-linux-rpm/quetoo-server-aarch64-pc-linux.rpm
 
+        # GitHub holds a release's notes to 125,000 characters, and a release that follows a long
+        # branch has more commits than that holds, so the notes list the newest 200 and link to the
+        # rest. They go to gh as a file, since Linux holds one argument to 128 KiB.
         prev_tag=$(git describe --tags --abbrev=0 "$VERSION^" 2>/dev/null || true)
-        if [ -n "$prev_tag" ]; then
-          changelog=$(git log "$prev_tag..$VERSION" --pretty=format:"- [\`%h\`](https://github.com/${{ github.repository }}/commit/%H) %s" --no-merges)
-        else
-          changelog=$(git log "$VERSION" --pretty=format:"- [\`%h\`](https://github.com/${{ github.repository }}/commit/%H) %s" --no-merges)
+        range="${prev_tag:+$prev_tag..}$VERSION"
+        count=$(git rev-list --count --no-merges "$range")
+        changelog=$(git log "$range" --max-count=200 --pretty=format:"- [\`%h\`](https://github.com/${{ github.repository }}/commit/%H) %s" --no-merges)
+        if [ -n "$prev_tag" ] && [ "$count" -gt 200 ]; then
+          changelog+=$'\n'"- And $((count - 200)) older commits, in [the full comparison](https://github.com/${{ github.repository }}/compare/$prev_tag...$VERSION)."
         fi
 
         notes=$(cat <<EOF
@@ -593,6 +597,7 @@ jobs:
         $changelog
         EOF
         )
+        printf '%s\n' "$notes" > notes.md
 
         assets=(
           quetoo-arm64-apple-darwin/quetoo-arm64-apple-darwin.dmg
@@ -610,10 +615,10 @@ jobs:
         )
 
         if gh release view "$VERSION" >/dev/null 2>&1; then
-          gh release edit "$VERSION" --title "Quetoo $VERSION" --notes "$notes"
+          gh release edit "$VERSION" --title "Quetoo $VERSION" --notes-file notes.md
           gh release upload "$VERSION" --clobber "${assets[@]}"
         else
-          gh release create "$VERSION" --title "Quetoo $VERSION" --notes "$notes" "${assets[@]}"
+          gh release create "$VERSION" --title "Quetoo $VERSION" --notes-file notes.md "${assets[@]}"
         fi
 
   # Aces's release follows Quetoo's, so that Quetoo's stays the latest, and so that a failed Quetoo
@@ -649,8 +654,13 @@ jobs:
 
         prev_tag=$(git describe --tags --abbrev=0 --match 'aces-v*' "$SHA^" 2>/dev/null || \
                    git describe --tags --abbrev=0 --match 'v*' "$SHA^" 2>/dev/null || true)
+        # As Quetoo's: the newest 200 commits, and a link to the rest.
         if [ -n "$prev_tag" ]; then
-          changelog=$(git log "$prev_tag..$SHA" --pretty=format:"- [\`%h\`](https://github.com/${{ github.repository }}/commit/%H) %s" --no-merges)
+          count=$(git rev-list --count --no-merges "$prev_tag..$SHA")
+          changelog=$(git log "$prev_tag..$SHA" --max-count=200 --pretty=format:"- [\`%h\`](https://github.com/${{ github.repository }}/commit/%H) %s" --no-merges)
+          if [ "$count" -gt 200 ]; then
+            changelog+=$'\n'"- And $((count - 200)) older commits, in [the full comparison](https://github.com/${{ github.repository }}/compare/$prev_tag...$SHA)."
+          fi
         else
           changelog="The first release of Aces."
         fi
@@ -676,6 +686,7 @@ jobs:
         $changelog
         EOF
         )
+        printf '%s\n' "$notes" > notes.md
 
         assets=(
           aces-arm64-apple-darwin/aces-arm64-apple-darwin.dmg
@@ -685,10 +696,10 @@ jobs:
         )
 
         if gh release view "$tag" >/dev/null 2>&1; then
-          gh release edit "$tag" --title "Aces $VERSION" --notes "$notes" --latest=false
+          gh release edit "$tag" --title "Aces $VERSION" --notes-file notes.md --latest=false
           gh release upload "$tag" --clobber "${assets[@]}"
         else
-          gh release create "$tag" --target "$SHA" --title "Aces $VERSION" --notes "$notes" --latest=false "${assets[@]}"
+          gh release create "$tag" --target "$SHA" --title "Aces $VERSION" --notes-file notes.md --latest=false "${assets[@]}"
         fi
 
   publish-itch:
