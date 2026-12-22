@@ -1,0 +1,72 @@
+{
+  "class": "View",
+  "identifier": "aircraftViewer",
+  "subviews": [
+    {
+      "class": "AircraftModelView",
+      "identifier": "model"
+    },
+    {
+      "class": "Panel",
+      "identifier": "viewerPanel",
+      "contentView": {
+        "subviews": [
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Aircraft"
+              }
+            },
+            "control": {
+              "class": "Select",
+              "identifier": "aircraft"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Livery"
+              }
+            },
+            "control": {
+              "class": "Select",
+              "identifier": "livery"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Time of day"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "time"
+            }
+          }
+        ]
+      },
+      "accessoryView": {
+        "subviews": [
+          {
+            "class": "Button",
+            "identifier": "turn",
+            "title": {
+              "text": "Turn"
+            }
+          },
+          {
+            "class": "Button",
+            "identifier": "close",
+            "title": {
+              "text": "Close"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

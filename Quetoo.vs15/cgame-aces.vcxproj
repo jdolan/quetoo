@@ -38,6 +38,7 @@
     <ClInclude Include="..\src\game\common\bg_nav.h" />
     <ClInclude Include="..\src\cgame\aces\ui\controls\FlightControlsViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftViewerViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\WindView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\main\AcesMainViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.h" />
@@ -95,6 +96,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_parts.c" />
     <ClCompile Include="..\src\cgame\aces\ui\controls\FlightControlsViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftViewerViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\WindView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\main\AcesMainViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.c" />

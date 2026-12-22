@@ -22,6 +22,7 @@
 #include "cg_aces.h"
 
 #include "AcesMainViewController.h"
+#include "AircraftViewerViewController.h"
 #include "HomeViewController.h"
 #include "RespawnViewController.h"
 #include "MarkersView.h"
@@ -70,13 +71,15 @@ static struct {
 static bool installed;
 
 /**
- * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; when the pilot
- * died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait;
- * and whether it has been seen since it was opened, after which Escape may hide it.
+ * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the aircraft
+ * viewer; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was
+ * opened for this wait; and whether it has been seen since it was opened, after which Escape may hide
+ * it.
  */
 static struct {
   MainViewController *mainMenu;
   RespawnViewController *respawn;
+  AircraftViewerViewController *viewer;
   uint32_t died, rested;
   bool respawnOpened, respawnShown;
 } module;
@@ -135,6 +138,61 @@ RespawnViewController *Cg_Respawn(void) {
   }
 
   return module.respawn;
+}
+
+/**
+ * @brief Opens the aircraft viewer over the menus: `aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]`.
+ * The aircraft is the pilot's own, as their `aircraft` setting names it, if none is named. A yaw
+ * stands it at that yaw, as a drag does, and a pitch and a zoom place the camera.
+ */
+static void Cg_AircraftViewer_f(void) {
+
+  if (!module.viewer) {
+    module.viewer = (AircraftViewerViewController *) $((ViewController *) alloc(AircraftViewerViewController), init);
+  }
+
+  const char *aircraft = cgi.Argv(1);
+  $(module.viewer, setAircraft, *aircraft ? aircraft : cgi.GetCvar("aircraft")->string);
+
+  AircraftModelView *model = module.viewer->model;
+
+  if (*cgi.Argv(2)) {
+    model->turning = false;
+    model->yaw = strtof(cgi.Argv(2), NULL);
+  }
+
+  // as far as a drag pitches it, and as near and far as the mouse wheel brings it
+  if (*cgi.Argv(3)) {
+    model->pitch = Clampf(strtof(cgi.Argv(3), NULL), -85.f, 85.f);
+  }
+
+  if (*cgi.Argv(4)) {
+    model->zoom = Clampf(strtof(cgi.Argv(4), NULL), .25f, 4.f);
+  }
+
+  if (cgi.TopViewController() != (ViewController *) module.viewer) {
+    cgi.PushViewController((ViewController *) module.viewer);
+  }
+
+  cgi.SetKeyDest(KEY_UI);
+}
+
+/**
+ * @brief Updates the aircraft viewer while it shows, and closes it as the game takes the keys back: it
+ * shows over the menus, which Escape hides, and would else be left among them. The console, which a
+ * pilot tuning the picture types in, leaves it open.
+ */
+static void Cg_UpdateAircraftViewer(void) {
+
+  if (!module.viewer || cgi.TopViewController() != (ViewController *) module.viewer) {
+    return;
+  }
+
+  if (cgi.GetKeyDest() == KEY_GAME) {
+    cgi.PopViewController();
+  } else {
+    $(module.viewer, update);
+  }
 }
 
 /**
@@ -337,6 +395,8 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
   Cg_UpdateSky();
 
   Cg_UpdateRespawn();
+
+  Cg_UpdateAircraftViewer();
 
   Cg_UpdateFlyButton();
 
@@ -780,6 +840,7 @@ void Cg_Module_Init(void) {
 
   cgi.AddCmd("nextAircraft", Cg_NextAircraft_f, CMD_CGAME, "Choose the next aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("prevAircraft", Cg_PrevAircraft_f, CMD_CGAME, "Choose the previous aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
+  cgi.AddCmd("aircraftViewer", Cg_AircraftViewer_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft as the world lights it, to turn and look about: aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named.");
   cgi.AddCmd("nextLivery", Cg_NextLivery_f, CMD_CGAME, "Choose the next livery of your aircraft, which you wear at once.");
   cgi.AddCmd("prevLivery", Cg_PrevLivery_f, CMD_CGAME, "Choose the previous livery of your aircraft, which you wear at once.");
 
@@ -908,6 +969,7 @@ void Cg_Module_Shutdown(void) {
   module.mainMenu = NULL;
 
   module.respawn = release(module.respawn);
+  module.viewer = release(module.viewer);
   module.respawnOpened = module.respawnShown = false;
   module.died = 0;
 

@@ -616,6 +616,9 @@
 		ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000012 /* RespawnViewController.json */; };
 		ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000013 /* RespawnViewController.css */; };
 		ACE5E0000000000000000021 /* AircraftModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000019 /* AircraftModelView.c */; };
+		ACE5E0000000000000000026 /* AircraftViewerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000022 /* AircraftViewerViewController.c */; };
+		ACE5E0000000000000000027 /* AircraftViewerViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000024 /* AircraftViewerViewController.json */; };
+		ACE5E0000000000000000028 /* AircraftViewerViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000025 /* AircraftViewerViewController.css */; };
 		ACE5E0000000000000000032 /* scoreboard.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000030 /* scoreboard.json */; };
 		ACE5E0000000000000000050 /* FlightControlsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000040 /* FlightControlsViewController.c */; };
 		ACE7C5E00000000000004003 /* AcesMainViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7C5E00000000000004001 /* AcesMainViewController.c */; };
@@ -2929,6 +2932,8 @@
 			dstPath = aces/ui/respawn;
 			dstSubfolderSpec = 16;
 			files = (
+				ACE5E0000000000000000028 /* AircraftViewerViewController.css in CopyFiles */,
+				ACE5E0000000000000000027 /* AircraftViewerViewController.json in CopyFiles */,
 				ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */,
 				ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */,
 			);
@@ -3562,6 +3567,10 @@
 		ACE5E0000000000000000013 /* RespawnViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = RespawnViewController.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000019 /* AircraftModelView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AircraftModelView.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000020 /* AircraftModelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AircraftModelView.h; sourceTree = "<group>"; };
+		ACE5E0000000000000000022 /* AircraftViewerViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AircraftViewerViewController.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000023 /* AircraftViewerViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AircraftViewerViewController.h; sourceTree = "<group>"; };
+		ACE5E0000000000000000024 /* AircraftViewerViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AircraftViewerViewController.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000025 /* AircraftViewerViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = AircraftViewerViewController.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000030 /* scoreboard.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = scoreboard.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000040 /* FlightControlsViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = FlightControlsViewController.c; sourceTree = "<group>"; };
 		ACE5F1700000000000000001 /* AcesBotCollectionItemView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesBotCollectionItemView.h; sourceTree = "<group>"; };
@@ -5547,6 +5556,10 @@
 			children = (
 				ACE5E0000000000000000019 /* AircraftModelView.c */,
 				ACE5E0000000000000000020 /* AircraftModelView.h */,
+				ACE5E0000000000000000025 /* AircraftViewerViewController.css */,
+				ACE5E0000000000000000022 /* AircraftViewerViewController.c */,
+				ACE5E0000000000000000023 /* AircraftViewerViewController.h */,
+				ACE5E0000000000000000024 /* AircraftViewerViewController.json */,
 				ACE5E0000000000000000013 /* RespawnViewController.css */,
 				ACE5E0000000000000000010 /* RespawnViewController.c */,
 				ACE5E0000000000000000011 /* RespawnViewController.h */,
@@ -9327,6 +9340,7 @@
 				A5A0AB1E0C0FFEE000000003 /* cg_aces_ambience.c in Sources */,
 				ACE5D9000000000000000003 /* cg_parts.c in Sources */,
 				ACE5E0000000000000000021 /* AircraftModelView.c in Sources */,
+				ACE5E0000000000000000026 /* AircraftViewerViewController.c in Sources */,
 				A59AEF1C24EAE9B9BC6855D6 /* WindView.c in Sources */,
 				A5D0D65B43D1A57824C88147 /* WindArrowView.c in Sources */,
 				A56047716ACDE5A0C68B4C56 /* TeamStripeView.c in Sources */,

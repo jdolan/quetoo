@@ -557,6 +557,19 @@ static void didClickSpectate(Button *button) {
 }
 
 /**
+ * @brief AircraftModelViewDelegate for the preview, a click on which opens it in the aircraft viewer.
+ */
+static void didClickPreview(AircraftModelView *view) {
+
+  if (view->aircraft < 0) {
+    return;
+  }
+
+  const char *name = Pm_Aircraft(view->aircraft)->name;
+  cgi.Cbuf(va("aircraftViewer %s%s%s\n", name, *view->livery ? "/" : "", view->livery));
+}
+
+/**
  * @see ViewController::loadView(ViewController *)
  */
 static void loadView(ViewController *self) {
@@ -590,6 +603,9 @@ static void loadView(ViewController *self) {
 
   this->spectate->delegate.didClick = didClickSpectate;
   this->spectate->delegate.self = self;
+
+  this->preview->delegate.didClick = didClickPreview;
+  this->preview->delegate.self = self;
 
   $(self, setView, view);
   release(view);
