@@ -10,22 +10,11 @@ worldspawn and of func_groups, and the highest top it meets is the ground there.
 all tool textures (common/, such as sky, caulk and clip) is not ground. So scenery stands on any map's
 brushes, not only on terrainfu's, and its extent is that of the ground brushes.
 
-Buildings stand along a terrain map's roads, and with --aerodrome-buildings also at the back of each
-func_aerodrome on the ground, or func_aerodrome_team1 or _team2, whichever its team: the manifest's "aerodrome" kind, such
-as hangars, which is drawn nowhere else. An aerodrome aloft, whose brushes bound no ground, is an air start, and has
-none. A field's back is the end its spawn points (info_aircraft_spawn, which target it) stand at, behind them as they
-face down it. The buildings stand on an arc about a point on the field's middle line, opening toward the field, spread
-over --aerodrome-span degrees at --aerodrome-radius, their doors toward the arc's center. The arc sits as far forward as
-keeps every building --aerodrome-gap from the next and --aerodrome-clearance from the spawn points and from the strip
-the aircraft taxi out along, so as much of it as can stands on the levelled field. Each building stands on the ground
-with its foundation and in its hull of clip, as those along the roads do.
-
-A map holds no aerodrome of its own: each scenario lays its fields out where it likes. --flats gives the map's flats
-instead, the level ground `terrainfu level` makes for them, as a flats file: one to a line, `X Y LENGTH WIDTH HEADING`
-(toolcommon.load_flats). The buildings along the roads keep --flat-keep-out from each flat's middle, and the aerodrome
-buildings stand at the back of each as at a field laid out on it: the field the flat's size, and FLAT_SPAWNS spawn
-points across its back, FLAT_SPAWN_GAP apart and FLAT_SPAWN_IN in from its end, facing down it toward HEADING. Neither
-is written to the map. A scenario's field on a flat has its spawn points where these are, to clear the hangars.
+Buildings stand along a terrain map's roads. A map holds no aerodrome of its own: each scenario lays its fields out
+where it likes, and stands their hangars (misc_hangar) and windsocks. --flats gives the map's flats, the level ground
+`terrainfu level` makes for the fields, as a flats file: one to a line, `X Y LENGTH WIDTH HEADING`
+(toolcommon.load_flats). The buildings keep --flat-keep-out from each flat's middle. The manifest's "aerodrome" kind,
+the hangars, is drawn nowhere.
 
 A density mask is an image over the ground's extent, with its top row to the north, as a heightmap is.
 A channel's value is the chance that a model is kept there. By convention the channels are R for roads,
@@ -744,219 +733,8 @@ def infill(terrain: TerrainMap, b: Buildings, pool: list, rng, place, draw) -> i
   return placed
 
 
-@dataclass
-class Aerodromes:
-  """A pass of buildings at the aerodromes: how many to stand at each, and the arc they stand on."""
-  count: int
-  radius: float = 180.0
-  span: float = 140.0
-  gap: float = 8.0
-  clearance: float = 15.0
-  max_slope: float = 90.0
-  seed: int = 0
-
-
-# how far past a field's brushes a ground spawn point may stand and still be the field's, how far behind the
-# field's back to look for room for the arc, and the step of that search, in units
-AERODROME_REACH = 150.0
-AERODROME_STEP = 0.5
-
-
-def aerodrome_spawns(field_entity, entities) -> list:
-  """The spawn points of an aerodrome: each info_aircraft_spawn that targets it, by its targetname, as
-  (x, y, yaw), the yaw in radians."""
-  target = field_entity.keys.get("targetname")
-  spawns = []
-  for e in entities:
-    if target and e.classname == "info_aircraft_spawn" and e.keys.get("target") == target and "origin" in e.keys:
-      x, y = (float(v) for v in e.keys["origin"].split()[:2])
-      angle = e.keys["angles"].split()[1] if "angles" in e.keys else e.keys.get("angle", "0")
-      spawns.append((x, y, math.radians(float(angle))))
-  return spawns
-
-
-def aerodrome_aloft(field_entity, ground: Ground) -> bool:
-  """True for an aerodrome aloft, an air start, as the game finds it: its brushes bound no ground, their bottom
-  above the ground under each of their corners and their middle."""
-  corners = [c for lines in field_entity.brushes for c in brush_vertices(brush_planes(lines))]
-  if not corners:
-    return False
-  bottom = min(c[2] for c in corners)
-  middle = (sum(c[0] for c in corners) / len(corners), sum(c[1] for c in corners) / len(corners))
-  for x, y in [(c[0], c[1]) for c in corners] + [middle]:
-    at = ground.at(x, y)
-    if at and at[0] >= bottom:
-      return False
-  return True
-
-
-def aerodrome_fields(entities, ground: Ground) -> list:
-  """The aerodromes on the ground, each a func_aerodrome* with a brush that is not aloft."""
-  return [e for e in entities if e.classname.startswith("func_aerodrome") and e.brushes and not aerodrome_aloft(e, ground)]
-
-
-# a flat's field, as the aerodrome buildings find its back: how many spawn points stand across its back, how far apart,
-# and how far in from its end; how far its brush reaches below the ground and above it; and how far from each flat's
-# middle the buildings along the roads keep, by default
-FLAT_SPAWNS = 8
-FLAT_SPAWN_GAP = 35.0
-FLAT_SPAWN_IN = 40.0
-FLAT_BRUSH = (5.0, 25.0)
+# how far from each flat's middle the buildings along the roads keep, by default
 FLAT_KEEP_OUT = 600.0
-
-
-def flat_fields(flats: list, ground: Ground) -> list:
-  """The fields laid out on the flats, for the aerodrome buildings to stand at the back of, as entities: a
-  func_aerodrome over each flat, from FLAT_BRUSH below the ground at its middle to above it, and its spawn points
-  across its back, facing down it. They are not written to the map."""
-  entities = []
-  for k, flat in enumerate(flats, 1):
-    c, s = math.cos(math.radians(flat.heading)), math.sin(math.radians(flat.heading))
-
-    def at(u, v):
-      return flat.x + u * c - v * s, flat.y + u * s + v * c
-
-    hit = ground.at(flat.x, flat.y)
-    if hit is None:
-      raise SceneryError(f"no ground under the flat at {fmt(flat.x)} {fmt(flat.y)}")
-    z = hit[0]
-    hu, hv = flat.length / 2, flat.width / 2
-    corners = [at(u, v) for u, v in ((-hu, -hv), (hu, -hv), (hu, hv), (-hu, hv))]
-    name = f"flat{k}"
-    entities.append(Entity({"classname": "func_aerodrome", "name": f"the flat at {fmt(flat.x)} {fmt(flat.y)}",
-                            "targetname": name},
-                           [prism_brush(corners, round(z - FLAT_BRUSH[0], 2), round(z + FLAT_BRUSH[1], 2),
-                                        "common/trigger")]))
-    for n in range(FLAT_SPAWNS):
-      x, y = at(-hu + FLAT_SPAWN_IN, (n - (FLAT_SPAWNS - 1) / 2) * FLAT_SPAWN_GAP)
-      entities.append(Entity({"classname": "info_aircraft_spawn", "target": name,
-                              "origin": f"{fmt(round(x, 2))} {fmt(round(y, 2))} {fmt(round(z + 2, 2))}",
-                              "angles": f"0 {fmt(flat.heading)} 0"}))
-  return entities
-
-
-def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -> tuple:
-  """Stands `a.count` buildings of the manifest's "aerodrome" kind at the back of each func_aerodrome (or func_aerodrome_team1 or _team2), on an
-  arc that opens toward the field, each with its doors toward the field's middle.
-
-  A field's own frame has u down the field, the way its ground spawn points face, and v across it. Its back
-  is the end its spawn points stand at: behind them, where u is less than theirs. The arc is `a.radius` about
-  a point on the field's middle line, spread over `a.span` degrees about the direction of the back, its
-  buildings at equal steps of angle. The point is the one furthest down the field where every building
-  stands clear of the others by `a.gap`, of every spawn point and of the strip the aircraft taxi out along
-  by `a.clearance`, and where it can stand on the ground; so the arc sits as far forward, on the levelled
-  field, as the spawn points allow. The strip runs from the spawn points down the field, across their width.
-
-  Returns the buildings' entities, and a report for each field: its name, the buildings placed, how far the
-  ground under them departs from the field's level, and how far the rearmost reaches past the field's back.
-  """
-  halls = [building for building in manifest if building.category == "aerodrome"]
-  if not halls:
-    raise SceneryError("the manifest has no building of the aerodrome kind")
-  if a.count <= 0 or a.radius <= 0 or not 0 <= a.span < 360 or a.gap < 0 or a.clearance < 0:
-    raise SceneryError("the aerodrome buildings need a positive count and radius, a span from 0 to 360 degrees, "
-                       "and no negative gap or clearance")
-  fields = aerodrome_fields(entities, ground)
-  if not fields:
-    raise SceneryError("the map has no func_aerodrome (or func_aerodrome_team1, or _team2) on the ground, nor --flats; "
-                       "merge its entities first, with --include")
-  by_model = {building.model: building for building in manifest}
-  steepest = math.tan(math.radians(min(a.max_slope, 89.9)))
-  rng = random.Random(a.seed)
-
-  standing = []
-  for entity in entities:
-    building = by_model.get(entity.keys.get("model"))
-    if entity.classname == "misc_model" and building:
-      x, y = (float(v) for v in entity.keys["origin"].split()[:2])
-      yaw = math.radians(float(entity.keys.get("angles", "0 0 0").split()[1]))
-      standing.append(Lot(x, y, yaw, building.depth / 2, building.width / 2))
-
-  placed, reports = [], []
-  for field_entity in fields:
-    name = field_entity.keys.get("name", "func_aerodrome")
-    corners = [c for lines in field_entity.brushes for c in brush_vertices(brush_planes(lines))]
-    if not corners:
-      raise SceneryError(f"{name}'s brushes have no corners")
-    xs, ys = [c[0] for c in corners], [c[1] for c in corners]
-    spawns = aerodrome_spawns(field_entity, entities)
-    if not spawns:
-      raise SceneryError(f"{name} has no spawn points that target it, to find its back by")
-
-    # the frame: u down the field, the way the spawn points face, and v across it, to their left
-    yaw = math.atan2(sum(math.sin(s[2]) for s in spawns), sum(math.cos(s[2]) for s in spawns))
-    cos, sin = math.cos(yaw), math.sin(yaw)
-
-    def to_field(x, y):
-      return x * cos + y * sin, -x * sin + y * cos
-
-    def to_world(u, v):
-      return u * cos - v * sin, u * sin + v * cos
-
-    us, vs = zip(*(to_field(x, y) for x, y, _ in corners))
-    u0, u1, v0, v1 = min(us), max(us), min(vs), max(vs)
-    points = [to_field(x, y) for x, y, _ in spawns]
-    spawn_u = sum(u for u, _ in points) / len(points)
-    spawn_v0, spawn_v1 = min(v for _, v in points), max(v for _, v in points)
-    if spawn_u >= (u0 + u1) / 2:
-      raise SceneryError(f"{name}'s spawn points are not at the back of its field, the end they face away from")
-    middle = (v0 + v1) / 2
-    level = ground.at(*to_world((u0 + u1) / 2, middle))
-    if level is None:
-      raise SceneryError(f"no ground under {name}")
-
-    # the strip the aircraft taxi out along: from the spawn points, down the field, across their width
-    start = spawn_u - a.clearance
-    strip = Lot((start + u1) / 2, (spawn_v0 + spawn_v1) / 2, 0.0, (u1 - start) / 2,
-                (spawn_v1 - spawn_v0) / 2 + a.clearance)
-    kinds = [rng.choice(halls) for _ in range(a.count)]
-    steps = [0.0] if a.count == 1 else [-a.span / 2 + a.span * k / (a.count - 1) for k in range(a.count)]
-    cx, cy = sum(xs) / len(xs), sum(ys) / len(ys)
-    nearby = [lot for lot in standing if math.hypot(lot.x - cx, lot.y - cy) < max(u1 - u0, v1 - v0) + a.radius + 200]
-
-    def arc(centre):
-      """The buildings on an arc about this point down the field, each with its lot in the field's frame, its lot
-      in the world and the height it stands at; or None if any may not stand."""
-      out = []
-      for building, degrees in zip(kinds, steps):
-        theta = math.radians(degrees)
-        u, v = centre - a.radius * math.cos(theta), middle + a.radius * math.sin(theta)
-        lot = Lot(u, v, -theta, building.depth / 2, building.width / 2)
-        out.append((building, lot, Lot(*to_world(u, v), yaw - theta, lot.hx, lot.hy)))
-      for k, (_, lot, _) in enumerate(out):
-        if lot.overlaps(strip) or any(Lot(u, v, 0.0, 0.0, 0.0).overlaps(lot, a.clearance) for u, v in points):
-          return None
-        if any(lot.overlaps(other, a.gap) for _, other, _ in out[k + 1:]):
-          return None
-      heights = []
-      for building, _, world in out:
-        if any(world.overlaps(other, a.gap) for other in nearby):
-          return None
-        z = stand(ground, world, building, steepest)
-        if z is None:
-          return None
-        heights.append(z)
-      return out, heights
-
-    found, centre = None, spawn_u + a.radius
-    while found is None and centre >= u0 + a.radius - AERODROME_REACH:
-      found = arc(centre)
-      centre -= AERODROME_STEP
-    if found is None:
-      raise SceneryError(f"no room for {a.count} buildings on an arc of {a.radius:g} about {name}: loosen the "
-                         f"radius, the span, the gap or the clearance")
-    off, back = 0.0, 0.0
-    for (building, lot, world), z in zip(*found):
-      placed.append(Entity({"classname": "misc_model", "model": building.model,
-                            "origin": f"{fmt(round(world.x, 1))} {fmt(round(world.y, 1))} {fmt(round(z, 2))}",
-                            "angles": f"0 {fmt(round(math.degrees(world.yaw) % 360, 1))} 0"}))
-      for px, py in world.points():
-        hit = ground.at(px, py)
-        off = max(off, abs(hit[0] - level[0]) if hit else math.inf)
-      back = max(back, u0 - min(u for u, _ in lot.points()))
-      standing.append(world)
-    reports.append({"name": name, "count": len(found[0]), "off_level": off, "past_back": back})
-  return placed, reports
 
 
 def hull(entity, building: Building, ground: Ground) -> list:
@@ -1151,8 +929,7 @@ def load_terrain(path: str, bounds, city: str = None):
 
 SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "mask")
 BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density",
-                    "weight", "aerodrome_buildings", "flats", "flat_keep_out")
-AERODROME_OPTIONS = ("aerodrome_radius", "aerodrome_span", "aerodrome_gap", "aerodrome_clearance")
+                    "weight", "flats", "flat_keep_out")
 
 
 def parse_args(argv=None):
@@ -1214,28 +991,9 @@ def parse_args(argv=None):
   p.add_argument("--weight", nargs=3, action="append", default=[], metavar=("KIND", "VILLAGE", "COUNTRYSIDE"),
                  help="buildings: how often a kind of building is drawn in a village and in the countryside, over "
                       "the defaults; repeatable")
-  p.add_argument("--aerodrome-buildings", type=int, metavar="N",
-                 help="buildings: stand N buildings of the manifest's aerodrome kind, such as hangars, at the back of "
-                      "each func_aerodrome on the ground, on an arc that opens toward the field, their doors toward "
-                      "its middle; the back is behind the field's spawn points (info_aircraft_spawn, which target "
-                      "it), which face down it. The aerodrome kind is drawn nowhere else. The arc sits as far forward as the spawn "
-                      "points allow")
-  p.add_argument("--aerodrome-radius", type=float,
-                 help="aerodrome buildings: the arc's radius, in units (default 180: wide enough that the arc's "
-                      "ends stand beside the strip the aircraft taxi along, on the field's flanks)")
-  p.add_argument("--aerodrome-span", type=float,
-                 help="aerodrome buildings: the arc's span, in degrees about the direction of the field's back, "
-                      "from the first building to the last (default 140)")
-  p.add_argument("--aerodrome-gap", type=float,
-                 help="aerodrome buildings: the least distance between two of them (default 8)")
-  p.add_argument("--aerodrome-clearance", type=float,
-                 help="aerodrome buildings: the least distance from a ground spawn point, and from the strip the "
-                      "aircraft taxi out along, which runs from the spawn points down the field across their "
-                      "width (default 15)")
   p.add_argument("--flats", metavar="FILE",
                  help="buildings: the map's flats, where scenarios lay out their aerodromes, one to a line as X Y "
-                      "LENGTH WIDTH HEADING: the buildings keep --flat-keep-out from each, and the aerodrome buildings "
-                      "stand at the back of each as at a field laid out on it")
+                      "LENGTH WIDTH HEADING: the buildings keep --flat-keep-out from each")
   p.add_argument("--flat-keep-out", type=float,
                  help=f"flats: how far from each flat's middle the buildings along the roads keep (default {FLAT_KEEP_OUT:g})")
   p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
@@ -1263,10 +1021,6 @@ def parse_args(argv=None):
     p.error("--buildings needs --terrain, for its roads")
   if args.flat_keep_out is not None and not args.flats:
     p.error("--flat-keep-out needs --flats")
-  if args.aerodrome_buildings is None:
-    given = [name for name in AERODROME_OPTIONS if getattr(args, name) is not None]
-    if given:
-      p.error(f"--{given[0].replace('_', '-')} needs --aerodrome-buildings")
   return args
 
 
@@ -1299,8 +1053,7 @@ def main(argv=None) -> int:
         except ValueError:
           raise SceneryError(f"--weight {kind} needs two numbers, not {village} {country}") from None
       manifest = load_manifest(args.buildings)
-      unweighted = sorted({b.category for b in manifest} - set(weights) - set(LANDMARKS) -
-                          ({"aerodrome"} if args.aerodrome_buildings else set()))
+      unweighted = sorted({b.category for b in manifest} - set(weights) - set(LANDMARKS) - {"aerodrome"})
       if unweighted:
         print(f"sceneryfu: never drawing {', '.join(unweighted)}, which --weight does not name", file=sys.stderr)
       ground = Ground(entities)
@@ -1317,26 +1070,12 @@ def main(argv=None) -> int:
       terrain = load_terrain(args.terrain, ground.bounds, args.city)
       placed, counts = build(entities, ground, terrain, b)
       entities.extend(placed)
-      hangars = []
-      if args.aerodrome_buildings:
-        a = Aerodromes(args.aerodrome_buildings, max_slope=args.max_slope, seed=args.seed)
-        for name in ("radius", "span", "gap", "clearance"):
-          if getattr(args, "aerodrome_" + name) is not None:
-            setattr(a, name, getattr(args, "aerodrome_" + name))
-        hangars, reports = aerodrome_hangars(entities + flat_fields(flats, ground), ground, manifest, a)
-        for r in reports:
-          print(f"sceneryfu: {r['name']}: stood {r['count']} aerodrome buildings on an arc of {a.radius:g} over "
-                f"{a.span:g} degrees; the ground under them departs from the field's level by up to "
-                f"{r['off_level']:.1f}, and the rearmost reaches {max(r['past_back'], 0):.1f} past the field's back",
-                file=sys.stderr)
-        placed += hangars
-        entities.extend(hangars)
       by_model = {building.model: building for building in manifest}
       boxes = hulls(placed, by_model, ground, args.hull_span, terrain)
       entities[0].brushes.extend(boxes)
       print(f"sceneryfu: stood {len(placed)} buildings, in {len(boxes)} hulls of clip: {counts['village']} houses and "
             f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['city']} filling the "
-            f"city, {counts['countryside']} in the countryside, {len(hangars)} at the aerodromes; cleared {counts['cleared']} models from their ground",
+            f"city, {counts['countryside']} in the countryside; cleared {counts['cleared']} models from their ground",
             file=sys.stderr)
 
     write_map(entities, args.output)

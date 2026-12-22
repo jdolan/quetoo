@@ -399,8 +399,7 @@ on a river climbing eight in a hundred, up to 3.5 below the bank. It needs numpy
 
 Levels a heightmap's flats. A map holds no aerodrome of its own: each scenario lays its fields out where it likes,
 as points with a box about them. The flats are where the map offers them level ground, behind each side's lines and
-clear of its woods, roads, rivers and villages; `sceneryfu --flats` stands hangars at the back of each, and keeps
-the other buildings off them.
+clear of its woods, roads, rivers and villages; `sceneryfu --flats` keeps the buildings off them.
 
 ```sh
 terrainfu level cappy-heightmap.png cappy-heightmap.png --flats cappy-flats.txt --size 16224 16224 --z-range 0 800 \
@@ -803,40 +802,13 @@ far their walls reach below the ground.
 
 Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
-### Aerodrome buildings
-
-`--aerodrome-buildings N` stands `N` buildings of the manifest's `aerodrome` kind, such as hangars, at the back
-of each aerodrome on the ground: a `func_aerodrome`, `func_aerodrome_team1` or `func_aerodrome_team2` with a
-brush, or a flat (`--flats`). The kind is drawn nowhere else, and the manifest must have one. A map's aerodromes
-must be in it, so merge them first with `--include`. The other aerodrome options need this one:
-
-```sh
-sceneryfu --buildings buildings.json --terrain terrain.png --flats cappy-flats.txt --aerodrome-buildings 4 -o cappy.map
-```
-
-- An aerodrome aloft, an air start, whose brushes bound no ground, has none.
-- A field's back is the end behind its spawn points (`info_aircraft_spawn`, which target it), which face down
-  the field. The buildings stand on an arc about a point on the field's middle line, opening toward the field,
-  their doors toward its middle. The arc sits as far forward as the rest allows, so that as much of it as can
-  stands on the levelled field.
-- `--aerodrome-radius` is the arc's radius in units (default 180, wide enough that its ends stand beside the strip
-  the aircraft taxi along, on the field's flanks) and `--aerodrome-span` its span in degrees about the direction of
-  the field's back, from the first building to the last (default 140).
-- `--aerodrome-gap` (default 8) is the least distance between two of them, and `--aerodrome-clearance` (default 15)
-  the least from a ground spawn point and from the taxi strip, which runs from the spawn points down the field
-  across their width.
-
 ### Flats
 
-A map holds no aerodrome of its own: each scenario lays its fields out where it likes, and its windsocks with them.
-`--flats FILE` gives the map's flats instead, the level ground that `terrainfu level` makes for the fields, in the
-same flats file, one to a line as `X Y LENGTH WIDTH HEADING`. It needs `--buildings`.
-
-- The buildings along the roads keep `--flat-keep-out` (default 600) from each flat's middle.
-- With `--aerodrome-buildings`, they stand at the back of each flat as at a field laid out on it: the flat's size,
-  with eight spawn points across its back end, 35 apart and 40 in from it, facing down it toward `HEADING`. Neither
-  the field nor its spawn points is written to the map. A scenario's field on a flat has its spawn points where
-  these are, to clear the hangars.
+A map holds no aerodrome of its own: each scenario lays its fields out where it likes, and stands their hangars
+(`misc_hangar`) and windsocks. `--flats FILE` gives the map's flats, the level ground that `terrainfu level` makes
+for the fields, in the same flats file, one to a line as `X Y LENGTH WIDTH HEADING`. It needs `--buildings`. The
+buildings keep `--flat-keep-out` (default 600) from each flat's middle. The manifest's `aerodrome` kind, the
+hangars, is drawn nowhere.
 
 ## standinfu
 
