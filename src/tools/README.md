@@ -174,6 +174,7 @@ lists a subcommand's options.
 |---|---|---|
 | `terrainfu xcf` | the heightmap, terrain map, city mask and front's mask, from one file | a layered GIMP `.xcf`, and GIMP 3 |
 | `terrainfu pack` | a layered GIMP `.xcf`, as `terrainfu xcf` reads one | the heightmap, terrain map, city mask and front's mask, and GIMP 3 |
+| `terrainfu detail` | the `.xcf` again, with layers of hedgerows, trees along the roads and rivers, copses and orchards | the `.xcf`, and GIMP 3 |
 | `terrainfu heights` | the heightmap, a 16 bit grayscale PNG | fractal noise |
 | `terrainfu dem` | the heightmap, cut from a survey's elevation model | a GeoTIFF or ASCII grid of metres |
 | `terrainfu map` | the terrain map, of roads (R), woods (G) and rivers (B) | the heightmap |
@@ -242,6 +243,38 @@ terrainfu pack cappy.xcf --heightmap cappy-heightmap.png --terrain cappy-terrain
 - `terrainfu xcf` gives back the terrain map, city mask and heightmap exactly, and the front's mask to within a few
   levels of 255 where its edges curve.
 - `--city` and `--front` are optional: without one, its layer is there, and empty.
+
+### terrainfu detail
+
+Paints a map's finer detail into its `.xcf`, once, as layers of the woods of their own: trees in a share of the
+hedgerows between its fields, lining stretches of its roads and its rivers' banks, copses in its fields, and orchards
+behind its villages' houses. A map painted by hand has its woods and nothing between them; `misc_vegetation` plants
+trees wherever the terrain map is green, so these are trees where country has them.
+
+```bash
+terrainfu detail cappy.xcf cappy.xcf --size 16224 --village-spur 300 --clear-below 8
+terrainfu detail verdun.xcf verdun.xcf --size 12000
+```
+
+- The layers are `forest-orchards`, `forest-copses`, `forest-riverside`, `forest-roadside` and `forest-hedges`, above
+  the woods, each in a colour of its own. They are the painter's from then on, to change or delete as any layer is, and
+  `terrainfu xcf` makes the terrain map from them with the woods. Run again, the pass replaces them.
+- The hedges follow the edges of the parcels that `terrainfu ground` cuts its fields from, with the same `--size`,
+  `--preset` and `--seed`, so that they stand on the hedges it paints. `--hedges` is the share of the edges hedged
+  (0.3), more about the villages and less in open country.
+- `--roadside` and `--riverside` are the shares of the roads and banks lined with trees (0.55 and 0.7), in long
+  stretches; `--copses` the copses a square kilometre (0.25); and `--orchards` the share of the land behind the
+  villages' houses that is orchard (0.55). The villages are sceneryfu's, with its `--village-spur` and `--village`.
+- None is laid in the woods, the water, the city or the front, or on a road, nor trees by the roads in a village's
+  streets, within sceneryfu's 220 units of its center. A row of trees by a road keeps sceneryfu's farms off it, which it
+  stands nowhere the green is over a half; an orchard is thinner than that, so a barn still stands behind a house.
+- The woods are left as painted, but for a mask on their layers, which GIMP shows beside them: `--clear-below` clears
+  paint fainter than its level of 255. Cappy's woods had a green of 3 over nine tenths of the map, which no eye sees,
+  but which planted a third of its trees one by one across its fields.
+- `--edge-cell` squares the woods' edges to plots of land that many units across, filling, in `forest-edges`, the
+  plots the woods mostly fill, and clearing, by the mask, those they mostly leave; not in the city or the front.
+- The pass adds green, and `misc_vegetation`'s `count` is the trees it plants, spread over all the green: the woods
+  thin by as much as the pass adds, unless the scenarios' counts grow with it. The pass says how much it adds.
 
 ### terrainfu heights
 
