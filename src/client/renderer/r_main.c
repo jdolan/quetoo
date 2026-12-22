@@ -719,7 +719,7 @@ static void R_InitLocal(void) {
   r_shadowDirectionalSize = Cvar_Add("r_shadowDirectionalSize", "4096", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the resolution of each of a directional light's shadow cascades, such as the sun's (1024-8192).");
   r_specularity = Cvar_Add("r_specularity", "1", CVAR_ARCHIVE, "Controls the specularity of bump-mapping effects.");
   r_swapInterval = Cvar_Add("r_swapInterval", "1", CVAR_ARCHIVE, "Controls vertical refresh synchronization. 0 disables, 1 enables, -1 enables mailbox (low latency, no tearing).");
-  r_tonemap = Cvar_Add("r_tonemap", "0", CVAR_ARCHIVE, "Selects the tone mapping operator, which maps the scene's light to the display: 0 none, which clips it; 1 ACES; 2 AgX; 3 Khronos PBR Neutral.");
+  r_tonemap = Cvar_Add("r_tonemap", "2", CVAR_ARCHIVE, "Selects the tone mapping operator, which maps the scene's light to the display: 0 none, which clips it; 1 ACES; 2 AgX; 3 Khronos PBR Neutral.");
   r_windowHeight = Cvar_Add("r_windowHeight", "1080", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the window height for windowed mode.");
   r_windowWidth = Cvar_Add("r_windowWidth", "1920", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the window width for windowed mode.");
 
