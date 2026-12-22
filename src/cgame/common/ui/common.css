@@ -501,6 +501,11 @@ ScoreView > .fill {
   alignment: internal;
 }
 
+/* a name too long for its column is cut at its end, short of the fields */
+ScoreView > .nameColumn {
+  clips-subviews: true;
+}
+
 ScoreView > .ping {
   alignment: top-right;
 }
