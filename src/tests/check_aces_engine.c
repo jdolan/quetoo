@@ -1017,9 +1017,9 @@ START_TEST(check_Aces_RotaryInertia) {
 
 /**
  * @brief Held inverted at full power, each engine is starved of its fuel by the negative g: it falters
- * after a second or more and stops within a few, an inline's float chamber sooner than a rotary's pipe,
+ * after two seconds or more and stops within several, an inline's float chamber sooner than a rotary's pipe,
  * and windmills; rolled upright, at positive g again, it catches within a couple of seconds and gives
- * its full power again. A push of half a second does nothing to it.
+ * its full power again. A second and a half inverted, a roll through it, does nothing to it.
  */
 START_TEST(check_Aces_InvertedStarves) {
 
@@ -1035,12 +1035,12 @@ START_TEST(check_Aces_InvertedStarves) {
     t.trim = -.3f;
 
     float briefly = 1.f, falters = 0.f, stops = 0.f;
-    for (int32_t j = 1; j <= 6 * 1000 / TEST_MSEC; j++) {
+    for (int32_t j = 1; j <= 12 * 1000 / TEST_MSEC; j++) {
       Test_HoldInverted(&t, 3000.f);
       Test_Step(&t);
 
       const float seconds = j * TEST_MSEC / 1000.f, power = t.stats[STAT_ENGINE_POWER] / 1000.f;
-      if (seconds <= .5f) {
+      if (seconds <= 1.5f) {
         briefly = Minf(briefly, power);
       }
       if (!falters && power < 1.f) {
@@ -1082,8 +1082,8 @@ START_TEST(check_Aces_InvertedStarves) {
                 a->name, falters, stops, windmilling, a->rpm, catches, recovers);
 
     ck_assert_float_eq(briefly, 1.f);
-    ck_assert_msg(falters > .5f && falters < stops, "%s falters in %.1f s, inverted", a->name, falters);
-    ck_assert_msg(stops > 1.f && stops < 4.f, "%s stops in %.1f s, inverted", a->name, stops);
+    ck_assert_msg(falters > 1.5f && falters < stops, "%s falters in %.1f s, inverted", a->name, falters);
+    ck_assert_msg(stops > 3.f && stops < 10.f, "%s stops in %.1f s, inverted", a->name, stops);
     ck_assert_msg(windmilling < .6f * a->rpm, "%s turns at %.0f rpm, starved", a->name, windmilling);
     ck_assert_msg(catches > 0.f && catches < 2.f, "%s catches in %.1f s, upright", a->name, catches);
     ck_assert_msg(recovers > 0.f && recovers < 3.f, "%s recovers in %.1f s, upright", a->name, recovers);

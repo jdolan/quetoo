@@ -995,8 +995,8 @@ void G_ClientDidChangeUserInfo_Aces(GameClient *cl);
  * @brief Runs the aircraft's engine for the command: its speed, its temperature, its fuel, and the
  * wear that abuse does it. Overspeeding it in a dive, letting it overheat, working it hard while it
  * is cold, or running it too lean or too rich, or detonating it, each wears away the power it can deliver.
- * The load factor, from `Pm_LoadFactor`, starves it of fuel while it is negative, as it falters and
- * stops, and feeds it again as it is not, as it catches.
+ * The load factor, from `Pm_LoadFactor`, starves it of fuel while it is below a little negative g, as it
+ * falters and stops, and feeds it again as it is not, as it catches.
  */
 void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor, float dt);
 
