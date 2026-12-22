@@ -195,11 +195,10 @@ bool Cg_AddBalloon(ClientEntity *ent) {
     cgi.AddBeam(cgi.view, &(const RenderBeam) {
       .start = Cg_BalloonTether(ent->origin, ent->angles),
       .end = ent->BALLOON_WINCH,
-      .color = MakeVec3(.34f, .22f, .1f),
+      .color = MakeVec3(.3f, .28f, .26f),
       .image = cgameMedia.beams.hook,
       .size = .5f,
-      .flags = SPRITE_BEAM_REPEAT,
-      .lighting = .6f,
+      .flags = SPRITE_BEAM_REPEAT | SPRITE_DARKEN,
     });
   }
 
