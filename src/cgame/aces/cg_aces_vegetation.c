@@ -114,11 +114,6 @@ static byte *Cg_LoadColorMap(const char *name, void *owner, int32_t *width, int3
 }
 
 /**
- * @brief The most keep-out circles a `misc_vegetation` takes.
- */
-#define MAX_VEGETATION_KEEP_OUTS 16
-
-/**
  * @brief The models of a `misc_vegetation` that stand in one BSP block, drawn as the instances of
  * one buffer.
  */
@@ -178,12 +173,6 @@ typedef struct {
    * @brief The cosine of the steepest slope a model stands on.
    */
   float steepest;
-
-  /**
-   * @brief Circles, as x, y and radius, in which none stands.
-   */
-  Vec3 keepOuts[MAX_VEGETATION_KEEP_OUTS];
-  int32_t numKeepOuts;
 
   /**
    * @brief The seed of the tries.
@@ -278,13 +267,91 @@ static int32_t Cg_misc_vegetation_occupant_cell(float coordinate, float mins, fl
 }
 
 /**
- * @brief Sorts the map's models into the grid, as they stand now.
+ * @brief The most boxes that the scenario's own entities, fields, guns and windsocks, hold clear.
+ */
+#define VEGETATION_SCENARIO_BOXES 256
+
+/**
+ * @brief Collects the boxes that the level's entities stand in, which the vegetation keeps clear of: a field, by
+ * the box it bounds, a gun, a nest, a windsock and a balloon's winch, by a box about each, each with the room it
+ * wants. The entities are the map's with the scenario overlaid, which the server announces and every client loads,
+ * so a scenario that moves a field moves its clearing with it. A place aloft stands in no box.
+ * @return The number of boxes written to `boxes`.
+ */
+static int32_t Cg_misc_vegetation_scenario_boxes(Box3 *boxes, int32_t max) {
+
+  const CollisionBsp *bsp = cgi.Bsp();
+  if (!bsp) {
+    return 0;
+  }
+
+  static const struct {
+    const char *prefix;
+    float radius;
+  } things[] = {
+    { "func_artillery", 12.f }, { "func_flak", 8.f }, { "func_machine_gun_nest", 8.f },
+    { "misc_windsock", 6.f }, { "misc_balloon", 12.f }, { "info_player_start", 80.f },
+  };
+
+  // a field is kept clear of trees well beyond its edge, where they would be struck on the roll
+  const float fieldRoom = 30.f;
+
+  int32_t count = 0;
+  for (int32_t i = 0; i < bsp->numEntities && count < max; i++) {
+
+    const Entity *def = bsp->entities[i];
+    const char *classname = cgi.EntityValue(def, "classname")->string;
+
+    if (!strncmp(classname, "func_aerodrome", 14)) {
+
+      Box3 field = Box3_Null();
+
+      const char *model = cgi.EntityValue(def, "model")->string;
+      const Entity *mins = cgi.EntityValue(def, "mins"), *maxs = cgi.EntityValue(def, "maxs");
+      if (*model == '*') {
+        const int32_t index = (int32_t) strtol(model + 1, NULL, 10);
+        if (index > 0 && index < bsp->numModels) {
+          field = bsp->models[index].bounds;
+        }
+      } else if ((mins->parsed & ENTITY_VEC3) && (maxs->parsed & ENTITY_VEC3)) {
+        const Vec3 origin = cgi.EntityValue(def, "origin")->vec3;
+        field = Box3_Translate(MakeBox3(mins->vec3, maxs->vec3), origin);
+      }
+
+      if (!Box3_IsNull(field)) {
+        boxes[count++] = Box3_Expand(field, fieldRoom);
+      }
+      continue;
+    }
+
+    for (size_t t = 0; t < lengthof(things); t++) {
+      if (!strncmp(classname, things[t].prefix, strlen(things[t].prefix))) {
+        const Vec3 origin = cgi.EntityValue(def, "origin")->vec3;
+        boxes[count++] = Box3_Expand(MakeBox3(origin, origin), things[t].radius);
+        break;
+      }
+    }
+  }
+
+  return count;
+}
+
+/**
+ * @brief Sorts the map's models, and what the scenario stands in the level, into the grid, as they stand now.
  */
 static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
 
   memset(occupants, 0, sizeof(*occupants));
 
+  Box3 scenario[VEGETATION_SCENARIO_BOXES];
+  const int32_t numScenario = Cg_misc_vegetation_scenario_boxes(scenario, VEGETATION_SCENARIO_BOXES);
+
   Box3 extent = Box3_Null();
+  occupants->numBoxes = numScenario;
+  for (int32_t i = 0; i < numScenario; i++) {
+    extent = Box3_Union(extent, scenario[i]);
+  }
+
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
     const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
     if (ent->clazz == &cgameMiscModel) {
@@ -301,7 +368,13 @@ static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
   }
 
   occupants->boxes = cgi.Malloc(occupants->numBoxes * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
-  for (uint32_t i = 0, b = 0; i < cgameEntities->count; i++) {
+
+  int32_t b = 0;
+  for (int32_t i = 0; i < numScenario; i++) {
+    occupants->boxes[b++] = scenario[i];
+  }
+
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
     const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
     if (ent->clazz == &cgameMiscModel) {
       const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
@@ -514,15 +587,6 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
 
     const Vec3 point = MakeVec3(mins.x + fx * vegetation->size.x, mins.y + fy * vegetation->size.y, self->origin.z);
 
-    bool kept = false;
-    for (int32_t k = 0; k < vegetation->numKeepOuts && !kept; k++) {
-      const Vec3 keep = vegetation->keepOuts[k];
-      kept = Vec2_Distance(Vec3_XY(point), Vec3_XY(keep)) <= keep.z;
-    }
-    if (kept) {
-      continue;
-    }
-
     // the world alone: this runs as the level loads, when the frame has no entities to trace
     const Vec3 below = MakeVec3(point.x, point.y, -MAX_WORLD_COORD);
     const CollisionTrace tr = cgi.BoxTrace(point, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
@@ -700,15 +764,6 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
 
   const float slope = cgi.EntityValue(self->def, "max_slope")->value ?: 90.f;
   vegetation->steepest = cosf(Radians(slope)) - 1e-6f;
-
-  const Entity *keepOut = cgi.EntityValue(self->def, "keep_out");
-  if (keepOut->parsed & ENTITY_STRING) {
-    Parser parser = Parse_Init(keepOut->string, PARSER_NO_COMMENTS);
-    while (vegetation->numKeepOuts < MAX_VEGETATION_KEEP_OUTS &&
-           Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, vegetation->keepOuts[vegetation->numKeepOuts].xyz, 3) == 3) {
-      vegetation->numKeepOuts++;
-    }
-  }
 
   vegetation->seed = (uint64_t) cgi.EntityValue(self->def, "seed")->integer;
   vegetation->state = vegetation->seed;
