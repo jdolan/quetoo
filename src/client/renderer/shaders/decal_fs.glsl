@@ -69,6 +69,11 @@ layout (location = 5) in float inHorizon;
 layout (location = 0) out vec4 outColor;
 
 /**
+ * @brief The sky's color in the ambient light on a decal, which samples no sky: a mid gray.
+ */
+#define DECAL_SKY 0.5
+
+/**
  * @brief Resolves the integer voxel coordinate for a world-space position.
  */
 ivec3 decalVoxelXyz(in vec3 position) {
@@ -78,7 +83,7 @@ ivec3 decalVoxelXyz(in vec3 position) {
 }
 
 /**
- * @brief Unshadowed Lambert diffuse contribution from a single light.
+ * @brief Unshadowed Lambert diffuse contribution from a single light, linear.
  */
 vec3 decalLight(in Light light, in vec3 normal) {
 
@@ -93,7 +98,7 @@ vec3 decalLight(in Light light, in vec3 normal) {
 
   const float lambert = max(0.0, dot(normal, dir / dist));
 
-  return lightColor(light) * atten * lambert;
+  return linearLightColor(light, atten) * lambert;
 }
 
 /**
@@ -105,7 +110,8 @@ void main(void) {
 
   const vec3 normal = normalize(inModelNormal);
 
-  vec3 light = ambient;
+  // the sky, which a decal does not sample, taken as a mid gray, as ambientLight gives a mesh's
+  vec3 light = hemisphereAmbient(pow(vec3(2.0 + DECAL_SKY), vec3(2.0)) * ambient, normal.z, 1.0);
 
   const ivec3 voxel = decalVoxelXyz(inModelPosition);
   const int voxelIndex = (voxel.z * int(voxels.size.y) + voxel.y) * int(voxels.size.x) + voxel.x;
@@ -122,8 +128,9 @@ void main(void) {
     }
   }
 
+  // summed linear, and encoded again, by which the decal's gamma-encoded color is scaled
   outColor = diffuse * inColor;
-  outColor.rgb *= light;
+  outColor.rgb *= lightToGamma(light);
   outColor.rgb = mix(outColor.rgb, fogColor.rgb, inFog);
 
   // near the world's edge, the surface beneath fades into the sky, and the decal with it

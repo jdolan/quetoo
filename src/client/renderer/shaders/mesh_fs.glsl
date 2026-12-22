@@ -134,8 +134,8 @@ void main(void) {
 
     meshFragmentLighting(vertex, fragment);
 
-    outColor.rgb *= (fragment.ambient + fragment.diffuse);
-    outColor.rgb += fragment.specular;
+    // the light is linear: the surface reflects it decoded, and the result is encoded again
+    outColor.rgb = lightToGamma(lightToLinear(outColor.rgb) * (fragment.ambient + fragment.diffuse) + fragment.specular);
 
     outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist, vertex.modelPosition));
 
@@ -157,8 +157,8 @@ void main(void) {
 
     if ((material.flags & STAGE_LIGHTING) == STAGE_LIGHTING) {
       meshFragmentLighting(vertex, fragment);
-      outColor.rgb *= mix(vec3(1.0), fragment.ambient + fragment.diffuse, material.lighting);
-      outColor.rgb += fragment.specular * material.lighting;
+      const vec3 light = mix(vec3(1.0), fragment.ambient + fragment.diffuse, material.lighting);
+      outColor.rgb = lightToGamma(lightToLinear(outColor.rgb) * light + fragment.specular * material.lighting);
     }
 
     if ((material.flags & STAGE_EMISSIVE) == STAGE_EMISSIVE) {

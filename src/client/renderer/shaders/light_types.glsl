@@ -57,6 +57,88 @@ vec3 lightColor(in Light l) {
 }
 
 /**
+ * @brief The gamma by which colors are encoded: textures, lights, and the scene as it is drawn. Light
+ * is summed and reflected decoded, in linear terms, as light adds, and the result encoded again.
+ */
+#define LIGHT_GAMMA 2.2
+
+/**
+ * @brief The share of the ambient light that falls on a surface from above that reaches one facing
+ * down, where no sun lights the ground: what the floors and walls reflect up.
+ */
+#define AMBIENT_GROUND_SHARE 0.5
+
+/**
+ * @brief The share of a directional light that the ground reflects up, linear, by color: about that
+ * of fields and pasture.
+ */
+#define GROUND_ALBEDO vec3(0.15, 0.16, 0.09)
+
+/**
+ * @return The gamma-encoded color, decoded to linear.
+ */
+vec3 lightToLinear(in vec3 color) {
+  return pow(max(color, vec3(0.0)), vec3(LIGHT_GAMMA));
+}
+
+/**
+ * @return The linear color, gamma-encoded.
+ */
+vec3 lightToGamma(in vec3 color) {
+  return pow(max(color, vec3(0.0)), vec3(1.0 / LIGHT_GAMMA));
+}
+
+/**
+ * @return A light's color at a share of its intensity, linear. The share, its falloff, is taken
+ * before the color is decoded, so that a light falls off over its radius as it always has, and a
+ * surface's facing is taken after, as light falls on a surface.
+ */
+vec3 linearLightColor(in Light l, in float atten) {
+  return lightToLinear(lightColor(l) * atten);
+}
+
+/**
+ * @return A directional light's color, modulated and saturated as every other light is, linear.
+ */
+vec3 directionalLightColor(in int i) {
+  vec3 color = directionalLights[i].color.rgb * directionalLights[i].color.a * modulate;
+  color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, saturation);
+  return lightToLinear(color);
+}
+
+/**
+ * @return The light that the ground reflects up from the directional lights, linear, as each falls
+ * on level ground.
+ */
+vec3 groundLight(void) {
+
+  vec3 light = vec3(0.0);
+  for (int i = 0; i < numDirectionalLights; i++) {
+    light += directionalLightColor(i) * max(directionalLights[i].direction.z, 0.0);
+  }
+
+  return light * GROUND_ALBEDO;
+}
+
+/**
+ * @return The ambient light on a surface, linear: the sky's from above, and from below the ground's,
+ * which reflects the directional lights and a share of the sky's.
+ * @param sky The sky's ambient light on a surface that faces it, gamma-encoded.
+ * @param up The z of the surface's normal, from -1, facing down, to 1, facing up. A sprite has no
+ * normal, and takes 0, half of each.
+ * @param scale The share of the ambient light that reaches the surface, by its exposure to the sky.
+ */
+vec3 hemisphereAmbient(in vec3 sky, in float up, in float scale) {
+
+  const float above = 0.5 + 0.5 * up;
+
+  const vec3 skyLight = lightToLinear(sky * scale);
+  const vec3 ground = groundLight() * lightToLinear(vec3(scale));
+
+  return skyLight * mix(AMBIENT_GROUND_SHARE, 1.0, above) + ground * (1.0 - above);
+}
+
+/**
  * @brief Tests whether dynamic light j is enabled in the per-draw bitmask.
  */
 bool dynamicLightActive(in uvec4 mask[MAX_DYNAMIC_LIGHTS / 128], in int j) {
