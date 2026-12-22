@@ -22,6 +22,7 @@ Run any of the installed commands:
 - `brushfu`
 - `terrainfu`
 - `sceneryfu`
+- `standinfu`
 - `grassfu`
 - `matfu`
 - `unpak`
@@ -58,6 +59,7 @@ what they cannot find there.
 - `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `heights`, `dem`, `map`, `roads`, `streets`,
   `grade`, `brushes`, `ground`, `front`, `mask` and `chart`
 - `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
+- `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `toolcommon.py`: what the map tools also share: reading an image, `smoothstep`, and the engine's
@@ -831,6 +833,32 @@ sceneryfu --include entities.map --terrain terrain.png --river-sound "sound=ambi
   river do not stand together; and `lift=` is the units it stands over the water, as a sound in the water is
   heard as from under it, muffled.
 - `--river-spacing` is the side of the squares, in units (default 300).
+
+## standinfu
+
+Stands each of a map's buildings in a brush of its own shape, in place of the hull of clip that sceneryfu stood it in,
+so that the BSP draws the town at any distance: the client game draws a building's model only to
+`cg_buildingDistance`. It is the last pass of a map's pipe, after the passes that find the ground:
+
+```sh
+terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
+  | standinfu --buildings buildings.json --atlas textures/aces/buildings-standin.png -o verdun.map
+```
+
+- Each model of the manifest is fitted once, from its `.obj`: one convex brush inside its mesh, its walls 0.25 inside
+  the planes of the most wall at ground level, and its roof 0.25 below the mesh's, flat, pitched across X or Y with a
+  slope each side, or hipped, whichever holds the most room under the roof, or one of fewer sides that holds nine
+  tenths as much.
+- Each building of the map is its model's brush, turned and placed as it stands, from below the lowest ground under
+  it, as its hull was. The brushes are world brushes: they cast shadows with the terrain, and aircraft strike them.
+- Its sides map into `--atlas`, which it writes: a patch of one colour for each model's walls and one for its roof,
+  the means of its textures over them, so that one texture draws every stand-in. `--texture` is its name in the map,
+  `aces/buildings-standin` by default.
+- A ruin, which is not solid, and a mill, which stands on its post, keep a hull of clip of their own.
+- `--sheet` draws each model's side and end, its mesh in grey and its stand-in in red, to check the fits by eye.
+- `--game` is the directory the manifest's models are in, by default the nearest above the manifest that holds them.
+
+It needs numpy and Pillow.
 
 ## grassfu
 
