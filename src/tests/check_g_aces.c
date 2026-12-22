@@ -1000,9 +1000,9 @@ static const struct {
     .scenario = "winter-1917",
     .kept = {
       [BERTANGLES] = "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4",
-      [CAPPY] = "albatros-d3 halberstadt-d3 albatros-b2",
+      [CAPPY] = "albatros-d3 albatros-d1 halberstadt-d3 albatros-c3 albatros-b2",
       [AIR_CHUIGNES] = "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane",
-      [AIR_DOMPIERRE] = "albatros-d3 halberstadt-d3",
+      [AIR_DOMPIERRE] = "albatros-d3 albatros-d1 halberstadt-d3",
     },
   },
   {
@@ -1207,7 +1207,9 @@ START_TEST(scenario_aircraft_sets)
           if (Pm_AircraftKept(airKept, i)) {
             ck_assert(Pm_AircraftKept(fieldKept, i));
           } else if (Pm_AircraftKept(fieldKept, i)) {
-            ck_assert_int_eq(0, Pm_Aircraft(i)->numGuns);
+            // what a field keeps beyond its air start's fighters is its two-seaters, armed or not
+            ck_assert_msg(Pm_Aircraft(i)->crew > 1 || Pm_Aircraft(i)->numGuns == 0, "%s is kept by a field alone, and is a single-seat fighter",
+                          Pm_Aircraft(i)->name);
             more++;
           }
         }

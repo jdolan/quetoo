@@ -184,9 +184,11 @@ static void Sv_Begin_f(void) {
   }
 
   // a demo client has loaded the recording's media, and can now be sent its frames. The demo's
-  // spawn count is the one it was recorded with, and the game module has no part in playback
+  // spawn count is the one it was recorded with, and the game module has no part in playback. The
+  // commands that followed the demo's, which Sv_InitServer deferred, run now, as they do for a map
   if (svs.state == SV_ACTIVE_DEMO) {
     serverClient->state = SV_CLIENT_ACTIVE;
+    Cbuf_InsertFromDefer();
     return;
   }
 

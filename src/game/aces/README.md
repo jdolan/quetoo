@@ -48,6 +48,8 @@ There are currently 29 flyable aircraft, 18 Entente and 11 Central Powers:
 | Albatros B.II | 1914 | An unarmed two-seat reconnaissance biplane, stable and rugged, among the most important German aircraft of the war's first year. It served on as a trainer long after. |
 | Fokker E.III | 1915 | The main variant of the Fokker Eindecker, which reached the Western Front in December 1915. It was the first German fighter to arrive in numbers, and it formed the first specialist German fighter units. |
 | Halberstadt D.III | 1916 | The Halberstadt D.II with an Argus As.II in place of its Mercedes, which reached the Jagdstaffeln in the autumn of 1916 and flew beside the first Albatros fighters. Strong, stable and easy to fly, with one gun, it was let down by its pilot's view forward. Boelcke and Richthofen both flew the Halberstadt. |
+| Albatros C.III | 1916 | An armed German reconnaissance two-seater, with a synchronised Spandau for its pilot and a Parabellum on a ring for its observer, which reached the front in December 1915 and replaced the B.II. It spotted for the artillery, photographed the lines and dropped light bombs, and was praised for its handling. It was relegated to secondary duties in mid-1917. |
+| Albatros D.I | 1916 | The first of the Albatros fighters, a German biplane with two guns and a Mercedes D.III of 160 hp, which Jasta 2 received on 16 September 1916. It outclassed the DH.2 and the Nieuport 17 until the SPAD S.VII answered, and the D.II and D.III that followed it soon replaced it. |
 | Albatros D.III | 1916 | A German sesquiplane fighter, with two guns, that reached the Jagdstaffeln in December 1916. It gave them the air in Bloody April, and the D.V that followed it offered so little more that many pilots kept it. Its single-spar lower wing could fail in a dive. |
 | Pfalz D.III | 1917 | A German fighter that reached front-line units in August 1917, mostly with Bavarian Jastas. Its strong twin-spar lower wing let it dive hard and made it good at attacking observation balloons. |
 | Gotha G.V | 1917 | A German heavy bomber used mainly for night bombing, of which about 205 were built. Its fuel tanks were moved into the fuselage, and its "Gotha tunnel" let a rear gun cover the blind spot beneath it. |
@@ -862,17 +864,17 @@ bomber takes off, and climbs with its load.
 | Autumn 1915 | Entente | Bristol Scout C, Nieuport 11, Caudron G.3, Caudron G.4 | Bristol Scout C, Nieuport 11 |
 | Autumn 1915 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
 | Winter 1916 | Entente | Nieuport 11, Airco DH.2, Bristol Scout C, Caudron G.3, Caudron G.4 | Nieuport 11, Airco DH.2, Bristol Scout C |
-| Winter 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
+| Winter 1916 | Central Powers | Fokker E.III, Albatros C.III, Albatros B.II | Fokker E.III |
 | Spring 1916 | Entente | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C, Caudron G.3, Caudron G.4 | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C |
-| Spring 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
+| Spring 1916 | Central Powers | Fokker E.III, Albatros C.III, Albatros B.II | Fokker E.III |
 | Summer 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C, Caudron G.4 | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C |
-| Summer 1916 | Central Powers | Fokker E.III, Halberstadt D.III, Albatros B.II | Fokker E.III, Halberstadt D.III |
+| Summer 1916 | Central Powers | Fokker E.III, Halberstadt D.III, Albatros C.III, Albatros B.II | Fokker E.III, Halberstadt D.III |
 | Autumn 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII |
-| Autumn 1916 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
+| Autumn 1916 | Central Powers | Albatros D.I, Halberstadt D.III, Albatros C.III, Albatros B.II | Albatros D.I, Halberstadt D.III |
 | Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane |
-| Winter 1917 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
+| Winter 1917 | Central Powers | Albatros D.III, Albatros D.I, Halberstadt D.III, Albatros C.III, Albatros B.II | Albatros D.III, Albatros D.I, Halberstadt D.III |
 | Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12, Caudron G.4 | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12 |
-| Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Halberstadt D.III |
+| Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Halberstadt D.III, Albatros C.III, Albatros B.II | Albatros D.Va, Albatros D.III, Halberstadt D.III |
 | Summer 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
 | Summer 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Pfalz D.III |
 | Autumn 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
@@ -896,11 +898,14 @@ were sent to the squadrons there, and the Scout D from the spring of 1916, the f
 delivered in February. Both are drawn as FlightGear's Scout D, which a C resembled.
 The R.A.F. B.E.12 is kept from the summer of 1916, when No. 19 Squadron took it to France, to the spring of
 1917, in which it left the front in March.
-The Albatros D.III stands in for the D.I and D.II
-of the autumn of 1916 and the winter of 1917, and the D.Va for the D.V from the spring of 1917; the
+The Albatros D.I is kept from the autumn of 1916, when Jasta 2 received it on the 16th of September, to the winter of 1917,
+and the Albatros D.III, which reached the Jagdstaffeln in December, from the winter. The D.I stands in for the D.II, and
+the D.III too from the winter, and the D.Va for the D.V from the spring of 1917; the
 Halberstadt D.III for the D.II as well as itself, from the summer of 1916, when the D.II reached the front,
-to the spring of 1917, after which the Halberstadts had left the Western Front; the
-Albatros B.II for the German two-seaters until the autumn of 1917, and the Fokker E.III for the E.I and
+to the spring of 1917, after which the Halberstadts had left the Western Front. The Albatros C.III, whose first twelve
+reached the front in December 1915, is kept from the winter of 1916 to the spring of 1917, before it was relegated to
+secondary duties; the Albatros B.II stands in for the German two-seaters beside it, and alone until the autumn of 1917,
+and the Fokker E.III for the E.I and
 E.II. The Caudron G.3 had left the front for the
 schools by mid-1916, and the first SPAD S.VIIs reached it only at the end of August, a few at a time. In
 the summer and the autumn of 1918 the Caproni Ca.3 is kept because Italian squadriglie bombed from France

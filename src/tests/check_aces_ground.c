@@ -1152,7 +1152,9 @@ static float Test_StickTailUp(const Test_Flight *t) {
 /**
  * @brief The stick held fully forward through the take-off roll takes each aircraft's nose down past
  * level, until its propeller's blades, or a pusher's nose, meet the ground, and it is wrecked before it
- * flies; raising the tail with the stick a third forward, and then centring it, it flies off whole.
+ * flies; raising the tail with the stick a third forward, and then centring it, it flies off whole,
+ * its wing's chord never below level: a wing rigged at an incidence to the fuselage lets the fuselage
+ * ride that much flatter.
  */
 START_TEST(check_Aces_NoseOver) {
 
@@ -1171,7 +1173,7 @@ START_TEST(check_Aces_NoseOver) {
 
     ck_assert(!Test_TakeOffRoll(i, Test_StickTailUp, &flew, &raised));
     ck_assert(flew);
-    ck_assert_float_gt(raised, 0.f);
+    ck_assert_float_gt(raised + Pm_Aircraft(i)->incidence, 0.f);
   }
 } END_TEST
 
@@ -1228,7 +1230,9 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
  * @brief Each aircraft set down in a three-point landing, at its stalling speed with the stick back,
  * or in a careful wheel landing, a little faster with its nose a little up, the stick eased forward to
  * hold its tail up and back as it slows, rolls to a stop whole; set down nose low and fast, the stick
- * held forward, it goes over onto its propeller, or its nose.
+ * held forward, it goes over onto its propeller, or its nose. Its nose is measured along its wing's
+ * chord, which the stick sets, and which a wing rigged at an incidence holds that much above the
+ * fuselage.
  */
 START_TEST(check_Aces_LandingRolls) {
 
@@ -1241,11 +1245,11 @@ START_TEST(check_Aces_LandingRolls) {
 
     ck_assert_msg(!Test_SetDown(i, 1.2f * a->stallSpeed, .6f, 2.f, 0.f, -.25f, .7f, .6f, &lowest),
                   "%s crashes in a wheel landing", a->name);
-    ck_assert_float_gt(lowest, -3.f);
+    ck_assert_float_gt(lowest + a->incidence, -3.f);
 
     ck_assert_msg(Test_SetDown(i, 1.4f * a->stallSpeed, 1.f, -2.f, -.3f, -1.f, 0.f, -1.f, &lowest),
                   "%s does not nose over, set down nose low with the stick forward", a->name);
-    ck_assert_float_lt(lowest, -5.f);
+    ck_assert_float_lt(lowest + a->incidence, -5.f);
   }
 } END_TEST
 

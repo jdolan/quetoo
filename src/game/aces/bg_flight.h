@@ -699,6 +699,15 @@ typedef struct {
   float track;
 
   /**
+   * @brief The angle, in degrees, at which its wing is rigged to its model's fore-and-aft axis, its
+   * rigging's angle of incidence: the angle of attack its wing meets the air at, less the attitude
+   * that the air meets its fuselage at. It rests on its wheels and skid at this more than its
+   * three-point attitude, and flies with its fuselage this much flatter. 0 where the model's axis
+   * stands for its wing's, as it does for the fleet's.
+   */
+  float incidence;
+
+  /**
    * @brief Its propellers, one on each of its engines. Its engines are as one: together they make
    * its power, at one speed.
    */
