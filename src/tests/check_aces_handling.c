@@ -613,11 +613,146 @@ START_TEST(check_Aces_KnifeEdge) {
 } END_TEST
 
 /**
+ * @brief How far round an outside loop an aircraft comes, and what it flies through on the way.
+ */
+typedef struct {
+  float turned, slowest, least, rpm;
+} Test_LoopFlight;
+
+/**
+ * @return The outside loop flown from inverted level flight at the speed, at full power, the stick
+ * held fully forward and the wings square to the loop, for up to 30 s: the degrees that its path turns
+ * through, its belly to the inside, the slowest it flies, the least load factor it pulls, and its
+ * engine's speed at the end.
+ */
+static Test_LoopFlight Test_OutsideLoop(int32_t index, float speed) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, speed, 0.f, 3000.f);
+  t.pm.s.viewAngles.z = 180.f;
+  t.controls.throttle = 1.f;
+  t.controls.elevator = -1.f;
+
+  Test_LoopFlight loop = { .slowest = FLT_MAX, .least = FLT_MAX };
+  float turned = 0.f;
+  for (int32_t j = 0; j < 30 * 1000 / TEST_MSEC && loop.turned < 360.f; j++) {
+    Test_HoldSquare(&t);
+
+    const Vec3 previous = t.pm.s.velocity;
+    Test_Step(&t);
+
+    // its path turns toward its belly as it is pushed, about its right wing, whichever way up it is
+    Vec3 right;
+    Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, NULL);
+    const Vec3 axis = Vec3_Cross(previous, t.pm.s.velocity);
+    const float angle = atan2f(Vec3_Length(axis), Vec3_Dot(previous, t.pm.s.velocity));
+    turned -= copysignf(Degrees(angle), Vec3_Dot(axis, right));
+
+    loop.turned = Maxf(loop.turned, turned);
+    loop.slowest = Minf(loop.slowest, Test_Speed(&t));
+    loop.least = Minf(loop.least, Test_LoadFactor(&t, previous));
+  }
+
+  loop.rpm = t.rpm;
+  return loop;
+}
+
+/**
+ * @brief No aircraft comes round an outside loop, which holds negative g all the way round, and which
+ * no one is known to have flown before Doolittle, in a Curtiss Hawk in 1927: pushed fully forward from
+ * inverted level flight, at full power, its cambered wing lifts it too little, and its engine, starved,
+ * runs too little longer, for it to climb up and over.
+ */
+START_TEST(check_Aces_OutsideLoop) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    const float speeds[] = { .8f * a->maxSpeed, a->maxSpeed };
+    for (int32_t j = 0; j < (int32_t) lengthof(speeds); j++) {
+      const Test_LoopFlight loop = Test_OutsideLoop(i, speeds[j]);
+
+      Test_Report("%s: pushed round an outside loop from inverted at %.0f m/s, turns %.0f degrees, pulling %.1f g at least, slowing to %.0f m/s, its engine at %.0f rpm of %.0f\n",
+                  a->name, speeds[j], loop.turned, loop.least, loop.slowest, loop.rpm, a->rpm);
+
+      ck_assert_msg(loop.turned < 360.f, "%s comes round an outside loop from %.0f m/s", a->name, speeds[j]);
+    }
+  }
+} END_TEST
+
+/**
+ * @brief Inverted at cruise, an aircraft can be held level for a few seconds, pushing, as long as its
+ * engine runs and a little longer: its wing, upside down, lifts less, but enough.
+ */
+START_TEST(check_Aces_Inverted) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .8f * a->maxSpeed, 0.f, 3000.f);
+    t.pm.s.viewAngles.z = 180.f;
+    t.controls.throttle = 1.f;
+    t.trim = -.3f;
+
+    float lost = 0.f, least = FLT_MAX;
+    for (int32_t j = 0; j < 10 * 1000 / TEST_MSEC; j++) {
+      Test_HoldInverted(&t, 3000.f);
+
+      const Vec3 previous = t.pm.s.velocity;
+      Test_Step(&t);
+      least = Minf(least, Test_LoadFactor(&t, previous));
+
+      if ((j + 1) * TEST_MSEC == 3000) {
+        lost = 3000.f - t.pm.s.origin.z;
+      }
+    }
+
+    Test_Report("%s: held inverted from %.0f m/s, loses %.0f m in 3 s, and %.0f m in 10 s, its engine windmilling at %.0f rpm, pushing %.1f g at least\n",
+                a->name, .8f * a->maxSpeed, lost, 3000.f - t.pm.s.origin.z, t.rpm, least);
+
+    ck_assert_msg(lost < 25.f, "%s loses %.0f m held inverted for 3 s", a->name, lost);
+  }
+} END_TEST
+
+/**
+ * @brief Pushed over from level flight at cruise, an aircraft pulls negative g, if less than it
+ * pulls positive: its cambered wing lifts less upside down.
+ */
+START_TEST(check_Aces_Pushover) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .8f * a->maxSpeed, 0.f, 3000.f);
+    t.controls.throttle = 1.f;
+
+    float least = FLT_MAX;
+    for (int32_t j = 0; j < 1000 / TEST_MSEC; j++) {
+      t.controls.elevator = -1.f;
+      Test_HoldSquare(&t);
+
+      const Vec3 previous = t.pm.s.velocity;
+      Test_Step(&t);
+      least = Minf(least, Test_LoadFactor(&t, previous));
+    }
+
+    Test_Report("%s: pushed over from %.0f m/s, pulls %.1f g at least in 1 s\n", a->name, .8f * a->maxSpeed, least);
+
+    ck_assert_msg(least < -.5f, "%s pulls %.1f g at least, pushed over", a->name, least);
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddHandlingTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_KnifeEdge);
+  tcase_add_test(tcase, check_Aces_OutsideLoop);
+  tcase_add_test(tcase, check_Aces_Inverted);
+  tcase_add_test(tcase, check_Aces_Pushover);
 
   tcase_add_test(tcase, check_Aces_RollStep);
   tcase_add_test(tcase, check_Aces_AdverseYaw);
