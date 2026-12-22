@@ -155,19 +155,13 @@ def standing(mask):
   return np.clip(1.0 - mask * 1.25, 0.0, 1.0)
 
 
-def clear_woods(terrain, front, sites=None, size=None):
+def clear_woods(terrain, front):
   """The terrain map with its woods thinned out of the front, so that no tree is planted there: where the
   mask is 1 the green is 0, and it comes back as the mask fades. The mask is any size; it is sampled at the
-  terrain map's pixels, which lie on the same extent. The clearings and tracks of the gun `sites`, as
-  `terrainfu.sites` loads them, over the terrain's extent `size`, are cleared too."""
+  terrain map's pixels, which lie on the same extent."""
   from .ground import at_texels
   out = np.array(terrain, copy=True)
   out[..., 1] *= standing(at_texels(front, terrain.shape[0]))
-  if sites:
-    from . import sites as gunsites
-    xs, ys = gunsites.grid(size, terrain.shape[0], texels=False)
-    clearing, pits, _ = gunsites.layers(sites, xs, ys, terrain, size)
-    out[..., 1] *= 1.0 - np.maximum(clearing, pits)
   return out
 
 
@@ -455,9 +449,6 @@ def add_arguments(p):
   p.add_argument("--seed", type=int, default=1916, help="the random seed (default 1916)")
   p.add_argument("--terrain", help="a terrain map, whose woods are cleared from the front so that no tree grows there")
   p.add_argument("--clear-woods", metavar="PNG", help="where to write the terrain map without the front's woods")
-  p.add_argument("--sites", metavar="FILE",
-                 help="a map's gun sites, X Y ANGLE GUNS to a line, as `terrainfu ground --sites` paints them, whose "
-                      "clearings and tracks --clear-woods clears of trees too")
 
 
 EPILOG = ("Draws the mask `terrainfu ground --front` paints no man's land by, and `terrainfu chart --front` draws "
@@ -468,7 +459,6 @@ EPILOG = ("Draws the mask `terrainfu ground --front` paints no man's land by, an
 def run(args) -> int:
   from PIL import Image
   from .ground import load_rgb
-  from .sites import SitesError
   try:
     points = []
     for v in args.point:
@@ -487,14 +477,10 @@ def run(args) -> int:
       Image.fromarray(np.rint(front * 255).astype(np.uint8), "L").save(args.output, optimize=True)
     if bool(args.terrain) != bool(args.clear_woods):
       raise FrontError("--terrain and --clear-woods go together")
-    if args.sites and not args.clear_woods:
-      raise FrontError("--sites clears the trees from the gun sites in --clear-woods, which it needs")
     if args.terrain:
-      from .sites import load
-      sites = load(args.sites) if args.sites else None
-      cleared = clear_woods(load_rgb(args.terrain), front, sites, (args.size, args.size))
+      cleared = clear_woods(load_rgb(args.terrain), front)
       Image.fromarray(np.rint(cleared * 255).astype(np.uint8), "RGB").save(args.clear_woods, optimize=True)
-  except (FrontError, SitesError, OSError) as e:
+  except (FrontError, OSError) as e:
     print(f"terrainfu front: {e}", file=sys.stderr)
     return 1
   print(f"terrainfu front: wrote {args.output}, {args.pixels} x {args.pixels}, {(front > 0.5).mean():.1%} of it front",
