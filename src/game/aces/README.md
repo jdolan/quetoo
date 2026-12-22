@@ -1068,10 +1068,13 @@ its bullets and its first load, so that with its first load aboard it flies at i
 ### The pilot
 
 A pilot is a Quetoo player model, `players/pilot` in aces-data: `head.obj`, `upper.obj` and
-`lower.obj`, FlightGear's ww1_pilot_old figure split at the neck and the waist, all three in one
-space with the origin at the seat, so that drawn together at a seat they make the figure seated
-there. Its skins are as any player model's, `<skin>.skin` naming the material of each of its meshes,
-`h_head`, `u_body` and `l_legs`, and `<skin>_i` is its icon. It is not animated, and has no voice:
+`lower.obj`, JohnyxTR's "Pilot - World War 1" posed seated by its own rig (aces-data's
+`scripts/aces/pilot_figure.py`) and split into its head, its upper body and its lower body, all three
+in one space with the origin at the seat, so that drawn together at a seat they make the figure seated
+there. Its eyes are where those of the figure every seat was fitted to were, 0.15 m behind the seat
+and 0.77 m above it. Its skins are as any player model's, `<skin>.skin` naming the material of each of
+its meshes, `h_face` and `h_helmet`, `u_jacket` and `u_shirt`, and `l_legs`, and `<skin>_i` is its
+icon. It is not animated, and has no voice:
 aces draws it at its first frame, and sends no player sounds. A client's info carries the pilot's
 skin, as Quetoo's does, and then the aircraft they fly, as `<aircraft>/<livery>`, which their wreck's
 keeps too.
