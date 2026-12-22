@@ -31,6 +31,11 @@ GameScenario gameScenario;
 #define G_FLIGHT_RETRY_MILLIS 5000
 
 /**
+ * @brief How long before a flight takes off its crews' client slots are held back from the population's top-up.
+ */
+#define G_FLIGHT_RESERVE_MILLIS 30000
+
+/**
  * @brief How long a flight that starts on the ground holds on its field before its takeoff roll, so that
  * humans have the time to claim its seats.
  */
@@ -778,6 +783,30 @@ bool G_Flight_TakeOver(const GameClient *cl, GameClientSpawn *spawn) {
   }
 
   return false;
+}
+
+/**
+ * @see g_aces.h
+ */
+int32_t G_Flight_ReservedClients(void) {
+
+  int32_t reserved = 0;
+
+  for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+    const GameInfoFlight *flight = &gameScenario.flights[i];
+
+    const bool due = (flight->state == G_FLIGHT_WAITING && flight->launchTime <= gameLevel.time + G_FLIGHT_RESERVE_MILLIS) ||
+                     flight->state == G_FLIGHT_HOLDING;
+    if (!due) {
+      continue;
+    }
+
+    for (int32_t j = 0; j < flight->count; j++) {
+      reserved += Flight_Held(flight, j) ? 0 : 1;
+    }
+  }
+
+  return reserved;
 }
 
 /**

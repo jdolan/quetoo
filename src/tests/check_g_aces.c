@@ -4270,6 +4270,45 @@ START_TEST(flight_parses_its_route)
   }
 END_TEST
 
+/**
+ * @brief The population's top-up leaves free the client slots that a flight about to take off needs for its
+ * bots: none while the flight is far off, the bots of its crew within 30 seconds of it, and while it holds at
+ * its field; a seat that a human holds needs none.
+ */
+START_TEST(flight_reserves_its_crews_slots)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    // it takes off at 31,000: at 1,000 that is 30 seconds off, and the two bots of its crew are held for
+    ck_assert_int_eq(2, G_Flight_ReservedClients());
+
+    gameLevel.time = 0;
+    ck_assert_int_eq(0, G_Flight_ReservedClients());
+
+    gameLevel.time = 1000;
+    flight->state = G_FLIGHT_HOLDING;
+    ck_assert_int_eq(2, G_Flight_ReservedClients());
+
+    // a human flies a seat of it, and needs no bot
+    static GameClient human;
+    memset(&human, 0, sizeof(human));
+    flight->crews[0] = &human;
+    ck_assert_int_eq(1, G_Flight_ReservedClients());
+
+    // in the air, or done, it holds none
+    flight->state = G_FLIGHT_FLYING;
+    ck_assert_int_eq(0, G_Flight_ReservedClients());
+    flight->state = G_FLIGHT_DONE;
+    ck_assert_int_eq(0, G_Flight_ReservedClients());
+  }
+END_TEST
+
 START_TEST(flight_flies_once_or_respawns)
   {
     gi.EntityValue = Entity_Value;
@@ -5207,6 +5246,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, switch_commands_set_the_stats);
   tcase_add_test(tcase, flight_parses_its_route);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
+  tcase_add_test(tcase, flight_reserves_its_crews_slots);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
