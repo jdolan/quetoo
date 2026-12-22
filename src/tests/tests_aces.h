@@ -53,6 +53,12 @@ typedef struct {
    */
   float rpm;
 
+  /**
+   * @brief How far the engine is starved of fuel, which each step's load factor sets as the game's
+   * does, and by which it writes the engine's power to its statistics.
+   */
+  float starved;
+
   float integral;
   float trim;
 } Test_Flight;
@@ -67,6 +73,11 @@ void Test_Report(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
  * @brief Puts the aircraft in the air at the speed, along its nose.
  */
 void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float altitude);
+
+/**
+ * @brief Floods the world with water to the height, which a launch drains again.
+ */
+void Test_Flood(float height);
 
 /**
  * @brief Flies one command.
@@ -92,6 +103,18 @@ void Test_HoldWings(Test_Flight *t);
  * @brief Holds the altitude with the elevator.
  */
 void Test_HoldAltitude(Test_Flight *t, float altitude);
+
+/**
+ * @brief Holds the altitude upside down, pushing the stick, and the wings level, the trim starting
+ * pushed.
+ */
+void Test_HoldInverted(Test_Flight *t, float altitude);
+
+/**
+ * @brief Holds the wings square to the vertical plane of the flight with the ailerons, upright,
+ * inverted or anywhere round a loop.
+ */
+void Test_HoldSquare(Test_Flight *t);
 
 /**
  * @brief Holds the airspeed as a pilot does: climbing more steeply to slow and less to speed up,

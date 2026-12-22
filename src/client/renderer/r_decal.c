@@ -343,9 +343,9 @@ static void R_ClipDecalToNode(const RenderView *view,
       continue;
     }
 
-    const Vec3 normal = face->vertexes[0].normal;
-    const Vec3 tangent = face->vertexes[0].tangent;
-    const Vec3 bitangent = face->vertexes[0].bitangent;
+    const Vec3 normal = R_BspVertexNormal(face->vertexes);
+    const Vec3 tangent = R_BspVertexTangent(face->vertexes);
+    const Vec3 bitangent = R_BspVertexBitangent(face->vertexes);
 
     const float faceDist = Vec3_Dot(Vec3_Subtract(decal->origin, face->vertexes[0].position), normal);
     if (fabsf(faceDist) > decal->radius) {
@@ -646,10 +646,7 @@ static void R_InitDecalPipeline(void) {
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-        .blend_state = GPU_BlendStateAlpha,
-      },
+      R_ViewColorTarget(GPU_BlendStateAlpha),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
         .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },

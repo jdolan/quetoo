@@ -195,11 +195,10 @@ bool Cg_AddBalloon(ClientEntity *ent) {
     cgi.AddBeam(cgi.view, &(const RenderBeam) {
       .start = Cg_BalloonTether(ent->origin, ent->angles),
       .end = ent->BALLOON_WINCH,
-      .color = MakeVec3(.34f, .22f, .1f),
+      .color = MakeVec3(.3f, .28f, .26f),
       .image = cgameMedia.beams.hook,
       .size = .5f,
-      .flags = SPRITE_BEAM_REPEAT,
-      .lighting = .6f,
+      .flags = SPRITE_BEAM_REPEAT | SPRITE_DARKEN,
     });
   }
 
@@ -252,7 +251,8 @@ void Cg_BalloonCrash(const Vec3 origin) {
       .rotationVelocity = RandomRangef(-.3f, .3f),
       .lifetime = RandomRangef(6000.f, 9000.f),
       .color = MakeVec3(.07f, .06f, .05f),
-      .lighting = 1.f,
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 

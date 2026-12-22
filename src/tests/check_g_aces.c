@@ -999,9 +999,9 @@ static const struct {
   {
     .scenario = "winter-1917",
     .kept = {
-      [BERTANGLES] = "nieuport-17 spad-s7 airco-dh2 sopwith-triplane caudron-g4",
+      [BERTANGLES] = "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4",
       [CAPPY] = "albatros-d3 halberstadt-d3 albatros-b2",
-      [AIR_CHUIGNES] = "nieuport-17 spad-s7 airco-dh2 sopwith-triplane",
+      [AIR_CHUIGNES] = "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane",
       [AIR_DOMPIERRE] = "albatros-d3 halberstadt-d3",
     },
   },
@@ -1482,7 +1482,7 @@ START_TEST(engine_stopped_for_good)
     PMoveControls controls = { .throttle = 1.f };
     controls.mixture = Pm_IdealMixture(a, 0.f);
 
-    G_RunEngine(cl, s, &controls, true, .01f);
+    G_RunEngine(cl, s, &controls, true, 1.f, .01f);
     ck_assert(s->power > 0.f);
 
     G_StopEngine(cl, s);
@@ -1496,7 +1496,7 @@ START_TEST(engine_stopped_for_good)
     s->swapTime = gameLevel.time;
 
     for (int32_t i = 0; i < 1000; i++) {
-      G_RunEngine(cl, s, &controls, true, .01f);
+      G_RunEngine(cl, s, &controls, true, 1.f, .01f);
       ck_assert_float_eq(0.f, s->power);
       ck_assert_float_eq(0.f, s->engine);
     }
@@ -1504,6 +1504,80 @@ START_TEST(engine_stopped_for_good)
     G_WriteAircraftStats(cl);
     ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_POWER]);
     ck_assert_int_eq(0, cl->ps.stats[STAT_ENGINE_HEALTH]);
+  }
+END_TEST
+
+/**
+ * @brief Negative g starves an engine of its fuel: it falters, and stops, and is told to every client
+ * as a lean engine is, so that it coughs; at positive g again it catches by itself, the pilot's levers
+ * as they were, and gives its full power. A brief push does neither.
+ */
+START_TEST(engine_starves_under_negative_g)
+  {
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ps.pmState.type = PM_NORMAL;
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    GameAircraftState *s = &gameAircraft[0];
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+    s->engine = s->power = 1.f;
+    s->rpm = a->rpm;
+    s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+    s->starved = 0.f;
+
+    PMoveControls controls = { .throttle = 1.f };
+    controls.mixture = Pm_IdealMixture(a, 0.f);
+
+    // half a second of it does nothing
+    for (int32_t i = 0; i < 50; i++) {
+      G_RunEngine(cl, s, &controls, true, -1.f, .01f);
+    }
+    ck_assert_float_eq(1.f, s->power);
+
+    for (int32_t i = 0; i < 50; i++) {
+      G_RunEngine(cl, s, &controls, true, 1.f, .01f);
+    }
+    ck_assert_float_eq(0.f, s->starved);
+
+    // held, it falters, coughing, and stops within a few seconds
+    float falters = 0.f, stops = 0.f;
+    for (int32_t i = 1; i <= 500 && !stops; i++) {
+      G_RunEngine(cl, s, &controls, true, -1.f, .01f);
+      if (!falters && s->power < 1.f) {
+        falters = i * .01f;
+        G_WriteAircraftStats(cl);
+        ck_assert_int_gt(cl->ps.stats[STAT_ENGINE_STARVED], 0);
+      }
+      if (!stops && s->power <= 0.f) {
+        stops = i * .01f;
+      }
+    }
+
+    ck_assert(falters > .5f && falters < stops);
+    ck_assert(stops > 1.f && stops < 4.f);
+    ck_assert_float_eq(1.f, s->engine);
+
+    // it is not heard firing, and runs on nothing, until the g is positive again
+    for (int32_t i = 0; i < 100; i++) {
+      G_RunEngine(cl, s, &controls, true, -1.f, .01f);
+      ck_assert_float_eq(0.f, s->power);
+    }
+
+    float catches = 0.f, recovers = 0.f;
+    for (int32_t i = 1; i <= 500 && !recovers; i++) {
+      G_RunEngine(cl, s, &controls, true, 1.f, .01f);
+      if (!catches && s->power > 0.f) {
+        catches = i * .01f;
+      }
+      if (!recovers && s->power >= 1.f) {
+        recovers = i * .01f;
+      }
+    }
+
+    ck_assert(catches > .5f && catches < 2.f);
+    ck_assert(recovers >= catches && recovers < 3.f);
+    ck_assert_float_eq(1.f, s->engine);
   }
 END_TEST
 
@@ -1540,7 +1614,7 @@ START_TEST(engine_starts_by_its_magnetos)
 
     for (int32_t i = 0; i < 100; i++) {
       G_TakeControls(s, &view);
-      G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+      G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, .01f);
       ck_assert_float_eq(0.f, s->controls.throttle);
       ck_assert(!s->ignition);
       ck_assert_float_eq(0.f, s->power);
@@ -1553,7 +1627,7 @@ START_TEST(engine_starts_by_its_magnetos)
 
     for (int32_t i = 0; i < 100; i++) {
       G_TakeControls(s, &cmd);
-      G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+      G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, .01f);
       ck_assert_float_eq(1.f, s->controls.throttle);
       ck_assert_float_eq(0.f, s->power);
     }
@@ -1561,7 +1635,7 @@ START_TEST(engine_starts_by_its_magnetos)
     // and switches them on
     G_SetSwitches(cl, true, false);
     G_TakeControls(s, &cmd);
-    G_RunEngine(cl, s, &s->controls, s->ignition, .01f);
+    G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, .01f);
     ck_assert(s->ignition);
     ck_assert(s->power > 0.f);
   }
@@ -1597,7 +1671,7 @@ static float Test_EngineTemperature(int32_t index, float altitude) {
       .mixture = Pm_IdealMixture(a, altitude),
       .radiator = Clampf(.5f + 2.f * (s->temperature - middle) / range, 0.f, 1.f),
     };
-    G_RunEngine(cl, s, &controls, true, .1f);
+    G_RunEngine(cl, s, &controls, true, 1.f, .1f);
     s->engine = 1.f;
   }
 
@@ -1865,11 +1939,11 @@ START_TEST(aircraft_swap_in_flight)
     const PMoveControls controls = { .throttle = 1.f, .mixture = 0.f };
     ck_assert_float_eq(0.f, Pm_MixtureEfficiency(a, &controls, origin.z));
 
-    G_RunEngine(cl, &gameAircraft[0], &controls, true, .01f);
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, 1.f, .01f);
     ck_assert_float_gt(gameAircraft[0].power, 0.f);
 
     gameLevel.time += 2000;
-    G_RunEngine(cl, &gameAircraft[0], &controls, true, .01f);
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, 1.f, .01f);
     ck_assert_float_eq(0.f, gameAircraft[0].power);
   }
 END_TEST
@@ -3296,6 +3370,25 @@ static int32_t Test_NoBoxContents(const Box3 bounds) {
   return 0;
 }
 
+/**
+ * @brief The height of the surface of the water over the ground that `Test_FlyIntoGround` flies into.
+ */
+static float testWater;
+
+/**
+ * @return Water, below the surface of the water over the ground.
+ */
+static int32_t Test_WaterContents(const Vec3 point) {
+  return point.z < testWater ? CONTENTS_WATER : 0;
+}
+
+/**
+ * @return Water, if the box reaches below the surface of the water over the ground.
+ */
+static int32_t Test_WaterBoxContents(const Box3 bounds) {
+  return bounds.mins.z < testWater ? CONTENTS_WATER : 0;
+}
+
 static void Test_NoClientDidMove(GameClient *cl, const PMoveCmd *cmd) {
 }
 
@@ -3325,20 +3418,23 @@ typedef struct {
 } Test_Crash;
 
 /**
- * @brief Flies the client's aircraft into flat ground at z = 0, as the server moves it, a command a
- * frame, and runs the frames until the game sends its crash, or for `most` frames.
+ * @brief Flies the client's aircraft into flat ground at z = 0, under water to the height `water`, or
+ * none at -FLT_MAX, as the server moves it, a command a frame, and runs the frames until the game sends
+ * its crash, or for `most` frames.
  * @return True if it crashed.
  */
-static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float pitch, float altitude, int32_t most,
-                               Test_Crash *crash) {
+static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float pitch, float altitude, float water,
+                               int32_t most, Test_Crash *crash) {
 
   GameEntity *ent = cl->entity;
   GameAircraftState *s = &gameAircraft[cl->ps.client];
   const PMoveAircraft *a = Pm_Aircraft(index);
 
+  testWater = water;
+
   gi.Trace = Test_TraceFloorBox;
-  gi.PointContents = Test_NoContents;
-  gi.BoxContents = Test_NoBoxContents;
+  gi.PointContents = Test_WaterContents;
+  gi.BoxContents = Test_WaterBoxContents;
   gi.LinkEntity = Test_LinkEntity;
   gi.WriteByte = Test_WriteByte;
   gi.WriteShort = Test_WriteShort;
@@ -3395,8 +3491,8 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
       pm.stats = cl->ps.stats;
       pm.bounds = a->bounds;
       pm.Trace = Test_TraceFloor;
-      pm.PointContents = Test_NoContents;
-      pm.BoxContents = Test_NoBoxContents;
+      pm.PointContents = Test_WaterContents;
+      pm.BoxContents = Test_WaterBoxContents;
 
       const Vec3 before = pm.s.velocity;
 
@@ -3505,7 +3601,7 @@ START_TEST(crash_sent_at_impact)
         GameClient *cl = Test_Client(0, NULL, NULL);
 
         Test_Crash crash;
-        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, 1000, &crash), "%s did not crash", a->name);
+        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, -FLT_MAX, 1000, &crash), "%s did not crash", a->name);
         ck_assert_msg(crash.sent, "%s crashed, but no crash was sent", a->name);
 
         Test_Report("%s, %.0f degrees nose down at 42 m/s: struck with its middle %.2f m up, at %.1f m/s; its crash is sent "
@@ -3536,7 +3632,7 @@ START_TEST(crash_wreck_settles)
       GameClient *cl = Test_Client(0, NULL, NULL);
 
       Test_Crash crash;
-      ck_assert(Test_FlyIntoGround(cl, i, 42.f, 30.f, 8.f, 1000, &crash));
+      ck_assert(Test_FlyIntoGround(cl, i, 42.f, 30.f, 8.f, -FLT_MAX, 1000, &crash));
 
       GameEntity *wreck = cl->corpse;
       ck_assert_ptr_nonnull(wreck);
@@ -3562,6 +3658,54 @@ START_TEST(crash_wreck_settles)
       ck_assert_float_lt(wreck->s.origin.z, crash.origin.z + .25f);
       ck_assert(Vec3_Equal(wreck->velocity, Vec3_Zero()));
       ck_assert(wreck->s.effects & EF_ENGINE_FIRE);
+      ck_assert_int_eq(testCrash.count, 1);
+    }
+  }
+END_TEST
+
+/**
+ * @brief An aircraft that flies into water 10 m deep crashes where it strikes the water, not the ground
+ * beneath it, and its wreck does not burn, nor skid on, but sinks, a metre a second at most, to lie on
+ * the bottom.
+ */
+START_TEST(crash_wreck_sinks)
+  {
+    const float water = 10.f;
+
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      GameClient *cl = Test_Client(0, NULL, NULL);
+
+      Test_Crash crash;
+      ck_assert(Test_FlyIntoGround(cl, i, 42.f, 30.f, water + 8.f, water, 1000, &crash));
+      ck_assert_msg(crash.origin.z > water, "%s struck with its middle %.2f m up, under the water", a->name, crash.origin.z);
+      ck_assert_int_eq(testCrash.count, 1);
+
+      GameEntity *wreck = cl->corpse;
+      ck_assert_ptr_nonnull(wreck);
+      ck_assert(!(wreck->s.effects & EF_ENGINE_FIRE));
+
+      const Vec3 struck = wreck->s.origin;
+
+      int32_t frames = 0;
+      for (; frames < 1000 && (frames == 0 || !Vec3_Equal(wreck->velocity, Vec3_Zero())); frames++) {
+        const float z = wreck->s.origin.z;
+
+        gameLevel.time += QUETOO_TICK_MILLIS;
+        Test_RunThinks();
+
+        ck_assert_float_ge(wreck->s.origin.z - z, -1.f * QUETOO_TICK_SECONDS - .001f);
+        ck_assert(!(wreck->s.effects & EF_ENGINE_FIRE));
+      }
+
+      const float lowest = wreck->s.origin.z + wreck->bounds.mins.z;
+
+      Test_Report("%s: struck the water with its middle %.2f m up, and sinks for %.1f s, to lie with its lowest point "
+                  "%.3f m up\n", a->name, crash.origin.z, frames * QUETOO_TICK_SECONDS, lowest);
+
+      ck_assert_msg(fabsf(lowest) < .01f, "%s lies with its lowest point %.3f m up", a->name, lowest);
+      ck_assert_float_lt(Vec2_Distance(Vec3_XY(wreck->s.origin), Vec3_XY(struck)), .01f);
       ck_assert_int_eq(testCrash.count, 1);
     }
   }
@@ -4934,6 +5078,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
+  tcase_add_test(tcase, engine_starves_under_negative_g);
   tcase_add_test(tcase, engine_starts_by_its_magnetos);
   tcase_add_test(tcase, engine_mixture_is_sent);
   tcase_add_test(tcase, engine_holds_its_band_at_height);
@@ -4969,6 +5114,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_obituary);
   tcase_add_test(tcase, crash_sent_at_impact);
   tcase_add_test(tcase, crash_wreck_settles);
+  tcase_add_test(tcase, crash_wreck_sinks);
   tcase_add_test(tcase, objective_score_and_limit);
   tcase_add_test(tcase, time_limit_winner);
   tcase_add_test(tcase, cap_spawns_as_a_cylinder);

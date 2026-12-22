@@ -142,6 +142,7 @@ void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_ENGINE_HEALTH] = (int16_t) lroundf(s->engine * 1000.f);
   cl->ps.stats[STAT_ENGINE_RPM] = (int16_t) lroundf(s->rpm);
   cl->ps.stats[STAT_ENGINE_TEMPERATURE] = (int16_t) lroundf(Clampf(s->temperature, -999.f, 999.f) * 10.f);
+  cl->ps.stats[STAT_ENGINE_STARVED] = (int16_t) lroundf(s->starved * 1000.f);
   cl->ps.stats[STAT_ELEVATOR] = (int16_t) lroundf(s->elevator * 1000.f);
   cl->ps.stats[STAT_AILERONS] = (int16_t) lroundf(s->ailerons * 1000.f);
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
@@ -195,6 +196,7 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   s->elevator = s->ailerons = s->rudder = 1.f;
   s->fuelBurned = 0.f;
   s->power = running ? 1.f : 0.f;
+  s->starved = 0.f;
   s->fire = false;
 
   s->arsonist = NULL;
@@ -342,7 +344,7 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const float dt = cmd->msec / 1000.f;
 
   G_TakeControls(s, cmd);
-  G_RunEngine(cl, s, &s->controls, s->ignition, dt);
+  G_RunEngine(cl, s, &s->controls, s->ignition, Pm_LoadFactor(), dt);
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
 
@@ -364,8 +366,9 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
   // its mixture, while it runs, so that every client sees a rich engine smoke and hears a misfiring
-  // one cough; in twentieths, so that it changes as the lever or the height moves it, not every frame
-  const float excess = s->power > 0.f ? Pm_MixtureExcess(a, &s->controls, ent->s.origin.z) : 0.f;
+  // one cough, as a starving one does; in twentieths, so that it changes as the lever or the height
+  // moves it, not every frame
+  const float excess = s->power > 0.f ? Pm_StarvedExcess(Pm_MixtureExcess(a, &s->controls, ent->s.origin.z), s->starved) : 0.f;
   ent->s.AIRCRAFT_MIXTURE = roundf(Clampf(excess, -1.f, 1.f) * 20.f) / 20.f;
 
   // the engine's condition is one state at a time: an engine that is out neither steams nor needs

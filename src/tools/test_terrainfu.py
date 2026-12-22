@@ -1377,6 +1377,26 @@ class FrontTest(unittest.TestCase):
     self.assertGreater(float(grass[:, :8].min()), 0.99)
     self.assertTrue(np.array_equal(mask.fields(terrain, 1), np.ones((64, 64))))
 
+  def test_a_band_fades_as_a_drawn_front_does(self):
+    drawn = front.draw([(0, 2000, 200), (0, -2000, 200)], 4000, 256)
+    again = front.from_band(drawn >= 0.5, 4000)
+    self.assertLess(float(np.abs(again - drawn).max()), 0.05)
+
+  def test_a_bands_edges_are_a_half_and_its_trenches_inside_them(self):
+    band = np.zeros((64, 64), dtype=bool)
+    band[:, 28:36] = True
+    mask = front.from_band(band, 6400)  # 100 units a pixel, so the mask is gone 225 units out
+    row = mask[32]
+    self.assertAlmostEqual(float(row[27] + row[28]), 1.0, places=5)
+    self.assertLess(float(row[27]), 0.5)
+    self.assertEqual(float(row[31]), 1.0)
+    self.assertEqual(float(row[24]), 0.0)
+    self.assertTrue(row[28] < front.LEVEL <= row[29])
+
+  def test_an_empty_or_whole_band_is_no_front_or_all_front(self):
+    self.assertEqual(float(front.from_band(np.zeros((8, 8), dtype=bool), 800).max()), 0.0)
+    self.assertEqual(float(front.from_band(np.ones((8, 8), dtype=bool), 800).min()), 1.0)
+
   def test_main_draws_a_mask_and_paints_it(self):
     with tempfile.TemporaryDirectory() as d:
       heights, terrain, out, painted = (str(Path(d) / n) for n in ("heights.png", "terrain.png", "front.png", "ground.jpg"))
@@ -1825,8 +1845,10 @@ class StreetsTest(unittest.TestCase):
                                          "--size", "400"]), 1)
 
 
+@unittest.skipUnless(front, "terrainfu xcf needs numpy, scipy and Pillow")
 class XcfTest(unittest.TestCase):
   """The images made of a map's rendered layer groups. GIMP renders the groups, which no test can run."""
+  SIZE = 800  # units across the 8 pixels of the groups
 
   @staticmethod
   def groups(size=8):
@@ -1837,43 +1859,55 @@ class XcfTest(unittest.TestCase):
     groups["roads"][1, :] = (255, 0, 0, 255)
     groups["forest"][:, 2] = (0, 255, 0, 255)
     groups["water"][5, 5] = (0, 0, 255, 255)
-    groups["water"][6, 6] = (0, 0, 255, 100)  # painted faintly, which is not water
+    groups["water"][6, 6] = (0, 0, 255, 100)  # painted faintly, a faint river
+    groups["forest"][7, 0] = (0, 255, 0, 40)  # a few trees
     groups["city"][3:5, 3:5] = (255, 255, 0, 255)
-    groups["front"] = layer((200, 200, 200, 255))
+    groups["front"][:, 3:5] = (144, 94, 0, 255)
+    groups["front"][0, 7] = (144, 94, 0, 100)  # painted faintly, which is not the front
     groups["heightmap"] = layer((128, 128, 128, 255))
     groups["heightmap"][0, 0] = (255, 255, 255, 255)
     return groups
 
   def test_the_terrain_map_is_the_layers_painting(self):
     import numpy as np
-    made = terrainfu.xcf.images(self.groups(), 0, 0)
+    made = terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)
     terrain = np.asarray(made["terrain"])
     self.assertEqual(tuple(terrain[1, 0]), (255, 0, 0))
     self.assertEqual(tuple(terrain[0, 2]), (0, 255, 0))
     self.assertEqual(tuple(terrain[5, 5]), (0, 0, 255))
-    self.assertEqual(tuple(terrain[6, 6]), (0, 0, 0))
     self.assertEqual(tuple(terrain[7, 7]), (0, 0, 0))
+
+  def test_the_terrain_map_keeps_the_levels_it_is_painted_in(self):
+    import numpy as np
+    terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["terrain"])
+    self.assertEqual(tuple(terrain[6, 6]), (0, 0, 100))
+    self.assertEqual(tuple(terrain[7, 0]), (0, 40, 0))
 
   def test_a_road_across_a_wood_is_both(self):
     import numpy as np
-    terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0)["terrain"])
+    terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["terrain"])
     self.assertEqual(tuple(terrain[1, 2]), (255, 255, 0))
 
   def test_the_city_mask_is_the_city_layer(self):
     import numpy as np
-    city = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0)["city"])
+    city = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["city"])
     self.assertEqual(int(city.sum()) // 255, 4)
     self.assertEqual(int(city[3, 3]), 255)
     self.assertEqual(int(city[0, 0]), 0)
 
-  def test_the_front_keeps_its_levels(self):
+  def test_the_front_is_its_painted_band_faded(self):
     import numpy as np
-    front = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0)["front"])
-    self.assertEqual(int(front[2, 2]), 200)
+    made = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["front"])
+    band = np.zeros((8, 8), dtype=bool)
+    band[:, 3:5] = True
+    self.assertTrue(np.array_equal(made, np.round(front.from_band(band, self.SIZE) * 255).astype(np.uint8)))
+    self.assertTrue((made[:, 3:5] > 128).all())
+    self.assertTrue(((made[:, 2] > 0) & (made[:, 2] < 128)).all())
+    self.assertEqual(int(made[:, 0].max()), 0)
 
   def test_the_heightmap_is_sixteen_bit_and_its_blocks_a_mean(self):
     import numpy as np
-    made = terrainfu.xcf.images(self.groups(8), 4, 0)["heightmap"]
+    made = terrainfu.xcf.images(self.groups(8), 4, 0, self.SIZE)["heightmap"]
     self.assertEqual(made.mode, "I;16")
     self.assertEqual(made.size, (4, 4))
     values = np.asarray(made).astype(np.float64) / 65535.0
@@ -1889,9 +1923,58 @@ class XcfTest(unittest.TestCase):
     self.assertEqual(blurred.shape, step.shape)
     self.assertTrue(0.0 < blurred[8, 7] < blurred[8, 8] < 1.0)
 
+  def test_a_sixteen_bit_heightmap_keeps_its_bits(self):
+    import numpy as np
+    groups = self.groups(8)
+    groups["heightmap"] = np.full((8, 8, 4), 65535, np.uint16)
+    groups["heightmap"][..., :3] = 12345
+    made = np.asarray(terrainfu.xcf.images(groups, 0, 0, self.SIZE)["heightmap"])
+    self.assertEqual(int(made[2, 2]), 12345)
+
   def test_a_size_that_does_not_divide_is_refused(self):
     with self.assertRaises(SystemExit):
-      terrainfu.xcf.images(self.groups(8), 3, 0)
+      terrainfu.xcf.images(self.groups(8), 3, 0, self.SIZE)
+
+
+@unittest.skipUnless(front, "terrainfu pack needs numpy, scipy and Pillow")
+class PackTest(unittest.TestCase):
+  """The layers a map's images are packed into, which `terrainfu xcf` reads back. GIMP writes the file, which no test
+  can run, and renders a group of one layer as that layer."""
+
+  @classmethod
+  def setUpClass(cls):
+    import terrainfu.pack
+    cls.pack = terrainfu.pack
+    rng = np.random.default_rng(1)
+    cls.heightmap = rng.integers(0, 65536, (32, 32)) / 65535.0
+    cls.terrain = rng.integers(0, 256, (64, 64, 3)) / 255.0
+    cls.front = front.draw([(0, 800, 200), (0, -800, 200)], 1600, 64)
+    cls.city = np.zeros((64, 64))
+    cls.city[4:8, 4:8] = 1.0
+
+  def test_the_layers_are_laid_out_and_coloured_as_verduns(self):
+    layers = self.pack.layers(self.heightmap, self.terrain, self.city, self.front, 16)
+    self.assertEqual(list(layers), ["forest", "roads", "city", "water", "front", "heightmap"])
+    self.assertEqual(tuple(layers["roads"][0, 0, :3]), (65535, 0, 0))
+    self.assertEqual(tuple(layers["front"][0, 0, :3]), (144 * 257, 94 * 257, 0))
+    self.assertEqual(layers["heightmap"].dtype, np.uint16)
+    self.assertTrue((layers["heightmap"][..., 3] == 65535).all())
+    # the heightmap is repeated, two by two, to the terrain map's size
+    self.assertEqual(layers["heightmap"].shape, (64, 64, 4))
+    self.assertEqual(int(layers["heightmap"][1, 1, 0]), int(layers["heightmap"][0, 0, 0]))
+
+  def test_xcf_reads_back_what_was_packed(self):
+    made = terrainfu.xcf.images(self.pack.layers(self.heightmap, self.terrain, self.city, self.front, 16), 32, 0, 1600)
+    self.assertTrue(np.array_equal(np.asarray(made["heightmap"]), np.round(self.heightmap * 65535).astype(np.uint16)))
+    self.assertTrue(np.array_equal(np.asarray(made["terrain"]), np.round(self.terrain * 255).astype(np.uint8)))
+    self.assertTrue(np.array_equal(np.asarray(made["city"]) > 0, self.city > 0))
+    self.assertLess(float(np.abs(np.asarray(made["front"]) / 255.0 - self.front).max()), 0.05)
+
+  def test_no_city_or_front_is_an_empty_layer(self):
+    layers = self.pack.layers(self.heightmap, self.terrain, bits=8)
+    self.assertEqual(layers["city"].dtype, np.uint8)
+    self.assertEqual(int(layers["city"][..., 3].max()), 0)
+    self.assertEqual(int(layers["front"][..., 3].max()), 0)
 
 
 class SitesTest(unittest.TestCase):

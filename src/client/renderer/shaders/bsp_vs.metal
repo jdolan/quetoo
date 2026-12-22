@@ -280,11 +280,9 @@ struct main0_out
 struct main0_in
 {
     float3 inPosition [[attribute(0)]];
-    float3 inNormal [[attribute(1)]];
-    float3 inTangent [[attribute(2)]];
-    float3 inBitangent [[attribute(3)]];
-    float2 inDiffusemap [[attribute(4)]];
-    float4 inColor [[attribute(5)]];
+    float4 inNormal [[attribute(1)]];
+    float4 inTangent [[attribute(2)]];
+    float2 inDiffusemap [[attribute(3)]];
 };
 
 static inline __attribute__((always_inline))
@@ -543,9 +541,9 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _191 [[
     CommonVertex vertex0 = {};
     float4x4 viewModel = _191.view * _839.model;
     float4 position = float4(in.inPosition, 1.0);
-    float4 normal = float4(in.inNormal, 0.0);
-    float4 tangent = float4(in.inTangent, 0.0);
-    float4 bitangent = float4(in.inBitangent, 0.0);
+    float4 normal = float4(in.inNormal.xyz, 0.0);
+    float4 tangent = float4(in.inTangent.xyz, 0.0);
+    float4 bitangent = float4(cross(in.inNormal.xyz, in.inTangent.xyz) * in.inTangent.w, 0.0);
     float3 param = position.xyz;
     float3 param_1 = normal.xyz;
     float3 param_2 = tangent.xyz;
@@ -572,7 +570,7 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _191 [[
     vertex0.diffusemap = in.inDiffusemap;
     float3 param_4 = float3((_839.model * position).xyz);
     vertex0.voxel = voxelUvw(param_4, _191);
-    vertex0.color = in.inColor;
+    vertex0.color = float4(1.0, 1.0, 1.0, in.inNormal.w);
     float3 param_5 = in.inPosition;
     float3 param_6 = position.xyz;
     float3 param_7 = normal.xyz;
@@ -583,9 +581,9 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _191 [[
     CommonVertex param_10 = vertex0;
     vertexLighting(param_10, material, _191, _557, _574, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr, _801, _832, _839);
     vertex0 = param_10;
-    float4x4 _1061 = _191.projection3D * viewModel;
-    float4 _1063 = _1061 * position;
-    out.gl_Position = _1063;
+    float4x4 _1071 = _191.projection3D * viewModel;
+    float4 _1073 = _1071 * position;
+    out.gl_Position = _1073;
     out.vertex0_modelPosition = vertex0.modelPosition;
     out.vertex0_modelNormal = vertex0.modelNormal;
     out.vertex0_position = vertex0.position;

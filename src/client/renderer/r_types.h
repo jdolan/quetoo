@@ -42,6 +42,38 @@
 #define DEPTH_TEST SDL_GPU_COMPAREOP_GREATER_OR_EQUAL
 
 /**
+ * @brief The format of a view's color, which every pipeline that draws a view declares, through
+ * `R_ViewColorTarget`: half floats, for its light is HDR until the tone map. A sprite that darkens or
+ * lights the view is blended into it by the dozen, as smoke and exhaust are, and moves it only by what
+ * the format can hold. In R11G11B10_UFLOAT, with 6 bits of mantissa and 5 in blue, each such sprite
+ * moved it by a step at least, however faint: a healthy engine's exhaust drew as dark as a damaged
+ * one's smoke, and olive.
+ * @remarks Its alpha is never written, and stays at the 1 that a view is cleared to, as it was when
+ * the format had none. The menus draw a model's preview, a view, by its alpha: an opaque pass writes
+ * its texture's alpha, and an additive one adds to it, so the menu would show through the model, or
+ * the model glare over it.
+ */
+#define R_VIEW_COLOR_FORMAT SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT
+
+/**
+ * @return The description of a view's color target, for a pipeline that draws a view and blends into
+ * it by `blend`, writing its red, green and blue, and never its alpha: of those `blend` writes, if it
+ * masks them.
+ */
+static inline SDL_GPUColorTargetDescription R_ViewColorTarget(SDL_GPUColorTargetBlendState blend) {
+
+  const SDL_GPUColorComponentFlags rgb = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
+
+  blend.color_write_mask = (blend.enable_color_write_mask ? blend.color_write_mask : rgb) & rgb;
+  blend.enable_color_write_mask = true;
+
+  return (SDL_GPUColorTargetDescription) {
+    .format = R_VIEW_COLOR_FORMAT,
+    .blend_state = blend,
+  };
+}
+
+/**
  * @brief The angular radius, in degrees, of the sun's disc in the sky: twice the real sun's, which
  * a screen's pixels would draw too small to find.
  */
@@ -555,29 +587,21 @@ typedef struct {
   Vec3 position;
 
   /**
-   * @brief The normal, for Phong shading.
+   * @brief The normal, for Phong shading, in signed normalized shorts, and in `w` the alpha of its
+   * face's blend: `SURF_BLEND_33`, `SURF_BLEND_66` or opaque.
    */
-  Vec3 normal;
+  Vec4s normal;
 
   /**
-   * @brief The tangent, for per-pixel lighting.
+   * @brief The tangent, for per-pixel lighting, in signed normalized shorts, and in `w` the sign of
+   * the bitangent, which is `cross(normal, tangent) * w`.
    */
-  Vec3 tangent;
-
-  /**
-   * @brief The bitangent, for per-pixel lighting.
-   */
-  Vec3 bitangent;
+  Vec4s tangent;
 
   /**
    * @brief The diffusemap texture coordinate.
    */
   Vec2 diffusemap;
-
-  /**
-   * @brief The color, for alpha blending and vertex lighting effects.
-   */
-  Color32 color;
 } RenderBspVertex;
 
 /**

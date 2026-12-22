@@ -526,7 +526,7 @@ void TessellatePatches(int32_t entityNum) {
           for (int32_t i = 0; i <= subdivisions; i++) {
             const float s = (float) i / (float) subdivisions;
 
-            BspVertex *v = &pf->vertexes[pf->numVertexes];
+            MapVertex *v = &pf->vertexes[pf->numVertexes];
             memset(v, 0, sizeof(*v));
 
             Vec3 normal;
@@ -536,7 +536,6 @@ void TessellatePatches(int32_t entityNum) {
             v->normal = normal;
             v->diffusemap.x = st.x;
             v->diffusemap.y = st.y;
-            v->color = MakeColor32(255, 255, 255, 255);
 
             pf->bounds = Box3_Append(pf->bounds, v->position);
 

@@ -253,29 +253,24 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
     .num_vertex_buffers = 1,
     .vertex_attributes = (SDL_GPUVertexAttribute[]) {
       { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, position) },
-      { .location = 1, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, normal) },
-      { .location = 2, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, tangent) },
-      { .location = 3, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderBspVertex, bitangent) },
-      { .location = 4, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = offsetof(RenderBspVertex, diffusemap) },
-      { .location = 5, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, .offset = offsetof(RenderBspVertex, color) },
+      { .location = 1, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_SHORT4_NORM, .offset = offsetof(RenderBspVertex, normal) },
+      { .location = 2, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_SHORT4_NORM, .offset = offsetof(RenderBspVertex, tangent) },
+      { .location = 3, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = offsetof(RenderBspVertex, diffusemap) },
     },
-    .num_vertex_attributes = 6,
+    .num_vertex_attributes = 4,
   };
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-        .blend_state = {
-          .enable_blend = true,
-          .src_color_blendfactor = s,
-          .dst_color_blendfactor = d,
-          .color_blend_op = SDL_GPU_BLENDOP_ADD,
-          .src_alpha_blendfactor = s,
-          .dst_alpha_blendfactor = d,
-          .alpha_blend_op = SDL_GPU_BLENDOP_ADD,
-        },
-      },
+      R_ViewColorTarget((SDL_GPUColorTargetBlendState) {
+        .enable_blend = true,
+        .src_color_blendfactor = s,
+        .dst_color_blendfactor = d,
+        .color_blend_op = SDL_GPU_BLENDOP_ADD,
+        .src_alpha_blendfactor = s,
+        .dst_alpha_blendfactor = d,
+        .alpha_blend_op = SDL_GPU_BLENDOP_ADD,
+      }),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
         .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
@@ -926,39 +921,27 @@ void R_InitBspPipeline(void) {
       {
         .location = 1,
         .buffer_slot = 0,
-        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_SHORT4_NORM,
         .offset = offsetof(RenderBspVertex, normal),
       },
       {
         .location = 2,
         .buffer_slot = 0,
-        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        .format = SDL_GPU_VERTEXELEMENTFORMAT_SHORT4_NORM,
         .offset = offsetof(RenderBspVertex, tangent),
       },
       {
         .location = 3,
         .buffer_slot = 0,
-        .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
-        .offset = offsetof(RenderBspVertex, bitangent),
-      },
-      {
-        .location = 4,
-        .buffer_slot = 0,
         .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
         .offset = offsetof(RenderBspVertex, diffusemap),
       },
-      {
-        .location = 5,
-        .buffer_slot = 0,
-        .format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM,
-        .offset = offsetof(RenderBspVertex, color),
-      },
     },
-    .num_vertex_attributes = 6,
+    .num_vertex_attributes = 4,
   };
 
   SDL_GPUColorTargetDescription colorTargets[2] = {
-    { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .blend_state = GPU_BlendStateOpaque },
+    R_ViewColorTarget(GPU_BlendStateOpaque),
     { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .blend_state = GPU_BlendStateOpaque },
   };
 

@@ -66,16 +66,37 @@ static void R_FixupCubemapFace(SDL_Surface *side) {
 }
 
 /**
- * @brief `ThreadFunction` which encodes and writes the screenshot surface in `thread->data`.
+ * @brief A screenshot on its way to the thread pool: its pixels, and the path it was named for
+ * when it was taken.
+ */
+typedef struct {
+  /**
+   * @brief The pixels, in BGR24.
+   */
+  SDL_Surface *surface;
+
+  /**
+   * @brief The format: `"tga"`, `"jpg"` or `"png"`.
+   */
+  const char *format;
+
+  /**
+   * @brief The path, with the format's extension.
+   */
+  char path[MAX_QPATH];
+} RenderScreenshot;
+
+/**
+ * @brief `ThreadFunction` which encodes and writes the screenshot in `thread->data`.
  */
 static ident R_Screenshot_encode(Thread *thread) {
-  char path[MAX_QPATH];
-  char date[MAX_QPATH];
-  
+
   Fs_Mkdir("screenshots");
 
-  SDL_Surface *surface = thread->data;
-  assert(surface);
+  RenderScreenshot *screenshot = thread->data;
+  assert(screenshot);
+
+  SDL_Surface *surface = screenshot->surface;
 
   // Image writers take packed BGR24; SDL surfaces may pad each row.
   const size_t rowBytes = (size_t) surface->w * 3;
@@ -84,22 +105,14 @@ static ident R_Screenshot_encode(Thread *thread) {
     memcpy(pixels + y * rowBytes, (byte *) surface->pixels + y * surface->pitch, rowBytes);
   }
 
-  time_t t = time(NULL);
-  struct tm *tm = localtime(&t);
-  strftime(date, sizeof(date), "%Y-%m-%d-%H-%M-%S", tm);
-  const int32_t millis = (int32_t) (quetoo.ticks % 1000);
-
-  Str_Format(path, sizeof(path), "screenshots/%s.%03d", date, millis);
+  const char *path = screenshot->path;
 
   bool res;
-  if (!Str_Compare(r_screenshotFormat->string, "tga")) {
-    Str_Append(path, ".tga", sizeof(path));
+  if (!Str_Compare(screenshot->format, "tga")) {
     res = Img_WriteTGA(path, pixels, surface->w, surface->h);
-  } else if (!Str_Compare(r_screenshotFormat->string, "jpg")) {
-    Str_Append(path, ".jpg", sizeof(path));
+  } else if (!Str_Compare(screenshot->format, "jpg")) {
     res = Img_WriteJPG(path, pixels, surface->w, surface->h, 95);
   } else {
-    Str_Append(path, ".png", sizeof(path));
     res = Img_WritePNG(path, pixels, surface->w, surface->h);
   }
 
@@ -111,6 +124,7 @@ static ident R_Screenshot_encode(Thread *thread) {
 
   Mem_Free(pixels);
   SDL_DestroySurface(surface);
+  Mem_Free(screenshot);
 
   return NULL;
 }
@@ -160,7 +174,32 @@ void R_Screenshot(void) {
 
   SDL_Surface *surface = texture ? R_ReadTexture(texture) : NULL;
   if (surface) {
-    $(threadPool, detach, R_Screenshot_encode, surface);
+
+    RenderScreenshot *screenshot = Mem_Malloc(sizeof(*screenshot));
+    screenshot->surface = surface;
+
+    if (!Str_Compare(r_screenshotFormat->string, "tga")) {
+      screenshot->format = "tga";
+    } else if (!Str_Compare(r_screenshotFormat->string, "jpg")) {
+      screenshot->format = "jpg";
+    } else {
+      screenshot->format = "png";
+    }
+
+    // Named now, and to the millisecond by the wall clock alone, so that a run of screenshots
+    // sorts in the order it was taken.
+    SDL_Time now = 0;
+    SDL_GetCurrentTime(&now);
+
+    SDL_DateTime date = { 0 };
+    SDL_TimeToDateTime(now, &date, true);
+
+    Str_Format(screenshot->path, sizeof(screenshot->path),
+               "screenshots/%04d-%02d-%02d-%02d-%02d-%02d.%03d.%s",
+               date.year, date.month, date.day, date.hour, date.minute, date.second,
+               date.nanosecond / 1000000, screenshot->format);
+
+    $(threadPool, detach, R_Screenshot_encode, screenshot);
   }
 
   pendingScreenshot = SCREENSHOT_NONE;

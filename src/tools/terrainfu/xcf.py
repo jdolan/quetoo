@@ -4,14 +4,19 @@ A map's sources are a heightmap, a terrain map, a city mask and the front's mask
 `chart`, `mask` and sceneryfu read them. The artist paints them as layers of one .xcf, and this makes them from it.
 A layer belongs to a group by the start of its name, so `heightmap` and `heightmap2` are both the heightmap's, and
 a group is the layers of it that are visible, stacked as GIMP stacks them, with their blend modes, opacity and live
-filters: a blurred layer is blurred. A group must have a layer.
+filters: a blurred layer is blurred. A group must have a layer. Each is painted over transparency, and is where it is
+painted; the colour it is painted in is no matter, but for the heightmap's:
 
-  forest*      the woods, the terrain map's green, wherever the layer is painted
-  roads*       the roads, its red
-  water*       the rivers and lakes, its blue
-  city*        the city, its mask, which sceneryfu fills with houses
-  front*       the front, a grayscale mask, as `terrainfu front` makes
+  forest*      the woods, the terrain map's green, as thick as the layer is opaque: faintly painted, a few trees
+  roads*       the roads, its red, as opaque as they are painted
+  water*       the rivers and lakes, its blue, as opaque as they are painted
+  city*        the city, its mask, which sceneryfu fills with houses, wherever it is painted over half opaque
+  front*       the front, the shelled ground as it shows from the air, wherever it is painted over half opaque, which
+               the mask fades out beyond, as `terrainfu front` draws one
   heightmap*   the heightmap, the stack of layers read as gray: white is the highest ground
+
+`terrainfu pack` makes such a file from a map's images, the other way, each layer in its colour: forest green, roads
+red, the city yellow, water blue and the front brown, over the gray heightmap.
 
 GIMP renders the groups: GIMP 3 must be installed, and a live filter, which the file holds beside a layer's pixels,
 is out of reach of any other reader. It is found as `gimp-console-3.*` on the PATH, or in /Applications/GIMP.app, or
@@ -30,7 +35,8 @@ from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
 
-# runs inside GIMP, which has no other way to be told what to do than its environment
+# runs inside GIMP, which has no other way to be told what to do than its environment. The heightmap is read in 16
+# bits, which an 8 bit file fills exactly; the masks in 8
 GIMP_SCRIPT = r'''
 import os
 import gi
@@ -44,6 +50,8 @@ image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source
 names = [layer.get_name() for layer in image.get_layers()]
 with open(os.path.join(out, "layers.txt"), "w") as f:
   f.write("\n".join(names))
+with open(os.path.join(out, "precision.txt"), "w") as f:
+  f.write(str(image.get_precision()))
 for group in groups:
   copy = image.duplicate()
   members = 0
@@ -56,11 +64,12 @@ for group in groups:
   merged = copy.merge_visible_layers(Gimp.MergeType.CLIP_TO_IMAGE)
   buffer = merged.get_buffer()
   rect = buffer.get_extent()
-  data = buffer.get(rect, 1.0, "R'G'B'A u8", Gegl.AbyssPolicy.NONE)
+  bits = 16 if group == "heightmap" else 8
+  data = buffer.get(rect, 1.0, "R'G'B'A u%d" % bits, Gegl.AbyssPolicy.NONE)
   with open(os.path.join(out, group + ".rgba"), "wb") as f:
     f.write(bytes(data))
   with open(os.path.join(out, group + ".size"), "w") as f:
-    f.write("%d %d" % (rect.width, rect.height))
+    f.write("%d %d %d" % (rect.width, rect.height, bits))
   copy.delete()
 with open(os.path.join(out, "done"), "w") as f:
   f.write("done")
@@ -80,27 +89,27 @@ def find_gimp() -> str:
     found = sorted(path for path in glob(pattern) if not path.endswith(".dSYM"))
     if found:
       return found[-1]
-  raise SystemExit("terrainfu xcf: GIMP 3 is not installed, which it needs to render the .xcf's layers: "
-                   "install it from gimp.org, or name its gimp-console in the GIMP environment variable")
+  raise SystemExit("terrainfu: GIMP 3 is not installed, which reads and writes the .xcf's layers: install it from "
+                   "gimp.org, or name its gimp-console in the GIMP environment variable")
 
 
-def render(xcf: str, directory: str, timeout: int = 900) -> dict:
-  """Has GIMP render each group of the .xcf's layers into `directory`, as raw RGBA, and returns the groups' sizes."""
-  script = os.path.join(directory, "render.py")
-  with open(script, "w") as f:
-    f.write(GIMP_SCRIPT)
-  env = dict(os.environ, TERRAINFU_XCF=os.path.abspath(xcf), TERRAINFU_OUT=directory, TERRAINFU_GROUPS=",".join(GROUPS))
-  command = [find_gimp(), "-i", "--batch-interpreter=python-fu-eval", "-b", f"exec(open({script!r}).read())",
+def run_gimp(script: str, env: dict, directory: str, timeout: int = 900) -> None:
+  """Runs a Python script in GIMP's console, which writes `directory`/done when it has finished. `env` is added to
+  the environment, which is all the script is told."""
+  path = os.path.join(directory, "gimp-script.py")
+  with open(path, "w") as f:
+    f.write(script)
+  command = [find_gimp(), "-i", "--batch-interpreter=python-fu-eval", "-b", f"exec(open({path!r}).read())",
              "-b", "(gimp-quit 0)"]
   done = os.path.join(directory, "done")
-  for name in os.listdir(directory):  # a kept directory's last run is not this one's
-    if name == "done" or name.endswith((".size", ".rgba")):
-      os.remove(os.path.join(directory, name))
+  if os.path.exists(done):  # a kept directory's last run is not this one's
+    os.remove(done)
   # python-fu-eval reports "returned no return values" even when its script ran, and GIMP may then stay running as a
   # background process, so the script's own mark says it did, and GIMP is stopped once it is there
-  gimp = subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+  gimp = subprocess.Popen(command, env=dict(os.environ, **env), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          start_new_session=True)
+  waited = 0.0
   try:
-    waited = 0.0
     while waited < timeout and gimp.poll() is None and not os.path.exists(done):
       time.sleep(0.5)
       waited += 0.5
@@ -117,12 +126,24 @@ def render(xcf: str, directory: str, timeout: int = 900) -> dict:
       except subprocess.TimeoutExpired:
         os.killpg(gimp.pid, signal.SIGKILL)
   if not os.path.exists(done):
-    raise SystemExit(f"terrainfu xcf: GIMP did not finish in {timeout} s" if waited >= timeout else
-                     "terrainfu xcf: GIMP did not render the layers: is the file a GIMP 3 .xcf, and GIMP 3 the one found?")
+    raise SystemExit(f"terrainfu: GIMP did not finish in {timeout} s" if waited >= timeout else
+                     "terrainfu: GIMP did not run the script: is the file a GIMP 3 .xcf, and GIMP 3 the one found?")
+
+
+def render(xcf: str, directory: str, timeout: int = 900) -> tuple:
+  """Has GIMP render each group of the .xcf's layers into `directory`, as raw RGBA, and returns the groups' sizes and
+  the bits of the file's channels, 8 or more."""
+  for name in os.listdir(directory):  # a kept directory's last run is not this one's
+    if name.endswith((".size", ".rgba")):
+      os.remove(os.path.join(directory, name))
+  run_gimp(GIMP_SCRIPT, dict(TERRAINFU_XCF=os.path.abspath(xcf), TERRAINFU_OUT=directory,
+                             TERRAINFU_GROUPS=",".join(GROUPS)), directory, timeout)
   with open(os.path.join(directory, "layers.txt")) as f:
     for layer in f.read().split("\n"):
       if not layer.lower().startswith(GROUPS):
         print(f"terrainfu xcf: the layer {layer!r} is in no group, and is not used", file=sys.stderr)
+  with open(os.path.join(directory, "precision.txt")) as f:
+    bits = 8 if "U8" in f.read().upper() else 16
   sizes = {}
   for group in GROUPS:
     path = os.path.join(directory, group + ".size")
@@ -130,13 +151,15 @@ def render(xcf: str, directory: str, timeout: int = 900) -> dict:
       raise SystemExit(f"terrainfu xcf: the .xcf has no layer named {group}*, which the map needs")
     with open(path) as f:
       sizes[group] = tuple(int(n) for n in f.read().split())
-  return sizes
+  return sizes, bits
 
 
 def load(directory: str, group: str, size: tuple):
+  """A rendered group, as an array of RGBA of 8 or 16 bits, as `size`, its width, height and bits, says."""
   import numpy as np
+  width, height, bits = size if len(size) == 3 else (*size, 8)
   with open(os.path.join(directory, group + ".rgba"), "rb") as f:
-    return np.frombuffer(f.read(), np.uint8).reshape(size[1], size[0], 4)
+    return np.frombuffer(f.read(), np.uint16 if bits == 16 else np.uint8).reshape(height, width, 4)
 
 
 def smooth(values, sigma: float):
@@ -152,23 +175,26 @@ def smooth(values, sigma: float):
   return np.apply_along_axis(lambda col: np.convolve(col, kernel, mode="valid"), 0, padded)[:values.shape[0], :values.shape[1]]
 
 
-def images(groups: dict, heightmap_pixels: int, sigma: float) -> dict:
-  """Makes the sources' images from the rendered groups, each an RGBA array: {file suffix: PIL image}."""
+def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0) -> dict:
+  """Makes the sources' images from the rendered groups, each an RGBA array of 8 or 16 bits: {file suffix: PIL
+  image}. `size` is the terrain's extent, square, in units, over which the front fades by `fade` units."""
   import numpy as np
   from PIL import Image
+  from .front import from_band
 
-  def mask(group):
-    return groups[group][..., 3] >= 128
+  def opacity(group):
+    rgba = groups[group]
+    return rgba[..., 3].astype(np.float64) / np.iinfo(rgba.dtype).max
 
-  roads, woods, water, city = mask("roads"), mask("forest"), mask("water"), mask("city")
-  terrain = np.zeros(roads.shape + (3,), np.uint8)
-  terrain[..., 0][roads] = 255
-  terrain[..., 1][woods] = 255
-  terrain[..., 2][water] = 255
+  # the terrain map's channels are as opaque as their layers, so that thin woods, and a road's soft edge, keep their
+  # levels; the city and the front are where they are painted over half
+  terrain = np.stack([np.round(opacity(g) * 255) for g in ("roads", "forest", "water")], axis=-1).astype(np.uint8)
+  city = opacity("city") >= 0.5
+  front = from_band(opacity("front") >= 0.5, size, fade)
 
   # the stack as gray, over black where it is not painted
-  rgba = groups["heightmap"].astype(np.float64)
-  height = (rgba[..., :3].mean(axis=-1) / 255.0) * (rgba[..., 3] / 255.0)
+  rgba = groups["heightmap"].astype(np.float64) / np.iinfo(groups["heightmap"].dtype).max
+  height = rgba[..., :3].mean(axis=-1) * rgba[..., 3]
   if heightmap_pixels and heightmap_pixels != height.shape[0]:
     # the mean of each block, which has more levels than the 8 bits it was painted in
     step = height.shape[0] / heightmap_pixels
@@ -179,25 +205,27 @@ def images(groups: dict, heightmap_pixels: int, sigma: float) -> dict:
     height = height.reshape(heightmap_pixels, step, heightmap_pixels, step).mean(axis=(1, 3))
   height = np.clip(smooth(height, sigma), 0.0, 1.0)
 
-  front = groups["front"].astype(np.float64)
-  front = np.clip(front[..., :3].mean(axis=-1) * front[..., 3] / 255.0, 0, 255).round().astype(np.uint8)
-
   return {
     "heightmap": Image.fromarray(np.round(height * 65535).astype(np.uint16)),
     "terrain": Image.fromarray(terrain, "RGB"),
     "city": Image.fromarray(np.where(city, 255, 0).astype(np.uint8), "L"),
-    "front": Image.fromarray(front, "L"),
+    "front": Image.fromarray(np.round(front * 255).astype(np.uint8), "L"),
   }
 
 
 def add_arguments(p):
   p.add_argument("xcf", help="the layered GIMP file")
   p.add_argument("output", help="the directory to write the images into")
+  p.add_argument("--size", type=float, required=True, help="the terrain's extent, square, in units, over which the "
+                                                           "front's mask fades")
   p.add_argument("--name", help="the map's name, which starts each image's (default: the file's)")
   p.add_argument("--heightmap-pixels", type=int, default=2048,
                  help="the heightmap's width and height, the mean of the painted pixels (default 2048; 0 keeps them)")
-  p.add_argument("--smooth", type=float, default=1.0,
-                 help="blurs the heightmap by this many of its pixels, closing the steps of its 8 bits (default 1)")
+  p.add_argument("--smooth", type=float,
+                 help="blurs the heightmap by this many of its pixels, closing the steps of an 8 bit file (default 1 "
+                      "for one of 8 bits, 0 for one of 16 or more)")
+  p.add_argument("--fade", type=float, default=450.0,
+                 help="how far the front's mask fades across its painted edges, as `terrainfu front --fade` (default 450)")
   p.add_argument("--keep", metavar="DIR", help="keeps GIMP's raw layers in this directory, for a look")
 
 
@@ -210,9 +238,10 @@ def run(args) -> int:
   directory = args.keep or tempfile.mkdtemp(prefix="terrainfu-xcf-")
   os.makedirs(directory, exist_ok=True)
   try:
-    sizes = render(args.xcf, directory)
+    sizes, bits = render(args.xcf, directory)
     groups = {group: load(directory, group, sizes[group]) for group in GROUPS}
-    made = images(groups, args.heightmap_pixels, args.smooth)
+    sigma = args.smooth if args.smooth is not None else (1.0 if bits == 8 else 0.0)
+    made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade)
     for suffix, image in made.items():
       path = os.path.join(args.output, f"{name}-{suffix}.png")
       image.save(path, optimize=True)

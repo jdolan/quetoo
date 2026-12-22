@@ -47,6 +47,34 @@ static CollisionTrace Test_Trace(const Vec3 start, const Vec3 end, const Box3 bo
 }
 
 /**
+ * @brief The height of the water's surface, below which the world is water: none, until a test
+ * floods it, and each launch drains it.
+ */
+static float water = -FLT_MAX;
+
+/**
+ * @see tests_aces.h
+ */
+void Test_Flood(float height) {
+  water = height;
+}
+
+/**
+ * @return The contents of the world at the point: water, below the water's surface.
+ */
+static int32_t Test_PointContents(const Vec3 point) {
+  return point.z < water ? CONTENTS_WATER : 0;
+}
+
+/**
+ * @return The contents of the world that the box reaches: water, if it reaches below the water's
+ * surface.
+ */
+static int32_t Test_BoxContents(const Box3 box) {
+  return box.mins.z < water ? CONTENTS_WATER : 0;
+}
+
+/**
  * @see tests_aces.h
  */
 void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float altitude) {
@@ -76,7 +104,11 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
   t->pm.s.velocity = Vec3_Scale(forward, speed);
 
   t->pm.Trace = Test_Trace;
+  t->pm.PointContents = Test_PointContents;
+  t->pm.BoxContents = Test_BoxContents;
   t->pm.stats = t->stats;
+
+  Test_Flood(-FLT_MAX);
 
   t->controls = (PMoveControls) {
     .throttle = 1.f,
@@ -106,16 +138,22 @@ void Test_StepFor(Test_Flight *t, uint8_t msec) {
 
   Pm_Move(&t->pm);
 
-  // the game runs the engine after the move, and the move reads its speed as of the last frame
+  // the game runs the engine after the move, which the move's load factor starves of fuel, and the
+  // move reads its power and its speed as of the last frame
   const PMoveAircraft *a = t->aircraft;
   const float altitude = t->pm.s.origin.z;
-  const float power = t->stats[STAT_ENGINE_POWER] / 1000.f;
 
-  const bool running = Pm_Ignition(a, t->stats[STAT_MAGNETOS], t->buttons) && power > 0.f && Pm_MixtureEfficiency(a, &t->controls, altitude) > 0.f;
+  t->starved = Pm_FuelStarvation(a, t->starved, Pm_LoadFactor(), msec / 1000.f);
+
+  const bool fed = Pm_StarvedFed(t->starved, t->stats[STAT_ENGINE_POWER] > 0);
+  const bool running = Pm_Ignition(a, t->stats[STAT_MAGNETOS], t->buttons) && fed && Pm_MixtureEfficiency(a, &t->controls, altitude) > 0.f;
+
+  const float power = running ? Pm_StarvedPower(t->starved) : 0.f;
   const float output = running ? Pm_EngineOutput(a, &t->controls, altitude, power) : 0.f;
 
   t->rpm = Pm_EngineSpool(a, t->rpm, running, output, Vec3_Length(t->pm.s.velocity), msec / 1000.f);
   t->stats[STAT_ENGINE_RPM] = (int16_t) lroundf(t->rpm);
+  t->stats[STAT_ENGINE_POWER] = (int16_t) lroundf(power * 1000.f);
 }
 
 /**
@@ -144,6 +182,34 @@ void Test_HoldAltitude(Test_Flight *t, float altitude) {
 
   t->controls.elevator = Clampf(.03f * error - .08f * t->pm.s.velocity.z + t->trim, -1.f, 1.f);
   Test_HoldWings(t);
+}
+
+/**
+ * @see tests_aces.h
+ */
+void Test_HoldSquare(Test_Flight *t) {
+
+  // the right wing's rise above the horizon, which a roll to the right lowers when upright and raises
+  // when inverted
+  Vec3 right, up;
+  Vec3_Vectors(t->pm.s.viewAngles, NULL, &right, &up);
+
+  t->controls.aileron = Clampf(2.f * right.z * up.z, -1.f, 1.f);
+}
+
+/**
+ * @see tests_aces.h
+ */
+void Test_HoldInverted(Test_Flight *t, float altitude) {
+
+  // upside down, the stick pushed lifts the aircraft, and its trim, by the climb rate, finds the push
+  // that holds it level, damped by the climb rate so that its load factor holds steady too
+  const float dt = TEST_MSEC / 1000.f;
+  const float error = altitude - t->pm.s.origin.z;
+  t->trim = Clampf(t->trim + (.1f * t->pm.s.velocity.z - .01f * error) * dt, -1.f, 1.f);
+
+  t->controls.elevator = Clampf(t->trim - .02f * error + .12f * t->pm.s.velocity.z, -1.f, 1.f);
+  Test_HoldSquare(t);
 }
 
 /**

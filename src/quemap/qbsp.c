@@ -184,6 +184,8 @@ int32_t Qbsp_Main(void) {
 
   TangentVectors();
 
+  EmitVertexes();
+
   WriteBSPFile(bspName);
 
   FreeWindings();

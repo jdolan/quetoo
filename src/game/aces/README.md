@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 28 flyable aircraft, 17 Entente and 11 Central Powers:
+There are currently 29 flyable aircraft, 18 Entente and 11 Central Powers:
 
 ### Entente
 
@@ -28,6 +28,7 @@ There are currently 28 flyable aircraft, 17 Entente and 11 Central Powers:
 | Bristol Scout D | 1916 | The Scout C refined, the last of the Bristol Scouts, here with the 100 hp Gnome Monosoupape that fifty of the RNAS's had, which gave it 104 mph. Few had the synchronised Vickers that would have made it a fighter, and the RFC sent no more to France after the summer of 1916. |
 | Nieuport 11 | 1916 | A small French sesquiplane nicknamed the Bébé. Its performance over the Fokker Eindecker helped the French win air superiority during the Battle of Verdun. |
 | Airco DH.2 | 1916 | A British single-seat pusher biplane, the first effectively armed British single-seat fighter. It helped the RFC contest the Fokker Eindecker in 1916, and James McCudden became an ace flying it. |
+| R.A.F. B.E.12 | 1916 | The B.E.2c with the 150 hp RAF 4a air-cooled V-12 and a single seat, built to fight, in service with Nos. 19 and 21 Squadrons in France from August 1916 and withdrawn in March 1917. Its synchronised Vickers sat on the port side, and it carried up to 336 lb of bombs. It was stable, and no more manoeuvrable than the B.E.2c: Lieutenant Watkins of No. 37 Squadron shot down the Zeppelin L 48 in one in June 1917. |
 | Nieuport 17 | 1916 | An improved French sesquiplane with better climb and manoeuvrability. Georges Guynemer, Albert Ball and Billy Bishop all flew it, and it was used by the Escadrille Lafayette. |
 | SPAD S.VII | 1916 | A French single-seat fighter, sturdy and good in a dive. Georges Guynemer and Francesco Baracca flew it, but its single machine gun was outgunned by German fighters carrying two. |
 | Sopwith Triplane | 1916 | The first military triplane to see operational service, flown by the Royal Naval Air Service. Its climb and agility impressed German pilots, and the all-Canadian Black Flight of No. 10 Naval Squadron was among its best-known users. |
@@ -864,13 +865,13 @@ bomber takes off, and climbs with its load.
 | Winter 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
 | Spring 1916 | Entente | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C, Caudron G.3, Caudron G.4 | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C |
 | Spring 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
-| Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C |
+| Summer 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C, Caudron G.4 | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C |
 | Summer 1916 | Central Powers | Fokker E.III, Halberstadt D.III, Albatros B.II | Fokker E.III, Halberstadt D.III |
-| Autumn 1916 | Entente | Airco DH.2, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, Nieuport 17, SPAD S.VII |
+| Autumn 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII |
 | Autumn 1916 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
-| Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane |
+| Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane |
 | Winter 1917 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
-| Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, Caudron G.4 | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2 |
+| Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12, Caudron G.4 | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12 |
 | Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Halberstadt D.III |
 | Summer 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
 | Summer 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Pfalz D.III |
@@ -893,6 +894,8 @@ Nieuport 11 in the autumn of 1915 a few weeks early. The Bristol Scout C is kept
 1915, having reached the RFC in France early that year, to the summer of 1916, after which no more Scouts
 were sent to the squadrons there, and the Scout D from the spring of 1916, the first Ds having been
 delivered in February. Both are drawn as FlightGear's Scout D, which a C resembled.
+The R.A.F. B.E.12 is kept from the summer of 1916, when No. 19 Squadron took it to France, to the spring of
+1917, in which it left the front in March.
 The Albatros D.III stands in for the D.I and D.II
 of the autumn of 1916 and the winter of 1917, and the D.Va for the D.V from the spring of 1917; the
 Halberstadt D.III for the D.II as well as itself, from the summer of 1916, when the D.II reached the front,

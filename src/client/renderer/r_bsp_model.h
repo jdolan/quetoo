@@ -25,4 +25,8 @@
 
 #if defined(__R_LOCAL_H__)
 extern const RenderModelFormat renderBspModelFormat;
+
+Vec3 R_BspVertexNormal(const RenderBspVertex *v);
+Vec3 R_BspVertexTangent(const RenderBspVertex *v);
+Vec3 R_BspVertexBitangent(const RenderBspVertex *v);
 #endif

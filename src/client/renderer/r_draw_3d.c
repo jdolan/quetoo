@@ -228,9 +228,9 @@ static void R_UpdateBspNormals(const RenderView *view) {
       continue;
     }
 
-    const Vec3 normal[] = { pos, Vec3_Fmaf(pos, 8.f, v->normal) };
-    const Vec3 tangent[] = { pos, Vec3_Fmaf(pos, 8.f, v->tangent) };
-    const Vec3 bitangent[] = { pos, Vec3_Fmaf(pos, 8.f, v->bitangent) };
+    const Vec3 normal[] = { pos, Vec3_Fmaf(pos, 8.f, R_BspVertexNormal(v)) };
+    const Vec3 tangent[] = { pos, Vec3_Fmaf(pos, 8.f, R_BspVertexTangent(v)) };
+    const Vec3 bitangent[] = { pos, Vec3_Fmaf(pos, 8.f, R_BspVertexBitangent(v)) };
 
     R_Draw3DLines(SDL_GPU_PRIMITIVETYPE_LINELIST, normal, 2, COLOR_RGB_RED, true);
 
@@ -462,10 +462,7 @@ static GraphicsPipeline *R_InitDraw3DPipeline(SDL_GPUPrimitiveType mode, bool de
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-        .blend_state = GPU_BlendStateAlpha,
-      },
+      R_ViewColorTarget(GPU_BlendStateAlpha),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
         .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },

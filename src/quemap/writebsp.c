@@ -119,8 +119,7 @@ static int32_t EmitFaces(const Node *node, int32_t nodeNum) {
       Com_Error(ERROR_FATAL, "MAX_BSP_VERTEXES\n");
     }
 
-    memcpy(&bspFile.vertexes[bspFile.numVertexes], pf->vertexes,
-           pf->numVertexes * sizeof(BspVertex));
+    memcpy(&vertexes[bspFile.numVertexes], pf->vertexes, pf->numVertexes * sizeof(MapVertex));
     bspFile.numVertexes += pf->numVertexes;
 
     // Copy elements to bspFile, adjusting indices
@@ -376,7 +375,7 @@ void BeginBSPFile(void) {
   Bsp_AllocLump(&bspFile, BSP_LUMP_PLANES, MAX_BSP_PLANES);
   Bsp_AllocLump(&bspFile, BSP_LUMP_BRUSH_SIDES, MAX_BSP_BRUSH_SIDES);
   Bsp_AllocLump(&bspFile, BSP_LUMP_BRUSHES, MAX_BSP_BRUSHES);
-  Bsp_AllocLump(&bspFile, BSP_LUMP_VERTEXES, MAX_BSP_VERTEXES);
+  vertexes = Mem_TagMalloc(MAX_BSP_VERTEXES * sizeof(MapVertex), MEM_TAG_QBSP);
   Bsp_AllocLump(&bspFile, BSP_LUMP_ELEMENTS, MAX_BSP_ELEMENTS);
   Bsp_AllocLump(&bspFile, BSP_LUMP_FACES, MAX_BSP_FACES);
   Bsp_AllocLump(&bspFile, BSP_LUMP_NODES, MAX_BSP_NODES);

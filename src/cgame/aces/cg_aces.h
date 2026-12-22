@@ -380,6 +380,18 @@ void Cg_AddFlakTrails(void);
 void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth);
 
 /**
+ * @brief The opacity of water thrown up, by a shell or a crash, which covers what is behind it, as spray
+ * does, rather than adding light to it.
+ */
+#define CG_SPRAY_OPACITY .85f
+
+/**
+ * @brief The color of water thrown up, by a shell or a crash: the cloud puff's gray, about half, brought
+ * up to white, which the renderer lights by the sky and the sun, shaded by the clouds and the world.
+ */
+#define CG_SPRAY_COLOR MakeVec3(1.8f, 1.85f, 1.9f)
+
+/**
  * @brief An anti-aircraft gun's shell bursting in the air: a red flash, its fragments flung out, and a
  * puff of black smoke, which thins, spreads and pales as the wind carries it off, over half a minute; and
  * its crump, heard when the sound of it reaches the listener.
@@ -534,14 +546,17 @@ void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine,
 void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float distance);
 
 /**
- * @return Our engine's Pm_MixtureExcess, as our levers set it, at our height.
+ * @return Our engine's Pm_MixtureExcess, as our levers set it, at our height, and as the game tells
+ * us that negative g starves it.
  */
 float Cg_OwnMixtureExcess(const PMoveAircraft *a);
 
 /**
- * @brief Tells the pilot, once, that our engine misfires, and which way to move the mixture lever.
+ * @brief Tells the pilot, once, that our engine misfires at the excess, and which way to move the
+ * mixture lever, if the mixture it sets misfires it so on its own; or else that negative g starves it
+ * of fuel, which no lever helps.
  */
-void Cg_TellMisfire(float excess);
+void Cg_TellMisfire(const PMoveAircraft *a, float excess);
 
 /**
  * @brief Engages or releases the auto-level.
@@ -715,12 +730,15 @@ void Cg_Burst(const Vec3 origin, float scale);
 
 /**
  * @brief An aircraft crashing, as violently as the velocity it struck at: a flash and a fireball of its
- * fuel, flung on along its way; splinters of its wood and scraps of its fabric; on the ground, a fountain
- * and clods of earth, its shock racing out along the ground, a cloud of dust, a crater, and its spilled
- * fuel burning; and black smoke. Its wreck burns on, by its engine's fire.
- * @param origin Where it struck: the ground beneath it, if near, is where its fire and earth go up.
+ * fuel, flung on along its way, and black smoke; splinters of its wood and scraps of its fabric; and on
+ * the ground, a fountain and clods of earth, its shock racing out along the ground, a cloud of dust, a
+ * crater, and its spilled fuel burning. Its wreck burns on, by its engine's fire. In water, nothing
+ * burns: it throws up a plume and a sheet of spray, droplets, foam and a mist, and its wreck sinks.
+ * @param origin Where it struck: the ground beneath it, if near, is where its fire and earth go up, and
+ * the surface of water that it is in, or that lies beneath it, is where its spray does.
+ * @return True if it came down in water.
  */
-void Cg_Crash(const Vec3 origin, const Vec3 velocity);
+bool Cg_Crash(const Vec3 origin, const Vec3 velocity);
 
 /**
  * @brief The server's word of an aircraft's crash: its fire and earth where it struck, and its wreck's
@@ -922,9 +940,10 @@ void Cg_RideAircraft(const ClientEntity *ent, const PMoveAircraft *a, Vec3 *orig
  * @param ent The aircraft that crashed, or its wreck.
  * @param origin Where it struck, and the attitude it struck at.
  * @param velocity The velocity it struck at.
+ * @param wet True if it came down in water, where none of it burns.
  * @return What it scattered, as `Cg_ScatteredFrom` takes it.
  */
-int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity);
+int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity, bool wet);
 
 /**
  * @brief Draws the aircraft without what was scattered from it, as `Cg_ScatterAircraft` gave it, without

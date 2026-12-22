@@ -98,6 +98,12 @@ typedef struct {
   float power;
 
   /**
+   * @brief How far the engine is starved of fuel, from 0, fed, to 1, out of it: how much of what its
+   * carburettor holds negative g has carried away from its jet, by `Pm_FuelStarvation`.
+   */
+  float starved;
+
+  /**
    * @brief True while the engine burns, the entity that set it alight, and the burns its pilot has
    * taken that do not yet add up to a point of damage.
    */
@@ -978,8 +984,10 @@ void G_ClientDidChangeUserInfo_Aces(GameClient *cl);
  * @brief Runs the aircraft's engine for the command: its speed, its temperature, its fuel, and the
  * wear that abuse does it. Overspeeding it in a dive, letting it overheat, working it hard while it
  * is cold, or running it too lean or too rich, or detonating it, each wears away the power it can deliver.
+ * The load factor, from `Pm_LoadFactor`, starves it of fuel while it is negative, as it falters and
+ * stops, and feeds it again as it is not, as it catches.
  */
-void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float dt);
+void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor, float dt);
 
 /**
  * @brief Stops the aircraft's engine for good: it has no health left to deliver any power, and

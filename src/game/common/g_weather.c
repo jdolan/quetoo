@@ -121,7 +121,7 @@ static bool installed;
  */
 void G_InitWeatherSetting(GameWeatherSetting *setting) {
 
-  setting->cvar = gi.AddCvar(setting->name, "default", CVAR_SERVER_INFO, setting->help);
+  setting->cvar = gi.AddCvar(setting->name, "default", 0, setting->help);
   setting->cvar->modified = false;
 }
 
@@ -529,16 +529,16 @@ void G_Weather_Init(void) {
     G_InitWeatherSetting(&precipitationSettings[i]);
   }
 
-  g_time = gi.AddCvar("g_time", "default", CVAR_SERVER_INFO, "The time of day, the local solar time as HH:MM, at which the sun is due south at 12:00, which turns the level's sun along the day's path, and sets it at night. \"default\" defers to the level, else none, and the sun stands where the map aims it.");
+  g_time = gi.AddCvar("g_time", "default", 0, "The time of day, the local solar time as HH:MM, at which the sun is due south at 12:00, which turns the level's sun along the day's path, and sets it at night. \"default\" defers to the level, else none, and the sun stands where the map aims it.");
   g_time->modified = false;
 
-  g_season = gi.AddCvar("g_season", "default", CVAR_SERVER_INFO, "The season, which sets the sun's path: spring, summer, autumn or winter. \"default\" defers to the level, else summer.");
+  g_season = gi.AddCvar("g_season", "default", 0, "The season, which sets the sun's path: spring, summer, autumn or winter. \"default\" defers to the level, else summer.");
   g_season->modified = false;
 
-  g_timeRate = gi.AddCvar("g_timeRate", "default", CVAR_SERVER_INFO, "The rate at which the day passes, as a multiple of the real day's, through the night and into the next day: 0 holds the time of day. \"default\" defers to the level, else 1.");
+  g_timeRate = gi.AddCvar("g_timeRate", "default", 0, "The rate at which the day passes, as a multiple of the real day's, through the night and into the next day: 0 holds the time of day. \"default\" defers to the level, else 1.");
   g_timeRate->modified = false;
 
-  g_moon = gi.AddCvar("g_moon", "default", CVAR_SERVER_INFO, "The moon's phase: new, first (its first quarter), full or last (its last quarter), or its age in days since the new moon, up to 29.5. \"default\" defers to the level, else the phase of the season's day, by the lunar calendar of 1918.");
+  g_moon = gi.AddCvar("g_moon", "default", 0, "The moon's phase: new, first (its first quarter), full or last (its last quarter), or its age in days since the new moon, up to 29.5. \"default\" defers to the level, else the phase of the season's day, by the lunar calendar of 1918.");
   g_moon->modified = false;
 
   if (!installed) {

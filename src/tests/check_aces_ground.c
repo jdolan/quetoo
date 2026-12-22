@@ -25,7 +25,7 @@
  * @file
  * @brief Ground handling tests of the aces aircraft: starting on the field, the take-off roll, its
  * swing and the ground loop, landing and the rollout, rolling ground and slopes, and a wingtip that
- * strikes the ground or a wall.
+ * strikes the ground or a wall, and water.
  */
 
 /**
@@ -1542,6 +1542,79 @@ START_TEST(check_Aces_WingtipStrike) {
 } END_TEST
 
 /**
+ * @return How far below its middle the lowest of the aircraft reaches, wings level and its nose level:
+ * its wheels, its tail skid, an extremity, or a propeller's blades.
+ */
+static float Test_Lowest(const PMoveAircraft *a) {
+
+  float lowest = Minf(a->wheels.z, a->skid.z);
+
+  for (int32_t i = 0; i < a->numExtremities; i++) {
+    lowest = Minf(lowest, a->extremities[i].z);
+  }
+
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    lowest = Minf(lowest, a->propellers[i].hub.z - a->propellers[i].radius);
+  }
+
+  return lowest;
+}
+
+/**
+ * @brief Each aircraft that meets water is wrecked, however slowly it meets it, and struck at the
+ * velocity it met it at, as by the ground: skimming it a metre clear, it flies on; its wheels in it,
+ * or banked steeply into it, or standing in a flooded field, it is wrecked at once.
+ */
+START_TEST(check_Aces_Water) {
+
+  const float altitude = 100.f;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    const float speed = 1.5f * a->stallSpeed;
+
+    Test_Flight t;
+    Test_Launch(&t, i, speed, 0.f, altitude);
+    Test_Flood(altitude + Test_Lowest(a) - 1.f);
+
+    Test_Step(&t);
+    ck_assert_msg(!(t.pm.s.flags & PMF_CRASHED), "%s skims the water", a->name);
+
+    Test_Launch(&t, i, speed, 0.f, altitude);
+    Test_Flood(altitude + a->wheels.z + .2f);
+
+    const Vec3 before = t.pm.s.velocity;
+    Test_Step(&t);
+
+    Vec3 struck;
+    ck_assert_msg(t.pm.s.flags & PMF_CRASHED, "%s puts its wheels in the water", a->name);
+    ck_assert(Pm_Struck(&struck));
+    ck_assert(Vec3_Equal(struck, before));
+    ck_assert(Vec3_Equal(t.pm.s.velocity, Vec3_Zero()));
+
+    // banked as the wingtip strike is, the box clear of the water
+    Test_Launch(&t, i, a->maxSpeed, 0.f, altitude);
+    Test_Flood(altitude + a->bounds.mins.z - .5f);
+    t.pm.s.viewAngles.z = 70.f;
+
+    Test_Step(&t);
+    ck_assert_msg(t.pm.s.flags & PMF_CRASHED, "%s banks into the water", a->name);
+
+    // standing on a field, it stands, until the field is flooded
+    Test_Ground(&t, i, 0.f);
+    t.controls.throttle = 0.f;
+
+    Test_Step(&t);
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+
+    Test_Flood(.2f);
+
+    Test_Step(&t);
+    ck_assert_msg(t.pm.s.flags & PMF_CRASHED, "%s stands in a flooded field", a->name);
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddGroundTests(TCase *tcase) {
@@ -1567,4 +1640,5 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
   tcase_add_test(tcase, check_Aces_WingtipStrikesWall);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
+  tcase_add_test(tcase, check_Aces_Water);
 }
