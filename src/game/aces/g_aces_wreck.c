@@ -151,14 +151,14 @@ static void G_Wreck_Rest(GameEntity *ent) {
 
 /**
  * @brief Moves the wreck along its velocity for a tick, a box that reaches down to the lowest of what
- * is left of it, stopping at what it strikes.
- * @return True if it struck the ground, or anything solid that it lies on; false if it moves on, or
- * slides down a wall, a cliff or a roof's edge along it, toward the ground.
+ * is left of it, stopping at what it strikes, which is water's surface as much as the ground.
+ * @return True if it struck the ground, water, or anything solid that it lies on; false if it moves
+ * on, or slides down a wall, a cliff or a roof's edge along it, toward the ground.
  */
 static bool G_Wreck_Move(GameEntity *ent) {
 
   const Vec3 end = Vec3_Fmaf(ent->s.origin, QUETOO_TICK_SECONDS, ent->velocity);
-  const CollisionTrace tr = gi.Trace(ent->s.origin, end, G_Wreck_Box(ent), ent, CONTENTS_MASK_SOLID);
+  const CollisionTrace tr = gi.Trace(ent->s.origin, end, G_Wreck_Box(ent), ent, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
 
   const float moved = Vec3_Distance(ent->s.origin, tr.end);
 
@@ -188,10 +188,29 @@ static bool G_Wreck_Move(GameEntity *ent) {
 #define G_WRECK_STILL .5f
 
 /**
+ * @brief How far, in metres, below the lowest of a wreck the water that it lies on reaches it, and the
+ * speed, in metres per second, at which it sinks through water, as it fills.
+ */
+#define G_WRECK_AFLOAT .5f
+#define G_WRECK_SINK 1.f
+
+/**
+ * @return True if the wreck is in water, or lies on it.
+ */
+static bool G_Wreck_InWater(const GameEntity *ent) {
+
+  Box3 box = Box3_Translate(G_Wreck_Box(ent), ent->s.origin);
+  box.mins.z -= G_WRECK_AFLOAT;
+
+  return gi.BoxContents(box) & CONTENTS_MASK_LIQUID;
+}
+
+/**
  * @brief The wreck, which has struck, skids on along the ground, ploughing to a stop, and settles under
  * its own weight onto what is beneath it: a wreck whose wingtip struck a hillside, or whose nose
  * struck the ground with its middle high above it, falls on down, and lies on the lowest of what is
- * left of it, its wings and tail gone.
+ * left of it, its wings and tail gone. In water, it is stopped, its fire is put out, and it sinks,
+ * slowly, to the bottom.
  */
 static void G_Wreck_Settle(GameEntity *ent) {
 
@@ -199,6 +218,11 @@ static void G_Wreck_Settle(GameEntity *ent) {
 
   Vec3 velocity = ent->velocity;
   velocity.z -= PM_GRAVITY * dt;
+
+  if (G_Wreck_InWater(ent)) {
+    velocity = MakeVec3(0.f, 0.f, Maxf(velocity.z, -G_WRECK_SINK));
+    ent->s.effects &= ~EF_ENGINE_FIRE;
+  }
 
   const float speed = hypotf(velocity.x, velocity.y);
   if (speed > 0.f) {
@@ -261,9 +285,10 @@ static void G_Wreck_Settle(GameEntity *ent) {
  */
 static void G_Wreck_Crash(GameEntity *ent, const Vec3 velocity) {
 
-  // its engine stops where it struck, and burns: its propeller no longer turns, nor is it heard,
-  // over the respawn menu its pilot watches it from
-  ent->s.effects = (ent->s.effects & ~(EF_ENGINE_SMOKE | EF_ENGINE_STATE)) | EF_ENGINE_FIRE | EF_ENGINE_OUT;
+  // its engine stops where it struck, and burns, unless it came down in water: its propeller no
+  // longer turns, nor is it heard, over the respawn menu its pilot watches it from
+  const int32_t fire = G_Wreck_InWater(ent) ? 0 : EF_ENGINE_FIRE;
+  ent->s.effects = (ent->s.effects & ~(EF_ENGINE_SMOKE | EF_ENGINE_STATE)) | fire | EF_ENGINE_OUT;
 
   PMoveControls controls;
   float rpm;
@@ -449,7 +474,7 @@ static void G_Wreck_Fly(GameEntity *ent) {
   // it ends where it strikes the ground or the world, or comes down in water, or lies on its wheels
   const float speed = Vec3_Length(pm.s.velocity);
 
-  bool ends = (pm.s.flags & PMF_CRASHED) || (gi.PointContents(pm.s.origin) & CONTENTS_MASK_LIQUID);
+  bool ends = pm.s.flags & PMF_CRASHED;
 
   if (pm.s.flags & PMF_ON_GROUND) {
     if (!flight->groundTime) {

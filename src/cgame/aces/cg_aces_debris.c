@@ -628,6 +628,27 @@ static bool Cg_CrashGround(const Vec3 origin, Vec3 *ground, Vec3 *normal) {
 }
 
 /**
+ * @return True if the crash at the origin is in water, whose surface it struck, beneath it or about
+ * it, is then `surface`: water that it is in, or that lies beneath it before the ground does, as it
+ * does where an aircraft's wheels or wingtip struck it, its middle still above it.
+ */
+static bool Cg_CrashWater(const Vec3 origin, Vec3 *surface) {
+
+  // sought from above, so that the surface of water that it is already in is found
+  const Vec3 above = Vec3_Fmaf(origin, CG_CRASH_REACH, Vec3_Up());
+  const Vec3 below = Vec3_Fmaf(origin, -CG_CRASH_REACH, Vec3_Up());
+
+  const CollisionTrace tr = cgi.Trace(above, below, Box3_Zero(), NULL, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
+
+  if (tr.startSolid || tr.fraction == 1.f || !(tr.contents & CONTENTS_MASK_LIQUID)) {
+    return false;
+  }
+
+  *surface = tr.end;
+  return true;
+}
+
+/**
  * @brief A crater in the ground at the origin, of the radius, in metres, that its thrown earth
  * reaches; its bowl is about a third of that. It is seen from the air long after the smoke has gone,
  * and fades after a few minutes.
@@ -935,12 +956,17 @@ void Cg_Crash(const Vec3 origin, const Vec3 velocity) {
   Vec3 ground, normal;
   const bool landed = Cg_CrashGround(origin, &ground, &normal);
 
-  // in water, it goes up where it struck the water, and nothing burns, and no earth is thrown
-  const bool wet = (cgi.PointContents(origin) & CONTENTS_MASK_LIQUID) ||
-                   (landed && (cgi.PointContents(Vec3_Fmaf(ground, .5f, normal)) & CONTENTS_MASK_LIQUID));
+  // in water, it goes up where it struck the water, throwing up a column of spray, and nothing
+  // burns, and no earth is thrown
+  Vec3 surface;
+  const bool wet = Cg_CrashWater(origin, &surface);
 
-  const Vec3 point = landed && !wet ? ground : origin;
+  const Vec3 point = wet ? surface : landed ? ground : origin;
   const Vec3 up = landed && !wet ? normal : Vec3_Up();
+
+  if (wet) {
+    Cg_WaterSpray(point, Maxf(k, .5f));
+  }
 
   Cg_CrashFireball(point, up, heading, k);
   Cg_CrashSplinters(point, up, heading, velocity, k);

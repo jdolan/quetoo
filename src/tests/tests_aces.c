@@ -47,6 +47,34 @@ static CollisionTrace Test_Trace(const Vec3 start, const Vec3 end, const Box3 bo
 }
 
 /**
+ * @brief The height of the water's surface, below which the world is water: none, until a test
+ * floods it, and each launch drains it.
+ */
+static float water = -FLT_MAX;
+
+/**
+ * @see tests_aces.h
+ */
+void Test_Flood(float height) {
+  water = height;
+}
+
+/**
+ * @return The contents of the world at the point: water, below the water's surface.
+ */
+static int32_t Test_PointContents(const Vec3 point) {
+  return point.z < water ? CONTENTS_WATER : 0;
+}
+
+/**
+ * @return The contents of the world that the box reaches: water, if it reaches below the water's
+ * surface.
+ */
+static int32_t Test_BoxContents(const Box3 box) {
+  return box.mins.z < water ? CONTENTS_WATER : 0;
+}
+
+/**
  * @see tests_aces.h
  */
 void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float altitude) {
@@ -76,7 +104,11 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
   t->pm.s.velocity = Vec3_Scale(forward, speed);
 
   t->pm.Trace = Test_Trace;
+  t->pm.PointContents = Test_PointContents;
+  t->pm.BoxContents = Test_BoxContents;
   t->pm.stats = t->stats;
+
+  Test_Flood(-FLT_MAX);
 
   t->controls = (PMoveControls) {
     .throttle = 1.f,

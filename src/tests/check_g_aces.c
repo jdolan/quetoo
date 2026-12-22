@@ -3342,6 +3342,25 @@ static int32_t Test_NoBoxContents(const Box3 bounds) {
   return 0;
 }
 
+/**
+ * @brief The height of the surface of the water over the ground that `Test_FlyIntoGround` flies into.
+ */
+static float testWater;
+
+/**
+ * @return Water, below the surface of the water over the ground.
+ */
+static int32_t Test_WaterContents(const Vec3 point) {
+  return point.z < testWater ? CONTENTS_WATER : 0;
+}
+
+/**
+ * @return Water, if the box reaches below the surface of the water over the ground.
+ */
+static int32_t Test_WaterBoxContents(const Box3 bounds) {
+  return bounds.mins.z < testWater ? CONTENTS_WATER : 0;
+}
+
 static void Test_NoClientDidMove(GameClient *cl, const PMoveCmd *cmd) {
 }
 
@@ -3371,20 +3390,23 @@ typedef struct {
 } Test_Crash;
 
 /**
- * @brief Flies the client's aircraft into flat ground at z = 0, as the server moves it, a command a
- * frame, and runs the frames until the game sends its crash, or for `most` frames.
+ * @brief Flies the client's aircraft into flat ground at z = 0, under water to the height `water`, or
+ * none at -FLT_MAX, as the server moves it, a command a frame, and runs the frames until the game sends
+ * its crash, or for `most` frames.
  * @return True if it crashed.
  */
-static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float pitch, float altitude, int32_t most,
-                               Test_Crash *crash) {
+static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float pitch, float altitude, float water,
+                               int32_t most, Test_Crash *crash) {
 
   GameEntity *ent = cl->entity;
   GameAircraftState *s = &gameAircraft[cl->ps.client];
   const PMoveAircraft *a = Pm_Aircraft(index);
 
+  testWater = water;
+
   gi.Trace = Test_TraceFloorBox;
-  gi.PointContents = Test_NoContents;
-  gi.BoxContents = Test_NoBoxContents;
+  gi.PointContents = Test_WaterContents;
+  gi.BoxContents = Test_WaterBoxContents;
   gi.LinkEntity = Test_LinkEntity;
   gi.WriteByte = Test_WriteByte;
   gi.WriteShort = Test_WriteShort;
@@ -3441,8 +3463,8 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
       pm.stats = cl->ps.stats;
       pm.bounds = a->bounds;
       pm.Trace = Test_TraceFloor;
-      pm.PointContents = Test_NoContents;
-      pm.BoxContents = Test_NoBoxContents;
+      pm.PointContents = Test_WaterContents;
+      pm.BoxContents = Test_WaterBoxContents;
 
       const Vec3 before = pm.s.velocity;
 
@@ -3551,7 +3573,7 @@ START_TEST(crash_sent_at_impact)
         GameClient *cl = Test_Client(0, NULL, NULL);
 
         Test_Crash crash;
-        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, 1000, &crash), "%s did not crash", a->name);
+        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, -FLT_MAX, 1000, &crash), "%s did not crash", a->name);
         ck_assert_msg(crash.sent, "%s crashed, but no crash was sent", a->name);
 
         Test_Report("%s, %.0f degrees nose down at 42 m/s: struck with its middle %.2f m up, at %.1f m/s; its crash is sent "
@@ -3582,7 +3604,7 @@ START_TEST(crash_wreck_settles)
       GameClient *cl = Test_Client(0, NULL, NULL);
 
       Test_Crash crash;
-      ck_assert(Test_FlyIntoGround(cl, i, 42.f, 30.f, 8.f, 1000, &crash));
+      ck_assert(Test_FlyIntoGround(cl, i, 42.f, 30.f, 8.f, -FLT_MAX, 1000, &crash));
 
       GameEntity *wreck = cl->corpse;
       ck_assert_ptr_nonnull(wreck);
@@ -3608,6 +3630,54 @@ START_TEST(crash_wreck_settles)
       ck_assert_float_lt(wreck->s.origin.z, crash.origin.z + .25f);
       ck_assert(Vec3_Equal(wreck->velocity, Vec3_Zero()));
       ck_assert(wreck->s.effects & EF_ENGINE_FIRE);
+      ck_assert_int_eq(testCrash.count, 1);
+    }
+  }
+END_TEST
+
+/**
+ * @brief An aircraft that flies into water 10 m deep crashes where it strikes the water, not the ground
+ * beneath it, and its wreck does not burn, nor skid on, but sinks, a metre a second at most, to lie on
+ * the bottom.
+ */
+START_TEST(crash_wreck_sinks)
+  {
+    const float water = 10.f;
+
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      GameClient *cl = Test_Client(0, NULL, NULL);
+
+      Test_Crash crash;
+      ck_assert(Test_FlyIntoGround(cl, i, 42.f, 30.f, water + 8.f, water, 1000, &crash));
+      ck_assert_msg(crash.origin.z > water, "%s struck with its middle %.2f m up, under the water", a->name, crash.origin.z);
+      ck_assert_int_eq(testCrash.count, 1);
+
+      GameEntity *wreck = cl->corpse;
+      ck_assert_ptr_nonnull(wreck);
+      ck_assert(!(wreck->s.effects & EF_ENGINE_FIRE));
+
+      const Vec3 struck = wreck->s.origin;
+
+      int32_t frames = 0;
+      for (; frames < 1000 && (frames == 0 || !Vec3_Equal(wreck->velocity, Vec3_Zero())); frames++) {
+        const float z = wreck->s.origin.z;
+
+        gameLevel.time += QUETOO_TICK_MILLIS;
+        Test_RunThinks();
+
+        ck_assert_float_ge(wreck->s.origin.z - z, -1.f * QUETOO_TICK_SECONDS - .001f);
+        ck_assert(!(wreck->s.effects & EF_ENGINE_FIRE));
+      }
+
+      const float lowest = wreck->s.origin.z + wreck->bounds.mins.z;
+
+      Test_Report("%s: struck the water with its middle %.2f m up, and sinks for %.1f s, to lie with its lowest point "
+                  "%.3f m up\n", a->name, crash.origin.z, frames * QUETOO_TICK_SECONDS, lowest);
+
+      ck_assert_msg(fabsf(lowest) < .01f, "%s lies with its lowest point %.3f m up", a->name, lowest);
+      ck_assert_float_lt(Vec2_Distance(Vec3_XY(wreck->s.origin), Vec3_XY(struck)), .01f);
       ck_assert_int_eq(testCrash.count, 1);
     }
   }
@@ -5014,6 +5084,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_obituary);
   tcase_add_test(tcase, crash_sent_at_impact);
   tcase_add_test(tcase, crash_wreck_settles);
+  tcase_add_test(tcase, crash_wreck_sinks);
   tcase_add_test(tcase, objective_score_and_limit);
   tcase_add_test(tcase, time_limit_winner);
   tcase_add_test(tcase, cap_spawns_as_a_cylinder);
