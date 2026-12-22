@@ -30,5 +30,6 @@ void R_DrawPost(const RenderView *view);
 void R_InitPost(void);
 void R_ShutdownPost(void);
 void R_UpdatePostPipeline(void);
+void R_DrawPlayerModelPost(const RenderView *view);
 
 #endif

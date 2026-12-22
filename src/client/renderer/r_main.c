@@ -645,6 +645,8 @@ void R_DrawPlayerModelView(RenderView *view) {
 
   pass = release(pass);
 
+  R_DrawPlayerModelPost(view);
+
   $(framebuffer, swap);
 }
 
