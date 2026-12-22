@@ -11,31 +11,21 @@ all tool textures (common/, such as sky, caulk and clip) is not ground. So scene
 brushes, not only on terrainfu's, and its extent is that of the ground brushes.
 
 Buildings stand along a terrain map's roads, and with --aerodrome-buildings also at the back of each
-func_aerodrome on the ground, or func_aerodrome_team1 or _team2, whichever its team: the manifest's "aerodrome" kind, such as hangars, which is drawn nowhere else. An
-aerodrome aloft, whose brushes bound no ground, is an air start, and has none. A field's back is the end its spawn
-points (info_aircraft_spawn, which target it) stand at, behind them as they face down it. The buildings
-stand on an arc about a point on the field's middle line, opening toward the field, spread over --aerodrome-span
-degrees at --aerodrome-radius, their doors toward the arc's center. The arc sits as far forward as keeps every
-building --aerodrome-gap from the next and --aerodrome-clearance from the spawn points and from the strip the
-aircraft taxi out along, so as much of it as can stands on the levelled field. The aerodromes' entities must
-already be in the map, so merge them with --include in the same pass. Each building stands on the ground with
-its foundation and in its hull of clip, as those along the roads do.
+func_aerodrome on the ground, or func_aerodrome_team1 or _team2, whichever its team: the manifest's "aerodrome" kind, such
+as hangars, which is drawn nowhere else. An aerodrome aloft, whose brushes bound no ground, is an air start, and has
+none. A field's back is the end its spawn points (info_aircraft_spawn, which target it) stand at, behind them as they
+face down it. The buildings stand on an arc about a point on the field's middle line, opening toward the field, spread
+over --aerodrome-span degrees at --aerodrome-radius, their doors toward the arc's center. The arc sits as far forward as
+keeps every building --aerodrome-gap from the next and --aerodrome-clearance from the spawn points and from the strip
+the aircraft taxi out along, so as much of it as can stands on the levelled field. Each building stands on the ground
+with its foundation and in its hull of clip, as those along the roads do.
 
-With --aerodrome-windsocks, a misc_windsock stands at each aerodrome on the ground, any func_aerodrome* entity: at the edge of
-its field, on the left of the way its ground spawn points face, --windsock-down from them down the field and
---windsock-out beyond its edge, where a pilot waiting to take off sees it ahead. It keeps --windsock-clearance from
-every misc_model, such as the hangars, and from the strip the aircraft take off along, moving on down the field,
-and then to the field's right, until it may stand. It runs after any buildings in the same pass, and needs no
-manifest: a misc_model the pass has none for is kept clear of as a lot 30 units square.
-
-With --river-sound, a misc_sound stands along the terrain map's rivers (--terrain, its B channel), one in each
-square of --river-spacing units that holds river, at the river nearest the middle of the pixels in it, over the
-ground there, which is the water's surface. The option takes the entity's keys: `sound=ambient/water_2 radius=450`,
-in which a comma stands for a space, as in `sun=-90,8`. Three of them are the pass's own, and are not keys:
-`spacing=` to place this sound's emitters at another spacing; `shift=` to move its squares along by that share of
-one, so that two sounds along a river do not stand together; and `lift=`, the units it stands over the water, as
-a sound in the water is heard as from under it, muffled.
-It is repeatable. It runs after any buildings in the same pass, and needs no manifest.
+A map holds no aerodrome of its own: each scenario lays its fields out where it likes. --flats gives the map's flats
+instead, the level ground `terrainfu level` makes for them, as a flats file: one to a line, `X Y LENGTH WIDTH HEADING`
+(toolcommon.load_flats). The buildings along the roads keep --flat-keep-out from each flat's middle, and the aerodrome
+buildings stand at the back of each as at a field laid out on it: the field the flat's size, and FLAT_SPAWNS spawn
+points across its back, FLAT_SPAWN_GAP apart and FLAT_SPAWN_IN in from its end, facing down it toward HEADING. Neither
+is written to the map. A scenario's field on a flat has its spawn points where these are, to clear the hangars.
 
 A density mask is an image over the ground's extent, with its top row to the north, as a heightmap is.
 A channel's value is the chance that a model is kept there. By convention the channels are R for roads,
@@ -52,7 +42,7 @@ from itertools import combinations
 
 from mapfile import HULL, Entity, MapError, brush_planes, brush_vertices, fmt, load_image, prism_brush, read_map, \
   write_map
-from toolcommon import MAX_QPATH, open_image
+from toolcommon import MAX_QPATH, load_flats, open_image
 
 # the size of the grid cells by which brushes and models are found near a point
 GRID = 256.0
@@ -805,6 +795,46 @@ def aerodrome_fields(entities, ground: Ground) -> list:
   return [e for e in entities if e.classname.startswith("func_aerodrome") and e.brushes and not aerodrome_aloft(e, ground)]
 
 
+# a flat's field, as the aerodrome buildings find its back: how many spawn points stand across its back, how far apart,
+# and how far in from its end; how far its brush reaches below the ground and above it; and how far from each flat's
+# middle the buildings along the roads keep, by default
+FLAT_SPAWNS = 8
+FLAT_SPAWN_GAP = 35.0
+FLAT_SPAWN_IN = 40.0
+FLAT_BRUSH = (5.0, 25.0)
+FLAT_KEEP_OUT = 600.0
+
+
+def flat_fields(flats: list, ground: Ground) -> list:
+  """The fields laid out on the flats, for the aerodrome buildings to stand at the back of, as entities: a
+  func_aerodrome over each flat, from FLAT_BRUSH below the ground at its middle to above it, and its spawn points
+  across its back, facing down it. They are not written to the map."""
+  entities = []
+  for k, flat in enumerate(flats, 1):
+    c, s = math.cos(math.radians(flat.heading)), math.sin(math.radians(flat.heading))
+
+    def at(u, v):
+      return flat.x + u * c - v * s, flat.y + u * s + v * c
+
+    hit = ground.at(flat.x, flat.y)
+    if hit is None:
+      raise SceneryError(f"no ground under the flat at {fmt(flat.x)} {fmt(flat.y)}")
+    z = hit[0]
+    hu, hv = flat.length / 2, flat.width / 2
+    corners = [at(u, v) for u, v in ((-hu, -hv), (hu, -hv), (hu, hv), (-hu, hv))]
+    name = f"flat{k}"
+    entities.append(Entity({"classname": "func_aerodrome", "name": f"the flat at {fmt(flat.x)} {fmt(flat.y)}",
+                            "targetname": name},
+                           [prism_brush(corners, round(z - FLAT_BRUSH[0], 2), round(z + FLAT_BRUSH[1], 2),
+                                        "common/trigger")]))
+    for n in range(FLAT_SPAWNS):
+      x, y = at(-hu + FLAT_SPAWN_IN, (n - (FLAT_SPAWNS - 1) / 2) * FLAT_SPAWN_GAP)
+      entities.append(Entity({"classname": "info_aircraft_spawn", "target": name,
+                              "origin": f"{fmt(round(x, 2))} {fmt(round(y, 2))} {fmt(round(z + 2, 2))}",
+                              "angles": f"0 {fmt(flat.heading)} 0"}))
+  return entities
+
+
 def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -> tuple:
   """Stands `a.count` buildings of the manifest's "aerodrome" kind at the back of each func_aerodrome (or func_aerodrome_team1 or _team2), on an
   arc that opens toward the field, each with its doors toward the field's middle.
@@ -828,7 +858,8 @@ def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -
                        "and no negative gap or clearance")
   fields = aerodrome_fields(entities, ground)
   if not fields:
-    raise SceneryError("the map has no func_aerodrome (or func_aerodrome_team1, or _team2) on the ground; merge its entities first, with --include")
+    raise SceneryError("the map has no func_aerodrome (or func_aerodrome_team1, or _team2) on the ground, nor --flats; "
+                       "merge its entities first, with --include")
   by_model = {building.model: building for building in manifest}
   steepest = math.tan(math.radians(min(a.max_slope, 89.9)))
   rng = random.Random(a.seed)
@@ -926,178 +957,6 @@ def aerodrome_hangars(entities, ground: Ground, manifest: list, a: Aerodromes) -
       standing.append(world)
     reports.append({"name": name, "count": len(found[0]), "off_level": off, "past_back": back})
   return placed, reports
-
-
-@dataclass
-class Windsocks:
-  """A pass of windsocks at the aerodromes: how far down each field from its ground spawn points one stands, how
-  far beyond the field's edge, on the left of the way they face, and how far from any building and from the strip
-  the aircraft take off along."""
-  down: float = 200.0
-  out: float = 12.0
-  clearance: float = 25.0
-  max_slope: float = 90.0
-
-
-# how far a windsock's sock reaches from its pole as it turns, the half extent of a misc_model's lot that the
-# manifest does not give, and the step by which a windsock that may not stand moves on down the field, in units
-WINDSOCK_REACH = 4.0
-WINDSOCK_LOT = 15.0
-WINDSOCK_STEP = 5.0
-
-
-@dataclass
-class Field:
-  """An aerodrome's field in its own frame: u down it, the way its ground spawn points face, and v across it, to
-  their left, with its extent in that frame, and the spawn points' (u, v); or, with none, u along its longer side."""
-  name: str
-  yaw: float
-  u0: float
-  u1: float
-  v0: float
-  v1: float
-  spawns: list
-
-  def to_world(self, u, v):
-    c, s = math.cos(self.yaw), math.sin(self.yaw)
-    return u * c - v * s, u * s + v * c
-
-
-def aerodrome_field(field_entity, entities) -> Field:
-  """The frame of a func_aerodrome's field, as aerodrome_hangars finds it: its spawn points, which target it,
-  face down it. A field with none runs along its longer side."""
-  name = field_entity.keys.get("name", field_entity.classname)
-  corners = [c for lines in field_entity.brushes for c in brush_vertices(brush_planes(lines))]
-  if not corners:
-    raise SceneryError(f"{name}'s brushes have no corners")
-  xs, ys = [c[0] for c in corners], [c[1] for c in corners]
-  spawns = aerodrome_spawns(field_entity, entities)
-  if spawns:
-    yaw = math.atan2(sum(math.sin(s[2]) for s in spawns), sum(math.cos(s[2]) for s in spawns))
-  else:
-    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
-    sxx = sum((x - mx) ** 2 for x in xs)
-    syy = sum((y - my) ** 2 for y in ys)
-    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-    yaw = 0.5 * math.atan2(2 * sxy, sxx - syy)
-  c, s = math.cos(yaw), math.sin(yaw)
-  us = [x * c + y * s for x, y in zip(xs, ys)]
-  vs = [-x * s + y * c for x, y in zip(xs, ys)]
-  points = [(x * c + y * s, -x * s + y * c) for x, y, _ in spawns]
-  return Field(name, yaw, min(us), max(us), min(vs), max(vs), points)
-
-
-def aerodrome_windsocks(entities, ground: Ground, manifest: list, w: Windsocks) -> tuple:
-  """Stands a misc_windsock at each aerodrome on the ground, any func_aerodrome* with a brush that is not aloft: at
-  the edge of its field, `w.out`
-  beyond it on the left of the way its ground spawn points face, and `w.down` down the field from them, where a
-  pilot waiting to take off sees it ahead, and the whole field sees it. It keeps `w.clearance` from every misc_model,
-  such as the hangars, by its footprint in the manifest or WINDSOCK_LOT about it, and from the strip the aircraft
-  take off along, from the spawn points down the field across their width. Where it may not stand, on no ground or
-  ground too steep, it moves on down the field, and then tries the field's right. A field with no spawn points runs
-  along its longer side, and the windsock stands `w.down` from its end.
-
-  Returns the windsocks' entities, and a report for each field: its name, where its windsock stands, how far down
-  the field from the spawn points, and how far from the nearest misc_model."""
-  fields = aerodrome_fields(entities, ground)
-  if not fields:
-    raise SceneryError("the map has no func_aerodrome on the ground; merge its entities first, with --include")
-  by_model = {building.model: building for building in manifest}
-  flattest = math.cos(math.radians(min(w.max_slope, 90.0)))
-
-  standing = []
-  for entity in entities:
-    if entity.classname == "misc_model" and "origin" in entity.keys:
-      x, y = (float(v) for v in entity.keys["origin"].split()[:2])
-      yaw = math.radians(float(entity.keys.get("angles", "0 0 0").split()[1]))
-      building = by_model.get(entity.keys.get("model"))
-      hx, hy = (building.depth / 2, building.width / 2) if building else (WINDSOCK_LOT, WINDSOCK_LOT)
-      standing.append(Lot(x, y, yaw, hx, hy))
-
-  placed, reports = [], []
-  for field_entity in fields:
-    f = aerodrome_field(field_entity, entities)
-    if f.spawns:
-      start = sum(u for u, _ in f.spawns) / len(f.spawns)
-      v0, v1 = min(v for _, v in f.spawns), max(v for _, v in f.spawns)
-      strip = Lot((start + f.u1) / 2, (v0 + v1) / 2, 0.0, (f.u1 - start) / 2, (v1 - v0) / 2)
-    else:
-      start, strip = f.u0, None
-
-    def stands(u, v):
-      """The ground the windsock stands on here, or None if it may not stand here."""
-      if strip and Lot(u, v, 0.0, WINDSOCK_REACH, WINDSOCK_REACH).overlaps(strip, w.clearance):
-        return None
-      x, y = f.to_world(u, v)
-      sock = Lot(x, y, 0.0, WINDSOCK_REACH, WINDSOCK_REACH)
-      if any(sock.overlaps(lot, w.clearance) for lot in standing):
-        return None
-      hit = ground.at(x, y)
-      if hit is None or hit[1][2] < flattest:
-        return None
-      return x, y, hit[0]
-
-    found = None
-    for side in (f.v1 + w.out, f.v0 - w.out):
-      u = start + w.down
-      while found is None and u <= f.u1:
-        found = stands(u, side)
-        u += WINDSOCK_STEP
-      if found:
-        break
-    if found is None:
-      raise SceneryError(f"no room for a windsock beside {f.name}: loosen its distance down the field, its distance "
-                         f"beyond the edge or its clearance")
-    x, y, z = found
-    placed.append(Entity({"classname": "misc_windsock",
-                          "origin": f"{fmt(round(x, 1))} {fmt(round(y, 1))} {fmt(round(z, 2))}",
-                          "angle": fmt(round(math.degrees(f.yaw) % 360, 1))}))
-    nearest = min((math.hypot(lot.x - x, lot.y - y) for lot in standing), default=math.inf)
-    u = x * math.cos(f.yaw) + y * math.sin(f.yaw)
-    reports.append({"name": f.name, "origin": (x, y, z), "down": u - start, "nearest": nearest})
-  return placed, reports
-
-
-def river_sounds(entities, ground: Ground, image, specs: list, spacing: float) -> tuple:
-  """Stands a misc_sound along the rivers of the terrain map `image`, its blue channel, for each of `specs`, a dict
-  of the entity's keys: one in each square of `spacing` units that holds river, at the river pixel nearest the
-  middle of the river's pixels in it, `lift` units over the ground there, which is the water's surface: a sound
-  stood on it would be heard as from under the water, which muffles it. A spec's own `spacing`, `shift` and `lift`
-  are not keys.
-  Returns the entities, and how many each spec made."""
-  import numpy as np
-
-  rgb = np.asarray(image.convert("RGB"))
-  river = rgb[..., 2] > 127
-  h, w = river.shape
-  x0, y0, x1, y1 = ground.bounds
-  rows, cols = np.nonzero(river)
-  xs = x0 + cols / (w - 1) * (x1 - x0)
-  ys = y1 - rows / (h - 1) * (y1 - y0)
-
-  placed, counts = [], []
-  for spec in specs:
-    keys = dict(spec)
-    size = float(keys.pop("spacing", spacing))
-    shift = float(keys.pop("shift", 0.0))
-    lift = float(keys.pop("lift", 0.0))
-    cells = {}
-    for i in range(len(xs)):
-      cells.setdefault((math.floor(xs[i] / size + shift), math.floor(ys[i] / size + shift)), []).append(i)
-    count = 0
-    for cell in sorted(cells):
-      members = cells[cell]
-      mx, my = float(np.mean(xs[members])), float(np.mean(ys[members]))
-      i = min(members, key=lambda m: (xs[m] - mx) ** 2 + (ys[m] - my) ** 2)
-      found = ground.at(float(xs[i]), float(ys[i]))
-      if found is None:
-        continue
-      entity = {"classname": "misc_sound", "origin": f"{fmt(round(float(xs[i]), 1))} {fmt(round(float(ys[i]), 1))} {fmt(round(found[0] + lift, 2))}"}
-      entity.update(keys)
-      placed.append(Entity(entity))
-      count += 1
-    counts.append(count)
-  return placed, counts
 
 
 def hull(entity, building: Building, ground: Ground) -> list:
@@ -1292,9 +1151,8 @@ def load_terrain(path: str, bounds, city: str = None):
 
 SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "mask")
 BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density",
-                    "weight", "aerodrome_buildings")
+                    "weight", "aerodrome_buildings", "flats", "flat_keep_out")
 AERODROME_OPTIONS = ("aerodrome_radius", "aerodrome_span", "aerodrome_gap", "aerodrome_clearance")
-WINDSOCK_OPTIONS = ("windsock_down", "windsock_out", "windsock_clearance")
 
 
 def parse_args(argv=None):
@@ -1374,23 +1232,12 @@ def parse_args(argv=None):
                  help="aerodrome buildings: the least distance from a ground spawn point, and from the strip the "
                       "aircraft taxi out along, which runs from the spawn points down the field across their "
                       "width (default 15)")
-  p.add_argument("--aerodrome-windsocks", action="store_true",
-                 help="stand a misc_windsock at each aerodrome (func_aerodrome*), at its field's edge on the left of "
-                      "the way its ground spawn points face, down the field from them, clear of the buildings and of "
-                      "the strip the aircraft take off along; after any buildings this pass stands")
-  p.add_argument("--windsock-down", type=float,
-                 help="aerodrome windsocks: how far down the field from the spawn points, in units (default 200), "
-                      "and further if it may not stand there")
-  p.add_argument("--windsock-out", type=float,
-                 help="aerodrome windsocks: how far beyond the field's edge (default 12)")
-  p.add_argument("--windsock-clearance", type=float,
-                 help="aerodrome windsocks: the least distance from a building and from the strip (default 25)")
-  p.add_argument("--river-sound", action="append", default=[], metavar="KEY=VALUE...",
-                 help="stand a misc_sound along the terrain map's rivers, with these keys, which are separated by spaces "
-                      "(sound=ambient/water_2 radius=450, a comma standing for a space); spacing=, shift= and lift= (units over the water) are the pass's own. Repeatable; needs "
-                      "--terrain")
-  p.add_argument("--river-spacing", type=float, default=300.0,
-                 help="river sounds: the side of the squares each of which holds one emitter, in units (default 300)")
+  p.add_argument("--flats", metavar="FILE",
+                 help="buildings: the map's flats, where scenarios lay out their aerodromes, one to a line as X Y "
+                      "LENGTH WIDTH HEADING: the buildings keep --flat-keep-out from each, and the aerodrome buildings "
+                      "stand at the back of each as at a field laid out on it")
+  p.add_argument("--flat-keep-out", type=float,
+                 help=f"flats: how far from each flat's middle the buildings along the roads keep (default {FLAT_KEEP_OUT:g})")
   p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="place nothing within R of this point; repeatable")
   p.add_argument("--margin", type=float, default=0.0,
@@ -1409,21 +1256,17 @@ def parse_args(argv=None):
     p.error("--height needs --game, to read the model's own height")
   if not args.buildings:
     given = [name for name in BUILDING_OPTIONS
-             if getattr(args, name) not in (None, []) and not (name == "terrain" and args.river_sound)]
+             if getattr(args, name) not in (None, [])]
     if given:
       p.error(f"--{given[0].replace('_', '-')} needs --buildings")
   elif not args.terrain:
     p.error("--buildings needs --terrain, for its roads")
-  if args.river_sound and not args.terrain:
-    p.error("--river-sound needs --terrain, for its rivers")
+  if args.flat_keep_out is not None and not args.flats:
+    p.error("--flat-keep-out needs --flats")
   if args.aerodrome_buildings is None:
     given = [name for name in AERODROME_OPTIONS if getattr(args, name) is not None]
     if given:
       p.error(f"--{given[0].replace('_', '-')} needs --aerodrome-buildings")
-  if not args.aerodrome_windsocks:
-    given = [name for name in WINDSOCK_OPTIONS if getattr(args, name) is not None]
-    if given:
-      p.error(f"--{given[0].replace('_', '-')} needs --aerodrome-windsocks")
   return args
 
 
@@ -1436,9 +1279,6 @@ def main(argv=None) -> int:
     for path in args.include:
       merged, brushes = include(entities, read_map(path))
       print(f"sceneryfu: merged {merged} entities and {brushes} brushes from {path}", file=sys.stderr)
-
-    # the buildings' pass finds the ground and reads the manifest, which the windsocks' use after it
-    ground, manifest = None, []
 
     if args.scatter:
       s = Scatter(args.scatter, args.count, tuple(args.height) if args.height else None,
@@ -1464,8 +1304,11 @@ def main(argv=None) -> int:
       if unweighted:
         print(f"sceneryfu: never drawing {', '.join(unweighted)}, which --weight does not name", file=sys.stderr)
       ground = Ground(entities)
-      b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
-                    margin=args.margin, seed=args.seed)
+      flats = load_flats(args.flats, SceneryError) if args.flats else []
+      reach = FLAT_KEEP_OUT if args.flat_keep_out is None else args.flat_keep_out
+      keep_out = [tuple(k) for k in args.keep_out] + [(flat.x, flat.y, reach) for flat in flats]
+      b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=keep_out, margin=args.margin,
+                    seed=args.seed)
       for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density"):
         if getattr(args, name) is not None:
           setattr(b, name, getattr(args, name))
@@ -1480,7 +1323,7 @@ def main(argv=None) -> int:
         for name in ("radius", "span", "gap", "clearance"):
           if getattr(args, "aerodrome_" + name) is not None:
             setattr(a, name, getattr(args, "aerodrome_" + name))
-        hangars, reports = aerodrome_hangars(entities, ground, manifest, a)
+        hangars, reports = aerodrome_hangars(entities + flat_fields(flats, ground), ground, manifest, a)
         for r in reports:
           print(f"sceneryfu: {r['name']}: stood {r['count']} aerodrome buildings on an arc of {a.radius:g} over "
                 f"{a.span:g} degrees; the ground under them departs from the field's level by up to "
@@ -1495,32 +1338,6 @@ def main(argv=None) -> int:
             f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['city']} filling the "
             f"city, {counts['countryside']} in the countryside, {len(hangars)} at the aerodromes; cleared {counts['cleared']} models from their ground",
             file=sys.stderr)
-
-    if args.aerodrome_windsocks:
-      w = Windsocks(max_slope=args.max_slope)
-      for name in ("down", "out", "clearance"):
-        if getattr(args, "windsock_" + name) is not None:
-          setattr(w, name, getattr(args, "windsock_" + name))
-      socks, reports = aerodrome_windsocks(entities, ground or Ground(entities), manifest, w)
-      entities.extend(socks)
-      for r in reports:
-        x, y, z = r["origin"]
-        near = "no model" if math.isinf(r["nearest"]) else f"{r['nearest']:.0f} from the nearest model"
-        print(f"sceneryfu: {r['name']}: stood a windsock at {x:.1f} {y:.1f} {z:.2f}, {r['down']:.0f} down the field "
-              f"and {w.out:g} beyond its edge, {near}", file=sys.stderr)
-
-    if args.river_sound:
-      specs = []
-      for text in args.river_sound:
-        spec = {k: v.replace(",", " ") for k, v in (pair.split("=", 1) for pair in text.split() if "=" in pair)}
-        if "sound" not in spec:
-          raise SceneryError(f"--river-sound \"{text}\" names no sound=")
-        specs.append(spec)
-      image = open_image(args.terrain, SceneryError, "the terrain map")
-      sounds, counts = river_sounds(entities, ground or Ground(entities), image, specs, args.river_spacing)
-      entities.extend(sounds)
-      for spec, count in zip(specs, counts):
-        print(f"sceneryfu: stood {count} misc_sound {spec['sound']} along the rivers", file=sys.stderr)
 
     write_map(entities, args.output)
   except (SceneryError, MapError, OSError) as e:

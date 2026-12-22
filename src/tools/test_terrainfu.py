@@ -914,6 +914,66 @@ class HeightsTest(unittest.TestCase):
       self.assertEqual(terrainfu.main(["heights", path, "--size", "4000", "--pixels", "1"]), 1)
 
 
+@unittest.skipUnless(np is not None and Image, "numpy, scipy and Pillow are needed")
+class LevelTest(unittest.TestCase):
+  def land(self, size=4000.0, pixels=81):
+    preset = terrainfu.heights.PRESETS["farmland"]
+    return np.array(terrainfu.heights.heightmap(preset, size, pixels, 3))
+
+  def test_a_flat_is_level_out_to_its_margin_and_eases_back_to_the_land(self):
+    from terrainfu import level
+    from toolcommon import Flat
+    size, pixels = 4000.0, 81
+    land = self.land(size, pixels)
+    heights = land.copy()
+    # a flat 1000 by 500 units about 500 1000, its margin 40, easing back over 200: as heights.flatten levels a field
+    # of 1080 by 580 there, but for rounding; the pixels are 50 apart, so no edge falls on one
+    height, raised, lowered = level.level(heights, (size, size), Flat(500, 1000, 1000, 500, 0), 40.0, 200.0)
+    expected = [row.tolist() for row in land]
+    terrainfu.heights.flatten(expected, size, (500.0, 1000.0, 1080.0, 580.0), 200.0)
+    np.testing.assert_allclose(heights, np.array(expected), atol=1e-12)
+    self.assertGreater(raised, 0)
+    self.assertGreater(lowered, 0)
+    # again, it is left as it is, and the land about it too
+    again = heights.copy()
+    self.assertEqual(level.level(again, (size, size), Flat(500, 1000, 1000, 500, 0), 40.0, 200.0), (height, 0, 0))
+    np.testing.assert_array_equal(again, heights)
+    # turned to the north, its length runs along y
+    turned = land.copy()
+    level.level(turned, (size, size), Flat(500, 1000, 1000, 500, 90), 40.0, 200.0)
+    flipped = [row.tolist() for row in land]
+    terrainfu.heights.flatten(flipped, size, (500.0, 1000.0, 580.0, 1080.0), 200.0)
+    np.testing.assert_allclose(turned, np.array(flipped), atol=1e-12)
+    with self.assertRaises(level.LevelError):
+      level.level(land.copy(), (size, size), Flat(9000, 0, 10, 10, 0), 0.0, 0.0)
+
+  def test_main_levels_the_flats_file_in_place(self):
+    with tempfile.TemporaryDirectory() as d:
+      path, flats = str(Path(d) / "h.png"), str(Path(d) / "flats.txt")
+      self.assertEqual(terrainfu.main(["heights", path, "--size", "4000", "--pixels", "81"]), 0)
+      Path(flats).write_text("# two flats\n500 1000 1000 500 0  # east\n-1000 -1000 600 300 180\n")
+      with contextlib.redirect_stderr(io.StringIO()) as err:
+        self.assertEqual(terrainfu.main(["level", path, path, "--flats", flats, "--size", "4000", "4000",
+                                         "--z-range", "0", "800"]), 0)
+      self.assertEqual(err.getvalue().count("the flat at"), 2)
+      self.assertNotIn("level already", err.getvalue())
+      before = Path(path).read_bytes()
+      with contextlib.redirect_stderr(io.StringIO()) as err:
+        self.assertEqual(terrainfu.main(["level", path, path, "--flats", flats, "--size", "4000", "4000"]), 0)
+      self.assertEqual(err.getvalue().count("level already"), 2)
+      self.assertEqual(np.asarray(read_image(path)).tobytes(), np.asarray(Image.open(io.BytesIO(before))).tobytes())
+      image = read_image(path)
+      self.assertEqual((image.mode, image.size), ("I;16", (81, 81)))
+      a = np.asarray(image)
+      # the first flat and its margin of 20, from 730 to 1270 north and -20 to 1020 east, are rows 15 to 25 and
+      # columns 40 to 60, 50 units a pixel from the north-west corner
+      self.assertEqual(np.ptp(a[15:26, 40:61]), 0)
+      self.assertGreater(np.ptp(a[10:31, 35:66]), 0)
+      Path(flats).write_text("500 1000 1000 500\n")
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(["level", path, path, "--flats", flats, "--size", "4000", "4000"]), 1)
+
+
 def valley(n=128):
   """Heights of a valley running west to east, its floor falling to the east edge, its sides gentle."""
   y, x = np.mgrid[0:n, 0:n] / (n - 1)

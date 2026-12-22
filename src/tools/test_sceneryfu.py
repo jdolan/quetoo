@@ -8,6 +8,7 @@ import sceneryfu
 from terrainfu import brushes as terrain_brushes
 from mapfile import CAULK, HULL, SKY, Entity, box_brush, brush_planes, brush_vertices, parse_map
 from sceneryfu import Ground, Scatter, SceneryError, include, scatter
+from toolcommon import Flat
 
 try:
   from PIL import Image
@@ -732,89 +733,70 @@ class AerodromeTest(unittest.TestCase):
       sceneryfu.parse_args(["--aerodrome-buildings", "4"])
 
 
-class WindsockTest(unittest.TestCase):
-  def windsocks(self, facing=0.0, entities=None, **options):
-    if entities is None:
-      entities, _ = aerodrome(facing, 100, -50)
-    placed, reports = sceneryfu.aerodrome_windsocks(entities, Ground(entities), [HANGAR],
-                                                    sceneryfu.Windsocks(**options))
-    return entities, placed, reports
-
-  def field_frame(self, facing, x, y):
-    """(u, v) of a point in the test field's frame, about its middle at (100, -50)."""
-    c, s = math.cos(math.radians(facing)), math.sin(math.radians(facing))
-    dx, dy = x - 100, y + 50
-    return dx * c + dy * s, -dx * s + dy * c
-
-  def test_it_stands_at_the_left_edge_down_the_field_on_the_ground(self):
-    for facing in (0, 90, 215):
-      _, placed, reports = self.windsocks(facing)
-      self.assertEqual(len(placed), 1)
-      e = placed[0]
-      self.assertEqual(e.classname, "misc_windsock")
-      x, y, z = (float(v) for v in e.keys["origin"].split())
-      self.assertEqual(z, 0.0)
-      u, v = self.field_frame(facing, x, y)
-      self.assertAlmostEqual(u, -328.7 + 200, delta=0.2)
-      self.assertAlmostEqual(v, 184.3 + 12, delta=0.2)
-      self.assertAlmostEqual(float(e.keys["angle"]), facing % 360, delta=0.1)
-      self.assertEqual(reports[0]["name"], "Test")
-
-  def test_it_keeps_clear_of_the_hangars_and_moves_on_down_the_field(self):
-    entities, _ = aerodrome(0.0, 100, -50)
-    hangars, _ = sceneryfu.aerodrome_hangars(entities, Ground(entities), [HANGAR], sceneryfu.Aerodromes(4))
-    entities += hangars
-    # a hangar where the windsock would stand
-    entities.append(Entity({"classname": "misc_model", "model": HANGAR.model, "origin": "-28.7 146.3 0",
-                            "angles": "0 0 0"}))
-    _, placed, reports = self.windsocks(entities=entities)
-    x, y, _ = (float(v) for v in placed[0].keys["origin"].split())
-    u, v = self.field_frame(0.0, x, y)
-    self.assertGreater(u, -328.7 + 200 + 30)
-    sock = sceneryfu.Lot(x, y, 0, sceneryfu.WINDSOCK_REACH, sceneryfu.WINDSOCK_REACH)
-    for lot, _ in lots(entities[-5:], [HANGAR]):
-      self.assertFalse(sock.overlaps(lot, 25.0 - 1e-6))
-    self.assertGreaterEqual(reports[0]["nearest"], 25.0)
-
-  def test_it_keeps_off_the_strip_and_tries_the_right(self):
-    # so far beyond the field that its left is off the ground, which its right, nearer the ground's middle, is not
-    _, placed, _ = self.windsocks(180.0, out=1800.0)
-    x, y, _ = (float(v) for v in placed[0].keys["origin"].split())
-    self.assertLess(self.field_frame(180.0, x, y)[1], -184.3 - 1700)
-    # never on the strip from the spawn points down the field, nor within its clearance of it
+class FlatsTest(unittest.TestCase):
+  def test_a_flat_is_a_field_with_its_spawn_points_across_its_back(self):
+    entities = world(flat(-2000, -2000, 2000, 2000, z=12))
+    flats = [Flat(100, -50, 737.4, 368.8, 0), Flat(-500, 600, 737.4, 368.8, 180)]
+    fields = sceneryfu.flat_fields(flats, Ground(entities))
+    self.assertEqual([e.classname for e in fields], (["func_aerodrome"] + ["info_aircraft_spawn"] * 8) * 2)
+    first, second = fields[0], fields[9]
+    corners = brush_vertices(brush_planes(first.brushes[0]))
+    self.assertEqual((min(c[0] for c in corners), max(c[0] for c in corners)), (-268.7, 468.7))
+    self.assertEqual((min(c[2] for c in corners), max(c[2] for c in corners)), (7, 37))
+    spawns = [tuple(float(v) for v in e.keys["origin"].split()) for e in fields[1:9]]
+    self.assertEqual({x for x, _, _ in spawns}, {-228.7})
+    self.assertEqual(sorted(y for _, y, _ in spawns), [-50 + (k - 3.5) * 35 for k in range(8)])
+    self.assertEqual({z for _, _, z in spawns}, {14})
+    self.assertEqual({e.keys["target"] for e in fields[1:9]}, {first.keys["targetname"]})
+    # facing west, its back is its east end
+    self.assertEqual({float(e.keys["origin"].split()[0]) for e in fields[10:]}, {-500 + 328.7})
+    self.assertEqual({e.keys["angles"] for e in fields[10:]}, {"0 180 0"})
+    self.assertNotEqual(first.keys["targetname"], second.keys["targetname"])
     with self.assertRaises(SceneryError):
-      self.windsocks(0.0, out=-150.0)
-    with self.assertRaises(SceneryError):
-      self.windsocks(0.0, out=-40.0)
-    _, placed, _ = self.windsocks(0.0, out=-30.0)
-    x, y, _ = (float(v) for v in placed[0].keys["origin"].split())
-    self.assertGreater(abs(self.field_frame(0.0, x, y)[1]), 122.5 + 25 + sceneryfu.WINDSOCK_REACH - 1e-6)
+      sceneryfu.flat_fields([Flat(5000, 0, 100, 100, 0)], Ground(entities))
 
-  def test_any_aerodrome_has_one_and_a_field_without_spawn_points_runs_along_its_length(self):
-    entities, _ = aerodrome(90.0, 100, -50)
-    for e in entities:
-      if e.classname == "func_aerodrome":
-        e.keys["classname"] = "func_aerodrome_team2"
-    bare = [e for e in entities if e.classname != "info_aircraft_spawn"]
-    _, placed, _ = self.windsocks(entities=bare)
-    x, y, _ = (float(v) for v in placed[0].keys["origin"].split())
-    # the field is 737 along y: the windsock stands beside it, 12 beyond its long side
-    self.assertAlmostEqual(abs(x - 100), 184.3 + 12, delta=0.5)
-    with self.assertRaises(SceneryError):
-      self.windsocks(entities=world(flat(-2000, -2000, 2000, 2000)))
+  def test_the_hangars_stand_at_the_back_of_each_flat(self):
+    entities = world(flat(-2000, -2000, 2000, 2000))
+    for heading, back in ((0, -1), (180, 1)):
+      fields = sceneryfu.flat_fields([Flat(100, -50, 737.4, 368.8, heading)], Ground(entities))
+      placed, reports = sceneryfu.aerodrome_hangars(entities + fields, Ground(entities), [HANGAR],
+                                                    sceneryfu.Aerodromes(count=4))
+      self.assertEqual(len(placed), 4)
+      self.assertEqual(reports[0]["name"], "the flat at 100 -50")
+      for x, _, _ in models(placed):
+        self.assertGreater((x - 100) * back, 100)
 
-  def test_main_stands_them_and_the_options_need_the_flag(self):
-    args = sceneryfu.parse_args(["--aerodrome-windsocks", "--windsock-down", "150"])
-    self.assertEqual((args.aerodrome_windsocks, args.windsock_down, args.windsock_out), (True, 150.0, None))
-    with self.assertRaises(SystemExit):
-      sceneryfu.parse_args(["--windsock-out", "20"])
-    entities, _ = aerodrome(0.0)
-    with tempfile.TemporaryDirectory() as tmp:
-      src, out = Path(tmp) / "in.map", Path(tmp) / "out.map"
-      mapfile.write_map(entities, str(src))
-      self.assertEqual(sceneryfu.main(["-i", str(src), "-o", str(out), "--aerodrome-windsocks"]), 0)
-      socks = [e for e in mapfile.read_map(str(out)) if e.classname == "misc_windsock"]
-      self.assertEqual(len(socks), 1)
+  @unittest.skipUnless(Image, "Pillow is not installed")
+  def test_main_keeps_the_buildings_off_the_flats_and_stands_the_hangars(self):
+    import json
+    with tempfile.TemporaryDirectory() as d:
+      ground, out, manifest, terrain, flats = (str(Path(d) / n) for n in ("g.map", "o.map", "b.json", "t.png", "f.txt"))
+      mapfile.write_map(world(flat(-1000, -1000, 1000, 1000)), ground)
+      hangar = {"name": "hangar", "model": "models/hangar.obj", "category": "aerodrome", "footprint": [30, 23],
+                "height": 12}
+      Path(manifest).write_text(json.dumps(MANIFEST + [hangar]))
+      Image.fromarray(np.round(road_map() * 255).astype(np.uint8), "RGB").save(terrain)
+      Path(flats).write_text("# a flat over the road's west end\n-600 0 400 200 0  # west\n")
+      args = ["-i", ground, "-o", out, "--buildings", manifest, "--terrain", terrain, "--setback", "6",
+              "--weight", "barn", "0", "0"]
+      self.assertEqual(sceneryfu.main(args), 0)
+      near = [(x, y) for x, y, _ in models(mapfile.read_map(out)) if math.hypot(x + 600, y) < 300]
+      self.assertTrue(near)
+      self.assertEqual(sceneryfu.main(args + ["--flats", flats, "--flat-keep-out", "300", "--aerodrome-buildings",
+                                              "3", "--aerodrome-radius", "60"]), 0)
+      entities = mapfile.read_map(out)
+      self.assertEqual([e.classname for e in entities if e.classname.startswith(("func_", "info_"))], [])
+      halls = [(x, y) for e in entities if e.keys.get("model") == "models/hangar.obj"
+               for x, y, _ in models([e])]
+      self.assertEqual(len(halls), 3)
+      others = [(x, y) for e in entities if e.classname == "misc_model" and e.keys["model"] != "models/hangar.obj"
+                for x, y, _ in models([e])]
+      self.assertTrue(others)
+      self.assertFalse([p for p in others if math.hypot(p[0] + 600, p[1]) < 300])
+      with self.assertRaises(SystemExit):
+        sceneryfu.parse_args(["--buildings", manifest, "--terrain", terrain, "--flat-keep-out", "300"])
+      Path(flats).write_text("-600 0 400 200\n")
+      self.assertEqual(sceneryfu.main(args + ["--flats", flats]), 1)
 
 
 if __name__ == "__main__":

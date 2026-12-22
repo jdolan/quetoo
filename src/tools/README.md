@@ -180,6 +180,7 @@ lists a subcommand's options.
 | `terrainfu roads` | the terrain map again, with more villages and roads | the heightmap and terrain map |
 | `terrainfu streets` | the terrain map again, its roads at one width and its city's blocks cut by lanes | the terrain map and city mask |
 | `terrainfu grade` | the heightmap again, graded along its rivers so that their water lies just below their banks | the heightmap and terrain map |
+| `terrainfu level` | the heightmap again, its flats levelled, where scenarios lay out their aerodromes | the heightmap and a flats file |
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
@@ -393,6 +394,29 @@ On Verdun, the ground 5 to 30 units beside the water stands a median 1.1 above i
 64 to 83 above; 13% of the land beyond the banks is graded, cut by up to 86 and filled by up to 63, in 45 seconds,
 most of it the cones. `brushes` lays the water a little lower on a steep reach, toward the water just downstream:
 on a river climbing eight in a hundred, up to 3.5 below the bank. It needs numpy, scipy, scikit-image and Pillow.
+
+### terrainfu level
+
+Levels a heightmap's flats. A map holds no aerodrome of its own: each scenario lays its fields out where it likes,
+as points with a box about them. The flats are where the map offers them level ground, behind each side's lines and
+clear of its woods, roads, rivers and villages; `sceneryfu --flats` stands hangars at the back of each, and keeps
+the other buildings off them.
+
+```sh
+terrainfu level cappy-heightmap.png cappy-heightmap.png --flats cappy-flats.txt --size 16224 16224 --z-range 0 800 \
+  --falloff 300
+```
+
+- A flats file lists a map's flats, one to a line, as `X Y LENGTH WIDTH HEADING`: the flat's middle, its size, and
+  the way the aircraft take off along its length, in degrees with 0 to the east, as the game's `angle` is. A `#`
+  begins a comment.
+- Each flat is levelled to the mean height of the land under it, out to `--margin` (default 20) beyond it, so that
+  the terrain's cells about it are level to their corners: `terrainfu brushes` samples the heightmap only at its
+  cells' corners. A flat whose sides lie on the cells' lines, as one of 4 by 2 cells about a corner does, is level
+  to its edges. Beyond the margin the land eases back to its own height over `--falloff` (default 150).
+- A flat that is level already, to its margin, is left as it is, and the land about it too, so it may run over its
+  own output, or a heightmap whose flats were levelled before, to level a new one.
+- With `--z-range`, it reports each flat's height in units, which is the ground a scenario's field on it stands on.
 
 ### terrainfu brushes
 
@@ -690,7 +714,7 @@ terrainfu brushes heights.png ... \
   | sceneryfu --scatter models/mapobjects/pine/pine.obj --game target/aces --count 1200 \
       --height 15 25 --clusters 6 --cluster-radius 100 400 --cluster-share 0.7 --margin 50 \
       --keep-out 3600 -300 80 --seed 1 \
-  | sceneryfu --include entities.map -o cappy.map
+  | sceneryfu --include entities.map -o scattered.map
 ```
 
 The ground is found from the map itself. A vertical ray at each point meets the world's brushes,
@@ -778,11 +802,11 @@ Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
 `--aerodrome-buildings N` stands `N` buildings of the manifest's `aerodrome` kind, such as hangars, at the back
 of each aerodrome on the ground: a `func_aerodrome`, `func_aerodrome_team1` or `func_aerodrome_team2` with a
-brush. The kind is drawn nowhere else, and the manifest must have one. The map must hold the aerodromes'
-entities, so merge them first with `--include`. The other aerodrome options need this one:
+brush, or a flat (`--flats`). The kind is drawn nowhere else, and the manifest must have one. A map's aerodromes
+must be in it, so merge them first with `--include`. The other aerodrome options need this one:
 
 ```sh
-sceneryfu --include entities.map --buildings buildings.json --terrain terrain.png --aerodrome-buildings 4 -o cappy.map
+sceneryfu --buildings buildings.json --terrain terrain.png --flats cappy-flats.txt --aerodrome-buildings 4 -o cappy.map
 ```
 
 - An aerodrome aloft, an air start, whose brushes bound no ground, has none.
@@ -797,43 +821,17 @@ sceneryfu --include entities.map --buildings buildings.json --terrain terrain.pn
   the least from a ground spawn point and from the taxi strip, which runs from the spawn points down the field
   across their width.
 
-### Windsocks
+### Flats
 
-`--aerodrome-windsocks` stands a `misc_windsock` at each aerodrome, any `func_aerodrome*` entity with a brush,
-after any buildings the same pass stands:
+A map holds no aerodrome of its own: each scenario lays its fields out where it likes, and its windsocks with them.
+`--flats FILE` gives the map's flats instead, the level ground that `terrainfu level` makes for the fields, in the
+same flats file, one to a line as `X Y LENGTH WIDTH HEADING`. It needs `--buildings`.
 
-```sh
-sceneryfu --include entities.map --aerodrome-windsocks -o cappy.map
-```
-
-- A field's take-off run is the way its spawn points (`info_aircraft_spawn`, which target it) face; a field with
-  none runs along its longer side, from its end. An aerodrome aloft, an air start, has no windsock.
-- The windsock stands `--windsock-out` (default 12) beyond the field's edge on the left of the run, and
-  `--windsock-down` (default 200) down the field from the spawn points, where a pilot waiting to take off sees
-  it ahead.
-- It keeps `--windsock-clearance` (default 25) from every `misc_model`, by its footprint in the manifest if the
-  pass has one, or a lot 30 units square, and from the strip the aircraft take off along. Where it may not stand,
-  for that or for no ground or ground steeper than `--max-slope`, it moves on down the field, and then tries the
-  field's right.
-
-### River sounds
-
-`--river-sound` stands a `misc_sound` along the terrain map's rivers (`--terrain`, its B channel), one in each
-square of `--river-spacing` units that holds river, at the river pixel nearest the middle of the river's pixels in
-it, over the ground there, which is the water's surface. It runs after any buildings in the same pass, needs no
-manifest, and is repeatable:
-
-```sh
-sceneryfu --include entities.map --terrain terrain.png --river-sound "sound=ambient/water_2 radius=450" -o cappy.map
-```
-
-- The option takes the entity's keys, separated by spaces, with a comma standing for a space, as in `sun=-90,8`.
-  It must name a `sound=`.
-- Three keys are the pass's own, and are not keys of the entity: `spacing=` places this sound's emitters at another
-  spacing than `--river-spacing`; `shift=` moves its squares along by that share of one, so that two sounds along a
-  river do not stand together; and `lift=` is the units it stands over the water, as a sound in the water is
-  heard as from under it, muffled.
-- `--river-spacing` is the side of the squares, in units (default 300).
+- The buildings along the roads keep `--flat-keep-out` (default 600) from each flat's middle.
+- With `--aerodrome-buildings`, they stand at the back of each flat as at a field laid out on it: the flat's size,
+  with eight spawn points across its back end, 35 apart and 40 in from it, facing down it toward `HEADING`. Neither
+  the field nor its spawn points is written to the map. A scenario's field on a flat has its spawn points where
+  these are, to clear the hangars.
 
 ## standinfu
 

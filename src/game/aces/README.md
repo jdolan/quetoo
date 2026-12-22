@@ -918,21 +918,21 @@ and every scenario plays on it. Painting it for each is a future item.
 
 ## Map authoring
 
-A map is built from a heightmap and a terrain map, which are painted sources, and a map of hand-placed
-entities. [aces-data](https://github.com/jdolan/aces-data)'s `src/aces/maps/Makefile` runs the
-pipeline; read its comments for the numbers. Run `make` there to write the map and its ground
-texture, and `make bsp` to compile it with `quemap`. `make heightmap` and `make terrain` make the two
-painted sources again.
+A map is built from a heightmap and a terrain map, which are painted sources, and a list of its flats, the level
+ground where its scenarios lay out their aerodromes. [aces-data](https://github.com/jdolan/aces-data)'s
+`src/aces/maps/Makefile` runs the pipeline; read its comments for the numbers. Run `make` there to write the map
+and its ground texture, and `make bsp` to compile it with `quemap`. `make heightmap` and `make terrain` make the
+two painted sources again, and `make flats` levels the flats.
 
 The tools are in [`src/tools`](../../tools/README.md); `make install-tools` there sets up their Python
 environment. In the order the Makefile runs them:
 
-1. `terrainfu heights` makes a heightmap from fractal noise, with the aerodrome fields levelled.
+1. `terrainfu heights` makes a heightmap from fractal noise, and `terrainfu level` levels its flats.
 2. `terrainfu map` draws a terrain map for it: roads (red), woods (green) and rivers (blue).
 3. `terrainfu brushes` builds the terrain as brushwork, in a box of sky. `--water` carves the rivers
    where the terrain map's blue is, and fills them.
-4. `sceneryfu` scatters buildings over the ground, stands hangars and a windsock at each aerodrome, and
-   merges the entities map into the result.
+4. `sceneryfu` stands buildings along the roads, keeping them off the flats, and hangars at the back of
+   each flat. `standinfu` stands each in a brush of its shape, which the BSP draws at any distance.
 5. `terrainfu ground` paints the ground texture, with its normal and specular maps, and
    `terrainfu mask` makes the mask of the fields that grass grows in.
 6. `grassfu` makes the grass models from a pack of grass cards.
@@ -943,15 +943,18 @@ the map's visible bounds, capped at `MAX_BSP_VOXELS` (256 cubed). Ypres's bounds
 outgrew the cap, and lighting failed; the voxels serve Quetoo's static lights, and an aces map has few or none,
 so `voxels 0` skips them and lighting runs without the grid.
 
-The entities map holds the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the Entente and
-`func_aerodrome_team2` for the Central Powers), each a trigger brush with a unique `name`, a
-`targetname`, and optionally the `aircraft` it keeps, by name; one whose brush bounds nothing solid is
-aloft, and its pilots start in the air. Its spawn points, `info_aircraft_spawn`, each target it; a
-spawn point that targets no aerodrome is dropped. The map also holds the sun and the plants (the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither team) belong to a scenario, which places them, so that cappy's map holds none):
-a `misc_vegetation` for each species of tree, scattered by the client game as the level loads from
-the terrain map beside it, and a `misc_grass`, which grows grass around the camera where the mask
-says. Its artillery, its anti-aircraft guns and its machine gun nests, if any, stand in its scenarios: see
+A map holds no entity but its worldspawn and its buildings, which stand in it, in their brushes. Everything
+else is its scenarios', each in its own `.ent`: the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the
+Entente and `func_aerodrome_team2` for the Central Powers) and their spawn points (`info_aircraft_spawn`), the
+windsocks, the sun, the landmarks, the kite balloons, the guns and the plants: a `misc_vegetation` for each
+species of tree, scattered by the client game as the level loads from the terrain map beside the map, and a
+`misc_grass`, which grows grass around the camera where the mask says. See [Scenarios](#scenarios),
 [Artillery](#artillery), [Anti-aircraft guns](#anti-aircraft-guns) and [Machine gun nests](#machine-gun-nests).
+
+A scenario lays its fields out where it likes, but the map offers it flats: level ground behind each side's lines,
+four terrain cells by two, clear of woods, roads, rivers and villages, with four hangars at the back of each. A
+field laid out on a flat stands its eight spawn points across the flat's back end, 35 m apart and 40 m in from it,
+facing down it, where sceneryfu's hangars leave room for them.
 
 ## Aircraft authoring
 
