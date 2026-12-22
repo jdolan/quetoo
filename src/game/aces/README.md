@@ -848,8 +848,9 @@ A map carries its fields and no air start: a scenario defines the places aloft t
 `func_aerodrome_team1` or `func_aerodrome_team2` with a `name`, an `origin` and no brush, and the eight
 `info_aircraft_spawn`s that target it, in two ranks, flying the way they face. Cappy's scenarios each put
 them nearer the front than the fields are, a few kilometres behind it, so that a pilot spares the climb,
-and vary them from one scenario to the next. A map may carry more aerodromes, brush entities that are compiled in, than a scenario uses, eight say, where a scenario flies two or four. An aerodrome with no `aircraft` keeps none and is idle: it is no aerodrome of the level, nor are its spawn points, and no warning is given. So a scenario brings a field into use by naming the aircraft that it keeps, which it does anyway, and leaves the rest of the map's idle. A level with no aerodrome at all, a map played without a
-scenario, is flown from the middle of its sky, from one air start of no team's.
+and vary them from one scenario to the next. A map may carry more aerodromes, brush entities that are compiled in, than a scenario uses, eight say, where a scenario flies two or four. An aerodrome with no `aircraft` keeps none and is idle: it is no aerodrome of the level, nor are its spawn points, and no warning is given. So a scenario brings a field into use by naming the aircraft that it keeps, which it does anyway, and leaves the rest of the map's idle. A level with no aerodrome in use, a map played without a
+scenario, is flown from two air starts that the game adds, one for each team, 8 km apart on the east-west axis and
+centered on the map: the Entente's in the west, and the Central Powers' in the east.
 
 Each scenario sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that
 flew on the Western Front in that quarter, as far as aces has them. The spawn menu offers what the place

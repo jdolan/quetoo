@@ -653,10 +653,11 @@ static void G_Aerodrome_Publish(const GameAerodrome *aerodrome) {
 */
 
 /**
- * @brief Adds the aerodrome of last resort, an air start in the middle of the level's sky, to a level that
- * has none: a map is a place, and the scenario that is overlaid on it defines where its pilots start. It
- * belongs to no team, so every team's pilots may start at it, and keeps every aircraft. Its eight
- * spawn points fly east in two ranks.
+ * @brief Adds the aerodromes of last resort to a level that has none in use: an air start for each team, 8 km
+ * apart on the east-west axis and centered on the level, the Entente's in the west, flying east, and the
+ * Central Powers' in the east, flying west. A map is a place, and the scenario that is overlaid on it defines
+ * where its pilots start, so a map played without one is flown from these. Each keeps every aircraft of its
+ * team's, and has eight spawn points, in two ranks.
  */
 static void G_Aerodrome_InitFallback(Vector *spots[MAX_AERODROMES]) {
 
@@ -664,31 +665,44 @@ static void G_Aerodrome_InitFallback(Vector *spots[MAX_AERODROMES]) {
   Vec3 center = Box3_Center(bounds);
   center.z = Maxf(center.z, bounds.mins.z + 800.f);
 
-  GameEntity *ent = G_AllocEntity("func_aerodrome");
-  ent->s.origin = center;
-  ent->solid = SOLID_NOT;
-  ent->moveType = MOVE_TYPE_NONE;
+  // 4 km each side of the middle, or nearer it in a level too small for that
+  const float half = Minf(4000.f, .4f * (bounds.maxs.x - bounds.mins.x));
 
-  GameAerodrome *aerodrome = &gameAerodromes[gameNumAerodromes++];
-  *aerodrome = (GameAerodrome) {
-    .entity = ent,
-    .air = true,
-    .point = true,
-    .maxHealth = G_AERODROME_HEALTH,
-    .health = G_AERODROME_HEALTH,
-    .points = G_AERODROME_POINTS,
-    .repair = 1000 * (uint32_t) G_AERODROME_REPAIR,
-  };
-  Str_Copy(aerodrome->name, "Air start", sizeof(aerodrome->name));
+  for (int32_t t = 0; t < 2; t++) {
+    const GameTeam *team = G_ClassTeam(t ? "func_aerodrome_team2" : "func_aerodrome_team1");
+    const float side = t ? 1.f : -1.f;
+    const Vec3 origin = Vec3_Add(center, MakeVec3(side * half, 0.f, 0.f));
 
-  for (int32_t i = 0; i < 8; i++) {
-    GameEntity *spot = G_AllocEntity("info_player_team_any");
-    spot->s.origin = Vec3_Add(center, MakeVec3((i % 4 - 1.5f) * 80.f, (i / 4 - 0.5f) * 80.f, (i / 4) * 30.f));
-    spot->s.angles = Vec3_Zero();
-    G_AddSpawn(&spots[0], spot);
+    GameEntity *ent = G_AllocEntity(t ? "func_aerodrome_team2" : "func_aerodrome_team1");
+    ent->s.origin = origin;
+    ent->solid = SOLID_NOT;
+    ent->moveType = MOVE_TYPE_NONE;
+
+    GameAerodrome *aerodrome = &gameAerodromes[gameNumAerodromes];
+    *aerodrome = (GameAerodrome) {
+      .entity = ent,
+      .team = team,
+      .air = true,
+      .point = true,
+      .maxHealth = G_AERODROME_HEALTH,
+      .health = G_AERODROME_HEALTH,
+      .points = G_AERODROME_POINTS,
+      .repair = 1000 * (uint32_t) G_AERODROME_REPAIR,
+    };
+    Str_Copy(aerodrome->name, t ? "East air start" : "West air start", sizeof(aerodrome->name));
+
+    // the ranks are behind the first, away from the other team, and the pilots face it
+    for (int32_t i = 0; i < 8; i++) {
+      GameEntity *spot = G_AllocEntity(team ? team->spawn : "info_player_team_any");
+      spot->s.origin = Vec3_Add(origin, MakeVec3(-side * (i / 4) * 60.f, (i % 4 - 1.5f) * 80.f, (i / 4) * 30.f));
+      spot->s.angles = MakeVec3(0.f, t ? 180.f : 0.f, 0.f);
+      G_AddSpawn(&spots[gameNumAerodromes], spot);
+    }
+
+    gameNumAerodromes++;
   }
 
-  gi.Print("  No aerodrome in the level: an air start in the middle of its sky\n");
+  gi.Print("  No aerodrome in use: an air start for each team, 8 km apart, in the middle of the level\n");
 }
 
 /**
@@ -728,8 +742,8 @@ void G_InitAerodromes(void) {
     G_AddSpawn(&spots[i], spot);
   }
 
-  // a level that defines no aerodrome, no field and no air start, as a map played without a scenario, is flown
-  // from the middle of its sky, so that it is playable as it is
+  // a level with no aerodrome in use, as a map played without a scenario, is flown from an air start of each
+  // team's in the middle of its sky, so that it is playable as it is
   if (gameNumAerodromes == 0) {
     G_Aerodrome_InitFallback(spots);
   }
