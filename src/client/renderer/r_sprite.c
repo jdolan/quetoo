@@ -608,7 +608,7 @@ static void R_InitSpritePipeline(void) {
 
   SDL_GPUColorTargetDescription colorTargets[] = {
     {
-      .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
+      .format = R_VIEW_COLOR_FORMAT,
       .blend_state = GPU_BlendStateAdditive,
     },
     {

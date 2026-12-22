@@ -239,7 +239,7 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
       {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
+        .format = R_VIEW_COLOR_FORMAT,
         .blend_state = {
           .enable_blend = true,
           .src_color_blendfactor = s,
@@ -884,7 +884,7 @@ void R_InitMeshPipeline(void) {
   };
 
   SDL_GPUColorTargetDescription colorTargets[] = {
-    { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .blend_state = GPU_BlendStateOpaque },
+    { .format = R_VIEW_COLOR_FORMAT, .blend_state = GPU_BlendStateOpaque },
     { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .blend_state = GPU_BlendStateOpaque },
   };
 

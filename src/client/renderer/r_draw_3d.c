@@ -463,7 +463,7 @@ static GraphicsPipeline *R_InitDraw3DPipeline(SDL_GPUPrimitiveType mode, bool de
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
       {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
+        .format = R_VIEW_COLOR_FORMAT,
         .blend_state = GPU_BlendStateAlpha,
       },
       {

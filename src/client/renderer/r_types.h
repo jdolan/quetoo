@@ -42,6 +42,15 @@
 #define DEPTH_TEST SDL_GPU_COMPAREOP_GREATER_OR_EQUAL
 
 /**
+ * @brief The format of a view's color, which every pipeline that draws a view declares: half floats,
+ * for its light is HDR until the tone map. A sprite that darkens or lights the view is blended into it
+ * by the dozen, as smoke and exhaust are, and moves it only by what the format can hold. In
+ * R11G11B10_UFLOAT, with 6 bits of mantissa and 5 in blue, each such sprite moved it by a step at
+ * least, however faint: a healthy engine's exhaust drew as dark as a damaged one's smoke, and olive.
+ */
+#define R_VIEW_COLOR_FORMAT SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT
+
+/**
  * @brief The angular radius, in degrees, of the sun's disc in the sky: twice the real sun's, which
  * a screen's pixels would draw too small to find.
  */

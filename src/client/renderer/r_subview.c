@@ -392,7 +392,7 @@ static void R_UpdateSubviewFramebuffer(void) {
     .sampleCount = samples,
     .colorAttachments = {
       {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
+        .format = R_VIEW_COLOR_FORMAT,
         .clearColor = { 0.f, 0.f, 0.f, 1.f },
         .layerCount = MAX_SUBVIEWS,
       },
