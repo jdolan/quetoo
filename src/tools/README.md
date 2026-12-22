@@ -621,14 +621,9 @@ holding water; no crops, hedges or woods, but for stumps; zig-zag trenches along
 rear; and belts of darker wire in front of the front line. The trenches break at rivers, and roads cross. The
 normal map sinks the trenches and shapes the craters' bowls and rims, and the specular map shines their water.
 
-`--sites FILE` paints a map's gun sites, as a pilot found batteries from the air. The file lists them one to a
-line, `X Y ANGLE GUNS`, `#` beginning a comment: the middle of the line the pieces stand in, the way they face, in
-degrees with 0 to the east as the game's `angle` is, and how many stand there, 20 units apart across that way. Each is
-a clearing of bare, trampled earth about its pieces, paler than the road, 36 units deep and 32 across with 20 more
-for each piece past the first; a track from it to the nearest road of `--terrain` within 250 units; a ring of white
-spoil about each piece, the chalk its pit was dug from; and before each muzzle a fan of ground its blast has
-scorched. The clearing is flat in the normal map and shines as a road does. Each season paints them in its own
-colours. aces-data's `scripts/aces/gun_sites.py` writes cappy's.
+A map's gun positions, as a pilot found batteries from the air, are painted in its terrain map's roads: a clearing
+of trampled earth about the pieces, the track worn to it from the road and the spoil of their pits. So they are
+painted as roads are, and kept clear of woods and grass.
 
 A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
 video memory, and an 8192 one four times that, 1.4 GB with its mipmaps. Painting cappy's at 8192 takes about two
@@ -650,8 +645,7 @@ terrainfu front cappy-front.png --size 16224 --point 150 8300 200 --point -420 6
   as they are, and wanders a little (`--wander`). The mask is 1 within the trenches and fades to 0 over
   `--fade` (default 450) beyond, the shelling thinning out.
 - `--terrain` with `--clear-woods` writes the terrain map again with its woods cleared out of the front,
-  so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there. With `--sites`, as
-  `terrainfu ground --sites` reads them, it clears the trees from the gun sites' clearings and tracks too.
+  so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there.
 - The mask is read by `terrainfu ground --front`, `terrainfu mask --front` and `terrainfu chart --front`, so
   draw the ground, the grass mask and the chart again whenever it changes. aces-data's
   `scripts/aces/cappy_front.sh` does all of it for cappy.
@@ -664,8 +658,7 @@ It needs numpy, scipy and Pillow.
 ### terrainfu mask
 
 Makes the density mask `misc_grass` grows grass by, from a terrain map. `--front MASK` keeps grass out of no
-man's land too, and `--sites FILE` with `--size X Y` out of the gun sites' clearings and tracks, as `terrainfu
-ground --sites` reads them.
+man's land too.
 
 ```sh
 terrainfu mask cappy-terrain.png cappy-grass.png
