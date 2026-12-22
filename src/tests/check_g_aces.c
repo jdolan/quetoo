@@ -1105,15 +1105,16 @@ static bool Test_SpawnScenario(const char *scenario) {
 }
 
 /**
- * @brief A scenario inhibits an aerodrome that its map carries, by `inhibit`, and it is no aerodrome of that
- * scenario's; and a point, which has an origin and no brush, is an aerodrome aloft.
+ * @brief An aerodrome that keeps no aircraft is idle, and is no aerodrome of the level: the map carries every field
+ * that its scenarios might use, and a scenario sets the aircraft of those it flies from. A point, which has an origin
+ * and no brush, is an aerodrome aloft.
  */
-START_TEST(scenario_inhibits_aerodrome)
+START_TEST(scenario_idles_aerodrome)
 {
   List *defs = Entity_LoadAll(cappyAerodromes);
   Entity_Overlay(defs,
-    "{ \"classname\" \"func_aerodrome_team2\" \"targetname\" \"cappy\" \"inhibit\" \"1\" }\n"
-    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Air start\" \"targetname\" \"air\" \"origin\" \"-4000 0 1400\" }\n",
+    "{ \"classname\" \"func_aerodrome_team1\" \"targetname\" \"bertangles\" \"aircraft\" \"sopwith-camel\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Air start\" \"targetname\" \"air\" \"origin\" \"-4000 0 1400\" \"aircraft\" \"sopwith-camel\" }\n",
     "test");
 
   gi.EntityValue = Entity_Value;
@@ -1143,7 +1144,7 @@ START_TEST(scenario_inhibits_aerodrome)
     G_func_aerodrome(ent);
   }
 
-  // Bertangles, and the point aloft; Cappy is inhibited
+  // Bertangles, and the point aloft, which keep aircraft; Cappy keeps none, and is idle
   ck_assert_int_eq(2, gameNumAerodromes);
   ck_assert_str_eq("Bertangles", gameAerodromes[0].name);
   ck_assert(!gameAerodromes[0].air);
@@ -5073,7 +5074,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, bot_prefers_its_machines);
   tcase_add_test(tcase, scenario_aircraft_sets);
-  tcase_add_test(tcase, scenario_inhibits_aerodrome);
+  tcase_add_test(tcase, scenario_idles_aerodrome);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);
   tcase_add_test(tcase, kill_and_assist_credit);
