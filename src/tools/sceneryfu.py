@@ -520,6 +520,8 @@ class Buildings:
   yard_density: float = 0.5
   farm_density: float = 1.5
   city_density: float = 0.3
+  # the villages' centers, given; empty, they are the terrain map's squares and the meetings of its roads
+  villages: list = field(default_factory=list)
   weights: dict = field(default_factory=lambda: dict(CATEGORY_WEIGHTS))
   max_slope: float = 90.0
   keep_out: list = field(default_factory=list)
@@ -611,7 +613,7 @@ def build(entities, ground: Ground, terrain: TerrainMap, b: Buildings) -> tuple:
   def draw(choices):
     return rng.choices([c for c, _ in choices], weights=[w for _, w in choices])[0]
 
-  villages = terrain.villages(b.village_radius)
+  villages = [tuple(v) for v in b.villages] or terrain.villages(b.village_radius)
 
   def village_of(x, y):
     best = None
@@ -977,8 +979,8 @@ def load_terrain(path: str, bounds, city: str = None, spur: float = 0.0):
 
 
 SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "mask")
-BUILDING_OPTIONS = ("terrain", "setback", "gap", "village_radius", "village_spur", "village_density", "yard_density", "farm_density", "city_density",
-                    "weight")
+BUILDING_OPTIONS = ("terrain", "setback", "gap", "village", "village_radius", "village_spur", "village_density", "yard_density",
+                    "farm_density", "city_density", "weight")
 
 
 def parse_args(argv=None):
@@ -1024,10 +1026,13 @@ def parse_args(argv=None):
                       f"(default {HULL_SPAN:g})")
   p.add_argument("--setback", type=float, help="buildings: from the road's edge to a building's front (default 4)")
   p.add_argument("--gap", type=float, help="buildings: the least distance between two buildings (default 2)")
+  p.add_argument("--village", type=float, nargs=2, action="append", default=[], metavar=("X", "Y"),
+                 help="buildings: a village's center, as a real map's are known; given, the villages are these alone, "
+                      "not the terrain map's squares and crossroads; repeatable")
   p.add_argument("--village-radius", type=float,
                  help="buildings: how far a village reaches from its square or crossroads (default 220)")
   p.add_argument("--village-spur", type=float,
-                 help="buildings: a dead-end road no longer than this, in units, makes no village where it meets "
+                 help="buildings: without --village, a dead-end road no longer than this, in units, makes no village where it meets "
                       "another road, as a lane to a farm or to a gun's position does not (default 0: every meeting "
                       "of roads may)")
   p.add_argument("--village-density", type=float,
@@ -1104,7 +1109,7 @@ def main(argv=None) -> int:
         print(f"sceneryfu: never drawing {', '.join(unweighted)}, which --weight does not name", file=sys.stderr)
       ground = Ground(entities)
       b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
-                    margin=args.margin,
+                    margin=args.margin, villages=[tuple(v) for v in args.village],
                     seed=args.seed)
       for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density"):
         if getattr(args, name) is not None:

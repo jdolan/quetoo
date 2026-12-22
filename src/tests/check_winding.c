@@ -155,6 +155,68 @@ START_TEST(check_Winding_Clip_on) {
 
 } END_TEST
 
+/**
+ * @brief A quad whose bottom edge lies along z = 0 in 32 points, each a thousandth of a unit to one
+ * side of it or the other, as a long portal's points fall by their rounding some thousands of units
+ * out. Clipped or split by z = 0, every point but the corners crosses it.
+ */
+static Winding *Test_JaggedWinding(void) {
+
+  const int32_t steps = 32;
+
+  Winding *w = Winding_Alloc(steps + 3);
+
+  for (int32_t i = 0; i <= steps; i++) {
+    w->points[w->numPoints++] = MakeVec3(i * 1024.f / steps, 0, (i & 1) ? -.001f : .001f);
+  }
+
+  w->points[w->numPoints++] = MakeVec3(1024, 0, 512);
+  w->points[w->numPoints++] = MakeVec3(0, 0, 512);
+
+  return w;
+}
+
+START_TEST(check_Winding_Clip_jagged) {
+
+  Winding *w = Test_JaggedWinding();
+
+  Winding_Clip(&w, MakeVec3(0, 0, 1), 0, SIDE_EPSILON);
+
+  ck_assert_ptr_nonnull(w);
+  ck_assert_int_gt(w->numPoints, 35);
+
+  for (int32_t i = 0; i < w->numPoints; i++) {
+    ck_assert(w->points[i].z >= 0.f);
+  }
+
+  Winding_Free(w);
+
+} END_TEST
+
+START_TEST(check_Winding_Split_jagged) {
+
+  Winding *w = Test_JaggedWinding();
+
+  Winding *front, *back;
+  Winding_Split(w, MakeVec3(0, 0, 1), 0, SIDE_EPSILON, &front, &back);
+
+  ck_assert_ptr_nonnull(front);
+  ck_assert_ptr_nonnull(back);
+
+  for (int32_t i = 0; i < front->numPoints; i++) {
+    ck_assert(front->points[i].z >= 0.f);
+  }
+
+  for (int32_t i = 0; i < back->numPoints; i++) {
+    ck_assert(back->points[i].z <= 0.f);
+  }
+
+  Winding_Free(w);
+  Winding_Free(front);
+  Winding_Free(back);
+
+} END_TEST
+
 START_TEST(check_Winding_Elements_triangle) {
 
   Winding *w = Winding_Alloc(3);
@@ -982,6 +1044,8 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_Winding_Clip_back);
     tcase_add_test(tcase, check_Winding_Clip_both);
     tcase_add_test(tcase, check_Winding_Clip_on);
+    tcase_add_test(tcase, check_Winding_Clip_jagged);
+    tcase_add_test(tcase, check_Winding_Split_jagged);
     suite_add_tcase(suite, tcase);
   }
 

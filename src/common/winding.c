@@ -285,10 +285,10 @@ void Winding_Split(const Winding *in, const Vec3 normal, double dist, double eps
             Winding **front, Winding **back) {
 
   assert(in->numPoints);
-  const int32_t maxPoints = in->numPoints + 4;
+  const int32_t maxPoints = WINDING_CLIP_POINTS(in->numPoints);
 
-  WindingClipPoint clipPoints[maxPoints];
-  memset(&clipPoints, 0, maxPoints * sizeof(WindingClipPoint));
+  WindingClipPoint clipPoints[in->numPoints];
+  memset(&clipPoints, 0, in->numPoints * sizeof(WindingClipPoint));
 
   int32_t sideFront = 0, sideBack = 0;
 
@@ -373,11 +373,9 @@ void Winding_Split(const Winding *in, const Vec3 normal, double dist, double eps
 
     b->points[b->numPoints] = Vec3d_CastVec3(mid);
     b->numPoints++;
-
-    if (f->numPoints == maxPoints || b->numPoints == maxPoints) {
-      Com_Error(ERROR_FATAL, "Points exceeded estimate\n");
-    }
   }
+
+  assert(f->numPoints <= maxPoints && b->numPoints <= maxPoints);
 
   *front = Winding_Fix(f);
   *back = Winding_Fix(b);
@@ -410,8 +408,21 @@ static void Winding_ClassifyPoints(const Winding *in, const Vec3 normal, double 
 }
 
 /**
+ * @brief Appends the point to `out`, which holds `capacity` points.
+ */
+static void Winding_EmitClipped_point(Winding *out, int32_t capacity, const Vec3 point) {
+
+  if (out->numPoints == capacity) {
+    Com_Error(ERROR_FATAL, "Points exceeded estimate\n");
+  }
+
+  out->points[out->numPoints++] = point;
+}
+
+/**
  * @brief Emits the front-side portion of `in` into `out`.
- * @param capacity The number of points `out` can hold.
+ * @param capacity The number of points `out` can hold. `WINDING_CLIP_POINTS(in->numPoints)` always
+ * suffices; a caller that gives less is told, before a point would overflow it.
  * @remarks Neither winding is allocated or freed, and they MUST NOT alias.
  */
 static void Winding_EmitClipped(const Winding *in, const WindingClipPoint *clipPoints,
@@ -424,14 +435,12 @@ static void Winding_EmitClipped(const Winding *in, const WindingClipPoint *clipP
     const WindingClipPoint *c = clipPoints + i;
 
     if (c->side == SIDE_BOTH) {
-      out->points[out->numPoints] = c->point;
-      out->numPoints++;
+      Winding_EmitClipped_point(out, capacity, c->point);
       continue;
     }
 
     if (c->side == SIDE_FRONT) {
-      out->points[out->numPoints] = c->point;
-      out->numPoints++;
+      Winding_EmitClipped_point(out, capacity, c->point);
     }
 
     const WindingClipPoint *d = clipPoints + ((i + 1) % in->numPoints);
@@ -457,12 +466,7 @@ static void Winding_EmitClipped(const Winding *in, const WindingClipPoint *clipP
       }
     }
 
-    out->points[out->numPoints] = Vec3d_CastVec3(mid);
-    out->numPoints++;
-
-    if (out->numPoints == capacity) {
-      Com_Error(ERROR_FATAL, "Points exceeded estimate\n");
-    }
+    Winding_EmitClipped_point(out, capacity, Vec3d_CastVec3(mid));
   }
 }
 
@@ -474,10 +478,10 @@ void Winding_Clip(Winding **inOut, const Vec3 normal, double dist, double epsilo
   Winding *in = *inOut;
 
   assert(in->numPoints);
-  const int32_t maxPoints = in->numPoints + 4;
+  const int32_t maxPoints = WINDING_CLIP_POINTS(in->numPoints);
 
-  WindingClipPoint clipPoints[maxPoints];
-  memset(clipPoints, 0, maxPoints * sizeof(WindingClipPoint));
+  WindingClipPoint clipPoints[in->numPoints];
+  memset(clipPoints, 0, in->numPoints * sizeof(WindingClipPoint));
 
   int32_t sideFront, sideBack;
   Winding_ClassifyPoints(in, normal, dist, epsilon, clipPoints, &sideFront, &sideBack);
