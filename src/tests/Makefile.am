@@ -31,6 +31,7 @@ libtests_la_LIBADD = \
 
 TESTS = \
 	check_aces \
+	check_aces_menu \
 	check_aces_scatter \
 	check_archive \
 	check_atlas \
@@ -106,6 +107,16 @@ check_aces_CFLAGS = \
 check_aces_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
+
+check_aces_menu_SOURCES = \
+	check_aces_menu.c \
+	$(top_srcdir)/src/cgame/aces/cg_aces_menu.c
+check_aces_menu_CFLAGS = \
+	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/cgame/aces \
+	$(TESTS_CFLAGS)
+check_aces_menu_LDADD = \
+	$(TESTS_LIBS)
 
 check_aces_scatter_SOURCES = \
 	check_aces_scatter.c \

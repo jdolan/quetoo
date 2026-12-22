@@ -71,7 +71,9 @@ cguiplaydir = \
 cguiplay_DATA = \
 	ui/play/AcesCampaignViewController.css \
 	ui/play/AcesCreateServerViewController.css \
-	ui/play/AcesCreateServerViewController.json
+	ui/play/AcesCreateServerViewController.json \
+	ui/play/AcesSortieViewController.css \
+	ui/play/AcesSortieViewController.json
 
 cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn
@@ -120,6 +122,8 @@ cgame_la_SOURCES = \
 	cg_aces_goggles.h \
 	cg_aces_names.c \
 	cg_aces_names.h \
+	cg_aces_menu.c \
+	cg_aces_menu.h \
 	cg_aces_scatter.c \
 	cg_aces_scatter.h \
 	cg_aces_scenery.c \
@@ -273,6 +277,8 @@ cgame_la_SOURCES = \
 	ui/play/AcesCampaignViewController.h \
 	ui/play/AcesCreateServerViewController.c \
 	ui/play/AcesCreateServerViewController.h \
+	ui/play/AcesSortieViewController.c \
+	ui/play/AcesSortieViewController.h \
 	ui/play/AcesFlyViewController.c \
 	ui/play/AcesFlyViewController.h \
 	ui/play/AcesJoinViewController.c \

@@ -31,6 +31,7 @@
     <ClInclude Include="..\src\cgame\aces\cg_aces_goggles.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces_names.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces_scatter.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_menu.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces_turf.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces.h" />
     <ClInclude Include="..\src\game\aces\bg_item.h" />
@@ -43,6 +44,7 @@
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesCampaignViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesSortieViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesFlyViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesJoinViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesMapListCollectionView.h" />
@@ -83,6 +85,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_goggles.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_names.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_scatter.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_menu.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_turf.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_vegetation.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_engine.c" />
@@ -100,6 +103,7 @@
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesCampaignViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesSortieViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesFlyViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesJoinViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesMapListCollectionView.c" />
