@@ -547,6 +547,15 @@ void R_DrawSprites(const RenderView *view, RenderPass *pass) {
     .sampler = module.depthSampler->sampler,
   }, 1);
 
+  // a sprite is lit as a mesh is, by the sky, the voxels and the directional lights as well as by the
+  // point lights: sprite_vs samples them at its own 0..3
+  $(pass, bindVertexSamplers, 0, (SDL_GPUTextureSamplerBinding[]) {
+    { .texture = bsp->voxels.occlusion->texture->texture, .sampler = module.sampler->sampler },
+    { .texture = bsp->sky->texture->texture, .sampler = module.sampler->sampler },
+    { .texture = renderShadowAtlas.directional->texture, .sampler = renderShadowAtlas.sampler->sampler },
+    { .texture = R_CloudShadowTexture(), .sampler = renderShadowAtlas.cloudSampler->sampler },
+  }, 4);
+
   SDL_GPUBuffer *storage[] = {
     renderLights.bspBuffer->buffer,
     renderLights.dynamicBuffer->buffer,
@@ -573,6 +582,7 @@ static void R_InitSpritePipeline(void) {
 
   Shader *vertexShader = $(renderContext.device, loadShader, "shaders/sprite_vs", &(SDL_GPUShaderCreateInfo) {
     .stage = SDL_GPU_SHADERSTAGE_VERTEX,
+    .num_samplers = 4,
     .num_storage_buffers = 5,
     .num_uniform_buffers = 2,
   });
