@@ -726,8 +726,9 @@ void Cg_Burst(const Vec3 origin, float scale) {
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-.3f, .3f),
       .lifetime = RandomRangef(3000.f, 5000.f),
-      .color = MakeVec3(.25f, .22f, .18f),
-      .lighting = 1.f,
+      .color = MakeVec3(.4f, .36f, .31f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 
@@ -1042,8 +1043,9 @@ static void Cg_CrashEarth(const Vec3 point, const Vec3 up, const Vec3 heading, f
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-1.f, 1.f),
       .lifetime = RandomRangeu(1400, 2600),
-      .color = MakeVec3(.22f, .18f, .13f),
-      .lighting = 1.f,
+      .color = MakeVec3(.3f, .25f, .2f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 

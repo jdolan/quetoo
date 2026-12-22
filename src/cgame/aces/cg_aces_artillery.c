@@ -708,8 +708,9 @@ void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-1.f, 1.f),
       .lifetime = RandomRangef(1600.f, 2800.f),
-      .color = MakeVec3(.2f, .16f, .12f),
-      .lighting = 1.f,
+      .color = MakeVec3(.3f, .25f, .2f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 
@@ -723,8 +724,9 @@ void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-.3f, .3f),
       .lifetime = RandomRangef(3500.f, 6000.f),
-      .color = MakeVec3(.27f, .24f, .2f),
-      .lighting = 1.f,
+      .color = MakeVec3(.5f, .47f, .43f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 
