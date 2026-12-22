@@ -470,6 +470,10 @@ is 180, or never with -1. A crew that is shot down respawns at its aerodrome, in
 rejoins its flight; the enemy scores each time it goes down. A crew that gets home lands, and scores what its flight spotted. The bots are added as
 the level's roster would add them; the `ai` key names any it should crew first.
 
+An `info_flight` with no `target` flies **free**: it has no route, so its crews take off from the aerodrome and hunt
+as any bot does, forming up on one another as bots do, with no leader to fly on and no home to go to. It flies once
+unless it says a `respawn`, and a crew shot down respawns at its field. The Sortie menu writes these.
+
 The flights have client slots to take. A flight takes off only if a slot is free for each bot of its crew, so the
 population's top-up to `sv_minClients` leaves free the slots of the flights due within 30 seconds, or holding at their
 field, and a bot over the line leaves, as it does when a human joins; else a server whose minimum reached its maximum

@@ -4309,6 +4309,71 @@ START_TEST(flight_reserves_its_crews_slots)
   }
 END_TEST
 
+/**
+ * @brief A flight with no `target` flies free, as a sortie's do: it has no route, so it is not dropped for lacking
+ * one; its crews have no leader to fly on or route to fly, and the flight does not go home when they are over their
+ * field, as it takes off.
+ */
+START_TEST(flight_without_a_target_flies_free)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+    gi.SetConfigString = Test_SetConfigString;
+
+    gameLevel.time = 1000;
+
+    memset(gameAerodromes, 0, sizeof(gameAerodromes));
+    gameNumAerodromes = 1;
+    Str_Copy(gameAerodromes[0].name, "Bertangles", sizeof(gameAerodromes[0].name));
+    static GameEntity field;
+    memset(&field, 0, sizeof(field));
+    field.s.origin = MakeVec3(1000.f, 2000.f, 0.f);
+    gameAerodromes[0].entity = &field;
+
+    memset(&gameScenario, 0, sizeof(gameScenario));
+
+    List *defs = Entity_LoadAll("{\n\"classname\" \"info_flight\"\n\"name\" \"Flight A\"\n\"aerodrome\" \"Bertangles\"\n"
+                                "\"aircraft\" \"spad-s13\"\n\"count\" \"2\"\n\"delay\" \"0\"\n}\n");
+
+    static GameEntity ent;
+    memset(&ent, 0, sizeof(ent));
+    ent.def = defs->head->element;
+    ent.classname = Entity_Value(ent.def, "classname")->string;
+    G_info_flight(&ent);
+    G_InitFlights();
+
+    ck_assert_int_eq(gameScenario.numFlights, 1);
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    ck_assert(flight->free);
+    ck_assert_int_eq(flight->route, -1);
+    ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
+
+    // it flies once, unless it says otherwise
+    ck_assert_int_eq(flight->respawn, -1);
+
+    // in the air, its leader has no route, and it does not send its crews home over their field
+    GameClient *leader = Test_Client(0, NULL, NULL);
+    static GameAi crewAi;
+    leader->ai = &crewAi;
+    leader->entity->dead = false;
+    leader->entity->s.origin = field.s.origin;
+    flight->crews[0] = leader;
+    flight->state = G_FLIGHT_FLYING;
+    flight->waypoint = flight->route;
+
+    Vec3 point;
+    float altitude;
+    bool bomb;
+    ck_assert(!G_Flight_Leg(leader, &point, &altitude, &bomb));
+
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert(!flight->home[0]);
+  }
+END_TEST
+
 START_TEST(flight_flies_once_or_respawns)
   {
     gi.EntityValue = Entity_Value;
@@ -5245,6 +5310,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, client_commands_reach_their_handlers);
   tcase_add_test(tcase, switch_commands_set_the_stats);
   tcase_add_test(tcase, flight_parses_its_route);
+  tcase_add_test(tcase, flight_without_a_target_flies_free);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
   tcase_add_test(tcase, flight_reserves_its_crews_slots);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
