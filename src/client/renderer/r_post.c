@@ -40,13 +40,25 @@ typedef enum {
 } RenderPostStage;
 
 /**
+ * @brief Tone mapping operator selector, by `r_tonemap`, mirrored in post_fs.
+ */
+typedef enum {
+  R_TONEMAP_NONE,
+  R_TONEMAP_ACES,
+  R_TONEMAP_AGX,
+  R_TONEMAP_NEUTRAL,
+} RenderTonemap;
+
+/**
  * @brief Per-pass post-processing uniforms.
  */
 typedef struct {
   int32_t postStage;
   float bloom;
   float bloomThreshold;
-  float padding;
+  int32_t tonemap;
+  float exposure;
+  float padding[3];
 } RenderPostLocals;
 
 /**
@@ -204,6 +216,8 @@ void R_DrawPost(const RenderView *view) {
              &(RenderPostLocals) {
                .postStage = R_POST_TONEMAP,
                .bloom = r_bloom->value,
+               .tonemap = Clampf(r_tonemap->integer, R_TONEMAP_NONE, R_TONEMAP_NEUTRAL),
+               .exposure = r_exposure->value,
              });
 
   R_PopDebugGroup(commands);

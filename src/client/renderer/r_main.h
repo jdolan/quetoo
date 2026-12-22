@@ -30,6 +30,7 @@ extern Cvar *r_antialias;
 extern Cvar *r_bloom;
 extern Cvar *r_bloomIterations;
 extern Cvar *r_bloomThreshold;
+extern Cvar *r_exposure;
 extern Cvar *r_caustics;
 extern Cvar *r_cloudShadows;
 extern Cvar *r_fog;
@@ -59,6 +60,7 @@ extern Cvar *r_shadowDirectionalDistance;
 extern Cvar *r_shadowDirectionalSize;
 extern Cvar *r_specularity;
 extern Cvar *r_swapInterval;
+extern Cvar *r_tonemap;
 extern Cvar *r_windowHeight;
 extern Cvar *r_windowWidth;
 
