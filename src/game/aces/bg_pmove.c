@@ -1490,7 +1490,7 @@ static void Pm_FlightStep(void) {
   float alpha = 0.f, beta = 0.f;
   if (speed > 1.f) {
     dir = Vec3_Scale(velocity, 1.f / speed);
-    alpha = atan2f(-Vec3_Dot(velocity, up), Vec3_Dot(velocity, forward));
+    alpha = atan2f(-Vec3_Dot(velocity, up), Vec3_Dot(velocity, forward)) + Radians(a->incidence);
     beta = atan2f(Vec3_Dot(velocity, right), Vec3_Dot(velocity, forward));
   }
 
