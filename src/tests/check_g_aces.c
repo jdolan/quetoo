@@ -1180,6 +1180,80 @@ START_TEST(scenario_idles_aerodrome)
 END_TEST
 
 /**
+ * @brief Cappy's sortie, which the Sortie menu rewrites for each flight, is a sandbox: each of its aerodromes, fields and
+ * air starts alike, keeps every aircraft of its team, with no warning, and it flies a bomber raid from every field, along
+ * waypoints that exist, which the enemy's field ends.
+ */
+START_TEST(sortie_keeps_every_aircraft_and_raids_from_every_field)
+  {
+    gameLevel.teams = true;
+
+    if (!Test_SpawnScenario("sortie")) {
+      fprintf(stderr, "sortie_keeps_every_aircraft_and_raids_from_every_field: SKIPPED: it is not in ACES_DATA\n");
+      return;
+    }
+
+    ck_assert_int_eq(0, scenarioWarnings);
+    ck_assert_int_eq(10, gameNumAerodromes);
+
+    int32_t fields = 0;
+    for (int32_t a = 0; a < gameNumAerodromes; a++) {
+      const GameAerodrome *aerodrome = &gameAerodromes[a];
+      ck_assert_ptr_nonnull(aerodrome->team);
+      fields += aerodrome->air ? 0 : 1;
+
+      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+        ck_assert_msg(Pm_AircraftKept(aerodrome->aircraft, i) == Pm_AircraftAllowed(i, aerodrome->team->id),
+                      "%s does not keep exactly the aircraft of its team: %s", aerodrome->name, Pm_Aircraft(i)->name);
+      }
+    }
+    ck_assert_int_eq(8, fields);
+
+    char path[MAX_QPATH];
+    ck_assert(Cm_ScenarioPath("maps/cappy.bsp", "sortie", path, sizeof(path)));
+
+    char *string;
+    ck_assert_int_gt(Fs_Load(path, (void **) &string), 0);
+    List *defs = Entity_LoadAll(string);
+    Fs_Free(string);
+
+    // a flight from each field, along a route of two waypoints, the first of which targets the second
+    int32_t flights = 0;
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      const Entity *flight = node->element;
+      if (Str_Compare(Entity_Value(flight, "classname")->string, "info_flight")) {
+        continue;
+      }
+      flights++;
+
+      const Entity *front = NULL, *target = NULL;
+      for (const ListNode *other = defs->head; other; other = other->next) {
+        const Entity *e = other->element;
+        if (!Str_Compare(Entity_Value(e, "targetname")->string, Entity_Value(flight, "target")->string)) {
+          front = e;
+        }
+      }
+      ck_assert_ptr_nonnull(front);
+
+      for (const ListNode *other = defs->head; other; other = other->next) {
+        const Entity *e = other->element;
+        if (!Str_Compare(Entity_Value(e, "targetname")->string, Entity_Value(front, "target")->string)) {
+          target = e;
+        }
+      }
+      ck_assert_ptr_nonnull(target);
+      ck_assert_int_ne(0, Entity_Value(target, "spawnflags")->integer & 1);
+    }
+    ck_assert_int_eq(8, flights);
+
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(defs);
+  }
+END_TEST
+
+/**
  * @brief Each of cappy's scenarios sets what each of its aerodromes keeps, for its quarter, with no
  * warning: each aircraft one of the aerodrome's team's. Each team's field keeps all that its air
  * start does, and its two-seaters or bombers besides, which take off and climb; its air start keeps
@@ -5251,6 +5325,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, bot_prefers_its_machines);
   tcase_add_test(tcase, scenario_aircraft_sets);
+  tcase_add_test(tcase, sortie_keeps_every_aircraft_and_raids_from_every_field);
   tcase_add_test(tcase, scenario_idles_aerodrome);
   tcase_add_test(tcase, hangar_box);
   tcase_add_test(tcase, loadout_clamps);
