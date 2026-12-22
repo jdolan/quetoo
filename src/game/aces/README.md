@@ -845,7 +845,7 @@ A map carries its fields and no air start: a scenario defines the places aloft t
 `func_aerodrome_team1` or `func_aerodrome_team2` with a `name`, an `origin` and no brush, and the eight
 `info_aircraft_spawn`s that target it, in two ranks, flying the way they face. Cappy's scenarios each put
 them nearer the front than the fields are, a few kilometres behind it, so that a pilot spares the climb,
-and vary them from one scenario to the next. A level with no aerodrome at all, a map played without a
+and vary them from one scenario to the next. A map may carry more aerodromes, brush entities that are compiled in, than a scenario uses, eight say, where a scenario flies two or four: a scenario inhibits one by setting `"inhibit" "1"` on it, by its `name` or `targetname`, and the game drops it, and the spawn points that target it, without a word. A level with no aerodrome at all, a map played without a
 scenario, is flown from the middle of its sky, from one air start of no team's.
 
 Each scenario sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that

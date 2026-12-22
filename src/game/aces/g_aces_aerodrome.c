@@ -495,10 +495,18 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
   return taken;
 }
 
+/**
+ * @brief The targetnames of the aerodromes that the scenario inhibits, until the spawn points that target
+ * them are dropped with them, as the level starts.
+ */
+static char inhibited[MAX_AERODROMES][MAX_QPATH];
+static int32_t numInhibited;
+
 /*QUAKED func_aerodrome (0 .5 0) ?
  An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running; a scenario adds one with no brush, by its `origin`. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most harm scores its points. One aloft can not be bombed.
 
  -------- Keys --------
+ inhibit : 1 in a scenario, which carries it to a map's aerodrome by its name or targetname, inhibits it: it is no aerodrome of that scenario, and nor are the spawn points that target it. A map carries the aerodromes that its scenarios use, and a scenario inhibits the rest.
  origin : With no brush, the place aloft that it is: the middle of the sky above its spawn points, and where the chart marks it.
  name : Its name, unique in the level, which the chart labels it and the spawn setting chooses it by, e.g. "Bertangles".
  targetname : The name its spawn points target it by.
@@ -509,6 +517,16 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
  repair : How long, in seconds, its field is closed for, until it is repaired (default 180).
 */
 void G_func_aerodrome(GameEntity *ent) {
+
+  // one that the scenario inhibits is not an aerodrome of this level, nor are its spawn points its
+  const Entity *inhibit = gi.EntityValue(ent->def, "inhibit");
+  if ((inhibit->parsed & ENTITY_INTEGER) && inhibit->integer) {
+    if (ent->targetName && numInhibited < MAX_AERODROMES) {
+      Str_Copy(inhibited[numInhibited++], ent->targetName, sizeof(inhibited[0]));
+    }
+    G_FreeEntity(ent);
+    return;
+  }
 
   // a field is a brush, the map's; a place aloft is a point, an `origin`, which a scenario may add, or a brush that
   // bounds nothing solid
@@ -687,6 +705,16 @@ void G_InitAerodromes(void) {
     }
 
     if (i == gameNumAerodromes) {
+      bool inhibit = false;
+      for (int32_t j = 0; j < numInhibited && spot->target; j++) {
+        inhibit |= !Str_Compare(inhibited[j], spot->target);
+      }
+
+      if (inhibit) {
+        G_FreeEntity(spot);
+        continue;
+      }
+
       G_Warn("%s targets no aerodrome%s%s, and is dropped\n", etos(spot), spot->target ? ": " : "", spot->target ?: "");
       G_FreeEntity(spot);
       continue;
@@ -703,6 +731,8 @@ void G_InitAerodromes(void) {
   if (gameNumAerodromes == 0) {
     G_Aerodrome_InitFallback(spots);
   }
+
+  numInhibited = 0;
 
   for (int32_t i = 0; i < gameNumAerodromes; i++) {
     GameAerodrome *aerodrome = &gameAerodromes[i];

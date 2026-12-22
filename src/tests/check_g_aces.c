@@ -1105,6 +1105,61 @@ static bool Test_SpawnScenario(const char *scenario) {
 }
 
 /**
+ * @brief A scenario inhibits an aerodrome that its map carries, by `inhibit`, and it is no aerodrome of that
+ * scenario's; and a point, which has an origin and no brush, is an aerodrome aloft.
+ */
+START_TEST(scenario_inhibits_aerodrome)
+{
+  List *defs = Entity_LoadAll(cappyAerodromes);
+  Entity_Overlay(defs,
+    "{ \"classname\" \"func_aerodrome_team2\" \"targetname\" \"cappy\" \"inhibit\" \"1\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"name\" \"Air start\" \"targetname\" \"air\" \"origin\" \"-4000 0 1400\" }\n",
+    "test");
+
+  gi.EntityValue = Entity_Value;
+  gi.Warn = Test_ScenarioWarn;
+  gi.SetModel = Test_ScenarioSetModel;
+  gi.LinkEntity = Test_ScenarioLinkEntity;
+  gi.BoxContents = Test_ScenarioBoxContents;
+
+  memset(gameAerodromes, 0, sizeof(gameAerodromes));
+  gameNumAerodromes = 0;
+  scenarioWarnings = 0;
+  scenarioField = true;
+
+  static GameEntity ents[4];
+  memset(ents, 0, sizeof(ents));
+
+  int32_t i = 0;
+  for (const ListNode *node = defs->head->next; node; node = node->next) {
+    const Entity *def = node->element;
+    ck_assert_int_lt(i, 4);
+    GameEntity *ent = &ents[i++];
+    ent->def = def;
+    ent->classname = Entity_Value(def, "classname")->string;
+    ent->model = Entity_Value(def, "model")->nullableString;
+    ent->targetName = Entity_Value(def, "targetname")->nullableString;
+    ent->s.number = i;
+    G_func_aerodrome(ent);
+  }
+
+  // Bertangles, and the point aloft; Cappy is inhibited
+  ck_assert_int_eq(2, gameNumAerodromes);
+  ck_assert_str_eq("Bertangles", gameAerodromes[0].name);
+  ck_assert(!gameAerodromes[0].air);
+  ck_assert_str_eq("Air start", gameAerodromes[1].name);
+  ck_assert(gameAerodromes[1].air);
+  ck_assert(gameAerodromes[1].point);
+  ck_assert_int_eq(0, scenarioWarnings);
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+}
+END_TEST
+
+/**
  * @brief Each of cappy's scenarios sets what each of its aerodromes keeps, for its quarter, with no
  * warning: each aircraft one of the aerodrome's team's. Each team's field keeps all that its air
  * start does, and its two-seaters or bombers besides, which take off and climb; its air start keeps
@@ -4872,6 +4927,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, bot_prefers_its_machines);
   tcase_add_test(tcase, scenario_aircraft_sets);
+  tcase_add_test(tcase, scenario_inhibits_aerodrome);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);
   tcase_add_test(tcase, kill_and_assist_credit);
