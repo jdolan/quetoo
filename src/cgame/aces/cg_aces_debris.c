@@ -458,7 +458,8 @@ static void Cg_Flames(const Vec3 point, float heat, float size, bool light) {
     .rotationVelocity = RandomRangef(-.3f, .3f),
     .lifetime = RandomRangeu(3500, 6000),
     .color = MakeVec3(.07f, .06f, .05f),
-    .lighting = 1.f,
+    .endColor = Vec3_One(),
+    .flags = SPRITE_DARKEN,
   });
 }
 
@@ -725,8 +726,9 @@ void Cg_Burst(const Vec3 origin, float scale) {
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-.3f, .3f),
       .lifetime = RandomRangef(3000.f, 5000.f),
-      .color = MakeVec3(.25f, .22f, .18f),
-      .lighting = 1.f,
+      .color = MakeVec3(.4f, .36f, .31f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 
@@ -817,7 +819,8 @@ static void Cg_CrashFireball(const Vec3 point, const Vec3 up, const Vec3 heading
       .rotationVelocity = RandomRangef(-.3f, .3f),
       .lifetime = RandomRangeu(3500, 6500),
       .color = MakeVec3(.06f, .055f, .05f),
-      .lighting = 1.f,
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 }
@@ -833,7 +836,7 @@ static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
   // a gentle ditching still throws up a plume, a violent one twice as much
   const float w = .5f + .5f * k;
 
-  const Vec3 spray = Cg_SprayColor();
+  const Vec3 spray = CG_SPRAY_COLOR;
 
   // the plume, which falls back
   for (int32_t i = 0; i < (int32_t) (36.f * w); i++) {
@@ -850,6 +853,7 @@ static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
       .lifetime = RandomRangeu(1800, 3000),
       .color = spray,
       .endColor = spray,
+      .lighting = 1.f,
       .opacity = CG_SPRAY_OPACITY,
       .flags = SPRITE_BLEND,
     });
@@ -877,6 +881,7 @@ static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
       .lifetime = RandomRangeu(1400, 2200),
       .color = spray,
       .endColor = spray,
+      .lighting = 1.f,
       .opacity = CG_SPRAY_OPACITY,
       .flags = SPRITE_BLEND,
     });
@@ -896,6 +901,7 @@ static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
       .lifetime = (uint32_t) (2000.f * rise / PM_GRAVITY),
       .color = spray,
       .endColor = spray,
+      .lighting = 1.f,
       .opacity = 1.f,
       .endOpacity = .6f,
       .flags = SPRITE_BLEND,
@@ -916,6 +922,7 @@ static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
       .rotation = RandomRadian(),
       .lifetime = i ? 3200 : 2400,
       .color = Vec3_Scale(spray, .5f),
+      .lighting = 1.f,
     });
   }
 
@@ -928,6 +935,7 @@ static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
     .rotation = RandomRadian(),
     .lifetime = 5000,
     .color = Vec3_Scale(spray, .35f),
+    .lighting = 1.f,
   });
 
   // the mist that hangs over it, and drifts
@@ -944,6 +952,7 @@ static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
       .lifetime = RandomRangeu(4000, 7000),
       .color = spray,
       .endColor = spray,
+      .lighting = 1.f,
       .opacity = .3f,
       .flags = SPRITE_BLEND,
     });
@@ -1034,8 +1043,9 @@ static void Cg_CrashEarth(const Vec3 point, const Vec3 up, const Vec3 heading, f
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-1.f, 1.f),
       .lifetime = RandomRangeu(1400, 2600),
-      .color = MakeVec3(.22f, .18f, .13f),
-      .lighting = 1.f,
+      .color = MakeVec3(.3f, .25f, .2f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 
