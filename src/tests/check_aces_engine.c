@@ -506,6 +506,60 @@ START_TEST(check_Aces_AlbatrosD1) {
 } END_TEST
 
 /**
+ * @brief The Albatros C.III is an armed two-seater with a model of its own: its pilot has a synchronised
+ * Spandau, and its observer a Parabellum on a ring, which covers the rear quarter and its sides above the horizon, and not the nose. It carries its
+ * published 91 kg of bombs, and flies its published loaded mass, wing area, 140 km/h and ceiling, climbing to
+ * 1,000 m in 9 min and to 2,000 m in 22 min, to within a tenth: a good deal slower than the Albatros D.I, whose
+ * engine it shares.
+ */
+START_TEST(check_Aces_AlbatrosC3) {
+
+  const PMoveAircraft *c3 = Test_Aircraft("albatros-c3"), *d1 = Test_Aircraft("albatros-d1");
+
+  ck_assert_str_eq(Pm_AircraftModel(c3), "albatros-c3");
+  ck_assert_str_eq(c3->title, "Albatros C.III");
+  ck_assert_int_eq(c3->faction, PM_FACTION_CENTRAL);
+  ck_assert_int_eq(c3->crew, 2);
+  ck_assert_float_eq_tol(c3->maxSpeed, 140.f / 3.6f, .1f);
+  ck_assert_float_eq_tol(c3->wingArea, 36.91f, .01f);
+  ck_assert_float_eq_tol(c3->mass, 1343.f, .01f);
+  ck_assert_float_eq_tol(c3->ceiling, 3350.f, 1.f);
+  ck_assert_ptr_eq(c3->powerplant, d1->powerplant);
+
+  // the pilot's Spandau and the observer's Parabellum, which fires aft and to the sides, and up, over its own tail
+  ck_assert_int_eq(c3->numGuns, 1);
+  ck_assert_int_eq(c3->numMounts, 1);
+  ck_assert_float_ge(c3->mounts[0].bearingMin, 60.f);
+  ck_assert_float_eq(c3->mounts[0].bearingMax, 180.f);
+  ck_assert_float_lt(c3->mounts[0].elevationMin, 15.f);
+  ck_assert_float_gt(c3->mounts[0].elevationMax, 60.f);
+
+  // the observer sits behind the pilot, and the ring's muzzle is above his seat
+  ck_assert_int_eq(c3->numSeats, 2);
+  ck_assert_float_lt(c3->seats[1].origin.x, c3->seats[0].origin.x);
+  ck_assert_float_lt(fabsf(c3->mounts[0].gun.x - c3->seats[1].origin.x), .3f);
+
+  const struct { float altitude, seconds; } published[] = { { 1000.f, 540.f }, { 2000.f, 1320.f } };
+  for (size_t i = 0; i < lengthof(published); i++) {
+    const float seconds = Test_TimeToHeight(c3, published[i].altitude);
+    Test_Report("albatros-c3: climbs to %.0f m in %.1f min, published %.1f min\n", published[i].altitude,
+                seconds / 60.f, published[i].seconds / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i].seconds) < .1f * published[i].seconds, "%.0f m in %.0f s, published %.0f s",
+                  published[i].altitude, seconds, published[i].seconds);
+  }
+
+  for (float altitude = 1000.f; altitude <= 3000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(c3, altitude), d1Seconds = Test_TimeToHeight(d1, altitude);
+    Test_Report("albatros-c3: climbs to %.0f m in %.1f min, the D.I in %.1f min\n", altitude, seconds / 60.f,
+                d1Seconds / 60.f);
+    ck_assert_msg(seconds > 1.5f * d1Seconds, "%.0f m in %.0f s, the D.I in %.0f s", altitude, seconds, d1Seconds);
+  }
+
+  ck_assert_float_lt(c3->maxSpeed, d1->maxSpeed);
+  ck_assert_float_lt(c3->ceiling, d1->ceiling);
+} END_TEST
+
+/**
  * @brief The Albatros D.III and the Pfalz D.III climb with the Nieuport 17 and the SPAD VII that they
  * were flown against: to 1,000 m and to 3,000 m within a tenth of the slower one's time.
  */
@@ -1093,6 +1147,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
   tcase_add_test(tcase, check_Aces_AlbatrosD1);
+  tcase_add_test(tcase, check_Aces_AlbatrosC3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
   tcase_add_test(tcase, check_Aces_BristolScout);
   tcase_add_test(tcase, check_Aces_RafBE12);
