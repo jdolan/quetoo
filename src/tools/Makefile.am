@@ -15,19 +15,27 @@ EXTRA_DIST = \
 	test_mapfile.py \
 	sceneryfu.py \
 	test_sceneryfu.py \
+	standinfu.py \
+	test_standinfu.py \
 	terrainfu/__init__.py \
 	terrainfu/__main__.py \
 	terrainfu/brushes.py \
 	terrainfu/chart.py \
+	terrainfu/dem.py \
 	terrainfu/front.py \
+	terrainfu/grade.py \
 	terrainfu/ground.py \
 	terrainfu/heights.py \
 	terrainfu/mask.py \
+	terrainfu/pack.py \
 	terrainfu/roads.py \
 	terrainfu/sites.py \
+	terrainfu/streets.py \
 	terrainfu/terrainmap.py \
 	terrainfu/water.py \
+	terrainfu/xcf.py \
 	test_terrainfu.py \
+	test_dem.py \
 	tools-env.sh \
 	matfu.py \
 	test_matfu.py \

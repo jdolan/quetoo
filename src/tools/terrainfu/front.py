@@ -129,6 +129,26 @@ def draw(points, size: float, pixels: int, fade: float = 450.0, seed: int = 1916
   return (1.0 - smoothstep(0.0, 1.0, np.clip(fall, 0.0, 1.0))).reshape(pixels, pixels).astype(np.float32)
 
 
+def from_band(band, size: float, fade: float = 450.0):
+  """The mask of a front painted as a band, as a map's .xcf holds it: the shelled ground as it shows from the air.
+
+  The band's edges are where the mask is a half, which a drawn front's mask is `fade` / 2 beyond the middle of its
+  fade: the mask is 1 inside the band, falls to a half at its edges, and to nothing `fade` / 2 beyond them, as
+  `draw`'s falls, so that the front-line trenches, where it is LEVEL, lie inside the band, about a fifth of `fade`
+  from its edges. So a drawn front's mask, cut at a half and faded again, comes back as it was. `band` is booleans,
+  square, over the terrain's extent of `size` units."""
+  from scipy.ndimage import distance_transform_edt
+  band = np.asarray(band, dtype=bool)
+  if not band.any() or band.all():
+    return band.astype(np.float32)
+  texel = size / band.shape[0]
+  # each texel's distance from the band's edge, which lies half a texel from the middles of those either side of it
+  inside = distance_transform_edt(band) * texel - 0.5 * texel
+  outside = distance_transform_edt(~band) * texel - 0.5 * texel
+  across = np.where(band, -inside, outside) / fade + 0.5
+  return (1.0 - smoothstep(0.0, 1.0, np.clip(across, 0.0, 1.0))).astype(np.float32)
+
+
 def standing(mask):
   """How much of a wood the front leaves standing, from 0 to 1, where its mask is as given: none where it is
   0.8 or more, between the front-line trenches, and all of it where it is 0."""

@@ -1,6 +1,7 @@
 """Make a map's terrain, from the heightmap to the ground the aircraft fly over, one subcommand a step.
 
   xcf      makes a map's heightmap, terrain map, city mask and front's mask from the layers of one GIMP file
+  pack     packs a map's heightmap, terrain map, city mask and front's mask into the layers of one GIMP file, for xcf
   heights  makes a heightmap from fractal noise
   dem      makes a heightmap from an elevation model, a survey's GeoTIFF or ASCII grid, cut to the map's square
   map     makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
@@ -25,6 +26,8 @@ import sys
 # the subcommands, in the order a map is made: each one's module and what it makes
 COMMANDS = {
   "xcf": ("xcf", "Make a map's heightmap, terrain map, city mask and front mask from the layers of its GIMP .xcf."),
+  "pack": ("pack", "Pack a map's heightmap, terrain map, city mask and front mask into the layers of one GIMP .xcf, as "
+                   "`terrainfu xcf` reads them."),
   "heights": ("heights", "Generate a 16 bit grayscale heightmap from fractal noise, for `terrainfu brushes`."),
   "dem": ("dem", "Make a heightmap from an elevation model, cut to the map's square, from a survey's GeoTIFF or ASCII grid."),
   "map": ("terrainmap","Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B)."),
