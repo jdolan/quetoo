@@ -56,8 +56,8 @@ what they cannot find there.
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
-- `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `heights`, `dem`, `map`, `roads`, `streets`,
-  `grade`, `brushes`, `ground`, `front`, `mask` and `chart`
+- `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
@@ -787,9 +787,9 @@ Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
 ### Aerodromes
 
-A map holds no aerodrome of its own: each scenario lays its fields out where it likes, and stands their hangars
-(`misc_hangar`) and windsocks, most often on the flat ground the map's heightmap is painted with. The manifest's
-`aerodrome` kind, the hangars, is drawn nowhere.
+sceneryfu stands none: a map holds no aerodrome of its own, and each scenario lays its fields out where it likes,
+most often on the flat ground the map's heightmap is painted with, and stands their hangars (`misc_hangar`) and
+windsocks itself. A manifest entry of the `aerodrome` kind is passed over, without a word.
 
 ## standinfu
 
