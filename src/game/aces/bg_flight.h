@@ -1142,7 +1142,7 @@ void Pm_SetWindTime(uint32_t time);
 
 /**
  * @return The velocity of the air, in metres per second, at the origin and the height above the
- * ground, with the wakes in it, which `Pm_WakeAt` describes. It is a deterministic function of the wind, the time `Pm_SetWindTime` set, and the
+ * ground: the level's, and no wake in it, which `Pm_WakeAt` describes and a move adds. It is a deterministic function of the wind, the time `Pm_SetWindTime` set, and the
  * position: no random state, so that the client's prediction agrees with the server's move. Its
  * speed grows with the height by a power law, and gusts and turbulence ride on it, as a pattern in
  * the air that the wind carries and that changes only slowly: an aircraft meets them as it flies
@@ -1225,9 +1225,9 @@ void Pm_DecodeWake(PMoveWake *wake, const PMoveWakeCode *code);
 Vec3 Pm_PropellerHub(const PMoveAircraft *aircraft, int32_t propeller, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
 
 /**
- * @return The speed, in metres per second, that the propeller blows its slipstream aft at, once it has settled,
- * as the aircraft flies at the speed with its engine at the rpm: twice what the disc adds to the air it passes
- * through, of which, standing, a Camel's static thrust over its disc drives 14 m/s at full speed.
+ * @return The speed, in metres per second, that the propeller's slipstream settles to aft of it, as the aircraft
+ * flies at the speed with its engine at the rpm: twice what the disc adds to the air it passes through, by momentum
+ * theory. Standing at full power, where the disc drives the air at 14 m/s, a Camel's is 28.
  */
 float Pm_SlipstreamSpeed(const PMoveAircraft *aircraft, float rpm, float speed);
 
@@ -1263,7 +1263,8 @@ typedef struct {
 } PMoveWakePoint;
 
 /**
- * @brief Sets the wakes that the air holds, which every move flies through, and which `Pm_WindAt` adds to the wind:
+ * @brief Sets the wakes that the air holds, which every move flies through, and which it adds to the wind, as the
+ * windsocks do; what else reads the wind, an aircraft's airspeed by a bot, a bomb's fall, does not feel them:
  * `PM_MAX_WAKES` at most. They are the same on the server and in the client's prediction, as the wind is, or the
  * aircraft stutters as it crosses one.
  */

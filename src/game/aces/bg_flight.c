@@ -867,9 +867,9 @@ PMoveWindGusts Pm_WindGusts(void) {
 }
 
 /**
- * @return The wind of the level alone, without any wake in it, at the origin and the height above the ground.
+ * @see bg_flight.h
  */
-static Vec3 Pm_WindAmbient(const Vec3 origin, float height) {
+Vec3 Pm_WindAt(const Vec3 origin, float height) {
 
   if (wind.speed <= 0.f && wind.gust <= 0.f && wind.turbulence <= 0.f) {
     return Vec3_Zero();
@@ -968,9 +968,11 @@ void Pm_SetWindOwner(int32_t owner) {
 #define PM_WAKE_REACH 6.f
 
 /**
- * @brief The strongest speed, in metres per second, that the wakes of all aircraft add to the air at a point.
+ * @brief The strongest speed, in metres per second, that the wakes of all aircraft add to the air at a point. A Camel
+ * standing at full power blows 28 m/s at its disc, which at a take-off 12 m behind it, with a cap of 24, threw the aircraft
+ * behind it off the ground; 12 is a gale that it rolls through.
  */
-#define PM_WAKE_MAX 24.f
+#define PM_WAKE_MAX 12.f
 
 /**
  * @see bg_flight.h
@@ -1223,13 +1225,6 @@ PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 axis, ui
   head.axis = axis;
 
   return head;
-}
-
-/**
- * @see bg_flight.h
- */
-Vec3 Pm_WindAt(const Vec3 origin, float height) {
-  return Vec3_Add(Pm_WindAmbient(origin, height), Pm_WakeAt(origin));
 }
 
 /**

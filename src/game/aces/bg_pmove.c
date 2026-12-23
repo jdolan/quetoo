@@ -268,13 +268,12 @@ static bool rolledOn;
  * before its stall, and the distance, in metres, over which its shaking goes through a cycle.
  */
 #define PM_BUFFET 1.2f
-
+#define PM_BUFFET_WAVELENGTH 9.f
 /**
  * @brief The roll rate, in radians per second, for each metre per second by which the air under one wingtip
  * rises faster than under the other, over each metre of the span between them.
  */
 #define PM_WAKE_ROLL 1.f
-#define PM_BUFFET_WAVELENGTH 9.f
 
 /**
  * @brief How hard an airframe that the bullets have all but broken shimmies, in radians per second
@@ -1364,7 +1363,7 @@ static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive
 
 /**
  * @return The velocity of the air at the aircraft, which is the wind of the level at its height above
- * the ground. Its height is how far a trace finds the ground below it, up to the wind's ceiling.
+ * the ground, and the wakes of the other aircraft in it. Its height is how far a trace finds the ground below it, up to the wind's ceiling.
  */
 static Vec3 Pm_Wind(void) {
 
@@ -1377,7 +1376,7 @@ static Vec3 Pm_Wind(void) {
   const CollisionTrace below = pm->Trace(origin, Vec3_Fmaf(origin, -PM_WIND_HEIGHT, Vec3_Up()), Box3_Zero());
   const float height = below.startSolid ? 0.f : below.fraction * PM_WIND_HEIGHT;
 
-  return Pm_WindAt(origin, height);
+  return Vec3_Add(Pm_WindAt(origin, height), Pm_WakeAt(origin));
 }
 
 /**

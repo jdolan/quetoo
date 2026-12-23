@@ -237,7 +237,7 @@ void Cg_UpdateWind(void) {
 Vec3 Cg_WindAt_Aces(const Vec3 point) {
 
   const PMoveWind *wind = Pm_GetWind();
-  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f && !Pm_NumWakes()) {
+  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
     return Vec3_Zero();
   }
 
@@ -490,10 +490,12 @@ CGameSprite *Cg_AddWindSprite(const CGameSprite *sprite) {
 }
 
 /**
- * @return The wind at the windsock that stands at the origin: at its sock, its height above the ground.
+ * @return The wind at the windsock that stands at the origin: at its sock, its height above the ground, with the wakes
+ * in it, which blow it as they do anything on the ground.
  */
 static Vec3 Cg_WindsockWind(const Vec3 origin) {
-  return Pm_WindAt(Vec3_Fmaf(origin, CG_WINDSOCK_HEIGHT, Vec3_Up()), CG_WINDSOCK_HEIGHT);
+  const Vec3 sock = Vec3_Fmaf(origin, CG_WINDSOCK_HEIGHT, Vec3_Up());
+  return Vec3_Add(Pm_WindAt(sock, CG_WINDSOCK_HEIGHT), Pm_WakeAt(sock));
 }
 
 /**

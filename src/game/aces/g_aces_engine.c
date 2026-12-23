@@ -255,7 +255,7 @@ static int32_t numWakeList;
 static PMoveWake closedWakes[PM_MAX_WAKES];
 static int32_t numClosedWakes;
 
-static Cvar *g_wakes;
+static Cvar *g_wakes, *g_wakeReport;
 static int32_t wakeBytes, wakeMessages;
 static uint32_t wakeReport;
 
@@ -264,7 +264,8 @@ static uint32_t wakeReport;
  */
 void G_ClearWakes(void) {
 
-  g_wakes = gi.AddCvar("g_wakes", "1", CVAR_DEVELOPER, "Whether running propellers leave wakes, which other aircraft fly through.");
+  g_wakes = gi.AddCvar("g_wakes", "1", CVAR_DEVELOPER, "The strength of the wakes that running propellers leave, which other aircraft fly through: 1 is as it is flown, 2 twice it, 0 none.");
+  g_wakeReport = gi.AddCvar("g_wakeReport", "0", CVAR_DEVELOPER, "Reports, every ten seconds, what the wakes cost: those held, the messages and bytes a second that each client is told, and the entities in use.");
 
   numClosedWakes = numWakeList = 0;
   Pm_SetWakes(NULL, 0);
@@ -288,7 +289,7 @@ static void G_RunWakes_add(const PMoveWake *wake) {
  */
 void G_RunWakes(void) {
 
-  if (!g_wakes->integer) {
+  if (g_wakes->value <= 0.f) {
     return;
   }
 
@@ -342,8 +343,9 @@ void G_RunWakes(void) {
         .start = hub, .end = hub, .t0 = now, .t1 = now,
         .axis = forward,
         .radius = a->propellers[p].radius,
-        .speed = Pm_SlipstreamSpeed(a, s->rpm, speed),
-        .swirl = Pm_SlipstreamSwirl(a, p, s->rpm, speed, cl->ps.pmState.origin.z),
+        // as strong as the setting has them, before they are rounded for the wire, so that the clients' air is the server's
+        .speed = g_wakes->value * Pm_SlipstreamSpeed(a, s->rpm, speed),
+        .swirl = g_wakes->value * Pm_SlipstreamSwirl(a, p, s->rpm, speed, cl->ps.pmState.origin.z),
         .owner = cl->ps.client,
         .propeller = p,
       };
@@ -418,8 +420,8 @@ void G_RunWakes(void) {
     wakeMessages++;
   }
 
-  // g_wakes 2 says what they cost, every ten seconds
-  if (g_wakes->integer > 1 && now - wakeReport >= 10000) {
+  // what they cost, every ten seconds, if asked
+  if (g_wakeReport->integer && now - wakeReport >= 10000) {
     int32_t used = 0;
     for (int32_t i = 0; i < sv_maxEntities->integer; i++) {
       used += ge.entities[i]->inUse;
