@@ -11,7 +11,8 @@ from aircraftfu import (ACES_DATA, QUETOO_DATA, DRIVERS, Aircraft, eye_origin, g
                         gun_target, internal_faces, is_internal_face, parse_aircraft, parse_deflections, parse_parts,
                         part_degrees, part_pose, plain_json, read_aircraft, read_json, read_parts, read_roster,
                         select_aircraft, set_eye_origin, visible_faces)
-from aircraftfu import (PILOT_MODEL, PILOT_SKIN, Figure, crew_poses, model_scale, read_animations, tag_point)
+from aircraftfu import (PILOT_MODEL, PILOT_SKIN, Figure, crew_poses, gunner_rest, gunner_seats, model_scale,
+                        read_animations, tag_point)
 from aircraftfu import (AircraftView, match_seats, material_image, parse_seats, read_crew_table, read_skin, seat_number,
                         seat_in_game_axes, set_seat_origin, update_crew_text)
 
@@ -592,6 +593,16 @@ class SeatTest(unittest.TestCase):
     self.assertEqual(crew_poses(a), [("LEGS_IDLECR", "TORSO_STAND1"), ("LEGS_IDLECR", "TORSO_STAND2")])
     a = Aircraft("three", seats=[(-1, 0, 0), (2, 0, 0)], stances=["seated", "seated"], mounts=[(-1, 0, 0)])
     self.assertEqual(crew_poses(a), [("LEGS_IDLECR", "TORSO_STAND1"), ("LEGS_IDLECR", "TORSO_STAND1")])
+
+  def test_a_held_gun_rests_where_it_is_stowed(self):
+    a = Aircraft("one", seats=[(1, 0, 0), (-1, 0, 0), (3, 0, 0)], mounts=[(-1, 0, 0.8), (3, 0, 0.8)],
+                 held=[("gun.obj", None, (100.0, 180.0)), ("gun.obj", None, (0.0, 120.0))])
+    self.assertEqual(gunner_seats(a), {1: 0, 2: 1})
+    # aft, behind the pilot, else ahead
+    self.assertEqual(gunner_rest(a, 1, 0), 180.0)
+    self.assertEqual(gunner_rest(a, 2, 1), 0.0)
+    a.held[1] = ("gun.obj", None, (30.0, 120.0))
+    self.assertEqual(gunner_rest(a, 2, 1), 30.0)
 
   def test_the_pilot_hangs_on_its_tags(self):
     cfg = "// a comment\n0 10 0 10 // BOTH_DEATH1\n" + "".join(f"{10 + i} 1 0 10\n" for i in range(12)) + \

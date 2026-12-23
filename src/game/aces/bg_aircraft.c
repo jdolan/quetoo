@@ -898,7 +898,12 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
     PMoveMount *m = &a->mounts[a->numMounts++];
     char name[MAX_QPATH] = "";
 
-    Pm_ReadKeys(reader, mount, where, (const char *[]) { "gun", "muzzle", "bearing", "elevation", "hitBoxes", NULL });
+    Pm_ReadKeys(reader, mount, where,
+                (const char *[]) { "gun", "muzzle", "bearing", "elevation", "hitBoxes", "weapon", "post", "tip", "pivot", NULL });
+    Pm_ReadString(reader, mount, where, "weapon", m->weapon, sizeof(m->weapon), false);
+    Pm_ReadString(reader, mount, where, "post", m->post, sizeof(m->post), false);
+    Pm_ReadVec3(reader, mount, where, "tip", &m->tip, *m->weapon);
+    Pm_ReadVec3(reader, mount, where, "pivot", &m->pivot, *m->weapon);
     Pm_ReadString(reader, mount, where, "gun", name, sizeof(name), true);
     Pm_ReadVec3(reader, mount, where, "muzzle", &m->gun, true);
     Pm_ReadPair(reader, mount, where, "bearing", &m->bearingMin, &m->bearingMax, true);

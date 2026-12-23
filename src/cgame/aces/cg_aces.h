@@ -259,15 +259,23 @@ void Cg_LoadCrew(void);
  * `EF_SELF` says; and in the rest its crew, as the default pilot. The pilot runs the sequences the server
  * sends for the entity, `ent`; the crew, and the pilot of a preview, which has no entity and is the
  * player as they dress themselves, run those the client game chooses: at ease, at their guns, which
- * shake them as they fire, and dead in a wreck.
+ * shake them as they fire, and dead in a wreck. A gunner holds his gun, where his airframe does not, in
+ * the aircraft's livery.
  */
-void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, ClientEntity *ent);
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, ClientEntity *ent,
+                const CGameModelSkin *livery);
 
 /**
  * @brief Notes that the entity's aircraft fired the gun at its mount, its bullet at `velocity`: its
  * recoil shakes its gunner, who turns to face the way it fires.
  */
 void Cg_CrewFired(const ClientEntity *ent, int32_t mount, const Vec3 velocity);
+
+/**
+ * @return Where the gun of the aircraft's mount has its muzzle, in the aircraft's space, as it is drawn:
+ * in its gunner's hands, or where its mount has it, if its airframe holds it.
+ */
+Vec3 Cg_CrewMuzzle(const ClientEntity *ent, int32_t index, int32_t mount);
 
 /**
  * @return The propeller's blades, and what turns with them but its blades, as loaded for this level,

@@ -209,6 +209,18 @@ START_TEST(check_Aces_PartsData) {
     const bool models = Fs_Exists(va("models/aircraft/%s/%s.obj", name, name));
     numSkipped += !models;
 
+    // the guns its gunners hold, and their posts
+    for (int32_t j = 0; j < Pm_Aircraft(i)->numMounts && models; j++) {
+      const PMoveMount *m = &Pm_Aircraft(i)->mounts[j];
+      const char *held[] = { m->weapon, m->post };
+      for (size_t k = 0; k < lengthof(held); k++) {
+        if (*held[k]) {
+          const char *model = va("models/aircraft/%s/%s", name, held[k]);
+          ck_assert_msg(Fs_Exists(model), "%s", model);
+        }
+      }
+    }
+
     // each is given three structures, a wing of each side and the tail, once
     int32_t numStructures = 0;
 
@@ -524,6 +536,32 @@ START_TEST(check_Aces_AircraftInvariants) {
       }
     }
     ck_assert_msg(a->crew > a->numMounts, "%s has a crew of %d for a pilot and %d gunners", name, a->crew, a->numMounts);
+
+    // a gun drawn in its gunner's hands is drawn where it fires from: over its arcs, the tracers from its
+    // drawn muzzle run within half a metre of the server's bullets, which start at the mount's
+    for (int32_t j = 0; j < a->numMounts; j++) {
+      const PMoveMount *m = &a->mounts[j];
+      if (!*m->weapon) {
+        continue;
+      }
+
+      const int32_t seat = Pm_MountSeat(a, j);
+      ck_assert_msg(seat != -1, "%s's mount %d holds a gun, and has no gunner", name, j);
+
+      for (float bearing = m->bearingMin; bearing <= m->bearingMax; bearing += 5.f) {
+        for (float elevation = m->elevationMin; elevation <= m->elevationMax; elevation += 5.f) {
+          const float cosine = cosf(Radians(elevation));
+          const Vec3 dir = MakeVec3(cosine * cosf(Radians(bearing)), cosine * sinf(Radians(bearing)),
+                                    sinf(Radians(elevation)));
+
+          const Vec3 offset = Vec3_Subtract(Pm_DrawnMuzzle(m, a->seats[seat].origin, bearing, elevation), m->gun);
+          const float beside = Vec3_Length(Vec3_Subtract(offset, Vec3_Scale(dir, Vec3_Dot(offset, dir))));
+
+          ck_assert_msg(beside < .5f, "%s's mount %d draws its muzzle %g m beside its bullets at %g, %g", name, j,
+                        beside, bearing, elevation);
+        }
+      }
+    }
 
     // its fixed guns, and the rounds they hold, which are carried in the int16_t inventory
     for (int32_t j = 0; j < a->numGuns; j++) {
