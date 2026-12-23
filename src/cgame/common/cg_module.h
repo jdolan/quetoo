@@ -398,6 +398,20 @@ typedef bool (*CGameOffersPlayerModelHook)(const char *model);
 
 extern CGameOffersPlayerModelHook Cg_OffersPlayerModel;
 
+typedef struct PlayerModelView PlayerModelView;
+
+/**
+ * @brief The player preview's figure is loaded: give it what goes with it, and frame the view.
+ * @param view The preview, its `client`, `legs`, `torso` and `head` set.
+ * @details Sets the view's `height` and `middle`, and gives `weapon`, `platformBase` and
+ * `platformCenter` the models that the preview draws with the figure, if any. Replace it; it does not
+ * chain, because a game's figure stands on its own terms. Defaults to Quetoo's, a marine with a rocket
+ * launcher on a podium, in PlayerModelView.c.
+ */
+typedef void (*CGamePreparePlayerModelViewHook)(PlayerModelView *view);
+
+extern CGamePreparePlayerModelViewHook Cg_PreparePlayerModelView;
+
 typedef struct MainViewController MainViewController;
 
 /**

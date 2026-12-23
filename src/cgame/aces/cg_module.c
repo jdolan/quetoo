@@ -24,6 +24,7 @@
 #include "AcesMainViewController.h"
 #include "AircraftViewerViewController.h"
 #include "HomeViewController.h"
+#include "PlayerModelView.h"
 #include "RespawnViewController.h"
 #include "MarkersView.h"
 #include "ChartView.h"
@@ -616,6 +617,16 @@ static bool Cg_OffersPlayerModel_Aces(const char *model) {
 }
 
 /**
+ * @brief The preview's figure is a pilot, drawn at the world's scale, a metre to the unit, with their
+ * origin at the seat: they stand 1.6 m tall, their feet 0.5 m below it, with no weapon and no podium.
+ */
+static void Cg_PreparePlayerModelView_Aces(PlayerModelView *view) {
+
+  view->height = 1.6f;
+  view->middle = .28f;
+}
+
+/**
  * @brief Aces plays none of Quetoo's weapon, ambient or effect sounds.
  */
 static void Cg_LoadSounds_Aces(void) {
@@ -906,6 +917,7 @@ void Cg_Module_Init(void) {
 
     Cg_ClientBounds = Cg_ClientBounds_Aces;
     Cg_OffersPlayerModel = Cg_OffersPlayerModel_Aces;
+    Cg_PreparePlayerModelView = Cg_PreparePlayerModelView_Aces;
     Cg_LoadSounds = Cg_LoadSounds_Aces;
     Cg_LoadSprites = Cg_LoadSprites_Aces;
     Cg_LoadDecals = Cg_LoadDecals_Aces;

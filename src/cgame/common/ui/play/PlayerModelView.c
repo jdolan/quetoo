@@ -25,6 +25,31 @@
 
 #define _Class _PlayerModelView
 
+/**
+ * @brief The default of `Cg_PreparePlayerModelView`: a marine, 60 units tall about their origin, with a
+ * rocket launcher, on a podium.
+ */
+static void Cg_PreparePlayerModelView_Common(PlayerModelView *view) {
+
+  view->height = 60.f;
+  view->middle = 0.f;
+
+  view->weapon.model = cgi.LoadModel("models/weapons/rocketlauncher/tris");
+  view->weapon.scale = 1.f;
+  view->weapon.color = MakeVec4(1.f, 1.f, 1.f, 1.f);
+  view->weapon.tag = "tag_weapon";
+
+  view->platformBase.model = cgi.LoadModel("models/platform/base/tris");
+  view->platformBase.scale = 1.f;
+  view->platformBase.color = MakeVec4(1.f, 1.f, 1.f, 1.f);
+
+  view->platformCenter.model = cgi.LoadModel("models/platform/center/tris");
+  view->platformCenter.scale = 1.f;
+  view->platformCenter.color = MakeVec4(1.f, 1.f, 1.f, 1.f);
+}
+
+CGamePreparePlayerModelViewHook Cg_PreparePlayerModelView = Cg_PreparePlayerModelView_Common;
+
 #pragma mark - Object
 
 /**
@@ -84,16 +109,10 @@ static void render(View *self, Renderer *renderer) {
 
     this->view.fov.y = Degrees(y) * a / 2.f;
 
-    // the camera looks at the model's origin, from 180 units, or nearer as it zooms, as at a marine 60
-    // units tall, the middle of whose box is their origin
-    float scale = 1.f;
-    Vec3 middle = Vec3_Zero();
-#if defined(G_ACES)
-    // a pilot is drawn at the world's scale, a metre to the unit, seated, with their origin at the
-    // seat: the view is a marine's, scaled to the top of their head, and looks as far above the seat
-    scale = this->client.head->bounds.maxs.z / 60.f;
-    middle = MakeVec3(0.f, 0.f, 24.f * scale);
-#endif
+    // the camera looks at the figure's middle, from 180 units, or nearer as it zooms, as at a marine 60
+    // units tall, scaled to the figure's height
+    const float scale = this->height / 60.f;
+    const Vec3 middle = MakeVec3(0.f, 0.f, this->middle);
 
     this->view.origin = Vec3_Fmaf(middle, scale, MakeVec3(180.f + (48.f * -this->zoom), 0.f, 32.f));
 
@@ -105,15 +124,12 @@ static void render(View *self, Renderer *renderer) {
 
     this->view.framebuffer = this->framebuffer;
 
-#if defined(G_ACES)
-    // a pilot is not rigged by tags: each part is drawn whole, at the seat, and has no podium to stand
-    // on, nor a weapon in their hands
-    cgi.AddEntity(&this->view, &this->legs);
-    cgi.AddEntity(&this->view, &this->torso);
-    cgi.AddEntity(&this->view, &this->head);
-#else
-    cgi.AddEntity(&this->view, &this->platformBase);
-    cgi.AddEntity(&this->view, &this->platformCenter);
+    if (this->platformBase.model) {
+      cgi.AddEntity(&this->view, &this->platformBase);
+    }
+    if (this->platformCenter.model) {
+      cgi.AddEntity(&this->view, &this->platformCenter);
+    }
 
     this->torso.parent = cgi.AddEntity(&this->view, &this->legs);
     RenderEntity *torso = cgi.AddEntity(&this->view, &this->torso);
@@ -121,9 +137,10 @@ static void render(View *self, Renderer *renderer) {
     this->head.parent = torso;
     cgi.AddEntity(&this->view, &this->head);
 
-    this->weapon.parent = torso;
-    cgi.AddEntity(&this->view, &this->weapon);
-#endif
+    if (this->weapon.model) {
+      this->weapon.parent = torso;
+      cgi.AddEntity(&this->view, &this->weapon);
+    }
 
     const float lightX = sinf(this->view.ticks * .0125f);
     const float lightY = cosf(this->view.ticks * .0125f);
@@ -193,23 +210,10 @@ static void updateBindings(View *self, ident data) {
   memcpy(this->head.skins, this->client.headSkins, sizeof(this->head.skins));
   this->head.hasSkins = true;
 
-#if !defined(G_ACES)
   this->torso.tag = "tag_torso";
   this->head.tag = "tag_head";
 
-  this->weapon.model = cgi.LoadModel("models/weapons/rocketlauncher/tris");
-  this->weapon.scale = 1.f;
-  this->weapon.color = MakeVec4(1.f, 1.f, 1.f, 1.f);
-  this->weapon.tag = "tag_weapon";
-
-  this->platformBase.model = cgi.LoadModel("models/platform/base/tris");
-  this->platformBase.scale = 1.f;
-  this->platformBase.color = MakeVec4(1.f, 1.f, 1.f, 1.f);
-
-  this->platformCenter.model = cgi.LoadModel("models/platform/center/tris");
-  this->platformCenter.scale = 1.f;
-  this->platformCenter.color = MakeVec4(1.f, 1.f, 1.f, 1.f);
-#endif
+  Cg_PreparePlayerModelView(this);
 
   SDL_Surface *surface = cgi.LoadSurface(this->client.icon->media.name);
   $(this->iconView, setImageWithSurface, surface);
@@ -244,7 +248,6 @@ static bool captureEvent(Control *self, const SDL_Event *event) {
 
 #pragma mark - PlayerModelView
 
-#if !defined(G_ACES)
 /**
  * @brief Selects the next animation for the given animation.
  */
@@ -269,7 +272,11 @@ static EntityAnimation nextAnimation(const EntityAnimation a) {
     case ANIM_LEGS_RUN:
       return ANIM_LEGS_IDLE;
     case ANIM_LEGS_IDLE:
+#if G_WALKING
       return ANIM_LEGS_WALK;
+#else
+      return ANIM_LEGS_IDLE;
+#endif
 
     default:
       assert(false);
@@ -322,7 +329,6 @@ static void animate_(const RenderMeshModel *model, ClientEntityAnimation *a, Ren
   e->lerp = a->lerp;
   e->backLerp = 1.f - a->lerp;
 }
-#endif
 
 /**
  * @fn void PlayerModelView::animate(PlayerModelView *self)
@@ -330,18 +336,10 @@ static void animate_(const RenderMeshModel *model, ClientEntityAnimation *a, Ren
  */
 static void animate(PlayerModelView *self) {
 
-#if defined(G_ACES)
-  // a pilot is not animated: they sit at their first frame, and turn whole
-  self->legs.frame = self->legs.oldFrame = self->torso.frame = self->torso.oldFrame = 0;
-  self->legs.lerp = self->torso.lerp = 1.f;
-
-  self->torso.angles.y = self->head.angles.y = self->yaw;
-#else
   const RenderMeshModel *model = self->torso.model->mesh;
 
   animate_(model, &self->animation1, &self->torso);
   animate_(model, &self->animation2, &self->legs);
-#endif
 
   self->head.frame = 0;
   self->head.lerp = 1.f;
