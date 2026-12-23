@@ -1277,6 +1277,91 @@ START_TEST(sortie_keeps_every_aircraft_and_raids_from_every_field)
 END_TEST
 
 /**
+ * @brief The paths of the scenarios found.
+ */
+typedef struct {
+  char paths[64][MAX_QPATH];
+  int32_t count;
+} TestScenarios;
+
+/**
+ * @brief Notes a scenario, rather than a part that scenarios are made of, whose name begins with `_`.
+ */
+static void Test_EnumerateScenarios(const char *path, void *data) {
+
+  TestScenarios *scenarios = data;
+  const char *name = strrchr(path, '/');
+
+  if ((name ? name[1] : path[0]) != '_') {
+    ck_assert_int_lt(scenarios->count, 64);
+    Str_Copy(scenarios->paths[scenarios->count++], path, MAX_QPATH);
+  }
+}
+
+/**
+ * @brief Each flight of each scenario takes off from an aerodrome that the scenario has, and that keeps
+ * aircraft: a flight that names another never flies, and a level only warns of it.
+ */
+START_TEST(scenario_flights_have_their_aerodromes)
+  {
+    gi.EntityValue = Entity_Value;
+
+    static TestScenarios scenarios;
+    scenarios.count = 0;
+
+    const char *maps[] = { "argonne", "cappy", "verdun", "vosges" };
+    for (size_t i = 0; i < lengthof(maps); i++) {
+      char pattern[MAX_QPATH];
+      snprintf(pattern, sizeof(pattern), "scenarios/%s/*.ent", maps[i]);
+      Fs_Enumerate(pattern, Test_EnumerateScenarios, &scenarios);
+    }
+
+    if (scenarios.count == 0) {
+      fprintf(stderr, "scenario_flights_have_their_aerodromes: SKIPPED: there are no scenarios in ACES_DATA\n");
+      return;
+    }
+
+    int32_t missing = 0;
+    for (int32_t i = 0; i < scenarios.count; i++) {
+      char *string;
+      ck_assert_int_gt(Fs_Load(scenarios.paths[i], (void **) &string), 0);
+      List *defs = Entity_LoadAll(string);
+      Fs_Free(string);
+
+      for (const ListNode *node = defs->head; node; node = node->next) {
+        const Entity *flight = node->element;
+        if (Str_Compare(Entity_Value(flight, "classname")->string, "info_flight")) {
+          continue;
+        }
+
+        const char *aerodrome = Entity_Value(flight, "aerodrome")->string;
+        bool found = false;
+
+        for (const ListNode *other = defs->head; other && !found; other = other->next) {
+          const Entity *e = other->element;
+          found = !strncmp(Entity_Value(e, "classname")->string, "func_aerodrome", strlen("func_aerodrome")) &&
+                  !Str_CaseCompare(Entity_Value(e, "name")->string, aerodrome) &&
+                  Entity_Value(e, "aircraft")->nullableString;
+        }
+
+        if (!found) {
+          fprintf(stderr, "%s: %s takes off from %s, which is not an aerodrome of the scenario\n", scenarios.paths[i],
+                  Entity_Value(flight, "name")->string, aerodrome);
+          missing++;
+        }
+      }
+
+      for (const ListNode *node = defs->head; node; node = node->next) {
+        Entity_Free(node->element);
+      }
+      release(defs);
+    }
+
+    ck_assert_int_eq(0, missing);
+  }
+END_TEST
+
+/**
  * @brief Each of cappy's scenarios sets what each of its aerodromes keeps, for its quarter, with no
  * warning: each aircraft one of the aerodrome's team's. Each team's field keeps all that its air
  * start does, and its two-seaters or bombers besides, which take off and climb; its air start keeps
@@ -5598,6 +5683,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, roster_flies_where_offered);
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, bot_prefers_its_machines);
+  tcase_add_test(tcase, scenario_flights_have_their_aerodromes);
   tcase_add_test(tcase, scenario_aircraft_sets);
   tcase_add_test(tcase, sortie_keeps_every_aircraft_and_raids_from_every_field);
   tcase_add_test(tcase, scenario_idles_aerodrome);
