@@ -34,6 +34,14 @@ typedef struct AircraftModelView AircraftModelView;
 typedef struct AircraftModelViewInterface AircraftModelViewInterface;
 
 /**
+ * @brief The most that the camera pitches, in degrees, above the aircraft and below it, and the nearest and
+ * farthest that it comes, as shares of the distance at which the aircraft fills the view.
+ */
+#define AIRCRAFT_MODEL_VIEW_MAX_PITCH 85.f
+#define AIRCRAFT_MODEL_VIEW_MIN_ZOOM .25f
+#define AIRCRAFT_MODEL_VIEW_MAX_ZOOM 4.f
+
+/**
  * @brief The AircraftModelView delegate.
  */
 typedef struct {

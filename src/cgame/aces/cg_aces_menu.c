@@ -151,114 +151,28 @@ const CGameWorldSetting *Cg_WorldSetting(const char *select) {
 #pragma mark - Reading entities
 
 /**
- * @brief Finds the next `{ ... }` of `s`, past whitespace and comments, and a quoted string's braces.
- * @return What follows the entity, or `NULL` if there is none, or it is not closed.
- */
-static const char *Cg_SortieNextEntity(const char *s, const char **start, const char **end) {
-
-  while (*s) {
-    if (*s == '/' && s[1] == '/') {
-      while (*s && *s != '\n') {
-        s++;
-      }
-    } else if (*s == '{') {
-      break;
-    } else {
-      s++;
-    }
-  }
-
-  if (*s != '{') {
-    return NULL;
-  }
-
-  *start = s++;
-
-  bool quoted = false;
-  for (; *s; s++) {
-    if (*s == '"') {
-      quoted = !quoted;
-    } else if (*s == '}' && !quoted) {
-      *end = ++s;
-      return s;
-    }
-  }
-
-  return NULL;
-}
-
-/**
- * @brief Reads the next quoted string of an entity.
- * @return What follows it, or `NULL` at the entity's end.
- */
-static const char *Cg_SortieNextString(const char *s, const char *end, const char **string, size_t *length) {
-
-  while (s < end && *s != '"') {
-    s++;
-  }
-
-  if (s >= end) {
-    return NULL;
-  }
-
-  *string = ++s;
-  while (s < end && *s != '"') {
-    s++;
-  }
-
-  *length = (size_t) (s - *string);
-  return s < end ? s + 1 : NULL;
-}
-
-/**
- * @brief Copies the value of `key` in the entity into `value`, or empties it.
- * @return True if the entity has the key.
- */
-static bool Cg_SortieValue(const char *start, const char *end, const char *key, char *value, size_t size) {
-
-  const size_t keyLength = strlen(key);
-  const char *s = start, *k, *v;
-  size_t kl, vl;
-
-  *value = '\0';
-
-  while ((s = Cg_SortieNextString(s, end, &k, &kl)) && (s = Cg_SortieNextString(s, end, &v, &vl))) {
-    if (kl == keyLength && !strncmp(k, key, kl)) {
-      vl = vl < size - 1 ? vl : size - 1;
-      memcpy(value, v, vl);
-      value[vl] = '\0';
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/**
  * @see cg_aces_menu.h
  */
-size_t Cg_SortieAerodromes(const char *source, CGameSortieAerodrome *aerodromes, size_t max) {
+size_t Cg_ScenarioAerodromes(const List *entities, CGameEntityValueFunc value, CGameScenarioAerodrome *aerodromes,
+                           size_t max) {
 
   size_t count = 0;
-  const char *s = source, *start, *end;
 
-  while (count < max && (s = Cg_SortieNextEntity(s, &start, &end))) {
+  for (const ListNode *node = entities->head; node && count < max; node = node->next) {
+    const Entity *entity = node->element;
 
-    char classname[MAX_QPATH];
-    Cg_SortieValue(start, end, "classname", classname, sizeof(classname));
-
+    const char *classname = value(entity, "classname")->string;
     if (strncmp(classname, "func_aerodrome_team", 19) || (classname[19] != '1' && classname[19] != '2')) {
       continue;
     }
 
-    CGameSortieAerodrome *a = &aerodromes[count++];
+    CGameScenarioAerodrome *a = &aerodromes[count++];
     memset(a, 0, sizeof(*a));
 
-    char mins[MAX_QPATH];
-    Cg_SortieValue(start, end, "name", a->name, sizeof(a->name));
-    Cg_SortieValue(start, end, "aircraft", a->aircraft, sizeof(a->aircraft));
+    snprintf(a->name, sizeof(a->name), "%s", value(entity, "name")->string);
+    snprintf(a->aircraft, sizeof(a->aircraft), "%s", value(entity, "aircraft")->string);
     a->team = classname[19] - '0';
-    a->air = !Cg_SortieValue(start, end, "mins", mins, sizeof(mins));
+    a->air = !*value(entity, "mins")->string;
   }
 
   return count;
@@ -296,7 +210,7 @@ static void Cg_BufferFormat(CGameBuffer *buffer, const char *fmt, ...) {
   Cg_BufferAppend(buffer, line, strlen(line));
 }
 
-#define CGAME_SORTIE_MAX_WORLD 64
+#define CGAME_SCENARIO_MAX_WORLD 64
 
 typedef struct {
   char key[MAX_QPATH], value[MAX_QPATH];
@@ -305,11 +219,11 @@ typedef struct {
 /**
  * @brief Reads the lines of `world`, each a key, a space and its value.
  */
-static size_t Cg_SortieWorldKeys(const char *world, CGameWorldKey *keys) {
+static size_t Cg_ScenarioWorldKeys(const char *world, CGameWorldKey *keys) {
 
   size_t count = 0;
 
-  while (world && *world && count < CGAME_SORTIE_MAX_WORLD) {
+  while (world && *world && count < CGAME_SCENARIO_MAX_WORLD) {
     while (*world == '\t' || *world == ' ' || *world == '\n') {
       world++;
     }
@@ -336,25 +250,21 @@ static size_t Cg_SortieWorldKeys(const char *world, CGameWorldKey *keys) {
 }
 
 /**
- * @brief Writes the worldspawn of `start` to `end`, with its keys but for those that `keys` set, and then `keys`.
+ * @brief Writes an entity, a pair to a line, but for the pairs that `keys` set, and then `keys`.
  */
-static void Cg_SortieWorldspawn(CGameBuffer *out, const char *start, const char *end, const CGameWorldKey *keys,
-                                size_t numKeys) {
+static void Cg_ScenarioWrite(CGameBuffer *out, const Entity *entity, const CGameWorldKey *keys, size_t numKeys) {
 
   Cg_BufferAppend(out, "{\n", 2);
 
-  const char *s = start, *k, *v;
-  size_t kl, vl;
-
-  while ((s = Cg_SortieNextString(s, end, &k, &kl)) && (s = Cg_SortieNextString(s, end, &v, &vl))) {
+  for (const Entity *pair = entity; pair; pair = pair->next) {
 
     bool set = false;
     for (size_t i = 0; i < numKeys; i++) {
-      set |= strlen(keys[i].key) == kl && !strncmp(keys[i].key, k, kl);
+      set |= !strcmp(keys[i].key, pair->key);
     }
 
     if (!set) {
-      Cg_BufferFormat(out, "\t\"%.*s\" \"%.*s\"\n", (int) kl, k, (int) vl, v);
+      Cg_BufferFormat(out, "\t\"%s\" \"%s\"\n", pair->key, pair->string);
     }
   }
 
@@ -368,25 +278,24 @@ static void Cg_SortieWorldspawn(CGameBuffer *out, const char *start, const char 
 /**
  * @see cg_aces_menu.h
  */
-char *Cg_SortieRewrite(const char *source, const CGameSortie *sortie) {
+char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const CGameScenario *scenario) {
 
   CGameBuffer out = { 0 };
   Cg_BufferAppend(&out, "", 0);
 
-  CGameWorldKey keys[CGAME_SORTIE_MAX_WORLD];
-  const size_t numKeys = Cg_SortieWorldKeys(sortie->world, keys);
+  CGameWorldKey keys[CGAME_SCENARIO_MAX_WORLD];
+  const size_t numKeys = Cg_ScenarioWorldKeys(scenario->world, keys);
 
   // the flights that fly a raid of the template, and are not added as free flights
-  bool routed[CGAME_SORTIE_MAX_FLIGHTS] = { 0 };
+  bool routed[CGAME_SCENARIO_MAX_FLIGHTS] = { 0 };
 
-  const char *s = source, *start, *end;
-  while ((s = Cg_SortieNextEntity(s, &start, &end))) {
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    const Entity *entity = node->element;
 
-    char classname[MAX_QPATH], team[MAX_QPATH];
-    Cg_SortieValue(start, end, "classname", classname, sizeof(classname));
+    const char *classname = value(entity, "classname")->string;
 
     if (!strcmp(classname, "worldspawn")) {
-      Cg_SortieWorldspawn(&out, start, end, keys, numKeys);
+      Cg_ScenarioWrite(&out, entity, keys, numKeys);
       continue;
     }
 
@@ -395,20 +304,19 @@ char *Cg_SortieRewrite(const char *source, const CGameSortie *sortie) {
     if (!strcmp(classname, "info_flight")) {
       // a raid of the template flies only if a flight asks for its aircraft from its field, and then with the
       // count asked for
-      char aerodrome[MAX_QPATH], aircraft[MAX_QPATH], target[MAX_QPATH], name[MAX_QPATH];
-      Cg_SortieValue(start, end, "aerodrome", aerodrome, sizeof(aerodrome));
-      Cg_SortieValue(start, end, "aircraft", aircraft, sizeof(aircraft));
-      Cg_SortieValue(start, end, "target", target, sizeof(target));
-      Cg_SortieValue(start, end, "name", name, sizeof(name));
+      const char *aerodrome = value(entity, "aerodrome")->string;
+      const char *aircraft = value(entity, "aircraft")->string;
 
-      for (size_t i = 0; i < sortie->numFlights; i++) {
-        const CGameSortieFlight *flight = &sortie->flights[i];
+      for (size_t i = 0; i < scenario->numFlights; i++) {
+        const CGameScenarioFlight *flight = &scenario->flights[i];
         if (flight->count > 0 && !routed[i] && flight->aircraft && flight->aerodrome &&
-            !strcmp(flight->aerodrome, aerodrome) && !strcmp(flight->aircraft, aircraft) && *target) {
+            !strcmp(flight->aerodrome, aerodrome) && !strcmp(flight->aircraft, aircraft) &&
+            *value(entity, "target")->string) {
           Cg_BufferFormat(&out, "{\n\t\"classname\" \"info_flight\"\n\t\"name\" \"%s\"\n\t\"aerodrome\" \"%s\"\n"
                                 "\t\"target\" \"%s\"\n\t\"aircraft\" \"%s\"\n\t\"count\" \"%d\"\n"
                                 "\t\"delay\" \"0\"\n}\n",
-                          name, aerodrome, target, aircraft, flight->count);
+                          value(entity, "name")->string, aerodrome, value(entity, "target")->string, aircraft,
+                          flight->count);
           routed[i] = true;
           break;
         }
@@ -417,26 +325,25 @@ char *Cg_SortieRewrite(const char *source, const CGameSortie *sortie) {
     }
 
     if (!strncmp(classname, "misc_balloon_team", 17)) {
-      keep = sortie->balloons;
+      keep = scenario->balloons;
     } else if (!strncmp(classname, "func_artillery_team", 19)) {
-      keep = sortie->artillery;
+      keep = scenario->artillery;
     } else if (!strncmp(classname, "func_flak_team", 14)) {
-      keep = sortie->flak;
+      keep = scenario->flak;
     } else if (!strncmp(classname, "func_machine_gun_nest_team", 26)) {
-      keep = sortie->nests;
-    } else if (!strcmp(classname, "info_notnull") && Cg_SortieValue(start, end, "team", team, sizeof(team)) && *team) {
+      keep = scenario->nests;
+    } else if (!strcmp(classname, "info_notnull") && *value(entity, "team")->string) {
       // the points that an artillery piece fires at
-      keep = sortie->artillery;
+      keep = scenario->artillery;
     }
 
     if (keep) {
-      Cg_BufferAppend(&out, start, (size_t) (end - start));
-      Cg_BufferAppend(&out, "\n", 1);
+      Cg_ScenarioWrite(&out, entity, NULL, 0);
     }
   }
 
-  for (size_t i = 0; i < sortie->numFlights; i++) {
-    const CGameSortieFlight *flight = &sortie->flights[i];
+  for (size_t i = 0; i < scenario->numFlights; i++) {
+    const CGameScenarioFlight *flight = &scenario->flights[i];
 
     if (flight->count > 0 && !routed[i] && flight->aircraft && *flight->aircraft && flight->aerodrome && *flight->aerodrome) {
       Cg_BufferFormat(&out, "{\n\t\"classname\" \"info_flight\"\n\t\"name\" \"%s\"\n\t\"aerodrome\" \"%s\"\n"
