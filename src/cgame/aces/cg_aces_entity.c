@@ -926,6 +926,42 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
 }
 
 /**
+ * @see cg_aces.h
+ */
+float Cg_ObjectDistance(void) {
+  return Maxf(cg_objectDistance->value, 0.f) * cgameUnitsPerMetre;
+}
+
+/**
+ * @brief Adds an entity that is a model and nothing more, as a hangar is, as far as `cg_objectDistance`.
+ * @return False if it is another kind of entity, which is not added.
+ */
+static bool Cg_AddObject(ClientEntity *ent) {
+
+  const EntityState *s = &ent->current;
+  const RenderModel *model = s->model1 ? cgi.client->models[s->model1] : NULL;
+
+  if (!IS_MESH_MODEL(model) || s->effects || s->trail) {
+    return false;
+  }
+
+  cgi.AddEntity(cgi.view, &(const RenderEntity) {
+    .id = ent,
+    .model = model,
+    .origin = ent->origin,
+    .angles = ent->angles,
+    .scale = 1.f,
+    .bounds = ent->bounds,
+    .absBounds = ent->absBounds,
+    .lerp = 1.f,
+    .color = Vec4_One(),
+    .fadeDistance = Cg_ObjectDistance(),
+  });
+
+  return true;
+}
+
+/**
  * @brief Presents a player as the aircraft they fly, at the angles it flies at, with its propeller
  * spinning. Our own is where the camera was placed from, so that the two never part, and is drawn
  * around the cockpit as well as from behind.
@@ -943,7 +979,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   }
 
   if (!(ent->current.effects & EF_CLIENT)) {
-    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent)) {
+    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent) && !Cg_AddObject(ent)) {
       previous.AddEntity(ent);
     }
     return;

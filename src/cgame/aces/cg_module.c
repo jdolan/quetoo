@@ -45,6 +45,7 @@ Cvar *cg_buildingDistance;
 Cvar *cg_forceLiveries;
 Cvar *cg_grassDensity;
 Cvar *cg_grassDistance;
+Cvar *cg_objectDistance;
 Cvar *cg_markers;
 Cvar *cg_chart;
 Cvar *cg_chartAlpha;
@@ -92,8 +93,8 @@ static struct {
  * aircraft. And the sun's shadows, which Quetoo casts in four cascades to 1024 units, a few metres
  * here, are cast in six to 2 km: squares of 8 m, 32 m, 128 m, 512 m and 2 km about the eye, in texels
  * of 4 mm to 1 m, and the whole map. Each default is kept, to be restored as the client game shuts
- * down. How far a map's buildings, trees and grass are drawn is aces's own, in `cg_buildingDistance`
- * and its kin.
+ * down. How far a map's buildings, trees and grass are drawn, and hangars, guns and balloons, is aces's
+ * own, in `cg_buildingDistance` and its kin.
  */
 static struct {
   const char *name;
@@ -879,6 +880,7 @@ void Cg_Module_Init(void) {
   cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "3", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
 
   cg_buildingDistance = cgi.AddCvar("cg_buildingDistance", "512", CVAR_ARCHIVE, "The distance, in metres, to which a map's buildings are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
+  cg_objectDistance = cgi.AddCvar("cg_objectDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance. Balloons are drawn four times as far. Aircraft are drawn at any distance.");
   cg_vegetationDistance = cgi.AddCvar("cg_vegetationDistance", "1024", CVAR_ARCHIVE, "The distance, in metres, to which the trees and plants a map scatters (misc_vegetation) are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
   cg_grassDistance = cgi.AddCvar("cg_grassDistance", "128", CVAR_ARCHIVE, "The distance, in metres, to which the grass a map grows around the camera (misc_grass) is drawn, dissolving over the last eighth of it, or 0 for none.");
 

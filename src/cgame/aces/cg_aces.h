@@ -130,6 +130,7 @@ extern Cvar *cg_vegetationDensity;
 extern Cvar *cg_buildingDistance;
 extern Cvar *cg_vegetationDistance;
 extern Cvar *cg_grassDistance;
+extern Cvar *cg_objectDistance;
 
 extern Cvar *cg_markers;
 extern Cvar *cg_chart;
@@ -906,6 +907,12 @@ void Cg_EngineKnockSound(const ClientEntity *ent, int32_t index, const Vec3 engi
  * the balloons, over the client game's hooks.
  */
 void Cg_InstallEntities(void);
+
+/**
+ * @return The distance, in units, to which hangars and guns are drawn, as `cg_objectDistance` sets it,
+ * or 0 for any distance.
+ */
+float Cg_ObjectDistance(void);
 
 /**
  * @brief Forgets what was kept of each entity of the last level, by its number: when its exhaust,
