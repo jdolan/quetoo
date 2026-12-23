@@ -2914,6 +2914,14 @@ START_TEST(bot_leader_escorts_a_crew)
     G_Ai_UpdateEscort(&clients[3], other);
     ck_assert_int_eq(other->escort, 1);
 
+    // the escort goes with the bomber's flight as its lead passes to another
+    *wingman = (GameAiPilot) { 0 };
+    Test_FlightBot(2, &gameTeamList[TEAM_RED], crewed, MakeVec3(100.f, 0.f, 1000.f));
+    bomber->leader = &clients[2];
+    G_Ai_UpdateEscort(&clients[3], other);
+    ck_assert_int_eq(other->escort, 3);
+    bomber->leader = NULL;
+
     // the bomber itself escorts nothing
     G_Ai_UpdateEscort(&clients[0], bomber);
     ck_assert_int_eq(bomber->escort, 0);

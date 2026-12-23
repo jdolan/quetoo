@@ -222,10 +222,11 @@ typedef struct {
   /**
    * @brief How far a fighter leader with nothing to fight flies to escort a bomber or an observation plane
    * that no other leader escorts, and how near to the one it escorts an enemy must be for it to leave its
-   * station for it.
+   * station for it; and how far above the ground an aircraft is before a leader takes it to escort.
    */
   float escortRange;
   float escortEngage;
+  float escortClear;
 
   /**
    * @brief How far a fighter with nothing to fight flies to hunt an enemy balloon, and how many
@@ -562,6 +563,7 @@ static const GameAiDoctrine doctrine = {
   .flightBreak = 5500.f,
   .escortRange = 12000.f,
   .escortEngage = 1200.f,
+  .escortClear = 100.f,
   .huntRange = 9000.f,
   .huntMax = 2,
   .formMillis = 45000,
@@ -1019,6 +1021,17 @@ static bool G_Ai_IsCrewed(const GameClient *cl) {
 }
 
 /**
+ * @return True if the client's aircraft is well clear of the ground beneath it.
+ */
+static bool G_Ai_IsClear(const GameClient *cl) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 below = Vec3_Fmaf(origin, -doctrine.escortClear, Vec3_Up());
+
+  return gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction == 1.f;
+}
+
+/**
  * @return True if the fighter leader may escort the other: a bomber or an observation plane of its team's
  * bots, in the air, that leads or flies alone, is not flying home, is within range and flies at a speed that
  * the fighter can keep, and that no other leader escorts.
@@ -1070,13 +1083,19 @@ void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p) {
   // the choice is the leader's, and its wingmen follow it
   if (!p->leader && !p->defend && !p->landing && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
 
+    // an escort holds to the flight that it has, whichever of its aircraft comes to lead it
     const GameClient *current = G_Ai_Escorted(p);
+    if (current && gamePilots[current->ps.client].leader) {
+      current = gamePilots[current->ps.client].leader;
+    }
+
     if (current && G_Ai_MayEscort(cl, current)) {
       best = current;
     } else if (!p->target && !p->strike) {
       float nearest = FLT_MAX;
       G_ForEachClient(other, {
-        if (G_Ai_MayEscort(cl, other)) {
+        // one is taken only once it is clear of the ground, which it may touch again as it takes off
+        if (G_Ai_MayEscort(cl, other) && G_Ai_IsClear(other)) {
           const float d = Vec3_Distance(cl->entity->s.origin, other->entity->s.origin);
           if (d < nearest) {
             nearest = d;
@@ -1786,7 +1805,8 @@ static const GameEntity *G_Ai_Defend(const GameClient *cl, GameAiPilot *p) {
   int32_t slot = -1;
   float nearest = FLT_MAX;
 
-  if (!p->leader && cl->persistent.team && G_Ai_Aircraft(cl)->numGuns > 0) {
+  // an escort does not leave its station to answer an alarm
+  if (!p->leader && !p->escort && cl->persistent.team && G_Ai_Aircraft(cl)->numGuns > 0) {
 
     const Vec3 origin = cl->entity->s.origin;
 
@@ -3592,7 +3612,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     const GameObjective *o = &objectives[p->defend - 1];
     p->waypoint = Vec3_Scale(Vec3_Add(o->bounds.mins, o->bounds.maxs), .5f);
     p->waypoint.z = 0.f;
-  } else if (straggler > doctrine.regroup) {
+  } else if (straggler > doctrine.regroup && !escortee) {
     p->waypoint = Vec3_Scale(gather, 1.f / count);
   } else if (escortee) {
 
