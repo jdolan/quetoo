@@ -3086,11 +3086,12 @@ static bool G_Ai_Land(const GameClient *cl, GameAiPilot *p, const PMoveAircraft 
 
         // at rest, it finishes its flight as a human pilot does, which clears its aircraft from the runway, and
         // joins again, its name and its score kept, to spawn at a field in a fresh aircraft, and fly
+        const GameTeam *team = cl->persistent.team;
         G_FinishFlight((GameClient *) cl);
         if (cl->persistent.spectator) {
           GameClient *pilot = (GameClient *) cl;
           if (gameLevel.teams) {
-            G_AddClientToTeam(pilot, (G_RequestedTeam(pilot) ?: G_SmallestTeam())->name);
+            G_AddClientToTeam(pilot, (team ?: G_RequestedTeam(pilot) ?: G_SmallestTeam())->name);
           }
           pilot->persistent.spectator = false;
           G_ClientRespawn(pilot, false);
