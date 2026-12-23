@@ -4724,6 +4724,43 @@ START_TEST(bot_attacks_a_balloon_in_passes)
 END_TEST
 
 /**
+ * @brief A wingman left far above its leader comes down to it no more steeply than it would after an
+ * enemy, and near its never-exceed speed not at all, its throttle closed, and turning gently.
+ */
+START_TEST(bot_rejoins_within_its_dive)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t fighter = Test_ArmedAircraft();
+    GameAiPilot *leader = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, MakeVec3(0.f, 0.f, 1000.f));
+    GameAiPilot *p = Test_FlightBot(1, &gameTeamList[TEAM_RED], fighter, MakeVec3(-100.f, 60.f, 2500.f));
+    leader->flying = leader->departed = p->flying = p->departed = true;
+    clients[0].ps.pmState.velocity = clients[1].ps.pmState.velocity = MakeVec3(25.f, 0.f, 0.f);
+    clients[1].ps.pmState.origin = clients[1].entity->s.origin;
+    gameAircraft[1].elevator = gameAircraft[1].ailerons = gameAircraft[1].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[1], &cmd);
+
+    ck_assert_ptr_eq(p->leader, &clients[0]);
+    ck_assert_float_lt(p->direction.z, -.5f);
+    ck_assert_float_ge(p->direction.z, -.71f);
+
+    // at that speed, and crossing its leader's heading
+    clients[1].ps.pmState.velocity = MakeVec3(0.f, Pm_Aircraft(fighter)->vne, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[1], &cmd);
+
+    ck_assert_float_ge(p->direction.z, -.01f);
+    ck_assert_float_eq(p->throttle, 0.f);
+    ck_assert_float_gt(p->direction.y / Vec2_Length(Vec3_XY(p->direction)), .96f);
+  }
+END_TEST
+
+/**
  * @return A way that the aircraft's first gun bears on well within its arcs, the aircraft flying level
  * along x, so that its space is the world's.
  */
@@ -6181,6 +6218,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_crew_evades_an_attacker);
   tcase_add_test(tcase, bot_climbs_away_from_the_edge);
   tcase_add_test(tcase, bot_attacks_a_balloon_in_passes);
+  tcase_add_test(tcase, bot_rejoins_within_its_dive);
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
