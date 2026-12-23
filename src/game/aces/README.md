@@ -997,7 +997,7 @@ pk3, and not beside it, for a terrain's brushes make a large one: Vosges's is 12
 takes, and compresses to 13 MB.
 
 A scenario lays its fields out where it likes, but the heightmap offers it flats: patches painted level, a field's
-size or more, behind each side's lines and clear of woods, roads, rivers and villages, easing back into the land.
+size or more, behind each team's lines and clear of woods, roads, rivers and villages, easing back into the land.
 
 ## Aircraft authoring
 

@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-from toolcommon import open_image
+from toolcommon import load_gray, load_rgb
 
 
 class MaskError(ValueError):
@@ -46,10 +46,9 @@ def fields(terrain, margin, front=None):
 
 def mask(terrain_path, output, margin, front_path=None):
   from PIL import Image
-  from .ground import load_gray
 
-  terrain = np.asarray(open_image(terrain_path, MaskError).convert("RGB"), dtype=np.float64) / 255.0
-  density = fields(terrain, margin, load_gray(front_path) if front_path else None)
+  terrain = load_rgb(terrain_path, MaskError)
+  density = fields(terrain, margin, load_gray(front_path, MaskError) if front_path else None)
   density = np.rint(density * 255.0).astype(np.uint8)
 
   Image.fromarray(np.dstack([density] * 3), "RGB").save(output, optimize=True)

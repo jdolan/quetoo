@@ -34,7 +34,7 @@ import sys
 
 import numpy as np
 
-from toolcommon import open_image, smoothstep
+from toolcommon import load_gray, load_rgb, smoothstep
 
 from .front import FRONT, Front
 
@@ -230,18 +230,6 @@ def season_preset(preset: dict, season: str) -> dict:
 
 class GroundError(ValueError):
   pass
-
-
-def load_gray(path: str):
-  image = open_image(path, GroundError)
-  if image.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
-    return np.asarray(image, dtype=np.float64) / 65535.0
-  return np.asarray(image.convert("L"), dtype=np.float64) / 255.0
-
-
-def load_rgb(path: str):
-  image = open_image(path, GroundError)
-  return np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
 
 
 def at_texels(image, pixels: int, order: int = 1):
@@ -841,10 +829,10 @@ def run(args) -> int:
                         f"multiple of their {coarse}")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
-    heights = load_gray(args.heightmap)
-    terrain = load_rgb(args.terrain) if args.terrain else None
-    front = load_gray(args.front) if args.front else None
-    city = load_gray(args.city) if getattr(args, "city", None) else None
+    heights = load_gray(args.heightmap, GroundError)
+    terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
+    front = load_gray(args.front, GroundError) if args.front else None
+    city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city)
     save(rgb, args.output, args.quality)
     del rgb

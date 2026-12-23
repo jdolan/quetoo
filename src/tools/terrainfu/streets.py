@@ -19,6 +19,8 @@ import math
 
 import numpy as np
 
+from toolcommon import open_image
+
 from .terrainmap import TerrainMapError
 
 # a lane cuts a block no closer than this fraction of its length to its middle, and turns from straight across by
@@ -149,10 +151,10 @@ def run(args) -> int:
   import sys
   from PIL import Image
   try:
-    terrain = np.asarray(Image.open(args.terrain).convert("RGB"))
+    terrain = np.asarray(open_image(args.terrain, StreetsError, "terrain map").convert("RGB"))
     city = None
     if args.city:
-      city = np.asarray(Image.open(args.city).convert("L")) >= 128
+      city = np.asarray(open_image(args.city, StreetsError, "city mask").convert("L")) >= 128
     before = int((terrain[..., 0] >= 128).sum())
     out, lanes = streets(terrain, city, args.size, args.width, args.lane_width, args.block, args.seed)
   except (OSError, StreetsError) as e:

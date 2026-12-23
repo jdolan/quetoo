@@ -22,7 +22,7 @@ import sys
 
 import numpy as np
 
-from toolcommon import open_image
+from toolcommon import load_gray
 
 PRESETS = {
   # the rolling, wooded farmland of the Western Front, as in cappy
@@ -63,14 +63,6 @@ RIVER_WORK = 1024
 
 class TerrainMapError(ValueError):
   pass
-
-
-def load_heights(path: str):
-  """Reads a grayscale heightmap as an array of heights from 0 to 1, its first row to the north."""
-  image = open_image(path, TerrainMapError, "heightmap")
-  if image.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
-    return np.asarray(image, dtype=np.float64) / 65535.0
-  return np.asarray(image.convert("L"), dtype=np.float64) / 255.0
 
 
 def resample(heights, pixels: int):
@@ -650,7 +642,7 @@ def run(args) -> int:
       raise TerrainMapError("the terrain map needs at least 64 pixels across")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise TerrainMapError("the terrain's extent must be square: woods, villages and fields are sized from its x")
-    heights = load_heights(args.heightmap)
+    heights = load_gray(args.heightmap, TerrainMapError, "heightmap")
     town = []
     rgb, villages, woods = overlay(heights, args.size, args.z_range, args.pixels, preset, seed, args.wood,
                                    args.lake, args.river_width, args.city, args.city_block, args.city_angle,

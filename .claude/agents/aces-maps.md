@@ -19,8 +19,8 @@ sections of `src/game/aces/README.md`: "Map authoring", the time-of-day and weat
 
 - **How cappy was built.** It is the reference map.
   - A heightmap goes through `terrainfu`.
-  - Roads, rivers, villages and aerodromes are placed by `sceneryfu`. Both are in `src/tools/`,
-    with their own tests: `cd src/tools; .venv/bin/python3 -m unittest`.
+  - Roads, rivers and villages are in the terrain map, which `terrainfu` makes; `sceneryfu` stands buildings along
+    its roads, and `standinfu` stands each in a brush of its shape. All are in `src/tools/`, with their own tests: `cd src/tools; .venv/bin/python3 -m unittest`.
   - The build is aces-data's `src/aces/maps/Makefile`. The map compiler is quemap.
 - **The front.** It is a line of points that `scripts/aces/cappy_front.sh` paints into the terrain
   and the chart (`target/aces/charts/<map>/chart.jpg`).
