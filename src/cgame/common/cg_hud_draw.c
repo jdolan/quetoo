@@ -89,10 +89,6 @@ static void Cg_SelectWeapon(const int8_t dir) {
     return;
   }
 
-#if !G_WEAPONS // a game without hand-held weapons has none to choose among
-  return;
-#endif
-
   bool has[WEAPON_TOTAL] = { false };
   for (int32_t i = 0; i < WEAPON_TOTAL; i++) {
     has[i] = ps->inventory[WEAPON_FIRST + i] > 0;
@@ -340,10 +336,6 @@ static void Cg_Weapon_Next_f(void) {
  * @brief Console command handler to switch back to the previously held weapon.
  */
 static void Cg_Weapon_Last_f(void) {
-#if !G_WEAPONS // nor one to switch back to
-  return;
-#endif
-
   const PlayerState *ps = &cgi.client->frame.ps;
 
   const int16_t last = cgameHudState.weapon.last;
