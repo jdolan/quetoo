@@ -77,6 +77,17 @@ extern const CGameRealismSetting cgameRealismSettings[];
 extern const size_t cgameNumRealismSettings;
 
 /**
+ * @brief The team that is ahead of every other, as the game reckons it: on objective points, where they
+ * differ, which they do only where the level plays for them, or else on points.
+ * @param points Each team's points.
+ * @param objectives Each team's objective points.
+ * @param count The number of teams.
+ * @param onObjectives Set to true if it is ahead on objective points.
+ * @return The index of the team, or -1 if the match is drawn.
+ */
+int32_t Cg_LeadingTeam(const int32_t *points, const int32_t *objectives, size_t count, bool *onObjectives);
+
+/**
  * @brief The scenario that the Sortie tab starts from, `scenarios/<map>/<template>.ent`, which holds all that its map
  * can have, and the scenario that it writes to play, which the menu lists for no map. The played one is a scenario of
  * the map, as any other, and so cannot begin with the underscore that marks a part of one.

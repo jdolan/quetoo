@@ -77,8 +77,9 @@ static bool installed;
 /**
  * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the debrief, which
  * shows before it once a flight is finished, and whether it is to; the aircraft viewer; when the pilot
- * died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; and
- * whether it has been seen since it was opened, after which Escape may hide it.
+ * died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; whether
+ * it has been seen since it was opened, after which Escape may hide it; and whether the match is over, and
+ * the debrief is its.
  */
 static struct {
   MainViewController *mainMenu;
@@ -88,6 +89,7 @@ static struct {
   AircraftViewerViewController *viewer;
   uint32_t died, rested;
   bool respawnOpened, respawnShown;
+  bool intermission;
 } module;
 
 /**
@@ -236,6 +238,18 @@ static bool Cg_RespawnIsOpen(void) {
 }
 
 /**
+ * @return The debrief, made as it is first asked for.
+ */
+static DebriefViewController *Cg_Debrief(void) {
+
+  if (!module.debrief) {
+    module.debrief = (DebriefViewController *) $((ViewController *) alloc(DebriefViewController), init);
+  }
+
+  return module.debrief;
+}
+
+/**
  * @brief Reads what the flight that the pilot has finished did, and readies its debrief.
  */
 static void Cg_ParseDebrief(void) {
@@ -255,11 +269,7 @@ static void Cg_ParseDebrief(void) {
   const int32_t aircraft = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
   Str_Copy(debrief.aircraft, Pm_Aircraft(Mini(Maxi(aircraft, 0), Pm_NumAircraft() - 1))->title, sizeof(debrief.aircraft));
 
-  if (!module.debrief) {
-    module.debrief = (DebriefViewController *) $((ViewController *) alloc(DebriefViewController), init);
-  }
-
-  $(module.debrief, setDebrief, &debrief);
+  $(Cg_Debrief(), setFlight, &debrief);
   module.debriefing = true;
 }
 
@@ -284,6 +294,56 @@ static void Cg_CloseRespawn(void) {
 }
 
 /**
+ * @brief Takes the keys from the game for the menu that shows between the main menu's, the first time it
+ * may: at once, or as the console that had them closes. Once it has been seen, Escape hides it.
+ */
+static void Cg_ShowWaitingMenu(void) {
+
+  if (cgi.TopViewController() != (ViewController *) module.mainMenu) {
+    return;
+  }
+
+  if (cgi.GetKeyDest() == KEY_UI) {
+    module.respawnShown = true;
+  } else if (!module.respawnShown && cgi.GetKeyDest() == KEY_GAME) {
+    cgi.SetKeyDest(KEY_UI);
+    module.respawnShown = true;
+  }
+}
+
+/**
+ * @brief Debriefs the match once it is over: who won, what the pilot did in it, and what may be played next.
+ * Escape hides it, for the scene, over which the HUD shows the scores and the vote.
+ */
+static void Cg_UpdateIntermission(void) {
+
+  if (!module.mainMenu) {
+    return;
+  }
+
+  DebriefViewController *debrief = Cg_Debrief();
+
+  if (!module.intermission) {
+    $(debrief, setMatch);
+    $(module.mainMenu, showViewController, (ViewController *) debrief);
+
+    module.intermission = true;
+    module.respawnOpened = module.respawnShown = module.debriefing = false;
+  } else if (!Cg_MenuIsOpen((ViewController *) debrief) && cgi.GetKeyDest() == KEY_GAME) {
+    $(module.mainMenu, showViewController, (ViewController *) debrief);
+  }
+
+  if (Cg_MenuIsOpen((ViewController *) debrief)) {
+    Cg_ShowWaitingMenu();
+  }
+
+  // a practice match, which the menu pauses, would never send its result
+  Cg_Practice_Resume();
+
+  $(debrief, update);
+}
+
+/**
  * @brief Opens the respawn menu as the pilot joins, as a spectator who has not chosen their team,
  * or a moment after they die; counts down in it while it is up; and closes it once they fly. It
  * shows in the main menu, between its menus, so that the pilot may change their settings, or
@@ -295,6 +355,16 @@ static void Cg_CloseRespawn(void) {
  * finished a flight sees its debrief first, at once.
  */
 static void Cg_UpdateRespawn(void) {
+
+  if (cgameState.nextMap.active && !cgi.client->demoServer) {
+    Cg_UpdateIntermission();
+    return;
+  }
+
+  if (module.intermission) {
+    module.intermission = false;
+    Cg_CloseRespawn();
+  }
 
   const PlayerState *ps = &cgi.client->frame.ps;
 
@@ -370,13 +440,8 @@ static void Cg_UpdateRespawn(void) {
     module.respawnShown = false;
   }
 
-  if (Cg_RespawnIsOpen() && cgi.TopViewController() == (ViewController *) module.mainMenu) {
-    if (cgi.GetKeyDest() == KEY_UI) {
-      module.respawnShown = true;
-    } else if (!module.respawnShown && cgi.GetKeyDest() == KEY_GAME) {
-      cgi.SetKeyDest(KEY_UI);
-      module.respawnShown = true;
-    }
+  if (Cg_RespawnIsOpen()) {
+    Cg_ShowWaitingMenu();
   }
 
   if (module.debriefing) {
@@ -418,7 +483,13 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
  */
 void Cg_FlyOrFinishFlight(void) {
 
-  if (Cg_InFlight()) {
+  if (module.intermission) {
+    return;
+  }
+
+  if (module.debriefing && Cg_MenuIsOpen((ViewController *) module.debrief)) {
+    Cg_EndDebrief();
+  } else if (Cg_InFlight()) {
     Cg_Practice_Resume();
 
     cgi.Cbuf("finishFlight\n");
@@ -430,8 +501,9 @@ void Cg_FlyOrFinishFlight(void) {
 }
 
 /**
- * @brief Titles the secondary menu's button for what it does: Finish Flight while the pilot flies, and
- * Fly while they do not, which waits on their choosing where.
+ * @brief Titles the secondary menu's button for what it does: Finish Flight while the pilot flies; Continue
+ * at the debrief of a flight; and else Fly, which waits on their choosing where. Once the match is over, it
+ * does nothing, and counts down to the next, which a practice match has none of.
  */
 static void Cg_UpdateFlyButton(void) {
 
@@ -440,16 +512,30 @@ static void Cg_UpdateFlyButton(void) {
     return;
   }
 
-  const bool flying = Cg_InFlight();
+  char title[MAX_QPATH];
+  bool enabled = true;
 
-  const char *title = flying ? "Finish Flight" : "Fly";
+  if (module.intermission) {
+    char *time = MVC_StripColorEscapes(cgi.ConfigString(CS_TIME));
+    Str_Copy(title, cgameState.nextMap.practice ? "Battle over" : va("Next battle in %s", time + strspn(time, " ")), sizeof(title));
+    free(time);
+
+    enabled = false;
+  } else if (module.debriefing && Cg_MenuIsOpen((ViewController *) module.debrief)) {
+    Str_Copy(title, "Continue", sizeof(title));
+  } else if (Cg_InFlight()) {
+    Str_Copy(title, "Finish Flight", sizeof(title));
+  } else {
+    Str_Copy(title, "Fly", sizeof(title));
+    enabled = Cg_ChosenSpawnPlace() || !cgameState.numTeams;
+  }
+
   if (Str_Compare(fly->title->text ?: "", title)) {
     $(fly->title, setText, title);
   }
 
   Control *control = (Control *) fly;
 
-  const bool enabled = flying || Cg_ChosenSpawnPlace() || !cgameState.numTeams;
   const unsigned int state = enabled ? control->state & ~ControlStateDisabled : control->state | ControlStateDisabled;
   if (state != control->state) {
     control->state = state;
@@ -871,7 +957,7 @@ static void Cg_StateDidClear_Aces(void) {
   Cg_CloseRespawn();
 
   module.died = 0;
-  module.respawnOpened = module.respawnShown = module.debriefing = false;
+  module.respawnOpened = module.respawnShown = module.debriefing = module.intermission = false;
 }
 
 /**
@@ -1068,7 +1154,7 @@ void Cg_Module_Shutdown(void) {
 
   module.respawn = release(module.respawn);
   module.debrief = release(module.debrief);
-  module.debriefing = false;
+  module.debriefing = module.intermission = false;
   module.viewer = release(module.viewer);
   module.respawnOpened = module.respawnShown = false;
   module.died = 0;
