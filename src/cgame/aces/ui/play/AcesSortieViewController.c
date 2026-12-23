@@ -62,7 +62,7 @@ static const struct {
 /**
  * @brief The names that the flights go by, which the game's messages say as a flight takes off.
  */
-static const char *sortieFlightNames[SORTIE_NUM_FLIGHTS] = {
+static const char *sortieFlightNames[CGAME_SCENARIO_MAX_FLIGHTS] = {
   "Friendly Flight A", "Friendly Flight B", "Friendly Flight C", "Friendly Flight D",
   "Enemy Flight A", "Enemy Flight B", "Enemy Flight C", "Enemy Flight D"
 };
@@ -70,7 +70,7 @@ static const char *sortieFlightNames[SORTIE_NUM_FLIGHTS] = {
 /**
  * @brief How many each flight starts with.
  */
-static const char *sortieFlightCounts[SORTIE_NUM_FLIGHTS] = { "1", "0", "0", "0", "2", "0", "0", "0" };
+static const char *sortieFlightCounts[CGAME_SCENARIO_MAX_FLIGHTS] = { "1", "0", "0", "0", "2", "0", "0", "0" };
 
 #pragma mark - Private
 
@@ -145,7 +145,7 @@ static void fillAircraft(AcesSortieViewController *self, size_t flight) {
 static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t nth) {
 
   Select *select = self->flights[flight].aerodrome;
-  const int32_t team = flight < 4 ? flyingFor(self) : 3 - flyingFor(self);
+  const int32_t team = flight < SORTIE_FLIGHTS_PER_TEAM ? flyingFor(self) : 3 - flyingFor(self);
 
   self->filling = true;
   $(select, removeAllOptions);
@@ -204,8 +204,8 @@ static void loadScenario(AcesSortieViewController *self, const char *map) {
                                               lengthof(self->aerodromes));
   }
 
-  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
-    fillAerodromes(self, i, i & 3);
+  for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
+    fillAerodromes(self, i, i % SORTIE_FLIGHTS_PER_TEAM);
   }
 }
 
@@ -274,11 +274,11 @@ static void didSelectOption(Select *select, Option *option) {
   if (select == this->map) {
     loadScenario(this, option ? option->value : NULL);
   } else if (select == this->team) {
-    for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
-      fillAerodromes(this, i, i & 3);
+    for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
+      fillAerodromes(this, i, i % SORTIE_FLIGHTS_PER_TEAM);
     }
   } else {
-    for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+    for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
       if (select == this->flights[i].aerodrome) {
         fillAircraft(this, i);
       }
@@ -310,10 +310,10 @@ static void fly(Button *button) {
   };
 
   // the flights, whose aircraft are named by their options' values, one more than their index
-  char aircraft[SORTIE_NUM_FLIGHTS][MAX_QPATH];
-  const CGameScenarioAerodrome *aerodromes[SORTIE_NUM_FLIGHTS];
+  char aircraft[CGAME_SCENARIO_MAX_FLIGHTS][MAX_QPATH];
+  const CGameScenarioAerodrome *aerodromes[CGAME_SCENARIO_MAX_FLIGHTS];
 
-  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+  for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
     *aircraft[i] = '\0';
 
     const Option *aircraftOption = $(this->flights[i].aircraft, selectedOption);
@@ -333,15 +333,15 @@ static void fly(Button *button) {
     return;
   }
 
-  int32_t count[SORTIE_NUM_FLIGHTS];
-  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+  int32_t count[CGAME_SCENARIO_MAX_FLIGHTS];
+  for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
     count[i] = countOf(this->flights[i].count, 0);
   }
 
   // the first flight includes the player
   count[0] = Maxi(1, countOf(this->flights[0].count, 1)) - 1;
 
-  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+  for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
     if (count[i] > 0 && aerodromes[i] && *aircraft[i]) {
       scenario.flights[scenario.numFlights++] = (CGameScenarioFlight) {
         .name = sortieFlightNames[i],
@@ -518,7 +518,7 @@ static void loadView(ViewController *self) {
     ((Control *) toggles[i])->state = ControlStateSelected;
   }
 
-  for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
+  for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
     $(this->flights[i].count, setAttributedText, sortieFlightCounts[i]);
 
     this->flights[i].aerodrome->delegate.self = this;

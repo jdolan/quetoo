@@ -39,11 +39,11 @@ typedef struct AcesSortieViewControllerInterface AcesSortieViewControllerInterfa
 #define SORTIE_MAX_AERODROMES 32
 
 /**
- * @brief The flights that the Sortie tab asks for: A to D of the player's team, then A to D of the enemy's, one for each
- * of an aerodrome of a team's four. A flight is a count, an aircraft and an aerodrome, and all are optional but the player's own, which
- * includes the player.
+ * @brief The flights that the Sortie tab asks for, which are all that a scenario takes, `CGAME_SCENARIO_MAX_FLIGHTS`:
+ * A to D of the player's team, then A to D of the enemy's, each for one of an aerodrome of a team's four. A flight is a
+ * count, an aircraft and an aerodrome, and all are optional but the player's own, which includes the player.
  */
-#define SORTIE_NUM_FLIGHTS 8
+#define SORTIE_FLIGHTS_PER_TEAM (CGAME_SCENARIO_MAX_FLIGHTS / 2)
 
 /**
  * @brief The AcesSortieViewController type.
@@ -82,7 +82,7 @@ struct AcesSortieViewController {
   struct {
     TextView *count;
     Select *aircraft, *aerodrome;
-  } flights[SORTIE_NUM_FLIGHTS];
+  } flights[CGAME_SCENARIO_MAX_FLIGHTS];
 
   /**
    * @brief The Fly Now button.
