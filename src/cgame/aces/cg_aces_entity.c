@@ -933,6 +933,14 @@ float Cg_ObjectDistance(void) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+bool Cg_BeyondShadows(const Vec3 origin) {
+  return cg_shadowDistance->value > 0.f &&
+         Vec3_Distance(cgi.view->origin, origin) > cg_shadowDistance->value * cgameUnitsPerMetre;
+}
+
+/**
  * @brief Adds an entity that is a model and nothing more, as a hangar is, as far as `cg_objectDistance`.
  * @return False if it is another kind of entity, which is not added.
  */
@@ -966,7 +974,7 @@ static bool Cg_AddObject(ClientEntity *ent) {
  * spinning. Our own is where the camera was placed from, so that the two never part, and is drawn
  * around the cockpit as well as from behind.
  */
-static void Cg_AddEntity_Aces(ClientEntity *ent) {
+static void Cg_AddEntityOf(ClientEntity *ent) {
 
   if (ent->current.effects & EF_FLARE) {
     Cg_AddFlare(ent);
@@ -1247,6 +1255,24 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       e.effects = effects;
 
       cgi.AddEntity(cgi.view, &e);
+    }
+  }
+}
+
+/**
+ * @brief Adds the entity, and takes the shadows from all that it adds, parts and crew among it, if it is
+ * far off, but never from our own aircraft or the one we follow. Its shadow goes all at once, by the
+ * entity's own distance.
+ */
+static void Cg_AddEntity_Aces(ClientEntity *ent) {
+
+  const int32_t first = cgi.view->numEntities;
+
+  Cg_AddEntityOf(ent);
+
+  if (ent != cgi.client->entity && Cg_BeyondShadows(ent->origin)) {
+    for (int32_t i = first; i < cgi.view->numEntities; i++) {
+      cgi.view->entities[i].effects |= EF_NO_SHADOW;
     }
   }
 }

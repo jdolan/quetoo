@@ -552,7 +552,11 @@ void Cg_AddPieces(void) {
         member->e.effects |= EF_BLEND | EF_NO_SHADOW;
       }
 
-      cgi.AddEntity(cgi.view, &member->e);
+      // not on the piece's own effects, which last as it does, and the eye may come near again
+      RenderEntity *added = cgi.AddEntity(cgi.view, &member->e);
+      if (added && Cg_BeyondShadows(member->e.origin)) {
+        added->effects |= EF_NO_SHADOW;
+      }
     }
   }
 }
