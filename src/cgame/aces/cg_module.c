@@ -112,6 +112,9 @@ static struct {
   // the sun on the fields and the clouds runs past what the display shows, where Quetoo's lights
   // indoors rarely do: ACES rolls it off where none would clip it
   { .name = "r_tonemap", .value = "1" },
+  // and the blue of a bright sky alone runs past it, so that much bloom, as Quetoo's lamps have, would
+  // paint the sky violet
+  { .name = "r_bloom", .value = "1" },
 };
 
 /**
