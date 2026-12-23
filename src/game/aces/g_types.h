@@ -157,11 +157,18 @@ typedef enum {
 #define BALLOON_WINCH termination
 
 /**
- * @brief The field of `EntityState` that an aircraft carries its engine's mixture in, which no other
- * field of an aircraft's needs: its Pm_MixtureExcess while the engine runs, in twentieths, else 0,
- * so that every client sees a rich engine's smoke, and hears a misfiring one cough.
+ * @brief The field of `EntityState` that an aircraft carries where its pilot looks in, as `Pm_Look` has
+ * it, so that every client sees them turn their head: the pitch in `x`, and the bearing in `y`. Its `z`
+ * is `AIRCRAFT_MIXTURE`.
  */
-#define AIRCRAFT_MIXTURE termination.x
+#define AIRCRAFT_LOOK termination
+
+/**
+ * @brief The field of `EntityState` that an aircraft carries its engine's mixture in: its
+ * Pm_MixtureExcess while the engine runs, in twentieths, else 0, so that every client sees a rich
+ * engine's smoke, and hears a misfiring one cough. `AIRCRAFT_LOOK` leaves it this component.
+ */
+#define AIRCRAFT_MIXTURE termination.z
 
 /**
  * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by

@@ -1169,7 +1169,7 @@ void Cg_CrewFired(const ClientEntity *ent, int32_t mount, const Vec3 velocity) {
  */
 static void Cg_AnimatePilot(CGameCrewman *c, const ClientEntity *ent) {
 
-  const Vec3 look = ent->current.termination;
+  const Vec3 look = ent->current.AIRCRAFT_LOOK;
 
   const float seconds = Minf((cgi.client->unclampedTime - c->turned) / 1000.f, .1f);
   c->turned = cgi.client->unclampedTime;
@@ -1377,6 +1377,11 @@ void Cg_ClearAircraft(void) {
   // and the respawn menu's pilot, whose media were the last level's
   memset(&previewInfo, 0, sizeof(previewInfo));
   *previewString = '\0';
+
+  // and the crews and their guns, by the last level's entity numbers and its clock, which starts again at 0
+  memset(crewmen, 0, sizeof(crewmen));
+  memset(previewCrew, 0, sizeof(previewCrew));
+  memset(mountFired, 0, sizeof(mountFired));
 }
 
 /**
