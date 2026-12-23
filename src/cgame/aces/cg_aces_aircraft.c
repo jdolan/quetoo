@@ -858,6 +858,14 @@ static float mountElevation[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
 #define CG_CREW_STEP 10.f
 
 /**
+ * @brief How far a pilot turns their head to either side, and their shoulders with it beyond that, in
+ * degrees; and how fast they turn to look, in degrees a second.
+ */
+#define CG_PILOT_HEAD 70.f
+#define CG_PILOT_TWIST 60.f
+#define CG_PILOT_GLANCE 240.f
+
+/**
  * @brief The aircraft in flight in the frame, which gunners watch, gathered once a frame.
  */
 static struct {
@@ -1011,12 +1019,12 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
  * at the frames of its sequence, the torso's or the legs'. He faces `yaw` degrees left of the nose:
  * standing, the whole of him, about the seat; seated, his torso, about its tag. His head looks `pitch`
  * degrees up, about its tag. A model without sequences, or a crewman with none given, is drawn whole at
- * its first frame, facing the nose. He wears the client info's shirt, pants and helmet colors, or
- * where it has none, his materials' own.
+ * its first frame, facing the nose. His head turns `headYaw` degrees left about its tag besides. He
+ * wears the client info's shirt, pants and helmet colors, or where it has none, his materials' own.
  */
 static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const PMoveSeat *seat, const CGameClientInfo *ci,
                          ClientEntityAnimation *torsoAnimation, ClientEntityAnimation *legsAnimation, float yaw,
-                         float pitch) {
+                         float headYaw, float pitch) {
 
   if (!IS_MESH_MODEL(ci->head) || !IS_MESH_MODEL(ci->torso) || !IS_MESH_MODEL(ci->legs)) {
     return;
@@ -1098,6 +1106,7 @@ static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const P
 
   // a pitch, as a view's, is positive down
   head.angles.x = -pitch;
+  head.angles.y = headYaw;
 
   cgi.AddEntity(view, &head);
 }
@@ -1150,6 +1159,23 @@ void Cg_CrewFired(const ClientEntity *ent, int32_t mount, const Vec3 velocity) {
 }
 
 /**
+ * @brief Turns the pilot's head and shoulders toward where their aircraft carries that they look: they
+ * turn no farther than they can, and do not turn through their back from one shoulder to the other.
+ */
+static void Cg_AnimatePilot(CGameCrewman *c, const ClientEntity *ent) {
+
+  const Vec3 look = ent->current.termination;
+
+  const float seconds = Minf((cgi.client->unclampedTime - c->turned) / 1000.f, .1f);
+  c->turned = cgi.client->unclampedTime;
+
+  const float step = CG_PILOT_GLANCE * seconds;
+  const float yaw = Clampf(look.y, -(CG_PILOT_HEAD + CG_PILOT_TWIST), CG_PILOT_HEAD + CG_PILOT_TWIST);
+  c->yaw += Clampf(yaw - c->yaw, -step, step);
+  c->pitch += Clampf(Clampf(look.x, -CG_CREW_NOD, CG_CREW_NOD) - c->pitch, -step, step);
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit,
@@ -1170,19 +1196,24 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, c
 
     if (i == 0) {
       if (pilot && !cockpit) {
-        if (ent) {
-          // the pilot's sequences are the server's, as any player's
-          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, 0.f, 0.f);
+        if (wreck) {
+          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, 0.f, 0.f, 0.f);
+        } else if (ent) {
+          // the pilot's sequences are the server's, as any player's, but they look where they look
+          Cg_AnimatePilot(c, ent);
+          const float head = Clampf(c->yaw, -CG_PILOT_HEAD, CG_PILOT_HEAD);
+          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, c->yaw - head, head,
+                       c->pitch);
         } else {
           Cg_SetCrewAnimation(&c->torso, ANIM_TORSO_STAND1, phase);
           Cg_SetCrewAnimation(&c->legs, ANIM_LEGS_IDLECR, phase);
-          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &c->torso, &c->legs, 0.f, 0.f);
+          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &c->torso, &c->legs, 0.f, 0.f, 0.f);
         }
       }
     } else {
       Cg_AnimateCrewman(c, a, i, wreck, ent ? mountFired[number] : NULL, mountBearing[number], mountElevation[number],
                         enemies, numEnemies, phase);
-      Cg_AddSeated(view, aircraft, &a->seats[i], &crewInfo, &c->torso, &c->legs, wreck ? 0.f : c->yaw,
+      Cg_AddSeated(view, aircraft, &a->seats[i], &crewInfo, &c->torso, &c->legs, wreck ? 0.f : c->yaw, 0.f,
                    wreck ? 0.f : c->pitch);
     }
   }

@@ -356,6 +356,9 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const PMoveControls flown = Pm_FlownControls();
   ent->s.data = Pm_PackAircraftData(&flown, s->rpm, G_LostSurfaces(s));
 
+  // where the pilot looks, for others to see their head turn
+  ent->s.termination = Pm_Look(cl->angles, cmd->muzzle);
+
   ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE | EF_ENGINE_STATE);
   if (s->fire) {
     ent->s.effects |= EF_ENGINE_FIRE;

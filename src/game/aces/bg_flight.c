@@ -1252,3 +1252,29 @@ float Pm_GunnerTurn(float yaw, float face, float seconds) {
 bool Pm_GunnerFacing(float yaw, float face) {
   return fabsf(Pm_GunnerDelta(yaw, face)) <= PM_GUNNER_FACING;
 }
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_LookPoint(const Vec3 dir) {
+  const Vec3 point = Vec3_Scale(Vec3_Normalize(dir), PM_LOOK_REACH);
+  return MakeVec3(roundf(point.x), roundf(point.y), roundf(point.z));
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle) {
+
+  if (Vec3_Equal(muzzle, Vec3_Zero())) {
+    return Vec3_Zero();
+  }
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  const float ahead = Vec3_Dot(muzzle, forward), left = -Vec3_Dot(muzzle, right);
+
+  return MakeVec3(Degrees(atan2f(Vec3_Dot(muzzle, up), sqrtf(ahead * ahead + left * left))),
+                  Degrees(atan2f(left, ahead)), 0.f);
+}

@@ -2579,8 +2579,8 @@ static bool G_Ai_Hurt(const GameClient *cl) {
 }
 
 /**
- * @return The enemy fighter that the observer evades, or NULL: the nearest enemy aircraft with guns of its
- * own that it sees, within the evade range.
+ * @return The enemy fighter that threatens the bot, which an observer evades, or NULL: the nearest enemy
+ * aircraft with guns of its own that it sees, within the evade range.
  */
 static const GameClient *G_Ai_Threat(const GameClient *cl) {
 
@@ -4037,6 +4037,11 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   G_Ai_ProfileRoll(cl, p, &controls, direction, wind);
 
   Pm_EncodeControls(&controls, cmd);
+
+  // it looks at an enemy close by, or else at what it attacks, which its head shows
+  const GameClient *threat = G_Ai_Threat(cl);
+  const GameEntity *seen = threat ? threat->entity : p->target;
+  cmd->muzzle = seen ? Pm_LookPoint(Vec3_Subtract(seen->s.origin, cl->entity->s.origin)) : Vec3_Zero();
 
   // a bot never switches its magnetos off: it starts its engine by opening the throttle; and it
   // engages the auto-level while it is stalled, short of a spin

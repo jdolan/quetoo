@@ -1116,9 +1116,13 @@ the Entente's blue and the Central Powers' red.
 Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: crouching is sitting.
 
 - **The pilot** runs the sequences the server sends, as any player does. `G_ClientAnimation_Aces`
-  sits him (`LEGS_IDLECR`) at ease (`TORSO_STAND1`), and every 8 to 20 seconds he looks over his
-  left shoulder and then his right (`TORSO_DROP`, `TORSO_RAISE`). His guns shake him
-  (`TORSO_ATTACK1`), and `wave` waves (`TORSO_GESTURE`); either plays out before he looks about.
+  sits him (`LEGS_IDLECR`) at ease (`TORSO_STAND1`). His guns shake him (`TORSO_ATTACK1`), and `wave`
+  waves (`TORSO_GESTURE`).
+- **His look.** His head turns where he looks, so that others see him check his six: as far as 70°
+  either way, his shoulders 60° more, and up or down 40°. A player's client sends where they look in
+  each command's muzzle, which also aims the flare pistol; a bot looks at an enemy close by, or else at
+  what it attacks. The server carries it on the aircraft, in `EntityState::termination`
+  (`Pm_Look`).
 - **The crew**, observers and gunners, run sequences the client game chooses, for nothing is sent
   for them. A crewman whose seat is within 1 m of a mount's muzzle, and nearer it than any other's,
   works that gun. He stands at the ready (`TORSO_STAND2`), its recoil shakes him as it fires
