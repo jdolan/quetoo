@@ -37,6 +37,6 @@ void Cl_S_Restart_f(void) {
   S_Init();
 
   if (cls.state == CL_ACTIVE) {
-    Cl_LoadMedia();
+    Cl_ReloadMedia();
   }
 }
