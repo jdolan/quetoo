@@ -4574,6 +4574,45 @@ START_TEST(balloon_friendly_fire) {
 } END_TEST
 
 /**
+ * @brief A bot with a balloon abeam and overhead, inside its turn, flies on and climbs rather than circle
+ * under it, and turns back for its pass once it is out, and level with it.
+ */
+START_TEST(bot_attacks_a_balloon_in_passes)
+  {
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const Vec3 balloon = balloonEntity.s.origin;
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(),
+                                    Vec3_Add(balloon, MakeVec3(0.f, -100.f, -200.f)));
+    p->flying = p->departed = true;
+    clients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_ptr_eq(p->target, &balloonEntity);
+    ck_assert_float_gt(p->direction.x, .9f);
+    ck_assert(p->extending);
+
+    clients[0].entity->s.origin = Vec3_Add(balloon, MakeVec3(0.f, -700.f, 20.f));
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 270.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(0.f, -40.f, 0.f);
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(!p->extending);
+    ck_assert_float_gt(p->direction.y, .9f);
+  }
+END_TEST
+
+/**
  * @return A way that the aircraft's first gun bears on well within its arcs, the aircraft flying level
  * along x, so that its space is the world's.
  */
@@ -6030,6 +6069,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_reserves_its_crews_slots);
   tcase_add_test(tcase, flight_crew_evades_an_attacker);
   tcase_add_test(tcase, bot_climbs_away_from_the_edge);
+  tcase_add_test(tcase, bot_attacks_a_balloon_in_passes);
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
