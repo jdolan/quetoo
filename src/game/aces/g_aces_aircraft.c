@@ -281,6 +281,7 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   G_RefitAircraft(s, !aerodrome || aerodrome->air, spawn->origin.z);
 
   gamePilots[cl->ps.client] = (GameAiPilot) { 0 };
+  s->sortieStart = cl->persistent.flightTime;
 
   // the respawn has cleared the statistics, from which the movement reads the aircraft, and they
   // are not written again until the frame ends: without them, the moves until then fly aircraft 0,

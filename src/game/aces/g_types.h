@@ -656,6 +656,11 @@ typedef struct {
    * which the objective limit ends a match by.
    */
   uint16_t objectives;
+
+  /**
+   * @brief Times taken prisoner.
+   */
+  uint16_t captures;
 } GameScore;
 
 /**
@@ -1791,6 +1796,11 @@ typedef struct {
    * @brief Objective points: what the pilot scored toward the mission's objectives.
    */
   uint32_t objectives;
+
+  /**
+   * @brief Times taken prisoner: the flights that ended on the enemy's ground, or in no man's land.
+   */
+  uint32_t captures;
 } GameClientPersistent;
 
 /**
