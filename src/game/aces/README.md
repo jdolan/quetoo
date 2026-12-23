@@ -263,8 +263,12 @@ stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map'
 A field's hangars, its `misc_hangar`s, are the scenario's, as its windsock is, and not the map's: a map compiles
 in only the buildings whose box hulls it needs. A hangar is a server-side entity, solid as a box that does not
 turn, about its footprint turned to its angle, so that an aircraft that strikes it crashes and shots stop on it. It
-can not be damaged. Stand it at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the
-hangar's footprint. The client game draws its model.
+can not be damaged. It is set down on the highest ground under its footprint, its walls running on below its
+floor, so that it never floats on a slope. Stand it at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the
+hangar's footprint. The client game draws its model. It comes in three sizes, each its `model` and its `mins` and
+`maxs`: `hangar.obj`, 8.1 m to the ridge and the default, `hangar-medium.obj`, 10.8 m on the same footprint, and
+`hangar-large.obj`, 45 by 52 m, wide enough for two Gothas abreast. aces-data's `scripts/aces/place_hangars.py`
+gives each field's row of four a mix of them, with a large one at a field or more of each team on every map.
 
 The gusts are heard: a rush of wind that swells as each comes, as hard as it blows above the mean,
 and dies away after it, with a whistle over it in the strongest, and under it a breath of a strong
