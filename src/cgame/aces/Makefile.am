@@ -61,7 +61,6 @@ cguicontrols_DATA = \
 	ui/controls/DevicesTab.json \
 	ui/controls/FlightControlsViewController.css \
 	ui/controls/FlightTab.json \
-	ui/controls/GeneralTab.json \
 	ui/controls/ViewTab.json
 
 cguiplaydir = \

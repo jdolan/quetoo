@@ -151,6 +151,12 @@
   text-transform: uppercase;
 }
 
+#main Button:disabled,
+#dialog Button:disabled {
+  background-color: #d8c8a2;
+  border-color: #b5a17c;
+}
+
 /* The fields are paper, edged in the borders' brown */
 
 #main TextView,
