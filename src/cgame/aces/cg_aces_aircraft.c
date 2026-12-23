@@ -814,6 +814,11 @@ typedef struct {
    */
   float yaw;
   uint32_t turned;
+
+  /**
+   * @brief How far he looks up, in degrees, or down, if negative: his head's, alone.
+   */
+  float pitch;
 } CGameCrewman;
 
 /**
@@ -824,11 +829,12 @@ static CGameCrewman crewmen[MAX_ENTITIES][MAX_AIRCRAFT_SEATS];
 static CGameCrewman previewCrew[MAX_AIRCRAFT_SEATS];
 
 /**
- * @brief When each mount of each entity's aircraft last fired, in client time, and its bearing then,
- * in degrees left of the nose.
+ * @brief When each mount of each entity's aircraft last fired, in client time, and its bearing and
+ * elevation then, in degrees left of the nose and above the aircraft's horizon.
  */
 static uint32_t mountFired[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
 static float mountBearing[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
+static float mountElevation[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
 
 /**
  * @brief How long after a mount fires its gunner's shoulders shake with its recoil, in milliseconds.
@@ -842,9 +848,16 @@ static float mountBearing[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
 #define CG_CREW_AIM 4000
 
 /**
- * @brief How fast a gunner turns to the way his gun fires, and back, in degrees a second.
+ * @brief How fast a gunner turns, and looks up or down, to an enemy or the way his gun fires, and back,
+ * in degrees a second: half a turn in half a second, well within the 0.9 s that the quickest gunner
+ * takes to open fire on an enemy come into his arcs (`Pm_GunnerReaction`).
  */
-#define CG_CREW_TURN 240.f
+#define CG_CREW_TURN 360.f
+
+/**
+ * @brief How far a gunner looks up or down, in degrees, with his head alone.
+ */
+#define CG_CREW_NOD 40.f
 
 /**
  * @brief How far a seated gunner twists at the waist, either way, in degrees.
@@ -861,6 +874,47 @@ static float mountBearing[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
  * so that he has it in his eye long before he may fire on it.
  */
 #define CG_CREW_WATCH (2.f * PM_GUNNER_RANGE)
+
+/**
+ * @brief How far beyond his gun's arcs of bearing, in degrees, a gunner watches an enemy that it does not
+ * bear on, at any elevation: one under his tail, or dead astern, that he will fire on as it comes into
+ * his arcs, and so faces already.
+ */
+#define CG_CREW_GLANCE 30.f
+
+/**
+ * @return The index of the enemy, of those at their positions in the aircraft's space, whom the gunner
+ * at the mount watches, within `CG_CREW_WATCH`, or -1: the nearest his gun bears on, or else the nearest
+ * within `CG_CREW_GLANCE` of its arcs of bearing, at any elevation.
+ */
+static int32_t Cg_CrewWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *enemies, int32_t count) {
+
+  const int32_t bears = Pm_MountChoose(a, mount, enemies, count, CG_CREW_WATCH);
+  if (bears != -1) {
+    return bears;
+  }
+
+  const PMoveMount *m = &a->mounts[mount];
+
+  int32_t best = -1;
+  float nearest = CG_CREW_WATCH;
+
+  for (int32_t i = 0; i < count; i++) {
+    const Vec3 offset = Vec3_Subtract(enemies[i], m->gun);
+    const float distance = Vec3_Length(offset);
+    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
+      continue;
+    }
+
+    const float bearing = Degrees(atan2f(fabsf(offset.y), offset.x));
+    if (bearing >= m->bearingMin - CG_CREW_GLANCE && bearing <= m->bearingMax + CG_CREW_GLANCE) {
+      best = i;
+      nearest = distance;
+    }
+  }
+
+  return best;
+}
 
 /**
  * @brief The aircraft in flight in the frame, which gunners watch, gathered once a frame.
@@ -977,12 +1031,13 @@ static int32_t Cg_SeatMount(const PMoveAircraft *a, int32_t seat) {
 /**
  * @brief Chooses the sequences of the crewman at the seat: dead in a wreck, slumped in his seat, or
  * fallen where he stood; else at his gun, which shakes him as it fires, or at ease. A gunner turns,
- * stepping about if he stands, to face the way his gun fires as it fires; else the nearest of the
- * enemies, at their positions in the aircraft's space, that his gun bears on, which he watches from
- * `CG_CREW_WATCH`; else the way it last fired, a while; and else the nose.
+ * stepping about if he stands, and looks up or down, to face the way his gun fires as it fires; else
+ * the enemy he watches (`Cg_CrewWatch`), of those at their positions in the aircraft's space; else the
+ * way it last fired, a while; and else the nose.
  */
 static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t seat, bool wreck, const uint32_t *fired,
-                              const float *bearing, const Vec3 *enemies, int32_t numEnemies, uint32_t phase) {
+                              const float *bearing, const float *elevation, const Vec3 *enemies, int32_t numEnemies,
+                              uint32_t phase) {
 
   const bool standing = a->seats[seat].stance == PM_STANCE_STANDING;
 
@@ -1003,22 +1058,25 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
     torso = ANIM_TORSO_ATTACK2;
   }
 
-  const int32_t watched = (mount == -1 || since < CG_CREW_RECOIL) ? -1 :
-                          Pm_MountChoose(a, mount, enemies, numEnemies, CG_CREW_WATCH);
+  const int32_t watched = (mount == -1 || since < CG_CREW_RECOIL) ? -1 : Cg_CrewWatch(a, mount, enemies, numEnemies);
 
-  float target = 0.f;
+  float target = 0.f, look = 0.f;
   if (since < CG_CREW_RECOIL) {
     target = bearing[mount];
+    look = elevation[mount];
   } else if (watched != -1) {
     const Vec3 offset = Vec3_Subtract(enemies[watched], a->mounts[mount].gun);
     target = Degrees(atan2f(offset.y, offset.x));
+    look = Degrees(atan2f(offset.z, sqrtf(offset.x * offset.x + offset.y * offset.y)));
   } else if (since < CG_CREW_AIM) {
     target = bearing[mount];
+    look = elevation[mount];
   }
 
   if (!standing) {
     target = Clampf(target, -CG_CREW_TWIST, CG_CREW_TWIST);
   }
+  look = Clampf(look, -CG_CREW_NOD, CG_CREW_NOD);
 
   const float seconds = Minf((cgi.client->unclampedTime - c->turned) / 1000.f, .1f);
   c->turned = cgi.client->unclampedTime;
@@ -1029,6 +1087,7 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
   const float step = CG_CREW_TURN * seconds;
   c->yaw += Clampf(delta, -step, step);
   c->yaw -= 360.f * floorf((c->yaw + 180.f) / 360.f);
+  c->pitch += Clampf(look - c->pitch, -step, step);
 
   // standing, he steps about as he turns
   EntityAnimation legs = ANIM_LEGS_IDLECR;
@@ -1044,12 +1103,13 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
  * @brief Adds the pilot model, as the client info dresses it, at the seat of the aircraft, in its pose:
  * its legs at the seat, its torso on their `tag_torso`, and its head on the torso's `tag_head`, each
  * at the frames of its sequence, the torso's or the legs'. He faces `yaw` degrees left of the nose:
- * standing, the whole of him, about the seat; seated, his torso, about its tag. A model without
- * sequences, or a crewman with none given, is drawn whole at its first frame, facing the nose. A pilot
- * has no tints yet.
+ * standing, the whole of him, about the seat; seated, his torso, about its tag. His head looks `pitch`
+ * degrees up, about its tag. A model without sequences, or a crewman with none given, is drawn whole at
+ * its first frame, facing the nose. A pilot has no tints yet.
  */
 static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const PMoveSeat *seat, const CGameClientInfo *ci,
-                         ClientEntityAnimation *torsoAnimation, ClientEntityAnimation *legsAnimation, float yaw) {
+                         ClientEntityAnimation *torsoAnimation, ClientEntityAnimation *legsAnimation, float yaw,
+                         float pitch) {
 
   if (!IS_MESH_MODEL(ci->head) || !IS_MESH_MODEL(ci->torso) || !IS_MESH_MODEL(ci->legs)) {
     return;
@@ -1125,6 +1185,9 @@ static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const P
   head.origin = Vec3_Zero();
   head.angles = Vec3_Zero();
 
+  // a pitch, as a view's, is positive down
+  head.angles.x = -pitch;
+
   cgi.AddEntity(view, &head);
 }
 
@@ -1164,9 +1227,12 @@ void Cg_CrewFired(const ClientEntity *ent, int32_t mount, const Vec3 velocity) {
   mountFired[number][mount] = cgi.client->unclampedTime;
 
   // the bullet's velocity is nearly all the gun's: the aircraft's own adds a few degrees at most
-  Vec3 forward, right;
-  Vec3_Vectors(ent->angles, &forward, &right, NULL);
-  mountBearing[number][mount] = Degrees(atan2f(-Vec3_Dot(velocity, right), Vec3_Dot(velocity, forward)));
+  Vec3 forward, right, up;
+  Vec3_Vectors(ent->angles, &forward, &right, &up);
+
+  const float ahead = Vec3_Dot(velocity, forward), left = -Vec3_Dot(velocity, right);
+  mountBearing[number][mount] = Degrees(atan2f(left, ahead));
+  mountElevation[number][mount] = Degrees(atan2f(Vec3_Dot(velocity, up), sqrtf(ahead * ahead + left * left)));
 }
 
 /**
@@ -1192,16 +1258,18 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, c
       if (pilot && !cockpit) {
         if (ent) {
           // the pilot's sequences are the server's, as any player's
-          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, 0.f);
+          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, 0.f, 0.f);
         } else {
           Cg_SetCrewAnimation(&c->torso, ANIM_TORSO_STAND1, phase);
           Cg_SetCrewAnimation(&c->legs, ANIM_LEGS_IDLECR, phase);
-          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &c->torso, &c->legs, 0.f);
+          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &c->torso, &c->legs, 0.f, 0.f);
         }
       }
     } else {
-      Cg_AnimateCrewman(c, a, i, wreck, ent ? mountFired[number] : NULL, mountBearing[number], enemies, numEnemies, phase);
-      Cg_AddSeated(view, aircraft, &a->seats[i], &crewInfo, &c->torso, &c->legs, wreck ? 0.f : c->yaw);
+      Cg_AnimateCrewman(c, a, i, wreck, ent ? mountFired[number] : NULL, mountBearing[number], mountElevation[number],
+                        enemies, numEnemies, phase);
+      Cg_AddSeated(view, aircraft, &a->seats[i], &crewInfo, &c->torso, &c->legs, wreck ? 0.f : c->yaw,
+                   wreck ? 0.f : c->pitch);
     }
   }
 }
