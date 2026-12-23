@@ -636,21 +636,23 @@ void Cg_AddFlakTrails(void) {
 }
 
 /**
- * @brief A column of spray, thrown up from the surface of water at the point by a shell bursting there, white,
- * as the spray of a crash in water is. At a scale of 1, a 4.5 inch shell's, it rises 20 m at most.
+ * @see cg_aces.h
  */
-static void Cg_WaterSpray(const Vec3 point, float scale) {
+void Cg_WaterSpray(const Vec3 point, float scale) {
+
+  // thrown so much faster, it rises `scale` times as high, and takes so much longer to
+  const float speed = sqrtf(scale);
 
   for (int32_t i = 0; i < 24; i++) {
     Cg_AddSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.puffCloud,
       .origin = Vec3_Add(point, MakeVec3(RandomRangef(-1.f, 1.f) * scale, RandomRangef(-1.f, 1.f) * scale, 0.f)),
-      .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(4.f, 20.f) * scale),
+      .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(4.f, 20.f) * speed),
       .acceleration = MakeVec3(0.f, 0.f, -PM_GRAVITY),
       .size = RandomRangef(2.f, 3.5f) * scale,
       .sizeVelocity = 1.5f,
       .rotation = RandomRadian(),
-      .lifetime = RandomRangef(1500.f, 2600.f),
+      .lifetime = RandomRangef(1500.f, 2600.f) * speed,
       .color = CG_SPRAY_COLOR,
       .endColor = CG_SPRAY_COLOR,
       .opacity = CG_SPRAY_OPACITY,
@@ -829,7 +831,7 @@ void Cg_FlakBurst(const Vec3 point) {
  */
 void Cg_ArtilleryDestroyed(const Vec3 origin) {
 
-  Cg_Burst(origin, 1.f);
+  Cg_Burst(origin, 1.f, true);
 
   // its ammunition goes up after it, in fireballs
   for (int32_t i = 0; i < 4; i++) {

@@ -777,10 +777,10 @@ void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd
 }
 
 /**
- * @brief Bursts the bomb where it is, with the damage of its mass and the blast of its scale. Its
- * entity's `data` is its type's index.
+ * @brief Bursts the bomb where it is, on what it struck, with the damage of its mass and the blast of its
+ * scale. Its entity's `data` is its type's index.
  */
-static void G_BombExplode(GameEntity *ent) {
+static void G_BombExplode(GameEntity *ent, const CollisionTrace *trace) {
 
   const PMoveBomb *bomb = Pm_Bomb((int32_t) ent->s.data);
 
@@ -799,6 +799,7 @@ static void G_BombExplode(GameEntity *ent) {
   gi.WriteByte(AE_BURST);
   gi.WritePosition(ent->s.origin);
   gi.WriteByte((int32_t) ent->s.data);
+  gi.WriteByte(G_ThrowsEarth(trace));
   gi.Multicast(ent->s.origin, MULTICAST_PHS);
 
   G_FreeEntity(ent);
@@ -811,7 +812,7 @@ static void G_BombThink(GameEntity *ent) {
 
   CollisionTrace trace;
   if (G_ProjectileMove(ent, PM_BOMB_DRAG, &trace)) {
-    G_BombExplode(ent);
+    G_BombExplode(ent, &trace);
     return;
   }
 
@@ -878,8 +879,8 @@ void G_DropBomb(GameClient *cl, GameAircraftState *s) {
   bomb->s.angles = cl->angles;
   bomb->velocity = cl->ps.pmState.velocity;
   bomb->bounds = Box3f(.25f, .25f, .25f);
-  // a bomb meets the world; an aircraft's entity is a cube of its reach, mostly empty air
-  bomb->clipMask = CONTENTS_MASK_SOLID;
+  // a bomb meets the world, and water; an aircraft's entity is a cube of its reach, mostly empty air
+  bomb->clipMask = CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID;
   bomb->s.effects = EF_BOMB;
   bomb->s.data = (uint32_t) Pm_BombIndex(G_Bomb(s));
   bomb->Think = G_BombThink;
@@ -909,7 +910,7 @@ bool G_BombImpact(const GameClient *cl, Vec3 *impact) {
       Pm_ProjectileMoveInAir(&origin, &velocity, PM_BOMB_DRAG, QUETOO_TICK_SECONDS, wind);
     }
 
-    const CollisionTrace tr = gi.Trace(start, origin, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID);
+    const CollisionTrace tr = gi.Trace(start, origin, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
     if (tr.startSolid || tr.fraction < 1.f) {
       *impact = tr.end;
       return true;

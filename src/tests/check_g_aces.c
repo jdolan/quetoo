@@ -3676,6 +3676,98 @@ static void Test_RunThinks(void) {
 }
 
 /**
+ * @brief A lake, 50 metres deep, over the ground at z = 0: a trace that liquid stops ends at its surface.
+ */
+#define TEST_LAKE 50.f
+
+static CollisionTrace Test_TraceLake(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+
+  if ((contents & CONTENTS_MASK_LIQUID) && start.z >= TEST_LAKE && end.z < TEST_LAKE) {
+    const float fraction = (start.z - TEST_LAKE) / (start.z - end.z);
+    return (CollisionTrace) { .fraction = fraction, .end = Vec3_Mix(start, end, fraction), .contents = CONTENTS_WATER };
+  }
+
+  return Test_TraceGround(start, end, bounds, skip, contents);
+}
+
+static int32_t Test_LakeContents(const Vec3 point) {
+  return point.z < TEST_LAKE ? CONTENTS_WATER : CONTENTS_NONE;
+}
+
+static int32_t Test_DryContents(const Vec3 point) {
+  return CONTENTS_NONE;
+}
+
+/**
+ * @brief The last byte and the last position written to the clients.
+ */
+static int32_t lastByte;
+static Vec3 lastPosition;
+
+static void Test_WriteLastByte(const int32_t c) {
+  lastByte = c;
+}
+
+static void Test_WriteLastPosition(const Vec3 pos) {
+  lastPosition = pos;
+}
+
+/**
+ * @brief A bomb that falls into a lake bursts at its surface, not on its bed, and tells the clients that it
+ * throws up no earth, as one that falls on the ground does; and it is reckoned to strike where it bursts.
+ */
+START_TEST(bomb_bursts_on_water)
+  {
+    gi.LinkEntity = Test_LinkEntity;
+    gi.WriteByte = Test_WriteLastByte;
+    gi.WritePosition = Test_WriteLastPosition;
+    gi.Multicast = Test_Multicast;
+
+    const struct {
+      CollisionTrace (*Trace)(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents);
+      int32_t (*PointContents)(const Vec3 point);
+      float surface;
+      bool earth;
+    } falls[] = {
+      { Test_TraceLake, Test_LakeContents, TEST_LAKE, false },
+      { Test_TraceGround, Test_DryContents, 0.f, true },
+    };
+
+    for (size_t i = 0; i < lengthof(falls); i++) {
+      gi.Trace = falls[i].Trace;
+      gi.PointContents = falls[i].PointContents;
+
+      GameClient *cl = Test_Client(0, NULL, NULL);
+      entities[0].s.origin = MakeVec3(0.f, 0.f, 300.f);
+      cl->angles = Vec3_Zero();
+      cl->ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+      cl->inventory[AMMO_BOMBS] = 1;
+
+      GameAircraftState *s = &gameAircraft[0];
+      memset(s, 0, sizeof(*s));
+
+      Vec3 impact;
+      ck_assert(G_BombImpact(cl, &impact));
+      ck_assert_float_eq_tol(impact.z, falls[i].surface, .01f);
+
+      gameLevel.time += 1000;
+      cl->latchedButtons |= BUTTON_ATTACK3;
+      G_DropBomb(cl, s);
+
+      lastByte = -1;
+      for (int32_t j = 0; j < 1000 && lastByte == -1; j++) {
+        gameLevel.time += QUETOO_TICK_MILLIS;
+        Test_RunThinks();
+      }
+
+      ck_assert_int_eq(lastByte, falls[i].earth);
+      ck_assert_float_eq_tol(lastPosition.z, falls[i].surface, .01f);
+      ck_assert_float_eq_tol(lastPosition.x, impact.x, 2.f);
+    }
+  }
+END_TEST
+
+/**
  * @brief Where and how an aircraft struck the ground: the time of the frame that first carries its
  * wreck, its velocity as the move that crashed it began, where that move left it, and the time of the
  * frame that carries its crash, or 0.
@@ -5546,6 +5638,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, second_trigger_fires_the_side_lewis);
   tcase_add_test(tcase, bomb_salvo);
   tcase_add_test(tcase, bomb_carries_its_type);
+  tcase_add_test(tcase, bomb_bursts_on_water);
   tcase_add_test(tcase, balloon_bounds_turn_with_its_heading);
   tcase_add_test(tcase, balloon_burns_and_scores_once);
   tcase_add_test(tcase, balloon_burns_where_it_caught);

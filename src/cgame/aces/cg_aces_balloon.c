@@ -214,7 +214,7 @@ bool Cg_AddBalloon(ClientEntity *ent) {
  */
 void Cg_BalloonCrash(const Vec3 origin) {
 
-  Cg_Burst(origin, 1.f);
+  Cg_Burst(origin, 1.f, true);
 
   const Vec3 center = Vec3_Add(origin, MakeVec3(0.f, 0.f, 4.f));
 

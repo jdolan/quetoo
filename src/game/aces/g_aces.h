@@ -1342,6 +1342,11 @@ void G_GroundGun_Title(const GameGroundGun *a, const GameClient *cl, char *title
 void G_GroundGun_Damage(GameGroundGun *a, GameDamage *dmg);
 
 /**
+ * @return True if what bursts on what the trace struck throws up earth: it struck no water, nor a bed under water.
+ */
+bool G_ThrowsEarth(const CollisionTrace *trace);
+
+/**
  * @brief A blast at the inflictor's origin, a bomb's or a shell's, reaches the artillery pieces within
  * its radius that it sees, with its damage falling away to nothing at its radius.
  */
