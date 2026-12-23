@@ -1481,3 +1481,20 @@ float Pm_GunnerTurn(float yaw, float face, float seconds);
  * @return True if the gunner who faces `yaw` faces `face` within `PM_GUNNER_FACING`, as he must to fire.
  */
 bool Pm_GunnerFacing(float yaw, float face);
+
+/**
+ * @brief How far along a pilot's line of sight, in metres, the point is that their command's muzzle
+ * carries, a byte an axis, which is a third of a degree.
+ */
+#define PM_LOOK_REACH 100.f
+
+/**
+ * @return The muzzle of the command of a pilot who looks along `dir`, in the world.
+ */
+Vec3 Pm_LookPoint(const Vec3 dir);
+
+/**
+ * @return Where a pilot looks, by their command's muzzle, in an aircraft at `angles`: the pitch up from
+ * its nose in `x`, and the bearing left of it in `y`, in degrees; ahead, if the muzzle carries none.
+ */
+Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle);

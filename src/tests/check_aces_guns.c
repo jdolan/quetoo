@@ -484,6 +484,36 @@ START_TEST(check_Aces_GunnerWatch) {
 } END_TEST
 
 /**
+ * @brief A command's muzzle carries where a pilot looks, to within a degree, and it is found again from
+ * the aircraft's angles: to its left, behind, above and, banked, along the world's up to the side.
+ */
+START_TEST(check_Aces_Look) {
+
+  const Vec3 level = MakeVec3(0.f, 90.f, 0.f);
+  Vec3 forward, right, up;
+  Vec3_Vectors(level, &forward, &right, &up);
+
+  Vec3 look = Pm_Look(level, Pm_LookPoint(Vec3_Negate(right)));
+  ck_assert_float_eq_tol(look.x, 0.f, 1.f);
+  ck_assert_float_eq_tol(look.y, 90.f, 1.f);
+
+  look = Pm_Look(level, Pm_LookPoint(Vec3_Negate(forward)));
+  ck_assert_float_eq_tol(fabsf(look.y), 180.f, 1.f);
+
+  look = Pm_Look(level, Pm_LookPoint(Vec3_Add(forward, up)));
+  ck_assert_float_eq_tol(look.x, 45.f, 1.f);
+  ck_assert_float_eq_tol(look.y, 0.f, 1.f);
+
+  // banked onto its right wing, the world's up is off to the pilot's left
+  look = Pm_Look(MakeVec3(0.f, 0.f, 90.f), Pm_LookPoint(Vec3_Up()));
+  ck_assert_float_eq_tol(look.y, 90.f, 1.f);
+  ck_assert_float_eq_tol(look.x, 0.f, 1.f);
+
+  // a command that carries none looks ahead
+  ck_assert(Vec3_Equal(Pm_Look(level, Vec3_Zero()), Vec3_Zero()));
+} END_TEST
+
+/**
  * @brief The greatest range of each artillery piece, at its full charge and its greatest elevation, is
  * the real piece's, as its drag was found to make it: the 18-pounder's 5,966 m at 16 degrees, the
  * 4.5-inch howitzer's 6,200 m and the 6-inch's 8,700 m, each within 45 degrees.
@@ -852,6 +882,7 @@ void Test_AddGunTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_GunnerLead);
   tcase_add_test(tcase, check_Aces_MountChoose);
   tcase_add_test(tcase, check_Aces_GunnerWatch);
+  tcase_add_test(tcase, check_Aces_Look);
   tcase_add_test(tcase, check_Aces_ArtilleryRange);
   tcase_add_test(tcase, check_Aces_ArtilleryFiringData);
   tcase_add_test(tcase, check_Aces_FlakAim);

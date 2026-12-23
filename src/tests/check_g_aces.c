@@ -1472,37 +1472,27 @@ START_TEST(loadout_clamps)
 END_TEST
 
 /**
- * @brief A pilot sits at ease, and looks about him in a while, but not over a wave.
+ * @brief A pilot sits at ease, and keeps a wave: his head shows where he looks, so the game gives him no
+ * glances of its own.
  */
-START_TEST(pilot_sits_and_looks_about)
+START_TEST(pilot_sits_at_ease)
   {
     GameClient *cl = Test_Client(0, NULL, NULL);
     cl->entity->s.model1 = MODEL_CLIENT;
     cl->entity->s.animation1 = ANIM_TORSO_STAND1;
     cl->entity->s.animation2 = ANIM_LEGS_JUMP1;
     cl->animation1Time = 0;
-    gameAircraft[0].lookTime = 0;
-    gameLevel.time = 1000;
 
+    gameLevel.time = 1000;
     G_ClientAnimation_Aces(cl);
     ck_assert(G_IsAnimation(cl, ANIM_LEGS_IDLECR));
     ck_assert(G_IsAnimation(cl, ANIM_TORSO_STAND1));
-    ck_assert_uint_ge(gameAircraft[0].lookTime, gameLevel.time + G_PILOT_LOOK_MIN);
-    ck_assert_uint_le(gameAircraft[0].lookTime, gameLevel.time + G_PILOT_LOOK_MAX);
 
-    // he waves just before he would look: the wave plays out first
-    gameLevel.time = gameAircraft[0].lookTime;
     G_SetAnimation(cl, ANIM_TORSO_GESTURE, true);
+    gameLevel.time += 60000;
     G_ClientAnimation_Aces(cl);
     ck_assert(G_IsAnimation(cl, ANIM_TORSO_GESTURE));
 
-    gameLevel.time += G_PILOT_GESTURE + 100;
-    G_ClientAnimation_Aces(cl);
-    ck_assert(G_IsAnimation(cl, ANIM_TORSO_DROP));
-    ck_assert(G_IsAnimation(cl, ANIM_LEGS_IDLECR));
-    ck_assert_uint_ge(gameAircraft[0].lookTime, gameLevel.time + G_PILOT_LOOK_MIN);
-
-    gameAircraft[0].lookTime = 0;
     cl->entity->s.model1 = 0;
   }
 END_TEST
@@ -5468,7 +5458,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, hangar_box);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);
-  tcase_add_test(tcase, pilot_sits_and_looks_about);
+  tcase_add_test(tcase, pilot_sits_at_ease);
   tcase_add_test(tcase, kill_and_assist_credit);
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, is_flying);

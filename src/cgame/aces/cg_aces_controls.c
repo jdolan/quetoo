@@ -44,12 +44,6 @@
 #define CG_THROTTLE_TOLD .01f
 
 /**
- * @brief How far along the pilot's line of sight, in metres, the flare pistol's aim is sent: as far
- * as a byte an axis holds, for the finest aim.
- */
-#define CG_FLARE_AIM 100.f
-
-/**
  * @brief How many times an engine that will not catch coughs, and the milliseconds between its
  * coughs, each time the pilot tries it. A try that ends without it catching switches the magnetos
  * off again: the pilot sets the controls, and tries again.
@@ -904,8 +898,8 @@ void Cg_Attack4_up_f(void) { cgi.KeyUp(&module.attack4); }
 
 /**
  * @brief Sets the second guns' trigger, the bomb release and the flare pistol's trigger, in place of
- * Quetoo's walk and hook, whose bits two of them take. A press shorter than a command still fires
- * once.
+ * Quetoo's walk and hook, whose bits two of them take, and where the pilot looks. A press shorter than a
+ * command still fires once.
  */
 static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
@@ -921,13 +915,12 @@ static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
   if (module.attack4.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
     cmd->buttons |= BUTTON_ATTACK4;
-
-    // the flare pistol is aimed where the pilot looks, which only we know: the muzzle carries a point
-    // CG_FLARE_AIM metres along the line of sight, a byte an axis, which is a third of a degree
-    const Vec3 aim = Vec3_Scale(cgi.view->forward, CG_FLARE_AIM);
-    cmd->muzzle = MakeVec3(roundf(aim.x), roundf(aim.y), roundf(aim.z));
   }
   module.attack4.state &= ~BUTTON_STATE_DOWN;
+
+  // where the pilot looks, which only we know: the flare pistol is aimed along it, and others see the
+  // pilot's head turn to it
+  cmd->muzzle = Pm_LookPoint(cgi.view->forward);
 }
 
 /**

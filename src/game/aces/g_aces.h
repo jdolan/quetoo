@@ -231,11 +231,6 @@ typedef struct {
    * wreck's crash is thrown by.
    */
   Vec3 impact;
-
-  /**
-   * @brief When its pilot next looks about him, or 0 until he is first animated.
-   */
-  uint32_t lookTime;
 } GameAircraftState;
 
 /**
@@ -1712,23 +1707,9 @@ void G_WriteItemStats_Aces(GameClient *cl);
 void G_ClientWorldAngles_Aces(GameClient *cl);
 
 /**
- * @brief The least and the most time, in milliseconds, between a pilot's looks about him.
- */
-#define G_PILOT_LOOK_MIN 8000
-#define G_PILOT_LOOK_MAX 20000
-
-/**
- * @brief The time a pilot's wave (`ANIM_TORSO_GESTURE`) takes, in milliseconds: no look about him
- * interrupts it, nor the shake of his guns (`ANIM_TORSO_ATTACK1`), until this long after the last.
- */
-#define G_PILOT_GESTURE 2500
-
-/**
  * @brief A pilot sits (`ANIM_LEGS_IDLECR`), at ease at the controls (`ANIM_TORSO_STAND1`), as the
- * respawn sets him; he waves when told to (`wave`), his guns shake him as they fire, and he looks
- * about him now and then, over his left shoulder (`ANIM_TORSO_DROP`) and then his right
- * (`ANIM_TORSO_RAISE`), which the client game plays through and back to ease. His wreck's pilot slumps
- * dead (`G_ClientLeaveBody_Aces`).
+ * respawn sets him; he waves when told to (`wave`), and his guns shake him as they fire. His head turns
+ * where he looks, as the client game turns it. His wreck's pilot slumps dead (`G_ClientLeaveBody_Aces`).
  */
 void G_ClientAnimation_Aces(GameClient *cl);
 
