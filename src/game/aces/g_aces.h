@@ -796,6 +796,13 @@ typedef struct {
   float errorRight, errorUp;
 
   /**
+   * @brief For a machine gun: what its crew make of the aircraft's velocity, which lags what it is, as their eye
+   * does, and by how much, as a share, they misjudge its speed in this burst, which the tracer lets them walk off.
+   */
+  Vec3 seen;
+  float leadScale;
+
+  /**
    * @brief For a machine gun: how its mount is laid. Its barrel's bearing is its entity's yaw, and these are
    * its elevation, in degrees, and the speeds, in degrees a second, at which its crew swing it in bearing
    * and in elevation, which they take up and bring to rest at the rate the mount allows.

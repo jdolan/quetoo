@@ -93,14 +93,16 @@
  * fire onto the aircraft; how far past their range, as a share, they follow an aircraft they have begun a
  * burst at; the nearest, in metres, that they engage one; how fast, in degrees a second, they swing their
  * gun in bearing, and in elevation, and how fast they take it up and bring it to rest, in degrees a second a second;
- * how near the lead, in degrees, the barrel must be for them to fire, and how far from it for them to lose the aircraft; and the half width, in metres, of an aircraft of their own team's that they will not fire past.
+ * how quickly their eye follows an aircraft's change of course, as a share of the difference each tick, and by how much, as a share, they misjudge its speed in a burst; how near the lead, in degrees, the barrel must be for them to fire, and how far from it for them to lose the aircraft; and the half width, in metres, of an aircraft of their own team's that they will not fire past.
  */
-#define G_NEST_SKILL .5f
+#define G_NEST_SKILL .3f
 #define G_NEST_BURST_MIN 10
 #define G_NEST_BURST_MAX 25
 #define G_NEST_REST_MIN 1000.f
 #define G_NEST_REST_MAX 2500.f
-#define G_NEST_WALK .9f
+#define G_NEST_WALK .94f
+#define G_NEST_EYE .08f
+#define G_NEST_MISJUDGE .25f
 #define G_NEST_FOLLOW 1.15f
 #define G_NEST_NEAREST 20.f
 #define G_NEST_TRAVERSE 40.f
@@ -714,7 +716,8 @@ static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
       return;
     }
 
-    const Vec3 lead = Vec3_Normalize(Pm_GunLead(muzzle, Vec3_Zero(), origin, target->ps.pmState.velocity));
+    a->seen = Vec3_Mix(a->seen, target->ps.pmState.velocity, G_NEST_EYE);
+    const Vec3 lead = Vec3_Normalize(Pm_GunLead(muzzle, Vec3_Zero(), origin, Vec3_Scale(a->seen, a->leadScale)));
 
     // the crew swing their gun after the lead, as fast as their mount lets them
     G_Nest_Aim(a, lead);
@@ -757,6 +760,7 @@ static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
       // its tracer shows its crew where their fire goes, and they walk it onto the aircraft
       a->errorRight *= G_NEST_WALK;
       a->errorUp *= G_NEST_WALK;
+      a->leadScale = 1.f + (a->leadScale - 1.f) * G_NEST_WALK;
 
       if (a->burst <= 0 || a->rounds <= 0) {
         G_Nest_Rest(a);
@@ -786,9 +790,11 @@ static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
   if (target->entity != a->aircraft) {
     a->aircraft = target->entity;
     a->aimTime = gameLevel.time + Pm_GunnerReaction(G_NEST_SKILL);
+    a->seen = target->ps.pmState.velocity;
   }
 
-  G_Nest_Aim(a, Pm_GunLead(muzzle, Vec3_Zero(), target->entity->s.origin, target->ps.pmState.velocity));
+  a->seen = Vec3_Mix(a->seen, target->ps.pmState.velocity, G_NEST_EYE);
+  G_Nest_Aim(a, Pm_GunLead(muzzle, Vec3_Zero(), target->entity->s.origin, a->seen));
 
   // they swing their gun onto it while they take their moment to open fire
   if (gameLevel.time < a->aimTime) {
@@ -802,6 +808,7 @@ static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
   a->burst = RandomRangei(G_NEST_BURST_MIN, G_NEST_BURST_MAX + 1);
   a->errorRight = RandomRangef(-spread, spread);
   a->errorUp = RandomRangef(-spread, spread);
+  a->leadScale = 1.f + RandomRangef(-G_NEST_MISJUDGE, G_NEST_MISJUDGE);
   a->nextFire = gameLevel.time;
 
   ent->nextThink = gameLevel.time;
