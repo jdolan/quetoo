@@ -48,6 +48,30 @@ static NavigationViewController *navigationViewController;
 static bool appearing;
 
 /**
+ * @brief The size of window, in points, that the menus fit in, centered beneath the menu bar.
+ */
+#define UI_MENUS_WIDTH 1500
+#define UI_MENUS_HEIGHT 970
+
+/**
+ * @brief Scales the user interface as the user scales their desktop, but no larger than the menus fit the window.
+ * @details On macOS and Wayland, the window's coordinates and its pixel density scale it already. On Windows and
+ * X11 its coordinates are pixels, and nothing else does.
+ */
+static void Ui_UpdateContentScale(void) {
+
+  SDL_Window *window = renderContext.window;
+
+  const float density = SDL_GetWindowPixelDensity(window);
+  const float desktop = density > 0.f ? SDL_GetWindowDisplayScale(window) / density : 1.f;
+
+  const float fits = Minf(renderContext.windowBounds.w / (float) UI_MENUS_WIDTH,
+                          renderContext.windowBounds.h / (float) UI_MENUS_HEIGHT);
+
+  MVC_SetContentScale(window, Maxf(1.f, Minf(desktop, fits)));
+}
+
+/**
  * @brief Retain callback for Ui sounds.
  */
 static bool Ui_RetainSample(SoundMedia *media) {
@@ -150,6 +174,10 @@ bool Ui_HandleEvent(const SDL_Event *event) {
         default:
           return false;
       }
+    }
+
+    if (event->type >= SDL_EVENT_WINDOW_FIRST && event->type <= SDL_EVENT_WINDOW_LAST) {
+      Ui_UpdateContentScale();
     }
 
     const bool consumed = $(windowController, respondToEvent, event);
@@ -352,6 +380,8 @@ void Ui_PopAllViewControllers(void) {
 void Ui_Init(void) {
 
   MVC_LogSetPriority(SDL_LOG_PRIORITY_DEBUG);
+
+  Ui_UpdateContentScale();
 
   // MVC asset lookups resolve through the renderer's R_ResourceProvider, which
   // is registered for the lifetime of the device (see rContext.c); the old
