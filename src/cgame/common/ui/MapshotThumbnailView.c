@@ -127,7 +127,7 @@ static void render(View *self, Renderer *renderer) {
 
   if (*this->map && this->queue == NULL) {
     const SDL_Rect bounds = $(self, bounds);
-    const float density = self->window ? SDL_GetWindowPixelDensity(self->window) : 1.f;
+    const float density = self->window ? MVC_PixelDensity(self->window) : 1.f;
 
     const int32_t width = (int32_t) (bounds.w * (density ?: 1.f));
     const int32_t height = (int32_t) (bounds.h * (density ?: 1.f));
