@@ -43,6 +43,23 @@ static int32_t Cg_MaskChannel(const Entity *channel) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+char *Cg_LevelFile(char *out, size_t size, const char *dir, const char *file) {
+
+  char map[MAX_QPATH];
+  StripExtension(Basename(cgi.ConfigString(CS_BSP)), map, sizeof(map));
+
+  if (*map) {
+    Str_Format(out, size, "%s/%s/%s", dir, map, file);
+  } else {
+    *out = '\0';
+  }
+
+  return out;
+}
+
+/**
  * @brief Reads one channel of an image as a density mask, in rows from the north, and keeps it with
  * the owner, which frees it. The entity that asks for it warns, and drops its models, if it is not
  * found.
@@ -553,15 +570,22 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
     vegetation->heights = MakeVec2(vegetation->modelHeight, vegetation->modelHeight);
   }
 
+  // the trees grow in the woods of the level's terrain map, unless the entity names another mask, and
+  // anywhere if it names none, ""
+  const Entity *mask = cgi.EntityValue(self->def, "mask");
+  if (mask->parsed & ENTITY_STRING) {
+    Str_Copy(vegetation->maskName, mask->string, sizeof(vegetation->maskName));
+  } else {
+    Cg_LevelFile(vegetation->maskName, sizeof(vegetation->maskName), "charts", "terrain");
+  }
+
   // the mask's one channel is kept with the level, to place the models again as the density changes,
   // and shared by every vegetation that reads the same one, as each species of a wood does
   bool sharedForest = false;
 
-  const Entity *mask = cgi.EntityValue(self->def, "mask");
-  if (mask->parsed & ENTITY_STRING) {
+  if (vegetation->maskName[0]) {
     const int32_t offset = Cg_MaskChannel(cgi.EntityValue(self->def, "channel"));
 
-    Str_Copy(vegetation->maskName, mask->string, sizeof(vegetation->maskName));
     vegetation->maskChannel = offset;
 
     for (uint32_t i = 0; i < cgameEntities->count && !vegetation->mask; i++) {
@@ -1276,10 +1300,25 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   const Entity *color = cgi.EntityValue(self->def, "color");
   grass->color = (color->parsed & ENTITY_VEC3) ? color->vec3 : MakeVec3(.44f, .58f, .33f);
 
-  const Entity *mask = cgi.EntityValue(self->def, "mask");
-  const Entity *colormap = cgi.EntityValue(self->def, "colormap");
+  // the grass grows where the level's grass mask lets it, tinted by its ground, unless the entity names
+  // another mask or colour map, and is untinted, or grows anywhere, if it names none, ""
+  char maskName[MAX_QPATH];
 
-  if ((mask->parsed | colormap->parsed) & ENTITY_STRING) {
+  const Entity *mask = cgi.EntityValue(self->def, "mask");
+  if (mask->parsed & ENTITY_STRING) {
+    Str_Copy(maskName, mask->string, sizeof(maskName));
+  } else {
+    Cg_LevelFile(maskName, sizeof(maskName), "charts", "grass");
+  }
+
+  const Entity *colormap = cgi.EntityValue(self->def, "colormap");
+  if (colormap->parsed & ENTITY_STRING) {
+    Str_Copy(grass->colormapName, colormap->string, sizeof(grass->colormapName));
+  } else {
+    Cg_LevelFile(grass->colormapName, sizeof(grass->colormapName), "textures", "ground");
+  }
+
+  if (*maskName || *grass->colormapName) {
 
     const Entity *size = cgi.EntityValue(self->def, "size");
     if (!(size->parsed & ENTITY_VEC2) || size->vec2.x <= 0.f || size->vec2.y <= 0.f) {
@@ -1292,21 +1331,19 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
     grass->size = size->vec2;
   }
 
-  if (mask->parsed & ENTITY_STRING) {
+  if (*maskName) {
 
-    grass->mask = Cg_LoadMask(mask->string, Cg_MaskChannel(cgi.EntityValue(self->def, "channel")), self->data,
+    grass->mask = Cg_LoadMask(maskName, Cg_MaskChannel(cgi.EntityValue(self->def, "channel")), self->data,
                               &grass->maskWidth, &grass->maskHeight);
     if (!grass->mask) {
-      Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), mask->string);
+      Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), maskName);
       grass->model = NULL;
       return;
     }
   }
 
-  // the colour map is shared by every grass that names it, as the three kinds of a meadow do
-  if (colormap->parsed & ENTITY_STRING) {
-
-    Str_Copy(grass->colormapName, colormap->string, sizeof(grass->colormapName));
+  // the colour map is shared by every grass that reads it, as the three kinds of a meadow do
+  if (*grass->colormapName) {
 
     for (uint32_t i = 0; i < cgameEntities->count && !grass->colormap; i++) {
       const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);

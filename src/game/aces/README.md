@@ -978,6 +978,24 @@ size, and from how much of it is forest, and a map that paints more hedgerows, o
 map is a heavy map, and the log says how many were placed. The sequence of tries is the seed's, so that every player sees the same
 trees, and a lower `cg_vegetationDensity` places the first of them.
 
+A map's files are kept by kind, each kind in a directory of the map's name, as `scenarios/<map>/` and
+`mapshots/<map>/` are:
+
+| File | What it is |
+|---|---|
+| `map-<map>.pk3` | `maps/<map>.bsp`, its manifest, `maps/<map>.mf`, and the `.map` it was compiled from, `maps/<map>.map` |
+| `charts/<map>/chart.jpg` | the chart, which the chart and the spawn menu draw over `chart_bounds` |
+| `charts/<map>/terrain.png` | the terrain map: roads (red), woods (green) and rivers (blue). The trees grow in its green |
+| `charts/<map>/grass.png` | the mask of the fields, which the grass grows in |
+| `textures/<map>/ground.mat` | the ground's material, `<map>/ground`, and its texture in each season, `ground-<season>.jpg`, with its `_norm` and `_spec` |
+| `scenarios/<map>/` | the scenarios, and `_vegetation.ent`, the trees and grass they share |
+| `docs/maps-<map>.txt` | the map's credits, which quemap writes |
+
+A `misc_vegetation` that names no `mask` grows in its level's `charts/<map>/terrain`, and a `misc_grass` in its
+`charts/<map>/grass`, tinted by its `textures/<map>/ground`, so that a scenario names neither. The `.map` is in the
+pk3, and not beside it, for a terrain's brushes make a large one: Vosges's is 127 MB, over the 100 MB that GitHub
+takes, and compresses to 13 MB.
+
 A scenario lays its fields out where it likes, but the heightmap offers it flats: patches painted level, a field's
 size or more, behind each side's lines and clear of woods, roads, rivers and villages, easing back into the land.
 

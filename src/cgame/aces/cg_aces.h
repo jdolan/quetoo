@@ -1263,6 +1263,13 @@ extern const CGameEntityClass cgameMiscGrass;
 extern const CGameEntityClass cgameMiscVegetation;
 
 /**
+ * @brief Writes the path of one of the level's own files, `<dir>/<map>/<file>`: its chart and its masks
+ * are in `charts/<map>/`, and its ground in `textures/<map>/`.
+ * @return The path, or an empty string while no level is loaded.
+ */
+char *Cg_LevelFile(char *out, size_t size, const char *dir, const char *file);
+
+/**
  * @brief Takes the clouds from `CS_CLOUDS`, and builds their field over the world, the same as the
  * game's.
  */
