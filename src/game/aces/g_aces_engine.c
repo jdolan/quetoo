@@ -312,8 +312,9 @@ void G_RunWakes(void) {
 
   for (int32_t c = 0; c < sv_maxClients->integer; c++) {
 
+    // one that has connected, but has not yet entered the level, has no entity
     GameClient *cl = ge.clients[c];
-    if (!cl->inUse) {
+    if (!cl->inUse || !cl->entity) {
       continue;
     }
 
